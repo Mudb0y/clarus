@@ -1,0 +1,34 @@
+# The include rule: which directories a directory's files may include headers from, besides its
+# own directory and the C library. Checked by tools/dev/check-layers.sh in `make check`, which also
+# refuses an include of another module's private header (<dir>/<name>_int.h).
+# docs/DESIGN.md explains the layers. Changing this file is a change to the architecture.
+#
+# directory : may include from
+# (clarus_thread_win32.h is the Win32 half of base/thread.h, supplied by port/win32 in a Windows build.)
+base    : clarus_thread_win32.h
+seam    : base
+# The synthesiser sees the frame vocabulary (seam/frame.h) and nothing else of the seam.
+synth   : base seam
+# The rate converter and the wideband companion: the companion takes frames and the synthesiser's
+# settings (seam/frame.h, synth/synth.h).
+resample: base seam synth
+pack    : base
+units   : base
+utt     : base pack seam
+lang    : base pack utt
+text    : base pack units utt lang
+# model/feat_schema.[ch], the feature lists, include base and pack/clm.h only: they are compiled
+# a second time into the host tool clarus-datac (the Makefile's DATAC_SRCS).
+model   : base pack seam units utt lang
+ssml    : base
+engine  : base pack seam synth resample units utt lang text model
+# The level files. text is here so text/pron.h can parse phonetic notation when building a stretch
+# from an L2 phoneme report.
+levels  : base pack seam utt lang text engine
+# The ECI layer sees the engine through engine/engine.h only (never engine/trace.h), plus the pure
+# functions it must call on the caller's thread: units, the annotation observer, recoding,
+# dictionaries, SSML.
+eci     : eci.h base units utt lang text ssml engine
+# A language's own code (lang/<tag>/src): text analysis only. Besides these it may include, by
+# bare name, a header of its own directory or of a directory it shares (LANG_SHARED_<tag>).
+lang/*  : base pack units utt lang text

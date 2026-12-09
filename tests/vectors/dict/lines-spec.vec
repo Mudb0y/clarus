@@ -1,0 +1,84 @@
+#: clarus-data 1
+#: kind vector
+#: lang -
+#: origin authored
+#: source own
+# Dictionary file format conformance cases covering line endings, whitespace trimming, comments,
+# key/translation parsing, and encoding rules. Format documented in tests/unit/t_dict_vectors.h.
+case lf-ends B3.1-1
+file a\tb\nc\td\n
+want a	b
+want c	d
+case cr-before-lf B3.1-1
+file a\tb\r\n
+want a	b
+case cr-only-lines B3.1-1
+file a\tb\rc\td\r
+want a	b c d
+case leading-white B3.1-3
+file \s\t\sa\tb\n\s\s\n\n
+want a	b
+case key-trailing-white B3.1-4
+file a\s\s\tb\n
+want a	b
+case key-with-space B3.1-4
+file a\sb\tc\n
+want a b	c
+case key-with-vt B3.1-4
+file a\vb\tc\n
+case no-tab B3.1-4
+file abc\nd\te\n
+want d	e
+case only-white-before-tab B3.1-4
+file \s\s\tb\n
+case after-tab-skipped B3.1-5
+file a\t\t \tb\n
+want a	b
+case translation-white B3.1-6
+file a\tb\tc\vd\fe\r\n
+want a	b c d e
+case translation-runs-kept B3.1-6
+file a\tb\s\sc\s\s\n
+want a	b  c
+case empty-translation-silences B3.1-6
+file a\t\n
+want a	\s
+case blank-translation-silences B3.1-6
+file a\t\s\s\t\n
+want a	\s
+case bad-byte-drops-line B3.1-7
+file a\tb\x01\nc\td\n
+want c	d
+case bad-key-byte B3.1-7
+file a\x7f\tb\nc\td\n
+want c	d
+case key-cut-128 B3.1-8
+file a\*130\tb\n
+want a\*128	b
+case translation-cut-512 B3.1-8
+file k\tb\*600\n
+want k	b\*512
+case hash-with-tab-is-entry B3.1-9
+file #a\tb\n
+want #a	b
+case hash-without-tab-dropped B3.1-9
+file #a b\n;c\n
+case duplicates-both-read B3.1-10
+file a\tb\na\tc\n
+want a	b
+want a	c
+case line-703 B3.1-1
+file a\tb\*703\nc\td\n
+want a	b\*512
+want c	d
+case nul-hides-rest B3.1-1
+file a\tb\x00zzz\nc\td\n
+want a	b
+want c	d
+case nul-first-byte B3.1-1
+file \x00a\tb\nc\td\n
+want c	d
+case line-703-remainder-is-a-line B3.1-1
+file a\tb\*701x\ty\n
+want a	b\*512
+want x	y

@@ -1,0 +1,13 @@
+tests/selfhash -- deterministic output hashes across every level for the fixed corpus of
+tests/corpus/*.cls sessions. If a hash changes due to an intentional behaviour or model update, the
+new hash is re-recorded alongside the change (`t_selfhash.sh --record`). Each file carries a
+provenance header (kind selfhash, origin own-output, naming the clarus-stage command that produced it).
+
+t_twopaths.sh verifies equivalence across entry paths: samples and events emitted through the
+public library CLI (`clarus-events --session`) must match those emitted through the standalone driver
+(`clarus-stage --session`), confirming both replay session settings via `clarus_annot_resend` identically.
+
+One `.tsv` file per session of tests/corpus holds two rows: `wave` (SHA-256 of synthesized PCM
+samples after the 44-byte WAV header) and `events` (hash of event message lines). Sessions for
+languages absent from a build exit 77 and are skipped rather than failing or re-recording; SSML
+sessions unsupported by `clarus-stage` are skipped only in `t_twopaths.sh`.

@@ -1,0 +1,462 @@
+/*
+ * tools/datac/dc_explain.c -- asking a compiled model: `clarus-datac --explain` and `--eval`.
+ *
+ * --explain MODEL/OUTPUT NAME=VALUE ... answers which entry of the model gave a value and by
+ * which tests it was reached. The answer comes from the engine's evaluator (src/pack/clm.c is
+ * compiled into this program); the walk printed beside it is reconstructed from the model's tables
+ * and verified against the evaluator. A model compiled in the same run from its text is explained
+ * with source line numbers and accepts symbolic vocabulary names; a model read from a pack is
+ * queried and answered in numbers.
+ *
+ * --eval MODEL answers one query per line from standard input in machine-readable form
+ * (see docs/FORMATS.md).
+ */
+#include <stdlib.h>
+#include <string.h>
+
+#include "datac_int.h"
+#include "pack/clm_int.h"
+
+#define TABP(h, t, type) ((const type *)(const void *)((const uint8_t *)(h) + (h)->tab[t].off))
+
+typedef struct asked {
+    clarus_datac          *dc;
+    clarus_clm             e;
+    const clm_hdr      *h;
+    const dc_dbg_model *dbg;            /* NULL for a model read from a pack */
+    char                section[CLARUS_PACK_NAME_N + 8];
+} asked;
+
+static int open_model(clarus_datac *dc, const clarus_pack *p, const char *name, asked *a)
+{
+    const clarus_pk_dirent *d;
+    int rc;
+
+    memset(a, 0, sizeof *a);
+    a->dc = dc;
+    if (strlen(name) > CLARUS_PACK_NAME_N - 1 - 6) {
+        fprintf(stderr, "clarus-datac: '%s' cannot name a model\n", name);
+        return -1;
+    }
+    snprintf(a->section, sizeof a->section, "model/%s", name);
+    d = clarus_pack_find(p, a->section);
+    if (d == NULL) {
+        fprintf(stderr, "clarus-datac: the pack has no section '%s'\n", a->section);
+        return -1;
+    }
+    rc = clarus_clm_open(&a->e, clarus_pack_data(p, d), d->size, clarus_datac_schema, dc);
+    if (rc != CLARUS_OK) {
+        fprintf(stderr, "clarus-datac: %s: %s (%s)\n", a->section,
+                clarus_clm_open(&a->e, clarus_pack_data(p, d), d->size, NULL, NULL) == CLARUS_OK
+                    ? "the model does not bind to the feature lists in force (--dump says which feature)"
+                    : "a malformed model", clarus_err_name(rc));
+        return -1;
+    }
+    a->h = (const clm_hdr *)(const void *)a->e.blob;
+    for (const dc_dbg_model *g = dc->dbg; g != NULL; g = g->next)
+        if (strcmp(g->section, a->section) == 0)
+            a->dbg = g;
+    return 0;
+}
+
+/* The feature of set `set` called `name`, as the model reads it: its position, or -1. *use
+   receives its place in the model's list. */
+static int feature_pos(const asked *a, int set, const char *name, int *use)
+{
+    clarus_clm_feat f;
+    int s, pos;
+
+    for (int i = 0; clarus_clm_uses(&a->e, i, &s, &pos, &f); i++)
+        if (s == set && strcmp(f.name, name) == 0) {
+            *use = i;
+            return pos;
+        }
+    return -1;
+}
+
+/* A value: a whole number, or a symbol of the feature's vocabulary where the text is at hand. */
+static bool value_of(const asked *a, int use, const char *s, int32_t *out)
+{
+    long long v;
+
+    if (a->dbg != NULL && use >= 0 && use < a->dbg->nuse) {
+        uint8_t name[64];
+
+        if (clarus_datac_unescape(s, name, sizeof name) > 0)
+            for (int i = 0; i < a->dbg->use[use].nsym; i++)
+                if (strcmp(a->dbg->use[use].sym[i].name, (const char *)name) == 0) {
+                    *out = a->dbg->use[use].sym[i].value;
+                    return true;
+                }
+    }
+    if (!clarus_datac_int(s, INT32_MIN, INT32_MAX, &v))
+        return false;
+    *out = (int32_t)v;
+    return true;
+}
+
+/* Reads NAME=VALUE ... into a feature vector (trees, keyed tables) or $N=VALUE ... into a
+   form's inputs. On failure writes why into why[0..cap). */
+static bool read_inputs(const asked *a, const clm_out *o, char *const *word, int n, int32_t *feat,
+                        int32_t *args, char *why, size_t cap)
+{
+    bool given[CLARUS_CLM_ARGS_MAX] = { false };
+    int ngiven = 0;
+
+    for (int i = 0; i < n; i++) {
+        char *eq = strchr(word[i], '=');
+        int use = -1;
+
+        if (eq == NULL) {
+            snprintf(why, cap, "'%s' is not NAME=VALUE", word[i]);
+            return false;
+        }
+        *eq = '\0';
+        if (o->type == CLM_O_FORM) {
+            long long k;
+
+            if (word[i][0] != '$' || !clarus_datac_int(word[i] + 1, 0, (long long)o->c - 1, &k) || given[k] ||
+                !value_of(a, -1, eq + 1, &args[k])) {
+                snprintf(why, cap, "the inputs of a form are $0 to $%d, each once, as $N=NUMBER", (int)o->c - 1);
+                return false;
+            }
+            given[k] = true;
+            ngiven++;
+        } else {
+            int pos = o->set != CLM_NO_SET ? feature_pos(a, o->set, word[i], &use) : -1;
+
+            if (pos < 0) {
+                snprintf(why, cap, "the model reads no feature '%s' for this output", word[i]);
+                return false;
+            }
+            if (!value_of(a, use, eq + 1, &feat[pos])) {
+                snprintf(why, cap, "'%s' is not a value of feature '%s'", eq + 1, word[i]);
+                return false;
+            }
+        }
+    }
+    if (o->type == CLM_O_FORM && ngiven != (int)o->c) {
+        snprintf(why, cap, "the form has %d inputs and %d were given", (int)o->c, ngiven);
+        return false;
+    }
+    return true;
+}
+
+/* ---- --explain ------------------------------------------------------------------------------- */
+
+static const char *feature_name(const asked *a, int set, int pos)
+{
+    clarus_clm_feat f;
+    int s, p;
+
+    for (int i = 0; clarus_clm_uses(&a->e, i, &s, &p, &f); i++)
+        if (s == set && p == pos)
+            return f.name;
+    return "?";
+}
+
+/* Where an entry or a node of output `out` stands in the model's text: "FILE:LINE", or "". */
+static const char *where(const asked *a, int out, bool node, uint32_t index, char *buf, size_t cap)
+{
+    const dc_dbg_out *x = a->dbg != NULL && out < a->dbg->nout ? &a->dbg->out[out] : NULL;
+    int line = 0;
+
+    buf[0] = '\0';
+    if (x != NULL && node && (int)index < x->nnode)
+        line = x->node_line[index];
+    if (x != NULL && !node && (int)index < x->nentry)
+        line = x->entry_line[index];
+    if (line > 0)
+        snprintf(buf, cap, "%s:%d", a->dbg->file->path, line);
+    return buf;
+}
+
+int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *const *assign, int nassign)
+{
+    char *model = clarus_datac_strdup(dc, what), *output = strchr(model, '/');
+    asked a;
+    const clm_out *o;
+    int32_t feat[CLARUS_CLM_POS_MAX], args[CLARUS_CLM_ARGS_MAX], value = 0;
+    uint32_t entry = CLM_NO_ENTRY;
+    char why[160], at[512];
+    int out, rc;
+
+    if (output == NULL || output[1] == '\0') {
+        fprintf(stderr, "clarus-datac: --explain takes MODEL/OUTPUT, as timing/lead\n");
+        return -1;
+    }
+    *output++ = '\0';
+    if (open_model(dc, p, model, &a) != 0)
+        return -1;
+    out = clarus_clm_find(&a.e, output);
+    if (out < 0) {
+        fprintf(stderr, "clarus-datac: %s has no output '%s'; it has:", a.section, output);
+        for (int i = 0; i < clarus_clm_outputs(&a.e); i++)
+            fprintf(stderr, " %s", clarus_clm_output_name(&a.e, i));
+        fputc('\n', stderr);
+        return -1;
+    }
+    o = TABP(a.h, CLM_T_OUT, clm_out) + out;
+    memset(feat, 0, sizeof feat);
+    memset(args, 0, sizeof args);
+    if (!read_inputs(&a, o, assign, nassign, feat, args, why, sizeof why)) {
+        fprintf(stderr, "clarus-datac: %s/%s: %s\n", a.section, output, why);
+        return -1;
+    }
+
+    if (o->type == CLM_O_FORM) {
+        rc = clarus_clm_form(&a.e, out, args, (int)o->c, &value);
+        if (rc != CLARUS_OK) {
+            printf("%s %s: no value (%s): a step divides by nought, clamps to an empty range, looks up "
+                   "a key its table lacks, or leaves 32 bits\n", a.section, output, clarus_err_name(rc));
+            return -1;
+        }
+        printf("%s %s: %d  (a form of %u step%s)\n", a.section, output, (int)value, (unsigned)o->b,
+               o->b == 1 ? "" : "s");
+        return 0;
+    }
+    if (o->type == CLM_O_TABLE) {
+        const clm_table *t = TABP(a.h, CLM_T_TABLE, clm_table) + o->a;
+        uint32_t ncol = t->n2 > 0 ? t->n2 : 1;
+
+        if (o->set == CLM_NO_SET) {
+            fprintf(stderr, "clarus-datac: %s/%s is a table no feature keys: a form looks it up, and the "
+                    "form is what to ask\n", a.section, output);
+            return -1;
+        }
+        rc = clarus_clm_int(&a.e, out, feat, &value, &entry);
+        if (rc != CLARUS_OK) {
+            printf("%s %s: no value (%s): the table has no row or no column for these features\n",
+                   a.section, output, clarus_err_name(rc));
+            return -1;
+        }
+        printf("%s %s: %d  (entry %u of %u: row %u, column %u", a.section, output, (int)value,
+               (unsigned)entry, (unsigned)clarus_clm_entries(&a.e, out), (unsigned)(entry / ncol),
+               (unsigned)(entry % ncol));
+        if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
+            printf("; %s", at);
+        printf(")\n  %s = %d", feature_name(&a, o->set, t->f1), (int)feat[t->f1]);
+        if (t->n2 > 0)
+            printf(", %s = %d", feature_name(&a, o->set, t->f2), (int)feat[t->f2]);
+        printf("\n");
+        return 0;
+    }
+
+    /* A tree: the evaluator's answer first, then the way to it. */
+    if (o->type == CLM_O_TREE_REC) {
+        int width = 0;
+        const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
+
+        if (row == NULL) {
+            fprintf(stderr, "clarus-datac: internal error: %s/%s gives no record\n", a.section, output);
+            return -1;
+        }
+        printf("%s %s: record", a.section, output);
+        for (int i = 0; i < width; i++)
+            printf(" %d", row[i]);
+    } else {
+        if (clarus_clm_int(&a.e, out, feat, &value, &entry) != CLARUS_OK) {
+            fprintf(stderr, "clarus-datac: internal error: %s/%s gives no value\n", a.section, output);
+            return -1;
+        }
+        printf("%s %s: %d", a.section, output, (int)value);
+    }
+    printf("  (entry %u of %u", (unsigned)entry, (unsigned)clarus_clm_entries(&a.e, out));
+    if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
+        printf("; %s", at);
+    printf(")\n");
+    {
+        const clm_node *node = TABP(a.h, CLM_T_NODE, clm_node);
+        uint32_t i = o->a;
+
+        for (;;) {
+            const clm_node *n = &node[i];
+            const char *name;
+            int32_t v;
+            bool yes;
+
+            if (where(&a, out, true, i - o->a, at, sizeof at)[0] != '\0')
+                printf("  %s", at);
+            else
+                printf("  node %u", (unsigned)(i - o->a));
+            if (n->op == CLM_N_LEAF) {
+                printf("  = %s%d\n", o->type == CLM_O_TREE_REC ? "record " : "", (int)n->arg);
+                if (n->no != entry) {
+                    fprintf(stderr, "clarus-datac: internal error: the walk ends at entry %u and the "
+                            "evaluator at entry %u\n", (unsigned)n->no, (unsigned)entry);
+                    return -1;
+                }
+                return 0;
+            }
+            name = feature_name(&a, o->set, n->feat);
+            v = feat[n->feat];
+            if (n->op == CLM_N_IN) {
+                const clm_set *s = TABP(a.h, CLM_T_SET, clm_set) + n->arg;
+                const int32_t *loose = TABP(a.h, CLM_T_INT, int32_t) + s->loose;
+
+                yes = false;
+                if (v >= 0 && (uint32_t)v < s->nbits)
+                    yes = (TABP(a.h, CLM_T_BITS, uint32_t)[s->bits + (uint32_t)v / 32] >> ((uint32_t)v % 32)) & 1u;
+                else
+                    for (uint32_t k = 0; k < s->nloose; k++)
+                        yes = yes || loose[k] == v;
+                printf("  ? %s in set %d", name, (int)n->arg);
+            } else if (n->op == CLM_N_LT) {
+                yes = v < n->arg;
+                printf("  ? %s < %d", name, (int)n->arg);
+            } else {
+                yes = v == n->arg;
+                printf("  ? %s is %d", name, (int)n->arg);
+            }
+            printf("  (%s = %d: %s)\n", name, (int)v, yes ? "yes" : "no");
+            i = yes ? i + 1 : n->no;
+        }
+    }
+}
+
+/* ---- --eval ---------------------------------------------------------------------------------- */
+
+/*
+ * One query a line, one answer a line (docs/FORMATS.md section 6.3):
+ *     OUTPUT FEATURE=VALUE ...      a tree or a keyed table; a feature not named is 0
+ *     OUTPUT $0=VALUE $1=VALUE ...  a form
+ *     shape N ANCHOR=VALUE ...      the time forms of shape N; an anchor not named is unset
+ * answered
+ *     = VALUE @ENTRY                an integer, and the entry it came from
+ *     = V V V @ENTRY                a record's values
+ *     = VALUE                       a form's value
+ *     = T T T                       a shape's times, or !CLARUS_E_... in the place of one that failed
+ *     ! CLARUS_E_...                   no value
+ *     ? why                         a query that cannot be read (the run then exits 1)
+ */
+int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
+{
+    asked a;
+    size_t cap = 4096, len;
+    char *line = dc_grow(NULL, cap);
+    char **word = dc_grow(NULL, (cap / 2 + 2) * sizeof *word);
+    int bad = 0;
+
+    if (open_model(dc, p, model, &a) != 0) {
+        free(line);
+        free(word);
+        return -1;
+    }
+    for (;;) {
+        int32_t feat[CLARUS_CLM_POS_MAX], args[CLARUS_CLM_ARGS_MAX], value = 0;
+        uint32_t entry = 0;
+        const clm_out *o;
+        char why[160];
+        int n, out, rc;
+
+        /* A line of any length. */
+        len = 0;
+        for (;;) {
+            if (fgets(line + len, (int)(cap - len), stdin) == NULL)
+                break;
+            len += strlen(line + len);
+            if (len > 0 && line[len - 1] == '\n')
+                break;
+            if (cap - len < 2) {
+                cap *= 2;
+                line = dc_grow(line, cap);
+                word = dc_grow(word, (cap / 2 + 2) * sizeof *word);
+            }
+        }
+        if (len == 0)
+            break;
+        while (len > 0 && (line[len - 1] == '\n' || line[len - 1] == '\r'))
+            line[--len] = '\0';
+        if (len == 0 || line[0] == '#')
+            continue;
+        n = clarus_datac_words(line, word, (int)(cap / 2 + 2));
+        if (n < 1)
+            continue;
+
+        if (strcmp(word[0], "shape") == 0) {
+            const clarus_clm_tform *tf = NULL;
+            int32_t anchor[CLARUS_AN_N];
+            long long shape = -1, v;
+            int count;
+            bool ok = n >= 2 && clarus_datac_int(word[1], 0, INT32_MAX, &shape);
+
+            for (int i = 0; i < CLARUS_AN_N; i++)
+                anchor[i] = CLARUS_ANCHOR_UNSET;
+            for (int i = 2; ok && i < n; i++) {
+                char *eq = strchr(word[i], '=');
+                int an;
+
+                if (eq == NULL) {
+                    ok = false;
+                    break;
+                }
+                *eq = '\0';
+                an = clarus_clm_anchor_find(word[i]);
+                ok = an >= 0 && clarus_datac_int(eq + 1, INT32_MIN + 1, INT32_MAX, &v);
+                if (ok)
+                    anchor[an] = (int32_t)v;
+            }
+            count = ok ? clarus_clm_shape(&a.e, (int)shape, &tf) : -1;
+            if (count < 0) {
+                printf("? a shape is asked as 'shape N ANCHOR=VALUE ...', N a shape of the model\n");
+                bad = 1;
+                continue;
+            }
+            printf("=");
+            for (int i = 0; i < count; i++) {
+                clarus_ms t = 0;
+
+                rc = clarus_clm_time(&tf[i], anchor, &t);
+                if (rc == CLARUS_OK)
+                    printf(" %d", (int)t);
+                else
+                    printf(" !%s", clarus_err_name(rc));
+            }
+            printf("\n");
+            continue;
+        }
+
+        out = clarus_clm_find(&a.e, word[0]);
+        if (out < 0) {
+            printf("? the model has no output '%s'\n", word[0]);
+            bad = 1;
+            continue;
+        }
+        o = TABP(a.h, CLM_T_OUT, clm_out) + out;
+        memset(feat, 0, sizeof feat);
+        memset(args, 0, sizeof args);
+        if (!read_inputs(&a, o, word + 1, n - 1, feat, args, why, sizeof why)) {
+            printf("? %s\n", why);
+            bad = 1;
+            continue;
+        }
+        if (o->type == CLM_O_FORM) {
+            rc = clarus_clm_form(&a.e, out, args, (int)o->c, &value);
+            if (rc == CLARUS_OK)
+                printf("= %d\n", (int)value);
+            else
+                printf("! %s\n", clarus_err_name(rc));
+        } else if (o->type == CLM_O_TREE_REC) {
+            int width = 0;
+            const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
+
+            if (row == NULL) {
+                printf("! %s\n", clarus_err_name(CLARUS_E_ARG));
+                continue;
+            }
+            printf("=");
+            for (int i = 0; i < width; i++)
+                printf(" %d", row[i]);
+            printf(" @%u\n", (unsigned)entry);
+        } else {
+            rc = clarus_clm_int(&a.e, out, feat, &value, &entry);
+            if (rc == CLARUS_OK)
+                printf("= %d @%u\n", (int)value, (unsigned)entry);
+            else
+                printf("! %s\n", clarus_err_name(rc));
+        }
+    }
+    free(line);
+    free(word);
+    return bad ? -1 : 0;
+}

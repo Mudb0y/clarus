@@ -1,0 +1,79 @@
+#: clarus-data 1
+#: kind vector
+#: lang -
+#: origin authored
+#: source own rules of the notation's reader, each stated at the head of src/text/pron.c with where it comes from
+#
+# Notation reader edge cases not printed in docs/NOTATION.md: each rule in src/text/pron.c
+# handles syllable grouping, punctuation, and symbol edge forms. Format matches notations.tsv,
+# using `accept` rows with source `self`.
+#
+# ---- where boundaries are not taken as written (the Englishes, the Spanishes, Italian, Polish,
+#      the Frenches, Brazilian Portuguese): a written syllable with no nucleus joins its neighbour
+accept	enus	.0l.1ta	yes	self
+accept	enus	ta.t	yes	self
+accept	itit	.0l.1ta	yes	self
+accept	eses	ta.t	yes	self
+accept	frfr	.l.t1a	yes	self
+accept	ptbr	.0l.t1a	yes	self
+accept	ptbr	.1ta..0ta	yes	self
+# ---- where they are (German, Finnish): it is refused, and so is a digit alone between two stops
+accept	dede	.0l.1ta	no	self
+accept	dede	ta.t	no	self
+accept	dede	1.ta	no	self
+accept	dede	.1.ta	no	self
+accept	fifi	.0l.1ta	no	self
+accept	fifi	ta.t	no	self
+accept	enus	1.ta	yes	self
+# ---- a full stop before the first phoneme or after the last bounds nothing
+accept	dede	.tata	yes	self
+accept	dede	tata.	yes	self
+accept	dede	.1tas.0ta	yes	self
+# ---- a digit belongs to the next nucleus; one after the last nucleus is dropped
+accept	enus	tata1	yes	self
+accept	enus	ta1.ta.ta.ta	yes	self
+accept	enus	1t2a.ta	yes	self
+# ---- nothing to say
+accept	enus	.	no	self
+accept	enus	1	no	self
+accept	enus	.1	no	self
+accept	dede	..	no	self
+# ---- apostrophes
+accept	enus	'ta'	no	self
+accept	enus	t''a	no	self
+accept	enus	'	no	self
+accept	enus	ta'	no	self
+accept	engb	'at'	yes	self
+accept	itit	'at'	no	self
+# ---- the underscore is the Frenches' alone, and theirs only after the word's last consonant
+accept	enus	ta_	no	self
+accept	enus	ta_ta	no	self
+accept	ptbr	.l0ez_	no	self
+accept	frfr	.l0e.z_a	no	self
+accept	frfr	z_	no	self
+accept	frfr	l0e_	no	self
+# ---- the Frenches: a digit anywhere but directly before a nucleus
+accept	frfr	1ta	no	self
+accept	frfr	s1ta	no	self
+accept	frfr	t0a1	no	self
+accept	frfr	t01a	no	self
+accept	frfr	0t1a	no	self
+accept	frfr	1'nj'a	no	self
+accept	frfr	tata1	no	self
+accept	frfr	tat1a	yes	self
+accept	frfr	st1a	yes	self
+# ---- Finnish: no nucleus marked 1 and more than one nucleus in the last written syllable
+accept	fifi	ta.tata	no	self
+accept	fifi	tata.ta	yes	self
+accept	fifi	t1atata	yes	self
+accept	fifi	t0atata	no	self
+accept	fifi	ta.t1ata	yes	self
+accept	fifi	.tata	no	self
+accept	fifi	tata.	no	self
+accept	fifi	ta.a	yes	self
+accept	fifi	t'a:'ta	no	self
+# ---- Brazilian Portuguese: more than one nucleus and none marked 1
+accept	ptbr	tata1	no	self
+accept	ptbr	t0a1	yes	self
+accept	ptbr	.t2a.t0a	no	self
+accept	ptbr	t1atata	yes	self

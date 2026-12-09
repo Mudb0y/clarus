@@ -1,0 +1,56 @@
+#: clarus-data 1
+#: kind model
+#: lang zz
+#: origin authored
+#: source own invention: a made-up model of the toy language for the tests of stage F
+# Two tracks. AV: a stop-like segment (a tail) writes four points at L, R, R and E; another
+# writes a pair at L and E when primary-stressed, else one point half way through its interior.
+# F1: a segment shorter than 100 ms writes a point half way to the next segment's end of
+# transition and one 30 ms past its own end; a longer one writes nothing.
+# AV.voice: voice codes for AV (model/voice.h): a primary-stressed pair is 2 lower under a voice
+# that asks for codes and its second point kept; a stop's four points have a record of one code,
+# which is not its length, so the voice's laws stand there.
+vocab st stress none=0 primary=1 secondary=2
+uses local stress cat st
+uses local dur int
+uses local tail int
+shape none
+shape pair A B
+shape step A R R B
+shape mid A>B@1/2
+shape ahead B>NA@1/2 B+30
+pool rec shaped
+    rec quiet none
+    rec held pair 400 500
+    rec stop step 0 0 60 60
+    rec half mid 250
+    rec reach ahead 7 0
+end
+tree AV local record rec track
+    ? tail < 1
+    | ? stress is primary
+    | | = held
+    | | = half
+    | = stop
+end
+pool vrec plain
+    rec v_low 2 -2 0 0 0 0
+    rec v_one 0 0 0
+end
+tree AV.voice local record vrec
+    ? tail < 1
+    | ? stress is primary
+    | | = v_low
+    | | = v_one
+    | = v_one
+end
+tree F1 local record rec track
+    ? dur < 100
+    | = reach
+    | = quiet
+end
+check AV tail=15 stress=1 -> stop @2
+check AV tail=0 stress=1 -> held @0
+check AV tail=0 stress=0 -> half @1
+check F1 dur=60 -> reach @0
+check F1 dur=100 -> quiet @1

@@ -1,0 +1,64 @@
+#: clarus-data 1
+#: kind model
+#: lang zz
+#: origin authored
+#: source own
+#
+# Synthetic timing model derived from ../toy with two post-total scale factors (90% on an
+# unstressed nucleus only, then 90% on any nucleus, floored after each step), for
+# tests/unit/t_dur_stage.c.
+vocab st stress
+set primary st 1
+uses dur stress cat st
+tree lead local ms
+= 20
+end
+tree split local int
+= 0
+end
+tree span dur ms
+= 50
+end
+tree tail dur ms
+= 0
+end
+tree nucleus dur ms
+? stress in primary
+| = 30
+| = 100
+end
+tree nucleus.scale1 dur int
+? stress in primary
+| = 100
+| = 90
+end
+tree nucleus.scale2 dur int
+= 90
+end
+tree pause.lead local ms
+= 30
+end
+tree pause.mark pause ms
+= 60
+end
+tree pause.nominal pause ms
+= 400
+end
+tree pause.voice pause ms
+= 50
+end
+tree floor.lead pause ms
+= 1
+end
+tree floor.piece pause ms
+= 3
+end
+tree floor.part2 pause ms
+= 3
+end
+check nucleus stress=1 -> 30
+check nucleus stress=0 -> 100
+check lead -> 20
+check nucleus.scale1 stress=0 -> 90
+check nucleus.scale1 stress=1 -> 100
+check nucleus.scale2 -> 90

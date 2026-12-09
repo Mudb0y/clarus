@@ -1,0 +1,2093 @@
+/*
+ * tools/datac/kind_model.c -- kind `model`: a fitted model in its text form (*.clm), compiled
+ * into the section "model/<name>" in the layout of src/pack/clm_int.h.
+ *
+ * What is held here, each a build failure with the file and the line (docs/DESIGN.md):
+ * every symbol used is declared (features, vocabularies and their symbols, sets,
+ * shapes, anchors, records, tables, tracks); every feature the model names exists in the engine's
+ * lists with the kind and the vocabulary the model assumes; totality (a tree has both branches of
+ * every test, a vocabulary of sounds or phonemes knows every one the inventory has, a table has a
+ * row for every member of the vocabulary that keys it); ranges (record values within 16 bits,
+ * durations not negative, at most CLARUS_CLM_SHAPE_MAX points in a shape); the "#: output" lines of
+ * a measured model against what the model really spends; and the model's own check lines,
+ * through the evaluator the engine will run.
+ *
+ * Grammar: docs/FORMATS.md.
+ */
+#include <stdlib.h>
+#include <string.h>
+
+#include "datac_int.h"
+#include "pack/clm_int.h"
+
+/* The least N of ground=supportN that admits a tree over the quarter (docs/FORMATS.md section 2). */
+#define SUPPORT_LEAST 25
+
+/* ---- what a model's text declares ------------------------------------------------------------ */
+
+typedef struct nmap {               /* names to numbers; open addressing */
+    const char **key;
+    int         *val;
+    int          cap, n;
+} nmap;
+
+typedef struct vocab {
+    const char *name;
+    int         domain;             /* clarus_feat_domain */
+    const char *column;             /* a vocabulary "code:COLUMN" is held to the codes of COLUMN */
+    dc_sym     *sym;
+    bool       *special;            /* a value outside the inventory: the edge of a stretch ... */
+    int         nsym, cap;
+    int         line;
+} vocab;
+
+typedef struct feature {            /* a `uses` line */
+    const char *name;
+    int         set, pos, kind;
+    vocab      *voc;
+    int         line;
+    bool        read;               /* a test or a table's key reads it */
+} feature;
+
+typedef struct setdef {
+    const char *name;
+    vocab      *voc;
+    int32_t    *val;
+    int         n, cap, line;
+    int         index;              /* in the compiled model; -1 until a test uses the set */
+} setdef;
+
+typedef struct shapedef {
+    const char   *name;
+    clarus_clm_tform tf[CLARUS_CLM_SHAPE_MAX];
+    int           n, line;
+    bool          used;
+} shapedef;
+
+typedef struct record {
+    const char *name;
+    int16_t    *val;
+    int         n, line;
+    int         index;              /* its row in the compiled model; -1 until a leaf names it */
+    int         tree;               /* the last tree a leaf of which named it */
+} record;
+
+typedef struct pooldef {
+    const char *name;
+    bool        shaped;
+    vocab      *voc;
+    record     *rec;
+    int         nrec, cap, line;
+    nmap        by_name;
+} pooldef;
+
+typedef struct tabledef {
+    const char *name;
+    int         unit, set;          /* set -1: not keyed by features */
+    feature    *f1, *f2;
+    bool        two;                /* it has column keys */
+    int32_t    *rowkey, *colkey, *val;      /* val: nrow * ncol, in the order the rows were read */
+    int        *row_line;
+    int         nrow, caprow, ncol, line;
+} tabledef;
+
+enum { OUT_TREE, OUT_TABLE, OUT_FORM };
+
+/* How a node says how deep it lies (docs/FORMATS.md 5.3): by a run of `|` words, one for each
+   level, by one word `|N` that says the level, or not at all. A tree is written in one of the
+   three, the second node (the first has no depth to give) saying which. */
+enum { DS_UNSET = -1, DS_NONE = 0, DS_BARS, DS_NUMBER };
+
+typedef struct outdef {
+    const char *name;
+    int         what;               /* OUT_* */
+    int         line;
+    /* tree */
+    int         set, type;          /* type: CLM_O_TREE_INT or CLM_O_TREE_REC */
+    int         unit;
+    pooldef    *pool;
+    int         first, nnode, nleaf, nrecord;
+    int         depth_style;        /* DS_*: how the nodes after the first give their depth; DS_UNSET
+                                       until the second node says */
+    /* table */
+    tabledef   *table;
+    int         table_index;
+    /* form */
+    int         first_step, nstep, nargs;
+    bool        described;          /* a "#: output" line speaks of it */
+} outdef;
+
+typedef struct checkdef {
+    int      out, line;
+    int32_t *in;                    /* pairs (position, value), or a form's inputs */
+    int      n;
+    int32_t  want;                  /* the integer; or the record's place in its pool */
+    uint32_t entry;
+} checkdef;
+
+typedef struct model {
+    clarus_datac      *dc;
+    clarus_datac_file *f;
+    const char     *name;
+    vocab          *voc;      int nvoc, capvoc;
+    feature        *feat;     int nfeat, capfeat;
+    setdef         *set;      int nset, capset;      nmap set_by_name;
+    shapedef       *shape;    int nshape, capshape;  nmap shape_by_name;
+    pooldef        *pool;     int npool, cappool;
+    tabledef       *table;    int ntable, captable;
+    outdef         *out;      int nout, capout;      nmap out_by_name;
+    checkdef       *check;    int ncheck, capcheck;
+    clm_node       *node;     int nnode, capnode;
+    int            *node_line;
+    int            *node_depth;
+    clm_step       *step;     int nstep, capstep;
+    int             nsetused;
+    char          **word;                           /* room for the words of the longest line */
+} model;
+
+#define ERR(m, line, ...) clarus_datac_error((m)->dc, (m)->f, (line), __VA_ARGS__)
+
+/* Room for one more element of an array that lives in the run's memory. */
+static void *more(clarus_datac *dc, void *old, int n, int *cap, size_t elem)
+{
+    void *p;
+
+    if (n < *cap)
+        return old;
+    *cap = *cap * 2 + 16;
+    p = clarus_datac_alloc(dc, (size_t)*cap * elem);
+    if (n > 0)
+        memcpy(p, old, (size_t)n * elem);
+    return p;
+}
+#define MORE(m, arr, n, cap) ((arr) = more((m)->dc, (arr), (n), &(cap), sizeof *(arr)))
+
+static uint32_t str_hash(const char *s)
+{
+    return clarus_pack_hash(s, strlen(s), CLARUS_FNV_SEED);
+}
+
+static int nmap_get(const nmap *map, const char *key)
+{
+    if (map->cap == 0)
+        return -1;
+    for (uint32_t i = str_hash(key) & (uint32_t)(map->cap - 1);; i = (i + 1) & (uint32_t)(map->cap - 1)) {
+        if (map->key[i] == NULL)
+            return -1;
+        if (strcmp(map->key[i], key) == 0)
+            return map->val[i];
+    }
+}
+
+static void nmap_put(clarus_datac *dc, nmap *map, const char *key, int val)
+{
+    if ((map->n + 1) * 2 > map->cap) {
+        nmap old = *map;
+
+        map->cap = old.cap > 0 ? old.cap * 2 : 64;
+        map->key = clarus_datac_alloc(dc, (size_t)map->cap * sizeof *map->key);
+        map->val = clarus_datac_alloc(dc, (size_t)map->cap * sizeof *map->val);
+        map->n = 0;
+        for (int i = 0; i < old.cap; i++)
+            if (old.key[i] != NULL)
+                nmap_put(dc, map, old.key[i], old.val[i]);
+    }
+    for (uint32_t i = str_hash(key) & (uint32_t)(map->cap - 1);; i = (i + 1) & (uint32_t)(map->cap - 1))
+        if (map->key[i] == NULL) {
+            map->key[i] = key;
+            map->val[i] = val;
+            map->n++;
+            return;
+        }
+}
+
+/* ---- symbols and numbers --------------------------------------------------------------------- */
+
+static vocab *vocab_find(model *m, const char *name)
+{
+    for (int i = 0; i < m->nvoc; i++)
+        if (strcmp(m->voc[i].name, name) == 0)
+            return &m->voc[i];
+    return NULL;
+}
+
+static bool int32_of(const char *s, int32_t *out)
+{
+    long long v;
+
+    if (!clarus_datac_int(s, INT32_MIN, INT32_MAX, &v))
+        return false;
+    *out = (int32_t)v;
+    return true;
+}
+
+/* A value of a feature: a symbol of its vocabulary, or a whole number. A symbol is looked for
+   first, so a vocabulary may have symbols that look like numbers. */
+static bool value_of(const vocab *v, const char *token, int32_t *out)
+{
+    if (v != NULL) {
+        uint8_t name[64];
+        int len = clarus_datac_unescape(token, name, sizeof name);
+
+        if (len > 0)
+            for (int i = 0; i < v->nsym; i++)
+                if (strcmp(v->sym[i].name, (const char *)name) == 0) {
+                    *out = v->sym[i].value;
+                    return true;
+                }
+    }
+    return int32_of(token, out);
+}
+
+static feature *feature_find(model *m, int set, const char *name)
+{
+    for (int i = 0; i < m->nfeat; i++)
+        if (m->feat[i].set == set && strcmp(m->feat[i].name, name) == 0)
+            return &m->feat[i];
+    return NULL;
+}
+
+/* A feature a tree or a table of feature set `set` reads; reports and answers NULL if the model
+   has not said that it uses it. */
+static feature *feature_read(model *m, int line, int set, const char *name)
+{
+    feature *ft = feature_find(m, set, name);
+
+    if (ft == NULL)
+        ERR(m, line, "feature '%s' of set '%s' is read here and no 'uses' line names it", name,
+            clarus_featset_name(set));
+    else
+        ft->read = true;
+    return ft;
+}
+
+/* ---- vocab, special, uses, set, shape -------------------------------------------------------- */
+
+static void vocab_symbols(model *m, int line, vocab *v, char **w, int n, bool special)
+{
+    clarus_datac *dc = m->dc;
+
+    for (int i = 0; i < n; i++) {
+        char *eq = strrchr(w[i], '=');
+        uint8_t name[64];
+        int32_t value;
+        int len, id;
+
+        if (eq == NULL || eq == w[i]) {
+            ERR(m, line, "'%s' is not SYMBOL=NUMBER", w[i]);
+            continue;
+        }
+        *eq = '\0';
+        len = clarus_datac_unescape(w[i], name, sizeof name);
+        if (len < 1 || !int32_of(eq + 1, &value)) {
+            ERR(m, line, "'%s=%s' is not SYMBOL=NUMBER", w[i], eq + 1);
+            continue;
+        }
+        for (int k = 0; k < v->nsym; k++)
+            if (strcmp(v->sym[k].name, (const char *)name) == 0 || v->sym[k].value == value) {
+                ERR(m, line, "vocabulary '%s' already has the symbol '%s' or the number %d", v->name,
+                    w[i], (int)value);
+                len = 0;
+                break;
+            }
+        if (len == 0)
+            continue;
+        /* What the model assumes of the language's own tables is held to them here. */
+        if (!special && (v->domain == CLARUS_FD_SOUND || v->domain == CLARUS_FD_PHONEME)) {
+            id = v->domain == CLARUS_FD_SOUND ? clarus_datac_sound(dc, name, (size_t)len)
+                                           : clarus_datac_phoneme(dc, name, (size_t)len);
+            if (id < 0) {
+                ERR(m, line, "%s '%s' is not declared in the inventory", dc_domain_name(v->domain), w[i]);
+                continue;
+            }
+            if (id != value) {
+                ERR(m, line, "%s '%s' is number %d in the inventory; the model assumes %d: it was "
+                    "fitted against another inventory", dc_domain_name(v->domain), w[i], id, (int)value);
+                continue;
+            }
+        }
+        if (!special && v->column != NULL) {
+            int32_t number;
+
+            if (!clarus_datac_code(dc, v->column, (const char *)name, &number)) {
+                ERR(m, line, "category '%s' of column '%s' is not in the language's codes", w[i], v->column);
+                continue;
+            }
+            if (number != value) {
+                ERR(m, line, "category '%s' of column '%s' is %d in the language's codes; the model "
+                    "assumes %d", w[i], v->column, (int)number, (int)value);
+                continue;
+            }
+        }
+        if (v->nsym >= v->cap) {
+            int cap = v->cap;
+
+            v->sym = more(dc, v->sym, v->nsym, &cap, sizeof *v->sym);
+            cap = v->cap;
+            v->special = more(dc, v->special, v->nsym, &cap, sizeof *v->special);
+            v->cap = cap;
+        }
+        v->sym[v->nsym].name = clarus_datac_strdup(dc, (const char *)name);
+        v->sym[v->nsym].value = value;
+        v->special[v->nsym] = special;
+        v->nsym++;
+    }
+}
+
+/* vocab NAME DOMAIN[:COLUMN] SYMBOL=NUMBER ...   (said again, it adds symbols) */
+static void st_vocab(model *m, int line, char **w, int n)
+{
+    vocab *v;
+    char *colon;
+    int domain;
+
+    if (n < 3) {
+        ERR(m, line, "'vocab' is followed by a name, a vocabulary of the engine, and SYMBOL=NUMBER pairs");
+        return;
+    }
+    colon = strchr(w[2], ':');
+    if (colon != NULL)
+        *colon++ = '\0';
+    domain = dc_domain_find(w[2]);
+    if (domain <= CLARUS_FD_NONE || (colon != NULL && (domain != CLARUS_FD_CODE || *colon == '\0'))) {
+        ERR(m, line, "'%s' is not a vocabulary of the engine's feature lists", w[2]);
+        return;
+    }
+    v = vocab_find(m, w[1]);
+    if (v == NULL) {
+        MORE(m, m->voc, m->nvoc, m->capvoc);
+        v = &m->voc[m->nvoc++];
+        memset(v, 0, sizeof *v);
+        v->name = w[1];
+        v->domain = domain;
+        v->column = colon;
+        v->line = line;
+        if ((domain == CLARUS_FD_SOUND || domain == CLARUS_FD_PHONEME) && !m->dc->has_inventory)
+            ERR(m, line, "a vocabulary of %ss is held to the inventory, and no file of kind inventory "
+                "was given", w[2]);
+    } else if (v->domain != domain ||
+               (colon == NULL) != (v->column == NULL) || (colon != NULL && strcmp(colon, v->column) != 0)) {
+        ERR(m, line, "vocabulary '%s' was declared over another vocabulary of the engine on line %d",
+            w[1], v->line);
+        return;
+    }
+    vocab_symbols(m, line, v, w + 3, n - 3, false);
+}
+
+/* special NAME SYMBOL=NUMBER ...   values the language's own tables do not hold */
+static void st_special(model *m, int line, char **w, int n)
+{
+    vocab *v = n >= 2 ? vocab_find(m, w[1]) : NULL;
+
+    if (v == NULL) {
+        ERR(m, line, "'special' is followed by a vocabulary declared above and SYMBOL=NUMBER pairs");
+        return;
+    }
+    vocab_symbols(m, line, v, w + 2, n - 2, true);
+}
+
+/* uses SET FEATURE int   |   uses SET FEATURE cat VOCAB */
+static void st_uses(model *m, int line, char **w, int n)
+{
+    clarus_datac *dc = m->dc;
+    clarus_clm_feat have;
+    feature *ft;
+    vocab *v = NULL;
+    int set, pos, kind;
+
+    if (!((n == 4 && strcmp(w[3], "int") == 0) || (n == 5 && strcmp(w[3], "cat") == 0))) {
+        ERR(m, line, "'uses' is followed by a feature set, a feature, and 'int' or 'cat VOCAB'");
+        return;
+    }
+    kind = n == 4 ? CLARUS_FK_INT : CLARUS_FK_CAT;
+    set = dc_set_find(w[1]);
+    if (set < 0) {
+        ERR(m, line, "'%s' is not a feature set of the engine", w[1]);
+        return;
+    }
+    if (kind == CLARUS_FK_CAT && (v = vocab_find(m, w[4])) == NULL) {
+        ERR(m, line, "vocabulary '%s' is not declared", w[4]);
+        return;
+    }
+    if (feature_find(m, set, w[2]) != NULL) {
+        ERR(m, line, "feature '%s' of set '%s' is listed twice", w[2], w[1]);
+        return;
+    }
+    pos = dc_feat_find(dc, set, w[2]);
+    if (pos < 0) {
+        ERR(m, line, "the model reads feature '%s' of set '%s', which the engine's lists do not have",
+            w[2], w[1]);
+        return;
+    }
+    clarus_datac_schema(dc, set, pos, &have);
+    if (have.kind != kind) {
+        ERR(m, line, "feature '%s' of set '%s' is %s in the engine's lists; the model assumes %s",
+            w[2], w[1], have.kind == CLARUS_FK_INT ? "an integer" : "a category",
+            kind == CLARUS_FK_INT ? "an integer" : "a category");
+        return;
+    }
+    if (kind == CLARUS_FK_CAT && have.domain != v->domain) {
+        ERR(m, line, "feature '%s' of set '%s' has the vocabulary '%s' in the engine's lists; the "
+            "model assumes '%s'", w[2], w[1],
+            dc_domain_name(have.domain) != NULL ? dc_domain_name(have.domain) : "?",
+            dc_domain_name(v->domain));
+        return;
+    }
+    if (pos >= CLARUS_CLM_POS_MAX || set >= CLARUS_CLM_SETS) {
+        ERR(m, line, "feature '%s' stands beyond what a model can read (position %d)", w[2], pos);
+        return;
+    }
+    MORE(m, m->feat, m->nfeat, m->capfeat);
+    ft = &m->feat[m->nfeat++];
+    memset(ft, 0, sizeof *ft);
+    ft->name = w[2];
+    ft->set = set;
+    ft->pos = pos;
+    ft->kind = kind;
+    ft->voc = v;
+    ft->line = line;
+}
+
+/* set NAME VOCAB MEMBER ...   (said again, it adds members) */
+static void st_set(model *m, int line, char **w, int n)
+{
+    vocab *v = n >= 3 ? vocab_find(m, w[2]) : NULL;
+    setdef *s;
+    int at;
+
+    if (v == NULL) {
+        ERR(m, line, "'set' is followed by a name, a vocabulary declared above, and its members");
+        return;
+    }
+    at = nmap_get(&m->set_by_name, w[1]);
+    if (at < 0) {
+        MORE(m, m->set, m->nset, m->capset);
+        s = &m->set[m->nset];
+        memset(s, 0, sizeof *s);
+        s->name = w[1];
+        s->voc = v;
+        s->line = line;
+        s->index = -1;
+        nmap_put(m->dc, &m->set_by_name, s->name, m->nset++);
+    } else {
+        s = &m->set[at];
+        if (s->voc != v) {
+            ERR(m, line, "set '%s' was declared over vocabulary '%s' on line %d", w[1], s->voc->name, s->line);
+            return;
+        }
+        if (s->index >= 0) {
+            ERR(m, line, "set '%s' has been tested already (a set is complete before a tree uses it)", w[1]);
+            return;
+        }
+    }
+    for (int i = 3; i < n; i++) {
+        int32_t value;
+        bool twice = false;
+
+        if (!value_of(v, w[i], &value)) {
+            ERR(m, line, "'%s' is neither a symbol of vocabulary '%s' nor a number", w[i], v->name);
+            continue;
+        }
+        for (int k = 0; k < s->n; k++)
+            twice = twice || s->val[k] == value;
+        if (twice) {
+            ERR(m, line, "'%s' is in set '%s' already", w[i], s->name);
+            continue;
+        }
+        MORE(m, s->val, s->n, s->cap);
+        s->val[s->n++] = value;
+    }
+}
+
+/* One time form: A, A+N, A-N, A>B@NUM/DEN, A>B@NUM/DEN+N, A>B@NUM/DEN-N: anchor A, moved the
+   fraction NUM/DEN of the way to anchor B (truncated toward zero), then N milliseconds on. */
+static bool tform_of(model *m, int line, char *text, clarus_clm_tform *tf)
+{
+    char *to = strchr(text, '>'), *at = NULL, *slash = NULL, *off;
+    long long v, num = 0, den = 1;
+    int a, b;
+
+    memset(tf, 0, sizeof *tf);
+    if (to != NULL) {
+        *to++ = '\0';
+        at = strchr(to, '@');
+        if (at == NULL) {
+            ERR(m, line, "a time form that goes towards a second anchor says how far: A>B@NUM/DEN");
+            return false;
+        }
+        *at++ = '\0';
+    }
+    off = (at != NULL ? at : text) + strcspn(at != NULL ? at : text, "+-");
+    if (*off != '\0') {
+        if (!clarus_datac_int(*off == '+' ? off + 1 : off, INT32_MIN, INT32_MAX, &v) ||
+            off[1] == '+' || off[1] == '-') {
+            ERR(m, line, "'%s' is not an offset in milliseconds", off);
+            return false;
+        }
+        tf->offset = (int32_t)v;
+        *off = '\0';
+    }
+    a = clarus_clm_anchor_find(text);
+    b = to != NULL ? clarus_clm_anchor_find(to) : a;
+    if (a < 0 || b < 0) {
+        ERR(m, line, "'%s' is not an anchor (src/pack/clm.h, clarus_anchor)", a < 0 ? text : to);
+        return false;
+    }
+    if (at != NULL) {
+        slash = strchr(at, '/');
+        if (slash != NULL)
+            *slash++ = '\0';
+        if (slash == NULL || !clarus_datac_int(slash, 1, CLARUS_CLM_DEN_MAX, &den) ||
+            !clarus_datac_int(at, 0, den, &num) || at[0] == '+' || at[0] == '-' || slash[0] == '+') {
+            ERR(m, line, "the way from one anchor to the other is a fraction NUM/DEN with DEN from 1 to "
+                "%d and NUM from 0 to DEN: '%s%s%s' is not one", CLARUS_CLM_DEN_MAX, at,
+                slash != NULL ? "/" : "", slash != NULL ? slash : "");
+            return false;
+        }
+    }
+    /* A form that does not move from its first anchor names no second one: one way to write it. */
+    tf->a = (uint8_t)a;
+    tf->num = (uint8_t)num;
+    tf->den = num != 0 ? (uint8_t)den : 1;
+    tf->b = num != 0 ? (uint8_t)b : (uint8_t)a;
+    return true;
+}
+
+/* shape NAME TIMEFORM ... */
+static void st_shape(model *m, int line, char **w, int n)
+{
+    shapedef *s;
+
+    if (n < 2) {
+        ERR(m, line, "'shape' is followed by a name and its time forms");
+        return;
+    }
+    if (nmap_get(&m->shape_by_name, w[1]) >= 0) {
+        ERR(m, line, "shape '%s' is declared twice", w[1]);
+        return;
+    }
+    if (n - 2 > CLARUS_CLM_SHAPE_MAX) {
+        ERR(m, line, "shape '%s' has %d points; a track writes at most %d for one segment", w[1], n - 2,
+            CLARUS_CLM_SHAPE_MAX);
+        return;
+    }
+    MORE(m, m->shape, m->nshape, m->capshape);
+    s = &m->shape[m->nshape];
+    memset(s, 0, sizeof *s);
+    s->name = w[1];
+    s->line = line;
+    for (int i = 2; i < n; i++)
+        if (tform_of(m, line, w[i], &s->tf[s->n]))
+            s->n++;
+    nmap_put(m->dc, &m->shape_by_name, s->name, m->nshape++);
+}
+
+/* ---- pools ----------------------------------------------------------------------------------- */
+
+/* pool NAME shaped   |   pool NAME plain [VOCAB]      then records, then `end` */
+static pooldef *st_pool(model *m, int line, char **w, int n)
+{
+    pooldef *p;
+    vocab *v = NULL;
+    bool shaped = n >= 3 && strcmp(w[2], "shaped") == 0;
+
+    if (!(n == 3 && shaped) && !((n == 3 || n == 4) && strcmp(w[2], "plain") == 0)) {
+        ERR(m, line, "'pool' is followed by a name and 'shaped', or 'plain' and perhaps a vocabulary");
+        return NULL;
+    }
+    if (n == 4 && (v = vocab_find(m, w[3])) == NULL) {
+        ERR(m, line, "vocabulary '%s' is not declared", w[3]);
+        return NULL;
+    }
+    for (int i = 0; i < m->npool; i++)
+        if (strcmp(m->pool[i].name, w[1]) == 0) {
+            ERR(m, line, "pool '%s' is declared twice", w[1]);
+            return NULL;
+        }
+    MORE(m, m->pool, m->npool, m->cappool);
+    p = &m->pool[m->npool++];
+    memset(p, 0, sizeof *p);
+    p->name = w[1];
+    p->shaped = shaped;
+    p->voc = v;
+    p->line = line;
+    return p;
+}
+
+/* rec NAME SHAPE VALUE ...   in a shaped pool;   rec NAME VALUE ...   in a plain one */
+static void st_rec(model *m, int line, pooldef *p, char **w, int n)
+{
+    record *r;
+    int first = p->shaped ? 3 : 2, shape = -1;
+    int16_t *val;
+
+    if (n < first) {
+        ERR(m, line, p->shaped ? "'rec' is followed by a name, a shape, and a value for each point of it"
+                               : "'rec' is followed by a name and its values");
+        return;
+    }
+    if (nmap_get(&p->by_name, w[1]) >= 0) {
+        ERR(m, line, "record '%s' is declared twice in pool '%s'", w[1], p->name);
+        return;
+    }
+    if (p->shaped) {
+        shape = nmap_get(&m->shape_by_name, w[2]);
+        if (shape < 0) {
+            ERR(m, line, "shape '%s' is not declared", w[2]);
+            return;
+        }
+        if (n - first != m->shape[shape].n) {
+            ERR(m, line, "shape '%s' has %d points and the record gives %d values", w[2],
+                m->shape[shape].n, n - first);
+            return;
+        }
+        m->shape[shape].used = true;
+    }
+    val = clarus_datac_alloc(m->dc, (size_t)(n - first + 1) * sizeof *val);
+    if (p->shaped)
+        val[0] = (int16_t)shape;
+    for (int i = first; i < n; i++) {
+        int32_t v;
+
+        if (!value_of(p->voc, w[i], &v)) {
+            ERR(m, line, "'%s' is not a %s", w[i], p->voc != NULL ? "symbol of the pool's vocabulary "
+                "or a number" : "number");
+            return;
+        }
+        if (v < INT16_MIN || v > INT16_MAX) {
+            ERR(m, line, "value %d of record '%s' does not fit in 16 bits", (int)v, w[1]);
+            return;
+        }
+        val[i - first + (p->shaped ? 1 : 0)] = (int16_t)v;
+    }
+    MORE(m, p->rec, p->nrec, p->cap);
+    r = &p->rec[p->nrec];
+    r->name = w[1];
+    r->val = val;
+    r->n = n - first + (p->shaped ? 1 : 0);
+    r->line = line;
+    r->index = -1;
+    r->tree = -1;
+    nmap_put(m->dc, &p->by_name, r->name, p->nrec++);
+}
+
+/* ---- outputs --------------------------------------------------------------------------------- */
+
+static outdef *output_new(model *m, int line, const char *name, int what)
+{
+    outdef *o;
+
+    if (nmap_get(&m->out_by_name, name) >= 0) {
+        ERR(m, line, "output '%s' is defined twice", name);
+        return NULL;
+    }
+    MORE(m, m->out, m->nout, m->capout);
+    o = &m->out[m->nout];
+    memset(o, 0, sizeof *o);
+    o->name = name;
+    o->what = what;
+    o->line = line;
+    o->set = -1;
+    nmap_put(m->dc, &m->out_by_name, name, m->nout++);
+    return o;
+}
+
+static bool unit_of(const char *s, int *unit)
+{
+    if (strcmp(s, "int") == 0)
+        *unit = CLM_U_INT;
+    else if (strcmp(s, "ms") == 0)
+        *unit = CLM_U_MS;
+    else
+        return false;
+    return true;
+}
+
+/* tree NAME SET int|ms [track]   |   tree NAME SET record POOL [track]     then nodes, then `end` */
+static outdef *st_tree(model *m, int line, char **w, int n)
+{
+    outdef *o;
+    pooldef *pool = NULL;
+    int set, unit = CLM_U_INT, rest;
+    bool rec = n >= 4 && strcmp(w[3], "record") == 0;
+
+    rest = rec ? 5 : 4;
+    if (n < rest || n > rest + 1 || (n == rest + 1 && strcmp(w[rest], "track") != 0) ||
+        (!rec && !unit_of(w[3], &unit))) {
+        ERR(m, line, "'tree' is followed by a name, a feature set, and 'int', 'ms' or 'record POOL'; "
+            "then perhaps 'track'");
+        return NULL;
+    }
+    set = dc_set_find(w[2]);
+    if (set < 0) {
+        ERR(m, line, "'%s' is not a feature set of the engine", w[2]);
+        return NULL;
+    }
+    if (rec) {
+        for (int i = 0; i < m->npool; i++)
+            if (strcmp(m->pool[i].name, w[4]) == 0)
+                pool = &m->pool[i];
+        if (pool == NULL) {
+            ERR(m, line, "pool '%s' is not declared", w[4]);
+            return NULL;
+        }
+    }
+    if (n == rest + 1 && (dc_frame_find(w[1]) < 0 || !dc_frame_driven(dc_frame_find(w[1])))) {
+        ERR(m, line, "'%s' is not a track: the tree is marked as a track's and no track has that name", w[1]);
+        return NULL;
+    }
+    o = output_new(m, line, w[1], OUT_TREE);
+    if (o == NULL)
+        return NULL;
+    o->set = set;
+    o->depth_style = DS_UNSET;
+    o->type = rec ? CLM_O_TREE_REC : CLM_O_TREE_INT;
+    o->unit = unit;
+    o->pool = pool;
+    o->first = m->nnode;
+    return o;
+}
+
+static const char *const depth_style_name[] = { "no depth", "bars", "a number |N" };
+
+/* The words of the node's depth: how many there are, the style they are in, and the depth they
+   say. A word that begins `|` and goes on is a number and nothing else; the digits are 1 to 9, and
+   a number begins with no nought unless it is nought (the form has one spelling a depth). */
+static int depth_marker(char **w, int n, int *style, int *depth, bool *bad)
+{
+    int bars = 0;
+
+    *style = DS_NONE;
+    *depth = 0;
+    *bad = false;
+    if (n > 0 && w[0][0] == '|' && w[0][1] != '\0') {
+        size_t len = strlen(w[0] + 1);
+
+        *style = DS_NUMBER;
+        for (size_t k = 1; k <= len; k++)
+            if (w[0][k] < '0' || w[0][k] > '9')
+                *bad = true;
+        if (len > 9 || (len > 1 && w[0][1] == '0'))
+            *bad = true;
+        if (!*bad)
+            *depth = atoi(w[0] + 1);
+        return 1;
+    }
+    while (bars < n && strcmp(w[bars], "|") == 0)
+        bars++;
+    *style = bars != 0 ? DS_BARS : DS_NONE;
+    *depth = bars;
+    return bars;
+}
+
+/* One node of a tree in pre-order:  [DEPTH] ? FEATURE in SET  |  ? FEATURE < N  |  ? FEATURE is V
+   |  = VALUE.  The depth, where the tree gives it, is held to where the order puts it; where it
+   does not, the order is all there is, and it is enough: a test has both its branches, so the
+   shape of a tree is fixed by the sequence of its nodes. `pending` is the stack of tests whose
+   second branch has not begun. */
+static void st_node(model *m, int line, outdef *o, char **w, int n, int **pending, int *npending,
+                    int *cappending, bool *broken)
+{
+    clm_node *nd;
+    int depth, style, want = 0, at = m->nnode;
+    bool malformed;
+    int words = depth_marker(w, n, &style, &depth, &malformed);
+
+    w += words;
+    n -= words;
+    if (o->nnode > 0) {
+        const clm_node *prev = &m->node[at - 1];
+
+        if (prev->op != CLM_N_LEAF) {
+            want = m->node_depth[at - 1] + 1;       /* the branch taken when the test holds */
+        } else if (*npending == 0) {
+            if (!*broken)
+                ERR(m, line, "the tree is complete above; this node has no place in it");
+            *broken = true;
+            return;
+        } else {
+            int test = (*pending)[--*npending];
+
+            want = m->node_depth[test] + 1;         /* the branch taken when it does not */
+            m->node[test].no = (uint32_t)at;
+        }
+    }
+    if (malformed && !*broken) {
+        ERR(m, line, "a depth is written as one word |N, N a whole number without a leading nought");
+        *broken = true;
+    }
+    if (o->nnode == 1)
+        o->depth_style = style;                     /* the second node says how the tree is written */
+    if (o->nnode == 0 ? style == DS_BARS : style != o->depth_style) {
+        if (!*broken)
+            ERR(m, line, o->nnode == 0 ? "the first node of a tree is at depth 0: it is written with "
+                "no depth, or |0" : "this node gives its depth as %s, and the tree, from its second "
+                "node on, as %s", depth_style_name[style], depth_style_name[o->depth_style]);
+        *broken = true;
+    } else if (style != DS_NONE && depth != want && !*broken) {
+        ERR(m, line, "the node is written at depth %d and the order of the tree puts it at depth %d",
+            depth, want);
+        *broken = true;
+    }
+    MORE(m, m->node, m->nnode, m->capnode);
+    nd = &m->node[at];
+    memset(nd, 0, sizeof *nd);
+    m->node_depth[at] = want;
+    m->nnode++;
+    o->nnode++;
+
+    if (n == 2 && strcmp(w[0], "=") == 0) {
+        nd->op = CLM_N_LEAF;
+        nd->no = (uint32_t)o->nleaf++;
+        if (o->type == CLM_O_TREE_REC) {
+            int r = nmap_get(&o->pool->by_name, w[1]);
+
+            if (r < 0) {
+                ERR(m, line, "record '%s' is not in pool '%s'", w[1], o->pool->name);
+                return;
+            }
+            nd->arg = r;                            /* its place in the pool, for now */
+            if (o->pool->rec[r].tree != (int)(o - m->out)) {
+                o->pool->rec[r].tree = (int)(o - m->out);
+                o->nrecord++;
+            }
+        } else if (!int32_of(w[1], &nd->arg)) {
+            ERR(m, line, "'%s' is not a whole number", w[1]);
+        } else if (o->unit == CLM_U_MS && nd->arg < 0) {
+            ERR(m, line, "a duration is not negative, and this leaf is %d", (int)nd->arg);
+        }
+        return;
+    }
+    if (n == 4 && strcmp(w[0], "?") == 0) {
+        feature *ft = feature_read(m, line, o->set, w[1]);
+
+        MORE(m, *pending, *npending, *cappending);
+        (*pending)[(*npending)++] = at;
+        nd->op = CLM_N_EQ;                          /* a test, whatever else is wrong with it */
+        if (ft == NULL)
+            return;
+        nd->feat = (uint16_t)ft->pos;
+        if (strcmp(w[2], "in") == 0) {
+            int s = nmap_get(&m->set_by_name, w[3]);
+
+            nd->op = CLM_N_IN;
+            if (s < 0) {
+                ERR(m, line, "set '%s' is not declared", w[3]);
+            } else if (ft->kind != CLARUS_FK_CAT || m->set[s].voc != ft->voc) {
+                ERR(m, line, "set '%s' is over vocabulary '%s', and feature '%s' %s", w[3],
+                    m->set[s].voc->name, w[1], ft->kind == CLARUS_FK_CAT ? "has another" : "is an integer");
+            } else {
+                if (m->set[s].index < 0)
+                    m->set[s].index = m->nsetused++;
+                nd->arg = m->set[s].index;
+            }
+        } else if (strcmp(w[2], "<") == 0) {
+            nd->op = CLM_N_LT;
+            if (ft->kind != CLARUS_FK_INT)
+                ERR(m, line, "feature '%s' is a category: it is tested with 'in' or 'is', not '<'", w[1]);
+            else if (!int32_of(w[3], &nd->arg))
+                ERR(m, line, "'%s' is not a whole number", w[3]);
+        } else if (strcmp(w[2], "is") == 0) {
+            if (!value_of(ft->voc, w[3], &nd->arg))
+                ERR(m, line, "'%s' is neither a symbol of the feature's vocabulary nor a number", w[3]);
+        } else {
+            ERR(m, line, "a test is 'in SET', '< NUMBER' or 'is VALUE'");
+        }
+        return;
+    }
+    ERR(m, line, "a node is '? FEATURE in SET', '? FEATURE < NUMBER', '? FEATURE is VALUE' or '= VALUE'");
+    nd->op = CLM_N_LEAF;
+    nd->no = (uint32_t)o->nleaf++;
+}
+
+/* table NAME int|ms [by SET FEATURE [FEATURE]]     then `cols`, rows, `end` */
+static outdef *st_table(model *m, int line, char **w, int n)
+{
+    outdef *o;
+    tabledef *t;
+    int unit, set = -1;
+    feature *f1 = NULL, *f2 = NULL;
+
+    if (!(n == 3 || ((n == 6 || n == 7) && strcmp(w[3], "by") == 0)) || !unit_of(w[2], &unit)) {
+        ERR(m, line, "'table' is followed by a name and 'int' or 'ms'; then perhaps 'by', a feature "
+            "set and one or two of its features");
+        return NULL;
+    }
+    if (n > 3) {
+        set = dc_set_find(w[4]);
+        if (set < 0) {
+            ERR(m, line, "'%s' is not a feature set of the engine", w[4]);
+            return NULL;
+        }
+        f1 = feature_read(m, line, set, w[5]);
+        f2 = n == 7 ? feature_read(m, line, set, w[6]) : NULL;
+        if (f1 == NULL || (n == 7 && f2 == NULL))
+            return NULL;
+    }
+    o = output_new(m, line, w[1], OUT_TABLE);
+    if (o == NULL)
+        return NULL;
+    MORE(m, m->table, m->ntable, m->captable);
+    t = &m->table[m->ntable];
+    memset(t, 0, sizeof *t);
+    t->name = w[1];
+    t->unit = unit;
+    t->set = set;
+    t->f1 = f1;
+    t->f2 = f2;
+    t->two = f2 != NULL;
+    t->ncol = 1;
+    t->line = line;
+    o->table_index = m->ntable++;
+    o->unit = unit;
+    o->set = set;
+    return o;
+}
+
+static void st_table_line(model *m, int line, tabledef *t, char **w, int n)
+{
+    if (strcmp(w[0], "cols") == 0) {
+        if (t->nrow > 0 || t->colkey != NULL || n < 2 || (t->set >= 0 && t->f2 == NULL)) {
+            ERR(m, line, "'cols' names the keys of a table's second key, once, before its rows");
+            return;
+        }
+        t->two = true;
+        t->ncol = n - 1;
+        t->colkey = clarus_datac_alloc(m->dc, (size_t)t->ncol * sizeof *t->colkey);
+        for (int i = 0; i < t->ncol; i++) {
+            if (!value_of(t->f2 != NULL ? t->f2->voc : NULL, w[i + 1], &t->colkey[i]))
+                ERR(m, line, "'%s' is not a key", w[i + 1]);
+            for (int k = 0; k < i; k++)
+                if (t->colkey[k] == t->colkey[i])
+                    ERR(m, line, "column key '%s' is given twice", w[i + 1]);
+        }
+        return;
+    }
+    if (strcmp(w[0], "row") != 0) {
+        ERR(m, line, "a table holds 'cols' and 'row' lines");
+        return;
+    }
+    if (t->f2 != NULL && t->colkey == NULL) {
+        ERR(m, line, "a table with two keys names its columns ('cols') before its rows");
+        return;
+    }
+    if (n != t->ncol + 2) {
+        ERR(m, line, "a row is its key and %d value%s", t->ncol, t->ncol == 1 ? "" : "s");
+        return;
+    }
+    if (t->nrow >= t->caprow) {
+        int cap = t->caprow;
+
+        t->rowkey = more(m->dc, t->rowkey, t->nrow, &cap, sizeof *t->rowkey);
+        cap = t->caprow;
+        t->row_line = more(m->dc, t->row_line, t->nrow, &cap, sizeof *t->row_line);
+        cap = t->caprow;
+        t->val = more(m->dc, t->val, t->nrow, &cap, (size_t)t->ncol * sizeof *t->val);
+        t->caprow = cap;
+    }
+    if (!value_of(t->f1 != NULL ? t->f1->voc : NULL, w[1], &t->rowkey[t->nrow])) {
+        ERR(m, line, "'%s' is not a key", w[1]);
+        return;
+    }
+    for (int k = 0; k < t->nrow; k++)
+        if (t->rowkey[k] == t->rowkey[t->nrow]) {
+            ERR(m, line, "row key '%s' is given twice", w[1]);
+            return;
+        }
+    for (int i = 0; i < t->ncol; i++) {
+        int32_t *v = &t->val[(size_t)t->nrow * (size_t)t->ncol + (size_t)i];
+
+        if (!int32_of(w[i + 2], v))
+            ERR(m, line, "'%s' is not a whole number", w[i + 2]);
+        else if (t->unit == CLM_U_MS && *v < 0)
+            ERR(m, line, "a duration is not negative, and this cell is %d", (int)*v);
+    }
+    t->row_line[t->nrow++] = line;
+}
+
+/* Totality of a table: the vocabulary that keys it has a row (a column) for every member that
+   the language's own tables know. */
+static void table_total(model *m, const tabledef *t, const feature *ft, const int32_t *key, int nkey,
+                        const char *what)
+{
+    /* A table of two keys whose columns were never named has been reported for that already. */
+    if (ft == NULL || ft->voc == NULL || key == NULL)
+        return;
+    for (int i = 0; i < ft->voc->nsym; i++) {
+        bool found = false;
+
+        if (ft->voc->special[i])
+            continue;
+        for (int k = 0; k < nkey; k++)
+            found = found || key[k] == ft->voc->sym[i].value;
+        if (!found)
+            ERR(m, t->line, "table '%s' has no %s for '%s' of vocabulary '%s': it must answer for every "
+                "member", t->name, what, ft->voc->sym[i].name, ft->voc->name);
+    }
+}
+
+static bool operand_of(model *m, int line, const outdef *o, const char *s, clm_opnd *op)
+{
+    long long v;
+
+    memset(op, 0, sizeof *op);
+    if (s[0] == '-' && (s[1] == 'x' || s[1] == '$')) {
+        op->neg = 1;
+        s++;
+    }
+    if (strcmp(s, "x") == 0) {
+        op->kind = CLM_A_ACC;
+    } else if (s[0] == '$' && clarus_datac_int(s + 1, 0, o->nargs - 1, &v) && s[1] != '-' && s[1] != '+') {
+        op->kind = CLM_A_ARG;
+        op->v = (int32_t)v;
+    } else if (!op->neg && clarus_datac_int(s, INT32_MIN, INT32_MAX, &v)) {
+        op->kind = CLM_A_CONST;
+        op->v = (int32_t)v;
+    } else {
+        ERR(m, line, "'%s' is not an operand: a whole number, x (the running value) or $N (input N of "
+            "the form's %d)", s, o->nargs);
+        return false;
+    }
+    return true;
+}
+
+/* form NAME NARGS     then steps, then `end` */
+static outdef *st_form(model *m, int line, char **w, int n)
+{
+    outdef *o;
+    long long nargs;
+
+    if (n != 3 || !clarus_datac_int(w[2], 0, CLARUS_CLM_ARGS_MAX, &nargs)) {
+        ERR(m, line, "'form' is followed by a name and the number of its inputs, at most %d", CLARUS_CLM_ARGS_MAX);
+        return NULL;
+    }
+    o = output_new(m, line, w[1], OUT_FORM);
+    if (o == NULL)
+        return NULL;
+    o->nargs = (int)nargs;
+    o->first_step = m->nstep;
+    return o;
+}
+
+static void st_step(model *m, int line, outdef *o, char **w, int n)
+{
+    static const struct { const char *name; int op, nopnd; } prim[] = {
+        { "scale", CLM_F_SCALE, 2 }, { "add", CLM_F_ADD, 1 }, { "clamp", CLM_F_CLAMP, 2 },
+        { "select", CLM_F_SELECT, 4 }, { "dscale", CLM_F_DSCALE, 2 }
+    };
+    clm_step st;
+
+    memset(&st, 0, sizeof st);
+    if (o->nstep == CLARUS_CLM_STEPS_MAX) {
+        ERR(m, line, "a form has at most %d steps", CLARUS_CLM_STEPS_MAX);
+        return;
+    }
+    if (strcmp(w[0], "lookup") == 0) {
+        int t = -1;
+
+        for (int i = 0; n >= 2 && i < m->ntable; i++)
+            if (strcmp(m->table[i].name, w[1]) == 0)
+                t = i;
+        if (t < 0) {
+            ERR(m, line, "'lookup' is followed by a table declared above and its key or keys");
+            return;
+        }
+        if (n != (m->table[t].two ? 4 : 3)) {
+            ERR(m, line, "table '%s' has %s", w[1], m->table[t].two ? "two keys" : "one key");
+            return;
+        }
+        st.op = CLM_F_LOOKUP;
+        st.o[0].kind = CLM_A_TABLE;
+        st.o[0].v = t;
+        for (int i = 2; i < n; i++)
+            if (!operand_of(m, line, o, w[i], &st.o[i - 1]))
+                return;
+    } else {
+        int p = -1;
+
+        for (int i = 0; i < (int)CLARUS_COUNT(prim); i++)
+            if (strcmp(prim[i].name, w[0]) == 0)
+                p = i;
+        if (p < 0) {
+            ERR(m, line, "'%s' is not a step of a form (scale, add, clamp, select, lookup, dscale)", w[0]);
+            return;
+        }
+        if (n != prim[p].nopnd + 1) {
+            ERR(m, line, "'%s' takes %d operand%s", w[0], prim[p].nopnd, prim[p].nopnd == 1 ? "" : "s");
+            return;
+        }
+        st.op = (uint8_t)prim[p].op;
+        for (int i = 0; i < prim[p].nopnd; i++)
+            if (!operand_of(m, line, o, w[i + 1], &st.o[i]))
+                return;
+        if (st.op == CLM_F_SCALE && st.o[1].kind == CLM_A_CONST && st.o[1].v == 0) {
+            ERR(m, line, "'scale' divides by its second operand, and it is 0");
+            return;
+        }
+        if (st.op == CLM_F_DSCALE && (st.o[1].kind != CLM_A_CONST || st.o[1].neg || st.o[1].v < 0 ||
+                                      st.o[1].v > 9)) {
+            ERR(m, line, "'dscale' takes the power of ten as a written number from 0 to 9");
+            return;
+        }
+        if (st.op == CLM_F_CLAMP && st.o[0].kind == CLM_A_CONST && st.o[1].kind == CLM_A_CONST &&
+            st.o[0].v > st.o[1].v) {
+            ERR(m, line, "'clamp' to an empty range: %d is above %d", (int)st.o[0].v, (int)st.o[1].v);
+            return;
+        }
+    }
+    MORE(m, m->step, m->nstep, m->capstep);
+    m->step[m->nstep++] = st;
+    o->nstep++;
+}
+
+/* check OUTPUT [NAME=VALUE ...] -> ANSWER [@ENTRY] */
+static void st_check(model *m, int line, char **w, int n)
+{
+    checkdef *c;
+    outdef *o;
+    int out = n >= 2 ? nmap_get(&m->out_by_name, w[1]) : -1;
+    int arrow = -1, nin = 0;
+    int32_t *in;
+    long long entry = -1;
+
+    for (int i = 2; i < n; i++)
+        if (strcmp(w[i], "->") == 0)
+            arrow = i;
+    if (out < 0 || arrow < 0 || arrow + 1 >= n || n > arrow + 3 ||
+        (n == arrow + 3 && (w[arrow + 2][0] != '@' || !clarus_datac_int(w[arrow + 2] + 1, 0, 0x7FFFFFFF, &entry)))) {
+        ERR(m, line, "'check' is followed by an output defined above, NAME=VALUE for its inputs, '->', "
+            "the answer, and perhaps '@' and the entry it comes from");
+        return;
+    }
+    o = &m->out[out];
+    in = clarus_datac_alloc(m->dc, (size_t)(2 * (arrow - 2) + 2) * sizeof *in);
+    if (o->what == OUT_FORM) {
+        bool *given = clarus_datac_alloc(m->dc, (size_t)o->nargs + 1);
+
+        for (int i = 2; i < arrow; i++) {
+            char *eq = strchr(w[i], '=');
+            long long a;
+
+            if (eq == NULL || w[i][0] != '$' || (*eq = '\0', !clarus_datac_int(w[i] + 1, 0, o->nargs - 1, &a)) ||
+                given[a] || !int32_of(eq + 1, &in[a])) {
+                ERR(m, line, "the inputs of form '%s' are $0 to $%d, each given once as $N=NUMBER", o->name,
+                    o->nargs - 1);
+                return;
+            }
+            given[a] = true;
+            nin++;
+        }
+        if (nin != o->nargs) {
+            ERR(m, line, "form '%s' has %d inputs and the check gives %d", o->name, o->nargs, nin);
+            return;
+        }
+    } else {
+        int set = o->what == OUT_TREE ? o->set : o->table->set;
+
+        if (set < 0) {
+            ERR(m, line, "table '%s' is not keyed by features: a form looks it up, and a check of the "
+                "form checks it", o->name);
+            return;
+        }
+        for (int i = 2; i < arrow; i++) {
+            char *eq = strchr(w[i], '=');
+            feature *ft;
+
+            if (eq == NULL) {
+                ERR(m, line, "'%s' is not FEATURE=VALUE", w[i]);
+                return;
+            }
+            *eq = '\0';
+            ft = feature_find(m, set, w[i]);
+            if (ft == NULL) {
+                ERR(m, line, "feature '%s' of set '%s' is not one the model uses", w[i], clarus_featset_name(set));
+                return;
+            }
+            for (int k = 0; k < nin; k++)
+                if (in[2 * k] == ft->pos) {
+                    ERR(m, line, "feature '%s' is given twice", w[i]);
+                    return;
+                }
+            in[2 * nin] = ft->pos;
+            if (!value_of(ft->voc, eq + 1, &in[2 * nin + 1])) {
+                ERR(m, line, "'%s' is not a value of feature '%s'", eq + 1, w[i]);
+                return;
+            }
+            nin++;
+        }
+    }
+    MORE(m, m->check, m->ncheck, m->capcheck);
+    c = &m->check[m->ncheck];
+    c->out = out;
+    c->line = line;
+    c->in = in;
+    c->n = nin;
+    c->entry = entry >= 0 ? (uint32_t)entry : CLM_NO_ENTRY;
+    if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC) {
+        int r = nmap_get(&o->pool->by_name, w[arrow + 1]);
+
+        if (r < 0) {
+            ERR(m, line, "record '%s' is not in pool '%s'", w[arrow + 1], o->pool->name);
+            return;
+        }
+        c->want = r;
+    } else if (!int32_of(w[arrow + 1], &c->want)) {
+        ERR(m, line, "'%s' is not a whole number", w[arrow + 1]);
+        return;
+    }
+    m->ncheck++;
+}
+
+/* ---- reading the file ------------------------------------------------------------------------ */
+
+static void parse(model *m)
+{
+    clarus_datac_file *f = m->f;
+    enum { TOP, IN_POOL, IN_TREE, IN_TABLE, IN_FORM, IN_SKIP } where = TOP;
+    pooldef *pool = NULL;
+    outdef *out = NULL;
+    int *pending = NULL, npending = 0, cappending = 0, opened = 0;
+    bool broken = false;
+    size_t longest = 0;
+
+    for (int j = 0; j < f->nline; j++)
+        if (f->line[j].len > longest)
+            longest = f->line[j].len;
+    m->word = clarus_datac_alloc(m->dc, (longest / 2 + 2) * sizeof *m->word);
+
+    for (int j = 0; j < f->nline; j++) {
+        clarus_datac_line *l = &f->line[j];
+        char **w = m->word;
+        int n;
+
+        if (clarus_datac_skip(l))
+            continue;
+        n = clarus_datac_words(l->text, w, (int)(longest / 2 + 2));
+        if (n < 1)
+            continue;
+        if (where != TOP && strcmp(w[0], "end") == 0 && n == 1) {
+            if (where == IN_TREE) {
+                if (out->nnode == 0 || npending > 0 || m->node[m->nnode - 1].op != CLM_N_LEAF)
+                    ERR(m, l->no, "tree '%s' is not complete: %d of its tests %s no second branch, so it "
+                        "would have no answer there", out->name, npending + (out->nnode == 0),
+                        npending + (out->nnode == 0) == 1 ? "has" : "have");
+            } else if (where == IN_TABLE) {
+                tabledef *t = out->table;
+
+                if (t->nrow == 0)
+                    ERR(m, l->no, "table '%s' has no row", t->name);
+                table_total(m, t, t->f1, t->rowkey, t->nrow, "row");
+                table_total(m, t, t->f2, t->colkey, t->ncol, "column");
+            } else if (where == IN_FORM && out->nstep == 0) {
+                ERR(m, l->no, "form '%s' has no step", out->name);
+            }
+            where = TOP;
+            continue;
+        }
+        switch (where) {
+        case IN_SKIP:
+            continue;
+        case IN_POOL:
+            if (strcmp(w[0], "rec") == 0)
+                st_rec(m, l->no, pool, w, n);
+            else
+                ERR(m, l->no, "a pool holds 'rec' lines and ends with 'end' (it began on line %d)", opened);
+            continue;
+        case IN_TREE:
+            if (m->nnode >= m->capnode) {           /* the nodes' two side arrays grow with them */
+                int cap = m->capnode, cap2 = m->capnode;
+
+                m->node_line = more(m->dc, m->node_line, m->nnode, &cap, sizeof *m->node_line);
+                m->node_depth = more(m->dc, m->node_depth, m->nnode, &cap2, sizeof *m->node_depth);
+            }
+            {
+                int at = m->nnode;
+
+                st_node(m, l->no, out, w, n, &pending, &npending, &cappending, &broken);
+                if (m->nnode > at)
+                    m->node_line[at] = l->no;
+            }
+            continue;
+        case IN_TABLE:
+            st_table_line(m, l->no, out->table, w, n);
+            continue;
+        case IN_FORM:
+            st_step(m, l->no, out, w, n);
+            continue;
+        default:
+            break;
+        }
+        opened = l->no;
+        if (strcmp(w[0], "vocab") == 0) {
+            st_vocab(m, l->no, w, n);
+        } else if (strcmp(w[0], "special") == 0) {
+            st_special(m, l->no, w, n);
+        } else if (strcmp(w[0], "uses") == 0) {
+            st_uses(m, l->no, w, n);
+        } else if (strcmp(w[0], "set") == 0) {
+            st_set(m, l->no, w, n);
+        } else if (strcmp(w[0], "shape") == 0) {
+            st_shape(m, l->no, w, n);
+        } else if (strcmp(w[0], "check") == 0) {
+            st_check(m, l->no, w, n);
+        } else if (strcmp(w[0], "pool") == 0) {
+            pool = st_pool(m, l->no, w, n);
+            where = pool != NULL ? IN_POOL : IN_SKIP;
+        } else if (strcmp(w[0], "tree") == 0) {
+            out = st_tree(m, l->no, w, n);
+            where = out != NULL ? IN_TREE : IN_SKIP;
+            npending = 0;
+            broken = false;
+        } else if (strcmp(w[0], "table") == 0) {
+            out = st_table(m, l->no, w, n);
+            if (out != NULL)
+                out->table = &m->table[out->table_index];
+            where = out != NULL ? IN_TABLE : IN_SKIP;
+        } else if (strcmp(w[0], "form") == 0) {
+            out = st_form(m, l->no, w, n);
+            where = out != NULL ? IN_FORM : IN_SKIP;
+        } else {
+            ERR(m, l->no, "'%s' does not begin a statement of a model (vocab, special, uses, set, shape, "
+                "pool, tree, table, form, check)", w[0]);
+        }
+    }
+    if (where != TOP)
+        ERR(m, opened, "the block that begins here has no 'end'");
+}
+
+/* ---- what the whole model must satisfy ------------------------------------------------------- */
+
+static long long entries_of(const outdef *o)
+{
+    if (o->what == OUT_TREE)
+        return (long long)o->nleaf + o->nrecord;
+    if (o->what == OUT_TABLE)
+        return (long long)o->table->nrow * o->table->ncol;
+    return o->nstep;
+}
+
+static void whole_model(model *m)
+{
+    clarus_datac *dc = m->dc;
+    clarus_datac_file *f = m->f;
+
+    /* Totality: a model that tests sounds was fitted knowing every sound there is. */
+    for (int i = 0; i < m->nvoc; i++) {
+        const vocab *v = &m->voc[i];
+        int count = v->domain == CLARUS_FD_SOUND ? dc->nsound : v->domain == CLARUS_FD_PHONEME ? dc->nphoneme : 0;
+
+        for (int id = 0; id < count; id++) {
+            bool found = false;
+
+            for (int k = 0; k < v->nsym; k++)
+                found = found || (!v->special[k] && v->sym[k].value == id);
+            if (!found) {
+                const char *name = v->domain == CLARUS_FD_SOUND ? dc->sound[id].name : dc->phoneme[id].sym;
+
+                ERR(m, v->line, "vocabulary '%s' has no place for %s '%.6s' of the inventory: the model "
+                    "must answer for every one, and it was fitted without this one", v->name,
+                    dc_domain_name(v->domain), name);
+            }
+        }
+    }
+    /* Nothing is declared and left unused: a feature that is listed is bound and hashed, and a
+       record that no leaf names would be counted in no output's entries. */
+    for (int i = 0; i < m->nfeat; i++)
+        if (!m->feat[i].read)
+            ERR(m, m->feat[i].line, "feature '%s' is listed and nothing reads it", m->feat[i].name);
+    for (int i = 0; i < m->nset; i++)
+        if (m->set[i].index < 0)
+            ERR(m, m->set[i].line, "set '%s' is declared and no tree tests it", m->set[i].name);
+    for (int i = 0; i < m->nshape; i++)
+        if (!m->shape[i].used)
+            ERR(m, m->shape[i].line, "shape '%s' is declared and no record has it", m->shape[i].name);
+    for (int i = 0; i < m->npool; i++)
+        for (int k = 0; k < m->pool[i].nrec; k++)
+            if (m->pool[i].rec[k].tree < 0)
+                ERR(m, m->pool[i].rec[k].line, "record '%s' is declared and no leaf names it",
+                    m->pool[i].rec[k].name);
+
+    /* A measured model says how much of a model each output is, and is held to it. */
+    for (int i = 0; i < f->noutput; i++) {
+        const clarus_datac_output *d = &f->output[i];
+        int at = d->name != NULL ? nmap_get(&m->out_by_name, d->name) : -1;
+        outdef *o;
+        bool fits;
+
+        if (at < 0) {
+            ERR(m, d->line, "the header describes an output '%s' and the model has none of that name",
+                d->name != NULL ? d->name : "");
+            continue;
+        }
+        o = &m->out[at];
+        if (o->described)
+            ERR(m, d->line, "output '%s' is described twice", d->name);
+        o->described = true;
+        if (d->klass == NULL)
+            continue;
+        fits = strcmp(d->klass, "constant") == 0 ? o->what == OUT_TREE && o->nleaf == 1
+             : strcmp(d->klass, "tree") == 0 ? o->what == OUT_TREE
+             : strcmp(d->klass, "table") == 0 ? o->what == OUT_TABLE : o->what == OUT_FORM;
+        if (!fits)
+            ERR(m, d->line, "the header says output '%s' is of class %s, and the model defines it as a %s",
+                d->name, d->klass, o->what == OUT_TREE ? (o->nleaf == 1 ? "tree of one leaf" : "tree")
+                                 : o->what == OUT_TABLE ? "table" : "form");
+        if (d->entries != entries_of(o))
+            ERR(m, d->line, "the header says output '%s' spends %lld entries, and the model spends %lld",
+                d->name, d->entries, entries_of(o));
+        /* Quarter rule: a tree that spends more than 1/4 entry per context is a table of readings,
+           except for a minimal 2-leaf decision tree over >= 3 contexts (which cannot satisfy 1/4
+           at small context counts), or trees marked with ground=supportN (N >= 25). */
+        if (strcmp(d->klass, "tree") == 0 && o->what == OUT_TREE && d->entries > d->contexts / 4 &&
+            !(o->nleaf == 2 && d->contexts >= 3) && d->support < SUPPORT_LEAST)
+            ERR(m, d->line, "output %s: %lld entries for %lld distinct contexts is more than a quarter: "
+                "that is a list of readings, not a model",
+                d->name, d->entries, d->contexts);
+    }
+    if (f->origin == CLARUS_DO_MEASURED)
+        for (int i = 0; i < m->nout; i++)
+            if (!m->out[i].described)
+                ERR(m, m->out[i].line, "output '%s' of a measured model has no '#: output' line: the "
+                    "header says of every output how many observations and contexts it was fitted on and "
+                    "how many entries it spends", m->out[i].name);
+}
+
+/* ---- writing the compiled model -------------------------------------------------------------- */
+
+typedef struct blob {
+    uint8_t *tab[CLM_T_N];
+    uint32_t n[CLM_T_N], cap[CLM_T_N];
+} blob;
+
+/* Room for `count` more elements of table t; answers the first of them. */
+static void *blob_add(blob *b, int t, uint32_t count)
+{
+    void *at;
+
+    if (b->tab[t] == NULL || b->n[t] + count > b->cap[t]) {
+        b->cap[t] = (b->n[t] + count) * 2 + 64;
+        b->tab[t] = dc_grow(b->tab[t], (size_t)b->cap[t] * clm_elem[t]);
+    }
+    at = b->tab[t] + (size_t)b->n[t] * clm_elem[t];
+    memset(at, 0, (size_t)count * clm_elem[t]);
+    b->n[t] += count;
+    return at;
+}
+
+static uint32_t blob_str(blob *b, const char *s)
+{
+    uint32_t at = b->n[CLM_T_STR];
+
+    memcpy(blob_add(b, CLM_T_STR, (uint32_t)strlen(s) + 1), s, strlen(s) + 1);
+    return at;
+}
+
+static uint32_t blob_ints(blob *b, const int32_t *v, int n)
+{
+    uint32_t at = b->n[CLM_T_INT];
+
+    if (n > 0)
+        memcpy(blob_add(b, CLM_T_INT, (uint32_t)n), v, (size_t)n * sizeof *v);
+    return at;
+}
+
+static int by_value(const void *a, const void *b)
+{
+    int32_t x = *(const int32_t *)a, y = *(const int32_t *)b;
+
+    return x < y ? -1 : x > y;
+}
+
+/* The rows of the pools that a leaf names, each stored once however many pools hold it. */
+static void write_records(model *m, blob *b)
+{
+    int total = 0, cap = 64;
+    record **slot;
+    int nrow = 0;
+
+    for (int i = 0; i < m->npool; i++)
+        total += m->pool[i].nrec;
+    while (cap < total * 2)
+        cap *= 2;
+    slot = clarus_datac_alloc(m->dc, (size_t)cap * sizeof *slot);
+    *(uint32_t *)blob_add(b, CLM_T_RECOFF, 1) = 0;
+    for (int i = 0; i < m->npool; i++) {
+        pooldef *p = &m->pool[i];
+        /* Within a pool a row is written once: a second record with the same row is refused. */
+        record **mine = clarus_datac_alloc(m->dc, (size_t)cap * sizeof *mine);
+
+        for (int k = 0; k < p->nrec; k++) {
+            record *r = &p->rec[k];
+            uint32_t h = clarus_pack_hash(r->val, (size_t)r->n * sizeof *r->val, CLARUS_FNV_SEED + (uint32_t)r->n);
+            uint32_t at;
+
+            for (at = h & (uint32_t)(cap - 1); mine[at] != NULL; at = (at + 1) & (uint32_t)(cap - 1))
+                if (mine[at]->n == r->n && memcmp(mine[at]->val, r->val, (size_t)r->n * sizeof *r->val) == 0)
+                    break;
+            if (mine[at] != NULL) {
+                ERR(m, r->line, "record '%s' repeats record '%s' of line %d: a pooled row is stored once",
+                    r->name, mine[at]->name, mine[at]->line);
+                continue;
+            }
+            mine[at] = r;
+            if (r->tree < 0)
+                continue;
+            for (at = h & (uint32_t)(cap - 1); slot[at] != NULL; at = (at + 1) & (uint32_t)(cap - 1))
+                if (slot[at]->n == r->n && memcmp(slot[at]->val, r->val, (size_t)r->n * sizeof *r->val) == 0)
+                    break;
+            if (slot[at] != NULL) {
+                r->index = slot[at]->index;
+                continue;
+            }
+            slot[at] = r;
+            r->index = nrow++;
+            if (r->n > 0)
+                memcpy(blob_add(b, CLM_T_RECVAL, (uint32_t)r->n), r->val, (size_t)r->n * sizeof *r->val);
+            *(uint32_t *)blob_add(b, CLM_T_RECOFF, 1) = b->n[CLM_T_RECVAL];
+        }
+    }
+}
+
+static uint8_t *write_model(model *m, size_t *size)
+{
+    clarus_datac *dc = m->dc;
+    blob b;
+    clm_hdr *h;
+    uint8_t *out;
+    size_t at = sizeof *h;
+    uint32_t bound = CLARUS_FNV_SEED;
+
+    memset(&b, 0, sizeof b);
+    write_records(m, &b);
+
+    for (int i = 0; i < m->nfeat; i++) {
+        const feature *ft = &m->feat[i];
+        clm_use *u = blob_add(&b, CLM_T_USE, 1);
+        clarus_clm_feat as;
+
+        u->set = (uint8_t)ft->set;
+        u->kind = (uint8_t)ft->kind;
+        u->domain = ft->voc != NULL ? (uint8_t)ft->voc->domain : CLARUS_FD_NONE;
+        u->pos = (uint32_t)ft->pos;
+        u->name = blob_str(&b, ft->name);
+        as.name = ft->name;
+        as.kind = u->kind;
+        as.domain = u->domain;
+        bound = clarus_clm_feat_hash(bound, ft->set, ft->pos, &as);
+    }
+
+    /* The sets, in the order the trees first tested them. */
+    blob_add(&b, CLM_T_SET, (uint32_t)m->nsetused);
+    for (int i = 0; i < m->nset; i++) {
+        const setdef *s = &m->set[i];
+        clm_set *es;
+        uint32_t nbits = 0, *bits, loose_at;
+        int nloose = 0;
+
+        if (s->index < 0)
+            continue;
+        for (int k = 0; k < s->n; k++)
+            if (s->val[k] >= 0 && s->val[k] < 4096 && (uint32_t)s->val[k] + 1 > nbits)
+                nbits = (uint32_t)s->val[k] + 1;
+        loose_at = b.n[CLM_T_INT];
+        for (int k = 0; k < s->n; k++)
+            if (s->val[k] < 0 || s->val[k] >= 4096) {
+                blob_ints(&b, &s->val[k], 1);
+                nloose++;
+            }
+        if (nloose > 1)
+            qsort(b.tab[CLM_T_INT] + (size_t)loose_at * sizeof(int32_t), (size_t)nloose, sizeof(int32_t), by_value);
+        es = (clm_set *)(void *)b.tab[CLM_T_SET] + s->index;
+        es->nbits = nbits;
+        es->bits = b.n[CLM_T_BITS];
+        es->nloose = (uint32_t)nloose;
+        es->loose = loose_at;
+        bits = blob_add(&b, CLM_T_BITS, (nbits + 31) / 32);
+        for (int k = 0; k < s->n; k++)
+            if (s->val[k] >= 0 && s->val[k] < 4096)
+                bits[s->val[k] / 32] |= 1u << (s->val[k] % 32);
+    }
+
+    for (int i = 0; i < m->nshape; i++) {
+        clm_shape *es = blob_add(&b, CLM_T_SHAPE, 1);
+
+        es->first = b.n[CLM_T_TFORM];
+        es->count = (uint32_t)m->shape[i].n;
+        if (m->shape[i].n > 0)
+            memcpy(blob_add(&b, CLM_T_TFORM, (uint32_t)m->shape[i].n), m->shape[i].tf,
+                   (size_t)m->shape[i].n * sizeof m->shape[i].tf[0]);
+    }
+
+    /* The tables, their keys in ascending order and their rows with them. */
+    for (int i = 0; i < m->ntable; i++) {
+        const tabledef *t = &m->table[i];
+        clm_table *et = blob_add(&b, CLM_T_TABLE, 1);
+        int32_t *rk = clarus_datac_alloc(dc, (size_t)(t->nrow + 1) * sizeof *rk);
+        int32_t *ck = clarus_datac_alloc(dc, (size_t)(t->ncol + 1) * sizeof *ck);
+        int32_t *cell;
+        uint32_t k1, k2, val;
+
+        memcpy(rk, t->rowkey, (size_t)t->nrow * sizeof *rk);
+        qsort(rk, (size_t)t->nrow, sizeof *rk, by_value);
+        if (t->two) {
+            memcpy(ck, t->colkey, (size_t)t->ncol * sizeof *ck);
+            qsort(ck, (size_t)t->ncol, sizeof *ck, by_value);
+        }
+        k1 = blob_ints(&b, rk, t->nrow);
+        k2 = blob_ints(&b, ck, t->two ? t->ncol : 0);
+        val = b.n[CLM_T_INT];
+        cell = blob_add(&b, CLM_T_INT, (uint32_t)(t->nrow * t->ncol));
+        for (int r = 0; r < t->nrow; r++)
+            for (int c = 0; c < t->ncol; c++) {
+                int sr = 0, sc = 0;     /* where the row and the column stand after sorting */
+
+                while (rk[sr] != t->rowkey[r])
+                    sr++;
+                while (t->two && ck[sc] != t->colkey[c])
+                    sc++;
+                cell[sr * t->ncol + sc] = t->val[(size_t)r * (size_t)t->ncol + (size_t)c];
+            }
+        et = (clm_table *)(void *)b.tab[CLM_T_TABLE] + i;
+        et->n1 = (uint32_t)t->nrow;
+        et->k1 = k1;
+        et->n2 = t->two ? (uint32_t)t->ncol : 0;
+        et->k2 = k2;
+        et->val = val;
+        et->f1 = t->f1 != NULL ? (uint16_t)t->f1->pos : CLM_NO_FEAT;
+        et->f2 = t->f2 != NULL ? (uint16_t)t->f2->pos : CLM_NO_FEAT;
+    }
+
+    if (m->nstep > 0)
+        memcpy(blob_add(&b, CLM_T_STEP, (uint32_t)m->nstep), m->step, (size_t)m->nstep * sizeof *m->step);
+
+    /* The nodes: a leaf of a record tree names its record by its place in the pool until now. */
+    for (int i = 0; i < m->nout; i++) {
+        const outdef *o = &m->out[i];
+
+        if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC)
+            for (int k = o->first; k < o->first + o->nnode; k++)
+                if (m->node[k].op == CLM_N_LEAF)
+                    m->node[k].arg = o->pool->rec[m->node[k].arg].index;
+    }
+    if (m->nnode > 0)
+        memcpy(blob_add(&b, CLM_T_NODE, (uint32_t)m->nnode), m->node, (size_t)m->nnode * sizeof *m->node);
+
+    for (int i = 0; i < m->nout; i++) {
+        const outdef *o = &m->out[i];
+        clm_out *eo = blob_add(&b, CLM_T_OUT, 1);
+
+        eo->name = blob_str(&b, o->name);
+        eo->unit = (uint8_t)o->unit;
+        if (o->what == OUT_TREE) {
+            eo->type = (uint8_t)o->type;
+            eo->set = (uint8_t)o->set;
+            eo->a = (uint32_t)o->first;
+            eo->b = (uint32_t)o->nnode;
+            eo->c = (uint32_t)o->nleaf;
+        } else if (o->what == OUT_TABLE) {
+            eo->type = CLM_O_TABLE;
+            eo->set = o->table->set >= 0 ? (uint8_t)o->table->set : CLM_NO_SET;
+            eo->a = (uint32_t)o->table_index;
+        } else {
+            eo->type = CLM_O_FORM;
+            eo->set = CLM_NO_SET;
+            eo->a = (uint32_t)o->first_step;
+            eo->b = (uint32_t)o->nstep;
+            eo->c = (uint32_t)o->nargs;
+        }
+    }
+
+    for (int i = 0; i < m->ncheck; i++) {
+        const checkdef *c = &m->check[i];
+        const outdef *o = &m->out[c->out];
+        clm_check *ec = blob_add(&b, CLM_T_CHECK, 1);
+        uint32_t first = blob_ints(&b, c->in, o->what == OUT_FORM ? c->n : 2 * c->n);
+
+        ec = (clm_check *)(void *)b.tab[CLM_T_CHECK] + i;
+        ec->out = (uint32_t)c->out;
+        ec->first = first;
+        ec->n = (uint32_t)c->n;
+        ec->want = o->what == OUT_TREE && o->type == CLM_O_TREE_REC ? o->pool->rec[c->want].index : c->want;
+        ec->entry = c->entry;
+    }
+
+    for (int t = 0; t < CLM_T_N; t++)
+        at += ((size_t)b.n[t] * clm_elem[t] + 3) & ~(size_t)3;
+    if (at > 0x7FFFFFFFu) {
+        ERR(m, 0, "the model is too large for a pack");
+        at = sizeof *h;
+        memset(b.n, 0, sizeof b.n);
+    }
+    out = clarus_datac_alloc(dc, at);
+    h = (clm_hdr *)(void *)out;
+    memcpy(h->magic, CLM_MAGIC, 4);
+    h->format = CLARUS_CLM_FORMAT;
+    h->size = (uint32_t)at;
+    h->bound = bound;
+    at = sizeof *h;
+    for (int t = 0; t < CLM_T_N; t++) {
+        h->tab[t].off = (uint32_t)at;
+        h->tab[t].n = b.n[t];
+        if (b.n[t] > 0)
+            memcpy(out + at, b.tab[t], (size_t)b.n[t] * clm_elem[t]);
+        at += ((size_t)b.n[t] * clm_elem[t] + 3) & ~(size_t)3;
+        free(b.tab[t]);
+    }
+    *size = at;
+    return out;
+}
+
+/* ---- the model's own check lines, through the engine's evaluator ----------------------------- */
+
+static void run_checks(model *m, const clarus_clm *e)
+{
+    for (int i = 0; i < m->ncheck; i++) {
+        const checkdef *c = &m->check[i];
+        const outdef *o = &m->out[c->out];
+        int32_t feat[CLARUS_CLM_POS_MAX];
+        int32_t got = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        int rc;
+
+        if (o->what == OUT_FORM) {
+            rc = clarus_clm_form(e, c->out, c->in, c->n, &got);
+            if (rc != CLARUS_OK)
+                ERR(m, c->line, "check: form '%s' gives no value for these inputs", o->name);
+            else if (got != c->want)
+                ERR(m, c->line, "check: form '%s' gives %d, and the line says %d", o->name, (int)got, (int)c->want);
+            continue;
+        }
+        memset(feat, 0, sizeof feat);
+        for (int k = 0; k < c->n; k++)
+            feat[c->in[2 * k]] = c->in[2 * k + 1];
+        if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC) {
+            const record *want = &o->pool->rec[c->want];
+            int width = 0;
+            const int16_t *row = clarus_clm_record(e, c->out, feat, &width, &entry);
+
+            if (row == NULL || width != want->n || (width > 0 && memcmp(row, want->val, (size_t)width * sizeof *row) != 0)) {
+                ERR(m, c->line, "check: tree '%s' does not answer record '%s' here (it answers entry %u)",
+                    o->name, want->name, (unsigned)entry);
+                continue;
+            }
+        } else {
+            rc = clarus_clm_int(e, c->out, feat, &got, &entry);
+            if (rc != CLARUS_OK) {
+                ERR(m, c->line, "check: '%s' has no answer for these features", o->name);
+                continue;
+            }
+            if (got != c->want) {
+                ERR(m, c->line, "check: '%s' answers %d (entry %u), and the line says %d", o->name, (int)got,
+                    (unsigned)entry, (int)c->want);
+                continue;
+            }
+        }
+        if (c->entry != CLM_NO_ENTRY && c->entry != entry)
+            ERR(m, c->line, "check: '%s' answers from entry %u, and the line says entry %u", o->name,
+                (unsigned)entry, (unsigned)c->entry);
+    }
+}
+
+/* What --explain wants to know of the text: the line of every entry and node, and the symbols a
+   feature's values may be written with. */
+static void remember(model *m, const char *section)
+{
+    clarus_datac *dc = m->dc;
+    dc_dbg_model *d = clarus_datac_alloc(dc, sizeof *d);
+
+    d->section = clarus_datac_strdup(dc, section);
+    d->file = m->f;
+    d->nuse = m->nfeat;
+    d->use = clarus_datac_alloc(dc, (size_t)(m->nfeat + 1) * sizeof *d->use);
+    for (int i = 0; i < m->nfeat; i++) {
+        d->use[i].name = m->feat[i].name;
+        d->use[i].set = m->feat[i].set;
+        d->use[i].pos = m->feat[i].pos;
+        d->use[i].sym = m->feat[i].voc != NULL ? m->feat[i].voc->sym : NULL;
+        d->use[i].nsym = m->feat[i].voc != NULL ? m->feat[i].voc->nsym : 0;
+    }
+    d->nout = m->nout;
+    d->out = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *d->out);
+    for (int i = 0; i < m->nout; i++) {
+        const outdef *o = &m->out[i];
+        dc_dbg_out *x = &d->out[i];
+
+        x->name = o->name;
+        if (o->what == OUT_TREE) {
+            x->nnode = o->nnode;
+            x->node_line = m->node_line + o->first;
+            x->nentry = o->nleaf;
+            x->entry_line = clarus_datac_alloc(dc, (size_t)(o->nleaf + 1) * sizeof *x->entry_line);
+            for (int k = o->first; k < o->first + o->nnode; k++)
+                if (m->node[k].op == CLM_N_LEAF)
+                    x->entry_line[m->node[k].no] = m->node_line[k];
+        } else if (o->what == OUT_TABLE) {
+            /* A cell's entry number counts rows in key order; its line is its row's. */
+            const tabledef *t = o->table;
+
+            x->nentry = t->nrow * t->ncol;
+            x->entry_line = clarus_datac_alloc(dc, (size_t)(x->nentry + 1) * sizeof *x->entry_line);
+            for (int r = 0; r < t->nrow; r++) {
+                int rank = 0;
+
+                for (int k = 0; k < t->nrow; k++)
+                    rank += t->rowkey[k] < t->rowkey[r];
+                for (int c = 0; c < t->ncol; c++)
+                    x->entry_line[rank * t->ncol + c] = t->row_line[r];
+            }
+        }
+    }
+    d->next = dc->dbg;
+    dc->dbg = d;
+}
+
+/* ---- the back end ---------------------------------------------------------------------------- */
+
+static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
+{
+    model *m = clarus_datac_alloc(dc, sizeof *m);
+    char section[CLARUS_PACK_NAME_N];
+    int errors = clarus_datac_errors(dc);
+    uint8_t *bytes;
+    size_t size = 0;
+    clarus_clm e;
+    int rc;
+
+    m->dc = dc;
+    m->f = f;
+    m->name = name;
+    parse(m);
+    whole_model(m);
+    if (clarus_datac_errors(dc) != errors)
+        return;
+    bytes = write_model(m, &size);
+    if (clarus_datac_errors(dc) != errors)
+        return;
+    /* The compiled model is opened as the engine will open it, against the same lists. */
+    rc = clarus_clm_open(&e, bytes, size, clarus_datac_schema, dc);
+    if (rc != CLARUS_OK) {
+        ERR(m, 0, "internal error: the compiled model is refused by its own reader (%d)", rc);
+        return;
+    }
+    run_checks(m, &e);
+    if (clarus_datac_errors(dc) == errors && clarus_clm_selfcheck(&e, NULL) != 0)
+        ERR(m, 0, "internal error: the compiled check vectors disagree with the check lines");
+    if (clarus_datac_errors(dc) != errors)
+        return;
+    snprintf(section, sizeof section, "model/%s", name);
+    remember(m, section);
+    clarus_datac_emit(dc, section, bytes, size, 0, e.bound);
+}
+
+/* A model's name: what its kind line says, or its file's name without the extension. */
+static const char *model_name(clarus_datac *dc, const clarus_datac_file *f)
+{
+    char *name, *dot;
+
+    if (f->kind_arg != NULL)
+        return f->kind_arg;
+    name = clarus_datac_strdup(dc, f->base);
+    dot = strrchr(name, '.');
+    if (dot != NULL)
+        *dot = '\0';
+    return name;
+}
+
+static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
+{
+    int errors = clarus_datac_errors(dc);
+    const char **name = clarus_datac_alloc(dc, (size_t)nfile * sizeof *name);
+
+    for (int i = 0; i < nfile; i++) {
+        size_t n;
+
+        name[i] = model_name(dc, file[i]);
+        n = strlen(name[i]);
+        if (n < 1 || n > CLARUS_PACK_NAME_N - 1 - 6 || strspn(name[i], "abcdefghijklmnopqrstuvwxyz0123456789-") != n) {
+            clarus_datac_error(dc, file[i], 0, "'%s' cannot name a model: 1 to %d of a-z, 0-9 and '-' (say "
+                            "'#: kind model NAME', or name the file NAME.clm)", name[i], CLARUS_PACK_NAME_N - 1 - 6);
+            continue;
+        }
+        for (int k = 0; k < i; k++)
+            if (strcmp(name[k], name[i]) == 0) {
+                clarus_datac_error(dc, file[i], 0, "model '%s' is also %s: a model is one file", name[i], file[k]->path);
+                n = 0;
+            }
+        if (n > 0)
+            one_model(dc, file[i], name[i]);
+    }
+    return clarus_datac_errors(dc) != errors ? -1 : 0;
+}
+
+/* ---- listing a compiled model ---------------------------------------------------------------- */
+
+#define TABP(h, t, type) ((const type *)(const void *)((const uint8_t *)(h) + (h)->tab[t].off))
+
+static void print_opnd(const clm_opnd *o)
+{
+    if (o->kind == CLM_A_CONST)
+        printf(" %d", (int)o->v);
+    else if (o->kind == CLM_A_ARG)
+        printf(" %s$%d", o->neg ? "-" : "", (int)o->v);
+    else if (o->kind == CLM_A_ACC)
+        printf(" %sx", o->neg ? "-" : "");
+}
+
+/* The model as numbers, in the order of its tables: what a reader needs to see that a pack holds
+   what a text said, and what `clarus-datac --dump` prints for a section "model/<name>". */
+static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
+{
+    static const char *const step_name[] = { "?", "scale", "add", "clamp", "select", "lookup", "dscale" };
+    clarus_clm e;
+    const clm_hdr *h;
+    const char *str;
+    const clm_out *out;
+    const clm_node *node;
+    const clm_table *tab;
+    const int32_t *ints;
+
+    printf("# %s\n", d->name);
+    if (clarus_clm_open(&e, clarus_pack_data(p, d), d->size, NULL, NULL) != CLARUS_OK) {
+        printf("malformed\n");
+        return;
+    }
+    h = (const clm_hdr *)(const void *)e.blob;
+    str = TABP(h, CLM_T_STR, char);
+    out = TABP(h, CLM_T_OUT, clm_out);
+    node = TABP(h, CLM_T_NODE, clm_node);
+    tab = TABP(h, CLM_T_TABLE, clm_table);
+    ints = TABP(h, CLM_T_INT, int32_t);
+    printf("bound 0x%08X\n", (unsigned)h->bound);
+    for (uint32_t i = 0; i < h->tab[CLM_T_USE].n; i++) {
+        const clm_use *u = TABP(h, CLM_T_USE, clm_use) + i;
+        const char *set = clarus_featset_name(u->set);
+
+        printf("uses %s %s at %u %s", set != NULL ? set : "?", str + u->name, (unsigned)u->pos,
+               u->kind == CLARUS_FK_INT ? "int" : "cat");
+        if (u->kind == CLARUS_FK_CAT)
+            printf(" %s", dc_domain_name(u->domain) != NULL ? dc_domain_name(u->domain) : "?");
+        printf("\n");
+    }
+    for (uint32_t i = 0; i < h->tab[CLM_T_SET].n; i++) {
+        const clm_set *s = TABP(h, CLM_T_SET, clm_set) + i;
+
+        printf("set %u", (unsigned)i);
+        for (uint32_t v = 0; v < s->nbits; v++)
+            if ((TABP(h, CLM_T_BITS, uint32_t)[s->bits + v / 32] >> (v % 32)) & 1u)
+                printf(" %u", (unsigned)v);
+        for (uint32_t k = 0; k < s->nloose; k++)
+            printf(" %d", (int)ints[s->loose + k]);
+        printf("\n");
+    }
+    for (uint32_t i = 0; i < h->tab[CLM_T_SHAPE].n; i++) {
+        const clm_shape *s = TABP(h, CLM_T_SHAPE, clm_shape) + i;
+
+        printf("shape %u", (unsigned)i);
+        for (uint32_t k = 0; k < s->count; k++) {
+            const clarus_clm_tform *tf = TABP(h, CLM_T_TFORM, clarus_clm_tform) + s->first + k;
+
+            printf(" %s", clarus_clm_anchor_name(tf->a) != NULL ? clarus_clm_anchor_name(tf->a) : "?");
+            if (tf->num != 0)
+                printf(">%s@%d/%d", clarus_clm_anchor_name(tf->b) != NULL ? clarus_clm_anchor_name(tf->b) : "?",
+                       tf->num, tf->den);
+            if (tf->offset != 0)
+                printf("%+d", (int)tf->offset);
+        }
+        printf("\n");
+    }
+    if (h->tab[CLM_T_RECOFF].n > 0)
+        for (uint32_t i = 0; i + 1 < h->tab[CLM_T_RECOFF].n; i++) {
+            const uint32_t *off = TABP(h, CLM_T_RECOFF, uint32_t) + i;
+
+            printf("rec %u", (unsigned)i);
+            for (uint32_t k = off[0]; k < off[1]; k++)
+                printf(" %d", TABP(h, CLM_T_RECVAL, int16_t)[k]);
+            printf("\n");
+        }
+    for (uint32_t i = 0; i < h->tab[CLM_T_OUT].n; i++) {
+        const clm_out *o = &out[i];
+        const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
+        const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
+
+        if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC) {
+            printf("tree %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
+                   o->type == CLM_O_TREE_REC ? "record" : unit, (unsigned)o->c);
+            for (uint32_t k = o->a; k < o->a + o->b; k++) {
+                const clm_node *n = &node[k];
+
+                printf("  %u: ", (unsigned)(k - o->a));
+                if (n->op == CLM_N_LEAF)
+                    printf("= %d @%u\n", (int)n->arg, (unsigned)n->no);
+                else
+                    printf("? %u %s %d else %u\n", (unsigned)n->feat,
+                           n->op == CLM_N_IN ? "in" : n->op == CLM_N_LT ? "<" : "is", (int)n->arg,
+                           (unsigned)(n->no - o->a));
+            }
+        } else if (o->type == CLM_O_TABLE) {
+            const clm_table *t = &tab[o->a];
+            uint32_t ncol = t->n2 > 0 ? t->n2 : 1;
+
+            printf("table %s %s %s", str + o->name, unit, set != NULL ? set : "?");
+            if (t->f1 != CLM_NO_FEAT)
+                printf(" by %u", (unsigned)t->f1);
+            if (t->f2 != CLM_NO_FEAT)
+                printf(" %u", (unsigned)t->f2);
+            printf("\n");
+            if (t->n2 > 0) {
+                printf("  cols");
+                for (uint32_t c = 0; c < t->n2; c++)
+                    printf(" %d", (int)ints[t->k2 + c]);
+                printf("\n");
+            }
+            for (uint32_t r = 0; r < t->n1; r++) {
+                printf("  row %d", (int)ints[t->k1 + r]);
+                for (uint32_t c = 0; c < ncol; c++)
+                    printf(" %d", (int)ints[t->val + r * ncol + c]);
+                printf("\n");
+            }
+        } else {
+            printf("form %s %u\n", str + o->name, (unsigned)o->c);
+            for (uint32_t k = o->a; k < o->a + o->b; k++) {
+                const clm_step *s = TABP(h, CLM_T_STEP, clm_step) + k;
+
+                printf("  %s", step_name[s->op <= CLM_F_DSCALE ? s->op : 0]);
+                for (int j = 0; j < 4; j++) {
+                    if (s->o[j].kind == CLM_A_TABLE)
+                        printf(" table%d", (int)s->o[j].v);
+                    else
+                        print_opnd(&s->o[j]);
+                }
+                printf("\n");
+            }
+        }
+    }
+    for (uint32_t i = 0; i < h->tab[CLM_T_CHECK].n; i++) {
+        const clm_check *c = TABP(h, CLM_T_CHECK, clm_check) + i;
+        const clm_out *o = &out[c->out];
+
+        printf("check %s", str + o->name);
+        if (o->type == CLM_O_FORM)
+            for (uint32_t k = 0; k < c->n; k++)
+                printf(" $%u=%d", (unsigned)k, (int)ints[c->first + k]);
+        else
+            for (uint32_t k = 0; k < c->n; k++)
+                printf(" %d=%d", (int)ints[c->first + 2 * k], (int)ints[c->first + 2 * k + 1]);
+        printf(" -> %d", (int)c->want);
+        if (c->entry != CLM_NO_ENTRY)
+            printf(" @%u", (unsigned)c->entry);
+        printf("\n");
+    }
+}
+
+static void dump(const clarus_pack *p, const char *arg)
+{
+    for (uint32_t i = 0; i < p->nsection; i++) {
+        const clarus_pk_dirent *d = clarus_pack_at(p, i);
+
+        if (strncmp(d->name, "model/", 6) != 0 || (arg != NULL && strcmp(d->name + 6, arg) != 0))
+            continue;
+        dump_one(p, d);
+    }
+}
+
+const clarus_datac_kind clarus_datac_kind_model = { "model", CLARUS_DP_MODELS, compile, dump };

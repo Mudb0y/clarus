@@ -1,0 +1,66 @@
+#: clarus-data 1
+#: kind cases
+#: lang enus
+#: origin authored
+#: source cite quirk-1985 (lang/en/src/accent.c)
+#
+# Plan-level prosody cases for US English (lang/en/src/accent.c), run in `make check` by
+# tests/unit/t_enpros_plan.c directly over tokenized words without the full front end.
+#
+#   input <TAB> assertions <TAB> source [<TAB> pending: reason]
+#
+# Assertions, separated by "; ", each about our categories (codes.tsv names them):
+#   nuclear=W,W     the words at `nuclear`, in order (small letters), and no others
+#   unaccented=W,W  these words are at `unaccented` (others may be too)
+#   ptype=T,T       the phrases' types, in order; likewise pnuc, bnd (boundary), brk (break)
+#   acc:W=C         the first word W is at category C
+#   mark:W=C        the first word W has the break mark C (none, clause, subject)
+# Sources: rule:nuclear (the last accentable word of the phrase takes the nuclear accent; a
+# function word cannot), rule:lean (an operator or form of be with only pronouns after it takes
+# it), rule:deictic (a deictic adverb steps aside for an accentable word before it), rule:codes
+# (the phrase codes from the mark, the question word and `or`), rule:opening (the small rise
+# after a first phrase opened by a subordinator, a preposition or an -ing form), rule:report (a
+# last phrase after a comma begun or ended by a verb of saying), rule:tag (a question tag),
+# rule:rising (a rising question flattens the accent before its nuclear one), rule:breakmark (the
+# marks of where a break might go: before a clause opener, at the end of a subject brought in by a
+# preposition or that), annot (the
+# emphasis and phrase-final annotations of the published interface).
+# A case marked pending is expected to fail; when it passes, the test fails until the mark goes.
+The farmer planted a pear tree.	nuclear=tree; ptype=statement; brk=sentence	rule:nuclear
+The teacher praised them.	nuclear=praised	rule:nuclear
+He hurt himself.	nuclear=himself	rule:nuclear
+We wrote to her.	nuclear=wrote	rule:nuclear
+She will.	nuclear=will	rule:lean
+They were.	nuclear=were	rule:lean
+The parcel arrived today.	nuclear=arrived; unaccented=today	rule:deictic
+My sister painted the fence yesterday.	nuclear=fence; unaccented=yesterday	rule:deictic
+We are here.	nuclear=here	rule:deictic
+When the bell rang, the children ran home.	nuclear=rang,home; ptype=comma,statement; bnd=rising,low; brk=phrase,sentence	rule:opening
+After lunch, we slept.	bnd=rising,low	rule:opening
+Walking home, she sang.	bnd=rising,low	rule:opening
+The bell rang, and the children ran.	bnd=low,low	rule:opening
+Did the parcel arrive?	ptype=yes-no; pnuc=low; bnd=rising	rule:codes
+Are the children playing outside?	nuclear=outside; unaccented=playing	rule:rising
+Where did the parcel go?	ptype=wh-question; pnuc=high	rule:codes
+Is the kettle green or yellow?	ptype=or-question; pnuc=high	rule:codes
+Kettles??	ptype=double-question; pnuc=low	rule:codes
+What a lovely garden!	ptype=exclamation	rule:codes
+Stop the train!!	ptype=double-exclam	rule:codes
+The garden was empty...	ptype=comma; bnd=rising; brk=phrase	rule:codes
+The lamp was lit; the room was warm.	ptype=semicolon,statement; brk=phrase,sentence	rule:codes
+The soup is hot, isn't it?	nuclear=hot,it	rule:tag
+The train is late, she said.	pnuc=high,tag; bnd=low,rising	rule:report
+Kettle `2 window garden.	nuclear=window	annot
+The farmer `0 planted pears.	acc:planted=unaccented	annot
+Kettle `4 window garden.	acc:window=very-heavy; acc:kettle=unaccented	annot
+Kettle window garden `%.	bnd=rising; pnuc=high	annot
+Kettle window garden `%%.	pnuc=low; bnd=rising	annot
+Kettle window garden `%%%.	bnd=low	annot
+Kettle window garden `/.	brk=slash	annot
+My brother asked the driver where the station was.	mark:driver=clause	rule:breakmark
+We left the party early because the music was loud.	mark:early=clause	rule:breakmark
+She told the old farmer he could stay for the night.	mark:farmer=clause	rule:breakmark
+Everyone knows that the girls from the village can swim well.	mark:village=subject	rule:breakmark
+Guess who called us yesterday.	mark:guess=none	rule:breakmark
+I think they left the house early.	mark:think=none	rule:breakmark
+We gave the book you wanted to a friend.	mark:book=none	rule:breakmark

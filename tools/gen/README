@@ -1,0 +1,17 @@
+tools/gen -- host programs that write tables at build time (C library and libm only).
+
+Every file named gen_<name>.c here is one program. Run with no arguments it prints one C source
+file on standard output; the build runs it and compiles what it printed into the core as
+build/<config>/gen/gen_<name>.c. Nothing is edited to add one: the Makefile takes every gen_*.c it
+finds. The generated file defines const tables that a header of the owning module declares.
+
+  gen_units*.c      the speed percentages, the hertz map and the working pitch level
+  gen_synth*.c      the synthesiser's tables (pow2, decay, cosine, tilt filter, flutter)
+  gen_resample*.c   nothing the rate converter needs is tabulated here today: its weights depend
+                    on the output rate and are computed when a converter is made, without libm
+                    (src/resample/resample.h).
+
+A generator is the only place where a libm function decides an integer that the engine holds, so
+each must give the same integers on every host: each evaluates in double precision, verifies
+that every entry lies clear of a rounding boundary, and checks against known anchor values
+and a unit test. The build compiles generators, like everything else, with -ffp-contract=off.

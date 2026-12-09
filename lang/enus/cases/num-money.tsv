@@ -1,0 +1,76 @@
+#: clarus-data 1
+#: kind cases
+#: lang enus
+#: origin authored
+#: source cite quirk-1985 cite iso-4217 (lang/en/src/num.c)
+# Number-reader cases (lang/en/src/num.c): telephone numbers and digit strings, currency, percentages, and degrees.
+# Format: lang/enus/cases/README (`rule:NAME` asserts a rule requirement; `self` records expected engine output).
+# The rules named here:
+#   cardinal: the whole number said in English from the groups of three digits (hundred, thousand, million, billion, trillion), no 'and'
+#   money-unit: an amount with a currency sign says the amount and then the unit, singular for one, cents for the fraction
+#   percent: a number followed by a percent sign says the number and then 'percent'
+# Pending reasons: reader, lookahead, abbrev.
+# A \xHH in the input is one byte of the language's alphabet.
+!set number-mode=1
++1-600-555-0147	words: plus one six hundred five five five oh one four seven	self
++49-600-555-0147	words: plus forty nine dash six hundred five five five oh one four seven	self
+512-34-7890	words: five one two three four seven eight nine oh	self
+443-0187	words: four four three oh one eight seven	self
+718-402-9931	words: seven one eight four oh two nine nine three one	self
+418 7736	words: four hundred eighteen seventy seven thirty six	self
++1 212 555 0147	words: plus one two hundred twelve five hundred fifty five zero one four seven	self
+030 8123 4567	words: zero three zero eighty one twenty three forty five sixty seven	self
+212.555.0147	words: two hundred twelve point five five five point oh one four seven	self
+600-212-5550	words: six hundred two one two five five five oh	self
+212-600-5550	words: two one two six oh oh five five five oh	self
+4187736	words: four million one hundred eighty seven thousand seven hundred thirty six	rule:cardinal
+411	words: four hundred eleven	rule:cardinal
+item #7	words: item number seven	self
+(212) 555-0147	words: two one two five five five oh one four seven	self
+1-212-555-0147	words: one two one two five five five oh one four seven	self
+$7	words: seven dollars	rule:money-unit
+$1	words: one dollar	rule:money-unit
+$7.50	words: seven dollars and fifty cents	rule:money-unit
+$7.05	words: seven dollars and five cents	rule:money-unit
+$1.01	words: one dollar and one cent	rule:money-unit
+$0.35	words: thirty five cents	rule:money-unit
+$2,345.67	words: two thousand three hundred forty five dollars and sixty seven cents	rule:money-unit
+$3000000	words: three million dollars	rule:money-unit
+pay $1.00 now	words: pay one dollar now	self
+$.35	words: thirty five cents	self
+$7.5	words: seven point five dollars	self
+$7.999	words: seven point nine nine nine dollars	self
+$3 billion	words: three billion dollars	self
+$3.5 million	words: three point five million dollars	self
+$-9	words: minus nine dollars	self
+a $9 bill	words: a nine dollar bill	self
+an $11 ticket	words: an eleven dollar ticket	self
+a $2 million fine	words: a two million dollar fine	self
+a $9.50 bill	words: a nine dollars and fifty cents bill	self
+40%	words: forty percent	rule:percent
+7.5%	words: seven point five percent	rule:percent
+9 %	words: nine percent	rule:percent
+6 x 20	words: six x twenty	self
+3x9	words: three x nine	self
+5x5	words: five x five	self
+\xA37	words: seven pounds	self
+\xA391	words: ninety one pounds	self
+\xA35.50	words: five pounds and fifty pence	self
+\xA32.01	words: two pounds and one penny	self
+\xA30.05	words: five pence	self
+\x807	words: seven euros	self
+\x801	words: one euro	self
+\x805.50	words: five euros and fifty cents	self
+5\xA2	words: five cents	self
+1\xA2	words: one cent	self
+\xA5300	words: three hundred yen	self
+\xA51	words: one yen	self
+-1\xB0	words: minus one degree	self
+90\xB0	words: ninety degrees	self
+8\xB0F	words: eight degrees f	self
+-8\xB0C	words: minus eight degrees c	self
+8$	words: eight dollar	self
+!set abbreviations=1
+12\xB0F	words: twelve degrees fahrenheit	self
+1\xB0C	words: one degree celsius	self
+-40\xB0F	words: minus forty degrees fahrenheit	self

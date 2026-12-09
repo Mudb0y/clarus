@@ -1,0 +1,41 @@
+notices -- third-party data licences and cited published sources.
+
+DATA SETS: notices/<name>.txt, one file per carried open-data set.
+
+Every openly licensed data set from which compiled language data is derived has
+a notice file here, notices/<name>.txt, where <name> is the first token of the
+"#: source" line in files with "#: origin open-data" (and of a "Notice:" line
+for cited open-licence sources). At build time, `clarus-datac` verifies that
+notices/<name>.txt exists and that its "Licence:" value appears in
+notices/LICENCES, and records the active notices in each language pack's
+manifest section. Each notice file carries:
+
+    Name:        <the data set's full name>
+    Version:     <release, revision, or commit and source URL / SHA-256>
+    Licence:     <licence name, spelled as in notices/LICENCES>
+    Used for:    <which files in lang/*/data/ are derived from it>
+    Attribution: <attribution required by the licence, followed by the full
+                  licence text or where it is reproduced>
+
+CITED SOURCES: notices/cite/<key>.txt, one file per cited source.
+
+Data files whose origin is `literature` or `authored` with citations, as well
+as `cite:<key>` fields on hand-written pronunciation entries, reference a
+registered key here:
+
+    Citation: <author, title, edition, year, publisher or publication venue>
+    Status:   public-domain | open-licence | in-copyright
+    Notice:   <name>      (open-licence only: the notices/<name>.txt carrying
+                           its licence)
+
+`clarus-datac` rejects any citation key lacking an entry under notices/cite/,
+and rejects any `dict` or `lexicon` pronunciation entry taken from a source
+whose Status is `in-copyright`. Published grammars, phonological descriptions,
+and standards may be cited for language rules and closed-class memberships
+regardless of copyright status; no text or copyrighted pronunciation list is
+copied from them.
+
+NOTICE at the repository root summarises the open-data notices and cited
+sources for the repository as a whole. Binary distributions install LICENSE,
+NOTICE, and every notices/<name>.txt named in the compiled language packs'
+manifests (see packaging/README).

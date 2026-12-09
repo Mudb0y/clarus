@@ -1,0 +1,555 @@
+/* lang/en/src/caps.c -- acronym/initialism vs. word classification and camel-case splitting.
+   Contract: en.h.
+
+   Decides phonotactically whether a letter run is pronounced as a word or spelled letter-by-letter
+   (vowelless tokens and tokens starting with illegal English onset clusters are spelled; tokens
+   forming plausible syllables pass to word pronunciation or lexicon lookup). Orthographic onset
+   and coda cluster tables follow standard English phonotactics. */
+#include "abbrev_int.h"
+#include "text/lex.h"
+
+/* ---- the letters of clusters ---------------------------------------------------------------- */
+
+/* Permitted orthographic onset and coda consonant clusters for pronouncing uppercase tokens as words. */
+static const char *const ONSET2[] = {
+    "bh", "bl", "br", "ch", "cl", "cr", "cz", "dh", "dj", "dr", "dw", "fl", "fr", "gh", "gl", "gn", "gr", "gw",
+    "kh", "kl", "kn", "kr", "kv", "ll", "mc", "mn", "ph", "pl", "pn", "pr", "ps", "pt", "rh", "sc", "sh", "sk",
+    "sl", "sm", "sn", "sp", "sq", "sr", "st", "sv", "sw", "th", "tr", "ts", "tw", "tz", "vr", "wh", "wr", NULL
+};
+static const char *const ONSET3[] = {
+    "chl", "chr", "phl", "phr", "psp", "sch", "scl", "scr", "shl", "shm", "shr", "shw", "skr", "sph", "spl",
+    "spr", "str", "thr", "thw", "tsp", NULL
+};
+static const char *const CODA2[] = {
+    "bb", "bs", "cc", "ch", "ck", "cs", "ct", "dd", "dr", "ds", "ff", "fs", "ft", "gg", "gh", "gn", "gs", "hh",
+    "hl", "hm", "hn", "hr", "hs", "ht", "kk", "ks", "ld", "lf", "lk", "ll", "lm", "lp", "ls", "lt", "lz", "mb",
+    "mm", "mn", "mp", "ms", "nc", "nd", "ng", "nh", "nk", "nn", "ns", "nt", "nx", "ph", "pp", "ps", "pt", "rb",
+    "rc", "rd", "rf", "rg", "rk", "rl", "rm", "rn", "rp", "rr", "rs", "rt", "rz", "sc", "sh", "sk", "sm", "sp",
+    "ss", "st", "th", "ts", "tt", "tz", "vs", "vv", "wd", "wk", "wl", "wn", "ws", "ww", "xt", "xx", "zs", "zz",
+    NULL
+};
+static const char *const CODA3[] = {
+    "tch", "nch", "dge", "ngs", "ght", "nth", "rth", "lth", "mph", "lch", "rch", "rsh", "lsh", "thm", "cts",
+    "xts", "ths", "ngth", "nths", "ghts", NULL
+};
+
+static bool all_upper(const clarus_langdata *d, const uint8_t *s, size_t n);
+
+static bool in_list(const char *const *list, const uint8_t *s, size_t n)
+{
+    for (; *list != NULL; list++)
+        if (strlen(*list) == n && memcmp(*list, s, n) == 0)
+            return true;
+    return false;
+}
+
+/* Letters are looked at as small unaccented letters. */
+static size_t fold(const clarus_langdata *d, const uint8_t *s, size_t n, uint8_t *out, size_t cap)
+{
+    size_t k = 0;
+
+    for (size_t i = 0; i < n && k < cap; i++)
+        out[k++] = ab_base(d, ab_lower(d, s[i]));
+    return k;
+}
+
+static bool is_vowel(const uint8_t *s, size_t n, size_t i) { return ab_vowel_letter(s, n, i); }
+
+static bool onset_ok(const uint8_t *c, size_t n, const uint8_t *after)
+{
+    if (n == 0)
+        return true;
+    if (n == 1)
+        return c[0] != 'q' || (after != NULL && after[0] == 'u');
+    if (n == 2)
+        return in_list(ONSET2, c, 2) || (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
+    if (n == 3)
+        return in_list(ONSET3, c, 3) || (c[0] == 'm' && c[1] == 'c') ||
+               (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
+    return false;
+}
+
+/* Whether a consonant stretch is a legal syllable coda. Outside-lexicon checks use the strict
+   CODA2/CODA3 lists; general words allow any plausible English ending without q or j (so real
+   lexicon words like "doubt" or "debts" are not mistakenly spelled out). */
+static bool coda_ok(const uint8_t *c, size_t n, bool measured)
+{
+    if (n == 0)
+        return true;
+    if (n == 1)
+        return c[0] != 'q' && c[0] != 'j' && c[0] != 'z';
+    if (n == 2)
+        return measured ? in_list(CODA2, c, 2)
+                        : (memchr(c, 'q', 2) == NULL && memchr(c, 'j', 2) == NULL && (c[1] != 'x' || c[0] == 'n' || c[0] == 'l'));
+    if (measured && in_list(CODA3, c, n))
+        return true;
+    if (n >= 3 && n <= 5 && strchr("stdh", c[n - 1]) != NULL)
+        return coda_ok(c, n - 1, measured);
+    return !measured && n == 3 && memchr(c, 'q', 3) == NULL && memchr(c, 'j', 3) == NULL;
+}
+
+bool caps_sayable(const clarus_langdata *d, const uint8_t *s, size_t n)
+{
+    uint8_t f[160];
+    size_t k;
+
+    if (n == 0 || n > sizeof f)
+        return n > sizeof f;
+    k = fold(d, s, n, f, sizeof f);
+    for (size_t i = 0; i < k; i++)
+        if (is_vowel(f, k, i))
+            return true;
+    return false;
+}
+
+bool caps_sayable_strict(const clarus_langdata *d, const uint8_t *s, size_t n)
+{
+    uint8_t f[160];
+    size_t k, i = 0, j;
+    bool measured;
+
+    if (n == 0 || n > sizeof f)
+        return n > sizeof f;
+    k = fold(d, s, n, f, sizeof f);
+    /* use strict coda table for all-uppercase tokens and words absent from the lexicon */
+    measured = all_upper(d, s, n) || (clarus_lex_words(d) > 0 && !clarus_lex_has(d, f, k));
+    while (i < k && !is_vowel(f, k, i))
+        i++;
+    if (i == k || !onset_ok(f, i, f + i))
+        return false;
+    for (;;) {
+        while (i < k && is_vowel(f, k, i))
+            i++;
+        for (j = i; j < k && !is_vowel(f, k, j); j++)
+            ;
+        if (j == k)
+            return coda_ok(f + i, k - i, measured);                   /* the end */
+        {
+            bool ok = false;
+
+            if (j - i <= 2)
+                ok = f[i] != 'j' && (measured || f[i + (j - i > 1)] != 'q');                           /* short medial cluster check */
+            for (size_t cut = 0; cut <= j - i && !ok; cut++)
+                ok = coda_ok(f + i, cut, measured) && onset_ok(f + i + cut, j - i - cut, f + j);
+            if (!ok)
+                return false;
+        }
+        i = j;
+    }
+}
+
+/* ---- letters ------------------------------------------------------------------------------- */
+
+static size_t run_of_letters(const clarus_langdata *d, const uint8_t *s, size_t n)
+{
+    size_t i = 0;
+
+    while (i < n && ab_is_letter(d, s[i]))
+        i++;
+    return i;
+}
+
+/* The plural or possessive ending of a token of capitals, which goes onto the last letter. */
+static size_t ending_len(const uint8_t *s, size_t n, bool *possessive)
+{
+    *possessive = false;
+    if (n >= 3 && s[n - 2] == '\'' && (s[n - 1] == 's' || s[n - 1] == 'S')) {
+        *possessive = true;
+        return 2;
+    }
+    if (n >= 3 && s[n - 1] == 's')
+        return 1;
+    return 0;
+}
+
+static bool all_upper(const clarus_langdata *d, const uint8_t *s, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        if (!ab_is_letter(d, s[i]) || !ab_is_upper(d, s[i]))
+            return false;
+    return n != 0;
+}
+
+/* Spell s[0..n) letter by letter, attaching plural or possessive `ending` onto the final letter. */
+static int spell_with_ending(clarus_front *fe, const uint8_t *s, size_t n, const uint8_t *end, size_t en)
+{
+    int rc = 0;
+
+    for (size_t i = 0; i + 1 < n && rc >= 0; i++)
+        rc = ab_say_letter(fe, s[i]);
+    if (rc < 0 || n == 0)
+        return rc;
+    if (en == 0)
+        return ab_say_letter(fe, s[n - 1]);
+    {
+        uint8_t w[8];
+        size_t k = 0;
+
+        w[k++] = ab_lower(clarus_front_data(fe), s[n - 1]);
+        if (en >= 2 && end[0] == '\'') {                   /* the possessive: D's */
+            for (size_t i = 0; i < en && k < sizeof w; i++)
+                w[k++] = ab_lower(clarus_front_data(fe), end[i]);
+        } else {                                            /* a plural of a letter is written D's */
+            w[k++] = '\'';
+            w[k++] = 's';
+        }
+        return clarus_front_emit_word(fe, w, k, 0);
+    }
+}
+
+/* Dotted letter runs (K.D.O, k.d.o, Pl.Gr): dots after single letters stay silent, while dots after
+   multi-letter pieces are spoken as "dot". Returns 1 if matched, 0 otherwise. */
+static int dotted(clarus_front *fe, const clarus_tok *tok)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+    const uint8_t *s = tok->s;
+    size_t n = tok->body, i = 0, pieces = 0, multi = 0;
+
+    if (n < 3)
+        return 0;
+    while (i < n) {
+        size_t r = run_of_letters(d, s + i, n - i);
+
+        if (r == 0)
+            return 0;
+        pieces++;
+        multi += r > 1;
+        i += r;
+        if (i == n)
+            break;
+        if (s[i] != '.')
+            return 0;
+        i++;
+        if (i == n)
+            return 0;                                       /* (a stop at the end is not in the body) */
+    }
+    if (pieces < 2)
+        return 0;
+    i = 0;
+    for (size_t p = 0; p < pieces; p++) {
+        size_t r = run_of_letters(d, s + i, n - i);
+        int rc;
+
+        if (r == 1)
+            rc = ab_say_letter(fe, s[i]);
+        else
+            rc = ab_say_part(fe, s + i, r) >= 0 ? 0 : CLARUS_E_INTERNAL;
+        if (rc < 0)
+            return rc;
+        i += r;
+        if (i < n) {
+            if (r > 1 && (rc = ab_say_text(fe, "dot", 0)) < 0)
+                return rc;
+            i++;
+        }
+    }
+    return 1;
+}
+
+/* Return true if s[0..n) should be spelled letter by letter: vowelless runs, or uppercase runs
+   failing phonotactic syllable structure or lacking any consonant. */
+static bool letters_not_word(const clarus_langdata *d, const uint8_t *s, size_t n)
+{
+    bool consonant = false;
+
+    if (n < 2)
+        return false;
+    if (!caps_sayable(d, s, n))
+        return true;
+    if (!all_upper(d, s, n))
+        return false;
+    for (size_t i = 0; i < n; i++) {
+        uint8_t c = ab_base(d, ab_lower(d, s[i]));
+
+        if (!ab_vowel_letter(&c, 1, 0) || (c == 'y' && n > 1))
+            consonant = c != 'y' ? true : consonant;
+    }
+    return !consonant || !caps_sayable_strict(d, s, n);
+}
+
+/* The phonemes of a lexicon entry (the notation of text/pron.h, without the brackets) without its stress
+   digits and syllable dots. */
+static size_t bare_phonemes(const clarus_buf *b, uint8_t *out, size_t cap)
+{
+    size_t k = 0;
+
+    for (size_t i = 0; i < b->len && k < cap; i++)
+        if (b->p[i] != '.' && !(b->p[i] >= '0' && b->p[i] <= '9'))
+            out[k++] = b->p[i];
+    return k;
+}
+
+/* Can got[pos..ng) be the names of the letters low[idx..n) one after the other, each by one of its entries? */
+static bool names_match(const clarus_langdata *d, const uint8_t *low, size_t n, size_t idx, const uint8_t *got,
+                        size_t ng, size_t pos, int depth)
+{
+    int cnt;
+
+    if (idx == n)
+        return pos == ng;
+    if (depth > 8)
+        return false;
+    {
+        clarus_buf c0 = CLARUS_BUF_INIT;
+
+        cnt = clarus_lex_lookup(d, &low[idx], 1, 0, &c0, NULL);
+        clarus_buf_free(&c0);
+    }
+    for (int w = 0; w < cnt; w++) {
+        clarus_buf b = CLARUS_BUF_INIT;
+        uint8_t nm[24];
+        size_t m;
+        bool ok = false;
+
+        if (clarus_lex_lookup(d, &low[idx], 1, w, &b, NULL) > 0) {
+            m = bare_phonemes(&b, nm, sizeof nm);
+            ok = m > 0 && pos + m <= ng && memcmp(nm, got + pos, m) == 0 &&
+                 names_match(d, low, n, idx + 1, got, ng, pos + m, depth + 1);
+        }
+        clarus_buf_free(&b);
+        if (ok)
+            return true;
+    }
+    return false;
+}
+
+/* A token of capitals the open lexicon spells: one of its entries is the names of its letters one after the
+   other (the dictionary the lexicon comes from writes the acronyms it knows out that way), the
+   names being the lexicon's own entries of the single letters. A property of the token and the published
+   lexicon, not a list of tokens. */
+static bool lexicon_spells(clarus_front *fe, const uint8_t *s, size_t n)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+    uint8_t low[8], got[96];
+    int cnt;
+
+    if (n < 3 || n > 6 || !all_upper(d, s, n))     /* 2-letter uppercase tokens use separate letter rules */
+        return false;
+    for (size_t i = 0; i < n; i++)
+        low[i] = ab_base(d, ab_lower(d, s[i]));
+    {
+        clarus_buf c0 = CLARUS_BUF_INIT;
+
+        cnt = clarus_lex_lookup(d, low, n, 0, &c0, NULL);
+        clarus_buf_free(&c0);
+    }
+    for (int w = 0; w < cnt; w++) {
+        clarus_buf b = CLARUS_BUF_INIT;
+        bool ok = false;
+
+        if (clarus_lex_lookup(d, low, n, w, &b, NULL) > 0)
+            ok = names_match(d, low, n, 0, got, bare_phonemes(&b, got, sizeof got), 0, 0);
+        clarus_buf_free(&b);
+        if (ok)
+            return true;
+    }
+    return false;
+}
+
+int caps_try(clarus_front *fe, const clarus_tok *tok)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+    const uint8_t *s = tok->s;
+    size_t n = tok->body, r;
+    int rc;
+
+    if (n == 0)
+        return 0;
+    if ((rc = dotted(fe, tok)) != 0)
+        return rc;
+    r = run_of_letters(d, s, n);
+    if (r == 0)
+        return 0;
+    if (r == n && n == 1) {
+        uint8_t c = ab_lower(d, s[0]);
+
+        if (c == 'i')
+            return 0;                                       /* the pronoun, which sounds as the name */
+        if (c == 'a' && (!ab_is_upper(d, s[0]) || ((tok->flags & CLARUS_TK_FIRST) != 0 && tok->len == tok->body)))
+            return 0;                                       /* the article */
+        return (rc = ab_say_letter(fe, s[0])) < 0 ? rc : 1;
+    }
+    /* a word of letters, a plural of letters (KDOs), the possessive of one (the KDO's) */
+    {
+        size_t base = r, en = 0;
+
+        if (r == n && n >= 3 && s[n - 1] == 's' && all_upper(d, s, n - 1)) {
+            base = n - 1;
+            en = 1;
+        } else if (r != n) {
+            bool poss;
+
+            en = ending_len(s, n, &poss);
+            if (!poss || n - en != r)
+                return 0;                                   /* letters and something else: not ours */
+        }
+        if (!letters_not_word(d, s, base) && !(en == 0 && lexicon_spells(fe, s, base)))
+            return 0;
+        rc = spell_with_ending(fe, s, base, s + base, en);
+        return rc < 0 ? rc : 1;
+    }
+}
+
+/* ---- camel-case splitting and unpronounceable fallbacks ------------------------------------ */
+
+/* "A surname with a prefix": the token begins with a particle of the table and a capital follows it. */
+static bool surname_prefix(const clarus_front *fe, const uint8_t *s, size_t n)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+    ab_tab t = ab_table(d, "affix");
+
+    if (t.t == NULL)
+        return false;
+    for (size_t k = 1; k + 1 <= n && k <= 8; k++)
+        if (ab_find(&t, s, k) >= 0 && k < n && ab_is_upper(d, s[k]))
+            return true;
+    return false;
+}
+
+/* Locate camel-case word boundaries inside mixed-case token s[0..n). */
+static int division_points(const clarus_langdata *d, const uint8_t *s, size_t n, size_t *at, size_t cap)
+{
+    int np = 0;
+
+    for (size_t i = 1; i < n; i++) {
+        bool up = s[i] < 0x80 && ab_is_letter(d, s[i]) && ab_is_upper(d, s[i]);
+        bool before_small = s[i - 1] < 0x80 && ab_is_letter(d, s[i - 1]) && !ab_is_upper(d, s[i - 1]);
+        bool before_cap = s[i - 1] < 0x80 && ab_is_letter(d, s[i - 1]) && ab_is_upper(d, s[i - 1]);
+        bool hit = false;
+
+        if (!up)
+            continue;
+        if (before_small) {
+            hit = true;
+        } else if (before_cap && i + 1 < n && s[i + 1] < 0x80 && ab_is_letter(d, s[i + 1]) && !ab_is_upper(d, s[i + 1])) {
+            size_t j = i + 1;
+
+            while (j < n && s[j] < 0x80 && ab_is_letter(d, s[j]) && !ab_is_upper(d, s[j]))
+                j++;
+            /* not merely a single s that ends the token or stands before an apostrophe */
+            hit = !((j - (i + 1)) == 1 && s[i + 1] == 's' && (j == n || s[j] == '\''));
+        }
+        if (hit && (size_t)np < cap)
+            at[np++] = i;
+    }
+    return np;
+}
+
+/* Is the root volume answering for s (the token in small letters, or without a final s or 's)? */
+static bool root_holds(clarus_front *fe, const uint8_t *s, size_t n)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+    uint8_t low[128];
+    size_t k = 0;
+    clarus_buf out = CLARUS_BUF_INIT;
+    bool hit = false;
+
+    if (n == 0 || n > sizeof low)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        low[k++] = ab_base(d, ab_lower(d, s[i]));
+    if (clarus_front_root(fe, low, k, &out) > 0)
+        hit = true;
+    clarus_buf_clear(&out);
+    if (!hit && k > 2 && low[k - 1] == 's' && clarus_front_root(fe, low, k - 1, &out) > 0)
+        hit = true;
+    clarus_buf_clear(&out);
+    if (!hit && k > 3 && low[k - 1] == 's' && low[k - 2] == '\'' && clarus_front_root(fe, low, k - 2, &out) > 0)
+        hit = true;
+    clarus_buf_free(&out);
+    return hit;
+}
+
+/* Split unpronounceable lowercase strings into pronounceable substrings and spelled letters. */
+int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+    uint8_t f[160];
+    size_t k = fold(d, s, n, f, sizeof f), i = 0, start = 0, v0;
+
+    /* the letters before the first stretch that can open a word */
+    while (i < k && !is_vowel(f, k, i))
+        i++;
+    v0 = i;
+    if (v0 == k)
+        return ab_say_spelled(fe, s, n) < 0 ? CLARUS_E_INTERNAL : 1;
+    {
+        size_t keep = v0;
+
+        while (keep > 0 && !onset_ok(f + (v0 - keep), keep, f + v0))
+            keep--;
+        for (size_t t = 0; t < v0 - keep; t++)
+            if (ab_say_letter(fe, s[t]) < 0)
+                return CLARUS_E_INTERNAL;
+        start = v0 - keep;
+    }
+    /* the end: the longest stretch of consonants at the end that a syllable can hold */
+    {
+        size_t e, v = k;
+
+        while (v > start && !is_vowel(f, k, v - 1))
+            v--;
+        e = v;
+        for (size_t c = v; c <= k; c++)
+            if (coda_ok(f + v, c - v, false))
+                e = c;
+        if (e > start && ab_say_part(fe, s + start, e - start) < 0)
+            return CLARUS_E_INTERNAL;
+        for (size_t t = e; t < k; t++)
+            if (ab_say_letter(fe, s[t]) < 0)
+                return CLARUS_E_INTERNAL;
+    }
+    return 1;
+}
+
+int caps_fallback(clarus_front *fe, const clarus_tok *tok)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+    const clarus_text_state *ts = clarus_front_state(fe);
+    const uint8_t *s = tok->s;
+    size_t n = tok->body, r;
+
+    if (n < 2 || ts == NULL || ts->builtin_dict == 0)
+        return 0;
+    r = run_of_letters(d, s, n);
+    if (r == 0 || (r != n && !(n - r == 2 && s[r] == '\'' && (s[n - 1] == 's' || s[n - 1] == 'S'))))
+        return 0;                                           /* a token of letters, and nothing else */
+    {
+        size_t at[16];
+        int np = division_points(d, s, r, at, 16);
+
+        if (np > 0) {
+            size_t prev = 0;
+
+            /* a token of capitals ending in S, X or Z with s or es: the plural of an abbreviation */
+            if (r >= 4 && s[r - 1] == 's') {
+                size_t u = r - 1;
+
+                if (u >= 2 && s[u - 1] == 'e' && u >= 3)
+                    u--;
+                if (u >= 3 && all_upper(d, s, u) && (s[u - 1] == 'S' || s[u - 1] == 'X' || s[u - 1] == 'Z')) {
+                    return spell_with_ending(fe, s, u, s + u, r - u) < 0 ? CLARUS_E_INTERNAL : 1;
+                }
+            }
+            if (surname_prefix(fe, s, r) || root_holds(fe, s, r))
+                return 0;
+            for (int p = 0; p <= np; p++) {
+                size_t end = p < np ? at[p] : n;
+
+                if (end > prev && ab_say_part(fe, s + prev, end - prev) < 0)
+                    return CLARUS_E_INTERNAL;
+                prev = end;
+            }
+            return 1;
+        }
+    }
+    /* a token of letters only, in small letters or in capitals: could it be one word? */
+    if (r != n || r < 2 || root_holds(fe, s, r))
+        return 0;
+    for (size_t i = 0; i < r; i++)
+        if (ab_is_upper(d, s[i]))
+            return 0;
+    if (r < 3 || caps_sayable_strict(d, s, r))
+        return 0;
+    return caps_cut(fe, s, r);
+}

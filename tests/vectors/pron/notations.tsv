@@ -1,0 +1,297 @@
+#: clarus-data 1
+#: kind vector
+#: lang -
+#: origin authored
+#: source own notation rules of docs/NOTATION.md, implemented by src/text/pron.c
+#
+# Pronunciation annotation notation tests across all languages: which forms are accepted vs refused,
+# and what report groups format back to. Each `accept` and `group` row ends with `rule:NAME`
+# matching docs/NOTATION.md, using synthetic strings over each language's symbol inventory.
+# Read by tests/unit/t_pron_notation.c and t_pron_report.c. Tab-separated rows:
+#
+#   symbols      LANG  CONSONANTS  VOWELS    the part of the language's alphabet these cases use,
+#                                            each a list separated by single spaces; the vowels
+#                                            are the symbols that may be a nucleus. US English has
+#                                            no such row: its cases run on lang/enus/data.
+#   report-only  LANG  CONSONANTS  VOWELS    symbols the report prints and an annotation refuses
+#                                            (rule report-only-symbols); a hyphen for an empty list
+#   accept       LANG  FORM  yes|no  RULE    the inside of a pronunciation annotation, whether the
+#                                            language accepts it, and the rule that says so
+#   group        LANG  FORM  typed|report  RULE
+#                                            the inside of a group as a report prints it. Read as a
+#                                            report and printed again it must come out unchanged;
+#                                            `typed` says the language also accepts it as written
+#                                            when a user types it, `report` that it does not
+#
+# The test word of the unmarked forms is "tata": t and a are symbols of every language.
+#
+# ---- the alphabets
+symbols	engb	p b t d k g f v T D s z S Z h C J m n G l r y w	i I e E A a c o U u H x X R Y W O N M @ L
+symbols	dede	p b t d k g f v s z S Z X x h P T C J m n G l r j w	i I e E 'E:' a A o O u U y Y 'oe' 'OE' @ R 'aj' 'aw' 'oj' 'a~' 'E~' 'o~' 'oe~'
+symbols	eses	p t k b d g B D G f s z T j S C Y L m n N 'ng' l r R y w v Z J	i e a o u
+symbols	esus	p t k b d g B D G f s z T j S C Y L m n N 'ng' l r R y w v Z J	i e a o u
+symbols	frfr	p b t d k g f v s z S Z C J m n 'nj' 'ng' l r R j w H ?	i e E a A c o u y 'eu' 'oe' x 'a~' 'E~' 'o~' 'oe~'
+symbols	frca	p b t d k g f v s z S Z T D m n 'nj' 'ng' l r R j w H ?	i e E a A c o u y 'eu' 'oe' x 'a~' 'E~' 'o~' 'oe~' I Y U 'i:' 'e:' 'E:' 'a:' 'c:' 'o:' 'u:' 'y:' 'eu:' 'oe:' 'a~:' 'E~:' 'o~:' 'oe~:'
+report-only	frca	C J	'@E' 'x:'
+symbols	itit	p b t d k g f v s z S Z C J T D m n N G l L r R y w	i e E a o c u
+symbols	plpl	p b t d k g f v s z S Z C J T D m n N G l L r R y w	i e E a o c u
+report-only	plpl	A	x
+symbols	fifi	p t k b d g f v s z S Z h C J m n G l r R j w I U Y	a e i o u y A O 'a:' 'e:' 'i:' 'o:' 'u:' 'y:' 'A:' 'O:' 'ao'
+symbols	ptbr	p b t d k g f v s z S Z C J m n N l 'ly' L r R y w Y W	i e E a o c u 'i~' 'e~' 'a~' 'o~' 'u~'
+symbols	jajp	N Q k g t d p b s z S h f 'tS' 'ts' 'dZ' m n r y w	a i u e o A I U E O
+#
+# ---- the acceptance table, row by row: the same few forms in every language
+# US English: digits 0 1 2; unmarked, with full stops and all-zero all accepted
+accept	enus	.1ta.0ta	yes	rule:stress-digits
+accept	enus	.2ta.1ta	yes	rule:stress-digits
+accept	enus	tata	yes	rule:unmarked-forms
+accept	enus	ta.ta	yes	rule:unmarked-forms
+accept	enus	.0ta.0ta	yes	rule:stress-digits
+# British English: as US English
+accept	engb	.1ta.0ta	yes	rule:stress-digits
+accept	engb	.2ta.1ta	yes	rule:stress-digits
+accept	engb	tata	yes	rule:unmarked-forms
+accept	engb	ta.ta	yes	rule:unmarked-forms
+accept	engb	.0ta.0ta	yes	rule:stress-digits
+# German: digits 0 1 2; a doubled full stop is refused
+accept	dede	.1ta.0ta	yes	rule:stress-digits
+accept	dede	.2ta.1ta	yes	rule:stress-digits
+accept	dede	tata	yes	rule:unmarked-forms
+accept	dede	ta.ta	yes	rule:unmarked-forms
+accept	dede	.0ta.0ta	yes	rule:stress-digits
+accept	dede	ta..ta	no	rule:full-stops
+# the Spanishes: digits 0 1; 2 is refused
+accept	eses	.1ta.0ta	yes	rule:stress-digits
+accept	eses	tata	yes	rule:unmarked-forms
+accept	eses	ta.ta	yes	rule:unmarked-forms
+accept	eses	.0ta.0ta	yes	rule:stress-digits
+accept	eses	.2ta.1ta	no	rule:stress-digits
+accept	esus	.1ta.0ta	yes	rule:stress-digits
+accept	esus	tata	yes	rule:unmarked-forms
+accept	esus	ta.ta	yes	rule:unmarked-forms
+accept	esus	.0ta.0ta	yes	rule:stress-digits
+accept	esus	.2ta.1ta	no	rule:stress-digits
+# the Frenches: digits 0 1 2 before the vowel; every form with the digit after the full stop refused
+accept	frfr	tata	yes	rule:unmarked-forms
+accept	frfr	ta.ta	yes	rule:unmarked-forms
+accept	frfr	.0ta.0ta	no	rule:digit-at-vowel
+accept	frfr	.1ta.0ta	no	rule:digit-at-vowel
+accept	frfr	.t0a.t0a	yes	rule:digit-at-vowel
+accept	frfr	.t0a.t1a	yes	rule:digit-at-vowel
+accept	frfr	.t2a.t0a	yes	rule:digit-at-vowel
+accept	frfr	.t1a.t1a	yes	rule:digit-at-vowel
+accept	frca	tata	yes	rule:unmarked-forms
+accept	frca	ta.ta	yes	rule:unmarked-forms
+accept	frca	.0ta.0ta	no	rule:digit-at-vowel
+accept	frca	.t0a.t0a	yes	rule:digit-at-vowel
+accept	frca	.t2a.t0a	yes	rule:digit-at-vowel
+# Italian and Polish: digits 0 1; 2 is refused
+accept	itit	.1ta.0ta	yes	rule:stress-digits
+accept	itit	tata	yes	rule:unmarked-forms
+accept	itit	ta.ta	yes	rule:unmarked-forms
+accept	itit	.0ta.0ta	yes	rule:stress-digits
+accept	itit	.2ta.1ta	no	rule:stress-digits
+accept	plpl	.1ta.0ta	yes	rule:stress-digits
+accept	plpl	tata	yes	rule:unmarked-forms
+accept	plpl	ta.ta	yes	rule:unmarked-forms
+accept	plpl	.0ta.0ta	yes	rule:stress-digits
+accept	plpl	.2ta.1ta	no	rule:stress-digits
+# Finnish: digits 0 1 2; unmarked refused; a doubled full stop is refused
+accept	fifi	.1ta.0ta	yes	rule:stress-digits
+accept	fifi	.2ta.1ta	yes	rule:stress-digits
+accept	fifi	tata	no	rule:needs-marks
+accept	fifi	ta.ta	yes	rule:unmarked-forms
+accept	fifi	.0ta.0ta	yes	rule:stress-digits
+accept	fifi	ta..ta	no	rule:full-stops
+# Brazilian Portuguese: digits 0 1 2; a word of more than one syllable needs a 1 somewhere
+accept	ptbr	.1ta.0ta	yes	rule:stress-digits
+accept	ptbr	.2ta.1ta	yes	rule:stress-digits
+accept	ptbr	tata	no	rule:needs-marks
+accept	ptbr	ta.ta	no	rule:needs-marks
+accept	ptbr	.0ta.0ta	no	rule:needs-marks
+accept	ptbr	.1tata	yes	rule:needs-marks
+accept	ptbr	tat1a	yes	rule:needs-marks
+accept	ptbr	ta	yes	rule:needs-marks
+# Japanese: the digit 1 is the accent; unmarked, with full stops and all-zero all accepted
+accept	jajp	.1ta.0ta	yes	rule:pitch-accent-digits
+accept	jajp	tata	yes	rule:unmarked-forms
+accept	jajp	ta.ta	yes	rule:unmarked-forms
+accept	jajp	.0ta.0ta	yes	rule:pitch-accent-digits
+accept	jajp	.0a.1me.0ga	yes	rule:pitch-accent-digits
+accept	jajp	.3ta.2ta	yes	rule:pitch-accent-digits
+#
+# ---- digits, full stops and syllables outside the table
+accept	enus	1ta0ta	yes	rule:digit-position
+accept	enus	t0at1a	yes	rule:digit-position
+accept	enus	.t0a.t1a	yes	rule:digit-position
+accept	dede	t0at1a	yes	rule:digit-position
+accept	itit	.t0a.t1a	yes	rule:digit-position
+accept	enus	.3ta	no	rule:stress-digits
+accept	enus	.1ta.9ta	no	rule:stress-digits
+accept	dede	.4ta	no	rule:stress-digits
+accept	frfr	.t5a	no	rule:stress-digits
+accept	fifi	.7ta	no	rule:stress-digits
+accept	frfr	.Z0'o~'.b1ur	yes	rule:digit-at-vowel
+accept	frfr	t0at1a	yes	rule:digit-at-vowel
+accept	frfr	ta	yes	rule:unmarked-forms
+accept	frfr	.'nj'1a	yes	rule:quoted-symbols
+accept	enus	ta:	no	rule:symbols
+accept	dede	ta:	no	rule:symbols
+accept	itit	.1pit.0ta	yes	rule:symbols
+accept	enus	ta..ta	yes	rule:full-stops
+accept	itit	ta..ta	yes	rule:full-stops
+accept	frfr	ta..ta	yes	rule:full-stops
+accept	enus	.1ta.	yes	rule:full-stops
+accept	frfr	.t1a.	yes	rule:full-stops
+accept	fifi	.1ta.	yes	rule:full-stops
+accept	enus	.1ta.0ta.	yes	rule:full-stops
+#
+# ---- symbols and characters
+accept	enus	ta ta	no	rule:characters
+accept	enus	(empty)	no	rule:characters
+accept	dede	.1taj	yes	rule:symbols
+accept	dede	.1t'aj'	yes	rule:quoted-symbols
+accept	dede	.1t'a'	yes	rule:quoted-symbols
+accept	dede	.1t'ax'	no	rule:quoted-symbols
+accept	eses	.1t'ax'	no	rule:quoted-symbols
+accept	enus	.1t'aj'	yes	rule:quoted-symbols
+accept	engb	.1t'aj'	yes	rule:quoted-symbols
+accept	enus	.1bqa	no	rule:symbols
+accept	itit	.1tha	no	rule:symbols
+accept	eses	.1txa	no	rule:symbols
+accept	enus	b	no	rule:nucleus-required
+accept	dede	b	no	rule:nucleus-required
+accept	frfr	b	no	rule:nucleus-required
+accept	fifi	t	no	rule:nucleus-required
+accept	enus	.1N	yes	rule:symbols
+accept	enus	.1gH.0?N	yes	rule:symbols
+accept	engb	.1g@.0dL	yes	rule:symbols
+accept	engb	.1gH.0FR	no	rule:symbols
+accept	engb	.1gH.0?N	no	rule:symbols
+#
+# ---- the rules of single languages
+accept	frfr	.m0i.z_	yes	rule:latent-consonant
+accept	frfr	.m0iz_	yes	rule:latent-consonant
+accept	frfr	.m0c.k1'a~'.t_	yes	rule:latent-consonant
+accept	frca	.p1iC	no	rule:report-only-symbols
+accept	frca	.k0'oe'.T1i	yes	rule:digit-at-vowel
+accept	plpl	.1pxt	no	rule:report-only-symbols
+accept	plpl	.1tAp	no	rule:report-only-symbols
+accept	fifi	.1t'a:'	yes	rule:quoted-symbols
+accept	ptbr	.1taL	yes	rule:symbols
+accept	ptbr	.1p'a~'W	yes	rule:symbols
+accept	jajp	.1ke.0ma.0a	yes	rule:pitch-accent-digits
+#
+# ---- what a form may hold at all
+accept	enus	lEho	yes	rule:unmarked-forms
+accept	enus	t	no	rule:nucleus-required
+accept	enus	.1Aa	yes	rule:nucleus-required
+accept	enus	ta-ta	no	rule:characters
+accept	enus	ta,ta	no	rule:characters
+accept	enus	t'a	no	rule:characters
+accept	enus	.1tH.0bR	yes	rule:symbols
+accept	enus	ta1	yes	rule:digit-position
+#
+# ---- groups a report prints
+group	engb	.1xIb	typed	rule:report-group
+group	engb	.1tL.0b@	typed	rule:report-group
+group	engb	.2xr.1di.0Y	typed	rule:report-group
+group	dede	.1z@.0k'E:'	typed	rule:report-group
+group	dede	.1s'aw'h	typed	rule:report-group
+group	dede	.0'o~'b.1'o~'b	typed	rule:report-group
+group	dede	.0f'oe~'.1pAr	typed	rule:report-group
+group	dede	.2r'a~'.0sto.1rE	typed	rule:report-group
+group	dede	.0t@n.1Ax.0b@	typed	rule:report-group
+group	eses	.0to.1pa.0Ta	typed	rule:report-group
+group	eses	.0no.1gwi.0pin	typed	rule:report-group
+group	esus	.0to.1pa.0sa	typed	rule:report-group
+group	frfr	.Z1ur.b0'o~'	typed	rule:report-group
+group	frfr	.bl0x.t1a	typed	rule:report-group
+group	frfr	.pr0x.1a	typed	rule:report-group
+group	frfr	.'nj'1iv	typed	rule:report-group
+group	frfr	.t1e.0e	typed	rule:report-group
+group	frfr	.p1i'ng'.k0'a~'	typed	rule:report-group
+group	frfr	.0el.z_	typed	rule:latent-consonant
+group	frfr	.t1i.p0'oe'.t_	typed	rule:latent-consonant
+group	frfr	.0'oe~'.0'oe~'.n_	typed	rule:latent-consonant
+group	frca	.t1'E:'t.t0'E:'t	typed	rule:report-group
+group	frca	.1'a~:'lb	typed	rule:report-group
+group	frca	.C1am	report	rule:report-group
+group	frca	.n1'x:'r.t0'e:'.k2cn	report	rule:report-group
+group	itit	.1Ta.0piT	typed	rule:report-group
+group	itit	.0ta.1Cit	typed	rule:report-group
+group	itit	.1Do.0mED	typed	rule:report-group
+group	plpl	.0tEt.0se.0vEr.1Ni.0u	typed	rule:report-group
+group	plpl	.1txk	report	rule:report-group
+group	plpl	.1pElA	report	rule:report-group
+group	fifi	.1ni.0n'a:'.0ba	typed	rule:report-group
+group	fifi	.1ki.0merk.2to.0heIt	typed	rule:report-group
+group	fifi	.1bo.0'ao'	typed	rule:report-group
+group	fifi	.1tO.0tyt	typed	rule:report-group
+group	ptbr	.1'ly'u.0fi	typed	rule:report-group
+group	ptbr	.1W'a~'m	typed	rule:report-group
+group	ptbr	.0m'a~'.1ir	typed	rule:report-group
+group	ptbr	.1Ci.0Z'e~'	typed	rule:report-group
+group	jajp	.0bi.0yO.1'tS'i.0ni	typed	rule:report-group
+group	jajp	.0wa.0'tS'i.0ni.0koN	typed	rule:report-group
+group	jajp	.1NiS	typed	rule:report-group
+group	jajp	.0u'ts'	typed	rule:report-group
+#
+# ---- US English: a group for each symbol of the inventory, and some of more than one syllable
+group	enus	.1ip	typed	rule:report-group
+group	enus	.1ib	typed	rule:report-group
+group	enus	.1it	typed	rule:report-group
+group	enus	.1ed	typed	rule:report-group
+group	enus	.1ik	typed	rule:report-group
+group	enus	.1og	typed	rule:report-group
+group	enus	.1FR.0bH	typed	rule:report-group
+group	enus	.1?N.0bH	typed	rule:report-group
+group	enus	.1if	typed	rule:report-group
+group	enus	.1Wv	typed	rule:report-group
+group	enus	.1nIT	typed	rule:report-group
+group	enus	.1sID	typed	rule:report-group
+group	enus	.1is	typed	rule:report-group
+group	enus	.1uz	typed	rule:report-group
+group	enus	.1iS	typed	rule:report-group
+group	enus	.1Zxn.0vI	typed	rule:report-group
+group	enus	.1ih	typed	rule:report-group
+group	enus	.1CRC.0CRC	typed	rule:report-group
+group	enus	.1JHJ.0JHJ	typed	rule:report-group
+group	enus	.1im	typed	rule:report-group
+group	enus	.1on	typed	rule:report-group
+group	enus	.1GIs	typed	rule:report-group
+group	enus	.1dEl	typed	rule:report-group
+group	enus	.1dEr	typed	rule:report-group
+group	enus	.1sEy	typed	rule:report-group
+group	enus	.1iw	typed	rule:report-group
+group	enus	.1tib	typed	rule:report-group
+group	enus	.1tIb	typed	rule:report-group
+group	enus	.1teb	typed	rule:report-group
+group	enus	.1tEb	typed	rule:report-group
+group	enus	.1tAb	typed	rule:report-group
+group	enus	.1DR.0fa	typed	rule:report-group
+group	enus	.1tcb	typed	rule:report-group
+group	enus	.1tob	typed	rule:report-group
+group	enus	.1kUb	typed	rule:report-group
+group	enus	.1tub	typed	rule:report-group
+group	enus	.1tHb	typed	rule:report-group
+group	enus	.0bWt.1x	typed	rule:report-group
+group	enus	.1zXz.0ro	typed	rule:report-group
+group	enus	.1dRb	typed	rule:report-group
+group	enus	.1tYb	typed	rule:report-group
+group	enus	.1tWb	typed	rule:report-group
+group	enus	.1Ob	typed	rule:report-group
+group	enus	.1FR.0wc	typed	rule:report-group
+group	enus	.1Fi.0sI	typed	rule:report-group
+group	enus	.1?N.0kI	typed	rule:report-group
+group	enus	.1FEr	typed	rule:report-group
+group	enus	.1Fir	typed	rule:report-group
+group	enus	.0iD	typed	rule:report-group
+group	enus	.1pxl.0A	typed	rule:report-group
+group	enus	.2lo.1hE	typed	rule:report-group
+group	enus	.1reD	typed	rule:report-group
+group	enus	.1tin.1nYn	typed	rule:report-group
+group	enus	.1Mh	typed	rule:report-group
+group	enus	.1dNt.0dI	typed	rule:report-group
+group	enus	.1rih	typed	rule:report-group
+group	enus	.1R.0W	typed	rule:report-group

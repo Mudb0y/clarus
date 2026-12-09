@@ -1,0 +1,60 @@
+#: clarus-data 1
+#: kind vector
+#: lang enus
+#: origin authored
+#: source own
+# Forced unit close boundary vectors for text/front.h (two-count unit-close threshold).
+# Rows are tab-separated; the first field names the record kind.
+#
+# count  TOKEN  N
+#     character count contributed to N (the reader's processed-character count): characters of each
+#     expanded word, plus one for the trailing space or kept punctuation mark. Single letters read
+#     by name count 4. Numbers use English words (63 sixty three, 400 four hundred, 1805 eighteen
+#     oh five, 2.5 two point five); synthetic test tokens use fixture expansions (@ zo, & vel,
+#     Qvn. quevin., K.T. two named letters with periods).
+count	7	6
+count	63	12
+count	400	13
+count	1805	17
+count	2.5	15
+count	@	3
+count	&	4
+count	Qvn.	8
+count	K.T.	10
+count	<letter>	4
+#
+# run  UNIT  MODE  TOKEN  HOW-MANY  AFTER  FIRST
+#     a text of HOW-MANY repetitions of TOKEN, a space between each two, with AFTER at its end
+#     (- for nothing), committed; FIRST is how many of them the first unit takes (- where the
+#     section gives none: the unit is not forced closed).
+#     UNIT   first: the first unit of a new instance of a language that is sent its settings
+#            unasked, which has the volume annotation's six characters at its head; later: any
+#            unit after it, which has none.
+#     MODE   pause mode (0 unless stated otherwise).
+#     TOKEN  w1, w2, w4, w6: a word of that many letters that is read as one word of the same
+#            letters (not a letter said by its name); 7: the digit.
+#     HOW-MANY  "many" where the section says only that the run is long enough to be cut.
+run	later	0	w1	many	-	499
+run	later	0	w2	many	-	332
+run	later	0	w4	many	-	199
+run	later	0	w6	many	-	141
+run	first	0	w1	many	-	496
+run	first	0	w2	many	-	330
+run	first	0	w4	many	-	197
+run	first	0	w6	many	-	141
+run	first	0	7	many	-	125
+#     Four-letter run of 300 words splits into two stretches of 197 and 103.
+run	first	0	w4	300	-	197
+#     The end of the committed input counts one, a full stop two words on does not hold the cut
+#     off, and the pause mode's annotation is a token of four waiting at the end of the text.
+run	first	0	w1	496	-	-
+run	first	1	w1	496	-	495
+run	first	2	w1	496	-	495
+run	first	0	w1	497	-	496
+run	first	1	w1	497	-	496
+run	first	2	w1	497	-	496
+run	first	0	w1	497	.	495
+#
+# spaced  UNIT  MODE  TOKEN  SPACES  FIRST
+#     as a run of many, with SPACES spaces between each two tokens: every space counts.
+spaced	first	0	w1	2	330

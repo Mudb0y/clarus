@@ -1,0 +1,31 @@
+#: clarus-data 1
+#: kind vector
+#: lang -
+#: origin authored
+#: source own
+# Dictionary reader corner cases matching the Clarus format rules and error-handling behaviour.
+# Format documented in tests/unit/t_dict_vectors.h.
+case last-line-no-lf lastline
+file a\tb
+want a	b
+case bom-skipped bom
+file \xef\xbb\xbfa\tb\n
+want a	b
+case nul-only-its-line nul
+file a\x00\nb\tc\n
+want b	c
+case split-bom bom-partial
+file \xef\xbbq\tb\n
+want \xef\xbbq	b
+case unicode-none-alphabet none
+alphabet none
+file \xff\tb\n
+want \xff	b
+case utf8-letter utf8
+alphabet utf8
+file \xc4\x85\tb\n
+want \xc4\x85	b
+case utf8-malformed utf8
+alphabet utf8
+file \xc4\tb\nc\td\n
+want c	d

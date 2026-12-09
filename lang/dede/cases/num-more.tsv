@@ -1,0 +1,60 @@
+#: clarus-data 1
+#: kind cases
+#: lang dede
+#: origin authored
+#: source cite eisenberg-2013 cite rechtschreibung-2024 cite duden-aussprache-2015 (lang/de/src/num.c, token.c, symbol.c)
+# Test cases for numbers, dates, times, currency amounts, spelled letters, and tokens.
+# Compound/number markup before word analysis:
+# ^ before a numeral, = before each part of a compound after the first, ~ before a part that bears no stress.
+# The rules named here:
+#   ordinal        the ordinal word is the cardinal's last word with -te (up to 19) or -ste (from 20) and an ending (Eisenberg 2013)
+#   date           a day as an ordinal, the month by its name, the year as a cardinal (the Amtliche Regelung writes the order)
+#   time           the hour, the word Uhr, the minutes as a number: zw\xC3\xB6lf Uhr drei\xC3\x9Fig
+#   decimal        the whole part, Komma, the fraction as a number or digit by digit
+#   fraction       the numerator and the ordinal stem of the denominator with -l: zweidrittel, siebenachtel
+#   money          the amount, the name of the currency, the minor unit as a number
+#   percent        the number and the word Prozent
+#   year           a year from 1100 to 1999 in hundreds, the others as cardinals (the usage of speech)
+#   letter-names   a token with no vowel letter, or a letter before a digit, is said as the names of its letters (Duden)
+#   number-groups  digits in groups of three after a first group of one to three are one number
+Am 3. Mai kam er.	words: am ^dritten mai kam er.	rule:ordinal
+Der 21. Mai war kalt.	words: der ^ein=~und=zwanzigste mai war kalt.	rule:ordinal
+Am 1. Mai kam er.	words: am ^ersten mai kam er.	rule:ordinal
+Das war der 100. Tag.	words: das war der ^ein=hundertste tag.	rule:ordinal
+Am 3.4.2021 kam er.	words: am ^dritten ^april ^zwei=tausend ^ein=~und=zwanzig kam er.	rule:date
+Am 9.10. kam er.	words: am ^neunten ^oktober kam er.	rule:date
+Termin: 6.8.2004	words: termin: ^sechster ^august ^zwei=tausend ^vier	self
+Am 3.4.21 kam er.	words: am ^dritten ^april ^ein=~und=zwanzig kam er.	self
+Es ist 4:10 Uhr.	words: es ist ^vier ^uhr ^zehn.	rule:time
+Es ist 8:04 Uhr.	words: es ist ^acht ^uhr ^vier.	self
+Sie ging um 17:00 heim.	words: sie ging um ^sieb=zehn ^uhr heim.	self
+Das kostet 3,7 Kilo.	words: das kostet ^drei ^komma ^sieben kilo.	rule:decimal
+Das sind 0,04 Prozent.	words: das sind ^null ^komma ^null ^vier prozent.	self
+Sie hat 2,71 Meter.	words: sie hat ^zwei ^komma ^ein=~und=siebzig meter.	self
+Sie nahm 2/3 davon.	words: sie nahm ^zweidrittel davon.	rule:fraction
+Sie trank 7/8 davon.	words: sie trank ^siebenachtel davon.	rule:fraction
+Das kostet 4,60 \x80 hier.	words: das kostet ^vier euro ^sechzig hier.	rule:money
+Das kostet 8 \x80 hier.	words: das kostet ^acht euro hier.	rule:money
+Das kostet 0,40 \x80 hier.	words: das kostet ^vierzig cent hier.	self
+Es sind 40 % dort.	words: es sind ^vierzig ^prozent dort.	rule:percent
+Es sind 3,4 % dort.	words: es sind ^drei ^komma ^vier ^prozent dort.	rule:percent
+!set number-mode=1
+Seit 1874 blieb es so.	words: seit ^acht=zehn=hundert ^vier=~und=siebzig blieb es so.	rule:year
+Seit 2047 blieb es so.	words: seit ^zwei=tausend ^sieben=~und=vierzig blieb es so.	rule:year
+Seit 1300 blieb es so.	words: seit ^drei=zehn=hundert blieb es so.	rule:year
+!set number-mode=0
+Teil XVII war gut.	words: teil ^sieb=zehn war gut.	self
+Teil LX war gut.	words: teil ^sechzig war gut.	self
+Nimm B7 dazu.	words: nimm ^be ^sieben dazu.	rule:letter-names
+Sie mag ROBU sehr.	words: sie mag robu sehr.	self
+Sie fand KTM dort.	words: sie fand ^ka ^te ^emm dort.	rule:letter-names
+Das Blatt hat 9 cm\xB2 Rand.	words: das blatt hat ^neun quadratzentimeter rand.	self
+Der Wind kam mit 13 m/s an.	words: der wind kam mit ^drei=zehn meter pro sekunde an.	self
+Er sah 1 224 168 Hunde.	words: er sah ^eine ^million ^zwei=hundert ^vier=~und=zwanzig=tausend ^ein=hundert ^acht=~und=sechzig hunde.	rule:number-groups
+Er sah 1.224.168 Hunde.	words: er sah ^eine ^million ^zwei=hundert ^vier=~und=zwanzig=tausend ^ein=hundert ^acht=~und=sechzig hunde.	rule:number-groups
+Die Nummer 0042 kam.	words: die nummer ^null ^null ^vier ^zwei kam.	self
+Wir riefen 0711 2348 an.	words: wir riefen ^null ^sieben ^eins ^eins ^zwei=tausend ^drei=hundert ^acht=~und=vierzig an.	self
+ida.krug@mail.example.net	words: ida punkt krug atzeichen mail punkt example punkt net	self
+www.wetter-karte.net	words: ^we ^we ^we punkt wetterkarte punkt net	self
+Sie nahm d. h. alles.	words: sie nahm ^de ^ha alles.	self
+

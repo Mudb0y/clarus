@@ -1,0 +1,62 @@
+#: clarus-data 1
+#: kind cases
+#: lang eses
+#: origin authored
+#: source cite unicode-ucd (lang/es/src/reader.c)
+# Punctuation, brackets, quotation marks, hyphens, and inverted marks (lang/es/src/reader.c),
+# using character names from text-punct-names.tsv (CLDR) and ordinary words so numbers/abbreviations
+# do not interfere. \xHH escapes denote Windows-1252 bytes; expectations use Windows-1252.
+
+# marks between two words, with no space: a stop, a colon, a slash and the closing marks are said, a comma and a semicolon break, a hyphen joins
+casa.mesa	words: casa punto mesa	self
+casa:mesa	words: casa dos puntos mesa	self
+casa/mesa	words: casa barra mesa	self
+casa,mesa	words: casa, mesa	self
+casa;mesa	words: casa; mesa	self
+casa-mesa	words: casa mesa	self
+casa)mesa	words: casa paréntesis de cierre mesa	self
+casa!mesa	words: casa exclamación de cierre mesa	self
+casa?mesa	words: casa interrogación de cierre mesa	self
+# marks at the end of a token: a space before a mark is tolerated; a stop ends the sentence and what follows is another unit
+casa , mesa .	words: casa, mesa.	self
+casa, mesa.	words: casa, mesa.	self
+casa...	words: casa...	self
+casa \x85	words: casa...	self
+casa (mesa) perro	words: casa( mesa) perro	self
+casa. mesa	words: casa. mesa	self
+casa: mesa	words: casa: mesa	self
+casa; mesa	words: casa; mesa	self
+casa ... mesa	words: casa... mesa	self
+# the inverted marks: silent at the start of the text, a break in the middle, nothing after another break
+\xbfcasa?	words: casa?	self
+\xa1casa!	words: casa!	self
+perro \xbfcasa? mesa	words: perro¿ casa? mesa	self
+perro \xa1casa! mesa	words: perro¡ casa! mesa	self
+perro, \xbfcasa? mesa	words: perro, casa? mesa	self
+perro \xbf casa? mesa	words: perro¿ casa? mesa	self
+# quotation marks do nothing; dashes break when spaced or double, and not at the start of the text
+\xabcasa\xbb mesa	words: casa mesa	self
+\x93casa\x94 mesa	words: casa mesa	self
+casa \x97mesa	words: casa mesa	self
+casa -- mesa	words: casa-- mesa	self
+\x97casa	words: casa	self
+casa - mesa	words: casa mesa	self
+# what ends a sentence: a stop or a colon, whatever follows; ! and ? only when a word that does not begin with a small letter follows
+casa! mesa	words: casa! mesa	self
+casa! Mesa	words: casa! mesa	self
+casa? mesa	words: casa? mesa	self
+casa? Mesa	words: casa? mesa	self
+casa?! Mesa	words: casa?! mesa	self
+casa?! mesa	words: casa?! mesa	self
+casa?? Mesa	words: casa?? mesa	self
+casa!! Mesa	words: casa!! mesa	self
+casa? \xbfmesa?	words: casa? mesa?	self
+casa? \xbfMesa?	words: casa? mesa?	self
+# a stop after one letter, or after dotted letters, does not end the sentence; after anything else it does
+b. casa	words: be casa	self
+b. Casa	words: be casa	self
+b.c. Casa	words: be ce casa	self
+b. c. Casa	words: be ce casa	self
+bc. Casa	words: be ce. casa	self
+casa. Mesa	words: casa. mesa	self
+casa mesa.	words: casa mesa.	self

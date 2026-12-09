@@ -1,0 +1,62 @@
+#: clarus-data 1
+#: kind model
+#: lang zz
+#: origin authored
+#: source spec 05 2.4
+#
+# The toy timing model of ../toy held as a later-lineage model holds its lengths: in tenths of a
+# millisecond (speed.unit 10), scaled by the form `speed`, d * P / 1000 rounded with halves away
+# from nought (src/model/dur.c scale()), for tests/unit/t_dur_stage.c. Two lengths carry a
+# fraction: the lead of 20.5 ms and the unstressed nucleus of 100.3 ms; the pause's lead is 30.5.
+# Lengths invented; nothing here is anybody's measurement.
+vocab st stress
+set primary st 1
+uses dur stress cat st
+tree lead local ms
+= 205
+end
+tree split local int
+= 0
+end
+tree span dur ms
+= 500
+end
+tree tail dur ms
+= 0
+end
+tree nucleus dur ms
+? stress in primary
+| = 300
+| = 1003
+end
+tree pause.lead local ms
+= 305
+end
+tree pause.mark pause ms
+= 600
+end
+tree pause.nominal pause ms
+= 400
+end
+tree pause.voice pause ms
+= 50
+end
+tree floor.lead pause ms
+= 1
+end
+tree floor.piece pause ms
+= 3
+end
+tree floor.part2 pause ms
+= 3
+end
+tree speed.unit pause int
+= 10
+end
+form speed 2
+dscale $1 3
+end
+check nucleus stress=0 -> 1003
+check lead -> 205
+check speed $0=205 $1=100 -> 21
+check speed $0=205 $1=272 -> 56

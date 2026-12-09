@@ -1,0 +1,409 @@
+# Formats
+
+This document specifies Clarus's per-language text data files, their provenance headers, the binary `.pack` container, the `.clm` model format, and the `clarus-datac` host compiler (`src/pack/`, `tools/datac/`). See [docs/DESIGN.md](DESIGN.md) section 8 for the architectural overview.
+
+## 1. Data files and pack sections
+
+Language source data lives in text files under `lang/<tag>/data/`. At build time, `clarus-datac` validates every file of a language and compiles them into a single binary *pack* embedded into the library as a `const` byte array (`clarus_pack_<tag>`), so the runtime opens data in memory without reading files from disk.
+
+| File | Kind | Section in pack |
+|---|---|---|
+| `language.tsv` | `language` | `language` |
+| `charset.tsv`, `charset-tidy.tsv` | `charset` | `charset` |
+| `phones.tsv` | `inventory` | `phonemes`, `sounds` |
+| `phones-features.tsv` | `features` | merged into `phonemes`, `sounds` |
+| `mouth.tsv` | `mouth` | merged into `sounds` |
+| `presets.tsv` | `presets` | `presets` |
+| `setup.tsv` (optional / fixtures; active languages use `voice.clm`) | `setup` | `setup` |
+| `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
+| `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
+| `*.clm` | `model` | `model/<name>` |
+| `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
+| `lexicon*.tsv` | `lexicon` | `lexicon` |
+| `lts*.tsv` | `lts` | `lts` |
+| (all inputs) | — | `manifest` |
+
+A file's kind is determined by its `#: kind` header rather than its filename; the filenames above are the standard conventions in `lang/<tag>/data/`. Two names carry special meaning: `codes-core.tsv` holds reserved shared code rows (section 4.8), and `table` or `model` files derive their section `<name>` from the filename unless `#: kind <kind> <name>` overrides it (sections 4.9, 5).
+
+## 2. Data file headers (`#: clarus-data 1`)
+
+Every data file compiled by `clarus-datac` begins with a `#:` provenance header (`tools/datac/dc_header.c`):
+
+```text
+#: clarus-data 1
+#: kind model
+#: lang enus
+#: origin measured
+#: source measured formant targets
+#: corpus natural text corpus (fit split)
+#: output F2 class=tree observations=412233 contexts=20871 entries=1904 unseen_n=58210 unseen_exact=1.000000
+```
+
+**Syntax.** The header is the contiguous run of lines starting with `#:` at the top of the file. Line 1 must be `#: clarus-data 1`. Subsequent lines have the form `#: KEY rest` with no tab characters (keeping headers distinct from tab-delimited dictionary entries). Any `#:` line appearing after the header ends is an error. After the header, lines starting with `#` are comments in every non-dictionary format (and in `.dict` files when they contain no tab).
+
+| Key | Cardinality | Value |
+|---|---|---|
+| `kind` | exactly 1 | Data kind, optionally followed by section name for `table` or `model` (`#: kind table ipa`) |
+| `lang` | exactly 1 | Language tag (`2`–`7` lowercase ASCII letters), or `-` for language-neutral fixtures |
+| `origin` | exactly 1 | One of the seven origins below |
+| `source` | exactly 1 | Source description conforming to the origin rules below |
+| `corpus` | any; `>= 1` for `measured` | Non-empty corpus description for `measured` files |
+| `tool` | optional | Tool metadata line (accepted for compatibility) |
+| `result` | optional | Fit summary metadata line (accepted for compatibility) |
+| `output` | one per output in `measured` models | Model size and generalisation bounds (below) |
+| `rule` | required in non-test `dict`/`lexicon` with `authored`/`literature` origin | Rule by which entries were extracted from the source |
+| `note` | any | Free-form notes; any referenced `notices/<name>.txt` in non-`measured` files is recorded in the manifest |
+
+Unknown `#:` keys are rejected.
+
+**Kinds and allowed origins.** `clarus-datac` checks the data kinds listed in section 1 (test-only header kinds `cases`, `vector`, `session`, `text`, `selfhash`, `baseline`, `mask` are rejected if passed to `clarus-datac`). Each data kind permits only specific origins:
+
+| Kind | Permitted origins |
+|---|---|
+| `language` | `authored`, `spec` |
+| `charset` | `authored`, `spec` |
+| `inventory` | `spec`, `authored` |
+| `features` | `authored`, `literature` |
+| `mouth` | `readback` |
+| `presets` | `spec` |
+| `setup` | `readback` |
+| `codes` | `readback` |
+| `model` | `measured` |
+| `dict`, `lexicon` | `open-data`, `authored`, `literature` |
+| `lts` | `authored`, `open-data` |
+| `table` | `authored`, `literature`, `open-data`, `spec` |
+
+Sound-defining kinds (`model`, `mouth`, `presets`, `setup`, `codes`) may not use origin `authored` in real languages; `authored` is permitted for all kinds only in test-only locations.
+
+**File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
+
+- `.../lang/<tag>/data/<file>`: `#: lang` must equal `<tag>`.
+- `.../tests/vectors/<module>/packs/<name>/<file>`: a test fixture pack (`#: lang` must be `-` or a test-only language tag).
+- Anywhere else: treated as non-test data with `#: lang` taken as written.
+
+All inputs to one `clarus-datac` pack compilation must share the same language (with `-` compatible with any language).
+
+**Source validation by origin:**
+
+| Origin | `source` requirements | Additional constraints |
+|---|---|---|
+| `literature` | `cite KEY ...` | `notices/cite/KEY.txt` must exist with `Citation:` and `Status:` (`public-domain`, `in-copyright`, or `open-licence` with valid `Notice:`). `in-copyright` is rejected for `dict` and `lexicon`. |
+| `spec` | `spec NN ...` (two digits) or `readme TOOL ...` | |
+| `authored` | Non-empty description; if starting with `cite`, must be `cite KEY ...` | Registered `KEY` checked as above (`in-copyright` rejected for `dict`/`lexicon`) |
+| `open-data` | Begins with dataset name (`[A-Za-z0-9._-]+`) | `notices/NAME.txt` must exist and declare a `Licence:` listed in `notices/LICENCES` |
+| `measured` | Non-empty description | Requires at least one non-empty `#: corpus` line and `#: output` line per output |
+| `readback` | Non-empty description | File size must not exceed `65,536` bytes (`READBACK_MAX`) |
+| `own-output` | Non-empty description | Not permitted as a compiled data-pack origin |
+
+Semicolon-separated secondary sources on `#: source` and `notices/<name>.txt` mentions in `#: note` lines (outside `measured` files) are also validated and added to the pack manifest. `notices/` is resolved relative to the current working directory or `--root DIR`.
+
+**`#: output` lines.** Every output (`tree`, `table`, `form`) in a `measured` model requires a line:
+
+```text
+#: output NAME class=K observations=N contexts=N entries=N unseen_n=N unseen_exact=X [ground=supportN] [extra=...]
+```
+
+- `class` must be `constant`, `tree`, `form`, or `table`.
+- `observations`, `contexts`, and `entries` must be positive integers with `contexts <= observations`.
+- `unseen_exact` must be in `[0, 1]`, and `unseen_n` must be at least `1000` for every class.
+- For `table` outputs, and for `tree` outputs (other than single-leaf trees or two-leaf trees over 3+ contexts), `entries <= contexts / 4` (integer division) unless `ground=supportN` with `N >= 25` (`SUPPORT_LEAST` in `tools/datac/kind_model.c`) is present.
+- `clarus-datac` verifies that the model body matches every declared output's name, class, and exact entry count.
+
+*Tested by* `tests/vectors/pack/t_header.sh` and `tests/vectors/pack/t_model.sh`.
+
+## 3. The binary `.pack` container
+
+Declared in `src/pack/pack.h`. A pack is a single contiguous, little-endian, pointer-free byte block, 8-byte aligned and padded to an 8-byte multiple:
+
+```text
+offset 0    header      32 bytes
+offset 32   directory   40 bytes per section
+after dir   sections    8-byte aligned in directory order; padding bytes are zero
+```
+
+**Header (`clarus_pk_header`):** `magic` `"CLPK"`, `format` `1` (`CLARUS_PACK_FORMAT`), `total_size` in bytes, `nsection`, `content_hash` (32-bit FNV-1a with offset basis `2166136261` and prime `16777619` over all bytes following the header), and three zero reserved `uint32_t` words.
+
+**Directory entries (`clarus_pk_dirent`):** `name` (24-byte NUL-padded string, 1–23 chars), `offset`, `size`, `count` (element count for array sections, else `0`), and `schema` (feature-binding hash for `model/*` sections; `CLARUS_PK_LAYOUT = 1` for structured core sections). Entries are sorted strictly ascending bytewise with unique names.
+
+**Opening and verifying.** `clarus_pack_open` validates the header and directory table in $O(\text{nsection})$ time so opening a pack is constant-cost with respect to data size. `clarus_pack_verify` additionally verifies `content_hash` and ensures all inter-section padding bytes are zero.
+
+**Empty pack.** A 32-byte header with `nsection = 0` and the FNV-1a basis hash (`tools/dev/gen-empty-pack.sh`).
+
+**Embedded C array.** `clarus-datac --embed SYMBOL -o FILE.c` generates:
+
+```c
+extern const unsigned char SYMBOL[];
+extern const size_t SYMBOL_size;
+_Alignas(8) const unsigned char SYMBOL[N] = { ... };
+const size_t SYMBOL_size = N;
+```
+
+**Section layouts** (`src/pack/schema.h`):
+
+| Section | Layout |
+|---|---|
+| `language` | Single `clarus_pk_lang` (32 bytes) |
+| `charset` | 256 `clarus_pk_char` structs (12 bytes each), indexed by byte |
+| `phonemes` | `count` `clarus_pk_phoneme` structs (16 bytes each), indexed by phoneme ID |
+| `sounds` | `count` `clarus_pk_sound` structs (24 bytes each), indexed by sound ID (`0` is pause) |
+| `presets` | Single `clarus_pk_presets` (288 bytes) |
+| `setup` | `count` `clarus_pk_setup` structs (308 bytes each) |
+| `codes` | `count` `clarus_pk_code` structs (32 bytes each), sorted by `(column, name)` |
+| `table/<name>` | `clarus_pk_table` header, `nrow * ncol` `(offset, length)` cells, and NUL-terminated string pool; rows sorted bytewise by key (`count == nrow`) |
+| `model/<name>` | Compiled `.clm` blob (section 5.9) |
+| `manifest` | Text manifest (below) |
+
+**Manifest section** format:
+
+```text
+clarus-manifest 1
+lang TAG
+file NAME sha256:HEX N
+#: clarus-data 1
+...
+notice NAME
+```
+
+`file` entries preserve input file order with their SHA-256 digests and verbatim `#:` headers. `notice` lines list every referenced `notices/<name>.txt` (from `open-data` sources, `open-licence` citations, and non-`measured` notes) in sorted unique order.
+
+*Tested by* `tests/unit/t_pack_open.c`, `t_pack_table.c`, `t_pack_tablegen.c`, `t_pack_fixture.c`, and `tests/vectors/pack/t_roundtrip.sh`.
+
+## 4. Data file formats by kind
+
+**Tabular syntax.** Rows have single-tab-separated fields. Blank lines and `#` comments are skipped. Integers accept decimal or `0x` hex with optional sign. *Escaped text* supports `\\`, `\t`, `\n`, `\s` (space, useful at field edges or in single-token fields), and `\xHH` (for non-zero bytes). `clarus-datac --dump PACK --as KIND` prints canonical escaped text (`\xHH` uppercase for `< 0x20` or `> 0x7E`, flags in canonical bit order) that round-trips identically.
+
+### 4.1 `language`
+
+`key<TAB>value` rows, each key once:
+
+| Key | Value | Required |
+|---|---|---|
+| `id` | Dialect word with zero code-set byte, e.g. `0x00010000` | yes |
+| `tag` | Language tag matching `#: lang` | yes |
+| `period_ms` | Frame period: `5` or `1` | yes |
+| `encoding` | `cp1252`, `utf8-mapped`, or `converter` | yes |
+| `dict_volumes` | Subset of `main root abbv ext`, or `-` | no (none) |
+| `ssml_features` | Bitmask from `src/ssml/ssml.h` (`0..255`) | no (`0`) |
+| `flags` | Subset of `later-lineage stress-at-vowel space-groups stress-2 needs-bounds needs-primary romaniser pitch-accent quoted-first strict-syllables no-digits tone-stress`, or `-` | no (none) |
+
+`period_ms` `1` requires `later-lineage` (and vice versa); `encoding converter` requires `romaniser`.
+
+### 4.2 `charset`
+
+One row per byte of the 8-bit internal alphabet. Row 1 declares columns: `byte`, followed by one or more of `scalar`, `class`, `flags`, `lower`, `base`, `tidy`. Multiple `charset` files merge column by column, allowing base alphabet definitions (`charset.tsv`) and input-tidying mappings (`charset-tidy.tsv`) to reside in separate files without column conflicts.
+
+| Column | Value | Default when omitted |
+|---|---|---|
+| `byte` | `0x00`..`0xFF` | — |
+| `scalar` | `U+HHHH` Unicode scalar, or `-` | `0` |
+| `class` | `other space letter digit mark symbol` | `other` |
+| `flags` | Subset of `upper own dict`, or `-` | none |
+| `lower` | Byte value of lowercase letter | itself |
+| `base` | Byte value of unaccented base letter | itself |
+| `tidy` | Byte value produced by input tidying | itself |
+
+No Unicode scalar may map to more than one byte.
+
+### 4.3 `inventory`
+
+`phoneme<TAB>SYMBOL<TAB>FLAGS` and `sound<TAB>NAME<TAB>FLAGS` rows in ID order (first `phoneme` is ID `0`; first `sound` is ID `0`, which must be the pause with flag `pause`).
+
+- **Phoneme symbols:** Escaped text of 1–5 bytes (multi-character symbols written without enclosing apostrophes); flags from `nucleus typable report-only second trailing`, or `-` (`CLARUS_PHF_*`). `typable` and `report-only` are mutually exclusive; `second` requires `nucleus`; `trailing` cannot combine with `nucleus`. `second` marks a vowel acting as the second half of a two-vowel nucleus (such as British English centring diphthongs, `src/pack/schema.h`). `trailing` marks a non-nucleus phoneme (such as Finnish `I`, `U`, `Y`) permitted in typed annotations only immediately after a short vowel.
+- **Sound names:** Escaped text of 1–4 bytes; flags from `reply pause`, or `-`. `_` is reserved for pauses in level files and cannot be declared as a sound name.
+
+### 4.4 `features`
+
+`phoneme<TAB>SYMBOL<TAB>CLASS<TAB>FEATURES` and `sound<TAB>NAME<TAB>CLASS<TAB>FEATURES` rows, covering every phoneme and sound in the inventory exactly once.
+
+`CLASS` is one of `none vowel diphthong glide liquid nasal fricative affricate stop flap glottal syllabic pause` (`pause` applies only to the pause sound). `FEATURES` is `-` or unique tokens from `place=` (`labial labiodental dental alveolar postalveolar retroflex palatal velar uvular glottal`), `height=1`..`height=5`, `back=` (`front`, `central`, `back`), and booleans `voiced rounded nasalised long rhotic reduced lateral sibilant` (`CLARUS_FT_*` in `src/pack/schema.h`).
+
+### 4.5 `mouth`
+
+Rows `NAME<TAB>h<TAB>w<TAB>u<TAB>j<TAB>tu<TAB>tl<TAB>tg<TAB>lt` giving the eight `0..255` `ECIMouthData` bytes (`mouthHeight` through `lipTension`) for every sound with the `reply` flag. Unknown sound names or sounds without `reply` are rejected.
+
+### 4.6 `presets`
+
+```text
+reported<TAB>N<TAB>gender<TAB>head_size<TAB>pitch_baseline<TAB>pitch_fluctuation<TAB>roughness<TAB>breathiness<TAB>speed<TAB>volume
+intext<TAB>N<TAB>(same 8 values)
+fresh<TAB>differs|same
+```
+
+Covers all eight presets `1..8` for both `reported` and `intext` within ECI ranges (`gender` `0..1`, `speed` `0..250`, others `0..100`). `fresh differs` marks `later-lineage` languages whose fresh instances start in an unparameterised default voice; omitted defaults to `fresh same`.
+
+### 4.7 `setup`
+
+Groups beginning with `voice` followed by `cfg`, `volume`, and `konst`:
+
+```text
+voice<TAB>(8 voice params)<TAB>RATE
+cfg<TAB>SR=.. NF=.. RS=.. GV=.. GH=.. GF=.. G0=.. OS=.. time_scale=..
+volume<TAB>N
+konst<TAB>NAME=VALUE ...
+```
+
+Each voice must match one of the language's presets (`reported` or `intext`), `RATE` must be `8000` or `11025` (matching `SR`), `NF` is `1..8`, and `konst` must supply each of the 33 non-driven, non-`UI` frame positions (`src/seam/frame.h`) exactly once. At most 16 setups (`8` presets × `2` native rates) are allowed.
+
+### 4.8 `codes`
+
+Rows `COLUMN<TAB>NAME<TAB>NUMBER<TAB>TEXT`: maps an internal category name (1–15 printable characters) in one of the 11 plan columns (`w_accent w_accent2 w_type w_step w_emph w_break p_type p_nuclear p_phrase p_boundary p_break`, `CLARUS_CODE_COLUMNS`) to its integer code (`TEXT` is documentation-only and not embedded in the pack). At most 256 rows total.
+
+Reserved names (`w_accent` / `nuclear-min`, and optional `w_accent` / `accent-min` with `accent-min <= nuclear-min`) must live in `codes-core.tsv` alone; language-specific names in `codes.tsv` may not start with `clarus-` or reuse reserved names.
+
+### 4.9 `table`
+
+Uniformly wide rows of tab-separated escaped text, compiled into `table/<name>`, where `<name>` is the second word of `#: kind table <name>` or else the filename stem after stripping any `<prefix>-` (`text-abbr.tsv` becomes `table/abbr`; `1..17` characters of `[a-z0-9-]`). Multiple files targeting the same section name merge into one sorted table (`clarus_pk_table_find`, `clarus_pk_table_cell`).
+
+### 4.10 `dict`, `lexicon`, `lts`
+
+Compiled by `tools/datac/kind_dict.c`, `kind_lexicon.c`, and `kind_lts.c` (`src/text/dict_format.h`, `src/text/lexdata.h`). Non-test `dict` and `lexicon` files of origin `authored` require a `#: rule` header and a trailing `cite:<key>` field on every pronunciation entry, where `<key>` is registered in `notices/cite/` and is not `in-copyright`.
+
+*Tested by* `tests/vectors/pack/t_kinds.sh`, `t_roundtrip.sh`, and `t_backend.sh`.
+
+## 5. Models (`*.clm`)
+
+Compiled into `model/<name>` and evaluated by `src/pack/clm.c` (`src/pack/clm.h`).
+
+### 5.1 Statements
+
+Line-oriented text with space/tab-separated tokens, blank lines and `#` comments ignored, and `end` closing `pool`, `tree`, `table`, and `form` blocks:
+
+```text
+vocab NAME DOMAIN[:COLUMN] SYMBOL=NUMBER ...
+special NAME SYMBOL=NUMBER ...
+uses SET FEATURE int
+uses SET FEATURE cat VOCAB
+set NAME VOCAB MEMBER ...
+shape NAME TIMEFORM ...
+pool NAME shaped            |   pool NAME plain [VOCAB]
+    rec NAME SHAPE VALUE ...    |       rec NAME VALUE ...
+end
+tree NAME SET int|ms [track]    |   tree NAME SET record POOL [track]
+    (nodes)
+end
+table NAME int|ms [by SET FEATURE [FEATURE]]
+    cols KEY ...
+    row KEY VALUE ...
+end
+form NAME NARGS
+    (steps)
+end
+check OUTPUT INPUT=VALUE ... -> ANSWER [@ENTRY]
+```
+
+- **`vocab` / `special`:** Declares categorical domains (`sound phoneme class place bool stress pos onset juncture code pause carry`: `clarus_feat_domain`). `sound` and `phoneme` vocabularies must match the language's inventory in total; `code:COLUMN` vocabularies must match declared codes. `special` registers out-of-inventory sentinel symbols (such as edge/none markers) exempt from totality checks.
+- **`uses`:** Declares each feature read by name, set (`realise local dur pause pitch`), kind (`int`/`cat`), and vocabulary. `clarus-datac` resolves each name against `src/model/feat_schema.c`.
+- **`set`:** Named categorical subsets used by `in` tests.
+- Every declared feature, set, shape, and record must be used; every output name must be unique.
+
+### 5.2 Shapes, time forms, and pools
+
+Time forms specify point timestamps in milliseconds relative to segment/syllable anchors (`clarus_anchor`, `src/pack/clm.h`):
+
+```text
+A
+A+N   A-N
+A>B@NUM/DEN
+A>B@NUM/DEN+N
+```
+
+`DEN` is `1..100` and `NUM` is `0..DEN`. Supported anchors (`clarus_feat_anchors`): `S A F R B M PA NA NF NB N2A N2B N3A YNA YS YB NUS NUA NUB WS WB HS`. A `shape` holds at most `8` (`CLARUS_CLM_SHAPE_MAX`) time forms. `shaped` pools pair a shape name with integer values; `plain` pools hold integer/vocabulary tuples. All row values fit in `int16_t`, and identical rows are deduplicated across pools.
+
+### 5.3 Trees
+
+Pre-order binary decision trees over one feature set:
+
+```text
+[DEPTH] ? FEATURE in SET
+[DEPTH] ? FEATURE < NUMBER
+[DEPTH] ? FEATURE is VALUE
+[DEPTH] = VALUE
+```
+
+Three equivalent depth notations are accepted (all nodes after the root must agree on one style): `|` bar tokens per level, `|N` integer depth prefix (most compact for deep trees), or omitted depth. Leaf entries are numbered `0, 1, ...` in pre-order. `ms` trees forbid negative leaves; `track` trees must be named after one of the 28 driven frame parameters.
+
+### 5.4 Tables
+
+1D or 2D integer lookup tables (`cols` required for 2D). `by SET FEATURE [FEATURE]` exposes a table as a stage output keyed by feature vector; otherwise only `form` steps can look it up. Cell entry indices follow `r * ncol + c` in ascending numeric key order.
+
+### 5.5 Forms
+
+Integer expressions of `0..8` inputs (`$0..$7`) and `1..8` sequential steps over accumulator `x` (initialized to `$0`, or `0` if `NARGS == 0`):
+
+| Step | Semantics |
+|---|---|
+| `scale P Q` | `x = trunc(x * P / Q)` |
+| `add P` | `x = x + P` |
+| `clamp LO HI` | `x = max(LO, min(HI, x))` |
+| `select A B C D` | `x = (A < B) ? C : D` |
+| `lookup TABLE K [K2]` | `x = TABLE[K]` or `TABLE[K, K2]` |
+| `dscale P K` | `x = round_half_away_from_zero(x * P / 10^K)` (`0 <= K <= 9`) |
+
+Operands may be integer literals, `x`, `$N`, `-x`, or `-$N`.
+
+### 5.6 Check lines
+
+```text
+check OUTPUT FEATURE=VALUE ... -> ANSWER [@ENTRY]
+check OUTPUT $0=NUMBER ... -> ANSWER
+```
+
+`clarus-datac` verifies every `check` line through the C evaluator (`src/pack/clm.c`) at compile time and embeds the check vectors into the compiled `.clm` blob; `make check` (`tests/unit/t_feat_packs.c`) re-runs `clarus_clm_selfcheck` across every embedded language pack.
+
+### 5.7 Entries and 5.8 Evaluation
+
+- **Entry counts:** Tree leaves plus distinct referenced pool records; table cells; form steps.
+- **Evaluation:** Exact 64-bit intermediate / 32-bit checked integer arithmetic. Time forms compute `a + trunc(NUM * (b - a) / DEN) + N`; unset anchors yield `CLARUS_E_STATE` and out-of-range values yield `CLARUS_E_LIMIT`.
+
+### 5.9 Compiled `.clm` layout
+
+Declared in `src/pack/clm_int.h`: a 128-byte header (`magic` `"CLMB"`, `format = 1`, `size`, `bound` feature hash, and 14 `(offset, count)` pairs) followed by 4-byte-aligned tables:
+
+| # | Table | Contents |
+|---|---|---|
+| 0 | `USE` | Bound features (`set`, `kind`, `domain`, `pos`, `name`) |
+| 1 | `OUT` | Outputs (`name`, `type`, `set`, `unit`, index spans `a/b/c`) |
+| 2 | `NODE` | Pre-order tree nodes (`op`: leaf/in/</is, `feat`, `arg`, `no` jump/entry) |
+| 3 | `SET` | Bitset + loose-list categorical set descriptors |
+| 4 | `BITS` | `uint32_t` bitsets for values `0..4095` |
+| 5 | `RECOFF` | Record offsets into `RECVAL` |
+| 6 | `RECVAL` | `int16_t` deduplicated record payloads |
+| 7 | `SHAPE` | `(first, count)` slices into `TFORM` |
+| 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
+| 9 | `STEP` | Form instructions and operands |
+| 10 | `TABLE` | Lookup table descriptors and key/cell spans |
+| 11 | `INT` | Loose set members, table keys/cells, and check inputs |
+| 12 | `CHECK` | Embedded self-check vectors |
+| 13 | `STR` | NUL-terminated string table |
+
+**Feature binding hash (`bound` / directory `schema`):** 32-bit FNV-1a chained over `USE` (`set`, low/high `pos`, `kind`, `domain`, and NUL-terminated `name`). `clarus_clm_open` validates every internal table, index, forward tree jump, and feature binding once on open so evaluation is guaranteed total and memory-safe.
+
+*Tested by* `tests/unit/t_clm_eval.c`, `t_clm_open.c`, and `tests/vectors/pack/t_model.sh`.
+
+## 6. `clarus-datac`
+
+```text
+clarus-datac [options] -o OUT FILE...
+clarus-datac [options] --embed SYMBOL -o OUT.c FILE...
+clarus-datac [options] --check FILE...
+clarus-datac [options] --dump PACK [--as KIND[:NAME]]
+clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...
+clarus-datac [options] --eval MODEL (--pack PACK | FILE...)   < queries
+clarus-datac --kinds
+```
+
+Options:
+- `--schema FILE` — Substitute a custom feature list (`SET NAME int` or `SET NAME cat DOMAIN`, one per line, `#` comments) in place of the compiled-in schema.
+- `--root DIR` — Base directory for resolving `notices/` (default `.`).
+
+Exit status: `0` success, `1` validation/pack error (`clarus-datac: PATH:LINE: message`), `2` CLI usage error, `3` out of memory.
+
+Compilation runs in phase order (`language`, `charset`, `inventory`, `features`+`mouth`, `presets`+`codes`+`table`, `setup`, `dict`+`lexicon`+`lts`, `model`), writes sections in sorted name order, and appends `manifest`. `clarus-datac` compiles `src/model/feat_schema.c`, `src/pack/pack.c`, and `src/pack/clm.c` directly so schema binding and model evaluation match the runtime library identically.
+
+## 7. Adding a data back end
+
+Each data kind is implemented in `tools/datac/kind_<name>.c`, defining `const clarus_datac_kind clarus_datac_kind_<name>` (`tools/datac/datac.h`). `tools/dev/gen-datac-kinds.sh` discovers `kind_*.c` automatically at build time to populate `datac_kinds.inc` (`tests/vectors/pack/t_backend.sh` verifies dynamic discovery).
+
+## 8. Format versions
+
+`#: clarus-data 1` versions text headers; `CLARUS_PACK_FORMAT` (`1`) versions `.pack` headers; `CLARUS_PK_LAYOUT` (`1`) versions core section structs in `src/pack/schema.h`; `CLARUS_CLM_FORMAT` (`1`) versions `.clm` blobs. Packs are always compiled from source text files at build time.

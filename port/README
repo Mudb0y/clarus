@@ -1,0 +1,16 @@
+port -- platform back ends other than Linux: Win32 threads and low memory, the version resource,
+the .def file and eci.ini for eci.dll.
+
+port/win32/ is the Windows half, built with the mingw-w64 cross compilers of `nix develop .#windows`
+by `make TARGET=mingw64` and `make TARGET=mingw32` (mk/target-mingw-common.mk says what each does;
+see packaging/WINDOWS.md):
+
+  thread_win32.c, clarus_thread_win32.h   base/thread.h over SRW locks, condition variables, threads
+  low32_win32.c                        base/low32.h: VirtualAlloc below 4 GiB (a 32-bit build: calloc)
+  callback_win32.c, clarus_callback_win32.h  32-bit callback thunk supporting __cdecl and __stdcall
+  eci.rc, eci.ini, gen-def.sh          the version resource, the file beside the DLL, the .def files
+  pecheck.py                           reads a DLL back: machine, exports, imports, version resource
+  clarus_posix_compat.h                   getline, for the command-line programs
+  wine-run.sh, t_*.c, t_*.sh           the tests of the port, run under Wine by `make check-wine`
+
+Android support is not implemented yet.

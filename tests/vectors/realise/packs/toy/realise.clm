@@ -1,0 +1,75 @@
+#: clarus-data 1
+#: kind model realise
+#: lang zz
+#: origin authored
+#: source own invention: a made-up language for the tests of the realisation stage
+vocab phoneme phoneme a=0 i=1 t=2 k=3 h=4 F=5 ai=6
+special phoneme none=65535
+vocab juncture juncture none=0 syllable=1 word=2 phrase=3 pause=4 edge=5
+uses realise ph cat phoneme
+uses realise ph_prev cat phoneme
+uses realise ju_before cat juncture
+pool segs plain
+    rec none 0
+    rec a 1 1 -1 0
+    rec a_h 1 1 -1 1
+    rec a_g 1 1 -1 2
+    rec i 1 2 -1 0
+    rec i_h 1 2 -1 1
+    rec i_g 1 2 -1 2
+    rec t 1 3 -1 0
+    rec k 1 4 -1 0
+    rec flap 1 6 -3 0
+    rec ai 2 1 6 0 5 6 0
+    rec ai_h 2 1 6 1 5 6 0
+    rec ai_g 2 1 6 2 5 6 0
+end
+tree seg realise record segs
+    ? ph is h
+    | = none
+    | ? ph is F
+    | | = flap
+    | | ? ph is t
+    | | | = t
+    | | | ? ph is k
+    | | | | = k
+    | | | | ? ph is ai
+    | | | | | ? ph_prev is h
+    | | | | | | = ai_h
+    | | | | | | ? ju_before is edge
+    | | | | | | | = ai_g
+    | | | | | | | = ai
+    | | | | | ? ph is a
+    | | | | | | ? ph_prev is h
+    | | | | | | | = a_h
+    | | | | | | | ? ju_before is edge
+    | | | | | | | | = a_g
+    | | | | | | | | = a
+    | | | | | | ? ph_prev is h
+    | | | | | | | = i_h
+    | | | | | | | ? ju_before is edge
+    | | | | | | | | = i_g
+    | | | | | | | | = i
+end
+tree flap realise int
+    ? ph_prev is a
+    | = 2
+    | = 3
+end
+check seg ph=h ph_prev=none ju_before=edge -> none @0
+check seg ph=a ph_prev=h ju_before=none -> a_h @7
+check seg ph=a ph_prev=none ju_before=edge -> a_g @8
+check seg ph=a ph_prev=t ju_before=syllable -> a @9
+check seg ph=i ph_prev=h ju_before=none -> i_h @10
+check seg ph=i ph_prev=none ju_before=edge -> i_g @11
+check seg ph=i ph_prev=k ju_before=word -> i @12
+check seg ph=ai ph_prev=h ju_before=none -> ai_h @4
+check seg ph=ai ph_prev=none ju_before=edge -> ai_g @5
+check seg ph=ai ph_prev=t ju_before=word -> ai @6
+check seg ph=t ph_prev=a ju_before=none -> t @2
+check seg ph=k ph_prev=a ju_before=none -> k @3
+check seg ph=F ph_prev=a ju_before=none -> flap @1
+check flap ph_prev=a -> 2 @0
+check flap ph_prev=t -> 3 @1
+check flap ph_prev=ai -> 3 @1
+check flap ph_prev=none -> 3 @1

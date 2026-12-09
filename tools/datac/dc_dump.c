@@ -1,0 +1,131 @@
+/*
+ * tools/datac/dc_dump.c -- reading a pack back: `clarus-datac --dump PACK [--as KIND[:NAME]]`.
+ *
+ * Without --as it lists the pack: its directory, the state of every model against the feature
+ * lists in force (the engine's own, or those of --schema), and the manifest. With --as it hands
+ * the pack to the back end of that kind, which prints what the pack holds of it in the syntax
+ * of the kind's source file as far as that can be done; the tests compile a file, read it back
+ * so and compare (tests/vectors/pack). docs/FORMATS.md.
+ */
+#include <stdlib.h>
+#include <string.h>
+
+#include "datac_int.h"
+
+int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
+{
+    size_t size = 0;
+    uint8_t *raw = dc_slurp(path, &size);       /* from the allocator: aligned for anything */
+    int rc;
+
+    *mem = NULL;
+    if (raw == NULL) {
+        fprintf(stderr, "clarus-datac: %s: cannot be read\n", path);
+        return -1;
+    }
+    rc = clarus_pack_open(p, raw, size);
+    if (rc != CLARUS_OK) {
+        fprintf(stderr, "clarus-datac: %s: not a pack (%s)\n", path, clarus_err_name(rc));
+        free(raw);
+        return -1;
+    }
+    rc = clarus_pack_verify(p);
+    if (rc != CLARUS_OK) {
+        fprintf(stderr, "clarus-datac: %s: a damaged pack: its content hash or its padding is wrong (%s)\n",
+                path, clarus_err_name(rc));
+        free(raw);
+        return -1;
+    }
+    *mem = raw;
+    return 0;
+}
+
+int dc_dump(clarus_datac *dc, const char *path, const char *as)
+{
+    clarus_pack p;
+    uint8_t *mem;
+    const clarus_pk_dirent *man;
+    int bad = 0;
+
+    if (dc_pack_load(path, &p, &mem) != 0)
+        return -1;
+    if (as != NULL) {
+        char *kind = clarus_datac_strdup(dc, as);
+        char *arg = strchr(kind, ':');
+        const clarus_datac_kind *k;
+
+        if (arg != NULL)
+            *arg++ = '\0';
+        k = dc_kind_find(kind);
+        if (k == NULL || k->dump == NULL) {
+            fprintf(stderr, "clarus-datac: no back end of this build lists kind '%s'\n", kind);
+            free(mem);
+            return -1;
+        }
+        k->dump(&p, arg);
+        free(mem);
+        return 0;
+    }
+
+    printf("pack: %zu bytes, format %u, %u section%s\n", p.size, (unsigned)CLARUS_PACK_FORMAT,
+           (unsigned)p.nsection, p.nsection == 1 ? "" : "s");
+    for (uint32_t i = 0; i < p.nsection; i++) {
+        const clarus_pk_dirent *d = clarus_pack_at(&p, i);
+
+        printf("section %-23s offset %u size %u count %u schema 0x%08X\n", d->name, (unsigned)d->offset,
+               (unsigned)d->size, (unsigned)d->count, (unsigned)d->schema);
+        if (strncmp(d->name, "model/", 6) == 0) {
+            clarus_clm e;
+            uint32_t total = 0;
+            int rc = clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, NULL, NULL);
+            int wrong;
+
+            if (rc != CLARUS_OK) {
+                printf("  model: malformed (%s)\n", clarus_err_name(rc));
+                bad = 1;
+                continue;
+            }
+            if (e.bound != d->schema) {
+                printf("  model: its feature hash 0x%08X is not the directory's\n", (unsigned)e.bound);
+                bad = 1;
+            }
+            wrong = clarus_clm_selfcheck(&e, &total);
+            printf("  model: %d output%s, %u of %u checks hold\n", clarus_clm_outputs(&e),
+                   clarus_clm_outputs(&e) == 1 ? "" : "s", (unsigned)(total - (uint32_t)(wrong > 0 ? wrong : 0)),
+                   (unsigned)total);
+            if (wrong != 0)
+                bad = 1;
+            /* Does it bind to the lists in force? Say which feature does not. */
+            if (clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, clarus_datac_schema, dc) == CLARUS_OK) {
+                printf("  model: binds to %s\n", dc->schema_file ? "the feature lists given" : "the engine's feature lists");
+            } else {
+                clarus_clm_feat u, have;
+                int set, pos;
+
+                clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, NULL, NULL);
+                for (int k = 0; clarus_clm_uses(&e, k, &set, &pos, &u); k++) {
+                    const char *sn = clarus_featset_name(set);
+
+                    if (!clarus_datac_schema(dc, set, pos, &have))
+                        printf("  model: reads feature '%s' at position %d of set '%s', and the lists end before it\n",
+                               u.name, pos, sn != NULL ? sn : "?");
+                    else if (strcmp(have.name, u.name) != 0)
+                        printf("  model: reads feature '%s' at position %d of set '%s', where the lists have '%s'\n",
+                               u.name, pos, sn != NULL ? sn : "?", have.name);
+                    else if (have.kind != u.kind || have.domain != u.domain)
+                        printf("  model: feature '%s' of set '%s' has changed its kind or its vocabulary\n",
+                               u.name, sn != NULL ? sn : "?");
+                }
+                printf("  model: does not bind to %s\n", dc->schema_file ? "the feature lists given" : "the engine's feature lists");
+                bad = 1;
+            }
+        }
+    }
+    man = clarus_pack_find(&p, "manifest");
+    if (man != NULL) {
+        printf("manifest:\n");
+        fwrite(clarus_pack_data(&p, man), 1, man->size, stdout);
+    }
+    free(mem);
+    return bad ? -1 : 0;
+}

@@ -1,0 +1,675 @@
+/*
+ * model/dur.c -- stage D, segment durations. Contract: model/dur.h; shared arithmetic and nucleus
+ * helpers: model/dur_int.h.
+ *
+ * The timing model (`model/timing` CLM section in lang/<tag>/data) supplies base lengths at speed
+ * 50 and minimum floors; this file applies the fixed-point timing rules:
+ *
+ *   lead           tree over `local`: the transition piece at speed 50
+ *   split          tree over `local`: 1 if the transition is divided in two
+ *   lead.target    tree over `local` (optional): 1 if a pitch target stands at 97 % of a vowel's
+ *                  undivided transition, raising the remainder after it to floor 3 ms
+ *   span, tail     trees over `dur`: a consonant's own span and the release piece within it
+ *   nucleus        tree over `dur`, evaluated at the nucleus head: total target duration N
+ *   nucleus.scale1 ... nucleus.scale4
+ *                  trees over `dur` (optional): sequential percentage scaling factors applied to
+ *                  N with truncation
+ *   pause.lead     tree over `local`: closing transition piece, or 0 where determined by the mark
+ *                  (vowel followed by punctuation mark)
+ *   pause.mark     tree over `pause`: closing transition length after a vowel
+ *   pause.nominal  tree over `pause`: nominal duration of a boundary pause (pause_ms)
+ *   pause.voice    tree over `pause`: silence duration inserted on a head-size change (unscaled)
+ *   floor.lead, floor.piece, floor.part2
+ *                  minimum transition piece, minimum interior piece (and squeeze allowance for the
+ *                  vowel), and minimum second piece of a divided transition
+ *   lead.stop      constant (optional): 0 if a vowel's transition after an initial voiceless stop
+ *                  lies inside the nucleus (unaspirated); 1 or absent if outside (lead_outside)
+ *   nucleus.members
+ *                  constant (optional): 0 if post-vocalic glides/liquids stay outside the vowel
+ *                  nucleus (members_out); 1 or absent if included (as in US English)
+ *
+ * Speed scaling: each piece scales as floor(d * P / 100), where P is v_speed. Divided transitions
+ * scale whole before halving; nucleus totals scale before subtracting scaled fixed pieces,
+ * squeezing fixed pieces if crowded. Voice-change pauses are unscaled.
+ *
+ * Known omission: emphasis scaling on a pause's silence is not applied separately (other pieces
+ * inherit emphasis via tree features). The 3 ms floor after a pitch target in a vowel's lead is
+ * applied when `lead.target` is set, without subtracting that raise from the vowel interior. A
+ * vowel's transition lies outside its nucleus after a voiceless stop opening the syllable unless
+ * `lead.stop` puts it inside; squeezed nucleus pieces are re-floored; transitions scaled to 1 ms
+ * do not split; syllable-final `l` in an unstressed pre-pausal syllable keeps its speed-50
+ * interior; and vowels with glottal or /h/ onsets place their transition outside the nucleus.
+ */
+#include <string.h>
+
+#include "model/dur.h"
+#include "model/dur_int.h"
+
+/* ---- arithmetic ------------------------------------------------------------------------------- */
+
+int32_t clarus_dur_scale(int32_t d, int32_t pct)
+{
+    if (d <= 0 || pct <= 0)
+        return 0;
+    return (int32_t)(((int64_t)d * pct) / 100);
+}
+
+static void shrink(int32_t *p, int n, int32_t t)
+{
+    int64_t sum = 0;
+
+    for (int i = 0; i < n; i++)
+        sum += p[i];
+    if (sum <= 0)
+        return;
+    int64_t f = (1000 * (int64_t)t) / sum;
+    for (int i = 0; i < n; i++)
+        p[i] = (int32_t)(((int64_t)p[i] * f + 500) / 1000);
+}
+
+void clarus_dur_squeeze(int32_t *p, int n, int32_t np, int32_t m)
+{
+    int64_t t = 0;
+
+    for (int i = 0; i < n; i++)
+        t += p[i];
+    if (t <= 0 || n <= 0)
+        return;
+    int64_t q = (100 * (int64_t)np) / t;
+    shrink(p, n, (int32_t)((t * q) / 100));
+    int64_t t1 = 0;
+    for (int i = 0; i < n; i++)
+        t1 += p[i];
+    shrink(p, n, (int32_t)(t1 - m));
+}
+
+/* ---- the sounds ------------------------------------------------------------------------------- */
+
+static uint32_t klass(const clarus_langdata *L, const clarus_seg *g)
+{
+    if (g->kind != CLARUS_SEG_PHONE)
+        return CLARUS_CL_PAUSE;
+    return g->sound < L->inv.nsound ? L->inv.sound[g->sound].klass : (uint32_t)CLARUS_CL_NONE;
+}
+
+static uint32_t feats(const clarus_langdata *L, const clarus_seg *g)
+{
+    return g->kind == CLARUS_SEG_PHONE && g->sound < L->inv.nsound ? L->inv.sound[g->sound].feat : 0;
+}
+
+static bool is_vowel(uint32_t c)
+{
+    return c == CLARUS_CL_VOWEL || c == CLARUS_CL_DIPHTHONG;
+}
+
+int32_t clarus_dur_head(const clarus_langdata *L, const clarus_stretch *s, uint32_t a, uint32_t b)
+{
+    for (uint32_t i = a; i < b && i < s->nseg; i++)
+        if (is_vowel(klass(L, &s->seg[i])))
+            return (int32_t)i;
+    return -1;
+}
+
+/* Does the model say that a vowel's transition after a voiceless stop opening its syllable is
+   inside the nucleus? Its constant `lead.stop` is 0 for that; 1, or no such output, keeps it
+   outside, as US English's aspiration does. In Polish and Italian, whose stops are not aspirated,
+   the nucleus total scales as one quantity at other speeds only with that transition counted in. */
+static int32_t model_const(const clarus_langdata *L, const char *name, int32_t dflt)
+{
+    const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
+    int32_t zero[CLARUS_FEAT_MAX] = { 0 }, v = dflt;
+    int o;
+
+    if (!L->has_model[CLARUS_MODEL_TIMING] || (o = clarus_clm_find(m, name)) < 0 ||
+        clarus_clm_int(m, o, zero, &v, NULL) != 0)
+        return dflt;
+    return v;
+}
+
+static bool stop_lead_inside(const clarus_langdata *L)
+{
+    return model_const(L, "lead.stop", 1) == 0;
+}
+
+/* Whether a post-vocalic glide or liquid in the same syllable belongs to the vowel's nucleus
+   (true in US English). When `nucleus.members` is 0 (e.g. Polish and Latin American Spanish), the
+   nucleus ends at the transition into the glide or liquid, which is timed by its own consonant
+   span (and syllable-final `l` before a pause scales normally). Absent or 1 means included. */
+static bool members_out(const clarus_langdata *L)
+{
+    return model_const(L, "nucleus.members", 1) == 0;
+}
+
+/* Whether the head vowel's transition lies outside its nucleus. */
+static bool lead_outside(const clarus_langdata *L, const clarus_stretch *s, uint32_t h)
+{
+    const clarus_seg *g = &s->seg[h];
+
+    /* Folded glottal and /h/ onsets place the transition outside the nucleus. */
+    if (h == 0 || clarus_dur_h_folded(g) || g->onset == CLARUS_ONSET_GLOTTAL)
+        return true;
+    const clarus_seg *p = &s->seg[h - 1];
+    if (p->kind != CLARUS_SEG_PHONE)
+        return true;                                /* the 1 ms after a pause */
+    /* Voiceless transition when preceded by a voiceless stop that begins the vowel's syllable. */
+    return klass(L, p) == CLARUS_CL_STOP && !(feats(L, p) & CLARUS_FT_VOICED) && p->syl == g->syl &&
+           g->syl < s->nsyl && s->syl[g->syl].seg0 == h - 1 && !stop_lead_inside(L);
+}
+
+int clarus_dur_nucleus(const clarus_langdata *L, const clarus_stretch *s, uint32_t a, uint32_t b,
+                    uint32_t h, clarus_dur_piece *out)
+{
+    int n = 0;
+    const clarus_seg *g = &s->seg[h];
+
+    (void)a;
+    if (!lead_outside(L, s, h)) {
+        out[n].seg = h;
+        out[n++].kind = g->fold > 0 ? CLARUS_DUR_PC_SECOND : CLARUS_DUR_PC_LEAD;
+    }
+    uint32_t j = h + 1;
+    bool liquids = !members_out(L);
+    for (; j < b && j < s->nseg && n + 3 < CLARUS_DUR_PIECES_MAX; j++) {
+        uint32_t c = klass(L, &s->seg[j]);
+        if (!((liquids && (c == CLARUS_CL_GLIDE || c == CLARUS_CL_LIQUID)) ||
+              (is_vowel(c) && s->seg[j].of == g->of)))
+            break;
+        out[n].seg = j;
+        out[n++].kind = CLARUS_DUR_PC_LEAD;
+        out[n].seg = j;
+        out[n++].kind = CLARUS_DUR_PC_SPAN;
+    }
+    if (j < s->nseg) {
+        const clarus_seg *x = &s->seg[j];
+        if (x->kind == CLARUS_SEG_PHONE && x->phrase == g->phrase) {
+            if (!is_vowel(klass(L, x))) {
+                out[n].seg = j;
+                out[n++].kind = CLARUS_DUR_PC_LEAD;
+            } else if (x->fold > 0) {
+                out[n].seg = j;
+                out[n++].kind = CLARUS_DUR_PC_FOLD;
+            }
+        }
+    }
+    return n;
+}
+
+int32_t clarus_dur_piece_len(const clarus_stretch *s, const clarus_dur_piece *p)
+{
+    const clarus_seg *g = &s->seg[p->seg];
+
+    switch (p->kind) {
+    case CLARUS_DUR_PC_LEAD:   return g->lead;
+    case CLARUS_DUR_PC_FOLD:   return g->fold;
+    case CLARUS_DUR_PC_SECOND: return g->lead - g->fold;
+    default:                return g->dur - g->lead;
+    }
+}
+
+/* ---- the model -------------------------------------------------------------------------------- */
+
+static int ask(const clarus_langdata *L, const char *name, const int32_t *vec, int32_t *v)
+{
+    const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
+    int o = clarus_clm_find(m, name);
+
+    if (o < 0 || clarus_clm_int(m, o, vec, v, NULL) < 0)
+        return CLARUS_E_DATA;
+    return 0;
+}
+
+/* The factors a model's nucleus total may have after its tree, in the order they are applied. */
+static const char *const scales[] = {
+    "nucleus.scale1", "nucleus.scale2", "nucleus.scale3", "nucleus.scale4"
+};
+
+static const char *const needed[] = {
+    "lead", "split", "span", "tail", "nucleus", "pause.lead", "pause.mark", "pause.nominal",
+    "pause.voice",
+    "floor.lead", "floor.piece", "floor.part2"
+};
+
+int clarus_dur_ready(const clarus_langdata *L)
+{
+    if (L == NULL || !L->has_model[CLARUS_MODEL_TIMING])
+        return CLARUS_E_DATA;
+    for (size_t i = 0; i < sizeof needed / sizeof needed[0]; i++)
+        if (clarus_clm_find(&L->model[CLARUS_MODEL_TIMING], needed[i]) < 0)
+            return CLARUS_E_DATA;
+    return 0;
+}
+
+void clarus_dur_begin(clarus_dur_state *st)
+{
+    memset(st, 0, sizeof *st);
+}
+
+/* The floors are constants: asked with any vector. */
+typedef struct floors { int32_t lead, piece, part2; } floors;
+
+static int get_floors(const clarus_langdata *L, floors *f)
+{
+    int32_t zero[CLARUS_FEAT_MAX] = { 0 };
+    int rc;
+
+    if ((rc = ask(L, "floor.lead", zero, &f->lead)) != 0 ||
+        (rc = ask(L, "floor.piece", zero, &f->piece)) != 0 ||
+        (rc = ask(L, "floor.part2", zero, &f->part2)) != 0)
+        return rc;
+    return 0;
+}
+
+static int32_t speed_of(const clarus_stretch *s, const clarus_seg *g)
+{
+    if (g->voice < s->nvoice)
+        return s->voice[g->voice].work[CLARUS_VW_SPEED];
+    return s->nvoice > 0 ? s->voice[0].work[CLARUS_VW_SPEED] : 100;
+}
+
+static int32_t at_least(int32_t v, int32_t f)
+{
+    return v < f ? f : v;
+}
+
+static void show(const clarus_feat_watch *w, const clarus_stretch *s, int set, uint32_t item,
+                 const int32_t *vec)
+{
+    int n = 0;
+
+    if (w != NULL && w->vector != NULL) {
+        (void)clarus_feat_schema((clarus_featset)set, &n);
+        w->vector(w->ctx, s, set, item, vec, n);
+    }
+}
+
+typedef struct ctx {
+    const clarus_langdata   *L;
+    clarus_stretch          *s;
+    clarus_dur_state        *st;
+    const clarus_dur_given  *given;
+    const clarus_feat_watch *watch;
+    floors                fl;
+    int                   speed;    /* the model's form `speed`, or -1 (see scale)                */
+    int32_t               unit;     /* what the trees' lengths are held in: 1 ms over this        */
+} ctx;
+
+/* Scales base duration d by speed percentage P: floor(d * P / 100) for standard languages, or
+   the timing model's closed-form `speed` expression (with fixed-point `speed.unit`) when present
+   for later-lineage models. Always returns whole milliseconds. */
+static int32_t scale(const ctx *c, int32_t d, int32_t P)
+{
+    int32_t args[2] = { d, P }, v;
+
+    if (c->speed < 0)
+        return clarus_dur_scale(d, P);
+    if (d <= 0 || P <= 0 ||
+        clarus_clm_form(&c->L->model[CLARUS_MODEL_TIMING], c->speed, args, 2, &v) != CLARUS_OK || v < 0)
+        return 0;
+    return v;
+}
+
+static int take(ctx *c, uint32_t i, int want)
+{
+    clarus_seg *g = &c->s->seg[i];
+    clarus_ms lead = g->lead, fold = g->fold, dur = g->dur, tail = g->tail;
+    int rc = c->given->lengths(c->given->ctx, c->s, i, want, &lead, &fold, &dur, &tail);
+
+    if (rc < 0)
+        return rc;
+    g->lead = lead;
+    g->fold = fold;
+    if (want == CLARUS_DUR_ALL) {
+        g->dur = dur;
+        g->tail = tail;
+    }
+    return 0;
+}
+
+/* Additional lead time added when a pitch target falls in the undivided transition of vowel i
+   (at floor(0.97 * d)), raising the remainder after it to floor.part2. Whether a target occurs
+   there is indicated by the timing model's optional `lead.target` tree. */
+static int32_t target_raise(ctx *c, uint32_t i, const int32_t *loc, int32_t d)
+{
+    const clarus_clm *m = &c->L->model[CLARUS_MODEL_TIMING];
+    int o = clarus_clm_find(m, "lead.target");
+    int32_t on = 0;
+
+    if (o < 0 || !is_vowel(klass(c->L, &c->s->seg[i])) || clarus_clm_int(m, o, loc, &on, NULL) < 0 ||
+        !on)
+        return 0;
+    int32_t a = (int32_t)(((int64_t)d * 97) / 100);
+    return a + at_least(d - a, c->fl.part2) - d;
+}
+
+/* The lead of segment i (and, for a boundary pause, its nominal length). */
+static int lead_of(ctx *c, uint32_t i, bool final)
+{
+    clarus_seg *g = &c->s->seg[i];
+    int32_t vec[CLARUS_FEAT_MAX];
+    int rc;
+
+    if (i == 0 && !clarus_dur_h_folded(g)) {           /* the first sound of a stretch has none */
+        g->lead = g->fold = 0;
+    } else if (g->kind != CLARUS_SEG_PHONE) {
+        clarus_break *b = g->brk < c->s->nbrk ? &c->s->brk[g->brk] : NULL;
+        int32_t loc[CLARUS_FEAT_MAX];
+        clarus_feat_local(c->L, c->s, i, loc);
+        show(c->watch, c->s, CLARUS_FS_LOCAL, i, loc);
+        clarus_feat_pause(c->L, c->s, i, c->st, vec);
+        show(c->watch, c->s, CLARUS_FS_PAUSE, i, vec);
+        if (b != NULL && b->pause == CLARUS_PAUSE_BOUNDARY && b->ms == CLARUS_MS_MODEL) {
+            int32_t ms = 0;
+            if (c->given != NULL && c->given->nominal != NULL)
+                rc = c->given->nominal(c->given->ctx, c->s, i, &ms);
+            else
+                rc = ask(c->L, "pause.nominal", vec, &ms);
+            if (rc < 0)
+                return rc;
+            b->ms = ms < 0 ? 0 : ms;
+        }
+        if (c->given != NULL) {
+            if ((rc = take(c, i, CLARUS_DUR_LEAD)) < 0)
+                return rc;
+        } else {
+            int32_t d;
+            if ((rc = ask(c->L, "pause.lead", loc, &d)) != 0)
+                return rc;
+            if (d == 0 && (rc = ask(c->L, "pause.mark", vec, &d)) != 0)
+                return rc;
+            if (b == NULL || b->pause != CLARUS_PAUSE_VOICE)
+                d = scale(c, d, speed_of(c->s, g));
+            g->lead = at_least(d, c->fl.lead);
+            g->fold = 0;
+        }
+    } else {
+        clarus_feat_local(c->L, c->s, i, vec);
+        show(c->watch, c->s, CLARUS_FS_LOCAL, i, vec);
+        if (c->given != NULL) {
+            if ((rc = take(c, i, CLARUS_DUR_LEAD)) < 0)
+                return rc;
+        } else {
+            int32_t d, two;
+            if ((rc = ask(c->L, "lead", vec, &d)) != 0 || (rc = ask(c->L, "split", vec, &two)) != 0)
+                return rc;
+            d = scale(c, d, speed_of(c->s, g));
+            /* a transition scaled to 1 ms or less is kept as a single piece */
+            if (two && d > 1) {
+                g->fold = at_least(d / 2, c->fl.lead);
+                g->lead = g->fold + at_least(d - d / 2, c->fl.part2);
+            } else {
+                g->fold = 0;
+                g->lead = at_least(d, c->fl.lead);
+                g->lead += target_raise(c, i, vec, g->lead);
+            }
+        }
+    }
+    g->timed |= CLARUS_SEG_LEAD_SET;
+    if (final)
+        g->timed |= CLARUS_SEG_LEAD_FINAL;
+    return 0;
+}
+
+/* Returns true when segment i is an `l` in an unstressed syllable nucleus followed directly by a
+   pause; such segments preserve their unscaled speed-50 interior duration. */
+bool clarus_dur_l_unscaled(const clarus_langdata *L, const clarus_stretch *s, uint32_t i)
+{
+    const clarus_seg *g = &s->seg[i];
+
+    if (klass(L, g) != CLARUS_CL_LIQUID || !(feats(L, g) & CLARUS_FT_LATERAL) || i == 0 ||
+        g->syl >= s->nsyl || members_out(L))
+        return false;
+    const clarus_syl *y = &s->syl[g->syl];
+    uint32_t e = (uint32_t)y->seg0 + y->nseg;          /* a coda after the `l` does not matter
+                                                          (`giggles`, `wobbled` before a pause) */
+    if (y->stress != 0 || e >= s->nseg || s->seg[e].kind == CLARUS_SEG_PHONE)
+        return false;
+    int32_t h = clarus_dur_head(L, s, y->seg0, i);
+    if (h < 0)
+        return false;
+    for (uint32_t j = (uint32_t)h + 1; j < i; j++) {         /* inside the nucleus */
+        uint32_t c = klass(L, &s->seg[j]);
+        if (!(c == CLARUS_CL_GLIDE || c == CLARUS_CL_LIQUID || is_vowel(c)))
+            return false;
+    }
+    return true;
+}
+
+/* Step 2: a consonant's own span, with its tail. */
+static int span_of(ctx *c, uint32_t i)
+{
+    clarus_seg *g = &c->s->seg[i];
+    int32_t vec[CLARUS_FEAT_MAX];
+    int rc;
+
+    clarus_feat_dur(c->L, c->s, i, c->st, vec);
+    show(c->watch, c->s, CLARUS_FS_DUR, i, vec);
+    if (c->given != NULL) {
+        if ((rc = take(c, i, CLARUS_DUR_ALL)) < 0)
+            return rc;
+    } else {
+        int32_t sp, tl, P = speed_of(c->s, g);
+        if ((rc = ask(c->L, "span", vec, &sp)) != 0 || (rc = ask(c->L, "tail", vec, &tl)) != 0)
+            return rc;
+        if (tl > 0 && tl < sp) {
+            int32_t closure = at_least(scale(c, sp - tl, P), c->fl.piece);
+            g->tail = at_least(scale(c, tl, P), c->fl.piece);
+            g->dur = g->lead + closure + g->tail;
+        } else {
+            g->tail = 0;
+            g->dur = g->lead + at_least(scale(c, sp, clarus_dur_l_unscaled(c->L, c->s, i) ? 100 : P),
+                                        c->fl.piece);
+        }
+    }
+    g->timed |= CLARUS_SEG_LEAD_SET | CLARUS_SEG_LEAD_FINAL | CLARUS_SEG_DUR_SET;
+    return 0;
+}
+
+/* Step 3: the nucleus headed by h. */
+static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
+{
+    clarus_stretch *s = c->s;
+    clarus_seg *g = &s->seg[h];
+    int32_t vec[CLARUS_FEAT_MAX];
+    int rc;
+
+    clarus_feat_dur(c->L, s, h, c->st, vec);
+    show(c->watch, s, CLARUS_FS_DUR, h, vec);
+    if (c->given != NULL) {
+        if ((rc = take(c, h, CLARUS_DUR_ALL)) < 0)
+            return rc;
+    } else {
+        int32_t N, len[CLARUS_DUR_PIECES_MAX], span[CLARUS_DUR_PIECES_MAX];
+        clarus_dur_piece pc[CLARUS_DUR_PIECES_MAX];
+        if ((rc = ask(c->L, "nucleus", vec, &N)) != 0)
+            return rc;
+        /* Apply optional sequential percentage factors (`nucleus.scale1` .. `nucleus.scale4`) in
+           whole milliseconds with truncation between steps. */
+        for (size_t k = 0; k < sizeof scales / sizeof scales[0]; k++) {
+            int32_t pct;
+            if (clarus_clm_find(&c->L->model[CLARUS_MODEL_TIMING], scales[k]) < 0)
+                break;
+            if ((rc = ask(c->L, scales[k], vec, &pct)) != 0)
+                return rc;
+            /* Evaluate percentage factors at whole-millisecond granularity before unit scaling. */
+            N = c->unit * clarus_dur_scale(N / c->unit, pct);
+        }
+        int32_t np = scale(c, N, speed_of(s, g)), t = 0, inner;
+        int n = clarus_dur_nucleus(c->L, s, a, b, h, pc);
+        for (int k = 0; k < n; k++) {
+            len[k] = clarus_dur_piece_len(s, &pc[k]);
+            span[k] = s->seg[pc[k].seg].dur - s->seg[pc[k].seg].lead;
+            t += len[k];
+        }
+        /* Floor adjustments on divided transitions (floor.part2) and vowel lead target raises do
+           not shrink the vowel interior: subtract those increments back out before computing `inner`
+           so the vowel retains its unraised duration. */
+        int32_t traw = t;
+        for (int k = 0; k < n; k++)
+            if (pc[k].kind == CLARUS_DUR_PC_SECOND && len[k] == c->fl.part2) {
+                int32_t lv[CLARUS_FEAT_MAX], d;
+                clarus_feat_local(c->L, s, pc[k].seg, lv);
+                if (ask(c->L, "lead", lv, &d) == 0) {
+                    d = scale(c, d, speed_of(s, &s->seg[pc[k].seg]));
+                    if (d - d / 2 < len[k])
+                        traw -= len[k] - at_least(d - d / 2, c->fl.lead);
+                }
+            } else if (pc[k].kind == CLARUS_DUR_PC_LEAD && s->seg[pc[k].seg].fold == 0 &&
+                       is_vowel(klass(c->L, &s->seg[pc[k].seg]))) {
+                /* Exclude the target raise added to a vowel lead from the vowel interior budget. */
+                int32_t lv[CLARUS_FEAT_MAX], d;
+                clarus_feat_local(c->L, s, pc[k].seg, lv);
+                if (ask(c->L, "lead", lv, &d) == 0) {
+                    d = at_least(scale(c, d, speed_of(s, &s->seg[pc[k].seg])), c->fl.lead);
+                    int32_t r = target_raise(c, pc[k].seg, lv, d);
+                    if (r > 0 && len[k] == d + r)
+                        traw -= r;
+                }
+            }
+        if (traw <= np) {
+            inner = at_least(np - traw, c->fl.piece);
+        } else {
+            clarus_dur_squeeze(len, n, np, c->fl.piece);
+            inner = c->fl.piece;
+            for (int k = 0; k < n; k++) {
+                clarus_seg *x = &s->seg[pc[k].seg];
+                /* re-apply duration floors after the squeeze */
+                len[k] = at_least(len[k], pc[k].kind == CLARUS_DUR_PC_SPAN ? c->fl.piece :
+                                  pc[k].kind == CLARUS_DUR_PC_SECOND ? c->fl.part2 : c->fl.lead);
+                switch (pc[k].kind) {
+                case CLARUS_DUR_PC_LEAD:   x->lead = len[k]; break;
+                case CLARUS_DUR_PC_FOLD:   x->lead = len[k] + (x->lead - x->fold); x->fold = len[k]; break;
+                case CLARUS_DUR_PC_SECOND: x->lead = x->fold + len[k]; break;
+                default:                span[k] = len[k]; break;
+                }
+            }
+            for (int k = 0; k < n; k++) {
+                clarus_seg *x = &s->seg[pc[k].seg];
+                if (pc[k].seg != h && (x->timed & CLARUS_SEG_DUR_SET))
+                    x->dur = x->lead + span[k];
+            }
+        }
+        g->tail = 0;
+        g->dur = g->lead + inner;
+    }
+    g->timed |= CLARUS_SEG_LEAD_SET | CLARUS_SEG_LEAD_FINAL | CLARUS_SEG_DUR_SET;
+    return 0;
+}
+
+static int open_ctx(ctx *c, const clarus_langdata *L, clarus_stretch *s, clarus_dur_state *st,
+                    const clarus_dur_given *given, const clarus_feat_watch *watch)
+{
+    c->L = L;
+    c->s = s;
+    c->st = st;
+    c->given = given;
+    c->watch = watch;
+    c->fl.lead = c->fl.piece = c->fl.part2 = 0;
+    c->speed = -1;
+    c->unit = 1;
+    if (given != NULL)
+        return 0;
+    {
+        const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
+        int32_t zero[CLARUS_FEAT_MAX] = { 0 }, u = 0;
+        int o = clarus_clm_find(m, "speed.unit");
+
+        c->speed = clarus_clm_find(m, "speed");
+        if (c->speed >= 0 && (o < 0 || clarus_clm_int(m, o, zero, &u, NULL) != 0 || u < 1))
+            return CLARUS_E_DATA;          /* a form of the speed needs the unit of the lengths */
+        if (c->speed >= 0)
+            c->unit = u;
+        else
+            c->speed = -1;
+    }
+    return get_floors(L, &c->fl);
+}
+
+int clarus_dur_syllable(const clarus_langdata *L, clarus_stretch *s, uint32_t syl, clarus_dur_state *st,
+                     const clarus_dur_given *given, const clarus_feat_watch *watch)
+{
+    ctx c;
+    int rc;
+
+    if (L == NULL || s == NULL || st == NULL || syl >= s->nsyl)
+        return CLARUS_E_ARG;
+    const clarus_syl *y = &s->syl[syl];
+    uint32_t a = y->seg0, b = (uint32_t)y->seg0 + y->nseg;
+    if (y->nseg == 0 || b > s->nseg || a != st->next_seg ||
+        (b == s->nseg && s->words_realised < s->nword))
+        return CLARUS_E_STATE;
+    if ((rc = open_ctx(&c, L, s, st, given, watch)) != 0)
+        return rc;
+    /* 1. the leads, and the lead after the syllable */
+    for (uint32_t i = a; i < b; i++) {
+        const clarus_seg *g = &s->seg[i];
+        if ((g->timed & CLARUS_SEG_LEAD_SET) && (g->timed & CLARUS_SEG_LEAD_FINAL))
+            continue;
+        if ((rc = lead_of(&c, i, true)) != 0)
+            return rc;
+    }
+    if (b < s->nseg && (rc = lead_of(&c, b, !clarus_dur_lead_waits(&s->seg[b]))) != 0)
+        return rc;
+    /* 2. the consonants' spans, each flagged as it is written; 3. the nucleus */
+    int32_t h = clarus_dur_head(L, s, a, b);
+    for (uint32_t i = a; i < b; i++)
+        if ((int32_t)i != h && (rc = span_of(&c, i)) != 0)
+            return rc;
+    if (h >= 0 && (rc = nucleus_of(&c, a, b, (uint32_t)h)) != 0)
+        return rc;
+    for (uint32_t i = a; i < b; i++) {
+        s->seg[i].start = st->clock;
+        st->clock += s->seg[i].dur;
+    }
+    st->next_seg = b;
+    return 0;
+}
+
+int clarus_dur_pause(const clarus_langdata *L, clarus_stretch *s, uint32_t seg, clarus_dur_state *st,
+                  const clarus_dur_given *given, const clarus_feat_watch *watch)
+{
+    ctx c;
+    int rc;
+
+    if (L == NULL || s == NULL || st == NULL || seg >= s->nseg)
+        return CLARUS_E_ARG;
+    clarus_seg *g = &s->seg[seg];
+    if (seg != st->next_seg || g->kind == CLARUS_SEG_PHONE)
+        return CLARUS_E_STATE;
+    if ((rc = open_ctx(&c, L, s, st, given, watch)) != 0)
+        return rc;
+    if (!(g->timed & CLARUS_SEG_LEAD_SET) && (rc = lead_of(&c, seg, true)) != 0)
+        return rc;
+    clarus_break *b = g->brk < s->nbrk ? &s->brk[g->brk] : NULL;
+    int32_t vec[CLARUS_FEAT_MAX];
+    if (b != NULL && b->pause == CLARUS_PAUSE_BOUNDARY && b->ms == CLARUS_MS_MODEL) {
+        int32_t ms = 0;
+        clarus_feat_pause(L, s, seg, st, vec);
+        if ((rc = ask(L, "pause.nominal", vec, &ms)) != 0)
+            return rc;
+        b->ms = ms < 0 ? 0 : ms;
+    }
+    clarus_feat_pause(L, s, seg, st, vec);
+    show(watch, s, CLARUS_FS_PAUSE, seg, vec);
+    if (given != NULL) {
+        if ((rc = take(&c, seg, CLARUS_DUR_ALL)) < 0)
+            return rc;
+    } else {
+        int32_t sil;
+        if (b != NULL && b->pause == CLARUS_PAUSE_VOICE) {
+            if ((rc = ask(L, "pause.voice", vec, &sil)) != 0)
+                return rc;
+        } else {
+            /* the nominal length is whole milliseconds: in the trees' unit first */
+            sil = at_least(scale(&c, b != NULL ? b->ms * c.unit : 0, speed_of(s, g)), c.fl.piece);
+        }
+        g->tail = 0;
+        g->dur = g->lead + sil;
+    }
+    g->timed |= CLARUS_SEG_LEAD_SET | CLARUS_SEG_LEAD_FINAL | CLARUS_SEG_DUR_SET;
+    g->start = st->clock;
+    st->clock += g->dur;
+    st->next_seg = seg + 1;
+    if (seg + 1 < s->nseg && (rc = lead_of(&c, seg + 1, !clarus_dur_lead_waits(&s->seg[seg + 1]))) != 0)
+        return rc;
+    return 0;
+}

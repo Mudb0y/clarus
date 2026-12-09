@@ -1,0 +1,27 @@
+Test cases for US English text analysis: rule assertions (`rule:NAME`) and recorded engine outputs
+(`self`). Files are grouped by area (`punct*`, `num*`, `abbr*`/`sym*`, `word*`, `pros*`).
+
+Every file begins with a metadata header (`#: clarus-data 1`, `#: kind cases`, `#: lang`, `#: origin`),
+followed by tab-separated rows:
+
+    input <TAB> expected <TAB> source [<TAB> attribute] ...
+
+The expectation has one of three forms:
+
+    a report        Full phoneme/prosody report line exercising the full text-analysis pipeline.
+    words: ...      Normalized lowercase word sequence with emitted punctuation marks attached
+                    ("words: one hundred, and two"), tested via `clarus_front_words`.
+    pron: ...       Single-word pronunciation string ("pron: .1sI.0Fi"), tested directly via the
+                    `pronounce` hook (`clarus_pron_print`).
+
+`source` names either `rule:NAME` (a rule defined in the file header with published citations) or
+`self` (expected engine output).
+
+Optional trailing attribute columns:
+
+    pending: reason     Case currently expected to fail; `t_front_cases` fails if it passes.
+    target: word ...    Specific token(s) under test (distinct from carrier context words).
+
+Lines beginning with `#` are comments. Lines beginning with `!set NAME=VALUE` configure front-end
+settings (text mode, number mode, abbreviations, built-in dictionary, annotations) for subsequent
+rows. All `.tsv` case files are run in `make check` by `tests/unit/t_front_cases.c`.
