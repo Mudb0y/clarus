@@ -600,6 +600,7 @@ static void t_char_key(void)
     outcome o;
     pcm first = { 0 };
     const char *args[] = { "-A", " `ts1 a `ts0 " };
+    const char *digit_args[] = { "-A", " `ts1 5 `ts0 " };
     g_name = "character and key";
     if (!open_session(&m, "/nonexistent/clarus.conf")) { mod_end(&m); return; }
     if (!send_message(&m, "CHAR", "a")) { mod_end(&m); return; }
@@ -616,6 +617,7 @@ static void t_char_key(void)
     o = run_message(&m, 20000);
     CHECK(o.ended && o.total > first.n / 2, "CHAR space said nothing");
     quit_session(&m);
+    speak_once(NULL, "CHAR", "5", 2, digit_args, "a digit character is spoken in spell mode");
 }
 
 static void t_modes(void)

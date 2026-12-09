@@ -433,19 +433,28 @@ static int by_rules(const clarus_langdata *L, const uint8_t *k, size_t n, unsign
 int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letters, size_t n,
                  unsigned off, unsigned mode, clarus_buf *out, int *source)
 {
+    static const char *const digit_words[10] = {
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"
+    };
     uint8_t k[KEY_MAX];
     size_t m = 0;
     en_wp w;
     int rc = 0, src = EN_WS_NONE;
 
-    for (size_t i = 0; i < n && m < KEY_MAX; i++) {
-        uint8_t c = letters[i];
-        if (c >= 'A' && c <= 'Z') c = (uint8_t)(c - 'A' + 'a');
-        if ((c >= 'a' && c <= 'z') || (c == '\'' && m > 0))
-            k[m++] = c;
+    if (n == 1 && letters[0] >= '0' && letters[0] <= '9') {
+        const char *dw = digit_words[letters[0] - '0'];
+        m = strlen(dw);
+        memcpy(k, dw, m);
+    } else {
+        for (size_t i = 0; i < n && m < KEY_MAX; i++) {
+            uint8_t c = letters[i];
+            if (c >= 'A' && c <= 'Z') c = (uint8_t)(c - 'A' + 'a');
+            if ((c >= 'a' && c <= 'z') || (c == '\'' && m > 0))
+                k[m++] = c;
+        }
+        while (m > 0 && k[m - 1] == '\'' && !(m >= 2 && k[m - 2] == 's'))
+            m--;
     }
-    while (m > 0 && k[m - 1] == '\'' && !(m >= 2 && k[m - 2] == 's'))
-        m--;
     if (m == 0) return CLARUS_E_DATA;
     if (dia == EN_GB && !(off & EN_CV_GB_RAW))
         off |= EN_CV_GB_OFF;
