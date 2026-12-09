@@ -18,7 +18,7 @@ static const char *const ONSET2[] = {
 };
 static const char *const ONSET3[] = {
     "chl", "chr", "phl", "phr", "psp", "sch", "scl", "scr", "shl", "shm", "shr", "shw", "skr", "sph", "spl",
-    "spr", "str", "thr", "thw", "tsp", NULL
+    "spr", "str", "thr", "thw", NULL
 };
 static const char *const CODA2[] = {
     "bb", "bs", "cc", "ch", "ck", "cs", "ct", "dd", "dr", "ds", "ff", "fs", "ft", "gg", "gh", "gn", "gs", "hh",
@@ -77,7 +77,7 @@ static bool coda_ok(const uint8_t *c, size_t n, bool measured)
     if (n == 0)
         return true;
     if (n == 1)
-        return c[0] != 'q' && c[0] != 'j' && c[0] != 'z';
+        return c[0] != 'q' && c[0] != 'j';
     if (n == 2)
         return measured ? in_list(CODA2, c, 2)
                         : (memchr(c, 'q', 2) == NULL && memchr(c, 'j', 2) == NULL && (c[1] != 'x' || c[0] == 'n' || c[0] == 'l'));
@@ -256,8 +256,19 @@ static bool letters_not_word(const clarus_langdata *d, const uint8_t *s, size_t 
 
     if (n < 2)
         return false;
-    if (!caps_sayable(d, s, n))
+    if (!caps_sayable(d, s, n)) {
+        bool some_upper = false;
+
+        for (size_t i = 0; i < n && !some_upper; i++)
+            if (ab_is_upper(d, s[i]))
+                some_upper = true;
+        if (!some_upper && n >= 3 && n <= sizeof f && clarus_lex_words(d) > 0) {
+            k = fold(d, s, n, f, sizeof f);
+            if (clarus_lex_has(d, f, k))
+                return false;
+        }
         return true;
+    }
     if (!all_upper(d, s, n))
         return false;
     if (n > sizeof f)
@@ -268,6 +279,8 @@ static bool letters_not_word(const clarus_langdata *d, const uint8_t *s, size_t 
     for (size_t i = 0; i < k; i++)
         if (!ab_vowel_letter(f, k, i))
             consonant = true;
+    if (!consonant && clarus_lex_words(d) > 0 && clarus_lex_has(d, f, k))
+        return false;
     return !consonant || !caps_sayable_strict(d, s, n);
 }
 
@@ -498,6 +511,14 @@ static bool root_holds(clarus_front *fe, const uint8_t *s, size_t n)
     if (!hit && k > 3 && low[k - 1] == 's' && low[k - 2] == '\'' && clarus_front_root(fe, low, k - 2, &out) > 0)
         hit = true;
     clarus_buf_free(&out);
+    if (!hit && clarus_lex_words(d) > 0) {
+        if (clarus_lex_has(d, low, k))
+            hit = true;
+        else if (k > 2 && low[k - 1] == 's' && clarus_lex_has(d, low, k - 1))
+            hit = true;
+        else if (k > 3 && low[k - 1] == 's' && low[k - 2] == '\'' && clarus_lex_has(d, low, k - 2))
+            hit = true;
+    }
     return hit;
 }
 
@@ -519,9 +540,6 @@ int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
 
         while (keep > 0 && !onset_ok(f + (v0 - keep), keep, f + v0))
             keep--;
-        for (size_t t = 0; t < v0 - keep; t++)
-            if (ab_say_letter(fe, s[t]) < 0)
-                return CLARUS_E_INTERNAL;
         start = v0 - keep;
     }
     /* the end: the longest stretch of consonants at the end that a syllable can hold */
@@ -532,8 +550,13 @@ int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
             v--;
         e = v;
         for (size_t c = v; c <= k; c++)
-            if (coda_ok(f + v, c - v, false))
+            if (coda_ok(f + v, c - v, true))
                 e = c;
+        if ((start > 0 || e < k) && e - start < 3)
+            return ab_say_spelled(fe, s, n) < 0 ? CLARUS_E_INTERNAL : 1;
+        for (size_t t = 0; t < start; t++)
+            if (ab_say_letter(fe, s[t]) < 0)
+                return CLARUS_E_INTERNAL;
         if (e > start && ab_say_part(fe, s + start, e - start) < 0)
             return CLARUS_E_INTERNAL;
         for (size_t t = e; t < k; t++)

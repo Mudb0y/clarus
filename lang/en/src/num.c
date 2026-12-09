@@ -16,6 +16,7 @@
 #include <string.h>
 
 #include "pack/schema.h"
+#include "text/lex.h"
 #include "utt/ctl.h"
 #include "utt/utt.h"
 #include "word.h"
@@ -202,7 +203,7 @@ static int put_piece(nr *r, const uint8_t *s, size_t n)
     if (n == 1) return put_letter(r, s[0]);
     if (n > BODY_MAX) return CLARUS_E_LIMIT;
     b[0] = 2;
-    for (size_t i = 0; i < n; i++) b[i + 1] = (uint8_t)lw(s[i]);
+    for (size_t i = 0; i < n; i++) b[i + 1] = s[i];
     return put_n(r, b, n + 1);
 }
 
@@ -1063,6 +1064,7 @@ static int say_hyphen(nr *r, const uint8_t *s, const atom *A, int k, int na, boo
             if (!dec)
                 return put_w(r, cmp_runs(s + p->off, p->len, s + q->off, q->len) < 0 ? "to" : "dash");
         }
+        if (k >= 2 && A[k - 2].k == 'L') return put_w(r, "dash");
         return dots >= 2 && !has_eq ? put_w(r, "dash") : put_x(r, '-', X_BETWEEN);   /* "1.5-2.5": minus; "1.2.3-1": dash */
     }
     return put_w(r, "dash");
@@ -1193,7 +1195,7 @@ static int say_number_atom(nr *r, const uint8_t *s, const atom *A, int k, int na
             TRY(put_letter(r, lw(l[0])));
             return put_letter(r, 'M');
         }
-        if (ieq(l, ll, "s") && pure)
+        if (ieq(l, ll, "s") && pure && ln >= 2 && lit[ln - 1] == '0')
             return say_run(r, lit, ln, fl | F_PLUR);                /* 80s, 1990s, 1500s */
         if ((rc = tight_unit(r, s, A, k, na, lit, ln, next)) != 0) return rc < 0 ? rc : 0;
         TRY(say_lit(r, lit, ln, 0));                                /* a letter after the digits: no pairs */
@@ -1663,6 +1665,8 @@ static int flush(nr *r)
             rc = clarus_front_emit_break(r->fe, mark_kind(w + 1, k), CLARUS_MS_MODEL, m);
         } else if (w[0] == 2) {
             clarus_tok pt;
+            const clarus_langdata *d = clarus_front_data(r->fe);
+            const clarus_text_state *ts = clarus_front_state(r->fe);
 
             memset(&pt, 0, sizeof pt);
             pt.s = w + 1;
@@ -1671,7 +1675,25 @@ static int flush(nr *r)
             pt.flags = r->tok->flags | CLARUS_TK_REPLACED;
             rc = en_try_abbrev(r->fe, &pt);
             if (rc == CLARUS_E_NOSYS) rc = 0;
-            if (rc == 0) rc = clarus_front_emit_word(r->fe, w + 1, j - i - 1, 0);
+            if (rc == 0) {
+                rc = en_main_fallback(r->fe, &pt);
+                if (rc == CLARUS_E_NOSYS) rc = 0;
+            }
+            if (rc == 0) {
+                uint8_t low[BODY_MAX + 2];
+                size_t len = j - i - 1;
+
+                for (size_t k = 0; k < len; k++) low[k] = (uint8_t)lw(w[1 + k]);
+                if (len == 2 && ts != NULL && ts->builtin_dict != 0 && clarus_lex_words(d) > 0 &&
+                    !clarus_lex_has(d, low, 2)) {
+                    for (size_t k = 0; k < 2 && rc >= 0; k++)
+                        rc = low[k] == 'a'
+                                 ? clarus_front_emit_word(r->fe, (const uint8_t *)"ay", 2, CLARUS_EW_LETTER)
+                                 : clarus_front_emit_word(r->fe, &low[k], 1, CLARUS_EW_LETTER | CLARUS_EW_NO_ROOT);
+                } else {
+                    rc = clarus_front_emit_word(r->fe, low, len, 0);
+                }
+            }
         } else if (j - i == 1 && w[0] >= 'A' && w[0] <= 'Z') {
             uint8_t c = (uint8_t)(w[0] + 32);
 
