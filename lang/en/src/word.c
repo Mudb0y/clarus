@@ -494,8 +494,8 @@ static bool syncopated(const en_wp *f, const en_wp *s, bool nt_written)
     return false;
 }
 
-/* Compare single-vowel-variant lexicon readings using systematic vowel preference pairs (`A` -> `e`,
-   `x` -> `X` after dialect rules). Returns 1 if reading `b` is preferred over `a`, else 0. */
+/* Compare single-vowel-variant lexicon readings using systematic vowel preference pairs (`A` -> `e`
+   before `r`, `x` -> `X` after dialect rules). Returns 1 if reading `b` is preferred over `a`, else 0. */
 static int vowel_preferred(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off,
                            const en_wp *a, const en_wp *b)
 {
@@ -521,7 +521,8 @@ static int vowel_preferred(const clarus_langdata *L, const uint8_t *k, size_t n,
     if (at < 0)
         return 0;
     for (size_t p = 0; p < sizeof pairs / sizeof pairs[0]; p++)
-        if (ra.ph[at] == (uint8_t)pairs[p][0] && rb.ph[at] == (uint8_t)pairs[p][1])
+        if (ra.ph[at] == (uint8_t)pairs[p][0] && rb.ph[at] == (uint8_t)pairs[p][1] &&
+            (p != 0 || (at + 1 < ra.n && ra.ph[at + 1] == 'r')))
             return 1;
     return 0;
 }
@@ -799,19 +800,227 @@ static size_t word_key(const clarus_front *fe, uint32_t i, uint8_t *k)
     return m;
 }
 
-/* Select context-appropriate reading of a noun/verb voice-alternating homograph (e.g. use,
-   excuse, close; quirk-1985 appendix I) via `en_homograph`. Returns 1 if matched, else 0. */
+static bool key_is(const uint8_t *k, size_t m, const char *w)
+{
+    return strlen(w) == m && memcmp(k, w, m) == 0;
+}
+
+static bool key_ends(const uint8_t *k, size_t m, const char *suf)
+{
+    size_t n = strlen(suf);
+
+    return m >= n && memcmp(k + m - n, suf, n) == 0;
+}
+
+static int cmp_key(const uint8_t *k, size_t m, const char *w)
+{
+    size_t n = strlen(w), l = m < n ? m : n;
+    int c = memcmp(k, w, l);
+
+    return c != 0 ? c : (m > n) - (m < n);
+}
+
+/* Binary-search sorted ASCII string table `tbl` of length `n` for `k[0..m)`. */
+static int find_sorted(const uint8_t *k, size_t m, const char *const *tbl, size_t n)
+{
+    size_t lo = 0, hi = n;
+
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int c = cmp_key(k, m, tbl[mid]);
+
+        if (c == 0) return (int)mid;
+        if (c < 0) hi = mid;
+        else lo = mid + 1;
+    }
+    return -1;
+}
+
+static int find_ph_reading(const en_wp *r, int nr, uint8_t ph)
+{
+    for (int i = 0; i < nr; i++)
+        for (int j = 0; j < r[i].n; j++)
+            if (r[i].ph[j] == ph)
+                return i;
+    return -1;
+}
+
+/* Match s/z voice-alternating noun/verb readings (quirk-1985 appendix I). */
+static void match_sz(const en_wp *r, int nr, int *noun, int *verb)
+{
+    for (int i = 0; i < nr; i++)
+        for (int j = 0; j < nr; j++)
+            if (*noun < 0 && r[i].n == r[j].n && r[i].n > 1 && r[i].ph[r[i].n - 1] == 's' &&
+                r[j].ph[r[j].n - 1] == 'z' && memcmp(r[i].ph, r[j].ph, (size_t)r[i].n - 1) == 0)
+                *noun = i, *verb = j;
+}
+
+/* Match 2-syllable stress-shift readings: noun has primary stress on syllable 0; verb has primary
+   stress ONLY on syllable 1 (`st[n0] != 1 && st[n1] == 1`). */
+static void match_stress_shift(const en_wp *r, int nr, int *noun, int *verb)
+{
+    for (int i = 0; i < nr; i++) {
+        int n0 = -1, n1 = -1;
+
+        for (int j = 0; j < r[i].n; j++)
+            if (en_is_nucleus(r[i].ph[j])) {
+                if (n0 < 0) n0 = j;
+                else { n1 = j; break; }
+            }
+        if (n1 < 0)
+            continue;
+        if (*noun < 0 && r[i].st[n0] == 1)
+            *noun = i;
+        if (*verb < 0 && r[i].st[n0] != 1 && r[i].st[n1] == 1)
+            *verb = i;
+    }
+}
+
+/* Match -ate noun/adj vs verb readings: noun/adj ends in unstressed x/X, verb ends in 2-stressed e. */
+static void match_ate(const en_wp *r, int nr, int *noun, int *verb)
+{
+    for (int i = 0; i < nr; i++) {
+        int last = -1;
+
+        for (int j = 0; j < r[i].n; j++)
+            if (en_is_nucleus(r[i].ph[j]))
+                last = j;
+        if (last < 0)
+            continue;
+        if (*noun < 0 && r[i].st[last] == 0 && (r[i].ph[last] == 'x' || r[i].ph[last] == 'X'))
+            *noun = i;
+        if (*verb < 0 && r[i].st[last] == 2 && r[i].ph[last] == 'e')
+            *verb = i;
+    }
+}
+
+/* True if word `k[0..m)` is an inverted subject-aux verb opener (do/modal/non-be-have *n't). */
+static bool is_inv_aux(const clarus_langdata *L, const uint8_t *k, size_t m)
+{
+    static const char *const be_have_nt[] = {
+        "aren't", "hadn't", "hasn't", "haven't", "isn't", "wasn't", "weren't"
+    };
+    uint8_t cls = 0;
+    uint16_t attr = 0;
+
+    if (m == 0)
+        return false;
+    if (en_func_lookup_pack(L, k, m, &cls, &attr, NULL))
+        return cls == EN_C_DO || cls == EN_C_MODAL;
+    return key_ends(k, m, "n't") &&
+           find_sorted(k, m, be_have_nt, sizeof be_have_nt / sizeof be_have_nt[0]) < 0;
+}
+
+static bool prev2_is_det(const clarus_langdata *L, const clarus_front *fe, uint32_t i)
+{
+    uint8_t k[KEY_MAX], cls = 0;
+    uint16_t attr = 0;
+    size_t n = word_key(fe, i, k);
+
+    return n != 0 && en_func_lookup_pack(L, k, n, &cls, &attr, NULL) &&
+           (cls == EN_C_ART || cls == EN_C_POSS || cls == EN_C_HER || cls == EN_C_DEM ||
+            cls == EN_C_QUANT || cls == EN_C_PREP || cls == EN_C_PREP_LONG);
+}
+
+static bool live_adj_prev(const clarus_langdata *L, const uint8_t *pk, size_t np, size_t nn)
+{
+    uint8_t pc = 0;
+    uint16_t pa = 0;
+
+    if (en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) &&
+        (pc == EN_C_ART || pc == EN_C_POSS || pc == EN_C_HER || pc == EN_C_DEM ||
+         pc == EN_C_PREP || pc == EN_C_PREP_LONG || pc == EN_C_LIGHT))
+        return true;
+    if (key_ends(pk, np, "'s"))
+        return true;
+    return nn == 0 && (key_is(pk, np, "not") || key_ends(pk, np, "ed"));
+}
+
+static bool is_up_down(const uint8_t *nk, size_t nn)
+{
+    return nn != 0 && (key_is(nk, nn, "up") || key_is(nk, nn, "down"));
+}
+
+/* Select reading index for one of the 8 closed segmental homograph pairs, or -1 for default. */
+static int pick_segmental(int id, const clarus_front *fe, const clarus_stretch *u, uint32_t word,
+                          const uint8_t *pk, size_t np, const uint8_t *nk, size_t nn, en_hg hg,
+                          bool inv_aux, const en_wp *r, int nr)
+{
+    enum { SEG_BOW, SEG_LEAD, SEG_LIVE, SEG_READ, SEG_SOW, SEG_TEAR, SEG_WIND, SEG_WOUND };
+    static const uint8_t noun_v[] = { 'o', 'i', 'Y', 'i', 'W', 'I', 'I', 'u' };
+    static const uint8_t verb_v[] = { 'W', 'i', 'I', 'i', 'o', 'E', 'Y', 'u' };
+    const clarus_langdata *L = clarus_front_data(fe);
+    uint8_t pc = 0, nc = 0;
+    uint16_t pa = 0, na = 0;
+
+    switch (id) {
+    case SEG_LEAD:
+        return find_ph_reading(r, nr, 'i');
+    case SEG_READ:
+        if (!inv_aux && (hg == EN_HG_PAST || key_is(pk, np, "he") || key_is(pk, np, "she") ||
+                         key_is(pk, np, "it")))
+            return find_ph_reading(r, nr, 'E');
+        if (!inv_aux && hg == EN_HG_NOUN && np != 0 && nn != 0 && memchr(pk, '\'', np) == NULL &&
+            (!en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) || key_is(pk, np, "someone") ||
+             key_is(pk, np, "somebody")) &&
+            en_func_lookup_pack(L, nk, nn, &nc, &na, NULL) &&
+            (nc == EN_C_ART || nc == EN_C_POSS || nc == EN_C_HER || nc == EN_C_DEM ||
+             nc == EN_C_PRO_IT || nc == EN_C_PRO_OBJ || nc == EN_C_REFL) &&
+            (word < 2 || u->word[word - 2].phrase != u->word[word].phrase ||
+             !prev2_is_det(L, fe, word - 2)))
+            return find_ph_reading(r, nr, 'E');
+        return find_ph_reading(r, nr, 'i');
+    case SEG_LIVE:
+        if (hg == EN_HG_VERB)
+            return find_ph_reading(r, nr, 'I');
+        if (hg == EN_HG_PAST || (np != 0 && live_adj_prev(L, pk, np, nn)))
+            return find_ph_reading(r, nr, 'Y');
+        if (nn == 0 || en_func_lookup_pack(L, nk, nn, &nc, &na, NULL))
+            return find_ph_reading(r, nr, 'I');
+        return find_ph_reading(r, nr, 'Y');
+    case SEG_WIND:
+        return find_ph_reading(r, nr, (hg == EN_HG_VERB || is_up_down(nk, nn)) ? 'Y' : 'I');
+    case SEG_WOUND:
+        return find_ph_reading(r, nr, (hg == EN_HG_PAST || is_up_down(nk, nn)) ? 'W' : 'u');
+    default:
+        if (hg == EN_HG_NONE)
+            return -1;
+        return find_ph_reading(r, nr, hg == EN_HG_VERB ? verb_v[id] : noun_v[id]);
+    }
+}
+
+/* Select context-appropriate reading of a noun/verb homograph (s/z voice pairs, 8 segmental pairs,
+   37 two-syllable stress-shift words, and 20 -ate pairs) via `en_homograph`. Returns 1 if matched,
+   else 0. */
 static int homograph(clarus_front *fe, const clarus_stretch *u, uint32_t word, const uint8_t *k, size_t m,
                      en_wp *w)
 {
+    static const char *const seg_names[] = {
+        "bow", "lead", "live", "read", "sow", "tear", "wind", "wound"
+    };
+    static const char *const stress_shift_words[] = {
+        "conduct", "conflict", "contract", "contrast", "convert", "convict",
+        "defect", "desert", "digest", "escort", "extract",
+        "impact", "import", "increase", "insert", "insult",
+        "object", "permit", "present", "produce", "project", "protest",
+        "rebel", "recall", "record", "refund", "refuse", "reject", "research",
+        "segment", "subject", "suspect", "transfer", "transport", "update", "upgrade", "upset"
+    };
+    static const char *const ate_words[] = {
+        "advocate", "alternate", "animate", "appropriate", "approximate",
+        "articulate", "associate", "consummate", "coordinate", "degenerate",
+        "delegate", "deliberate", "desolate", "duplicate", "elaborate",
+        "estimate", "graduate", "intimate", "moderate", "separate"
+    };
     enum { NR = 8 };
     const clarus_langdata *L = clarus_front_data(fe);
     clarus_buf b = CLARUS_BUF_INIT;
     en_wp r[NR];
-    int nv = clarus_lex_lookup(L, k, m, 0, &b, NULL), nr = 0, noun = -1, verb = -1;
-    uint8_t pk[KEY_MAX], nk[KEY_MAX];
-    size_t np = 0, nn = 0;
+    int nv = clarus_lex_lookup(L, k, m, 0, &b, NULL), nr = 0, noun = -1, verb = -1, seg_id;
+    uint8_t pk[KEY_MAX], nk[KEY_MAX], pk2[KEY_MAX];
+    size_t np = 0, nn = 0, np2 = 0;
     en_hg hg;
+    bool inv_aux = false;
 
     for (int i = 0; i < nv && nr < NR; i++) {
         b.len = 0;
@@ -821,19 +1030,42 @@ static int homograph(clarus_front *fe, const clarus_stretch *u, uint32_t word, c
     clarus_buf_free(&b);
     if (nr < 2)
         return 0;
-    for (int i = 0; i < nr; i++)
-        for (int j = 0; j < nr; j++)
-            if (noun < 0 && r[i].n == r[j].n && r[i].n > 1 && r[i].ph[r[i].n - 1] == 's' &&
-                r[j].ph[r[j].n - 1] == 'z' && memcmp(r[i].ph, r[j].ph, (size_t)r[i].n - 1) == 0)
-                noun = i, verb = j;
-    if (noun < 0 || verb < 0)
-        return 0;
     if (word > 0 && u->word[word - 1].phrase == u->word[word].phrase)
         np = word_key(fe, word - 1, pk);
     if (word + 1 < u->nword && u->word[word + 1].phrase == u->word[word].phrase)
         nn = word_key(fe, word + 1, nk);
     hg = en_homograph(L, pk, np, nk, nn, np == 0);
-    if (hg != EN_HG_NOUN && hg != EN_HG_VERB)
+    if (np != 0 && word >= 2 && u->word[word - 2].phrase == u->word[word].phrase) {
+        np2 = word_key(fe, word - 2, pk2);
+        if (key_is(pk, np, "not")) {
+            en_hg hg2 = en_homograph(L, pk2, np2, nk, nn, word == 2);
+            if (hg2 == EN_HG_PAST || hg2 == EN_HG_VERB)
+                hg = hg2;
+        } else if (is_inv_aux(L, pk2, np2)) {
+            inv_aux = true;
+            if (key_is(pk, np, "he") || key_is(pk, np, "she") || key_is(pk, np, "it"))
+                hg = EN_HG_VERB;
+        }
+    }
+    seg_id = find_sorted(k, m, seg_names, sizeof seg_names / sizeof seg_names[0]);
+    if (seg_id >= 0) {
+        int pick = pick_segmental(seg_id, fe, u, word, pk, np, nk, nn, hg, inv_aux, r, nr);
+        if (pick < 0)
+            return 0;
+        *w = r[pick];
+        return 1;
+    }
+    match_sz(r, nr, &noun, &verb);
+    if ((noun < 0 || verb < 0) &&
+        find_sorted(k, m, stress_shift_words,
+                    sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0)
+        match_stress_shift(r, nr, &noun, &verb);
+    if ((noun < 0 || verb < 0) &&
+        find_sorted(k, m, ate_words, sizeof ate_words / sizeof ate_words[0]) >= 0)
+        match_ate(r, nr, &noun, &verb);
+    if (hg == EN_HG_PAST)
+        hg = EN_HG_NOUN;
+    if (noun < 0 || verb < 0 || (hg != EN_HG_NOUN && hg != EN_HG_VERB))
         return 0;
     *w = r[hg == EN_HG_NOUN ? noun : verb];
     return 1;
