@@ -204,7 +204,7 @@ Consequently, `src/synth` and `src/seam` have zero knowledge of phonemes, langua
 | `base` | Error codes, overflow-safe arithmetic, arenas, byte buffers, threads/locks, `< 4 GiB` slots | `base.h`, `arena.h`, `thread.h`, `low32.h` |
 | `seam` | 62-column frames, 28 track stores, frame generator with flush/rider hold, mark timing | `frame.h`, `track.h`, `framegen.h`, `marks.h` |
 | `synth` | Fixed-point cascade/parallel formant synthesiser | `synth.h` |
-| `resample` | Kaiser-sinc narrowband rate converter (> 11,025 Hz) and wideband stubs | `resample.h`, `wide.h` |
+| `resample` | Kaiser-sinc rate converter (> 11,025 Hz) and 22,050 Hz wideband companion + mixer | `resample.h`, `wide.h` |
 | `pack` | `.pack` container parser, standard section layouts, `.clm` model evaluator | `pack.h`, `schema.h`, `clm.h` |
 | `units` | Unit conversions: Hz, WPM, speed percentage, sample-rate codes | `units.h` |
 | `utt` | Stretch data structures, invariant checker (`clarus_stretch_check`), typed control items | `utt.h`, `ctl.h` |
@@ -311,7 +311,7 @@ Only changes that modify `configure`'s 9 parameters (`SR`, `NF`, `RS`, gains, `O
   - 192-tap Kaiser-windowed sinc ($\beta = 8$, cutoff at 98% of input Nyquist), delayed by 96 input samples, rounding and clipping output samples to signed 16-bit integers.
   - Supports up to 2,048 distinct phase rows (covering exact ratios like `22050`, `16000`, `32000`, `44100`, `48000` Hz; non-multiple rates map to nearest of 2,048 steps), computed lazily on first use in fixed-order IEEE-754 double arithmetic with no `libm` dependency.
   - Emits $\lceil n \cdot R / 11025 \rceil$ output samples after $n$ input samples, mapping marks placed after sample $n$ to that output count. At utterance end (unless `CLARUS_CM_MORE` holds continuation), flushes 192 zero samples to drain $\lceil (M + 192) \cdot R / 11025 \rceil$ total samples and clears state.
-- **Wideband (`eciWideband`, parameter 32):** `src/resample/wide.h` defines the companion `22,050 Hz` synthesiser interface and `src/engine/out.c` includes the `CLARUS_RESAMPLE_WIDE_RATE` (`22050`) mark-mapping hook, while `src/resample/wide.c` and `clarus_resample_create(..., true)` return `CLARUS_E_NOSYS` (wideband mixer unimplemented).
+- **Wideband (`eciWideband`, parameter 32):** When enabled above `11,025 Hz`, `clarus_wide` (`src/resample/wide.c`) runs a synchronised `22,050 Hz` 8-formant companion synthesiser (doubled `B6..B8`, `F6..F8` up to `10 kHz`, 4th-order `8 kHz` low-pass filtered noise, `+6 dB` cascade boost, single-rounding resonators, `22,050 Hz` tilt filter, `1/16`-count output), and `clarus_resample` mixes `raised(first) + 14 dB * (delayed(companion) - lowpass(companion))` at `22,050 Hz` (holding `384` samples) before resampling to any target `out_rate != 22,050` with a second Kaiser-sinc pass (`tail = 192` above `22,050 Hz`, `2 * ceil(96 * 22050 / out_rate)` below).
 
 ---
 
