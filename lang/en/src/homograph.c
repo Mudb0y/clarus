@@ -80,10 +80,12 @@ static en_hg homograph_content(const uint8_t *prev, size_t np, const uint8_t *ne
 
     if (memchr(prev, '\'', np) != NULL)
         return homograph_contraction(prev, np);
-    if (nn == 0 || is_finite_verb(nk, nc) || is(next, nn, "of"))
+    if (is_finite_verb(nk, nc) || is(next, nn, "of"))
         return EN_HG_NOUN;
     if (is_plural_noun(prev, np) || in_list(prev, np, preverb))
         return EN_HG_VERB;
+    if (nn == 0)
+        return EN_HG_NOUN;
     if (nk && (nc == EN_C_PRO_OBJ || nc == EN_C_REFL || nc == EN_C_PARTICLE))
         return EN_HG_VERB;
     return EN_HG_NOUN;
