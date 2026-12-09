@@ -283,7 +283,8 @@ static int respan(clarus_buf *b, size_t *at, size_t n, size_t i, const uint8_t *
 }
 
 /* Fallback for LTS outputs lacking any vowel nucleus: re-run LTS ruleset `nucleus` on the first
-   vowel-letter run so its leading letter receives a vowel and trailing vowel letters are silent. */
+   vowel-letter run so its leading letter receives a vowel and trailing vowel letters are silent.
+   Preserves a preceding qu- glide `/w/` and restores coda `d` swallowed by `-ed` rules. */
 static int give_nucleus(const clarus_langdata *L, const uint8_t *k, size_t n, clarus_buf *b, size_t *at)
 {
     clarus_buf v = CLARUS_BUF_INIT;
@@ -293,9 +294,28 @@ static int give_nucleus(const clarus_langdata *L, const uint8_t *k, size_t n, cl
     if (set < 0 || !first_vowel_run(k, n, &a, &e)) return 0;
     rc = clarus_lts_run_at(L, set, k, n, 0, &v, at2);
     if (rc == 0 && at2[a + 1] > at2[a]) {
-        rc = respan(b, at, n, a, v.p + at2[a], at2[a + 1] - at2[a]);
+        bool restore_d = (a + 1 == e && e < n && (k[e] == 'd' || k[e] == 'D') &&
+                          at[e + 1] == at[e] && at[a + 1] > at[a] &&
+                          (b->p[at[a]] == 't' || b->p[at[a]] == 'd'));
+        bool keep_w = (a > 0 && (k[a - 1] == 'q' || k[a - 1] == 'Q') &&
+                       (k[a] == 'u' || k[a] == 'U') && at[a + 1] - at[a] == 1 &&
+                       b->p[at[a]] == 'w' && v.p[at2[a]] != 'w');
+        size_t olen = at2[a + 1] - at2[a];
+        uint8_t rep[EN_W_MAX + 4];
+        const uint8_t *r = v.p + at2[a];
+        size_t rn = olen;
+
+        if (keep_w && olen + 1 <= sizeof rep) {
+            rep[0] = 'w';
+            memcpy(rep + 1, r, olen);
+            r = rep;
+            rn = olen + 1;
+        }
+        rc = respan(b, at, n, a, r, rn);
         for (size_t i = a + 1; i < e && rc == 0; i++)
             rc = respan(b, at, n, i, NULL, 0);
+        if (rc == 0 && restore_d)
+            rc = respan(b, at, n, e, (const uint8_t *)"d", 1);
     } else if (rc == CLARUS_E_LIMIT)
         rc = 0;
     clarus_buf_free(&v);
