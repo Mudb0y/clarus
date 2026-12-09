@@ -193,7 +193,7 @@ static int spell_with_ending(clarus_front *fe, const uint8_t *s, size_t n, const
             w[k++] = '\'';
             w[k++] = 's';
         }
-        return clarus_front_emit_word(fe, w, k, 0);
+        return clarus_front_emit_word(fe, w, k, CLARUS_EW_LETTER);
     }
 }
 
@@ -245,10 +245,13 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
     return 1;
 }
 
-/* Return true if s[0..n) should be spelled letter by letter: vowelless runs, or uppercase runs
-   failing phonotactic syllable structure or lacking any consonant. */
+/* Return true if s[0..n) should be spelled letter by letter: vowelless runs, 2- to 3-letter
+   uppercase tokens absent from the lexicon, or uppercase runs failing phonotactic syllable
+   structure or lacking any consonant. */
 static bool letters_not_word(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
+    uint8_t f[160];
+    size_t k;
     bool consonant = false;
 
     if (n < 2)
@@ -257,12 +260,14 @@ static bool letters_not_word(const clarus_langdata *d, const uint8_t *s, size_t 
         return true;
     if (!all_upper(d, s, n))
         return false;
-    for (size_t i = 0; i < n; i++) {
-        uint8_t c = ab_base(d, ab_lower(d, s[i]));
-
-        if (!ab_vowel_letter(&c, 1, 0) || (c == 'y' && n > 1))
-            consonant = c != 'y' ? true : consonant;
-    }
+    if (n > sizeof f)
+        return false;
+    k = fold(d, s, n, f, sizeof f);
+    if (k <= 3 && clarus_lex_words(d) > 0 && !clarus_lex_has(d, f, k))
+        return true;
+    for (size_t i = 0; i < k; i++)
+        if (!ab_vowel_letter(f, k, i))
+            consonant = true;
     return !consonant || !caps_sayable_strict(d, s, n);
 }
 
@@ -316,16 +321,14 @@ static bool names_match(const clarus_langdata *d, const uint8_t *low, size_t n, 
    other (the dictionary the lexicon comes from writes the acronyms it knows out that way), the
    names being the lexicon's own entries of the single letters. A property of the token and the published
    lexicon, not a list of tokens. */
-static bool lexicon_spells(clarus_front *fe, const uint8_t *s, size_t n)
+static bool lex_spells_token(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
-    const clarus_langdata *d = clarus_front_data(fe);
     uint8_t low[8], got[96];
     int cnt;
 
-    if (n < 3 || n > 6 || !all_upper(d, s, n))     /* 2-letter uppercase tokens use separate letter rules */
+    if (n < 2 || n > 6 || !all_upper(d, s, n))     /* 2- to 6-letter uppercase tokens */
         return false;
-    for (size_t i = 0; i < n; i++)
-        low[i] = ab_base(d, ab_lower(d, s[i]));
+    fold(d, s, n, low, sizeof low);
     {
         clarus_buf c0 = CLARUS_BUF_INIT;
 
@@ -343,6 +346,41 @@ static bool lexicon_spells(clarus_front *fe, const uint8_t *s, size_t n)
             return true;
     }
     return false;
+}
+
+/* An all-caps neighbor word (not itself an initialism) indicating an all-caps phrase. */
+static bool upper_prose_neighbor(const clarus_langdata *d, const clarus_tok *tok)
+{
+    return tok->body >= 2 && all_upper(d, tok->s, tok->body) &&
+           !letters_not_word(d, tok->s, tok->body) && !lex_spells_token(d, tok->s, tok->body);
+}
+
+static bool lexicon_spells(clarus_front *fe, const clarus_tok *tok, const uint8_t *s, size_t n)
+{
+    const clarus_langdata *d = clarus_front_data(fe);
+
+    if (!lex_spells_token(d, s, n))
+        return false;
+    if (n == 2) {
+        uint8_t low[2];
+
+        fold(d, s, 2, low, sizeof low);
+        if (memcmp(low, "am", 2) == 0 || memcmp(low, "us", 2) == 0) {
+            clarus_tok pt, nt;
+            bool has_prev, has_next;
+
+            memset(&pt, 0, sizeof pt);
+            memset(&nt, 0, sizeof nt);
+            has_prev = clarus_front_peek(fe, -1, &pt) == 1 && pt.len == pt.body;
+            has_next = tok->len == tok->body && clarus_front_peek(fe, 1, &nt) == 1;
+            /* Keep "I AM HERE" and "JOIN US" as words while spelling standalone/mixed-case "AM" and "US". */
+            if ((memcmp(low, "am", 2) == 0 && ((has_prev && pt.body == 1 && pt.s[0] == 'I') ||
+                                               (has_next && nt.body == 1 && nt.s[0] == 'I'))) ||
+                (has_prev && upper_prose_neighbor(d, &pt)) || (has_next && upper_prose_neighbor(d, &nt)))
+                return false;
+        }
+    }
+    return true;
 }
 
 int caps_try(clarus_front *fe, const clarus_tok *tok)
@@ -386,7 +424,7 @@ int caps_try(clarus_front *fe, const clarus_tok *tok)
             if (!poss || n - en != r)
                 return 0;                                   /* letters and something else: not ours */
         }
-        if (!letters_not_word(d, s, base) && !(en == 0 && lexicon_spells(fe, s, base)))
+        if (!letters_not_word(d, s, base) && !lexicon_spells(fe, tok, s, base))
             return 0;
         rc = spell_with_ending(fe, s, base, s + base, en);
         return rc < 0 ? rc : 1;
