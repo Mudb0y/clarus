@@ -747,7 +747,8 @@ static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t wor
     size_t m = 0;
     en_wp w;
 
-    if (word >= u->nword || clarus_langdata_code(L, "w_accent", "reduced", &reduced) != 0 ||
+    if (word >= u->nword || (u->word[word].flags & CLARUS_W_LETTER) != 0 ||
+        clarus_langdata_code(L, "w_accent", "reduced", &reduced) != 0 ||
         clarus_langdata_code(L, "w_accent", "weak", &weak) != 0)
         return 0;
     if (u->word[word].accent != reduced && u->word[word].accent != weak)

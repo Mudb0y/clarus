@@ -72,7 +72,8 @@ static bool content_like(const en_pw *w)    /* accented unless a rule says other
 
 static bool accentable(const en_pw *w)      /* may take the nuclear accent */
 {
-    return content_like(w) || w->cls == EN_C_VERB || w->cls == EN_C_LIGHT || w->cls == EN_C_NEG;
+    return content_like(w) || w->cls == EN_C_VERB || w->cls == EN_C_LIGHT || w->cls == EN_C_NEG ||
+           w->cls == EN_C_WH;
 }
 
 static bool verbal_fn(int c)           /* takes the nuclear accent when nothing follows to lean on */
@@ -98,6 +99,8 @@ static void lex(en_func_lookup look, const void *ctx, en_pw *w)
     w->cls = EN_C_CONTENT;
     w->attr = 0;
     w->vowel = 0;
+    if (w->letter)
+        return;
     if (look(ctx, w->s, w->n, &c, &a, NULL)) {
         (void)look(ctx, w->s, w->n, &c, &a, &w->vowel);
         w->cls = c;
@@ -487,6 +490,13 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
          (w[a].cls == EN_C_DO && w[a + 1].cls == EN_C_PRO_SUBJ))) {
         w[a].acc = EN_ACC_WEAK;
         cand_prev = -1, cand_last = a + 1;
+    }
+    if (cand_last < 0) {
+        for (uint32_t i = a; i < b; i++)
+            if (!(w[i].emph == -1 || w[i].emph == 0))
+                cand_last = i;
+        if (cand_last < 0 && b > a)
+            cand_last = b - 1;
     }
     if (ph->nuc == EN_PN_ADDRESS || ph->nuc == EN_PN_TAG) {
         /* a tag has no nuclear accent; an adverb tag and a reporting clause none at all */

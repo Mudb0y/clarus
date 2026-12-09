@@ -203,7 +203,7 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
 {
     const clarus_langdata *d = clarus_front_data(fe);
     const uint8_t *s = tok->s;
-    size_t n = tok->body, i = 0, pieces = 0, multi = 0;
+    size_t n = tok->body, i = 0, pieces = 0;
 
     if (n < 3)
         return 0;
@@ -213,7 +213,6 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
         if (r == 0)
             return 0;
         pieces++;
-        multi += r > 1;
         i += r;
         if (i == n)
             break;
@@ -365,8 +364,12 @@ int caps_try(clarus_front *fe, const clarus_tok *tok)
 
         if (c == 'i')
             return 0;                                       /* the pronoun, which sounds as the name */
-        if (c == 'a' && (!ab_is_upper(d, s[0]) || ((tok->flags & CLARUS_TK_FIRST) != 0 && tok->len == tok->body)))
-            return 0;                                       /* the article */
+        if (c == 'a') {
+            clarus_tok nt;
+            if (!ab_is_upper(d, s[0]) ||
+                ((tok->flags & CLARUS_TK_FIRST) != 0 && tok->len == tok->body && clarus_front_peek(fe, 1, &nt) == 1))
+                return 0;                                   /* the article */
+        }
         return (rc = ab_say_letter(fe, s[0])) < 0 ? rc : 1;
     }
     /* a word of letters, a plural of letters (KDOs), the possessive of one (the KDO's) */

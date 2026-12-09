@@ -93,6 +93,7 @@ typedef struct en_pw {                  /* one word */
     int8_t   emph;                      /* an emphasis annotation before it: -1 (`00) to 4, or
                                            EN_EMPH_NONE                                            */
     uint8_t  shape;                     /* an accent-shape annotation's letter (h l s r f d), or 0 */
+    uint8_t  letter;                    /* spelled letter (CLARUS_W_LETTER), not a function word   */
     /* out */
     uint8_t  cls;                       /* en_class, as the rules settled it                       */
     uint16_t attr;                      /* EN_A_* from the table                                   */

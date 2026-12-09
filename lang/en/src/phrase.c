@@ -235,6 +235,7 @@ static int gather(clarus_front *fe, clarus_stretch *u, en_pw **wp, en_pp **pp)
         w[i].s = s, w[i].n = (uint32_t)n, w[i].cap = cap;
         w[i].emph = emphasis_of(u, i);
         w[i].shape = sh >= 'A' && sh <= 'Z' ? (uint8_t)(sh + 32) : sh;
+        w[i].letter = (u->word[i].flags & CLARUS_W_LETTER) != 0;
     }
     for (uint32_t k = 0; k < u->nphrase; k++) {
         const clarus_phrase *ph = &u->phrase[k];
