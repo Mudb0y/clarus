@@ -36,6 +36,58 @@ static bool name_ok(const char *name)
     return true;
 }
 
+#ifndef CLARUS_HOST_TOOL
+extern const clarus_pk_bundle clarus_pack_bundle;
+#endif
+
+static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *bytes, size_t n)
+{
+#ifdef CLARUS_HOST_TOOL
+    (void)p;
+    (void)h;
+    (void)bytes;
+    (void)n;
+    return CLARUS_E_DATA;
+#else
+    const clarus_pk_dirent *dir;
+    const clarus_pk_chunk *ch;
+    uint32_t cid;
+
+    if ((size_t)h->total_size != n || (n & 7u) != 0)
+        return CLARUS_E_DATA;
+    if (h->reserved[1] != 0 || h->reserved[2] != 0)
+        return CLARUS_E_DATA;
+    if (h->nsection > (n - sizeof *h) / sizeof *dir)
+        return CLARUS_E_DATA;
+    if (sizeof *h + (size_t)h->nsection * sizeof *dir != n)
+        return CLARUS_E_DATA;
+    cid = h->reserved[0];
+    if (cid >= clarus_pack_bundle.nchunk || clarus_pack_bundle.chunk == NULL)
+        return CLARUS_E_DATA;
+    ch = &clarus_pack_bundle.chunk[cid];
+    if (ch->comp_size != 0 || ch->data == NULL || (ch->raw_size & 7u) != 0)
+        return CLARUS_E_DATA;
+
+    dir = (const clarus_pk_dirent *)((const uint8_t *)bytes + sizeof *h);
+    for (uint32_t i = 0; i < h->nsection; i++) {
+        const clarus_pk_dirent *d = &dir[i];
+
+        if (!name_ok(d->name))
+            return CLARUS_E_DATA;
+        if (i > 0 && strcmp(dir[i - 1].name, d->name) >= 0)
+            return CLARUS_E_DATA;
+        if ((d->offset & 7u) != 0 || d->offset > ch->raw_size || d->size > ch->raw_size - d->offset)
+            return CLARUS_E_DATA;
+    }
+
+    p->base = ch->data;
+    p->size = ch->raw_size;
+    p->dir = dir;
+    p->nsection = h->nsection;
+    return CLARUS_OK;
+#endif
+}
+
 int clarus_pack_open(clarus_pack *p, const void *bytes, size_t n)
 {
     const clarus_pk_header *h = bytes;
@@ -49,7 +101,11 @@ int clarus_pack_open(clarus_pack *p, const void *bytes, size_t n)
         return CLARUS_E_ARG;
     if (n < sizeof *h)
         return CLARUS_E_DATA;
-    if (memcmp(h->magic, CLARUS_PACK_MAGIC, 4) != 0 || h->format != CLARUS_PACK_FORMAT)
+    if (memcmp(h->magic, CLARUS_PACK_MAGIC, 4) != 0)
+        return CLARUS_E_DATA;
+    if (h->format == CLARUS_PACK_FORMAT_POOL)
+        return open_pooled(p, h, bytes, n);
+    if (h->format != CLARUS_PACK_FORMAT)
         return CLARUS_E_DATA;
     /* A pack is whole words: the compiler pads it to a multiple of 8. */
     if ((size_t)h->total_size != n || (n & 7u) != 0)
@@ -112,6 +168,8 @@ int clarus_pack_verify(const clarus_pack *p)
 
     if (p == NULL || p->base == NULL || p->size < sizeof *h)
         return CLARUS_E_ARG;
+    if ((const uint8_t *)p->dir != p->base + sizeof *h)
+        return CLARUS_E_DATA;
     h = (const clarus_pk_header *)p->base;
     if (clarus_pack_hash(p->base + sizeof *h, p->size - sizeof *h, CLARUS_FNV_SEED) != h->content_hash)
         return CLARUS_E_DATA;

@@ -190,4 +190,10 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
 /* --eval MODEL: answers the queries on standard input, a line each, on standard output. */
 int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);
 
+/* ---- dc_bundle.c ----------------------------------------------------------------------------- */
+
+/* --bundle -o OUT.c [TAG=PACK.pack ...]: deduplicates identical sections across packs into one
+   shared embedded pool and emits clarus_pack_<TAG> stubs plus clarus_pack_bundle. 0 or -1. */
+int dc_bundle(const char *out_path, char *const *spec, int nspec);
+
 #endif /* CLARUS_DATAC_INT_H */

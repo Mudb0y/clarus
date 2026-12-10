@@ -89,9 +89,11 @@ endif
 # A language's module.mk states build facts about it; today one: LANG_SHARED_<tag>, the
 # directories under lang/ whose src/ it shares with other languages.
 -include $(foreach l,$(LANGS),lang/$(l)/module.mk)
+PACK_NONEMPTY := $(foreach l,$(LANGS),$(if $(wildcard lang/$(l)/data/*.tsv lang/$(l)/data/*.clm lang/$(l)/data/*.dict),$(l)))
+PACK_EMPTY    := $(filter-out $(PACK_NONEMPTY),$(LANGS))
 lang_dirs = $(sort $(1) $(foreach l,$(1),$(LANG_SHARED_$(l))))
 lang_objs = $(patsubst %.c,$(B)/obj/%.o,$(foreach l,$(call lang_dirs,$(1)),$(wildcard lang/$(l)/src/*.c))) \
-            $(foreach l,$(1),$(B)/obj/gen/pack_$(l).o)
+            $(foreach l,$(filter $(PACK_EMPTY),$(1)),$(B)/obj/gen/pack_$(l).o)
 
 # A language's own sources include the headers of the directories it shares by bare name
 # (#include "en.h"), so each lang/<tag>/src object is compiled with -Ilang/<d>/src for every <d>
@@ -115,7 +117,7 @@ GENTAB_OBJS := $(patsubst tools/gen/%.c,$(B)/obj/gen/%.o,$(wildcard tools/gen/ge
 .SECONDARY: $(GENTAB_SRCS)
 
 COMMON_OBJS := $(COMMON_SRCS:%.c=$(B)/obj/%.o) $(GENTAB_OBJS)
-CORE_OBJS := $(COMMON_OBJS) $(call lang_objs,$(LANGS)) $(B)/obj/gen/lang_registry.o
+CORE_OBJS := $(COMMON_OBJS) $(call lang_objs,$(LANGS)) $(B)/obj/gen/packs_bundle.o $(B)/obj/gen/lang_registry.o
 DEV_OBJS  := $(DEV_SRCS:%.c=$(B)/obj/%.o)
 ECI_OBJS  := $(ECI_SRCS:%.c=$(B)/obj/%.o)
 
@@ -206,17 +208,23 @@ $(eval $(call OBJLIST_RULE,core,CORE_OBJS))
 $(eval $(call OBJLIST_RULE,dev,DEV_OBJS))
 
 # A language's pack: compiled from its data files by clarus-datac, or empty while it has none.
+# Non-empty packs are compiled in parallel to .pack files and bundled into one deduplicated pool.
 define PACK_RULE
 DATA_$(1) := $$(sort $$(wildcard lang/$(1)/data/*.tsv lang/$(1)/data/*.clm lang/$(1)/data/*.dict))
 ifeq ($$(DATA_$(1)),)
 $$(B)/gen/pack_$(1).c: tools/dev/gen-empty-pack.sh | $$(B)/gen
 	@tools/dev/gen-empty-pack.sh $(1) > $$@
 else
-$$(B)/gen/pack_$(1).c: $$(DATA_$(1)) $$(DATAC) | $$(B)/gen
-	$$(DATAC) --embed clarus_pack_$(1) -o $$@ $$(DATA_$(1))
+$$(B)/gen/pack_$(1).pack: $$(DATA_$(1)) $$(DATAC) | $$(B)/gen
+	$$(DATAC) -o $$@ $$(DATA_$(1))
 endif
 endef
 $(foreach l,$(LANGS),$(eval $(call PACK_RULE,$(l))))
+
+.SECONDARY: $(foreach l,$(PACK_NONEMPTY),$(B)/gen/pack_$(l).pack) $(B)/gen/packs_bundle.c
+
+$(B)/gen/packs_bundle.c: $(foreach l,$(PACK_NONEMPTY),$(B)/gen/pack_$(l).pack) $(B)/gen/lang_registry.c $(DATAC) | $(B)/gen
+	$(DATAC) --bundle -o $@ $(foreach l,$(PACK_NONEMPTY),$(l)=$(B)/gen/pack_$(l).pack)
 
 # ---- libraries ---------------------------------------------------------------------------------
 

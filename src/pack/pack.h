@@ -45,9 +45,21 @@
 
 #include "base/base.h"
 
-#define CLARUS_PACK_MAGIC   "CLPK"
-#define CLARUS_PACK_FORMAT  1u
-#define CLARUS_PACK_NAME_N  24
+#define CLARUS_PACK_MAGIC       "CLPK"
+#define CLARUS_PACK_FORMAT      1u
+#define CLARUS_PACK_FORMAT_POOL 0x504C4332u
+#define CLARUS_PACK_NAME_N      24
+
+typedef struct clarus_pk_chunk {
+    const uint8_t *data;            /* uncompressed pool (comp_size == 0) or compressed stream */
+    uint32_t       comp_size;       /* compressed byte length; 0 means stored uncompressed     */
+    uint32_t       raw_size;        /* uncompressed pool byte length (multiple of 8)           */
+} clarus_pk_chunk;
+
+typedef struct clarus_pk_bundle {
+    uint32_t               nchunk;
+    const clarus_pk_chunk *chunk;
+} clarus_pk_bundle;
 
 typedef struct clarus_pk_header {
     char     magic[4];              /* "CLPK"                                      */
