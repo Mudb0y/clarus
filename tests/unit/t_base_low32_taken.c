@@ -208,11 +208,16 @@ int main(void)
 
 #else
 
-/* A 32-bit build has no pool to crowd: every address it has fits. */
+/* A 32-bit build has no pool to crowd: every address it has fits. A 64-bit Apple process has
+   nothing below 4 GiB to crowd (__PAGEZERO; t_base_low32.c), and the pool answers NULL. */
 int main(void)
 {
     void *slot = clarus_low32_get();
+#if defined(__APPLE__) && UINTPTR_MAX > 0xFFFFFFFFu
+    CHECK(slot == NULL);
+#else
     CHECK(slot != NULL);
+#endif
     clarus_low32_put(slot);
     return clarus_test_end();
 }

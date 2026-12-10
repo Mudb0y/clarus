@@ -32,7 +32,7 @@ sc_row() {
     awk -v names="$SC_NAMES" -v sets="$*" 'BEGIN {
         n = split(names, nm, " "); m = split(sets, s, " ")
         for (i = 1; i <= m; i++) { eq = index(s[i], "="); v[substr(s[i], 1, eq - 1)] = substr(s[i], eq + 1) }
-        for (i = 1; i <= n; i++) printf "%s%s", (nm[i] in v) ? v[nm[i]] : "0", i < n ? "\t" : "\n"
+        for (i = 1; i <= n; i++) printf "%s%s", ((nm[i] in v) ? v[nm[i]] : "0"), (i < n ? "\t" : "\n")
     }'
 }
 

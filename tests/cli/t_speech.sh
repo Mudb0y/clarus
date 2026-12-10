@@ -80,6 +80,6 @@ expect_status 1 "$CLARUS" -L 0x00ff0000 -o "$T/x.wav" hello
 
 # -l: eight presets, each with a name and the eight numbers
 "$CLARUS" -l > "$T/voices" || fail "-l"
-[ "$(wc -l < "$T/voices")" = 9 ] || fail "-l does not print a header and eight voices"
+[ "$(wc -l < "$T/voices")" -eq 9 ] || fail "-l does not print a header and eight voices"
 awk -F'\t' 'NR > 1 && (NF != 10 || $1 != NR - 1 || $2 == "") { exit 1 }' "$T/voices" || fail "-l: a line is not voice, name, eight numbers"
 echo ok

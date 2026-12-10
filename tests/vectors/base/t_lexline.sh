@@ -47,8 +47,8 @@ expect() {  # expect accept|refuse NAME [TEXT [TEXT]]: run the check on the tree
         refuse) if [ $rc -eq 0 ]; then echo "FAIL $2: accepted"; fails=$((fails + 1)); return; fi
                 for text in "keyed by the target of a specification example (xx)" "${3:-}" "${4:-}"; do
                     [ -n "$text" ] || continue
-                    printf '%s' "$out" | grep -q -F -- "$text" && continue
-                    echo "FAIL $2: refused, but not for the reason expected ('$text'):"; echo "$out" | sed 's/^/    /'
+                    printf '%s' "$out" | LC_ALL=C grep -a -q -F -- "$text" && continue
+                    echo "FAIL $2: refused, but not for the reason expected ('$text'):"; echo "$out" | LC_ALL=C sed 's/^/    /'
                     fails=$((fails + 1)); return
                 done ;;
     esac

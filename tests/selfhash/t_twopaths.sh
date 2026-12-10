@@ -3,7 +3,13 @@
 # samples and events via both the public library driver (`clarus-events`) and the standalone stage
 # driver (`clarus-stage --session FILE -o EVENTS -w WAVE`). Any differing session fails and displays the
 # first mismatched line.
+#
+# On a 64-bit Apple host the library sends no phoneme records and no named marks (base/low32.h:
+# nothing below 4 GiB there), while the stage driver, which lends no memory, writes them: there
+# the library's events are held to the driver's with those lines taken out, and must hold none.
 B=${1:?usage: t_twopaths.sh BUILD_DIR}
+nolow=
+[ "$(uname -s)" = Darwin ] && nolow=1
 lib=$B/clarus-events
 drv=$B/tools/clarus-stage
 if [ ! -x "$lib" ]; then
@@ -44,6 +50,10 @@ for f in tests/corpus/*.cls; do
         cmp -s "$w" "$o" || { echo "t_twopaths: $name: the samples differ (${w##*/})" >&2; fail=1; }
     done
     rm -f "$tmp"/a*.wav "$tmp"/b*.wav
+    if [ -n "$nolow" ]; then
+        awk -F'\t' '$2 != "phoneme" && $2 != "string" && $2 != "audio"' "$tmp/b.ev" > "$tmp/b.nolow"
+        mv "$tmp/b.nolow" "$tmp/b.ev"
+    fi
     if ! cmp -s "$tmp/a.ev" "$tmp/b.ev"; then
         echo "t_twopaths: $name: the events differ; first line:" >&2
         diff "$tmp/a.ev" "$tmp/b.ev" | head -n 4 >&2

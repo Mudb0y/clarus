@@ -48,7 +48,7 @@ for dir in lang/*/; do
                 whole = ""; k = 0
                 for (i = 1; i <= n; i++) if (w[i] != "") { print w[i]; whole = whole (k++ ? " " : "") w[i] }
                 if (k > 1) print whole
-            }' "$c" | fold | bare | sed -e '/^$/d' >> "$tmp.words"
+            }' "$c" | fold | bare | LC_ALL=C sed -e '/^$/d' >> "$tmp.words"
     done
     [ -s "$tmp.words" ] || continue
     LC_ALL=C sort -u -o "$tmp.words" "$tmp.words"
@@ -65,13 +65,13 @@ for dir in lang/*/; do
         LC_ALL=C awk -F'\t' '/^#/ || NF < 2 { next } { print $1 }' "$d" |
             LC_ALL=C sed -e 's/[[:space:]][[:space:]]*/ /g' | fold | bare > "$tmp.k"
         LC_ALL=C awk -F'\t' -v d="$d" '/^#/ || NF < 2 { next } { print d ":" NR }' "$d" > "$tmp.at"
-        paste "$tmp.k" "$tmp.at" | LC_ALL=C awk -F'\t' '$1 != ""' >> "$tmp.keys"
+        LC_ALL=C paste "$tmp.k" "$tmp.at" | LC_ALL=C awk -F'\t' '$1 != ""' >> "$tmp.keys"
     done
     [ -s "$tmp.keys" ] || continue
     hits=$(LC_ALL=C sort "$tmp.keys" | LC_ALL=C join -t "$(printf '\t')" - "$tmp.words" | head -n 20)
     if [ -n "$hits" ]; then
         echo "check-lexline: hand-written entries keyed by the target of a specification example ($tag):" >&2
-        echo "$hits" | sed 's/^/    /' >&2
+        echo "$hits" | LC_ALL=C sed 's/^/    /' >&2
         fail=1
     fi
 done

@@ -3,6 +3,10 @@
  * base/thread.h. On Windows this file compiles to nothing and port/win32 supplies the functions
  * over the Win32 primitives.
  */
+
+/* pthread_cond_timedwait_relative_np is Apple's own, hidden under _POSIX_C_SOURCE alone. */
+#define _DARWIN_C_SOURCE 1
+
 #include "base/thread.h"
 
 #if !defined(_WIN32)
@@ -39,8 +43,14 @@ int clarus_cond_init(clarus_cond *c)
 {
     pthread_condattr_t at;
     if (pthread_condattr_init(&at) != 0) return CLARUS_E_NOMEM;
+#if defined(__APPLE__)
+    /* Apple's threads have no clock attribute; timed waits there are relative (below), which
+       is what a monotonic clock gives. */
+    int rc = pthread_cond_init(&c->c, &at);
+#else
     int rc = pthread_condattr_setclock(&at, CLOCK_MONOTONIC);
     if (rc == 0) rc = pthread_cond_init(&c->c, &at);
+#endif
     pthread_condattr_destroy(&at);
     return rc == 0 ? CLARUS_OK : CLARUS_E_NOMEM;
 }
@@ -52,6 +62,12 @@ void clarus_cond_broadcast(clarus_cond *c)           { pthread_cond_broadcast(&c
 
 bool clarus_cond_wait_ms(clarus_cond *c, clarus_mutex *m, int ms)
 {
+#if defined(__APPLE__)
+    /* A relative wait, measured by the system on a clock the wall clock does not move. */
+    struct timespec rel = { 0, 0 };
+    if (ms > 0) { rel.tv_sec = ms / 1000; rel.tv_nsec = (long)(ms % 1000) * 1000000L; }
+    return pthread_cond_timedwait_relative_np(&c->c, &m->m, &rel) != ETIMEDOUT;
+#else
     struct timespec until;
     if (clock_gettime(CLOCK_MONOTONIC, &until) != 0) return false;
     if (ms > 0) {
@@ -62,6 +78,7 @@ bool clarus_cond_wait_ms(clarus_cond *c, clarus_mutex *m, int ms)
     /* With the time already past (ms <= 0) this gives the mutex up, takes it again and reports
        the timeout, which is what the contract says of a wait of no length. */
     return pthread_cond_timedwait(&c->c, &m->m, &until) != ETIMEDOUT;
+#endif
 }
 
 /* ---- threads ----------------------------------------------------------------------------------- */

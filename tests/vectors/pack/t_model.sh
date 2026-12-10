@@ -43,7 +43,8 @@ local len int
 local prev cat phoneme
 pause len int
 EOF
-sed '2a local newfeat int' "$T/schema-a.txt" > "$T/schema-added-before.txt"
+sed '2a\
+local newfeat int' "$T/schema-a.txt" > "$T/schema-added-before.txt"
 { sed 's/^local pos cat pos$/local place cat place/' "$T/schema-a.txt"; echo 'local extra cat bool'; } > "$T/schema-added-after.txt"
 grep -v '^local dur int$' "$T/schema-a.txt" > "$T/schema-removed.txt"
 sed 's/^local dur int$/local dur cat stress/' "$T/schema-a.txt" > "$T/schema-kind.txt"
@@ -196,7 +197,8 @@ bad "a category numbered otherwise than the codes number it" "category 'statemen
 bad "a member that is no symbol of its vocabulary" "m.clm:$(ln '^set vowels'): 'ii' is neither a symbol of vocabulary 'snd' nor a number" 's/^set vowels snd a i$/set vowels snd a ii/'
 bad "a check of an output that is not defined" "'check' is followed by an output defined above" 's/^check lead ph=a /check leed ph=a /'
 bad "a vocabulary the engine lacks" "m.clm:$(ln '^vocab st '): 'stresses' is not a vocabulary of the engine's feature lists" 's/^vocab st stress /vocab st stresses /'
-bad "a statement that is none" "'frobnicate' does not begin a statement of a model" '$a frobnicate x'
+bad "a statement that is none" "'frobnicate' does not begin a statement of a model" '$a\
+frobnicate x'
 copy; rm "$d/phones.tsv" "$d/phones-features.tsv" "$d/mouth.tsv"
 refuse "a vocabulary of sounds with no inventory" "a vocabulary of sounds is held to the inventory, and no file of kind inventory was given"
 
@@ -221,7 +223,7 @@ bad "a vocabulary of phonemes that lacks one" "m.clm:$(ln '^vocab phn'): vocabul
 bad "a table with no row for a member of its key" "m.clm:$(ln '^table bykind'): table 'bykind' has no row for 'yes-no' of vocabulary 'ptype'" '/^    row yes-no 9$/d'
 bad "a table with no row for a member of its first key" "table 'grid' has no row for 'secondary' of vocabulary 'st'" '/^    row secondary 5 6$/d'
 bad "a table with no column for a member of its second key" "table 'grid' has no column for 'yes-no' of vocabulary 'ptype'" 's/^    cols statement yes-no$/    cols statement/;s/^    row none 1 2$/    row none 1/;s/^    row primary 3 4$/    row primary 3/;s/^    row secondary 5 6$/    row secondary 5/'
-bad "a block with no end" "the block that begins here has no 'end'" '/^tree bias local int$/,/^end$/{/^end$/d}'
+bad "a block with no end" "the block that begins here has no 'end'" '/^tree bias local int$/,/^end$/{/^end$/d;}'
 bad "a table with no row" "table 'speed' has no row" '/^    row [01] [0-9]*$/d'
 bad "a form with no step" "form 'scale' has no step" '/^    lookup speed/d;/^    scale \$0 100$/d'
 
@@ -269,7 +271,8 @@ bad "a check line where the form has no value" "check: form 'scale' gives no val
 bad "a check line where the table has no answer" "check: 'bykind' has no answer for these features" 's/^check bykind kind=yes-no -> 9 @1$/check bykind kind=5 -> 9/'
 bad "a check line with a feature the model does not use" "feature 'durr' of set 'local' is not one the model uses" 's/^check lead ph=a dur=49 /check lead ph=a durr=49 /'
 bad "a check line with a value that is none" "'zz' is not a value of feature 'ph'" 's/^check lead ph=a dur=49 /check lead ph=zz dur=49 /'
-bad "a check line of a table no feature keys" "table 'speed' is not keyed by features" '$a check speed -> 100'
+bad "a check line of a table no feature keys" "table 'speed' is not keyed by features" '$a\
+check speed -> 100'
 
 # ---- a measured model says how much of a model it is --------------------------------------------------
 M=$T/m/lang/enus/data

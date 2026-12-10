@@ -14,7 +14,7 @@ Where this document and a header disagree on an exact C signature, the header (`
 2. **Modular multi-stage pipeline.** Every representation boundary between input filtering and PCM output is explicitly typed, observable, and injectable through taps and force hooks (`src/engine/trace.h`), allowing stage-by-stage inspection and isolation with developer tools (`clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`, `clarus-targets`).
 3. **Deterministic fixed-point synthesis.** Downstream of parameter target generation, the track store, frame generator, and formant synthesiser run entirely in exact integer arithmetic with no floating-point operations per frame or sample.
 4. **Data-driven multilingual support.** One runtime engine serves all 15 supported languages (`enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `plpl`, `jajp`, `fifi`, `ptbr`, `kokr`, `zhcn`, `zhtw`). Language-specific code and compiled data live strictly inside `lang/<tag>/` and `lang/<family>/src/`.
-5. **Small, portable C11 runtime.** Pure C11 with standard C/math/threading libraries (`libc`, `libm`, POSIX threads on Unix or Win32 primitives under `port/win32/`). No Python or external scripting runtime is required to build or run the engine.
+5. **Small, portable C11 runtime.** Pure C11 with standard C/math/threading libraries (`libc`, `libm`, POSIX threads on Linux and macOS or Win32 primitives under `port/win32/`). No Python or external scripting runtime is required to build or run the engine.
 6. **Library robustness.** Bounded execution on hostile or malformed byte streams (`CLARUS_E_LIMIT` and per-unit error isolation), zero per-frame or per-sample heap allocation, safe concurrent independent instances, and safe host exit or `dlclose` while instances exist.
 
 ### Non-goals
@@ -76,7 +76,7 @@ Each stage maps cleanly from its input level to its output level without reading
 
 ```text
 Makefile                    GNU Make non-recursive build orchestration
-flake.nix                   Nix devShell & cross-build environment (Linux / MinGW)
+flake.nix                   Nix devShell & cross-build environment (Linux / macOS / MinGW)
 LICENSE  NOTICE             MIT license and third-party dataset/literature notices
 mk/
   layers.txt                Compile-time module include DAG enforced by check-layers.sh
@@ -127,6 +127,7 @@ tests/
   vectors/<module>/         Specification and regression vector files and runner scripts
 port/
   win32/                    Win32 threads, `<4 GiB` allocator, DLL exports/resources, Wine runners
+  darwin/                   macOS dylib load hook (RTLD_NODELETE in place of -z nodelete)
 packaging/                  Distribution scripts (`win-dist.sh`) and notice bundling
 docs/                       Architecture, formats, levels, notation, Speech Dispatcher, CLI/API docs
 ```
@@ -507,7 +508,7 @@ Target point timestamps use `clarus_feat_anchors` (`src/model/feat.c`), reaching
 3. Only one thread/call owns a message buffer at a time; mutating API calls on an active instance from inside its callback or from a second thread fail immediately (`false` / `-1` / error return) via a non-blocking atomic `in_call` flag. Four non-blocking getters (`eciGetParam`, etc.) read synchronized fields under a lightweight mutex (`get_lock`).
 4. `eciStop` wakes and cancels active synthesis within one frame or one analysis word and leaves the instance clean.
 5. Callback return `ECI_DATA_NOT_PROCESSED` (`0`) retains the current message intact and re-offers it after `ECI_REOFFER_MS` (`30 ms`); `ECI_DATA_ABORT` (`2`) aborts playback.
-6. Callback pointers (`ECIMouthData`, audio/phoneme pointers) passed alongside `lParam` reside in process-wide `clarus_low32` allocations below 4 GiB so 32-bit `long`/truncated callback parameters remain safe even on 64-bit targets.
+6. Callback pointers (`ECIMouthData`, audio/phoneme pointers) passed alongside `lParam` reside in process-wide `clarus_low32` allocations below 4 GiB so 32-bit `long`/truncated callback parameters remain safe even on 64-bit targets. On 64-bit macOS no such memory exists (`__PAGEZERO` covers it), the pool answers NULL at once, and those three messages are not sent.
 
 ### 12.2 Ownership split
 

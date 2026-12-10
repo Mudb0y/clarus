@@ -132,6 +132,8 @@ static const char *attr_text(const clarus_stretch *s, uint32_t y, int kind)
 
 static void part1(void)
 {
+    /* One pair for every case below: clang at -O0 gives each block its own, past the frame budget. */
+    clarus_pitch_law_target t[16], o[16];
     clarus_arena *a;
     clarus_stretch *s;
 
@@ -243,8 +245,6 @@ static void part1(void)
     /* The low that may be missing: a later accent that begins with its stressed vowel straight
        after the accent before it. */
     {
-        clarus_pitch_law_target t[16];
-
         s = plan(a, "'kas:3 'a.ta:3 'sa:5", 0);
         CHECK_EQ(clarus_pitch_law_targets(&L, s, 1, t, 16), 3);           /* l? hsame pls? */
         CHECK(t[0].kind == CLARUS_LAW_L && t[0].optional);
@@ -263,8 +263,6 @@ static void part1(void)
     CHECK_STR(attr_text(s, 3, CLARUS_LAW_END), "2 0 0 0 0");
     CHECK_STR(attr_text(s, 4, CLARUS_LAW_END), "3 0 0 0 0");
     {
-        clarus_pitch_law_target t[16];
-
         CHECK_EQ(clarus_pitch_law_targets(&L, s, 1, t, 16), 1);
         CHECK_EQ(t[0].attr[7], 3);              /* three syllables after the main stress */
         CHECK_EQ(t[0].attr[8], 0);              /* none before it in its word */
@@ -278,7 +276,6 @@ static void part1(void)
        count of all the targets and dropped for one fewer; any other count says nothing. The end
        becomes as many targets as the count, each with the count and its rank. */
     {
-        clarus_pitch_law_target t[16], o[16];
         uint32_t all = (1u << CLARUS_LAW_KINDS) - 1, some = 1u << CLARUS_LAW_L | 1u << CLARUS_LAW_HSAME;
 
         s = plan(a, "'kas:3 'a.ta:3 'sa:5", 0);

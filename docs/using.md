@@ -4,7 +4,7 @@ This file explains how to build Clarus, run the `clarus` and `clarus-events` com
 
 ## Building
 
-Clarus builds with a standard C11 toolchain (`gcc` / `cc`, GNU `make`) or inside the Nix development shell (`flake.nix`). From the top of a checkout:
+Clarus builds with a standard C11 toolchain (`gcc` / `cc`, GNU `make`) on Linux, with the Xcode command-line tools on macOS, or inside the Nix development shell (`flake.nix`). From the top of a checkout:
 
 ```sh
 make                                          # build libeci.so.1, clarus, clarus-events, and tools into build/release/
@@ -18,6 +18,15 @@ Or prefix commands with `nix develop -c` (for example `nix develop -c make WERRO
 `CONFIG` selects `release` (default, `-O2`), `debug` (`-O0 -g`), `asan` (AddressSanitizer and UndefinedBehaviorSanitizer), `tsan` (ThreadSanitizer), or `cov` (`--coverage`). Each configuration has its own directory under `build/`. The build discovers source files, language modules, tests, and data files automatically; run `make help` to list all targets and build variables (`LANGS`, `STRICT`, `VARIANT`, `TARGET`, `WERROR`).
 
 The library artifacts are `build/<config>/libeci.so.1` (with `libeci.so` and `eci.so` symlinks) and `build/<config>/libclarus.a`. The CLI binaries `clarus` and `clarus-events` live in `build/<config>/` and locate `libeci.so.1` next to themselves via `$ORIGIN` rpath.
+
+### macOS
+
+On a Darwin host the Makefile reads `mk/host-darwin.mk` (set `HOST_OS=Linux` to see the ELF build instead, for example with `make -n`). The differences from Linux:
+
+- The library is `build/<config>/libeci.1.dylib`, install name `@rpath/libeci.1.dylib`, with a `libeci.dylib` symlink for `-leci`. It exports exactly the 72 names, through an exported-symbols list generated from `src/eci/exports.txt`. Programs find it through an `@loader_path` rpath.
+- ld64 has no `-z nodelete`, so `port/darwin/nodelete_darwin.c` reopens the library with `RTLD_NODELETE` when it loads: a host's `dlclose` never unmaps code a worker thread is running.
+- A 64-bit Apple process reserves its bottom 4 GiB (`__PAGEZERO`), and on arm64 the kernel refuses to run a program linked with less. The callback's `int` parameter cannot address anything there, so `eciPhonemeIndexReply`, `eciStringIndexReply` and `eciAudioIndexReply` are never sent; `eciIndexReply`, the samples and every other message are as on Linux. The tests expect this (`CLARUS_NO_LOW32` in `tests/api/api.h`, `no_low32` in `tests/cli/lib.sh`), and `tests/selfhash/` checks event hashes through `clarus-stage`, which does not need that memory.
+- Speech Dispatcher is Linux-only; `make check` skips its tests.
 
 ## The clarus command
 
@@ -60,7 +69,7 @@ Both `clarus` and `clarus-events` accept UTF-8 input on the command line and con
 
 ## The library
 
-`libeci.so.1` exports the 72 symbols of the ECI interface (`src/eci/exports.txt`), declared in [include/eci.h](../include/eci.h). Link callers with `-leci` and provide `-L` plus an rpath or `LD_LIBRARY_PATH`.
+`libeci.so.1` exports the 72 symbols of the ECI interface (`src/eci/exports.txt`), declared in [include/eci.h](../include/eci.h). Link callers with `-leci` and provide `-L` plus an rpath or `LD_LIBRARY_PATH` (on macOS the library is `libeci.1.dylib`; see [macOS](#macos)).
 
 A minimal program, [docs/examples/hello.c](examples/hello.c), speaks a sentence and writes raw 16-bit signed PCM samples to standard output:
 
@@ -102,7 +111,7 @@ gcc -Iinclude docs/examples/hello.c -o hello -Lbuild/release -leci -Wl,-rpath,$P
 ./hello | play -t raw -r 11025 -e signed -b 16 -c 1 -
 ```
 
-The default sample rate is `11025` Hz. The standard call sequence is `eciNew` (or `eciNewEx`), `eciRegisterCallback`, `eciSetOutputBuffer`, `eciAddText` / `eciInsertIndex`, `eciSynthesize`, `eciSynchronize`, and `eciDelete`. The callback receives `eciWaveformBuffer` whenever samples are ready, as well as `eciIndexReply`, `eciPhonemeIndexReply`, `eciStringIndexReply`, and `eciAudioIndexReply` events as enabled.
+The default sample rate is `11025` Hz. The standard call sequence is `eciNew` (or `eciNewEx`), `eciRegisterCallback`, `eciSetOutputBuffer`, `eciAddText` / `eciInsertIndex`, `eciSynthesize`, `eciSynchronize`, and `eciDelete`. The callback receives `eciWaveformBuffer` whenever samples are ready, as well as `eciIndexReply`, `eciPhonemeIndexReply`, `eciStringIndexReply`, and `eciAudioIndexReply` events as enabled (the last three not on 64-bit macOS; see [macOS](#macos)).
 
 ## Annotations
 

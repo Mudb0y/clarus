@@ -53,7 +53,16 @@ int main(void)
     CHECK_EQ(clarus_low32_mapped(), 0);
 
     uint8_t *slot = clarus_low32_get();
-    CHECK(slot != NULL);        /* the platforms we build for do have memory below 4 GiB */
+#if defined(__APPLE__) && UINTPTR_MAX > 0xFFFFFFFFu
+    /* A 64-bit Apple process has its bottom 4 GiB reserved (__PAGEZERO), and on arm64 the kernel
+       will not run one linked otherwise: there is no memory down there, and the pool says so at
+       once and every time, having mapped nothing. */
+    CHECK(slot == NULL);
+    for (int i = 0; i < 1000; i++) CHECK(clarus_low32_get() == NULL);
+    CHECK_EQ(clarus_low32_mapped(), 0);
+    return clarus_test_end();
+#endif
+    CHECK(slot != NULL);        /* the other platforms we build for do have memory below 4 GiB */
     if (slot == NULL) return clarus_test_end();
 
     /* The address fits in 32 bits, to the slot's last byte, and is recovered from the

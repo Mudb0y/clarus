@@ -157,7 +157,7 @@ want "what a test is run with" 0 "PASS  $work/sees"
 # Many at once: each is counted once, in the order given, and one failure fails the run.
 run -- pass skip-stub fail pass skip-installed
 want "five tests" 1 "2 passed, 2 skipped, 1 failed" "failed: $work/fail"
-order=$(printf '%s\n' "$out" | sed -n 's/^\(PASS\|SKIP\|FAIL\)  .*/\1/p' | tr '\n' ' ')
+order=$(printf '%s\n' "$out" | sed -n -E 's/^(PASS|SKIP|FAIL)  .*/\1/p' | tr '\n' ' ')
 [ "$order" = "PASS SKIP FAIL PASS SKIP " ] || bad "five tests: reported in the order '$order'"
 run -- pass skip-stub pass
 want "three tests, none failing" 0 "2 passed, 1 skipped, 0 failed"
