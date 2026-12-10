@@ -95,8 +95,11 @@ foreach(dir IN LISTS source_dirs)
     endif()
 endforeach()
 
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/manifest.ini" version_line REGEX "^version = ")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS manifest.ini)
+string(REGEX REPLACE "^version = " "" addon_version "${version_line}")
 add_custom_target(nvda-addon ALL
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/package.py"
-        package "${CMAKE_CURRENT_BINARY_DIR}/clarus-0.1.0.nvda-addon"
+        package "${CMAKE_CURRENT_BINARY_DIR}/clarus-${addon_version}.nvda-addon"
         "$<TARGET_FILE:eci>" "$<TARGET_FILE:clarus-datac>" ${packs}
     DEPENDS eci clarus-datac VERBATIM)
