@@ -485,15 +485,9 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
                 else { b = i; break; }
             }
         bool pre_part = false;
-        if (a >= 0 && b >= 0 && starts(letters, n, "pre")) {
+        if (a >= 0 && b >= 0 && starts(letters, n, "pre"))
             for (int j = a + 1; j <= b; j++)
                 if (w->part[j]) { pre_part = true; break; }
-        } else if (a >= 0 && b >= 0 && starts(letters, n, "ex")) {
-            /* Only protect an explicit ex- prefix boundary after /s/ (2Eks|...), not lexicon
-               .2Ek.1s... boundaries where en_wp_parse marked part[] on /s/ itself. */
-            for (int j = a + 1; j <= b; j++)
-                if (w->part[j] && w->ph[j - 1] == 's') { pre_part = true; break; }
-        }
         if (a >= 0 && b >= 0 && w->st[a] != 1 && strchr("IiEA", w->ph[a]) != NULL && w->st[b] == 1 &&
             !w->part[a] && !pre_part && latinate_prefix(letters, n)) {
             w->ph[a] = w->ph[a] == 'A' ? 'x' : 'X';
