@@ -207,6 +207,7 @@ typedef enum hg_expect {
     EXP_VOICE_S,        /* voiceless s / sXz                                          */
     EXP_VOICE_Z,        /* voiced z / zXz                                             */
     EXP_PH_I_SHORT,     /* vowel I (live verb, wind noun, tear eye)                   */
+    EXP_PH_IX,          /* vowel I or X (axes pl-of-axe: .1Ak.2sIz or .1Ak.0sXz)      */
     EXP_PH_Y,           /* vowel Y (live adj, wind verb)                              */
     EXP_PH_I_LONG,      /* vowel i (read pres, lead verb/role, axes pl-of-axis)       */
     EXP_PH_E,           /* vowel E (read past/part, lead metal, tear verb/rip)        */
@@ -242,6 +243,7 @@ static bool check_wp_expect(const en_wp *w, hg_expect exp)
     case EXP_VOICE_S:    return ends_voice(w, 's');
     case EXP_VOICE_Z:    return ends_voice(w, 'z');
     case EXP_PH_I_SHORT: return has_stressed_ph(w, 'I');
+    case EXP_PH_IX:      return has_stressed_ph(w, 'I') || has_stressed_ph(w, 'X');
     case EXP_PH_Y:       return has_stressed_ph(w, 'Y');
     case EXP_PH_I_LONG:  return has_stressed_ph(w, 'i');
     case EXP_PH_E:       return has_stressed_ph(w, 'E');
@@ -681,7 +683,7 @@ static const hg_case hg_suite[] = {
     { "Check the sugar content.", "content", 0, EXP_SYL0, 0 },
     { "He seemed content with the result.", "content", 0, EXP_SYL_NON0, 0 },
     { "Plot the coordinate axes.", "axes", 0, EXP_PH_I_LONG, 0 },
-    { "Lumberjacks sharpened their axes.", "axes", 0, EXP_PH_I_SHORT, 0 },
+    { "Lumberjacks sharpened their axes.", "axes", 0, EXP_PH_IX, 0 },
     { "He practiced his putting on the golf green.", "putting", 0, EXP_PH_H, 0 },
     { "She is putting books away.", "putting", 0, EXP_PH_U_SHORT, 0 },
     { "The star will resign another contract.", "resign", 0, EXP_PH_S_CONS, 0 },
