@@ -192,14 +192,26 @@ bool ab_number_follows(const ab_context *c)
     return c != NULL && c->known && c->next != NULL && c->nnext != 0 && ab_is_digit(c->next[0]);
 }
 
-/* Gather surrounding token context: preceding lowercase word and following raw token. */
+/* Gather surrounding token context: preceding lowercase word and following raw token.
+   A clause-breaking mark attached to `tok` (e.g. "Main St., Boston") detaches the following token
+   so positional abbreviations do not treat the next clause's opener as a personal name. */
 static void context_of(clarus_front *fe, const clarus_tok *tok, ab_context *c)
 {
-    (void)tok;
     memset(c, 0, sizeof *c);
     if (clarus_front_prev_word(fe, &c->prev, &c->nprev) < 0 || clarus_front_next_token(fe, &c->next, &c->nnext) < 0) {
         memset(c, 0, sizeof *c);
         return;
+    }
+    if (tok != NULL && tok->len > tok->body) {
+        for (size_t i = tok->body; i < tok->len; i++) {
+            uint8_t ch = tok->s[i];
+
+            if (ch == ',' || ch == ';' || ch == ':' || ch == '!' || ch == '?' || ch == ')') {
+                c->next = NULL;
+                c->nnext = 0;
+                break;
+            }
+        }
     }
     c->known = true;
 }
@@ -264,9 +276,11 @@ static int abbr_try(clarus_front *fe, const clarus_tok *tok)
         return rc < 0 ? rc : 1;
     }
     if (strcmp(cls, "num") == 0 || strcmp(cls, "month") == 0) {
-        if (!ab_number_follows(&ctx))
-            return 0;
-        return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;
+        if (ab_number_follows(&ctx))
+            return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;
+        if (strcmp(cls, "num") == 0 && ts->builtin_dict != 0 && !no_reading(b, bn))
+            return (rc = ab_say_bytes(fe, b, bn, skip)) < 0 ? rc : 1;
+        return 0;
     }
     if (ts->builtin_dict != 0 && (strcmp(cls, "plain") == 0 || strcmp(cls, "title") == 0) && !no_reading(a, an))
         return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;

@@ -1847,11 +1847,19 @@ static int w_number(nr *r, const clarus_tok *t)
     if (r->abbrev && a->body > 0) {
         /* a unit symbol after a space (say_unit) */
         bool one = t->body == 1 && t->s[0] == '1';
+        const uint8_t *m = a->s + a->body;
+        size_t mn = a->len - a->body;
         int rc;
 
         TRY(read_body(r, t->s, t->body) == 1 ? 0 : CLARUS_E_ARG);
         if ((rc = say_unit(r, a->s, a->body, one, true)) != 1) return rc < 0 ? rc : 0;
-        TRY(put_tail(r, a, 1, false));
+        if (mn > 0 && m[0] == '.') {
+            const clarus_tok *nx = lk(r, 2);
+
+            if (nx != NULL && nx->len > 0 && !(nx->s[0] >= 'A' && nx->s[0] <= 'Z'))
+                m++, mn--;
+        }
+        if (mn > 0) TRY(put_mark(r, m, mn));
         r->used = 2;
         return 1;
     }
