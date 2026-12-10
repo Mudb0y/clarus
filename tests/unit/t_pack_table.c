@@ -45,6 +45,126 @@ static void build(void)
     size = t.pool + off;
 }
 
+static void put16(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8u);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8u);
+    p[2] = (uint8_t)(v >> 16u);
+    p[3] = (uint8_t)(v >> 24u);
+}
+
+static void test_v2(void)
+{
+    /* Build a v2 table with 20 rows across 2 blocks (block_shift = 4 => 16 rows/block) and 4 cols:
+         col 0: BLOCKED keys ("k00".."k19", with empty key at row 0 and high byte 0xE9 at row 19)
+         col 1: FIXED 2-byte values
+         col 2: DICT 1-bit values (2 unique strings: "no", "yes")
+         col 3: DICT 0-bit constant value (1 unique string: "const") */
+    enum { R = 20, C = 4 };
+    static const char *const keys[R] = {
+        "", "a", "ab", "abc", "k04", "k05", "k06", "k07", "k08", "k09",
+        "k10", "k11", "k12", "k13", "k14", "k15", "k16", "k17", "k18", "\xE9"
+    };
+    static union { uint64_t align; uint8_t b[1024]; } v2;
+    clarus_pk_table *t = (clarus_pk_table *)(void *)v2.b;
+    uint8_t *cd = v2.b + sizeof *t;
+    size_t at = sizeof *t + C * sizeof(clarus_pk_col), sz;
+    uint32_t c0_idx, c0_data, c0_len, c1_data, c2_idx, c2_off, c2_pool, c3_off, c3_pool;
+
+    memset(v2.b, 0, sizeof v2.b);
+    t->nrow = R;
+    t->ncol = C;
+    t->cells = CLARUS_PK_TABLE_V2;
+    t->pool = (uint32_t)sizeof *t;
+
+    /* col 0: BLOCKED (2 blocks of 16) */
+    c0_idx = (uint32_t)at;
+    at += 2 * 4;
+    c0_data = (uint32_t)at;
+    c0_len = 0;
+    for (int r = 0; r < R; r++) {
+        size_t kl = strlen(keys[r]);
+        if ((r & 15) == 0)
+            put32(v2.b + c0_idx + (size_t)(r >> 4) * 4u, c0_len);
+        v2.b[c0_data + c0_len++] = (uint8_t)kl;
+        if (kl > 0)
+            memcpy(v2.b + c0_data + c0_len, keys[r], kl);
+        c0_len += (uint32_t)kl;
+    }
+    at += c0_len;
+    cd[0] = CLARUS_PK_COL_BLOCKED; cd[1] = 4; put16(cd + 2, 0);
+    put32(cd + 4, c0_idx); put32(cd + 8, c0_data); put32(cd + 12, c0_len);
+
+    /* col 1: FIXED 2 bytes */
+    c1_data = (uint32_t)at;
+    for (int r = 0; r < R; r++) {
+        v2.b[at++] = (uint8_t)('0' + r / 10);
+        v2.b[at++] = (uint8_t)('0' + r % 10);
+    }
+    cd += 16;
+    cd[0] = CLARUS_PK_COL_FIXED; cd[1] = 0; put16(cd + 2, 2);
+    put32(cd + 4, 0); put32(cd + 8, c1_data); put32(cd + 12, 0);
+
+    /* col 2: DICT 1-bit ("no", "yes") */
+    c2_idx = (uint32_t)at;
+    for (int r = 0; r < R; r++)
+        if (r & 1)
+            v2.b[c2_idx + r / 8] |= (uint8_t)(1u << (r % 8));
+    at += (R + 7) / 8;
+    c2_off = (uint32_t)at;
+    put32(v2.b + c2_off, 0); put32(v2.b + c2_off + 4, 2); put32(v2.b + c2_off + 8, 5);
+    at += 3 * 4;
+    c2_pool = (uint32_t)at;
+    memcpy(v2.b + c2_pool, "noyes", 5);
+    at += 5;
+    cd += 16;
+    cd[0] = CLARUS_PK_COL_DICT; cd[1] = 1; put16(cd + 2, 2);
+    put32(cd + 4, c2_idx); put32(cd + 8, c2_off); put32(cd + 12, c2_pool);
+
+    /* col 3: DICT 0-bit constant ("const") */
+    c3_off = (uint32_t)at;
+    put32(v2.b + c3_off, 0); put32(v2.b + c3_off + 4, 5);
+    at += 2 * 4;
+    c3_pool = (uint32_t)at;
+    memcpy(v2.b + c3_pool, "const", 5);
+    at += 5;
+    cd += 16;
+    cd[0] = CLARUS_PK_COL_DICT; cd[1] = 0; put16(cd + 2, 1);
+    put32(cd + 4, 0); put32(cd + 8, c3_off); put32(cd + 12, c3_pool);
+    sz = at;
+
+    for (int r = 0; r < R; r++) {
+        size_t len = 0;
+        const uint8_t *p;
+        CHECK_EQ(clarus_pk_table_find(t, sz, keys[r], strlen(keys[r])), r);
+        p = clarus_pk_table_cell(t, sz, (uint32_t)r, 0, &len);
+        CHECK(p != NULL && len == strlen(keys[r]) && memcmp(p, keys[r], len) == 0);
+        p = clarus_pk_table_cell(t, sz, (uint32_t)r, 1, &len);
+        CHECK(p != NULL && len == 2 && p[0] == '0' + r / 10 && p[1] == '0' + r % 10);
+        p = clarus_pk_table_cell(t, sz, (uint32_t)r, 2, &len);
+        CHECK(p != NULL && len == (size_t)((r & 1) ? 3 : 2) && memcmp(p, (r & 1) ? "yes" : "no", len) == 0);
+        p = clarus_pk_table_cell(t, sz, (uint32_t)r, 3, &len);
+        CHECK(p != NULL && len == 5 && memcmp(p, "const", 5) == 0);
+    }
+    CHECK_EQ(clarus_pk_table_find(t, sz, "k15a", 4), -1);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "k16a", 4), -1);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "z", 1), -1);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "\xFF", 1), -1);
+
+    /* Truncating anywhere never faults and yields miss or valid row. */
+    for (size_t cut = 0; cut < sz; cut++) {
+        int got = clarus_pk_table_find(t, cut, "k17", 3);
+        CHECK(got == -1 || got == 17);
+        (void)clarus_pk_table_cell(t, cut, 17, 2, NULL);
+    }
+}
+
 int main(void)
 {
     const clarus_pk_table *t = (const clarus_pk_table *)(const void *)buf.b;
@@ -86,5 +206,6 @@ int main(void)
         CHECK_EQ(clarus_pk_table_find(t, size, "Dr", 2), -1);
         CHECK(clarus_pk_table_cell(t, size, 1, 0, &len) == NULL);
     }
+    test_v2();
     return clarus_test_end();
 }

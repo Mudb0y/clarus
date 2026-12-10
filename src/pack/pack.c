@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "pack/pack.h"
+#include "pack/schema.h"
 
 uint32_t clarus_pack_hash(const void *bytes, size_t n, uint32_t seed)
 {
@@ -124,4 +125,286 @@ int clarus_pack_verify(const clarus_pack *p)
     if (p->size - end >= 8 || (p->size & 7u) != 0 || !all_zero(p->base, end, p->size))
         return CLARUS_E_DATA;
     return CLARUS_OK;
+}
+
+/* ---- "table/<name>" reader (v1 and compact v2) ------------------------------------------------- */
+
+static uint32_t pk_rd16(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8);
+}
+
+static uint32_t pk_rd32(const uint8_t *p)
+{
+    return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+}
+
+static int pk_key_cmp(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
+{
+    size_t m = an < bn ? an : bn;
+    int c = m > 0 ? memcmp(a, b, m) : 0;
+
+    if (c != 0)
+        return c;
+    return an < bn ? -1 : an > bn ? 1 : 0;
+}
+
+/* Decodes one uleb128 length (at most 31 bits) from stream[*pos..limit). */
+static bool pk_rd_uleb(const uint8_t *stream, uint32_t limit, uint32_t *pos, uint32_t *out)
+{
+    uint32_t val = 0, shift = 0;
+
+    for (int i = 0; i < 5; i++) {
+        uint8_t byte;
+
+        if (*pos >= limit)
+            return false;
+        byte = stream[(*pos)++];
+        if (i == 4 && (byte & 0xF8u) != 0)
+            return false;
+        val |= (uint32_t)(byte & 0x7Fu) << shift;
+        if ((byte & 0x80u) == 0) {
+            *out = val;
+            return true;
+        }
+        shift += 7u;
+    }
+    return false;
+}
+
+static void pk_read_col(const uint8_t *p, clarus_pk_col *c)
+{
+    c->mode      = p[0];
+    c->param     = p[1];
+    c->nuniq     = (uint16_t)pk_rd16(p + 2);
+    c->index_off = pk_rd32(p + 4);
+    c->data_off  = pk_rd32(p + 8);
+    c->pool_off  = pk_rd32(p + 12);
+}
+
+static const uint8_t *pk_col_cell(const uint8_t *base, size_t size, uint32_t nrow,
+                                  const clarus_pk_col *c, uint32_t row, size_t *len)
+{
+    if (c->mode == CLARUS_PK_COL_FIXED) {
+        uint64_t total = (uint64_t)nrow * c->nuniq;
+
+        if (c->data_off > size || total > size - c->data_off)
+            return NULL;
+        if (len != NULL)
+            *len = c->nuniq;
+        return base + c->data_off + (size_t)row * c->nuniq;
+    }
+    if (c->mode == CLARUS_PK_COL_DICT) {
+        uint32_t nuniq = c->nuniq, bits = c->param, id = 0, s0, s1;
+        uint64_t idx_bytes, off_bytes;
+
+        if (nuniq == 0)
+            return NULL;
+        if (bits == 0) {
+            if (nuniq != 1)
+                return NULL;
+            idx_bytes = 0;
+        } else if (bits == 1 || bits == 2 || bits == 4 || bits == 8 || bits == 16) {
+            if (bits < 16 && nuniq > (1u << bits))
+                return NULL;
+            idx_bytes = bits == 16 ? (uint64_t)nrow * 2u : ((uint64_t)nrow * bits + 7u) / 8u;
+        } else {
+            return NULL;
+        }
+        off_bytes = (uint64_t)(nuniq + 1u) * 4u;
+        if (c->index_off > size || idx_bytes > size - c->index_off ||
+            c->data_off > size || off_bytes > size - c->data_off || c->pool_off > size)
+            return NULL;
+        if (bits == 8) {
+            id = base[c->index_off + row];
+        } else if (bits == 16) {
+            id = pk_rd16(base + c->index_off + (size_t)row * 2u);
+        } else if (bits != 0) {
+            uint32_t per = 8u / bits;
+            id = (base[c->index_off + row / per] >> ((row % per) * bits)) & ((1u << bits) - 1u);
+        }
+        if (id >= nuniq)
+            return NULL;
+        s0 = pk_rd32(base + c->data_off + (size_t)id * 4u);
+        s1 = pk_rd32(base + c->data_off + (size_t)(id + 1u) * 4u);
+        if (s0 > s1 || s1 > size - c->pool_off)
+            return NULL;
+        if (len != NULL)
+            *len = s1 - s0;
+        return base + c->pool_off + s0;
+    }
+    if (c->mode == CLARUS_PK_COL_BLOCKED) {
+        uint32_t shift = c->param, bsize, blk, in_blk, pos, slen = 0;
+        uint64_t nblocks;
+        const uint8_t *stream;
+
+        if (shift > 6u)
+            return NULL;
+        bsize = 1u << shift;
+        nblocks = ((uint64_t)nrow + bsize - 1u) >> shift;
+        if (c->index_off > size || nblocks * 4u > size - c->index_off ||
+            c->data_off > size || c->pool_off > size - c->data_off)
+            return NULL;
+        blk = row >> shift;
+        in_blk = row & (bsize - 1u);
+        pos = pk_rd32(base + c->index_off + (size_t)blk * 4u);
+        if (pos > c->pool_off)
+            return NULL;
+        stream = base + c->data_off;
+        for (uint32_t k = 0; k <= in_blk; k++) {
+            if (!pk_rd_uleb(stream, c->pool_off, &pos, &slen) || slen > c->pool_off - pos)
+                return NULL;
+            if (k == in_blk) {
+                if (len != NULL)
+                    *len = slen;
+                return stream + pos;
+            }
+            pos += slen;
+        }
+    }
+    return NULL;
+}
+
+const uint8_t *clarus_pk_table_cell(const clarus_pk_table *t, size_t size, uint32_t row,
+                                    uint32_t col, size_t *len)
+{
+    const uint8_t *base = (const uint8_t *)t;
+
+    if (t == NULL || size < sizeof *t || row >= t->nrow || col >= t->ncol)
+        return NULL;
+    if (t->cells == CLARUS_PK_TABLE_V2) {
+        clarus_pk_col cd;
+
+        if (t->pool > size || (size - t->pool) / sizeof(clarus_pk_col) < t->ncol)
+            return NULL;
+        pk_read_col(base + t->pool + (size_t)col * sizeof(clarus_pk_col), &cd);
+        return pk_col_cell(base, size, t->nrow, &cd, row, len);
+    }
+    if (t->cells > size || t->pool > size ||
+        (size - t->cells) / sizeof(clarus_pk_cell) / t->ncol < t->nrow)
+        return NULL;
+    {
+        const clarus_pk_cell *c = (const clarus_pk_cell *)(const void *)(base + t->cells) +
+                                  (size_t)row * t->ncol + col;
+        if (c->off > size - t->pool || c->len > size - t->pool - c->off)
+            return NULL;
+        if (len != NULL)
+            *len = c->len;
+        return base + t->pool + c->off;
+    }
+}
+
+int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key, size_t n)
+{
+    const uint8_t *base = (const uint8_t *)t;
+    const uint8_t *k = (const uint8_t *)key;
+
+    if (t == NULL || size < sizeof *t || t->ncol == 0 || t->nrow == 0)
+        return -1;
+    if (t->cells == CLARUS_PK_TABLE_V2) {
+        clarus_pk_col cd;
+
+        if (t->pool > size || (size - t->pool) / sizeof(clarus_pk_col) < t->ncol)
+            return -1;
+        pk_read_col(base + t->pool, &cd);
+        if (cd.mode == CLARUS_PK_COL_BLOCKED) {
+            uint32_t shift = cd.param, bsize, blo = 0, bhi, blk, start, end, pos;
+            uint64_t nblocks;
+            const uint8_t *stream;
+
+            if (shift > 6u)
+                return -1;
+            bsize = 1u << shift;
+            nblocks = ((uint64_t)t->nrow + bsize - 1u) >> shift;
+            if (cd.index_off > size || nblocks * 4u > size - cd.index_off ||
+                cd.data_off > size || cd.pool_off > size - cd.data_off)
+                return -1;
+            stream = base + cd.data_off;
+            bhi = (uint32_t)nblocks;
+            while (blo < bhi) {
+                uint32_t mid = blo + (bhi - blo) / 2u;
+                uint32_t slen = 0;
+                int cmp;
+
+                pos = pk_rd32(base + cd.index_off + (size_t)mid * 4u);
+                if (pos > cd.pool_off || !pk_rd_uleb(stream, cd.pool_off, &pos, &slen) ||
+                    slen > cd.pool_off - pos)
+                    return -1;
+                cmp = pk_key_cmp(stream + pos, slen, k, n);
+                if (cmp == 0)
+                    return (int)(mid << shift);
+                if (cmp < 0)
+                    blo = mid + 1u;
+                else
+                    bhi = mid;
+            }
+            if (blo == 0)
+                return -1;
+            blk = blo - 1u;
+            start = blk << shift;
+            end = t->nrow - start < bsize ? t->nrow : start + bsize;
+            pos = pk_rd32(base + cd.index_off + (size_t)blk * 4u);
+            if (pos > cd.pool_off)
+                return -1;
+            for (uint32_t r = start; r < end; r++) {
+                uint32_t slen = 0;
+                int cmp;
+
+                if (!pk_rd_uleb(stream, cd.pool_off, &pos, &slen) || slen > cd.pool_off - pos)
+                    return -1;
+                cmp = pk_key_cmp(stream + pos, slen, k, n);
+                if (cmp == 0)
+                    return (int)r;
+                if (cmp > 0)
+                    return -1;
+                pos += slen;
+            }
+            return -1;
+        }
+        {
+            uint32_t lo = 0, hi = t->nrow;
+
+            while (lo < hi) {
+                uint32_t mid = lo + (hi - lo) / 2u;
+                size_t clen = 0;
+                const uint8_t *cp = pk_col_cell(base, size, t->nrow, &cd, mid, &clen);
+                int cmp;
+
+                if (cp == NULL)
+                    return -1;
+                cmp = pk_key_cmp(cp, clen, k, n);
+                if (cmp == 0)
+                    return (int)mid;
+                if (cmp < 0)
+                    lo = mid + 1u;
+                else
+                    hi = mid;
+            }
+            return -1;
+        }
+    }
+    if (t->cells > size || t->pool > size ||
+        (size - t->cells) / sizeof(clarus_pk_cell) / t->ncol < t->nrow)
+        return -1;
+    {
+        uint32_t lo = 0, hi = t->nrow;
+
+        while (lo < hi) {
+            uint32_t mid = lo + (hi - lo) / 2u;
+            const clarus_pk_cell *c = (const clarus_pk_cell *)(const void *)(base + t->cells) +
+                                      (size_t)mid * t->ncol;
+            int cmp;
+
+            if (c->off > size - t->pool || c->len > size - t->pool - c->off)
+                return -1;
+            cmp = pk_key_cmp(base + t->pool + c->off, c->len, k, n);
+            if (cmp == 0)
+                return (int)mid;
+            if (cmp < 0)
+                lo = mid + 1u;
+            else
+                hi = mid;
+        }
+        return -1;
+    }
 }
