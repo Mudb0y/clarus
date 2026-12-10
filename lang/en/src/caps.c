@@ -25,6 +25,19 @@ static const char *const ONSET3[] = {
 static const char *const ONSET4[] = {
     "schl", "schn", "schw", NULL
 };
+/* Additional Slavic, Germanic, and loanword onsets permitted for non-all-caps words so foreign
+   names (e.g. szczecin, dzerzhinsky, szechuan, pfennig) are not split into spelled letters while
+   keeping all-caps acronym classification strict (e.g. VLAN, ZLIB). */
+static const char *const ONSET2_EXT[] = {
+    "cs", "dz", "gd", "kw", "pf", "rz", "sz", "vl", "zb", "zd", "zl", "zn", "zs", "zv", NULL
+};
+static const char *const ONSET3_EXT[] = {
+    "chm", "dzw", "krz", "pfl", "pfr", "prz", "szk", "szl", "szm", "szn", "szp", "szt", "szw",
+    "trz", "zdr", NULL
+};
+static const char *const ONSET4_EXT[] = {
+    "schm", "schp", "schr", "scht", "szcz", "tsch", NULL
+};
 static const char *const CODA2[] = {
     "bb", "bs", "cc", "ch", "ck", "cs", "ct", "dd", "dr", "ds", "ff", "fs", "ft", "gg", "gh", "gn", "gs", "hh",
     "hl", "hm", "hn", "hr", "hs", "ht", "kk", "ks", "ld", "lf", "lk", "ll", "lm", "lp", "ls", "lt", "lz", "mb",
@@ -60,19 +73,21 @@ static size_t fold(const clarus_langdata *d, const uint8_t *s, size_t n, uint8_t
 
 static bool is_vowel(const uint8_t *s, size_t n, size_t i) { return ab_vowel_letter(s, n, i); }
 
-static bool onset_ok(const uint8_t *c, size_t n, const uint8_t *after)
+static bool onset_ok(const uint8_t *c, size_t n, const uint8_t *after, bool strict_caps)
 {
     if (n == 0)
         return true;
     if (n == 1)
         return c[0] != 'q' || (after != NULL && after[0] == 'u');
     if (n == 2)
-        return in_list(ONSET2, c, 2) || (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
+        return in_list(ONSET2, c, 2) || (!strict_caps && in_list(ONSET2_EXT, c, 2)) ||
+               (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
     if (n == 3)
-        return in_list(ONSET3, c, 3) || (c[0] == 'm' && c[1] == 'c') ||
+        return in_list(ONSET3, c, 3) || (!strict_caps && in_list(ONSET3_EXT, c, 3)) ||
+               (c[0] == 'm' && c[1] == 'c') ||
                (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
     if (n == 4)
-        return in_list(ONSET4, c, 4);
+        return in_list(ONSET4, c, 4) || (!strict_caps && in_list(ONSET4_EXT, c, 4));
     return false;
 }
 
@@ -95,14 +110,14 @@ static bool coda_ok(const uint8_t *c, size_t n, bool measured)
     return !measured && n == 3 && memchr(c, 'q', 3) == NULL && memchr(c, 'j', 3) == NULL;
 }
 
-static bool cluster_ok(const uint8_t *c, size_t n, const uint8_t *after, bool measured)
+static bool cluster_ok(const uint8_t *c, size_t n, const uint8_t *after, bool measured, bool strict_caps)
 {
     bool ok = false;
 
     if (n <= 2)
         ok = c[0] != 'j' && (measured || c[n > 1 ? 1 : 0] != 'q');     /* short medial cluster check */
     for (size_t cut = 0; cut <= n && !ok; cut++)
-        ok = coda_ok(c, cut, measured) && onset_ok(c + cut, n - cut, after);
+        ok = coda_ok(c, cut, measured) && onset_ok(c + cut, n - cut, after, strict_caps);
     return ok;
 }
 
@@ -124,16 +139,17 @@ bool caps_sayable_strict(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
     uint8_t f[160];
     size_t k, i = 0, j;
-    bool measured;
+    bool upper, measured;
 
     if (n == 0 || n > sizeof f)
         return n > sizeof f;
     k = fold(d, s, n, f, sizeof f);
     /* use strict coda table for all-uppercase tokens and words absent from the lexicon */
-    measured = all_upper(d, s, n) || (clarus_lex_words(d) > 0 && !clarus_lex_has(d, f, k));
+    upper = all_upper(d, s, n);
+    measured = upper || (clarus_lex_words(d) > 0 && !clarus_lex_has(d, f, k));
     while (i < k && !is_vowel(f, k, i))
         i++;
-    if (i == k || !onset_ok(f, i, f + i))
+    if (i == k || !onset_ok(f, i, f + i, upper))
         return false;
     for (;;) {
         while (i < k && is_vowel(f, k, i))
@@ -142,7 +158,7 @@ bool caps_sayable_strict(const clarus_langdata *d, const uint8_t *s, size_t n)
             ;
         if (j == k)
             return coda_ok(f + i, k - i, measured);                   /* the end */
-        if (!cluster_ok(f + i, j - i, f + j, measured))
+        if (!cluster_ok(f + i, j - i, f + j, measured, upper))
             return false;
         i = j;
     }
@@ -286,6 +302,10 @@ static bool letters_not_word(const clarus_langdata *d, const uint8_t *s, size_t 
     k = fold(d, s, n, f, sizeof f);
     if (k <= 3 && clarus_lex_words(d) > 0 && !clarus_lex_has(d, f, k))
         return true;
+    /* 4+ letter uppercase words already in the lexicon (JSON, YAML, TOML, SCSI, DEBT, DOUBT, etc.)
+       pass to lexicon_spells / word lookup instead of being rejected by orthographic onset/coda tables. */
+    if (k >= 4 && clarus_lex_words(d) > 0 && clarus_lex_has(d, f, k))
+        return false;
     for (size_t i = 0; i < k; i++)
         if (!ab_vowel_letter(f, k, i))
             consonant = true;
@@ -652,7 +672,7 @@ static bool find_bad_medial_cluster(const uint8_t *f, size_t start, size_t e, si
             ;
         if (j == e)
             return false;
-        if (!cluster_ok(f + i, j - i, f + j, true)) {
+        if (!cluster_ok(f + i, j - i, f + j, true, false)) {
             *ci_out = i;
             *cj_out = j;
             return true;
@@ -688,7 +708,7 @@ static int caps_cut_depth(clarus_front *fe, const uint8_t *s, size_t n, int dept
     {
         size_t keep = v0;
 
-        while (keep > 0 && !onset_ok(f + (v0 - keep), keep, f + v0))
+        while (keep > 0 && !onset_ok(f + (v0 - keep), keep, f + v0, false))
             keep--;
         start = v0 - keep;
     }
@@ -700,6 +720,17 @@ static int caps_cut_depth(clarus_front *fe, const uint8_t *s, size_t n, int dept
     for (size_t c = v; c <= k; c++)
         if (coda_ok(f + v, c - v, true))
             e = c;
+    /* When peeling leading consonants from an illegal onset (e.g. vscode -> v + scode),
+       prefer peeling further if that exposes a real lexicon word (e.g. v s + code, l s + mod). */
+    if (start > 0 && start < v0 && clarus_lex_words(d) > 0 && !clarus_lex_has(d, f + start, e - start)) {
+        for (size_t st2 = start + 1; st2 <= v0; st2++) {
+            if (e - st2 >= 3 && onset_ok(f + st2, v0 - st2, f + v0, false) &&
+                clarus_lex_has(d, f + st2, e - st2)) {
+                start = st2;
+                break;
+            }
+        }
+    }
     if ((start > 0 || e < k) && !sayable_chunk(d, f, start, e))
         return ab_say_spelled(fe, s, n) < 0 ? CLARUS_E_INTERNAL : 1;
     if (e - start > 3 && find_bad_medial_cluster(f, start, e, &ci, &cj)) {
@@ -718,7 +749,7 @@ static int caps_cut_depth(clarus_front *fe, const uint8_t *s, size_t n, int dept
         if (split == 0) {
             size_t keep = cj - ci;
 
-            while (keep > 0 && !onset_ok(f + (cj - keep), keep, f + cj))
+            while (keep > 0 && !onset_ok(f + (cj - keep), keep, f + cj, false))
                 keep--;
             if (cj - keep > start) {
                 for (size_t t = 0; t < cj - keep; t++)
