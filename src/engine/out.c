@@ -159,6 +159,15 @@ static int report_due(clarus_engine *e)
     return 0;
 }
 
+static inline int16_t clamp16(int32_t v)
+{
+    if (v > 32767)
+        return 32767;
+    if (v < -32768)
+        return -32768;
+    return (int16_t)v;
+}
+
 /* Input samples [a, b) of the frame in hand leave the synthesiser: into the queue. */
 static int push(clarus_engine *e, size_t a, size_t b)
 {
@@ -170,7 +179,7 @@ static int push(clarus_engine *e, size_t a, size_t b)
         if (rc != 0)
             return rc;
         for (size_t i = 0; i < n; i++)
-            e->fifo[e->fifo_n + i] = clarus_wrap16(e->raw[a + i]);
+            e->fifo[e->fifo_n + i] = clamp16(e->raw[a + i]);
         e->fifo_n += n;
         return 0;
     }

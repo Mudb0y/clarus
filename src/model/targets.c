@@ -112,30 +112,65 @@ static int form_time(const clarus_clm_tform *f, const int32_t an[CLARUS_AN_N], c
     return clarus_clm_time(f, clamped, t);
 }
 
-/* clarus_targets_default, leaving the segment's feature vector in vec. */
-static int default_points(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
-                          clarus_point *out, int cap, const clarus_feat_watch *watch, int32_t *vec)
+/* Apply US English reduced-vowel lead halving and return segment context flags. */
+static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                           int32_t *an, bool *is_vow_out, bool *is_red_out, bool *is_schwa_out,
+                           bool *after_vless_stop_out, bool *before_nasal_out)
 {
-    int32_t an[CLARUS_AN_N];
-    const clarus_clm *m = model_of(L);
-    const clarus_seg *g;
-    const clarus_pk_sound *snd;
-    bool is_enus, short_na = false, is_vow, is_red, is_schwa, after_vless_stop = false, before_nasal = false;
-    int rc = timed(s, seg), n = 0;
+    const clarus_seg *g = &s->seg[seg];
+    const clarus_pk_sound *snd = (L != NULL && L->inv.sound != NULL && g->kind == CLARUS_SEG_PHONE &&
+                                  g->sound < L->inv.nsound)
+                                     ? &L->inv.sound[g->sound]
+                                     : NULL;
+    bool is_vow = snd != NULL && (snd->klass == CLARUS_CL_VOWEL || snd->klass == CLARUS_CL_DIPHTHONG);
+    bool is_red = is_vow && (snd->feat & CLARUS_FT_REDUCED) != 0;
+    bool is_schwa = is_red && CLARUS_FT_HEIGHT(snd->feat) == 3;
+    bool after_vless_stop = false;
+    bool after_vless_fric = false;
+    bool before_nasal = false;
 
-    if (rc != 0)
-        return rc;
-    if (m == NULL)
-        return CLARUS_E_DATA;
-    if (out == NULL || cap < 0)
-        return CLARUS_E_ARG;
-    observe(L, s, seg, vec, an, watch);
-    g = &s->seg[seg];
-    is_enus = L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010000u;
-    snd = (L != NULL && L->inv.sound != NULL && g->kind == CLARUS_SEG_PHONE && g->sound < L->inv.nsound)
-              ? &L->inv.sound[g->sound]
-              : NULL;
-    if (is_enus && snd != NULL && snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED) &&
+    if (is_vow && seg > 0 && L->inv.sound != NULL) {
+        const clarus_seg *pv = &s->seg[seg - 1];
+
+        if (pv->kind == CLARUS_SEG_PHONE && pv->sound < L->inv.nsound &&
+            pv->syl == g->syl && g->syl < s->nsyl && s->syl[g->syl].seg0 == seg - 1) {
+            const clarus_pk_sound *ps = &L->inv.sound[pv->sound];
+
+            if (!(ps->feat & CLARUS_FT_VOICED)) {
+                if (ps->klass == CLARUS_CL_STOP)
+                    after_vless_stop = true;
+                else if (ps->klass == CLARUS_CL_FRICATIVE)
+                    after_vless_fric = true;
+            }
+        }
+    }
+    if (is_red && (after_vless_stop || after_vless_fric) && g->stress == 0 && g->fold == 0 &&
+        an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && g->lead > 3)
+        an[CLARUS_AN_A] -= g->lead / 2;
+    if (is_vow && seg + 1 < s->nseg && L->inv.sound != NULL) {
+        const clarus_seg *nx = &s->seg[seg + 1];
+
+        if (nx->kind == CLARUS_SEG_PHONE && nx->sound < L->inv.nsound &&
+            L->inv.sound[nx->sound].klass == CLARUS_CL_NASAL)
+            before_nasal = true;
+    }
+    *is_vow_out = is_vow;
+    *is_red_out = is_red;
+    *is_schwa_out = is_schwa;
+    *after_vless_stop_out = after_vless_stop;
+    *before_nasal_out = before_nasal;
+}
+
+static bool enus_short_na(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                          int32_t *an)
+{
+    const clarus_seg *g = &s->seg[seg];
+    const clarus_pk_sound *snd = (L != NULL && L->inv.sound != NULL && g->kind == CLARUS_SEG_PHONE &&
+                                  g->sound < L->inv.nsound)
+                                     ? &L->inv.sound[g->sound]
+                                     : NULL;
+
+    if (snd != NULL && snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED) &&
         g->syl < s->nsyl && s->syl[g->syl].seg0 == seg && seg + 1 < s->nseg &&
         an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET) {
         const clarus_seg *nx = &s->seg[seg + 1];
@@ -150,36 +185,199 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
             an[CLARUS_AN_NA] -= nx->lead / 2;
             if (an[CLARUS_AN_NUA] == old_na)
                 an[CLARUS_AN_NUA] = an[CLARUS_AN_NA];
-            short_na = true;
+            return true;
         }
     }
-    is_vow = is_enus && snd != NULL && (snd->klass == CLARUS_CL_VOWEL || snd->klass == CLARUS_CL_DIPHTHONG);
-    is_red = is_vow && (snd->feat & CLARUS_FT_REDUCED) != 0;
-    is_schwa = is_red && CLARUS_FT_HEIGHT(snd->feat) == 3;
-    if (is_vow && seg > 0 && L->inv.sound != NULL) {
-        const clarus_seg *pv = &s->seg[seg - 1];
+    return false;
+}
 
-        if (pv->kind == CLARUS_SEG_PHONE && pv->sound < L->inv.nsound &&
-            L->inv.sound[pv->sound].klass == CLARUS_CL_STOP &&
-            !(L->inv.sound[pv->sound].feat & CLARUS_FT_VOICED) &&
-            pv->syl == g->syl && g->syl < s->nsyl && s->syl[g->syl].seg0 == seg - 1)
-            after_vless_stop = true;
+static bool is_stop_devoiced_w(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg)
+{
+    const clarus_seg *g = &s->seg[seg];
+    const clarus_pk_sound *snd, *ps;
+
+    if (seg == 0 || L == NULL || L->inv.sound == NULL || g->kind != CLARUS_SEG_PHONE ||
+        g->sound >= L->inv.nsound)
+        return false;
+    snd = &L->inv.sound[g->sound];
+    if (snd->klass != CLARUS_CL_GLIDE || !(snd->feat & CLARUS_FT_ROUNDED))
+        return false;
+    const clarus_seg *pv = &s->seg[seg - 1];
+    if (pv->syl != g->syl || pv->kind != CLARUS_SEG_PHONE || pv->sound >= L->inv.nsound)
+        return false;
+    ps = &L->inv.sound[pv->sound];
+    return ps->klass == CLARUS_CL_STOP && !(ps->feat & CLARUS_FT_VOICED);
+}
+
+static clarus_ms shift_after_vless_stop(clarus_ms t, const int32_t *an)
+{
+    if (an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
+        an[CLARUS_AN_A] > an[CLARUS_AN_S] && t < an[CLARUS_AN_A]) {
+        clarus_ms moved = t + (an[CLARUS_AN_A] - an[CLARUS_AN_S]);
+
+        if (t > an[CLARUS_AN_S] && moved > an[CLARUS_AN_A] + 1)
+            moved = an[CLARUS_AN_A] + 1;
+        return moved;
     }
-    if (is_red && after_vless_stop && g->stress == 0 && g->fold == 0 &&
-        an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && g->lead > 3)
-        an[CLARUS_AN_A] -= g->lead / 2;
-    if (is_vow && seg + 1 < s->nseg && L->inv.sound != NULL) {
-        const clarus_seg *nx = &s->seg[seg + 1];
+    return t;
+}
 
-        if (nx->kind == CLARUS_SEG_PHONE && nx->sound < L->inv.nsound &&
-            L->inv.sound[nx->sound].klass == CLARUS_CL_NASAL)
-            before_nasal = true;
+static bool ah_has_asp_lead(const clarus_clm *m, const int32_t *vec, const int32_t *an)
+{
+    int o = clarus_clm_find(m, clarus_frame_name[clarus_track_pos[CLARUS_T_AH]]);
+    const clarus_clm_tform *forms;
+    const int16_t *rec;
+    int width = 0, nf;
+
+    if (o < 0 || an[CLARUS_AN_A] == CLARUS_ANCHOR_UNSET)
+        return false;
+    rec = clarus_clm_record(m, o, vec, &width, NULL);
+    if (rec == NULL || width < 1)
+        return false;
+    nf = clarus_clm_shape(m, rec[0], &forms);
+    for (int k = 0; k < nf && k + 1 < width; k++) {
+        clarus_ms t;
+
+        if (form_time(&forms[k], an, &t) == 0 && t <= an[CLARUS_AN_A] && rec[1 + k] > 34)
+            return true;
+    }
+    return false;
+}
+
+/* Earliest timestamp on track `tr` that a following US English segment will emit, so `seg`
+   never writes past its successor and avoids CLARUS_PT_REFUSED drops. */
+static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
+                                const clarus_stretch *s, uint32_t seg, int tr,
+                                const int32_t *cur_an)
+{
+    int o = clarus_clm_find(m, clarus_frame_name[clarus_track_pos[tr]]);
+
+    if (o < 0)
+        return INT32_MAX;
+    for (uint32_t j = seg + 1; j < s->nseg; j++) {
+        int32_t vec_j[CLARUS_FEAT_MAX], an_j[CLARUS_AN_N];
+        const clarus_clm_tform *forms_j;
+        const int16_t *rec_j;
+        int width_j = 0, nf_j;
+        bool j_vow, j_red, j_schwa, j_avstop, j_bnas;
+        clarus_ms t_first;
+
+        if (timed(s, j) != 0) {
+            const clarus_seg *gj = &s->seg[j];
+            const clarus_pk_sound *sj =
+                (L->inv.sound != NULL && gj->kind == CLARUS_SEG_PHONE && gj->sound < L->inv.nsound)
+                    ? &L->inv.sound[gj->sound]
+                    : NULL;
+            const clarus_seg *gcur = &s->seg[seg];
+            const clarus_pk_sound *scur =
+                (L->inv.sound != NULL && gcur->kind == CLARUS_SEG_PHONE &&
+                 gcur->sound < L->inv.nsound)
+                    ? &L->inv.sound[gcur->sound]
+                    : NULL;
+            clarus_ms j_s = CLARUS_ANCHOR_UNSET;
+            clarus_ms j_a = CLARUS_ANCHOR_UNSET;
+
+            if (j == seg + 1 && cur_an[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET)
+                j_s = cur_an[CLARUS_AN_B];
+            else if (j > 0 && (s->seg[j - 1].timed & CLARUS_SEG_DUR_SET))
+                j_s = s->seg[j - 1].start + s->seg[j - 1].dur;
+            if (j == seg + 1 && cur_an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET)
+                j_a = cur_an[CLARUS_AN_NA];
+            else if (j_s != CLARUS_ANCHOR_UNSET && (gj->timed & CLARUS_SEG_LEAD_SET))
+                j_a = j_s + gj->lead;
+            if (sj != NULL && (sj->klass == CLARUS_CL_GLIDE || sj->klass == CLARUS_CL_LIQUID)) {
+                bool vless_stop_to_glide = j == seg + 1 && scur != NULL &&
+                                           scur->klass == CLARUS_CL_STOP &&
+                                           !(scur->feat & CLARUS_FT_VOICED) &&
+                                           sj->klass == CLARUS_CL_GLIDE;
+                if (!vless_stop_to_glide && j_s != CLARUS_ANCHOR_UNSET)
+                    return j_s;
+            }
+            if (j_a != CLARUS_ANCHOR_UNSET)
+                return j_a;
+            return j_s != CLARUS_ANCHOR_UNSET ? j_s : INT32_MAX;
+        }
+        observe(L, s, j, vec_j, an_j, NULL);
+        enus_vowel_ctx(L, s, j, an_j, &j_vow, &j_red, &j_schwa, &j_avstop, &j_bnas);
+        rec_j = clarus_clm_record(m, o, vec_j, &width_j, NULL);
+        if (rec_j == NULL || width_j < 1)
+            return INT32_MAX;
+        nf_j = clarus_clm_shape(m, rec_j[0], &forms_j);
+        if (nf_j <= 0) {
+            if (nf_j < 0)
+                return INT32_MAX;
+            continue;
+        }
+        if (tr == CLARUS_T_AV && j_vow && an_j[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
+            an_j[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an_j[CLARUS_AN_A] > an_j[CLARUS_AN_S] &&
+            ah_has_asp_lead(m, vec_j, an_j))
+            return an_j[CLARUS_AN_S];
+        if ((tr == CLARUS_T_AV || tr == CLARUS_T_AH) && is_stop_devoiced_w(L, s, j) &&
+            an_j[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an_j[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET &&
+            an_j[CLARUS_AN_B] > an_j[CLARUS_AN_A]) {
+            bool trig = false;
+
+            for (int k = 0; k < nf_j && k + 1 < width_j; k++) {
+                if ((tr == CLARUS_T_AV && rec_j[1 + k] == 0) ||
+                    (tr == CLARUS_T_AH && rec_j[1 + k] > 34))
+                    trig = true;
+            }
+            if (trig)
+                return an_j[CLARUS_AN_A] + 1 <= an_j[CLARUS_AN_B]
+                           ? an_j[CLARUS_AN_A] + 1
+                           : an_j[CLARUS_AN_A];
+        }
+        if (form_time(&forms_j[0], an_j, &t_first) != 0)
+            return INT32_MAX;
+        if (j_avstop)
+            t_first = shift_after_vless_stop(t_first, an_j);
+        if (tr == CLARUS_T_AH && s->seg[j].onset == CLARUS_ONSET_H &&
+            an_j[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
+            an_j[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET &&
+            an_j[CLARUS_AN_A] > an_j[CLARUS_AN_S] &&
+            t_first <= an_j[CLARUS_AN_A] && rec_j[1] <= 34)
+            return an_j[CLARUS_AN_A] + 1;
+        if (an_j[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && t_first < an_j[CLARUS_AN_S])
+            t_first = an_j[CLARUS_AN_S];
+        return t_first;
+    }
+    return INT32_MAX;
+}
+
+/* clarus_targets_default, leaving the segment's feature vector in vec. */
+static int default_points(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                          clarus_point *out, int cap, const clarus_feat_watch *watch, int32_t *vec)
+{
+    int32_t an[CLARUS_AN_N];
+    const clarus_clm *m = model_of(L);
+    const clarus_seg *g;
+    bool is_enus, short_na = false, is_vow = false, is_red = false, is_schwa = false;
+    bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false;
+    clarus_ms av_cap = INT32_MAX, ah_cap = INT32_MAX;
+    int rc = timed(s, seg), n = 0;
+
+    if (rc != 0)
+        return rc;
+    if (m == NULL)
+        return CLARUS_E_DATA;
+    if (out == NULL || cap < 0)
+        return CLARUS_E_ARG;
+    observe(L, s, seg, vec, an, watch);
+    g = &s->seg[seg];
+    is_enus = L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010000u;
+    if (is_enus) {
+        short_na = enus_short_na(L, s, seg, an);
+        enus_vowel_ctx(L, s, seg, an, &is_vow, &is_red, &is_schwa,
+                       &after_vless_stop, &before_nasal);
+        stop_devoiced_w = is_stop_devoiced_w(L, s, seg);
     }
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
         const clarus_clm_tform *forms;
         const int16_t *rec;
         uint32_t entry = 0;
         int o = clarus_clm_find(m, clarus_frame_name[clarus_track_pos[tr]]), width = 0, nf;
+        clarus_ms cap_t = INT32_MAX;
+        bool is_env_tr = (tr == CLARUS_T_AV || tr == CLARUS_T_AH || tr == CLARUS_T_TL);
 
         if (o < 0)
             continue;
@@ -189,17 +387,53 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         nf = clarus_clm_shape(m, rec[0], &forms);
         if (nf < 0 || nf != width - 1)
             return CLARUS_E_DATA;
-        if (nf == 0 && tr == CLARUS_T_F2 && is_schwa && (after_vless_stop || before_nasal) &&
+        if (is_enus && is_env_tr) {
+            cap_t = enus_track_cap(L, m, s, seg, tr, an);
+            if (an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && cap_t < an[CLARUS_AN_S])
+                cap_t = an[CLARUS_AN_S];
+            if (tr == CLARUS_T_AV)
+                av_cap = cap_t;
+            else if (tr == CLARUS_T_AH)
+                ah_cap = cap_t;
+        }
+        if (nf == 0 && tr == CLARUS_T_F2 && is_red &&
             an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET) {
+            int32_t f2v = is_schwa ? 1280 : 1550;
+
             for (int k = 0; k < 2; k++) {
                 if (n == cap)
                     return CLARUS_E_LIMIT;
                 out[n].t = k == 0 ? an[CLARUS_AN_A] : an[CLARUS_AN_B];
-                out[n].v = 1280;
+                out[n].v = f2v;
                 out[n].track = (uint8_t)tr;
                 out[n].kind = CLARUS_PT_POINT;
                 out[n].seg = 0;
                 out[n].rule = (uint32_t)tr << 24;
+                n++;
+            }
+            nf = 2;
+        } else if (stop_devoiced_w && (tr == CLARUS_T_AV || tr == CLARUS_T_AH) && nf > 0 &&
+                   an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET &&
+                   an[CLARUS_AN_B] > an[CLARUS_AN_A] &&
+                   ((tr == CLARUS_T_AV && rec[1] == 0) || (tr == CLARUS_T_AH && rec[1] > 34))) {
+            clarus_ms t0 = an[CLARUS_AN_A] + 1 <= an[CLARUS_AN_B] ? an[CLARUS_AN_A] + 1 : an[CLARUS_AN_A];
+            clarus_ms t1 = an[CLARUS_AN_B];
+
+            if (t0 > cap_t)
+                t0 = cap_t;
+            if (t1 > cap_t)
+                t1 = cap_t;
+            if (t1 < t0)
+                t1 = t0;
+            for (int k = 0; k < 2; k++) {
+                if (n == cap)
+                    return CLARUS_E_LIMIT;
+                out[n].t = k == 0 ? t0 : t1;
+                out[n].v = tr == CLARUS_T_AV ? (k == 0 ? 50 : 48) : 34;
+                out[n].track = (uint8_t)tr;
+                out[n].kind = CLARUS_PT_POINT;
+                out[n].seg = 0;
+                out[n].rule = ((uint32_t)tr << 24) | (entry & 0xFFFFFFu);
                 n++;
             }
             nf = 2;
@@ -211,18 +445,15 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 rc = form_time(&forms[k], an, &t);
                 if (rc != 0)
                     return rc;
-                if (short_na && (tr == CLARUS_T_AV || tr == CLARUS_T_AH || tr == CLARUS_T_TL) &&
-                    t > an[CLARUS_AN_NA])
+                if (short_na && is_env_tr && t > an[CLARUS_AN_NA])
                     t = an[CLARUS_AN_NA];
-                if (after_vless_stop && (tr == CLARUS_T_AV || tr == CLARUS_T_AH || tr == CLARUS_T_TL) &&
-                    an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
-                    an[CLARUS_AN_A] > an[CLARUS_AN_S] && t < an[CLARUS_AN_A]) {
-                    clarus_ms moved = t + (an[CLARUS_AN_A] - an[CLARUS_AN_S]);
-
-                    if (t > an[CLARUS_AN_S] && moved > an[CLARUS_AN_A] + 1)
-                        moved = an[CLARUS_AN_A] + 1;
-                    t = moved;
-                }
+                if (after_vless_stop && is_env_tr)
+                    t = shift_after_vless_stop(t, an);
+                if (is_enus && (tr == CLARUS_T_OQ || tr == CLARUS_T_DI || is_env_tr) &&
+                    an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && t < an[CLARUS_AN_S])
+                    t = an[CLARUS_AN_S];
+                if (is_enus && is_env_tr && t > cap_t)
+                    t = cap_t;
                 /* a point placed on the horizon can stand later than the one after it: the track's
                    times stay non-decreasing (model/targets.h), the later point waiting for it */
                 if (k > 0 && t < out[n - 1].t)
@@ -254,6 +485,64 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
             int32_t mean = (out[n - 2].v + out[n - 1].v) / 2;
 
             out[n - 2].v = out[n - 1].v = mean;
+        }
+    }
+    if (is_enus && is_vow && an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
+        an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_A] > an[CLARUS_AN_S]) {
+        int av0 = -1, av1 = -1, ah0 = -1, ah1 = -1;
+        bool has_ah_asp = false, av_has_zero_a = false;
+
+        for (int i = 0; i < n; i++) {
+            if (out[i].track == CLARUS_T_AV) {
+                if (av0 < 0) av0 = i;
+                av1 = i + 1;
+            } else if (out[i].track == CLARUS_T_AH) {
+                if (ah0 < 0) ah0 = i;
+                ah1 = i + 1;
+            }
+        }
+        for (int i = ah0; i >= 0 && i < ah1; i++) {
+            if (out[i].t <= an[CLARUS_AN_A] && out[i].v > 34)
+                has_ah_asp = true;
+        }
+        if (g->onset == CLARUS_ONSET_H && !has_ah_asp && ah0 >= 0 &&
+            out[ah0].t <= an[CLARUS_AN_A] && out[ah0].v <= 34) {
+            clarus_ms t_sh = an[CLARUS_AN_A] + 1 <= ah_cap ? an[CLARUS_AN_A] + 1 : ah_cap;
+            for (int i = ah0; i < ah1; i++) {
+                if (out[i].t < t_sh && out[i].v <= 34)
+                    out[i].t = t_sh;
+                if (i > ah0 && out[i].t < out[i - 1].t)
+                    out[i].t = out[i - 1].t;
+            }
+        }
+        for (int i = av0; i >= 0 && i < av1; i++) {
+            if (out[i].v == 0 && out[i].t >= an[CLARUS_AN_A])
+                av_has_zero_a = true;
+        }
+        if (has_ah_asp && !av_has_zero_a && av0 >= 0) {
+            clarus_ms t_voice = an[CLARUS_AN_A] + 1 <= av_cap ? an[CLARUS_AN_A] + 1 : av_cap;
+
+            if (out[av0].v > 0) {
+                if (n + 2 > cap)
+                    return CLARUS_E_LIMIT;
+                for (int i = n - 1; i >= av0; i--)
+                    out[i + 2] = out[i];
+                out[av0] = out[av0 + 2];
+                out[av0].t = an[CLARUS_AN_S];
+                out[av0].v = 0;
+                out[av0 + 1] = out[av0];
+                out[av0 + 1].t = an[CLARUS_AN_A] <= av_cap ? an[CLARUS_AN_A] : av_cap;
+                out[av0 + 1].v = 0;
+                n += 2;
+                av0 += 2;
+                av1 += 2;
+            }
+            for (int i = av0; i < av1; i++) {
+                if (out[i].t < t_voice && out[i].v > 0)
+                    out[i].t = t_voice;
+                if (i > av0 && out[i].t < out[i - 1].t)
+                    out[i].t = out[i - 1].t;
+            }
         }
     }
     return n;

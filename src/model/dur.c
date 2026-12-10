@@ -455,9 +455,41 @@ static int span_of(ctx *c, uint32_t i)
             g->tail = at_least(scale(c, tl, P), c->fl.piece);
             g->dur = g->lead + closure + g->tail;
         } else {
+            bool is_enus = c->L != NULL && c->L->inv.facts != NULL && c->L->inv.facts->id == 0x00010000u;
+            bool l_unscaled = clarus_dur_l_unscaled(c->L, c->s, i) && !(is_enus && P < 37);
+            int32_t span = at_least(scale(c, sp, l_unscaled ? 100 : P), c->fl.piece);
+
+            /* Keep pre-nucleus onset glides/liquids (and zero-frame fast nasals) voiced
+               without mutating settled g->lead, so prior syllable targets never lose sync. */
+            if (is_enus && g->syl < c->s->nsyl) {
+                uint32_t ck = klass(c->L, g);
+
+                if (ck == CLARUS_CL_GLIDE || ck == CLARUS_CL_LIQUID ||
+                    (ck == CLARUS_CL_NASAL && P < 37)) {
+                    const clarus_syl *y = &c->s->syl[g->syl];
+                    int32_t h = clarus_dur_head(c->L, c->s, y->seg0, y->seg0 + y->nseg);
+
+                    if (h >= 0 && i < (uint32_t)h) {
+                        if (ck == CLARUS_CL_NASAL) {
+                            int32_t min_span = 5 - g->lead;
+
+                            if (min_span > sp)
+                                min_span = sp;
+                            if (span < min_span)
+                                span = min_span;
+                        } else {
+                            int32_t want_span = sp < 6 ? sp : at_least(scale(c, 16, P), 6);
+
+                            if (want_span > sp)
+                                want_span = sp;
+                            if (span < want_span)
+                                span = want_span;
+                        }
+                    }
+                }
+            }
             g->tail = 0;
-            g->dur = g->lead + at_least(scale(c, sp, clarus_dur_l_unscaled(c->L, c->s, i) ? 100 : P),
-                                        c->fl.piece);
+            g->dur = g->lead + span;
         }
     }
     g->timed |= CLARUS_SEG_LEAD_SET | CLARUS_SEG_LEAD_FINAL | CLARUS_SEG_DUR_SET;
@@ -525,27 +557,93 @@ static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
                         traw -= r;
                 }
             }
-        if (traw <= np) {
-            inner = at_least(np - traw, c->fl.piece);
+        bool enus = c->L != NULL && c->L->inv.facts != NULL && c->L->inv.facts->id == 0x00010000u;
+        bool shrunk = false;
+        int32_t lead_trim = 0;
+
+        if (!enus) {
+            if (traw <= np)
+                inner = at_least(np - traw, c->fl.piece);
+            else {
+                clarus_dur_squeeze(len, n, np, c->fl.piece);
+                shrunk = true;
+            }
         } else {
-            clarus_dur_squeeze(len, n, np, c->fl.piece);
-            inner = c->fl.piece;
+            int32_t p_pct = speed_of(s, g);
+            int32_t want_inner = at_least(scale(c, g->stress > 0 ? 35 : 20, p_pct), 6);
+            bool ext_lead = n == 0 || pc[0].seg != h ||
+                            (pc[0].kind != CLARUS_DUR_PC_LEAD && pc[0].kind != CLARUS_DUR_PC_SECOND);
+            bool can_trim_lead = !(g->timed & CLARUS_SEG_LEAD_FINAL) ||
+                                 (g->syl < s->nsyl && h > s->syl[g->syl].seg0);
+            int32_t cur_inner = traw <= np ? at_least(np - traw, c->fl.piece) : c->fl.piece;
+
+            /* When external lead (voiceless stop aspiration in the same syllable) leaves too
+               little voiced interior on a crowded nucleus, shift excess lead into inner while
+               preserving dur and never altering a previously finalized cross-syllable lead. */
+            if (ext_lead && can_trim_lead && g->fold == 0 && cur_inner < want_inner) {
+                int32_t keep_lead = at_least(g->lead / 2, at_least(scale(c, 15, p_pct), 4));
+                if (g->lead > keep_lead) {
+                    int32_t need = want_inner - cur_inner;
+                    lead_trim = g->lead - keep_lead;
+                    if (lead_trim > need)
+                        lead_trim = need;
+                    g->lead -= lead_trim;
+                }
+            }
+
+            int32_t rem_inner = want_inner - lead_trim;
+            if (rem_inner < c->fl.piece)
+                rem_inner = c->fl.piece;
+
+            int32_t sum_min = 0;
+            for (int k = 0; k < n; k++) {
+                sum_min += pc[k].kind == CLARUS_DUR_PC_SPAN ? c->fl.piece :
+                           pc[k].kind == CLARUS_DUR_PC_SECOND ? c->fl.part2 : c->fl.lead;
+            }
+            int32_t m_sq = rem_inner;
+            if (np > sum_min && m_sq > np - sum_min)
+                m_sq = np - sum_min;
+            if (m_sq < c->fl.piece)
+                m_sq = c->fl.piece;
+
+            if (traw > np && n > 0 && np > 0) {
+                clarus_dur_squeeze(len, n, np, m_sq);
+                shrunk = true;
+            } else if (traw > np - m_sq && n > 0 && traw > 0 && np > m_sq) {
+                int32_t f = (1000 * (np - m_sq)) / traw;
+                for (int k = 0; k < n; k++)
+                    len[k] = (len[k] * f + 500) / 1000;
+                shrunk = true;
+            } else {
+                int32_t rem = np > traw ? np - traw : c->fl.piece;
+                inner = at_least(at_least(rem, c->fl.piece) + lead_trim, 6);
+            }
+        }
+        if (shrunk) {
+            int32_t used = 0;
             for (int k = 0; k < n; k++) {
                 clarus_seg *x = &s->seg[pc[k].seg];
                 /* re-apply duration floors after the squeeze */
                 len[k] = at_least(len[k], pc[k].kind == CLARUS_DUR_PC_SPAN ? c->fl.piece :
                                   pc[k].kind == CLARUS_DUR_PC_SECOND ? c->fl.part2 : c->fl.lead);
+                used += len[k];
                 switch (pc[k].kind) {
                 case CLARUS_DUR_PC_LEAD:   x->lead = len[k]; break;
                 case CLARUS_DUR_PC_FOLD:   x->lead = len[k] + (x->lead - x->fold); x->fold = len[k]; break;
                 case CLARUS_DUR_PC_SECOND: x->lead = x->fold + len[k]; break;
-                default:                span[k] = len[k]; break;
+                default:                   span[k] = len[k]; break;
                 }
             }
             for (int k = 0; k < n; k++) {
                 clarus_seg *x = &s->seg[pc[k].seg];
                 if (pc[k].seg != h && (x->timed & CLARUS_SEG_DUR_SET))
                     x->dur = x->lead + span[k];
+            }
+            if (!enus) {
+                inner = c->fl.piece;
+            } else {
+                int32_t rem = np > used ? np - used : c->fl.piece;
+                inner = at_least(rem + lead_trim, 6);
             }
         }
         g->tail = 0;
