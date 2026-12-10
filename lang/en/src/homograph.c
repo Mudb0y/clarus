@@ -119,6 +119,14 @@ static const char *const ed_adj_words[] = {
     "aged", "beloved", "blessed", "crooked", "cursed", "dogged", "learned", "legged"
 };
 
+/* Voice-alternating noun/adj (voiceless s/T) vs. verb (voiced z/D) heteronyms (quirk-1985 app. I).
+   Guarding match_voice with this list prevents hijacking non-homograph multi-variant words such as
+   `with`, `yeas`, `chartreuse`, `scythe`, `warehouses`, `versus`, and `anglos`. */
+static const char *const voice_shift_words[] = {
+    "abuse", "close", "diffuse", "excuse", "grease", "house", "misuse", "mouth",
+    "reuse", "sheath", "use", "wreath"
+};
+
 /* ---- phonological reading matchers ---------------------------------------------------------- */
 
 static int load_readings(const clarus_langdata *d, const uint8_t *k, size_t m, en_wp *r, int maxr)
@@ -714,10 +722,17 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
 
 /* ---- unified homograph resolver (pos.h) ----------------------------------------------------- */
 
+static bool is_voice_shift(const uint8_t *k, size_t m)
+{
+    return IN_TBL(k, m, voice_shift_words) ||
+           (m > 3 && k[m - 1] == 's' && k[m - 2] != 's' && IN_TBL(k, m - 1, voice_shift_words));
+}
+
 static bool is_known_homograph_base(const uint8_t *k, size_t m)
 {
     return IN_TBL(k, m, stress_shift_words) || IN_TBL(k, m, adj_shift_words) ||
-           IN_TBL(k, m, ate_words) || IN_TBL(k, m, seg_names) || IN_TBL(k, m, ed_adj_words);
+           IN_TBL(k, m, ate_words) || IN_TBL(k, m, seg_names) || IN_TBL(k, m, ed_adj_words) ||
+           IN_TBL(k, m, voice_shift_words);
 }
 
 int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *words, uint32_t nw,
@@ -753,15 +768,13 @@ int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *word
         for (int pass = 0; pass < 2 && nr < 2; pass++) {
             size_t bm = 0;
             int bnr;
-            int bn = -1, bv = -1;
 
             if (!strip_s_base(k, m, pass == 0, &bm))
                 continue;
             bnr = load_readings(d, k, bm, r, HG_MAX_READ);
             if (bnr < 2)
                 continue;
-            match_voice(r, bnr, &bn, &bv);
-            if ((bn >= 0 && bv >= 0) || is_known_homograph_base(k, bm)) {
+            if (is_known_homograph_base(k, bm)) {
                 nr = bnr;
                 sm = bm;
                 from_base = true;
@@ -787,15 +800,16 @@ int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *word
         return 0;
     tag = tags[win_t];
 
-    /* 1. Polish / polish (capitalization + imperative verb). */
+    /* 1. Polish / polish (capitalization + imperative verb; falls back to GB LOT '@' vowel). */
     if (is(k, m, "polish")) {
         int pick;
-        if (!win_w[win_t].cap)
+        if (!win_w[win_t].cap || tag == EN_POS_VERB_BASE) {
             pick = find_ph_reading(r, nr, 'a');
-        else if (tag == EN_POS_VERB_BASE)
-            pick = find_ph_reading(r, nr, 'a');
-        else
+            if (pick < 0)
+                pick = find_ph_reading(r, nr, '@');
+        } else {
             pick = find_ph_reading(r, nr, 'o');
+        }
         if (pick < 0)
             return 0;
         *w = r[pick];
@@ -861,8 +875,8 @@ int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *word
         }
     }
 
-    /* 4. Voice-alternating pairs (s/z, T/D, -sXz/-zXz: use, close, house, excuse, abuse, diffuse, mouth...). */
-    {
+    /* 4. Voice-alternating pairs (s/z, T/D, -sXz/-zXz), strictly whitelisted to real heteronyms. */
+    if (is_voice_shift(k, sm)) {
         int vl = -1, vd = -1;
         match_voice(r, nr, &vl, &vd);
         if (vl >= 0 && vd >= 0) {
@@ -966,6 +980,7 @@ int en_homograph_resolve(const clarus_front *fe, const clarus_stretch *u, uint32
     en_pos_word words[HG_WIN];
     uint8_t keys[HG_WIN][HG_KEY_MAX];
     uint32_t start = 0, end, nw = 0, target = 0;
+    uint8_t carry_pbrk = 0;
     bool have_target = false;
 
     if (fe == NULL || u == NULL || k == NULL || m == 0 || w == NULL || word >= u->nword)
@@ -1024,17 +1039,21 @@ int en_homograph_resolve(const clarus_front *fe, const clarus_stretch *u, uint32
             km = extract_key_lower(ws, wn, keys[nw]);
         }
 
-        /* Skip hyphenated "re-" prefix emitted as a separate word before a verb/noun. */
+        /* Skip hyphenated "re-" prefix emitted as a separate word before a verb/noun,
+           carrying any phrase break across it ("Wait, re-record the track."). */
         if (i != word && km == 2 && memcmp(keys[nw], "re", 2) == 0 &&
-            i + 1 < end && u->word[i + 1].phrase == u->word[i].phrase)
+            i + 1 < end && u->word[i + 1].phrase == u->word[i].phrase) {
+            carry_pbrk |= pbrk;
             continue;
+        }
 
         words[nw].s = keys[nw];
         words[nw].n = (uint32_t)km;
         words[nw].cap = (uint8_t)(wcap ? 1 : 0);
         words[nw].letter = (uint8_t)((u->word[i].flags & CLARUS_W_LETTER) != 0);
-        words[nw].pbreak = pbrk;
+        words[nw].pbreak = (uint8_t)(pbrk | carry_pbrk);
         words[nw].qmark = (uint8_t)(strchr((const char *)u->word[end - 1].after, '?') != NULL);
+        carry_pbrk = 0;
         if (i == word) {
             target = nw;
             have_target = true;

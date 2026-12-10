@@ -826,6 +826,32 @@ static void test_homograph_suite(const clarus_langdata *d)
             CHECK(ok);
         }
     }
+
+    /* Non-homograph multi-variant words with s/z or T/D variants must NEVER be hijacked. */
+    {
+        static const struct { const char *sent; const char *word; } non_hg[] = {
+            { "Who did you go with?", "with" },
+            { "The yeas have it.", "yeas" },
+            { "She wore chartreuse silk.", "chartreuse" },
+            { "He sharpened the scythe.", "scythe" },
+            { "Old warehouses lined the dock.", "warehouses" },
+            { "The anglos arrived later.", "anglos" },
+            { "Speed versus accuracy matters.", "versus" },
+            { "Pay the excise tax.", "excise" }
+        };
+        for (size_t i = 0; i < sizeof non_hg / sizeof non_hg[0]; i++) {
+            en_wp w;
+            int idx;
+
+            tokenize_sent(non_hg[i].sent, &g_tb);
+            idx = find_word_occ(&g_tb, non_hg[i].word, 0);
+            CHECK(idx >= 0);
+            if (idx >= 0) {
+                memset(&w, 0, sizeof w);
+                CHECK_EQ(en_homograph_resolve_words(d, g_tb.w, g_tb.n, (uint32_t)idx, &w), 0);
+            }
+        }
+    }
 }
 
 /* ---- Part 3: Real clarus_front stretch integration test (en_pos_tag_phrase + resolve) ------- */
@@ -983,6 +1009,8 @@ static void test_front_e2e(void)
     check_e2e_substr(&g_fx, "And excuse her.", "[.0Xk.1skyuz]", "[.0Xk.1skyus]");
     check_e2e_substr(&g_fx, "He stays live.", "[.1lYv]", "[.1lIv]");
     check_e2e_substr(&g_fx, "They seem separate.", "[.1sE.0pR.0Xt]", "[.1sE.0pR.2et]");
+    check_e2e_substr(&g_fx, "Who did you go with?", "[.1wID]", "[.1wIT]");
+    check_e2e_substr(&g_fx, "Wait, re-record the track.", "[.0rX.1kcrd]", "[.1rE.0kRd]");
 
     /* Verify 100% exact byte-for-byte parity with every case in lang/enus/cases/word-context.tsv
        so swapping word.c's legacy homograph() to en_homograph_resolve() causes zero regressions. */
