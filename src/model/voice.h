@@ -142,7 +142,7 @@ typedef struct clarus_voice_pitch {
     int32_t Fmin;       /* lower limit: tdiv(R, 2)                                   */
 } clarus_voice_pitch;
 
-/* 0 or CLARUS_E_ARG. The IBM lineage's whole-number frame; a later-lineage language gets the same
+/* 0 or CLARUS_E_ARG. The standard-lineage whole-number frame; a later-lineage language gets the same
    values with its own R (its real-number frame, 4.4, is the pitch stage's to build on R). */
 int clarus_voice_pitch_frame(const clarus_langdata *L, int b, int f, clarus_voice_pitch *out);
 
@@ -150,7 +150,7 @@ int clarus_voice_pitch_frame(const clarus_langdata *L, int b, int f, clarus_voic
  * The value of a pitch target of height h (a whole percentage, may be negative or above 100) that
  * belongs to syllable x (from 0) of an intonational phrase of n syllables (n >= 1), 4.2 and 4.3:
  * max(Fmin, B(x) + tdiv(h * W, 100)), where B(x) is the floor after the declination of the phrase.
- * The IBM lineage only. CLARUS_E_ARG for an x or n out of range.
+ * Standard-lineage languages only. CLARUS_E_ARG for an x or n out of range.
  */
 int clarus_voice_pitch_target(const clarus_voice_pitch *p, int h, int x, int n);
 
