@@ -76,7 +76,7 @@ static uint8_t base_letter(uint8_t c, const char **accent)
 int fl_emit_letter(clarus_front *fe, uint8_t ch)
 {
     const clarus_langdata *d = clarus_front_data(fe);
-    size_t size, len = 0;
+    size_t size = 0, len = 0;
     const clarus_pk_table *t = table_find(d, "table/letters", &size);
     const char *accent;
     uint8_t b = base_letter(lower_of(d, ch), &accent);

@@ -45,12 +45,17 @@ B      := build/$(CONFIG)$(if $(strip $(VARIANT)),-$(strip $(VARIANT)))
 # that have to know: a thread's stack is four times as large under one (base/thread.h), and the
 # test of the sanitisers themselves expects the fault it commits to be caught
 # (tests/unit/t_base_sanitize.c). No compiler has a macro of its own for all three.
-OPT_release := -O2
+OPT_release := -Os -ffunction-sections -fdata-sections -fno-asynchronous-unwind-tables -fno-unwind-tables -fmerge-all-constants
 OPT_debug   := -O0 -g -U_FORTIFY_SOURCE
 OPT_asan    := -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -fno-omit-frame-pointer \
                -DCLARUS_SANITIZE_ADDRESS -DCLARUS_SANITIZE_UNDEFINED
 OPT_tsan    := -O1 -g -fsanitize=thread -DCLARUS_SANITIZE_THREAD
 OPT_cov     := -O0 -g -U_FORTIFY_SOURCE --coverage
+LDOPT_release := -Wl,--gc-sections -Wl,-O1 -Wl,--strip-all
+LDOPT_debug   :=
+LDOPT_asan    :=
+LDOPT_tsan    :=
+LDOPT_cov     :=
 ifeq ($(origin OPT_$(CONFIG)),undefined)
 $(error CONFIG must be release, debug, asan, tsan or cov (got "$(CONFIG)"))
 endif
@@ -227,7 +232,7 @@ $(LIBCLARUSDEV): $(DEV_OBJS) $(B)/gen/dev.objs
 # -z nodelete: dlclose never unmaps the library, so a worker thread can never find its code gone.
 ifndef CLARUS_TARGET_LIBECI
 $(LIBECI): $(ECI_OBJS) $(LIBCLARUS) $(B)/gen/eci.map
-	$(CC) -shared $(SAN) -Wl,-soname,libeci.so.1 -Wl,--version-script=$(B)/gen/eci.map \
+	$(CC) -shared $(SAN) $(LDOPT_$(CONFIG)) -Wl,-soname,libeci.so.1 -Wl,--version-script=$(B)/gen/eci.map \
 	    -Wl,-z,nodelete $(if $(SAN),,-Wl,-z,defs) $(LDFLAGS) -o $@ $(ECI_OBJS) $(LIBCLARUS) $(LIBS)
 	@ln -sf libeci.so.1 $(B)/libeci.so
 	@ln -sf libeci.so.1 $(B)/eci.so
@@ -243,7 +248,7 @@ speechd: $(LIBECI)
 # cli/*.c see the published header and nothing else.
 $(B)/%: cli/%.c $(LIBECI)
 	@mkdir -p $(@D)
-	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN'
+	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDOPT_$(CONFIG)) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN'
 
 # tools/dev/*.c are developer programs over the engine core; not installed.
 $(B)/tools/%: tools/dev/%.c $(LIBCLARUSDEV) $(LIBCLARUS)

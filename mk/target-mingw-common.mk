@@ -89,8 +89,10 @@ $(B)/eci.ini: port/win32/eci.ini
 	@mkdir -p $(@D)
 	cp $< $@
 
+WIN_LDOPT := $(if $(filter release,$(CONFIG)),-Wl,--gc-sections -Wl,-s)
+
 $(LIBECI): $(WIN_ECI_OBJS) $(B)/libclarus.a $(B)/gen/eci.def $(B)/obj/port/win32/eci_res.o $(B)/eci.ini
-	$(CC) -shared $(LDFLAGS) -o $@ $(WIN_ECI_OBJS) $(B)/obj/port/win32/eci_res.o $(B)/gen/eci.def $(B)/libclarus.a $(LIBS) \
+	$(CC) -shared $(WIN_LDOPT) $(LDFLAGS) -o $@ $(WIN_ECI_OBJS) $(B)/obj/port/win32/eci_res.o $(B)/gen/eci.def $(B)/libclarus.a $(LIBS) \
 	    -Wl,--kill-at -Wl,--enable-stdcall-fixup -Wl,--no-undefined -Wl,--dynamicbase -Wl,--nxcompat
 
 $(WIN_IMPLIB): $(B)/gen/eci-implib.def
@@ -104,7 +106,7 @@ override UNIT_TESTS  :=
 
 $(B)/%.exe: cli/%.c $(WIN_HDR)/eci.h $(LIBECI) $(WIN_IMPLIB)
 	@mkdir -p $(@D)
-	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) -include port/win32/clarus_posix_compat.h $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(WIN_IMPLIB)
+	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) -include port/win32/clarus_posix_compat.h $(WIN_LDOPT) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(WIN_IMPLIB)
 
 # The interface tests are built as t_<name>.exe and each is called through a script that runs it
 # under Wine, which is what tests/run.sh runs.

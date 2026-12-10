@@ -161,7 +161,7 @@ in_line "a program of cli/" "-Iinclude" "$B/libeci.so.1"
 not_in_line "a program of cli/" "-Isrc" "libclarus"
 line "-c src/engine/engine.c"
 in_line "a source of the core" "-std=c11" "-Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla" \
-        "-Wframe-larger-than=8192" "-O2" "-ffp-contract=off" "-fvisibility=hidden" "-Iinclude -Isrc"
+        "-Wframe-larger-than=8192" "-Os" "-ffunction-sections" "-fdata-sections" "-ffp-contract=off" "-fvisibility=hidden" "-Iinclude -Isrc"
 
 # The tests of the plain build: all of them, each run with the build directory and a time limit.
 dry check
@@ -191,7 +191,7 @@ for config in release debug asan tsan cov; do
     dry all CONFIG=$config WERROR=1
     line "-c src/engine/engine.c -o build/$config/obj/src/engine/engine.o"
     case $config in
-        release) in_line "CONFIG=release" "-O2" "-Wframe-larger-than=8192" "-Werror"
+        release) in_line "CONFIG=release" "-Os" "-ffunction-sections" "-fdata-sections" "-Wframe-larger-than=8192" "-Werror"
                  not_in_line "CONFIG=release" "-fsanitize" "--coverage" " -g " ;;
         debug)   in_line "CONFIG=debug" "-O0 -g" "-U_FORTIFY_SOURCE" "-Wframe-larger-than=8192" "-Werror" ;;
         asan)    in_line "CONFIG=asan" "-fsanitize=address,undefined" "-fno-sanitize-recover=undefined" \
