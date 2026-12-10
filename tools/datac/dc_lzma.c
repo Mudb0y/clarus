@@ -25,13 +25,14 @@ enum {
     ENC_TOP_VALUE      = 0x01000000u,
     ENC_SPEC_POS_N     = 115,
     ENC_MAX_LEN        = 273,
-    ENC_DICT_SIZE      = 8u * 1024u * 1024u,
+    ENC_DICT_SIZE      = 16u * 1024u * 1024u,
     ENC_DICT_MASK      = ENC_DICT_SIZE - 1u,
     ENC_H2_BITS        = 16,
     ENC_H3_BITS        = 16,
     ENC_H4_BITS        = 20,
-    ENC_CHAIN_MAX      = 40,
-    ENC_OPT_N          = 512,
+    ENC_CHAIN_MAX      = 96,
+    ENC_OPT_N          = 1024,
+    ENC_FAST_LEN       = 256,
     ENC_PRICE_SHIFT    = 4,
     ENC_INF_PRICE      = 0x3FFFFFFFu
 };
@@ -84,6 +85,9 @@ typedef struct lz_match {
 } lz_match;
 
 typedef struct lz_enc {
+    unsigned  lc;
+    unsigned  lc_shift;
+    uint32_t  pos_mask;
     enc_model m;
     rc_enc    rc;
     uint32_t  prob_price[ENC_BIT_TOTAL >> 2];
@@ -213,7 +217,7 @@ static uint32_t pos_slot_of(uint32_t dist)
 
 static void encode_lit(lz_enc *e, uint32_t state, uint8_t prev_b, uint8_t cur_b, uint8_t match_b)
 {
-    uint16_t *lp = e->m.lit[prev_b >> (8 - ENC_LC)];
+    uint16_t *lp = e->m.lit[e->lc > 0 ? ((unsigned)prev_b >> e->lc_shift) : 0u];
     uint32_t ctx = 1, s = cur_b;
 
     if (state >= 7u) {
@@ -289,7 +293,7 @@ static uint32_t p_len(const lz_enc *e, const len_model *lm, uint32_t len_m2, uin
 
 static uint32_t p_lit(const lz_enc *e, uint32_t state, uint8_t prev_b, uint8_t cur_b, uint8_t match_b)
 {
-    const uint16_t *lp = e->m.lit[prev_b >> (8 - ENC_LC)];
+    const uint16_t *lp = e->m.lit[e->lc > 0 ? ((unsigned)prev_b >> e->lc_shift) : 0u];
     uint32_t price = 0, ctx = 1, s = cur_b;
 
     if (state >= 7u) {
@@ -490,7 +494,7 @@ static uint32_t mf_find(lz_enc *e, const uint8_t *src, size_t src_len, size_t po
 static void emit_symbol(lz_enc *e, const uint8_t *src, size_t pos, uint32_t dist_enc, uint32_t len,
                         uint8_t *state, uint32_t rep[4])
 {
-    uint32_t pos_state = (uint32_t)(pos & ENC_POS_MASK);
+    uint32_t pos_state = (uint32_t)(pos & e->pos_mask);
 
     if (dist_enc == UINT32_MAX) {
         uint8_t prev_b = pos > 0 ? src[pos - 1] : 0;
@@ -589,14 +593,16 @@ static void update_node_state(opt_node *opt, uint32_t cur)
     }
 }
 
-int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len)
+int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsigned pos_bits,
+                      uint8_t **out, size_t *out_len)
 {
     lz_enc *e;
     uint8_t state = 0;
     uint32_t rep[4] = { 0, 0, 0, 0 };
     size_t pos = 0;
 
-    if ((raw == NULL && raw_len != 0) || out == NULL || out_len == NULL)
+    if ((raw == NULL && raw_len != 0) || out == NULL || out_len == NULL ||
+        lit_ctx > ENC_LC || pos_bits > ENC_PB)
         return -1;
     *out = NULL;
     *out_len = 0;
@@ -605,6 +611,9 @@ int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *ou
 
     e = dc_grow(NULL, sizeof *e);
     memset(e, 0, sizeof *e);
+    e->lc = lit_ctx;
+    e->lc_shift = 8u - lit_ctx;
+    e->pos_mask = (1u << pos_bits) - 1u;
     {
         uint16_t *p = (uint16_t *)(void *)&e->m;
         size_t n = sizeof(e->m) / sizeof(*p);
@@ -650,15 +659,15 @@ int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *ou
                 }
             }
         }
-        /* Fast path: very long match (>= 128 bytes) or single trailing byte. */
-        if (best_rep_len >= 128u && (nm == 0 || best_rep_len >= ms[nm - 1].len)) {
+        /* Fast path: very long match (>= ENC_FAST_LEN bytes) or single trailing byte. */
+        if (best_rep_len >= ENC_FAST_LEN && (nm == 0 || best_rep_len >= ms[nm - 1].len)) {
             emit_symbol(e, raw, pos, best_rep, best_rep_len, &state, rep);
             for (uint32_t k = 1; k < best_rep_len; k++)
                 mf_skip(e, raw, raw_len, pos + k);
             pos += best_rep_len;
             continue;
         }
-        if (nm > 0 && ms[nm - 1].len >= 128u) {
+        if (nm > 0 && ms[nm - 1].len >= ENC_FAST_LEN) {
             uint32_t ml = ms[nm - 1].len, md = ms[nm - 1].dist;
 
             emit_symbol(e, raw, pos, md + 4u, ml, &state, rep);
@@ -669,7 +678,7 @@ int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *ou
         }
         if (nm == 0 && best_rep_len < 2u) {
             if (rep_lens[0] >= 1u) {
-                uint32_t ps = (uint32_t)(pos & ENC_POS_MASK);
+                uint32_t ps = (uint32_t)(pos & e->pos_mask);
                 uint8_t pb = raw[pos - 1];
                 uint8_t mb = raw[pos - 1u - rep[0]];
                 uint32_t lp = p_bit(e, e->m.is_match[state][ps], 0) + p_lit(e, state, pb, raw[pos], mb);
@@ -700,7 +709,7 @@ int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *ou
         memcpy(e->opt[0].rep, rep, sizeof rep);
 
         {
-            uint32_t ps0 = (uint32_t)(pos & ENC_POS_MASK);
+            uint32_t ps0 = (uint32_t)(pos & e->pos_mask);
             uint8_t pb0 = pos > 0 ? raw[pos - 1] : 0;
             uint8_t mb0 = (state >= 7u && rep[0] < pos) ? raw[pos - 1u - rep[0]] : 0;
             uint32_t lit_pr = p_bit(e, e->m.is_match[state][ps0], 0) + p_lit(e, state, pb0, raw[pos], mb0);
@@ -770,7 +779,7 @@ int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *ou
             uint32_t c_price = e->opt[cur].price;
             uint8_t c_st = e->opt[cur].state;
             uint32_t *c_rep = e->opt[cur].rep;
-            uint32_t ps = (uint32_t)(pcur & ENC_POS_MASK);
+            uint32_t ps = (uint32_t)(pcur & e->pos_mask);
             uint32_t c_best_rep = 0, c_best_rlen = 0;
             uint32_t c_rlens[4] = { 0, 0, 0, 0 };
 
@@ -785,7 +794,7 @@ int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *ou
                     }
                 }
             }
-            if ((c_best_rlen >= 128u || (c_nm > 0 && ms[c_nm - 1].len >= 128u)) && cur < ENC_OPT_N) {
+            if ((c_best_rlen >= ENC_FAST_LEN || (c_nm > 0 && ms[c_nm - 1].len >= ENC_FAST_LEN)) && cur < ENC_OPT_N) {
                 uint32_t take_len = c_best_rlen;
                 uint32_t take_dist = c_best_rep;
 
@@ -902,4 +911,9 @@ int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *ou
     free(e->prev);
     free(e);
     return 0;
+}
+
+int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len)
+{
+    return dc_lzma_encode_ex(raw, raw_len, ENC_LC, ENC_PB, out, out_len);
 }

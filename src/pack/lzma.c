@@ -136,19 +136,26 @@ static uint32_t decode_len(lz_rc *rc, lz_len_dec *ld, uint32_t pos_state)
     return 16u + rc_bittree(rc, ld->high, 8);
 }
 
-int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
+int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
+                          unsigned lc, unsigned pb)
 {
     lz_model *m;
     lz_rc rc;
     uint32_t state = 0, rep0 = 0, rep1 = 0, rep2 = 0, rep3 = 0;
+    uint32_t pos_mask;
+    unsigned lc_shift;
     size_t out = 0;
 
-    if ((src == NULL && src_len != 0) || (dst == NULL && dst_len != 0))
+    if ((src == NULL && src_len != 0) || (dst == NULL && dst_len != 0) ||
+        lc > LZ_LC || pb > LZ_PB)
         return CLARUS_E_ARG;
     if (dst_len == 0)
         return CLARUS_OK;
     if (src_len < 5 || src[0] != 0)
         return CLARUS_E_DATA;
+
+    pos_mask = (1u << pb) - 1u;
+    lc_shift = 8u - lc;
 
     m = malloc(sizeof *m);
     if (m == NULL)
@@ -170,11 +177,11 @@ int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
     rc.overrun = false;
 
     while (out < dst_len) {
-        uint32_t pos_state = (uint32_t)(out & LZ_POS_MASK);
+        uint32_t pos_state = (uint32_t)(out & pos_mask);
 
         if (rc_bit(&rc, &m->is_match[state][pos_state]) == 0) {
             uint8_t prev = out > 0 ? dst[out - 1] : 0;
-            uint16_t *lprobs = m->lit[prev >> (8 - LZ_LC)];
+            uint16_t *lprobs = m->lit[lc > 0 ? ((unsigned)prev >> lc_shift) : 0u];
             uint32_t sym = 1;
 
             if (state >= 7) {
@@ -292,4 +299,9 @@ int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
     }
     free(m);
     return CLARUS_OK;
+}
+
+int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
+{
+    return clarus_lzma_decode_ex(src, src_len, dst, dst_len, LZ_LC, LZ_PB);
 }

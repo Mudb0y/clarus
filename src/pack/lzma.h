@@ -18,4 +18,8 @@
  */
 int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len);
 
+/* Configurable raw LZMA1 decoder (0 <= lc <= 3, lp=0, 0 <= pb <= 2). */
+int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len,
+                          unsigned lc, unsigned pb);
+
 #endif /* CLARUS_PACK_LZMA_H */

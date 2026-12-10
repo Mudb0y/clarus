@@ -45,6 +45,7 @@ typedef struct fam_chunk {
     size_t   filt_size; /* 0 if unfiltered */
     uint8_t *comp;
     size_t   comp_size; /* 0 if stored uncompressed */
+    uint8_t  lzma_prop; /* packed (pb << 4) | lc */
 } fam_chunk;
 
 static bool tag_ok(const char *s, size_t n)
@@ -254,7 +255,10 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             }
         }
 
-        if (dc_lzma_encode(in_buf, in_len, &comp, &comp_len) != 0) {
+        unsigned lc = filt != NULL ? 2u : 3u;
+        unsigned pb = filt != NULL ? 0u : 2u;
+
+        if (dc_lzma_encode_ex(in_buf, in_len, lc, pb, &comp, &comp_len) != 0) {
             fprintf(stderr, "clarus-datac: LZMA1 compression failed for family '%s'\n", fc->fam);
             free(filt);
             rc = -1;
@@ -264,7 +268,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             uint8_t *dtmp = dc_grow(NULL, filt_len);
 
             check = dc_grow(NULL, fc->raw_size);
-            if (clarus_lzma_decode(comp, comp_len, dtmp, filt_len) != CLARUS_OK ||
+            if (clarus_lzma_decode_ex(comp, comp_len, dtmp, filt_len, lc, pb) != CLARUS_OK ||
                 clarus_pk_unfilter(dtmp, filt_len, check, fc->raw_size) != CLARUS_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
                 fprintf(stderr, "clarus-datac: internal error: filter+LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
@@ -280,7 +284,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             free(filt);
         } else {
             check = dc_grow(NULL, fc->raw_size);
-            if (clarus_lzma_decode(comp, comp_len, check, fc->raw_size) != CLARUS_OK ||
+            if (clarus_lzma_decode_ex(comp, comp_len, check, fc->raw_size, lc, pb) != CLARUS_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
                 fprintf(stderr, "clarus-datac: internal error: LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
                 free(comp);
@@ -294,6 +298,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             fc->comp = comp;
             fc->comp_size = comp_len;
             fc->filt_size = filt_len;
+            fc->lzma_prop = (uint8_t)((pb << 4) | lc);
         } else {
             free(comp);
         }
@@ -414,10 +419,11 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec)
             size_t clen = fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
 
             if (clen > 0)
-                fprintf(fp, "    { (const uint8_t *)clarus_pack_chunk_%u, %zuu, %zuu, %zuu },\n",
-                        (unsigned)f, fams[f].comp_size, fams[f].raw_size, fams[f].filt_size);
+                fprintf(fp, "    { (const uint8_t *)clarus_pack_chunk_%u, %zuu, %zuu, %zuu, 0x%02xu },\n",
+                        (unsigned)f, fams[f].comp_size, fams[f].raw_size, fams[f].filt_size,
+                        (unsigned)fams[f].lzma_prop);
             else
-                fprintf(fp, "    { NULL, 0u, 0u, 0u },\n");
+                fprintf(fp, "    { NULL, 0u, 0u, 0u, 0u },\n");
         }
         fprintf(fp, "};\nconst clarus_pk_bundle clarus_pack_bundle = { %uu, clarus_pack_chunks };\n\n", (unsigned)nfam);
     } else {

@@ -192,9 +192,11 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);
 
 /* ---- dc_lzma.c ------------------------------------------------------------------------------- */
 
-/* Encodes raw[0..raw_len) into a standard raw LZMA1 stream (lc=3, lp=0, pb=2) readable by
-   src/pack/lzma.c (clarus_lzma_decode). Allocates *out (free it). 0 or -1. */
+/* Encodes raw[0..raw_len) into a standard raw LZMA1 stream readable by clarus_lzma_decode[_ex].
+   Allocates *out (free it). 0 or -1. */
 int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len);
+int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lc, unsigned pb,
+                      uint8_t **out, size_t *out_len);
 
 /* ---- dc_filter.c ----------------------------------------------------------------------------- */
 

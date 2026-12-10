@@ -73,7 +73,7 @@ SAN      := $(filter -fsanitize=% -fno-sanitize-recover=% --coverage,$(OPT_$(CON
 # -ffp-contract=off: the few places that compute in double (table generators; the rate converter's
 # weights) must give the same integers on every host, so no multiply-add is ever fused.
 CFLAGS_ALL := $(STD) $(WARN) $(OPT_$(CONFIG)) -ffp-contract=off -fPIC -fvisibility=hidden $(if $(WERROR),-Werror) $(CFLAGS)
-HOSTCFLAGS := $(STD) $(WARN) -O1 -ffp-contract=off $(if $(WERROR),-Werror) $(CFLAGS)
+HOSTCFLAGS := $(STD) $(WARN) -O2 -ffp-contract=off $(if $(WERROR),-Werror) $(CFLAGS)
 INC_CORE := -Iinclude -Isrc
 INC_ECI_ONLY := -Iinclude
 INC_LANG :=

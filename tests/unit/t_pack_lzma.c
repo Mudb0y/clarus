@@ -38,6 +38,13 @@ static const uint8_t lz_rle[] = {
     0x40,
 };
 
+/* Pre-encoded by Python/liblzma FORMAT_RAW (lc=2, lp=0, pb=0, dict=65536). */
+static const uint8_t lz_hello_lc2_pb0[] = {
+    0x00, 0x24, 0x1a, 0x15, 0x41, 0x18, 0xbe, 0xcf, 0x95, 0x14, 0x36, 0x6d, 0x9b, 0x7a, 0x8a, 0x76,
+    0x16, 0x2d, 0x9b, 0xc5, 0x44, 0x14, 0xd3, 0xba, 0xd8, 0x51, 0x3c, 0xdb, 0x07, 0x51, 0x5f, 0xef,
+    0xa0, 0xd7, 0x5f, 0xd8, 0x65, 0x87, 0x7f, 0xff, 0xea, 0x4e, 0x00, 0x00,
+};
+
 static uint32_t rng_s = 0x9E3779B9u;
 static uint32_t rnd(void)
 {
@@ -72,6 +79,15 @@ int main(void)
     memset(got_hello, 0, sizeof got_hello);
     CHECK_EQ(clarus_lzma_decode(lz_hello, sizeof lz_hello, got_hello, sizeof got_hello), CLARUS_OK);
     CHECK(memcmp(got_hello, want_hello, sizeof want_hello) == 0);
+
+    memset(got_hello, 0, sizeof got_hello);
+    CHECK_EQ(clarus_lzma_decode_ex(lz_hello_lc2_pb0, sizeof lz_hello_lc2_pb0,
+                                   got_hello, sizeof got_hello, 2u, 0u), CLARUS_OK);
+    CHECK(memcmp(got_hello, want_hello, sizeof want_hello) == 0);
+    CHECK_EQ(clarus_lzma_decode_ex(lz_hello, sizeof lz_hello, got_hello, sizeof got_hello, 4u, 0u),
+             CLARUS_E_ARG);
+    CHECK_EQ(clarus_lzma_decode_ex(lz_hello, sizeof lz_hello, got_hello, sizeof got_hello, 3u, 3u),
+             CLARUS_E_ARG);
 
     memset(got_rle, 0, sizeof got_rle);
     CHECK_EQ(clarus_lzma_decode(lz_rle, sizeof lz_rle, got_rle, sizeof got_rle), CLARUS_OK);

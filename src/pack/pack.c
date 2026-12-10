@@ -99,7 +99,8 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
                 clarus_mutex_unlock(&pk_cache_lock);
                 return CLARUS_E_NOMEM;
             }
-            drc = clarus_lzma_decode(ch->data, ch->comp_size, tmp, ch->filt_size);
+            drc = clarus_lzma_decode_ex(ch->data, ch->comp_size, tmp, ch->filt_size,
+                                        ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4);
             if (drc == CLARUS_OK)
                 drc = clarus_pk_unfilter(tmp, ch->filt_size, buf, ch->raw_size);
             free(tmp);
@@ -108,7 +109,8 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
                 clarus_mutex_unlock(&pk_cache_lock);
                 return drc;
             }
-        } else if (clarus_lzma_decode(ch->data, ch->comp_size, buf, ch->raw_size) != CLARUS_OK) {
+        } else if (clarus_lzma_decode_ex(ch->data, ch->comp_size, buf, ch->raw_size,
+                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4) != CLARUS_OK) {
             free(buf);
             clarus_mutex_unlock(&pk_cache_lock);
             return CLARUS_E_DATA;
