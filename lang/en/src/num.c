@@ -2095,8 +2095,10 @@ int en_num_read(clarus_front *fe, const clarus_tok *tok, en_look_fn look, void *
 }
 
 /* Weakly-linked front-end look-ahead hooks used when available. */
+#if !defined(_MSC_VER)
 extern int clarus_front_peek(const clarus_front *fe, int i, clarus_tok *out) __attribute__((weak));
 extern int clarus_front_consume(clarus_front *fe, unsigned n) __attribute__((weak));
+#endif
 
 static int prod_look(void *ctx, int i, clarus_tok *out)
 {

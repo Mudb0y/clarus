@@ -42,6 +42,9 @@ make CONFIG=asan TEST_TIMEOUT=600 WERROR=1 check
 
 ### Build Targets and Options
 
+On Windows, the [NVDA add-on build](packaging/nvda/README.md) uses Visual Studio
+2022 and MSBuild to produce an installable package for x64 NVDA.
+
 Run `make help` to list targets and variables. Key targets:
 
 - **`all` (default):** Builds `libclarus.a`, `libeci.so.1` (with `libeci.so` and `eci.so` symlinks), CLI programs (`build/<config>/clarus`, `build/<config>/clarus-events`), developer tools (`build/<config>/tools/*`), and host tools (`build/<config>/host/clarus-datac`, `gen_pitch`, `gen_synth`, `gen_units`).

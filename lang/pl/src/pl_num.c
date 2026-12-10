@@ -138,7 +138,9 @@ static void say(nr *r, const char *key)
 }
 
 /* The word of a key written by a format. */
+#if defined(__GNUC__) || defined(__clang__)
 static void sayk(nr *r, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
+#endif
 
 static void sayk(nr *r, const char *fmt, ...)
 {
