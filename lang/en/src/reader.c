@@ -321,11 +321,39 @@ static int silent_stop(const clarus_langdata *d, const rd_tok *r)
         return 1;
     if (n == 1 && is_letter(d, c[0]))
         return 2;
-    if (n >= 3 && (n & 1u) == 1u) {
-        for (uint32_t k = 0; k < n; k++)
-            if ((k & 1u) != 0 ? c[k] != '.' : !is_letter(d, c[k]))
-                return 0;
-        return 2;
+    if (n >= 3) {
+        bool single = (n & 1u) == 1u;
+        bool degree = true, has_single_upper = false;
+        uint32_t k = 0, pieces = 0;
+
+        if (single) {
+            for (uint32_t j = 0; j < n; j++)
+                if ((j & 1u) != 0 ? c[j] != '.' : !is_letter(d, c[j]))
+                    single = false;
+        }
+        if (single)
+            return 2;
+        while (k < n && degree) {
+            uint32_t rl = 0;
+
+            while (k + rl < n && is_letter(d, c[k + rl]))
+                rl++;
+            if (rl == 0 || rl > 2 || !is_upper(d, c[k])) {
+                degree = false;
+                break;
+            }
+            if (rl == 1)
+                has_single_upper = true;
+            pieces++;
+            k += rl;
+            if (k < n) {
+                if (c[k] != '.' || k + 1 == n)
+                    degree = false;
+                k++;
+            }
+        }
+        if (degree && pieces >= 2 && has_single_upper)
+            return 2;
     }
     return 0;
 }

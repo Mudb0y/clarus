@@ -223,13 +223,15 @@ static int spell_with_ending(clarus_front *fe, const uint8_t *s, size_t n, const
     }
 }
 
-/* Dotted letter runs (K.D.O, k.d.o, Pl.Gr): dots after single letters stay silent, while dots after
-   multi-letter pieces are spoken as "dot". Returns 1 if matched, 0 otherwise. */
+/* Dotted letter runs (K.D.O, k.d.o, Ph.D, Pl.Gr): dots in initialisms and short dotted degrees
+   stay silent, while dots after multi-letter pieces in other runs are spoken as "dot". Returns 1
+   if matched, 0 otherwise. */
 static int dotted(clarus_front *fe, const clarus_tok *tok)
 {
     const clarus_langdata *d = clarus_front_data(fe);
     const uint8_t *s = tok->s;
     size_t n = tok->body, i = 0, pieces = 0;
+    bool degree = true, has_single_upper = false;
 
     if (n < 3)
         return 0;
@@ -238,6 +240,10 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
 
         if (r == 0)
             return 0;
+        if (r > 2 || !ab_is_upper(d, s[i]))
+            degree = false;
+        else if (r == 1)
+            has_single_upper = true;
         pieces++;
         i += r;
         if (i == n)
@@ -250,6 +256,7 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
     }
     if (pieces < 2)
         return 0;
+    degree = degree && has_single_upper;
     i = 0;
     for (size_t p = 0; p < pieces; p++) {
         size_t r = run_of_letters(d, s + i, n - i);
@@ -263,7 +270,7 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
             return rc;
         i += r;
         if (i < n) {
-            if (r > 1 && (rc = ab_say_text(fe, "dot", 0)) < 0)
+            if (r > 1 && !degree && (rc = ab_say_text(fe, "dot", 0)) < 0)
                 return rc;
             i++;
         }

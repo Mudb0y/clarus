@@ -434,13 +434,34 @@ int addr_try(clarus_front *fe, const clarus_tok *tok)
         return rc < 0 ? rc : 1;
     }
     if (name_with_extension(d, s, n)) {
-        /* single letters between dots are initials, which caps_try reads */
-        bool initials = true;
+        /* single letters between dots are initials, and short dotted degrees (Ph.D, Ed.D, LL.M,
+           M.Sc) are abbreviations: caps_try reads both */
+        bool initials = true, degree = true, has_single_upper = false;
+        size_t pieces = 0;
 
         for (size_t k = 0; k < n; k += 2)
             if (!ab_is_letter(d, s[k]) || (k + 1 < n && s[k + 1] != '.'))
                 initials = false;
-        if (initials)
+        for (size_t k = 0; k < n && degree;) {
+            size_t rl = 0;
+
+            while (k + rl < n && ab_is_letter(d, s[k + rl]))
+                rl++;
+            if (rl == 0 || rl > 2 || !ab_is_upper(d, s[k])) {
+                degree = false;
+                break;
+            }
+            if (rl == 1)
+                has_single_upper = true;
+            pieces++;
+            k += rl;
+            if (k < n) {
+                if (s[k] != '.' || k + 1 == n)
+                    degree = false;
+                k++;
+            }
+        }
+        if (initials || (degree && pieces >= 2 && has_single_upper))
             return 0;
         {
             size_t ld = n;
