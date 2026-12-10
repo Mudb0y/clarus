@@ -876,11 +876,86 @@ static void part_budget_and_fuzz(void)
     free(sec);
 }
 
+static void fill_const_mat(int8_t *w, unsigned rows, unsigned cols, int8_t val, int16_t *sc, int16_t sval)
+{
+    memset(w, (uint8_t)val, (size_t)rows * cols);
+    for (unsigned r = 0; r < rows; r++) sc[r] = sval;
+}
+
+static void fill_const_vec(int16_t *v, unsigned n, int16_t val)
+{
+    for (unsigned i = 0; i < n; i++) v[i] = val;
+}
+
+/* Hostile valid V3 packs with extreme scales (32767), weights (+127/-128), and biases on T=64. */
+static void part_extreme_overflow(void)
+{
+    static const int8_t  wout_vals[2] = { 127, -128 };
+    static const int16_t bout_vals[2] = { 32767, -32768 };
+    char w64v[65], w64c[65];
+
+    for (unsigned i = 0; i < 64u; i++) {
+        w64v[i] = (i & 1u) ? 'b' : 'a';
+        w64c[i] = (i % 3u == 0) ? 'z' : ((i % 3u == 1u) ? 'd' : 'r');
+    }
+    w64v[64] = 0;
+    w64c[64] = 0;
+
+    for (unsigned mode = 0; mode < 2u; mode++) {
+        toy_weights    tw;
+        strbuf         sb;
+        uint8_t       *sec;
+        size_t         sz = 0;
+        clarus_lt_view v;
+        unsigned       nprim = 0;
+
+        /* Positive GRU/emb saturation gives vt = +8192 so wout * vt hits +/-1e9 every step. */
+        fill_const_mat(tw.emb,   CLARUS_LT_V3_VOCAB_CH, TOY_DE,  127, tw.emb_s,   32767);
+        fill_const_mat(tw.wx1f,  3 * TOY_H,             TOY_DIN, 127, tw.wx1f_s,  32767);
+        fill_const_mat(tw.wh1f,  3 * TOY_H,             TOY_H,   127, tw.wh1f_s,  32767);
+        fill_const_mat(tw.wx1b,  3 * TOY_H,             TOY_DIN, 127, tw.wx1b_s,  32767);
+        fill_const_mat(tw.wh1b,  3 * TOY_H,             TOY_H,   127, tw.wh1b_s,  32767);
+        fill_const_mat(tw.wx2f,  3 * TOY_H,             TOY_DH,  127, tw.wx2f_s,  32767);
+        fill_const_mat(tw.wh2f,  3 * TOY_H,             TOY_H,   127, tw.wh2f_s,  32767);
+        fill_const_mat(tw.wx2b,  3 * TOY_H,             TOY_DH,  127, tw.wx2b_s,  32767);
+        fill_const_mat(tw.wh2b,  3 * TOY_H,             TOY_H,   127, tw.wh2b_s,  32767);
+        fill_const_mat(tw.wout,  TOY_NC,                TOY_DH,  wout_vals[mode], tw.wout_s,  32767);
+        fill_const_mat(tw.trans, TOY_NC + 1,            TOY_NC,  wout_vals[mode], tw.trans_s, 32767);
+        fill_const_vec(tw.b1f,   3 * TOY_H, 32767);
+        fill_const_vec(tw.b1b,   3 * TOY_H, 32767);
+        fill_const_vec(tw.b2f,   3 * TOY_H, 32767);
+        fill_const_vec(tw.b2b,   3 * TOY_H, 32767);
+        fill_const_vec(tw.bout,  TOY_NC,    bout_vals[mode]);
+
+        sb_init(&sb);
+        build_toy_spec(&sb, &tw);
+        sec = compile_v3(sb.s, false, &sz);
+        sb_free(&sb);
+        CHECK(sec != NULL);
+        if (sec == NULL) continue;
+
+        CHECK_EQ(clarus_lt_open(&v, sec, sz), 0);
+        CHECK_EQ(clarus_lt_validate(&v), 0);
+        CHECK_EQ(run_word(&v, 0, w64v, 0), 0);
+        CHECK_EQ(g_info.applied, 64u);
+        for (size_t i = 0; i < g_cap.n; i++)
+            if (g_cap.out[i] == '1') nprim++;
+        CHECK_EQ(nprim, 1u);
+
+        CHECK_EQ(run_word(&v, 0, w64c, 0), 0);
+        CHECK_EQ(g_info.applied, 64u);
+        CHECK(strchr((const char *)g_cap.out, '1') == NULL);
+        CHECK(strchr((const char *)g_cap.out, '0') == NULL);
+        free(sec);
+    }
+}
+
 int main(void)
 {
     part_hand_crafted();
     part_bit_exact_reference();
     part_compiler_refusals();
     part_budget_and_fuzz();
+    part_extreme_overflow();
     return clarus_test_end();
 }

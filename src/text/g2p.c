@@ -90,14 +90,14 @@ static inline int16_t clamp16(int32_t x)
     return (int16_t)x;
 }
 
-static inline int16_t q12_interp(const int16_t *lut, int32_t x_q12)
+static inline int16_t q12_interp(const int16_t *lut, int64_t x_q12)
 {
     int32_t u;
     unsigned idx, frac;
 
     if (x_q12 <= -32768) return lut[0];
     if (x_q12 >= 32768) return lut[256];
-    u = x_q12 + 32768;
+    u = (int32_t)x_q12 + 32768;
     idx = (unsigned)u >> 8;
     frac = (unsigned)u & 255u;
     return (int16_t)(lut[idx] + asr64((int64_t)(lut[idx + 1] - lut[idx]) * (int64_t)frac, 8));
@@ -477,21 +477,21 @@ static int g2p_gru_dir(const clarus_lt_view *v, const g2p_layout *lay,
         (*steps)++;
 
         for (unsigned j = 0; j < H; j++) {
-            int32_t sz = (int32_t)ld_i16(bbase + j * 2u)
-                       + g2p_qdot(v, lay, m_wx, j, xt)
-                       + g2p_qdot(v, lay, m_wh, j, hprev);
-            int32_t sr = (int32_t)ld_i16(bbase + (H + j) * 2u)
-                       + g2p_qdot(v, lay, m_wx, H + j, xt)
-                       + g2p_qdot(v, lay, m_wh, H + j, hprev);
+            int64_t sz = (int64_t)ld_i16(bbase + j * 2u)
+                       + (int64_t)g2p_qdot(v, lay, m_wx, j, xt)
+                       + (int64_t)g2p_qdot(v, lay, m_wh, j, hprev);
+            int64_t sr = (int64_t)ld_i16(bbase + (H + j) * 2u)
+                       + (int64_t)g2p_qdot(v, lay, m_wx, H + j, xt)
+                       + (int64_t)g2p_qdot(v, lay, m_wh, H + j, hprev);
 
             z[j] = q12_interp(g2p_lut_sig, sz);
             r[j] = q12_interp(g2p_lut_sig, sr);
             rh[j] = clamp16(asr64((int64_t)r[j] * (int64_t)hprev[j], 12));
         }
         for (unsigned j = 0; j < H; j++) {
-            int32_t sn = (int32_t)ld_i16(bbase + (2u * H + j) * 2u)
-                       + g2p_qdot(v, lay, m_wx, 2u * H + j, xt)
-                       + g2p_qdot(v, lay, m_wh, 2u * H + j, rh);
+            int64_t sn = (int64_t)ld_i16(bbase + (2u * H + j) * 2u)
+                       + (int64_t)g2p_qdot(v, lay, m_wx, 2u * H + j, xt)
+                       + (int64_t)g2p_qdot(v, lay, m_wh, 2u * H + j, rh);
             int16_t nv = q12_interp(g2p_lut_tanh, sn);
             int64_t hv = (int64_t)(4096 - z[j]) * (int64_t)nv + (int64_t)z[j] * (int64_t)hprev[j];
 
@@ -570,7 +570,7 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
                        const int16_t *u1, const int16_t *h2f, const int16_t *h2b,
                        uint8_t *out_cid, uint32_t *steps, uint32_t budget)
 {
-    enum { NEG_INF = -1000000000 };
+    const int64_t  NEG_INF  = -((int64_t)1 << 60);
     unsigned       H2       = v->g2p_h2;
     unsigned       dh2      = 2u * H2;
     unsigned       nc_all   = v->g2p_nchunks;
@@ -581,14 +581,14 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
     const uint8_t *tw_ptr   = v->p + v->g2p_off_weights + lay->w_off[G2P_M_TRANS];
     const uint8_t *ts_ptr   = v->p + v->g2p_off_scales + lay->s_off[G2P_M_TRANS] * 2u;
     uint16_t       loff[26];
-    int32_t        dp_prev[CLARUS_LT_V3_LCHUNKS_MAX][2];
-    int32_t        dp_cur[CLARUS_LT_V3_LCHUNKS_MAX][2];
+    int64_t        dp_prev[CLARUS_LT_V3_LCHUNKS_MAX][2];
+    int64_t        dp_cur[CLARUS_LT_V3_LCHUNKS_MAX][2];
     int16_t        vt[2u * CLARUS_LT_V3_H_MAX];
     int8_t        *btk = NULL;
     int8_t        *bts = NULL;
     size_t         bt_sz = (size_t)T * CLARUS_LT_V3_LCHUNKS_MAX * 2u;
     unsigned       acc_off = 0, want_s, best_k = 0, cur_k, cur_s;
-    int32_t        best_sc;
+    int64_t        best_sc;
     int            rc = 0;
 
     for (unsigned ch = 0; ch < 26u; ch++) {
@@ -620,10 +620,10 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
             unsigned       cid = lc[k];
             const uint8_t *rec = vocab + (size_t)cid * CLARUS_LT_V3_CHUNK_REC;
             unsigned       hp  = rec[1];
-            int32_t        em  = (int32_t)ld_i16(bout_ptr + cid * 2u) + g2p_qdot(v, lay, G2P_M_WOUT, cid, vt);
+            int64_t        em  = (int64_t)ld_i16(bout_ptr + cid * 2u) + (int64_t)g2p_qdot(v, lay, G2P_M_WOUT, cid, vt);
             size_t         bi0 = ((size_t)t * CLARUS_LT_V3_LCHUNKS_MAX + k) * 2u;
 
-            if (!m->has_vowel && g2p_chunk_has_stress(rec)) em -= 1000000;
+            if (!m->has_vowel && g2p_chunk_has_stress(rec)) em -= (int64_t)10000000000LL;
 
             dp_cur[k][0] = NEG_INF;
             dp_cur[k][1] = NEG_INF;
@@ -635,7 +635,7 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
             if (t == 0) {
                 int16_t sc_tr = ld_i16(ts_ptr + nc_all * 2u);
                 int8_t  q_tr  = (int8_t)tw_ptr[nc_all * nc_all + cid];
-                int32_t tr    = asr64((int64_t)q_tr * (int64_t)sc_tr, 2);
+                int64_t tr    = asr64((int64_t)q_tr * (int64_t)sc_tr, 2);
 
                 dp_cur[k][hp ? 1u : 0u] = em + tr;
             } else {
@@ -647,11 +647,11 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
                     unsigned pcid  = lcp[kp];
                     int16_t  sc_tr = ld_i16(ts_ptr + pcid * 2u);
                     int8_t   q_tr  = (int8_t)tw_ptr[pcid * nc_all + cid];
-                    int32_t  tr    = asr64((int64_t)q_tr * (int64_t)sc_tr, 2);
+                    int64_t  tr    = asr64((int64_t)q_tr * (int64_t)sc_tr, 2);
 
                     if (hp) {
                         if (dp_prev[kp][0] > NEG_INF / 2) {
-                            int32_t sc = dp_prev[kp][0] + tr + em;
+                            int64_t sc = dp_prev[kp][0] + tr + em;
                             if (sc > dp_cur[k][1]) {
                                 dp_cur[k][1] = sc;
                                 btk[bi0 + 1] = (int8_t)kp;
@@ -660,7 +660,7 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
                         }
                     } else {
                         if (dp_prev[kp][0] > NEG_INF / 2) {
-                            int32_t sc = dp_prev[kp][0] + tr + em;
+                            int64_t sc = dp_prev[kp][0] + tr + em;
                             if (sc > dp_cur[k][0]) {
                                 dp_cur[k][0] = sc;
                                 btk[bi0]     = (int8_t)kp;
@@ -668,7 +668,7 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
                             }
                         }
                         if (dp_prev[kp][1] > NEG_INF / 2) {
-                            int32_t sc = dp_prev[kp][1] + tr + em;
+                            int64_t sc = dp_prev[kp][1] + tr + em;
                             if (sc > dp_cur[k][1]) {
                                 dp_cur[k][1] = sc;
                                 btk[bi0 + 1] = (int8_t)kp;
