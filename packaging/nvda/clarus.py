@@ -4,7 +4,7 @@ from collections import OrderedDict
 from dataclasses import dataclass, replace
 from pathlib import Path
 from queue import SimpleQueue
-from threading import Event, Lock, Thread
+from threading import Condition, Event, Lock, Thread
 
 import config
 import nvwave
@@ -148,6 +148,8 @@ class SynthDriver(BaseSynthDriver):
         self._queue = SimpleQueue()
         self._generation = Event()
         self._active = self._generation
+        self._audio_state = Condition()
+        self._paused = False
         self._player = self._create_player(_SAMPLE_RATE)
         self._player_rate = _SAMPLE_RATE
         self._handle = None
@@ -367,12 +369,18 @@ class SynthDriver(BaseSynthDriver):
         self._queue.put((self._generation, tuple(speechSequence), self._voice, self._settings))
 
     def cancel(self):
-        self._generation.set()
-        self._generation = Event()
-        self._player.stop()
+        with self._audio_state:
+            self._generation.set()
+            self._generation = Event()
+            self._player.stop()
+            self._paused = False
+            self._audio_state.notify_all()
 
     def pause(self, switch):
-        self._player.pause(switch)
+        with self._audio_state:
+            self._player.pause(switch)
+            self._paused = switch
+            self._audio_state.notify_all()
 
     def terminate(self):
         self.cancel()
@@ -383,8 +391,10 @@ class SynthDriver(BaseSynthDriver):
         super().terminate()
 
     def _on_eci_event(self, handle, message, value, data):
-        if self._active.is_set():
-            return 2  # eciDataAbort
+        with self._audio_state:
+            self._audio_state.wait_for(lambda: self._active.is_set() or not self._paused)
+            if self._active.is_set():
+                return 2  # eciDataAbort
         try:
             if message == 0:  # eciWaveformBuffer
                 self._player.feed(C.string_at(self._buffer, value * C.sizeof(C.c_short)))
@@ -440,9 +450,10 @@ class SynthDriver(BaseSynthDriver):
         sample_rate = int(settings.sampleRate)
         if sample_rate != self._player_rate:
             player = self._create_player(sample_rate)
-            previous, self._player = self._player, player
-            self._player_rate = sample_rate
-            previous.close()
+            with self._audio_state:
+                self._player.close()
+                self._player = player
+                self._player_rate = sample_rate
         encoding = self._select_voice(voice, settings)
         spelling = 0
         self._set_param(2, spelling)
@@ -483,14 +494,18 @@ class SynthDriver(BaseSynthDriver):
             self._active, *utterance = job
             if self._active.is_set():
                 continue
+            failed = False
             try:
                 self._synthesize(*utterance)
             except Exception:
                 log.exception("Clarus synthesis failed")
+                self._stream_variant = None
+                failed = True
+            if failed or self._active.is_set():
                 self._lib.eciStop(self._handle)
-                self._player.stop()
-            if self._active.is_set():
-                self._lib.eciStop(self._handle)
-                self._player.stop()
-            else:
+                with self._audio_state:
+                    self._player.stop()
+                    if self._paused:
+                        self._player.pause(True)
+            if not self._active.is_set():
                 synthDoneSpeaking.notify(synth=self)

@@ -17,7 +17,7 @@ compiler, linker, and resource compiler to build the data compiler, table
 generators, and ECI DLL. The package includes the DLL with its embedded
 language packs, the NVDA driver, and the required notices.
 
-The resulting package is `build/nvda-msvc/clarus-0.2.0.nvda-addon`. Open it
+The resulting package is `build/nvda-msvc/clarus-0.1.0.nvda-addon`. Open it
 while x64 NVDA 2026.1 is running, accept installation, and restart NVDA.
 Press NVDA+Ctrl+S and choose **Clarus**. In NVDA's Voice settings, select a
 language and one of the eight ECI variants. Selecting a variant loads its
@@ -27,6 +27,10 @@ choose a sample rate, pause mode, dictionaries, year reading, and ECI tag
 processing. The phrase prediction switch sets ECI's instance default.
 Clarus currently records that setting without changing synthesized speech.
 The add-on targets x64 NVDA and declares 2026.1 as its compatibility baseline.
+
+When a release tag such as `v0.1.0` or `0.1.0` is pushed, GitHub Actions
+builds the add-on if the tag matches the add-on manifest version. The package
+is available under **Artifacts** on the workflow run.
 
 To check the driver in NVDA, read a document continuously, interrupt speech
 and start reading again, then pause and resume. Check that the reading cursor

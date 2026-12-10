@@ -1,0 +1,48 @@
+name: Build NVDA add-on
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.created
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Check release tag
+        id: version
+        shell: pwsh
+        run: |
+          $manifest = Get-Content packaging/nvda/manifest.ini -Raw
+          if ($manifest -notmatch '(?m)^version = ([0-9]+\.[0-9]+\.[0-9]+)\r?$') {
+            throw 'Missing add-on version in manifest.ini'
+          }
+          $version = $Matches[1]
+          if ($env:GITHUB_REF_NAME.TrimStart('v') -cne $version) {
+            throw "Release tag $env:GITHUB_REF_NAME does not match manifest version $version"
+          }
+          "addon=$version" >> $env:GITHUB_OUTPUT
+      - name: Configure Visual Studio build
+        run: cmake -S packaging/nvda -B build/nvda-msvc -G "Visual Studio 17 2022" -A x64
+      - name: Build add-on
+        run: cmake --build build/nvda-msvc --config Release --target nvda-addon
+      - name: Check DLL
+        run: python port/win32/pecheck.py --machine x64 --exports src/eci/exports.txt --version build/nvda-msvc/Release/eci.dll
+      - name: Check add-on archive
+        run: python -m zipfile -t build/nvda-msvc/clarus-${{ steps.version.outputs.addon }}.nvda-addon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clarus-nvda-x64
+          path: build/nvda-msvc/clarus-${{ steps.version.outputs.addon }}.nvda-addon
+          if-no-files-found: error
