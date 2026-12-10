@@ -1642,6 +1642,30 @@ static int mark_kind(const uint8_t *p, size_t n)
     return strong ? CLARUS_BK_SENTENCE : semi ? CLARUS_BK_SEMICOLON : CLARUS_BK_COMMA;
 }
 
+static bool is_hex_char(uint8_t c)
+{
+    int l = lw(c);
+
+    return isd(c) || (l >= 'a' && l <= 'f');
+}
+
+/* True for alphanumeric tokens (>= 6 chars) composed solely of hex digits with at least
+   two transitions between digit runs and hex-letter runs (e.g. git commit hashes). */
+static bool is_hex_hash(const uint8_t *s, size_t n)
+{
+    int trans = 0;
+
+    if (n < 6 || !is_hex_char(s[0]))
+        return false;
+    for (size_t i = 1; i < n; i++) {
+        if (!is_hex_char(s[i]))
+            return false;
+        if (isd(s[i]) != isd(s[i - 1]))
+            trans++;
+    }
+    return trans >= 2;
+}
+
 static int flush(nr *r)
 {
     size_t i = 0;
@@ -1667,28 +1691,31 @@ static int flush(nr *r)
             clarus_tok pt;
             const clarus_langdata *d = clarus_front_data(r->fe);
             const clarus_text_state *ts = clarus_front_state(r->fe);
+            uint8_t low[BODY_MAX + 2];
+            size_t len = j - i - 1;
+            bool hex_hash = r->tok != NULL && is_hex_hash(r->tok->s, r->tok->body);
 
             memset(&pt, 0, sizeof pt);
             pt.s = w + 1;
-            pt.len = pt.body = (uint32_t)(j - i - 1);
+            pt.len = pt.body = (uint32_t)len;
             pt.src_off = r->tok->src_off;
             pt.flags = r->tok->flags | CLARUS_TK_REPLACED;
-            rc = en_try_abbrev(r->fe, &pt);
-            if (rc == CLARUS_E_NOSYS) rc = 0;
-            if (rc == 0) {
-                rc = en_main_fallback(r->fe, &pt);
+            if (!hex_hash) {
+                rc = en_try_abbrev(r->fe, &pt);
                 if (rc == CLARUS_E_NOSYS) rc = 0;
+                if (rc == 0) {
+                    rc = en_main_fallback(r->fe, &pt);
+                    if (rc == CLARUS_E_NOSYS) rc = 0;
+                }
             }
             if (rc == 0) {
-                uint8_t low[BODY_MAX + 2];
-                size_t len = j - i - 1;
-
                 for (size_t k = 0; k < len; k++) low[k] = (uint8_t)lw(w[1 + k]);
-                if (len == 2 &&
-                    (r->tok->body > 3 ||
-                     (ts != NULL && ts->builtin_dict != 0 && clarus_lex_words(d) > 0 &&
-                      !clarus_lex_has(d, low, 2)))) {
-                    for (size_t k = 0; k < 2 && rc >= 0; k++)
+                if (hex_hash ||
+                    (len == 2 &&
+                     (r->tok->body > 3 ||
+                      (ts != NULL && ts->builtin_dict != 0 && clarus_lex_words(d) > 0 &&
+                       !clarus_lex_has(d, low, 2))))) {
+                    for (size_t k = 0; k < len && rc >= 0; k++)
                         rc = low[k] == 'a'
                                  ? clarus_front_emit_word(r->fe, (const uint8_t *)"ay", 2, CLARUS_EW_LETTER)
                                  : clarus_front_emit_word(r->fe, &low[k], 1, CLARUS_EW_LETTER | CLARUS_EW_NO_ROOT);
