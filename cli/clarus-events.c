@@ -27,7 +27,8 @@ static void usage(FILE *f)
           "  -v N -s N -p N -P N -V N -R N -A -r -L ID   as clarus; -L list lists the languages\n"
           "  --session FILE  play a session file (.cls) from tests/corpus: event lines go to -o,\n"
           "            lines go to -o, utterance k's samples to -w (k > 1: before the extension .k)\n"
-          "  -h        this text\n", f);
+          "  -h        this text\n"
+          "  --help    this text\n", f);
 }
 
 typedef struct {
@@ -530,7 +531,7 @@ int main(int argc, char **argv)
             continue;
         }
         if (strcmp(a, "--") == 0) { dashdash = 1; continue; }
-        if (strcmp(a, "-h") == 0) { usage(stdout); return 0; }
+        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) { usage(stdout); return 0; }
         if (strcmp(a, "-N") == 0) { no_phonemes = 1; continue; }
         if (strcmp(a, "-G") == 0) { generate = 1; continue; }
         if (strcmp(a, "--waveform") == 0) { s.waveform_lines = 1; continue; }
@@ -602,7 +603,7 @@ int main(int argc, char **argv)
         if (pc[i].is_index) {
             ok = eciInsertIndex(h, pc[i].number);
         } else {
-            char *b = clarus_recode(pc[i].text, pc[i].len, clarus_lang_in_force(h, &st));
+            char *b = clarus_recode_text(pc[i].text, pc[i].len, clarus_lang_in_force(h, &st));
             ok = b != NULL && eciAddText(h, b);
             free(b);
         }

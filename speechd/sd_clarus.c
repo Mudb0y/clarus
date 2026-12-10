@@ -176,7 +176,56 @@ static int encoding_of(unsigned lang)
 
 static int is_upper(uint32_t cp)
 {
-    return (cp >= 'A' && cp <= 'Z') || (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7);
+    return (cp >= 'A' && cp <= 'Z') || (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) ||
+           cp == 0x0160 || cp == 0x0152 || cp == 0x017D || cp == 0x0178;
+}
+
+static int is_cp1252_alnum(uint32_t cp)
+{
+    return (cp >= '0' && cp <= '9') || (cp >= 'A' && cp <= 'Z') || (cp >= 'a' && cp <= 'z') ||
+           (cp >= 0xC0 && cp <= 0xFF && cp != 0xD7 && cp != 0xF7) ||
+           cp == 0x0160 || cp == 0x0152 || cp == 0x017D || cp == 0x0161 ||
+           cp == 0x0153 || cp == 0x017E || cp == 0x0178 || cp == 0x0192;
+}
+
+static int is_word_cp(uint32_t cp, int enc)
+{
+    if (is_cp1252_alnum(cp))
+        return 1;
+    return enc == 2 && cp >= 0x80 && cp != 0xFFFD && !(cp >= 0x2000 && cp <= 0x27FF);
+}
+
+/* Normalize common non-CP1252 Unicode characters (dashes, Greek mu, bullets, English arrows/math)
+   to CP1252 bytes or spoken words. Returns 1 if mapped, 0 otherwise. */
+static int unicode_norm(uint32_t cp, unsigned lang, int *byte_out, const char **word_out)
+{
+    *byte_out = -1;
+    *word_out = NULL;
+    switch (cp) {
+    case 0x2212: case 0x2010: case 0x2011: *byte_out = '-'; return 1;
+    case 0x2012: *byte_out = 0x96; return 1;
+    case 0x2015: *byte_out = 0x97; return 1;
+    case 0x03BC: *byte_out = 0xB5; return 1;
+    case 0x25E6: case 0x25AA: case 0x25AB: case 0x2023:
+    case 0x25CF: case 0x25CB: case 0x25A0: case 0x25A1: *byte_out = 0x95; return 1;
+    case 0x2007: case 0x2008: case 0x2009: case 0x200A: case 0x202F: *byte_out = ' '; return 1;
+    default: break;
+    }
+    if ((lang >> 16) != 1)
+        return 0;
+    switch (cp) {
+    case 0x2190: *word_out = "left arrow"; return 1;
+    case 0x2191: *word_out = "up arrow"; return 1;
+    case 0x2192: *word_out = "right arrow"; return 1;
+    case 0x2193: *word_out = "down arrow"; return 1;
+    case 0x21D2: *word_out = "implies"; return 1;
+    case 0x2260: *word_out = "not equal to"; return 1;
+    case 0x2264: *word_out = "less than or equal to"; return 1;
+    case 0x2265: *word_out = "greater than or equal to"; return 1;
+    case 0x2248: *word_out = "approximately"; return 1;
+    case 0x221E: *word_out = "infinity"; return 1;
+    default: return 0;
+    }
 }
 
 static const char *tag_of(unsigned id)
@@ -196,16 +245,28 @@ static const char *word_for(unsigned lang, int space)
     return space ? "space" : "capital";
 }
 
-/* Which characters the punctuation mode names (the server's "all", "most", "some"). */
-static int punct_named(int mode, int c)
+/* Which characters the punctuation mode names (the server's "all", "most", "some").
+   For enc == 1 (CP1252), c may be a CP1252 punctuation byte >= 0x80. */
+static int punct_named(int mode, int c, int enc)
 {
-    if (mode <= 0 || c >= 0x80 || !ispunct(c))
+    if (mode <= 0)
         return 0;
-    if (mode >= 3)
-        return 1;
-    if (mode == 2)
-        return strchr(".,;:!?'\"", c) == NULL;
-    return strchr("@#$%^&*+=<>|\\~", c) != NULL;
+    if (c < 0x80) {
+        if (!ispunct(c))
+            return 0;
+        if (mode >= 3)
+            return 1;
+        if (mode == 2)
+            return strchr(".,;:!?'\"", c) == NULL;
+        return strchr("@#$%^&*+=<>|\\~", c) != NULL;
+    }
+    if (enc != 1)
+        return 0;
+    if (c == 0x95 || c == 0x96 || c == 0x97 || c == 0xA7 || c == 0xB6)
+        return mode >= 2;
+    if (c == 0x85 || (c >= 0x91 && c <= 0x94) || c == 0xA1 || c == 0xAB || c == 0xBB || c == 0xBF)
+        return mode >= 3;
+    return 0;
 }
 
 /* The engine's text mode for the whole message: 1 spells, 2 spells and names every punctuation
@@ -223,12 +284,14 @@ static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
 {
     int enc = encoding_of(lang);
     char tail[16];
+    uint32_t prev_cp = 0;
 
     snprintf(tail, sizeof tail, " `ts%d ", base);
     for (size_t i = 0; i < n;) {
-        uint32_t cp;
+        uint32_t cp, next_cp = 0;
         int len = utf8_decode((const unsigned char *)s + i, n - i, &cp);
-        int b;
+        int b = -1, norm_b = -1, pkey;
+        const char *norm_w = NULL;
         if (len == 0) {                         /* not UTF-8: one byte, as it stands */
             cp = (unsigned char)s[i];
             len = 1;
@@ -236,21 +299,55 @@ static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
                 cp = 0xFFFD;
         }
         i += (size_t)len;
+        if (i < n) {
+            int nlen = utf8_decode((const unsigned char *)s + i, n - i, &next_cp);
+            if (nlen == 0)
+                next_cp = (unsigned char)s[i] < 0x80 ? (unsigned char)s[i] : 0;
+        }
         if (cp == '`') {                        /* never the start of an annotation */
             if (!buf_str(out, "` "))
                 return 0;
+            prev_cp = '`';
             continue;
         }
         if (cp < 0x20 && cp != '\n' && cp != '\t' && cp != '\r')
             cp = ' ';
-        if (cp < 0x80 && punct_named(S.punct, (int)cp) && !base_text_mode()) {
-            int prev = i >= 2 ? (unsigned char)s[i - 2] : 0, next = i < n ? (unsigned char)s[i] : 0;
+        if (enc == 1) {
+            if (unicode_norm(cp, lang, &norm_b, &norm_w)) {
+                if (norm_w != NULL) {
+                    int ok = 1;
+                    if (base != 0)
+                        ok = buf_str(out, " `ts0 ") && buf_str(out, norm_w) && buf_str(out, tail);
+                    else {
+                        if (out->n > 0 && strchr(" \t\n\r([\"", out->s[out->n - 1]) == NULL)
+                            ok = buf_str(out, " ");
+                        ok = ok && buf_str(out, norm_w);
+                        if (ok && i < n && strchr(" \t\n\r.,;:!?)]\"", s[i]) == NULL)
+                            ok = buf_str(out, " ");
+                    }
+                    if (!ok)
+                        return 0;
+                    prev_cp = ' ';
+                    continue;
+                }
+                b = norm_b;
+                if (b == '-')
+                    cp = '-';
+            } else {
+                b = cp1252(cp);
+            }
+        }
+        pkey = (enc == 1 && b >= 0) ? b : (cp < 0x80 ? (int)cp : -1);
+        if (pkey >= 0 && punct_named(S.punct, pkey, enc) && !base_text_mode()) {
             /* inside a word or a number a mark that is part of it is not named */
-            if (!(strchr(".,'-:/", (int)cp) && isalnum(prev) && isalnum(next))) {
+            int in_word = ((pkey < 0x80 && strchr(".,'-:/", pkey) != NULL) || pkey == 0x92) &&
+                          is_word_cp(prev_cp, enc) && is_word_cp(next_cp, enc);
+            if (!in_word) {
                 char a[24];
-                snprintf(a, sizeof a, " `ts2 %c%s", (int)cp, tail);
+                snprintf(a, sizeof a, " `ts2 %c%s", (unsigned char)pkey, tail);
                 if (!buf_str(out, a))
                     return 0;
+                prev_cp = cp;
                 continue;
             }
         }
@@ -261,18 +358,14 @@ static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
                 return 0;
         }
         if (enc == 1) {
-            char c;
-            b = cp1252(cp);
-            c = (char)(b < 0 ? ' ' : b);
+            char c = (char)(b < 0 ? ' ' : b);
             if (!buf_put(out, &c, 1))
                 return 0;
-        } else if (enc == 2 || cp < 0x80) {
+        } else {
             if (!buf_put(out, s + i - (size_t)len, (size_t)len))
                 return 0;
-        } else {
-            if (!buf_put(out, s + i - (size_t)len, (size_t)len))   /* Japanese: as it stands, as clarus does */
-                return 0;
         }
+        prev_cp = cp;
     }
     return 1;
 }
@@ -525,6 +618,52 @@ static int plan_ssml(plan *p, const char *data, size_t n, unsigned lang, int bas
     return ok;
 }
 
+/* Append one character (letter, digit, punctuation, symbol, or whitespace) to `out`. */
+static int append_spoken_char(buf *out, const char *ch, size_t chlen, uint32_t cp, unsigned lang)
+{
+    int enc = encoding_of(lang);
+    int norm_b = -1, b = -1, ts_mode;
+    const char *norm_w = NULL;
+    char a[80];
+
+    if (cp == ' ' || cp == '\t' || cp == 0xA0) {
+        if (out->n > 0 && !buf_str(out, " "))
+            return 0;
+        return buf_str(out, word_for(lang, 1)) && buf_str(out, out->n > 0 ? " " : "");
+    }
+    if (enc == 1 && unicode_norm(cp, lang, &norm_b, &norm_w) && norm_w != NULL) {
+        if (out->n > 0 && !buf_str(out, " "))
+            return 0;
+        return buf_str(out, norm_w) && buf_str(out, " ");
+    }
+    if (enc == 1)
+        b = norm_b >= 0 ? norm_b : cp1252(cp);
+    if (S.caps == 1 && is_upper(cp)) {
+        snprintf(a, sizeof a, "%s%s ", out->n > 0 ? " " : "", word_for(lang, 0));
+        if (!buf_str(out, a))
+            return 0;
+    }
+    if (enc == 1)
+        ts_mode = (b >= 0 && is_cp1252_alnum((uint32_t)b)) || is_cp1252_alnum(cp) ? 1 : 2;
+    else
+        ts_mode = cp < 0x80 && ispunct((int)cp) ? 2 : 1;
+    snprintf(a, sizeof a, " `ts%d ", ts_mode);
+    if (!buf_str(out, a))
+        return 0;
+    if (cp == '`') {
+        if (!buf_str(out, "` "))
+            return 0;
+    } else if (enc == 1) {
+        char c = (char)(b < 0 ? ' ' : b);
+        if (!buf_put(out, &c, 1))
+            return 0;
+    } else {
+        if (!buf_put(out, ch, chlen))
+            return 0;
+    }
+    return buf_str(out, " `ts0 ");
+}
+
 /* A character: said by name, a letter or a digit as the engine spells it (eciTextMode 1 or 2). */
 static int plan_char(plan *p, const char *data, size_t n, unsigned lang)
 {
@@ -532,29 +671,13 @@ static int plan_char(plan *p, const char *data, size_t n, unsigned lang)
     uint32_t cp = 0;
     int len = n > 0 ? utf8_decode((const unsigned char *)data, n, &cp) : 0;
     int ok;
+
     if (len == 0)                       /* nothing, or not UTF-8: nothing to say */
         return 1;
-    if (strcmp(data, "space") == 0 || cp == ' ' || cp == '\t' || cp == 0xA0) {
+    if (strcmp(data, "space") == 0)
         ok = buf_str(&out, word_for(lang, 1));
-    } else {
-        buf one = { 0 };
-        char a[80];
-        ok = buf_put(&one, data, (size_t)len);
-        if (ok && S.caps == 1 && is_upper(cp)) {
-            snprintf(a, sizeof a, "%s ", word_for(lang, 0));
-            ok = buf_str(&out, a);
-        }
-        if (ok) {
-            buf body = { 0 };
-            ok = render(&body, one.s, one.n, lang, 0);
-            if (ok) {
-                snprintf(a, sizeof a, " `ts%d ", cp < 0x80 && ispunct((int)cp) ? 2 : 1);
-                ok = buf_str(&out, a) && buf_str(&out, body.s != NULL ? body.s : "") && buf_str(&out, " `ts0 ");
-            }
-            free(body.s);
-        }
-        free(one.s);
-    }
+    else
+        ok = append_spoken_char(&out, data, (size_t)len, cp, lang);
     if (!ok) { free(out.s); return 0; }
     return plan_text(p, out.s);
 }
@@ -575,15 +698,7 @@ static int plan_key(plan *p, const char *data, size_t n, unsigned lang)
         if (j == i) {                           /* "_" alone, or two together: the key is the underscore */
             ok = buf_str(&out, " `ts2 _ `ts0 ");
         } else if (len > 0 && (size_t)len == j - i) {   /* one character: a letter, a digit or a mark */
-            buf one = { 0 }, body = { 0 };
-            char a[24];
-            ok = buf_put(&one, data + i, j - i) && render(&body, one.s, one.n, lang, 0);
-            if (ok) {
-                snprintf(a, sizeof a, " `ts%d ", cp < 0x80 && ispunct((int)cp) ? 2 : 1);
-                ok = buf_str(&out, a) && buf_str(&out, body.s != NULL ? body.s : "") && buf_str(&out, " `ts0 ");
-            }
-            free(one.s);
-            free(body.s);
+            ok = append_spoken_char(&out, data + i, j - i, cp, lang);
         } else {                                /* a name: its words */
             buf name = { 0 }, body = { 0 };
             for (size_t k = i; k < j; k++) {
@@ -597,6 +712,8 @@ static int plan_key(plan *p, const char *data, size_t n, unsigned lang)
         }
         i = j + 1;
     }
+    if (ok && n >= 2 && data[n - 1] == '_' && data[n - 2] != '_')
+        ok = buf_str(&out, " `ts2 _ `ts0 ");
     if (!ok) { free(out.s); return 0; }
     return out.s != NULL ? plan_text(p, out.s) : 1;
 }
@@ -717,11 +834,12 @@ static int apply_voice(unsigned lang, int preset)
     for (int k = 0; k < eciNumVoiceParams; k++)
         want[k] = eciGetVoiceParam(S.h, 0, (ECIVoiceParam)k);
     {
-        int base[eciNumVoiceParams];
+        int base[eciNumVoiceParams], speed_top;
         memcpy(base, want, sizeof base);
+        speed_top = S.cfg_speed_max < base[eciSpeed] ? base[eciSpeed] : S.cfg_speed_max;
         want[eciPitchBaseline] = scale_about(base[eciPitchBaseline], 100, S.pitch);
         want[eciPitchFluctuation] = scale_about(base[eciPitchFluctuation], 100, S.range);
-        want[eciSpeed] = scale_about(base[eciSpeed], S.cfg_speed_max, S.rate);
+        want[eciSpeed] = scale_about(base[eciSpeed], speed_top, S.rate);
         want[eciVolume] = scale_volume(base[eciVolume], S.volume);
         for (int i = 0; i < 4; i++) {
             int k = order[i];
@@ -955,7 +1073,7 @@ void module_speak_sync(const char *data, size_t bytes, SPDMessageType msgtype)
     case SPD_MSGTYPE_SOUND_ICON: ok = plan_key(&p, data, bytes, lang); break;   /* no sounds here: its name */
     default:
         while (bytes > 0 && isspace((unsigned char)*d)) { d++; bytes--; }
-        if (bytes >= 6 && strncasecmp(d, "<speak", 6) == 0) {
+        if (bytes > 6 && strncasecmp(d, "<speak", 6) == 0 && (isspace((unsigned char)d[6]) || d[6] == '>')) {
             ok = plan_ssml(&p, d, bytes, lang, base);
         } else {
             buf run = { 0 };

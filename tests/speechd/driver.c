@@ -663,6 +663,84 @@ static void t_config(void)
     quit_session(&m);
 }
 
+static void t_unicode_and_keys(void)
+{
+    static const struct { const char *label, *ch, *clarus_arg; } syms[] = {
+        { "CHAR em-dash", "\xE2\x80\x94", " `ts2 \x97 `ts0 " },
+        { "CHAR en-dash", "\xE2\x80\x93", " `ts2 \x96 `ts0 " },
+        { "CHAR ellipsis", "\xE2\x80\xA6", " `ts2 \x85 `ts0 " },
+        { "CHAR lquote", "\xE2\x80\x9C", " `ts2 \x93 `ts0 " },
+        { "CHAR bullet", "\xE2\x80\xA2", " `ts2 \x95 `ts0 " },
+        { "CHAR euro", "\xE2\x82\xAC", " `ts2 \x80 `ts0 " },
+        { "CHAR pound", "\xC2\xA3", " `ts2 \xA3 `ts0 " },
+        { "CHAR degree", "\xC2\xB0", " `ts2 \xB0 `ts0 " },
+        { "CHAR plus-minus", "\xC2\xB1", " `ts2 \xB1 `ts0 " },
+        { "CHAR multiply", "\xC3\x97", " `ts2 \xD7 `ts0 " },
+        { "CHAR divide", "\xC3\xB7", " `ts2 \xF7 `ts0 " },
+        { "CHAR copyright", "\xC2\xA9", " `ts2 \xA9 `ts0 " },
+        { "CHAR arrow", "\xE2\x86\x92", "right arrow " },
+        { "CHAR minus", "\xE2\x88\x92", " `ts2 - `ts0 " },
+        { "CHAR mu", "\xCE\xBC", " `ts2 \xB5 `ts0 " },
+    };
+    g_name = "unicode and keys";
+    for (size_t i = 0; i < sizeof syms / sizeof syms[0]; i++) {
+        const char *args[] = { "-A", syms[i].clarus_arg };
+        outcome o = speak_once(NULL, "CHAR", syms[i].ch, 2, args, syms[i].label);
+        CHECK(o.ended && o.total > 0, "%s produced no audio", syms[i].label);
+    }
+    {
+        const char *a_sp[] = { "-A", "space" };
+        const char *a_sh[] = { "-A", " shift  `ts2 _ `ts0 " };
+        const char *a_ca[] = { "-A", "capital  `ts1 A `ts0 " };
+        const char *a_eu[] = { "-A", " `ts2 \x80 `ts0 " };
+        speak_once(NULL, "KEY", " ", 2, a_sp, "KEY literal space");
+        speak_once(NULL, "KEY", "shift_", 2, a_sh, "KEY shift_");
+        speak_once("SET\ncap_let_recogn=spell\n.\n", "KEY", "A", 2, a_ca, "KEY A with cap_let_recogn=spell");
+        speak_once(NULL, "KEY", "\xE2\x82\xAC", 2, a_eu, "KEY euro");
+    }
+    {
+        const char *a_em[] = { "-A", "a `ts2 \x97 `ts0 b" };
+        const char *a_ap[] = { "-A", "caf\xE9's" };
+        const char *a_un[] = { "-A", "--", "-5 and 5 \xB5m and x right arrow y" };
+        const char *a_ss[] = { "-A", "<speaker>hi</speaker>" };
+        speak_once("SET\npunctuation_mode=all\n.\n", "SPEAK", "<speak>a\xE2\x80\x94" "b</speak>", 2, a_em,
+                   "em-dash in punctuation_mode=all");
+        speak_once("SET\npunctuation_mode=all\n.\n", "SPEAK", "<speak>caf\xC3\xA9's</speak>", 2, a_ap,
+                   "multibyte UTF-8 apostrophe in punctuation_mode=all");
+        speak_once(NULL, "SPEAK", "<speak>\xE2\x88\x92" "5 and 5 \xCE\xBCm and x \xE2\x86\x92 y</speak>", 3, a_un,
+                   "Unicode math, mu, arrow normalization");
+        speak_once(NULL, "SPEAK", "<speaker>hi</speaker>", 2, a_ss,
+                   "strict <speak SSML check ignores <speaker>");
+    }
+}
+
+static void t_speedmax_floor(void)
+{
+    mod m;
+    outcome o0, o1;
+    char conf[600];
+    FILE *f;
+    g_name = "SpeedMax floor";
+    snprintf(conf, sizeof conf, "%s/speedmax.conf", g_work);
+    f = fopen(conf, "w");
+    if (f == NULL) { FAIL("cannot write %s", conf); return; }
+    fputs("SpeedMax 50\n", f);
+    fclose(f);
+    if (!open_session(&m, conf)) { mod_end(&m); return; }
+    mod_send(&m, "SET\nvoice=male3\nrate=0\n.\n");
+    if (!expect_prefix(&m, "203 ", 2000) || !expect_prefix(&m, "203 ", 2000)) { mod_end(&m); return; }
+    if (!send_message(&m, "SPEAK", "<speak>Hello world.</speak>")) { mod_end(&m); return; }
+    o0 = run_message(&m, 20000);
+    m.audio.n = 0;
+    mod_send(&m, "SET\nvoice=male3\nrate=100\n.\n");
+    if (!expect_prefix(&m, "203 ", 2000) || !expect_prefix(&m, "203 ", 2000)) { mod_end(&m); return; }
+    if (!send_message(&m, "SPEAK", "<speak>Hello world.</speak>")) { mod_end(&m); return; }
+    o1 = run_message(&m, 20000);
+    CHECK(o0.ended && o1.ended && o0.total > 0 && o1.total <= o0.total + 500,
+          "SpeedMax 50 inverted male3 speed: rate=0 %zu samples, rate=100 %zu samples", o0.total, o1.total);
+    quit_session(&m);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 4) { fprintf(stderr, "usage: driver MODULE CLARUS WORKDIR\n"); return 2; }
@@ -680,6 +758,8 @@ int main(int argc, char **argv)
     t_char_key();
     t_modes();
     t_config();
+    t_unicode_and_keys();
+    t_speedmax_floor();
     if (g_fail) { fprintf(stderr, "%d checks failed\n", g_fail); return 1; }
     printf("the Speech Dispatcher module speaks as clarus does, and stops, pauses and reports marks\n");
     return 0;

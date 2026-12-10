@@ -181,38 +181,140 @@ static inline int clarus_lang_wants_cp1252(unsigned id)
     }
 }
 
-/* The bytes to hand to eciAddText for text that is in the caller's encoding: text that is well
- * formed UTF-8 and wholly representable is converted, anything else is passed through as it is.
- * The result is malloc'ed. */
-static inline char *clarus_recode(const char *text, size_t len, unsigned lang)
+/* Map common non-CP1252 Unicode characters (dashes, Greek mu, bullets, English arrows/math) to
+ * CP1252 bytes or spoken words. Returns 1 if mapped, 0 otherwise. */
+static inline int clarus_unicode_map(uint32_t cp, unsigned lang, int *byte_out, const char **word_out)
+{
+    *byte_out = -1;
+    *word_out = NULL;
+    switch (cp) {
+    case 0x2212: case 0x2010: case 0x2011: *byte_out = '-'; return 1;
+    case 0x2012: *byte_out = 0x96; return 1;
+    case 0x2015: *byte_out = 0x97; return 1;
+    case 0x03BC: *byte_out = 0xB5; return 1;
+    case 0x25E6: case 0x25AA: case 0x25AB: case 0x2023:
+    case 0x25CF: case 0x25CB: case 0x25A0: case 0x25A1: *byte_out = 0x95; return 1;
+    case 0x2007: case 0x2008: case 0x2009: case 0x200A: case 0x202F: *byte_out = ' '; return 1;
+    default: break;
+    }
+    if ((lang >> 16) != 1)
+        return 0;
+    switch (cp) {
+    case 0x2190: *word_out = "left arrow"; return 1;
+    case 0x2191: *word_out = "up arrow"; return 1;
+    case 0x2192: *word_out = "right arrow"; return 1;
+    case 0x2193: *word_out = "down arrow"; return 1;
+    case 0x21D2: *word_out = "implies"; return 1;
+    case 0x2260: *word_out = "not equal to"; return 1;
+    case 0x2264: *word_out = "less than or equal to"; return 1;
+    case 0x2265: *word_out = "greater than or equal to"; return 1;
+    case 0x2248: *word_out = "approximately"; return 1;
+    case 0x221E: *word_out = "infinity"; return 1;
+    default: return 0;
+    }
+}
+
+static inline int clarus_out_put(char **out, size_t *o, size_t *cap, const char *p, size_t n)
+{
+    if (*o + n + 1 > *cap) {
+        size_t ncap = *cap ? *cap : 64;
+        char *nb;
+        while (ncap < *o + n + 1)
+            ncap *= 2;
+        nb = realloc(*out, ncap);
+        if (nb == NULL)
+            return 0;
+        *out = nb;
+        *cap = ncap;
+    }
+    memcpy(*out + *o, p, n);
+    *o += n;
+    (*out)[*o] = '\0';
+    return 1;
+}
+
+static inline char *clarus_copy_raw(const char *text, size_t len)
 {
     char *out = malloc(len + 1);
-    size_t o = 0, i = 0;
-    int ascii = 1;
     if (out == NULL)
         return NULL;
     memcpy(out, text, len);
     out[len] = '\0';
+    return out;
+}
+
+static inline char *clarus_recode_impl(const char *text, size_t len, unsigned lang, int strict)
+{
+    size_t cap = len + 1, o = 0, i = 0;
+    char *out;
+    int ascii = 1;
+
     for (i = 0; i < len; i++)
         if ((unsigned char)text[i] >= 0x80) { ascii = 0; break; }
     if (ascii || !clarus_lang_wants_cp1252(lang))
-        return out;
+        return clarus_copy_raw(text, len);
+    out = malloc(cap);
+    if (out == NULL)
+        return NULL;
+    out[0] = '\0';
     for (i = 0; i < len;) {
         uint32_t cp;
         int n, b;
-        if ((unsigned char)text[i] < 0x80) { out[o++] = text[i++]; continue; }
-        n = clarus_utf8_decode((const unsigned char *)text + i, len - i, &cp);
-        b = n ? clarus_cp1252(cp) : -1;
-        if (b < 0) {                    /* not UTF-8, or a character the language cannot read */
-            memcpy(out, text, len);
-            out[len] = '\0';
-            return out;
+        if ((unsigned char)text[i] < 0x80) {
+            if (!clarus_out_put(&out, &o, &cap, text + i, 1)) { free(out); return NULL; }
+            i++;
+            continue;
         }
-        out[o++] = (char)b;
+        n = clarus_utf8_decode((const unsigned char *)text + i, len - i, &cp);
+        if (n == 0) {                   /* malformed UTF-8 or raw CP1252: pass through unchanged */
+            free(out);
+            return clarus_copy_raw(text, len);
+        }
+        b = clarus_cp1252(cp);
+        if (b >= 0) {
+            char c = (char)b;
+            if (!clarus_out_put(&out, &o, &cap, &c, 1)) { free(out); return NULL; }
+        } else {
+            int mb = -1;
+            const char *mw = NULL;
+            if (clarus_unicode_map(cp, lang, &mb, &mw)) {
+                if (mb >= 0) {
+                    char c = (char)mb;
+                    if (!clarus_out_put(&out, &o, &cap, &c, 1)) { free(out); return NULL; }
+                } else if (mw != NULL) {
+                    if (o > 0 && strchr(" \t\n\r([\"", out[o - 1]) == NULL)
+                        if (!clarus_out_put(&out, &o, &cap, " ", 1)) { free(out); return NULL; }
+                    if (!clarus_out_put(&out, &o, &cap, mw, strlen(mw))) { free(out); return NULL; }
+                    if (i + (size_t)n < len && strchr(" \t\n\r.,;:!?)]\"", text[i + (size_t)n]) == NULL)
+                        if (!clarus_out_put(&out, &o, &cap, " ", 1)) { free(out); return NULL; }
+                }
+            } else if (strict) {
+                free(out);
+                return clarus_copy_raw(text, len);
+            } else {
+                char sp = ' ';
+                if (!clarus_out_put(&out, &o, &cap, &sp, 1)) { free(out); return NULL; }
+            }
+        }
         i += (size_t)n;
     }
     out[o] = '\0';
     return out;
+}
+
+/* The bytes to hand to eciAddText for text that is in the caller's encoding: text that is well
+ * formed UTF-8 and wholly representable (after Unicode normalization) is converted, anything else
+ * is passed through as it is. The result is malloc'ed. */
+static inline char *clarus_recode(const char *text, size_t len, unsigned lang)
+{
+    return clarus_recode_impl(text, len, lang, 1);
+}
+
+/* Lossy CLI variant: well-formed UTF-8 never aborts into raw UTF-8 mojibake on unmapped
+ * codepoints; unmapped valid codepoints fall back to spaces. Malformed/raw CP1252 passes through. */
+static inline char *clarus_recode_text(const char *text, size_t len, unsigned lang)
+{
+    return clarus_recode_impl(text, len, lang, 0);
 }
 
 /* ---- text input ----------------------------------------------------------------------------- */

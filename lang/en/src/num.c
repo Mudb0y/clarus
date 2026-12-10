@@ -414,12 +414,16 @@ static bool grouped(const uint8_t *s, size_t n)
     return nruns >= 2;
 }
 
+static bool ipv4_ok(const uint8_t *s, size_t n);
+static int say_ipv4(nr *r, const uint8_t *s, size_t n);
+
 /* A literal of digits with commas and points (4.3, 4.5): s is exactly that text. */
 static int say_lit(nr *r, const uint8_t *s, size_t n, unsigned fl)
 {
     size_t dot = 0;
     bool decimal;
 
+    if (ipv4_ok(s, n)) return say_ipv4(r, s, n);
     while (dot < n && s[dot] != '.') dot++;
     decimal = dot < n;
     if (dot > 0) {
@@ -446,13 +450,30 @@ static int say_lit(nr *r, const uint8_t *s, size_t n, unsigned fl)
                 }
         }
     }
-    for (size_t i = dot; i < n;) {
-        size_t j = i + 1;
+    {
+        size_t ndots = 0, max_post = 0;
+        bool starts_v = r->tok != NULL && r->tok->body >= 2 && lw(r->tok->s[0]) == 'v' && isd(r->tok->s[1]);
+        bool use_oh = !r->gb;
 
-        while (j < n && isd(s[j])) j++;
-        TRY(put_w(r, "point"));
-        TRY(say_singly(r, s + i + 1, j - i - 1, !r->gb));
-        i = j;
+        for (size_t i = dot; i < n;) {
+            size_t j = i + 1;
+
+            while (j < n && isd(s[j])) j++;
+            ndots++;
+            if (j - i - 1 > max_post) max_post = j - i - 1;
+            i = j;
+        }
+        /* Multi-dot version strings (e.g. "v2.10.3", "1.0.0") read zero as "zero", while preserving
+           4-digit dates/phones ("7.8.2003", "212.555.0147") that use "oh". */
+        if (ndots >= 2 && (max_post <= 3 || starts_v)) use_oh = false;
+        for (size_t i = dot; i < n;) {
+            size_t j = i + 1;
+
+            while (j < n && isd(s[j])) j++;
+            TRY(put_w(r, "point"));
+            TRY(say_singly(r, s + i + 1, j - i - 1, use_oh));
+            i = j;
+        }
     }
     return 0;
 }
@@ -628,6 +649,44 @@ static int say_divided(nr *r, const runs *R)
     return 0;
 }
 
+static bool ipv4_ok(const uint8_t *s, size_t n)
+{
+    runs R;
+
+    if (!split_runs(s, n, ".", &R) || R.k != 4 || R.sep != '.') return false;
+    for (int i = 0; i < 4; i++) {
+        if (R.n[i] == 0 || R.n[i] > 3) return false;
+        if (R.n[i] > 1 && R.p[i][0] == '0') return false;
+        if (value_of(R.p[i], R.n[i]) > 255) return false;
+    }
+    return true;
+}
+
+static int say_ipv4(nr *r, const uint8_t *s, size_t n)
+{
+    runs R;
+
+    if (!split_runs(s, n, ".", &R) || R.k != 4) return CLARUS_E_ARG;
+    for (int i = 0; i < 4; i++) {
+        if (i > 0) TRY(put_s(r, "dot"));
+        TRY(say_value(r, R.p[i], R.n[i]));
+    }
+    return 0;
+}
+
+static int say_dates(nr *r, int kind, const uint8_t *s, size_t n);
+
+static bool iso_date_ok(const runs *R)
+{
+    uint64_t y, m, d;
+
+    if (R->k != 3 || R->n[0] != 4 || R->n[1] > 2 || R->n[2] > 2) return false;
+    y = value_of(R->p[0], R->n[0]);
+    m = value_of(R->p[1], R->n[1]);
+    d = value_of(R->p[2], R->n[2]);
+    return y >= 1000 && y <= 2999 && m >= 1 && m <= 12 && d >= 1 && d <= 31;
+}
+
 static int try_slash(nr *r, const uint8_t *s, size_t n)
 {
     runs R;
@@ -645,6 +704,10 @@ static int try_slash(nr *r, const uint8_t *s, size_t n)
     }
     if (date3_ok(&R)) {
         TRY(say_date3(r, &R));
+        return 1;
+    }
+    if (iso_date_ok(&R)) {
+        TRY(say_dates(r, CLARUS_SA_DATE_YMD, s, n));
         return 1;
     }
     TRY(say_divided(r, &R));
@@ -741,7 +804,7 @@ static int try_hyphen(nr *r, const uint8_t *s, size_t n)
     bool dash;
 
     if (!split_runs(s, n, "-\x96\x97", &R)) return 0;
-    dash = R.sep != '-';                        /* an en or an em dash: nothing is said between */
+    dash = R.sep != '-';                        /* an en or an em dash: nothing is said between by default */
     if (!dash && !r->gb && phone_ok(&R)) {
         TRY(say_phone(r, &R));
         return 1;
@@ -771,6 +834,7 @@ static int try_hyphen(nr *r, const uint8_t *s, size_t n)
         }
         TRY(say_run(r, R.p[0], R.n[0], F_YEAR));
         if (!dash) TRY(put_w(r, to ? "to" : "dash"));
+        else if (R.sep == 0x96 && to) TRY(put_w(r, "to"));
         TRY(say_run(r, R.p[1], R.n[1], F_YEAR));
         return 1;
     }
@@ -863,27 +927,81 @@ static int try_colon(nr *r, const uint8_t *s, size_t n)
 
 static const clarus_tok *lk(nr *r, int i);
 
-static int roman_digit(int c) { return c == 'I' ? 1 : c == 'V' ? 5 : c == 'X' ? 10 : 0; }
+static int roman_digit(int c)
+{
+    switch (c) {
+    case 'I': return 1;
+    case 'V': return 5;
+    case 'X': return 10;
+    case 'L': return 50;
+    case 'C': return 100;
+    case 'D': return 500;
+    case 'M': return 1000;
+    default:  return 0;
+    }
+}
 
-/* Roman numerals 2..39 in standard additive/subtractive notation (I, V, X, length >= 2) following
-   an unpunctuated capitalized word, active only when abbreviation expansion is enabled (single
-   letters stay letters, e.g. pronoun "I", "Malcolm X"). */
+static bool roman_struct_trigger(const clarus_tok *p)
+{
+    static const char *const W[] = {
+        "part", "book", "chapter", "section", "volume", "act", "scene",
+        "phase", "century", "psalm", "psalms", "episode", "canto", "war", "bowl"
+    };
+
+    if (p == NULL || p->body == 0 || p->len != p->body || !(p->s[0] >= 'A' && p->s[0] <= 'Z'))
+        return false;
+    for (size_t i = 0; i < sizeof W / sizeof W[0]; i++)
+        if (ieq(p->s, p->body, W[i])) return true;
+    return false;
+}
+
+static bool roman_title_trigger(const clarus_tok *p)
+{
+    static const char *const T[] = {
+        "pope", "paul", "pius", "henry", "louis", "louise", "elizabeth", "charles",
+        "george", "edward", "richard", "james", "william", "philip", "leo", "benedict",
+        "francis", "alexander", "frederick", "nicholas", "peter", "catherine", "mary",
+        "victoria", "albert", "ferdinand", "alfonso", "gregory", "innocent", "urban",
+        "clement", "hadrian", "king", "queen", "prince", "emperor", "czar", "tsar",
+        "duke", "apollo", "rocky", "apple"
+    };
+
+    if (p == NULL || p->body == 0 || p->len != p->body || !(p->s[0] >= 'A' && p->s[0] <= 'Z'))
+        return false;
+    for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
+        if (ieq(p->s, p->body, T[i])) return true;
+    return false;
+}
+
+/* Roman numerals 1..3999 in standard additive/subtractive notation (I..M, optional possessive 's)
+   following an unpunctuated capitalized word. Single I/L, 2-char L/C/D/M numerals (avoiding
+   CD/DC/XL/MD), and !r->abbrev invocations require an explicit structural or title trigger. */
 static int try_roman(nr *r, const uint8_t *s, size_t n)
 {
-    static const struct { int v; const char *w; } D[] = { { 10, "X" }, { 9, "IX" }, { 5, "V" }, { 4, "IV" }, { 1, "I" } };
+    static const struct { int v; const char *w; } D[] = {
+        { 1000, "M" }, { 900, "CM" }, { 500, "D" }, { 400, "CD" },
+        { 100, "C" },  { 90, "XC" },  { 50, "L" },  { 40, "XL" },
+        { 10, "X" },   { 9, "IX" },   { 5, "V" },   { 4, "IV" }, { 1, "I" }
+    };
     const clarus_tok *p;
-    char back[16];
-    size_t m = 0;
+    char back[24];
+    size_t rn = n, m = 0;
+    bool poss = false, has_lcdm = false, struct_trig, any_trig;
     int v = 0, x;
 
-    if (!r->abbrev || n < 2 || n > 8) return 0;
-    for (size_t i = 0; i < n; i++) {
-        int a = roman_digit(s[i]), b = i + 1 < n ? roman_digit(s[i + 1]) : 0;
+    if (n >= 3 && lw(s[n - 1]) == 's' && (s[n - 2] == '\'' || s[n - 2] == 0x92)) {
+        poss = true;
+        rn = n - 2;
+    }
+    if (rn == 0 || rn > 15) return 0;
+    for (size_t i = 0; i < rn; i++) {
+        int a = roman_digit(s[i]), b = i + 1 < rn ? roman_digit(s[i + 1]) : 0;
 
         if (a == 0) return 0;
+        if (a >= 50) has_lcdm = true;
         v += a < b ? -a : a;
     }
-    if (v < 2 || v > 39) return 0;
+    if (v < 1 || v > 3999) return 0;
     x = v;
     for (size_t q = 0; q < sizeof D / sizeof D[0]; q++)
         while (x >= D[q].v && m + 2 < sizeof back) {
@@ -893,11 +1011,27 @@ static int try_roman(nr *r, const uint8_t *s, size_t n)
             m += l;
             x -= D[q].v;
         }
-    if (m != n || memcmp(back, s, n) != 0) return 0;
+    if (m != rn || memcmp(back, s, rn) != 0) return 0;
     if ((p = lk(r, -1)) == NULL || p->body == 0 || p->len != p->body || !(p->s[0] >= 'A' && p->s[0] <= 'Z')) return 0;
     for (size_t i = 1; i < p->body; i++)
         if (!isl(p->s[i])) return 0;
-    return say_lt100(r, (unsigned)v) == 0 ? 1 : 0;
+    struct_trig = roman_struct_trigger(p);
+    any_trig = struct_trig || roman_title_trigger(p);
+    if (rn == 1) {
+        if (!((s[0] == 'I' || s[0] == 'L') && struct_trig)) return 0;
+    } else if (has_lcdm && !any_trig) {
+        return 0;
+    } else if (!r->abbrev && !any_trig) {
+        return 0;
+    }
+    if (say_cardinal(r, (uint64_t)v, 0) != 0) return 0;
+    if (poss) {
+        if (r->n + 2 > OUT_MAX || r->n == 0 || r->out[r->n - 1] == ' ') return 0;
+        r->out[r->n++] = '\'';
+        r->out[r->n++] = 's';
+        r->lastkey[0] = 0;
+    }
+    return 1;
 }
 
 /* Does "a" or "an" stand before the token being read? */
@@ -997,6 +1131,7 @@ static int say_unit(nr *r, const uint8_t *s, size_t n, bool one, bool spaced)
     int power = 0;
 
     if (!r->abbrev || n == 0) return 0;
+    if (!spaced && n == 1 && s[0] == 'K') return 0;                 /* avoid "4K" -> "four kelvins" */
     if (s[n - 1] == 0xB2 || s[n - 1] == 0xB3) power = s[n - 1] == 0xB2 ? 2 : 3, end = n - 1;
     sl = memchr(s, '/', end);
     slash = sl != NULL ? (size_t)(sl - s) : end;
@@ -1039,6 +1174,30 @@ static bool is_table_sign(nr *r, int b)
     return tcs(r, key, 1, &len) != NULL;
 }
 
+static int cmp_decimal(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
+{
+    size_t ad = 0, bd = 0;
+    int c;
+
+    while (ad < an && a[ad] != '.') ad++;
+    while (bd < bn && b[bd] != '.') bd++;
+    c = cmp_runs(a, ad, b, bd);
+    if (c != 0) return c;
+    {
+        const uint8_t *af = ad < an ? a + ad + 1 : (const uint8_t *)"";
+        const uint8_t *bf = bd < bn ? b + bd + 1 : (const uint8_t *)"";
+        size_t afl = ad < an ? an - ad - 1 : 0, bfl = bd < bn ? bn - bd - 1 : 0;
+
+        for (size_t i = 0; i < afl || i < bfl; i++) {
+            int da = i < afl ? af[i] : '0';
+            int db = i < bfl ? bf[i] : '0';
+
+            if (da != db) return da < db ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
 /* What a hyphen between two atoms is (4.10, 4.12, 4.16). */
 static int say_hyphen(nr *r, const uint8_t *s, const atom *A, int k, int na, bool last_money, bool has_eq)
 {
@@ -1047,22 +1206,33 @@ static int say_hyphen(nr *r, const uint8_t *s, const atom *A, int k, int na, boo
     if (k == 0 || k + 1 >= na) return put_w(r, "dash");
     p = &A[k - 1];
     q = &A[k + 1];
-    if (last_money && q->k == 'S' && is_currency_row(r, s[q->off])) return put_w(r, r->gb ? "dash" : "to");
-    if (p->k == 'S' && s[p->off] == '%') return 0;                  /* "50%-60%": nothing between */
-    if (p->k == 'L' || q->k == 'L') return 0;                       /* "F-16", "19-inch": the hyphen is lost */
+    if (k >= 2 && A[k - 2].k == 'N' && p->k == 'L' && p->len == 1 && lw(s[p->off]) == 'e' && q->k == 'N')
+        return put_x(r, '-', X_BETWEEN);                                /* "1e-5": minus */
+    if (last_money && !has_eq &&
+        ((q->k == 'S' && is_currency_row(r, s[q->off])) || q->k == 'N'))
+        return put_w(r, r->gb ? "dash" : "to");                         /* "$10-$20", "$10-20" */
+    if (p->k == 'S' && s[p->off] == '%')
+        return !has_eq && q->k == 'N' ? put_w(r, "to") : 0;             /* "50%-60%" -> "to" */
+    if (p->k == 'L' || q->k == 'L') return 0;                           /* "F-16", "19-inch": the hyphen is lost */
     if (p->k == 'N' && q->k == 'N') {
-        int dots = 0;
+        int dots = 0, qdots = 0;
+        bool word_after = false, pct_after = false;
 
         for (int j = 0; j < (int)p->len; j++) dots += s[p->off + j] == '.';
-        bool word_after = false;
+        for (int j = 0; j < (int)q->len; j++) qdots += s[q->off + j] == '.';
+        for (int j = k + 2; j < na; j++) {
+            word_after |= A[j].k == 'L';
+            if (A[j].k == 'S') {
+                int ch = s[A[j].off];
 
-        for (int j = k + 2; j < na; j++) word_after |= A[j].k == 'L';
-        if (!has_eq && dots == 0 && !r->gb && word_after) {         /* "1-800-FLOWERS": the pair table of 4.10 */
-            bool dec = false;
-
-            for (int j = 0; j < (int)q->len; j++) dec |= s[q->off + j] == '.';
-            if (!dec)
+                if (ch == '%') pct_after = word_after = true;
+                else if (ch == 0xB0 || ch == 0xB5 || ch == 0xA2) word_after = true;
+            }
+        }
+        if (!has_eq && dots <= 1 && qdots <= 1 && word_after && (!r->gb || pct_after)) {
+            if (dots == 0 && qdots == 0)
                 return put_w(r, cmp_runs(s + p->off, p->len, s + q->off, q->len) < 0 ? "to" : "dash");
+            return put_w(r, cmp_decimal(s + p->off, p->len, s + q->off, q->len) < 0 ? "to" : "dash");
         }
         if (k >= 2 && A[k - 2].k == 'L') return put_w(r, "dash");
         return dots >= 2 && !has_eq ? put_w(r, "dash") : put_x(r, '-', X_BETWEEN);   /* "1.5-2.5": minus; "1.2.3-1": dash */
@@ -1209,6 +1379,17 @@ static int say_number_atom(nr *r, const uint8_t *s, const atom *A, int k, int na
     return say_lit(r, lit, ln, fl);
 }
 
+static const char *money_scale_letter(int c)
+{
+    switch (lw(c)) {
+    case 'k': return "thousand";
+    case 'm': return "million";
+    case 'b': return "billion";
+    case 't': return "trillion";
+    default:  return NULL;
+    }
+}
+
 static int read_general(nr *r, const uint8_t *s, size_t n)
 {
     atom A[ATOM_MAX];
@@ -1249,12 +1430,11 @@ static int read_general(nr *r, const uint8_t *s, size_t n)
                 const char *scale = NULL;
                 size_t save = r->n;
 
-                if (ni + 1 < na && A[ni + 1].k == 'L' && A[ni + 1].len == 1 && s[A[ni + 1].off] == 'm') {
-                    scale = "million";
-                    used = ni + 2;
-                }
+                if (ni + 1 < na && A[ni + 1].k == 'L' && A[ni + 1].len == 1)
+                    scale = money_scale_letter(s[A[ni + 1].off]);
+                if (scale != NULL) used = ni + 2;
                 rc = ni + 1 < na && A[ni + 1].k == 'L' && scale == NULL
-                         ? CLARUS_E_ARG                    /* "$5k": the sign is read as a sign (4.12) */
+                         ? CLARUS_E_ARG
                          : say_money(r, b, s + A[ni].off, A[ni].len, !nextN, scale, article_before(r));
                 if (rc == 0) {
                     k = used;
@@ -1264,12 +1444,15 @@ static int read_general(nr *r, const uint8_t *s, size_t n)
                 if (rc != CLARUS_E_ARG) return rc;
                 r->n = save;
             }
-            if (b == '-' || b == '+') {
-                if (k == 0 && nextN) {
+            if (b == '-' || b == 0x96 || b == '+') {
+                if (b != 0x96 && k == 0 && nextN) {
                     TRY(put_x(r, b, b == '-' ? X_BETWEEN : X_BESIDE));
-                } else if (k == 0 && k + 1 < na && A[k + 1].k == 'S' && is_currency_row(r, s[A[k + 1].off])) {
-                    /* "-$5": the sign is lost (4.12) */
+                } else if (b == '-' && k == 0 && k + 2 < na && A[k + 1].k == 'S' &&
+                           is_currency_row(r, s[A[k + 1].off]) && A[k + 2].k == 'N') {
+                    TRY(put_x(r, '-', X_BETWEEN));
                 } else if (b == '+') {
+                    TRY(put_sign(r, b, k > 0 && A[k - 1].k == 'N', nextN));
+                } else if (b == 0x96 && (k == 0 || k + 1 >= na)) {
                     TRY(put_sign(r, b, k > 0 && A[k - 1].k == 'N', nextN));
                 } else {
                     TRY(say_hyphen(r, s, A, k, na, last_money, has_eq));
@@ -1308,6 +1491,52 @@ static int try_plus_phone(nr *r, const uint8_t *s, size_t n)
     return say_phone(r, &R) == 0 ? 1 : CLARUS_E_STATE;
 }
 
+static bool is_hex_char(uint8_t c);
+static bool is_hex_hash(const uint8_t *s, size_t n);
+
+static bool is_0x_hex(const uint8_t *s, size_t n)
+{
+    if (n < 3 || s[0] != '0' || (s[1] != 'x' && s[1] != 'X'))
+        return false;
+    for (size_t i = 2; i < n; i++)
+        if (!is_hex_char(s[i]))
+            return false;
+    return true;
+}
+
+static int say_hex_token(nr *r, const uint8_t *s, size_t n)
+{
+    size_t i = 0;
+
+    if (n >= 3 && s[0] == '0' && (s[1] == 'x' || s[1] == 'X')) {
+        TRY(say_lt20(r, 0));
+        TRY(put_letter(r, 'X'));
+        i = 2;
+    }
+    for (; i < n; i++) {
+        if (isd(s[i]))
+            TRY(say_singly(r, s + i, 1, false));
+        else
+            TRY(put_letter(r, s[i]));
+    }
+    return 1;
+}
+
+static bool has_code_op(const uint8_t *s, size_t n)
+{
+    for (size_t i = 0; i + 1 < n; i++) {
+        int a = s[i], b = s[i + 1];
+
+        if ((a == '!' && b == '=') || (a == '<' && b == '=') || (a == '>' && b == '=') ||
+            (a == '=' && b == '=') || (a == '=' && b == '>') || (a == ':' && b == ':') ||
+            (a == '&' && b == '&') || (a == '|' && b == '|') || (a == '-' && b == '='))
+            return true;
+        if (a == '-' && b == '>' && (i == 0 || s[i - 1] != '-'))
+            return true;
+    }
+    return false;
+}
+
 /* ---- the reading of one body ---------------------------------------------------------------- */
 
 static int read_body(nr *r, const uint8_t *s, size_t n)
@@ -1316,6 +1545,7 @@ static int read_body(nr *r, const uint8_t *s, size_t n)
     int rc;
 
     if (n == 0 || n > BODY_MAX) return 0;
+    if (has_code_op(s, n)) return 0;
     if ((rc = try_roman(r, s, n)) != 0) return rc;
     for (size_t i = 0; i < n; i++) {
         digits |= isd(s[i]);
@@ -1324,6 +1554,7 @@ static int read_body(nr *r, const uint8_t *s, size_t n)
         hyph_only &= isd(s[i]) || s[i] == '-' || s[i] == 0x96 || s[i] == 0x97;
     }
     if (!digits) return 0;
+    if (is_0x_hex(s, n) || is_hex_hash(s, n)) return say_hex_token(r, s, n);
     if ((rc = try_plus_phone(r, s, n)) != 0) return rc;
     if (colon) return try_colon(r, s, n);
     if (slash_only && memchr(s, '/', n) != NULL && (rc = try_slash(r, s, n)) != 0) return rc;
@@ -1495,6 +1726,63 @@ static int w_dash(nr *r, const clarus_tok *t)
     return 1;
 }
 
+static bool degree_unit_token(const clarus_tok *a)
+{
+    if (a == NULL || a->len == 0 || a->s[0] != 0xB0) return false;
+    if (a->body <= 1) return true;
+    for (size_t i = 1; i < a->body; i++)
+        if (!isl(a->s[i])) return false;
+    return true;
+}
+
+static bool signed_numeric_token(const clarus_tok *t, bool *pure)
+{
+    clarus_tok sub;
+
+    if (t->body >= 2 && t->s[0] == '-') {
+        sub = *t;
+        sub.s++;
+        sub.body--;
+        sub.len--;
+        return is_numeric_token(&sub, pure);
+    }
+    return is_numeric_token(t, pure);
+}
+
+static int say_spaced_degree(nr *r, const clarus_tok *t, const clarus_tok *a, bool one)
+{
+    char key[5] = { 'x', ':', 0, 0, 0 };
+    size_t len = 0;
+    const uint8_t *p;
+
+    if (r->abbrev && a->body > 1) {
+        size_t save = r->n;
+        int rc;
+
+        TRY(read_body(r, t->s, t->body) == 1 ? 0 : CLARUS_E_ARG);
+        rc = say_unit(r, a->s, a->body, one, true);
+        if (rc < 0) return rc;
+        if (rc == 1) {
+            TRY(put_tail(r, a, 1, false));
+            r->used = 2;
+            return 1;
+        }
+        r->n = save;
+    }
+    hex2(key + 2, 0xB0);
+    if ((p = tcs(r, key, X_BESIDE, &len)) == NULL) return CLARUS_E_DATA;
+    TRY(read_body(r, t->s, t->body) == 1 ? 0 : CLARUS_E_ARG);
+    TRY(put_counted(r, p, len, one));
+    if (a->body > 1) TRY(put_piece(r, a->s + 1, a->body - 1));
+    if (a->body == 0) {
+        if (a->len > 1) TRY(put_mark(r, a->s + 1, a->len - 1));
+    } else {
+        TRY(put_tail(r, a, 1, false));
+    }
+    r->used = 2;
+    return 1;
+}
+
 static int w_number(nr *r, const clarus_tok *t)
 {
     bool pure;
@@ -1508,6 +1796,8 @@ static int w_number(nr *r, const clarus_tok *t)
         runs T;
         int rc;
 
+        if (signed_numeric_token(t, &pure) && (a = lk(r, 1)) != NULL && degree_unit_token(a))
+            return say_spaced_degree(r, t, a, false);
         if (memchr(t->s, ':', t->body) == NULL || !split_runs(t->s, t->body, ":", &T) || (a = lk(r, 1)) == NULL ||
             !is_ampm_token(a, &which, &dotted))
             return 0;
@@ -1535,9 +1825,10 @@ static int w_number(nr *r, const clarus_tok *t)
         r->used = 2;
         return 1;
     }
-    if (pure && split_runs(a->s, a->body, "/", &R) && fraction_ok(&R)) {
-        TRY(read_body(r, t->s, t->body) == 1 ? 0 : CLARUS_E_ARG);
-        TRY(say_divided(r, &R));
+    if (pure && t->s[0] != '0' && split_runs(a->s, a->body, "/", &R) && fraction_ok(&R)) {
+        TRY(say_run(r, t->s, t->body, 0));
+        TRY(put_w(r, "and"));
+        TRY(say_fraction(r, &R));
         TRY(put_tail(r, a, 1, false));
         r->used = 2;
         return 1;
@@ -1551,6 +1842,8 @@ static int w_number(nr *r, const clarus_tok *t)
         r->used = 3;
         return 1;
     }
+    if (degree_unit_token(a))
+        return say_spaced_degree(r, t, a, pure && t->body == 1 && t->s[0] == '1');
     if (r->abbrev && a->body > 0) {
         /* a unit symbol after a space (say_unit) */
         bool one = t->body == 1 && t->s[0] == '1';
@@ -1574,15 +1867,17 @@ static int w_money(nr *r, const clarus_tok *t)
     bool neg = false;
     const uint8_t *s = t->s;
     size_t n = t->body;
-    int rc;
+    int cur, rc;
 
+    if (n >= 3 && s[0] == '-' && is_currency_row(r, s[1])) neg = true, s++, n--;
     if (n < 2 || !is_currency_row(r, s[0]) || (a = lk(r, 1)) == NULL) return 0;
+    cur = s[0];
     for (int i = 0; i < 4 && sc == NULL; i++)
         if (ieq(a->s, a->body, scales[i])) sc = scales[i];
     if (sc == NULL) return 0;
     if (s[1] == '-') neg = true, s++, n--;
     if (n < 2) return 0;
-    rc = say_money(r, t->s[0], s + 1, n - 1, neg, sc, article_before(r));
+    rc = say_money(r, cur, s + 1, n - 1, neg, sc, article_before(r));
     if (rc == CLARUS_E_ARG) return 0;
     TRY(rc);
     TRY(put_tail(r, a, 1, false));
@@ -1650,19 +1945,31 @@ static bool is_hex_char(uint8_t c)
 }
 
 /* True for alphanumeric tokens (>= 6 chars) composed solely of hex digits with at least
-   two transitions between digit runs and hex-letter runs (e.g. git commit hashes). */
+   two transitions between digit runs and hex-letter runs (e.g. git commit hashes),
+   excluding single-'e' scientific notation like "1000e5". */
 static bool is_hex_hash(const uint8_t *s, size_t n)
 {
-    int trans = 0;
+    int trans = 0, letters = 0;
+    bool only_e = true;
 
     if (n < 6 || !is_hex_char(s[0]))
         return false;
+    if (!isd(s[0])) {
+        letters++;
+        if (lw(s[0]) != 'e') only_e = false;
+    }
     for (size_t i = 1; i < n; i++) {
         if (!is_hex_char(s[i]))
             return false;
+        if (!isd(s[i])) {
+            letters++;
+            if (lw(s[i]) != 'e') only_e = false;
+        }
         if (isd(s[i]) != isd(s[i - 1]))
             trans++;
     }
+    if (trans == 2 && letters == 1 && only_e)
+        return false;
     return trans >= 2;
 }
 

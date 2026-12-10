@@ -6,6 +6,7 @@
    forming plausible syllables pass to word pronunciation or lexicon lookup). Orthographic onset
    and coda cluster tables follow standard English phonotactics. */
 #include "abbrev_int.h"
+#include "pack/schema.h"
 #include "text/lex.h"
 
 /* ---- the letters of clusters ---------------------------------------------------------------- */
@@ -13,12 +14,16 @@
 /* Permitted orthographic onset and coda consonant clusters for pronouncing uppercase tokens as words. */
 static const char *const ONSET2[] = {
     "bh", "bl", "br", "ch", "cl", "cr", "cz", "dh", "dj", "dr", "dw", "fl", "fr", "gh", "gl", "gn", "gr", "gw",
-    "kh", "kl", "kn", "kr", "kv", "ll", "mc", "mn", "ph", "pl", "pn", "pr", "ps", "pt", "rh", "sc", "sh", "sk",
-    "sl", "sm", "sn", "sp", "sq", "sr", "st", "sv", "sw", "th", "tr", "ts", "tw", "tz", "vr", "wh", "wr", NULL
+    "kh", "kl", "kn", "kr", "kv", "ll", "mc", "mn", "ph", "pl", "pn", "pr", "ps", "pt", "qw", "rh", "sc", "sh",
+    "sk", "sl", "sm", "sn", "sp", "sq", "sr", "st", "sv", "sw", "th", "tr", "ts", "tw", "tz", "vr", "wh", "wr",
+    "zh", NULL
 };
 static const char *const ONSET3[] = {
     "chl", "chr", "phl", "phr", "psp", "sch", "scl", "scr", "shl", "shm", "shr", "shw", "skr", "sph", "spl",
     "spr", "str", "thr", "thw", NULL
+};
+static const char *const ONSET4[] = {
+    "schl", "schn", "schw", NULL
 };
 static const char *const CODA2[] = {
     "bb", "bs", "cc", "ch", "ck", "cs", "ct", "dd", "dr", "ds", "ff", "fs", "ft", "gg", "gh", "gn", "gs", "hh",
@@ -30,7 +35,7 @@ static const char *const CODA2[] = {
 };
 static const char *const CODA3[] = {
     "tch", "nch", "dge", "ngs", "ght", "nth", "rth", "lth", "mph", "lch", "rch", "rsh", "lsh", "thm", "cts",
-    "xts", "ths", "ngth", "nths", "ghts", NULL
+    "xts", "ths", "ngth", "nths", "ghts", "rtz", NULL
 };
 
 static bool all_upper(const clarus_langdata *d, const uint8_t *s, size_t n);
@@ -66,6 +71,8 @@ static bool onset_ok(const uint8_t *c, size_t n, const uint8_t *after)
     if (n == 3)
         return in_list(ONSET3, c, 3) || (c[0] == 'm' && c[1] == 'c') ||
                (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
+    if (n == 4)
+        return in_list(ONSET4, c, 4);
     return false;
 }
 
@@ -86,6 +93,17 @@ static bool coda_ok(const uint8_t *c, size_t n, bool measured)
     if (n >= 3 && n <= 5 && strchr("stdh", c[n - 1]) != NULL)
         return coda_ok(c, n - 1, measured);
     return !measured && n == 3 && memchr(c, 'q', 3) == NULL && memchr(c, 'j', 3) == NULL;
+}
+
+static bool cluster_ok(const uint8_t *c, size_t n, const uint8_t *after, bool measured)
+{
+    bool ok = false;
+
+    if (n <= 2)
+        ok = c[0] != 'j' && (measured || c[n > 1 ? 1 : 0] != 'q');     /* short medial cluster check */
+    for (size_t cut = 0; cut <= n && !ok; cut++)
+        ok = coda_ok(c, cut, measured) && onset_ok(c + cut, n - cut, after);
+    return ok;
 }
 
 bool caps_sayable(const clarus_langdata *d, const uint8_t *s, size_t n)
@@ -124,16 +142,8 @@ bool caps_sayable_strict(const clarus_langdata *d, const uint8_t *s, size_t n)
             ;
         if (j == k)
             return coda_ok(f + i, k - i, measured);                   /* the end */
-        {
-            bool ok = false;
-
-            if (j - i <= 2)
-                ok = f[i] != 'j' && (measured || f[i + (j - i > 1)] != 'q');                           /* short medial cluster check */
-            for (size_t cut = 0; cut <= j - i && !ok; cut++)
-                ok = coda_ok(f + i, cut, measured) && onset_ok(f + i + cut, j - i - cut, f + j);
-            if (!ok)
-                return false;
-        }
+        if (!cluster_ok(f + i, j - i, f + j, measured))
+            return false;
         i = j;
     }
 }
@@ -361,11 +371,83 @@ static bool lex_spells_token(const clarus_langdata *d, const uint8_t *s, size_t 
     return false;
 }
 
+static const uint8_t *pack_table_cell(const clarus_langdata *d, const char *name, const uint8_t *k, size_t kn,
+                                      size_t *cn)
+{
+    const clarus_pk_dirent *e = clarus_pack_find(&d->pack, name);
+    const uint8_t *tab;
+    int row;
+
+    *cn = 0;
+    if (e == NULL || e->size < sizeof(clarus_pk_table))
+        return NULL;
+    tab = clarus_pack_data(&d->pack, e);
+    if (tab == NULL)
+        return NULL;
+    row = clarus_pk_table_find((const clarus_pk_table *)(const void *)tab, e->size, k, kn);
+    if (row < 0)
+        return NULL;
+    return clarus_pk_table_cell((const clarus_pk_table *)(const void *)tab, e->size, (uint32_t)row, 1, cn);
+}
+
+static bool cell_eq(const uint8_t *c, size_t cn, const char *w)
+{
+    size_t l = strlen(w);
+
+    return c != NULL && cn == l && memcmp(c, w, l) == 0;
+}
+
 /* An all-caps neighbor word (not itself an initialism) indicating an all-caps phrase. */
 static bool upper_prose_neighbor(const clarus_langdata *d, const clarus_tok *tok)
 {
     return tok->body >= 2 && all_upper(d, tok->s, tok->body) &&
            !letters_not_word(d, tok->s, tok->body) && !lex_spells_token(d, tok->s, tok->body);
+}
+
+/* True only when all-caps "US" functions grammatically as the object pronoun "us" (e.g. "JOIN US",
+   "FOR US ALL"), keeping country-modifier headings/phrases ("US GOVERNMENT", "THE US ECONOMY",
+   "IN US HISTORY", "FOR US CITIZENS") spelled as "U S". */
+static bool us_is_pronoun(clarus_front *fe, const clarus_langdata *d, const clarus_tok *tok)
+{
+    clarus_tok pt, nt;
+    bool has_prev, has_next, prev_prose, next_prose;
+    uint8_t plow[32], nlow[32];
+    const uint8_t *pfc, *pvc, *nfc, *nvc;
+    size_t pfcn = 0, pvcn = 0, nfcn = 0, nvcn = 0;
+    bool prev_prep, prev_verb;
+
+    memset(&pt, 0, sizeof pt);
+    memset(&nt, 0, sizeof nt);
+    has_prev = clarus_front_peek(fe, -1, &pt) == 1 && pt.len == pt.body;
+    has_next = tok->len == tok->body && clarus_front_peek(fe, 1, &nt) == 1;
+    prev_prose = has_prev && upper_prose_neighbor(d, &pt);
+    next_prose = has_next && upper_prose_neighbor(d, &nt);
+    if (!prev_prose)
+        return false;
+    if (pt.body > sizeof plow)
+        return false;
+    fold(d, pt.s, pt.body, plow, sizeof plow);
+    pfc = pack_table_cell(d, "table/func", plow, pt.body, &pfcn);
+    pvc = pack_table_cell(d, "table/verbs", plow, pt.body, &pvcn);
+    prev_prep = cell_eq(pfc, pfcn, "prep") || cell_eq(pfc, pfcn, "prep-long");
+    prev_verb = pvc != NULL || cell_eq(pfc, pfcn, "light") || cell_eq(pfc, pfcn, "saying") ||
+                cell_eq(pfc, pfcn, "do") || cell_eq(pfc, pfcn, "have");
+    if (!prev_prep && !prev_verb)
+        return false;
+    if (!next_prose)
+        return true;
+    if (nt.body > sizeof nlow)
+        return false;
+    fold(d, nt.s, nt.body, nlow, sizeof nlow);
+    nfc = pack_table_cell(d, "table/func", nlow, nt.body, &nfcn);
+    if (nfc != NULL)
+        return true;
+    if (prev_verb) {
+        nvc = pack_table_cell(d, "table/verbs", nlow, nt.body, &nvcn);
+        if (cell_eq(nvc, nvcn, "verb"))
+            return true;
+    }
+    return false;
 }
 
 static bool lexicon_spells(clarus_front *fe, const clarus_tok *tok, const uint8_t *s, size_t n)
@@ -378,7 +460,9 @@ static bool lexicon_spells(clarus_front *fe, const clarus_tok *tok, const uint8_
         uint8_t low[2];
 
         fold(d, s, 2, low, sizeof low);
-        if (memcmp(low, "am", 2) == 0 || memcmp(low, "us", 2) == 0) {
+        if (memcmp(low, "us", 2) == 0)
+            return !us_is_pronoun(fe, d, tok);
+        if (memcmp(low, "am", 2) == 0) {
             clarus_tok pt, nt;
             bool has_prev, has_next;
 
@@ -386,14 +470,46 @@ static bool lexicon_spells(clarus_front *fe, const clarus_tok *tok, const uint8_
             memset(&nt, 0, sizeof nt);
             has_prev = clarus_front_peek(fe, -1, &pt) == 1 && pt.len == pt.body;
             has_next = tok->len == tok->body && clarus_front_peek(fe, 1, &nt) == 1;
-            /* Keep "I AM HERE" and "JOIN US" as words while spelling standalone/mixed-case "AM" and "US". */
-            if ((memcmp(low, "am", 2) == 0 && ((has_prev && pt.body == 1 && pt.s[0] == 'I') ||
-                                               (has_next && nt.body == 1 && nt.s[0] == 'I'))) ||
+            /* Keep "I AM HERE" as a word while spelling standalone/mixed-case "AM". */
+            if ((has_prev && pt.body == 1 && pt.s[0] == 'I') ||
+                (has_next && nt.body == 1 && nt.s[0] == 'I') ||
                 (has_prev && upper_prose_neighbor(d, &pt)) || (has_next && upper_prose_neighbor(d, &nt)))
                 return false;
         }
     }
     return true;
+}
+
+/* Spell sentence-initial capital "A" as letter "ay" when followed by a finite verb, coordinator,
+   unambiguous preposition, operator, or single uppercase letter (not indefinite article "a"). */
+static bool spell_initial_a(const clarus_langdata *d, const clarus_tok *nt)
+{
+    static const char *const W[] = {
+        "is", "was", "are", "were", "has", "had", "have", "does", "did",
+        "could", "should", "would", "shall", "might",
+        "isn't", "wasn't", "aren't", "weren't", "hasn't", "hadn't", "doesn't", "didn't",
+        "and", "or", "but", "nor", "vs", "versus",
+        "of", "in", "to", "for", "with", "by", "from", "at", "on", "into", "onto", "upon",
+        "via", "among", "between", "against", "without", "within", "above", "below",
+        "under", "before", "after", "during", "toward", "towards",
+        "equals", "implies", "denotes", "represents", "exceeds", "satisfies",
+        "precedes", "contains", "means"
+    };
+    uint8_t low[24];
+    size_t bn;
+
+    if (nt->len > 0 && strchr("=+-<>!&|:*/%", nt->s[0]) != NULL)
+        return true;
+    if (nt->body == 1 && ab_is_upper(d, nt->s[0]) && nt->s[0] != 'I')
+        return true;
+    bn = nt->body;
+    if (bn == 0 || bn > sizeof low)
+        return false;
+    fold(d, nt->s, bn, low, sizeof low);
+    for (size_t i = 0; i < sizeof W / sizeof W[0]; i++)
+        if (strlen(W[i]) == bn && memcmp(low, W[i], bn) == 0)
+            return true;
+    return false;
 }
 
 int caps_try(clarus_front *fe, const clarus_tok *tok)
@@ -418,7 +534,8 @@ int caps_try(clarus_front *fe, const clarus_tok *tok)
         if (c == 'a') {
             clarus_tok nt;
             if (!ab_is_upper(d, s[0]) ||
-                ((tok->flags & CLARUS_TK_FIRST) != 0 && tok->len == tok->body && clarus_front_peek(fe, 1, &nt) == 1))
+                ((tok->flags & CLARUS_TK_FIRST) != 0 && tok->len == tok->body &&
+                 clarus_front_peek(fe, 1, &nt) == 1 && !spell_initial_a(d, &nt)))
                 return 0;                                   /* the article */
         }
         return (rc = ab_say_letter(fe, s[0])) < 0 ? rc : 1;
@@ -522,13 +639,46 @@ static bool root_holds(clarus_front *fe, const uint8_t *s, size_t n)
     return hit;
 }
 
-/* Split unpronounceable lowercase strings into pronounceable substrings and spelled letters. */
-int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
+static bool find_bad_medial_cluster(const uint8_t *f, size_t start, size_t e, size_t *ci_out, size_t *cj_out)
+{
+    size_t i = start, j;
+
+    while (i < e && !is_vowel(f, e, i))
+        i++;
+    for (;;) {
+        while (i < e && is_vowel(f, e, i))
+            i++;
+        for (j = i; j < e && !is_vowel(f, e, j); j++)
+            ;
+        if (j == e)
+            return false;
+        if (!cluster_ok(f + i, j - i, f + j, true)) {
+            *ci_out = i;
+            *cj_out = j;
+            return true;
+        }
+        i = j;
+    }
+}
+
+static bool sayable_chunk(const clarus_langdata *d, const uint8_t *f, size_t start, size_t end)
+{
+    size_t len = end > start ? end - start : 0;
+
+    return len >= 4 || (len == 3 && clarus_lex_words(d) > 0 && clarus_lex_has(d, f + start, 3));
+}
+
+static int caps_cut_depth(clarus_front *fe, const uint8_t *s, size_t n, int depth)
 {
     const clarus_langdata *d = clarus_front_data(fe);
     uint8_t f[160];
-    size_t k = fold(d, s, n, f, sizeof f), i = 0, start = 0, v0;
+    size_t k, i = 0, start = 0, v0, e, v, ci = 0, cj = 0;
 
+    if (n == 0)
+        return 1;
+    if (depth >= 8 || n <= 2 || n > sizeof f)
+        return ab_say_spelled(fe, s, n) < 0 ? CLARUS_E_INTERNAL : 1;
+    k = fold(d, s, n, f, sizeof f);
     /* the letters before the first stretch that can open a word */
     while (i < k && !is_vowel(f, k, i))
         i++;
@@ -543,29 +693,92 @@ int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
         start = v0 - keep;
     }
     /* the end: the longest stretch of consonants at the end that a syllable can hold */
-    {
-        size_t e, v = k;
+    v = k;
+    while (v > start && !is_vowel(f, k, v - 1))
+        v--;
+    e = v;
+    for (size_t c = v; c <= k; c++)
+        if (coda_ok(f + v, c - v, true))
+            e = c;
+    if ((start > 0 || e < k) && !sayable_chunk(d, f, start, e))
+        return ab_say_spelled(fe, s, n) < 0 ? CLARUS_E_INTERNAL : 1;
+    if (e - start > 3 && find_bad_medial_cluster(f, start, e, &ci, &cj)) {
+        size_t split = 0;
 
-        while (v > start && !is_vowel(f, k, v - 1))
-            v--;
-        e = v;
-        for (size_t c = v; c <= k; c++)
-            if (coda_ok(f + v, c - v, true))
-                e = c;
-        if ((start > 0 || e < k) &&
-            (e - start < 3 ||
-             (e - start == 3 && clarus_lex_words(d) > 0 && !clarus_lex_has(d, f + start, 3))))
+        for (size_t cut = cj - ci + 1; cut-- > 0;) {
+            if (coda_ok(f + ci, cut, true) && sayable_chunk(d, f, start, ci + cut)) {
+                if (ci + cut - start == 3 && clarus_lex_has(d, f + start, 3)) {
+                    split = ci + cut;
+                    break;
+                }
+                if (split == 0)
+                    split = ci + cut;
+            }
+        }
+        if (split == 0) {
+            size_t keep = cj - ci;
+
+            while (keep > 0 && !onset_ok(f + (cj - keep), keep, f + cj))
+                keep--;
+            if (cj - keep > start) {
+                for (size_t t = 0; t < cj - keep; t++)
+                    if (ab_say_letter(fe, s[t]) < 0)
+                        return CLARUS_E_INTERNAL;
+                return caps_cut_depth(fe, s + (cj - keep), k - (cj - keep), depth + 1);
+            }
             return ab_say_spelled(fe, s, n) < 0 ? CLARUS_E_INTERNAL : 1;
+        }
         for (size_t t = 0; t < start; t++)
             if (ab_say_letter(fe, s[t]) < 0)
                 return CLARUS_E_INTERNAL;
-        if (e > start && ab_say_part(fe, s + start, e - start) < 0)
+        if (caps_cut_depth(fe, s + start, split - start, depth + 1) < 0)
             return CLARUS_E_INTERNAL;
-        for (size_t t = e; t < k; t++)
-            if (ab_say_letter(fe, s[t]) < 0)
-                return CLARUS_E_INTERNAL;
+        return caps_cut_depth(fe, s + split, k - split, depth + 1);
     }
+    for (size_t t = 0; t < start; t++)
+        if (ab_say_letter(fe, s[t]) < 0)
+            return CLARUS_E_INTERNAL;
+    if (e > start && ab_say_part(fe, s + start, e - start) < 0)
+        return CLARUS_E_INTERNAL;
+    for (size_t t = e; t < k; t++)
+        if (ab_say_letter(fe, s[t]) < 0)
+            return CLARUS_E_INTERNAL;
     return 1;
+}
+
+/* Split unpronounceable lowercase strings into pronounceable substrings and spelled letters. */
+int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
+{
+    return caps_cut_depth(fe, s, n, 0);
+}
+
+static bool is_active_abbr(clarus_front *fe, const clarus_langdata *d, const clarus_text_state *ts,
+                           const uint8_t *s, size_t n)
+{
+    ab_tab t;
+    int row;
+    const uint8_t *cls, *a, *nt;
+    size_t cn = 0, an = 0, nn = 0;
+
+    if (ts == NULL || ts->abbreviations == 0)
+        return false;
+    t = ab_table(d, "abbr");
+    row = ab_find(&t, s, n);
+    if (row < 0)
+        return false;
+    cls = ab_cell(&t, row, 1, &cn);
+    if (cls == NULL)
+        return false;
+    if ((cn == 8 && memcmp(cls, "courtesy", 8) == 0) || (cn == 3 && memcmp(cls, "pos", 3) == 0))
+        return true;
+    if ((cn == 3 && memcmp(cls, "num", 3) == 0) || (cn == 5 && memcmp(cls, "month", 5) == 0))
+        return clarus_front_next_token(fe, &nt, &nn) == 0 && nt != NULL && nn > 0 && ab_is_digit(nt[0]);
+    if (ts->builtin_dict != 0 &&
+        ((cn == 5 && memcmp(cls, "plain", 5) == 0) || (cn == 5 && memcmp(cls, "title", 5) == 0))) {
+        a = ab_cell(&t, row, 2, &an);
+        return a != NULL && !(an == 1 && a[0] == '-');
+    }
+    return false;
 }
 
 int caps_fallback(clarus_front *fe, const clarus_tok *tok)
@@ -615,7 +828,11 @@ int caps_fallback(clarus_front *fe, const clarus_tok *tok)
     for (size_t i = 0; i < r; i++)
         if (ab_is_upper(d, s[i]))
             return 0;
-    if (r < 3 || caps_sayable_strict(d, s, r))
+    if (is_active_abbr(fe, d, ts, s, r))
+        return 0;
+    if (r == 2)
+        return ab_say_spelled(fe, s, 2) < 0 ? CLARUS_E_INTERNAL : 1;
+    if (caps_sayable_strict(d, s, r))
         return 0;
     return caps_cut(fe, s, r);
 }

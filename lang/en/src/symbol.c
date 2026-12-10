@@ -64,16 +64,57 @@ int en_char_name(clarus_front *fe, uint8_t ch, int mode, clarus_buf *out)
     return clarus_buf_append(out, nm, n) == 0 ? 0 : CLARUS_E_NOMEM;
 }
 
-/* Split a symbol-containing token into named symbols and alphanumeric sub-tokens (quotes/brackets
-   are handled by reader.c). Returns 1 if any spoken symbol was emitted, 0 otherwise. */
+/* Match multi-character programming/math operators before falling back to single-character
+   symbol lookup (`!=`, `->`, `::`, etc.). */
+static int match_code_op(const uint8_t *s, size_t n, size_t i, size_t *oplen, const char **say)
+{
+    static const struct { const char *op, *say; size_t len; } ops[] = {
+        { "!==", "strict not equal", 3 },
+        { "===", "triple equals", 3 },
+        { "!=",  "not equal", 2 },
+        { "<=",  "less than or equal to", 2 },
+        { ">=",  "greater than or equal to", 2 },
+        { "==",  "double equals", 2 },
+        { "->",  "arrow", 2 },
+        { "=>",  "fat arrow", 2 },
+        { "::",  "double colon", 2 },
+        { "&&",  "logical and", 2 },
+        { "||",  "logical or", 2 },
+        { "-=",  "minus equals", 2 },
+    };
+
+    for (size_t k = 0; k < sizeof ops / sizeof ops[0]; k++) {
+        if (i + ops[k].len <= n && memcmp(s + i, ops[k].op, ops[k].len) == 0) {
+            if (ops[k].op[0] == '-' && ops[k].op[1] == '>' && i > 0 && s[i - 1] == '-')
+                continue;
+            *oplen = ops[k].len;
+            *say = ops[k].say;
+            return 1;
+        }
+    }
+    return 0;
+}
+
+/* Split a symbol-containing token into named symbols, multi-char operators, and alphanumeric
+   sub-tokens (quotes/brackets are handled by reader.c). Returns 1 if any spoken symbol was
+   emitted, 0 otherwise. */
 int sym_try(clarus_front *fe, const clarus_tok *tok)
 {
     const clarus_langdata *d = clarus_front_data(fe);
     const uint8_t *s = tok->s;
-    size_t n = tok->body, i;
+    size_t n = tok->body, i = 0;
     bool any = false;
+    unsigned skip = AB_SKIP(CLARUS_DICT_MAIN) | AB_SKIP(CLARUS_DICT_ABBV);
 
-    for (i = 0; i < n; i++)
+    while (i < n) {
+        size_t oplen = 0;
+        const char *say = NULL;
+
+        if (match_code_op(s, n, i, &oplen, &say)) {
+            any = true;
+            i += oplen;
+            continue;
+        }
         if (sym_is_symbol(d, s[i])) {
             const uint8_t *nm;
             size_t k;
@@ -81,26 +122,58 @@ int sym_try(clarus_front *fe, const clarus_tok *tok)
             if (sym_name(d, s[i], 0, &nm, &k) && k != 0)
                 any = true;
         }
+        i++;
+    }
     if (!any)
         return 0;
     i = 0;
+    if (s[0] == '-' && n >= 2) {
+        bool lead_dash = s[1] == '-';
+
+        if (!lead_dash) {
+            for (size_t k = 1; k < n && !lead_dash; k++)
+                if (!ab_is_letter(d, s[k]) || ab_is_upper(d, s[k]))
+                    lead_dash = true;
+        }
+        if (lead_dash) {
+            while (i < n && s[i] == '-') {
+                int rc = ab_say_text(fe, "dash", skip);
+
+                if (rc < 0)
+                    return rc;
+                i++;
+            }
+        }
+    }
     while (i < n) {
-        size_t j = i;
+        size_t j = i, oplen = 0;
+        const char *say = NULL;
         int rc;
 
+        if (match_code_op(s, n, i, &oplen, &say)) {
+            rc = ab_say_text(fe, say, skip);
+            if (rc < 0)
+                return rc;
+            i += oplen;
+            continue;
+        }
         if (sym_is_symbol(d, s[i])) {
             const uint8_t *nm;
             size_t k;
 
             if (sym_name(d, s[i], 0, &nm, &k) && k != 0) {
-                rc = ab_say_bytes(fe, nm, k, AB_SKIP(CLARUS_DICT_MAIN) | AB_SKIP(CLARUS_DICT_ABBV));
+                rc = ab_say_bytes(fe, nm, k, skip);
+                if (rc < 0)
+                    return rc;
+            } else if (s[i] == ':' && i > 0 && i + 1 < n && ab_is_digit(s[i + 1])) {
+                rc = ab_say_text(fe, "colon", skip);
                 if (rc < 0)
                     return rc;
             }
             i++;
             continue;
         }
-        while (j < n && !sym_is_symbol(d, s[j]))
+        while (j < n && !sym_is_symbol(d, s[j]) && !match_code_op(s, n, j, &oplen, &say))
             j++;
         if (j - i == n)
             return 0;

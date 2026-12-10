@@ -687,12 +687,12 @@ static int read_cut(rd_ctx *c, const uint8_t *s, uint32_t a, uint32_t b, bool wh
         cut = true;
         if (ch == '`' && p + 1 < b && s[p + 1] == '[') {
             rc = read_refused(c, s, p, b, &q);
-        } else if (is_dash(ch)) {               /* a hyphen joins; two, or an em dash, break */
-            bool em = false;
+        } else if (is_dash(ch)) {               /* a hyphen joins; two, or an en/em dash, break */
+            bool dash_brk = false;
 
             for (q = p; q < b && is_dash(s[q]); q++)
-                em = em || s[q] == B_EMDASH;
-            rc = q - p >= 2 || em ? silent_break_text(c, dash_text(s, p, q, false, dt)) : 0;
+                dash_brk = dash_brk || s[q] == B_EMDASH || s[q] == B_ENDASH;
+            rc = q - p >= 2 || dash_brk ? silent_break_text(c, dash_text(s, p, q, false, dt)) : 0;
         } else if (ch == '/') {
             rc = named(c->fe, ch);
             c->adjacent = false;
@@ -773,6 +773,24 @@ static bool looks_like_face(const clarus_langdata *d, const clarus_tok *tok)
     return colon && other;
 }
 
+/* True if leading single `-` before s[from+1..to) marks a CLI flag or diff line rather than a
+   plain hyphenated word like `-word` (punct.tsv). */
+static bool meaningful_lead_dash(const clarus_langdata *d, const uint8_t *s, uint32_t from, uint32_t to)
+{
+    uint32_t rest = to - (from + 1);
+
+    if (rest == 0)
+        return false;
+    if (rest == 1 && is_letter(d, s[from + 1]))
+        return true;
+    if (is_upper(d, s[from + 1]))
+        return true;
+    for (uint32_t k = from + 1; k < to; k++)
+        if (!is_letter(d, s[k]) || is_upper(d, s[k]))
+            return true;
+    return false;
+}
+
 int en_expand(clarus_front *fe, const clarus_tok *tok)
 {
     const clarus_langdata *d = clarus_front_data(fe);
@@ -780,14 +798,36 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
     rd_tok r;
     rd_group g;
     bool replaced = (tok->flags & CLARUS_TK_REPLACED) != 0;
+    bool stripped = false;
     char tt[24], tt2[12];
-    clarus_tok nt;
+    clarus_tok nt, clean;
     bool more;
     uint32_t nm;
     int rc;
 
     if (tok->len == 0)
         return 0;
+    if (memchr(tok->s, 0xAD, tok->len) != NULL) {
+        uint8_t *buf = clarus_arena_alloc(clarus_front_arena(fe), tok->len, 1);
+        uint32_t nlen = 0, nbody = 0;
+
+        if (buf == NULL)
+            return CLARUS_E_NOMEM;
+        for (uint32_t k = 0; k < tok->len; k++) {
+            if (tok->s[k] == 0xAD)
+                continue;
+            if (k < tok->body)
+                nbody++;
+            buf[nlen++] = tok->s[k];
+        }
+        if (nlen == 0)
+            return 0;
+        clean = *tok;
+        clean.s = buf;
+        clean.len = nlen;
+        clean.body = nbody;
+        stripped = true;
+    }
     if (tok->len == 1 && is_squote(tok->s[0]))
         return named(fe, '\'');                 /* a lone apostrophe says apostrophe */
     more = !replaced && clarus_front_peek(fe, 1, &nt) == 1;
@@ -795,10 +835,12 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
     c.fe = fe;
     c.d = d;
     c.tok = tok;
+    if (stripped)
+        tok = &clean;
     c.adjacent = !replaced && ((tok->flags & CLARUS_TK_FIRST) != 0 || after_mark(fe));
     rd_parse(d, tok->s, tok->len, &r);
 
-    if (!replaced && looks_like_face(d, tok)) {
+    if (!replaced && (looks_like_face(d, tok) || (tok->len == 2 && tok->s[0] == ':' && tok->s[1] == ':'))) {
         /* a face (`:)`, `;-)`) is one thing, for the symbol reader, which is offered the token whole
            before the marks are taken apart */
         clarus_tok whole;
@@ -846,6 +888,8 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
         for (uint32_t k = r.lead; k + 1 < r.cend && rc == 0; k++)
             if (tok->s[k] == '`' && tok->s[k + 1] == '[')
                 rc = CLARUS_E_NOSYS;
+        if (rc == 0 && stripped)
+            rc = clarus_front_main(fe, core.s, core.body);
         if (rc == 0 && (rc = en_try_number(fe, &core)) == 0)
             rc = en_try_abbrev(fe, &core);
         if (rc > 0) {
@@ -853,19 +897,48 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
         } else if (rc < 0 && rc != CLARUS_E_NOSYS) {
             return rc;
         } else {
-            /* a hyphen at the start or the end of a word is silent; two, or an em dash, break */
+            uint32_t nd = 0;
+
+            while (from + nd < to && tok->s[from + nd] == '-')
+                nd++;
+            if (nd == to - from && nd == 3 && (tok->flags & CLARUS_TK_FIRST) != 0 && more &&
+                memchr(nt.s, '/', nt.body) != NULL) {
+                for (uint32_t k = 0; k < 3; k++)
+                    if ((rc = clarus_front_emit_text(fe, (const uint8_t *)"dash", 4, SKIP_ALL)) < 0)
+                        return rc;
+                c.adjacent = false;
+                from = to;
+            } else if (nd >= 2 && from + nd < to) {
+                for (uint32_t k = 0; k < nd; k++)
+                    if ((rc = clarus_front_emit_text(fe, (const uint8_t *)"dash", 4, SKIP_ALL)) < 0)
+                        return rc;
+                c.adjacent = false;
+                from += nd;
+            } else if (nd == 1 && meaningful_lead_dash(d, tok->s, from, to)) {
+                if ((rc = clarus_front_emit_text(fe, (const uint8_t *)"dash", 4, SKIP_ALL)) < 0)
+                    return rc;
+                c.adjacent = false;
+                from += 1;
+            }
+            /* a hyphen at the start or the end of a word is silent; two, or an en/em dash, break */
             while (from < to && is_dash(tok->s[from])) {
-                lead_break = lead_break || tok->s[from] == B_EMDASH || (from + 1 < to && is_dash(tok->s[from + 1]));
+                lead_break = lead_break || tok->s[from] == B_EMDASH || tok->s[from] == B_ENDASH ||
+                             (from + 1 < to && is_dash(tok->s[from + 1]));
                 from++;
             }
             while (to > from && is_dash(tok->s[to - 1])) {
-                trail_break = trail_break || tok->s[to - 1] == B_EMDASH || (to - 1 > from && is_dash(tok->s[to - 2]));
+                trail_break = trail_break || tok->s[to - 1] == B_EMDASH || tok->s[to - 1] == B_ENDASH ||
+                              (to - 1 > from && is_dash(tok->s[to - 2]));
                 to--;
             }
-            if (from == to)                     /* nothing but dashes: spaced, they break */
-                rc = silent_break_text(&c, dash_text(tok->s, r.lead, r.cend, true, tt2));
-            else if ((rc = lead_break ? silent_break_text(&c, dash_text(tok->s, r.lead, from, true, tt2)) : 0) >= 0)
-                rc = read_cut(&c, tok->s, from, to, from == r.lead && to == r.cend);
+            if (from == to) {                   /* nothing but dashes: spaced, they break */
+                if (nd != 3 || r.lead != from)
+                    rc = silent_break_text(&c, dash_text(tok->s, r.lead, r.cend, true, tt2));
+                else
+                    rc = 0;
+            } else if ((rc = lead_break ? silent_break_text(&c, dash_text(tok->s, r.lead, from, true, tt2)) : 0) >= 0) {
+                rc = read_cut(&c, tok->s, from, to, !stripped && from == r.lead && to == r.cend);
+            }
             if (rc < 0)
                 return rc;
             if (trail_break && from != to && (rc = silent_break_text(&c, dash_text(tok->s, to, r.cend, false, tt2))) < 0)

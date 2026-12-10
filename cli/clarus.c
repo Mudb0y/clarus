@@ -24,6 +24,7 @@ static void usage(FILE *f)
           "  -L ID     language (tag or number); -L list lists the languages\n"
           "  -l        print the voices of the language\n"
           "  -h        this text\n"
+          "  --help    this text\n"
           "Text is taken from the arguments, else from -f, else from standard input.\n"
           "Options may stand anywhere among the words; -- ends them.\n", f);
 }
@@ -90,7 +91,7 @@ int main(int argc, char **argv)
             continue;
         }
         if (strcmp(a, "--") == 0) { dashdash = 1; continue; }
-        if (strcmp(a, "-h") == 0) { usage(stdout); return 0; }
+        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) { usage(stdout); return 0; }
         if (strcmp(a, "-l") == 0) { list_voices = 1; continue; }
         if (strcmp(a, "-L") == 0 && i + 1 < argc && strcmp(argv[i + 1], "list") == 0)
             return clarus_list_languages();
@@ -137,7 +138,7 @@ int main(int argc, char **argv)
             fprintf(stderr, "clarus: the engine refused the sample rate %d\n", st.rate);
             goto done;
         }
-        bytes = clarus_recode(text, len, clarus_lang_in_force(h, &st));
+        bytes = clarus_recode_text(text, len, clarus_lang_in_force(h, &st));
         if (bytes == NULL) goto done;
         ok = eciAddText(h, bytes) && eciSynthesize(h);
         free(bytes);

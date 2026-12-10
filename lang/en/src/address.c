@@ -301,7 +301,7 @@ static int email(clarus_front *fe, const uint8_t *s, size_t n, size_t at)
                         return rc;
                     j = e;
                 }
-                if (k < at && (c == '.' || c == '_' || c == '-'))
+                if (k < at && (c == '.' || c == '_' || c == '-' || c == '+'))
                     rc = say_mark(fe, c);
                 a = k + 1;
             }
@@ -320,26 +320,50 @@ static int email(clarus_front *fe, const uint8_t *s, size_t n, size_t at)
     return say_host_and_path(fe, s + at + 1, n - at - 1);
 }
 
+static bool all_digits_span(const uint8_t *s, size_t a, size_t b)
+{
+    if (a >= b)
+        return false;
+    for (size_t i = a; i < b; i++)
+        if (!ab_is_digit(s[i]))
+            return false;
+    return true;
+}
+
 /* Does s[0..n) look like a host name or a file name: pieces of letters, digits, underscores and
-   hyphens joined by single dots, the last of letters only, in small letters or in capitals? */
+   hyphens joined by single dots, the last of letters only (optionally followed by numeric version
+   segments like .so.1), in small letters or in capitals? */
 static bool name_with_extension(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
-    size_t last_dot = n, pieces = 1;
+    size_t last_dot = n, pieces = 1, end = n;
     bool lower_last = true, upper_last = true;
 
     for (size_t i = 0; i < n; i++) {
         if (s[i] == '.') {
             if (i == 0 || i + 1 == n || s[i - 1] == '.')
                 return false;
-            last_dot = i;
-            pieces++;
         } else if (!alnum_(d, s[i]) && s[i] != '_' && s[i] != '-') {
             return false;
         }
     }
-    if (pieces < 2 || n - last_dot - 1 > 5)
+    /* Strip trailing numeric version segments (.1, .1.2) for versioned shared libraries (libfoo.so.1). */
+    while (end > 0) {
+        size_t dot = end;
+
+        while (dot > 0 && s[dot - 1] != '.')
+            dot--;
+        if (dot == 0 || !all_digits_span(s, dot, end))
+            break;
+        end = dot - 1;
+    }
+    for (size_t i = 0; i < end; i++)
+        if (s[i] == '.') {
+            last_dot = i;
+            pieces++;
+        }
+    if (pieces < 2 || end - last_dot - 1 > 5)
         return false;
-    for (size_t i = last_dot + 1; i < n; i++) {
+    for (size_t i = last_dot + 1; i < end; i++) {
         if (!ab_is_letter(d, s[i]))
             return false;
         if (ab_is_upper(d, s[i]))
