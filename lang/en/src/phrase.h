@@ -1,7 +1,7 @@
 /*
  * lang/en/src/phrase.h -- internal declarations shared across English prosody and word modules.
  *
- * Complements en.h with pack lookups, code-table cache, and homograph context selection.
+ * Complements en.h with pack lookups and code-table cache.
  */
 #ifndef CLARUS_LANG_EN_PHRASE_H
 #define CLARUS_LANG_EN_PHRASE_H
@@ -33,20 +33,5 @@ int en_pros_codes(const clarus_langdata *d, en_codes *c);
 /* Retrieve the source letters and initial capitalization flag of `word` via `clarus_front_word_text`. */
 int en_word_text(clarus_front *fe, const clarus_stretch *u, uint32_t word, const uint8_t **letters,
                  size_t *n, bool *cap);
-
-/* ---- homograph context selector (called from word.c) ------------------------------------------ */
-
-typedef enum en_hg {
-    EN_HG_NONE = 0,     /* the context says nothing: the word's first reading                    */
-    EN_HG_NOUN,         /* the noun or adjective reading                                         */
-    EN_HG_VERB,         /* the verb reading (for `read`, the present)                            */
-    EN_HG_PAST          /* `read` as a past form                                                 */
-} en_hg;
-
-/* Context-based noun/verb/participle disambiguation for voice-alternating homographs: article,
-   possessive, adjective, or preposition selects noun; `to`, modal, subject pronoun, or sentence-initial
-   before object pronoun/article selects verb; `have`/`has`/`had`/`was` selects past participle. */
-en_hg en_homograph(const clarus_langdata *d, const uint8_t *prev, size_t np, const uint8_t *next,
-                   size_t nn, bool first);
 
 #endif /* CLARUS_LANG_EN_PHRASE_H */
