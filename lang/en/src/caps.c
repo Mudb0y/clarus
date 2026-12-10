@@ -791,7 +791,7 @@ int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
 }
 
 static bool is_active_abbr(clarus_front *fe, const clarus_langdata *d, const clarus_text_state *ts,
-                           const uint8_t *s, size_t n)
+                           const clarus_tok *tok, const uint8_t *s, size_t n)
 {
     ab_tab t;
     int row;
@@ -811,10 +811,14 @@ static bool is_active_abbr(clarus_front *fe, const clarus_langdata *d, const cla
         return true;
     if ((cn == 3 && memcmp(cls, "num", 3) == 0) || (cn == 5 && memcmp(cls, "month", 5) == 0))
         return clarus_front_next_token(fe, &nt, &nn) == 0 && nt != NULL && nn > 0 && ab_is_digit(nt[0]);
-    if (ts->builtin_dict != 0 &&
-        ((cn == 5 && memcmp(cls, "plain", 5) == 0) || (cn == 5 && memcmp(cls, "title", 5) == 0))) {
-        a = ab_cell(&t, row, 2, &an);
-        return a != NULL && !(an == 1 && a[0] == '-');
+    if (ts->builtin_dict != 0) {
+        bool dot_ok = tok != NULL && tok->len > tok->body && tok->s[tok->body] == '.';
+
+        if ((cn == 5 && (memcmp(cls, "plain", 5) == 0 || memcmp(cls, "title", 5) == 0)) ||
+            (dot_ok && cn == 9 && (memcmp(cls, "plain-dot", 9) == 0 || memcmp(cls, "title-dot", 9) == 0))) {
+            a = ab_cell(&t, row, 2, &an);
+            return a != NULL && !(an == 1 && a[0] == '-');
+        }
     }
     return false;
 }
@@ -866,7 +870,7 @@ int caps_fallback(clarus_front *fe, const clarus_tok *tok)
     for (size_t i = 0; i < r; i++)
         if (ab_is_upper(d, s[i]))
             return 0;
-    if (is_active_abbr(fe, d, ts, s, r))
+    if (is_active_abbr(fe, d, ts, tok, s, r))
         return 0;
     if (r == 2)
         return ab_say_spelled(fe, s, 2) < 0 ? CLARUS_E_INTERNAL : 1;
