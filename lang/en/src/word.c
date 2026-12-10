@@ -1126,8 +1126,11 @@ static int homograph(clarus_front *fe, const clarus_stretch *u, uint32_t word, c
     }
     match_sz(r, nr, &noun, &verb);
     if ((noun < 0 || verb < 0) &&
-        find_sorted(k, m, stress_shift_words,
-                    sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0)
+        (find_sorted(k, m, stress_shift_words,
+                     sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0 ||
+         (m > 3 && k[m - 1] == 's' &&
+          find_sorted(k, m - 1, stress_shift_words,
+                      sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0)))
         match_stress_shift(r, nr, &noun, &verb);
     if ((noun < 0 || verb < 0) &&
         find_sorted(k, m, ate_words, sizeof ate_words / sizeof ate_words[0]) >= 0)

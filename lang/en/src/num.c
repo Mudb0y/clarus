@@ -1684,8 +1684,10 @@ static int flush(nr *r)
                 size_t len = j - i - 1;
 
                 for (size_t k = 0; k < len; k++) low[k] = (uint8_t)lw(w[1 + k]);
-                if (len == 2 && ts != NULL && ts->builtin_dict != 0 && clarus_lex_words(d) > 0 &&
-                    !clarus_lex_has(d, low, 2)) {
+                if (len == 2 &&
+                    (r->tok->body > 3 ||
+                     (ts != NULL && ts->builtin_dict != 0 && clarus_lex_words(d) > 0 &&
+                      !clarus_lex_has(d, low, 2)))) {
                     for (size_t k = 0; k < 2 && rc >= 0; k++)
                         rc = low[k] == 'a'
                                  ? clarus_front_emit_word(r->fe, (const uint8_t *)"ay", 2, CLARUS_EW_LETTER)

@@ -18,7 +18,7 @@ static bool full_vowel(uint8_t c) { return en_is_nucleus(c) && strchr("xXRNM", c
 
 int en_wp_parse(en_wp *w, const uint8_t *s, size_t n)
 {
-    int digit = -1;
+    int digit = -1, cur_st = -1;
     bool brk = true, nuc = false;
     uint8_t last = 0;                           /* the nucleus just before, while no consonant has come between */
 
@@ -32,9 +32,15 @@ int en_wp_parse(en_wp *w, const uint8_t *s, size_t n)
         if (w->n >= EN_W_MAX) return -1;
         w->ph[w->n] = c;
         w->syl[w->n] = brk;
+        if (brk && w->n > 0 && !en_is_nucleus(w->ph[w->n - 1]) && w->ph[w->n - 1] != 'G' &&
+            (en_is_nucleus(c) ||
+             ((cur_st == 1 || cur_st == 2) && (digit == 1 || digit == 2) &&
+              !(w->ph[w->n - 1] == 'n' && c == 'y'))))
+            w->part[w->n] = 1;
         brk = false;
         if (en_is_nucleus(c)) {
             w->st[w->n] = (uint8_t)(digit < 0 ? 0 : digit);
+            cur_st = w->st[w->n];
             digit = -1;
             /* the second vowel of a centring diphthong (Ix, Ex, Ux, Yx, Wx): the schwa that follows
                one of the vowels that such a diphthong begins with, in the written syllable */
@@ -310,7 +316,7 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
             uint8_t nx = al.e[k] < n ? letters[al.e[k]] : 0;
 
             if (!(off & EN_CV_X_SPELLED) && w->ph[i] == 'x' && w->st[i] == 0 && k + 1 < al.k &&
-                ((run_is(letters, &al, k, "e") && nx != 'r' && nx != 'l') || run_is(letters, &al, k, "u") || run_is(letters, &al, k, "y") ||
+                ((run_is(letters, &al, k, "e") && nx != 'r' && nx != 'l') || (run_is(letters, &al, k, "u") && k > 0) || run_is(letters, &al, k, "y") ||
                  (run_is(letters, &al, k, "i") && k > 0)))
                 w->ph[i] = 'X';
             if (!(off & EN_CV_AO_SPELLED) && w->ph[i] == 'a' && (w->st[i] == 1 || w->st[i] == 2) &&
@@ -403,14 +409,20 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
 void en_wp_stress(en_wp *w)
 {
     int first = -1, two = -1, full = -1;
+    bool seen1 = false;
 
     for (int i = 0; i < w->n; i++) {
         if (!en_is_nucleus(w->ph[i])) continue;
-        if (w->st[i] == 1) return;
+        if (w->st[i] == 1) {
+            if (seen1) w->st[i] = 2;
+            seen1 = true;
+            continue;
+        }
         if (first < 0) first = i;
         if (two < 0 && w->st[i] == 2) two = i;
         if (full < 0 && full_vowel(w->ph[i])) full = i;
     }
+    if (seen1) return;
     if (two >= 0) w->st[two] = 1;
     else if (full >= 0) w->st[full] = 1;
     else if (first >= 0) {

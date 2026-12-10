@@ -552,7 +552,9 @@ int caps_cut(clarus_front *fe, const uint8_t *s, size_t n)
         for (size_t c = v; c <= k; c++)
             if (coda_ok(f + v, c - v, true))
                 e = c;
-        if ((start > 0 || e < k) && e - start < 3)
+        if ((start > 0 || e < k) &&
+            (e - start < 3 ||
+             (e - start == 3 && clarus_lex_words(d) > 0 && !clarus_lex_has(d, f + start, 3))))
             return ab_say_spelled(fe, s, n) < 0 ? CLARUS_E_INTERNAL : 1;
         for (size_t t = 0; t < start; t++)
             if (ab_say_letter(fe, s[t]) < 0)
