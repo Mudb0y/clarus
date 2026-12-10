@@ -5,19 +5,21 @@
 
   outputs = { self, nixpkgs }:
     let
-      systems = [ "x86_64-linux" "aarch64-linux" ];
+      # The Apple systems build with the stdenv's clang (mk/host-darwin.mk); Speech Dispatcher and
+      # the Windows cross shell are for Linux only.
+      systems = [ "x86_64-linux" "aarch64-linux" "aarch64-darwin" ];
       forAll = f: nixpkgs.lib.genAttrs systems (system: f nixpkgs.legacyPackages.${system});
     in {
       devShells = forAll (pkgs: let
-        base = [
-            pkgs.gcc
+        linux = pkgs.stdenv.hostPlatform.isLinux;
+        base = pkgs.lib.optionals linux [ pkgs.gcc ] ++ [
             pkgs.gnumake
             pkgs.coreutils
             pkgs.pkg-config
             pkgs.sox
             pkgs.git          # tools/dev/check-*.sh ask git what is tracked
         ];
-      in {
+      in pkgs.lib.optionalAttrs linux {
         # `nix develop .#windows`: the default shell and the mingw-w64 cross compilers for
         # TARGET=mingw64 and TARGET=mingw32 (mk/target-*.mk, port/), and a wow64 Wine that runs
         # both kinds of program, from the binary cache.
@@ -40,6 +42,7 @@
                    RANLIB=ranlib READELF=readelf SIZE=size STRINGS=strings STRIP=strip
           '';
         };
+      } // {
         default = pkgs.mkShell {
           # The compiler wrapper's hardening would hide two things the build has to see.
           # "strictoverflow" adds -fno-strict-overflow, which makes signed overflow wrap, so the
@@ -49,7 +52,7 @@
           # Speech Dispatcher's installed module library and headers (what speechd/ links against; none of
           # it is copied into the tree) and the glib its pkg-config file names. Without them `make check`
           # skips speechd/'s tests.
-          buildInputs = [ pkgs.speechd pkgs.glib.dev ];
+          buildInputs = pkgs.lib.optionals linux [ pkgs.speechd pkgs.glib.dev ];
           packages = base;
         };
       });

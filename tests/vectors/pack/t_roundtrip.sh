@@ -79,7 +79,7 @@ BEGIN { NPH = 63; NSN = 41 }'
   BEGIN {
       split("- nucleus typable nucleus_typable report-only", pf, " ")
       for (i = 0; i < NPH; i++) { f = pf[i % 5 + 1]; gsub("_", " ", f); printf "phoneme\t%s\t%s\n", phsym(i), f }
-      for (i = 0; i < NSN; i++) printf "sound\t%s\t%s\n", snname(i), i == 0 ? "pause" : (i % 2 ? "reply" : "-")
+      for (i = 0; i < NSN; i++) printf "sound\t%s\t%s\n", snname(i), (i == 0 ? "pause" : (i % 2 ? "reply" : "-"))
   }'
 } > "$G/phones.tsv"
 
@@ -377,7 +377,8 @@ refused() {     # refused WHAT FILE FRAGMENT
 }
 size=$(wc -c < "$T/gen.pack" | tr -d ' ')
 for cut in 0 1 31 32 40 200 $((size / 2)) $((size - 8)) $((size - 1)); do
-    head -c "$cut" "$T/gen.pack" > "$T/cut.pack"
+    # (BSD head refuses a count of 0.)
+    if [ "$cut" -eq 0 ]; then : > "$T/cut.pack"; else head -c "$cut" "$T/gen.pack" > "$T/cut.pack"; fi
     refused "a pack cut to $cut bytes of $size" "$T/cut.pack" "not a pack"
 done
 { cat "$T/gen.pack"; printf '\0\0\0\0\0\0\0\0'; } > "$T/long.pack"

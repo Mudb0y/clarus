@@ -1,5 +1,5 @@
 port -- platform back ends other than Linux: Win32 threads and low memory, the version resource,
-the .def file and eci.ini for eci.dll.
+the .def file and eci.ini for eci.dll; the load-time hook of the macOS dylib.
 
 port/win32/ is the Windows half, built with the mingw-w64 cross compilers of `nix develop .#windows`
 by `make TARGET=mingw64` and `make TARGET=mingw32` (mk/target-mingw-common.mk says what each does;
@@ -13,4 +13,9 @@ see packaging/WINDOWS.md):
   clarus_posix_compat.h                   getline, for the command-line programs
   wine-run.sh, t_*.c, t_*.sh           the tests of the port, run under Wine by `make check-wine`
 
-Android support is not implemented yet.
+port/darwin/ is the macOS half, built on a Darwin host by plain `make` (mk/host-darwin.mk):
+
+  nodelete_darwin.c                    reopens libeci.1.dylib with RTLD_NODELETE as it loads, which
+                                       is what -z nodelete does on ELF
+
+Android and iOS support are not implemented yet.

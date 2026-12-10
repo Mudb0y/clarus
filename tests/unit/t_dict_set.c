@@ -178,7 +178,7 @@ static const char *tmp(const char *name, const char *bytes, size_t n)
 static void files(const char *dir)
 {
     char base[900], a[1000], b[1000];
-    clarus_pk_char cs[256];
+    static clarus_pk_char cs[256];     /* static: the frame stays in budget under clang at -O0 */
     clarus_dictset *d = clarus_dictset_new_enc(1, CLARUS_ENC_CP1252);
     clarus_dictset *e = clarus_dictset_new_enc(1, CLARUS_ENC_CP1252);
     clarus_buf k = CLARUS_BUF_INIT, t = CLARUS_BUF_INIT, k2 = CLARUS_BUF_INIT, t2 = CLARUS_BUF_INIT;

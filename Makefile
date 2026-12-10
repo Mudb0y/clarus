@@ -33,6 +33,8 @@ VARIANT ?=
 # A platform other than the host's ELF one: mk/target-<name>.mk is read and may set CC, flags,
 # EXTRA_CORE_SRCS and the rule for the library (it then defines CLARUS_TARGET_LIBECI).
 TARGET ?=
+# The host's kernel, as `uname -s` says it: Darwin (an Apple host) reads mk/host-darwin.mk.
+HOST_OS ?= $(shell uname -s)
 # Seconds a single test may run before `make check` counts it as failed (tests/run.sh).
 TEST_TIMEOUT ?= 120
 
@@ -75,8 +77,13 @@ INC_LANG :=
 LIBS     := -lm -lpthread
 EXTRA_CORE_SRCS :=
 
+# What a program's rpath calls the directory it is in.
+ORIGIN_RPATH := $$ORIGIN
+
 ifneq ($(strip $(TARGET)),)
 include mk/target-$(strip $(TARGET)).mk
+else ifeq ($(HOST_OS),Darwin)
+include mk/host-darwin.mk
 endif
 
 # ---- what there is to build ------------------------------------------------------------------
@@ -243,7 +250,7 @@ speechd: $(LIBECI)
 # cli/*.c see the published header and nothing else.
 $(B)/%: cli/%.c $(LIBECI)
 	@mkdir -p $(@D)
-	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN'
+	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$(ORIGIN_RPATH)'
 
 # tools/dev/*.c are developer programs over the engine core; not installed.
 $(B)/tools/%: tools/dev/%.c $(LIBCLARUSDEV) $(LIBCLARUS)
@@ -278,7 +285,7 @@ $(B)/tests/unit/%: tests/unit/%.c tests/unit/test.h $(LIBCLARUSDEV) $(LIBCLARUS)
 
 $(B)/tests/api/%: tests/api/%.c $(LIBECI)
 	@mkdir -p $(@D)
-	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN/../..' $(LIBS)
+	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$(ORIGIN_RPATH)/../..' $(LIBS)
 
 # Every test is run with the build directory as its one argument, from the top of the checkout,
 # with a time limit.
@@ -293,7 +300,7 @@ clean:
 help:
 	@echo "targets: all (default), lib, cli, tools, speechd, check, clean"
 	@echo "variables: CONFIG=release|debug|asan|tsan|cov  LANGS=\"enus ...\"  VARIANT=name"
-	@echo "           TARGET=name  WERROR=1  STRICT=1  TEST_TIMEOUT=seconds  CC=  HOSTCC=  CFLAGS=  LDFLAGS="
+	@echo "           TARGET=name  HOST_OS=$(HOST_OS)  WERROR=1  STRICT=1  TEST_TIMEOUT=seconds  CC=  HOSTCC=  CFLAGS=  LDFLAGS="
 	@echo "languages of this build: $(LANGS)"
 
 FORCE:

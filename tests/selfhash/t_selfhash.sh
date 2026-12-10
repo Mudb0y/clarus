@@ -8,9 +8,17 @@
 # Missing `.tsv` files fail so no corpus session goes uncovered.
 #
 # Languages unavailable in a partial build (exiting 77) are skipped rather than recorded.
+#
+# On a 64-bit Apple host the library sends no phoneme records and no named marks (base/low32.h:
+# nothing below 4 GiB there), so its event lines are not the recorded ones. The events hashed there
+# are those of the stage driver (tools/clarus-stage), which is held to the library's line for line
+# but for those messages by t_twopaths.sh; a session that driver cannot run has its wave checked
+# and its events not.
 B=${1:?usage: t_selfhash.sh BUILD_DIR [--record]}
 mode=${2:-check}
 ev=$B/clarus-events
+stage=
+[ "$(uname -s)" = Darwin ] && stage=$B/tools/clarus-stage
 if [ ! -x "$ev" ]; then
     echo "t_selfhash: clarus-events is not implemented yet"
     exit 77
@@ -40,6 +48,18 @@ for f in tests/corpus/*.cls; do
         continue
     fi
     n=$((n + 1))
+    levels="wave events"
+    if [ -n "$stage" ]; then
+        if "$stage" --session "$f" -o "$tmp/ev" -w "$tmp/stage.wav" 2> "$tmp/err"; then :
+        elif [ $? -eq 77 ] && [ "$mode" != --record ]; then
+            echo "t_selfhash: $name: events not checked here ($(head -n 1 "$tmp/err"))"
+            levels=wave
+        else
+            echo "t_selfhash: $name: clarus-stage failed: $(head -n 1 "$tmp/err")" >&2
+            fail=1
+            continue
+        fi
+    fi
     wave=$(tail -c +45 "$tmp/wav" | sha256sum | cut -d' ' -f1)
     events=$(sha256sum < "$tmp/ev" | cut -d' ' -f1)
     rec=tests/selfhash/$name.tsv
@@ -59,7 +79,7 @@ for f in tests/corpus/*.cls; do
         fail=1
         continue
     fi
-    for level in wave events; do
+    for level in $levels; do
         want=$(awk -F'\t' -v l=$level '$1 == l { print $2 }' "$rec")
         got=$wave; [ $level = events ] && got=$events
         if [ "$want" != "$got" ]; then

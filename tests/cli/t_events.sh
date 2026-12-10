@@ -24,7 +24,11 @@ parse "$T/e.txt"
 "$CLARUS" -o "$T/v.wav" "Hello there world."; cmp "$T/e.wav" "$T/v.wav" || fail "the wave of clarus-events is not clarus's"
 total=$(tail -n 1 "$T/e.txt" | cut -f1)
 [ "$total" = "$(wav_samples "$T/v.wav")" ] || fail "end offset $total is not the wave's $(wav_samples "$T/v.wav") samples"
-grep -q '	phoneme	' "$T/e.txt" || fail "no phoneme line for a sentence"
+if no_low32; then
+    grep -q '	phoneme	' "$T/e.txt" && fail "a phoneme line where no record can be lent"
+else
+    grep -q '	phoneme	' "$T/e.txt" || fail "no phoneme line for a sentence"
+fi
 [ "$(tail -n 1 "$T/e.txt" | cut -f4)" = 11025 ] || fail "end does not carry the rate"
 
 # -N: no phoneme lines, the same wave
@@ -42,12 +46,16 @@ first=$(grep '	index	1' "$T/i.txt" | cut -f1); second=$(grep '	index	2' "$T/i.tx
 
 # named marks, and -A
 "$EVE" -A -N -t 'one `ui"mark" two `aud"sound" three' > "$T/m.txt"; parse "$T/m.txt"
-grep -q '	string	mark$' "$T/m.txt" || fail "no string mark"
-grep -q '	audio	sound$' "$T/m.txt" || fail "no audio mark"
+if no_low32; then
+    grep -E -q '	(string|audio)	' "$T/m.txt" && fail "a named mark where no name can be lent"
+else
+    grep -q '	string	mark$' "$T/m.txt" || fail "no string mark"
+    grep -q '	audio	sound$' "$T/m.txt" || fail "no audio mark"
+fi
 
 # --waveform: the buffers, which add up to the end
 "$EVE" --waveform -N "Hello there world." > "$T/wf.txt"; parse "$T/wf.txt"
-sum=$(grep '	waveform	' "$T/wf.txt" | cut -f3 | paste -sd+ | bc 2>/dev/null || true)
+sum=$(grep '	waveform	' "$T/wf.txt" | cut -f3 | paste -sd+ - | bc 2>/dev/null || true)
 [ -z "$sum" ] || [ "$sum" = "$(tail -n 1 "$T/wf.txt" | cut -f1)" ] || fail "waveform buffers sum to $sum"
 
 # -G: the phonemes as text, no samples

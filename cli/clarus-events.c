@@ -234,6 +234,8 @@ static int play_session(const char *path, const char *outpath, const char *wavpa
     ECIDictHand dict = NULL;
     ECIFilterHand filt = NULL;
     int sleft = 0;
+    char nm[4096];                      /* a wave file's name: one buffer for both places that make
+                                           one, as clang at -O0 gives each block its own */
 
     if (f == NULL) { fprintf(stderr, "clarus-events: cannot read %s\n", path); return 1; }
     while ((len = getline(&line, &lcap, f)) >= 0) {
@@ -423,7 +425,6 @@ static int play_session(const char *path, const char *outpath, const char *wavpa
             if (!ok) { fputs("clarus-events: eciLoadDict is refused\n", stderr); goto out; }
             set_dict = 1;
         } else if (ended) {
-            char nm[4096];
             int hz;
             if (!eciSynthesize(h) && pending) { fputs("clarus-events: the engine refused to synthesise\n", stderr); goto out; }
             eciSynchronize(h);
@@ -459,7 +460,6 @@ static int play_session(const char *path, const char *outpath, const char *wavpa
     }
     (void)stepping;
     if (!ended) {                       /* the last utterance is ended as if by `then` */
-        char nm[4096];
         int hz;
         if (set_dict && eciSetDict(h, dict) != 0) { fputs("clarus-events: eciSetDict is refused\n", stderr); goto out; }
         if (!eciSynthesize(h) && pending) { fputs("clarus-events: the engine refused to synthesise\n", stderr); goto out; }

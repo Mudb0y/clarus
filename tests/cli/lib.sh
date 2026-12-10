@@ -11,6 +11,10 @@ trap 'rm -rf "$T"' EXIT
 fail() { echo "FAIL: $*" >&2; exit 1; }
 
 # need_engine: skip (status 77) when engine creation or plain-text reading is unimplemented.
+# no_low32: true where the library has no memory below 4 GiB, so that phoneme records and named
+# marks are never sent (base/low32.h): a 64-bit Apple host, whose bottom 4 GiB is __PAGEZERO.
+no_low32() { [ "$(uname -s)" = Darwin ]; }
+
 need_engine() {
     if ! "$CLARUS" -o "$T/probe.wav" "probe" 2>/dev/null; then
         echo "clarus: the engine is not implemented yet"
@@ -39,7 +43,7 @@ wav_ok() {
     data=$(od -An -t u4 -j40 -N4 "$1" | tr -d ' ')
     [ "$riff" = $((size - 8)) ] || fail "$1: RIFF length $riff, file is $size"
     [ "$data" = $((size - 44)) ] || fail "$1: data length $data, file is $size"
-    fmt=$(od -An -t u2 -j20 -N4 "$1" | tr -s ' ')          # format 1, one channel
+    fmt=$(od -An -t u2 -j20 -N4 "$1" | tr -s ' ' | sed 's/ $//')   # format 1, one channel
     [ "$fmt" = " 1 1" ] || fail "$1: format and channels '$fmt'"
     bits=$(od -An -t u2 -j34 -N2 "$1" | tr -d ' ')
     [ "$bits" = 16 ] || fail "$1: $bits bits"

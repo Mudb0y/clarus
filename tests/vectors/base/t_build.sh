@@ -70,7 +70,8 @@ R=build/release
 if ! log=$(cd "$work/real" && make WERROR=1 $R/host/clarus-datac $R/host/gen_probe $R/obj/gen/gen_probe.o 2>&1); then
     bad "host tools that use src/base did not build:"; printf '%s\n' "$log" | tail -n 15 | sed 's/^/    /'
 else
-    syms=$(nm "$work/real/$R/host/clarus-datac" 2>/dev/null | awk '{ print $NF }')
+    # (A Mach-O symbol carries a leading underscore; it is taken off.)
+    syms=$(nm "$work/real/$R/host/clarus-datac" 2>/dev/null | awk '{ print $NF }' | sed 's/^_//')
     for want in clarus_datac_probe_base clarus_arena_alloc clarus_buf_append clarus_err_name; do
         printf '%s\n' "$syms" | grep -q -x "$want" || bad "clarus-datac does not hold $want"
     done
@@ -106,7 +107,8 @@ cp Makefile "$D/" || exit 1
   do mkdir -p "$(dirname "$f")" && : > "$f"; done ) || exit 1
 
 dry() {     # dry ARG...: what `make -n ARG...` prints in that tree, in $out; its status in $rc
-    out=$(cd "$D" && make -n "$@" 2>&1); rc=$?
+    # The ELF build is what is asked about, whatever the host (an Apple host's is mk/host-darwin.mk).
+    out=$(cd "$D" && make -n HOST_OS=Linux "$@" 2>&1); rc=$?
 }
 has() { printf '%s\n' "$out" | grep -q -F -- "$1"; }
 must() {    # must WHAT TEXT...: the dry run succeeded and some command holds each TEXT

@@ -4,7 +4,7 @@ Clarus is a self-contained, MIT-licensed C11 formant text-to-speech engine. It i
 
 ## Overview
 
-- **Self-contained C11 runtime.** Written in C11 (`libc`, `libm`, and POSIX threads on Linux; Win32 threads/synchronization in `port/win32/` for Windows cross-builds). Language lexicons, rules, inventories, and acoustic models are compiled into embedded C data packs at build time by the host compiler `clarus-datac`, so the library opens no external data files at run time and requires no Python runtime.
+- **Self-contained C11 runtime.** Written in C11 (`libc`, `libm`, and POSIX threads on Linux and macOS; Win32 threads/synchronization in `port/win32/` for Windows cross-builds). Language lexicons, rules, inventories, and acoustic models are compiled into embedded C data packs at build time by the host compiler `clarus-datac`, so the library opens no external data files at run time and requires no Python runtime.
 - **ECI-compatible API (`include/eci.h`).** `libeci.so.1` exports the 72 symbols listed in `src/eci/exports.txt` and preserves ECI handle, callback, voice, parameter, dictionary, phoneme-report, and SSML filter semantics.
 - **Deterministic fixed-point synthesis.** All acoustic track generation (`src/seam/`), frame generation, and cascade/parallel formant synthesis (`src/synth/`) run in integer arithmetic with bounded per-utterance arena memory. Native synthesis runs at 8,000 Hz or 11,025 Hz; higher output rates (`11026`–`48000` Hz, including the standard ECI rate codes for 16,000, 22,050, 32,000, 44,100, and 48,000 Hz) are produced by a deterministic fixed-point Kaiser-windowed sinc resampler (`src/resample/`). The separate `eciWideband` companion voice is currently unimplemented (`CLARUS_E_NOSYS`).
 - **15 supported languages.** Registered in `Makefile` (`LANG_ORDER`) and compiled into `libeci` by default:
@@ -26,7 +26,7 @@ Clarus is a self-contained, MIT-licensed C11 formant text-to-speech engine. It i
 
 ## Building and Testing
 
-You can build with a standard Linux C11 toolchain (`gcc` / `cc`, GNU Make) or inside the reproducible Nix development shell provided by `flake.nix`.
+You can build with a standard Linux C11 toolchain (`gcc` / `cc`, GNU Make), on macOS with the Xcode command-line tools (Apple clang and the GNU Make 3.81 they ship), or inside the reproducible Nix development shell provided by `flake.nix`.
 
 ```sh
 # Using the Nix development shell (recommended if Nix is installed):
@@ -34,17 +34,19 @@ nix develop -c make
 nix develop -c make WERROR=1 check
 nix develop -c make CONFIG=asan TEST_TIMEOUT=600 WERROR=1 check
 
-# Or directly on Linux with gcc and GNU Make:
+# Or directly on Linux with gcc and GNU Make, or on macOS with the Xcode command-line tools:
 make
 make WERROR=1 check
 make CONFIG=asan TEST_TIMEOUT=600 WERROR=1 check
 ```
 
+On macOS the library is `libeci.1.dylib` (install name `@rpath/libeci.1.dylib`, with a `libeci.dylib` symlink) instead of `libeci.so.1`; everything else is the same. One ECI behaviour differs: a 64-bit Apple process has no memory below 4 GiB (its `__PAGEZERO` reservation, which the arm64 kernel requires), so the three callback messages whose `int` parameter is an address (`eciPhonemeIndexReply`, `eciStringIndexReply`, `eciAudioIndexReply`) are never sent there. Audio, `eciIndexReply` marks and everything else are bit-identical to Linux. See [docs/using.md](docs/using.md#macos).
+
 ### Build Targets and Options
 
 Run `make help` to list targets and variables. Key targets:
 
-- **`all` (default):** Builds `libclarus.a`, `libeci.so.1` (with `libeci.so` and `eci.so` symlinks), CLI programs (`build/<config>/clarus`, `build/<config>/clarus-events`), developer tools (`build/<config>/tools/*`), and host tools (`build/<config>/host/clarus-datac`, `gen_pitch`, `gen_synth`, `gen_units`).
+- **`all` (default):** Builds `libclarus.a`, `libeci.so.1` (with `libeci.so` and `eci.so` symlinks; `libeci.1.dylib` and `libeci.dylib` on macOS), CLI programs (`build/<config>/clarus`, `build/<config>/clarus-events`), developer tools (`build/<config>/tools/*`), and host tools (`build/<config>/host/clarus-datac`, `gen_pitch`, `gen_synth`, `gen_units`).
 - **`lib`, `cli`, `tools`:** Build only the shared library, CLI programs, or host/developer tools.
 - **`speechd`:** Builds the Speech Dispatcher module (`build/<config>/sd_clarus`) via `speechd/build.sh` when `speech-dispatcher` development files are available via `pkg-config`.
 - **`check`:** Builds and runs all unit tests (`tests/unit/`), public API tests (`tests/api/`), CLI tests (`tests/cli/`), self-hash session checks (`tests/selfhash/`), vector tests (`tests/vectors/`), Speech Dispatcher protocol tests (`tests/speechd/`, skipped if `speech-dispatcher` dev headers/libs are absent), and static architecture checks (`tools/dev/check-exports.sh`, `check-layers.sh`, `check-lexline.sh`).
@@ -104,11 +106,11 @@ See [docs/speech-dispatcher.md](docs/speech-dispatcher.md) for configuration set
 - **`lang/`:** Per-language text analysis (`lang/<tag>/src/`, shared family code such as `lang/en/src/`), data tables and `.clm` models (`lang/<tag>/data/`), test cases (`lang/<tag>/cases/`), and build metadata (`lang/<tag>/module.mk`).
 - **`cli/`:** Command-line tools (`clarus.c`, `clarus-events.c`, `claruscommon.h`) using only `include/eci.h`.
 - **`speechd/`:** Speech Dispatcher output module (`sd_clarus.c`, `build.sh`).
-- **`port/`:** Platform backends and Windows support (`port/win32/`).
+- **`port/`:** Platform backends: Windows support (`port/win32/`) and the macOS library's load-time hook (`port/darwin/`).
 - **`packaging/`:** Binary distribution helpers (`win-dist.sh`, `WINDOWS.md`, `README`).
 - **`tools/`:** Host data compiler (`tools/datac/`, `clarus-datac`), build-time table generators (`tools/gen/`), and developer/check utilities (`tools/dev/`).
 - **`tests/`:** Unit tests (`tests/unit/`), ECI API tests (`tests/api/`), CLI tests (`tests/cli/`), Speech Dispatcher tests (`tests/speechd/`), session corpus and self-hash regression checks (`tests/corpus/`, `tests/selfhash/`), and format/invariant test vectors (`tests/vectors/`).
-- **`mk/`:** Architecture layer rules (`layers.txt`) and cross-compilation target definitions (`target-mingw*.mk`).
+- **`mk/`:** Architecture layer rules (`layers.txt`), cross-compilation target definitions (`target-mingw*.mk`), and the macOS host's link rules (`host-darwin.mk`).
 - **`docs/`:** Technical documentation (`DESIGN.md`, `FORMATS.md`, `LEVELS.md`, `NOTATION.md`, `using.md`, `speech-dispatcher.md`, `examples/hello.c`).
 - **`notices/`:** Open-data license notices (`notices/*.txt`), accepted license list (`notices/LICENCES`), and bibliographic citations (`notices/cite/*.txt`).
 - **`LICENSE`, `NOTICE`, `Makefile`, `flake.nix`:** Project license, third-party notice summary, top-level build definition, and Nix flake.

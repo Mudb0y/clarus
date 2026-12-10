@@ -12,6 +12,14 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/clarus-exports-test.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 fails=0
 cc=${CC:-cc}
+# On an Apple host the library is libeci.1.dylib and what callers load it by is its install name
+# (mk/host-darwin.mk); a soname libeci.so.N of the cases below is the install name
+# @rpath/libeci.N.dylib there.
+if [ "$(uname -s)" = Darwin ]; then
+    darwin=1; libfile=libeci.1.dylib; noname="has no install name @rpath/libeci.1.dylib"
+else
+    darwin=; libfile=libeci.so.1; noname="has no soname libeci.so.1"
+fi
 
 names() {   # names FIRST LAST: made-up names, one a line
     i=$1
@@ -30,9 +38,19 @@ library() { # library SONAME FIRST LAST [MAP]: b/libeci.so.1 defining the names 
             # It defines one global function more, which no list has: the engine behind the names.
     names "$2" "$3" | sed 's/.*/int &(void); int &(void) { return 0; }/' > lib.c
     printf 'int notPublished(void); int notPublished(void) { return 1; }\n' >> lib.c
-    "$genmap" "${4:-src/eci/exports.txt}" > lib.map
-    # shellcheck disable=SC2086
-    if ! "$cc" -shared -fPIC ${1:+-Wl,-soname,$1} -Wl,--version-script=lib.map -o b/libeci.so.1 lib.c > cc.log 2>&1; then
+    if [ -n "$darwin" ]; then
+        # ld64 refuses to export a name the library does not define, where GNU ld lets it be:
+        # the list given to it is cut to the names lib.c defines.
+        names "$2" "$3" > lib.def
+        sed -e '/^[[:space:]]*$/d' -e '/^#/d' "${4:-src/eci/exports.txt}" | grep -x -F -f lib.def | sed 's/^/_/' > lib.exp
+        inst=${1:+@rpath/libeci.${1#libeci.so.}.dylib}
+        set -- "$cc" -dynamiclib ${inst:+-install_name "$inst"} -Wl,-exported_symbols_list,lib.exp -o "b/$libfile" lib.c
+    else
+        "$genmap" "${4:-src/eci/exports.txt}" > lib.map
+        # shellcheck disable=SC2086
+        set -- "$cc" -shared -fPIC ${1:+-Wl,-soname,$1} -Wl,--version-script=lib.map -o "b/$libfile" lib.c
+    fi
+    if ! "$@" > cc.log 2>&1; then
         echo "FAIL the fixture: $cc would not make a library:"; sed 's/^/    /' cc.log; fails=$((fails + 1))
     fi
 }
@@ -79,15 +97,15 @@ expect refuse "a list of 72 lines, one name twice" "lists 71 names, not 72"
 
 # 4. the soname callers load the library by
 tree; library libeci.so.2 1 72
-expect refuse "a library with another soname" "has no soname libeci.so.1"
+expect refuse "a library with another soname" "$noname"
 tree; library libeci.so.10 1 72
-expect refuse "a library whose soname only begins as it should" "has no soname libeci.so.1"
+expect refuse "a library whose soname only begins as it should" "$noname"
 tree; library "" 1 72
-expect refuse "a library with no soname" "has no soname libeci.so.1"
+expect refuse "a library with no soname" "$noname"
 
 # 5. nothing to look at
 tree
-expect refuse "no library" "there is no b/libeci.so.1"
+expect refuse "no library" "there is no b/$libfile"
 tree; library libeci.so.1 1 72; rm src/eci/exports.txt
 expect refuse "no list" "src/eci/exports.txt"
 
