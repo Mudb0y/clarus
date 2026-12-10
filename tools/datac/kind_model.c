@@ -1628,6 +1628,44 @@ static void write_records(model *m, blob *b)
     }
 }
 
+typedef struct set_sort_ent {
+    uint32_t        uid;
+    uint32_t        freq;
+    uint16_t        nbits;
+    uint16_t        nloose;
+    uint32_t        words;
+    const uint32_t *wptr;
+} set_sort_ent;
+
+static int cmp_set_payload(const set_sort_ent *a, const set_sort_ent *b)
+{
+    if (a->nbits != b->nbits)
+        return a->nbits < b->nbits ? -1 : 1;
+    if (a->nloose != b->nloose)
+        return a->nloose < b->nloose ? -1 : 1;
+    if (a->words > 0) {
+        int c = memcmp(a->wptr, b->wptr, (size_t)a->words * sizeof *a->wptr);
+
+        if (c != 0)
+            return c;
+    }
+    return a->uid < b->uid ? -1 : a->uid > b->uid ? 1 : 0;
+}
+
+static int cmp_set_by_freq(const void *pa, const void *pb)
+{
+    const set_sort_ent *a = pa, *b = pb;
+
+    if (a->freq != b->freq)
+        return a->freq > b->freq ? -1 : 1;
+    return cmp_set_payload(a, b);
+}
+
+static int cmp_set_by_bits(const void *pa, const void *pb)
+{
+    return cmp_set_payload(pa, pb);
+}
+
 static uint8_t *write_model(model *m, size_t *size)
 {
     clarus_datac *dc = m->dc;
@@ -1737,6 +1775,62 @@ static uint8_t *write_model(model *m, size_t *size)
         next_set:;
         }
         free(tmp);
+
+        /* Order the top 64 most-used sets first (for 1-byte uleb128 IDs) and sort the rest by
+           (nbits, nloose, bitmask words) so similar bitsets sit adjacent in CLM_T_BITS. */
+        if (nuniq > 1) {
+            set_sort_ent *ord = dc_grow(NULL, (size_t)nuniq * sizeof *ord);
+            const clm_set_v2 *old_sets = (const clm_set_v2 *)(const void *)b.tab[CLM_T_SET];
+            const uint32_t *old_bits = (const uint32_t *)(const void *)b.tab[CLM_T_BITS];
+            uint32_t *inv = dc_grow(NULL, (size_t)nuniq * sizeof *inv);
+            clm_set_v2 *new_sets = dc_grow(NULL, (size_t)nuniq * sizeof *new_sets);
+            uint32_t *new_bits = b.n[CLM_T_BITS] > 0 ? dc_grow(NULL, (size_t)b.n[CLM_T_BITS] * sizeof *new_bits) : NULL;
+            uint32_t nhot = nuniq < 64u ? nuniq : 64u;
+            uint32_t wpos = 0;
+
+            for (uint32_t u = 0; u < nuniq; u++) {
+                uint32_t nw = ((uint32_t)old_sets[u].nbits + 31u) / 32u + (uint32_t)old_sets[u].nloose;
+
+                ord[u].uid = u;
+                ord[u].freq = 0;
+                ord[u].nbits = old_sets[u].nbits;
+                ord[u].nloose = old_sets[u].nloose;
+                ord[u].words = nw;
+                ord[u].wptr = nw > 0 ? old_bits + old_sets[u].bits : NULL;
+            }
+            for (int i = 0; i < m->nout; i++) {
+                const outdef *o = &m->out[i];
+
+                if (o->what != OUT_TREE)
+                    continue;
+                for (int k = o->first; k < o->first + o->nnode; k++) {
+                    if (m->node[k].op == CLM_N_IN && m->node[k].arg >= 0 && m->node[k].arg < m->nsetused)
+                        ord[set_remap[m->node[k].arg]].freq++;
+                }
+            }
+            qsort(ord, (size_t)nuniq, sizeof *ord, cmp_set_by_freq);
+            if (nuniq > nhot)
+                qsort(ord + nhot, (size_t)(nuniq - nhot), sizeof *ord, cmp_set_by_bits);
+            for (uint32_t ni = 0; ni < nuniq; ni++) {
+                inv[ord[ni].uid] = ni;
+                new_sets[ni].nbits = ord[ni].nbits;
+                new_sets[ni].nloose = ord[ni].nloose;
+                new_sets[ni].bits = wpos;
+                if (ord[ni].words > 0) {
+                    memcpy(new_bits + wpos, ord[ni].wptr, (size_t)ord[ni].words * sizeof *new_bits);
+                    wpos += ord[ni].words;
+                }
+            }
+            memcpy(b.tab[CLM_T_SET], new_sets, (size_t)nuniq * sizeof *new_sets);
+            if (wpos > 0)
+                memcpy(b.tab[CLM_T_BITS], new_bits, (size_t)wpos * sizeof *new_bits);
+            for (int old = 0; old < m->nsetused; old++)
+                set_remap[old] = inv[set_remap[old]];
+            free(new_bits);
+            free(new_sets);
+            free(inv);
+            free(ord);
+        }
     }
 
     for (int i = 0; i < m->nshape; i++) {

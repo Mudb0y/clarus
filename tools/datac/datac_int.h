@@ -196,6 +196,14 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);
    src/pack/lzma.c (clarus_lzma_decode). Allocates *out (free it). 0 or -1. */
 int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len);
 
+/* ---- dc_filter.c ----------------------------------------------------------------------------- */
+
+/* Applies invertible pre-LZMA1 codecs to a family pool's sections and roundtrip-verifies the
+   CF01 output via clarus_pk_unfilter. Returns 1 if filtered (*out allocated), 0 if nothing was
+   filtered, or -1 on internal error. */
+int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
+                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len);
+
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 
 /* --bundle -o OUT.c [TAG=PACK.pack ...]: deduplicates identical sections across packs into one

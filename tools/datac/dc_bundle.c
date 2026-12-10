@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "datac_int.h"
+#include "pack/filter.h"
 #include "pack/lzma.h"
 
 typedef struct pool_ent {
@@ -41,6 +42,7 @@ typedef struct fam_chunk {
     char     fam[3];
     uint8_t *raw;
     size_t   raw_size;
+    size_t   filt_size; /* 0 if unfiltered */
     uint8_t *comp;
     size_t   comp_size; /* 0 if stored uncompressed */
 } fam_chunk;
@@ -224,27 +226,74 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
     pool = NULL;
 
     if (fc->raw_size > 0) {
-        uint8_t *comp = NULL, *check = NULL;
-        size_t comp_len = 0;
+        uint8_t *filt = NULL, *comp = NULL, *check = NULL;
+        size_t filt_len = 0, comp_len = 0;
+        const uint8_t *in_buf = fc->raw;
+        size_t in_len = fc->raw_size;
 
-        if (dc_lzma_encode(fc->raw, fc->raw_size, &comp, &comp_len) != 0) {
+        if (nent > 0) {
+            uint32_t *offs = dc_grow(NULL, (size_t)nent * sizeof *offs);
+            uint32_t *lens = dc_grow(NULL, (size_t)nent * sizeof *lens);
+            int frc;
+
+            for (uint32_t k = 0; k < nent; k++) {
+                offs[k] = ents[k].offset;
+                lens[k] = ents[k].size;
+            }
+            frc = dc_filter_chunk(fc->raw, fc->raw_size, offs, lens, nent, &filt, &filt_len);
+            free(offs);
+            free(lens);
+            if (frc < 0) {
+                fprintf(stderr, "clarus-datac: pre-filter failed for family '%s'\n", fc->fam);
+                rc = -1;
+                goto done;
+            }
+            if (frc > 0) {
+                in_buf = filt;
+                in_len = filt_len;
+            }
+        }
+
+        if (dc_lzma_encode(in_buf, in_len, &comp, &comp_len) != 0) {
             fprintf(stderr, "clarus-datac: LZMA1 compression failed for family '%s'\n", fc->fam);
+            free(filt);
             rc = -1;
             goto done;
         }
-        check = dc_grow(NULL, fc->raw_size);
-        if (clarus_lzma_decode(comp, comp_len, check, fc->raw_size) != CLARUS_OK ||
-            memcmp(check, fc->raw, fc->raw_size) != 0) {
-            fprintf(stderr, "clarus-datac: internal error: LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
-            free(comp);
+        if (filt != NULL) {
+            uint8_t *dtmp = dc_grow(NULL, filt_len);
+
+            check = dc_grow(NULL, fc->raw_size);
+            if (clarus_lzma_decode(comp, comp_len, dtmp, filt_len) != CLARUS_OK ||
+                clarus_pk_unfilter(dtmp, filt_len, check, fc->raw_size) != CLARUS_OK ||
+                memcmp(check, fc->raw, fc->raw_size) != 0) {
+                fprintf(stderr, "clarus-datac: internal error: filter+LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
+                free(dtmp);
+                free(check);
+                free(comp);
+                free(filt);
+                rc = -1;
+                goto done;
+            }
+            free(dtmp);
             free(check);
-            rc = -1;
-            goto done;
+            free(filt);
+        } else {
+            check = dc_grow(NULL, fc->raw_size);
+            if (clarus_lzma_decode(comp, comp_len, check, fc->raw_size) != CLARUS_OK ||
+                memcmp(check, fc->raw, fc->raw_size) != 0) {
+                fprintf(stderr, "clarus-datac: internal error: LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
+                free(comp);
+                free(check);
+                rc = -1;
+                goto done;
+            }
+            free(check);
         }
-        free(check);
         if (comp_len > 0 && comp_len < fc->raw_size) {
             fc->comp = comp;
             fc->comp_size = comp_len;
+            fc->filt_size = filt_len;
         } else {
             free(comp);
         }
@@ -365,10 +414,10 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec)
             size_t clen = fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
 
             if (clen > 0)
-                fprintf(fp, "    { (const uint8_t *)clarus_pack_chunk_%u, %zuu, %zuu },\n",
-                        (unsigned)f, fams[f].comp_size, fams[f].raw_size);
+                fprintf(fp, "    { (const uint8_t *)clarus_pack_chunk_%u, %zuu, %zuu, %zuu },\n",
+                        (unsigned)f, fams[f].comp_size, fams[f].raw_size, fams[f].filt_size);
             else
-                fprintf(fp, "    { NULL, 0u, 0u },\n");
+                fprintf(fp, "    { NULL, 0u, 0u, 0u },\n");
         }
         fprintf(fp, "};\nconst clarus_pk_bundle clarus_pack_bundle = { %uu, clarus_pack_chunks };\n\n", (unsigned)nfam);
     } else {

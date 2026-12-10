@@ -12,6 +12,7 @@
 #include <stdatomic.h>
 #include <stdlib.h>
 #include "base/thread.h"
+#include "pack/filter.h"
 #include "pack/lzma.h"
 #endif
 
@@ -84,8 +85,30 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
             clarus_mutex_unlock(&pk_cache_lock);
             return CLARUS_E_NOMEM;
         }
-        if (((uintptr_t)buf & 7u) != 0 ||
-            clarus_lzma_decode(ch->data, ch->comp_size, buf, ch->raw_size) != CLARUS_OK) {
+        if (((uintptr_t)buf & 7u) != 0) {
+            free(buf);
+            clarus_mutex_unlock(&pk_cache_lock);
+            return CLARUS_E_DATA;
+        }
+        if (ch->filt_size > 0) {
+            uint8_t *tmp = malloc(ch->filt_size);
+            int drc;
+
+            if (tmp == NULL) {
+                free(buf);
+                clarus_mutex_unlock(&pk_cache_lock);
+                return CLARUS_E_NOMEM;
+            }
+            drc = clarus_lzma_decode(ch->data, ch->comp_size, tmp, ch->filt_size);
+            if (drc == CLARUS_OK)
+                drc = clarus_pk_unfilter(tmp, ch->filt_size, buf, ch->raw_size);
+            free(tmp);
+            if (drc != CLARUS_OK) {
+                free(buf);
+                clarus_mutex_unlock(&pk_cache_lock);
+                return drc;
+            }
+        } else if (clarus_lzma_decode(ch->data, ch->comp_size, buf, ch->raw_size) != CLARUS_OK) {
             free(buf);
             clarus_mutex_unlock(&pk_cache_lock);
             return CLARUS_E_DATA;
