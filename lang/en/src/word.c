@@ -1475,6 +1475,7 @@ bool en_wp_weaken(en_wp *w)
         memmove(w->st + v + 1, w->st + v + 2, (size_t)(w->n - v - 2));
         memmove(w->syl + v + 1, w->syl + v + 2, (size_t)(w->n - v - 2));
         memmove(w->part + v + 1, w->part + v + 2, (size_t)(w->n - v - 2));
+        memmove(w->join + v + 1, w->join + v + 2, (size_t)(w->n - v - 2));
         w->n--;
     } else {
         w->ph[v] = w->ph[v] == 'I' ? 'X' : 'x';
@@ -1558,21 +1559,27 @@ static int set_from_text(clarus_front *fe, clarus_stretch *u, uint32_t word, con
     return clarus_front_set_pron(fe, u, word, &p);
 }
 
-/* True if the preceding word in the same phrase ends in vowel + t/d (flap environment for en_sandhi). */
+/* True if the preceding word in the same phrase ends in vowel + t/d (flap environment for en_sandhi),
+   matching en_sandhi's pause, annotation, and double-flap guards. */
 static bool after_flap(const clarus_langdata *L, const clarus_stretch *u, uint32_t word)
 {
     const clarus_word *pv;
-    uint32_t p1;
+    uint32_t p0, p1;
     uint8_t a, b;
 
-    if (word == 0 || word >= u->nword || u->word[word - 1].phrase != u->word[word].phrase)
+    if (word == 0 || word >= u->nword || u->word[word - 1].phrase != u->word[word].phrase ||
+        u->word[word].nbrk_before != 0)
         return false;
     pv = &u->word[word - 1];
-    if (pv->nsyl == 0 || (uint32_t)pv->syl0 + pv->nsyl > u->nsyl)
+    if ((pv->flags & CLARUS_W_PRON) != 0 || pv->nsyl == 0 || (uint32_t)pv->syl0 + pv->nsyl > u->nsyl)
         return false;
+    p0 = u->syl[pv->syl0].phone0;
     p1 = (uint32_t)u->syl[pv->syl0 + pv->nsyl - 1].phone0 + u->syl[pv->syl0 + pv->nsyl - 1].nphone;
-    if (p1 < 2 || p1 > u->nphone || u->phone[p1 - 1].ph >= L->inv.nphoneme ||
+    if (p1 < p0 + 2 || p1 > u->nphone || u->phone[p1 - 1].ph >= L->inv.nphoneme ||
         u->phone[p1 - 2].ph >= L->inv.nphoneme)
+        return false;
+    if (p1 >= p0 + 3 && u->phone[p1 - 3].ph < L->inv.nphoneme &&
+        L->inv.phoneme[u->phone[p1 - 3].ph].sym[0] == 'F')
         return false;
     a = (uint8_t)L->inv.phoneme[u->phone[p1 - 2].ph].sym[0];
     b = (uint8_t)L->inv.phoneme[u->phone[p1 - 1].ph].sym[0];
@@ -1621,9 +1628,12 @@ static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t wor
         /* drop initial /h/ in a weak/reduced pronoun or reduced "have" after word-final t/d so en_sandhi can flap */
         memmove(w.ph, w.ph + 1, (size_t)(w.n - 1));
         memmove(w.st, w.st + 1, (size_t)(w.n - 1));
+        memmove(w.syl, w.syl + 1, (size_t)(w.n - 1));
         memmove(w.part, w.part + 1, (size_t)(w.n - 1));
+        memmove(w.join, w.join + 1, (size_t)(w.n - 1));
         w.n--;
         w.syl[0] = 1;
+        w.join[0] = 0;
     }
     if (u->word[word].accent == reduced)
         (void)en_wp_weaken(&w);

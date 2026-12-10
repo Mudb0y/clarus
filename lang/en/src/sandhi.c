@@ -86,8 +86,10 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     phones_of(u, w, &p0, &p1);
     if (fn && !last && x->nsyl == 1 && (uint32_t)x->syl0 < u->nsyl)
         u->syl[x->syl0].stress = 0;
-    /* US English: flap initial /t/ of unstressed "to" after a stressed vowel in the same phrase. */
-    if (us && fn && w > 0 && u->word[w - 1].phrase == x->phrase && flap >= 0 && t >= 0 &&
+    /* US English: flap initial /t/ of unstressed "to" after a stressed vowel in the same phrase,
+       provided no explicit pause separates the two words. */
+    if (us && fn && w > 0 && u->word[w - 1].phrase == x->phrase && x->nbrk_before == 0 &&
+        flap >= 0 && t >= 0 &&
         pw != NULL && pw[w].n == 2 && pw[w].s[0] == 't' && pw[w].s[1] == 'o' &&
         p1 - p0 >= 2 && u->phone[p0].ph == (uint16_t)t && is_nucleus(d, u->phone[p0 + 1].ph) &&
         u->syl[x->syl0].stress == 0) {
@@ -120,8 +122,9 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
             u->phone[p1 - 1].ph = (uint16_t)nv;
     }
     /* a semi-auxiliary before the infinitive marker: its final run of voiced obstruents is
-       devoiced (the rules of the head of the file) */
-    if (pw != NULL && (pw[w].cls == EN_C_MAIN_HAVE || (pw[w].attr & EN_A_SEMI)) &&
+       devoiced (the rules of the head of the file), unless annotated or separated by a pause */
+    if (pw != NULL && !(x->flags & CLARUS_W_PRON) && u->word[w + 1].nbrk_before == 0 &&
+        (pw[w].cls == EN_C_MAIN_HAVE || (pw[w].attr & EN_A_SEMI)) &&
         pw[w + 1].n == 2 && pw[w + 1].s[0] == 't' && pw[w + 1].s[1] == 'o') {
         static const char voiced[] = "bdgvDzZJ", voiceless[] = "ptkfTsSC";
 
@@ -136,10 +139,14 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
                 u->phone[i - 1].ph = (uint16_t)ph(d, voiceless[k]);
         }
     }
-    if (!us || t < 0 || dd < 0 || flap < 0 || p1 - p0 < 2)
+    if (!us || (x->flags & CLARUS_W_PRON) || u->word[w + 1].nbrk_before != 0 ||
+        t < 0 || dd < 0 || flap < 0 || p1 - p0 < 2)
+        return;
+    /* guard against double flapping across a single reduced vowel (e.g. needed it, accredit a) */
+    if (p1 - p0 >= 3 && u->phone[p1 - 3].ph == (uint16_t)flap)
         return;
     if ((u->phone[p1 - 1].ph == (uint16_t)t || u->phone[p1 - 1].ph == (uint16_t)dd) &&
-        is_nucleus(d, u->phone[p1 - 2].ph) && !ph_is(d, u->phone[p1 - 2].ph, "NM") &&
+        is_nucleus(d, u->phone[p1 - 2].ph) && !ph_is(d, u->phone[p1 - 2].ph, "NML") &&
         is_nucleus(d, u->phone[q0].ph))
         u->phone[p1 - 1].ph = (uint16_t)flap;
 }
