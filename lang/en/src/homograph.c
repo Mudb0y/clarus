@@ -58,6 +58,10 @@ static en_hg homograph_contraction(const uint8_t *prev, size_t np)
     static const char *const be_have_nt[] = {
         "isn't", "aren't", "wasn't", "weren't", "haven't", "hasn't", "hadn't", NULL
     };
+    static const char *const s_contr[] = {
+        "he's", "she's", "it's", "who's", "what's", "that's", "there's",
+        "where's", "when's", "how's", NULL
+    };
 
     if (is(prev, np, "let's"))
         return EN_HG_VERB;
@@ -65,7 +69,8 @@ static en_hg homograph_contraction(const uint8_t *prev, size_t np)
         return in_list(prev, np, be_have_nt) ? EN_HG_PAST : EN_HG_VERB;
     if (ends_with(prev, np, "'ll") || ends_with(prev, np, "'d"))
         return EN_HG_VERB;
-    if (ends_with(prev, np, "'ve") || ends_with(prev, np, "'m") || ends_with(prev, np, "'re"))
+    if (ends_with(prev, np, "'ve") || ends_with(prev, np, "'m") || ends_with(prev, np, "'re") ||
+        in_list(prev, np, s_contr))
         return EN_HG_PAST;
     return EN_HG_NOUN;
 }
@@ -86,7 +91,7 @@ static en_hg homograph_content(const uint8_t *prev, size_t np, const uint8_t *ne
         return EN_HG_VERB;
     if (nn == 0)
         return EN_HG_NOUN;
-    if (nk && (nc == EN_C_PRO_OBJ || nc == EN_C_REFL || nc == EN_C_PARTICLE))
+    if (nk && (nc == EN_C_PRO_OBJ || nc == EN_C_PRO_IT || nc == EN_C_REFL || nc == EN_C_PARTICLE))
         return EN_HG_VERB;
     return EN_HG_NOUN;
 }
@@ -97,7 +102,16 @@ static en_hg homograph_func(const uint8_t *prev, size_t np, uint8_t pc, const ui
     static const char *const plural_quant[] = {
         "all", "both", "many", "few", "several", "most", "some", "none", NULL
     };
-    static const char *const get_forms[] = { "get", "gets", "getting", "got", "gotten", NULL };
+    static const char *const past_light[] = {
+        "get", "gets", "getting", "got", "gotten",
+        "feel", "feels", "felt", "feeling",
+        "seem", "seems", "seemed", "seeming",
+        "look", "looks", "looked", "looking",
+        "appear", "appears", "appeared", "appearing",
+        "become", "becomes", "became", "becoming",
+        "remain", "remains", "remained", "remaining",
+        "stay", "stays", "stayed", "staying", NULL
+    };
 
     if (pc == EN_C_HAVE || pc == EN_C_BE_SG || pc == EN_C_BE)
         return EN_HG_PAST;
@@ -119,11 +133,12 @@ static en_hg homograph_func(const uint8_t *prev, size_t np, uint8_t pc, const ui
         return EN_HG_NOUN;
     }
     if (pc == EN_C_LIGHT)
-        return in_list(prev, np, get_forms) ? EN_HG_PAST : EN_HG_NOUN;
+        return in_list(prev, np, past_light) ? EN_HG_PAST : EN_HG_NOUN;
     if (pc == EN_C_ART || pc == EN_C_POSS || pc == EN_C_HER || pc == EN_C_PREP ||
         pc == EN_C_PREP_LONG || pc == EN_C_DEM || is(prev, np, "whose"))
         return EN_HG_NOUN;
-    if (nk && (nc == EN_C_PRO_OBJ || nc == EN_C_REFL || nc == EN_C_PARTICLE) &&
+    if (nk && (nc == EN_C_PRO_OBJ || nc == EN_C_PRO_IT || nc == EN_C_HER ||
+               nc == EN_C_REFL || nc == EN_C_PARTICLE) &&
         (pc == EN_C_COORD || pc == EN_C_THAT))
         return EN_HG_VERB;
     if (nn == 0 || is_finite_verb(nk, nc) || is(next, nn, "of"))

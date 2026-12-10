@@ -139,8 +139,9 @@ static int verb_form(const clarus_langdata *d, const uint8_t *s, size_t n, int *
 }
 
 /* Classify word for `clarus_word.wclass`: verb if listed in table/verbs and either placed in a verb
-   slot by accent rules or unambiguous (not `verb-noun`); otherwise function word if closed-class,
-   else content word (returns CLARUS_WC_NONE if table/verbs is absent). */
+   slot by accent rules or an unambiguous content verb (not `verb-noun` and not closed-class);
+   otherwise function word if closed-class, else content word (returns CLARUS_WC_NONE if
+   table/verbs is absent). */
 uint8_t en_word_class(const clarus_langdata *d, const en_pw *w)
 {
     int kind;
@@ -149,7 +150,7 @@ uint8_t en_word_class(const clarus_langdata *d, const en_pw *w)
 
     if (!verb_form(d, w->s, w->n, &kind))
         return CLARUS_WC_NONE;
-    if (kind != 0 && (verbal || kind == 1))
+    if (kind != 0 && (verbal || (w->cls == EN_C_CONTENT && kind == 1)))
         return CLARUS_WC_VERB;
     return verbal || w->cls == EN_C_CONTENT ? CLARUS_WC_CONTENT : CLARUS_WC_FUNCTION;
 }

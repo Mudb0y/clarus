@@ -109,6 +109,11 @@ static void lex(en_func_lookup look, const void *ctx, en_pw *w)
             w->cls = EN_C_CONTENT;      /* treat -ing forms of light verbs as full content verbs */
         return;
     }
+    if (eq(w, "'em")) {
+        w->cls = EN_C_PRO_OBJ;
+        w->attr = EN_A_WEAK;
+        return;
+    }
     ap = w->n != 0 ? memchr(w->s, '\'', w->n) : NULL;
     if (ap != NULL) {
         size_t nb = (size_t)(ap - w->s), ne = w->n - nb - 1;
@@ -116,10 +121,10 @@ static void lex(en_func_lookup look, const void *ctx, en_pw *w)
         uint16_t ba = 0;
         bool known = nb != 0 && look(ctx, w->s, nb, &bc, &ba, NULL);
 
-        if (ne == 1 && ap[1] == 't') {
-            /* the contracted negative n't (quirk-1985 ch. 3) on an operator; on a form of be (the
-               operator's letters less the n of n't are a word of the classes be-sg or be) it is
-               the negative of be */
+        if ((ne == 1 && ap[1] == 't') || (ne == 4 && memcmp(ap, "'t've", 5) == 0)) {
+            /* the contracted negative n't / n't've (quirk-1985 ch. 3) on an operator; on a form
+               of be (the operator's letters less the n of n't are a word of the classes be-sg or
+               be) it is the negative of be */
             uint8_t oc = 0;
             uint16_t oa = 0;
             w->cls = EN_C_NEG;
@@ -131,8 +136,12 @@ static void lex(en_func_lookup look, const void *ctx, en_pw *w)
                 w->cls = EN_C_CONTR;    /* negative of auxiliary have behaves as a function word */
         } else if (known && bc == EN_C_WH) {
             w->cls = EN_C_WH;
-        } else if (ne == 1 && ap[1] == 's' && !known) {
-            w->cls = EN_C_CONTENT;                              /* a possessive */
+        } else if (!known || bc == EN_C_CONTENT || bc == EN_C_LIGHT ||
+                   (ne == 1 && ap[1] == 's' &&
+                    (bc == EN_C_PARTICLE || bc == EN_C_PREP || bc == EN_C_PREP_LONG)) ||
+                   ne == 0) {
+            w->cls = EN_C_CONTENT;      /* -s' possessive, -in', text-func possessive, or
+                                           content-word contraction */
         } else {
             w->cls = EN_C_CONTR;            /* a contraction has the weak form of its first word */
             w->attr = ba & EN_A_WEAK;
@@ -151,18 +160,167 @@ static bool object_before(int c)
            c == EN_C_PREP_LONG || c == EN_C_PARTICLE;
 }
 
-/* What may begin a noun phrase (the complement a preposition takes). */
-static bool np_start(int c)
+static bool in_list(const en_pw *w, const char *const *list)
 {
+    for (size_t i = 0; list[i] != NULL; i++)
+        if (eq(w, list[i]))
+            return true;
+    return false;
+}
+
+static bool is_aux_op(int c)
+{
+    return c == EN_C_BE_SG || c == EN_C_BE || c == EN_C_BE_NEG || c == EN_C_MODAL ||
+           c == EN_C_HAVE || c == EN_C_DO || c == EN_C_NEG;
+}
+
+static bool is_deictic_adv(const en_pw *w)
+{
+    return (w->attr & EN_A_STEP) != 0 && w->cls == EN_C_CONTENT &&
+           !eq(w, "someone") && !eq(w, "somebody") && !eq(w, "something");
+}
+
+static bool is_plural_noun_word(const en_pw *w)
+{
+    static const char *const irreg[] = { "people", "children", "men", "women", "police", NULL };
+    static const char *const excl[] = { "news", "always", "perhaps", "yes", NULL };
+    static const char *const bad_suf[] = { "ss", "us", "is", "as", "os", NULL };
+
+    if (in_list(w, irreg))
+        return true;
+    if (w->n < 2 || w->s[w->n - 1] != 's' || in_list(w, excl))
+        return false;
+    for (size_t i = 0; bad_suf[i] != NULL; i++)
+        if (ends_in(w, bad_suf[i]))
+            return false;
+    return true;
+}
+
+static bool is_plural_quant(const en_pw *w)
+{
+    static const char *const pq[] = {
+        "all", "both", "many", "few", "several", "most", "some", "any", NULL
+    };
+
+    return in_list(w, pq);
+}
+
+/* What may begin a noun phrase (the complement a preposition takes). */
+static bool np_start(const en_pw *prep, const en_pw *nx)
+{
+    int c = nx->cls;
+
+    /* deictic time/place adverbs do not block spatial particles ("sign up today") */
+    if (is_deictic_adv(nx) && !(prep->attr & EN_A_OPENER) && !eq(prep, "by"))
+        return false;
     return c == EN_C_CONTENT || c == EN_C_ART || c == EN_C_POSS || c == EN_C_HER || c == EN_C_DEM ||
            c == EN_C_THAT || c == EN_C_QUANT || c == EN_C_PRO_OBJ || c == EN_C_PRO_IT ||
            c == EN_C_PRO_SUBJ || c == EN_C_WH || c == EN_C_REFL || c == EN_C_POSS_PRO ||
            c == EN_C_LIGHT || c == EN_C_THERE;
 }
 
-/* Context inside the phrase: do, that, there, and content words standing where a verb stands. In
-   order, so that a word looks at the word before as already settled and at the word after as the
-   table has it. */
+/* True if a clause-internal verb follows `nx` within `[from .. end)` (for `do` / `that`). */
+static bool has_verb_after(const en_pw *w, uint32_t from, uint32_t end, bool allow_like)
+{
+    for (uint32_t j = from; j < end; j++) {
+        int c = w[j].cls;
+
+        if (c == EN_C_WH || c == EN_C_SUB || c == EN_C_THAT || c == EN_C_COORD)
+            break;
+        if (is_aux_op(c) || c == EN_C_VERB || c == EN_C_LIGHT)
+            return true;
+        if (allow_like && eq(&w[j], "like"))
+            return true;
+        if (c == EN_C_CONTENT && !(w[j].attr & EN_A_STEP) && !w[j].cap &&
+            (allow_like || ends_in(&w[j], "ed") || (ends_in(&w[j], "s") && !ends_in(&w[j], "ss"))))
+            return true;
+    }
+    return false;
+}
+
+static bool is_sg_det(const en_pw *w)
+{
+    static const char *const sg_quant[] = {
+        "no", "any", "every", "each", "either", "neither", NULL
+    };
+
+    return w->cls == EN_C_ART || w->cls == EN_C_POSS || w->cls == EN_C_HER ||
+           (w->cls == EN_C_DEM && (eq(w, "this") || eq(w, "that"))) ||
+           (w->cls == EN_C_QUANT && in_list(w, sg_quant));
+}
+
+static bool can_be_light_noun(const en_pw *w)
+{
+    static const char *const non_noun[] = {
+        "appear", "appears", "became", "become", "becomes", "came", "come", "comes",
+        "fell", "felt", "gave", "get", "gets", "give", "gives", "got", "gotten", "grew",
+        "grow", "grows", "kept", "made", "remain", "remains", "said", "seem", "seems",
+        "smelt", "told", "took", "went", NULL
+    };
+
+    return !ends_in(w, "ed") && !ends_in(w, "en") && !ends_in(w, "ing") && !in_list(w, non_noun);
+}
+
+/* True if a light-table word at `w[w0 + k]` acts as a noun ("a loud sound", "the right answer",
+   "no reply", "Sound effects made it better"). */
+static bool demote_light_noun(const en_pw *w, uint32_t w0, uint32_t k, uint32_t n)
+{
+    const en_pw *x = &w[w0 + k];
+    const en_pw *nx = k + 1 < n ? &w[w0 + k + 1] : NULL;
+    const en_pw *pv = k > 0 ? &w[w0 + k - 1] : NULL;
+
+    if (!can_be_light_noun(x))
+        return false;
+    if (nx != NULL && (eq(nx, "of") || is_aux_op(nx->cls)))
+        return true;
+    if (pv != NULL) {
+        if ((is_sg_det(pv) && !(pv->cls == EN_C_DEM && ends_in(x, "s"))) ||
+            (pv->cls == EN_C_PREP && !eq(pv, "to")) || pv->cls == EN_C_PREP_LONG)
+            return true;
+        if (!ends_in(x, "s") && pv->cls == EN_C_CONTENT && !is_plural_noun_word(pv)) {
+            int64_t j = (int64_t)k - 1;
+            while (j >= 0 && w[w0 + j].cls == EN_C_CONTENT && !is_plural_noun_word(&w[w0 + j]))
+                j--;
+            if (j >= 0 && is_sg_det(&w[w0 + j]))
+                return true;
+        }
+    }
+    if ((pv == NULL || pv->cls == EN_C_ART || pv->cls == EN_C_POSS || pv->cls == EN_C_HER ||
+         pv->cls == EN_C_PREP || pv->cls == EN_C_PREP_LONG) &&
+        nx != NULL && nx->cls == EN_C_CONTENT && !nx->cap && !(nx->attr & EN_A_STEP) &&
+        k + 2 < n) {
+        const en_pw *v2 = &w[w0 + k + 2];
+
+        if (is_aux_op(v2->cls) || v2->cls == EN_C_LIGHT ||
+            (v2->cls == EN_C_CONTENT && ends_in(v2, "ed")))
+            return true;
+    }
+    return false;
+}
+
+/* True if "like" at `w[w0 + k]` follows a plural noun/quantifier subject rather than a verb/prep. */
+static bool like_verb_subject(const en_pw *w, uint32_t w0, uint32_t k)
+{
+    const en_pw *pv = k > 0 ? &w[w0 + k - 1] : NULL;
+    int p2;
+
+    if (pv == NULL)
+        return false;
+    if (!((pv->cls == EN_C_CONTENT &&
+           (is_plural_noun_word(pv) || (pv->cap && k >= 2 && w[w0 + k - 2].cls == EN_C_COORD))) ||
+          (pv->cls == EN_C_QUANT && is_plural_quant(pv))))
+        return false;
+    if (k == 1)
+        return true;
+    p2 = w[w0 + k - 2].cls;
+    return p2 == EN_C_ART || p2 == EN_C_POSS || p2 == EN_C_HER || p2 == EN_C_DEM ||
+           p2 == EN_C_QUANT || p2 == EN_C_THAT || p2 == EN_C_WH || p2 == EN_C_SUB ||
+           p2 == EN_C_COORD || p2 == EN_C_DO;
+}
+
+/* Context inside the phrase: do, that, there, light nouns, and content words standing where a verb
+   stands. In order, so that a word looks at the word before as already settled and at the word
+   after as the table has it. */
 static void settle(en_pw *w, uint32_t w0, uint32_t n)
 {
     for (uint32_t k = 0; k < n; k++) {
@@ -171,29 +329,56 @@ static void settle(en_pw *w, uint32_t w0, uint32_t n)
         const en_pw *pv = k > 0 ? &w[w0 + k - 1] : NULL;
 
         switch (x->cls) {
-        case EN_C_DO:           /* do is auxiliary before a subject pronoun or verb; after to, a
-                                   modal, or a negative, or phrase-initially before a noun, it
-                                   acts as main verb do */
+        case EN_C_DO:           /* do is auxiliary before a subject pronoun or verb (and in
+                                   subject-aux inversion before an NP/quantifier subject + verb);
+                                   otherwise after to, a modal, or a negative, or with no following
+                                   verb, it acts as main verb do */
             if (nx == NULL ||
-                (pv != NULL && (eq(pv, "to") || pv->cls == EN_C_MODAL || pv->cls == EN_C_NEG)) ||
-                (k == 0 && nx->cls == EN_C_CONTENT) ||
-                (!nx->cap && (nx->cls == EN_C_PRO_IT || nx->cls == EN_C_THAT || nx->cls == EN_C_DEM ||
-                              nx->cls == EN_C_CONTENT || nx->cls == EN_C_LIGHT || nx->cls == EN_C_QUANT)))
+                (pv != NULL && (eq(pv, "to") || pv->cls == EN_C_MODAL || pv->cls == EN_C_NEG))) {
                 x->cls = EN_C_MAIN_DO;
+                break;
+            }
+            if (!nx->cap && (nx->cls == EN_C_PRO_IT || nx->cls == EN_C_THAT || nx->cls == EN_C_DEM ||
+                             nx->cls == EN_C_CONTENT || nx->cls == EN_C_LIGHT || nx->cls == EN_C_QUANT)) {
+                bool inv = k == 0 || pv->cls == EN_C_WH || pv->cls == EN_C_COORD || pv->cls == EN_C_SUB;
+                bool imp_sg = eq(x, "do") &&
+                              (nx->cls == EN_C_PRO_IT || nx->cls == EN_C_THAT ||
+                               eq(nx, "this") ||
+                               ((nx->cls == EN_C_CONTENT || nx->cls == EN_C_QUANT) &&
+                                !is_plural_noun_word(nx) && !is_plural_quant(nx)));
+                if (!(inv && !imp_sg && has_verb_after(w, w0 + k + 2, w0 + n, true)))
+                    x->cls = EN_C_MAIN_DO;
+            }
             break;
-        case EN_C_THAT:
-            /* the demonstrative stands alone, after a preposition, or first; it is the pronoun
-               before a preposition or a verb, and the determiner before a noun (a word the table
-               does not hold, written small). The conjunction and the relative stand before a
-               clause's subject: a pronoun, an article, a name, a contraction of a pronoun */
-            if (nx == NULL || k == 0 || pv->cls == EN_C_PREP || pv->cls == EN_C_PREP_LONG ||
-                pv->cls == EN_C_DO || pv->cls == EN_C_MAIN_DO ||
-                nx->cls == EN_C_PREP || nx->cls == EN_C_PREP_LONG || nx->cls == EN_C_PARTICLE ||
-                nx->cls == EN_C_BE_SG || nx->cls == EN_C_BE || nx->cls == EN_C_BE_NEG ||
-                nx->cls == EN_C_COORD || nx->cls == EN_C_NOT ||
-                ((nx->cls == EN_C_CONTENT || nx->cls == EN_C_LIGHT) && !nx->cap))
+        case EN_C_THAT: {
+            /* demonstrative stands alone, first, after prep/do, before prep/particle/coord/not,
+               or before be/noun without a clause antecedent or following verb; relative and
+               complementizer `that` keep weak vowel */
+            bool ant = pv != NULL &&
+                       ((pv->cls == EN_C_CONTENT && !is_deictic_adv(pv)) ||
+                        pv->cls == EN_C_QUANT || pv->cls == EN_C_DEM || pv->cls == EN_C_POSS_PRO);
+            bool be_nx = nx != NULL &&
+                         (nx->cls == EN_C_BE_SG || nx->cls == EN_C_BE || nx->cls == EN_C_BE_NEG);
+            bool dem = nx == NULL || k == 0 || pv->cls == EN_C_PREP || pv->cls == EN_C_PREP_LONG ||
+                       pv->cls == EN_C_DO || pv->cls == EN_C_MAIN_DO ||
+                       nx->cls == EN_C_PREP || nx->cls == EN_C_PREP_LONG || nx->cls == EN_C_PARTICLE ||
+                       nx->cls == EN_C_COORD || nx->cls == EN_C_NOT;
+
+            if (!dem && be_nx && !ant)
+                dem = true;
+            if (!dem && (nx->cls == EN_C_CONTENT || nx->cls == EN_C_LIGHT) && !nx->cap) {
+                bool clause_op = pv->cls == EN_C_MODAL || pv->cls == EN_C_HAVE ||
+                                 pv->cls == EN_C_BE_SG || pv->cls == EN_C_BE ||
+                                 pv->cls == EN_C_BE_NEG || pv->cls == EN_C_NEG;
+                bool has_v = has_verb_after(w, w0 + k + 2, w0 + n, true);
+
+                if (clause_op || (!ant && !has_v))
+                    dem = true;
+            }
+            if (dem)
                 x->cls = EN_C_DEM, x->attr |= EN_A_THAT;
             break;
+        }
         case EN_C_HAVE:
             /* the perfect's auxiliary stands before a past participle (a verb's -ed or -en, or
                been) or an adverb in -ly; otherwise have is the main verb (have to among them) */
@@ -208,6 +393,10 @@ static void settle(en_pw *w, uint32_t w0, uint32_t n)
             if (!(nx != NULL && (nx->cls == EN_C_BE_SG || nx->cls == EN_C_BE || nx->cls == EN_C_MODAL ||
                                  nx->cls == EN_C_CONTR || nx->cls == EN_C_BE_NEG)))
                 x->cls = EN_C_CONTENT;
+            break;
+        case EN_C_LIGHT:
+            if (demote_light_noun(w, w0, k, n))
+                x->cls = EN_C_CONTENT, x->attr &= (uint16_t)~EN_A_REPORT;
             break;
         case EN_C_CONTENT:
             if (pv == NULL)
@@ -228,9 +417,10 @@ static void settle(en_pw *w, uint32_t w0, uint32_t n)
                when no noun phrase follows it */
             if (pv != NULL && !(x->attr & EN_A_WEAK) &&
                 (pv->cls == EN_C_MODAL || pv->cls == EN_C_NEG || pv->cls == EN_C_CONTR ||
-                 (pv->cls == EN_C_PRO_SUBJ && (k == 1 || !object_before(w[w0 + k - 2].cls)))))
+                 (pv->cls == EN_C_PRO_SUBJ && (k == 1 || !object_before(w[w0 + k - 2].cls))) ||
+                 (eq(x, "like") && nx != NULL && like_verb_subject(w, w0, k))))
                 x->cls = EN_C_VERB;
-            else if ((x->attr & EN_A_PARTICLE) && (nx == NULL || !np_start(nx->cls)))
+            else if ((x->attr & EN_A_PARTICLE) && (nx == NULL || !np_start(x, nx)))
                 x->cls = EN_C_PARTICLE;
             break;
         default:
@@ -263,23 +453,74 @@ static int64_t first_open(const en_pw *w, uint32_t a, uint32_t b)
     return -1;
 }
 
+/* True if `ph` is a short reporting clause ("she said", "said John", "she told him", "she said
+   softly"). `after_qx` is true when the preceding phrase ended in `?` or `!` rather than `,`. */
+static bool is_report_phrase(const en_pw *w, const en_pp *ph, bool after_qx)
+{
+    const en_pw *fw, *v;
+
+    if (ph->n < 2 || ph->n > 3)
+        return false;
+    if (mark_has(ph, '?') || mark_has(ph, '!') || mark_has(ph, ';') || mark_has(ph, ':') ||
+        strstr(ph->mark, "...") != NULL)
+        return false;
+    fw = &w[ph->w0];
+    if ((fw->attr & EN_A_REPORT) && !ends_in(fw, "ing") &&
+        !eq(fw, "say") && !eq(fw, "tell") && !eq(fw, "ask") && !eq(fw, "reply") && !eq(fw, "answer")) {
+        /* inverted reporting clause: "said John", "asked she", "said the girl", "said Mr. Brown" */
+        const en_pw *s1 = &w[ph->w0 + 1];
+
+        if (after_qx && fw->cap)
+            return false;
+        if (ph->n == 2)
+            return s1->cls == EN_C_PRO_SUBJ || s1->cls == EN_C_PRO_IT ||
+                   (s1->cap && s1->cls == EN_C_CONTENT);
+        return (s1->cls == EN_C_ART && w[ph->w0 + 2].cls == EN_C_CONTENT) ||
+               (s1->cap && s1->cls == EN_C_CONTENT &&
+                w[ph->w0 + 2].cap && w[ph->w0 + 2].cls == EN_C_CONTENT);
+    }
+    v = &w[ph->w0 + 1];
+    if (!(v->attr & EN_A_REPORT) || ends_in(v, "ing"))
+        return false;
+    if (!(fw->cls == EN_C_PRO_SUBJ || fw->cls == EN_C_PRO_IT ||
+          (fw->cap && fw->cls == EN_C_CONTENT)))
+        return false;
+    if (after_qx && fw->cls == EN_C_PRO_SUBJ && !eq(fw, "i") && fw->cap)
+        return false;
+    if (ph->n == 2)
+        return true;
+    {
+        const en_pw *t = &w[ph->w0 + 2];
+
+        if (t->cls == EN_C_CONTENT && ends_in(t, "ly"))
+            return true;
+        return !eq(v, "tell") && !eq(v, "ask") && !eq(v, "say") &&
+               (t->cls == EN_C_PRO_OBJ || t->cls == EN_C_HER || t->cls == EN_C_PRO_IT ||
+                (t->cls == EN_C_PRO_SUBJ && (t->attr & EN_A_OBJ)));
+    }
+}
+
 /* The phrase codes of the phrases p[a .. b), one sentence. Returns the word that is a question's
    question word, or -1. */
 static int64_t sentence_codes(const en_pw *w, en_pp *p, uint32_t a, uint32_t b)
 {
-    const en_pp *lastp = &p[b - 1];
-    bool q = mark_has(lastp, '?'), whq = false, orq = false;
-    int64_t first = first_open(w, p[a].w0, lastp->w0 + lastp->n);
+    const en_pp *qph = NULL;
+    bool whq = false, orq = false;
+    int64_t first = -1;
 
-    if (q) {
+    for (uint32_t k = a; k < b; k++)
+        if (mark_has(&p[k], '?'))
+            qph = &p[k];
+    if (qph != NULL) {
+        first = first_open(w, p[a].w0, qph->w0 + qph->n);
         if (first >= 0 && w[first].cls == EN_C_WH) {
             whq = true;
         } else {                /* an opening the question phrase follows: `Well, when was it?` */
-            int64_t f2 = first_open(w, lastp->w0, lastp->w0 + lastp->n);
+            int64_t f2 = first_open(w, qph->w0, qph->w0 + qph->n);
             if (f2 >= 0 && w[f2].cls == EN_C_WH)
                 whq = true, first = f2;
         }
-        for (uint32_t i = p[a].w0; i < lastp->w0 + lastp->n; i++)
+        for (uint32_t i = p[a].w0; i < qph->w0 + qph->n; i++)
             if (eq(&w[i], "or"))
                 orq = true;
     }
@@ -316,10 +557,14 @@ static int64_t sentence_codes(const en_pw *w, en_pp *p, uint32_t a, uint32_t b)
         /* an ellipsis is a comma's phrase with the small rise */
         if (strstr(ph->mark, "...") != NULL && (ph->type == EN_PT_STATEMENT || ph->type == EN_PT_COMMA))
             ph->type = EN_PT_COMMA, ph->nuc = EN_PN_HIGH, ph->tone_ph = 0, ph->bnd = 1;
-        /* reporting clause after a comma: final phrase opening or closing with a verb of saying */
-        if (k > a && mark_has(&p[k - 1], ',') && last && ph->n >= 2 &&
-            ((fw->attr & EN_A_REPORT) || (w[ph->w0 + ph->n - 1].attr & EN_A_REPORT)))
-            ph->nuc = EN_PN_TAG, ph->bnd = 1;
+        /* reporting clause after comma, `?`, or `!` (final or mid-sentence) */
+        if (k > a) {
+            bool after_comma = mark_has(&p[k - 1], ',') && p[k - 1].nuc != EN_PN_TAG;
+            bool after_qx = mark_has(&p[k - 1], '?') || mark_has(&p[k - 1], '!');
+
+            if ((after_comma || after_qx) && is_report_phrase(w, ph, after_qx))
+                ph->nuc = EN_PN_TAG, ph->bnd = 1;
+        }
         ph->brk = ((last || mark_has(ph, '.') || mark_has(ph, ':')) &&
                    ph->type != EN_PT_COMMA && ph->type != EN_PT_SEMICOLON) ? EN_PB_SENTENCE : EN_PB_PHRASE;
         /* apply explicit phrase-final tone control annotations */
@@ -439,6 +684,12 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
             x->acc = base_level(c, x->attr);
             /* stranded phrase-final preposition stays unaccented in its full form */
             if (i == b - 1 && b - a > 1 && (c == EN_C_PREP || c == EN_C_PREP_LONG))
+                x->acc = EN_ACC_UNACCENTED;
+            /* pronominal "some" keeps its full vowel when phrase-final or before a verb/deictic */
+            if (c == EN_C_QUANT && (x->attr & EN_A_WEAK) &&
+                (i == b - 1 ? b - a > 1 :
+                 (is_aux_op(w[i + 1].cls) || w[i + 1].cls == EN_C_MAIN_DO ||
+                  is_deictic_adv(&w[i + 1]))))
                 x->acc = EN_ACC_UNACCENTED;
             /* phrase-initial coordinator preserves its full vowel */
             if (i == a && c == EN_C_COORD && x->acc == EN_ACC_REDUCED)
@@ -588,7 +839,11 @@ int en_pros_plan(en_func_lookup look, const void *ctx, en_pw *w, uint32_t nw, en
     for (uint32_t i = 0; i < nw; i++)
         lex(look, ctx, &w[i]);
     for (uint32_t k = 0; k < np; k++) {
-        if (sentence_mark(&p[k]) || k == np - 1) {
+        bool qx_report = !mark_has(&p[k], '.') && !mark_has(&p[k], ';') && !mark_has(&p[k], ':') &&
+                         (mark_has(&p[k], '?') || mark_has(&p[k], '!')) &&
+                         k + 1 < np && is_report_phrase(w, &p[k + 1], true);
+
+        if ((sentence_mark(&p[k]) && !qx_report) || k == np - 1) {
             int64_t qword = sentence_codes(w, p, s0, k + 1);
 
             for (uint32_t j = s0; j <= k; j++)

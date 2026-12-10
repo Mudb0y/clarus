@@ -86,9 +86,9 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     phones_of(u, w, &p0, &p1);
     if (fn && !last && x->nsyl == 1 && (uint32_t)x->syl0 < u->nsyl)
         u->syl[x->syl0].stress = 0;
-    /* US English: flap initial /t/ of an unstressed function word (e.g. "go to") after a stressed
-       vowel in the same phrase. */
+    /* US English: flap initial /t/ of unstressed "to" after a stressed vowel in the same phrase. */
     if (us && fn && w > 0 && u->word[w - 1].phrase == x->phrase && flap >= 0 && t >= 0 &&
+        pw != NULL && pw[w].n == 2 && pw[w].s[0] == 't' && pw[w].s[1] == 'o' &&
         p1 - p0 >= 2 && u->phone[p0].ph == (uint16_t)t && is_nucleus(d, u->phone[p0 + 1].ph) &&
         u->syl[x->syl0].stress == 0) {
         const clarus_word *pv = &u->word[w - 1];
@@ -139,7 +139,8 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     if (!us || t < 0 || dd < 0 || flap < 0 || p1 - p0 < 2)
         return;
     if ((u->phone[p1 - 1].ph == (uint16_t)t || u->phone[p1 - 1].ph == (uint16_t)dd) &&
-        is_nucleus(d, u->phone[p1 - 2].ph) && is_nucleus(d, u->phone[q0].ph))
+        is_nucleus(d, u->phone[p1 - 2].ph) && !ph_is(d, u->phone[p1 - 2].ph, "NM") &&
+        is_nucleus(d, u->phone[q0].ph))
         u->phone[p1 - 1].ph = (uint16_t)flap;
 }
 
