@@ -52,7 +52,12 @@ typedef struct clarus_lt_view {
     uint32_t       size;
     uint32_t       version;
     uint32_t       nset, nclass;
-    uint32_t       sets, classes;   /* offsets                                                   */
+    uint32_t       sets, classes;   /* offsets (V1/V2)                                           */
+    /* V3 statistical G2P + word-level stress header fields */
+    uint8_t        g2p_schema, g2p_nchunks, g2p_d_emb, g2p_h1, g2p_h2, g2p_d_meta, g2p_vocab_ch;
+    uint32_t       g2p_budget;
+    uint32_t       g2p_off_vocab, g2p_off_scales, g2p_off_biases, g2p_off_weights;
+    uint32_t       g2p_n_scales, g2p_n_biases, g2p_n_weights;
 } clarus_lt_view;
 
 /* Where a run's output goes, and who is told which rule applied. */
@@ -84,5 +89,13 @@ int clarus_lt_exec(const clarus_lt_view *v, uint32_t set, const uint8_t *letters
 /* Reads the whole section: every list ends, every rule is well formed and stands in the list of
    its match's first byte, every class named exists. 0 or CLARUS_E_DATA. */
 int clarus_lt_validate(const clarus_lt_view *v);
+
+/* ---- V3 statistical G2P + word-level stress (src/text/g2p.c) ------------------------------------ */
+
+int      clarus_g2p_open(clarus_lt_view *v, const void *sec, size_t n);
+int      clarus_g2p_validate(const clarus_lt_view *v);
+uint32_t clarus_g2p_budget(const clarus_lt_view *v, size_t n);
+int      clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size_t n,
+                         uint32_t budget, const clarus_lt_sink *sink, clarus_lts_info *info);
 
 #endif /* CLARUS_LEX_INT_H */

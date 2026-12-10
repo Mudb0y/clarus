@@ -43,6 +43,24 @@ typedef struct ltsc_named {
     uint8_t bits[CLARUS_LT_CLASS_SIZE];
 } ltsc_named;
 
+typedef struct ltsc_g2p {
+    uint8_t  schema, nchunks, d_emb, h1, h2;
+    uint8_t  chunks[CLARUS_LT_V3_CHUNKS_MAX][CLARUS_LT_V3_CHUNK_REC];
+    uint8_t  chunk_seen[CLARUS_LT_V3_CHUNKS_MAX];
+    uint8_t  l_cnt[26];
+    uint8_t  l_chunks[26][CLARUS_LT_V3_LCHUNKS_MAX];
+    uint8_t  l_seen[26];
+    uint32_t m_rows[CLARUS_LT_V3_NMATS], m_cols[CLARUS_LT_V3_NMATS];
+    uint32_t m_soff[CLARUS_LT_V3_NMATS], m_woff[CLARUS_LT_V3_NMATS];
+    uint32_t b_off[CLARUS_LT_V3_NVECS],  b_len[CLARUS_LT_V3_NVECS];
+    uint32_t n_scales, n_biases, n_weights;
+    int16_t *scales;
+    int16_t *biases;
+    uint8_t *weights;
+    uint8_t *row_seen;
+    uint8_t  vec_seen[CLARUS_LT_V3_NVECS];
+} ltsc_g2p;
+
 struct clarus_ltsc {
     ltsc_set   *set;
     size_t      nset, capset;
@@ -51,6 +69,7 @@ struct clarus_ltsc {
     size_t      nnamed, capnamed;
     uint8_t     cls[CLARUS_LT_CLASS_MAX][CLARUS_LT_CLASS_SIZE];   /* the classes rules use, by number   */
     unsigned    ncls;
+    ltsc_g2p   *g2p;            /* non-NULL when compiling a V3 statistical G2P model             */
 };
 
 static int ltsc_fail(char *err, size_t errn, const char *msg)
@@ -75,6 +94,13 @@ void clarus_ltsc_free(clarus_ltsc *c)
     }
     free(c->set);
     free(c->named);
+    if (c->g2p != NULL) {
+        free(c->g2p->scales);
+        free(c->g2p->biases);
+        free(c->g2p->weights);
+        free(c->g2p->row_seen);
+        free(c->g2p);
+    }
     free(c);
 }
 
@@ -420,6 +446,317 @@ static int ltsc_line_rule(clarus_ltsc *c, const uint8_t *const *f, const size_t 
     return 0;
 }
 
+/* ---- V3 statistical G2P model directives ---------------------------------------------------------- */
+
+static bool ltsc_parse_i32(const uint8_t *s, size_t n, int32_t lo, int32_t hi, int32_t *out)
+{
+    size_t  i = 0;
+    bool    neg = false;
+    int64_t v = 0;
+
+    if (n == 0) return false;
+    if (s[0] == '-') { neg = true; i = 1; }
+    if (i == n || n - i > 10) return false;
+    for (; i < n; i++) {
+        if (!clarus_is_digit(s[i])) return false;
+        v = v * 10 + (int64_t)(s[i] - '0');
+    }
+    if (neg) v = -v;
+    if (v < lo || v > hi) return false;
+    *out = (int32_t)v;
+    return true;
+}
+
+static int ltsc_g2p_mat_id(const uint8_t *s, size_t n)
+{
+    static const char *const names[CLARUS_LT_V3_NMATS] = {
+        "emb", "wx1f", "wh1f", "wx1b", "wh1b", "wx2f", "wh2f", "wx2b", "wh2b", "wout", "trans"
+    };
+
+    for (int i = 0; i < CLARUS_LT_V3_NMATS; i++)
+        if (strlen(names[i]) == n && memcmp(names[i], s, n) == 0) return i;
+    return -1;
+}
+
+static int ltsc_g2p_vec_id(const uint8_t *s, size_t n)
+{
+    static const char *const names[CLARUS_LT_V3_NVECS] = { "b1f", "b1b", "b2f", "b2b", "bout" };
+
+    for (int i = 0; i < CLARUS_LT_V3_NVECS; i++)
+        if (strlen(names[i]) == n && memcmp(names[i], s, n) == 0) return i;
+    return -1;
+}
+
+static int ltsc_line_g2p(clarus_ltsc *c, const uint8_t *const *f, const size_t *fn, size_t nf,
+                         char *err, size_t errn)
+{
+    int32_t  schema, nc, de, h1, h2;
+    ltsc_g2p *g;
+    uint32_t din, dh1, dh2;
+    uint64_t so = 0, wo = 0, bo = 0;
+
+    if (c->nset != 0 || c->nnamed != 0)
+        return ltsc_fail(err, errn, "a g2p model cannot be mixed with rewrite rules");
+    if (c->g2p != NULL)
+        return ltsc_fail(err, errn, "g2p header line given twice");
+    if (nf != 6)
+        return ltsc_fail(err, errn, "a g2p line is: g2p, schema, nchunks, d_emb, h1, h2");
+    if (!ltsc_parse_i32(f[1], fn[1], CLARUS_LT_V3_SCHEMA, CLARUS_LT_V3_SCHEMA, &schema) ||
+        !ltsc_parse_i32(f[2], fn[2], 1, CLARUS_LT_V3_CHUNKS_MAX, &nc) ||
+        !ltsc_parse_i32(f[3], fn[3], 1, CLARUS_LT_V3_D_EMB_MAX, &de) ||
+        !ltsc_parse_i32(f[4], fn[4], 1, CLARUS_LT_V3_H_MAX, &h1) ||
+        !ltsc_parse_i32(f[5], fn[5], 1, CLARUS_LT_V3_H_MAX, &h2) || h1 != h2)
+        return ltsc_fail(err, errn, "invalid g2p dimensions");
+
+    g = calloc(1, sizeof *g);
+    if (g == NULL) return CLARUS_E_NOMEM;
+    g->schema  = (uint8_t)schema;
+    g->nchunks = (uint8_t)nc;
+    g->d_emb   = (uint8_t)de;
+    g->h1      = (uint8_t)h1;
+    g->h2      = (uint8_t)h2;
+
+    din = 3u * (uint32_t)de + CLARUS_LT_V3_D_META;
+    dh1 = 2u * (uint32_t)h1;
+    dh2 = 2u * (uint32_t)h2;
+    g->m_rows[0]  = CLARUS_LT_V3_VOCAB_CH; g->m_cols[0]  = (uint32_t)de;
+    g->m_rows[1]  = 3u * (uint32_t)h1;     g->m_cols[1]  = din;
+    g->m_rows[2]  = 3u * (uint32_t)h1;     g->m_cols[2]  = (uint32_t)h1;
+    g->m_rows[3]  = 3u * (uint32_t)h1;     g->m_cols[3]  = din;
+    g->m_rows[4]  = 3u * (uint32_t)h1;     g->m_cols[4]  = (uint32_t)h1;
+    g->m_rows[5]  = 3u * (uint32_t)h2;     g->m_cols[5]  = dh1;
+    g->m_rows[6]  = 3u * (uint32_t)h2;     g->m_cols[6]  = (uint32_t)h2;
+    g->m_rows[7]  = 3u * (uint32_t)h2;     g->m_cols[7]  = dh1;
+    g->m_rows[8]  = 3u * (uint32_t)h2;     g->m_cols[8]  = (uint32_t)h2;
+    g->m_rows[9]  = (uint32_t)nc;          g->m_cols[9]  = dh2;
+    g->m_rows[10] = (uint32_t)nc + 1u;     g->m_cols[10] = (uint32_t)nc;
+    for (unsigned m = 0; m < CLARUS_LT_V3_NMATS; m++) {
+        g->m_soff[m] = (uint32_t)so;
+        g->m_woff[m] = (uint32_t)wo;
+        so += g->m_rows[m];
+        wo += (uint64_t)g->m_rows[m] * (uint64_t)g->m_cols[m];
+    }
+    g->b_len[0] = 3u * (uint32_t)h1;
+    g->b_len[1] = 3u * (uint32_t)h1;
+    g->b_len[2] = 3u * (uint32_t)h2;
+    g->b_len[3] = 3u * (uint32_t)h2;
+    g->b_len[4] = (uint32_t)nc;
+    for (unsigned b = 0; b < CLARUS_LT_V3_NVECS; b++) {
+        g->b_off[b] = (uint32_t)bo;
+        bo += g->b_len[b];
+    }
+    g->n_scales  = (uint32_t)so;
+    g->n_biases  = (uint32_t)bo;
+    g->n_weights = (uint32_t)wo;
+
+    g->scales   = calloc(g->n_scales, sizeof(int16_t));
+    g->biases   = calloc(g->n_biases, sizeof(int16_t));
+    g->weights  = calloc(g->n_weights, 1);
+    g->row_seen = calloc(g->n_scales, 1);
+    if (g->scales == NULL || g->biases == NULL || g->weights == NULL || g->row_seen == NULL) {
+        free(g->scales); free(g->biases); free(g->weights); free(g->row_seen); free(g);
+        return CLARUS_E_NOMEM;
+    }
+    c->g2p = g;
+    return 0;
+}
+
+static int ltsc_line_chunk(clarus_ltsc *c, const uint8_t *const *f, const size_t *fn, size_t nf,
+                           char *err, size_t errn)
+{
+    ltsc_g2p *g = c->g2p;
+    int32_t   id, hp;
+    size_t    slen;
+
+    if (g == NULL) return ltsc_fail(err, errn, "chunk line before g2p header");
+    if (nf != 4) return ltsc_fail(err, errn, "a chunk line is: chunk, id, str, has_prim");
+    if (!ltsc_parse_i32(f[1], fn[1], 0, (int32_t)g->nchunks - 1, &id) ||
+        !ltsc_parse_i32(f[3], fn[3], 0, 1, &hp))
+        return ltsc_fail(err, errn, "invalid chunk id or has_prim");
+    if (g->chunk_seen[id]) return ltsc_fail(err, errn, "duplicate chunk id");
+    if (fn[2] == 1 && f[2][0] == '_') {
+        slen = 0;
+    } else {
+        if (fn[2] == 0 || fn[2] > CLARUS_LT_V3_CHUNK_STR)
+            return ltsc_fail(err, errn, "chunk string must be 1..6 bytes or '_'");
+        for (size_t k = 0; k < fn[2]; k++)
+            if (f[2][k] == 0) return ltsc_fail(err, errn, "chunk string contains NUL");
+        slen = fn[2];
+    }
+    memset(g->chunks[id], 0, CLARUS_LT_V3_CHUNK_REC);
+    g->chunks[id][0] = (uint8_t)slen;
+    g->chunks[id][1] = (uint8_t)hp;
+    if (slen > 0) memcpy(g->chunks[id] + 2u, f[2], slen);
+    g->chunk_seen[id] = 1;
+    return 0;
+}
+
+static int ltsc_line_lmap(clarus_ltsc *c, const uint8_t *const *f, const size_t *fn, size_t nf,
+                          char *err, size_t errn)
+{
+    ltsc_g2p *g = c->g2p;
+    unsigned  ch, cnt = 0;
+    size_t    i = 0, st = 0;
+
+    if (g == NULL) return ltsc_fail(err, errn, "lmap line before g2p header");
+    if (nf != 3) return ltsc_fail(err, errn, "an lmap line is: lmap, letter, comma-separated chunk ids");
+    if (fn[1] != 1 || f[1][0] < 'a' || f[1][0] > 'z')
+        return ltsc_fail(err, errn, "lmap letter must be a..z");
+    ch = (unsigned)(f[1][0] - 'a');
+    if (g->l_seen[ch]) return ltsc_fail(err, errn, "duplicate lmap letter");
+    if (fn[2] == 0) return ltsc_fail(err, errn, "empty lmap list");
+
+    for (i = 0; i <= fn[2]; i++) {
+        int32_t cid;
+
+        if (i < fn[2] && f[2][i] != ',') continue;
+        if (cnt >= CLARUS_LT_V3_LCHUNKS_MAX)
+            return ltsc_fail(err, errn, "too many chunks in lmap");
+        if (!ltsc_parse_i32(f[2] + st, i - st, 0, (int32_t)g->nchunks - 1, &cid))
+            return ltsc_fail(err, errn, "invalid chunk id in lmap");
+        g->l_chunks[ch][cnt++] = (uint8_t)cid;
+        st = i + 1;
+    }
+    g->l_cnt[ch] = (uint8_t)cnt;
+    g->l_seen[ch] = 1;
+    return 0;
+}
+
+static int ltsc_line_qm(clarus_ltsc *c, const uint8_t *const *f, const size_t *fn, size_t nf,
+                        char *err, size_t errn)
+{
+    ltsc_g2p *g = c->g2p;
+    int       mid;
+    int32_t   row, sc;
+    uint32_t  cols, ridx;
+    uint8_t  *dst;
+
+    if (g == NULL) return ltsc_fail(err, errn, "qm line before g2p header");
+    if (nf != 5) return ltsc_fail(err, errn, "a qm line is: qm, matrix, row, scale, hex");
+    mid = ltsc_g2p_mat_id(f[1], fn[1]);
+    if (mid < 0) return ltsc_fail(err, errn, "unknown g2p matrix name");
+    if (!ltsc_parse_i32(f[2], fn[2], 0, (int32_t)g->m_rows[mid] - 1, &row) ||
+        !ltsc_parse_i32(f[3], fn[3], 1, 32767, &sc))
+        return ltsc_fail(err, errn, "invalid qm row or scale");
+    cols = g->m_cols[mid];
+    if (fn[4] != (size_t)cols * 2u) return ltsc_fail(err, errn, "qm hex length does not match matrix columns");
+    ridx = g->m_soff[mid] + (uint32_t)row;
+    if (g->row_seen[ridx]) return ltsc_fail(err, errn, "duplicate qm matrix row");
+
+    dst = g->weights + g->m_woff[mid] + (uint32_t)row * cols;
+    for (uint32_t k = 0; k < cols; k++) {
+        int hi = ltsc_hex(f[4][2u * k]);
+        int lo = ltsc_hex(f[4][2u * k + 1u]);
+
+        if (hi < 0 || lo < 0) return ltsc_fail(err, errn, "invalid hex digit in qm");
+        dst[k] = (uint8_t)(hi * 16 + lo);
+    }
+    g->scales[ridx] = (int16_t)sc;
+    g->row_seen[ridx] = 1;
+    return 0;
+}
+
+static int ltsc_line_qv(clarus_ltsc *c, const uint8_t *const *f, const size_t *fn, size_t nf,
+                        char *err, size_t errn)
+{
+    ltsc_g2p *g = c->g2p;
+    int       vid;
+    uint32_t  len, cnt = 0;
+    size_t    st = 0;
+
+    if (g == NULL) return ltsc_fail(err, errn, "qv line before g2p header");
+    if (nf != 3) return ltsc_fail(err, errn, "a qv line is: qv, vector, comma-separated int16 values");
+    vid = ltsc_g2p_vec_id(f[1], fn[1]);
+    if (vid < 0) return ltsc_fail(err, errn, "unknown g2p bias vector name");
+    if (g->vec_seen[vid]) return ltsc_fail(err, errn, "duplicate qv bias vector");
+    len = g->b_len[vid];
+    if (fn[2] == 0) return ltsc_fail(err, errn, "empty qv bias vector");
+
+    for (size_t i = 0; i <= fn[2]; i++) {
+        int32_t val;
+
+        if (i < fn[2] && f[2][i] != ',') continue;
+        if (cnt >= len) return ltsc_fail(err, errn, "too many entries in qv vector");
+        if (!ltsc_parse_i32(f[2] + st, i - st, -32768, 32767, &val))
+            return ltsc_fail(err, errn, "invalid int16 value in qv vector");
+        g->biases[g->b_off[vid] + cnt++] = (int16_t)val;
+        st = i + 1;
+    }
+    if (cnt != len) return ltsc_fail(err, errn, "too few entries in qv vector");
+    g->vec_seen[vid] = 1;
+    return 0;
+}
+
+static int ltsc_finish_g2p(clarus_ltsc *c, uint8_t **section, size_t *size, char *err, size_t errn)
+{
+    const ltsc_g2p *g = c->g2p;
+    uint32_t        tot_lc = 0, off_vocab, off_scales, off_biases, off_weights;
+    uint64_t        total;
+    uint8_t        *sec, *p;
+
+    for (uint32_t i = 0; i < g->nchunks; i++)
+        if (!g->chunk_seen[i]) return ltsc_fail(err, errn, "incomplete g2p chunk table");
+    for (unsigned ch = 0; ch < 26u; ch++) {
+        if (!g->l_seen[ch]) return ltsc_fail(err, errn, "incomplete g2p lmap table");
+        tot_lc += g->l_cnt[ch];
+    }
+    for (uint32_t i = 0; i < g->n_scales; i++)
+        if (!g->row_seen[i]) return ltsc_fail(err, errn, "incomplete g2p weight matrices");
+    for (unsigned b = 0; b < CLARUS_LT_V3_NVECS; b++)
+        if (!g->vec_seen[b]) return ltsc_fail(err, errn, "incomplete g2p bias vectors");
+
+    off_vocab   = CLARUS_LT_V3_HEADER;
+    off_scales  = off_vocab + (uint32_t)g->nchunks * CLARUS_LT_V3_CHUNK_REC + 26u + tot_lc;
+    if ((off_scales & 1u) != 0) off_scales++;
+    off_biases  = off_scales + g->n_scales * 2u;
+    off_weights = off_biases + g->n_biases * 2u;
+    total       = (uint64_t)off_weights + (uint64_t)g->n_weights;
+    if (total > UINT32_MAX) return ltsc_fail(err, errn, "g2p section exceeds 4 GiB");
+
+    sec = calloc(1, (size_t)total);
+    if (sec == NULL) return CLARUS_E_NOMEM;
+    memcpy(sec, CLARUS_LT_MAGIC, 4);
+    clarus_ld_put32(sec + 4, CLARUS_LT_VERSION_V3);
+    clarus_ld_put32(sec + 8, (uint32_t)total);
+    sec[12] = g->schema;
+    sec[13] = g->nchunks;
+    sec[14] = g->d_emb;
+    sec[15] = g->h1;
+    sec[16] = g->h2;
+    sec[17] = CLARUS_LT_V3_D_META;
+    sec[18] = CLARUS_LT_V3_VOCAB_CH;
+    sec[19] = 0;
+    clarus_ld_put32(sec + 20, 64u);
+    clarus_ld_put32(sec + 24, off_vocab);
+    clarus_ld_put32(sec + 28, off_scales);
+    clarus_ld_put32(sec + 32, off_biases);
+    clarus_ld_put32(sec + 36, off_weights);
+    clarus_ld_put32(sec + 40, g->n_scales);
+    clarus_ld_put32(sec + 44, g->n_biases);
+    clarus_ld_put32(sec + 48, g->n_weights);
+
+    p = sec + off_vocab;
+    for (uint32_t i = 0; i < g->nchunks; i++) {
+        memcpy(p, g->chunks[i], CLARUS_LT_V3_CHUNK_REC);
+        p += CLARUS_LT_V3_CHUNK_REC;
+    }
+    memcpy(p, g->l_cnt, 26u);
+    p += 26u;
+    for (unsigned ch = 0; ch < 26u; ch++) {
+        memcpy(p, g->l_chunks[ch], g->l_cnt[ch]);
+        p += g->l_cnt[ch];
+    }
+    for (uint32_t i = 0; i < g->n_scales; i++)
+        clarus_ld_put16(sec + off_scales + i * 2u, (uint16_t)g->scales[i]);
+    for (uint32_t i = 0; i < g->n_biases; i++)
+        clarus_ld_put16(sec + off_biases + i * 2u, (uint16_t)g->biases[i]);
+    memcpy(sec + off_weights, g->weights, g->n_weights);
+
+    *section = sec;
+    *size = (size_t)total;
+    return 0;
+}
+
 int clarus_ltsc_line(clarus_ltsc *c, const uint8_t *line, size_t n, char *err, size_t errn)
 {
     enum { MAXF = 16 };
@@ -440,6 +777,20 @@ int clarus_ltsc_line(clarus_ltsc *c, const uint8_t *line, size_t n, char *err, s
         nf++;
         start = i + 1;
     }
+
+    if (fn[0] == 3 && memcmp(f[0], "g2p", 3) == 0)
+        return ltsc_line_g2p(c, f, fn, nf, err, errn);
+    if (fn[0] == 5 && memcmp(f[0], "chunk", 5) == 0)
+        return ltsc_line_chunk(c, f, fn, nf, err, errn);
+    if (fn[0] == 4 && memcmp(f[0], "lmap", 4) == 0)
+        return ltsc_line_lmap(c, f, fn, nf, err, errn);
+    if (fn[0] == 2 && memcmp(f[0], "qm", 2) == 0)
+        return ltsc_line_qm(c, f, fn, nf, err, errn);
+    if (fn[0] == 2 && memcmp(f[0], "qv", 2) == 0)
+        return ltsc_line_qv(c, f, fn, nf, err, errn);
+
+    if (c->g2p != NULL)
+        return ltsc_fail(err, errn, "a g2p model cannot be mixed with rewrite rules");
 
     if (fn[0] == 3 && memcmp(f[0], "set", 3) == 0) {
         if (nf != 2) return ltsc_fail(err, errn, "a set line is: set, tab, the set's name");
@@ -495,6 +846,7 @@ int clarus_ltsc_finish(clarus_ltsc *c, uint8_t **section, size_t *size, char *er
     if (c == NULL || section == NULL || size == NULL) return CLARUS_E_ARG;
     *section = NULL;
     *size = 0;
+    if (c->g2p != NULL) return ltsc_finish_g2p(c, section, size, err, errn);
     if (c->nset == 0) return ltsc_fail(err, errn, "no rule set: a rules file begins with a set line");
 
     sets    = CLARUS_LT_HEADER;
@@ -634,6 +986,7 @@ int clarus_ltsc_finish_v2(clarus_ltsc *c, uint8_t **section, size_t *size, char 
     if (c == NULL || section == NULL || size == NULL) return CLARUS_E_ARG;
     *section = NULL;
     *size = 0;
+    if (c->g2p != NULL) return ltsc_finish_g2p(c, section, size, err, errn);
     if (c->nset == 0) return ltsc_fail(err, errn, "no rule set: a rules file begins with a set line");
 
     sets    = CLARUS_LT_HEADER;

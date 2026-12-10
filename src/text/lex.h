@@ -115,4 +115,8 @@ int clarus_lts_rulesets(const clarus_langdata *L);
    none of that name. */
 int clarus_lts_ruleset(const clarus_langdata *L, const char *name);
 
+/* True if the language's "lts" section carries a statistical G2P + word-level stress model (V3)
+   rather than legacy single-letter rewrite rules. */
+bool clarus_lts_is_g2p(const clarus_langdata *L);
+
 #endif /* CLARUS_LEX_H */
