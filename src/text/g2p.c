@@ -441,13 +441,19 @@ static int32_t g2p_qdot(const clarus_lt_view *v, const g2p_layout *lay, unsigned
     unsigned       cols = lay->cols[mat];
     const uint8_t *wptr = v->p + v->g2p_off_weights + lay->w_off[mat] + (uint32_t)row * cols;
     int16_t        sc   = ld_i16(v->p + v->g2p_off_scales + (lay->s_off[mat] + row) * 2u);
-    int64_t        acc  = 0;
+    int32_t        acc  = 0;
+    unsigned       k    = 0;
 
-    for (unsigned k = 0; k < cols; k++) {
-        int8_t w = (int8_t)wptr[k];
-        acc += (int64_t)w * (int64_t)x[k];
+    /* cols <= 2*H_MAX (256), |w| <= 128, |x| <= 32767 -> |acc| <= 1.07e9 < INT32_MAX. */
+    for (; k + 4u <= cols; k += 4u) {
+        acc += (int32_t)(int8_t)wptr[k]      * (int32_t)x[k]
+             + (int32_t)(int8_t)wptr[k + 1u] * (int32_t)x[k + 1u]
+             + (int32_t)(int8_t)wptr[k + 2u] * (int32_t)x[k + 2u]
+             + (int32_t)(int8_t)wptr[k + 3u] * (int32_t)x[k + 3u];
     }
-    return asr64(acc * (int64_t)sc, 14);
+    for (; k < cols; k++)
+        acc += (int32_t)(int8_t)wptr[k] * (int32_t)x[k];
+    return asr64((int64_t)acc * (int64_t)sc, 14);
 }
 
 static int g2p_gru_dir(const clarus_lt_view *v, const g2p_layout *lay,
