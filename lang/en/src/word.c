@@ -46,6 +46,45 @@ static bool app(en_wp *w, const char *ph, const uint8_t *st, bool part)
         w->st[w->n] = en_is_nucleus((uint8_t)ph[i]) ? (st != NULL ? st[i] : 0) : EN_W_CONS;
         w->syl[w->n] = 0;
         w->part[w->n] = (uint8_t)(part && i == 0);
+        w->join[w->n] = 0;
+        w->n++;
+    }
+    return true;
+}
+
+/* Append phoneme string `s` containing optional inline stress digits '0'..'2' before each nucleus. */
+static bool app_marked(en_wp *w, const char *s, bool part, bool promote2)
+{
+    int d = 0;
+    bool first = true, had_digit = false;
+    uint8_t prev_nuc = 0;
+
+    for (const char *p = s; *p != 0; p++) {
+        uint8_t c = (uint8_t)*p;
+
+        if (c >= '0' && c <= '2') {
+            d = c - '0';
+            had_digit = true;
+            continue;
+        }
+        if (w->n >= EN_W_MAX) return false;
+        w->ph[w->n] = c;
+        w->syl[w->n] = 0;
+        w->part[w->n] = (uint8_t)(part && first);
+        w->join[w->n] = 0;
+        if (en_is_nucleus(c)) {
+            if (!had_digit && c == 'x' && prev_nuc != 0 && strchr("IEUYW", prev_nuc) != NULL)
+                w->join[w->n] = 1;
+            if (promote2 && d == 2) d = 1;
+            w->st[w->n] = (uint8_t)d;
+            d = 0;
+            had_digit = false;
+            prev_nuc = c;
+        } else {
+            w->st[w->n] = EN_W_CONS;
+            prev_nuc = 0;
+        }
+        first = false;
         w->n++;
     }
     return true;
@@ -62,9 +101,27 @@ static bool app_wp(en_wp *w, const en_wp *x, bool part, bool demote)
         w->st[w->n] = st;
         w->syl[w->n] = 0;
         w->part[w->n] = (uint8_t)(i == 0 ? part : x->part[i]);
+        w->join[w->n] = x->join[i];
         w->n++;
     }
     return true;
+}
+
+static int wp_nsyl(const en_wp *w)
+{
+    int n = 0;
+
+    for (int i = 0; i < w->n; i++)
+        if (en_is_nucleus(w->ph[i]) && !w->join[i]) n++;
+    return n;
+}
+
+static bool wp_first_primary(const en_wp *w)
+{
+    for (int i = 0; i < w->n; i++)
+        if (en_is_nucleus(w->ph[i]))
+            return w->st[i] == 1;
+    return false;
 }
 
 static uint8_t last_ph(const en_wp *w) { return w->n > 0 ? w->ph[w->n - 1] : 0; }
@@ -198,8 +255,20 @@ static const ending endings[] = {
     { "s", "", NULL, 1, false, false },
 };
 
-static int stem_word(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w,
-                     int depth, bool compound_ok);
+enum { MORPH_MAX_DEPTH = 3 };
+
+static int stem_word(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+                     en_wp *w, int depth, bool derived_ok);
+static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_wp *w);
+
+static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_t n, const en_wp *w)
+{
+    en_wp sp;
+
+    if (n == 0 || n > 8 || by_letters(L, k, n, &sp) != 1)
+        return false;
+    return w->n == sp.n && memcmp(w->ph, sp.ph, (size_t)w->n) == 0;
+}
 
 static bool apply_ending_kind(en_wp *w, const ending *x, const uint8_t *k, size_t n)
 {
@@ -224,8 +293,8 @@ static bool apply_ending_kind(en_wp *w, const ending *x, const uint8_t *k, size_
 
 /* The stems a word may have under an ending of `ns` letters: as written; with the e the ending
    took away; with a doubled consonant single; with y where the ending has i. */
-static int try_stems(const clarus_langdata *L, const uint8_t *k, size_t n, size_t ns, unsigned off,
-                     en_wp *w, int depth, bool compound_ok)
+static int try_stems(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, size_t ns,
+                     unsigned off, en_wp *w, int depth, bool compound_ok)
 {
     uint8_t s[KEY_MAX + 2];
     size_t m = n - ns;
@@ -243,32 +312,32 @@ static int try_stems(const clarus_langdata *L, const uint8_t *k, size_t n, size_
                           strchr("aeiou", s[m - 2]) != NULL && (m < 3 || strchr("aeiouy", s[m - 3]) == NULL));
 
         if (skip_vce) {
-            if ((rc = stem_word(L, s, m, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
         } else if (vce_first) {
             s[m] = 'e';
-            if ((rc = stem_word(L, s, m + 1, off, w, depth, compound_ok)) != 0) return rc;
-            if ((rc = stem_word(L, s, m, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m + 1, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
         } else {
-            if ((rc = stem_word(L, s, m, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
             s[m] = 'e';
-            if ((rc = stem_word(L, s, m + 1, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m + 1, off, w, depth, compound_ok)) != 0) return rc;
         }
         if (m >= 3 && s[m - 1] == s[m - 2] && strchr("aeiou", s[m - 1]) == NULL &&
-            (rc = stem_word(L, s, m - 1, off, w, depth, compound_ok)) != 0) return rc;
+            (rc = stem_word(L, dia, s, m - 1, off, w, depth, compound_ok)) != 0) return rc;
         if (m >= 3 && s[m - 2] == 'c' && s[m - 1] == 'k' &&
-            (rc = stem_word(L, s, m - 1, off, w, depth, compound_ok)) != 0) return rc;
+            (rc = stem_word(L, dia, s, m - 1, off, w, depth, compound_ok)) != 0) return rc;
     } else {
-        if ((rc = stem_word(L, s, m, off, w, depth, compound_ok)) != 0) return rc;
+        if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
     }
     if (s[m - 1] == 'i') {
         s[m - 1] = 'y';
-        if ((rc = stem_word(L, s, m, off, w, depth, compound_ok)) != 0) return rc;
+        if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
     }
     return 0;
 }
 
-static int by_ending(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w,
-                     int depth, bool compound_ok)
+static int by_ending(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+                     en_wp *w, int depth, bool compound_ok)
 {
     for (size_t e = 0; e < sizeof endings / sizeof endings[0]; e++) {
         const ending *x = &endings[e];
@@ -295,7 +364,7 @@ static int by_ending(const clarus_langdata *L, const uint8_t *k, size_t n, unsig
                 return app(w, "Xst", NULL, false) ? 1 : 0;
             }
         }
-        rc = try_stems(L, k, n, ns, off, w, depth, compound_ok);
+        rc = try_stems(L, dia, k, n, ns, off, w, depth, compound_ok);
         if (rc < 0) return rc;
         if (rc == 0 && ns == 7 && memcmp(x->spelt, "ization", 7) == 0 && m + 3 <= KEY_MAX) {
             uint8_t iz[KEY_MAX + 1];
@@ -329,52 +398,137 @@ static int by_ending(const clarus_langdata *L, const uint8_t *k, size_t n, unsig
     return 0;
 }
 
-typedef struct prefix { const char *spelt, *sound; const uint8_t *stress; } prefix;
+enum { PRE_PLAIN = 0, PRE_COMB = 1, PRE_COUNTER = 2 };
 
-static const uint8_t st2[5] = { 2, 2, 2, 2, 2 }, st20[5] = { 2, 0, 0, 0, 0 }, st020[5] = { 0, 2, 0, 0, 0 };
+typedef struct prefix {
+    const char *spelt;
+    const char *sound;      /* inline-stressed phonemes for US (and GB unless gb != NULL) */
+    const char *gb;         /* optional GB override (rules_gb already maps 0R -> 0x)      */
+    uint8_t     min_stem;   /* minimum stem length to prevent false short-root splits     */
+    uint8_t     mode;       /* PRE_PLAIN: always 2+1; PRE_COMB: 1+2 on 1-syl head; PRE_COUNTER */
+} prefix;
 
-/* Common prefixes of English, each with its full vowel and secondary stress. */
+/* Productive English prefixes and neoclassical combining forms, longest-first where one starts
+   another. Combining forms keep secondary stress before polysyllabic heads and take primary stress
+   before monosyllabic heads (e.g. cybersecurity vs microbot/telehealth). */
 static const prefix prefixes[] = {
-    { "pseudo", "suto", st020 },
-    { "under", "HndR", st20 }, { "trans", "trAnz", st2 }, { "super", "supR", st020 },
-    { "inter", "IntR", st20 }, { "multi", "mHlti", st020 }, { "ultra", "Hltrx", st20 },
-    { "hyper", "hYpR", st020 }, { "over", "ovR", st20 }, { "anti", "Anti", st20 },
-    { "semi", "sEmi", st020 }, { "auto", "cto", st20 }, { "non", "nan", st2 },
-    { "dis", "dIs", st2 }, { "mis", "mIs", st2 }, { "pre", "pri", st2 },
-    { "out", "Wt", st2 }, { "sub", "sHb", st2 }, { "un", "Hn", st2 },
-    { "re", "ri", st2 }, { "de", "di", st2 }, { "co", "ko", st2 },
-    { "up", "Hp", st2 },
+    { "electro", "0X2lEk0tro", NULL,       3, PRE_COMB },
+    { "counter", "2kWn0tR",    NULL,       3, PRE_COUNTER },
+    { "pseudo",  "2su0do",     NULL,       3, PRE_PLAIN },
+    { "thermo",  "2TR0mo",     NULL,       3, PRE_COMB },
+    { "crypto",  "2krIp0to",   NULL,       3, PRE_COMB },
+    { "techno",  "2tEk0no",    NULL,       3, PRE_COMB },
+    { "under",   "2Hn0dR",     NULL,       3, PRE_PLAIN },
+    { "trans",   "2trAnz",     NULL,       3, PRE_PLAIN },
+    { "super",   "2su0pR",     NULL,       3, PRE_PLAIN },
+    { "inter",   "2In0tR",     NULL,       3, PRE_PLAIN },
+    { "multi",   "2mHl0ti",    NULL,       3, PRE_PLAIN },
+    { "ultra",   "2Hl0trx",    NULL,       3, PRE_PLAIN },
+    { "hyper",   "2hY0pR",     NULL,       3, PRE_PLAIN },
+    { "cyber",   "2sY0bR",     NULL,       3, PRE_COMB },
+    { "micro",   "2mY0kro",    NULL,       3, PRE_COMB },
+    { "macro",   "2mA0kro",    NULL,       3, PRE_COMB },
+    { "photo",   "2fo0to",     NULL,       3, PRE_COMB },
+    { "neuro",   "2nU0ro",     "2nyUx0ro", 3, PRE_COMB },
+    { "astro",   "2A0stro",    NULL,       3, PRE_COMB },
+    { "hydro",   "2hY0dro",    NULL,       3, PRE_COMB },
+    { "extra",   "2Ek0strx",   NULL,       3, PRE_PLAIN },
+    { "intra",   "2In0trx",    NULL,       3, PRE_PLAIN },
+    { "infra",   "2In0frx",    NULL,       3, PRE_PLAIN },
+    { "proto",   "2pro0to",    NULL,       3, PRE_COMB },
+    { "retro",   "2rE0tro",    NULL,       3, PRE_COMB },
+    { "socio",   "2so0si0o",   NULL,       3, PRE_COMB },
+    { "cross",   "2krcs",      "2kr@s",    3, PRE_COMB },
+    { "over",    "2o0vR",      NULL,       3, PRE_PLAIN },
+    { "anti",    "2An0ti",     NULL,       3, PRE_PLAIN },
+    { "semi",    "2sE0mi",     NULL,       3, PRE_PLAIN },
+    { "auto",    "2c0to",      NULL,       3, PRE_PLAIN },
+    { "mono",    "2ma0no",     "2m@0no",   3, PRE_COMB },
+    { "poly",    "2pa0li",     "2p@0li",   3, PRE_COMB },
+    { "tele",    "2tE0lx",     NULL,       3, PRE_COMB },
+    { "aero",    "2E0ro",      "2Ex0ro",   3, PRE_COMB },
+    { "meta",    "2mE0tx",     NULL,       4, PRE_COMB },
+    { "mega",    "2mE0gx",     NULL,       3, PRE_COMB },
+    { "giga",    "2gI0gx",     NULL,       3, PRE_COMB },
+    { "tera",    "2tE0rx",     NULL,       3, PRE_COMB },
+    { "mini",    "2mI0ni",     NULL,       3, PRE_COMB },
+    { "omni",    "2am0ni",     "2@m0ni",   4, PRE_COMB },
+    { "para",    "2pE0rx",     "2pA0rx",   4, PRE_COMB },
+    { "peri",    "2pE0ri",     NULL,       4, PRE_COMB },
+    { "post",    "2post",      NULL,       3, PRE_COMB },
+    { "self",    "2sElf",      NULL,       3, PRE_COMB },
+    { "fore",    "2fcr",       "2fc",      4, PRE_PLAIN },
+    { "non",     "2nan",       "2n@n",     3, PRE_PLAIN },
+    { "dis",     "2dIs",       NULL,       3, PRE_PLAIN },
+    { "mis",     "2mIs",       NULL,       3, PRE_PLAIN },
+    { "pre",     "2pri",       NULL,       3, PRE_PLAIN },
+    { "out",     "2Wt",        NULL,       3, PRE_PLAIN },
+    { "sub",     "2sHb",       NULL,       3, PRE_PLAIN },
+    { "bio",     "2bY0o",      NULL,       3, PRE_COMB },
+    { "geo",     "2Ji0o",      NULL,       4, PRE_COMB },
+    { "eco",     "2i0ko",      NULL,       4, PRE_COMB },
+    { "neo",     "2ni0o",      NULL,       4, PRE_COMB },
+    { "tri",     "2trY",       NULL,       4, PRE_COMB },
+    { "uni",     "2yu0ni",     NULL,       4, PRE_COMB },
+    { "mid",     "2mId",       NULL,       4, PRE_COMB },
+    { "mal",     "2mAl",       NULL,       4, PRE_COMB },
+    { "pro",     "2pro",       NULL,       4, PRE_PLAIN },
+    { "un",      "2Hn",        NULL,       3, PRE_PLAIN },
+    { "re",      "2ri",        NULL,       3, PRE_PLAIN },
+    { "de",      "2di",        NULL,       3, PRE_PLAIN },
+    { "co",      "2ko",        NULL,       3, PRE_PLAIN },
+    { "up",      "2Hp",        NULL,       3, PRE_PLAIN },
+    { "ex",      "2Eks",       NULL,       4, PRE_PLAIN },
 };
 
-static int by_prefix(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w,
-                     int depth)
+/* Reduce an inner Latinate in-/im-/en-/em- syllable on a prefixed stem before its primary stress
+   (e.g. counter+intuitive -> .2kWn.0tR.0Xn.1tu..., matching standalone EN_CV_PREFIX_RED). */
+static void reduce_inner_prefix(en_wp *t, const uint8_t *s, size_t sn)
 {
+    int a = -1, b = -1;
+
+    if (sn < 4 || !((s[0] == 'i' || s[0] == 'e') && (s[1] == 'n' || s[1] == 'm')) ||
+        strchr("aeiouy'", s[2]) != NULL)
+        return;
+    for (int i = 0; i < t->n; i++)
+        if (en_is_nucleus(t->ph[i])) {
+            if (a < 0) a = i;
+            else { b = i; break; }
+        }
+    if (a >= 0 && b >= 0 && t->st[a] != 1 && strchr("IE", t->ph[a]) != NULL && t->st[b] == 1 && !t->part[a]) {
+        t->ph[a] = 'X';
+        t->st[a] = 0;
+    }
+}
+
+static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+                     en_wp *w, int depth)
+{
+    if (memchr(k, '\'', n) != NULL)
+        return 0;
     for (size_t p = 0; p < sizeof prefixes / sizeof prefixes[0]; p++) {
         size_t np = strlen(prefixes[p].spelt);
+        const char *snd = (dia == EN_GB && prefixes[p].gb != NULL) ? prefixes[p].gb : prefixes[p].sound;
         en_wp t;
+        bool pre_prim;
         int rc;
 
-        if (n < np + 3 || memcmp(k, prefixes[p].spelt, np) != 0) continue;
-        rc = stem_word(L, k + np, n - np, off, &t, depth + 1, true);
+        if (n < np + prefixes[p].min_stem || memcmp(k, prefixes[p].spelt, np) != 0) continue;
+        /* Short 2-letter prefixes (un-, re-, de-, co-, up-, ex-) require a non-compound stem
+           unless the stem is long enough not to over-segment (prevents co+pace+tic). */
+        rc = stem_word(L, dia, k + np, n - np, off, &t, depth + 1, np >= 3 || n - np >= 8);
         if (rc < 0) return rc;
-        if (rc == 0) continue;
+        if (rc == 0 || is_spelled_reading(L, k + np, n - np, &t)) continue;
+        if (dia == EN_US && !(off & EN_CV_PREFIX_RED))
+            reduce_inner_prefix(&t, k + np, n - np);
+        pre_prim = (prefixes[p].mode == PRE_COMB && wp_nsyl(&t) == 1) ||
+                   (prefixes[p].mode == PRE_COUNTER && wp_first_primary(&t));
         memset(w, 0, sizeof *w);
-        if (!app(w, prefixes[p].sound, prefixes[p].stress, false) || !app_wp(w, &t, true, false))
+        if (!app_marked(w, snd, false, pre_prim) || !app_wp(w, &t, true, pre_prim))
             return 0;
         return 1;
     }
     return 0;
-}
-
-static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_wp *w);
-
-static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_t n, const en_wp *w)
-{
-    en_wp sp;
-
-    if (n == 0 || by_letters(L, k, n, &sp) != 1)
-        return false;
-    return w->n == sp.n && memcmp(w->ph, sp.ph, (size_t)w->n) == 0;
 }
 
 /* Productive 3-letter closed-compound roots (avoids fragment splits like bro+gue or cor+relational). */
@@ -478,16 +632,19 @@ static int by_compound(const clarus_langdata *L, const uint8_t *k, size_t n, uns
     return 0;
 }
 
-static int stem_word(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w,
-                     int depth, bool derived_ok)
+static int stem_word(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+                     en_wp *w, int depth, bool derived_ok)
 {
     int rc = lex_word(L, k, n, off, w);
 
-    if (rc != 0 || depth >= 1) return rc;
-    if ((rc = by_ending(L, k, n, off, w, depth + 1, false)) != 0) return rc;
+    if (rc != 0 || depth >= MORPH_MAX_DEPTH) return rc;
+    if ((rc = by_ending(L, dia, k, n, off, w, depth + 1, false)) != 0) return rc;
     if (!derived_ok) return 0;
-    if ((rc = by_prefix(L, k, n, off, w, depth)) != 0) return rc;
-    return by_compound(L, k, n, off, w);
+    if ((rc = by_prefix(L, dia, k, n, off, w, depth)) != 0) return rc;
+    if ((rc = by_compound(L, k, n, off, w)) != 0) return rc;
+    if (depth + 1 < MORPH_MAX_DEPTH)
+        return by_ending(L, dia, k, n, off, w, depth + 1, true);
+    return 0;
 }
 
 /* ---- letter-to-sound ---------------------------------------------------------------------------- */
@@ -758,10 +915,10 @@ int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letter
             src = EN_WS_LEXICON;
         else if (m == 6 && memcmp(k, "'cause", 6) == 0 && en_wp_parse(&w, (const uint8_t *)".0kxz", 5) == 0)
             src = EN_WS_LEXICON;
-        else if ((rc = by_ending(L, k, m, off, &w, 0, false)) != 0) src = EN_WS_ENDING;
-        else if ((rc = by_prefix(L, k, m, off, &w, 0)) != 0) src = EN_WS_PREFIX;
+        else if ((rc = by_ending(L, dia, k, m, off, &w, 0, false)) != 0) src = EN_WS_ENDING;
+        else if ((rc = by_prefix(L, dia, k, m, off, &w, 0)) != 0) src = EN_WS_PREFIX;
         else if ((rc = by_compound(L, k, m, off, &w)) != 0) src = EN_WS_COMPOUND;
-        else if ((rc = by_ending(L, k, m, off, &w, 0, true)) != 0) src = EN_WS_ENDING;
+        else if ((rc = by_ending(L, dia, k, m, off, &w, 0, true)) != 0) src = EN_WS_ENDING;
         if (rc < 0) return rc;
     }
     if (src == EN_WS_NONE) {
