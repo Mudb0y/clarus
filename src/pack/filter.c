@@ -2,13 +2,42 @@
  * pack/filter.c -- invertible pre-LZMA1 section decoders for bundled embedded language packs.
  *
  * Contract: pack/filter.h. Reconstructs the exact uncompressed section pool byte-for-byte from a
- * CF01 filtered stream. Every read, write, allocation, and tree jump is bounds-checked.
+ * CF01 filtered stream (RAW, CLM2, TABLE_V2, LEX_V2). Every read, write, allocation, and loop
+ * bound is checked; Layer 1 only (depends solely on base and pack headers).
  */
 #include <stdlib.h>
 #include <string.h>
 
 #include "pack/clm_int.h"
 #include "pack/filter.h"
+#include "pack/schema.h"
+
+/* Sub-codecs inside CLARUS_PK_CODEC_TABLE_V2 (must match tools/datac/dc_filter.c). */
+enum {
+    TCOL_RAW              = 0,
+    TCOL_BLOCKED_PLAIN    = 1,
+    TCOL_BLOCKED_FC       = 2,
+    TCOL_FIXED_B64_DELTA  = 3,
+    TCOL_DICT_COMPACT     = 4,
+    TCOL_BLOCKED_SEMIPIPE = 5
+};
+
+/* Per-field modes inside TCOL_BLOCKED_SEMIPIPE. */
+enum {
+    FMODE_STR_NUL   = 0,
+    FMODE_S16_LE    = 1,
+    FMODE_COPY_PREV = 2,
+    FMODE_STR_FC    = 3,
+    FMODE_S16_SPLIT = 4
+};
+
+static const char fl_b64[65] =
+    "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/";
+
+static uint16_t fl_rd16(const uint8_t *p)
+{
+    return (uint16_t)((uint32_t)p[0] | ((uint32_t)p[1] << 8));
+}
 
 static uint32_t fl_rd32(const uint8_t *p)
 {
@@ -75,6 +104,29 @@ static size_t fl_wr_uleb(uint8_t *dst, uint32_t v)
     return n;
 }
 
+static size_t fl_fmt_i16(int16_t v, uint8_t out[8])
+{
+    uint8_t rev[8];
+    uint32_t u;
+    size_t n = 0, k = 0;
+
+    if (v < 0) {
+        out[n++] = '-';
+        u = (uint32_t)(-(int32_t)v);
+    } else {
+        u = (uint32_t)v;
+    }
+    do {
+        rev[k++] = (uint8_t)('0' + (u % 10u));
+        u /= 10u;
+    } while (u > 0);
+    while (k > 0)
+        out[n++] = rev[--k];
+    return n;
+}
+
+/* ---- CLM2 decoder ---------------------------------------------------------------------------- */
+
 static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t n_int,
                                const uint8_t *op_p, uint32_t len_op,
                                const uint8_t *in_p, uint32_t len_in,
@@ -113,7 +165,6 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
         goto done;
     }
 
-    /* Pass 1: validate all 6 streams and record each node's pre-jump byte length. */
     for (uint32_t k = 0; k < n_nodes; k++) {
         bool is_leaf = ((bits_p[k >> 3] >> (7u - (k & 7u))) & 1u) != 0;
 
@@ -193,7 +244,6 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
         goto done;
     }
 
-    /* Pass 2: reverse pre-order stack computes every internal node's exact yes-subtree jump. */
     ji = n_int;
     for (uint32_t k = n_nodes; k-- > 0;) {
         if ((nlen[k] & 0x80u) != 0) {
@@ -237,7 +287,6 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
         }
     }
 
-    /* Pass 3: emit exact CLM format-2 bytecode into out[0..out_len). */
     opos = ipos = lpos = epos = fpos = 0;
     ji = 0;
     for (uint32_t k = 0; k < n_nodes; k++) {
@@ -335,7 +384,6 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
             return rc;
     }
 
-    /* CLM_T_SET: uleb128 nbits[nset], uleb128 nloose[nset]; bits offsets are cumulative word sums. */
     if (tn[CLM_T_SET] > 0) {
         uint8_t *sp = dst + toff[CLM_T_SET];
         uint64_t wacc = 0;
@@ -349,7 +397,7 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
         }
         for (uint32_t i = 0; i < tn[CLM_T_SET]; i++) {
             uint32_t nl = 0;
-            uint32_t nb = (uint32_t)sp[(size_t)i * 8u] | ((uint32_t)sp[(size_t)i * 8u + 1u] << 8);
+            uint32_t nb = fl_rd16(sp + (size_t)i * 8u);
 
             if (!fl_rd_uleb(src, enc_len, &pos, &nl) || nl > 65535u)
                 return CLARUS_E_DATA;
@@ -363,7 +411,6 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
             return CLARUS_E_DATA;
     }
 
-    /* CLM_T_RECOFF: monotonic uleb128 deltas. */
     if (tn[CLM_T_RECOFF] > 0) {
         uint8_t *rp = dst + toff[CLM_T_RECOFF];
         uint64_t acc = 0;
@@ -380,7 +427,6 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
         }
     }
 
-    /* CLM_T_RECVAL: byte-split int16_t (all low bytes then all high bytes). */
     if (tn[CLM_T_RECVAL] > 0) {
         uint32_t nrv = tn[CLM_T_RECVAL];
         const uint8_t *lo, *hi;
@@ -397,7 +443,6 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
         }
     }
 
-    /* Remaining tables verbatim. */
     for (int t = 0; t < CLM_T_N; t++) {
         if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL)
             continue;
@@ -411,6 +456,668 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
 
     return pos == enc_len ? CLARUS_OK : CLARUS_E_DATA;
 }
+
+/* ---- TABLE_V2 decoder ------------------------------------------------------------------------ */
+
+static bool grow_buf(uint8_t **buf, size_t *cap, size_t need)
+{
+    size_t ncap;
+    uint8_t *nb;
+
+    if (need <= *cap)
+        return true;
+    ncap = *cap > 0 ? *cap * 2u : 256u;
+    while (ncap < need) {
+        if (ncap > SIZE_MAX / 2u)
+            return false;
+        ncap *= 2u;
+    }
+    nb = realloc(*buf, ncap);
+    if (nb == NULL)
+        return false;
+    *buf = nb;
+    *cap = ncap;
+    return true;
+}
+
+static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *pos,
+                                   uint32_t nrow, const clarus_pk_col *cd,
+                                   uint8_t *dst, size_t raw_len)
+{
+    uint32_t shift = cd->param, bsize;
+    uint64_t nblocks;
+    uint8_t K, fmode[16];
+    uint32_t nent;
+    const uint8_t *row_cnt;
+    const uint8_t *fp[16], *fend[16];
+    uint8_t *fprev[16];
+    size_t fprev_cap[16], fprev_len[16];
+    uint8_t *rowbuf = NULL;
+    size_t rowbuf_cap = 0;
+    uint32_t out_pos = 0;
+    uint64_t sum_ent = 0;
+    int rc = CLARUS_OK;
+
+    if (shift > 6u)
+        return CLARUS_E_DATA;
+    bsize = 1u << shift;
+    nblocks = ((uint64_t)nrow + bsize - 1u) >> shift;
+    if (cd->index_off > raw_len || nblocks * 4u > raw_len - cd->index_off ||
+        cd->data_off > raw_len || cd->pool_off > raw_len - cd->data_off)
+        return CLARUS_E_DATA;
+
+    if (enc_len - *pos < 5u)
+        return CLARUS_E_DATA;
+    K = src[(*pos)++];
+    nent = fl_rd32(src + *pos);
+    *pos += 4u;
+    if (K < 2u || K > 16u || enc_len - *pos < (uint64_t)nrow + K)
+        return CLARUS_E_DATA;
+    row_cnt = src + *pos;
+    *pos += nrow;
+    memcpy(fmode, src + *pos, K);
+    *pos += K;
+
+    for (uint32_t r = 0; r < nrow; r++) {
+        if (row_cnt[r] == 0)
+            return CLARUS_E_DATA;
+        sum_ent += row_cnt[r];
+    }
+    if (sum_ent != nent)
+        return CLARUS_E_DATA;
+
+    memset(fprev, 0, sizeof fprev);
+    memset(fprev_cap, 0, sizeof fprev_cap);
+    memset(fprev_len, 0, sizeof fprev_len);
+
+    for (uint8_t f = 0; f < K; f++) {
+        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) {
+            uint32_t flen;
+
+            if (enc_len - *pos < 4u)
+                return CLARUS_E_DATA;
+            flen = fl_rd32(src + *pos);
+            *pos += 4u;
+            if (flen > enc_len - *pos)
+                return CLARUS_E_DATA;
+            fp[f] = src + *pos;
+            fend[f] = fp[f] + flen;
+            *pos += flen;
+        } else if (fmode[f] == FMODE_S16_LE || fmode[f] == FMODE_S16_SPLIT) {
+            uint64_t need = (uint64_t)nent * 2u;
+
+            if (need > enc_len - *pos)
+                return CLARUS_E_DATA;
+            fp[f] = src + *pos;
+            fend[f] = fp[f] + (size_t)need;
+            *pos += (size_t)need;
+        } else if (fmode[f] == FMODE_COPY_PREV) {
+            if (f == 0)
+                return CLARUS_E_DATA;
+            fp[f] = fend[f] = NULL;
+        } else {
+            return CLARUS_E_DATA;
+        }
+    }
+
+    {
+        const uint8_t *cur_p[16];
+        size_t cur_n[16];
+        uint8_t numbuf[16][8];
+        uint32_t eidx = 0;
+
+        for (uint32_t r = 0; r < nrow; r++) {
+            size_t rlen = 0;
+            uint32_t ulen;
+
+            if ((r & (bsize - 1u)) == 0)
+                fl_wr32(dst + cd->index_off + (size_t)(r >> shift) * 4u, out_pos);
+            for (uint32_t e = 0; e < row_cnt[r]; e++, eidx++) {
+                if (e > 0) {
+                    if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + 1u)) {
+                        rc = CLARUS_E_NOMEM;
+                        goto done;
+                    }
+                    rowbuf[rlen++] = ';';
+                }
+                for (uint8_t f = 0; f < K; f++) {
+                    const uint8_t *sp = NULL;
+                    size_t sn = 0;
+
+                    if (f > 0) {
+                        if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + 1u)) {
+                            rc = CLARUS_E_NOMEM;
+                            goto done;
+                        }
+                        rowbuf[rlen++] = '|';
+                    }
+                    if (fmode[f] == FMODE_STR_NUL) {
+                        const uint8_t *z = memchr(fp[f], 0, (size_t)(fend[f] - fp[f]));
+
+                        if (z == NULL) {
+                            rc = CLARUS_E_DATA;
+                            goto done;
+                        }
+                        sp = fp[f];
+                        sn = (size_t)(z - fp[f]);
+                        fp[f] = z + 1;
+                    } else if (fmode[f] == FMODE_STR_FC) {
+                        uint8_t lcp;
+                        const uint8_t *z;
+                        size_t sfx;
+
+                        if (fp[f] >= fend[f]) {
+                            rc = CLARUS_E_DATA;
+                            goto done;
+                        }
+                        lcp = *fp[f]++;
+                        if (lcp > fprev_len[f]) {
+                            rc = CLARUS_E_DATA;
+                            goto done;
+                        }
+                        z = memchr(fp[f], 0, (size_t)(fend[f] - fp[f]));
+                        if (z == NULL) {
+                            rc = CLARUS_E_DATA;
+                            goto done;
+                        }
+                        sfx = (size_t)(z - fp[f]);
+                        if (!grow_buf(&fprev[f], &fprev_cap[f], (size_t)lcp + sfx + 1u)) {
+                            rc = CLARUS_E_NOMEM;
+                            goto done;
+                        }
+                        if (sfx > 0)
+                            memcpy(fprev[f] + lcp, fp[f], sfx);
+                        fprev_len[f] = (size_t)lcp + sfx;
+                        fp[f] = z + 1;
+                        sp = fprev[f];
+                        sn = fprev_len[f];
+                    } else if (fmode[f] == FMODE_S16_LE) {
+                        int16_t v = (int16_t)fl_rd16(fp[f] + (size_t)eidx * 2u);
+
+                        sn = fl_fmt_i16(v, numbuf[f]);
+                        sp = numbuf[f];
+                    } else if (fmode[f] == FMODE_S16_SPLIT) {
+                        int16_t v = (int16_t)((uint16_t)fp[f][eidx] |
+                                              ((uint16_t)fp[f][nent + eidx] << 8));
+
+                        sn = fl_fmt_i16(v, numbuf[f]);
+                        sp = numbuf[f];
+                    } else {
+                        sp = cur_p[f - 1u];
+                        sn = cur_n[f - 1u];
+                    }
+                    cur_p[f] = sp;
+                    cur_n[f] = sn;
+                    if (sn > 0) {
+                        if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + sn)) {
+                            rc = CLARUS_E_NOMEM;
+                            goto done;
+                        }
+                        memcpy(rowbuf + rlen, sp, sn);
+                        rlen += sn;
+                    }
+                }
+            }
+            if (rlen > UINT32_MAX) {
+                rc = CLARUS_E_DATA;
+                goto done;
+            }
+            ulen = fl_uleb_len((uint32_t)rlen);
+            if ((uint64_t)ulen + rlen > cd->pool_off - out_pos) {
+                rc = CLARUS_E_DATA;
+                goto done;
+            }
+            out_pos += (uint32_t)fl_wr_uleb(dst + cd->data_off + out_pos, (uint32_t)rlen);
+            if (rlen > 0) {
+                memcpy(dst + cd->data_off + out_pos, rowbuf, rlen);
+                out_pos += (uint32_t)rlen;
+            }
+        }
+    }
+
+    if (out_pos != cd->pool_off) {
+        rc = CLARUS_E_DATA;
+        goto done;
+    }
+    for (uint8_t f = 0; f < K; f++)
+        if ((fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) && fp[f] != fend[f]) {
+            rc = CLARUS_E_DATA;
+            goto done;
+        }
+
+done:
+    free(rowbuf);
+    for (uint8_t f = 0; f < K; f++)
+        free(fprev[f]);
+    return rc;
+}
+
+static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+{
+    uint32_t nrow, ncol, cells, pool;
+    size_t hdr_sz, pos;
+    const uint8_t *cmodes;
+
+    if (raw_len < sizeof(clarus_pk_table) || enc_len < sizeof(clarus_pk_table))
+        return CLARUS_E_DATA;
+    nrow  = fl_rd32(src + 0u);
+    ncol  = fl_rd32(src + 4u);
+    cells = fl_rd32(src + 8u);
+    pool  = fl_rd32(src + 12u);
+    if (cells != CLARUS_PK_TABLE_V2 || pool != sizeof(clarus_pk_table) || ncol == 0)
+        return CLARUS_E_DATA;
+    if ((uint64_t)ncol * sizeof(clarus_pk_col) > raw_len - pool)
+        return CLARUS_E_DATA;
+    hdr_sz = pool + (size_t)ncol * sizeof(clarus_pk_col);
+    if (hdr_sz + ncol > enc_len)
+        return CLARUS_E_DATA;
+
+    memset(dst, 0, raw_len);
+    memcpy(dst, src, hdr_sz);
+    cmodes = src + hdr_sz;
+    pos = hdr_sz + ncol;
+
+    for (uint32_t c = 0; c < ncol; c++) {
+        const uint8_t *cp = src + pool + (size_t)c * sizeof(clarus_pk_col);
+        clarus_pk_col cd;
+        uint8_t cm = cmodes[c];
+
+        cd.mode      = cp[0];
+        cd.param     = cp[1];
+        cd.nuniq     = fl_rd16(cp + 2u);
+        cd.index_off = fl_rd32(cp + 4u);
+        cd.data_off  = fl_rd32(cp + 8u);
+        cd.pool_off  = fl_rd32(cp + 12u);
+
+        if (cm == TCOL_RAW) {
+            if (cd.mode == CLARUS_PK_COL_FIXED) {
+                uint64_t tot = (uint64_t)nrow * cd.nuniq;
+
+                if (cd.data_off > raw_len || tot > raw_len - cd.data_off || tot > enc_len - pos)
+                    return CLARUS_E_DATA;
+                if (tot > 0)
+                    memcpy(dst + cd.data_off, src + pos, (size_t)tot);
+                pos += (size_t)tot;
+            } else if (cd.mode == CLARUS_PK_COL_DICT) {
+                uint32_t bits = cd.param, nuniq = cd.nuniq, pool_len;
+                uint64_t idx_bytes, off_bytes;
+
+                if (nuniq == 0)
+                    return CLARUS_E_DATA;
+                if (bits == 0)
+                    idx_bytes = 0;
+                else if (bits == 1 || bits == 2 || bits == 4 || bits == 8)
+                    idx_bytes = ((uint64_t)nrow * bits + 7u) / 8u;
+                else if (bits == 16)
+                    idx_bytes = (uint64_t)nrow * 2u;
+                else
+                    return CLARUS_E_DATA;
+                off_bytes = (uint64_t)(nuniq + 1u) * 4u;
+                if (cd.index_off > raw_len || idx_bytes > raw_len - cd.index_off ||
+                    cd.data_off > raw_len || off_bytes > raw_len - cd.data_off ||
+                    cd.pool_off > raw_len)
+                    return CLARUS_E_DATA;
+                if (idx_bytes + off_bytes > enc_len - pos)
+                    return CLARUS_E_DATA;
+                if (idx_bytes > 0)
+                    memcpy(dst + cd.index_off, src + pos, (size_t)idx_bytes);
+                pos += (size_t)idx_bytes;
+                memcpy(dst + cd.data_off, src + pos, (size_t)off_bytes);
+                pos += (size_t)off_bytes;
+                pool_len = fl_rd32(dst + cd.data_off + (size_t)nuniq * 4u);
+                if (pool_len > raw_len - cd.pool_off || pool_len > enc_len - pos)
+                    return CLARUS_E_DATA;
+                if (pool_len > 0)
+                    memcpy(dst + cd.pool_off, src + pos, pool_len);
+                pos += pool_len;
+            } else if (cd.mode == CLARUS_PK_COL_BLOCKED) {
+                uint32_t shift = cd.param, bsize;
+                uint64_t nblocks, idx_bytes;
+
+                if (shift > 6u)
+                    return CLARUS_E_DATA;
+                bsize = 1u << shift;
+                nblocks = ((uint64_t)nrow + bsize - 1u) >> shift;
+                idx_bytes = nblocks * 4u;
+                if (cd.index_off > raw_len || idx_bytes > raw_len - cd.index_off ||
+                    cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off ||
+                    idx_bytes + cd.pool_off > enc_len - pos)
+                    return CLARUS_E_DATA;
+                if (idx_bytes > 0)
+                    memcpy(dst + cd.index_off, src + pos, (size_t)idx_bytes);
+                pos += (size_t)idx_bytes;
+                if (cd.pool_off > 0)
+                    memcpy(dst + cd.data_off, src + pos, cd.pool_off);
+                pos += cd.pool_off;
+            } else {
+                return CLARUS_E_DATA;
+            }
+        } else if (cm == TCOL_BLOCKED_PLAIN) {
+            uint32_t shift = cd.param, bsize;
+            uint64_t nblocks;
+            size_t spos = 0;
+
+            if (cd.mode != CLARUS_PK_COL_BLOCKED || shift > 6u)
+                return CLARUS_E_DATA;
+            bsize = 1u << shift;
+            nblocks = ((uint64_t)nrow + bsize - 1u) >> shift;
+            if (cd.index_off > raw_len || nblocks * 4u > raw_len - cd.index_off ||
+                cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off ||
+                cd.pool_off > enc_len - pos)
+                return CLARUS_E_DATA;
+            if (cd.pool_off > 0)
+                memcpy(dst + cd.data_off, src + pos, cd.pool_off);
+            pos += cd.pool_off;
+            for (uint32_t r = 0; r < nrow; r++) {
+                uint32_t slen = 0;
+
+                if ((r & (bsize - 1u)) == 0)
+                    fl_wr32(dst + cd.index_off + (size_t)(r >> shift) * 4u, (uint32_t)spos);
+                if (!fl_rd_uleb(dst + cd.data_off, cd.pool_off, &spos, &slen) ||
+                    slen > cd.pool_off - spos)
+                    return CLARUS_E_DATA;
+                spos += slen;
+            }
+            if (spos != cd.pool_off)
+                return CLARUS_E_DATA;
+        } else if (cm == TCOL_BLOCKED_FC) {
+            uint32_t shift = cd.param, bsize, fc_len;
+            uint64_t nblocks;
+            size_t fc_end, out_pos = 0;
+            uint8_t *prev = NULL;
+            size_t prev_cap = 0, prev_len = 0;
+            int rc = CLARUS_OK;
+
+            if (cd.mode != CLARUS_PK_COL_BLOCKED || shift > 6u || enc_len - pos < 4u)
+                return CLARUS_E_DATA;
+            bsize = 1u << shift;
+            nblocks = ((uint64_t)nrow + bsize - 1u) >> shift;
+            if (cd.index_off > raw_len || nblocks * 4u > raw_len - cd.index_off ||
+                cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off)
+                return CLARUS_E_DATA;
+            fc_len = fl_rd32(src + pos);
+            pos += 4u;
+            if (fc_len > enc_len - pos)
+                return CLARUS_E_DATA;
+            fc_end = pos + fc_len;
+            for (uint32_t r = 0; r < nrow; r++) {
+                uint32_t lcp = 0, sfx = 0, cur_len, ulen;
+
+                if ((r & (bsize - 1u)) == 0)
+                    fl_wr32(dst + cd.index_off + (size_t)(r >> shift) * 4u, (uint32_t)out_pos);
+                if (!fl_rd_uleb(src, fc_end, &pos, &lcp) || !fl_rd_uleb(src, fc_end, &pos, &sfx) ||
+                    lcp > prev_len || sfx > fc_end - pos || (uint64_t)lcp + sfx > UINT32_MAX) {
+                    rc = CLARUS_E_DATA;
+                    break;
+                }
+                cur_len = lcp + sfx;
+                if (!grow_buf(&prev, &prev_cap, cur_len > 0 ? cur_len : 1u)) {
+                    rc = CLARUS_E_NOMEM;
+                    break;
+                }
+                if (sfx > 0) {
+                    memcpy(prev + lcp, src + pos, sfx);
+                    pos += sfx;
+                }
+                prev_len = cur_len;
+                ulen = fl_uleb_len(cur_len);
+                if ((uint64_t)ulen + cur_len > cd.pool_off - out_pos) {
+                    rc = CLARUS_E_DATA;
+                    break;
+                }
+                out_pos += fl_wr_uleb(dst + cd.data_off + out_pos, cur_len);
+                if (cur_len > 0) {
+                    memcpy(dst + cd.data_off + out_pos, prev, cur_len);
+                    out_pos += cur_len;
+                }
+            }
+            free(prev);
+            if (rc != CLARUS_OK)
+                return rc;
+            if (pos != fc_end || out_pos != cd.pool_off)
+                return CLARUS_E_DATA;
+        } else if (cm == TCOL_FIXED_B64_DELTA) {
+            uint32_t M;
+            uint64_t tot_cells, tot_bytes;
+            const uint8_t *lo, *hi;
+            uint8_t *op;
+
+            if (cd.mode != CLARUS_PK_COL_FIXED || cd.nuniq == 0 || (cd.nuniq % 3u) != 0)
+                return CLARUS_E_DATA;
+            M = cd.nuniq / 3u;
+            tot_cells = (uint64_t)nrow * M;
+            tot_bytes = (uint64_t)nrow * cd.nuniq;
+            if (cd.data_off > raw_len || tot_bytes > raw_len - cd.data_off ||
+                tot_cells * 2u > enc_len - pos)
+                return CLARUS_E_DATA;
+            lo = src + pos;
+            hi = lo + (size_t)tot_cells;
+            pos += (size_t)(tot_cells * 2u);
+            op = dst + cd.data_off;
+            for (uint32_t i = 0; i < nrow; i++) {
+                uint16_t acc = 0;
+
+                for (uint32_t j = 0; j < M; j++) {
+                    size_t k = (size_t)i * M + j;
+                    uint16_t d = (uint16_t)((uint16_t)lo[k] | ((uint16_t)hi[k] << 8));
+
+                    acc = (uint16_t)(acc + d);
+                    op[0] = (uint8_t)fl_b64[(acc >> 12) & 63u];
+                    op[1] = (uint8_t)fl_b64[(acc >> 6) & 63u];
+                    op[2] = (uint8_t)fl_b64[acc & 63u];
+                    op += 3;
+                }
+            }
+        } else if (cm == TCOL_DICT_COMPACT) {
+            uint32_t bits = cd.param, nuniq = cd.nuniq;
+            uint64_t idx_bytes, off_bytes, poff = 0;
+
+            if (cd.mode != CLARUS_PK_COL_DICT || nuniq == 0)
+                return CLARUS_E_DATA;
+            if (bits == 0)
+                idx_bytes = 0;
+            else if (bits == 1 || bits == 2 || bits == 4 || bits == 8)
+                idx_bytes = ((uint64_t)nrow * bits + 7u) / 8u;
+            else if (bits == 16)
+                idx_bytes = (uint64_t)nrow * 2u;
+            else
+                return CLARUS_E_DATA;
+            off_bytes = (uint64_t)(nuniq + 1u) * 4u;
+            if (cd.index_off > raw_len || idx_bytes > raw_len - cd.index_off ||
+                cd.data_off > raw_len || off_bytes > raw_len - cd.data_off ||
+                cd.pool_off > raw_len)
+                return CLARUS_E_DATA;
+            fl_wr32(dst + cd.data_off, 0);
+            for (uint32_t u = 0; u < nuniq; u++) {
+                uint32_t ulen = 0;
+
+                if (!fl_rd_uleb(src, enc_len, &pos, &ulen))
+                    return CLARUS_E_DATA;
+                poff += ulen;
+                if (poff > raw_len - cd.pool_off)
+                    return CLARUS_E_DATA;
+                fl_wr32(dst + cd.data_off + (size_t)(u + 1u) * 4u, (uint32_t)poff);
+            }
+            if (poff + idx_bytes > enc_len - pos)
+                return CLARUS_E_DATA;
+            if (poff > 0)
+                memcpy(dst + cd.pool_off, src + pos, (size_t)poff);
+            pos += (size_t)poff;
+            if (bits == 16) {
+                const uint8_t *lo = src + pos;
+                const uint8_t *hi = lo + nrow;
+
+                for (uint32_t r = 0; r < nrow; r++) {
+                    dst[cd.index_off + (size_t)r * 2u] = lo[r];
+                    dst[cd.index_off + (size_t)r * 2u + 1u] = hi[r];
+                }
+            } else if (idx_bytes > 0) {
+                memcpy(dst + cd.index_off, src + pos, (size_t)idx_bytes);
+            }
+            pos += (size_t)idx_bytes;
+        } else if (cm == TCOL_BLOCKED_SEMIPIPE) {
+            int rc;
+
+            if (cd.mode != CLARUS_PK_COL_BLOCKED)
+                return CLARUS_E_DATA;
+            rc = unfilter_table_semipipe(src, enc_len, &pos, nrow, &cd, dst, raw_len);
+            if (rc != CLARUS_OK)
+                return rc;
+        } else {
+            return CLARUS_E_DATA;
+        }
+    }
+
+    return pos == enc_len ? CLARUS_OK : CLARUS_E_DATA;
+}
+
+/* ---- LEX_V2 decoder -------------------------------------------------------------------------- */
+
+static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+{
+    uint32_t ver, total, nword, nentry, nblock;
+    uint32_t len_wfc, len_tags, len_pfc;
+    const uint8_t *wfc_p, *nvar_p, *tags_p, *pfc_p;
+    size_t wpos = 0, tpos = 0, ppos = 0, out_pos;
+    uint8_t prev_w[256], cur_w[256], prev_p[1024];
+    uint32_t prev_wn = 0, prev_pn = 0;
+    uint64_t sum_var = 0;
+
+    if (raw_len < 32u || enc_len < 32u + 12u)
+        return CLARUS_E_DATA;
+    if (memcmp(src, "CLLX", 4) != 0)
+        return CLARUS_E_DATA;
+    ver    = fl_rd32(src + 4u);
+    total  = fl_rd32(src + 8u);
+    nword  = fl_rd32(src + 12u);
+    nentry = fl_rd32(src + 16u);
+    nblock = fl_rd32(src + 24u);
+    if (ver != 2u || total != raw_len || nword == 0)
+        return CLARUS_E_DATA;
+    if (nblock != 1u + (nword - 1u) / 16u || (uint64_t)nblock * 4u > raw_len - 32u)
+        return CLARUS_E_DATA;
+
+    len_wfc  = fl_rd32(src + 32u);
+    len_tags = fl_rd32(src + 36u);
+    len_pfc  = fl_rd32(src + 40u);
+    if ((uint64_t)len_wfc + nword + len_tags + len_pfc != enc_len - 44u)
+        return CLARUS_E_DATA;
+
+    wfc_p  = src + 44u;
+    nvar_p = wfc_p + len_wfc;
+    tags_p = nvar_p + nword;
+    pfc_p  = tags_p + len_tags;
+
+    for (uint32_t w = 0; w < nword; w++) {
+        if (nvar_p[w] == 0)
+            return CLARUS_E_DATA;
+        sum_var += nvar_p[w];
+    }
+    if (sum_var != nentry)
+        return CLARUS_E_DATA;
+
+    memset(dst, 0, raw_len);
+    memcpy(dst, src, 32u);
+    out_pos = 32u + (size_t)nblock * 4u;
+
+    for (uint32_t w = 0; w < nword; w++) {
+        uint8_t lcp, sfx;
+        uint32_t wn, nv;
+
+        if (len_wfc - wpos < 2u)
+            return CLARUS_E_DATA;
+        lcp = wfc_p[wpos++];
+        sfx = wfc_p[wpos++];
+        wn = (uint32_t)lcp + (uint32_t)sfx;
+        if (lcp > prev_wn || wn == 0 || wn > 255u || sfx > len_wfc - wpos)
+            return CLARUS_E_DATA;
+        if (lcp > 0)
+            memcpy(cur_w, prev_w, lcp);
+        if (sfx > 0) {
+            memcpy(cur_w + lcp, wfc_p + wpos, sfx);
+            wpos += sfx;
+        }
+
+        if ((w & 15u) == 0) {
+            if (1u + wn > raw_len - out_pos)
+                return CLARUS_E_DATA;
+            fl_wr32(dst + 32u + (size_t)(w >> 4) * 4u, (uint32_t)out_pos);
+            dst[out_pos++] = (uint8_t)wn;
+            memcpy(dst + out_pos, cur_w, wn);
+            out_pos += wn;
+        } else {
+            uint32_t lim = prev_wn < wn ? prev_wn : wn, pfx = 0, dsfx;
+
+            while (pfx < lim && prev_w[pfx] == cur_w[pfx])
+                pfx++;
+            dsfx = wn - pfx;
+            if (pfx <= 14u && dsfx <= 15u) {
+                if (1u + dsfx > raw_len - out_pos)
+                    return CLARUS_E_DATA;
+                dst[out_pos++] = (uint8_t)((pfx << 4) | dsfx);
+            } else {
+                if (3u + dsfx > raw_len - out_pos)
+                    return CLARUS_E_DATA;
+                dst[out_pos++] = 0xFFu;
+                dst[out_pos++] = (uint8_t)pfx;
+                dst[out_pos++] = (uint8_t)dsfx;
+            }
+            if (dsfx > 0) {
+                memcpy(dst + out_pos, cur_w + pfx, dsfx);
+                out_pos += dsfx;
+            }
+        }
+        memcpy(prev_w, cur_w, wn);
+        prev_wn = wn;
+
+        nv = nvar_p[w];
+        for (uint32_t k = 0; k < nv; k++) {
+            uint32_t tag = 0, psfx = 0, pn;
+            uint8_t plcp, eb;
+            size_t need;
+
+            if (!fl_rd_uleb(tags_p, len_tags, &tpos, &tag) || tag > 65535u)
+                return CLARUS_E_DATA;
+            if (ppos >= len_pfc)
+                return CLARUS_E_DATA;
+            plcp = pfc_p[ppos++];
+            if (!fl_rd_uleb(pfc_p, len_pfc, &ppos, &psfx) || plcp > prev_pn ||
+                psfx > len_pfc - ppos || (uint64_t)plcp + psfx == 0 ||
+                (uint64_t)plcp + psfx > 1023u)
+                return CLARUS_E_DATA;
+            pn = (uint32_t)plcp + psfx;
+            if (psfx > 0) {
+                memcpy(prev_p + plcp, pfc_p + ppos, psfx);
+                ppos += psfx;
+            }
+            prev_pn = pn;
+
+            eb = (uint8_t)((k + 1u < nv ? 0x80u : 0u) |
+                           (tag != 0 ? 0x40u : 0u) |
+                           (pn <= 63u ? pn - 1u : 63u));
+            need = 1u + (pn > 63u ? 2u : 0u) + (tag != 0 ? 2u : 0u) + pn;
+            if (need > raw_len - out_pos)
+                return CLARUS_E_DATA;
+            dst[out_pos++] = eb;
+            if (pn > 63u) {
+                fl_wr16(dst + out_pos, (uint16_t)pn);
+                out_pos += 2u;
+            }
+            if (tag != 0) {
+                fl_wr16(dst + out_pos, (uint16_t)tag);
+                out_pos += 2u;
+            }
+            memcpy(dst + out_pos, prev_p, pn);
+            out_pos += pn;
+        }
+    }
+
+    return (wpos == len_wfc && tpos == len_tags && ppos == len_pfc && out_pos == raw_len)
+               ? CLARUS_OK
+               : CLARUS_E_DATA;
+}
+
+/* ---- CF01 container decoder ------------------------------------------------------------------ */
 
 int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
 {
@@ -448,6 +1155,10 @@ int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
             rc = CLARUS_OK;
         } else if (codec == CLARUS_PK_CODEC_CLM2) {
             rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len);
+        } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {
+            rc = unfilter_table_v2(src + pay_pos, enc_len, dst + out_pos, raw_len);
+        } else if (codec == CLARUS_PK_CODEC_LEX_V2) {
+            rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len);
         } else {
             return CLARUS_E_DATA;
         }

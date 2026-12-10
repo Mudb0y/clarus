@@ -1,9 +1,9 @@
 /*
  * tools/datac/dc_filter.c -- invertible pre-LZMA1 section encoders for clarus-datac --bundle.
  *
- * Companion to src/pack/filter.c (CF01 container). Every encoded section is roundtrip-checked
- * via clarus_pk_unfilter before emission, falling back to CLARUS_PK_CODEC_RAW if any section does
- * not match the expected structure.
+ * Companion to src/pack/filter.c (CF01 container: RAW, CLM2, TABLE_V2, LEX_V2). Every encoded
+ * section is roundtrip-checked byte-for-byte via clarus_pk_unfilter before acceptance, falling
+ * back to CLARUS_PK_CODEC_RAW if any section does not match.
  */
 #include <stdlib.h>
 #include <string.h>
@@ -11,6 +11,25 @@
 #include "datac_int.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
+#include "pack/schema.h"
+
+/* Must match src/pack/filter.c. */
+enum {
+    TCOL_RAW              = 0,
+    TCOL_BLOCKED_PLAIN    = 1,
+    TCOL_BLOCKED_FC       = 2,
+    TCOL_FIXED_B64_DELTA  = 3,
+    TCOL_DICT_COMPACT     = 4,
+    TCOL_BLOCKED_SEMIPIPE = 5
+};
+
+enum {
+    FMODE_STR_NUL   = 0,
+    FMODE_S16_LE    = 1,
+    FMODE_COPY_PREV = 2,
+    FMODE_STR_FC    = 3,
+    FMODE_S16_SPLIT = 4
+};
 
 typedef struct fbuf {
     uint8_t *data;
@@ -43,6 +62,15 @@ static void fb_put_bytes(fbuf *b, const uint8_t *p, size_t n)
     fb_reserve(b, n);
     memcpy(b->data + b->len, p, n);
     b->len += n;
+}
+
+static void fb_put16(fbuf *b, uint16_t v)
+{
+    uint8_t t[2];
+
+    t[0] = (uint8_t)v;
+    t[1] = (uint8_t)(v >> 8);
+    fb_put_bytes(b, t, 2u);
 }
 
 static void fb_put32(fbuf *b, uint32_t v)
@@ -98,6 +126,47 @@ static bool dcf_rd_uleb(const uint8_t *buf, size_t len, size_t *pos, uint32_t *o
     return false;
 }
 
+static int b64_val(uint8_t c)
+{
+    if (c >= '0' && c <= '9') return (int)(c - '0');
+    if (c >= 'A' && c <= 'Z') return (int)(c - 'A' + 10);
+    if (c >= 'a' && c <= 'z') return (int)(c - 'a' + 36);
+    if (c == '+') return 62;
+    if (c == '/') return 63;
+    return -1;
+}
+
+static bool parse_canon_i16(const uint8_t *s, size_t n, int16_t *out)
+{
+    size_t i = 0;
+    bool neg = false;
+    int32_t v = 0;
+
+    if (n == 0 || n > 6u)
+        return false;
+    if (s[0] == '-') {
+        neg = true;
+        i = 1;
+        if (n == 1 || s[1] == '0')
+            return false;
+    } else if (n > 1 && s[0] == '0') {
+        return false;
+    }
+    for (; i < n; i++) {
+        if (s[i] < '0' || s[i] > '9')
+            return false;
+        v = v * 10 + (s[i] - '0');
+    }
+    if (neg)
+        v = -v;
+    if (v < -32768 || v > 32767)
+        return false;
+    *out = (int16_t)v;
+    return true;
+}
+
+/* ---- CLM2 encoder ---------------------------------------------------------------------------- */
+
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
@@ -124,7 +193,6 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
             return false;
     }
 
-    /* Verify CLM_T_SET bits offsets match cumulative word sums. */
     if (tn[CLM_T_SET] > 0) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
         uint64_t wacc = 0;
@@ -142,7 +210,6 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
             goto done;
     }
 
-    /* Verify CLM_T_RECOFF is non-decreasing. */
     if (tn[CLM_T_RECOFF] > 0) {
         const uint8_t *rp = sec + toff[CLM_T_RECOFF];
         uint32_t prev = 0;
@@ -156,7 +223,6 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
         }
     }
 
-    /* Split CLM_T_NODE into 6 homogeneous streams (stripping redundant jump varints). */
     if (tn[CLM_T_NODE] > 0) {
         const uint8_t *np = sec + toff[CLM_T_NODE];
         size_t nlen = tn[CLM_T_NODE], p = 0;
@@ -210,7 +276,6 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
             fb_put(&bits, (uint8_t)(bit_acc << (8u - bit_cnt)));
     }
 
-    /* Emit CLM2 payload. */
     fb_put_bytes(out, sec, sizeof(clm_hdr));
     fb_put32(out, n_nodes);
     fb_put32(out, n_int);
@@ -274,6 +339,639 @@ done:
     return ok;
 }
 
+/* ---- TABLE_V2 encoder ------------------------------------------------------------------------ */
+
+static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow, fbuf *out)
+{
+    uint8_t *row_cnt = NULL;
+    uint32_t nent = 0, K = 0;
+    size_t pos = 0;
+    bool all_i16[16], same_prev[16];
+    int32_t min_v[16], max_v[16];
+    uint64_t lcp_sum[16];
+    const uint8_t *prev_s[16];
+    size_t prev_n[16];
+    uint8_t fmode[16];
+    fbuf fbufs[16];
+    int16_t *s16_vals[16];
+    bool ok = false;
+
+    if (nrow < 1024u)
+        return false;
+    memset(fbufs, 0, sizeof fbufs);
+    memset(s16_vals, 0, sizeof s16_vals);
+    row_cnt = dc_grow(NULL, nrow);
+
+    for (int f = 0; f < 16; f++) {
+        all_i16[f] = true;
+        same_prev[f] = f > 0;
+        min_v[f] = 32767;
+        max_v[f] = -32768;
+        lcp_sum[f] = 0;
+        prev_s[f] = NULL;
+        prev_n[f] = 0;
+    }
+
+    /* Pass 1: validate structure and classify each field. */
+    for (uint32_t r = 0; r < nrow; r++) {
+        uint32_t clen = 0, ec = 0;
+        const uint8_t *cell, *ep, *cend;
+
+        if (!dcf_rd_uleb(stream, slen, &pos, &clen) || clen > slen - pos)
+            goto done;
+        cell = stream + pos;
+        pos += clen;
+        if (clen == 0 || memchr(cell, 0, clen) != NULL)
+            goto done;
+        cend = cell + clen;
+        ep = cell;
+        for (;;) {
+            const uint8_t *semi = memchr(ep, ';', (size_t)(cend - ep));
+            const uint8_t *eend = semi != NULL ? semi : cend;
+            const uint8_t *fp = ep;
+            uint32_t fk = 0;
+            const uint8_t *fs[16];
+            size_t fn[16];
+
+            if (++ec > 255u)
+                goto done;
+            for (;;) {
+                const uint8_t *bar = memchr(fp, '|', (size_t)(eend - fp));
+                const uint8_t *fend = bar != NULL ? bar : eend;
+
+                if (fk >= 16u)
+                    goto done;
+                fs[fk] = fp;
+                fn[fk] = (size_t)(fend - fp);
+                fk++;
+                if (bar == NULL)
+                    break;
+                fp = bar + 1;
+            }
+            if (K == 0) {
+                if (fk < 2u)
+                    goto done;
+                K = fk;
+            } else if (fk != K) {
+                goto done;
+            }
+            for (uint32_t f = 0; f < K; f++) {
+                if (f > 0 && same_prev[f]) {
+                    if (fn[f] != fn[f - 1] || (fn[f] > 0 && memcmp(fs[f], fs[f - 1], fn[f]) != 0))
+                        same_prev[f] = false;
+                }
+                if (all_i16[f]) {
+                    int16_t v = 0;
+
+                    if (parse_canon_i16(fs[f], fn[f], &v)) {
+                        if (v < min_v[f]) min_v[f] = v;
+                        if (v > max_v[f]) max_v[f] = v;
+                    } else {
+                        all_i16[f] = false;
+                    }
+                }
+                {
+                    size_t lim = prev_n[f] < fn[f] ? prev_n[f] : fn[f];
+                    size_t l = 0;
+
+                    if (lim > 255u)
+                        lim = 255u;
+                    while (l < lim && prev_s[f][l] == fs[f][l])
+                        l++;
+                    lcp_sum[f] += l;
+                    prev_s[f] = fs[f];
+                    prev_n[f] = fn[f];
+                }
+            }
+            nent++;
+            if (semi == NULL)
+                break;
+            ep = semi + 1;
+        }
+        row_cnt[r] = (uint8_t)ec;
+    }
+    if (pos != slen || K < 2u || nent == 0)
+        goto done;
+
+    for (uint32_t f = 0; f < K; f++) {
+        if (f > 0 && same_prev[f]) {
+            fmode[f] = FMODE_COPY_PREV;
+        } else if (all_i16[f]) {
+            fmode[f] = (max_v[f] - min_v[f] < 2048) ? FMODE_S16_LE : FMODE_S16_SPLIT;
+            if (fmode[f] == FMODE_S16_SPLIT)
+                s16_vals[f] = dc_grow(NULL, (size_t)nent * sizeof *s16_vals[f]);
+        } else if (lcp_sum[f] >= (uint64_t)nent * 2u) {
+            fmode[f] = FMODE_STR_FC;
+        } else {
+            fmode[f] = FMODE_STR_NUL;
+        }
+        prev_s[f] = NULL;
+        prev_n[f] = 0;
+    }
+
+    /* Pass 2: encode each field stream. */
+    pos = 0;
+    {
+        uint32_t eidx = 0;
+
+        for (uint32_t r = 0; r < nrow; r++) {
+            uint32_t clen = 0;
+            const uint8_t *cell, *ep, *cend;
+
+            (void)dcf_rd_uleb(stream, slen, &pos, &clen);
+            cell = stream + pos;
+            pos += clen;
+            cend = cell + clen;
+            ep = cell;
+            for (;;) {
+                const uint8_t *semi = memchr(ep, ';', (size_t)(cend - ep));
+                const uint8_t *eend = semi != NULL ? semi : cend;
+                const uint8_t *fp = ep;
+
+                for (uint32_t f = 0; f < K; f++) {
+                    const uint8_t *bar = (f + 1u < K) ? memchr(fp, '|', (size_t)(eend - fp)) : NULL;
+                    const uint8_t *fend = bar != NULL ? bar : eend;
+                    size_t fn = (size_t)(fend - fp);
+
+                    if (fmode[f] == FMODE_STR_NUL) {
+                        fb_put_bytes(&fbufs[f], fp, fn);
+                        fb_put(&fbufs[f], 0);
+                    } else if (fmode[f] == FMODE_STR_FC) {
+                        size_t lim = prev_n[f] < fn ? prev_n[f] : fn;
+                        size_t l = 0;
+
+                        if (lim > 255u)
+                            lim = 255u;
+                        while (l < lim && prev_s[f][l] == fp[l])
+                            l++;
+                        fb_put(&fbufs[f], (uint8_t)l);
+                        fb_put_bytes(&fbufs[f], fp + l, fn - l);
+                        fb_put(&fbufs[f], 0);
+                        prev_s[f] = fp;
+                        prev_n[f] = fn;
+                    } else if (fmode[f] == FMODE_S16_LE) {
+                        int16_t v = 0;
+
+                        (void)parse_canon_i16(fp, fn, &v);
+                        fb_put16(&fbufs[f], (uint16_t)v);
+                    } else if (fmode[f] == FMODE_S16_SPLIT) {
+                        int16_t v = 0;
+
+                        (void)parse_canon_i16(fp, fn, &v);
+                        s16_vals[f][eidx] = v;
+                    }
+                    if (bar != NULL)
+                        fp = bar + 1;
+                }
+                eidx++;
+                if (semi == NULL)
+                    break;
+                ep = semi + 1;
+            }
+        }
+    }
+
+    fb_put(out, (uint8_t)K);
+    fb_put32(out, nent);
+    fb_put_bytes(out, row_cnt, nrow);
+    fb_put_bytes(out, fmode, K);
+    for (uint32_t f = 0; f < K; f++) {
+        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) {
+            fb_put32(out, (uint32_t)fbufs[f].len);
+            fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
+        } else if (fmode[f] == FMODE_S16_LE) {
+            fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
+        } else if (fmode[f] == FMODE_S16_SPLIT) {
+            fb_reserve(out, (size_t)nent * 2u);
+            for (uint32_t i = 0; i < nent; i++)
+                out->data[out->len++] = (uint8_t)((uint16_t)s16_vals[f][i] & 0xFFu);
+            for (uint32_t i = 0; i < nent; i++)
+                out->data[out->len++] = (uint8_t)(((uint16_t)s16_vals[f][i] >> 8) & 0xFFu);
+        }
+    }
+    ok = true;
+
+done:
+    free(row_cnt);
+    for (int f = 0; f < 16; f++) {
+        free(fbufs[f].data);
+        free(s16_vals[f]);
+    }
+    return ok;
+}
+
+static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
+{
+    uint32_t nrow, ncol, cells, pool;
+    size_t hdr_sz;
+    uint8_t *cmodes = NULL;
+    fbuf pay = { 0 };
+    bool any_opt = false, ok = false;
+
+    if (raw_len < sizeof(clarus_pk_table))
+        return false;
+    nrow  = dcf_rd32(sec + 0u);
+    ncol  = dcf_rd32(sec + 4u);
+    cells = dcf_rd32(sec + 8u);
+    pool  = dcf_rd32(sec + 12u);
+    if (cells != CLARUS_PK_TABLE_V2 || pool != sizeof(clarus_pk_table) || ncol == 0 || nrow == 0)
+        return false;
+    if ((uint64_t)ncol * sizeof(clarus_pk_col) > raw_len - pool)
+        return false;
+    hdr_sz = pool + (size_t)ncol * sizeof(clarus_pk_col);
+    cmodes = dc_grow(NULL, ncol);
+
+    for (uint32_t c = 0; c < ncol; c++) {
+        const uint8_t *cp = sec + pool + (size_t)c * sizeof(clarus_pk_col);
+        clarus_pk_col cd;
+
+        cd.mode      = cp[0];
+        cd.param     = cp[1];
+        cd.nuniq     = (uint16_t)dcf_rd16(cp + 2u);
+        cd.index_off = dcf_rd32(cp + 4u);
+        cd.data_off  = dcf_rd32(cp + 8u);
+        cd.pool_off  = dcf_rd32(cp + 12u);
+
+        if (cd.mode == CLARUS_PK_COL_FIXED) {
+            uint64_t tot = (uint64_t)nrow * cd.nuniq;
+            bool is_b64 = false;
+
+            if (cd.data_off > raw_len || tot > raw_len - cd.data_off)
+                goto done;
+            if (cd.nuniq >= 60u && (cd.nuniq % 3u) == 0 && nrow >= 16u) {
+                const uint8_t *p = sec + cd.data_off;
+
+                is_b64 = true;
+                for (uint64_t k = 0; k < tot; k += 3u) {
+                    int a = b64_val(p[k]), b = b64_val(p[k + 1u]), d = b64_val(p[k + 2u]);
+
+                    if (a < 0 || a >= 16 || b < 0 || d < 0) {
+                        is_b64 = false;
+                        break;
+                    }
+                }
+            }
+            if (is_b64) {
+                uint32_t M = cd.nuniq / 3u;
+                size_t ncells = (size_t)nrow * M;
+                uint8_t *lo = dc_grow(NULL, ncells);
+                uint8_t *hi = dc_grow(NULL, ncells);
+                const uint8_t *p = sec + cd.data_off;
+
+                for (uint32_t i = 0; i < nrow; i++) {
+                    uint16_t prev = 0;
+
+                    for (uint32_t j = 0; j < M; j++) {
+                        uint16_t val = (uint16_t)((b64_val(p[0]) << 12) |
+                                                  (b64_val(p[1]) << 6) | b64_val(p[2]));
+                        uint16_t diff = (uint16_t)(val - prev);
+                        size_t idx = (size_t)i * M + j;
+
+                        prev = val;
+                        lo[idx] = (uint8_t)(diff & 0xFFu);
+                        hi[idx] = (uint8_t)(diff >> 8);
+                        p += 3;
+                    }
+                }
+                cmodes[c] = TCOL_FIXED_B64_DELTA;
+                fb_put_bytes(&pay, lo, ncells);
+                fb_put_bytes(&pay, hi, ncells);
+                free(lo);
+                free(hi);
+                any_opt = true;
+            } else {
+                cmodes[c] = TCOL_RAW;
+                fb_put_bytes(&pay, sec + cd.data_off, (size_t)tot);
+            }
+        } else if (cd.mode == CLARUS_PK_COL_DICT) {
+            uint32_t bits = cd.param, nuniq = cd.nuniq, pool_len;
+            uint64_t idx_bytes, off_bytes;
+
+            if (nuniq == 0)
+                goto done;
+            if (bits == 0)
+                idx_bytes = 0;
+            else if (bits == 1 || bits == 2 || bits == 4 || bits == 8)
+                idx_bytes = ((uint64_t)nrow * bits + 7u) / 8u;
+            else if (bits == 16)
+                idx_bytes = (uint64_t)nrow * 2u;
+            else
+                goto done;
+            off_bytes = (uint64_t)(nuniq + 1u) * 4u;
+            if (cd.index_off > raw_len || idx_bytes > raw_len - cd.index_off ||
+                cd.data_off > raw_len || off_bytes > raw_len - cd.data_off ||
+                cd.pool_off > raw_len)
+                goto done;
+            pool_len = dcf_rd32(sec + cd.data_off + (size_t)nuniq * 4u);
+            if (pool_len > raw_len - cd.pool_off || dcf_rd32(sec + cd.data_off) != 0)
+                goto done;
+            {
+                bool mono = true;
+                uint32_t prev = 0;
+
+                for (uint32_t u = 1; u <= nuniq; u++) {
+                    uint32_t cur = dcf_rd32(sec + cd.data_off + (size_t)u * 4u);
+
+                    if (cur < prev) {
+                        mono = false;
+                        break;
+                    }
+                    prev = cur;
+                }
+                if (mono) {
+                    cmodes[c] = TCOL_DICT_COMPACT;
+                    prev = 0;
+                    for (uint32_t u = 1; u <= nuniq; u++) {
+                        uint32_t cur = dcf_rd32(sec + cd.data_off + (size_t)u * 4u);
+
+                        fb_put_uleb(&pay, cur - prev);
+                        prev = cur;
+                    }
+                    fb_put_bytes(&pay, sec + cd.pool_off, pool_len);
+                    if (bits == 16) {
+                        const uint8_t *ip = sec + cd.index_off;
+
+                        fb_reserve(&pay, (size_t)nrow * 2u);
+                        for (uint32_t r = 0; r < nrow; r++)
+                            pay.data[pay.len++] = ip[(size_t)r * 2u];
+                        for (uint32_t r = 0; r < nrow; r++)
+                            pay.data[pay.len++] = ip[(size_t)r * 2u + 1u];
+                    } else {
+                        fb_put_bytes(&pay, sec + cd.index_off, (size_t)idx_bytes);
+                    }
+                    any_opt = true;
+                } else {
+                    cmodes[c] = TCOL_RAW;
+                    fb_put_bytes(&pay, sec + cd.index_off, (size_t)idx_bytes);
+                    fb_put_bytes(&pay, sec + cd.data_off, (size_t)off_bytes);
+                    fb_put_bytes(&pay, sec + cd.pool_off, pool_len);
+                }
+            }
+        } else if (cd.mode == CLARUS_PK_COL_BLOCKED) {
+            uint32_t shift = cd.param, bsize;
+            uint64_t nblocks;
+            const uint8_t *stream;
+            fbuf sp_buf = { 0 };
+
+            if (shift > 6u)
+                goto done;
+            bsize = 1u << shift;
+            nblocks = ((uint64_t)nrow + bsize - 1u) >> shift;
+            if (cd.index_off > raw_len || nblocks * 4u > raw_len - cd.index_off ||
+                cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off)
+                goto done;
+            stream = sec + cd.data_off;
+
+            if (try_encode_semipipe(stream, cd.pool_off, nrow, &sp_buf)) {
+                cmodes[c] = TCOL_BLOCKED_SEMIPIPE;
+                fb_put_bytes(&pay, sp_buf.data, sp_buf.len);
+                free(sp_buf.data);
+                any_opt = true;
+            } else {
+                /* Check if front-coding wins (average LCP >= 1 byte). */
+                size_t spos = 0;
+                const uint8_t *prev_s = NULL;
+                uint32_t prev_n = 0;
+                uint64_t lcp_sum = 0;
+                bool stream_ok = true;
+
+                for (uint32_t r = 0; r < nrow; r++) {
+                    uint32_t sl = 0;
+
+                    if (!dcf_rd_uleb(stream, cd.pool_off, &spos, &sl) || sl > cd.pool_off - spos) {
+                        stream_ok = false;
+                        break;
+                    }
+                    if (r > 0) {
+                        uint32_t lim = prev_n < sl ? prev_n : sl, l = 0;
+
+                        while (l < lim && prev_s[l] == stream[spos + l])
+                            l++;
+                        lcp_sum += l;
+                    }
+                    prev_s = stream + spos;
+                    prev_n = sl;
+                    spos += sl;
+                }
+                if (!stream_ok || spos != cd.pool_off)
+                    goto done;
+
+                if (nrow >= 16u && lcp_sum >= nrow) {
+                    fbuf fc = { 0 };
+
+                    spos = 0;
+                    prev_s = NULL;
+                    prev_n = 0;
+                    for (uint32_t r = 0; r < nrow; r++) {
+                        uint32_t sl = 0, l = 0;
+
+                        (void)dcf_rd_uleb(stream, cd.pool_off, &spos, &sl);
+                        if (r > 0) {
+                            uint32_t lim = prev_n < sl ? prev_n : sl;
+
+                            while (l < lim && prev_s[l] == stream[spos + l])
+                                l++;
+                        }
+                        fb_put_uleb(&fc, l);
+                        fb_put_uleb(&fc, sl - l);
+                        fb_put_bytes(&fc, stream + spos + l, sl - l);
+                        prev_s = stream + spos;
+                        prev_n = sl;
+                        spos += sl;
+                    }
+                    cmodes[c] = TCOL_BLOCKED_FC;
+                    fb_put32(&pay, (uint32_t)fc.len);
+                    fb_put_bytes(&pay, fc.data, fc.len);
+                    free(fc.data);
+                } else {
+                    cmodes[c] = TCOL_BLOCKED_PLAIN;
+                    fb_put_bytes(&pay, stream, cd.pool_off);
+                }
+                any_opt = true;
+            }
+        } else {
+            goto done;
+        }
+    }
+
+    if (!any_opt)
+        goto done;
+    fb_put_bytes(out, sec, hdr_sz);
+    fb_put_bytes(out, cmodes, ncol);
+    fb_put_bytes(out, pay.data, pay.len);
+    ok = true;
+
+done:
+    free(cmodes);
+    free(pay.data);
+    return ok;
+}
+
+/* ---- LEX_V2 encoder -------------------------------------------------------------------------- */
+
+static bool encode_lex_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
+{
+    uint32_t ver, total, nword, nentry, nblock;
+    size_t pos;
+    fbuf wfc = { 0 }, nvar = { 0 }, tags = { 0 }, pfc = { 0 };
+    uint8_t prev_w[256], cur_w[256], prev_p[1024];
+    uint32_t prev_wn = 0, prev_pn = 0, seen_ent = 0;
+    bool ok = false;
+
+    if (raw_len < 32u || memcmp(sec, "CLLX", 4) != 0)
+        return false;
+    ver    = dcf_rd32(sec + 4u);
+    total  = dcf_rd32(sec + 8u);
+    nword  = dcf_rd32(sec + 12u);
+    nentry = dcf_rd32(sec + 16u);
+    nblock = dcf_rd32(sec + 24u);
+    if (ver != 2u || total != raw_len || nword == 0)
+        return false;
+    if (nblock != 1u + (nword - 1u) / 16u || (uint64_t)nblock * 4u > raw_len - 32u)
+        return false;
+    pos = 32u + (size_t)nblock * 4u;
+
+    for (uint32_t w = 0; w < nword; w++) {
+        uint32_t wn = 0, clcp = 0, nv = 0;
+
+        if ((w & 15u) == 0) {
+            if (dcf_rd32(sec + 32u + (size_t)(w >> 4) * 4u) != pos || pos >= raw_len)
+                goto done;
+            wn = sec[pos++];
+            if (wn == 0 || wn > 255u || wn > raw_len - pos)
+                goto done;
+            memcpy(cur_w, sec + pos, wn);
+            pos += wn;
+        } else {
+            uint8_t d;
+            uint32_t pfx, sfx;
+
+            if (pos >= raw_len)
+                goto done;
+            d = sec[pos++];
+            if (d == 0xFFu) {
+                if (raw_len - pos < 2u)
+                    goto done;
+                pfx = sec[pos++];
+                sfx = sec[pos++];
+            } else {
+                pfx = d >> 4;
+                sfx = d & 15u;
+            }
+            wn = pfx + sfx;
+            if (pfx > prev_wn || wn == 0 || wn > 255u || sfx > raw_len - pos)
+                goto done;
+            if (pfx > 0)
+                memcpy(cur_w, prev_w, pfx);
+            if (sfx > 0) {
+                memcpy(cur_w + pfx, sec + pos, sfx);
+                pos += sfx;
+            }
+        }
+        {
+            uint32_t lim = prev_wn < wn ? prev_wn : wn;
+
+            while (clcp < lim && prev_w[clcp] == cur_w[clcp])
+                clcp++;
+            fb_put(&wfc, (uint8_t)clcp);
+            fb_put(&wfc, (uint8_t)(wn - clcp));
+            fb_put_bytes(&wfc, cur_w + clcp, wn - clcp);
+        }
+        memcpy(prev_w, cur_w, wn);
+        prev_wn = wn;
+
+        for (;;) {
+            uint8_t eb;
+            uint32_t pn, tag = 0, plcp = 0, plim;
+            bool more, has_tag;
+
+            if (pos >= raw_len)
+                goto done;
+            eb = sec[pos++];
+            more = (eb & 0x80u) != 0;
+            has_tag = (eb & 0x40u) != 0;
+            if ((eb & 0x3Fu) == 63u) {
+                if (raw_len - pos < 2u)
+                    goto done;
+                pn = dcf_rd16(sec + pos);
+                pos += 2u;
+            } else {
+                pn = (uint32_t)(eb & 0x3Fu) + 1u;
+            }
+            if (has_tag) {
+                if (raw_len - pos < 2u)
+                    goto done;
+                tag = dcf_rd16(sec + pos);
+                pos += 2u;
+            }
+            if (pn == 0 || pn > 1023u || pn > raw_len - pos)
+                goto done;
+            fb_put_uleb(&tags, tag);
+            plim = prev_pn < pn ? prev_pn : pn;
+            if (plim > 255u)
+                plim = 255u;
+            while (plcp < plim && prev_p[plcp] == sec[pos + plcp])
+                plcp++;
+            fb_put(&pfc, (uint8_t)plcp);
+            fb_put_uleb(&pfc, pn - plcp);
+            fb_put_bytes(&pfc, sec + pos + plcp, pn - plcp);
+            memcpy(prev_p, sec + pos, pn);
+            prev_pn = pn;
+            pos += pn;
+            nv++;
+            seen_ent++;
+            if (!more)
+                break;
+            if (nv == 255u)
+                goto done;
+        }
+        fb_put(&nvar, (uint8_t)nv);
+    }
+    if (pos != raw_len || seen_ent != nentry)
+        goto done;
+
+    fb_put_bytes(out, sec, 32u);
+    fb_put32(out, (uint32_t)wfc.len);
+    fb_put32(out, (uint32_t)tags.len);
+    fb_put32(out, (uint32_t)pfc.len);
+    fb_put_bytes(out, wfc.data, wfc.len);
+    fb_put_bytes(out, nvar.data, nvar.len);
+    fb_put_bytes(out, tags.data, tags.len);
+    fb_put_bytes(out, pfc.data, pfc.len);
+    ok = true;
+
+done:
+    free(wfc.data);
+    free(nvar.data);
+    free(tags.data);
+    free(pfc.data);
+    return ok;
+}
+
+/* ---- CF01 chunk encoder ---------------------------------------------------------------------- */
+
+static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t slen,
+                                 const uint8_t *enc, size_t enc_len)
+{
+    size_t padded = ((size_t)slen + 7u) & ~(size_t)7u;
+    fbuf one = { 0 };
+    uint8_t *check;
+    bool ok;
+
+    fb_put_bytes(&one, (const uint8_t *)CLARUS_PK_FILT_MAGIC, 4u);
+    fb_put32(&one, 1u);
+    fb_put(&one, codec);
+    fb_put32(&one, slen);
+    fb_put32(&one, (uint32_t)enc_len);
+    fb_put_bytes(&one, enc, enc_len);
+    check = dc_grow(NULL, padded);
+    ok = clarus_pk_unfilter(one.data, one.len, check, padded) == CLARUS_OK &&
+         memcmp(check, sec, slen) == 0;
+    free(check);
+    free(one.data);
+    return ok;
+}
+
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
                     const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len)
 {
@@ -294,29 +992,25 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
         const uint8_t *sec = pool + sec_off[i];
         uint32_t slen = sec_len[i];
         uint8_t codec = CLARUS_PK_CODEC_RAW;
+        uint8_t cand = CLARUS_PK_CODEC_RAW;
         fbuf tmp = { 0 };
 
         if (slen >= sizeof(clm_hdr) && memcmp(sec, CLM_MAGIC, 4) == 0 &&
             encode_clm2(sec, slen, &tmp)) {
-            /* Roundtrip-verify this section individually before accepting the codec. */
-            size_t padded = ((size_t)slen + 7u) & ~(size_t)7u;
-            fbuf one = { 0 };
+            cand = CLARUS_PK_CODEC_CLM2;
+        } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
+                   encode_lex_v2(sec, slen, &tmp)) {
+            cand = CLARUS_PK_CODEC_LEX_V2;
+        } else if (slen >= sizeof(clarus_pk_table) &&
+                   dcf_rd32(sec + 8u) == CLARUS_PK_TABLE_V2 &&
+                   encode_table_v2(sec, slen, &tmp)) {
+            cand = CLARUS_PK_CODEC_TABLE_V2;
+        }
 
-            fb_put_bytes(&one, (const uint8_t *)CLARUS_PK_FILT_MAGIC, 4u);
-            fb_put32(&one, 1u);
-            fb_put(&one, CLARUS_PK_CODEC_CLM2);
-            fb_put32(&one, slen);
-            fb_put32(&one, (uint32_t)tmp.len);
-            fb_put_bytes(&one, tmp.data, tmp.len);
-            check = dc_grow(NULL, padded);
-            if (clarus_pk_unfilter(one.data, one.len, check, padded) == CLARUS_OK &&
-                memcmp(check, sec, slen) == 0) {
-                codec = CLARUS_PK_CODEC_CLM2;
-                any_filtered = true;
-            }
-            free(check);
-            check = NULL;
-            free(one.data);
+        if (cand != CLARUS_PK_CODEC_RAW &&
+            verify_section_codec(cand, sec, slen, tmp.data, tmp.len)) {
+            codec = cand;
+            any_filtered = true;
         }
 
         fb_put(&dir, codec);
@@ -345,7 +1039,6 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
     free(dir.data);
     free(pay.data);
 
-    /* Final whole-chunk roundtrip verification against the raw pool. */
     check = dc_grow(NULL, pool_len);
     if (clarus_pk_unfilter(res, tot, check, pool_len) != CLARUS_OK ||
         memcmp(check, pool, pool_len) != 0) {
