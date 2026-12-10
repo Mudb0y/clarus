@@ -136,8 +136,8 @@ static const char *const tbl_ly_adj[] = {
 };
 
 static const char *const tbl_irreg_pl[] = {
-    "alumni", "cattle", "children", "clergy", "criteria", "data", "deer",
-    "feet", "folk", "folks", "geese", "media", "men", "mice", "oxen",
+    "alumni", "cattle", "children", "clergy", "criteria", "deer",
+    "feet", "folk", "folks", "geese", "men", "mice", "oxen",
     "people", "phenomena", "police", "sheep", "staff", "teeth", "women"
 };
 
@@ -648,6 +648,8 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
                 return;
             }
             e[EN_POS_PREP] = 950;
+            if ((fattr & EN_A_OPENER) != 0)
+                e[EN_POS_REL_SUB] = 920;
             if ((fattr & EN_A_PARTICLE) != 0)
                 e[EN_POS_PART] = 860;
             if (key_is(s, n, "like"))
@@ -875,6 +877,10 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     }
     if (IN_TBL(s, n, tbl_irreg_pl))
         raise_score(&e[EN_POS_NOUN_PL], 940);
+    if (key_is(s, n, "data") || key_is(s, n, "media")) {
+        raise_score(&e[EN_POS_NOUN_SG], 880);
+        raise_score(&e[EN_POS_NOUN_PL], 760);
+    }
 
     /* Common adjectives and adjective heteronyms. */
     if (IN_TBL(s, n, tbl_adj_common))
@@ -890,9 +896,9 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
         raise_score(&e[EN_POS_ADJ], 620);
         raise_score(&e[EN_POS_NOUN_SG], IN_TBL(s, n, tbl_ing_noun) ? 760 : 540);
     } else if (n >= 4 && key_ends(s, n, "ed") && !IN_TBL(s, n, tbl_not_ed)) {
-        raise_score(&e[EN_POS_VERB_PAST], 780);
-        raise_score(&e[EN_POS_VERB_PART], 780);
-        raise_score(&e[EN_POS_ADJ], 620);
+        raise_score(&e[EN_POS_VERB_PAST], 820);
+        raise_score(&e[EN_POS_VERB_PART], 800);
+        raise_score(&e[EN_POS_ADJ], 520);
     }
 
     /* Derivational noun suffixes. */
@@ -1002,9 +1008,9 @@ static int16_t end_score(int t)
 {
     static const int16_t E[EN_POS_N] = {
         /* NOUN_SG   */  580, /* NOUN_PL   */  560, /* PROPER_SG */  560,
-        /* VERB_BASE */  360, /* VERB_3SG  */  300, /* VERB_PAST */  380,
+        /* VERB_BASE */  360, /* VERB_3SG  */  300, /* VERB_PAST */  480,
         /* VERB_PART */  440, /* VERB_ING  */  380,
-        /* ADJ       */  440, /* ADV       */  480, /* DET       */ -950,
+        /* ADJ       */  400, /* ADV       */  480, /* DET       */ -950,
         /* QUANT_PL  */  120, /* PREP      */  160, /* TO        */ -450,
         /* PART      */  460,
         /* PRO_SG    */ -300, /* PRO_PL    */ -300, /* PRO_OBJ   */  560,
@@ -1322,6 +1328,10 @@ static int16_t trans_score(int prev, int curr)
         case EN_POS_PRON_SUBJ_SG: return  260;  /* that-deletion: "suspect he..." */
         case EN_POS_PRON_SUBJ_PL: return  260;
         case EN_POS_NEG:          return  220;
+        case EN_POS_MODAL:        return -180;  /* relative-clause boundary: "that conflict must" */
+        case EN_POS_AUX_BE:       return -180;  /* "that she read was long" */
+        case EN_POS_AUX_HAVE:     return -180;
+        case EN_POS_AUX_DO:       return -180;
         default:                  return -900;
         }
     case EN_POS_ADV:
@@ -1417,6 +1427,9 @@ static bool is_clear_verb_later(const en_pos_word *w, int16_t emit[][EN_POS_N],
     for (uint32_t j = from; j < nw; j++) {
         if (w[j].pbreak != 0)
             break;
+        /* Infinitive "to <verb>" is not a finite main verb of the clause ("Use Python to parse it"). */
+        if (j > from && emit[j - 1][EN_POS_TO] > 700)
+            continue;
         if (emit[j][EN_POS_AUX_BE] > 700 || emit[j][EN_POS_AUX_HAVE] > 700 ||
             emit[j][EN_POS_AUX_DO] > 700 || emit[j][EN_POS_MODAL] > 700)
             return true;
@@ -1442,12 +1455,17 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
                     break;
                 if (j == i + 1 && emit[j][EN_POS_NEG] > 700)
                     continue;
+                /* A word right after a determiner/quantifier/numeral is inside the subject NP
+                   ("When will [the team] present..."), not the main verb. */
+                if (j > i + 1 && (emit[j - 1][EN_POS_DET] > 700 || emit[j - 1][EN_POS_QUANT_PL] > 700 ||
+                                  emit[j - 1][EN_POS_NUM] > 700))
+                    continue;
                 if (j > i + 1 && can_be_base_verb(emit[j]) &&
                     emit[j][EN_POS_DET] < 0 && emit[j][EN_POS_PREP] < 0 &&
                     emit[j][EN_POS_PRON_SUBJ_SG] < 0 && emit[j][EN_POS_PRON_SUBJ_PL] < 0) {
-                    emit[j][EN_POS_VERB_BASE] += 1150;
-                    emit[j][EN_POS_VERB_PAST] -= 600;
-                    emit[j][EN_POS_NOUN_SG] -= 500;
+                    emit[j][EN_POS_VERB_BASE] += 1350;
+                    emit[j][EN_POS_VERB_PAST] -= 650;
+                    emit[j][EN_POS_NOUN_SG] -= 650;
                     break;
                 }
                 if (emit[j][EN_POS_PREP] > 700 || emit[j][EN_POS_CONJ_COORD] > 700)
@@ -1460,9 +1478,13 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
             for (uint32_t j = i + 2; j < lim; j++) {
                 if (w[j].pbreak != 0)
                     break;
+                if (emit[j - 1][EN_POS_DET] > 700 || emit[j - 1][EN_POS_QUANT_PL] > 700 ||
+                    emit[j - 1][EN_POS_NUM] > 700)
+                    continue;
                 if (can_be_part_verb(emit[j]) && emit[j][EN_POS_DET] < 0 && emit[j][EN_POS_PREP] < 0) {
-                    emit[j][EN_POS_VERB_PART] += 1100;
-                    emit[j][EN_POS_VERB_BASE] -= 500;
+                    emit[j][EN_POS_VERB_PART] += 1500;
+                    emit[j][EN_POS_VERB_PAST] -= 650;
+                    emit[j][EN_POS_VERB_BASE] -= 650;
                     break;
                 }
             }
@@ -1550,13 +1572,13 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
                     emit[i + 1][EN_POS_PRON_SUBJ_SG] < 0 && emit[i + 1][EN_POS_PRON_SUBJ_PL] < 0 &&
                     emit[i + 1][EN_POS_DET] < 0) {
                     if (looks_plural_s(w[i - 1].s, w[i - 1].n)) {
-                        emit[i + 1][EN_POS_VERB_BASE] += 950;
-                        emit[i + 1][EN_POS_VERB_PAST] += 650;
-                        emit[i + 1][EN_POS_NOUN_SG] -= 450;
+                        emit[i + 1][EN_POS_VERB_BASE] += 1350;
+                        emit[i + 1][EN_POS_VERB_PAST] += 750;
+                        emit[i + 1][EN_POS_NOUN_SG] -= 750;
                     } else {
-                        emit[i + 1][EN_POS_VERB_3SG] += 950;
-                        emit[i + 1][EN_POS_VERB_PAST] += 650;
-                        emit[i + 1][EN_POS_NOUN_PL] -= 450;
+                        emit[i + 1][EN_POS_VERB_3SG] += 1350;
+                        emit[i + 1][EN_POS_VERB_PAST] += 750;
+                        emit[i + 1][EN_POS_NOUN_PL] -= 750;
                     }
                 }
             }
@@ -1605,24 +1627,49 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
 
         /* S5. Causative / perception bare infinitive ("Nora had the machine present her with..."). */
         if (IN_TBL(w[i].s, w[i].n, tbl_causative) && i + 2 < nw) {
+            bool is_have_caus = key_is(w[i].s, w[i].n, "have") ||
+                                key_is(w[i].s, w[i].n, "has") || key_is(w[i].s, w[i].n, "had");
+            /* Do not mistake inverted perfect questions ("Have you read...?", "Has John read...?")
+               for causatives. */
+            bool inv_have_q = is_have_caus && is_clause_start(w, i) &&
+                              (w[i].qmark != 0 || !key_is(w[i].s, w[i].n, "have") ||
+                               emit[i + 1][EN_POS_PRON_SUBJ_PL] > 700);
             uint32_t lim = i + 5 < nw ? i + 5 : nw;
-            for (uint32_t j = i + 2; j < lim; j++) {
+
+            for (uint32_t j = i + 2; !inv_have_q && j < lim; j++) {
+                bool valid_head, valid_comp;
                 if (w[j].pbreak != 0)
                     break;
                 if (emit[j][EN_POS_PREP] > 700 || emit[j][EN_POS_CONJ_COORD] > 700)
                     break;
-                if (can_be_base_verb(emit[j]) && emit[j][EN_POS_DET] < 0 &&
-                    emit[j][EN_POS_AUX_BE] < 0 && j + 1 < nw && w[j + 1].pbreak == 0 &&
-                    (emit[j + 1][EN_POS_PRON_OBJ] > 700 || emit[j + 1][EN_POS_DET] > 700 ||
-                     emit[j + 1][EN_POS_PART] > 750 || emit[j + 1][EN_POS_PREP] > 700)) {
-                    /* Ensure word j-1 looks like a valid NP head (not a determiner or preposition). */
-                    if (emit[j - 1][EN_POS_DET] < 0 && emit[j - 1][EN_POS_PREP] < 0) {
-                        emit[j][EN_POS_VERB_BASE] += 1150;
-                        emit[j][EN_POS_NOUN_SG] -= 500;
-                        break;
-                    }
+                if (!can_be_base_verb(emit[j]) || emit[j][EN_POS_DET] > 0 ||
+                    emit[j][EN_POS_AUX_BE] > 0 || j + 1 >= nw || w[j + 1].pbreak != 0)
+                    continue;
+                /* Word j-1 must be an NP head (noun/proper/pronoun), never an adjective like "slight". */
+                valid_head = emit[j - 1][EN_POS_DET] < 0 && emit[j - 1][EN_POS_PREP] < 0 &&
+                             emit[j - 1][EN_POS_ADJ] < 700 &&
+                             (emit[j - 1][EN_POS_NOUN_SG] > 500 || emit[j - 1][EN_POS_NOUN_PL] > 500 ||
+                              emit[j - 1][EN_POS_PROPER_SG] > 500 || emit[j - 1][EN_POS_PRON_OBJ] > 700);
+                /* For have/has/had, require direct object or particle after the bare infinitive
+                   (never a locative PP like "has a slight bow in her hair"). */
+                valid_comp = emit[j + 1][EN_POS_PRON_OBJ] > 700 || emit[j + 1][EN_POS_DET] > 700 ||
+                             emit[j + 1][EN_POS_PART] > 750 ||
+                             (!is_have_caus && emit[j + 1][EN_POS_PREP] > 700);
+                if (valid_head && valid_comp) {
+                    emit[j][EN_POS_VERB_BASE] += 1150;
+                    emit[j][EN_POS_NOUN_SG] -= 500;
+                    break;
                 }
             }
+        }
+
+        /* Plural numeral / quantifier NP agreement ("Three brick houses burned", "Many city permits"). */
+        if ((emit[i][EN_POS_NUM] > 700 || emit[i][EN_POS_QUANT_PL] > 700) &&
+            !key_is(w[i].s, w[i].n, "one") && i + 2 < nw && w[i + 1].pbreak == 0 && w[i + 2].pbreak == 0 &&
+            (emit[i + 1][EN_POS_ADJ] > 400 || emit[i + 1][EN_POS_NOUN_SG] > 600) &&
+            emit[i + 2][EN_POS_NOUN_PL] > 500 && emit[i + 2][EN_POS_VERB_3SG] > 500) {
+            emit[i + 2][EN_POS_NOUN_PL] += 700;
+            emit[i + 2][EN_POS_VERB_3SG] -= 700;
         }
     }
 

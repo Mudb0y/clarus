@@ -303,14 +303,17 @@ static void match_ed_syl(const en_wp *r, int nr, int *shorter, int *longer)
 
 /* ---- phrase-window collocation helpers (same-POS heteronyms only) --------------------------- */
 
-static void phrase_bounds(const en_pos_word *w, uint32_t nw, uint32_t target,
+/* Clause-local collocation bounds around `target`: stops at phrase breaks and subordinating
+   conjunctions/relatives so cues from another clause do not bleed across ("A tear formed as
+   she began to tear the letter"). */
+static void clause_bounds(const en_pos_word *w, const uint8_t *tags, uint32_t nw, uint32_t target,
                           uint32_t *p0, uint32_t *p1)
 {
     uint32_t a = target, b = target + 1;
 
-    while (a > 0 && w[a].pbreak == 0)
+    while (a > 0 && w[a].pbreak == 0 && tags[a - 1] != EN_POS_REL_SUB)
         a--;
-    while (b < nw && w[b].pbreak == 0)
+    while (b < nw && w[b].pbreak == 0 && tags[b] != EN_POS_REL_SUB)
         b++;
     *p0 = a;
     *p1 = b;
@@ -485,7 +488,7 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
     const uint8_t *pk = NULL, *nk = NULL;
     size_t np = 0, nn = 0;
 
-    phrase_bounds(w, nw, target, &p0, &p1);
+    clause_bounds(w, tags, nw, target, &p0, &p1);
     has_prev = target > p0;
     has_next = target + 1 < p1;
     if (has_prev) { pk = w[target - 1].s; np = w[target - 1].n; }
