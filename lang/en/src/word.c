@@ -69,6 +69,36 @@ static bool app_wp(en_wp *w, const en_wp *x, bool part, bool demote)
 
 static uint8_t last_ph(const en_wp *w) { return w->n > 0 ? w->ph[w->n - 1] : 0; }
 
+static void demote_primary(en_wp *w)
+{
+    for (int i = 0; i < w->n; i++)
+        if (w->st[i] == 1) w->st[i] = 2;
+}
+
+static int cmp_key(const uint8_t *k, size_t m, const char *w)
+{
+    size_t n = strlen(w), l = m < n ? m : n;
+    int c = memcmp(k, w, l);
+
+    return c != 0 ? c : (m > n) - (m < n);
+}
+
+/* Binary-search sorted ASCII string table `tbl` of length `n` for `k[0..m)`. */
+static int find_sorted(const uint8_t *k, size_t m, const char *const *tbl, size_t n)
+{
+    size_t lo = 0, hi = n;
+
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int c = cmp_key(k, m, tbl[mid]);
+
+        if (c == 0) return (int)mid;
+        if (c < 0) hi = mid;
+        else lo = mid + 1;
+    }
+    return -1;
+}
+
 /* Suffix -s / -'s: Xz after sibilants, s after voiceless stops/fricatives, z otherwise. */
 static bool add_s(en_wp *w, bool possessive)
 {
@@ -91,26 +121,106 @@ static bool add_ed(en_wp *w)
     return app(w, "d", NULL, false);
 }
 
+/* Clitic -'d: Xd after t or d, xd after another voiceless consonant, d after a vowel or voiced sound. */
+static bool add_apos_d(en_wp *w)
+{
+    uint8_t c = last_ph(w);
+
+    if (c == 't' || c == 'd') return app(w, "Xd", NULL, false);
+    if (c != 0 && strchr("pkfTsSC", c) != NULL) return app(w, "xd", NULL, false);
+    return app(w, "d", NULL, false);
+}
+
+/* Clitic -'ve / -'m: reduced vowel before coda after a consonant, bare coda after a vowel. */
+static bool add_apos_clitic(en_wp *w, const char *vform, const char *cform)
+{
+    uint8_t c = last_ph(w);
+
+    return app(w, (c != 0 && en_is_nucleus(c)) ? vform : cform, NULL, false);
+}
+
 typedef struct ending {
-    const char *spelt;      /* the letters                                                       */
-    const char *sound;      /* its phonemes, unstressed, for kind 0                              */
-    int         kind;       /* 0 plain, 1 -s, 2 -'s, 3 -ed, 4 an apostrophe alone                */
+    const char    *spelt;      /* the letters                                                   */
+    const char    *sound;      /* its phonemes, for kind 0                                      */
+    const uint8_t *stress;     /* NULL (unstressed) or per-phone stress for sound               */
+    int            kind;       /* 0 plain, 1 -s, 2 -'s, 3 -ed, 4 s' apostrophe, 5 -'d, 6 've, 7 'm */
+    bool           part;       /* true where sound starts a new syllabic morpheme boundary      */
+    bool           demote;     /* demote stem primary stress to secondary before appending       */
 } ending;
 
+static const uint8_t st_iz[6] = { 0, 0, 1, 0, 0, 0 };
+static const uint8_t st_if[8] = { 0, 0, 0, 0, 1, 0, 0, 0 };
+static const uint8_t st_ab[7] = { 0, 0, 1, 0, 0, 0, 0 };
+static const uint8_t st_ol[7] = { 1, 0, 0, 0, 0, 0, 0 };
+static const uint8_t st_020[3] = { 0, 2, 0 };
+
 /* The commonest endings of English (any grammar of English; e.g. Quirk et al. 1985, appendix I),
-   longest first where one ends another. */
+   longest first where one ends another. `-ly` precedes `-ally` so -al stems try `-ly` first. */
 static const ending endings[] = {
-    { "'s", "", 2 }, { "'", "", 4 }, { "s'", "", 1 }, { "in'", "Xn", 0 },
-    { "nesses", "nXsXz", 0 }, { "ments", "mXnts", 0 }, { "ness", "nXs", 0 }, { "ment", "mXnt", 0 },
-    { "fully", "fxli", 0 }, { "ally", "xli", 0 }, { "ably", "xbli", 0 }, { "ibly", "Xbli", 0 },
-    { "ful", "fxl", 0 }, { "less", "lXs", 0 }, { "ings", "IGz", 0 },
-    { "ing", "IG", 0 }, { "ers", "Rz", 0 }, { "er", "R", 0 }, { "est", "Xst", 0 },
-    { "ly", "li", 0 }, { "ish", "XS", 0 }, { "able", "xbxl", 0 }, { "ed", "", 3 },
-    { "es", "", 1 }, { "s", "", 1 },
+    { "'s", "", NULL, 2, false, false },
+    { "'d", "", NULL, 5, false, false },
+    { "'ll", "", NULL, 8, false, false },
+    { "'ve", "", NULL, 6, false, false },
+    { "'re", "R", NULL, 0, false, false },
+    { "'m", "", NULL, 7, false, false },
+    { "'", "", NULL, 4, false, false },
+    { "s'", "", NULL, 1, false, false },
+    { "in'", "Xn", NULL, 0, false, false },
+    { "ification", "XfxkeSxn", st_if, 0, false, true },
+    { "ization", "XzeSxn", st_iz, 0, false, true },
+    { "ability", "xbIlXti", st_ab, 0, false, true },
+    { "ibility", "XbIlXti", st_ab, 0, false, true },
+    { "ologist", "alxJXst", st_ol, 0, false, true },
+    { "nesses", "nXsXz", NULL, 0, true, false },
+    { "ments", "mXnts", NULL, 0, true, false },
+    { "ness", "nXs", NULL, 0, true, false },
+    { "ment", "mXnt", NULL, 0, true, false },
+    { "fully", "fxli", NULL, 0, true, false },
+    { "ward", "wRd", NULL, 0, true, false },
+    { "like", "lYk", st_020, 0, true, false },
+    { "wise", "wYz", st_020, 0, true, false },
+    { "ably", "xbli", NULL, 0, false, false },
+    { "ibly", "Xbli", NULL, 0, false, false },
+    { "ful", "fxl", NULL, 0, true, false },
+    { "less", "lXs", NULL, 0, true, false },
+    { "ings", "IGz", NULL, 0, false, false },
+    { "ing", "IG", NULL, 0, false, false },
+    { "ers", "Rz", NULL, 0, false, false },
+    { "er", "R", NULL, 0, false, false },
+    { "est", "Xst", NULL, 0, false, false },
+    { "ly", "li", NULL, 0, true, false },
+    { "ally", "xli", NULL, 0, false, false },
+    { "ish", "XS", NULL, 0, false, false },
+    { "able", "xbxl", NULL, 0, false, false },
+    { "ible", "Xbxl", NULL, 0, false, false },
+    { "ed", "", NULL, 3, false, false },
+    { "es", "", NULL, 1, false, false },
+    { "s", "", NULL, 1, false, false },
 };
 
 static int stem_word(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w,
                      int depth, bool compound_ok);
+
+static bool apply_ending_kind(en_wp *w, const ending *x, const uint8_t *k, size_t n)
+{
+    switch (x->kind) {
+    case 0:
+        if (x->demote) demote_primary(w);
+        return app(w, x->sound, x->stress, x->part);
+    case 1: return add_s(w, false);
+    case 2: return add_s(w, true);
+    case 3: return add_ed(w);
+    case 4:
+        if (n >= 4 && k[n - 2] == 's' && strchr("saiou", k[n - 3]) != NULL && last_ph(w) == 's')
+            return add_s(w, true);
+        return true;
+    case 5: return add_apos_d(w);
+    case 6: return add_apos_clitic(w, "v", "xv");
+    case 7: return add_apos_clitic(w, "m", "xm");
+    case 8: return add_apos_clitic(w, "l", "xl");
+    default: return true;
+    }
+}
 
 /* The stems a word may have under an ending of `ns` letters: as written; with the e the ending
    took away; with a doubled consonant single; with y where the ending has i. */
@@ -124,12 +234,17 @@ static int try_stems(const clarus_langdata *L, const uint8_t *k, size_t n, size_
     if (m < 2 || m > KEY_MAX) return 0;
     memcpy(s, k, m);
     if (ns > 0 && strchr("aeiouy", k[m]) != NULL) {
-        bool vce_first = (s[m - 1] == 's') ||
-                         (ns == 2 && k[m] == 'e' && k[m + 1] == 's' && s[m - 1] == 'h') ||
+        bool skip_vce = (ns == 4 && memcmp(k + m, "ally", 4) == 0) || k[m] == 'o';
+        bool th_stem = m >= 3 && s[m - 2] == 't' && s[m - 1] == 'h' &&
+                       !(m == 4 && memcmp(s, "with", 4) == 0);
+        bool vce_first = (s[m - 1] == 's' && (m < 2 || s[m - 2] != 's')) ||
+                         th_stem ||
                          (m >= 2 && strchr("aeiouy", s[m - 1]) == NULL && strchr("wxy", s[m - 1]) == NULL &&
                           strchr("aeiou", s[m - 2]) != NULL && (m < 3 || strchr("aeiouy", s[m - 3]) == NULL));
 
-        if (vce_first) {
+        if (skip_vce) {
+            if ((rc = stem_word(L, s, m, off, w, depth, compound_ok)) != 0) return rc;
+        } else if (vce_first) {
             s[m] = 'e';
             if ((rc = stem_word(L, s, m + 1, off, w, depth, compound_ok)) != 0) return rc;
             if ((rc = stem_word(L, s, m, off, w, depth, compound_ok)) != 0) return rc;
@@ -157,41 +272,78 @@ static int by_ending(const clarus_langdata *L, const uint8_t *k, size_t n, unsig
 {
     for (size_t e = 0; e < sizeof endings / sizeof endings[0]; e++) {
         const ending *x = &endings[e];
-        size_t ns = strlen(x->spelt);
+        size_t ns = strlen(x->spelt), m;
         int rc;
 
         if (n <= ns + 1 || memcmp(k + n - ns, x->spelt, ns) != 0) continue;
+        m = n - ns;
         if (x->kind == 4 && k[n - 2] != 's') continue;
         if (x->kind == 1 && ns == 1 && strchr("sxz", k[n - 2]) != NULL) continue;
         /* -es only after a hissing letter (or y written i); otherwise the e is the stem's */
         if (x->kind == 1 && ns == 2 && x->spelt[0] == 'e' && strchr("sxzhi", k[n - 3]) == NULL)
             continue;
+        if (ns == 4 && memcmp(x->spelt, "ally", 4) == 0 && (m < 2 || k[m - 2] != 'i' || k[m - 1] != 'c'))
+            continue;
+        if (ns == 7 && memcmp(x->spelt, "ologist", 7) == 0 && m + 5 <= KEY_MAX) {
+            uint8_t ob[KEY_MAX + 1];
+            memcpy(ob, k, m);
+            memcpy(ob + m, "ology", 5);
+            rc = lex_word(L, ob, m + 5, off, w);
+            if (rc < 0) return rc;
+            if (rc == 1 && w->n >= 2 && last_ph(w) == 'i') {
+                w->n--;
+                return app(w, "Xst", NULL, false) ? 1 : 0;
+            }
+        }
         rc = try_stems(L, k, n, ns, off, w, depth, compound_ok);
         if (rc < 0) return rc;
-        if (rc == 0) continue;
-        switch (x->kind) {
-        case 0: if (!app(w, x->sound, NULL, false)) return 0; break;
-        case 1: if (!add_s(w, false)) return 0; break;
-        case 2: if (!add_s(w, true)) return 0; break;
-        case 3: if (!add_ed(w)) return 0; break;
-        default: break;
+        if (rc == 0 && ns == 7 && memcmp(x->spelt, "ization", 7) == 0 && m + 3 <= KEY_MAX) {
+            uint8_t iz[KEY_MAX + 1];
+            memcpy(iz, k, m);
+            memcpy(iz + m, "ize", 3);
+            rc = lex_word(L, iz, m + 3, off, w);
+            if (rc < 0) return rc;
+            if (rc == 1 && w->n >= 3 && w->ph[w->n - 2] == 'Y' && w->ph[w->n - 1] == 'z') {
+                w->n -= 2;
+                demote_primary(w);
+                return app(w, "XzeSxn", st_iz, false) ? 1 : 0;
+            }
+            rc = 0;
         }
-        return 1;
+        if (rc == 0 && ns == 9 && memcmp(x->spelt, "ification", 9) == 0 && m + 3 <= KEY_MAX) {
+            uint8_t ify[KEY_MAX + 1];
+            memcpy(ify, k, m);
+            memcpy(ify + m, "ify", 3);
+            rc = lex_word(L, ify, m + 3, off, w);
+            if (rc < 0) return rc;
+            if (rc == 1 && w->n >= 2 && last_ph(w) == 'Y') {
+                w->n--;
+                demote_primary(w);
+                return app(w, "keSxn", st_if + 3, false) ? 1 : 0;
+            }
+            rc = 0;
+        }
+        if (rc == 0) continue;
+        return apply_ending_kind(w, x, k, n) ? 1 : 0;
     }
     return 0;
 }
 
 typedef struct prefix { const char *spelt, *sound; const uint8_t *stress; } prefix;
 
-static const uint8_t st2[] = { 2, 2, 2, 2 }, st20[] = { 2, 0, 0, 0, 0 }, st020[] = { 0, 2, 0, 0, 0 };
+static const uint8_t st2[5] = { 2, 2, 2, 2, 2 }, st20[5] = { 2, 0, 0, 0, 0 }, st020[5] = { 0, 2, 0, 0, 0 };
 
 /* Common prefixes of English, each with its full vowel and secondary stress. */
 static const prefix prefixes[] = {
-    { "under", "HndR", st20 }, { "over", "ovR", st20 }, { "inter", "IntR", st20 },
-    { "super", "supR", st020 }, { "anti", "Anti", st20 }, { "semi", "sEmi", st020 },
-    { "multi", "mHlti", st020 }, { "auto", "cFo", st20 }, { "non", "nan", st2 }, { "dis", "dIs", st2 },
-    { "mis", "mIs", st2 }, { "pre", "pri", st2 }, { "out", "Wt", st2 }, { "sub", "sHb", st2 },
-    { "un", "Hn", st2 }, { "re", "ri", st2 }, { "de", "di", st2 }, { "co", "ko", st2 },
+    { "pseudo", "suto", st020 },
+    { "under", "HndR", st20 }, { "trans", "trAnz", st2 }, { "super", "supR", st020 },
+    { "inter", "IntR", st20 }, { "multi", "mHlti", st020 }, { "ultra", "Hltrx", st20 },
+    { "hyper", "hYpR", st020 }, { "over", "ovR", st20 }, { "anti", "Anti", st20 },
+    { "semi", "sEmi", st020 }, { "auto", "cto", st20 }, { "non", "nan", st2 },
+    { "dis", "dIs", st2 }, { "mis", "mIs", st2 }, { "pre", "pri", st2 },
+    { "out", "Wt", st2 }, { "sub", "sHb", st2 }, { "un", "Hn", st2 },
+    { "re", "ri", st2 }, { "de", "di", st2 }, { "co", "ko", st2 },
+    { "up", "Hp", st2 },
 };
 
 static int by_prefix(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w,
@@ -214,33 +366,114 @@ static int by_prefix(const clarus_langdata *L, const uint8_t *k, size_t n, unsig
     return 0;
 }
 
+static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_wp *w);
+
+static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_t n, const en_wp *w)
+{
+    en_wp sp;
+
+    if (n == 0 || by_letters(L, k, n, &sp) != 1)
+        return false;
+    return w->n == sp.n && memcmp(w->ph, sp.ph, (size_t)w->n) == 0;
+}
+
+/* Productive 3-letter closed-compound roots (avoids fragment splits like bro+gue or cor+relational). */
+static const char *const roots3[] = {
+    "ace", "act", "add", "age", "aid", "aim", "air", "ale", "all", "amp", "ant", "any", "ape", "app",
+    "arc", "arm", "art", "ash", "ass", "ate", "awe", "axe", "bad", "bag", "ban", "bar", "bat", "bay",
+    "bed", "bee", "beg", "bet", "bib", "bid", "big", "bin", "bio", "bit", "boa", "bob", "bog", "boo",
+    "bot", "bow", "box", "boy", "bud", "bug", "bum", "bun", "bus", "but", "buy", "cab", "cad", "cam",
+    "can", "cap", "car", "cat", "cob", "cod", "cog", "con", "cop", "cot", "cow", "cox", "coy", "cry",
+    "cub", "cud", "cue", "cup", "cur", "cut", "dab", "dad", "dam", "day", "den", "dew", "did", "die",
+    "dig", "dim", "din", "dip", "doc", "doe", "dog", "don", "dot", "dry", "dub", "dud", "due", "dug",
+    "dun", "duo", "dye", "ear", "eat", "ebb", "eco", "eel", "egg", "ego", "elf", "elk", "elm", "end",
+    "era", "eve", "eye", "fab", "fad", "fan", "far", "fat", "fax", "fed", "fee", "fen", "few", "fib",
+    "fig", "fin", "fir", "fit", "fix", "flu", "fly", "foe", "fog", "for", "fox", "fry", "fun", "fur",
+    "gab", "gag", "gal", "gap", "gas", "gay", "gel", "gem", "get", "gig", "gin", "gob", "god", "got",
+    "gum", "gun", "gut", "guy", "gym", "had", "hag", "ham", "has", "hat", "hay", "hem", "hen", "her",
+    "hex", "hey", "hid", "him", "hip", "his", "hit", "hob", "hod", "hoe", "hog", "hop", "hot", "how",
+    "hub", "hue", "hug", "huh", "hum", "hut", "ice", "icy", "ill", "imp", "ink", "inn", "ion", "ire",
+    "irk", "ism", "ivy", "jab", "jag", "jam", "jar", "jaw", "jay", "jet", "jig", "job", "jog", "jot",
+    "joy", "jug", "jut", "keg", "ken", "key", "kid", "kin", "kit", "lab", "lac", "lad", "lag", "lap",
+    "law", "lax", "lay", "lea", "led", "leg", "let", "lid", "lie", "lip", "lit", "log", "loo", "lop",
+    "lot", "low", "lug", "lye", "mad", "mag", "man", "map", "mar", "mat", "maw", "max", "may", "men",
+    "met", "mid", "mix", "mob", "mod", "mom", "mop", "mow", "mud", "mug", "mum", "nab", "nag", "nap",
+    "nay", "net", "new", "nib", "nil", "nip", "nit", "nod", "nor", "not", "now", "nub", "nun", "nut",
+    "oaf", "oak", "oar", "oat", "odd", "ode", "off", "oft", "oil", "old", "one", "opt", "orb", "ore",
+    "our", "out", "ova", "owe", "owl", "own", "pad", "pal", "pan", "pap", "par", "pat", "paw", "pay",
+    "pea", "peg", "pen", "pep", "per", "pet", "pew", "pie", "pig", "pin", "pit", "ply", "pod", "pop",
+    "pot", "pow", "pro", "pry", "pub", "pug", "pun", "pup", "put", "rad", "rag", "ram", "ran", "rap",
+    "rat", "raw", "ray", "red", "ref", "rep", "rib", "rid", "rig", "rim", "rip", "rob", "rod", "roe",
+    "rot", "row", "rub", "rue", "rug", "rum", "run", "rut", "rye", "sac", "sad", "sag", "sap", "sat",
+    "saw", "say", "sea", "see", "set", "sew", "she", "shy", "sin", "sip", "sir", "sit", "six", "ski",
+    "sky", "sly", "sob", "sod", "son", "sop", "sot", "sow", "soy", "spa", "spy", "sty", "sub", "sud",
+    "sue", "sum", "sun", "sup", "tab", "tad", "tag", "tan", "tap", "tar", "tat", "tax", "tea", "ten",
+    "the", "thy", "tic", "tie", "tin", "tip", "toe", "tog", "tom", "ton", "too", "top", "tor", "tot",
+    "tow", "toy", "try", "tub", "tug", "tun", "two", "urn", "use", "van", "vat", "vet", "vex", "via",
+    "vie", "vow", "wad", "wag", "wan", "war", "was", "wax", "way", "web", "wed", "wee", "wet", "who",
+    "why", "wig", "win", "wit", "woe", "wok", "won", "woo", "wow", "wry", "yak", "yam", "yap", "yaw",
+    "yea", "yen", "yes", "yet", "yew", "yin", "you", "yow", "zag", "zap", "zed", "zen", "zig", "zip",
+    "zit", "zoo",
+};
+
+static bool compound_half_ok(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off,
+                             bool rhs, en_wp *w)
+{
+    if (n == 3 && find_sorted(k, n, roots3, sizeof roots3 / sizeof roots3[0]) < 0)
+        return false;
+    if (lex_word(L, k, n, off, w) != 1 || is_spelled_reading(L, k, n, w))
+        return false;
+    /* Reject fragmented right halves starting with consonant cluster "sh" (e.g. shead -> monk+shead). */
+    if (rhs && w->n >= 2 && w->ph[0] == 's' && w->ph[1] == 'h')
+        return false;
+    return true;
+}
+
 /* Two words of the lexicon, each of three letters at least: the division that leaves the shorter
-   part longest, and of two such the one with the shorter first part (avoiding digraph splits and
-   preferring unsuffixed stems on ties). */
+   part longest, and of two such the one with the shorter first part (avoiding digraph splits,
+   spelled initialisms, 3-letter fragments, and preferring unsuffixed stems). */
 static int by_compound(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w)
 {
     size_t best = 0, bestmin = 0;
+    en_wp ba, bb;
 
     if (memchr(k, '\'', n) != NULL)
         return 0;
     for (size_t i = 3; i + 3 <= n; i++) {
-        if (((k[i - 1] == 's' || k[i - 1] == 'p' || k[i - 1] == 't' || k[i - 1] == 'c' || k[i - 1] == 'w') && k[i] == 'h') ||
-            (k[i - 1] == 'c' && k[i] == 'k') || (k[i - 1] == 'q' && k[i] == 'u') || (k[i - 1] == 's' && k[i] == 's'))
-            continue;
         size_t mn = i < n - i ? i : n - i;
-        if ((mn > bestmin || (mn == bestmin && best != 0 && k[best - 1] == 's' && k[i - 1] != 's')) &&
-            clarus_lex_has(L, k, i) && clarus_lex_has(L, k + i, n - i)) {
-            best = i;
-            bestmin = mn;
+        bool sh_compound = k[i - 1] == 's' && k[i] == 'h' && i >= 4 &&
+                           (k[i - 2] == 's' || strchr("aeiouyrl", k[i - 2]) == NULL);
+        en_wp a, b;
+
+        if ((((k[i - 1] == 'p' || k[i - 1] == 't' || k[i - 1] == 'c' || k[i - 1] == 'w') && k[i] == 'h') ||
+             (k[i - 1] == 's' && k[i] == 'h' && !sh_compound) ||
+             (k[i - 1] == 'c' && (k[i] == 'k' || strchr("eiy", k[i]) != NULL)) ||
+             (k[i - 1] == 'q' && k[i] == 'u') || (k[i - 1] == 's' && k[i] == 's')) ||
+            (k[i - 1] == k[i] && (mn < 4 || k[i] == 's')) ||
+            (n - i == 3 && k[i - 1] == 's' && i >= 4 && clarus_lex_has(L, k, i - 1)))
+            continue;
+        if (!(mn > bestmin || (mn == bestmin && best != 0 && k[best - 1] == 's' && k[i - 1] != 's')))
+            continue;
+        if (!clarus_lex_has(L, k, i) || !clarus_lex_has(L, k + i, n - i))
+            continue;
+        if (k[i - 1] == 's' && i >= 4 && clarus_lex_has(L, k, i - 1) && clarus_lex_has(L, k + i - 1, n - i + 1)) {
+            en_wp la, lb;
+            if (compound_half_ok(L, k, i - 1, off, false, &la) &&
+                compound_half_ok(L, k + i - 1, n - i + 1, off, true, &lb))
+                continue;
         }
+        if (!compound_half_ok(L, k, i, off, false, &a) ||
+            !compound_half_ok(L, k + i, n - i, off, true, &b))
+            continue;
+        best = i;
+        bestmin = mn;
+        ba = a;
+        bb = b;
     }
     if (best != 0) {
-        en_wp a, b;
-        if (lex_word(L, k, best, off, &a) == 1 && lex_word(L, k + best, n - best, off, &b) == 1) {
-            memset(w, 0, sizeof *w);
-            if (app_wp(w, &a, false, false) && app_wp(w, &b, true, true))
-                return 1;
-        }
+        memset(w, 0, sizeof *w);
+        if (app_wp(w, &ba, false, false) && app_wp(w, &bb, true, true))
+            return 1;
     }
     return 0;
 }
@@ -250,7 +483,9 @@ static int stem_word(const clarus_langdata *L, const uint8_t *k, size_t n, unsig
 {
     int rc = lex_word(L, k, n, off, w);
 
-    if (rc != 0 || depth >= 1 || !derived_ok) return rc;
+    if (rc != 0 || depth >= 1) return rc;
+    if ((rc = by_ending(L, k, n, off, w, depth + 1, false)) != 0) return rc;
+    if (!derived_ok) return 0;
     if ((rc = by_prefix(L, k, n, off, w, depth)) != 0) return rc;
     return by_compound(L, k, n, off, w);
 }
@@ -425,15 +660,27 @@ static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_w
 static int by_rules(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w)
 {
     clarus_buf b = CLARUS_BUF_INIT;
-    size_t at[KEY_MAX + 1];
+    size_t at[KEY_MAX + 1], stem_n = n;
+    const ending *clitic = NULL;
     int rc;
 
     if (clarus_lts_rulesets(L) <= 0) return 0;
-    rc = clarus_lts_run_at(L, 0, k, n, 0, &b, at);
+    if (n > 3 && memchr(k, '\'', n) != NULL) {
+        for (size_t e = 0; e < 8; e++) {
+            size_t ns = strlen(endings[e].spelt);
+            if (n > ns + 1 && memcmp(k + n - ns, endings[e].spelt, ns) == 0 &&
+                !(endings[e].kind == 4 && (k[n - 2] != 's' || n < 4 || strchr("saiou", k[n - 3]) == NULL))) {
+                clitic = &endings[e];
+                stem_n = n - ns;
+                break;
+            }
+        }
+    }
+    rc = clarus_lts_run_at(L, 0, k, stem_n, 0, &b, at);
     if (rc == 0 && !(off & EN_CV_VRV))
-        rc = vowel_before_r(k, n, &b, at);
+        rc = vowel_before_r(k, stem_n, &b, at);
     if (rc == 0 && !out_has_nucleus(&b))
-        rc = give_nucleus(L, k, n, &b, at);
+        rc = give_nucleus(L, k, stem_n, &b, at);
     if (rc == 0)
         rc = b.len > 0 && en_wp_parse(w, b.p, b.len) == 0 ? 1 : 0;
     else if (rc == CLARUS_E_LIMIT)
@@ -446,12 +693,43 @@ static int by_rules(const clarus_langdata *L, const uint8_t *k, size_t n, unsign
             if (w->st[i] == 1) last = i;
         for (int i = 0; i < w->n; i++)
             if (w->st[i] == 1 && i != last) w->st[i] = 2;
+        if (clitic != NULL && !apply_ending_kind(w, clitic, k, n))
+            rc = 0;
     }
     clarus_buf_free(&b);
     return rc;
 }
 
 /* ---- the whole ---------------------------------------------------------------------------------- */
+
+static size_t extract_word_key(const clarus_langdata *L, const uint8_t *letters, size_t n,
+                               uint8_t *k, bool keep_final_apos)
+{
+    size_t m = 0;
+
+    for (size_t i = 0; i < n && m < KEY_MAX; i++) {
+        uint8_t c = letters[i];
+        if (c >= 'A' && c <= 'Z') c = (uint8_t)(c - 'A' + 'a');
+        if ((c >= 'a' && c <= 'z') || c == '\'')
+            k[m++] = c;
+    }
+    while (m > 0 && k[0] == '\'') {
+        if (m >= 2 && ((L != NULL && clarus_lex_words(L) > 0 && clarus_lex_has(L, k, m)) ||
+                       (m == 3 && memcmp(k, "'em", 3) == 0) ||
+                       (m == 6 && memcmp(k, "'cause", 6) == 0)))
+            break;
+        memmove(k, k + 1, --m);
+    }
+    if (!keep_final_apos) {
+        while (m > 0 && k[m - 1] == '\'' && !(m >= 2 && k[m - 2] == 's')) {
+            if (m >= 3 && ((L != NULL && clarus_lex_words(L) > 0 && clarus_lex_has(L, k, m)) ||
+                           (m >= 4 && memcmp(k + m - 3, "in'", 3) == 0)))
+                break;
+            m--;
+        }
+    }
+    return m;
+}
 
 int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letters, size_t n,
                  unsigned off, unsigned mode, clarus_buf *out, int *source)
@@ -469,24 +747,17 @@ int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letter
         m = strlen(dw);
         memcpy(k, dw, m);
     } else {
-        for (size_t i = 0; i < n && m < KEY_MAX; i++) {
-            uint8_t c = letters[i];
-            if (c >= 'A' && c <= 'Z') c = (uint8_t)(c - 'A' + 'a');
-            if ((c >= 'a' && c <= 'z') || (c == '\'' && m > 0))
-                k[m++] = c;
-        }
-        while (m > 0 && k[m - 1] == '\'' && !(m >= 2 && k[m - 2] == 's')) {
-            if (m >= 3 && ((clarus_lex_words(L) > 0 && clarus_lex_has(L, k, m)) ||
-                           (m >= 4 && memcmp(k + m - 3, "in'", 3) == 0)))
-                break;
-            m--;
-        }
+        m = extract_word_key((mode & EN_WM_NO_LEXICON) ? NULL : L, letters, n, k, false);
     }
     if (m == 0) return CLARUS_E_DATA;
     if (dia == EN_GB && !(off & EN_CV_GB_RAW))
         off |= EN_CV_GB_OFF;
     if (!(mode & EN_WM_NO_LEXICON)) {
         if ((rc = lex_word(L, k, m, off, &w)) != 0) src = EN_WS_LEXICON;
+        else if (m == 3 && memcmp(k, "'em", 3) == 0 && en_wp_parse(&w, (const uint8_t *)".0xm", 4) == 0)
+            src = EN_WS_LEXICON;
+        else if (m == 6 && memcmp(k, "'cause", 6) == 0 && en_wp_parse(&w, (const uint8_t *)".0kxz", 5) == 0)
+            src = EN_WS_LEXICON;
         else if ((rc = by_ending(L, k, m, off, &w, 0, false)) != 0) src = EN_WS_ENDING;
         else if ((rc = by_prefix(L, k, m, off, &w, 0)) != 0) src = EN_WS_PREFIX;
         else if ((rc = by_compound(L, k, m, off, &w)) != 0) src = EN_WS_COMPOUND;
@@ -811,20 +1082,28 @@ static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t wor
         return 0;
     if (u->word[word].accent != reduced && u->word[word].accent != weak)
         return 0;
-    for (size_t i = 0; i < n && m < KEY_MAX; i++) {
-        uint8_t c = letters[i];
-        if (c >= 'A' && c <= 'Z') c = (uint8_t)(c - 'A' + 'a');
-        if ((c >= 'a' && c <= 'z') || c == '\'')
-            k[m++] = c;
-    }
-    if (m == 0 || en_full_reading(L, k, m, &w) != 1)
+    m = extract_word_key(L, letters, n, k, true);
+    if (m == 0)
         return 0;
-    en_wp_stress(&w);
+    if (m == 3 && memcmp(k, "'em", 3) == 0) {
+        if (en_wp_parse(&w, (const uint8_t *)".0xm", 4) != 0)
+            return 0;
+    } else if (m == 6 && memcmp(k, "'cause", 6) == 0) {
+        if (en_full_reading(L, k, m, &w) != 1 &&
+            en_wp_parse(&w, (const uint8_t *)".0kxz", 5) != 0)
+            return 0;
+    } else {
+        if (en_full_reading(L, k, m, &w) != 1)
+            return 0;
+        en_wp_stress(&w);
+    }
     en_wp_rules(&w, en_dialect_of(fe), k, m, 0);
     if (en_dialect_of(fe) == EN_US && after_flap(L, u, word) && w.n >= 2 && w.ph[0] == 'h' &&
         en_is_nucleus(w.ph[1]) && en_func_lookup_pack(L, k, m, &cls, &attr, NULL) &&
-        !(cls == EN_C_HAVE && u->word[word].accent != reduced)) {
-        /* drop initial /h/ in a reduced/weak function word after word-final t/d so en_sandhi can flap */
+        (attr & EN_A_WEAK) != 0 &&
+        (cls == EN_C_PRO_SUBJ || cls == EN_C_PRO_OBJ || cls == EN_C_HER || cls == EN_C_POSS ||
+         (cls == EN_C_HAVE && u->word[word].accent == reduced))) {
+        /* drop initial /h/ in a weak/reduced pronoun or reduced "have" after word-final t/d so en_sandhi can flap */
         memmove(w.ph, w.ph + 1, (size_t)(w.n - 1));
         memmove(w.st, w.st + 1, (size_t)(w.n - 1));
         memmove(w.part, w.part + 1, (size_t)(w.n - 1));
@@ -843,18 +1122,12 @@ static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t wor
 static size_t word_key(const clarus_front *fe, uint32_t i, uint8_t *k)
 {
     const uint8_t *s;
-    size_t n, m = 0;
+    size_t n;
     bool cap;
 
     if (clarus_front_word_text(fe, i, &s, &n, &cap) != 0)
         return 0;
-    for (size_t j = 0; j < n && m < KEY_MAX; j++) {
-        uint8_t c = s[j];
-        if (c >= 'A' && c <= 'Z') c = (uint8_t)(c - 'A' + 'a');
-        if ((c >= 'a' && c <= 'z') || c == '\'')
-            k[m++] = c;
-    }
-    return m;
+    return extract_word_key(clarus_front_data(fe), s, n, k, true);
 }
 
 static bool key_is(const uint8_t *k, size_t m, const char *w)
@@ -869,32 +1142,12 @@ static bool key_ends(const uint8_t *k, size_t m, const char *suf)
     return m >= n && memcmp(k + m - n, suf, n) == 0;
 }
 
-static int cmp_key(const uint8_t *k, size_t m, const char *w)
-{
-    size_t n = strlen(w), l = m < n ? m : n;
-    int c = memcmp(k, w, l);
-
-    return c != 0 ? c : (m > n) - (m < n);
-}
-
-/* Binary-search sorted ASCII string table `tbl` of length `n` for `k[0..m)`. */
-static int find_sorted(const uint8_t *k, size_t m, const char *const *tbl, size_t n)
-{
-    size_t lo = 0, hi = n;
-
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        int c = cmp_key(k, m, tbl[mid]);
-
-        if (c == 0) return (int)mid;
-        if (c < 0) hi = mid;
-        else lo = mid + 1;
-    }
-    return -1;
-}
-
 static int find_ph_reading(const en_wp *r, int nr, uint8_t ph)
 {
+    for (int i = 0; i < nr; i++)
+        for (int j = 0; j < r[i].n; j++)
+            if (r[i].ph[j] == ph && r[i].st[j] == 1)
+                return i;
     for (int i = 0; i < nr; i++)
         for (int j = 0; j < r[i].n; j++)
             if (r[i].ph[j] == ph)
@@ -902,7 +1155,7 @@ static int find_ph_reading(const en_wp *r, int nr, uint8_t ph)
     return -1;
 }
 
-/* Match s/z voice-alternating noun/verb readings (quirk-1985 appendix I). */
+/* Match s/z voice-alternating noun/verb readings (quirk-1985 appendix I), including -sXz/-zXz plurals. */
 static void match_sz(const en_wp *r, int nr, int *noun, int *verb)
 {
     for (int i = 0; i < nr; i++)
@@ -910,6 +1163,19 @@ static void match_sz(const en_wp *r, int nr, int *noun, int *verb)
             if (*noun < 0 && r[i].n == r[j].n && r[i].n > 1 && r[i].ph[r[i].n - 1] == 's' &&
                 r[j].ph[r[j].n - 1] == 'z' && memcmp(r[i].ph, r[j].ph, (size_t)r[i].n - 1) == 0)
                 *noun = i, *verb = j;
+    if (*noun < 0) {
+        for (int pass = 0; pass < 2 && *noun < 0; pass++) {
+            uint8_t pref = pass == 0 ? 'X' : 'x';
+            for (int i = 0; i < nr; i++)
+                for (int j = 0; j < nr; j++)
+                    if (*noun < 0 && r[i].n == r[j].n && r[i].n >= 4 &&
+                        r[i].ph[r[i].n - 1] == 'z' && r[j].ph[r[j].n - 1] == 'z' &&
+                        r[i].ph[r[i].n - 2] == pref && r[j].ph[r[j].n - 2] == pref &&
+                        r[i].ph[r[i].n - 3] == 's' && r[j].ph[r[j].n - 3] == 'z' &&
+                        memcmp(r[i].ph, r[j].ph, (size_t)r[i].n - 3) == 0)
+                        *noun = i, *verb = j;
+        }
+    }
 }
 
 /* Match 2-syllable stress-shift readings: noun has primary stress on syllable 0; verb has primary
@@ -968,6 +1234,42 @@ static bool is_inv_aux(const clarus_langdata *L, const uint8_t *k, size_t m)
            find_sorted(k, m, be_have_nt, sizeof be_have_nt / sizeof be_have_nt[0]) < 0;
 }
 
+/* True if word `k[0..m)` is an inverted perfect/passive auxiliary (have/be or its -n't form). */
+static bool is_inv_perf(const clarus_langdata *L, const uint8_t *k, size_t m)
+{
+    static const char *const be_have_nt[] = {
+        "aren't", "hadn't", "hasn't", "haven't", "isn't", "wasn't", "weren't"
+    };
+    uint8_t cls = 0;
+    uint16_t attr = 0;
+
+    if (m == 0)
+        return false;
+    if (en_func_lookup_pack(L, k, m, &cls, &attr, NULL))
+        return cls == EN_C_HAVE || cls == EN_C_BE || cls == EN_C_BE_SG;
+    return find_sorted(k, m, be_have_nt, sizeof be_have_nt / sizeof be_have_nt[0]) >= 0;
+}
+
+static bool is_pure_verb(const clarus_langdata *L, const uint8_t *s, size_t n)
+{
+    const clarus_pk_dirent *e = L != NULL ? clarus_pack_find(&L->pack, "table/verbs") : NULL;
+    const clarus_pk_table *t;
+    const uint8_t *f;
+    size_t len = 0;
+    int row;
+
+    if (e == NULL || n == 0)
+        return false;
+    t = (const clarus_pk_table *)clarus_pack_data(&L->pack, e);
+    if (t == NULL)
+        return false;
+    row = clarus_pk_table_find(t, e->size, s, n);
+    if (row < 0)
+        return false;
+    f = clarus_pk_table_cell(t, e->size, (uint32_t)row, 1, &len);
+    return f != NULL && len == 4 && memcmp(f, "verb", 4) == 0;
+}
+
 static bool prev2_is_det(const clarus_langdata *L, const clarus_front *fe, uint32_t i)
 {
     uint8_t k[KEY_MAX], cls = 0;
@@ -979,6 +1281,31 @@ static bool prev2_is_det(const clarus_langdata *L, const clarus_front *fe, uint3
             cls == EN_C_QUANT || cls == EN_C_PREP || cls == EN_C_PREP_LONG);
 }
 
+static bool is_plural_subj(const uint8_t *s, size_t n)
+{
+    static const char *const irreg[] = { "children", "men", "people", "police", "women" };
+
+    if (find_sorted(s, n, irreg, sizeof irreg / sizeof irreg[0]) >= 0)
+        return true;
+    return n >= 3 && s[n - 1] == 's' && s[n - 2] != 's';
+}
+
+static bool is_indef_sg(const uint8_t *k, size_t m)
+{
+    static const char *const tbl[] = {
+        "anybody", "anything", "everybody", "everyone", "nobody", "nothing", "somebody", "someone", "something"
+    };
+
+    return find_sorted(k, m, tbl, sizeof tbl / sizeof tbl[0]) >= 0;
+}
+
+static bool is_subj_pron(const uint8_t *k, size_t m)
+{
+    static const char *const tbl[] = { "he", "i", "it", "she", "they", "we", "you" };
+
+    return find_sorted(k, m, tbl, sizeof tbl / sizeof tbl[0]) >= 0;
+}
+
 static bool live_adj_prev(const clarus_langdata *L, const uint8_t *pk, size_t np, size_t nn)
 {
     uint8_t pc = 0;
@@ -988,9 +1315,10 @@ static bool live_adj_prev(const clarus_langdata *L, const uint8_t *pk, size_t np
         (pc == EN_C_ART || pc == EN_C_POSS || pc == EN_C_HER || pc == EN_C_DEM ||
          pc == EN_C_PREP || pc == EN_C_PREP_LONG || pc == EN_C_LIGHT))
         return true;
-    if (key_ends(pk, np, "'s"))
+    if (key_ends(pk, np, "'s") || key_is(pk, np, "went"))
         return true;
-    return nn == 0 && (key_is(pk, np, "not") || key_ends(pk, np, "ed"));
+    return nn == 0 && (key_is(pk, np, "not") || key_is(pk, np, "quite") || key_is(pk, np, "still") ||
+                       key_is(pk, np, "very") || key_ends(pk, np, "ed"));
 }
 
 static bool is_up_down(const uint8_t *nk, size_t nn)
@@ -998,57 +1326,248 @@ static bool is_up_down(const uint8_t *nk, size_t nn)
     return nn != 0 && (key_is(nk, nn, "up") || key_is(nk, nn, "down"));
 }
 
-/* Select reading index for one of the 8 closed segmental homograph pairs, or -1 for default. */
-static int pick_segmental(int id, const clarus_front *fe, const clarus_stretch *u, uint32_t word,
-                          const uint8_t *pk, size_t np, const uint8_t *nk, size_t nn, en_hg hg,
-                          bool inv_aux, const en_wp *r, int nr)
+static bool has_past_cue(const clarus_front *fe, const clarus_stretch *u, uint32_t word)
 {
-    enum { SEG_BOW, SEG_LEAD, SEG_LIVE, SEG_READ, SEG_SOW, SEG_TEAR, SEG_WIND, SEG_WOUND };
-    static const uint8_t noun_v[] = { 'o', 'i', 'Y', 'i', 'W', 'I', 'I', 'u' };
-    static const uint8_t verb_v[] = { 'W', 'i', 'I', 'i', 'o', 'E', 'Y', 'u' };
+    static const char *const time_units[] = {
+        "friday", "monday", "month", "night", "saturday", "summer", "sunday",
+        "thursday", "time", "tuesday", "wednesday", "week", "winter", "year"
+    };
+    uint32_t ph = u->word[word].phrase;
+
+    for (uint32_t j = 0; j < u->nword; j++) {
+        uint8_t wk[KEY_MAX];
+        size_t nw;
+
+        if (u->word[j].phrase != ph)
+            continue;
+        nw = word_key(fe, j, wk);
+        if (key_is(wk, nw, "ago") || key_is(wk, nw, "already") ||
+            key_is(wk, nw, "previously") || key_is(wk, nw, "yesterday"))
+            return true;
+        if (key_is(wk, nw, "last") && j + 1 < u->nword && u->word[j + 1].phrase == ph) {
+            uint8_t nk2[KEY_MAX];
+            size_t nn2 = word_key(fe, j + 1, nk2);
+            if (find_sorted(nk2, nn2, time_units, sizeof time_units / sizeof time_units[0]) >= 0)
+                return true;
+        }
+    }
+    return false;
+}
+
+static bool read_adverb(const uint8_t *k, size_t m)
+{
+    static const char *const advs[] = {
+        "already", "also", "earlier", "even", "first", "just", "later", "never", "once", "soon", "then"
+    };
+
+    return find_sorted(k, m, advs, sizeof advs / sizeof advs[0]) >= 0 || (m >= 4 && key_ends(k, m, "ly"));
+}
+
+/* Select reading index for one of the 11 closed segmental homograph families, or -1 for default. */
+static int pick_segmental(int id, bool is_pl, const clarus_front *fe, const clarus_stretch *u, uint32_t word,
+                          uint32_t pword, const uint8_t *pk, size_t np, const uint8_t *nk, size_t nn,
+                          en_hg hg, bool inv_aux, const en_wp *r, int nr)
+{
+    enum { SEG_BASS, SEG_BOW, SEG_DOVE, SEG_LEAD, SEG_LIVE, SEG_READ, SEG_ROW, SEG_SOW, SEG_TEAR, SEG_WIND, SEG_WOUND };
+    static const uint8_t noun_v[] = { 'A', 'o', 'H', 'i', 'Y', 'i', 'o', 'W', 'I', 'I', 'u' };
+    static const uint8_t verb_v[] = { 'e', 'W', 'o', 'i', 'I', 'i', 'o', 'o', 'E', 'Y', 'u' };
+    static const char *const bass_music[] = {
+        "acoustic", "amp", "audio", "band", "baritone", "boost", "clef", "deep", "double", "drum",
+        "drums", "electric", "guitar", "heavy", "jazz", "low", "notes", "play", "played", "playing",
+        "plays", "rock", "singer", "solo", "speaker", "speakers", "tone", "tones", "treble",
+        "upright", "voice", "voices"
+    };
+    static const char *const bass_fish[] = {
+        "black", "catch", "catching", "dinner", "eat", "fish", "fishing", "freshwater", "grilled",
+        "lake", "largemouth", "river", "sea", "smallmouth", "striped", "trout"
+    };
+    static const char *const lead_role[] = {
+        "actor", "actress", "cast", "character", "guitarist", "part", "position", "role", "singer",
+        "singers", "vocals"
+    };
+    static const char *const lead_metal[] = {
+        "acid", "alloy", "alloys", "apron", "aprons", "ballast", "balloon", "balloons", "boots",
+        "bullet", "bullets", "exposure", "foil", "glass", "level", "levels", "lined", "ore", "ores",
+        "oxide", "paint", "paints", "pencil", "pencils", "pipe", "pipes", "piping", "plate", "plates",
+        "poison", "poisoning", "sheeting", "shield", "shielding", "shot", "sinker", "sinkers",
+        "smelting", "solder", "weight", "weights", "wire"
+    };
+    static const char *const bow_adj[] = {
+        "curtain", "deep", "final", "formal", "graceful", "low", "polite", "quick", "short", "slight"
+    };
+    static const char *const row_bad[] = {
+        "bitter", "blazing", "domestic", "family", "fierce", "heated", "huge", "loud", "terrible",
+        "ugly", "violent"
+    };
+    static const char *const row_verbs[] = {
+        "cause", "caused", "had", "have", "having", "made", "make", "pick", "picked", "start",
+        "started", "what"
+    };
+    static const char *const dove_prep[] = {
+        "back", "deep", "down", "for", "headfirst", "in", "into", "off", "out", "over", "through", "under"
+    };
+    static const char *const wound_det[] = {
+        "a", "an", "around", "back", "down", "her", "his", "into", "it", "its", "my", "onto", "our",
+        "the", "their", "them", "through", "up"
+    };
+    static const char *const wound_adj[] = {
+        "bad", "bullet", "deep", "fatal", "gunshot", "knife", "old", "open", "stab"
+    };
     const clarus_langdata *L = clarus_front_data(fe);
     uint8_t pc = 0, nc = 0;
     uint16_t pa = 0, na = 0;
 
     switch (id) {
+    case SEG_BASS:
+        if (find_sorted(pk, np, bass_fish, sizeof bass_fish / sizeof bass_fish[0]) >= 0 ||
+            find_sorted(nk, nn, bass_fish, sizeof bass_fish / sizeof bass_fish[0]) >= 0)
+            return find_ph_reading(r, nr, 'A');
+        for (uint32_t j = word > 2 ? word - 2 : 0; j <= word + 2 && j < u->nword; j++) {
+            uint8_t wk[KEY_MAX];
+            size_t nw;
+            if (j == word || u->word[j].phrase != u->word[word].phrase) continue;
+            nw = word_key(fe, j, wk);
+            if (find_sorted(wk, nw, bass_music, sizeof bass_music / sizeof bass_music[0]) >= 0)
+                return find_ph_reading(r, nr, 'e');
+        }
+        return find_ph_reading(r, nr, 'A');
+    case SEG_BOW:
+        if (is_pl) {
+            if (hg == EN_HG_VERB) return find_ph_reading(r, nr, 'W');
+            if (hg == EN_HG_NOUN) return find_ph_reading(r, nr, 'o');
+            return -1;
+        }
+        if (np != 0 && find_sorted(pk, np, bow_adj, sizeof bow_adj / sizeof bow_adj[0]) >= 0)
+            return find_ph_reading(r, nr, 'W');
+        if (key_is(pk, np, "a") && pword >= 2 && u->word[pword - 2].phrase == u->word[word].phrase) {
+            uint8_t pk2[KEY_MAX];
+            size_t np2 = word_key(fe, pword - 2, pk2);
+            if ((key_is(pk2, np2, "took") || key_is(pk2, np2, "take") || key_is(pk2, np2, "made") ||
+                 key_is(pk2, np2, "make") || key_is(pk2, np2, "gave")) && !key_is(nk, nn, "tie"))
+                return find_ph_reading(r, nr, 'W');
+        }
+        if (key_is(nk, nn, "of") && word + 3 < u->nword && u->word[word + 3].phrase == u->word[word].phrase) {
+            uint8_t nk2[KEY_MAX], nk3[KEY_MAX];
+            size_t nn2 = word_key(fe, word + 2, nk2), nn3 = word_key(fe, word + 3, nk3);
+            if ((key_is(nk2, nn2, "the") || key_is(nk2, nn2, "a")) &&
+                (key_is(nk3, nn3, "boat") || key_is(nk3, nn3, "ship") || key_is(nk3, nn3, "vessel")))
+                return find_ph_reading(r, nr, 'W');
+        }
+        return find_ph_reading(r, nr, hg == EN_HG_VERB ? 'W' : 'o');
+    case SEG_DOVE:
+        if (is_pl)
+            return find_ph_reading(r, nr, 'H');
+        if (hg == EN_HG_VERB)
+            return find_ph_reading(r, nr, 'o');
+        if (!inv_aux && hg == EN_HG_NOUN && np != 0 && nn != 0 &&
+            (!en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) || pc == EN_C_PRO_SUBJ) &&
+            find_sorted(nk, nn, dove_prep, sizeof dove_prep / sizeof dove_prep[0]) >= 0 &&
+            (pword < 2 || u->word[pword - 2].phrase != u->word[word].phrase ||
+             !prev2_is_det(L, fe, pword - 2)))
+            return find_ph_reading(r, nr, 'o');
+        return find_ph_reading(r, nr, 'H');
     case SEG_LEAD:
+        if (nn != 0 && find_sorted(nk, nn, lead_role, sizeof lead_role / sizeof lead_role[0]) >= 0)
+            return find_ph_reading(r, nr, 'i');
         if ((np != 0 && (key_is(pk, np, "heavy") || key_is(pk, np, "molten") ||
-                         key_is(pk, np, "solid") || key_is(pk, np, "pure"))) ||
-            (nn != 0 && (key_is(nk, nn, "pipe") || key_is(nk, nn, "pipes") ||
-                         key_is(nk, nn, "poisoning") || key_is(nk, nn, "paint") ||
-                         key_is(nk, nn, "weight") || key_is(nk, nn, "weights") ||
-                         key_is(nk, nn, "bullet") || key_is(nk, nn, "bullets"))))
+                         key_is(pk, np, "solid") || key_is(pk, np, "pure") ||
+                         key_is(pk, np, "sheet") || key_is(pk, np, "metallic"))) ||
+            (nn != 0 && find_sorted(nk, nn, lead_metal, sizeof lead_metal / sizeof lead_metal[0]) >= 0) ||
+            (nn == 0 && (key_is(pk, np, "of") || key_is(pk, np, "from"))))
             return find_ph_reading(r, nr, 'E');
         return find_ph_reading(r, nr, 'i');
     case SEG_READ:
+        if (is_pl)
+            return find_ph_reading(r, nr, 'i');
         if (!inv_aux && (hg == EN_HG_PAST || key_is(pk, np, "he") || key_is(pk, np, "she") ||
                          key_is(pk, np, "it")))
             return find_ph_reading(r, nr, 'E');
-        if (!inv_aux && hg == EN_HG_NOUN && np != 0 && nn != 0 && memchr(pk, '\'', np) == NULL &&
-            (!en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) || key_is(pk, np, "someone") ||
-             key_is(pk, np, "somebody")) &&
+        if (!inv_aux && pword >= 2 && u->word[pword - 2].phrase == u->word[word].phrase &&
+            read_adverb(pk, np)) {
+            uint8_t pk2[KEY_MAX];
+            size_t np2 = word_key(fe, pword - 2, pk2);
+            bool blocked = pword >= 3 && u->word[pword - 3].phrase == u->word[word].phrase;
+            if (blocked) {
+                uint8_t pk3[KEY_MAX];
+                size_t np3 = word_key(fe, pword - 3, pk3);
+                blocked = is_inv_aux(L, pk3, np3) || key_is(pk3, np3, "to");
+            }
+            if (!blocked && (key_is(pk2, np2, "he") || key_is(pk2, np2, "she") || key_is(pk2, np2, "it") ||
+                             key_is(pk, np, "already") || key_is(pk, np, "once")))
+                return find_ph_reading(r, nr, 'E');
+        }
+        if (!inv_aux && key_is(pk, np, "who") && nn != 0 &&
+            (pword <= 1 || u->word[pword - 2].phrase != u->word[word].phrase))
+            return find_ph_reading(r, nr, 'E');
+        if (!inv_aux && (hg == EN_HG_NOUN || (hg == EN_HG_VERB && !is_plural_subj(pk, np))) &&
+            np != 0 && nn != 0 && memchr(pk, '\'', np) == NULL &&
+            (!en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) || is_indef_sg(pk, np)) &&
             en_func_lookup_pack(L, nk, nn, &nc, &na, NULL) &&
             (nc == EN_C_ART || nc == EN_C_POSS || nc == EN_C_HER || nc == EN_C_DEM ||
              nc == EN_C_PRO_IT || nc == EN_C_PRO_OBJ || nc == EN_C_REFL) &&
-            (word < 2 || u->word[word - 2].phrase != u->word[word].phrase ||
-             !prev2_is_det(L, fe, word - 2)))
+            (pword < 2 || u->word[pword - 2].phrase != u->word[word].phrase ||
+             !prev2_is_det(L, fe, pword - 2)))
+            return find_ph_reading(r, nr, 'E');
+        if (!inv_aux && (hg == EN_HG_VERB || hg == EN_HG_NONE) && !key_is(pk, np, "to") &&
+            !(np != 0 && en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) &&
+              (pc == EN_C_DO || pc == EN_C_MODAL)) &&
+            has_past_cue(fe, u, word))
             return find_ph_reading(r, nr, 'E');
         return find_ph_reading(r, nr, 'i');
     case SEG_LIVE:
+        if (is_pl) {
+            if (hg == EN_HG_VERB) return find_ph_reading(r, nr, 'I');
+            if (hg == EN_HG_NOUN && np != 0 && nn != 0 && !is_plural_subj(pk, np) &&
+                !en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) &&
+                (key_is(nk, nn, "here") || key_is(nk, nn, "there") || key_is(nk, nn, "in") ||
+                 key_is(nk, nn, "at") || key_is(nk, nn, "on") || key_is(nk, nn, "alone")))
+                return find_ph_reading(r, nr, 'I');
+            return find_ph_reading(r, nr, 'Y');
+        }
         if (hg == EN_HG_VERB)
             return find_ph_reading(r, nr, 'I');
-        if (hg == EN_HG_PAST || (np != 0 && live_adj_prev(L, pk, np, nn)))
+        if (hg == EN_HG_PAST || (np != 0 && live_adj_prev(L, pk, np, nn)) ||
+            (key_is(pk, np, "went") && (nn == 0 || key_is(nk, nn, "on") || key_is(nk, nn, "now"))))
             return find_ph_reading(r, nr, 'Y');
         if (nn == 0 || en_func_lookup_pack(L, nk, nn, &nc, &na, NULL))
             return find_ph_reading(r, nr, 'I');
         return find_ph_reading(r, nr, 'Y');
+    case SEG_ROW:
+        if (is_pl)
+            return find_ph_reading(r, nr, 'o');
+        if (key_is(nk, nn, "of") || key_is(pk, np, "front") || key_is(pk, np, "back") ||
+            key_is(pk, np, "first") || hg == EN_HG_VERB)
+            return find_ph_reading(r, nr, 'o');
+        if (find_sorted(pk, np, row_bad, sizeof row_bad / sizeof row_bad[0]) >= 0)
+            return find_ph_reading(r, nr, 'W');
+        if (key_is(pk, np, "a") && pword >= 2 && u->word[pword - 2].phrase == u->word[word].phrase) {
+            uint8_t pk2[KEY_MAX];
+            size_t np2 = word_key(fe, pword - 2, pk2);
+            if (find_sorted(pk2, np2, row_verbs, sizeof row_verbs / sizeof row_verbs[0]) >= 0)
+                return find_ph_reading(r, nr, 'W');
+        }
+        if (pword >= 3 && u->word[pword - 3].phrase == u->word[word].phrase) {
+            uint8_t pk2[KEY_MAX], pk3[KEY_MAX];
+            size_t np2 = word_key(fe, pword - 2, pk2), np3 = word_key(fe, pword - 3, pk3);
+            if (key_is(pk2, np2, "a") && find_sorted(pk3, np3, row_verbs, sizeof row_verbs / sizeof row_verbs[0]) >= 0)
+                return find_ph_reading(r, nr, 'W');
+        }
+        return find_ph_reading(r, nr, 'o');
     case SEG_WIND:
         return find_ph_reading(r, nr, (hg == EN_HG_VERB || is_up_down(nk, nn)) ? 'Y' : 'I');
     case SEG_WOUND:
-        if (hg == EN_HG_PAST || is_up_down(nk, nn) ||
-            (!inv_aux && nn != 0 &&
-             (key_is(pk, np, "he") || key_is(pk, np, "she") || key_is(pk, np, "it") ||
-              key_is(pk, np, "they") || key_is(pk, np, "we") || key_is(pk, np, "i"))))
+        if (is_pl)
+            return find_ph_reading(r, nr, 'u');
+        if (hg == EN_HG_PAST || hg == EN_HG_VERB || is_up_down(nk, nn))
+            return find_ph_reading(r, nr, 'W');
+        if (!inv_aux && nn != 0 && is_subj_pron(pk, np))
+            return find_ph_reading(r, nr, 'W');
+        if (!inv_aux && nn != 0 &&
+            find_sorted(nk, nn, wound_det, sizeof wound_det / sizeof wound_det[0]) >= 0 &&
+            find_sorted(pk, np, wound_adj, sizeof wound_adj / sizeof wound_adj[0]) < 0 &&
+            !(np != 0 && en_func_lookup_pack(L, pk, np, &pc, &pa, NULL) &&
+              (pc == EN_C_ART || pc == EN_C_POSS || pc == EN_C_HER || pc == EN_C_DEM ||
+               pc == EN_C_PREP || pc == EN_C_PREP_LONG || pc == EN_C_QUANT)))
             return find_ph_reading(r, nr, 'W');
         return find_ph_reading(r, nr, 'u');
     default:
@@ -1058,22 +1577,130 @@ static int pick_segmental(int id, const clarus_front *fe, const clarus_stretch *
     }
 }
 
-/* Select context-appropriate reading of a noun/verb homograph (s/z voice pairs, 8 segmental pairs,
-   47 two-syllable stress-shift words, and 20 -ate pairs) via `en_homograph`. Returns 1 if matched,
-   else 0. */
+static int pick_polish(const clarus_stretch *u, uint32_t word, uint32_t pword, const uint8_t *pk,
+                       size_t np, const uint8_t *nk, size_t nn, bool cap, const en_wp *r, int nr)
+{
+    static const char *const imp_obj[] = {
+        "a", "all", "an", "her", "his", "it", "its", "my", "off", "our", "out", "some", "that",
+        "the", "their", "them", "this", "up", "your"
+    };
+    (void)u;
+    (void)word;
+    (void)pk;
+    if (!cap)
+        return find_ph_reading(r, nr, 'a');
+    if (np == 0 && pword == 0 && nn != 0 &&
+        find_sorted(nk, nn, imp_obj, sizeof imp_obj / sizeof imp_obj[0]) >= 0)
+        return find_ph_reading(r, nr, 'a');
+    return find_ph_reading(r, nr, 'o');
+}
+
+static int pick_adj_shift(const clarus_langdata *L, const uint8_t *k, size_t m, const uint8_t *pk,
+                          size_t np, const uint8_t *nk, size_t nn, en_hg hg, int noun, int verb)
+{
+    static const char *const min_nums[] = {
+        "any", "each", "eight", "every", "five", "four", "last", "next", "nine", "one", "per",
+        "second", "seven", "six", "ten", "that", "third", "this", "three", "two"
+    };
+    static const char *const min_nouns[] = {
+        "ago", "before", "break", "call", "count", "drive", "hand", "later", "limit", "mark",
+        "notice", "pause", "ride", "silence", "time", "timer", "wait", "walk", "warning"
+    };
+    static const char *const deg_adv[] = {
+        "completely", "exceedingly", "extremely", "perfectly", "quite", "remarkably", "so",
+        "still", "too", "totally", "very", "wholly"
+    };
+    uint8_t pc = 0, nc = 0;
+    uint16_t pa = 0, na = 0;
+    bool pk_f = np != 0 && en_func_lookup_pack(L, pk, np, &pc, &pa, NULL);
+    bool nk_f = nn != 0 && en_func_lookup_pack(L, nk, nn, &nc, &na, NULL);
+    bool pred = (hg == EN_HG_PAST && !(pk_f && pc == EN_C_HAVE)) ||
+                (np != 0 && find_sorted(pk, np, deg_adv, sizeof deg_adv / sizeof deg_adv[0]) >= 0);
+
+    if (key_is(k, m, "content")) {
+        if (pred || hg == EN_HG_VERB)
+            return verb;
+        if ((key_is(nk, nn, "with") || key_is(nk, nn, "to")) &&
+            (np == 0 || pc == EN_C_BE || pc == EN_C_BE_SG || pc == EN_C_LIGHT || pc == EN_C_COORD))
+            return verb;
+        return noun;
+    }
+    if (key_is(k, m, "contents"))
+        return hg == EN_HG_VERB ? verb : noun;
+    if (key_is(k, m, "invalid")) {
+        if (pred)
+            return verb;
+        if (nn != 0 && !nk_f && !is_pure_verb(L, nk, nn))
+            return verb;
+        return noun;
+    }
+    if (key_is(k, m, "minute")) {
+        if (pred)
+            return verb;
+        if (nn == 0 || find_sorted(pk, np, min_nums, sizeof min_nums / sizeof min_nums[0]) >= 0 ||
+            nk_f || find_sorted(nk, nn, min_nouns, sizeof min_nouns / sizeof min_nouns[0]) >= 0 ||
+            is_pure_verb(L, nk, nn))
+            return noun;
+        if (key_is(pk, np, "in") || key_is(pk, np, "of") || key_is(pk, np, "with") ||
+            key_is(pk, np, "a") || key_is(pk, np, "an") || !pk_f)
+            return verb;
+        return noun;
+    }
+    return -1;
+}
+
+static int load_readings(const clarus_langdata *L, const uint8_t *k, size_t m, en_wp *r, int maxr)
+{
+    clarus_buf b = CLARUS_BUF_INIT;
+    int nv = clarus_lex_lookup(L, k, m, 0, &b, NULL), nr = 0;
+
+    for (int i = 0; i < nv && nr < maxr; i++) {
+        b.len = 0;
+        if (clarus_lex_lookup(L, k, m, i, &b, NULL) > 0 && en_wp_parse(&r[nr], b.p, b.len) == 0)
+            nr++;
+    }
+    clarus_buf_free(&b);
+    return nr;
+}
+
+static bool strip_s_base(const uint8_t *k, size_t m, bool try_es, size_t *bm)
+{
+    if (m <= 3 || k[m - 1] != 's')
+        return false;
+    if (try_es) {
+        size_t x = m - 2;
+        if (x >= 3 && k[m - 2] == 'e' &&
+            (k[x - 1] == 's' || k[x - 1] == 'x' || k[x - 1] == 'z' ||
+             (x >= 2 && k[x - 1] == 'h' && (k[x - 2] == 'c' || k[x - 2] == 's')))) {
+            *bm = x;
+            return true;
+        }
+        return false;
+    }
+    if (k[m - 2] == 's')
+        return false;
+    *bm = m - 1;
+    return true;
+}
+
+/* Select context-appropriate reading of a noun/verb homograph (s/z voice pairs, segmental pairs,
+   Polish/cap, adj-shift words, two-syllable stress-shift words, and -ate pairs) via `en_homograph`
+   with `-s`/`-es` and hyphenated `re-` awareness. Returns 1 if matched, else 0. */
 static int homograph(clarus_front *fe, const clarus_stretch *u, uint32_t word, const uint8_t *k, size_t m,
-                     en_wp *w)
+                     bool cap, en_wp *w)
 {
     static const char *const seg_names[] = {
-        "bow", "lead", "live", "read", "sow", "tear", "wind", "wound"
+        "bass", "bow", "dove", "lead", "live", "read", "row", "sow", "tear", "wind", "wound"
     };
     static const char *const stress_shift_words[] = {
-        "accent", "address", "combine", "compact", "compound", "conduct", "conflict", "console",
-        "contract", "contrast", "convert", "convict", "defect", "desert", "digest", "escort",
-        "extract", "impact", "import", "increase", "insert", "insult", "object", "permit",
-        "present", "produce", "progress", "project", "protest", "rebel", "recall", "recess",
-        "record", "refill", "refund", "refuse", "reject", "research", "segment", "subject",
-        "survey", "suspect", "transfer", "transport", "update", "upgrade", "upset"
+        "accent", "address", "attribute", "combine", "compact", "compound", "conduct", "conflict",
+        "console", "construct", "contest", "contract", "contrast", "converse", "convert", "convict",
+        "decrease", "defect", "desert", "digest", "discharge", "discount", "entrance", "escort",
+        "export", "extract", "frequent", "impact", "import", "increase", "insert", "insult",
+        "object", "perfect", "permit", "present", "produce", "progress", "project", "protest",
+        "rebel", "recall", "recess", "record", "recount", "refill", "refund", "refuse", "reject",
+        "relay", "research", "resume", "segment", "subject", "survey", "suspect", "torment",
+        "transfer", "transport", "update", "upgrade", "upset"
     };
     static const char *const ate_words[] = {
         "advocate", "alternate", "animate", "appropriate", "approximate",
@@ -1083,63 +1710,180 @@ static int homograph(clarus_front *fe, const clarus_stretch *u, uint32_t word, c
     };
     enum { NR = 8 };
     const clarus_langdata *L = clarus_front_data(fe);
-    clarus_buf b = CLARUS_BUF_INIT;
     en_wp r[NR];
-    int nv = clarus_lex_lookup(L, k, m, 0, &b, NULL), nr = 0, noun = -1, verb = -1, seg_id;
-    uint8_t pk[KEY_MAX], nk[KEY_MAX], pk2[KEY_MAX];
-    size_t np = 0, nn = 0, np2 = 0;
+    int nr = load_readings(L, k, m, r, NR), noun = -1, verb = -1, seg_id = -1;
+    bool from_base = false, is_pl = false;
+    size_t sm = m;
+    uint32_t pword = word;
+    uint8_t pk[KEY_MAX], nk[KEY_MAX], pk2[KEY_MAX], nk2[KEY_MAX];
+    size_t np = 0, nn = 0, np2 = 0, nn2 = 0;
     en_hg hg;
     bool inv_aux = false;
 
-    for (int i = 0; i < nv && nr < NR; i++) {
-        b.len = 0;
-        if (clarus_lex_lookup(L, k, m, i, &b, NULL) > 0 && en_wp_parse(&r[nr], b.p, b.len) == 0)
-            nr++;
+    if (nr < 2) {
+        for (int pass = 0; pass < 2 && nr < 2; pass++) {
+            size_t bm = 0;
+            if (!strip_s_base(k, m, pass == 0, &bm))
+                continue;
+            if (find_sorted(k, bm, stress_shift_words,
+                            sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0 ||
+                find_sorted(k, bm, ate_words, sizeof ate_words / sizeof ate_words[0]) >= 0 ||
+                load_readings(L, k, bm, r, NR) >= 2) {
+                int bnr = load_readings(L, k, bm, r, NR);
+                int bn = -1, bv = -1;
+                match_sz(r, bnr, &bn, &bv);
+                if (bn >= 0 && bv >= 0) {
+                    nr = bnr; sm = bm; from_base = true; is_pl = true; break;
+                }
+                if (find_sorted(k, bm, stress_shift_words,
+                                sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0 &&
+                    bnr >= 2) {
+                    nr = bnr; sm = bm; from_base = true; is_pl = true; break;
+                }
+                if (find_sorted(k, bm, ate_words, sizeof ate_words / sizeof ate_words[0]) >= 0 &&
+                    bnr >= 2) {
+                    nr = bnr; sm = bm; from_base = true; is_pl = true; break;
+                }
+                nr = 0;
+            }
+        }
+        if (nr < 2)
+            return 0;
     }
-    clarus_buf_free(&b);
-    if (nr < 2)
-        return 0;
-    if (word > 0 && u->word[word - 1].phrase == u->word[word].phrase)
-        np = word_key(fe, word - 1, pk);
+
+    if (pword > 0 && u->word[pword - 1].phrase == u->word[word].phrase) {
+        np = word_key(fe, pword - 1, pk);
+        if (key_is(pk, np, "re")) {
+            pword--;
+            np = 0;
+            if (pword > 0 && u->word[pword - 1].phrase == u->word[word].phrase)
+                np = word_key(fe, pword - 1, pk);
+        }
+    }
     if (word + 1 < u->nword && u->word[word + 1].phrase == u->word[word].phrase)
         nn = word_key(fe, word + 1, nk);
     hg = en_homograph(L, pk, np, nk, nn, np == 0);
-    if (np != 0 && word >= 2 && u->word[word - 2].phrase == u->word[word].phrase) {
-        np2 = word_key(fe, word - 2, pk2);
+    if (np != 0 && pword >= 2 && u->word[pword - 2].phrase == u->word[word].phrase) {
+        np2 = word_key(fe, pword - 2, pk2);
         if (key_is(pk, np, "not")) {
-            en_hg hg2 = en_homograph(L, pk2, np2, nk, nn, word == 2);
+            en_hg hg2 = en_homograph(L, pk2, np2, nk, nn, pword == 2);
             if (hg2 == EN_HG_PAST || hg2 == EN_HG_VERB)
                 hg = hg2;
         } else if (is_inv_aux(L, pk2, np2)) {
             inv_aux = true;
             if (key_is(pk, np, "he") || key_is(pk, np, "she") || key_is(pk, np, "it"))
                 hg = EN_HG_VERB;
+        } else if (is_inv_perf(L, pk2, np2) && is_subj_pron(pk, np)) {
+            hg = EN_HG_PAST;
         }
     }
-    seg_id = find_sorted(k, m, seg_names, sizeof seg_names / sizeof seg_names[0]);
+    if (m >= 3 && k[m - 1] == 's' && k[m - 2] != 's' && hg == EN_HG_VERB && nn == 0 &&
+        pword >= 2 && u->word[pword - 2].phrase == u->word[word].phrase &&
+        np >= 2 && pk[np - 1] == 's' && pk[np - 2] != 's' &&
+        !en_func_lookup_pack(L, pk, np, &(uint8_t){0}, &(uint16_t){0}, NULL) &&
+        !prev2_is_det(L, fe, pword - 2))
+        hg = EN_HG_NOUN;
+    if (m >= 3 && k[m - 1] == 's' && k[m - 2] != 's' && hg != EN_HG_VERB && nn != 0) {
+        uint8_t pc = 0, nc = 0;
+        uint16_t pa = 0, na = 0;
+        bool pk_f = np != 0 && en_func_lookup_pack(L, pk, np, &pc, &pa, NULL);
+        bool nk_f = en_func_lookup_pack(L, nk, nn, &nc, &na, NULL);
+        if (((pk_f && pc == EN_C_THAT) || is_indef_sg(pk, np)) &&
+            nk_f && (nc == EN_C_PREP || nc == EN_C_PREP_LONG || nc == EN_C_ART || nc == EN_C_POSS ||
+                     nc == EN_C_HER || nc == EN_C_DEM || nc == EN_C_PRO_OBJ || nc == EN_C_PRO_IT ||
+                     nc == EN_C_QUANT))
+            hg = EN_HG_VERB;
+        else if (hg == EN_HG_NOUN && np != 0 && !pk_f && !is_plural_subj(pk, np) &&
+                 !key_ends(pk, np, "'s") &&
+                 ((nk_f && (nc == EN_C_ART || nc == EN_C_POSS || nc == EN_C_HER || nc == EN_C_DEM ||
+                            nc == EN_C_THAT || nc == EN_C_PRO_OBJ || nc == EN_C_PRO_IT ||
+                            nc == EN_C_REFL || nc == EN_C_QUANT)) ||
+                  (nn >= 4 && key_ends(nk, nn, "ly")) ||
+                  (pword == 1 && !nk_f && !is_pure_verb(L, nk, nn) &&
+                   (word + 2 >= u->nword || u->word[word + 2].phrase != u->word[word].phrase))))
+            hg = EN_HG_VERB;
+    }
+    if (hg == EN_HG_NOUN && np != 0 && nn != 0) {
+        uint8_t pc = 0, nc = 0, nc2 = 0;
+        uint16_t pa = 0, na = 0, na2 = 0;
+        bool pk_f = en_func_lookup_pack(L, pk, np, &pc, &pa, NULL);
+        if (!pk_f && en_func_lookup_pack(L, nk, nn, &nc, &na, NULL) && nc == EN_C_HER) {
+            if (word + 2 < u->nword && u->word[word + 2].phrase == u->word[word].phrase)
+                nn2 = word_key(fe, word + 2, nk2);
+            if (nn2 == 0 || (en_func_lookup_pack(L, nk2, nn2, &nc2, &na2, NULL) &&
+                             (nc2 == EN_C_PREP || nc2 == EN_C_PREP_LONG || nc2 == EN_C_ART ||
+                              nc2 == EN_C_DEM || nc2 == EN_C_COORD || nc2 == EN_C_PARTICLE ||
+                              nc2 == EN_C_REFL)))
+                hg = EN_HG_VERB;
+        }
+    }
+    if (key_is(k, m, "polish")) {
+        int pick = pick_polish(u, word, pword, pk, np, nk, nn, cap, r, nr);
+        if (pick < 0) return 0;
+        *w = r[pick];
+        return 1;
+    }
+
+    if (!from_base) {
+        seg_id = find_sorted(k, m, seg_names, sizeof seg_names / sizeof seg_names[0]);
+        if (seg_id < 0 && m > 3 && k[m - 1] == 's' && k[m - 2] != 's') {
+            seg_id = find_sorted(k, m - 1, seg_names, sizeof seg_names / sizeof seg_names[0]);
+            if (seg_id >= 0) { sm = m - 1; is_pl = true; }
+        }
+        if (seg_id < 0 && m >= 5 && memcmp(k, "re", 2) == 0) {
+            seg_id = find_sorted(k + 2, m - 2, seg_names, sizeof seg_names / sizeof seg_names[0]);
+            if (seg_id >= 0) sm = m - 2;
+        }
+    }
     if (seg_id >= 0) {
-        int pick = pick_segmental(seg_id, fe, u, word, pk, np, nk, nn, hg, inv_aux, r, nr);
+        int pick = pick_segmental(seg_id, is_pl, fe, u, word, pword, pk, np, nk, nn, hg, inv_aux, r, nr);
         if (pick < 0)
             return 0;
         *w = r[pick];
+        if (from_base && !add_s(w, false))
+            return 0;
         return 1;
     }
     match_sz(r, nr, &noun, &verb);
     if ((noun < 0 || verb < 0) &&
-        (find_sorted(k, m, stress_shift_words,
+        (key_is(k, m, "content") || key_is(k, m, "contents") ||
+         key_is(k, m, "invalid") || key_is(k, m, "minute"))) {
+        match_stress_shift(r, nr, &noun, &verb);
+        if (noun >= 0 && verb >= 0) {
+            int pick = pick_adj_shift(L, k, m, pk, np, nk, nn, hg, noun, verb);
+            if (pick < 0) return 0;
+            *w = r[pick];
+            return 1;
+        }
+    }
+    if ((noun < 0 || verb < 0) &&
+        (find_sorted(k, sm, stress_shift_words,
                      sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0 ||
-         (m > 3 && k[m - 1] == 's' &&
-          find_sorted(k, m - 1, stress_shift_words,
+         (sm > 3 && k[sm - 1] == 's' &&
+          find_sorted(k, sm - 1, stress_shift_words,
+                      sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0) ||
+         (sm > 4 && k[sm - 1] == 's' && k[sm - 2] == 'e' &&
+          strip_s_base(k, sm, true, &sm) &&
+          find_sorted(k, sm, stress_shift_words,
                       sizeof stress_shift_words / sizeof stress_shift_words[0]) >= 0)))
         match_stress_shift(r, nr, &noun, &verb);
     if ((noun < 0 || verb < 0) &&
-        find_sorted(k, m, ate_words, sizeof ate_words / sizeof ate_words[0]) >= 0)
+        (find_sorted(k, sm, ate_words, sizeof ate_words / sizeof ate_words[0]) >= 0 ||
+         (sm > 3 && k[sm - 1] == 's' && k[sm - 2] != 's' &&
+          find_sorted(k, sm - 1, ate_words, sizeof ate_words / sizeof ate_words[0]) >= 0))) {
         match_ate(r, nr, &noun, &verb);
+        if (hg == EN_HG_NONE && noun >= 0 && verb >= 0 && !is_pl && np == 0 && nn != 0 &&
+            !en_func_lookup_pack(L, nk, nn, &(uint8_t){0}, &(uint16_t){0}, NULL) &&
+            is_plural_subj(nk, nn))
+            hg = EN_HG_NOUN;
+    }
     if (hg == EN_HG_PAST)
-        hg = EN_HG_NOUN;
+        hg = key_is(k, m, "upset") ? EN_HG_VERB : EN_HG_NOUN;
     if (noun < 0 || verb < 0 || (hg != EN_HG_NOUN && hg != EN_HG_VERB))
         return 0;
     *w = r[hg == EN_HG_NOUN ? noun : verb];
+    if (from_base && !add_s(w, false))
+        return 0;
     return 1;
 }
 
@@ -1176,16 +1920,14 @@ int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
             b = t;
         } else if (rc == 0 && (rc = function_word(fe, u, word, letters, n, &b)) == 0) {
             uint8_t k[KEY_MAX];
-            size_t m = 0;
+            const uint8_t *ws = NULL;
+            size_t wn = 0, m = extract_word_key(L, letters, n, k, true);
+            bool cap = n > 0 && letters[0] >= 'A' && letters[0] <= 'Z', wcap = false;
             en_wp w;
 
-            for (size_t i = 0; i < n && m < KEY_MAX; i++) {
-                uint8_t c = letters[i];
-                if (c >= 'A' && c <= 'Z') c = (uint8_t)(c - 'A' + 'a');
-                if ((c >= 'a' && c <= 'z') || c == '\'')
-                    k[m++] = c;
-            }
-            if (m != 0 && homograph(fe, u, word, k, m, &w) == 1) {
+            if (clarus_front_word_text(fe, word, &ws, &wn, &wcap) == 0)
+                cap = cap || wcap;
+            if (m != 0 && homograph(fe, u, word, k, m, cap, &w) == 1) {
                 en_wp_stress(&w);
                 en_wp_rules(&w, dia, k, m, 0);
                 rc = en_wp_print(&w, &b) == 0 ? 0 : CLARUS_E_NOMEM;

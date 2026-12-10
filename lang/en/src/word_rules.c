@@ -193,8 +193,10 @@ static bool ends(const uint8_t *letters, size_t n, const char *s)
    made. */
 static void rules_structure(en_wp *w, const uint8_t *letters, size_t n, unsigned off)
 {
-    if (!(off & EN_CV_UN) && n > 4 && letters[0] == 'u' && letters[1] == 'n' && w->n > 2 &&
-        w->ph[0] == 'x' && w->st[0] == 0 && w->ph[1] == 'n') {
+    if (!(off & EN_CV_UN) && n > 4 && letters[0] == 'u' && letters[1] == 'n' &&
+        !(n == 5 && memcmp(letters, "until", 5) == 0) &&
+        !(n == 6 && memcmp(letters, "unless", 6) == 0) &&
+        w->n > 2 && w->ph[0] == 'x' && w->st[0] == 0 && w->ph[1] == 'n') {
         int nn = 0;
         for (int i = 0; i < w->n; i++) nn += en_is_nucleus(w->ph[i]);
         if (nn >= 2) {
@@ -298,10 +300,12 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
             w->ph[i] = 'I';
         else if (c == 'x' && st == 0 && !(off & EN_CV_X_CLOSED) && i + 1 < w->n &&
                  !w->syl[i + 1] && !en_is_nucleus(w->ph[i + 1])) {
-            /* coronal closure: n, t, d, J, z, s (excluding final -us and vowel + possessive -'s -> Xz) */
+            /* coronal closure: n, t, d, J, z, s (excluding final -us, plural -as, and vowel + possessive -'s -> Xz) */
             uint8_t k = w->ph[i + 1];
             bool final = i + 2 == w->n;
-            bool vowel_s = ends(letters, n, "'s") && i > 0 && strchr("szSZCJ", w->ph[i - 1]) == NULL;
+            bool vowel_s = (ends(letters, n, "'s") && i > 0 && strchr("szSZCJ", w->ph[i - 1]) == NULL) ||
+                           (n > 3 && ends(letters, n, "as") && !ends(letters, n, "was") && !ends(letters, n, "has")) ||
+                           (n > 4 && ends(letters, n, "as'"));
             if ((strchr("ntdJ", k) != NULL || (k == 'z' && !(final && vowel_s)) ||
                  (k == 's' && !(final && ends(letters, n, "us")))))
                 w->ph[i] = 'X';
@@ -332,8 +336,12 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
                 if (a < 0) a = i;
                 else { b = i; break; }
             }
+        bool pre_part = false;
+        if (a >= 0 && b >= 0 && n >= 3 && memcmp(letters, "pre", 3) == 0)
+            for (int j = a + 1; j <= b; j++)
+                if (w->part[j]) { pre_part = true; break; }
         if (a >= 0 && b >= 0 && w->st[a] != 1 && strchr("IieEA", w->ph[a]) != NULL && w->st[b] == 1 &&
-            !w->part[a] && latinate_prefix(letters, n)) {
+            !w->part[a] && !pre_part && latinate_prefix(letters, n)) {
             w->ph[a] = w->ph[a] == 'A' ? 'x' : 'X';
             w->st[a] = 0;
         }
@@ -351,7 +359,7 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
 }
 
 /* US English intervocalic/post-r t/d flapping and syllabic /n/ glottalization. */
-static void rules_us_stops(en_wp *w)
+static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n)
 {
     for (int i = 1; i + 1 < w->n; i++) {
         uint8_t c = w->ph[i];
@@ -368,7 +376,8 @@ static void rules_us_stops(en_wp *w)
         /* the syllabic n: t or d, schwa, n, then the end or a consonant */
         if (i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
             w->ph[i + 2] == 'n' && (i + 3 == w->n || !en_is_nucleus(w->ph[i + 3])) &&
-            !w->part[i + 1] && !w->part[i + 2]) {
+            !w->part[i + 1] && !w->part[i + 2] &&
+            !(i + 3 == w->n && ends(letters, n, "in'"))) {
             w->ph[i + 1] = 'N';
             del(w, i + 2);
             if (c == 't') w->ph[i] = '?';
@@ -401,7 +410,7 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
     en_wp_syllabify(w, off);
     rules_vowels(w, letters, n, off);
     if (dia == EN_US) {
-        rules_us_stops(w);
+        rules_us_stops(w, letters, n);
         en_wp_syllabify(w, off);
     }
 }
