@@ -18,6 +18,7 @@
 typedef struct clarus_lx_view {
     const uint8_t *p;
     uint32_t       size;        /* bytes of the section that are its own                         */
+    uint32_t       version, nblock;
     uint32_t       nword, nentry, max_word;
 } clarus_lx_view;
 
@@ -49,6 +50,7 @@ int clarus_lx_validate(const clarus_lx_view *v);
 typedef struct clarus_lt_view {
     const uint8_t *p;
     uint32_t       size;
+    uint32_t       version;
     uint32_t       nset, nclass;
     uint32_t       sets, classes;   /* offsets                                                   */
 } clarus_lt_view;

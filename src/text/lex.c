@@ -13,19 +13,30 @@
 int clarus_lx_open(clarus_lx_view *v, const void *sec, size_t n)
 {
     const uint8_t *p = sec;
-    uint32_t size, nword, nentry;
+    uint32_t ver, size, nword, nentry, nblock = 0;
 
     if (v == NULL || p == NULL) return CLARUS_E_ARG;
     if (n < CLARUS_LX_HEADER || memcmp(p, CLARUS_LX_MAGIC, 4) != 0) return CLARUS_E_DATA;
-    if (clarus_ld_u32(p + 4) != CLARUS_LX_VERSION) return CLARUS_E_DATA;
+    ver    = clarus_ld_u32(p + 4);
     size   = clarus_ld_u32(p + 8);
     nword  = clarus_ld_u32(p + 12);
     nentry = clarus_ld_u32(p + 16);
+    if (ver != CLARUS_LX_VERSION && ver != CLARUS_LX_VERSION_V2) return CLARUS_E_DATA;
     if (size < CLARUS_LX_HEADER || size > n) return CLARUS_E_DATA;
-    if (nword > (size - CLARUS_LX_HEADER) / 4) return CLARUS_E_DATA;      /* the index lies inside */
     if (nentry < nword) return CLARUS_E_DATA;
+    if (ver == CLARUS_LX_VERSION) {
+        if (nword > (size - CLARUS_LX_HEADER) / 4) return CLARUS_E_DATA;  /* the index lies inside */
+    } else {
+        uint32_t expect = nword == 0 ? 0u : 1u + (nword - 1u) / CLARUS_LX_V2_BLOCK;
+
+        nblock = clarus_ld_u32(p + 24);
+        if (nblock != expect || clarus_ld_u32(p + 28) != 0) return CLARUS_E_DATA;
+        if (nblock > (size - CLARUS_LX_HEADER) / 4) return CLARUS_E_DATA;
+    }
     v->p        = p;
     v->size     = size;
+    v->version  = ver;
+    v->nblock   = nblock;
     v->nword    = nword;
     v->nentry   = nentry;
     v->max_word = clarus_ld_u32(p + 20);
@@ -67,6 +78,138 @@ static int lx_cmp(const uint8_t *a, size_t an, const uint8_t *b, size_t bn)
     return an < bn ? -1 : an > bn;
 }
 
+/* ---- version 2 (blocked front-coded) ------------------------------------------------------------ */
+
+static int lx_v2_entries(const clarus_lx_view *v, uint32_t *pos, int which, clarus_lx_hit *hit,
+                         uint32_t *nvar_out)
+{
+    uint32_t p = *pos, count = 0;
+
+    for (;;) {
+        uint8_t  eb;
+        uint32_t len6, plen, tag = 0;
+
+        if (p >= v->size) return CLARUS_E_DATA;
+        eb = v->p[p++];
+        len6 = eb & 0x3Fu;
+        if (len6 < 63u) {
+            plen = len6 + 1u;
+        } else {
+            if (v->size - p < 2) return CLARUS_E_DATA;
+            plen = clarus_ld_u16(v->p + p);
+            p += 2;
+            if (plen == 0 || plen > CLARUS_LX_PRON_MAX) return CLARUS_E_DATA;
+        }
+        if ((eb & 0x40u) != 0) {
+            if (v->size - p < 2) return CLARUS_E_DATA;
+            tag = clarus_ld_u16(v->p + p);
+            p += 2;
+        }
+        if (plen > v->size - p) return CLARUS_E_DATA;
+        if (hit != NULL && (uint32_t)which == count) {
+            hit->pron = v->p + p;
+            hit->plen = plen;
+            hit->tag  = tag;
+        }
+        p += plen;
+        count++;
+        if (count > CLARUS_LX_VARIANTS_MAX) return CLARUS_E_DATA;
+        if ((eb & 0x80u) == 0) break;
+    }
+    *pos = p;
+    *nvar_out = count;
+    return 0;
+}
+
+static int lx_v2_step_word(const clarus_lx_view *v, uint32_t *pos, uint8_t *cur, uint32_t *cur_len)
+{
+    uint32_t p = *pos, pfx, sfx;
+    uint8_t  b0;
+
+    if (p >= v->size) return CLARUS_E_DATA;
+    b0 = v->p[p++];
+    if (b0 < 0xF0u) {
+        pfx = b0 >> 4;
+        sfx = b0 & 0x0Fu;
+    } else if (b0 == 0xFFu) {
+        if (v->size - p < 2) return CLARUS_E_DATA;
+        pfx = v->p[p++];
+        sfx = v->p[p++];
+    } else {
+        return CLARUS_E_DATA;
+    }
+    if (pfx > *cur_len || pfx + sfx == 0 || pfx + sfx > CLARUS_LX_WORD_MAX || sfx > v->size - p)
+        return CLARUS_E_DATA;
+    if (sfx > 0) memcpy(cur + pfx, v->p + p, sfx);
+    *cur_len = pfx + sfx;
+    *pos = p + sfx;
+    return 0;
+}
+
+static int lx_v2_find(const clarus_lx_view *v, const uint8_t *word, size_t n, int which, clarus_lx_hit *hit)
+{
+    uint32_t first = CLARUS_LX_HEADER + 4u * v->nblock;
+    uint32_t lo = 0, hi = v->nblock;
+
+    if (v->nblock == 0) return 0;
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2;
+        uint32_t off = clarus_ld_u32(v->p + CLARUS_LX_HEADER + 4u * mid);
+        uint32_t klen;
+        int      c;
+
+        if (off < first || off >= v->size) return CLARUS_E_DATA;
+        klen = v->p[off];
+        if (klen == 0 || klen > v->size - off - 1) return CLARUS_E_DATA;
+        c = lx_cmp(word, n, v->p + off + 1, klen);
+        if (c < 0) { hi = mid; continue; }
+        if (c > 0) { lo = mid + 1; continue; }
+        {
+            uint32_t pos = off + 1u + klen, nvar = 0;
+            int      rc = lx_v2_entries(v, &pos, which, hit, &nvar);
+
+            if (rc < 0) return rc;
+            if (hit != NULL && (uint32_t)which >= nvar) return CLARUS_E_ARG;
+            return (int)nvar;
+        }
+    }
+    if (lo == 0) return 0;
+    {
+        uint32_t blk = lo - 1u;
+        uint32_t cnt = v->nword - blk * CLARUS_LX_V2_BLOCK;
+        uint32_t off = clarus_ld_u32(v->p + CLARUS_LX_HEADER + 4u * blk);
+        uint32_t cur_len, pos, nvar = 0;
+        uint8_t  cur[CLARUS_LX_WORD_MAX];
+        int      rc;
+
+        if (cnt > CLARUS_LX_V2_BLOCK) cnt = CLARUS_LX_V2_BLOCK;
+        if (off < first || off >= v->size) return CLARUS_E_DATA;
+        cur_len = v->p[off];
+        if (cur_len == 0 || cur_len > v->size - off - 1) return CLARUS_E_DATA;
+        memcpy(cur, v->p + off + 1, cur_len);
+        pos = off + 1u + cur_len;
+        rc = lx_v2_entries(v, &pos, 0, NULL, &nvar);
+        if (rc < 0) return rc;
+        for (uint32_t j = 1; j < cnt; j++) {
+            int c;
+
+            rc = lx_v2_step_word(v, &pos, cur, &cur_len);
+            if (rc < 0) return rc;
+            c = lx_cmp(word, n, cur, cur_len);
+            if (c < 0) return 0;
+            if (c == 0) {
+                rc = lx_v2_entries(v, &pos, which, hit, &nvar);
+                if (rc < 0) return rc;
+                if (hit != NULL && (uint32_t)which >= nvar) return CLARUS_E_ARG;
+                return (int)nvar;
+            }
+            rc = lx_v2_entries(v, &pos, 0, NULL, &nvar);
+            if (rc < 0) return rc;
+        }
+    }
+    return 0;
+}
+
 int clarus_lx_find(const clarus_lx_view *v, const uint8_t *word, size_t n, int which, clarus_lx_hit *hit)
 {
     uint32_t lo = 0, hi;
@@ -74,6 +217,8 @@ int clarus_lx_find(const clarus_lx_view *v, const uint8_t *word, size_t n, int w
     if (v == NULL || (word == NULL && n != 0)) return CLARUS_E_ARG;
     if (hit != NULL && which < 0) return CLARUS_E_ARG;
     if (n == 0 || n > CLARUS_LX_WORD_MAX) return 0;
+    if (v->version == CLARUS_LX_VERSION_V2)
+        return lx_v2_find(v, word, n, which, hit);
     hi = v->nword;
     while (lo < hi) {
         uint32_t       mid = lo + (hi - lo) / 2;
@@ -108,37 +253,77 @@ int clarus_lx_find(const clarus_lx_view *v, const uint8_t *word, size_t n, int w
 int clarus_lx_word(const clarus_lx_view *v, uint32_t i, const uint8_t **word, uint32_t *n, uint32_t *nvar)
 {
     if (v == NULL || word == NULL || n == NULL || nvar == NULL || i >= v->nword) return CLARUS_E_ARG;
+    if (v->version != CLARUS_LX_VERSION) return CLARUS_E_NOSYS;
     return lx_record(v, clarus_ld_u32(v->p + CLARUS_LX_HEADER + 4 * i), word, n, nvar);
 }
 
 int clarus_lx_validate(const clarus_lx_view *v)
 {
-    const uint8_t *prev = NULL;
-    uint32_t       prevn = 0, i, j, longest = 0;
-    uint64_t       entries = 0;
-
     if (v == NULL) return CLARUS_E_ARG;
-    for (i = 0; i < v->nword; i++) {
-        uint32_t       off = clarus_ld_u32(v->p + CLARUS_LX_HEADER + 4 * i);
-        const uint8_t *w;
-        uint32_t       klen, nvar, pos, plen;
-        int            rc = lx_record(v, off, &w, &klen, &nvar);
+    if (v->version == CLARUS_LX_VERSION_V2) {
+        uint32_t first = CLARUS_LX_HEADER + 4u * v->nblock;
+        uint8_t  prev[CLARUS_LX_WORD_MAX], cur[CLARUS_LX_WORD_MAX];
+        uint32_t prevn = 0, longest = 0;
+        uint64_t entries = 0;
+        bool     have_prev = false;
 
-        if (rc < 0) return rc;
-        if (prev != NULL && lx_cmp(prev, prevn, w, klen) >= 0) return CLARUS_E_DATA;
-        pos = off + 2 + klen;
-        for (j = 0; j < nvar; j++) {
-            rc = lx_entry(v, pos, &plen);
-            if (rc < 0) return rc;
-            pos += 4 + plen;
+        for (uint32_t blk = 0; blk < v->nblock; blk++) {
+            uint32_t cnt = v->nword - blk * CLARUS_LX_V2_BLOCK;
+            uint32_t off = clarus_ld_u32(v->p + CLARUS_LX_HEADER + 4u * blk);
+            uint32_t cur_len, pos, nvar = 0;
+            int      rc;
+
+            if (cnt > CLARUS_LX_V2_BLOCK) cnt = CLARUS_LX_V2_BLOCK;
+            if (off < first || off >= v->size) return CLARUS_E_DATA;
+            cur_len = v->p[off];
+            if (cur_len == 0 || cur_len > v->size - off - 1) return CLARUS_E_DATA;
+            memcpy(cur, v->p + off + 1, cur_len);
+            pos = off + 1u + cur_len;
+            for (uint32_t j = 0; j < cnt; j++) {
+                if (j > 0) {
+                    rc = lx_v2_step_word(v, &pos, cur, &cur_len);
+                    if (rc < 0) return rc;
+                }
+                if (have_prev && lx_cmp(prev, prevn, cur, cur_len) >= 0) return CLARUS_E_DATA;
+                rc = lx_v2_entries(v, &pos, 0, NULL, &nvar);
+                if (rc < 0) return rc;
+                entries += nvar;
+                if (cur_len > longest) longest = cur_len;
+                memcpy(prev, cur, cur_len);
+                prevn = cur_len;
+                have_prev = true;
+            }
         }
-        entries += nvar;
-        if (klen > longest) longest = klen;
-        prev = w;
-        prevn = klen;
+        if (entries != v->nentry || longest != v->max_word) return CLARUS_E_DATA;
+        return 0;
     }
-    if (entries != v->nentry || longest != v->max_word) return CLARUS_E_DATA;
-    return 0;
+    {
+        const uint8_t *prev = NULL;
+        uint32_t       prevn = 0, i, j, longest = 0;
+        uint64_t       entries = 0;
+
+        for (i = 0; i < v->nword; i++) {
+            uint32_t       off = clarus_ld_u32(v->p + CLARUS_LX_HEADER + 4 * i);
+            const uint8_t *w;
+            uint32_t       klen, nvar, pos, plen;
+            int            rc = lx_record(v, off, &w, &klen, &nvar);
+
+            if (rc < 0) return rc;
+            if (prev != NULL && lx_cmp(prev, prevn, w, klen) >= 0) return CLARUS_E_DATA;
+            pos = off + 2 + klen;
+            for (j = 0; j < nvar; j++) {
+                rc = lx_entry(v, pos, &plen);
+                if (rc < 0) return rc;
+                pos += 4 + plen;
+            }
+            entries += nvar;
+            if (klen > longest) longest = klen;
+            prev = w;
+            prevn = klen;
+        }
+        if (entries != v->nentry || longest != v->max_word) return CLARUS_E_DATA;
+        return 0;
+    }
 }
 
 /* ---- text/lex.h --------------------------------------------------------------------------------- */

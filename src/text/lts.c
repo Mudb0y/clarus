@@ -28,11 +28,12 @@
 int clarus_lt_open(clarus_lt_view *v, const void *sec, size_t n)
 {
     const uint8_t *p = sec;
-    uint32_t       size, nset, nclass, sets, classes;
+    uint32_t       ver, size, nset, nclass, sets, classes;
 
     if (v == NULL || p == NULL) return CLARUS_E_ARG;
     if (n < CLARUS_LT_HEADER || memcmp(p, CLARUS_LT_MAGIC, 4) != 0) return CLARUS_E_DATA;
-    if (clarus_ld_u32(p + 4) != CLARUS_LT_VERSION) return CLARUS_E_DATA;
+    ver     = clarus_ld_u32(p + 4);
+    if (ver != CLARUS_LT_VERSION && ver != CLARUS_LT_VERSION_V2) return CLARUS_E_DATA;
     size    = clarus_ld_u32(p + 8);
     nset    = clarus_ld_u32(p + 12);
     nclass  = clarus_ld_u32(p + 16);
@@ -45,6 +46,7 @@ int clarus_lt_open(clarus_lt_view *v, const void *sec, size_t n)
         return CLARUS_E_DATA;
     v->p       = p;
     v->size    = size;
+    v->version = ver;
     v->nset    = nset;
     v->nclass  = nclass;
     v->sets    = sets;
@@ -124,6 +126,77 @@ static bool lt_item_ok(const clarus_lt_view *v, const uint8_t *it)
     case CLARUS_LT_K_CLASS: return it[1] < v->nclass;
     default:             return false;
     }
+}
+
+/* Version 2 rule record at offset g: nleft and nright hold byte lengths of the compact contexts,
+   and match holds match[1..nmatch-1] (match[0] is the group byte). */
+static int lt_v2_rule_at(const clarus_lt_view *v, uint32_t g, lt_rule *r)
+{
+    uint8_t b0;
+
+    if (g >= v->size) return CLARUS_E_DATA;
+    b0 = v->p[g];
+    if (b0 == 0) return 0;
+    if ((b0 & 0xC0u) == 0x40u) {
+        uint32_t h14;
+
+        if (v->size - g < 2) return CLARUS_E_DATA;
+        h14 = ((uint32_t)(b0 & 0x3Fu) << 8) | v->p[g + 1];
+        r->nmatch = 1;
+        r->nleft  = (h14 >> 9) & 0x1Fu;
+        r->nright = (h14 >> 4) & 0x1Fu;
+        r->nout   = h14 & 0x0Fu;
+        r->size   = 2u + r->nleft + r->nright + r->nout;
+        if (r->size > v->size - g) return CLARUS_E_DATA;
+        r->match = v->p + g + 2;
+        r->left  = v->p + g + 2;
+        r->right = r->left + r->nleft;
+        r->out   = r->right + r->nright;
+        return 1;
+    }
+    if (b0 == 0x80u) {
+        if (v->size - g < 5) return CLARUS_E_DATA;
+        r->nmatch = v->p[g + 1];
+        r->nleft  = v->p[g + 2];
+        r->nright = v->p[g + 3];
+        r->nout   = v->p[g + 4];
+        if (r->nmatch == 0 || r->nleft > 2 * CLARUS_LT_ITEMS_MAX || r->nright > 2 * CLARUS_LT_ITEMS_MAX)
+            return CLARUS_E_DATA;
+        r->size = 5u + (r->nmatch - 1u) + r->nleft + r->nright + r->nout;
+        if (r->size > v->size - g) return CLARUS_E_DATA;
+        r->match = v->p + g + 5;
+        r->left  = r->match + (r->nmatch - 1u);
+        r->right = r->left + r->nleft;
+        r->out   = r->right + r->nright;
+        return 1;
+    }
+    return CLARUS_E_DATA;
+}
+
+/* Decodes a version 2 compact context stream into 2-byte (op, arg) items for lt_context. */
+static int lt_v2_decode_ctx(const clarus_lt_view *v, const uint8_t *src, uint32_t nbytes,
+                            uint8_t *dst, unsigned *nitems)
+{
+    uint32_t p = 0;
+    unsigned k = 0;
+
+    while (p < nbytes) {
+        uint8_t b = src[p++];
+
+        if (k >= CLARUS_LT_ITEMS_MAX) return CLARUS_E_DATA;
+        if ((b & 0x80u) == 0) {
+            dst[2 * k]     = CLARUS_LT_K_LIT | CLARUS_LT_Q_ONE;
+            dst[2 * k + 1] = b;
+        } else {
+            if (p >= nbytes) return CLARUS_E_DATA;
+            dst[2 * k]     = (uint8_t)(b & 0x7Fu);
+            dst[2 * k + 1] = src[p++];
+            if (!lt_item_ok(v, dst + 2 * k)) return CLARUS_E_DATA;
+        }
+        k++;
+    }
+    *nitems = k;
+    return 0;
 }
 
 /* ---- a run -------------------------------------------------------------------------------------- */
@@ -231,15 +304,32 @@ int clarus_lt_exec(const clarus_lt_view *v, uint32_t set, const uint8_t *letters
         rc = lt_step(&r);                               /* a place visited */
         while (rc == 0 && g != 0 && !read) {
             lt_rule rule;
-            int     have = lt_rule_at(v, g, &rule);
+            int     have = v->version == CLARUS_LT_VERSION_V2 ? lt_v2_rule_at(v, g, &rule)
+                                                              : lt_rule_at(v, g, &rule);
 
             if (have <= 0) { rc = have; break; }
             rc = lt_step(&r);                           /* a rule tried */
             if (rc < 0) break;
-            if (rule.nmatch <= n - at && memcmp(letters + at, rule.match, rule.nmatch) == 0) {
-                int m = lt_context(&r, rule.left, rule.nleft, (ptrdiff_t)at - 1, -1);
+            if (rule.nmatch <= n - at &&
+                (v->version == CLARUS_LT_VERSION_V2
+                     ? (rule.nmatch == 1 || memcmp(letters + at + 1, rule.match, rule.nmatch - 1) == 0)
+                     : memcmp(letters + at, rule.match, rule.nmatch) == 0)) {
+                int m;
 
-                if (m == 1) m = lt_context(&r, rule.right, rule.nright, (ptrdiff_t)(at + rule.nmatch), +1);
+                if (v->version == CLARUS_LT_VERSION_V2) {
+                    uint8_t  dec[2 * CLARUS_LT_ITEMS_MAX];
+                    unsigned dk = 0;
+
+                    m = lt_v2_decode_ctx(v, rule.left, rule.nleft, dec, &dk);
+                    if (m == 0) m = lt_context(&r, dec, dk, (ptrdiff_t)at - 1, -1);
+                    if (m == 1) {
+                        m = lt_v2_decode_ctx(v, rule.right, rule.nright, dec, &dk);
+                        if (m == 0) m = lt_context(&r, dec, dk, (ptrdiff_t)(at + rule.nmatch), +1);
+                    }
+                } else {
+                    m = lt_context(&r, rule.left, rule.nleft, (ptrdiff_t)at - 1, -1);
+                    if (m == 1) m = lt_context(&r, rule.right, rule.nright, (ptrdiff_t)(at + rule.nmatch), +1);
+                }
                 if (m < 0) { rc = m; break; }
                 if (m == 1) {
                     if (sink->rule != NULL) sink->rule(sink->ctx, at, rule.nmatch, ordinal);
@@ -286,15 +376,25 @@ int clarus_lt_validate(const clarus_lt_view *v)
 
             while (g != 0) {
                 lt_rule rule;
-                int     have = lt_rule_at(v, g, &rule);
+                int     have = v->version == CLARUS_LT_VERSION_V2 ? lt_v2_rule_at(v, g, &rule)
+                                                                  : lt_rule_at(v, g, &rule);
 
                 if (have < 0) return have;
                 if (have == 0) break;
-                if (rule.match[0] != b) return CLARUS_E_DATA;
-                for (i = 0; i < rule.nleft; i++)
-                    if (!lt_item_ok(v, rule.left + 2 * i)) return CLARUS_E_DATA;
-                for (i = 0; i < rule.nright; i++)
-                    if (!lt_item_ok(v, rule.right + 2 * i)) return CLARUS_E_DATA;
+                if (v->version == CLARUS_LT_VERSION_V2) {
+                    uint8_t  dec[2 * CLARUS_LT_ITEMS_MAX];
+                    unsigned dk = 0;
+
+                    if (lt_v2_decode_ctx(v, rule.left, rule.nleft, dec, &dk) < 0 ||
+                        lt_v2_decode_ctx(v, rule.right, rule.nright, dec, &dk) < 0)
+                        return CLARUS_E_DATA;
+                } else {
+                    if (rule.match[0] != b) return CLARUS_E_DATA;
+                    for (i = 0; i < rule.nleft; i++)
+                        if (!lt_item_ok(v, rule.left + 2 * i)) return CLARUS_E_DATA;
+                    for (i = 0; i < rule.nright; i++)
+                        if (!lt_item_ok(v, rule.right + 2 * i)) return CLARUS_E_DATA;
+                }
                 nrule++;
                 g += rule.size;
             }

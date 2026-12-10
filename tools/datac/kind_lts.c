@@ -555,6 +555,142 @@ int clarus_ltsc_finish(clarus_ltsc *c, uint8_t **section, size_t *size, char *er
     return 0;
 }
 
+static uint32_t ltsc_v2_ctx(const uint8_t *items, uint32_t nitems, uint8_t *out)
+{
+    uint32_t n = 0;
+
+    for (uint32_t k = 0; k < nitems; k++) {
+        uint8_t op  = items[2 * k];
+        uint8_t arg = items[2 * k + 1];
+
+        if (op == (CLARUS_LT_K_LIT | CLARUS_LT_Q_ONE) && arg < 0x80u) {
+            if (out != NULL) out[n] = arg;
+            n++;
+        } else {
+            if (out != NULL) {
+                out[n]     = (uint8_t)(0x80u | op);
+                out[n + 1] = arg;
+            }
+            n += 2;
+        }
+    }
+    return n;
+}
+
+static uint32_t ltsc_v2_rule_size(const uint8_t *rec)
+{
+    uint32_t nmatch = rec[2], nleft = rec[3], nright = rec[4], nout = rec[5];
+    const uint8_t *left  = rec + CLARUS_LT_RULE_HEAD + nmatch;
+    const uint8_t *right = left + 2 * nleft;
+    uint32_t lbytes = ltsc_v2_ctx(left, nleft, NULL);
+    uint32_t rbytes = ltsc_v2_ctx(right, nright, NULL);
+
+    if (nmatch == 1 && lbytes <= 31u && rbytes <= 31u && nout <= 15u)
+        return 2u + lbytes + rbytes + nout;
+    return 5u + (nmatch - 1u) + lbytes + rbytes + nout;
+}
+
+static uint32_t ltsc_v2_rule_write(const uint8_t *rec, uint8_t *dst)
+{
+    uint32_t nmatch = rec[2], nleft = rec[3], nright = rec[4], nout = rec[5];
+    const uint8_t *match = rec + CLARUS_LT_RULE_HEAD;
+    const uint8_t *left  = match + nmatch;
+    const uint8_t *right = left + 2 * nleft;
+    const uint8_t *out   = right + 2 * nright;
+    uint8_t lbuf[2 * CLARUS_LT_ITEMS_MAX], rbuf[2 * CLARUS_LT_ITEMS_MAX];
+    uint32_t lbytes = ltsc_v2_ctx(left, nleft, lbuf);
+    uint32_t rbytes = ltsc_v2_ctx(right, nright, rbuf);
+    uint32_t at = 0;
+
+    if (nmatch == 1 && lbytes <= 31u && rbytes <= 31u && nout <= 15u) {
+        uint32_t h14 = (lbytes << 9) | (rbytes << 4) | nout;
+
+        dst[at++] = (uint8_t)(0x40u | (h14 >> 8));
+        dst[at++] = (uint8_t)(h14 & 0xFFu);
+    } else {
+        dst[at++] = 0x80u;
+        dst[at++] = (uint8_t)nmatch;
+        dst[at++] = (uint8_t)lbytes;
+        dst[at++] = (uint8_t)rbytes;
+        dst[at++] = (uint8_t)nout;
+        if (nmatch > 1) {
+            memcpy(dst + at, match + 1, nmatch - 1u);
+            at += nmatch - 1u;
+        }
+    }
+    if (lbytes > 0) { memcpy(dst + at, lbuf, lbytes); at += lbytes; }
+    if (rbytes > 0) { memcpy(dst + at, rbuf, rbytes); at += rbytes; }
+    if (nout > 0)   { memcpy(dst + at, out, nout);    at += nout; }
+    return at;
+}
+
+int clarus_ltsc_finish_v2(clarus_ltsc *c, uint8_t **section, size_t *size, char *err, size_t errn)
+{
+    uint64_t total;
+    uint8_t *sec;
+    uint32_t at, sets, classes;
+    size_t   si, b;
+
+    if (c == NULL || section == NULL || size == NULL) return CLARUS_E_ARG;
+    *section = NULL;
+    *size = 0;
+    if (c->nset == 0) return ltsc_fail(err, errn, "no rule set: a rules file begins with a set line");
+
+    sets    = CLARUS_LT_HEADER;
+    classes = sets + (uint32_t)c->nset * CLARUS_LT_SET_SIZE;
+    total   = (uint64_t)classes + (uint64_t)c->ncls * CLARUS_LT_CLASS_SIZE;
+    for (si = 0; si < c->nset; si++) {
+        const ltsc_set *s = &c->set[si];
+        size_t          j;
+
+        for (j = 0; j < s->nr; j++) total += ltsc_v2_rule_size(s->r[j].rec);
+        for (b = 0; b < 256; b++)
+            if (s->head[b] != LTSC_NONE) total += 1;        /* the 0x00 byte that ends a list */
+    }
+    if (total > UINT32_MAX) return ltsc_fail(err, errn, "the rules section would pass 4 GiB");
+
+    sec = calloc(1, (size_t)total);
+    if (sec == NULL) return CLARUS_E_NOMEM;
+    memcpy(sec, CLARUS_LT_MAGIC, 4);
+    clarus_ld_put32(sec + 4, CLARUS_LT_VERSION_V2);
+    clarus_ld_put32(sec + 8, (uint32_t)total);
+    clarus_ld_put32(sec + 12, (uint32_t)c->nset);
+    clarus_ld_put32(sec + 16, c->ncls);
+    clarus_ld_put32(sec + 20, sets);
+    clarus_ld_put32(sec + 24, classes);
+    memcpy(sec + classes, c->cls, (size_t)c->ncls * CLARUS_LT_CLASS_SIZE);
+
+    at = classes + c->ncls * CLARUS_LT_CLASS_SIZE;
+    for (si = 0; si < c->nset; si++) {
+        const ltsc_set *s = &c->set[si];
+        uint8_t        *rec = sec + sets + si * CLARUS_LT_SET_SIZE;
+        uint64_t        worst = 0;
+
+        memcpy(rec, s->name, CLARUS_LT_SET_NAME);
+        clarus_ld_put32(rec + CLARUS_LT_SET_NAME + 4, (uint32_t)s->nr);
+        for (b = 0; b < 256; b++) {
+            uint64_t cost = 0;
+            uint32_t j;
+
+            if (s->head[b] == LTSC_NONE) continue;
+            clarus_ld_put32(rec + CLARUS_LT_SET_GROUPS + 4 * b, at);
+            for (j = s->head[b]; j != LTSC_NONE; j = s->r[j].next) {
+                at += ltsc_v2_rule_write(s->r[j].rec, sec + at);
+                cost += s->r[j].cost;
+            }
+            at += 1;                                        /* already nought */
+            if (cost > worst) worst = cost;
+        }
+        worst += 1;
+        if (worst < s->floor) worst = s->floor;
+        if (worst > UINT32_MAX) worst = UINT32_MAX;
+        clarus_ld_put32(rec + CLARUS_LT_SET_NAME, (uint32_t)worst);
+    }
+    *section = sec;
+    *size = (size_t)total;
+    return 0;
+}
+
 /* ---- the adapter to clarus-datac ----------------------------------------------------------------------- */
 #ifdef CLARUS_HOST_TOOL
 #include "datac.h"
@@ -580,7 +716,7 @@ static int lts_compile(clarus_datac *dc, clarus_datac_file *const *file, int nfi
                 bad = 1;
             }
         }
-    if (!bad && clarus_ltsc_finish(c, &sec, &size, err, sizeof err) != 0) {
+    if (!bad && clarus_ltsc_finish_v2(c, &sec, &size, err, sizeof err) != 0) {
         clarus_datac_error(dc, NULL, 0, "lts: %s", err);
         bad = 1;
     }
