@@ -23,21 +23,57 @@ static const clarus_lang *find_lang(uint32_t language)
     return clarus_lang_find(language);         /* dialect byte identifies the language */
 }
 
+/* Embedded language packs are immutable .rodata bound against the compile-time feature schema, so
+   their opened clarus_langdata view is memoised per registered language on first successful open
+   (same release/acquire protocol as src/eci/param.c:langinfo_memo). External pack_override buffers
+   bypass this cache and are always validated fresh. */
+enum { LANGDATA_MEMO = 32 };
+static struct { atomic_int state; clarus_langdata data; } langdata_memo[LANGDATA_MEMO];
+
+static int langdata_slot(const clarus_lang *lang)
+{
+    for (int i = 0; i < LANGDATA_MEMO; i++)
+        if (clarus_lang_at(i) == lang)
+            return i;
+    return -1;
+}
+
 static int open_data(const clarus_lang *lang, const clarus_engine_cfg *cfg, clarus_langdata *L)
 {
     const void *bytes = NULL;
     size_t n = 0;
+    bool embedded = false;
+    int slot = -1;
+
     if (cfg != NULL && cfg->pack_override != NULL) {
         bytes = cfg->pack_override;
         n = cfg->pack_override_size;
     } else if (lang != NULL) {
         bytes = lang->pack;
         n = *lang->pack_size;
+        embedded = true;
     }
     memset(L, 0, sizeof *L);
     if (bytes == NULL)
         return 0;
-    return clarus_langdata_open(L, bytes, n, clarus_feat_schema_at, NULL);
+    if (embedded) {
+        slot = langdata_slot(lang);
+        if (slot >= 0 && atomic_load_explicit(&langdata_memo[slot].state, memory_order_acquire) == 2) {
+            *L = langdata_memo[slot].data;
+            return 0;
+        }
+    }
+    int rc = clarus_langdata_open(L, bytes, n, clarus_feat_schema_at, NULL);
+    if (rc == 0 && slot >= 0) {
+        int expected = 0;
+
+        if (atomic_compare_exchange_strong_explicit(&langdata_memo[slot].state, &expected, 1,
+                                                    memory_order_acq_rel, memory_order_relaxed)) {
+            langdata_memo[slot].data = *L;
+            atomic_store_explicit(&langdata_memo[slot].state, 2, memory_order_release);
+        }
+    }
+    return rc;
 }
 
 /* Every module on the path that a force does not replace, asked in the order of the path. */

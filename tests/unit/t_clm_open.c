@@ -345,6 +345,372 @@ static bool schema_at(void *ctx, int set, int index, clarus_clm_feat *out)
     return true;
 }
 
+/* ---- format 2 (bytecode trees, compact sets, packed check vectors) --------------------------- */
+
+static void v2_push(uint8_t **buf, uint32_t *n, uint32_t *cap, const void *src, uint32_t len)
+{
+    if (*n + len > *cap) {
+        *cap = (*n + len) * 2 + 64;
+        *buf = realloc(*buf, *cap);
+        if (*buf == NULL)
+            abort();
+    }
+    memcpy(*buf + *n, src, len);
+    *n += len;
+}
+
+static void v2_uleb(uint8_t **buf, uint32_t *n, uint32_t *cap, uint32_t v)
+{
+    uint8_t tmp[5];
+    uint32_t k = 0;
+
+    do {
+        uint8_t b = (uint8_t)(v & 0x7Fu);
+
+        v >>= 7;
+        if (v != 0)
+            b |= 0x80u;
+        tmp[k++] = b;
+    } while (v != 0);
+    v2_push(buf, n, cap, tmp, k);
+}
+
+static void v2_leaf(uint8_t **buf, uint32_t *n, uint32_t *cap, int32_t v)
+{
+    uint8_t tmp[5];
+    uint32_t k;
+
+    if (v >= 0 && v < 48) {
+        tmp[0] = (uint8_t)v;
+        k = 1;
+    } else if (v >= 48 && v < 48 + (0x7D - 0x30) * 256) {
+        uint32_t u = (uint32_t)(v - 48);
+
+        tmp[0] = (uint8_t)(0x30u + (u >> 8));
+        tmp[1] = (uint8_t)(u & 0xFFu);
+        k = 2;
+    } else if (v >= -32768 && v < 0) {
+        uint16_t u = (uint16_t)(int16_t)v;
+
+        tmp[0] = 0x7Du;
+        tmp[1] = (uint8_t)(u & 0xFFu);
+        tmp[2] = (uint8_t)(u >> 8);
+        k = 3;
+    } else if (v >= 0 && v <= 65535) {
+        uint16_t u = (uint16_t)v;
+
+        tmp[0] = 0x7Eu;
+        tmp[1] = (uint8_t)(u & 0xFFu);
+        tmp[2] = (uint8_t)(u >> 8);
+        k = 3;
+    } else {
+        uint32_t u = (uint32_t)v;
+
+        tmp[0] = 0x7Fu;
+        tmp[1] = (uint8_t)(u & 0xFFu);
+        tmp[2] = (uint8_t)((u >> 8) & 0xFFu);
+        tmp[3] = (uint8_t)((u >> 16) & 0xFFu);
+        tmp[4] = (uint8_t)(u >> 24);
+        k = 5;
+    }
+    v2_push(buf, n, cap, tmp, k);
+}
+
+static void v2_internal(uint8_t **buf, uint32_t *n, uint32_t *cap, uint8_t op, uint16_t feat,
+                        int32_t arg, uint32_t yes_bytes)
+{
+    uint8_t b0 = (uint8_t)(0x80u | (((unsigned)op - 1u) << 5) | (feat < 31 ? (unsigned)feat : 31u));
+
+    v2_push(buf, n, cap, &b0, 1);
+    if (feat >= 31) {
+        uint8_t f = (uint8_t)feat;
+
+        v2_push(buf, n, cap, &f, 1);
+    }
+    v2_uleb(buf, n, cap, op == CLM_N_IN ? (uint32_t)arg : clm_zz_encode(arg));
+    v2_uleb(buf, n, cap, yes_bytes - 1u);
+}
+
+static uint8_t *build_v2(size_t *size)
+{
+    enum { F_HIGH = 42 };
+    uint8_t *tab[CLM_T_N];
+    uint32_t n[CLM_T_N], cap[CLM_T_N];
+    clm_hdr h;
+    uint32_t off_tree, len_tree, off_rec, len_rec;
+    size_t at = sizeof h;
+    uint8_t *out;
+
+    memset(tab, 0, sizeof tab);
+    memset(n, 0, sizeof n);
+    memset(cap, 0, sizeof cap);
+
+    /* strings & uses */
+    {
+        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0";
+        clm_use u[3];
+
+        v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], s, (uint32_t)sizeof s - 1u);
+        memset(u, 0, sizeof u);
+        u[0].set = SET; u[0].kind = 0; u[0].domain = 3; u[0].pos = F_A;    u[0].name = 0;
+        u[1].set = SET; u[1].kind = 1; u[1].domain = 0; u[1].pos = F_B;    u[1].name = 6;
+        u[2].set = SET; u[2].kind = 1; u[2].domain = 0; u[2].pos = F_HIGH; u[2].name = 11;
+        v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], u, (uint32_t)sizeof u);
+    }
+    /* set 0: bits {0, 33} (nbits=34, 2 words) + loose {-7} (1 word) = 3 words in CLM_T_BITS */
+    {
+        clm_set_v2 s0 = { 34, 1, 0 };
+        uint32_t words[3] = { 1u << 0, 1u << 1, (uint32_t)-7 };
+
+        v2_push(&tab[CLM_T_SET], &n[CLM_T_SET], &cap[CLM_T_SET], &s0, (uint32_t)sizeof s0);
+        v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], words, (uint32_t)sizeof words);
+    }
+    /* records: r0={1,2}, r1={9} */
+    {
+        uint32_t ro[3] = { 0, 2, 3 };
+        int16_t rv[3] = { 1, 2, 9 };
+
+        v2_push(&tab[CLM_T_RECOFF], &n[CLM_T_RECOFF], &cap[CLM_T_RECOFF], ro, (uint32_t)sizeof ro);
+        v2_push(&tab[CLM_T_RECVAL], &n[CLM_T_RECVAL], &cap[CLM_T_RECVAL], rv, (uint32_t)sizeof rv);
+    }
+    /* step for form: add 5 */
+    {
+        clm_step st;
+
+        memset(&st, 0, sizeof st);
+        st.op = CLM_F_ADD;
+        st.o[0] = tb_const(5);
+        v2_push(&tab[CLM_T_STEP], &n[CLM_T_STEP], &cap[CLM_T_STEP], &st, (uint32_t)sizeof st);
+    }
+    /* tree 0:
+       ? alpha in set 0
+       | ? beta < -10
+       | | = 7            (entry 0, 1B)
+       | | = 500          (entry 1, 2B)
+       | ? hi is 99
+       | | = -500         (entry 2, 3B int16)
+       | | ? beta < 0
+       | | | = 40000      (entry 3, 3B uint16)
+       | | | = 100000     (entry 4, 5B int32)
+    */
+    {
+        /* sub_yes = ? beta < -10 (1B hdr + 1B arg + 1B jump = 3B) + 1B + 2B = 6B */
+        uint8_t *sub_yes = NULL;
+        uint32_t sy_n = 0, sy_cap = 0;
+
+        v2_internal(&sub_yes, &sy_n, &sy_cap, CLM_N_LT, F_B, -10, 1u);
+        v2_leaf(&sub_yes, &sy_n, &sy_cap, 7);
+        v2_leaf(&sub_yes, &sy_n, &sy_cap, 500);
+
+        off_tree = n[CLM_T_NODE];
+        v2_internal(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], CLM_N_IN, F_A, 0, sy_n);
+        v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], sub_yes, sy_n);
+        free(sub_yes);
+        /* no branch of root: ? hi is 99 (yes = leaf(-500) = 3B) */
+        v2_internal(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], CLM_N_EQ, F_HIGH, 99, 3u);
+        v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], -500);
+        v2_internal(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], CLM_N_LT, F_B, 0, 3u);
+        v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], 40000);
+        v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], 100000);
+        len_tree = n[CLM_T_NODE] - off_tree;
+    }
+    /* tree 1 (records): ? alpha in set 0 -> rec 0 else rec 1 */
+    off_rec = n[CLM_T_NODE];
+    v2_internal(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], CLM_N_IN, F_A, 0, 1u);
+    v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], 0);
+    v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], 1);
+    len_rec = n[CLM_T_NODE] - off_rec;
+
+    /* outputs: 0=tree, 1=rec, 2=form */
+    {
+        clm_out o[3];
+
+        memset(o, 0, sizeof o);
+        o[0].name = 14; o[0].type = CLM_O_TREE_INT; o[0].set = SET; o[0].a = off_tree; o[0].b = len_tree; o[0].c = 5;
+        o[1].name = 19; o[1].type = CLM_O_TREE_REC; o[1].set = SET; o[1].a = off_rec;  o[1].b = len_rec;  o[1].c = 2;
+        o[2].name = 23; o[2].type = CLM_O_FORM;     o[2].set = CLM_NO_SET; o[2].a = 0; o[2].b = 1;        o[2].c = 1;
+        v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], o, (uint32_t)sizeof o);
+    }
+    /* 3 packed checks: tree (loose set hit + beta=-20 -> 7 @0), rec (alpha=1 -> rec 1 @1), form ($0=10 -> 15) */
+    {
+        uint8_t fpos;
+
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 3u);
+        /* check 0 */
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 0u);
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 2u);
+        fpos = F_A; v2_push(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], &fpos, 1);
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(-7));
+        fpos = F_B; v2_push(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], &fpos, 1);
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(-20));
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(7));
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 1u); /* @0 */
+        /* check 1 */
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 1u);
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 1u);
+        fpos = F_A; v2_push(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], &fpos, 1);
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(1));
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(1));
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 2u); /* @1 */
+        /* check 2 */
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 2u);
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 1u);
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(10));
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(15));
+        v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 0u); /* CLM_NO_ENTRY */
+    }
+
+    memset(&h, 0, sizeof h);
+    memcpy(h.magic, CLM_MAGIC, 4);
+    h.format = CLARUS_CLM_FORMAT;
+    h.bound = CLARUS_FNV_SEED;
+    {
+        const clm_use *use = (const clm_use *)(const void *)tab[CLM_T_USE];
+        uint32_t nuse = n[CLM_T_USE] / (uint32_t)sizeof(clm_use);
+
+        for (uint32_t i = 0; i < nuse; i++) {
+            clarus_clm_feat f;
+
+            f.name = (const char *)tab[CLM_T_STR] + use[i].name;
+            f.kind = use[i].kind;
+            f.domain = use[i].domain;
+            h.bound = clarus_clm_feat_hash(h.bound, use[i].set, (int)use[i].pos, &f);
+        }
+    }
+    for (int t = 0; t < CLM_T_N; t++) {
+        uint8_t elem = clm_elem_size(CLARUS_CLM_FORMAT, t);
+
+        h.tab[t].off = (uint32_t)at;
+        h.tab[t].n = n[t] / elem;
+        at += ((size_t)n[t] + 3) & ~(size_t)3;
+    }
+    h.size = (uint32_t)at;
+    out = calloc(1, at);
+    if (out == NULL)
+        abort();
+    memcpy(out, &h, sizeof h);
+    for (int t = 0; t < CLM_T_N; t++) {
+        if (n[t] > 0)
+            memcpy(out + h.tab[t].off, tab[t], n[t]);
+        free(tab[t]);
+    }
+    *size = at;
+    return out;
+}
+
+static void test_v2(void)
+{
+    enum { F_HIGH = 42 };
+    size_t sz = 0;
+    uint8_t *base = build_v2(&sz);
+    uint8_t *copy = malloc(sz + 8);
+    clarus_clm m;
+    int32_t feat[CLARUS_CLM_POS_MAX];
+    int32_t v = 0;
+    uint32_t entry = 0, total = 0;
+    volatile uint32_t sink = 0;
+
+    CHECK(copy != NULL);
+    if (copy == NULL) {
+        free(base);
+        return;
+    }
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_selfcheck(&m, &total), 0);
+    CHECK_EQ(total, 3u);
+
+    /* Verify every leaf encoding (1B, 2B, 3B int16, 3B uint16, 5B int32) and leaf entry index. */
+    memset(feat, 0, sizeof feat);
+    feat[F_A] = 0; feat[F_B] = -11;
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(v, 7); CHECK_EQ(entry, 0u);
+
+    feat[F_A] = 33; feat[F_B] = -10;
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(v, 500); CHECK_EQ(entry, 1u);
+
+    feat[F_A] = 1; feat[F_HIGH] = 99;
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(v, -500); CHECK_EQ(entry, 2u);
+
+    feat[F_A] = 1; feat[F_HIGH] = 0; feat[F_B] = -1;
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(v, 40000); CHECK_EQ(entry, 3u);
+
+    feat[F_A] = 1; feat[F_HIGH] = 0; feat[F_B] = 0;
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(v, 100000); CHECK_EQ(entry, 4u);
+
+    /* Record tree */
+    {
+        int width = 0;
+        const int16_t *row;
+
+        feat[F_A] = -7;
+        row = clarus_clm_record(&m, 1, feat, &width, &entry);
+        CHECK(row != NULL && width == 2 && row[0] == 1 && row[1] == 2 && entry == 0u);
+        feat[F_A] = 5;
+        row = clarus_clm_record(&m, 1, feat, &width, &entry);
+        CHECK(row != NULL && width == 1 && row[0] == 9 && entry == 1u);
+    }
+
+    /* Targeted format 2 corruptions */
+    memcpy(copy, base, sz);
+    TB_TAB(copy, CLM_T_NODE, uint8_t)[0] |= 0x60u;                      /* reserved op 3 */
+    CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+
+    memcpy(copy, base, sz);
+    TB_TAB(copy, CLM_T_OUT, clm_out)[0].c = 4;                          /* leaf count mismatch */
+    CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+
+    memcpy(copy, base, sz);
+    TB_TAB(copy, CLM_T_OUT, clm_out)[0].b -= 1;                         /* truncated tree */
+    CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+
+    memcpy(copy, base, sz);
+    TB_TAB(copy, CLM_T_SET, clm_set_v2)[0].nloose = 9;                  /* set past CLM_T_BITS */
+    CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+
+    memcpy(copy, base, sz);
+    TB_TAB(copy, CLM_T_CHECK, uint8_t)[0] = 99;                         /* check count mismatch */
+    CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+
+    /* Random damage on format 2: anything that opens must execute cleanly. */
+    {
+        size_t saved_size = blob_size;
+        int opened = 0;
+
+        blob_size = sz;
+        for (int round = 0; round < 10000; round++) {
+            int hits = 1 + (int)(rng() % 3);
+
+            memcpy(copy, base, sz);
+            for (int k = 0; k < hits; k++) {
+                size_t at = rng() % sz;
+
+                switch (rng() % 4) {
+                case 0:  copy[at] ^= (uint8_t)(1u << (rng() % 8)); break;
+                case 1:  copy[at] = (uint8_t)rng(); break;
+                case 2:  copy[at] = 0; break;
+                default: copy[at] = 0xFF; break;
+                }
+            }
+            if (round % 3 == 0)
+                rehash(copy);
+            if (clarus_clm_open(&m, copy, sz, NULL, NULL) == CLARUS_OK) {
+                opened++;
+                sink += exercise(&m);
+            }
+        }
+        blob_size = saved_size;
+        CHECK(opened > 50);
+    }
+
+    (void)sink;
+    free(copy);
+    free(base);
+}
+
 int main(void)
 {
     size_t size = 0;
@@ -475,5 +841,6 @@ int main(void)
 
     free(copy);
     free(base);
+    test_v2();
     return clarus_test_end();
 }

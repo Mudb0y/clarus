@@ -265,7 +265,69 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
-    {
+    if (a.h->format == CLARUS_CLM_FORMAT) {
+        const uint8_t *code = TABP(a.h, CLM_T_NODE, uint8_t);
+        uint32_t pos = o->a, end = o->a + o->b, nidx = 0, lidx = 0;
+
+        for (;;) {
+            uint8_t op = 0;
+            uint16_t feat_pos = 0;
+            int32_t arg = 0, v;
+            uint32_t next = 0, no_pos = 0;
+            const char *name;
+            bool yes;
+
+            (void)clm_v2_decode_node(code, end, pos, &op, &feat_pos, &arg, &next, &no_pos);
+            if (where(&a, out, true, nidx, at, sizeof at)[0] != '\0')
+                printf("  %s", at);
+            else
+                printf("  node %u", (unsigned)nidx);
+            if (op == CLM_N_LEAF) {
+                printf("  = %s%d\n", o->type == CLM_O_TREE_REC ? "record " : "", (int)arg);
+                if (lidx != entry) {
+                    fprintf(stderr, "clarus-datac: internal error: the walk ends at entry %u and the "
+                            "evaluator at entry %u\n", (unsigned)lidx, (unsigned)entry);
+                    return -1;
+                }
+                return 0;
+            }
+            name = feature_name(&a, o->set, feat_pos);
+            v = feat[feat_pos];
+            if (op == CLM_N_IN) {
+                const clm_set_v2 *s = TABP(a.h, CLM_T_SET, clm_set_v2) + arg;
+                const uint32_t *words = TABP(a.h, CLM_T_BITS, uint32_t) + s->bits;
+
+                yes = false;
+                if (v >= 0 && (uint32_t)v < s->nbits)
+                    yes = (words[(uint32_t)v / 32] >> ((uint32_t)v % 32)) & 1u;
+                else if (s->nloose > 0) {
+                    const uint32_t *loose = words + ((uint32_t)s->nbits + 31u) / 32u;
+
+                    for (uint32_t k = 0; k < s->nloose; k++)
+                        yes = yes || (int32_t)loose[k] == v;
+                }
+                printf("  ? %s in set %d", name, (int)arg);
+            } else if (op == CLM_N_LT) {
+                yes = v < arg;
+                printf("  ? %s < %d", name, (int)arg);
+            } else {
+                yes = v == arg;
+                printf("  ? %s is %d", name, (int)arg);
+            }
+            printf("  (%s = %d: %s)\n", name, (int)v, yes ? "yes" : "no");
+            if (yes) {
+                nidx++;
+                pos = next;
+            } else {
+                uint32_t skip_nodes = 0, skip_leaves = 0;
+
+                clm_v2_count_subtree(code, next, no_pos, &skip_nodes, &skip_leaves);
+                nidx += 1u + skip_nodes;
+                lidx += skip_leaves;
+                pos = no_pos;
+            }
+        }
+    } else {
         const clm_node *node = TABP(a.h, CLM_T_NODE, clm_node);
         uint32_t i = o->a;
 

@@ -90,13 +90,21 @@ typedef struct clm_node {
                                whole table.  LEAF: its number among the tree's leaves             */
 } clm_node;                 /* 12 bytes */
 
-/* A set of feature values: the values 0..nbits-1 by a bit each, any others listed loose. */
+/* A set of feature values (format 1): the values 0..nbits-1 by a bit each, any others loose. */
 typedef struct clm_set {
     uint32_t nbits;
     uint32_t bits;          /* first word in CLM_T_BITS; (nbits + 31) / 32 words                  */
     uint32_t nloose;
     uint32_t loose;         /* first value in CLM_T_INT                                           */
 } clm_set;                  /* 16 bytes */
+
+/* A set of feature values (format 2): (nbits + 31) / 32 bitset words at CLM_T_BITS[bits],
+   followed immediately by nloose int32_t loose values stored in CLM_T_BITS. */
+typedef struct clm_set_v2 {
+    uint16_t nbits;
+    uint16_t nloose;
+    uint32_t bits;
+} clm_set_v2;               /* 8 bytes */
 
 typedef struct clm_shape {
     uint32_t first;         /* in CLM_T_TFORM                                                     */
@@ -156,6 +164,7 @@ _Static_assert(sizeof(clm_use) == 12, "clm_use layout");
 _Static_assert(sizeof(clm_out) == 20, "clm_out layout");
 _Static_assert(sizeof(clm_node) == 12, "clm_node layout");
 _Static_assert(sizeof(clm_set) == 16, "clm_set layout");
+_Static_assert(sizeof(clm_set_v2) == 8, "clm_set_v2 layout");
 _Static_assert(sizeof(clm_shape) == 8, "clm_shape layout");
 _Static_assert(sizeof(clm_table) == 24, "clm_table layout");
 _Static_assert(sizeof(clm_opnd) == 8, "clm_opnd layout");
@@ -163,11 +172,176 @@ _Static_assert(sizeof(clm_step) == 36, "clm_step layout");
 _Static_assert(sizeof(clm_check) == 20, "clm_check layout");
 _Static_assert(sizeof(clarus_clm_tform) == 8, "clarus_clm_tform layout");
 
-/* The size of one element of each table. */
+/* The size of one element of each table (format 1). */
 static const uint8_t clm_elem[CLM_T_N] = {
     sizeof(clm_use), sizeof(clm_out), sizeof(clm_node), sizeof(clm_set), sizeof(uint32_t),
     sizeof(uint32_t), sizeof(int16_t), sizeof(clm_shape), sizeof(clarus_clm_tform), sizeof(clm_step),
     sizeof(clm_table), sizeof(int32_t), sizeof(clm_check), 1
 };
+
+/* Element size of table t in format 1 or format 2. */
+static inline uint8_t clm_elem_size(uint32_t format, int t)
+{
+    if (format == CLARUS_CLM_FORMAT) {
+        if (t == CLM_T_NODE || t == CLM_T_CHECK)
+            return 1;
+        if (t == CLM_T_SET)
+            return (uint8_t)sizeof(clm_set_v2);
+    }
+    return clm_elem[t];
+}
+
+/* ---- format 2 bytecode helpers --------------------------------------------------------------- */
+
+static inline uint32_t clm_zz_encode(int32_t v)
+{
+    return v < 0 ? ((~(uint32_t)v) << 1) | 1u : ((uint32_t)v) << 1;
+}
+
+static inline int32_t clm_zz_decode(uint32_t u)
+{
+    return (int32_t)((u >> 1) ^ (0u - (u & 1u)));
+}
+
+/* Reads an unsigned LEB128 32-bit integer from buf[*pos..end). Returns false on truncation or overflow. */
+static inline bool clm_read_uleb(const uint8_t *buf, uint32_t end, uint32_t *pos, uint32_t *out)
+{
+    uint32_t p = *pos, v = 0;
+
+    for (unsigned shift = 0; shift < 35; shift += 7) {
+        uint8_t b;
+
+        if (p >= end)
+            return false;
+        b = buf[p++];
+        if (shift == 28 && (b & 0xF0u) != 0)
+            return false;
+        v |= (uint32_t)(b & 0x7Fu) << shift;
+        if ((b & 0x80u) == 0) {
+            *pos = p;
+            *out = v;
+            return true;
+        }
+    }
+    return false;
+}
+
+/*
+ * Decodes one format 2 tree node at code[pos..end).
+ *   Leaf:     (b0 & 0x80) == 0:
+ *               0x00..0x2F             -> 0..47 (1 byte)
+ *               0x30..0x7C + b1        -> 48..19759 (2 bytes)
+ *               0x7D + int16_t LE      -> -32768..32767 (3 bytes)
+ *               0x7E + uint16_t LE     -> 0..65535 (3 bytes)
+ *               0x7F + int32_t LE      -> full int32_t (5 bytes)
+ *   Internal: (b0 & 0x80) != 0:
+ *               bits 5..6: 0=IN, 1=LT, 2=EQ (3 invalid)
+ *               bits 0..4: feat if < 31, else 31 followed by uint8_t feat
+ *               arg:       uleb128 (IN) or zigzag uleb128 (LT, EQ)
+ *               jump:      uleb128(yes_bytes - 1); yes starts at *next, no at *no_pos = *next + jump + 1.
+ */
+static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_t pos,
+                                      uint8_t *op, uint16_t *feat, int32_t *arg,
+                                      uint32_t *next, uint32_t *no_pos)
+{
+    uint8_t b0;
+    uint32_t p;
+
+    if (pos >= end)
+        return false;
+    b0 = code[pos];
+    p = pos + 1;
+    if ((b0 & 0x80u) == 0) {
+        int32_t v;
+
+        if (b0 < 0x30u) {
+            v = (int32_t)b0;
+        } else if (b0 < 0x7Du) {
+            if (p >= end)
+                return false;
+            v = 48 + (((int32_t)(b0 - 0x30u) << 8) | (int32_t)code[p++]);
+        } else if (b0 == 0x7Du) {
+            if (end - p < 2)
+                return false;
+            v = (int32_t)(int16_t)((uint16_t)code[p] | ((uint16_t)code[p + 1] << 8));
+            p += 2;
+        } else if (b0 == 0x7Eu) {
+            if (end - p < 2)
+                return false;
+            v = (int32_t)((uint32_t)code[p] | ((uint32_t)code[p + 1] << 8));
+            p += 2;
+        } else {
+            if (end - p < 4)
+                return false;
+            v = (int32_t)((uint32_t)code[p] | ((uint32_t)code[p + 1] << 8) |
+                          ((uint32_t)code[p + 2] << 16) | ((uint32_t)code[p + 3] << 24));
+            p += 4;
+        }
+        *op = CLM_N_LEAF;
+        *feat = 0;
+        *arg = v;
+        *next = p;
+        *no_pos = p;
+        return true;
+    }
+    {
+        unsigned opc = (b0 >> 5) & 3u;
+        uint16_t f = (uint16_t)(b0 & 0x1Fu);
+        uint32_t u = 0, j = 0;
+
+        if (opc == 3u)
+            return false;
+        if (f == 31u) {
+            if (p >= end)
+                return false;
+            f = code[p++];
+        }
+        if (!clm_read_uleb(code, end, &p, &u) || !clm_read_uleb(code, end, &p, &j))
+            return false;
+        if (end - p < 2 || j > end - p - 2)
+            return false;
+        *op = (uint8_t)(opc + 1u);
+        *feat = f;
+        *arg = opc == 0 ? (int32_t)u : clm_zz_decode(u);
+        *next = p;
+        *no_pos = p + j + 1u;
+        return true;
+    }
+}
+
+/* Counts total nodes and leaves inside a validated format 2 subtree code[start..end). */
+static inline void clm_v2_count_subtree(const uint8_t *code, uint32_t start, uint32_t end,
+                                        uint32_t *out_nodes, uint32_t *out_leaves)
+{
+    uint32_t p = start, nodes = 0, leaves = 0;
+
+    while (p < end) {
+        uint8_t b0 = code[p++];
+
+        nodes++;
+        if ((b0 & 0x80u) == 0) {
+            leaves++;
+            if (b0 < 0x30u)
+                ;
+            else if (b0 < 0x7Du)
+                p += 1;
+            else if (b0 < 0x7Fu)
+                p += 2;
+            else
+                p += 4;
+        } else {
+            if ((b0 & 0x1Fu) == 31u)
+                p++;
+            while (p < end && (code[p++] & 0x80u) != 0)
+                ;
+            while (p < end && (code[p++] & 0x80u) != 0)
+                ;
+        }
+    }
+    if (out_nodes != NULL)
+        *out_nodes = nodes;
+    if (out_leaves != NULL)
+        *out_leaves = leaves;
+}
 
 #endif /* CLARUS_CLM_INT_H */

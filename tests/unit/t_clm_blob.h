@@ -209,7 +209,7 @@ static inline uint8_t *tb_finish(tb *b, size_t *size)
 
     memset(&h, 0, sizeof h);
     memcpy(h.magic, CLM_MAGIC, 4);
-    h.format = CLARUS_CLM_FORMAT;
+    h.format = CLARUS_CLM_FORMAT_V1;
     h.bound = CLARUS_FNV_SEED;
     for (uint32_t i = 0; i < b->n[CLM_T_USE]; i++) {
         clarus_clm_feat f;

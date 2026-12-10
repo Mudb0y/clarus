@@ -1459,19 +1459,99 @@ typedef struct blob {
     uint32_t n[CLM_T_N], cap[CLM_T_N];
 } blob;
 
-/* Room for `count` more elements of table t; answers the first of them. */
+/* Room for `count` more elements of table t (format 2); answers the first of them. */
 static void *blob_add(blob *b, int t, uint32_t count)
 {
+    size_t elem = clm_elem_size(CLARUS_CLM_FORMAT, t);
     void *at;
 
     if (b->tab[t] == NULL || b->n[t] + count > b->cap[t]) {
         b->cap[t] = (b->n[t] + count) * 2 + 64;
-        b->tab[t] = dc_grow(b->tab[t], (size_t)b->cap[t] * clm_elem[t]);
+        b->tab[t] = dc_grow(b->tab[t], (size_t)b->cap[t] * elem);
     }
-    at = b->tab[t] + (size_t)b->n[t] * clm_elem[t];
-    memset(at, 0, (size_t)count * clm_elem[t]);
+    at = b->tab[t] + (size_t)b->n[t] * elem;
+    memset(at, 0, (size_t)count * elem);
     b->n[t] += count;
     return at;
+}
+
+static uint32_t uleb_len(uint32_t v)
+{
+    uint32_t n = 1;
+
+    while (v >= 0x80u) {
+        v >>= 7;
+        n++;
+    }
+    return n;
+}
+
+static void blob_uleb(blob *b, int t, uint32_t v)
+{
+    uint8_t buf[5];
+    uint32_t n = 0;
+
+    do {
+        uint8_t byte = (uint8_t)(v & 0x7Fu);
+
+        v >>= 7;
+        if (v != 0)
+            byte |= 0x80u;
+        buf[n++] = byte;
+    } while (v != 0);
+    memcpy(blob_add(b, t, n), buf, n);
+}
+
+static uint32_t leaf_len_v2(int32_t v)
+{
+    if (v >= 0 && v < 48)
+        return 1;
+    if (v >= 48 && v < 48 + (0x7D - 0x30) * 256)
+        return 2;
+    if (v >= -32768 && v <= 65535)
+        return 3;
+    return 5;
+}
+
+static void blob_leaf_v2(blob *b, int32_t v)
+{
+    uint8_t buf[5];
+    uint32_t n;
+
+    if (v >= 0 && v < 48) {
+        buf[0] = (uint8_t)v;
+        n = 1;
+    } else if (v >= 48 && v < 48 + (0x7D - 0x30) * 256) {
+        uint32_t u = (uint32_t)(v - 48);
+
+        buf[0] = (uint8_t)(0x30u + (u >> 8));
+        buf[1] = (uint8_t)(u & 0xFFu);
+        n = 2;
+    } else if (v >= -32768 && v < 0) {
+        uint16_t u = (uint16_t)(int16_t)v;
+
+        buf[0] = 0x7Du;
+        buf[1] = (uint8_t)(u & 0xFFu);
+        buf[2] = (uint8_t)(u >> 8);
+        n = 3;
+    } else if (v >= 0 && v <= 65535) {
+        uint16_t u = (uint16_t)v;
+
+        buf[0] = 0x7Eu;
+        buf[1] = (uint8_t)(u & 0xFFu);
+        buf[2] = (uint8_t)(u >> 8);
+        n = 3;
+    } else {
+        uint32_t u = (uint32_t)v;
+
+        buf[0] = 0x7Fu;
+        buf[1] = (uint8_t)(u & 0xFFu);
+        buf[2] = (uint8_t)((u >> 8) & 0xFFu);
+        buf[3] = (uint8_t)((u >> 16) & 0xFFu);
+        buf[4] = (uint8_t)(u >> 24);
+        n = 5;
+    }
+    memcpy(blob_add(b, CLM_T_NODE, n), buf, n);
 }
 
 static uint32_t blob_str(blob *b, const char *s)
@@ -1576,36 +1656,87 @@ static uint8_t *write_model(model *m, size_t *size)
         bound = clarus_clm_feat_hash(bound, ft->set, ft->pos, &as);
     }
 
-    /* The sets, in the order the trees first tested them. */
-    blob_add(&b, CLM_T_SET, (uint32_t)m->nsetused);
-    for (int i = 0; i < m->nset; i++) {
-        const setdef *s = &m->set[i];
-        clm_set *es;
-        uint32_t nbits = 0, *bits, loose_at;
-        int nloose = 0;
+    /* The sets, deduplicated in the order the trees first tested them (format 2). */
+    uint32_t *set_remap = clarus_datac_alloc(dc, (size_t)(m->nsetused + 1) * sizeof *set_remap);
+    if (m->nsetused > 0) {
+        const setdef **by_idx = clarus_datac_alloc(dc, (size_t)m->nsetused * sizeof *by_idx);
+        uint32_t cap = 64, nuniq = 0;
+        uint32_t *htab;
+        uint32_t *tmp = NULL;
+        size_t tmp_cap = 0;
 
-        if (s->index < 0)
-            continue;
-        for (int k = 0; k < s->n; k++)
-            if (s->val[k] >= 0 && s->val[k] < 4096 && (uint32_t)s->val[k] + 1 > nbits)
-                nbits = (uint32_t)s->val[k] + 1;
-        loose_at = b.n[CLM_T_INT];
-        for (int k = 0; k < s->n; k++)
-            if (s->val[k] < 0 || s->val[k] >= 4096) {
-                blob_ints(&b, &s->val[k], 1);
-                nloose++;
+        for (int i = 0; i < m->nset; i++)
+            if (m->set[i].index >= 0)
+                by_idx[m->set[i].index] = &m->set[i];
+        while (cap < (uint32_t)m->nsetused * 2u)
+            cap *= 2u;
+        htab = clarus_datac_alloc(dc, (size_t)cap * sizeof *htab);
+        for (int old = 0; old < m->nsetused; old++) {
+            const setdef *s = by_idx[old];
+            uint32_t nbits = 0, nwords, nloose = 0, tot, sh, slot;
+
+            for (int k = 0; k < s->n; k++) {
+                if (s->val[k] >= 0 && s->val[k] < 4096) {
+                    if ((uint32_t)s->val[k] + 1 > nbits)
+                        nbits = (uint32_t)s->val[k] + 1;
+                } else {
+                    nloose++;
+                }
             }
-        if (nloose > 1)
-            qsort(b.tab[CLM_T_INT] + (size_t)loose_at * sizeof(int32_t), (size_t)nloose, sizeof(int32_t), by_value);
-        es = (clm_set *)(void *)b.tab[CLM_T_SET] + s->index;
-        es->nbits = nbits;
-        es->bits = b.n[CLM_T_BITS];
-        es->nloose = (uint32_t)nloose;
-        es->loose = loose_at;
-        bits = blob_add(&b, CLM_T_BITS, (nbits + 31) / 32);
-        for (int k = 0; k < s->n; k++)
-            if (s->val[k] >= 0 && s->val[k] < 4096)
-                bits[s->val[k] / 32] |= 1u << (s->val[k] % 32);
+            if (nloose > 65535u) {
+                ERR(m, s->line, "set '%s' has too many loose values", s->name);
+                continue;
+            }
+            nwords = (nbits + 31u) / 32u;
+            tot = nwords + nloose;
+            if (tot > tmp_cap) {
+                tmp_cap = (size_t)tot + 64;
+                tmp = dc_grow(tmp, tmp_cap * sizeof *tmp);
+            }
+            if (nwords > 0)
+                memset(tmp, 0, (size_t)nwords * sizeof *tmp);
+            {
+                uint32_t li = 0;
+
+                for (int k = 0; k < s->n; k++) {
+                    if (s->val[k] >= 0 && s->val[k] < 4096)
+                        tmp[(uint32_t)s->val[k] / 32u] |= 1u << ((uint32_t)s->val[k] % 32u);
+                    else
+                        tmp[nwords + li++] = (uint32_t)s->val[k];
+                }
+            }
+            if (nloose > 1)
+                qsort(tmp + nwords, (size_t)nloose, sizeof(int32_t), by_value);
+            sh = CLARUS_FNV_SEED;
+            sh = clarus_pack_hash(&nbits, sizeof nbits, sh);
+            sh = clarus_pack_hash(&nloose, sizeof nloose, sh);
+            if (tot > 0)
+                sh = clarus_pack_hash(tmp, (size_t)tot * sizeof *tmp, sh);
+            for (slot = sh & (cap - 1u); htab[slot] != 0; slot = (slot + 1u) & (cap - 1u)) {
+                uint32_t uid = htab[slot] - 1u;
+                const clm_set_v2 *es = (const clm_set_v2 *)(const void *)b.tab[CLM_T_SET] + uid;
+
+                if (es->nbits == nbits && es->nloose == nloose &&
+                    (tot == 0 || memcmp((const uint32_t *)(const void *)b.tab[CLM_T_BITS] + es->bits,
+                                        tmp, (size_t)tot * sizeof *tmp) == 0)) {
+                    set_remap[old] = uid;
+                    goto next_set;
+                }
+            }
+            {
+                clm_set_v2 *es = blob_add(&b, CLM_T_SET, 1);
+
+                es->nbits = (uint16_t)nbits;
+                es->nloose = (uint16_t)nloose;
+                es->bits = b.n[CLM_T_BITS];
+                if (tot > 0)
+                    memcpy(blob_add(&b, CLM_T_BITS, tot), tmp, (size_t)tot * sizeof *tmp);
+                htab[slot] = nuniq + 1u;
+                set_remap[old] = nuniq++;
+            }
+        next_set:;
+        }
+        free(tmp);
     }
 
     for (int i = 0; i < m->nshape; i++) {
@@ -1660,59 +1791,115 @@ static uint8_t *write_model(model *m, size_t *size)
     if (m->nstep > 0)
         memcpy(blob_add(&b, CLM_T_STEP, (uint32_t)m->nstep), m->step, (size_t)m->nstep * sizeof *m->step);
 
-    /* The nodes: a leaf of a record tree names its record by its place in the pool until now. */
-    for (int i = 0; i < m->nout; i++) {
-        const outdef *o = &m->out[i];
+    /* The nodes: remap deduplicated set indices and pool record indices, then encode trees to v2 bytecode. */
+    {
+        uint32_t *tree_off = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_off);
+        uint32_t *tree_len = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_len);
+        uint32_t *sub_len = NULL;
+        int sub_cap = 0;
 
-        if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC)
-            for (int k = o->first; k < o->first + o->nnode; k++)
-                if (m->node[k].op == CLM_N_LEAF)
+        for (int i = 0; i < m->nout; i++) {
+            const outdef *o = &m->out[i];
+
+            if (o->what != OUT_TREE)
+                continue;
+            for (int k = o->first; k < o->first + o->nnode; k++) {
+                if (m->node[k].op == CLM_N_IN)
+                    m->node[k].arg = (int32_t)set_remap[m->node[k].arg];
+                else if (m->node[k].op == CLM_N_LEAF && o->type == CLM_O_TREE_REC)
                     m->node[k].arg = o->pool->rec[m->node[k].arg].index;
-    }
-    if (m->nnode > 0)
-        memcpy(blob_add(&b, CLM_T_NODE, (uint32_t)m->nnode), m->node, (size_t)m->nnode * sizeof *m->node);
+            }
+            if (o->nnode > sub_cap) {
+                sub_cap = o->nnode;
+                sub_len = dc_grow(sub_len, (size_t)sub_cap * sizeof *sub_len);
+            }
+            for (int k = o->nnode - 1; k >= 0; k--) {
+                const clm_node *nd = &m->node[o->first + k];
 
-    for (int i = 0; i < m->nout; i++) {
-        const outdef *o = &m->out[i];
-        clm_out *eo = blob_add(&b, CLM_T_OUT, 1);
+                if (nd->op == CLM_N_LEAF) {
+                    sub_len[k] = leaf_len_v2(nd->arg);
+                } else {
+                    uint32_t yes_bytes = sub_len[k + 1];
+                    uint32_t no_bytes = sub_len[nd->no - (uint32_t)o->first];
+                    uint32_t arg_enc = nd->op == CLM_N_IN ? (uint32_t)nd->arg : clm_zz_encode(nd->arg);
+                    uint32_t hdr_bytes = (nd->feat < 31 ? 1u : 2u) + uleb_len(arg_enc) + uleb_len(yes_bytes - 1u);
 
-        eo->name = blob_str(&b, o->name);
-        eo->unit = (uint8_t)o->unit;
-        if (o->what == OUT_TREE) {
-            eo->type = (uint8_t)o->type;
-            eo->set = (uint8_t)o->set;
-            eo->a = (uint32_t)o->first;
-            eo->b = (uint32_t)o->nnode;
-            eo->c = (uint32_t)o->nleaf;
-        } else if (o->what == OUT_TABLE) {
-            eo->type = CLM_O_TABLE;
-            eo->set = o->table->set >= 0 ? (uint8_t)o->table->set : CLM_NO_SET;
-            eo->a = (uint32_t)o->table_index;
-        } else {
-            eo->type = CLM_O_FORM;
-            eo->set = CLM_NO_SET;
-            eo->a = (uint32_t)o->first_step;
-            eo->b = (uint32_t)o->nstep;
-            eo->c = (uint32_t)o->nargs;
+                    sub_len[k] = hdr_bytes + yes_bytes + no_bytes;
+                }
+            }
+            tree_off[i] = b.n[CLM_T_NODE];
+            for (int k = 0; k < o->nnode; k++) {
+                const clm_node *nd = &m->node[o->first + k];
+
+                if (nd->op == CLM_N_LEAF) {
+                    blob_leaf_v2(&b, nd->arg);
+                } else {
+                    uint32_t yes_bytes = sub_len[k + 1];
+                    uint32_t arg_enc = nd->op == CLM_N_IN ? (uint32_t)nd->arg : clm_zz_encode(nd->arg);
+                    uint8_t b0 = (uint8_t)(0x80u | (((unsigned)nd->op - 1u) << 5) | (nd->feat < 31 ? (unsigned)nd->feat : 31u));
+
+                    *(uint8_t *)blob_add(&b, CLM_T_NODE, 1) = b0;
+                    if (nd->feat >= 31)
+                        *(uint8_t *)blob_add(&b, CLM_T_NODE, 1) = (uint8_t)nd->feat;
+                    blob_uleb(&b, CLM_T_NODE, arg_enc);
+                    blob_uleb(&b, CLM_T_NODE, yes_bytes - 1u);
+                }
+            }
+            tree_len[i] = b.n[CLM_T_NODE] - tree_off[i];
+        }
+        free(sub_len);
+
+        for (int i = 0; i < m->nout; i++) {
+            const outdef *o = &m->out[i];
+            clm_out *eo = blob_add(&b, CLM_T_OUT, 1);
+
+            eo->name = blob_str(&b, o->name);
+            eo->unit = (uint8_t)o->unit;
+            if (o->what == OUT_TREE) {
+                eo->type = (uint8_t)o->type;
+                eo->set = (uint8_t)o->set;
+                eo->a = tree_off[i];
+                eo->b = tree_len[i];
+                eo->c = (uint32_t)o->nleaf;
+            } else if (o->what == OUT_TABLE) {
+                eo->type = CLM_O_TABLE;
+                eo->set = o->table->set >= 0 ? (uint8_t)o->table->set : CLM_NO_SET;
+                eo->a = (uint32_t)o->table_index;
+            } else {
+                eo->type = CLM_O_FORM;
+                eo->set = CLM_NO_SET;
+                eo->a = (uint32_t)o->first_step;
+                eo->b = (uint32_t)o->nstep;
+                eo->c = (uint32_t)o->nargs;
+            }
         }
     }
 
-    for (int i = 0; i < m->ncheck; i++) {
-        const checkdef *c = &m->check[i];
-        const outdef *o = &m->out[c->out];
-        clm_check *ec = blob_add(&b, CLM_T_CHECK, 1);
-        uint32_t first = blob_ints(&b, c->in, o->what == OUT_FORM ? c->n : 2 * c->n);
+    if (m->ncheck > 0) {
+        blob_uleb(&b, CLM_T_CHECK, (uint32_t)m->ncheck);
+        for (int i = 0; i < m->ncheck; i++) {
+            const checkdef *c = &m->check[i];
+            const outdef *o = &m->out[c->out];
+            int32_t want = o->what == OUT_TREE && o->type == CLM_O_TREE_REC ? o->pool->rec[c->want].index : c->want;
 
-        ec = (clm_check *)(void *)b.tab[CLM_T_CHECK] + i;
-        ec->out = (uint32_t)c->out;
-        ec->first = first;
-        ec->n = (uint32_t)c->n;
-        ec->want = o->what == OUT_TREE && o->type == CLM_O_TREE_REC ? o->pool->rec[c->want].index : c->want;
-        ec->entry = c->entry;
+            blob_uleb(&b, CLM_T_CHECK, (uint32_t)c->out);
+            blob_uleb(&b, CLM_T_CHECK, (uint32_t)c->n);
+            if (o->what == OUT_FORM) {
+                for (int k = 0; k < c->n; k++)
+                    blob_uleb(&b, CLM_T_CHECK, clm_zz_encode(c->in[k]));
+            } else {
+                for (int k = 0; k < c->n; k++) {
+                    *(uint8_t *)blob_add(&b, CLM_T_CHECK, 1) = (uint8_t)c->in[2 * k];
+                    blob_uleb(&b, CLM_T_CHECK, clm_zz_encode(c->in[2 * k + 1]));
+                }
+            }
+            blob_uleb(&b, CLM_T_CHECK, clm_zz_encode(want));
+            blob_uleb(&b, CLM_T_CHECK, c->entry == CLM_NO_ENTRY ? 0u : c->entry + 1u);
+        }
     }
 
     for (int t = 0; t < CLM_T_N; t++)
-        at += ((size_t)b.n[t] * clm_elem[t] + 3) & ~(size_t)3;
+        at += ((size_t)b.n[t] * clm_elem_size(CLARUS_CLM_FORMAT, t) + 3) & ~(size_t)3;
     if (at > 0x7FFFFFFFu) {
         ERR(m, 0, "the model is too large for a pack");
         at = sizeof *h;
@@ -1726,11 +1913,13 @@ static uint8_t *write_model(model *m, size_t *size)
     h->bound = bound;
     at = sizeof *h;
     for (int t = 0; t < CLM_T_N; t++) {
+        size_t bytes = (size_t)b.n[t] * clm_elem_size(CLARUS_CLM_FORMAT, t);
+
         h->tab[t].off = (uint32_t)at;
         h->tab[t].n = b.n[t];
-        if (b.n[t] > 0)
-            memcpy(out + at, b.tab[t], (size_t)b.n[t] * clm_elem[t]);
-        at += ((size_t)b.n[t] * clm_elem[t] + 3) & ~(size_t)3;
+        if (bytes > 0)
+            memcpy(out + at, b.tab[t], bytes);
+        at += (bytes + 3) & ~(size_t)3;
         free(b.tab[t]);
     }
     *size = at;
@@ -1969,14 +2158,26 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         printf("\n");
     }
     for (uint32_t i = 0; i < h->tab[CLM_T_SET].n; i++) {
-        const clm_set *s = TABP(h, CLM_T_SET, clm_set) + i;
-
         printf("set %u", (unsigned)i);
-        for (uint32_t v = 0; v < s->nbits; v++)
-            if ((TABP(h, CLM_T_BITS, uint32_t)[s->bits + v / 32] >> (v % 32)) & 1u)
-                printf(" %u", (unsigned)v);
-        for (uint32_t k = 0; k < s->nloose; k++)
-            printf(" %d", (int)ints[s->loose + k]);
+        if (h->format == CLARUS_CLM_FORMAT) {
+            const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + i;
+            const uint32_t *words = TABP(h, CLM_T_BITS, uint32_t) + s->bits;
+            const uint32_t *loose = words + ((uint32_t)s->nbits + 31u) / 32u;
+
+            for (uint32_t v = 0; v < s->nbits; v++)
+                if ((words[v / 32] >> (v % 32)) & 1u)
+                    printf(" %u", (unsigned)v);
+            for (uint32_t k = 0; k < s->nloose; k++)
+                printf(" %d", (int)(int32_t)loose[k]);
+        } else {
+            const clm_set *s = TABP(h, CLM_T_SET, clm_set) + i;
+
+            for (uint32_t v = 0; v < s->nbits; v++)
+                if ((TABP(h, CLM_T_BITS, uint32_t)[s->bits + v / 32] >> (v % 32)) & 1u)
+                    printf(" %u", (unsigned)v);
+            for (uint32_t k = 0; k < s->nloose; k++)
+                printf(" %d", (int)ints[s->loose + k]);
+        }
         printf("\n");
     }
     for (uint32_t i = 0; i < h->tab[CLM_T_SHAPE].n; i++) {
@@ -2012,16 +2213,43 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC) {
             printf("tree %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
                    o->type == CLM_O_TREE_REC ? "record" : unit, (unsigned)o->c);
-            for (uint32_t k = o->a; k < o->a + o->b; k++) {
-                const clm_node *n = &node[k];
+            if (h->format == CLARUS_CLM_FORMAT) {
+                const uint8_t *code = TABP(h, CLM_T_NODE, uint8_t);
+                uint32_t pos = o->a, end = o->a + o->b, nidx = 0, lidx = 0;
 
-                printf("  %u: ", (unsigned)(k - o->a));
-                if (n->op == CLM_N_LEAF)
-                    printf("= %d @%u\n", (int)n->arg, (unsigned)n->no);
-                else
-                    printf("? %u %s %d else %u\n", (unsigned)n->feat,
-                           n->op == CLM_N_IN ? "in" : n->op == CLM_N_LT ? "<" : "is", (int)n->arg,
-                           (unsigned)(n->no - o->a));
+                while (pos < end) {
+                    uint8_t op = 0;
+                    uint16_t feat = 0;
+                    int32_t arg = 0;
+                    uint32_t next = 0, no_pos = 0;
+
+                    (void)clm_v2_decode_node(code, end, pos, &op, &feat, &arg, &next, &no_pos);
+                    printf("  %u: ", (unsigned)nidx);
+                    if (op == CLM_N_LEAF) {
+                        printf("= %d @%u\n", (int)arg, (unsigned)lidx++);
+                    } else {
+                        uint32_t skip_nodes = 0;
+
+                        clm_v2_count_subtree(code, next, no_pos, &skip_nodes, NULL);
+                        printf("? %u %s %d else %u\n", (unsigned)feat,
+                               op == CLM_N_IN ? "in" : op == CLM_N_LT ? "<" : "is", (int)arg,
+                               (unsigned)(nidx + 1u + skip_nodes));
+                    }
+                    nidx++;
+                    pos = next;
+                }
+            } else {
+                for (uint32_t k = o->a; k < o->a + o->b; k++) {
+                    const clm_node *n = &node[k];
+
+                    printf("  %u: ", (unsigned)(k - o->a));
+                    if (n->op == CLM_N_LEAF)
+                        printf("= %d @%u\n", (int)n->arg, (unsigned)n->no);
+                    else
+                        printf("? %u %s %d else %u\n", (unsigned)n->feat,
+                               n->op == CLM_N_IN ? "in" : n->op == CLM_N_LT ? "<" : "is", (int)n->arg,
+                               (unsigned)(n->no - o->a));
+                }
             }
         } else if (o->type == CLM_O_TABLE) {
             const clm_table *t = &tab[o->a];
@@ -2061,21 +2289,58 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             }
         }
     }
-    for (uint32_t i = 0; i < h->tab[CLM_T_CHECK].n; i++) {
-        const clm_check *c = TABP(h, CLM_T_CHECK, clm_check) + i;
-        const clm_out *o = &out[c->out];
+    if (h->format == CLARUS_CLM_FORMAT) {
+        const uint8_t *cbuf = TABP(h, CLM_T_CHECK, uint8_t);
+        uint32_t clen = h->tab[CLM_T_CHECK].n, cp = 0, ncheck = 0;
 
-        printf("check %s", str + o->name);
-        if (o->type == CLM_O_FORM)
-            for (uint32_t k = 0; k < c->n; k++)
-                printf(" $%u=%d", (unsigned)k, (int)ints[c->first + k]);
-        else
-            for (uint32_t k = 0; k < c->n; k++)
-                printf(" %d=%d", (int)ints[c->first + 2 * k], (int)ints[c->first + 2 * k + 1]);
-        printf(" -> %d", (int)c->want);
-        if (c->entry != CLM_NO_ENTRY)
-            printf(" @%u", (unsigned)c->entry);
-        printf("\n");
+        if (clen > 0) {
+            (void)clm_read_uleb(cbuf, clen, &cp, &ncheck);
+            for (uint32_t i = 0; i < ncheck; i++) {
+                uint32_t oid = 0, cn = 0, u = 0, entry_enc = 0;
+                const clm_out *o;
+
+                (void)clm_read_uleb(cbuf, clen, &cp, &oid);
+                (void)clm_read_uleb(cbuf, clen, &cp, &cn);
+                o = &out[oid];
+                printf("check %s", str + o->name);
+                if (o->type == CLM_O_FORM) {
+                    for (uint32_t k = 0; k < cn; k++) {
+                        (void)clm_read_uleb(cbuf, clen, &cp, &u);
+                        printf(" $%u=%d", (unsigned)k, (int)clm_zz_decode(u));
+                    }
+                } else {
+                    for (uint32_t k = 0; k < cn; k++) {
+                        uint8_t fpos = cbuf[cp++];
+
+                        (void)clm_read_uleb(cbuf, clen, &cp, &u);
+                        printf(" %u=%d", (unsigned)fpos, (int)clm_zz_decode(u));
+                    }
+                }
+                (void)clm_read_uleb(cbuf, clen, &cp, &u);
+                (void)clm_read_uleb(cbuf, clen, &cp, &entry_enc);
+                printf(" -> %d", (int)clm_zz_decode(u));
+                if (entry_enc != 0)
+                    printf(" @%u", (unsigned)(entry_enc - 1u));
+                printf("\n");
+            }
+        }
+    } else {
+        for (uint32_t i = 0; i < h->tab[CLM_T_CHECK].n; i++) {
+            const clm_check *c = TABP(h, CLM_T_CHECK, clm_check) + i;
+            const clm_out *o = &out[c->out];
+
+            printf("check %s", str + o->name);
+            if (o->type == CLM_O_FORM)
+                for (uint32_t k = 0; k < c->n; k++)
+                    printf(" $%u=%d", (unsigned)k, (int)ints[c->first + k]);
+            else
+                for (uint32_t k = 0; k < c->n; k++)
+                    printf(" %d=%d", (int)ints[c->first + 2 * k], (int)ints[c->first + 2 * k + 1]);
+            printf(" -> %d", (int)c->want);
+            if (c->entry != CLM_NO_ENTRY)
+                printf(" @%u", (unsigned)c->entry);
+            printf("\n");
+        }
     }
 }
 
