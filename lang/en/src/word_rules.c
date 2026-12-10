@@ -299,12 +299,14 @@ static void mark_morpheme_parts(en_wp *w, const uint8_t *letters, size_t n)
     } else if (ends(letters, n, "wise") && n >= 7 && m >= 4 &&
                w->ph[m - 3] == 'w' && w->ph[m - 2] == 'Y' && w->st[m - 2] != 1 && w->ph[m - 1] == 'z') {
         set_part(w, m - 3);
-    } else if (ends(letters, n, "over") && n >= 7 && m >= 4 &&
-               !en_is_nucleus(w->ph[m - 4]) && w->ph[m - 3] == 'o' && w->st[m - 3] == 2 &&
+    } else if (ends(letters, n, "over") && !ends(letters, n, "rover") && n >= 7 && m >= 4 &&
+               !en_is_nucleus(w->ph[m - 4]) && w->ph[m - 4] != 'y' && w->ph[m - 4] != 'w' &&
+               w->ph[m - 3] == 'o' && w->st[m - 3] == 2 &&
                w->ph[m - 2] == 'v' && (w->ph[m - 1] == 'R' || w->ph[m - 1] == 'x') && w->st[m - 1] == 0) {
         set_part(w, m - 3);
-    } else if (ends(letters, n, "overs") && n >= 8 && m >= 5 &&
-               !en_is_nucleus(w->ph[m - 5]) && w->ph[m - 4] == 'o' && w->st[m - 4] == 2 &&
+    } else if (ends(letters, n, "overs") && !ends(letters, n, "rovers") && n >= 8 && m >= 5 &&
+               !en_is_nucleus(w->ph[m - 5]) && w->ph[m - 5] != 'y' && w->ph[m - 5] != 'w' &&
+               w->ph[m - 4] == 'o' && w->st[m - 4] == 2 &&
                w->ph[m - 3] == 'v' && (w->ph[m - 2] == 'R' || w->ph[m - 2] == 'x') && w->st[m - 2] == 0 &&
                w->ph[m - 1] == 'z') {
         set_part(w, m - 4);
@@ -483,9 +485,15 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
                 else { b = i; break; }
             }
         bool pre_part = false;
-        if (a >= 0 && b >= 0 && (starts(letters, n, "pre") || starts(letters, n, "ex")))
+        if (a >= 0 && b >= 0 && starts(letters, n, "pre")) {
             for (int j = a + 1; j <= b; j++)
                 if (w->part[j]) { pre_part = true; break; }
+        } else if (a >= 0 && b >= 0 && starts(letters, n, "ex")) {
+            /* Only protect an explicit ex- prefix boundary after /s/ (2Eks|...), not lexicon
+               .2Ek.1s... boundaries where en_wp_parse marked part[] on /s/ itself. */
+            for (int j = a + 1; j <= b; j++)
+                if (w->part[j] && w->ph[j - 1] == 's') { pre_part = true; break; }
+        }
         if (a >= 0 && b >= 0 && w->st[a] != 1 && strchr("IiEA", w->ph[a]) != NULL && w->st[b] == 1 &&
             !w->part[a] && !pre_part && latinate_prefix(letters, n)) {
             w->ph[a] = w->ph[a] == 'A' ? 'x' : 'X';
