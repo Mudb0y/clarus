@@ -53,6 +53,8 @@ int ab_say_part(clarus_front *fe, const uint8_t *s, size_t n);
 bool caps_sayable(const clarus_langdata *d, const uint8_t *s, size_t n);
 /* Strict phonotactic pronounceability test: legal onset, internal consonant clusters, and coda. */
 bool caps_sayable_strict(const clarus_langdata *d, const uint8_t *s, size_t n);
+/* True for dotted academic degree abbreviations with trailing '.' (Ph.D., Ed.D., M.Sc., LL.M.). */
+bool caps_is_dotted_degree(const clarus_langdata *d, const clarus_tok *tok);
 
 /* Takes a token of letters (a word, an acronym, a letter), a dotted run of letters, or a letter
    with a plural or possessive ending. */

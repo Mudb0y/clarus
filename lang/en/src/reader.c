@@ -323,7 +323,7 @@ static int silent_stop(const clarus_langdata *d, const rd_tok *r)
         return 2;
     if (n >= 3) {
         bool single = (n & 1u) == 1u;
-        bool degree = true, has_single_upper = false;
+        bool degree = true, has_single = false, has_two = false;
         uint32_t k = 0, pieces = 0;
 
         if (single) {
@@ -338,12 +338,25 @@ static int silent_stop(const clarus_langdata *d, const rd_tok *r)
 
             while (k + rl < n && is_letter(d, c[k + rl]))
                 rl++;
-            if (rl == 0 || rl > 2 || !is_upper(d, c[k])) {
+            if (rl == 1) {
+                if (!is_upper(d, c[k])) {
+                    degree = false;
+                    break;
+                }
+                has_single = true;
+            } else if (rl == 2) {
+                bool title = is_upper(d, c[k]) && !is_upper(d, c[k + 1]);
+                bool lead_ll = pieces == 0 && c[k] == 'L' && c[k + 1] == 'L';
+
+                if (!title && !lead_ll) {
+                    degree = false;
+                    break;
+                }
+                has_two = true;
+            } else {
                 degree = false;
                 break;
             }
-            if (rl == 1)
-                has_single_upper = true;
             pieces++;
             k += rl;
             if (k < n) {
@@ -352,7 +365,7 @@ static int silent_stop(const clarus_langdata *d, const rd_tok *r)
                 k++;
             }
         }
-        if (degree && pieces >= 2 && has_single_upper)
+        if (degree && pieces >= 2 && has_single && has_two)
             return 2;
     }
     return 0;

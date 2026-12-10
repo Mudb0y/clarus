@@ -223,15 +223,57 @@ static int spell_with_ending(clarus_front *fe, const uint8_t *s, size_t n, const
     }
 }
 
-/* Dotted letter runs (K.D.O, k.d.o, Ph.D, Pl.Gr): dots in initialisms and short dotted degrees
-   stay silent, while dots after multi-letter pieces in other runs are spoken as "dot". Returns 1
-   if matched, 0 otherwise. */
+bool caps_is_dotted_degree(const clarus_langdata *d, const clarus_tok *tok)
+{
+    const uint8_t *s;
+    size_t n, k = 0, pieces = 0;
+    bool has_single = false, has_two = false;
+
+    if (tok == NULL || tok->len <= tok->body || tok->s[tok->body] != '.')
+        return false;
+    s = tok->s;
+    n = tok->body;
+    if (n < 4)
+        return false;
+    while (k < n) {
+        size_t rl = 0;
+
+        while (k + rl < n && ab_is_letter(d, s[k + rl]))
+            rl++;
+        if (rl == 1) {
+            if (!ab_is_upper(d, s[k]))
+                return false;
+            has_single = true;
+        } else if (rl == 2) {
+            bool title = ab_is_upper(d, s[k]) && !ab_is_upper(d, s[k + 1]);
+            bool lead_ll = pieces == 0 && s[k] == 'L' && s[k + 1] == 'L';
+
+            if (!title && !lead_ll)
+                return false;
+            has_two = true;
+        } else {
+            return false;
+        }
+        pieces++;
+        k += rl;
+        if (k < n) {
+            if (s[k] != '.' || k + 1 == n)
+                return false;
+            k++;
+        }
+    }
+    return pieces >= 2 && has_single && has_two;
+}
+
+/* Dotted letter runs (K.D.O, k.d.o, Ph.D., Pl.Gr): dots in initialisms and dotted degrees stay
+   silent, while dots after multi-letter pieces in other runs are spoken as "dot". Returns 1 if
+   matched, 0 otherwise. */
 static int dotted(clarus_front *fe, const clarus_tok *tok)
 {
     const clarus_langdata *d = clarus_front_data(fe);
     const uint8_t *s = tok->s;
     size_t n = tok->body, i = 0, pieces = 0;
-    bool degree = true, has_single_upper = false;
+    bool degree;
 
     if (n < 3)
         return 0;
@@ -240,10 +282,6 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
 
         if (r == 0)
             return 0;
-        if (r > 2 || !ab_is_upper(d, s[i]))
-            degree = false;
-        else if (r == 1)
-            has_single_upper = true;
         pieces++;
         i += r;
         if (i == n)
@@ -256,7 +294,7 @@ static int dotted(clarus_front *fe, const clarus_tok *tok)
     }
     if (pieces < 2)
         return 0;
-    degree = degree && has_single_upper;
+    degree = caps_is_dotted_degree(d, tok);
     i = 0;
     for (size_t p = 0; p < pieces; p++) {
         size_t r = run_of_letters(d, s + i, n - i);
