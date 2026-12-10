@@ -52,16 +52,21 @@ static bool app(en_wp *w, const char *ph, const uint8_t *st, bool part)
     return true;
 }
 
-/* Append phoneme string `s` containing optional inline stress digits '0'..'2' before each nucleus. */
+/* Append phoneme string `s` containing optional inline stress digits '0'..'2' and '.' part marks. */
 static bool app_marked(en_wp *w, const char *s, bool part, bool promote2)
 {
     int d = 0;
-    bool first = true, had_digit = false;
+    bool next_part = part, had_digit = false;
     uint8_t prev_nuc = 0;
 
     for (const char *p = s; *p != 0; p++) {
         uint8_t c = (uint8_t)*p;
 
+        if (c == '.') {
+            next_part = true;
+            prev_nuc = 0;
+            continue;
+        }
         if (c >= '0' && c <= '2') {
             d = c - '0';
             had_digit = true;
@@ -70,7 +75,7 @@ static bool app_marked(en_wp *w, const char *s, bool part, bool promote2)
         if (w->n >= EN_W_MAX) return false;
         w->ph[w->n] = c;
         w->syl[w->n] = 0;
-        w->part[w->n] = (uint8_t)(part && first);
+        w->part[w->n] = (uint8_t)next_part;
         w->join[w->n] = 0;
         if (en_is_nucleus(c)) {
             if (!had_digit && c == 'x' && prev_nuc != 0 && strchr("IEUYW", prev_nuc) != NULL)
@@ -84,7 +89,7 @@ static bool app_marked(en_wp *w, const char *s, bool part, bool promote2)
             w->st[w->n] = EN_W_CONS;
             prev_nuc = 0;
         }
-        first = false;
+        next_part = false;
         w->n++;
     }
     return true;
@@ -126,10 +131,92 @@ static bool wp_first_primary(const en_wp *w)
 
 static uint8_t last_ph(const en_wp *w) { return w->n > 0 ? w->ph[w->n - 1] : 0; }
 
-static void demote_primary(en_wp *w)
+/* Demote primary stress before a stressed suffix. If `imm_stress` is true (the suffix begins
+   directly with primary stress, like -ation), an immediately pre-tonic primary after an earlier
+   stressed syllable reduces to 0 to avoid stress clash (underrepresent+ation -> ...2rE.0prX.0zEn.1te). */
+static void demote_primary_for(en_wp *w, bool imm_stress)
 {
+    int last_nuc = -1, prim = -1;
+    bool earlier_st = false;
+
     for (int i = 0; i < w->n; i++)
-        if (w->st[i] == 1) w->st[i] = 2;
+        if (en_is_nucleus(w->ph[i]) && !w->join[i]) {
+            if (w->st[i] == 1 && prim < 0) prim = i;
+            else if (prim < 0 && w->st[i] == 2) earlier_st = true;
+            last_nuc = i;
+        }
+    for (int i = 0; i < w->n; i++) {
+        if (w->st[i] == 1)
+            w->st[i] = (imm_stress && i == last_nuc && earlier_st) ? 0 : 2;
+        else if (prim >= 0 && i > prim && w->st[i] == 2)
+            w->st[i] = 0;
+    }
+}
+
+static void demote_primary(en_wp *w) { demote_primary_for(w, false); }
+
+/* Shift primary stress onto the final syllable of stem `w` (for pre-stressed suffixes like -ic,
+   -ity, -ian, -tion, -sion, or heavy-penult -al/-ous). Un-reduces a promoted schwa/kit vowel from
+   the stem spelling and resolves adjacent pre-tonic stress clash (1 before 1 -> 0). */
+static void shift_stress_pre(en_wp *w, en_dialect dia, const uint8_t *stem, size_t sn, bool heavy_only)
+{
+    int last = -1, prev = -1;
+
+    for (int i = 0; i < w->n; i++)
+        if (en_is_nucleus(w->ph[i]) && !w->join[i]) {
+            prev = last;
+            last = i;
+        }
+    if (last < 0) return;
+    if (heavy_only && w->n - 1 - last < 2) return;
+    if (w->st[last] == 1) return;
+    for (int i = 0; i < last; i++) {
+        if (w->st[i] == 1)
+            w->st[i] = (i == prev) ? 0 : 2;
+        else if (w->st[i] == 2 && i == prev)
+            w->st[i] = 0;
+    }
+    w->st[last] = 1;
+    if (w->ph[last] == 'x' || w->ph[last] == 'X' || w->ph[last] == 'R') {
+        size_t lim = sn;
+        uint8_t vl = 0;
+
+        if (lim >= 2 && stem[lim - 1] == 'e') {
+            for (size_t i = 0; i + 1 < lim; i++)
+                if (strchr("aeiouy", stem[i]) != NULL) { lim--; break; }
+        }
+        if (w->ph[last] == 'R') {
+            while (lim > 0 && stem[lim - 1] != 'r') lim--;
+            if (lim > 0) lim--;
+        }
+        for (size_t i = lim; i > 0; i--)
+            if (strchr("aeiouy", stem[i - 1]) != NULL) { vl = stem[i - 1]; break; }
+        if (w->ph[last] == 'R') {
+            if ((vl == 'a' || vl == 'e' || vl == 'o') && w->n < EN_W_MAX) {
+                w->ph[last] = (vl == 'o') ? 'c' : 'E';
+                memmove(w->ph + last + 2, w->ph + last + 1, (size_t)(w->n - last - 1));
+                memmove(w->st + last + 2, w->st + last + 1, (size_t)(w->n - last - 1));
+                memmove(w->syl + last + 2, w->syl + last + 1, (size_t)(w->n - last - 1));
+                memmove(w->part + last + 2, w->part + last + 1, (size_t)(w->n - last - 1));
+                memmove(w->join + last + 2, w->join + last + 1, (size_t)(w->n - last - 1));
+                w->ph[last + 1] = 'r';
+                w->st[last + 1] = EN_W_CONS;
+                w->syl[last + 1] = 0;
+                w->part[last + 1] = 0;
+                w->join[last + 1] = 0;
+                w->n++;
+            }
+        } else {
+            switch (vl) {
+            case 'a': w->ph[last] = 'A'; break;
+            case 'e': w->ph[last] = 'E'; break;
+            case 'i': case 'y': w->ph[last] = 'I'; break;
+            case 'o': w->ph[last] = (dia == EN_GB) ? '@' : 'a'; break;
+            case 'u': w->ph[last] = 'H'; break;
+            default: w->ph[last] = (w->ph[last] == 'X') ? 'I' : 'H'; break;
+            }
+        }
+    }
 }
 
 static int cmp_key(const uint8_t *k, size_t m, const char *w)
@@ -196,63 +283,123 @@ static bool add_apos_clitic(en_wp *w, const char *vform, const char *cform)
     return app(w, (c != 0 && en_is_nucleus(c)) ? vform : cform, NULL, false);
 }
 
+enum {
+    END_STRESS_KEEP  = 0,  /* stress-neutral */
+    END_STRESS_DEMOTE = 1, /* suffix carries primary stress; demote stem primary */
+    END_STRESS_PRE   = 2,  /* shift primary stress onto final stem syllable */
+    END_STRESS_HEAVY = 3,  /* shift primary onto final stem syllable only if closed by 2+ cons */
+};
+
 typedef struct ending {
-    const char    *spelt;      /* the letters                                                   */
-    const char    *sound;      /* its phonemes, for kind 0                                      */
-    const uint8_t *stress;     /* NULL (unstressed) or per-phone stress for sound               */
-    int            kind;       /* 0 plain, 1 -s, 2 -'s, 3 -ed, 4 s' apostrophe, 5 -'d, 6 've, 7 'm */
-    bool           part;       /* true where sound starts a new syllabic morpheme boundary      */
-    bool           demote;     /* demote stem primary stress to secondary before appending       */
+    const char *spelt;     /* suffix letters                                                   */
+    const char *sound;     /* inline-stressed phonemes for kind 0 (US, and GB if gb == NULL)   */
+    const char *gb;        /* optional GB override (NULL = same as sound)                      */
+    uint8_t     kind;      /* 0 plain, 1 -s, 2 -'s, 3 -ed, 4 s', 5 -'d, 6 've, 7 'm, 8 'll     */
+    uint8_t     min_stem;  /* minimum stem length before suffix                                */
+    uint8_t     stress_op; /* END_STRESS_*                                                     */
+    bool        part;      /* true where sound starts a new syllabic morpheme boundary         */
 } ending;
 
-static const uint8_t st_iz[6] = { 0, 0, 1, 0, 0, 0 };
-static const uint8_t st_if[8] = { 0, 0, 0, 0, 1, 0, 0, 0 };
-static const uint8_t st_ab[7] = { 0, 0, 1, 0, 0, 0, 0 };
-static const uint8_t st_ol[7] = { 1, 0, 0, 0, 0, 0, 0 };
-static const uint8_t st_020[3] = { 0, 2, 0 };
-
-/* The commonest endings of English (any grammar of English; e.g. Quirk et al. 1985, appendix I),
-   longest first where one ends another. `-ly` precedes `-ally` so -al stems try `-ly` first. */
+/* Productive English suffixes (Quirk et al. 1985 appendix I; Roach 2009 ch. 11).
+   Indices 0..7 are apostrophe clitics shared with by_rules(). Longest first where one ends
+   another, except `-ly` precedes `-ally` which precedes `-ically` so -al and -ic stems match first. */
 static const ending endings[] = {
-    { "'s", "", NULL, 2, false, false },
-    { "'d", "", NULL, 5, false, false },
-    { "'ll", "", NULL, 8, false, false },
-    { "'ve", "", NULL, 6, false, false },
-    { "'re", "R", NULL, 0, false, false },
-    { "'m", "", NULL, 7, false, false },
-    { "'", "", NULL, 4, false, false },
-    { "s'", "", NULL, 1, false, false },
-    { "in'", "Xn", NULL, 0, false, false },
-    { "ification", "XfxkeSxn", st_if, 0, false, true },
-    { "ization", "XzeSxn", st_iz, 0, false, true },
-    { "ability", "xbIlXti", st_ab, 0, false, true },
-    { "ibility", "XbIlXti", st_ab, 0, false, true },
-    { "ologist", "alxJXst", st_ol, 0, false, true },
-    { "nesses", "nXsXz", NULL, 0, true, false },
-    { "ments", "mXnts", NULL, 0, true, false },
-    { "ness", "nXs", NULL, 0, true, false },
-    { "ment", "mXnt", NULL, 0, true, false },
-    { "fully", "fxli", NULL, 0, true, false },
-    { "ward", "wRd", NULL, 0, true, false },
-    { "like", "lYk", st_020, 0, true, false },
-    { "wise", "wYz", st_020, 0, true, false },
-    { "ably", "xbli", NULL, 0, false, false },
-    { "ibly", "Xbli", NULL, 0, false, false },
-    { "ful", "fxl", NULL, 0, true, false },
-    { "less", "lXs", NULL, 0, true, false },
-    { "ings", "IGz", NULL, 0, false, false },
-    { "ing", "IG", NULL, 0, false, false },
-    { "ers", "Rz", NULL, 0, false, false },
-    { "er", "R", NULL, 0, false, false },
-    { "est", "Xst", NULL, 0, false, false },
-    { "ly", "li", NULL, 0, true, false },
-    { "ally", "xli", NULL, 0, false, false },
-    { "ish", "XS", NULL, 0, false, false },
-    { "able", "xbxl", NULL, 0, false, false },
-    { "ible", "Xbxl", NULL, 0, false, false },
-    { "ed", "", NULL, 3, false, false },
-    { "es", "", NULL, 1, false, false },
-    { "s", "", NULL, 1, false, false },
+    /* 0..7: apostrophe clitics (order relied upon by by_rules) */
+    { "'s",       "",             NULL,            2, 1, END_STRESS_KEEP,   false },
+    { "'d",       "",             NULL,            5, 1, END_STRESS_KEEP,   false },
+    { "'ll",      "",             NULL,            8, 1, END_STRESS_KEEP,   false },
+    { "'ve",      "",             NULL,            6, 1, END_STRESS_KEEP,   false },
+    { "'re",      "0R",           NULL,            0, 1, END_STRESS_KEEP,   false },
+    { "'m",       "",             NULL,            7, 1, END_STRESS_KEEP,   false },
+    { "'",        "",             NULL,            4, 2, END_STRESS_KEEP,   false },
+    { "s'",       "",             NULL,            1, 2, END_STRESS_KEEP,   false },
+    { "in'",      "0Xn",          NULL,            0, 2, END_STRESS_KEEP,   false },
+    /* multi-syllable stress-carrying suffixes */
+    { "ification",  "0X0fX1ke0SXn", NULL,          0, 3, END_STRESS_DEMOTE, false },
+    { "ologically", "0x1la0JX0kli", "0x1l@0JX0kli", 0, 3, END_STRESS_DEMOTE, false },
+    { "ological",   "0x1la0JX0kxl", "0x1l@0JX0kxl", 0, 3, END_STRESS_DEMOTE, false },
+    { "ographic",   "0x1grA0fXk",   NULL,          0, 3, END_STRESS_DEMOTE, false },
+    { "ographer",   "1a0grx0fR",    "1@0grx0fR",   0, 3, END_STRESS_DEMOTE, false },
+    { "ography",    "1a0grx0fi",    "1@0grx0fi",   0, 3, END_STRESS_DEMOTE, false },
+    { "ization",    "0X1ze0SXn",    NULL,          0, 3, END_STRESS_DEMOTE, false },
+    { "ability",    "0x1bI0lX0ti",  NULL,          0, 3, END_STRESS_DEMOTE, false },
+    { "ibility",    "0X1bI0lX0ti",  NULL,          0, 3, END_STRESS_DEMOTE, false },
+    { "ologist",    "1a0lx0JXst",   "1@0lx0JXst",  0, 3, END_STRESS_DEMOTE, false },
+    { "ology",      "1a0lx0Ji",     "1@0lx0Ji",    0, 3, END_STRESS_DEMOTE, false },
+    { "ometry",     "1a0mx0tri",    "1@0mx0tri",   0, 3, END_STRESS_DEMOTE, false },
+    { "ometer",     "1a0mX0tR",     "1@0mX0tR",    0, 3, END_STRESS_DEMOTE, false },
+    /* compound-like and productive stress-neutral suffixes */
+    { "worthiness", "2wR0Di.0nXs",  NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "lessness",   "0lXs.0nXs",    NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "fulness",    "0fxl.0nXs",    NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "lessly",     "0lXs.0li",     NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "worthy",     "2wR0Di",       NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "nesses",     "0nX0sXz",      NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "ments",      "0mXnts",       NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "wards",      "0wRdz",        NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "ships",      "0SXps",        NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "hoods",      "2hUdz",        NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "proof",      "2pruf",        NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "based",      "2best",        NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "fully",      "0fx0li",       NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "ness",       "0nXs",         NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "ment",       "0mXnt",        NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "ward",       "0wRd",         NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "ship",       "0SXp",         NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "hood",       "2hUd",         NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "free",       "2fri",         NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "like",       "2lYk",         NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "wise",       "2wYz",         NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "doms",       "0dxmz",        NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "dom",        "0dxm",         NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "izing",      "2Y0zIG",       NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "izes",       "2Y0zXz",       NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ized",       "2Yzd",         NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ize",        "2Yz",          NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ifying",     "0X2fY0IG",     NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ifies",      "0X2fYz",       NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ified",      "0X2fYd",       NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ify",        "0X2fY",        NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ists",       "0Xsts",        NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "isms",       "2I0zxmz",      NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "ist",        "0Xst",         NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ism",        "2I0zxm",       NULL,          0, 3, END_STRESS_KEEP,   true  },
+    { "ably",       "0x0bli",       NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "ibly",       "0X0bli",       NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "ful",        "0fxl",         NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "less",       "0lXs",         NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "ings",       "0IGz",         NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "ing",        "0IG",          NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "ers",        "0Rz",          NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "er",         "0R",           NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "est",        "0Xst",         NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "ally",       "0li",          NULL,          0, 3, END_STRESS_KEEP,   false },
+    { "ically",     "0X0kli",       NULL,          0, 3, END_STRESS_PRE,    false },
+    { "ly",         "0li",          NULL,          0, 2, END_STRESS_KEEP,   true  },
+    { "ish",        "0XS",          NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "able",       "0x0bxl",       NULL,          0, 2, END_STRESS_KEEP,   false },
+    { "ible",       "0X0bxl",       NULL,          0, 2, END_STRESS_KEEP,   false },
+    /* stress-shifting neoclassical & Latinate suffixes */
+    { "grapher",    "0grx0fR",      NULL,          0, 3, END_STRESS_PRE,    false },
+    { "graphy",     "0grx0fi",      NULL,          0, 3, END_STRESS_PRE,    false },
+    { "logist",     "0lx0JXst",     NULL,          0, 3, END_STRESS_PRE,    false },
+    { "logy",       "0lx0Ji",       NULL,          0, 3, END_STRESS_PRE,    false },
+    { "metry",      "0mx0tri",      NULL,          0, 3, END_STRESS_PRE,    false },
+    { "meter",      "0mX0tR",       NULL,          0, 3, END_STRESS_PRE,    false },
+    { "ical",       "0X0kxl",       NULL,          0, 3, END_STRESS_PRE,    false },
+    { "ation",      "1e0SXn",       NULL,          0, 3, END_STRESS_DEMOTE, false },
+    { "tion",       "0SXn",         NULL,          0, 3, END_STRESS_PRE,    false },
+    { "sion",       "0ZXn",         NULL,          0, 3, END_STRESS_PRE,    false },
+    { "ious",       "0i0xs",        NULL,          0, 3, END_STRESS_PRE,    false },
+    { "ity",        "0X0ti",        NULL,          0, 3, END_STRESS_PRE,    false },
+    { "ian",        "0i0Xn",        NULL,          0, 3, END_STRESS_PRE,    false },
+    { "ous",        "0xs",          NULL,          0, 3, END_STRESS_HEAVY,  false },
+    { "ic",         "0Xk",          NULL,          0, 3, END_STRESS_PRE,    false },
+    { "al",         "0xl",          NULL,          0, 3, END_STRESS_HEAVY,  false },
+    /* core inflections */
+    { "ed",         "",             NULL,          3, 2, END_STRESS_KEEP,   false },
+    { "es",         "",             NULL,          1, 2, END_STRESS_KEEP,   false },
+    { "s",          "",             NULL,          1, 2, END_STRESS_KEEP,   false },
 };
 
 enum { MORPH_MAX_DEPTH = 3 };
@@ -270,12 +417,54 @@ static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_
     return w->n == sp.n && memcmp(w->ph, sp.ph, (size_t)w->n) == 0;
 }
 
-static bool apply_ending_kind(en_wp *w, const ending *x, const uint8_t *k, size_t n)
+static bool apply_ending_kind(en_wp *w, en_dialect dia, const ending *x, const uint8_t *k, size_t n)
 {
+    size_t ns = strlen(x->spelt);
+    size_t m = n >= ns ? n - ns : 0;
+
     switch (x->kind) {
-    case 0:
-        if (x->demote) demote_primary(w);
-        return app(w, x->sound, x->stress, x->part);
+    case 0: {
+        const char *snd = (dia == EN_GB && x->gb != NULL) ? x->gb : x->sound;
+
+        /* -ity after -ic: velar softening k -> s (plastic -> plasticity) */
+        if (ns == 3 && memcmp(x->spelt, "ity", 3) == 0 && m > 0 && k[m - 1] == 'c' && last_ph(w) == 'k')
+            w->ph[w->n - 1] = 's';
+        /* -ian after -ic: palatalization k -> S + Xn (music -> musician) */
+        if (ns == 3 && memcmp(x->spelt, "ian", 3) == 0 && m > 0 && k[m - 1] == 'c' && last_ph(w) == 'k') {
+            w->ph[w->n - 1] = 'S';
+            snd = "0Xn";
+        } else if ((ns == 3 && memcmp(x->spelt, "ian", 3) == 0) ||
+                   (ns == 4 && memcmp(x->spelt, "ious", 4) == 0)) {
+            if (last_ph(w) == 'i')
+                snd = (ns == 3) ? "0Xn" : "0xs";
+        }
+        /* -ize / -ify after stem-final /i/ (fantasy -> fantasize, beauty -> beautify): elide /i/ */
+        if ((ns >= 3 && memcmp(x->spelt, "iz", 2) == 0) ||
+            (ns >= 3 && memcmp(x->spelt, "if", 2) == 0 && x->spelt[2] == 'y')) {
+            if (w->n >= 2 && last_ph(w) == 'i') w->n--;
+        }
+        /* Restore pronounced initial /h/ on Latinate derivatives of "herb" (herbology -> hR...). */
+        if (m == 4 && memcmp(k, "herb", 4) == 0 && w->n >= 1 && w->ph[0] == 'R' && w->n < EN_W_MAX) {
+            memmove(w->ph + 1, w->ph, (size_t)w->n);
+            memmove(w->st + 1, w->st, (size_t)w->n);
+            memmove(w->syl + 1, w->syl, (size_t)w->n);
+            memmove(w->part + 1, w->part, (size_t)w->n);
+            memmove(w->join + 1, w->join, (size_t)w->n);
+            w->ph[0] = 'h';
+            w->st[0] = EN_W_CONS;
+            w->syl[0] = 0;
+            w->part[0] = 0;
+            w->join[0] = 0;
+            w->n++;
+        }
+        if (x->stress_op == END_STRESS_DEMOTE)
+            demote_primary_for(w, snd[0] == '1');
+        else if (x->stress_op == END_STRESS_PRE)
+            shift_stress_pre(w, dia, k, m, false);
+        else if (x->stress_op == END_STRESS_HEAVY)
+            shift_stress_pre(w, dia, k, m, true);
+        return app_marked(w, snd, x->part, false);
+    }
     case 1: return add_s(w, false);
     case 2: return add_s(w, true);
     case 3: return add_ed(w);
@@ -294,7 +483,7 @@ static bool apply_ending_kind(en_wp *w, const ending *x, const uint8_t *k, size_
 /* The stems a word may have under an ending of `ns` letters: as written; with the e the ending
    took away; with a doubled consonant single; with y where the ending has i. */
 static int try_stems(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, size_t ns,
-                     unsigned off, en_wp *w, int depth, bool compound_ok)
+                     unsigned off, en_wp *w, int depth, bool compound_ok, bool allow_spelled)
 {
     uint8_t s[KEY_MAX + 2];
     size_t m = n - ns;
@@ -312,26 +501,35 @@ static int try_stems(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
                           strchr("aeiou", s[m - 2]) != NULL && (m < 3 || strchr("aeiouy", s[m - 3]) == NULL));
 
         if (skip_vce) {
-            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0 &&
+                (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m, w))) return rc;
         } else if (vce_first) {
             s[m] = 'e';
-            if ((rc = stem_word(L, dia, s, m + 1, off, w, depth, compound_ok)) != 0) return rc;
-            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m + 1, off, w, depth, compound_ok)) != 0 &&
+                (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m + 1, w))) return rc;
+            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0 &&
+                (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m, w))) return rc;
         } else {
-            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0 &&
+                (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m, w))) return rc;
             s[m] = 'e';
-            if ((rc = stem_word(L, dia, s, m + 1, off, w, depth, compound_ok)) != 0) return rc;
+            if ((rc = stem_word(L, dia, s, m + 1, off, w, depth, compound_ok)) != 0 &&
+                (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m + 1, w))) return rc;
         }
         if (m >= 3 && s[m - 1] == s[m - 2] && strchr("aeiou", s[m - 1]) == NULL &&
-            (rc = stem_word(L, dia, s, m - 1, off, w, depth, compound_ok)) != 0) return rc;
+            (rc = stem_word(L, dia, s, m - 1, off, w, depth, compound_ok)) != 0 &&
+            (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m - 1, w))) return rc;
         if (m >= 3 && s[m - 2] == 'c' && s[m - 1] == 'k' &&
-            (rc = stem_word(L, dia, s, m - 1, off, w, depth, compound_ok)) != 0) return rc;
+            (rc = stem_word(L, dia, s, m - 1, off, w, depth, compound_ok)) != 0 &&
+            (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m - 1, w))) return rc;
     } else {
-        if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
+        if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0 &&
+            (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m, w))) return rc;
     }
     if (s[m - 1] == 'i') {
         s[m - 1] = 'y';
-        if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0) return rc;
+        if ((rc = stem_word(L, dia, s, m, off, w, depth, compound_ok)) != 0 &&
+            (rc < 0 || allow_spelled || !is_spelled_reading(L, s, m, w))) return rc;
     }
     return 0;
 }
@@ -339,12 +537,54 @@ static int try_stems(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
 static int by_ending(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
                      en_wp *w, int depth, bool compound_ok)
 {
+    /* Special -ble + -ity -> -bility (operable -> operability, observable -> observability). */
+    if (n >= 9 && memcmp(k + n - 6, "bility", 6) == 0 && n - 3 <= KEY_MAX) {
+        uint8_t bl[KEY_MAX + 1];
+        size_t m = n - 6;
+        int rc;
+
+        memcpy(bl, k, m);
+        memcpy(bl + m, "ble", 3);
+        rc = stem_word(L, dia, bl, m + 3, off, w, depth, compound_ok);
+        if (rc < 0) return rc;
+        if (rc == 1 &&
+            ((w->n >= 3 && w->ph[w->n - 1] == 'l' &&
+              (w->ph[w->n - 2] == 'x' || w->ph[w->n - 2] == 'X') && w->ph[w->n - 3] == 'b') ||
+             (w->n >= 2 && w->ph[w->n - 1] == 'L' && w->ph[w->n - 2] == 'b'))) {
+            int drop = w->ph[w->n - 1] == 'L' ? 1 : 2;
+            /* Reduce initial Latinate prefix (e.g. extendable .2Ek.1stEn -> .0Xk.1stEn) before demoting */
+            if (dia == EN_US && !(off & EN_CV_PREFIX_RED) && m >= 3 &&
+                ((bl[0] == 'e' && bl[1] == 'x') || (bl[0] == 'i' && (bl[1] == 'n' || bl[1] == 'm')) ||
+                 (bl[0] == 'e' && (bl[1] == 'n' || bl[1] == 'm'))) &&
+                strchr("aeiouy'", bl[2]) == NULL) {
+                int a = -1, b = -1;
+                for (int i = 0; i < w->n; i++)
+                    if (en_is_nucleus(w->ph[i])) {
+                        if (a < 0) a = i;
+                        else { b = i; break; }
+                    }
+                if (a >= 0 && b >= 0 && w->st[a] != 1 && strchr("IE", w->ph[a]) != NULL && w->st[b] == 1) {
+                    w->ph[a] = 'X';
+                    w->st[a] = 0;
+                }
+            }
+            w->n -= drop;
+            demote_primary(w);
+            return app_marked(w, "1I0lX0ti", false, false) ? 1 : 0;
+        }
+    }
     for (size_t e = 0; e < sizeof endings / sizeof endings[0]; e++) {
         const ending *x = &endings[e];
         size_t ns = strlen(x->spelt), m;
+        bool allow_spelled = x->kind != 0;
+        bool latin_shift = x->stress_op != END_STRESS_KEEP;
+        /* Stress-shifting Latinate suffixes attach to direct lexicon (or prefixed) stems, never to
+           closed compounds or deeply chained Latinate suffixes (prevents sag+ace+ious, rein+ity+al+ization). */
+        int sub_depth = latin_shift ? MORPH_MAX_DEPTH : depth;
+        bool sub_comp = latin_shift ? false : compound_ok;
         int rc;
 
-        if (n <= ns + 1 || memcmp(k + n - ns, x->spelt, ns) != 0) continue;
+        if (n < ns + x->min_stem || memcmp(k + n - ns, x->spelt, ns) != 0) continue;
         m = n - ns;
         if (x->kind == 4 && k[n - 2] != 's') continue;
         if (x->kind == 1 && ns == 1 && strchr("sxz", k[n - 2]) != NULL) continue;
@@ -361,21 +601,87 @@ static int by_ending(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
             if (rc < 0) return rc;
             if (rc == 1 && w->n >= 2 && last_ph(w) == 'i') {
                 w->n--;
-                return app(w, "Xst", NULL, false) ? 1 : 0;
+                return app_marked(w, "0Xst", false, false) ? 1 : 0;
             }
         }
-        rc = try_stems(L, dia, k, n, ns, off, w, depth, compound_ok);
+        if (ns == 8 && memcmp(x->spelt, "ographer", 8) == 0 && m + 7 <= KEY_MAX) {
+            uint8_t og[KEY_MAX + 1];
+            memcpy(og, k, m);
+            memcpy(og + m, "ography", 7);
+            rc = lex_word(L, og, m + 7, off, w);
+            if (rc < 0) return rc;
+            if (rc == 1 && w->n >= 2 && last_ph(w) == 'i') {
+                w->n--;
+                return app_marked(w, "0R", false, false) ? 1 : 0;
+            }
+        }
+        /* -tion: stem + t / te (act -> action, connect -> connection, create -> creation). */
+        if (ns == 4 && memcmp(x->spelt, "tion", 4) == 0 && m + 2 <= KEY_MAX) {
+            uint8_t ts[KEY_MAX + 2];
+            memcpy(ts, k, m);
+            ts[m] = 't';
+            rc = stem_word(L, dia, ts, m + 1, off, w, sub_depth, sub_comp);
+            if (rc == 0) {
+                ts[m + 1] = 'e';
+                rc = stem_word(L, dia, ts, m + 2, off, w, sub_depth, sub_comp);
+            }
+            if (rc < 0) return rc;
+            if (rc == 1 && w->n >= 2 && last_ph(w) == 't' && !is_spelled_reading(L, ts, m + 1, w)) {
+                w->n--;
+                shift_stress_pre(w, dia, ts, m + 1, false);
+                return app_marked(w, "0SXn", false, false) ? 1 : 0;
+            }
+            continue;
+        }
+        /* -sion: stem + d/de/s/se/ss/t/te -> ZXn after vowel/r, SXn after consonant. */
+        if (ns == 4 && memcmp(x->spelt, "sion", 4) == 0 && m + 2 <= KEY_MAX) {
+            static const char *const tails[] = { "de", "se", "d", "s", "ss", "te", "t" };
+            uint8_t ss[KEY_MAX + 3];
+            rc = 0;
+            for (size_t ti = 0; ti < sizeof tails / sizeof tails[0] && rc == 0; ti++) {
+                size_t tl = strlen(tails[ti]);
+                memcpy(ss, k, m);
+                memcpy(ss + m, tails[ti], tl);
+                rc = stem_word(L, dia, ss, m + tl, off, w, sub_depth, sub_comp);
+                if (rc < 0) return rc;
+                if (rc == 1 && w->n >= 2 && strchr("dszt", last_ph(w)) != NULL &&
+                    !is_spelled_reading(L, ss, m + tl, w)) {
+                    uint8_t prev;
+                    w->n--;
+                    prev = last_ph(w);
+                    shift_stress_pre(w, dia, ss, m + tl, false);
+                    return app_marked(w, (en_is_nucleus(prev) || prev == 'r') ? "0ZXn" : "0SXn",
+                                      false, false) ? 1 : 0;
+                }
+                rc = 0;
+            }
+            continue;
+        }
+        rc = try_stems(L, dia, k, n, ns, off, w, sub_depth, sub_comp, allow_spelled);
         if (rc < 0) return rc;
+        if (rc == 0 && ns == 5 && memcmp(x->spelt, "ation", 5) == 0 && m + 3 <= KEY_MAX) {
+            uint8_t at[KEY_MAX + 1];
+            memcpy(at, k, m);
+            memcpy(at + m, "ate", 3);
+            rc = stem_word(L, dia, at, m + 3, off, w, sub_depth, sub_comp);
+            if (rc < 0) return rc;
+            if (rc == 1 && w->n >= 3 && w->ph[w->n - 2] == 'e' && w->ph[w->n - 1] == 't') {
+                w->n -= 2;
+                demote_primary_for(w, true);
+                return app_marked(w, "1e0SXn", false, false) ? 1 : 0;
+            }
+            rc = 0;
+        }
         if (rc == 0 && ns == 7 && memcmp(x->spelt, "ization", 7) == 0 && m + 3 <= KEY_MAX) {
             uint8_t iz[KEY_MAX + 1];
             memcpy(iz, k, m);
             memcpy(iz + m, "ize", 3);
-            rc = lex_word(L, iz, m + 3, off, w);
+            rc = stem_word(L, dia, iz, m + 3, off, w, sub_depth, sub_comp);
             if (rc < 0) return rc;
             if (rc == 1 && w->n >= 3 && w->ph[w->n - 2] == 'Y' && w->ph[w->n - 1] == 'z') {
                 w->n -= 2;
                 demote_primary(w);
-                return app(w, "XzeSxn", st_iz, false) ? 1 : 0;
+                return app_marked(w, "0X1ze0SXn", false, false) ? 1 : 0;
             }
             rc = 0;
         }
@@ -383,17 +689,17 @@ static int by_ending(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
             uint8_t ify[KEY_MAX + 1];
             memcpy(ify, k, m);
             memcpy(ify + m, "ify", 3);
-            rc = lex_word(L, ify, m + 3, off, w);
+            rc = stem_word(L, dia, ify, m + 3, off, w, sub_depth, sub_comp);
             if (rc < 0) return rc;
             if (rc == 1 && w->n >= 2 && last_ph(w) == 'Y') {
                 w->n--;
                 demote_primary(w);
-                return app(w, "keSxn", st_if + 3, false) ? 1 : 0;
+                return app_marked(w, "0X1ke0SXn", false, false) ? 1 : 0;
             }
             rc = 0;
         }
         if (rc == 0) continue;
-        return apply_ending_kind(w, x, k, n) ? 1 : 0;
+        return apply_ending_kind(w, dia, x, k, n) ? 1 : 0;
     }
     return 0;
 }
@@ -814,7 +1120,7 @@ static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_w
     return w->n > 0 ? 1 : 0;
 }
 
-static int by_rules(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w)
+static int by_rules(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off, en_wp *w)
 {
     clarus_buf b = CLARUS_BUF_INIT;
     size_t at[KEY_MAX + 1], stem_n = n;
@@ -850,7 +1156,7 @@ static int by_rules(const clarus_langdata *L, const uint8_t *k, size_t n, unsign
             if (w->st[i] == 1) last = i;
         for (int i = 0; i < w->n; i++)
             if (w->st[i] == 1 && i != last) w->st[i] = 2;
-        if (clitic != NULL && !apply_ending_kind(w, clitic, k, n))
+        if (clitic != NULL && !apply_ending_kind(w, dia, clitic, k, n))
             rc = 0;
     }
     clarus_buf_free(&b);
@@ -922,7 +1228,7 @@ int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letter
         if (rc < 0) return rc;
     }
     if (src == EN_WS_NONE) {
-        if ((rc = by_rules(L, k, m, off, &w)) < 0) return rc;
+        if ((rc = by_rules(L, dia, k, m, off, &w)) < 0) return rc;
         src = EN_WS_RULES;
         if (rc == 0 || !wp_has_nucleus(&w)) {
             /* no spelling leaves the word stage without a vowel: one the rules could not give
