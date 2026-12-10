@@ -1229,9 +1229,9 @@ static int by_rules(const clarus_langdata *L, en_dialect dia, const uint8_t *k, 
         }
     }
     rc = clarus_lts_run_at(L, 0, k, stem_n, 0, &b, at);
-    if (rc == 0 && !(off & EN_CV_VRV))
+    if (rc == 0 && !clarus_lts_is_g2p(L) && !(off & EN_CV_VRV))
         rc = vowel_before_r(k, stem_n, &b, at);
-    if (rc == 0 && !out_has_nucleus(&b))
+    if (rc == 0 && !clarus_lts_is_g2p(L) && !out_has_nucleus(&b))
         rc = give_nucleus(L, k, stem_n, &b, at);
     if (rc == 0)
         rc = b.len > 0 && en_wp_parse(w, b.p, b.len) == 0 ? 1 : 0;

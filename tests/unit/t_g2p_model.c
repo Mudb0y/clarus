@@ -18,7 +18,11 @@
 #include <string.h>
 
 #include "test.h"
+#include "lang/lang.h"
+#include "lang/langdata.h"
+#include "text/lex.h"
 #include "text/lex_int.h"
+#include "../../lang/en/src/word.h"
 
 #include "../../tools/datac/kind_lts.c"
 
@@ -950,6 +954,49 @@ static void part_extreme_overflow(void)
     }
 }
 
+/* Verify word.c skips legacy vowel_before_r/give_nucleus on V3 G2P packs (enus) while keeping
+   V1/V2 rule behavior intact on engb. */
+static void part_en_g2p_word_hook(void)
+{
+    static const struct { const char *word; const char *want; } vrv_cases[] = {
+        { "siren",  ".1sYr.0Xn"    },
+        { "pirate", ".1pYr.0Xt"    },
+        { "virus",  ".1vYr.0xs"    },
+        { "safari", ".0sx.1far.0i" },
+        { "garage", ".0gx.1raZ"    },
+        { "mirage", ".0mx.1raZ"    }
+    };
+    const clarus_lang *us = NULL, *gb = NULL;
+
+    for (int i = 0; i < clarus_lang_count(); i++) {
+        const clarus_lang *L = clarus_lang_at(i);
+        if (strcmp(L->tag, "enus") == 0) us = L;
+        if (strcmp(L->tag, "engb") == 0) gb = L;
+    }
+    if (us != NULL) {
+        clarus_langdata d;
+        clarus_buf b = CLARUS_BUF_INIT;
+
+        CHECK_EQ(clarus_langdata_open(&d, us->pack, *us->pack_size, NULL, NULL), 0);
+        CHECK(clarus_lts_is_g2p(&d));
+        for (size_t i = 0; i < sizeof vrv_cases / sizeof vrv_cases[0]; i++) {
+            int src = 0;
+            b.len = 0;
+            CHECK_EQ(en_word_pron(&d, EN_US, (const uint8_t *)vrv_cases[i].word,
+                                  strlen(vrv_cases[i].word), 0, EN_WM_NO_LEXICON, &b, &src), 0);
+            CHECK_EQ(clarus_buf_putc(&b, 0), 0);
+            CHECK_EQ(src, EN_WS_RULES);
+            CHECK_STR((const char *)b.p, vrv_cases[i].want);
+        }
+        clarus_buf_free(&b);
+    }
+    if (gb != NULL) {
+        clarus_langdata d;
+        CHECK_EQ(clarus_langdata_open(&d, gb->pack, *gb->pack_size, NULL, NULL), 0);
+        CHECK(!clarus_lts_is_g2p(&d));
+    }
+}
+
 int main(void)
 {
     part_hand_crafted();
@@ -957,5 +1004,6 @@ int main(void)
     part_compiler_refusals();
     part_budget_and_fuzz();
     part_extreme_overflow();
+    part_en_g2p_word_hook();
     return clarus_test_end();
 }
