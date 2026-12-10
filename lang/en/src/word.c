@@ -820,6 +820,10 @@ static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
         int rc;
 
         if (n < np + prefixes[p].min_stem || memcmp(k, prefixes[p].spelt, np) != 0) continue;
+        /* Avoid splitting code+/core+ compounds as co+de+/co+re+ (codeblock, codereview, corefile). */
+        if (np == 2 && k[0] == 'c' && k[1] == 'o' && n >= 4 &&
+            (memcmp(k, "code", 4) == 0 || memcmp(k, "core", 4) == 0))
+            continue;
         /* Short 2-letter prefixes (un-, re-, de-, co-, up-, ex-) require a non-compound stem
            unless the stem is long enough not to over-segment (prevents co+pace+tic). */
         rc = stem_word(L, dia, k + np, n - np, off, &t, depth + 1, np >= 3 || n - np >= 8);
@@ -889,48 +893,96 @@ static bool compound_half_ok(const clarus_langdata *L, const uint8_t *k, size_t 
     return true;
 }
 
-/* Two words of the lexicon, each of three letters at least: the division that leaves the shorter
-   part longest, and of two such the one with the shorter first part (avoiding digraph splits,
-   spelled initialisms, 3-letter fragments, and preferring unsuffixed stems). */
-static int by_compound(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w)
+static bool compound_rhs_inflected(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n,
+                                   unsigned off, en_wp *w)
+{
+    static const char *const infs[] = { "ing", "ers", "ed", "er", "es", "s" };
+    bool has_inf = false;
+
+    if (n < 5) return false;
+    for (size_t i = 0; i < sizeof infs / sizeof infs[0]; i++) {
+        size_t nl = strlen(infs[i]);
+        if (n >= nl + 3 && memcmp(k + n - nl, infs[i], nl) == 0) { has_inf = true; break; }
+    }
+    if (!has_inf) return false;
+    if (by_ending(L, dia, k, n, off, w, MORPH_MAX_DEPTH, false) != 1)
+        return false;
+    if (w->n >= 2 && w->ph[0] == 's' && w->ph[1] == 'h')
+        return false;
+    return true;
+}
+
+/* Clear any post-primary secondary stress on a compound's first element so appending a
+   secondary-stressed second element does not create adjacent .2 .2 (e.g. shadow+banning). */
+static void clear_post_primary_sec(en_wp *w)
+{
+    bool seen1 = false;
+
+    for (int i = 0; i < w->n; i++) {
+        if (w->st[i] == 1) seen1 = true;
+        else if (seen1 && w->st[i] == 2) w->st[i] = 0;
+    }
+}
+
+/* Two words of the lexicon, each of three letters at least (optionally allowing an inflected right
+   half on a second pass): the division that leaves the shorter part longest, and of two such the
+   one with the shorter first part (avoiding digraph splits, spelled initialisms, 3-letter fragments,
+   and preferring unsuffixed stems). */
+static int by_compound(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n,
+                       unsigned off, en_wp *w)
 {
     size_t best = 0, bestmin = 0;
     en_wp ba, bb;
 
     if (memchr(k, '\'', n) != NULL)
         return 0;
-    for (size_t i = 3; i + 3 <= n; i++) {
-        size_t mn = i < n - i ? i : n - i;
-        bool sh_compound = k[i - 1] == 's' && k[i] == 'h' && i >= 4 &&
-                           (k[i - 2] == 's' || strchr("aeiouyrl", k[i - 2]) == NULL);
-        en_wp a, b;
+    for (int pass = 0; pass < 2 && best == 0; pass++) {
+        for (size_t i = 3; i + 3 <= n; i++) {
+            size_t mn = i < n - i ? i : n - i;
+            bool sh_compound = k[i - 1] == 's' && k[i] == 'h' && i >= 4 &&
+                               (k[i - 2] == 's' || strchr("aeiouyrl", k[i - 2]) == NULL);
+            en_wp a, b;
 
-        if ((((k[i - 1] == 'p' || k[i - 1] == 't' || k[i - 1] == 'c' || k[i - 1] == 'w') && k[i] == 'h') ||
-             (k[i - 1] == 's' && k[i] == 'h' && !sh_compound) ||
-             (k[i - 1] == 'c' && (k[i] == 'k' || strchr("eiy", k[i]) != NULL)) ||
-             (k[i - 1] == 'q' && k[i] == 'u') || (k[i - 1] == 's' && k[i] == 's')) ||
-            (k[i - 1] == k[i] && (mn < 4 || k[i] == 's')) ||
-            (n - i == 3 && k[i - 1] == 's' && i >= 4 && clarus_lex_has(L, k, i - 1)))
-            continue;
-        if (!(mn > bestmin || (mn == bestmin && best != 0 && k[best - 1] == 's' && k[i - 1] != 's')))
-            continue;
-        if (!clarus_lex_has(L, k, i) || !clarus_lex_has(L, k + i, n - i))
-            continue;
-        if (k[i - 1] == 's' && i >= 4 && clarus_lex_has(L, k, i - 1) && clarus_lex_has(L, k + i - 1, n - i + 1)) {
-            en_wp la, lb;
-            if (compound_half_ok(L, k, i - 1, off, false, &la) &&
-                compound_half_ok(L, k + i - 1, n - i + 1, off, true, &lb))
+            if ((((k[i - 1] == 'p' || k[i - 1] == 't' || k[i - 1] == 'c' || k[i - 1] == 'w') && k[i] == 'h') ||
+                 (k[i - 1] == 's' && k[i] == 'h' && !sh_compound) ||
+                 (k[i - 1] == 'c' && (k[i] == 'k' || strchr("eiy", k[i]) != NULL)) ||
+                 (k[i - 1] == 'q' && k[i] == 'u') || (k[i - 1] == 's' && k[i] == 's')) ||
+                (k[i - 1] == k[i] && (mn < 4 || (mn < 5 && strchr("sbdgfvz", k[i]) != NULL))) ||
+                (k[i - 1] == 's' && i >= 4 && clarus_lex_has(L, k, i - 1) &&
+                 (n - i == 3 || strchr("wlnpkt", k[i]) != NULL)))
                 continue;
+            if (!(mn > bestmin || (mn == bestmin && best != 0 && k[best - 1] == 's' && k[i - 1] != 's')))
+                continue;
+            if (!clarus_lex_has(L, k, i))
+                continue;
+            if (pass == 0 && !clarus_lex_has(L, k + i, n - i))
+                continue;
+            if (pass == 0 && k[i - 1] == 's' && i >= 4 && clarus_lex_has(L, k, i - 1) &&
+                clarus_lex_has(L, k + i - 1, n - i + 1)) {
+                if (compound_half_ok(L, k, i - 1, off, false, &a) &&
+                    compound_half_ok(L, k + i - 1, n - i + 1, off, true, &b))
+                    continue;
+            }
+            if (!compound_half_ok(L, k, i, off, false, &a))
+                continue;
+            if (pass == 0) {
+                if (!compound_half_ok(L, k + i, n - i, off, true, &b))
+                    continue;
+            } else {
+                if (!compound_rhs_inflected(L, dia, k + i, n - i, off, &b))
+                    continue;
+            }
+            /* Reject 3-letter left half + long unstressed-vowel-initial right half (cop+acetic, gal+adriel). */
+            if (i == 3 && n - i >= 5 && b.n > 0 && en_is_nucleus(b.ph[0]) && b.st[0] == 0)
+                continue;
+            best = i;
+            bestmin = mn;
+            ba = a;
+            bb = b;
         }
-        if (!compound_half_ok(L, k, i, off, false, &a) ||
-            !compound_half_ok(L, k + i, n - i, off, true, &b))
-            continue;
-        best = i;
-        bestmin = mn;
-        ba = a;
-        bb = b;
     }
     if (best != 0) {
+        clear_post_primary_sec(&ba);
         memset(w, 0, sizeof *w);
         if (app_wp(w, &ba, false, false) && app_wp(w, &bb, true, true))
             return 1;
@@ -947,7 +999,7 @@ static int stem_word(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
     if ((rc = by_ending(L, dia, k, n, off, w, depth + 1, false)) != 0) return rc;
     if (!derived_ok) return 0;
     if ((rc = by_prefix(L, dia, k, n, off, w, depth)) != 0) return rc;
-    if ((rc = by_compound(L, k, n, off, w)) != 0) return rc;
+    if ((rc = by_compound(L, dia, k, n, off, w)) != 0) return rc;
     if (depth + 1 < MORPH_MAX_DEPTH)
         return by_ending(L, dia, k, n, off, w, depth + 1, true);
     return 0;
@@ -1223,7 +1275,7 @@ int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letter
             src = EN_WS_LEXICON;
         else if ((rc = by_ending(L, dia, k, m, off, &w, 0, false)) != 0) src = EN_WS_ENDING;
         else if ((rc = by_prefix(L, dia, k, m, off, &w, 0)) != 0) src = EN_WS_PREFIX;
-        else if ((rc = by_compound(L, k, m, off, &w)) != 0) src = EN_WS_COMPOUND;
+        else if ((rc = by_compound(L, dia, k, m, off, &w)) != 0) src = EN_WS_COMPOUND;
         else if ((rc = by_ending(L, dia, k, m, off, &w, 0, true)) != 0) src = EN_WS_ENDING;
         if (rc < 0) return rc;
     }
