@@ -130,7 +130,7 @@ DATAC     := $(B)/host/clarus-datac
 # base library is compiled into the host tool too, less its two platform files (threads and low
 # memory), which a compiler of data files has no use for.
 DATAC_BASE := $(filter-out src/base/thread.c src/base/low32.c,$(wildcard src/base/*.c))
-DATAC_SRCS := $(wildcard tools/datac/*.c) src/model/feat_schema.c src/seam/frame.c src/pack/pack.c src/pack/clm.c $(DATAC_BASE)
+DATAC_SRCS := $(wildcard tools/datac/*.c src/pack/*.c) src/model/feat_schema.c src/seam/frame.c $(DATAC_BASE)
 # A back end includes the header of the section it compiles, wherever that lives (seam/frame.h,
 # text/dict*.h, text/lex*.h ...), so the compiler is rebuilt when any header of src/ changes.
 DATAC_HDRS := $(wildcard tools/datac/*.h src/*/*.h)

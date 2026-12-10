@@ -190,6 +190,12 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
 /* --eval MODEL: answers the queries on standard input, a line each, on standard output. */
 int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);
 
+/* ---- dc_lzma.c ------------------------------------------------------------------------------- */
+
+/* Encodes raw[0..raw_len) into a standard raw LZMA1 stream (lc=3, lp=0, pb=2) readable by
+   src/pack/lzma.c (clarus_lzma_decode). Allocates *out (free it). 0 or -1. */
+int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len);
+
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 
 /* --bundle -o OUT.c [TAG=PACK.pack ...]: deduplicates identical sections across packs into one

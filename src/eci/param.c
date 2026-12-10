@@ -163,10 +163,13 @@ static _Atomic int default_language_set;    /* true once eciSetDefaultParam sets
 /* The first language of the build that an engine can be made for, or 0. */
 static uint32_t eci_first_language(void)
 {
-    uint32_t first = 0;
+    for (int i = 0; i < clarus_lang_count(); i++) {
+        uint32_t id = clarus_lang_at(i)->id;
 
-    (void)eci_usable_languages(&first, 1);
-    return first;
+        if (eci_lang_usable(id, false))
+            return id;
+    }
+    return 0;
 }
 
 uint32_t eci_default_language(void)

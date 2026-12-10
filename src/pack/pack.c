@@ -8,6 +8,12 @@
 
 #include "pack/pack.h"
 #include "pack/schema.h"
+#ifndef CLARUS_HOST_TOOL
+#include <stdatomic.h>
+#include <stdlib.h>
+#include "base/thread.h"
+#include "pack/lzma.h"
+#endif
 
 uint32_t clarus_pack_hash(const void *bytes, size_t n, uint32_t seed)
 {
@@ -38,6 +44,61 @@ static bool name_ok(const char *name)
 
 #ifndef CLARUS_HOST_TOOL
 extern const clarus_pk_bundle clarus_pack_bundle;
+
+enum { CLARUS_PK_CACHE_MAX = 64 };
+static clarus_mutex pk_cache_lock = CLARUS_MUTEX_INIT;
+static struct {
+    atomic_int     ready;
+    const uint8_t *data;
+    uint32_t       size;
+} pk_cache[CLARUS_PK_CACHE_MAX];
+
+static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_size)
+{
+    const clarus_pk_chunk *ch;
+
+    if (cid >= clarus_pack_bundle.nchunk || clarus_pack_bundle.chunk == NULL)
+        return CLARUS_E_DATA;
+    ch = &clarus_pack_bundle.chunk[cid];
+    if ((ch->raw_size & 7u) != 0)
+        return CLARUS_E_DATA;
+    if (ch->comp_size == 0) {
+        if (ch->raw_size > 0 && ch->data == NULL)
+            return CLARUS_E_DATA;
+        *out_data = ch->data;
+        *out_size = ch->raw_size;
+        return CLARUS_OK;
+    }
+    if (ch->data == NULL || cid >= CLARUS_PK_CACHE_MAX)
+        return CLARUS_E_DATA;
+    if (atomic_load_explicit(&pk_cache[cid].ready, memory_order_acquire) != 0) {
+        *out_data = pk_cache[cid].data;
+        *out_size = pk_cache[cid].size;
+        return CLARUS_OK;
+    }
+    clarus_mutex_lock(&pk_cache_lock);
+    if (atomic_load_explicit(&pk_cache[cid].ready, memory_order_relaxed) == 0) {
+        uint8_t *buf = malloc(ch->raw_size);
+
+        if (buf == NULL) {
+            clarus_mutex_unlock(&pk_cache_lock);
+            return CLARUS_E_NOMEM;
+        }
+        if (((uintptr_t)buf & 7u) != 0 ||
+            clarus_lzma_decode(ch->data, ch->comp_size, buf, ch->raw_size) != CLARUS_OK) {
+            free(buf);
+            clarus_mutex_unlock(&pk_cache_lock);
+            return CLARUS_E_DATA;
+        }
+        pk_cache[cid].data = buf;
+        pk_cache[cid].size = ch->raw_size;
+        atomic_store_explicit(&pk_cache[cid].ready, 1, memory_order_release);
+    }
+    *out_data = pk_cache[cid].data;
+    *out_size = pk_cache[cid].size;
+    clarus_mutex_unlock(&pk_cache_lock);
+    return CLARUS_OK;
+}
 #endif
 
 static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *bytes, size_t n)
@@ -50,8 +111,9 @@ static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *by
     return CLARUS_E_DATA;
 #else
     const clarus_pk_dirent *dir;
-    const clarus_pk_chunk *ch;
-    uint32_t cid;
+    const uint8_t *pool_data = NULL;
+    uint32_t pool_size = 0;
+    int rc;
 
     if ((size_t)h->total_size != n || (n & 7u) != 0)
         return CLARUS_E_DATA;
@@ -61,12 +123,9 @@ static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *by
         return CLARUS_E_DATA;
     if (sizeof *h + (size_t)h->nsection * sizeof *dir != n)
         return CLARUS_E_DATA;
-    cid = h->reserved[0];
-    if (cid >= clarus_pack_bundle.nchunk || clarus_pack_bundle.chunk == NULL)
-        return CLARUS_E_DATA;
-    ch = &clarus_pack_bundle.chunk[cid];
-    if (ch->comp_size != 0 || ch->data == NULL || (ch->raw_size & 7u) != 0)
-        return CLARUS_E_DATA;
+    rc = resolve_chunk(h->reserved[0], &pool_data, &pool_size);
+    if (rc != CLARUS_OK)
+        return rc;
 
     dir = (const clarus_pk_dirent *)((const uint8_t *)bytes + sizeof *h);
     for (uint32_t i = 0; i < h->nsection; i++) {
@@ -76,12 +135,12 @@ static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *by
             return CLARUS_E_DATA;
         if (i > 0 && strcmp(dir[i - 1].name, d->name) >= 0)
             return CLARUS_E_DATA;
-        if ((d->offset & 7u) != 0 || d->offset > ch->raw_size || d->size > ch->raw_size - d->offset)
+        if ((d->offset & 7u) != 0 || d->offset > pool_size || d->size > pool_size - d->offset)
             return CLARUS_E_DATA;
     }
 
-    p->base = ch->data;
-    p->size = ch->raw_size;
+    p->base = pool_data;
+    p->size = pool_size;
     p->dir = dir;
     p->nsection = h->nsection;
     return CLARUS_OK;
