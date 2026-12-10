@@ -89,7 +89,11 @@ $(B)/eci.ini: port/win32/eci.ini
 	@mkdir -p $(@D)
 	cp $< $@
 
-WIN_LDOPT := $(if $(filter release,$(CONFIG)),-Wl,--gc-sections -Wl,-s)
+ifeq ($(CONFIG),release)
+WIN_LDOPT := -Wl,--gc-sections -Wl,-s
+else
+WIN_LDOPT :=
+endif
 
 $(LIBECI): $(WIN_ECI_OBJS) $(B)/libclarus.a $(B)/gen/eci.def $(B)/obj/port/win32/eci_res.o $(B)/eci.ini
 	$(CC) -shared $(WIN_LDOPT) $(LDFLAGS) -o $@ $(WIN_ECI_OBJS) $(B)/obj/port/win32/eci_res.o $(B)/gen/eci.def $(B)/libclarus.a $(LIBS) \
