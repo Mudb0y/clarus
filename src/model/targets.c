@@ -118,6 +118,9 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
 {
     int32_t an[CLARUS_AN_N];
     const clarus_clm *m = model_of(L);
+    const clarus_seg *g;
+    const clarus_pk_sound *snd;
+    bool is_enus, short_na = false, is_vow, is_red, is_schwa, after_vless_stop = false, before_nasal = false;
     int rc = timed(s, seg), n = 0;
 
     if (rc != 0)
@@ -127,6 +130,51 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     if (out == NULL || cap < 0)
         return CLARUS_E_ARG;
     observe(L, s, seg, vec, an, watch);
+    g = &s->seg[seg];
+    is_enus = L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010000u;
+    snd = (L != NULL && L->inv.sound != NULL && g->kind == CLARUS_SEG_PHONE && g->sound < L->inv.nsound)
+              ? &L->inv.sound[g->sound]
+              : NULL;
+    if (is_enus && snd != NULL && snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED) &&
+        g->syl < s->nsyl && s->syl[g->syl].seg0 == seg && seg + 1 < s->nseg &&
+        an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET) {
+        const clarus_seg *nx = &s->seg[seg + 1];
+
+        if (nx->syl == g->syl && nx->kind == CLARUS_SEG_PHONE && nx->sound < L->inv.nsound &&
+            (L->inv.sound[nx->sound].klass == CLARUS_CL_VOWEL ||
+             L->inv.sound[nx->sound].klass == CLARUS_CL_DIPHTHONG) &&
+            (L->inv.sound[nx->sound].feat & CLARUS_FT_REDUCED) != 0 &&
+            nx->stress == 0 && nx->fold == 0 && nx->lead > 3) {
+            int32_t old_na = an[CLARUS_AN_NA];
+
+            an[CLARUS_AN_NA] -= nx->lead / 2;
+            if (an[CLARUS_AN_NUA] == old_na)
+                an[CLARUS_AN_NUA] = an[CLARUS_AN_NA];
+            short_na = true;
+        }
+    }
+    is_vow = is_enus && snd != NULL && (snd->klass == CLARUS_CL_VOWEL || snd->klass == CLARUS_CL_DIPHTHONG);
+    is_red = is_vow && (snd->feat & CLARUS_FT_REDUCED) != 0;
+    is_schwa = is_red && CLARUS_FT_HEIGHT(snd->feat) == 3;
+    if (is_vow && seg > 0 && L->inv.sound != NULL) {
+        const clarus_seg *pv = &s->seg[seg - 1];
+
+        if (pv->kind == CLARUS_SEG_PHONE && pv->sound < L->inv.nsound &&
+            L->inv.sound[pv->sound].klass == CLARUS_CL_STOP &&
+            !(L->inv.sound[pv->sound].feat & CLARUS_FT_VOICED) &&
+            pv->syl == g->syl && g->syl < s->nsyl && s->syl[g->syl].seg0 == seg - 1)
+            after_vless_stop = true;
+    }
+    if (is_red && after_vless_stop && g->stress == 0 && g->fold == 0 &&
+        an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && g->lead > 3)
+        an[CLARUS_AN_A] -= g->lead / 2;
+    if (is_vow && seg + 1 < s->nseg && L->inv.sound != NULL) {
+        const clarus_seg *nx = &s->seg[seg + 1];
+
+        if (nx->kind == CLARUS_SEG_PHONE && nx->sound < L->inv.nsound &&
+            L->inv.sound[nx->sound].klass == CLARUS_CL_NASAL)
+            before_nasal = true;
+    }
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
         const clarus_clm_tform *forms;
         const int16_t *rec;
@@ -141,25 +189,63 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         nf = clarus_clm_shape(m, rec[0], &forms);
         if (nf < 0 || nf != width - 1)
             return CLARUS_E_DATA;
-        for (int k = 0; k < nf; k++) {
-            clarus_ms t;
+        if (nf == 0 && tr == CLARUS_T_F2 && is_schwa && (after_vless_stop || before_nasal) &&
+            an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET) {
+            for (int k = 0; k < 2; k++) {
+                if (n == cap)
+                    return CLARUS_E_LIMIT;
+                out[n].t = k == 0 ? an[CLARUS_AN_A] : an[CLARUS_AN_B];
+                out[n].v = 1280;
+                out[n].track = (uint8_t)tr;
+                out[n].kind = CLARUS_PT_POINT;
+                out[n].seg = 0;
+                out[n].rule = (uint32_t)tr << 24;
+                n++;
+            }
+            nf = 2;
+        } else {
+            for (int k = 0; k < nf; k++) {
+                clarus_ms t;
+                int32_t v = rec[1 + k];
 
-            rc = form_time(&forms[k], an, &t);
-            if (rc != 0)
-                return rc;
-            /* a point placed on the horizon can stand later than the one after it: the track's
-               times stay non-decreasing (model/targets.h), the later point waiting for it */
-            if (k > 0 && t < out[n - 1].t)
-                t = out[n - 1].t;
-            if (n == cap)
-                return CLARUS_E_LIMIT;
-            out[n].t = t;
-            out[n].v = rec[1 + k];
-            out[n].track = (uint8_t)tr;
-            out[n].kind = CLARUS_PT_POINT;
-            out[n].seg = 0;
-            out[n].rule = ((uint32_t)tr << 24) | (entry & 0xFFFFFFu);
-            n++;
+                rc = form_time(&forms[k], an, &t);
+                if (rc != 0)
+                    return rc;
+                if (short_na && (tr == CLARUS_T_AV || tr == CLARUS_T_AH || tr == CLARUS_T_TL) &&
+                    t > an[CLARUS_AN_NA])
+                    t = an[CLARUS_AN_NA];
+                if (after_vless_stop && (tr == CLARUS_T_AV || tr == CLARUS_T_AH || tr == CLARUS_T_TL) &&
+                    an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
+                    an[CLARUS_AN_A] > an[CLARUS_AN_S] && t < an[CLARUS_AN_A]) {
+                    clarus_ms moved = t + (an[CLARUS_AN_A] - an[CLARUS_AN_S]);
+
+                    if (t > an[CLARUS_AN_S] && moved > an[CLARUS_AN_A] + 1)
+                        moved = an[CLARUS_AN_A] + 1;
+                    t = moved;
+                }
+                /* a point placed on the horizon can stand later than the one after it: the track's
+                   times stay non-decreasing (model/targets.h), the later point waiting for it */
+                if (k > 0 && t < out[n - 1].t)
+                    t = out[n - 1].t;
+                if (tr == CLARUS_T_B1 && is_red && v > 140)
+                    v = 140;
+                else if (tr == CLARUS_T_F1 && is_schwa && (after_vless_stop || before_nasal) && v < 540)
+                    v = 540;
+                else if (tr == CLARUS_T_AV && is_red && (after_vless_stop || before_nasal) && v > 0 && v < 54)
+                    v = v + 4 > 54 ? 54 : v + 4;
+                else if (tr == CLARUS_T_AH && is_red && after_vless_stop &&
+                         an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && t >= an[CLARUS_AN_A])
+                    v = 0;
+                if (n == cap)
+                    return CLARUS_E_LIMIT;
+                out[n].t = t;
+                out[n].v = v;
+                out[n].track = (uint8_t)tr;
+                out[n].kind = CLARUS_PT_POINT;
+                out[n].seg = 0;
+                out[n].rule = ((uint32_t)tr << 24) | (entry & 0xFFFFFFu);
+                n++;
+            }
         }
         /* Short interior rule: when F1, F2, or F3 writes 2 targets and (E - L) < 16 ms, collapse
            both endpoints to their mean truncated toward zero. */
