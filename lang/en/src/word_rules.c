@@ -35,7 +35,7 @@ int en_wp_parse(en_wp *w, const uint8_t *s, size_t n)
         if (brk && w->n > 0 && !en_is_nucleus(w->ph[w->n - 1]) && w->ph[w->n - 1] != 'G' &&
             (en_is_nucleus(c) ||
              ((cur_st == 1 || cur_st == 2) && (digit == 1 || digit == 2) &&
-              !(w->ph[w->n - 1] == 'n' && c == 'y'))))
+              !(w->ph[w->n - 1] == 'n' && c == 'y' && !(i + 1 < n && s[i + 1] == 'u')))))
             w->part[w->n] = 1;
         brk = false;
         if (en_is_nucleus(c)) {
