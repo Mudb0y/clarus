@@ -1608,7 +1608,9 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
                               nx[EN_POS_PART] > 750;
                 bool nx_prep_non_of = nx[EN_POS_PREP] > 700 && !key_is(w[i + 1].s, w[i + 1].n, "of") &&
                                       !is_clause_start(w, i);
-                bool nx_bare_np = !nx_obj &&
+                bool nx_cand_3sg = nx[EN_POS_VERB_3SG] > 500 &&
+                                   (emit[i][EN_POS_NOUN_SG] > 500 || emit[i][EN_POS_PROPER_SG] > 500);
+                bool nx_bare_np = !nx_obj && !nx_cand_3sg &&
                                   (w[i + 1].letter != 0 || nx[EN_POS_PROPER_SG] > 700 ||
                                    nx[EN_POS_NOUN_SG] > 600 || nx[EN_POS_NOUN_PL] > 600) &&
                                   !IN_TBL(w[i].s, w[i].n, tbl_adj_first) &&

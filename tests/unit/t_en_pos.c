@@ -351,6 +351,12 @@ static void test_pos_core(const clarus_langdata *d)
     check_pos(d, "She crooked her finger gently.", "crooked", 0, EN_POS_VERB_PAST);
     check_pos(d, "Words can wound deeply.", "wound", 0, EN_POS_VERB_BASE);
     check_pos(d, "She wound the yarn tightly.", "wound", 0, EN_POS_VERB_PAST);
+    check_pos(d, "Time progresses rapidly.", "time", 0, EN_POS_NOUN_SG);
+    check_pos(d, "Time progresses rapidly.", "progresses", 0, EN_POS_VERB_3SG);
+    check_pos(d, "Work progresses steadily.", "progresses", 0, EN_POS_VERB_3SG);
+    check_pos(d, "Code conflicts with guidelines.", "conflicts", 0, EN_POS_VERB_3SG);
+    check_pos(d, "Water conducts electricity.", "conducts", 0, EN_POS_VERB_3SG);
+    check_pos(d, "Delete files safely.", "delete", 0, EN_POS_VERB_BASE);
 
     /* Graceful degradation with NULL pack and empty input. */
     CHECK_EQ(en_pos_tag_words(NULL, NULL, 0, NULL), 0);
@@ -776,7 +782,11 @@ static const hg_case hg_suite[] = {
     { "He will read the contract, object to the clause, and refuse to sign.", "read", 0, EXP_PH_I_LONG, 0 },
     { "He will read the contract, object to the clause, and refuse to sign.", "contract", 0, EXP_SYL0, 0 },
     { "He will read the contract, object to the clause, and refuse to sign.", "object", 0, EXP_SYL_NON0, 0 },
-    { "He will read the contract, object to the clause, and refuse to sign.", "refuse", 0, EXP_SYL_NON0, 0 }
+    { "He will read the contract, object to the clause, and refuse to sign.", "refuse", 0, EXP_SYL_NON0, 0 },
+    { "Time progresses rapidly.", "progresses", 0, EXP_SYL_NON0, 0 },
+    { "Work progresses steadily.", "progresses", 0, EXP_SYL_NON0, 0 },
+    { "Code conflicts with guidelines.", "conflicts", 0, EXP_SYL_NON0, 0 },
+    { "Water conducts electricity.", "conducts", 0, EXP_SYL_NON0, 0 }
 };
 
 static void test_homograph_suite(const clarus_langdata *d)
