@@ -509,20 +509,30 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
 /* US English intervocalic/post-r t/d flapping and syllabic /n/ glottalization. */
 static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n)
 {
-    for (int i = 1; i + 1 < w->n; i++) {
+    bool seen_prim = false;
+
+    for (int i = 0; i + 1 < w->n; i++) {
         uint8_t c = w->ph[i];
         int p = i - 1;
-        bool after;
+        bool stressed_prev, unstressed_prev;
 
-        if (c != 't' && c != 'd')
+        if (en_is_nucleus(c) && w->st[i] == 1)
+            seen_prim = true;
+        if (i == 0 || (c != 't' && c != 'd'))
             continue;
         if (w->ph[p] == 'r' && p > 0) p--;
-        after = en_is_nucleus(w->ph[p]) && w->ph[p] != 'N' && w->ph[p] != 'M' &&
-                (w->st[p] == 1 || w->st[p] == 2);
-        if (!after)
+        if (!en_is_nucleus(w->ph[p]) || w->ph[p] == 'N' || w->ph[p] == 'M')
             continue;
-        /* the syllabic n: t or d, schwa, n, then the end or a consonant */
-        if (i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
+        stressed_prev = w->st[p] == 1 || w->st[p] == 2;
+        /* Post-tonic unstressed-vowel flapping (Eloquence / General American: university,
+           security, quality, digital, capital, hospital, monitor), guarding against double
+           flapping across a single unstressed vowel (editor, competitor, validity, repetitive). */
+        unstressed_prev = w->st[p] == 0 && seen_prim && !(p >= 1 && w->ph[p - 1] == 'F');
+        if (!stressed_prev && !unstressed_prev)
+            continue;
+        /* the syllabic n: stressed vowel + t or d, schwa, n, then the end or a consonant */
+        if (stressed_prev &&
+            i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
             w->ph[i + 2] == 'n' && (i + 3 == w->n || !en_is_nucleus(w->ph[i + 3])) &&
             !w->part[i + 1] && !w->part[i + 2] &&
             !(i + 3 == w->n && ends(letters, n, "in'"))) {
