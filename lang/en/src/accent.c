@@ -367,12 +367,27 @@ static void settle(en_pw *w, uint32_t w0, uint32_t n)
             if (!dem && be_nx && !ant)
                 dem = true;
             if (!dem && (nx->cls == EN_C_CONTENT || nx->cls == EN_C_LIGHT) && !nx->cap) {
+                static const char *const irreg_past[] = {
+                    "ate", "began", "blew", "bought", "broke", "brought", "built", "caught",
+                    "chose", "drank", "drove", "flew", "forgot", "fought", "found", "froze",
+                    "hid", "knew", "laid", "led", "left", "lost", "meant", "met", "paid",
+                    "ran", "rode", "rose", "sang", "sank", "sat", "saw", "sent", "shook",
+                    "slept", "sold", "sought", "spent", "spoke", "stole", "stood", "swam",
+                    "swept", "taught", "thought", "threw", "understood", "won", "wore", "wrote",
+                    NULL
+                };
                 bool clause_op = pv->cls == EN_C_MODAL || pv->cls == EN_C_HAVE ||
                                  pv->cls == EN_C_BE_SG || pv->cls == EN_C_BE ||
                                  pv->cls == EN_C_BE_NEG || pv->cls == EN_C_NEG;
                 bool has_v = has_verb_after(w, w0 + k + 2, w0 + n, true);
+                bool nx_verb = nx->cls == EN_C_LIGHT || ends_in(nx, "ed") ||
+                               (ends_in(nx, "s") && !ends_in(nx, "ss")) ||
+                               in_list(nx, irreg_past);
+                bool pl_ant = pv->cls == EN_C_CONTENT && is_plural_noun_word(pv) &&
+                              !(k >= 2 && w[w0 + k - 2].cls == EN_C_CONTENT &&
+                                !is_plural_noun_word(&w[w0 + k - 2]));
 
-                if (clause_op || (!ant && !has_v))
+                if (clause_op || (!has_v && (!ant || (!nx_verb && !pl_ant))))
                     dem = true;
             }
             if (dem)
