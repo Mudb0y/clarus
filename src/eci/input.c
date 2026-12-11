@@ -36,7 +36,8 @@ static const uint16_t field_kind[ECI_S_N] = {
     [ECI_S_TEXT_MODE] = CLARUS_C_TEXT_MODE,    [ECI_S_NUMBER_MODE] = CLARUS_C_NUMBER_MODE,
     [ECI_S_ABBREV] = CLARUS_C_ABBREV,          [ECI_S_PHRASE_PRED] = CLARUS_C_PHRASE_PRED,
     [ECI_S_BUILTIN] = CLARUS_C_BUILTIN_DICT,   [ECI_S_PAUSE_MODE] = CLARUS_C_PAUSE_MODE,
-    [ECI_S_WANT_PHON] = CLARUS_C_WANT_PHONEMES, [ECI_S_ROMANISER] = CLARUS_C_ROMANISER
+    [ECI_S_WANT_PHON] = CLARUS_C_WANT_PHONEMES, [ECI_S_ROMANISER] = CLARUS_C_ROMANISER,
+    [ECI_S_CLARITY] = CLARUS_C_CLARITY
 };
 
 /* The settings as they stand: what the next piece of input will be spoken under. */
@@ -59,6 +60,7 @@ void eci_snapshot(const eci_inst *in, eci_snap *s)
     s->v[ECI_S_PAUSE_MODE] = in->param[eciPauseMode];
     s->v[ECI_S_WANT_PHON] = in->param[eciWantPhonemeIndices];
     s->v[ECI_S_ROMANISER] = in->param[eciRomanizer];
+    s->v[ECI_S_CLARITY] = in->param[eciClarity];
     s->annot = in->param[eciInputType] != 0;
     s->real = in->param[eciRealWorldUnits] != 0;
     s->force = in->resend;
@@ -86,6 +88,7 @@ void eci_sent_begin(eci_inst *in, uint32_t language)
         in->sent.v[ECI_S_PAUSE_MODE] = CLARUS_DEF_PAUSE_MODE;
         in->sent.v[ECI_S_WANT_PHON] = CLARUS_DEF_WANT_PHONEMES;
         in->sent.v[ECI_S_ROMANISER] = CLARUS_DEF_ROMANISER;
+        in->sent.v[ECI_S_CLARITY] = CLARUS_DEF_CLARITY;
         in->sent.known = (1u << ECI_S_N) - 1;
     }
 }
@@ -135,6 +138,7 @@ static int resend_all(eci_inst *in, const eci_snap *s, const eci_langinfo *li)
     st.pause_mode = (uint8_t)s->v[ECI_S_PAUSE_MODE];
     st.want_phonemes = (uint8_t)s->v[ECI_S_WANT_PHON];
     st.romaniser = (uint8_t)s->v[ECI_S_ROMANISER];
+    st.clarity = (uint8_t)s->v[ECI_S_CLARITY];
     n = clarus_annot_resend(&li->d, &st, items, (int)(sizeof items / sizeof items[0]));
     if (n < 0)
         return n;

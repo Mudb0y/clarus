@@ -877,7 +877,7 @@ static void put(clarus_engine *e, int kind, int32_t value)
  *   - `buffer` is accepted as a no-op (event output omits waveform buffer callbacks).
  */
 
-enum { NPARAM = 35, NVOICE = 17 };
+enum { NPARAM = 36, NVOICE = 17 };
 
 typedef struct free_state {
     clarus_langdata L;                     /* the language in force                                  */
@@ -904,7 +904,7 @@ static void param_table(int32_t *p, uint32_t first_language)
         p[i] = -1;
     p[0] = 0; p[1] = 0; p[2] = 0; p[3] = 1; p[4] = 0; p[5] = 1; p[6] = 0; p[7] = 0; p[8] = 0;
     p[9] = (int32_t)first_language; p[10] = 1; p[11] = 0; p[12] = 0;
-    p[13] = 10; p[14] = 2200; p[15] = 0; p[16] = 2200; p[32] = 0; p[33] = 1; p[34] = 1;
+    p[13] = 10; p[14] = 2200; p[15] = 0; p[16] = 2200; p[32] = 0; p[33] = 1; p[34] = 1; p[35] = 0;
 }
 
 static bool later_lineage(const free_state *fs)
@@ -945,6 +945,7 @@ static void record_begin(free_state *fs)
         fs->sent.pause_mode = CLARUS_DEF_PAUSE_MODE;
         fs->sent.want_phonemes = CLARUS_DEF_WANT_PHONEMES;
         fs->sent.romaniser = CLARUS_DEF_ROMANISER;
+        fs->sent.clarity = CLARUS_DEF_CLARITY;
         fs->known = true;
     }
 }
@@ -983,6 +984,7 @@ static void free_current(const free_state *fs, clarus_resend *r)
     r->pause_mode = (uint8_t)fs->p[33];
     r->want_phonemes = (uint8_t)fs->p[7];
     r->romaniser = (uint8_t)fs->p[12];
+    r->clarity = (uint8_t)fs->p[35];
 }
 
 static void send_one(clarus_engine *e, int kind, int32_t value)
@@ -1042,6 +1044,7 @@ static void free_send(clarus_engine *e, free_state *fs)
         if (cur.pause_mode != s->pause_mode) send_one(e, CLARUS_C_PAUSE_MODE, cur.pause_mode);
         if (cur.want_phonemes != s->want_phonemes) send_one(e, CLARUS_C_WANT_PHONEMES, cur.want_phonemes);
         if (cur.romaniser != s->romaniser) send_one(e, CLARUS_C_ROMANISER, cur.romaniser);
+        if (cur.clarity != s->clarity) send_one(e, CLARUS_C_CLARITY, cur.clarity);
         cur.preset = s->preset;
     }
     fs->sent = cur;
@@ -1218,6 +1221,7 @@ static int param_number(const char *name)
         { "numbermode", 10 }, { "phraseprediction", 11 }, { "romanizer", 12 },
         { "audioformata", 13 }, { "audioformatb", 14 }, { "audioformatc", 15 },
         { "audioformatd", 16 }, { "wideband", 32 }, { "pausemode", 33 }, { "builtindict", 34 },
+        { "clarity", 35 },
     };
     char sq[64];
     if (name[0] >= '0' && name[0] <= '9')
@@ -1273,7 +1277,7 @@ static bool param_ok(int n, int32_t v, bool dflt)
     case 14: case 16: return v >= 220;
     case 15: return v >= 0;
     case 32: return !dflt && (v == 0 || v == 1);
-    case 33: return v >= 0 && v <= 2;
+    case 33: case 35: return v >= 0 && v <= 2;
     default: return false;
     }
 }
@@ -1438,6 +1442,7 @@ static bool fixed_item(free_state *fs, sitem *it)
     }
     else if (strcmp(w, "rate") == 0 && it->arg != NULL) set_param(fs, "5", it->arg);
     else if (strcmp(w, "wideband") == 0) fs->p[32] = 1;
+    else if (strcmp(w, "clarity") == 0 && it->arg != NULL) set_param(fs, "35", it->arg);
     else if (strcmp(w, "ssml") == 0) {
         fprintf(stderr, "%s: \"ssml\" is not implemented yet in this driver\n", prog);
         exit(77);
@@ -1452,7 +1457,7 @@ static void default_item(free_state *fs, sitem *it)
     char *value = pair(it);
     int n = param_number(it->arg);
     int32_t v = n == 9 ? language_value(value) : (int32_t)whole(value, it->arg);
-    if (n < 0 || (n > 17 && n != 33 && n != 34))
+    if (n < 0 || (n > 17 && n != 33 && n != 34 && n != 35))
         die("eciSetDefaultParam(%s) is refused", it->arg);
     if (n == 17 || !param_ok(n, v, true))
         die("eciSetDefaultParam(%s, %s) is refused", it->arg, value);

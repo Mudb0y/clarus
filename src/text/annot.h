@@ -71,7 +71,7 @@ typedef struct clarus_resend {
     int32_t rate_hz;        /* the output rate                                                     */
     uint8_t wideband;
     uint8_t text_mode, number_mode, abbreviations, phrase_prediction, builtin_dict, pause_mode;
-    uint8_t want_phonemes, romaniser;
+    uint8_t want_phonemes, romaniser, clarity;
 } clarus_resend;
 
 /*

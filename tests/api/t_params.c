@@ -6,10 +6,10 @@
 #include "api.h"
 
 /* Parameters exposed per instance and in the default table, plus initial defaults. */
-static int on_instance(int n) { return (n >= 0 && n <= 16 && n != 11) || (n >= 32 && n <= 34); }
-static int has_default(int n) { return (n >= 0 && n <= 17) || n == 33 || n == 34; }
-static const int start[35] = { [3] = 1, [5] = 1, [10] = 1, [13] = 10, [14] = 2200, [16] = 2200,
-                               [33] = 1, [34] = 1 };
+static int on_instance(int n) { return (n >= 0 && n <= 16 && n != 11) || (n >= 32 && n <= 35); }
+static int has_default(int n) { return (n >= 0 && n <= 17) || (n >= 33 && n <= 35); }
+static const int start[36] = { [3] = 1, [5] = 1, [10] = 1, [13] = 10, [14] = 2200, [16] = 2200,
+                               [33] = 1, [34] = 1, [35] = 0 };
 
 int main(void)
 {
@@ -54,6 +54,10 @@ int main(void)
     CHECK_EQ(eciSetParam(h, eciPauseMode, 2), 1);
     CHECK_EQ(eciSetParam(h, eciPauseMode, 3), -1);
     CHECK_EQ(eciSetParam(h, eciBuiltInDict, 0), 1);
+    CHECK_EQ(eciSetParam(h, eciClarity, 1), 0);
+    CHECK_EQ(eciSetParam(h, eciClarity, 2), 1);
+    CHECK_EQ(eciSetParam(h, eciClarity, 3), -1);
+    CHECK_EQ(eciGetParam(h, eciClarity), 2);
     CHECK_EQ(eciSetParam(h, eciRomanizer, 1), 0);
     CHECK_EQ(eciSetParam(h, eciWantPhonemeIndices, 1), 0);
     CHECK_EQ(eciSetParam(h, eciRealWorldUnits, 1), 0);
@@ -148,6 +152,7 @@ int main(void)
     CHECK_EQ(eciGetParam(h, eciWideband), 0);                   /* 32 back to 0 */
     CHECK_EQ(eciGetParam(h, eciPauseMode), 1);
     CHECK_EQ(eciGetParam(h, eciBuiltInDict), 1);
+    CHECK_EQ(eciGetParam(h, eciClarity), 0);
     CHECK_EQ(eciGetParam(h, eciSampleRate), 3);
     CHECK_EQ(eciGetParam(h, eciLanguageDialect), (int)langs[nl > 1 ? 1 : 0]);
     /* After a reset the output is nowhere: text is refused until a buffer is registered again. */

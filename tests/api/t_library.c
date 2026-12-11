@@ -111,7 +111,7 @@ int main(void)
         EXPECT(eciWantWordIndex == 12 && eciRomanizer == 12);
         EXPECT(eciNumDeviceBlocks == 13 && eciAudioFormatA == 13);
         EXPECT(eciSizePrerollDeviceBlocks == 16 && eciAudioFormatD == 16);
-        EXPECT(eciWideband == 32 && eciPauseMode == 33 && eciBuiltInDict == 34);
+        EXPECT(eciWideband == 32 && eciPauseMode == 33 && eciBuiltInDict == 34 && eciClarity == 35);
         EXPECT(ECI_PRESET_VOICES == 8 && ECI_USER_DEFINED_VOICES == 8 && ECI_VOICE_NAME_LENGTH == 30);
         EXPECT(ECI_NOERROR == 0 && ECI_SYNTHESIZING == 0x2000 && ECI_REENTRANTCALL == 0x800);
         EXPECT(sizeof fa == 84 && sizeof fa2 == sizeof fa && offsetof(ECIFilterAttrib, language) == 80);

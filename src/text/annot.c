@@ -567,7 +567,7 @@ int clarus_annot_resend(const clarus_langdata *L, const clarus_resend *st, claru
 {
     static const int voice_kind[8] = { CLARUS_C_GENDER, CLARUS_C_HEAD, CLARUS_C_PITCH, CLARUS_C_FLUCT, CLARUS_C_ROUGH,
                                        CLARUS_C_BREATH, CLARUS_C_SPEED, CLARUS_C_VOLUME };
-    int32_t reading[10][2];
+    int32_t reading[11][2];
     int n = 0;
 
     if (L == NULL || st == NULL || out == NULL)
@@ -583,11 +583,12 @@ int clarus_annot_resend(const clarus_langdata *L, const clarus_resend *st, claru
     reading[5][0] = CLARUS_C_PAUSE_MODE;   reading[5][1] = st->pause_mode;
     reading[6][0] = CLARUS_C_WANT_PHONEMES; reading[6][1] = st->want_phonemes;
     reading[7][0] = CLARUS_C_ROMANISER;    reading[7][1] = st->romaniser;
-    reading[8][0] = CLARUS_C_RATE;         reading[8][1] = st->rate_hz;
-    reading[9][0] = CLARUS_C_WIDEBAND;     reading[9][1] = st->wideband;
-    if (cap < 19)
+    reading[8][0] = CLARUS_C_CLARITY;      reading[8][1] = st->clarity;
+    reading[9][0] = CLARUS_C_RATE;         reading[9][1] = st->rate_hz;
+    reading[10][0] = CLARUS_C_WIDEBAND;    reading[10][1] = st->wideband;
+    if (cap < 20)
         return CLARUS_E_LIMIT;
-    for (int i = 0; i < 10; i++)
+    for (int i = 0; i < 11; i++)
         out[n++] = (clarus_ctl){ .kind = (uint16_t)reading[i][0], .value = reading[i][1],
                               .src_len = clarus_annot_setting_len(reading[i][0], CLARUS_F_ABS, reading[i][1]),
                               .route = CLARUS_RT_INTERFACE };

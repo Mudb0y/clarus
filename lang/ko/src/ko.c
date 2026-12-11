@@ -55,6 +55,7 @@ static int apply_reading(clarus_text_state *ts, const clarus_ctl *c)
     case CLARUS_C_BUILTIN_DICT: ts->builtin_dict = (uint8_t)c->value; return 1;
     case CLARUS_C_PAUSE_MODE:   ts->pause_mode = (uint8_t)c->value; return 1;
     case CLARUS_C_ROMANISER:    ts->romaniser = (uint8_t)c->value; return 1;
+    case CLARUS_C_CLARITY:      ts->clarity = (uint8_t)c->value; return 1;
     default:                 return 0;
     }
 }

@@ -37,7 +37,7 @@
 #include "utt/ctl.h"
 
 enum {
-    ECI_PARAMS     = 35,    /* parameter numbers 0..34                                             */
+    ECI_PARAMS     = 36,    /* parameter numbers 0..35                                             */
     ECI_VOICES     = 17,    /* voice numbers 0..16                                                 */
     ECI_NAME_MAX   = 30,    /* bytes of a voice name, without its terminator                       */
     ECI_FILTER_IDS = 20,    /* registration numbers 0..19                                          */
@@ -79,7 +79,7 @@ enum {
     ECI_S_GENDER, ECI_S_HEAD, ECI_S_PITCH, ECI_S_FLUCT, ECI_S_ROUGH, ECI_S_BREATH, ECI_S_SPEED,
     ECI_S_VOLUME,
     ECI_S_TEXT_MODE, ECI_S_NUMBER_MODE, ECI_S_ABBREV, ECI_S_PHRASE_PRED, ECI_S_BUILTIN,
-    ECI_S_PAUSE_MODE, ECI_S_WANT_PHON, ECI_S_ROMANISER,
+    ECI_S_PAUSE_MODE, ECI_S_WANT_PHON, ECI_S_ROMANISER, ECI_S_CLARITY,
     ECI_S_N
 };
 #define ECI_S_VOICE0 ECI_S_GENDER   /* the eight voice numbers are ECI_S_VOICE0 + k */

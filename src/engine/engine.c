@@ -228,6 +228,7 @@ static void fresh_settings(clarus_engine *e)
     e->ts.builtin_dict = CLARUS_DEF_BUILTIN_DICT;
     e->ts.pause_mode = CLARUS_DEF_PAUSE_MODE;
     e->ts.romaniser = CLARUS_DEF_ROMANISER;
+    e->ts.clarity = CLARUS_DEF_CLARITY;
     e->want_phonemes = CLARUS_DEF_WANT_PHONEMES;
     e->out_rate = CLARUS_DEF_RATE_HZ;
     e->wideband = false;
@@ -467,6 +468,7 @@ int clarus_eng_setting(clarus_engine *e, const clarus_ctl *c)
     case CLARUS_C_BUILTIN_DICT: e->ts.builtin_dict = (uint8_t)c->value; return 0;
     case CLARUS_C_PAUSE_MODE:   e->ts.pause_mode = (uint8_t)c->value; return 0;
     case CLARUS_C_ROMANISER:    e->ts.romaniser = (uint8_t)c->value; return 0;
+    case CLARUS_C_CLARITY:      e->ts.clarity = (uint8_t)c->value; return 0;
     default:
         if (is_voice(c->kind) && e->use_vstate) {
             rc = clarus_vstate_apply(&e->L, &e->voice, c);

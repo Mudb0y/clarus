@@ -339,6 +339,7 @@ int main(void)
     CHECK_EQ(clarus_annot_setting_len(CLARUS_C_PAUSE, CLARUS_F_ABS, 1), 3);
     CHECK_EQ(clarus_annot_setting_len(CLARUS_C_MARK_INDEX, CLARUS_F_ABS, 123), 0);
     CHECK_EQ(clarus_annot_setting_len(CLARUS_C_WIDEBAND, CLARUS_F_ABS, 1), 0);
+    CHECK_EQ(clarus_annot_setting_len(CLARUS_C_CLARITY, CLARUS_F_ABS, 1), 0);
     CHECK_EQ(clarus_annot_setting_len(CLARUS_C_RATE, CLARUS_F_ABS, 8000), 0);
     {
         clarus_resend st = { .preset = 1, .voice = { 0, 50, 65, 30, 0, 0, 50, 92 }, .rate_hz = 11025,
@@ -347,13 +348,13 @@ int main(void)
         int n = clarus_annot_resend(&en, &st, out, 24);
         uint32_t tail;
 
-        CHECK_EQ(n, 19);
-        CHECK_EQ(clarus_annot_resend(&en, &st, out, 18), CLARUS_E_LIMIT);
-        CHECK_EQ(out[10].kind, CLARUS_C_VOICE_PRESET);
+        CHECK_EQ(n, 20);
+        CHECK_EQ(clarus_annot_resend(&en, &st, out, 19), CLARUS_E_LIMIT);
+        CHECK_EQ(out[11].kind, CLARUS_C_VOICE_PRESET);
         for (int i = 0; i < 8; i++)
-            CHECK_EQ(out[11 + i].value, st.voice[i]);
-        CHECK_EQ(out[11].kind, CLARUS_C_GENDER);                   /* gender first ... */
-        CHECK_EQ(out[18].kind, CLARUS_C_VOLUME);                   /* ... volume last */
+            CHECK_EQ(out[12 + i].value, st.voice[i]);
+        CHECK_EQ(out[12].kind, CLARUS_C_GENDER);                   /* gender first ... */
+        CHECK_EQ(out[19].kind, CLARUS_C_VOLUME);                   /* ... volume last */
         for (int i = 0; i < n; i++) {
             CHECK_EQ(out[i].route, CLARUS_RT_INTERFACE);
             CHECK_EQ(out[i].form, CLARUS_F_ABS);
@@ -361,11 +362,11 @@ int main(void)
         }
         /* the first word of a new instance's first text stands six characters on: the volume's
            five and the space after it; the last closing setting restarts the count */
-        tail = out[18].src_len + 1;
+        tail = out[19].src_len + 1;
         CHECK_EQ(tail, 6);
         st.voice[7] = 100;
-        CHECK_EQ(clarus_annot_resend(&en, &st, out, 24), 19);
-        CHECK_EQ(out[18].src_len + 1, 7);
+        CHECK_EQ(clarus_annot_resend(&en, &st, out, 24), 20);
+        CHECK_EQ(out[19].src_len + 1, 7);
         /* a later-lineage language is sent nothing unasked */
         {
             clarus_langdata fi = en;

@@ -1702,12 +1702,25 @@ static bool after_flap(const clarus_langdata *L, const clarus_stretch *u, uint32
     return en_is_nucleus(a) && strchr("NML", a) == NULL && (b == 't' || b == 'd');
 }
 
+static unsigned clarity_off(const clarus_front *fe)
+{
+    const clarus_text_state *ts = clarus_front_state(fe);
+    unsigned off = 0;
+
+    if (ts != NULL && ts->clarity >= 1)
+        off |= EN_CV_US_GLOTTAL;
+    if (ts != NULL && ts->clarity >= 2)
+        off |= EN_CV_US_FLAP;
+    return off;
+}
+
 /* Pronounce a closed-class word assigned `reduced` or `weak` level by en_phrase (full reading if
    `weak`, reduced weak form if `reduced`). Returns 1 if written to *out, 0 to fall through, or < 0. */
 static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t word, const uint8_t *letters,
                          size_t n, clarus_buf *out)
 {
     const clarus_langdata *L = clarus_front_data(fe);
+    const clarus_text_state *ts = clarus_front_state(fe);
     int32_t reduced = 0, weak = 0;
     uint8_t k[KEY_MAX], cls = 0;
     uint16_t attr = 0;
@@ -1735,8 +1748,9 @@ static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t wor
             return 0;
         en_wp_stress(&w);
     }
-    en_wp_rules(&w, en_dialect_of(fe), k, m, 0);
-    if (en_dialect_of(fe) == EN_US && after_flap(L, u, word) && w.n >= 2 && w.ph[0] == 'h' &&
+    en_wp_rules(&w, en_dialect_of(fe), k, m, clarity_off(fe));
+    if (en_dialect_of(fe) == EN_US && (ts == NULL || ts->clarity < 1) &&
+        after_flap(L, u, word) && w.n >= 2 && w.ph[0] == 'h' &&
         en_is_nucleus(w.ph[1]) && en_func_lookup_pack(L, k, m, &cls, &attr, NULL) &&
         (attr & EN_A_WEAK) != 0 &&
         (cls == EN_C_PRO_SUBJ || cls == EN_C_PRO_OBJ || cls == EN_C_HER || cls == EN_C_POSS ||
@@ -1764,6 +1778,7 @@ int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
 {
     const clarus_langdata *L = clarus_front_data(fe);
     en_dialect dia = en_dialect_of(fe);
+    unsigned off = clarity_off(fe);
     clarus_buf b = CLARUS_BUF_INIT;
     int rc;
 
@@ -1787,7 +1802,7 @@ int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
         }
         if (rc == 1) {
             clarus_buf t = CLARUS_BUF_INIT;
-            rc = en_word_pron(L, dia, b.p, b.len, 0, 0, &t, NULL);
+            rc = en_word_pron(L, dia, b.p, b.len, off, 0, &t, NULL);
             clarus_buf_free(&b);
             b = t;
         } else if (rc == 0 && (rc = function_word(fe, u, word, letters, n, &b)) == 0) {
@@ -1801,10 +1816,10 @@ int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
                 cap = cap || wcap;
             if (m != 0 && en_homograph_resolve(fe, u, word, k, m, cap, &w) == 1) {
                 en_wp_stress(&w);
-                en_wp_rules(&w, dia, k, m, 0);
+                en_wp_rules(&w, dia, k, m, off);
                 rc = en_wp_print(&w, &b) == 0 ? 0 : CLARUS_E_NOMEM;
             } else {
-                rc = en_word_pron(L, dia, letters, n, 0, 0, &b, NULL);
+                rc = en_word_pron(L, dia, letters, n, off, 0, &b, NULL);
             }
         } else if (rc == 1)
             rc = 0;

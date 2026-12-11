@@ -68,6 +68,7 @@ typedef enum clarus_ctl_kind {
     CLARUS_C_PAUSE_MODE,       /* 0, 1, 2 (parameter 33)                                                */
     CLARUS_C_WANT_PHONEMES,    /* 0, 1 (parameter 7)                                                    */
     CLARUS_C_ROMANISER,        /* 0, 1 (parameter 12)                                                   */
+    CLARUS_C_CLARITY,          /* 0, 1, 2 (parameter 35)                                                */
     /* The dictionary set in force is not a control item: it has no place in the stream. The engine
        is told with clarus_engine_set_dict and looks words up in whatever set is in force when the
        next unit is analysed. */
@@ -133,6 +134,7 @@ enum {
     CLARUS_DEF_ROMANISER     = 0,  /* parameter 12                                                    */
     CLARUS_DEF_PAUSE_MODE    = 1,  /* parameter 33                                                    */
     CLARUS_DEF_BUILTIN_DICT  = 1,  /* parameter 34                                                    */
+    CLARUS_DEF_CLARITY       = 0,  /* parameter 35                                                    */
     CLARUS_DEF_WANT_PHONEMES = 0,  /* parameter 7                                                     */
     CLARUS_DEF_RATE_HZ       = 11025   /* parameter 5 is 1                                            */
 };

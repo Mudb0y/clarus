@@ -117,12 +117,12 @@ bool eci_lang_later(uint32_t word)
 
 static bool on_instance(int n)  /* readable and writable per instance */
 {
-    return (n >= 0 && n <= 16 && n != 11) || (n >= 32 && n <= 34);
+    return (n >= 0 && n <= 16 && n != 11) || (n >= 32 && n <= 35);
 }
 
 static bool has_default(int n)
 {
-    return (n >= 0 && n <= 17) || n == 33 || n == 34;
+    return (n >= 0 && n <= 17) || (n >= 33 && n <= 35);
 }
 
 /* The one validity rule, for an instance's parameter and for its default. Language (9) and the
@@ -142,6 +142,7 @@ static bool value_ok(int n, int v)
     case eciAudioFormatC:    return v >= 0;
     case eciAudioFormatD:    return v >= 220;
     case eciPauseMode:       return v >= 0 && v <= 2;
+    case eciClarity:         return v >= 0 && v <= 2;
     default:                 return false;
     }
 }
@@ -156,7 +157,7 @@ static _Atomic int32_t default_value[ECI_PARAMS] = {
     [eciAudioFormatA] = 10, [eciAudioFormatB] = 2200, [eciAudioFormatC] = 0,
     [eciAudioFormatD] = 2200,
     [17] = 1,
-    [eciPauseMode] = 1, [eciBuiltInDict] = 1
+    [eciPauseMode] = 1, [eciBuiltInDict] = 1, [eciClarity] = CLARUS_DEF_CLARITY
 };
 static _Atomic int default_language_set;    /* true once eciSetDefaultParam sets language */
 

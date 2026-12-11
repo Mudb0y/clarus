@@ -68,7 +68,7 @@ typedef struct clarus_text_state {
     uint8_t builtin_dict;       /* 1: the carried dictionary and its fallbacks are consulted        */
     uint8_t pause_mode;         /* 0, 1, 2 (closing pause control)                                  */
     uint8_t romaniser;
-    uint8_t reserved;
+    uint8_t clarity;            /* 0 normal, 1 crisp consonants, 2 full clarity (parameter 35)      */
 } clarus_text_state;
 
 typedef struct clarus_unit_in {

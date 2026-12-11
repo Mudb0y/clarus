@@ -507,7 +507,7 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
 }
 
 /* US English intervocalic/post-r t/d flapping and syllabic /n/ glottalization. */
-static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n)
+static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned off)
 {
     bool seen_prim = false;
 
@@ -530,21 +530,26 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n)
         unstressed_prev = w->st[p] == 0 && seen_prim && !(p >= 1 && w->ph[p - 1] == 'F');
         if (!stressed_prev && !unstressed_prev)
             continue;
-        /* the syllabic n: stressed vowel + t or d, schwa, n, then the end or a consonant */
+        /* the syllabic n: stressed vowel + t or d, schwa, n, then the end or a consonant.
+           When EN_CV_US_GLOTTAL is masked (clarity >= 1), keep crisp tXn/dXn and do not fall
+           through into flapping. */
         if (stressed_prev &&
             i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
             w->ph[i + 2] == 'n' && (i + 3 == w->n || !en_is_nucleus(w->ph[i + 3])) &&
             !w->part[i + 1] && !w->part[i + 2] &&
             !(i + 3 == w->n && ends(letters, n, "in'"))) {
-            w->ph[i + 1] = 'N';
-            del(w, i + 2);
-            if (c == 't') w->ph[i] = '?';
+            if (!(off & EN_CV_US_GLOTTAL)) {
+                w->ph[i + 1] = 'N';
+                del(w, i + 2);
+                if (c == 't') w->ph[i] = '?';
+            }
             continue;
         }
         /* the flap: t or d alone between the vowel (or its r) and an unstressed flappable nucleus
            (reduced x/X/R, -ing / open I, or open/inflected i/o — never full vowels like -tel/-tEk/-tUrd
            or closed full syllables like -tIlz/-ton/-tin) */
-        if (w->syl[i] && !w->part[i] && en_is_nucleus(w->ph[i + 1]) && w->st[i + 1] == 0) {
+        if (!(off & EN_CV_US_FLAP) &&
+            w->syl[i] && !w->part[i] && en_is_nucleus(w->ph[i + 1]) && w->st[i + 1] == 0) {
             uint8_t v = w->ph[i + 1];
             bool open_syl = i + 2 == w->n || w->syl[i + 2];
             bool infl_zd = i + 3 == w->n && (w->ph[i + 2] == 'z' || w->ph[i + 2] == 'd');
@@ -578,7 +583,7 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
     en_wp_syllabify(w, off);
     rules_vowels(w, letters, n, off);
     if (dia == EN_US) {
-        rules_us_stops(w, letters, n);
+        rules_us_stops(w, letters, n, off);
         en_wp_syllabify(w, off);
     }
 }

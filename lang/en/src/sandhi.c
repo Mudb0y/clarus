@@ -75,7 +75,7 @@ static int open_vowel(const clarus_langdata *d, uint16_t c, uint16_t q, int st, 
 
 /* The rules of one word w, in the order the file's head gives them. */
 static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *pw, uint32_t w,
-                     int32_t reduced, int32_t weak, bool us)
+                     int32_t reduced, int32_t weak, bool us, bool clear)
 {
     const int t = ph(d, 't'), dd = ph(d, 'd'), flap = ph(d, 'F');
     clarus_word *x = &u->word[w];
@@ -87,8 +87,8 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     if (fn && !last && x->nsyl == 1 && (uint32_t)x->syl0 < u->nsyl)
         u->syl[x->syl0].stress = 0;
     /* US English: flap initial /t/ of unstressed "to" after a stressed vowel in the same phrase,
-       provided no explicit pause separates the two words. */
-    if (us && fn && w > 0 && u->word[w - 1].phrase == x->phrase && x->nbrk_before == 0 &&
+       provided no explicit pause separates the two words and clarity mode is off. */
+    if (us && !clear && fn && w > 0 && u->word[w - 1].phrase == x->phrase && x->nbrk_before == 0 &&
         flap >= 0 && t >= 0 &&
         pw != NULL && pw[w].n == 2 && pw[w].s[0] == 't' && pw[w].s[1] == 'o' &&
         p1 - p0 >= 2 && u->phone[p0].ph == (uint16_t)t && is_nucleus(d, u->phone[p0 + 1].ph) &&
@@ -139,7 +139,7 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
                 u->phone[i - 1].ph = (uint16_t)ph(d, voiceless[k]);
         }
     }
-    if (!us || (x->flags & CLARUS_W_PRON) || u->word[w + 1].nbrk_before != 0 ||
+    if (!us || clear || (x->flags & CLARUS_W_PRON) || u->word[w + 1].nbrk_before != 0 ||
         t < 0 || dd < 0 || flap < 0 || p1 - p0 < 2)
         return;
     /* guard against double flapping across a single reduced vowel (e.g. needed it, accredit a) */
@@ -154,9 +154,10 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
 int en_sandhi(clarus_front *fe, clarus_stretch *u)
 {
     const clarus_langdata *d = clarus_front_data(fe);
+    const clarus_text_state *ts = clarus_front_state(fe);
     int32_t reduced = 0, weak = 0;
     en_pw *pw;
-    bool us;
+    bool us, clear;
     int rc;
 
     if (d == NULL || u == NULL)
@@ -168,6 +169,7 @@ int en_sandhi(clarus_front *fe, clarus_stretch *u)
     if (rc != 0)
         return rc;
     us = en_dialect_of(fe) == EN_US;
+    clear = ts != NULL && ts->clarity >= 1;
     for (uint32_t w = 0; w < u->nword; w++) {
         clarus_word *x = &u->word[w];
         bool weakened = false;
@@ -187,6 +189,6 @@ int en_sandhi(clarus_front *fe, clarus_stretch *u)
             x->accent = (int16_t)weak;
     }
     for (uint32_t w = 0; w < u->nword; w++)
-        one_word(d, u, pw, w, reduced, weak, us);
+        one_word(d, u, pw, w, reduced, weak, us, clear);
     return 0;
 }

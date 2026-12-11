@@ -54,7 +54,9 @@ enum en_conv {
     EN_CV_VRV       = 1u << 17,     /* in a word of the letter-to-sound rules, a vowel letter alone
                                        before r and a vowel letter: stressed, its vowel before r
                                        (a e: e, i: i, o: c, u: u); unstressed, x                  */
-    EN_CV_ALL       = (1u << 18) - 1
+    EN_CV_US_GLOTTAL = 1u << 18,    /* US English syllabic /n/ glottalization (?N / dN)           */
+    EN_CV_US_FLAP   = 1u << 19,     /* US English word-internal intervocalic t/d flapping (F)     */
+    EN_CV_ALL       = (1u << 20) - 1
 };
 
 /* Adjustment flags disabled for British English (post-vocalic r rules and dialect overrides).
