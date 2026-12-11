@@ -1044,6 +1044,16 @@ static void test_front_e2e(void)
     check_e2e_substr(&g_fx, "Wait, re-record the track.", "[.0rX.1kcrd]", "[.1rE.0kRd]");
     check_e2e_substr(&g_fx, "A skilled sewer mends silk near the city sewer.", "[.1so.0R]", NULL);
     check_e2e_substr(&g_fx, "A skilled sewer mends silk near the city sewer.", "[.1su.0R]", NULL);
+    check_e2e_substr(&g_fx, "It has the most generic of generic accents essentially.", "[.1Ak.2sEnts]", "[.0xk.1sEnts]");
+    check_e2e_substr(&g_fx, "The system supports regional accents natively.", "[.1Ak.2sEnts]", "[.0xk.1sEnts]");
+    check_e2e_substr(&g_fx, "He spoke of musical records quickly.", "[.1rE.0kRdz]", "[.0rX.1kcrdz]");
+    check_e2e_substr(&g_fx, "They rely on digital exports heavily.", "[.1Ek.0spcrts]", "[.0Xk.1spcrts]");
+    check_e2e_substr(&g_fx, "He spoke of city permits locally.", "[.1pR.2mIts]", "[.0pR.1mIts]");
+    check_e2e_substr(&g_fx, "Full of metal objects nearby.", "[.1ab.0JEkts]", "[.0xb.1JEkts]");
+    check_e2e_substr(&g_fx, "This music accents the beat.", "[.0xk.1sEnts]", "[.1Ak.2sEnts]");
+    check_e2e_substr(&g_fx, "The critic objects immediately.", "[.0xb.1JEkts]", "[.1ab.0JEkts]");
+    check_e2e_substr(&g_fx, "The head of state permits travel.", "[.0pR.1mIts]", "[.1pR.2mIts]");
+    check_e2e_substr(&g_fx, "The cost of living increases daily.", "[.0Xn.1kri.0sXz]", "[.1In.2kri.0sXz]");
 
     /* Verify 100% exact byte-for-byte parity with every case in lang/enus/cases/word-context.tsv
        so swapping word.c's legacy homograph() to en_homograph_resolve() causes zero regressions. */
@@ -1105,6 +1115,10 @@ static void test_engb_compat(void)
     check_pos(&d, "She broke the world record.", "record", 0, EN_POS_NOUN_SG);
     check_pos(&d, "A skilled sewer mends silk near the city sewer.", "sewer", 0, EN_POS_NOUN_SG);
     check_pos(&d, "A skilled sewer mends silk near the city sewer.", "sewer", 1, EN_POS_NOUN_SG);
+    check_pos(&d, "It has the most generic of generic accents essentially.", "accents", 0, EN_POS_NOUN_PL);
+    check_pos(&d, "The system supports regional accents natively.", "accents", 0, EN_POS_NOUN_PL);
+    check_pos(&d, "Full of metal objects nearby.", "objects", 0, EN_POS_NOUN_PL);
+    check_pos(&d, "This music accents the beat.", "accents", 0, EN_POS_VERB_3SG);
 
     /* Explicit checks across every homograph family present in engb lexicon. */
     {

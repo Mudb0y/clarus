@@ -382,14 +382,31 @@ static bool is_noun_pl_suffix(const uint8_t *s, size_t n)
             key_ends(s, n, "isms") || key_ends(s, n, "ists"));
 }
 
-static bool is_adj_suffix(const uint8_t *s, size_t n)
+/* Common nouns ending in -ic/-al/-ial/-ive/-ary that should not lose NOUN_SG to ADJ suffix scoring. */
+static const char *const tbl_adj_suf_noun[] = {
+    "animal", "arrival", "boundary", "burial", "canal", "canary", "capital", "cemetery",
+    "clinic", "critic", "crystal", "detective", "diary", "dictionary", "directive", "editorial",
+    "executive", "fabric", "festival", "graphic", "hospital", "journal", "library", "logic",
+    "magic", "mammal", "manual", "material", "medal", "metal", "military", "mineral", "music",
+    "narrative", "objective", "official", "panic", "pedal", "petal", "picnic", "pistol",
+    "plastic", "principal", "public", "relative", "representative", "rival", "salary", "sandal",
+    "scandal", "secretary", "signal", "summary", "survival", "terminal", "topic", "traffic",
+    "trial", "tunic"
+};
+
+static bool is_strong_adj_suffix(const uint8_t *s, size_t n)
 {
     return (n >= 5 && (key_ends(s, n, "ious") || key_ends(s, n, "eous") ||
                        key_ends(s, n, "less") || key_ends(s, n, "able") ||
                        key_ends(s, n, "ible") || key_ends(s, n, "ical") ||
                        key_ends(s, n, "ful"))) ||
-           (n >= 4 && (key_ends(s, n, "ous") || key_ends(s, n, "ive") ||
-                       key_ends(s, n, "ish") || key_ends(s, n, "ary") ||
+           (n >= 4 && (key_ends(s, n, "ous") || key_ends(s, n, "ish")));
+}
+
+static bool is_adj_suffix(const uint8_t *s, size_t n)
+{
+    return is_strong_adj_suffix(s, n) ||
+           (n >= 4 && (key_ends(s, n, "ive") || key_ends(s, n, "ary") ||
                        key_ends(s, n, "ial") || key_ends(s, n, "ic") ||
                        key_ends(s, n, "al")));
 }
@@ -887,8 +904,10 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
         raise_score(&e[EN_POS_ADJ], 840);
     if (IN_TBL(s, n, tbl_adj_heteronym))
         raise_score(&e[EN_POS_ADJ], 720);
-    if (is_adj_suffix(s, n))
-        raise_score(&e[EN_POS_ADJ], 720);
+    if (is_strong_adj_suffix(s, n))
+        raise_score(&e[EN_POS_ADJ], 840);
+    else if (is_adj_suffix(s, n))
+        raise_score(&e[EN_POS_ADJ], IN_TBL(s, n, tbl_adj_suf_noun) ? 620 : 820);
 
     /* Inflectional morphology: -ing, -ed, -s. */
     if (n >= 5 && key_ends(s, n, "ing") && !IN_TBL(s, n, tbl_not_ing)) {
@@ -966,7 +985,13 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
                 raise_score(&e[EN_POS_VERB_3SG], 620);
         } else {
             if (e[EN_POS_ADV] < 800 && e[EN_POS_VERB_PAST] < 800) {
-                raise_score(&e[EN_POS_NOUN_SG], 760);
+                int16_t n_sc = 760;
+                if (is_strong_adj_suffix(s, n) && !is_noun_suffix(s, n))
+                    n_sc = 520;
+                else if (is_adj_suffix(s, n) && !is_noun_suffix(s, n) &&
+                         !IN_TBL(s, n, tbl_adj_suf_noun))
+                    n_sc = 640;
+                raise_score(&e[EN_POS_NOUN_SG], n_sc);
                 if (w->cap)
                     raise_score(&e[EN_POS_PROPER_SG], idx > 0 ? 840 : 460);
                 if (e[EN_POS_ADJ] < 500)
@@ -1861,6 +1886,34 @@ static void refine_window(const en_pos_word *w, uint32_t nw, int16_t emit[][EN_P
                     tags[i - 1] == EN_POS_ADV || tags[i - 1] == EN_POS_CONJ_COORD)
                     tags[i] = EN_POS_VERB_PAST;
             }
+        }
+    }
+
+    /* R5. Predicate-internal PP noun-compound guard: inside a PP after an earlier predicate
+           or clause-initial ADJ ("Full of metal objects nearby", "He spoke of city permits
+           locally"), PREP + NOUN_SG + X cannot make X a finite 3sg verb when X is NOUN_PL-eligible. */
+    {
+        uint32_t pstart = 0;
+        while (pstart < nw) {
+            uint32_t pend = pstart + 1;
+            bool seen_pred = false;
+
+            while (pend < nw && w[pend].pbreak == 0)
+                pend++;
+            for (uint32_t i = pstart; i < pend; i++) {
+                if (tags[i] == EN_POS_VERB_3SG && emit[i][EN_POS_NOUN_PL] >= 500 &&
+                    i >= pstart + 2 && tags[i - 2] == EN_POS_PREP &&
+                    (tags[i - 1] == EN_POS_NOUN_SG || tags[i - 1] == EN_POS_ADJ) &&
+                    (seen_pred || (i - 2 == pstart + 1 && tags[pstart] == EN_POS_ADJ))) {
+                    tags[i] = EN_POS_NOUN_PL;
+                    continue;
+                }
+                if (en_pos_is_main_verb(tags[i]) || tags[i] == EN_POS_AUX_BE ||
+                    tags[i] == EN_POS_AUX_HAVE || tags[i] == EN_POS_AUX_DO ||
+                    tags[i] == EN_POS_MODAL)
+                    seen_pred = true;
+            }
+            pstart = pend;
         }
     }
 }
