@@ -60,7 +60,7 @@ enum en_conv {
 /* Adjustment flags disabled for British English (post-vocalic r rules and dialect overrides).
    en_word_pron applies EN_CV_GB_OFF for EN_GB unless EN_CV_GB_RAW is set in `off`. */
 #define EN_CV_GB_RAW (1u << 30)
-#define EN_CV_GB_OFF (EN_CV_ER_E | EN_CV_IR_I | EN_CV_R_V | EN_CV_VR | EN_CV_X_CLOSED | EN_CV_LR_CODA | EN_CV_X_SPELLED)
+#define EN_CV_GB_OFF (EN_CV_ER_E | EN_CV_IR_I | EN_CV_R_V | EN_CV_VR | EN_CV_X_CLOSED | EN_CV_LR_CODA | EN_CV_X_SPELLED | EN_CV_AO_SPELLED)
 
 /* How a word is to be made (the driver's modes; the hook uses 0). */
 enum {

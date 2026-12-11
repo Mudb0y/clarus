@@ -73,6 +73,8 @@ int engb_sandhi(clarus_front *fe, clarus_stretch *u)
 
         if (u->word[w].phrase != u->word[w + 1].phrase)
             continue;
+        if ((u->word[w].flags & CLARUS_W_PRON) != 0 || u->word[w + 1].nbrk_before != 0)
+            continue;
         phones_of(u, w, &p0, &p1);
         phones_of(u, w + 1, &q0, &q1);
         if (p1 == p0 || q1 == q0 || !is_nucleus(d, u->phone[q0].ph))
