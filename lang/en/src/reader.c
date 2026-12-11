@@ -888,7 +888,10 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
         for (uint32_t k = r.lead; k + 1 < r.cend && rc == 0; k++)
             if (tok->s[k] == '`' && tok->s[k + 1] == '[')
                 rc = CLARUS_E_NOSYS;
-        if (rc == 0 && stripped)
+        /* Quotation marks or brackets can hide a hyphenated dictionary key from the
+           whole-token lookup. Offer the enclosed compound before splitting at the hyphen. */
+        if (rc == 0 && (stripped || ((core.s != tok->s || core.body != tok->body) &&
+                                     memchr(core.s, '-', core.body) != NULL)))
             rc = clarus_front_main(fe, core.s, core.body);
         if (rc == 0 && (rc = en_try_number(fe, &core)) == 0)
             rc = en_try_abbrev(fe, &core);
