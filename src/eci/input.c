@@ -12,8 +12,10 @@
  *
  * LATER-LINEAGE LANGUAGES (CLARUS_LF_LATER_LINEAGE: Finnish, Brazilian Portuguese) receive only
  * changed settings rather than full resends (docs/DESIGN.md):
- *   - new instance, reset, and language change start from preset 1 state silently and omit
- *     matching preset/voice items;
+ *   - new instance and reset start from preset 1 state silently and omit matching preset/voice
+ *     items;
+ *   - a language change keeps the synced record, since the engine keeps every setting across the
+ *     switch (clarus_vstate_relang), so only what differs from it follows;
  *   - copy onto voice 0 resends only when changing the active preset index (voice.c);
  *   - stop restores default/synced record state cleanly.
  */
@@ -147,10 +149,11 @@ static int resend_all(eci_inst *in, const eci_snap *s, const eci_langinfo *li)
 }
 
 /*
- * Synchronise engine settings before sending text under *s. Language switches first, resetting
- * synced state. Standard languages resend all settings on force or unknown state via
- * clarus_annot_resend; later-lineage languages only send settings that differ from recorded state
- * (docs/DESIGN.md).
+ * Synchronise engine settings before sending text under *s. Language switches first: a switch to a
+ * standard language resets the synced state, while a switch to a later-lineage language keeps it,
+ * as the engine keeps its settings across the switch. Standard languages resend all settings on
+ * force or unknown state via clarus_annot_resend; later-lineage languages only send settings that
+ * differ from recorded state (docs/DESIGN.md).
  */
 static int push_settings(eci_inst *in, const eci_snap *s)
 {
@@ -161,7 +164,10 @@ static int push_settings(eci_inst *in, const eci_snap *s)
     if (s->language != in->sent.language) {
         if (send_ctl(in, CLARUS_C_LANGUAGE, (int32_t)s->language) != 0)
             return CLARUS_E_NOMEM;
-        eci_sent_begin(in, s->language);
+        if (eci_lang_later(s->language))
+            in->sent.language = s->language;
+        else
+            eci_sent_begin(in, s->language);
         sent++;
     }
     if (eci_lang_info(s->language, &li) != 0)
