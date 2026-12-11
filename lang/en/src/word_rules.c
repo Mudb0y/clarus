@@ -466,7 +466,7 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
 
             if (!(off & EN_CV_X_SPELLED) && w->ph[i] == 'x' && w->st[i] == 0 && k + 1 < al.k &&
                 ((run_is(letters, &al, k, "e") && nx != 'r' && nx != 'l' && !(i + 1 < w->n && w->ph[i + 1] == 'l')) ||
-                 (run_is(letters, &al, k, "u") && k > 0) || run_is(letters, &al, k, "y") ||
+                 run_is(letters, &al, k, "y") ||
                  (run_is(letters, &al, k, "i") && k > 0)))
                 w->ph[i] = 'X';
             if (!(off & EN_CV_AO_SPELLED) && w->ph[i] == 'a' && (w->st[i] == 1 || w->st[i] == 2) &&
@@ -531,9 +531,19 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n)
             if (c == 't') w->ph[i] = '?';
             continue;
         }
-        /* the flap: t or d alone between the vowel (or its r) and an unstressed nucleus */
-        if (w->syl[i] && !w->part[i] && en_is_nucleus(w->ph[i + 1]) && w->st[i + 1] == 0)
-            w->ph[i] = 'F';
+        /* the flap: t or d alone between the vowel (or its r) and an unstressed flappable nucleus
+           (reduced x/X/R, -ing / open I, or open/inflected i/o — never full vowels like -tel/-tEk/-tUrd
+           or closed full syllables like -tIlz/-ton/-tin) */
+        if (w->syl[i] && !w->part[i] && en_is_nucleus(w->ph[i + 1]) && w->st[i + 1] == 0) {
+            uint8_t v = w->ph[i + 1];
+            bool open_syl = i + 2 == w->n || w->syl[i + 2];
+            bool infl_zd = i + 3 == w->n && (w->ph[i + 2] == 'z' || w->ph[i + 2] == 'd');
+            bool flappable = (v == 'x' || v == 'X' || v == 'R') ||
+                             (v == 'I' && (open_syl || (i + 2 < w->n && w->ph[i + 2] == 'G'))) ||
+                             ((v == 'i' || v == 'o') && (open_syl || infl_zd));
+            if (flappable)
+                w->ph[i] = 'F';
+        }
     }
 }
 
