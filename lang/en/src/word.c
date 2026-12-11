@@ -629,6 +629,25 @@ static int by_ending(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
             return app_marked(w, "1I0lX0ti", false, false) ? 1 : 0;
         }
     }
+    /* Productive -ate + -or -> -ator (validate -> validator, orchestrate -> orchestrator). */
+    if (n >= 7 && memcmp(k + n - 4, "ator", 4) == 0 && n - 1 <= KEY_MAX) {
+        uint8_t at[KEY_MAX + 1];
+        size_t m = n - 4;
+        int rc;
+
+        memcpy(at, k, m);
+        memcpy(at + m, "ate", 3);
+        rc = stem_word(L, dia, at, m + 3, off, w, depth, compound_ok);
+        if (rc < 0) return rc;
+        if (rc == 1 && w->n >= 3 && w->ph[w->n - 1] == 't' &&
+            strchr("exX", w->ph[w->n - 2]) != NULL && !is_spelled_reading(L, at, m + 3, w)) {
+            if (w->ph[w->n - 2] != 'e' || w->st[w->n - 2] == 0) {
+                w->ph[w->n - 2] = 'e';
+                w->st[w->n - 2] = 2;
+            }
+            return app_marked(w, "0R", false, false) ? 1 : 0;
+        }
+    }
     for (size_t e = 0; e < sizeof endings / sizeof endings[0]; e++) {
         const ending *x = &endings[e];
         size_t ns = strlen(x->spelt), m;
