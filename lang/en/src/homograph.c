@@ -133,7 +133,7 @@ static int count_syllables(const en_wp *w)
     int ns = 0;
 
     for (int j = 0; j < w->n; j++)
-        if (en_is_nucleus(w->ph[j]))
+        if (en_is_nucleus(w->ph[j]) && !w->join[j])
             ns++;
     return ns;
 }
@@ -218,13 +218,16 @@ static void match_voice(const en_wp *r, int nr, int *voiceless, int *voiced)
                     memcmp(r[i].ph, r[j].ph, (size_t)r[i].n - 1) == 0)
                     *voiceless = i, *voiced = j;
     if (*voiceless < 0) {
-        for (int pass = 0; pass < 2 && *voiceless < 0; pass++) {
+        for (int pass = 0; pass < 3 && *voiceless < 0; pass++) {
             uint8_t pref = pass == 0 ? 'X' : 'x';
             for (int i = 0; i < nr && *voiceless < 0; i++)
                 for (int j = 0; j < nr && *voiceless < 0; j++)
                     if (r[i].n == r[j].n && r[i].n >= 4 &&
                         r[i].ph[r[i].n - 1] == 'z' && r[j].ph[r[j].n - 1] == 'z' &&
-                        r[i].ph[r[i].n - 2] == pref && r[j].ph[r[j].n - 2] == pref &&
+                        (pass < 2
+                             ? (r[i].ph[r[i].n - 2] == pref && r[j].ph[r[j].n - 2] == pref)
+                             : ((r[i].ph[r[i].n - 2] == 'X' || r[i].ph[r[i].n - 2] == 'x') &&
+                                (r[j].ph[r[j].n - 2] == 'X' || r[j].ph[r[j].n - 2] == 'x'))) &&
                         r[i].ph[r[i].n - 3] == 's' && r[j].ph[r[j].n - 3] == 'z' &&
                         memcmp(r[i].ph, r[j].ph, (size_t)r[i].n - 3) == 0)
                         *voiceless = i, *voiced = j;
@@ -242,7 +245,7 @@ static void match_stress_shift(const en_wp *r, int nr, int *syl0, int *syl_non0)
         bool later_prim = false;
 
         for (int j = 0; j < r[i].n; j++) {
-            if (!en_is_nucleus(r[i].ph[j]))
+            if (!en_is_nucleus(r[i].ph[j]) || r[i].join[j])
                 continue;
             if (n0 < 0) {
                 n0 = j;
@@ -268,7 +271,7 @@ static void match_ate(const en_wp *r, int nr, int *reduced, int *full)
         int last = -1;
 
         for (int j = 0; j < r[i].n; j++)
-            if (en_is_nucleus(r[i].ph[j]))
+            if (en_is_nucleus(r[i].ph[j]) && !r[i].join[j])
                 last = j;
         if (last < 0)
             continue;
@@ -315,16 +318,68 @@ static bool phrase_has_cue(const en_pos_word *w, uint32_t p0, uint32_t p1, uint3
                            const char *const *tbl, size_t ntbl)
 {
     for (uint32_t j = p0; j < p1; j++) {
+        size_t wn;
+
         if (j == skip)
             continue;
-        if (find_sorted(w[j].s, w[j].n, tbl, ntbl) >= 0)
+        wn = w[j].n;
+        if (wn >= 3 && w[j].s[wn - 2] == '\'' && w[j].s[wn - 1] == 's')
+            wn -= 2;
+        if (find_sorted(w[j].s, wn, tbl, ntbl) >= 0)
             return true;
     }
     return false;
 }
 
+/* Distance- and barrier-weighted collocation score inside clause [p0, p1) around `target`.
+   Weighs immediate head/modifier cues highest and attenuates cues separated by prepositions
+   (except PPs directly attached to `target`), main verbs, or another occurrence of the same word,
+   preventing same-clause collocation bleed ("A skilled sewer mends silk near the city sewer"). */
+static int colloc_score(const en_pos_word *w, const uint8_t *tags, uint32_t p0, uint32_t p1,
+                        uint32_t target, const char *const *tbl, size_t ntbl)
+{
+    int total = 0;
+
+    for (uint32_t j = p0; j < p1; j++) {
+        size_t wn;
+        uint32_t d, lo, hi;
+        int sc;
+        bool same_word = false, has_prep = false, has_verb = false;
+
+        if (j == target)
+            continue;
+        wn = w[j].n;
+        if (wn >= 3 && w[j].s[wn - 2] == '\'' && w[j].s[wn - 1] == 's')
+            wn -= 2;
+        if (find_sorted(w[j].s, wn, tbl, ntbl) < 0)
+            continue;
+        d = j > target ? j - target : target - j;
+        sc = d == 1 ? 100 : d == 2 ? 55 : d == 3 ? 30 : d == 4 ? 15 : d == 5 ? 10 : 6;
+        lo = (j < target ? j : target) + 1;
+        hi = j < target ? target : j;
+        for (uint32_t k = lo; k < hi; k++) {
+            if (w[k].n == w[target].n && memcmp(w[k].s, w[target].s, w[target].n) == 0)
+                same_word = true;
+            if (tags[k] == EN_POS_PREP && !(j > target && k == target + 1))
+                has_prep = true;
+            if (en_pos_is_main_verb(tags[k]))
+                has_verb = true;
+        }
+        if (same_word)
+            sc /= 8;
+        if (has_prep)
+            sc /= 3;
+        if (has_verb)
+            sc /= 2;
+        total += sc;
+    }
+    return total;
+}
+
 #define PHRASE_HAS(w, p0, p1, skip, tbl) \
     phrase_has_cue((w), (p0), (p1), (skip), (tbl), sizeof(tbl) / sizeof((tbl)[0]))
+#define COLLOC_SCORE(w, tags, p0, p1, target, tbl) \
+    colloc_score((w), (tags), (p0), (p1), (target), (tbl), sizeof(tbl) / sizeof((tbl)[0]))
 
 /* ---- segmental heteronym disambiguation ----------------------------------------------------- */
 
@@ -333,10 +388,10 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
 {
     /* Domain cue tables (all strictly ASCII-sorted). */
     static const char *const bass_fish[] = {
-        "black", "catch", "catching", "caught", "dinner", "eat", "eating", "fillet",
-        "fish", "fishing", "freshwater", "fried", "grilled", "hook", "hooked", "lake",
-        "largemouth", "ocean", "pond", "reel", "river", "roasted", "salmon", "sea",
-        "smallmouth", "stream", "striped", "trout"
+        "angler", "black", "catch", "catching", "caught", "dinner", "eat", "eating", "fillet",
+        "fish", "fisherman", "fishing", "freshwater", "fried", "frying", "grilled", "hook",
+        "hooked", "lake", "largemouth", "ocean", "pond", "reel", "river", "roasted", "salmon",
+        "sea", "smallmouth", "stream", "striped", "trout"
     };
     static const char *const bass_music[] = {
         "acoustic", "amp", "amplifier", "audio", "band", "baritone", "beat", "boost",
@@ -355,7 +410,8 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
         "kept", "leash", "lose", "lost", "margin", "narrow", "paragraph", "part",
         "point", "points", "police", "position", "project", "promising", "puppy",
         "race", "regain", "role", "sales", "score", "singer", "singers", "slim",
-        "story", "take", "taken", "taking", "team", "tech", "time", "vocalist", "vocals"
+        "story", "take", "taken", "taking", "team", "tech", "time", "took", "vocalist",
+        "vocals"
     };
     static const char *const lead_metal[] = {
         "acid", "alloy", "alloys", "apron", "aprons", "arsenic", "ballast", "balloon",
@@ -366,9 +422,9 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
         "glaze", "heavy", "ingot", "ingots", "iron", "leach", "leaching", "level",
         "levels", "lined", "lining", "mercury", "metal", "metallic", "metals", "mine",
         "mining", "molten", "ore", "ores", "oxide", "paint", "painted", "paints",
-        "pencil", "pencils", "pewter", "pipe", "pipes", "piping", "plate", "plates",
-        "plumbing", "poison", "poisoned", "poisoning", "pure", "radiation", "roof",
-        "roofing", "scrap", "sheet", "sheeting", "shield", "shielded", "shielding",
+        "pencil", "pencils", "petrol", "pewter", "pipe", "pipes", "piping", "plate",
+        "plates", "plumbing", "poison", "poisoned", "poisoning", "pure", "radiation",
+        "roof", "roofing", "scrap", "sheet", "sheeting", "shield", "shielded", "shielding",
         "shot", "sinker", "sinkers", "smelt", "smelting", "soil", "solder", "solid",
         "stained", "steel", "strip", "tank", "tin", "toxic", "trace", "traces",
         "weight", "weighted", "weights", "wire", "zinc"
@@ -398,12 +454,12 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
         "bag", "banner", "bill", "book", "cable", "canvas", "carpet", "cartilage",
         "check", "cloth", "coat", "contract", "cover", "cuff", "curtain", "document",
         "dress", "envelope", "fabric", "flag", "foil", "hem", "hole", "hose", "jacket",
-        "jeans", "leather", "letter", "ligament", "map", "mend", "meniscus", "mesh",
-        "muscle", "net", "note", "page", "painting", "pants", "paper", "patch", "photo",
-        "pipe", "plastic", "pocket", "poster", "receipt", "rip", "roof", "rotator",
-        "rug", "sail", "screen", "seam", "sew", "sheet", "shirt", "sleeve", "stitch",
-        "tape", "tendon", "tent", "ticket", "tire", "tissue", "vinyl", "wall",
-        "wallpaper", "wear", "wrap", "zipper"
+        "jeans", "leather", "letter", "ligament", "map", "mend", "mended", "mends",
+        "meniscus", "mesh", "muscle", "net", "note", "page", "painting", "pants", "paper",
+        "patch", "photo", "pipe", "plastic", "pocket", "poster", "receipt", "rip", "roof",
+        "rotator", "rug", "sail", "screen", "seam", "sew", "sheet", "shirt", "sleeve",
+        "stitch", "tape", "tendon", "tent", "ticket", "tire", "tissue", "tyre", "vinyl",
+        "wall", "wallpaper", "wear", "wrap", "zipper"
     };
     static const char *const tear_eye[] = {
         "cheek", "cheeks", "cried", "cry", "crying", "drop", "drops", "duct", "eye",
@@ -429,6 +485,15 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
         "pattern", "quilt", "quilts", "seam", "seamstress", "sew", "sewing", "shirt",
         "silk", "skilled", "stitch", "stitching", "tailor", "textile", "thread", "wool",
         "yarn"
+    };
+    static const char *const sewer_drain[] = {
+        "backed", "backup", "below", "beneath", "blocked", "city", "clogged", "culvert",
+        "down", "drain", "drainage", "drains", "flood", "flooded", "flooding", "foul",
+        "gas", "grate", "gutter", "into", "line", "lines", "main", "manhole", "methane",
+        "municipal", "odor", "odour", "open", "overflow", "overflowed", "pipe", "pipes",
+        "rain", "rat", "rats", "raw", "sanitary", "sewage", "smell", "smelled", "stench",
+        "stink", "storm", "street", "system", "treatment", "tunnel", "under", "underground",
+        "waste", "water"
     };
     static const char *const axes_math[] = {
         "cartesian", "chart", "coordinate", "coordinates", "earth", "graph", "horizontal",
@@ -526,59 +591,77 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
             return find_ph_reading(r, nr, 'o');
         return find_ph_reading(r, nr, 'W');
 
-    case SEG_TEAR:
+    case SEG_TEAR: {
+        int eye, rip;
         if (en_pos_is_main_verb(tag))
             return find_ph_reading(r, nr, 'E');
-        if (!PHRASE_HAS(w, p0, p1, target, tear_eye)) {
-            if (PHRASE_HAS(w, p0, p1, target, tear_rip))
-                return find_ph_reading(r, nr, 'E');
-            /* "tear in <NP>" (where NP is not eye/eyes) is a rip/damage. */
-            if (has_next && is(nk, nn, "in"))
-                return find_ph_reading(r, nr, 'E');
-        }
+        eye = COLLOC_SCORE(w, tags, p0, p1, target, tear_eye);
+        rip = COLLOC_SCORE(w, tags, p0, p1, target, tear_rip);
+        /* "tear in <NP>" (where NP is not eye/eyes) is a rip/damage. */
+        if (has_next && is(nk, nn, "in"))
+            rip += 20;
+        if (rip > eye && rip >= 12)
+            return find_ph_reading(r, nr, 'E');
         return find_ph_reading(r, nr, 'I');
+    }
 
-    case SEG_BOW:
+    case SEG_BOW: {
+        int rib, naut, gest = 0;
         if (is_bowed) {
             static const char *const bowed_o[] = {
                 "arch", "cello", "fiddle", "leg", "legs", "string", "strings", "violin", "window"
             };
-            if (PHRASE_HAS(w, p0, p1, target, bowed_o))
+            if (COLLOC_SCORE(w, tags, p0, p1, target, bowed_o) >= 12)
                 return find_ph_reading(r, nr, 'o');
             return find_ph_reading(r, nr, 'W');
         }
         if (en_pos_is_main_verb(tag))
             return find_ph_reading(r, nr, 'W');
-        if (PHRASE_HAS(w, p0, p1, target, bow_ribbon_music))
-            return find_ph_reading(r, nr, 'o');
-        if (PHRASE_HAS(w, p0, p1, target, bow_nautical))
-            return find_ph_reading(r, nr, 'W');
+        rib = COLLOC_SCORE(w, tags, p0, p1, target, bow_ribbon_music);
+        naut = COLLOC_SCORE(w, tags, p0, p1, target, bow_nautical);
         if (has_prev && IN_TBL(pk, np, bow_gesture_adj))
+            gest += 100;
+        for (uint32_t j = target; j > (target > p0 + 4 ? target - 4 : p0); j--) {
+            uint32_t idx = j - 1;
+            if (w[idx].n == w[target].n && memcmp(w[idx].s, w[target].s, w[target].n) == 0)
+                break;
+            if (IN_TBL(w[idx].s, w[idx].n, bow_gesture_verb) && !(has_next && is(nk, nn, "tie"))) {
+                gest += 60;
+                break;
+            }
+        }
+        if ((naut > rib && naut >= 12) || (gest > rib && gest >= 12))
             return find_ph_reading(r, nr, 'W');
-        for (uint32_t j = target > p0 + 4 ? target - 4 : p0; j < target; j++)
-            if (IN_TBL(w[j].s, w[j].n, bow_gesture_verb) && !(has_next && is(nk, nn, "tie")))
-                return find_ph_reading(r, nr, 'W');
         return find_ph_reading(r, nr, 'o');
+    }
 
-    case SEG_LEAD:
+    case SEG_LEAD: {
+        int metal, role;
         if (is_pl || en_pos_is_main_verb(tag))
             return find_ph_reading(r, nr, 'i');
         if (has_next && IN_TBL(nk, nn, lead_role))
             return find_ph_reading(r, nr, 'i');
-        if (PHRASE_HAS(w, p0, p1, target, lead_metal))
+        metal = COLLOC_SCORE(w, tags, p0, p1, target, lead_metal);
+        role = COLLOC_SCORE(w, tags, p0, p1, target, lead_role);
+        if (metal > role && metal >= 12)
             return find_ph_reading(r, nr, 'E');
-        if (PHRASE_HAS(w, p0, p1, target, lead_role))
+        if (role > 0)
             return find_ph_reading(r, nr, 'i');
         if (has_prev && (is(pk, np, "of") || is(pk, np, "from") || is(pk, np, "with")) && !has_next)
             return find_ph_reading(r, nr, 'E');
         return find_ph_reading(r, nr, 'i');
+    }
 
-    case SEG_BASS:
+    case SEG_BASS: {
+        int music, fish;
         if ((has_prev && IN_TBL(pk, np, bass_fish)) || (has_next && IN_TBL(nk, nn, bass_fish)))
             return find_ph_reading(r, nr, 'A');
-        if (PHRASE_HAS(w, p0, p1, target, bass_music))
+        music = COLLOC_SCORE(w, tags, p0, p1, target, bass_music);
+        fish = COLLOC_SCORE(w, tags, p0, p1, target, bass_fish);
+        if (music > fish && music >= 12)
             return find_ph_reading(r, nr, 'e');
         return find_ph_reading(r, nr, 'A');
+    }
 
     case SEG_ROW:
         if (en_pos_is_main_verb(tag))
@@ -587,17 +670,26 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
             return find_ph_reading(r, nr, 'o');
         if (has_prev && IN_TBL(pk, np, row_bad))
             return find_ph_reading(r, nr, 'W');
-        for (uint32_t j = target > p0 + 3 ? target - 3 : p0; j < target; j++)
-            if (IN_TBL(w[j].s, w[j].n, row_verbs) && target >= p0 + 2 &&
+        for (uint32_t j = target; j > (target > p0 + 3 ? target - 3 : p0); j--) {
+            uint32_t idx = j - 1;
+            if (w[idx].n == w[target].n && memcmp(w[idx].s, w[target].s, w[target].n) == 0)
+                break;
+            if (IN_TBL(w[idx].s, w[idx].n, row_verbs) && target >= p0 + 2 &&
                 (is(w[target - 1].s, w[target - 1].n, "a") ||
                  (target >= p0 + 3 && is(w[target - 2].s, w[target - 2].n, "a"))))
                 return find_ph_reading(r, nr, 'W');
+        }
         return find_ph_reading(r, nr, 'o');
 
-    case SEG_SEWER:
-        if (PHRASE_HAS(w, p0, p1, target, sewer_tailor))
+    case SEG_SEWER: {
+        int tailor = COLLOC_SCORE(w, tags, p0, p1, target, sewer_tailor);
+        int drain = COLLOC_SCORE(w, tags, p0, p1, target, sewer_drain);
+        int p;
+        if (tailor > drain && tailor >= 12)
             return find_ph_reading(r, nr, 'o');
-        return find_ph_reading(r, nr, 'u');
+        p = find_ph_reading(r, nr, 'u');
+        return p >= 0 ? p : find_ph_reading(r, nr, 'U');
+    }
 
     case SEG_AXES:
         if (PHRASE_HAS(w, p0, p1, target, axes_math))
@@ -666,8 +758,10 @@ static int pick_segmental(int id, bool is_pl, bool is_bowed, const en_pos_word *
     }
 
     case SEG_SLOUGH:
-        if (!en_pos_is_main_verb(tag) && PHRASE_HAS(w, p0, p1, target, slough_marsh))
-            return find_ph_reading(r, nr, 'W');
+        if (!en_pos_is_main_verb(tag) && PHRASE_HAS(w, p0, p1, target, slough_marsh)) {
+            int p = find_ph_reading(r, nr, 'W');
+            return p >= 0 ? p : find_ph_reading(r, nr, 'u');
+        }
         return find_ph_reading(r, nr, 'H');
 
     case SEG_SUPPLY:
