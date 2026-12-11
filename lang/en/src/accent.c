@@ -219,7 +219,22 @@ static bool np_start(const en_pw *prep, const en_pw *nx)
            c == EN_C_LIGHT || c == EN_C_THERE;
 }
 
-/* True if a clause-internal verb follows `nx` within `[from .. end)` (for `do` / `that`). */
+static bool is_irreg_past(const en_pw *w)
+{
+    static const char *const irreg_past[] = {
+        "ate", "began", "blew", "bought", "broke", "brought", "built", "caught",
+        "chose", "drank", "drove", "fell", "flew", "forgot", "fought", "found", "froze",
+        "hid", "knew", "laid", "led", "left", "lost", "meant", "met", "paid",
+        "ran", "rode", "rose", "sang", "sank", "sat", "saw", "sent", "shook",
+        "slept", "sold", "sought", "spent", "spoke", "stole", "stood", "swam",
+        "swept", "taught", "thought", "threw", "understood", "won", "wore", "wrote",
+        NULL
+    };
+
+    return in_list(w, irreg_past);
+}
+
+/* True if a clause-internal verb follows `nx` within `[from .. end)` (for `do`). */
 static bool has_verb_after(const en_pw *w, uint32_t from, uint32_t end, bool allow_like)
 {
     for (uint32_t j = from; j < end; j++) {
@@ -233,6 +248,39 @@ static bool has_verb_after(const en_pw *w, uint32_t from, uint32_t end, bool all
             return true;
         if (c == EN_C_CONTENT && !(w[j].attr & EN_A_STEP) && !w[j].cap &&
             (allow_like || ends_in(&w[j], "ed") || (ends_in(&w[j], "s") && !ends_in(&w[j], "ss"))))
+            return true;
+    }
+    return false;
+}
+
+/* True if a finite verb of a complement clause follows `that + nx` within `[from .. end)`.
+   Unlike `has_verb_after`, this does not treat bare singular nouns ("open that text file"),
+   infinitives ("click that button to check your email"), or prepositional noun objects
+   ("he fixed that bug in minutes") as finite verbs. */
+static bool that_has_finite_verb(const en_pw *w, uint32_t from, uint32_t end, bool pl_subj)
+{
+    bool in_pp = false;
+
+    for (uint32_t j = from; j < end; j++) {
+        int c = w[j].cls;
+
+        if (c == EN_C_WH || c == EN_C_SUB || c == EN_C_THAT || c == EN_C_COORD)
+            break;
+        if (is_aux_op(c))
+            return true;
+        if (!in_pp && pl_subj && eq(&w[j], "like"))
+            return true;
+        if (c == EN_C_PREP || c == EN_C_PREP_LONG) {
+            in_pp = true;
+            continue;
+        }
+        if (in_pp)
+            continue;
+        if (c == EN_C_VERB || c == EN_C_LIGHT)
+            return true;
+        if (c == EN_C_CONTENT && !(w[j].attr & EN_A_STEP) && !w[j].cap &&
+            (pl_subj || ends_in(&w[j], "ed") ||
+             (ends_in(&w[j], "s") && !ends_in(&w[j], "ss")) || is_irreg_past(&w[j])))
             return true;
     }
     return false;
@@ -367,22 +415,14 @@ static void settle(en_pw *w, uint32_t w0, uint32_t n)
             if (!dem && be_nx && !ant)
                 dem = true;
             if (!dem && (nx->cls == EN_C_CONTENT || nx->cls == EN_C_LIGHT) && !nx->cap) {
-                static const char *const irreg_past[] = {
-                    "ate", "began", "blew", "bought", "broke", "brought", "built", "caught",
-                    "chose", "drank", "drove", "flew", "forgot", "fought", "found", "froze",
-                    "hid", "knew", "laid", "led", "left", "lost", "meant", "met", "paid",
-                    "ran", "rode", "rose", "sang", "sank", "sat", "saw", "sent", "shook",
-                    "slept", "sold", "sought", "spent", "spoke", "stole", "stood", "swam",
-                    "swept", "taught", "thought", "threw", "understood", "won", "wore", "wrote",
-                    NULL
-                };
                 bool clause_op = pv->cls == EN_C_MODAL || pv->cls == EN_C_HAVE ||
                                  pv->cls == EN_C_BE_SG || pv->cls == EN_C_BE ||
                                  pv->cls == EN_C_BE_NEG || pv->cls == EN_C_NEG;
-                bool has_v = has_verb_after(w, w0 + k + 2, w0 + n, true);
+                bool has_v = that_has_finite_verb(w, w0 + k + 2, w0 + n,
+                                                  is_plural_noun_word(nx));
                 bool nx_verb = nx->cls == EN_C_LIGHT || ends_in(nx, "ed") ||
                                (ends_in(nx, "s") && !ends_in(nx, "ss")) ||
-                               in_list(nx, irreg_past);
+                               is_irreg_past(nx);
                 bool pl_ant = pv->cls == EN_C_CONTENT && is_plural_noun_word(pv) &&
                               !(k >= 2 && w[w0 + k - 2].cls == EN_C_CONTENT &&
                                 !is_plural_noun_word(&w[w0 + k - 2]));
