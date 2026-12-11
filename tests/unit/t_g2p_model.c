@@ -954,11 +954,169 @@ static void part_extreme_overflow(void)
     }
 }
 
-/* Verify word.c skips legacy vowel_before_r/give_nucleus on V3 G2P packs (enus) while keeping
-   V1/V2 rule behavior intact on engb. */
+/* Verify British RP V3 chunks: centring diphthongs (1Ix/1Ex/y1Ux -> join=1, no offglide stress
+   digit), split hiatus (1Y.+0x -> join=0, part=0), trailing '.' safety before consonants, and
+   RP LOT (@) + syllabic lateral (L) through clarus_lt_exec -> en_wp_parse -> en_wp_rules(EN_GB). */
+static void part_gb_centring_and_vowels(void)
+{
+    enum { GB_NC = 12 };
+    int8_t   zmat[3 * TOY_H * TOY_DIN];
+    int16_t  smat[3 * TOY_H > CLARUS_LT_V3_VOCAB_CH ? 3 * TOY_H : CLARUS_LT_V3_VOCAB_CH];
+    int16_t  zvec[3 * TOY_H];
+    int16_t  bout[GB_NC];
+    int8_t   wout[GB_NC * TOY_DH];
+    int16_t  wout_s[GB_NC];
+    int8_t   trans[(GB_NC + 1) * GB_NC];
+    int16_t  trans_s[GB_NC + 1];
+    strbuf   sb;
+    uint8_t *sec;
+    size_t   sz = 0;
+    clarus_lt_view v;
+
+    memset(zmat, 0, sizeof zmat);
+    memset(zvec, 0, sizeof zvec);
+    memset(wout, 0, sizeof wout);
+    memset(trans, 0, sizeof trans);
+    for (unsigned i = 0; i < CLARUS_COUNT(smat); i++) smat[i] = 100;
+    for (unsigned i = 0; i < GB_NC; i++) wout_s[i] = 100;
+    for (unsigned i = 0; i <= GB_NC; i++) trans_s[i] = 400;
+
+    /* Chunks: 0=_, 1=n, 2=k, 3=s, 4=t, 5=1Ix, 6=1Ex, 7=y1Ux, 8=1Y., 9=0x, 10=1@, 11=0L */
+    bout[0]  = -4000;
+    bout[1]  =  2000;
+    bout[2]  =  2000;
+    bout[3]  =  2000;
+    bout[4]  =  2000;
+    bout[5]  =  2000;
+    bout[6]  =  2000;
+    bout[7]  =  2000;
+    bout[8]  =  2000;
+    bout[9]  =  2000;
+    bout[10] =  2000;
+    bout[11] =  2000;
+
+    sb_init(&sb);
+    sb_puts(&sb,
+            "#: clarus-data 1\n"
+            "#: kind lts\n"
+            "g2p\t1\t12\t2\t4\t4\n"
+            "chunk\t0\t_\t0\n"
+            "chunk\t1\tn\t0\n"
+            "chunk\t2\tk\t0\n"
+            "chunk\t3\ts\t0\n"
+            "chunk\t4\tt\t0\n"
+            "chunk\t5\t1Ix\t1\n"
+            "chunk\t6\t1Ex\t1\n"
+            "chunk\t7\ty1Ux\t1\n"
+            "chunk\t8\t1Y.\t1\n"
+            "chunk\t9\t0x\t0\n"
+            "chunk\t10\t1@\t1\n"
+            "chunk\t11\t0L\t0\n");
+    for (unsigned ch = 0; ch < 26u; ch++) {
+        char        line[48];
+        char        c = (char)('a' + ch);
+        const char *lst;
+
+        if (c == 'n')      lst = "1,0";
+        else if (c == 'k') lst = "2,0";
+        else if (c == 's') lst = "3,0";
+        else if (c == 't') lst = "4,0";
+        else if (c == 'e') lst = "5,0";
+        else if (c == 'a') lst = "6,9,0";
+        else if (c == 'u') lst = "7,0";
+        else if (c == 'i') lst = "8,0";
+        else if (c == 'o') lst = "10,0";
+        else if (c == 'l') lst = "11,0";
+        else               lst = "0";
+        snprintf(line, sizeof line, "lmap\t%c\t%s\n", c, lst);
+        sb_puts(&sb, line);
+    }
+    append_mat(&sb, "emb",   CLARUS_LT_V3_VOCAB_CH, TOY_DE,  zmat, smat);
+    append_mat(&sb, "wx1f",  3 * TOY_H,             TOY_DIN, zmat, smat);
+    append_mat(&sb, "wh1f",  3 * TOY_H,             TOY_H,   zmat, smat);
+    append_mat(&sb, "wx1b",  3 * TOY_H,             TOY_DIN, zmat, smat);
+    append_mat(&sb, "wh1b",  3 * TOY_H,             TOY_H,   zmat, smat);
+    append_mat(&sb, "wx2f",  3 * TOY_H,             TOY_DH,  zmat, smat);
+    append_mat(&sb, "wh2f",  3 * TOY_H,             TOY_H,   zmat, smat);
+    append_mat(&sb, "wx2b",  3 * TOY_H,             TOY_DH,  zmat, smat);
+    append_mat(&sb, "wh2b",  3 * TOY_H,             TOY_H,   zmat, smat);
+    append_mat(&sb, "wout",  GB_NC,                 TOY_DH,  wout, wout_s);
+    append_mat(&sb, "trans", GB_NC + 1,             GB_NC,   trans, trans_s);
+    append_vec(&sb, "b1f",   3 * TOY_H, zvec);
+    append_vec(&sb, "b1b",   3 * TOY_H, zvec);
+    append_vec(&sb, "b2f",   3 * TOY_H, zvec);
+    append_vec(&sb, "b2b",   3 * TOY_H, zvec);
+    append_vec(&sb, "bout",  GB_NC,     bout);
+
+    sec = compile_v3(sb.s, false, &sz);
+    sb_free(&sb);
+    CHECK(sec != NULL);
+    if (sec == NULL) return;
+    CHECK_EQ(clarus_lt_open(&v, sec, sz), 0);
+    CHECK_EQ(clarus_lt_validate(&v), 0);
+
+    {
+        static const struct {
+            const char *word;
+            const char *raw;
+            const char *gb_out;
+            int         check_idx;
+            uint8_t     want_join;
+            uint8_t     want_part;
+        } cases[] = {
+            /* Centring diphthongs Ix/Ex/yUx: offglide 'x' sets join=1 -> single syllable. */
+            { "ner",  "n1Ix",    ".1nIx",    2, 1, 0 },
+            { "sar",  "s1Ex",    ".1sEx",    2, 1, 0 },
+            { "kur",  "ky1Ux",   ".1kyUx",   3, 1, 0 },
+            /* Split hiatus 1Y. + 0x: '.' prevents join without setting part -> two syllables. */
+            { "siat", "s1Y.0xt", ".1sY.0xt", 2, 0, 0 },
+            /* Trailing '.' before consonant never sets part -> normal single syllable. */
+            { "sit",  "s1Y.t",   ".1sYt",    2, 0, 0 },
+            /* RP LOT '@' and syllabic lateral 'L' without US flapping. */
+            { "kotl", "k1@t0L",  ".1k@.0tL", 3, 0, 0 }
+        };
+        clarus_buf out = CLARUS_BUF_INIT;
+
+        for (size_t i = 0; i < CLARUS_COUNT(cases); i++) {
+            en_wp w;
+
+            CHECK_EQ(run_word(&v, 0, cases[i].word, 0), 0);
+            CHECK_STR((const char *)g_cap.out, cases[i].raw);
+            CHECK_EQ(en_wp_parse(&w, g_cap.out, g_cap.n), 0);
+            CHECK(cases[i].check_idx < w.n);
+            CHECK_EQ(w.join[cases[i].check_idx], cases[i].want_join);
+            CHECK_EQ(w.part[cases[i].check_idx], cases[i].want_part);
+            en_wp_stress(&w);
+            en_wp_rules(&w, EN_GB, (const uint8_t *)cases[i].word, strlen(cases[i].word), 0);
+            out.len = 0;
+            CHECK_EQ(en_wp_print(&w, &out), 0);
+            CHECK_EQ(clarus_buf_putc(&out, 0), 0);
+            CHECK_STR((const char *)out.p, cases[i].gb_out);
+        }
+        /* Contrast joined "n1Ix" (join=1 -> .1nIx) against split "n1I.0x" (join=0 -> .1nI.0x). */
+        {
+            en_wp w;
+            CHECK_EQ(en_wp_parse(&w, (const uint8_t *)"n1I.0x", 6), 0);
+            CHECK_EQ(w.n, 3);
+            CHECK_EQ(w.st[1], 1u);
+            CHECK_EQ(w.st[2], 0u);
+            CHECK_EQ(w.join[2], 0u);
+            en_wp_syllabify(&w, EN_CV_GB_OFF);
+            out.len = 0;
+            CHECK_EQ(en_wp_print(&w, &out), 0);
+            CHECK_EQ(clarus_buf_putc(&out, 0), 0);
+            CHECK_STR((const char *)out.p, ".1nI.0x");
+        }
+        clarus_buf_free(&out);
+    }
+    free(sec);
+}
+
+/* Verify word.c skips legacy vowel_before_r/give_nucleus on V3 G2P packs (enus & engb) while
+   keeping V1/V2 rule behavior intact on non-V3 languages (e.g. dede / frfr). */
 static void part_en_g2p_word_hook(void)
 {
-    static const struct { const char *word; const char *want; } vrv_cases[] = {
+    static const struct { const char *word; const char *want; } us_cases[] = {
         { "siren",  ".1sYr.0Xn"    },
         { "pirate", ".1pYr.0Xt"    },
         { "virus",  ".1vYr.0xs"    },
@@ -966,12 +1124,38 @@ static void part_en_g2p_word_hook(void)
         { "garage", ".0gx.1raZ"    },
         { "mirage", ".0mx.1raZ"    }
     };
-    const clarus_lang *us = NULL, *gb = NULL;
+    static const struct { const char *word; const char *want; } gb_cases[] = {
+        /* Authentic RP centring diphthongs, split hiatus, non-rhotic codas, LOT '@', syllabic 'L' */
+        { "near",     ".1nIx"              },
+        { "square",   ".1skwEx"            },
+        { "cure",     ".1kyUx"             },
+        { "curious",  ".1kyUx.0ri.0xs"     },
+        { "science",  ".1sY.0xns"          },
+        { "quiet",    ".1kwY.0xt"          },
+        { "power",    ".1pW.0x"            },
+        { "water",    ".1wc.0tx"           },
+        { "bird",     ".1bRd"              },
+        { "hospital", ".1h@.0spX.0tL"      },
+        { "bottle",   ".1b@.0tL"           },
+        /* British RP OOV G2P + word-level stress */
+        { "diorama",  ".2dY.0x.1ra.0mx"    },
+        { "privet",   ".1prI.0vXt"         },
+        { "frowsy",   ".1frW.0zi"          },
+        { "cerulean", ".0sx.1ru.0li.0xn"   },
+        { "jezebel",  ".1JE.0zx.2bEl"      },
+        { "plokle",   ".1plo.0kL"          },
+        { "plotle",   ".1plo.0tL"          },
+        { "kneazle",  ".1ni.0zL"           },
+        { "frabjous", ".1frAb.0Jxs"        },
+        { "aragorn",  ".1A.0rx.2gcn"       }
+    };
+    const clarus_lang *us = NULL, *gb = NULL, *v12 = NULL;
 
     for (int i = 0; i < clarus_lang_count(); i++) {
         const clarus_lang *L = clarus_lang_at(i);
         if (strcmp(L->tag, "enus") == 0) us = L;
         if (strcmp(L->tag, "engb") == 0) gb = L;
+        if (v12 == NULL && (strcmp(L->tag, "dede") == 0 || strcmp(L->tag, "frfr") == 0)) v12 = L;
     }
     if (us != NULL) {
         clarus_langdata d;
@@ -979,20 +1163,44 @@ static void part_en_g2p_word_hook(void)
 
         CHECK_EQ(clarus_langdata_open(&d, us->pack, *us->pack_size, NULL, NULL), 0);
         CHECK(clarus_lts_is_g2p(&d));
-        for (size_t i = 0; i < sizeof vrv_cases / sizeof vrv_cases[0]; i++) {
+        for (size_t i = 0; i < sizeof us_cases / sizeof us_cases[0]; i++) {
             int src = 0;
             b.len = 0;
-            CHECK_EQ(en_word_pron(&d, EN_US, (const uint8_t *)vrv_cases[i].word,
-                                  strlen(vrv_cases[i].word), 0, EN_WM_NO_LEXICON, &b, &src), 0);
+            CHECK_EQ(en_word_pron(&d, EN_US, (const uint8_t *)us_cases[i].word,
+                                  strlen(us_cases[i].word), 0, EN_WM_NO_LEXICON, &b, &src), 0);
             CHECK_EQ(clarus_buf_putc(&b, 0), 0);
             CHECK_EQ(src, EN_WS_RULES);
-            CHECK_STR((const char *)b.p, vrv_cases[i].want);
+            CHECK_STR((const char *)b.p, us_cases[i].want);
         }
         clarus_buf_free(&b);
     }
     if (gb != NULL) {
         clarus_langdata d;
+        clarus_buf b = CLARUS_BUF_INIT;
+
         CHECK_EQ(clarus_langdata_open(&d, gb->pack, *gb->pack_size, NULL, NULL), 0);
+        CHECK(clarus_lts_is_g2p(&d));
+        for (size_t i = 0; i < sizeof gb_cases / sizeof gb_cases[0]; i++) {
+            int src = 0;
+            b.len = 0;
+            CHECK_EQ(en_word_pron(&d, EN_GB, (const uint8_t *)gb_cases[i].word,
+                                  strlen(gb_cases[i].word), 0, EN_WM_NO_LEXICON, &b, &src), 0);
+            CHECK_EQ(clarus_buf_putc(&b, 0), 0);
+            CHECK_EQ(src, EN_WS_RULES);
+            CHECK_STR((const char *)b.p, gb_cases[i].want);
+        }
+        /* Vowel-less token still triggers letter-by-letter spelling in EN_GB. */
+        {
+            int src = 0;
+            b.len = 0;
+            CHECK_EQ(en_word_pron(&d, EN_GB, (const uint8_t *)"zdr", 3, 0, EN_WM_NO_LEXICON, &b, &src), 0);
+            CHECK_EQ(src, EN_WS_LETTERS);
+        }
+        clarus_buf_free(&b);
+    }
+    if (v12 != NULL) {
+        clarus_langdata d;
+        CHECK_EQ(clarus_langdata_open(&d, v12->pack, *v12->pack_size, NULL, NULL), 0);
         CHECK(!clarus_lts_is_g2p(&d));
     }
 }
@@ -1004,6 +1212,7 @@ int main(void)
     part_compiler_refusals();
     part_budget_and_fuzz();
     part_extreme_overflow();
+    part_gb_centring_and_vowels();
     part_en_g2p_word_hook();
     return clarus_test_end();
 }
