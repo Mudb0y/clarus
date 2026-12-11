@@ -19,6 +19,7 @@ static void usage(FILE *f)
           "  -P N      pitch fluctuation\n"
           "  -V N      volume\n"
           "  -R N      sample rate: 0 to 6, or hertz\n"
+          "  -C N      consonant clarity: 0 normal, 1 crisp consonants, 2 full clarity\n"
           "  -A        obey annotations in the text\n"
           "  -r        speed, pitch and volume in real-world units\n"
           "  -L ID     language (tag or number); -L list lists the languages\n"

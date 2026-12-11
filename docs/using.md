@@ -37,6 +37,7 @@ Text is taken from positional arguments, otherwise from `-f FILE`, otherwise fro
 | `-P N` | Pitch fluctuation (`0..100`) |
 | `-V N` | Volume (`0..100`, or `1..65535` with `-r`) |
 | `-R N` | Sample rate: code `0` to `6`, or rate in Hz |
+| `-C N` | Consonant clarity (`eciClarity`): `0` normal (default), `1` crisp consonants (no `?N` glottalization, cross-word flapping, or weak `/h/`-drop), `2` full clarity (also disables word-internal flapping for fast speech) |
 | `-A` | Obey backquote annotations in the text |
 | `-r` | Interpret speed, pitch, and volume in real-world units |
 | `-L ID` | Language by tag (e.g. `enus`, `engb`) or dialect ID; `-L list` lists available languages |

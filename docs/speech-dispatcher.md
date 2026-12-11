@@ -67,6 +67,7 @@ Optional, one `Key Value` setting per line, `#` for comments. Unknown keys are i
 | `SampleRate N` | Output sample rate code `0`..`6` or Hz (`eciSampleRate`); defaults to engine default (`11025` Hz) |
 | `SpeedMax N` | Engine speed (`50`..`250`, default `200`) corresponding to server rate `+100` |
 | `Wideband 1` | Requests `eciWideband` (note: wideband synthesis is currently unimplemented in `libeci`) |
+| `Clarity N` | Consonant clarity (`eciClarity`, `0`..`2`): `0` normal (default), `1` disables US `?N` glottalization, cross-word flapping, and weak `/h/`-drop, `2` also disables word-internal flapping (useful at very high speaking speeds) |
 
 ## Limitations
 

@@ -741,6 +741,27 @@ static void t_speedmax_floor(void)
     quit_session(&m);
 }
 
+static void t_clarity_config(void)
+{
+    mod m;
+    outcome o;
+    char conf[600];
+    FILE *f;
+    const char *args[] = { "-A", "-C", "1", "It is important to look at him." };
+    g_name = "Clarity config";
+    snprintf(conf, sizeof conf, "%s/clarity.conf", g_work);
+    f = fopen(conf, "w");
+    if (f == NULL) { FAIL("cannot write %s", conf); return; }
+    fputs("Clarity 1\n", f);
+    fclose(f);
+    if (!open_session(&m, conf)) { mod_end(&m); return; }
+    if (!send_message(&m, "SPEAK", "<speak>It is important to look at him.</speak>")) { mod_end(&m); return; }
+    o = run_message(&m, 20000);
+    if (!o.ended) FAIL("Clarity 1: no END (began %d stopped %d)", o.began, o.stopped);
+    else same_as_clarus(&m, 4, args, "Clarity 1 config");
+    quit_session(&m);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 4) { fprintf(stderr, "usage: driver MODULE CLARUS WORKDIR\n"); return 2; }
@@ -760,6 +781,7 @@ int main(int argc, char **argv)
     t_config();
     t_unicode_and_keys();
     t_speedmax_floor();
+    t_clarity_config();
     if (g_fail) { fprintf(stderr, "%d checks failed\n", g_fail); return 1; }
     printf("the Speech Dispatcher module speaks as clarus does, and stops, pauses and reports marks\n");
     return 0;

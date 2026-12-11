@@ -86,7 +86,7 @@ static struct {
     SPDVoice **voices;
     char **voice_names;     /* the slugs the list was made with, owned here */
     /* configuration file */
-    int cfg_rate, cfg_speed_max, cfg_wideband;
+    int cfg_rate, cfg_speed_max, cfg_wideband, cfg_clarity;
     /* what the server last set */
     int rate, pitch, range, volume;
     int punct, spelling, caps;      /* 0 none, then 1 some, 2 most, 3 all; spelling 0/1; caps 0 none, 1 spell */
@@ -914,6 +914,7 @@ int module_config(const char *configfile)
         parse_setting(l, "SampleRate", &S.cfg_rate);
         parse_setting(l, "SpeedMax", &S.cfg_speed_max);
         parse_setting(l, "Wideband", &S.cfg_wideband);
+        parse_setting(l, "Clarity", &S.cfg_clarity);
     }
     fclose(f);
     if (S.cfg_speed_max < 50 || S.cfg_speed_max > 250)
@@ -949,6 +950,8 @@ int module_init(char **msg)
         fprintf(stderr, "sd_clarus: the engine refused the sample rate %d\n", S.cfg_rate);
     if (S.cfg_wideband && eciSetParam(S.h, eciWideband, 1) < 0)
         fprintf(stderr, "sd_clarus: this engine has no wideband\n");
+    if (S.cfg_clarity > 0 && eciSetParam(S.h, eciClarity, S.cfg_clarity) < 0)
+        fprintf(stderr, "sd_clarus: the engine refused clarity %d\n", S.cfg_clarity);
     {
         static const int hz[7] = { 8000, 11025, 22050, 16000, 32000, 44100, 48000 };
         int p = eciGetParam(S.h, eciSampleRate);

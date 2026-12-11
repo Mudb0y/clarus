@@ -431,6 +431,7 @@ typedef struct {
     unsigned lang; int have_lang;
     int annot, real;
     int rate;                               /* -1: not given */
+    int clarity;                            /* -1: not given, else 0..2 */
     int voice;                              /* 0: not given, else 1 to 8 */
     int vp[eciNumVoiceParams];              /* -1: not given */
 } clarus_settings;
@@ -439,6 +440,7 @@ static inline void clarus_settings_init(clarus_settings *st)
 {
     memset(st, 0, sizeof *st);
     st->rate = -1;
+    st->clarity = -1;
     for (int k = 0; k < eciNumVoiceParams; k++)
         st->vp[k] = -1;
 }
@@ -454,7 +456,7 @@ static inline int clarus_take_option(clarus_settings *st, const char *prog, int 
     switch (a[1]) {
     case 'A': st->annot = 1; return 1;
     case 'r': st->real = 1; return 1;
-    case 'L': case 'v': case 's': case 'p': case 'P': case 'V': case 'R': break;
+    case 'L': case 'v': case 's': case 'p': case 'P': case 'V': case 'R': case 'C': break;
     default: return 0;
     }
     if (*i + 1 >= argc) {
@@ -488,6 +490,13 @@ static inline int clarus_take_option(clarus_settings *st, const char *prog, int 
         case 'P': st->vp[eciPitchFluctuation] = v; break;
         case 'V': st->vp[eciVolume] = v; break;
         case 'R': st->rate = v; break;
+        case 'C':
+            if (v < 0 || v > 2) {
+                fprintf(stderr, "%s: -C wants a clarity level from 0 to 2\n", prog);
+                return -1;
+            }
+            st->clarity = v;
+            break;
         }
     }
     return 1;
@@ -508,6 +517,7 @@ static inline ECIHand clarus_make(const clarus_settings *st, const char *prog)
     }
     if (st->annot && eciSetParam(h, eciInputType, 1) < 0) goto refused;
     if (st->real && eciSetParam(h, eciRealWorldUnits, 1) < 0) goto refused;
+    if (st->clarity >= 0 && eciSetParam(h, eciClarity, st->clarity) < 0) goto refused;
     if (st->voice && !eciCopyVoice(h, st->voice, 0)) goto refused;
     for (int k = 0; k < eciNumVoiceParams; k++)
         if (st->vp[k] >= 0 && eciSetVoiceParam(h, 0, (ECIVoiceParam)k, st->vp[k]) < 0) {

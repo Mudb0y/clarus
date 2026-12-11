@@ -24,7 +24,7 @@ static void usage(FILE *f)
           "  -N        do not ask for phoneme records (index marks only)\n"
           "  -G        ask for the phonemes as text instead of speaking\n"
           "  --waveform  also a line for every waveform buffer\n"
-          "  -v N -s N -p N -P N -V N -R N -A -r -L ID   as clarus; -L list lists the languages\n"
+          "  -v N -s N -p N -P N -V N -R N -C N -A -r -L ID   as clarus; -L list lists the languages\n"
           "  --session FILE  play a session file (.cls) from tests/corpus: event lines go to -o,\n"
           "            lines go to -o, utterance k's samples to -w (k > 1: before the extension .k)\n"
           "  -h        this text\n"
@@ -145,7 +145,7 @@ static const struct { const char *name; int num; } sess_params[] = {
     { "dictionary", 3 }, { "sample-rate", 5 }, { "rate", 5 }, { "want-phoneme-indices", 7 },
     { "real-world-units", 8 }, { "language-dialect", 9 }, { "language", 9 }, { "number-mode", 10 },
     { "phrase-prediction", 11 }, { "romanizer", 12 }, { "wideband", 32 }, { "pause-mode", 33 },
-    { "built-in-dict", 34 },
+    { "built-in-dict", 34 }, { "clarity", 35 },
 };
 static const char *const sess_vnames[] = { "gender", "head-size", "pitch-baseline",
     "pitch-fluctuation", "roughness", "breathiness", "speed", "volume" };
@@ -228,7 +228,7 @@ static int play_session(const char *path, const char *outpath, const char *wavpa
     size_t lcap = 0;
     ssize_t len;
     int rc = 1, unspoken = 0, utt = 1, pending = 0, set_dict = 0, stepping = 0, ended = 0, have_dict = 0;
-    int bufsize = 2048, rate = -1, wide = 0, annot = 0, real = 0, voice = 0, vp[eciNumVoiceParams];
+    int bufsize = 2048, rate = -1, wide = 0, clarity = -1, annot = 0, real = 0, voice = 0, vp[eciNumVoiceParams];
     const char *lang = NULL, *ssml = NULL;
     unsigned lid = 0;
     ECIHand h = NULL_ECI_HAND;
@@ -284,6 +284,7 @@ static int play_session(const char *path, const char *outpath, const char *wavpa
         else if (strcmp(x->word, "buffer") == 0 && x->arg) bufsize = atoi(x->arg);
         else if (strcmp(x->word, "rate") == 0 && x->arg) rate = atoi(x->arg);
         else if (strcmp(x->word, "wideband") == 0) wide = 1;
+        else if (strcmp(x->word, "clarity") == 0 && x->arg) clarity = atoi(x->arg);
         else if (strcmp(x->word, "ssml") == 0 && x->arg) ssml = x->arg;
         else {
             fprintf(stderr, "clarus-events: \"%s\" is not an item of a session here: is not implemented yet\n", x->word);
@@ -321,6 +322,7 @@ static int play_session(const char *path, const char *outpath, const char *wavpa
     if (!eciSetOutputBuffer(h, bufsize, s->buf)) { fputs("clarus-events: the engine refused its output buffer\n", stderr); goto out; }
     if (rate >= 0) NEED(eciSetParam(h, eciSampleRate, rate), "the sample rate");
     if (wide) NEED(eciSetParam(h, eciWideband, 1), "wideband");
+    if (clarity >= 0) NEED(eciSetParam(h, eciClarity, clarity), "clarity");
     if (ssml) {
         int how = strcmp(ssml, "auto") == 0 ? 2 : strcmp(ssml, "activate") == 0 ? 1 : 0;
         PGETFILTEROBJECT entry;
