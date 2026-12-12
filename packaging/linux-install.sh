@@ -16,11 +16,10 @@
 #   MODULEDIR/sd_clarus                   MODULEDIR is --module-dir, else what
 #                                         `pkg-config --variable=modulebindir speech-dispatcher` says,
 #                                         else the usual directory that holds Speech Dispatcher's modules
-#   CONFDIR/modules/clarus.conf           the module's settings, all commented out; one already there
-#                                         is kept. CONFDIR is --conf-dir, else /etc/speech-dispatcher
 #
-# Run as root, it then makes sure the dynamic loader finds LIBDIR, adding /etc/ld.so.conf.d/clarus.conf
-# if it does not look there already, so that the module and other programs find the library. With
+# Speech Dispatcher finds the module there by itself; its configuration is not touched. Run as root,
+# install.sh then makes sure the dynamic loader finds LIBDIR, adding /etc/ld.so.conf.d/clarus.conf if
+# it does not look there already, so that the module and other programs find the library. With
 # DESTDIR set, everything goes under DESTDIR instead (to make a distribution's package) and the loader
 # is left alone.
 #
@@ -28,8 +27,7 @@
 #   --prefix DIR      default /usr/local
 #   --libdir DIR      default PREFIX/lib
 #   --module-dir DIR  where the module goes
-#   --conf-dir DIR    Speech Dispatcher's configuration directory, default /etc/speech-dispatcher
-#   --no-module       leave out the module and its settings
+#   --no-module       leave out the module
 #   --uninstall       remove what an install with the same options put in place
 #   -n, --dry-run     say what would be done, and do nothing
 #   -h, --help        this text
@@ -39,7 +37,6 @@ here=$(cd "$(dirname "$0")" && pwd)
 prefix=/usr/local
 libdir=
 moddir=
-confdir=/etc/speech-dispatcher
 module=1
 uninstall=
 dry=
@@ -60,17 +57,16 @@ absolute() {   # a directory given as an option, made absolute (and ~ expanded, 
 
 while [ $# -gt 0 ]; do
     case $1 in
-    --prefix|--libdir|--module-dir|--conf-dir)
+    --prefix|--libdir|--module-dir)
         [ $# -ge 2 ] || die "$1 needs a directory"
         v=$(absolute "$2")
         case $1 in
-        --prefix) prefix=$v ;; --libdir) libdir=$v ;; --module-dir) moddir=$v ;; --conf-dir) confdir=$v ;;
+        --prefix) prefix=$v ;; --libdir) libdir=$v ;; --module-dir) moddir=$v ;;
         esac
         shift 2 ;;
     --prefix=*) prefix=$(absolute "${1#*=}"); shift ;;
     --libdir=*) libdir=$(absolute "${1#*=}"); shift ;;
     --module-dir=*) moddir=$(absolute "${1#*=}"); shift ;;
-    --conf-dir=*) confdir=$(absolute "${1#*=}"); shift ;;
     --no-module) module=; shift ;;
     --uninstall) uninstall=1; shift ;;
     -n|--dry-run) dry=1; shift ;;
@@ -82,8 +78,7 @@ libdir=${libdir:-$prefix/lib}
 docdir=$prefix/share/doc/clarus
 
 [ "$(uname -m)" = "$arch" ] || die "this package is for $arch Linux, and this machine is $(uname -m)"
-for f in bin/clarus lib/libclarus.so.1 include/clarus.h libexec/speech-dispatcher-modules/sd_clarus \
-         etc/speech-dispatcher/modules/clarus.conf LICENSE NOTICE; do
+for f in bin/clarus lib/libclarus.so.1 include/clarus.h libexec/speech-dispatcher-modules/sd_clarus LICENSE NOTICE; do
     [ -e "$here/$f" ] || die "$here/$f is missing: install.sh runs from the unpacked package"
 done
 
@@ -150,22 +145,11 @@ ldconf=/etc/ld.so.conf.d/clarus.conf
 if [ -n "$uninstall" ]; then
     doing "remove Clarus from $prefix${D:+ (under $D)}:" "Removing Clarus from $prefix${D:+ (under $D)}:"
     for p in "$prefix/bin/clarus" "$libdir/libclarus.so.1" "$libdir/libclarus.so" "$libdir/pkgconfig/clarus.pc" \
-             "$prefix/include/clarus.h" "$docdir"; do
+             "$prefix/include/clarus.h" "$docdir" ${module:+"$moddir/sd_clarus"}; do
         [ ! -e "$D$p" ] && [ ! -L "$D$p" ] || check_writable "$(dirname "$p")"
     done
     take "$prefix/bin/clarus" "$libdir/libclarus.so.1" "$libdir/libclarus.so" "$libdir/pkgconfig/clarus.pc" \
-         "$prefix/include/clarus.h" "$docdir"
-    if [ -n "$module" ]; then
-        take "$moddir/sd_clarus"
-        conf=$confdir/modules/clarus.conf
-        if [ -e "$D$conf" ]; then
-            if cmp -s "$D$conf" "$here/etc/speech-dispatcher/modules/clarus.conf"; then
-                take "$conf"
-            else
-                say "  (kept $conf, which has been changed)"
-            fi
-        fi
-    fi
+         "$prefix/include/clarus.h" "$docdir" ${module:+"$moddir/sd_clarus"}
     if [ -z "$D" ] && [ -n "$root" ]; then
         if [ -f "$ldconf" ] && [ "$(cat "$ldconf")" = "$libdir" ]; then take "$ldconf"; fi
         run "$ldconfig"
@@ -175,7 +159,7 @@ fi
 
 check_writable "$prefix"
 check_writable "$libdir"
-[ -z "$module" ] || { check_writable "$moddir"; check_writable "$confdir"; }
+[ -z "$module" ] || check_writable "$moddir"
 
 doing "install Clarus @VERSION@ into $prefix${D:+ (under $D)}:" "Installing Clarus @VERSION@ into $prefix${D:+ (under $D)}:"
 put 755 "$here/bin/clarus" "$prefix/bin/clarus"
@@ -194,15 +178,7 @@ put 644 "$here/NOTICE" "$docdir/NOTICE"
 for n in "$here"/notices/*; do
     put 644 "$n" "$docdir/notices/$(basename "$n")"
 done
-if [ -n "$module" ]; then
-    put 755 "$here/libexec/speech-dispatcher-modules/sd_clarus" "$moddir/sd_clarus"
-    conf=$confdir/modules/clarus.conf
-    if [ -e "$D$conf" ]; then
-        say "  (kept $conf, which is already there)"
-    else
-        put 644 "$here/etc/speech-dispatcher/modules/clarus.conf" "$conf"
-    fi
-fi
+[ -z "$module" ] || put 755 "$here/libexec/speech-dispatcher-modules/sd_clarus" "$moddir/sd_clarus"
 
 # The loader: as root, make sure it finds the library (the module needs it to).
 if [ -z "$D" ] && [ -z "$dry" ]; then
@@ -228,11 +204,6 @@ if [ -n "$module" ] && [ -z "$D" ] && [ -z "$dry" ]; then
     if ! "$ldconfig" -p 2>/dev/null | grep -q 'libspeechd_module\.so\.0 '; then
         say "Speech Dispatcher's module library (libspeechd_module.so.0, from Speech Dispatcher 0.12 or"
         say "later) was not found: the module cannot run until it is installed."
-    fi
-    if [ -f "$confdir/speechd.conf" ] && grep -q '^[[:space:]]*AddModule' "$confdir/speechd.conf" &&
-        ! grep -q '^[[:space:]]*AddModule[[:space:]]*"clarus"' "$confdir/speechd.conf"; then
-        say "$confdir/speechd.conf lists its modules itself; add this line to it to use Clarus:"
-        say '  AddModule "clarus" "sd_clarus" "clarus.conf"'
     else
         say "Speech Dispatcher finds the module when it next starts; spd-say -o clarus \"Hello\" tries it."
     fi

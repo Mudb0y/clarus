@@ -17,7 +17,7 @@ Note on `spd_audio.h`: `spd_module_main.h` includes `<spd_audio.h>`, which some 
 
 ## Install from a Linux package
 
-The Linux packages of the nightly release (and of `make dist-linux`) carry `sd_clarus` built for any distribution with glibc 2.28 or later, for x86-64 and ARM64. It needs Speech Dispatcher 0.12 or later, whose module library (`libspeechd_module.so.0`) it links against. `sudo clarus/install.sh` puts it where `pkg-config --variable=modulebindir speech-dispatcher` says Speech Dispatcher keeps its modules (or else the usual directory that already holds them), with the library under `/usr/local` and a commented `clarus.conf` in `/etc/speech-dispatcher/modules/`; Speech Dispatcher then finds it when it next starts. See [packaging/LINUX.md](../packaging/LINUX.md).
+The Linux packages of the nightly release (and of `make dist-linux`) carry `sd_clarus` built for any distribution with glibc 2.28 or later, for x86-64 and ARM64. It needs Speech Dispatcher 0.12 or later, whose module library (`libspeechd_module.so.0`) it links against. `sudo clarus/install.sh` puts it where `pkg-config --variable=modulebindir speech-dispatcher` says Speech Dispatcher keeps its modules (or else the usual directory that already holds them), with the library under `/usr/local`, and leaves Speech Dispatcher's configuration alone: Speech Dispatcher picks the module up by itself when it next starts. Its settings (below) are optional; [speechd/clarus.conf](../speechd/clarus.conf) is a commented sample. See [packaging/LINUX.md](../packaging/LINUX.md).
 
 ## Install and enable a module you built
 

@@ -12,8 +12,6 @@
 #   include/clarus.h
 #   libexec/speech-dispatcher-modules/sd_clarus
 #                               the Speech Dispatcher module (Speech Dispatcher 0.12 or later)
-#   etc/speech-dispatcher/modules/clarus.conf
-#                               its settings, all commented out (speechd/clarus.conf)
 #   LICENSE, NOTICE, notices/   the licences (packaging/notices.sh)
 #
 # The build is read back first (readelf), and nothing is packaged unless: the three files are ARCH
@@ -72,14 +70,12 @@ tools/dev/check-api-exports.sh "$b" >/dev/null || fail "$lib does not export wha
 
 d=$b/dist
 rm -rf "$d"
-mkdir -p "$d/bin" "$d/lib/pkgconfig" "$d/include" "$d/libexec/speech-dispatcher-modules" \
-    "$d/etc/speech-dispatcher/modules"
+mkdir -p "$d/bin" "$d/lib/pkgconfig" "$d/include" "$d/libexec/speech-dispatcher-modules"
 cp "$prog" "$d/bin/"
 cp "$lib" "$d/lib/"
 ln -s libclarus.so.1 "$d/lib/libclarus.so"
 cp include/clarus.h "$d/include/"
 cp "$module" "$d/libexec/speech-dispatcher-modules/"
-cp speechd/clarus.conf "$d/etc/speech-dispatcher/modules/"
 cp LICENSE NOTICE "$d/"
 version=$(awk '/^.define CLARUS_VERSION_(MAJOR|MINOR|PATCH) /{printf "%s%s", s, $3; s="."}' include/clarus.h)
 sed -e "s/@ARCH@/$arch/g" -e "s/@VERSION@/$version/g" packaging/linux-install.sh > "$d/install.sh"

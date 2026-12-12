@@ -11,7 +11,7 @@ tar xzf clarus-linux-x86_64.tar.gz
 sudo clarus/install.sh
 ```
 
-That puts the library, its header and pkg-config file and `clarus` under `/usr/local`, and the module `sd_clarus` where Speech Dispatcher keeps its modules (what `pkg-config --variable=modulebindir speech-dispatcher` says, or else the usual directory that already holds modules such as `sd_espeak-ng`), with a `clarus.conf` of its settings, all commented out, in `/etc/speech-dispatcher/modules/` (one already there is kept). It then makes sure the dynamic loader finds the library: where the loader does not look in `/usr/local/lib` already (Fedora, for one), it adds `/etc/ld.so.conf.d/clarus.conf`, and runs `ldconfig`. Speech Dispatcher finds the module the next time it starts, unless its `speechd.conf` lists its modules itself, in which case the installer says which line to add. Then `spd-say -o clarus "Hello"`.
+That puts the library, its header and pkg-config file and `clarus` under `/usr/local`, and the module `sd_clarus` where Speech Dispatcher keeps its modules: what `pkg-config --variable=modulebindir speech-dispatcher` says, or else the usual directory that already holds modules such as `sd_espeak-ng`. Speech Dispatcher picks the module up from there by itself the next time it starts; the installer leaves its configuration alone. It then makes sure the dynamic loader finds the library: where the loader does not look in `/usr/local/lib` already (Fedora, for one), it adds `/etc/ld.so.conf.d/clarus.conf`, and runs `ldconfig`. Then `spd-say -o clarus "Hello"`.
 
 ```
 sudo clarus/install.sh --prefix /usr            elsewhere than /usr/local
@@ -19,10 +19,10 @@ clarus/install.sh --prefix ~/.local --no-module  for one user, without the modul
 sudo clarus/install.sh --uninstall               take it away again (with the options of the install)
 clarus/install.sh --dry-run                      say what it would do
 DESTDIR=/tmp/stage clarus/install.sh --prefix /usr   stage it for a distribution's package
-clarus/install.sh --help                         all of it, and --libdir, --module-dir, --conf-dir
+clarus/install.sh --help                         all of it, and --libdir, --module-dir
 ```
 
-`--uninstall` keeps a `clarus.conf` that has been changed. The module needs Speech Dispatcher 0.12 or later, the first with the module library (`libspeechd_module.so.0`) that out-of-tree modules link against; the installer says so when it is missing.
+The module needs Speech Dispatcher 0.12 or later, the first with the module library (`libspeechd_module.so.0`) that out-of-tree modules link against; the installer says so when it is missing.
 
 Without installing anything, `clarus/bin/clarus` runs where it is unpacked.
 
@@ -39,8 +39,6 @@ include/clarus.h
 libexec/speech-dispatcher-modules/sd_clarus
                             the Speech Dispatcher module; finds the library beside it, in ../../lib,
                             and where the system keeps libraries
-etc/speech-dispatcher/modules/clarus.conf
-                            the module's settings, all commented out (speechd/clarus.conf)
 LICENSE, NOTICE, notices/   the licences of the engine and of the data its languages are made from
 ```
 
@@ -78,4 +76,4 @@ Each architecture is a build of its own (`build/<config>-linux-<arch>/`) by `zig
 
 - `port/win32/t_same_samples.sh`: the package's `clarus` speaks 16 texts, and each wave file has to equal the host build's byte for byte.
 - `packaging/t_linux_module.sh`: the package's `sd_clarus`, with Speech Dispatcher's module library of its architecture, goes through the protocol test of `tests/speechd/driver.c` (handshake and voices, marks, stop, pause, settings, characters and keys, spelling and punctuation, the configuration file) against the host build's `clarus`. Under qemu the driver's time limits are ten times as long (`CLARUS_TEST_TIME_SCALE`).
-- `packaging/t_linux_install.sh`, for the package of this machine's architecture: `install.sh` into directories of the test's own, and what it put where; the installed `clarus` speaking as the host build's; `pkg-config` reading the installed `clarus.pc`; a changed `clarus.conf` kept by a second install and by the uninstall; `--dry-run`, `--uninstall` and `DESTDIR`.
+- `packaging/t_linux_install.sh`, for the package of this machine's architecture: `install.sh` into directories of the test's own, and what it put where; the installed `clarus` speaking as the host build's; `pkg-config` reading the installed `clarus.pc`; nothing written outside `--prefix` and `--module-dir`; `--dry-run`, `--uninstall` and `DESTDIR`.
