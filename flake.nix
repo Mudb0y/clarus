@@ -19,10 +19,11 @@
             pkgs.python3      # port/win32/pecheck.py, tests/nvda/
         ];
       in {
-        # `nix develop .#windows`: the default shell and the mingw-w64 cross compilers for
-        # TARGET=mingw64 and TARGET=mingw32 (mk/target-*.mk, port/), zig for TARGET=mingwarm64
-        # (mingw-w64's GCC has no ARM64 Windows target), zip for the packages, and a wow64 Wine
-        # that runs both x86 kinds of program, from the binary cache.
+        # `nix develop .#windows`, the shell for the release packages: the default shell and the
+        # mingw-w64 cross compilers for TARGET=mingw64 and TARGET=mingw32 (mk/target-*.mk, port/),
+        # zig for TARGET=mingwarm64 (mingw-w64's GCC has no ARM64 Windows target) and for the
+        # Linux packages (`make dist-linux`), zip for the packages, a wow64 Wine that runs both x86
+        # kinds of program, and qemu for ARM64 code, from the binary cache.
         windows = pkgs.mkShell {
           hardeningDisable = [ "fortify" "fortify3" "strictoverflow" ];
           packages = base ++ [
@@ -30,7 +31,7 @@
             pkgs.pkgsCross.mingw32.buildPackages.gcc
             pkgs.zig
             pkgs.zip
-            pkgs.qemu-user    # make check-arm64
+            pkgs.qemu-user    # make check-arm64, make check-linux-dist
             pkgs.wineWow64Packages.minimal
           ];
           # <pthread.h> and the library for the interface tests of tests/api (and tests/eci), POSIX
@@ -49,6 +50,10 @@
             hash = "sha256-XTRxDFV41KC44qYD/JmvaBq9AdoGwzHtHWto6WKyOqI=";
             stripRoot = false;
           };
+          # A glibc of each architecture of the Linux packages, whose loader runs them as they run
+          # outside this shell (`make check-linux-dist`, packaging/linux-run.sh); the cache has both.
+          CLARUS_GLIBC_X86_64 = "${nixpkgs.legacyPackages.x86_64-linux.glibc}";
+          CLARUS_GLIBC_AARCH64 = "${nixpkgs.legacyPackages.aarch64-linux.glibc}";
           # Each compiler wrapper puts its own name into CC, AR, ... and the last one wins; the
           # Makefile names the cross tools itself (mk/target-mingw-common.mk), so every plain
           # command here is the host's again.

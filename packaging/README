@@ -1,12 +1,39 @@
-packaging -- binary distribution packaging helpers and Windows build notes.
+packaging -- the binary packages, the notices they carry, and the nightly release.
 
-Included: WINDOWS.md and win-dist.sh (`make TARGET=mingw32 dist-win`, `TARGET=mingw64` or
-`TARGET=mingwarm64`). The NVDA add-on (`make nvda-addon`) is packaged by nvda/build.sh; see docs/nvda.md.
-For Speech Dispatcher setup see `docs/speech-dispatcher.md`; for Nix dev shells see `flake.nix`.
+The packages, each made in `nix develop .#windows` from the top of a checkout:
+
+  make TARGET=mingw32 dist-win       clarus-mingw32.zip: clarus.dll, header, import library,
+  make TARGET=mingw64 dist-win       clarus.exe (win-dist.sh; see WINDOWS.md); mingw64 and
+  make TARGET=mingwarm64 dist-win    mingwarm64 the same for x64 and ARM64
+  make nvda-addon                    the NVDA add-on with all three (nvda/build.sh; docs/nvda.md)
+  make dist-linux                    clarus-linux-x86_64.tar.gz and clarus-linux-aarch64.tar.gz,
+                                     for glibc 2.28 or later (linux-dist.sh; see LINUX.md)
 
 Notice rule: the library embeds compiled language data packs (lexicons, models, character tables),
 whose third-party licences require carrying their notices with distributed binaries. Every binary
-package therefore installs LICENSE (the project's MIT licence), NOTICE, notices/LICENCES, and every
+package therefore carries LICENSE (the project's MIT licence), NOTICE, notices/LICENCES, and every
 notices/<name>.txt named by the packs of the build's languages (`clarus-datac --dump` prints the
-manifest). win-dist.sh enforces this for Windows packages and refuses to build if any required
-notice is missing.
+manifest). notices.sh gathers them for win-dist.sh and linux-dist.sh (nvda/build.sh takes them
+from the Windows packages) and refuses to make a package if any required notice is missing.
+
+Nightly release: .github/workflows/nightly.yml runs every night at 02:23 UTC if main has moved
+since the last nightly (the commit the tag `nightly` points at), or when started by hand from the
+Actions tab. It runs, in one job on GitHub's Ubuntu runner with Nix installed:
+
+  nix develop -c make WERROR=1 STRICT=1 check
+  nix develop .#windows -c make WERROR=1 STRICT=1 TARGET=mingw32 check-wine     (and mingw64)
+  nix develop .#windows -c make WERROR=1 STRICT=1 NVDA_ADDON_VERSION=<version> check-nvda
+  nix develop .#windows -c make WERROR=1 STRICT=1 check-arm64
+  nix develop .#windows -c make WERROR=1 STRICT=1 check-linux-dist
+  packaging/nightly.sh assets out <version>
+
+and, on main only, a second job with write access moves the tag `nightly` to the commit and
+replaces the files of the prerelease `nightly` with the new ones. Any failure stops it, and
+nothing is published. `packaging/nightly.sh version` gives <version>: the library's version and
+the commit's date, 1.0.0.20261212. The files are named without the version
+(clarus-nightly.nvda-addon, clarus-nightly-windows-x64.zip, ..., SHA256SUMS), so that a link to
+one stays good. Started by hand on a branch other than main, the workflow builds and tests only
+and keeps the files as the run's artifact. GitHub stops the schedules of a public repository after
+60 days without activity; the Actions tab turns them on again.
+
+For Speech Dispatcher setup see docs/speech-dispatcher.md; for the Nix shells see flake.nix.

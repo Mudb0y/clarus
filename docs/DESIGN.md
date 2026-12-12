@@ -137,7 +137,8 @@ tests/
   vectors/<module>/         Specification and regression vector files and runner scripts
 port/
   win32/                    Win32 threads, `<4 GiB` allocator, DLL exports/resources, Wine runners
-packaging/                  Distribution scripts (`win-dist.sh`) and notice bundling
+packaging/                  Package scripts (`win-dist.sh`, `linux-dist.sh`, `notices.sh`), `nightly.sh`
+.github/workflows/          `nightly.yml`: the nightly build, tests and `nightly` prerelease
 docs/                       Architecture, formats, levels, notation, Speech Dispatcher, CLI/API docs
 ```
 
@@ -453,6 +454,7 @@ The build is non-recursive GNU Make (`nix develop -c make`). Sources, tests, lan
 | `check` | Build and run unit tests (`tests/unit`), public API tests (`tests/api`), CLI/vector/selfhash/speechd scripts, the NVDA driver test (`tests/nvda`), `clarus-datac --check` on packs, and structural checks (`check-api-exports.sh`, `check-layers.sh`, `check-lexline.sh`); with `ECI=1` also the ECI tests (`tests/eci`), the ECI programs' scripts and `check-exports.sh` |
 | `nvda-addon`, `check-nvda` | Build `clarus.dll` for x86, x64 and ARM64 and package the NVDA add-on (`build/release-nvda/clarus-<version>.nvda-addon`); run its driver under Wine in 32-bit and 64-bit Windows Python (`nix develop .#windows`) |
 | `check-arm64` | Build the core for ARM64 Linux with `zig cc`, run it under `qemu-aarch64`, and compare its audio byte for byte with the host build |
+| `dist-linux`, `check-linux-dist` | Build `libclarus.so.1` and `clarus` for x86-64 and ARM64 Linux with `zig cc` against glibc 2.28, check them with `readelf` and package them (`packaging/linux-dist.sh`); run each package's program through a standard glibc loader (ARM64 under qemu) against the host build |
 | `clean`, `help` | Remove `build/` artifacts or list build variables |
 
 **Build variables:**
@@ -464,6 +466,7 @@ The build is non-recursive GNU Make (`nix develop -c make`). Sources, tests, lan
 - `ECI=1`: Also build the deprecated ECI library, its programs and its tests.
 - `TARGET`: Cross-compile selection (`mingw32`, `mingw64`, `mingwarm64` via `mk/target-*.mk`).
 - `NVDA_ADDON_VERSION`: The NVDA add-on's version (default: the library's, from `include/clarus.h`).
+- `LINUX_ARCHS`, `LINUX_GLIBC`: The architectures (`x86_64 aarch64`) and the oldest glibc (`2.28`) of `dist-linux`.
 - `CC`, `HOSTCC`, `CFLAGS`, `LDFLAGS`: Toolchain and flag overrides.
 
 Compilation uses `-std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla -Wframe-larger-than=8192 -ffp-contract=off -fPIC -fvisibility=hidden`. In `flake.nix`, `fortify`, `fortify3`, and `strictoverflow` hardenings are disabled inside the devShell so debug builds compile cleanly with `WERROR=1` and signed integer bugs remain visible to UBSan. `libclarus.so.1` links with a version script generated from `src/api/exports.txt` (every name under the node `CLARUS_1`) and `-z defs`. `libeci.so.1` links with a version script derived from `src/eci/exports.txt` and `-z nodelete` (preventing unmapping while detached worker threads exist). Both link the same `libclarus-core.a`.

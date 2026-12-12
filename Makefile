@@ -322,12 +322,45 @@ check-arm64: all
 	    CLARUS_RUN="$(QEMU_AARCH64)" CLARUS_PROGRAM="$(A64_B)/clarus-static" CLARUS_SAME_WHAT="ARM64 (qemu)" \
 	    tests/run.sh $(A64_B) port/win32/t_same_samples.sh
 
+# `make dist-linux`, in `nix develop .#windows`: libclarus.so.1 and clarus for x86-64 and ARM64
+# Linux, as zig's clang builds them against glibc $(LINUX_GLIBC), so that they run on any
+# distribution with that glibc or a later one (a build made in a nix shell asks for the nix store's
+# loader and libc, and runs nowhere else). packaging/linux-dist.sh checks each and packages it as
+# build/<config>-linux-<arch>/clarus-linux-<arch>.tar.gz. `make check-linux-dist` runs each
+# package's own clarus through the loader of nixpkgs' glibc for its architecture
+# (packaging/linux-run.sh; under qemu when it is not this machine's) on the texts of
+# port/win32/t_same_samples.sh, sample for sample against this machine's build.
+LINUX_ARCHS ?= x86_64 aarch64
+LINUX_GLIBC ?= 2.28
+linux_variant = $(if $(strip $(VARIANT)),$(strip $(VARIANT))-)linux-$(1)
+linux_b       = build/$(CONFIG)-$(call linux_variant,$(1))
+linux_zig     = ZIG_GLOBAL_CACHE_DIR="$(abspath $(call linux_b,$(1)))/zig-cache" \
+                ZIG_LOCAL_CACHE_DIR="$(abspath $(call linux_b,$(1)))/zig-cache"
+.PHONY: dist-linux check-linux-dist
+dist-linux:
+	@$(foreach a,$(LINUX_ARCHS),\
+	    $(call linux_zig,$(a)) $(MAKE) --no-print-directory TARGET= ECI= VARIANT=$(call linux_variant,$(a)) \
+	        CC="$(ZIG) cc -target $(a)-linux-gnu.$(LINUX_GLIBC)" HOSTCC="$(HOSTCC)" AR="$(ZIG) ar" lib cli && \
+	    packaging/linux-dist.sh "$(call linux_b,$(a))" "$(call linux_b,$(a))/host/clarus-datac" "$(LANGS)" \
+	        $(a) $(LINUX_GLIBC) &&) true
+check-linux-dist: all dist-linux
+	@test -n "$$CLARUS_GLIBC_X86_64" && test -n "$$CLARUS_GLIBC_AARCH64" || { echo "check-linux-dist:" \
+	    "CLARUS_GLIBC_X86_64 and CLARUS_GLIBC_AARCH64 name the glibcs to run the packages with;" \
+	    "nix develop .#windows sets them" >&2; exit 1; }
+	@$(foreach a,$(LINUX_ARCHS),\
+	    CLARUS_TEST_TIMEOUT="$(TEST_TIMEOUT)" CLARUS_NO_SKIP="$(STRICT)" CLARUS_HOST_BUILD="$(B)" \
+	    CLARUS_LINUX_ARCH=$(a) CLARUS_RUN=packaging/linux-run.sh \
+	    CLARUS_PROGRAM="$(call linux_b,$(a))/dist/bin/clarus" CLARUS_SAME_WHAT="$(a) Linux package" \
+	    tests/run.sh $(call linux_b,$(a)) port/win32/t_same_samples.sh &&) true
+
 # ---- programs ----------------------------------------------------------------------------------
 
-# cli/*.c see the published header and nothing else.
+# cli/*.c see the published header and nothing else. The library is looked for beside the program
+# (the build directory) and in ../lib (an installed tree, or a package of packaging/linux-dist.sh).
 $(B)/%: cli/%.c $(LIBCLARUS)
 	@mkdir -p $(@D)
-	$(CC) $(INC_PUBLIC) $(CFLAGS_ALL) $(SAN) $(LDOPT_$(CONFIG)) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUS) -Wl,-rpath,'$$ORIGIN'
+	$(CC) $(INC_PUBLIC) $(CFLAGS_ALL) $(SAN) $(LDOPT_$(CONFIG)) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUS) \
+	    -Wl,-rpath,'$$ORIGIN:$$ORIGIN/../lib'
 
 $(B)/%: cli/eci/%.c $(LIBECI)
 	@mkdir -p $(@D)
@@ -384,7 +417,7 @@ clean:
 
 help:
 	@echo "targets: all (default), lib, cli, tools, speechd, check, clean;"
-	@echo "         in nix develop .#windows: nvda-addon, check-nvda, check-arm64"
+	@echo "         in nix develop .#windows: nvda-addon, check-nvda, check-arm64, dist-linux, check-linux-dist"
 	@echo "variables: CONFIG=release|debug|asan|tsan|cov  LANGS=\"enus ...\"  VARIANT=name"
 	@echo "           TARGET=name  WERROR=1  STRICT=1  ECI=1  TEST_TIMEOUT=seconds  CC=  HOSTCC=  CFLAGS=  LDFLAGS="
 	@echo "languages of this build: $(LANGS)"
