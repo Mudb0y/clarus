@@ -133,8 +133,8 @@ static void count_unguarded(void *arg)
 static void race(void)
 {
     clarus_thread a, b;
-    if (clarus_thread_start(&a, count_unguarded, NULL, 0) != CLARUS_OK) return;
-    if (clarus_thread_start(&b, count_unguarded, NULL, 0) != CLARUS_OK) { clarus_thread_join(&a); return; }
+    if (clarus_thread_start(&a, count_unguarded, NULL, 0) != CLARUS_E_OK) return;
+    if (clarus_thread_start(&b, count_unguarded, NULL, 0) != CLARUS_E_OK) { clarus_thread_join(&a); return; }
     clarus_thread_join(&a);
     clarus_thread_join(&b);
     exit(0);        /* not _exit: the sanitiser says what it saw, by its status, as the program ends */
@@ -156,8 +156,8 @@ static void count_guarded(void *arg)
 static void no_race(void)
 {
     clarus_thread a, b;
-    if (clarus_thread_start(&a, count_guarded, NULL, 0) != CLARUS_OK) _exit(5);
-    if (clarus_thread_start(&b, count_guarded, NULL, 0) != CLARUS_OK) _exit(5);
+    if (clarus_thread_start(&a, count_guarded, NULL, 0) != CLARUS_E_OK) _exit(5);
+    if (clarus_thread_start(&b, count_guarded, NULL, 0) != CLARUS_E_OK) _exit(5);
     clarus_thread_join(&a);
     clarus_thread_join(&b);
     exit(guarded == 40000 ? 0 : 6);

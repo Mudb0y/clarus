@@ -116,12 +116,12 @@ typedef struct eci_elem {
 } eci_elem;
 
 typedef enum eci_cmd_kind {
-    ECI_CMD_CTL = 0,            /* clarus_engine_put_ctl                                              */
-    ECI_CMD_TEXT,               /* clarus_engine_put_text                                             */
-    ECI_CMD_COMMIT,             /* clarus_engine_commit                                               */
-    ECI_CMD_DICT,               /* clarus_engine_set_dict                                             */
-    ECI_CMD_RENEW,              /* clarus_engine_renew; the caller waits for it                       */
-    ECI_CMD_BEGIN               /* clarus_engine_begin(CLARUS_OUT_PHONEMES): what follows is reported    */
+    ECI_CMD_CTL = 0,            /* clarus_core_put_ctl                                              */
+    ECI_CMD_TEXT,               /* clarus_core_put_text                                             */
+    ECI_CMD_COMMIT,             /* clarus_core_commit                                               */
+    ECI_CMD_DICT,               /* clarus_core_set_dict                                             */
+    ECI_CMD_RENEW,              /* clarus_core_renew; the caller waits for it                       */
+    ECI_CMD_BEGIN               /* clarus_core_begin(CLARUS_OUT_PHONEMES): what follows is reported    */
 } eci_cmd_kind;
 
 /* One thing for the worker to do. */
@@ -240,7 +240,7 @@ typedef struct eci_inst {
                                            CLARUS_ECI_STATUS is set, cleared by eciClearErrors          */
 
     /* ---- the worker's ---- */
-    clarus_engine  *engine;
+    clarus_core  *engine;
     clarus_thread   worker;
     eci_msg     *acc;                   /* the message being filled                                */
     uint32_t     wgen;                  /* the generation of the command in hand (under q_lock)    */

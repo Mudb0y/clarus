@@ -138,24 +138,24 @@ int main(void)
     counter c = { .count = 0 };
     int rc = clarus_mutex_init(&c.m);
     SKIP_IF_NOSYS(rc, "base/thread.c");
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
 
     clarus_thread th[COUNTERS];
     memset(th, 0, sizeof th);
-    for (int i = 0; i < COUNTERS; i++) CHECK_EQ(clarus_thread_start(&th[i], count_up, &c, 0), CLARUS_OK);
+    for (int i = 0; i < COUNTERS; i++) CHECK_EQ(clarus_thread_start(&th[i], count_up, &c, 0), CLARUS_E_OK);
     for (int i = 0; i < COUNTERS; i++) clarus_thread_join(&th[i]);
     CHECK_EQ(c.count, (long)COUNTERS * COUNT_EACH);
     clarus_mutex_destroy(&c.m);
 
     /* A statically initialised mutex needs no call before its first lock. */
-    for (int i = 0; i < COUNTERS; i++) CHECK_EQ(clarus_thread_start(&th[i], count_up_static, NULL, 0), CLARUS_OK);
+    for (int i = 0; i < COUNTERS; i++) CHECK_EQ(clarus_thread_start(&th[i], count_up_static, NULL, 0), CLARUS_E_OK);
     for (int i = 0; i < COUNTERS; i++) clarus_thread_join(&th[i]);
     CHECK_EQ(static_count, (long)COUNTERS * COUNT_EACH);
 
     /* ---- condition variables ---- */
     gate g = { .open = 0 };
-    CHECK_EQ(clarus_mutex_init(&g.m), CLARUS_OK);
-    CHECK_EQ(clarus_cond_init(&g.c), CLARUS_OK);
+    CHECK_EQ(clarus_mutex_init(&g.m), CLARUS_E_OK);
+    CHECK_EQ(clarus_cond_init(&g.c), CLARUS_E_OK);
 
     /* A wait with nothing signalled ends when its time is up, and says so; and not much before:
        a clock that reads whole milliseconds may make fifty look like forty-nine. */
@@ -176,7 +176,7 @@ int main(void)
 
     /* A signal ends a timed wait long before its time, and the wait says it was not the time. */
     clarus_thread opener;
-    CHECK_EQ(clarus_thread_start(&opener, open_gate_soon, &g, 0), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&opener, open_gate_soon, &g, 0), CLARUS_E_OK);
     clarus_mutex_lock(&g.m);
     t0 = clarus_clock_ms();
     bool in_time = true;
@@ -192,7 +192,7 @@ int main(void)
     clarus_mutex_lock(&g.m);
     g.open = 0;
     clarus_mutex_unlock(&g.m);
-    for (int i = 0; i < COUNTERS; i++) CHECK_EQ(clarus_thread_start(&th[i], wait_at_gate, &g, 0), CLARUS_OK);
+    for (int i = 0; i < COUNTERS; i++) CHECK_EQ(clarus_thread_start(&th[i], wait_at_gate, &g, 0), CLARUS_E_OK);
     clarus_mutex_lock(&g.m);
     while (g.waiting < COUNTERS) clarus_cond_wait(&g.c, &g.m);
     CHECK_EQ(g.through, 0);
@@ -209,10 +209,10 @@ int main(void)
     /* The function runs with its argument, and join waits for it to have finished. */
     int seven = 0, late = 0;
     clarus_thread t;
-    CHECK_EQ(clarus_thread_start(&t, say_seven, &seven, 0), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&t, say_seven, &seven, 0), CLARUS_E_OK);
     clarus_thread_join(&t);
     CHECK_EQ(seven, 7);
-    CHECK_EQ(clarus_thread_start(&t, finish_late, &late, 0), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&t, finish_late, &late, 0), CLARUS_E_OK);
     clarus_thread_join(&t);
     CHECK_EQ(late, 1);
     clarus_thread_join(&t);                    /* joined already: ignored */
@@ -242,7 +242,7 @@ int main(void)
     probe p;
     memset(&p, 0, sizeof p);
     sigemptyset(&p.mask);
-    CHECK_EQ(clarus_thread_start(&t, look_around, &p, 0), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&t, look_around, &p, 0), CLARUS_E_OK);
     clarus_thread_join(&t);
     pthread_sigmask(SIG_SETMASK, NULL, &after);
     CHECK_EQ(p.ran, 1);
@@ -273,13 +273,13 @@ int main(void)
     CHECK(p.stack <= 2 * want);
     /* A size of the caller's. */
     memset(&p, 0, sizeof p);
-    CHECK_EQ(clarus_thread_start(&t, look_around, &p, 3 * CLARUS_THREAD_STACK), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&t, look_around, &p, 3 * CLARUS_THREAD_STACK), CLARUS_E_OK);
     clarus_thread_join(&t);
     CHECK_EQ(p.ran, 1);
     CHECK(p.stack + 8192 >= 3 * want);
     /* A size too small for any thread is raised to the least a thread is given, 64 KiB. */
     memset(&p, 0, sizeof p);
-    CHECK_EQ(clarus_thread_start(&t, look_around, &p, 1), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&t, look_around, &p, 1), CLARUS_E_OK);
     clarus_thread_join(&t);
     CHECK_EQ(p.ran, 1);
     CHECK(p.stack + 8192 >= (size_t)65536 * STACK_SCALE);
@@ -287,7 +287,7 @@ int main(void)
 
     /* The default stack holds what the core's budget allows: thirty levels of 6 KiB frames. */
     memset(&p, 0, sizeof p);
-    CHECK_EQ(clarus_thread_start(&t, use_the_stack, &p, 0), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&t, use_the_stack, &p, 0), CLARUS_E_OK);
     clarus_thread_join(&t);
     CHECK_EQ(p.depth_reached, 30);
 
@@ -295,7 +295,7 @@ int main(void)
        address sanitiser would say so) and nothing that slows down. */
     int refused = 0;
     for (int i = 0; i < 300 && refused == 0; i++) {
-        refused += clarus_thread_start(&t, do_nothing, NULL, 0) != CLARUS_OK;
+        refused += clarus_thread_start(&t, do_nothing, NULL, 0) != CLARUS_E_OK;
         clarus_thread_join(&t);
     }
     CHECK_EQ(refused, 0);
@@ -304,8 +304,8 @@ int main(void)
     for (int i = 0; i < 1000 && refused == 0; i++) {
         clarus_mutex m;
         clarus_cond  cv;
-        refused += clarus_mutex_init(&m) != CLARUS_OK;
-        refused += clarus_cond_init(&cv) != CLARUS_OK;
+        refused += clarus_mutex_init(&m) != CLARUS_E_OK;
+        refused += clarus_cond_init(&cv) != CLARUS_E_OK;
         clarus_mutex_lock(&m);
         clarus_cond_signal(&cv);
         clarus_mutex_unlock(&m);

@@ -303,7 +303,7 @@ static int32_t scale(const ctx *c, int32_t d, int32_t P)
     if (c->speed < 0)
         return clarus_dur_scale(d, P);
     if (d <= 0 || P <= 0 ||
-        clarus_clm_form(&c->L->model[CLARUS_MODEL_TIMING], c->speed, args, 2, &v) != CLARUS_OK || v < 0)
+        clarus_clm_form(&c->L->model[CLARUS_MODEL_TIMING], c->speed, args, 2, &v) != CLARUS_E_OK || v < 0)
         return 0;
     return v;
 }

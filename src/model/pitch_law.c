@@ -135,7 +135,7 @@ static bool read_phrase(const clarus_langdata *L, const clarus_stretch *s, uint3
     if (p >= s->nphrase)
         return false;
     (void)clarus_langdata_code(L, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &nuc);
-    if (clarus_langdata_code(L, "w_accent", CLARUS_CODE_ACCENT_MIN, &amin) != CLARUS_OK)
+    if (clarus_langdata_code(L, "w_accent", CLARUS_CODE_ACCENT_MIN, &amin) != CLARUS_E_OK)
         amin = 1;
     ph->nw = 0;
     ph->main = -1;
@@ -708,7 +708,7 @@ int clarus_pitch_law_height(const clarus_langdata *L, const clarus_pitch_law_tar
             if (rec[r + na] == CLARUS_LAW_TREES)
                 return CLARUS_E_DATA;              /* there the trees decide */
             *h = rec[r + na];
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     }
     return CLARUS_E_DATA;
@@ -1301,7 +1301,7 @@ int clarus_pitch_law_spans(const clarus_langdata *L, const clarus_stretch *s, co
         if (ly->nseg > 0)
             seg_span(s, (int64_t)ly->seg0 + ly->nseg - 1, 0, sp[CLARUS_LAW_SPAN_LASTSEG]);
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* The time of target t from the language's time table for its kind: 0 and *ms, or CLARUS_E_DATA when
@@ -1336,10 +1336,10 @@ int clarus_pitch_law_time(const clarus_langdata *L, const clarus_stretch *s, con
 
             if (span == CLARUS_LAW_TREES || span < 0 || span >= CLARUS_LAW_SPANS || share < 0 || share > 100)
                 return CLARUS_E_DATA;
-            if (clarus_pitch_law_spans(L, s, t, sp) != CLARUS_OK || sp[span][0] < 0)
+            if (clarus_pitch_law_spans(L, s, t, sp) != CLARUS_E_OK || sp[span][0] < 0)
                 return CLARUS_E_DATA;
             *ms = sp[span][0] + (clarus_ms)(((int64_t)(sp[span][1] - sp[span][0]) * share) / 100);
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     }
     return CLARUS_E_DATA;

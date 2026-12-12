@@ -2034,7 +2034,7 @@ static void run_checks(model *m, const clarus_clm *e)
 
         if (o->what == OUT_FORM) {
             rc = clarus_clm_form(e, c->out, c->in, c->n, &got);
-            if (rc != CLARUS_OK)
+            if (rc != CLARUS_E_OK)
                 ERR(m, c->line, "check: form '%s' gives no value for these inputs", o->name);
             else if (got != c->want)
                 ERR(m, c->line, "check: form '%s' gives %d, and the line says %d", o->name, (int)got, (int)c->want);
@@ -2055,7 +2055,7 @@ static void run_checks(model *m, const clarus_clm *e)
             }
         } else {
             rc = clarus_clm_int(e, c->out, feat, &got, &entry);
-            if (rc != CLARUS_OK) {
+            if (rc != CLARUS_E_OK) {
                 ERR(m, c->line, "check: '%s' has no answer for these features", o->name);
                 continue;
             }
@@ -2148,7 +2148,7 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         return;
     /* The compiled model is opened as the engine will open it, against the same lists. */
     rc = clarus_clm_open(&e, bytes, size, clarus_datac_schema, dc);
-    if (rc != CLARUS_OK) {
+    if (rc != CLARUS_E_OK) {
         ERR(m, 0, "internal error: the compiled model is refused by its own reader (%d)", rc);
         return;
     }
@@ -2230,7 +2230,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
     const int32_t *ints;
 
     printf("# %s\n", d->name);
-    if (clarus_clm_open(&e, clarus_pack_data(p, d), d->size, NULL, NULL) != CLARUS_OK) {
+    if (clarus_clm_open(&e, clarus_pack_data(p, d), d->size, NULL, NULL) != CLARUS_E_OK) {
         printf("malformed\n");
         return;
     }

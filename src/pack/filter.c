@@ -139,13 +139,13 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
     uint32_t *jumps = NULL, *stack = NULL;
     size_t opos = 0, ipos = 0, lpos = 0, epos = 0, fpos = 0;
     uint32_t seen_int = 0, sp = 0, ji = 0, out_pos = 0;
-    int rc = CLARUS_OK;
+    int rc = CLARUS_E_OK;
 
     if (n_nodes == 0) {
         if (out_len != 0 || n_int != 0 || len_op != 0 || len_in != 0 || len_lt != 0 ||
             len_eq != 0 || len_lf != 0)
             return CLARUS_E_DATA;
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     }
     if (n_int > n_nodes || n_nodes > out_len)
         return CLARUS_E_DATA;
@@ -380,7 +380,7 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
         rc = unfilter_clm2_nodes(bits_p, n_nodes, n_int, op_p, len_op, in_p, len_in,
                                  lt_p, len_lt, eq_p, len_eq, lf_p, len_lf,
                                  dst + toff[CLM_T_NODE], tn[CLM_T_NODE]);
-        if (rc != CLARUS_OK)
+        if (rc != CLARUS_E_OK)
             return rc;
     }
 
@@ -454,7 +454,7 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
         pos += (size_t)tbytes[t];
     }
 
-    return pos == enc_len ? CLARUS_OK : CLARUS_E_DATA;
+    return pos == enc_len ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
 /* ---- TABLE_V2 decoder ------------------------------------------------------------------------ */
@@ -496,7 +496,7 @@ static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *p
     size_t rowbuf_cap = 0;
     uint32_t out_pos = 0;
     uint64_t sum_ent = 0;
-    int rc = CLARUS_OK;
+    int rc = CLARUS_E_OK;
 
     if (shift > 6u)
         return CLARUS_E_DATA;
@@ -826,7 +826,7 @@ static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, s
             size_t fc_end, out_pos = 0;
             uint8_t *prev = NULL;
             size_t prev_cap = 0, prev_len = 0;
-            int rc = CLARUS_OK;
+            int rc = CLARUS_E_OK;
 
             if (cd.mode != CLARUS_PK_COL_BLOCKED || shift > 6u || enc_len - pos < 4u)
                 return CLARUS_E_DATA;
@@ -872,7 +872,7 @@ static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, s
                 }
             }
             free(prev);
-            if (rc != CLARUS_OK)
+            if (rc != CLARUS_E_OK)
                 return rc;
             if (pos != fc_end || out_pos != cd.pool_off)
                 return CLARUS_E_DATA;
@@ -961,14 +961,14 @@ static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, s
             if (cd.mode != CLARUS_PK_COL_BLOCKED)
                 return CLARUS_E_DATA;
             rc = unfilter_table_semipipe(src, enc_len, &pos, nrow, &cd, dst, raw_len);
-            if (rc != CLARUS_OK)
+            if (rc != CLARUS_E_OK)
                 return rc;
         } else {
             return CLARUS_E_DATA;
         }
     }
 
-    return pos == enc_len ? CLARUS_OK : CLARUS_E_DATA;
+    return pos == enc_len ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
 /* ---- LEX_V2 decoder -------------------------------------------------------------------------- */
@@ -1113,7 +1113,7 @@ static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, siz
     }
 
     return (wpos == len_wfc && tpos == len_tags && ppos == len_pfc && out_pos == raw_len)
-               ? CLARUS_OK
+               ? CLARUS_E_OK
                : CLARUS_E_DATA;
 }
 
@@ -1152,7 +1152,7 @@ int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
                 return CLARUS_E_DATA;
             if (raw_len > 0)
                 memcpy(dst + out_pos, src + pay_pos, raw_len);
-            rc = CLARUS_OK;
+            rc = CLARUS_E_OK;
         } else if (codec == CLARUS_PK_CODEC_CLM2) {
             rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len);
         } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {
@@ -1162,7 +1162,7 @@ int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
         } else {
             return CLARUS_E_DATA;
         }
-        if (rc != CLARUS_OK)
+        if (rc != CLARUS_E_OK)
             return rc;
         if (padded > raw_len)
             memset(dst + out_pos + raw_len, 0, padded - raw_len);
@@ -1170,5 +1170,5 @@ int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
         out_pos += padded;
     }
 
-    return (pay_pos == src_len && out_pos == dst_len) ? CLARUS_OK : CLARUS_E_DATA;
+    return (pay_pos == src_len && out_pos == dst_len) ? CLARUS_E_OK : CLARUS_E_DATA;
 }

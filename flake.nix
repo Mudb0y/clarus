@@ -16,22 +16,39 @@
             pkgs.pkg-config
             pkgs.sox
             pkgs.git          # tools/dev/check-*.sh ask git what is tracked
+            pkgs.python3      # port/win32/pecheck.py, tests/nvda/
         ];
       in {
         # `nix develop .#windows`: the default shell and the mingw-w64 cross compilers for
-        # TARGET=mingw64 and TARGET=mingw32 (mk/target-*.mk, port/), and a wow64 Wine that runs
-        # both kinds of program, from the binary cache.
+        # TARGET=mingw64 and TARGET=mingw32 (mk/target-*.mk, port/), zig for TARGET=mingwarm64
+        # (mingw-w64's GCC has no ARM64 Windows target), zip for the packages, and a wow64 Wine
+        # that runs both x86 kinds of program, from the binary cache.
         windows = pkgs.mkShell {
           hardeningDisable = [ "fortify" "fortify3" "strictoverflow" ];
           packages = base ++ [
             pkgs.pkgsCross.mingwW64.buildPackages.gcc
             pkgs.pkgsCross.mingw32.buildPackages.gcc
+            pkgs.zig
+            pkgs.zip
+            pkgs.qemu-user    # make check-arm64
             pkgs.wineWow64Packages.minimal
           ];
-          # <pthread.h> and the library for the interface tests of tests/api, which are POSIX
-          # programs and are built for Windows against winpthreads. The engine itself uses neither.
+          # <pthread.h> and the library for the interface tests of tests/api (and tests/eci), POSIX
+          # programs built for Windows against winpthreads. The engine itself uses neither.
           CLARUS_WINPTHREADS64 = "${pkgs.pkgsCross.mingwW64.windows.pthreads}";
           CLARUS_WINPTHREADS32 = "${pkgs.pkgsCross.mingw32.windows.pthreads}";
+          # Python for Windows (python.org's embeddable builds) to run the NVDA add-on's driver under
+          # Wine (`make check-nvda`): 3.11 32-bit as in NVDA up to 2025, 3.13 64-bit as in NVDA 2026.
+          CLARUS_WINPYTHON32 = pkgs.fetchzip {
+            url = "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-win32.zip";
+            hash = "sha256-ZsHehqiRcaym735av8AqWw8kbpiekAJTUN1axV+VFpE=";
+            stripRoot = false;
+          };
+          CLARUS_WINPYTHON64 = pkgs.fetchzip {
+            url = "https://www.python.org/ftp/python/3.13.1/python-3.13.1-embed-amd64.zip";
+            hash = "sha256-XTRxDFV41KC44qYD/JmvaBq9AdoGwzHtHWto6WKyOqI=";
+            stripRoot = false;
+          };
           # Each compiler wrapper puts its own name into CC, AR, ... and the last one wins; the
           # Makefile names the cross tools itself (mk/target-mingw-common.mk), so every plain
           # command here is the host's again.

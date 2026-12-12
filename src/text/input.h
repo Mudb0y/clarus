@@ -42,7 +42,7 @@
  * an CLARUS_C_LANGUAGE item, filtering stops there: the item is appended, the bytes after it are not
  * looked at, and the caller is told how many bytes were taken. The engine applies the change and
  * calls again with the rest under the new language; if the language named is not ready
- * (engine/engine.h, clarus_engine_put_ctl) it drops the item and calls again under the old one.
+ * (engine/engine.h, clarus_core_put_ctl) it drops the item and calls again under the old one.
  * Only the call that takes the last byte appends the chunk end.
  *
  * Layer 4. No threads, no globals.
@@ -128,5 +128,14 @@ bool clarus_input_empty(const clarus_input *in);
  */
 int clarus_recode_in(const clarus_langdata *L, const uint8_t *s, size_t n, bool utf8, clarus_buf *out);
 int clarus_recode_out(const clarus_langdata *L, const uint8_t *s, size_t n, clarus_buf *out);
+
+/*
+ * The language's own bytes s[0..n) as UTF-8, whatever the language's public encoding: each byte
+ * becomes its "charset" scalar (a byte of 0x80 or above with no scalar becomes U+FFFD, a byte
+ * below 0x80 itself). For a converter language, or one with no "charset", the bytes are copied.
+ * This is the direction of clarus_recode_in with `utf8` set, for the library API (include/clarus.h)
+ * and for dictionary sets that hold UTF-8 (text/dict.h). 0 or CLARUS_E_NOMEM.
+ */
+int clarus_recode_out_utf8(const clarus_langdata *L, const uint8_t *s, size_t n, clarus_buf *out);
 
 #endif /* CLARUS_INPUT_H */

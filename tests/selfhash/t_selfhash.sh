@@ -2,21 +2,21 @@
 # t_selfhash.sh BUILD_DIR [--record] -- verify recorded output hashes (`tests/selfhash/<session>.tsv`)
 # for every session in tests/corpus.
 #
-# Runs each session through `BUILD_DIR/clarus-events --session FILE -o EVENTS -w WAVE`, hashing PCM
+# Runs each session through `BUILD_DIR/clarus-events --session FILE -o EVENTS -w WAVE` (the ECI
+# layer's driver, in a build made with ECI=1), or else through the standalone stage driver
+# `BUILD_DIR/tools/clarus-stage --session`, which t_twopaths.sh holds to the same output; hashing PCM
 # payload bytes (after the 44-byte header) and formatted event lines. A mismatch fails and identifies
 # the session and stream (`--record` regenerates `.tsv` files after intentional output changes).
 # Missing `.tsv` files fail so no corpus session goes uncovered.
 #
-# Languages unavailable in a partial build (exiting 77) are skipped rather than recorded.
+# Languages unavailable in a partial build (exiting 77) are skipped rather than recorded, as are
+# sessions the stage driver does not play (SSML) when it is the driver.
 B=${1:?usage: t_selfhash.sh BUILD_DIR [--record]}
 mode=${2:-check}
 ev=$B/clarus-events
-if [ ! -x "$ev" ]; then
-    echo "t_selfhash: clarus-events is not implemented yet"
-    exit 77
-fi
-if ! "$ev" -h 2>&1 | grep -q -- '--session'; then
-    echo "t_selfhash: clarus-events --session is not implemented yet"
+[ -x "$ev" ] || ev=$B/tools/clarus-stage
+if ! "$ev" --help 2>&1 | grep -q -- '--session'; then
+    echo "t_selfhash: ${ev##*/} --session is not implemented yet"
     exit 77
 fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/clarus-selfhash.XXXXXX") || exit 1
@@ -35,7 +35,7 @@ for f in tests/corpus/*.cls; do
         continue
     fi
     if [ $rc -ne 0 ]; then
-        echo "t_selfhash: $name: clarus-events failed (status $rc): $(head -n 1 "$tmp/err")" >&2
+        echo "t_selfhash: $name: ${ev##*/} failed (status $rc): $(head -n 1 "$tmp/err")" >&2
         fail=1
         continue
     fi

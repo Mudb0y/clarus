@@ -2,21 +2,23 @@
 """pecheck.py -- verifies a Windows DLL's exports, machine type, imports, version resource,
 and companion eci.ini. Uses only the Python standard library.
 
-    pecheck.py [--exports EXPORTS_TXT] [--machine x86|x64] [--version] [--forbid-product NAME]
+    pecheck.py [--exports EXPORTS_TXT] [--machine x86|x64|arm64] [--version] [--forbid-product NAME]
                [--allow-import DLL ...] [--ini PATH] DLL
 
   --exports   the exported names must be exactly those of the list (src/eci/exports.txt), each
               once, none decorated (no @ and no leading underscore the list does not have)
-  --machine   the file is a PE32 for x86 or a PE32+ for x64, a DLL
+  --machine   the file is a PE32 for x86, or a PE32+ for x64 or arm64, a DLL
   --version   prints the version resource (fixed numbers, the strings of every table, the
               translation list) and fails when there is none, or no translation block, or no
               ProductName
   --forbid-product NAME   the ProductName must not be NAME (case-insensitive)
-  --allow-import DLL      the library may import from these DLLs only (case-insensitive; repeat)
+  --allow-import DLL      the library may import from these DLLs only (case-insensitive; repeat;
+                          a shell pattern such as api-ms-win-crt-*.dll allows a family)
   --ini PATH  verify eci.ini beside the library matches expected content
 Exit 0 when every given check holds, 1 otherwise; every failure is printed.
 """
 import argparse
+import fnmatch
 import os
 import struct
 import sys
@@ -157,7 +159,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dll")
     ap.add_argument("--exports")
-    ap.add_argument("--machine", choices=("x86", "x64"))
+    ap.add_argument("--machine", choices=("x86", "x64", "arm64"))
     ap.add_argument("--version", action="store_true")
     ap.add_argument("--forbid-product")
     ap.add_argument("--allow-import", action="append")
@@ -173,7 +175,7 @@ def main():
     if not pe.chars & 0x2000:
         fail("not a DLL")
     if a.machine:
-        want = (0x14C, 0x10B) if a.machine == "x86" else (0x8664, 0x20B)
+        want = {"x86": (0x14C, 0x10B), "x64": (0x8664, 0x20B), "arm64": (0xAA64, 0x20B)}[a.machine]
         if (pe.machine, pe.magic) != want:
             fail("machine %#x/%#x, wanted %s" % (pe.machine, pe.magic, a.machine))
     if a.exports:
@@ -191,7 +193,7 @@ def main():
         imps = pe.imports()
         print("imports: " + " ".join(imps))
         for n in imps:
-            if n.lower() not in allowed:
+            if not any(fnmatch.fnmatchcase(n.lower(), pat) for pat in allowed):
                 fail("imports a DLL that is not the system's: " + n)
     if a.version or a.forbid_product:
         blob = pe.version_blob()

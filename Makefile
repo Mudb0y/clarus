@@ -3,6 +3,7 @@
 # Everything runs inside the dev shell; outside it there is no compiler:
 #     nix develop -c make            build the library, the command-line program and the tools
 #     nix develop -c make check      build and run every test
+#     nix develop -c make ECI=1      the same, with the deprecated ECI compatibility library too
 #
 # The build is non-recursive and takes whatever exists: adding a source file, a test, a table
 # generator, a data file, a data-compiler back end or a whole language to the directory it belongs
@@ -31,10 +32,15 @@ STRICT ?=
 #   make VARIANT=broken CFLAGS=-DCLARUS_PLANT=3
 VARIANT ?=
 # A platform other than the host's ELF one: mk/target-<name>.mk is read and may set CC, flags,
-# EXTRA_CORE_SRCS and the rule for the library (it then defines CLARUS_TARGET_LIBECI).
+# EXTRA_CORE_SRCS and the rules for the libraries (it then defines CLARUS_TARGET_LIBCLARUS, and
+# CLARUS_TARGET_LIBECI for the ECI library).
 TARGET ?=
 # Seconds a single test may run before `make check` counts it as failed (tests/run.sh).
 TEST_TIMEOUT ?= 120
+# Set ECI=1 to build the ECI compatibility layer as well: libeci.so.1 (include/eci.h), its tests
+# and clarus-events. It is deprecated, off by default, and will be removed; new code uses
+# libclarus (include/clarus.h).
+ECI ?=
 
 HOSTCC ?= $(CC)
 B      := build/$(CONFIG)$(if $(strip $(VARIANT)),-$(strip $(VARIANT)))
@@ -75,7 +81,7 @@ SAN      := $(filter -fsanitize=% -fno-sanitize-recover=% --coverage,$(OPT_$(CON
 CFLAGS_ALL := $(STD) $(WARN) $(OPT_$(CONFIG)) -ffp-contract=off -fPIC -fvisibility=hidden $(if $(WERROR),-Werror) $(CFLAGS)
 HOSTCFLAGS := $(STD) $(WARN) -O2 -ffp-contract=off $(if $(WERROR),-Werror) $(CFLAGS)
 INC_CORE := -Iinclude -Isrc
-INC_ECI_ONLY := -Iinclude
+INC_PUBLIC := -Iinclude
 INC_LANG :=
 LIBS     := -lm -lpthread
 EXTRA_CORE_SRCS :=
@@ -103,10 +109,11 @@ $$(B)/obj/lang/$(1)/src/%.o: INC_LANG := $$(foreach d,$$(LANG_SHARED_$(1)),-Ilan
 endef
 $(foreach l,$(LANGS),$(eval $(call LANG_INC_RULE,$(l))))
 
-# The engine core: everything below the ECI layer. src/levels is for tools and tests only.
+# The engine core: everything below the public interfaces. src/levels is for tools and tests only.
 CORE_DIRS := base seam synth resample pack units utt lang text model ssml engine
 COMMON_SRCS := $(foreach d,$(CORE_DIRS),$(wildcard src/$(d)/*.c)) $(EXTRA_CORE_SRCS)
 DEV_SRCS  := $(wildcard src/levels/*.c)
+API_SRCS  := $(wildcard src/api/*.c)
 ECI_SRCS  := $(wildcard src/eci/*.c)
 
 # Table generators: every tools/gen/gen_<name>.c is a host program that prints one C source file;
@@ -119,9 +126,12 @@ GENTAB_OBJS := $(patsubst tools/gen/%.c,$(B)/obj/gen/%.o,$(wildcard tools/gen/ge
 COMMON_OBJS := $(COMMON_SRCS:%.c=$(B)/obj/%.o) $(GENTAB_OBJS)
 CORE_OBJS := $(COMMON_OBJS) $(call lang_objs,$(LANGS)) $(B)/obj/gen/packs_bundle.o $(B)/obj/gen/lang_registry.o
 DEV_OBJS  := $(DEV_SRCS:%.c=$(B)/obj/%.o)
+API_OBJS  := $(API_SRCS:%.c=$(B)/obj/%.o)
 ECI_OBJS  := $(ECI_SRCS:%.c=$(B)/obj/%.o)
 
+# cli/*.c are programs over libclarus; cli/eci/*.c are programs over the ECI layer (ECI=1).
 CLI_BINS  := $(patsubst cli/%.c,$(B)/%,$(wildcard cli/*.c))
+ECI_CLI_BINS := $(patsubst cli/eci/%.c,$(B)/%,$(wildcard cli/eci/*.c))
 DEV_BINS  := $(patsubst tools/dev/%.c,$(B)/tools/%,$(wildcard tools/dev/*.c))
 DATAC     := $(B)/host/clarus-datac
 # The data compiler holds the engine's own feature schema, pack format and model evaluator, so
@@ -143,13 +153,25 @@ fixture_pack   = $(B)/tests/packs/$(word 3,$(subst /, ,$(1)))-$(notdir $(1)).pac
 FIXTURE_PACKS := $(foreach d,$(FIXTURE_DIRS),$(call fixture_pack,$(d)))
 # Unit tests: every tests/unit/t_*.c.
 UNIT_TESTS := $(patsubst tests/unit/%.c,$(B)/tests/unit/%,$(wildcard tests/unit/t_*.c))
+# Interface tests: tests/api/t_*.c over libclarus; tests/eci/t_*.c over libeci (ECI=1).
 API_TESTS  := $(patsubst tests/api/%.c,$(B)/tests/api/%,$(wildcard tests/api/t_*.c))
+ECI_TESTS  := $(patsubst tests/eci/%.c,$(B)/tests/eci/%,$(wildcard tests/eci/t_*.c))
 # Tests that are scripts: the structure checks, any tests/*/t_<name>.sh, and any
-# tests/vectors/<module>/t_<name>.sh.
+# tests/vectors/<module>/t_<name>.sh. Those of the ECI layer run only in a build that has it.
+ECI_SCRIPT_TESTS := tools/dev/check-exports.sh tests/cli/t_events.sh tests/cli/t_session.sh \
+                    tests/cli/t_recode.sh tests/selfhash/t_twopaths.sh
 SCRIPT_TESTS := $(sort $(wildcard tools/dev/check-*.sh) $(wildcard tests/*/t_*.sh) \
                   $(wildcard tests/vectors/*/t_*.sh))
+ifeq ($(strip $(ECI)),)
+SCRIPT_TESTS := $(filter-out $(ECI_SCRIPT_TESTS),$(SCRIPT_TESTS))
+ECI_TESTS :=
+ECI_CLI_BINS :=
+endif
 
-LIBCLARUS     := $(B)/libclarus.a
+# libclarus.so.1 is the library; the two archives are internal to the tree (the core, and the
+# level files the developer tools and unit tests use).
+LIBCLARUS     := $(B)/libclarus.so.1
+LIBCORE       := $(B)/libclarus-core.a
 LIBCLARUSDEV  := $(B)/libclarusdev.a
 LIBECI     := $(B)/libeci.so.1
 
@@ -157,8 +179,8 @@ LIBECI     := $(B)/libeci.so.1
 
 all: lib cli tools
 
-lib:   $(LIBECI)
-cli:   $(CLI_BINS)
+lib:   $(LIBCLARUS) $(if $(strip $(ECI)),$(LIBECI))
+cli:   $(CLI_BINS) $(ECI_CLI_BINS)
 tools: $(DEV_BINS) $(DATAC) $(GENTAB_BINS)
 
 # ---- objects ----------------------------------------------------------------------------------
@@ -171,6 +193,7 @@ $(B)/obj/gen/%.o: $(B)/gen/%.c
 	@mkdir -p $(@D)
 	$(CC) $(INC_CORE) $(CFLAGS_ALL) -MMD -MP -c $< -o $@
 
+$(API_OBJS): CFLAGS_ALL += -DCLARUS_BUILDING_LIBRARY
 $(ECI_OBJS): CFLAGS_ALL += -DECI_BUILDING_LIBRARY
 
 # ---- generated sources -------------------------------------------------------------------------
@@ -183,7 +206,9 @@ $(B)/gen/lang_registry.c: FORCE | $(B)/gen
 	@tools/dev/gen-registry.sh $(LANGS) > $@.tmp
 	@if cmp -s $@.tmp $@; then rm -f $@.tmp; else mv $@.tmp $@; fi
 
-# The version script is generated from the one list of the 72 exported names.
+# The version scripts are generated from the lists of the exported names.
+$(B)/gen/clarus.map: src/api/exports.txt tools/dev/gen-map.sh | $(B)/gen
+	@tools/dev/gen-map.sh $< CLARUS_1 > $@
 $(B)/gen/eci.map: src/eci/exports.txt tools/dev/gen-map.sh | $(B)/gen
 	@tools/dev/gen-map.sh $< > $@
 
@@ -228,7 +253,7 @@ $(B)/gen/packs_bundle.c: $(foreach l,$(PACK_NONEMPTY),$(B)/gen/pack_$(l).pack) $
 
 # ---- libraries ---------------------------------------------------------------------------------
 
-$(LIBCLARUS): $(CORE_OBJS) $(B)/gen/core.objs
+$(LIBCORE): $(CORE_OBJS) $(B)/gen/core.objs
 	@rm -f $@
 	$(AR) rcs $@ $(filter %.o,$^)
 
@@ -236,32 +261,82 @@ $(LIBCLARUSDEV): $(DEV_OBJS) $(B)/gen/dev.objs
 	@rm -f $@
 	$(AR) rcs $@ $(filter %.o,$^)
 
-# libeci.so.1: the ECI layer and as much of the core as it uses; exactly the 72 names visible.
-# -z nodelete: dlclose never unmaps the library, so a worker thread can never find its code gone.
+# libclarus.so.1: the API of include/clarus.h and as much of the core as it uses; exactly the
+# names of src/api/exports.txt visible, in version node CLARUS_1.
+ifndef CLARUS_TARGET_LIBCLARUS
+$(LIBCLARUS): $(API_OBJS) $(LIBCORE) $(B)/gen/clarus.map
+	$(CC) -shared $(SAN) $(LDOPT_$(CONFIG)) -Wl,-soname,libclarus.so.1 -Wl,--version-script=$(B)/gen/clarus.map \
+	    $(if $(SAN),,-Wl,-z,defs) $(LDFLAGS) -o $@ $(API_OBJS) $(LIBCORE) $(LIBS)
+	@ln -sf libclarus.so.1 $(B)/libclarus.so
+endif
+
+# libeci.so.1 (ECI=1): the ECI layer and as much of the core as it uses; exactly the 72 names
+# visible. -z nodelete: dlclose never unmaps the library, so a worker thread can never find its
+# code gone.
 ifndef CLARUS_TARGET_LIBECI
-$(LIBECI): $(ECI_OBJS) $(LIBCLARUS) $(B)/gen/eci.map
+$(LIBECI): $(ECI_OBJS) $(LIBCORE) $(B)/gen/eci.map
 	$(CC) -shared $(SAN) $(LDOPT_$(CONFIG)) -Wl,-soname,libeci.so.1 -Wl,--version-script=$(B)/gen/eci.map \
-	    -Wl,-z,nodelete $(if $(SAN),,-Wl,-z,defs) $(LDFLAGS) -o $@ $(ECI_OBJS) $(LIBCLARUS) $(LIBS)
+	    -Wl,-z,nodelete $(if $(SAN),,-Wl,-z,defs) $(LDFLAGS) -o $@ $(ECI_OBJS) $(LIBCORE) $(LIBS)
 	@ln -sf libeci.so.1 $(B)/libeci.so
 	@ln -sf libeci.so.1 $(B)/eci.so
 endif
 
 # The Speech Dispatcher module (speechd/build.sh): built here on request and by its test,
 # never by `all`, which would fail where Speech Dispatcher is absent.
-speechd: $(LIBECI)
+speechd: $(LIBCLARUS)
 	speechd/build.sh $(B)
+
+# The NVDA add-on (nvda/build.sh), in `nix develop .#windows`: clarus.dll for 32-bit, 64-bit and
+# ARM64 Windows (each `make TARGET=... dist-win`) with the driver, as
+# $(B)-nvda/clarus-<version>.nvda-addon. NVDA_ADDON_VERSION is the library's version unless given.
+# `make check-nvda` then runs the add-on's driver under Wine in Windows Python, 32-bit and 64-bit
+# (nvda/check-wine.sh), against the add-on's own clarus.dll.
+CLARUS_VERSION_STRING := $(shell awk '/^.define CLARUS_VERSION_(MAJOR|MINOR|PATCH) /{printf "%s%s", s, $$3; s="."}' include/clarus.h)
+NVDA_ADDON_VERSION ?= $(CLARUS_VERSION_STRING)
+NVDA_TARGETS := mingw32 mingw64 mingwarm64
+.PHONY: nvda-addon check-nvda
+nvda-addon:
+	@for t in $(NVDA_TARGETS); do $(MAKE) --no-print-directory TARGET=$$t dist-win || exit 1; done
+	nvda/build.sh $(B)-nvda "$(NVDA_ADDON_VERSION)" $(B)-mingw32/dist $(B)-mingw64/dist $(B)-mingwarm64/dist
+check-nvda: nvda-addon
+	@CLARUS_TEST_TIMEOUT="$(TEST_TIMEOUT)" CLARUS_NO_SKIP="$(STRICT)" CLARUS_NVDA_ADDON="$(B)-nvda/addon" \
+	    CLARUS_WIN_BUILDS="$(B)-mingw32 $(B)-mingw64" tests/run.sh $(B) nvda/check-wine.sh
+
+# `make check-arm64`, in `nix develop .#windows`: the engine as zig's clang compiles it for ARM64 (the
+# compiler of TARGET=mingwarm64), built as a static Linux program and run under qemu-aarch64 on the
+# texts of port/win32/t_same_samples.sh, sample for sample against this machine's build. Wine here
+# cannot run the ARM64 Windows library; the code in it is the same.
+ZIG          ?= zig
+QEMU_AARCH64 ?= qemu-aarch64
+A64_VARIANT  := $(if $(strip $(VARIANT)),$(strip $(VARIANT))-)aarch64
+A64_B        := build/$(CONFIG)-$(A64_VARIANT)
+.PHONY: check-arm64
+check-arm64: all
+	@ZIG_GLOBAL_CACHE_DIR="$(abspath $(A64_B))/zig-cache" ZIG_LOCAL_CACHE_DIR="$(abspath $(A64_B))/zig-cache" \
+	    $(MAKE) --no-print-directory TARGET= VARIANT=$(A64_VARIANT) CC="$(ZIG) cc -target aarch64-linux-musl" \
+	    HOSTCC="$(HOSTCC)" AR="$(ZIG) ar" lib
+	ZIG_GLOBAL_CACHE_DIR="$(abspath $(A64_B))/zig-cache" ZIG_LOCAL_CACHE_DIR="$(abspath $(A64_B))/zig-cache" \
+	    $(ZIG) cc -target aarch64-linux-musl -static $(STD) -O2 -ffp-contract=off $(INC_PUBLIC) cli/clarus.c \
+	    $(A64_B)/obj/src/api/*.o $(A64_B)/libclarus-core.a -lm -o $(A64_B)/clarus-static
+	@CLARUS_TEST_TIMEOUT="$(TEST_TIMEOUT)" CLARUS_NO_SKIP="$(STRICT)" CLARUS_HOST_BUILD="$(B)" \
+	    CLARUS_RUN="$(QEMU_AARCH64)" CLARUS_PROGRAM="$(A64_B)/clarus-static" CLARUS_SAME_WHAT="ARM64 (qemu)" \
+	    tests/run.sh $(A64_B) port/win32/t_same_samples.sh
 
 # ---- programs ----------------------------------------------------------------------------------
 
 # cli/*.c see the published header and nothing else.
-$(B)/%: cli/%.c $(LIBECI)
+$(B)/%: cli/%.c $(LIBCLARUS)
 	@mkdir -p $(@D)
-	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDOPT_$(CONFIG)) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN'
+	$(CC) $(INC_PUBLIC) $(CFLAGS_ALL) $(SAN) $(LDOPT_$(CONFIG)) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUS) -Wl,-rpath,'$$ORIGIN'
+
+$(B)/%: cli/eci/%.c $(LIBECI)
+	@mkdir -p $(@D)
+	$(CC) $(INC_PUBLIC) $(CFLAGS_ALL) $(SAN) $(LDOPT_$(CONFIG)) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN'
 
 # tools/dev/*.c are developer programs over the engine core; not installed.
-$(B)/tools/%: tools/dev/%.c $(LIBCLARUSDEV) $(LIBCLARUS)
+$(B)/tools/%: tools/dev/%.c $(LIBCLARUSDEV) $(LIBCORE)
 	@mkdir -p $(@D)
-	$(CC) $(INC_CORE) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUSDEV) $(LIBCLARUS) $(LIBS)
+	$(CC) $(INC_CORE) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUSDEV) $(LIBCORE) $(LIBS)
 
 # Host tools: the data compiler (every file of tools/datac in one program, with the engine's
 # feature schema, pack format and model evaluator) and the table generators (one program per
@@ -285,18 +360,22 @@ $(foreach d,$(FIXTURE_DIRS),$(eval $(call FIXTURE_RULE,$(d))))
 
 # ---- tests -------------------------------------------------------------------------------------
 
-$(B)/tests/unit/%: tests/unit/%.c tests/unit/test.h $(LIBCLARUSDEV) $(LIBCLARUS)
+$(B)/tests/unit/%: tests/unit/%.c tests/unit/test.h $(LIBCLARUSDEV) $(LIBCORE)
 	@mkdir -p $(@D)
-	$(CC) $(INC_CORE) -Itests/unit $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUSDEV) $(LIBCLARUS) $(LIBS)
+	$(CC) $(INC_CORE) -Itests/unit $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUSDEV) $(LIBCORE) $(LIBS)
 
-$(B)/tests/api/%: tests/api/%.c $(LIBECI)
+$(B)/tests/api/%: tests/api/%.c $(LIBCLARUS)
 	@mkdir -p $(@D)
-	$(CC) $(INC_ECI_ONLY) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN/../..' $(LIBS)
+	$(CC) $(INC_PUBLIC) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBCLARUS) -Wl,-rpath,'$$ORIGIN/../..' $(LIBS)
+
+$(B)/tests/eci/%: tests/eci/%.c $(LIBECI)
+	@mkdir -p $(@D)
+	$(CC) $(INC_PUBLIC) $(CFLAGS_ALL) $(SAN) $(LDFLAGS) -MMD -MP -MF $@.d $< -o $@ $(LIBECI) -Wl,-rpath,'$$ORIGIN/../..' $(LIBS)
 
 # Every test is run with the build directory as its one argument, from the top of the checkout,
 # with a time limit.
-check: all $(UNIT_TESTS) $(API_TESTS) $(FIXTURE_PACKS)
-	@CLARUS_TEST_TIMEOUT="$(TEST_TIMEOUT)" CLARUS_NO_SKIP="$(STRICT)" tests/run.sh $(B) $(UNIT_TESTS) $(API_TESTS) $(SCRIPT_TESTS)
+check: all $(UNIT_TESTS) $(API_TESTS) $(ECI_TESTS) $(FIXTURE_PACKS)
+	@CLARUS_TEST_TIMEOUT="$(TEST_TIMEOUT)" CLARUS_NO_SKIP="$(STRICT)" tests/run.sh $(B) $(UNIT_TESTS) $(API_TESTS) $(ECI_TESTS) $(SCRIPT_TESTS)
 
 # ---- housekeeping ------------------------------------------------------------------------------
 
@@ -304,12 +383,13 @@ clean:
 	rm -rf build
 
 help:
-	@echo "targets: all (default), lib, cli, tools, speechd, check, clean"
+	@echo "targets: all (default), lib, cli, tools, speechd, check, clean;"
+	@echo "         in nix develop .#windows: nvda-addon, check-nvda, check-arm64"
 	@echo "variables: CONFIG=release|debug|asan|tsan|cov  LANGS=\"enus ...\"  VARIANT=name"
-	@echo "           TARGET=name  WERROR=1  STRICT=1  TEST_TIMEOUT=seconds  CC=  HOSTCC=  CFLAGS=  LDFLAGS="
+	@echo "           TARGET=name  WERROR=1  STRICT=1  ECI=1  TEST_TIMEOUT=seconds  CC=  HOSTCC=  CFLAGS=  LDFLAGS="
 	@echo "languages of this build: $(LANGS)"
 
 FORCE:
 
--include $(CORE_OBJS:.o=.d) $(DEV_OBJS:.o=.d) $(ECI_OBJS:.o=.d)
--include $(UNIT_TESTS:=.d) $(API_TESTS:=.d) $(DEV_BINS:=.d) $(CLI_BINS:=.d) $(GENTAB_BINS:=.d)
+-include $(CORE_OBJS:.o=.d) $(DEV_OBJS:.o=.d) $(API_OBJS:.o=.d) $(ECI_OBJS:.o=.d)
+-include $(UNIT_TESTS:=.d) $(API_TESTS:=.d) $(ECI_TESTS:=.d) $(DEV_BINS:=.d) $(CLI_BINS:=.d) $(ECI_CLI_BINS:=.d) $(GENTAB_BINS:=.d)

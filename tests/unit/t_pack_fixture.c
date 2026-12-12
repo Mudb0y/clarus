@@ -83,8 +83,8 @@ int main(int argc, char **argv)
         fprintf(stderr, "%s: cannot be read (the build makes it from tests/vectors/pack/packs/all)\n", path);
         return 1;
     }
-    CHECK_EQ(clarus_pack_open(&p, bytes, size), CLARUS_OK);
-    CHECK_EQ(clarus_pack_verify(&p), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, bytes, size), CLARUS_E_OK);
+    CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_OK);
     CHECK_EQ(p.nsection, 11);
 
     /* ---- language.tsv ---- */
@@ -286,7 +286,7 @@ int main(int argc, char **argv)
 
         CHECK(d != NULL);
         if (d != NULL) {
-            CHECK_EQ(clarus_clm_open(&m, clarus_pack_data(&p, d), d->size, clarus_feat_schema_at, NULL), CLARUS_OK);
+            CHECK_EQ(clarus_clm_open(&m, clarus_pack_data(&p, d), d->size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
             CHECK_EQ(m.bound, d->schema);
             CHECK_EQ(m.bound, CLARUS_FNV_SEED);            /* it reads no feature */
             CHECK_EQ(clarus_clm_uses(&m, 0, NULL, NULL, NULL), 0);
@@ -294,7 +294,7 @@ int main(int argc, char **argv)
             CHECK_EQ(clarus_clm_selfcheck(&m, &total), 0);
             CHECK_EQ(total, 6);
 
-            CHECK_EQ(clarus_clm_int(&m, clarus_clm_find(&m, "floor"), feat, &v, &e), CLARUS_OK);
+            CHECK_EQ(clarus_clm_int(&m, clarus_clm_find(&m, "floor"), feat, &v, &e), CLARUS_E_OK);
             CHECK(v == 12 && e == 0);
             {
                 int width = 0;
@@ -320,13 +320,13 @@ int main(int argc, char **argv)
                 }
             }
             a[0] = 200; a[1] = 50;
-            CHECK_EQ(clarus_clm_form(&m, clarus_clm_find(&m, "speed"), a, 2, &v), CLARUS_OK);
+            CHECK_EQ(clarus_clm_form(&m, clarus_clm_find(&m, "speed"), a, 2, &v), CLARUS_E_OK);
             CHECK_EQ(v, 103);
             a[0] = 7;
-            CHECK_EQ(clarus_clm_form(&m, clarus_clm_find(&m, "pick"), a, 1, &v), CLARUS_OK);
+            CHECK_EQ(clarus_clm_form(&m, clarus_clm_find(&m, "pick"), a, 1, &v), CLARUS_E_OK);
             CHECK_EQ(v, 22);
             a[0] = 10; a[1] = 2;
-            CHECK_EQ(clarus_clm_form(&m, clarus_clm_find(&m, "cell"), a, 2, &v), CLARUS_OK);
+            CHECK_EQ(clarus_clm_form(&m, clarus_clm_find(&m, "cell"), a, 2, &v), CLARUS_E_OK);
             CHECK_EQ(v, 12);
             a[0] = 10; a[1] = 3;
             CHECK_EQ(clarus_clm_form(&m, clarus_clm_find(&m, "cell"), a, 2, &v), CLARUS_E_DATA);

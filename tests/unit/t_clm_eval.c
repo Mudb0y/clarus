@@ -182,12 +182,12 @@ static void tree_is(const clarus_clm *m, int32_t ph, int32_t dur, int32_t pos, i
     uint32_t e = 99;
 
     set_feat(ph, dur, pos);
-    CHECK_EQ(clarus_clm_int(m, o_tree, feat, &v, &e), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(m, o_tree, feat, &v, &e), CLARUS_E_OK);
     CHECK_EQ(v, want);
     CHECK_EQ(e, want_entry);
     /* the entry is optional */
     v = 0;
-    CHECK_EQ(clarus_clm_int(m, o_tree, feat, &v, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(m, o_tree, feat, &v, NULL), CLARUS_E_OK);
     CHECK_EQ(v, want);
 }
 
@@ -197,7 +197,7 @@ static void form_is(const clarus_clm *m, int out, const int32_t *args, int nargs
     int rc = clarus_clm_form(m, out, args, nargs, &v);
 
     CHECK_EQ(rc, want_rc);
-    if (rc == CLARUS_OK)
+    if (rc == CLARUS_E_OK)
         CHECK_EQ(v, want);
 }
 
@@ -209,7 +209,7 @@ int main(void)
     int32_t v = 0;
     uint32_t e = 0, total = 0;
 
-    CHECK_EQ(clarus_clm_open(&m, blob, size, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_open(&m, blob, size, NULL, NULL), CLARUS_E_OK);
     CHECK(m.blob == blob && m.len == size);
 
     /* ---- what the model says of itself ---- */
@@ -305,13 +305,13 @@ int main(void)
 
     /* ---- tables ---- */
     set_feat(2, 0, 0);
-    CHECK_EQ(clarus_clm_int(&m, o_tab1, feat, &v, &e), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, o_tab1, feat, &v, &e), CLARUS_E_OK);
     CHECK(v == 6 && e == 1);
     set_feat(7, 0, 0);
-    CHECK_EQ(clarus_clm_int(&m, o_tab1, feat, &v, &e), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, o_tab1, feat, &v, &e), CLARUS_E_OK);
     CHECK(v == 7 && e == 2);
     set_feat(0, 0, 0);
-    CHECK_EQ(clarus_clm_int(&m, o_tab1, feat, &v, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, o_tab1, feat, &v, NULL), CLARUS_E_OK);
     CHECK_EQ(v, 5);
     set_feat(1, 0, 0);                      /* between two keys */
     CHECK_EQ(clarus_clm_int(&m, o_tab1, feat, &v, &e), CLARUS_E_DATA);
@@ -325,7 +325,7 @@ int main(void)
         for (int r = 0; r < 2; r++)
             for (int c = 0; c < 3; c++) {
                 set_feat(0, cols[c], rows[r]);
-                CHECK_EQ(clarus_clm_int(&m, o_tab2, feat, &v, &e), CLARUS_OK);
+                CHECK_EQ(clarus_clm_int(&m, o_tab2, feat, &v, &e), CLARUS_E_OK);
                 CHECK_EQ(v, 10 * (r + 1) + c + 1);
                 CHECK_EQ(e, (uint32_t)(r * 3 + c));         /* row * columns + column */
             }
@@ -345,43 +345,43 @@ int main(void)
     {
         int32_t a[3];
 
-        a[0] = 200; a[1] = 50;      form_is(&m, o_f0, a, 2, CLARUS_OK, 103);   /* 200*50/100 + 3            */
-        a[0] = -200; a[1] = 50;     form_is(&m, o_f0, a, 2, CLARUS_OK, 0);     /* -97, clamped up           */
-        a[0] = 9999; a[1] = 100;    form_is(&m, o_f0, a, 2, CLARUS_OK, 500);   /* clamped down              */
-        a[0] = 199; a[1] = 1;       form_is(&m, o_f0, a, 2, CLARUS_OK, 4);     /* trunc(1.99) + 3           */
-        a[0] = 3;                   form_is(&m, o_f1, a, 1, CLARUS_OK, -10);   /* trunc(-10.5): toward zero */
-        a[0] = -3;                  form_is(&m, o_f1, a, 1, CLARUS_OK, 10);
-        a[0] = 1;                   form_is(&m, o_f1, a, 1, CLARUS_OK, -3);    /* trunc(-3.5)               */
-        a[0] = 5;                   form_is(&m, o_f2, a, 1, CLARUS_OK, 1000);  /* loose1[5] = 500, doubled  */
-        a[0] = 9;                   form_is(&m, o_f2, a, 1, CLARUS_OK, 1800);
+        a[0] = 200; a[1] = 50;      form_is(&m, o_f0, a, 2, CLARUS_E_OK, 103);   /* 200*50/100 + 3            */
+        a[0] = -200; a[1] = 50;     form_is(&m, o_f0, a, 2, CLARUS_E_OK, 0);     /* -97, clamped up           */
+        a[0] = 9999; a[1] = 100;    form_is(&m, o_f0, a, 2, CLARUS_E_OK, 500);   /* clamped down              */
+        a[0] = 199; a[1] = 1;       form_is(&m, o_f0, a, 2, CLARUS_E_OK, 4);     /* trunc(1.99) + 3           */
+        a[0] = 3;                   form_is(&m, o_f1, a, 1, CLARUS_E_OK, -10);   /* trunc(-10.5): toward zero */
+        a[0] = -3;                  form_is(&m, o_f1, a, 1, CLARUS_E_OK, 10);
+        a[0] = 1;                   form_is(&m, o_f1, a, 1, CLARUS_E_OK, -3);    /* trunc(-3.5)               */
+        a[0] = 5;                   form_is(&m, o_f2, a, 1, CLARUS_E_OK, 1000);  /* loose1[5] = 500, doubled  */
+        a[0] = 9;                   form_is(&m, o_f2, a, 1, CLARUS_E_OK, 1800);
         a[0] = 4;                   form_is(&m, o_f2, a, 1, CLARUS_E_DATA, 0); /* no key 4                  */
-        a[0] = 7; a[1] = 2;         form_is(&m, o_f3, a, 2, CLARUS_OK, 3);
-        a[0] = -7; a[1] = 2;        form_is(&m, o_f3, a, 2, CLARUS_OK, -3);
-        a[0] = 7; a[1] = -2;        form_is(&m, o_f3, a, 2, CLARUS_OK, -3);
+        a[0] = 7; a[1] = 2;         form_is(&m, o_f3, a, 2, CLARUS_E_OK, 3);
+        a[0] = -7; a[1] = 2;        form_is(&m, o_f3, a, 2, CLARUS_E_OK, -3);
+        a[0] = 7; a[1] = -2;        form_is(&m, o_f3, a, 2, CLARUS_E_OK, -3);
         a[0] = 7; a[1] = 0;         form_is(&m, o_f3, a, 2, CLARUS_E_DATA, 0); /* divides by nought         */
         a[0] = INT32_MIN; a[1] = -1; form_is(&m, o_f3, a, 2, CLARUS_E_DATA, 0);/* 2^31 leaves 32 bits       */
-        a[0] = 5; a[1] = 1; a[2] = 9;   form_is(&m, o_f4, a, 3, CLARUS_OK, 5);
-        a[0] = 0; a[1] = 1; a[2] = 9;   form_is(&m, o_f4, a, 3, CLARUS_OK, 1);
-        a[0] = 50; a[1] = 9; a[2] = 9;  form_is(&m, o_f4, a, 3, CLARUS_OK, 9);
+        a[0] = 5; a[1] = 1; a[2] = 9;   form_is(&m, o_f4, a, 3, CLARUS_E_OK, 5);
+        a[0] = 0; a[1] = 1; a[2] = 9;   form_is(&m, o_f4, a, 3, CLARUS_E_OK, 1);
+        a[0] = 50; a[1] = 9; a[2] = 9;  form_is(&m, o_f4, a, 3, CLARUS_E_OK, 9);
         a[0] = 5; a[1] = 9; a[2] = 1;   form_is(&m, o_f4, a, 3, CLARUS_E_DATA, 0);     /* an empty range    */
-        a[0] = 0; a[1] = 0;         form_is(&m, o_f5, a, 2, CLARUS_OK, 1);
-        a[0] = 1; a[1] = 0;         form_is(&m, o_f5, a, 2, CLARUS_OK, 3);
-        a[0] = 1; a[1] = 1;         form_is(&m, o_f5, a, 2, CLARUS_OK, 4);
+        a[0] = 0; a[1] = 0;         form_is(&m, o_f5, a, 2, CLARUS_E_OK, 1);
+        a[0] = 1; a[1] = 0;         form_is(&m, o_f5, a, 2, CLARUS_E_OK, 3);
+        a[0] = 1; a[1] = 1;         form_is(&m, o_f5, a, 2, CLARUS_E_OK, 4);
         a[0] = 1; a[1] = 2;         form_is(&m, o_f5, a, 2, CLARUS_E_DATA, 0);
         a[0] = 2; a[1] = 0;         form_is(&m, o_f5, a, 2, CLARUS_E_DATA, 0);
-        a[0] = 32767;               form_is(&m, o_f6, a, 1, CLARUS_OK, 2147418112);
+        a[0] = 32767;               form_is(&m, o_f6, a, 1, CLARUS_E_OK, 2147418112);
         a[0] = 32768;               form_is(&m, o_f6, a, 1, CLARUS_E_DATA, 0); /* 2^31                      */
-        a[0] = -32768;              form_is(&m, o_f6, a, 1, CLARUS_OK, INT32_MIN);
+        a[0] = -32768;              form_is(&m, o_f6, a, 1, CLARUS_E_OK, INT32_MIN);
         a[0] = -32769;              form_is(&m, o_f6, a, 1, CLARUS_E_DATA, 0);
-        form_is(&m, o_f7, NULL, 0, CLARUS_OK, 42);
-        a[0] = 17; a[1] = 5;        form_is(&m, o_f8, a, 2, CLARUS_OK, 17);    /* (17-5) + -(12) + 17       */
-        a[0] = 155; a[1] = 272;     form_is(&m, o_f9, a, 2, CLARUS_OK, 42);    /* 42.16                     */
-        a[0] = 155; a[1] = 149;     form_is(&m, o_f9, a, 2, CLARUS_OK, 23);    /* 23.095                    */
-        a[0] = 125; a[1] = 100;     form_is(&m, o_f9, a, 2, CLARUS_OK, 13);    /* 12.5: a half goes up      */
-        a[0] = -125; a[1] = 100;    form_is(&m, o_f9, a, 2, CLARUS_OK, -13);   /* and away from nought      */
-        a[0] = 124; a[1] = 100;     form_is(&m, o_f9, a, 2, CLARUS_OK, 12);
+        form_is(&m, o_f7, NULL, 0, CLARUS_E_OK, 42);
+        a[0] = 17; a[1] = 5;        form_is(&m, o_f8, a, 2, CLARUS_E_OK, 17);    /* (17-5) + -(12) + 17       */
+        a[0] = 155; a[1] = 272;     form_is(&m, o_f9, a, 2, CLARUS_E_OK, 42);    /* 42.16                     */
+        a[0] = 155; a[1] = 149;     form_is(&m, o_f9, a, 2, CLARUS_E_OK, 23);    /* 23.095                    */
+        a[0] = 125; a[1] = 100;     form_is(&m, o_f9, a, 2, CLARUS_E_OK, 13);    /* 12.5: a half goes up      */
+        a[0] = -125; a[1] = 100;    form_is(&m, o_f9, a, 2, CLARUS_E_OK, -13);   /* and away from nought      */
+        a[0] = 124; a[1] = 100;     form_is(&m, o_f9, a, 2, CLARUS_E_OK, 12);
         /* -x is 2^31 on the way, which an operand may be: only a step's result must fit */
-        a[0] = INT32_MIN; a[1] = 0; form_is(&m, o_f8, a, 2, CLARUS_OK, INT32_MIN);
+        a[0] = INT32_MIN; a[1] = 0; form_is(&m, o_f8, a, 2, CLARUS_E_OK, INT32_MIN);
         /* called wrongly */
         a[0] = 1; a[1] = 1;
         form_is(&m, o_f0, a, 1, CLARUS_E_ARG, 0);
@@ -407,31 +407,31 @@ int main(void)
         an[CLARUS_AN_NB] = 100;
 
         CHECK_EQ(clarus_clm_shape(&m, 0, &tf), 6);
-        CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_OK);  CHECK_EQ(t, 10);
-        CHECK_EQ(clarus_clm_time(&tf[1], an, &t), CLARUS_OK);  CHECK_EQ(t, 30);   /* 20 + trunc(31/3)          */
-        CHECK_EQ(clarus_clm_time(&tf[2], an, &t), CLARUS_OK);  CHECK_EQ(t, 46);
+        CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 10);
+        CHECK_EQ(clarus_clm_time(&tf[1], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 30);   /* 20 + trunc(31/3)          */
+        CHECK_EQ(clarus_clm_time(&tf[2], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 46);
         /* The second anchor before the first: the quotient is negative and is rounded toward
            zero, so half the way back from B is not where half the way on from S is. */
-        CHECK_EQ(clarus_clm_time(&tf[3], an, &t), CLARUS_OK);  CHECK_EQ(t, 31);   /* 51 + trunc(-41/2) = 51-20 */
-        CHECK_EQ(clarus_clm_time(&tf[4], an, &t), CLARUS_OK);  CHECK_EQ(t, 30);   /* 10 + trunc(41/2)          */
+        CHECK_EQ(clarus_clm_time(&tf[3], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 31);   /* 51 + trunc(-41/2) = 51-20 */
+        CHECK_EQ(clarus_clm_time(&tf[4], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 30);   /* 10 + trunc(41/2)          */
         /* A fraction that is no whole per cent. */
-        CHECK_EQ(clarus_clm_time(&tf[5], an, &t), CLARUS_OK);  CHECK_EQ(t, 64);   /* 40 + trunc(180/8) + 2     */
+        CHECK_EQ(clarus_clm_time(&tf[5], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 64);   /* 40 + trunc(180/8) + 2     */
 
         /* An anchor the schedule has not settled: only a form that reads it fails. */
         an[CLARUS_AN_B] = CLARUS_ANCHOR_UNSET;
-        CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_OK);
+        CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_E_OK);
         CHECK_EQ(clarus_clm_time(&tf[1], an, &t), CLARUS_E_STATE);    /* its second anchor */
         CHECK_EQ(clarus_clm_time(&tf[2], an, &t), CLARUS_E_STATE);    /* its first         */
         CHECK_EQ(clarus_clm_time(&tf[3], an, &t), CLARUS_E_STATE);
         an[CLARUS_AN_B] = 51;
         an[CLARUS_AN_S] = CLARUS_ANCHOR_UNSET;
-        CHECK_EQ(clarus_clm_time(&tf[2], an, &t), CLARUS_OK);         /* num 0: nothing but B is read */
+        CHECK_EQ(clarus_clm_time(&tf[2], an, &t), CLARUS_E_OK);         /* num 0: nothing but B is read */
         CHECK_EQ(clarus_clm_time(&tf[3], an, &t), CLARUS_E_STATE);
 
         CHECK_EQ(clarus_clm_shape(&m, 1, &tf), 1);
         an[CLARUS_AN_HS] = -2000000000;
         an[CLARUS_AN_WB] = 2000000000;
-        CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_OK);  CHECK_EQ(t, 2000000000);   /* the whole way: 100/100 */
+        CHECK_EQ(clarus_clm_time(&tf[0], an, &t), CLARUS_E_OK);  CHECK_EQ(t, 2000000000);   /* the whole way: 100/100 */
         {
             clarus_clm_tform f = { CLARUS_AN_WB, CLARUS_AN_WB, 0, 1, 2000000000 };
             CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_E_LIMIT);    /* beyond 32 bits */
@@ -439,7 +439,7 @@ int main(void)
             an[CLARUS_AN_WB] = -1;
             CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_E_LIMIT);
             an[CLARUS_AN_WB] = 0;
-            CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_OK);
+            CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_E_OK);
             CHECK_EQ(t, INT32_MIN);
         }
         {   /* a form that is not one */
@@ -451,7 +451,7 @@ int main(void)
             f.den = 2; f.num = 3;       CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_E_ARG);
             f.den = 2; f.num = 1; f.a = CLARUS_AN_N;   CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_E_ARG);
             f.a = CLARUS_AN_S; f.b = 255;  CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_E_ARG);
-            f.b = CLARUS_AN_B;             CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_OK);
+            f.b = CLARUS_AN_B;             CHECK_EQ(clarus_clm_time(&f, an, &t), CLARUS_E_OK);
             CHECK_EQ(clarus_clm_time(NULL, an, &t), CLARUS_E_ARG);
             CHECK_EQ(clarus_clm_time(&f, NULL, &t), CLARUS_E_ARG);
             CHECK_EQ(clarus_clm_time(&f, an, NULL), CLARUS_E_ARG);

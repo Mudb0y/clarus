@@ -965,7 +965,7 @@ static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t sle
     fb_put32(&one, (uint32_t)enc_len);
     fb_put_bytes(&one, enc, enc_len);
     check = dc_grow(NULL, padded);
-    ok = clarus_pk_unfilter(one.data, one.len, check, padded) == CLARUS_OK &&
+    ok = clarus_pk_unfilter(one.data, one.len, check, padded) == CLARUS_E_OK &&
          memcmp(check, sec, slen) == 0;
     free(check);
     free(one.data);
@@ -1040,7 +1040,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
     free(pay.data);
 
     check = dc_grow(NULL, pool_len);
-    if (clarus_pk_unfilter(res, tot, check, pool_len) != CLARUS_OK ||
+    if (clarus_pk_unfilter(res, tot, check, pool_len) != CLARUS_E_OK ||
         memcmp(check, pool, pool_len) != 0) {
         free(check);
         free(res);

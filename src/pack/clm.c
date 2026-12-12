@@ -582,7 +582,7 @@ int clarus_clm_open(clarus_clm *m, const void *blob, size_t len, clarus_clm_sche
     m->blob = blob;
     m->len = len;
     m->bound = k.h->bound;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* ---- what a model holds ---------------------------------------------------------------------- */
@@ -806,7 +806,7 @@ static int table_at(const clm_hdr *h, const clm_table *t, int64_t k1, int64_t k2
     *value = ints[t->val + at];
     if (cell != NULL)
         *cell = at;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry)
@@ -818,7 +818,7 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
         return CLARUS_E_ARG;
     if (o->type == CLM_O_TREE_INT) {
         walk_eval(h, o, feat, value, entry);
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     }
     if (o->type == CLM_O_TABLE && o->set != CLM_NO_SET) {
         const clm_table *t = TAB(h, CLM_T_TABLE, clm_table) + o->a;
@@ -863,7 +863,7 @@ int clarus_clm_time(const clarus_clm_tform *f, const int32_t anchors[CLARUS_AN_N
     if (v < INT32_MIN || v > INT32_MAX)
         return CLARUS_E_LIMIT;
     *t = (clarus_ms)v;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* ---- forms ----------------------------------------------------------------------------------- */
@@ -923,7 +923,7 @@ int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs
             const clm_table *t = TAB(h, CLM_T_TABLE, clm_table) + s->o[0].v;
             int32_t cell;
 
-            if (table_at(h, t, q, t->n2 > 0 ? operand(&s->o[2], args, x) : 0, &cell, NULL) != CLARUS_OK)
+            if (table_at(h, t, q, t->n2 > 0 ? operand(&s->o[2], args, x) : 0, &cell, NULL) != CLARUS_E_OK)
                 return CLARUS_E_DATA;
             x = cell;
             break;
@@ -933,7 +933,7 @@ int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs
             return CLARUS_E_DATA;
     }
     *value = (int32_t)x;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* ---- check vectors --------------------------------------------------------------------------- */
@@ -951,7 +951,7 @@ static bool check_eval(const clarus_clm *m, const clm_hdr *h, uint32_t oid,
         walk_eval(h, o, feat, &got, &entry);
         if (got != want)
             return false;
-    } else if (clarus_clm_int(m, (int)oid, feat, &got, &entry) != CLARUS_OK || got != want) {
+    } else if (clarus_clm_int(m, (int)oid, feat, &got, &entry) != CLARUS_E_OK || got != want) {
         return false;
     }
     return want_entry == CLM_NO_ENTRY || want_entry == entry;
@@ -965,7 +965,7 @@ static bool check_holds(const clarus_clm *m, const clm_hdr *h, const clm_check *
     int32_t got = 0;
 
     if (o->type == CLM_O_FORM)
-        return clarus_clm_form(m, (int)c->out, in, (int)c->n, &got) == CLARUS_OK && got == c->want;
+        return clarus_clm_form(m, (int)c->out, in, (int)c->n, &got) == CLARUS_E_OK && got == c->want;
     memset(feat, 0, sizeof feat);
     for (uint32_t i = 0; i < c->n; i++)
         feat[in[2 * i]] = in[2 * i + 1];
@@ -1010,7 +1010,7 @@ int clarus_clm_selfcheck(const clarus_clm *m, uint32_t *total)
                 (void)clm_read_uleb(buf, len, &p, &u);
                 want = clm_zz_decode(u);
                 (void)clm_read_uleb(buf, len, &p, &entry_enc);
-                if (clarus_clm_form(m, (int)oid, args, (int)n, &got) != CLARUS_OK || got != want)
+                if (clarus_clm_form(m, (int)oid, args, (int)n, &got) != CLARUS_E_OK || got != want)
                     bad++;
             } else {
                 memset(feat, 0, sizeof feat);

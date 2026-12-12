@@ -84,7 +84,7 @@ bool eci_lang_usable(uint32_t word, bool allow_code_set)
         if (base == 0x00060001u && code_set > 1)
             return false;                                   /* zhtw: 1 Pinyin */
     }
-    return clarus_engine_probe(word) == 0;
+    return clarus_core_probe(word) == 0;
 }
 
 /* The registered languages an engine can be made for, in the registry's order: the ones

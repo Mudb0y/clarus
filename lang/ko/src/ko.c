@@ -405,7 +405,7 @@ static size_t split_unit_particle(const uint32_t *cps, size_t n)
 }
 
 static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const clarus_text_state *ts,
-                                const ko_text *dec, uint8_t code_set, const uint8_t *raw_item,
+                                const ko_text *dec, unsigned code_set, const uint8_t *raw_item,
                                 size_t raw_start, size_t *pos_out, bool *ended_out,
                                 uint8_t *close_bk, char close_mark[8], bool *close_ellipsis)
 {
@@ -528,9 +528,10 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
         }
         (void)ts;
 
-        /* Check user dictionaries (ext then main) when code_set == 0 and raw byte range available. */
+        /* Check user dictionaries (ext then main) when the text is CP949 or UTF-8 (whose keys are in
+           the same form) and raw byte range available. */
         bool dict_hit = false;
-        if (st->env.dict != NULL && code_set == 0 && t1 > t0) {
+        if (st->env.dict != NULL && (code_set == 0 || code_set == CLARUS_CS_UTF8) && t1 > t0) {
             size_t boff0 = (t0 == 0) ? raw_start : dec->src[t0 - 1];
             size_t boff1 = dec->src[t1 - 1];
             if (boff1 > boff0 && boff1 - boff0 <= 128) {

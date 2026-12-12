@@ -206,7 +206,7 @@ static int dict_volume(const char *v)
 }
 
 /* The status the engine keeps for the utterance that has just ended: it could not speak the text
-   it was given (eciProgStatus, ECI_SYNTHESIZINGERROR; engine.h, clarus_engine_commit). Said on the
+   it was given (eciProgStatus, ECI_SYNTHESIZINGERROR; engine.h, clarus_core_commit). Said on the
    standard error and answered with the exit status, never with silence and success. The status is
    cleared, so that the next utterance of a session is judged by itself. */
 static int could_not_speak(ECIHand h)

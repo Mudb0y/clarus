@@ -2,6 +2,7 @@
 # t_session.sh BUILD_DIR -- `clarus-stage` plays a full session using synthetic pronunciation
 # annotations, verifying parity with the public `clarus` CLI:
 #
+#   - settings made once give the samples the clarus command (libclarus) gives for them;
 #   - setting voice parameters in both engine and real-world units produces identical samples;
 #   - session files and equivalent CLI options produce identical samples and event lines;
 #   - 200 wpm maps to engine speed 58, sample for sample;
@@ -46,13 +47,16 @@ differ() { [ "$(pcm "$1")" != "$(pcm "$2")" ] || bad "$3: $1 and $2 are the same
 run plain -A -- "$A"
 [ "$(len plain.wav)" -gt 0 ] || bad "nothing was spoken"
 
-# the settings made once, against the library
-for o in "-v 3" "-s 70" "-v 2 -s 120 -p 30 -P 70" "-V 60 -R 2" "-r -s 200 -p 120" "-R 0"; do
+# the settings made once, against the library: the driver's options (ECI's rate codes), then the
+# same settings as the clarus command takes them (rates in hertz)
+for pair in "-v 3|-v 3" "-s 70|-s 70" "-v 2 -s 120 -p 30 -P 70|-v 2 -s 120 -p 30 -P 70" \
+            "-V 60 -R 2|-V 60 -R 22050" "-R 0|-R 8000" "-R 5 -W|-R 44100 -W"; do
+    o=${pair%%|*}; c=${pair#*|}
     k=$(echo "$o" | tr -c 'a-zA-Z0-9\n' _)
     # shellcheck disable=SC2086
     run "f$k" -A $o -- "$A"
     # shellcheck disable=SC2086
-    "$B/clarus" -L enus -A $o -o "$tmp/l$k.wav" -- "$A" 2> "$tmp/err" || bad "clarus $o: $(head -n 1 "$tmp/err")"
+    "$B/clarus" -L en-US -A $c -o "$tmp/l$k.wav" -- "$A" 2> "$tmp/err" || bad "clarus $c: $(head -n 1 "$tmp/err")"
     cmp -s "$tmp/f$k.wav" "$tmp/l$k.wav" || bad "$o: the library's samples are not the driver's"
 done
 differ plain.wav f_v_3.wav "voice 3"

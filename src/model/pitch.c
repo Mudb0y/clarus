@@ -59,7 +59,7 @@ int clarus_pitch_frame_make(int32_t R, int32_t f, int32_t S, clarus_pitch_frame 
             lo = 20;
         fr->x = (lambda(fr->B0) - lambda(lo)) / S;
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* ---- pause-group frame (Japanese; pitch.h clarus_pitch_frame_group) ---------------------------- */
@@ -72,7 +72,7 @@ int clarus_pitch_frame_group(int32_t R, int32_t f, int32_t S, clarus_pitch_frame
 {
     int rc = clarus_pitch_frame_make(R, f, S, fr);
 
-    if (rc != CLARUS_OK)
+    if (rc != CLARUS_E_OK)
         return rc;
     fr->group = 1;
     fr->x = fr->xw = 0;
@@ -85,7 +85,7 @@ int clarus_pitch_frame_group(int32_t R, int32_t f, int32_t S, clarus_pitch_frame
         fr->x = (lambda(fr->B0) - lambda(EB)) / S;
         fr->xw = EW < fr->W ? (lambda(fr->W) - lambda(EW)) / S : 0;
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* The window on syllable n of a pause-group frame: falls with syllable index alongside the floor. */
@@ -149,7 +149,7 @@ int clarus_pitch_frame_later_wrap(int32_t R4, int32_t f, int32_t S, int32_t drop
             E = 10;
         fr->rho = q4(q4(log(q4((double)fr->B0 / E))) / S);
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_pitch_frame_later(int32_t R4, int32_t f, int32_t S, int32_t drop, clarus_pitch_frame *fr)
@@ -295,7 +295,7 @@ static int later_height(const clarus_pitch_frame *fr, int32_t n, int32_t v, int3
     for (int32_t k = c - 4; k <= c + 4; k++)
         if (k >= LO && k <= HI && later_value(fr, n, k) == v) {
             *h = k;
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     return CLARUS_E_DATA;
 }
@@ -323,7 +323,7 @@ int clarus_pitch_height(const clarus_pitch_frame *fr, int32_t n, int32_t v, int3
     for (int32_t k = LO; k <= HI; k++)
         if (clarus_pitch_value(fr, n, k) == v) {
             *h = k;
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     return CLARUS_E_DATA;
 }
@@ -407,12 +407,12 @@ static int pause_syl(const clarus_stretch *s, uint32_t g, uint32_t *syl)
     for (int64_t i = (int64_t)g - 1; i >= 0; i--)
         if (s->seg[i].kind == CLARUS_SEG_PHONE && s->seg[i].syl < s->nsyl) {
             *syl = s->seg[i].syl;
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     for (uint32_t i = g + 1; i < s->nseg; i++)
         if (s->seg[i].kind == CLARUS_SEG_PHONE && s->seg[i].syl < s->nsyl) {
             *syl = s->seg[i].syl;
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     return CLARUS_E_STATE;
 }
@@ -423,7 +423,7 @@ static int syl_role(const clarus_langdata *L, const clarus_stretch *s, uint32_t 
     const clarus_syl *sy = &s->syl[y];
     bool nuclear, f, l;
 
-    if (clarus_langdata_code(L, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &nuc) != CLARUS_OK)
+    if (clarus_langdata_code(L, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &nuc) != CLARUS_E_OK)
         return CLARUS_E_DATA;
     if (sy->word >= s->nword)
         return CLARUS_E_DATA;
@@ -617,7 +617,7 @@ int clarus_pitch_item_of(const clarus_langdata *L, const clarus_stretch *s, uint
         return rc;
     if (st != NULL && st->flat != 0 ? st->flat == 2 : clarus_pitch_model_flat(L))
         out->frame.x = 0;               /* flat frame without declination */
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* ---- the state ------------------------------------------------------------------------------- */
@@ -711,7 +711,7 @@ static int item_inputs(const clarus_langdata *L, const clarus_stretch *s, uint32
         watch->vector(watch->ctx, s, CLARUS_FS_PITCH, it->syl, vec, nf);
         watch->vector(watch->ctx, s, CLARUS_FEAT_ANCHORS, it->anchor_seg, an, CLARUS_AN_N);
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 static bool timed(const clarus_stretch *s, uint32_t item, bool pause)
@@ -757,19 +757,19 @@ int clarus_pitch_base_seg(const clarus_langdata *L, const clarus_stretch *s, uin
         if ((rc = clarus_pitch_item_of(L, s, item, pause, NULL, &it)) != 0)
             return rc;
         *seg = it.anchor_seg;
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     }
     if (pause ? item >= s->nseg : item >= s->nsyl)
         return CLARUS_E_ARG;
     first = pause ? item : s->syl[item].seg0;
     if (base == CLARUS_PITCH_BASE_FIRST) {
         *seg = first;
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     }
     if (first == 0)
         return CLARUS_E_STATE;
     *seg = first - 1;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* The moment that decides it for a time form: the start of its span, or for a form that is an
@@ -883,7 +883,7 @@ static int run_item(const clarus_langdata *L, const clarus_stretch *s, uint32_t 
         for (int r = 0; r < k; r++) {
             int32_t h;
 
-            if (clarus_pitch_law_height(L, &law[r], &h) == CLARUS_OK) {
+            if (clarus_pitch_law_height(L, &law[r], &h) == CLARUS_E_OK) {
                 hs[r] = h;
                 entries[r] = CLARUS_PITCH_ENTRY_LAW;
             }
@@ -904,7 +904,7 @@ static int run_item(const clarus_langdata *L, const clarus_stretch *s, uint32_t 
         if (hos[r] < 0 || to < 0)
             continue;
         /* the time by the law where its time table speaks (pitch.h, TIMES), else the tree's */
-        if (nlaw == k && clarus_pitch_law_time(L, s, &law[r], &tl) == CLARUS_OK && tl >= 0)
+        if (nlaw == k && clarus_pitch_law_time(L, s, &law[r], &tl) == CLARUS_E_OK && tl >= 0)
             law_t = true;
         vec[Y_LAW_KIND] = nlaw == k ? CLARUS_LAW_FEAT(&law[r]) : 0;
         if ((rec = clarus_clm_record(m, to, vec, &width, NULL)) == NULL || width < 1)
@@ -971,9 +971,9 @@ int clarus_pitch_ready(const clarus_langdata *L)
     if (L == NULL)
         return CLARUS_E_ARG;
     if (!L->has_model[CLARUS_MODEL_PITCH] ||
-        clarus_langdata_code(L, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &nuc) != CLARUS_OK)
+        clarus_langdata_code(L, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &nuc) != CLARUS_E_OK)
         return CLARUS_E_DATA;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_pitch_syllable(const clarus_langdata *L, const clarus_stretch *s, uint32_t syl,
@@ -1004,7 +1004,7 @@ static int32_t observed_height(const clarus_langdata *L, const clarus_stretch *s
             dn = 1;
     }
     n = it->n - dn > 0 ? it->n - dn : 0;
-    return clarus_pitch_height(&it->frame, n, p->v, &h) == CLARUS_OK ? h : CLARUS_PITCH_H_NONE;
+    return clarus_pitch_height(&it->frame, n, p->v, &h) == CLARUS_E_OK ? h : CLARUS_PITCH_H_NONE;
 }
 
 int clarus_pitch_observe(const clarus_langdata *L, const clarus_stretch *s, uint32_t item, bool pause,
@@ -1031,5 +1031,5 @@ int clarus_pitch_observe(const clarus_langdata *L, const clarus_stretch *s, uint
         state_point(s, &it, st, pts[r].t, pts[r].v, cls, observed_height(L, s, &it, item, pause, &pts[r]));
     }
     state_item(s, &it, pause, n, st);
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }

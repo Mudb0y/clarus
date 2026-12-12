@@ -48,13 +48,13 @@ enum {
 
 /* What a placed mark stands for: clarus_mark.ref indexes these. Names and records are in mkbuf. */
 typedef struct clarus_mkrec {
-    uint8_t  kind;          /* clarus_ev_kind: CLARUS_EV_INDEX, _PHONEME, _STRING, _AUDIO */
+    uint8_t  kind;          /* clarus_core_ev_kind: CLARUS_EV_INDEX, _PHONEME, _STRING, _AUDIO */
     int32_t  value;
     uint32_t off, len;      /* in mkbuf */
 } clarus_mkrec;
 
-struct clarus_engine {
-    clarus_engine_cfg         cfg;
+struct clarus_core {
+    clarus_core_cfg         cfg;
     const clarus_force       *force;           /* cfg.force; NULL in the library                     */
     const clarus_tap         *tap;
     bool                   plan_forced;     /* stages B and C come from a file                    */
@@ -102,7 +102,7 @@ struct clarus_engine {
     bool                   spoke;           /* anything was requested in the utterance in hand    */
     bool                   took;            /* a unit was taken up in the utterance in hand       */
     int                    gave_up;         /* the first error a unit of the utterance in hand was
-                                               abandoned with; 0 if none (engine.h, clarus_engine_commit) */
+                                               abandoned with; 0 if none (engine.h, clarus_core_commit) */
     bool                   reported;        /* a unit of the utterance in hand was reported whole in
                                                CLARUS_OUT_PHONEMES (which delivers no sample)        */
 
@@ -155,22 +155,22 @@ struct clarus_engine {
 };
 
 /* engine.c */
-int  clarus_eng_setting(clarus_engine *e, const clarus_ctl *c);         /* a setting takes effect now      */
-bool clarus_eng_cancelled(clarus_engine *e);
-int  clarus_eng_emit(clarus_engine *e, const clarus_event *ev);
+int  clarus_eng_setting(clarus_core *e, const clarus_ctl *c);         /* a setting takes effect now      */
+bool clarus_eng_cancelled(clarus_core *e);
+int  clarus_eng_emit(clarus_core *e, const clarus_core_event *ev);
 
 /* drive.c */
-int  clarus_eng_speak(clarus_engine *e, clarus_stretch *s);             /* one stretch, start to end       */
+int  clarus_eng_speak(clarus_core *e, clarus_stretch *s);             /* one stretch, start to end       */
 
 /* out.c */
-int  clarus_eng_out_init(clarus_engine *e);                          /* seam, synthesiser, buffers      */
-void clarus_eng_out_fini(clarus_engine *e);
-int  clarus_eng_set_output(clarus_engine *e, int32_t rate, bool wideband);
-bool clarus_eng_wide(const clarus_engine *e);                        /* the wideband voice in effect    */
+int  clarus_eng_out_init(clarus_core *e);                          /* seam, synthesiser, buffers      */
+void clarus_eng_out_fini(clarus_core *e);
+int  clarus_eng_set_output(clarus_core *e, int32_t rate, bool wideband);
+bool clarus_eng_wide(const clarus_core *e);                        /* the wideband voice in effect    */
 int  clarus_eng_fg_sink(void *ctx, const clarus_fg_event *ev);
-int  clarus_eng_place(clarus_engine *e, int kind, bool silent, int32_t value, const uint8_t *data,
+int  clarus_eng_place(clarus_core *e, int kind, bool silent, int32_t value, const uint8_t *data,
                    size_t n);                                  /* place mark at E/G position      */
-int  clarus_eng_end_utterance(clarus_engine *e);                     /* drain, tail, CLARUS_EV_DONE        */
-void clarus_eng_out_forget(clarus_engine *e);                        /* a stop: nothing is emitted      */
+int  clarus_eng_end_utterance(clarus_core *e);                     /* drain, tail, CLARUS_EV_DONE        */
+void clarus_eng_out_forget(clarus_core *e);                        /* a stop: nothing is emitted      */
 
 #endif /* CLARUS_ENGINE_INT_H */

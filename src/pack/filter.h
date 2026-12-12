@@ -24,7 +24,7 @@ enum {
 
 /*
  * Reconstructs the exact uncompressed 8-byte-aligned section pool dst[0..dst_len) from a CF01
- * pre-filtered stream src[0..src_len). Returns CLARUS_OK, CLARUS_E_ARG, CLARUS_E_NOMEM, or
+ * pre-filtered stream src[0..src_len). Returns CLARUS_E_OK, CLARUS_E_ARG, CLARUS_E_NOMEM, or
  * CLARUS_E_DATA.
  */
 int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len);

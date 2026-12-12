@@ -70,7 +70,7 @@ typedef enum clarus_ctl_kind {
     CLARUS_C_ROMANISER,        /* 0, 1 (parameter 12)                                                   */
     CLARUS_C_CLARITY,          /* 0, 1, 2 (parameter 35)                                                */
     /* The dictionary set in force is not a control item: it has no place in the stream. The engine
-       is told with clarus_engine_set_dict and looks words up in whatever set is in force when the
+       is told with clarus_core_set_dict and looks words up in whatever set is in force when the
        next unit is analysed. */
 
     /* --- things at a place --- */
@@ -123,7 +123,7 @@ typedef enum clarus_ctl_route {
     CLARUS_RT_TEXT             /* an annotation written in the text                                   */
 } clarus_ctl_route;
 
-/* Default reading settings for a new engine (clarus_engine_create, clarus_engine_renew). For
+/* Default reading settings for a new engine (clarus_core_create, clarus_core_renew). For
    later-lineage languages settings reach the engine only when changed, so initial defaults must
    match initial ECI defaults; both layers share these constants. */
 enum {
@@ -187,14 +187,21 @@ enum {
     CLARUS_IT_RAW = 1u << 0    /* text of a converter language: the caller's bytes, not recoded */
 };
 
-/* Per-call text filtering flags for clarus_engine_put_text and clarus_input_text, reflecting the ECI
+/* Per-call text filtering flags for clarus_core_put_text and clarus_input_text, reflecting the ECI
    parameters active for the call (parameters 1 and 8 govern how the next input call is parsed). */
 enum {
     CLARUS_TX_ANNOT = 1u << 0, /* annotations in the text are obeyed (published parameter 1 is 1)     */
     CLARUS_TX_UTF8  = 1u << 1, /* decode well-formed UTF-8 regardless of language encoding (SSML mode) */
-    CLARUS_TX_REAL  = 1u << 2  /* parameter 8 = 1: plain numeric voice annotations use real units
+    CLARUS_TX_REAL  = 1u << 2, /* parameter 8 = 1: plain numeric voice annotations use real units
                                (form CLARUS_F_REAL)                                                   */
+    CLARUS_TX_UNICODE = 1u << 3 /* the text is UTF-8 in every language: a converter language reads
+                               it under code set CLARUS_CS_UTF8 rather than its own code set (the
+                               library API; the ECI layer never sets it)                             */
 };
+
+/* The code set of a converter language's text given as UTF-8 (CLARUS_TX_UNICODE). Above the
+   eight bits of a language word's code-set byte, so that no code set a caller names can be it. */
+enum { CLARUS_CS_UTF8 = 0x100 };
 
 typedef struct clarus_item {
     uint8_t  is_ctl;        /* 0: a run of text; 1: a control item                                  */

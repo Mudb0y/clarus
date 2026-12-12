@@ -74,7 +74,7 @@ const clarus_datac_kind clarus_datac_kind_dict = { "dict", CLARUS_DP_WORDS, comp
 EOF
 
 n=$((n + 1))
-if ! (cd "$T/tree" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL make LANGS=zz CONFIG=release WERROR=1 build/release/host/clarus-datac) > "$T/make.log" 2>&1; then
+if ! (cd "$T/tree" && env -u MAKEFLAGS -u MFLAGS -u MAKELEVEL -u VARIANT -u TARGET -u ECI make LANGS=zz CONFIG=release WERROR=1 build/release/host/clarus-datac) > "$T/make.log" 2>&1; then
     echo "FAIL the compiler does not build with a back end dropped in:"; tail -n 20 "$T/make.log" | sed 's/^/    /'
     echo "t_backend: nothing else can be tried"; exit 1
 fi

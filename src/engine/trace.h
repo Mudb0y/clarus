@@ -99,9 +99,9 @@ typedef struct clarus_tap {
  *
  * SESSIONS OF SEVERAL UTTERANCES. `unit` and `plan` are asked for the stretches of one utterance
  * at a time: utterance `utt` counts the commits made on the engine, from 1, and is the `utt`
- * column of the files. Each clarus_engine_commit takes up the stretches of the next utterance and
+ * column of the files. Each clarus_core_commit takes up the stretches of the next utterance and
  * the tool makes the settings changes that stood between two utterances of the session with
- * clarus_engine_put_ctl between two commits, as a caller would.
+ * clarus_core_put_ctl between two commits, as a caller would.
  */
 typedef struct clarus_force {
     void *ctx;

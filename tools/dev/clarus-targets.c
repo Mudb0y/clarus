@@ -17,7 +17,7 @@
  *   features  per segment: local feature vector (model/feat_schema.h, set "local") and anchors
  *             (clarus_feat_anchors) as passed to clarus_targets_features
  *   eval      per segment: points returned by clarus_targets_default (in the default voice where
- *             targets are represented). --pack loads pack data from FILE via clarus_engine_cfg.pack_override
+ *             targets are represented). --pack loads pack data from FILE via clarus_core_cfg.pack_override
  *
  * OUT begins with a text header ending in "@@data", followed by little-endian int32 records:
  *   features  [session, seg, vector..., anchors...]             (2 + features + anchors values)
@@ -168,7 +168,7 @@ static int f_setup(void *ctx, const clarus_stretch *s, uint32_t seg, clarus_setu
     return 1;
 }
 
-static int sink(void *ctx, const clarus_event *ev)
+static int sink(void *ctx, const clarus_core_event *ev)
 {
     (void)ctx; (void)ev;
     return 0;
@@ -245,15 +245,15 @@ static void speak(uint32_t language, const char *pack, size_t npack, const char 
         /* Language frame period: 5 ms standard, or 1 ms for later-lineage languages. */
         force.period_ms = R.L.inv.facts != NULL && R.L.inv.facts->period_ms > 0
                         ? R.L.inv.facts->period_ms : 5;
-        clarus_engine_cfg cfg;
+        clarus_core_cfg cfg;
         memset(&cfg, 0, sizeof cfg);
         cfg.language = language;
         cfg.sink = sink;
         cfg.force = &force;
         cfg.pack_override = pack;
         cfg.pack_override_size = npack;
-        clarus_engine *e = NULL;
-        rc = clarus_engine_create(&cfg, &e);
+        clarus_core *e = NULL;
+        rc = clarus_core_create(&cfg, &e);
         /* The driver speaks a forced stretch in the engine's own voice, its rate included
            (engine/drive.c): the session's rate is the engine's, set as the interface sets it. */
         if (rc == 0 && R.rate_hz != 0 && R.rate_hz != 11025) {
@@ -262,11 +262,11 @@ static void speak(uint32_t language, const char *pack, size_t npack, const char 
             c.kind = CLARUS_C_RATE;
             c.form = CLARUS_F_ABS;
             c.value = R.rate_hz;
-            rc = clarus_engine_put_ctl(e, &c);
+            rc = clarus_core_put_ctl(e, &c);
         }
         for (uint32_t u = 1; rc == 0 && u <= (nutt ? nutt : 1); u++)
-            rc = clarus_engine_commit(e, 0);
-        clarus_engine_destroy(e);
+            rc = clarus_core_commit(e, 0);
+        clarus_core_destroy(e);
         if (rc == 0 && R.next_plan != R.nplan)
             rc = CLARUS_E_STATE;
         if (rc == 0 && R.err != 0)

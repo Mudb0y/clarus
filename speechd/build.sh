@@ -1,7 +1,7 @@
 #!/bin/sh
 # build.sh BUILD_DIR -- build the Speech Dispatcher output module, BUILD_DIR/sd_clarus.
 #
-# It links libeci (BUILD_DIR/libeci.so.1, which `make` has built) and the module library that
+# It links libclarus (BUILD_DIR/libclarus.so.1, which `make` has built) and the module library that
 # Speech Dispatcher's own package installs; nothing of Speech Dispatcher is copied into the tree.
 # The installed header spd_module_main.h includes <spd_audio.h>, which the package does not
 # install; a one-line stand-in for it, naming the installed spd_audio_plugin.h that holds the two
@@ -25,7 +25,7 @@ if [ ! -f "$inc/spd_module_main.h" ] || ! ls "$lib"/libspeechd_module.so* >/dev/
     echo "speech-dispatcher's module library is not installed"
     exit 77
 fi
-[ -e "$B/libeci.so.1" ] || { echo "build.sh: $B/libeci.so.1 is not built; run make first" >&2; exit 1; }
+[ -e "$B/libclarus.so.1" ] || { echo "build.sh: $B/libclarus.so.1 is not built; run make first" >&2; exit 1; }
 
 # The sanitiser the library was built with has to be in the program too.
 san=
@@ -39,6 +39,6 @@ printf '#include <spd_audio_plugin.h>\n' > "$shim/spd_audio.h"
 # shellcheck disable=SC2086
 $CC -std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes \
     -Wmissing-prototypes -Wvla ${WERROR:+-Werror} -O2 -g $san -I"$top/include" -I"$shim" -I"$inc" \
-    "$here/sd_clarus.c" -o "$B/sd_clarus" "$B/libeci.so.1" -L"$lib" -lspeechd_module \
+    "$here/sd_clarus.c" -o "$B/sd_clarus" "$B/libclarus.so.1" -L"$lib" -lspeechd_module \
     -Wl,-rpath,'$ORIGIN' -Wl,-rpath,"$lib"
 echo "built $B/sd_clarus"

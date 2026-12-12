@@ -150,7 +150,7 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
         lc > LZ_LC || pb > LZ_PB)
         return CLARUS_E_ARG;
     if (dst_len == 0)
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     if (src_len < 5 || src[0] != 0)
         return CLARUS_E_DATA;
 
@@ -298,7 +298,7 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
         }
     }
     free(m);
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)

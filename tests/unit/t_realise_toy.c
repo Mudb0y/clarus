@@ -331,7 +331,7 @@ int main(int argc, char **argv)
     CHECK(bytes != NULL);
     if (bytes == NULL)
         return clarus_test_end();
-    CHECK_EQ(clarus_langdata_open(&L, bytes, size, clarus_feat_schema_at, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_open(&L, bytes, size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
 
     rc = clarus_realise_ready(&L);
     SKIP_IF_NOSYS(rc, "stage C is a stub");

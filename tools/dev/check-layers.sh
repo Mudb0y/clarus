@@ -2,8 +2,8 @@
 # check-layers.sh [BUILD_DIR] -- enforce the module include DAG defined in mk/layers.txt
 # (and documented in docs/DESIGN.md).
 #
-# Only quoted includes are looked at: "dir/file.h" names a module of src/, "eci.h" the published
-# header; <...> is the C library and the platform.
+# Only quoted includes are looked at: "dir/file.h" names a module of src/, "clarus.h" and "eci.h"
+# the published headers; <...> is the C library and the platform.
 # CLARUS_CHECK_ROOT, if set, names another directory to check in place of the checkout: the
 # fixtures of tests/vectors/base/t_layers.sh are small trees this script must refuse.
 set -eu
@@ -47,7 +47,7 @@ for dir in src/*/; do
             [ "$top" = "$d" ] && ok=1
             for a in $allow; do [ "$a" = "$top" ] && ok=1; done
             [ $ok -eq 1 ] || complain "$f" "$inc"
-            if [ "$d" = eci ] && [ "$inc" = engine/trace.h ]; then
+            if { [ "$d" = eci ] || [ "$d" = api ]; } && [ "$inc" = engine/trace.h ]; then
                 echo "check-layers: $f includes engine/trace.h (tools and tests only)" >&2; fail=1
             fi
             private_ok "$f" "$inc" "$d"
@@ -83,14 +83,16 @@ for f in lang/*/src/*.c lang/*/src/*.h; do
     done
 done
 
-# cli/* and tests/api/*: only the public eci.h header from include/, plus local headers within
-# their own directory included by bare filename.
-for f in cli/*.c cli/*.h tests/api/*.c tests/api/*.h; do
+# The programs and the interface tests: the one public header of their interface from include/
+# (clarus.h for cli/ and tests/api/, eci.h for cli/eci/ and tests/eci/), plus headers of their own
+# directory by bare name.
+for f in cli/*.c cli/*.h tests/api/*.c tests/api/*.h cli/eci/*.c cli/eci/*.h tests/eci/*.c tests/eci/*.h; do
     [ -f "$f" ] || continue
+    case $f in cli/eci/*|tests/eci/*) pub=eci.h ;; *) pub=clarus.h ;; esac
+    own=${f%/*}
     for inc in $(includes_of "$f"); do
-        [ "$inc" = eci.h ] && continue
-        case $f in tests/api/*) case $inc in */*) ;; *) [ -f "tests/api/$inc" ] && continue ;; esac ;; esac
-        case $f in cli/*) case $inc in */*) ;; *) [ -f "cli/$inc" ] && continue ;; esac ;; esac
+        [ "$inc" = "$pub" ] && continue
+        case $inc in */*) ;; *) [ -f "$own/$inc" ] && continue ;; esac
         complain "$f" "$inc"
     done
 done

@@ -47,7 +47,7 @@ typedef struct ctx {
     int       marks, replies, cuts, done, reports;
     long long index_at[8]; int nindex;
     bool      cancel_after_first;
-    clarus_engine *e;
+    clarus_core *e;
     clarus_force force;
     clarus_tap   tap;
 } ctx;
@@ -178,7 +178,7 @@ static void t_request(void *c_, const clarus_stretch *s, uint32_t seg, clarus_ms
     c->flushes += flushed;
 }
 
-static int sink(void *c_, const clarus_event *ev)
+static int sink(void *c_, const clarus_core_event *ev)
 {
     ctx *c = c_;
     switch (ev->kind) {
@@ -189,7 +189,7 @@ static int sink(void *c_, const clarus_event *ev)
         for (size_t i = 0; i < ev->n; i++)
             c->hash = (c->hash ^ (uint16_t)ev->pcm[i]) * 1099511628211ull;
         if (c->cancel_after_first)
-            clarus_engine_cancel(c->e);
+            clarus_core_cancel(c->e);
         break;
     case CLARUS_EV_INDEX:
         if (c->nindex < 8)
@@ -221,7 +221,7 @@ static clarus_setup a_setup(void)
     return su;
 }
 
-static clarus_engine *make(ctx *c, int plans)
+static clarus_core *make(ctx *c, int plans)
 {
     memset(c, 0, sizeof *c);
     c->plans_left = plans;
@@ -239,27 +239,27 @@ static clarus_engine *make(ctx *c, int plans)
     c->tap.synth = t_synth;
     c->tap.point = t_point;
     c->tap.request = t_request;
-    clarus_engine_cfg cfg;
+    clarus_core_cfg cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.language = 0;
     cfg.sink = sink;
     cfg.sink_ctx = c;
     cfg.force = &c->force;
     cfg.tap = &c->tap;
-    clarus_engine *e = NULL;
-    int rc = clarus_engine_create(&cfg, &e);
+    clarus_core *e = NULL;
+    int rc = clarus_core_create(&cfg, &e);
     CHECK_EQ(rc, 0);
     c->e = e;
     return e;
 }
 
-static void phonemes_on(clarus_engine *e, int on)
+static void phonemes_on(clarus_core *e, int on)
 {
     clarus_ctl k;
     memset(&k, 0, sizeof k);
     k.kind = CLARUS_C_WANT_PHONEMES;
     k.value = on;
-    CHECK_EQ(clarus_engine_put_ctl(e, &k), 0);
+    CHECK_EQ(clarus_core_put_ctl(e, &k), 0);
 }
 
 /* ---- the tests -------------------------------------------------------------------------------- */
@@ -268,64 +268,64 @@ static void test_readiness(void)
 {
     const clarus_lang *lg = clarus_lang_at(0);
     CHECK(lg != NULL);
-    int probe = clarus_engine_probe(lg->id);
-    clarus_engine_cfg cfg;
+    int probe = clarus_core_probe(lg->id);
+    clarus_core_cfg cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.language = lg->id;
     cfg.sink = sink;
     static ctx c;
     memset(&c, 0, sizeof c);
     cfg.sink_ctx = &c;
-    clarus_engine *e = (clarus_engine *)&c;
-    int rc = clarus_engine_create(&cfg, &e);
+    clarus_core *e = (clarus_core *)&c;
+    int rc = clarus_core_create(&cfg, &e);
     CHECK_EQ(rc, probe);                            /* the same rule, asked two ways */
     CHECK(rc != 0 || e != NULL);
     if (rc != 0) {
         CHECK(e == NULL);
         CHECK(rc == CLARUS_E_NOSYS || rc == CLARUS_E_DATA);
     }
-    clarus_engine_destroy(rc == 0 ? e : NULL);
-    CHECK_EQ(clarus_engine_probe(0x7F000000u), CLARUS_E_ARG);    /* no such language */
+    clarus_core_destroy(rc == 0 ? e : NULL);
+    CHECK_EQ(clarus_core_probe(0x7F000000u), CLARUS_E_ARG);    /* no such language */
 
     /* Every stage forced: an engine is made whatever is still a stub, even for a language word
        the build lacks (a forced plan needs no language). */
     static ctx d;
-    clarus_engine *f = make(&d, 0);
+    clarus_core *f = make(&d, 0);
     CHECK(f != NULL);
-    clarus_engine_destroy(f);
+    clarus_core_destroy(f);
     /* A forced plan without a forced set-up asks the voice module. */
     make(&d, 0);
-    clarus_engine_destroy(d.e);
+    clarus_core_destroy(d.e);
     d.force.setup = NULL;
-    clarus_engine *g = (clarus_engine *)&d;
+    clarus_core *g = (clarus_core *)&d;
     cfg.language = 0;
     cfg.sink_ctx = &d;
     cfg.force = &d.force;
-    rc = clarus_engine_create(&cfg, &g);
+    rc = clarus_core_create(&cfg, &g);
     if (rc != 0)
         CHECK(g == NULL && (rc == CLARUS_E_NOSYS || rc == CLARUS_E_DATA));
-    clarus_engine_destroy(rc == 0 ? g : NULL);
+    clarus_core_destroy(rc == 0 ? g : NULL);
 
     /* Stage B forced by `unit`, C by `realise`: a change of language to one that is listed and
        not ready is refused as one the build lacks would be. */
     make(&d, 0);
-    clarus_engine_destroy(d.e);
+    clarus_core_destroy(d.e);
     d.force.plan = NULL;
     d.force.unit = f_plan;
     d.force.realise = f_realise_none;
     d.force.timing = NULL;
     cfg.language = lg->id;          /* stage B forced by `unit` still reads in a language */
-    clarus_engine *u = NULL;
-    rc = clarus_engine_create(&cfg, &u);
+    clarus_core *u = NULL;
+    rc = clarus_core_create(&cfg, &u);
     if (rc == 0) {
         clarus_ctl k;
         memset(&k, 0, sizeof k);
         k.kind = CLARUS_C_LANGUAGE;
         k.value = (int32_t)lg->id;
-        CHECK_EQ(clarus_engine_put_ctl(u, &k), probe == 0 ? 0 : CLARUS_E_ARG);
+        CHECK_EQ(clarus_core_put_ctl(u, &k), probe == 0 ? 0 : CLARUS_E_ARG);
         k.value = 0x7F000000;
-        CHECK_EQ(clarus_engine_put_ctl(u, &k), CLARUS_E_ARG);
-        clarus_engine_destroy(u);
+        CHECK_EQ(clarus_core_put_ctl(u, &k), CLARUS_E_ARG);
+        clarus_core_destroy(u);
     } else {
         CHECK(rc == CLARUS_E_NOSYS || rc == CLARUS_E_DATA);  /* timing is asked, and may be a stub */
     }
@@ -334,9 +334,9 @@ static void test_readiness(void)
 static void test_sequence(void)
 {
     static ctx c;
-    clarus_engine *e = make(&c, 2);
+    clarus_core *e = make(&c, 2);
     phonemes_on(e, 1);
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     /* one stretch: configure, open, a volume for each of fifteen requests, close */
     CHECK_STR(c.ops, "COVVVVVVVVVVVVVVVX");
     CHECK_EQ(c.done, 1);
@@ -360,92 +360,92 @@ static void test_sequence(void)
     c.nops = 0;
     c.samples = 0;
     c.hash = 0;
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     CHECK_STR(c.ops, "OVVVVVVVVVVVVVVVX");
     CHECK_EQ(c.samples, first);
     CHECK(c.hash != h1 || c.hash == 0);          /* noise generators run independently per call */
     /* an utterance with nothing to say: no call at all, still the end */
     c.nops = 0;
     c.ops[0] = 0;
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     CHECK_STR(c.ops, "");
     CHECK_EQ(c.done, 3);
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 }
 
 static void test_changes(void)
 {
     static ctx c;
     /* GV changes at segment 9: the flush's frames, then configure and open with no close */
-    clarus_engine *e = make(&c, 1);
+    clarus_core *e = make(&c, 1);
     c.change = 9;
     c.su2.GV = -3;
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     CHECK_STR(c.ops, "COVVVVVVVVVCOVVVVVVX");
     CHECK_EQ(c.flushes, 1);
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 
     /* the volume alone: a flush and nothing else */
     e = make(&c, 1);
     c.change = 9;
     c.su2.volume = 150;
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     CHECK_STR(c.ops, "COVVVVVVVVVVVVVVVX");
     CHECK_EQ(c.flushes, 1);
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 }
 
 static void test_refused_and_kind(void)
 {
     static ctx c;
-    clarus_engine *e = make(&c, 1);
+    clarus_core *e = make(&c, 1);
     c.refused_point = true;
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     CHECK_EQ(c.refused, 1);                      /* logged, and the unit went on to its end */
     CHECK_EQ(c.samples, FULL);
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 
     /* phoneme output: the marks, nothing synthesised, the end */
     e = make(&c, 1);
-    CHECK_EQ(clarus_engine_begin(e, CLARUS_OUT_PHONEMES), 0);
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_begin(e, CLARUS_OUT_PHONEMES), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     CHECK_EQ(c.samples, 0);
     CHECK_STR(c.ops, "");
     CHECK_EQ(c.marks, 2);
     CHECK_EQ(c.done, 1);
-    CHECK_EQ(clarus_engine_begin(e, 7), CLARUS_E_ARG);
-    clarus_engine_destroy(e);
+    CHECK_EQ(clarus_core_begin(e, 7), CLARUS_E_ARG);
+    clarus_core_destroy(e);
 }
 
 static void test_cancel_and_abandon(void)
 {
     static ctx c;
-    clarus_engine *e = make(&c, 2);
+    clarus_core *e = make(&c, 2);
     c.cancel_after_first = true;
-    CHECK_EQ(clarus_engine_commit(e, 0), CLARUS_E_CANCELLED);
+    CHECK_EQ(clarus_core_commit(e, 0), CLARUS_E_CANCELLED);
     CHECK(c.after_cancel <= 55);                 /* within one frame */
     CHECK_EQ(c.done, 0);
-    clarus_engine_forget(e);
-    CHECK_EQ(clarus_engine_carry(e), CLARUS_CARRY_BEFORE);
+    clarus_core_forget(e);
+    CHECK_EQ(clarus_core_carry(e), CLARUS_CARRY_BEFORE);
     c.cancel_after_first = false;
     c.gave = false;                              /* the stopped utterance never heard its 0 */
     c.samples = 0;
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);        /* usable again */
+    CHECK_EQ(clarus_core_commit(e, 0), 0);        /* usable again */
     CHECK_EQ(c.samples, FULL);
     CHECK_EQ(c.done, 1);
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 
     /* a set-up the synthesiser refuses: the unit is given up, and the next one is spoken */
     e = make(&c, 2);
     c.bad = true;
-    CHECK(clarus_engine_commit(e, 0) < 0);
+    CHECK(clarus_core_commit(e, 0) < 0);
     CHECK_EQ(c.done, 1);
     c.bad = false;
     c.gave = false;
     c.samples = 0;
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
     CHECK_EQ(c.samples, FULL);
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 }
 
 /* What forget and renew do to the synthesiser's state, and two instances side by side. */
@@ -453,46 +453,46 @@ static int test_carried(void)
 {
     static ctx a, b;
     uint64_t first, second;
-    clarus_engine *x = make(&a, 2);
-    CHECK_EQ(clarus_engine_commit(x, 0), 0);
+    clarus_core *x = make(&a, 2);
+    CHECK_EQ(clarus_core_commit(x, 0), 0);
     first = a.hash;
     a.hash = 0;
-    CHECK_EQ(clarus_engine_commit(x, 0), 0);
+    CHECK_EQ(clarus_core_commit(x, 0), 0);
     second = a.hash;
     CHECK(first != second);
-    clarus_engine_destroy(x);
+    clarus_core_destroy(x);
 
-    clarus_engine *y = make(&b, 2);
-    CHECK_EQ(clarus_engine_commit(y, 0), 0);
+    clarus_core *y = make(&b, 2);
+    CHECK_EQ(clarus_core_commit(y, 0), 0);
     CHECK_EQ(b.hash, first);
-    clarus_engine_forget(y);                        /* the noise generators run on */
+    clarus_core_forget(y);                        /* the noise generators run on */
     b.hash = 0;
-    CHECK_EQ(clarus_engine_commit(y, 0), 0);
+    CHECK_EQ(clarus_core_commit(y, 0), 0);
     CHECK_EQ(b.hash, second);
-    clarus_engine_destroy(y);
+    clarus_core_destroy(y);
 
-    clarus_engine *z = make(&b, 2);
-    CHECK_EQ(clarus_engine_commit(z, 0), 0);
-    CHECK_EQ(clarus_engine_renew(z, 0), 0);         /* a new instance's first utterance again */
+    clarus_core *z = make(&b, 2);
+    CHECK_EQ(clarus_core_commit(z, 0), 0);
+    CHECK_EQ(clarus_core_renew(z, 0), 0);         /* a new instance's first utterance again */
     b.hash = 0;
-    CHECK_EQ(clarus_engine_commit(z, 0), 0);
+    CHECK_EQ(clarus_core_commit(z, 0), 0);
     CHECK_EQ(b.hash, first);
-    CHECK_EQ(clarus_engine_carry(z), CLARUS_CARRY_BEFORE);
-    clarus_engine_destroy(z);
+    CHECK_EQ(clarus_core_carry(z), CLARUS_CARRY_BEFORE);
+    clarus_core_destroy(z);
 
     /* two instances made together, one speaking between the other's two utterances: each says
        what it says alone */
     static ctx p, q;
-    clarus_engine *m = make(&p, 2);
-    clarus_engine *n = make(&q, 2);
-    CHECK_EQ(clarus_engine_commit(m, 0), 0);
-    CHECK_EQ(clarus_engine_commit(n, 0), 0);
+    clarus_core *m = make(&p, 2);
+    clarus_core *n = make(&q, 2);
+    CHECK_EQ(clarus_core_commit(m, 0), 0);
+    CHECK_EQ(clarus_core_commit(n, 0), 0);
     q.hash = 0;
-    CHECK_EQ(clarus_engine_commit(m, 0), 0);
-    CHECK_EQ(clarus_engine_commit(n, 0), 0);
+    CHECK_EQ(clarus_core_commit(m, 0), 0);
+    CHECK_EQ(clarus_core_commit(n, 0), 0);
     CHECK_EQ(q.hash, second);
-    clarus_engine_destroy(m);
-    clarus_engine_destroy(n);
+    clarus_core_destroy(m);
+    clarus_core_destroy(n);
     return 0;
 }
 

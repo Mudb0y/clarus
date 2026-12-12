@@ -3,7 +3,7 @@
  *
  * Every data file of a language (lang/<tag>/data/) is validated and compiled by clarus-datac into
  * one pack embedded in the image as a const byte array (the library opens no data file at run
- * time). Tools and tests can supply an external pack buffer via clarus_engine_cfg.pack_override
+ * time). Tools and tests can supply an external pack buffer via clarus_core_cfg.pack_override
  * without relinking.
  *
  * A pack is one contiguous little-endian block with no pointers in it:
@@ -127,7 +127,7 @@ const clarus_pk_dirent *clarus_pack_at(const clarus_pack *p, uint32_t i);
  * The whole of an opened pack, not only its header and directory: the content hash is that of
  * the bytes after the header, and every byte that belongs to no section is nought. It reads
  * every byte, so it is for tools, tests and a pack that came from a file
- * (clarus_engine_cfg.pack_override), not for making an instance from embedded data.
+ * (clarus_core_cfg.pack_override), not for making an instance from embedded data.
  * 0, CLARUS_E_ARG or CLARUS_E_DATA.
  */
 int clarus_pack_verify(const clarus_pack *p);

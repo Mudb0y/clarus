@@ -2,7 +2,7 @@
 
 This document describes the internal architecture of Clarus: its module boundaries, representation levels, runtime pipeline, build system, binary pack format, and threading contract.
 
-Where this document and a header disagree on an exact C signature, the header (`include/eci.h` for the public API, or `src/<module>/*.h` for internal contracts) is authoritative.
+Where this document and a header disagree on an exact C signature, the header (`include/clarus.h` for the public API, or `src/<module>/*.h` for internal contracts) is authoritative.
 
 ---
 
@@ -10,7 +10,7 @@ Where this document and a header disagree on an exact C signature, the header (`
 
 ### Goals
 
-1. **ECI-compatible C library.** `libeci.so.1` (and `eci.dll` on Windows) exports the 72 ECI C API entry points declared in `include/eci.h`, so existing ECI callers, CLI tools (`clarus`, `clarus-events`), and the Speech Dispatcher module (`sd_clarus`) run over a standard library boundary.
+1. **A small, modern C library.** `libclarus.so.1` (`clarus.dll` on Windows) exports the 39 functions declared in `include/clarus.h`: UTF-8 everywhere, explicit status codes, synchronous push-based synthesis with events delivered on the caller's thread, sample-exact mark offsets, one thread-safe cancel, and versioned symbols. The CLI (`clarus`) and the Speech Dispatcher module (`sd_clarus`) use only this interface. The legacy ECI interface (`include/eci.h`, `libeci.so.1`, 72 entry points) remains as a deprecated opt-in build (`make ECI=1`) for existing ECI callers; it shares the engine core and produces bit-identical audio.
 2. **Modular multi-stage pipeline.** Every representation boundary between input filtering and PCM output is explicitly typed, observable, and injectable through taps and force hooks (`src/engine/trace.h`), allowing stage-by-stage inspection and isolation with developer tools (`clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`, `clarus-targets`).
 3. **Deterministic fixed-point synthesis.** Downstream of parameter target generation, the track store, frame generator, and formant synthesiser run entirely in exact integer arithmetic with no floating-point operations per frame or sample.
 4. **Data-driven multilingual support.** One runtime engine serves all 15 supported languages (`enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `plpl`, `jajp`, `fifi`, `ptbr`, `kokr`, `zhcn`, `zhtw`). Language-specific code and compiled data live strictly inside `lang/<tag>/` and `lang/<family>/src/`.
@@ -21,8 +21,8 @@ Where this document and a header disagree on an exact C signature, the header (`
 
 - **Audio device playback.** The library delivers PCM sample buffers and callbacks to the caller; audio hardware I/O belongs in callers (`clarus`, Speech Dispatcher, etc.).
 - **General runtime rule interpreter.** Language text-analysis logic lives in compiled C functions reading compiled binary data sections (`src/pack/`).
-- **Stable private C ABI.** `libclarus.a` and headers under `src/` are internal to the tree; only the 72 exported symbols in `include/eci.h` form the public ABI.
-- **Unimplemented extensions.** External custom voice callbacks and unimplemented wideband mixer paths are not promised as active synthesis paths (parameter 32 / `eciWideband` currently fails with `CLARUS_E_NOSYS` at converter creation).
+- **Stable private C ABI.** `libclarus-core.a` and headers under `src/` are internal to the tree; only the symbols of `include/clarus.h` (and, in an `ECI=1` build, `include/eci.h`) form the public ABI.
+- **Unimplemented extensions.** External custom voice callbacks are not offered.
 
 ---
 
@@ -34,15 +34,15 @@ Clarus separates synthesis into an ordered sequence of representation levels (**
 
 | Level | Description | Inspection path | In-memory representation |
 |---|---|---|---|
-| **L0** (session) | Sequence of API/CLI session steps: language, parameter defaults, voice settings, texts, index marks, and commit boundaries | Session scripts (`tests/corpus/*.cls`), `clarus-stage` options | ECI calls / `clarus_engine_put_*` |
+| **L0** (session) | Sequence of API/CLI session steps: language, parameter defaults, voice settings, texts, index marks, and commit boundaries | Session scripts (`tests/corpus/*.cls`), `clarus-stage` options | ECI calls / `clarus_core_put_*` |
 | **L1** (items) | Filtered input stream: text runs interleaved with typed control items | SSML output / input trace | `clarus_item` (`src/utt/ctl.h`) |
 | **L2** (report) | Utterance pronunciation report: words as phonemes grouped into syllables with stress, word level, and punctuation; also constructible as a pre-realisation unit via `clarus_lv_unit_next` (`src/levels/unit.h`) | `clarus-stage --emit report` / `clarus-events -p` | `clarus_stretch` (`phrase`, `word`, `syl`, `phone`) |
 | **L3** (plan) | Realised segment plan per stretch: segments with sound IDs, onset/split provenance (`of`, `onset`), stress, owning syllable/word/phrase metadata, pauses (`pause`, `pause_text`, `pause_ms`), input character offset (`chars`), and resolved working voice numbers | `clarus-stage --emit plan` (symbolic columns) | `clarus_stretch` (`seg`, `brk`, `voice`, `[o]` fields) |
 | **L4** (timing) | Realised segment plan augmented with timing: segment `start`, `dur`, `lead`, `fold`, `tail`, `pieces`, boundary nominal pause lengths, and `flush`/`final` request flags | `clarus-stage --emit timing` | `clarus_seg.{start,dur,lead,fold,tail}`, `clarus_break.ms` |
 | **L5** (points) | Chronological append log of breakpoint `(time, value, rule)` pairs written to the 28 synthesiser tracks, plus `hold` rows | `clarus-stage --emit points` | `clarus_stretch.log`, `clarus_tracks` |
 | **L6** (frames) | Sequence of commands and 62-column integer frames sent to the synthesiser: `# create`, `# configure`, `# open`, `# volume`, frame vectors, `# close` | `clarus-stage --emit frames` | `clarus_fg_event`, `clarus_setup` |
-| **L7** (samples) | 32-bit synthesiser PCM stream and final 16-bit PCM output at the configured sample rate | `clarus-synth`, `clarus-resample`, `clarus-stage --emit raw32\|wav` | `clarus_event` (samples) |
-| **LE** (events) | Delivered callbacks: sample buffers, index/phoneme/string/audio marks at sample offsets, phoneme report strings, completion | `clarus-events`, `clarus-stage --emit events` | `clarus_event` (marks / waveform) |
+| **L7** (samples) | 32-bit synthesiser PCM stream and final 16-bit PCM output at the configured sample rate | `clarus-synth`, `clarus-resample`, `clarus-stage --emit raw32\|wav` | `clarus_core_event` (samples) |
+| **LE** (events) | Delivered callbacks: sample buffers, index/phoneme/string/audio marks at sample offsets, phoneme report strings, completion | `clarus-events`, `clarus-stage --emit events` | `clarus_core_event` (marks / waveform) |
 
 ### 2.2 Stages
 
@@ -80,7 +80,8 @@ flake.nix                   Nix devShell & cross-build environment (Linux / MinG
 LICENSE  NOTICE             MIT license and third-party dataset/literature notices
 mk/
   layers.txt                Compile-time module include DAG enforced by check-layers.sh
-  target-mingw{32,64}.mk    Cross-compilation targets for 32-bit/64-bit Windows
+  target-mingw{32,64}.mk    Cross-compilation targets for 32-bit/64-bit Windows (mingw-w64 GCC)
+  target-mingwarm64.mk      Cross-compilation target for ARM64 Windows (`zig cc`)
   target-mingw-common.mk
 notices/
   LICENCES                  Closed list of allowed third-party data licenses
@@ -88,12 +89,13 @@ notices/
   <dataset>.txt             11 carried open-data license notices
   cite/<key>.txt            86 bibliography & standard entries validated by clarus-datac
 include/
-  eci.h                     Public ECI C11 API header (72 exports)
+  clarus.h                  Public C API header (39 exports, libclarus.so.1)
+  eci.h                     Legacy ECI header (72 exports, libeci.so.1; `make ECI=1` only, deprecated)
 src/
   base/                     Errors, overflow-safe arithmetic, arena, buffer, threads, low32 allocator
   seam/                     62-column frame layout, 28 tracks, frame generator, mark scheduler
   synth/                    Fixed-point Klatt-style formant synthesiser
-  resample/                 Kaiser-sinc rate converter (11026..48000 Hz) and wideband stubs
+  resample/                 Kaiser-sinc rate converter (11026..48000 Hz) and wideband companion
   pack/                     Compiled `.pack` container, section schemas, `.clm` evaluator
   units/                    Numeric mappings (Hz, WPM, speed %, sample rate codes)
   utt/                      `clarus_stretch`, typed control items (`clarus_ctl`), structural checker
@@ -105,15 +107,21 @@ src/
   ssml/                     Stateless SSML parser (`ssml.c`) calling language IPA hooks
   engine/                   Synchronous engine core, driver schedule, PCM/event output, taps/forces
   levels/                   Plaintext L2–LE serializers/parsers (used by tools and tests)
-  eci/                      Public ECI layer: instance threads, queues, parameters, mirrors, dicts
+  api/                      Public API layer (libclarus): engines, events, languages, dictionaries
+  eci/                      Legacy ECI layer (`ECI=1`): instance threads, queues, parameters, mirrors, dicts
 lang/
   <family>/src/             Shared language-family modules (de, en, es, fi, fr, it, ja, ko, pl, pt, zh)
   <tag>/                    Per-dialect module (`module.mk`, `src/`, `data/`, `cases/`) for 15 languages
 cli/
-  clarus.c  clarus-events.c       Command-line utilities linked strictly against `include/eci.h`
-  claruscommon.h               Shared session parser and UTF-8 / CP1252 helpers
+  clarus.c                  Command-line tool linked strictly against `include/clarus.h`
+  eci/                      ECI programs (`ECI=1`): `clarus-events.c`, `claruscommon.h` (session parser,
+                            UTF-8 / CP1252 helpers), linked strictly against `include/eci.h`
 speechd/
   sd_clarus.c  build.sh        Speech Dispatcher output module (`sd_clarus`)
+nvda/
+  addon/                    NVDA add-on: synthesizer driver (`synthDrivers/clarus/`, ctypes over `clarus.h`), docs
+  manifest.ini.in  build.sh  The add-on's manifest and packager (x86, x64, arm64 `clarus.dll`)
+  check-wine.sh             Runs the driver test under Wine in 32-bit and 64-bit Windows Python
 tools/
   datac/                    Host data compiler `clarus-datac` (`kind_*.c` modular back ends)
   gen/                      Host build-time table generators (`gen_pitch.c`, `gen_synth.c`, `gen_units.c`)
@@ -121,8 +129,10 @@ tools/
                             `clarus-targets`), codegen scripts (`gen-*.sh`), structural checks (`check-*.sh`)
 tests/
   unit/                     C unit tests per module (`t_<module>_*.c`)
-  api/                      Public C API tests linking only `include/eci.h` and `libeci.so.1`
+  api/                      Public API tests linking only `include/clarus.h` and `libclarus.so.1`
+  eci/                      Legacy ECI tests linking only `include/eci.h` and `libeci.so.1` (`ECI=1`)
   cli/  speechd/            CLI and Speech Dispatcher protocol harness scripts
+  nvda/                     NVDA driver test (`t_driver.py`) against stand-ins for NVDA's modules (`stub/`)
   corpus/  selfhash/        Session fixtures (`*.cls`) and regression hash suites
   vectors/<module>/         Specification and regression vector files and runner scripts
 port/
@@ -137,7 +147,7 @@ Active languages in `LANG_ORDER` (15 total): `enus`, `engb`, `dede`, `eses`, `es
 
 ## 4. Implementation conventions
 
-**Symbol naming.** Internal symbols use `clarus_<module>_<verb>`, types use `clarus_<noun>`, and constants use `CLARUS_<MODULE>_<NAME>`. File-local ECI glue uses `eci_`. The only unprefixed global exports in the shared library are the 72 symbols declared in `include/eci.h` and listed in `src/eci/exports.txt`. Declarations private to a module live in `<name>_int.h` and are never included across module directories.
+**Symbol naming.** Internal symbols use `clarus_<module>_<verb>`, types use `clarus_<noun>`, and constants use `CLARUS_<MODULE>_<NAME>`. File-local glue uses `api_` (`src/api`) and `eci_` (`src/eci`). `libclarus.so.1` exports exactly the functions declared `CLARUS_API` in `include/clarus.h` and listed in `src/api/exports.txt`, under the symbol version `CLARUS_1`; everything else is hidden (`-fvisibility=hidden`). `libeci.so.1` exports the 72 symbols of `include/eci.h` listed in `src/eci/exports.txt`. Declarations private to a module live in `<name>_int.h` and are never included across module directories.
 
 **Error handling.** Fallible core functions return `int`: `0` or a non-negative count on success, or a negative `clarus_err` code on failure (`src/base/base.h`). The core never reads or writes `errno`, never uses `setjmp`/`longjmp` or `abort`, and avoids runtime `assert` failures in release builds. A core `CLARUS_E_INTERNAL` abandons the current unit cleanly so the instance can continue speaking subsequent units. Unimplemented features return `CLARUS_E_NOSYS`.
 
@@ -148,12 +158,12 @@ Active languages in `LANG_ORDER` (15 total): `enus`, `engb`, `dede`, `eses`, `es
 | Lifetime | Objects | Management |
 |---|---|---|
 | Process | Compiled language packs, generated lookup tables | `const` static arrays (offset-based, zero pointers) |
-| Instance | `ECIHand` record, `clarus_engine`, synthesiser state, tracks, queues, dictionary sets | Allocated on creation / API actions; freed on destroy |
+| Instance | `clarus_engine` (or `ECIHand`) record, `clarus_core`, synthesiser state, tracks, queues, dictionary sets | Allocated on creation / API actions; freed on destroy |
 | Unit | Active `clarus_stretch` and working arrays (`phrases`, `words`, `segs`, etc.) | Single `clarus_arena` per engine reset between stretches; bounded by `CLARUS_E_LIMIT` |
 
 Strings inside the core are passed as explicit `(pointer, length)` slices; functions below `src/engine/engine.h` never require NUL termination.
 
-**Stack budget.** Everything below `engine.h` executes on an instance worker thread with a 256 KiB stack (`src/base/thread.h`, scaled up under sanitisers). Functions are enforced to `< 8 KiB` stack frame size via `-Wframe-larger-than=8192`, with `-Wvla` disallowing VLAs and `alloca`, and bounded recursion (`<= 32` depth).
+**Stack budget.** Everything below `engine.h` fits in a 256 KiB stack: in `libclarus` it runs on the caller's thread (the header asks callers for that much), in the ECI layer on an instance worker thread with a 256 KiB stack (`src/base/thread.h`, scaled up under sanitisers). Functions are enforced to `< 8 KiB` stack frame size via `-Wframe-larger-than=8192`, with `-Wvla` disallowing VLAs and `alloca`, and bounded recursion (`<= 32` depth).
 
 **Exact arithmetic.** Downstream of Stage F and throughout level generation, arithmetic is strictly integer:
 - Deliberate 32-bit wrap-around and 16-bit wrapping use `clarus_add32w`, `clarus_mul32w`, and `clarus_wrap16` (`src/base/base.h`) rather than compiler `-fwrapv`, keeping signed overflows observable under `CONFIG=asan`.
@@ -161,13 +171,13 @@ Strings inside the core are passed as explicit `(pointer, length)` slices; funct
 - Host build-time tools (`tools/gen/`) generate the synthesiser and unit-map tables (`gen_synth.c`, `gen_units.c`, `gen_pitch.c`).
 - Runtime Kaiser-sinc resampling (`src/resample/resample.c`) computes window/sinc kernels without `libm`, evaluating fixed-order IEEE-754 double series with `-ffp-contract=off` so kernel integers remain identical across platforms.
 
-**Global state.** Only two mutable process-wide objects exist: the atomic default-parameter table (`eciSetDefaultParam`) and the `< 4 GiB` address-slot pool (`src/base/low32.c`). Both are statically initialised so loading `libeci` spawns no threads and takes no dynamic locks. Multi-language engine instances operate independently without cross-instance interference.
+**Global state.** `libclarus` has one mutable process-wide object: the table of languages (`src/api/library.c`), filled on first use under a statically initialised lock; a language's pack is opened the first time that language is wanted and stays open. The ECI layer adds two: the atomic default-parameter table (`eciSetDefaultParam`) and the `< 4 GiB` address-slot pool (`src/base/low32.c`). All are statically initialised, so loading either library spawns no threads and takes no dynamic locks. Multi-language engine instances operate independently without cross-instance interference.
 
-**Locale and clock isolation.** The core never calls `setlocale()` or locale-sensitive `ctype.h` functions (using ASCII/table helpers in `src/base/base.h`). Nothing below `src/eci/` queries wall-clock time; only ECI's delivery pacing (`ECI_REOFFER_MS`) and wait timeouts touch clocks.
+**Locale and clock isolation.** The core never calls `setlocale()` or locale-sensitive `ctype.h` functions (using ASCII/table helpers in `src/base/base.h`). Nothing in the engine or in `src/api/` queries wall-clock time; only ECI's delivery pacing (`ECI_REOFFER_MS`) and wait timeouts touch clocks.
 
-**Encoding boundary.** Internally, text bytes use each language's native alphabet (Windows-1252 for Western European languages, custom internal 8-bit encoding for Polish, and raw/native input streams for CJK script modules). All external text entering via `clarus_engine_put_text` and strings leaving via reports/marks pass through `src/text/input.c` (`clarus_recode_in`, `clarus_recode_out`). Caller dictionaries (`eciDictLookup`) store entries in the caller's encoding and recode keys/replacements during lookup.
+**Encoding boundary.** Internally, text bytes use each language's native alphabet (Windows-1252 for Western European languages, custom internal 8-bit encoding for Polish, and raw/native input streams for CJK script modules). All external text entering via `clarus_core_put_text` and strings leaving via reports/marks pass through `src/text/input.c` (`clarus_recode_in`, `clarus_recode_out`). The public API is UTF-8 for every language: it passes `CLARUS_TX_UTF8 | CLARUS_TX_UNICODE`, and the script-converter languages (Japanese, Chinese, Korean) decode UTF-8 directly under the code set `CLARUS_CS_UTF8` (`src/utt/ctl.h`). The ECI layer passes the caller's own bytes and code sets. Caller dictionaries store entries in the caller's encoding (UTF-8 for `clarus_dict`) and recode keys/replacements during lookup.
 
-**Portability.** `#ifdef _WIN32` is confined to `src/base/`, `port/win32/`, and `include/eci.h`. Target platforms are little-endian with 32-bit `int` (enforced by static assertions).
+**Portability.** `#ifdef _WIN32` is confined to `src/base/`, `port/win32/`, `include/clarus.h`, `include/eci.h`, and the CLI's binary-mode standard output. Target platforms are little-endian with 32-bit `int` (enforced by static assertions).
 
 ---
 
@@ -191,11 +201,13 @@ Strings inside the core are passed as explicit `(pointer, length)` slices; funct
 | 5 | `lang/<tag>/src`, `lang/<family>/src` | `base`, `pack`, `units`, `utt`, `lang`, `text`, own dir, and `LANG_SHARED_<tag>` |
 | 6 | `src/engine` | `base`, `pack`, `seam`, `synth`, `resample`, `units`, `utt`, `lang`, `text`, `model` |
 | 7 | `src/levels` | `base`, `pack`, `seam`, `utt`, `lang`, `text`, `engine` |
+| 8 | `src/api` | `include/clarus.h`, `base`, `pack`, `units`, `utt`, `lang`, `text`, `ssml`, `engine` (never `engine/trace.h`) |
 | 8 | `src/eci` | `include/eci.h`, `base`, `units`, `utt`, `lang`, `text`, `ssml`, `engine` (never `engine/trace.h`) |
-| 9 | `cli`, `tests/api` | `include/eci.h` and own directory |
+| 9 | `cli`, `tests/api` | `include/clarus.h` and own directory |
+| 9 | `cli/eci`, `tests/eci` | `include/eci.h` and own directory |
 | — | `tools/dev`, `tests/unit` | All `src/` public headers (module unit tests may include their own `*_int.h`) |
 
-Consequently, `src/synth` and `src/seam` have zero knowledge of phonemes, languages, or ECI handles; language modules cannot touch synthesis, voice resolution, or engine state; and all threading/API policy stays above `src/engine/engine.h`.
+Consequently, `src/synth` and `src/seam` have zero knowledge of phonemes, languages, or API handles; language modules cannot touch synthesis, voice resolution, or engine state; and all threading/API policy stays above `src/engine/engine.h`.
 
 ### 5.2 Module responsibilities
 
@@ -214,16 +226,18 @@ Consequently, `src/synth` and `src/seam` have zero knowledge of phonemes, langua
 | `ssml` | Pure SSML-to-annotated-text converter using caller IPA lookup hooks | `ssml.h` |
 | `engine` | Synchronous pipeline driver, readiness probing, carry updates, sink delivery, trace/force hooks | `engine.h`, `trace.h` |
 | `levels` | Plaintext L2–LE parsers/writers and `clarus_lv_unit_next` builder (tools/tests only) | `levels.h`, `unit.h` |
-| `eci` | Public ECI 72-export surface, worker management, callback delivery, parameter/voice mirrors | `include/eci.h` |
+| `api` | The public interface (`libclarus`): engines, settings and their resend, annotation mirrors, event conversion, cancellation, languages and voices, dictionaries | `include/clarus.h` |
+| `eci` | Legacy ECI 72-export surface (`ECI=1`), worker management, callback delivery, parameter/voice mirrors | `include/eci.h` |
 | `lang/<tag>` | Language text-analysis hooks (`lang/<family>/src` + `lang/<tag>/src`) and compiled data | `lang/lang.h`, `text/front.h` |
-| `cli` | `clarus` CLI synthesis tool and `clarus-events` diagnostic runner | `include/eci.h` |
+| `cli` | `clarus` CLI synthesis tool | `include/clarus.h` |
+| `cli/eci` | `clarus-events` ECI diagnostic and session runner (`ECI=1`) | `include/eci.h` |
 | `tools/dev` | `clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`, `clarus-targets`, build checks | `src/*`, `levels/*` |
 
 ### 5.3 The engine core (`src/engine`)
 
-`clarus_engine` (`src/engine/engine.h`) is synchronous and single-threaded. Calling `clarus_engine_begin`, `clarus_engine_put_ctl`, `clarus_engine_put_text`, and `clarus_engine_commit` processes completed stretches incrementally and emits events to the configured sink before returning:
+`clarus_core` (`src/engine/engine.h`) is synchronous and single-threaded. Calling `clarus_core_begin`, `clarus_core_put_ctl`, `clarus_core_put_text`, and `clarus_core_commit` processes completed stretches incrementally and emits events to the configured sink before returning:
 
-- **Output mode upfront.** Because stretches begin synthesising as soon as sentence boundaries complete inside `put_text`, `clarus_engine_begin` declares whether an utterance yields audio samples or a phoneme report before input arrives (so `eciGeneratePhonemes` replays queued items under report mode without generating audio).
+- **Output mode upfront.** Because stretches begin synthesising as soon as sentence boundaries complete inside `put_text`, `clarus_core_begin` declares whether an utterance yields audio samples or a phoneme report before input arrives (so `eciGeneratePhonemes` replays queued items under report mode without generating audio).
 - **Driver execution loop** (`src/engine/drive.c`):
 
 ```text
@@ -293,7 +307,7 @@ Of the 62 positions, 28 are driven by interpolated track breakpoints (`CLARUS_TR
 
 | Engine / `framegen` event | Synthesiser action |
 |---|---|
-| Engine init, `clarus_engine_renew`, language change | `clarus_synth_create` (discards prior noise state) |
+| Engine init, `clarus_core_renew`, language change | `clarus_synth_create` (discards prior noise state) |
 | `CLARUS_FG_OPEN` | `configure` if unconfigured or any of the 9 settings (or wideband active state) changed; then `open` |
 | `CLARUS_FG_FRAME` | `clarus_synth_frame` |
 | `CLARUS_FG_HOLD` | No-op (frame generator hold point) |
@@ -311,7 +325,7 @@ Only changes that modify `configure`'s 9 parameters (`SR`, `NF`, `RS`, gains, `O
   - 192-tap Kaiser-windowed sinc ($\beta = 8$, cutoff at 98% of input Nyquist), delayed by 96 input samples, rounding and clipping output samples to signed 16-bit integers.
   - Supports up to 2,048 distinct phase rows (covering exact ratios like `22050`, `16000`, `32000`, `44100`, `48000` Hz; non-multiple rates map to nearest of 2,048 steps), computed lazily on first use in fixed-order IEEE-754 double arithmetic with no `libm` dependency.
   - Emits $\lceil n \cdot R / 11025 \rceil$ output samples after $n$ input samples, mapping marks placed after sample $n$ to that output count. At utterance end (unless `CLARUS_CM_MORE` holds continuation), flushes 192 zero samples to drain $\lceil (M + 192) \cdot R / 11025 \rceil$ total samples and clears state.
-- **Wideband (`eciWideband`, parameter 32):** When enabled above `11,025 Hz`, `clarus_wide` (`src/resample/wide.c`) runs a synchronised `22,050 Hz` 8-formant companion synthesiser (doubled `B6..B8`, `F6..F8` up to `10 kHz`, 4th-order `8 kHz` low-pass filtered noise, `+6 dB` cascade boost, single-rounding resonators, `22,050 Hz` tilt filter, `1/16`-count output), and `clarus_resample` mixes `raised(first) + 14 dB * (delayed(companion) - lowpass(companion))` at `22,050 Hz` (holding `384` samples) before resampling to any target `out_rate != 22,050` with a second Kaiser-sinc pass (`tail = 192` above `22,050 Hz`, `2 * ceil(96 * 22050 / out_rate)` below).
+- **Wideband (`CLARUS_PARAM_WIDEBAND`; `eciWideband`, parameter 32, in the ECI layer):** When enabled above `11,025 Hz`, `clarus_wide` (`src/resample/wide.c`) runs a synchronised `22,050 Hz` 8-formant companion synthesiser (doubled `B6..B8`, `F6..F8` up to `10 kHz`, 4th-order `8 kHz` low-pass filtered noise, `+6 dB` cascade boost, single-rounding resonators, `22,050 Hz` tilt filter, `1/16`-count output), and `clarus_resample` mixes `raised(first) + 14 dB * (delayed(companion) - lowpass(companion))` at `22,050 Hz` (holding `384` samples) before resampling to any target `out_rate != 22,050` with a second Kaiser-sinc pass (`tail = 192` above `22,050 Hz`, `2 * ceil(96 * 22050 / out_rate)` below).
 
 ---
 
@@ -373,13 +387,13 @@ Languages differ structurally across two frame lineages (`CLARUS_LF_LATER_LINEAG
 
 Adding `lang/<tag>/module.mk` (naming any shared directory `LANG_SHARED_<tag> := <family>`) automatically registers `<tag>` in the build registry (`tools/dev/gen-registry.sh`) according to `LANG_ORDER` in `Makefile`.
 
-At runtime, `eciGetAvailableLanguages` and `eciNewEx` check `clarus_engine_probe` (`src/engine/engine.c`), which verifies that the pack supplies valid language metadata, presets, inventory, and ready hooks for all active stages.
+At runtime, the public API (the first time a language is wanted) and the ECI layer (`eciGetAvailableLanguages`, `eciNewEx`) check `clarus_core_probe` (`src/engine/engine.c`), which verifies that the pack supplies valid language metadata, presets, inventory, and ready hooks for all active stages.
 
 ---
 
 ## 8. Data files and binary packs (`src/pack`, `tools/datac`)
 
-Every file in `lang/<tag>/data/` begins with a `#: clarus-data 1` header parsed and validated by `clarus-datac` (`tools/datac/dc_header.c`). Language data is compiled into static C byte arrays at build time so `libeci` never performs filesystem I/O for built-in languages.
+Every file in `lang/<tag>/data/` begins with a `#: clarus-data 1` header parsed and validated by `clarus-datac` (`tools/datac/dc_header.c`). Language data is compiled into static C byte arrays at build time so the libraries never perform filesystem I/O for built-in languages.
 
 ### 8.1 Data headers and origins
 
@@ -417,12 +431,12 @@ Pronunciation-bearing lines (`authored` `dict` or `lexicon`) must carry `cite:<k
 
 The `.clm` format unifies decision trees (`tree` testing categorical `feature in set` or numeric `feature < threshold`), pooled parameter trajectories (`shape` + `pool`), closed-form integer/decimal arithmetic (`form` including `dscale`), lookup tables (`table`), and embedded unit verification vectors (`check`).
 
-- **Named feature binding.** Each `.clm` model lists required feature inputs in `uses` blocks (`src/model/feat_schema.c`). `clarus-datac` binds names to indices and stores a schema hash over names, kinds, and vocabularies so `clarus_langdata_open` detects schema drift immediately—even when `--pack` overrides are loaded at runtime via `clarus_engine_cfg.pack_override`.
+- **Named feature binding.** Each `.clm` model lists required feature inputs in `uses` blocks (`src/model/feat_schema.c`). `clarus-datac` binds names to indices and stores a schema hash over names, kinds, and vocabularies so `clarus_langdata_open` detects schema drift immediately—even when `--pack` overrides are loaded at runtime via `clarus_core_cfg.pack_override`.
 - **Time forms.** Trajectory breakpoints use `anchor + trunc(num * (anchor2 - anchor) / den) + offset` over schedule-safe segment/syllable boundaries computed in one place (`clarus_feat_anchors`). Unsettled lookahead anchors evaluate to `CLARUS_ANCHOR_UNSET`, causing invalid out-of-horizon shapes to fail deterministically.
 
 ### 8.4 The data compiler (`tools/datac`, `clarus-datac`)
 
-`clarus-datac` links `src/base/`, `src/seam/frame.c`, `src/pack/{pack,clm}.c`, and `src/model/feat_schema.c` on the build host so validation uses the exact same schemas and evaluator as `libeci`. Modular back ends (`tools/datac/kind_*.c`, registered via `tools/dev/gen-datac-kinds.sh`) validate headers, citation licenses, symbol totality, feature bindings, parameter ranges, embedded `check` rows, and pack a `manifest` section listing source headers and referenced `notices/<name>.txt` files. Flags include `--embed NAME` (emit C byte arrays), `-o FILE` (emit binary `.pack` for test fixtures or runtime override), `--check` (validate without generating output), and `--explain` (trace model rule selection).
+`clarus-datac` links `src/base/`, `src/seam/frame.c`, `src/pack/{pack,clm}.c`, and `src/model/feat_schema.c` on the build host so validation uses the exact same schemas and evaluator as the libraries. Modular back ends (`tools/datac/kind_*.c`, registered via `tools/dev/gen-datac-kinds.sh`) validate headers, citation licenses, symbol totality, feature bindings, parameter ranges, embedded `check` rows, and pack a `manifest` section listing source headers and referenced `notices/<name>.txt` files. Flags include `--embed NAME` (emit C byte arrays), `-o FILE` (emit binary `.pack` for test fixtures or runtime override), `--check` (validate without generating output), and `--explain` (trace model rule selection).
 
 ---
 
@@ -434,9 +448,11 @@ The build is non-recursive GNU Make (`nix develop -c make`). Sources, tests, lan
 
 | Target | Outputs / Behavior |
 |---|---|
-| `all` (default) | `libclarus.a`, `libeci.so.1` (+ `libeci.so`/`eci.so` links), `cli/` tools (`clarus`, `clarus-events`), `tools/dev/` tools, `tools/datac/clarus-datac` |
-| `lib`, `cli`, `tools`, `speechd` | Build shared/static libraries, CLI utilities, developer/host tools, or the Speech Dispatcher module (`sd_clarus`) |
-| `check` | Build and run unit tests (`tests/unit`), public API tests (`tests/api`), CLI/vector/selfhash/speechd scripts, `clarus-datac --check` on packs, and structural checks (`check-exports.sh`, `check-layers.sh`, `check-lexline.sh`) |
+| `all` (default) | `libclarus-core.a`, `libclarus.so.1` (+ `libclarus.so` link), `cli/clarus`, `tools/dev/` tools, `tools/datac/clarus-datac`; with `ECI=1` also `libeci.so.1` (+ `libeci.so`/`eci.so` links) and `cli/eci/clarus-events` |
+| `lib`, `cli`, `tools`, `speechd` | Build the shared libraries, CLI utilities, developer/host tools, or the Speech Dispatcher module (`sd_clarus`) |
+| `check` | Build and run unit tests (`tests/unit`), public API tests (`tests/api`), CLI/vector/selfhash/speechd scripts, the NVDA driver test (`tests/nvda`), `clarus-datac --check` on packs, and structural checks (`check-api-exports.sh`, `check-layers.sh`, `check-lexline.sh`); with `ECI=1` also the ECI tests (`tests/eci`), the ECI programs' scripts and `check-exports.sh` |
+| `nvda-addon`, `check-nvda` | Build `clarus.dll` for x86, x64 and ARM64 and package the NVDA add-on (`build/release-nvda/clarus-<version>.nvda-addon`); run its driver under Wine in 32-bit and 64-bit Windows Python (`nix develop .#windows`) |
+| `check-arm64` | Build the core for ARM64 Linux with `zig cc`, run it under `qemu-aarch64`, and compare its audio byte for byte with the host build |
 | `clean`, `help` | Remove `build/` artifacts or list build variables |
 
 **Build variables:**
@@ -445,10 +461,12 @@ The build is non-recursive GNU Make (`nix develop -c make`). Sources, tests, lan
 - `LANGS`: Subset and order of languages from `LANG_ORDER` (default: all 15; first entry is the default dialect).
 - `WERROR=1`: Enables `-Werror` across target and host builds.
 - `STRICT=1`: Causes `tests/run.sh` to fail on any skipped (`77`) test; `TEST_TIMEOUT=120` bounds each test process.
-- `TARGET`: Cross-compile selection (`mingw32`, `mingw64` via `mk/target-*.mk`).
+- `ECI=1`: Also build the deprecated ECI library, its programs and its tests.
+- `TARGET`: Cross-compile selection (`mingw32`, `mingw64`, `mingwarm64` via `mk/target-*.mk`).
+- `NVDA_ADDON_VERSION`: The NVDA add-on's version (default: the library's, from `include/clarus.h`).
 - `CC`, `HOSTCC`, `CFLAGS`, `LDFLAGS`: Toolchain and flag overrides.
 
-Compilation uses `-std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla -Wframe-larger-than=8192 -ffp-contract=off -fPIC -fvisibility=hidden`. In `flake.nix`, `fortify`, `fortify3`, and `strictoverflow` hardenings are disabled inside the devShell so debug builds compile cleanly with `WERROR=1` and signed integer bugs remain visible to UBSan. `libeci.so.1` links with an auto-generated version script derived from `src/eci/exports.txt` and `-z nodelete` (preventing unmapping while detached worker threads exist).
+Compilation uses `-std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla -Wframe-larger-than=8192 -ffp-contract=off -fPIC -fvisibility=hidden`. In `flake.nix`, `fortify`, `fortify3`, and `strictoverflow` hardenings are disabled inside the devShell so debug builds compile cleanly with `WERROR=1` and signed integer bugs remain visible to UBSan. `libclarus.so.1` links with a version script generated from `src/api/exports.txt` (every name under the node `CLARUS_1`) and `-z defs`. `libeci.so.1` links with a version script derived from `src/eci/exports.txt` and `-z nodelete` (preventing unmapping while detached worker threads exist). Both link the same `libclarus-core.a`.
 
 ---
 
@@ -487,20 +505,53 @@ Target point timestamps use `clarus_feat_anchors` (`src/model/feat.c`), reaching
 `make check` (`make WERROR=1 check`) executes the full standalone test suite via `tests/run.sh`:
 
 - **Unit tests (`tests/unit/t_*.c`):** Core arithmetic, arenas, threads, `< 4 GiB` slots, seam track/frame/mark vectors, synthesiser primitives/hostile inputs/generated tables, Kaiser-sinc counts and cross-host weight hashes, utterance/carry invariants, `.pack`/`.clm` evaluation, feature extraction and pack schema binding, input recoding, dictionaries, lexicon/LTS budgets, SSML, and per-language text/phonetic cases (`lang/*/cases/*.tsv`).
-- **Public API tests (`tests/api/t_*.c`):** Compile against `include/eci.h` and `libeci.so.1` only, verifying handle creation, parameter tables, voice copies, callback re-entrancy guards, async stop latency, pause/reset, multi-sentence `eciGeneratePhonemes`, dialect switching (`eciSetParam(id, eciLanguageDialect, ...)`), dictionary sets, concurrent stress cycles, and live-instance exit.
-- **Regression hashes and dual-path consistency (`tests/selfhash/`):** `t_selfhash.sh` compares engine output hashes across all 15 languages against committed `.tsv` manifests; `t_twopaths.sh` asserts sample- and event-identical behavior between the public ECI CLI (`clarus-events`) and the internal driver (`clarus-stage`) over `tests/corpus/*.cls`.
+- **Public API tests (`tests/api/t_*.c`):** Compile against `include/clarus.h` and `libclarus.so.1` only: the library's version, statuses, languages, tag fallbacks and voices (`t_library`); parameters, events, sample rates and formats, marks, inline-change scope, transcription, handler re-entry and `CLARUS_STOP`, cancellation (`t_engine`); dictionaries (`t_dict`); concurrent engines and cross-thread cancel races (`t_threads`); and `t_parity`, which plays the session corpus (`tests/corpus/*.cls`) through the API and requires every session the API can express to produce the samples ECI recorded for it (`tests/selfhash/*.tsv`), bit for bit.
+- **Legacy ECI tests (`tests/eci/t_*.c`, `ECI=1`):** Compile against `include/eci.h` and `libeci.so.1` only, verifying handle creation, parameter tables, voice copies, callback re-entrancy guards, async stop latency, pause/reset, multi-sentence `eciGeneratePhonemes`, dialect switching, dictionary sets, concurrent stress cycles, and live-instance exit.
+- **Regression hashes and dual-path consistency (`tests/selfhash/`):** `t_selfhash.sh` compares engine output hashes across all 15 languages against committed `.tsv` manifests (through `clarus-events` when it is built, else the internal driver `clarus-stage`); `t_twopaths.sh` (`ECI=1`) asserts sample- and event-identical behavior between the ECI program (`clarus-events`) and `clarus-stage` over `tests/corpus/*.cls`.
 - **Vector, CLI, Speech Dispatcher, and structural checks:**
   - `tests/vectors/*/t_*.sh`: Exercise `clarus-datac` header/bound validation, `clarus-synth`, `clarus-resample`, and front-end word limits (`tests/vectors/front/forced-close.tsv`).
   - `tests/cli/` & `tests/speechd/t_module.sh`: Validate `clarus` flags and `sd_clarus` module IPC commands.
-  - `tools/dev/check-exports.sh`: Ensures `libeci.so.1` exports strictly match `src/eci/exports.txt`.
+  - `tools/dev/check-api-exports.sh`: Ensures `src/api/exports.txt` matches the `CLARUS_API` functions of `include/clarus.h`, and that `libclarus.so.1` exports exactly those names at `CLARUS_1` under the soname `libclarus.so.1`.
+  - `tools/dev/check-exports.sh` (`ECI=1`): Ensures `libeci.so.1` exports strictly match `src/eci/exports.txt`.
   - `tools/dev/check-layers.sh`: Enforces `mk/layers.txt` and private header isolation.
   - `tools/dev/check-lexline.sh`: Validates language lexicon/table hygiene rules.
 
 ---
 
-## 12. Instances and threads (`src/eci`)
+## 12. The public API (`src/api`)
 
-### 12.1 Threading guarantees
+`src/api` is the whole of `libclarus` above the engine core: `library.c` (version, status strings, the language table), `engine.c` (engines, settings, events, cancellation), `dict.c` (dictionaries), and `text.c` (UTF-8 input, SSML, names out). It calls only `src/engine/engine.h` and the modules beneath it, never `engine/trace.h`.
+
+### 12.1 The model
+
+- **Synchronous, push-based, no threads.** An engine owns one `clarus_core`. `clarus_engine_speak` and `clarus_engine_push_text` put text into the core, which speaks every complete stretch during the call; the core's sink is converted to `clarus_event`s (audio as `int16_t` or `float`, marks with a sample offset, phonemes with mouth shapes, sound cues, the end) and handed to the caller's handler on the caller's thread. The library starts no thread and never blocks on a lock during synthesis; a slow handler paces synthesis.
+- **Offsets.** Each event carries the count of samples of the utterance delivered before it, so marks align to audio sample-exactly.
+- **Utterances.** An utterance opens with the first push (or speak) and closes with `clarus_engine_finish` (or at the end of speak). Output parameters (sample rate and format, wideband) and phonemization are refused with `CLARUS_ERR_BUSY` while one is open.
+
+### 12.2 Settings
+
+Parameters set through the API are what each utterance starts from. They travel to the core as `clarus_ctl` items in the core's order when an utterance opens or when one changes mid-utterance: a full resend (`clarus_annot_resend`) for standard-lineage languages after a voice load, reset, cancel or new engine, otherwise only the differences from what the core was last sent (later-lineage languages always receive differences, starting from their fresh preset-1 state, and never a preset). Annotations and SSML can change settings inside an utterance; the API mirrors what they do through `clarus_annot_observe` so that it knows what the core holds and the next utterance starts from the API's values again, exactly as the ECI layer does. This is what makes the two interfaces produce bit-identical audio for the same requests (`tests/api/t_parity.c`).
+
+### 12.3 Cancellation and re-entry
+
+- `clarus_engine_cancel` is the one call allowed from any thread at any time. It sets a request flag and, when a call is in progress, a hit flag plus `clarus_core_cancel`, which stops the core within one frame or one analysis word. The call in progress returns `CLARUS_ERR_CANCELLED`; a cancel that lands between calls with an utterance open is reported by the next push or finish. The core is forgotten (`clarus_core_forget`) and settings are resent in full before the next utterance.
+- Calls made from inside the engine's own handler that would change it return `CLARUS_ERR_BUSY`; getters and cancel are allowed. A handler returning `CLARUS_STOP` abandons the utterance as a cancel does.
+
+### 12.4 Languages
+
+The table of languages (`library.c`) lists every registered language that has a pack, with its BCP 47 tag, English and native names, and eight built-in voices. A language's pack is opened (and probed with `clarus_core_probe`) only when that language is first wanted: a program that speaks English does not decompress Japanese. `clarus_language_count` and `clarus_language_get` open every language, since only an opened language is known to be speakable. Tags are matched case-insensitively with `_` for `-`, locale suffixes ignored, regional fallbacks (`en-AU` to `en-GB`, `es-AR` to `es-MX`, `zh-HK` to `zh-TW` ...) and then the primary subtag.
+
+### 12.5 Dictionaries
+
+A `clarus_dict` wraps a reference-counted `clarus_dictset` in UTF-8 (`CLARUS_ENC_UTF8_MAPPED`). The tables a language offers come from its `dict_volumes` fact (Japanese has none; Korean and Chinese add the extended table). Engines take their own reference through `clarus_core_set_dict`, so a dictionary can be freed or changed at any time.
+
+---
+
+## 13. The legacy ECI layer (`src/eci`, `ECI=1`)
+
+The ECI interface is deprecated and built only with `make ECI=1`. It is kept for existing ECI callers and as the reference the public API is held to (`t_parity`), and will be removed in a future release.
+
+### 13.1 Threading guarantees
 
 1. Loading `libeci` allocates no global threads and acquires no locks.
 2. User `ECICallback` invocations run strictly on the caller's thread inside `eciSpeaking`, `eciSynchronize`, or `eciGeneratePhonemes` (at most one message delivered per `eciSpeaking` call).
@@ -509,33 +560,33 @@ Target point timestamps use `clarus_feat_anchors` (`src/model/feat.c`), reaching
 5. Callback return `ECI_DATA_NOT_PROCESSED` (`0`) retains the current message intact and re-offers it after `ECI_REOFFER_MS` (`30 ms`); `ECI_DATA_ABORT` (`2`) aborts playback.
 6. Callback pointers (`ECIMouthData`, audio/phoneme pointers) passed alongside `lParam` reside in process-wide `clarus_low32` allocations below 4 GiB so 32-bit `long`/truncated callback parameters remain safe even on 64-bit targets.
 
-### 12.2 Ownership split
+### 13.2 Ownership split
 
 An `ECIHand` instance separates into two objects (`src/eci/eci_int.h`):
 - **ECI record (caller-owned):** Holds `ECI_PARAMS` (`35`) parameter slots, `ECI_VOICES` (`17`) voice structs (`0..16`), callback pointer, output buffer registration, last index mark, Mode-1 item queue, active dictionary set references, `ECI_FILTER_IDS` (`20`) filter slots, and last-sent engine state cache.
-- **`clarus_engine` (worker-owned):** Created eagerly during `eciNew` / `eciNewEx` on the caller's thread (ensuring readiness errors surface as `NULL_ECI_HAND` immediately). Once the lazy worker thread spawns on the first synthesis request, only the worker calls into `clarus_engine` until `stop`/`reset`/`delete` signals cancellation and awaits worker acknowledgement across `q_lock`. No mutex is held across callbacks or engine calls.
+- **`clarus_core` (worker-owned):** Created eagerly during `eciNew` / `eciNewEx` on the caller's thread (ensuring readiness errors surface as `NULL_ECI_HAND` immediately). Once the lazy worker thread spawns on the first synthesis request, only the worker calls into `clarus_core` until `stop`/`reset`/`delete` signals cancellation and awaits worker acknowledgement across `q_lock`. No mutex is held across callbacks or engine calls.
 
-### 12.3 Input modes and mirrors
+### 13.3 Input modes and mirrors
 
 - **Mode 0 (`eciAddText`, `eciInsertIndex`, `eciSynthesize`):** Diffs current parameters/voice 0 against sent state (or emits the canonical full sequence via `clarus_annot_resend` on new instances, `eciReset`, `eciCopyVoice(..., 0)`, `eciStop`, or dialect switches on standard-lineage languages), queueing typed `clarus_ctl` items and text blocks onto an unbounded input queue. Text blocks capture per-call `param 1` (annotations enabled), `param 8` (real-world voice units, `CLARUS_TX_REAL`), and SSML UTF-8 flag.
-- **Mode 1 (`eciGeneratePhonemes`):** Snapshots parameter/voice state with each Mode-1 entry and replays items after signalling report output mode via `clarus_engine_begin`.
-- **Annotation mirrors & language switches:** With annotations enabled, `eciAddText` scans inline annotations (`clarus_annot_observe`) to keep API parameter/voice getters aligned, consulting `clarus_engine_probe` before switching parameter 9 (`eciLanguageDialect`) on inline language changes. Inline annotations keep user voice numbers (`clarus_vstate_relang`) relative to the new dialect's presets while interrupting input recoding cleanly at the switch byte.
+- **Mode 1 (`eciGeneratePhonemes`):** Snapshots parameter/voice state with each Mode-1 entry and replays items after signalling report output mode via `clarus_core_begin`.
+- **Annotation mirrors & language switches:** With annotations enabled, `eciAddText` scans inline annotations (`clarus_annot_observe`) to keep API parameter/voice getters aligned, consulting `clarus_core_probe` before switching parameter 9 (`eciLanguageDialect`) on inline language changes. Inline annotations keep user voice numbers (`clarus_vstate_relang`) relative to the new dialect's presets while interrupting input recoding cleanly at the switch byte.
 - **Dictionaries (`eciSetDict`):** Engine takes reference-counted ownership of dictionary handles via the ordered item queue, allowing `eciDeleteDict` safely at any time while lookups reflect the active set when each unit is analysed.
 
-### 12.4 Delivery (`eciSpeaking`, `eciSynchronize`)
+### 13.4 Delivery (`eciSpeaking`, `eciSynchronize`)
 
 - **Eager engine creation (`eciNew`, `eciNewEx`).** Engine creation runs synchronously on the caller's thread so any missing stage/data (`CLARUS_E_NOSYS` or `CLARUS_E_DATA`) causes `eciNew` to return `NULL_ECI_HAND` immediately.
 - **Worker & back-pressure.** The synthesis worker thread spawns lazily on the first input work item. The engine sink packs samples and control/mark events into a bounded ready queue (`ECI_READY_CAP = 4`), stalling the worker when full so slow callers naturally pace synthesis.
 - **Event pump:** `eciSpeaking` delivers at most one queued message per call (`1` consumed, `0` re-offer after `ECI_REOFFER_MS = 30 ms`, `2` abort); `eciSynchronize` runs delivery until the instance becomes idle. `eciGeneratePhonemes` delivers L2 report chunks unit-by-unit with inline marks.
 
-### 12.5 Stop, pause, reset, and delete
+### 13.5 Stop, pause, reset, and delete
 
-- **Stop (`eciStop`):** Increments generation, signals `clarus_engine_cancel`, awaits worker idle acknowledgement, runs `clarus_engine_forget` (clearing prosodic carry while leaving synthesiser noise state intact), clears pending queues, lifts pause, and schedules a resend on standard-lineage languages.
+- **Stop (`eciStop`):** Increments generation, signals `clarus_core_cancel`, awaits worker idle acknowledgement, runs `clarus_core_forget` (clearing prosodic carry while leaving synthesiser noise state intact), clears pending queues, lifts pause, and schedules a resend on standard-lineage languages.
 - **Pause (`eciPause`):** Toggles a delivery flag inside the ECI layer; the worker naturally blocks when the ready queue fills without informing layers below `engine.h`.
-- **Reset (`eciReset`):** Stops playback, restores defaults from the atomic defaults table (except parameters 4 and 6), resets voices, drops active output buffers, and calls `clarus_engine_renew` (which resets the synthesiser so the next utterance acts like a fresh instance). Callbacks, last index mark, and active dictionaries persist across resets.
+- **Reset (`eciReset`):** Stops playback, restores defaults from the atomic defaults table (except parameters 4 and 6), resets voices, drops active output buffers, and calls `clarus_core_renew` (which resets the synthesiser so the next utterance acts like a fresh instance). Callbacks, last index mark, and active dictionaries persist across resets.
 - **Delete (`eciDelete`):** Refuses execution inside active calls (`in_call`), otherwise stops playback, joins the worker thread, destroys the engine, returns `< 4 GiB` slots, and frees the ECI record.
 
-### 12.6 Process lifecycle
+### 13.6 Process lifecycle
 
 - **Defaults table:** Statically initialised atomic parameter defaults table (with atomic tracking for initial default dialect changes) sharing setter validation with active instances.
 - **Unloading & signals:** The ELF shared library links `-z nodelete` with no destructors or `atexit` handlers; worker threads mask all signals (`pthread_sigmask`) so host handlers run only on application threads; active instances do not survive across `fork()` in child processes.

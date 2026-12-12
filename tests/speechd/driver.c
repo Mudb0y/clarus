@@ -276,12 +276,11 @@ static int preset_numbers(int p, int v[8])
     f = popen(cmd, "r");
     if (f == NULL)
         return 0;
-    while (fgets(line, sizeof line, f) != NULL) {
+    while (fgets(line, sizeof line, f) != NULL) {       /* number, id, name, then the eight */
         int n;
-        char name[128];
-        int got = sscanf(line, "%d\t%127[^\t]\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d%n", &n, name, &v[0], &v[1], &v[2], &v[3],
-                         &v[4], &v[5], &v[6], &v[7], &(int){0});
-        if (got == 10 && n == p) { found = 1; break; }
+        int got = sscanf(line, "%d\t%*[^\t]\t%*[^\t]\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d", &n, &v[0], &v[1], &v[2], &v[3],
+                         &v[4], &v[5], &v[6], &v[7]);
+        if (got == 9 && n == p) { found = 1; break; }
     }
     pclose(f);
     return found;
@@ -647,7 +646,7 @@ static void t_config(void)
     outcome o;
     char conf[600];
     FILE *f;
-    const char *args[] = { "-A", "-R", "2", "Hello world." };
+    const char *args[] = { "-A", "-R", "22050", "Hello world." };
     g_name = "configuration file";
     snprintf(conf, sizeof conf, "%s/clarus.conf", g_work);
     f = fopen(conf, "w");
@@ -659,7 +658,7 @@ static void t_config(void)
     o = run_message(&m, 20000);
     CHECK(o.ended, "no END");
     CHECK(m.rate == 22050, "the sample rate is %d", m.rate);
-    same_as_clarus(&m, 4, args, "sample rate 2");
+    same_as_clarus(&m, 4, args, "SampleRate 2 (22050 Hz)");
     quit_session(&m);
 }
 

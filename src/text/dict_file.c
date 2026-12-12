@@ -57,7 +57,7 @@ static FILE *dict_open(const char *path)
 typedef struct dict_loading {
     const clarus_pk_char *charset;
     int                encoding;
-    clarus_dict_batch     batch;
+    clarus_dictset_batch     batch;
 } dict_loading;
 
 /* One line of the file: an entry for the batch, or nothing. */
@@ -69,10 +69,10 @@ static int dict_load_line(void *ctx, const uint8_t *line, size_t n, unsigned fla
     (void)flags;
     if (clarus_dictfmt_parse(line, n, ld->charset, ld->encoding, &e) != CLARUS_DL_ENTRY)
         return 0;
-    return clarus_dict_batch_add(&ld->batch, e.key, e.kn, e.tr, e.tn);
+    return clarus_dictset_batch_add(&ld->batch, e.key, e.kn, e.tr, e.tn);
 }
 
-int clarus_dict_load(clarus_dictset *d, int volume, unsigned volumes,
+int clarus_dictset_load(clarus_dictset *d, int volume, unsigned volumes,
                   const char *path, const clarus_pk_char *charset)
 {
     clarus_dictfmt_reader reader;
@@ -83,14 +83,14 @@ int clarus_dict_load(clarus_dictset *d, int volume, unsigned volumes,
     bool unread;
 
     if (d == NULL || path == NULL || path[0] == '\0' ||
-        clarus_dict_volume_check(volume, volumes) != CLARUS_DICT_OK)
+        clarus_dictset_volume_check(volume, volumes) != CLARUS_DICT_OK)
         return CLARUS_DICT_ACCESS;
     if ((f = dict_open(path)) == NULL)
         return CLARUS_DICT_ACCESS;
 
     ld.charset = charset;
     ld.encoding = clarus_dictset_encoding(d);
-    clarus_dict_batch_init(&ld.batch);
+    clarus_dictset_batch_init(&ld.batch);
     clarus_dictfmt_reader_init(&reader);
     for (;;) {
         size_t got = fread(block, 1, sizeof block, f);
@@ -104,13 +104,13 @@ int clarus_dict_load(clarus_dictset *d, int volume, unsigned volumes,
     if (rc == 0 && !unread)
         rc = clarus_dictfmt_reader_end(&reader, dict_load_line, &ld);
     if (unread || rc != 0) {
-        clarus_dict_batch_free(&ld.batch);
+        clarus_dictset_batch_free(&ld.batch);
         return unread ? CLARUS_DICT_ACCESS : CLARUS_DICT_NOMEM;
     }
-    return clarus_dict_apply(d, volume, &ld.batch);
+    return clarus_dictset_apply(d, volume, &ld.batch);
 }
 
-int clarus_dict_save(clarus_dictset *d, int volume, unsigned volumes, const char *path)
+int clarus_dictset_save(clarus_dictset *d, int volume, unsigned volumes, const char *path)
 {
     clarus_buf key = CLARUS_BUF_INIT, tr = CLARUS_BUF_INIT;
     uint32_t cursor = 0;
@@ -118,7 +118,7 @@ int clarus_dict_save(clarus_dictset *d, int volume, unsigned volumes, const char
     int rc;
 
     if (d == NULL || path == NULL || path[0] == '\0' ||
-        clarus_dict_volume_check(volume, volumes) != CLARUS_DICT_OK)
+        clarus_dictset_volume_check(volume, volumes) != CLARUS_DICT_OK)
         return CLARUS_DICT_ACCESS;
     /* Text mode: where the platform's text files end their lines CR LF, so does this one. */
     if ((f = fopen(path, "w")) == NULL)
@@ -126,7 +126,7 @@ int clarus_dict_save(clarus_dictset *d, int volume, unsigned volumes, const char
     for (;;) {
         clarus_buf_clear(&key);
         clarus_buf_clear(&tr);
-        if ((rc = clarus_dict_walk(d, volume, volumes, &cursor, &key, &tr)) != CLARUS_DICT_OK)
+        if ((rc = clarus_dictset_walk(d, volume, volumes, &cursor, &key, &tr)) != CLARUS_DICT_OK)
             break;
         if (fwrite(key.p, 1, key.len, f) != key.len || fputc('\t', f) == EOF ||
             fwrite(tr.p, 1, tr.len, f) != tr.len || fputc('\n', f) == EOF) {

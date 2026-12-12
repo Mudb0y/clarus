@@ -50,7 +50,7 @@ typedef struct clarus_lang_env {
        Both the key and the translation are bytes of the language's own alphabet: a set holds the
        caller's encoding (text/dict.h), and the engine, which implements this function, converts
        on the way in and out (text/input.h, clarus_recode_out and clarus_recode_in). The set looked in
-       is the one in force at the moment of the call (clarus_engine_set_dict). The carried
+       is the one in force at the moment of the call (clarus_core_set_dict). The carried
        dictionary is the language's own data and is not reached through this. */
     int  (*dict)(void *ctx, int volume, const uint8_t *key, size_t n, clarus_buf *out);
     /* True once a cancel has been requested. To be polled at least once per word; a language that

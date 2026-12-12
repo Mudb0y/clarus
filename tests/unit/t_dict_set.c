@@ -18,7 +18,7 @@ enum { ALL = 5 | 2 | 8 };           /* main, root and extension; abbv (bit 2) is
 static bool has(clarus_dictset *d, int vol, unsigned v, const char *k, const char *want)
 {
     clarus_buf b = CLARUS_BUF_INIT;
-    int rc = clarus_dict_get(d, vol, v, (const uint8_t *)k, strlen(k), &b);
+    int rc = clarus_dictset_get(d, vol, v, (const uint8_t *)k, strlen(k), &b);
     bool ok = want == NULL ? rc == CLARUS_DICT_NO_ENTRY
                            : rc == CLARUS_DICT_OK && b.len == strlen(want) && memcmp(b.p, want, b.len) == 0;
     clarus_buf_free(&b);
@@ -34,60 +34,60 @@ static void calls(void)
     CHECK(d != NULL);
     CHECK_EQ(clarus_dictset_language(d), 0x00010000);
     CHECK_EQ(clarus_dictset_encoding(d), CLARUS_ENC_CP1252);
-    CHECK_EQ(clarus_dict_update(d, 0, V, S("Dr"), S("doctor")), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S("Dr"), S("doctor")), CLARUS_DICT_OK);
     CHECK(has(d, 0, V, "Dr", "doctor"));
     CHECK(has(d, 0, V, "dr", NULL));                          /* case-sensitive */
     CHECK(has(d, 1, V, "Dr", NULL));                          /* volumes are apart */
-    CHECK_EQ(clarus_dict_update(d, 0, V, S("Dr"), S("drive")), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S("Dr"), S("drive")), CLARUS_DICT_OK);
     CHECK(has(d, 0, V, "Dr", "drive"));                       /* replaced */
-    CHECK_EQ(clarus_dict_count(d, 0), 1);
+    CHECK_EQ(clarus_dictset_count(d, 0), 1);
     /* deleting: whether or not it was there */
-    CHECK_EQ(clarus_dict_update(d, 0, V, S("Dr"), NULL, 0), CLARUS_DICT_OK);
-    CHECK_EQ(clarus_dict_update(d, 0, V, S("Dr"), NULL, 0), CLARUS_DICT_OK);
-    CHECK_EQ(clarus_dict_count(d, 0), 0);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S("Dr"), NULL, 0), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S("Dr"), NULL, 0), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_count(d, 0), 0);
     /* empty key, empty translation */
-    CHECK_EQ(clarus_dict_update(d, 0, V, S(""), S("x")), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_update(d, 0, V, S("k"), S("")), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_count(d, 0), 0);
-    CHECK_EQ(clarus_dict_get(d, 0, V, S(""), &b), CLARUS_DICT_NO_ENTRY);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S(""), S("x")), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S("k"), S("")), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_count(d, 0), 0);
+    CHECK_EQ(clarus_dictset_get(d, 0, V, S(""), &b), CLARUS_DICT_NO_ENTRY);
     /* volumes: out of range is ACCESS, absent from the language BAD_VOLUME, judged before strings */
-    CHECK_EQ(clarus_dict_update(d, 4, V, S("k"), S("v")), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_update(d, -1, V, S("k"), S("v")), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_update(d, 1, 5, S("k"), S("v")), CLARUS_DICT_BAD_VOLUME);
-    CHECK_EQ(clarus_dict_update(d, 1, 5, S(""), S("")), CLARUS_DICT_BAD_VOLUME);
-    CHECK_EQ(clarus_dict_get(d, 1, 5, S("k"), &b), CLARUS_DICT_BAD_VOLUME);
-    CHECK_EQ(clarus_dict_get(d, 7, V, S("k"), &b), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_count(d, 9), 0);
+    CHECK_EQ(clarus_dictset_update(d, 4, V, S("k"), S("v")), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_update(d, -1, V, S("k"), S("v")), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_update(d, 1, 5, S("k"), S("v")), CLARUS_DICT_BAD_VOLUME);
+    CHECK_EQ(clarus_dictset_update(d, 1, 5, S(""), S("")), CLARUS_DICT_BAD_VOLUME);
+    CHECK_EQ(clarus_dictset_get(d, 1, 5, S("k"), &b), CLARUS_DICT_BAD_VOLUME);
+    CHECK_EQ(clarus_dictset_get(d, 7, V, S("k"), &b), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_count(d, 9), 0);
     CHECK(has(d, 2, V, "k", NULL));
     /* limits: a long key or translation is cut (and the cut key is the key) */
     memset(big, 'k', sizeof big);
-    CHECK_EQ(clarus_dict_update(d, 0, V, big, 300, big, 700), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, big, 300, big, 700), CLARUS_DICT_OK);
     clarus_buf_clear(&b);
-    CHECK_EQ(clarus_dict_get(d, 0, V, big, 128, &b), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_get(d, 0, V, big, 128, &b), CLARUS_DICT_OK);
     CHECK_EQ(b.len, 512);
-    CHECK_EQ(clarus_dict_get(d, 0, V, big, 129, &b), CLARUS_DICT_NO_ENTRY);     /* a lookup is not cut */
-    CHECK_EQ(clarus_dict_update(d, 0, V, big, 129, NULL, 0), CLARUS_DICT_OK);   /* nor a delete, but it cuts */
-    CHECK_EQ(clarus_dict_count(d, 0), 0);
+    CHECK_EQ(clarus_dictset_get(d, 0, V, big, 129, &b), CLARUS_DICT_NO_ENTRY);     /* a lookup is not cut */
+    CHECK_EQ(clarus_dictset_update(d, 0, V, big, 129, NULL, 0), CLARUS_DICT_OK);   /* nor a delete, but it cuts */
+    CHECK_EQ(clarus_dictset_count(d, 0), 0);
     /* the walk */
     for (char c = 'a'; c <= 'e'; c++) {
         char k[2] = { c, 0 };
-        CHECK_EQ(clarus_dict_update(d, 3, V, (const uint8_t *)k, 1, (const uint8_t *)k, 1), CLARUS_DICT_OK);
+        CHECK_EQ(clarus_dictset_update(d, 3, V, (const uint8_t *)k, 1, (const uint8_t *)k, 1), CLARUS_DICT_OK);
     }
     {
         uint32_t cur = 0;
         int seen = 0;
         clarus_buf k = CLARUS_BUF_INIT, t = CLARUS_BUF_INIT;
 
-        while (clarus_dict_walk(d, 3, V, &cur, &k, &t) == CLARUS_DICT_OK)
+        while (clarus_dictset_walk(d, 3, V, &cur, &k, &t) == CLARUS_DICT_OK)
             seen++;
         CHECK_EQ(seen, 5);
         CHECK_EQ(k.len, 5);
         CHECK_EQ(t.len, 5);
-        CHECK_EQ(clarus_dict_walk(d, 3, V, &cur, &k, &t), CLARUS_DICT_NO_ENTRY);
+        CHECK_EQ(clarus_dictset_walk(d, 3, V, &cur, &k, &t), CLARUS_DICT_NO_ENTRY);
         CHECK_EQ(k.len, 5);                                 /* nothing grew on failure */
         cur = 0;
-        CHECK_EQ(clarus_dict_walk(d, 0, V, &cur, &k, &t), CLARUS_DICT_NO_ENTRY);     /* empty volume */
-        CHECK_EQ(clarus_dict_walk(d, 1, 5, &cur, &k, &t), CLARUS_DICT_BAD_VOLUME);
+        CHECK_EQ(clarus_dictset_walk(d, 0, V, &cur, &k, &t), CLARUS_DICT_NO_ENTRY);     /* empty volume */
+        CHECK_EQ(clarus_dictset_walk(d, 1, 5, &cur, &k, &t), CLARUS_DICT_BAD_VOLUME);
         clarus_buf_free(&k);
         clarus_buf_free(&t);
     }
@@ -105,19 +105,19 @@ static void walk_edit(void)
 
     for (int i = 0; i < 10; i++) {
         char key[3] = { (char)('a' + i), 0, 0 };
-        clarus_dict_update(d, 0, V, (const uint8_t *)key, 1, S("t"));
+        clarus_dictset_update(d, 0, V, (const uint8_t *)key, 1, S("t"));
     }
-    for (int step = 0; clarus_dict_walk(d, 0, V, &cur, &k, &t) == CLARUS_DICT_OK; step++) {
+    for (int step = 0; clarus_dictset_walk(d, 0, V, &cur, &k, &t) == CLARUS_DICT_OK; step++) {
         int i = k.p[k.len - 1] - 'a';
         if (i >= 0 && i < 10)
             seen[i]++;
         clarus_buf_clear(&k);
         clarus_buf_clear(&t);
         if (step == 2) {
-            clarus_dict_update(d, 0, V, S("a"), S("new"));       /* replace one passed */
-            clarus_dict_update(d, 0, V, S("j"), S("new"));       /* replace one to come */
-            clarus_dict_update(d, 0, V, S("zz"), S("late"));     /* add */
-            clarus_dict_update(d, 0, V, S("a"), NULL, 0);        /* delete one passed */
+            clarus_dictset_update(d, 0, V, S("a"), S("new"));       /* replace one passed */
+            clarus_dictset_update(d, 0, V, S("j"), S("new"));       /* replace one to come */
+            clarus_dictset_update(d, 0, V, S("zz"), S("late"));     /* add */
+            clarus_dictset_update(d, 0, V, S("a"), NULL, 0);        /* delete one passed */
         }
     }
     for (int i = 1; i < 10; i++)
@@ -137,14 +137,14 @@ static void utf8_cut(void)
         tr[i] = 0xC4;
         tr[i + 1] = 0x85;
     }
-    CHECK_EQ(clarus_dict_update(d, 0, V, S("k"), tr, 599), CLARUS_DICT_OK);
-    CHECK_EQ(clarus_dict_get(d, 0, V, S("k"), &b), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S("k"), tr, 599), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_get(d, 0, V, S("k"), &b), CLARUS_DICT_OK);
     CHECK_EQ(b.len, 512);                                   /* 256 whole characters */
     memmove(tr + 1, tr, 598);
     tr[0] = 'x';                                            /* now the 512th byte is mid-character */
-    CHECK_EQ(clarus_dict_update(d, 0, V, S("j"), tr, 599), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_update(d, 0, V, S("j"), tr, 599), CLARUS_DICT_OK);
     clarus_buf_clear(&b);
-    CHECK_EQ(clarus_dict_get(d, 0, V, S("j"), &b), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_get(d, 0, V, S("j"), &b), CLARUS_DICT_OK);
     CHECK_EQ(b.len, 511);
     CHECK(b.p[510] == 0x85 && b.p[509] == 0xC4);
     clarus_buf_free(&b);
@@ -155,7 +155,7 @@ static void refs(void)
 {
     clarus_dictset *d = clarus_dictset_new_enc(1, CLARUS_ENC_CP1252);
 
-    clarus_dict_update(d, 0, V, S("k"), S("v"));
+    clarus_dictset_update(d, 0, V, S("k"), S("v"));
     clarus_dictset_retain(d);
     clarus_dictset_release(d);                                 /* the handle's reference is gone */
     CHECK(has(d, 0, V, "k", "v"));                          /* the set outlives it */
@@ -195,23 +195,23 @@ static void files(const char *dir)
         CHECK_EQ(system(cmd), 0);
     }
     tmp(a, text, sizeof text - 1);
-    CHECK_EQ(clarus_dict_load(d, 0, V, a, cs), CLARUS_DICT_OK);
-    CHECK_EQ(clarus_dict_count(d, 0), 3);
+    CHECK_EQ(clarus_dictset_load(d, 0, V, a, cs), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_count(d, 0), 3);
     CHECK(has(d, 0, V, "Dr", "doctor"));
     CHECK(has(d, 0, V, "st", "street    x"));
     CHECK(has(d, 0, V, "last", "one"));                      /* last line without trailing LF */
     CHECK(has(d, 0, V, "bad", NULL));
     /* loading adds, and a later key replaces */
     tmp(b, "Dr\tdrive\nnew\tn\n", 15);
-    CHECK_EQ(clarus_dict_load(d, 0, V, b, cs), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_load(d, 0, V, b, cs), CLARUS_DICT_OK);
     CHECK(has(d, 0, V, "Dr", "drive"));
-    CHECK_EQ(clarus_dict_count(d, 0), 4);
+    CHECK_EQ(clarus_dictset_count(d, 0), 4);
     /* save then load is the identity, in order */
-    CHECK_EQ(clarus_dict_save(d, 0, V, b), CLARUS_DICT_OK);
-    CHECK_EQ(clarus_dict_load(e, 0, V, b, cs), CLARUS_DICT_OK);
-    CHECK_EQ(clarus_dict_count(e, 0), 4);
+    CHECK_EQ(clarus_dictset_save(d, 0, V, b), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_load(e, 0, V, b, cs), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_count(e, 0), 4);
     for (;;) {
-        int r1 = clarus_dict_walk(d, 0, V, &c1, &k, &t), r2 = clarus_dict_walk(e, 0, V, &c2, &k2, &t2);
+        int r1 = clarus_dictset_walk(d, 0, V, &c1, &k, &t), r2 = clarus_dictset_walk(e, 0, V, &c2, &k2, &t2);
         CHECK_EQ(r1, r2);
         if (r1 != CLARUS_DICT_OK)
             break;
@@ -219,7 +219,7 @@ static void files(const char *dir)
     CHECK(k.len == k2.len && memcmp(k.p, k2.p, k.len) == 0);
     CHECK(t.len == t2.len && memcmp(t.p, t2.p, t.len) == 0);
     /* an empty volume saves as an empty file */
-    CHECK_EQ(clarus_dict_save(d, 2, V, b), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_save(d, 2, V, b), CLARUS_DICT_OK);
     {
         FILE *f = fopen(b, "rb");
         CHECK(f != NULL);
@@ -229,26 +229,26 @@ static void files(const char *dir)
         }
     }
     /* failures change nothing */
-    CHECK_EQ(clarus_dict_load(d, 0, V, "/nonexistent/dict.txt", cs), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_load(d, 0, V, base, cs), CLARUS_DICT_ACCESS);           /* directory path is refused */
-    CHECK_EQ(clarus_dict_load(d, 4, V, a, cs), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_load(d, 1, 5, a, cs), CLARUS_DICT_ACCESS);              /* never BAD_VOLUME */
-    CHECK_EQ(clarus_dict_save(d, 1, 5, b), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_save(d, 0, V, "/nonexistent/dir/x"), CLARUS_DICT_ACCESS);
-    CHECK_EQ(clarus_dict_count(d, 0), 4);
+    CHECK_EQ(clarus_dictset_load(d, 0, V, "/nonexistent/dict.txt", cs), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_load(d, 0, V, base, cs), CLARUS_DICT_ACCESS);           /* directory path is refused */
+    CHECK_EQ(clarus_dictset_load(d, 4, V, a, cs), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_load(d, 1, 5, a, cs), CLARUS_DICT_ACCESS);              /* never BAD_VOLUME */
+    CHECK_EQ(clarus_dictset_save(d, 1, 5, b), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_save(d, 0, V, "/nonexistent/dir/x"), CLARUS_DICT_ACCESS);
+    CHECK_EQ(clarus_dictset_count(d, 0), 4);
     /* long paths are not rejected up front */
     {
         char longn[600];
         memset(longn, 'n', sizeof longn - 1);
         longn[sizeof longn - 1] = 0;
-        CHECK_EQ(clarus_dict_load(d, 0, V, longn, cs), CLARUS_DICT_ACCESS);      /* absent, not refused for length */
+        CHECK_EQ(clarus_dictset_load(d, 0, V, longn, cs), CLARUS_DICT_ACCESS);      /* absent, not refused for length */
     }
     /* an empty file loads nothing and succeeds; NULL charset drops no line */
     tmp(b, "", 0);
-    CHECK_EQ(clarus_dict_load(d, 0, V, b, cs), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_load(d, 0, V, b, cs), CLARUS_DICT_OK);
     tmp(b, "q\t\x01z\n", 5);
-    CHECK_EQ(clarus_dict_load(d, 3, V, b, NULL), CLARUS_DICT_OK);
-    CHECK_EQ(clarus_dict_count(d, 3), 1);
+    CHECK_EQ(clarus_dictset_load(d, 3, V, b, NULL), CLARUS_DICT_OK);
+    CHECK_EQ(clarus_dictset_count(d, 3), 1);
     clarus_buf_free(&k); clarus_buf_free(&t); clarus_buf_free(&k2); clarus_buf_free(&t2);
     clarus_dictset_release(d);
     clarus_dictset_release(e);
@@ -265,9 +265,9 @@ static void editor(void *arg)
         char k[8];
         int n = snprintf(k, sizeof k, "w%d", i % 50);
         if (i % 3 == 2)
-            clarus_dict_update(s->d, 0, V, (const uint8_t *)k, (size_t)n, NULL, 0);
+            clarus_dictset_update(s->d, 0, V, (const uint8_t *)k, (size_t)n, NULL, 0);
         else
-            clarus_dict_update(s->d, 0, V, (const uint8_t *)k, (size_t)n, S("value"));
+            clarus_dictset_update(s->d, 0, V, (const uint8_t *)k, (size_t)n, S("value"));
     }
     atomic_store(&s->stop, 1);
 }
@@ -282,14 +282,14 @@ static void threads(void)
     for (int i = 0; i < 20; i++) {
         char key[8];
         int n = snprintf(key, sizeof key, "p%d", i);
-        clarus_dict_update(s.d, 0, V, (const uint8_t *)key, (size_t)n, S("stable"));
+        clarus_dictset_update(s.d, 0, V, (const uint8_t *)key, (size_t)n, S("stable"));
     }
     CHECK_EQ(clarus_thread_start(&th, editor, &s, 0), 0);
     while (!atomic_load(&s.stop) || walks < 3) {
         uint32_t cur = 0;
         int stable = 0;
         clarus_buf_clear(&k);
-        while (clarus_dict_walk(s.d, 0, V, &cur, &k, &t) == CLARUS_DICT_OK) {
+        while (clarus_dictset_walk(s.d, 0, V, &cur, &k, &t) == CLARUS_DICT_OK) {
             if (k.p[k.len - 1] != 0 && t.len >= 6 && memcmp(t.p + t.len - 6, "stable", 6) == 0)
                 stable++;
             clarus_buf_clear(&k);
@@ -297,7 +297,7 @@ static void threads(void)
         }
         CHECK_EQ(stable, 20);       /* an entry present throughout appears exactly once */
         clarus_buf_clear(&g);
-        clarus_dict_get(s.d, 0, V, S("w7"), &g);
+        clarus_dictset_get(s.d, 0, V, S("w7"), &g);
         walks++;
         if (walks > 100000)
             break;

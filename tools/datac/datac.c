@@ -453,7 +453,7 @@ int main(int argc, char **argv)
             status = 1;
             goto done;
         }
-        if (clarus_pack_open(&p, pack, size) != CLARUS_OK || clarus_pack_verify(&p) != CLARUS_OK) {
+        if (clarus_pack_open(&p, pack, size) != CLARUS_E_OK || clarus_pack_verify(&p) != CLARUS_E_OK) {
             fprintf(stderr, "clarus-datac: internal error: the pack just built is refused by its own reader\n");
             status = 3;
             goto done;

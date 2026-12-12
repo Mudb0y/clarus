@@ -1,6 +1,6 @@
 # The pronunciation notation
 
-A pronunciation annotation, `` `[.1hE.0lo] ``, writes how one word is to be said in the symbols of the language's own alphabet: its phonemes, its syllables, and its stress or tone marks. The notation serves both as user input (when annotations are enabled) and as the format printed by phoneme reports (`eciGeneratePhonemes`, `clarus-events -G`). This document describes the notation as implemented in `src/text/pron.c`, and `tests/vectors/pron/notations.tsv` exercises each named rule (`rule:NAME`) alongside `tests/vectors/pron/notations-own.tsv` (`self`).
+A pronunciation annotation, `` `[.1hE.0lo] ``, writes how one word is to be said in the symbols of the language's own alphabet: its phonemes, its syllables, and its stress or tone marks. The notation serves both as user input (when annotations are enabled) and as the format printed by transcriptions (`clarus_engine_phonemize`, `clarus -t`; in the ECI layer `eciGeneratePhonemes` and `clarus-events -G`). This document describes the notation as implemented in `src/text/pron.c`, and `tests/vectors/pron/notations.tsv` exercises each named rule (`rule:NAME`) alongside `tests/vectors/pron/notations-own.tsv` (`self`).
 
 A pronunciation is the text between the brackets. It is parsed in one of two modes: as typed by a user (`CLARUS_PRON_TYPED`, which is strict) and as printed by a report (`CLARUS_PRON_REPORT`, which also accepts report-only symbols and formatting). The rules below apply to typed input unless stated otherwise.
 

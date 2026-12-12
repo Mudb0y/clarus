@@ -235,7 +235,7 @@ int clarus_lv_event_line(FILE *f, const clarus_lv_evline *ln);
    clarus_lv_event_end's line). A phoneme line prints the name, the language word and the mouth bytes
    of the record itself; `language` is printed in the record's place only where the record's own
    language word is nought. */
-int clarus_lv_event(FILE *f, int64_t samples_before, const clarus_event *ev, uint32_t language, bool waveform);
+int clarus_lv_event(FILE *f, int64_t samples_before, const clarus_core_event *ev, uint32_t language, bool waveform);
 int clarus_lv_event_end(FILE *f, int64_t total_samples, uint32_t utt, int32_t rate_hz);
 
 /* Reading: a line at a time. clarus_lv_events_next returns 1 and fills *out (its text is valid until
