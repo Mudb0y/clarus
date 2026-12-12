@@ -117,7 +117,7 @@ cli/
   eci/                      ECI programs (`ECI=1`): `clarus-events.c`, `claruscommon.h` (session parser,
                             UTF-8 / CP1252 helpers), linked strictly against `include/eci.h`
 speechd/
-  sd_clarus.c  build.sh        Speech Dispatcher output module (`sd_clarus`)
+  sd_clarus.c  build.sh        Speech Dispatcher output module (`sd_clarus`); `clarus.conf`, its settings
 nvda/
   addon/                    NVDA add-on: synthesizer driver (`synthDrivers/clarus/`, ctypes over `clarus.h`), docs
   manifest.ini.in  build.sh  The add-on's manifest and packager (x86, x64, arm64 `clarus.dll`)
@@ -454,7 +454,7 @@ The build is non-recursive GNU Make (`nix develop -c make`). Sources, tests, lan
 | `check` | Build and run unit tests (`tests/unit`), public API tests (`tests/api`), CLI/vector/selfhash/speechd scripts, the NVDA driver test (`tests/nvda`), `clarus-datac --check` on packs, and structural checks (`check-api-exports.sh`, `check-layers.sh`, `check-lexline.sh`); with `ECI=1` also the ECI tests (`tests/eci`), the ECI programs' scripts and `check-exports.sh` |
 | `nvda-addon`, `check-nvda` | Build `clarus.dll` for x86, x64 and ARM64 and package the NVDA add-on (`build/release-nvda/clarus-<version>.nvda-addon`); run its driver under Wine in 32-bit and 64-bit Windows Python (`nix develop .#windows`) |
 | `check-arm64` | Build the core for ARM64 Linux with `zig cc`, run it under `qemu-aarch64`, and compare its audio byte for byte with the host build |
-| `dist-linux`, `check-linux-dist` | Build `libclarus.so.1` and `clarus` for x86-64 and ARM64 Linux with `zig cc` against glibc 2.28, check them with `readelf` and package them (`packaging/linux-dist.sh`); run each package's program through a standard glibc loader (ARM64 under qemu) against the host build |
+| `dist-linux`, `check-linux-dist` | Build `libclarus.so.1`, `clarus` and `sd_clarus` for x86-64 and ARM64 Linux with `zig cc` against glibc 2.28, check them with `readelf` and package them with an installer (`packaging/linux-dist.sh`, `linux-install.sh`); run each package's program and module through a standard glibc loader (ARM64 under qemu) against the host build, and its installer |
 | `clean`, `help` | Remove `build/` artifacts or list build variables |
 
 **Build variables:**

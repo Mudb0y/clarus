@@ -15,7 +15,11 @@ This produces `build/release/sd_clarus`. `make check` also runs `tests/speechd/t
 
 Note on `spd_audio.h`: `spd_module_main.h` includes `<spd_audio.h>`, which some distributions (including the Nix package) do not install separately. `speechd/build.sh` writes a one-line shim under `build/<config>/speechd/include/spd_audio.h` that includes `<spd_audio_plugin.h>` (providing `AudioTrack` and `AudioFormat`). Where a system already provides `spd_audio.h`, the shim delegates cleanly to `spd_audio_plugin.h`.
 
-## Install and enable
+## Install from a Linux package
+
+The Linux packages of the nightly release (and of `make dist-linux`) carry `sd_clarus` built for any distribution with glibc 2.28 or later, for x86-64 and ARM64. It needs Speech Dispatcher 0.12 or later, whose module library (`libspeechd_module.so.0`) it links against. `sudo clarus/install.sh` puts it where `pkg-config --variable=modulebindir speech-dispatcher` says Speech Dispatcher keeps its modules (or else the usual directory that already holds them), with the library under `/usr/local` and a commented `clarus.conf` in `/etc/speech-dispatcher/modules/`; Speech Dispatcher then finds it when it next starts. See [packaging/LINUX.md](../packaging/LINUX.md).
+
+## Install and enable a module you built
 
 1. Place `sd_clarus` and `libclarus.so.1` together in a directory where Speech Dispatcher looks for modules, such as `~/.local/libexec/speech-dispatcher-modules/` (or the system `libexec/speech-dispatcher-modules/`). `sd_clarus` sets `$ORIGIN` as its rpath, so keeping `libclarus.so.1` beside it allows the dynamic linker to find it without modifying `ld.so.conf`.
 2. Create an `clarus.conf` file in your Speech Dispatcher `modules/` configuration directory (`~/.config/speech-dispatcher/modules/` or `/etc/speech-dispatcher/modules/`). It may be empty if you want defaults. Speech Dispatcher invokes the module as `sd_clarus /path/to/clarus.conf`.

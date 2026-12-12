@@ -29,11 +29,19 @@ static const char *g_name = "";
                        fputc('\n', stderr); } while (0)
 #define CHECK(c, ...) do { if (!(c)) { FAIL(__VA_ARGS__); return; } } while (0)
 
+/* The test's clock, in milliseconds. CLARUS_TEST_TIME_SCALE=N (default 1) runs it N times slower, so
+ * that every time limit of the test is N times as long, for a module much slower than a native one
+ * (packaging/t_linux_module.sh, an ARM64 module under qemu); the times it reports are on this clock. */
 static int64_t now_ms(void)
 {
+    static int64_t scale;
     struct timespec t;
+    if (scale == 0) {
+        const char *s = getenv("CLARUS_TEST_TIME_SCALE");
+        scale = s != NULL && atoi(s) > 1 ? atoi(s) : 1;
+    }
     clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+    return ((int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000) / scale;
 }
 
 /* ---- samples ---------------------------------------------------------------------------------- */

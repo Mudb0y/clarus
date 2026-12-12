@@ -31,7 +31,7 @@ Every night that `main` has changed, [the nightly workflow](.github/workflows/ni
 
 - **NVDA add-on:** [clarus-nightly.nvda-addon](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly.nvda-addon), for 32-bit, 64-bit and ARM64 Windows.
 - **Windows:** [x64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-windows-x64.zip), [x86](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-windows-x86.zip), [ARM64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-windows-arm64.zip). Each holds `clarus.dll` with its header and import library, and `clarus.exe`.
-- **Linux:** [x86-64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-linux-x86_64.tar.gz), [ARM64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-linux-aarch64.tar.gz), for glibc 2.28 or later. Each holds `libclarus.so.1` with its header and a pkg-config file, and `clarus`.
+- **Linux:** [x86-64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-linux-x86_64.tar.gz), [ARM64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-linux-aarch64.tar.gz), for glibc 2.28 or later. Each holds `libclarus.so.1` with its header and a pkg-config file, `clarus`, and the Speech Dispatcher module `sd_clarus` (Speech Dispatcher 0.12 or later). `sudo clarus/install.sh` installs it all; see [packaging/LINUX.md](packaging/LINUX.md).
 - **Checksums:** [SHA256SUMS](https://github.com/Mudb0y/clarus/releases/download/nightly/SHA256SUMS).
 
 A nightly's version is the library's with the date of its commit as a fourth number, such as `1.0.0.20261212`, so NVDA counts it as newer than release 1.0.0 and older than 1.0.1. A nightly is published only when every test passes, but nobody has tried it by hand. [packaging/README](packaging/README) says how to build the same packages yourself.
@@ -72,7 +72,7 @@ Key `make` variables:
 - **`TEST_TIMEOUT=N`:** Per-test timeout in seconds for `tests/run.sh` (default `120`; `600` is recommended under `CONFIG=asan`).
 - **`TARGET=mingw64` / `TARGET=mingw32` / `TARGET=mingwarm64`:** Cross-builds Windows `clarus.dll`, `libclarus.dll.a` and `clarus.exe` for x64, x86 or ARM64 (and with `ECI=1`, on x86 and x64, `eci.dll`, `libeci.dll.a` and `eci.ini`) inside `nix develop .#windows`; see [packaging/WINDOWS.md](packaging/WINDOWS.md).
 - **`nvda-addon`, `check-nvda`, `check-arm64`:** In `nix develop .#windows`: the NVDA add-on with all three Windows libraries, its driver run under Wine in Windows Python, and the ARM64 code checked under qemu; see [docs/nvda.md](docs/nvda.md).
-- **`dist-linux`, `check-linux-dist`:** In `nix develop .#windows`: Linux packages for x86-64 and ARM64 that run on any distribution with glibc 2.28 or later, built by `zig cc`, and their programs run through a standard glibc loader (ARM64 under qemu); see [packaging/LINUX.md](packaging/LINUX.md).
+- **`dist-linux`, `check-linux-dist`:** In `nix develop .#windows`: Linux packages for x86-64 and ARM64 that run on any distribution with glibc 2.28 or later (the library, `clarus`, the Speech Dispatcher module and an installer), built by `zig cc`, and their programs and module run through a standard glibc loader (ARM64 under qemu); see [packaging/LINUX.md](packaging/LINUX.md).
 
 ## Command-Line Tools and C API
 
@@ -138,7 +138,7 @@ Open the `.nvda-addon` file on Windows to install it, then choose Clarus in NVDA
 - **`src/`:** Engine core modules (`base`, `seam`, `synth`, `resample`, `pack`, `units`, `utt`, `lang`, `text`, `model`, `ssml`, `engine`, `levels`), the public API (`api`) and the legacy ECI layer (`eci`).
 - **`lang/`:** Per-language text analysis (`lang/<tag>/src/`, shared family code such as `lang/en/src/`), data tables and `.clm` models (`lang/<tag>/data/`), test cases (`lang/<tag>/cases/`), and build metadata (`lang/<tag>/module.mk`).
 - **`cli/`:** The command-line tool (`clarus.c`), using only `include/clarus.h`; `cli/eci/` holds the ECI programs (`clarus-events.c`, `claruscommon.h`) built with `ECI=1`.
-- **`speechd/`:** Speech Dispatcher output module (`sd_clarus.c`, `build.sh`).
+- **`speechd/`:** Speech Dispatcher output module (`sd_clarus.c`, `build.sh`) and a commented sample of its settings (`clarus.conf`).
 - **`nvda/`:** The NVDA add-on: its synthesizer driver (`addon/synthDrivers/clarus/`), manifest, `build.sh` and `check-wine.sh`.
 - **`port/`:** Platform backends and Windows support (`port/win32/`).
 - **`packaging/`:** Binary packages (`win-dist.sh`, `linux-dist.sh`, `notices.sh`), the nightly release's script (`nightly.sh`), and their documentation (`README`, `WINDOWS.md`, `LINUX.md`).
@@ -161,7 +161,7 @@ Open the `.nvda-addon` file on Windows to install it, then choose Clarus in NVDA
 - [docs/LEVELS.md](docs/LEVELS.md) — Internal representation levels (`L0`–`L7`, `LE`) and text serialization formats.
 - [docs/NOTATION.md](docs/NOTATION.md) — Pronunciation annotation and report syntax.
 - [packaging/WINDOWS.md](packaging/WINDOWS.md) — Windows cross-compilation (`clarus.dll` and `clarus.exe`, x86, x64 and ARM64).
-- [packaging/LINUX.md](packaging/LINUX.md) — The Linux packages (x86-64 and ARM64, glibc 2.28 or later).
+- [packaging/LINUX.md](packaging/LINUX.md) — The Linux packages (x86-64 and ARM64, glibc 2.28 or later), their installer and the Speech Dispatcher module.
 - [packaging/README](packaging/README) — The packages, the notices they carry, and the nightly release.
 
 ## Licence and Trademarks

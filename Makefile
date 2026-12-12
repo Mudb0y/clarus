@@ -322,25 +322,36 @@ check-arm64: all
 	    CLARUS_RUN="$(QEMU_AARCH64)" CLARUS_PROGRAM="$(A64_B)/clarus-static" CLARUS_SAME_WHAT="ARM64 (qemu)" \
 	    tests/run.sh $(A64_B) port/win32/t_same_samples.sh
 
-# `make dist-linux`, in `nix develop .#windows`: libclarus.so.1 and clarus for x86-64 and ARM64
-# Linux, as zig's clang builds them against glibc $(LINUX_GLIBC), so that they run on any
-# distribution with that glibc or a later one (a build made in a nix shell asks for the nix store's
-# loader and libc, and runs nowhere else). packaging/linux-dist.sh checks each and packages it as
-# build/<config>-linux-<arch>/clarus-linux-<arch>.tar.gz. `make check-linux-dist` runs each
-# package's own clarus through the loader of nixpkgs' glibc for its architecture
-# (packaging/linux-run.sh; under qemu when it is not this machine's) on the texts of
-# port/win32/t_same_samples.sh, sample for sample against this machine's build.
+# `make dist-linux`, in `nix develop .#windows`: libclarus.so.1, clarus and the Speech Dispatcher
+# module sd_clarus for x86-64 and ARM64 Linux, as zig's clang builds them against glibc
+# $(LINUX_GLIBC), so that they run on any distribution with that glibc or a later one (a build made
+# in a nix shell asks for the nix store's loader and libc, and runs nowhere else). The module is
+# linked against the module library of Speech Dispatcher 0.12 of each architecture
+# (LINUX_SPEECHD_<arch>, nixpkgs' speechd-minimal). packaging/linux-dist.sh checks each build and
+# packages it with an installer as build/<config>-linux-<arch>/clarus-linux-<arch>.tar.gz.
+# `make check-linux-dist` runs each package's clarus and sd_clarus through the loader of nixpkgs'
+# glibc for its architecture (packaging/linux-run.sh; under qemu when it is not this machine's)
+# against this machine's build, and (on this machine's architecture) its install.sh. Under qemu the
+# module's test takes about a minute and a half on a fast machine: these tests get five times
+# TEST_TIMEOUT.
 LINUX_ARCHS ?= x86_64 aarch64
 LINUX_GLIBC ?= 2.28
+LINUX_SPEECHD_x86_64  ?= $(CLARUS_SPEECHD_X86_64)
+LINUX_SPEECHD_aarch64 ?= $(CLARUS_SPEECHD_AARCH64)
+HOST_ARCH     := $(shell uname -m)
 linux_variant = $(if $(strip $(VARIANT)),$(strip $(VARIANT))-)linux-$(1)
 linux_b       = build/$(CONFIG)-$(call linux_variant,$(1))
 linux_zig     = ZIG_GLOBAL_CACHE_DIR="$(abspath $(call linux_b,$(1)))/zig-cache" \
                 ZIG_LOCAL_CACHE_DIR="$(abspath $(call linux_b,$(1)))/zig-cache"
 .PHONY: dist-linux check-linux-dist
 dist-linux:
+	@$(foreach a,$(LINUX_ARCHS),test -n "$(LINUX_SPEECHD_$(a))" || { echo "dist-linux: no Speech Dispatcher" \
+	    "for $(a) to build the module against: LINUX_SPEECHD_$(a), which nix develop .#windows sets" >&2; exit 1; };)
 	@$(foreach a,$(LINUX_ARCHS),\
 	    $(call linux_zig,$(a)) $(MAKE) --no-print-directory TARGET= ECI= VARIANT=$(call linux_variant,$(a)) \
 	        CC="$(ZIG) cc -target $(a)-linux-gnu.$(LINUX_GLIBC)" HOSTCC="$(HOSTCC)" AR="$(ZIG) ar" lib cli && \
+	    $(call linux_zig,$(a)) CC="$(ZIG) cc -target $(a)-linux-gnu.$(LINUX_GLIBC)" WERROR="$(WERROR)" \
+	        speechd/build.sh "$(call linux_b,$(a))" "$(LINUX_SPEECHD_$(a))" && \
 	    packaging/linux-dist.sh "$(call linux_b,$(a))" "$(call linux_b,$(a))/host/clarus-datac" "$(LANGS)" \
 	        $(a) $(LINUX_GLIBC) &&) true
 check-linux-dist: all dist-linux
@@ -348,10 +359,11 @@ check-linux-dist: all dist-linux
 	    "CLARUS_GLIBC_X86_64 and CLARUS_GLIBC_AARCH64 name the glibcs to run the packages with;" \
 	    "nix develop .#windows sets them" >&2; exit 1; }
 	@$(foreach a,$(LINUX_ARCHS),\
-	    CLARUS_TEST_TIMEOUT="$(TEST_TIMEOUT)" CLARUS_NO_SKIP="$(STRICT)" CLARUS_HOST_BUILD="$(B)" \
-	    CLARUS_LINUX_ARCH=$(a) CLARUS_RUN=packaging/linux-run.sh \
+	    CLARUS_TEST_TIMEOUT="$$(( $(TEST_TIMEOUT) * 5 ))" CLARUS_NO_SKIP="$(STRICT)" CLARUS_HOST_BUILD="$(B)" \
+	    CLARUS_LINUX_ARCH=$(a) CLARUS_LINUX_SPEECHD="$(LINUX_SPEECHD_$(a))" CLARUS_RUN=packaging/linux-run.sh \
 	    CLARUS_PROGRAM="$(call linux_b,$(a))/dist/bin/clarus" CLARUS_SAME_WHAT="$(a) Linux package" \
-	    tests/run.sh $(call linux_b,$(a)) port/win32/t_same_samples.sh &&) true
+	    tests/run.sh $(call linux_b,$(a)) port/win32/t_same_samples.sh packaging/t_linux_module.sh \
+	        $(if $(filter $(HOST_ARCH),$(a)),packaging/t_linux_install.sh) &&) true
 
 # ---- programs ----------------------------------------------------------------------------------
 

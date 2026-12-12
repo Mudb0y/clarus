@@ -45,13 +45,13 @@ assets)
         echo
         printf '%s %s %s\n' "A nightly is published only when all of these pass: \`make check\` on Linux;" \
             "the Windows libraries' tests under Wine; the NVDA add-on's driver under Wine in 32-bit and 64-bit Windows Python;" \
-            "and the ARM64 code and both Linux packages, run under qemu or through a standard glibc loader, sample for sample against the Linux build. Nobody has tried it by hand."
+            "and the ARM64 code and both Linux packages (program, Speech Dispatcher module and installer), run under qemu or through a standard glibc loader, sample for sample against the Linux build. Nobody has tried it by hand."
         echo
         echo "| File | What it is |"
         echo "|---|---|"
         echo "| \`clarus-nightly.nvda-addon\` | The NVDA add-on, for NVDA 2024.1 and later on 32-bit, 64-bit and ARM64 Windows |"
         echo "| \`clarus-nightly-windows-x64.zip\`, \`-x86.zip\`, \`-arm64.zip\` | \`clarus.dll\` with its header and import library, and \`clarus.exe\` |"
-        echo "| \`clarus-nightly-linux-x86_64.tar.gz\`, \`-aarch64.tar.gz\` | \`libclarus.so.1\` with its header and a pkg-config file, and \`clarus\`; for glibc 2.28 or later |"
+        echo "| \`clarus-nightly-linux-x86_64.tar.gz\`, \`-aarch64.tar.gz\` | \`libclarus.so.1\` with its header and a pkg-config file, \`clarus\`, and the Speech Dispatcher module \`sd_clarus\`, for glibc 2.28 or later; \`sudo clarus/install.sh\` installs them |"
         echo "| \`SHA256SUMS\` | The files' SHA-256 sums |"
         if [ -n "${GITHUB_RUN_ID:-}" ]; then
             echo

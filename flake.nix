@@ -54,6 +54,11 @@
           # outside this shell (`make check-linux-dist`, packaging/linux-run.sh); the cache has both.
           CLARUS_GLIBC_X86_64 = "${nixpkgs.legacyPackages.x86_64-linux.glibc}";
           CLARUS_GLIBC_AARCH64 = "${nixpkgs.legacyPackages.aarch64-linux.glibc}";
+          # Speech Dispatcher's module library and headers of each architecture, which the Linux
+          # packages' sd_clarus is linked against and run with (`make dist-linux`); speechd-minimal
+          # has them without the rest of Speech Dispatcher's dependencies.
+          CLARUS_SPEECHD_X86_64 = "${nixpkgs.legacyPackages.x86_64-linux.speechd-minimal}";
+          CLARUS_SPEECHD_AARCH64 = "${nixpkgs.legacyPackages.aarch64-linux.speechd-minimal}";
           # Each compiler wrapper puts its own name into CC, AR, ... and the last one wins; the
           # Makefile names the cross tools itself (mk/target-mingw-common.mk), so every plain
           # command here is the host's again.
