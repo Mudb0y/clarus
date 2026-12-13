@@ -3,8 +3,8 @@
  *
  * Syllables divide by maximal onset (Kahn 1976; Giegerich 1992 ch. 6), respecting prefix and
  * compound boundaries and EN_CV_* adjustments. US English applies intervocalic/post-r t/d flapping
- * to F, syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/, and U
- * for the schwa of a final stop + l (simple -> .1sIm.0pUl), in place of the syllabic lateral.
+ * to F, syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/, and the
+ * syllabic lateral for the schwa and l of a final stop + l (simple -> .1sIm.0pL).
  */
 #include <string.h>
 
@@ -563,11 +563,14 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
     }
 }
 
-/* US English has no syllabic lateral: where British English says L after a stop at the end of a word
-   (simple .1sIm.0pL, little .1lI.0tL, tables .1te.0bLz, handled .1hAn.0dLd; never inside a word, as in
-   settlement or middleman), US English says x l, and its x there is an open "uh" before the dark l.
-   Its U before l has the formants of the British L (F1 400, F2 850, F3 2600, narrow B3), so U it is.
-   Runs after the flap, which U would block (little .1lI.0FUl). */
+/* The syllabic lateral: where British English says L after a stop at the end of a word (simple
+   .1sIm.0pL, little .1lI.0tL, tables .1te.0bLz, handled .1hAn.0dLd; never inside a word, as in
+   settlement or middleman), the lexicon and the rules give US English x l, whose x is an open "uh"
+   before the dark l. The US models take their L from the British ones, so the US rules say L there
+   too, and after a fricative or an affricate as well (level .1lE.0vL, pencil, special, angel), where
+   American English says it as much (British keeps x l there) and the British trees time it as after a
+   stop. Not after a nasal, where those trees, which never met one before L, cut it to a third (channel
+   keeps .0nxl), nor after r (moral). Runs after the flap, which needs the vowel (little .1lI.0FL). */
 static void rules_us_dark_l(en_wp *w, unsigned off)
 {
     if (off & EN_CV_US_DARK_L)
@@ -576,12 +579,14 @@ static void rules_us_dark_l(en_wp *w, unsigned off)
         int after = i + 2;                      /* the first sound after the l */
 
         if (w->ph[i] != 'x' || w->st[i] != 0 || w->syl[i] || w->part[i] ||
-            strchr("pbtdkgF", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
+            strchr("pbtdkgFfvTDszSZCJ", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
             continue;
         if (after < w->n && !w->syl[after] && (w->ph[after] == 'z' || w->ph[after] == 'd'))
             after++;
-        if (after == w->n)
-            w->ph[i] = 'U';
+        if (after == w->n) {
+            w->ph[i] = 'L';
+            del(w, i + 1);
+        }
     }
 }
 

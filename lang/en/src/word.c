@@ -1465,7 +1465,7 @@ static int vowel_preferred(const clarus_langdata *L, const uint8_t *k, size_t n,
     int at = -1;
 
     (void)L;
-    off |= EN_CV_US_DARK_L;                     /* the pairs compare the schwa, not its U before l */
+    off |= EN_CV_US_DARK_L;                     /* the pairs compare the schwa, not the L it makes with l */
     en_wp_stress(&ra);
     en_wp_rules(&ra, EN_US, k, n, off);
     en_wp_stress(&rb);
