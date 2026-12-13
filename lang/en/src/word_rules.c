@@ -3,7 +3,8 @@
  *
  * Syllables divide by maximal onset (Kahn 1976; Giegerich 1992 ch. 6), respecting prefix and
  * compound boundaries and EN_CV_* adjustments. US English applies intervocalic/post-r t/d flapping
- * to F and syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/.
+ * to F, syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/, and U
+ * for the schwa of a final stop + l (simple -> .1sIm.0pUl), in place of the syllabic lateral.
  */
 #include <string.h>
 
@@ -562,6 +563,28 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
     }
 }
 
+/* US English has no syllabic lateral: where British English says L after a stop at the end of a word
+   (simple .1sIm.0pL, little .1lI.0tL, tables .1te.0bLz, handled .1hAn.0dLd; never inside a word, as in
+   settlement or middleman), US English says x l, and its x there is an open "uh" before the dark l.
+   Its U before l has the formants of the British L (F1 400, F2 850, F3 2600, narrow B3), so U it is.
+   Runs after the flap, which U would block (little .1lI.0FUl). */
+static void rules_us_dark_l(en_wp *w, unsigned off)
+{
+    if (off & EN_CV_US_DARK_L)
+        return;
+    for (int i = 1; i + 1 < w->n; i++) {
+        int after = i + 2;                      /* the first sound after the l */
+
+        if (w->ph[i] != 'x' || w->st[i] != 0 || w->syl[i] || w->part[i] ||
+            strchr("pbtdkgF", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
+            continue;
+        if (after < w->n && !w->syl[after] && (w->ph[after] == 'z' || w->ph[after] == 'd'))
+            after++;
+        if (after == w->n)
+            w->ph[i] = 'U';
+    }
+}
+
 /* British English has no r-coloured vowel but the stressed one of "bird": the r-coloured vowel of
    an ending or a prefix (-er, under-) is the schwa. */
 static void rules_gb(en_wp *w)
@@ -585,6 +608,7 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
     if (dia == EN_US) {
         rules_us_stops(w, letters, n, off);
         en_wp_syllabify(w, off);
+        rules_us_dark_l(w, off);
     }
 }
 

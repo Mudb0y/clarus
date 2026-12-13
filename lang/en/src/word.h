@@ -56,7 +56,11 @@ enum en_conv {
                                        (a e: e, i: i, o: c, u: u); unstressed, x                  */
     EN_CV_US_GLOTTAL = 1u << 18,    /* US English syllabic /n/ glottalization (?N / dN)           */
     EN_CV_US_FLAP   = 1u << 19,     /* US English word-internal intervocalic t/d flapping (F)     */
-    EN_CV_ALL       = (1u << 20) - 1
+    EN_CV_US_DARK_L = 1u << 20,     /* US English final unstressed x between a stop (or the flap)
+                                       and l, with nothing after the l but a final z or d, is U:
+                                       the syllabic lateral the US inventory lacks (simple, little,
+                                       tables)                                                    */
+    EN_CV_ALL       = (1u << 21) - 1
 };
 
 /* Adjustment flags disabled for British English (post-vocalic r rules and dialect overrides).
