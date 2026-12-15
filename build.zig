@@ -89,6 +89,13 @@ const Config = struct {
     fn exe(config: Config) []const u8 {
         return config.target.result.exeFileExt();
     }
+
+    /// Whether Zig links its UndefinedBehaviorSanitizer runtime into the shared libraries: when
+    /// the C's checks are full, under -Dsanitize=undefined and in a debug build (whose default
+    /// they are; ReleaseSafe's only trap, and need no runtime).
+    fn ubsanRuntime(config: Config) bool {
+        return config.sanitize == .undefined or config.optimize == .debug;
+    }
 };
 
 pub fn build(b: *Build) void {
@@ -860,6 +867,8 @@ fn addTestRun(
     // (tests/speechd's driver, when the build has none).
     if (config.sanitize != .none) run.setEnvironmentVariable("CLARUS_SANITIZE", @tagName(config.sanitize));
     if (config.werror) run.setEnvironmentVariable("WERROR", "1");
+    // For check-exports: what that runtime imports is the runtime's, not the library's.
+    if (config.ubsanRuntime()) run.setEnvironmentVariable("CLARUS_UBSAN_RUNTIME", "1");
 
     const exe = config.exe();
     const host_exe = b.graph.host.result.exeFileExt();

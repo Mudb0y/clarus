@@ -5,7 +5,10 @@
 //!         `api` does and libeci.so.1, when there, as `eci` does; or on Windows clarus.dll, and
 //!         eci.dll with eci.ini when there, as `pe` does (the machine of BUILD_DIR/clarus.exe,
 //!         the export lists, the version resource, ProductName not IBMECI, imports of
-//!         KERNEL32.dll and the UCRT's api-ms-win-crt-*.dll only).
+//!         KERNEL32.dll and the UCRT's api-ms-win-crt-*.dll only, and ntdll.dll as well when
+//!         CLARUS_UBSAN_RUNTIME is set: the build sets it when Zig's UndefinedBehaviorSanitizer
+//!         runtime is linked into the libraries, a debug build's or -Dsanitize=undefined's, and
+//!         the runtime calls ntdll.dll).
 //!     check-exports api BUILD_DIR
 //!         libclarus.so.1 exports exactly the names of src/api/exports.txt, each in version
 //!         node CLARUS_1, under the soname libclarus.so.1; and the list is exactly the functions
@@ -55,6 +58,9 @@ const usage =
 /// The DLLs a library of the Zig build may import: the system's, and the UCRT's sets.
 const system_dlls: []const []const u8 = &.{ "KERNEL32.dll", "api-ms-win-crt-*.dll" };
 
+/// What it may import as well when Zig's UndefinedBehaviorSanitizer runtime is linked into it.
+const ubsan_runtime_dlls: []const []const u8 = &.{"ntdll.dll"};
+
 pub fn main(init: std.process.Init) !void {
     const arena = init.arena.allocator();
     const io = init.io;
@@ -94,7 +100,8 @@ fn run(c: *Check, environ: *const std.process.Environ.Map, args: []const []const
         return @intFromBool(!try c.pe(options));
     }
     if (args.len != 1) return c.usageError("one build directory, not {d} arguments", .{args.len});
-    return c.buildDir(mode);
+    const ubsan_runtime = if (environ.get("CLARUS_UBSAN_RUNTIME")) |set| set.len != 0 else false;
+    return c.buildDir(mode, if (ubsan_runtime) system_dlls ++ ubsan_runtime_dlls else system_dlls);
 }
 
 const Check = struct {
@@ -103,8 +110,8 @@ const Check = struct {
     out: *Io.Writer,
     err: *Io.Writer,
 
-    /// Every library of a build directory.
-    fn buildDir(c: *Check, b: []const u8) !u8 {
+    /// Every library of a build directory, the DLLs allowed to import from `allow_import`.
+    fn buildDir(c: *Check, b: []const u8, allow_import: []const []const u8) !u8 {
         const so = c.fmt("{s}/libclarus.so.1", .{b});
         const dll = c.fmt("{s}/clarus.dll", .{b});
         var ok = true;
@@ -119,7 +126,7 @@ const Check = struct {
                 .exports = "src/api/exports.txt",
                 .version = true,
                 .forbid_product = "IBMECI",
-                .allow_import = system_dlls,
+                .allow_import = allow_import,
             }) and ok;
             const eci_dll = c.fmt("{s}/eci.dll", .{b});
             if (c.isFile(eci_dll)) ok = try c.pe(.{
@@ -128,7 +135,7 @@ const Check = struct {
                 .exports = "src/eci/exports.txt",
                 .version = true,
                 .forbid_product = "IBMECI",
-                .allow_import = system_dlls,
+                .allow_import = allow_import,
                 .ini = c.fmt("{s}/eci.ini", .{b}),
             }) and ok;
         } else if (c.isFile(c.fmt("{s}/libclarus.1.dylib", .{b}))) {
