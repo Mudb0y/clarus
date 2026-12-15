@@ -248,6 +248,23 @@ static int build_stretch(const zh_state *st, const clarus_unit_in *in, const zh_
     return 0;
 }
 
+/* The first `n` items of the input, all control items, as a unit of control items only: copied
+   into the arena, since the input they stand in is consumed before the core reads them. */
+static int ctl_unit(const clarus_unit_in *in, size_t n, clarus_arena *arena, clarus_unit_out *out)
+{
+    clarus_ctl *pc = clarus_arena_alloc(arena, (n + 1) * sizeof *pc, 8);
+
+    if (pc == NULL)
+        return CLARUS_E_NOMEM;
+    for (size_t k = 0; k < n; k++)
+        pc[k] = in->item[k].ctl;
+    out->pending_ctl = pc;
+    out->npending = n;
+    out->items = n;
+    out->bytes = 0;
+    return 1;
+}
+
 static int zh_next_unit(clarus_lang_state *state, const clarus_unit_in *in, clarus_arena *arena,
                         clarus_unit_out *out)
 {
@@ -265,6 +282,11 @@ static int zh_next_unit(clarus_lang_state *state, const clarus_unit_in *in, clar
         return CLARUS_E_CANCELLED;
     if (in->nitem == 0)
         return 0;
+    /* A language change at the head of the input is a unit of its own: the core makes the change,
+       and the next language reads what follows (src/utt/ctl.h). The reader below stops in front of
+       one, which here would leave it where it stands for good. */
+    if (in->item[0].is_ctl && in->item[0].ctl.kind == CLARUS_C_LANGUAGE)
+        return ctl_unit(in, 1, arena, out);
 
     rc = zh_decode_input(st, in, arena, &ds);
     if (rc < 0)
@@ -284,7 +306,20 @@ static int zh_next_unit(clarus_lang_state *state, const clarus_unit_in *in, clar
         if (rc < 0)
             return rc;
     }
-    return out->stretch != NULL ? 1 : 0;
+    if (out->stretch != NULL)
+        return 1;
+    /* out->bytes is where the input's first item now begins: progress only where it moved. */
+    if (out->items > 0 || out->bytes != in->first_byte)
+        return 1;
+    if (!in->complete)
+        return 0;
+    /* Committed, and nothing more to say: if what is left is control items alone (those after the
+       last sentence), they are one unit of control items only, which goes on alone and is taken,
+       as lang/lang.h has it; left in the input, they would stand ahead of the next utterance. */
+    for (size_t k = 0; k < in->nitem; k++)
+        if (!in->item[k].is_ctl)
+            return 0;
+    return ctl_unit(in, in->nitem, arena, out);
 }
 
 const clarus_lang_ops clarus_zh_lang_ops = {
