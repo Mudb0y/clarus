@@ -136,6 +136,8 @@ zig build test-nvda      # its driver run from the add-on, in 32-bit and 64-bit 
 
 Open the `.nvda-addon` file on Windows to install it, then choose Clarus in NVDA's speech settings. See [docs/nvda.md](docs/nvda.md).
 
+For a Visual Studio build of the optional x64 ECI driver, see [Clarus ECI for NVDA](packaging/nvda/README.md). It installs under a separate name and can coexist with the multiarchitecture driver.
+
 ## Linda Add-on
 
 On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon/linda/README.md) with its ECI library and data notices.

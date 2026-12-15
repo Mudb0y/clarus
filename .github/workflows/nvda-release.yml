@@ -1,0 +1,54 @@
+name: Build the x64 NVDA ECI add-on with MSVC
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
+      - '[0-9]+.[0-9]+.[0-9]+'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.created
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.11'
+      - name: Check release tag
+        id: version
+        shell: pwsh
+        run: |
+          $manifest = Get-Content build.zig.zon -Raw
+          if ($manifest -notmatch '(?m)^\s*\.version\s*=\s*"([0-9]+\.[0-9]+\.[0-9]+)"') {
+            throw 'Missing version in build.zig.zon'
+          }
+          $version = $Matches[1]
+          if ($env:GITHUB_REF_NAME.TrimStart('v') -cne $version) {
+            throw "Release tag $env:GITHUB_REF_NAME does not match manifest version $version"
+          }
+          "addon=$version" >> $env:GITHUB_OUTPUT
+      - name: Configure Visual Studio build
+        run: cmake -S packaging/nvda -B build/nvda-msvc -G "Visual Studio 17 2022" -A x64
+      - name: Build add-on
+        run: cmake --build build/nvda-msvc --config Release --target nvda-addon
+      - name: Check DLL
+        shell: pwsh
+        run: |
+          $dll = Resolve-Path build/nvda-msvc/Release/eci.dll
+          if ((Get-Item $dll).VersionInfo.ProductName -ne "Clarus") { throw "Wrong DLL product" }
+          python -c "import ctypes, pathlib, sys; lib = ctypes.WinDLL(sys.argv[1]); [getattr(lib, name) for name in pathlib.Path('src/eci/exports.txt').read_text().split()]" "$dll"
+      - name: Check add-on archive
+        run: python -m zipfile -t build/nvda-msvc/clarus-eci-${{ steps.version.outputs.addon }}.nvda-addon
+      - name: Exercise the packaged driver
+        run: python -B tests/nvda/eci_driver.py build/nvda-msvc/clarus-eci-${{ steps.version.outputs.addon }}.nvda-addon
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: clarus-eci-nvda-x64
+          path: build/nvda-msvc/clarus-eci-${{ steps.version.outputs.addon }}.nvda-addon
+          if-no-files-found: error
