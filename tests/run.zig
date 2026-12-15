@@ -30,7 +30,10 @@
 //! to it. For such a test a skip, whatever its reason, is a failure.
 //!
 //! Every test has a time limit, CLARUS_TEST_TIMEOUT seconds (120 unless set): a test that hangs is
-//! killed and is a failure, not a hung build.
+//! killed and is a failure, not a hung build. Killed with everything it started: each test runs
+//! in a job object of its own on Windows, and leads a process group of its own elsewhere, and
+//! whatever it leaves running when it ends is ended too, so that no program of one test lives
+//! on to hold the files the next one builds.
 //!
 //! The run ends with a count of each outcome, and fails if any test failed, naming them.
 
@@ -208,6 +211,7 @@ fn runTest(
     environ: *const std.process.Environ.Map,
     timeout_s: i64,
 ) !Result {
+    var tree: Tree = .{};
     var child = try std.process.spawn(io, .{
         .argv = argv,
         .cwd = .{ .path = cwd },
@@ -215,11 +219,16 @@ fn runTest(
         .stdin = .ignore,
         .stdout = .pipe,
         .stderr = .pipe,
+        // Started stopped on Windows, to be put in its job before it can start anything.
+        .start_suspended = builtin.os.tag == .windows,
+        .pgid = if (builtin.os.tag == .windows) null else 0,
     });
-    const deadline: Io.Timeout = .{ .deadline = .fromNow(io, .{
+    tree.adopt(&child);
+    defer tree.end();
+    const deadline: Io.Clock.Timestamp = .fromNow(io, .{
         .raw = .fromSeconds(timeout_s),
         .clock = .awake,
-    }) };
+    });
 
     var buffer: Io.File.MultiReader.Buffer(2) = undefined;
     var reader: Io.File.MultiReader = undefined;
@@ -227,10 +236,24 @@ fn runTest(
     // What each stream has given so far, taken into `output` as it arrives.
     var taken: [2]usize = .{ 0, 0 };
     var output: std.ArrayList(u8) = .empty;
+    // The test is over when it exits, not when its pipes close: on Windows whatever it started
+    // holds them open (a child inherits every inheritable handle, the test's output among them),
+    // so once it has exited the rest of its tree is ended, and the pipes close with it. Read in
+    // slices, to look in between.
+    var ended = false;
     const timed_out = while (true) {
-        reader.fill(64, deadline) catch |err| switch (err) {
+        const left = deadline.durationFromNow(io).raw;
+        if (left.nanoseconds <= 0) break true;
+        const slice: Io.Duration = if (ended) left else .fromNanoseconds(@min(left.nanoseconds, poll_ns));
+        reader.fill(64, .{ .duration = .{ .raw = slice, .clock = .awake } }) catch |err| switch (err) {
             error.EndOfStream => break false,
-            error.Timeout => break true,
+            error.Timeout => {
+                if (!ended and tree.exited(&child)) {
+                    tree.kill();
+                    ended = true;
+                }
+                continue;
+            },
             else => |e| return e,
         };
         for (&taken, 0..) |*n, stream| {
@@ -245,6 +268,7 @@ fn runTest(
     }
     if (timed_out) {
         // Killed before its pipes are let go of, so that nothing waits on a read it holds open.
+        tree.kill();
         child.kill(io);
         reader.deinit();
         return .{ .term = .timeout, .output = output.items };
@@ -259,6 +283,108 @@ fn runTest(
         .output = output.items,
     };
 }
+
+/// How often a test that has stopped writing is looked at to see whether it has exited.
+const poll_ns = 100 * std.time.ns_per_ms;
+
+/// A test and every process it starts: on Windows a job object that the test is put in before
+/// it runs and that its children join as they are made, elsewhere the process group it leads.
+const Tree = struct {
+    job: if (builtin.os.tag == .windows) ?windows.HANDLE else void = if (builtin.os.tag == .windows) null else {},
+    group: if (builtin.os.tag == .windows) void else std.posix.pid_t = if (builtin.os.tag == .windows) {} else 0,
+
+    /// Takes in a test just started (stopped, on Windows) and lets it run.
+    fn adopt(tree: *Tree, child: *std.process.Child) void {
+        if (builtin.os.tag == .windows) {
+            defer _ = kernel32.ResumeThread(child.thread_handle);
+            const job = kernel32.CreateJobObjectW(null, null) orelse return;
+            // Closing the job's last handle ends whatever is still in it, the runner's own
+            // handle included, should the runner itself be stopped.
+            var limits = std.mem.zeroes(kernel32.ExtendedLimits);
+            limits.basic.limit_flags = kernel32.limit_kill_on_job_close;
+            const set = kernel32.SetInformationJobObject(job, kernel32.extended_limit_information, &limits, @sizeOf(kernel32.ExtendedLimits));
+            if (set.toBool() and kernel32.AssignProcessToJobObject(job, child.id.?).toBool()) {
+                tree.job = job;
+            } else {
+                windows.CloseHandle(job);
+            }
+        } else {
+            tree.group = child.id.?;
+        }
+    }
+
+    /// Whether the test itself has exited, its exit left to be collected. Where that cannot be
+    /// asked (POSIX systems but Linux), never: there what a test starts does not inherit its
+    /// pipes unless it is given them.
+    fn exited(tree: *const Tree, child: *const std.process.Child) bool {
+        _ = tree;
+        switch (builtin.os.tag) {
+            .windows => return kernel32.WaitForSingleObject(child.id.?, 0) == 0,
+            .linux => {
+                const linux = std.os.linux;
+                // Zeroed: WNOHANG with nothing to report leaves it as it was.
+                var info = std.mem.zeroes(linux.siginfo_t);
+                const rc = linux.waitid(.PID, child.id.?, &info, linux.W.EXITED | linux.W.NOHANG | linux.W.NOWAIT, null);
+                return linux.errno(rc) == .SUCCESS and @backingInt(info.signo) != 0;
+            },
+            else => return false,
+        }
+    }
+
+    /// Ends every process of the tree now.
+    fn kill(tree: *Tree) void {
+        if (builtin.os.tag == .windows) {
+            if (tree.job) |job| _ = kernel32.TerminateJobObject(job, 1);
+        } else if (tree.group != 0) {
+            std.posix.kill(-tree.group, .KILL) catch {};
+        }
+    }
+
+    /// Ends what the test left running, once it is over.
+    fn end(tree: *Tree) void {
+        tree.kill();
+        if (builtin.os.tag == .windows) {
+            if (tree.job) |job| windows.CloseHandle(job);
+            tree.job = null;
+        }
+    }
+};
+
+const windows = std.os.windows;
+
+/// The job object calls, which std does not declare.
+const kernel32 = struct {
+    extern "kernel32" fn CreateJobObjectW(attributes: ?*anyopaque, name: ?[*:0]const u16) callconv(.winapi) ?windows.HANDLE;
+    extern "kernel32" fn SetInformationJobObject(job: windows.HANDLE, class: c_int, info: *const anyopaque, size: windows.DWORD) callconv(.winapi) windows.BOOL;
+    extern "kernel32" fn AssignProcessToJobObject(job: windows.HANDLE, process: windows.HANDLE) callconv(.winapi) windows.BOOL;
+    extern "kernel32" fn TerminateJobObject(job: windows.HANDLE, exit_code: c_uint) callconv(.winapi) windows.BOOL;
+    extern "kernel32" fn ResumeThread(thread: windows.HANDLE) callconv(.winapi) windows.DWORD;
+    extern "kernel32" fn WaitForSingleObject(handle: windows.HANDLE, milliseconds: windows.DWORD) callconv(.winapi) windows.DWORD;
+
+    /// JobObjectExtendedLimitInformation, and JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE.
+    const extended_limit_information = 9;
+    const limit_kill_on_job_close: windows.DWORD = 0x2000;
+
+    /// JOBOBJECT_EXTENDED_LIMIT_INFORMATION.
+    const ExtendedLimits = extern struct {
+        basic: extern struct {
+            per_process_user_time_limit: i64,
+            per_job_user_time_limit: i64,
+            limit_flags: windows.DWORD,
+            minimum_working_set_size: usize,
+            maximum_working_set_size: usize,
+            active_process_limit: windows.DWORD,
+            affinity: usize,
+            priority_class: windows.DWORD,
+            scheduling_class: windows.DWORD,
+        },
+        io_info: [6]u64,
+        process_memory_limit: usize,
+        job_memory_limit: usize,
+        peak_process_memory_used: usize,
+        peak_job_memory_used: usize,
+    };
+};
 
 const Outcome = union(enum) {
     pass,

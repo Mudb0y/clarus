@@ -1,6 +1,6 @@
 //! t_runner BUILD_DIR -- tests/run (tests/run.zig, BUILD_DIR/tests/run) reports test outcomes:
 //! 0 is pass, 77 is skip, anything else (including timeouts) is failure, and CLARUS_NO_SKIP
-//! rejects skipped tests.
+//! rejects skipped tests. What a test starts ends with it, whether it is killed or exits.
 //!
 //! The tests the runner is given here are copies of this program made in a temporary directory,
 //! each named for one thing a test can do, which it does when started under that name. They are
@@ -30,6 +30,11 @@ const Fixture = enum {
     @"skip-reason-not-last",
     @"skip-silent",
     hang,
+    /// Exits 0 at once, leaving an `orphan` running.
+    leave,
+    /// Started by `hang` and `leave`: in three seconds writes the file it is given, which is
+    /// there only if the runner did not end it with the test that started it.
+    orphan,
     slow,
     sees,
     /// api/t_skips and unit/t_skips.
@@ -72,9 +77,20 @@ const Fixture = enum {
                 break :status harness.skip_status;
             },
             .hang => status: {
+                try startOrphan(init, "hang");
                 try out.writeAll("started\n");
                 try out.flush();
                 try io.sleep(.fromSeconds(300), .awake);
+                break :status 0;
+            },
+            .leave => status: {
+                try startOrphan(init, "leave");
+                break :status 0;
+            },
+            .orphan => status: {
+                const args = try init.minimal.args.toSlice(init.arena.allocator());
+                try io.sleep(.fromSeconds(3), .awake);
+                try Io.Dir.cwd().writeFile(io, .{ .sub_path = args[1], .data = "the runner left me running\n" });
                 break :status 0;
             },
             .slow => status: {
@@ -102,6 +118,24 @@ const Fixture = enum {
         std.process.exit(status);
     }
 
+    /// Starts the `orphan` next to this fixture, to write orphan-of-`parent`.txt beside it, and
+    /// waits until it is running. Its output goes nowhere: it is the process it is, not a pipe it
+    /// holds open, that the runner is to end.
+    fn startOrphan(init: std.process.Init, parent: []const u8) !void {
+        const io = init.io;
+        const arena = init.arena.allocator();
+        var self_buffer: [std.fs.max_path_bytes]u8 = undefined;
+        const self = self_buffer[0..try std.process.executablePath(io, &self_buffer)];
+        const dir = std.fs.path.dirname(self).?;
+        _ = try std.process.spawn(io, .{
+            .argv = &.{ try orphanPath(arena, dir), try markPath(arena, dir, parent) },
+            .stdin = .ignore,
+            .stdout = .ignore,
+            .stderr = .ignore,
+        });
+        try io.sleep(.fromMilliseconds(200), .awake);
+    }
+
     /// Dies as a program does of a bad memory access: by SIGSEGV, or on Windows of an access
     /// violation, with the error box that would wait for someone to close it turned off.
     fn dieOfFault() noreturn {
@@ -119,6 +153,15 @@ const Fixture = enum {
 
     extern "kernel32" fn SetErrorMode(mode: u32) callconv(.winapi) u32;
 };
+
+fn orphanPath(arena: std.mem.Allocator, dir: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(arena, "{s}/orphan{s}", .{ dir, harness.exe_suffix });
+}
+
+/// The file the orphan of the fixture `parent` writes if it outlives it.
+fn markPath(arena: std.mem.Allocator, dir: []const u8, parent: []const u8) ![]const u8 {
+    return std.fmt.allocPrint(arena, "{s}/orphan-of-{s}.txt", .{ dir, parent });
+}
 
 /// Runs the runner on fixtures and holds what it prints and how it ends.
 const Case = struct {
@@ -267,6 +310,17 @@ pub fn main(init: std.process.Init) !void {
         t.fmt("failed: {s}", .{c.path("hang")}),
     });
     if (took >= 60) c.bad("a test that hangs: the run took {d} seconds with a limit of 2", .{took});
+    // What a test starts is ended with it: the hang's orphan when the hang is killed, and the
+    // orphan of a test that exits leaving one running.
+    try c.run(&.{}, &.{"leave"});
+    c.want("a test that leaves a program running", 0, &.{t.fmt("PASS  {s}", .{c.path("leave")})});
+    try io.sleep(.fromSeconds(4), .awake);
+    for ([_][]const u8{ "hang", "leave" }) |parent| {
+        const mark = try markPath(t.arena, c.work, parent);
+        if (Io.Dir.cwd().access(io, mark, .{})) |_| {
+            c.bad("the program the fixture {s} started outlived it", .{parent});
+        } else |_| {}
+    }
     // The limit is the one given: with time enough, a test that takes longer than those two
     // seconds passes.
     try c.run(&.{.{ .name = "CLARUS_TEST_TIMEOUT", .value = "60" }}, &.{"slow"});
@@ -323,7 +377,7 @@ pub fn main(init: std.process.Init) !void {
         t.say("{d} case(s) failed", .{c.fails});
         std.process.exit(1);
     }
-    t.finish("tests/run reports passes, the two skips, failures, hangs and forbidden skips as it should", .{});
+    t.finish("tests/run reports passes, the two skips, failures, hangs and forbidden skips as it should, and ends what tests leave running", .{});
 }
 
 /// Copies this program to `dest`, under the name of the fixture it is to be.
