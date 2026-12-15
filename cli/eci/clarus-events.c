@@ -406,7 +406,12 @@ static int play_session(const char *path, const char *outpath, const char *wavpa
             set_dict = 1;
         } else if (strcmp(w, "dict") == 0 && x->arg) {
             char *body = strchr(x->arg, ' '), name[] = "clarus-events-dict.XXXXXX";
+            /* $TMPDIR, else %TEMP% (Windows has no /tmp), else /tmp. */
             const char *tmp = getenv("TMPDIR");
+            if (tmp == NULL || *tmp == 0)
+                tmp = getenv("TEMP");
+            if (tmp != NULL && *tmp == 0)
+                tmp = NULL;
             char *path2;
             int fd, vol, n, ok;
             if (!body) goto out;

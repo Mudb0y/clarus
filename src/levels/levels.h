@@ -8,7 +8,7 @@
  * Frame files include a `# clarus=1` header comment line, segment files append `clarus_carry`, and
  * stream files append `clarus_rule` so files emitted by this library are self-describing.
  *
- * Linked into tools and tests (`libclarusdev.a`), never into `libeci`.
+ * Linked into tools and tests (the level library `clarusdev` of build.zig), never into `libeci`.
  *
  * Layer 7 (tools).
  */

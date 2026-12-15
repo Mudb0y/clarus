@@ -14,8 +14,8 @@
 #include "text/dict_int.h"
 
 /* The two characters of a search path. A platform whose lists are not colon-separated or whose
-   directories are not divided by a slash alone says so when it compiles this file (its
-   mk/target-<name>.mk adds the definitions to CFLAGS); nothing here asks which platform it is. */
+   directories are not divided by a slash alone says so when it compiles this file (build.zig
+   adds the definitions to its flags); nothing here asks which platform it is. */
 #ifndef CLARUS_DICT_PATH_LIST_SEP
 #define CLARUS_DICT_PATH_LIST_SEP ':'
 #endif

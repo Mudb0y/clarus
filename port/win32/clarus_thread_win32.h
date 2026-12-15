@@ -2,7 +2,7 @@
  * clarus_thread_win32.h -- the Windows half of base/thread.h: the three types and the static mutex
  * initialiser, over the system's own primitives (slim reader/writer lock, condition variable,
  * thread handle). No winpthreads and no mcfgthread: eci.dll depends on system DLLs only.
- * Found through the include path that mk/target-mingw-common.mk gives a Windows build.
+ * Found through the include path that build.zig gives a Windows build.
  */
 #ifndef CLARUS_THREAD_WIN32_H
 #define CLARUS_THREAD_WIN32_H

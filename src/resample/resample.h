@@ -29,17 +29,19 @@
  *     tail. When further text is already queued (engine/engine.h CLARUS_CM_MORE), omit calling
  *     clarus_resample_flush to continue without inserting a tail.
  *  7. Determinism, at a bounded cost. The weights are the same integers in every build on every
- *     platform (so output hashes remain reproducible), and creating a converter is cheap at every
- *     rate (eciSetParam(5) takes effect immediately). An output sample's weights depend on its phase,
+ *     platform (so output hashes remain reproducible), and are made when the converter is: at most
+ *     CLARUS_RESAMPLE_PHASES rows of CLARUS_RESAMPLE_TAPS weights (1.5 MB), so that setting a rate
+ *     costs a fraction of a second at worst and no utterance pays for the rows it reaches, since
+ *     every phase is reached within a second of output. An output sample's weights depend on its phase,
  *     the fraction of an input sample at which it falls. A rate whose ratio to 11,025 in lowest
  *     terms has a numerator of at most CLARUS_RESAMPLE_PHASES has that many exact phases: 2 at
- *     22,050, 4 at 44,100, 160 at 12,000, 640 at 16,000, 1,280 at 32,000, 1,920 at 48,000. Any
+ *     22,050, 4 at 44,100, 160 at 12,000, 640 at 16,000, 1,280 at 32,000, 640 at 48,000. Any
  *     other rate (e.g. 11,026 or 47,999 Hz) quantises its phase down to one of CLARUS_RESAMPLE_PHASES
- *     equal steps; the counts in item 5 are unaffected. Each phase's weight row is computed lazily
- *     once as a pure function of rate and phase. No libm function is called: sine and modified
+ *     equal steps; the counts in item 5 are unaffected. Each phase's weight row is computed
+ *     once, as a pure function of rate and phase. No libm function is called: sine and modified
  *     Bessel series are summed in double precision with fixed operation ordering and fixed term
- *     counts under IEEE 754 rounding (`-ffp-contract=off`, SSE2 on 32-bit x86 via
- *     `mk/target-<name>.mk`). Unit tests verify exact weight hashes across native and arbitrary
+ *     counts under IEEE 754 rounding (`-ffp-contract=off`, SSE2 on 32-bit x86 Windows via
+ *     build.zig). Unit tests verify exact weight hashes across native and arbitrary
  *     rates.
  *
  * Wideband mode (ECI parameter 32):

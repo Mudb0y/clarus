@@ -4,21 +4,19 @@ This file explains how to build Clarus, run the `clarus` command-line program, a
 
 ## Building
 
-Clarus builds with a standard C11 toolchain (`gcc` / `cc`, GNU `make`) or inside the Nix development shell (`flake.nix`). From the top of a checkout:
+Clarus builds with Zig 0.17.1 alone, which compiles the C. From the top of a checkout:
 
 ```sh
-make                                          # build libclarus.so.1, clarus, and tools into build/release/
-make WERROR=1 check                           # build and run all test suites and structural checks
-make CONFIG=asan TEST_TIMEOUT=600 WERROR=1 check
-make speechd                                  # build the Speech Dispatcher module (build/release/sd_clarus)
-make ECI=1                                    # also build the deprecated ECI library (below)
+zig build                                     # build libclarus.so.1, clarus, and tools into zig-out/
+zig build test -Dwerror                       # build and run all test suites and structural checks
+zig build test -Dsanitize=thread -Dwerror     # the same under ThreadSanitizer
+zig build speechd -Dspeechd=/usr              # build the Speech Dispatcher module (below zig-out/libexec/)
+zig build -Deci                               # also build the deprecated ECI library (below)
 ```
 
-Or prefix commands with `nix develop -c` (for example `nix develop -c make WERROR=1 check`).
+`-Doptimize` selects `Debug` (the default), `ReleaseSafe`, `ReleaseFast`, or `ReleaseSmall` (the release build); `-Dsanitize` selects `thread` (ThreadSanitizer) or `undefined` (UndefinedBehaviorSanitizer in full). The build discovers source files, language modules, tests, and data files automatically; run `zig build --help` to list all steps and options (`-Dlangs`, `-Dtarget`, `-Dwerror`, `-Deci`, `-Dspeechd`). `CLARUS_NO_SKIP=1` in the environment makes a test that skips fail.
 
-`CONFIG` selects `release` (default, `-O2`), `debug` (`-O0 -g`), `asan` (AddressSanitizer and UndefinedBehaviorSanitizer), `tsan` (ThreadSanitizer), or `cov` (`--coverage`). Each configuration has its own directory under `build/`. The build discovers source files, language modules, tests, and data files automatically; run `make help` to list all targets and build variables (`LANGS`, `STRICT`, `VARIANT`, `TARGET`, `WERROR`, `ECI`).
-
-The library is `build/<config>/libclarus.so.1` (with a `libclarus.so` symlink for linking). The `clarus` program lives in `build/<config>/` and finds `libclarus.so.1` next to itself through an `$ORIGIN` rpath.
+The library is `zig-out/lib/libclarus.so.1` (with a `libclarus.so` symlink for linking). The `clarus` program is `zig-out/bin/clarus` and finds `libclarus.so.1` beside itself or in `../lib` through an `$ORIGIN` rpath.
 
 ## The clarus command
 
@@ -56,22 +54,22 @@ Each line `-e` writes is tab-separated: the sample offset, the kind, then its fi
 Examples:
 
 ```sh
-build/release/clarus -o cat.wav 'The cat sat on the mat.'
-echo 'Dr. Smith paid $5.50 on Jan. 3.' | build/release/clarus -v 2 -s 60 -o smith.wav
-build/release/clarus -L en-GB -R 44100 -W -o brit.wav 'Good morning.'
-build/release/clarus -A -o word.wav '`[.1hE.0lo] there.'
-build/release/clarus -S -e marks.txt -o ssml.wav '<speak>Hello <mark name="m1"/>world.</speak>'
-build/release/clarus -t 'Read the record.'
+zig-out/bin/clarus -o cat.wav 'The cat sat on the mat.'
+echo 'Dr. Smith paid $5.50 on Jan. 3.' | zig-out/bin/clarus -v 2 -s 60 -o smith.wav
+zig-out/bin/clarus -L en-GB -R 44100 -W -o brit.wav 'Good morning.'
+zig-out/bin/clarus -A -o word.wav '`[.1hE.0lo] there.'
+zig-out/bin/clarus -S -e marks.txt -o ssml.wav '<speak>Hello <mark name="m1"/>world.</speak>'
+zig-out/bin/clarus -t 'Read the record.'
 ```
 
 ## The library
 
 `libclarus.so.1` exports the 39 functions of [include/clarus.h](../include/clarus.h) (`src/api/exports.txt`), with versioned symbols (`CLARUS_1`). Link callers with `-lclarus` and provide `-L` plus an rpath or `LD_LIBRARY_PATH`.
 
-A minimal program, [docs/examples/hello.c](examples/hello.c), speaks an SSML sentence with a mark, reports the mark on standard error, and writes raw 16-bit signed PCM samples to standard output. Build and run it from the top of the checkout after `make`:
+A minimal program, [docs/examples/hello.c](examples/hello.c), speaks an SSML sentence with a mark, reports the mark on standard error, and writes raw 16-bit signed PCM samples to standard output. Build and run it from the top of the checkout after `zig build`:
 
 ```sh
-cc -Iinclude docs/examples/hello.c -o hello -Lbuild/release -lclarus -Wl,-rpath,"$PWD/build/release"
+cc -Iinclude docs/examples/hello.c -o hello -Lzig-out/lib -lclarus -Wl,-rpath,"$PWD/zig-out/lib"
 ./hello | play -t raw -r 11025 -e signed -b 16 -c 1 -
 ```
 
@@ -83,4 +81,4 @@ Text may carry backquote annotations that control pronunciation (`` `[.1hE.0lo] 
 
 ## The ECI library (deprecated)
 
-`make ECI=1` also builds `libeci.so.1` (with `libeci.so` and `eci.so` symlinks), which exports the 72 symbols of the ECI interface (`src/eci/exports.txt`) declared in [include/eci.h](../include/eci.h), and `clarus-events`, a program that prints ECI callback events and replays session scripts (`clarus-events -h`). It exists so that programs written against ECI keep working while they move to `libclarus`. It is off by default, gets no new features, and will be removed in a future release. Link it with `-leci`; it reads Windows-1252 (Western European languages), UTF-8 (Polish) or the native code set (Chinese, Japanese, Korean), as ECI callers expect.
+`zig build -Deci` also builds `libeci.so.1` (with a `libeci.so` symlink), which exports the 72 symbols of the ECI interface (`src/eci/exports.txt`) declared in [include/eci.h](../include/eci.h), and `clarus-events`, a program that prints ECI callback events and replays session scripts (`clarus-events -h`). It exists so that programs written against ECI keep working while they move to `libclarus`. It is off by default, gets no new features, and will be removed in a future release. Link it with `-leci`; it reads Windows-1252 (Western European languages), UTF-8 (Polish) or the native code set (Chinese, Japanese, Korean), as ECI callers expect.

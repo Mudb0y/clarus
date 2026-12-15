@@ -10,7 +10,7 @@
 #include "pack/pack.h"
 #include "test.h"
 
-/* The empty pack exactly as tools/dev/gen-empty-pack.sh writes it for a language with no data
+/* The empty pack exactly as build.zig writes it (emptyPack) for a language with no data
    file: the 32-byte header and nothing after it. */
 static const union { uint64_t align; unsigned char b[32]; } empty = { .b = {
     'C', 'L', 'P', 'K', 1, 0, 0, 0, 32, 0, 0, 0, 0, 0, 0, 0, 0xC5, 0x9D, 0x1C, 0x81,

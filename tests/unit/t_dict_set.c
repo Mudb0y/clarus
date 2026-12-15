@@ -1,8 +1,10 @@
 /*
  * tests/unit/t_dict_set.c -- dictionary sets: every call and result code, the limits, the walk,
  * save and load, the reference count, and concurrent edits during a walk on another thread (under
- * CONFIG=tsan); text/dict.h.
+ * -Dsanitize=thread); text/dict.h.
  */
+#include <errno.h>
+
 #include "test.h"
 #include "t_dict_vectors.h"
 
@@ -163,6 +165,15 @@ static void refs(void)
     clarus_dictset_release(NULL);
 }
 
+/* One directory, made without a shell (the system's own call: Windows' takes no mode). */
+#ifdef _WIN32
+#include <direct.h>
+#define make_dir(p) _mkdir(p)
+#else
+#include <sys/stat.h>
+#define make_dir(p) mkdir((p), 0777)
+#endif
+
 static char path[1024];
 static const char *tmp(const char *name, const char *bytes, size_t n)
 {
@@ -189,11 +200,7 @@ static void files(const char *dir)
     snprintf(base, sizeof base, "%s/tests/tmp", dir);
     snprintf(a, sizeof a, "%s/dict-a.txt", base);
     snprintf(b, sizeof b, "%s/dict-b.txt", base);
-    {
-        char cmd[1000];
-        snprintf(cmd, sizeof cmd, "mkdir -p '%s'", base);
-        CHECK_EQ(system(cmd), 0);
-    }
+    CHECK(make_dir(base) == 0 || errno == EEXIST);              /* BUILD_DIR/tests is there */
     tmp(a, text, sizeof text - 1);
     CHECK_EQ(clarus_dictset_load(d, 0, V, a, cs), CLARUS_DICT_OK);
     CHECK_EQ(clarus_dictset_count(d, 0), 3);

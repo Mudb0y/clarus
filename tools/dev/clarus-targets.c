@@ -47,6 +47,22 @@
 #include "seam/frame.h"
 #include "utt/utt.h"
 
+#ifdef _WIN32
+#  include <fcntl.h>
+#  include <io.h>
+#endif
+
+/* Byte for byte on a standard stream, as in a file opened "rb" or "wb" (Windows' are text). */
+static void binary_stream(FILE *f)
+{
+#ifdef _WIN32
+    _setmode(_fileno(f), _O_BINARY);
+#else
+    (void)f;
+#endif
+}
+
+
 static const char *prog = "clarus-targets";
 
 static void die(const char *fmt, ...)
@@ -362,6 +378,8 @@ int main(int argc, char **argv)
     if (rc != 0)
         die("%s: the pack does not open: %s", tag, clarus_err_name(rc));
     R.vec = calloc(CLARUS_FEAT_MAX, sizeof *R.vec);
+    binary_stream(stdin);  /* a session is so many bytes */
+    binary_stream(stdout); /* the records after @@data are int32 */
     head();
 
     char line[128];

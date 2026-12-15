@@ -1,7 +1,7 @@
 /*
  * t_version.c -- reads clarus.dll's version resource through the Win32 version API: verifies the
  * translation block, the product name, and that FileVersion and the fixed version are the
- * library's own (clarus_version_string(), then ".0"). Run as t_version BUILD_DIR under Wine; exit 0
+ * library's own (clarus_version_string(), then ".0"). Run as t_version BUILD_DIR on Windows; exit 0
  * on a pass.
  */
 #include <stdio.h>

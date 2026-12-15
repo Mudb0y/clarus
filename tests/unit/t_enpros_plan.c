@@ -1,6 +1,6 @@
 /*
  * tests/unit/t_enpros_plan.c -- the accent and phrase rules of English (lang/en/src/accent.c) held
- * to the plan cases of lang/enus/cases/pros-plan.txt in `make check`. Each case is an input and
+ * to the plan cases of lang/enus/cases/pros-plan.txt in `zig build test`. Each case is an input and
  * assertions about the prosody categories, derived from the rule named in its source field. The
  * input is segmented into words and phrases via plancut.h, and the rules run with US English's
  * function-word table and pack codes. A case marked pending must fail until fixed.

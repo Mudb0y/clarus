@@ -1,7 +1,7 @@
 /*
- * t_eci_version.c -- reads eci.dll (ECI=1)'s version resource through the Win32 version API: verifies the
+ * t_eci_version.c -- reads eci.dll (-Deci)'s version resource through the Win32 version API: verifies the
  * translation block, that ProductName is set to Clarus (not IBMECI), and that FileVersion
- * matches eciVersion(). Run as t_eci_version BUILD_DIR under Wine; exit 0 on a pass.
+ * matches eciVersion(). Run as t_eci_version BUILD_DIR on Windows; exit 0 on a pass.
  */
 #include <stdio.h>
 #include <stdlib.h>

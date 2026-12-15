@@ -8,9 +8,9 @@
  *
  * Data provenance policy: lexicon entries come from open data or published sources, never from
  * synthesizer output. The tooling enforces this via four checks: datasets derived from open data
- * are deterministically rebuilt from pinned sources (`make rederive-check`); authored entries
- * carry a `cite:` attribution; `tools/dev/check-lexline.sh` validates authored lexicon lines;
- * and evaluation measures how much agreement authored entries add over rules alone.
+ * are deterministically rebuilt from pinned sources; authored entries carry a `cite:`
+ * attribution; `tools/dev/check-lexline.zig` validates authored lexicon lines; and evaluation
+ * measures how much agreement authored entries add over rules alone.
  *
  * Every function here is a pure function of the language's data and its arguments: no state, no
  * allocation but what it appends to the caller's buffer, safe from any number of threads at once.

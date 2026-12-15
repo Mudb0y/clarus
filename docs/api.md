@@ -2,7 +2,7 @@
 
 `libclarus` is Clarus's programming interface: one header, [include/clarus.h](../include/clarus.h), and one shared library, `libclarus.so.1` (`clarus.dll` on Windows). This guide walks through it. The header is the reference: every function is documented where it is declared.
 
-The older ECI interface (`eci.h`, `libeci.so.1`) is deprecated. It is built only with `make ECI=1`, and [Moving from ECI](#moving-from-eci) maps it onto this API.
+The older ECI interface (`eci.h`, `libeci.so.1`) is deprecated. It is built only with `zig build -Deci`, and [Moving from ECI](#moving-from-eci) maps it onto this API.
 
 ## At a glance
 
@@ -16,14 +16,14 @@ The older ECI interface (`eci.h`, `libeci.so.1`) is deprecated. It is built only
 ## Building and linking
 
 ```sh
-make                    # build/release/libclarus.so.1, build/release/clarus, tools
-make WERROR=1 check     # everything, tested
+zig build               # zig-out/lib/libclarus.so.1, zig-out/bin/clarus, tools
+zig build test -Dwerror # everything, tested
 ```
 
 Compile against `include/` and link `libclarus`:
 
 ```sh
-cc -Iinclude docs/examples/hello.c -o hello -Lbuild/release -lclarus -Wl,-rpath,"$PWD/build/release"
+cc -Iinclude docs/examples/hello.c -o hello -Lzig-out/lib -lclarus -Wl,-rpath,"$PWD/zig-out/lib"
 ./hello | play -t raw -r 11025 -e signed -b 16 -c 1 -
 ```
 

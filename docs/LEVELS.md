@@ -1,6 +1,6 @@
 # Level files
 
-Clarus's utterance pipeline can be inspected between any two of its stages. Each observable level has a plain-text serialization format implemented by `src/levels/` (`levels.h`, `unit.h`) and exposed by the developer tools (`tools/dev/clarus-stage.c`, `tools/dev/clarus-synth.c`, `tools/dev/clarus-resample.c`) and, with `ECI=1`, the ECI event dumper (`cli/eci/clarus-events.c`). See [docs/DESIGN.md](DESIGN.md) section 2 for how these levels map to the pipeline stages.
+Clarus's utterance pipeline can be inspected between any two of its stages. Each observable level has a plain-text serialization format implemented by `src/levels/` (`levels.h`, `unit.h`) and exposed by the developer tools (`tools/dev/clarus-stage.c`, `tools/dev/clarus-synth.c`, `tools/dev/clarus-resample.c`) and, with `-Deci`, the ECI event dumper (`cli/eci/clarus-events.c`). See [docs/DESIGN.md](DESIGN.md) section 2 for how these levels map to the pipeline stages.
 
 ## 1. Overview and common conventions
 
@@ -38,7 +38,7 @@ Clarus's utterance pipeline can be inspected between any two of its stages. Each
 
 Because synthesiser noise-generator state and prosodic carry depend on prior calls on the same engine (`clarus_engine`, an `ECIHand`, or the core's `clarus_core`), reproducible runs are described as sessions rather than isolated strings. A session records the language, defaults, initial settings, and an ordered sequence of texts, index marks, mid-stream setting changes, dictionary edits, and utterance boundaries (`then`, `stop`, `reset`).
 
-Both `cli/eci/clarus-events.c` (`ECI=1`) and `tools/dev/clarus-stage.c` execute `.cls` session files via `--session FILE` (used by `tests/corpus/*.cls` and `tests/selfhash/t_twopaths.sh`), and accept equivalent command-line flags (`-L`, `-v`, `-s`, `-p`, `-P`, `-V`, `-g`, `-H`, `--roughness`, `--breathiness`, `-r`, `-R`, `-W`, `-A`, `-B`, `-D`, `-t`, `-i`, `-S`, `--vset`, `-n`, `--stop`, `--reset`).
+Both `cli/eci/clarus-events.c` (`-Deci`) and `tools/dev/clarus-stage.c` execute `.cls` session files via `--session FILE` (used by `tests/corpus/*.cls` and `tests/selfhash/t_twopaths.zig`), and accept equivalent command-line flags (`-L`, `-v`, `-s`, `-p`, `-P`, `-V`, `-g`, `-H`, `--roughness`, `--breathiness`, `-r`, `-R`, `-W`, `-A`, `-B`, `-D`, `-t`, `-i`, `-S`, `--vset`, `-n`, `--stop`, `--reset`).
 
 ## 3. `L3` and `L4`: the segment file
 
@@ -233,4 +233,4 @@ Headerless lines recording callback messages in delivery order. Column 1 is cumu
 
 ## 8. Verification
 
-`make check` verifies `src/levels` through round-trip and negative tests in `tests/unit/t_levels_*.c`, `tests/unit/t_unit_next.c`, `tests/vectors/levels/t_utt_invariants.sh`, and the dual-path library-vs-driver comparison in `tests/selfhash/t_twopaths.sh` (`clarus-events` vs `clarus-stage` across `tests/corpus/*.cls`, with `ECI=1`); `tests/api/t_parity.c` holds `libclarus` to the same sessions.
+`zig build test` verifies `src/levels` through round-trip and negative tests in `tests/unit/t_levels_*.c`, `tests/unit/t_unit_next.c`, `tests/vectors/levels/t_utt_invariants.zig`, and the dual-path library-vs-driver comparison in `tests/selfhash/t_twopaths.zig` (`clarus-events` vs `clarus-stage` across `tests/corpus/*.cls`, with `-Deci`); `tests/api/t_parity.c` holds `libclarus` to the same sessions.

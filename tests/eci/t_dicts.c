@@ -8,7 +8,7 @@
 
 #include "api.h"
 
-int main(void)
+int main(int argc, char **argv)
 {
     ECIHand h = new_reading_or_skip();
     ECILanguageDialect langs[64];
@@ -86,7 +86,9 @@ int main(void)
     }
 
     /* files: saved and loaded back; CR LF and a last line without a line feed (14.5) */
-    snprintf(path, sizeof path, "/tmp/clarus-t_dicts-%ld.dict", (long)getpid());
+    /* In the build directory's tests/tmp, which every system has (the test's one argument). */
+    snprintf(path, sizeof path, "%s/tests/tmp/clarus-t_dicts-%ld.dict", argc > 1 ? argv[1] : ".",
+             (long)getpid());
     CHECK_EQ(eciSaveDict(h, d, eciMainDict, path), 0);
     CHECK_EQ(eciLoadDict(h, e, eciMainDict, path), 0);
     CHECK(eciDictLookup(h, e, eciMainDict, "zork") != NULL

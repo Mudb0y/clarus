@@ -1,7 +1,7 @@
 /*
- * driver.c -- plays Speech Dispatcher's side of the output-module protocol against build/sd_clarus, with no
+ * driver.c -- plays Speech Dispatcher's side of the output-module protocol against sd_clarus, with no
  * server and no sound device, and holds what the module says against what the clarus command says for
- * the same text and settings. Run by t_module.sh as
+ * the same text and settings. Run by t_module.zig (and packaging/t_linux_module.zig) as
  *     driver MODULE CLARUS WORKDIR
  * The protocol is the one in Speech Dispatcher's published documentation ("Communication Protocol
  * for Output Modules"): commands on the module's standard input, replies and events on its standard
@@ -30,8 +30,8 @@ static const char *g_name = "";
 #define CHECK(c, ...) do { if (!(c)) { FAIL(__VA_ARGS__); return; } } while (0)
 
 /* The test's clock, in milliseconds. CLARUS_TEST_TIME_SCALE=N (default 1) runs it N times slower, so
- * that every time limit of the test is N times as long, for a module much slower than a native one
- * (packaging/t_linux_module.sh, an ARM64 module under qemu); the times it reports are on this clock. */
+ * that every time limit of the test is N times as long, for a module much slower than a native one;
+ * the times it reports are on this clock. */
 static int64_t now_ms(void)
 {
     static int64_t scale;
@@ -118,19 +118,17 @@ static int mod_fill(mod *m, int timeout_ms)
 {
     struct pollfd p = { m->out, POLLIN, 0 };
     int r = poll(&p, 1, timeout_ms);
-    unsigned char tmp[65536];
     ssize_t n;
     if (r <= 0)
         return r < 0 ? -1 : 0;
-    n = read(m->out, tmp, sizeof tmp);
-    if (n <= 0)
-        return -1;
-    if (m->rn + (size_t)n > m->rcap) {
-        m->rcap = (m->rn + (size_t)n) * 2;
+    if (m->rn == m->rcap) {
+        m->rcap = m->rcap ? 2 * m->rcap : 65536;
         m->rb = realloc(m->rb, m->rcap);
         if (m->rb == NULL) { perror("realloc"); exit(2); }
     }
-    memcpy(m->rb + m->rn, tmp, (size_t)n);
+    n = read(m->out, m->rb + m->rn, m->rcap - m->rn);
+    if (n <= 0)
+        return -1;
     m->rn += (size_t)n;
     return 1;
 }
@@ -332,9 +330,13 @@ static int open_session(mod *m, const char *conf)
 /* SPEAK (or CHAR, KEY) and the message; true if the server's two replies came. */
 static int send_message(mod *m, const char *cmd, const char *text)
 {
-    char buf[8192];
-    snprintf(buf, sizeof buf, "%s\n%s\n.\n", cmd, text);
-    mod_send(m, buf);
+    /* Send the command and its data together, including the terminating line. */
+    size_t size = strlen(cmd) + strlen(text) + sizeof "\n\n.\n";
+    char *message = malloc(size);
+    if (message == NULL) { perror("malloc"); exit(2); }
+    snprintf(message, size, "%s\n%s\n.\n", cmd, text);
+    mod_send(m, message);
+    free(message);
     return expect_prefix(m, "202 ", 2000) && expect_prefix(m, "200 OK SPEAKING", 5000);
 }
 

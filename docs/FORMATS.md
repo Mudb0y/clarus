@@ -109,7 +109,7 @@ Semicolon-separated secondary sources on `#: source` and `notices/<name>.txt` me
 - For `table` outputs, and for `tree` outputs (other than single-leaf trees or two-leaf trees over 3+ contexts), `entries <= contexts / 4` (integer division) unless `ground=supportN` with `N >= 25` (`SUPPORT_LEAST` in `tools/datac/kind_model.c`) is present.
 - `clarus-datac` verifies that the model body matches every declared output's name, class, and exact entry count.
 
-*Tested by* `tests/vectors/pack/t_header.sh` and `tests/vectors/pack/t_model.sh`.
+*Tested by* `tests/vectors/pack/t_header.zig` and `tests/vectors/pack/t_model.zig`.
 
 ## 3. The binary `.pack` container
 
@@ -127,7 +127,7 @@ after dir   sections    8-byte aligned in directory order; padding bytes are zer
 
 **Opening and verifying.** `clarus_pack_open` validates the header and directory table in $O(\text{nsection})$ time so opening a pack is constant-cost with respect to data size. `clarus_pack_verify` additionally verifies `content_hash` and ensures all inter-section padding bytes are zero.
 
-**Empty pack.** A 32-byte header with `nsection = 0` and the FNV-1a basis hash (`tools/dev/gen-empty-pack.sh`).
+**Empty pack.** A 32-byte header with `nsection = 0` and the FNV-1a basis hash (what `build.zig` embeds for a language with no data files yet).
 
 **Embedded C array.** `clarus-datac --embed SYMBOL -o FILE.c` generates:
 
@@ -166,7 +166,7 @@ notice NAME
 
 `file` entries preserve input file order with their SHA-256 digests and verbatim `#:` headers. `notice` lines list every referenced `notices/<name>.txt` (from `open-data` sources, `open-licence` citations, and non-`measured` notes) in sorted unique order.
 
-*Tested by* `tests/unit/t_pack_open.c`, `t_pack_table.c`, `t_pack_tablegen.c`, `t_pack_fixture.c`, and `tests/vectors/pack/t_roundtrip.sh`.
+*Tested by* `tests/unit/t_pack_open.c`, `t_pack_table.c`, `t_pack_tablegen.c`, `t_pack_fixture.c`, and `tests/vectors/pack/t_roundtrip.zig`.
 
 ## 4. Data file formats by kind
 
@@ -258,7 +258,7 @@ Uniformly wide rows of tab-separated escaped text, compiled into `table/<name>`,
 
 Compiled by `tools/datac/kind_dict.c`, `kind_lexicon.c`, and `kind_lts.c` (`src/text/dict_format.h`, `src/text/lexdata.h`). Non-test `dict` and `lexicon` files of origin `authored` require a `#: rule` header and a trailing `cite:<key>` field on every pronunciation entry, where `<key>` is registered in `notices/cite/` and is not `in-copyright`.
 
-*Tested by* `tests/vectors/pack/t_kinds.sh`, `t_roundtrip.sh`, and `t_backend.sh`.
+*Tested by* `tests/vectors/pack/t_kinds.zig`, `t_roundtrip.zig`, and `t_backend.zig`.
 
 ## 5. Models (`*.clm`)
 
@@ -348,7 +348,7 @@ check OUTPUT FEATURE=VALUE ... -> ANSWER [@ENTRY]
 check OUTPUT $0=NUMBER ... -> ANSWER
 ```
 
-`clarus-datac` verifies every `check` line through the C evaluator (`src/pack/clm.c`) at compile time and embeds the check vectors into the compiled `.clm` blob; `make check` (`tests/unit/t_feat_packs.c`) re-runs `clarus_clm_selfcheck` across every embedded language pack.
+`clarus-datac` verifies every `check` line through the C evaluator (`src/pack/clm.c`) at compile time and embeds the check vectors into the compiled `.clm` blob; `zig build test` (`tests/unit/t_feat_packs.c`) re-runs `clarus_clm_selfcheck` across every embedded language pack.
 
 ### 5.7 Entries and 5.8 Evaluation
 
@@ -378,7 +378,7 @@ Declared in `src/pack/clm_int.h`: a 128-byte header (`magic` `"CLMB"`, `format =
 
 **Feature binding hash (`bound` / directory `schema`):** 32-bit FNV-1a chained over `USE` (`set`, low/high `pos`, `kind`, `domain`, and NUL-terminated `name`). `clarus_clm_open` validates every internal table, index, forward tree jump, and feature binding once on open so evaluation is guaranteed total and memory-safe.
 
-*Tested by* `tests/unit/t_clm_eval.c`, `t_clm_open.c`, and `tests/vectors/pack/t_model.sh`.
+*Tested by* `tests/unit/t_clm_eval.c`, `t_clm_open.c`, and `tests/vectors/pack/t_model.zig`.
 
 ## 6. `clarus-datac`
 
@@ -402,7 +402,7 @@ Compilation runs in phase order (`language`, `charset`, `inventory`, `features`+
 
 ## 7. Adding a data back end
 
-Each data kind is implemented in `tools/datac/kind_<name>.c`, defining `const clarus_datac_kind clarus_datac_kind_<name>` (`tools/datac/datac.h`). `tools/dev/gen-datac-kinds.sh` discovers `kind_*.c` automatically at build time to populate `datac_kinds.inc` (`tests/vectors/pack/t_backend.sh` verifies dynamic discovery).
+Each data kind is implemented in `tools/datac/kind_<name>.c`, defining `const clarus_datac_kind clarus_datac_kind_<name>` (`tools/datac/datac.h`). `build.zig` discovers `kind_*.c` automatically at build time to populate `datac_kinds.inc` (`tests/vectors/pack/t_backend.zig` verifies dynamic discovery).
 
 ## 8. Format versions
 
