@@ -92,7 +92,9 @@ static inline int fx_open_file(fx *f, const clarus_front_ops *hooks, const char 
         fseek(fp, 0, SEEK_END);
         n = ftell(fp);
         fseek(fp, 0, SEEK_SET);
-        mem = aligned_alloc(16, ((size_t)n + 15) & ~(size_t)15);
+        /* A pack is aligned to 8 bytes, which malloc's alignment covers on every platform;
+           aligned_alloc is not in every C library (Windows' has none). */
+        mem = malloc(n > 0 ? (size_t)n : 1);
         CHECK(mem != NULL && fread(mem, 1, (size_t)n, fp) == (size_t)n);
         fclose(fp);
         bytes = mem;

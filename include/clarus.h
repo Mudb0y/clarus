@@ -94,7 +94,7 @@
  *   end. Compare clarus_version() with CLARUS_VERSION to detect a library older than the header.
  *
  * The legacy ECI interface (eci.h, libeci.so.1) is available as a deprecated, opt-in build
- * (`make ECI=1`); it is not needed to use this API and will be removed in a future release.
+ * (`zig build -Deci`); it is not needed to use this API and will be removed in a future release.
  */
 #ifndef CLARUS_H
 #define CLARUS_H

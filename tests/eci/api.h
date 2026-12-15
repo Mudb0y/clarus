@@ -39,7 +39,7 @@ static inline int finish(const char *what)
     return 0;
 }
 
-/* The skip tests/run.sh accepts: the engine for the language is not there yet. */
+/* The skip tests/run.zig accepts: the engine for the language is not there yet. */
 static inline void skip_no_engine(void)
 {
     printf("the engine for the build's first language is not implemented yet\n");

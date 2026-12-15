@@ -4,8 +4,9 @@
  * calls may make it fault, hang, or answer outside the contract of synth/synth.h; and after
  * each fuzz sequence the standard pulse example produces its exact expected samples.
  *
- * Under CONFIG=asan this also checks that nothing in the synthesiser overflows a signed integer
- * or reads out of bounds regardless of input. The PRNG sequence is seeded deterministically.
+ * Under UndefinedBehaviorSanitizer (Zig's Debug and ReleaseSafe builds, or -Dsanitize=undefined)
+ * this also checks that nothing in the synthesiser overflows a signed integer regardless of
+ * input. The PRNG sequence is seeded deterministically.
  */
 #include <stdlib.h>
 

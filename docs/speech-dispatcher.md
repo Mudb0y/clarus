@@ -4,24 +4,24 @@
 
 ## Build
 
-The module links against Speech Dispatcher's installed module library (`libspeechd_module` and `spd_module_main.h`), copying none of Speech Dispatcher into this repository. Inside `nix develop`, Speech Dispatcher's development files are already available; elsewhere, install the `speech-dispatcher` development package so that `pkg-config --exists speech-dispatcher` succeeds. Then:
+The module links against Speech Dispatcher's installed module library (`libspeechd_module` and `spd_module_main.h`), copying none of Speech Dispatcher into this repository. Install the `speech-dispatcher` development package (Debian's `libspeechd-dev` and `libspeechd-module0`), and name the installation it is under with `-Dspeechd=PREFIX`: the build looks for the headers in `PREFIX/include/speech-dispatcher/` and for `libspeechd_module.so` in `PREFIX/lib/` or `PREFIX/lib/ARCH-linux-gnu/`. Then:
 
 ```sh
-make                        # builds build/release/libclarus.so.1
-make speechd                # or: speechd/build.sh build/release
+zig build                          # builds zig-out/lib/libclarus.so.1
+zig build speechd -Dspeechd=/usr   # builds the module
 ```
 
-This produces `build/release/sd_clarus`. `make check` also runs `tests/speechd/t_module.sh`, which skips cleanly when `speech-dispatcher` development headers/libraries are not installed.
+This produces `zig-out/libexec/speech-dispatcher-modules/sd_clarus`. `zig build test -Dspeechd=/usr` also runs `tests/speechd/t_module.zig`; without `-Dspeechd`, and on any system but Linux, it skips.
 
-Note on `spd_audio.h`: `spd_module_main.h` includes `<spd_audio.h>`, which some distributions (including the Nix package) do not install separately. `speechd/build.sh` writes a one-line shim under `build/<config>/speechd/include/spd_audio.h` that includes `<spd_audio_plugin.h>` (providing `AudioTrack` and `AudioFormat`). Where a system already provides `spd_audio.h`, the shim delegates cleanly to `spd_audio_plugin.h`.
+Note on `spd_audio.h`: `spd_module_main.h` includes `<spd_audio.h>`, which some distributions do not install separately. The build gives the module a one-line stand-in for it that includes `<spd_audio_plugin.h>` (providing `AudioTrack` and `AudioFormat`).
 
 ## Install from a Linux package
 
-The Linux packages of the nightly release (and of `make dist-linux`) carry `sd_clarus` built for any distribution with glibc 2.28 or later, for x86-64 and ARM64. It needs Speech Dispatcher 0.12 or later, whose module library (`libspeechd_module.so.0`) it links against. `sudo clarus/install.sh` puts it where `pkg-config --variable=modulebindir speech-dispatcher` says Speech Dispatcher keeps its modules (or else the usual directory that already holds them), with the library under `/usr/local`, and leaves Speech Dispatcher's configuration alone: Speech Dispatcher picks the module up by itself when it next starts. Its settings (below) are optional; [speechd/clarus.conf](../speechd/clarus.conf) is a commented sample. See [packaging/LINUX.md](../packaging/LINUX.md).
+The Linux packages of the nightly release (and of `zig build dist` for Linux) carry `sd_clarus` built for any distribution with glibc 2.28 or later, for x86-64 and ARM64. It needs Speech Dispatcher 0.12 or later, whose module library (`libspeechd_module.so.0`) it links against. `sudo clarus/install` puts it where `pkg-config --variable=modulebindir speech-dispatcher` says Speech Dispatcher keeps its modules (or else the usual directory that already holds them), with the library under `/usr/local`, and leaves Speech Dispatcher's configuration alone: Speech Dispatcher picks the module up by itself when it next starts. Its settings (below) are optional; [speechd/clarus.conf](../speechd/clarus.conf) is a commented sample. See [packaging/LINUX.md](../packaging/LINUX.md).
 
 ## Install and enable a module you built
 
-1. Place `sd_clarus` and `libclarus.so.1` together in a directory where Speech Dispatcher looks for modules, such as `~/.local/libexec/speech-dispatcher-modules/` (or the system `libexec/speech-dispatcher-modules/`). `sd_clarus` sets `$ORIGIN` as its rpath, so keeping `libclarus.so.1` beside it allows the dynamic linker to find it without modifying `ld.so.conf`.
+1. Place `sd_clarus` and `libclarus.so.1` together in a directory where Speech Dispatcher looks for modules, such as `~/.local/libexec/speech-dispatcher-modules/` (or the system `libexec/speech-dispatcher-modules/`). `sd_clarus` has `$ORIGIN` and `$ORIGIN/../../lib` as its rpath, so keeping `libclarus.so.1` beside it allows the dynamic linker to find it without modifying `ld.so.conf`.
 2. Create an `clarus.conf` file in your Speech Dispatcher `modules/` configuration directory (`~/.config/speech-dispatcher/modules/` or `/etc/speech-dispatcher/modules/`). It may be empty if you want defaults. Speech Dispatcher invokes the module as `sd_clarus /path/to/clarus.conf`.
 3. Register the module in `~/.config/speech-dispatcher/speechd.conf`:
 
@@ -79,4 +79,4 @@ Audio always flows through the Speech Dispatcher server (`audio_output_method` i
 
 ## Tests
 
-`tests/speechd/t_module.sh` builds `sd_clarus` and `tests/speechd/driver.c` (a standalone server-side protocol harness using pipes, requiring no running server or sound device) and verifies the handshake, voice listing, index marks, sample-for-sample agreement with `clarus`, `STOP`/`PAUSE`, rate/pitch/range/volume/voice mapping, unknown-language errors, `CHAR`/`KEY`, spelling/punctuation modes, and configuration parsing. Because the engine carries synthesiser noise-generator state and prosodic carry across utterances on the same instance, each comparison runs on the first utterance of a fresh session.
+`tests/speechd/t_module.zig` drives the build's `sd_clarus` with `tests/speechd/driver.c` (a standalone server-side protocol harness using pipes, requiring no running server or sound device) and verifies the handshake, voice listing, index marks, sample-for-sample agreement with `clarus`, `STOP`/`PAUSE`, rate/pitch/range/volume/voice mapping, unknown-language errors, `CHAR`/`KEY`, spelling/punctuation modes, and configuration parsing. Because the engine carries synthesiser noise-generator state and prosodic carry across utterances on the same instance, each comparison runs on the first utterance of a fresh session.

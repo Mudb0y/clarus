@@ -4,15 +4,14 @@
 
 ## Building
 
-In `nix develop .#windows`, from the top of a checkout:
+From the top of a checkout, on any system Zig runs on:
 
 ```sh
-make nvda-addon       # build/release-nvda/clarus-1.0.0.nvda-addon, and build/release-nvda/addon/ unpacked
-make check-nvda       # the add-on's driver under Wine, in 32-bit and in 64-bit Windows Python
-make check-arm64      # the ARM64 code, run under qemu, sample for sample against this machine's
+zig build nvda-addon       # zig-out/nvda/clarus-1.0.0.nvda-addon
+zig build test-nvda        # the add-on's driver, in 32-bit and in 64-bit Windows Python (on Windows)
 ```
 
-`nvda-addon` builds the three Windows packages (`make TARGET=mingw32 dist-win`, then `mingw64`, then `mingwarm64`) and `nvda/build.sh` puts them together. The add-on's version is the library's (`CLARUS_VERSION_*` in `include/clarus.h`) unless `NVDA_ADDON_VERSION=` says otherwise; NVDA wants numbers and dots.
+`nvda-addon` builds `clarus.dll` for each of the three Windows architectures (`ReleaseSmall`, whatever `-Doptimize` says) and `tools/dist` puts them together with the driver. The add-on's version is the library's (`CLARUS_VERSION_*` in `include/clarus.h`) unless `-Dnvda-addon-version=` says otherwise; NVDA wants numbers and dots.
 
 The package is a zip with `manifest.ini` at its top:
 
@@ -41,7 +40,7 @@ A DLL loads only into a process of its own architecture, so the driver looks at 
 | 2026.1 and later | 64-bit | `x64/clarus.dll`, also when the PC is ARM64 and NVDA runs under x64 emulation |
 | built for ARM64 | ARM64 | `arm64/clarus.dll` (then `x64/`, which an ARM64EC process can also load) |
 
-The x86 and x64 libraries are built with mingw-w64's GCC, the ARM64 one with `zig cc` (clang with mingw-w64's runtime; mingw-w64's GCC has no ARM64 Windows target). All three import only `KERNEL32.dll` and the C runtime that comes with Windows (`msvcrt.dll`, or the UCRT's `api-ms-win-crt-*` on ARM64).
+All three libraries are built by Zig (clang with mingw-w64's runtime). They import only `KERNEL32.dll` and the C runtime that comes with Windows (the UCRT's `api-ms-win-crt-*`).
 
 ## Settings
 
@@ -66,8 +65,8 @@ NVDA calls the driver on its main thread; the engine is used by one worker threa
 
 ## How it is tested
 
-- `tests/nvda/t_driver.sh`, part of `make check`, runs the driver on Linux with NVDA's modules replaced by `tests/nvda/stub/` (which follow NVDA's own interfaces) and the binding pointed at the build's `libclarus.so.1`. It holds the binding's ctypes structures to the sizes and offsets of `clarus.h` (`tests/nvda/layout.c`), and the driver's audio to what `clarus` writes for the same text and voice, sample for sample; it checks that every index comes after exactly the audio before the engine's mark, spelling, prosody commands, language changes, breaks, wideband, and cancelling in the middle of speech.
-- `make check-nvda` runs the same test under Wine in python.org's Windows Python, 3.11 32-bit (as NVDA up to 2025) and 3.13 64-bit (as NVDA 2026), from the built add-on: each Python loads the add-on's own `clarus.dll` for its architecture, and the reference is `clarus.exe` of the same build.
-- The ARM64 library is read back by `make TARGET=mingwarm64 check-pe`, and its code is checked by `make check-arm64`: the engine compiled by the same `zig cc` for ARM64 Linux runs under qemu on the texts of `port/win32/t_same_samples.sh`, byte for byte against this machine's build.
+- `tests/nvda/t_driver.zig`, part of `zig build test`, runs the driver on the build machine with NVDA's modules replaced by `tests/nvda/stub/` (which follow NVDA's own interfaces) and the binding pointed at the build's `libclarus.so.1`, or `clarus.dll` on Windows (where the Python has to be of the library's architecture). It holds the binding's ctypes structures to the sizes and offsets of `clarus.h` (`tests/nvda/layout.c`), and the driver's audio to what `clarus` writes for the same text and voice, sample for sample; it checks that every index comes after exactly the audio before the engine's mark, spelling, prosody commands, language changes, breaks, wideband, and cancelling in the middle of speech.
+- `zig build test-nvda` runs the same test on Windows from the built add-on, in each Windows Python that `CLARUS_WINPYTHON32`, `CLARUS_WINPYTHON64` and `CLARUS_WINPYTHONARM64` name (python.org's 3.11 32-bit is as NVDA up to 2025, 3.13 64-bit as NVDA 2026): each Python loads the add-on's own `clarus.dll` for its architecture, and the reference is `clarus.exe` of the same build.
+- The ARM64 library is tested natively on ARM64 Windows by `zig build test -Dtarget=aarch64-windows-gnu`, which reads the DLL back (`tools/dev/check-exports.zig`) and holds its audio to the recorded hashes of `tests/selfhash/`, as on every target.
 
 None of this is NVDA itself: before a release, the add-on should be tried in NVDA on Windows (32-bit NVDA 2025.x, 64-bit NVDA 2026.x and later, and an ARM64 PC).

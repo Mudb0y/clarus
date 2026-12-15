@@ -7,6 +7,9 @@
 #include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#  include <windows.h>
+#endif
 
 #include "datac_int.h"
 #include "seam/frame.h"
@@ -345,7 +348,7 @@ const char *const dc_voice_name[8] = {
 };
 
 /* The frame's positions by name, and which a track drives: seam/frame.c, linked into this host
-   program (Makefile DATAC_SRCS). */
+   program (build.zig's Host.create). */
 const char *dc_frame_name(int pos)
 {
     return pos >= 0 && pos < CLARUS_FRAME_N ? clarus_frame_name[pos] : NULL;
@@ -527,16 +530,36 @@ bool dc_root_has(const clarus_datac *dc, const char *a, const char *b, const cha
 {
     size_t n = strlen(dc->root) + strlen(a) + strlen(b) + (ext != NULL ? strlen(ext) : 0) + 8;
     char *path = dc_grow(NULL, n);
+    bool found;
+#ifdef _WIN32
+    /* Windows finds a file whatever the case of its name, and a name is matched here exactly, as
+       on every other system: "Britfone" in a note is not notices/britfone.txt. The system is
+       asked for the entry's own name, which is compared. */
+    WIN32_FIND_DATAA entry;
+    HANDLE h;
+
+    snprintf(path, n, "%s/%s/%s%s", dc->root, a, b, ext != NULL ? ext : "");
+    h = FindFirstFileA(path, &entry);
+    found = h != INVALID_HANDLE_VALUE;
+    if (found) {
+        size_t nb = strlen(b);
+        FindClose(h);
+        found = strncmp(entry.cFileName, b, nb) == 0 &&
+                strcmp(entry.cFileName + nb, ext != NULL ? ext : "") == 0 &&
+                (ext != NULL) == ((entry.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) == 0);
+    }
+#else
     FILE *fp;
 
     /* A directory is entered by opening "." in it, which needs no call beyond the C library. */
     snprintf(path, n, "%s/%s/%s%s", dc->root, a, b, ext != NULL ? ext : "/.");
     fp = fopen(path, "rb");
+    found = fp != NULL;
+    if (found)
+        fclose(fp);
+#endif
     free(path);
-    if (fp == NULL)
-        return false;
-    fclose(fp);
-    return true;
+    return found;
 }
 
 void dc_notice_add(clarus_datac *dc, const char *name)

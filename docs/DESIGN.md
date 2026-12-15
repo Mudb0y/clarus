@@ -10,7 +10,7 @@ Where this document and a header disagree on an exact C signature, the header (`
 
 ### Goals
 
-1. **A small, modern C library.** `libclarus.so.1` (`clarus.dll` on Windows) exports the 39 functions declared in `include/clarus.h`: UTF-8 everywhere, explicit status codes, synchronous push-based synthesis with events delivered on the caller's thread, sample-exact mark offsets, one thread-safe cancel, and versioned symbols. The CLI (`clarus`) and the Speech Dispatcher module (`sd_clarus`) use only this interface. The legacy ECI interface (`include/eci.h`, `libeci.so.1`, 72 entry points) remains as a deprecated opt-in build (`make ECI=1`) for existing ECI callers; it shares the engine core and produces bit-identical audio.
+1. **A small, modern C library.** `libclarus.so.1` (`clarus.dll` on Windows) exports the 39 functions declared in `include/clarus.h`: UTF-8 everywhere, explicit status codes, synchronous push-based synthesis with events delivered on the caller's thread, sample-exact mark offsets, one thread-safe cancel, and versioned symbols. The CLI (`clarus`) and the Speech Dispatcher module (`sd_clarus`) use only this interface. The legacy ECI interface (`include/eci.h`, `libeci.so.1`, 72 entry points) remains as a deprecated opt-in build (`zig build -Deci`) for existing ECI callers; it shares the engine core and produces bit-identical audio.
 2. **Modular multi-stage pipeline.** Every representation boundary between input filtering and PCM output is explicitly typed, observable, and injectable through taps and force hooks (`src/engine/trace.h`), allowing stage-by-stage inspection and isolation with developer tools (`clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`, `clarus-targets`).
 3. **Deterministic fixed-point synthesis.** Downstream of parameter target generation, the track store, frame generator, and formant synthesiser run entirely in exact integer arithmetic with no floating-point operations per frame or sample.
 4. **Data-driven multilingual support.** One runtime engine serves all 15 supported languages (`enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `plpl`, `jajp`, `fifi`, `ptbr`, `kokr`, `zhcn`, `zhtw`). Language-specific code and compiled data live strictly inside `lang/<tag>/` and `lang/<family>/src/`.
@@ -21,7 +21,7 @@ Where this document and a header disagree on an exact C signature, the header (`
 
 - **Audio device playback.** The library delivers PCM sample buffers and callbacks to the caller; audio hardware I/O belongs in callers (`clarus`, Speech Dispatcher, etc.).
 - **General runtime rule interpreter.** Language text-analysis logic lives in compiled C functions reading compiled binary data sections (`src/pack/`).
-- **Stable private C ABI.** `libclarus-core.a` and headers under `src/` are internal to the tree; only the symbols of `include/clarus.h` (and, in an `ECI=1` build, `include/eci.h`) form the public ABI.
+- **Stable private C ABI.** The engine core library (`clarus-core`, never installed) and headers under `src/` are internal to the tree; only the symbols of `include/clarus.h` (and, in a `-Deci` build, `include/eci.h`) form the public ABI.
 - **Unimplemented extensions.** External custom voice callbacks are not offered.
 
 ---
@@ -75,14 +75,9 @@ Each stage maps cleanly from its input level to its output level without reading
 ## 3. Directory layout
 
 ```text
-Makefile                    GNU Make non-recursive build orchestration
-flake.nix                   Nix devShell & cross-build environment (Linux / MinGW)
+build.zig                   The build (Zig 0.17.1): libraries, programs, tools, languages, tests, packages
+build.zig.zon               The package's manifest
 LICENSE  NOTICE             MIT license and third-party dataset/literature notices
-mk/
-  layers.txt                Compile-time module include DAG enforced by check-layers.sh
-  target-mingw{32,64}.mk    Cross-compilation targets for 32-bit/64-bit Windows (mingw-w64 GCC)
-  target-mingwarm64.mk      Cross-compilation target for ARM64 Windows (`zig cc`)
-  target-mingw-common.mk
 notices/
   LICENCES                  Closed list of allowed third-party data licenses
   README                    Maintenance rules for third-party notices and citations
@@ -90,7 +85,7 @@ notices/
   cite/<key>.txt            86 bibliography & standard entries validated by clarus-datac
 include/
   clarus.h                  Public C API header (39 exports, libclarus.so.1)
-  eci.h                     Legacy ECI header (72 exports, libeci.so.1; `make ECI=1` only, deprecated)
+  eci.h                     Legacy ECI header (72 exports, libeci.so.1; `zig build -Deci` only, deprecated)
 src/
   base/                     Errors, overflow-safe arithmetic, arena, buffer, threads, low32 allocator
   seam/                     62-column frame layout, 28 tracks, frame generator, mark scheduler
@@ -108,41 +103,44 @@ src/
   engine/                   Synchronous engine core, driver schedule, PCM/event output, taps/forces
   levels/                   Plaintext L2–LE serializers/parsers (used by tools and tests)
   api/                      Public API layer (libclarus): engines, events, languages, dictionaries
-  eci/                      Legacy ECI layer (`ECI=1`): instance threads, queues, parameters, mirrors, dicts
+  eci/                      Legacy ECI layer (`-Deci`): instance threads, queues, parameters, mirrors, dicts
 lang/
   <family>/src/             Shared language-family modules (de, en, es, fi, fr, it, ja, ko, pl, pt, zh)
-  <tag>/                    Per-dialect module (`module.mk`, `src/`, `data/`, `cases/`) for 15 languages
+  <tag>/                    Per-dialect module (`module.zon`, `src/`, `data/`, `cases/`) for 15 languages
 cli/
   clarus.c                  Command-line tool linked strictly against `include/clarus.h`
-  eci/                      ECI programs (`ECI=1`): `clarus-events.c`, `claruscommon.h` (session parser,
+  eci/                      ECI programs (`-Deci`): `clarus-events.c`, `claruscommon.h` (session parser,
                             UTF-8 / CP1252 helpers), linked strictly against `include/eci.h`
 speechd/
-  sd_clarus.c  build.sh        Speech Dispatcher output module (`sd_clarus`); `clarus.conf`, its settings
+  sd_clarus.c               Speech Dispatcher output module (`sd_clarus`); `clarus.conf`, its settings
 nvda/
   addon/                    NVDA add-on: synthesizer driver (`synthDrivers/clarus/`, ctypes over `clarus.h`), docs
-  manifest.ini.in  build.sh  The add-on's manifest and packager (x86, x64, arm64 `clarus.dll`)
-  check-wine.sh             Runs the driver test under Wine in 32-bit and 64-bit Windows Python
+  manifest.ini.in           The add-on's manifest (`zig build nvda-addon`: x86, x64, arm64 `clarus.dll`)
 tools/
   datac/                    Host data compiler `clarus-datac` (`kind_*.c` modular back ends)
   gen/                      Host build-time table generators (`gen_pitch.c`, `gen_synth.c`, `gen_units.c`)
   dev/                      Developer drivers (`clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`,
-                            `clarus-targets`), codegen scripts (`gen-*.sh`), structural checks (`check-*.sh`)
+                            `clarus-targets`), structural checks (`check-*.zig`), the include DAG
+                            (`layers.txt`), the US English L graft (`graft-l.zig`)
+  dist/                     Packaging tool (`dist.zig`): archives, the Linux package's checks, the nightly release
 tests/
   unit/                     C unit tests per module (`t_<module>_*.c`)
   api/                      Public API tests linking only `include/clarus.h` and `libclarus.so.1`
-  eci/                      Legacy ECI tests linking only `include/eci.h` and `libeci.so.1` (`ECI=1`)
-  cli/  speechd/            CLI and Speech Dispatcher protocol harness scripts
+  eci/                      Legacy ECI tests linking only `include/eci.h` and `libeci.so.1` (`-Deci`)
+  run.zig  harness.zig      The test runner, and what the tests written in Zig share
+  cli/  speechd/            CLI and Speech Dispatcher protocol tests
   nvda/                     NVDA driver test (`t_driver.py`) against stand-ins for NVDA's modules (`stub/`)
   corpus/  selfhash/        Session fixtures (`*.cls`) and regression hash suites
-  vectors/<module>/         Specification and regression vector files and runner scripts
+  vectors/<module>/         Specification and regression vector files and their tests
 port/
-  win32/                    Win32 threads, `<4 GiB` allocator, DLL exports/resources, Wine runners
-packaging/                  Package scripts (`win-dist.sh`, `linux-dist.sh`, `notices.sh`), `nightly.sh`
+  win32/                    Win32 threads, `<4 GiB` allocator, DLL resources, the port's tests
+  uefi/                     UEFI firmware: `base/thread.h` with a spin lock, and no threads
+packaging/                  The Linux package's installer (`install.zig`) and tests; the packages' docs
 .github/workflows/          `nightly.yml`: the nightly build, tests and `nightly` prerelease
 docs/                       Architecture, formats, levels, notation, Speech Dispatcher, CLI/API docs
 ```
 
-Active languages in `LANG_ORDER` (15 total): `enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `plpl`, `jajp`, `fifi`, `ptbr`, `kokr`, `zhcn`, `zhtw`.
+Active languages in `lang_order` (`build.zig`, 15 total): `enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `plpl`, `jajp`, `fifi`, `ptbr`, `kokr`, `zhcn`, `zhtw`.
 
 ---
 
@@ -164,10 +162,10 @@ Active languages in `LANG_ORDER` (15 total): `enus`, `engb`, `dede`, `eses`, `es
 
 Strings inside the core are passed as explicit `(pointer, length)` slices; functions below `src/engine/engine.h` never require NUL termination.
 
-**Stack budget.** Everything below `engine.h` fits in a 256 KiB stack: in `libclarus` it runs on the caller's thread (the header asks callers for that much), in the ECI layer on an instance worker thread with a 256 KiB stack (`src/base/thread.h`, scaled up under sanitisers). Functions are enforced to `< 8 KiB` stack frame size via `-Wframe-larger-than=8192`, with `-Wvla` disallowing VLAs and `alloca`, and bounded recursion (`<= 32` depth).
+**Stack budget.** Everything below `engine.h` fits in a 256 KiB stack: in `libclarus` it runs on the caller's thread (the header asks callers for that much), in the ECI layer on an instance worker thread with a 256 KiB stack (`src/base/thread.h`, scaled up under sanitisers). Functions are enforced to `< 8 KiB` stack frame size via `-Wframe-larger-than=8192` (in `ReleaseFast` and `ReleaseSmall` builds), with `-Wvla` disallowing VLAs and `alloca`, and bounded recursion (`<= 32` depth).
 
 **Exact arithmetic.** Downstream of Stage F and throughout level generation, arithmetic is strictly integer:
-- Deliberate 32-bit wrap-around and 16-bit wrapping use `clarus_add32w`, `clarus_mul32w`, and `clarus_wrap16` (`src/base/base.h`) rather than compiler `-fwrapv`, keeping signed overflows observable under `CONFIG=asan`.
+- Deliberate 32-bit wrap-around and 16-bit wrapping use `clarus_add32w`, `clarus_mul32w`, and `clarus_wrap16` (`src/base/base.h`) rather than compiler `-fwrapv`, keeping signed overflows observable under UndefinedBehaviorSanitizer (Zig's `Debug` and `ReleaseSafe` builds, or `-Dsanitize=undefined`).
 - Truncating signed ratios use 64-bit intermediates via `clarus_muldiv_trunc`.
 - Host build-time tools (`tools/gen/`) generate the synthesiser and unit-map tables (`gen_synth.c`, `gen_units.c`, `gen_pitch.c`).
 - Runtime Kaiser-sinc resampling (`src/resample/resample.c`) computes window/sinc kernels without `libm`, evaluating fixed-order IEEE-754 double series with `-ffp-contract=off` so kernel integers remain identical across platforms.
@@ -184,9 +182,9 @@ Strings inside the core are passed as explicit `(pointer, length)` slices; funct
 
 ## 5. Modules and their contracts
 
-### 5.1 Include layering (`mk/layers.txt`)
+### 5.1 Include layering (`tools/dev/layers.txt`)
 
-`tools/dev/check-layers.sh` verifies at check time that no file includes a module above or outside its allowed dependency set or accesses another module's private `*_int.h` header:
+`tools/dev/check-layers.zig` verifies at test time that no file includes a module above or outside its allowed dependency set or accesses another module's private `*_int.h` header:
 
 | Layer | Directory | Allowed includes (plus self & C stdlib) |
 |---|---|---|
@@ -199,7 +197,7 @@ Strings inside the core are passed as explicit `(pointer, length)` slices; funct
 | 4 | `src/text` | `base`, `pack`, `units`, `utt`, `lang` |
 | 4 | `src/model` | `base`, `pack`, `seam`, `units`, `utt`, `lang` (`feat_schema` uses only `base` and `pack/clm.h` for `clarus-datac`) |
 | 4 | `src/ssml` | `base` |
-| 5 | `lang/<tag>/src`, `lang/<family>/src` | `base`, `pack`, `units`, `utt`, `lang`, `text`, own dir, and `LANG_SHARED_<tag>` |
+| 5 | `lang/<tag>/src`, `lang/<family>/src` | `base`, `pack`, `units`, `utt`, `lang`, `text`, own dir, and the directories its `module.zon` shares |
 | 6 | `src/engine` | `base`, `pack`, `seam`, `synth`, `resample`, `units`, `utt`, `lang`, `text`, `model` |
 | 7 | `src/levels` | `base`, `pack`, `seam`, `utt`, `lang`, `text`, `engine` |
 | 8 | `src/api` | `include/clarus.h`, `base`, `pack`, `units`, `utt`, `lang`, `text`, `ssml`, `engine` (never `engine/trace.h`) |
@@ -228,10 +226,10 @@ Consequently, `src/synth` and `src/seam` have zero knowledge of phonemes, langua
 | `engine` | Synchronous pipeline driver, readiness probing, carry updates, sink delivery, trace/force hooks | `engine.h`, `trace.h` |
 | `levels` | Plaintext L2–LE parsers/writers and `clarus_lv_unit_next` builder (tools/tests only) | `levels.h`, `unit.h` |
 | `api` | The public interface (`libclarus`): engines, settings and their resend, annotation mirrors, event conversion, cancellation, languages and voices, dictionaries | `include/clarus.h` |
-| `eci` | Legacy ECI 72-export surface (`ECI=1`), worker management, callback delivery, parameter/voice mirrors | `include/eci.h` |
+| `eci` | Legacy ECI 72-export surface (`-Deci`), worker management, callback delivery, parameter/voice mirrors | `include/eci.h` |
 | `lang/<tag>` | Language text-analysis hooks (`lang/<family>/src` + `lang/<tag>/src`) and compiled data | `lang/lang.h`, `text/front.h` |
 | `cli` | `clarus` CLI synthesis tool | `include/clarus.h` |
-| `cli/eci` | `clarus-events` ECI diagnostic and session runner (`ECI=1`) | `include/eci.h` |
+| `cli/eci` | `clarus-events` ECI diagnostic and session runner (`-Deci`) | `include/eci.h` |
 | `tools/dev` | `clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`, `clarus-targets`, build checks | `src/*`, `levels/*` |
 
 ### 5.3 The engine core (`src/engine`)
@@ -324,7 +322,7 @@ Only changes that modify `configure`'s 9 parameters (`SR`, `NF`, `RS`, gains, `O
 - **Native rates (`8,000 Hz`, `11,025 Hz`):** Output samples are 16-bit wraps (`clarus_wrap16`) of the synthesiser's 32-bit output.
 - **Raised narrowband rates (`11,026..48,000 Hz`):** The synthesiser continues running at `11,025 Hz` while `clarus_resample` (`src/resample/resample.c`) converts its output:
   - 192-tap Kaiser-windowed sinc ($\beta = 8$, cutoff at 98% of input Nyquist), delayed by 96 input samples, rounding and clipping output samples to signed 16-bit integers.
-  - Supports up to 2,048 distinct phase rows (covering exact ratios like `22050`, `16000`, `32000`, `44100`, `48000` Hz; non-multiple rates map to nearest of 2,048 steps), computed lazily on first use in fixed-order IEEE-754 double arithmetic with no `libm` dependency.
+  - Supports up to 2,048 distinct phase rows (covering exact ratios like `22050`, `16000`, `32000`, `44100`, `48000` Hz; non-multiple rates map to nearest of 2,048 steps), computed when the converter is made (so that setting a rate, not the first utterance, pays for them) in fixed-order IEEE-754 double arithmetic with no `libm` dependency.
   - Emits $\lceil n \cdot R / 11025 \rceil$ output samples after $n$ input samples, mapping marks placed after sample $n$ to that output count. At utterance end (unless `CLARUS_CM_MORE` holds continuation), flushes 192 zero samples to drain $\lceil (M + 192) \cdot R / 11025 \rceil$ total samples and clears state.
 - **Wideband (`CLARUS_PARAM_WIDEBAND`; `eciWideband`, parameter 32, in the ECI layer):** When enabled above `11,025 Hz`, `clarus_wide` (`src/resample/wide.c`) runs a synchronised `22,050 Hz` 8-formant companion synthesiser (doubled `B6..B8`, `F6..F8` up to `10 kHz`, 4th-order `8 kHz` low-pass filtered noise, `+6 dB` cascade boost, single-rounding resonators, `22,050 Hz` tilt filter, `1/16`-count output), and `clarus_resample` mixes `raised(first) + 14 dB * (delayed(companion) - lowpass(companion))` at `22,050 Hz` (holding `384` samples) before resampling to any target `out_rate != 22,050` with a second Kaiser-sinc pass (`tail = 192` above `22,050 Hz`, `2 * ceil(96 * 22050 / out_rate)` below).
 
@@ -386,7 +384,7 @@ Languages differ structurally across two frame lineages (`CLARUS_LF_LATER_LINEAG
 
 ### 7.5 Language registration and readiness
 
-Adding `lang/<tag>/module.mk` (naming any shared directory `LANG_SHARED_<tag> := <family>`) automatically registers `<tag>` in the build registry (`tools/dev/gen-registry.sh`) according to `LANG_ORDER` in `Makefile`.
+Adding `lang/<tag>/module.zon` (naming any shared directory in `.shared = .{"<family>"}`) automatically registers `<tag>` in the build's language registry (generated by `build.zig`) according to `lang_order` in `build.zig`.
 
 At runtime, the public API (the first time a language is wanted) and the ECI layer (`eciGetAvailableLanguages`, `eciNewEx`) check `clarus_core_probe` (`src/engine/engine.c`), which verifies that the pack supplies valid language metadata, presets, inventory, and ready hooks for all active stages.
 
@@ -437,39 +435,40 @@ The `.clm` format unifies decision trees (`tree` testing categorical `feature in
 
 ### 8.4 The data compiler (`tools/datac`, `clarus-datac`)
 
-`clarus-datac` links `src/base/`, `src/seam/frame.c`, `src/pack/{pack,clm}.c`, and `src/model/feat_schema.c` on the build host so validation uses the exact same schemas and evaluator as the libraries. Modular back ends (`tools/datac/kind_*.c`, registered via `tools/dev/gen-datac-kinds.sh`) validate headers, citation licenses, symbol totality, feature bindings, parameter ranges, embedded `check` rows, and pack a `manifest` section listing source headers and referenced `notices/<name>.txt` files. Flags include `--embed NAME` (emit C byte arrays), `-o FILE` (emit binary `.pack` for test fixtures or runtime override), `--check` (validate without generating output), and `--explain` (trace model rule selection).
+`clarus-datac` links `src/base/`, `src/seam/frame.c`, `src/pack/{pack,clm}.c`, and `src/model/feat_schema.c` on the build host so validation uses the exact same schemas and evaluator as the libraries. Modular back ends (`tools/datac/kind_*.c`, listed for the compiler's dispatch table by `build.zig`) validate headers, citation licenses, symbol totality, feature bindings, parameter ranges, embedded `check` rows, and pack a `manifest` section listing source headers and referenced `notices/<name>.txt` files. Flags include `--embed NAME` (emit C byte arrays), `-o FILE` (emit binary `.pack` for test fixtures or runtime override), `--check` (validate without generating output), and `--explain` (trace model rule selection).
 
 ---
 
-## 9. The build (`Makefile`, `flake.nix`)
+## 9. The build (`build.zig`)
 
-The build is non-recursive GNU Make (`nix develop -c make`). Sources, tests, languages, data files, `tools/gen/` table generators, and `tools/datac/kind_*.c` back ends are discovered automatically by path rather than manually enumerated.
+The build is `build.zig`, for Zig 0.17.1 (`zig build`), which compiles the C itself: nothing else is needed, on any host Zig runs on and for any target it builds, UEFI firmware included. Sources, tests, languages, data files, fixture packs, `tools/gen/` table generators, and `tools/datac/kind_*.c` back ends are discovered automatically by path rather than manually enumerated; what is read of the tree to find them is declared to Zig's cache, so a file added or removed is seen on the next build.
 
-**Primary targets:**
+**Steps:**
 
-| Target | Outputs / Behavior |
+| Step | Outputs / Behavior |
 |---|---|
-| `all` (default) | `libclarus-core.a`, `libclarus.so.1` (+ `libclarus.so` link), `cli/clarus`, `tools/dev/` tools, `tools/datac/clarus-datac`; with `ECI=1` also `libeci.so.1` (+ `libeci.so`/`eci.so` links) and `cli/eci/clarus-events` |
-| `lib`, `cli`, `tools`, `speechd` | Build the shared libraries, CLI utilities, developer/host tools, or the Speech Dispatcher module (`sd_clarus`) |
-| `check` | Build and run unit tests (`tests/unit`), public API tests (`tests/api`), CLI/vector/selfhash/speechd scripts, the NVDA driver test (`tests/nvda`), `clarus-datac --check` on packs, and structural checks (`check-api-exports.sh`, `check-layers.sh`, `check-lexline.sh`); with `ECI=1` also the ECI tests (`tests/eci`), the ECI programs' scripts and `check-exports.sh` |
-| `nvda-addon`, `check-nvda` | Build `clarus.dll` for x86, x64 and ARM64 and package the NVDA add-on (`build/release-nvda/clarus-<version>.nvda-addon`); run its driver under Wine in 32-bit and 64-bit Windows Python (`nix develop .#windows`) |
-| `check-arm64` | Build the core for ARM64 Linux with `zig cc`, run it under `qemu-aarch64`, and compare its audio byte for byte with the host build |
-| `dist-linux`, `check-linux-dist` | Build `libclarus.so.1`, `clarus` and `sd_clarus` for x86-64 and ARM64 Linux with `zig cc` against glibc 2.28, check them with `readelf` and package them with an installer (`packaging/linux-dist.sh`, `linux-install.sh`); run each package's program and module through a standard glibc loader (ARM64 under qemu) against the host build, and its installer |
-| `clean`, `help` | Remove `build/` artifacts or list build variables |
+| `install` (default) | Into `zig-out/`: `lib/libclarus.so.1` (+ `libclarus.so` link) and the static library `lib/libclarus-static.a`, `include/clarus.h`, `bin/clarus`, the `tools/dev/` programs in `tools/`, `clarus-datac` and the table generators in `host/`; with `-Deci` also `libeci.so.1` (+ `libeci.so` link), `eci.h` and `bin/clarus-events` |
+| `host` | The host tools alone: the data compiler and the table generators |
+| `speechd` | The Speech Dispatcher module (`libexec/speech-dispatcher-modules/sd_clarus`), against the installation `-Dspeechd` names |
+| `test` | Build and run, through `tests/run.zig`, unit tests (`tests/unit`), public API tests (`tests/api`), the tests written in Zig (`tests/*/t_*.zig`, `tests/vectors/*/t_*.zig`, `packaging/t_*.zig`: CLI, vectors, selfhash, Speech Dispatcher, the NVDA driver, the Linux package), the Windows port's tests (`port/win32/t_*.c`) in a Windows build, and structural checks (`tools/dev/check-exports.zig`, `check-layers.zig`, `check-lexline.zig`); with `-Deci` also the ECI tests (`tests/eci`) and the ECI programs' tests |
+| `test-selfhash` | Every session of `tests/corpus` against its hashes in `tests/selfhash` |
+| `dist` | The package of the target, made by `tools/dist`: `dist/clarus-ARCH.zip` for Windows; for Linux `dist/clarus-linux-ARCH.tar.gz` with its installer (`packaging/install.zig`), its library, program and module first checked (`tools/dist/linux.zig`) |
+| `nvda-addon`, `test-nvda` | Build `clarus.dll` for x86, x64 and ARM64 and package the NVDA add-on (`nvda/clarus-<version>.nvda-addon`); run its driver from the add-on in the Windows Pythons that `CLARUS_WINPYTHON32`, `CLARUS_WINPYTHON64` and `CLARUS_WINPYTHONARM64` name |
 
-**Build variables:**
+**Options:**
 
-- `CONFIG`: `release` (default), `debug`, `asan` (ASan + `-fno-sanitize-recover=undefined`), `tsan`, `cov` (artifacts live under `build/<config>/`).
-- `LANGS`: Subset and order of languages from `LANG_ORDER` (default: all 15; first entry is the default dialect).
-- `WERROR=1`: Enables `-Werror` across target and host builds.
-- `STRICT=1`: Causes `tests/run.sh` to fail on any skipped (`77`) test; `TEST_TIMEOUT=120` bounds each test process.
-- `ECI=1`: Also build the deprecated ECI library, its programs and its tests.
-- `TARGET`: Cross-compile selection (`mingw32`, `mingw64`, `mingwarm64` via `mk/target-*.mk`).
-- `NVDA_ADDON_VERSION`: The NVDA add-on's version (default: the library's, from `include/clarus.h`).
-- `LINUX_ARCHS`, `LINUX_GLIBC`: The architectures (`x86_64 aarch64`) and the oldest glibc (`2.28`) of `dist-linux`.
-- `CC`, `HOSTCC`, `CFLAGS`, `LDFLAGS`: Toolchain and flag overrides.
+- `-Doptimize`: `Debug` (default), `ReleaseSafe`, `ReleaseFast`, or `ReleaseSmall` (the release build). Zig compiles C in `Debug` and `ReleaseSafe` with UndefinedBehaviorSanitizer's checks. There is no AddressSanitizer or coverage build: Zig has neither.
+- `-Dsanitize`: `thread` (ThreadSanitizer) or `undefined` (UndefinedBehaviorSanitizer in full, whatever the mode).
+- `-Dlangs`: Subset and order of languages from `lang_order` (default: every one with a `module.zon`, all 15; first entry is the default dialect).
+- `-Dwerror`: Enables `-Werror` across target and host builds.
+- `-Deci`: Also build the deprecated ECI library, its programs and its tests.
+- `-Dtarget`: Any target Zig builds: `x86-windows-gnu`, `x86_64-windows-gnu` and `aarch64-windows-gnu` for Windows, `<arch>-linux-gnu.2.28` for Linux packages that ask for nothing newer than glibc 2.28, `x86_64-uefi` for the static library alone.
+- `-Dlibc-include`: The directory of the C library's headers, for a target with no C library (UEFI).
+- `-Dspeechd`: The prefix of the Speech Dispatcher installation the module is built against.
+- `-Dnvda-addon-version`: The NVDA add-on's version (default: the library's, from `include/clarus.h`).
+- `CLARUS_NO_SKIP` and `CLARUS_TEST_TIMEOUT`, in the environment: `tests/run.zig` fails any skipped (`77`) test (`1`: every test; else the tests whose paths hold one of its fragments), and bounds each test process (default `120` seconds).
 
-Compilation uses `-std=c11 -D_POSIX_C_SOURCE=200809L -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla -Wframe-larger-than=8192 -ffp-contract=off -fPIC -fvisibility=hidden`. In `flake.nix`, `fortify`, `fortify3`, and `strictoverflow` hardenings are disabled inside the devShell so debug builds compile cleanly with `WERROR=1` and signed integer bugs remain visible to UBSan. `libclarus.so.1` links with a version script generated from `src/api/exports.txt` (every name under the node `CLARUS_1`) and `-z defs`. `libeci.so.1` links with a version script derived from `src/eci/exports.txt` and `-z nodelete` (preventing unmapping while detached worker threads exist). Both link the same `libclarus-core.a`.
+Every C file of the target is compiled with `-std=c11 -D_POSIX_C_SOURCE=200809L -ffp-contract=off -fvisibility=hidden -Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla`, and in `ReleaseFast` and `ReleaseSmall` builds without a sanitizer `-Wframe-larger-than=8192`; the core is position-independent code. The host tools are compiled with the same standard, `-ffp-contract=off` and warnings. `libclarus.so.1` links with a version script generated from `src/api/exports.txt` (every name under the node `CLARUS_1`) and `-z defs`. `libeci.so.1` links with a version script generated from `src/eci/exports.txt` (unversioned) and `-z defs`. Both drop `-z defs` under a sanitizer, whose runtime is resolved when the program starts, and both link the same core library (`clarus-core`). In a build other than `Debug` they are linked without unused sections and stripped.
 
 ---
 
@@ -505,19 +504,18 @@ Target point timestamps use `clarus_feat_anchors` (`src/model/feat.c`), reaching
 
 ## 11. Testing and verification
 
-`make check` (`make WERROR=1 check`) executes the full standalone test suite via `tests/run.sh`:
+`zig build test` (`zig build test -Dwerror`) executes the full standalone test suite via `tests/run.zig`, in a build directory it lays out:
 
 - **Unit tests (`tests/unit/t_*.c`):** Core arithmetic, arenas, threads, `< 4 GiB` slots, seam track/frame/mark vectors, synthesiser primitives/hostile inputs/generated tables, Kaiser-sinc counts and cross-host weight hashes, utterance/carry invariants, `.pack`/`.clm` evaluation, feature extraction and pack schema binding, input recoding, dictionaries, lexicon/LTS budgets, SSML, and per-language text/phonetic cases (`lang/*/cases/*.tsv`).
 - **Public API tests (`tests/api/t_*.c`):** Compile against `include/clarus.h` and `libclarus.so.1` only: the library's version, statuses, languages, tag fallbacks and voices (`t_library`); parameters, events, sample rates and formats, marks, inline-change scope, transcription, handler re-entry and `CLARUS_STOP`, cancellation (`t_engine`); dictionaries (`t_dict`); concurrent engines and cross-thread cancel races (`t_threads`); and `t_parity`, which plays the session corpus (`tests/corpus/*.cls`) through the API and requires every session the API can express to produce the samples ECI recorded for it (`tests/selfhash/*.tsv`), bit for bit.
-- **Legacy ECI tests (`tests/eci/t_*.c`, `ECI=1`):** Compile against `include/eci.h` and `libeci.so.1` only, verifying handle creation, parameter tables, voice copies, callback re-entrancy guards, async stop latency, pause/reset, multi-sentence `eciGeneratePhonemes`, dialect switching, dictionary sets, concurrent stress cycles, and live-instance exit.
-- **Regression hashes and dual-path consistency (`tests/selfhash/`):** `t_selfhash.sh` compares engine output hashes across all 15 languages against committed `.tsv` manifests (through `clarus-events` when it is built, else the internal driver `clarus-stage`); `t_twopaths.sh` (`ECI=1`) asserts sample- and event-identical behavior between the ECI program (`clarus-events`) and `clarus-stage` over `tests/corpus/*.cls`.
+- **Legacy ECI tests (`tests/eci/t_*.c`, `-Deci`):** Compile against `include/eci.h` and `libeci.so.1` only, verifying handle creation, parameter tables, voice copies, callback re-entrancy guards, async stop latency, pause/reset, multi-sentence `eciGeneratePhonemes`, dialect switching, dictionary sets, concurrent stress cycles, and live-instance exit.
+- **Regression hashes and dual-path consistency (`tests/selfhash/`):** `t_selfhash.zig` compares engine output hashes across all 15 languages against committed `.tsv` manifests (through `clarus-events` when it is built, else the internal driver `clarus-stage`); `t_twopaths.zig` (`-Deci`) asserts sample- and event-identical behavior between the ECI program (`clarus-events`) and `clarus-stage` over `tests/corpus/*.cls`.
 - **Vector, CLI, Speech Dispatcher, and structural checks:**
-  - `tests/vectors/*/t_*.sh`: Exercise `clarus-datac` header/bound validation, `clarus-synth`, `clarus-resample`, and front-end word limits (`tests/vectors/front/forced-close.tsv`).
-  - `tests/cli/` & `tests/speechd/t_module.sh`: Validate `clarus` flags and `sd_clarus` module IPC commands.
-  - `tools/dev/check-api-exports.sh`: Ensures `src/api/exports.txt` matches the `CLARUS_API` functions of `include/clarus.h`, and that `libclarus.so.1` exports exactly those names at `CLARUS_1` under the soname `libclarus.so.1`.
-  - `tools/dev/check-exports.sh` (`ECI=1`): Ensures `libeci.so.1` exports strictly match `src/eci/exports.txt`.
-  - `tools/dev/check-layers.sh`: Enforces `mk/layers.txt` and private header isolation.
-  - `tools/dev/check-lexline.sh`: Validates language lexicon/table hygiene rules.
+  - `tests/vectors/*/t_*.zig`: Exercise `clarus-datac` header/bound validation, `clarus-synth`, `clarus-resample`, and front-end word limits (`tests/vectors/front/forced-close.tsv`).
+  - `tests/cli/` & `tests/speechd/t_module.zig`: Validate `clarus` flags and `sd_clarus` module IPC commands.
+  - `tools/dev/check-exports.zig`: Ensures `src/api/exports.txt` matches the `CLARUS_API` functions of `include/clarus.h`, and that `libclarus.so.1` exports exactly those names at `CLARUS_1` under the soname `libclarus.so.1`; with `-Deci`, that `libeci.so.1` exports strictly match `src/eci/exports.txt`; on Windows, the DLLs' machine, exports, imports and version resource.
+  - `tools/dev/check-layers.zig`: Enforces `tools/dev/layers.txt` and private header isolation.
+  - `tools/dev/check-lexline.zig`: Validates language lexicon/table hygiene rules.
 
 ---
 
@@ -550,9 +548,9 @@ A `clarus_dict` wraps a reference-counted `clarus_dictset` in UTF-8 (`CLARUS_ENC
 
 ---
 
-## 13. The legacy ECI layer (`src/eci`, `ECI=1`)
+## 13. The legacy ECI layer (`src/eci`, `-Deci`)
 
-The ECI interface is deprecated and built only with `make ECI=1`. It is kept for existing ECI callers and as the reference the public API is held to (`t_parity`), and will be removed in a future release.
+The ECI interface is deprecated and built only with `zig build -Deci`. It is kept for existing ECI callers and as the reference the public API is held to (`t_parity`), and will be removed in a future release.
 
 ### 13.1 Threading guarantees
 
@@ -592,4 +590,4 @@ An `ECIHand` instance separates into two objects (`src/eci/eci_int.h`):
 ### 13.6 Process lifecycle
 
 - **Defaults table:** Statically initialised atomic parameter defaults table (with atomic tracking for initial default dialect changes) sharing setter validation with active instances.
-- **Unloading & signals:** The ELF shared library links `-z nodelete` with no destructors or `atexit` handlers; worker threads mask all signals (`pthread_sigmask`) so host handlers run only on application threads; active instances do not survive across `fork()` in child processes.
+- **Unloading & signals:** The ELF shared library has no destructors or `atexit` handlers; worker threads mask all signals (`pthread_sigmask`) so host handlers run only on application threads; active instances do not survive across `fork()` in child processes.

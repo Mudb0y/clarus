@@ -1,11 +1,11 @@
 /*
- * Verify that sanitiser builds abort on signed-integer undefined behaviour (CONFIG=asan enables
- * -fno-sanitize-recover=undefined so undefined behaviour fails a test instead of only printing a
- * diagnostic). Each fault below is executed in a forked child process that must die of it. In a
- * non-sanitiser build the faults are skipped, while the wrapping helpers are tested everywhere to
- * confirm they wrap without triggering sanitiser faults.
+ * Verify that sanitiser builds abort on signed-integer undefined behaviour (-Dsanitize=undefined,
+ * which defines CLARUS_SANITIZE_UNDEFINED, so that undefined behaviour fails a test instead of
+ * only printing a diagnostic). Each fault below is executed in a forked child process that must
+ * die of it. In a non-sanitiser build the faults are skipped, while the wrapping helpers are
+ * tested everywhere to confirm they wrap without triggering sanitiser faults.
  *
- * tests/run.sh turns the abnormal exit of a test into FAIL (checked by tests/vectors/base/t_runner.sh).
+ * tests/run.zig turns the abnormal exit of a test into FAIL (checked by tests/vectors/base/t_runner.zig).
  */
 #include <fcntl.h>
 #include <limits.h>

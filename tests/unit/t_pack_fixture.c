@@ -4,7 +4,7 @@
  * every section is read through the layouts of pack/schema.h and held to what the fixture's
  * source files say. This is the far end of the compiler: what it wrote, read by the code that
  * will read it. (That each kind's source is read back row for row is
- * tests/vectors/pack/t_roundtrip.sh.)
+ * tests/vectors/pack/t_roundtrip.zig.)
  */
 #include <stdint.h>
 #include <stdio.h>

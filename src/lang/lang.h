@@ -22,7 +22,7 @@
  *
  * Adding a language therefore means: write lang/<tag>/src and the authored part of
  * lang/<tag>/data, run the fitting pipeline for the measured part, and give the directory a
- * module.mk, whose presence is what puts the language in the build. No file outside lang/<tag>
+ * module.zon, whose presence is what puts the language in the build. No file outside lang/<tag>
  * changes.
  *
  * Layer 3.
@@ -161,9 +161,9 @@ struct clarus_lang {
 };
 
 /*
- * Language registry ordered by the LANGS make variable; defines the order returned by
- * eciGetAvailableLanguages and makes index 0 the default build language. Generated at build time
- * (build/<config>/gen/lang_registry.c); const data, thread-safe.
+ * Language registry ordered by the build's -Dlangs option (lang_order in build.zig by default);
+ * defines the order returned by eciGetAvailableLanguages and makes index 0 the default build
+ * language. Generated at build time by build.zig (lang_registry.c); const data, thread-safe.
  */
 int             clarus_lang_count(void);
 const clarus_lang *clarus_lang_at(int i);             /* NULL if i is out of range                       */

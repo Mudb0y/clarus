@@ -277,7 +277,7 @@ int main(int argc, char **argv)
     }
 
     if (argc > 1 && !(argc == 2 && is_dir(argv[1]))) {
-        /* (tests/run.sh runs every test with the build directory as its one argument: that is not a text)
+        /* (tests/run.zig runs every test with the build directory as its one argument: that is not a text)
            `t_en_abbr --read ABBREVIATIONS BUILTIN TEXTMODE < lines`: how each line of the input is read, one
            line out for each, "text TAB words", for tools/en-abbr/gate.py (and for a hand with a question).
            With a single argument: how that text is read. */

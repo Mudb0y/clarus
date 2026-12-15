@@ -100,7 +100,7 @@ typedef struct clarus_pack {
  *
  * The empty pack is a pack like any other: the 32-byte header with nsection 0 and nothing after
  * it. It is what the build embeds for a language with no data file yet
- * (tools/dev/gen-empty-pack.sh) and it opens without error; every clarus_pack_find on it answers
+ * (build.zig's emptyPack) and it opens without error; every clarus_pack_find on it answers
  * NULL. There is no shorter form: n below 32 is CLARUS_E_DATA, n == 0 included.
  *
  * Of the directory it checks that every name is 1 to 23 characters, zero-padded, and greater than

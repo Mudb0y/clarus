@@ -2,7 +2,7 @@
  * t_parity -- libclarus speaks as the ECI layer did. Every session of tests/corpus that this API
  * can express is played through it, and the first utterance's samples must hash to the `wave`
  * row recorded for the session in tests/selfhash (recorded through the ECI layer, and held to the
- * stage driver by t_twopaths.sh): the same text, parameters, voices, marks, pieces and
+ * stage driver by t_twopaths.zig): the same text, parameters, voices, marks, pieces and
  * dictionaries give the same samples through either interface, bit for bit.
  *
  * The sessions' texts are bytes in each language's ECI encoding; they are given to this API as

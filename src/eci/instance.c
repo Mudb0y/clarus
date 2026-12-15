@@ -12,7 +12,16 @@
  * command in hand is cancelled (clarus_core_cancel, the one engine call any thread may make) and
  * finds, when it next tries to post a message, that its generation is over. The worker then calls
  * clarus_core_forget and says so, and only then does the stopping call return.
+ *
+ * Before the first worker starts, the library is pinned (pin_library): a host that unloads it
+ * with instances alive must not unmap the code a worker is running.
  */
+#if defined(__unix__) || defined(__APPLE__)
+/* dladdr and RTLD_NODELETE are extensions of the loaders, outside _POSIX_C_SOURCE. */
+#  define _GNU_SOURCE
+#  define _DARWIN_C_SOURCE
+#  include <dlfcn.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -324,11 +333,27 @@ static void worker_main(void *arg)
     clarus_mutex_unlock(&in->q_lock);
 }
 
+/* Makes the library stay mapped for the life of the process, whatever dlclose is called: the
+   loader is asked for it again by its own path with RTLD_NODELETE, which marks the loaded object
+   as the linker's `-z nodelete` would. Asking again only adds to its count, so this may be done
+   by every instance, and by threads at once. Windows unloads a DLL only by FreeLibrary, which
+   waits for its threads' detach, and needs nothing here. */
+static void pin_library(void)
+{
+#if defined(__unix__) || defined(__APPLE__)
+    Dl_info info;
+
+    if (dladdr((void *)&pin_library, &info) != 0 && info.dli_fname != NULL)
+        (void)dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
+#endif
+}
+
 int eci_enqueue(eci_inst *in, eci_cmd *c)
 {
     if (c == NULL)
         return CLARUS_E_NOMEM;
     if (!in->worker_started) {
+        pin_library();
         if (clarus_thread_start(&in->worker, worker_main, in, 0) != 0) {
             cmd_free(c);
             return CLARUS_E_NOMEM;

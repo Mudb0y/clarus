@@ -1,41 +1,51 @@
 packaging -- the binary packages, the notices they carry, and the nightly release.
 
-The packages, each made in `nix develop .#windows` from the top of a checkout:
+The packages, each made with `zig build` from the top of a checkout, on any system Zig runs on:
 
-  make TARGET=mingw32 dist-win       clarus-mingw32.zip: clarus.dll, header, import library,
-  make TARGET=mingw64 dist-win       clarus.exe (win-dist.sh; see WINDOWS.md); mingw64 and
-  make TARGET=mingwarm64 dist-win    mingwarm64 the same for x64 and ARM64
-  make nvda-addon                    the NVDA add-on with all three (nvda/build.sh; docs/nvda.md)
-  make dist-linux                    clarus-linux-x86_64.tar.gz and clarus-linux-aarch64.tar.gz,
-                                     for glibc 2.28 or later: the library, clarus, the Speech
-                                     Dispatcher module and install.sh (linux-dist.sh,
-                                     linux-install.sh; see LINUX.md)
+  zig build dist -Dtarget=x86-windows-gnu        clarus-x86.zip: clarus.dll, header, import library,
+  zig build dist -Dtarget=x86_64-windows-gnu     clarus.exe (see WINDOWS.md); clarus-x64.zip and
+  zig build dist -Dtarget=aarch64-windows-gnu    clarus-arm64.zip the same for x64 and ARM64
+  zig build nvda-addon                           the NVDA add-on with all three (docs/nvda.md)
+  zig build dist -Dspeechd=PREFIX -Dtarget=x86_64-linux-gnu.2.28
+  zig build dist -Dspeechd=PREFIX -Dtarget=aarch64-linux-gnu.2.28
+                                                 clarus-linux-x86_64.tar.gz and
+                                                 clarus-linux-aarch64.tar.gz, for glibc 2.28 or
+                                                 later: the library, clarus, the Speech Dispatcher
+                                                 module and its installer, install (install.zig;
+                                                 see LINUX.md)
+
+They go to zig-out/dist/ and zig-out/nvda/. tools/dist/dist.zig makes every archive, the same
+byte for byte from the same files; build.zig runs it.
 
 Notice rule: the library embeds compiled language data packs (lexicons, models, character tables),
 whose third-party licences require carrying their notices with distributed binaries. Every binary
 package therefore carries LICENSE (the project's MIT licence), NOTICE, notices/LICENCES, and every
 notices/<name>.txt named by the packs of the build's languages (`clarus-datac --dump` prints the
-manifest). notices.sh gathers them for win-dist.sh and linux-dist.sh (nvda/build.sh takes them
-from the Windows packages) and refuses to make a package if any required notice is missing.
+manifest). tools/dist gathers them for every package, the NVDA add-on included, and refuses to
+make a package if any required notice is missing.
 
 Nightly release: .github/workflows/nightly.yml runs every night at 02:23 UTC if main has moved
 since the last nightly (the commit the tag `nightly` points at), or when started by hand from the
-Actions tab. It runs, in one job on GitHub's Ubuntu runner with Nix installed:
+Actions tab. Each build runs natively, by Zig alone, on the system it is for, every test held to
+the same recorded hashes (tests/selfhash):
 
-  nix develop -c make WERROR=1 STRICT=1 check
-  nix develop .#windows -c make WERROR=1 STRICT=1 TARGET=mingw32 check-wine     (and mingw64)
-  nix develop .#windows -c make WERROR=1 STRICT=1 NVDA_ADDON_VERSION=<version> check-nvda
-  nix develop .#windows -c make WERROR=1 STRICT=1 check-arm64
-  nix develop .#windows -c make WERROR=1 STRICT=1 check-linux-dist
-  packaging/nightly.sh assets out <version>
+  Linux x86-64 and ARM64, in Debian:
+    zig build test dist -Doptimize=ReleaseSmall -Dwerror -Deci -Dspeechd=/usr
+        -Dtarget=<arch>-linux-gnu.2.28                         (CLARUS_NO_SKIP=1)
+    zig build test -Dsanitize=thread -Dwerror -Dspeechd=/usr   (x86-64 only)
+  Windows x64 (for x64 and x86) and ARM64:
+    zig build test dist -Doptimize=ReleaseSmall -Dwerror -Deci -Dtarget=<arch>-windows-gnu
+    zig build nvda-addon -Dnvda-addon-version=<version>        (x64 only)
+  then:
+    zig run tools/dist/dist.zig -- nightly assets out <version>
 
-and, on main only, a second job with write access moves the tag `nightly` to the commit and
+and, on main only, a last job with write access moves the tag `nightly` to the commit and
 replaces the files of the prerelease `nightly` with the new ones. Any failure stops it, and
-nothing is published. `packaging/nightly.sh version` gives <version>: the library's version and
-the commit's date, 1.0.0.20261212. The files are named without the version
+nothing is published. `zig run tools/dist/dist.zig -- nightly version` gives <version>: the
+library's version and the commit's date, 1.0.0.20261212. The files are named without the version
 (clarus-nightly.nvda-addon, clarus-nightly-windows-x64.zip, ..., SHA256SUMS), so that a link to
 one stays good. Started by hand on a branch other than main, the workflow builds and tests only
 and keeps the files as the run's artifact. GitHub stops the schedules of a public repository after
 60 days without activity; the Actions tab turns them on again.
 
-For Speech Dispatcher setup see docs/speech-dispatcher.md; for the Nix shells see flake.nix.
+For Speech Dispatcher setup see docs/speech-dispatcher.md.

@@ -4,9 +4,14 @@
 #
 # Run it by hand from the Actions tab: on main it publishes, even when nothing changed if `force`
 # is ticked; on another branch it builds and tests only, and the packages are kept as the run's
-# artifact for two weeks. packaging/nightly.sh gives the version and the files' names and writes
-# the release's text. The build has only read access to the repository; only the last job, which
-# runs no code from the repository, can write.
+# artifact for two weeks. `dist nightly` (tools/dist) gives the version and the files' names and
+# writes the release's text. The builds have only read access to the repository; only the last
+# job, which runs no code from the repository, can write.
+#
+# Every build is made and tested natively, by Zig alone, on the system it is for: Linux on x86-64
+# and ARM64 (in Debian, whose packages have Speech Dispatcher's module library), Windows on x64
+# (which runs the 32-bit build too) and ARM64. Each is held to the same recorded hashes
+# (tests/selfhash), so the engine is the same sample for sample everywhere.
 name: nightly
 
 on:
@@ -25,6 +30,9 @@ permissions:
 concurrency:
   group: nightly-${{ github.ref }}
   cancel-in-progress: false
+
+env:
+  ZIG_VERSION: 0.17.1
 
 jobs:
   changed:
@@ -46,44 +54,139 @@ jobs:
             echo build=false >> "$GITHUB_OUTPUT"
           fi
 
-  build:
-    name: Build and test
+  version:
+    name: Version
     needs: changed
     if: needs.changed.outputs.build == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 300
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Free disk space
+      - name: Zig
         run: |
-          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
-          df -h /
-      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
-      - name: Version
-        id: version
-        run: echo "version=$(packaging/nightly.sh version)" >> "$GITHUB_OUTPUT"
-      - name: Linux library, programs and tests
-        run: nix develop -c make -j"$(nproc)" WERROR=1 STRICT=1 check
-      - name: Windows libraries, tested under Wine
+          curl -sSfL "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz" | tar -xJ
+          echo "$PWD/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
+      - id: version
+        run: echo "version=$(zig run tools/dist/dist.zig -- nightly version)" >> "$GITHUB_OUTPUT"
+
+  linux:
+    name: Linux ${{ matrix.arch }}
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-latest
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    container: debian:trixie
+    timeout-minutes: 180
+    steps:
+      - name: Speech Dispatcher's module library, Python and the tools of the checkout
         run: |
-          nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 TARGET=mingw32 check-wine
-          nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 TARGET=mingw64 check-wine
-      - name: NVDA add-on, its driver tested under Wine
+          apt-get update
+          apt-get install -y --no-install-recommends ca-certificates curl xz-utils git \
+              libspeechd-dev libspeechd-module0 python3 pkg-config
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Zig
+        run: |
+          curl -sSfL "https://ziglang.org/download/$ZIG_VERSION/zig-${{ matrix.arch }}-linux-$ZIG_VERSION.tar.xz" | tar -xJ
+          echo "$PWD/zig-${{ matrix.arch }}-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
+      # Every test, none of them allowed to skip, with the ECI layer and the module too. The
+      # package is built for glibc 2.28 and later, and checked and installed by its own tests.
+      - name: Library, programs, package and every test
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 NVDA_ADDON_VERSION="$VERSION" check-nvda
-      - name: ARM64 code, tested under qemu
-        run: nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 check-arm64
-      - name: Linux packages, tested through a standard glibc loader and under qemu
-        run: nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 check-linux-dist
-      - name: Gather the packages
+          CLARUS_NO_SKIP: 1
+        run: >
+          zig build test dist -Doptimize=ReleaseSmall -Dwerror -Deci -Dspeechd=/usr
+          -Dtarget=${{ matrix.arch }}-linux-gnu.2.28
+      - name: Under ThreadSanitizer
+        if: matrix.arch == 'x86_64'
+        run: zig build test -Dsanitize=thread -Dwerror -Dspeechd=/usr
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux-${{ matrix.arch }}
+          path: zig-out/dist/
+          if-no-files-found: error
+
+  windows:
+    name: Windows ${{ matrix.arch }}
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+            zig: x86_64
+            targets: x86_64-windows-gnu x86-windows-gnu
+          - arch: arm64
+            runner: windows-11-arm
+            zig: aarch64
+            targets: aarch64-windows-gnu
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Zig
+        run: |
+          $name = "zig-${{ matrix.zig }}-windows-$env:ZIG_VERSION"
+          Invoke-WebRequest "https://ziglang.org/download/$env:ZIG_VERSION/$name.zip" -OutFile zig.zip
+          Expand-Archive zig.zip -DestinationPath .
+          "$PWD\$name" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+      # Each Windows architecture this machine runs, natively: x64 runs the 32-bit build too. The
+      # Speech Dispatcher and Linux-package tests are Linux's; the rest may not skip. The ECI
+      # library is not made for 32-bit Windows (build.zig says why).
+      - name: Libraries, programs, packages and every test
         env:
-          VERSION: ${{ steps.version.outputs.version }}
-        run: packaging/nightly.sh assets out "$VERSION"
+          CLARUS_NO_SKIP: tests/unit tests/api tests/vectors tests/selfhash tests/cli tests/nvda port/win32
+        run: |
+          foreach ($target in "${{ matrix.targets }}".Split(" ")) {
+            $eci = if ($target.StartsWith("x86-")) { "-Deci=false" } else { "-Deci" }
+            zig build test dist -Doptimize=ReleaseSmall -Dwerror $eci "-Dtarget=$target"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: NVDA add-on
+        if: matrix.arch == 'x64'
+        run: zig build nvda-addon "-Dnvda-addon-version=${{ needs.version.outputs.version }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-${{ matrix.arch }}
+          path: |
+            zig-out/dist/
+            zig-out/nvda/
+          if-no-files-found: error
+
+  gather:
+    name: Gather the packages
+    needs: [version, linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Zig
+        run: |
+          curl -sSfL "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz" | tar -xJ
+          echo "$PWD/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: zig-out
+          merge-multiple: true
+      - name: The release's files and text
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: zig run tools/dist/dist.zig -- nightly assets out "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly
@@ -93,7 +196,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: build
+    needs: [version, gather]
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
@@ -107,7 +210,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-          VERSION: ${{ needs.build.outputs.version }}
+          VERSION: ${{ needs.version.outputs.version }}
         run: |
           set -eu
           if gh api "repos/$GH_REPO/git/ref/tags/nightly" >/dev/null 2>&1; then

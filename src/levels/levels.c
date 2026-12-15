@@ -1,7 +1,7 @@
 /*
  * levels/levels.c -- reading and writing pipeline level files (L2..LE).
  * Contract: levels/levels.h; formats: docs/LEVELS.md.
- * Built into libclarusdev.a for developer tools and tests; never into libeci.
+ * Built into the level library clarusdev (build.zig) for developer tools and tests; never into libeci.
  *
  * Parsing is strictly lossless and non-coercive: malformed, truncated, or unexpected values are
  * rejected cleanly rather than guessed or rounded so round-trip checks stay exact.

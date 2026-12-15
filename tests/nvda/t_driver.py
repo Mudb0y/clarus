@@ -2,10 +2,11 @@
 """t_driver.py BUILD_DIR LAYOUT [ADDON_DIR] -- the NVDA driver (nvda/addon/synthDrivers/clarus)
 run outside NVDA.
 
-The driver is loaded with NVDA's modules replaced by tests/nvda/stub. On Linux its binding is
-pointed at BUILD_DIR/libclarus.so.1; given ADDON_DIR (an unpacked .nvda-addon), the driver is the
-add-on's and finds its own clarus.dll for the architecture of the Python that runs it, which is how
-the add-on is tried under Wine with Windows Python (nvda/check-wine.sh). LAYOUT is tests/nvda/layout.c
+The driver is loaded with NVDA's modules replaced by tests/nvda/stub. Its binding is pointed at
+BUILD_DIR/libclarus.so.1, or BUILD_DIR/clarus.dll on Windows; given ADDON_DIR (an unpacked
+.nvda-addon), the driver is the add-on's and finds its own clarus.dll for the architecture of the
+Python that runs it, which is how the add-on is tried in each Windows Python (tests/nvda/t_driver.zig,
+`zig build test-nvda`). LAYOUT is tests/nvda/layout.c
 compiled for the same machine: the binding's ctypes structures are held to the header's sizes and
 offsets. Then the driver speaks, and what it gives NVDA's player is compared with what the clarus
 program of BUILD_DIR writes for the same text and voice, sample for sample, with every index after

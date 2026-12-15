@@ -390,7 +390,7 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec)
         memcpy(packs[i].stub, &h, sizeof h);
     }
 
-    fp = fopen(out_path, "w");
+    fp = fopen(out_path, "wb");
     if (fp == NULL) {
         fprintf(stderr, "clarus-datac: %s: cannot be written\n", out_path);
         rc = -1;

@@ -6,9 +6,8 @@
  * Three parts. A list of damages, each made to a copy of a sound model and each to be refused
  * for its own reason (where a damage would also change the feature hash, the hash is made right
  * again first, so that it is the damage that is refused and not the hash). Random damage, under
- * which an open that succeeds must be followed by evaluations that end: run under CONFIG=asan,
- * this verifies that no feature vector can make the evaluator read outside the block. And the
- * binding of a model to the feature lists of whoever opens it.
+ * which an open that succeeds must be followed by evaluations that end. And the binding of a
+ * model to the feature lists of whoever opens it.
  */
 #include <stdint.h>
 #include <stdlib.h>

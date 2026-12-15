@@ -1,5 +1,5 @@
 /*
- * base/thread.h: mutexes, condition variables, and threads. CONFIG=tsan adds thread-sanitiser
+ * base/thread.h: mutexes, condition variables, and threads. -Dsanitize=thread adds thread-sanitiser
  * checking over concurrent accesses and locking discipline.
  */
 #define _GNU_SOURCE 1           /* pthread_getattr_np: to read back the stack a thread was given */

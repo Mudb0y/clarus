@@ -2,12 +2,12 @@
  * tests/unit/test.h -- the whole of the unit-test harness.
  *
  * A test is one C file with a main(). It returns clarus_test_end(): 0 when every check held, 1 when
- * one did not, 77 when the test skipped itself. tests/run.sh prints PASS, SKIP or FAIL for each.
+ * one did not, 77 when the test skipped itself. tests/run.zig prints PASS, SKIP or FAIL for each.
  *
  * A test may skip only when the module under test, or one beneath it, is still a stub and
- * answered CLARUS_E_NOSYS (SKIP_IF_NOSYS; tests/run.sh reads the last line printed). A skip of this
- * kind is a promise, not a pass: the module makes the test live by implementing it, and `make
- * check` shows how many promises are outstanding.
+ * answered CLARUS_E_NOSYS (SKIP_IF_NOSYS; tests/run.zig reads the last line printed). A skip of this
+ * kind is a promise, not a pass: the module makes the test live by implementing it, and `zig build
+ * test` shows how many promises are outstanding.
  */
 #ifndef CLARUS_TEST_H
 #define CLARUS_TEST_H

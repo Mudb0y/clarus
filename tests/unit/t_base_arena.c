@@ -1,7 +1,6 @@
 /*
  * base/arena.h: the bump allocator: one arena per engine, reset when the stretch has been spoken;
- * a hard cap returns CLARUS_E_LIMIT beyond it. CONFIG=asan adds what no check here can see: that
- * nothing is leaked by a reset or a destroy, and that no block is touched outside its bounds.
+ * a hard cap returns CLARUS_E_LIMIT beyond it.
  */
 #include "base/arena.h"
 #include "test.h"

@@ -51,6 +51,11 @@
 #include "seam/frame.h"
 #include "utt/utt.h"
 
+#ifdef _WIN32
+#  include <fcntl.h>
+#  include <io.h>
+#endif
+
 static const char *prog = "clarus-stage";
 
 static void die(const char *fmt, ...)
@@ -79,12 +84,25 @@ static void *xrealloc(void *p, size_t n)
         } \
     } while (0)
 
+/* Opens a file or dies. The files written are opened in binary, so that what is written is the
+   same bytes on every system: a Windows C library would otherwise end each line with a carriage
+   return too, and the outputs are held to hashes recorded elsewhere. */
 static FILE *xopen(const char *path, const char *mode)
 {
     FILE *f = fopen(path, mode);
     if (f == NULL)
         die("%s: %s", path, strerror(errno));
     return f;
+}
+
+/* The directory for temporary files: $TMPDIR as POSIX names it, else %TEMP% as Windows does, else
+   /tmp. */
+static const char *temp_dir(void)
+{
+    const char *dir = getenv("TMPDIR");
+    if (dir == NULL || *dir == 0)
+        dir = getenv("TEMP");
+    return dir != NULL && *dir != 0 ? dir : "/tmp";
 }
 
 static char *next_line(FILE *f)
@@ -579,6 +597,31 @@ static void read_units(const char *seg_path, const char *rep_path, const clarus_
 
 /* ---- the run ---------------------------------------------------------------------------------- */
 
+/* What the synthesiser was given in one utterance, kept until the frame file is written at the
+   end of the run: the file gives the run's first settings before everything, and each utterance's
+   line, with its totals, before its calls and rows, so neither can be written as it happens. */
+typedef struct frames_rec {
+    int op;                         /* the call, or CLARUS_OP_FRAME for a row                    */
+    union {
+        clarus_setup setup;         /* a call's settings                                         */
+        struct {
+            uint32_t no;
+            int64_t  offset;
+            int32_t  length;
+            int32_t  v[CLARUS_FRAME_N];
+        } row;
+    } u;
+} frames_rec;
+
+typedef struct frames_utt {
+    uint32_t    utt;
+    int32_t     wave_rate;
+    int64_t     wave_samples;
+    bool        direct;
+    frames_rec *rec;
+    size_t      nrec, cap;
+} frames_utt;
+
 typedef struct run {
     long      frames;               /* frames the engine has made: the next frame's number      */
     long long synth_samples;        /* synthesiser samples over the run (the frame file's offset) */
@@ -588,9 +631,8 @@ typedef struct run {
     int32_t   last_sr;
     bool      have_head;
     clarus_setup head;
-    FILE     *frames_body, *utt_body;
-    char     *frames_buf, *utt_buf;
-    size_t    frames_len, utt_len;
+    frames_utt *futt;               /* the frame file's utterances, the last the one in hand    */
+    size_t    nfutt, cap_futt;
     FILE     *events, *holds, *segrep, *cuts, *segfile, *streams, *feats, *wave;
     const char *wave_path;
     uint32_t  point_no;
@@ -600,6 +642,64 @@ typedef struct run {
 } run;
 
 static run R;
+
+/* A record of the utterance in hand. A call made while no utterance is open is not kept, as the
+   frame writers once refused it for want of a stream. */
+static frames_rec *frames_add(int op)
+{
+    if (!R.open || R.nfutt == 0)
+        return NULL;
+    frames_utt *u = &R.futt[R.nfutt - 1];
+    if (u->nrec == u->cap) {
+        size_t cap = u->cap ? 2 * u->cap : 256;
+        frames_rec *rec = realloc(u->rec, cap * sizeof *rec);
+        if (rec == NULL)
+            die("out of memory");
+        u->rec = rec;
+        u->cap = cap;
+    }
+    frames_rec *r = &u->rec[u->nrec++];
+    r->op = op;
+    return r;
+}
+
+/* Starts the records of utterance `utt`. */
+static void frames_begin(uint32_t utt)
+{
+    if (R.nfutt == R.cap_futt) {
+        size_t cap = R.cap_futt ? 2 * R.cap_futt : 16;
+        frames_utt *futt = realloc(R.futt, cap * sizeof *futt);
+        if (futt == NULL)
+            die("out of memory");
+        R.futt = futt;
+        R.cap_futt = cap;
+    }
+    R.futt[R.nfutt++] = (frames_utt){ .utt = utt };
+}
+
+/* Writes the frame file, head first, and lets the records go. */
+static void frames_write(FILE *f)
+{
+    if (f != NULL)
+        clarus_lv_frames_head(f, R.have_head ? &R.head : NULL);
+    for (size_t i = 0; i < R.nfutt; i++) {
+        frames_utt *u = &R.futt[i];
+        if (f != NULL) {
+            clarus_lv_frames_utterance(f, u->utt, u->wave_rate, u->wave_samples, u->direct);
+            for (size_t k = 0; k < u->nrec; k++) {
+                const frames_rec *r = &u->rec[k];
+                if (r->op == CLARUS_OP_FRAME)
+                    clarus_lv_frames_row(f, r->u.row.no, r->u.row.offset, r->u.row.length, r->u.row.v);
+                else
+                    clarus_lv_frames_call(f, r->op, &r->u.setup);
+            }
+        }
+        free(u->rec);
+    }
+    free(R.futt);
+    R.futt = NULL;
+    R.nfutt = R.cap_futt = 0;
+}
 
 /* The segment's number over the run, which the engine and the file must agree on. */
 static size_t global(const clarus_stretch *s, uint32_t seg)
@@ -702,7 +802,13 @@ static void t_synth(void *ctx, clarus_synth_op op, const clarus_setup *su, const
 {
     (void)ctx; (void)t;
     if (op == CLARUS_OP_FRAME) {
-        clarus_lv_frames_row(R.utt_body, (uint32_t)R.frames, R.synth_samples, (int32_t)delivered, frame);
+        frames_rec *r = frames_add(CLARUS_OP_FRAME);
+        if (r != NULL) {
+            r->u.row.no = (uint32_t)R.frames;
+            r->u.row.offset = R.synth_samples;
+            r->u.row.length = (int32_t)delivered;
+            memcpy(r->u.row.v, frame, sizeof r->u.row.v);
+        }
         R.frames++;
         R.synth_samples += delivered;
         return;
@@ -717,7 +823,9 @@ static void t_synth(void *ctx, clarus_synth_op op, const clarus_setup *su, const
     }
     if (op == CLARUS_OP_VOLUME && R.have_head && R.head.volume == -1)
         R.head.volume = su->volume;
-    clarus_lv_frames_call(R.utt_body, op, su);
+    frames_rec *r = frames_add(op);
+    if (r != NULL)
+        r->u.setup = *su;
 }
 
 static void t_point(void *ctx, const clarus_stretch *s, const clarus_point *p)
@@ -793,9 +901,7 @@ static char *wave_name(uint32_t utt)
 static void begin_utterance(void)
 {
     R.open = true;
-    R.utt_body = open_memstream(&R.utt_buf, &R.utt_len);
-    if (R.utt_body == NULL)
-        die("open_memstream: %s", strerror(errno));
+    frames_begin(R.utt);
     R.out_n = 0;
     R.last_cut = -1;
     if (R.wave_path != NULL) {
@@ -817,11 +923,11 @@ static int sink(void *ctx, const clarus_core_event *ev)
         int32_t rate = out_rate > 11025 ? (int32_t)out_rate : R.last_sr != 0 ? R.last_sr : 11025;
         if (R.events != NULL)
             clarus_lv_event_end(R.events, R.out_n, R.utt, rate);
-        fclose(R.utt_body);
-        clarus_lv_frames_utterance(R.frames_body, R.utt, rate, R.out_n, out_rate <= 11025);
-        fwrite(R.utt_buf, 1, R.utt_len, R.frames_body);
-        free(R.utt_buf);
-        R.utt_buf = NULL;
+        frames_utt *u = &R.futt[R.nfutt - 1];
+        u->utt = R.utt;
+        u->wave_rate = rate;
+        u->wave_samples = R.out_n;
+        u->direct = out_rate <= 11025;
         R.open = false;
         if (R.wave != NULL) {
             rewind(R.wave);
@@ -1346,10 +1452,12 @@ static void dict_step(free_state *fs, bool load, const char *volume, const uint8
     if (load) {
         if (fs->pending != 0 && fs->p[0] == 0)      /* refused once input has been added */
             die("eciLoadDict: refused with text or a mark added (answer %d)", CLARUS_DICT_ACCESS);
-        char tmp[] = "/tmp/clarus-stage-dict-XXXXXX";
+        char tmp[4096];
         const char *path = (const char *)a;
         int fd = -1;
         if (!path_given) {
+            if (snprintf(tmp, sizeof tmp, "%s/clarus-stage-dict-XXXXXX", temp_dir()) >= (int)sizeof tmp)
+                die("the directory for temporary files has too long a name");
             fd = mkstemp(tmp);
             FILE *f = fd >= 0 ? fdopen(fd, "wb") : NULL;
             if (f == NULL || fwrite(a, 1, an, f) != an || fclose(f) != 0)
@@ -1874,7 +1982,8 @@ int main(int argc, char **argv)
     }
 
     clarus_arena *a;
-    if (clarus_arena_create(&a, (size_t)1 << 20, (size_t)1 << 32) != 0)
+    /* At most 4 GiB, or 1 GiB where a size_t has 32 bits (a shift by 32 would be undefined). */
+    if (clarus_arena_create(&a, (size_t)1 << 20, (size_t)1 << (sizeof(size_t) > 4 ? 32 : 30)) != 0)
         die("no arena");
     clarus_langdata L;
     memset(&L, 0, sizeof L);
@@ -1941,16 +2050,17 @@ int main(int argc, char **argv)
     if (o_feat != NULL)
         tap.features = t_features;
 
-    R.frames_body = open_memstream(&R.frames_buf, &R.frames_len);
-    if (R.frames_body == NULL)
-        die("open_memstream: %s", strerror(errno));
-    R.events = o_ev != NULL ? xopen(o_ev, "w") : NULL;
-    R.holds = o_hold != NULL ? xopen(o_hold, "w") : NULL;
-    R.segrep = o_seg != NULL ? xopen(o_seg, "w") : NULL;
-    R.cuts = o_cut != NULL ? xopen(o_cut, "w") : NULL;
-    R.segfile = o_l3 != NULL ? xopen(o_l3, "w") : NULL;
-    R.streams = o_l5 != NULL ? xopen(o_l5, "w") : NULL;
-    R.feats = o_feat == NULL ? NULL : strcmp(o_feat, "-") == 0 ? stdout : xopen(o_feat, "w");
+    R.events = o_ev != NULL ? xopen(o_ev, "wb") : NULL;
+    R.holds = o_hold != NULL ? xopen(o_hold, "wb") : NULL;
+    R.segrep = o_seg != NULL ? xopen(o_seg, "wb") : NULL;
+    R.cuts = o_cut != NULL ? xopen(o_cut, "wb") : NULL;
+    R.segfile = o_l3 != NULL ? xopen(o_l3, "wb") : NULL;
+    R.streams = o_l5 != NULL ? xopen(o_l5, "wb") : NULL;
+    R.feats = o_feat == NULL ? NULL : strcmp(o_feat, "-") == 0 ? stdout : xopen(o_feat, "wb");
+#ifdef _WIN32
+    if (R.feats == stdout)
+        _setmode(_fileno(stdout), _O_BINARY); /* as the files are written: byte for byte */
+#endif
     R.wave_path = o_wave;
     if (R.segfile != NULL)
         clarus_lv_segments_header(R.segfile);
@@ -1990,14 +2100,13 @@ int main(int argc, char **argv)
     }
     clarus_core_destroy(e);
 
-    fclose(R.frames_body);
     if (o_frm != NULL) {
-        FILE *f = xopen(o_frm, "w");
-        clarus_lv_frames_head(f, R.have_head ? &R.head : NULL);
-        fwrite(R.frames_buf, 1, R.frames_len, f);
+        FILE *f = xopen(o_frm, "wb");
+        frames_write(f);
         fclose(f);
+    } else {
+        frames_write(NULL);
     }
-    free(R.frames_buf);
     free(text);
     if (R.events != NULL) fclose(R.events);
     if (R.holds != NULL) fclose(R.holds);

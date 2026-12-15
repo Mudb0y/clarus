@@ -5,7 +5,7 @@
  * The lists are the contract between three parties, and so they live in a file of their own that
  * depends on nothing but base/base.h and pack/clm.h and is compiled twice:
  *   - into the engine, where model/feat.c computes each feature in the order listed here;
- *   - into the host tool clarus-datac (the Makefile's DATAC_SRCS), which compiles a model's text
+ *   - into the host tool clarus-datac (build.zig's Host.create), which compiles a model's text
  *     form: a model NAMES the features it reads, and the compiler binds each name to its position
  *     in the list of the same build and refuses a name the list does not have;
  *   - into tools/dev/clarus-feat, whose header row is these names.

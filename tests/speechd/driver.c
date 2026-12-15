@@ -1,7 +1,7 @@
 /*
- * driver.c -- plays Speech Dispatcher's side of the output-module protocol against build/sd_clarus, with no
+ * driver.c -- plays Speech Dispatcher's side of the output-module protocol against sd_clarus, with no
  * server and no sound device, and holds what the module says against what the clarus command says for
- * the same text and settings. Run by t_module.sh as
+ * the same text and settings. Run by t_module.zig (and packaging/t_linux_module.zig) as
  *     driver MODULE CLARUS WORKDIR
  * The protocol is the one in Speech Dispatcher's published documentation ("Communication Protocol
  * for Output Modules"): commands on the module's standard input, replies and events on its standard
@@ -30,8 +30,8 @@ static const char *g_name = "";
 #define CHECK(c, ...) do { if (!(c)) { FAIL(__VA_ARGS__); return; } } while (0)
 
 /* The test's clock, in milliseconds. CLARUS_TEST_TIME_SCALE=N (default 1) runs it N times slower, so
- * that every time limit of the test is N times as long, for a module much slower than a native one
- * (packaging/t_linux_module.sh, an ARM64 module under qemu); the times it reports are on this clock. */
+ * that every time limit of the test is N times as long, for a module much slower than a native one;
+ * the times it reports are on this clock. */
 static int64_t now_ms(void)
 {
     static int64_t scale;

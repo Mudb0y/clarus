@@ -1,7 +1,8 @@
 /*
  * base/base.h: error codes, exact/wrapping arithmetic helpers, and ASCII character predicates.
- * Under CONFIG=asan this also verifies that the wrapping helpers wrap without triggering
- * signed-overflow sanitiser faults.
+ * Under UndefinedBehaviorSanitizer (Zig's Debug and ReleaseSafe builds, or -Dsanitize=undefined)
+ * this also verifies that the wrapping helpers wrap without triggering signed-overflow sanitiser
+ * faults.
  */
 #include <limits.h>
 
