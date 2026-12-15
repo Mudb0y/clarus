@@ -62,7 +62,7 @@ static void refuse(const char *text)
     clarus_lv_evfile *ef = NULL;
     clarus_lv_evline ln;
     FILE *f = spit(text);
-    CHECK_EQ(clarus_lv_events_open(f, &ef), CLARUS_OK);
+    CHECK_EQ(clarus_lv_events_open(f, &ef), CLARUS_E_OK);
     int rc = clarus_lv_events_next(ef, &ln);
     if (rc != CLARUS_E_DATA)
         fprintf(stderr, "refuse: `%s` was answered %d\n", text, rc);
@@ -112,7 +112,7 @@ int main(void)
     if (o == NULL)
         return clarus_test_end();
     for (size_t i = 0; i < CLARUS_COUNT(w); i++)
-        CHECK_EQ(clarus_lv_event_line(o, &w[i]), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event_line(o, &w[i]), CLARUS_E_OK);
     {
         clarus_lv_evline bad = w[0];
         bad.kind = 0;
@@ -135,7 +135,7 @@ int main(void)
         clarus_lv_evline r;
         FILE *f = spit(golden);
         o = tmpfile();
-        CHECK_EQ(clarus_lv_events_open(f, &ef), CLARUS_OK);
+        CHECK_EQ(clarus_lv_events_open(f, &ef), CLARUS_E_OK);
         for (size_t i = 0; i < CLARUS_COUNT(w); i++) {
             CHECK_EQ(clarus_lv_events_next(ef, &r), 1);
             CHECK_EQ(r.samples, w[i].samples);
@@ -147,7 +147,7 @@ int main(void)
             CHECK_EQ(r.ntext, w[i].ntext);
             if (r.ntext == w[i].ntext && r.ntext != 0)
                 CHECK(memcmp(r.text, w[i].text, r.ntext) == 0);
-            CHECK_EQ(clarus_lv_event_line(o, &r), CLARUS_OK);
+            CHECK_EQ(clarus_lv_event_line(o, &r), CLARUS_E_OK);
         }
         CHECK_EQ(clarus_lv_events_next(ef, &r), 0);
         CHECK_EQ(clarus_lv_events_next(ef, &r), 0);
@@ -163,17 +163,17 @@ int main(void)
     {
         uint8_t rec[24];
         int16_t pcm[4] = { 1, -2, 3, -4 };
-        clarus_event ev;
+        clarus_core_event ev;
         o = tmpfile();
         memset(&ev, 0, sizeof ev);
         ev.kind = CLARUS_EV_INDEX;
         ev.value = 42;
-        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0x00010000u, false), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0x00010000u, false), CLARUS_E_OK);
         ev.kind = CLARUS_EV_SAMPLES;
         ev.pcm = pcm;
         ev.n = 4;
-        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0x00010000u, false), CLARUS_OK);      /* nothing: not asked for */
-        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0x00010000u, true), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0x00010000u, false), CLARUS_E_OK);      /* nothing: not asked for */
+        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0x00010000u, true), CLARUS_E_OK);
         /* phoneme record payload: name, 32-bit big-endian language at 10, mouth at 14 */
         memset(rec, 0, sizeof rec);
         rec[0] = 'a';
@@ -184,30 +184,30 @@ int main(void)
         ev.kind = CLARUS_EV_PHONEME;
         ev.data = rec;
         ev.n = sizeof rec;
-        CHECK_EQ(clarus_lv_event(o, 4, &ev, 0x00010000u, false), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event(o, 4, &ev, 0x00010000u, false), CLARUS_E_OK);
         memset(rec + 10, 0, 4);                     /* a record with no language word of its own */
         memcpy(rec, "abcd", 4);                     /* a name of four characters has no zero after it */
-        CHECK_EQ(clarus_lv_event(o, 4, &ev, 0x00010001u, false), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event(o, 4, &ev, 0x00010001u, false), CLARUS_E_OK);
         ev.n = 22;                                  /* less than the record */
         CHECK_EQ(clarus_lv_event(o, 4, &ev, 0, false), CLARUS_E_ARG);
         ev.kind = CLARUS_EV_STRING;
         ev.data = (const uint8_t *)"first";
         ev.n = 5;
-        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, false), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, false), CLARUS_E_OK);
         ev.kind = CLARUS_EV_AUDIO;
-        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, false), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, false), CLARUS_E_OK);
         ev.kind = CLARUS_EV_REPORT;
         ev.data = (const uint8_t *)"`[.1hY].";
         ev.n = 8;
-        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0, false), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event(o, 0, &ev, 0, false), CLARUS_E_OK);
         ev.kind = CLARUS_EV_CUT;
-        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, true), CLARUS_OK);                 /* no message, no line */
+        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, true), CLARUS_E_OK);                 /* no message, no line */
         ev.kind = CLARUS_EV_DONE;
-        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, true), CLARUS_OK);
-        ev.kind = (clarus_ev_kind)99;
+        CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, true), CLARUS_E_OK);
+        ev.kind = (clarus_core_ev_kind)99;
         CHECK_EQ(clarus_lv_event(o, 9, &ev, 0, true), CLARUS_E_ARG);
         CHECK_EQ(clarus_lv_event(NULL, 9, &ev, 0, true), CLARUS_E_ARG);
-        CHECK_EQ(clarus_lv_event_end(o, 4, 3, 22050), CLARUS_OK);
+        CHECK_EQ(clarus_lv_event_end(o, 4, 3, 22050), CLARUS_E_OK);
         char *got = slurp(o);
         fclose(o);
         CHECK_STR(got,

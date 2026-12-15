@@ -23,21 +23,57 @@ static const clarus_lang *find_lang(uint32_t language)
     return clarus_lang_find(language);         /* dialect byte identifies the language */
 }
 
-static int open_data(const clarus_lang *lang, const clarus_engine_cfg *cfg, clarus_langdata *L)
+/* Embedded language packs are immutable .rodata bound against the compile-time feature schema, so
+   their opened clarus_langdata view is memoised per registered language on first successful open
+   (same release/acquire protocol as src/eci/param.c:langinfo_memo). External pack_override buffers
+   bypass this cache and are always validated fresh. */
+enum { LANGDATA_MEMO = 32 };
+static struct { atomic_int state; clarus_langdata data; } langdata_memo[LANGDATA_MEMO];
+
+static int langdata_slot(const clarus_lang *lang)
+{
+    for (int i = 0; i < LANGDATA_MEMO; i++)
+        if (clarus_lang_at(i) == lang)
+            return i;
+    return -1;
+}
+
+static int open_data(const clarus_lang *lang, const clarus_core_cfg *cfg, clarus_langdata *L)
 {
     const void *bytes = NULL;
     size_t n = 0;
+    bool embedded = false;
+    int slot = -1;
+
     if (cfg != NULL && cfg->pack_override != NULL) {
         bytes = cfg->pack_override;
         n = cfg->pack_override_size;
     } else if (lang != NULL) {
         bytes = lang->pack;
         n = *lang->pack_size;
+        embedded = true;
     }
     memset(L, 0, sizeof *L);
     if (bytes == NULL)
         return 0;
-    return clarus_langdata_open(L, bytes, n, clarus_feat_schema_at, NULL);
+    if (embedded) {
+        slot = langdata_slot(lang);
+        if (slot >= 0 && atomic_load_explicit(&langdata_memo[slot].state, memory_order_acquire) == 2) {
+            *L = langdata_memo[slot].data;
+            return 0;
+        }
+    }
+    int rc = clarus_langdata_open(L, bytes, n, clarus_feat_schema_at, NULL);
+    if (rc == 0 && slot >= 0) {
+        int expected = 0;
+
+        if (atomic_compare_exchange_strong_explicit(&langdata_memo[slot].state, &expected, 1,
+                                                    memory_order_acq_rel, memory_order_relaxed)) {
+            langdata_memo[slot].data = *L;
+            atomic_store_explicit(&langdata_memo[slot].state, 2, memory_order_release);
+        }
+    }
+    return rc;
 }
 
 /* Every module on the path that a force does not replace, asked in the order of the path. */
@@ -87,7 +123,7 @@ static int open_reader(const clarus_lang *lang, const clarus_langdata *L, const 
     return rc;
 }
 
-int clarus_engine_probe(uint32_t language)
+int clarus_core_probe(uint32_t language)
 {
     const clarus_lang *lang = find_lang(language);
     if (lang == NULL)
@@ -97,7 +133,7 @@ int clarus_engine_probe(uint32_t language)
     if (rc == 0)
         rc = ready(lang, &L, NULL);
     /* The language's own reader has a say too (its ready hook, text/front.h): it is opened as
-       lang_open opens it, and closed again, so that the probe and clarus_engine_create agree. */
+       lang_open opens it, and closed again, so that the probe and clarus_core_create agree. */
     if (rc == 0) {
         clarus_lang_env env;
         clarus_lang_state *st = NULL;
@@ -118,18 +154,21 @@ static bool env_cancelled(void *ctx) { return clarus_eng_cancelled(ctx); }
    goes out to it and the translation comes back in (engine/engine.h, ENCODINGS). */
 static int env_dict(void *ctx, int volume, const uint8_t *key, size_t n, clarus_buf *out)
 {
-    clarus_engine *e = ctx;
+    clarus_core *e = ctx;
     for (int i = 0; i < CLARUS_ENG_LANGS_MAX; i++) {
         if (e->dict[i] == NULL || e->dict_lang[i] != (e->language & ~0xFF00u))
             continue;
         unsigned volumes = e->L.inv.facts != NULL ? e->L.inv.facts->dict_volumes : 0xFu;
         clarus_buf k = CLARUS_BUF_INIT, t = CLARUS_BUF_INIT;
-        int rc = clarus_recode_out(&e->L, key, n, &k);
+        /* A set that holds UTF-8 (one made through include/clarus.h, or any set of a UTF-8
+           language) is spoken to in UTF-8; any other in the language's public encoding. */
+        bool utf8 = clarus_dictset_encoding(e->dict[i]) == CLARUS_ENC_UTF8_MAPPED;
+        int rc = utf8 ? clarus_recode_out_utf8(&e->L, key, n, &k) : clarus_recode_out(&e->L, key, n, &k);
         if (rc >= 0) {
-            int got = clarus_dict_get(e->dict[i], volume, volumes, k.p, k.len, &t);
+            int got = clarus_dictset_get(e->dict[i], volume, volumes, k.p, k.len, &t);
             rc = got == CLARUS_DICT_OK ? 1 : got == CLARUS_DICT_NOMEM ? CLARUS_E_NOMEM : 0;
         }
-        if (rc > 0 && clarus_recode_in(&e->L, t.p, t.len, false, out) < 0)
+        if (rc > 0 && clarus_recode_in(&e->L, t.p, t.len, utf8, out) < 0)
             rc = CLARUS_E_NOMEM;
         clarus_buf_free(&k);
         clarus_buf_free(&t);
@@ -138,14 +177,14 @@ static int env_dict(void *ctx, int volume, const uint8_t *key, size_t n, clarus_
     return 0;
 }
 
-static void lang_close(clarus_engine *e)
+static void lang_close(clarus_core *e)
 {
     if (e->lang != NULL && e->lst != NULL && e->lang->ops->close != NULL)
         e->lang->ops->close(e->lst);
     e->lst = NULL;
 }
 
-static int lang_open(clarus_engine *e, uint32_t language)
+static int lang_open(clarus_core *e, uint32_t language)
 {
     const clarus_lang *lang = find_lang(language);
     clarus_langdata L;
@@ -183,7 +222,7 @@ static int lang_open(clarus_engine *e, uint32_t language)
     return 0;
 }
 
-static void fresh_settings(clarus_engine *e)
+static void fresh_settings(clarus_core *e)
 {
     e->ts.text_mode = CLARUS_DEF_TEXT_MODE;
     e->ts.number_mode = CLARUS_DEF_NUMBER_MODE;
@@ -192,6 +231,7 @@ static void fresh_settings(clarus_engine *e)
     e->ts.builtin_dict = CLARUS_DEF_BUILTIN_DICT;
     e->ts.pause_mode = CLARUS_DEF_PAUSE_MODE;
     e->ts.romaniser = CLARUS_DEF_ROMANISER;
+    e->ts.clarity = CLARUS_DEF_CLARITY;
     e->want_phonemes = CLARUS_DEF_WANT_PHONEMES;
     e->out_rate = CLARUS_DEF_RATE_HZ;
     e->wideband = false;
@@ -201,7 +241,7 @@ static void fresh_settings(clarus_engine *e)
     e->carry_lang = 0;
 }
 
-static void fini(clarus_engine *e)
+static void fini(clarus_core *e)
 {
     lang_close(e);
     clarus_input_destroy(e->in);
@@ -212,7 +252,7 @@ static void fini(clarus_engine *e)
     e->arena = NULL;
 }
 
-static int init(clarus_engine *e, const clarus_engine_cfg *cfg, uint32_t language)
+static int init(clarus_core *e, const clarus_core_cfg *cfg, uint32_t language)
 {
     memset(e, 0, sizeof *e);
     e->cfg = *cfg;
@@ -245,14 +285,14 @@ static int init(clarus_engine *e, const clarus_engine_cfg *cfg, uint32_t languag
     return rc;
 }
 
-int clarus_engine_create(const clarus_engine_cfg *cfg, clarus_engine **out)
+int clarus_core_create(const clarus_core_cfg *cfg, clarus_core **out)
 {
     if (out == NULL)
         return CLARUS_E_ARG;
     *out = NULL;
     if (cfg == NULL || cfg->sink == NULL)
         return CLARUS_E_ARG;
-    clarus_engine *e = calloc(1, sizeof *e);
+    clarus_core *e = calloc(1, sizeof *e);
     if (e == NULL)
         return CLARUS_E_NOMEM;
     int rc = init(e, cfg, cfg->language);
@@ -264,7 +304,7 @@ int clarus_engine_create(const clarus_engine_cfg *cfg, clarus_engine **out)
     return 0;
 }
 
-void clarus_engine_destroy(clarus_engine *e)
+void clarus_core_destroy(clarus_core *e)
 {
     if (e == NULL)
         return;
@@ -276,12 +316,12 @@ void clarus_engine_destroy(clarus_engine *e)
 
 /* ---- the sink and stopping ------------------------------------------------------------------- */
 
-bool clarus_eng_cancelled(clarus_engine *e)
+bool clarus_eng_cancelled(clarus_core *e)
 {
     return e->stopped || atomic_load_explicit(&e->cancel, memory_order_relaxed) != 0;
 }
 
-int clarus_eng_emit(clarus_engine *e, const clarus_event *ev)
+int clarus_eng_emit(clarus_core *e, const clarus_core_event *ev)
 {
     if (e->stopped)
         return CLARUS_E_CANCELLED;
@@ -292,13 +332,13 @@ int clarus_eng_emit(clarus_engine *e, const clarus_event *ev)
     return 0;
 }
 
-void clarus_engine_cancel(clarus_engine *e)
+void clarus_core_cancel(clarus_core *e)
 {
     if (e != NULL)
         atomic_store(&e->cancel, 1);
 }
 
-void clarus_engine_forget(clarus_engine *e)
+void clarus_core_forget(clarus_core *e)
 {
     if (e == NULL)
         return;
@@ -319,11 +359,11 @@ void clarus_engine_forget(clarus_engine *e)
     atomic_store(&e->cancel, 0);
 }
 
-int clarus_engine_renew(clarus_engine *e, uint32_t language)
+int clarus_core_renew(clarus_core *e, uint32_t language)
 {
     if (e == NULL)
         return CLARUS_E_ARG;
-    clarus_engine *t = calloc(1, sizeof *t);
+    clarus_core *t = calloc(1, sizeof *t);
     if (t == NULL)
         return CLARUS_E_NOMEM;
     int rc = init(t, &e->cfg, language);    /* the engine is unchanged if this fails */
@@ -337,7 +377,7 @@ int clarus_engine_renew(clarus_engine *e, uint32_t language)
     uint32_t dict_lang[CLARUS_ENG_LANGS_MAX];
     memcpy(dict, e->dict, sizeof dict);
     memcpy(dict_lang, e->dict_lang, sizeof dict_lang);
-    clarus_engine_cfg cfg = e->cfg;
+    clarus_core_cfg cfg = e->cfg;
     fini(e);
     rc = init(e, &cfg, language);
     memcpy(e->dict, dict, sizeof dict);
@@ -345,16 +385,16 @@ int clarus_engine_renew(clarus_engine *e, uint32_t language)
     return rc;
 }
 
-uint32_t clarus_engine_language(const clarus_engine *e) { return e != NULL ? e->language : 0; }
+uint32_t clarus_core_language(const clarus_core *e) { return e != NULL ? e->language : 0; }
 
-int clarus_engine_carry(const clarus_engine *e) { return e != NULL ? e->carry : 0; }
+int clarus_core_carry(const clarus_core *e) { return e != NULL ? e->carry : 0; }
 
-bool clarus_engine_holding(const clarus_engine *e)
+bool clarus_core_holding(const clarus_core *e)
 {
     return e != NULL && e->in != NULL && !clarus_input_empty(e->in);
 }
 
-int clarus_engine_set_dict(clarus_engine *e, uint32_t language, struct clarus_dictset *set)
+int clarus_core_set_dict(clarus_core *e, uint32_t language, struct clarus_dictset *set)
 {
     if (e == NULL)
         return CLARUS_E_ARG;
@@ -390,11 +430,11 @@ static bool is_voice(int kind)
 
 /* Language change: unknown or unready languages leave current language unchanged. The
    synthesiser instance is recreated at the next open (docs/DESIGN.md). */
-static int change_language(clarus_engine *e, uint32_t language)
+static int change_language(clarus_core *e, uint32_t language)
 {
     if (language == e->language)
         return 0;
-    if (!e->plan_forced && clarus_engine_probe(language) != 0)
+    if (!e->plan_forced && clarus_core_probe(language) != 0)
         return CLARUS_E_ARG;
     int rc = lang_open(e, language);
     if (rc != 0)
@@ -405,7 +445,7 @@ static int change_language(clarus_engine *e, uint32_t language)
     return 0;
 }
 
-int clarus_eng_setting(clarus_engine *e, const clarus_ctl *c)
+int clarus_eng_setting(clarus_core *e, const clarus_ctl *c)
 {
     int rc;
     switch (c->kind) {
@@ -431,6 +471,7 @@ int clarus_eng_setting(clarus_engine *e, const clarus_ctl *c)
     case CLARUS_C_BUILTIN_DICT: e->ts.builtin_dict = (uint8_t)c->value; return 0;
     case CLARUS_C_PAUSE_MODE:   e->ts.pause_mode = (uint8_t)c->value; return 0;
     case CLARUS_C_ROMANISER:    e->ts.romaniser = (uint8_t)c->value; return 0;
+    case CLARUS_C_CLARITY:      e->ts.clarity = (uint8_t)c->value; return 0;
     default:
         if (is_voice(c->kind) && e->use_vstate) {
             rc = clarus_vstate_apply(&e->L, &e->voice, c);
@@ -442,17 +483,17 @@ int clarus_eng_setting(clarus_engine *e, const clarus_ctl *c)
 
 /* ---- input ----------------------------------------------------------------------------------- */
 
-int clarus_engine_begin(clarus_engine *e, clarus_out_kind kind)
+int clarus_core_begin(clarus_core *e, clarus_out_kind kind)
 {
     if (e == NULL || (kind != CLARUS_OUT_SPEECH && kind != CLARUS_OUT_PHONEMES))
         return CLARUS_E_ARG;
-    if (clarus_engine_holding(e) || e->spoke)
+    if (clarus_core_holding(e) || e->spoke)
         return CLARUS_E_STATE;
     e->out_kind = kind;
     return 0;
 }
 
-static int place_ctl_mark(clarus_engine *e, const clarus_ctl *c)
+static int place_ctl_mark(clarus_core *e, const clarus_ctl *c)
 {
     if (c->kind == CLARUS_C_MARK_INDEX)
         return clarus_eng_place(e, CLARUS_EV_INDEX, false, c->value, NULL, 0);
@@ -463,8 +504,8 @@ static int place_ctl_mark(clarus_engine *e, const clarus_ctl *c)
 static bool fatal(int rc) { return rc == CLARUS_E_CANCELLED || rc == CLARUS_E_NOMEM; }
 
 /* A unit is abandoned with `rc`: the utterance remembers the first such error, which is what
-   clarus_engine_commit answers if no unit of the utterance delivered anything. */
-static void note_abandoned(clarus_engine *e, int rc)
+   clarus_core_commit answers if no unit of the utterance delivered anything. */
+static void note_abandoned(clarus_core *e, int rc)
 {
     if (e->gave_up == 0)
         e->gave_up = rc;
@@ -499,7 +540,7 @@ static bool blank(const clarus_unit_in *ui, size_t j)
     return true;
 }
 
-static int lead_marks(clarus_engine *e, const clarus_unit_in *ui)
+static int lead_marks(clarus_core *e, const clarus_unit_in *ui)
 {
     if (!e->took || e->out_kind != CLARUS_OUT_SPEECH)
         return 0;
@@ -528,7 +569,7 @@ static int lead_marks(clarus_engine *e, const clarus_unit_in *ui)
 
 /* Consume and speak all complete units (or all remaining text when `complete` is true);
    abandoned units skip ahead to the next unit. */
-static int take_up(clarus_engine *e, bool complete)
+static int take_up(clarus_core *e, bool complete)
 {
     if (e->in == NULL)
         return 0;
@@ -596,13 +637,13 @@ static int take_up(clarus_engine *e, bool complete)
     }
 }
 
-int clarus_engine_put_ctl(clarus_engine *e, const clarus_ctl *c)
+int clarus_core_put_ctl(clarus_core *e, const clarus_ctl *c)
 {
     if (e == NULL || c == NULL || c->kind >= CLARUS_C_KIND_N)
         return CLARUS_E_ARG;
     if (clarus_eng_cancelled(e))
         return CLARUS_E_CANCELLED;
-    if (c->kind == CLARUS_C_LANGUAGE && !e->plan_forced && clarus_engine_probe((uint32_t)c->value) != 0)
+    if (c->kind == CLARUS_C_LANGUAGE && !e->plan_forced && clarus_core_probe((uint32_t)c->value) != 0)
         return CLARUS_E_ARG;
     if (e->in == NULL) {                    /* stage B is forced: a setting acts at once */
         if (clarus_ctl_is_mark(c->kind))
@@ -613,7 +654,7 @@ int clarus_engine_put_ctl(clarus_engine *e, const clarus_ctl *c)
     return rc != 0 ? rc : take_up(e, false);
 }
 
-int clarus_engine_put_text(clarus_engine *e, const uint8_t *bytes, size_t n, unsigned flags)
+int clarus_core_put_text(clarus_core *e, const uint8_t *bytes, size_t n, unsigned flags)
 {
     if (e == NULL || (bytes == NULL && n != 0))
         return CLARUS_E_ARG;
@@ -630,7 +671,9 @@ int clarus_engine_put_text(clarus_engine *e, const uint8_t *bytes, size_t n, uns
             return rc;
         size_t used = 0;
         int mode = clarus_input_text_mode(e->in, e->ts.text_mode);
-        rc = clarus_input_text(e->in, &e->L, (e->language >> 8) & 0xFFu, e->text.p, e->text.len, flags, mode, &used);
+        unsigned cs = (flags & CLARUS_TX_UNICODE) != 0 && e->L.inv.facts != NULL && e->L.inv.facts->encoding == CLARUS_ENC_CONVERTER
+                    ? (unsigned)CLARUS_CS_UTF8 : (e->language >> 8) & 0xFFu;
+        rc = clarus_input_text(e->in, &e->L, cs, e->text.p, e->text.len, flags, mode, &used);
         if (rc != 0)
             return rc;
         if (used >= e->text.len)
@@ -640,7 +683,7 @@ int clarus_engine_put_text(clarus_engine *e, const uint8_t *bytes, size_t n, uns
         const clarus_item *it = clarus_input_items(e->in, &nitem, &tx, &fb);
         if (nitem != 0 && it[nitem - 1].is_ctl && it[nitem - 1].ctl.kind == CLARUS_C_LANGUAGE) {
             uint32_t to = (uint32_t)it[nitem - 1].ctl.value;
-            if (clarus_engine_probe(to) != 0) {
+            if (clarus_core_probe(to) != 0) {
                 clarus_input_drop_language(e->in);
             } else {
                 if (fatal(rc = take_up(e, false)))
@@ -658,7 +701,7 @@ int clarus_engine_put_text(clarus_engine *e, const uint8_t *bytes, size_t n, uns
 }
 
 /* The marks of a forced utterance that stand after everything it requested. */
-static int forced_tail_marks(clarus_engine *e)
+static int forced_tail_marks(clarus_core *e)
 {
     if (e->force == NULL || e->force->marks == NULL)
         return 0;
@@ -669,7 +712,7 @@ static int forced_tail_marks(clarus_engine *e)
     return rc < 0 ? rc : 0;
 }
 
-int clarus_engine_commit(clarus_engine *e, unsigned flags)
+int clarus_core_commit(clarus_core *e, unsigned flags)
 {
     (void)flags;                            /* CLARUS_CM_MORE reserved */
     if (e == NULL)

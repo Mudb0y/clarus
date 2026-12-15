@@ -37,7 +37,8 @@
 
 #include "base/base.h"
 
-#define CLARUS_CLM_FORMAT 1u
+#define CLARUS_CLM_FORMAT_V1 1u
+#define CLARUS_CLM_FORMAT    2u
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {

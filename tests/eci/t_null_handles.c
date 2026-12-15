@@ -2,6 +2,7 @@
  * Null-handle safety checks across every public API entry point: verifies expected error codes
  * and ensures no call faults on NULL_ECI_HAND. Black-box test using eci.h only.
  */
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -10,10 +11,10 @@
 static int failures;
 
 #define EXPECT_INT(call, want) do { \
-        long long g = (long long)(call); \
-        if (g != (long long)(want)) { \
+        long long g = (long long)(intptr_t)(call); \
+        if (g != (long long)(intptr_t)(want)) { \
             failures++; \
-            fprintf(stderr, "%s returned %lld, expected %lld\n", #call, g, (long long)(want)); \
+            fprintf(stderr, "%s returned %lld, expected %lld\n", #call, g, (long long)(intptr_t)(want)); \
         } \
     } while (0)
 

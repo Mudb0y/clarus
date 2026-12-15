@@ -54,13 +54,19 @@ enum en_conv {
     EN_CV_VRV       = 1u << 17,     /* in a word of the letter-to-sound rules, a vowel letter alone
                                        before r and a vowel letter: stressed, its vowel before r
                                        (a e: e, i: i, o: c, u: u); unstressed, x                  */
-    EN_CV_ALL       = (1u << 18) - 1
+    EN_CV_US_GLOTTAL = 1u << 18,    /* US English syllabic /n/ glottalization (?N / dN)           */
+    EN_CV_US_FLAP   = 1u << 19,     /* US English word-internal intervocalic t/d flapping (F)     */
+    EN_CV_US_DARK_L = 1u << 20,     /* US English final unstressed x l after a stop (or the flap),
+                                       a fricative or an affricate, with nothing after the l but a
+                                       final z or d, is the syllabic lateral L (simple, little,
+                                       tables, level, special)                                    */
+    EN_CV_ALL       = (1u << 21) - 1
 };
 
 /* Adjustment flags disabled for British English (post-vocalic r rules and dialect overrides).
    en_word_pron applies EN_CV_GB_OFF for EN_GB unless EN_CV_GB_RAW is set in `off`. */
 #define EN_CV_GB_RAW (1u << 30)
-#define EN_CV_GB_OFF (EN_CV_ER_E | EN_CV_IR_I | EN_CV_R_V | EN_CV_VR | EN_CV_X_CLOSED | EN_CV_LR_CODA | EN_CV_X_SPELLED)
+#define EN_CV_GB_OFF (EN_CV_ER_E | EN_CV_IR_I | EN_CV_R_V | EN_CV_VR | EN_CV_X_CLOSED | EN_CV_LR_CODA | EN_CV_X_SPELLED | EN_CV_AO_SPELLED)
 
 /* How a word is to be made (the driver's modes; the hook uses 0). */
 enum {

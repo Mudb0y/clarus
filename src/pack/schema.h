@@ -266,16 +266,40 @@ typedef struct clarus_pk_char {
 
 /* ---- "table/<name>" ------------------------------------------------------------------------ */
 
-/* A language-private table: rows of ncol fields, every field a (offset, length) pair into the
-   section's own string pool. Rows are sorted by their first field (bytewise) so that a language's
-   code can look a key up by binary search. */
+/* A language-private table: rows of ncol fields, sorted by their first field (bytewise) so that a
+   language's code can look a key up by binary search.
+
+   Two binary encodings share the 16-byte header:
+     v1 (cells != CLARUS_PK_TABLE_V2): nrow*ncol (off, len) clarus_pk_cell entries into a string pool.
+     v2 (cells == CLARUS_PK_TABLE_V2): `pool` is the offset of `ncol` clarus_pk_col descriptors, each
+         column stored independently in the smallest of FIXED (constant byte length), DICT (0/1/2/4/8/16-
+         bit indices into a deduplicated string pool), or BLOCKED (blocks of 2^param length-prefixed
+         strings with a per-block offset index). */
 typedef struct clarus_pk_table {
     uint32_t nrow, ncol;
-    uint32_t cells;             /* offset from the section start of nrow*ncol clarus_pk_cell entries    */
-    uint32_t pool;              /* offset from the section start of the string pool                  */
+    uint32_t cells;             /* v1: offset of clarus_pk_cell array; v2: CLARUS_PK_TABLE_V2        */
+    uint32_t pool;              /* v1: offset of string pool; v2: offset of clarus_pk_col[ncol]      */
 } clarus_pk_table;
 
+#define CLARUS_PK_TABLE_V2 0xFFFFFFFFu
+
 typedef struct clarus_pk_cell { uint32_t off, len; } clarus_pk_cell;
+
+enum {
+    CLARUS_PK_COL_BLOCKED = 0,
+    CLARUS_PK_COL_DICT    = 1,
+    CLARUS_PK_COL_FIXED   = 2
+};
+
+typedef struct clarus_pk_col {
+    uint8_t  mode;              /* CLARUS_PK_COL_*                                                   */
+    uint8_t  param;             /* BLOCKED: block shift (0..6); DICT: index bits (0,1,2,4,8,16)      */
+    uint16_t nuniq;             /* FIXED: fixed byte length; DICT: unique value count (1..65535)     */
+    uint32_t index_off;         /* BLOCKED: uint32_t block_off[nblocks]; DICT: packed id[nrow]       */
+    uint32_t data_off;          /* BLOCKED: [uleb128 len][bytes]...; DICT: uint32_t end[nuniq+1];
+                                   FIXED: raw bytes                                                  */
+    uint32_t pool_off;          /* BLOCKED: byte length of data stream; DICT: string pool start      */
+} clarus_pk_col;                /* 16 bytes */
 
 /* The row of a table whose first field is key[0..n), or -1: the one lookup every reader of a
    "table/<name>" section needs (a language's own code; the SSML reader's ipa callback), written
@@ -283,58 +307,11 @@ typedef struct clarus_pk_cell { uint32_t off, len; } clarus_pk_cell;
    been opened has had its directory checked, not its sections: a cell that points outside the
    section is treated as a miss). Rows are sorted bytewise by their first field, a shorter key
    before a longer one it begins. */
-static inline int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key, size_t n)
-{
-    const uint8_t *base = (const uint8_t *)t;
-    const uint8_t *k = (const uint8_t *)key;
-    uint32_t lo = 0, hi;
-
-    if (t == NULL || size < sizeof *t || t->ncol == 0 || t->cells > size || t->pool > size ||
-        (size - t->cells) / sizeof(clarus_pk_cell) / t->ncol < t->nrow)
-        return -1;
-    hi = t->nrow;
-    while (lo < hi) {
-        uint32_t mid = lo + (hi - lo) / 2;
-        const clarus_pk_cell *c = (const clarus_pk_cell *)(const void *)(base + t->cells) + (size_t)mid * t->ncol;
-        size_t m, i = 0;
-        int cmp = 0;
-
-        if (c->off > size - t->pool || c->len > size - t->pool - c->off)
-            return -1;
-        m = c->len < n ? c->len : n;
-        while (i < m && cmp == 0) {
-            cmp = (int)base[t->pool + c->off + i] - (int)k[i];
-            i++;
-        }
-        if (cmp == 0)
-            cmp = c->len < n ? -1 : c->len > n ? 1 : 0;
-        if (cmp == 0)
-            return (int)mid;
-        if (cmp < 0)
-            lo = mid + 1;
-        else
-            hi = mid;
-    }
-    return -1;
-}
+int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key, size_t n);
 
 /* Field `col` of row `row` of a table: its bytes and, in *len, how many; NULL if there is none. */
-static inline const uint8_t *clarus_pk_table_cell(const clarus_pk_table *t, size_t size, uint32_t row,
-                                               uint32_t col, size_t *len)
-{
-    const uint8_t *base = (const uint8_t *)t;
-    const clarus_pk_cell *c;
-
-    if (t == NULL || size < sizeof *t || row >= t->nrow || col >= t->ncol || t->cells > size ||
-        t->pool > size || (size - t->cells) / sizeof(clarus_pk_cell) / t->ncol < t->nrow)
-        return NULL;
-    c = (const clarus_pk_cell *)(const void *)(base + t->cells) + (size_t)row * t->ncol + col;
-    if (c->off > size - t->pool || c->len > size - t->pool - c->off)
-        return NULL;
-    if (len != NULL)
-        *len = c->len;
-    return base + t->pool + c->off;
-}
+const uint8_t *clarus_pk_table_cell(const clarus_pk_table *t, size_t size, uint32_t row,
+                                    uint32_t col, size_t *len);
 
 _Static_assert(sizeof(clarus_pk_lang) == 32, "clarus_pk_lang layout");
 _Static_assert(sizeof(clarus_pk_phoneme) == 16, "clarus_pk_phoneme layout");
@@ -343,5 +320,6 @@ _Static_assert(sizeof(clarus_pk_presets) == 288, "clarus_pk_presets layout");
 _Static_assert(sizeof(clarus_pk_setup) == 308, "clarus_pk_setup layout");
 _Static_assert(sizeof(clarus_pk_code) == 32, "clarus_pk_code layout");
 _Static_assert(sizeof(clarus_pk_char) == 12, "clarus_pk_char layout");
+_Static_assert(sizeof(clarus_pk_col) == 16, "clarus_pk_col layout");
 
 #endif /* CLARUS_PACK_SCHEMA_H */

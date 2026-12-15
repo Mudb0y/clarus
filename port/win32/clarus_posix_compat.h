@@ -1,7 +1,8 @@
 /*
- * clarus_posix_compat.h -- the few POSIX functions the command-line programs use that the mingw-w64
- * C library does not have, written over the standard ones. Put in front of the programs of cli/ in a Windows
- * build (mk/target-mingw-common.mk, -include); nothing in the library uses it.
+ * clarus_posix_compat.h -- the few POSIX functions the command-line programs and the interface
+ * tests use that the mingw-w64 C library does not have, written over the standard ones. Put in front
+ * of the programs of cli/ and the tests of tests/api in a Windows build (mk/target-mingw-common.mk,
+ * -include); nothing in the library uses it.
  */
 #ifndef CLARUS_POSIX_COMPAT_H
 #define CLARUS_POSIX_COMPAT_H

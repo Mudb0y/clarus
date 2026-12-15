@@ -190,4 +190,26 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
 /* --eval MODEL: answers the queries on standard input, a line each, on standard output. */
 int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);
 
+/* ---- dc_lzma.c ------------------------------------------------------------------------------- */
+
+/* Encodes raw[0..raw_len) into a standard raw LZMA1 stream readable by clarus_lzma_decode[_ex].
+   Allocates *out (free it). 0 or -1. */
+int dc_lzma_encode(const uint8_t *raw, size_t raw_len, uint8_t **out, size_t *out_len);
+int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lc, unsigned pb,
+                      uint8_t **out, size_t *out_len);
+
+/* ---- dc_filter.c ----------------------------------------------------------------------------- */
+
+/* Applies invertible pre-LZMA1 codecs to a family pool's sections and roundtrip-verifies the
+   CF01 output via clarus_pk_unfilter. Returns 1 if filtered (*out allocated), 0 if nothing was
+   filtered, or -1 on internal error. */
+int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
+                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len);
+
+/* ---- dc_bundle.c ----------------------------------------------------------------------------- */
+
+/* --bundle -o OUT.c [TAG=PACK.pack ...]: deduplicates identical sections across packs into one
+   shared embedded pool and emits clarus_pack_<TAG> stubs plus clarus_pack_bundle. 0 or -1. */
+int dc_bundle(const char *out_path, char *const *spec, int nspec);
+
 #endif /* CLARUS_DATAC_INT_H */

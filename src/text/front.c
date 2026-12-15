@@ -828,6 +828,7 @@ static void apply_reading(clarus_front *fe, const clarus_ctl *c)
     case CLARUS_C_BUILTIN_DICT: fe->ts.builtin_dict = (uint8_t)c->value; break;
     case CLARUS_C_PAUSE_MODE:   fe->ts.pause_mode = (uint8_t)c->value; break;
     case CLARUS_C_ROMANISER:    fe->ts.romaniser = (uint8_t)c->value; break;
+    case CLARUS_C_CLARITY:      fe->ts.clarity = (uint8_t)c->value; break;
     default: break;
     }
 }

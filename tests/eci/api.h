@@ -1,5 +1,5 @@
 /*
- * tests/api/api.h -- shared helpers for public ECI API black-box tests (exercising include/eci.h).
+ * tests/eci/api.h -- shared helpers for public ECI API black-box tests (exercising include/eci.h).
  * Tests restate expected constants/layouts independently of src/eci/api.c.
  *
  * Tests requiring audio skip cleanly when eciNew returns NULL (unready default language). All
@@ -24,7 +24,7 @@ static int failures;
         if (!(cond)) { failures++; fprintf(stderr, "%s:%d: failed: %s\n", __FILE__, __LINE__, #cond); } \
     } while (0)
 #define CHECK_EQ(got, want) do { \
-        long long g_ = (long long)(got), w_ = (long long)(want); \
+        long long g_ = (long long)(intptr_t)(got), w_ = (long long)(intptr_t)(want); \
         if (g_ != w_) { failures++; \
             fprintf(stderr, "%s:%d: %s is %lld, expected %lld\n", __FILE__, __LINE__, #got, g_, w_); } \
     } while (0)

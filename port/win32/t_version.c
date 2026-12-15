@@ -1,14 +1,15 @@
 /*
- * t_version.c -- reads eci.dll's version resource through the Win32 version API: verifies the
- * translation block, that ProductName is set to Clarus (not IBMECI), and that FileVersion
- * matches eciVersion(). Run as t_version BUILD_DIR under Wine; exit 0 on a pass.
+ * t_version.c -- reads clarus.dll's version resource through the Win32 version API: verifies the
+ * translation block, the product name, and that FileVersion and the fixed version are the
+ * library's own (clarus_version_string(), then ".0"). Run as t_version BUILD_DIR under Wine; exit 0
+ * on a pass.
  */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
 
-#include "eci.h"
+#include "clarus.h"
 
 static int fails;
 #define CHECK(c) do { if (!(c)) { fails++; fprintf(stderr, "t_version.c:%d: failed: %s\n", __LINE__, #c); } } while (0)
@@ -27,14 +28,15 @@ static const char *query(const void *block, const char *translation, const char 
 
 int main(int argc, char **argv)
 {
-    char file[600], tr[16], ver[32] = "";
+    char file[600], tr[16], want[32];
     DWORD dummy, size;
     void *block;
     struct { WORD lang, cp; } *trans = NULL;
     UINT tlen = 0;
-    const char *product, *fv;
+    const char *product, *fv, *name;
+    uint32_t v = clarus_version();      /* the library of this build, through its import library */
 
-    snprintf(file, sizeof file, "%s\\eci.dll", argc > 1 ? argv[1] : ".");
+    snprintf(file, sizeof file, "%s\\clarus.dll", argc > 1 ? argv[1] : ".");
     for (char *p = file; *p; p++)
         if (*p == '/')
             *p = '\\';
@@ -55,23 +57,22 @@ int main(int argc, char **argv)
     snprintf(tr, sizeof tr, "%04x%04x", trans[0].lang, trans[0].cp);
     product = query(block, tr, "ProductName");
     fv = query(block, tr, "FileVersion");
-    CHECK(product != NULL);
-    CHECK(product != NULL && _stricmp(product, "IBMECI") != 0);
+    name = query(block, tr, "OriginalFilename");
+    snprintf(want, sizeof want, "%s.0", clarus_version_string());
     CHECK(product != NULL && strcmp(product, "Clarus") == 0);
-    CHECK(fv != NULL);
-    eciVersion(ver);        /* the library of this build, through its import library */
-    CHECK(fv != NULL && strcmp(fv, ver) == 0);
-    CHECK(strcmp(ver, "7.0.0.0") == 0);
+    CHECK(name != NULL && strcmp(name, "clarus.dll") == 0);
+    CHECK(fv != NULL && strcmp(fv, want) == 0);
+    CHECK(v == CLARUS_VERSION);         /* the header and the library are of one version */
     {
         VS_FIXEDFILEINFO *fixed = NULL;
         UINT flen = 0;
 
         CHECK(VerQueryValueA(block, "\\", (LPVOID *)&fixed, &flen) && fixed != NULL);
-        CHECK(fixed != NULL && fixed->dwFileVersionMS == 0x00070000 && fixed->dwFileVersionLS == 0);
+        CHECK(fixed != NULL && fixed->dwFileVersionMS == ((v >> 16) << 16 | ((v >> 8) & 0xFF)) &&
+              fixed->dwFileVersionLS == (v & 0xFF) << 16);
     }
     if (fails != 0)
         return 1;
-    printf("the version resource reads back: ProductName %s, version %s, translation %s\n",
-           product, fv, tr);
+    printf("the version resource reads back: ProductName %s, version %s, translation %s\n", product, fv, tr);
     return 0;
 }

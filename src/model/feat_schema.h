@@ -15,7 +15,7 @@
  * changing its kind or vocabulary, breaks exactly the models that name it, at build time, with
  * the file and the feature named. A compiled model records the positions it read and a hash of
  * their names, kinds and vocabularies; clarus_clm_open recomputes that hash from the lists of the
- * library that opens it, so a pack compiled by another build (clarus_engine_cfg.pack_override) is
+ * library that opens it, so a pack compiled by another build (clarus_core_cfg.pack_override) is
  * refused if a feature it reads has moved or changed, and accepted otherwise.
  *
  * Layer 4, self-contained (depends only on base/ and pack/clm.h for host tools).

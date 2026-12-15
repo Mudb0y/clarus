@@ -60,7 +60,7 @@ int main(int argc, char **argv)
         rebuild(second);
         /* the check agrees: this is a stretch of one nucleus a syllable only where x is flagged */
         const clarus_inventory inv = sx_inventory(second);
-        CHECK_EQ(clarus_stretch_check(&inv, S, CLARUS_CHK_TIMED, NULL), second ? CLARUS_OK : CLARUS_E_INTERNAL);
+        CHECK_EQ(clarus_stretch_check(&inv, S, CLARUS_CHK_TIMED, NULL), second ? CLARUS_E_OK : CLARUS_E_INTERNAL);
 
         /* stage C, per phone: phones 7 t, 8 a, 9 x of the syllable "tai" */
         CHECK_EQ(val(CLARUS_FS_REALISE, "nucleus", 7), 0);

@@ -42,7 +42,7 @@ typedef struct clarus_annot_env {
  *    gender, which requires 0 or 1);
  *  - emphasis digits 5..9, `v9, and legacy internal `e/`f/`g forms yield silent CLARUS_C_NOP; `lF.D
  *    yields CLARUS_C_LANGUAGE if present in the build registry (lang/lang.h clarus_lang_find), with
- *    engine readiness checked downstream by the engine and ECI getter mirror (clarus_engine_probe);
+ *    engine readiness checked downstream by the engine and ECI getter mirror (clarus_core_probe);
  *  - lookahead guards (e.g. emphasis, accent-shape, pronunciation terminators) inspect trailing
  *    bytes without consuming them.
  */
@@ -71,7 +71,7 @@ typedef struct clarus_resend {
     int32_t rate_hz;        /* the output rate                                                     */
     uint8_t wideband;
     uint8_t text_mode, number_mode, abbreviations, phrase_prediction, builtin_dict, pause_mode;
-    uint8_t want_phonemes, romaniser;
+    uint8_t want_phonemes, romaniser, clarity;
 } clarus_resend;
 
 /*

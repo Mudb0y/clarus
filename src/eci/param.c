@@ -84,7 +84,7 @@ bool eci_lang_usable(uint32_t word, bool allow_code_set)
         if (base == 0x00060001u && code_set > 1)
             return false;                                   /* zhtw: 1 Pinyin */
     }
-    return clarus_engine_probe(word) == 0;
+    return clarus_core_probe(word) == 0;
 }
 
 /* The registered languages an engine can be made for, in the registry's order: the ones
@@ -117,12 +117,12 @@ bool eci_lang_later(uint32_t word)
 
 static bool on_instance(int n)  /* readable and writable per instance */
 {
-    return (n >= 0 && n <= 16 && n != 11) || (n >= 32 && n <= 34);
+    return (n >= 0 && n <= 16 && n != 11) || (n >= 32 && n <= 35);
 }
 
 static bool has_default(int n)
 {
-    return (n >= 0 && n <= 17) || n == 33 || n == 34;
+    return (n >= 0 && n <= 17) || (n >= 33 && n <= 35);
 }
 
 /* The one validity rule, for an instance's parameter and for its default. Language (9) and the
@@ -142,6 +142,7 @@ static bool value_ok(int n, int v)
     case eciAudioFormatC:    return v >= 0;
     case eciAudioFormatD:    return v >= 220;
     case eciPauseMode:       return v >= 0 && v <= 2;
+    case eciClarity:         return v >= 0 && v <= 2;
     default:                 return false;
     }
 }
@@ -156,17 +157,20 @@ static _Atomic int32_t default_value[ECI_PARAMS] = {
     [eciAudioFormatA] = 10, [eciAudioFormatB] = 2200, [eciAudioFormatC] = 0,
     [eciAudioFormatD] = 2200,
     [17] = 1,
-    [eciPauseMode] = 1, [eciBuiltInDict] = 1
+    [eciPauseMode] = 1, [eciBuiltInDict] = 1, [eciClarity] = CLARUS_DEF_CLARITY
 };
 static _Atomic int default_language_set;    /* true once eciSetDefaultParam sets language */
 
 /* The first language of the build that an engine can be made for, or 0. */
 static uint32_t eci_first_language(void)
 {
-    uint32_t first = 0;
+    for (int i = 0; i < clarus_lang_count(); i++) {
+        uint32_t id = clarus_lang_at(i)->id;
 
-    (void)eci_usable_languages(&first, 1);
-    return first;
+        if (eci_lang_usable(id, false))
+            return id;
+    }
+    return 0;
 }
 
 uint32_t eci_default_language(void)

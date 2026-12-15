@@ -49,9 +49,9 @@ static char *write_points(const clarus_stretch *s, uint32_t point0)
     FILE *f = tmpfile();
     if (f == NULL)
         return NULL;
-    CHECK_EQ(clarus_lv_streams_header(f), CLARUS_OK);
+    CHECK_EQ(clarus_lv_streams_header(f), CLARUS_E_OK);
     for (uint32_t i = 0; i < s->nlog; i++)
-        CHECK_EQ(clarus_lv_streams_row(f, s, point0 + i, &s->log[i], clarus_lv_seg_at(s, s->log[i].t)), CLARUS_OK);
+        CHECK_EQ(clarus_lv_streams_row(f, s, point0 + i, &s->log[i], clarus_lv_seg_at(s, s->log[i].t)), CLARUS_E_OK);
     char *text = slurp(f);
     fclose(f);
     return text;
@@ -127,11 +127,11 @@ int main(void)
     clarus_arena *a = NULL;
     int rc = clarus_arena_create(&a, 1 << 16, 1 << 24);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
-    if (rc != CLARUS_OK)
+    CHECK_EQ(rc, CLARUS_E_OK);
+    if (rc != CLARUS_E_OK)
         return clarus_test_end();
     clarus_stretch *s = NULL;
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
 
     /* the segment that holds a time */
     CHECK_EQ(clarus_lv_seg_at(s, 0), 0);
@@ -161,7 +161,7 @@ int main(void)
         clarus_lv_streamrow *rows = NULL;
         size_t n = 0;
         FILE *f = spit(text);
-        CHECK_EQ(clarus_lv_streams_read(f, &rows, &n), CLARUS_OK);
+        CHECK_EQ(clarus_lv_streams_read(f, &rows, &n), CLARUS_E_OK);
         fclose(f);
         CHECK_EQ(n, s->nlog);
         for (size_t i = 0; i < n && i < s->nlog; i++) {
@@ -188,7 +188,7 @@ int main(void)
         clarus_lv_streamrow *rows = NULL;
         size_t n = 0;
         FILE *f = spit(lab);
-        CHECK_EQ(clarus_lv_streams_read(f, &rows, &n), CLARUS_OK);
+        CHECK_EQ(clarus_lv_streams_read(f, &rows, &n), CLARUS_E_OK);
         fclose(f);
         CHECK_EQ(n, s->nlog);
         if (n == s->nlog) {
@@ -213,7 +213,7 @@ int main(void)
         clarus_lv_streamrow *rows = NULL;
         size_t n = 0;
         FILE *f = spit(far);
-        CHECK_EQ(clarus_lv_streams_read(f, &rows, &n), CLARUS_OK);
+        CHECK_EQ(clarus_lv_streams_read(f, &rows, &n), CLARUS_E_OK);
         fclose(f);
         CHECK_EQ(n, s->nlog);
         if (n == s->nlog) {
@@ -231,7 +231,7 @@ int main(void)
                 clarus_point p = rows[i].p;
                 p.seg = rows[i].seg == CLARUS_LV_NONE ? CLARUS_NONE : (uint16_t)(rows[i].seg - s->first_seg);
                 uint32_t at = rows[i].seg_at == CLARUS_LV_NONE ? CLARUS_NONE : rows[i].seg_at - s->first_seg;
-                CHECK_EQ(clarus_lv_streams_row(o, s, rows[i].point, &p, at), CLARUS_OK);
+                CHECK_EQ(clarus_lv_streams_row(o, s, rows[i].point, &p, at), CLARUS_E_OK);
             }
             char *again = slurp(o);
             fclose(o);

@@ -151,8 +151,6 @@ static size_t env_ipa(void *ctx, uint32_t language, const uint8_t *s, size_t n,
     eci_langinfo li;
     const clarus_pk_dirent *ent;
     const clarus_pk_table *t;
-    const clarus_pk_cell *cell;
-    const uint8_t *base, *pool;
     size_t best = 0;
 
     (void)ctx;
@@ -161,24 +159,23 @@ static size_t env_ipa(void *ctx, uint32_t language, const uint8_t *s, size_t n,
     ent = clarus_pack_find(&li.d.pack, "table/ipa");
     if (ent == NULL || ent->size < sizeof *t)
         return 0;
-    base = clarus_pack_data(&li.d.pack, ent);
-    t = (const clarus_pk_table *)(const void *)base;
-    if (t->ncol < 2 || t->cells > ent->size || t->pool > ent->size
-        || (uint64_t)t->nrow * t->ncol * sizeof *cell > ent->size - t->cells)
+    t = (const clarus_pk_table *)clarus_pack_data(&li.d.pack, ent);
+    if (t->ncol < 2)
         return 0;
-    cell = (const clarus_pk_cell *)(const void *)(base + t->cells);
-    pool = base + t->pool;
     for (uint32_t r = 0; r < t->nrow; r++) {
-        const clarus_pk_cell *key = &cell[(size_t)r * t->ncol], *val = key + 1;
+        size_t klen = 0, vlen = 0;
+        const uint8_t *key = clarus_pk_table_cell(t, ent->size, r, 0, &klen);
+        const uint8_t *val;
 
-        if (key->len == 0 || key->len <= best || key->len > n
-            || (uint64_t)key->off + key->len > ent->size - t->pool
-            || (uint64_t)val->off + val->len > ent->size - t->pool)
+        if (key == NULL || klen == 0 || klen <= best || klen > n)
             continue;
-        if (memcmp(pool + key->off, s, key->len) == 0) {
-            best = key->len;
-            *sym = pool + val->off;
-            *symlen = val->len;
+        if (memcmp(key, s, klen) == 0) {
+            val = clarus_pk_table_cell(t, ent->size, r, 1, &vlen);
+            if (val == NULL)
+                continue;
+            best = klen;
+            *sym = val;
+            *symlen = vlen;
         }
     }
     return best;

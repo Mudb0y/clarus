@@ -42,7 +42,7 @@ static inline int voice_toy(clarus_langdata *L, const char *build, const char *n
     fclose(fp);
     if (voice_nkept < 4)
         voice_kept[voice_nkept++] = buf;
-    if (clarus_langdata_open(L, buf, (size_t)n, NULL, NULL) != CLARUS_OK)
+    if (clarus_langdata_open(L, buf, (size_t)n, NULL, NULL) != CLARUS_E_OK)
         return -1;
     if (facts == NULL)
         return -1;
@@ -58,7 +58,7 @@ static inline int voice_real(clarus_langdata *L, const char *tag)
     for (int i = 0; i < clarus_lang_count(); i++) {
         const clarus_lang *lg = clarus_lang_at(i);
         if (lg != NULL && strcmp(lg->tag, tag) == 0)
-            return clarus_langdata_open(L, lg->pack, *lg->pack_size, NULL, NULL) == CLARUS_OK ? 0 : -1;
+            return clarus_langdata_open(L, lg->pack, *lg->pack_size, NULL, NULL) == CLARUS_E_OK ? 0 : -1;
     }
     return -1;
 }

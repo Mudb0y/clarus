@@ -28,7 +28,7 @@
 
 int clarus_mutex_init(clarus_mutex *m)
 {
-    return pthread_mutex_init(&m->m, NULL) == 0 ? CLARUS_OK : CLARUS_E_NOMEM;
+    return pthread_mutex_init(&m->m, NULL) == 0 ? CLARUS_E_OK : CLARUS_E_NOMEM;
 }
 
 void clarus_mutex_destroy(clarus_mutex *m) { pthread_mutex_destroy(&m->m); }
@@ -42,7 +42,7 @@ int clarus_cond_init(clarus_cond *c)
     int rc = pthread_condattr_setclock(&at, CLOCK_MONOTONIC);
     if (rc == 0) rc = pthread_cond_init(&c->c, &at);
     pthread_condattr_destroy(&at);
-    return rc == 0 ? CLARUS_OK : CLARUS_E_NOMEM;
+    return rc == 0 ? CLARUS_E_OK : CLARUS_E_NOMEM;
 }
 
 void clarus_cond_destroy(clarus_cond *c)             { pthread_cond_destroy(&c->c); }
@@ -130,7 +130,7 @@ int clarus_thread_start(clarus_thread *t, void (*fn)(void *arg), void *arg, size
     pthread_attr_destroy(&at);
     if (rc != 0) { free(boot); return CLARUS_E_NOMEM; }
     t->started = true;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_thread_join(clarus_thread *t)

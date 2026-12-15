@@ -70,7 +70,7 @@ int clarus_arena_create(clarus_arena **out, size_t first_block, size_t hard_cap)
         a->held   = first_block;
     }
     *out = a;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* Frees the blocks newer than `keep` (all of them if keep is NULL). */
@@ -161,7 +161,7 @@ int clarus_buf_reserve(clarus_buf *b, size_t extra)
     /* Storage for the contents, `extra` more bytes, and the zero byte that follows them. */
     if (extra > SIZE_MAX - 1 - b->len) return CLARUS_E_NOMEM;
     size_t need = b->len + extra + 1;
-    if (b->p != NULL && need <= b->cap) return CLARUS_OK;
+    if (b->p != NULL && need <= b->cap) return CLARUS_E_OK;
     size_t cap = b->p != NULL && b->cap > CLARUS_BUF_FIRST ? b->cap : CLARUS_BUF_FIRST;
     while (cap < need) {
         if (cap > SIZE_MAX / 2) { cap = need; break; }
@@ -172,24 +172,24 @@ int clarus_buf_reserve(clarus_buf *b, size_t extra)
     b->p   = p;
     b->cap = cap;
     p[b->len] = 0;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_buf_append(clarus_buf *b, const void *bytes, size_t n)
 {
     if (b == NULL || (bytes == NULL && n != 0)) return CLARUS_E_ARG;
-    if (n == 0) return CLARUS_OK;
+    if (n == 0) return CLARUS_E_OK;
     /* The bytes may lie in the buffer's own storage, which reserve may move: remember where.
        (Anywhere in the storage, the zero byte after the contents included.) */
     uintptr_t src = (uintptr_t)bytes, own = (uintptr_t)b->p;
     bool inside = b->p != NULL && src >= own && src - own < b->cap;
     size_t off = inside ? (size_t)(src - own) : 0;
     int rc = clarus_buf_reserve(b, n);
-    if (rc != CLARUS_OK) return rc;
+    if (rc != CLARUS_E_OK) return rc;
     memmove(b->p + b->len, inside ? b->p + off : (const uint8_t *)bytes, n);
     b->len += n;
     b->p[b->len] = 0;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_buf_putc(clarus_buf *b, int byte)

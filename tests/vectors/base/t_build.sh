@@ -21,7 +21,7 @@ work=$(mktemp -d "${TMPDIR:-/tmp}/clarus-build-test.XXXXXX") || exit 1
 trap 'rm -rf "$work"' EXIT
 fails=0
 unset MAKEFLAGS MFLAGS MAKELEVEL MAKEOVERRIDES GNUMAKEFLAGS MAKE_TERMOUT MAKE_TERMERR
-unset CONFIG LANGS STRICT VARIANT TARGET WERROR TEST_TIMEOUT CFLAGS LDFLAGS
+unset CONFIG LANGS STRICT VARIANT TARGET WERROR TEST_TIMEOUT CFLAGS LDFLAGS ECI
 
 bad() { echo "FAIL $1"; fails=$((fails + 1)); }
 
@@ -42,7 +42,7 @@ int clarus_datac_probe_base(void)
     clarus_arena *a = NULL;
     clarus_buf b = CLARUS_BUF_INIT;
     int rc = clarus_arena_create(&a, 64, 1024);
-    if (rc != CLARUS_OK) return rc;
+    if (rc != CLARUS_E_OK) return rc;
     const char *name = clarus_err_name(CLARUS_E_DATA);
     rc = clarus_arena_alloc(a, 16, 8) != NULL ? clarus_buf_append(&b, name, 10) : CLARUS_E_NOMEM;
     clarus_buf_free(&b);
@@ -95,12 +95,14 @@ cp Makefile "$D/" || exit 1
     lang/dede/src/not_in_the_build.c \
     src/base/arena.c src/base/base.c src/base/thread.c src/base/low32.c src/base/base.h \
     src/seam/track.c src/seam/frame.c src/synth/synth.c src/resample/resample.c src/pack/pack.c src/pack/clm.c \
-    src/model/feat_schema.c src/engine/engine.c src/levels/levels.c src/eci/api.c src/eci/exports.txt \
+    src/model/feat_schema.c src/engine/engine.c src/levels/levels.c src/api/engine.c src/api/exports.txt \
+    src/eci/api.c src/eci/exports.txt tools/dev/check-exports.sh tests/cli/t_events.sh \
     tools/dev/clarus-stage.c tools/dev/clarus-feat.c tools/dev/clarus-synth.c tools/dev/clarus-resample.c \
     tools/dev/clarus-other.c tools/dev/gen-empty-pack.sh tools/dev/gen-map.sh tools/dev/check-foo.sh \
     tools/datac/datac.c tools/datac/kind_table.c tools/gen/gen_tab.c \
     tests/unit/test.h tests/unit/t_base_a.c tests/unit/t_seam_a.c tests/unit/t_synth_a.c \
-    tests/unit/t_resample_a.c tests/unit/t_engine_a.c tests/api/t_api.c cli/clarus.c \
+    tests/unit/t_resample_a.c tests/unit/t_engine_a.c tests/api/t_api.c tests/eci/t_eci.c \
+    cli/clarus.c cli/eci/clarus-events.c \
     tests/vectors/seam/t_v.sh tests/vectors/synth/t_v.sh tests/vectors/engine/t_v.sh tests/x/t_s.sh \
     tests/vectors/seam/packs/p/table.tsv
   do mkdir -p "$(dirname "$f")" && : > "$f"; done ) || exit 1
@@ -135,7 +137,7 @@ not_in_line() {
 }
 
 # The plain build: every module from src/, every developer program, the library on the core that
-# has the languages of the build and no other.
+# has the languages of the build and no other, and nothing of the ECI layer.
 B=build/release
 dry all
 must "the plain build" "-c src/engine/engine.c -o $B/obj/src/engine/engine.o" "-c src/synth/synth.c" \
@@ -143,12 +145,12 @@ must "the plain build" "-c src/engine/engine.c -o $B/obj/src/engine/engine.o" "-
      "tools/dev/clarus-synth.c" "tools/dev/clarus-resample.c" "tools/dev/clarus-other.c" \
      "tools/dev/gen-registry.sh enus > $B/gen/lang_registry.c.tmp" \
      "$B/host/gen_tab > $B/gen/gen_tab.c" "-c $B/gen/gen_tab.c -o $B/obj/gen/gen_tab.o" \
-     "tools/dev/gen-empty-pack.sh enus > $B/gen/pack_enus.c" "ln -sf libeci.so.1 $B/libeci.so" "ln -sf libeci.so.1 $B/eci.so"
-mustnot "the plain build" "lang/dede/" "-Werror" "-fsanitize"
-line "-o $B/libeci.so.1"
-in_line "the library" "$B/obj/src/eci/api.o $B/libclarus.a" "-lm -lpthread" "-Wl,-z,nodelete" "-Wl,-z,defs"
-line "-Wl,-soname,libeci.so.1"
-in_line "the library's link" "-shared" "-Wl,--version-script=$B/gen/eci.map"
+     "tools/dev/gen-empty-pack.sh enus > $B/gen/pack_enus.c" "ln -sf libclarus.so.1 $B/libclarus.so"
+mustnot "the plain build" "lang/dede/" "-Werror" "-fsanitize" "libeci" "src/eci/" "clarus-events"
+line "-o $B/libclarus.so.1"
+in_line "the library" "$B/obj/src/api/engine.o $B/libclarus-core.a" "-lm -lpthread" "-Wl,-z,defs"
+line "-Wl,-soname,libclarus.so.1"
+in_line "the library's link" "-shared" "-Wl,--version-script=$B/gen/clarus.map"
 line "-o $B/host/clarus-datac"
 in_line "the data compiler" "tools/datac/datac.c" "tools/datac/kind_table.c" "src/model/feat_schema.c" "src/seam/frame.c" "src/pack/pack.c" \
         "src/pack/clm.c" "src/base/arena.c" "src/base/base.c" "-DCLARUS_HOST_TOOL" "-Isrc" "-ffp-contract=off"
@@ -157,11 +159,11 @@ line "tools/gen/gen_tab.c -o $B/host/gen_tab"
 in_line "a generator" "-Isrc" "-ffp-contract=off" "-lm"
 # A program of cli/ and a test of tests/api see the published header and nothing else.
 line "cli/clarus.c -o $B/clarus"
-in_line "a program of cli/" "-Iinclude" "$B/libeci.so.1"
-not_in_line "a program of cli/" "-Isrc" "libclarus"
+in_line "a program of cli/" "-Iinclude" "$B/libclarus.so.1"
+not_in_line "a program of cli/" "-Isrc" "libclarus-core" "libeci"
 line "-c src/engine/engine.c"
 in_line "a source of the core" "-std=c11" "-Wall -Wextra -Wpedantic -Wshadow -Wstrict-prototypes -Wmissing-prototypes -Wvla" \
-        "-Wframe-larger-than=8192" "-O2" "-ffp-contract=off" "-fvisibility=hidden" "-Iinclude -Isrc"
+        "-Wframe-larger-than=8192" "-Os" "-ffunction-sections" "-fdata-sections" "-ffp-contract=off" "-fvisibility=hidden" "-Iinclude -Isrc"
 
 # The tests of the plain build: all of them, each run with the build directory and a time limit.
 dry check
@@ -173,10 +175,28 @@ in_line "the runner's command" "tests/run.sh $B $B/tests/unit/t_base_a $B/tests/
         "tests/vectors/engine/t_v.sh tests/vectors/seam/t_v.sh tests/vectors/synth/t_v.sh" "tests/x/t_s.sh" "tools/dev/check-foo.sh" \
         'CLARUS_TEST_TIMEOUT="120"' 'CLARUS_NO_SKIP=""'
 line "tests/api/t_api.c -o"
-in_line "an interface test" "-Iinclude" "$B/libeci.so.1"
-not_in_line "an interface test" "-Isrc" "libclarus" "-Itests/unit"
+in_line "an interface test" "-Iinclude" "$B/libclarus.so.1"
+not_in_line "an interface test" "-Isrc" "libclarus-core" "libeci" "-Itests/unit"
+mustnot "the plain tests" "tests/eci/" "tools/dev/check-exports.sh" "tests/cli/t_events.sh"
 line "tests/unit/t_base_a.c -o"
-in_line "a unit test" "-Isrc" "-Itests/unit" "$B/libclarusdev.a $B/libclarus.a"
+in_line "a unit test" "-Isrc" "-Itests/unit" "$B/libclarusdev.a $B/libclarus-core.a"
+
+# ECI=1: the ECI library, its program and its tests as well, each over the published ECI header.
+dry check ECI=1
+must "ECI=1" "ln -sf libclarus.so.1 $B/libclarus.so" "ln -sf libeci.so.1 $B/libeci.so" "ln -sf libeci.so.1 $B/eci.so" \
+     "cli/eci/clarus-events.c -o $B/clarus-events" "tests/eci/t_eci.c -o $B/tests/eci/t_eci"
+line "-o $B/libeci.so.1"
+in_line "the ECI library" "$B/obj/src/eci/api.o $B/libclarus-core.a" "-lm -lpthread" "-Wl,-z,nodelete" "-Wl,-z,defs"
+line "-Wl,-soname,libeci.so.1"
+in_line "the ECI library's link" "-shared" "-Wl,--version-script=$B/gen/eci.map"
+line "cli/eci/clarus-events.c -o"
+in_line "a program of cli/eci/" "-Iinclude" "$B/libeci.so.1"
+not_in_line "a program of cli/eci/" "-Isrc" "libclarus"
+line "tests/eci/t_eci.c -o"
+in_line "an ECI test" "-Iinclude" "$B/libeci.so.1"
+not_in_line "an ECI test" "-Isrc" "libclarus"
+runner "tests/run.sh $B"
+in_line "the runner's command under ECI=1" "$B/tests/api/t_api $B/tests/eci/t_eci" "tools/dev/check-exports.sh" "tests/cli/t_events.sh"
 
 # A time limit and a strictness of the caller's reach the runner.
 dry check TEST_TIMEOUT=7 STRICT=/tests/api/
@@ -191,7 +211,7 @@ for config in release debug asan tsan cov; do
     dry all CONFIG=$config WERROR=1
     line "-c src/engine/engine.c -o build/$config/obj/src/engine/engine.o"
     case $config in
-        release) in_line "CONFIG=release" "-O2" "-Wframe-larger-than=8192" "-Werror"
+        release) in_line "CONFIG=release" "-Os" "-ffunction-sections" "-fdata-sections" "-Wframe-larger-than=8192" "-Werror"
                  not_in_line "CONFIG=release" "-fsanitize" "--coverage" " -g " ;;
         debug)   in_line "CONFIG=debug" "-O0 -g" "-U_FORTIFY_SOURCE" "-Wframe-larger-than=8192" "-Werror" ;;
         asan)    in_line "CONFIG=asan" "-fsanitize=address,undefined" "-fno-sanitize-recover=undefined" \
@@ -202,7 +222,7 @@ for config in release debug asan tsan cov; do
         cov)     in_line "CONFIG=cov" "-O0 -g" "--coverage" "-Werror" ;;
     esac
     # A sanitiser has to be linked in as well as compiled in.
-    line "-Wl,-soname,libeci.so.1"
+    line "-Wl,-soname,libclarus.so.1"
     case $config in
         asan) in_line "the library under asan" "-fsanitize=address,undefined" ;;
         tsan) in_line "the library under tsan" "-fsanitize=thread" ;;

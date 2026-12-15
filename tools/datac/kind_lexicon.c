@@ -210,19 +210,13 @@ static bool lexc_same_word(const lexc_ref *a, const lexc_ref *b)
     return a->wn == b->wn && memcmp(a->word, b->word, a->wn) == 0;
 }
 
-int clarus_lexc_finish(clarus_lexc *c, uint8_t **section, size_t *size, clarus_lexc_stat *stat,
-                    char *err, size_t errn)
+static int lexc_prepare(clarus_lexc *c, lexc_ref **out_r, size_t *out_kept, size_t *out_nword,
+                        uint32_t *out_longest, char *err, size_t errn)
 {
     lexc_ref *r = NULL;
-    uint8_t  *sec = NULL;
     size_t    i, j, kept = 0, nword = 0;
-    uint64_t  total;
-    uint32_t  longest = 0, at, w;
-    int       rc = 0;
+    uint32_t  longest = 0;
 
-    if (c == NULL || section == NULL || size == NULL) return CLARUS_E_ARG;
-    *section = NULL;
-    *size = 0;
     if (c->ne != 0) {
         r = malloc(c->ne * sizeof *r);
         if (r == NULL) return CLARUS_E_NOMEM;
@@ -237,9 +231,6 @@ int clarus_lexc_finish(clarus_lexc *c, uint8_t **section, size_t *size, clarus_l
     }
     if (c->ne != 0) qsort(r, c->ne, sizeof *r, lexc_cmp);
 
-    /* Keep each word's entries in order of arrival, less the ones that repeat an earlier entry of
-       the word exactly; r[0..kept) is what stays. */
-    total = CLARUS_LX_HEADER;
     for (i = 0; i < c->ne; ) {
         size_t first = kept;
 
@@ -251,16 +242,44 @@ int clarus_lexc_finish(clarus_lexc *c, uint8_t **section, size_t *size, clarus_l
                     break;
             if (k < kept) continue;                 /* said before */
             if (kept - first == CLARUS_LX_VARIANTS_MAX) {
-                rc = lexc_fail(err, errn, "a word has more than 255 pronunciations");
-                goto out;
+                free(r);
+                return lexc_fail(err, errn, "a word has more than 255 pronunciations");
             }
             r[kept++] = r[j];
-            total += 4u + r[j].pn;
         }
-        total += 4u + 2u + r[first].wn;             /* its place in the index; klen, nvar, the word */
         if (r[first].wn > longest) longest = r[first].wn;
         nword++;
         i = j;
+    }
+    *out_r = r;
+    *out_kept = kept;
+    *out_nword = nword;
+    *out_longest = longest;
+    return 0;
+}
+
+int clarus_lexc_finish(clarus_lexc *c, uint8_t **section, size_t *size, clarus_lexc_stat *stat,
+                    char *err, size_t errn)
+{
+    lexc_ref *r = NULL;
+    uint8_t  *sec = NULL;
+    size_t    i, j, kept = 0, nword = 0;
+    uint64_t  total;
+    uint32_t  longest = 0, at, w;
+    int       rc;
+
+    if (c == NULL || section == NULL || size == NULL) return CLARUS_E_ARG;
+    *section = NULL;
+    *size = 0;
+    rc = lexc_prepare(c, &r, &kept, &nword, &longest, err, errn);
+    if (rc < 0) return rc;
+
+    total = CLARUS_LX_HEADER + 4u * (uint64_t)nword;
+    for (i = 0; i < kept; i = j) {
+        for (j = i + 1; j < kept && lexc_same_word(&r[i], &r[j]); j++) { }
+        total += 2u + r[i].wn;
+        for (size_t k = i; k < j; k++)
+            total += 4u + r[k].pn;
     }
     if (total > UINT32_MAX) {
         rc = lexc_fail(err, errn, "the lexicon section would pass 4 GiB");
@@ -290,6 +309,132 @@ int clarus_lexc_finish(clarus_lexc *c, uint8_t **section, size_t *size, clarus_l
             clarus_ld_put16(sec + at + 2, r[k].pn);
             memcpy(sec + at + 4, r[k].pron, r[k].pn);
             at += 4u + r[k].pn;
+        }
+    }
+    if (stat != NULL) {
+        stat->nword  = (uint32_t)nword;
+        stat->nentry = (uint32_t)kept;
+        stat->ndup   = (uint32_t)(c->ne - kept);
+    }
+    *section = sec;
+    *size = (size_t)total;
+out:
+    free(r);
+    return rc;
+}
+
+static uint32_t lexc_prefix(const uint8_t *a, uint32_t an, const uint8_t *b, uint32_t bn)
+{
+    uint32_t lim = an < bn ? an : bn, p = 0;
+
+    while (p < lim && a[p] == b[p])
+        p++;
+    return p;
+}
+
+int clarus_lexc_finish_v2(clarus_lexc *c, uint8_t **section, size_t *size, clarus_lexc_stat *stat,
+                       char *err, size_t errn)
+{
+    lexc_ref *r = NULL;
+    uint8_t  *sec = NULL;
+    size_t    i, j, kept = 0, nword = 0;
+    uint64_t  total;
+    uint32_t  longest = 0, nblock, at, w;
+    int       rc;
+
+    if (c == NULL || section == NULL || size == NULL) return CLARUS_E_ARG;
+    *section = NULL;
+    *size = 0;
+    rc = lexc_prepare(c, &r, &kept, &nword, &longest, err, errn);
+    if (rc < 0) return rc;
+
+    nblock = nword == 0 ? 0u : (uint32_t)(1u + (nword - 1u) / CLARUS_LX_V2_BLOCK);
+    total = CLARUS_LX_HEADER + 4u * (uint64_t)nblock;
+    {
+        const uint8_t *prev = NULL;
+        uint32_t       prevn = 0;
+
+        w = 0;
+        for (i = 0; i < kept; i = j) {
+            for (j = i + 1; j < kept && lexc_same_word(&r[i], &r[j]); j++) { }
+            if (w % CLARUS_LX_V2_BLOCK == 0) {
+                total += 1u + r[i].wn;
+            } else {
+                uint32_t pfx = lexc_prefix(prev, prevn, r[i].word, r[i].wn);
+                uint32_t sfx = r[i].wn - pfx;
+
+                total += (pfx <= 14u && sfx <= 15u ? 1u : 3u) + sfx;
+            }
+            for (size_t k = i; k < j; k++)
+                total += 1u + (r[k].pn > 63u ? 2u : 0u) + (r[k].tag != 0 ? 2u : 0u) + r[k].pn;
+            prev = r[i].word;
+            prevn = r[i].wn;
+            w++;
+        }
+    }
+    if (total > UINT32_MAX) {
+        rc = lexc_fail(err, errn, "the lexicon section would pass 4 GiB");
+        goto out;
+    }
+
+    sec = calloc(1, (size_t)total);
+    if (sec == NULL) { rc = CLARUS_E_NOMEM; goto out; }
+    memcpy(sec, CLARUS_LX_MAGIC, 4);
+    clarus_ld_put32(sec + 4, CLARUS_LX_VERSION_V2);
+    clarus_ld_put32(sec + 8, (uint32_t)total);
+    clarus_ld_put32(sec + 12, (uint32_t)nword);
+    clarus_ld_put32(sec + 16, (uint32_t)kept);
+    clarus_ld_put32(sec + 20, longest);
+    clarus_ld_put32(sec + 24, nblock);
+    at = CLARUS_LX_HEADER + 4u * nblock;
+    {
+        const uint8_t *prev = NULL;
+        uint32_t       prevn = 0;
+
+        w = 0;
+        for (i = 0; i < kept; i = j) {
+            for (j = i + 1; j < kept && lexc_same_word(&r[i], &r[j]); j++) { }
+            if (w % CLARUS_LX_V2_BLOCK == 0) {
+                clarus_ld_put32(sec + CLARUS_LX_HEADER + 4u * (w / CLARUS_LX_V2_BLOCK), at);
+                sec[at++] = (uint8_t)r[i].wn;
+                memcpy(sec + at, r[i].word, r[i].wn);
+                at += r[i].wn;
+            } else {
+                uint32_t pfx = lexc_prefix(prev, prevn, r[i].word, r[i].wn);
+                uint32_t sfx = r[i].wn - pfx;
+
+                if (pfx <= 14u && sfx <= 15u) {
+                    sec[at++] = (uint8_t)((pfx << 4) | sfx);
+                } else {
+                    sec[at++] = 0xFFu;
+                    sec[at++] = (uint8_t)pfx;
+                    sec[at++] = (uint8_t)sfx;
+                }
+                if (sfx > 0) {
+                    memcpy(sec + at, r[i].word + pfx, sfx);
+                    at += sfx;
+                }
+            }
+            for (size_t k = i; k < j; k++) {
+                uint8_t eb = (uint8_t)((k + 1 < j ? 0x80u : 0u) |
+                                       (r[k].tag != 0 ? 0x40u : 0u) |
+                                       (r[k].pn <= 63u ? (uint32_t)(r[k].pn - 1u) : 63u));
+
+                sec[at++] = eb;
+                if (r[k].pn > 63u) {
+                    clarus_ld_put16(sec + at, r[k].pn);
+                    at += 2;
+                }
+                if (r[k].tag != 0) {
+                    clarus_ld_put16(sec + at, r[k].tag);
+                    at += 2;
+                }
+                memcpy(sec + at, r[k].pron, r[k].pn);
+                at += r[k].pn;
+            }
+            prev = r[i].word;
+            prevn = r[i].wn;
+            w++;
         }
     }
     if (stat != NULL) {
@@ -339,7 +484,7 @@ static int lexicon_compile(clarus_datac *dc, clarus_datac_file *const *file, int
             }
         }
     }
-    if (!bad && clarus_lexc_finish(c, &sec, &size, NULL, err, sizeof err) != 0) {
+    if (!bad && clarus_lexc_finish_v2(c, &sec, &size, NULL, err, sizeof err) != 0) {
         clarus_datac_error(dc, NULL, 0, "lexicon: %s", err);
         bad = 1;
     }

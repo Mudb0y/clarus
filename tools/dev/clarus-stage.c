@@ -804,7 +804,7 @@ static void begin_utterance(void)
     }
 }
 
-static int sink(void *ctx, const clarus_event *ev)
+static int sink(void *ctx, const clarus_core_event *ev)
 {
     (void)ctx;
     if (ev->kind == CLARUS_EV_SAMPLES) {
@@ -851,13 +851,13 @@ static uint32_t language_of(const char *tag)
     return 0;                       /* a forced plan needs no language of the build */
 }
 
-static void put(clarus_engine *e, int kind, int32_t value)
+static void put(clarus_core *e, int kind, int32_t value)
 {
     clarus_ctl c;
     memset(&c, 0, sizeof c);
     c.kind = (uint16_t)kind;
     c.value = value;
-    int rc = clarus_engine_put_ctl(e, &c);
+    int rc = clarus_core_put_ctl(e, &c);
     if (rc != 0)
         die("setting %d to %d: %s", kind, value, clarus_err_name(rc));
 }
@@ -877,7 +877,7 @@ static void put(clarus_engine *e, int kind, int32_t value)
  *   - `buffer` is accepted as a no-op (event output omits waveform buffer callbacks).
  */
 
-enum { NPARAM = 35, NVOICE = 17 };
+enum { NPARAM = 36, NVOICE = 17 };
 
 typedef struct free_state {
     clarus_langdata L;                     /* the language in force                                  */
@@ -904,7 +904,7 @@ static void param_table(int32_t *p, uint32_t first_language)
         p[i] = -1;
     p[0] = 0; p[1] = 0; p[2] = 0; p[3] = 1; p[4] = 0; p[5] = 1; p[6] = 0; p[7] = 0; p[8] = 0;
     p[9] = (int32_t)first_language; p[10] = 1; p[11] = 0; p[12] = 0;
-    p[13] = 10; p[14] = 2200; p[15] = 0; p[16] = 2200; p[32] = 0; p[33] = 1; p[34] = 1;
+    p[13] = 10; p[14] = 2200; p[15] = 0; p[16] = 2200; p[32] = 0; p[33] = 1; p[34] = 1; p[35] = 0;
 }
 
 static bool later_lineage(const free_state *fs)
@@ -945,6 +945,7 @@ static void record_begin(free_state *fs)
         fs->sent.pause_mode = CLARUS_DEF_PAUSE_MODE;
         fs->sent.want_phonemes = CLARUS_DEF_WANT_PHONEMES;
         fs->sent.romaniser = CLARUS_DEF_ROMANISER;
+        fs->sent.clarity = CLARUS_DEF_CLARITY;
         fs->known = true;
     }
 }
@@ -983,9 +984,10 @@ static void free_current(const free_state *fs, clarus_resend *r)
     r->pause_mode = (uint8_t)fs->p[33];
     r->want_phonemes = (uint8_t)fs->p[7];
     r->romaniser = (uint8_t)fs->p[12];
+    r->clarity = (uint8_t)fs->p[35];
 }
 
-static void send_one(clarus_engine *e, int kind, int32_t value)
+static void send_one(clarus_core *e, int kind, int32_t value)
 {
     clarus_ctl c;
     memset(&c, 0, sizeof c);
@@ -993,13 +995,13 @@ static void send_one(clarus_engine *e, int kind, int32_t value)
     c.form = CLARUS_F_ABS;
     c.value = value;
     c.src_len = clarus_annot_setting_len(kind, CLARUS_F_ABS, value);
-    int rc = clarus_engine_put_ctl(e, &c);
+    int rc = clarus_core_put_ctl(e, &c);
     if (rc != 0)
         die("setting %d to %d: %s", kind, value, clarus_err_name(rc));
 }
 
 /* Before a text or a mark: what the interface sends ahead of it. */
-static void free_send(clarus_engine *e, free_state *fs)
+static void free_send(clarus_core *e, free_state *fs)
 {
     if (!R.open)                        /* a unit may be spoken as soon as it is complete */
         begin_utterance();
@@ -1018,7 +1020,7 @@ static void free_send(clarus_engine *e, free_state *fs)
         if (n < 0)
             die("the settings cannot be sent: %s", clarus_err_name(n));
         for (int i = 0; i < n; i++) {
-            int rc = clarus_engine_put_ctl(e, &items[i]);
+            int rc = clarus_core_put_ctl(e, &items[i]);
             if (rc != 0)
                 die("setting %d: %s", items[i].kind, clarus_err_name(rc));
         }
@@ -1042,6 +1044,7 @@ static void free_send(clarus_engine *e, free_state *fs)
         if (cur.pause_mode != s->pause_mode) send_one(e, CLARUS_C_PAUSE_MODE, cur.pause_mode);
         if (cur.want_phonemes != s->want_phonemes) send_one(e, CLARUS_C_WANT_PHONEMES, cur.want_phonemes);
         if (cur.romaniser != s->romaniser) send_one(e, CLARUS_C_ROMANISER, cur.romaniser);
+        if (cur.clarity != s->clarity) send_one(e, CLARUS_C_CLARITY, cur.clarity);
         cur.preset = s->preset;
     }
     fs->sent = cur;
@@ -1050,10 +1053,10 @@ static void free_send(clarus_engine *e, free_state *fs)
 }
 
 /* Apply eciSetDict once before the first non-dictionary item or utterance end. */
-static void dict_in_force(clarus_engine *e, free_state *fs)
+static void dict_in_force(clarus_core *e, free_state *fs)
 {
     if (fs->dict_written && !fs->dict_in_force) {
-        if (clarus_engine_set_dict(e, clarus_dictset_language(fs->dict), fs->dict) != 0)
+        if (clarus_core_set_dict(e, clarus_dictset_language(fs->dict), fs->dict) != 0)
             die("the dictionary set cannot be put in force");
         fs->dict_in_force = true;
     }
@@ -1091,7 +1094,7 @@ static void mirror_seen(void *ctx, const clarus_ctl *c)
     case CLARUS_C_ABBREV:      fs->p[3] = c->value == 0; fs->sent.abbreviations = c->value != 0; return;
     case CLARUS_C_PHRASE_PRED: fs->p[11] = c->value != 0; fs->sent.phrase_prediction = c->value != 0; return;
     case CLARUS_C_LANGUAGE:
-        if (clarus_engine_probe((uint32_t)c->value) == 0)
+        if (clarus_core_probe((uint32_t)c->value) == 0)
             mc->language = (uint32_t)c->value;
         return;
     default:
@@ -1121,11 +1124,11 @@ static void free_mirror(free_state *fs, const uint8_t *t, size_t n)
     }
 }
 
-static void free_text(clarus_engine *e, free_state *fs, const uint8_t *t, size_t n)
+static void free_text(clarus_core *e, free_state *fs, const uint8_t *t, size_t n)
 {
     free_send(e, fs);
     unsigned flags = free_flags(fs);
-    int rc = clarus_engine_put_text(e, t, n, flags);
+    int rc = clarus_core_put_text(e, t, n, flags);
     if (rc != 0 && rc != CLARUS_E_CANCELLED)
         die("text: %s", clarus_err_name(rc));
     if ((flags & CLARUS_TX_ANNOT) != 0)
@@ -1133,23 +1136,23 @@ static void free_text(clarus_engine *e, free_state *fs, const uint8_t *t, size_t
     fs->pending++;
 }
 
-static void free_index(clarus_engine *e, free_state *fs, int32_t value)
+static void free_index(clarus_core *e, free_state *fs, int32_t value)
 {
     free_send(e, fs);
     clarus_ctl c;
     memset(&c, 0, sizeof c);
     c.kind = CLARUS_C_MARK_INDEX;
     c.value = value;
-    int rc = clarus_engine_put_ctl(e, &c);
+    int rc = clarus_core_put_ctl(e, &c);
     if (rc != 0)
         die("index: %s", clarus_err_name(rc));
     fs->pending++;
 }
 
-static void free_commit(clarus_engine *e, free_state *fs)
+static void free_commit(clarus_core *e, free_state *fs)
 {
     free_send(e, fs);
-    int rc = clarus_engine_commit(e, 0);
+    int rc = clarus_core_commit(e, 0);
     if (rc != 0)
         die("utterance %u: %s", R.utt, clarus_err_name(rc));
     R.utt++;
@@ -1218,6 +1221,7 @@ static int param_number(const char *name)
         { "numbermode", 10 }, { "phraseprediction", 11 }, { "romanizer", 12 },
         { "audioformata", 13 }, { "audioformatb", 14 }, { "audioformatc", 15 },
         { "audioformatd", 16 }, { "wideband", 32 }, { "pausemode", 33 }, { "builtindict", 34 },
+        { "clarity", 35 },
     };
     char sq[64];
     if (name[0] >= '0' && name[0] <= '9')
@@ -1267,13 +1271,13 @@ static bool param_ok(int n, int32_t v, bool dflt)
     case 2: return v >= 0 && v <= 3;
     case 4: case 6: return v >= 0 && v <= 100;
     case 5: return clarus_units_rate_hz(v) > 0;
-    case 9: return v != 0 && (v & 0xFF) == 0 && clarus_engine_probe((uint32_t)v) == 0;
+    case 9: return v != 0 && (v & 0xFF) == 0 && clarus_core_probe((uint32_t)v) == 0;
     case 11: return dflt && (v == 0 || v == 1);
     case 13: return v >= 2;
     case 14: case 16: return v >= 220;
     case 15: return v >= 0;
     case 32: return !dflt && (v == 0 || v == 1);
-    case 33: return v >= 0 && v <= 2;
+    case 33: case 35: return v >= 0 && v <= 2;
     default: return false;
     }
 }
@@ -1352,11 +1356,11 @@ static void dict_step(free_state *fs, bool load, const char *volume, const uint8
                 die("a dictionary file cannot be written");
             path = tmp;
         }
-        rc = clarus_dict_load(fs->dict, vol, volumes, path, fs->have_L ? fs->L.charset : NULL);
+        rc = clarus_dictset_load(fs->dict, vol, volumes, path, fs->have_L ? fs->L.charset : NULL);
         if (!path_given)
             remove(tmp);
     } else {
-        rc = clarus_dict_update(fs->dict, vol, volumes, a, an, b, bn);
+        rc = clarus_dictset_update(fs->dict, vol, volumes, a, an, b, bn);
     }
     if (rc != CLARUS_DICT_OK)
         die("%s: answer %d", load ? "eciLoadDict" : "eciUpdateDict", rc);
@@ -1438,6 +1442,7 @@ static bool fixed_item(free_state *fs, sitem *it)
     }
     else if (strcmp(w, "rate") == 0 && it->arg != NULL) set_param(fs, "5", it->arg);
     else if (strcmp(w, "wideband") == 0) fs->p[32] = 1;
+    else if (strcmp(w, "clarity") == 0 && it->arg != NULL) set_param(fs, "35", it->arg);
     else if (strcmp(w, "ssml") == 0) {
         fprintf(stderr, "%s: \"ssml\" is not implemented yet in this driver\n", prog);
         exit(77);
@@ -1452,7 +1457,7 @@ static void default_item(free_state *fs, sitem *it)
     char *value = pair(it);
     int n = param_number(it->arg);
     int32_t v = n == 9 ? language_value(value) : (int32_t)whole(value, it->arg);
-    if (n < 0 || (n > 17 && n != 33 && n != 34))
+    if (n < 0 || (n > 17 && n != 33 && n != 34 && n != 35))
         die("eciSetDefaultParam(%s) is refused", it->arg);
     if (n == 17 || !param_ok(n, v, true))
         die("eciSetDefaultParam(%s, %s) is refused", it->arg, value);
@@ -1463,7 +1468,7 @@ static void default_item(free_state *fs, sitem *it)
 
 /* A session played free: the defaults; the instance (`lang`, else the default language, else the
    build's first); the settings made once; then what is said, in order. */
-static void run_items(clarus_engine **pe, clarus_engine_cfg *cfg, int phonemes)
+static void run_items(clarus_core **pe, clarus_core_cfg *cfg, int phonemes)
 {
     static free_state fs;
     memset(&fs, 0, sizeof fs);
@@ -1486,10 +1491,10 @@ static void run_items(clarus_engine **pe, clarus_engine_cfg *cfg, int phonemes)
     }
     if (!have_lang)
         cfg->language = (uint32_t)fs.def[9];
-    clarus_engine *e = NULL;
-    int rc = clarus_engine_create(cfg, &e);
+    clarus_core *e = NULL;
+    int rc = clarus_core_create(cfg, &e);
     if (rc != 0)
-        die("clarus_engine_create: %s", clarus_err_name(rc));
+        die("clarus_core_create: %s", clarus_err_name(rc));
     *pe = e;
     free_fresh(&fs, cfg->language, false);
     fs.p[7] = phonemes != 0;            /* enable phoneme callbacks when requested */
@@ -1553,11 +1558,11 @@ static void run_items(clarus_engine **pe, clarus_engine_cfg *cfg, int phonemes)
                 fprintf(stderr, "%s: \"%s\" stands where the instance is not idle\n", prog, w);
                 exit(2);
             }
-            clarus_engine_forget(e);               /* eciStop on the idle instance; a reset stops first */
+            clarus_core_forget(e);               /* eciStop on the idle instance; a reset stops first */
             fs.force = true;
             if (w[0] == 'r') {
                 uint32_t lang = (uint32_t)fs.def[9];
-                if ((rc = clarus_engine_renew(e, lang)) != 0)
+                if ((rc = clarus_core_renew(e, lang)) != 0)
                     die("eciReset: %s", clarus_err_name(rc));
                 free_fresh(&fs, lang, true);
             }
@@ -1715,7 +1720,7 @@ static void options_to_items(const char *tag)
 }
 
 /* A forced run takes the settings made once: what a new instance with them sends first. */
-static void forced_settings(clarus_engine *e, uint32_t language, int phonemes)
+static void forced_settings(clarus_core *e, uint32_t language, int phonemes)
 {
     static free_state fs;
     memset(&fs, 0, sizeof fs);
@@ -1757,7 +1762,7 @@ static void forced_settings(clarus_engine *e, uint32_t language, int phonemes)
                 send_one(e, vkind[k], cur.voice[k]);
     }
     for (int k = 0; k < n; k++)
-        if (clarus_engine_put_ctl(e, &it[k]) != 0)
+        if (clarus_core_put_ctl(e, &it[k]) != 0)
             die("setting %d: refused", it[k].kind);
 }
 
@@ -1954,17 +1959,17 @@ int main(int argc, char **argv)
     if (R.feats != NULL)
         feature_header(R.feats);
 
-    clarus_engine_cfg cfg;
+    clarus_core_cfg cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.language = language;
     cfg.sink = sink;
     cfg.force = forced ? &force : NULL;
     cfg.tap = &tap;
-    clarus_engine *e = NULL;
+    clarus_core *e = NULL;
     int rc;
     if (forced) {
-        if ((rc = clarus_engine_create(&cfg, &e)) != 0)
-            die("clarus_engine_create: %s", clarus_err_name(rc));
+        if ((rc = clarus_core_create(&cfg, &e)) != 0)
+            die("clarus_core_create: %s", clarus_err_name(rc));
         if (nitems > (tag != NULL ? 1u : 0u)) {
             forced_settings(e, language, phonemes);
         } else {
@@ -1974,7 +1979,7 @@ int main(int argc, char **argv)
         }
         for (R.utt = 1; R.utt <= (uint32_t)(nutt > 0 ? nutt : 1); R.utt++) {
             begin_utterance();
-            if ((rc = clarus_engine_commit(e, 0)) != 0)
+            if ((rc = clarus_core_commit(e, 0)) != 0)
                 die("utterance %u: %s", R.utt, clarus_err_name(rc));
         }
         if (next_plan != nplan)
@@ -1983,7 +1988,7 @@ int main(int argc, char **argv)
         R.utt = 1;
         run_items(&e, &cfg, phonemes);
     }
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 
     fclose(R.frames_body);
     if (o_frm != NULL) {

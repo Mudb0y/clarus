@@ -24,13 +24,13 @@ int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
         return -1;
     }
     rc = clarus_pack_open(p, raw, size);
-    if (rc != CLARUS_OK) {
+    if (rc != CLARUS_E_OK) {
         fprintf(stderr, "clarus-datac: %s: not a pack (%s)\n", path, clarus_err_name(rc));
         free(raw);
         return -1;
     }
     rc = clarus_pack_verify(p);
-    if (rc != CLARUS_OK) {
+    if (rc != CLARUS_E_OK) {
         fprintf(stderr, "clarus-datac: %s: a damaged pack: its content hash or its padding is wrong (%s)\n",
                 path, clarus_err_name(rc));
         free(raw);
@@ -80,7 +80,7 @@ int dc_dump(clarus_datac *dc, const char *path, const char *as)
             int rc = clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, NULL, NULL);
             int wrong;
 
-            if (rc != CLARUS_OK) {
+            if (rc != CLARUS_E_OK) {
                 printf("  model: malformed (%s)\n", clarus_err_name(rc));
                 bad = 1;
                 continue;
@@ -96,7 +96,7 @@ int dc_dump(clarus_datac *dc, const char *path, const char *as)
             if (wrong != 0)
                 bad = 1;
             /* Does it bind to the lists in force? Say which feature does not. */
-            if (clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, clarus_datac_schema, dc) == CLARUS_OK) {
+            if (clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, clarus_datac_schema, dc) == CLARUS_E_OK) {
                 printf("  model: binds to %s\n", dc->schema_file ? "the feature lists given" : "the engine's feature lists");
             } else {
                 clarus_clm_feat u, have;

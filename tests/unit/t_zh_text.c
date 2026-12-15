@@ -200,8 +200,8 @@ static void test_zhcn_and_zhtw(void)
     if (cn == NULL || tw == NULL)
         return;
 
-    CHECK_EQ(clarus_langdata_open(&Lcn, cn->pack, *cn->pack_size, NULL, NULL), CLARUS_OK);
-    CHECK_EQ(clarus_langdata_open(&Ltw, tw->pack, *tw->pack_size, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_open(&Lcn, cn->pack, *cn->pack_size, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_langdata_open(&Ltw, tw->pack, *tw->pack_size, NULL, NULL), CLARUS_E_OK);
 
     /* 1. Code-set acceptance & rejection */
     {

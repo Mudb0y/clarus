@@ -4,7 +4,7 @@
 const char *clarus_err_name(int err)
 {
     switch (err) {
-    case CLARUS_OK:          return "CLARUS_OK";
+    case CLARUS_E_OK:          return "CLARUS_E_OK";
     case CLARUS_E_NOMEM:     return "CLARUS_E_NOMEM";
     case CLARUS_E_ARG:       return "CLARUS_E_ARG";
     case CLARUS_E_STATE:     return "CLARUS_E_STATE";

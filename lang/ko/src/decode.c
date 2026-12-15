@@ -11,6 +11,9 @@
 
 #include "ko.h"
 
+#include "base/utf8.h"
+#include "utt/ctl.h"
+
 static void load_table(const clarus_langdata *L, const char *name,
                        const clarus_pk_table **out_t, size_t *out_sz)
 {
@@ -27,7 +30,7 @@ static void load_table(const clarus_langdata *L, const char *name,
 static int32_t code_or(const clarus_langdata *L, const char *col, const char *name, int32_t fallback)
 {
     int32_t v = 0;
-    if (clarus_langdata_code(L, col, name, &v) == CLARUS_OK)
+    if (clarus_langdata_code(L, col, name, &v) == CLARUS_E_OK)
         return v;
     return fallback;
 }
@@ -170,6 +173,20 @@ static bool euckr_trail_ok(uint8_t b)
 int ko_decode(const ko_tables *tb, int code_set, const uint8_t *s, size_t n, uint32_t src0,
               ko_text *out, bool *bom_seen)
 {
+    if (code_set == CLARUS_CS_UTF8) {
+        for (size_t i = 0; i < n;) {
+            uint32_t u;
+            int rc;
+            i += clarus_utf8_next(s + i, n - i, &u);
+            if (u == 0xFFFDu)
+                u = 0x20u;                  /* what could not be read separates, as a space */
+            if (u == 0 || u == 0xFEFFu || u > 0xFFFFu)
+                continue;                   /* as in UTF-16: the plane-0 scalars only */
+            if ((rc = text_put(out, u, src0 + (uint32_t)i)) != 0)
+                return rc;
+        }
+        return 0;
+    }
     if (code_set == 8) {
         for (size_t i = 0; i + 1 < n; i += 2) {
             uint32_t u = (uint32_t)s[i] | ((uint32_t)s[i + 1] << 8);

@@ -153,7 +153,7 @@ int main(void)
     for (int i = 0; i < THREADS; i++) {
         who[i].id = (uint8_t)(i + 1);
         who[i].bad = 0;
-        if (clarus_thread_start(&th[i], borrow, &who[i], 0) == CLARUS_OK) started++;
+        if (clarus_thread_start(&th[i], borrow, &who[i], 0) == CLARUS_E_OK) started++;
         else memset(&th[i], 0, sizeof th[i]);
     }
     CHECK_EQ(started, THREADS);

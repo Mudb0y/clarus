@@ -334,6 +334,7 @@ static int write_embed(const char *path, const char *symbol, const uint8_t *pack
 static void usage(FILE *out)
 {
     fputs("usage: clarus-datac [--schema FILE] [--root DIR] -o OUT [--embed SYMBOL] FILE...\n"
+          "       clarus-datac --bundle -o OUT.c [TAG=PACK...]\n"
           "       clarus-datac [--schema FILE] [--root DIR] --check FILE...\n"
           "       clarus-datac [--schema FILE] --dump PACK [--as KIND[:NAME]]\n"
           "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...\n"
@@ -347,7 +348,7 @@ int main(int argc, char **argv)
     clarus_datac dc;
     const char *out = NULL, *embed = NULL, *dump = NULL, *as = NULL, *explain = NULL, *eval = NULL;
     const char *pack_path = NULL, *schema = NULL;
-    bool check = false, kinds = false;
+    bool check = false, kinds = false, bundle = false;
     char **file, **assign;
     int nfile = 0, nassign = 0, status = 0;
     uint8_t *pack = NULL, *loaded = NULL;
@@ -372,6 +373,7 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--root") == 0)       value = &dc.root;
         else if (strcmp(a, "--check") == 0)      check = true;
         else if (strcmp(a, "--kinds") == 0)      kinds = true;
+        else if (strcmp(a, "--bundle") == 0)     bundle = true;
         else if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
             usage(stdout);
             goto done;
@@ -410,6 +412,16 @@ int main(int argc, char **argv)
             printf("%s\n", dc_kind_at(i)->name);
         goto done;
     }
+    if (bundle) {
+        if (out == NULL || embed != NULL || dump != NULL || explain != NULL || eval != NULL ||
+            check || pack_path != NULL || schema != NULL) {
+            usage(stderr);
+            status = 2;
+            goto done;
+        }
+        status = dc_bundle(out, file, nfile) == 0 ? 0 : 1;
+        goto done;
+    }
     if (schema != NULL && dc_load_schema(&dc, schema) != 0) {
         status = 1;
         goto done;
@@ -441,7 +453,7 @@ int main(int argc, char **argv)
             status = 1;
             goto done;
         }
-        if (clarus_pack_open(&p, pack, size) != CLARUS_OK || clarus_pack_verify(&p) != CLARUS_OK) {
+        if (clarus_pack_open(&p, pack, size) != CLARUS_E_OK || clarus_pack_verify(&p) != CLARUS_E_OK) {
             fprintf(stderr, "clarus-datac: internal error: the pack just built is refused by its own reader\n");
             status = 3;
             goto done;

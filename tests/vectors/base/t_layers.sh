@@ -1,7 +1,8 @@
 #!/bin/sh
 # t_layers.sh BUILD_DIR -- tools/dev/check-layers.sh refuses invalid includes: an include of a
 # header from a disallowed layer, another module's private header, or anything other than the
-# public header or same-directory headers from a program or API test (mk/layers.txt).
+# public header of its interface or same-directory headers from a program or interface test
+# (mk/layers.txt): clarus.h for cli/ and tests/api/, eci.h for cli/eci/ and tests/eci/.
 #
 # Each case creates a small temporary source tree and points the script at it via CLARUS_CHECK_ROOT.
 set -u
@@ -20,7 +21,7 @@ src() {     # src FILE INCLUDE...: a source file that includes just those, each 
     done > "$f"
     printf 'int placeholder_%s;\n' "$(basename "$f" | tr -c 'a-z0-9\n' '_')" >> "$f"
 }
-template() {    # base tree: four modules, two language directories, a program, and a test
+template() {    # base tree: five modules, two language directories, two programs, and two tests
     mkdir -p "$work/template/mk" "$work/template/include"
     cd "$work/template" || exit 1
     cat > mk/layers.txt <<'END'
@@ -28,10 +29,12 @@ template() {    # base tree: four modules, two language directories, a program, 
 base    : plat.h
 seam    : base
 engine  : base seam
-# the layer that sees the published header
+# the layers that see the published headers
+api     : clarus.h base engine
 eci     : eci.h base engine
 lang/*  : base seam
 END
+    src include/clarus.h
     src include/eci.h
     src src/base/base.h "<stdint.h>"
     src src/base/a.c base/base.h plat.h "<stdio.h>"
@@ -41,6 +44,7 @@ END
     src src/engine/engine.h seam/s.h
     src src/engine/trace.h engine/engine.h
     src src/engine/e.c engine/engine.h engine/trace.h seam/s.h base/base.h
+    src src/api/engine.c clarus.h base/base.h engine/engine.h
     src src/eci/api.c eci.h base/base.h engine/engine.h
     src lang/en/src/en.h base/base.h
     src lang/en/src/word.c en.h seam/s.h
@@ -48,11 +52,14 @@ END
     printf '# xx shares the sources of en\nLANG_SHARED_xx := en   # and no other\n' > lang/xx/module.mk
     src lang/xx/src/xx.h en.h
     src lang/xx/src/lang_xx.c xx.h en.h base/base.h
-    src cli/clarus.c eci.h "<stdio.h>"
-    src tests/api/table.h eci.h
-    src tests/api/t_a.c eci.h table.h "<string.h>"
+    src cli/clarus.c clarus.h "<stdio.h>"
+    src tests/api/table.h clarus.h
+    src tests/api/t_a.c clarus.h table.h "<string.h>"
+    src cli/eci/common.h eci.h
+    src cli/eci/clarus-events.c eci.h common.h "<stdio.h>"
+    src tests/eci/t_e.c eci.h "<string.h>"
     # What the check does not hold to any layer: unit tests and developer programs.
-    src tests/unit/t_seam_x.c seam/s_int.h engine/trace.h eci.h
+    src tests/unit/t_seam_x.c seam/s_int.h engine/trace.h eci.h clarus.h
     src tools/dev/clarus-thing.c engine/trace.h seam/s_int.h
     cd "$top" || exit 1
 }
@@ -85,6 +92,10 @@ tree; src src/seam/s.h base/base.h engine/engine.h
 expect refuse "a header includes from a layer above" 'src/seam/s.h includes "engine/engine.h"'
 tree; src src/engine/e.c engine/engine.h eci.h
 expect refuse "the core includes the published header" 'src/engine/e.c includes "eci.h"'
+tree; src src/engine/e.c engine/engine.h clarus.h
+expect refuse "the core includes the API's header" 'src/engine/e.c includes "clarus.h"'
+tree; src src/api/engine.c clarus.h eci.h
+expect refuse "the API's layer includes the ECI header" 'src/api/engine.c includes "eci.h"'
 tree; src src/seam/s.c s.h
 expect refuse "a module's own header by bare name" 'src/seam/s.c includes "s.h"'
 tree; src src/seam/s.c ../engine/engine.h
@@ -106,6 +117,8 @@ tree; src src/engine/e.c engine/engine.h seam/s_int.h
 expect refuse "another module's private header" 'src/engine/e.c includes "seam/s_int.h", which is private to src/seam'
 tree; src src/eci/api.c eci.h engine/trace.h
 expect refuse "the tracing header from the interface's layer" "src/eci/api.c includes engine/trace.h"
+tree; src src/api/engine.c clarus.h engine/trace.h
+expect refuse "the tracing header from the API's layer" "src/api/engine.c includes engine/trace.h"
 
 # 4. a language: what the rule allows, and by bare name only what its directory has or shares
 tree; src lang/xx/src/lang_xx.c xx.h engine/engine.h
@@ -119,22 +132,35 @@ expect refuse "a language that includes a private header" "which is private to s
 tree; grep -v '^lang' mk/layers.txt > mk/layers.new; mv mk/layers.new mk/layers.txt
 expect refuse "a rule with no line for the languages" "lang/* has no line in mk/layers.txt"
 
-# 5. a program and an interface test see the published header and same-directory headers only
-tree; src cli/clarus.c eci.h base/base.h
+# 5. a program and an interface test see the published header of their interface and
+#    same-directory headers only
+tree; src cli/clarus.c clarus.h base/base.h
 expect refuse "a program that includes a header of the core" 'cli/clarus.c includes "base/base.h"'
-tree; src tests/api/t_a.c eci.h engine/engine.h
+tree; src cli/clarus.c clarus.h eci.h
+expect refuse "a program of the API that includes the ECI header" 'cli/clarus.c includes "eci.h"'
+tree; src cli/eci/clarus-events.c eci.h clarus.h
+expect refuse "an ECI program that includes the API's header" 'cli/eci/clarus-events.c includes "clarus.h"'
+tree; src cli/eci/clarus-events.c eci.h engine/engine.h
+expect refuse "an ECI program that includes a header of the core" 'cli/eci/clarus-events.c includes "engine/engine.h"'
+tree; src tests/api/t_a.c clarus.h engine/engine.h
 expect refuse "an interface test that includes a header of the core" 'tests/api/t_a.c includes "engine/engine.h"'
-tree; src tests/api/t_a.c eci.h ../unit/test.h
+tree; src tests/api/t_a.c clarus.h eci.h
+expect refuse "an API test that includes the ECI header" 'tests/api/t_a.c includes "eci.h"'
+tree; src tests/eci/t_e.c eci.h clarus.h
+expect refuse "an ECI test that includes the API's header" 'tests/eci/t_e.c includes "clarus.h"'
+tree; src tests/api/t_a.c clarus.h ../unit/test.h
 expect refuse "an interface test that includes the unit tests' harness" 'tests/api/t_a.c includes "../unit/test.h"'
-tree; src tests/api/t_a.c eci.h missing.h
+tree; src tests/api/t_a.c clarus.h missing.h
 expect refuse "an interface test that includes a header its directory lacks" 'tests/api/t_a.c includes "missing.h"'
-tree; src tests/api/table.h eci.h base/base.h
+tree; src tests/api/table.h clarus.h base/base.h
 expect refuse "a header of the interface tests that includes the core" 'tests/api/table.h includes "base/base.h"'
-tree; src cli/clarus.c eci.h table.h; src cli/table.h eci.h
+tree; src cli/clarus.c clarus.h table.h; src cli/table.h clarus.h
 expect accept "a program that includes a header of its own directory"
-tree; src cli/clarus.c eci.h missing.h
+tree; src cli/eci/clarus-events.c eci.h ../table.h
+expect refuse "an ECI program that includes a header of cli/" 'cli/eci/clarus-events.c includes "../table.h"'
+tree; src cli/clarus.c clarus.h missing.h
 expect refuse "a program that includes a header its directory lacks" 'cli/clarus.c includes "missing.h"'
-tree; src cli/clarus.c eci.h table.h; src cli/table.h eci.h base/base.h
+tree; src cli/clarus.c clarus.h table.h; src cli/table.h clarus.h base/base.h
 expect refuse "a header of the programs that includes the core" 'cli/table.h includes "base/base.h"'
 
 # 6. no rule at all

@@ -1,0 +1,127 @@
+# Nightly builds. Every night, if main has moved since the last nightly: build every package, run
+# every test, and publish the packages as the prerelease `nightly`. Its tag moves to the commit
+# built and its files keep their names, so a link to one always gives the newest.
+#
+# Run it by hand from the Actions tab: on main it publishes, even when nothing changed if `force`
+# is ticked; on another branch it builds and tests only, and the packages are kept as the run's
+# artifact for two weeks. packaging/nightly.sh gives the version and the files' names and writes
+# the release's text. The build has only read access to the repository; only the last job, which
+# runs no code from the repository, can write.
+name: nightly
+
+on:
+  schedule:
+    - cron: '23 2 * * *'   # every day at 02:23 UTC
+  workflow_dispatch:
+    inputs:
+      force:
+        description: On main, build and publish even if main has not changed since the last nightly
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  changed:
+    name: Has main changed?
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.check.outputs.build }}
+    steps:
+      - id: check
+        env:
+          FORCE: ${{ inputs.force }}
+          REF: ${{ github.ref }}
+        run: |
+          last=$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" refs/tags/nightly | cut -f1)
+          if [ "$REF" != refs/heads/main ] || [ "$FORCE" = true ] || [ "$last" != "$GITHUB_SHA" ]; then
+            echo build=true >> "$GITHUB_OUTPUT"
+          else
+            echo "main is still at $last, the commit of the last nightly: nothing to do"
+            echo build=false >> "$GITHUB_OUTPUT"
+          fi
+
+  build:
+    name: Build and test
+    needs: changed
+    if: needs.changed.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
+      - name: Version
+        id: version
+        run: echo "version=$(packaging/nightly.sh version)" >> "$GITHUB_OUTPUT"
+      - name: Linux library, programs and tests
+        run: nix develop -c make -j"$(nproc)" WERROR=1 STRICT=1 check
+      - name: Windows libraries, tested under Wine
+        run: |
+          nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 TARGET=mingw32 check-wine
+          nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 TARGET=mingw64 check-wine
+      - name: NVDA add-on, its driver tested under Wine
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 NVDA_ADDON_VERSION="$VERSION" check-nvda
+      - name: ARM64 code, tested under qemu
+        run: nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 check-arm64
+      - name: Linux packages, tested through a standard glibc loader and under qemu
+        run: nix develop .#windows -c make -j"$(nproc)" WERROR=1 STRICT=1 check-linux-dist
+      - name: Gather the packages
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: packaging/nightly.sh assets out "$VERSION"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nightly
+          path: out/
+          retention-days: 14
+          if-no-files-found: error
+
+  publish:
+    name: Publish
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: nightly
+          path: out
+      - name: Move the tag and replace the release's files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -eu
+          if gh api "repos/$GH_REPO/git/ref/tags/nightly" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/nightly" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh api -X POST "repos/$GH_REPO/git/refs" -f ref=refs/tags/nightly -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          title="Nightly build $VERSION"
+          if gh release view nightly >/dev/null 2>&1; then
+            gh release edit nightly --prerelease --title "$title" --notes-file out/notes.md
+            gh release upload nightly out/assets/* --clobber
+            for name in $(gh release view nightly --json assets --jq '.assets[].name'); do
+              [ -e "out/assets/$name" ] || gh release delete-asset nightly "$name" --yes
+            done
+          else
+            gh release create nightly --prerelease --verify-tag --title "$title" --notes-file out/notes.md out/assets/*
+          fi

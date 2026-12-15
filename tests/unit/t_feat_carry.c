@@ -127,10 +127,10 @@ int main(int argc, char **argv)
         clarus_langdata d;
         int32_t v = 0;
 
-        if (lg == NULL || clarus_langdata_open(&d, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL) != CLARUS_OK)
+        if (lg == NULL || clarus_langdata_open(&d, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL) != CLARUS_E_OK)
             continue;
         if (strcmp(lg->tag, "enus") == 0) {
-            CHECK_EQ(clarus_langdata_code(&d, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &v), CLARUS_OK);
+            CHECK_EQ(clarus_langdata_code(&d, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &v), CLARUS_E_OK);
             CHECK_EQ(v, 5);
         }
     }
