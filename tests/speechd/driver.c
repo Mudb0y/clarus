@@ -330,10 +330,13 @@ static int open_session(mod *m, const char *conf)
 /* SPEAK (or CHAR, KEY) and the message; true if the server's two replies came. */
 static int send_message(mod *m, const char *cmd, const char *text)
 {
-    mod_send(m, cmd);
-    mod_send(m, "\n");
-    mod_send(m, text);
-    mod_send(m, "\n.\n");
+    /* Send the command and its data together, including the terminating line. */
+    size_t size = strlen(cmd) + strlen(text) + sizeof "\n\n.\n";
+    char *message = malloc(size);
+    if (message == NULL) { perror("malloc"); exit(2); }
+    snprintf(message, size, "%s\n%s\n.\n", cmd, text);
+    mod_send(m, message);
+    free(message);
     return expect_prefix(m, "202 ", 2000) && expect_prefix(m, "200 OK SPEAKING", 5000);
 }
 
