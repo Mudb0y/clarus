@@ -1,4 +1,5 @@
 """Smoke-test the optional x64 ECI add-on with the NVDA stubs and its bundled DLL."""
+import subprocess
 import sys
 import tempfile
 import threading
@@ -41,10 +42,14 @@ def check_driver():
 
 
 if __name__ == "__main__":
-    with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(sys.argv[1]) as addon:
-        assert {"LICENSE", "NOTICE", "notices/LICENCES"} <= set(addon.namelist())
-        assert "name = clarusEci" in addon.read("manifest.ini").decode()
-        addon.extractall(work)
-        sys.path.insert(0, str(Path(work) / "synthDrivers"))
+    if sys.argv[1] == "--unpacked":
+        sys.path.insert(0, str(Path(sys.argv[2]) / "synthDrivers"))
         check_driver()
-    print("Clarus ECI add-on passed")
+    else:
+        with tempfile.TemporaryDirectory() as work, zipfile.ZipFile(sys.argv[1]) as addon:
+            assert {"LICENSE", "NOTICE", "notices/LICENCES"} <= set(addon.namelist())
+            assert "name = clarusEci" in addon.read("manifest.ini").decode()
+            addon.extractall(work)
+            # Windows keeps the DLL locked until the Python process exits.
+            subprocess.run([sys.executable, "-B", __file__, "--unpacked", work], check=True)
+        print("Clarus ECI add-on passed")
