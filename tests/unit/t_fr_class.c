@@ -27,7 +27,7 @@ enum { MAXW = 32 };
 static uint8_t got[MAXW];
 static uint32_t ngot;
 
-static int sink(void *ctx, const clarus_event *ev)
+static int sink(void *ctx, const clarus_core_event *ev)
 {
     (void)ctx;
     (void)ev;
@@ -45,8 +45,8 @@ static void on_unit(void *ctx, const clarus_langdata *L, const clarus_stretch *s
 /* The classes of the words of one text, spoken by a new engine of the language. */
 static uint32_t classes(const clarus_lang *lg, const char *text)
 {
-    clarus_engine_cfg cfg;
-    clarus_engine *e = NULL;
+    clarus_core_cfg cfg;
+    clarus_core *e = NULL;
     clarus_tap tap;
 
     memset(&tap, 0, sizeof tap);
@@ -56,12 +56,12 @@ static uint32_t classes(const clarus_lang *lg, const char *text)
     cfg.sink = sink;
     cfg.tap = &tap;
     ngot = 0;
-    CHECK_EQ(clarus_engine_create(&cfg, &e), 0);
+    CHECK_EQ(clarus_core_create(&cfg, &e), 0);
     if (e == NULL)
         return 0;
-    CHECK_EQ(clarus_engine_put_text(e, (const uint8_t *)text, strlen(text), 0), 0);
-    CHECK_EQ(clarus_engine_commit(e, 0), 0);
-    clarus_engine_destroy(e);
+    CHECK_EQ(clarus_core_put_text(e, (const uint8_t *)text, strlen(text), 0), 0);
+    CHECK_EQ(clarus_core_commit(e, 0), 0);
+    clarus_core_destroy(e);
     return ngot;
 }
 

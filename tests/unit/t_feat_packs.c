@@ -26,7 +26,7 @@ int main(void)
         CHECK(lg != NULL);
         if (lg == NULL)
             continue;
-        CHECK_EQ(clarus_langdata_open(&d, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL), CLARUS_OK);
+        CHECK_EQ(clarus_langdata_open(&d, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
         for (int m = 0; m < CLARUS_MODEL_N; m++) {
             uint32_t total = 0;
             int set, index;

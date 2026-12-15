@@ -56,7 +56,7 @@ static inline int feat_lang(clarus_langdata *L, const char *build, const char *n
         return -1;
     if (feat_nkept < 8)
         feat_kept[feat_nkept++] = bytes;
-    if (clarus_langdata_open(L, bytes, size, clarus_feat_schema_at, NULL) != CLARUS_OK)
+    if (clarus_langdata_open(L, bytes, size, clarus_feat_schema_at, NULL) != CLARUS_E_OK)
         return -1;
     L->inv = fx_inventory();
     return 0;

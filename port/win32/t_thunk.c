@@ -2,7 +2,7 @@
  * t_thunk.c -- the call to the caller's callback on 32-bit Windows (clarus_callback_win32.h,
  * callback_win32.c), held by itself: the four arguments arrive in order, the answer comes back,
  * and the stack is the caller's own afterwards whether the callback took its arguments off the
- * stack (__stdcall) or left them (__cdecl). Built and run by `make TARGET=mingw32 check-wine`.
+ * stack (__stdcall) or left them (__cdecl). Built and run by `zig build test -Dtarget=x86-windows-gnu`.
  * Exit 0 on a pass.
  */
 #include <stdio.h>

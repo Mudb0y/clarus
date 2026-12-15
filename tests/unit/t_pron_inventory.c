@@ -7,11 +7,12 @@
 #include "test.h"
 #include "t_pron_fix.h"
 
-/* Expected US English inventory symbols in table order */
+/* Expected US English inventory symbols in table order, and after them L, the syllabic lateral the
+   table does not have (the US models take it from the British ones), as a sound with no reply */
 static const char spec_symbols[] = "p b t d k g F ? f v T D s z S Z h C J m n G l r y w "
-                                   "i I e E A a c o U u H x X R Y W O N M";
-/* Vowels, diphthongs, and syllabic nasals from that table */
-static const char spec_nuclei[] = "i I e E A a c o U u H x X R Y W O N M";
+                                   "i I e E A a c o U u H x X R Y W O N M L";
+/* Vowels, diphthongs, and syllabic consonants from that table, and L */
+static const char spec_nuclei[] = "i I e E A a c o U u H x X R Y W O N M L";
 /* Valid reply phoneme names for US English */
 static const char spec_replies[] = "A D E F G H I R S T U X Z a b c d e f g i k l m n o p r s t u v w x y z";
 
@@ -84,7 +85,8 @@ int main(void)
         { "p", CLARUS_CL_STOP }, { "F", CLARUS_CL_FLAP }, { "?", CLARUS_CL_GLOTTAL }, { "h", CLARUS_CL_FRICATIVE },
         { "C", CLARUS_CL_AFFRICATE }, { "J", CLARUS_CL_AFFRICATE }, { "m", CLARUS_CL_NASAL },
         { "l", CLARUS_CL_LIQUID }, { "r", CLARUS_CL_LIQUID }, { "w", CLARUS_CL_GLIDE }, { "i", CLARUS_CL_VOWEL },
-        { "Y", CLARUS_CL_DIPHTHONG }, { "N", CLARUS_CL_SYLLABIC }, { "M", CLARUS_CL_SYLLABIC }
+        { "Y", CLARUS_CL_DIPHTHONG }, { "N", CLARUS_CL_SYLLABIC }, { "M", CLARUS_CL_SYLLABIC },
+        { "L", CLARUS_CL_SYLLABIC }
     };
     for (size_t k = 0; k < CLARUS_COUNT(classes); k++) {
         int at = clarus_tsv_find_phoneme(&v, classes[k].sym);

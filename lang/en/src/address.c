@@ -301,7 +301,7 @@ static int email(clarus_front *fe, const uint8_t *s, size_t n, size_t at)
                         return rc;
                     j = e;
                 }
-                if (k < at && (c == '.' || c == '_' || c == '-'))
+                if (k < at && (c == '.' || c == '_' || c == '-' || c == '+'))
                     rc = say_mark(fe, c);
                 a = k + 1;
             }
@@ -320,26 +320,50 @@ static int email(clarus_front *fe, const uint8_t *s, size_t n, size_t at)
     return say_host_and_path(fe, s + at + 1, n - at - 1);
 }
 
+static bool all_digits_span(const uint8_t *s, size_t a, size_t b)
+{
+    if (a >= b)
+        return false;
+    for (size_t i = a; i < b; i++)
+        if (!ab_is_digit(s[i]))
+            return false;
+    return true;
+}
+
 /* Does s[0..n) look like a host name or a file name: pieces of letters, digits, underscores and
-   hyphens joined by single dots, the last of letters only, in small letters or in capitals? */
+   hyphens joined by single dots, the last of letters only (optionally followed by numeric version
+   segments like .so.1), in small letters or in capitals? */
 static bool name_with_extension(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
-    size_t last_dot = n, pieces = 1;
+    size_t last_dot = n, pieces = 1, end = n;
     bool lower_last = true, upper_last = true;
 
     for (size_t i = 0; i < n; i++) {
         if (s[i] == '.') {
             if (i == 0 || i + 1 == n || s[i - 1] == '.')
                 return false;
-            last_dot = i;
-            pieces++;
         } else if (!alnum_(d, s[i]) && s[i] != '_' && s[i] != '-') {
             return false;
         }
     }
-    if (pieces < 2 || n - last_dot - 1 > 5)
+    /* Strip trailing numeric version segments (.1, .1.2) for versioned shared libraries (libfoo.so.1). */
+    while (end > 0) {
+        size_t dot = end;
+
+        while (dot > 0 && s[dot - 1] != '.')
+            dot--;
+        if (dot == 0 || !all_digits_span(s, dot, end))
+            break;
+        end = dot - 1;
+    }
+    for (size_t i = 0; i < end; i++)
+        if (s[i] == '.') {
+            last_dot = i;
+            pieces++;
+        }
+    if (pieces < 2 || end - last_dot - 1 > 5)
         return false;
-    for (size_t i = last_dot + 1; i < n; i++) {
+    for (size_t i = last_dot + 1; i < end; i++) {
         if (!ab_is_letter(d, s[i]))
             return false;
         if (ab_is_upper(d, s[i]))
@@ -402,6 +426,40 @@ int addr_try(clarus_front *fe, const clarus_tok *tok)
         rc = say_name(fe, s, n, false, DOT_LAST);
         return rc < 0 ? rc : 1;
     }
+    /* Leading-dot names and dotfiles (.NET, .bashrc, .gitignore, .env, .tar.gz). */
+    if (s[0] == '.' && n >= 2 && ab_is_letter(d, s[1])) {
+        bool ok = true;
+
+        for (size_t k = 1; k < n && ok; k++) {
+            if (s[k] == '.') {
+                if (k + 1 == n || s[k - 1] == '.')
+                    ok = false;
+            } else if (!alnum_(d, s[k]) && s[k] != '_' && s[k] != '-') {
+                ok = false;
+            }
+        }
+        if (ok) {
+            if ((rc = say_mark(fe, '.')) < 0)
+                return rc;
+            rc = say_name(fe, s + 1, n - 1, false, DOT_NONE);
+            return rc < 0 ? rc : 1;
+        }
+    }
+    /* 2- or 3-letter all-caps prefix before ".NET" (ASP.NET, ADO.NET, VB.NET): spell prefix. */
+    if (n >= 6 && n <= 7 && memcmp(s + n - 4, ".NET", 4) == 0) {
+        size_t pn = n - 4;
+        bool caps = true;
+
+        for (size_t k = 0; k < pn; k++)
+            if (!ab_is_letter(d, s[k]) || !ab_is_upper(d, s[k]))
+                caps = false;
+        if (caps) {
+            if ((rc = ab_say_spelled(fe, s, pn)) < 0 || (rc = say_host_dot(fe)) < 0)
+                return rc;
+            rc = ab_say_part(fe, s + n - 3, 3);
+            return rc < 0 ? rc : 1;
+        }
+    }
     if (n > 3 && ab_is_letter(d, s[0]) && s[1] == ':' && s[2] == '\\') {
         if ((rc = ab_say_letter(fe, s[0])) < 0 ||
             (rc = clarus_front_emit_break(fe, CLARUS_BK_SENTENCE, CLARUS_MS_MODEL, ":")) < 0)
@@ -410,13 +468,14 @@ int addr_try(clarus_front *fe, const clarus_tok *tok)
         return rc < 0 ? rc : 1;
     }
     if (name_with_extension(d, s, n)) {
-        /* single letters between dots are initials, which caps_try reads */
+        /* single letters between dots are initials, and dotted degrees (Ph.D., Ed.D., LL.M.)
+           are abbreviations: caps_try reads both */
         bool initials = true;
 
         for (size_t k = 0; k < n; k += 2)
             if (!ab_is_letter(d, s[k]) || (k + 1 < n && s[k + 1] != '.'))
                 initials = false;
-        if (initials)
+        if (initials || caps_is_dotted_degree(d, tok))
             return 0;
         {
             size_t ld = n;

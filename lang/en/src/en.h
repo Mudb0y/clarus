@@ -1,8 +1,8 @@
 /*
  * lang/en/src/en.h -- shared English text-analysis interface for lang/enus and lang/engb.
  *
- * Dialect modules pull in this directory via LANG_SHARED_<tag> in their module.mk and wire the
- * hooks declared below into clarus_front_ops (text/front.h).
+ * Dialect modules pull in this directory by naming it in the .shared list of their module.zon and
+ * wire the hooks declared below into clarus_front_ops (text/front.h).
  */
 #ifndef CLARUS_LANG_EN_H
 #define CLARUS_LANG_EN_H

@@ -229,5 +229,74 @@ int main(void)
     }
     clarus_lexc_free(NULL);
 
+    /* ---- version 2: blocked front-coded layout, tags, long words/prons, corruption ---- */
+    {
+        char bigpron[200], wordbuf[40], linebuf[260];
+
+        c = clarus_lexc_new();
+        CHECK(c != NULL);
+        for (int k = 0; k < 40; k++) {
+            sprintf(wordbuf, "prefix_%02d_word", k);
+            if (k == 17) {
+                memset(bigpron, 'p', 100);
+                bigpron[100] = 0;
+                sprintf(linebuf, "%s\t%s\t42", wordbuf, bigpron);
+                CHECK_EQ(line(c, NULL, linebuf), 0);
+            } else {
+                sprintf(linebuf, "%s\t.1p%d", wordbuf, k);
+                CHECK_EQ(line(c, NULL, linebuf), 0);
+                if (k % 5 == 0) {
+                    sprintf(linebuf, "%s\t.2alt%d\t%d", wordbuf, k, k + 1);
+                    CHECK_EQ(line(c, NULL, linebuf), 0);
+                }
+            }
+        }
+        /* Long shared prefix (>14 bytes) and long suffix (>15 bytes) to exercise 0xFF escape. */
+        CHECK_EQ(line(c, NULL, "superlongsharedprefix_aaaaaaaaaaaaaaaaaa\t.1a"), 0);
+        CHECK_EQ(line(c, NULL, "superlongsharedprefix_bbbbbbbbbbbbbbbbbb\t.1b"), 0);
+        CHECK_EQ(clarus_lexc_finish_v2(c, &sec, &size, &stat, err, sizeof err), 0);
+        CHECK(sec != NULL);
+        CHECK_EQ(clarus_lx_open(&v, sec, size), 0);
+        CHECK_EQ(v.version, CLARUS_LX_VERSION_V2);
+        CHECK_EQ(clarus_lx_validate(&v), 0);
+        for (int k = 0; k < 40; k++) {
+            sprintf(wordbuf, "prefix_%02d_word", k);
+            if (k == 17) {
+                memset(bigpron, 'p', 100);
+                bigpron[100] = 0;
+                CHECK_STR(said(&v, wordbuf, 0, &tag), bigpron);
+                CHECK_EQ(tag, 42u);
+            } else {
+                sprintf(bigpron, ".1p%d", k);
+                CHECK_STR(said(&v, wordbuf, 0, &tag), bigpron);
+                CHECK_EQ(tag, 0u);
+                if (k % 5 == 0) {
+                    sprintf(bigpron, ".2alt%d", k);
+                    CHECK_STR(said(&v, wordbuf, 1, &tag), bigpron);
+                    CHECK_EQ(tag, (uint32_t)(k + 1));
+                    CHECK_EQ(clarus_lx_find(&v, (const uint8_t *)wordbuf, strlen(wordbuf), 0, NULL), 2);
+                }
+            }
+        }
+        CHECK_STR(said(&v, "superlongsharedprefix_aaaaaaaaaaaaaaaaaa", 0, NULL), ".1a");
+        CHECK_STR(said(&v, "superlongsharedprefix_bbbbbbbbbbbbbbbbbb", 0, NULL), ".1b");
+        CHECK_STR(said(&v, "prefix_00_wor", 0, NULL), "");
+        CHECK_STR(said(&v, "prefix_99_word", 0, NULL), "");
+        CHECK_STR(said(&v, "aaa", 0, NULL), "");
+        /* Truncation refused cleanly. */
+        CHECK_EQ(clarus_lx_open(&v, sec, size - 1), CLARUS_E_DATA);
+        free(sec);
+        clarus_lexc_free(c);
+
+        /* Empty v2 lexicon */
+        c = clarus_lexc_new();
+        CHECK_EQ(clarus_lexc_finish_v2(c, &sec, &size, &stat, err, sizeof err), 0);
+        CHECK_EQ(clarus_lx_open(&v, sec, size), 0);
+        CHECK_EQ(clarus_lx_validate(&v), 0);
+        CHECK_EQ(clarus_lx_find(&v, (const uint8_t *)"a", 1, 0, NULL), 0);
+        free(sec);
+        clarus_lexc_free(c);
+    }
+
     return clarus_test_end();
 }

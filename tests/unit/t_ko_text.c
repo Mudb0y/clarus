@@ -438,7 +438,7 @@ int main(void)
     CHECK(lg != NULL);
     if (lg == NULL)
         return clarus_test_end();
-    CHECK_EQ(clarus_langdata_open(&L, lg->pack, *lg->pack_size, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_open(&L, lg->pack, *lg->pack_size, NULL, NULL), CLARUS_E_OK);
 
     check_cp949_and_utf16(lg, &L);
     check_phonology_classes(lg, &L);

@@ -1,0 +1,326 @@
+/*
+ * tests/unit/t_pack_filter.c -- unit tests for CF01 pre-LZMA1 section decoding (pack/filter.h).
+ *
+ * Tests RAW, CLM2, TABLE_V2 (all column sub-codecs including base64-delta, front-coded,
+ * compact-dict, and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
+ * padding, truncation at every offset, invalid codec/magic handling, and bit-flip damage fuzzing.
+ */
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pack/clm_int.h"
+#include "pack/filter.h"
+#include "pack/schema.h"
+#include "test.h"
+
+static void put16(uint8_t *p, uint16_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+}
+
+static void put32(uint8_t *p, uint32_t v)
+{
+    p[0] = (uint8_t)v;
+    p[1] = (uint8_t)(v >> 8);
+    p[2] = (uint8_t)(v >> 16);
+    p[3] = (uint8_t)(v >> 24);
+}
+
+static uint32_t rng_s = 0x13579BDFu;
+static uint32_t rnd(void)
+{
+    rng_s = rng_s * 1664525u + 1013904223u;
+    return rng_s >> 8;
+}
+
+static void fuzz_cf01(const uint8_t *cf, size_t cflen, const uint8_t *want, size_t want_len, int rounds)
+{
+    uint8_t *out = malloc(want_len);
+    uint8_t *dmg = malloc(cflen);
+
+    CHECK(out != NULL && dmg != NULL);
+    memset(out, 0xCC, want_len);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, want_len), CLARUS_E_OK);
+    CHECK(memcmp(out, want, want_len) == 0);
+
+    for (size_t cut = 0; cut < cflen; cut++)
+        CHECK_EQ(clarus_pk_unfilter(cf, cut, out, want_len), CLARUS_E_DATA);
+
+    for (int r = 0; r < rounds; r++) {
+        int rc;
+
+        memcpy(dmg, cf, cflen);
+        dmg[rnd() % cflen] ^= (uint8_t)(1u << (rnd() % 8));
+        rc = clarus_pk_unfilter(dmg, cflen, out, want_len);
+        CHECK(rc == CLARUS_E_OK || rc == CLARUS_E_DATA);
+    }
+    free(dmg);
+    free(out);
+}
+
+static void test_clm2(void)
+{
+    static const uint8_t want_node[13] = {
+        0x82, 0x00, 0x06,
+        0xBF, 35, 0x08, 0x00,
+        0x05,
+        0x30, 52,
+        0x7D, 0xF6, 0xFF,
+    };
+    uint8_t clm[200], raw_pool[208], cf[512], out[208];
+    size_t cflen = 0;
+
+    memset(clm, 0, sizeof clm);
+    memcpy(clm, CLM_MAGIC, 4);
+    put32(clm + 4, CLARUS_CLM_FORMAT);
+    put32(clm + 8, sizeof clm);
+    put32(clm + 12, 0x12345678u);
+    put32(clm + 16 + CLM_T_NODE * 8, 128);   put32(clm + 20 + CLM_T_NODE * 8, 13);
+    put32(clm + 16 + CLM_T_SET * 8, 144);    put32(clm + 20 + CLM_T_SET * 8, 2);
+    put32(clm + 16 + CLM_T_BITS * 8, 160);   put32(clm + 20 + CLM_T_BITS * 8, 4);
+    put32(clm + 16 + CLM_T_RECOFF * 8, 176); put32(clm + 20 + CLM_T_RECOFF * 8, 3);
+    put32(clm + 16 + CLM_T_RECVAL * 8, 188); put32(clm + 20 + CLM_T_RECVAL * 8, 5);
+
+    memcpy(clm + 128, want_node, sizeof want_node);
+    put16(clm + 144, 10); put16(clm + 146, 0); put32(clm + 148, 0);
+    put16(clm + 152, 33); put16(clm + 154, 1); put32(clm + 156, 1);
+    put32(clm + 160, 0x55u); put32(clm + 164, 0xAAu); put32(clm + 168, 0x01u); put32(clm + 172, 9999u);
+    put32(clm + 176, 0); put32(clm + 180, 2); put32(clm + 184, 5);
+    {
+        static const int16_t rv[5] = { 10, -20, 300, -400, 5000 };
+
+        for (int i = 0; i < 5; i++)
+            put16(clm + 188 + (size_t)i * 2u, (uint16_t)rv[i]);
+    }
+
+    memset(raw_pool, 0, sizeof raw_pool);
+    memcpy(raw_pool, "hello", 5);
+    memcpy(raw_pool + 8, clm, sizeof clm);
+
+    {
+        uint8_t clm2[300];
+        size_t p = 0;
+
+        memcpy(clm2 + p, clm, 128); p += 128;
+        put32(clm2 + p, 5); p += 4;
+        put32(clm2 + p, 2); p += 4;
+        put32(clm2 + p, 3); p += 4;
+        put32(clm2 + p, 1); p += 4;
+        put32(clm2 + p, 1); p += 4;
+        put32(clm2 + p, 0); p += 4;
+        put32(clm2 + p, 6); p += 4;
+        clm2[p++] = 0x38;
+        clm2[p++] = 0x82; clm2[p++] = 0xBF; clm2[p++] = 35;
+        clm2[p++] = 0x00;
+        clm2[p++] = 0x08;
+        clm2[p++] = 0x05; clm2[p++] = 0x30; clm2[p++] = 52;
+        clm2[p++] = 0x7D; clm2[p++] = 0xF6; clm2[p++] = 0xFF;
+        clm2[p++] = 10; clm2[p++] = 33; clm2[p++] = 0; clm2[p++] = 1;
+        clm2[p++] = 0; clm2[p++] = 2; clm2[p++] = 3;
+        for (int i = 0; i < 5; i++)
+            clm2[p++] = clm[188 + (size_t)i * 2u];
+        for (int i = 0; i < 5; i++)
+            clm2[p++] = clm[188 + (size_t)i * 2u + 1u];
+        memcpy(clm2 + p, clm + 160, 16); p += 16;
+
+        memcpy(cf + cflen, CLARUS_PK_FILT_MAGIC, 4); cflen += 4;
+        put32(cf + cflen, 2); cflen += 4;
+        cf[cflen++] = CLARUS_PK_CODEC_RAW;  put32(cf + cflen, 5);   cflen += 4; put32(cf + cflen, 5);           cflen += 4;
+        cf[cflen++] = CLARUS_PK_CODEC_CLM2; put32(cf + cflen, 200); cflen += 4; put32(cf + cflen, (uint32_t)p); cflen += 4;
+        memcpy(cf + cflen, "hello", 5); cflen += 5;
+        memcpy(cf + cflen, clm2, p);    cflen += p;
+    }
+
+    CHECK_EQ(clarus_pk_unfilter(NULL, 10, out, sizeof out), CLARUS_E_ARG);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, NULL, sizeof out), CLARUS_E_ARG);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, sizeof out - 1), CLARUS_E_DATA);
+    {
+        uint8_t bad[512];
+
+        memcpy(bad, cf, cflen);
+        bad[0] = 'X';
+        CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, sizeof out), CLARUS_E_DATA);
+
+        memcpy(bad, cf, cflen);
+        bad[8] = 99;
+        CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, sizeof out), CLARUS_E_DATA);
+    }
+    fuzz_cf01(cf, cflen, raw_pool, sizeof raw_pool, 600);
+}
+
+static void test_table_v2(void)
+{
+    /* 2 rows, 4 cols testing:
+       col 0: BLOCKED_FC ("cat", "cats")
+       col 1: FIXED_B64_DELTA (6 chars = 2 triplets: values {1, 3} -> "001003", {2, 2} -> "002002")
+       col 2: DICT_COMPACT (16-bit split indices, 2 unique strings "x", "yy")
+       col 3: BLOCKED_SEMIPIPE ("10|10|-5|ab", "20|20|3000|abc;21|21|0|abd") */
+    uint8_t tbl[512], raw_pool[512], enc[512], cf[600];
+    size_t tlen, ep = 0, cflen = 0, padded;
+
+    memset(tbl, 0, sizeof tbl);
+    put32(tbl + 0, 2);
+    put32(tbl + 4, 4);
+    put32(tbl + 8, CLARUS_PK_TABLE_V2);
+    put32(tbl + 12, 16);
+    {
+        size_t at = 16 + 4 * 16;
+        uint8_t *cd;
+
+        /* col 0: BLOCKED (shift=4 -> 1 block), data = "\3cat\4cats" (9 bytes) */
+        cd = tbl + 16;
+        cd[0] = CLARUS_PK_COL_BLOCKED; cd[1] = 4; put16(cd + 2, 0);
+        put32(cd + 4, (uint32_t)at); put32(tbl + at, 0); at += 4;
+        put32(cd + 8, (uint32_t)at); put32(cd + 12, 9);
+        tbl[at++] = 3; memcpy(tbl + at, "cat", 3); at += 3;
+        tbl[at++] = 4; memcpy(tbl + at, "cats", 4); at += 4;
+
+        /* col 1: FIXED (nuniq=6) */
+        cd = tbl + 32;
+        cd[0] = CLARUS_PK_COL_FIXED; cd[1] = 0; put16(cd + 2, 6);
+        put32(cd + 4, 0); put32(cd + 8, (uint32_t)at); put32(cd + 12, 0);
+        memcpy(tbl + at, "001003002002", 12); at += 12;
+
+        /* col 2: DICT (bits=16, nuniq=2: "x", "yy"; row ids 1, 0) */
+        cd = tbl + 48;
+        cd[0] = CLARUS_PK_COL_DICT; cd[1] = 16; put16(cd + 2, 2);
+        put32(cd + 4, (uint32_t)at);
+        put16(tbl + at, 1); put16(tbl + at + 2, 0); at += 4;
+        put32(cd + 8, (uint32_t)at);
+        put32(tbl + at, 0); put32(tbl + at + 4, 1); put32(tbl + at + 8, 3); at += 12;
+        put32(cd + 12, (uint32_t)at);
+        memcpy(tbl + at, "xyy", 3); at += 3;
+
+        /* col 3: BLOCKED (shift=4 -> 1 block), semipipe */
+        {
+            static const char r0[] = "10|10|-5|ab";
+            static const char r1[] = "20|20|3000|abc;21|21|0|abd";
+            uint32_t ssz = (uint32_t)(1 + sizeof r0 - 1 + 1 + sizeof r1 - 1);
+
+            cd = tbl + 64;
+            cd[0] = CLARUS_PK_COL_BLOCKED; cd[1] = 4; put16(cd + 2, 0);
+            put32(cd + 4, (uint32_t)at); put32(tbl + at, 0); at += 4;
+            put32(cd + 8, (uint32_t)at); put32(cd + 12, ssz);
+            tbl[at++] = (uint8_t)(sizeof r0 - 1);
+            memcpy(tbl + at, r0, sizeof r0 - 1); at += sizeof r0 - 1;
+            tbl[at++] = (uint8_t)(sizeof r1 - 1);
+            memcpy(tbl + at, r1, sizeof r1 - 1); at += sizeof r1 - 1;
+        }
+        tlen = at;
+    }
+
+    /* Build TABLE_V2 encoded payload matching src/pack/filter.c */
+    memcpy(enc + ep, tbl, 80); ep += 80;
+    enc[ep++] = 2; /* TCOL_BLOCKED_FC */
+    enc[ep++] = 3; /* TCOL_FIXED_B64_DELTA */
+    enc[ep++] = 4; /* TCOL_DICT_COMPACT */
+    enc[ep++] = 5; /* TCOL_BLOCKED_SEMIPIPE */
+
+    /* col 0 FC: (0,3,"cat"), (3,1,"s") = 8 bytes */
+    put32(enc + ep, 8); ep += 4;
+    enc[ep++] = 0; enc[ep++] = 3; memcpy(enc + ep, "cat", 3); ep += 3;
+    enc[ep++] = 3; enc[ep++] = 1; enc[ep++] = 's';
+
+    /* col 1 B64_DELTA: row0 deltas (1, 2), row1 deltas (2, 0) -> lo=[1,2,2,0], hi=[0,0,0,0] */
+    enc[ep++] = 1; enc[ep++] = 2; enc[ep++] = 2; enc[ep++] = 0;
+    enc[ep++] = 0; enc[ep++] = 0; enc[ep++] = 0; enc[ep++] = 0;
+
+    /* col 2 DICT_COMPACT: lens=[1,2], pool="xyy", split lo=[1,0], hi=[0,0] */
+    enc[ep++] = 1; enc[ep++] = 2;
+    memcpy(enc + ep, "xyy", 3); ep += 3;
+    enc[ep++] = 1; enc[ep++] = 0; enc[ep++] = 0; enc[ep++] = 0;
+
+    /* col 3 SEMIPIPE: K=4, nent=3, row_cnt=[1,2], fmode=[S16_LE, COPY_PREV, S16_SPLIT, STR_FC] */
+    enc[ep++] = 4;
+    put32(enc + ep, 3); ep += 4;
+    enc[ep++] = 1; enc[ep++] = 2;
+    enc[ep++] = 1; enc[ep++] = 2; enc[ep++] = 4; enc[ep++] = 3;
+    /* f0 S16_LE: 10, 20, 21 */
+    put16(enc + ep, 10); ep += 2; put16(enc + ep, 20); ep += 2; put16(enc + ep, 21); ep += 2;
+    /* f1 COPY_PREV: 0 bytes */
+    /* f2 S16_SPLIT: -5 (0xFFFB), 3000 (0x0BB8), 0 (0x0000) */
+    enc[ep++] = 0xFB; enc[ep++] = 0xB8; enc[ep++] = 0x00;
+    enc[ep++] = 0xFF; enc[ep++] = 0x0B; enc[ep++] = 0x00;
+    /* f3 STR_FC: (0,"ab\0"), (2,"c\0"), (2,"d\0") = 10 bytes */
+    put32(enc + ep, 10); ep += 4;
+    enc[ep++] = 0; enc[ep++] = 'a'; enc[ep++] = 'b'; enc[ep++] = 0;
+    enc[ep++] = 2; enc[ep++] = 'c'; enc[ep++] = 0;
+    enc[ep++] = 2; enc[ep++] = 'd'; enc[ep++] = 0;
+
+    padded = (tlen + 7u) & ~(size_t)7u;
+    memset(raw_pool, 0, padded);
+    memcpy(raw_pool, tbl, tlen);
+
+    memcpy(cf + cflen, CLARUS_PK_FILT_MAGIC, 4); cflen += 4;
+    put32(cf + cflen, 1); cflen += 4;
+    cf[cflen++] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + cflen, (uint32_t)tlen); cflen += 4;
+    put32(cf + cflen, (uint32_t)ep);   cflen += 4;
+    memcpy(cf + cflen, enc, ep);       cflen += ep;
+
+    fuzz_cf01(cf, cflen, raw_pool, padded, 600);
+}
+
+static void test_lex_v2(void)
+{
+    /* 2 words ("cat" -> ["k ae t" tag=0, "k ae t2" tag=5]; "cats" -> ["k ae t s" tag=0]) */
+    uint8_t lex[128], raw_pool[128], enc[128], cf[200];
+    size_t at = 36, ep = 0, cflen = 0, padded;
+
+    memset(lex, 0, sizeof lex);
+    memcpy(lex, "CLLX", 4);
+    put32(lex + 4, 2);
+    put32(lex + 12, 2);
+    put32(lex + 16, 3);
+    put32(lex + 20, 4);
+    put32(lex + 24, 1);
+    put32(lex + 32, (uint32_t)at);
+    /* word 0: "cat" (len=3), 2 entries */
+    lex[at++] = 3; memcpy(lex + at, "cat", 3); at += 3;
+    lex[at++] = 0x80u | 5u; memcpy(lex + at, "k ae t", 6); at += 6;
+    lex[at++] = 0x40u | 6u; put16(lex + at, 5); at += 2; memcpy(lex + at, "k ae t2", 7); at += 7;
+    /* word 1: "cats" (pfx=3, sfx=1 -> 0x31), 1 entry */
+    lex[at++] = 0x31; lex[at++] = 's';
+    lex[at++] = 7u; memcpy(lex + at, "k ae t s", 8); at += 8;
+    put32(lex + 8, (uint32_t)at);
+
+    /* Encode as LEX_V2:
+       wfc: (0,3,"cat"), (3,1,"s") = 8 bytes
+       nvar: [2, 1]
+       tags: [0, 5, 0] = 3 bytes
+       pfc: (0,6,"k ae t"), (6,1,"2"), (6,2," s") = 15 bytes */
+    memcpy(enc + ep, lex, 32); ep += 32;
+    put32(enc + ep, 8);  ep += 4;
+    put32(enc + ep, 3);  ep += 4;
+    put32(enc + ep, 15); ep += 4;
+    enc[ep++] = 0; enc[ep++] = 3; memcpy(enc + ep, "cat", 3); ep += 3;
+    enc[ep++] = 3; enc[ep++] = 1; enc[ep++] = 's';
+    enc[ep++] = 2; enc[ep++] = 1;
+    enc[ep++] = 0; enc[ep++] = 5; enc[ep++] = 0;
+    enc[ep++] = 0; enc[ep++] = 6; memcpy(enc + ep, "k ae t", 6); ep += 6;
+    enc[ep++] = 6; enc[ep++] = 1; enc[ep++] = '2';
+    enc[ep++] = 6; enc[ep++] = 2; enc[ep++] = ' '; enc[ep++] = 's';
+
+    padded = (at + 7u) & ~(size_t)7u;
+    memset(raw_pool, 0, padded);
+    memcpy(raw_pool, lex, at);
+
+    memcpy(cf + cflen, CLARUS_PK_FILT_MAGIC, 4); cflen += 4;
+    put32(cf + cflen, 1); cflen += 4;
+    cf[cflen++] = CLARUS_PK_CODEC_LEX_V2;
+    put32(cf + cflen, (uint32_t)at); cflen += 4;
+    put32(cf + cflen, (uint32_t)ep); cflen += 4;
+    memcpy(cf + cflen, enc, ep);     cflen += ep;
+
+    fuzz_cf01(cf, cflen, raw_pool, padded, 400);
+}
+
+int main(void)
+{
+    test_clm2();
+    test_table_v2();
+    test_lex_v2();
+    return clarus_test_end();
+}

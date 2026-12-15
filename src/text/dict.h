@@ -64,13 +64,13 @@ int          clarus_dictset_encoding(const clarus_dictset *d);
  * CLARUS_DICT_BAD_VOLUME, a number outside 0..3 returns CLARUS_DICT_ACCESS, and either check happens
  * before inspecting the strings. CLARUS_DICT_NOMEM leaves the volume unchanged.
  */
-int clarus_dict_update(clarus_dictset *d, int volume, unsigned volumes,
+int clarus_dictset_update(clarus_dictset *d, int volume, unsigned volumes,
                     const uint8_t *key, size_t kn, const uint8_t *tr, size_t tn);
 
 /* Looks the exact key up and, on a hit, appends the translation to *out. The key is not cut: one
    longer than the limit is in no volume. CLARUS_DICT_OK, CLARUS_DICT_NO_ENTRY (also for an empty key),
    CLARUS_DICT_BAD_VOLUME, CLARUS_DICT_ACCESS or CLARUS_DICT_NOMEM. */
-int clarus_dict_get(clarus_dictset *d, int volume, unsigned volumes,
+int clarus_dictset_get(clarus_dictset *d, int volume, unsigned volumes,
                  const uint8_t *key, size_t kn, clarus_buf *out);
 
 /* Walks a volume: *cursor is 0 to begin; each call appends one entry's key and translation to the
@@ -80,11 +80,11 @@ int clarus_dict_get(clarus_dictset *d, int volume, unsigned volumes,
    walk appears later in it. The order is otherwise unspecified (it is the order in which the keys
    first came into the volume, which a save and a load keep). When a call fails neither buffer
    has grown and the cursor has not moved. */
-int clarus_dict_walk(clarus_dictset *d, int volume, unsigned volumes,
+int clarus_dictset_walk(clarus_dictset *d, int volume, unsigned volumes,
                   uint32_t *cursor, clarus_buf *key, clarus_buf *tr);
 
 /* How many entries the volume holds; 0 for a volume number outside 0..3. */
-size_t clarus_dict_count(clarus_dictset *d, int volume);
+size_t clarus_dictset_count(clarus_dictset *d, int volume);
 
 /*
  * Load a tab-separated dictionary file into `volume`: key, tab, translation per line, trimming
@@ -99,7 +99,7 @@ size_t clarus_dict_count(clarus_dictset *d, int volume);
  * Returns CLARUS_DICT_OK, CLARUS_DICT_ACCESS (I/O failure, directory path, invalid/unsupported volume),
  * or CLARUS_DICT_NOMEM. charset may be NULL to skip character filtering.
  */
-int clarus_dict_load(clarus_dictset *d, int volume, unsigned volumes,
+int clarus_dictset_load(clarus_dictset *d, int volume, unsigned volumes,
                   const char *path, const clarus_pk_char *charset);
 
 /* Writes a volume, one line per entry, key, tab, translation, line feed (CR LF on Windows), in
@@ -107,7 +107,7 @@ int clarus_dict_load(clarus_dictset *d, int volume, unsigned volumes,
    file this writes as the same entries in the same order. CLARUS_DICT_OK; CLARUS_DICT_ACCESS (the file
    cannot be created or written; a volume the language does not have or a number outside 0..3);
    CLARUS_DICT_NOMEM. */
-int clarus_dict_save(clarus_dictset *d, int volume, unsigned volumes, const char *path);
+int clarus_dictset_save(clarus_dictset *d, int volume, unsigned volumes, const char *path);
 
 /* The carried dictionary: a read-only view of a pack's "dict/<volume>" section (its layout is in
    text/dict_format.h), looked up by the same rule. Returns 1 and appends the translation on a

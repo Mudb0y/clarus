@@ -22,7 +22,7 @@
  *
  * Adding a language therefore means: write lang/<tag>/src and the authored part of
  * lang/<tag>/data, run the fitting pipeline for the measured part, and give the directory a
- * module.mk, whose presence is what puts the language in the build. No file outside lang/<tag>
+ * module.zon, whose presence is what puts the language in the build. No file outside lang/<tag>
  * changes.
  *
  * Layer 3.
@@ -50,7 +50,7 @@ typedef struct clarus_lang_env {
        Both the key and the translation are bytes of the language's own alphabet: a set holds the
        caller's encoding (text/dict.h), and the engine, which implements this function, converts
        on the way in and out (text/input.h, clarus_recode_out and clarus_recode_in). The set looked in
-       is the one in force at the moment of the call (clarus_engine_set_dict). The carried
+       is the one in force at the moment of the call (clarus_core_set_dict). The carried
        dictionary is the language's own data and is not reached through this. */
     int  (*dict)(void *ctx, int volume, const uint8_t *key, size_t n, clarus_buf *out);
     /* True once a cancel has been requested. To be polled at least once per word; a language that
@@ -68,7 +68,7 @@ typedef struct clarus_text_state {
     uint8_t builtin_dict;       /* 1: the carried dictionary and its fallbacks are consulted        */
     uint8_t pause_mode;         /* 0, 1, 2 (closing pause control)                                  */
     uint8_t romaniser;
-    uint8_t reserved;
+    uint8_t clarity;            /* 0 normal, 1 crisp consonants, 2 full clarity (parameter 35)      */
 } clarus_text_state;
 
 typedef struct clarus_unit_in {
@@ -161,9 +161,9 @@ struct clarus_lang {
 };
 
 /*
- * Language registry ordered by the LANGS make variable; defines the order returned by
- * eciGetAvailableLanguages and makes index 0 the default build language. Generated at build time
- * (build/<config>/gen/lang_registry.c); const data, thread-safe.
+ * Language registry ordered by the build's -Dlangs option (lang_order in build.zig by default);
+ * defines the order returned by eciGetAvailableLanguages and makes index 0 the default build
+ * language. Generated at build time by build.zig (lang_registry.c); const data, thread-safe.
  */
 int             clarus_lang_count(void);
 const clarus_lang *clarus_lang_at(int i);             /* NULL if i is out of range                       */

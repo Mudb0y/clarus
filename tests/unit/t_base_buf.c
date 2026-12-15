@@ -21,21 +21,21 @@ int main(void)
 
     int rc = clarus_buf_append(&b, "hello", 5);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
     CHECK_EQ(b.len, 5);
     CHECK(sound(&b));
     CHECK_STR((const char *)b.p, "hello");
 
-    CHECK_EQ(clarus_buf_putc(&b, ','), CLARUS_OK);
-    CHECK_EQ(clarus_buf_putc(&b, ' '), CLARUS_OK);
-    CHECK_EQ(clarus_buf_append(&b, "world", 5), CLARUS_OK);
+    CHECK_EQ(clarus_buf_putc(&b, ','), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_putc(&b, ' '), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_append(&b, "world", 5), CLARUS_E_OK);
     CHECK_EQ(b.len, 12);
     CHECK(sound(&b));
     CHECK_STR((const char *)b.p, "hello, world");
 
     /* Appending nothing changes nothing, with or without a pointer to nothing. */
-    CHECK_EQ(clarus_buf_append(&b, NULL, 0), CLARUS_OK);
-    CHECK_EQ(clarus_buf_append(&b, "x", 0), CLARUS_OK);
+    CHECK_EQ(clarus_buf_append(&b, NULL, 0), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_append(&b, "x", 0), CLARUS_E_OK);
     CHECK_EQ(b.len, 12);
     CHECK_STR((const char *)b.p, "hello, world");
 
@@ -46,10 +46,10 @@ int main(void)
     CHECK(b.p != NULL);                     /* the storage is kept */
     CHECK(sound(&b));
     CHECK_STR((const char *)b.p, "");
-    CHECK_EQ(clarus_buf_putc(&b, 0), CLARUS_OK);
-    CHECK_EQ(clarus_buf_putc(&b, 0xFF), CLARUS_OK);
-    CHECK_EQ(clarus_buf_putc(&b, 0x141), CLARUS_OK);
-    CHECK_EQ(clarus_buf_putc(&b, -1), CLARUS_OK);
+    CHECK_EQ(clarus_buf_putc(&b, 0), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_putc(&b, 0xFF), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_putc(&b, 0x141), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_putc(&b, -1), CLARUS_E_OK);
     CHECK_EQ(b.len, 4);
     CHECK(sound(&b));
     CHECK_EQ(b.p[0], 0);
@@ -62,13 +62,13 @@ int main(void)
     int refused = 0, grew = 0;
     for (int i = 0; i < 50000 && refused == 0; i++) {
         size_t cap = b.cap;
-        refused += clarus_buf_putc(&b, i * 7) != CLARUS_OK;
+        refused += clarus_buf_putc(&b, i * 7) != CLARUS_E_OK;
         grew += b.cap != cap;
     }
     CHECK(grew <= 12);                      /* storage grows by doubling: a byte is cheap on average */
     uint8_t run[97];
     for (int i = 0; i < 97; i++) run[i] = (uint8_t)(200 - i);
-    for (int i = 0; i < 500 && refused == 0; i++) refused += clarus_buf_append(&b, run, sizeof run) != CLARUS_OK;
+    for (int i = 0; i < 500 && refused == 0; i++) refused += clarus_buf_append(&b, run, sizeof run) != CLARUS_E_OK;
     CHECK_EQ(refused, 0);
     CHECK_EQ(b.len, 50000 + 500 * 97);
     CHECK(sound(&b));
@@ -79,14 +79,14 @@ int main(void)
 
     /* Reserve makes room without changing the contents, and what it promised needs no more. */
     clarus_buf_clear(&b);
-    CHECK_EQ(clarus_buf_append(&b, "abc", 3), CLARUS_OK);
-    CHECK_EQ(clarus_buf_reserve(&b, 1000000), CLARUS_OK);
+    CHECK_EQ(clarus_buf_append(&b, "abc", 3), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_reserve(&b, 1000000), CLARUS_E_OK);
     CHECK_EQ(b.len, 3);
     CHECK(b.cap > 1000003);
     CHECK(sound(&b));
     CHECK_STR((const char *)b.p, "abc");
     const uint8_t *before = b.p;
-    for (int i = 0; i < 1000000 && refused == 0; i++) refused += clarus_buf_putc(&b, 'z') != CLARUS_OK;
+    for (int i = 0; i < 1000000 && refused == 0; i++) refused += clarus_buf_putc(&b, 'z') != CLARUS_E_OK;
     CHECK_EQ(refused, 0);
     CHECK(b.p == before);                   /* the storage did not have to move */
     CHECK_EQ(b.len, 1000003);
@@ -108,15 +108,15 @@ int main(void)
     CHECK(b.p == NULL && b.len == 0 && b.cap == 0);
 
     /* Reserving nothing in a new buffer makes it the empty C string. */
-    CHECK_EQ(clarus_buf_reserve(&b, 0), CLARUS_OK);
+    CHECK_EQ(clarus_buf_reserve(&b, 0), CLARUS_E_OK);
     CHECK(b.p != NULL);
     CHECK_EQ(b.len, 0);
     CHECK(sound(&b));
     clarus_buf_free(&b);
 
     /* A buffer may be appended to itself, in whole or in part, across the moves of its storage. */
-    CHECK_EQ(clarus_buf_append(&b, "0123456789", 10), CLARUS_OK);
-    for (int i = 0; i < 12 && refused == 0; i++) refused += clarus_buf_append(&b, b.p, b.len) != CLARUS_OK;
+    CHECK_EQ(clarus_buf_append(&b, "0123456789", 10), CLARUS_E_OK);
+    for (int i = 0; i < 12 && refused == 0; i++) refused += clarus_buf_append(&b, b.p, b.len) != CLARUS_E_OK;
     CHECK_EQ(refused, 0);
     CHECK_EQ(b.len, 10 * 4096);
     CHECK(sound(&b));
@@ -124,17 +124,17 @@ int main(void)
     for (size_t i = 0; same && i < b.len; i++) if (b.p[i] != (uint8_t)('0' + i % 10)) same = false;
     CHECK(same);
     clarus_buf_clear(&b);
-    CHECK_EQ(clarus_buf_append(&b, "abcdef", 6), CLARUS_OK);
-    CHECK_EQ(clarus_buf_append(&b, b.p + 2, 3), CLARUS_OK);
+    CHECK_EQ(clarus_buf_append(&b, "abcdef", 6), CLARUS_E_OK);
+    CHECK_EQ(clarus_buf_append(&b, b.p + 2, 3), CLARUS_E_OK);
     CHECK_STR((const char *)b.p, "abcdefcde");
     clarus_buf_free(&b);
     /* The zero byte the buffer keeps after its contents is the buffer's too: appended from where
        it stands, when the storage is full and has to move, it is still that byte. */
-    CHECK_EQ(clarus_buf_reserve(&b, 0), CLARUS_OK);
-    while (b.len + 1 < b.cap && refused == 0) refused += clarus_buf_putc(&b, 'q') != CLARUS_OK;
+    CHECK_EQ(clarus_buf_reserve(&b, 0), CLARUS_E_OK);
+    while (b.len + 1 < b.cap && refused == 0) refused += clarus_buf_putc(&b, 'q') != CLARUS_E_OK;
     CHECK_EQ(refused, 0);
     size_t full = b.len;
-    CHECK_EQ(clarus_buf_append(&b, b.p + b.len, 1), CLARUS_OK);
+    CHECK_EQ(clarus_buf_append(&b, b.p + b.len, 1), CLARUS_E_OK);
     CHECK_EQ(b.len, full + 1);
     CHECK(b.cap > full + 1);                /* the storage grew, and so may have moved */
     CHECK_EQ(b.p[full], 0);

@@ -8,7 +8,7 @@
  *     const clarus_datac_kind clarus_datac_kind_<name> = { ... };
  *
  * and nothing else with external linkage. The build finds the file by its name and lists it for
- * the compiler's dispatch table (tools/dev/gen-datac-kinds.sh); nobody edits a list.
+ * the compiler's dispatch table (build.zig, datac_kinds.inc); nobody edits a list.
  *
  * What the compiler has done before a back end is called: read every file, checked its
  * provenance header (first line, the keys, one kind, one language, one origin, an origin allowed

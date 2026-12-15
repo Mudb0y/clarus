@@ -23,13 +23,13 @@ _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the target must be li
 typedef int32_t clarus_ms;
 
 /*
- * Errors. A core function that can fail returns int: 0 (CLARUS_OK) or a positive count on success, a
+ * Errors. A core function that can fail returns int: 0 (CLARUS_E_OK) or a positive count on success, a
  * negative clarus_err on failure. There is no errno, no global error state, no longjmp, no abort and
  * no assert that survives into a release build. The ECI layer maps these to the published return
  * values and to nothing else.
  */
 typedef enum clarus_err {
-    CLARUS_OK          = 0,
+    CLARUS_E_OK          = 0,
     CLARUS_E_NOMEM     = -1,   /* allocation failed                                              */
     CLARUS_E_ARG       = -2,   /* an argument outside the function's stated domain               */
     CLARUS_E_STATE     = -3,   /* a call made in a state the contract forbids                    */

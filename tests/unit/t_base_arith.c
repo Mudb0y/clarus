@@ -1,7 +1,8 @@
 /*
  * base/base.h: error codes, exact/wrapping arithmetic helpers, and ASCII character predicates.
- * Under CONFIG=asan this also verifies that the wrapping helpers wrap without triggering
- * signed-overflow sanitiser faults.
+ * Under UndefinedBehaviorSanitizer (Zig's Debug and ReleaseSafe builds, or -Dsanitize=undefined)
+ * this also verifies that the wrapping helpers wrap without triggering signed-overflow sanitiser
+ * faults.
  */
 #include <limits.h>
 
@@ -13,7 +14,7 @@ int main(void)
     /* Errors: every enumerator has its own name; a count and a number that is no error have
        theirs; never NULL. */
     static const struct { int err; const char *name; } names[] = {
-        { CLARUS_OK, "CLARUS_OK" },                   { CLARUS_E_NOMEM, "CLARUS_E_NOMEM" },
+        { CLARUS_E_OK, "CLARUS_E_OK" },                   { CLARUS_E_NOMEM, "CLARUS_E_NOMEM" },
         { CLARUS_E_ARG, "CLARUS_E_ARG" },             { CLARUS_E_STATE, "CLARUS_E_STATE" },
         { CLARUS_E_DATA, "CLARUS_E_DATA" },           { CLARUS_E_LIMIT, "CLARUS_E_LIMIT" },
         { CLARUS_E_CANCELLED, "CLARUS_E_CANCELLED" }, { CLARUS_E_INTERNAL, "CLARUS_E_INTERNAL" },
@@ -21,7 +22,7 @@ int main(void)
     };
     for (size_t i = 0; i < CLARUS_COUNT(names); i++) CHECK_STR(clarus_err_name(names[i].err), names[i].name);
     CHECK_EQ(CLARUS_COUNT(names), 10);
-    CHECK_EQ(CLARUS_OK, 0);
+    CHECK_EQ(CLARUS_E_OK, 0);
     for (size_t i = 1; i < CLARUS_COUNT(names); i++) CHECK(names[i].err < 0);
     CHECK_STR(clarus_err_name(1), "(count)");
     CHECK_STR(clarus_err_name(INT_MAX), "(count)");

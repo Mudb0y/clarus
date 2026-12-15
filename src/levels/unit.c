@@ -1,6 +1,6 @@
 /*
  * levels/unit.c -- reconstruct pre-realisation clarus_stretch units from L2 report + L3 segment files.
- * Contract: levels/unit.h. Built into libclarusdev.a for tools and tests; never into libeci.
+ * Contract: levels/unit.h. Built into the level library clarusdev for tools and tests; never into libeci.
  *
  * The segment file gives phrase/word/syllable structure and breaks while the phoneme report gives
  * phoneme symbols. The k-th group of an utterance's report corresponds to the k-th word of the

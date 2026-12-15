@@ -1,11 +1,11 @@
 /*
- * Verify that sanitiser builds abort on signed-integer undefined behaviour (CONFIG=asan enables
- * -fno-sanitize-recover=undefined so undefined behaviour fails a test instead of only printing a
- * diagnostic). Each fault below is executed in a forked child process that must die of it. In a
- * non-sanitiser build the faults are skipped, while the wrapping helpers are tested everywhere to
- * confirm they wrap without triggering sanitiser faults.
+ * Verify that sanitiser builds abort on signed-integer undefined behaviour (-Dsanitize=undefined,
+ * which defines CLARUS_SANITIZE_UNDEFINED, so that undefined behaviour fails a test instead of
+ * only printing a diagnostic). Each fault below is executed in a forked child process that must
+ * die of it. In a non-sanitiser build the faults are skipped, while the wrapping helpers are
+ * tested everywhere to confirm they wrap without triggering sanitiser faults.
  *
- * tests/run.sh turns the abnormal exit of a test into FAIL (checked by tests/vectors/base/t_runner.sh).
+ * tests/run.zig turns the abnormal exit of a test into FAIL (checked by tests/vectors/base/t_runner.zig).
  */
 #include <fcntl.h>
 #include <limits.h>
@@ -133,8 +133,8 @@ static void count_unguarded(void *arg)
 static void race(void)
 {
     clarus_thread a, b;
-    if (clarus_thread_start(&a, count_unguarded, NULL, 0) != CLARUS_OK) return;
-    if (clarus_thread_start(&b, count_unguarded, NULL, 0) != CLARUS_OK) { clarus_thread_join(&a); return; }
+    if (clarus_thread_start(&a, count_unguarded, NULL, 0) != CLARUS_E_OK) return;
+    if (clarus_thread_start(&b, count_unguarded, NULL, 0) != CLARUS_E_OK) { clarus_thread_join(&a); return; }
     clarus_thread_join(&a);
     clarus_thread_join(&b);
     exit(0);        /* not _exit: the sanitiser says what it saw, by its status, as the program ends */
@@ -156,8 +156,8 @@ static void count_guarded(void *arg)
 static void no_race(void)
 {
     clarus_thread a, b;
-    if (clarus_thread_start(&a, count_guarded, NULL, 0) != CLARUS_OK) _exit(5);
-    if (clarus_thread_start(&b, count_guarded, NULL, 0) != CLARUS_OK) _exit(5);
+    if (clarus_thread_start(&a, count_guarded, NULL, 0) != CLARUS_E_OK) _exit(5);
+    if (clarus_thread_start(&b, count_guarded, NULL, 0) != CLARUS_E_OK) _exit(5);
     clarus_thread_join(&a);
     clarus_thread_join(&b);
     exit(guarded == 40000 ? 0 : 6);

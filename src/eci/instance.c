@@ -9,10 +9,19 @@
  * instance work, so an instance that is only asked questions costs no thread.
  *
  * A stop begins a new generation. Whatever is queued belongs to the old one and is dropped; the
- * command in hand is cancelled (clarus_engine_cancel, the one engine call any thread may make) and
+ * command in hand is cancelled (clarus_core_cancel, the one engine call any thread may make) and
  * finds, when it next tries to post a message, that its generation is over. The worker then calls
- * clarus_engine_forget and says so, and only then does the stopping call return.
+ * clarus_core_forget and says so, and only then does the stopping call return.
+ *
+ * Before the first worker starts, the library is pinned (pin_library): a host that unloads it
+ * with instances alive must not unmap the code a worker is running.
  */
+#if defined(__unix__) || defined(__APPLE__)
+/* dladdr and RTLD_NODELETE are extensions of the loaders, outside _POSIX_C_SOURCE. */
+#  define _GNU_SOURCE
+#  define _DARWIN_C_SOURCE
+#  include <dlfcn.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 
@@ -146,7 +155,7 @@ static int fill(eci_inst *in, int kind, const void *src, size_t n, size_t size, 
 
 /* Dispatch engine events in order on the worker thread; flush any partially filled sample or
    report buffer ahead of non-buffer events so mark/phoneme boundaries stay aligned. */
-static int sink(void *ctx, const clarus_event *ev)
+static int sink(void *ctx, const clarus_core_event *ev)
 {
     eci_inst *in = ctx;
     eci_msg *m;
@@ -216,7 +225,7 @@ static void cmd_free(eci_cmd *c)
     free(c);
 }
 
-/* What clarus_engine_commit answers for an utterance that came to nothing for want of a unit that
+/* What clarus_core_commit answers for an utterance that came to nothing for want of a unit that
    could be spoken. */
 static bool unit_error(int rc)
 {
@@ -234,27 +243,27 @@ static void run(eci_inst *in, eci_cmd *c)
     case ECI_CMD_CTL:
         c->ctl.ptr = c->n > 0 ? c->data : NULL;
         c->ctl.len = (uint32_t)c->n;
-        rc = clarus_engine_put_ctl(in->engine, &c->ctl);
+        rc = clarus_core_put_ctl(in->engine, &c->ctl);
         if (rc == CLARUS_E_ARG)
             rc = 0;             /* a setting the engine will not take is not an error of the stream */
         break;
     case ECI_CMD_TEXT:
-        rc = clarus_engine_put_text(in->engine, c->data, c->n, c->flags);
+        rc = clarus_core_put_text(in->engine, c->data, c->n, c->flags);
         break;
     case ECI_CMD_COMMIT:
-        rc = clarus_engine_commit(in->engine, 0);
+        rc = clarus_core_commit(in->engine, 0);
         break;
     case ECI_CMD_BEGIN:
         /* CLARUS_E_STATE (the engine holds input of an earlier utterance) leaves the request to be
            spoken with nowhere for its samples to go: nothing is reported, nothing is lost. */
-        (void)clarus_engine_begin(in->engine, CLARUS_OUT_PHONEMES);
+        (void)clarus_core_begin(in->engine, CLARUS_OUT_PHONEMES);
         break;
     case ECI_CMD_DICT:
-        (void)clarus_engine_set_dict(in->engine, c->language, c->set);
+        (void)clarus_core_set_dict(in->engine, c->language, c->set);
         break;
     case ECI_CMD_RENEW:
         drop_acc(in);
-        rc = clarus_engine_renew(in->engine, c->language);
+        rc = clarus_core_renew(in->engine, c->language);
         clarus_mutex_lock(&in->q_lock);
         in->renew_result = rc;
         clarus_mutex_unlock(&in->q_lock);
@@ -262,7 +271,7 @@ static void run(eci_inst *in, eci_cmd *c)
         break;
     }
     if (c->kind == ECI_CMD_COMMIT && unit_error(rc)) {
-        /* All units in the utterance failed (engine.h clarus_engine_commit): record error status
+        /* All units in the utterance failed (engine.h clarus_core_commit): record error status
            while still finishing mark/DONE delivery cleanly so the engine remains usable. */
         clarus_mutex_lock(&in->q_lock);
         in->status |= ECI_SYNTHESIZINGERROR;
@@ -274,7 +283,7 @@ static void run(eci_inst *in, eci_cmd *c)
            is made usable again here; if a stop is the cause the worker forgets once more, which
            costs nothing. */
         drop_acc(in);
-        clarus_engine_forget(in->engine);
+        clarus_core_forget(in->engine);
     }
     if (c->kind == ECI_CMD_COMMIT) {
         /* Always post completion sentinel so speaking status clears even after unit abandonment. */
@@ -297,7 +306,7 @@ static void worker_main(void *arg)
         if (in->stop_req) {
             clarus_mutex_unlock(&in->q_lock);
             drop_acc(in);
-            clarus_engine_forget(in->engine);
+            clarus_core_forget(in->engine);
             clarus_mutex_lock(&in->q_lock);
             in->stop_req = false;
             clarus_cond_broadcast(&in->cv_caller);
@@ -324,11 +333,27 @@ static void worker_main(void *arg)
     clarus_mutex_unlock(&in->q_lock);
 }
 
+/* Makes the library stay mapped for the life of the process, whatever dlclose is called: the
+   loader is asked for it again by its own path with RTLD_NODELETE, which marks the loaded object
+   as the linker's `-z nodelete` would. Asking again only adds to its count, so this may be done
+   by every instance, and by threads at once. Windows unloads a DLL only by FreeLibrary, which
+   waits for its threads' detach, and needs nothing here. */
+static void pin_library(void)
+{
+#if defined(__unix__) || defined(__APPLE__)
+    Dl_info info;
+
+    if (dladdr((void *)&pin_library, &info) != 0 && info.dli_fname != NULL)
+        (void)dlopen(info.dli_fname, RTLD_NOW | RTLD_NOLOAD | RTLD_NODELETE);
+#endif
+}
+
 int eci_enqueue(eci_inst *in, eci_cmd *c)
 {
     if (c == NULL)
         return CLARUS_E_NOMEM;
     if (!in->worker_started) {
+        pin_library();
         if (clarus_thread_start(&in->worker, worker_main, in, 0) != 0) {
             cmd_free(c);
             return CLARUS_E_NOMEM;
@@ -387,10 +412,10 @@ void eci_do_stop(eci_inst *in)
     }
     if (in->worker_started) {
         /* Advance generation before cancelling (unlocked, docs/DESIGN.md), then wait for worker
-           clarus_engine_forget so the cancel flag is cleared cleanly before returning. */
+           clarus_core_forget so the cancel flag is cleared cleanly before returning. */
         clarus_cond_broadcast(&in->cv_work);
         clarus_mutex_unlock(&in->q_lock);
-        clarus_engine_cancel(in->engine);
+        clarus_core_cancel(in->engine);
         clarus_mutex_lock(&in->q_lock);
         in->stop_req = true;
         clarus_cond_broadcast(&in->cv_work);
@@ -404,7 +429,7 @@ void eci_do_stop(eci_inst *in)
     clarus_mutex_unlock(&in->q_lock);
 
     if (!in->worker_started)
-        clarus_engine_forget(in->engine);  /* no worker: this thread is the engine's one caller */
+        clarus_core_forget(in->engine);  /* no worker: this thread is the engine's one caller */
     for (c = drop; c != NULL; c = next) {
         next = c->next;
         cmd_free(c);
@@ -422,7 +447,7 @@ void eci_do_stop(eci_inst *in)
 eci_inst *eci_inst_new(uint32_t language)
 {
     eci_inst *in = calloc(1, sizeof *in);
-    clarus_engine_cfg cfg;
+    clarus_core_cfg cfg;
     int made = 0;
 
     if (in == NULL)
@@ -452,7 +477,7 @@ eci_inst *eci_inst_new(uint32_t language)
     cfg.language = language;
     cfg.sink = sink;
     cfg.sink_ctx = in;
-    if (clarus_engine_create(&cfg, &in->engine) != 0 || in->engine == NULL)
+    if (clarus_core_create(&cfg, &in->engine) != 0 || in->engine == NULL)
         goto fail;
 
     eci_params_init(in, false);
@@ -482,11 +507,11 @@ void eci_inst_delete(eci_inst *in)
     clarus_cond_broadcast(&in->cv_work);
     clarus_mutex_unlock(&in->q_lock);
     if (in->worker_started) {
-        clarus_engine_cancel(in->engine);
+        clarus_core_cancel(in->engine);
         clarus_thread_join(&in->worker);
     }
 
-    clarus_engine_destroy(in->engine);
+    clarus_core_destroy(in->engine);
     for (c = in->in_head; c != NULL; c = next) {
         next = c->next;
         cmd_free(c);
@@ -547,7 +572,7 @@ int eci_do_reset(eci_inst *in)
         rc = in->renew_result;
         clarus_mutex_unlock(&in->q_lock);
     } else {
-        rc = clarus_engine_renew(in->engine, language);
+        rc = clarus_core_renew(in->engine, language);
     }
     if (rc != 0)
         return 0;               /* the engine is unchanged; so is the instance, but for the stop */

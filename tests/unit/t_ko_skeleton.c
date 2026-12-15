@@ -61,7 +61,7 @@ int main(void)
     if (lg == NULL)
         return clarus_test_end();
     CHECK_STR(lg->tag, "kokr");
-    CHECK_EQ(clarus_langdata_open(&L, lg->pack, *lg->pack_size, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_open(&L, lg->pack, *lg->pack_size, NULL, NULL), CLARUS_E_OK);
 
     /* -A digitless pronunciations round-trip through clarus_report_write without digits */
     CHECK_EQ(run_text(lg, &L, "`[.pa.ra.mI] `[.pu.'th'Em].", CLARUS_TX_ANNOT, true, &rep, NULL), 1);

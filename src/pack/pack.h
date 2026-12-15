@@ -3,7 +3,7 @@
  *
  * Every data file of a language (lang/<tag>/data/) is validated and compiled by clarus-datac into
  * one pack embedded in the image as a const byte array (the library opens no data file at run
- * time). Tools and tests can supply an external pack buffer via clarus_engine_cfg.pack_override
+ * time). Tools and tests can supply an external pack buffer via clarus_core_cfg.pack_override
  * without relinking.
  *
  * A pack is one contiguous little-endian block with no pointers in it:
@@ -45,9 +45,23 @@
 
 #include "base/base.h"
 
-#define CLARUS_PACK_MAGIC   "CLPK"
-#define CLARUS_PACK_FORMAT  1u
-#define CLARUS_PACK_NAME_N  24
+#define CLARUS_PACK_MAGIC       "CLPK"
+#define CLARUS_PACK_FORMAT      1u
+#define CLARUS_PACK_FORMAT_POOL 0x504C4332u
+#define CLARUS_PACK_NAME_N      24
+
+typedef struct clarus_pk_chunk {
+    const uint8_t *data;            /* uncompressed pool (comp_size == 0) or compressed stream */
+    uint32_t       comp_size;       /* compressed byte length; 0 means stored uncompressed     */
+    uint32_t       raw_size;        /* uncompressed pool byte length (multiple of 8)           */
+    uint32_t       filt_size;       /* CF01 pre-filtered length; 0 means direct raw LZMA1      */
+    uint8_t        lzma_prop;       /* packed (pb << 4) | lc for clarus_lzma_decode_ex         */
+} clarus_pk_chunk;
+
+typedef struct clarus_pk_bundle {
+    uint32_t               nchunk;
+    const clarus_pk_chunk *chunk;
+} clarus_pk_bundle;
 
 typedef struct clarus_pk_header {
     char     magic[4];              /* "CLPK"                                      */
@@ -86,7 +100,7 @@ typedef struct clarus_pack {
  *
  * The empty pack is a pack like any other: the 32-byte header with nsection 0 and nothing after
  * it. It is what the build embeds for a language with no data file yet
- * (tools/dev/gen-empty-pack.sh) and it opens without error; every clarus_pack_find on it answers
+ * (build.zig's emptyPack) and it opens without error; every clarus_pack_find on it answers
  * NULL. There is no shorter form: n below 32 is CLARUS_E_DATA, n == 0 included.
  *
  * Of the directory it checks that every name is 1 to 23 characters, zero-padded, and greater than
@@ -113,7 +127,7 @@ const clarus_pk_dirent *clarus_pack_at(const clarus_pack *p, uint32_t i);
  * The whole of an opened pack, not only its header and directory: the content hash is that of
  * the bytes after the header, and every byte that belongs to no section is nought. It reads
  * every byte, so it is for tools, tests and a pack that came from a file
- * (clarus_engine_cfg.pack_override), not for making an instance from embedded data.
+ * (clarus_core_cfg.pack_override), not for making an instance from embedded data.
  * 0, CLARUS_E_ARG or CLARUS_E_DATA.
  */
 int clarus_pack_verify(const clarus_pack *p);

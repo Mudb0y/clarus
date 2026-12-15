@@ -2,7 +2,7 @@
  * Synthesiser generated lookup tables (tools/gen/gen_synth.c) verified against reference anchor
  * values, structural invariants, and whole-table hashes.
  *
- * Checking whole-table hashes catches host libm rounding differences during `make check`, while
+ * Checking whole-table hashes catches host libm rounding differences during `zig build test`, while
  * anchor checks catch subtle single-count deviations in tables such as POW2_20.
  */
 #include "synth/synth_int.h"

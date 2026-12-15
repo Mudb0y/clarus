@@ -41,8 +41,8 @@ int main(void)
     clarus_arena *a = NULL;
     int rc = clarus_arena_create(&a, 1 << 16, 1 << 24);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
-    if (rc != CLARUS_OK)
+    CHECK_EQ(rc, CLARUS_E_OK);
+    if (rc != CLARUS_E_OK)
         return clarus_test_end();
 
     for (int pass = 0; pass < 2; pass++) {
@@ -55,14 +55,14 @@ int main(void)
             bool want = second ? cases[i].with_second : cases[i].without;
 
             clarus_arena_reset(a);
-            CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+            CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
             sx_regroup(s, cases[i].n, cases[i].ph);
             for (int level = CLARUS_CHK_TEXT; level <= CLARUS_CHK_TIMED; level++) {
                 rc = clarus_stretch_check(&inv, s, level, &where);
-                if ((rc == CLARUS_OK) != want)
+                if ((rc == CLARUS_E_OK) != want)
                     fprintf(stderr, "case %zu (%s), %s: rc %d at level %d\n", i, cases[i].what,
                             second ? "x flagged second" : "x not flagged", rc, level);
-                CHECK_EQ(rc, want ? CLARUS_OK : CLARUS_E_INTERNAL);
+                CHECK_EQ(rc, want ? CLARUS_E_OK : CLARUS_E_INTERNAL);
                 if (!want)
                     CHECK_STR(where, "a syllable has not one nucleus");
             }
@@ -77,8 +77,8 @@ int main(void)
         clarus_stretch *s = NULL;
 
         clarus_arena_reset(a);
-        CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TEXT), CLARUS_OK);
-        CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TEXT, &where), CLARUS_OK);
+        CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TEXT), CLARUS_E_OK);
+        CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TEXT, &where), CLARUS_E_OK);
         s->phone[0].ph = FX_PH_A;                       /* a, a: two nuclei */
         CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TEXT, &where), CLARUS_E_INTERNAL);
         CHECK_STR(where, "a syllable has not one nucleus");

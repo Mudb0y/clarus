@@ -704,11 +704,107 @@ static void part_naive(void)
     printf("%ld words read as a naive reader of the same rules reads them\n", words);
 }
 
+static uint8_t *compile_v2(const char *text, size_t *size)
+{
+    clarus_ltsc *c = clarus_ltsc_new();
+    uint8_t  *sec = NULL;
+    uint32_t  no = 0;
+    int       rc;
+
+    *size = 0;
+    if (c == NULL) return NULL;
+    rc = clarus_ltsc_text(c, (const uint8_t *)text, strlen(text), &no, err, sizeof err);
+    if (rc != 0) fprintf(stderr, "line %u: %s\n", (unsigned)no, err);
+    else {
+        rc = clarus_ltsc_finish_v2(c, &sec, size, err, sizeof err);
+        if (rc != 0) fprintf(stderr, "finish_v2: %s\n", err);
+    }
+    clarus_ltsc_free(c);
+    return sec;
+}
+
+static void part_v2(void)
+{
+    clarus_lt_view v1, v2;
+    size_t         s1 = 0, s2 = 0;
+    uint8_t       *b1 = compile(toy, &s1);
+    uint8_t       *b2 = compile_v2(toy, &s2);
+    static const char *const words[] = {
+        "chic", "cent", "knot", "akne", "rose", "make", "nation", "yes", "my",
+        "tly", "tye", "aye", "ball", "balk", "", "xaxqe", "CH"
+    };
+    static const char *const words1[] = {
+        "a", "e", "#b.", "ab", "aba", "abaa", "abca", "b", "bb", "Acbb", "-c", "Aca", "c?*"
+    };
+
+    CHECK(b1 != NULL && b2 != NULL && s2 < s1);
+    if (b1 == NULL || b2 == NULL) { free(b1); free(b2); return; }
+    CHECK_EQ(clarus_lt_open(&v1, b1, s1), 0);
+    CHECK_EQ(clarus_lt_open(&v2, b2, s2), 0);
+    CHECK_EQ(v2.version, CLARUS_LT_VERSION_V2);
+    CHECK_EQ(clarus_lt_validate(&v2), 0);
+    for (size_t i = 0; i < CLARUS_COUNT(words); i++) {
+        char got1[1024];
+        clarus_lts_info info1;
+
+        strcpy(got1, say(&v1, 0, words[i]));
+        info1 = info;
+        CHECK_STR(say(&v2, 0, words[i]), got1);
+        CHECK_EQ(info.steps, info1.steps);
+        CHECK_EQ(info.applied, info1.applied);
+        CHECK_EQ(info.unread, info1.unread);
+    }
+    for (size_t i = 0; i < CLARUS_COUNT(words1); i++) {
+        char got1[1024];
+        clarus_lts_info info1;
+
+        strcpy(got1, say(&v1, 1, words1[i]));
+        info1 = info;
+        CHECK_STR(say(&v2, 1, words1[i]), got1);
+        CHECK_EQ(info.steps, info1.steps);
+    }
+    free(b1);
+    free(b2);
+
+    /* Fuzz 100 random rule sets against the naive reader in version 2 too. */
+    {
+        static char text[N_RULES * 128 + 16];
+
+        for (int round = 0; round < 100; round++) {
+            clarus_lt_view v;
+            clarus_lt_sink sink = { cap_emit, NULL, &cap };
+            size_t         size = 0;
+            uint8_t       *sec;
+
+            gen_rules();
+            print_rules(text);
+            sec = compile_v2(text, &size);
+            CHECK(sec != NULL && clarus_lt_open(&v, sec, size) == 0 && clarus_lt_validate(&v) == 0);
+            if (sec == NULL) return;
+            for (int w = 0; w < 50; w++) {
+                uint8_t in[12], want[64];
+                int     n = (int)below(sizeof in + 1), applied, unread;
+                size_t  nwant;
+
+                for (int i = 0; i < n; i++) in[i] = (uint8_t)('a' + below(4));
+                nwant = n_run(in, n, want, &applied, &unread);
+                memset(&cap, 0, sizeof cap);
+                CHECK_EQ(clarus_lt_exec(&v, 0, in, (size_t)n, 0, &sink, &info), 0);
+                CHECK(cap.n == nwant && memcmp(cap.out, want, nwant) == 0);
+                CHECK_EQ((int)info.applied, applied);
+                CHECK_EQ((int)info.unread, unread);
+            }
+            free(sec);
+        }
+    }
+}
+
 int main(void)
 {
     part_toy();
     part_layout();
     part_refusals();
     part_naive();
+    part_v2();
     return clarus_test_end();
 }

@@ -76,7 +76,7 @@ int clarus_stretch_new(clarus_arena *a, clarus_stretch **out)
     s->arena = a;
     s->brk_final = CLARUS_NONE;
     *out = s;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_stretch_add_phrase(clarus_stretch *s)
@@ -349,7 +349,7 @@ static int clarus_check_text(const clarus_inventory *inv, const clarus_stretch *
         if ((s->has_closing != 0) != (s->close == CLARUS_CLOSE_SETTING))
             FAIL("a closing setting and the close disagree");
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 static int clarus_check_plan(const clarus_inventory *inv, const clarus_stretch *s, bool file, const char **where)
@@ -436,7 +436,7 @@ static int clarus_check_plan(const clarus_inventory *inv, const clarus_stretch *
             if (s->seg[i].voice >= s->nvoice)
                 FAIL("a voice index is out of range");
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 static int clarus_check_timed(const clarus_stretch *s, const char **where)
@@ -460,7 +460,7 @@ static int clarus_check_timed(const clarus_stretch *s, const char **where)
             FAIL("segments do not follow each other from 0");
         at += g->dur;
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_stretch_check(const clarus_inventory *inv, const clarus_stretch *s, int level, const char **where)
@@ -475,9 +475,9 @@ int clarus_stretch_check(const clarus_inventory *inv, const clarus_stretch *s, i
         return CLARUS_E_ARG;
     }
     int rc = clarus_check_text(inv, s, file, where);
-    if (rc == CLARUS_OK && level >= CLARUS_CHK_PLAN)
+    if (rc == CLARUS_E_OK && level >= CLARUS_CHK_PLAN)
         rc = clarus_check_plan(inv, s, file, where);
-    if (rc == CLARUS_OK && level >= CLARUS_CHK_TIMED)
+    if (rc == CLARUS_E_OK && level >= CLARUS_CHK_TIMED)
         rc = clarus_check_timed(s, where);
     return rc;
 }

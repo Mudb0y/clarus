@@ -166,9 +166,11 @@ typedef enum ECIParam {
     eciAudioFormatC       = 15,
     eciAudioFormatD       = 16,
     eciNumParams          = 17, /* parameter count constant                                  */
-    eciWideband           = 32, /* 32..34: Clarus / extended ECI parameters                 */
+    eciWideband           = 32, /* 32..35: Clarus / extended ECI parameters                 */
     eciPauseMode          = 33,
-    eciBuiltInDict        = 34
+    eciBuiltInDict        = 34,
+    eciClarity            = 35  /* 0 normal, 1 crisp consonants (no ?N, cross-word flap,    */
+                                /*   or /h/-drop), 2 full clarity (no internal flapping)    */
 } ECIParam;
 
 /* Voice parameters (eciGetVoiceParam, eciSetVoiceParam), in engine units unless eciRealWorldUnits. */

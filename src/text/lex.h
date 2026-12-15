@@ -8,9 +8,9 @@
  *
  * Data provenance policy: lexicon entries come from open data or published sources, never from
  * synthesizer output. The tooling enforces this via four checks: datasets derived from open data
- * are deterministically rebuilt from pinned sources (`make rederive-check`); authored entries
- * carry a `cite:` attribution; `tools/dev/check-lexline.sh` validates authored lexicon lines;
- * and evaluation measures how much agreement authored entries add over rules alone.
+ * are deterministically rebuilt from pinned sources; authored entries carry a `cite:`
+ * attribution; `tools/dev/check-lexline.zig` validates authored lexicon lines; and evaluation
+ * measures how much agreement authored entries add over rules alone.
  *
  * Every function here is a pure function of the language's data and its arguments: no state, no
  * allocation but what it appends to the caller's buffer, safe from any number of threads at once.
@@ -114,5 +114,9 @@ int clarus_lts_rulesets(const clarus_langdata *L);
 /* The number of the rule set the data files call `name`, for clarus_lts_run; CLARUS_E_DATA if there is
    none of that name. */
 int clarus_lts_ruleset(const clarus_langdata *L, const char *name);
+
+/* True if the language's "lts" section carries a statistical G2P + word-level stress model (V3)
+   rather than legacy single-letter rewrite rules. */
+bool clarus_lts_is_g2p(const clarus_langdata *L);
 
 #endif /* CLARUS_LEX_H */
