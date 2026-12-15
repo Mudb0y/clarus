@@ -85,6 +85,19 @@ The usual sequence is `clarus_engine_new` (with a language tag, or `NULL` for th
 
 Text may carry backquote annotations that control pronunciation (`` `[.1hE.0lo] ``), pauses (`` `p300 ``), and changes of voice, pitch, speed, volume, or language. They are honoured when the text is given with `CLARUS_INPUT_ANNOTATIONS` (or with `-A` on `clarus`). See [docs/NOTATION.md](NOTATION.md) for pronunciation bracket syntax, and [docs/DESIGN.md](DESIGN.md) (`src/text/annot` and `src/units`) for internal handling.
 
+### Comparing two pronunciations
+
+US English uses a syllabic `L` in the last syllable of *samples*. To try a separate vowel as in *pulls*, keep the voice, pitch, speed and output rate the same for both readings.
+
+```sh
+zig-out/bin/clarus -L en-US -p 65 -s 100 -R 11025 -o default.wav 'Here are some samples'
+zig-out/bin/clarus -L en-US -p 65 -s 100 -R 11025 -o fuller.wav -A 'Here are some `[.1sAm.0pUlz]'
+```
+
+The annotation changes just that occurrence. To apply the reading to a word throughout an application, set `samples` to `` `[.1sAm.0pUlz] `` in the US English [word dictionary](api.md#dictionaries).
+
+For timing comparisons, run `zig-out/tools/clarus-stage -L enus -p 65 -s 100 --emit L3=segments.tsv -- samples`. In the [segment file](LEVELS.md#31-columns), check `dur_ms` and `frames` for the whole ending, including the final `z`. A segment can have positive duration and still fall between frames. Repeat with the word in a sentence and at the fastest rate you use. Listen to both recordings to judge intelligibility.
+
 ## The ECI library (deprecated)
 
 `zig build -Deci` also builds `libeci.so.1` (with a `libeci.so` symlink), which exports the 72 symbols of the ECI interface (`src/eci/exports.txt`) declared in [include/eci.h](../include/eci.h), and `clarus-events`, a program that prints ECI callback events and replays session scripts (`clarus-events -h`). It exists so that programs written against ECI keep working while they move to `libclarus`. It is off by default, gets no new features, and will be removed in a future release. Link it with `-leci`; it reads Windows-1252 (Western European languages), UTF-8 (Polish) or the native code set (Chinese, Japanese, Korean), as ECI callers expect.

@@ -276,6 +276,26 @@ synth.terminate()
 ref, _ = reference("-L", "en-US", "Good day.")
 check(unknown == ref, "an unknown language is read in the configured one")
 
+# Reuse one driver across voice changes. Check for actual speech, since a silent
+# utterance can still reach its index and signal synthDoneSpeaking.
+synth = fresh()
+for tag, text in (("zh-CN", "你好。"), ("zh-TW", "你好。"), ("en-US", "Hello.")):
+	synth.voice = tag
+	_, spoken, got, _ = speak(synth, [text, IndexCommand(1)])
+	check(synth._engine.language() == tag, f"engine switched to {tag}")
+	check(got == [1] and any(spoken), f"speech and index after selecting {tag}")
+
+# The same switches inside one utterance, returning to the configured voice.
+_, spoken, got, offsets = speak(synth, [
+	LangChangeCommand("zh_CN"), "你好。", IndexCommand(1),
+	LangChangeCommand("zh_TW"), "你好。", IndexCommand(2),
+	LangChangeCommand(None), "Hello.", IndexCommand(3),
+])
+if check(got == [1, 2, 3], f"indexes across Mandarin switches: {got}"):
+	for start, end in zip([0] + offsets, offsets):
+		check(any(spoken[start:end]), f"speech between indexes at bytes {start} and {end}")
+synth.terminate()
+
 # A break, a phoneme's text, and an empty sequence.
 synth = fresh()
 _, gap, _, _ = speak(synth, ["Hello.", BreakCommand(600), "World."])

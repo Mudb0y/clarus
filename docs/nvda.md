@@ -57,6 +57,8 @@ All three libraries are built by Zig (clang with mingw-w64's runtime). They impo
 
 The driver handles every command NVDA sends a synthesizer: indexes (`clarus_engine_push_mark`), character mode (`CLARUS_TEXT_SPELL`), pitch for capitals, rate and volume changes, language changes (`clarus_engine_set_language`), breaks (a `` `p `` pause annotation), and phonemes (spoken as their text).
 
+When NVDA asks for spelling, the driver uses each language’s letter names. For example, Mexican and Castilian Spanish read an isolated *y* as *i* in ordinary text and *ye* in character mode. British English says *zed* and US English says *zee* in both modes.
+
 ## How it works
 
 NVDA calls the driver on its main thread; the engine is used by one worker thread only. `speak()` turns NVDA's speech sequence into a list of steps (text, a mark, a parameter, a language) with the settings of that moment, and queues it. The worker applies the whole voice at the start of every utterance (a pitch raised for a capital in the last one does not carry over), pushes the steps, and finishes. Audio from the engine's handler is collected and handed to NVDA's `nvwave.WavePlayer` in pieces of 50 ms; at each mark the audio before it is fed with the index as its `onDone`, so NVDA hears of the index when that audio has played. When the queue is empty the worker waits for the audio and reports `synthDoneSpeaking`.

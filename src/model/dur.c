@@ -459,20 +459,23 @@ static int span_of(ctx *c, uint32_t i)
             bool l_unscaled = clarus_dur_l_unscaled(c->L, c->s, i) && !(is_enus && P < 37);
             int32_t span = at_least(scale(c, sp, l_unscaled ? 100 : P), c->fl.piece);
 
-            /* Keep pre-nucleus onset glides/liquids (and zero-frame fast nasals) voiced
-               without mutating settled g->lead, so prior syllable targets never lose sync. */
+            /* Keep short voiced sounds on the frame clock without changing settled leads. */
             if (is_enus && g->syl < c->s->nsyl) {
                 uint32_t ck = klass(c->L, g);
+                const clarus_syl *y = &c->s->syl[g->syl];
+                int32_t min_span = c->L->inv.facts->period_ms - g->lead;
 
-                if (ck == CLARUS_CL_GLIDE || ck == CLARUS_CL_LIQUID ||
-                    (ck == CLARUS_CL_NASAL && P < 37)) {
-                    const clarus_syl *y = &c->s->syl[g->syl];
+                /* Syllabic L is timed as a consonant. At high speeds it and its coda
+                   (the z in "samples") can each fall between frames. Give each a period. */
+                if (ck == CLARUS_CL_SYLLABIC ||
+                    (i > y->seg0 && klass(c->L, &c->s->seg[i - 1]) == CLARUS_CL_SYLLABIC)) {
+                    span = at_least(span, min_span);
+                } else if (ck == CLARUS_CL_GLIDE || ck == CLARUS_CL_LIQUID ||
+                           (ck == CLARUS_CL_NASAL && P < 37)) {
                     int32_t h = clarus_dur_head(c->L, c->s, y->seg0, y->seg0 + y->nseg);
 
                     if (h >= 0 && i < (uint32_t)h) {
                         if (ck == CLARUS_CL_NASAL) {
-                            int32_t min_span = 5 - g->lead;
-
                             if (min_span > sp)
                                 min_span = sp;
                             if (span < min_span)
