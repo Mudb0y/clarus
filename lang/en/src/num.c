@@ -2113,8 +2113,8 @@ int en_num_read(clarus_front *fe, const clarus_tok *tok, en_look_fn look, void *
     return 1;
 }
 
-/* Weakly-linked front-end look-ahead hooks used when available. */
-#if !defined(_MSC_VER)
+/* Clang supports weak hooks even on UEFI, where it also defines _MSC_VER. */
+#if defined(__GNUC__) || defined(__clang__)
 extern int clarus_front_peek(const clarus_front *fe, int i, clarus_tok *out) __attribute__((weak));
 extern int clarus_front_consume(clarus_front *fe, unsigned n) __attribute__((weak));
 #endif
