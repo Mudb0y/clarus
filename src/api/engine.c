@@ -217,7 +217,12 @@ static int sync(clarus_engine *e, bool opening)
     if ((opening || e->lang_dirty) && e->lang->id != e->sent_lang) {
         if ((rc = send_ctl(e, CLARUS_C_LANGUAGE, (int32_t)e->lang->id)) != 0)
             return rc;
-        sent_begin(e, e->lang->id);
+        /* The core keeps its settings on a switch. Later languages only receive
+           the differences, so compare against the settings actually sent. */
+        if (e->lang->later)
+            e->sent_lang = e->lang->id;
+        else
+            sent_begin(e, e->lang->id);
     }
     e->lang_dirty = false;
     l = api_lang_by_id(e->sent_lang);

@@ -248,43 +248,15 @@ static int build_stretch(const zh_state *st, const clarus_unit_in *in, const zh_
     return 0;
 }
 
-/* True if the bytes hold nothing but white space. */
-static bool blank(const uint8_t *s, size_t n)
+/* The input is consumed before the core reads these controls. Keep the payloads
+   in the arena as well as the controls themselves. */
+static int ctl_unit(const clarus_unit_in *in, size_t count, clarus_arena *a, clarus_unit_out *out)
 {
-    for (size_t i = 0; i < n; i++)
-        if (s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r')
-            return false;
-    return true;
-}
-
-/*
- * A change of language with no text before it: the unit is the control items up to and including
- * it, handed back as pending (lang/lang.h), so that the engine switches language. The stream reader
- * stops at a change of language and leaves it for the next unit, which would otherwise wait at it
- * for ever. Returns 1 when handed back, 0 when text comes first, or an error.
- */
-static int lead_language_change(const clarus_unit_in *in, clarus_arena *a, clarus_unit_out *out)
-{
-    size_t k, n = 0;
-
-    for (k = 0; k < in->nitem; k++) {
-        const clarus_item *it = &in->item[k];
-
-        if (it->is_ctl) {
-            if (it->ctl.kind == CLARUS_C_LANGUAGE)
-                break;
-            continue;
-        }
-        size_t from = it->off < in->first_byte ? in->first_byte : it->off;
-        if (from < (size_t)it->off + it->len && !blank(in->text + from, it->off + it->len - from))
-            return 0;
-    }
-    if (k == in->nitem)
-        return 0;
-    clarus_ctl *p = clarus_arena_alloc(a, (k + 1) * sizeof *p, _Alignof(clarus_ctl));
+    size_t n = 0;
+    clarus_ctl *p = clarus_arena_alloc(a, count * sizeof *p, _Alignof(clarus_ctl));
     if (p == NULL)
         return clarus_arena_capped(a) ? CLARUS_E_LIMIT : CLARUS_E_NOMEM;
-    for (size_t i = 0; i <= k; i++) {
+    for (size_t i = 0; i < count; i++) {
         const clarus_item *it = &in->item[i];
 
         if (!it->is_ctl || it->ctl.kind == CLARUS_C_CHUNK_END)
@@ -304,10 +276,49 @@ static int lead_language_change(const clarus_unit_in *in, clarus_arena *a, claru
     }
     out->pending_ctl = p;
     out->npending = n;
-    out->items = k + 1;
+    out->items = count;
     out->bytes = 0;
     out->stretch = NULL;
     return 1;
+}
+
+/* True if the bytes hold nothing but white space. */
+static bool blank(const uint8_t *s, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        if (s[i] != ' ' && s[i] != '\t' && s[i] != '\n' && s[i] != '\r')
+            return false;
+    return true;
+}
+
+/*
+ * A change of language with no text before it: the unit is the control items up to and including
+ * it, handed back as pending (lang/lang.h), so that the engine switches language. The stream reader
+ * stops at a change of language and leaves it for the next unit, which would otherwise wait at it
+ * for ever. Returns 1 when handed back, 0 when text comes first, or an error.
+ */
+static int lead_language_change(const clarus_unit_in *in, clarus_arena *a, clarus_unit_out *out)
+{
+    size_t k;
+
+    for (k = 0; k < in->nitem; k++) {
+        const clarus_item *it = &in->item[k];
+
+        if (it->is_ctl) {
+            /* An explicit pronunciation is speech, even with no text. */
+            if (it->ctl.kind == CLARUS_C_PRON)
+                return 0;
+            if (it->ctl.kind == CLARUS_C_LANGUAGE)
+                break;
+            continue;
+        }
+        size_t from = it->off < in->first_byte ? in->first_byte : it->off;
+        if (from < (size_t)it->off + it->len && !blank(in->text + from, it->off + it->len - from))
+            return 0;
+    }
+    if (k == in->nitem)
+        return 0;
+    return ctl_unit(in, k + 1, a, out);
 }
 
 static int zh_next_unit(clarus_lang_state *state, const clarus_unit_in *in, clarus_arena *arena,
@@ -348,7 +359,20 @@ static int zh_next_unit(clarus_lang_state *state, const clarus_unit_in *in, clar
         if (rc < 0)
             return rc;
     }
-    return out->stretch != NULL ? 1 : 0;
+    if (out->stretch != NULL)
+        return 1;
+    /* out->bytes is where the input's first item now begins: progress only where it moved. */
+    if (out->items > 0 || out->bytes != in->first_byte)
+        return 1;
+    if (!in->complete)
+        return 0;
+    /* Committed, and nothing more to say: if what is left is control items alone (those after the
+       last sentence), they are one unit of control items only, which goes on alone and is taken,
+       as lang/lang.h has it; left in the input, they would stand ahead of the next utterance. */
+    for (size_t k = 0; k < in->nitem; k++)
+        if (!in->item[k].is_ctl)
+            return 0;
+    return ctl_unit(in, in->nitem, arena, out);
 }
 
 const clarus_lang_ops clarus_zh_lang_ops = {
