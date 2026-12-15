@@ -426,6 +426,40 @@ int addr_try(clarus_front *fe, const clarus_tok *tok)
         rc = say_name(fe, s, n, false, DOT_LAST);
         return rc < 0 ? rc : 1;
     }
+    /* Leading-dot names and dotfiles (.NET, .bashrc, .gitignore, .env, .tar.gz). */
+    if (s[0] == '.' && n >= 2 && ab_is_letter(d, s[1])) {
+        bool ok = true;
+
+        for (size_t k = 1; k < n && ok; k++) {
+            if (s[k] == '.') {
+                if (k + 1 == n || s[k - 1] == '.')
+                    ok = false;
+            } else if (!alnum_(d, s[k]) && s[k] != '_' && s[k] != '-') {
+                ok = false;
+            }
+        }
+        if (ok) {
+            if ((rc = say_mark(fe, '.')) < 0)
+                return rc;
+            rc = say_name(fe, s + 1, n - 1, false, DOT_NONE);
+            return rc < 0 ? rc : 1;
+        }
+    }
+    /* 2- or 3-letter all-caps prefix before ".NET" (ASP.NET, ADO.NET, VB.NET): spell prefix. */
+    if (n >= 6 && n <= 7 && memcmp(s + n - 4, ".NET", 4) == 0) {
+        size_t pn = n - 4;
+        bool caps = true;
+
+        for (size_t k = 0; k < pn; k++)
+            if (!ab_is_letter(d, s[k]) || !ab_is_upper(d, s[k]))
+                caps = false;
+        if (caps) {
+            if ((rc = ab_say_spelled(fe, s, pn)) < 0 || (rc = say_host_dot(fe)) < 0)
+                return rc;
+            rc = ab_say_part(fe, s + n - 3, 3);
+            return rc < 0 ? rc : 1;
+        }
+    }
     if (n > 3 && ab_is_letter(d, s[0]) && s[1] == ':' && s[2] == '\\') {
         if ((rc = ab_say_letter(fe, s[0])) < 0 ||
             (rc = clarus_front_emit_break(fe, CLARUS_BK_SENTENCE, CLARUS_MS_MODEL, ":")) < 0)
@@ -434,13 +468,14 @@ int addr_try(clarus_front *fe, const clarus_tok *tok)
         return rc < 0 ? rc : 1;
     }
     if (name_with_extension(d, s, n)) {
-        /* single letters between dots are initials, which caps_try reads */
+        /* single letters between dots are initials, and dotted degrees (Ph.D., Ed.D., LL.M.)
+           are abbreviations: caps_try reads both */
         bool initials = true;
 
         for (size_t k = 0; k < n; k += 2)
             if (!ab_is_letter(d, s[k]) || (k + 1 < n && s[k + 1] != '.'))
                 initials = false;
-        if (initials)
+        if (initials || caps_is_dotted_degree(d, tok))
             return 0;
         {
             size_t ld = n;

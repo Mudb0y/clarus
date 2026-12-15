@@ -41,6 +41,7 @@ static void set_setting(fx *f, const char *name, int v)
     else if (strcmp(name, "abbreviations") == 0) f->ts.abbreviations = (uint8_t)v;
     else if (strcmp(name, "builtin-dict") == 0 || strcmp(name, "builtin_dict") == 0) f->ts.builtin_dict = (uint8_t)v;
     else if (strcmp(name, "pause-mode") == 0 || strcmp(name, "pause_mode") == 0) f->ts.pause_mode = (uint8_t)v;
+    else if (strcmp(name, "clarity") == 0) f->ts.clarity = (uint8_t)v;
     else if (strcmp(name, "phrase-prediction") == 0) f->ts.phrase_prediction = (uint8_t)v;
     else if (strcmp(name, "annotations") == 0) f->flags = v ? CLARUS_TX_ANNOT : 0;
     else
@@ -217,6 +218,7 @@ static void run_file(fx *f, const char *path, stats *st)
         return;
     f->ts.text_mode = f->ts.number_mode = f->ts.abbreviations = 0;
     f->ts.pause_mode = CLARUS_DEF_PAUSE_MODE;
+    f->ts.clarity = CLARUS_DEF_CLARITY;
     f->flags = 0;
     while (fgets(line, sizeof line, fp) != NULL) {
         char *fld[10];

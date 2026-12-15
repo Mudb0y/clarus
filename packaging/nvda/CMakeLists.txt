@@ -53,11 +53,13 @@ set(packs)
 set(bundle_args)
 file(GLOB notice_sources CONFIGURE_DEPENDS "${root}/notices/*.txt" "${root}/notices/cite/*.txt")
 foreach(language IN LISTS languages)
-    set(module "${root}/lang/${language}/module.mk")
+    set(module "${root}/lang/${language}/module.zon")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${module}")
-    file(STRINGS "${module}" shared REGEX "^LANG_SHARED_${language} :=")
-    string(REGEX REPLACE ".*:= *" "" family "${shared}")
-    list(APPEND source_dirs "${root}/lang/${language}/src" "${root}/lang/${family}/src")
+    file(STRINGS "${module}" shared REGEX "^[ 	]*[.]shared[ 	]*=")
+    if(NOT shared MATCHES [=[^[ 	]*[.]shared[ 	]*=[ 	]*[.][{][ 	]*"([a-z]+)"[ 	]*,?[ 	]*[}]]=])
+        message(FATAL_ERROR "Expected one shared language family in ${module}")
+    endif()
+    list(APPEND source_dirs "${root}/lang/${language}/src" "${root}/lang/${CMAKE_MATCH_1}/src")
     file(GLOB data CONFIGURE_DEPENDS "${root}/lang/${language}/data/*.tsv"
         "${root}/lang/${language}/data/*.clm" "${root}/lang/${language}/data/*.dict")
     set(pack "${gen}/${language}.pack")
@@ -95,11 +97,15 @@ foreach(dir IN LISTS source_dirs)
     endif()
 endforeach()
 
-file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/manifest.ini" version_line REGEX "^version = ")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS manifest.ini)
-string(REGEX REPLACE "^version = " "" addon_version "${version_line}")
+file(STRINGS "${root}/build.zig.zon" version_line REGEX "^[ 	]*[.]version[ 	]*=")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${root}/build.zig.zon")
+if(NOT version_line MATCHES [=["([0-9]+[.][0-9]+[.][0-9]+)"]=])
+    message(FATAL_ERROR "Missing Clarus version in build.zig.zon")
+endif()
+set(addon_version "${CMAKE_MATCH_1}")
+configure_file(manifest.ini.in "${gen}/manifest.ini" @ONLY)
 add_custom_target(nvda-addon ALL
     COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/package.py"
-        package "${CMAKE_CURRENT_BINARY_DIR}/clarus-${addon_version}.nvda-addon"
-        "$<TARGET_FILE:eci>" "$<TARGET_FILE:clarus-datac>" ${packs}
-    DEPENDS eci clarus-datac VERBATIM)
+        package "${CMAKE_CURRENT_BINARY_DIR}/clarus-eci-${addon_version}.nvda-addon"
+        "${gen}/manifest.ini" "$<TARGET_FILE:eci>" "$<TARGET_FILE:clarus-datac>" ${packs}
+    DEPENDS eci clarus-datac package.py clarus.py VERBATIM)

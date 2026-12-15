@@ -1,60 +1,42 @@
 /*
- * sd_clarus -- an output module of Speech Dispatcher over this engine's published interface.
+ * sd_clarus -- an output module of Speech Dispatcher over libclarus (include/clarus.h).
  *
  * Speech Dispatcher starts the program as `sd_clarus CONFIGFILE` and speaks to it on standard input
  * and output (its module protocol); this file supplies what that module library asks of a module
  * (module_init, module_speak_sync, module_stop ...) and nothing of the engine's insides: it calls
- * include/eci.h and libeci, as cli/ does. The samples go back to the server as audio events of the
- * protocol (module_tts_output_server), never to a sound device.
+ * the public interface only, as cli/ does. The samples go back to the server as audio events of
+ * the protocol (module_tts_output_server), never to a sound device.
  *
- * One engine instance lives from module_init to module_close. A message is spoken synchronously:
- * module_speak_sync adds the text and the marks, then polls eciSpeaking, which delivers the
- * engine's callbacks on this thread, and between polls calls module_process so that a STOP or PAUSE
- * is seen within a millisecond or two. Nothing here runs on a second thread.
+ * One engine lives from module_init to module_close. A message is spoken synchronously:
+ * module_speak_sync pushes the text and the marks, and the engine calls on_event, on this thread,
+ * with every piece of audio and every mark. After each event the handler calls module_process so
+ * that a STOP or PAUSE of the server is seen within a few milliseconds, and answers CLARUS_STOP
+ * to end the message early. Nothing here runs on a second thread.
  *
  * Settings of the server (rate, pitch ...) are read when a message starts. How they map onto the
  * engine is in docs/speech-dispatcher.md; the maps are the functions scale_* below.
  */
 #define _POSIX_C_SOURCE 200809L
 #include <ctype.h>
-#include <errno.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
-#include <time.h>
 #include <unistd.h>
 
 #include <spd_module_main.h>        /* the installed header of Speech Dispatcher's module library */
 
-#include "eci.h"
+#include "clarus.h"
 
 #define NAME_LEN 64
-#define MAXLANG 16
 
 /* ---- the tables of this file ----------------------------------------------------------------- */
 
-/* The engine's languages as the server names them (RFC 1766 tags), in the order the engine's own
-   list uses; the library's list says which of them this build holds. */
-static const struct { const char *tag; unsigned id; } lang_tags[] = {
-    { "en-US", 0x00010000u }, { "en-GB", 0x00010001u }, { "de-DE", 0x00040000u },
-    { "es-ES", 0x00020000u }, { "es-MX", 0x00020001u }, { "fr-FR", 0x00030000u },
-    { "fr-CA", 0x00030001u }, { "it-IT", 0x00050000u }, { "pl-PL", 0x00110000u },
-    { "ja-JP", 0x00080000u }, { "fi-FI", 0x00090000u }, { "pt-BR", 0x00070000u },
-    { "ko-KR", 0x000A0000u }, { "zh-CN", 0x00060000u }, { "zh-TW", 0x00060001u },
-};
-#define NTAGS ((int)(sizeof lang_tags / sizeof lang_tags[0]))
-
-/* The preset voices' names slugged for the voice list (matching the 8 ECI presets), and the preset
-   each of the server's voice types stands for. */
-static const char *const preset_slug[ECI_PRESET_VOICES] = {
-    "adult-male-1", "adult-female-1", "child-1", "adult-male-2",
-    "adult-male-3", "adult-female-2", "elderly-female-1", "elderly-male-1",
-};
-static const struct { const char *name; int preset; } voice_types[] = {
-    { "male1", 1 }, { "male2", 4 }, { "male3", 5 }, { "female1", 2 }, { "female2", 6 },
-    { "female3", 7 }, { "child_male", 3 }, { "child_female", 3 },
+/* The built-in voice (its index in the language's list) each of the server's voice types stands for. */
+static const struct { const char *name; size_t voice; } voice_types[] = {
+    { "male1", 0 }, { "male2", 3 }, { "male3", 4 }, { "female1", 1 }, { "female2", 5 },
+    { "female3", 6 }, { "child_male", 2 }, { "child_female", 2 },
 };
 
 /* The two words the module itself has to say, by the language's primary subtag. */
@@ -76,26 +58,25 @@ typedef struct {
     int spd_left;           /* marks of the server's own ("__spd_") not yet reached */
 } plan;
 
+enum { OUT_END, OUT_STOP, OUT_PAUSE };
+
 static struct {
-    ECIHand h;
-    short *buf;
-    int rate_hz;
-    unsigned avail[MAXLANG];
-    int navail;
-    unsigned cur_lang;
+    clarus_engine *e;
     SPDVoice **voices;
-    char **voice_names;     /* the slugs the list was made with, owned here */
+    SPDVoice *voice_store;
+    char **voice_names;     /* the names the list was made with, owned here */
+    size_t nvoices;
     /* configuration file */
-    int cfg_rate, cfg_speed_max, cfg_wideband;
+    int cfg_rate, cfg_speed_max, cfg_wideband, cfg_clarity;
     /* what the server last set */
     int rate, pitch, range, volume;
     int punct, spelling, caps;      /* 0 none, then 1 some, 2 most, 3 all; spelling 0/1; caps 0 none, 1 spell */
-    int vtype;                      /* preset number */
+    size_t vtype;                   /* the voice type's index in a language's list */
     char *voice_name, *language;
     /* the message being spoken */
-    int stop_req, pause_req, speaking, delivered, hit_spd, closed;
+    int stop_req, pause_req, speaking, closed, outcome;
     plan *cur;
-} S = { .cfg_rate = -1, .cfg_speed_max = 200, .vtype = 1, .volume = 100 };
+} S = { .cfg_rate = -1, .cfg_speed_max = 200, .volume = 100 };
 
 /* ---- text conversion -------------------------------------------------------------------------- */
 
@@ -121,6 +102,23 @@ static int buf_put(buf *b, const char *p, size_t n)
 }
 
 static int buf_str(buf *b, const char *s) { return buf_put(b, s, strlen(s)); }
+
+static int put_utf8(buf *b, uint32_t c)
+{
+    char o[4];
+    int n;
+    if (c < 0x80) { o[0] = (char)c; n = 1; }
+    else if (c < 0x800) { o[0] = (char)(0xC0 | c >> 6); o[1] = (char)(0x80 | (c & 0x3F)); n = 2; }
+    else if (c < 0x10000) {
+        o[0] = (char)(0xE0 | c >> 12); o[1] = (char)(0x80 | ((c >> 6) & 0x3F)); o[2] = (char)(0x80 | (c & 0x3F));
+        n = 3;
+    } else {
+        o[0] = (char)(0xF0 | c >> 18); o[1] = (char)(0x80 | ((c >> 12) & 0x3F));
+        o[2] = (char)(0x80 | ((c >> 6) & 0x3F)); o[3] = (char)(0x80 | (c & 0x3F));
+        n = 4;
+    }
+    return buf_put(b, o, (size_t)n);
+}
 
 /* One well-formed UTF-8 sequence: its length, or 0 (the byte is then taken as it stands). */
 static int utf8_decode(const unsigned char *s, size_t n, uint32_t *cp)
@@ -149,35 +147,49 @@ static int utf8_decode(const unsigned char *s, size_t n, uint32_t *cp)
     return 0;
 }
 
-/* Windows-1252 byte of a character, or -1 (the published code page). */
+/* The characters of Windows-1252's 0x80..0x9F (0: none), the code page the one-byte languages read. */
+static const uint16_t cp1252_hi[32] = {
+    0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
+    0x0152, 0, 0x017D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC,
+    0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178 };
+
+/* Windows-1252 byte of a character, or -1. */
 static int cp1252(uint32_t cp)
 {
-    static const uint16_t hi[32] = {
-        0x20AC, 0, 0x201A, 0x0192, 0x201E, 0x2026, 0x2020, 0x2021, 0x02C6, 0x2030, 0x0160, 0x2039,
-        0x0152, 0, 0x017D, 0, 0, 0x2018, 0x2019, 0x201C, 0x201D, 0x2022, 0x2013, 0x2014, 0x02DC,
-        0x2122, 0x0161, 0x203A, 0x0153, 0, 0x017E, 0x0178 };
     if (cp < 0x80 || (cp >= 0xA0 && cp <= 0xFF))
         return (int)cp;
     for (int i = 0; i < 32; i++)
-        if (hi[i] != 0 && hi[i] == cp)
+        if (cp1252_hi[i] != 0 && cp1252_hi[i] == cp)
             return 0x80 + i;
     return -1;
 }
 
-/* Input encoding for a language: 1 Windows-1252, 2 UTF-8, 0 pass-through. */
-static int encoding_of(unsigned lang)
+/* The character of a Windows-1252 byte (one cp1252() gave). */
+static uint32_t cp1252_char(int b) { return b >= 0x80 && b < 0xA0 ? cp1252_hi[b - 0x80] : (uint32_t)b; }
+
+static int primary_is(const clarus_language *l, const char *p)
 {
-    switch (lang >> 16) {
-    case 1: case 2: case 3: case 4: case 5: case 7: case 9: return 1;
-    case 0x11: return 2;
-    default: return 0;
-    }
+    size_t n = strlen(p);
+    return strncasecmp(l->tag, p, n) == 0 && (l->tag[n] == '-' || l->tag[n] == '\0');
+}
+
+/* What a language reads: 1 the characters of Windows-1252, 2 Latin letters beyond it (Polish), 0 a
+   script of its own (Japanese, Chinese, Korean). The text is UTF-8 for all of them. */
+static int encoding_of(const clarus_language *l)
+{
+    static const char *const one_byte[] = { "en", "es", "fr", "de", "it", "pt", "fi" };
+    for (size_t i = 0; i < sizeof one_byte / sizeof one_byte[0]; i++)
+        if (primary_is(l, one_byte[i]))
+            return 1;
+    return primary_is(l, "pl") ? 2 : 0;
 }
 
 static int is_upper(uint32_t cp)
 {
     return (cp >= 'A' && cp <= 'Z') || (cp >= 0xC0 && cp <= 0xDE && cp != 0xD7) ||
-           cp == 0x0160 || cp == 0x0152 || cp == 0x017D || cp == 0x0178;
+           cp == 0x0160 || cp == 0x0152 || cp == 0x017D || cp == 0x0178 ||
+           cp == 0x0104 || cp == 0x0106 || cp == 0x0118 || cp == 0x0141 || cp == 0x0143 ||
+           cp == 0x015A || cp == 0x0179 || cp == 0x017B;
 }
 
 static int is_cp1252_alnum(uint32_t cp)
@@ -195,9 +207,9 @@ static int is_word_cp(uint32_t cp, int enc)
     return enc == 2 && cp >= 0x80 && cp != 0xFFFD && !(cp >= 0x2000 && cp <= 0x27FF);
 }
 
-/* Normalize common non-CP1252 Unicode characters (dashes, Greek mu, bullets, English arrows/math)
-   to CP1252 bytes or spoken words. Returns 1 if mapped, 0 otherwise. */
-static int unicode_norm(uint32_t cp, unsigned lang, int *byte_out, const char **word_out)
+/* Common characters a one-byte language cannot read (dashes, Greek mu, bullets, English arrows and
+   maths) as Windows-1252 bytes or spoken words. 1 if mapped, 0 otherwise. */
+static int unicode_norm(uint32_t cp, const clarus_language *l, int *byte_out, const char **word_out)
 {
     *byte_out = -1;
     *word_out = NULL;
@@ -211,7 +223,7 @@ static int unicode_norm(uint32_t cp, unsigned lang, int *byte_out, const char **
     case 0x2007: case 0x2008: case 0x2009: case 0x200A: case 0x202F: *byte_out = ' '; return 1;
     default: break;
     }
-    if ((lang >> 16) != 1)
+    if (!primary_is(l, "en"))
         return 0;
     switch (cp) {
     case 0x2190: *word_out = "left arrow"; return 1;
@@ -228,25 +240,16 @@ static int unicode_norm(uint32_t cp, unsigned lang, int *byte_out, const char **
     }
 }
 
-static const char *tag_of(unsigned id)
+static const char *word_for(const clarus_language *l, int space)
 {
-    for (int i = 0; i < NTAGS; i++)
-        if (lang_tags[i].id == id)
-            return lang_tags[i].tag;
-    return "en-US";
-}
-
-static const char *word_for(unsigned lang, int space)
-{
-    const char *tag = tag_of(lang);
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
-        if (strncmp(tag, words[i].lang, 2) == 0)
+        if (primary_is(l, words[i].lang))
             return space ? words[i].space : words[i].capital;
     return space ? "space" : "capital";
 }
 
 /* Which characters the punctuation mode names (the server's "all", "most", "some").
-   For enc == 1 (CP1252), c may be a CP1252 punctuation byte >= 0x80. */
+   For enc == 1, c may be a Windows-1252 punctuation byte >= 0x80. */
 static int punct_named(int mode, int c, int enc)
 {
     if (mode <= 0)
@@ -270,19 +273,28 @@ static int punct_named(int mode, int c, int enc)
 }
 
 /* The engine's text mode for the whole message: 1 spells, 2 spells and names every punctuation
-   mark (eciTextMode). */
+   mark (CLARUS_PARAM_TEXT_MODE). */
 static int base_text_mode(void)
 {
     if (!S.spelling)
-        return 0;
-    return S.punct >= 3 ? 2 : 1;
+        return CLARUS_TEXT_NORMAL;
+    return S.punct >= 3 ? CLARUS_TEXT_SPELL_ALL : CLARUS_TEXT_SPELL;
 }
 
-/* Render UTF-8 text as the bytes the language reads, with inline annotations for backquotes
-   (eciInputType = 1), named punctuation marks, and capital prefixes in spelling mode. */
-static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
+/* One character as the language reads it: a one-byte language gets its Windows-1252 character
+   (b, or a space when it has none); the others get the character as it came. */
+static int put_char(buf *out, int enc, int b, const char *orig, size_t len)
 {
-    int enc = encoding_of(lang);
+    if (enc == 1)
+        return put_utf8(out, b < 0 ? ' ' : cp1252_char(b));
+    return orig != NULL ? buf_put(out, orig, len) : buf_str(out, " ");
+}
+
+/* Render UTF-8 text as the engine is to read it (with CLARUS_INPUT_ANNOTATIONS): backquotes made
+   literal, named punctuation marks and capital prefixes in spelling mode as annotations. */
+static int render(buf *out, const char *s, size_t n, const clarus_language *l, int base)
+{
+    int enc = encoding_of(l);
     char tail[16];
     uint32_t prev_cp = 0;
 
@@ -290,9 +302,9 @@ static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
     for (size_t i = 0; i < n;) {
         uint32_t cp, next_cp = 0;
         int len = utf8_decode((const unsigned char *)s + i, n - i, &cp);
-        int b = -1, norm_b = -1, pkey;
+        int b = -1, norm_b = -1, pkey, valid = len > 0;
         const char *norm_w = NULL;
-        if (len == 0) {                         /* not UTF-8: one byte, as it stands */
+        if (len == 0) {                         /* not UTF-8: one byte, read as a space */
             cp = (unsigned char)s[i];
             len = 1;
             if (cp >= 0x80)
@@ -313,7 +325,7 @@ static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
         if (cp < 0x20 && cp != '\n' && cp != '\t' && cp != '\r')
             cp = ' ';
         if (enc == 1) {
-            if (unicode_norm(cp, lang, &norm_b, &norm_w)) {
+            if (unicode_norm(cp, l, &norm_b, &norm_w)) {
                 if (norm_w != NULL) {
                     int ok = 1;
                     if (base != 0)
@@ -343,9 +355,8 @@ static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
             int in_word = ((pkey < 0x80 && strchr(".,'-:/", pkey) != NULL) || pkey == 0x92) &&
                           is_word_cp(prev_cp, enc) && is_word_cp(next_cp, enc);
             if (!in_word) {
-                char a[24];
-                snprintf(a, sizeof a, " `ts2 %c%s", (unsigned char)pkey, tail);
-                if (!buf_str(out, a))
+                if (!buf_str(out, " `ts2 ") || !put_utf8(out, enc == 1 ? cp1252_char(pkey) : (uint32_t)pkey) ||
+                    !buf_str(out, tail))
                     return 0;
                 prev_cp = cp;
                 continue;
@@ -353,18 +364,13 @@ static int render(buf *out, const char *s, size_t n, unsigned lang, int base)
         }
         if (S.caps == 1 && base != 0 && is_upper(cp)) {
             char a[96];
-            snprintf(a, sizeof a, " `ts0 %s `ts%d ", word_for(lang, 0), base);
+            snprintf(a, sizeof a, " `ts0 %s `ts%d ", word_for(l, 0), base);
             if (!buf_str(out, a))
                 return 0;
         }
-        if (enc == 1) {
-            char c = (char)(b < 0 ? ' ' : b);
-            if (!buf_put(out, &c, 1))
-                return 0;
-        } else {
-            if (!buf_put(out, s + i - (size_t)len, (size_t)len))
-                return 0;
-        }
+        /* a malformed byte or a control character is a space */
+        if (!put_char(out, enc, b, valid && cp != ' ' ? s + i - (size_t)len : NULL, (size_t)len))
+            return 0;
         prev_cp = cp;
     }
     return 1;
@@ -426,12 +432,12 @@ static int plan_mark(plan *p, const char *name)
 }
 
 /* A run of UTF-8 text becomes one item. */
-static int plan_run(plan *p, buf *run, unsigned lang, int base)
+static int plan_run(plan *p, buf *run, const clarus_language *l, int base)
 {
     buf out = { 0 };
     if (run->n == 0)
         return 1;
-    if (!render(&out, run->s, run->n, lang, base)) { free(out.s); return 0; }
+    if (!render(&out, run->s, run->n, l, base)) { free(out.s); return 0; }
     run->n = 0;
     run->s[0] = '\0';
     if (out.s == NULL)
@@ -439,9 +445,28 @@ static int plan_run(plan *p, buf *run, unsigned lang, int base)
     return plan_text(p, out.s);
 }
 
-/* The value of attribute NAME of the tag text [tag, end), or NULL; malloc'ed, entities decoded. */
-static int decode_entity(const char *s, size_t n, buf *b);
+/* The text of an XML entity (between "&" and ";") added to b; false if it is not one. */
+static int decode_entity(const char *s, size_t n, buf *b)
+{
+    if (n == 2 && strncmp(s, "lt", 2) == 0) return buf_put(b, "<", 1);
+    if (n == 2 && strncmp(s, "gt", 2) == 0) return buf_put(b, ">", 1);
+    if (n == 3 && strncmp(s, "amp", 3) == 0) return buf_put(b, "&", 1);
+    if (n == 4 && strncmp(s, "quot", 4) == 0) return buf_put(b, "\"", 1);
+    if (n == 4 && strncmp(s, "apos", 4) == 0) return buf_put(b, "'", 1);
+    if (n >= 2 && s[0] == '#' && n < 12) {
+        char t[16];
+        char *end;
+        unsigned long v;
+        memcpy(t, s + 1, n - 1);
+        t[n - 1] = '\0';
+        v = strtoul(t[0] == 'x' || t[0] == 'X' ? t + 1 : t, &end, t[0] == 'x' || t[0] == 'X' ? 16 : 10);
+        if (*end == '\0' && v > 0 && v <= 0x10FFFF && !(v >= 0xD800 && v <= 0xDFFF))
+            return put_utf8(b, (uint32_t)v);
+    }
+    return 0;
+}
 
+/* The value of attribute NAME of the tag text [tag, end), or NULL; malloc'ed, entities decoded. */
 static char *tag_attr(const char *tag, const char *end, const char *name)
 {
     size_t nl = strlen(name);
@@ -482,46 +507,6 @@ static char *tag_attr(const char *tag, const char *end, const char *name)
     return NULL;
 }
 
-static void put_utf8(buf *b, uint32_t c)
-{
-    char o[4];
-    int n;
-    if (c < 0x80) { o[0] = (char)c; n = 1; }
-    else if (c < 0x800) { o[0] = (char)(0xC0 | c >> 6); o[1] = (char)(0x80 | (c & 0x3F)); n = 2; }
-    else if (c < 0x10000) {
-        o[0] = (char)(0xE0 | c >> 12); o[1] = (char)(0x80 | ((c >> 6) & 0x3F)); o[2] = (char)(0x80 | (c & 0x3F));
-        n = 3;
-    } else {
-        o[0] = (char)(0xF0 | c >> 18); o[1] = (char)(0x80 | ((c >> 12) & 0x3F));
-        o[2] = (char)(0x80 | ((c >> 6) & 0x3F)); o[3] = (char)(0x80 | (c & 0x3F));
-        n = 4;
-    }
-    buf_put(b, o, (size_t)n);
-}
-
-/* The text of an XML entity (between "&" and ";") added to b; false if it is not one. */
-static int decode_entity(const char *s, size_t n, buf *b)
-{
-    if (n == 2 && strncmp(s, "lt", 2) == 0) return buf_put(b, "<", 1);
-    if (n == 2 && strncmp(s, "gt", 2) == 0) return buf_put(b, ">", 1);
-    if (n == 3 && strncmp(s, "amp", 3) == 0) return buf_put(b, "&", 1);
-    if (n == 4 && strncmp(s, "quot", 4) == 0) return buf_put(b, "\"", 1);
-    if (n == 4 && strncmp(s, "apos", 4) == 0) return buf_put(b, "'", 1);
-    if (n >= 2 && s[0] == '#' && n < 12) {
-        char t[16];
-        char *end;
-        unsigned long v;
-        memcpy(t, s + 1, n - 1);
-        t[n - 1] = '\0';
-        v = strtoul(t[0] == 'x' || t[0] == 'X' ? t + 1 : t, &end, t[0] == 'x' || t[0] == 'X' ? 16 : 10);
-        if (*end == '\0' && v > 0 && v <= 0x10FFFF && !(v >= 0xD800 && v <= 0xDFFF)) {
-            put_utf8(b, (uint32_t)v);
-            return 1;
-        }
-    }
-    return 0;
-}
-
 /* A time such as "250ms", "1.5s" or "300", in milliseconds, or -1. */
 static int parse_ms(const char *s)
 {
@@ -559,8 +544,10 @@ static int break_ms(const char *tag, const char *end)
     return ms;
 }
 
-/* The server hands over SSML (a message that starts with <speak>); anything else is plain text. */
-static int plan_ssml(plan *p, const char *data, size_t n, unsigned lang, int base)
+/* The server hands over SSML (a message that starts with <speak>); anything else is plain text.
+   The module reads the markup itself, so that the text between the tags gets the server's
+   punctuation and capital settings: marks become numbered marks, breaks pauses. */
+static int plan_ssml(plan *p, const char *data, size_t n, const clarus_language *l, int base)
 {
     buf run = { 0 };
     int ok = 1;
@@ -586,11 +573,11 @@ static int plan_ssml(plan *p, const char *data, size_t n, unsigned lang, int bas
             nl = (size_t)(e - name);
             if (nl == 4 && strncasecmp(name, "mark", 4) == 0 && name[-1] != '/') {
                 char *mn = tag_attr(name, gt, "name");
-                ok = plan_run(p, &run, lang, base) && plan_mark(p, mn != NULL ? mn : "");
+                ok = plan_run(p, &run, l, base) && plan_mark(p, mn != NULL ? mn : "");
                 free(mn);
             } else if (nl == 5 && strncasecmp(name, "break", 5) == 0) {
                 int ms = break_ms(name, gt);
-                ok = plan_run(p, &run, lang, base);
+                ok = plan_run(p, &run, l, base);
                 if (ok && ms > 0) {
                     char a[32];
                     snprintf(a, sizeof a, " `p%d ", ms);
@@ -613,15 +600,15 @@ static int plan_ssml(plan *p, const char *data, size_t n, unsigned lang, int bas
         i++;
     }
     if (ok)
-        ok = plan_run(p, &run, lang, base);
+        ok = plan_run(p, &run, l, base);
     free(run.s);
     return ok;
 }
 
 /* Append one character (letter, digit, punctuation, symbol, or whitespace) to `out`. */
-static int append_spoken_char(buf *out, const char *ch, size_t chlen, uint32_t cp, unsigned lang)
+static int append_spoken_char(buf *out, const char *ch, size_t chlen, uint32_t cp, const clarus_language *l)
 {
-    int enc = encoding_of(lang);
+    int enc = encoding_of(l);
     int norm_b = -1, b = -1, ts_mode;
     const char *norm_w = NULL;
     char a[80];
@@ -629,9 +616,9 @@ static int append_spoken_char(buf *out, const char *ch, size_t chlen, uint32_t c
     if (cp == ' ' || cp == '\t' || cp == 0xA0) {
         if (out->n > 0 && !buf_str(out, " "))
             return 0;
-        return buf_str(out, word_for(lang, 1)) && buf_str(out, out->n > 0 ? " " : "");
+        return buf_str(out, word_for(l, 1)) && buf_str(out, out->n > 0 ? " " : "");
     }
-    if (enc == 1 && unicode_norm(cp, lang, &norm_b, &norm_w) && norm_w != NULL) {
+    if (enc == 1 && unicode_norm(cp, l, &norm_b, &norm_w) && norm_w != NULL) {
         if (out->n > 0 && !buf_str(out, " "))
             return 0;
         return buf_str(out, norm_w) && buf_str(out, " ");
@@ -639,12 +626,12 @@ static int append_spoken_char(buf *out, const char *ch, size_t chlen, uint32_t c
     if (enc == 1)
         b = norm_b >= 0 ? norm_b : cp1252(cp);
     if (S.caps == 1 && is_upper(cp)) {
-        snprintf(a, sizeof a, "%s%s ", out->n > 0 ? " " : "", word_for(lang, 0));
+        snprintf(a, sizeof a, "%s%s ", out->n > 0 ? " " : "", word_for(l, 0));
         if (!buf_str(out, a))
             return 0;
     }
     if (enc == 1)
-        ts_mode = (b >= 0 && is_cp1252_alnum((uint32_t)b)) || is_cp1252_alnum(cp) ? 1 : 2;
+        ts_mode = (b >= 0 && is_cp1252_alnum(cp1252_char(b))) || is_cp1252_alnum(cp) ? 1 : 2;
     else
         ts_mode = cp < 0x80 && ispunct((int)cp) ? 2 : 1;
     snprintf(a, sizeof a, " `ts%d ", ts_mode);
@@ -653,19 +640,13 @@ static int append_spoken_char(buf *out, const char *ch, size_t chlen, uint32_t c
     if (cp == '`') {
         if (!buf_str(out, "` "))
             return 0;
-    } else if (enc == 1) {
-        char c = (char)(b < 0 ? ' ' : b);
-        if (!buf_put(out, &c, 1))
-            return 0;
-    } else {
-        if (!buf_put(out, ch, chlen))
-            return 0;
-    }
+    } else if (!put_char(out, enc, b, ch, chlen))
+        return 0;
     return buf_str(out, " `ts0 ");
 }
 
-/* A character: said by name, a letter or a digit as the engine spells it (eciTextMode 1 or 2). */
-static int plan_char(plan *p, const char *data, size_t n, unsigned lang)
+/* A character: said by name, a letter or a digit as the engine spells it (text mode 1 or 2). */
+static int plan_char(plan *p, const char *data, size_t n, const clarus_language *l)
 {
     buf out = { 0 };
     uint32_t cp = 0;
@@ -675,15 +656,15 @@ static int plan_char(plan *p, const char *data, size_t n, unsigned lang)
     if (len == 0)                       /* nothing, or not UTF-8: nothing to say */
         return 1;
     if (strcmp(data, "space") == 0)
-        ok = buf_str(&out, word_for(lang, 1));
+        ok = buf_str(&out, word_for(l, 1));
     else
-        ok = append_spoken_char(&out, data, (size_t)len, cp, lang);
+        ok = append_spoken_char(&out, data, (size_t)len, cp, l);
     if (!ok) { free(out.s); return 0; }
     return plan_text(p, out.s);
 }
 
 /* A key name: "control_alt_f3", "shift_a", "page_down", "double-quote". */
-static int plan_key(plan *p, const char *data, size_t n, unsigned lang)
+static int plan_key(plan *p, const char *data, size_t n, const clarus_language *l)
 {
     buf out = { 0 };
     int ok = 1;
@@ -698,14 +679,14 @@ static int plan_key(plan *p, const char *data, size_t n, unsigned lang)
         if (j == i) {                           /* "_" alone, or two together: the key is the underscore */
             ok = buf_str(&out, " `ts2 _ `ts0 ");
         } else if (len > 0 && (size_t)len == j - i) {   /* one character: a letter, a digit or a mark */
-            ok = append_spoken_char(&out, data + i, j - i, cp, lang);
+            ok = append_spoken_char(&out, data + i, j - i, cp, l);
         } else {                                /* a name: its words */
             buf name = { 0 }, body = { 0 };
             for (size_t k = i; k < j; k++) {
                 char c = data[k] == '-' ? ' ' : data[k];
                 if (!buf_put(&name, &c, 1)) { ok = 0; break; }
             }
-            ok = ok && render(&body, name.s, name.n, lang, 0) && buf_str(&out, " ") &&
+            ok = ok && render(&body, name.s, name.n, l, 0) && buf_str(&out, " ") &&
                  buf_str(&out, body.s != NULL ? body.s : "") && buf_str(&out, " ");
             free(name.s);
             free(body.s);
@@ -737,153 +718,101 @@ static int scale_volume(int base, int v)
     return base * (v + 100) / 200;
 }
 
-static int tag_matches(const char *want, const char *tag)
+/* A language of the server's naming ("en", "en_US", "de-DE.UTF-8", "fr-CA", "en-AU") as a language
+   of the build, or NULL. The library's own matching does the work; no language named is the
+   default one. */
+static const clarus_language *resolve_language(const char *lang)
 {
-    return strcasecmp(want, tag) == 0;
-}
-
-/* A language of the server's naming ("en", "en_US", "de-DE.UTF-8", "fr-CA") as an engine language
-   this build holds; 0 if there is none. */
-static unsigned resolve_language(const char *lang)
-{
-    char norm[NAME_LEN], primary[NAME_LEN], *dot, *dash;
-    const char *region;
     if (lang == NULL || *lang == '\0' || strcasecmp(lang, "NULL") == 0 || strcasecmp(lang, "none") == 0)
-        return S.navail > 0 ? S.avail[0] : 0;
-    snprintf(norm, sizeof norm, "%s", lang);
-    for (char *c = norm; *c; c++)
-        if (*c == '_')
-            *c = '-';
-    if ((dot = strchr(norm, '.')) != NULL) *dot = '\0';
-    if ((dot = strchr(norm, '@')) != NULL) *dot = '\0';
-    snprintf(primary, sizeof primary, "%s", norm);
-    if ((dash = strchr(primary, '-')) != NULL)
-        *dash = '\0';
-    region = strchr(norm, '-') != NULL ? strchr(norm, '-') + 1 : "";
-    for (int a = 0; a < S.navail; a++)                  /* the whole tag */
-        for (int i = 0; i < NTAGS; i++)
-            if (lang_tags[i].id == S.avail[a] && tag_matches(norm, lang_tags[i].tag))
-                return S.avail[a];
-    if (strcasecmp(primary, "es") == 0 && *region && strcasecmp(region, "ES") != 0)
-        for (int a = 0; a < S.navail; a++)              /* a Spanish of the Americas */
-            if (S.avail[a] == 0x00020001u)
-                return S.avail[a];
-    if (strcasecmp(primary, "en") == 0 && (strcasecmp(region, "AU") == 0 || strcasecmp(region, "NZ") == 0 ||
-                                           strcasecmp(region, "IE") == 0 || strcasecmp(region, "IN") == 0 ||
-                                           strcasecmp(region, "ZA") == 0))
-        for (int a = 0; a < S.navail; a++)
-            if (S.avail[a] == 0x00010001u)
-                return S.avail[a];
-    for (int a = 0; a < S.navail; a++)                  /* any language of the family */
-        for (int i = 0; i < NTAGS; i++)
-            if (lang_tags[i].id == S.avail[a] && strncasecmp(primary, lang_tags[i].tag, strlen(primary)) == 0 &&
-                lang_tags[i].tag[strlen(primary)] == '-' && strlen(primary) >= 2)
-                return S.avail[a];
-    return 0;
+        return clarus_language_find(NULL);
+    return clarus_language_find(lang);
 }
 
-static void slug_name(char *out, size_t cap, unsigned lang, int preset)
+/* The name the voice list gives a voice: its language's tag and its id, "en-US-adult-female-1". */
+static void voice_slug(char *out, size_t cap, const clarus_voice *v)
 {
-    snprintf(out, cap, "%s-%s", tag_of(lang), preset_slug[preset - 1]);
-    for (char *c = out; *c && *c != '-'; c++)
-        *c = (char)tolower((unsigned char)*c);
+    snprintf(out, cap, "%s-%s", v->language->tag, v->id);
 }
 
-/* A voice named as the list names them: its language and preset; false if it is none of them. */
-static int resolve_voice(const char *name, unsigned *lang, int *preset)
+/* A voice named as the list names them, or NULL. */
+static const clarus_voice *resolve_voice(const char *name)
 {
-    for (int a = 0; a < S.navail; a++)
-        for (int p = 1; p <= ECI_PRESET_VOICES; p++) {
-            char v[NAME_LEN];
-            slug_name(v, sizeof v, S.avail[a], p);
-            if (strcasecmp(v, name) == 0) {
-                *lang = S.avail[a];
-                *preset = p;
-                return 1;
-            }
-        }
-    return 0;
-}
-
-/* Language and preset for the next message, from the settings. 0 if the language is not held. */
-static int choose_voice(unsigned *lang, int *preset)
-{
-    *preset = S.vtype;
-    if (S.voice_name != NULL && resolve_voice(S.voice_name, lang, preset))
-        return 1;
-    *lang = resolve_language(S.language);
-    return *lang != 0;
-}
-
-/* Set the engine up for a message: language, the preset copied onto voice 0, then the server's
-   rate, pitch, pitch range and volume as the voice's own numbers, in the order the command-line
-   program applies them (the eight in increasing order) so that the same numbers give the same
-   audio. */
-static int apply_voice(unsigned lang, int preset)
-{
-    static const int order[4] = { eciPitchBaseline, eciPitchFluctuation, eciSpeed, eciVolume };
-    int want[eciNumVoiceParams];
-
-    if (lang != S.cur_lang) {
-        if (eciSetParam(S.h, eciLanguageDialect, (int)lang) < 0)
-            return 0;
-        S.cur_lang = lang;
-    }
-    if (!eciCopyVoice(S.h, preset, 0))
-        return 0;
-    for (int k = 0; k < eciNumVoiceParams; k++)
-        want[k] = eciGetVoiceParam(S.h, 0, (ECIVoiceParam)k);
-    {
-        int base[eciNumVoiceParams], speed_top;
-        memcpy(base, want, sizeof base);
-        speed_top = S.cfg_speed_max < base[eciSpeed] ? base[eciSpeed] : S.cfg_speed_max;
-        want[eciPitchBaseline] = scale_about(base[eciPitchBaseline], 100, S.pitch);
-        want[eciPitchFluctuation] = scale_about(base[eciPitchFluctuation], 100, S.range);
-        want[eciSpeed] = scale_about(base[eciSpeed], speed_top, S.rate);
-        want[eciVolume] = scale_volume(base[eciVolume], S.volume);
-        for (int i = 0; i < 4; i++) {
-            int k = order[i];
-            if (want[k] != base[k] && eciSetVoiceParam(S.h, 0, (ECIVoiceParam)k, want[k]) < 0)
-                return 0;
+    for (size_t a = 0; a < clarus_language_count(); a++) {
+        const clarus_language *l = clarus_language_get(a);
+        for (size_t k = 0; k < l->voice_count; k++) {
+            const clarus_voice *v = clarus_language_voice(l, k);
+            char slug[NAME_LEN * 2];
+            voice_slug(slug, sizeof slug, v);
+            if (strcasecmp(slug, name) == 0)
+                return v;
         }
     }
-    return eciSetParam(S.h, eciTextMode, base_text_mode()) >= 0;
+    return NULL;
 }
 
-/* ---- the engine's callback ---------------------------------------------------------------------- */
-
-static ECICallbackReturn ECICALLBACKCONV on_message(ECIHand h, ECIMessage msg, long param, void *data)
+/* The voice for the next message, from the settings; NULL if the language is not in the build. */
+static const clarus_voice *choose_voice(void)
 {
-    (void)h; (void)data;
-    if (msg == eciWaveformBuffer && param > 0) {
+    const clarus_language *l;
+    const clarus_voice *v;
+    if (S.voice_name != NULL && (v = resolve_voice(S.voice_name)) != NULL)
+        return v;
+    if ((l = resolve_language(S.language)) == NULL)
+        return NULL;
+    v = clarus_language_voice(l, S.vtype);
+    return v != NULL ? v : clarus_language_voice(l, 0);
+}
+
+/* Set the engine up for a message: the voice (and with it its language), then the server's rate,
+   pitch, pitch range and volume about the voice's own numbers, and the text mode. */
+static int apply_voice(const clarus_voice *v)
+{
+    int speed_top = S.cfg_speed_max < v->rate ? v->rate : S.cfg_speed_max;
+    return clarus_engine_set_voice(S.e, v) == CLARUS_OK &&
+           clarus_engine_set_param(S.e, CLARUS_PARAM_PITCH, scale_about(v->pitch, 100, S.pitch)) == CLARUS_OK &&
+           clarus_engine_set_param(S.e, CLARUS_PARAM_PITCH_RANGE, scale_about(v->pitch_range, 100, S.range)) == CLARUS_OK &&
+           clarus_engine_set_param(S.e, CLARUS_PARAM_RATE, scale_about(v->rate, speed_top, S.rate)) == CLARUS_OK &&
+           clarus_engine_set_param(S.e, CLARUS_PARAM_VOLUME, scale_volume(v->volume, S.volume)) == CLARUS_OK &&
+           clarus_engine_set_param(S.e, CLARUS_PARAM_TEXT_MODE, base_text_mode()) == CLARUS_OK;
+}
+
+/* ---- the engine's events ------------------------------------------------------------------------ */
+
+static int on_event(void *user, const clarus_event *ev)
+{
+    (void)user;
+    if (ev->type == CLARUS_EVENT_AUDIO && ev->sample_count > 0) {
         AudioTrack t;
         const union { uint16_t u; unsigned char c[2]; } probe = { 1 };
         t.bits = 16;
         t.num_channels = 1;
-        t.sample_rate = S.rate_hz;
-        t.num_samples = (int)param;
-        t.samples = S.buf;
+        t.sample_rate = (int)ev->sample_rate;
+        t.num_samples = (int)ev->sample_count;
+        t.samples = (short *)(uintptr_t)ev->samples;    /* the module library only reads them */
         module_tts_output_server(&t, probe.c[0] == 1 ? SPD_AUDIO_LE : SPD_AUDIO_BE);
-        S.delivered = 1;
-    } else if (msg == eciIndexReply && S.cur != NULL) {
-        long k = param;
-        if (k >= 1 && k <= S.cur->nnames) {
-            const char *name = S.cur->names[k - 1];
-            module_report_index_mark(name);
-            if (strncmp(name, "__spd_", 6) == 0) {
-                S.cur->spd_left--;
-                S.hit_spd = 1;
+    } else if (ev->type == CLARUS_EVENT_MARK && S.cur != NULL && ev->id >= 1 && ev->id <= S.cur->nnames) {
+        const char *name = S.cur->names[ev->id - 1];
+        module_report_index_mark(name);
+        if (strncmp(name, "__spd_", 6) == 0) {
+            S.cur->spd_left--;
+            if (S.pause_req) {          /* just after a mark of the server's own: the pause point */
+                S.outcome = OUT_PAUSE;
+                return CLARUS_STOP;
             }
         }
-        S.delivered = 1;
+    } else if (ev->type == CLARUS_EVENT_END) {
+        return CLARUS_CONTINUE;
     }
-    return eciDataProcessed;
-}
-
-static void nap(void)
-{
-    struct timespec t = { 0, 1000000L };
-    nanosleep(&t, NULL);
+    module_process(STDIN_FILENO, 0);    /* a STOP, PAUSE or QUIT of the server is seen here */
+    if (S.closed || S.stop_req) {
+        S.outcome = OUT_STOP;
+        return CLARUS_STOP;
+    }
+    if (S.pause_req && S.cur != NULL && S.cur->spd_left <= 0) {
+        S.outcome = OUT_STOP;           /* no mark of the server's to pause at: the same as a stop */
+        return CLARUS_STOP;
+    }
+    return CLARUS_CONTINUE;
 }
 
 /* ---- what the module library asks of a module ---------------------------------------------------- */
@@ -914,6 +843,7 @@ int module_config(const char *configfile)
         parse_setting(l, "SampleRate", &S.cfg_rate);
         parse_setting(l, "SpeedMax", &S.cfg_speed_max);
         parse_setting(l, "Wideband", &S.cfg_wideband);
+        parse_setting(l, "Clarity", &S.cfg_clarity);
     }
     fclose(f);
     if (S.cfg_speed_max < 50 || S.cfg_speed_max > 250)
@@ -923,37 +853,27 @@ int module_config(const char *configfile)
 
 int module_init(char **msg)
 {
-    ECILanguageDialect ids[MAXLANG];
-    int n = MAXLANG;
+    clarus_status st;
 
     module_audio_set_server();          /* the audio goes to the server as events (module_tts_output_server) */
-    S.buf = malloc(2048 * sizeof *S.buf);
-    S.h = eciNew();
-    if (S.buf == NULL || S.h == NULL_ECI_HAND) {
-        *msg = strdup("The engine cannot make an instance.");
+    st = clarus_engine_new(NULL, &S.e);
+    if (st != CLARUS_OK) {
+        fprintf(stderr, "sd_clarus: %s\n", clarus_status_string(st));
+        *msg = strdup("The engine cannot be made.");
         return -1;
     }
-    if (eciGetAvailableLanguages(ids, &n) != 0 || n < 1) {
-        *msg = strdup("The engine reports no language.");
-        return -1;
-    }
-    for (int i = 0; i < n && S.navail < MAXLANG; i++)
-        S.avail[S.navail++] = (unsigned)ids[i];
-    S.cur_lang = (unsigned)eciGetParam(S.h, eciLanguageDialect) & 0xFFFF00FFu;
-    eciRegisterCallback(S.h, on_message, NULL);
-    if (!eciSetOutputBuffer(S.h, 2048, S.buf) || eciSetParam(S.h, eciInputType, 1) < 0) {
-        *msg = strdup("The engine refused its output buffer.");
-        return -1;
-    }
-    if (S.cfg_rate >= 0 && eciSetParam(S.h, eciSampleRate, S.cfg_rate) < 0)
-        fprintf(stderr, "sd_clarus: the engine refused the sample rate %d\n", S.cfg_rate);
-    if (S.cfg_wideband && eciSetParam(S.h, eciWideband, 1) < 0)
-        fprintf(stderr, "sd_clarus: this engine has no wideband\n");
-    {
+    clarus_engine_set_handler(S.e, on_event, NULL);
+    if (S.cfg_rate >= 0) {
+        /* the codes of the old interface (0 8000, 1 11025, 2 22050 ... 6 48000) or hertz */
         static const int hz[7] = { 8000, 11025, 22050, 16000, 32000, 44100, 48000 };
-        int p = eciGetParam(S.h, eciSampleRate);
-        S.rate_hz = p >= 0 && p <= 6 ? hz[p] : p;
+        int rate = S.cfg_rate <= 6 ? hz[S.cfg_rate] : S.cfg_rate;
+        if (clarus_engine_set_param(S.e, CLARUS_PARAM_SAMPLE_RATE, rate) != CLARUS_OK)
+            fprintf(stderr, "sd_clarus: the engine refused the sample rate %d\n", S.cfg_rate);
     }
+    if (S.cfg_wideband && clarus_engine_set_param(S.e, CLARUS_PARAM_WIDEBAND, 1) != CLARUS_OK)
+        fprintf(stderr, "sd_clarus: the engine refused wideband\n");
+    if (S.cfg_clarity > 0 && clarus_engine_set_param(S.e, CLARUS_PARAM_CLARITY, S.cfg_clarity) != CLARUS_OK)
+        fprintf(stderr, "sd_clarus: the engine refused clarity %d\n", S.cfg_clarity);
     *msg = strdup("The engine is ready.");
     return *msg != NULL ? 0 : -1;
 }
@@ -961,23 +881,27 @@ int module_init(char **msg)
 SPDVoice **module_list_voices(void)
 {
     if (S.voices == NULL) {
-        int nv = S.navail * ECI_PRESET_VOICES;
-        SPDVoice *v = calloc((size_t)nv, sizeof *v);
-        S.voices = calloc((size_t)nv + 1, sizeof *S.voices);
-        S.voice_names = calloc((size_t)nv * 2, sizeof *S.voice_names);
-        if (v == NULL || S.voices == NULL || S.voice_names == NULL)
+        size_t nv = 0, k = 0;
+        for (size_t a = 0; a < clarus_language_count(); a++)
+            nv += clarus_language_get(a)->voice_count;
+        S.voice_store = calloc(nv, sizeof *S.voice_store);
+        S.voices = calloc(nv + 1, sizeof *S.voices);
+        S.voice_names = calloc(nv, sizeof *S.voice_names);
+        if (S.voice_store == NULL || S.voices == NULL || S.voice_names == NULL)
             return NULL;
-        for (int a = 0, k = 0; a < S.navail; a++)
-            for (int p = 1; p <= ECI_PRESET_VOICES; p++, k++) {
-                char name[NAME_LEN];
-                slug_name(name, sizeof name, S.avail[a], p);
-                S.voice_names[2 * k] = strdup(name);
-                S.voice_names[2 * k + 1] = strdup(tag_of(S.avail[a]));
-                v[k].name = S.voice_names[2 * k];
-                v[k].language = S.voice_names[2 * k + 1];
-                v[k].variant = (char *)"none";
-                S.voices[k] = &v[k];
+        S.nvoices = nv;
+        for (size_t a = 0; a < clarus_language_count(); a++) {
+            const clarus_language *l = clarus_language_get(a);
+            for (size_t i = 0; i < l->voice_count && k < nv; i++, k++) {
+                char name[NAME_LEN * 2];
+                voice_slug(name, sizeof name, clarus_language_voice(l, i));
+                S.voice_names[k] = strdup(name);
+                S.voice_store[k].name = S.voice_names[k];
+                S.voice_store[k].language = (char *)(uintptr_t)l->tag;
+                S.voice_store[k].variant = (char *)(uintptr_t)"none";
+                S.voices[k] = &S.voice_store[k];
             }
+        }
     }
     return S.voices;
 }
@@ -1004,7 +928,7 @@ int module_set(const char *var, const char *val)
     else if (strcmp(var, "voice") == 0) {
         for (size_t i = 0; i < sizeof voice_types / sizeof voice_types[0]; i++)
             if (strcasecmp(val, voice_types[i].name) == 0)
-                S.vtype = voice_types[i].preset;
+                S.vtype = voice_types[i].voice;
     } else if (strcmp(var, "synthesis_voice") == 0) set_str(&S.voice_name, val);
     else if (strcmp(var, "language") == 0) set_str(&S.language, val);
     return 0;                           /* anything else the server sends is not this module's */
@@ -1053,45 +977,60 @@ size_t module_pause(void)
     return 0;
 }
 
+/* The message's items into the engine, then the end of the utterance. */
+static clarus_status speak_plan(const plan *p)
+{
+    clarus_status st = CLARUS_OK;
+    for (int i = 0; i < p->n && st == CLARUS_OK; i++)
+        st = p->it[i].text != NULL
+           ? clarus_engine_push_text(S.e, p->it[i].text, CLARUS_NUL_TERMINATED, CLARUS_INPUT_ANNOTATIONS)
+           : clarus_engine_push_mark(S.e, p->it[i].mark);
+    if (st == CLARUS_OK)
+        return clarus_engine_finish(S.e);
+    if (st != CLARUS_ERR_CANCELLED) {   /* close the utterance a push left open */
+        clarus_engine_cancel(S.e);
+        clarus_engine_finish(S.e);
+    }
+    return st;
+}
+
 void module_speak_sync(const char *data, size_t bytes, SPDMessageType msgtype)
 {
     plan p = { 0 };
-    unsigned lang;
-    int preset, ok = 1, base;
+    const clarus_voice *v;
+    const clarus_language *l;
+    clarus_status st;
+    int ok = 1, base;
     const char *d = data;
 
-    S.stop_req = S.pause_req = S.hit_spd = 0;
-    if (!choose_voice(&lang, &preset)) {
+    if (S.speaking || S.e == NULL) {    /* never inside a message, nor after QUIT */
+        module_speak_error();
+        return;
+    }
+    S.stop_req = S.pause_req = 0;
+    S.outcome = OUT_END;
+    if ((v = choose_voice()) == NULL) {
         fprintf(stderr, "sd_clarus: no voice for language %s\n", S.language != NULL ? S.language : "(none)");
         module_speak_error();
         return;
     }
+    l = v->language;
     base = msgtype == SPD_MSGTYPE_TEXT || msgtype == SPD_MSGTYPE_SPELL ? base_text_mode() : 0;
     switch (msgtype) {
-    case SPD_MSGTYPE_CHAR: ok = plan_char(&p, data, bytes, lang); break;
-    case SPD_MSGTYPE_KEY: ok = plan_key(&p, data, bytes, lang); break;
-    case SPD_MSGTYPE_SOUND_ICON: ok = plan_key(&p, data, bytes, lang); break;   /* no sounds here: its name */
+    case SPD_MSGTYPE_CHAR: ok = plan_char(&p, data, bytes, l); break;
+    case SPD_MSGTYPE_KEY: ok = plan_key(&p, data, bytes, l); break;
+    case SPD_MSGTYPE_SOUND_ICON: ok = plan_key(&p, data, bytes, l); break;   /* no sounds here: its name */
     default:
         while (bytes > 0 && isspace((unsigned char)*d)) { d++; bytes--; }
         if (bytes > 6 && strncasecmp(d, "<speak", 6) == 0 && (isspace((unsigned char)d[6]) || d[6] == '>')) {
-            ok = plan_ssml(&p, d, bytes, lang, base);
+            ok = plan_ssml(&p, d, bytes, l, base);
         } else {
             buf run = { 0 };
-            ok = buf_put(&run, d, bytes) && plan_run(&p, &run, lang, base);
+            ok = buf_put(&run, d, bytes) && plan_run(&p, &run, l, base);
             free(run.s);
         }
     }
-    if (!ok || !apply_voice(lang, preset)) {
-        plan_free(&p);
-        module_speak_error();
-        return;
-    }
-    for (int i = 0; i < p.n && ok; i++)
-        ok = p.it[i].text != NULL ? eciAddText(S.h, p.it[i].text) : eciInsertIndex(S.h, p.it[i].mark);
-    if (ok)
-        ok = eciSynthesize(S.h);
-    if (!ok) {
-        eciStop(S.h);
+    if (!ok || !apply_voice(v)) {
         plan_free(&p);
         module_speak_error();
         return;
@@ -1100,64 +1039,42 @@ void module_speak_sync(const char *data, size_t bytes, SPDMessageType msgtype)
     S.speaking = 1;
     module_speak_ok();                  /* from here the server may stop us */
     module_report_event_begin();
-
-    for (;;) {
-        int outcome = 0;                /* 1 end, 2 stop, 3 pause */
-        module_process(STDIN_FILENO, 0);        /* a STOP or PAUSE of the server is seen here */
-        if (S.closed) {                 /* QUIT came in the middle of the message: the engine is gone */
-            S.speaking = 0;
-            S.cur = NULL;
-            break;
-        }
-        if (S.stop_req) {
-            outcome = 2;
-        } else {
-            S.delivered = 0;
-            S.hit_spd = 0;
-            if (!eciSpeaking(S.h))          /* delivers at most one message to on_message */
-                outcome = 1;
-            else if (S.pause_req && S.hit_spd)
-                outcome = 3;                /* just after a mark of the server's own */
-            else if (S.pause_req && p.spd_left <= 0)
-                outcome = 2;                /* no such mark to come: the same as a stop */
-            else if (!S.delivered)
-                nap();
-        }
-        if (outcome == 0)
-            continue;
-        if (outcome != 1)
-            eciStop(S.h);
-        S.speaking = 0;
-        S.cur = NULL;
-        if (outcome == 1) module_report_event_end();
-        else if (outcome == 2) module_report_event_stop();
-        else module_report_event_pause();
-        break;
-    }
+    st = speak_plan(&p);
+    S.speaking = 0;
+    S.cur = NULL;
     plan_free(&p);
+    if (S.closed) {                     /* QUIT came in the middle of the message */
+        clarus_engine_free(S.e);
+        S.e = NULL;
+        return;
+    }
+    if (st == CLARUS_ERR_CANCELLED && S.outcome == OUT_PAUSE)
+        module_report_event_pause();
+    else if (st == CLARUS_ERR_CANCELLED || (st != CLARUS_OK && st != CLARUS_ERR_SYNTHESIS))
+        module_report_event_stop();
+    else
+        module_report_event_end();      /* CLARUS_ERR_SYNTHESIS: there was nothing to say */
 }
 
 int module_close(void)
 {
     S.closed = 1;
-    if (S.h != NULL_ECI_HAND)
-        eciDelete(S.h);
-    S.h = NULL_ECI_HAND;
-    free(S.buf);
-    S.buf = NULL;
+    if (!S.speaking) {                  /* else module_speak_sync frees it when the engine returns */
+        clarus_engine_free(S.e);
+        S.e = NULL;
+    }
     free(S.voice_name);
     free(S.language);
     S.voice_name = S.language = NULL;
     if (S.voices != NULL) {
-        free(S.voices[0]);
-        free(S.voices);
-        S.voices = NULL;
-    }
-    if (S.voice_names != NULL) {
-        for (int i = 0; i < S.navail * ECI_PRESET_VOICES * 2; i++)
+        for (size_t i = 0; i < S.nvoices; i++)
             free(S.voice_names[i]);
         free(S.voice_names);
+        free(S.voice_store);
+        free(S.voices);
+        S.voices = NULL;
         S.voice_names = NULL;
+        S.voice_store = NULL;
     }
     return 0;
 }

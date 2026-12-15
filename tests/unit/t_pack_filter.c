@@ -42,7 +42,7 @@ static void fuzz_cf01(const uint8_t *cf, size_t cflen, const uint8_t *want, size
 
     CHECK(out != NULL && dmg != NULL);
     memset(out, 0xCC, want_len);
-    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, want_len), CLARUS_OK);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, want_len), CLARUS_E_OK);
     CHECK(memcmp(out, want, want_len) == 0);
 
     for (size_t cut = 0; cut < cflen; cut++)
@@ -54,7 +54,7 @@ static void fuzz_cf01(const uint8_t *cf, size_t cflen, const uint8_t *want, size
         memcpy(dmg, cf, cflen);
         dmg[rnd() % cflen] ^= (uint8_t)(1u << (rnd() % 8));
         rc = clarus_pk_unfilter(dmg, cflen, out, want_len);
-        CHECK(rc == CLARUS_OK || rc == CLARUS_E_DATA);
+        CHECK(rc == CLARUS_E_OK || rc == CLARUS_E_DATA);
     }
     free(dmg);
     free(out);

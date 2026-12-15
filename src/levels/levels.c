@@ -1,7 +1,7 @@
 /*
  * levels/levels.c -- reading and writing pipeline level files (L2..LE).
  * Contract: levels/levels.h; formats: docs/LEVELS.md.
- * Built into libclarusdev.a for developer tools and tests; never into libeci.
+ * Built into the level library clarusdev (build.zig) for developer tools and tests; never into libeci.
  *
  * Parsing is strictly lossless and non-coercive: malformed, truncated, or unexpected values are
  * rejected cleanly rather than guessed or rounded so round-trip checks stay exact.
@@ -187,7 +187,7 @@ static void lv_put_escaped(FILE *f, const uint8_t *s, size_t n, bool event)
     }
 }
 
-static int lv_io(FILE *f) { return ferror(f) ? CLARUS_E_IO : CLARUS_OK; }
+static int lv_io(FILE *f) { return ferror(f) ? CLARUS_E_IO : CLARUS_E_OK; }
 
 /* ---- L3 + L4: the segment file ------------------------------------------------------------------- */
 
@@ -427,8 +427,8 @@ int clarus_lv_segments_open(FILE *f, clarus_lv_segfile **out)
     if (rc == 1) {
         char *fld[LV_MAXCOL];
         int n = lv_split(sf->line, fld, LV_MAXCOL);
-        rc = (n == LV_SEG_BASE || n == LV_SEG_DETAIL || n == LV_SEG_OURS) ? CLARUS_OK : CLARUS_E_DATA;
-        for (int i = 0; rc == CLARUS_OK && i < n; i++)
+        rc = (n == LV_SEG_BASE || n == LV_SEG_DETAIL || n == LV_SEG_OURS) ? CLARUS_E_OK : CLARUS_E_DATA;
+        for (int i = 0; rc == CLARUS_E_OK && i < n; i++)
             if (strcmp(fld[i], lv_seg_cols[i]) != 0)
                 rc = CLARUS_E_DATA;
         sf->ncol = n;
@@ -436,13 +436,13 @@ int clarus_lv_segments_open(FILE *f, clarus_lv_segfile **out)
     } else if (rc == 0) {
         rc = CLARUS_E_DATA;            /* not even a header row */
     }
-    if (rc != CLARUS_OK) {
+    if (rc != CLARUS_E_OK) {
         free(sf->line);
         free(sf);
         return rc;
     }
     *out = sf;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_lv_segments_close(clarus_lv_segfile *sf)
@@ -492,7 +492,7 @@ int clarus_lv_segments_cols(const clarus_lv_segfile *sf, uint32_t seg, uint32_t 
     if (seg_no)      *seg_no = sf->seg_no[seg];
     if (first_frame) *first_frame = sf->frame[seg];
     if (nframes)     *nframes = sf->frames[seg];
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* The id the file gives a name of its own: the one it has, or the next free one. */
@@ -507,7 +507,7 @@ static int lv_own_id(clarus_lv_segfile *sf, bool sound, const char *name, size_t
     for (uint32_t i = 0; i < *count; i++)
         if (strcmp((*names)[i].s, name) == 0) {
             *id = (uint16_t)i;
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     if (*count >= CLARUS_NONE - 1u)
         return lv_seg_fail(sf, "too many names");
@@ -542,7 +542,7 @@ static int lv_own_id(clarus_lv_segfile *sf, bool sound, const char *name, size_t
     }
     *id = (uint16_t)i;
     (*count)++;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* What reading one stretch carries from row to row. */
@@ -568,7 +568,7 @@ static int lv_pos(clarus_lv_segfile *sf, int col, const char *field, uint8_t *ou
     for (int i = 0; i < 4; i++)
         if (strcmp(field, lv_pos_name[i]) == 0) {
             *out = (uint8_t)i;
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         }
     return lv_seg_fail(sf, "column `%s` holds `%.40s`", lv_seg_cols[col], field);
 }
@@ -579,12 +579,12 @@ static int lv_opt(clarus_lv_segfile *sf, int col, const char *field, int32_t *ou
     int64_t v;
     if (lv_hyphen(field)) {
         *out = CLARUS_NO_CHARS;
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     }
     if (!lv_int(field, 0, INT32_MAX, &v))
         return lv_seg_fail(sf, "column `%s` holds `%.40s`", lv_seg_cols[col], field);
     *out = (int32_t)v;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* sound, of: the name as bytes, then its id. */
@@ -606,7 +606,7 @@ static int lv_names(lv_rd *rd, char **fld, bool pause, clarus_seg *g)
             g->sound = (uint16_t)id;
         } else {
             int rc = lv_own_id(sf, true, fld[C_SOUND], (size_t)n, &g->sound);
-            if (rc != CLARUS_OK)
+            if (rc != CLARUS_E_OK)
                 return rc;
         }
     }
@@ -625,11 +625,11 @@ static int lv_names(lv_rd *rd, char **fld, bool pause, clarus_seg *g)
             g->of = id < 0 ? CLARUS_NONE : (uint16_t)id;
         } else {
             int rc = lv_own_id(sf, false, fld[C_OF], (size_t)n, &g->of);
-            if (rc != CLARUS_OK)
+            if (rc != CLARUS_E_OK)
                 return rc;
         }
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* pieces: lengths with `+` between pieces and `^` inside one. */
@@ -683,7 +683,7 @@ static int lv_pieces(clarus_lv_segfile *sf, char *field, clarus_seg *g)
        be told from one that is not there once it is in the stretch. */
     if ((k == 2 && g->fold == 0) || (own == 2 && g->tail == 0))
         return lv_seg_fail(sf, "a piece of no length");
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* The nine voice numbers of a sound's row: the voice state they are, new or the one in force. */
@@ -720,13 +720,13 @@ static int lv_voice(lv_rd *rd, char **fld)
     if (rd->voice >= 0) {
         const clarus_voice_state *cur = &rd->s->voice[rd->voice];
         if (cur->frac == v.frac && memcmp(cur->work, v.work, sizeof v.work) == 0)
-            return CLARUS_OK;
+            return CLARUS_E_OK;
     }
     int i = clarus_stretch_add_voice(rd->s, &v);
     if (i < 0)
         return i;
     rd->voice = i;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* The five phrase columns of a row against the phrase they name, which the row may begin. */
@@ -761,7 +761,7 @@ static int lv_phrase(lv_rd *rd, char **fld, uint16_t *out)
         return lv_seg_fail(sf, "phrase %" PRId64 " after phrase %d", p, (int)s->nphrase - 1);
     }
     *out = (uint16_t)p;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* The syllable and word columns of a sound's row, with the units the row may begin. */
@@ -782,8 +782,8 @@ static int lv_units(lv_rd *rd, char **fld, uint32_t seg, clarus_seg *g)
     LV_NUM(C_W_EMPH, INT16_MIN, INT16_MAX, emph);
     LV_NUM(C_W_BREAK, INT16_MIN, INT16_MAX, brk);
     if (sf->ncol >= LV_SEG_DETAIL) {
-        if ((rc = lv_opt(sf, C_CHARS, fld[C_CHARS], &chars)) != CLARUS_OK ||
-            (rc = lv_opt(sf, C_CHARS_SRC, fld[C_CHARS_SRC], &chars_src)) != CLARUS_OK)
+        if ((rc = lv_opt(sf, C_CHARS, fld[C_CHARS], &chars)) != CLARUS_E_OK ||
+            (rc = lv_opt(sf, C_CHARS_SRC, fld[C_CHARS_SRC], &chars_src)) != CLARUS_E_OK)
             return rc;
         /* `-` means no second accent level; an explicit `0` (e.g. Japanese literal readout of a
            refused annotation) sets CLARUS_W_ACCENT2_ZERO to preserve formatting on round-trip. */
@@ -868,7 +868,7 @@ static int lv_units(lv_rd *rd, char **fld, uint32_t seg, clarus_seg *g)
     g->syl = (uint16_t)y;
     g->word = (uint16_t)w;
     rd->pause_run = -1;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* A pause's row: its break. */
@@ -915,15 +915,15 @@ static int lv_pause(lv_rd *rd, char **fld, clarus_seg *g)
                 return lv_seg_fail(sf, "column `pause_text` holds what the stretch cannot");
             memcpy(bk->text, fld[C_PAUSE_TEXT], (size_t)n);
         }
-        if ((rc = lv_opt(sf, C_CHARS, fld[C_CHARS], &bk->chars)) != CLARUS_OK ||
-            (rc = lv_opt(sf, C_CHARS_SRC, fld[C_CHARS_SRC], &bk->chars_src)) != CLARUS_OK)
+        if ((rc = lv_opt(sf, C_CHARS, fld[C_CHARS], &bk->chars)) != CLARUS_E_OK ||
+            (rc = lv_opt(sf, C_CHARS_SRC, fld[C_CHARS_SRC], &bk->chars_src)) != CLARUS_E_OK)
             return rc;
     }
     g->syl = g->word = CLARUS_NONE;
     g->brk = (uint16_t)b;
     if (rd->pause_run < 0)
         rd->pause_run = b;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* One row into the stretch. */
@@ -951,14 +951,14 @@ static int lv_row(lv_rd *rd, char **fld)
     else if (strcmp(fld[C_ONSET], "glottal") == 0)      g.onset = CLARUS_ONSET_GLOTTAL;
     else if (strcmp(fld[C_ONSET], "hh") == 0)           g.onset = CLARUS_ONSET_HH;
     else return lv_seg_fail(sf, "column `onset` holds `%.40s`", fld[C_ONSET]);
-    if ((rc = lv_names(rd, fld, pause, &g)) != CLARUS_OK)
+    if ((rc = lv_names(rd, fld, pause, &g)) != CLARUS_E_OK)
         return rc;
 
     /* the phrase first: a word or a break that this row begins lies in it */
     g.phrase = CLARUS_NONE;
     if (!lv_hyphen(fld[C_PHRASE])) {
-        if ((rc = lv_phrase(rd, fld, &g.phrase)) != CLARUS_OK ||
-            (rc = lv_pos(sf, C_PHRASE_POS, fld[C_PHRASE_POS], &g.phrase_pos)) != CLARUS_OK)
+        if ((rc = lv_phrase(rd, fld, &g.phrase)) != CLARUS_E_OK ||
+            (rc = lv_pos(sf, C_PHRASE_POS, fld[C_PHRASE_POS], &g.phrase_pos)) != CLARUS_E_OK)
             return rc;
     } else {
         if (!pause)
@@ -969,13 +969,13 @@ static int lv_row(lv_rd *rd, char **fld)
     }
 
     if (sf->ncol >= LV_SEG_DETAIL) {
-        if ((rc = lv_pieces(sf, fld[C_PIECES], &g)) != CLARUS_OK)
+        if ((rc = lv_pieces(sf, fld[C_PIECES], &g)) != CLARUS_E_OK)
             return rc;
         if (!pause) {
             for (int c = C_PAUSE; c <= C_PAUSE_TEXT; c++)
                 if (!lv_hyphen(fld[c]))
                     return lv_seg_fail(sf, "a sound with a `%s`", lv_seg_cols[c]);
-            if ((rc = lv_voice(rd, fld)) != CLARUS_OK)
+            if ((rc = lv_voice(rd, fld)) != CLARUS_E_OK)
                 return rc;
         }
     }
@@ -985,7 +985,7 @@ static int lv_row(lv_rd *rd, char **fld)
 
     if (pause) {
         g.kind = g.final ? CLARUS_SEG_CLOSING_PAUSE : CLARUS_SEG_PAUSE;
-        if ((rc = lv_pause(rd, fld, &g)) != CLARUS_OK)
+        if ((rc = lv_pause(rd, fld, &g)) != CLARUS_E_OK)
             return rc;
         if (g.final)
             s->brk_final = g.brk;
@@ -994,16 +994,16 @@ static int lv_row(lv_rd *rd, char **fld)
         g.brk = CLARUS_NONE;
         LV_NUM(C_STRESS, 0, 3, v);
         g.stress = (uint8_t)v;
-        if ((rc = lv_pos(sf, C_SYLL_POS, fld[C_SYLL_POS], &g.syl_pos)) != CLARUS_OK ||
-            (rc = lv_pos(sf, C_WORD_POS, fld[C_WORD_POS], &g.word_pos)) != CLARUS_OK ||
-            (rc = lv_units(rd, fld, s->nseg, &g)) != CLARUS_OK)
+        if ((rc = lv_pos(sf, C_SYLL_POS, fld[C_SYLL_POS], &g.syl_pos)) != CLARUS_E_OK ||
+            (rc = lv_pos(sf, C_WORD_POS, fld[C_WORD_POS], &g.word_pos)) != CLARUS_E_OK ||
+            (rc = lv_units(rd, fld, s->nseg, &g)) != CLARUS_E_OK)
             return rc;
     }
     int i = clarus_stretch_add_seg(s);
     if (i < 0)
         return i;
     s->seg[i] = g;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, clarus_arena *a, clarus_stretch **out)
@@ -1034,7 +1034,7 @@ int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, cla
     if (!rd.inv_snd && sf->nsnd == 0) {
         uint16_t id;                /* the pause is sound 0 of the file's own ids */
         int rc = lv_own_id(sf, true, "_", 1, &id);
-        if (rc != CLARUS_OK)
+        if (rc != CLARUS_E_OK)
             return rc;
         sf->snd[0].klass = CLARUS_CL_PAUSE;
         sf->snd[0].flags = CLARUS_SNF_PAUSE;
@@ -1080,7 +1080,7 @@ int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, cla
         LV_NUM(C_FRAMES, 0, UINT32_MAX - 1, frames);
         if (rd.s == NULL) {
             int rc = clarus_stretch_new(a, &rd.s);
-            if (rc != CLARUS_OK)
+            if (rc != CLARUS_E_OK)
                 return rc;
             rd.s->utt = (uint32_t)utt;
             rd.s->index = (uint32_t)st;
@@ -1101,7 +1101,7 @@ int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, cla
             sf->cap_row = ncap;
         }
         int rc = lv_row(&rd, fld);
-        if (rc != CLARUS_OK)
+        if (rc != CLARUS_E_OK)
             return rc;
         sf->seg_no[sf->nrow] = (uint32_t)seg;
         sf->frame[sf->nrow] = (uint32_t)frame;
@@ -1186,14 +1186,14 @@ int clarus_lv_streams_read_at(FILE *f, clarus_lv_streamrow **rows, size_t *n, ui
     int rc = lv_getline(f, &line, &cap, &len);
     if (rc == 1) {
         ncol = lv_split(line, fld, 11);
-        rc = (ncol == 9 || ncol == 10) ? CLARUS_OK : CLARUS_E_DATA;
-        for (int i = 0; rc == CLARUS_OK && i < ncol; i++)
+        rc = (ncol == 9 || ncol == 10) ? CLARUS_E_OK : CLARUS_E_DATA;
+        for (int i = 0; rc == CLARUS_E_OK && i < ncol; i++)
             if (strcmp(fld[i], lv_pts_cols[i]) != 0)
                 rc = CLARUS_E_DATA;
     } else if (rc == 0) {
         rc = CLARUS_E_DATA;
     }
-    while (rc == CLARUS_OK) {
+    while (rc == CLARUS_E_OK) {
         int got = lv_getline(f, &line, &cap, &len);
         if (got == 0)
             break;
@@ -1243,10 +1243,10 @@ int clarus_lv_streams_read_at(FILE *f, clarus_lv_streamrow **rows, size_t *n, ui
         r->seg_at = seg_at < 0 ? CLARUS_LV_NONE : (uint32_t)seg_at;
         r->p.seg = (seg < 0 || seg >= CLARUS_NONE) ? CLARUS_NONE : (uint16_t)seg;
         count++;
-        rc = CLARUS_OK;
+        rc = CLARUS_E_OK;
     }
     free(line);
-    if (rc != CLARUS_OK) {
+    if (rc != CLARUS_E_OK) {
         free(out);
         if (bad_line)
             *bad_line = lineno;
@@ -1254,7 +1254,7 @@ int clarus_lv_streams_read_at(FILE *f, clarus_lv_streamrow **rows, size_t *n, ui
     }
     *rows = out;
     *n = count;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* ---- L6: the frame file ---------------------------------------------------------------------------- */
@@ -1408,7 +1408,7 @@ int clarus_lv_frames_open(FILE *f, clarus_lv_framefile **out, clarus_setup *head
             break;
         }
         ff->lineno++;
-        rc = CLARUS_OK;
+        rc = CLARUS_E_OK;
         if (len == 0)
             continue;
         if (ff->line[0] != '#')
@@ -1439,34 +1439,34 @@ int clarus_lv_frames_open(FILE *f, clarus_lv_framefile **out, clarus_setup *head
                 *lv_setting_at(head, k) = (int32_t)v;
             seen |= 1u << k;
         }
-        if (rc != CLARUS_OK)
+        if (rc != CLARUS_E_OK)
             break;
     }
-    if (rc == CLARUS_OK && seen != 0 && seen != 0x3FFu)
+    if (rc == CLARUS_E_OK && seen != 0 && seen != 0x3FFu)
         rc = CLARUS_E_DATA;            /* some of the ten and not all */
-    if (rc == CLARUS_OK) {
+    if (rc == CLARUS_E_OK) {
         char *fld[CLARUS_FRAME_N + 4];
         int n = lv_split(ff->line, fld, CLARUS_FRAME_N + 3);
         int skip = n == CLARUS_FRAME_N + 3 ? 3 : 0;
         if (n != CLARUS_FRAME_N + skip)
             rc = CLARUS_E_DATA;
-        if (rc == CLARUS_OK && skip &&
+        if (rc == CLARUS_E_OK && skip &&
             (strcmp(fld[0], "frame") != 0 || strcmp(fld[1], "offset") != 0 ||
              strcmp(fld[2], "length") != 0))
             rc = CLARUS_E_DATA;
-        for (int p = 0; rc == CLARUS_OK && p < CLARUS_FRAME_N; p++)
+        for (int p = 0; rc == CLARUS_E_OK && p < CLARUS_FRAME_N; p++)
             if (strcmp(fld[skip + p], clarus_frame_name[p]) != 0)
                 rc = CLARUS_E_DATA;
         ff->lead3 = skip != 0;
     }
-    if (rc != CLARUS_OK) {
+    if (rc != CLARUS_E_OK) {
         free(ff->line);
         free(ff);
         return rc;
     }
     ff->has_settings = seen != 0;
     *out = ff;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_lv_frames_close(clarus_lv_framefile *ff)
@@ -1639,7 +1639,7 @@ int clarus_lv_event_line(FILE *f, const clarus_lv_evline *ln)
     return lv_io(f);
 }
 
-int clarus_lv_event(FILE *f, int64_t samples_before, const clarus_event *ev, uint32_t language, bool waveform)
+int clarus_lv_event(FILE *f, int64_t samples_before, const clarus_core_event *ev, uint32_t language, bool waveform)
 {
     if (f == NULL || ev == NULL)
         return CLARUS_E_ARG;
@@ -1649,7 +1649,7 @@ int clarus_lv_event(FILE *f, int64_t samples_before, const clarus_event *ev, uin
     switch (ev->kind) {
     case CLARUS_EV_SAMPLES:
         if (!waveform)
-            return CLARUS_OK;
+            return CLARUS_E_OK;
         ln.kind = CLARUS_LE_WAVEFORM;
         ln.value = (int64_t)ev->n;
         break;
@@ -1682,7 +1682,7 @@ int clarus_lv_event(FILE *f, int64_t samples_before, const clarus_event *ev, uin
         ln.ntext = ev->n;
         break;
     case CLARUS_EV_CUT: case CLARUS_EV_DONE:
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     default:
         return CLARUS_E_ARG;
     }
@@ -1717,7 +1717,7 @@ int clarus_lv_events_open(FILE *f, clarus_lv_evfile **out)
         return CLARUS_E_NOMEM;
     ef->f = f;
     *out = ef;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_lv_events_close(clarus_lv_evfile *ef)

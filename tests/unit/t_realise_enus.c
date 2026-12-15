@@ -180,7 +180,7 @@ int main(void)
         const clarus_lang *lg = clarus_lang_at(i);
 
         if (strcmp(lg->tag, "enus") == 0 &&
-            clarus_langdata_open(&L, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL) == CLARUS_OK)
+            clarus_langdata_open(&L, lg->pack, *lg->pack_size, clarus_feat_schema_at, NULL) == CLARUS_E_OK)
             found = 1;
     }
     CHECK(found);

@@ -13,7 +13,7 @@
 
 /*
  * Decompresses raw LZMA1 stream src[0..src_len) (lc=3, lp=0, pb=2) into dst[0..dst_len).
- * Returns CLARUS_OK on exact decode, CLARUS_E_ARG on NULL pointers, CLARUS_E_NOMEM if the
+ * Returns CLARUS_E_OK on exact decode, CLARUS_E_ARG on NULL pointers, CLARUS_E_NOMEM if the
  * probability table cannot be allocated, or CLARUS_E_DATA if the stream is truncated or malformed.
  */
 int clarus_lzma_decode(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len);

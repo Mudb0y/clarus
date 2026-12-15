@@ -141,6 +141,14 @@ static int stage_init(res_stage *s, int32_t in_rate, int32_t out_rate, int taps)
     s->work = malloc((size_t)(s->hist_len + CHUNK) * sizeof *s->work);
     if (s->rows == NULL || s->hist == NULL || s->work == NULL)
         return CLARUS_E_NOMEM;
+    /* Every phase is reached within a second of output, so every row is made now, while the rate
+       is being set, rather than inside the first utterance that reaches it. */
+    for (int32_t i = 0; i < s->nphase; i++) {
+        s->rows[i] = malloc((size_t)s->taps * sizeof *s->rows[i]);
+        if (s->rows[i] == NULL)
+            return CLARUS_E_NOMEM;
+        make_row_cfg(s->rows[i], i, s->nphase, s->taps, s->half, s->cutoff);
+    }
     return 0;
 }
 
@@ -162,17 +170,10 @@ static void stage_reset(res_stage *s)
         memset(s->hist, 0, (size_t)s->hist_len * sizeof *s->hist);
 }
 
-static const int32_t *stage_row(res_stage *s, int64_t p)
+static const int32_t *stage_row(const res_stage *s, int64_t p)
 {
     int32_t idx = s->den <= CLARUS_RESAMPLE_PHASES ? (int32_t)p
                                                    : (int32_t)(p * CLARUS_RESAMPLE_PHASES / s->den);
-    if (s->rows[idx] == NULL) {
-        int32_t *w = malloc((size_t)s->taps * sizeof *w);
-        if (w == NULL)
-            return NULL;
-        make_row_cfg(w, idx, s->nphase, s->taps, s->half, s->cutoff);
-        s->rows[idx] = w;
-    }
     return s->rows[idx];
 }
 
@@ -200,8 +201,6 @@ static int stage_chunk(res_stage *s, const int32_t *in, size_t n, int16_t *out)
         if (fl >= end)
             break;
         const int32_t *w = stage_row(s, tn % s->rate * s->den / s->rate);
-        if (w == NULL)
-            return CLARUS_E_NOMEM;
         const int32_t *src = buf + (fl - s->hist_len - (N - s->hist_len));
         int64_t acc = 0;
         for (int i = 0; i < s->taps; i++)

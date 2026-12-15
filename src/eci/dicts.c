@@ -8,7 +8,7 @@
  * A dictionary set belongs to its creation language for life; supported volumes follow that
  * language even if the instance switches to another language later.
  *
- * The engine receives updates through the worker command queue (clarus_engine_set_dict) and retains
+ * The engine receives updates through the worker command queue (clarus_core_set_dict) and retains
  * its own reference so caller handles may be deleted safely at any time.
  */
 #include <stdlib.h>
@@ -138,7 +138,7 @@ int eci_do_load_dict(eci_inst *in, ECIDictHand dict, int volume, const void *fil
         return eciDictAccessError;
     if (eci_lang_info(d->language, &li) == 0)
         charset = li.d.charset;
-    return clarus_dict_load(d->set, volume, d->volumes, filename, charset) == CLARUS_DICT_OK
+    return clarus_dictset_load(d->set, volume, d->volumes, filename, charset) == CLARUS_DICT_OK
                ? eciDictNoError : eciDictAccessError;
 }
 
@@ -148,7 +148,7 @@ int eci_do_save_dict(eci_inst *in, ECIDictHand dict, int volume, const void *fil
 
     if (d == NULL || filename == NULL)
         return eciDictAccessError;
-    return clarus_dict_save(d->set, volume, d->volumes, filename) == CLARUS_DICT_OK
+    return clarus_dictset_save(d->set, volume, d->volumes, filename) == CLARUS_DICT_OK
                ? eciDictNoError : eciDictAccessError;
 }
 
@@ -159,7 +159,7 @@ int eci_do_update_dict(eci_inst *in, ECIDictHand dict, int volume, const void *k
 
     if (d == NULL || key == NULL)
         return eciDictAccessError;
-    return clarus_dict_update(d->set, volume, d->volumes, key, strlen(key),
+    return clarus_dictset_update(d->set, volume, d->volumes, key, strlen(key),
                            translation, translation != NULL ? strlen(translation) : 0);
 }
 
@@ -169,7 +169,7 @@ static int lookup(eci_inst *in, eci_dict *d, int volume, const void *key)
     clarus_buf_clear(&in->dict_tr);
     if (clarus_buf_reserve(&in->dict_tr, 1) != 0)
         return CLARUS_DICT_NOMEM;
-    return clarus_dict_get(d->set, volume, d->volumes, key, strlen(key), &in->dict_tr);
+    return clarus_dictset_get(d->set, volume, d->volumes, key, strlen(key), &in->dict_tr);
 }
 
 const char *eci_do_dict_lookup(eci_inst *in, ECIDictHand dict, int volume, const void *key)
@@ -232,7 +232,7 @@ int eci_do_dict_find(eci_inst *in, ECIDictHand dict, int volume, ECIInputText *k
     clarus_buf_clear(&in->dict_tr);
     if (clarus_buf_reserve(&in->dict_key, 1) != 0 || clarus_buf_reserve(&in->dict_tr, 1) != 0)
         return eciDictOutOfMemory;
-    rc = clarus_dict_walk(d->set, volume, d->volumes, &d->cursor[volume], &in->dict_key, &in->dict_tr);
+    rc = clarus_dictset_walk(d->set, volume, d->volumes, &d->cursor[volume], &in->dict_key, &in->dict_tr);
     if (rc != CLARUS_DICT_OK)
         return rc;
     if (key != NULL)

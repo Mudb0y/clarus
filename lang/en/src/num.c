@@ -454,6 +454,7 @@ static int say_lit(nr *r, const uint8_t *s, size_t n, unsigned fl)
         size_t ndots = 0, max_post = 0;
         bool starts_v = r->tok != NULL && r->tok->body >= 2 && lw(r->tok->s[0]) == 'v' && isd(r->tok->s[1]);
         bool use_oh = !r->gb;
+        bool version;
 
         for (size_t i = dot; i < n;) {
             size_t j = i + 1;
@@ -463,15 +464,22 @@ static int say_lit(nr *r, const uint8_t *s, size_t n, unsigned fl)
             if (j - i - 1 > max_post) max_post = j - i - 1;
             i = j;
         }
-        /* Multi-dot version strings (e.g. "v2.10.3", "1.0.0") read zero as "zero", while preserving
-           4-digit dates/phones ("7.8.2003", "212.555.0147") that use "oh". */
+        /* Multi-dot version strings (e.g. "v2.14.3", "3.12.4", "v1.0.0") read zero as "zero" and
+           non-zero-padded 2-digit minor/patch segments as cardinals ("fourteen", "twelve"),
+           while preserving 3/4-digit dates, phones, and grouped numbers ("2.345.678", "7.8.2003"). */
         if (ndots >= 2 && (max_post <= 3 || starts_v)) use_oh = false;
+        version = ndots == 2 && (max_post <= 2 || (starts_v && max_post <= 3));
         for (size_t i = dot; i < n;) {
             size_t j = i + 1;
+            size_t seg;
 
             while (j < n && isd(s[j])) j++;
+            seg = j - i - 1;
             TRY(put_w(r, "point"));
-            TRY(say_singly(r, s + i + 1, j - i - 1, use_oh));
+            if (version && seg >= 2 && seg <= 3 && s[i + 1] != '0')
+                TRY(say_run(r, s + i + 1, seg, 0));
+            else
+                TRY(say_singly(r, s + i + 1, seg, use_oh));
             i = j;
         }
     }
@@ -1461,6 +1469,9 @@ static int read_general(nr *r, const uint8_t *s, size_t n)
                 /* feet and inches, brackets: nothing is said (4.13, 4.12) */
             } else if (b == ',') {
                 TRY(put_mark(r, t, 1));
+            } else if (b == '.' && k >= 3 && A[k - 1].k == 'L' && A[k - 2].k == 'S' &&
+                       s[A[k - 2].off] == '-' && A[k - 3].k == 'N' && nextN) {
+                TRY(put_w(r, "point"));
             } else if (is_table_sign(r, b)) {
                 TRY(put_sign(r, b, k > 0 && A[k - 1].k == 'N', nextN));
             } else {
@@ -1847,11 +1858,19 @@ static int w_number(nr *r, const clarus_tok *t)
     if (r->abbrev && a->body > 0) {
         /* a unit symbol after a space (say_unit) */
         bool one = t->body == 1 && t->s[0] == '1';
+        const uint8_t *m = a->s + a->body;
+        size_t mn = a->len - a->body;
         int rc;
 
         TRY(read_body(r, t->s, t->body) == 1 ? 0 : CLARUS_E_ARG);
         if ((rc = say_unit(r, a->s, a->body, one, true)) != 1) return rc < 0 ? rc : 0;
-        TRY(put_tail(r, a, 1, false));
+        if (mn > 0 && m[0] == '.') {
+            const clarus_tok *nx = lk(r, 2);
+
+            if (nx != NULL && nx->len > 0 && !(nx->s[0] >= 'A' && nx->s[0] <= 'Z'))
+                m++, mn--;
+        }
+        if (mn > 0) TRY(put_mark(r, m, mn));
         r->used = 2;
         return 1;
     }

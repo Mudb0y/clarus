@@ -33,6 +33,7 @@ int clarus_lt_open(clarus_lt_view *v, const void *sec, size_t n)
     if (v == NULL || p == NULL) return CLARUS_E_ARG;
     if (n < CLARUS_LT_HEADER || memcmp(p, CLARUS_LT_MAGIC, 4) != 0) return CLARUS_E_DATA;
     ver     = clarus_ld_u32(p + 4);
+    if (ver == CLARUS_LT_VERSION_V3) return clarus_g2p_open(v, sec, n);
     if (ver != CLARUS_LT_VERSION && ver != CLARUS_LT_VERSION_V2) return CLARUS_E_DATA;
     size    = clarus_ld_u32(p + 8);
     nset    = clarus_ld_u32(p + 12);
@@ -44,6 +45,7 @@ int clarus_lt_open(clarus_lt_view *v, const void *sec, size_t n)
     if (sets < CLARUS_LT_HEADER || sets > size || (size - sets) / CLARUS_LT_SET_SIZE < nset) return CLARUS_E_DATA;
     if (classes < CLARUS_LT_HEADER || classes > size || (size - classes) / CLARUS_LT_CLASS_SIZE < nclass)
         return CLARUS_E_DATA;
+    memset(v, 0, sizeof *v);
     v->p       = p;
     v->size    = size;
     v->version = ver;
@@ -59,6 +61,7 @@ uint32_t clarus_lt_budget(const clarus_lt_view *v, uint32_t set, size_t n)
     uint64_t per, b;
 
     if (v == NULL || set >= v->nset) return 0;
+    if (v->version == CLARUS_LT_VERSION_V3) return clarus_g2p_budget(v, n);
     if (n >= CLARUS_LTS_BUDGET_CEIL) return CLARUS_LTS_BUDGET_CEIL;
     per = clarus_ld_u32(v->p + v->sets + set * CLARUS_LT_SET_SIZE + CLARUS_LT_SET_NAME);
     if (per == 0) per = 1;
@@ -73,6 +76,7 @@ int clarus_lt_set(const clarus_lt_view *v, const char *name)
     uint32_t i;
 
     if (v == NULL || name == NULL) return -1;
+    if (v->version == CLARUS_LT_VERSION_V3) return strcmp(name, "default") == 0 ? 0 : -1;
     len = strlen(name);
     if (len == 0 || len >= CLARUS_LT_SET_NAME) return -1;
     for (i = 0; i < v->nset; i++) {
@@ -289,6 +293,7 @@ int clarus_lt_exec(const clarus_lt_view *v, uint32_t set, const uint8_t *letters
     if (info != NULL) memset(info, 0, sizeof *info);
     if (v == NULL || sink == NULL || sink->emit == NULL || (letters == NULL && n != 0)) return CLARUS_E_ARG;
     if (set >= v->nset) return CLARUS_E_DATA;
+    if (v->version == CLARUS_LT_VERSION_V3) return clarus_g2p_exec(v, letters, n, budget, sink, info);
     r.v      = v;
     r.in     = letters;
     r.n      = n;
@@ -358,6 +363,7 @@ int clarus_lt_validate(const clarus_lt_view *v)
     uint32_t s, b, i;
 
     if (v == NULL) return CLARUS_E_ARG;
+    if (v->version == CLARUS_LT_VERSION_V3) return clarus_g2p_validate(v);
     if (v->nset == 0) return CLARUS_E_DATA;
     for (i = 0; i < v->nclass; i++) {
         const uint8_t *bits = v->p + v->classes + i * CLARUS_LT_CLASS_SIZE;
@@ -522,4 +528,12 @@ int clarus_lts_ruleset(const clarus_langdata *L, const char *name)
     if (rc == 0) return CLARUS_E_DATA;
     rc = clarus_lt_set(&v, name);
     return rc < 0 ? CLARUS_E_DATA : rc;
+}
+
+bool clarus_lts_is_g2p(const clarus_langdata *L)
+{
+    clarus_lt_view v;
+
+    if (L == NULL) return false;
+    return lt_section(L, &v) == 1 && v.version == CLARUS_LT_VERSION_V3;
 }

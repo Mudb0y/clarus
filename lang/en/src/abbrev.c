@@ -192,14 +192,26 @@ bool ab_number_follows(const ab_context *c)
     return c != NULL && c->known && c->next != NULL && c->nnext != 0 && ab_is_digit(c->next[0]);
 }
 
-/* Gather surrounding token context: preceding lowercase word and following raw token. */
+/* Gather surrounding token context: preceding lowercase word and following raw token.
+   A clause-breaking mark attached to `tok` (e.g. "Main St., Boston") detaches the following token
+   so positional abbreviations do not treat the next clause's opener as a personal name. */
 static void context_of(clarus_front *fe, const clarus_tok *tok, ab_context *c)
 {
-    (void)tok;
     memset(c, 0, sizeof *c);
     if (clarus_front_prev_word(fe, &c->prev, &c->nprev) < 0 || clarus_front_next_token(fe, &c->next, &c->nnext) < 0) {
         memset(c, 0, sizeof *c);
         return;
+    }
+    if (tok != NULL && tok->len > tok->body) {
+        for (size_t i = tok->body; i < tok->len; i++) {
+            uint8_t ch = tok->s[i];
+
+            if (ch == ',' || ch == ';' || ch == ':' || ch == '!' || ch == '?' || ch == ')') {
+                c->next = NULL;
+                c->nnext = 0;
+                break;
+            }
+        }
     }
     c->known = true;
 }
@@ -220,7 +232,9 @@ static int abbr_row(const clarus_langdata *d, const uint8_t *s, size_t n, const 
         return -1;
     *cls = cn == 8 && memcmp(c, "courtesy", 8) == 0 ? "courtesy" : cn == 3 && memcmp(c, "pos", 3) == 0 ? "pos"
          : cn == 3 && memcmp(c, "num", 3) == 0 ? "num" : cn == 5 && memcmp(c, "month", 5) == 0 ? "month"
-         : cn == 5 && memcmp(c, "title", 5) == 0 ? "title" : cn == 5 && memcmp(c, "plain", 5) == 0 ? "plain" : "";
+         : cn == 5 && memcmp(c, "title", 5) == 0 ? "title" : cn == 9 && memcmp(c, "title-dot", 9) == 0 ? "title-dot"
+         : cn == 5 && memcmp(c, "plain", 5) == 0 ? "plain" : cn == 9 && memcmp(c, "plain-dot", 9) == 0 ? "plain-dot"
+         : "";
     *a = ab_cell(&t, row, 2, an);
     *b = ab_cell(&t, row, 3, bn);
     return *a != NULL ? row : -1;
@@ -228,6 +242,11 @@ static int abbr_row(const clarus_langdata *d, const uint8_t *s, size_t n, const 
 
 /* A reading cell of the table that says "none of its own". */
 static bool no_reading(const uint8_t *a, size_t an) { return a == NULL || (an == 1 && a[0] == '-'); }
+
+static bool has_stop(const clarus_tok *tok)
+{
+    return tok != NULL && tok->len > tok->body && tok->s[tok->body] == '.';
+}
 
 static int abbr_try(clarus_front *fe, const clarus_tok *tok)
 {
@@ -264,12 +283,18 @@ static int abbr_try(clarus_front *fe, const clarus_tok *tok)
         return rc < 0 ? rc : 1;
     }
     if (strcmp(cls, "num") == 0 || strcmp(cls, "month") == 0) {
-        if (!ab_number_follows(&ctx))
-            return 0;
-        return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;
+        if (ab_number_follows(&ctx))
+            return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;
+        if (strcmp(cls, "num") == 0 && ts->builtin_dict != 0 && !no_reading(b, bn))
+            return (rc = ab_say_bytes(fe, b, bn, skip)) < 0 ? rc : 1;
+        return 0;
     }
-    if (ts->builtin_dict != 0 && (strcmp(cls, "plain") == 0 || strcmp(cls, "title") == 0) && !no_reading(a, an))
-        return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;
+    if (ts->builtin_dict != 0 && !no_reading(a, an)) {
+        if (strcmp(cls, "plain") == 0 || strcmp(cls, "title") == 0)
+            return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;
+        if ((strcmp(cls, "plain-dot") == 0 || strcmp(cls, "title-dot") == 0) && has_stop(tok))
+            return (rc = ab_say_bytes(fe, a, an, skip)) < 0 ? rc : 1;
+    }
     return 0;
 }
 
@@ -358,7 +383,11 @@ int en_abbr_stop_class(clarus_front *fe, const clarus_tok *tok)
             }
             return ab_pick_pos(&ctx) != 0 ? AB_STOP_NAME : AB_STOP_PLAIN;
         }
-        return strcmp(cls, "title") == 0 ? AB_STOP_NAME : AB_STOP_PLAIN;
+        if (strcmp(cls, "title") == 0 || (strcmp(cls, "title-dot") == 0 && has_stop(tok)))
+            return AB_STOP_NAME;
+        if ((strcmp(cls, "title-dot") == 0 || strcmp(cls, "plain-dot") == 0) && !has_stop(tok))
+            return AB_STOP_NONE;
+        return AB_STOP_PLAIN;
     }
     return AB_STOP_NONE;
 }

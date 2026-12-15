@@ -51,7 +51,7 @@ static int build_coda(clarus_arena *a, clarus_stretch **out)
     };
     clarus_stretch *s;
     int rc = clarus_stretch_new(a, &s);
-    if (rc != CLARUS_OK)
+    if (rc != CLARUS_E_OK)
         return rc;
     *out = s;
     clarus_voice_state v;
@@ -136,7 +136,7 @@ static int build_coda(clarus_arena *a, clarus_stretch **out)
     }
     s->words_realised = FXC_NWORD;
     s->segs_requested = FXC_NSEG;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 
@@ -147,10 +147,10 @@ static FILE *segment_file(const clarus_langdata *L, const clarus_stretch *s)
     FILE *f = tmpfile();
     CHECK(f != NULL);
     if (f == NULL) return NULL;
-    CHECK_EQ(clarus_lv_segments_header(f), CLARUS_OK);
+    CHECK_EQ(clarus_lv_segments_header(f), CLARUS_E_OK);
     for (uint32_t i = 0; i < s->nseg; i++) {
         uint32_t a = grid(s->seg[i].start), b = grid(s->seg[i].start + s->seg[i].dur);
-        CHECK_EQ(clarus_lv_segments_row(f, L, s, i, a, b - a), CLARUS_OK);
+        CHECK_EQ(clarus_lv_segments_row(f, L, s, i, a, b - a), CLARUS_E_OK);
     }
     rewind(f);
     return f;
@@ -173,8 +173,8 @@ static int build(const clarus_langdata *L, const clarus_stretch *fixture, const 
     FILE *sfile = segment_file(L, fixture), *rfile = text_file(report);
     clarus_lv_segfile *sf = NULL;
     clarus_lv_unitsrc *us = NULL;
-    CHECK_EQ(clarus_lv_segments_open(sfile, &sf), CLARUS_OK);
-    CHECK_EQ(clarus_lv_unit_open(sf, rfile, &us), CLARUS_OK);
+    CHECK_EQ(clarus_lv_segments_open(sfile, &sf), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_unit_open(sf, rfile, &us), CLARUS_E_OK);
     int rc = clarus_lv_unit_next(us, L, a, out);
     if (rc == 1) {                      /* the end of the files is where a surplus word shows */
         clarus_stretch *more;
@@ -212,8 +212,8 @@ int main(void)
     clarus_arena *a = NULL, *fa = NULL;
     int rc = clarus_arena_create(&a, 1 << 16, 1 << 26);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
-    CHECK_EQ(clarus_arena_create(&fa, 1 << 16, 1 << 26), CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
+    CHECK_EQ(clarus_arena_create(&fa, 1 << 16, 1 << 26), CLARUS_E_OK);
     if (a == NULL || fa == NULL) return clarus_test_end();
 
     clarus_langdata L;
@@ -225,7 +225,7 @@ int main(void)
     const char *where = NULL;
 
     /* ba.ka | sa | a | tai: one word to a group, nothing carried */
-    CHECK_EQ(fx_build(fa, &fixture, CLARUS_CHK_TIMED), CLARUS_OK);
+    CHECK_EQ(fx_build(fa, &fixture, CLARUS_CHK_TIMED), CLARUS_E_OK);
     rc = build(&L, fixture, "`00 `[.1ba.0ka]`2 `[.2sa]`[.0a]`4 `[.1t'ai'].\n", a, &got, &why);
     CHECK_EQ(rc, 1);
     if (rc == 1) {
@@ -236,7 +236,7 @@ int main(void)
         CHECK_EQ(got->word[3].level, 4);
         CHECK_STR((const char *)got->word[3].after, ".");
         CHECK_STR((const char *)got->word[0].after, "");
-        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
 
     }
 
@@ -247,7 +247,7 @@ int main(void)
     CHECK_EQ(rc, 1);
     if (rc == 1) {
         same_phones(fixture, got);
-        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
     }
 
     /* refusals on the same file */
@@ -270,7 +270,7 @@ int main(void)
        the first s at the head of the third */
     clarus_arena_reset(fa);
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build_linked(fa, &fixture), CLARUS_OK);
+    CHECK_EQ(fx_build_linked(fa, &fixture), CLARUS_E_OK);
     rc = build(&L, fixture, "`00 `[.1ba.0k]`2 `[.2a]`00 `[.0s]`2 `[.1a].\n", a, &got, &why);
     CHECK_EQ(rc, 1);
     if (rc == 1) {
@@ -279,7 +279,7 @@ int main(void)
         CHECK_EQ(got->word[2].level, -1);
         CHECK_EQ(got->word[3].level, 2);
         CHECK_STR((const char *)got->word[3].after, ".");
-        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
 
     }
     /* the same stretch with the report writing the consonant as a word's own head, which is how
@@ -295,7 +295,7 @@ int main(void)
         CHECK_EQ(got->word[3].level, 2);
         CHECK_STR((const char *)got->word[2].after, "");
         CHECK_STR((const char *)got->word[3].after, ".");
-        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
     }
     /* and a group that ends without a vowel, with the word that is only that consonant after
        it: the group ends the word before, and the next group has the lone word in front of its
@@ -307,7 +307,7 @@ int main(void)
         same_phones(fixture, got);
         CHECK_EQ(got->word[2].level, -1);
         CHECK_EQ(got->word[3].level, -1);
-        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
     }
     /* a group of two syllables over words that have one between them is refused, a surplus
        group is a surplus group, and a deficit is a deficit */
@@ -330,7 +330,7 @@ int main(void)
        its own at the head of the next group, with no stop before it */
     clarus_arena_reset(fa);
     clarus_arena_reset(a);
-    CHECK_EQ(build_coda(fa, &fixture), CLARUS_OK);
+    CHECK_EQ(build_coda(fa, &fixture), CLARUS_E_OK);
     rc = build(&L, fixture, "`00 `[.1ba]`2 `[k.s0a].\n", a, &got, &why);
     CHECK_EQ(rc, 1);
     if (rc == 1) {
@@ -339,7 +339,7 @@ int main(void)
         CHECK_EQ(got->word[1].level, 2);
         CHECK_STR((const char *)got->word[0].after, "");
         CHECK_STR((const char *)got->word[1].after, ".");
-        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&L.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
     }
     /* not where the second group's first syllable has a vowel, nor across a mark of punctuation,
        nor where the groups do not add up */
@@ -364,7 +364,7 @@ int main(void)
         Z.inv.facts = &zh_facts;
         clarus_arena_reset(fa);
         clarus_arena_reset(a);
-        CHECK_EQ(fx_build(fa, &fixture, CLARUS_CHK_TIMED), CLARUS_OK);
+        CHECK_EQ(fx_build(fa, &fixture, CLARUS_CHK_TIMED), CLARUS_E_OK);
         fixture->syl[2].stress = 3;
         fixture->seg[5].stress = 3;
         fixture->seg[6].stress = 3;
@@ -384,7 +384,7 @@ int main(void)
             CHECK_EQ(got->syl[2].stress, 3);
             CHECK_EQ(got->syl[3].tone, 0);
             CHECK_EQ(got->syl[4].tone, 3);
-            CHECK_EQ(clarus_stretch_check(&Z.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+            CHECK_EQ(clarus_stretch_check(&Z.inv, got, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
         }
     }
 

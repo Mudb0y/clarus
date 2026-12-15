@@ -106,6 +106,15 @@ int sym_try(clarus_front *fe, const clarus_tok *tok)
     bool any = false;
     unsigned skip = AB_SKIP(CLARUS_DICT_MAIN) | AB_SKIP(CLARUS_DICT_ABBV);
 
+    if (n == 2 && s[1] == '#' &&
+        ((s[0] >= 'A' && s[0] <= 'G') || s[0] == 'c' || s[0] == 'f')) {
+        int rc = ab_say_letter(fe, s[0]);
+
+        if (rc < 0)
+            return rc;
+        rc = ab_say_text(fe, "sharp", skip);
+        return rc < 0 ? rc : 1;
+    }
     while (i < n) {
         size_t oplen = 0;
         const char *say = NULL;
@@ -127,7 +136,7 @@ int sym_try(clarus_front *fe, const clarus_tok *tok)
     if (!any)
         return 0;
     i = 0;
-    if (s[0] == '-' && n >= 2) {
+    if (s[0] == '-' && n >= 2 && !match_code_op(s, n, 0, &(size_t){ 0 }, &(const char *){ NULL })) {
         bool lead_dash = s[1] == '-';
 
         if (!lead_dash) {
@@ -165,7 +174,7 @@ int sym_try(clarus_front *fe, const clarus_tok *tok)
                 rc = ab_say_bytes(fe, nm, k, skip);
                 if (rc < 0)
                     return rc;
-            } else if (s[i] == ':' && i > 0 && i + 1 < n && ab_is_digit(s[i + 1])) {
+            } else if (s[i] == ':' && i > 0 && i + 1 < n && (ab_is_digit(s[i + 1]) || ab_is_letter(d, s[i + 1]))) {
                 rc = ab_say_text(fe, "colon", skip);
                 if (rc < 0)
                     return rc;

@@ -19,7 +19,7 @@ from synthDriverHandler import (
     synthIndexReached,
 )
 
-_DLL = Path(__file__).with_name("clarusNative") / "eci.dll"
+_DLL = Path(__file__).with_name("clarusEciNative") / "eci.dll"
 _CALLBACK = C.CFUNCTYPE(C.c_int, C.c_void_p, C.c_int, C.c_long, C.c_void_p)
 _SAMPLE_RATE = 11025
 _BUFFER_SAMPLES = 512
@@ -95,8 +95,8 @@ def _load_library():
 
 
 class SynthDriver(BaseSynthDriver):
-    name = "clarus"
-    description = "Clarus"
+    name = "clarusEci"
+    description = "Clarus ECI"
     supportedSettings = (
         BaseSynthDriver.VoiceSetting(),
         BaseSynthDriver.VariantSetting(),
@@ -453,6 +453,8 @@ class SynthDriver(BaseSynthDriver):
             with self._audio_state:
                 self._player.close()
                 self._player = player
+                if self._paused:
+                    self._player.pause(True)
                 self._player_rate = sample_rate
         encoding = self._select_voice(voice, settings)
         spelling = 0

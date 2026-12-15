@@ -1,7 +1,7 @@
 /*
- * driver.c -- plays Speech Dispatcher's side of the output-module protocol against build/sd_clarus, with no
+ * driver.c -- plays Speech Dispatcher's side of the output-module protocol against sd_clarus, with no
  * server and no sound device, and holds what the module says against what the clarus command says for
- * the same text and settings. Run by t_module.sh as
+ * the same text and settings. Run by t_module.zig (and packaging/t_linux_module.zig) as
  *     driver MODULE CLARUS WORKDIR
  * The protocol is the one in Speech Dispatcher's published documentation ("Communication Protocol
  * for Output Modules"): commands on the module's standard input, replies and events on its standard
@@ -29,11 +29,19 @@ static const char *g_name = "";
                        fputc('\n', stderr); } while (0)
 #define CHECK(c, ...) do { if (!(c)) { FAIL(__VA_ARGS__); return; } } while (0)
 
+/* The test's clock, in milliseconds. CLARUS_TEST_TIME_SCALE=N (default 1) runs it N times slower, so
+ * that every time limit of the test is N times as long, for a module much slower than a native one;
+ * the times it reports are on this clock. */
 static int64_t now_ms(void)
 {
+    static int64_t scale;
     struct timespec t;
+    if (scale == 0) {
+        const char *s = getenv("CLARUS_TEST_TIME_SCALE");
+        scale = s != NULL && atoi(s) > 1 ? atoi(s) : 1;
+    }
     clock_gettime(CLOCK_MONOTONIC, &t);
-    return (int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000;
+    return ((int64_t)t.tv_sec * 1000 + t.tv_nsec / 1000000) / scale;
 }
 
 /* ---- samples ---------------------------------------------------------------------------------- */
@@ -110,19 +118,17 @@ static int mod_fill(mod *m, int timeout_ms)
 {
     struct pollfd p = { m->out, POLLIN, 0 };
     int r = poll(&p, 1, timeout_ms);
-    unsigned char tmp[65536];
     ssize_t n;
     if (r <= 0)
         return r < 0 ? -1 : 0;
-    n = read(m->out, tmp, sizeof tmp);
-    if (n <= 0)
-        return -1;
-    if (m->rn + (size_t)n > m->rcap) {
-        m->rcap = (m->rn + (size_t)n) * 2;
+    if (m->rn == m->rcap) {
+        m->rcap = m->rcap ? 2 * m->rcap : 65536;
         m->rb = realloc(m->rb, m->rcap);
         if (m->rb == NULL) { perror("realloc"); exit(2); }
     }
-    memcpy(m->rb + m->rn, tmp, (size_t)n);
+    n = read(m->out, m->rb + m->rn, m->rcap - m->rn);
+    if (n <= 0)
+        return -1;
     m->rn += (size_t)n;
     return 1;
 }
@@ -276,12 +282,11 @@ static int preset_numbers(int p, int v[8])
     f = popen(cmd, "r");
     if (f == NULL)
         return 0;
-    while (fgets(line, sizeof line, f) != NULL) {
+    while (fgets(line, sizeof line, f) != NULL) {       /* number, id, name, then the eight */
         int n;
-        char name[128];
-        int got = sscanf(line, "%d\t%127[^\t]\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d%n", &n, name, &v[0], &v[1], &v[2], &v[3],
-                         &v[4], &v[5], &v[6], &v[7], &(int){0});
-        if (got == 10 && n == p) { found = 1; break; }
+        int got = sscanf(line, "%d\t%*[^\t]\t%*[^\t]\t%d\t%d\t%d\t%d\t%d\t%d\t%d\t%d", &n, &v[0], &v[1], &v[2], &v[3],
+                         &v[4], &v[5], &v[6], &v[7]);
+        if (got == 9 && n == p) { found = 1; break; }
     }
     pclose(f);
     return found;
@@ -325,9 +330,13 @@ static int open_session(mod *m, const char *conf)
 /* SPEAK (or CHAR, KEY) and the message; true if the server's two replies came. */
 static int send_message(mod *m, const char *cmd, const char *text)
 {
-    char buf[8192];
-    snprintf(buf, sizeof buf, "%s\n%s\n.\n", cmd, text);
-    mod_send(m, buf);
+    /* Send the command and its data together, including the terminating line. */
+    size_t size = strlen(cmd) + strlen(text) + sizeof "\n\n.\n";
+    char *message = malloc(size);
+    if (message == NULL) { perror("malloc"); exit(2); }
+    snprintf(message, size, "%s\n%s\n.\n", cmd, text);
+    mod_send(m, message);
+    free(message);
     return expect_prefix(m, "202 ", 2000) && expect_prefix(m, "200 OK SPEAKING", 5000);
 }
 
@@ -647,7 +656,7 @@ static void t_config(void)
     outcome o;
     char conf[600];
     FILE *f;
-    const char *args[] = { "-A", "-R", "2", "Hello world." };
+    const char *args[] = { "-A", "-R", "22050", "Hello world." };
     g_name = "configuration file";
     snprintf(conf, sizeof conf, "%s/clarus.conf", g_work);
     f = fopen(conf, "w");
@@ -659,7 +668,7 @@ static void t_config(void)
     o = run_message(&m, 20000);
     CHECK(o.ended, "no END");
     CHECK(m.rate == 22050, "the sample rate is %d", m.rate);
-    same_as_clarus(&m, 4, args, "sample rate 2");
+    same_as_clarus(&m, 4, args, "SampleRate 2 (22050 Hz)");
     quit_session(&m);
 }
 
@@ -741,6 +750,27 @@ static void t_speedmax_floor(void)
     quit_session(&m);
 }
 
+static void t_clarity_config(void)
+{
+    mod m;
+    outcome o;
+    char conf[600];
+    FILE *f;
+    const char *args[] = { "-A", "-C", "1", "It is important to look at him." };
+    g_name = "Clarity config";
+    snprintf(conf, sizeof conf, "%s/clarity.conf", g_work);
+    f = fopen(conf, "w");
+    if (f == NULL) { FAIL("cannot write %s", conf); return; }
+    fputs("Clarity 1\n", f);
+    fclose(f);
+    if (!open_session(&m, conf)) { mod_end(&m); return; }
+    if (!send_message(&m, "SPEAK", "<speak>It is important to look at him.</speak>")) { mod_end(&m); return; }
+    o = run_message(&m, 20000);
+    if (!o.ended) FAIL("Clarity 1: no END (began %d stopped %d)", o.began, o.stopped);
+    else same_as_clarus(&m, 4, args, "Clarity 1 config");
+    quit_session(&m);
+}
+
 int main(int argc, char **argv)
 {
     if (argc != 4) { fprintf(stderr, "usage: driver MODULE CLARUS WORKDIR\n"); return 2; }
@@ -760,6 +790,7 @@ int main(int argc, char **argv)
     t_config();
     t_unicode_and_keys();
     t_speedmax_floor();
+    t_clarity_config();
     if (g_fail) { fprintf(stderr, "%d checks failed\n", g_fail); return 1; }
     printf("the Speech Dispatcher module speaks as clarus does, and stops, pauses and reports marks\n");
     return 0;

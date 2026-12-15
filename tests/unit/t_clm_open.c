@@ -6,9 +6,8 @@
  * Three parts. A list of damages, each made to a copy of a sound model and each to be refused
  * for its own reason (where a damage would also change the feature hash, the hash is made right
  * again first, so that it is the damage that is refused and not the hash). Random damage, under
- * which an open that succeeds must be followed by evaluations that end: run under CONFIG=asan,
- * this verifies that no feature vector can make the evaluator read outside the block. And the
- * binding of a model to the feature lists of whoever opens it.
+ * which an open that succeeds must be followed by evaluations that end. And the binding of a
+ * model to the feature lists of whoever opens it.
  */
 #include <stdint.h>
 #include <stdlib.h>
@@ -299,10 +298,10 @@ static uint32_t exercise(const clarus_clm *m)
             sum += (uint32_t)strlen(clarus_clm_output_name(m, out)) + clarus_clm_entries(m, out);
             for (int i = 0; row != NULL && i < width; i++)
                 sum += (uint32_t)row[i];
-            if (clarus_clm_int(m, out, feat, &v, &e) == CLARUS_OK)
+            if (clarus_clm_int(m, out, feat, &v, &e) == CLARUS_E_OK)
                 sum += (uint32_t)v + e;
             for (int n = 0; n <= CLARUS_CLM_ARGS_MAX; n++)
-                if (clarus_clm_form(m, out, args, n, &v) == CLARUS_OK)
+                if (clarus_clm_form(m, out, args, n, &v) == CLARUS_E_OK)
                     sum += (uint32_t)v;
         }
         for (int s = 0;; s++) {
@@ -312,7 +311,7 @@ static uint32_t exercise(const clarus_clm *m)
             if (n < 0)
                 break;
             for (int i = 0; i < n; i++)
-                if (clarus_clm_time(&tf[i], anchor, &t) == CLARUS_OK)
+                if (clarus_clm_time(&tf[i], anchor, &t) == CLARUS_E_OK)
                     sum += (uint32_t)t;
         }
     }
@@ -615,30 +614,30 @@ static void test_v2(void)
         free(base);
         return;
     }
-    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
     CHECK_EQ(clarus_clm_selfcheck(&m, &total), 0);
     CHECK_EQ(total, 3u);
 
     /* Verify every leaf encoding (1B, 2B, 3B int16, 3B uint16, 5B int32) and leaf entry index. */
     memset(feat, 0, sizeof feat);
     feat[F_A] = 0; feat[F_B] = -11;
-    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);
     CHECK_EQ(v, 7); CHECK_EQ(entry, 0u);
 
     feat[F_A] = 33; feat[F_B] = -10;
-    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);
     CHECK_EQ(v, 500); CHECK_EQ(entry, 1u);
 
     feat[F_A] = 1; feat[F_HIGH] = 99;
-    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);
     CHECK_EQ(v, -500); CHECK_EQ(entry, 2u);
 
     feat[F_A] = 1; feat[F_HIGH] = 0; feat[F_B] = -1;
-    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);
     CHECK_EQ(v, 40000); CHECK_EQ(entry, 3u);
 
     feat[F_A] = 1; feat[F_HIGH] = 0; feat[F_B] = 0;
-    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_OK);
+    CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);
     CHECK_EQ(v, 100000); CHECK_EQ(entry, 4u);
 
     /* Record tree */
@@ -697,7 +696,7 @@ static void test_v2(void)
             }
             if (round % 3 == 0)
                 rehash(copy);
-            if (clarus_clm_open(&m, copy, sz, NULL, NULL) == CLARUS_OK) {
+            if (clarus_clm_open(&m, copy, sz, NULL, NULL) == CLARUS_E_OK) {
                 opened++;
                 sink += exercise(&m);
             }
@@ -724,7 +723,7 @@ int main(void)
     blob_size = size;
 
     /* The sound model opens, and holds its own checks. */
-    CHECK_EQ(clarus_clm_open(&m, base, size, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_open(&m, base, size, NULL, NULL), CLARUS_E_OK);
     CHECK_EQ(clarus_clm_selfcheck(&m, NULL), 0);
     sink += exercise(&m);
 
@@ -735,7 +734,7 @@ int main(void)
     CHECK_EQ(clarus_clm_open(&m, copy + 1, size, NULL, NULL), CLARUS_E_ARG);     /* misaligned */
     CHECK(m.blob == NULL);
     memcpy(copy + 4, base, size);
-    CHECK_EQ(clarus_clm_open(&m, copy + 4, size, NULL, NULL), CLARUS_OK);        /* four bytes is enough */
+    CHECK_EQ(clarus_clm_open(&m, copy + 4, size, NULL, NULL), CLARUS_E_OK);        /* four bytes is enough */
     /* Cut short, by any amount. */
     for (size_t n = 0; n < size; n += (n < 140 || n > size - 8) ? 1 : 13) {
         memcpy(copy, base, size);
@@ -778,7 +777,7 @@ int main(void)
             }
             if (round % 3 == 0)
                 rehash(copy);
-            if (clarus_clm_open(&m, copy, size, NULL, NULL) == CLARUS_OK) {
+            if (clarus_clm_open(&m, copy, size, NULL, NULL) == CLARUS_E_OK) {
                 opened++;
                 sink += exercise(&m);
             }
@@ -818,10 +817,10 @@ int main(void)
         list l;
 
         l.f = same;      l.n = 5;
-        CHECK_EQ(clarus_clm_open(&m, base, size, schema_at, &l), CLARUS_OK);
+        CHECK_EQ(clarus_clm_open(&m, base, size, schema_at, &l), CLARUS_E_OK);
         CHECK_EQ(clarus_clm_selfcheck(&m, NULL), 0);
         l.f = grown;     l.n = 7;
-        CHECK_EQ(clarus_clm_open(&m, base, size, schema_at, &l), CLARUS_OK);
+        CHECK_EQ(clarus_clm_open(&m, base, size, schema_at, &l), CLARUS_E_OK);
         l.f = shifted;   l.n = 6;
         CHECK_EQ(clarus_clm_open(&m, base, size, schema_at, &l), CLARUS_E_DATA);
         CHECK(m.blob == NULL);
@@ -836,7 +835,7 @@ int main(void)
         l.f = same;      l.n = 0;
         CHECK_EQ(clarus_clm_open(&m, base, size, schema_at, &l), CLARUS_E_DATA);
         /* A tool that only lists a pack checks the features against nothing. */
-        CHECK_EQ(clarus_clm_open(&m, base, size, NULL, NULL), CLARUS_OK);
+        CHECK_EQ(clarus_clm_open(&m, base, size, NULL, NULL), CLARUS_E_OK);
     }
 
     free(copy);

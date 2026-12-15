@@ -72,17 +72,17 @@ int main(void)
     /* Argument checks and empty stream */
     CHECK_EQ(clarus_lzma_decode(NULL, 10, got_hello, 10), CLARUS_E_ARG);
     CHECK_EQ(clarus_lzma_decode(lz_hello, sizeof lz_hello, NULL, 10), CLARUS_E_ARG);
-    CHECK_EQ(clarus_lzma_decode(NULL, 0, NULL, 0), CLARUS_OK);
+    CHECK_EQ(clarus_lzma_decode(NULL, 0, NULL, 0), CLARUS_E_OK);
     CHECK_EQ(clarus_lzma_decode(lz_hello, 4, got_hello, sizeof got_hello), CLARUS_E_DATA);
 
     /* Exact liblzma vector decoding */
     memset(got_hello, 0, sizeof got_hello);
-    CHECK_EQ(clarus_lzma_decode(lz_hello, sizeof lz_hello, got_hello, sizeof got_hello), CLARUS_OK);
+    CHECK_EQ(clarus_lzma_decode(lz_hello, sizeof lz_hello, got_hello, sizeof got_hello), CLARUS_E_OK);
     CHECK(memcmp(got_hello, want_hello, sizeof want_hello) == 0);
 
     memset(got_hello, 0, sizeof got_hello);
     CHECK_EQ(clarus_lzma_decode_ex(lz_hello_lc2_pb0, sizeof lz_hello_lc2_pb0,
-                                   got_hello, sizeof got_hello, 2u, 0u), CLARUS_OK);
+                                   got_hello, sizeof got_hello, 2u, 0u), CLARUS_E_OK);
     CHECK(memcmp(got_hello, want_hello, sizeof want_hello) == 0);
     CHECK_EQ(clarus_lzma_decode_ex(lz_hello, sizeof lz_hello, got_hello, sizeof got_hello, 4u, 0u),
              CLARUS_E_ARG);
@@ -90,7 +90,7 @@ int main(void)
              CLARUS_E_ARG);
 
     memset(got_rle, 0, sizeof got_rle);
-    CHECK_EQ(clarus_lzma_decode(lz_rle, sizeof lz_rle, got_rle, sizeof got_rle), CLARUS_OK);
+    CHECK_EQ(clarus_lzma_decode(lz_rle, sizeof lz_rle, got_rle, sizeof got_rle), CLARUS_E_OK);
     CHECK(memcmp(got_rle, want_rle, sizeof want_rle) == 0);
 
     /* Bad leading byte (must be 0x00) */
@@ -117,7 +117,7 @@ int main(void)
             memcpy(dmg, lz_rle, sizeof dmg);
             dmg[rnd() % sizeof dmg] ^= (uint8_t)(1u << (rnd() % 8));
             rc = clarus_lzma_decode(dmg, sizeof dmg, out, sizeof out);
-            CHECK(rc == CLARUS_OK || rc == CLARUS_E_DATA);
+            CHECK(rc == CLARUS_E_OK || rc == CLARUS_E_DATA);
         }
     }
 

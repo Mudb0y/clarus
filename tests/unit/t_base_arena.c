@@ -1,7 +1,6 @@
 /*
  * base/arena.h: the bump allocator: one arena per engine, reset when the stretch has been spoken;
- * a hard cap returns CLARUS_E_LIMIT beyond it. CONFIG=asan adds what no check here can see: that
- * nothing is leaked by a reset or a destroy, and that no block is touched outside its bounds.
+ * a hard cap returns CLARUS_E_LIMIT beyond it.
  */
 #include "base/arena.h"
 #include "test.h"
@@ -22,7 +21,7 @@ int main(void)
     clarus_arena *a = NULL;
     int rc = clarus_arena_create(&a, 4096, 1u << 20);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
     CHECK(a != NULL);
     if (a == NULL) return clarus_test_end();
     CHECK_EQ(clarus_arena_used(a), 0);
@@ -89,7 +88,7 @@ int main(void)
 
     /* The hard cap. An arena whose first block is its cap holds exactly that much. */
     rc = clarus_arena_create(&a, 1024, 1024);
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
     if (a == NULL) return clarus_test_end();
     CHECK(clarus_arena_alloc(a, 1000, 1) != NULL);
     CHECK(clarus_arena_alloc(a, 24, 1) != NULL);
@@ -110,7 +109,7 @@ int main(void)
     /* The cap counts what the arena holds: a second block may be had, a third may not, and a
        reset gives the second back, so that the same may be had again. */
     rc = clarus_arena_create(&a, 1000, 3000);
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
     if (a == NULL) return clarus_test_end();
     for (int round = 0; round < 3; round++) {
         CHECK(clarus_arena_alloc(a, 1000, 1) != NULL);     /* the first block, whole           */
@@ -133,7 +132,7 @@ int main(void)
 
     /* An arena with no first block holds nothing until it is asked, and still obeys its cap. */
     rc = clarus_arena_create(&a, 0, 100);
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
     if (a == NULL) return clarus_test_end();
     CHECK(clarus_arena_alloc(a, 0, 1) != NULL);
     uint8_t *small = clarus_arena_alloc(a, 60, 8);
@@ -148,7 +147,7 @@ int main(void)
 
     /* Arguments. A refused create leaves NULL where the arena would have been. */
     clarus_arena *other = NULL;
-    CHECK_EQ(clarus_arena_create(&other, 16, 16), CLARUS_OK);
+    CHECK_EQ(clarus_arena_create(&other, 16, 16), CLARUS_E_OK);
     a = other;
     CHECK_EQ(clarus_arena_create(&a, 2, 1), CLARUS_E_ARG);
     CHECK(a == NULL);
@@ -163,7 +162,7 @@ int main(void)
     /* Many units, one arena: use, reset, use again. Memory does not grow from unit to unit (the
        cap would stop it here if it did). */
     rc = clarus_arena_create(&a, 8192, 64 * 1024);
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
     if (a == NULL) return clarus_test_end();
     int failed = 0;
     for (int unit = 0; unit < 2000; unit++) {

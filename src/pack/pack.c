@@ -68,14 +68,14 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
             return CLARUS_E_DATA;
         *out_data = ch->data;
         *out_size = ch->raw_size;
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     }
     if (ch->data == NULL || cid >= CLARUS_PK_CACHE_MAX)
         return CLARUS_E_DATA;
     if (atomic_load_explicit(&pk_cache[cid].ready, memory_order_acquire) != 0) {
         *out_data = pk_cache[cid].data;
         *out_size = pk_cache[cid].size;
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     }
     clarus_mutex_lock(&pk_cache_lock);
     if (atomic_load_explicit(&pk_cache[cid].ready, memory_order_relaxed) == 0) {
@@ -101,16 +101,16 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
             }
             drc = clarus_lzma_decode_ex(ch->data, ch->comp_size, tmp, ch->filt_size,
                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4);
-            if (drc == CLARUS_OK)
+            if (drc == CLARUS_E_OK)
                 drc = clarus_pk_unfilter(tmp, ch->filt_size, buf, ch->raw_size);
             free(tmp);
-            if (drc != CLARUS_OK) {
+            if (drc != CLARUS_E_OK) {
                 free(buf);
                 clarus_mutex_unlock(&pk_cache_lock);
                 return drc;
             }
         } else if (clarus_lzma_decode_ex(ch->data, ch->comp_size, buf, ch->raw_size,
-                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4) != CLARUS_OK) {
+                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4) != CLARUS_E_OK) {
             free(buf);
             clarus_mutex_unlock(&pk_cache_lock);
             return CLARUS_E_DATA;
@@ -122,7 +122,7 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
     *out_data = pk_cache[cid].data;
     *out_size = pk_cache[cid].size;
     clarus_mutex_unlock(&pk_cache_lock);
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 #endif
 
@@ -149,7 +149,7 @@ static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *by
     if (sizeof *h + (size_t)h->nsection * sizeof *dir != n)
         return CLARUS_E_DATA;
     rc = resolve_chunk(h->reserved[0], &pool_data, &pool_size);
-    if (rc != CLARUS_OK)
+    if (rc != CLARUS_E_OK)
         return rc;
 
     dir = (const clarus_pk_dirent *)((const uint8_t *)bytes + sizeof *h);
@@ -168,7 +168,7 @@ static int open_pooled(clarus_pack *p, const clarus_pk_header *h, const void *by
     p->size = pool_size;
     p->dir = dir;
     p->nsection = h->nsection;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 #endif
 }
 
@@ -217,7 +217,7 @@ int clarus_pack_open(clarus_pack *p, const void *bytes, size_t n)
     p->size = n;
     p->dir = dir;
     p->nsection = h->nsection;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 const clarus_pk_dirent *clarus_pack_find(const clarus_pack *p, const char *name)
@@ -266,7 +266,7 @@ int clarus_pack_verify(const clarus_pack *p)
     /* After the last section a pack has only the noughts that bring it to a multiple of 8. */
     if (p->size - end >= 8 || (p->size & 7u) != 0 || !all_zero(p->base, end, p->size))
         return CLARUS_E_DATA;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /* ---- "table/<name>" reader (v1 and compact v2) ------------------------------------------------- */

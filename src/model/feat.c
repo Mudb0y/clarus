@@ -817,7 +817,7 @@ void clarus_feat_pitch(const clarus_langdata *L, const clarus_stretch *s, uint32
        not said which levels count has both features not yet. */
     {
         int32_t accent_min = 0;
-        bool have = clarus_langdata_code(L, "w_accent", CLARUS_CODE_ACCENT_MIN, &accent_min) == CLARUS_OK;
+        bool have = clarus_langdata_code(L, "w_accent", CLARUS_CODE_ACCENT_MIN, &accent_min) == CLARUS_E_OK;
 
         out[Y_SYL_TO_ACCENT] = have ? 0 : CLARUS_FEAT_NOTYET_INT;
         out[Y_ACC_TO_COME] = have ? 0 : CLARUS_FEAT_NOTYET_INT;
@@ -1051,7 +1051,7 @@ int clarus_feat_carry(const clarus_langdata *L, clarus_stretch *s, int in)
     int32_t nuclear_min = 0;
     int pos = in;
 
-    if (clarus_langdata_code(L, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &nuclear_min) != CLARUS_OK)
+    if (clarus_langdata_code(L, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &nuclear_min) != CLARUS_E_OK)
         return CLARUS_E_DATA;
     if (in < CLARUS_CARRY_BEFORE || in > CLARUS_CARRY_AFTER2)
         return CLARUS_E_ARG;

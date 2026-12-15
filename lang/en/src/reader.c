@@ -321,11 +321,52 @@ static int silent_stop(const clarus_langdata *d, const rd_tok *r)
         return 1;
     if (n == 1 && is_letter(d, c[0]))
         return 2;
-    if (n >= 3 && (n & 1u) == 1u) {
-        for (uint32_t k = 0; k < n; k++)
-            if ((k & 1u) != 0 ? c[k] != '.' : !is_letter(d, c[k]))
-                return 0;
-        return 2;
+    if (n >= 3) {
+        bool single = (n & 1u) == 1u;
+        bool degree = true, has_single = false, has_two = false;
+        uint32_t k = 0, pieces = 0;
+
+        if (single) {
+            for (uint32_t j = 0; j < n; j++)
+                if ((j & 1u) != 0 ? c[j] != '.' : !is_letter(d, c[j]))
+                    single = false;
+        }
+        if (single)
+            return 2;
+        while (k < n && degree) {
+            uint32_t rl = 0;
+
+            while (k + rl < n && is_letter(d, c[k + rl]))
+                rl++;
+            if (rl == 1) {
+                if (!is_upper(d, c[k])) {
+                    degree = false;
+                    break;
+                }
+                has_single = true;
+            } else if (rl == 2) {
+                bool title = is_upper(d, c[k]) && !is_upper(d, c[k + 1]);
+                bool lead_ll = pieces == 0 && c[k] == 'L' && c[k + 1] == 'L';
+
+                if (!title && !lead_ll) {
+                    degree = false;
+                    break;
+                }
+                has_two = true;
+            } else {
+                degree = false;
+                break;
+            }
+            pieces++;
+            k += rl;
+            if (k < n) {
+                if (c[k] != '.' || k + 1 == n)
+                    degree = false;
+                k++;
+            }
+        }
+        if (degree && pieces >= 2 && has_single && has_two)
+            return 2;
     }
     return 0;
 }
@@ -888,7 +929,10 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
         for (uint32_t k = r.lead; k + 1 < r.cend && rc == 0; k++)
             if (tok->s[k] == '`' && tok->s[k + 1] == '[')
                 rc = CLARUS_E_NOSYS;
-        if (rc == 0 && stripped)
+        /* Quotation marks or brackets can hide a hyphenated dictionary key from the
+           whole-token lookup. Offer the enclosed compound before splitting at the hyphen. */
+        if (rc == 0 && (stripped || ((core.s != tok->s || core.body != tok->body) &&
+                                     memchr(core.s, '-', core.body) != NULL)))
             rc = clarus_front_main(fe, core.s, core.body);
         if (rc == 0 && (rc = en_try_number(fe, &core)) == 0)
             rc = en_try_abbrev(fe, &core);

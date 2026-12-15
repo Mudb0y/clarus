@@ -44,7 +44,7 @@ static clarus_stretch *plan(clarus_arena *a, const char *text, int16_t type)
     char buf[256], *save = NULL;
     int p = -1;
 
-    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_E_OK);
     snprintf(buf, sizeof buf, "| %s", text);
     for (char *tok = strtok_r(buf, " ", &save); tok != NULL; tok = strtok_r(NULL, " ", &save)) {
         char *colon;
@@ -132,6 +132,8 @@ static const char *attr_text(const clarus_stretch *s, uint32_t y, int kind)
 
 static void part1(void)
 {
+    /* One pair for every case below: clang at -O0 gives each block its own, past the frame budget. */
+    clarus_pitch_law_target t[16], o[16];
     clarus_arena *a;
     clarus_stretch *s;
 
@@ -243,8 +245,6 @@ static void part1(void)
     /* The low that may be missing: a later accent that begins with its stressed vowel straight
        after the accent before it. */
     {
-        clarus_pitch_law_target t[16];
-
         s = plan(a, "'kas:3 'a.ta:3 'sa:5", 0);
         CHECK_EQ(clarus_pitch_law_targets(&L, s, 1, t, 16), 3);           /* l? hsame pls? */
         CHECK(t[0].kind == CLARUS_LAW_L && t[0].optional);
@@ -263,8 +263,6 @@ static void part1(void)
     CHECK_STR(attr_text(s, 3, CLARUS_LAW_END), "2 0 0 0 0");
     CHECK_STR(attr_text(s, 4, CLARUS_LAW_END), "3 0 0 0 0");
     {
-        clarus_pitch_law_target t[16];
-
         CHECK_EQ(clarus_pitch_law_targets(&L, s, 1, t, 16), 1);
         CHECK_EQ(t[0].attr[7], 3);              /* three syllables after the main stress */
         CHECK_EQ(t[0].attr[8], 0);              /* none before it in its word */
@@ -278,7 +276,6 @@ static void part1(void)
        count of all the targets and dropped for one fewer; any other count says nothing. The end
        becomes as many targets as the count, each with the count and its rank. */
     {
-        clarus_pitch_law_target t[16], o[16];
         uint32_t all = (1u << CLARUS_LAW_KINDS) - 1, some = 1u << CLARUS_LAW_L | 1u << CLARUS_LAW_HSAME;
 
         s = plan(a, "'kas:3 'a.ta:3 'sa:5", 0);
@@ -359,7 +356,7 @@ static void part1b(void)
     CHECK_EQ(clarus_pitch_law_targets(&L, s, 0, t, 16), 3);              /* l hsame pls */
     CHECK_EQ(t[0].kind, CLARUS_LAW_L);
     CHECK_EQ(t[0].at_syl, 0);
-    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_OK);
+    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_E_OK);
     /* the vowel span of syllable 0: from the vowel's segment's start (the sound before is a
        consonant, the lead one piece) to the start of the next sound's own span */
     CHECK(sp[0][0] == 30 && sp[0][1] == 120);
@@ -385,14 +382,14 @@ static void part1b(void)
         clarus_seg keep = s->seg[5];
 
         s->seg[5].fold = 6;
-        CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_OK);
+        CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_E_OK);
         CHECK_EQ(sp[CLARUS_LAW_SPAN_NUC_DE + 3][0], 246);
         s->seg[5].fold = 0;
         s->seg[5].onset = CLARUS_ONSET_H;
-        CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_OK);
+        CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_E_OK);
         CHECK_EQ(sp[CLARUS_LAW_SPAN_NUC_DE + 3][0], 258);
         s->seg[5] = keep;
-        CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_OK);
+        CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_E_OK);
     }
     /* the anchors: 0 S, 1 the syllable before (none: S is the phrase's first), 2 S + 1, 3 S + 2 */
     CHECK(sp[CLARUS_LAW_SPANS_PER][0] == -1);
@@ -406,14 +403,14 @@ static void part1b(void)
        start is not written yet; it starts where the segment before it ends */
     s->seg[2].start = 0;
     s->seg[2].timed = CLARUS_SEG_LEAD_SET | CLARUS_SEG_LEAD_FINAL;
-    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_OK);
+    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_E_OK);
     CHECK(sp[0][0] == 30 && sp[0][1] == 120);                           /* S's vowel span ends at 120 */
     CHECK(sp[2 * CLARUS_LAW_SPANS_PER + 3][0] == 110 && sp[2 * CLARUS_LAW_SPANS_PER + 3][1] == 120);
     s->seg[2].start = 110;
     s->seg[2].timed = CLARUS_SEG_LEAD_SET | CLARUS_SEG_LEAD_FINAL | CLARUS_SEG_DUR_SET;
     /* a segment not yet timed gives no span */
     s->seg[3].timed = 0;
-    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_OK);
+    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_E_OK);
     CHECK(sp[2 * CLARUS_LAW_SPANS_PER][0] == -1);
     clarus_arena_destroy(a);
 }
@@ -446,7 +443,7 @@ static void spans_of(clarus_stretch *s, uint32_t y, int32_t sp[CLARUS_LAW_SPANS]
     clarus_pitch_law_target t[16];
 
     CHECK(clarus_pitch_law_targets(&L, s, y, t, 16) >= 1);
-    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_OK);
+    CHECK_EQ(clarus_pitch_law_spans(&L, s, &t[0], sp), CLARUS_E_OK);
 }
 
 /* A member is m = 10 window + r (pitch.h): r 0 and 1 pass over nothing and take the first or
@@ -689,7 +686,7 @@ static void run(int count, uint32_t kinds, int by_law, clarus_point *p2, int *n2
     rebuild();
     free(kept);
     kept = model(count, kinds, by_law, &size);
-    CHECK_EQ(clarus_clm_open(&L.model[CLARUS_MODEL_PITCH], kept, size, clarus_feat_schema_at, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_open(&L.model[CLARUS_MODEL_PITCH], kept, size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
     L.has_model[CLARUS_MODEL_PITCH] = true;
     CHECK_EQ(clarus_pitch_model_law_kinds(&L), kinds);
     clarus_pitch_begin(&st);
@@ -746,7 +743,7 @@ static void part2(void)
         run(2, kinds, 1, p2, &n2, p3, &n3);
         own_kinds = 0;
         CHECK_EQ(clarus_pitch_model_law_own(&L), 0u + (1u << CLARUS_LAW_L | 1u << CLARUS_LAW_HSAME | 1u << CLARUS_LAW_HNEXT));
-        CHECK_EQ(clarus_pitch_item_of(&L, S, 3, false, NULL, &it), CLARUS_OK);
+        CHECK_EQ(clarus_pitch_item_of(&L, S, 3, false, NULL, &it), CLARUS_E_OK);
         CHECK_EQ(n3, 3);
         for (int r = 0; r < n3 && r < 3; r++)
             CHECK_EQ(p3[r].v, clarus_pitch_value(&it.frame, it.n, h[r]));
@@ -774,7 +771,7 @@ static void part2(void)
         run(2, kinds, 1, p2, &n2, p3, &n3);
         time_l = -1;
         CHECK_EQ(clarus_pitch_law_targets(&L, S, 3, lt, 16), 3);
-        CHECK_EQ(clarus_pitch_law_spans(&L, S, &lt[0], sp), CLARUS_OK);
+        CHECK_EQ(clarus_pitch_law_spans(&L, S, &lt[0], sp), CLARUS_E_OK);
         CHECK(sp[0][0] >= 0);
         CHECK_EQ(p3[0].t, sp[0][0] + (sp[0][1] - sp[0][0]) * 99 / 100);
         CHECK(p3[0].t != q3[0].t);

@@ -35,6 +35,10 @@ typedef struct clarus_ssml_env {
      */
     size_t        (*ipa)(void *ctx, uint32_t language, const uint8_t *s, size_t n,
                          const uint8_t **sym, size_t *symlen);
+    /* false: a speak element must say version="1.0" and xml:lang, as the ECI reader requires.
+       true (the library API): either may be missing, and the version may be 1.0 or 1.1; a speak
+       element without xml:lang is in the base language. */
+    bool            lenient;
 } clarus_ssml_env;
 
 /* Bits of clarus_pk_lang.ssml_features. */

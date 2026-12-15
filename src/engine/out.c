@@ -35,20 +35,20 @@ static int grow(void **p, size_t *cap, size_t want, size_t elem)
     return 0;
 }
 
-bool clarus_eng_wide(const clarus_engine *e)
+bool clarus_eng_wide(const clarus_core *e)
 {
     return e->wideband && e->out_rate > CLARUS_RESAMPLE_IN_RATE;
 }
 
-static bool converted(const clarus_engine *e) { return e->out_rate > CLARUS_RESAMPLE_IN_RATE; }
+static bool converted(const clarus_core *e) { return e->out_rate > CLARUS_RESAMPLE_IN_RATE; }
 
 /* The output samples that stand before position n of the stream marks are counted in. */
-static int64_t map(const clarus_engine *e, int64_t n)
+static int64_t map(const clarus_core *e, int64_t n)
 {
     return converted(e) && e->rs != NULL ? clarus_resample_map(e->rs, n) : n;
 }
 
-int clarus_eng_out_init(clarus_engine *e)
+int clarus_eng_out_init(clarus_core *e)
 {
     int rc;
     if ((rc = clarus_tracks_create(&e->tracks)) != 0 ||
@@ -60,7 +60,7 @@ int clarus_eng_out_init(clarus_engine *e)
     return clarus_eng_set_output(e, e->out_rate, e->wideband);
 }
 
-void clarus_eng_out_fini(clarus_engine *e)
+void clarus_eng_out_fini(clarus_core *e)
 {
     clarus_tracks_destroy(e->tracks);
     clarus_framegen_destroy(e->gen);
@@ -83,7 +83,7 @@ void clarus_eng_out_fini(clarus_engine *e)
  * rate and kept while neither changes; the companion is made the first time wideband comes into
  * effect. Whether wideband is in effect is decided anew at every open.
  */
-int clarus_eng_set_output(clarus_engine *e, int32_t rate, bool wideband)
+int clarus_eng_set_output(clarus_core *e, int32_t rate, bool wideband)
 {
     if (rate != 8000 && (rate < CLARUS_RESAMPLE_IN_RATE || rate > 48000))
         return CLARUS_E_ARG;
@@ -111,13 +111,13 @@ int clarus_eng_set_output(clarus_engine *e, int32_t rate, bool wideband)
 /* ---- to the sink ----------------------------------------------------------------------------- */
 
 /* Hands the first k samples of the queue to the sink. */
-static int emit_fifo(clarus_engine *e, size_t k)
+static int emit_fifo(clarus_core *e, size_t k)
 {
     if (k == 0)
         return 0;
     if (k > e->fifo_n)
         k = e->fifo_n;
-    clarus_event ev = { .kind = CLARUS_EV_SAMPLES, .pcm = e->fifo, .n = k };
+    clarus_core_event ev = { .kind = CLARUS_EV_SAMPLES, .pcm = e->fifo, .n = k };
     int rc = clarus_eng_emit(e, &ev);
     e->out_n += (int64_t)k;
     memmove(e->fifo, e->fifo + k, (e->fifo_n - k) * sizeof *e->fifo);
@@ -126,21 +126,21 @@ static int emit_fifo(clarus_engine *e, size_t k)
 }
 
 /* Everything that stands before the scheduler's present position. */
-static int emit_due_samples(clarus_engine *e)
+static int emit_due_samples(clarus_core *e)
 {
     int64_t to = map(e, clarus_marks_samples(e->marks) + (CLARUS_ENGINE_PLANT == 5 && converted(e)));
     return to > e->out_n ? emit_fifo(e, (size_t)(to - e->out_n)) : 0;
 }
 
-static int report(clarus_engine *e, const clarus_mark *m)
+static int report(clarus_core *e, const clarus_mark *m)
 {
     int rc = emit_due_samples(e);
     if (rc != 0)
         return rc;
-    clarus_event ev = { .kind = CLARUS_EV_CUT };
+    clarus_core_event ev = { .kind = CLARUS_EV_CUT };
     if (!m->silent && m->ref < e->nmk) {
         const clarus_mkrec *r = &e->mk[m->ref];
-        ev.kind = (clarus_ev_kind)r->kind;
+        ev.kind = (clarus_core_ev_kind)r->kind;
         ev.value = r->value;
         ev.data = e->mkbuf.p + r->off;
         ev.n = r->len;
@@ -148,7 +148,7 @@ static int report(clarus_engine *e, const clarus_mark *m)
     return clarus_eng_emit(e, &ev);
 }
 
-static int report_due(clarus_engine *e)
+static int report_due(clarus_core *e)
 {
     clarus_mark m;
     while (clarus_marks_due(e->marks, &m)) {
@@ -169,7 +169,7 @@ static inline int16_t clamp16(int32_t v)
 }
 
 /* Input samples [a, b) of the frame in hand leave the synthesiser: into the queue. */
-static int push(clarus_engine *e, size_t a, size_t b)
+static int push(clarus_core *e, size_t a, size_t b)
 {
     if (b <= a)
         return 0;
@@ -196,7 +196,7 @@ static int push(clarus_engine *e, size_t a, size_t b)
 }
 
 /* n samples of one frame are in e->raw: count them past every mark on the way. */
-static int deliver(clarus_engine *e, size_t n)
+static int deliver(clarus_core *e, size_t n)
 {
     const uint32_t u = clarus_eng_wide(e) ? 2 : 1;
     uint64_t total = (uint64_t)n * u, done = 0;
@@ -218,14 +218,14 @@ static int deliver(clarus_engine *e, size_t n)
 
 /* ---- synthesiser lifecycle driver (docs/DESIGN.md) ------------------------------------------- */
 
-static void tap_op(clarus_engine *e, clarus_synth_op op, const clarus_setup *su, const int32_t *frame, clarus_ms t,
+static void tap_op(clarus_core *e, clarus_synth_op op, const clarus_setup *su, const int32_t *frame, clarus_ms t,
                    uint32_t delivered)
 {
     if (e->tap != NULL && e->tap->synth != NULL)
         e->tap->synth(e->tap->ctx, op, su, frame, t, delivered);
 }
 
-static int configure(clarus_engine *e, const clarus_setup *su)
+static int configure(clarus_core *e, const clarus_setup *su)
 {
     clarus_synth_cfg c = clarus_synth_cfg_of(su);
     bool w = clarus_eng_wide(e);
@@ -244,7 +244,7 @@ static int configure(clarus_engine *e, const clarus_setup *su)
     return 0;
 }
 
-static void open_run(clarus_engine *e, const clarus_setup *su)
+static void open_run(clarus_core *e, const clarus_setup *su)
 {
     /* An open refused because already open (e.g. after a dropped stretch) is harmless. */
     if (clarus_eng_wide(e))
@@ -253,7 +253,7 @@ static void open_run(clarus_engine *e, const clarus_setup *su)
     tap_op(e, CLARUS_OP_OPEN, su, NULL, 0, 0);
 }
 
-static void close_run(clarus_engine *e, const clarus_setup *su)
+static void close_run(clarus_core *e, const clarus_setup *su)
 {
     if (clarus_eng_wide(e) && e->wide != NULL)
         (void)clarus_wide_close(e->wide);
@@ -261,7 +261,7 @@ static void close_run(clarus_engine *e, const clarus_setup *su)
     tap_op(e, CLARUS_OP_CLOSE, su, NULL, 0, 0);
 }
 
-static int frame(clarus_engine *e, const clarus_fg_event *ev)
+static int frame(clarus_core *e, const clarus_fg_event *ev)
 {
     int32_t n = clarus_synth_frame_len(&e->last_cfg, ev->frame[CLARUS_P_UI]);
     int rc = grow((void **)&e->raw, &e->raw_cap, (size_t)n + 1, sizeof *e->raw);
@@ -290,7 +290,7 @@ static int frame(clarus_engine *e, const clarus_fg_event *ev)
 /* The frame generator's sink. A non-zero return abandons the stretch; e->err says why. */
 int clarus_eng_fg_sink(void *ctx, const clarus_fg_event *ev)
 {
-    clarus_engine *e = ctx;
+    clarus_core *e = ctx;
     int rc = 0;
 
     switch (ev->what) {
@@ -372,7 +372,7 @@ int clarus_eng_fg_sink(void *ctx, const clarus_fg_event *ev)
 
 /* ---- marks ------------------------------------------------------------------------------------ */
 
-int clarus_eng_place(clarus_engine *e, int kind, bool silent, int32_t value, const uint8_t *data, size_t n)
+int clarus_eng_place(clarus_core *e, int kind, bool silent, int32_t value, const uint8_t *data, size_t n)
 {
     int rc = grow((void **)&e->mk, &e->cap_mk, e->nmk + 1, sizeof *e->mk);
     if (rc != 0)
@@ -398,7 +398,7 @@ int clarus_eng_place(clarus_engine *e, int kind, bool silent, int32_t value, con
 
 /* ---- the end of an utterance ------------------------------------------------------------------ */
 
-int clarus_eng_end_utterance(clarus_engine *e)
+int clarus_eng_end_utterance(clarus_core *e)
 {
     clarus_mark m;
     int rc = 0;
@@ -418,7 +418,7 @@ int clarus_eng_end_utterance(clarus_engine *e)
         }
     }
     if (rc == 0) {
-        clarus_event ev = { .kind = CLARUS_EV_DONE };
+        clarus_core_event ev = { .kind = CLARUS_EV_DONE };
         rc = clarus_eng_emit(e, &ev);
     }
     clarus_marks_reset(e->marks);
@@ -429,7 +429,7 @@ int clarus_eng_end_utterance(clarus_engine *e)
     return rc;
 }
 
-void clarus_eng_out_forget(clarus_engine *e)
+void clarus_eng_out_forget(clarus_core *e)
 {
     if (clarus_framegen_is_open(e->gen) || clarus_synth_is_open(e->synth))
         close_run(e, NULL);

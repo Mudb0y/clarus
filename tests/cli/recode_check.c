@@ -1,4 +1,4 @@
-/* tests/cli/recode_check.c -- UTF-8 recoding helper tests driven by t_recode.sh. */
+/* tests/cli/recode_check.c -- UTF-8 recoding helper tests driven by t_recode.zig. */
 #include "claruscommon.h"
 
 static int bad;

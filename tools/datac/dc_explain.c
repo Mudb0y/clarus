@@ -45,9 +45,9 @@ static int open_model(clarus_datac *dc, const clarus_pack *p, const char *name, 
         return -1;
     }
     rc = clarus_clm_open(&a->e, clarus_pack_data(p, d), d->size, clarus_datac_schema, dc);
-    if (rc != CLARUS_OK) {
+    if (rc != CLARUS_E_OK) {
         fprintf(stderr, "clarus-datac: %s: %s (%s)\n", a->section,
-                clarus_clm_open(&a->e, clarus_pack_data(p, d), d->size, NULL, NULL) == CLARUS_OK
+                clarus_clm_open(&a->e, clarus_pack_data(p, d), d->size, NULL, NULL) == CLARUS_E_OK
                     ? "the model does not bind to the feature lists in force (--dump says which feature)"
                     : "a malformed model", clarus_err_name(rc));
         return -1;
@@ -206,7 +206,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
 
     if (o->type == CLM_O_FORM) {
         rc = clarus_clm_form(&a.e, out, args, (int)o->c, &value);
-        if (rc != CLARUS_OK) {
+        if (rc != CLARUS_E_OK) {
             printf("%s %s: no value (%s): a step divides by nought, clamps to an empty range, looks up "
                    "a key its table lacks, or leaves 32 bits\n", a.section, output, clarus_err_name(rc));
             return -1;
@@ -225,7 +225,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
             return -1;
         }
         rc = clarus_clm_int(&a.e, out, feat, &value, &entry);
-        if (rc != CLARUS_OK) {
+        if (rc != CLARUS_E_OK) {
             printf("%s %s: no value (%s): the table has no row or no column for these features\n",
                    a.section, output, clarus_err_name(rc));
             return -1;
@@ -255,7 +255,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
         for (int i = 0; i < width; i++)
             printf(" %d", row[i]);
     } else {
-        if (clarus_clm_int(&a.e, out, feat, &value, &entry) != CLARUS_OK) {
+        if (clarus_clm_int(&a.e, out, feat, &value, &entry) != CLARUS_E_OK) {
             fprintf(stderr, "clarus-datac: internal error: %s/%s gives no value\n", a.section, output);
             return -1;
         }
@@ -469,7 +469,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 clarus_ms t = 0;
 
                 rc = clarus_clm_time(&tf[i], anchor, &t);
-                if (rc == CLARUS_OK)
+                if (rc == CLARUS_E_OK)
                     printf(" %d", (int)t);
                 else
                     printf(" !%s", clarus_err_name(rc));
@@ -494,7 +494,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
         }
         if (o->type == CLM_O_FORM) {
             rc = clarus_clm_form(&a.e, out, args, (int)o->c, &value);
-            if (rc == CLARUS_OK)
+            if (rc == CLARUS_E_OK)
                 printf("= %d\n", (int)value);
             else
                 printf("! %s\n", clarus_err_name(rc));
@@ -512,7 +512,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
             printf(" @%u\n", (unsigned)entry);
         } else {
             rc = clarus_clm_int(&a.e, out, feat, &value, &entry);
-            if (rc == CLARUS_OK)
+            if (rc == CLARUS_E_OK)
                 printf("= %d @%u\n", (int)value, (unsigned)entry);
             else
                 printf("! %s\n", clarus_err_name(rc));

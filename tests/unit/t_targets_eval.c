@@ -43,7 +43,7 @@ static int toy_lang(clarus_langdata *L, const char *build)
         return -1;
     }
     fclose(fp);
-    if (clarus_langdata_open(L, kept, (size_t)n, clarus_feat_schema_at, NULL) != CLARUS_OK)
+    if (clarus_langdata_open(L, kept, (size_t)n, clarus_feat_schema_at, NULL) != CLARUS_E_OK)
         return -1;
     L->inv = fx_inventory();
     return 0;

@@ -51,6 +51,11 @@
 #include "seam/frame.h"
 #include "utt/utt.h"
 
+#ifdef _WIN32
+#  include <fcntl.h>
+#  include <io.h>
+#endif
+
 static const char *prog = "clarus-stage";
 
 static void die(const char *fmt, ...)
@@ -79,12 +84,25 @@ static void *xrealloc(void *p, size_t n)
         } \
     } while (0)
 
+/* Opens a file or dies. The files written are opened in binary, so that what is written is the
+   same bytes on every system: a Windows C library would otherwise end each line with a carriage
+   return too, and the outputs are held to hashes recorded elsewhere. */
 static FILE *xopen(const char *path, const char *mode)
 {
     FILE *f = fopen(path, mode);
     if (f == NULL)
         die("%s: %s", path, strerror(errno));
     return f;
+}
+
+/* The directory for temporary files: $TMPDIR as POSIX names it, else %TEMP% as Windows does, else
+   /tmp. */
+static const char *temp_dir(void)
+{
+    const char *dir = getenv("TMPDIR");
+    if (dir == NULL || *dir == 0)
+        dir = getenv("TEMP");
+    return dir != NULL && *dir != 0 ? dir : "/tmp";
 }
 
 static char *next_line(FILE *f)
@@ -579,6 +597,31 @@ static void read_units(const char *seg_path, const char *rep_path, const clarus_
 
 /* ---- the run ---------------------------------------------------------------------------------- */
 
+/* What the synthesiser was given in one utterance, kept until the frame file is written at the
+   end of the run: the file gives the run's first settings before everything, and each utterance's
+   line, with its totals, before its calls and rows, so neither can be written as it happens. */
+typedef struct frames_rec {
+    int op;                         /* the call, or CLARUS_OP_FRAME for a row                    */
+    union {
+        clarus_setup setup;         /* a call's settings                                         */
+        struct {
+            uint32_t no;
+            int64_t  offset;
+            int32_t  length;
+            int32_t  v[CLARUS_FRAME_N];
+        } row;
+    } u;
+} frames_rec;
+
+typedef struct frames_utt {
+    uint32_t    utt;
+    int32_t     wave_rate;
+    int64_t     wave_samples;
+    bool        direct;
+    frames_rec *rec;
+    size_t      nrec, cap;
+} frames_utt;
+
 typedef struct run {
     long      frames;               /* frames the engine has made: the next frame's number      */
     long long synth_samples;        /* synthesiser samples over the run (the frame file's offset) */
@@ -588,9 +631,8 @@ typedef struct run {
     int32_t   last_sr;
     bool      have_head;
     clarus_setup head;
-    FILE     *frames_body, *utt_body;
-    char     *frames_buf, *utt_buf;
-    size_t    frames_len, utt_len;
+    frames_utt *futt;               /* the frame file's utterances, the last the one in hand    */
+    size_t    nfutt, cap_futt;
     FILE     *events, *holds, *segrep, *cuts, *segfile, *streams, *feats, *wave;
     const char *wave_path;
     uint32_t  point_no;
@@ -600,6 +642,64 @@ typedef struct run {
 } run;
 
 static run R;
+
+/* A record of the utterance in hand. A call made while no utterance is open is not kept, as the
+   frame writers once refused it for want of a stream. */
+static frames_rec *frames_add(int op)
+{
+    if (!R.open || R.nfutt == 0)
+        return NULL;
+    frames_utt *u = &R.futt[R.nfutt - 1];
+    if (u->nrec == u->cap) {
+        size_t cap = u->cap ? 2 * u->cap : 256;
+        frames_rec *rec = realloc(u->rec, cap * sizeof *rec);
+        if (rec == NULL)
+            die("out of memory");
+        u->rec = rec;
+        u->cap = cap;
+    }
+    frames_rec *r = &u->rec[u->nrec++];
+    r->op = op;
+    return r;
+}
+
+/* Starts the records of utterance `utt`. */
+static void frames_begin(uint32_t utt)
+{
+    if (R.nfutt == R.cap_futt) {
+        size_t cap = R.cap_futt ? 2 * R.cap_futt : 16;
+        frames_utt *futt = realloc(R.futt, cap * sizeof *futt);
+        if (futt == NULL)
+            die("out of memory");
+        R.futt = futt;
+        R.cap_futt = cap;
+    }
+    R.futt[R.nfutt++] = (frames_utt){ .utt = utt };
+}
+
+/* Writes the frame file, head first, and lets the records go. */
+static void frames_write(FILE *f)
+{
+    if (f != NULL)
+        clarus_lv_frames_head(f, R.have_head ? &R.head : NULL);
+    for (size_t i = 0; i < R.nfutt; i++) {
+        frames_utt *u = &R.futt[i];
+        if (f != NULL) {
+            clarus_lv_frames_utterance(f, u->utt, u->wave_rate, u->wave_samples, u->direct);
+            for (size_t k = 0; k < u->nrec; k++) {
+                const frames_rec *r = &u->rec[k];
+                if (r->op == CLARUS_OP_FRAME)
+                    clarus_lv_frames_row(f, r->u.row.no, r->u.row.offset, r->u.row.length, r->u.row.v);
+                else
+                    clarus_lv_frames_call(f, r->op, &r->u.setup);
+            }
+        }
+        free(u->rec);
+    }
+    free(R.futt);
+    R.futt = NULL;
+    R.nfutt = R.cap_futt = 0;
+}
 
 /* The segment's number over the run, which the engine and the file must agree on. */
 static size_t global(const clarus_stretch *s, uint32_t seg)
@@ -702,7 +802,13 @@ static void t_synth(void *ctx, clarus_synth_op op, const clarus_setup *su, const
 {
     (void)ctx; (void)t;
     if (op == CLARUS_OP_FRAME) {
-        clarus_lv_frames_row(R.utt_body, (uint32_t)R.frames, R.synth_samples, (int32_t)delivered, frame);
+        frames_rec *r = frames_add(CLARUS_OP_FRAME);
+        if (r != NULL) {
+            r->u.row.no = (uint32_t)R.frames;
+            r->u.row.offset = R.synth_samples;
+            r->u.row.length = (int32_t)delivered;
+            memcpy(r->u.row.v, frame, sizeof r->u.row.v);
+        }
         R.frames++;
         R.synth_samples += delivered;
         return;
@@ -717,7 +823,9 @@ static void t_synth(void *ctx, clarus_synth_op op, const clarus_setup *su, const
     }
     if (op == CLARUS_OP_VOLUME && R.have_head && R.head.volume == -1)
         R.head.volume = su->volume;
-    clarus_lv_frames_call(R.utt_body, op, su);
+    frames_rec *r = frames_add(op);
+    if (r != NULL)
+        r->u.setup = *su;
 }
 
 static void t_point(void *ctx, const clarus_stretch *s, const clarus_point *p)
@@ -793,9 +901,7 @@ static char *wave_name(uint32_t utt)
 static void begin_utterance(void)
 {
     R.open = true;
-    R.utt_body = open_memstream(&R.utt_buf, &R.utt_len);
-    if (R.utt_body == NULL)
-        die("open_memstream: %s", strerror(errno));
+    frames_begin(R.utt);
     R.out_n = 0;
     R.last_cut = -1;
     if (R.wave_path != NULL) {
@@ -804,7 +910,7 @@ static void begin_utterance(void)
     }
 }
 
-static int sink(void *ctx, const clarus_event *ev)
+static int sink(void *ctx, const clarus_core_event *ev)
 {
     (void)ctx;
     if (ev->kind == CLARUS_EV_SAMPLES) {
@@ -817,11 +923,11 @@ static int sink(void *ctx, const clarus_event *ev)
         int32_t rate = out_rate > 11025 ? (int32_t)out_rate : R.last_sr != 0 ? R.last_sr : 11025;
         if (R.events != NULL)
             clarus_lv_event_end(R.events, R.out_n, R.utt, rate);
-        fclose(R.utt_body);
-        clarus_lv_frames_utterance(R.frames_body, R.utt, rate, R.out_n, out_rate <= 11025);
-        fwrite(R.utt_buf, 1, R.utt_len, R.frames_body);
-        free(R.utt_buf);
-        R.utt_buf = NULL;
+        frames_utt *u = &R.futt[R.nfutt - 1];
+        u->utt = R.utt;
+        u->wave_rate = rate;
+        u->wave_samples = R.out_n;
+        u->direct = out_rate <= 11025;
         R.open = false;
         if (R.wave != NULL) {
             rewind(R.wave);
@@ -851,13 +957,13 @@ static uint32_t language_of(const char *tag)
     return 0;                       /* a forced plan needs no language of the build */
 }
 
-static void put(clarus_engine *e, int kind, int32_t value)
+static void put(clarus_core *e, int kind, int32_t value)
 {
     clarus_ctl c;
     memset(&c, 0, sizeof c);
     c.kind = (uint16_t)kind;
     c.value = value;
-    int rc = clarus_engine_put_ctl(e, &c);
+    int rc = clarus_core_put_ctl(e, &c);
     if (rc != 0)
         die("setting %d to %d: %s", kind, value, clarus_err_name(rc));
 }
@@ -877,7 +983,7 @@ static void put(clarus_engine *e, int kind, int32_t value)
  *   - `buffer` is accepted as a no-op (event output omits waveform buffer callbacks).
  */
 
-enum { NPARAM = 35, NVOICE = 17 };
+enum { NPARAM = 36, NVOICE = 17 };
 
 typedef struct free_state {
     clarus_langdata L;                     /* the language in force                                  */
@@ -904,7 +1010,7 @@ static void param_table(int32_t *p, uint32_t first_language)
         p[i] = -1;
     p[0] = 0; p[1] = 0; p[2] = 0; p[3] = 1; p[4] = 0; p[5] = 1; p[6] = 0; p[7] = 0; p[8] = 0;
     p[9] = (int32_t)first_language; p[10] = 1; p[11] = 0; p[12] = 0;
-    p[13] = 10; p[14] = 2200; p[15] = 0; p[16] = 2200; p[32] = 0; p[33] = 1; p[34] = 1;
+    p[13] = 10; p[14] = 2200; p[15] = 0; p[16] = 2200; p[32] = 0; p[33] = 1; p[34] = 1; p[35] = 0;
 }
 
 static bool later_lineage(const free_state *fs)
@@ -945,6 +1051,7 @@ static void record_begin(free_state *fs)
         fs->sent.pause_mode = CLARUS_DEF_PAUSE_MODE;
         fs->sent.want_phonemes = CLARUS_DEF_WANT_PHONEMES;
         fs->sent.romaniser = CLARUS_DEF_ROMANISER;
+        fs->sent.clarity = CLARUS_DEF_CLARITY;
         fs->known = true;
     }
 }
@@ -983,9 +1090,10 @@ static void free_current(const free_state *fs, clarus_resend *r)
     r->pause_mode = (uint8_t)fs->p[33];
     r->want_phonemes = (uint8_t)fs->p[7];
     r->romaniser = (uint8_t)fs->p[12];
+    r->clarity = (uint8_t)fs->p[35];
 }
 
-static void send_one(clarus_engine *e, int kind, int32_t value)
+static void send_one(clarus_core *e, int kind, int32_t value)
 {
     clarus_ctl c;
     memset(&c, 0, sizeof c);
@@ -993,13 +1101,13 @@ static void send_one(clarus_engine *e, int kind, int32_t value)
     c.form = CLARUS_F_ABS;
     c.value = value;
     c.src_len = clarus_annot_setting_len(kind, CLARUS_F_ABS, value);
-    int rc = clarus_engine_put_ctl(e, &c);
+    int rc = clarus_core_put_ctl(e, &c);
     if (rc != 0)
         die("setting %d to %d: %s", kind, value, clarus_err_name(rc));
 }
 
 /* Before a text or a mark: what the interface sends ahead of it. */
-static void free_send(clarus_engine *e, free_state *fs)
+static void free_send(clarus_core *e, free_state *fs)
 {
     if (!R.open)                        /* a unit may be spoken as soon as it is complete */
         begin_utterance();
@@ -1018,7 +1126,7 @@ static void free_send(clarus_engine *e, free_state *fs)
         if (n < 0)
             die("the settings cannot be sent: %s", clarus_err_name(n));
         for (int i = 0; i < n; i++) {
-            int rc = clarus_engine_put_ctl(e, &items[i]);
+            int rc = clarus_core_put_ctl(e, &items[i]);
             if (rc != 0)
                 die("setting %d: %s", items[i].kind, clarus_err_name(rc));
         }
@@ -1042,6 +1150,7 @@ static void free_send(clarus_engine *e, free_state *fs)
         if (cur.pause_mode != s->pause_mode) send_one(e, CLARUS_C_PAUSE_MODE, cur.pause_mode);
         if (cur.want_phonemes != s->want_phonemes) send_one(e, CLARUS_C_WANT_PHONEMES, cur.want_phonemes);
         if (cur.romaniser != s->romaniser) send_one(e, CLARUS_C_ROMANISER, cur.romaniser);
+        if (cur.clarity != s->clarity) send_one(e, CLARUS_C_CLARITY, cur.clarity);
         cur.preset = s->preset;
     }
     fs->sent = cur;
@@ -1050,10 +1159,10 @@ static void free_send(clarus_engine *e, free_state *fs)
 }
 
 /* Apply eciSetDict once before the first non-dictionary item or utterance end. */
-static void dict_in_force(clarus_engine *e, free_state *fs)
+static void dict_in_force(clarus_core *e, free_state *fs)
 {
     if (fs->dict_written && !fs->dict_in_force) {
-        if (clarus_engine_set_dict(e, clarus_dictset_language(fs->dict), fs->dict) != 0)
+        if (clarus_core_set_dict(e, clarus_dictset_language(fs->dict), fs->dict) != 0)
             die("the dictionary set cannot be put in force");
         fs->dict_in_force = true;
     }
@@ -1091,7 +1200,7 @@ static void mirror_seen(void *ctx, const clarus_ctl *c)
     case CLARUS_C_ABBREV:      fs->p[3] = c->value == 0; fs->sent.abbreviations = c->value != 0; return;
     case CLARUS_C_PHRASE_PRED: fs->p[11] = c->value != 0; fs->sent.phrase_prediction = c->value != 0; return;
     case CLARUS_C_LANGUAGE:
-        if (clarus_engine_probe((uint32_t)c->value) == 0)
+        if (clarus_core_probe((uint32_t)c->value) == 0)
             mc->language = (uint32_t)c->value;
         return;
     default:
@@ -1121,11 +1230,11 @@ static void free_mirror(free_state *fs, const uint8_t *t, size_t n)
     }
 }
 
-static void free_text(clarus_engine *e, free_state *fs, const uint8_t *t, size_t n)
+static void free_text(clarus_core *e, free_state *fs, const uint8_t *t, size_t n)
 {
     free_send(e, fs);
     unsigned flags = free_flags(fs);
-    int rc = clarus_engine_put_text(e, t, n, flags);
+    int rc = clarus_core_put_text(e, t, n, flags);
     if (rc != 0 && rc != CLARUS_E_CANCELLED)
         die("text: %s", clarus_err_name(rc));
     if ((flags & CLARUS_TX_ANNOT) != 0)
@@ -1133,23 +1242,23 @@ static void free_text(clarus_engine *e, free_state *fs, const uint8_t *t, size_t
     fs->pending++;
 }
 
-static void free_index(clarus_engine *e, free_state *fs, int32_t value)
+static void free_index(clarus_core *e, free_state *fs, int32_t value)
 {
     free_send(e, fs);
     clarus_ctl c;
     memset(&c, 0, sizeof c);
     c.kind = CLARUS_C_MARK_INDEX;
     c.value = value;
-    int rc = clarus_engine_put_ctl(e, &c);
+    int rc = clarus_core_put_ctl(e, &c);
     if (rc != 0)
         die("index: %s", clarus_err_name(rc));
     fs->pending++;
 }
 
-static void free_commit(clarus_engine *e, free_state *fs)
+static void free_commit(clarus_core *e, free_state *fs)
 {
     free_send(e, fs);
-    int rc = clarus_engine_commit(e, 0);
+    int rc = clarus_core_commit(e, 0);
     if (rc != 0)
         die("utterance %u: %s", R.utt, clarus_err_name(rc));
     R.utt++;
@@ -1218,6 +1327,7 @@ static int param_number(const char *name)
         { "numbermode", 10 }, { "phraseprediction", 11 }, { "romanizer", 12 },
         { "audioformata", 13 }, { "audioformatb", 14 }, { "audioformatc", 15 },
         { "audioformatd", 16 }, { "wideband", 32 }, { "pausemode", 33 }, { "builtindict", 34 },
+        { "clarity", 35 },
     };
     char sq[64];
     if (name[0] >= '0' && name[0] <= '9')
@@ -1267,13 +1377,13 @@ static bool param_ok(int n, int32_t v, bool dflt)
     case 2: return v >= 0 && v <= 3;
     case 4: case 6: return v >= 0 && v <= 100;
     case 5: return clarus_units_rate_hz(v) > 0;
-    case 9: return v != 0 && (v & 0xFF) == 0 && clarus_engine_probe((uint32_t)v) == 0;
+    case 9: return v != 0 && (v & 0xFF) == 0 && clarus_core_probe((uint32_t)v) == 0;
     case 11: return dflt && (v == 0 || v == 1);
     case 13: return v >= 2;
     case 14: case 16: return v >= 220;
     case 15: return v >= 0;
     case 32: return !dflt && (v == 0 || v == 1);
-    case 33: return v >= 0 && v <= 2;
+    case 33: case 35: return v >= 0 && v <= 2;
     default: return false;
     }
 }
@@ -1342,21 +1452,23 @@ static void dict_step(free_state *fs, bool load, const char *volume, const uint8
     if (load) {
         if (fs->pending != 0 && fs->p[0] == 0)      /* refused once input has been added */
             die("eciLoadDict: refused with text or a mark added (answer %d)", CLARUS_DICT_ACCESS);
-        char tmp[] = "/tmp/clarus-stage-dict-XXXXXX";
+        char tmp[4096];
         const char *path = (const char *)a;
         int fd = -1;
         if (!path_given) {
+            if (snprintf(tmp, sizeof tmp, "%s/clarus-stage-dict-XXXXXX", temp_dir()) >= (int)sizeof tmp)
+                die("the directory for temporary files has too long a name");
             fd = mkstemp(tmp);
             FILE *f = fd >= 0 ? fdopen(fd, "wb") : NULL;
             if (f == NULL || fwrite(a, 1, an, f) != an || fclose(f) != 0)
                 die("a dictionary file cannot be written");
             path = tmp;
         }
-        rc = clarus_dict_load(fs->dict, vol, volumes, path, fs->have_L ? fs->L.charset : NULL);
+        rc = clarus_dictset_load(fs->dict, vol, volumes, path, fs->have_L ? fs->L.charset : NULL);
         if (!path_given)
             remove(tmp);
     } else {
-        rc = clarus_dict_update(fs->dict, vol, volumes, a, an, b, bn);
+        rc = clarus_dictset_update(fs->dict, vol, volumes, a, an, b, bn);
     }
     if (rc != CLARUS_DICT_OK)
         die("%s: answer %d", load ? "eciLoadDict" : "eciUpdateDict", rc);
@@ -1438,6 +1550,7 @@ static bool fixed_item(free_state *fs, sitem *it)
     }
     else if (strcmp(w, "rate") == 0 && it->arg != NULL) set_param(fs, "5", it->arg);
     else if (strcmp(w, "wideband") == 0) fs->p[32] = 1;
+    else if (strcmp(w, "clarity") == 0 && it->arg != NULL) set_param(fs, "35", it->arg);
     else if (strcmp(w, "ssml") == 0) {
         fprintf(stderr, "%s: \"ssml\" is not implemented yet in this driver\n", prog);
         exit(77);
@@ -1452,7 +1565,7 @@ static void default_item(free_state *fs, sitem *it)
     char *value = pair(it);
     int n = param_number(it->arg);
     int32_t v = n == 9 ? language_value(value) : (int32_t)whole(value, it->arg);
-    if (n < 0 || (n > 17 && n != 33 && n != 34))
+    if (n < 0 || (n > 17 && n != 33 && n != 34 && n != 35))
         die("eciSetDefaultParam(%s) is refused", it->arg);
     if (n == 17 || !param_ok(n, v, true))
         die("eciSetDefaultParam(%s, %s) is refused", it->arg, value);
@@ -1463,7 +1576,7 @@ static void default_item(free_state *fs, sitem *it)
 
 /* A session played free: the defaults; the instance (`lang`, else the default language, else the
    build's first); the settings made once; then what is said, in order. */
-static void run_items(clarus_engine **pe, clarus_engine_cfg *cfg, int phonemes)
+static void run_items(clarus_core **pe, clarus_core_cfg *cfg, int phonemes)
 {
     static free_state fs;
     memset(&fs, 0, sizeof fs);
@@ -1486,10 +1599,10 @@ static void run_items(clarus_engine **pe, clarus_engine_cfg *cfg, int phonemes)
     }
     if (!have_lang)
         cfg->language = (uint32_t)fs.def[9];
-    clarus_engine *e = NULL;
-    int rc = clarus_engine_create(cfg, &e);
+    clarus_core *e = NULL;
+    int rc = clarus_core_create(cfg, &e);
     if (rc != 0)
-        die("clarus_engine_create: %s", clarus_err_name(rc));
+        die("clarus_core_create: %s", clarus_err_name(rc));
     *pe = e;
     free_fresh(&fs, cfg->language, false);
     fs.p[7] = phonemes != 0;            /* enable phoneme callbacks when requested */
@@ -1553,11 +1666,11 @@ static void run_items(clarus_engine **pe, clarus_engine_cfg *cfg, int phonemes)
                 fprintf(stderr, "%s: \"%s\" stands where the instance is not idle\n", prog, w);
                 exit(2);
             }
-            clarus_engine_forget(e);               /* eciStop on the idle instance; a reset stops first */
+            clarus_core_forget(e);               /* eciStop on the idle instance; a reset stops first */
             fs.force = true;
             if (w[0] == 'r') {
                 uint32_t lang = (uint32_t)fs.def[9];
-                if ((rc = clarus_engine_renew(e, lang)) != 0)
+                if ((rc = clarus_core_renew(e, lang)) != 0)
                     die("eciReset: %s", clarus_err_name(rc));
                 free_fresh(&fs, lang, true);
             }
@@ -1715,7 +1828,7 @@ static void options_to_items(const char *tag)
 }
 
 /* A forced run takes the settings made once: what a new instance with them sends first. */
-static void forced_settings(clarus_engine *e, uint32_t language, int phonemes)
+static void forced_settings(clarus_core *e, uint32_t language, int phonemes)
 {
     static free_state fs;
     memset(&fs, 0, sizeof fs);
@@ -1757,7 +1870,7 @@ static void forced_settings(clarus_engine *e, uint32_t language, int phonemes)
                 send_one(e, vkind[k], cur.voice[k]);
     }
     for (int k = 0; k < n; k++)
-        if (clarus_engine_put_ctl(e, &it[k]) != 0)
+        if (clarus_core_put_ctl(e, &it[k]) != 0)
             die("setting %d: refused", it[k].kind);
 }
 
@@ -1869,7 +1982,8 @@ int main(int argc, char **argv)
     }
 
     clarus_arena *a;
-    if (clarus_arena_create(&a, (size_t)1 << 20, (size_t)1 << 32) != 0)
+    /* At most 4 GiB, or 1 GiB where a size_t has 32 bits (a shift by 32 would be undefined). */
+    if (clarus_arena_create(&a, (size_t)1 << 20, (size_t)1 << (sizeof(size_t) > 4 ? 32 : 30)) != 0)
         die("no arena");
     clarus_langdata L;
     memset(&L, 0, sizeof L);
@@ -1936,16 +2050,17 @@ int main(int argc, char **argv)
     if (o_feat != NULL)
         tap.features = t_features;
 
-    R.frames_body = open_memstream(&R.frames_buf, &R.frames_len);
-    if (R.frames_body == NULL)
-        die("open_memstream: %s", strerror(errno));
-    R.events = o_ev != NULL ? xopen(o_ev, "w") : NULL;
-    R.holds = o_hold != NULL ? xopen(o_hold, "w") : NULL;
-    R.segrep = o_seg != NULL ? xopen(o_seg, "w") : NULL;
-    R.cuts = o_cut != NULL ? xopen(o_cut, "w") : NULL;
-    R.segfile = o_l3 != NULL ? xopen(o_l3, "w") : NULL;
-    R.streams = o_l5 != NULL ? xopen(o_l5, "w") : NULL;
-    R.feats = o_feat == NULL ? NULL : strcmp(o_feat, "-") == 0 ? stdout : xopen(o_feat, "w");
+    R.events = o_ev != NULL ? xopen(o_ev, "wb") : NULL;
+    R.holds = o_hold != NULL ? xopen(o_hold, "wb") : NULL;
+    R.segrep = o_seg != NULL ? xopen(o_seg, "wb") : NULL;
+    R.cuts = o_cut != NULL ? xopen(o_cut, "wb") : NULL;
+    R.segfile = o_l3 != NULL ? xopen(o_l3, "wb") : NULL;
+    R.streams = o_l5 != NULL ? xopen(o_l5, "wb") : NULL;
+    R.feats = o_feat == NULL ? NULL : strcmp(o_feat, "-") == 0 ? stdout : xopen(o_feat, "wb");
+#ifdef _WIN32
+    if (R.feats == stdout)
+        _setmode(_fileno(stdout), _O_BINARY); /* as the files are written: byte for byte */
+#endif
     R.wave_path = o_wave;
     if (R.segfile != NULL)
         clarus_lv_segments_header(R.segfile);
@@ -1954,17 +2069,17 @@ int main(int argc, char **argv)
     if (R.feats != NULL)
         feature_header(R.feats);
 
-    clarus_engine_cfg cfg;
+    clarus_core_cfg cfg;
     memset(&cfg, 0, sizeof cfg);
     cfg.language = language;
     cfg.sink = sink;
     cfg.force = forced ? &force : NULL;
     cfg.tap = &tap;
-    clarus_engine *e = NULL;
+    clarus_core *e = NULL;
     int rc;
     if (forced) {
-        if ((rc = clarus_engine_create(&cfg, &e)) != 0)
-            die("clarus_engine_create: %s", clarus_err_name(rc));
+        if ((rc = clarus_core_create(&cfg, &e)) != 0)
+            die("clarus_core_create: %s", clarus_err_name(rc));
         if (nitems > (tag != NULL ? 1u : 0u)) {
             forced_settings(e, language, phonemes);
         } else {
@@ -1974,7 +2089,7 @@ int main(int argc, char **argv)
         }
         for (R.utt = 1; R.utt <= (uint32_t)(nutt > 0 ? nutt : 1); R.utt++) {
             begin_utterance();
-            if ((rc = clarus_engine_commit(e, 0)) != 0)
+            if ((rc = clarus_core_commit(e, 0)) != 0)
                 die("utterance %u: %s", R.utt, clarus_err_name(rc));
         }
         if (next_plan != nplan)
@@ -1983,16 +2098,15 @@ int main(int argc, char **argv)
         R.utt = 1;
         run_items(&e, &cfg, phonemes);
     }
-    clarus_engine_destroy(e);
+    clarus_core_destroy(e);
 
-    fclose(R.frames_body);
     if (o_frm != NULL) {
-        FILE *f = xopen(o_frm, "w");
-        clarus_lv_frames_head(f, R.have_head ? &R.head : NULL);
-        fwrite(R.frames_buf, 1, R.frames_len, f);
+        FILE *f = xopen(o_frm, "wb");
+        frames_write(f);
         fclose(f);
+    } else {
+        frames_write(NULL);
     }
-    free(R.frames_buf);
     free(text);
     if (R.events != NULL) fclose(R.events);
     if (R.holds != NULL) fclose(R.holds);

@@ -61,10 +61,10 @@ static char *write_stretch(const clarus_langdata *L, const clarus_stretch *s, bo
     if (f == NULL)
         return NULL;
     if (header)
-        CHECK_EQ(clarus_lv_segments_header(f), CLARUS_OK);
+        CHECK_EQ(clarus_lv_segments_header(f), CLARUS_E_OK);
     for (uint32_t i = 0; i < s->nseg; i++) {
         uint32_t a = grid(s->seg[i].start), b = grid(s->seg[i].start + s->seg[i].dur);
-        CHECK_EQ(clarus_lv_segments_row(f, L, s, i, frame0 + a, b - a), CLARUS_OK);
+        CHECK_EQ(clarus_lv_segments_row(f, L, s, i, frame0 + a, b - a), CLARUS_E_OK);
     }
     text = slurp(f);
     fclose(f);
@@ -160,7 +160,7 @@ static int read_one(const char *text, const clarus_langdata *L, clarus_arena *a,
     if (*keep == NULL)
         return CLARUS_E_IO;
     int rc = clarus_lv_segments_open(*keep, sf);
-    if (rc != CLARUS_OK)
+    if (rc != CLARUS_E_OK)
         return rc;
     return clarus_lv_segments_next(*sf, L, a, out);
 }
@@ -228,7 +228,7 @@ static clarus_seg take(const char *text, const char *from, const char *to, const
         fprintf(stderr, "take: `%s` for `%s`: %s\n", to, from, sf ? clarus_lv_segments_where(sf) : "");
     CHECK_EQ(rc, 1);
     if (rc == 1) {
-        CHECK_EQ(clarus_stretch_check(&L->inv, s, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&L->inv, s, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
         if (again) {
             char *back = write_stretch(L, s, true, 0);
             if (back == NULL || strcmp(back, two) != 0)
@@ -372,8 +372,8 @@ int main(void)
     clarus_arena *a = NULL;
     int rc = clarus_arena_create(&a, 1 << 16, 1 << 26);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
-    if (rc != CLARUS_OK)
+    CHECK_EQ(rc, CLARUS_E_OK);
+    if (rc != CLARUS_E_OK)
         return clarus_test_end();
 
     clarus_langdata L;
@@ -385,8 +385,8 @@ int main(void)
     clarus_lv_segfile *sf = NULL;
     FILE *f = NULL;
     const char *where = NULL;
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
-    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED, &where), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
+    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED, &where), CLARUS_E_OK);
 
     /* ---- written: the stamp, the count of fields, the rows written out by hand ---- */
     char *text = write_stretch(&L, s, true, 0);
@@ -422,23 +422,23 @@ int main(void)
 
     /* ---- read back with the inventory: the same stretch, and the same text again ---- */
     clarus_arena *a2 = NULL;
-    CHECK_EQ(clarus_arena_create(&a2, 1 << 16, 1 << 26), CLARUS_OK);
+    CHECK_EQ(clarus_arena_create(&a2, 1 << 16, 1 << 26), CLARUS_E_OK);
     rc = read_one(text, &L, a2, &sf, &r, &f);
     if (rc != 1 && sf != NULL)
         fprintf(stderr, "reading our own file: %s\n", clarus_lv_segments_where(sf));
     CHECK_EQ(rc, 1);
     if (rc == 1) {
-        CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
         CHECK_STR(where, "");
         same_plan(s, r);
         CHECK_EQ(r->nphone, 0);
         uint32_t no = 99, fr = 99, nf = 99;
-        CHECK_EQ(clarus_lv_segments_cols(sf, 9, &no, &fr, &nf), CLARUS_OK);
+        CHECK_EQ(clarus_lv_segments_cols(sf, 9, &no, &fr, &nf), CLARUS_E_OK);
         CHECK_EQ(no, 9);
         CHECK_EQ(fr, 218);
         CHECK_EQ(nf, 17);
         CHECK_EQ(clarus_lv_segments_cols(sf, FX_NSEG, &no, &fr, &nf), CLARUS_E_ARG);
-        CHECK_EQ(clarus_lv_segments_cols(sf, 0, NULL, NULL, NULL), CLARUS_OK);
+        CHECK_EQ(clarus_lv_segments_cols(sf, 0, NULL, NULL, NULL), CLARUS_E_OK);
         char *again = write_stretch(&L, r, true, 0);
         CHECK(again != NULL && strcmp(again, text) == 0);
         /* the comparison can fail: one millisecond moved from one segment to the next */
@@ -462,7 +462,7 @@ int main(void)
     rc = read_one(text, NULL, a2, &sf, &r, &f);
     CHECK_EQ(rc, 1);
     if (rc == 1) {
-        CHECK_EQ(clarus_stretch_check(NULL, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(NULL, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
         CHECK_EQ(r->seg[0].sound, 1);                   /* the first name met; the pause is 0 */
         CHECK_EQ(r->seg[4].sound, CLARUS_SOUND_PAUSE);
         CHECK_STR(clarus_lv_segments_name(sf, true, 0), "_");
@@ -501,7 +501,7 @@ int main(void)
                 fprintf(stderr, "reading 47 fields: %s\n", clarus_lv_segments_where(sf));
             CHECK_EQ(rc, 1);
             if (rc == 1) {
-                CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+                CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
                 CHECK_EQ(r->seg[0].tail, 15);
                 CHECK_EQ(r->seg[9].fold, 12);
                 CHECK_EQ(r->seg[9].lead, 30);
@@ -525,7 +525,7 @@ int main(void)
             rc = read_one(lab31, &L, a2, &sf, &r, &f);
             CHECK_EQ(rc, 1);
             if (rc == 1) {
-                CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+                CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
                 CHECK_STR(where, "");
                 CHECK_EQ(r->nvoice, 0);
                 CHECK_EQ(r->nbrk, FX_NBRK);
@@ -602,7 +602,7 @@ int main(void)
                 CHECK_EQ(r->first_seg, 70000);
                 CHECK_EQ(r->nseg, FX_NSEG);
                 uint32_t no = 0, fr = 0;
-                CHECK_EQ(clarus_lv_segments_cols(sf, 14, &no, &fr, NULL), CLARUS_OK);
+                CHECK_EQ(clarus_lv_segments_cols(sf, 14, &no, &fr, NULL), CLARUS_E_OK);
                 CHECK_EQ(no, 70014);
                 CHECK_EQ(fr, 1000285);
                 clarus_stretch *r2 = NULL;
@@ -613,8 +613,8 @@ int main(void)
                     CHECK_EQ(r2->first_seg, 70000 + FX_NSEG);
                     CHECK_EQ(r2->nseg, FX_NSEG);
                     CHECK_EQ(r2->nword, FX_NWORD);
-                    CHECK_EQ(clarus_stretch_check(&inv, r2, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
-                    CHECK_EQ(clarus_lv_segments_cols(sf, 0, &no, NULL, NULL), CLARUS_OK);
+                    CHECK_EQ(clarus_stretch_check(&inv, r2, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
+                    CHECK_EQ(clarus_lv_segments_cols(sf, 0, &no, NULL, NULL), CLARUS_E_OK);
                     CHECK_EQ(no, 70000 + FX_NSEG);
                     char *again = write_stretch(&L, r2, false, 1000374);
                     CHECK(again != NULL && strcmp(again, two) == 0);
@@ -674,7 +674,7 @@ int main(void)
             free(fr);
         }
         clarus_arena_reset(a);
-        CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+        CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
     }
 
     /* ---- French-style liaison plans: a syllable starting in the previous word, and a word with
@@ -682,7 +682,7 @@ int main(void)
     {
         clarus_stretch *fr = NULL;
         clarus_arena_reset(a);
-        CHECK_EQ(fx_build_linked(a, &fr), CLARUS_OK);
+        CHECK_EQ(fx_build_linked(a, &fr), CLARUS_E_OK);
         char *lk = fr ? write_stretch(&L, fr, true, 0) : NULL;
         CHECK(lk != NULL);
         if (lk != NULL) {
@@ -700,7 +700,7 @@ int main(void)
                     fprintf(stderr, "reading the linked shape: %s\n", clarus_lv_segments_where(sf));
                 CHECK_EQ(rc, 1);
                 if (rc == 1) {
-                    CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+                    CHECK_EQ(clarus_stretch_check(&inv, r, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
                     CHECK_STR(where, "");
                     CHECK_EQ(r->nword, FXL_NWORD);
                     CHECK_EQ(r->nsyl, FXL_NSYL);
@@ -727,7 +727,7 @@ int main(void)
             free(lk);
         }
         clarus_arena_reset(a);
-        CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+        CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
     }
 
     /* ---- edge cases: a segment whose entire duration is spent in its lead (e.g. French `R`/`?`,

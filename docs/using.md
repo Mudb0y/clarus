@@ -1,23 +1,28 @@
 # Using the engine
 
-This file explains how to build Clarus, run the `clarus` and `clarus-events` command-line tools, and link a C program against `libeci.so.1`.
+This file explains how to build Clarus, run the `clarus` command-line program, and link a C program against `libclarus.so.1`. The C interface itself is described in [docs/api.md](api.md).
 
 ## Building
 
-Clarus builds with a standard C11 toolchain (`gcc` / `cc`, GNU `make`) or inside the Nix development shell (`flake.nix`). From the top of a checkout:
+Clarus builds with Zig 0.17.1 alone, which compiles the C. From the top of a checkout:
 
 ```sh
-make                                          # build libeci.so.1, clarus, clarus-events, and tools into build/release/
-make WERROR=1 check                           # build and run all test suites and structural checks
-make CONFIG=asan TEST_TIMEOUT=600 WERROR=1 check
-make speechd                                  # build the Speech Dispatcher module (build/release/sd_clarus)
+zig build                                     # build libclarus.so.1, clarus, and tools into zig-out/
+zig build test -Dwerror                       # build and run all test suites and structural checks
+zig build test -Dsanitize=thread -Dwerror     # the same under ThreadSanitizer
+zig build speechd -Dspeechd=/usr              # build the Speech Dispatcher module (below zig-out/libexec/)
+zig build -Deci                               # also build the deprecated ECI library (below)
 ```
 
-Or prefix commands with `nix develop -c` (for example `nix develop -c make WERROR=1 check`).
+`-Doptimize` selects `Debug` (the default), `ReleaseSafe`, `ReleaseFast`, or `ReleaseSmall` (the release build); `-Dsanitize` selects `thread` (ThreadSanitizer) or `undefined` (UndefinedBehaviorSanitizer in full). The build discovers source files, language modules, tests, and data files automatically; run `zig build --help` to list all steps and options (`-Dlangs`, `-Dtarget`, `-Dwerror`, `-Deci`, `-Dspeechd`). `CLARUS_NO_SKIP=1` in the environment makes a test that skips fail.
 
-`CONFIG` selects `release` (default, `-O2`), `debug` (`-O0 -g`), `asan` (AddressSanitizer and UndefinedBehaviorSanitizer), `tsan` (ThreadSanitizer), or `cov` (`--coverage`). Each configuration has its own directory under `build/`. The build discovers source files, language modules, tests, and data files automatically; run `make help` to list all targets and build variables (`LANGS`, `STRICT`, `VARIANT`, `TARGET`, `WERROR`).
+The library is `zig-out/lib/libclarus.so.1` (with a `libclarus.so` symlink for linking). The `clarus` program is `zig-out/bin/clarus` and finds `libclarus.so.1` beside itself or in `../lib` through an `$ORIGIN` rpath.
 
-The library artifacts are `build/<config>/libeci.so.1` (with `libeci.so` and `eci.so` symlinks) and `build/<config>/libclarus.a`. The CLI binaries `clarus` and `clarus-events` live in `build/<config>/` and locate `libeci.so.1` next to themselves via `$ORIGIN` rpath.
+### macOS
+
+A native `zig build` installs `zig-out/lib/libclarus.1.dylib` with its unversioned link. Keep `bin` and `lib` together when moving the installation. Use `zig build test -Deci` to include the legacy interface.
+
+The normal 64-bit macOS executable reserves the first 4 GiB of its address space as `__PAGEZERO`. The legacy ECI callback takes a 32-bit integer, so it cannot carry a pointer to a phoneme record, named mark or audio mark there. The ECI library omits `eciPhonemeIndexReply`, `eciStringIndexReply` and `eciAudioIndexReply` in this case. Audio samples and numeric index marks work normally. The public Clarus API uses native pointers for these events.
 
 ## The clarus command
 
@@ -25,85 +30,61 @@ The library artifacts are `build/<config>/libeci.so.1` (with `libeci.so` and `ec
 clarus [options] [text ...]
 ```
 
-Text is taken from positional arguments, otherwise from `-f FILE`, otherwise from standard input. Options may stand anywhere among the words, and `--` ends option parsing. The output is written as a standard 16-bit mono PCM WAV file to `-o FILE`, or to standard output when standard output is not a terminal.
+Text is taken from positional arguments, otherwise from `-f FILE`, otherwise from standard input. It is UTF-8 in every language. Options may stand anywhere among the words, and `--` ends option parsing. The output is written as a standard 16-bit mono PCM WAV file to `-o FILE`, or to standard output when standard output is not a terminal.
 
 | Option | Meaning |
 |---|---|
 | `-o FILE` | Write the WAV file to `FILE` (`-` for standard output) |
 | `-f FILE` | Read input text from `FILE` (`-` for standard input) |
-| `-v N` | Select preset voice, `1` to `8` |
-| `-s N` | Speed (`0..250`, or words per minute with `-r`) |
-| `-p N` | Pitch baseline (`0..100`, or Hz with `-r`) |
-| `-P N` | Pitch fluctuation (`0..100`) |
-| `-V N` | Volume (`0..100`, or `1..65535` with `-r`) |
-| `-R N` | Sample rate: code `0` to `6`, or rate in Hz |
+| `-L TAG` | Language, a BCP 47 tag such as `en-US`, `en-GB` or `pt-BR`; `-L list` lists the available languages |
+| `-v VOICE` | Voice: a preset `1` to `8`, or a voice's id or name (`-l` lists them) |
+| `-s N` | Rate, `0..250` |
+| `-p N` | Pitch, `0..100` |
+| `-P N` | Pitch range, `0..100` (`0` is a monotone) |
+| `-V N` | Volume, `0..100` |
+| `-R HZ` | Sample rate in hertz: `8000`, or `11025` to `48000` (default `11025`) |
+| `-W` | Wideband: add the high band at sample rates above `11025` |
+| `-C N` | Consonant clarity: `0` normal (default), `1` crisp consonants (no `?N` glottalization, cross-word flapping, or weak `/h/`-drop), `2` full clarity (also disables word-internal flapping for fast speech) |
 | `-A` | Obey backquote annotations in the text |
-| `-r` | Interpret speed, pitch, and volume in real-world units |
-| `-L ID` | Language by tag (e.g. `enus`, `engb`) or dialect ID; `-L list` lists available languages |
-| `-l` | Print the 8 preset voices of the selected language |
-| `-h` | Print usage help |
+| `-S` | The text is an SSML 1.1 document |
+| `-e FILE` | Also write the events (marks, phonemes, sounds, the end), one a line |
+| `-t` | Print the phonetic transcription instead of speaking |
+| `-l` | Print the voices of the selected language |
+| `-h`, `--help` | Print usage help |
+| `--version` | Print the library's version |
 
-Sample-rate codes `0` through `6` correspond to `8000`, `11025`, `22050`, `16000`, `32000`, `44100`, and `48000` Hz; an explicit rate of `8000` or `11025`..`48000` Hz is also accepted. Native synthesis runs at `8000` or `11025` Hz, and higher output rates are produced by narrowband rate conversion (`src/resample/`). Note that `eciWideband` (parameter `32`) is currently unimplemented and returns `CLARUS_E_NOSYS` at raised rates.
+Native synthesis runs at `8000` or `11025` Hz. Higher output rates are produced by rate conversion (`src/resample/`); with `-W` a 22,050 Hz companion synthesiser also makes the band the 11,025 Hz synthesiser does not, up to 10 kHz.
+
+Each line `-e` writes is tab-separated: the sample offset, the kind, then its fields. A `mark` carries its name (or its number), a `phoneme` its symbol and the eight mouth-shape values, a `sound` its name, and the `end` the sample rate.
 
 Examples:
 
 ```sh
-build/release/clarus -o cat.wav 'The cat sat on the mat.'
-echo 'Dr. Smith paid $5.50 on Jan. 3.' | build/release/clarus -v 2 -s 60 -o smith.wav
-build/release/clarus -L engb -R 44100 -o brit.wav 'Good morning.'
-build/release/clarus -A -o word.wav '`[.1hE.0lo] there.'
+zig-out/bin/clarus -o cat.wav 'The cat sat on the mat.'
+echo 'Dr. Smith paid $5.50 on Jan. 3.' | zig-out/bin/clarus -v 2 -s 60 -o smith.wav
+zig-out/bin/clarus -L en-GB -R 44100 -W -o brit.wav 'Good morning.'
+zig-out/bin/clarus -A -o word.wav '`[.1hE.0lo] there.'
+zig-out/bin/clarus -S -e marks.txt -o ssml.wav '<speak>Hello <mark name="m1"/>world.</speak>'
+zig-out/bin/clarus -t 'Read the record.'
 ```
-
-A second CLI utility, `clarus-events`, prints callback events (phoneme mouth records, index marks, string/audio marks, optional `-G` phoneme reports, and optional `--waveform` buffer counts) one per line, and can replay session scripts (`--session FILE`). Run `build/release/clarus-events -h` for its options.
-
-Both `clarus` and `clarus-events` accept UTF-8 input on the command line and convert well-formed UTF-8 to Windows-1252 on the caller side for languages that read single-byte Western European encodings (`enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `fifi`, `ptbr`); Polish (`plpl`) reads UTF-8 directly, and CJK languages (`jajp`, `kokr`, `zhcn`, `zhtw`) pass caller bytes directly to their language module.
 
 ## The library
 
-`libeci.so.1` exports the 72 symbols of the ECI interface (`src/eci/exports.txt`), declared in [include/eci.h](../include/eci.h). Link callers with `-leci` and provide `-L` plus an rpath or `LD_LIBRARY_PATH`.
+`libclarus.so.1` exports the 39 functions of [include/clarus.h](../include/clarus.h) (`src/api/exports.txt`), with versioned symbols (`CLARUS_1`). Link callers with `-lclarus` and provide `-L` plus an rpath or `LD_LIBRARY_PATH`.
 
-A minimal program, [docs/examples/hello.c](examples/hello.c), speaks a sentence and writes raw 16-bit signed PCM samples to standard output:
-
-```c
-/* hello.c: speak a sentence through the ECI library and write raw samples. */
-#include <stdio.h>
-#include "eci.h"
-
-static ECICallbackReturn on_message(ECIHand engine, ECIMessage message, long param, void *data)
-{
-    (void)engine;
-    if (message == eciWaveformBuffer && param > 0) {
-        /* the buffer given to eciSetOutputBuffer holds `param` 16-bit samples */
-        fwrite(((short **)data)[0], sizeof(short), (size_t)param, stdout);
-    }
-    return eciDataProcessed;
-}
-
-int main(void)
-{
-    static short buffer[2048];
-    short *bufp = buffer;
-    ECIHand h = eciNew();
-    if (h == NULL_ECI_HAND) { fputs("the engine cannot be created\n", stderr); return 1; }
-    eciRegisterCallback(h, on_message, &bufp);
-    eciSetOutputBuffer(h, 2048, buffer);
-    eciAddText(h, "The cat sat on the mat.");
-    eciSynthesize(h);
-    eciSynchronize(h);
-    eciDelete(h);
-    return 0;
-}
-```
-
-Build and run it from the top of the checkout after `make`:
+A minimal program, [docs/examples/hello.c](examples/hello.c), speaks an SSML sentence with a mark, reports the mark on standard error, and writes raw 16-bit signed PCM samples to standard output. Build and run it from the top of the checkout after `zig build`:
 
 ```sh
-gcc -Iinclude docs/examples/hello.c -o hello -Lbuild/release -leci -Wl,-rpath,$PWD/build/release
+cc -Iinclude docs/examples/hello.c -o hello -Lzig-out/lib -lclarus -Wl,-rpath,"$PWD/zig-out/lib"
 ./hello | play -t raw -r 11025 -e signed -b 16 -c 1 -
 ```
 
-The default sample rate is `11025` Hz. The standard call sequence is `eciNew` (or `eciNewEx`), `eciRegisterCallback`, `eciSetOutputBuffer`, `eciAddText` / `eciInsertIndex`, `eciSynthesize`, `eciSynchronize`, and `eciDelete`. The callback receives `eciWaveformBuffer` whenever samples are ready, as well as `eciIndexReply`, `eciPhonemeIndexReply`, `eciStringIndexReply`, and `eciAudioIndexReply` events as enabled.
+The usual sequence is `clarus_engine_new` (with a language tag, or `NULL` for the default), `clarus_engine_set_handler`, any `clarus_engine_set_param` / `clarus_engine_set_voice`, then `clarus_engine_speak` for a whole text, or `clarus_engine_push_text` / `clarus_engine_push_mark` and `clarus_engine_finish` for a stream, and finally `clarus_engine_free`. Synthesis runs on the calling thread; the handler receives `CLARUS_EVENT_AUDIO` as samples are ready, and marks, phonemes, sounds and the end as they are reached. See [docs/api.md](api.md) for the whole interface and a table for moving from ECI.
 
 ## Annotations
 
-Text may carry backquote annotations that control pronunciation (`` `[.1hE.0lo] ``), pauses (`` `p300 ``), and changes of voice, pitch, speed, volume, or language. They are honoured when `eciInputType` is set to `1` (or with `-A` on `clarus` / `clarus-events`). See [include/eci.h](../include/eci.h) for ECI parameter constants, [docs/NOTATION.md](NOTATION.md) for pronunciation bracket syntax, and [docs/DESIGN.md](DESIGN.md) (`src/text/annot` and `src/units`) for internal handling.
+Text may carry backquote annotations that control pronunciation (`` `[.1hE.0lo] ``), pauses (`` `p300 ``), and changes of voice, pitch, speed, volume, or language. They are honoured when the text is given with `CLARUS_INPUT_ANNOTATIONS` (or with `-A` on `clarus`). See [docs/NOTATION.md](NOTATION.md) for pronunciation bracket syntax, and [docs/DESIGN.md](DESIGN.md) (`src/text/annot` and `src/units`) for internal handling.
+
+## The ECI library (deprecated)
+
+`zig build -Deci` also builds `libeci.so.1` (with a `libeci.so` symlink), which exports the 72 symbols of the ECI interface (`src/eci/exports.txt`) declared in [include/eci.h](../include/eci.h), and `clarus-events`, a program that prints ECI callback events and replays session scripts (`clarus-events -h`). It exists so that programs written against ECI keep working while they move to `libclarus`. It is off by default, gets no new features, and will be removed in a future release. Link it with `-leci`; it reads Windows-1252 (Western European languages), UTF-8 (Polish) or the native code set (Chinese, Japanese, Korean), as ECI callers expect.

@@ -23,7 +23,8 @@
 /*
  * Lends one slot of CLARUS_LOW32_SLOT zero-filled bytes whose address, converted to uintptr_t, is
  * below 2^32. Returns NULL if the platform will not give the process memory there; the caller then
- * does not send the three message kinds and everything else works.
+ * does not send the three message kinds and everything else works. On a 64-bit Apple process that
+ * is always so (__PAGEZERO covers the first 4 GiB), and the answer comes at once.
  *
  * The first call maps the pool's first page (address hints checked on return on ELF targets,
  * explicit addresses on Windows; on a 32-bit build, plain malloc). Slots are recycled, so making

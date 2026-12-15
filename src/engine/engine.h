@@ -1,10 +1,10 @@
 /*
  * engine/engine.h -- the engine core: the only door between the ECI layer and everything below.
  *
- * An clarus_engine is the whole engine for one instance: input filtering, the languages in use,
+ * An clarus_core is the whole engine for one instance: input filtering, the languages in use,
  * the shared stages, tracks, frame generator, mark scheduler, synthesiser and rate conversion. It
  * is SYNCHRONOUS and SINGLE-THREADED: it has no thread, takes no lock and reads no clock. It does
- * its work inside clarus_engine_put_ctl, clarus_engine_put_text and clarus_engine_commit and hands every
+ * its work inside clarus_core_put_ctl, clarus_core_put_text and clarus_core_commit and hands every
  * result to a sink before it returns. Its output is a deterministic function of the sequence of
  * calls made on it and of nothing else, letting tests and tools drive individual stages directly.
  *
@@ -12,12 +12,12 @@
  * published interface says about threads, refusals, modes, the callback protocol, units and
  * getters lives above this header, and nothing below it knows what an ECIHand is.
  *
- * Threading contract: every function here except clarus_engine_cancel is called by ONE THREAD AT A
+ * Threading contract: every function here except clarus_core_cancel is called by ONE THREAD AT A
  * TIME. Which thread is the caller's affair, and it need not always be the same one: the ECI
  * layer makes an engine on the thread that called eciNew, lets the instance's worker make every
  * call while the worker exists, and takes the engine back (to renew or destroy it) only when the
  * worker has acknowledged that it is idle or has been joined. That hand-over, with a memory
- * barrier in it, is the whole of the rule. clarus_engine_cancel may be called from any thread at any
+ * barrier in it, is the whole of the rule. clarus_core_cancel may be called from any thread at any
  * moment.
  *
  * ORDER OF WORK. Stage execution order is fixed because track state, mark positions, and
@@ -29,7 +29,7 @@
  *           every word the voice state in force for it; void a head-size break whose setting
  *           repeats the head size in force
  *       give every word its carry (model/feat.h clarus_feat_carry) from the engine's carried value
- *       if the output is the phoneme report (clarus_engine_begin): write its report, hand over the
+ *       if the output is the phoneme report (clarus_core_begin): write its report, hand over the
  *           marks it holds, in order, and go on to the next unit; nothing below runs
  *       for word k in order:
  *           realise words k, k+1, k+2 if not yet realised            (model/realise.h); with the
@@ -86,14 +86,14 @@
  *
  * CLARUS_E_NOSYS / CLARUS_E_DATA readiness check at engine creation:
  *
- *   clarus_engine_create probes every module on the path -- clarus_input_ready, language open,
+ *   clarus_core_create probes every module on the path -- clarus_input_ready, language open,
  *   clarus_vstate_ready, clarus_feat_ready, clarus_realise_ready, clarus_dur_ready, clarus_pitch_ready,
  *   clarus_targets_ready, clarus_voice_ready, plus track/framegen/marks/synth creation -- and fails on
  *   the first non-zero status (CLARUS_E_NOSYS or CLARUS_E_DATA).
  *
  * Exception for stubbed text analysis: if a language built on text/front.h returns CLARUS_E_NOSYS
- * solely from its `ready` hook while all other stages are ready, clarus_engine_create and
- * clarus_engine_probe still succeed via clarus_front_open_any in pronunciation-annotation-only mode:
+ * solely from its `ready` hook while all other stages are ready, clarus_core_create and
+ * clarus_core_probe still succeed via clarus_front_open_any in pronunciation-annotation-only mode:
  * units whose every word has inline pronunciation annotations (`[...]) speak normally, while units
  * needing lexical analysis are abandoned like any failed unit.
  *
@@ -103,7 +103,7 @@
  * THE SYNTHESISER DRIVER. Engine translation of clarus_framegen events to synthesiser calls
  * (docs/DESIGN.md):
  *
- *   new engine, clarus_engine_renew,        create: a new synthesiser, nothing carried
+ *   new engine, clarus_core_renew,        create: a new synthesiser, nothing carried
  *     a change of language
  *   CLARUS_FG_OPEN                          configure, if not yet configured or any of the nine
  *                                        settings changed or wideband state toggled; then open
@@ -135,16 +135,16 @@
  *
  * PERSISTENT ENGINE STATE across stretches and utterances (verified by unit tests):
  *
- *   synthesiser noise state         until next configure; reset by clarus_engine_renew and
- *                                   language change; preserved by clarus_engine_forget
+ *   synthesiser noise state         until next configure; reset by clarus_core_renew and
+ *                                   language change; preserved by clarus_core_forget
  *   carry (model/feat.h)            overwritten by every stretch that speaks a word; reset to
- *                                   CLARUS_CARRY_BEFORE on clarus_engine_forget (stop),
- *                                   clarus_engine_renew, or a spoken stretch in a different
+ *                                   CLARUS_CARRY_BEFORE on clarus_core_forget (stop),
+ *                                   clarus_core_renew, or a spoken stretch in a different
  *                                   language; preserved across empty utterances, marks, or
  *                                   settings-only changes
- *   voice state                     until changed by settings; reset by clarus_engine_renew
+ *   voice state                     until changed by settings; reset by clarus_core_renew
  *   reading settings                same
- *   dictionary sets in force        replaced via clarus_engine_set_dict; survive forget and renew
+ *   dictionary sets in force        replaced via clarus_core_set_dict; survive forget and renew
  *
  * ENCODINGS. Text arrives and mark/phoneme/report strings leave in the language's ECI encoding:
  * the engine converts at this boundary in both directions (text/input.h clarus_recode_in and
@@ -159,12 +159,12 @@
 #include "base/base.h"
 #include "utt/ctl.h"
 
-typedef struct clarus_engine clarus_engine;
+typedef struct clarus_core clarus_core;
 struct clarus_dictset;     /* text/dict.h */
 
 /* ---- output: events to a sink ---------------------------------------------------------------- */
 
-typedef enum clarus_ev_kind {
+typedef enum clarus_core_ev_kind {
     CLARUS_EV_SAMPLES = 0, /* pcm[0..n): signed 16-bit samples at the output rate. The engine chooses
                            the chunking (about a frame at a time); it never depends on, and the
                            concatenated samples never vary with, anything the sink does.           */
@@ -176,50 +176,50 @@ typedef enum clarus_ev_kind {
     CLARUS_EV_CUT,         /* silent mark boundary: flush caller's partial buffer                   */
     CLARUS_EV_REPORT,      /* data[0..n): the next bytes of the phoneme report, in the caller's
                            encoding (CLARUS_OUT_PHONEMES only). A unit's bytes are emitted when the
-                           unit is taken up, from clarus_engine_put_text or clarus_engine_commit         */
-    CLARUS_EV_DONE         /* everything one clarus_engine_commit committed has been emitted: the end of
+                           unit is taken up, from clarus_core_put_text or clarus_core_commit         */
+    CLARUS_EV_DONE         /* everything one clarus_core_commit committed has been emitted: the end of
                            the utterance. The stream is cut here.                                  */
-} clarus_ev_kind;
+} clarus_core_ev_kind;
 
-typedef struct clarus_event {
-    clarus_ev_kind    kind;
+typedef struct clarus_core_event {
+    clarus_core_ev_kind    kind;
     const int16_t *pcm;         /* CLARUS_EV_SAMPLES; valid during the call                           */
     const uint8_t *data;        /* record, name or report bytes; valid during the call             */
     size_t         n;           /* samples or bytes                                                */
     int32_t        value;       /* CLARUS_EV_INDEX                                                    */
-} clarus_event;
+} clarus_core_event;
 
 /*
  * The sink receives every event in order, on the thread that called the engine. A mark event
  * arrives after exactly the samples that precede it: the sink that counts the samples it has been
  * given knows the mark's offset in the stream. The sink may block; that is how a slow caller paces
- * the engine. A non-zero return abandons everything in hand, exactly as clarus_engine_cancel does.
+ * the engine. A non-zero return abandons everything in hand, exactly as clarus_core_cancel does.
  */
-typedef int (*clarus_sink)(void *ctx, const clarus_event *ev);
+typedef int (*clarus_core_sink)(void *ctx, const clarus_core_event *ev);
 
 /* ---- making and ending ----------------------------------------------------------------------- */
 
 struct clarus_tap;         /* engine/trace.h; tools and tests only */
 struct clarus_force;
 
-typedef struct clarus_engine_cfg {
+typedef struct clarus_core_cfg {
     uint32_t language;                  /* a language of the build (code-set byte allowed where the
                                            language takes one)                                     */
-    clarus_sink sink;
+    clarus_core_sink sink;
     void    *sink_ctx;
     /* tools and tests only; all NULL in the library */
     const void             *pack_override;      /* use these bytes as the language's pack ...      */
     size_t                  pack_override_size; /* ... (a pack compiled outside the image)         */
     const struct clarus_tap   *tap;                /* observe each level as it comes into being       */
     const struct clarus_force *force;              /* replace a stage's output with rows from a file  */
-} clarus_engine_cfg;
+} clarus_core_cfg;
 
 /*
  * Can an engine be made for `language`: the readiness rule above, asked without making anything.
  * 0, CLARUS_E_ARG (no such language in the build), CLARUS_E_NOSYS, CLARUS_E_DATA. The ECI layer uses it
  * where it must know before it has an instance.
  */
-int  clarus_engine_probe(uint32_t language);
+int  clarus_core_probe(uint32_t language);
 
 /*
  * Makes an engine in the state of a new instance: no input, nothing carried, the language's fresh
@@ -232,20 +232,20 @@ int  clarus_engine_probe(uint32_t language);
  * malformed, or lacks what a stage that is not forced needs; a well-formed empty pack is not
  * malformed, it is only empty). On failure *out is NULL and nothing is left behind.
  */
-int  clarus_engine_create(const clarus_engine_cfg *cfg, clarus_engine **out);
+int  clarus_core_create(const clarus_core_cfg *cfg, clarus_core **out);
 
 /* Frees everything, queued input included, and releases the dictionary sets in force. NULL
    allowed. Not while another call is in progress on another thread: cancel first and let that
    call return. */
-void clarus_engine_destroy(clarus_engine *e);
+void clarus_core_destroy(clarus_core *e);
 
 /* ---- input ------------------------------------------------------------------------------------ */
 
 /*
  * What the input from here to the next commit is to become. An engine is made in CLARUS_OUT_SPEECH
- * and returns to it after every clarus_engine_commit; a caller requesting a phoneme report must
- * call clarus_engine_begin before the first item of that utterance, since complete units are spoken
- * as they arrive inside clarus_engine_put_text.
+ * and returns to it after every clarus_core_commit; a caller requesting a phoneme report must
+ * call clarus_core_begin before the first item of that utterance, since complete units are spoken
+ * as they arrive inside clarus_core_put_text.
  *
  * In CLARUS_OUT_PHONEMES every unit, as it is taken up, has its report emitted (CLARUS_EV_REPORT) and
  * the marks it holds reported in order, and nothing else is done with it: no segment is
@@ -259,21 +259,21 @@ typedef enum clarus_out_kind {
     CLARUS_OUT_PHONEMES            /* the phoneme report and the marks                                */
 } clarus_out_kind;
 
-int  clarus_engine_begin(clarus_engine *e, clarus_out_kind kind);
+int  clarus_core_begin(clarus_core *e, clarus_out_kind kind);
 
 /*
  * A setting or a mark at this point of the input (utt/ctl.h). The payload is copied. The item
  * joins the stream; it takes effect where it stands. It may cause complete units ahead of it to be
- * taken up, as clarus_engine_put_text does.
+ * taken up, as clarus_core_put_text does.
  *
  * A change of language (CLARUS_C_LANGUAGE), by this call or lexed out of the text, to an unknown
  * or unready language leaves the current language unchanged and speaks nothing for it. Via this
  * call it returns CLARUS_E_ARG; in text it is ignored and subsequent text uses the active language.
- * The ECI layer checks clarus_engine_probe before mirroring parameter 9 so getters stay aligned.
+ * The ECI layer checks clarus_core_probe before mirroring parameter 9 so getters stay aligned.
  * 0, CLARUS_E_ARG (an unknown kind, such a language, a value outside the setting's range),
  * CLARUS_E_NOMEM, CLARUS_E_CANCELLED.
  */
-int  clarus_engine_put_ctl(clarus_engine *e, const clarus_ctl *c);
+int  clarus_core_put_ctl(clarus_core *e, const clarus_ctl *c);
 
 /*
  * The dictionary set in force for a language. `set` is retained for its language
@@ -283,7 +283,7 @@ int  clarus_engine_put_ctl(clarus_engine *e, const clarus_ctl *c);
  * lifetime.
  * 0 or CLARUS_E_ARG (no such language).
  */
-int  clarus_engine_set_dict(clarus_engine *e, uint32_t language, struct clarus_dictset *set);
+int  clarus_core_set_dict(clarus_core *e, uint32_t language, struct clarus_dictset *set);
 
 /*
  * Feed text bytes in the language's ECI encoding (as passed to eciAddText or emitted by SSML).
@@ -294,16 +294,16 @@ int  clarus_engine_set_dict(clarus_engine *e, uint32_t language, struct clarus_d
  *
  * 0 (also when nothing was spoken because there was nothing to speak), CLARUS_E_NOMEM,
  * CLARUS_E_CANCELLED (a cancel was requested or the sink asked to stop: everything in hand was
- * dropped; call clarus_engine_forget before more input).
+ * dropped; call clarus_core_forget before more input).
  * A unit that a language or a stage fails on (CLARUS_E_LIMIT, CLARUS_E_INTERNAL, CLARUS_E_DATA, and
  * CLARUS_E_NOSYS from model/voice.h for a voice it cannot compute yet) is abandoned and the engine
  * goes on with the next; that is not an error of this call, but it is remembered for
- * clarus_engine_commit, which tells the caller if the utterance came to nothing for it. An
+ * clarus_core_commit, which tells the caller if the utterance came to nothing for it. An
  * abandoned unit leaves the carry as the last stretch spoken to its end left it.
  */
-int  clarus_engine_put_text(clarus_engine *e, const uint8_t *bytes, size_t n, unsigned flags);
+int  clarus_core_put_text(clarus_core *e, const uint8_t *bytes, size_t n, unsigned flags);
 
-/* Flags of clarus_engine_commit. */
+/* Flags of clarus_core_commit. */
 enum {
     CLARUS_CM_MORE = 1u << 0       /* reserved flag indicating queued follow-on utterance input     */
 };
@@ -313,18 +313,18 @@ enum {
    (or completed a report in CLARUS_OUT_PHONEMES), returns the first abandoned unit's error rather
    than 0 after CLARUS_EV_DONE. Empty input or utterances where at least one unit succeeded return 0.
    Forced runs return any stage error directly. */
-int  clarus_engine_commit(clarus_engine *e, unsigned flags);
+int  clarus_core_commit(clarus_core *e, unsigned flags);
 
 /* True if the engine holds input it has not spoken (text whose end is not confirmed, or control
    items after it). */
-bool clarus_engine_holding(const clarus_engine *e);
+bool clarus_core_holding(const clarus_core *e);
 
 /* ---- stopping and starting afresh ------------------------------------------------------------- */
 
 /* Asks the call in progress, if any, to stop. Sets an atomic flag that the engine reads before
    every frame and once per word of text analysis; the call then returns CLARUS_E_CANCELLED within one
    frame of synthesis or one word of analysis. Safe from any thread, at any time; returns at once. */
-void clarus_engine_cancel(clarus_engine *e);
+void clarus_core_cancel(clarus_core *e);
 
 /*
  * After a cancel, or at any idle moment: this is what a stop does. Drops all pending input, the
@@ -334,22 +334,22 @@ void clarus_engine_cancel(clarus_engine *e);
  * synthesiser's own state, the voice state as annotations left it, the reading settings and the
  * dictionaries in force stay. The engine is then idle and usable.
  */
-void clarus_engine_forget(clarus_engine *e);
+void clarus_core_forget(clarus_core *e);
 
 /*
- * Makes the engine what clarus_engine_create would have made for `language`: every piece of carried
+ * Makes the engine what clarus_core_create would have made for `language`: every piece of carried
  * state is cleared, the carry included, the synthesiser is discarded and created afresh, the voice
  * and the reading settings return to the engine's defaults, so that the next utterance starts
  * identically to a fresh instance (eciReset). Dictionaries in force stay in force.
  * 0, CLARUS_E_ARG, CLARUS_E_NOSYS, CLARUS_E_DATA, CLARUS_E_NOMEM (the engine is unchanged on failure).
  */
-int  clarus_engine_renew(clarus_engine *e, uint32_t language);
+int  clarus_core_renew(clarus_core *e, uint32_t language);
 
 /* The language the engine will read the next text in (a language word, code-set byte included). */
-uint32_t clarus_engine_language(const clarus_engine *e);
+uint32_t clarus_core_language(const clarus_core *e);
 
 /* The carry as it stands (model/feat.h, clarus_carry): what the last syllable spoken left. For the
    unit tests of the table above and for the developer tools; the ECI layer has no use for it. */
-int  clarus_engine_carry(const clarus_engine *e);
+int  clarus_core_carry(const clarus_core *e);
 
 #endif /* CLARUS_ENGINE_H */

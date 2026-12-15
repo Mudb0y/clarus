@@ -268,8 +268,8 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             uint8_t *dtmp = dc_grow(NULL, filt_len);
 
             check = dc_grow(NULL, fc->raw_size);
-            if (clarus_lzma_decode_ex(comp, comp_len, dtmp, filt_len, lc, pb) != CLARUS_OK ||
-                clarus_pk_unfilter(dtmp, filt_len, check, fc->raw_size) != CLARUS_OK ||
+            if (clarus_lzma_decode_ex(comp, comp_len, dtmp, filt_len, lc, pb) != CLARUS_E_OK ||
+                clarus_pk_unfilter(dtmp, filt_len, check, fc->raw_size) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
                 fprintf(stderr, "clarus-datac: internal error: filter+LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
                 free(dtmp);
@@ -284,7 +284,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             free(filt);
         } else {
             check = dc_grow(NULL, fc->raw_size);
-            if (clarus_lzma_decode_ex(comp, comp_len, check, fc->raw_size, lc, pb) != CLARUS_OK ||
+            if (clarus_lzma_decode_ex(comp, comp_len, check, fc->raw_size, lc, pb) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
                 fprintf(stderr, "clarus-datac: internal error: LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
                 free(comp);
@@ -390,7 +390,7 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec)
         memcpy(packs[i].stub, &h, sizeof h);
     }
 
-    fp = fopen(out_path, "w");
+    fp = fopen(out_path, "wb");
     if (fp == NULL) {
         fprintf(stderr, "clarus-datac: %s: cannot be written\n", out_path);
         rc = -1;
