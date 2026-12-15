@@ -1,0 +1,472 @@
+/*
+ * tools/datac/dc_bundle.c -- bundles compiled language packs into one C source file with
+ * per-family deduplicated, LZMA1-compressed section chunks (pack/pack.h, CLARUS_PACK_FORMAT_POOL).
+ *
+ * Languages are grouped by their 2-letter family prefix (en, zh, fr, es, ja, ...) so sibling
+ * dialects share both exact-duplicate sections and a single solid LZMA1 dictionary window, while
+ * opening one language at runtime only decompresses its own family once. Every compressed chunk
+ * is roundtrip-verified through the engine's own clarus_lzma_decode before emission.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "datac_int.h"
+#include "pack/filter.h"
+#include "pack/lzma.h"
+
+typedef struct pool_ent {
+    uint32_t offset;
+    uint32_t size;
+    uint32_t hash;
+    char     sha[65];
+} pool_ent;
+
+typedef struct loaded_pack {
+    char       *tag;
+    char        fam[3];
+    uint32_t    fam_id;
+    clarus_pack p;
+    uint8_t    *raw;
+    uint8_t    *stub;
+    size_t      stub_size;
+} loaded_pack;
+
+typedef struct sec_ref {
+    uint32_t    lang_idx;
+    uint32_t    sec_idx;
+    const char *name;
+} sec_ref;
+
+typedef struct fam_chunk {
+    char     fam[3];
+    uint8_t *raw;
+    size_t   raw_size;
+    size_t   filt_size; /* 0 if unfiltered */
+    uint8_t *comp;
+    size_t   comp_size; /* 0 if stored uncompressed */
+    uint8_t  lzma_prop; /* packed (pb << 4) | lc */
+} fam_chunk;
+
+static bool tag_ok(const char *s, size_t n)
+{
+    if (n == 0)
+        return false;
+    if (!clarus_is_alpha((unsigned char)s[0]) && s[0] != '_')
+        return false;
+    for (size_t i = 0; i < n; i++)
+        if (!clarus_is_alpha((unsigned char)s[i]) && !clarus_is_digit((unsigned char)s[i]) && s[i] != '_')
+            return false;
+    return true;
+}
+
+static size_t align8(size_t n)
+{
+    return (n + 7u) & ~(size_t)7u;
+}
+
+static uint64_t rd_le64(const uint8_t *p)
+{
+    uint64_t v = 0;
+
+    for (unsigned i = 0; i < 8; i++)
+        v |= (uint64_t)p[i] << (i * 8u);
+    return v;
+}
+
+static int write_u64_array(FILE *fp, const char *name, const uint8_t *data, size_t size)
+{
+    size_t nwords = (size + 7u) / 8u;
+    uint8_t tail[8];
+
+    fprintf(fp, "static const uint64_t %s[%zu] = {\n", name, nwords);
+    for (size_t i = 0; i < nwords; i++) {
+        uint64_t w;
+
+        if ((i + 1u) * 8u <= size) {
+            w = rd_le64(data + i * 8u);
+        } else {
+            memset(tail, 0, sizeof tail);
+            memcpy(tail, data + i * 8u, size - i * 8u);
+            w = rd_le64(tail);
+        }
+        if ((i & 3u) == 0)
+            fputs("    ", fp);
+        fprintf(fp, "0x%016llxULL,", (unsigned long long)w);
+        fputc(((i & 3u) == 3u || i + 1u == nwords) ? '\n' : ' ', fp);
+    }
+    fputs("};\n\n", fp);
+    return ferror(fp) ? -1 : 0;
+}
+
+/* Sort sections within a family by section name first so sibling dialects sit adjacent in LZMA1. */
+static int cmp_sec_ref(const void *pa, const void *pb)
+{
+    const sec_ref *a = pa, *b = pb;
+    int c = strcmp(a->name, b->name);
+
+    if (c != 0)
+        return c;
+    return a->lang_idx < b->lang_idx ? -1 : a->lang_idx > b->lang_idx ? 1 : 0;
+}
+
+static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs, int npacks)
+{
+    sec_ref *refs = NULL;
+    size_t nref = 0, cap_ref = 0;
+    uint8_t *pool = NULL;
+    size_t pool_len = 0, pool_cap = 0;
+    pool_ent *ents = NULL;
+    uint32_t nent = 0, cap_ent = 0;
+    uint32_t *htab = NULL;
+    uint32_t hcap = 0;
+    int rc = 0;
+
+    for (int i = 0; i < npacks; i++) {
+        if (packs[i].fam_id != fam_id)
+            continue;
+        for (uint32_t s = 0; s < packs[i].p.nsection; s++) {
+            const clarus_pk_dirent *d = clarus_pack_at(&packs[i].p, s);
+
+            if (nref == cap_ref) {
+                cap_ref = cap_ref > 0 ? cap_ref * 2u : 64u;
+                refs = dc_grow(refs, cap_ref * sizeof *refs);
+            }
+            refs[nref].lang_idx = (uint32_t)i;
+            refs[nref].sec_idx = s;
+            refs[nref].name = d->name;
+            nref++;
+        }
+    }
+    if (nref > 1)
+        qsort(refs, nref, sizeof *refs, cmp_sec_ref);
+
+    for (size_t r = 0; r < nref; r++) {
+        loaded_pack *lp = &packs[refs[r].lang_idx];
+        uint32_t s = refs[r].sec_idx;
+        const clarus_pk_dirent *src = clarus_pack_at(&lp->p, s);
+        const uint8_t *sdata = clarus_pack_data(&lp->p, src);
+        clarus_pk_dirent dst = *src;
+        uint32_t fnv = clarus_pack_hash(sdata, src->size, CLARUS_FNV_SEED ^ src->size);
+        char sha[65];
+        uint32_t slot, found_off = UINT32_MAX;
+
+        dc_sha256(sdata, src->size, sha);
+        if (hcap > 0) {
+            for (slot = fnv & (hcap - 1u); htab[slot] != 0; slot = (slot + 1u) & (hcap - 1u)) {
+                const pool_ent *e = &ents[htab[slot] - 1u];
+
+                if (e->size == src->size && e->hash == fnv && memcmp(e->sha, sha, 64) == 0 &&
+                    (src->size == 0 || memcmp(pool + e->offset, sdata, src->size) == 0)) {
+                    found_off = e->offset;
+                    break;
+                }
+            }
+        }
+        if (found_off == UINT32_MAX) {
+            size_t padded = align8(src->size);
+            uint32_t off;
+
+            if (pool_len + padded > 0x7FFFFFFFu) {
+                fprintf(stderr, "clarus-datac: family chunk '%s' exceeds 2 GiB\n", fc->fam);
+                rc = -1;
+                goto done;
+            }
+            if (pool_len + padded > pool_cap) {
+                size_t ncap = pool_cap > 0 ? pool_cap * 2u : 262144u;
+
+                while (ncap < pool_len + padded)
+                    ncap *= 2u;
+                pool = dc_grow(pool, ncap);
+                pool_cap = ncap;
+            }
+            off = (uint32_t)pool_len;
+            if (src->size > 0)
+                memcpy(pool + off, sdata, src->size);
+            if (padded > src->size)
+                memset(pool + off + src->size, 0, padded - src->size);
+            pool_len += padded;
+
+            if (nent == cap_ent) {
+                cap_ent = cap_ent > 0 ? cap_ent * 2u : 128u;
+                ents = dc_grow(ents, (size_t)cap_ent * sizeof *ents);
+            }
+            ents[nent].offset = off;
+            ents[nent].size = src->size;
+            ents[nent].hash = fnv;
+            memcpy(ents[nent].sha, sha, sizeof sha);
+            nent++;
+
+            if ((nent + 1u) * 2u > hcap) {
+                hcap = hcap > 0 ? hcap * 2u : 256u;
+                free(htab);
+                htab = dc_grow(NULL, (size_t)hcap * sizeof *htab);
+                memset(htab, 0, (size_t)hcap * sizeof *htab);
+                for (uint32_t k = 0; k < nent; k++) {
+                    uint32_t hs = ents[k].hash & (hcap - 1u);
+
+                    while (htab[hs] != 0)
+                        hs = (hs + 1u) & (hcap - 1u);
+                    htab[hs] = k + 1u;
+                }
+            } else {
+                uint32_t hs = fnv & (hcap - 1u);
+
+                while (htab[hs] != 0)
+                    hs = (hs + 1u) & (hcap - 1u);
+                htab[hs] = nent;
+            }
+            found_off = off;
+        }
+        dst.offset = found_off;
+        memcpy(lp->stub + sizeof(clarus_pk_header) + (size_t)s * sizeof dst, &dst, sizeof dst);
+    }
+
+    fc->raw = pool;
+    fc->raw_size = pool_len;
+    pool = NULL;
+
+    if (fc->raw_size > 0) {
+        uint8_t *filt = NULL, *comp = NULL, *check = NULL;
+        size_t filt_len = 0, comp_len = 0;
+        const uint8_t *in_buf = fc->raw;
+        size_t in_len = fc->raw_size;
+
+        if (nent > 0) {
+            uint32_t *offs = dc_grow(NULL, (size_t)nent * sizeof *offs);
+            uint32_t *lens = dc_grow(NULL, (size_t)nent * sizeof *lens);
+            int frc;
+
+            for (uint32_t k = 0; k < nent; k++) {
+                offs[k] = ents[k].offset;
+                lens[k] = ents[k].size;
+            }
+            frc = dc_filter_chunk(fc->raw, fc->raw_size, offs, lens, nent, &filt, &filt_len);
+            free(offs);
+            free(lens);
+            if (frc < 0) {
+                fprintf(stderr, "clarus-datac: pre-filter failed for family '%s'\n", fc->fam);
+                rc = -1;
+                goto done;
+            }
+            if (frc > 0) {
+                in_buf = filt;
+                in_len = filt_len;
+            }
+        }
+
+        unsigned lc = filt != NULL ? 2u : 3u;
+        unsigned pb = filt != NULL ? 0u : 2u;
+
+        if (dc_lzma_encode_ex(in_buf, in_len, lc, pb, &comp, &comp_len) != 0) {
+            fprintf(stderr, "clarus-datac: LZMA1 compression failed for family '%s'\n", fc->fam);
+            free(filt);
+            rc = -1;
+            goto done;
+        }
+        if (filt != NULL) {
+            uint8_t *dtmp = dc_grow(NULL, filt_len);
+
+            check = dc_grow(NULL, fc->raw_size);
+            if (clarus_lzma_decode_ex(comp, comp_len, dtmp, filt_len, lc, pb) != CLARUS_E_OK ||
+                clarus_pk_unfilter(dtmp, filt_len, check, fc->raw_size) != CLARUS_E_OK ||
+                memcmp(check, fc->raw, fc->raw_size) != 0) {
+                fprintf(stderr, "clarus-datac: internal error: filter+LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
+                free(dtmp);
+                free(check);
+                free(comp);
+                free(filt);
+                rc = -1;
+                goto done;
+            }
+            free(dtmp);
+            free(check);
+            free(filt);
+        } else {
+            check = dc_grow(NULL, fc->raw_size);
+            if (clarus_lzma_decode_ex(comp, comp_len, check, fc->raw_size, lc, pb) != CLARUS_E_OK ||
+                memcmp(check, fc->raw, fc->raw_size) != 0) {
+                fprintf(stderr, "clarus-datac: internal error: LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
+                free(comp);
+                free(check);
+                rc = -1;
+                goto done;
+            }
+            free(check);
+        }
+        if (comp_len > 0 && comp_len < fc->raw_size) {
+            fc->comp = comp;
+            fc->comp_size = comp_len;
+            fc->filt_size = filt_len;
+            fc->lzma_prop = (uint8_t)((pb << 4) | lc);
+        } else {
+            free(comp);
+        }
+    }
+
+done:
+    free(refs);
+    free(htab);
+    free(ents);
+    free(pool);
+    return rc;
+}
+
+int dc_bundle(const char *out_path, char *const *spec, int nspec)
+{
+    loaded_pack *packs = NULL;
+    fam_chunk *fams = NULL;
+    uint32_t nfam = 0;
+    int rc = 0;
+    FILE *fp = NULL;
+    size_t tot_raw = 0, tot_stored = 0;
+
+    if (nspec > 0) {
+        packs = dc_grow(NULL, (size_t)nspec * sizeof *packs);
+        memset(packs, 0, (size_t)nspec * sizeof *packs);
+        fams = dc_grow(NULL, (size_t)nspec * sizeof *fams);
+        memset(fams, 0, (size_t)nspec * sizeof *fams);
+    }
+
+    for (int i = 0; i < nspec; i++) {
+        const char *eq = strchr(spec[i], '=');
+        const char *path;
+        size_t tlen;
+        uint32_t fid = UINT32_MAX;
+
+        if (eq == NULL || eq[1] == '\0' || !tag_ok(spec[i], (size_t)(eq - spec[i]))) {
+            fprintf(stderr, "clarus-datac: --bundle expects TAG=PACK, got '%s'\n", spec[i]);
+            rc = -1;
+            goto done;
+        }
+        tlen = (size_t)(eq - spec[i]);
+        path = eq + 1;
+        packs[i].tag = dc_grow(NULL, tlen + 1u);
+        memcpy(packs[i].tag, spec[i], tlen);
+        packs[i].tag[tlen] = '\0';
+        packs[i].fam[0] = packs[i].tag[0];
+        packs[i].fam[1] = tlen >= 2 ? packs[i].tag[1] : '\0';
+        packs[i].fam[2] = '\0';
+
+        for (uint32_t f = 0; f < nfam; f++)
+            if (strcmp(fams[f].fam, packs[i].fam) == 0) {
+                fid = f;
+                break;
+            }
+        if (fid == UINT32_MAX) {
+            fid = nfam++;
+            memcpy(fams[fid].fam, packs[i].fam, sizeof fams[fid].fam);
+        }
+        packs[i].fam_id = fid;
+
+        if (dc_pack_load(path, &packs[i].p, &packs[i].raw) != 0) {
+            rc = -1;
+            goto done;
+        }
+        packs[i].stub_size = sizeof(clarus_pk_header) + (size_t)packs[i].p.nsection * sizeof(clarus_pk_dirent);
+        packs[i].stub = dc_grow(NULL, packs[i].stub_size);
+        memset(packs[i].stub, 0, packs[i].stub_size);
+    }
+
+    for (uint32_t f = 0; f < nfam; f++) {
+        if (build_family_chunk(&fams[f], f, packs, nspec) != 0) {
+            rc = -1;
+            goto done;
+        }
+        tot_raw += fams[f].raw_size;
+        tot_stored += fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
+    }
+
+    for (int i = 0; i < nspec; i++) {
+        clarus_pk_header h;
+
+        memset(&h, 0, sizeof h);
+        memcpy(h.magic, CLARUS_PACK_MAGIC, 4);
+        h.format = CLARUS_PACK_FORMAT_POOL;
+        h.total_size = (uint32_t)packs[i].stub_size;
+        h.nsection = packs[i].p.nsection;
+        h.content_hash = clarus_pack_hash(packs[i].stub + sizeof h, packs[i].stub_size - sizeof h, CLARUS_FNV_SEED);
+        h.reserved[0] = packs[i].fam_id;
+        memcpy(packs[i].stub, &h, sizeof h);
+    }
+
+    fp = fopen(out_path, "wb");
+    if (fp == NULL) {
+        fprintf(stderr, "clarus-datac: %s: cannot be written\n", out_path);
+        rc = -1;
+        goto done;
+    }
+    fprintf(fp, "/* generated by clarus-datac --bundle (%d pack%s, %u chunk%s, %zu raw -> %zu stored bytes); do not edit */\n",
+            nspec, nspec == 1 ? "" : "s", (unsigned)nfam, nfam == 1 ? "" : "s", tot_raw, tot_stored);
+    fputs("#include <stddef.h>\n#include <stdint.h>\n\n#include \"pack/pack.h\"\n\n", fp);
+    fputs("extern const clarus_pk_bundle clarus_pack_bundle;\n\n", fp);
+    if (nfam > 0) {
+        for (uint32_t f = 0; f < nfam; f++) {
+            char cname[64];
+            const uint8_t *cdata = fams[f].comp_size > 0 ? fams[f].comp : fams[f].raw;
+            size_t clen = fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
+
+            if (clen == 0)
+                continue;
+            snprintf(cname, sizeof cname, "clarus_pack_chunk_%u", (unsigned)f);
+            if (write_u64_array(fp, cname, cdata, clen) != 0) {
+                rc = -1;
+                goto done;
+            }
+        }
+        fprintf(fp, "static const clarus_pk_chunk clarus_pack_chunks[%u] = {\n", (unsigned)nfam);
+        for (uint32_t f = 0; f < nfam; f++) {
+            size_t clen = fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
+
+            if (clen > 0)
+                fprintf(fp, "    { (const uint8_t *)clarus_pack_chunk_%u, %zuu, %zuu, %zuu, 0x%02xu },\n",
+                        (unsigned)f, fams[f].comp_size, fams[f].raw_size, fams[f].filt_size,
+                        (unsigned)fams[f].lzma_prop);
+            else
+                fprintf(fp, "    { NULL, 0u, 0u, 0u, 0u },\n");
+        }
+        fprintf(fp, "};\nconst clarus_pk_bundle clarus_pack_bundle = { %uu, clarus_pack_chunks };\n\n", (unsigned)nfam);
+    } else {
+        fputs("const clarus_pk_bundle clarus_pack_bundle = { 0u, NULL };\n\n", fp);
+    }
+
+    for (int i = 0; i < nspec; i++) {
+        fprintf(fp, "extern const unsigned char clarus_pack_%s[];\n"
+                    "extern const size_t clarus_pack_%s_size;\n",
+                packs[i].tag, packs[i].tag);
+        fprintf(fp, "_Alignas(8) const unsigned char clarus_pack_%s[%zu] = {", packs[i].tag, packs[i].stub_size);
+        for (size_t k = 0; k < packs[i].stub_size; k++)
+            fprintf(fp, "%s%u,", k % 20 == 0 ? "\n    " : " ", (unsigned)packs[i].stub[k]);
+        fprintf(fp, "\n};\nconst size_t clarus_pack_%s_size = %zu;\n\n", packs[i].tag, packs[i].stub_size);
+    }
+    if (ferror(fp) || fclose(fp) != 0) {
+        fp = NULL;
+        fprintf(stderr, "clarus-datac: %s: cannot be written\n", out_path);
+        remove(out_path);
+        rc = -1;
+        goto done;
+    }
+    fp = NULL;
+
+done:
+    if (fp != NULL) {
+        fclose(fp);
+        remove(out_path);
+    }
+    if (packs != NULL) {
+        for (int i = 0; i < nspec; i++) {
+            free(packs[i].tag);
+            free(packs[i].raw);
+            free(packs[i].stub);
+        }
+        free(packs);
+    }
+    if (fams != NULL) {
+        for (uint32_t f = 0; f < nfam; f++) {
+            free(fams[f].raw);
+            free(fams[f].comp);
+        }
+        free(fams);
+    }
+    return rc;
+}

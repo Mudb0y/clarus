@@ -63,8 +63,10 @@
 
 /* ---- numbers of the layouts --------------------------------------------------------------------- */
 
-#define CLARUS_LX_MAGIC   "CLLX"
-#define CLARUS_LX_VERSION 1u
+#define CLARUS_LX_MAGIC      "CLLX"
+#define CLARUS_LX_VERSION    1u
+#define CLARUS_LX_VERSION_V2 2u
+#define CLARUS_LX_V2_BLOCK   16u
 
 enum {
     CLARUS_LX_HEADER       = 32,
@@ -74,8 +76,47 @@ enum {
     CLARUS_LX_TAG_MAX      = 65535
 };
 
-#define CLARUS_LT_MAGIC   "CLLT"
-#define CLARUS_LT_VERSION 1u
+#define CLARUS_LT_MAGIC      "CLLT"
+#define CLARUS_LT_VERSION    1u
+#define CLARUS_LT_VERSION_V2 2u
+#define CLARUS_LT_VERSION_V3 3u
+
+/*
+ * ---- "lts", version 3 (statistical G2P + word-level stress, fixed-point Q12 BiGRU + CRF) --------
+ *
+ *   header, 64 bytes (little-endian, unaligned-safe):
+ *      0  magic "CLLT"         4  version (3)             8  size of the section in bytes
+ *     12  schema (1)          13  nchunks (1..128)       14  d_emb (1..32)
+ *     15  h1 (1..128)         16  h2 (== h1)             17  d_meta (10)
+ *     18  vocab_ch (28)       19  0
+ *     20  default_budget (steps per letter)
+ *     24  off_vocab           28  off_scales             32  off_biases          36  off_weights
+ *     40  n_scales            44  n_biases               48  n_weights           52..63  0
+ *
+ *   vocab at off_vocab:
+ *     nchunks records of 8 bytes: slen (0..6), has_prim (0..1), str[6]
+ *     26 bytes: l_nchunks[0..25] (each 1..CLARUS_LT_V3_LCHUNKS_MAX)
+ *     sum(l_nchunks) bytes: per-letter candidate chunk IDs (< nchunks)
+ *   scales at off_scales: n_scales LE int16_t Q14 per-row scales (positive)
+ *   biases at off_biases: n_biases LE int16_t Q12 bias entries (b1f, b1b, b2f, b2b, bout)
+ *   weights at off_weights: n_weights int8_t entries in fixed matrix order:
+ *     emb, wx1f, wh1f, wx1b, wh1b, wx2f, wh2f, wx2b, wh2b, wout, trans.
+ */
+enum {
+    CLARUS_LT_V3_HEADER      = 64,
+    CLARUS_LT_V3_SCHEMA      = 1,
+    CLARUS_LT_V3_VOCAB_CH    = 28,
+    CLARUS_LT_V3_D_META      = 10,
+    CLARUS_LT_V3_D_EMB_MAX   = 32,
+    CLARUS_LT_V3_H_MAX       = 128,
+    CLARUS_LT_V3_CHUNKS_MAX  = 128,
+    CLARUS_LT_V3_LCHUNKS_MAX = 40,
+    CLARUS_LT_V3_CHUNK_REC   = 8,
+    CLARUS_LT_V3_CHUNK_STR   = 6,
+    CLARUS_LT_V3_WORD_MAX    = 64,
+    CLARUS_LT_V3_NMATS       = 11,
+    CLARUS_LT_V3_NVECS       = 5
+};
 
 enum {
     CLARUS_LT_HEADER     = 32,
@@ -171,11 +212,15 @@ int clarus_lexc_line(clarus_lexc *c, const clarus_lexc_opts *opts, const uint8_t
 int clarus_lexc_text(clarus_lexc *c, const clarus_lexc_opts *opts, const uint8_t *text, size_t n,
                   uint32_t *line_no, char *err, size_t errn);
 
-/* Writes the section. *section is memory from malloc. CLARUS_E_DATA if a word has more than
-   CLARUS_LX_VARIANTS_MAX pronunciations or the section would pass 4 GiB. A lexicon with no entry
-   is a section like any other. stat may be NULL. */
+/* Writes the section (version 1). *section is memory from malloc. CLARUS_E_DATA if a word has more
+   than CLARUS_LX_VARIANTS_MAX pronunciations or the section would pass 4 GiB. A lexicon with no
+   entry is a section like any other. stat may be NULL. */
 int clarus_lexc_finish(clarus_lexc *c, uint8_t **section, size_t *size, clarus_lexc_stat *stat,
                     char *err, size_t errn);
+
+/* Writes the section in compact blocked front-coded version 2. */
+int clarus_lexc_finish_v2(clarus_lexc *c, uint8_t **section, size_t *size, clarus_lexc_stat *stat,
+                       char *err, size_t errn);
 
 typedef struct clarus_ltsc clarus_ltsc;
 
@@ -189,7 +234,10 @@ int clarus_ltsc_line(clarus_ltsc *c, const uint8_t *line, size_t n, char *err, s
 int clarus_ltsc_text(clarus_ltsc *c, const uint8_t *text, size_t n, uint32_t *line_no,
                   char *err, size_t errn);
 
-/* Writes the section. CLARUS_E_DATA if no rule set was begun or the section would pass 4 GiB. */
+/* Writes the section (version 1). CLARUS_E_DATA if no rule set was begun or the section would pass 4 GiB. */
 int clarus_ltsc_finish(clarus_ltsc *c, uint8_t **section, size_t *size, char *err, size_t errn);
+
+/* Writes the section in compact rule/context version 2. */
+int clarus_ltsc_finish_v2(clarus_ltsc *c, uint8_t **section, size_t *size, char *err, size_t errn);
 
 #endif /* CLARUS_LEXDATA_H */

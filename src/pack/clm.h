@@ -18,7 +18,7 @@
  *   shape   an ordered list of time forms: where the points of a record go in time
  *   form    an integer closed form with fixed primitives and fitted coefficients
  *   table   a small dense table of integers, with one or two keys
- *   check   self-test feature vectors with expected answers verified by `make check`
+ *   check   self-test feature vectors with expected answers verified by `zig build test`
  *
  * Model *shapes* that are closed forms are a fixed list of primitives in C; their coefficients are
  * data. Evaluation is integer-only, allocates nothing, and is a pure function of the blob and the
@@ -37,7 +37,8 @@
 
 #include "base/base.h"
 
-#define CLARUS_CLM_FORMAT 1u
+#define CLARUS_CLM_FORMAT_V1 1u
+#define CLARUS_CLM_FORMAT    2u
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {

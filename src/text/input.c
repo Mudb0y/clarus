@@ -529,17 +529,19 @@ int clarus_recode_in(const clarus_langdata *L, const uint8_t *s, size_t n, bool 
     return 0;
 }
 
-int clarus_recode_out(const clarus_langdata *L, const uint8_t *s, size_t n, clarus_buf *out)
+/* Each byte as the UTF-8 of its "charset" scalar; a byte with none is itself, or U+FFFD when
+   `strict` (so that what comes out is always well-formed UTF-8). */
+static int bytes_to_utf8(const clarus_langdata *L, const uint8_t *s, size_t n, bool strict, clarus_buf *out)
 {
-    if (out == NULL || (s == NULL && n != 0))
-        return CLARUS_E_ARG;
-    if (encoding_of(L) != CLARUS_ENC_UTF8_MAPPED || L->charset == NULL)
-        return clarus_buf_append(out, s, n);
     for (size_t i = 0; i < n; i++) {
         uint32_t cp = L->charset[s[i]].scalar;
         uint8_t enc[4];
         int len;
 
+        if (s[i] < 0x80)
+            cp = s[i];
+        else if (cp == 0 && strict)
+            cp = 0xFFFD;
         if (s[i] < 0x80 || cp == 0) {
             if (clarus_buf_putc(out, s[i]) != 0)
                 return CLARUS_E_NOMEM;
@@ -565,4 +567,22 @@ int clarus_recode_out(const clarus_langdata *L, const uint8_t *s, size_t n, clar
             return CLARUS_E_NOMEM;
     }
     return 0;
+}
+
+int clarus_recode_out(const clarus_langdata *L, const uint8_t *s, size_t n, clarus_buf *out)
+{
+    if (out == NULL || (s == NULL && n != 0))
+        return CLARUS_E_ARG;
+    if (encoding_of(L) != CLARUS_ENC_UTF8_MAPPED || L->charset == NULL)
+        return clarus_buf_append(out, s, n);
+    return bytes_to_utf8(L, s, n, false, out);
+}
+
+int clarus_recode_out_utf8(const clarus_langdata *L, const uint8_t *s, size_t n, clarus_buf *out)
+{
+    if (out == NULL || (s == NULL && n != 0))
+        return CLARUS_E_ARG;
+    if (L == NULL || L->charset == NULL || encoding_of(L) == CLARUS_ENC_CONVERTER)
+        return clarus_buf_append(out, s, n);
+    return bytes_to_utf8(L, s, n, true, out);
 }

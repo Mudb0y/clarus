@@ -3,7 +3,8 @@
  *
  * Syllables divide by maximal onset (Kahn 1976; Giegerich 1992 ch. 6), respecting prefix and
  * compound boundaries and EN_CV_* adjustments. US English applies intervocalic/post-r t/d flapping
- * to F and syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/.
+ * to F, syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/, and the
+ * syllabic lateral for the schwa and l of a final stop + l (simple -> .1sIm.0pL).
  */
 #include <string.h>
 
@@ -18,7 +19,7 @@ static bool full_vowel(uint8_t c) { return en_is_nucleus(c) && strchr("xXRNM", c
 
 int en_wp_parse(en_wp *w, const uint8_t *s, size_t n)
 {
-    int digit = -1;
+    int digit = -1, cur_st = -1;
     bool brk = true, nuc = false;
     uint8_t last = 0;                           /* the nucleus just before, while no consonant has come between */
 
@@ -32,9 +33,15 @@ int en_wp_parse(en_wp *w, const uint8_t *s, size_t n)
         if (w->n >= EN_W_MAX) return -1;
         w->ph[w->n] = c;
         w->syl[w->n] = brk;
+        if (brk && w->n > 0 && !en_is_nucleus(w->ph[w->n - 1]) && w->ph[w->n - 1] != 'G' &&
+            (en_is_nucleus(c) ||
+             ((cur_st == 1 || cur_st == 2) && (digit == 1 || digit == 2) &&
+              !(w->ph[w->n - 1] == 'n' && c == 'y' && !(i + 1 < n && s[i + 1] == 'u')))))
+            w->part[w->n] = 1;
         brk = false;
         if (en_is_nucleus(c)) {
             w->st[w->n] = (uint8_t)(digit < 0 ? 0 : digit);
+            cur_st = w->st[w->n];
             digit = -1;
             /* the second vowel of a centring diphthong (Ix, Ex, Ux, Yx, Wx): the schwa that follows
                one of the vowels that such a diphthong begins with, in the written syllable */
@@ -183,12 +190,154 @@ static bool ends(const uint8_t *letters, size_t n, const char *s)
     return n >= k && memcmp(letters + n - k, s, k) == 0;
 }
 
+static bool starts(const uint8_t *letters, size_t n, const char *s)
+{
+    size_t k = strlen(s);
+    return n >= k && memcmp(letters, s, k) == 0;
+}
+
+static bool is_schwa(uint8_t c) { return c == 'x' || c == 'X'; }
+
+/* Set an explicit morpheme boundary at idx, overriding any earlier boundary that en_wp_parse
+   inferred inside the same intervocalic consonant cluster from lexicon syllable dots. */
+static void set_part(en_wp *w, int idx)
+{
+    for (int j = idx - 1; j > 0 && !en_is_nucleus(w->ph[j]); j--)
+        w->part[j] = 0;
+    w->part[idx] = 1;
+}
+
+/* Preserve transparent morpheme boundaries on lexicon entries (where en_wp_parse did not set
+   w->part[] before unstressed consonant-initial suffixes, -over compounds, or stressed prefixes)
+   so maximal-onset syllabification and US flapping never smear across morphemes. */
+static void mark_morpheme_parts(en_wp *w, const uint8_t *letters, size_t n)
+{
+    int m = w->n;
+
+    /* consonant-initial suffixes: -less*, -ness*, -ful*, -worthy*, -ward*, -sly/-sely, -like, -wise */
+    if (ends(letters, n, "lessnesses") && n >= 12 && m >= 9 &&
+        w->ph[m - 8] == 'l' && is_schwa(w->ph[m - 7]) && w->st[m - 7] == 0 && w->ph[m - 6] == 's' &&
+        w->ph[m - 5] == 'n' && is_schwa(w->ph[m - 4]) && w->st[m - 4] == 0 && w->ph[m - 3] == 's') {
+        set_part(w, m - 8);
+        set_part(w, m - 5);
+    } else if (ends(letters, n, "lessness") && n >= 10 && m >= 7 &&
+               w->ph[m - 6] == 'l' && is_schwa(w->ph[m - 5]) && w->st[m - 5] == 0 && w->ph[m - 4] == 's' &&
+               w->ph[m - 3] == 'n' && is_schwa(w->ph[m - 2]) && w->st[m - 2] == 0 && w->ph[m - 1] == 's') {
+        set_part(w, m - 6);
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "lessly") && n >= 8 && m >= 6 &&
+               w->ph[m - 5] == 'l' && is_schwa(w->ph[m - 4]) && w->st[m - 4] == 0 && w->ph[m - 3] == 's' &&
+               w->ph[m - 2] == 'l' && w->ph[m - 1] == 'i' && w->st[m - 1] == 0) {
+        set_part(w, m - 5);
+        set_part(w, m - 2);
+    } else if (ends(letters, n, "lesses") && n >= 8 && m >= 6 &&
+               w->ph[m - 5] == 'l' && is_schwa(w->ph[m - 4]) && w->st[m - 4] == 0 && w->ph[m - 3] == 's' &&
+               is_schwa(w->ph[m - 2]) && w->ph[m - 1] == 'z') {
+        set_part(w, m - 5);
+    } else if (ends(letters, n, "less") && n >= 6 && m >= 4 &&
+               w->ph[m - 3] == 'l' && is_schwa(w->ph[m - 2]) && w->st[m - 2] == 0 && w->ph[m - 1] == 's') {
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "fulness") && n >= 9 && m >= 7 &&
+               w->ph[m - 6] == 'f' && (is_schwa(w->ph[m - 5]) || w->ph[m - 5] == 'U') && w->st[m - 5] == 0 &&
+               w->ph[m - 4] == 'l' && w->ph[m - 3] == 'n' && is_schwa(w->ph[m - 2]) && w->st[m - 2] == 0 &&
+               w->ph[m - 1] == 's') {
+        set_part(w, m - 6);
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "worthiness") && n >= 12 && m >= 8 &&
+               w->ph[m - 7] == 'w' && (w->ph[m - 6] == 'R' || w->ph[m - 6] == 'x') && w->ph[m - 5] == 'D' &&
+               w->ph[m - 4] == 'i' && w->ph[m - 3] == 'n' && is_schwa(w->ph[m - 2]) && w->ph[m - 1] == 's') {
+        set_part(w, m - 7);
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "nesses") && n >= 8 && m >= 6 &&
+               w->ph[m - 5] == 'n' && is_schwa(w->ph[m - 4]) && w->st[m - 4] == 0 && w->ph[m - 3] == 's' &&
+               is_schwa(w->ph[m - 2]) && w->ph[m - 1] == 'z') {
+        set_part(w, m - 5);
+    } else if (ends(letters, n, "ness") && n >= 6 && m >= 4 &&
+               w->ph[m - 3] == 'n' && is_schwa(w->ph[m - 2]) && w->st[m - 2] == 0 && w->ph[m - 1] == 's') {
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "fully") && n >= 7) {
+        if (m >= 6 && w->ph[m - 5] == 'f' && (is_schwa(w->ph[m - 4]) || w->ph[m - 4] == 'U') &&
+            w->st[m - 4] == 0 && w->ph[m - 3] == 'l' && w->ph[m - 2] == 'l' && w->ph[m - 1] == 'i' && w->st[m - 1] == 0)
+            set_part(w, m - 5);
+        else if (m >= 5 && w->ph[m - 4] == 'f' && (is_schwa(w->ph[m - 3]) || w->ph[m - 3] == 'U') &&
+                 w->st[m - 3] == 0 && w->ph[m - 2] == 'l' && w->ph[m - 1] == 'i' && w->st[m - 1] == 0)
+            set_part(w, m - 4);
+    } else if (ends(letters, n, "fuls") && n >= 6 && m >= 5 &&
+               w->ph[m - 4] == 'f' && (is_schwa(w->ph[m - 3]) || w->ph[m - 3] == 'U') && w->st[m - 3] == 0 &&
+               w->ph[m - 2] == 'l' && w->ph[m - 1] == 'z') {
+        set_part(w, m - 4);
+    } else if (ends(letters, n, "ful") && n >= 5 && m >= 4 &&
+               w->ph[m - 3] == 'f' && (is_schwa(w->ph[m - 2]) || w->ph[m - 2] == 'U') && w->st[m - 2] == 0 &&
+               w->ph[m - 1] == 'l') {
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "worthy") && n >= 8 && m >= 5 &&
+               w->ph[m - 4] == 'w' && (w->ph[m - 3] == 'R' || w->ph[m - 3] == 'x') &&
+               w->ph[m - 2] == 'D' && w->ph[m - 1] == 'i') {
+        set_part(w, m - 4);
+    } else if ((ends(letters, n, "wards") && n >= 7) || (ends(letters, n, "ward") && n >= 6)) {
+        static const char *const skip[] = {
+            "awkward", "steward", "toward", "forward", "reward",
+            "edward", "howard", "coward", "leeward", "windward", NULL
+        };
+        size_t base = ends(letters, n, "wards") ? n - 1 : n;
+        bool ok = true;
+        for (int i = 0; skip[i] != NULL; i++)
+            if (strlen(skip[i]) == base && memcmp(letters, skip[i], base) == 0) { ok = false; break; }
+        if (ok) {
+            int off = ends(letters, n, "wards") ? 4 : 3;
+            if (m > off && w->ph[m - off] == 'w' &&
+                (w->ph[m - off + 1] == 'R' || w->ph[m - off + 1] == 'x') &&
+                w->st[m - off + 1] == 0 && w->ph[m - off + 2] == 'd' &&
+                (off == 3 || w->ph[m - 1] == 'z'))
+                set_part(w, m - off);
+        }
+    } else if ((ends(letters, n, "sly") || ends(letters, n, "sely")) && n >= 6 && m >= 4 &&
+               w->ph[m - 3] == 's' && w->ph[m - 2] == 'l' && w->ph[m - 1] == 'i' && w->st[m - 1] == 0) {
+        set_part(w, m - 2);
+    } else if (ends(letters, n, "like") && n >= 7 && m >= 4 &&
+               w->ph[m - 3] == 'l' && w->ph[m - 2] == 'Y' && w->st[m - 2] == 2 && w->ph[m - 1] == 'k') {
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "wise") && n >= 7 && m >= 4 &&
+               w->ph[m - 3] == 'w' && w->ph[m - 2] == 'Y' && w->st[m - 2] != 1 && w->ph[m - 1] == 'z') {
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "over") && !ends(letters, n, "rover") && n >= 7 && m >= 4 &&
+               !en_is_nucleus(w->ph[m - 4]) && w->ph[m - 4] != 'y' && w->ph[m - 4] != 'w' &&
+               w->ph[m - 3] == 'o' && w->st[m - 3] == 2 &&
+               w->ph[m - 2] == 'v' && (w->ph[m - 1] == 'R' || w->ph[m - 1] == 'x') && w->st[m - 1] == 0) {
+        set_part(w, m - 3);
+    } else if (ends(letters, n, "overs") && !ends(letters, n, "rovers") && n >= 8 && m >= 5 &&
+               !en_is_nucleus(w->ph[m - 5]) && w->ph[m - 5] != 'y' && w->ph[m - 5] != 'w' &&
+               w->ph[m - 4] == 'o' && w->st[m - 4] == 2 &&
+               w->ph[m - 3] == 'v' && (w->ph[m - 2] == 'R' || w->ph[m - 2] == 'x') && w->st[m - 2] == 0 &&
+               w->ph[m - 1] == 'z') {
+        set_part(w, m - 4);
+    }
+
+    /* secondary-stressed prefixes re-/pre-/de-/co- before stem-initial d/t + unstressed vowel */
+    if (n >= 6 && m >= 4 && (letters[2] == 'd' || letters[2] == 't') &&
+        ((starts(letters, n, "re") && w->ph[0] == 'r' && w->ph[1] == 'i' && w->st[1] == 2) ||
+         (starts(letters, n, "de") && w->ph[0] == 'd' && w->ph[1] == 'i' && w->st[1] == 2) ||
+         (starts(letters, n, "co") && w->ph[0] == 'k' && w->ph[1] == 'o' && w->st[1] == 2)) &&
+        (w->ph[2] == 'd' || w->ph[2] == 't') && en_is_nucleus(w->ph[3]) && w->st[3] == 0 &&
+        before_primary(w, 3)) {
+        set_part(w, 2);
+    } else if (n >= 7 && m >= 5 && starts(letters, n, "pre") && (letters[3] == 'd' || letters[3] == 't') &&
+               w->ph[0] == 'p' && w->ph[1] == 'r' && w->ph[2] == 'i' && w->st[2] == 2 &&
+               (w->ph[3] == 'd' || w->ph[3] == 't') && en_is_nucleus(w->ph[4]) && w->st[4] == 0 &&
+               before_primary(w, 4)) {
+        set_part(w, 3);
+    }
+}
+
 /* Rules that change how many syllables a word has or where their nuclei are, before syllables are
    made. */
 static void rules_structure(en_wp *w, const uint8_t *letters, size_t n, unsigned off)
 {
-    if (!(off & EN_CV_UN) && n > 4 && letters[0] == 'u' && letters[1] == 'n' && w->n > 2 &&
-        w->ph[0] == 'x' && w->st[0] == 0 && w->ph[1] == 'n') {
+    mark_morpheme_parts(w, letters, n);
+    if (!(off & EN_CV_UN) && n > 4 && letters[0] == 'u' && letters[1] == 'n' &&
+        !(n == 5 && memcmp(letters, "until", 5) == 0) &&
+        !(n == 6 && memcmp(letters, "unless", 6) == 0) &&
+        w->n > 2 && w->ph[0] == 'x' && w->st[0] == 0 && w->ph[1] == 'n') {
         int nn = 0;
         for (int i = 0; i < w->n; i++) nn += en_is_nucleus(w->ph[i]);
         if (nn >= 2) {
@@ -200,7 +349,7 @@ static void rules_structure(en_wp *w, const uint8_t *letters, size_t n, unsigned
     for (int i = 0; i < w->n; i++) {
         if (w->ph[i] != 'R' || w->st[i] != 0)
             continue;
-        if (!(off & EN_CV_R_V) && i + 1 < w->n && is_vr(w->ph[i + 1]) && before_primary(w, i)) {
+        if (!(off & EN_CV_R_V) && i + 1 < w->n && !w->part[i + 1] && is_vr(w->ph[i + 1]) && before_primary(w, i)) {
             w->ph[i] = 'x';
             if (ins(w, i + 1, 'r', EN_W_CONS)) i++;
             continue;
@@ -292,12 +441,18 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
             w->ph[i] = 'I';
         else if (c == 'x' && st == 0 && !(off & EN_CV_X_CLOSED) && i + 1 < w->n &&
                  !w->syl[i + 1] && !en_is_nucleus(w->ph[i + 1])) {
-            /* coronal closure: n, t, d, J, z, s (excluding final -us and vowel + possessive -'s -> Xz) */
+            /* coronal closure: n, t, d, J, z, s (excluding final -us, plural -as, and vowel + possessive -'s -> Xz) */
             uint8_t k = w->ph[i + 1];
             bool final = i + 2 == w->n;
-            bool vowel_s = ends(letters, n, "'s") && i > 0 && strchr("szSZCJ", w->ph[i - 1]) == NULL;
+            bool vowel_s = (ends(letters, n, "'s") && i > 0 && strchr("szSZCJ", w->ph[i - 1]) == NULL) ||
+                           (n > 3 && ends(letters, n, "as") && !ends(letters, n, "was") && !ends(letters, n, "has")) ||
+                           (n > 4 && ends(letters, n, "as'"));
+            bool ous_suf = i + 2 < w->n && w->syl[i + 2] &&
+                           ((ends(letters, n, "ously") && i + 4 == w->n && w->ph[i + 2] == 'l' && w->ph[i + 3] == 'i') ||
+                            (ends(letters, n, "ousness") && i + 5 == w->n && w->ph[i + 2] == 'n') ||
+                            (ends(letters, n, "ousnesses") && i + 7 == w->n && w->ph[i + 2] == 'n'));
             if ((strchr("ntdJ", k) != NULL || (k == 'z' && !(final && vowel_s)) ||
-                 (k == 's' && !(final && ends(letters, n, "us")))))
+                 (k == 's' && !(final && ends(letters, n, "us")) && !ous_suf)))
                 w->ph[i] = 'X';
         }
     }
@@ -308,14 +463,18 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
         for (int k = 0; ok && k < al.k; k++) {
             int i = al.nuc[k];
             uint8_t nx = al.e[k] < n ? letters[al.e[k]] : 0;
+            uint8_t nx2 = (size_t)al.e[k] + 1 < n ? letters[al.e[k] + 1] : 0;
 
             if (!(off & EN_CV_X_SPELLED) && w->ph[i] == 'x' && w->st[i] == 0 && k + 1 < al.k &&
-                ((run_is(letters, &al, k, "e") && nx != 'r' && nx != 'l') || run_is(letters, &al, k, "u") || run_is(letters, &al, k, "y") ||
+                ((run_is(letters, &al, k, "e") && nx != 'r' && nx != 'l' && !(i + 1 < w->n && w->ph[i + 1] == 'l')) ||
+                 run_is(letters, &al, k, "y") ||
                  (run_is(letters, &al, k, "i") && k > 0)))
                 w->ph[i] = 'X';
             if (!(off & EN_CV_AO_SPELLED) && w->ph[i] == 'a' && (w->st[i] == 1 || w->st[i] == 2) &&
-                (run_is(letters, &al, k, "au") || (run_is(letters, &al, k, "a") && nx == 'w') ||
-                 (run_is(letters, &al, k, "ou") && nx == 'g') || (run_is(letters, &al, k, "o") && nx == 'f')))
+                (run_is(letters, &al, k, "au") ||
+                 (run_is(letters, &al, k, "a") && nx == 'w' && !(i + 1 < w->n && w->ph[i + 1] == 'w')) ||
+                 (run_is(letters, &al, k, "ou") && nx == 'g' && nx2 == 'h') ||
+                 (run_is(letters, &al, k, "o") && nx == 'f' && (nx2 == 'f' || nx2 == 't'))))
                 w->ph[i] = 'c';
         }
     }
@@ -326,8 +485,12 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
                 if (a < 0) a = i;
                 else { b = i; break; }
             }
-        if (a >= 0 && b >= 0 && w->st[a] != 1 && strchr("IieEA", w->ph[a]) != NULL && w->st[b] == 1 &&
-            !w->part[a] && latinate_prefix(letters, n)) {
+        bool pre_part = false;
+        if (a >= 0 && b >= 0 && starts(letters, n, "pre"))
+            for (int j = a + 1; j <= b; j++)
+                if (w->part[j]) { pre_part = true; break; }
+        if (a >= 0 && b >= 0 && w->st[a] != 1 && strchr("IiEA", w->ph[a]) != NULL && w->st[b] == 1 &&
+            !w->part[a] && !pre_part && latinate_prefix(letters, n)) {
             w->ph[a] = w->ph[a] == 'A' ? 'x' : 'X';
             w->st[a] = 0;
         }
@@ -345,32 +508,85 @@ static void rules_vowels(en_wp *w, const uint8_t *letters, size_t n, unsigned of
 }
 
 /* US English intervocalic/post-r t/d flapping and syllabic /n/ glottalization. */
-static void rules_us_stops(en_wp *w)
+static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned off)
 {
-    for (int i = 1; i + 1 < w->n; i++) {
+    bool seen_prim = false;
+
+    for (int i = 0; i + 1 < w->n; i++) {
         uint8_t c = w->ph[i];
         int p = i - 1;
-        bool after;
+        bool stressed_prev, unstressed_prev;
 
-        if (c != 't' && c != 'd')
+        if (en_is_nucleus(c) && w->st[i] == 1)
+            seen_prim = true;
+        if (i == 0 || (c != 't' && c != 'd'))
             continue;
         if (w->ph[p] == 'r' && p > 0) p--;
-        after = en_is_nucleus(w->ph[p]) && w->ph[p] != 'N' && w->ph[p] != 'M' &&
-                (w->st[p] == 1 || w->st[p] == 2);
-        if (!after)
+        if (!en_is_nucleus(w->ph[p]) || w->ph[p] == 'N' || w->ph[p] == 'M')
             continue;
-        /* the syllabic n: t or d, schwa, n, then the end or a consonant */
-        if (i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
+        stressed_prev = w->st[p] == 1 || w->st[p] == 2;
+        /* Post-tonic unstressed-vowel flapping (Eloquence / General American: university,
+           security, quality, digital, capital, hospital, monitor), guarding against double
+           flapping across a single unstressed vowel (editor, competitor, validity, repetitive). */
+        unstressed_prev = w->st[p] == 0 && seen_prim && !(p >= 1 && w->ph[p - 1] == 'F');
+        if (!stressed_prev && !unstressed_prev)
+            continue;
+        /* the syllabic n: stressed vowel + t or d, schwa, n, then the end or a consonant.
+           When EN_CV_US_GLOTTAL is masked (clarity >= 1), keep crisp tXn/dXn and do not fall
+           through into flapping. */
+        if (stressed_prev &&
+            i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
             w->ph[i + 2] == 'n' && (i + 3 == w->n || !en_is_nucleus(w->ph[i + 3])) &&
-            !w->part[i + 1] && !w->part[i + 2]) {
-            w->ph[i + 1] = 'N';
-            del(w, i + 2);
-            if (c == 't') w->ph[i] = '?';
+            !w->part[i + 1] && !w->part[i + 2] &&
+            !(i + 3 == w->n && ends(letters, n, "in'"))) {
+            if (!(off & EN_CV_US_GLOTTAL)) {
+                w->ph[i + 1] = 'N';
+                del(w, i + 2);
+                if (c == 't') w->ph[i] = '?';
+            }
             continue;
         }
-        /* the flap: t or d alone between the vowel (or its r) and an unstressed nucleus */
-        if (w->syl[i] && !w->part[i] && en_is_nucleus(w->ph[i + 1]) && w->st[i + 1] == 0)
-            w->ph[i] = 'F';
+        /* the flap: t or d alone between the vowel (or its r) and an unstressed flappable nucleus
+           (reduced x/X/R, -ing / open I, or open/inflected i/o — never full vowels like -tel/-tEk/-tUrd
+           or closed full syllables like -tIlz/-ton/-tin) */
+        if (!(off & EN_CV_US_FLAP) &&
+            w->syl[i] && !w->part[i] && en_is_nucleus(w->ph[i + 1]) && w->st[i + 1] == 0) {
+            uint8_t v = w->ph[i + 1];
+            bool open_syl = i + 2 == w->n || w->syl[i + 2];
+            bool infl_zd = i + 3 == w->n && (w->ph[i + 2] == 'z' || w->ph[i + 2] == 'd');
+            bool flappable = (v == 'x' || v == 'X' || v == 'R') ||
+                             (v == 'I' && (open_syl || (i + 2 < w->n && w->ph[i + 2] == 'G'))) ||
+                             ((v == 'i' || v == 'o') && (open_syl || infl_zd));
+            if (flappable)
+                w->ph[i] = 'F';
+        }
+    }
+}
+
+/* The syllabic lateral: where British English says L after a stop at the end of a word (simple
+   .1sIm.0pL, little .1lI.0tL, tables .1te.0bLz, handled .1hAn.0dLd; never inside a word, as in
+   settlement or middleman), the lexicon and the rules give US English x l, whose x is an open "uh"
+   before the dark l. The US models take their L from the British ones, so the US rules say L there
+   too, and after a fricative or an affricate as well (level .1lE.0vL, pencil, special, angel), where
+   American English says it as much (British keeps x l there) and the British trees time it as after a
+   stop. Not after a nasal, where those trees, which never met one before L, cut it to a third (channel
+   keeps .0nxl), nor after r (moral). Runs after the flap, which needs the vowel (little .1lI.0FL). */
+static void rules_us_dark_l(en_wp *w, unsigned off)
+{
+    if (off & EN_CV_US_DARK_L)
+        return;
+    for (int i = 1; i + 1 < w->n; i++) {
+        int after = i + 2;                      /* the first sound after the l */
+
+        if (w->ph[i] != 'x' || w->st[i] != 0 || w->syl[i] || w->part[i] ||
+            strchr("pbtdkgFfvTDszSZCJ", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
+            continue;
+        if (after < w->n && !w->syl[after] && (w->ph[after] == 'z' || w->ph[after] == 'd'))
+            after++;
+        if (after == w->n) {
+            w->ph[i] = 'L';
+            del(w, i + 1);
+        }
     }
 }
 
@@ -395,29 +611,39 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
     en_wp_syllabify(w, off);
     rules_vowels(w, letters, n, off);
     if (dia == EN_US) {
-        rules_us_stops(w);
+        rules_us_stops(w, letters, n, off);
         en_wp_syllabify(w, off);
+        rules_us_dark_l(w, off);
     }
 }
 
 void en_wp_stress(en_wp *w)
 {
-    int first = -1, two = -1, full = -1;
+    int first = -1, two_full = -1, two = -1, full = -1, pick = -1;
+    bool seen1 = false;
 
     for (int i = 0; i < w->n; i++) {
         if (!en_is_nucleus(w->ph[i])) continue;
-        if (w->st[i] == 1) return;
+        if (w->st[i] == 1) {
+            if (seen1) w->st[i] = 2;
+            seen1 = true;
+            continue;
+        }
         if (first < 0) first = i;
         if (two < 0 && w->st[i] == 2) two = i;
+        if (two_full < 0 && w->st[i] == 2 && (full_vowel(w->ph[i]) || w->ph[i] == 'R')) two_full = i;
         if (full < 0 && full_vowel(w->ph[i])) full = i;
     }
-    if (two >= 0) w->st[two] = 1;
-    else if (full >= 0) w->st[full] = 1;
-    else if (first >= 0) {
+    if (seen1) return;
+    if (two_full >= 0) pick = two_full;
+    else if (full >= 0) pick = full;
+    else if (two >= 0) pick = two;
+    else pick = first;
+    if (pick >= 0) {
         /* promote a reduced vowel carrying primary stress to its full counterpart */
-        w->st[first] = 1;
-        if (w->ph[first] == 'x') w->ph[first] = 'H';
-        else if (w->ph[first] == 'X') w->ph[first] = 'I';
+        w->st[pick] = 1;
+        if (w->ph[pick] == 'x') w->ph[pick] = 'H';
+        else if (w->ph[pick] == 'X') w->ph[pick] = 'I';
     }
 }
 

@@ -83,9 +83,9 @@ int main(void)
     clarus_thread sleeper;
     clarus_mutex m;
     clarus_cond  c;
-    CHECK_EQ(clarus_mutex_init(&m), CLARUS_OK);
-    CHECK_EQ(clarus_cond_init(&c), CLARUS_OK);
-    CHECK_EQ(clarus_thread_start(&sleeper, sleep_long, &long_sleep, 0), CLARUS_OK);
+    CHECK_EQ(clarus_mutex_init(&m), CLARUS_E_OK);
+    CHECK_EQ(clarus_cond_init(&c), CLARUS_E_OK);
+    CHECK_EQ(clarus_thread_start(&sleeper, sleep_long, &long_sleep, 0), CLARUS_E_OK);
     clarus_mutex_lock(&m);
     t0 = clarus_clock_ms();
     bool signalled = true;
@@ -123,7 +123,7 @@ int main(void)
     pthread_sigmask(SIG_UNBLOCK, &usr1, &inherited);
     nagger n = { .whom = pthread_self(), .sent = 0 };
     clarus_thread t;
-    CHECK_EQ(clarus_thread_start(&t, nag, &n, 0), CLARUS_OK);
+    CHECK_EQ(clarus_thread_start(&t, nag, &n, 0), CLARUS_E_OK);
     t0 = clarus_clock_ms();
     clarus_sleep_ms(150);
     slept = clarus_clock_ms() - t0;

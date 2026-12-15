@@ -10,7 +10,7 @@
 #include "pack/pack.h"
 #include "test.h"
 
-/* The empty pack exactly as tools/dev/gen-empty-pack.sh writes it for a language with no data
+/* The empty pack exactly as build.zig writes it (emptyPack) for a language with no data
    file: the 32-byte header and nothing after it. */
 static const union { uint64_t align; unsigned char b[32]; } empty = { .b = {
     'C', 'L', 'P', 'K', 1, 0, 0, 0, 32, 0, 0, 0, 0, 0, 0, 0, 0xC5, 0x9D, 0x1C, 0x81,
@@ -82,12 +82,12 @@ int main(void)
     CHECK_EQ(clarus_pack_hash("bar", 3, clarus_pack_hash("foo", 3, CLARUS_FNV_SEED)), 0xBF9CF968u);
 
     /* ---- the empty pack is a pack like any other ---- */
-    CHECK_EQ(clarus_pack_open(&p, empty.b, sizeof empty.b), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, empty.b, sizeof empty.b), CLARUS_E_OK);
     CHECK(p.nsection == 0 && p.size == 32);
     CHECK(clarus_pack_find(&p, "language") == NULL);
     CHECK(clarus_pack_find(&p, "") == NULL);
     CHECK(clarus_pack_at(&p, 0) == NULL);
-    CHECK_EQ(clarus_pack_verify(&p), CLARUS_OK);
+    CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_OK);
     /* ... and there is no shorter form */
     for (size_t n = 0; n < 32; n++) {
         CHECK_EQ(clarus_pack_open(&p, empty.b, n), CLARUS_E_DATA);
@@ -96,9 +96,9 @@ int main(void)
 
     /* ---- a pack with sections ---- */
     build();
-    CHECK_EQ(clarus_pack_open(&p, buf.b, size), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, buf.b, size), CLARUS_E_OK);
     CHECK_EQ(p.nsection, 3);
-    CHECK_EQ(clarus_pack_verify(&p), CLARUS_OK);
+    CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_OK);
     d = clarus_pack_find(&p, "alpha");
     CHECK(d != NULL && d->size == 5 && d->count == 5 && d->schema == 1);
     CHECK(d != NULL && memcmp(clarus_pack_data(&p, d), "hello", 5) == 0);
@@ -161,33 +161,33 @@ int main(void)
     /* ---- what only the full check sees ---- */
     fresh();
     work.b[153] ^= 1;                                           /* a byte of a section */
-    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_E_OK);
     CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_DATA);
     fresh();
     work.b[158] = 1;                                            /* a byte between two sections */
-    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_E_OK);
     CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_DATA);
     rehash();                                                   /* ... even with the hash made right */
     CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_DATA);
     fresh();
     work.b[174] = 1;                                            /* a byte after the last section */
     rehash();
-    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_E_OK);
     CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_DATA);
     fresh();
     hdr()->content_hash ^= 0x100;
-    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_E_OK);
     CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_DATA);
     /* a pack with a whole word of nothing after its last section is not what the compiler writes */
     fresh();
     hdr()->total_size = (uint32_t)size + 8;
     rehash();
-    CHECK_EQ(clarus_pack_open(&p, work.b, size + 8), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, work.b, size + 8), CLARUS_E_OK);
     CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_DATA);
     /* and the sound pack still verifies after all that */
     fresh();
-    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_OK);
-    CHECK_EQ(clarus_pack_verify(&p), CLARUS_OK);
+    CHECK_EQ(clarus_pack_open(&p, work.b, size), CLARUS_E_OK);
+    CHECK_EQ(clarus_pack_verify(&p), CLARUS_E_OK);
 
     return clarus_test_end();
 }

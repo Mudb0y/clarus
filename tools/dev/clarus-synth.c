@@ -45,6 +45,22 @@
 #include "seam/frame.h"
 #include "synth/synth.h"
 
+#ifdef _WIN32
+#  include <fcntl.h>
+#  include <io.h>
+#endif
+
+/* Byte for byte on a standard stream, as in a file opened "rb" or "wb" (Windows' are text). */
+static void binary_stream(FILE *f)
+{
+#ifdef _WIN32
+    _setmode(_fileno(f), _O_BINARY);
+#else
+    (void)f;
+#endif
+}
+
+
 #define PROG "clarus-synth"
 
 enum { ST_OK = 0, ST_IO = 1, ST_USAGE = 2, ST_CHECK = 4 };
@@ -632,7 +648,11 @@ static void put_le(unsigned char *b, uint32_t v, int bytes)
 
 static FILE *out_open(const char *path)
 {
-    return strcmp(path, "-") == 0 ? stdout : fopen(path, "wb");
+    if (strcmp(path, "-") == 0) {
+        binary_stream(stdout);
+        return stdout;
+    }
+    return fopen(path, "wb");
 }
 
 static int out_close(FILE *f, const char *path)
@@ -1254,6 +1274,7 @@ static int generate(const char *arg, long nframes)
     const char *colon = strchr(arg, ':');
     int prof = -1;
 
+    binary_stream(stdout); /* the frame file goes out as it would to a file */
     errno = 0;
     seed = strtoull(arg, &end, 10);
     if (errno != 0 || end == arg || (*end != '\0' && *end != ':')) {
@@ -1509,6 +1530,8 @@ int main(int argc, char **argv)
         return ST_USAGE;
     }
 
+    if (strcmp(frames, "-") == 0)
+        binary_stream(stdin);
     in = strcmp(frames, "-") == 0 ? stdin : fopen(frames, "rb");
     data = in != NULL ? read_all(in, &size) : NULL;
     if (in != NULL && in != stdin)

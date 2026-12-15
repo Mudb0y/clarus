@@ -23,7 +23,7 @@
 /* ---- the watch ------------------------------------------------------------------------------- */
 
 /* The tap's features hook as the stages' watch (model/feat.h), or NULL when nobody watches. */
-static const clarus_feat_watch *watch_of(clarus_engine *e)
+static const clarus_feat_watch *watch_of(clarus_core *e)
 {
     return e->watch.vector != NULL ? &e->watch : NULL;
 }
@@ -31,7 +31,7 @@ static const clarus_feat_watch *watch_of(clarus_engine *e)
 /* ---- set-ups ---------------------------------------------------------------------------------- */
 
 /* The index in s->setup of the set-up of voice v, made the first time it is asked for. */
-static int setup_of_voice(clarus_engine *e, clarus_stretch *s, uint32_t v, uint16_t *cache)
+static int setup_of_voice(clarus_core *e, clarus_stretch *s, uint32_t v, uint16_t *cache)
 {
     if (cache[v] != CLARUS_NONE)
         return cache[v];
@@ -54,7 +54,7 @@ static int setup_of_voice(clarus_engine *e, clarus_stretch *s, uint32_t v, uint1
    assigned here: the force is asked for each segment when its request is about to be made
    (forced_setup), which is when a stage of ours would have had to know it, and so the force can
    read what has been produced up to then. */
-static int assign_setups(clarus_engine *e, clarus_stretch *s, uint32_t a, uint32_t b, uint16_t *cache)
+static int assign_setups(clarus_core *e, clarus_stretch *s, uint32_t a, uint32_t b, uint16_t *cache)
 {
     for (uint32_t i = a; i < b; i++) {
         clarus_seg *g = &s->seg[i];
@@ -104,7 +104,7 @@ static int assign_setups(clarus_engine *e, clarus_stretch *s, uint32_t a, uint32
 
 /* ---- realisation, two words ahead (stage C) ----------------------------------------------------- */
 
-static int realise_to(clarus_engine *e, clarus_stretch *s, uint32_t upto, bool *closed, uint16_t *cache)
+static int realise_to(clarus_core *e, clarus_stretch *s, uint32_t upto, bool *closed, uint16_t *cache)
 {
     if (e->plan_forced) {           /* the free run's count, whatever the stretch holds */
         if (upto > s->words_realised)
@@ -151,7 +151,7 @@ static bool lead_waits(const clarus_seg *g)
 }
 
 /* A forced length: from the hook, or with a forced plan and no hook the plan's own. */
-static int given(clarus_engine *e, clarus_stretch *s, uint32_t i, int want)
+static int given(clarus_core *e, clarus_stretch *s, uint32_t i, int want)
 {
     clarus_seg *g = &s->seg[i];
     if (e->force != NULL && e->force->timing != NULL) {
@@ -179,7 +179,7 @@ static int given(clarus_engine *e, clarus_stretch *s, uint32_t i, int want)
     return 0;
 }
 
-static bool timing_forced(const clarus_engine *e)
+static bool timing_forced(const clarus_core *e)
 {
     if (e->force != NULL && e->force->timing != NULL)
         return true;
@@ -191,7 +191,7 @@ static bool timing_forced(const clarus_engine *e)
 static int given_lengths(void *ctx, const clarus_stretch *s, uint32_t seg, int want,
                          clarus_ms *lead, clarus_ms *fold, clarus_ms *dur, clarus_ms *tail)
 {
-    clarus_engine *e = ctx;
+    clarus_core *e = ctx;
     if (e->force != NULL && e->force->timing != NULL)
         return e->force->timing(e->force->ctx, s, seg, want, lead, fold, dur, tail);
     const clarus_seg *g = &e->plan_len[seg];
@@ -205,7 +205,7 @@ static int given_lengths(void *ctx, const clarus_stretch *s, uint32_t seg, int w
 /* A forced plan's boundary pause length, held back until the stage would give it. */
 static int given_nominal(void *ctx, const clarus_stretch *s, uint32_t seg, int32_t *ms)
 {
-    clarus_engine *e = ctx;
+    clarus_core *e = ctx;
     uint32_t b = s->seg[seg].brk;
     if (e->plan_ms == NULL || b >= s->nbrk)
         return CLARUS_E_STATE;
@@ -215,7 +215,7 @@ static int given_nominal(void *ctx, const clarus_stretch *s, uint32_t seg, int32
 
 /* Is stage D run with the forced lengths given (somebody watches its features), rather than the
    driver timing the segment itself? The two write the same pieces. */
-static const clarus_dur_given *dur_given(clarus_engine *e)
+static const clarus_dur_given *dur_given(clarus_core *e)
 {
     if (!e->dur_watched)
         return NULL;
@@ -225,7 +225,7 @@ static const clarus_dur_given *dur_given(clarus_engine *e)
     return &e->given;
 }
 
-static int time_syllable(clarus_engine *e, clarus_stretch *s, uint32_t syl)
+static int time_syllable(clarus_core *e, clarus_stretch *s, uint32_t syl)
 {
     if (!timing_forced(e) || dur_given(e) != NULL)
         return clarus_dur_syllable(&e->L, s, syl, &e->dst, dur_given(e), watch_of(e));
@@ -239,7 +239,7 @@ static int time_syllable(clarus_engine *e, clarus_stretch *s, uint32_t syl)
     return after < s->nseg ? given(e, s, after, CLARUS_DUR_LEAD) : 0;
 }
 
-static int time_pause(clarus_engine *e, clarus_stretch *s, uint32_t i)
+static int time_pause(clarus_core *e, clarus_stretch *s, uint32_t i)
 {
     if (!timing_forced(e) || dur_given(e) != NULL)
         return clarus_dur_pause(&e->L, s, i, &e->dst, dur_given(e), watch_of(e));
@@ -251,7 +251,7 @@ static int time_pause(clarus_engine *e, clarus_stretch *s, uint32_t i)
 
 /* ---- points (stages E and F) -------------------------------------------------------------------- */
 
-static int append_points(clarus_engine *e, clarus_stretch *s, uint32_t seg, clarus_point *p, int n)
+static int append_points(clarus_core *e, clarus_stretch *s, uint32_t seg, clarus_point *p, int n)
 {
     for (int k = 0; k < n; k++) {
         clarus_point q = p[k];
@@ -273,7 +273,7 @@ static int append_points(clarus_engine *e, clarus_stretch *s, uint32_t seg, clar
 }
 
 /* The F0 points of a syllable (pause false) or a pause, appended before its first request. */
-static int pitch_points(clarus_engine *e, clarus_stretch *s, uint32_t item, bool pause)
+static int pitch_points(clarus_core *e, clarus_stretch *s, uint32_t item, bool pause)
 {
     uint32_t seg = pause ? item : s->syl[item].seg0;
     if (e->force != NULL && e->force->f0 != NULL) {
@@ -297,7 +297,7 @@ static int pitch_points(clarus_engine *e, clarus_stretch *s, uint32_t item, bool
     return append_points(e, s, seg, e->pts, n);
 }
 
-static int seg_points(clarus_engine *e, clarus_stretch *s, uint32_t seg)
+static int seg_points(clarus_core *e, clarus_stretch *s, uint32_t seg)
 {
     int n = 0, rc;
     if (e->force != NULL && e->force->f0 != NULL && e->f0_taken != seg) {
@@ -326,7 +326,7 @@ static int seg_points(clarus_engine *e, clarus_stretch *s, uint32_t seg)
 
 /* ---- marks -------------------------------------------------------------------------------------- */
 
-static int place_ctl(clarus_engine *e, const clarus_ctl *c)
+static int place_ctl(clarus_core *e, const clarus_ctl *c)
 {
     switch (c->kind) {
     case CLARUS_C_MARK_INDEX:  return clarus_eng_place(e, CLARUS_EV_INDEX, false, c->value, NULL, 0);
@@ -337,7 +337,7 @@ static int place_ctl(clarus_engine *e, const clarus_ctl *c)
 }
 
 /* The marks a force places before segment seg (seg == nseg: after the last request). */
-static int forced_marks(clarus_engine *e, const clarus_stretch *s, uint32_t seg)
+static int forced_marks(clarus_core *e, const clarus_stretch *s, uint32_t seg)
 {
     if (e->force == NULL || e->force->marks == NULL)
         return 0;
@@ -350,7 +350,7 @@ static int forced_marks(clarus_engine *e, const clarus_stretch *s, uint32_t seg)
 
 /* Marks among control items [a, b) of the stretch, and the other settings among them, which take
    effect where they stand (the voice settings have been resolved already, word by word). */
-static int ctl_items(clarus_engine *e, const clarus_stretch *s, uint32_t a, uint32_t b)
+static int ctl_items(clarus_core *e, const clarus_stretch *s, uint32_t a, uint32_t b)
 {
     for (uint32_t k = a; k < b; k++) {
         const clarus_ctl *c = &s->ctl[k];
@@ -363,7 +363,7 @@ static int ctl_items(clarus_engine *e, const clarus_stretch *s, uint32_t a, uint
 }
 
 /* Place the phoneme mark before segment i (with the closing pause emitting its second mark). */
-static int phoneme_mark(clarus_engine *e, const clarus_stretch *s, uint32_t i)
+static int phoneme_mark(clarus_core *e, const clarus_stretch *s, uint32_t i)
 {
     if (!e->want_phonemes)
         return 0;
@@ -402,7 +402,7 @@ static int phoneme_mark(clarus_engine *e, const clarus_stretch *s, uint32_t i)
 
 /* ---- the request (stage G) ---------------------------------------------------------------------- */
 
-static int request(clarus_engine *e, clarus_stretch *s, uint32_t i)
+static int request(clarus_core *e, clarus_stretch *s, uint32_t i)
 {
     clarus_seg *g = &s->seg[i];
     if (g->setup >= s->nsetup)
@@ -434,7 +434,7 @@ static int request(clarus_engine *e, clarus_stretch *s, uint32_t i)
 }
 
 /* The mark rate for what is placed before segment i: its request's synthesiser rate. */
-static int forced_setup(clarus_engine *e, clarus_stretch *s, uint32_t i)
+static int forced_setup(clarus_core *e, clarus_stretch *s, uint32_t i)
 {
     clarus_seg *g = &s->seg[i];
     if (g->setup != CLARUS_NONE || e->force == NULL || e->force->setup == NULL)
@@ -454,7 +454,7 @@ static int forced_setup(clarus_engine *e, clarus_stretch *s, uint32_t i)
     return 0;
 }
 
-static int mark_rate_for(clarus_engine *e, clarus_stretch *s, uint32_t i)
+static int mark_rate_for(clarus_core *e, clarus_stretch *s, uint32_t i)
 {
     if (i >= s->nseg)
         return 0;
@@ -466,7 +466,7 @@ static int mark_rate_for(clarus_engine *e, clarus_stretch *s, uint32_t i)
 
 /* A pause segment: the marks before the item that made it, its time, its pitch targets, its
    points, its own mark, its request. */
-static int do_pause(clarus_engine *e, clarus_stretch *s, uint32_t i, uint32_t *ctl_next, uint32_t ctl_end)
+static int do_pause(clarus_core *e, clarus_stretch *s, uint32_t i, uint32_t *ctl_next, uint32_t ctl_end)
 {
     int rc = mark_rate_for(e, s, i);
     if (rc != 0)
@@ -500,7 +500,7 @@ static bool in_stream_voice(int kind)
 
 /* The voice of every word, from the unit's voice settings applied in order; head-size breaks
    that repeat the head size in force voided. */
-static int resolve_voices(clarus_engine *e, clarus_stretch *s)
+static int resolve_voices(clarus_core *e, clarus_stretch *s)
 {
     if (e->plan_forced || e->unit_forced) {
         if (e->force == NULL || e->force->voice == NULL) {
@@ -576,7 +576,7 @@ static int resolve_voices(clarus_engine *e, clarus_stretch *s)
 
 /* ---- the phoneme report ------------------------------------------------------------------------- */
 
-static int report_stretch(clarus_engine *e, clarus_stretch *s)
+static int report_stretch(clarus_core *e, clarus_stretch *s)
 {
     int rc = 0;
     if (!e->plan_forced) {
@@ -586,7 +586,7 @@ static int report_stretch(clarus_engine *e, clarus_stretch *s)
         if (rc >= 0)
             rc = clarus_recode_out(&e->L, raw.p, raw.len, &out);
         if (rc >= 0 && out.len != 0) {
-            clarus_event ev = { .kind = CLARUS_EV_REPORT, .data = out.p, .n = out.len };
+            clarus_core_event ev = { .kind = CLARUS_EV_REPORT, .data = out.p, .n = out.len };
             rc = clarus_eng_emit(e, &ev);
         }
         if (e->tap != NULL && e->tap->report != NULL && rc >= 0)
@@ -607,7 +607,7 @@ static int report_stretch(clarus_engine *e, clarus_stretch *s)
 
 /* ---- one stretch -------------------------------------------------------------------------------- */
 
-int clarus_eng_speak(clarus_engine *e, clarus_stretch *s)
+int clarus_eng_speak(clarus_core *e, clarus_stretch *s)
 {
     int rc;
     s->utt = e->commits + 1;

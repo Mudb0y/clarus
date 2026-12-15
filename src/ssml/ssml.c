@@ -622,8 +622,12 @@ static bool open_elem(reader *r, const ssml_tok *t)
         attr(r, t, "xml:lang", &v);
         if (IS("speak")) {
             attr(r, t, "version", &v2);
-            if (!v.present || !v2.present || v2.t.len != 3 || memcmp(v2.t.p, "1.0", 3) != 0)
+            if (r->env->lenient) {
+                if (v2.present && (v2.t.len != 3 || (memcmp(v2.t.p, "1.0", 3) != 0 && memcmp(v2.t.p, "1.1", 3) != 0)))
+                    r->err = true;
+            } else if (!v.present || !v2.present || v2.t.len != 3 || memcmp(v2.t.p, "1.0", 3) != 0) {
                 r->err = true;
+            }
         }
         if (v.present)
             enter_lang(r, &v);

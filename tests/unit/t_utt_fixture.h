@@ -116,7 +116,7 @@ static inline int fx_build(clarus_arena *a, clarus_stretch **out, int level)
 {
     clarus_stretch *s;
     int rc = clarus_stretch_new(a, &s);
-    if (rc != CLARUS_OK)
+    if (rc != CLARUS_E_OK)
         return rc;
     *out = s;
 
@@ -266,7 +266,7 @@ static inline int fx_build(clarus_arena *a, clarus_stretch **out, int level)
     s->index = 0;
     s->first_seg = 0;
     if (level < CLARUS_CHK_PLAN)
-        return CLARUS_OK;
+        return CLARUS_E_OK;
 
     /* segments */
     clarus_ms at = 0;
@@ -318,7 +318,7 @@ static inline int fx_build(clarus_arena *a, clarus_stretch **out, int level)
     }
     s->words_realised = FX_NWORD;
     if (level < CLARUS_CHK_TIMED)
-        return CLARUS_OK;
+        return CLARUS_E_OK;
     s->segs_requested = FX_NSEG;
 
     /* a few points, in the order appended, stamped with the segment about to be requested */
@@ -343,7 +343,7 @@ static inline int fx_build(clarus_arena *a, clarus_stretch **out, int level)
         if ((rc = clarus_stretch_log_point(s, &p)) < 0)
             return rc;
     }
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 /*
@@ -380,7 +380,7 @@ static inline int fx_build_linked(clarus_arena *a, clarus_stretch **out)
     };
     clarus_stretch *s;
     int rc = clarus_stretch_new(a, &s);
-    if (rc != CLARUS_OK)
+    if (rc != CLARUS_E_OK)
         return rc;
     *out = s;
     clarus_voice_state v;
@@ -465,7 +465,7 @@ static inline int fx_build_linked(clarus_arena *a, clarus_stretch **out)
     }
     s->words_realised = FXL_NWORD;
     s->segs_requested = FXL_NSEG;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 #endif /* CLARUS_T_UTT_FIXTURE_H */

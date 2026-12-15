@@ -1,6 +1,6 @@
 /*
  * clarus_callback_win32.h -- put in front of the ECI layer's sources of a 32-bit Windows build
- * (mk/target-mingw-common.mk, -include). It says what CLARUS_CALL_CALLBACK means there: the call of
+ * (build.zig, -include). It says what CLARUS_CALL_CALLBACK means there: the call of
  * port/win32/callback_win32.c, which serves a __cdecl callback and a __stdcall one alike. Where
  * this header is not read the ECI layer's own definition is a plain call.
  */

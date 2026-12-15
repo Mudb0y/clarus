@@ -31,7 +31,7 @@ static void check_dialect(uint32_t id, const char *want_tag)
     if (lg == NULL)
         return;
     CHECK_STR(lg->tag, want_tag);
-    CHECK_EQ(clarus_langdata_open(&L, lg->pack, *lg->pack_size, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_open(&L, lg->pack, *lg->pack_size, NULL, NULL), CLARUS_E_OK);
     CHECK_EQ(lg->ops->open(lg, &L, &env, &st), 0);
     CHECK_EQ(clarus_input_create(&in), 0);
     CHECK_EQ(clarus_arena_create(&a, 1u << 14, 1u << 22), 0);
@@ -89,8 +89,8 @@ static void check_dialect(uint32_t id, const char *want_tag)
             : "\xAC\x4B\xA4\xD1\xA1\x42\xAE\x4C\xA4\xD1\xA1\x48";
         const char ptype[8] = {'p', '_', 't', 'y', 'p', 'e', '\0'};
         int32_t pc = -1, yn = -1;
-        CHECK_EQ(clarus_langdata_code(&L, ptype, "pause-comma", &pc), CLARUS_OK);
-        CHECK_EQ(clarus_langdata_code(&L, ptype, "yes-no", &yn), CLARUS_OK);
+        CHECK_EQ(clarus_langdata_code(&L, ptype, "pause-comma", &pc), CLARUS_E_OK);
+        CHECK_EQ(clarus_langdata_code(&L, ptype, "yes-no", &yn), CLARUS_E_OK);
         CHECK_EQ(clarus_input_text(in, &L, 0, (const uint8_t *)txt, strlen(txt), 0, 0, &consumed), 0);
         memset(&ui, 0, sizeof ui);
         ui.item = clarus_input_items(in, &ui.nitem, &ui.text, &ui.first_byte);

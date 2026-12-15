@@ -53,7 +53,16 @@ int main(void)
     CHECK_EQ(clarus_low32_mapped(), 0);
 
     uint8_t *slot = clarus_low32_get();
-    CHECK(slot != NULL);        /* the platforms we build for do have memory below 4 GiB */
+#if defined(__APPLE__) && UINTPTR_MAX > 0xFFFFFFFFu
+    /* A 64-bit Apple process has its bottom 4 GiB reserved (__PAGEZERO), and on arm64 the kernel
+       will not run one linked otherwise: there is no memory down there, and the pool says so at
+       once and every time, having mapped nothing. */
+    CHECK(slot == NULL);
+    for (int i = 0; i < 1000; i++) CHECK(clarus_low32_get() == NULL);
+    CHECK_EQ(clarus_low32_mapped(), 0);
+    return clarus_test_end();
+#endif
+    CHECK(slot != NULL);        /* the other platforms we build for do have memory below 4 GiB */
     if (slot == NULL) return clarus_test_end();
 
     /* The address fits in 32 bits, to the slot's last byte, and is recovered from the
@@ -153,7 +162,7 @@ int main(void)
     for (int i = 0; i < THREADS; i++) {
         who[i].id = (uint8_t)(i + 1);
         who[i].bad = 0;
-        if (clarus_thread_start(&th[i], borrow, &who[i], 0) == CLARUS_OK) started++;
+        if (clarus_thread_start(&th[i], borrow, &who[i], 0) == CLARUS_E_OK) started++;
         else memset(&th[i], 0, sizeof th[i]);
     }
     CHECK_EQ(started, THREADS);

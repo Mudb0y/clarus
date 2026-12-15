@@ -7,6 +7,7 @@
 /* MAP_ANONYMOUS is not POSIX: the C libraries show it for this, which has to be said before the
    first header is read. */
 #define _DEFAULT_SOURCE 1
+#define _DARWIN_C_SOURCE 1
 
 #include "base/low32.h"
 
@@ -25,6 +26,34 @@
 
 #if !defined(MAP_ANONYMOUS) && defined(MAP_ANON)
 #  define MAP_ANONYMOUS MAP_ANON
+#endif
+
+/* On Apple platforms the main executable's __PAGEZERO segment reserves the bottom of the address
+   space, and on a 64-bit process it is 4 GiB unless the program was linked otherwise (on arm64
+   the kernel refuses to run one that was). Where it covers every place a chunk could go, the pool
+   has nothing to search and says so at once rather than mapping and unmapping on every call. */
+#if defined(__APPLE__)
+#  include <mach-o/dyld.h>
+#  include <mach-o/loader.h>
+static bool clarus_low32_pagezero_covers(void)
+{
+    /* Image 0 is the main executable; its load commands follow its header. */
+    const struct mach_header_64 *mh = (const struct mach_header_64 *)(const void *)_dyld_get_image_header(0);
+    if (mh == NULL || mh->magic != MH_MAGIC_64) return false;
+    const uint8_t *lc = (const uint8_t *)(mh + 1);
+    for (uint32_t i = 0; i < mh->ncmds; i++) {
+        const struct load_command *cmd = (const struct load_command *)(const void *)lc;
+        if (cmd->cmd == LC_SEGMENT_64) {
+            const struct segment_command_64 *seg = (const struct segment_command_64 *)(const void *)lc;
+            if (strncmp(seg->segname, "__PAGEZERO", sizeof seg->segname) == 0)
+                return seg->vmaddr + seg->vmsize > (((uint64_t)1 << 32) - 0x10000);
+        }
+        lc += cmd->cmdsize;
+    }
+    return false;
+}
+#else
+#  define clarus_low32_pagezero_covers() false
 #endif
 
 /* In a build with the address sanitiser a slot that is not lent is poisoned, all but the link
@@ -82,6 +111,9 @@ static uintptr_t clarus_low32_below(uintptr_t at, uintptr_t step)
    next call searches again, from where this one stopped. Called with the lock held. */
 static uint8_t *clarus_low32_map(void)
 {
+    static int covered = -1;
+    if (covered < 0) covered = clarus_low32_pagezero_covers();
+    if (covered) return NULL;
     uintptr_t want = clarus_low32_next != 0 ? clarus_low32_next : CLARUS_LOW32_LOW_TOP - CLARUS_LOW32_CHUNK;
     for (int tries = 0; tries < CLARUS_LOW32_TRIES; tries++) {
         void *got = mmap((void *)want, CLARUS_LOW32_CHUNK, PROT_READ | PROT_WRITE,

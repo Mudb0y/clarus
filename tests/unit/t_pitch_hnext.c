@@ -117,7 +117,7 @@ static void run(int h_next, uint32_t entry[NT])
     CHECK(role >= 0 && role < CLARUS_PR_N);
     free(kept);
     kept = model(clarus_pitch_role_name(role), h_next, &size);
-    CHECK_EQ(clarus_clm_open(&L.model[CLARUS_MODEL_PITCH], kept, size, clarus_feat_schema_at, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_clm_open(&L.model[CLARUS_MODEL_PITCH], kept, size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
     L.has_model[CLARUS_MODEL_PITCH] = true;
     CHECK_EQ(clarus_pitch_model_h_next(&L), h_next);
 

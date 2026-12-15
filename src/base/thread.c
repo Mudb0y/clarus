@@ -3,6 +3,10 @@
  * base/thread.h. On Windows this file compiles to nothing and port/win32 supplies the functions
  * over the Win32 primitives.
  */
+
+/* pthread_cond_timedwait_relative_np is Apple's own, hidden under _POSIX_C_SOURCE alone. */
+#define _DARWIN_C_SOURCE 1
+
 #include "base/thread.h"
 
 #if !defined(_WIN32)
@@ -15,8 +19,8 @@
 #include <unistd.h>
 
 /* A sanitiser enlarges every frame, so a sanitised build gets four times the stack it is asked
-   for. The Makefile says which build this is (CONFIG=asan, CONFIG=tsan); the compiler's own
-   macros are read as well, for a build that asked for a sanitiser through CFLAGS. */
+   for. build.zig says which build this is (CLARUS_SANITIZE_THREAD for -Dsanitize=thread); the
+   compiler's own macros are read as well, for a build that asked for a sanitiser otherwise. */
 #if defined(CLARUS_SANITIZE_ADDRESS) || defined(CLARUS_SANITIZE_THREAD) || \
     defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
 #  define CLARUS_STACK_SCALE 4
@@ -28,7 +32,7 @@
 
 int clarus_mutex_init(clarus_mutex *m)
 {
-    return pthread_mutex_init(&m->m, NULL) == 0 ? CLARUS_OK : CLARUS_E_NOMEM;
+    return pthread_mutex_init(&m->m, NULL) == 0 ? CLARUS_E_OK : CLARUS_E_NOMEM;
 }
 
 void clarus_mutex_destroy(clarus_mutex *m) { pthread_mutex_destroy(&m->m); }
@@ -39,10 +43,16 @@ int clarus_cond_init(clarus_cond *c)
 {
     pthread_condattr_t at;
     if (pthread_condattr_init(&at) != 0) return CLARUS_E_NOMEM;
+#if defined(__APPLE__)
+    /* Apple's threads have no clock attribute; timed waits there are relative (below), which
+       is what a monotonic clock gives. */
+    int rc = pthread_cond_init(&c->c, &at);
+#else
     int rc = pthread_condattr_setclock(&at, CLOCK_MONOTONIC);
     if (rc == 0) rc = pthread_cond_init(&c->c, &at);
+#endif
     pthread_condattr_destroy(&at);
-    return rc == 0 ? CLARUS_OK : CLARUS_E_NOMEM;
+    return rc == 0 ? CLARUS_E_OK : CLARUS_E_NOMEM;
 }
 
 void clarus_cond_destroy(clarus_cond *c)             { pthread_cond_destroy(&c->c); }
@@ -52,6 +62,12 @@ void clarus_cond_broadcast(clarus_cond *c)           { pthread_cond_broadcast(&c
 
 bool clarus_cond_wait_ms(clarus_cond *c, clarus_mutex *m, int ms)
 {
+#if defined(__APPLE__)
+    /* A relative wait, measured by the system on a clock the wall clock does not move. */
+    struct timespec rel = { 0, 0 };
+    if (ms > 0) { rel.tv_sec = ms / 1000; rel.tv_nsec = (long)(ms % 1000) * 1000000L; }
+    return pthread_cond_timedwait_relative_np(&c->c, &m->m, &rel) != ETIMEDOUT;
+#else
     struct timespec until;
     if (clock_gettime(CLOCK_MONOTONIC, &until) != 0) return false;
     if (ms > 0) {
@@ -62,6 +78,7 @@ bool clarus_cond_wait_ms(clarus_cond *c, clarus_mutex *m, int ms)
     /* With the time already past (ms <= 0) this gives the mutex up, takes it again and reports
        the timeout, which is what the contract says of a wait of no length. */
     return pthread_cond_timedwait(&c->c, &m->m, &until) != ETIMEDOUT;
+#endif
 }
 
 /* ---- threads ----------------------------------------------------------------------------------- */
@@ -130,7 +147,7 @@ int clarus_thread_start(clarus_thread *t, void (*fn)(void *arg), void *arg, size
     pthread_attr_destroy(&at);
     if (rc != 0) { free(boot); return CLARUS_E_NOMEM; }
     t->started = true;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_thread_join(clarus_thread *t)

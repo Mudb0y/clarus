@@ -171,8 +171,8 @@ int main(void)
     clarus_arena *a = NULL;
     int rc = clarus_arena_create(&a, 1 << 16, 1 << 24);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
-    if (rc != CLARUS_OK)
+    CHECK_EQ(rc, CLARUS_E_OK);
+    if (rc != CLARUS_E_OK)
         return clarus_test_end();
 
     const clarus_inventory inv = fx_inventory();
@@ -182,17 +182,17 @@ int main(void)
     /* the fixture is in order at each level it has been built to, with and without an inventory */
     for (int level = CLARUS_CHK_TEXT; level <= CLARUS_CHK_TIMED; level++) {
         clarus_arena_reset(a);
-        CHECK_EQ(fx_build(a, &s, level), CLARUS_OK);
+        CHECK_EQ(fx_build(a, &s, level), CLARUS_E_OK);
         for (int upto = CLARUS_CHK_TEXT; upto <= level; upto++) {
             where = "?";
-            CHECK_EQ(clarus_stretch_check(&inv, s, upto, &where), CLARUS_OK);
+            CHECK_EQ(clarus_stretch_check(&inv, s, upto, &where), CLARUS_E_OK);
             CHECK_STR(where, "");
-            CHECK_EQ(clarus_stretch_check(NULL, s, upto, NULL), CLARUS_OK);
+            CHECK_EQ(clarus_stretch_check(NULL, s, upto, NULL), CLARUS_E_OK);
         }
     }
     /* ... and a stretch that has been built only as far as the text is not a plan */
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TEXT), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TEXT), CLARUS_E_OK);
     CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_PLAN, &where), CLARUS_E_INTERNAL);
     CHECK_STR(where, "the last segment is not the one closing pause");
 
@@ -207,7 +207,7 @@ int main(void)
     for (size_t i = 0; i < CLARUS_COUNT(cases); i++) {
         for (int level = cases[i].level; level <= CLARUS_CHK_TIMED; level++) {
             clarus_arena_reset(a);
-            CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+            CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
             cases[i].fn(s);
             where = NULL;
             rc = clarus_stretch_check(&inv, s, level, &where);
@@ -222,19 +222,19 @@ int main(void)
         /* below its level the same stretch is in order */
         for (int level = CLARUS_CHK_TEXT; level < cases[i].level; level++) {
             clarus_arena_reset(a);
-            CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+            CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
             cases[i].fn(s);
-            CHECK_EQ(clarus_stretch_check(&inv, s, level, &where), CLARUS_OK);
+            CHECK_EQ(clarus_stretch_check(&inv, s, level, &where), CLARUS_E_OK);
         }
     }
 
     /* without an inventory the invariants that need one are not asked for */
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
     b_phoneme(s);
     b_sound(s);
     s->seg[1].of = 300;
-    CHECK_EQ(clarus_stretch_check(NULL, s, CLARUS_CHK_TIMED, &where), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_check(NULL, s, CLARUS_CHK_TIMED, &where), CLARUS_E_OK);
     clarus_inventory part = inv;
     part.phoneme = NULL;
     part.nphoneme = 0;
@@ -243,30 +243,30 @@ int main(void)
 
     /* a language whose notation has no nucleus rule is not asked for one */
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
     b_nucleus0(s);
     clarus_pk_lang pitch_accent = fx_facts;
     pitch_accent.flags |= CLARUS_LF_PITCH_ACCENT;
     clarus_inventory ja = inv;
     ja.facts = &pitch_accent;
-    CHECK_EQ(clarus_stretch_check(&ja, s, CLARUS_CHK_TIMED, &where), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_check(&ja, s, CLARUS_CHK_TIMED, &where), CLARUS_E_OK);
 
     /* a stretch read from a segment file: no phones, no reason for the close; without the detail
        columns no pause kind and no voice either */
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
     s->nphone = 0;
     s->phone = NULL;
     for (uint32_t y = 0; y < s->nsyl; y++)
         s->syl[y].phone0 = s->syl[y].nphone = 0;
     s->close = 0;
     CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED, &where), CLARUS_E_INTERNAL);
-    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
     for (uint32_t b = 0; b < s->nbrk; b++)
         s->brk[b].pause = 0;
     s->nvoice = 0;
     s->voice = NULL;
-    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_OK);
     /* ... but what such a file does show is still held */
     b_start(s);
     CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED | CLARUS_CHK_FROM_FILE, &where), CLARUS_E_INTERNAL);
@@ -274,11 +274,11 @@ int main(void)
 
     /* a word may have several pauses before it, and a stretch may have no word at all */
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
     CHECK_EQ(s->word[2].nbrk_before, 2);
-    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED, &where), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED, &where), CLARUS_E_OK);
     clarus_arena_reset(a);
-    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_E_OK);
     {
         int b = clarus_stretch_add_break(s);
         CHECK_EQ(b, 0);
@@ -296,7 +296,7 @@ int main(void)
         s->brk[1].ctl = CLARUS_NONE;
         s->brk_final = 1;
         s->close = CLARUS_CLOSE_COMMIT;
-        CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TEXT, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TEXT, &where), CLARUS_E_OK);
         CHECK_STR(where, "");
     }
 
@@ -304,11 +304,11 @@ int main(void)
        word left with no syllable of its own. Connected by `link`; a carried sound must belong to
        an earlier word. */
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build_linked(a, &s), CLARUS_OK);
+    CHECK_EQ(fx_build_linked(a, &s), CLARUS_E_OK);
     CHECK_EQ(s->word[2].nsyl, 0);
     for (int level = CLARUS_CHK_TEXT; level <= CLARUS_CHK_TIMED; level++) {
         where = "?";
-        CHECK_EQ(clarus_stretch_check(&inv, s, level, &where), CLARUS_OK);
+        CHECK_EQ(clarus_stretch_check(&inv, s, level, &where), CLARUS_E_OK);
         CHECK_STR(where, "");
     }
     s->seg[2].link = 0;
@@ -325,9 +325,9 @@ int main(void)
 
     /* Mandarin allows syllable stress 3 */
     clarus_arena_reset(a);
-    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_OK);
+    CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), CLARUS_E_OK);
     s->syl[0].stress = 3;
-    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED, &where), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_check(&inv, s, CLARUS_CHK_TIMED, &where), CLARUS_E_OK);
 
     clarus_arena_destroy(a);
     return clarus_test_end();

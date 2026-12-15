@@ -3,7 +3,7 @@
  * the same sentence is spoken twice, once with a __cdecl callback (for callers built against a
  * classic ECI header without an explicit convention) and once with a __stdcall callback (for
  * callers built with __stdcall or WINFUNCTYPE), verifying identical sample output. Built and run
- * by `make TARGET=mingw32 check-wine` when the ECI layer uses CLARUS_CALL_CALLBACK.
+ * by `zig build test -Dtarget=x86-windows-gnu -Deci` when the ECI layer uses CLARUS_CALL_CALLBACK.
  * Exit 0 on a pass, 77 when the first language is not implemented yet.
  */
 #include <stdint.h>

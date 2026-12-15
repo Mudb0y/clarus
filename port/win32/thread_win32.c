@@ -17,7 +17,7 @@
 int clarus_mutex_init(clarus_mutex *m)
 {
     InitializeSRWLock(&m->m);
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_mutex_destroy(clarus_mutex *m) { (void)m; }
@@ -27,7 +27,7 @@ void clarus_mutex_unlock(clarus_mutex *m)  { ReleaseSRWLockExclusive(&m->m); }
 int clarus_cond_init(clarus_cond *c)
 {
     InitializeConditionVariable(&c->c);
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_cond_destroy(clarus_cond *c) { (void)c; }
@@ -112,7 +112,7 @@ int clarus_thread_start(clarus_thread *t, void (*fn)(void *arg), void *arg, size
     }
     t->h = h;
     t->started = true;
-    return CLARUS_OK;
+    return CLARUS_E_OK;
 }
 
 void clarus_thread_join(clarus_thread *t)

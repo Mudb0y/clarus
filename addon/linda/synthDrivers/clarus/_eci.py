@@ -35,7 +35,6 @@ LANGUAGE = 9
 GENDER, HEAD_SIZE, PITCH, FLUCTUATION, ROUGHNESS, BREATHINESS, SPEED, VOLUME = range(8)
 VOICE_PARAMS = 8
 VOICE_LIMITS = (1, 100, 100, 100, 100, 100, 250, 100)
-VOICE_ANNOTATIONS = ("vg", "vh", "vb", "vf", "vr", "vy", "vs", "vv")
 PRESETS = range(1, 9)
 
 SAMPLE_RATE_CODES = {0: 8000, 1: 11025, 2: 22050, 3: 16000, 4: 32000, 5: 44100, 6: 48000}
@@ -71,7 +70,6 @@ LANGUAGES = (
 	Language(0x00060001, "zhtw", "zh_TW", "Taiwanese Mandarin", "big5"),
 )
 LANGUAGES_BY_ID = {language.id: language for language in LANGUAGES}
-MANDARIN = (0x00060000, 0x00060001)
 
 
 class Preset(typing.NamedTuple):
@@ -249,11 +247,8 @@ class Engine:
 			lib.eciDelete(h)
 			raise RuntimeError("libeci refused the output buffer")
 		lib.eciSetParam(h, INPUT_TYPE, 0)
-		if self._h:
-			lib.eciDelete(self._h)
 		self._h = h
-		self._baseLanguage = self._language = language
-		self._mandarin = language if language in MANDARIN else None
+		self._language = language
 		self._voice = [lib.eciGetVoiceParam(h, 0, k) for k in range(VOICE_PARAMS)]
 		self._textMode = 0
 
@@ -284,22 +279,10 @@ class Engine:
 	def _switchLanguage(self, language: int) -> None:
 		if language == self._language or language not in self.languages:
 			return
-		if language in MANDARIN:
-			# An instance that has spoken one Mandarin goes silent for good once switched to the other.
-			if self._mandarin not in (None, language):
-				return
-			self._mandarin = language
 		if self._lib.eciSetParam(self._h, LANGUAGE, language) < 0:
 			log.debugWarning(f"Clarus refused language {language:#x}")
 			return
 		self._language = language
-		# After a switch to some languages libeci sends only the settings that differ from the
-		# language's first preset, though the engine still holds the previous language's.
-		# Annotations reach the engine whatever it is thought to hold.
-		self._annotate(
-			" ".join(f"`{name}{value}" for name, value in zip(VOICE_ANNOTATIONS, self._voice))
-			+ f" `ts{self._textMode} ",
-		)
 
 	def _setVoiceParam(self, param: int, value: int) -> None:
 		value = max(0, min(VOICE_LIMITS[param], value))
@@ -311,13 +294,11 @@ class Engine:
 			self._textMode = mode
 
 	def _speak(self, utterance: Utterance) -> None:
-		if utterance.language != self._baseLanguage and utterance.language in self.languages:
-			self._newInstance(utterance.language)
+		self._switchLanguage(utterance.language)
 		lib, h = self._lib, self._h
 		for param, value in enumerate(utterance.voice):
 			self._setVoiceParam(param, value)
 		self._setTextMode(0)
-		self._switchLanguage(utterance.language)
 		for item in utterance.items:
 			if self._cancelled():
 				lib.eciStop(h)

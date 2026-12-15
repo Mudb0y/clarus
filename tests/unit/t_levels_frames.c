@@ -101,10 +101,10 @@ static void refuse(const char *text, const char *from, const char *to, bool at_o
         CHECK_EQ(rc, CLARUS_E_DATA);
         CHECK(ff == NULL);
     } else {
-        CHECK_EQ(rc, CLARUS_OK);
+        CHECK_EQ(rc, CLARUS_E_OK);
         cur = head;
         int kind = 1;
-        while (rc == CLARUS_OK && kind > 0)
+        while (rc == CLARUS_E_OK && kind > 0)
             kind = clarus_lv_frames_next(ff, fr, &cur);
         if (kind != CLARUS_E_DATA)
             fprintf(stderr, "refuse: `%s` was read to its end (%d)\n", to, kind);
@@ -140,23 +140,23 @@ int main(void)
     CHECK(o != NULL);
     if (o == NULL)
         return clarus_test_end();
-    CHECK_EQ(clarus_lv_frames_head(o, &su), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_utterance(o, 1, 11025, 110, true), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CONFIGURE, &su), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_OPEN, NULL), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_VOLUME, &su), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_row(o, 0, 0, 55, f0), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_row(o, 1, 55, 55, f1), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CLOSE, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_lv_frames_head(o, &su), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_utterance(o, 1, 11025, 110, true), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CONFIGURE, &su), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_OPEN, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_VOLUME, &su), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_row(o, 0, 0, 55, f0), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_row(o, 1, 55, 55, f1), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CLOSE, NULL), CLARUS_E_OK);
     clarus_setup su2 = su;
     su2.SR = 8000; su2.NF = 4; su2.G0 = -21; su2.volume = 0;
-    CHECK_EQ(clarus_lv_frames_utterance(o, 2, 22050, 48, false), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CREATE, NULL), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CONFIGURE, &su2), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_OPEN, NULL), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_VOLUME, &su2), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_row(o, 2, 110, 24, f2), CLARUS_OK);
-    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CLOSE, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_lv_frames_utterance(o, 2, 22050, 48, false), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CREATE, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CONFIGURE, &su2), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_OPEN, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_VOLUME, &su2), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_row(o, 2, 110, 24, f2), CLARUS_E_OK);
+    CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CLOSE, NULL), CLARUS_E_OK);
     /* a frame is a row, not a call; a configure and a volume need their numbers */
     CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_FRAME, &su), CLARUS_E_ARG);
     CHECK_EQ(clarus_lv_frames_call(o, CLARUS_OP_CONFIGURE, NULL), CLARUS_E_ARG);
@@ -206,7 +206,7 @@ int main(void)
         clarus_lv_frameinfo info;
         int32_t fr[CLARUS_FRAME_N];
         FILE *f = spit(pass == 0 ? text : lab);
-        CHECK_EQ(clarus_lv_frames_open(f, &ff, &head), CLARUS_OK);
+        CHECK_EQ(clarus_lv_frames_open(f, &ff, &head), CLARUS_E_OK);
         if (ff == NULL) {
             fclose(f);
             continue;
@@ -264,7 +264,7 @@ int main(void)
         clarus_lv_frameinfo info;
         int32_t fr[CLARUS_FRAME_N];
         FILE *f = spit(hand);
-        CHECK_EQ(clarus_lv_frames_open(f, &ff, &head), CLARUS_OK);
+        CHECK_EQ(clarus_lv_frames_open(f, &ff, &head), CLARUS_E_OK);
         if (ff != NULL) {
             CHECK_EQ(head.SR, 8000);
             CHECK_EQ(head.GF, -7);
@@ -294,14 +294,14 @@ int main(void)
 
         /* a head with no setting: what is written for a run that handed over nothing */
         o = tmpfile();
-        CHECK_EQ(clarus_lv_frames_head(o, NULL), CLARUS_OK);
+        CHECK_EQ(clarus_lv_frames_head(o, NULL), CLARUS_E_OK);
         char *bare = slurp(o);
         fclose(o);
         sprintf(expect, "# format=%s\n# clarus=1\nframe\toffset\tlength\t%s\n", CLARUS_LV_FRAMES_FORMAT, cols);
         CHECK_STR(bare, expect);
         f = spit(bare ? bare : "");
         ff = NULL;
-        CHECK_EQ(clarus_lv_frames_open(f, &ff, &head), CLARUS_OK);
+        CHECK_EQ(clarus_lv_frames_open(f, &ff, &head), CLARUS_E_OK);
         CHECK(!clarus_lv_frames_has_settings(ff));
         CHECK_EQ(head.SR, 0);
         if (ff != NULL)
@@ -350,7 +350,7 @@ int main(void)
         };
         uint8_t got[64];
         o = tmpfile();
-        CHECK_EQ(clarus_lv_wav_header(o, 11025, 3), CLARUS_OK);
+        CHECK_EQ(clarus_lv_wav_header(o, 11025, 3), CLARUS_E_OK);
         rewind(o);
         CHECK_EQ(fread(got, 1, sizeof got, o), 44);
         CHECK(memcmp(got, want, 44) == 0);

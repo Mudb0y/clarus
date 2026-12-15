@@ -130,7 +130,7 @@ int main(void)
     CHECK_EQ(n, 32);
     int rc = clarus_langdata_open(&d, pack, n, NULL, NULL);
     SKIP_IF_NOSYS(rc, "pack/pack.c");
-    CHECK_EQ(rc, CLARUS_OK);
+    CHECK_EQ(rc, CLARUS_E_OK);
     CHECK(d.inv.facts == NULL && d.inv.phoneme == NULL && d.inv.sound == NULL);
     CHECK_EQ(d.inv.nphoneme + d.inv.nsound + d.nsetup + d.ncode, 0);
     CHECK(d.presets == NULL && d.setup == NULL && d.code == NULL && d.charset == NULL);
@@ -142,7 +142,7 @@ int main(void)
 
     /* ---- every standard section ---- */
     n = build(full, NFULL);
-    CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_E_OK);
     CHECK(d.inv.facts != NULL && d.inv.facts->id == fx_facts.id);
     CHECK(d.inv.facts != NULL && d.inv.facts->period_ms == 5);
     CHECK_EQ(d.inv.nphoneme, FX_NPH + 1);
@@ -184,15 +184,15 @@ int main(void)
 
     /* categories by column and name */
     number = -99;
-    CHECK_EQ(clarus_langdata_code(&d, "p_type", "yes-no", &number), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_code(&d, "p_type", "yes-no", &number), CLARUS_E_OK);
     CHECK_EQ(number, 3);
-    CHECK_EQ(clarus_langdata_code(&d, "p_type", "statement", &number), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_code(&d, "p_type", "statement", &number), CLARUS_E_OK);
     CHECK_EQ(number, 0);
-    CHECK_EQ(clarus_langdata_code(&d, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &number), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_code(&d, "w_accent", CLARUS_CODE_NUCLEAR_MIN, &number), CLARUS_E_OK);
     CHECK_EQ(number, 3);
-    CHECK_EQ(clarus_langdata_code(&d, "w_accent", "reduced", &number), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_code(&d, "w_accent", "reduced", &number), CLARUS_E_OK);
     CHECK_EQ(number, -2);
-    CHECK_EQ(clarus_langdata_code(&d, "twelve_chars", "sixteen_chars_xx", &number), CLARUS_OK);
+    CHECK_EQ(clarus_langdata_code(&d, "twelve_chars", "sixteen_chars_xx", &number), CLARUS_E_OK);
     CHECK_EQ(number, 77);
     number = -99;
     CHECK_EQ(clarus_langdata_code(&d, "w_accent", "yes-no", &number), CLARUS_E_DATA);  /* the name of another column */
@@ -240,13 +240,13 @@ int main(void)
         bad[7].schema = 12345;
         bad[7].count = 1000;
         n = build(bad, NFULL);
-        CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_OK);
+        CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_E_OK);
         /* an array of nothing is a section the pack lacks */
         memcpy(bad, full, sizeof bad);
         bad[4].count = 0;
         bad[4].size = 0;
         n = build(bad, NFULL);
-        CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_OK);
+        CHECK_EQ(clarus_langdata_open(&d, pack, n, NULL, NULL), CLARUS_E_OK);
         CHECK(d.setup == NULL);
         CHECK_EQ(d.nsetup, 0);
         CHECK(d.inv.sound != NULL);
@@ -267,16 +267,16 @@ int main(void)
             continue;
         rc = clarus_langdata_open(&d, lg->pack, *lg->pack_size, NULL, NULL);
         SKIP_IF_NOSYS(rc, "pack/clm.c");        /* a pack with a model in it, before the evaluator */
-        if (rc != CLARUS_OK)
+        if (rc != CLARUS_E_OK)
             fprintf(stderr, "the pack of %s does not open (%s)\n", lg->tag, clarus_err_name(rc));
-        CHECK_EQ(rc, CLARUS_OK);
-        if (rc == CLARUS_OK && d.inv.facts != NULL) {
+        CHECK_EQ(rc, CLARUS_E_OK);
+        if (rc == CLARUS_E_OK && d.inv.facts != NULL) {
             CHECK_EQ(d.inv.facts->id, lg->id);
             CHECK(strncmp(d.inv.facts->tag, lg->tag, sizeof d.inv.facts->tag) == 0);
             CHECK(d.inv.facts->period_ms == 5 || d.inv.facts->period_ms == 1);
             CHECK_EQ(d.inv.facts->period_ms == 1, (d.inv.facts->flags & CLARUS_LF_LATER_LINEAGE) != 0);
         }
-        if (rc == CLARUS_OK && d.inv.sound != NULL)        /* sound 0 is the pause, by either name */
+        if (rc == CLARUS_E_OK && d.inv.sound != NULL)        /* sound 0 is the pause, by either name */
             CHECK_EQ(clarus_langdata_sound(&d, (const uint8_t *)"_", 1), CLARUS_SOUND_PAUSE);
     }
 
@@ -292,7 +292,7 @@ int main(void)
         /* The sixteen bytes above are no model; whether the evaluator says so when no schema is
            given is its affair. Either it refuses, and nothing is left open, or it takes them, and
            the view names them. */
-        if (rc == CLARUS_OK) {
+        if (rc == CLARUS_E_OK) {
             CHECK(d.has_model[CLARUS_MODEL_TIMING]);
             CHECK(!d.has_model[CLARUS_MODEL_REALISE] && !d.has_model[CLARUS_MODEL_PITCH]);
             CHECK(d.inv.sound != NULL);

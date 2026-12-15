@@ -11,6 +11,9 @@
 
 #include "ja.h"
 
+#include "base/utf8.h"
+#include "utt/ctl.h"
+
 /* Looks up a 5-digit decimal JIS pointer in `name` (table/jis0208 or table/jis0212); returns 0 if absent. */
 static uint32_t index_code(const clarus_langdata *L, const char *name, uint32_t pointer)
 {
@@ -79,6 +82,22 @@ int ja_decode(const clarus_langdata *L, int code_set, const uint8_t *s, size_t n
               ja_text *out, uint32_t *nsrc)
 {
     int iso = 0;                            /* ISO-2022-JP state: 0 ASCII, 1 Roman, 2 katakana, 3 JIS X 0208 */
+    if (code_set == CLARUS_CS_UTF8) {
+        for (size_t i = 0; i < n;) {
+            uint32_t cp;
+            i += clarus_utf8_next(s + i, n - i, &cp);
+            if (cp == 0xFFFD)
+                cp = 0x20;                  /* what could not be read separates, as a space */
+            if (cp == 0 || cp == 0xFEFF || (cp >= 0xE000 && cp <= 0xF8FF) || cp == 0x80)
+                continue;
+            int rc = put(out, cp, src0 + (uint32_t)i);
+            if (rc != 0)
+                return rc;
+        }
+        if (nsrc != NULL)
+            *nsrc = src0 + (uint32_t)n;
+        return 0;
+    }
     for (size_t i = 0; i < n;) {
         uint8_t b = s[i];
         uint32_t cp = 0;

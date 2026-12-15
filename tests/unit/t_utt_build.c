@@ -58,13 +58,13 @@ int main(void)
 
     int rc = clarus_arena_create(&a, 1 << 12, 1 << 26);
     SKIP_IF_NOSYS(rc, "base/arena.c");
-    CHECK_EQ(rc, CLARUS_OK);
-    if (rc != CLARUS_OK)
+    CHECK_EQ(rc, CLARUS_E_OK);
+    if (rc != CLARUS_E_OK)
         return clarus_test_end();
     CHECK_EQ(clarus_stretch_new(a, NULL), CLARUS_E_ARG);
 
     /* an empty stretch */
-    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_E_OK);
     CHECK(s != NULL);
     if (s == NULL)
         return clarus_test_end();
@@ -192,7 +192,7 @@ int main(void)
     /* an array reached through sixteen-bit indices holds CLARUS_NONE - 1 elements and no more, so
        that no index is CLARUS_NONE or CLARUS_OF_INSERTED */
     clarus_arena_reset(a);
-    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_E_OK);
     {
         int last = -1, n = 0;
         for (;;) {
@@ -223,7 +223,7 @@ int main(void)
     }
     /* the segments too: a stretch has at most that many, which is why a point's `seg` fits */
     clarus_arena_reset(a);
-    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_OK);
+    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_E_OK);
     {
         int n = 0;
         while (n < 70000 && clarus_stretch_add_seg(s) == n)
@@ -235,8 +235,8 @@ int main(void)
     /* the arena's cap is a limit, and the stretch is as it was */
     clarus_arena_destroy(a);
     a = NULL;
-    CHECK_EQ(clarus_arena_create(&a, 1 << 10, 1 << 14), CLARUS_OK);
-    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_OK);
+    CHECK_EQ(clarus_arena_create(&a, 1 << 10, 1 << 14), CLARUS_E_OK);
+    CHECK_EQ(clarus_stretch_new(a, &s), CLARUS_E_OK);
     {
         int n = 0, err = 0;
         for (; n < 100000; n++) {

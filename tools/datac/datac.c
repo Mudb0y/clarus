@@ -1,8 +1,9 @@
 /*
  * clarus-datac -- the data compiler.
  *
- * A host program (built with HOSTCC, C library only). It checks every data file of a language
- * and compiles them into one pack (src/pack/pack.h), validating each file's provenance header.
+ * A host program (built for the build machine by build.zig, C library only). It checks every
+ * data file of a language and compiles them into one pack (src/pack/pack.h), validating each
+ * file's provenance header.
  *
  *   clarus-datac [options] -o OUT FILE...                  compile; write the pack as a file
  *   clarus-datac [options] --embed SYMBOL -o OUT.c FILE... compile; write the pack as a C array
@@ -34,6 +35,10 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#  include <fcntl.h>
+#  include <io.h>
+#endif
 
 #include "datac_int.h"
 
@@ -304,11 +309,11 @@ static bool symbol_ok(const char *s)
     return true;
 }
 
-/* The pack as a C array, in the form of tools/dev/gen-empty-pack.sh: SYMBOL[] and SYMBOL_size,
+/* The pack as a C array, in the form of build.zig's empty pack: SYMBOL[] and SYMBOL_size,
    the array aligned to eight bytes as clarus_pack_open requires. */
 static int write_embed(const char *path, const char *symbol, const uint8_t *pack, size_t size, int nfile)
 {
-    FILE *fp = fopen(path, "w");
+    FILE *fp = fopen(path, "wb");
 
     if (fp == NULL) {
         fprintf(stderr, "clarus-datac: %s: cannot be written\n", path);
@@ -334,6 +339,7 @@ static int write_embed(const char *path, const char *symbol, const uint8_t *pack
 static void usage(FILE *out)
 {
     fputs("usage: clarus-datac [--schema FILE] [--root DIR] -o OUT [--embed SYMBOL] FILE...\n"
+          "       clarus-datac --bundle -o OUT.c [TAG=PACK...]\n"
           "       clarus-datac [--schema FILE] [--root DIR] --check FILE...\n"
           "       clarus-datac [--schema FILE] --dump PACK [--as KIND[:NAME]]\n"
           "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...\n"
@@ -347,7 +353,7 @@ int main(int argc, char **argv)
     clarus_datac dc;
     const char *out = NULL, *embed = NULL, *dump = NULL, *as = NULL, *explain = NULL, *eval = NULL;
     const char *pack_path = NULL, *schema = NULL;
-    bool check = false, kinds = false;
+    bool check = false, kinds = false, bundle = false;
     char **file, **assign;
     int nfile = 0, nassign = 0, status = 0;
     uint8_t *pack = NULL, *loaded = NULL;
@@ -355,6 +361,12 @@ int main(int argc, char **argv)
     clarus_pack p;
 
     dc_init(&dc);
+#ifdef _WIN32
+    /* Byte for byte, as on every other system: the queries of --eval come on standard input, and
+       what --dump, --eval and --explain print is compared with files. */
+    _setmode(_fileno(stdin), _O_BINARY);
+    _setmode(_fileno(stdout), _O_BINARY);
+#endif
     file = dc_grow(NULL, (size_t)(argc + 1) * sizeof *file);
     assign = dc_grow(NULL, (size_t)(argc + 1) * sizeof *assign);
     for (int i = 1; i < argc; i++) {
@@ -372,6 +384,7 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--root") == 0)       value = &dc.root;
         else if (strcmp(a, "--check") == 0)      check = true;
         else if (strcmp(a, "--kinds") == 0)      kinds = true;
+        else if (strcmp(a, "--bundle") == 0)     bundle = true;
         else if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
             usage(stdout);
             goto done;
@@ -410,6 +423,16 @@ int main(int argc, char **argv)
             printf("%s\n", dc_kind_at(i)->name);
         goto done;
     }
+    if (bundle) {
+        if (out == NULL || embed != NULL || dump != NULL || explain != NULL || eval != NULL ||
+            check || pack_path != NULL || schema != NULL) {
+            usage(stderr);
+            status = 2;
+            goto done;
+        }
+        status = dc_bundle(out, file, nfile) == 0 ? 0 : 1;
+        goto done;
+    }
     if (schema != NULL && dc_load_schema(&dc, schema) != 0) {
         status = 1;
         goto done;
@@ -441,7 +464,7 @@ int main(int argc, char **argv)
             status = 1;
             goto done;
         }
-        if (clarus_pack_open(&p, pack, size) != CLARUS_OK || clarus_pack_verify(&p) != CLARUS_OK) {
+        if (clarus_pack_open(&p, pack, size) != CLARUS_E_OK || clarus_pack_verify(&p) != CLARUS_E_OK) {
             fprintf(stderr, "clarus-datac: internal error: the pack just built is refused by its own reader\n");
             status = 3;
             goto done;

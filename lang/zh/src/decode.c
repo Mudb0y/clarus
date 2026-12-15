@@ -7,6 +7,9 @@
 
 #include "zh_int.h"
 
+#include "base/utf8.h"
+#include "utt/ctl.h"
+
 static const char HEX_UP[] = "0123456789ABCDEF";
 
 size_t zh_utf8_encode(uint32_t cp, char out[4])
@@ -169,6 +172,8 @@ static uint32_t lookup_pair_hex(const void *tab, size_t sz, uint8_t b0, uint8_t 
 
 static bool valid_code_set(bool is_tw, unsigned cs)
 {
+    if (cs == CLARUS_CS_UTF8)
+        return true;
     if (is_tw)
         return cs == 0u || cs == 1u || cs == 8u;
     return cs == 0u || cs == 1u || cs == 2u || cs == 8u;
@@ -195,6 +200,23 @@ static int decode_span(const zh_state *st, unsigned cs, const uint8_t *buf, size
             if (rc != 0)
                 return rc;
             i++;
+        }
+        return 0;
+    }
+
+    if (cs == CLARUS_CS_UTF8) {
+        while (i < len) {
+            uint32_t cp;
+            size_t adv = clarus_utf8_next(buf + i, len - i, &cp);
+            if (cp == 0xFFFDu)
+                cp = 0x20u;                 /* what could not be read separates, as a space */
+            if (cp != 0xFEFFu && cp != 0u) {
+                rc = push_cp(a, ds, cp, item_idx, item_idx + 1u,
+                             base_off + (uint32_t)i, base_off + (uint32_t)(i + adv), -1, false);
+                if (rc != 0)
+                    return rc;
+            }
+            i += adv;
         }
         return 0;
     }

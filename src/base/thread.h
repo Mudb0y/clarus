@@ -3,7 +3,8 @@
  *
  * The only header behind which thread primitives differ by platform: POSIX threads on ELF targets
  * and Android, Win32 primitives on Windows (no winpthreads, so that eci.dll depends on system DLLs
- * only). <stdatomic.h> is used directly where atomics are wanted; C11 <threads.h> is not used.
+ * only), and spin locks without threads in UEFI firmware (port/uefi/). <stdatomic.h> is used
+ * directly where atomics are wanted; C11 <threads.h> is not used.
  *
  * Only the ECI layer (src/eci) creates threads and takes locks, with one exception: a dictionary
  * set (text/dict.h) is internally locked because the caller edits it while the worker reads it.
@@ -16,7 +17,11 @@
 
 #include "base/base.h"
 
-#if defined(_WIN32)
+#if defined(__UEFI__)
+/* UEFI firmware has no threads: port/uefi/ defines the three types and CLARUS_MUTEX_INIT, the
+   mutex as a spin lock. */
+#  include "clarus_thread_uefi.h"
+#elif defined(_WIN32)
 /* The Windows back end defines these three types and CLARUS_MUTEX_INIT over SRWLOCK,
    CONDITION_VARIABLE, and a thread handle in port/win32/. */
 #  include "clarus_thread_win32.h"

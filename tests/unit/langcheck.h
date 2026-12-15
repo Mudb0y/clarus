@@ -419,7 +419,7 @@ static void check_probe(const lang_view *v)
 {
     const char *tag = v->lang->tag;
     bool models = false;
-    int rc = clarus_engine_probe(v->lang->id);
+    int rc = clarus_core_probe(v->lang->id);
 
     for (int i = 0; i < CLARUS_MODEL_N; i++)
         models = models || v->d.has_model[i];

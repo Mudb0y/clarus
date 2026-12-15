@@ -2,7 +2,7 @@
  * tests/unit/t_langnext_langs.c -- verify every registered language skeleton (checks implemented
  * in langcheck.h): registry order, language metadata, notation parsing of own symbols and refusal
  * of foreign symbols, report-only symbols, preset voices, character set, and refusal by
- * clarus_engine_probe when a language has no compiled model.
+ * clarus_core_probe when a language has no compiled model.
  */
 #include "test.h"
 
