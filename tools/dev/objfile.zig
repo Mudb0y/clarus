@@ -42,6 +42,38 @@ pub fn kindOf(bytes: []const u8) Kind {
     return .other;
 }
 
+/// Defined external symbols of a thin, little-endian 64-bit Mach-O dylib. Both
+/// supported Darwin architectures prefix a C symbol with one underscore.
+pub fn dylibExports(arena: Allocator, bytes: []const u8) Error![]const []const u8 {
+    const m = std.macho;
+    const h = try structAt(m.mach_header_64, bytes, 0, .little);
+    if (h.magic != m.MH_MAGIC_64 or h.filetype != m.MH_DYLIB) return error.Malformed;
+    var commands = try sliceOf(bytes, @sizeOf(m.mach_header_64), h.sizeofcmds);
+    for (0..h.ncmds) |_| {
+        const cmd = try structAt(m.load_command, commands, 0, .little);
+        if (cmd.cmdsize < @sizeOf(m.load_command) or cmd.cmdsize > commands.len) return error.Malformed;
+        if (cmd.cmd == .SYMTAB) {
+            const table = try structAt(m.symtab_command, commands[0..cmd.cmdsize], 0, .little);
+            const strings = try sliceOf(bytes, table.stroff, table.strsize);
+            const size = @sizeOf(m.nlist_64);
+            const symbols = try sliceOf(bytes, table.symoff, @as(u64, table.nsyms) * size);
+            var names: std.ArrayList([]const u8) = .empty;
+            for (0..table.nsyms) |i| {
+                const sym = symbols[i * size ..][0..size];
+                const flags = sym[4];
+                if (flags & (m.N_STAB | m.N_PEXT | m.N_EXT | m.N_TYPE) != (m.N_EXT | m.N_SECT)) continue;
+                const name = try string(strings, mem.readInt(u32, sym[0..4], .little));
+                // Linker metadata for the image and its C++ finalizers.
+                if (mem.eql(u8, name, "___dso_handle") or mem.eql(u8, name, "__mh_dylib_header")) continue;
+                try names.append(arena, mem.cutPrefix(u8, name, "_") orelse name);
+            }
+            return names.items;
+        }
+        commands = commands[cmd.cmdsize..];
+    }
+    return error.Malformed;
+}
+
 /// An ELF file: a shared object or an executable, of either class and byte order.
 pub const Elf = struct {
     bytes: []const u8,

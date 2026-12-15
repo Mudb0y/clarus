@@ -18,6 +18,15 @@
 
 #include "eci.h"
 
+/* 1 where the library has no memory below 4 GiB to lend (base/low32.h): a 64-bit Apple process,
+   whose bottom 4 GiB is __PAGEZERO. There the three messages whose parameter is an address
+   (eciPhonemeIndexReply, eciStringIndexReply, eciAudioIndexReply) are never sent. */
+#if defined(__APPLE__) && UINTPTR_MAX > 0xFFFFFFFFu
+#  define CLARUS_NO_LOW32 1
+#else
+#  define CLARUS_NO_LOW32 0
+#endif
+
 static int failures;
 
 #define CHECK(cond) do { \

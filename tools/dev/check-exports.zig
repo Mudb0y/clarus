@@ -139,13 +139,28 @@ const Check = struct {
                 .ini = c.fmt("{s}/eci.ini", .{b}),
             }) and ok;
         } else if (c.isFile(c.fmt("{s}/libclarus.1.dylib", .{b}))) {
-            try c.out.print("check-exports: the check of a Mach-O library is not implemented yet\n", .{});
-            return 77;
+            ok = try c.dylib(b, "clarus", api_exports.list_path);
+            if (c.isFile(c.fmt("{s}/libeci.1.dylib", .{b})))
+                ok = try c.dylib(b, "eci", "src/eci/exports.txt") and ok;
         } else {
             try c.err.print("check-exports: there is no {s} or {s}\n", .{ so, dll });
             return 1;
         }
         return @intFromBool(!ok);
+    }
+
+    fn dylib(c: *Check, b: []const u8, name: []const u8, path: []const u8) !bool {
+        const lib = c.fmt("{s}/lib{s}.1.dylib", .{ b, name });
+        const want = try c.listOf(path);
+        const names = try objfile.dylibExports(c.arena, try c.read(lib));
+        const have = try api_exports.sortUnique(c.arena, names);
+        if (!api_exports.equal(want, have)) {
+            _ = c.complain(name, "{s} and {s} differ (< wanted, > exported)", .{ path, lib });
+            try diff(c.arena, c.err, want, have);
+            return false;
+        }
+        try c.out.print("{s}: {d} names in {s}\n", .{ name, have.len, lib });
+        return true;
     }
 
     /// `api`: libclarus.so.1.

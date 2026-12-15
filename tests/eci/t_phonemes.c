@@ -135,7 +135,11 @@ int main(void)
                     CHECK(rec24[22] == 0 && rec24[23] == 0);
                     CHECK(rec24[4] == 0);       /* a name of at most four bytes, then zeros */
                 }
+#if CLARUS_NO_LOW32
+                CHECK_EQ(records, 0);   /* a record has no address to go to (api.h) */
+#else
                 CHECK(records > 0);
+#endif
                 /* the same text without them, on a fresh instance: the same samples */
                 {
                     ECIHand p = new_reading_or_skip();

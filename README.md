@@ -47,6 +47,10 @@ zig build test -Dsanitize=thread -Dwerror   # every test under ThreadSanitizer
 zig build -Doptimize=ReleaseSmall           # a release build
 ```
 
+### macOS
+
+Run `zig build` on macOS, or cross-compile with `-Dtarget=aarch64-macos` or `-Dtarget=x86_64-macos`. The programs find their dylibs in the adjacent `lib` directory. The [legacy ECI callback restrictions](docs/using.md#macos) apply to 64-bit macOS.
+
 ### Build Steps and Options
 
 Run `zig build --help` to list steps and options. The steps:

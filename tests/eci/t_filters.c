@@ -81,8 +81,12 @@ int main(void)
                 marks++;
                 CHECK(strcmp(r.evs[i].name, "here") == 0);
             }
+#if CLARUS_NO_LOW32
+        CHECK_EQ(marks, 0);                     /* a name has no address to go to (api.h) */
+#else
         CHECK_EQ(marks, 1);
         CHECK(reoffered);
+#endif
     }
     CHECK_EQ(eciGetParam(h, eciInputType), 1);
     rec_clear(&r);

@@ -470,6 +470,8 @@ fn sharedLinkage(
         ));
         // A sanitizer's runtime is resolved when the program starts.
         lib.link_z_defs = config.sanitize == .none;
+    } else if (config.os() == .macos) {
+        lib.install_name = b.fmt("@rpath/lib{s}.1.dylib", .{lib.name});
     }
     if (config.optimize != .debug) {
         lib.link_gc_sections = true;
@@ -645,7 +647,7 @@ fn addProgram(b: *Build, config: Config, options: ProgramOptions) *Build.Step.Co
     if (options.levels) |levels| module.linkLibrary(levels);
     // linkLibrary adds a cache RPATH for an ELF shared library even with
     // each_lib_rpath disabled. Link the file and use the explicit paths below.
-    if (config.target.result.ofmt == .elf and options.public)
+    if ((config.target.result.ofmt == .elf or config.os() == .macos) and options.public)
         module.addObjectFile(options.lib.getEmittedBin())
     else
         module.linkLibrary(options.lib);
@@ -657,6 +659,10 @@ fn addProgram(b: *Build, config: Config, options: ProgramOptions) *Build.Step.Co
     // No directory of the build machine is written into a program; an installed one finds its
     // library by $ORIGIN, and a test by the runner's library path.
     exe.each_lib_rpath = false;
+    if (config.os() == .macos and options.public) {
+        module.addRPathSpecial("@loader_path");
+        module.addRPathSpecial("@loader_path/../lib");
+    }
     return exe;
 }
 

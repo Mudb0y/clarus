@@ -21,7 +21,10 @@ pub fn main(init: std.process.Init) !void {
     const record = t.args.len == 1 and std.mem.eql(u8, t.args[0], "--record");
 
     var driver = t.program("clarus-events");
-    if (!t.exists(driver)) driver = t.program("tools/clarus-stage");
+    // On 64-bit macOS only the stage driver can report the pointer-based
+    // events. t_twopaths also checks the ECI wave for each of these sessions.
+    const mac_eci = @import("builtin").os.tag == .macos and @sizeOf(usize) == 8 and t.exists(driver);
+    if (mac_eci or !t.exists(driver)) driver = t.program("tools/clarus-stage");
     const driver_name = std.fs.path.stem(driver);
     const help = try t.run(&.{ driver, "--help" }, .{});
     if (std.mem.find(u8, help.stdout, "--session") == null and std.mem.find(u8, help.stderr, "--session") == null)
@@ -33,7 +36,10 @@ pub fn main(init: std.process.Init) !void {
     var skipped: usize = 0;
     for (try t.filesIn("tests/corpus", ".cls")) |session| {
         const name = std.fs.path.stem(session);
-        const r = try t.run(&.{ driver, "--session", session, "-o", events_path, "-w", wave_path }, .{});
+        // Only ECI implements the SSML session. Its event hash is unavailable here.
+        const wave_only = mac_eci and std.mem.eql(u8, name, "en-ssml");
+        const program = if (wave_only) t.program("clarus-events") else driver;
+        const r = try t.run(&.{ program, "--session", session, "-o", events_path, "-w", wave_path }, .{});
         if (r.status == harness.skip_status) {
             // A language this build lacks: that session waits, the others run.
             t.say("t_selfhash: {s}: skipped ({s})", .{ name, r.firstErr() });
@@ -51,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
             harness.sha256Hex(try t.read(events_path)),
         };
         const rec = t.fmt("tests/selfhash/{s}.tsv", .{name});
-        if (record) {
+        if (record and !wave_only) {
             try t.write(rec, t.fmt("#: clarus-data 1\n" ++
                 "#: kind selfhash\n" ++
                 "#: lang -\n" ++
@@ -65,6 +71,7 @@ pub fn main(init: std.process.Init) !void {
             continue;
         };
         for (std.enums.values(Level), got) |level, hash| {
+            if (wave_only and level == .events) continue;
             const want = harness.tsvField(recorded, @tagName(level)) orelse "";
             if (!std.mem.eql(u8, want, &hash)) t.fail(
                 "{s}: the {t} hash moved ({s} -> {s}): a number of tests/baselines may be stale; " ++

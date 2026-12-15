@@ -18,6 +18,12 @@ zig build -Deci                               # also build the deprecated ECI li
 
 The library is `zig-out/lib/libclarus.so.1` (with a `libclarus.so` symlink for linking). The `clarus` program is `zig-out/bin/clarus` and finds `libclarus.so.1` beside itself or in `../lib` through an `$ORIGIN` rpath.
 
+### macOS
+
+A native `zig build` installs `zig-out/lib/libclarus.1.dylib` with its unversioned link. Keep `bin` and `lib` together when moving the installation. Use `zig build test -Deci` to include the legacy interface.
+
+The normal 64-bit macOS executable reserves the first 4 GiB of its address space as `__PAGEZERO`. The legacy ECI callback takes a 32-bit integer, so it cannot carry a pointer to a phoneme record, named mark or audio mark there. The ECI library omits `eciPhonemeIndexReply`, `eciStringIndexReply` and `eciAudioIndexReply` in this case. Audio samples and numeric index marks work normally. The public Clarus API uses native pointers for these events.
+
 ## The clarus command
 
 ```sh

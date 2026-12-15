@@ -7,6 +7,9 @@
 //! line, as on POSIX, where the bytes are the same.
 
 const std = @import("std");
+// The ECI callback encodes pointers as 32-bit integers. Under __PAGEZERO
+// the three replies carrying such pointers cannot be sent.
+const no_low32 = @import("builtin").os.tag == .macos and @sizeOf(usize) == 8;
 const harness = @import("harness");
 const lib = @import("lib.zig");
 
@@ -33,7 +36,7 @@ pub fn main(init: std.process.Init) !void {
     const samples = c.wavSamples(c.path("v.wav"));
     if (!std.mem.eql(u8, total, t.fmt("{d}", .{samples})))
         c.fail("end offset {s} is not the wave's {d} samples", .{ total, samples });
-    if (!e.has("\tphoneme\t")) c.fail("no phoneme line for a sentence", .{});
+    if (e.has("\tphoneme\t") == no_low32) c.fail("unexpected phoneme reply count", .{});
     if (!std.mem.eql(u8, lib.field(e.last, 4), "11025")) c.fail("end does not carry the rate", .{});
 
     // -N: no phoneme lines, the same wave
@@ -63,8 +66,8 @@ pub fn main(init: std.process.Init) !void {
     // named marks, and -A
     const m = try lines(&c, "m.txt", &.{ eve, "-A", "-N", "-t", "one `ui\"mark\" two `aud\"sound\" three" });
     parse(&c, m);
-    if (!m.hasEnding("\tstring\tmark")) c.fail("no string mark", .{});
-    if (!m.hasEnding("\taudio\tsound")) c.fail("no audio mark", .{});
+    if (m.hasEnding("\tstring\tmark") == no_low32) c.fail("unexpected string mark count", .{});
+    if (m.hasEnding("\taudio\tsound") == no_low32) c.fail("unexpected audio mark count", .{});
 
     // --waveform: the buffers, which add up to the end (when there are any)
     const wf = try lines(&c, "wf.txt", &.{ eve, "--waveform", "-N", sentence });

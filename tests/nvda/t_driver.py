@@ -46,7 +46,9 @@ from speech.commands import (  # noqa: E402
 from synthDrivers.clarus import _clarus  # noqa: E402
 
 if addon is None:
-	_clarus.LIBRARY_OVERRIDE = os.path.join(build, "clarus.dll" if windows else "libclarus.so.1")
+	_clarus.LIBRARY_OVERRIDE = os.path.join(
+		build, "clarus.dll" if windows else "libclarus.1.dylib" if sys.platform == "darwin" else "libclarus.so.1"
+	)
 import synthDrivers.clarus as driver  # noqa: E402
 
 failures = 0

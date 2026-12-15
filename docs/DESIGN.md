@@ -559,7 +559,7 @@ The ECI interface is deprecated and built only with `zig build -Deci`. It is kep
 3. Only one thread/call owns a message buffer at a time; mutating API calls on an active instance from inside its callback or from a second thread fail immediately (`false` / `-1` / error return) via a non-blocking atomic `in_call` flag. Four non-blocking getters (`eciGetParam`, etc.) read synchronized fields under a lightweight mutex (`get_lock`).
 4. `eciStop` wakes and cancels active synthesis within one frame or one analysis word and leaves the instance clean.
 5. Callback return `ECI_DATA_NOT_PROCESSED` (`0`) retains the current message intact and re-offers it after `ECI_REOFFER_MS` (`30 ms`); `ECI_DATA_ABORT` (`2`) aborts playback.
-6. Callback pointers (`ECIMouthData`, audio/phoneme pointers) passed alongside `lParam` reside in process-wide `clarus_low32` allocations below 4 GiB so 32-bit `long`/truncated callback parameters remain safe even on 64-bit targets.
+6. Callback pointers (`ECIMouthData`, audio/phoneme pointers) passed alongside `lParam` reside in process-wide `clarus_low32` allocations below 4 GiB so 32-bit `long`/truncated callback parameters remain safe even on 64-bit targets. On macOS, the pool examines the executable’s `__PAGEZERO` segment once. If it covers the available slots, ECI omits the three pointer-based replies described in [Using the engine](using.md#macos).
 
 ### 13.2 Ownership split
 
