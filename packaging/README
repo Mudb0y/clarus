@@ -33,15 +33,17 @@ the same recorded hashes (tests/selfhash):
     zig build test dist -Doptimize=ReleaseSmall -Dwerror -Deci -Dspeechd=/usr
         -Dtarget=<arch>-linux-gnu.2.28                         (CLARUS_NO_SKIP=1)
     zig build test -Dsanitize=thread -Dwerror -Dspeechd=/usr   (x86-64 only)
-  Windows x64 (for x64 and x86) and ARM64:
+  Windows x64, x86 and ARM64 (use -Deci=false on x86):
     zig build test dist -Doptimize=ReleaseSmall -Dwerror -Deci -Dtarget=<arch>-windows-gnu
+    zig build test-nvda -Doptimize=ReleaseSmall -Dtarget=<arch>-windows-gnu
+        -Dnvda-addon-version=<version>
     zig build nvda-addon -Dnvda-addon-version=<version>        (x64 only)
   then:
-    zig run tools/dist/dist.zig -- nightly assets out <version>
+    zig build nightly -- assets out <version>
 
 and, on main only, a last job with write access moves the tag `nightly` to the commit and
 replaces the files of the prerelease `nightly` with the new ones. Any failure stops it, and
-nothing is published. `zig run tools/dist/dist.zig -- nightly version` gives <version>: the
+nothing is published. `zig build nightly -- version` gives <version>: the
 library's version and the commit's date, 1.0.0.20261212. The files are named without the version
 (clarus-nightly.nvda-addon, clarus-nightly-windows-x64.zip, ..., SHA256SUMS), so that a link to
 one stays good. Started by hand on a branch other than main, the workflow builds and tests only

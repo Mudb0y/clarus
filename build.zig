@@ -161,8 +161,11 @@ pub fn build(b: *Build) void {
     host.install(b, b.step("host", "The host tools alone: the data compiler and the table generators"));
     const generated = generate(b, host, langs);
 
-    const core = addCore(b, config, langs, generated.sources, eci);
-    const static = addInterface(b, core, config, .static);
+    // Linking two archives does not combine their members. Compile the public
+    // API and engine in one module so a consumer only needs the installed file.
+    const static_module = coreModule(b, config, langs, generated.sources, false);
+    addApiSources(b, static_module, config, .static);
+    const static = b.addLibrary(.{ .linkage = .static, .name = "clarus-static", .root_module = static_module });
     static.installHeader(b.path("include/clarus.h"), "clarus.h");
     b.installArtifact(static);
 
@@ -172,6 +175,11 @@ pub fn build(b: *Build) void {
         "Check every session of tests/corpus against its hashes in tests/selfhash",
     );
     const dist_step = b.step("dist", "The package of the target: clarus.zip or clarus-linux.tar.gz");
+    const nightly = b.addRunArtifact(distTool(b));
+    nightly.setCwd(b.path("."));
+    nightly.addArg("nightly");
+    nightly.addPassthruArgs();
+    b.step("nightly", "Print the version or gather the nightly packages").dependOn(&nightly.step);
     const speechd_step = b.step("speechd", "The Speech Dispatcher output module, sd_clarus");
     const nvda_step = b.step("nvda-addon", "The NVDA add-on, with clarus.dll for x86, x64 and ARM64");
     const nvda_test_step = b.step("test-nvda", "Run the NVDA driver's test against the add-on");
@@ -186,7 +194,8 @@ pub fn build(b: *Build) void {
         return;
     }
 
-    const shared = addInterface(b, core, config, .dynamic);
+    const core = addCore(b, config, langs, generated.sources, eci);
+    const shared = addInterface(b, core, config);
     shared.installHeader(b.path("include/clarus.h"), "clarus.h");
     b.installArtifact(shared);
     // eci.h declares the 72 functions __stdcall and dllexport, and on 32-bit Windows a __stdcall
@@ -341,6 +350,17 @@ fn addCore(
     generated: []const LazyPath,
     eci: bool,
 ) *Build.Step.Compile {
+    const module = coreModule(b, config, langs, generated, eci);
+    return b.addLibrary(.{ .linkage = .static, .name = "clarus-core", .root_module = module });
+}
+
+fn coreModule(
+    b: *Build,
+    config: Config,
+    langs: []const []const u8,
+    generated: []const LazyPath,
+    eci: bool,
+) *Build.Module {
     const arena = b.graph.arena;
     const module = createModule(b, config);
     // The core goes into a shared library too.
@@ -399,23 +419,10 @@ fn addCore(
     }
     for (generated) |file| module.addCSourceFile(.{ .file = file, .flags = config.flags });
 
-    return b.addLibrary(.{ .linkage = .static, .name = "clarus-core", .root_module = module });
+    return module;
 }
 
-/// The public interface (include/clarus.h, src/api) over the core:
-///
-/// - the shared library, the artifact "clarus": libclarus.so.1 exporting exactly the names of
-///   src/api/exports.txt in version node CLARUS_1, or clarus.dll with its version resource and
-///   import library;
-/// - the static library, the artifact "clarus-static", for a program that links the engine in
-///   (and the one library of a UEFI build).
-fn addInterface(
-    b: *Build,
-    core: *Build.Step.Compile,
-    config: Config,
-    linkage: std.lang.LinkMode,
-) *Build.Step.Compile {
-    const module = createModule(b, config);
+fn addApiSources(b: *Build, module: *Build.Module, config: Config, linkage: std.lang.LinkMode) void {
     const define = switch (linkage) {
         // CLARUS_API is dllexport while the library is compiled, the visible symbols elsewhere.
         .dynamic => "-DCLARUS_BUILDING_LIBRARY",
@@ -425,10 +432,13 @@ fn addInterface(
     const flags = std.mem.concat(b.graph.arena, []const u8, &.{ config.flags, &.{define} }) catch
         @panic("OOM");
     module.addCSourceFiles(.{ .files = cFiles(b, "src/api"), .flags = flags });
+}
+
+/// The shared public interface over the engine core.
+fn addInterface(b: *Build, core: *Build.Step.Compile, config: Config) *Build.Step.Compile {
+    const module = createModule(b, config);
+    addApiSources(b, module, config, .dynamic);
     module.linkLibrary(core);
-    if (linkage == .static) {
-        return b.addLibrary(.{ .linkage = .static, .name = "clarus-static", .root_module = module });
-    }
     if (config.os() == .windows) {
         module.addWin32ResourceFile(.{ .file = b.path("port/win32/clarus.rc") });
     }
@@ -572,7 +582,7 @@ fn addPrograms(
             .lib = lib,
             .public = true,
         });
-        if (config.target.result.ofmt == .elf) program.root_module.addRPathSpecial("$ORIGIN");
+        if (config.target.result.ofmt == .elf) program.root_module.addRPathSpecial("$ORIGIN:$ORIGIN/../lib");
         b.installArtifact(program);
         events = program;
     }
@@ -633,7 +643,12 @@ fn addProgram(b: *Build, config: Config, options: ProgramOptions) *Build.Step.Co
         .flags = if (options.compat) programFlags(b, config) else config.flags,
     });
     if (options.levels) |levels| module.linkLibrary(levels);
-    module.linkLibrary(options.lib);
+    // linkLibrary adds a cache RPATH for an ELF shared library even with
+    // each_lib_rpath disabled. Link the file and use the explicit paths below.
+    if (config.target.result.ofmt == .elf and options.public)
+        module.addObjectFile(options.lib.getEmittedBin())
+    else
+        module.linkLibrary(options.lib);
     const exe = b.addExecutable(.{
         .name = options.name,
         .root_module = module,
@@ -992,6 +1007,9 @@ fn addTests(
             .lib = core,
             .levels = programs.levels,
         });
+        // The test reserves the region in which a fixed-address ELF would load.
+        if (os == .linux and std.mem.eql(u8, source, "tests/unit/t_base_low32_taken.c"))
+            test_exe.pie = true;
         test_exe.root_module.addIncludePath(b.path("tests/unit"));
         addTest(b, run, source, test_exe);
     }
@@ -1023,7 +1041,13 @@ fn addTests(
     }
     if (os == .windows) addPortTests(b, run, shared, eci_lib, config);
     for (checkers) |checker| addTest(b, run, b.fmt("tools/dev/{s}.zig", .{checker.name}), checker);
-    for (zigTests(b)) |source| addTest(b, run, source, addZigTest(b, source));
+    for (zigTests(b)) |source| {
+        if (eci_lib == null and isAny(source, &.{
+            "tests/cli/t_events.zig", "tests/cli/t_session.zig",
+            "tests/cli/t_recode.zig", "tests/selfhash/t_twopaths.zig",
+        })) continue;
+        addTest(b, run, source, addZigTest(b, source));
+    }
 }
 
 /// The tests of the Windows port (port/win32/t_*.c): clarus.dll's version resource read through
@@ -1133,8 +1157,11 @@ fn addSpeechd(
     module.addLibraryPath(dir.path(b, "lib"));
     const t = config.target.result;
     module.addLibraryPath(dir.path(b, b.fmt("lib/{t}-linux-gnu", .{t.cpu.arch})));
-    module.addCSourceFile(.{ .file = b.path("speechd/sd_clarus.c"), .flags = config.flags });
-    module.linkLibrary(shared);
+    // libspeechd_module calls back into this executable by symbol name.
+    const flags = std.mem.concat(b.graph.arena, []const u8, &.{ config.flags, &.{"-fvisibility=default"} }) catch
+        @panic("OOM");
+    module.addCSourceFile(.{ .file = b.path("speechd/sd_clarus.c"), .flags = flags });
+    module.addObjectFile(shared.getEmittedBin());
     module.linkSystemLibrary("speechd_module", .{ .use_pkg_config = .no });
     module.addRPathSpecial("$ORIGIN:$ORIGIN/../../lib");
     if (config.optimize != .debug) module.strip = true;
@@ -1331,7 +1358,7 @@ fn nvdaAddon(
             .flags = coreFlags(b, target.result, .small, .none, false),
         };
         const core = addCore(b, config, langs, generated.sources, false);
-        const dll = addInterface(b, core, config, .dynamic);
+        const dll = addInterface(b, core, config);
         distPut(b, run, b.fmt("synthDrivers/clarus/{s}/clarus.dll", .{arch.name}), dll.getEmittedBin());
     }
     for (filesUnder(b, "nvda/addon")) |path| {

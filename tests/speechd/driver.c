@@ -118,19 +118,17 @@ static int mod_fill(mod *m, int timeout_ms)
 {
     struct pollfd p = { m->out, POLLIN, 0 };
     int r = poll(&p, 1, timeout_ms);
-    unsigned char tmp[65536];
     ssize_t n;
     if (r <= 0)
         return r < 0 ? -1 : 0;
-    n = read(m->out, tmp, sizeof tmp);
-    if (n <= 0)
-        return -1;
-    if (m->rn + (size_t)n > m->rcap) {
-        m->rcap = (m->rn + (size_t)n) * 2;
+    if (m->rn == m->rcap) {
+        m->rcap = m->rcap ? 2 * m->rcap : 65536;
         m->rb = realloc(m->rb, m->rcap);
         if (m->rb == NULL) { perror("realloc"); exit(2); }
     }
-    memcpy(m->rb + m->rn, tmp, (size_t)n);
+    n = read(m->out, m->rb + m->rn, m->rcap - m->rn);
+    if (n <= 0)
+        return -1;
     m->rn += (size_t)n;
     return 1;
 }
@@ -332,9 +330,10 @@ static int open_session(mod *m, const char *conf)
 /* SPEAK (or CHAR, KEY) and the message; true if the server's two replies came. */
 static int send_message(mod *m, const char *cmd, const char *text)
 {
-    char buf[8192];
-    snprintf(buf, sizeof buf, "%s\n%s\n.\n", cmd, text);
-    mod_send(m, buf);
+    mod_send(m, cmd);
+    mod_send(m, "\n");
+    mod_send(m, text);
+    mod_send(m, "\n.\n");
     return expect_prefix(m, "202 ", 2000) && expect_prefix(m, "200 OK SPEAKING", 5000);
 }
 

@@ -339,6 +339,9 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     var got = d.cmd("clarus-core");
     inLine(t, "the core", got, &.{ "gen_tab.c", "lang_registry.c", "pack_enus.c" });
     if (!ran(d.out, "gen_tab")) bad(t, "the plain build: the generator gen_tab was not run", .{});
+    got = d.cmd("clarus-static");
+    inLine(t, "the standalone archive", got, &.{ "./src/api/engine.c", "./src/base/base.c", "-DCLARUS_STATIC" });
+    notInLine(t, "the standalone archive", got, &.{"libclarus-core.a"});
     got = d.cmd("clarus");
     inLine(t, "the library", got, &.{ "./src/api/engine.c", "libclarus-core.a", "-dynamic", "--version 1.0.0", "-z defs", "--version-script", "clarus.map", "-DCLARUS_BUILDING_LIBRARY" });
     got = d.cmd("clarus-datac");

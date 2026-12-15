@@ -70,7 +70,9 @@ jobs:
           curl -sSfL "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz" | tar -xJ
           echo "$PWD/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
       - id: version
-        run: echo "version=$(zig run tools/dist/dist.zig -- nightly version)" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(zig build nightly -- version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   linux:
     name: Linux ${{ matrix.arch }}
@@ -124,11 +126,18 @@ jobs:
           - arch: x64
             runner: windows-latest
             zig: x86_64
-            targets: x86_64-windows-gnu x86-windows-gnu
+            target: x86_64-windows-gnu
+            python: CLARUS_WINPYTHON64
+          - arch: x86
+            runner: windows-latest
+            zig: x86_64
+            target: x86-windows-gnu
+            python: CLARUS_WINPYTHON32
           - arch: arm64
             runner: windows-11-arm
             zig: aarch64
-            targets: aarch64-windows-gnu
+            target: aarch64-windows-gnu
+            python: CLARUS_WINPYTHONARM64
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 180
     defaults:
@@ -144,18 +153,23 @@ jobs:
           Invoke-WebRequest "https://ziglang.org/download/$env:ZIG_VERSION/$name.zip" -OutFile zig.zip
           Expand-Archive zig.zip -DestinationPath .
           "$PWD\$name" | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
-      # Each Windows architecture this machine runs, natively: x64 runs the 32-bit build too. The
-      # Speech Dispatcher and Linux-package tests are Linux's; the rest may not skip. The ECI
-      # library is not made for 32-bit Windows (build.zig says why).
-      - name: Libraries, programs, packages and every test
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.13'
+          architecture: ${{ matrix.arch }}
+      # Each Python must be able to load this target's DLL. Only x86 lacks ECI.
+      - name: Libraries, programs, packages and every applicable test
         env:
           CLARUS_NO_SKIP: tests/unit tests/api tests/vectors tests/selfhash tests/cli tests/nvda port/win32
         run: |
-          foreach ($target in "${{ matrix.targets }}".Split(" ")) {
-            $eci = if ($target.StartsWith("x86-")) { "-Deci=false" } else { "-Deci" }
-            zig build test dist -Doptimize=ReleaseSmall -Dwerror $eci "-Dtarget=$target"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+          $eci = if ("${{ matrix.arch }}" -eq "x86") { "-Deci=false" } else { "-Deci" }
+          zig build test dist -Doptimize=ReleaseSmall -Dwerror $eci "-Dtarget=${{ matrix.target }}"
+      - name: Test the packaged NVDA driver
+        env:
+          CLARUS_NO_SKIP: tests/nvda
+        run: |
+          $env:${{ matrix.python }} = $env:pythonLocation
+          zig build test-nvda -Doptimize=ReleaseSmall "-Dtarget=${{ matrix.target }}" "-Dnvda-addon-version=${{ needs.version.outputs.version }}"
       - name: NVDA add-on
         if: matrix.arch == 'x64'
         run: zig build nvda-addon "-Dnvda-addon-version=${{ needs.version.outputs.version }}"
@@ -181,12 +195,18 @@ jobs:
           echo "$PWD/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
+          pattern: linux-*
+          path: zig-out/dist
+          merge-multiple: true
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: windows-*
           path: zig-out
           merge-multiple: true
       - name: The release's files and text
         env:
           VERSION: ${{ needs.version.outputs.version }}
-        run: zig run tools/dist/dist.zig -- nightly assets out "$VERSION"
+        run: zig build nightly -- assets out "$VERSION"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nightly

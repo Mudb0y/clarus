@@ -112,11 +112,13 @@ fn runDriver(t: *harness.Test, python: Python, addon: ?[]const u8) !bool {
     return r.ok();
 }
 
-/// The first Python 3 of python3, python and (on Windows) `py -3`; null when there is none.
+/// Prefer the interpreter selected by setup-python on Windows.
 fn findPython(t: *harness.Test) !?Python {
-    const candidates: []const []const []const u8 = &.{ &.{"python3"}, &.{"python"}, &.{ "py", "-3" } };
-    for (candidates, 0..) |argv, i| {
-        if (i == 2 and !windows) break;
+    const candidates: []const []const []const u8 = if (windows)
+        &.{ &.{"python"}, &.{"python3"}, &.{ "py", "-3" } }
+    else
+        &.{ &.{"python3"}, &.{"python"} };
+    for (candidates) |argv| {
         if (try describe(t, argv)) |python| return python;
     }
     return null;
