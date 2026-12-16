@@ -5,15 +5,30 @@ script, recording the sound card, and reports what happened.
 
     qemu-run.py --kernel VMLINUZ --modules /lib/modules/VERSION --ko speakup_clarus.ko
                 [--ko clarus_selftest.ko] --script scenarios/features.script
-                [--wav out.wav] [--log out.log] [--append "..."] [--kvm]
+                [--wav out.wav] [--log out.log] [--append "..."] [--kvm] [--arch ARCH]
 
 The initramfs holds init (init.c, built with `zig cc` or any C compiler for static Linux), the
 script, the sound stack (snd-hda-intel and the generic codec, with what they need, from the
 kernel's modules.dep), Speakup and speakup_soft, and the modules given. QEMU plays into an Intel HD
 Audio controller whose output is written to --wav. The log is the serial console. Exit status 1 if
 the kernel oopsed, warned, or reported a KASAN, UBSAN, KFENCE or lockdep problem, or a BUG.
+
+--arch names the kernel's architecture (x86_64 by default; ARCHES below): the QEMU that runs it, its
+machine, its console, and the target init.c is built for (`zig cc -target`; without zig, CC from
+the environment, or cc, must build for it). Clarus runs on little-endian architectures only.
 """
 import argparse, os, re, shutil, struct, subprocess, sys, tempfile
+
+# ARCH: (QEMU, its arguments, console, zig target, whether the machine takes an Intel HD Audio card)
+ARCHES = {
+    "x86_64":      ("qemu-system-x86_64", ["-cpu", "max", "-vga", "std"], "ttyS0", "x86_64-linux-musl", True),
+    "i386":        ("qemu-system-i386", ["-cpu", "max,vendor=GenuineIntel", "-vga", "std"], "ttyS0", "x86-linux-musl", True),
+    "arm64":       ("qemu-system-aarch64", ["-M", "virt", "-cpu", "max"], "ttyAMA0", "aarch64-linux-musl", True),
+    "arm":         ("qemu-system-arm", ["-M", "virt", "-cpu", "max"], "ttyAMA0", "arm-linux-musleabihf", True),
+    "riscv64":     ("qemu-system-riscv64", ["-M", "virt"], "ttyS0", "riscv64-linux-musl", True),
+    "ppc64le":     ("qemu-system-ppc64", ["-M", "pseries", "-vga", "none"], "hvc0", "powerpc64le-linux-musl", True),
+    "loongarch64": ("qemu-system-loongarch64", ["-M", "virt", "-cpu", "max"], "ttyS0", "loongarch64-linux-musl", True),
+}
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 WANT = ["snd_hda_codec_generic", "snd_hda_intel", "speakup", "speakup_soft"]
@@ -54,12 +69,12 @@ def module_order(moddir):
             visit(by_name[w])
     return order
 
-def build_init():
-    out = os.path.join(tempfile.gettempdir(), "speakup_clarus_init")
+def build_init(target):
+    out = os.path.join(tempfile.gettempdir(), "speakup_clarus_init-" + target)
     src = os.path.join(HERE, "init.c")
     if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(src):
         cc = shutil.which("zig")
-        cmd = [cc, "cc", "-target", "x86_64-linux-musl"] if cc else ["cc"]
+        cmd = [cc, "cc", "-target", target] if cc else (os.environ.get("CC") or "cc").split()
         subprocess.run(cmd + ["-static", "-O2", "-o", out, src], check=True)
     return open(out, "rb").read()
 
@@ -76,6 +91,8 @@ def main():
     ap.add_argument("--log", default="console.log")
     ap.add_argument("--append", default="")
     ap.add_argument("--kvm", action="store_true")
+    ap.add_argument("--arch", choices=sorted(ARCHES), default="x86_64",
+                    help="the kernel's architecture: which QEMU, machine and console (default x86_64)")
     ap.add_argument("--initrd-only", metavar="FILE",
                     help="write the initramfs to FILE and stop, for a boot of another's making (efi-boot.sh)")
     ap.add_argument("--timeout", type=int, default=1800)
@@ -84,7 +101,8 @@ def main():
                          "and the panic must happen")
     a = ap.parse_args()
 
-    entries = [("init", build_init(), 0o100755)]
+    qemu, machine, console, target, sound = ARCHES[a.arch]
+    entries = [("init", build_init(target), 0o100755)]
     script = []
     for m in module_order(a.modules):
         name = os.path.basename(m)
@@ -106,11 +124,12 @@ def main():
         initrd = f.name
     if os.path.exists(a.wav):
         os.unlink(a.wav)
-    cmd = ["qemu-system-x86_64", "-m", "2048", "-smp", "2", "-cpu", "max", "-display", "none",
-           "-vga", "std", "-serial", "stdio", "-no-reboot", "-kernel", a.kernel, "-initrd", initrd,
-           "-append", "console=ttyS0 loglevel=7 panic=-1 rdinit=/init " + a.append,
-           "-audiodev", "wav,id=snd0,path=" + a.wav, "-device", "intel-hda",
-           "-device", "hda-output,audiodev=snd0"]
+    cmd = [qemu] + machine + ["-m", "2048", "-smp", "2", "-display", "none",
+           "-serial", "stdio", "-no-reboot", "-kernel", a.kernel, "-initrd", initrd,
+           "-append", "console=%s loglevel=7 panic=-1 rdinit=/init %s" % (console, a.append)]
+    if sound:
+        cmd += ["-audiodev", "wav,id=snd0,path=" + a.wav, "-device", "intel-hda",
+                "-device", "hda-output,audiodev=snd0"]
     if a.kvm:
         cmd[1:1] = ["-enable-kvm"]
     try:

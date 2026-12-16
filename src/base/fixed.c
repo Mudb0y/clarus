@@ -207,9 +207,9 @@ uint64_t clarus_u128_isqrt(clarus_u128 n)
 
 int64_t clarus_div_floor(int64_t n, int64_t d)
 {
-    int64_t q = n / d;
+    int64_t q = clarus_sdiv64(n, d);
 
-    if (n % d != 0 && n < 0)
+    if (q * d != n && n < 0)
         q--;
     return q;
 }
@@ -329,7 +329,7 @@ int64_t clarus_fx_ln(uint64_t num, uint64_t den)
 
     for (uint64_t i = 1; p != 0; i++) {
         p = mul_q62(p, u2);
-        sum += (p + i) / (2 * i + 1);               /* p / (2 i + 1), rounded to nearest */
+        sum += clarus_udiv64(p + i, 2 * i + 1);     /* p / (2 i + 1), rounded to nearest */
     }
 
     /* ln = k ln 2 + (+-) 2 sum, in Q62 and 128 bits, then to Q58. */
@@ -357,7 +357,7 @@ clarus_fx_val clarus_fx_exp(int64_t x)
 
     for (uint64_t j = 1; term != 0; j++) {
         term = mul_q62(term, r);
-        term = (term + j / 2) / j;
+        term = clarus_udiv64(term + j / 2, j);
         sum += term;
     }
     clarus_fx_val v = { sum, (int32_t)k };
@@ -385,7 +385,7 @@ int64_t clarus_fx_sinpi(int64_t num, int64_t den)
 {
     /* Reduce num / den to r / den with -den/2 <= r <= den/2, so that sin(pi num/den) = +-sin(pi r/den),
        exactly, in integers. */
-    int64_t two = 2 * den, r = num % two;
+    int64_t two = 2 * den, r = clarus_smod64(num, two);
     bool neg = false;
 
     if (r > den)
@@ -409,7 +409,7 @@ int64_t clarus_fx_sinpi(int64_t num, int64_t den)
 
     for (uint64_t k = 1; term != 0; k++) {
         term = mul_q62(term, z2);
-        term = (term + k * (2 * k + 1)) / (2 * k * (2 * k + 1));
+        term = clarus_udiv64(term + k * (2 * k + 1), 2 * k * (2 * k + 1));
         sum += (k & 1) ? -(int64_t)term : (int64_t)term;
     }
     return neg ? -sum : sum;

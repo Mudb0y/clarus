@@ -89,7 +89,7 @@ What the engine is, everywhere, that makes this possible
   A small stack.  No function's frame is 1024 bytes or more (Kbuild.clarus says
       -Wframe-larger-than=1024): large temporaries come from a scratch stack the engine allocates
       when it is made (src/base/scratch.h), and no recursion deepens with its input. A kernel
-      thread's whole stack is 16 KiB.
+      thread's whole stack is 16 KiB (8 KiB on 32-bit x86 and ARM).
   No threads, no clock, no files.  The engine is synchronous: it runs on the thread that calls it.
 
 
@@ -109,8 +109,16 @@ between clarus_kernel_pool_begin(memory, bytes) and clarus_kernel_pool_end(), ev
 from that block (clarus_kernel.h). A module calls clarus_kernel_release() as it is unloaded, once its every
 engine is freed: Clarus keeps the languages' unpacked data, megabytes each, until then.
 
-Only 64-bit kernels are supported: the engine divides 64-bit integers, which a 32-bit kernel does with
-div_u64 alone.
+Every little-endian architecture the kernel runs on will do, 32-bit or 64-bit (built so far: x86_64,
+i386, arm64, arm, riscv64, ppc64le and loongarch64). Big-endian kernels are not supported: a language's
+pack is little-endian and read in place, and src/base/base.h refuses a big-endian target.
+
+  64-bit division   a 32-bit processor has no instruction for it, and the kernel no __divdi3 (or ARM's
+                    __aeabi_ldivmod) for the compiler to call. The engine divides 64-bit integers with
+                    src/base/base.h's clarus_udiv64, clarus_umod64, clarus_sdiv64 and clarus_smod64,
+                    which in the kernel are linux/math64.h's div64_u64, div64_u64_rem and div64_s64
+                    (the operator itself on a 64-bit kernel).
+  types             int64_t is long long on every architecture, and the port's stdint.h says so.
 
 
 The self-test

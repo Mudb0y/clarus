@@ -62,7 +62,7 @@ static int32_t qdiv(int32_t n, int32_t d)
     if (D == 0 || N >= D) {
         mag = 32767;
     } else {
-        mag = (int32_t)((65536 * N + D) / (2 * D));
+        mag = (int32_t)clarus_udiv64(65536 * N + D, 2 * D);
         if (N >= 65536 && mag > 32767)
             mag = 32767;
     }
@@ -218,10 +218,10 @@ static int32_t lin_db(int32_t d)
     int64_t t;
     if (d <= 0)
         return 0;
-    t = (int64_t)299 * d / 90;
+    t = clarus_sdiv64((int64_t)299 * d, 90);
     if (t > 400)
         t = 400;
-    return (int32_t)(((int64_t)clarus_wide_pow2_20[t % 20] << (t / 20 + 1)) >> 15);
+    return (int32_t)(((int64_t)clarus_wide_pow2_20[clarus_smod64(t, 20)] << (clarus_sdiv64(t, 20) + 1)) >> 15);
 }
 
 static void res_abc(int32_t r, int32_t c, int32_t out[3], bool round_low)
@@ -526,9 +526,9 @@ static void pulse(int32_t *dst, int32_t first, int32_t count, int32_t L, int32_t
 
 static void period_at_11k(int32_t f0, int32_t oq, int32_t phase, int32_t *P, int32_t *Lo, int32_t *next_phase)
 {
-    int64_t T = (int64_t)10000 * WIDE_BASE_SR / f0;
-    int64_t p = (T - phase + 999) / 1000;
-    int64_t lo = ((int64_t)100 * WIDE_BASE_SR * oq + (int64_t)(499 - phase) * f0) / ((int64_t)1000 * f0);
+    int64_t T = clarus_sdiv64((int64_t)10000 * WIDE_BASE_SR, f0);
+    int64_t p = clarus_sdiv64(T - phase + 999, 1000);
+    int64_t lo = clarus_sdiv64((int64_t)100 * WIDE_BASE_SR * oq + (int64_t)(499 - phase) * f0, (int64_t)1000 * f0);
 
     *P = (int32_t)p;
     *Lo = (int32_t)lo;
@@ -549,7 +549,7 @@ static void flutter(clarus_wide *w, int32_t FL)
     int32_t sum = 0, f0;
 
     for (int m = 0; m < 3; m++) {
-        int64_t turn = ((int64_t)clarus_wide_flutter_rate[m] * w->total) % WIDE_BASE_SR;
+        int64_t turn = clarus_smod64((int64_t)clarus_wide_flutter_rate[m] * w->total, WIDE_BASE_SR);
         sum += table_sine(qdiv((int32_t)turn, WIDE_BASE_SR));
     }
     f0 = w->f0 + q15(FL, q15(sum, w->f0));
@@ -575,7 +575,7 @@ static void source_update(clarus_wide *w, const wide_frame_in *fr)
         w->dip_alt = false;
     }
     if (w->dip_on) {
-        w->dip_shift = (int32_t)((int64_t)w->di * WIDE_BASE_SR * (100 - w->oq) / ((int64_t)1000 * w->f0));
+        w->dip_shift = (int32_t)clarus_sdiv64((int64_t)w->di * WIDE_BASE_SR * (100 - w->oq), (int64_t)1000 * w->f0);
         w->amp_alt = w->di < 100 ? clarus_mul32w(w->amp_base, 100 - w->di) / 100 : 0;
     } else {
         w->amp = w->amp_base;
@@ -788,7 +788,7 @@ int clarus_wide_frame(clarus_wide *w, const int32_t par[CLARUS_FRAME_N], int32_t
     product = (int64_t)(par[CLARUS_P_UI] < 0 ? 0 : par[CLARUS_P_UI]) * (int64_t)w->cfg.time_scale * WIDE_BASE_SR;
     if (product > INT32_MAX)
         return CLARUS_E_ARG;
-    N11 = (int32_t)(product / 100000);
+    N11 = (int32_t)clarus_sdiv64(product, 100000);
     N22 = 2 * N11;
     if (cap < (size_t)N22 || (N22 > 0 && out == NULL))
         return CLARUS_E_LIMIT;
@@ -822,7 +822,7 @@ int clarus_wide_frame(clarus_wide *w, const int32_t par[CLARUS_FRAME_N], int32_t
                 /* Retain 4 extra fractional bits (skip synth's >> 4) so output is 1/16 counts. */
                 int32_t o = w->S[i];
                 if (w->volume != 100)
-                    o = (int32_t)(((int64_t)o * w->volume) / 100);
+                    o = (int32_t)clarus_sdiv64((int64_t)o * w->volume, 100);
                 out[i] = o;
             }
         }

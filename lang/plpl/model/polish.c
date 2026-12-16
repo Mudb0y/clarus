@@ -1,8 +1,11 @@
 /* Polish voice 1. Predict both languages on the same realised segments.
    Only frames are borrowed. Words, marks, pauses and synthesis stay on the
    Polish engine's clock. */
-#include "polish_int.h"
+/* <stdatomic.h> before polish_int.h's K: in the kernel it is linux/atomic.h, whose arm64 half
+   (asm/atomic_ll_sc.h) defines a K of its own and then undefines it. */
 #include <stdatomic.h>
+
+#include "polish_int.h"
 
 #include "model/pitch.h"
 #include "model/targets.h"

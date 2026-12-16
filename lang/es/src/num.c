@@ -191,8 +191,8 @@ static int say_below_1000(const clarus_langdata *d, say *s, unsigned n, uint32_t
 /* n up to 999,999,999,999; `col` is the form of the last group */
 static int say_number(const clarus_langdata *d, say *s, unsigned long long n, uint32_t col)
 {
-    unsigned long long millions = n / 1000000ull, rest = n % 1000000ull;
-    unsigned thousands = (unsigned)(rest / 1000), units = (unsigned)(rest % 1000);
+    unsigned long long millions = clarus_udiv64(n, 1000000ull), rest = clarus_umod64(n, 1000000ull);
+    unsigned thousands = (unsigned)clarus_udiv64(rest, 1000), units = (unsigned)clarus_umod64(rest, 1000);
     int rc;
 
     if (n == 0)

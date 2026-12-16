@@ -52,7 +52,7 @@ int32_t clarus_dur_scale(int32_t d, int32_t pct)
 {
     if (d <= 0 || pct <= 0)
         return 0;
-    return (int32_t)(((int64_t)d * pct) / 100);
+    return (int32_t)clarus_sdiv64((int64_t)d * pct, 100);
 }
 
 static void shrink(int32_t *p, int n, int32_t t)
@@ -63,9 +63,9 @@ static void shrink(int32_t *p, int n, int32_t t)
         sum += p[i];
     if (sum <= 0)
         return;
-    int64_t f = (1000 * (int64_t)t) / sum;
+    int64_t f = clarus_sdiv64(1000 * (int64_t)t, sum);
     for (int i = 0; i < n; i++)
-        p[i] = (int32_t)(((int64_t)p[i] * f + 500) / 1000);
+        p[i] = (int32_t)clarus_sdiv64((int64_t)p[i] * f + 500, 1000);
 }
 
 void clarus_dur_squeeze(int32_t *p, int n, int32_t np, int32_t m)
@@ -76,8 +76,8 @@ void clarus_dur_squeeze(int32_t *p, int n, int32_t np, int32_t m)
         t += p[i];
     if (t <= 0 || n <= 0)
         return;
-    int64_t q = (100 * (int64_t)np) / t;
-    shrink(p, n, (int32_t)((t * q) / 100));
+    int64_t q = clarus_sdiv64(100 * (int64_t)np, t);
+    shrink(p, n, (int32_t)clarus_sdiv64(t * q, 100));
     int64_t t1 = 0;
     for (int i = 0; i < n; i++)
         t1 += p[i];
@@ -338,7 +338,7 @@ static int32_t target_raise(ctx *c, uint32_t i, const int32_t *loc, int32_t d)
     if (o < 0 || !is_vowel(klass(c->L, &c->s->seg[i])) || clarus_clm_int(m, o, loc, &on, NULL) < 0 ||
         !on)
         return 0;
-    int32_t a = (int32_t)(((int64_t)d * 97) / 100);
+    int32_t a = (int32_t)clarus_sdiv64((int64_t)d * 97, 100);
     return a + no_less_than(d - a, c->fl.part2) - d;
 }
 

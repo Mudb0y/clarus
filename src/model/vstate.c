@@ -194,11 +194,11 @@ static int32_t st_to_hz(int64_t n)
     if (n >= 48 && n <= 60)
         return clarus_vs_note[(n - 48) * 10];
     if (n > 60) {
-        k = (n - 60) / 12 + 1;
+        k = clarus_sdiv64(n - 60, 12) + 1;
         v = clarus_vs_note[(n - 12 * k - 48) * 10];
         return k >= 16 ? 0 : wrap16(v << k);
     }
-    k = (48 - n) / 12 + 1;
+    k = clarus_sdiv64(48 - n, 12) + 1;
     v = clarus_vs_note[(n + 12 * k - 48) * 10];
     return k >= 62 ? 0 : (int32_t)(v >> k);
 }
@@ -210,11 +210,11 @@ static int32_t pitch_step(int form, int64_t n, int32_t b)
 
     switch (form) {
     case CLARUS_F_PERCENT:
-        return Q(R + (n * R) / 100);
+        return Q(R + clarus_sdiv64(n * R, 100));
     case CLARUS_F_HERTZ_REL:
         return Q(R + 10 * n);
     default: /* CLARUS_F_SEMITONE_REL */
-        return Q(st_to_hz(hz_to_st(R / 10) / 100 + n) / 10);
+        return Q(st_to_hz(hz_to_st(clarus_sdiv64(R, 10)) / 100 + n) / 10);
     }
 }
 
@@ -286,9 +286,9 @@ static int resolve_fluct(const clarus_voice_state *s, const clarus_ctl *c, int32
             step = 10 * clampi(n, -REL_LIMIT, REL_LIMIT);
         else
             step = (n < 0 ? -1 : 1) * (st_to_hz(clampi(n < 0 ? -n : n, 0, REL_LIMIT)) / 10);
-        W = (base * R) / bp + step;
+        W = clarus_sdiv64(base * R, bp) + step;
         W &= 0xffff;
-        *out = clampi((W * bp) / R, 0, 100);
+        *out = clampi(clarus_sdiv64(W * bp, R), 0, 100);
         return 0;
     }
     default:
@@ -299,7 +299,7 @@ static int resolve_fluct(const clarus_voice_state *s, const clarus_ctl *c, int32
 /* Words-per-minute scaling curve. */
 static int64_t wpm_w(int64_t v)
 {
-    return (14 * v * v + 1406 * v + 70250 + 999) / 1000;
+    return clarus_sdiv64(14 * v * v + 1406 * v + 70250 + 999, 1000);
 }
 
 /* Speed from relative WPM delta: s = min(100, V(w(preset_speed) + N)), choosing the speed whose
@@ -345,7 +345,7 @@ static int resolve_speed(const clarus_voice_state *s, const clarus_ctl *c, int32
         /* the preset's speed plus N per cent of it, the part cut toward zero to a whole number
            (found at every n from -60 to 60 on presets of speed 50 and 70, which is how 62.5 is
            62 and 48.5 is 49); at most 100 (+200 and +400 gave 100) */
-        *speed = clampi(s0 + (s0 * clampi(n, -100000, 100000)) / 100, 0, 100);
+        *speed = clampi(s0 + clarus_sdiv64(s0 * clampi(n, -100000, 100000), 100), 0, 100);
         *s_h = *speed * 100;
         return 0;
     case CLARUS_F_WPM:

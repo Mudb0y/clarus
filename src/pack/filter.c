@@ -347,7 +347,7 @@ done:
 
 /* A model of format 2 or 3 (clm_int.h). The header comes through as it is; format 3's CLM_T_YES
    is not in the stream, and is made again from the trees (unfilter_clm2_nodes). */
-static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
@@ -743,7 +743,7 @@ static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *p
     return rc;
 }
 
-static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     uint32_t nrow, ncol, cells, pool;
     size_t hdr_sz, pos;
@@ -1173,7 +1173,7 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
                : CLARUS_E_DATA;
 }
 
-static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     size_t mark = clarus_scratch_mark();
     struct lex_tmp *t = CLARUS_SCRATCH_NEW(struct lex_tmp, 1);

@@ -11,13 +11,13 @@
 
 static int32_t tdiv(int64_t a, int64_t b)           /* truncation toward zero */
 {
-    return (int32_t)(a / b);
+    return (int32_t)clarus_sdiv64(a, b);
 }
 
 static int32_t fdiv(int64_t a, int64_t b)           /* floor, for b > 0 */
 {
-    int64_t q = a / b;
-    if (a % b != 0 && a < 0)
+    int64_t q = clarus_sdiv64(a, b);
+    if (q * b != a && a < 0)
         q--;
     return (int32_t)q;
 }

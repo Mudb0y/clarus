@@ -325,8 +325,8 @@ static int say_cardinal(nr *r, uint64_t v, unsigned fl)
 
     if (v == 0) return say_lt20(r, 0);
     for (int g = 5; g >= 0; g--) {
-        unsigned grp = (unsigned)((v / p10[g]) % 1000u);
-        uint64_t rest = v % p10[g];
+        unsigned grp = (unsigned)clarus_umod64(clarus_udiv64(v, p10[g]), 1000u);
+        uint64_t rest = clarus_umod64(v, p10[g]);
 
         if (grp == 0) continue;
         if (grp >= 100) {
@@ -2141,15 +2141,20 @@ int en_num_read(clarus_front *fe, const clarus_tok *tok, en_look_fn look, void *
     return rc;
 }
 
-/* Clang supports weak hooks even on UEFI, where it also defines _MSC_VER. */
-#if defined(__GNUC__) || defined(__clang__)
+/* Clang supports weak hooks even on UEFI, where it also defines _MSC_VER. The Linux kernel has
+   none: a weak reference is reached through the GOT, whose relocations the module loader of arm64
+   refuses, and text/front.c is in every kernel build. */
+#if (defined(__GNUC__) || defined(__clang__)) && !defined(__KERNEL__)
 extern int clarus_front_peek(const clarus_front *fe, int i, clarus_tok *out) __attribute__((weak));
 extern int clarus_front_consume(clarus_front *fe, unsigned n) __attribute__((weak));
+#  define FRONT_HOOK(f) ((f) != NULL)
+#else
+#  define FRONT_HOOK(f) true
 #endif
 
 static int prod_look(void *ctx, int i, clarus_tok *out)
 {
-    return clarus_front_peek != NULL ? clarus_front_peek((const clarus_front *)ctx, i, out) : 0;
+    return FRONT_HOOK(clarus_front_peek) ? clarus_front_peek((const clarus_front *)ctx, i, out) : 0;
 }
 
 int en_try_number(clarus_front *fe, const clarus_tok *tok)
@@ -2157,7 +2162,7 @@ int en_try_number(clarus_front *fe, const clarus_tok *tok)
     unsigned used;
     int rc = en_num_read(fe, tok, prod_look, fe, &used);
 
-    if (rc > 0 && used > 1 && clarus_front_consume != NULL) {
+    if (rc > 0 && used > 1 && FRONT_HOOK(clarus_front_consume)) {
         int c = clarus_front_consume(fe, used - 1);
 
         if (c < 0) return c;

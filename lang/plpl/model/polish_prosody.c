@@ -116,7 +116,7 @@ static void nuclei(phrase *p, const pl_voice *v, uint32_t i, uint32_t end)
 
 /* Move a late English crest onto the stressed penultimate vowel of a
    longer word. Leave the neighbouring vowel centres in place. */
-static void align_pitch(phrase *p, pl_voice *v)
+CLARUS_NOINLINE static void align_pitch(phrase *p, pl_voice *v)
 {
     fx speed = limit(clarus_q_ratio(p->hi - p->lo, 37 * (int64_t)p->count), K(45, 100), K(130, 100));
     smooth(p, v->pitch, p->base, 3 * speed);
@@ -185,7 +185,7 @@ static void emphasis(phrase *p)
 
 /* Expand the middle of the borrowed contour. Ease the extra accent away
    where the punctuation cue takes over. Keep the question rise intact. */
-static void contour(phrase *p)
+CLARUS_NOINLINE static void contour(phrase *p)
 {
     fx scale = mix(K(137, 100), K(13, 10), p->fast) - (p->question ? K(8, 100) : 0);
     fx depth = mul(mix(K(132, 100), K(93, 100), p->fast), p->question ? K(85, 100) : ONE);
@@ -390,7 +390,7 @@ static void landing(phrase *p, pl_voice *v, ending e)
     }
 }
 
-static void expression(phrase *p, pl_voice *v)
+CLARUS_NOINLINE static void expression(phrase *p, pl_voice *v)
 {
     if ((!p->terminal && !p->excited) || p->nuclear < 0 || p->emphatic)
         return;

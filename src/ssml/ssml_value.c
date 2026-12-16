@@ -174,7 +174,7 @@ int ssml_volume(const uint8_t *s, size_t n, int in_force)
         return c - v < 0 ? 0 : (int)(c - v);
     }
     if (unit_is(s + used, n - used, "%")) {
-        int64_t d = c * v / 100;        /* floor: neither is negative */
+        int64_t d = clarus_sdiv64(c * v, 100);  /* floor: neither is negative */
         return clamp32(sign < 0 ? c - d : c + d, 0, 100);
     }
     return -1;

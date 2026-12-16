@@ -207,7 +207,7 @@ static int deliver(clarus_core *e, size_t n)
         uint64_t step = room < total - done ? room : total - done;
         clarus_marks_advance(e->marks, (uint32_t)step);
         done += step;
-        size_t need = (size_t)((done + u - 1) / u);
+        size_t need = (size_t)clarus_udiv64(done + u - 1, u);
         if ((rc = push(e, pushed, need)) != 0)
             break;
         pushed = need;

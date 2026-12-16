@@ -414,7 +414,7 @@ static int stem_word(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
                      en_wp *w, int depth, bool derived_ok);
 static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_wp *w);
 
-static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_t n, const en_wp *w)
+CLARUS_NOINLINE static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_t n, const en_wp *w)
 {
     en_wp sp;
 
@@ -956,7 +956,7 @@ static int by_prefix_with(const clarus_langdata *L, en_dialect dia, const uint8_
 
 /* by_prefix_with with the stem's reading on the scratch stack (base/scratch.h): the function is
    reached again through stem_word, so its frame would be counted once for each prefix. */
-static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+CLARUS_NOINLINE static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
                      en_wp *w, int depth)
 {
     size_t mark = clarus_scratch_mark();
@@ -1365,7 +1365,7 @@ static int by_rules_with(const clarus_langdata *L, en_dialect dia, const uint8_t
 }
 
 /* by_rules_with with the letters' places in the output, at[KEY_MAX + 1], on the scratch stack. */
-static int by_rules(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off, en_wp *w)
+CLARUS_NOINLINE static int by_rules(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off, en_wp *w)
 {
     size_t mark = clarus_scratch_mark();
     size_t *at = CLARUS_SCRATCH_NEW(size_t, KEY_MAX + 1);

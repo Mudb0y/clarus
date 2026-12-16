@@ -937,9 +937,9 @@ int clarus_clm_time(const clarus_clm_tform *f, const int32_t anchors[CLARUS_AN_N
         if (anchors[f->b] == CLARUS_ANCHOR_UNSET)
             return CLARUS_E_STATE;
         /* The product first, in 64 bits (num is at most 100 and the difference below 2^32), then
-           C's division, which truncates toward zero: where b lies before a the quotient is
-           negative and is rounded up. */
-        v += (int64_t)f->num * ((int64_t)anchors[f->b] - a) / (int64_t)f->den;
+           a division that truncates toward zero: where b lies before a the quotient is negative
+           and is rounded up. */
+        v += clarus_sdiv64((int64_t)f->num * ((int64_t)anchors[f->b] - a), f->den);
     }
     if (v < INT32_MIN || v > INT32_MAX)
         return CLARUS_E_LIMIT;
@@ -978,7 +978,7 @@ int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs
             /* |x| and |p| are at most 2^31, so the product fits in 64 bits. */
             if (q == 0)
                 return CLARUS_E_DATA;
-            x = x * p / q;
+            x = clarus_sdiv64(x * p, q);
             break;
         case CLM_F_ADD:
             x += p;
@@ -997,7 +997,7 @@ int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs
 
             for (int64_t k = 0; k < q; k++)
                 u *= 10;
-            x = r >= 0 ? (r + u / 2) / u : -((-r + u / 2) / u);
+            x = r >= 0 ? clarus_sdiv64(r + u / 2, u) : -clarus_sdiv64(-r + u / 2, u);
             break;
         }
         default: {      /* CLM_F_LOOKUP: o[0] names the table, the keys follow */

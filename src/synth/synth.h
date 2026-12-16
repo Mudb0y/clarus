@@ -114,7 +114,7 @@ static inline int32_t clarus_synth_frame_len(const clarus_synth_cfg *cfg, int32_
 {
     if (ui < 0)
         return 0;
-    return (int32_t)(((int64_t)ui * (int64_t)cfg->time_scale * (int64_t)cfg->SR) / 100000);
+    return (int32_t)clarus_sdiv64((int64_t)ui * (int64_t)cfg->time_scale * (int64_t)cfg->SR, 100000);
 }
 
 /*

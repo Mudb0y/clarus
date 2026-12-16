@@ -121,8 +121,8 @@ void pt_nc_card(pt_nc *c, unsigned long long v, bool fem)
 
         if (v < S[i])
             continue;
-        q = v / S[i];
-        r = v % S[i];
+        q = clarus_udiv64(v, S[i]);
+        r = clarus_umod64(v, S[i]);
         if (S[i] == 1000 && q == 1) {
             sword(c, 1000, C_MASC);
         } else {
@@ -152,7 +152,7 @@ void pt_nc_ord(pt_nc *c, unsigned long long v, bool fem)
     int col = fem ? C_OFEM : C_OMASC;
 
     if (v >= 1000) {
-        unsigned long long q = v / 1000, r = v % 1000;
+        unsigned long long q = clarus_udiv64(v, 1000), r = clarus_umod64(v, 1000);
 
         if (q != 1) {
             pt_nc_card(c, q, false);
@@ -166,8 +166,8 @@ void pt_nc_ord(pt_nc *c, unsigned long long v, bool fem)
         return;
     }
     if (v >= 100) {
-        nword(c, (unsigned)(v / 100 * 100), col);
-        v %= 100;
+        nword(c, (unsigned)(clarus_udiv64(v, 100) * 100), col);
+        v = clarus_umod64(v, 100);
         if (v != 0)
             pt_nc_z(c, " ");
     }

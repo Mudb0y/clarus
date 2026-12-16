@@ -44,7 +44,11 @@ point gives the same integers on every target.
   be released by `clarus_core_release()` (`src/engine/engine.h`). The modules call it as they
   unload; anything it misses is a leak kmemleak reports, or a dangling cache on reload.
 - Kernel-version differences in `port/linux-kernel` are `LINUX_VERSION_CODE` tests. Linux 5.10
-  and later, 64-bit only.
+  and later, on every little-endian architecture, 32-bit and 64-bit (packs are little-endian;
+  `src/base/base.h` asserts it).
+- No `/` or `%` on a 64-bit operand (but by a constant power of two): a 32-bit kernel has no
+  `__divdi3` for the compiler to call. Write `clarus_udiv64`, `clarus_umod64`, `clarus_sdiv64`
+  or `clarus_smod64` (`src/base/base.h`), which are `linux/math64.h`'s division in the kernel.
 
 ## Everything new must reach the kernel export
 
@@ -58,7 +62,9 @@ kernel build silently lacks it and speaks differently from the hosted library.
 - `zig build test`: the unit tests, the vectors and selfhash.
 - `zig build kernel-src`, then `make -C zig-out/kernel-src KDIR=<kernel build dir> KCFLAGS=-Werror`
   builds both modules. Both `.ko` files must come out: `speakup_clarus.ko` is skipped, with only
-  a warning, when Speakup's headers cannot be found.
+  a warning, when Speakup's headers cannot be found. Build against a 32-bit kernel too (i386 or
+  arm, `ARCH=... LLVM=1`): a 64-bit division left as an operator is an undefined `__divdi3` or
+  `__aeabi_ldivmod` there, which modpost refuses.
 - `port/linux-kernel/tests` boots them in QEMU (`tests/README`). The self-test's hashes must
   equal the hosted library's (`tests/expected-selftest.txt`, from `clarus-stage -L TAG -w`).
   Update that file only for an intended change of output. `run-matrix.sh` runs every scenario on

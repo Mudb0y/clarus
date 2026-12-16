@@ -17,10 +17,13 @@
 #include "clarus_kernel.h"
 #include "libc_kernel.h"
 
+/* 16 bytes on a 32-bit kernel too, where a size_t is 4 */
 typedef struct block_head {
 	size_t size;
-	size_t pad;
+	u8 pad[16 - sizeof(size_t)];
 } block_head;
+
+static_assert(sizeof(block_head) == 16);
 
 /* The pool's bounds stay known when it is switched off, so that a block it gave is never given to
    kvfree. */

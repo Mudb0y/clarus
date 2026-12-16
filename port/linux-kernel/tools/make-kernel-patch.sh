@@ -112,7 +112,7 @@ KBUILD
 # speakup_clarus (port/linux-kernel/tools/make-kernel-patch.sh of Clarus)
 config SPEAKUP_SYNTH_CLARUS
 	tristate "Clarus, through the sound card"
-	depends on SPEAKUP && SND_PCM && 64BIT
+	depends on SPEAKUP && SND_PCM && !CPU_BIG_ENDIAN
 	help
 	  Speaks with Clarus, a text-to-speech engine compiled into the
 	  driver, through the first sound card ALSA can play on. Built in,

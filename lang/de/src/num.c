@@ -272,7 +272,7 @@ static int ordinal(nb *b, const uint8_t *d, size_t n, const char *end)
 
     for (size_t i = 0; i < n; i++)
         v = v * 10 + (d[i] - '0');
-    r = v % 100;
+    r = (int)clarus_smod64(v, 100);
     if (v == 0) {
         app(b, "o0");
         b->n--;
@@ -1320,24 +1320,19 @@ static int say_date_field(nb *b, int kind, const uint8_t *s, const size_t from[]
     return 0;
 }
 
-int de_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
+/* de_say_as with its word builder on the scratch stack (base/scratch.h), *b made ready. */
+static int say_as_with(clarus_front *fe, int kind, const uint8_t *txt, size_t n, nb *b)
 {
-    nb b;
     uint8_t d[48];
     size_t from[4], len[4], dn;
     int rc = 0, nf;
 
-    if (n == 0 || n > 64)
-        return CLARUS_E_NOSYS;
-    memset(&b, 0, sizeof b);
-    b.L = clarus_front_data(fe);
-    b.fe = fe;
     switch (kind) {
     case CLARUS_SA_ORD:
         dn = only_digits(txt, n, d, sizeof d);
         if (dn == 0 || dn > 12 || (dn > 1 && d[0] == '0'))
             return CLARUS_E_NOSYS;
-        return ordinal(&b, d, dn, "en");
+        return ordinal(b, d, dn, "en");
     case CLARUS_SA_CARD: {
         num r;
         size_t p = scan_plain(txt, n, 0, &r, false);
@@ -1345,16 +1340,16 @@ int de_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
         if (p != n || r.wn == 0)
             return CLARUS_E_NOSYS;
         if (r.mark != 0 || (r.wn > 1 && r.whole[0] == '0')) {
-            if ((rc = digits_singly(&b, r.whole, r.wn, false)) != 0)
+            if ((rc = digits_singly(b, r.whole, r.wn, false)) != 0)
                 return rc;
             if (r.mark != 0) {
-                if ((rc = say_key(&b, "komma")) != 0)
+                if ((rc = say_key(b, "komma")) != 0)
                     return rc;
-                return digits_singly(&b, r.frac, r.fn, false);
+                return digits_singly(b, r.frac, r.fn, false);
             }
             return 0;
         }
-        return say_number(&b, r.whole, r.wn, false, false);
+        return say_number(b, r.whole, r.wn, false, false);
     }
     case CLARUS_SA_TELPUNC:
         for (size_t i = 0; i < n && rc == 0; i++) {
@@ -1377,21 +1372,21 @@ int de_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
 
             dn = only_digits(txt, i, d, sizeof d);
             if (dn == 3 && d[0] == '0') {
-                if ((rc = say_key(&b, "c0")) != 0)
+                if ((rc = say_key(b, "c0")) != 0)
                     return rc;
-                below100(&b, (d[1] - '0') * 10 + (d[2] - '0'), false);
-                if ((rc = flush(&b)) != 0)
+                below100(b, (d[1] - '0') * 10 + (d[2] - '0'), false);
+                if ((rc = flush(b)) != 0)
                     return rc;
-            } else if ((rc = digits_singly(&b, d, dn, false)) != 0) {
+            } else if ((rc = digits_singly(b, d, dn, false)) != 0) {
                 return rc;
             }
             if ((rc = clarus_front_emit_break(fe, CLARUS_BK_COMMA, CLARUS_MS_MODEL, ",")) < 0)
                 return rc;
             dn = only_digits(txt + j, n - j, d, sizeof d);
-            return digits_singly(&b, d, dn, false);
+            return digits_singly(b, d, dn, false);
         }
         dn = only_digits(txt, n, d, sizeof d);
-        return digits_singly(&b, d, dn, false);
+        return digits_singly(b, d, dn, false);
     }
     case CLARUS_SA_CUR: {
         int sign = 0;
@@ -1411,17 +1406,17 @@ int de_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
 
             if (p == 0 || r.wn == 0)
                 return CLARUS_E_NOSYS;
-            return say_plain(&b, &r, false, false) == 0 ? 0 : CLARUS_E_INTERNAL;
+            return say_plain(b, &r, false, false) == 0 ? 0 : CLARUS_E_INTERNAL;
         }
         if (scan_plain(txt, n, i, &r, false) == 0)
             return CLARUS_E_NOSYS;
-        return say_money(&b, r.whole, r.wn, r.frac, r.fn, sign, code);
+        return say_money(b, r.whole, r.wn, r.frac, r.fn, sign, code);
     }
     case CLARUS_SA_BOOL:
         if (n == 4 && strncmp((const char *)txt, "true", 4) == 0)
-            return say_gram(&b, "ja");
+            return say_gram(b, "ja");
         if (n == 5 && strncmp((const char *)txt, "false", 5) == 0)
-            return say_gram(&b, "nein");
+            return say_gram(b, "nein");
         return CLARUS_E_NOSYS;
     case CLARUS_SA_TIME: {
         size_t f[3], l[3];
@@ -1433,12 +1428,12 @@ int de_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
         m = num_of(txt + f[1], l[1]);
         if (h > 24 || m > 59)
             return CLARUS_E_NOSYS;
-        if ((rc = say_time(&b, txt, f[0], f[0] + l[0], f[1])) != 0)
+        if ((rc = say_time(b, txt, f[0], f[0] + l[0], f[1])) != 0)
             return rc;
         if (k == 3 && l[2] > 0) {
-            if ((rc = say_key(&b, "s:doppelpunkt")) != 0)
+            if ((rc = say_key(b, "s:doppelpunkt")) != 0)
                 return rc;
-            return say_number(&b, txt + f[2], l[2], false, false);
+            return say_number(b, txt + f[2], l[2], false, false);
         }
         return 0;
     }
@@ -1446,7 +1441,29 @@ int de_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
         nf = fields(txt, n, "/.-", from, len, 4);
         if (nf < 1)
             return CLARUS_E_NOSYS;
-        rc = say_date_field(&b, kind, txt, from, len, nf);
+        rc = say_date_field(b, kind, txt, from, len, nf);
         return rc == 0 ? 0 : CLARUS_E_NOSYS;
     }
+}
+
+int de_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
+{
+    size_t mark;
+    nb *b;
+    int rc;
+
+    if (n == 0 || n > 64)
+        return CLARUS_E_NOSYS;
+    mark = clarus_scratch_mark();
+    b = CLARUS_SCRATCH_NEW(nb, 1);
+    if (b == NULL) {
+        rc = CLARUS_E_NOMEM;
+    } else {
+        memset(b, 0, sizeof *b);
+        b->L = clarus_front_data(fe);
+        b->fe = fe;
+        rc = say_as_with(fe, kind, txt, n, b);
+    }
+    clarus_scratch_release(mark);
+    return rc;
 }

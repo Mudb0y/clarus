@@ -108,8 +108,8 @@ static int spell(const clarus_langdata *d, const uint8_t *name, size_t nlen, uin
         return CLARUS_E_DATA;
     while (div * 10 <= r.base)
         div *= 10;
-    q = n / div;
-    rem = n % div;
+    q = clarus_udiv64(n, div);
+    rem = clarus_umod64(n, div);
     thousands = r.base >= 1000 && r.base < 1000000;
     for (i = 0; i < r.len; i++) {
         uint8_t c = r.text[i];

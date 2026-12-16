@@ -7,12 +7,18 @@ KASAN, UBSAN, KFENCE or lockdep report, hung task, or leak kmemleak finds.
 
     python3 qemu-run.py --kernel BZIMAGE --modules /lib/modules/RELEASE \
         --ko speakup_clarus.ko [--ko clarus_selftest.ko] --script scenarios/NAME.script \
-        [--wav out.wav] [--log console.log] [--expect-panic] [--append "..."] [--kvm]
+        [--wav out.wav] [--log console.log] [--expect-panic] [--append "..."] [--kvm] [--arch ARCH]
     python3 wav-speech.py out.wav       # where the recording has speech
 
 --expect-panic is for a scenario that ends in a panic (features, panic-idle, panic-speaking): the run
 then passes if the kernel panics where the script asks, and the console after that point is not
 judged. A RELEASE directory needs its modules.dep (depmod -b ROOT RELEASE).
+
+--arch is the kernel's architecture, x86_64 by default: x86_64, i386, arm64, arm, riscv64, ppc64le,
+or loongarch64. It chooses the QEMU (qemu-system-ARCH), its machine (virt for arm64, arm, riscv64 and
+loongarch64, pseries for ppc64le), the console, and the target `zig cc` builds init.c for. The kernel
+is the image the architecture boots (bzImage, Image, zImage, vmlinux). Every one of these machines
+has PCI, and so the Intel HD Audio card.
 
 The scenarios (scenarios/*.script; init.c lists the commands):
 

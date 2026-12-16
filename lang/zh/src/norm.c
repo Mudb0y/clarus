@@ -199,9 +199,9 @@ static int emit_cardinal(zh_word_list *wl, const char *d, size_t n, uint32_t cha
     if (val == 0)
         return emit_py_word(wl, chars_end, pend_p40, DIG_PY[0], NULL, NULL) ? 0 : CLARUS_E_NOMEM;
 
-    uint32_t yi = (uint32_t)(val / 100000000ULL);
-    uint32_t wan = (uint32_t)((val / 10000ULL) % 10000ULL);
-    uint32_t lo = (uint32_t)(val % 10000ULL);
+    uint32_t yi = (uint32_t)clarus_udiv64(val, 100000000ULL);
+    uint32_t wan = (uint32_t)clarus_umod64(clarus_udiv64(val, 10000ULL), 10000ULL);
+    uint32_t lo = (uint32_t)clarus_umod64(val, 10000ULL);
     int rc = 0;
     if (yi > 0)
         rc = emit_chunk4(wl, yi, false, "yi4", chars_end, pend_p40);

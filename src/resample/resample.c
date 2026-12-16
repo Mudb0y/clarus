@@ -204,7 +204,7 @@ static void stage_reset(res_stage *s)
 static const int32_t *stage_row(const res_stage *s, int64_t p)
 {
     int32_t idx = s->den <= CLARUS_RESAMPLE_PHASES ? (int32_t)p
-                                                   : (int32_t)(p * CLARUS_RESAMPLE_PHASES / s->den);
+                                                   : (int32_t)clarus_sdiv64(p * CLARUS_RESAMPLE_PHASES, s->den);
     return s->rows[idx];
 }
 
@@ -228,10 +228,11 @@ static int stage_chunk(res_stage *s, const int32_t *in, size_t n, int16_t *out)
     int64_t N = s->n, end = N + (int64_t)n, j = s->m, got = 0;
     for (;; j++, got++) {
         int64_t tn = j * s->in_rate;
-        int64_t fl = tn / s->rate;
+        int64_t fl = clarus_sdiv64(tn, s->rate);
         if (fl >= end)
             break;
-        const int32_t *w = stage_row(s, tn % s->rate * s->den / s->rate);
+        /* tn - fl rate is tn % rate, the remainder of the division just made */
+        const int32_t *w = stage_row(s, clarus_sdiv64((tn - fl * s->rate) * s->den, s->rate));
         const int32_t *src = buf + (fl - s->hist_len - (N - s->hist_len));
         int64_t acc = 0;
         for (int i = 0; i < s->taps; i++)

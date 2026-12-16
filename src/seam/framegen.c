@@ -200,7 +200,7 @@ int clarus_framegen_request(clarus_framegen *g, clarus_tracks *tr, const clarus_
     } else {
         clarus_ms  through = clarus_tracks_defined_through(tr);
         int64_t span = (int64_t)(r->t1 < through ? r->t1 : through) - g->p;
-        h = span > 0 ? (clarus_ms)(g->p + q * (span / q)) : g->p;
+        h = span > 0 ? (clarus_ms)(g->p + q * clarus_sdiv64(span, q)) : g->p;
     }
 
     /* 4. The frames. */

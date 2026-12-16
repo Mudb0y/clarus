@@ -71,7 +71,7 @@ images. `install.sh --uninstall` takes it all away.
 `port/linux-kernel/tools/make-kernel-patch.sh <linux tree>` copies the tree
 into `drivers/accessibility/speakup/clarus/`, with its own Kbuild and its own
 Kconfig entry `SPEAKUP_SYNTH_CLARUS` (tristate; it depends on `SPEAKUP`,
-`SND_PCM` and a 64-bit kernel). Set it to `m` or `y`.
+`SND_PCM` and a little-endian kernel, 32-bit or 64-bit). Set it to `m` or `y`.
 
 The script is meant to work on any kernel from 5.10 on, without a patch per
 version. It changes Speakup's own files by one marked line each, found by what
@@ -337,4 +337,4 @@ and real hardware.
   Speakup and the sound driver initialise.
 - A panic before the sound card is open, or inside the sound driver.
 - Machines whose sound card needs firmware the initramfs lacks.
-- 32-bit kernels.
+- Big-endian kernels (Clarus's packs are little-endian, read in place).

@@ -774,7 +774,7 @@ static void lengths_at_speed50(int32_t *vec)
         return;
     for (size_t k = 0; k < sizeof len / sizeof len[0]; k++)
         if (vec[len[k]] > 0)
-            vec[len[k]] = (int32_t)(((int64_t)vec[len[k]] * 100 + P / 2) / P);
+            vec[len[k]] = (int32_t)clarus_sdiv64((int64_t)vec[len[k]] * 100 + P / 2, P);
 }
 
 /* The features and anchors of an item, handed to the watch. */
@@ -897,6 +897,9 @@ struct run_tmp {
     int32_t                 an[CLARUS_AN_N], an2[CLARUS_AN_N];
     clarus_pitch_law_target lall[2 * CLARUS_PITCH_MAX];
     clarus_pitch_law_target law[CLARUS_PITCH_MAX];
+    int32_t                 hs[CLARUS_PITCH_MAX];       /* each rank's height, its entry, and */
+    uint32_t                entries[CLARUS_PITCH_MAX];  /* the outputs of its height and time */
+    int                     hos[CLARUS_PITCH_MAX], tos[CLARUS_PITCH_MAX];
 };
 
 static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint32_t item, bool pause,
@@ -953,9 +956,9 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
        decided from the item's last target to its first, each tree reading the height chosen for
        the target after it (feature h_next); otherwise in rank order with h_next not yet, which
        is what every model before it was fitted for. Times are placed afterwards in rank order. */
-    int32_t hs[CLARUS_PITCH_MAX];
-    uint32_t entries[CLARUS_PITCH_MAX];
-    int hos[CLARUS_PITCH_MAX], tos[CLARUS_PITCH_MAX], next_first = clarus_pitch_model_h_next(L);
+    int32_t *hs = tmp->hs;
+    uint32_t *entries = tmp->entries;
+    int *hos = tmp->hos, *tos = tmp->tos, next_first = clarus_pitch_model_h_next(L);
     for (int i = 0; i < k; i++) {
         int r = next_first ? k - 1 - i : i, cls = rank_class(it->role, r);
 
@@ -1115,11 +1118,38 @@ static int32_t observed_height(const clarus_langdata *L, const clarus_stretch *s
     return clarus_pitch_height(&it->frame, n, p->v, &h) == CLARUS_E_OK ? h : CLARUS_PITCH_H_NONE;
 }
 
+/* clarus_pitch_observe's item, feature vector and anchors, on the scratch stack (base/scratch.h). */
+struct observe_tmp {
+    clarus_pitch_item it;
+    int32_t           vec[CLARUS_FEAT_MAX], an[CLARUS_AN_N];
+};
+
+static int observe_with(const clarus_langdata *L, const clarus_stretch *s, uint32_t item, bool pause,
+                        clarus_pitch_state *st, clarus_point *pts, int n, const clarus_feat_watch *watch,
+                        struct observe_tmp *tmp)
+{
+    clarus_pitch_item *it = &tmp->it;
+    int rc;
+
+    if ((rc = item_inputs(L, s, item, pause, st, watch, it, tmp->vec, tmp->an)) != 0)
+        return rc == CLARUS_E_STATE && pause && n == 0 ? 0 : rc;
+    for (int r = 0; r < n; r++) {
+        int cls = rank_class(it->role, r);
+
+        if (pts[r].track != CLARUS_T_F0 || too_early(&it->frame, st, pts[r].t))
+            return CLARUS_E_DATA;          /* not a target this stage could have written */
+        pts[r].rule = CLARUS_PITCH_RULE(cls, 0xFFFF);
+        state_point(s, it, st, pts[r].t, pts[r].v, cls, observed_height(L, s, it, item, pause, &pts[r]));
+    }
+    state_item(s, it, pause, n, st);
+    return CLARUS_E_OK;
+}
+
 int clarus_pitch_observe(const clarus_langdata *L, const clarus_stretch *s, uint32_t item, bool pause,
                       clarus_pitch_state *st, clarus_point *pts, int n, const clarus_feat_watch *watch)
 {
-    clarus_pitch_item it;
-    int32_t vec[CLARUS_FEAT_MAX], an[CLARUS_AN_N];
+    size_t mark;
+    struct observe_tmp *t;
     int rc;
 
     if (L == NULL || s == NULL || st == NULL || n < 0 || (pts == NULL && n > 0))
@@ -1128,16 +1158,9 @@ int clarus_pitch_observe(const clarus_langdata *L, const clarus_stretch *s, uint
         return CLARUS_E_STATE;
     if (!pause && item < st->next_syl)
         return CLARUS_E_STATE;
-    if ((rc = item_inputs(L, s, item, pause, st, watch, &it, vec, an)) != 0)
-        return rc == CLARUS_E_STATE && pause && n == 0 ? 0 : rc;
-    for (int r = 0; r < n; r++) {
-        int cls = rank_class(it.role, r);
-
-        if (pts[r].track != CLARUS_T_F0 || too_early(&it.frame, st, pts[r].t))
-            return CLARUS_E_DATA;          /* not a target this stage could have written */
-        pts[r].rule = CLARUS_PITCH_RULE(cls, 0xFFFF);
-        state_point(s, &it, st, pts[r].t, pts[r].v, cls, observed_height(L, s, &it, item, pause, &pts[r]));
-    }
-    state_item(s, &it, pause, n, st);
-    return CLARUS_E_OK;
+    mark = clarus_scratch_mark();
+    t = CLARUS_SCRATCH_NEW(struct observe_tmp, 1);
+    rc = t != NULL ? observe_with(L, s, item, pause, st, pts, n, watch, t) : CLARUS_E_NOMEM;
+    clarus_scratch_release(mark);
+    return rc;
 }

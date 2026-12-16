@@ -62,7 +62,8 @@ clarus_q clarus_q_muldiv(clarus_q a, clarus_q b, clarus_q c)
 
 clarus_q clarus_q_fmod(clarus_q a, clarus_q b)
 {
-    return b == 0 ? 0 : a % b;          /* both in the same units: C's remainder is fmod's, exactly */
+    /* both in the same units: C's remainder is fmod's, exactly */
+    return b == 0 ? 0 : clarus_smod64(a, b);
 }
 
 /* ---- rounding ---------------------------------------------------------------------------------- */

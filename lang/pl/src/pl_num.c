@@ -221,7 +221,7 @@ static void cardinal_v(nr *r, uint64_t v, form f)
 
         for (int k = 0; k < 3 * i; k++)
             d *= 10;
-        g[i] = (unsigned)((v / d) % 1000);
+        g[i] = (unsigned)clarus_umod64(clarus_udiv64(v, d), 1000);
     }
     if (v == 0) {
         sayk(r, "%s0", pre);
@@ -249,7 +249,7 @@ static void cardinal_v(nr *r, uint64_t v, form f)
 /* The ordinal of v in the form code (two letters: gender and case; or p, q for the plurals). */
 static void ordinal_v(nr *r, uint64_t v, const char *code)
 {
-    unsigned k = (unsigned)(v / 1000), rr = (unsigned)(v % 1000), h, rest;
+    unsigned k = (unsigned)clarus_udiv64(v, 1000), rr = (unsigned)clarus_umod64(v, 1000), h, rest;
 
     if (v == 0 || v > 999999 || (rr == 0 && k >= 10)) {
         cardinal_v(r, v, F_MN);

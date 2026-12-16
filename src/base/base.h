@@ -19,6 +19,20 @@ _Static_assert((unsigned char)-1 == 255, "a byte must be 8 bits");
 _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the target must be little-endian");
 #endif
 
+/* A function the compiler keeps out of its callers, so that its frame is its own and not added
+   to theirs: where one caller would otherwise take in several such helpers and its frame grow
+   past what the kernel allows (src/base/scratch.h), on an architecture whose calling convention
+   makes frames larger (64-bit PowerPC's, LoongArch's). */
+#if defined(__KERNEL__)
+#  define CLARUS_NOINLINE noinline              /* linux/compiler_attributes.h */
+#elif defined(__GNUC__) || defined(__clang__)
+#  define CLARUS_NOINLINE __attribute__((__noinline__))
+#elif defined(_MSC_VER)
+#  define CLARUS_NOINLINE __declspec(noinline)
+#else
+#  define CLARUS_NOINLINE
+#endif
+
 /* Whole milliseconds on a stretch's clock. */
 typedef int32_t clarus_ms;
 
@@ -60,17 +74,47 @@ static inline int32_t clarus_mul32w(int32_t a, int32_t b) { return (int32_t)((ui
 /* The low sixteen bits of v, wrapped and not clipped: how a 32-bit sample becomes a 16-bit one. */
 static inline int16_t clarus_wrap16(int32_t v) { return (int16_t)(uint16_t)(uint32_t)v; }
 
+/*
+ * Division of 64-bit integers: n / d and n % d, d != 0, truncating toward zero as C's operators do
+ * (a remainder has the sign of n). Every division or remainder whose operands are 64 bits wide
+ * is written with these, never with / or %. A 32-bit processor has no instruction for it, and the
+ * compiler calls its runtime instead (__divdi3, __udivdi3, __moddi3, __umoddi3; on ARM
+ * __aeabi_ldivmod and __aeabi_uldivmod), which the Linux kernel does not have. There they are the
+ * kernel's own division (linux/math64.h: div64_u64, div64_u64_rem, div64_s64), which on a 64-bit
+ * kernel is the operator itself, and on a 32-bit one divides by a divisor of 32 bits as div_u64
+ * does; everywhere else they are C's operators.
+ */
+#if defined(__KERNEL__)
+#  include <linux/math64.h>
+static inline uint64_t clarus_udiv64(uint64_t n, uint64_t d) { return div64_u64(n, d); }
+static inline uint64_t clarus_umod64(uint64_t n, uint64_t d)
+{
+    uint64_t r;
+
+    div64_u64_rem(n, d, &r);
+    return r;
+}
+static inline int64_t clarus_sdiv64(int64_t n, int64_t d) { return div64_s64(n, d); }
+/* math64.h has no signed 64-bit remainder: it is what the quotient leaves, as C defines it. */
+static inline int64_t clarus_smod64(int64_t n, int64_t d) { return n - div64_s64(n, d) * d; }
+#else
+static inline uint64_t clarus_udiv64(uint64_t n, uint64_t d) { return n / d; }
+static inline uint64_t clarus_umod64(uint64_t n, uint64_t d) { return n % d; }
+static inline int64_t  clarus_sdiv64(int64_t n, int64_t d)   { return n / d; }
+static inline int64_t  clarus_smod64(int64_t n, int64_t d)   { return n % d; }
+#endif
+
 /* trunc(a * b / c) with the product formed first in 64 bits; c must not be 0. Truncates toward
    zero, so a negative quotient rounds up (integer track-interpolation rule). */
 static inline int32_t clarus_muldiv_trunc(int32_t a, int32_t b, int32_t c)
 {
-    return (int32_t)(((int64_t)a * (int64_t)b) / (int64_t)c);
+    return (int32_t)clarus_sdiv64((int64_t)a * (int64_t)b, c);
 }
 
 /* floor(x * pct / 100) for x >= 0 and pct >= 0: integer percentage speed scaling. */
 static inline int32_t clarus_scale_pct(int32_t x, int32_t pct)
 {
-    return (int32_t)(((int64_t)x * (int64_t)pct) / 100);
+    return (int32_t)clarus_sdiv64((int64_t)x * (int64_t)pct, 100);
 }
 
 /* ASCII-only character tests; the core never calls a locale-dependent function. */

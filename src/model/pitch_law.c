@@ -1348,7 +1348,7 @@ static int time_in_span(const clarus_langdata *L, const clarus_stretch *s, const
         if (clarus_pitch_law_spans(L, s, t, sp) != CLARUS_E_OK || sp[span][0] < 0) {
             rc = CLARUS_E_DATA;
         } else {
-            *ms = sp[span][0] + (clarus_ms)(((int64_t)(sp[span][1] - sp[span][0]) * share) / 100);
+            *ms = sp[span][0] + (clarus_ms)clarus_sdiv64((int64_t)(sp[span][1] - sp[span][0]) * share, 100);
             rc = CLARUS_E_OK;
         }
     }

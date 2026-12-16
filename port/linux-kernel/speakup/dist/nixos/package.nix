@@ -33,6 +33,6 @@ stdenv.mkDerivation {
   meta = {
     description = "Speakup synthesizer speaking with the Clarus engine through ALSA, from the start of boot";
     license = with lib.licenses; [ mit gpl2Only ];
-    platforms = [ "x86_64-linux" "aarch64-linux" ];
+    platforms = lib.platforms.linux;
   };
 }

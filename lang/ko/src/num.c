@@ -99,10 +99,10 @@ int ko_num_sino_word(uint64_t val, ko_syl_vec *out)
     if (val == 0)
         return app(out, "공", 0);
 
-    jo  = (uint32_t)((rem / 1000000000000ULL) % 10000ULL);
-    eok = (uint32_t)((rem / 100000000ULL) % 10000ULL);
-    man = (uint32_t)((rem / 10000ULL) % 10000ULL);
-    low = (uint32_t)(rem % 10000ULL);
+    jo  = (uint32_t)clarus_umod64(clarus_udiv64(rem, 1000000000000ULL), 10000ULL);
+    eok = (uint32_t)clarus_umod64(clarus_udiv64(rem, 100000000ULL), 10000ULL);
+    man = (uint32_t)clarus_umod64(clarus_udiv64(rem, 10000ULL), 10000ULL);
+    low = (uint32_t)clarus_umod64(rem, 10000ULL);
 
     if (jo != 0) {
         rc = sino_chunk_9999(jo, out, need_split);
