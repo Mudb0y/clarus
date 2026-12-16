@@ -244,11 +244,11 @@ pub fn build(b: *Build) void {
         put(b, nvda, "nvda/clarus.nvda-addon", addon);
         if (config.os() == .windows) {
             for (nvda_archs) |arch| {
-                const target = if (std.mem.eql(u8, arch.name, archName(config)))
+                const layout_target = if (std.mem.eql(u8, arch.name, archName(config)))
                     config.target
                 else
                     b.resolveTargetQuery(arch.query);
-                addNvdaLayout(b, nvda, target, arch.name);
+                addNvdaLayout(b, nvda, layout_target, arch.name);
             }
         } else {
             addNvdaLayout(b, nvda, config.target, "");
