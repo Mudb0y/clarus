@@ -312,11 +312,13 @@ static int expect_prefix(mod *m, const char *prefix, int timeout_ms)
     return 1;
 }
 
+enum { MODULE_LOAD_MS = 20000 };
+
 static int open_session(mod *m, const char *conf)
 {
     if (!mod_start(m, conf)) { FAIL("cannot start %s", g_module); return 0; }
     mod_send(m, "INIT\n");
-    if (!expect_prefix(m, "299-", 20000) || !expect_prefix(m, "299 OK LOADED SUCCESSFULLY", 2000))
+    if (!expect_prefix(m, "299-", MODULE_LOAD_MS) || !expect_prefix(m, "299 OK LOADED SUCCESSFULLY", 2000))
         return 0;
     mod_send(m, "AUDIO\naudio_output_method=server\n.\n");
     if (!expect_prefix(m, "207 ", 2000) || !expect_prefix(m, "203 OK AUDIO INITIALIZED", 2000))
@@ -417,15 +419,24 @@ static outcome speak_once(const char *settings, const char *cmd, const char *tex
 
 /* ---- scenarios ----------------------------------------------------------------------------------------- */
 
-static void t_handshake(void)
+static void t_handshake_and_named_voice(void)
 {
     mod m;
+    outcome o;
+    const char *args[] = { "-A", "-v", "7", "Good morning to you." };
     char line[512];
     int voices = 0, ok = 0;
+    int wait_ms = 3000;
+#if defined(CLARUS_SANITIZE_THREAD)
+    /* LIST VOICES opens and checks every remaining language pack before the first
+       reply. Under TSan give that initial load the same budget as INIT. */
+    wait_ms = MODULE_LOAD_MS;
+#endif
     g_name = "handshake";
     if (!open_session(&m, "/nonexistent/clarus.conf")) { mod_end(&m); return; }   /* the file is optional */
     mod_send(&m, "LIST VOICES\n");
-    while (mod_line(&m, line, sizeof line, 3000)) {
+    while (mod_line(&m, line, sizeof line, wait_ms)) {
+        wait_ms = 3000;
         if (strncmp(line, "200-", 4) == 0) {
             int tabs = 0;
             for (char *c = line; *c; c++) tabs += *c == '\t';
@@ -435,6 +446,16 @@ static void t_handshake(void)
         else { FAIL("in the voice list: \"%s\"", line); break; }
     }
     if (!ok || voices < 8) FAIL("the voice list holds %d voices (ok %d)", voices, ok);
+
+    /* Select a voice from the list in the same session. Listing opened the packs
+       but left the first utterance for the sample comparison with clarus. */
+    g_name = "named voice";
+    mod_send(&m, "SET\nsynthesis_voice=en-us-elderly-female-1\n.\n");
+    if (!expect_prefix(&m, "203 ", 2000) || !expect_prefix(&m, "203 ", 2000)) { mod_end(&m); return; }
+    if (!send_message(&m, "SPEAK", "<speak>Good morning to you.</speak>")) { mod_end(&m); return; }
+    o = run_message(&m, 20000);
+    CHECK(o.ended, "no END");
+    same_as_clarus(&m, 4, args, "the voice en-us-elderly-female-1 is preset 7");
     quit_session(&m);
 }
 
@@ -557,23 +578,6 @@ static void t_voice_rate(void)
     o = run_message(&m, 20000);
     CHECK(o.ended, "no END");
     same_as_clarus(&m, 12, args, "female1, rate 50, pitch -20, range 30, volume 60");
-    /* a voice of the list by its name, then the type again: the first utterance of a fresh run each time */
-    quit_session(&m);
-}
-
-static void t_named_voice(void)
-{
-    mod m;
-    outcome o;
-    const char *args[] = { "-A", "-v", "7", "Good morning to you." };
-    g_name = "named voice";
-    if (!open_session(&m, "/nonexistent/clarus.conf")) { mod_end(&m); return; }
-    mod_send(&m, "SET\nsynthesis_voice=en-us-elderly-female-1\n.\n");
-    if (!expect_prefix(&m, "203 ", 2000) || !expect_prefix(&m, "203 ", 2000)) { mod_end(&m); return; }
-    if (!send_message(&m, "SPEAK", "<speak>Good morning to you.</speak>")) { mod_end(&m); return; }
-    o = run_message(&m, 20000);
-    CHECK(o.ended, "no END");
-    same_as_clarus(&m, 4, args, "the voice en-us-elderly-female-1 is preset 7");
     quit_session(&m);
 }
 
@@ -778,12 +782,11 @@ int main(int argc, char **argv)
     g_clarus = argv[2];
     g_work = argv[3];
     signal(SIGPIPE, SIG_IGN);
-    t_handshake();
+    t_handshake_and_named_voice();
     t_marks();
     t_stop();
     t_pause();
     t_voice_rate();
-    t_named_voice();
     t_language();
     t_char_key();
     t_modes();
