@@ -78,6 +78,7 @@ jobs:
     name: Linux ${{ matrix.arch }}
     needs: version
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: x86_64
@@ -135,13 +136,16 @@ jobs:
         run: |
           curl -sSfL "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz" | tar -xJ
           echo "$PWD/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
+      # Keep the full token sweep in t_pt_robust within the runner's ordinary test budget
+      # with optimised, safety-checked code. t_base_sanitize checks TSan catches a real race.
       - name: Under ThreadSanitizer
-        run: zig build test -Dsanitize=thread -Dwerror -Dspeechd=/usr
+        run: zig build test -Dsanitize=thread -Doptimize=ReleaseSafe -Dwerror -Dspeechd=/usr
 
   windows:
     name: Windows ${{ matrix.arch }}
     needs: version
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: x64
@@ -186,6 +190,7 @@ jobs:
           $eci = if ("${{ matrix.arch }}" -eq "x86") { "-Deci=false" } else { "-Deci" }
           zig build test dist -Doptimize=ReleaseSmall -Dwerror $eci "-Dtarget=${{ matrix.target }}"
       - name: Test the packaged NVDA driver
+        if: ${{ !cancelled() }}
         env:
           CLARUS_NO_SKIP: tests/nvda
         run: |
