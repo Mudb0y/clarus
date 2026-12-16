@@ -20,12 +20,21 @@ static void speak_fresh(rec *r, int size, const char *const *pieces, const int *
     }
     CHECK_EQ(eciSynthesize(h), 1);
     if (poll) {
-        for (int i = 0; i < 2000000; i++) {
+        const int64_t deadline = now_ms() + 20000;
+
+        for (;;) {
             int before = r->calls, s = eciSpeaking(h);
 
             CHECK(r->calls - before <= 1);      /* at most one message per eciSpeaking (7.2) */
             if (!s)
                 break;
+            if (now_ms() >= deadline) {
+                CHECK(!"still speaking after 20 s of polling");
+                break;
+            }
+            /* Give the synthesis worker CPU when the caller has nothing to consume. */
+            if (r->calls == before)
+                sleep_ms(1);
         }
     } else {
         CHECK_EQ(eciSynchronize(h), 1);
