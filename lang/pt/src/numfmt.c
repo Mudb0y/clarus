@@ -237,10 +237,16 @@ static int try_money(clarus_front *fe, const clarus_tok *tok, uint32_t a, uint32
     unsigned long long iv, cv = 0;
     int rc;
 
+    /* Avoid scanning the currency table for ordinary words. An amount must end
+       this token in a digit, or start the next token immediately after the symbol. */
+    bool next_amount = tok->len == b && clarus_front_peek(fe, 1, &nx) == 1 && nx.len != 0 && pt_is_digit(d, nx.s[0]);
+
+    if (!pt_is_digit(d, s[b - 1]) && !next_amount)
+        return 0;
     if (!pt_currency_symbol(d, s, a, b, code, &n))
         return 0;
     if (a + n == b) {                                   /* the symbol alone: the amount is the next token's */
-        if (tok->len != b || clarus_front_peek(fe, 1, &nx) != 1 || nx.len == 0 || !pt_is_digit(d, nx.s[0]))
+        if (!next_amount)
             return 0;
         amt = nx.s;
         aa = 0;
