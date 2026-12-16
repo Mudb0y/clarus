@@ -1,23 +1,33 @@
 #!/bin/bash
-# mkinitcpio install hook: speech in the initramfs. Speakup, speakup_clarus and the sound drivers
-# this machine uses (add_module brings their firmware) go into the image; speakup_clarus is loaded
-# by the early hook, or by systemd-modules-load with the systemd hook. Enabled by
-# /etc/mkinitcpio.conf.d/speakup-clarus.conf (HOOKS+=(speakup-clarus)).
-
-sound_modules() {
-	for m in /sys/class/sound/card*/device/driver/module; do
-		[ -e "$m" ] && basename "$(readlink -f "$m")"
-	done
-	[ -r /proc/modules ] && awk '$1 ~ /^(snd|soundwire|soundcore)/ { print $1 }' /proc/modules
-}
+# mkinitcpio install hook: speech in the initramfs. Speakup, speakup_clarus and the sound drivers go
+# into the image; speakup_clarus is loaded by the early hook, or by systemd-modules-load with the
+# systemd hook. Enabled by /etc/mkinitcpio.conf.d/speakup-clarus.conf (HOOKS+=(speakup-clarus)).
 
 build() {
-	local m
+	local dir fw
+
 	add_module speakup
 	add_module speakup_clarus
-	for m in $(sound_modules | sort -u); do
-		add_module "$m"
-	done
+
+	# Every sound driver, as the block hook adds storage drivers: this machine's when the
+	# autodetect hook runs before this one, all of them otherwise (a generic image, such as a live
+	# ISO's). add_module brings the firmware each module declares.
+	add_checked_modules '/sound/'
+
+	# Sound Open Firmware's drivers load their DSP firmware and topologies without declaring them,
+	# so add_module cannot bring them; a probe without them would leave the card unbound for the
+	# whole session. Where SOF drivers are in the image, its firmware goes in too, from wherever each
+	# vendor keeps it (intel/sof*, amd/sof*, ...).
+	if add_checked_modules '/sound/soc/sof/'; then
+		for fw in /usr/lib/firmware/updates /usr/lib/firmware; do
+			for dir in "$fw"/*/sof*; do
+				if [[ -d "$dir" ]]; then
+					add_full_dir "$dir"
+				fi
+			done
+		done
+	fi
+
 	add_runscript
 	add_dir /etc/modules-load.d
 	echo speakup_clarus > "$BUILDROOT/etc/modules-load.d/speakup-clarus.conf"
@@ -25,7 +35,8 @@ build() {
 
 help() {
 	cat <<HELPEOF
-Speaks from the start of the initramfs: Speakup with speakup_clarus, through this machine's sound
-card. The sound drivers in use when the image is made are added, with their firmware.
+Speaks from the start of the initramfs: Speakup with speakup_clarus, through the sound card. Sound
+drivers are added as the block hook adds storage drivers: this machine's after autodetect, every one
+without it, with their firmware (Sound Open Firmware's too, which its drivers do not declare).
 HELPEOF
 }

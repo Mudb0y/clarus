@@ -1,7 +1,6 @@
 #!/bin/sh
-# initramfs-tools hook: speech in the initramfs. Speakup, speakup_clarus and the sound drivers this
-# machine uses (manual_add_modules brings their firmware) go into the image; scripts/init-top loads
-# speakup_clarus first thing.
+# initramfs-tools hook: speech in the initramfs. Speakup, speakup_clarus and the sound drivers (with
+# their firmware) go into the image; scripts/init-top loads speakup_clarus first thing.
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in
@@ -10,14 +9,21 @@ esac
 
 . /usr/share/initramfs-tools/hook-functions
 
-sound_modules() {
-	for m in /sys/class/sound/card*/device/driver/module; do
-		[ -e "$m" ] && basename "$(readlink -f "$m")"
-	done
-	[ -r /proc/modules ] && awk '$1 ~ /^(snd|soundwire|soundcore)/ { print $1 }' /proc/modules
-}
-
 manual_add_modules speakup speakup_clarus
-for m in $(sound_modules | sort -u); do
-	manual_add_modules "$m"
-done
+# Every sound driver; copy_modules_dir brings the firmware each module declares.
+copy_modules_dir kernel/sound
+# Sound Open Firmware's drivers load their DSP firmware and topologies without declaring them; a probe
+# without them would leave the card unbound for the whole session. Where SOF drivers are in the
+# image (every one of the kernel's, above; initramfs-tools copies modules after the hooks, so the
+# kernel's own tree is asked), its firmware goes in too, from wherever each vendor keeps it
+# (intel/sof*, amd/sof*).
+if [ -d "$MODULESDIR/kernel/sound/soc/sof" ]; then
+	for fw in /lib/firmware/updates /lib/firmware; do
+		for dir in "$fw"/*/sof*; do
+			[ -d "$dir" ] || continue
+			find "$dir" -type f | while read -r f; do
+				copy_file firmware "$f"
+			done
+		done
+	done
+fi

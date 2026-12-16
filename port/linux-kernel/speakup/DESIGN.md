@@ -266,13 +266,19 @@ and the sound drivers the machine uses (with their firmware), and loading
 - **dracut** (Fedora, openSUSE, others): the dracut module
   `90speakup-clarus`, loading it from its first cmdline hook.
 - **mkinitcpio** (Arch): the hook `speakup-clarus`, loading it as an early
-  hook, or through `modules-load.d` with the systemd hook.
+  hook, or through `modules-load.d` with the systemd hook. It adds the sound
+  drivers as the `block` hook adds storage drivers (`add_checked_modules`):
+  the machine's after `autodetect`, every HD Audio and USB audio driver
+  without it, as in a live ISO's generic image.
 - **initramfs-tools** (Debian, Ubuntu): a hook and an `init-top` script.
 - **NixOS:** a package and a module (`dist/nixos`), with
   `boot.extraModulePackages` and `boot.initrd.kernelModules`.
 
-SOF and SoundWire laptops need their DSP firmware in the initramfs; the hooks
-add what the drivers in use name.
+Intel SOF and SoundWire cards are left to the real root by the mkinitcpio
+hook: the DSP firmware their drivers load is not declared to the initramfs
+tools, and a probe without it would leave the card unbound for the whole
+session. On those machines speech starts when the real root's udev loads the
+driver; speakup_clarus is waiting for the card by then.
 
 ## 11. Tests
 
