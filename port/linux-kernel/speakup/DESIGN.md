@@ -250,8 +250,17 @@ When the switch is written is the system's choice. The module ships a
 systemd unit that writes it once the system is starting its logins
 (`dist/systemd`): `After=basic.target`,
 `Before=getty-pre.target display-manager.service systemd-user-sessions.service`,
-wanted by `multi-user.target`. A boot that fails into `emergency.target` or
-`rescue.target` never gets there, so its shell keeps speech. The same is
+wanted by `multi-user.target`, and that writes `0` again when it stops: at
+shutdown, and when the system is isolated to `rescue.target` or
+`emergency.target`, so those shells get speech back.
+
+The unit keeps systemd's default dependencies, which make it require
+`sysinit.target`. `sysinit.target` conflicts with `emergency.target`, so a
+boot that fails into emergency mode (a unit's `OnFailure=emergency.target`)
+cancels the unit with it, and the emergency shell keeps speech; a rescue boot
+never pulls in `multi-user.target`. Both were tested: an fstab entry for a
+missing device leaves the card with speakup_clarus in the emergency shell,
+and a normal boot hands it over before the login prompts. The same is
 shipped for OpenRC (`dist/openrc`) and as a plain script for other init
 systems (`dist/sh`).
 
