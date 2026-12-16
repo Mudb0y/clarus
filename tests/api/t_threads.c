@@ -4,6 +4,7 @@
  * racing calls never wedges an engine.
  */
 #include <pthread.h>
+#include <stdatomic.h>
 #include <time.h>
 
 #include "check.h"
@@ -83,7 +84,7 @@ typedef struct {
     clarus_engine  *e;
     recorder        r;
     clarus_status   st;
-    volatile int    started;
+    atomic_int      started;
     double          returned;
 } speaker;
 
@@ -92,7 +93,7 @@ static void note_start(void *ctx, const clarus_event *ev)
     speaker *s = ctx;
 
     if (ev->type == CLARUS_EVENT_AUDIO)
-        s->started = 1;
+        atomic_store(&s->started, 1);
 }
 
 static void *speak_long(void *arg)
@@ -111,7 +112,7 @@ static void cancel_from_elsewhere(void)
     size_t all;
     double asked;
 
-    memset(&s, 0, sizeof s);
+    atomic_init(&s.started, 0);
     s.e = rec_engine("en-US", &s.r);
     CHECK_OK(clarus_engine_speak(s.e, LONG_TEXT, CLARUS_NUL_TERMINATED, 0));
     all = s.r.samples;
@@ -120,7 +121,7 @@ static void cancel_from_elsewhere(void)
     s.r.hook_ctx = &s;
 
     CHECK(pthread_create(&th, NULL, speak_long, &s) == 0);
-    while (!s.started)
+    while (!atomic_load(&s.started))
         sleep_ms(1);
     asked = now();
     clarus_engine_cancel(s.e);
@@ -142,14 +143,14 @@ static void cancel_from_elsewhere(void)
 
 typedef struct {
     clarus_engine *e;
-    volatile int   done;
+    atomic_int     done;
 } storm;
 
 static void *cancel_storm(void *arg)
 {
     storm *st = arg;
 
-    while (!st->done) {
+    while (!atomic_load(&st->done)) {
         clarus_engine_cancel(st->e);
         sleep_ms(3);
     }
@@ -165,7 +166,7 @@ static void races(void)
     int cancelled = 0;
 
     st.e = rec_engine("en-US", &r);
-    st.done = 0;
+    atomic_init(&st.done, 0);
     CHECK_OK(clarus_engine_speak(st.e, "One two three four five.", CLARUS_NUL_TERMINATED, 0));
     all = r.samples;
     rec_clear(&r);
@@ -180,7 +181,7 @@ static void races(void)
             cancelled++;
         rec_clear(&r);
     }
-    st.done = 1;
+    atomic_store(&st.done, 1);
     pthread_join(th, NULL);
     CHECK(cancelled > 0);
     /* every cancel is spent: the engine speaks whole again */

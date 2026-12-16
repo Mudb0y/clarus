@@ -4,10 +4,9 @@
 //! held to clarus.h (tests/nvda/layout.c), and the driver's audio and indexes held to what clarus
 //! writes for the same text (tests/nvda/t_driver.py). Skipped where there is no Python 3.
 //!
-//! Python is python3, else python, else (on Windows) the launcher `py -3`; it has to be Python 3.
-//! layout.c is compiled for the Python's machine by the C compiler CC names, or else by `zig cc`
-//! (zig from the ZIG variable, else from the path), which on Windows is told the Python's
-//! architecture: a 32-bit Python lays the structures out as 32-bit code does.
+//! Python is python3, else python (on Windows, python first, then python3 and py -3). The
+//! build stages the C layout probe for Python's machine. A manually staged test can compile
+//! it with CC, or with zig cc for the interpreter's architecture.
 //!
 //! On Windows, Python loads the build's clarus.dll, so its architecture has to be the library's;
 //! a Python of another one cannot, and the test skips. When CLARUS_NVDA_ADDON names the add-on
@@ -78,14 +77,35 @@ pub fn main(init: std.process.Init) !void {
     std.process.exit(if (failed) 1 else 0);
 }
 
-/// Compiles layout.c for the Python's machine and runs t_driver.py in it, the driver loaded from
-/// `addon` when it is given; whether it passed. What both print is let through.
+/// Runs the driver with the C layout probe for this Python. Keep the fallback for a manually
+/// staged test (and the option to compile the probe with CC).
 fn runDriver(t: *harness.Test, python: Python, addon: ?[]const u8) !bool {
-    const layout = t.tmpPath(t.fmt("layout{s}{s}{s}", .{
+    const name = t.fmt("layout{s}{s}{s}", .{
         if (python.arch.len != 0) "-" else "",
         python.arch,
         harness.exe_suffix,
-    }));
+    });
+    const staged = t.fmt("{s}/tests/nvda/{s}", .{ t.build, name });
+    var layout = staged;
+    if (t.environ.get("CC") != null or !t.exists(staged)) {
+        layout = t.tmpPath(name);
+        if (!try compileLayout(t, python, layout)) return false;
+    }
+
+    var argv: std.ArrayList([]const u8) = .empty;
+    try argv.appendSlice(t.arena, python.argv);
+    try argv.appendSlice(t.arena, &.{ "-B", "tests/nvda/t_driver.py", t.build, layout });
+    if (addon) |dir| try argv.append(t.arena, dir);
+    t.say("t_driver: running the {s}Python driver test ({s})", .{
+        if (python.arch.len != 0) t.fmt("{s} ", .{python.arch}) else "",
+        if (addon != null) "add-on" else "build tree",
+    });
+    const r = try t.run(argv.items, .{});
+    t.echo(r.combined);
+    return r.ok();
+}
+
+fn compileLayout(t: *harness.Test, python: Python, layout: []const u8) !bool {
     var argv: std.ArrayList([]const u8) = .empty;
     if (t.environ.get("CC")) |cc| {
         var it = std.mem.tokenizeAny(u8, cc, " \t");
@@ -96,20 +116,13 @@ fn runDriver(t: *harness.Test, python: Python, addon: ?[]const u8) !bool {
         if (windows) try argv.appendSlice(t.arena, &.{ "-target", zigTarget(python.arch) });
     }
     try argv.appendSlice(t.arena, &.{ "-Iinclude", "tests/nvda/layout.c", "-o", layout });
+    t.say("t_driver: compiling the header layout probe", .{});
     const cc = t.run(argv.items, .{}) catch |err| switch (err) {
         error.FileNotFound => t.skip("zig is not installed", .{}),
         else => |e| return e,
     };
     t.echo(cc.combined);
-    if (!cc.ok()) return false;
-
-    argv.clearRetainingCapacity();
-    try argv.appendSlice(t.arena, python.argv);
-    try argv.appendSlice(t.arena, &.{ "-B", "tests/nvda/t_driver.py", t.build, layout });
-    if (addon) |dir| try argv.append(t.arena, dir);
-    const r = try t.run(argv.items, .{});
-    t.echo(r.combined);
-    return r.ok();
+    return cc.ok();
 }
 
 /// Prefer the interpreter selected by setup-python on Windows.

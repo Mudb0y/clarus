@@ -4,6 +4,8 @@
  * mark-invariance of audio samples, exact mark offsets/ordering, leading and standalone marks,
  * 30 ms callback re-offer on return 0, NULL callback handling, and first-utterance determinism.
  */
+#include <sched.h>
+
 #include "api.h"
 
 /* One utterance on a new instance with a buffer of `size`, delivered by `poll` or by eciSynchronize. */
@@ -20,12 +22,23 @@ static void speak_fresh(rec *r, int size, const char *const *pieces, const int *
     }
     CHECK_EQ(eciSynthesize(h), 1);
     if (poll) {
-        for (int i = 0; i < 2000000; i++) {
+        const int64_t deadline = now_ms() + 20000;
+
+        for (;;) {
             int before = r->calls, s = eciSpeaking(h);
 
             CHECK(r->calls - before <= 1);      /* at most one message per eciSpeaking (7.2) */
             if (!s)
                 break;
+            if (now_ms() >= deadline) {
+                fprintf(stderr, "buffer %d: %d callbacks, %zu samples\n", size, r->calls, r->n);
+                CHECK(!"still speaking after 20 s of polling");
+                break;
+            }
+            /* The worker can fill just four buffers before it needs another poll. A timed
+               sleep on each empty poll can cost a Windows timer tick per four tiny buffers. */
+            if (r->calls == before)
+                sched_yield();
         }
     } else {
         CHECK_EQ(eciSynchronize(h), 1);

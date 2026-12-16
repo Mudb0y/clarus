@@ -233,6 +233,7 @@ pub fn build(b: *Build) void {
     addTest(b, selfhash, "tests/selfhash/t_selfhash.zig", addZigTest(b, "tests/selfhash/t_selfhash.zig"));
     selfhash_step.dependOn(&selfhash.step);
     const all = addTestRun(b, programs, shared, eci_lib, host, checkers, extras, config);
+    addNvdaLayout(b, all, config.target, if (config.os() == .windows) archName(config) else "");
     addTests(b, all, core, shared, eci_lib, programs, checkers, config);
     test_step.dependOn(&all.step);
 
@@ -241,6 +242,17 @@ pub fn build(b: *Build) void {
     if (nvdaAddon(b, nvda_step, host, langs, generated, version, addon_version)) |addon| {
         const nvda = addTestRun(b, programs, shared, eci_lib, host, checkers, extras, config);
         put(b, nvda, "nvda/clarus.nvda-addon", addon);
+        if (config.os() == .windows) {
+            for (nvda_archs) |arch| {
+                const layout_target = if (std.mem.eql(u8, arch.name, archName(config)))
+                    config.target
+                else
+                    b.resolveTargetQuery(arch.query);
+                addNvdaLayout(b, nvda, layout_target, arch.name);
+            }
+        } else {
+            addNvdaLayout(b, nvda, config.target, "");
+        }
         addTest(b, nvda, "tests/nvda/t_driver.zig", addZigTest(b, "tests/nvda/t_driver.zig"));
         nvda_test_step.dependOn(&nvda.step);
     }
@@ -438,10 +450,23 @@ fn addApiSources(b: *Build, module: *Build.Module, config: Config, linkage: std.
     module.addCSourceFiles(.{ .files = cFiles(b, "src/api"), .flags = flags });
 }
 
+/// Zig's -fsanitize-thread links a private TSan runtime into an ELF shared library. Its
+/// initialisation collides with the executable's shadow memory. Instrument the library's C
+/// with Clang and resolve its __tsan_* calls against the executable, just like the core's.
+fn sharedCompileConfig(b: *Build, config: Config) Config {
+    if (config.sanitize != .thread or config.target.result.ofmt != .elf) return config;
+    var shared = config;
+    shared.sanitize = .none;
+    shared.flags = std.mem.concat(b.graph.arena, []const u8, &.{ config.flags, &.{"-fsanitize=thread"} }) catch
+        @panic("OOM");
+    return shared;
+}
+
 /// The shared public interface over the engine core.
 fn addInterface(b: *Build, core: *Build.Step.Compile, config: Config) *Build.Step.Compile {
-    const module = createModule(b, config);
-    addApiSources(b, module, config, .dynamic);
+    const compile_config = sharedCompileConfig(b, config);
+    const module = createModule(b, compile_config);
+    addApiSources(b, module, compile_config, .dynamic);
     module.linkLibrary(core);
     if (config.os() == .windows) {
         module.addWin32ResourceFile(.{ .file = b.path("port/win32/clarus.rc") });
@@ -515,9 +540,10 @@ fn exportNames(b: *Build, path: []const u8) []const []const u8 {
 /// The deprecated ECI compatibility layer (-Deci), over the core: libeci.so.1 exporting the 72
 /// names of src/eci/exports.txt, or eci.dll with its version resource and eci.ini beside it.
 fn addEci(b: *Build, core: *Build.Step.Compile, config: Config) *Build.Step.Compile {
-    const module = createModule(b, config);
+    const compile_config = sharedCompileConfig(b, config);
+    const module = createModule(b, compile_config);
     var flags: std.ArrayList([]const u8) = .empty;
-    flags.appendSlice(b.graph.arena, config.flags) catch @panic("OOM");
+    flags.appendSlice(b.graph.arena, compile_config.flags) catch @panic("OOM");
     flags.append(b.graph.arena, "-DECI_BUILDING_LIBRARY") catch @panic("OOM");
     if (config.os() == .windows and config.target.result.cpu.arch == .x86) {
         // The layer says CLARUS_CALL_CALLBACK; here is what it means on 32 bits.
@@ -968,6 +994,20 @@ fn addTestRun(
     // checks look at), more than a list of inputs could follow: they run every time.
     run.has_side_effects = true;
     return run;
+}
+
+/// Build the C layout probe outside the runner's wall-clock budget. An empty compiler cache,
+/// especially on Windows ARM64, can make building the probe slower than running the driver tests.
+fn addNvdaLayout(b: *Build, run: *Build.Step.Run, target: Build.ResolvedTarget, arch: []const u8) void {
+    const module = b.createModule(.{ .target = target, .optimize = .small, .link_libc = true });
+    module.addIncludePath(b.path("include"));
+    module.addCSourceFile(.{ .file = b.path("tests/nvda/layout.c"), .flags = &.{"-std=c11"} });
+    const probe = b.addExecutable(.{ .name = "nvda-layout", .root_module = module });
+    put(b, run, b.fmt("tests/nvda/layout{s}{s}{s}", .{
+        if (arch.len == 0) "" else "-",
+        arch,
+        target.result.exeFileExt(),
+    }), probe.getEmittedBin());
 }
 
 /// The tests that build a tree of their own with zig, and the seconds each may take (the

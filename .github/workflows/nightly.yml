@@ -78,6 +78,7 @@ jobs:
     name: Linux ${{ matrix.arch }}
     needs: version
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: x86_64
@@ -108,19 +109,43 @@ jobs:
         run: >
           zig build test dist -Doptimize=ReleaseSmall -Dwerror -Deci -Dspeechd=/usr
           -Dtarget=${{ matrix.arch }}-linux-gnu.2.28
-      - name: Under ThreadSanitizer
-        if: matrix.arch == 'x86_64'
-        run: zig build test -Dsanitize=thread -Dwerror -Dspeechd=/usr
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}
           path: zig-out/dist/
           if-no-files-found: error
 
+  linux-tsan:
+    name: Linux x86_64 under ThreadSanitizer
+    needs: version
+    # TSan may need to relaunch with a different process personality when ASLR
+    # overlaps its shadow memory. Docker's default seccomp profile blocks that.
+    # Keep Debian for release packages; run the same sanitizer suite directly
+    # on a disposable runner with Speech Dispatcher's 0.12 module library.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 180
+    steps:
+      - name: Speech Dispatcher's module library
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libspeechd-dev libspeechd-module0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Zig
+        run: |
+          curl -sSfL "https://ziglang.org/download/$ZIG_VERSION/zig-x86_64-linux-$ZIG_VERSION.tar.xz" | tar -xJ
+          echo "$PWD/zig-x86_64-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
+      # Keep the full token sweep in t_pt_robust within the runner's ordinary test budget
+      # with optimised, safety-checked code. t_base_sanitize checks TSan catches a real race.
+      - name: Under ThreadSanitizer
+        run: zig build test -Dsanitize=thread -Doptimize=ReleaseSafe -Dwerror -Dspeechd=/usr
+
   windows:
     name: Windows ${{ matrix.arch }}
     needs: version
     strategy:
+      fail-fast: false
       matrix:
         include:
           - arch: x64
@@ -165,6 +190,7 @@ jobs:
           $eci = if ("${{ matrix.arch }}" -eq "x86") { "-Deci=false" } else { "-Deci" }
           zig build test dist -Doptimize=ReleaseSmall -Dwerror $eci "-Dtarget=${{ matrix.target }}"
       - name: Test the packaged NVDA driver
+        if: ${{ !cancelled() }}
         env:
           CLARUS_NO_SKIP: tests/nvda
         run: |
@@ -183,7 +209,7 @@ jobs:
 
   gather:
     name: Gather the packages
-    needs: [version, linux, windows]
+    needs: [version, linux, linux-tsan, windows]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

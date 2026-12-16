@@ -219,6 +219,7 @@ const programs: []const []const u8 = &.{
     "tests/unit/t_engine_a.c",     "tests/api/t_api.c",        "tests/eci/t_eci.c",
     "cli/clarus.c",                "cli/eci/clarus-events.c",  "port/win32/t_version.c",
     "port/win32/t_eci_version.c",  "port/win32/t_thunk.c",     "port/win32/t_callback_conv.c",
+    "tests/nvda/layout.c",
 };
 
 /// Empty files.
@@ -374,11 +375,12 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     // runner with the build directory laid out.
     d = try build(t, zig, dry, &.{"test"});
     const runner = try unquoted(t, runnerCommand(d.out));
-    if (runner.len == 0) bad(t, "the plain tests: the runner's command was not found", .{});
+    inLine(t, "the layout probe", d.cmd("nvda-layout"), &.{"tests/nvda/layout.c"});
     inLine(t, "the runner's command", runner, &.{
         t.fmt("t_base_a{s}", .{exe}),                 t.fmt("t_engine_a{s}", .{exe}),
         t.fmt("t_api{s}", .{exe}),                    "--put tests/packs/seam-p.pack=",
         t.fmt("--put host/clarus-datac{s}=", .{exe}), t.fmt("--put tools/clarus-stage{s}=", .{exe}),
+        "--put tests/nvda/layout",
     });
     notInLine(t, "the runner's command", runner, &.{ "t_eci", "clarus-events" });
     if (!hasPackRun(d.out, "seam-p.pack", "tests/vectors/seam/packs/p/table.tsv"))
@@ -429,7 +431,7 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
             .args = &.{"-Dsanitize=thread"},
             .has = &.{ "-fsanitize-thread", "-DCLARUS_SANITIZE_THREAD", "-Werror" },
             .lacks = &.{ "-Wframe-larger-than", "-fsanitize-c" },
-            .lib = &.{"-fsanitize-thread"},
+            .lib = &.{"-fsanitize=thread"},
         },
         .{
             .what = "-Dsanitize=undefined",
@@ -447,6 +449,10 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
         inLine(t, config.what, got, config.has);
         notInLine(t, config.what, got, config.lacks);
         inLine(t, t.fmt("the library under {s}", .{config.what}), d.cmd("clarus"), config.lib);
+        if (std.mem.eql(u8, config.what, "-Dsanitize=thread")) {
+            notInLine(t, "the shared library", d.cmd("clarus"), &.{"-fsanitize-thread"});
+            inLine(t, "the program providing the TSan runtime", d.cmd("clarus-cli"), &.{"-fsanitize-thread"});
+        }
         got = d.cmd("clarus-datac");
         inLine(t, t.fmt("the data compiler under {s}", .{config.what}), got, &.{ "-Werror", "-Wall -Wextra -Wpedantic" });
         notInLine(t, t.fmt("the data compiler under {s}", .{config.what}), got, &.{"-fsanitize"});
@@ -491,6 +497,10 @@ fn build(t: *harness.Test, zig: []const u8, dry: []const u8, args: []const []con
     const argv = try std.mem.concat(t.arena, []const u8, &.{ &.{ zig, "build", "--verbose" }, args });
     const r = try t.run(argv, .{ .cwd = dry });
     const d: Dry = .{ .t = t, .dir = dry, .rc = r.status, .out = try normalize(t, r.combined) };
+    if (std.mem.eql(u8, args[0], "test") and d.rc != 0) {
+        bad(t, "zig build {s} ended with status {?d}", .{ try std.mem.join(t.arena, " ", args), d.rc });
+        indentTail(t, d.out, 20);
+    }
     try history.append(t.arena, d.out);
     return d;
 }
