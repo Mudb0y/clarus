@@ -243,7 +243,9 @@ static int clarus_run(pcm *out, int nargs, const char *const *args)
     FILE *f;
     unsigned char *d;
     long size;
-    snprintf(wav, sizeof wav, "%s/clarus.wav", g_work);
+    int n = snprintf(wav, sizeof wav, "%s/clarus-%ld.wav", g_work, (long)getpid());
+    if (n < 0 || (size_t)n >= sizeof wav)
+        return 0;
     argv[na++] = g_clarus;
     argv[na++] = "-o";
     argv[na++] = wav;
@@ -777,11 +779,23 @@ static void t_clarity_config(void)
 
 int main(int argc, char **argv)
 {
+    pid_t keys;
+    int status;
+
     if (argc != 4) { fprintf(stderr, "usage: driver MODULE CLARUS WORKDIR\n"); return 2; }
     g_module = argv[1];
     g_clarus = argv[2];
     g_work = argv[3];
     signal(SIGPIPE, SIG_IGN);
+    /* Each comparison starts a new module and CLI so both speak their first
+       utterance. Under TSan loading the packs each time dominates the test.
+       Run the independent Unicode cases alongside the rest, with their own WAV. */
+    keys = fork();
+    if (keys < 0) { perror("fork"); return 2; }
+    if (keys == 0) {
+        t_unicode_and_keys();
+        return g_fail != 0;
+    }
     t_handshake_and_named_voice();
     t_marks();
     t_stop();
@@ -791,9 +805,12 @@ int main(int argc, char **argv)
     t_char_key();
     t_modes();
     t_config();
-    t_unicode_and_keys();
     t_speedmax_floor();
     t_clarity_config();
+    if (waitpid(keys, &status, 0) != keys || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        g_name = "unicode and keys";
+        FAIL("the Unicode and key checks failed");
+    }
     if (g_fail) { fprintf(stderr, "%d checks failed\n", g_fail); return 1; }
     printf("the Speech Dispatcher module speaks as clarus does, and stops, pauses and reports marks\n");
     return 0;
