@@ -21,6 +21,6 @@
 typedef struct clarus_mutex  { SRWLOCK m; } clarus_mutex;
 typedef struct clarus_cond   { CONDITION_VARIABLE c; } clarus_cond;
 typedef struct clarus_thread { HANDLE h; bool started; } clarus_thread;
-#define CLARUS_MUTEX_INIT { SRWLOCK_INIT }
+#define CLARUS_MUTEX_INIT(name) { SRWLOCK_INIT }
 
 #endif /* CLARUS_THREAD_WIN32_H */

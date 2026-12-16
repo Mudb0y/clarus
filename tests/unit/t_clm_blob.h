@@ -198,12 +198,13 @@ static inline void tb_check(tb *b, int out, const int32_t *in, uint32_t n, bool 
     memcpy(tb_add(b, CLM_T_CHECK, 1), &c, sizeof c);
 }
 
-/* The blob: fresh memory (free it), 8-byte aligned by the allocator. The feature hash is
-   computed here as docs/FORMATS.md gives it, over the features in the order they were added. */
+/* The blob, in format 1 (its 128-byte header and fourteen tables): fresh memory (free it),
+   8-byte aligned by the allocator. The feature hash is computed here as docs/FORMATS.md gives
+   it, over the features in the order they were added. */
 static inline uint8_t *tb_finish(tb *b, size_t *size)
 {
     clm_hdr h;
-    size_t at = sizeof h;
+    size_t at = clm_hdr_size(CLARUS_CLM_FORMAT_V1);
     uint8_t *out;
     const clm_use *use = (const clm_use *)(const void *)b->tab[CLM_T_USE];
 
@@ -219,7 +220,7 @@ static inline uint8_t *tb_finish(tb *b, size_t *size)
         f.domain = use[i].domain;
         h.bound = clarus_clm_feat_hash(h.bound, use[i].set, (int)use[i].pos, &f);
     }
-    for (int t = 0; t < CLM_T_N; t++) {
+    for (int t = 0; t < CLM_T_N_V2; t++) {
         h.tab[t].off = (uint32_t)at;
         h.tab[t].n = b->n[t];
         at += ((size_t)b->n[t] * clm_elem[t] + 3) & ~(size_t)3;
@@ -228,8 +229,8 @@ static inline uint8_t *tb_finish(tb *b, size_t *size)
     out = calloc(1, at);
     if (out == NULL)
         abort();
-    memcpy(out, &h, sizeof h);
-    for (int t = 0; t < CLM_T_N; t++) {
+    memcpy(out, &h, clm_hdr_size(CLARUS_CLM_FORMAT_V1));
+    for (int t = 0; t < CLM_T_N_V2; t++) {
         if (b->n[t] > 0)
             memcpy(out + h.tab[t].off, b->tab[t], (size_t)b->n[t] * clm_elem[t]);
         free(b->tab[t]);

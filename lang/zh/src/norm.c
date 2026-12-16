@@ -6,24 +6,34 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "zh_int.h"
 
-/* Helper to emit a small Hanzi array via zh_emit_han_run (assigning unit byte end to all) */
+/* Helper to emit a small Hanzi array via zh_emit_han_run (assigning unit byte end to all). The
+   characters are made up on the scratch stack (base/scratch.h): 32 of them make a large frame. */
 static int emit_synth_han(const zh_state *st, const uint32_t *cps, size_t n,
                           uint32_t byte_end, zh_word_list *wl, bool *pend_p40)
 {
-    zh_cp tmp[32];
     if (n == 0)
         return 0;
     if (n > 32)
         n = 32;
-    for (size_t i = 0; i < n; i++) {
-        memset(&tmp[i], 0, sizeof tmp[i]);
-        tmp[i].cp = cps[i];
-        tmp[i].byte_off = byte_end;
-        tmp[i].byte_end = byte_end;
+    size_t mark = clarus_scratch_mark();
+    zh_cp *tmp = CLARUS_SCRATCH_NEW(zh_cp, 32);
+    int rc;
+    if (tmp != NULL) {
+        for (size_t i = 0; i < n; i++) {
+            memset(&tmp[i], 0, sizeof tmp[i]);
+            tmp[i].cp = cps[i];
+            tmp[i].byte_off = byte_end;
+            tmp[i].byte_end = byte_end;
+        }
+        rc = zh_emit_han_run(st, tmp, (uint32_t)n, NULL, 0, wl, pend_p40, NULL);
+    } else {
+        rc = CLARUS_E_NOMEM;
     }
-    return zh_emit_han_run(st, tmp, (uint32_t)n, NULL, 0, wl, pend_p40, NULL);
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 static const char *const DIG_PY[10] = {
@@ -242,17 +252,19 @@ static int emit_decimal(zh_word_list *wl, const char *int_d, size_t int_n,
     return 0;
 }
 
+/* The digits from pos, as many as buf holds (cap - 1 and a terminating zero): a longer run stops
+   where buf does, *end_pos there too, and the caller reads the rest as the next number. (The count
+   once went on to the end of the run while buf stopped, and the readers read past buf.) */
 static size_t read_digits(const zh_dec_stream *ds, uint32_t pos, char *buf, size_t cap, uint32_t *end_pos)
 {
     size_t n = 0;
     uint32_t i = pos;
-    while (i < ds->n && ds->v[i].cp != 0 && zh_is_ascii_digit(ds->v[i].cp)) {
-        if (n + 1 < cap)
-            buf[n] = (char)ds->v[i].cp;
+    while (i < ds->n && ds->v[i].cp != 0 && zh_is_ascii_digit(ds->v[i].cp) && n + 1 < cap) {
+        buf[n] = (char)ds->v[i].cp;
         n++;
         i++;
     }
-    buf[n < cap ? n : cap - 1] = '\0';
+    buf[n] = '\0';
     *end_pos = i;
     return n;
 }

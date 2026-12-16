@@ -876,6 +876,11 @@ static int analyse(clarus_front *fe, clarus_stretch *s)
             if ((rc = clarus_front_set_pron(fe, s, w, &fw->pron)) != 0)
                 return rc;
         }
+        /* A word given no syllables (a sign whose name is said by the words beside it, or a
+           character the language does not read) sits where the next word's syllables will begin,
+           as utt.h has it, not at the start of the stretch. */
+        if (s->word[w].nsyl == 0)
+            s->word[w].syl0 = (uint16_t)s->nsyl;
     }
     if (h != NULL && h->sandhi != NULL) {
         rc = h->sandhi(fe, s);

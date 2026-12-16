@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "text/lex.h"
 #include "text/lex_int.h"
 
@@ -456,15 +457,23 @@ static int32_t g2p_qdot(const clarus_lt_view *v, const g2p_layout *lay, unsigned
     return asr64((int64_t)acc * (int64_t)sc, 14);
 }
 
+/* g2p_gru_dir's state, room clarus_g2p_exec takes from the scratch stack (base/scratch.h). */
+typedef struct g2p_gru_tmp {
+    int16_t hprev[CLARUS_LT_V3_H_MAX];
+    int16_t z[CLARUS_LT_V3_H_MAX];
+    int16_t r[CLARUS_LT_V3_H_MAX];
+    int16_t rh[CLARUS_LT_V3_H_MAX];
+} g2p_gru_tmp;
+
 static int g2p_gru_dir(const clarus_lt_view *v, const g2p_layout *lay,
                        const int16_t *x, unsigned T, unsigned din, unsigned H, int dir,
                        unsigned m_wx, unsigned m_wh, unsigned b_idx,
-                       int16_t *h_out, uint32_t *steps, uint32_t budget)
+                       int16_t *h_out, uint32_t *steps, uint32_t budget, g2p_gru_tmp *gt)
 {
-    int16_t        hprev[CLARUS_LT_V3_H_MAX];
-    int16_t        z[CLARUS_LT_V3_H_MAX];
-    int16_t        r[CLARUS_LT_V3_H_MAX];
-    int16_t        rh[CLARUS_LT_V3_H_MAX];
+    int16_t       *hprev = gt->hprev;
+    int16_t       *z     = gt->z;
+    int16_t       *r     = gt->r;
+    int16_t       *rh    = gt->rh;
     const uint8_t *bbase = v->p + v->g2p_off_biases + lay->b_off[b_idx] * 2u;
 
     memset(hprev, 0, (size_t)H * sizeof(int16_t));
@@ -564,11 +573,19 @@ static bool g2p_chunk_has_stress(const uint8_t *rec)
     return false;
 }
 
+/* g2p_viterbi's scores and input vector, room clarus_g2p_exec takes from the scratch stack
+   (base/scratch.h). */
+typedef struct g2p_viterbi_tmp {
+    int64_t dp_prev[CLARUS_LT_V3_LCHUNKS_MAX][2];
+    int64_t dp_cur[CLARUS_LT_V3_LCHUNKS_MAX][2];
+    int16_t vt[2u * CLARUS_LT_V3_H_MAX];
+} g2p_viterbi_tmp;
+
 /* Exact-1-Primary Viterbi decoding over the per-letter candidate chunks. */
 static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
                        const uint8_t *w, unsigned T, const g2p_meta *m,
                        const int16_t *u1, const int16_t *h2f, const int16_t *h2b,
-                       uint8_t *out_cid, uint32_t *steps, uint32_t budget)
+                       uint8_t *out_cid, uint32_t *steps, uint32_t budget, g2p_viterbi_tmp *vtmp)
 {
     const int64_t  NEG_INF  = -((int64_t)1 << 60);
     unsigned       H2       = v->g2p_h2;
@@ -581,9 +598,9 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
     const uint8_t *tw_ptr   = v->p + v->g2p_off_weights + lay->w_off[G2P_M_TRANS];
     const uint8_t *ts_ptr   = v->p + v->g2p_off_scales + lay->s_off[G2P_M_TRANS] * 2u;
     uint16_t       loff[26];
-    int64_t        dp_prev[CLARUS_LT_V3_LCHUNKS_MAX][2];
-    int64_t        dp_cur[CLARUS_LT_V3_LCHUNKS_MAX][2];
-    int16_t        vt[2u * CLARUS_LT_V3_H_MAX];
+    int64_t      (*dp_prev)[2] = vtmp->dp_prev;
+    int64_t      (*dp_cur)[2]  = vtmp->dp_cur;
+    int16_t       *vt          = vtmp->vt;
     int8_t        *btk = NULL;
     int8_t        *bts = NULL;
     size_t         bt_sz = (size_t)T * CLARUS_LT_V3_LCHUNKS_MAX * 2u;
@@ -679,7 +696,7 @@ static int g2p_viterbi(const clarus_lt_view *v, const g2p_layout *lay,
                 }
             }
         }
-        memcpy(dp_prev, dp_cur, sizeof dp_prev);
+        memcpy(dp_prev, dp_cur, sizeof vtmp->dp_prev);
     }
 
     want_s = m->has_vowel ? 1u : 0u;
@@ -720,14 +737,23 @@ done:
 
 /* ---- Main entry point --------------------------------------------------------------------------- */
 
-int clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size_t n,
-                    uint32_t budget, const clarus_lt_sink *sink, clarus_lts_info *info)
+/* clarus_g2p_exec's large temporaries and those of the stages it runs, on the scratch stack
+   (base/scratch.h). */
+struct exec_tmp {
+    size_t          orig[CLARUS_LT_V3_WORD_MAX];
+    g2p_meta        meta;
+    g2p_gru_tmp     gru;
+    g2p_viterbi_tmp vit;
+};
+
+static int exec_with(const clarus_lt_view *v, const uint8_t *letters, size_t n,
+                     uint32_t budget, const clarus_lt_sink *sink, clarus_lts_info *info, struct exec_tmp *tmp)
 {
     g2p_layout lay;
     uint8_t    w[CLARUS_LT_V3_WORD_MAX];
-    size_t     orig[CLARUS_LT_V3_WORD_MAX];
+    size_t    *orig = tmp->orig;
     uint8_t    out_cid[CLARUS_LT_V3_WORD_MAX];
-    g2p_meta   meta;
+    g2p_meta  *mp = &tmp->meta;
     uint32_t   bud, steps = 0, applied = 0, unread = 0;
     unsigned   T = 0, din, h1, h2;
     int16_t   *work = NULL;
@@ -763,7 +789,7 @@ int clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size_t n,
     }
     if (T == 0) goto done;
 
-    g2p_analyze(w, T, &meta);
+    g2p_analyze(w, T, mp);
     din = 3u * v->g2p_d_emb + v->g2p_d_meta;
     h1  = v->g2p_h1;
     h2  = v->g2p_h2;
@@ -780,20 +806,24 @@ int clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size_t n,
     h2f = u1  + (size_t)T * (2u * h1);
     h2b = h2f + (size_t)T * h2;
 
-    g2p_build_inputs(v, &lay, w, T, &meta, x0);
-    if ((rc = g2p_gru_dir(v, &lay, x0, T, din, h1, +1, G2P_M_WX1F, G2P_M_WH1F, G2P_B_1F, h1f, &steps, bud)) != 0)
+    g2p_build_inputs(v, &lay, w, T, mp, x0);
+    if ((rc = g2p_gru_dir(v, &lay, x0, T, din, h1, +1, G2P_M_WX1F, G2P_M_WH1F, G2P_B_1F, h1f, &steps, bud,
+                           &tmp->gru)) != 0)
         goto done;
-    if ((rc = g2p_gru_dir(v, &lay, x0, T, din, h1, -1, G2P_M_WX1B, G2P_M_WH1B, G2P_B_1B, h1b, &steps, bud)) != 0)
+    if ((rc = g2p_gru_dir(v, &lay, x0, T, din, h1, -1, G2P_M_WX1B, G2P_M_WH1B, G2P_B_1B, h1b, &steps, bud,
+                           &tmp->gru)) != 0)
         goto done;
     for (unsigned t = 0; t < T; t++) {
         memcpy(u1 + (size_t)t * (2u * h1),      h1f + (size_t)t * h1, (size_t)h1 * sizeof(int16_t));
         memcpy(u1 + (size_t)t * (2u * h1) + h1, h1b + (size_t)t * h1, (size_t)h1 * sizeof(int16_t));
     }
-    if ((rc = g2p_gru_dir(v, &lay, u1, T, 2u * h1, h2, +1, G2P_M_WX2F, G2P_M_WH2F, G2P_B_2F, h2f, &steps, bud)) != 0)
+    if ((rc = g2p_gru_dir(v, &lay, u1, T, 2u * h1, h2, +1, G2P_M_WX2F, G2P_M_WH2F, G2P_B_2F, h2f, &steps, bud,
+                           &tmp->gru)) != 0)
         goto done;
-    if ((rc = g2p_gru_dir(v, &lay, u1, T, 2u * h1, h2, -1, G2P_M_WX2B, G2P_M_WH2B, G2P_B_2B, h2b, &steps, bud)) != 0)
+    if ((rc = g2p_gru_dir(v, &lay, u1, T, 2u * h1, h2, -1, G2P_M_WX2B, G2P_M_WH2B, G2P_B_2B, h2b, &steps, bud,
+                           &tmp->gru)) != 0)
         goto done;
-    if ((rc = g2p_viterbi(v, &lay, w, T, &meta, u1, h2f, h2b, out_cid, &steps, bud)) != 0)
+    if ((rc = g2p_viterbi(v, &lay, w, T, mp, u1, h2f, h2b, out_cid, &steps, bud, &tmp->vit)) != 0)
         goto done;
 
     {
@@ -818,5 +848,20 @@ done:
         info->applied = applied;
         info->unread  = unread;
     }
+    return rc;
+}
+
+int clarus_g2p_exec(const clarus_lt_view *v, const uint8_t *letters, size_t n,
+                    uint32_t budget, const clarus_lt_sink *sink, clarus_lts_info *info)
+{
+    size_t mark = clarus_scratch_mark();
+    struct exec_tmp *t = CLARUS_SCRATCH_NEW(struct exec_tmp, 1);
+    int rc = CLARUS_E_NOMEM;
+
+    if (t != NULL)
+        rc = exec_with(v, letters, n, budget, sink, info, t);
+    else if (info != NULL)
+        memset(info, 0, sizeof *info);
+    clarus_scratch_release(mark);
     return rc;
 }

@@ -111,6 +111,11 @@ typedef struct clarus_pack {
  */
 int clarus_pack_open(clarus_pack *p, const void *bytes, size_t n);
 
+/* Frees the families of the bundle unpacked so far, which otherwise last as long as the process:
+   for a library that is unloaded while its process goes on (a kernel module). Nothing opened over
+   them may be in use, and nothing may open a pack while this runs. */
+void clarus_pack_release(void);
+
 /* The section with this exact name, or NULL. */
 const clarus_pk_dirent *clarus_pack_find(const clarus_pack *p, const char *name);
 

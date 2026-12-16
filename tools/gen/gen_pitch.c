@@ -5,6 +5,9 @@
  *   clarus_pitch_log16[i]   L(16 i) = round(2048 ln(16 i)), i = 1..263, L(0) = 0: the fixed-point
  *                        logarithm at multiples of 16 up to 4208
  *   clarus_pitch_exp[m]     E(m) = round(16384 e^(-m / 2048)), m = 0..127: the fixed-point exponential
+ *   clarus_pitch_ref[l][b]  the reference pitch of pitch baseline b = 0..100, tenths of a hertz:
+ *                        l = 0, the earlier lineage, round(351.1128 + 48.8990 2^(0.063064 b));
+ *                        l = 1, the later lineage, floor(351.1024 + 48.8976 2^(0.0631 b))
  *
  * round is to nearest, halves away from zero. Before printing, self-checks verify anchor values
  * (E(127)/16384 = 0.940, voice 1 floors 869, 866, 863, 860, 857, 854 for B0 = 869, x = 7) and
@@ -48,9 +51,20 @@ static void list(const long *a, int n)
     }
 }
 
+/* x lies within 1e-6 of an integer, where floor changes. */
+static void clear_of_integer(const char *what, int i, double x)
+{
+    double f = x - floor(x);
+
+    if (f < 1e-6 || f > 1.0 - 1e-6) {
+        fprintf(stderr, "gen_pitch: %s[%d] = %.9f lies on a rounding boundary\n", what, i, x);
+        failures++;
+    }
+}
+
 int main(void)
 {
-    static long lg[264], ex[128];
+    static long lg[264], ex[128], ref[2][101];
 
     lg[0] = 0;
     for (int i = 1; i < 264; i++) {
@@ -64,6 +78,22 @@ int main(void)
         ex[m] = nearest(x);
     }
 
+    for (int b = 0; b <= 100; b++) {
+        double early = 351.1128 + 48.8990 * exp2(0.063064 * b) + 0.5;
+        double later = 351.1024 + 48.8976 * exp2(0.0631 * b);
+
+        clear_of_integer("ref earlier", b, early);
+        /* At b = 0 the later lineage's formula is 400 exactly: exp2(0) is 1 on every host, and
+           the IEEE sum of the two constants is exactly 400.0, so floor gives 400 everywhere. */
+        if (b != 0)
+            clear_of_integer("ref later", b, later);
+        ref[0][b] = (long)floor(early);
+        ref[1][b] = (long)floor(later);
+    }
+
+    /* The reference pitch ends: 400.0 Hz at b = 0 in both lineages. */
+    expect("the earlier lineage's reference at 0", ref[0][0], 400);
+    expect("the later lineage's reference at 0", ref[1][0], 400);
     /* Limit E(127)/16384 = 0.940 across voices. */
     expect("E(127)/16384 in thousandths", nearest(1000.0 * ex[127] / 16384.0), 940);
     expect("E(0)", ex[0], 16384);
@@ -91,6 +121,14 @@ int main(void)
     puts("");
     puts("const int32_t clarus_pitch_exp[128] = {");
     list(ex, 128);
+    puts("};");
+    puts("");
+    puts("const int32_t clarus_pitch_ref[2][101] = {");
+    for (int l = 0; l < 2; l++) {
+        puts("  {");
+        list(ref[l], 101);
+        puts(l == 0 ? "  }," : "  }");
+    }
     puts("};");
     return ferror(stdout) ? EXIT_FAILURE : EXIT_SUCCESS;
 }

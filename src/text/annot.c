@@ -297,6 +297,41 @@ static int lex(const clarus_annot_env *env, const uint8_t *p, const uint8_t *end
                clarus_ctl *out, clarus_arena *a);
 
 static int lex_inner(const clarus_annot_env *env, const uint8_t *p, const uint8_t *end, bool at_word_start,
+                     clarus_ctl *out, clarus_arena *a);
+/* p[0] and p[1] are backquotes. Two together say nothing, unless the second begins an annotation
+   (or is itself the first of two that say nothing), in which case the first is a character and the
+   caller goes on at the second; a pronunciation after a backquote is not read (measured). So each
+   backquote of a run is decided by the one after it, and the last by what follows the run.
+
+   The rule is applied as a walk to the end of the run and back rather than by a call per backquote,
+   so that a run of any length costs no stack: from p, the walk goes on while the next character is
+   a backquote not followed by '['; the backquote it stops at is read on its own, and each one before
+   it, last first, is then nothing (2) if the one after it was not read, and a character (0) if it was. */
+static int backquotes(const clarus_annot_env *env, const uint8_t *p, const uint8_t *end, bool at_word_start,
+                      clarus_ctl *out, clarus_arena *a)
+{
+    const uint8_t *k = p;
+    clarus_ctl probe;
+    int rc;
+
+    while (k + 1 < end && k[1] == '`' && !(k + 2 < end && k[2] == '['))
+        k++;
+    if (k + 1 >= end)
+        rc = 0;                         /* the run ends the text: the last backquote is a character */
+    else if (k[1] == '`')
+        rc = fill(k == p ? out : &probe, CLARUS_C_NOP, 0, 0, 2);   /* before a pronunciation */
+    else
+        rc = lex_inner(env, k, end, k == p && at_word_start, k == p ? out : &probe, a);
+    for (; k > p; k--) {                /* the backquote at k - 1, decided by the one at k */
+        if (rc != 0)
+            rc = rc < 0 ? rc : 0;
+        else
+            rc = fill(k - 1 == p ? out : &probe, CLARUS_C_NOP, 0, 0, 2);
+    }
+    return rc;
+}
+
+static int lex_inner(const clarus_annot_env *env, const uint8_t *p, const uint8_t *end, bool at_word_start,
                      clarus_ctl *out, clarus_arena *a)
 {
     const uint8_t *q = p + 1;           /* after the backquote */
@@ -306,18 +341,8 @@ static int lex_inner(const clarus_annot_env *env, const uint8_t *p, const uint8_
     if (q >= end)
         return 0;
     switch (*q) {
-    case '`': {                         /* two together say nothing; unless an annotation follows */
-        clarus_ctl probe;
-        int rc;
-
-        if (q + 1 < end && q[1] == '[')     /* a pronunciation after a backquote is not read (measured) */
-            return fill(out, CLARUS_C_NOP, 0, 0, 2);
-        rc = lex(env, q, end, false, &probe, a);
-
-        if (rc != 0)
-            return rc < 0 ? rc : 0;     /* the first is a character; the caller goes on at the second */
-        return fill(out, CLARUS_C_NOP, 0, 0, 2);
-    }
+    case '`':                           /* two together say nothing; unless an annotation follows */
+        return backquotes(env, p, end, at_word_start, out, a);
     case '0': case '1': case '2': case '3': case '4': case '5': case '6': case '7': case '8': case '9':
         if (q[0] == '0' && q + 2 < end && q[1] == '0' && is_ws(q[2]))
             return fill(out, CLARUS_C_EMPHASIS, 0, -1, 3);

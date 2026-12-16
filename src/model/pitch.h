@@ -47,6 +47,10 @@
    E(m) = round(16384 e^(-m / 2048)). Read by model/pitch.c only. */
 extern const int32_t clarus_pitch_log16[264];
 extern const int32_t clarus_pitch_exp[128];
+/* The reference pitch of pitch baseline b = 0..100, tenths of a hertz, generated at build time:
+   [0][b] the earlier lineage's round(351.1128 + 48.8990 2^(0.063064 b)), [1][b] the later
+   lineage's floor(351.1024 + 48.8976 2^(0.0631 b)). Read by model/voice.c. */
+extern const int32_t clarus_pitch_ref[2][101];
 
 typedef struct clarus_pitch_frame {
     int32_t R;          /* reference pitch, tenths of a hertz (v_pitch)                           */
@@ -55,12 +59,14 @@ typedef struct clarus_pitch_frame {
     int32_t fmin;       /* lower limit: R / 2                                                     */
     int32_t x;          /* declination step per syllable, 1/2048 neper; 0 when f or S is 0       */
     /* Later-lineage frame fields (later = 1). R, W, B0 above hold truncated integers;
-       computations use the double-precision fields below. */
-    int32_t later;      /* 1: later-lineage floating-point arithmetic                             */
+       computations use the exact four-decimal values below (model/pitch.c). */
+    int32_t later;      /* 1: the later lineage's four-decimal arithmetic                         */
     int32_t f;          /* the fluctuation                                                        */
     int32_t S;          /* the phrase's syllables                                                 */
     int32_t D;          /* the drop the floor makes across the phrase, tenths of a hertz          */
-    double  Rl, Wl, B0l, rho;
+    /* R, W, B0 and the declination rho, each to four decimal places as a count of
+       ten-thousandths: exact, as the lineage rounds them. */
+    int64_t Rq, Wq, B0q, rhoq;
     /* Pause-group pitch frame (group = 1; clarus_pitch_frame_group): x is floor step and xw is
        window step, per syllable of the pause group, in 1/2048 neper. */
     int32_t group;

@@ -120,7 +120,7 @@ struct clarus_engine {
     uint64_t            offset;         /* samples delivered                                        */
     uint32_t            utt_rate;
     int32_t             utt_format;
-    float              *fbuf;           /* conversion to CLARUS_FORMAT_F32                          */
+    uint32_t           *fbuf;           /* conversion to CLARUS_FORMAT_F32: the floats' bits        */
     size_t              fcap;
     clarus_buf          name;           /* a mark's or a phoneme's name as UTF-8                    */
     clarus_buf         *report;         /* the transcription, while clarus_engine_phonemize runs    */

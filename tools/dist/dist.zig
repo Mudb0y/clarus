@@ -24,7 +24,8 @@
 //! 1.0.0.20261212. It orders a nightly after the release it is built on and before the next one,
 //! and it is all numbers and dots, as NVDA wants of an add-on's version. `assets` gathers the
 //! packages of a release build of that commit (zig-out/dist/clarus-{x86,x64,arm64}.zip,
-//! zig-out/dist/clarus-linux-{x86_64,aarch64}.tar.gz, zig-out/nvda/clarus-VERSION.nvda-addon)
+//! zig-out/dist/clarus-linux-{x86_64,aarch64}.tar.gz, zig-out/dist/clarus-kernel-src.tar.gz,
+//! zig-out/nvda/clarus-VERSION.nvda-addon)
 //! under the names the nightly release gives them, in OUT_DIR/assets/ with SHA256SUMS, and writes
 //! the release's text to OUT_DIR/notes.md. The names have no version in them, so a link to one
 //! stays good from one nightly to the next.
@@ -337,6 +338,7 @@ fn nightlyAssets(arena: Allocator, io: Io, environ: *const std.process.Environ.M
         .from = try std.fmt.allocPrint(arena, "zig-out/dist/clarus-linux-{s}.tar.gz", .{arch}),
         .name = try std.fmt.allocPrint(arena, "clarus-nightly-linux-{s}.tar.gz", .{arch}),
     });
+    try list.append(arena, .{ .from = "zig-out/dist/clarus-kernel-src.tar.gz", .name = "clarus-nightly-kernel-src.tar.gz" });
 
     // SHA256SUMS, as `sha256sum -- *` writes it in the directory: in name order.
     std.mem.sort(Asset, list.items, {}, struct {
@@ -366,13 +368,14 @@ fn nightlyAssets(arena: Allocator, io: Io, environ: *const std.process.Environ.M
         version, commit[0..@min(12, commit.len)], server, repo, commit, t.year, t.month, t.day, t.hour, t.minute,
     });
     try w.writeAll(
-        \\A nightly is published only when all of these pass, each on its own system rather than under an emulator: `zig build test` on Linux, Windows and ARM64, every session of tests/corpus speaking as tests/selfhash records it; the NVDA add-on's driver; and both Linux packages (program, Speech Dispatcher module and installer). Nobody has tried it by hand.
+        \\A nightly is published only when all of these pass, each on its own system rather than under an emulator: `zig build test` on Linux, Windows and ARM64, every session of tests/corpus speaking as tests/selfhash records it; the NVDA add-on's driver; both Linux packages (program, Speech Dispatcher module and installer); and the kernel source export, built as a module against Debian's kernel with warnings as errors. Nobody has tried it by hand.
         \\
         \\| File | What it is |
         \\|---|---|
         \\| `clarus-nightly.nvda-addon` | The NVDA add-on, for NVDA 2024.1 and later on 32-bit, 64-bit and ARM64 Windows |
         \\| `clarus-nightly-windows-x64.zip`, `-x86.zip`, `-arm64.zip` | `clarus.dll` with its header and import library, and `clarus.exe` |
         \\| `clarus-nightly-linux-x86_64.tar.gz`, `-aarch64.tar.gz` | `libclarus.so.1` with its header and a pkg-config file, `clarus`, and the Speech Dispatcher module `sd_clarus`, for glibc 2.28 or later; `sudo clarus/install` installs them |
+        \\| `clarus-nightly-kernel-src.tar.gz` | The engine's sources for the Linux kernel's build system, its generated sources included (`zig build kernel-src`): a module's Kbuild includes `Kbuild.clarus`, and `make` builds the self-test module `clarus_selftest.ko`; see `port/linux-kernel/README` |
         \\| `SHA256SUMS` | The files' SHA-256 sums |
         \\
     );

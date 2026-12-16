@@ -4,8 +4,12 @@
  * over the Win32 primitives.
  */
 
-/* pthread_cond_timedwait_relative_np is Apple's own, hidden under _POSIX_C_SOURCE alone. */
+/* pthread_cond_timedwait_relative_np is Apple's own, hidden under _POSIX_C_SOURCE alone, and so
+   is glibc's dl_iterate_phdr (clarus_thread_tls_size). */
 #define _DARWIN_C_SOURCE 1
+#if defined(__ELF__) && !defined(_GNU_SOURCE)
+#  define _GNU_SOURCE 1
+#endif
 
 #include "base/thread.h"
 
@@ -17,6 +21,9 @@
 #include <stdlib.h>
 #include <time.h>
 #include <unistd.h>
+#if defined(__ELF__)
+#  include <link.h>
+#endif
 
 /* A sanitiser enlarges every frame, so a sanitised build gets four times the stack it is asked
    for. build.zig says which build this is (CLARUS_SANITIZE_THREAD for -Dsanitize=thread); the
@@ -103,14 +110,42 @@ static void *clarus_thread_main(void *p)
    may be refused or may not get as far as its function. */
 #define CLARUS_THREAD_STACK_LEAST ((size_t)64 * 1024)
 
-/* The stack to ask the system for: at least the least, scaled for a sanitiser, in whole pages
-   (some systems refuse a size that is not). 0 for a size nobody has. */
+#if defined(__ELF__)
+static int clarus_thread_add_tls(struct dl_phdr_info *info, size_t size, void *bytes)
+{
+    (void)size;
+    for (size_t i = 0; i < info->dlpi_phnum; i++)
+        if (info->dlpi_phdr[i].p_type == PT_TLS)
+            *(size_t *)bytes += info->dlpi_phdr[i].p_memsz + info->dlpi_phdr[i].p_align;
+    return 0;
+}
+#endif
+
+/* The thread-local storage of every object loaded, which the threads library of an ELF system
+   (glibc, musl, Bionic, the BSDs') takes from the stack of each thread it starts: a stack of the
+   size asked for alone may then be refused (EINVAL) or leave the thread little. It is large in a
+   debug build, whose sanitiser runtime keeps a 256 KiB signal stack in thread-local storage. */
+static size_t clarus_thread_tls_size(void)
+{
+    size_t bytes = 0;
+#if defined(__ELF__)
+    dl_iterate_phdr(clarus_thread_add_tls, &bytes);
+#endif
+    return bytes;
+}
+
+/* The stack to ask the system for: at least the least, scaled for a sanitiser, with room for the
+   thread-local storage, in whole pages (some systems refuse a size that is not). 0 for a size
+   nobody has. */
 static size_t clarus_thread_stack_size(size_t stack_bytes)
 {
     size_t size = stack_bytes != 0 ? stack_bytes : CLARUS_THREAD_STACK;
+    size_t tls = clarus_thread_tls_size();
     if (size < CLARUS_THREAD_STACK_LEAST) size = CLARUS_THREAD_STACK_LEAST;
     if (size > SIZE_MAX / (2 * CLARUS_STACK_SCALE)) return 0;
     size *= CLARUS_STACK_SCALE;
+    if (tls > SIZE_MAX / 2 - size) return 0;
+    size += tls;
 #if defined(PTHREAD_STACK_MIN)
     if (size < (size_t)PTHREAD_STACK_MIN) size = (size_t)PTHREAD_STACK_MIN;
 #endif

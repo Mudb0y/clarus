@@ -1,0 +1,31 @@
+#!/bin/bash
+# mkinitcpio install hook: speech in the initramfs. Speakup, speakup_clarus and the sound drivers
+# this machine uses (add_module brings their firmware) go into the image; speakup_clarus is loaded
+# by the early hook, or by systemd-modules-load with the systemd hook. Enabled by
+# /etc/mkinitcpio.conf.d/speakup-clarus.conf (HOOKS+=(speakup-clarus)).
+
+sound_modules() {
+	for m in /sys/class/sound/card*/device/driver/module; do
+		[ -e "$m" ] && basename "$(readlink -f "$m")"
+	done
+	[ -r /proc/modules ] && awk '$1 ~ /^(snd|soundwire|soundcore)/ { print $1 }' /proc/modules
+}
+
+build() {
+	local m
+	add_module speakup
+	add_module speakup_clarus
+	for m in $(sound_modules | sort -u); do
+		add_module "$m"
+	done
+	add_runscript
+	add_dir /etc/modules-load.d
+	echo speakup_clarus > "$BUILDROOT/etc/modules-load.d/speakup-clarus.conf"
+}
+
+help() {
+	cat <<HELPEOF
+Speaks from the start of the initramfs: Speakup with speakup_clarus, through this machine's sound
+card. The sound drivers in use when the image is made are added, with their firmware.
+HELPEOF
+}

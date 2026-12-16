@@ -47,12 +47,26 @@ static bool name_ok(const char *name)
 extern const clarus_pk_bundle clarus_pack_bundle;
 
 enum { CLARUS_PK_CACHE_MAX = 64 };
-static clarus_mutex pk_cache_lock = CLARUS_MUTEX_INIT;
+static clarus_mutex pk_cache_lock = CLARUS_MUTEX_INIT(pk_cache_lock);
 static struct {
     atomic_int     ready;
     const uint8_t *data;
     uint32_t       size;
 } pk_cache[CLARUS_PK_CACHE_MAX];
+
+void clarus_pack_release(void)
+{
+    clarus_mutex_lock(&pk_cache_lock);
+    for (uint32_t i = 0; i < CLARUS_PK_CACHE_MAX; i++) {
+        if (atomic_load_explicit(&pk_cache[i].ready, memory_order_relaxed) == 0)
+            continue;
+        atomic_store_explicit(&pk_cache[i].ready, 0, memory_order_relaxed);
+        free((void *)pk_cache[i].data);
+        pk_cache[i].data = NULL;
+        pk_cache[i].size = 0;
+    }
+    clarus_mutex_unlock(&pk_cache_lock);
+}
 
 static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_size)
 {

@@ -14,6 +14,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "de.h"
 
 typedef struct nb {
@@ -718,9 +719,9 @@ static bool vulgar(uint8_t c, int *nu, int *de)
 /* ---- the reading of a token that begins with a digit, or a sign and a digit ------------------------- */
 
 /* Reads the letters, symbols and what follows a number inside one token. */
-static int say_rest(clarus_front *fe, const uint8_t *s, size_t n)
+static int say_rest(clarus_front *fe, int depth, const uint8_t *s, size_t n)
 {
-    return n == 0 ? 0 : de_read_run(fe, s, n);
+    return n == 0 ? 0 : de_read_run_depth(fe, s, n, false, depth + 1);
 }
 
 /* Consumes trailing "Uhr" after a time expression that already spoke it. */
@@ -736,7 +737,11 @@ static int eat_uhr(clarus_front *fe, const clarus_tok *next)
     return consumed_marks(fe, next) == 0 ? 1 : CLARUS_E_INTERNAL;
 }
 
-int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
+/* One number of a token: what de_try_number does for the token t, except that a number that a sign
+   or a dash joins to the next is said and the next is put in *chain (whose s is otherwise NULL) for
+   the caller to read in turn, so that a token of many joined numbers costs no stack. b and r are
+   the reading's buffers. */
+static int try_one(clarus_front *fe, const clarus_tok *t, int stop, int depth, clarus_tok *chain, nb *b, num *r)
 {
     const clarus_langdata *L = clarus_front_data(fe);
     const clarus_text_state *ts = clarus_front_state(fe);
@@ -744,17 +749,15 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
     size_t n = t->len, p;
     bool ord = (stop & 1) != 0, has_stop = (stop & 2) != 0;
     bool hundreds = ts->number_mode == 1;
-    nb b;
-    num r;
     clarus_tok next;
     int rc, nu, de;
     bool next_cap = false, have_next;
 
     if (n == 0)
         return 0;
-    memset(&b, 0, sizeof b);
-    b.L = L;
-    b.fe = fe;
+    memset(b, 0, sizeof *b);
+    b->L = L;
+    b->fe = fe;
     have_next = next_token(fe, &next);
     if (have_next && next.len > 0)
         next_cap = is_cap_tok(&next);
@@ -766,25 +769,23 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
 
         p = scan_plain(s, n, 1, &m, false);
         if (p == n && m.wn <= 12 && (m.mark == 0 || m.mark == ',' || m.mark == '.'))
-            return say_money(&b, m.whole, m.wn, m.frac, m.fn, s[0], code) == 0 ? 1 : CLARUS_E_INTERNAL;
+            return say_money(b, m.whole, m.wn, m.frac, m.fn, s[0], code) == 0 ? 1 : CLARUS_E_INTERNAL;
         return 0;
     }
     if (n == 1 && vulgar(s[0], &nu, &de))
-        return say_fraction(&b, nu, de) == 0 ? 1 : CLARUS_E_INTERNAL;
+        return say_fraction(b, nu, de) == 0 ? 1 : CLARUS_E_INTERNAL;
     /* a sign in front */
     if (n > 1 && (s[0] == '-' || s[0] == '+') && dg(s[1])) {
         clarus_tok rest = *t;
 
-        rc = s[0] == '-' ? say_key(&b, "minus") : say_gram(&b, "plus");
+        rc = s[0] == '-' ? say_key(b, "minus") : say_gram(b, "plus");
         if (rc != 0)
             return rc;
         rest.s = s + 1;
         rest.len = (uint32_t)(n - 1);
         rest.body = rest.len;
-        rc = de_try_number(fe, &rest, stop);
-        if (rc == 0)
-            rc = say_rest(fe, rest.s, rest.len) == 0 ? 1 : CLARUS_E_INTERNAL;
-        return rc;
+        *chain = rest;                  /* the number after the sign: the caller goes round again */
+        return 0;
     }
     if (!dg(s[0]))
         return 0;
@@ -798,7 +799,7 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
         if (time_ok(s, 0, p, p + 1, q)) {
             size_t e = q;
 
-            rc = say_time(&b, s, 0, p, p + 1);
+            rc = say_time(b, s, 0, p, p + 1);
             if (rc != 0)
                 return rc;
             if (e + 2 < n + 0 && s[e] == ':' && e + 3 == n && dg(s[e + 1]) && dg(s[e + 2]) && false)
@@ -807,17 +808,17 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
                 /* seconds, then Uhr: zwölf Uhr dreißig und fünfzehn Sekunden */
                 int sec = (s[e + 1] - '0') * 10 + (s[e + 2] - '0');
 
-                say_gram(&b, "und");
-                below100(&b, sec, false);
-                flush(&b);
-                say_text(&b, (const uint8_t *)"Sekunden", 8);
+                say_gram(b, "und");
+                below100(b, sec, false);
+                flush(b);
+                say_text(b, (const uint8_t *)"Sekunden", 8);
                 rc = clarus_front_consume(fe, 1);
                 if (rc < 0)
                     return rc;
                 return consumed_marks(fe, &next) == 0 ? 1 : CLARUS_E_INTERNAL;
             }
             if (e < n)
-                return say_rest(fe, s + e, n - e) == 0 ? 1 : CLARUS_E_INTERNAL;
+                return say_rest(fe, depth, s + e, n - e) == 0 ? 1 : CLARUS_E_INTERNAL;
             return eat_uhr(fe, have_next ? &next : NULL);
         }
         {
@@ -831,16 +832,16 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
                 a[an++] = s[k];
             for (size_t k = p + 1; k < q && cn < sizeof c2; k++)
                 c2[cn++] = s[k];
-            if ((rc = say_number(&b, a, an, false, false)) != 0 || (rc = say_gram(&b, "zu")) != 0)
+            if ((rc = say_number(b, a, an, false, false)) != 0 || (rc = say_gram(b, "zu")) != 0)
                 return rc;
-            rc = say_number(&b, c2, cn, next_cap, false);
+            rc = say_number(b, c2, cn, next_cap, false);
             return rc == 0 ? 1 : CLARUS_E_INTERNAL;
         }
     }
     /* a time written with a full stop before Uhr: 12.30 Uhr */
     if (p < n && s[p] == '.' && have_next && tok_is(&next, "uhr") && p + 3 == n && dg(s[p + 1]) && dg(s[p + 2]) &&
         time_ok(s, 0, p, p + 1, p + 3)) {
-        rc = say_time(&b, s, 0, p, p + 1);
+        rc = say_time(b, s, 0, p, p + 1);
         return rc == 0 ? eat_uhr(fe, &next) : CLARUS_E_INTERNAL;
     }
     /* a date: D.M. D.M.YY D.M.YYYY */
@@ -858,15 +859,15 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
                 if (m1 < n && s[m1] == '.' && m1 + 1 < n && dg(s[m1 + 1])) {
                     y1 = digit_run(s, n, m1 + 1);
                     if (y1 - (m1 + 1) == 2 || y1 - (m1 + 1) == 4) {
-                        rc = say_date(&b, day, month, s + m1 + 1, y1 - (m1 + 1));
+                        rc = say_date(b, day, month, s + m1 + 1, y1 - (m1 + 1));
                         if (rc != 0)
                             return rc;
                         if (y1 < n)
-                            return say_rest(fe, s + y1, n - y1) == 0 ? 1 : CLARUS_E_INTERNAL;
+                            return say_rest(fe, depth, s + y1, n - y1) == 0 ? 1 : CLARUS_E_INTERNAL;
                         return 1;
                     }
                 } else if (m1 == n && has_stop) {
-                    rc = say_date(&b, day, month, NULL, 0);
+                    rc = say_date(b, day, month, NULL, 0);
                     return rc == 0 ? 1 : CLARUS_E_INTERNAL;
                 }
             }
@@ -879,10 +880,10 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
         size_t q = digit_run(s, n, p + 1);
 
         if (p == 1 && q == p + 2 && s[0] != '0' && s[p + 1] >= '2' && s[p + 1] <= '9') {
-            rc = say_fraction(&b, s[0] - '0', s[p + 1] - '0');
+            rc = say_fraction(b, s[0] - '0', s[p + 1] - '0');
             if (rc != 0)
                 return rc;
-            return q < n ? (say_rest(fe, s + q, n - q) == 0 ? 1 : CLARUS_E_INTERNAL) : 1;
+            return q < n ? (say_rest(fe, depth, s + q, n - q) == 0 ? 1 : CLARUS_E_INTERNAL) : 1;
         }
         /* the slash is named, the two numbers read as numbers */
         {
@@ -893,39 +894,39 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
                 a[an++] = s[k];
             for (size_t k = p + 1; k < q && cn < sizeof c2; k++)
                 c2[cn++] = s[k];
-            if ((rc = say_number(&b, a, an, false, false)) != 0 || (rc = say_key(&b, "s:schraegstrich")) != 0)
+            if ((rc = say_number(b, a, an, false, false)) != 0 || (rc = say_key(b, "s:schraegstrich")) != 0)
                 return rc;
-            rc = say_number(&b, c2, cn, false, false);
+            rc = say_number(b, c2, cn, false, false);
             if (rc != 0)
                 return rc;
             if (q < n) {
                 if (s[q] == '/' && q + 1 < n && dg(s[q + 1])) {
                     size_t q2 = digit_run(s, n, q + 1);
 
-                    say_key(&b, "s:schraegstrich");
-                    say_number(&b, s + q + 1, q2 - q - 1, false, false);
+                    say_key(b, "s:schraegstrich");
+                    say_number(b, s + q + 1, q2 - q - 1, false, false);
                     q = q2;
                 }
                 if (q < n)
-                    return say_rest(fe, s + q, n - q) == 0 ? 1 : CLARUS_E_INTERNAL;
+                    return say_rest(fe, depth, s + q, n - q) == 0 ? 1 : CLARUS_E_INTERNAL;
             }
             return 1;
         }
     }
     /* the ordinary number: whole, separators, a fraction */
-    p = scan_plain(s, n, 0, &r, has_stop);
+    p = scan_plain(s, n, 0, r, has_stop);
     if (p == 0)
         return 0;
-    if (r.wn > 40)
+    if (r->wn > 40)
         return 0;
     /* space-separated groups of three digits (e.g. 1 234 567) */
-    if (p == n && r.mark == 0 && !r.sep && r.wn >= 1 && r.wn <= 3 && r.whole[0] != '0' && (stop & 6) == 0 && have_next) {
+    if (p == n && r->mark == 0 && !r->sep && r->wn >= 1 && r->wn <= 3 && r->whole[0] != '0' && (stop & 6) == 0 && have_next) {
         clarus_tok g[5];
         int k = 0;
         uint8_t all[48];
-        size_t an = r.wn;
+        size_t an = r->wn;
 
-        memcpy(all, r.whole, an);
+        memcpy(all, r->whole, an);
         while (k < 4 && clarus_front_peek(fe, k + 1, &g[k]) == 1 && g[k].body == 3 && digit_run(g[k].s, 3, 0) == 3) {
             bool marks = g[k].len > g[k].body;
 
@@ -939,7 +940,7 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
             clarus_tok after;
             bool cap = clarus_front_peek(fe, k + 1, &after) == 1 && after.len > 0 && is_cap_tok(&after) && g[k - 1].len == g[k - 1].body;
 
-            if ((rc = say_number(&b, all, an, cap, false)) != 0)
+            if ((rc = say_number(b, all, an, cap, false)) != 0)
                 return rc;
             rc = clarus_front_consume(fe, (unsigned)k);
             if (rc < 0)
@@ -952,47 +953,45 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
         uint8_t g[48];
         size_t gn;
 
-        rc = say_plain(&b, &r, false, false);
+        rc = say_plain(b, r, false, false);
         while (rc == 0 && p < n && s[p] == '.' && p + 1 < n && dg(s[p + 1])) {
             size_t q = digit_run(s, n, p + 1);
 
             gn = 0;
             for (size_t k = p + 1; k < q && gn < sizeof g; k++)
                 g[gn++] = s[k];
-            if ((rc = say_key(&b, "s:punkt")) != 0)
+            if ((rc = say_key(b, "s:punkt")) != 0)
                 break;
-            rc = gn >= 3 ? digits_singly(&b, g, gn, false) : say_number(&b, g, gn, false, false);
+            rc = gn >= 3 ? digits_singly(b, g, gn, false) : say_number(b, g, gn, false, false);
             p = q;
         }
         if (rc == 0 && p < n)
-            rc = say_rest(fe, s + p, n - p);
+            rc = say_rest(fe, depth, s + p, n - p);
         return rc == 0 ? 1 : CLARUS_E_INTERNAL;
     }
     /* a range: 5-10, a dash tight between numbers */
-    if (p + 1 < n && (s[p] == '-' || s[p] == 0x96) && dg(s[p + 1]) && r.mark == 0) {
+    if (p + 1 < n && (s[p] == '-' || s[p] == 0x96) && dg(s[p + 1]) && r->mark == 0) {
         clarus_tok second = *t;
-        bool years = p == 4 && digit_run(s, n, p + 1) - (p + 1) == 4 && r.wn == 4;
+        bool years = p == 4 && digit_run(s, n, p + 1) - (p + 1) == 4 && r->wn == 4;
 
-        rc = say_plain(&b, &r, false, hundreds && years);
+        rc = say_plain(b, r, false, hundreds && years);
         if (rc != 0)
             return rc;
         if (s[p] == '-') {
-            if ((rc = (years ? say_gram(&b, "bis") : say_key(&b, "s:bindestrich"))) != 0)
+            if ((rc = (years ? say_gram(b, "bis") : say_key(b, "s:bindestrich"))) != 0)
                 return rc;
         }
         second.s = s + p + 1;
         second.len = (uint32_t)(n - p - 1);
         second.body = second.len;
-        rc = de_try_number(fe, &second, stop);
-        if (rc == 0)
-            rc = say_rest(fe, second.s, second.len) == 0 ? 1 : CLARUS_E_INTERNAL;
-        return rc;
+        *chain = second;                /* the second number: the caller goes round again */
+        return 0;
     }
     /* what follows: nothing, or a suffix */
     {
         const uint8_t *rest = s + p;
         size_t rn = n - p;
-        bool plain = r.mark == 0;
+        bool plain = r->mark == 0;
         bool money = false;
         int sign = 0;
         char code[4];
@@ -1011,9 +1010,9 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
                 att_cur = true;
             else if (rn == cn && have_next && currency_tok(L, &next, &sign, code))
                 next_cur = true;
-            if ((att_cur || next_cur) && r.wn <= 12 && !(r.wn > 1 && r.whole[0] == '0') &&
-                (r.mark == 0 || r.mark == ',') && (r.fn == 0 || r.fn == 2) && !(dash && r.mark != 0)) {
-                rc = say_money(&b, r.whole, r.wn, dash ? NULL : r.frac, dash ? 0 : r.fn, sign, code);
+            if ((att_cur || next_cur) && r->wn <= 12 && !(r->wn > 1 && r->whole[0] == '0') &&
+                (r->mark == 0 || r->mark == ',') && (r->fn == 0 || r->fn == 2) && !(dash && r->mark != 0)) {
+                rc = say_money(b, r->whole, r->wn, dash ? NULL : r->frac, dash ? 0 : r->fn, sign, code);
                 if (rc != 0)
                     return rc;
                 if (next_cur) {
@@ -1027,31 +1026,31 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
         }
         (void)money;
         /* an ordinal: the stop is the ordinal's */
-        if (rn == 0 && ord && plain && !r.sep) {
+        if (rn == 0 && ord && plain && !r->sep) {
             char end[3] = "e";
             const char *e = de_ordinal_end(fe, have_next ? &next : NULL);
 
             strcpy(end, e);
-            if ((r.wn > 1 && r.whole[0] == '0') || r.wn > 12)
+            if ((r->wn > 1 && r->whole[0] == '0') || r->wn > 12)
                 return 0;
-            return ordinal(&b, r.whole, r.wn, end) == 0 ? 1 : CLARUS_E_INTERNAL;
+            return ordinal(b, r->whole, r->wn, end) == 0 ? 1 : CLARUS_E_INTERNAL;
         }
         /* the decade form: 80er */
-        if (plain && !r.sep && rn >= 2 && rest[0] == 'e' && rest[1] == 'r' && (rn == 2 || (rn == 3 && (rest[2] == 'n' || rest[2] == 's'))) &&
-            r.wn <= 4) {
+        if (plain && !r->sep && rn >= 2 && rest[0] == 'e' && rest[1] == 'r' && (rn == 2 || (rn == 3 && (rest[2] == 'n' || rest[2] == 's'))) &&
+            r->wn <= 4) {
             char suf[4] = { 'e', 'r', 0, 0 };
 
             if (rn == 3)
                 suf[2] = (char)rest[2];
-            return say_suffixed(&b, r.whole, r.wn, suf) == 0 ? 1 : CLARUS_E_INTERNAL;
+            return say_suffixed(b, r->whole, r->wn, suf) == 0 ? 1 : CLARUS_E_INTERNAL;
         }
         /* a number before a compound unit such as m² or km/h */
-        rc = say_plain(&b, &r, next_cap && rn == 0, hundreds);
+        rc = say_plain(b, r, next_cap && rn == 0, hundreds);
         if (rc != 0)
             return rc;
         if (rn > 0)
-            return say_rest(fe, rest, rn) == 0 ? 1 : CLARUS_E_INTERNAL;
-        if (have_next && next.len > 0 && de_unit_token(fe, &next, r.wn == 1 && r.whole[0] == '1' && r.mark == 0) > 0) {
+            return say_rest(fe, depth, rest, rn) == 0 ? 1 : CLARUS_E_INTERNAL;
+        if (have_next && next.len > 0 && de_unit_token(fe, &next, r->wn == 1 && r->whole[0] == '1' && r->mark == 0) > 0) {
             rc = clarus_front_consume(fe, 1);
             if (rc < 0)
                 return rc;
@@ -1059,6 +1058,55 @@ int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
         }
     }
     return 1;
+}
+
+/* How deep the reading of what follows a number (say_rest) may take the number reader into itself:
+   12:30:12:30... goes one level deeper at each colon. Past it, the digits are spelled, as digits
+   the number reader does not take always are. */
+enum { DE_NUM_DEPTH_MAX = 6 };
+
+/* the buffers of one number, on the scratch stack (base/scratch.h) */
+typedef struct try_tmp {
+    nb  b;
+    num r;
+} try_tmp;
+
+int de_try_number_depth(clarus_front *fe, const clarus_tok *t, int stop, int depth)
+{
+    clarus_tok cur = *t;
+    bool chained = false;
+    size_t mark;
+    try_tmp *tmp;
+    int rc;
+
+    if (depth > DE_NUM_DEPTH_MAX)
+        return 0;
+    mark = clarus_scratch_mark();
+    tmp = CLARUS_SCRATCH_NEW(try_tmp, 1);
+    if (tmp == NULL) {
+        clarus_scratch_release(mark);
+        return CLARUS_E_NOMEM;
+    }
+    for (;;) {
+        clarus_tok next;
+
+        next.s = NULL;
+        rc = try_one(fe, &cur, stop, depth, &next, &tmp->b, &tmp->r);
+        if (rc != 0 || next.s == NULL)
+            break;
+        cur = next;
+        chained = true;
+    }
+    /* a joined number the reader did not take: the rest of the token, read on as it stands */
+    if (chained && rc == 0)
+        rc = say_rest(fe, depth, cur.s, cur.len) == 0 ? 1 : CLARUS_E_INTERNAL;
+    clarus_scratch_release(mark);
+    return rc;
+}
+
+int de_try_number(clarus_front *fe, const clarus_tok *t, int stop)
+{
+    return de_try_number_depth(fe, t, stop, 0);
 }
 
 /* A sign that stands alone and that the number reader names: percent, euro, dollar, paragraph. */

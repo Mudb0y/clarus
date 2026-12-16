@@ -749,6 +749,18 @@ int clarus_eng_speak(clarus_core *e, clarus_stretch *s)
         uint32_t upto = k + 3 < s->nword ? k + 3 : s->nword;
         if ((rc = realise_to(e, s, upto, &closed, cache)) != 0)
             goto out;
+        /* Words with no sound of their own (a sign said by the words beside it) give the words
+           ahead nothing to show: while word k's last syllable ends with the last segment there is
+           and words remain, realise on, a word at a time, until a sound follows it, as its timing
+           needs (model/dur.c, clarus_dur_syllable). */
+        while (k < s->nword && s->word[k].nsyl != 0 && s->words_realised < s->nword) {
+            const clarus_syl *last = &s->syl[s->word[k].syl0 + s->word[k].nsyl - 1];
+
+            if ((uint32_t)last->seg0 + last->nseg < s->nseg)
+                break;
+            if ((rc = realise_to(e, s, s->words_realised + 1, &closed, cache)) != 0)
+                goto out;
+        }
 
         /* Word k's run: its pauses, then the segments of the syllables that end in it. The run
            after the last word is everything left. */

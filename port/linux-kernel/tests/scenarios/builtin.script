@@ -1,0 +1,18 @@
+# speakup_clarus built into the kernel (tools/make-kernel-patch.sh, CONFIG_SPEAKUP_SYNTH_CLARUS=y, with
+# Speakup and the sound driver built in): it is speaking before init runs, with nothing loaded. Boot
+# with --modules pointing at an empty directory (an empty modules.dep) and no --ko; the console
+# must show speakup_clarus playing before the first "init:" line, and the card RUNNING.
+cat /sys/accessibility/speakup/synth
+cat /sys/module/speakup_clarus/parameters/handover
+cat /proc/asound/card0/pcm0p/sub0/status
+mark speak
+write /sys/accessibility/speakup/synth_direct Built into the kernel, and speaking before anything was loaded.\n
+sleep 6000
+mark handover
+write /sys/module/speakup_clarus/parameters/handover 1
+sleep 1000
+cat /proc/asound/card0/pcm0p/sub0/status
+write /sys/module/speakup_clarus/parameters/handover 0
+sleep 2000
+cat /proc/asound/card0/pcm0p/sub0/status
+mark done

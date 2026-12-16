@@ -813,7 +813,7 @@ static void t_synth(void *ctx, clarus_synth_op op, const clarus_setup *su, const
         R.synth_samples += delivered;
         return;
     }
-    if (op == CLARUS_OP_CONFIGURE) {
+    if (op == CLARUS_OP_CONFIGURE && su != NULL) {
         if (!R.have_head) {
             R.head = *su;
             R.head.volume = -1;
@@ -821,11 +821,17 @@ static void t_synth(void *ctx, clarus_synth_op op, const clarus_setup *su, const
         }
         R.last_sr = su->SR;
     }
-    if (op == CLARUS_OP_VOLUME && R.have_head && R.head.volume == -1)
+    if (op == CLARUS_OP_VOLUME && su != NULL && R.have_head && R.head.volume == -1)
         R.head.volume = su->volume;
     frames_rec *r = frames_add(op);
-    if (r != NULL)
-        r->u.setup = *su;
+    /* The set-up is the engine's to give only with CONFIGURE and VOLUME (engine/trace.h); a close
+       of an abandoned stretch comes without one. */
+    if (r != NULL) {
+        if (su != NULL)
+            r->u.setup = *su;
+        else
+            memset(&r->u.setup, 0, sizeof r->u.setup);
+    }
 }
 
 static void t_point(void *ctx, const clarus_stretch *s, const clarus_point *p)

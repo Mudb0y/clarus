@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: GPL-2.0-only OR MIT
+#
+# Kbuild.speakup -- speakup_clarus, the Speakup synthesizer, from port/linux-kernel/speakup/ and the
+# engine (Kbuild.clarus). Included by the kernel source tree's Kbuild (Clarus's zig build kernel-src)
+# with CLARUS_DIR and CLARUS_PREFIX set, after Kbuild.clarus.
+#
+# Speakup's headers: the kernel's own, in its source tree, or, where the kernel is a distribution's
+# headers package (which does not carry them), the same release's from kernel.org, which
+# port/linux-kernel/tools/fetch-speakup-headers.sh puts in speakup-headers/<release>/ (the tree's
+# Makefile and DKMS run it). Without them the module is not built, and Kbuild says so.
+
+ifneq ($(wildcard $(srctree)/drivers/accessibility/speakup/spk_priv.h),)
+SPEAKUP_SRC ?= $(srctree)/drivers/accessibility/speakup
+else
+# the upstream release (fetch-speakup-headers.sh's name for it): VERSION.PATCHLEVEL.SUBLEVEL and
+# -rcN, from KERNELVERSION (EXTRAVERSION is not exported to a module's build)
+SPEAKUP_BASE := $(VERSION).$(PATCHLEVEL).$(SUBLEVEL)
+SPEAKUP_EXTRA := $(patsubst $(SPEAKUP_BASE)%,%,$(KERNELVERSION))
+SPEAKUP_RELEASE := $(SPEAKUP_BASE)$(addprefix -,$(filter rc%,$(firstword $(subst -, ,$(SPEAKUP_EXTRA)))))
+SPEAKUP_SRC ?= $(CLARUS_DIR)/speakup-headers/$(SPEAKUP_RELEASE)
+endif
+
+ifeq ($(wildcard $(SPEAKUP_SRC)/spk_priv.h),)
+$(warning speakup_clarus: no Speakup headers for this kernel in $(SPEAKUP_SRC), so speakup_clarus is \
+  not built: run port/linux-kernel/tools/fetch-speakup-headers.sh, or give SPEAKUP_SRC=)
+else
+# m out of the kernel's tree; in it (make-kernel-patch.sh), CONFIG_SPEAKUP_SYNTH_CLARUS's y or m
+SPEAKUP_CLARUS_BUILD ?= m
+SPEAKUP_CLARUS_DIR := $(CLARUS_PREFIX)port/linux-kernel/speakup
+obj-$(SPEAKUP_CLARUS_BUILD) += speakup_clarus.o
+speakup_clarus-y := $(SPEAKUP_CLARUS_DIR)/main.o $(SPEAKUP_CLARUS_DIR)/voice.o \
+	$(SPEAKUP_CLARUS_DIR)/pcm.o $(SPEAKUP_CLARUS_DIR)/panic.o $(SPEAKUP_CLARUS_DIR)/settings.o \
+	$(CLARUS_OBJS)
+CFLAGS_$(SPEAKUP_CLARUS_DIR)/main.o += -I$(SPEAKUP_SRC)
+endif

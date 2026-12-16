@@ -1,0 +1,18 @@
+# speakup_clarus hands the sound card over to userspace (PipeWire, PulseAudio, a screen reader of
+# its own) once the system starts its logins. A boot that fails into emergency.target or
+# rescue.target never gets here, so its shell keeps speech.
+[Unit]
+Description=Hand the sound card over from speakup_clarus to userspace
+Documentation=file:///usr/share/doc/speakup-clarus/DESIGN.md
+ConditionPathExists=/sys/module/speakup_clarus/parameters/handover
+DefaultDependencies=no
+After=basic.target
+Before=getty-pre.target display-manager.service systemd-user-sessions.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'echo 1 > /sys/module/speakup_clarus/parameters/handover'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

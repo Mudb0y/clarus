@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/schema.h"
@@ -133,10 +134,10 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
                                const uint8_t *lt_p, uint32_t len_lt,
                                const uint8_t *eq_p, uint32_t len_eq,
                                const uint8_t *lf_p, uint32_t len_lf,
-                               uint8_t *out, uint32_t out_len)
+                               uint8_t *out, uint32_t out_len, uint8_t *yes_out)
 {
     uint8_t *nlen = NULL;
-    uint32_t *jumps = NULL, *stack = NULL;
+    uint32_t *jumps = NULL, *stack = NULL, *leaves = NULL;
     size_t opos = 0, ipos = 0, lpos = 0, epos = 0, fpos = 0;
     uint32_t seen_int = 0, sp = 0, ji = 0, out_pos = 0;
     int rc = CLARUS_E_OK;
@@ -160,7 +161,10 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
     stack = malloc((size_t)n_nodes * sizeof *stack);
     if (n_int > 0)
         jumps = malloc((size_t)n_int * sizeof *jumps);
-    if (nlen == NULL || stack == NULL || (n_int > 0 && jumps == NULL)) {
+    if (yes_out != NULL)
+        leaves = malloc((size_t)n_nodes * sizeof *leaves);
+    if (nlen == NULL || stack == NULL || (n_int > 0 && jumps == NULL) ||
+        (yes_out != NULL && leaves == NULL)) {
         rc = CLARUS_E_NOMEM;
         goto done;
     }
@@ -244,9 +248,13 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
         goto done;
     }
 
+    /* Back to front: the sizes of the subtrees, and so the jumps; and (format 3) the leaves of
+       each, and so CLM_T_YES, which is whole in the node stream and so is never sent. */
     ji = n_int;
     for (uint32_t k = n_nodes; k-- > 0;) {
         if ((nlen[k] & 0x80u) != 0) {
+            if (leaves != NULL)
+                leaves[sp] = 1;
             stack[sp++] = nlen[k] & 0x7Fu;
         } else {
             uint32_t left_sz, right_sz, j;
@@ -268,6 +276,12 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
             if (tot > out_len) {
                 rc = CLARUS_E_DATA;
                 goto done;
+            }
+            if (leaves != NULL) {   /* the "yes" subtree was on top, as left_sz was */
+                uint32_t yes_leaves = leaves[sp + 1], no_leaves = leaves[sp];
+
+                fl_wr32(yes_out + (size_t)ji * 4u, yes_leaves);
+                leaves[sp] = yes_leaves + no_leaves;
             }
             stack[sp++] = (uint32_t)tot;
         }
@@ -324,40 +338,51 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
         rc = CLARUS_E_DATA;
 
 done:
+    free(leaves);
     free(jumps);
     free(stack);
     free(nlen);
     return rc;
 }
 
+/* A model of format 2 or 3 (clm_int.h). The header comes through as it is; format 3's CLM_T_YES
+   is not in the stream, and is made again from the trees (unfilter_clm2_nodes). */
 static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
-    uint32_t n_nodes, n_int, len_op, len_in, len_lt, len_eq, len_lf, len_bits;
+    uint32_t n_nodes, n_int, len_op, len_in, len_lt, len_eq, len_lf, len_bits, format, hsize;
+    int ntab;
     size_t pos;
     int rc;
 
-    if (enc_len < sizeof(clm_hdr) + 28u || raw_len < sizeof(clm_hdr))
+    if (enc_len < 8u)
         return CLARUS_E_DATA;
-    if (memcmp(src, CLM_MAGIC, 4) != 0 || fl_rd32(src + 4) != CLARUS_CLM_FORMAT ||
-        fl_rd32(src + 8) != raw_len)
+    format = fl_rd32(src + 4);
+    if (memcmp(src, CLM_MAGIC, 4) != 0 || !clm_is_code(format))
+        return CLARUS_E_DATA;
+    hsize = clm_hdr_size(format);
+    ntab = clm_tables(format);
+    if (enc_len < (size_t)hsize + 28u || raw_len < hsize || fl_rd32(src + 8) != raw_len)
         return CLARUS_E_DATA;
 
-    for (int t = 0; t < CLM_T_N; t++) {
+    memset(tn, 0, sizeof tn);
+    memset(toff, 0, sizeof toff);
+    memset(tbytes, 0, sizeof tbytes);
+    for (int t = 0; t < ntab; t++) {
         toff[t] = fl_rd32(src + 16u + (size_t)t * 8u);
         tn[t] = fl_rd32(src + 20u + (size_t)t * 8u);
-        tbytes[t] = (uint64_t)tn[t] * clm_elem_size(CLARUS_CLM_FORMAT, t);
+        tbytes[t] = (uint64_t)tn[t] * clm_elem_size(format, t);
         if ((toff[t] & 3u) != 0 || toff[t] > raw_len || tbytes[t] > raw_len - toff[t])
             return CLARUS_E_DATA;
-        if (tn[t] > 0 && toff[t] < sizeof(clm_hdr))
+        if (tn[t] > 0 && toff[t] < hsize)
             return CLARUS_E_DATA;
     }
 
     memset(dst, 0, raw_len);
-    memcpy(dst, src, sizeof(clm_hdr));
+    memcpy(dst, src, hsize);
 
-    pos = sizeof(clm_hdr);
+    pos = hsize;
     n_nodes = fl_rd32(src + pos);      pos += 4;
     n_int   = fl_rd32(src + pos);      pos += 4;
     len_op  = fl_rd32(src + pos);      pos += 4;
@@ -369,6 +394,8 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
     len_bits = n_nodes == 0 ? 0u : (uint32_t)(((uint64_t)n_nodes + 7u) / 8u);
     if ((uint64_t)len_bits + len_op + len_in + len_lt + len_eq + len_lf > enc_len - pos)
         return CLARUS_E_DATA;
+    if (format == CLARUS_CLM_FORMAT && tn[CLM_T_YES] != n_int)     /* a count for every test */
+        return CLARUS_E_DATA;
     {
         const uint8_t *bits_p = src + pos; pos += len_bits;
         const uint8_t *op_p   = src + pos; pos += len_op;
@@ -379,7 +406,8 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
 
         rc = unfilter_clm2_nodes(bits_p, n_nodes, n_int, op_p, len_op, in_p, len_in,
                                  lt_p, len_lt, eq_p, len_eq, lf_p, len_lf,
-                                 dst + toff[CLM_T_NODE], tn[CLM_T_NODE]);
+                                 dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
+                                 format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL);
         if (rc != CLARUS_E_OK)
             return rc;
     }
@@ -443,8 +471,9 @@ static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_
         }
     }
 
-    for (int t = 0; t < CLM_T_N; t++) {
-        if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL)
+    for (int t = 0; t < ntab; t++) {
+        if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL ||
+            t == CLM_T_YES)
             continue;
         if (tbytes[t] == 0)
             continue;
@@ -480,18 +509,28 @@ static bool grow_buf(uint8_t **buf, size_t *cap, size_t need)
     return true;
 }
 
-static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *pos,
-                                   uint32_t nrow, const clarus_pk_col *cd,
-                                   uint8_t *dst, size_t raw_len)
+/* unfilter_table_semipipe's per-field state, on the scratch stack (base/scratch.h). */
+struct semipipe_tmp {
+    const uint8_t *fp[16], *fend[16];
+    uint8_t       *fprev[16];
+    size_t         fprev_cap[16], fprev_len[16];
+    const uint8_t *cur_p[16];
+    size_t         cur_n[16];
+    uint8_t        numbuf[16][8];
+};
+
+static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
+                         uint32_t nrow, const clarus_pk_col *cd,
+                         uint8_t *dst, size_t raw_len, struct semipipe_tmp *t)
 {
     uint32_t shift = cd->param, bsize;
     uint64_t nblocks;
     uint8_t K, fmode[16];
     uint32_t nent;
     const uint8_t *row_cnt;
-    const uint8_t *fp[16], *fend[16];
-    uint8_t *fprev[16];
-    size_t fprev_cap[16], fprev_len[16];
+    const uint8_t **fp = t->fp, **fend = t->fend;
+    uint8_t **fprev = t->fprev;
+    size_t *fprev_cap = t->fprev_cap, *fprev_len = t->fprev_len;
     uint8_t *rowbuf = NULL;
     size_t rowbuf_cap = 0;
     uint32_t out_pos = 0;
@@ -526,9 +565,9 @@ static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *p
     if (sum_ent != nent)
         return CLARUS_E_DATA;
 
-    memset(fprev, 0, sizeof fprev);
-    memset(fprev_cap, 0, sizeof fprev_cap);
-    memset(fprev_len, 0, sizeof fprev_len);
+    memset(t->fprev, 0, sizeof t->fprev);
+    memset(t->fprev_cap, 0, sizeof t->fprev_cap);
+    memset(t->fprev_len, 0, sizeof t->fprev_len);
 
     for (uint8_t f = 0; f < K; f++) {
         if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) {
@@ -561,9 +600,9 @@ static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *p
     }
 
     {
-        const uint8_t *cur_p[16];
-        size_t cur_n[16];
-        uint8_t numbuf[16][8];
+        const uint8_t **cur_p = t->cur_p;
+        size_t *cur_n = t->cur_n;
+        uint8_t (*numbuf)[8] = t->numbuf;
         uint32_t eidx = 0;
 
         for (uint32_t r = 0; r < nrow; r++) {
@@ -689,6 +728,18 @@ done:
     free(rowbuf);
     for (uint8_t f = 0; f < K; f++)
         free(fprev[f]);
+    return rc;
+}
+
+static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *pos,
+                                   uint32_t nrow, const clarus_pk_col *cd,
+                                   uint8_t *dst, size_t raw_len)
+{
+    size_t mark = clarus_scratch_mark();
+    struct semipipe_tmp *t = CLARUS_SCRATCH_NEW(struct semipipe_tmp, 1);
+    int rc = t != NULL ? semipipe_with(src, enc_len, pos, nrow, cd, dst, raw_len, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
     return rc;
 }
 
@@ -973,13 +1024,18 @@ static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, s
 
 /* ---- LEX_V2 decoder -------------------------------------------------------------------------- */
 
-static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+/* unfilter_lex_v2's word and pronunciation buffers, on the scratch stack (base/scratch.h). */
+struct lex_tmp {
+    uint8_t prev_w[256], cur_w[256], prev_p[1024];
+};
+
+static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len, struct lex_tmp *t)
 {
     uint32_t ver, total, nword, nentry, nblock;
     uint32_t len_wfc, len_tags, len_pfc;
     const uint8_t *wfc_p, *nvar_p, *tags_p, *pfc_p;
     size_t wpos = 0, tpos = 0, ppos = 0, out_pos;
-    uint8_t prev_w[256], cur_w[256], prev_p[1024];
+    uint8_t *prev_w = t->prev_w, *cur_w = t->cur_w, *prev_p = t->prev_p;
     uint32_t prev_wn = 0, prev_pn = 0;
     uint64_t sum_var = 0;
 
@@ -1115,6 +1171,16 @@ static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, siz
     return (wpos == len_wfc && tpos == len_tags && ppos == len_pfc && out_pos == raw_len)
                ? CLARUS_E_OK
                : CLARUS_E_DATA;
+}
+
+static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+{
+    size_t mark = clarus_scratch_mark();
+    struct lex_tmp *t = CLARUS_SCRATCH_NEW(struct lex_tmp, 1);
+    int rc = t != NULL ? lex_v2_with(src, enc_len, dst, raw_len, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- CF01 container decoder ------------------------------------------------------------------ */

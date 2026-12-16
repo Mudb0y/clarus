@@ -357,7 +357,13 @@ check OUTPUT $0=NUMBER ... -> ANSWER
 
 ### 5.9 Compiled `.clm` layout
 
-Declared in `src/pack/clm_int.h`: a 128-byte header (`magic` `"CLMB"`, `format = 1`, `size`, `bound` feature hash, and 14 `(offset, count)` pairs) followed by 4-byte-aligned tables:
+Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, `bound` feature hash, and one `(offset, count)` pair per table) followed by 4-byte-aligned tables. `clarus-datac` writes format 3; `clarus_clm_open` also reads formats 1 and 2:
+
+| Format | Header | Tables | Trees |
+|---|---|---|---|
+| 1 | 128 bytes | 14 (0–13) | `NODE` holds 12-byte `clm_node`s; a leaf's `no` is its number among the tree's leaves |
+| 2 | 128 bytes | 14 (0–13) | `NODE` holds bytecode (`clm_v2_decode_node`): variable-length tests whose jump gives the size of the "yes" subtree, and leaves of 1–5 bytes. `SET` is `clm_set_v2` (loose values follow the bit words in `BITS`); `CHECK` is a byte stream. A leaf's number is found by counting the leaves of every subtree the walk passes over, so it costs the size of the tree |
+| 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
 
 | # | Table | Contents |
 |---|---|---|
@@ -375,6 +381,9 @@ Declared in `src/pack/clm_int.h`: a 128-byte header (`magic` `"CLMB"`, `format =
 | 11 | `INT` | Loose set members, table keys/cells, and check inputs |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
+| 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |
+
+**`YES` (format 3).** Every test has two branches, so a tree of `L` leaves has `L - 1` tests. Numbered `0..L-2` in pre-order, the tests of the "yes" subtree of test `k` are `k+1 .. k+y[k]-1` and its "no" subtree begins at test `k + y[k]`. A walk that keeps the test number `k` and the number `r` of the first leaf below it (0 at the root) goes to `k + 1` on yes and to `k + y[k]`, with `r += y[k]`, on no; at the leaf, `r` is the leaf's number, in time proportional to the depth. The runs of the trees follow each other in the order of their outputs in `OUT`, so the run of a tree output starts at the sum of `c - 1` (`c`, the leaf count) over the tree outputs before it, and `YES` holds exactly the sum over all of them. `clarus_clm_open` checks every count against its tree. The bundle's `CLM2` pre-filter does not store `YES`: the decoder rebuilds it from the node stream, and the encoder keeps the filter only where the round trip gives the same bytes.
 
 **Feature binding hash (`bound` / directory `schema`):** 32-bit FNV-1a chained over `USE` (`set`, low/high `pos`, `kind`, `domain`, and NUL-terminated `name`). `clarus_clm_open` validates every internal table, index, forward tree jump, and feature binding once on open so evaluation is guaranteed total and memory-safe.
 
@@ -406,4 +415,4 @@ Each data kind is implemented in `tools/datac/kind_<name>.c`, defining `const cl
 
 ## 8. Format versions
 
-`#: clarus-data 1` versions text headers; `CLARUS_PACK_FORMAT` (`1`) versions `.pack` headers; `CLARUS_PK_LAYOUT` (`1`) versions core section structs in `src/pack/schema.h`; `CLARUS_CLM_FORMAT` (`1`) versions `.clm` blobs. Packs are always compiled from source text files at build time.
+`#: clarus-data 1` versions text headers; `CLARUS_PACK_FORMAT` (`1`) versions `.pack` headers; `CLARUS_PK_LAYOUT` (`1`) versions core section structs in `src/pack/schema.h`; `CLARUS_CLM_FORMAT` (`3`; formats `1` and `2` are still read) versions `.clm` blobs. Packs are always compiled from source text files at build time.

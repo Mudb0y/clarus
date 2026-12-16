@@ -221,6 +221,12 @@ typedef struct clarus_core_cfg {
  */
 int  clarus_core_probe(uint32_t language);
 
+/* Lets go of the language data every engine has opened, which lasts as long as the process
+   otherwise (the languages' unpacked packs, clarus_pack_release): for a library unloaded while its
+   process goes on, such as a kernel module (port/linux-kernel/clarus_kernel.h). No engine may
+   remain, and none may be made while this runs; one made after opens the data again. */
+void clarus_core_release(void);
+
 /*
  * Makes an engine in the state of a new instance: no input, nothing carried, the language's fresh
  * voice, the reading settings and the output rate of utt/ctl.h's CLARUS_DEF_* (the initial

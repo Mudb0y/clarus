@@ -13,6 +13,7 @@
 #include <string.h>
 
 
+#include "base/scratch.h"
 #include "fr.h"
 #include "lang/langdata.h"
 #include "pack/schema.h"
@@ -1179,23 +1180,31 @@ static int print_sym(clarus_buf *out, int s)
 
 static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, fl_ctx *c, clarus_buf *out);
 
-int fl_word_pron(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx *c, clarus_buf *out)
+/* fl_word_pron's large temporaries, on the scratch stack (base/scratch.h) */
+struct pron_tmp {
+    wctx    x;
+    int     syl[MAXPH], nuc[MAXPH], stress[MAXPH];
+    uint8_t norm[MAXW + 2];
+};
+
+static int word_pron_with(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx *c, clarus_buf *out,
+                          struct pron_tmp *t)
 {
-    wctx x;
+    wctx *x = &t->x;
     bool pausal = false;
     fl_ph pre[8];
     int npre = 0, nsyl;
-    int syl[MAXPH], nuc[MAXPH];
-    uint8_t norm[MAXW + 2];
+    int *syl = t->syl, *nuc = t->nuc;
+    uint8_t *norm = t->norm;
     size_t nn = 0, cut = 0;
     bool function_word, liaison_class, hyph = false, pure_clitic;
 
     for (size_t i = 1; i + 1 < n0; i++)
         if (w0[i] == '-' && w0[i - 1] != '-' && w0[i + 1] != '-' && c != NULL)
             return compound_pron(d, w0, n0, c, out);
-    memset(&x, 0, sizeof x);
-    x.lat = -1;
-    x.c = c;
+    memset(x, 0, sizeof *x);
+    x->lat = -1;
+    x->c = c;
     if (n0 > 1 && w0[n0 - 1] == '-') {
         hyph = true;                                                /* a verb before -il, -on, -y   */
         n0--;
@@ -1224,28 +1233,28 @@ int fl_word_pron(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx 
         }
     }
     (void)cut;
-    memcpy(x.w, norm, nn);
-    x.n = (int)nn;
-    x.mono = vowels_before(&x, x.n) <= 1;
-    x.numeral = x.n > 0 && (fl_numeral_word(d, x.w, (size_t)x.n) ||
-                            (x.n > 2 && x.w[x.n - 1] == 's' && fl_numeral_word(d, x.w, (size_t)x.n - 1)));
+    memcpy(x->w, norm, nn);
+    x->n = (int)nn;
+    x->mono = vowels_before(x, x->n) <= 1;
+    x->numeral = x->n > 0 && (fl_numeral_word(d, x->w, (size_t)x->n) ||
+                            (x->n > 2 && x->w[x->n - 1] == 's' && fl_numeral_word(d, x->w, (size_t)x->n - 1)));
     {
         char cls[16];
-        unsigned fi = x.n > 0 ? fl_func_info(d, x.w, (size_t)x.n, cls) : 0;
+        unsigned fi = x->n > 0 ? fl_func_info(d, x->w, (size_t)x->n, cls) : 0;
 
-        function_word = (fi & FI_WEAK) != 0 || (npre > 0 && x.n == 0);       /* an elided clitic is one */
+        function_word = (fi & FI_WEAK) != 0 || (npre > 0 && x->n == 0);      /* an elided clitic is one */
         pausal = (fi & FI_PAUSAL) != 0;
-        x.vend = (fi & FI_VEND) != 0;
+        x->vend = (fi & FI_VEND) != 0;
         liaison_class = (fi & FI_LIA) != 0;
-        if (fi == 0 && x.n > 3) {
+        if (fi == 0 && x->n > 3) {
             /* the feminine and plural of a prenominal adjective make the liaison as it does */
             static const int cutn[] = { 2, 1 };
 
             for (size_t k = 0; k < 2 && !liaison_class; k++) {
-                int m = x.n - cutn[k];
+                int m = x->n - cutn[k];
 
-                if (m >= 3 && ((k == 0 && x.w[m] == 'e' && x.w[m + 1] == 's') || (k == 1 && (x.w[m] == 's' || x.w[m] == 'e')))) {
-                    unsigned f2 = fl_func_info(d, x.w, (size_t)m, cls);
+                if (m >= 3 && ((k == 0 && x->w[m] == 'e' && x->w[m + 1] == 's') || (k == 1 && (x->w[m] == 's' || x->w[m] == 'e')))) {
+                    unsigned f2 = fl_func_info(d, x->w, (size_t)m, cls);
 
                     liaison_class = (f2 & FI_LIA) != 0 && strcmp(cls, "adj-pre") == 0;
                 }
@@ -1253,59 +1262,59 @@ int fl_word_pron(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx 
         }
     }
     /* a verb in -ent: after a plural subject pronoun, a negation or a relative, or in -aient */
-    if (c != NULL && x.n >= 3 && x.w[x.n - 3] == 'e' && x.w[x.n - 2] == 'n' && x.w[x.n - 1] == 't') {
-        if (x.n >= 5 && x.w[x.n - 5] == 'a' && x.w[x.n - 4] == 'i')
-            x.verb_ent = true;
-        else if (x.n >= 6 && x.w[x.n - 4] == x.w[x.n - 5] && x.w[x.n - 4] != 'm' && iscons(x.w[x.n - 4]))
-            x.verb_ent = true;                                      /* prennent, mettent             */
+    if (c != NULL && x->n >= 3 && x->w[x->n - 3] == 'e' && x->w[x->n - 2] == 'n' && x->w[x->n - 1] == 't') {
+        if (x->n >= 5 && x->w[x->n - 5] == 'a' && x->w[x->n - 4] == 'i')
+            x->verb_ent = true;
+        else if (x->n >= 6 && x->w[x->n - 4] == x->w[x->n - 5] && x->w[x->n - 4] != 'm' && iscons(x->w[x->n - 4]))
+            x->verb_ent = true;                                     /* prennent, mettent             */
         else if (c->prev != NULL) {
             static const char *const subj[] = { "ils", "elles", "qui", "ne", "n", "les", "se", "s", "y" };
 
             for (size_t k = 0; k < sizeof subj / sizeof subj[0]; k++)
                 if (strlen(subj[k]) == c->nprev && memcmp(subj[k], c->prev, c->nprev) == 0)
-                    x.verb_ent = true;
+                    x->verb_ent = true;
         }
-        if (x.verb_ent && x.n < 5)
-            x.verb_ent = false;                                     /* "ent" alone is not a verb    */
+        if (x->verb_ent && x->n < 5)
+            x->verb_ent = false;                                    /* "ent" alone is not a verb    */
     }
-    x.ca = c != NULL && c->dialect == FL_CA;
-    x.weak = function_word;
-    scan(&x);
-    mute_e(&x);
-    if (x.ca && FL_CONV(FL_C_CA))
-        ca_affricates(&x);                                         /* C-CA */
-    if (x.lat < 0 && liaison_class && x.n >= 2 && x.w[x.n - 1] == 'n' && x.np > 0 &&
-        (x.ph[x.np - 1].s == V_an || x.ph[x.np - 1].s == V_En || x.ph[x.np - 1].s == V_on || x.ph[x.np - 1].s == V_oen))
-        x.lat = P_n;                                                /* un, on, en, bon: the n of the nasal */
+    x->ca = c != NULL && c->dialect == FL_CA;
+    x->weak = function_word;
+    scan(x);
+    mute_e(x);
+    if (x->ca && FL_CONV(FL_C_CA))
+        ca_affricates(x);                                          /* C-CA */
+    if (x->lat < 0 && liaison_class && x->n >= 2 && x->w[x->n - 1] == 'n' && x->np > 0 &&
+        (x->ph[x->np - 1].s == V_an || x->ph[x->np - 1].s == V_En || x->ph[x->np - 1].s == V_on || x->ph[x->np - 1].s == V_oen))
+        x->lat = P_n;                                               /* un, on, en, bon: the n of the nasal */
     /* a numeral of the attribute pausal (table/func): its last consonant is said before a pause and a
        vowel and is silent before a consonant (Grevisse and Goosse 2016, the pronunciation of the cardinal
        numerals); a ten in a compound keeps its t before a consonant (C-NUMJOIN) */
-    if ((pausal || (c != NULL && c->force_lat)) && x.np > 0) {
+    if ((pausal || (c != NULL && c->force_lat)) && x->np > 0) {
         bool follow = c != NULL && !c->brk_after && c->next != NULL && c->nnext > 0;
         bool vowel_after = follow && (fl_vowel_letter(c->next[0]) || c->next[0] == 'h' || c->next[0] == 0x9C || c->next[0] == 0xE6);
 
-        if (pausal && x.lat >= 0 && !vowel_after && !follow) {
-            put(&x, x.lat == P_z ? P_s : x.lat, 0);                 /* said at a pause                 */
-            x.lat = -1;
-        } else if (pausal && follow && !vowel_after && x.lat < 0 && !is_vowel_sym(x.ph[x.np - 1].s)) {
-            x.np--;                                                 /* a sounded last consonant: silent before a consonant */
-        } else if (c != NULL && c->force_lat && follow && !vowel_after && x.lat == P_t) {
-            put(&x, P_t, 0);                                        /* vingt-deux, vingt-cinq          */
-            x.lat = -1;
+        if (pausal && x->lat >= 0 && !vowel_after && !follow) {
+            put(x, x->lat == P_z ? P_s : x->lat, 0);                /* said at a pause                 */
+            x->lat = -1;
+        } else if (pausal && follow && !vowel_after && x->lat < 0 && !is_vowel_sym(x->ph[x->np - 1].s)) {
+            x->np--;                                                /* a sounded last consonant: silent before a consonant */
+        } else if (c != NULL && c->force_lat && follow && !vowel_after && x->lat == P_t) {
+            put(x, P_t, 0);                                         /* vingt-deux, vingt-cinq          */
+            x->lat = -1;
         }
     }
     /* the clitic's sounds go in front */
-    if (npre > 0 && npre + x.np < MAXPH) {
-        memmove(&x.ph[npre], &x.ph[0], (size_t)x.np * sizeof x.ph[0]);
-        memcpy(&x.ph[0], pre, (size_t)npre * sizeof pre[0]);
-        x.np += npre;
+    if (npre > 0 && npre + x->np < MAXPH) {
+        memmove(&x->ph[npre], &x->ph[0], (size_t)x->np * sizeof x->ph[0]);
+        memcpy(&x->ph[0], pre, (size_t)npre * sizeof pre[0]);
+        x->np += npre;
     }
-    if (x.np == 0)
+    if (x->np == 0)
         return CLARUS_E_DATA;
     /* a pure-consonant elided clitic attaches its consonants to the following word's first syllable */
-    pure_clitic = npre > 0 && x.n == 0;
-    for (int k = 0; k < x.np && pure_clitic; k++)
-        if (is_vowel_sym(x.ph[k].s))
+    pure_clitic = npre > 0 && x->n == 0;
+    for (int k = 0; k < x->np && pure_clitic; k++)
+        if (is_vowel_sym(x->ph[k].s))
             pure_clitic = false;
     /* what the word hands to the next: the consonants of a dropped final schwa syllable, and the
        liaison consonant, both carried into the next word's first syllable */
@@ -1318,33 +1327,33 @@ int fl_word_pron(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx 
         bool vowel_next = fl_vowel_letter((uint8_t)nx) || nx == 'h' || nx == 0x9C || nx == 0xE6;
         bool lia_ok = true;
 
-        if (x.n == 2 && x.w[0] == 'e' && x.w[1] == 't')
+        if (x->n == 2 && x->w[0] == 'e' && x->w[1] == 't')
             lia_ok = false;                                         /* `et` never triggers liaison */
-        if (!c->in_compound && fl_func_info(d, x.w, (size_t)x.n, NULL) != 0 && c->nnext > 0) {
+        if (!c->in_compound && fl_func_info(d, x->w, (size_t)x->n, NULL) != 0 && c->nnext > 0) {
             size_t e = 0;
 
             while (e < c->nnext && c->next[e] != '-')
                 e++;
-            if (fl_numeral_word(d, c->next, e) && fl_func_info(d, x.w, (size_t)x.n, NULL) != 0) {
+            if (fl_numeral_word(d, c->next, e) && fl_func_info(d, x->w, (size_t)x->n, NULL) != 0) {
                 char cl[16];
 
-                fl_func_info(d, x.w, (size_t)x.n, cl);
+                fl_func_info(d, x->w, (size_t)x->n, cl);
                 if (strcmp(cl, "num") == 0)
                     lia_ok = false;                                 /* a numeral before a numeral: cent un   */
             }
         }
         if (vowel_next) {
-            if (x.np >= 2 && x.ph[x.np - 1].s == V_x && is_vowel_sym(x.ph[x.np - 1].s) && FL_CONV(FL_C_CARRY)) {
+            if (x->np >= 2 && x->ph[x->np - 1].s == V_x && is_vowel_sym(x->ph[x->np - 1].s) && FL_CONV(FL_C_CARRY)) {
                 int run = 0, on;                                    /* a dropped final schwa: C-CARRY */
 
-                for (int k = x.np - 2; k >= 0 && !is_vowel_sym(x.ph[k].s); k--)
+                for (int k = x->np - 2; k >= 0 && !is_vowel_sym(x->ph[k].s); k--)
                     run++;
-                on = run >= 3 && onset3(x.ph[x.np - 4].s, x.ph[x.np - 3].s, x.ph[x.np - 2].s) ? 3
-                   : run >= 2 && onset2(x.ph[x.np - 3].s, x.ph[x.np - 2].s) ? 2 : run >= 1 ? 1 : 0;
-                if (run - on >= 0 && x.np - 1 - run > 0) {
+                on = run >= 3 && onset3(x->ph[x->np - 4].s, x->ph[x->np - 3].s, x->ph[x->np - 2].s) ? 3
+                   : run >= 2 && onset2(x->ph[x->np - 3].s, x->ph[x->np - 2].s) ? 2 : run >= 1 ? 1 : 0;
+                if (run - on >= 0 && x->np - 1 - run > 0) {
                     for (int k = 0; k < on && c->ncarry_out < FL_CARRY_MAX; k++)
-                        c->carry_out[c->ncarry_out++] = x.ph[x.np - 1 - on + k].s;
-                    x.np -= on + 1;
+                        c->carry_out[c->ncarry_out++] = x->ph[x->np - 1 - on + k].s;
+                    x->np -= on + 1;
                 }
             }
             /* the consonants that close the last syllable go with the vowel that begins the next word
@@ -1352,76 +1361,76 @@ int fl_word_pron(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx 
             if (FL_CONV(FL_C_CARRY) || pure_clitic) {
                 int run = 0;
 
-                for (int k = x.np - 1; k >= 0 && !is_vowel_sym(x.ph[k].s); k--)
+                for (int k = x->np - 1; k >= 0 && !is_vowel_sym(x->ph[k].s); k--)
                     run++;
-                bool use_lat = x.lat >= 0 && lia_ok && (liaison_class || hyph);
+                bool use_lat = x->lat >= 0 && lia_ok && (liaison_class || hyph);
 
-                if (run > 0 && run <= 3 && (run < x.np || pure_clitic) && c->ncarry_out == 0 && !use_lat) {
-                    x.coda_carried = run;
-                    x.coda_first = x.ph[x.np - run].s;
+                if (run > 0 && run <= 3 && (run < x->np || pure_clitic) && c->ncarry_out == 0 && !use_lat) {
+                    x->coda_carried = run;
+                    x->coda_first = x->ph[x->np - run].s;
                     for (int k = 0; k < run && c->ncarry_out < FL_CARRY_MAX; k++)
-                        c->carry_out[c->ncarry_out++] = x.ph[x.np - run + k].s;
-                    x.np -= run;
+                        c->carry_out[c->ncarry_out++] = x->ph[x->np - run + k].s;
+                    x->np -= run;
                 }
             }
-            if (x.lat >= 0 && lia_ok && (liaison_class || hyph) && c->ncarry_out < FL_CARRY_MAX) {
-                c->carry_out[c->ncarry_out++] = x.lat;
+            if (x->lat >= 0 && lia_ok && (liaison_class || hyph) && c->ncarry_out < FL_CARRY_MAX) {
+                c->carry_out[c->ncarry_out++] = x->lat;
                 c->carry_out_latent = true;
             }
         }
     }
-    if (c != NULL && c->ncarry_in > 0 && x.np + c->ncarry_in < MAXPH) {
-        memmove(&x.ph[c->ncarry_in], &x.ph[0], (size_t)x.np * sizeof x.ph[0]);
+    if (c != NULL && c->ncarry_in > 0 && x->np + c->ncarry_in < MAXPH) {
+        memmove(&x->ph[c->ncarry_in], &x->ph[0], (size_t)x->np * sizeof x->ph[0]);
         for (int k = 0; k < c->ncarry_in; k++) {
-            x.ph[k].s = (uint8_t)c->carry_in[k];
-            x.ph[k].f = 0;
+            x->ph[k].s = (uint8_t)c->carry_in[k];
+            x->ph[k].f = 0;
         }
-        x.np += c->ncarry_in;
+        x->np += c->ncarry_in;
     }
-    if (x.np == 0 && pure_clitic)
+    if (x->np == 0 && pure_clitic)
         return 0;                                                   /* nothing is left to say for it */
-    nsyl = syllabify(&x, syl, nuc, MAXPH);
+    nsyl = syllabify(x, syl, nuc, MAXPH);
     if (nsyl == 0)
         return CLARUS_E_DATA;
-    if (!x.ca || !FL_CONV(FL_C_CA))
-        harmony(&x, syl, nsyl);                                     /* Canada makes none: C-CA */
+    if (!x->ca || !FL_CONV(FL_C_CA))
+        harmony(x, syl, nsyl);                                      /* Canada makes none: C-CA */
 
     /* stress: the last syllable that is not the reduced-vowel syllable of a final cluster; a
        monosyllable of a closed class is unstressed; the first syllable of three or more is 2 */
     {
         int last = nsyl - 1, nsylc = nsyl;
-        int stress[MAXPH];
+        int *stress = t->stress;
 
-        if (x.ph[nuc[last]].s == V_x && nsyl >= 2 && nuc[last] == x.np - 1) {
+        if (x->ph[nuc[last]].s == V_x && nsyl >= 2 && nuc[last] == x->np - 1) {
             last--;
             nsylc--;
         }
         for (int s = 0; s < nsyl; s++)
             stress[s] = 0;
         /* in Canada the stress digit of a monosyllable follows its level once the plan has one (C-STRESS) */
-        if (!(nsyl == 1 && (c != NULL && c->have_level && x.ca && FL_CONV(FL_C_STRESS) ? c->level == -1 : function_word)))
+        if (!(nsyl == 1 && (c != NULL && c->have_level && x->ca && FL_CONV(FL_C_STRESS) ? c->level == -1 : function_word)))
             stress[last] = 1;
         if (nsylc >= 3 && last > 0)
             stress[0] = 2;
 
-        if (x.ca)
-            ca_vowels(&x, syl, stress, nsyl, c != NULL && c->have_level && c->level == -1);
+        if (x->ca)
+            ca_vowels(x, syl, stress, nsyl, c != NULL && c->have_level && c->level == -1);
 
         /* print */
         {
             int cur = -1;
 
-            for (int k = 0; k < x.np; k++) {
+            for (int k = 0; k < x->np; k++) {
                 if (syl[k] != cur) {
                     if (clarus_buf_putc(out, '.') != 0)
                         return CLARUS_E_NOMEM;
                     cur = syl[k];
                 }
-                if (is_vowel_sym(x.ph[k].s)) {
+                if (is_vowel_sym(x->ph[k].s)) {
                     if (clarus_buf_putc(out, (char)('0' + stress[syl[k]])) != 0)
                         return CLARUS_E_NOMEM;
                 }
-                if (print_sym(out, x.ca && x.ph[k].s == V_oe && (x.ph[k].f & PF_HOLD) ? V_AE : x.ph[k].s) != 0)
+                if (print_sym(out, x->ca && x->ph[k].s == V_oe && (x->ph[k].f & PF_HOLD) ? V_AE : x->ph[k].s) != 0)
                     return CLARUS_E_NOMEM;
             }
         }
@@ -1429,16 +1438,33 @@ int fl_word_pron(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx 
     return 0;
 }
 
+int fl_word_pron(const clarus_langdata *d, const uint8_t *w0, size_t n0, fl_ctx *c, clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    struct pron_tmp *t = CLARUS_SCRATCH_NEW(struct pron_tmp, 1);
+    int rc = t != NULL ? word_pron_with(d, w0, n0, c, out, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
+}
+
 /* Hyphenated compound numerals (`vingt-deux`, `quatre-vingt-dix-neuf`): spoken as one prosodic group
    with internal linking rules (ten keeps final /t/ before consonant, schwa before d/tr, liaison before h),
    full schwa on non-final parts, primary stress on final syllable, secondary on initial if >= 3 syl. */
-static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, fl_ctx *c, clarus_buf *out)
+/* compound_pron's large temporaries, on the scratch stack (base/scratch.h) */
+struct compound_tmp {
+    char acc[512];
+    char seg[160];
+};
+
+static int compound_with(const clarus_langdata *d, const uint8_t *w, size_t n, fl_ctx *c, clarus_buf *out,
+                         struct compound_tmp *tm)
 {
     enum { MAXC = 8 };
     const uint8_t *cs[MAXC];
     size_t cl[MAXC];
     int nc = 0;
-    char acc[512];
+    char *acc = tm->acc;
     size_t na = 0;
     int ci[FL_CARRY_MAX], nci = 0;
     bool lat = false;
@@ -1459,7 +1485,7 @@ static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, f
         int rc;
         const char *p;
         size_t m;
-        char seg[160];
+        char *seg = tm->seg;
 
         t.prev = k > 0 ? cs[k - 1] : c->prev;
         t.nprev = k > 0 ? cl[k - 1] : c->nprev;
@@ -1494,7 +1520,7 @@ static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, f
         }
         p = (const char *)g.p;
         m = g.len;
-        if (m == 0 || m + 8 >= sizeof seg) {
+        if (m == 0 || m + 8 >= sizeof tm->seg) {
             clarus_buf_free(&g);
             continue;
         }
@@ -1520,7 +1546,7 @@ static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, f
 
                 while (*v >= '0' && *v <= '2')
                     v++;
-                if (na + 8 < sizeof acc && (v[0] == 'u' || v[0] == 'w' || v[0] == 'o' || v[0] == 'c' || v[0] == 'y' ||
+                if (na + 8 < sizeof tm->acc && (v[0] == 'u' || v[0] == 'w' || v[0] == 'o' || v[0] == 'c' || v[0] == 'y' ||
                                             (v[0] == '\'' && (v[1] == 'e' || v[1] == 'o')))) {
                     na--;
                     memcpy(acc + na, ".t0'oe'", 7);
@@ -1544,7 +1570,7 @@ static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, f
             for (char *q = seg; *q != 0; q++)
                 if (*q == 'x' && (q == seg || q[-1] != '\''))
                     memmove(q + 4, q + 1, strlen(q)), memcpy(q, "'oe'", 4);
-        if (na + strlen(seg) + 1 >= sizeof acc)
+        if (na + strlen(seg) + 1 >= sizeof tm->acc)
             break;
         memcpy(acc + na, seg, strlen(seg));
         na += strlen(seg);
@@ -1565,6 +1591,16 @@ static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, f
     if (na == 0)
         return CLARUS_E_DATA;
     return clarus_buf_append(out, acc, na) == 0 ? 0 : CLARUS_E_NOMEM;
+}
+
+static int compound_pron(const clarus_langdata *d, const uint8_t *w, size_t n, fl_ctx *c, clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    struct compound_tmp *tm = CLARUS_SCRATCH_NEW(struct compound_tmp, 1);
+    int rc = tm != NULL ? compound_with(d, w, n, c, out, tm) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- the hook ---------------------------------------------------------------------------------- */

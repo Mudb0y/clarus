@@ -10,6 +10,28 @@
 #include "base/thread.h"
 #include "test.h"
 
+#if defined(__linux__)
+#include <link.h>
+
+/* The thread-local storage of every object loaded, which glibc takes from each thread's stack (and
+   which clarus_thread_start adds to the stack it asks for). */
+static int add_tls(struct dl_phdr_info *info, size_t size, void *bytes)
+{
+    (void)size;
+    for (size_t i = 0; i < info->dlpi_phnum; i++)
+        if (info->dlpi_phdr[i].p_type == PT_TLS)
+            *(size_t *)bytes += info->dlpi_phdr[i].p_memsz + info->dlpi_phdr[i].p_align;
+    return 0;
+}
+
+static size_t tls_bytes(void)
+{
+    size_t bytes = 0;
+    dl_iterate_phdr(add_tls, &bytes);
+    return bytes;
+}
+#endif
+
 #if defined(CLARUS_SANITIZE_ADDRESS) || defined(CLARUS_SANITIZE_THREAD) || \
     defined(__SANITIZE_ADDRESS__) || defined(__SANITIZE_THREAD__)
 #  define STACK_SCALE 4         /* base/thread.h: four times the stack in a build with a sanitiser */
@@ -36,7 +58,7 @@ static void count_up(void *arg)
     }
 }
 
-static clarus_mutex static_mutex = CLARUS_MUTEX_INIT;
+static clarus_mutex static_mutex = CLARUS_MUTEX_INIT(static_mutex);
 static long      static_count;
 
 static void count_up_static(void *arg)
@@ -270,7 +292,7 @@ int main(void)
        asks for no more than they hold, which is why only this first size is bounded above). */
     size_t want = CLARUS_THREAD_STACK * STACK_SCALE;
     CHECK(p.stack + 8192 >= want);
-    CHECK(p.stack <= 2 * want);
+    CHECK(p.stack <= 2 * want + tls_bytes());   /* the C library takes the TLS from the stack */
     /* A size of the caller's. */
     memset(&p, 0, sizeof p);
     CHECK_EQ(clarus_thread_start(&t, look_around, &p, 3 * CLARUS_THREAD_STACK), CLARUS_E_OK);

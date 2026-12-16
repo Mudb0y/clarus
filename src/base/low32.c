@@ -93,7 +93,7 @@ static bool clarus_low32_pagezero_covers(void)
 
 typedef struct clarus_low32_link { struct clarus_low32_link *next; } clarus_low32_link;
 
-static clarus_mutex       clarus_low32_lock = CLARUS_MUTEX_INIT;
+static clarus_mutex       clarus_low32_lock = CLARUS_MUTEX_INIT(clarus_low32_lock);
 static clarus_low32_link *clarus_low32_free;      /* the slots not lent                                      */
 static size_t          clarus_low32_bytes;     /* mapped so far                                           */
 static uintptr_t       clarus_low32_next;      /* where the next chunk is asked for; 0 before the first   */

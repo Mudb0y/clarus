@@ -9,6 +9,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "ja.h"
 
 int ja_ids_open(const clarus_langdata *L, ja_ids *ids)
@@ -213,7 +214,13 @@ int ja_morae_close(const ja_ids *ids, ja_mora *mo, int n)
 
 int ja_kana_morae_utf8(const ja_ids *ids, const uint8_t *s, size_t n, ja_mora *out, size_t cap)
 {
-    uint32_t buf[256];
+    /* The decoded code points, on the scratch stack (base/scratch.h). */
+    size_t mark = clarus_scratch_mark();
+    uint32_t *buf = CLARUS_SCRATCH_NEW(uint32_t, 256);
+    if (buf == NULL) {
+        clarus_scratch_release(mark);
+        return CLARUS_E_NOMEM;
+    }
     size_t k = 0;
     for (size_t i = 0; i < n && k < 256;) {
         uint32_t c = s[i];
@@ -228,5 +235,7 @@ int ja_kana_morae_utf8(const ja_ids *ids, const uint8_t *s, size_t n, ja_mora *o
         buf[k++] = c;
         i += len;
     }
-    return ja_kana_morae(ids, buf, k, out, cap);
+    int rc = ja_kana_morae(ids, buf, k, out, cap);
+    clarus_scratch_release(mark);
+    return rc;
 }

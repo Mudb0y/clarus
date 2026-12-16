@@ -115,7 +115,8 @@ int  clarus_resample_flush(clarus_resample *r, int16_t *out, size_t cap);
 int64_t clarus_resample_map(const clarus_resample *r, int64_t pos);
 
 /* A hash (FNV-1a over the bytes, little-endian) of every row of weights of a rate, in phase order:
-   what the unit test holds to a recorded value on every host (item 7). */
+   what the unit test holds to a recorded value on every host (item 7). 0 if the scratch stack
+   (base/scratch.h) had no room for a row. */
 uint32_t clarus_resample_weights_hash(int32_t out_rate);
 
 /* The same two rules as pure functions, for callers that hold no converter (tools, tests). */

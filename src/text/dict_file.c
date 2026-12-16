@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "text/dict_format.h"
 #include "text/dict_int.h"
 
@@ -58,26 +59,34 @@ typedef struct dict_loading {
     const clarus_pk_char *charset;
     int                encoding;
     clarus_dictset_batch     batch;
+    clarus_dictfmt_entry    *e;     /* room for the entry of a line (clarus_dictset_load's scratch) */
 } dict_loading;
 
 /* One line of the file: an entry for the batch, or nothing. */
 static int dict_load_line(void *ctx, const uint8_t *line, size_t n, unsigned flags)
 {
     dict_loading *ld = ctx;
-    clarus_dictfmt_entry e;
+    clarus_dictfmt_entry *e = ld->e;
 
     (void)flags;
-    if (clarus_dictfmt_parse(line, n, ld->charset, ld->encoding, &e) != CLARUS_DL_ENTRY)
+    if (clarus_dictfmt_parse(line, n, ld->charset, ld->encoding, e) != CLARUS_DL_ENTRY)
         return 0;
-    return clarus_dictset_batch_add(&ld->batch, e.key, e.kn, e.tr, e.tn);
+    return clarus_dictset_batch_add(&ld->batch, e->key, e->kn, e->tr, e->tn);
 }
 
-int clarus_dictset_load(clarus_dictset *d, int volume, unsigned volumes,
-                  const char *path, const clarus_pk_char *charset)
-{
+/* clarus_dictset_load's line reader, read block and entry, on the scratch stack (base/scratch.h). */
+struct load_tmp {
     clarus_dictfmt_reader reader;
+    uint8_t               block[4096];
+    clarus_dictfmt_entry  e;
+};
+
+static int load_with(clarus_dictset *d, int volume, unsigned volumes,
+                     const char *path, const clarus_pk_char *charset, struct load_tmp *t)
+{
+    clarus_dictfmt_reader *reader = &t->reader;
     dict_loading ld;
-    uint8_t block[4096];
+    uint8_t *block = t->block;
     FILE *f;
     int rc = 0;
     bool unread;
@@ -90,24 +99,36 @@ int clarus_dictset_load(clarus_dictset *d, int volume, unsigned volumes,
 
     ld.charset = charset;
     ld.encoding = clarus_dictset_encoding(d);
+    ld.e = &t->e;
     clarus_dictset_batch_init(&ld.batch);
-    clarus_dictfmt_reader_init(&reader);
+    clarus_dictfmt_reader_init(reader);
     for (;;) {
-        size_t got = fread(block, 1, sizeof block, f);
-        if (got != 0 && (rc = clarus_dictfmt_reader_feed(&reader, block, got, dict_load_line, &ld)) != 0)
+        size_t got = fread(block, 1, sizeof t->block, f);
+        if (got != 0 && (rc = clarus_dictfmt_reader_feed(reader, block, got, dict_load_line, &ld)) != 0)
             break;
-        if (got < sizeof block)
+        if (got < sizeof t->block)
             break;
     }
     unread = ferror(f) != 0;                        /* a directory, on a system that opens one */
     fclose(f);
     if (rc == 0 && !unread)
-        rc = clarus_dictfmt_reader_end(&reader, dict_load_line, &ld);
+        rc = clarus_dictfmt_reader_end(reader, dict_load_line, &ld);
     if (unread || rc != 0) {
         clarus_dictset_batch_free(&ld.batch);
         return unread ? CLARUS_DICT_ACCESS : CLARUS_DICT_NOMEM;
     }
     return clarus_dictset_apply(d, volume, &ld.batch);
+}
+
+int clarus_dictset_load(clarus_dictset *d, int volume, unsigned volumes,
+                  const char *path, const clarus_pk_char *charset)
+{
+    size_t mark = clarus_scratch_mark();
+    struct load_tmp *t = CLARUS_SCRATCH_NEW(struct load_tmp, 1);
+    int rc = t != NULL ? load_with(d, volume, volumes, path, charset, t) : CLARUS_DICT_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 int clarus_dictset_save(clarus_dictset *d, int volume, unsigned volumes, const char *path)

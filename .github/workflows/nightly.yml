@@ -111,6 +111,22 @@ jobs:
       - name: Under ThreadSanitizer
         if: matrix.arch == 'x86_64'
         run: zig build test -Dsanitize=thread -Dwerror -Dspeechd=/usr
+      # The engine's sources for the Linux kernel (zig build kernel-src, port/linux-kernel/README),
+      # built as both of its modules (the self-test and speakup_clarus, whose Speakup headers are
+      # fetched from kernel.org, Debian's headers package having none) against Debian's own kernel
+      # with every warning an error, then archived for the release.
+      - name: Kernel source export, built as its modules against Debian's kernel
+        if: matrix.arch == 'x86_64'
+        run: |
+          apt-get install -y --no-install-recommends linux-headers-amd64 gcc make curl ca-certificates
+          zig build kernel-src -Doptimize=ReleaseSmall
+          cp -r zig-out/kernel-src /tmp/kernel-src
+          kdir=$(ls -d /usr/src/linux-headers-*-amd64 | sort -V | tail -n 1)
+          make -C /tmp/kernel-src KDIR="$kdir" KCFLAGS=-Werror -j"$(nproc)"
+          test -f /tmp/kernel-src/clarus_selftest.ko
+          test -f /tmp/kernel-src/speakup_clarus.ko
+          tar --sort=name --mtime=@0 --owner=0 --group=0 --numeric-owner \
+              -C zig-out -czf zig-out/dist/clarus-kernel-src.tar.gz kernel-src
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-${{ matrix.arch }}

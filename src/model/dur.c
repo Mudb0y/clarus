@@ -42,6 +42,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "model/dur.h"
 #include "model/dur_int.h"
 
@@ -266,7 +267,7 @@ static int32_t speed_of(const clarus_stretch *s, const clarus_seg *g)
     return s->nvoice > 0 ? s->voice[0].work[CLARUS_VW_SPEED] : 100;
 }
 
-static int32_t at_least(int32_t v, int32_t f)
+static int32_t no_less_than(int32_t v, int32_t f)
 {
     return v < f ? f : v;
 }
@@ -338,21 +339,26 @@ static int32_t target_raise(ctx *c, uint32_t i, const int32_t *loc, int32_t d)
         !on)
         return 0;
     int32_t a = (int32_t)(((int64_t)d * 97) / 100);
-    return a + at_least(d - a, c->fl.part2) - d;
+    return a + no_less_than(d - a, c->fl.part2) - d;
 }
 
-/* The lead of segment i (and, for a boundary pause, its nominal length). */
-static int lead_of(ctx *c, uint32_t i, bool final)
+/* lead_of's feature vectors, on the scratch stack (base/scratch.h). */
+struct lead_tmp {
+    int32_t vec[CLARUS_FEAT_MAX];
+    int32_t loc[CLARUS_FEAT_MAX];
+};
+
+static int lead_of_with(ctx *c, uint32_t i, bool final, struct lead_tmp *t)
 {
     clarus_seg *g = &c->s->seg[i];
-    int32_t vec[CLARUS_FEAT_MAX];
+    int32_t *vec = t->vec;
     int rc;
 
     if (i == 0 && !clarus_dur_h_folded(g)) {           /* the first sound of a stretch has none */
         g->lead = g->fold = 0;
     } else if (g->kind != CLARUS_SEG_PHONE) {
         clarus_break *b = g->brk < c->s->nbrk ? &c->s->brk[g->brk] : NULL;
-        int32_t loc[CLARUS_FEAT_MAX];
+        int32_t *loc = t->loc;
         clarus_feat_local(c->L, c->s, i, loc);
         show(c->watch, c->s, CLARUS_FS_LOCAL, i, loc);
         clarus_feat_pause(c->L, c->s, i, c->st, vec);
@@ -378,7 +384,7 @@ static int lead_of(ctx *c, uint32_t i, bool final)
                 return rc;
             if (b == NULL || b->pause != CLARUS_PAUSE_VOICE)
                 d = scale(c, d, speed_of(c->s, g));
-            g->lead = at_least(d, c->fl.lead);
+            g->lead = no_less_than(d, c->fl.lead);
             g->fold = 0;
         }
     } else {
@@ -394,11 +400,11 @@ static int lead_of(ctx *c, uint32_t i, bool final)
             d = scale(c, d, speed_of(c->s, g));
             /* a transition scaled to 1 ms or less is kept as a single piece */
             if (two && d > 1) {
-                g->fold = at_least(d / 2, c->fl.lead);
-                g->lead = g->fold + at_least(d - d / 2, c->fl.part2);
+                g->fold = no_less_than(d / 2, c->fl.lead);
+                g->lead = g->fold + no_less_than(d - d / 2, c->fl.part2);
             } else {
                 g->fold = 0;
-                g->lead = at_least(d, c->fl.lead);
+                g->lead = no_less_than(d, c->fl.lead);
                 g->lead += target_raise(c, i, vec, g->lead);
             }
         }
@@ -407,6 +413,17 @@ static int lead_of(ctx *c, uint32_t i, bool final)
     if (final)
         g->timed |= CLARUS_SEG_LEAD_FINAL;
     return 0;
+}
+
+/* The lead of segment i (and, for a boundary pause, its nominal length). */
+static int lead_of(ctx *c, uint32_t i, bool final)
+{
+    size_t mark = clarus_scratch_mark();
+    struct lead_tmp *t = CLARUS_SCRATCH_NEW(struct lead_tmp, 1);
+    int rc = t != NULL ? lead_of_with(c, i, final, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* Returns true when segment i is an `l` in an unstressed syllable nucleus followed directly by a
@@ -451,13 +468,13 @@ static int span_of(ctx *c, uint32_t i)
         if ((rc = ask(c->L, "span", vec, &sp)) != 0 || (rc = ask(c->L, "tail", vec, &tl)) != 0)
             return rc;
         if (tl > 0 && tl < sp) {
-            int32_t closure = at_least(scale(c, sp - tl, P), c->fl.piece);
-            g->tail = at_least(scale(c, tl, P), c->fl.piece);
+            int32_t closure = no_less_than(scale(c, sp - tl, P), c->fl.piece);
+            g->tail = no_less_than(scale(c, tl, P), c->fl.piece);
             g->dur = g->lead + closure + g->tail;
         } else {
             bool is_enus = c->L != NULL && c->L->inv.facts != NULL && c->L->inv.facts->id == 0x00010000u;
             bool l_unscaled = clarus_dur_l_unscaled(c->L, c->s, i) && !(is_enus && P < 37);
-            int32_t span = at_least(scale(c, sp, l_unscaled ? 100 : P), c->fl.piece);
+            int32_t span = no_less_than(scale(c, sp, l_unscaled ? 100 : P), c->fl.piece);
 
             /* Keep short voiced sounds on the frame clock without changing settled leads. */
             if (is_enus && g->syl < c->s->nsyl) {
@@ -469,7 +486,7 @@ static int span_of(ctx *c, uint32_t i)
                    (the z in "samples") can each fall between frames. Give each a period. */
                 if (ck == CLARUS_CL_SYLLABIC ||
                     (i > y->seg0 && klass(c->L, &c->s->seg[i - 1]) == CLARUS_CL_SYLLABIC)) {
-                    span = at_least(span, min_span);
+                    span = no_less_than(span, min_span);
                 } else if (ck == CLARUS_CL_GLIDE || ck == CLARUS_CL_LIQUID ||
                            (ck == CLARUS_CL_NASAL && P < 37)) {
                     int32_t h = clarus_dur_head(c->L, c->s, y->seg0, y->seg0 + y->nseg);
@@ -481,7 +498,7 @@ static int span_of(ctx *c, uint32_t i)
                             if (span < min_span)
                                 span = min_span;
                         } else {
-                            int32_t want_span = sp < 6 ? sp : at_least(scale(c, 16, P), 6);
+                            int32_t want_span = sp < 6 ? sp : no_less_than(scale(c, 16, P), 6);
 
                             if (want_span > sp)
                                 want_span = sp;
@@ -499,12 +516,17 @@ static int span_of(ctx *c, uint32_t i)
     return 0;
 }
 
-/* Step 3: the nucleus headed by h. */
-static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
+/* nucleus_of's feature vectors, on the scratch stack (base/scratch.h). */
+struct nucleus_tmp {
+    int32_t vec[CLARUS_FEAT_MAX];
+    int32_t lv[CLARUS_FEAT_MAX];        /* a piece's local features, in either branch below */
+};
+
+static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nucleus_tmp *tmp)
 {
     clarus_stretch *s = c->s;
     clarus_seg *g = &s->seg[h];
-    int32_t vec[CLARUS_FEAT_MAX];
+    int32_t *vec = tmp->vec;
     int rc;
 
     clarus_feat_dur(c->L, s, h, c->st, vec);
@@ -541,20 +563,20 @@ static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
         int32_t traw = t;
         for (int k = 0; k < n; k++)
             if (pc[k].kind == CLARUS_DUR_PC_SECOND && len[k] == c->fl.part2) {
-                int32_t lv[CLARUS_FEAT_MAX], d;
+                int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
                 if (ask(c->L, "lead", lv, &d) == 0) {
                     d = scale(c, d, speed_of(s, &s->seg[pc[k].seg]));
                     if (d - d / 2 < len[k])
-                        traw -= len[k] - at_least(d - d / 2, c->fl.lead);
+                        traw -= len[k] - no_less_than(d - d / 2, c->fl.lead);
                 }
             } else if (pc[k].kind == CLARUS_DUR_PC_LEAD && s->seg[pc[k].seg].fold == 0 &&
                        is_vowel(klass(c->L, &s->seg[pc[k].seg]))) {
                 /* Exclude the target raise added to a vowel lead from the vowel interior budget. */
-                int32_t lv[CLARUS_FEAT_MAX], d;
+                int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
                 if (ask(c->L, "lead", lv, &d) == 0) {
-                    d = at_least(scale(c, d, speed_of(s, &s->seg[pc[k].seg])), c->fl.lead);
+                    d = no_less_than(scale(c, d, speed_of(s, &s->seg[pc[k].seg])), c->fl.lead);
                     int32_t r = target_raise(c, pc[k].seg, lv, d);
                     if (r > 0 && len[k] == d + r)
                         traw -= r;
@@ -566,25 +588,25 @@ static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
 
         if (!enus) {
             if (traw <= np)
-                inner = at_least(np - traw, c->fl.piece);
+                inner = no_less_than(np - traw, c->fl.piece);
             else {
                 clarus_dur_squeeze(len, n, np, c->fl.piece);
                 shrunk = true;
             }
         } else {
             int32_t p_pct = speed_of(s, g);
-            int32_t want_inner = at_least(scale(c, g->stress > 0 ? 35 : 20, p_pct), 6);
+            int32_t want_inner = no_less_than(scale(c, g->stress > 0 ? 35 : 20, p_pct), 6);
             bool ext_lead = n == 0 || pc[0].seg != h ||
                             (pc[0].kind != CLARUS_DUR_PC_LEAD && pc[0].kind != CLARUS_DUR_PC_SECOND);
             bool can_trim_lead = !(g->timed & CLARUS_SEG_LEAD_FINAL) ||
                                  (g->syl < s->nsyl && h > s->syl[g->syl].seg0);
-            int32_t cur_inner = traw <= np ? at_least(np - traw, c->fl.piece) : c->fl.piece;
+            int32_t cur_inner = traw <= np ? no_less_than(np - traw, c->fl.piece) : c->fl.piece;
 
             /* When external lead (voiceless stop aspiration in the same syllable) leaves too
                little voiced interior on a crowded nucleus, shift excess lead into inner while
                preserving dur and never altering a previously finalized cross-syllable lead. */
             if (ext_lead && can_trim_lead && g->fold == 0 && cur_inner < want_inner) {
-                int32_t keep_lead = at_least(g->lead / 2, at_least(scale(c, 15, p_pct), 4));
+                int32_t keep_lead = no_less_than(g->lead / 2, no_less_than(scale(c, 15, p_pct), 4));
                 if (g->lead > keep_lead) {
                     int32_t need = want_inner - cur_inner;
                     lead_trim = g->lead - keep_lead;
@@ -619,7 +641,7 @@ static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
                 shrunk = true;
             } else {
                 int32_t rem = np > traw ? np - traw : c->fl.piece;
-                inner = at_least(at_least(rem, c->fl.piece) + lead_trim, 6);
+                inner = no_less_than(no_less_than(rem, c->fl.piece) + lead_trim, 6);
             }
         }
         if (shrunk) {
@@ -627,7 +649,7 @@ static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
             for (int k = 0; k < n; k++) {
                 clarus_seg *x = &s->seg[pc[k].seg];
                 /* re-apply duration floors after the squeeze */
-                len[k] = at_least(len[k], pc[k].kind == CLARUS_DUR_PC_SPAN ? c->fl.piece :
+                len[k] = no_less_than(len[k], pc[k].kind == CLARUS_DUR_PC_SPAN ? c->fl.piece :
                                   pc[k].kind == CLARUS_DUR_PC_SECOND ? c->fl.part2 : c->fl.lead);
                 used += len[k];
                 switch (pc[k].kind) {
@@ -646,7 +668,7 @@ static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
                 inner = c->fl.piece;
             } else {
                 int32_t rem = np > used ? np - used : c->fl.piece;
-                inner = at_least(rem + lead_trim, 6);
+                inner = no_less_than(rem + lead_trim, 6);
             }
         }
         g->tail = 0;
@@ -654,6 +676,17 @@ static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
     }
     g->timed |= CLARUS_SEG_LEAD_SET | CLARUS_SEG_LEAD_FINAL | CLARUS_SEG_DUR_SET;
     return 0;
+}
+
+/* Step 3: the nucleus headed by h. */
+static int nucleus_of(ctx *c, uint32_t a, uint32_t b, uint32_t h)
+{
+    size_t mark = clarus_scratch_mark();
+    struct nucleus_tmp *t = CLARUS_SCRATCH_NEW(struct nucleus_tmp, 1);
+    int rc = t != NULL ? nucleus_of_with(c, a, b, h, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 static int open_ctx(ctx *c, const clarus_langdata *L, clarus_stretch *s, clarus_dur_state *st,
@@ -761,7 +794,7 @@ int clarus_dur_pause(const clarus_langdata *L, clarus_stretch *s, uint32_t seg, 
                 return rc;
         } else {
             /* the nominal length is whole milliseconds: in the trees' unit first */
-            sil = at_least(scale(&c, b != NULL ? b->ms * c.unit : 0, speed_of(s, g)), c.fl.piece);
+            sil = no_less_than(scale(&c, b != NULL ? b->ms * c.unit : 0, speed_of(s, g)), c.fl.piece);
         }
         g->tail = 0;
         g->dur = g->lead + sil;

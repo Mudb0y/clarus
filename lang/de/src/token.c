@@ -302,7 +302,7 @@ static int mark_in_token(clarus_front *fe, int c)
 /* Reads s[0..n) as runs of letters, of digits and of marks, each as its kind is read. `addr`: the token is
    an address (an at sign or a scheme in it): digits are read as numbers unless they have a leading nought.
    The at sign has the name the CLDR gives it, in an address as anywhere. */
-int de_read_run_as(clarus_front *fe, const uint8_t *s, size_t n, bool addr)
+int de_read_run_depth(clarus_front *fe, const uint8_t *s, size_t n, bool addr, int depth)
 {
     size_t i = 0;
     int rc = 0;
@@ -332,7 +332,7 @@ int de_read_run_as(clarus_front *fe, const uint8_t *s, size_t n, bool addr)
                 t.len = t.body = (uint32_t)(e - i);
                 j = e;
             }
-            rc = de_try_number(fe, &t, 0);
+            rc = de_try_number_depth(fe, &t, 0, depth);
             if (rc == 0) {
                 rc = de_spell(fe, s + i, j - i);
             } else if (rc > 0) {
@@ -359,9 +359,14 @@ int de_read_run_as(clarus_front *fe, const uint8_t *s, size_t n, bool addr)
     return rc < 0 ? rc : 0;
 }
 
+int de_read_run_as(clarus_front *fe, const uint8_t *s, size_t n, bool addr)
+{
+    return de_read_run_depth(fe, s, n, addr, 0);
+}
+
 int de_read_run(clarus_front *fe, const uint8_t *s, size_t n)
 {
-    return de_read_run_as(fe, s, n, false);
+    return de_read_run_depth(fe, s, n, false, 0);
 }
 
 /* Is the token an address: an at sign between letters, a scheme, a host that begins www. ? */

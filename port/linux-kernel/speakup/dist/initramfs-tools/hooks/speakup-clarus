@@ -1,0 +1,23 @@
+#!/bin/sh
+# initramfs-tools hook: speech in the initramfs. Speakup, speakup_clarus and the sound drivers this
+# machine uses (manual_add_modules brings their firmware) go into the image; scripts/init-top loads
+# speakup_clarus first thing.
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+prereqs) prereqs; exit 0 ;;
+esac
+
+. /usr/share/initramfs-tools/hook-functions
+
+sound_modules() {
+	for m in /sys/class/sound/card*/device/driver/module; do
+		[ -e "$m" ] && basename "$(readlink -f "$m")"
+	done
+	[ -r /proc/modules ] && awk '$1 ~ /^(snd|soundwire|soundcore)/ { print $1 }' /proc/modules
+}
+
+manual_add_modules speakup speakup_clarus
+for m in $(sound_modules | sort -u); do
+	manual_add_modules "$m"
+done

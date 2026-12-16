@@ -117,7 +117,7 @@ static atomic_int   g_built;                /* g_lang is filled                 
 static const api_lang *g_list[MAX_LANGS];   /* the speakable ones, once every one has been opened   */
 static size_t       g_nlist;
 static atomic_int   g_listed;
-static clarus_mutex g_lock = CLARUS_MUTEX_INIT;
+static clarus_mutex g_lock = CLARUS_MUTEX_INIT(g_lock);
 
 /* What is known of a language without opening its pack: its tags and names. */
 static void name(api_lang *l, const clarus_lang *lang)

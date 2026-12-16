@@ -1,0 +1,40 @@
+port/linux-kernel/tests -- speakup_clarus and the self-test, booted in QEMU
+
+Each run boots a kernel in QEMU with an initramfs made for it: the kernel's sound and Speakup modules,
+the modules under test, and init.c (built static), which mounts what it needs and runs a scenario
+script. QEMU's Intel HD Audio device plays into a WAV file. The run fails on any oops, BUG, warning,
+KASAN, UBSAN, KFENCE or lockdep report, hung task, or leak kmemleak finds.
+
+    python3 qemu-run.py --kernel BZIMAGE --modules /lib/modules/RELEASE \
+        --ko speakup_clarus.ko [--ko clarus_selftest.ko] --script scenarios/NAME.script \
+        [--wav out.wav] [--log console.log] [--expect-panic] [--append "..."] [--kvm]
+    python3 wav-speech.py out.wav       # where the recording has speech
+
+--expect-panic is for a scenario that ends in a panic (features, panic-idle, panic-speaking): the run
+then passes if the kernel panics where the script asks, and the console after that point is not
+judged. A RELEASE directory needs its modules.dep (depmod -b ROOT RELEASE).
+
+The scenarios (scenarios/*.script; init.c lists the commands):
+
+  selftest         the self-test's samples, compared with expected-selftest.txt (the hosted library's)
+  features         every feature once, in order, each marked on the console
+  torture          everything the kernel and the text can do to the module, again and again
+  panic-idle       a panic while the card plays silence
+  panic-speaking   a panic in the middle of an utterance
+  efi-settings     speech.efi's SpeechSettings variable, as the module reads it (booted from GRUB with
+                   speech.efi under OVMF, not by qemu-run.py's own kernel boot)
+
+Kernels:
+
+  fetch-mainline.sh RELEASE DIR   Ubuntu's mainline build of RELEASE (kernel.ubuntu.com): vmlinuz,
+                                  modules/ (with modules.dep) and build/ (the headers)
+  build-speakup.sh                Speakup and speakup_soft built from the release's source, for a
+                                  kernel built without them
+  run-matrix.sh SRC OUT KERNEL... builds the module from SRC (zig build kernel-src) against each
+                                  KERNEL with every warning an error, and runs selftest, features,
+                                  torture and both panics on it (MATRIX_SCENARIOS="..." chooses
+                                  which after the self-test; "" runs the self-test alone)
+
+The torture battery is best on a kernel with KASAN, UBSAN, KFENCE, lockdep, the atomic-sleep checks,
+kmemleak and fault injection (CONFIG_FAILSLAB, CONFIG_FAIL_PAGE_ALLOC, CONFIG_FAULT_INJECTION_DEBUG_FS),
+with the module built into it by ../tools/make-kernel-patch.sh or against it out of tree.

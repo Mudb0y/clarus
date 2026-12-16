@@ -14,9 +14,10 @@
  *   - a prefix is allowed only when it appears initially in at least `min_prefix_share` percent
  *     of words starting with those letters, and adds half a piece when starting a later compound part.
  */
-#include <math.h>
 #include <string.h>
 
+#include "base/fixed.h"
+#include "base/scratch.h"
 #include "de.h"
 
 const de_morph_params de_morph_default = { 30, 120, 10, 12, 60, 50 };
@@ -74,9 +75,10 @@ typedef struct cell {
 
 #define INF 1000000
 
-static int ln10(uint32_t n)             /* ln(n) in tenths */
+static int ln10(uint32_t n)             /* ln(n) in tenths, rounded half up */
 {
-    return (int)(log((double)(n < 1 ? 1 : n)) * 10.0 + 0.5);
+    /* ln n in Q58, then 10 ln n rounded; equal to the rounding of the double for every n */
+    return (int)clarus_muldiv_round(clarus_fx_ln(n < 1 ? 1 : n, 1), 10, (int64_t)1 << 58);
 }
 
 static bool vowel_letter(int c)
@@ -125,11 +127,17 @@ static void relax(cell *c, int cost, size_t from, int pstate, int kind)
         *c = (cell){ cost, (int16_t)from, (int8_t)pstate, (int8_t)kind };
 }
 
-int de_morph_split(de_lookup_fn lookup, const void *ctx, const de_morph_params *par,
-                   const uint8_t *w, size_t n, de_morph *out)
-{
-    cell best[DE_MAX_WORD + 1][ST_N];
+/* de_morph_split's large temporaries, on the scratch stack (base/scratch.h) */
+struct split_tmp {
+    cell     best[DE_MAX_WORD + 1][ST_N];
     de_piece tmp[DE_MAX_WORD];
+};
+
+static int split_with(de_lookup_fn lookup, const void *ctx, const de_morph_params *par,
+                      const uint8_t *w, size_t n, de_morph *out, struct split_tmp *t)
+{
+    cell (*best)[ST_N] = t->best;
+    de_piece *tmp = t->tmp;
     int np = 0, st, bc = INF, bs = -1;
     size_t i;
 
@@ -280,4 +288,23 @@ int de_morph_split(de_lookup_fn lookup, const void *ctx, const de_morph_params *
         }
     }
     return out->n;
+}
+
+/* The table of the division is on the scratch stack (base/scratch.h). Without room for it the word has no
+   pieces (out->n 0) and the result is CLARUS_E_NOMEM. */
+int de_morph_split(de_lookup_fn lookup, const void *ctx, const de_morph_params *par,
+                   const uint8_t *w, size_t n, de_morph *out)
+{
+    size_t mark;
+    struct split_tmp *t;
+    int rc;
+
+    out->n = 0;
+    if (n == 0)
+        return 0;
+    mark = clarus_scratch_mark();
+    t = CLARUS_SCRATCH_NEW(struct split_tmp, 1);
+    rc = t != NULL ? split_with(lookup, ctx, par, w, n, out, t) : CLARUS_E_NOMEM;
+    clarus_scratch_release(mark);
+    return rc;
 }

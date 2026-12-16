@@ -55,6 +55,10 @@ uint8_t fi_lower(const clarus_langdata *d, uint8_t b)
 
 bool fi_conv(int item)
 {
+#ifdef __KERNEL__
+    (void)item;                         /* no environment: every convention is on */
+    return true;
+#else
     const char *p = getenv("CLARUS_FI_OFF");
 
     while (p != NULL && *p != 0) {
@@ -68,6 +72,7 @@ bool fi_conv(int item)
         p = *e == ',' ? e + 1 : e;
     }
     return true;
+#endif
 }
 
 /* ---- the reader's notes on the words ------------------------------------------------------------ */

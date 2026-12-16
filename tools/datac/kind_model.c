@@ -1459,7 +1459,7 @@ typedef struct blob {
     uint32_t n[CLM_T_N], cap[CLM_T_N];
 } blob;
 
-/* Room for `count` more elements of table t (format 2); answers the first of them. */
+/* Room for `count` more elements of table t (format 3); answers the first of them. */
 static void *blob_add(blob *b, int t, uint32_t count)
 {
     size_t elem = clm_elem_size(CLARUS_CLM_FORMAT, t);
@@ -1885,11 +1885,14 @@ static uint8_t *write_model(model *m, size_t *size)
     if (m->nstep > 0)
         memcpy(blob_add(&b, CLM_T_STEP, (uint32_t)m->nstep), m->step, (size_t)m->nstep * sizeof *m->step);
 
-    /* The nodes: remap deduplicated set indices and pool record indices, then encode trees to v2 bytecode. */
+    /* The nodes: remap deduplicated set indices and pool record indices, then encode trees to
+       bytecode, and give each test the leaves of its "yes" subtree in CLM_T_YES. The trees go
+       out in the order of the outputs, which is the order the reader expects their runs of
+       CLM_T_YES in (clm_int.h). */
     {
         uint32_t *tree_off = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_off);
         uint32_t *tree_len = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_len);
-        uint32_t *sub_len = NULL;
+        uint32_t *sub_len = NULL, *sub_leaves = NULL;
         int sub_cap = 0;
 
         for (int i = 0; i < m->nout; i++) {
@@ -1906,12 +1909,14 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->nnode > sub_cap) {
                 sub_cap = o->nnode;
                 sub_len = dc_grow(sub_len, (size_t)sub_cap * sizeof *sub_len);
+                sub_leaves = dc_grow(sub_leaves, (size_t)sub_cap * sizeof *sub_leaves);
             }
             for (int k = o->nnode - 1; k >= 0; k--) {
                 const clm_node *nd = &m->node[o->first + k];
 
                 if (nd->op == CLM_N_LEAF) {
                     sub_len[k] = leaf_len_v2(nd->arg);
+                    sub_leaves[k] = 1;
                 } else {
                     uint32_t yes_bytes = sub_len[k + 1];
                     uint32_t no_bytes = sub_len[nd->no - (uint32_t)o->first];
@@ -1919,6 +1924,7 @@ static uint8_t *write_model(model *m, size_t *size)
                     uint32_t hdr_bytes = (nd->feat < 31 ? 1u : 2u) + uleb_len(arg_enc) + uleb_len(yes_bytes - 1u);
 
                     sub_len[k] = hdr_bytes + yes_bytes + no_bytes;
+                    sub_leaves[k] = sub_leaves[k + 1] + sub_leaves[nd->no - (uint32_t)o->first];
                 }
             }
             tree_off[i] = b.n[CLM_T_NODE];
@@ -1937,11 +1943,13 @@ static uint8_t *write_model(model *m, size_t *size)
                         *(uint8_t *)blob_add(&b, CLM_T_NODE, 1) = (uint8_t)nd->feat;
                     blob_uleb(&b, CLM_T_NODE, arg_enc);
                     blob_uleb(&b, CLM_T_NODE, yes_bytes - 1u);
+                    *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = sub_leaves[k + 1];
                 }
             }
             tree_len[i] = b.n[CLM_T_NODE] - tree_off[i];
         }
         free(sub_len);
+        free(sub_leaves);
 
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = &m->out[i];
@@ -2253,7 +2261,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
     }
     for (uint32_t i = 0; i < h->tab[CLM_T_SET].n; i++) {
         printf("set %u", (unsigned)i);
-        if (h->format == CLARUS_CLM_FORMAT) {
+        if (clm_is_code(h->format)) {
             const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + i;
             const uint32_t *words = TABP(h, CLM_T_BITS, uint32_t) + s->bits;
             const uint32_t *loose = words + ((uint32_t)s->nbits + 31u) / 32u;
@@ -2299,6 +2307,8 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                 printf(" %d", TABP(h, CLM_T_RECVAL, int16_t)[k]);
             printf("\n");
         }
+    uint32_t yes_base = 0;      /* format 3: where the next tree's run of CLM_T_YES begins */
+
     for (uint32_t i = 0; i < h->tab[CLM_T_OUT].n; i++) {
         const clm_out *o = &out[i];
         const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
@@ -2307,9 +2317,12 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC) {
             printf("tree %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
                    o->type == CLM_O_TREE_REC ? "record" : unit, (unsigned)o->c);
-            if (h->format == CLARUS_CLM_FORMAT) {
+            if (clm_is_code(h->format)) {
                 const uint8_t *code = TABP(h, CLM_T_NODE, uint8_t);
-                uint32_t pos = o->a, end = o->a + o->b, nidx = 0, lidx = 0;
+                const uint32_t *yes = h->format == CLARUS_CLM_FORMAT ? TABP(h, CLM_T_YES, uint32_t) + yes_base : NULL;
+                uint32_t pos = o->a, end = o->a + o->b, nidx = 0, lidx = 0, test = 0;
+
+                yes_base += o->c - 1u;
 
                 while (pos < end) {
                     uint8_t op = 0;
@@ -2324,7 +2337,11 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                     } else {
                         uint32_t skip_nodes = 0;
 
-                        clm_v2_count_subtree(code, next, no_pos, &skip_nodes, NULL);
+                        /* A subtree of y leaves has 2y - 1 nodes. */
+                        if (yes != NULL)
+                            skip_nodes = 2u * yes[test++] - 1u;
+                        else
+                            clm_v2_count_subtree(code, next, no_pos, &skip_nodes, NULL);
                         printf("? %u %s %d else %u\n", (unsigned)feat,
                                op == CLM_N_IN ? "in" : op == CLM_N_LT ? "<" : "is", (int)arg,
                                (unsigned)(nidx + 1u + skip_nodes));
@@ -2383,7 +2400,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             }
         }
     }
-    if (h->format == CLARUS_CLM_FORMAT) {
+    if (clm_is_code(h->format)) {
         const uint8_t *cbuf = TABP(h, CLM_T_CHECK, uint8_t);
         uint32_t clen = h->tab[CLM_T_CHECK].n, cp = 0, ncheck = 0;
 

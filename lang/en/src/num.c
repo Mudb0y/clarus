@@ -15,6 +15,7 @@
 #include <stddef.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "pack/schema.h"
 #include "text/lex.h"
 #include "utt/ctl.h"
@@ -171,8 +172,12 @@ static int put_num(nr *r, const char *key)
     pos = r->n + ((r->n != 0 && r->out[r->n - 1] != ' ') ? 1 : 0);
     TRY(put_n(r, p, len));
     r->lastpos = pos;
+#ifdef __KERNEL__
+    strscpy_pad(r->lastkey, key, sizeof r->lastkey);    /* the kernel's: the same bytes */
+#else
     strncpy(r->lastkey, key, sizeof r->lastkey - 1);
     r->lastkey[sizeof r->lastkey - 1] = 0;
+#endif
     return 0;
 }
 
@@ -1398,9 +1403,8 @@ static const char *money_scale_letter(int c)
     }
 }
 
-static int read_general(nr *r, const uint8_t *s, size_t n)
+static int read_general_with(nr *r, const uint8_t *s, size_t n, atom *A)
 {
-    atom A[ATOM_MAX];
     int na = 0, k = 0;
     bool last_money = false, any_digit = false, has_eq = false;
 
@@ -1482,6 +1486,16 @@ static int read_general(nr *r, const uint8_t *s, size_t n)
         }
     }
     return 1;
+}
+
+static int read_general(nr *r, const uint8_t *s, size_t n)
+{
+    size_t mark = clarus_scratch_mark();
+    atom *A = CLARUS_SCRATCH_NEW(atom, ATOM_MAX);      /* the atoms, on the scratch stack (base/scratch.h) */
+    int rc = A != NULL ? read_general_with(r, s, n, A) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* "+1-800-555-1234": read plus, country code, and 10-digit US phone number (non-1 country code gets "dash"). */
@@ -2090,27 +2104,41 @@ int en_num_ready(const clarus_langdata *d)
     return ent != NULL && ent->size >= sizeof(clarus_pk_table) ? 0 : CLARUS_E_DATA;
 }
 
+/* en_num_read with its reader `r` (and the reading it builds) on the scratch stack. */
+static int num_read_with(clarus_front *fe, const clarus_tok *tok, en_look_fn look, void *lctx,
+                         unsigned *used, nr *r)
+{
+    int rc;
+
+    nr_init(r, fe, tok, look, lctx);
+    if (r->tab == NULL) return 0;
+    rc = win_forms(r, tok);
+    if (rc == 0) {
+        r->n = 0;
+        r->lastkey[0] = 0;
+        rc = read_body(r, tok->s, tok->body);
+    }
+    if (rc == CLARUS_E_LIMIT || rc == CLARUS_E_ARG || rc == CLARUS_E_STATE) return 0;
+    if (rc <= 0) return rc;
+    if (r->n == 0) return 0;
+    if ((rc = flush(r)) < 0) return rc;
+    *used = r->used;
+    return 1;
+}
+
 int en_num_read(clarus_front *fe, const clarus_tok *tok, en_look_fn look, void *lctx, unsigned *used)
 {
-    nr r;
+    size_t mark;
+    nr *r;
     int rc;
 
     *used = 1;
     if (fe == NULL || tok == NULL || tok->s == NULL || tok->body == 0 || tok->body > BODY_MAX) return 0;
-    nr_init(&r, fe, tok, look, lctx);
-    if (r.tab == NULL) return 0;
-    rc = win_forms(&r, tok);
-    if (rc == 0) {
-        r.n = 0;
-        r.lastkey[0] = 0;
-        rc = read_body(&r, tok->s, tok->body);
-    }
-    if (rc == CLARUS_E_LIMIT || rc == CLARUS_E_ARG || rc == CLARUS_E_STATE) return 0;
-    if (rc <= 0) return rc;
-    if (r.n == 0) return 0;
-    if ((rc = flush(&r)) < 0) return rc;
-    *used = r.used;
-    return 1;
+    mark = clarus_scratch_mark();
+    r = CLARUS_SCRATCH_NEW(nr, 1);
+    rc = r != NULL ? num_read_with(fe, tok, look, lctx, used, r) : CLARUS_E_NOMEM;
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* Clang supports weak hooks even on UEFI, where it also defines _MSC_VER. */
@@ -2274,21 +2302,34 @@ static int say_as_body(nr *r, int kind, const uint8_t *s, size_t n)
     }
 }
 
-int en_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
+/* en_say_as with its reader `r` on the scratch stack. */
+static int say_as_with(clarus_front *fe, int kind, const uint8_t *txt, size_t n, nr *r)
 {
-    nr r;
     clarus_tok self;
     int rc;
 
-    if (fe == NULL || txt == NULL || n == 0 || n > BODY_MAX) return CLARUS_E_NOSYS;
     memset(&self, 0, sizeof self);
     self.s = txt;
     self.len = self.body = (uint32_t)n;
-    nr_init(&r, fe, &self, NULL, NULL);
-    if (r.tab == NULL) return CLARUS_E_NOSYS;
-    rc = say_as_body(&r, kind, txt, n);
+    nr_init(r, fe, &self, NULL, NULL);
+    if (r->tab == NULL) return CLARUS_E_NOSYS;
+    rc = say_as_body(r, kind, txt, n);
     if (rc == CLARUS_E_ARG || rc == CLARUS_E_STATE || rc == CLARUS_E_LIMIT) return CLARUS_E_NOSYS;
     if (rc < 0) return rc;
-    if (r.n == 0) return CLARUS_E_NOSYS;
-    return flush(&r);
+    if (r->n == 0) return CLARUS_E_NOSYS;
+    return flush(r);
+}
+
+int en_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
+{
+    size_t mark;
+    nr *r;
+    int rc;
+
+    if (fe == NULL || txt == NULL || n == 0 || n > BODY_MAX) return CLARUS_E_NOSYS;
+    mark = clarus_scratch_mark();
+    r = CLARUS_SCRATCH_NEW(nr, 1);
+    rc = r != NULL ? say_as_with(fe, kind, txt, n, r) : CLARUS_E_NOMEM;
+    clarus_scratch_release(mark);
+    return rc;
 }

@@ -8,6 +8,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "es.h"
 
 enum { MAXSEG = 96, MAXSYL = 48 };
@@ -380,43 +381,59 @@ static int stress_of(const wbuf *w, const grp *g, int ng, const uint8_t *s, size
     return ng - 1;
 }
 
-int es_word_pron(es_dialect dia, const uint8_t *s, size_t n, clarus_buf *out)
-{
+/* A word's segments and groups, on the scratch stack (base/scratch.h) */
+typedef struct word_tmp {
     wbuf w;
-    grp g[MAXSYL];
+    grp  g[MAXSYL];
+} word_tmp;
+
+static int word_pron_with(es_dialect dia, const uint8_t *s, size_t n, clarus_buf *out, word_tmp *tm)
+{
+    wbuf *w = &tm->w;
+    grp *g = tm->g;
     int ng, st, second;
     bool two;
     int prev_end = 0;
 
-    letters_to_segs(dia, s, n, &w);
-    ng = find_groups(&w, g);
+    letters_to_segs(dia, s, n, w);
+    ng = find_groups(w, g);
     if (ng == 0)
         return CLARUS_E_DATA;
     for (int k = 0; k < ng; k++) {
-        int next_first = k + 1 < ng ? g[k + 1].first : w.n;
+        int next_first = k + 1 < ng ? g[k + 1].first : w->n;
         int nc = next_first - g[k].last - 1;
 
         g[k].onset = prev_end;
         if (k + 1 < ng) {
-            int coda = coda_count(&w.s[g[k].last + 1], nc);
+            int coda = coda_count(&w->s[g[k].last + 1], nc);
 
             g[k].coda_end = g[k].last + 1 + coda;
             prev_end = g[k].coda_end;
         } else {
-            g[k].coda_end = w.n;
+            g[k].coda_end = w->n;
         }
     }
-    st = stress_of(&w, g, ng, s, n, &two, &second);
+    st = stress_of(w, g, ng, s, n, &two, &second);
     for (int k = 0; k < ng; k++) {
         char d[3] = { '.', (char)(k == st || (two && k == second) ? '1' : '0'), 0 };
 
         if (clarus_buf_append(out, d, 2) != 0)
             return CLARUS_E_NOMEM;
         for (int j = g[k].onset; j < g[k].coda_end; j++)
-            if (clarus_buf_putc(out, w.s[j].ph) != 0)
+            if (clarus_buf_putc(out, w->s[j].ph) != 0)
                 return CLARUS_E_NOMEM;
     }
     return 0;
+}
+
+int es_word_pron(es_dialect dia, const uint8_t *s, size_t n, clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    word_tmp *tm = CLARUS_SCRATCH_NEW(word_tmp, 1);
+    int rc = tm != NULL ? word_pron_with(dia, s, n, out, tm) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- the hook --------------------------------------------------------------------------------- */
@@ -439,6 +456,74 @@ int es_words_ready(const clarus_langdata *d)
     return d == NULL ? CLARUS_E_ARG : 0;
 }
 
+/* Completes an annotation that left boundaries or stress unwritten: the phones it wrote are kept and
+   syllabified here by the rules of the language. Its segments and groups are tm, on the scratch stack. */
+static int given_with(clarus_front *fe, clarus_stretch *u, uint32_t word, const clarus_pron *given,
+                      word_tmp *tm)
+{
+    const clarus_langdata *L = clarus_front_data(fe);
+    wbuf *w = &tm->w;
+    grp *g = tm->g;
+    int ng, st = -1, prev_end = 0, rc;
+    clarus_buf t = CLARUS_BUF_INIT;
+
+    memset(w, 0, sizeof *w);
+    for (uint16_t k = 0; k < given->nsyl; k++)
+        for (uint16_t j = 0; j < given->syl[k].nphone && w->n < MAXSEG; j++) {
+            uint16_t id = given->phone[given->syl[k].phone0 + j];
+            uint8_t c = id < L->inv.nphoneme ? (uint8_t)L->inv.phoneme[id].sym[0] : '?';
+            int kind = K_C;
+
+            if (c == 'a' || c == 'e' || c == 'o')
+                kind = K_S;
+            else if (c == 'i' || c == 'u')
+                kind = K_S;      /* written as a nucleus: a nucleus */
+            w->s[w->n].ph = c;
+            w->s[w->n].kind = (uint8_t)kind;
+            w->n++;
+        }
+    ng = find_groups(w, g);
+    if (ng == 0)
+        return 0;
+    for (int k = 0; k < ng; k++) {
+        int next_first = k + 1 < ng ? g[k + 1].first : w->n;
+        int nc = next_first - g[k].last - 1;
+
+        g[k].onset = prev_end;
+        if (k + 1 < ng) {
+            g[k].coda_end = g[k].last + 1 + coda_count(&w->s[g[k].last + 1], nc);
+            prev_end = g[k].coda_end;
+        } else {
+            g[k].coda_end = w->n;
+        }
+    }
+    if (given->marked) {
+        for (int k = 0; k < ng && st < 0; k++) {
+            int idx = g[k].nuc;
+            int pos = 0;
+
+            for (uint16_t sy = 0, c = 0; sy < given->nsyl; sy++)
+                for (uint16_t j = 0; j < given->syl[sy].nphone; j++, c++)
+                    if (c == idx)
+                        pos = given->mark != NULL ? given->mark[given->syl[sy].phone0 + j] : CLARUS_PRON_UNMARKED;
+            if (pos == 1)
+                st = k;
+        }
+    }
+    if (st < 0)
+        st = ng == 1 ? 0 : ng - 2;
+    for (int k = 0; k < ng; k++) {
+        char d[3] = { '.', (char)(k == st ? '1' : '0'), 0 };
+
+        clarus_buf_append(&t, d, 2);
+        for (int j = g[k].onset; j < g[k].coda_end; j++)
+            clarus_buf_putc(&t, w->s[j].ph);
+    }
+    rc = t.len > 0 ? set_from_text(fe, u, word, t.p, t.len) : 0;
+    clarus_buf_free(&t);
+    return rc;
+}
+
 int es_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8_t *letters, size_t n,
                  const clarus_pron *given)
 {
@@ -447,67 +532,11 @@ int es_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
     int rc;
 
     if (given != NULL) {
-        /* an annotation that left boundaries or stress unwritten: the phones it wrote are kept and
-           syllabified here by the rules of the language */
-        wbuf w;
-        grp g[MAXSYL];
-        int ng, st = -1, prev_end = 0;
-        clarus_buf t = CLARUS_BUF_INIT;
+        size_t mark = clarus_scratch_mark();
+        word_tmp *tm = CLARUS_SCRATCH_NEW(word_tmp, 1);
 
-        memset(&w, 0, sizeof w);
-        for (uint16_t k = 0; k < given->nsyl; k++)
-            for (uint16_t j = 0; j < given->syl[k].nphone && w.n < MAXSEG; j++) {
-                uint16_t id = given->phone[given->syl[k].phone0 + j];
-                uint8_t c = id < L->inv.nphoneme ? (uint8_t)L->inv.phoneme[id].sym[0] : '?';
-                int kind = K_C;
-
-                if (c == 'a' || c == 'e' || c == 'o')
-                    kind = K_S;
-                else if (c == 'i' || c == 'u')
-                    kind = K_S;      /* written as a nucleus: a nucleus */
-                w.s[w.n].ph = c;
-                w.s[w.n].kind = (uint8_t)kind;
-                w.n++;
-            }
-        ng = find_groups(&w, g);
-        if (ng == 0)
-            return 0;
-        for (int k = 0; k < ng; k++) {
-            int next_first = k + 1 < ng ? g[k + 1].first : w.n;
-            int nc = next_first - g[k].last - 1;
-
-            g[k].onset = prev_end;
-            if (k + 1 < ng) {
-                g[k].coda_end = g[k].last + 1 + coda_count(&w.s[g[k].last + 1], nc);
-                prev_end = g[k].coda_end;
-            } else {
-                g[k].coda_end = w.n;
-            }
-        }
-        if (given->marked) {
-            for (int k = 0; k < ng && st < 0; k++) {
-                int idx = g[k].nuc;
-                int pos = 0;
-
-                for (uint16_t sy = 0, c = 0; sy < given->nsyl; sy++)
-                    for (uint16_t j = 0; j < given->syl[sy].nphone; j++, c++)
-                        if (c == idx)
-                            pos = given->mark != NULL ? given->mark[given->syl[sy].phone0 + j] : CLARUS_PRON_UNMARKED;
-                if (pos == 1)
-                    st = k;
-            }
-        }
-        if (st < 0)
-            st = ng == 1 ? 0 : ng - 2;
-        for (int k = 0; k < ng; k++) {
-            char d[3] = { '.', (char)(k == st ? '1' : '0'), 0 };
-
-            clarus_buf_append(&t, d, 2);
-            for (int j = g[k].onset; j < g[k].coda_end; j++)
-                clarus_buf_putc(&t, w.s[j].ph);
-        }
-        rc = t.len > 0 ? set_from_text(fe, u, word, t.p, t.len) : 0;
-        clarus_buf_free(&t);
+        rc = tm != NULL ? given_with(fe, u, word, given, tm) : CLARUS_E_NOMEM;
+        clarus_scratch_release(mark);
         return rc;
     }
     rc = es_word_pron(es_dialect_of(L), letters, n, &b);

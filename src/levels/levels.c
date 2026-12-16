@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "engine/trace.h"
 #include "levels/levels.h"
 
@@ -1006,7 +1007,13 @@ static int lv_row(lv_rd *rd, char **fld)
     return CLARUS_E_OK;
 }
 
-int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, clarus_arena *a, clarus_stretch **out)
+/* clarus_lv_segments_next's field list, on the scratch stack (base/scratch.h). */
+struct segments_tmp {
+    char *fld[LV_MAXCOL];
+};
+
+static int segments_next_with(clarus_lv_segfile *sf, const clarus_langdata *L, clarus_arena *a,
+                              clarus_stretch **out, struct segments_tmp *t)
 {
     if (out == NULL)
         return CLARUS_E_ARG;
@@ -1068,7 +1075,7 @@ int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, cla
             }
         }
         sf->pending = false;
-        char *fld[LV_MAXCOL];
+        char **fld = t->fld;
         int n = lv_split(sf->line, fld, LV_MAXCOL);
         if (n != sf->ncol)
             return lv_seg_fail(sf, "a row that has not the header row's %d fields", sf->ncol);
@@ -1112,6 +1119,18 @@ int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, cla
         return 0;
     *out = rd.s;
     return 1;
+}
+
+int clarus_lv_segments_next(clarus_lv_segfile *sf, const clarus_langdata *L, clarus_arena *a, clarus_stretch **out)
+{
+    size_t mark = clarus_scratch_mark();
+    struct segments_tmp *t = CLARUS_SCRATCH_NEW(struct segments_tmp, 1);
+    int rc = t != NULL ? segments_next_with(sf, L, a, out, t) : CLARUS_E_NOMEM;
+
+    if (t == NULL && out != NULL)
+        *out = NULL;
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- L5: the stream file --------------------------------------------------------------------------- */

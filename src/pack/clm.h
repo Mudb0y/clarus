@@ -37,8 +37,9 @@
 
 #include "base/base.h"
 
-#define CLARUS_CLM_FORMAT_V1 1u
-#define CLARUS_CLM_FORMAT    2u
+#define CLARUS_CLM_FORMAT_V1 1u     /* fixed 12-byte nodes; still read                              */
+#define CLARUS_CLM_FORMAT_V2 2u     /* tree bytecode; still read, leaf numbers found the slow way   */
+#define CLARUS_CLM_FORMAT    3u     /* format 2 and the YES table: what clarus-datac writes         */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {
