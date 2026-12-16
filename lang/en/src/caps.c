@@ -577,6 +577,24 @@ static bool spell_initial_a(const clarus_langdata *d, const clarus_tok *nt)
     return false;
 }
 
+/* A short option names its letter (including -a). For bundles like -la,
+   -abc and -cftuvSUX, use the same spelling tests as for capitals. Leave
+   pronounceable fragments such as -ing and -word to the hyphen reader. */
+static bool short_options(const clarus_langdata *d, const uint8_t *s, size_t n)
+{
+    uint8_t upper[3];
+
+    if (n == 0 || run_of_letters(d, s, n) != n)
+        return false;
+    if (n <= 2 || !caps_sayable_strict(d, s, n))
+        return true;
+    if (n > sizeof upper)
+        return false;
+    for (size_t i = 0; i < n; i++)
+        upper[i] = s[i] >= 'a' && s[i] <= 'z' ? (uint8_t)(s[i] - 'a' + 'A') : s[i];
+    return letters_not_word(d, upper, n) || lex_spells_token(d, upper, n);
+}
+
 int caps_try(clarus_front *fe, const clarus_tok *tok)
 {
     const clarus_langdata *d = clarus_front_data(fe);
@@ -586,6 +604,12 @@ int caps_try(clarus_front *fe, const clarus_tok *tok)
 
     if (n == 0)
         return 0;
+    if (s[0] == '-' && short_options(d, s + 1, n - 1)) {
+        rc = ab_say_text(fe, "dash", AB_SKIP(CLARUS_DICT_MAIN) | AB_SKIP(CLARUS_DICT_ABBV));
+        if (rc >= 0)
+            rc = ab_say_spelled(fe, s + 1, n - 1);
+        return rc < 0 ? rc : 1;
+    }
     if ((rc = dotted(fe, tok)) != 0)
         return rc;
     r = run_of_letters(d, s, n);

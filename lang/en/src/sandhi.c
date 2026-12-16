@@ -1,7 +1,7 @@
 /* lang/en/src/sandhi.c -- across-word phonological sandhi and weak-form vowel/stress rules.
    Contract: en.h.
 
-   Rules (at most one-word look-ahead):
+   Rules (one-word look-ahead, two for passive "used to"):
      - monosyllabic function words at `reduced` or `weak` lose stress unless phrase-final;
        polysyllabic words preserve lexical stress;
      - weak forms ending in an open vowel (`the`, `to`, `a`, `into`, `onto`) select prevocalic
@@ -73,6 +73,24 @@ static int open_vowel(const clarus_langdata *d, uint16_t c, uint16_t q, int st, 
     return ph_is(d, q, "tdszSZCJnkgGNy") ? ph(d, 'x') : ph(d, 'X');
 }
 
+/* "It is used to write" is passive and keeps /zd/. Habitual "used to
+   write" and "is used to writing" (accustomed) still have /st/. A verb
+   like "bring" has no separate -ing syllable. */
+static bool passive_used(const clarus_stretch *u, const en_pw *pw, uint32_t w)
+{
+    const en_pw *verb;
+    uint8_t prev;
+
+    if (w == 0 || w + 2 >= u->nword || pw[w].n != 4 || memcmp(pw[w].s, "used", 4) != 0 ||
+        u->word[w - 1].phrase != u->word[w].phrase || u->word[w + 2].phrase != u->word[w].phrase)
+        return false;
+    prev = pw[w - 1].cls;
+    verb = &pw[w + 2];
+    return (prev == EN_C_BE || prev == EN_C_BE_SG || prev == EN_C_BE_NEG) &&
+           u->word[w + 2].wclass == CLARUS_WC_VERB &&
+           !(u->word[w + 2].nsyl > 1 && verb->n >= 3 && memcmp(verb->s + verb->n - 3, "ing", 3) == 0);
+}
+
 /* The rules of one word w, in the order the file's head gives them. */
 static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *pw, uint32_t w,
                      int32_t reduced, int32_t weak, bool us, bool clear)
@@ -125,7 +143,8 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
        devoiced (the rules of the head of the file), unless annotated or separated by a pause */
     if (pw != NULL && !(x->flags & CLARUS_W_PRON) && u->word[w + 1].nbrk_before == 0 &&
         (pw[w].cls == EN_C_MAIN_HAVE || (pw[w].attr & EN_A_SEMI)) &&
-        pw[w + 1].n == 2 && pw[w + 1].s[0] == 't' && pw[w + 1].s[1] == 'o') {
+        pw[w + 1].n == 2 && pw[w + 1].s[0] == 't' && pw[w + 1].s[1] == 'o' &&
+        !passive_used(u, pw, w)) {
         static const char voiced[] = "bdgvDzZJ", voiceless[] = "ptkfTsSC";
 
         for (uint32_t i = p1; i > p0; i--) {

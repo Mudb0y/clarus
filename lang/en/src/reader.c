@@ -169,6 +169,7 @@ static const uint8_t *mark_name(const clarus_langdata *d, uint8_t mark, size_t *
 typedef struct rd_tok {
     const uint8_t *s;
     uint32_t       len, lead, cend, aend;
+    bool           literal;
 } rd_tok;
 
 static void rd_parse(const clarus_langdata *d, const uint8_t *s, uint32_t len, rd_tok *r)
@@ -179,6 +180,30 @@ static void rd_parse(const clarus_langdata *d, const uint8_t *s, uint32_t len, r
     memset(r, 0, sizeof *r);
     r->s = s;
     r->len = len;
+    /* A quoted command argument such as "-" or the traditional man-page
+       spelling `.' names the mark. Keep it out of the sentence-ending tail,
+       but leave any punctuation after the closing quote there. */
+    while (i < len && is_opener(s[i]))
+        i++;
+    if (len - i >= 3 && (is_dquote(s[i]) || is_squote(s[i]) || s[i] == '`') &&
+        (s[i + 1] == '-' || s[i + 1] == '.')) {
+        uint32_t end = i + 2;
+
+        if (s[i + 1] == '-' && s[end] == '-')
+            end++;
+        if (end < len && (is_dquote(s[i]) ? is_dquote(s[end]) : is_squote(s[end]))) {
+            uint32_t k = end + 1;
+
+            while (k < len && (is_mark(s[k]) || is_closer(s[k])))
+                k++;
+            if (k == len) {
+                r->lead = i + 1;
+                r->cend = r->aend = end;
+                r->literal = true;
+                return;
+            }
+        }
+    }
     while (i < len && (is_opener(s[i]) || is_dquote(s[i])))
         i++;
     j = len;
@@ -188,13 +213,13 @@ static void rd_parse(const clarus_langdata *d, const uint8_t *s, uint32_t len, r
         for (uint32_t k = j; k < len; k++)
             quoted = quoted || is_squote(s[k]);
     }
-    if (i + 1 < len && is_squote(s[i]) && is_upper(d, s[i + 1]))
+    if (i + 1 < len && is_squote(s[i]) && (is_upper(d, s[i + 1]) || s[i + 1] == '-'))
         quoted = true;                          /* 'Hello is an opening quotation mark; 'tis is a word */
     if (quoted && j > i + 1)
         i++;
     else
         quoted = false;
-    if (!quoted) {                              /* cats' and goin' : the apostrophe is the word's */
+    if (!quoted && i < j && s[i] != '-') {      /* cats' and goin', but not a flag ending a quotation */
         while (j < len && is_squote(s[j]) && j > i && is_alnum(d, s[j - 1]))
             j++;
     }
@@ -832,6 +857,40 @@ static bool meaningful_lead_dash(const clarus_langdata *d, const uint8_t *s, uin
     return false;
 }
 
+/* A terminal "(s)" on a word marks an optional plural, not an aside
+   containing the letter S. Leave expressions such as x(s) alone. */
+static bool optional_plural(const clarus_langdata *d, const rd_tok *r)
+{
+    if (r->cend - r->lead < 4 || r->cend >= r->len ||
+        memcmp(r->s + r->cend - 2, "(s)", 3) != 0)
+        return false;
+    for (uint32_t i = r->lead; i < r->cend - 2; i++)
+        if (!is_letter(d, r->s[i]))
+            return false;
+    return true;
+}
+
+/* In descriptions of names that "start with ." the dot is also a
+   sentence boundary. Say its name after "with", leaving the stop in
+   place. Other spaced sentence stops remain silent. */
+static bool introduces_dot(const clarus_front *fe, const clarus_langdata *d, const clarus_tok *tok)
+{
+    static const char *const verbs[] = {
+        "start", "starts", "starting", "begin", "begins", "beginning", "end", "ends", "ending"
+    };
+    clarus_tok prev;
+
+    if (tok->len != 4 || memcmp(tok->s, "with", 4) != 0 || clarus_front_peek(fe, -1, &prev) != 1)
+        return false;
+    for (size_t i = 0; i < sizeof verbs / sizeof verbs[0]; i++) {
+        const char *v = verbs[i];
+        if (prev.len == strlen(v) && lower_of(d, prev.s[0]) == v[0] &&
+            memcmp(prev.s + 1, v + 1, prev.len - 1) == 0)
+            return true;
+    }
+    return false;
+}
+
 int en_expand(clarus_front *fe, const clarus_tok *tok)
 {
     const clarus_langdata *d = clarus_front_data(fe);
@@ -914,7 +973,26 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
         if (is_opener(tok->s[k]) && (rc = silent_break_text(&c, "(")) < 0)
             return rc;
 
-    if (r.cend > r.lead) {
+    if (r.literal) {
+        for (uint32_t i = r.lead; i < r.cend; i++) {
+            const char *name = tok->s[i] == '-' ? "dash" : "dot";
+
+            if ((rc = clarus_front_emit_text(fe, (const uint8_t *)name, strlen(name), SKIP_ALL)) < 0)
+                return rc;
+        }
+        c.adjacent = false;
+    } else if (optional_plural(d, &r)) {
+        uint32_t n = r.cend - r.lead - 2;
+        uint8_t *plural = clarus_arena_alloc(clarus_front_arena(fe), n + 1, 1);
+
+        if (plural == NULL)
+            return CLARUS_E_NOMEM;
+        memcpy(plural, tok->s + r.lead, n);
+        plural[n] = 's';
+        if ((rc = read_part(&c, plural, n + 1, false)) < 0)
+            return rc;
+        r.cend++;                               /* consume the closing parenthesis */
+    } else if (r.cend > r.lead) {
         clarus_tok core;
         uint32_t from = r.lead, to = r.cend;
         bool lead_break = false, trail_break = false;
@@ -990,6 +1068,8 @@ int en_expand(clarus_front *fe, const clarus_tok *tok)
         }
     }
 
+    if (more && nt.len == 1 && nt.s[0] == '.' && introduces_dot(fe, d, tok))
+        return clarus_front_emit_text(fe, (const uint8_t *)"dot", 3, SKIP_ALL);
     group_of(tok->s, r.cend, tok->len, &g);     /* what stands behind the core */
     switch (g.kind) {
     case G_NONE:

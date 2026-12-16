@@ -244,6 +244,11 @@ static bool ah_has_asp_lead(const clarus_clm *m, const int32_t *vec, const int32
     return false;
 }
 
+static bool h_after_pause(const clarus_stretch *s, uint32_t seg)
+{
+    return seg > 0 && s->seg[seg - 1].kind == CLARUS_SEG_PAUSE && s->seg[seg].onset == CLARUS_ONSET_H;
+}
+
 /* Earliest timestamp on track `tr` that a following US English segment will emit, so `seg`
    never writes past its successor and avoids CLARUS_PT_REFUSED drops. */
 static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
@@ -262,6 +267,9 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
         bool j_vow, j_red, j_schwa, j_avstop, j_bnas;
         clarus_ms t_first;
 
+        if (j == seg + 1 && (tr == CLARUS_T_AV || tr == CLARUS_T_AH) && h_after_pause(s, j) &&
+            cur_an[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET)
+            return cur_an[CLARUS_AN_B];
         if (timed(s, j) != 0) {
             const clarus_seg *gj = &s->seg[j];
             const clarus_pk_sound *sj =
@@ -502,8 +510,14 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
             }
         }
         for (int i = ah0; i >= 0 && i < ah1; i++) {
-            if (out[i].t <= an[CLARUS_AN_A] && out[i].v > 34)
+            if (out[i].t <= an[CLARUS_AN_A] && out[i].v > 34) {
                 has_ah_asp = true;
+                /* The vowel's lead is the entire /h/. Its quietest targets sit only
+                   2 dB above idle, making e.g. "hat" sound like "at". Lift just this
+                   breath noise, keeping the vowel and aspirated stops unchanged. */
+                if (g->onset == CLARUS_ONSET_H && out[i].v < 52)
+                    out[i].v = out[i].v + 9 > 52 ? 52 : out[i].v + 9;
+            }
         }
         if (g->onset == CLARUS_ONSET_H && !has_ah_asp && ah0 >= 0 &&
             out[ah0].t <= an[CLARUS_AN_A] && out[ah0].v <= 34) {
@@ -514,6 +528,20 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 if (i > ah0 && out[i].t < out[i - 1].t)
                     out[i].t = out[i - 1].t;
             }
+        }
+        /* Some vowels inherit aspiration from the preceding segment. After a
+           pause that segment supplies silence, as in the second "help, help".
+           Supply the missing lead here and let the usual AV rule delay voicing. */
+        if (h_after_pause(s, seg) && !has_ah_asp && ah0 >= 0 && out[ah0].t > an[CLARUS_AN_A]) {
+            if (n + 2 > cap)
+                return CLARUS_E_LIMIT;
+            memmove(&out[ah0 + 2], &out[ah0], (size_t)(n - ah0) * sizeof *out);
+            out[ah0].t = an[CLARUS_AN_S];
+            out[ah0].v = 50;
+            out[ah0 + 1] = out[ah0];
+            out[ah0 + 1].t = an[CLARUS_AN_A];
+            n += 2;
+            has_ah_asp = true;
         }
         for (int i = av0; i >= 0 && i < av1; i++) {
             if (out[i].v == 0 && out[i].t >= an[CLARUS_AN_A])
