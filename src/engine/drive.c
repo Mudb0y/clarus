@@ -15,6 +15,7 @@
 
 #include "engine/engine_int.h"
 #include "model/feat.h"
+#include "model/polish.h"
 #include "model/realise.h"
 #include "model/voice.h"
 #include "model/vstate.h"
@@ -114,6 +115,8 @@ static int realise_to(clarus_core *e, clarus_stretch *s, uint32_t upto, bool *cl
     }
     uint32_t a = s->nseg;
     while (s->words_realised < upto) {
+        if (clarus_eng_cancelled(e))
+            return CLARUS_E_CANCELLED;
         uint32_t w = s->words_realised;
         int rc;
         if (e->force != NULL && e->force->realise != NULL) {
@@ -227,6 +230,8 @@ static const clarus_dur_given *dur_given(clarus_core *e)
 
 static int time_syllable(clarus_core *e, clarus_stretch *s, uint32_t syl)
 {
+    if (e->voice_frames != NULL)
+        return 0;
     if (!timing_forced(e) || dur_given(e) != NULL)
         return clarus_dur_syllable(&e->L, s, syl, &e->dst, dur_given(e), watch_of(e));
     const clarus_syl *y = &s->syl[syl];
@@ -241,6 +246,8 @@ static int time_syllable(clarus_core *e, clarus_stretch *s, uint32_t syl)
 
 static int time_pause(clarus_core *e, clarus_stretch *s, uint32_t i)
 {
+    if (e->voice_frames != NULL)
+        return 0;
     if (!timing_forced(e) || dur_given(e) != NULL)
         return clarus_dur_pause(&e->L, s, i, &e->dst, dur_given(e), watch_of(e));
     int rc = given(e, s, i, CLARUS_DUR_ALL);
@@ -720,6 +727,19 @@ int clarus_eng_speak(clarus_core *e, clarus_stretch *s)
         s->words_realised = 0;
     }
 
+#ifdef CLARUS_POLISH
+    /* The default Polish voice needs phrase durations and the last voiced vowel
+       before the first request. Forced stages keep their original clock. */
+    if ((e->language & ~0xFF00u) == 0x00110000u && e->force == NULL &&
+        e->cfg.pack_override == NULL && clarus_polish_voice(&e->L, s)) {
+        if ((rc = realise_to(e, s, s->nword, &closed, cache)) != 0)
+            goto out;
+        if ((rc = clarus_polish_prepare(&e->L, s, &e->env, watch_of(e), &e->voice_frames,
+                                         &e->nvoice_frames)) != 0)
+            goto out;
+    }
+#endif
+
     uint32_t i = 0;                         /* the next segment to request */
     for (uint32_t k = 0; k <= s->nword; k++) {
         if (clarus_eng_cancelled(e)) {
@@ -800,8 +820,8 @@ int clarus_eng_speak(clarus_core *e, clarus_stretch *s)
         if ((rc = forced_marks(e, s, s->nseg)) != 0 || (rc = seg_points(e, s, s->nseg)) != 0)
             goto out;
     }
-    if (clarus_framegen_is_open(e->gen)) {
-        rc = CLARUS_E_INTERNAL;                /* the stretch had no final segment */
+    if (clarus_framegen_is_open(e->gen) || (e->voice_frames && e->nftime != e->nvoice_frames)) {
+        rc = CLARUS_E_INTERNAL;                /* the stretch did not finish on its clock */
         goto out;
     }
 
@@ -823,6 +843,7 @@ int clarus_eng_speak(clarus_core *e, clarus_stretch *s)
         e->carry_lang = e->language;
     }
 out:
+    e->voice_frames = NULL;
     e->seg_no += s->nseg;
     e->s = NULL;
     if (rc != 0 && rc != CLARUS_E_CANCELLED && rc != CLARUS_E_NOMEM) {

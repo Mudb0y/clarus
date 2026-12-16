@@ -326,7 +326,18 @@ int clarus_eng_fg_sink(void *ctx, const clarus_fg_event *ev)
             rc = CLARUS_E_CANCELLED;
             break;
         }
-        rc = frame(e, ev);
+        if (e->voice_frames != NULL) {
+            clarus_fg_event voiced = *ev;
+            if (e->nftime >= e->nvoice_frames ||
+                e->voice_frames[e->nftime][CLARUS_P_UI] != ev->frame[CLARUS_P_UI]) {
+                rc = CLARUS_E_INTERNAL;
+                break;
+            }
+            voiced.frame = e->voice_frames[e->nftime];
+            rc = frame(e, &voiced);
+        } else {
+            rc = frame(e, ev);
+        }
         break;
     case CLARUS_FG_HOLD:
         if (e->s != NULL) {

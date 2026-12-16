@@ -17,7 +17,7 @@ Clarus is a self-contained, MIT-licensed C11 formant text-to-speech engine. It h
   - **French** (`fr-FR`, `frfr`)
   - **Canadian French** (`fr-CA`, `frca`)
   - **Italian** (`it-IT`, `itit`)
-  - **Polish** (`pl-PL`, `plpl`)
+  - **Polish** (`pl-PL`, `plpl`) — [default voice and examples](docs/polish.md)
   - **Japanese** (`ja-JP`, `jajp`)
   - **Finnish** (`fi-FI`, `fifi`)
   - **Brazilian Portuguese** (`pt-BR`, `ptbr`)

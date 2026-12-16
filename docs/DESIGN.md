@@ -13,7 +13,7 @@ Where this document and a header disagree on an exact C signature, the header (`
 1. **A small, modern C library.** `libclarus.so.1` (`clarus.dll` on Windows) exports the 39 functions declared in `include/clarus.h`: UTF-8 everywhere, explicit status codes, synchronous push-based synthesis with events delivered on the caller's thread, sample-exact mark offsets, one thread-safe cancel, and versioned symbols. The CLI (`clarus`) and the Speech Dispatcher module (`sd_clarus`) use only this interface. The legacy ECI interface (`include/eci.h`, `libeci.so.1`, 72 entry points) remains as a deprecated opt-in build (`zig build -Deci`) for existing ECI callers; it shares the engine core and produces bit-identical audio.
 2. **Modular multi-stage pipeline.** Every representation boundary between input filtering and PCM output is explicitly typed, observable, and injectable through taps and force hooks (`src/engine/trace.h`), allowing stage-by-stage inspection and isolation with developer tools (`clarus-stage`, `clarus-synth`, `clarus-resample`, `clarus-feat`, `clarus-targets`).
 3. **Deterministic fixed-point synthesis.** Downstream of parameter target generation, the track store, frame generator, and formant synthesiser run entirely in exact integer arithmetic with no floating-point operations per frame or sample.
-4. **Data-driven multilingual support.** One runtime engine serves all 15 supported languages (`enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `plpl`, `jajp`, `fifi`, `ptbr`, `kokr`, `zhcn`, `zhtw`). Language-specific code and compiled data live strictly inside `lang/<tag>/` and `lang/<family>/src/`.
+4. **Data-driven multilingual support.** One runtime engine serves all 15 supported languages (`enus`, `engb`, `dede`, `eses`, `esus`, `frfr`, `frca`, `itit`, `plpl`, `jajp`, `fifi`, `ptbr`, `kokr`, `zhcn`, `zhtw`). Language-specific code and compiled data live inside `lang/<tag>/` and `lang/<family>/src/`. The optional `lang/plpl/model/` sources compile in the model layer, separately from the reader.
 5. **Small, portable C11 runtime.** Pure C11 with standard C/math/threading libraries (`libc`, `libm`, POSIX threads on Unix or Win32 primitives under `port/win32/`). No Python or external scripting runtime is required to build or run the engine.
 6. **Library robustness.** Bounded execution on hostile or malformed byte streams (`CLARUS_E_LIMIT` and per-unit error isolation), zero per-frame or per-sample heap allocation, safe concurrent independent instances, and safe host exit or `dlclose` while instances exist.
 
@@ -499,6 +499,8 @@ Target point timestamps use `clarus_feat_anchors` (`src/model/feat.c`), reaching
 ### 10.6 Voice state and adaptation (`vstate.c`, `voice.c`)
 
 `vstate.c` tracks the 8 ECI voice parameters across presets (`reported`, `intext`, and `later-lineage` `fresh`), API parameter setters, inline backtick annotations, and dialect switches (`clarus_vstate_relang`). `voice.c` evaluates `voice.clm` closed forms to compute per-request 62-column synthesiser `clarus_setup` blocks and voice-dependent track adjustments.
+
+The [Polish default voice](polish.md) has a stretch-level model pass before normal delivery. It predicts durations and source controls using the Polish and US English models, fits intonation and articulation in double precision and rounds to integer frame controls. L5 remains the underlying Polish point stream. L6 records the prepared frames actually sent to Stage H. The integer frame generator, mark scheduler and synthesisers are shared with the other voices.
 
 ---
 

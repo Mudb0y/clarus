@@ -397,6 +397,10 @@ fn coreModule(
     // find theirs beside them, and are compiled once however many languages share them.
     var shared_done: std.StringArrayHashMapUnmanaged(void) = .empty;
     for (langs) |lang| {
+        if (std.mem.eql(u8, lang, "plpl")) {
+            module.addCMacro("CLARUS_POLISH", "1");
+            module.addCSourceFiles(.{ .files = cFiles(b, "lang/plpl/model"), .flags = config.flags });
+        }
         const shared = sharedDirs(b, lang);
         var lang_flags: std.ArrayList([]const u8) = .empty;
         lang_flags.appendSlice(arena, config.flags) catch @panic("OOM");
@@ -771,6 +775,14 @@ const Generated = struct {
 /// The sources the build writes: the tables the generators print, the language registry, and the
 /// languages' packs bundled as C, or the empty pack of a language with no data files yet.
 fn generate(b: *Build, host: Host, langs: []const []const u8) Generated {
+    const us_acoustics: []const []const u8 = &.{
+        "lang/enus/data/codes-core.tsv",      "lang/enus/data/codes.tsv",
+        "lang/enus/data/language.tsv",        "lang/enus/data/mouth.tsv",
+        "lang/enus/data/phones-features.tsv", "lang/enus/data/phones.tsv",
+        "lang/enus/data/pitch.clm",           "lang/enus/data/presets.tsv",
+        "lang/enus/data/targets.clm",         "lang/enus/data/timing.clm",
+        "lang/enus/data/voice.clm",
+    };
     const arena = b.graph.arena;
     var files: std.ArrayList(LazyPath) = .empty;
     var packs: std.ArrayList(LazyPath) = .empty;
@@ -793,8 +805,18 @@ fn generate(b: *Build, host: Host, langs: []const []const u8) Generated {
     bundle.setCwd(b.path("."));
     bundle.addArgs(&.{ "--bundle", "-o" });
     const bundle_c = bundle.addOutputFileArg("packs_bundle.c");
+    // Polish borrows US acoustic models. A Polish-only build needs the pack, but
+    // must not register the English reader or expose another selectable language.
+    var polish = false;
+    var english = false;
     for (langs) |lang| {
-        const data = dataFiles(b, lang);
+        if (std.mem.eql(u8, lang, "plpl")) polish = true;
+        if (std.mem.eql(u8, lang, "enus")) english = true;
+    }
+    const acoustic_only = polish and !english;
+    for (0..langs.len + @as(usize, @intFromBool(acoustic_only))) |i| {
+        const lang = if (i < langs.len) langs[i] else "enus";
+        const data = if (i < langs.len) dataFiles(b, lang) else us_acoustics;
         if (data.len == 0) {
             const name = b.fmt("pack_{s}.c", .{lang});
             files.append(arena, written.add(name, emptyPack(b, lang))) catch @panic("OOM");

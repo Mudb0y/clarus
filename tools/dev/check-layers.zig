@@ -95,6 +95,21 @@ const Check = struct {
         };
         const langs = try c.glob("lang", "", .any);
         for ([_][]const u8{ ".c", ".h" }) |suffix| {
+            // Language-specific acoustic models obey the model layer's rules.
+            for (langs) |lang| {
+                const dir = c.fmt("{s}/model", .{lang});
+                for (try c.glob(dir, suffix, .file)) |f| {
+                    for (try c.includesOf(f)) |inc| {
+                        const top = topOf(inc);
+                        const ok = if (std.mem.findScalar(u8, inc, '/') == null)
+                            c.isFile(c.fmt("{s}/{s}", .{ dir, inc }))
+                        else
+                            std.mem.eql(u8, top, "model") or contains(c.allowedFor("model") orelse &.{}, top);
+                        if (!ok) c.complain("{s} includes \"{s}\"", .{ f, inc });
+                        c.privateOk(f, inc, "");
+                    }
+                }
+            }
             // sh sorts the matches of lang/*/src/*.c as whole paths.
             var files: std.ArrayList([]const u8) = .empty;
             for (langs) |lang| try files.appendSlice(c.arena, try c.glob(c.fmt("{s}/src", .{lang}), suffix, .file));

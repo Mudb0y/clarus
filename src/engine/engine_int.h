@@ -134,6 +134,8 @@ struct clarus_core {
     int32_t                period;
     uint32_t               frame0;          /* frames of the run before the stretch's first       */
     uint32_t               frame_no;        /* frames of the run                                  */
+    int32_t                (*voice_frames)[CLARUS_FRAME_N]; /* optional, on the stretch clock */
+    size_t                   nvoice_frames;
     clarus_ms                *ftime; size_t nftime, cap_ftime;
     bool                   flushed;
     clarus_ms                 clock;           /* forced timing: where the next segment starts       */
