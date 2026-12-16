@@ -891,6 +891,8 @@ static int find_out(const clarus_clm *m, const char *what, const char *role, int
 
 /* run_item's feature vector, anchors and law targets, on the scratch stack (base/scratch.h). */
 struct run_tmp {
+    clarus_pitch_item       it;             /* here too, not on the stack: a kernel frame stays under
+                                               1024 bytes even with LTO inlining (CLAUDE.md) */
     int32_t                 vec[CLARUS_FEAT_MAX];
     int32_t                 an[CLARUS_AN_N], an2[CLARUS_AN_N];
     clarus_pitch_law_target lall[2 * CLARUS_PITCH_MAX];
@@ -902,7 +904,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
                          struct run_tmp *tmp)
 {
     const clarus_clm *m;
-    clarus_pitch_item it;
+    clarus_pitch_item *it = &tmp->it;
     int32_t *vec = tmp->vec, *an = tmp->an, k = 0;
     int rc, o, nout = 0, by_time = clarus_pitch_model_by_time(L);
     const char *rn;
@@ -916,9 +918,9 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         return CLARUS_E_STATE;
     if (!pause && item < st->next_syl)
         return CLARUS_E_STATE;
-    if ((rc = item_inputs(L, s, item, pause, st, watch, &it, vec, an)) != 0)
+    if ((rc = item_inputs(L, s, item, pause, st, watch, it, vec, an)) != 0)
         return rc == CLARUS_E_STATE && pause ? 0 : rc;     /* a pause in a stretch of no syllable */
-    rn = clarus_pitch_role_name(it.role);
+    rn = clarus_pitch_role_name(it->role);
     if ((o = find_out(m, "count", rn, -1)) >= 0 && clarus_clm_int(m, o, vec, &k, NULL) != 0)
         return CLARUS_E_DATA;
     if (k > CLARUS_PITCH_MAX)
@@ -955,7 +957,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
     uint32_t entries[CLARUS_PITCH_MAX];
     int hos[CLARUS_PITCH_MAX], tos[CLARUS_PITCH_MAX], next_first = clarus_pitch_model_h_next(L);
     for (int i = 0; i < k; i++) {
-        int r = next_first ? k - 1 - i : i, cls = rank_class(it.role, r);
+        int r = next_first ? k - 1 - i : i, cls = rank_class(it->role, r);
 
         hos[r] = tos[r] = -1;
         entries[r] = 0;
@@ -984,7 +986,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
             }
         }
     for (int r = 0; r < k; r++) {
-        int to = tos[r], cls = rank_class(it.role, r), width = 0;
+        int to = tos[r], cls = rank_class(it->role, r), width = 0;
         int32_t h = hs[r], dn;
         uint32_t entry = entries[r];
         const int16_t *rec;
@@ -1021,12 +1023,12 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
             t = tl;
         else if (clarus_clm_time(&forms[0], anb, &t) != 0 || t < 0)
             continue;                   /* an anchor not settled: the target is not made */
-        if (it.frame.tonal && !pause &&
+        if (it->frame.tonal && !pause &&
             an[CLARUS_AN_YB] != CLARUS_ANCHOR_UNSET &&
             an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET &&
             t > (an[CLARUS_AN_YB] > an[CLARUS_AN_NA] ? an[CLARUS_AN_YB] : an[CLARUS_AN_NA]))
             t = an[CLARUS_AN_NA];
-        if (too_early(&it.frame, st, t))
+        if (too_early(&it->frame, st, t))
             continue;                   /* enforce frame target time ordering */
         /* the syllable the target is made on: the item's own, or (d = 1) the one before it, by
            where the span of its form starts, or by its time where the language's model says so
@@ -1047,15 +1049,15 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
             return CLARUS_E_LIMIT;
         memset(&out[nout], 0, sizeof out[nout]);
         out[nout].t = t;
-        out[nout].v = clarus_pitch_value(&it.frame, it.n - dn > 0 ? it.n - dn : 0, h);
+        out[nout].v = clarus_pitch_value(&it->frame, it->n - dn > 0 ? it->n - dn : 0, h);
         out[nout].track = CLARUS_T_F0;
         out[nout].kind = CLARUS_PT_POINT;
         out[nout].seg = (uint16_t)(pause ? item : s->syl[item].seg0);
         out[nout].rule = CLARUS_PITCH_RULE(cls, entry);
-        state_point(s, &it, st, t, out[nout].v, cls, h);
+        state_point(s, it, st, t, out[nout].v, cls, h);
         nout++;
     }
-    state_item(s, &it, pause, nout, st);
+    state_item(s, it, pause, nout, st);
     return nout;
 }
 

@@ -33,6 +33,9 @@ point gives the same integers on every target.
 - No stack frame reaches 1024 bytes (2048 under KASAN): Kbuild refuses it
   (`-Wframe-larger-than`). Large temporaries go on the scratch stack (`src/base/scratch.h`) or the
   arena. No recursion that deepens with the input, and no variable-length arrays.
+- That holds after inlining too. Kernels built with Clang and LTO (CachyOS's) merge callees into
+  their callers at link time, which only `ld.lld` reports, as a warning `-Werror` does not catch:
+  build against such a kernel with `LLVM=1` and read the link output.
 - Only the C library surface in `port/linux-kernel/include` exists there. A libc function it
   lacks is replaced by the kernel's recommended equivalent under `#ifdef __KERNEL__` (`strncpy`
   is `strscpy_pad`); never by a reimplementation or a hack. Use the kernel's own headers; never
