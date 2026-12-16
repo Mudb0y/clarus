@@ -75,7 +75,7 @@ Key options:
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.
 - **`-Dtarget=x86_64-windows-gnu` / `x86-windows-gnu` / `aarch64-windows-gnu`:** Builds Windows `clarus.dll`, its import library `clarus.lib` and `clarus.exe` for x64, x86 or ARM64 (and with `-Deci`, `eci.dll` and `eci.ini`); see [packaging/WINDOWS.md](packaging/WINDOWS.md).
-- **`-Dtarget=x86_64-uefi -Dlibc-include=DIR`:** The static library alone, for UEFI firmware, compiled against the C library headers in `DIR`; see [UEFI and the Linux Kernel](#uefi-and-the-linux-kernel).
+- **`-Dtarget=ARCH-uefi -Dlibc-include=DIR`:** The static library alone, for UEFI firmware on `ARCH` (`x86_64`, `x86` or `aarch64`), compiled against the C library headers in `DIR`; see [UEFI and the Linux Kernel](#uefi-and-the-linux-kernel).
 - **`-Dspeechd=PREFIX`:** The Speech Dispatcher installation the module is built against (`/usr` for a distribution's packages).
 
 The test runner reads two environment variables: **`CLARUS_NO_SKIP`** fails a test that exits with skip status `77` (`1` for every test, or a list of path fragments), and **`CLARUS_TEST_TIMEOUT=N`** is the per-test timeout in seconds (default `120`).
@@ -92,8 +92,11 @@ A UEFI program, a driver or an application, links Clarus as a static library and
 
 ```sh
 zig build -Dtarget=x86_64-uefi -Dlibc-include=DIR -Doptimize=ReleaseSmall    # zig-out/lib/clarus-static.lib
+zig build -Dtarget=aarch64-uefi -Dlibc-include=DIR                            # or any architecture UEFI runs on
 zig build -Dtarget=x86_64-uefi -Dlibc-include=DIR -Dlangs="enus engb"        # only the languages you need
 ```
+
+The target names the firmware's architecture: `x86_64-uefi`, `x86-uefi` (32-bit) or `aarch64-uefi`. Nothing in Clarus is specific to one. RISC-V, 32-bit ARM and LoongArch firmware also use PE/COFF images, which Zig 0.17.1 cannot yet write for those architectures (`UnsupportedCoffArchitecture`); Clarus's C compiles for them, and builds once Zig can link them.
 
 **2. Supply what the library leaves undefined.** These are exactly the symbols it calls from outside:
 
@@ -106,7 +109,7 @@ zig build -Dtarget=x86_64-uefi -Dlibc-include=DIR -Dlangs="enus engb"        # o
 | Diagnostics | `fprintf`, `stderr`, `getenv` | A language's debugging output. `getenv` may always return `NULL`. |
 | The scratch stack | `clarus_port_scratch_slot` | See step 3. |
 
-No maths library is needed. The compiler's runtime (`__udivti3`), which Zig links, is.
+No maths library is needed. The compiler's runtime is, which Zig links: `__udivti3` on 64-bit firmware, `__alldiv` and its family on 32-bit x86.
 
 **3. Say where each task keeps its scratch stack.** Firmware has no thread-local storage, so the program defines `clarus_port_scratch_slot` ([src/base/scratch.h](src/base/scratch.h)). It returns where the current thread of execution keeps the engine's scratch-stack pointer. A program that calls Clarus from one place at a time returns one static slot:
 
