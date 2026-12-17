@@ -189,7 +189,7 @@ static int say(const clarus_langdata *d, const char *set, size_t setn, uint64_t 
         /* a rule of a base below ten, or the first of a set, takes the whole number as its remainder */
         if (div == 0)
             div = 1;
-        return run_text(d, set, setn, text, len, n, n / div, n % div, depth, out);
+        return run_text(d, set, setn, text, len, n, clarus_udiv64(n, div), clarus_umod64(n, div), depth, out);
     }
 }
 
@@ -252,7 +252,12 @@ static int sp(clarus_buf *b)
     return b->len != 0 && b->p[b->len - 1] != ' ' && clarus_buf_putc(b, ' ') != 0 ? CLARUS_E_NOMEM : 0;
 }
 
-static bool split_hundreds(uint64_t v) { return v >= 100 && v % 100 >= 10 && v % 100 <= 19; }
+static bool split_hundreds(uint64_t v)
+{
+    uint64_t r = clarus_umod64(v, 100);
+
+    return v >= 100 && r >= 10 && r <= 19;
+}
 
 /* v < 1000: separates teen remainders 10..19 as their own word after hundreds. */
 static int below_1000(const clarus_langdata *d, uint64_t v, clarus_buf *b)
@@ -261,9 +266,9 @@ static int below_1000(const clarus_langdata *d, uint64_t v, clarus_buf *b)
 
     if (!split_hundreds(v))
         return it_number_text(d, v, b);
-    if ((rc = it_number_text(d, v - v % 100, b)) != 0 || (rc = sp(b)) != 0)
+    if ((rc = it_number_text(d, v - clarus_umod64(v, 100), b)) != 0 || (rc = sp(b)) != 0)
         return rc;
-    return it_number_text(d, v % 100, b);
+    return it_number_text(d, clarus_umod64(v, 100), b);
 }
 
 /* The thousands, millions or billions part q (below 1000) of a number: q times the scale as one phrase, the
@@ -276,9 +281,9 @@ static int scaled(const clarus_langdata *d, uint64_t q, uint64_t scale, clarus_b
         return it_number_text(d, 1000, b);
     if (!split_hundreds(q))
         return it_number_text(d, q * scale, b);
-    if ((rc = it_number_text(d, q - q % 100, b)) != 0 || (rc = sp(b)) != 0)
+    if ((rc = it_number_text(d, q - clarus_umod64(q, 100), b)) != 0 || (rc = sp(b)) != 0)
         return rc;
-    return it_number_text(d, (q % 100) * scale, b);
+    return it_number_text(d, clarus_umod64(q, 100) * scale, b);
 }
 
 /* v < 10^12. The word `e` follows a million or a billion that has a remainder; a thousand does not take it
@@ -293,8 +298,8 @@ static int words(const clarus_langdata *d, uint64_t v, clarus_buf *b)
 
         if (v < S[k])
             continue;
-        q = v / S[k];
-        r = v % S[k];
+        q = clarus_udiv64(v, S[k]);
+        r = clarus_umod64(v, S[k]);
         if ((rc = scaled(d, q, S[k], b)) != 0)
             return rc;
         if (r == 0)

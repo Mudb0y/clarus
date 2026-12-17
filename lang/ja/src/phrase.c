@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "ja.h"
 
 enum { COMPOUND = 8 };
@@ -347,8 +348,13 @@ static int start_phrase(ja_phrase *out, size_t cap, size_t *np)
     return 0;
 }
 
-int ja_phrases(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_morph *m, size_t n,
-               ja_phrase *out, size_t cap, size_t *np)
+/* ja_phrases's large temporaries, on the scratch stack (base/scratch.h). */
+struct phrases_tmp {
+    ja_mora mo[JA_MAX_MORA];
+};
+
+static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_morph *m, size_t n,
+                        ja_phrase *out, size_t cap, size_t *np, struct phrases_tmp *tmp)
 {
     size_t first = *np;
     const ja_morph *head = NULL, *prev = NULL;
@@ -376,8 +382,7 @@ int ja_phrases(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_m
             head = prev = w;
             continue;
         }
-        ja_mora mo[JA_MAX_MORA];
-        int k = morae_of(ids, d, t, w, mo, JA_MAX_MORA);
+        int k = morae_of(ids, d, t, w, tmp->mo, JA_MAX_MORA);
         if (k < 0)
             return k;
         ja_phrase *ph = *np > first ? &out[*np - 1] : NULL;
@@ -426,7 +431,7 @@ int ja_phrases(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_m
             own <= k)
             own--;                          /* the -ku form of an accented adjective (the header) */
         if (katakana_word(t, w) && ((tag_is(w, "Np") && !(d->off & JA_CV_NAMES)) || (w->flags & JA_UNKNOWN)))
-            own = loanword_accent(mo, k);   /* loanword antepenultimate accent rule */
+            own = loanword_accent(tmp->mo, k); /* loanword antepenultimate accent rule */
         if (!join) {
             int rc = start_phrase(out, cap, np);
             if (rc != 0)
@@ -471,8 +476,8 @@ int ja_phrases(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_m
         if (tag_is(w, "Pc"))
             case_start = ph->nmora + 1;
         for (int j = 0; j < k && ph->nmora < JA_MAX_MORA; j++)
-            ph->mora[ph->nmora++] = mo[j];
-        ends_of(ids, w, mo, k, ph->ends, sizeof ph->ends);
+            ph->mora[ph->nmora++] = tmp->mo[j];
+        ends_of(ids, w, tmp->mo, k, ph->ends, sizeof ph->ends);
         if (!join) {
             if (tag_is(w, "D")) strcpy(ph->starts, "adv");
             else if (tag_is(w, "A") && ja_feat_is(w, 5, "連体形")) strcpy(ph->starts, "adj");
@@ -500,4 +505,15 @@ int ja_phrases(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_m
             out[p].nucleus = 0;
     }
     return 0;
+}
+
+int ja_phrases(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_morph *m, size_t n,
+               ja_phrase *out, size_t cap, size_t *np)
+{
+    size_t mark = clarus_scratch_mark();
+    struct phrases_tmp *tmp = CLARUS_SCRATCH_NEW(struct phrases_tmp, 1);
+    int rc = tmp != NULL ? phrases_with(ids, d, t, m, n, out, cap, np, tmp) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }

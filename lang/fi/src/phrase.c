@@ -362,9 +362,11 @@ int fi_phrase(clarus_front *fe, clarus_stretch *u)
         if (after_heavy)
             u->word[last].type = (int16_t)c.wt_after;
     }
+#ifndef __KERNEL__                     /* no environment and no stderr in the kernel */
     if (getenv("CLARUS_FI_TRACE") != NULL)
         for (uint32_t i = 0; i < u->nword; i++)
             fprintf(stderr, "T\t%u\t%.*s\t%u\t%d\n", i, (int)w[i].n, w[i].s ? (const char *)w[i].s : "", un ? un->flags[i] : 0, u->word[i].level);
+#endif
     return 0;
 }
 

@@ -1,8 +1,11 @@
 /* Polish voice 1. Predict both languages on the same realised segments.
    Only frames are borrowed. Words, marks, pauses and synthesis stay on the
    Polish engine's clock. */
-#include "polish_int.h"
+/* <stdatomic.h> before polish_int.h's K: in the kernel it is linux/atomic.h, whose arm64 half
+   (asm/atomic_ll_sc.h) defines a K of its own and then undefines it. */
 #include <stdatomic.h>
+
+#include "polish_int.h"
 
 #include "model/pitch.h"
 #include "model/targets.h"
@@ -32,19 +35,26 @@ bool clarus_polish_voice(const clarus_langdata *pl, const clarus_stretch *s)
 }
 
 /* As in engine/engine.c, cache only the immutable embedded pack. */
+static atomic_int english_state;
+static clarus_langdata english_data;
+
+void clarus_polish_release(void)
+{
+    atomic_store_explicit(&english_state, 0, memory_order_release);
+}
+
 static int english(clarus_langdata *us)
 {
-    static atomic_int state;
-    static clarus_langdata data;
-    if (atomic_load_explicit(&state, memory_order_acquire) == 2) {
-        *us = data;
+    if (atomic_load_explicit(&english_state, memory_order_acquire) == 2) {
+        *us = english_data;
         return 0;
     }
     int rc = clarus_langdata_open(us, clarus_pack_enus, clarus_pack_enus_size, clarus_feat_schema_at, NULL);
     int expected = 0;
-    if (rc == 0 && atomic_compare_exchange_strong(&state, &expected, 1)) {
-        data = *us;
-        atomic_store_explicit(&state, 2, memory_order_release);
+    if (rc == 0 && atomic_compare_exchange_strong_explicit(&english_state, &expected, 1, memory_order_acq_rel,
+                                                           memory_order_acquire)) {
+        english_data = *us;
+        atomic_store_explicit(&english_state, 2, memory_order_release);
     }
     return rc;
 }
@@ -135,7 +145,10 @@ static void match_levels(levels *row, clarus_point *p, int n, bool collect_us)
         } else {
             for (int j = row->count - 1; j >= 0; j--) {
                 if (p[i].t == row->point[j].t) {
-                    p[i].v += (int)limit(row->point[j].value - p[i].v, -3, 3);
+                {
+                    int32_t d = row->point[j].value - p[i].v;
+                    p[i].v += d < -3 ? -3 : d > 3 ? 3 : d;
+                }
                     break;
                 }
             }
@@ -147,7 +160,7 @@ typedef struct capture {
     clarus_voice_frame *out;
     int count, capacity;
     int error;
-    double *pitch;
+    fx *pitch;
     levels *anchors;
     bool donor;
 } capture;
@@ -165,7 +178,7 @@ static int collect(void *ctx, const clarus_fg_event *ev)
     if (c->out)
         memcpy(c->out[i], ev->frame, sizeof(clarus_voice_frame));
     else if (c->pitch[i] && ev->frame[CLARUS_P_F0])
-        c->pitch[i] = mix(c->pitch[i], ev->frame[CLARUS_P_F0], 0.85);
+        c->pitch[i] = mix(c->pitch[i], I(ev->frame[CLARUS_P_F0]), K(85, 100));
     return 0;
 }
 
@@ -187,6 +200,11 @@ static int render(const clarus_langdata *lang, clarus_stretch *s, const clarus_l
 {
     clarus_pitch_state pitch;
     clarus_pitch_begin(&pitch);
+    /* The points of one segment: kilobytes, so from the stretch's arena and not the stack (a
+       kernel frame stays under 1024 bytes, CLAUDE.md). */
+    clarus_point *points = clarus_arena_alloc(s->arena, CLARUS_TARGETS_MAX * sizeof *points, _Alignof(clarus_point));
+    if (points == NULL)
+        return CLARUS_E_LIMIT;
     clarus_tracks *tracks = NULL;
     clarus_framegen *gen = NULL;
     int rc = clarus_tracks_create(&tracks);
@@ -200,7 +218,6 @@ static int render(const clarus_langdata *lang, clarus_stretch *s, const clarus_l
             rc = CLARUS_E_CANCELLED;
             break;
         }
-        clarus_point points[CLARUS_TARGETS_MAX];
         clarus_seg *g = &s->seg[i];
         bool pause = g->kind != CLARUS_SEG_PHONE;
         if (pause || s->syl[g->syl].seg0 == i) {
@@ -294,8 +311,8 @@ int clarus_polish_prepare(const clarus_langdata *pl, clarus_stretch *s, const cl
         return CLARUS_E_LIMIT;
     v.frames = clarus_arena_alloc(s->arena, n * sizeof(clarus_voice_frame), _Alignof(clarus_voice_frame));
     clarus_voice_frame *local = clarus_arena_alloc(s->arena, n * sizeof *local, _Alignof(clarus_voice_frame));
-    v.pitch = clarus_arena_alloc(s->arena, n * sizeof(double), _Alignof(double));
-    v.level = clarus_arena_alloc(s->arena, n * sizeof(double), _Alignof(double));
+    v.pitch = clarus_arena_alloc(s->arena, n * sizeof(fx), _Alignof(fx));
+    v.level = clarus_arena_alloc(s->arena, n * sizeof(fx), _Alignof(fx));
     levels *anchors = clarus_arena_alloc(s->arena, s->nseg * sizeof(levels), _Alignof(levels));
     if (!v.frames || !local || !v.pitch || !v.level || !anchors)
         return CLARUS_E_LIMIT;
@@ -304,8 +321,8 @@ int clarus_polish_prepare(const clarus_langdata *pl, clarus_stretch *s, const cl
     if ((rc = render(&us, &proxy, env, &donor)) != 0 || (rc = render(pl, s, env, &native)) != 0)
         return rc;
     for (int t = 0; t < v.count; t++) {
-        v.pitch[t] = v.frames[t][CLARUS_P_F0];
-        v.level[t] = v.frames[t][CLARUS_P_AV];
+        v.pitch[t] = I(v.frames[t][CLARUS_P_F0]);
+        v.level[t] = I(v.frames[t][CLARUS_P_AV]);
     }
     if (weak_words(&v, &proxy) &&
         (rc = render(&us, &proxy, env, &(capture){ .capacity = v.count, .pitch = v.pitch })) != 0)

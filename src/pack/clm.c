@@ -8,6 +8,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "pack/clm.h"
 #include "pack/clm_int.h"
 #include "pack/pack.h"
@@ -85,10 +86,18 @@ static uint32_t record_count(const clm_hdr *h)
 
 /* ---- opening: the whole blob is checked here, once ------------------------------------------- */
 
+enum { CHECK_DEPTH = 256 };      /* the deepest tree check_tree_v2 follows */
+
 typedef struct checker {
     const clm_hdr *h;
     uint32_t       used[CLARUS_CLM_SETS][CLARUS_CLM_POS_MAX / 32];    /* a bit per feature read */
+    uint32_t      *end_stack;      /* room for CHECK_DEPTH ends, for check_tree_v2 */
+    uint32_t      *yes_test;       /* and, beside each end, the test whose "yes" subtree it ends
+                                      (format 3; NO_TEST for the end of the tree) */
+    uint32_t      *yes_from;       /* and the leaves seen before that subtree began */
 } checker;
+
+#define NO_TEST 0xFFFFFFFFu
 
 static bool feature_used(const checker *k, unsigned set, unsigned pos)
 {
@@ -105,15 +114,19 @@ static bool in_table(uint64_t first, uint64_t n, uint32_t count)
 
 static bool check_header(const clm_hdr *h, size_t len)
 {
-    if (len < sizeof *h || memcmp(h->magic, CLM_MAGIC, 4) != 0 ||
-        (h->format != CLARUS_CLM_FORMAT_V1 && h->format != CLARUS_CLM_FORMAT))
+    uint32_t hsize;
+
+    /* The smallest header is read first: format and size lie in it whatever the format. */
+    if (len < clm_hdr_size(CLARUS_CLM_FORMAT_V1) || memcmp(h->magic, CLM_MAGIC, 4) != 0 ||
+        (h->format != CLARUS_CLM_FORMAT_V1 && !clm_is_code(h->format)))
         return false;
-    if ((size_t)h->size != len)
+    hsize = clm_hdr_size(h->format);
+    if ((size_t)h->size != len || len < hsize)
         return false;
-    for (int t = 0; t < CLM_T_N; t++) {
+    for (int t = 0; t < clm_tables(h->format); t++) {
         const clm_span *s = &h->tab[t];
 
-        if ((s->off & 3u) != 0 || s->off < sizeof *h || s->off > h->size)
+        if ((s->off & 3u) != 0 || s->off < hsize || s->off > h->size)
             return false;
         if (s->n > (h->size - s->off) / clm_elem_size(h->format, t))
             return false;
@@ -170,7 +183,7 @@ static bool check_uses(checker *k, clarus_clm_schema schema, void *ctx)
 
 static bool check_sets(const clm_hdr *h)
 {
-    if (h->format == CLARUS_CLM_FORMAT) {
+    if (clm_is_code(h->format)) {
         const clm_set_v2 *set = TAB(h, CLM_T_SET, clm_set_v2);
 
         for (uint32_t i = 0; i < COUNT(h, CLM_T_SET); i++) {
@@ -298,16 +311,21 @@ static bool check_steps(const clm_hdr *h)
     return true;
 }
 
-static bool check_tree_v2(const checker *k, const clm_out *o)
+/* A tree of format 2 or 3. In format 3 its tests are numbered from `base` in CLM_T_YES, and
+   each test's count there is held to the leaves its "yes" subtree turns out to have. */
+static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
 {
     const clm_hdr *h = k->h;
     const uint8_t *code = TAB(h, CLM_T_NODE, uint8_t);
     uint32_t nset = COUNT(h, CLM_T_SET);
     uint32_t nrec = record_count(h);
     bool is_rec = o->type == CLM_O_TREE_REC;
+    bool counted = h->format == CLARUS_CLM_FORMAT;
+    const uint32_t *yes = counted ? TAB(h, CLM_T_YES, uint32_t) : NULL;
+    uint32_t nyes = counted ? COUNT(h, CLM_T_YES) : 0, test = base;
     const uint32_t *used;
     uint32_t pos, end, leaves = 0, sp = 0;
-    uint32_t end_stack[256];
+    uint32_t *end_stack = k->end_stack, *yes_test = k->yes_test, *yes_from = k->yes_from;
 
     if (o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS || o->b == 0 || o->c == 0 ||
         !in_table(o->a, o->b, COUNT(h, CLM_T_NODE)))
@@ -315,6 +333,8 @@ static bool check_tree_v2(const checker *k, const clm_out *o)
     used = k->used[o->set];
     pos = o->a;
     end = o->a + o->b;
+    yes_test[sp] = NO_TEST;
+    yes_from[sp] = 0;
     end_stack[sp++] = end;
     while (sp > 0) {
         uint32_t cur_end = end_stack[sp - 1];
@@ -355,6 +375,10 @@ static bool check_tree_v2(const checker *k, const clm_out *o)
                 return false;
             leaves++;
             sp--;
+            /* The leaf ends the subtree on top: where that is a test's "yes" subtree, its
+               leaves are all seen now. */
+            if (counted && yes_test[sp] != NO_TEST && yes[yes_test[sp]] != leaves - yes_from[sp])
+                return false;
         } else {
             unsigned opc = (b0 >> 5) & 3u;
             unsigned f = b0 & 0x1Fu;
@@ -385,22 +409,30 @@ static bool check_tree_v2(const checker *k, const clm_out *o)
             } else if (!clm_read_uleb(code, cur_end, &pos, &j)) {
                 return false;
             }
-            if (cur_end - pos < 2 || j > cur_end - pos - 2 || sp >= CLARUS_COUNT(end_stack))
+            if (cur_end - pos < 2 || j > cur_end - pos - 2 || sp >= CHECK_DEPTH)
                 return false;
+            if (counted) {
+                if (test >= nyes)
+                    return false;
+                yes_test[sp] = test++;
+                yes_from[sp] = leaves;
+            }
             end_stack[sp++] = pos + j + 1u;
         }
     }
-    return pos == end && leaves == o->c;
+    /* Every test has two branches, so a sound tree has c - 1 tests; and so the next tree's
+       run in CLM_T_YES begins at base + c - 1. */
+    return pos == end && leaves == o->c && (!counted || test - base == o->c - 1u);
 }
 
-static bool check_tree(const checker *k, const clm_out *o)
+static bool check_tree(const checker *k, const clm_out *o, uint32_t yes_base)
 {
     const clm_hdr *h = k->h;
     const clm_node *node;
     uint64_t end;
 
-    if (h->format == CLARUS_CLM_FORMAT)
-        return check_tree_v2(k, o);
+    if (clm_is_code(h->format))
+        return check_tree_v2(k, o, yes_base);
     node = TAB(h, CLM_T_NODE, clm_node);
     end = (uint64_t)o->a + o->b;
 
@@ -440,6 +472,7 @@ static bool check_outputs(const checker *k)
     const clm_out *out = TAB(h, CLM_T_OUT, clm_out);
     const clm_table *tab = TAB(h, CLM_T_TABLE, clm_table);
     const clm_step *step = TAB(h, CLM_T_STEP, clm_step);
+    uint32_t yes_base = 0;          /* format 3: where the next tree's run in CLM_T_YES begins */
 
     for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++) {
         const clm_out *o = &out[i];
@@ -449,8 +482,9 @@ static bool check_outputs(const checker *k)
         switch (o->type) {
         case CLM_O_TREE_INT:
         case CLM_O_TREE_REC:
-            if (!check_tree(k, o))
+            if (!check_tree(k, o, yes_base))
                 return false;
+            yes_base += o->c - 1u;  /* at most COUNT(h, CLM_T_YES): check_tree_v2 saw so */
             break;
         case CLM_O_TABLE: {
             const clm_table *t;
@@ -480,7 +514,8 @@ static bool check_outputs(const checker *k)
             return false;
         }
     }
-    return true;
+    /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
+    return h->format != CLARUS_CLM_FORMAT || yes_base == COUNT(h, CLM_T_YES);
 }
 
 static bool check_checks_v2(const clm_hdr *h)
@@ -535,7 +570,7 @@ static bool check_checks(const clm_hdr *h)
     const clm_out *out;
     const int32_t *ints;
 
-    if (h->format == CLARUS_CLM_FORMAT)
+    if (clm_is_code(h->format))
         return check_checks_v2(h);
     chk = TAB(h, CLM_T_CHECK, clm_check);
     out = TAB(h, CLM_T_OUT, clm_out);
@@ -564,25 +599,49 @@ static bool check_checks(const clm_hdr *h)
     return true;
 }
 
-int clarus_clm_open(clarus_clm *m, const void *blob, size_t len, clarus_clm_schema schema, void *ctx)
+/* clarus_clm_open's checker and tree stack, on the scratch stack (base/scratch.h). */
+struct open_tmp {
+    checker  k;
+    uint32_t end_stack[CHECK_DEPTH];
+    uint32_t yes_test[CHECK_DEPTH];
+    uint32_t yes_from[CHECK_DEPTH];
+};
+
+static int open_with(clarus_clm *m, const void *blob, size_t len, clarus_clm_schema schema, void *ctx,
+                     struct open_tmp *t)
 {
-    checker k;
+    checker *k = &t->k;
 
     if (m == NULL)
         return CLARUS_E_ARG;
     memset(m, 0, sizeof *m);
     if (blob == NULL || ((uintptr_t)blob & 3u) != 0)
         return CLARUS_E_ARG;
-    memset(&k, 0, sizeof k);
-    k.h = (const clm_hdr *)blob;
-    if (!check_header(k.h, len) || !check_records(k.h) || !check_uses(&k, schema, ctx) ||
-        !check_sets(k.h) || !check_shapes(k.h) || !check_tables(k.h) || !check_steps(k.h) ||
-        !check_outputs(&k) || !check_checks(k.h))
+    memset(k, 0, sizeof *k);
+    k->end_stack = t->end_stack;
+    k->yes_test = t->yes_test;
+    k->yes_from = t->yes_from;
+    k->h = (const clm_hdr *)blob;
+    if (!check_header(k->h, len) || !check_records(k->h) || !check_uses(k, schema, ctx) ||
+        !check_sets(k->h) || !check_shapes(k->h) || !check_tables(k->h) || !check_steps(k->h) ||
+        !check_outputs(k) || !check_checks(k->h))
         return CLARUS_E_DATA;
     m->blob = blob;
     m->len = len;
-    m->bound = k.h->bound;
+    m->bound = k->h->bound;
     return CLARUS_E_OK;
+}
+
+int clarus_clm_open(clarus_clm *m, const void *blob, size_t len, clarus_clm_schema schema, void *ctx)
+{
+    size_t mark = clarus_scratch_mark();
+    struct open_tmp *t = CLARUS_SCRATCH_NEW(struct open_tmp, 1);
+    int rc = t != NULL ? open_with(m, blob, len, schema, ctx, t) : CLARUS_E_NOMEM;
+
+    if (t == NULL && m != NULL)
+        memset(m, 0, sizeof *m);
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- what a model holds ---------------------------------------------------------------------- */
@@ -655,7 +714,7 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
 
 static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
 {
-    if (h->format == CLARUS_CLM_FORMAT) {
+    if (clm_is_code(h->format)) {
         const clm_set_v2 *s = TAB(h, CLM_T_SET, clm_set_v2) + set;
         const uint32_t *words = TAB(h, CLM_T_BITS, uint32_t) + s->bits;
 
@@ -683,14 +742,32 @@ static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
     }
 }
 
+/* Format 3: where the run of tree output o begins in CLM_T_YES (clm_int.h): the tests of the
+   trees before it, which lie there in output order. */
+static uint32_t yes_base(const clm_hdr *h, const clm_out *o)
+{
+    const clm_out *p = TAB(h, CLM_T_OUT, clm_out);
+    uint32_t base = 0;
+
+    for (; p < o; p++)
+        if (p->type == CLM_O_TREE_INT || p->type == CLM_O_TREE_REC)
+            base += p->c - 1u;
+    return base;
+}
+
 /* The leaf a feature vector comes to. clarus_clm_open has seen that every test's two ways on lie
-   ahead of it and inside the tree, so this ends. */
+   ahead of it and inside the tree, so this ends; and, in format 3, that every count in the
+   tree's run of CLM_T_YES is its test's, so `test` stays inside the run. */
 static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
                       int32_t *arg_out, uint32_t *entry_out)
 {
-    if (h->format == CLARUS_CLM_FORMAT) {
+    if (clm_is_code(h->format)) {
         const uint8_t *code = TAB(h, CLM_T_NODE, uint8_t);
-        uint32_t pos = o->a, end = o->a + o->b, leaf_rank = 0;
+        const uint32_t *yes_of = NULL;     /* format 3: the tree's run of CLM_T_YES */
+        uint32_t pos = o->a, end = o->a + o->b, leaf_rank = 0, test = 0;
+
+        if (entry_out != NULL && h->format == CLARUS_CLM_FORMAT)
+            yes_of = TAB(h, CLM_T_YES, uint32_t) + yes_base(h, o);
 
         for (;;) {
             uint8_t op = 0;
@@ -715,8 +792,12 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
                 yes = v == arg;
             if (yes) {
                 pos = next;
+                test++;
             } else {
-                if (entry_out != NULL) {
+                if (yes_of != NULL) {
+                    leaf_rank += yes_of[test];
+                    test += yes_of[test];
+                } else if (entry_out != NULL) {     /* format 2: count the leaves passed over */
                     uint32_t skipped = 0;
 
                     clm_v2_count_subtree(code, next, no_pos, NULL, &skipped);
@@ -856,9 +937,9 @@ int clarus_clm_time(const clarus_clm_tform *f, const int32_t anchors[CLARUS_AN_N
         if (anchors[f->b] == CLARUS_ANCHOR_UNSET)
             return CLARUS_E_STATE;
         /* The product first, in 64 bits (num is at most 100 and the difference below 2^32), then
-           C's division, which truncates toward zero: where b lies before a the quotient is
-           negative and is rounded up. */
-        v += (int64_t)f->num * ((int64_t)anchors[f->b] - a) / (int64_t)f->den;
+           a division that truncates toward zero: where b lies before a the quotient is negative
+           and is rounded up. */
+        v += clarus_sdiv64((int64_t)f->num * ((int64_t)anchors[f->b] - a), f->den);
     }
     if (v < INT32_MIN || v > INT32_MAX)
         return CLARUS_E_LIMIT;
@@ -897,7 +978,7 @@ int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs
             /* |x| and |p| are at most 2^31, so the product fits in 64 bits. */
             if (q == 0)
                 return CLARUS_E_DATA;
-            x = x * p / q;
+            x = clarus_sdiv64(x * p, q);
             break;
         case CLM_F_ADD:
             x += p;
@@ -916,7 +997,7 @@ int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs
 
             for (int64_t k = 0; k < q; k++)
                 u *= 10;
-            x = r >= 0 ? (r + u / 2) / u : -((-r + u / 2) / u);
+            x = r >= 0 ? clarus_sdiv64(r + u / 2, u) : -clarus_sdiv64(-r + u / 2, u);
             break;
         }
         default: {      /* CLM_F_LOOKUP: o[0] names the table, the keys follow */
@@ -957,33 +1038,38 @@ static bool check_eval(const clarus_clm *m, const clm_hdr *h, uint32_t oid,
     return want_entry == CLM_NO_ENTRY || want_entry == entry;
 }
 
-static bool check_holds(const clarus_clm *m, const clm_hdr *h, const clm_check *c)
+/* feat is room for CLARUS_CLM_POS_MAX features. */
+static bool check_holds(const clarus_clm *m, const clm_hdr *h, const clm_check *c, int32_t *feat)
 {
     const clm_out *o = TAB(h, CLM_T_OUT, clm_out) + c->out;
     const int32_t *in = TAB(h, CLM_T_INT, int32_t) + c->first;
-    int32_t feat[CLARUS_CLM_POS_MAX];
     int32_t got = 0;
 
     if (o->type == CLM_O_FORM)
         return clarus_clm_form(m, (int)c->out, in, (int)c->n, &got) == CLARUS_E_OK && got == c->want;
-    memset(feat, 0, sizeof feat);
+    memset(feat, 0, CLARUS_CLM_POS_MAX * sizeof *feat);
     for (uint32_t i = 0; i < c->n; i++)
         feat[in[2 * i]] = in[2 * i + 1];
     return check_eval(m, h, c->out, feat, c->want, c->entry);
 }
 
-int clarus_clm_selfcheck(const clarus_clm *m, uint32_t *total)
+/* clarus_clm_selfcheck's feature vector, on the scratch stack (base/scratch.h). */
+struct selfcheck_tmp {
+    int32_t feat[CLARUS_CLM_POS_MAX];
+};
+
+static int selfcheck_with(const clarus_clm *m, uint32_t *total, struct selfcheck_tmp *t)
 {
     const clm_hdr *h = header(m);
     int bad = 0;
 
     if (h == NULL)
         return CLARUS_E_ARG;
-    if (h->format == CLARUS_CLM_FORMAT) {
+    if (clm_is_code(h->format)) {
         const uint8_t *buf = TAB(h, CLM_T_CHECK, uint8_t);
         const clm_out *out = TAB(h, CLM_T_OUT, clm_out);
         uint32_t len = COUNT(h, CLM_T_CHECK), p = 0, ncheck = 0;
-        int32_t feat[CLARUS_CLM_POS_MAX];
+        int32_t *feat = t->feat;
 
         if (len == 0) {
             if (total != NULL)
@@ -1013,7 +1099,7 @@ int clarus_clm_selfcheck(const clarus_clm *m, uint32_t *total)
                 if (clarus_clm_form(m, (int)oid, args, (int)n, &got) != CLARUS_E_OK || got != want)
                     bad++;
             } else {
-                memset(feat, 0, sizeof feat);
+                memset(feat, 0, sizeof t->feat);
                 for (uint32_t j = 0; j < n; j++) {
                     uint8_t fpos = buf[p++];
 
@@ -1036,10 +1122,20 @@ int clarus_clm_selfcheck(const clarus_clm *m, uint32_t *total)
         const clm_check *chk = TAB(h, CLM_T_CHECK, clm_check);
 
         for (uint32_t i = 0; i < COUNT(h, CLM_T_CHECK); i++)
-            if (!check_holds(m, h, &chk[i]))
+            if (!check_holds(m, h, &chk[i], t->feat))
                 bad++;
         if (total != NULL)
             *total = COUNT(h, CLM_T_CHECK);
         return bad;
     }
+}
+
+int clarus_clm_selfcheck(const clarus_clm *m, uint32_t *total)
+{
+    size_t mark = clarus_scratch_mark();
+    struct selfcheck_tmp *t = CLARUS_SCRATCH_NEW(struct selfcheck_tmp, 1);
+    int rc = t != NULL ? selfcheck_with(m, total, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }

@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "ja.h"
 #include "text/pron.h"
 
@@ -435,16 +436,17 @@ static int build(clarus_lang_state *st, work *w, const clarus_unit_in *in, claru
     return 0;
 }
 
-int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *a, clarus_unit_out *out)
+/* ja_next_unit's work, on the scratch stack (base/scratch.h): its control item tables are large. */
+static int next_unit_with(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *a,
+                          clarus_unit_out *out, work *w)
 {
     memset(out, 0, sizeof *out);
     out->ts = in->ts;
-    work w;
-    memset(&w, 0, sizeof w);
-    w.t.arena = a;
-    w.ph = clarus_arena_alloc(a, MAXPH * sizeof *w.ph, 8);
-    w.item = clarus_arena_alloc(a, MAXCH * sizeof *w.item, 2);
-    if (w.ph == NULL || w.item == NULL)
+    memset(w, 0, sizeof *w);
+    w->t.arena = a;
+    w->ph = clarus_arena_alloc(a, MAXPH * sizeof *w->ph, 8);
+    w->item = clarus_arena_alloc(a, MAXCH * sizeof *w->item, 2);
+    if (w->ph == NULL || w->item == NULL)
         return CLARUS_E_NOMEM;
     /* decode every text item in view, and note where the control items stand */
     size_t end_item = in->nitem;            /* the unit ends before this item ...            */
@@ -455,10 +457,10 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
         const clarus_item *it = &in->item[k];
         if (it->is_ctl) {
             int kd = it->ctl.kind;
-            if (w.nctl < MAXCTL) {
-                w.ctl_at[w.nctl] = (uint32_t)w.t.n;
-                w.ctl_item[w.nctl] = (uint32_t)k;
-                w.nctl++;
+            if (w->nctl < MAXCTL) {
+                w->ctl_at[w->nctl] = (uint32_t)w->t.n;
+                w->ctl_item[w->nctl] = (uint32_t)k;
+                w->nctl++;
             }
             bool text_voice = it->ctl.route == CLARUS_RT_TEXT &&
                               (kd == CLARUS_C_GENDER || kd == CLARUS_C_HEAD || kd == CLARUS_C_ROUGH || kd == CLARUS_C_BREATH);
@@ -466,7 +468,7 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
                 end_item = k;
                 close = CLARUS_CLOSE_SETTING;
                 closing = &it->ctl;
-                w.nctl--;
+                w->nctl--;
                 break;
             }
             if (kd == CLARUS_C_CHUNK_END && it->ctl.value == 0) {
@@ -477,27 +479,27 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
             continue;
         }
         size_t start = k == 0 ? in->first_byte : 0;
-        size_t before = w.t.n;
+        size_t before = w->t.n;
         if (start < it->len) {
             /* no more than WINDOW characters are read ahead: a character is at most three bytes */
-            size_t len = it->len - start, room = 3 * (WINDOW - w.t.n);
+            size_t len = it->len - start, room = 3 * (WINDOW - w->t.n);
             if (len > room) {
                 len = room;
                 truncated = true;
             }
-            int rc = ja_decode(st->L, it->code_set, in->text + it->off + start, len, (uint32_t)start, &w.t, NULL);
+            int rc = ja_decode(st->L, it->code_set, in->text + it->off + start, len, (uint32_t)start, &w->t, NULL);
             if (rc == 0)
-                rc = ja_normalise(&w.t, before);
+                rc = ja_normalise(&w->t, before);
             if (rc != 0)
                 return rc;
         }
-        if (w.t.n > WINDOW) {
-            w.t.n = WINDOW;                 /* what lies beyond is read by a later unit */
+        if (w->t.n > WINDOW) {
+            w->t.n = WINDOW;                /* what lies beyond is read by a later unit */
             truncated = true;
         }
-        for (size_t c = before; c < w.t.n; c++)
-            w.item[c] = (uint16_t)k;
-        if (truncated || w.t.n >= WINDOW) {
+        for (size_t c = before; c < w->t.n; c++)
+            w->item[c] = (uint16_t)k;
+        if (truncated || w->t.n >= WINDOW) {
             truncated = true;
             break;
         }
@@ -505,8 +507,8 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
     if (close == 0 && !in->complete && !truncated) {
         /* the end of the next unit is not known unless a sentence end is in view */
         bool seen = false;
-        for (size_t c = 0; c < w.t.n && !seen; c++) {
-            ja_text tmp = w.t;
+        for (size_t c = 0; c < w->t.n && !seen; c++) {
+            ja_text tmp = w->t;
             int kd = kind(&tmp, c);
             seen = kd == CH_END || kd == CH_QUESTION;
         }
@@ -514,16 +516,16 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
             return 0;
     }
     /* find the sentence end among the characters */
-    size_t n = w.t.n, endc = n;
+    size_t n = w->t.n, endc = n;
     uint8_t final_mark = 0;
     for (size_t c = 0; c < n; c++) {
-        int kd = kind(&w.t, c);
+        int kd = kind(&w->t, c);
         if (kd == CH_END || kd == CH_QUESTION) {
             final_mark = kd == CH_QUESTION ? '?' : '.';
             endc = c + 1;
             /* marks, spaces and closing brackets right after it go with it */
             while (endc < n) {
-                int k2 = kind(&w.t, endc);
+                int k2 = kind(&w->t, endc);
                 if (k2 == CH_END || k2 == CH_COMMA || k2 == CH_SPACE || k2 == CH_SILENT || k2 == CH_EXCLAIM)
                     endc++;
                 else
@@ -538,7 +540,7 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
         /* the forced close of an over-long unit: at the last pause of the window, or its end */
         size_t cut = n;
         for (size_t c = n; c > n / 2; c--) {
-            int kd = kind(&w.t, c - 1);
+            int kd = kind(&w->t, c - 1);
             if (kd == CH_COMMA || kd == CH_SPACE) {
                 cut = c;
                 break;
@@ -553,9 +555,9 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
         final_mark = '.';                   /* mid-sentence voice setting ends unit with period pause */
     if (endc < n) {
         /* the unit ends inside the text: in the item of its last character */
-        uint16_t k = w.item[endc - 1];
+        uint16_t k = w->item[endc - 1];
         out->items = k;
-        out->bytes = w.t.src[endc - 1];
+        out->bytes = w->t.src[endc - 1];
         if (out->bytes >= in->item[k].len) {
             out->items = (size_t)k + 1;
             out->bytes = 0;
@@ -568,35 +570,35 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
     }
     /* control items that stand after the end are not this unit's */
     size_t keep = 0;
-    for (size_t k = 0; k < w.nctl; k++)
-        if (w.ctl_at[k] <= endc && w.ctl_item[k] < (endc < n ? (uint32_t)w.item[endc - 1] + 1 : (uint32_t)in->nitem))
+    for (size_t k = 0; k < w->nctl; k++)
+        if (w->ctl_at[k] <= endc && w->ctl_item[k] < (endc < n ? (uint32_t)w->item[endc - 1] + 1 : (uint32_t)in->nitem))
             keep = k + 1;
     if (endc < n)
-        w.nctl = keep;
+        w->nctl = keep;
     /* a final exclamation mark at the end of what is read */
     size_t lastc = endc;
-    while (lastc > 0 && kind(&w.t, lastc - 1) >= CH_COMMA)
+    while (lastc > 0 && kind(&w->t, lastc - 1) >= CH_COMMA)
         lastc--;
     for (size_t c = lastc; c < endc; c++)
-        if (kind(&w.t, c) == CH_EXCLAIM && final_mark == 0)
+        if (kind(&w->t, c) == CH_EXCLAIM && final_mark == 0)
             final_mark = '!';
     /* the phrases, the pauses and the control items in the order of the stream */
     size_t ci = 0, seg = 0;
     for (size_t c = 0; c <= endc; c++) {
         bool at_end = c == endc;
-        int kd = at_end ? CH_END : kind(&w.t, c);
-        bool ctl_here = ci < w.nctl && w.ctl_at[ci] == c;
+        int kd = at_end ? CH_END : kind(&w->t, c);
+        bool ctl_here = ci < w->nctl && w->ctl_at[ci] == c;
         if (kd != CH_TEXT || ctl_here) {
-            int rc = analyse(st, &w, a, seg, c);
+            int rc = analyse(st, w, a, seg, c);
             if (rc != 0)
                 return rc;
-            while (ci < w.nctl && w.ctl_at[ci] == c) {
-                const clarus_ctl *ct = &in->item[w.ctl_item[ci]].ctl;
+            while (ci < w->nctl && w->ctl_at[ci] == c) {
+                const clarus_ctl *ct = &in->item[w->ctl_item[ci]].ctl;
                 if (ct->kind == CLARUS_C_PRON) {
                     /* a pronunciation as typed: one phrase */
                     clarus_pron pr;
-                    if (w.nph < MAXPH && clarus_pron_parse(st->L, ct->ptr, ct->len, &pr, a) == 1) {
-                        ja_phrase *p = &w.ph[w.nph];
+                    if (w->nph < MAXPH && clarus_pron_parse(st->L, ct->ptr, ct->len, &pr, a) == 1) {
+                        ja_phrase *p = &w->ph[w->nph];
                         memset(p, 0, sizeof *p);
                         for (uint16_t sy = 0; sy < pr.nsyl && p->nmora < JA_MAX_MORA; sy++) {
                             ja_mora *mo = &p->mora[p->nmora++];
@@ -607,19 +609,19 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
                             if (pr.syl[sy].stress == 1)
                                 p->nucleus = p->nmora;
                         }
-                        if ((rc = push_ev(&w, a, (ev){ 0, 0, 0, (uint32_t)w.nph++ })) != 0)
+                        if ((rc = push_ev(w, a, (ev){ 0, 0, 0, (uint32_t)w->nph++ })) != 0)
                             return rc;
                     }
                 }
-                if ((rc = push_ev(&w, a, (ev){ 2, 0, 0, (uint32_t)ci })) != 0)
+                if ((rc = push_ev(w, a, (ev){ 2, 0, 0, (uint32_t)ci })) != 0)
                     return rc;
                 ci++;
             }
             if (!at_end) {
                 if (kd == CH_COMMA || kd == CH_SPACE)
-                    rc = push_pause(&w, a, ',', false);
+                    rc = push_pause(w, a, ',', false);
                 else if (kd == CH_EXCLAIM && c + 1 < lastc)
-                    rc = push_pause(&w, a, '!', false);
+                    rc = push_pause(w, a, '!', false);
                 if (rc != 0)
                     return rc;
                 seg = kd == CH_TEXT ? c : c + 1;
@@ -627,36 +629,51 @@ int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *
         }
     }
     /* a pause at the very end is the closing one */
-    while (w.nev > 0 && w.ev[w.nev - 1].type == 1)
-        w.nev--;
+    while (w->nev > 0 && w->ev[w->nev - 1].type == 1)
+        w->nev--;
     bool any = false;
-    for (size_t k = 0; k < w.nev; k++)
-        any = any || w.ev[k].type == 0;
+    for (size_t k = 0; k < w->nev; k++)
+        any = any || w->ev[k].type == 0;
     if (!any) {
         /* nothing to say: the control items go on alone */
-        clarus_ctl *pc = clarus_arena_alloc(a, (w.nctl + 1) * sizeof *pc, 8);
+        clarus_ctl *pc = clarus_arena_alloc(a, (w->nctl + 1) * sizeof *pc, 8);
         if (pc == NULL)
             return CLARUS_E_NOMEM;
-        for (size_t k = 0; k < w.nctl; k++)
-            pc[k] = in->item[w.ctl_item[k]].ctl;
-        size_t np = w.nctl;
+        for (size_t k = 0; k < w->nctl; k++)
+            pc[k] = in->item[w->ctl_item[k]].ctl;
+        size_t np = w->nctl;
         if (close == CLARUS_CLOSE_SETTING && closing != NULL)
             pc[np++] = *closing;
         out->pending_ctl = pc;
         out->npending = np;
         return 1;
     }
-    st->last_ph = w.ph;
-    st->last_nph = w.nph;
-    int rc = insert_pauses(&w, a, st->d.off);
+    st->last_ph = w->ph;
+    st->last_nph = w->nph;
+    int rc = insert_pauses(w, a, st->d.off);
     if (rc == 0)
-        rc = build(st, &w, in, a, final_mark, close, closing, &out->stretch);
+        rc = build(st, w, in, a, final_mark, close, closing, &out->stretch);
     if (rc != 0)
         return rc;
     const char *where = NULL;
     if (clarus_stretch_check(&st->L->inv, out->stretch, CLARUS_CHK_TEXT, &where) != 0)
         return CLARUS_E_INTERNAL;
     return 1;
+}
+
+int ja_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *a, clarus_unit_out *out)
+{
+    size_t mark = clarus_scratch_mark();
+    work *w = CLARUS_SCRATCH_NEW(work, 1);
+    int rc;
+    if (w != NULL) {
+        rc = next_unit_with(st, in, a, out, w);
+    } else {
+        memset(out, 0, sizeof *out);
+        rc = CLARUS_E_NOMEM;
+    }
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* Report formatter: strips final-syllable stress so only syllables with `tone` print an accent digit. */

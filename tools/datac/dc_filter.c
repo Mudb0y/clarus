@@ -167,29 +167,41 @@ static bool parse_canon_i16(const uint8_t *s, size_t n, int16_t *out)
 
 /* ---- CLM2 encoder ---------------------------------------------------------------------------- */
 
+/* A model of format 2 or 3 (src/pack/clm_int.h). Format 3's CLM_T_YES is left out: the decoder
+   makes it again from the trees, and the round trip the caller makes (verify_section_codec)
+   holds it to be the same table. */
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
+    uint32_t format, hsize;
+    int ntab;
     fbuf bits = { 0 }, op = { 0 }, ain = { 0 }, alt = { 0 }, aeq = { 0 }, lf = { 0 };
     uint32_t n_nodes = 0, n_int = 0;
     uint8_t bit_acc = 0;
     unsigned bit_cnt = 0;
     bool ok = false;
 
-    if (raw_len < sizeof(clm_hdr))
+    if (raw_len < 8u || memcmp(sec, CLM_MAGIC, 4) != 0)
         return false;
-    if (memcmp(sec, CLM_MAGIC, 4) != 0 || dcf_rd32(sec + 4) != CLARUS_CLM_FORMAT ||
-        dcf_rd32(sec + 8) != raw_len)
+    format = dcf_rd32(sec + 4);
+    if (!clm_is_code(format))
+        return false;
+    hsize = clm_hdr_size(format);
+    ntab = clm_tables(format);
+    if (raw_len < hsize || dcf_rd32(sec + 8) != raw_len)
         return false;
 
-    for (int t = 0; t < CLM_T_N; t++) {
+    memset(tn, 0, sizeof tn);
+    memset(toff, 0, sizeof toff);
+    memset(tbytes, 0, sizeof tbytes);
+    for (int t = 0; t < ntab; t++) {
         toff[t] = dcf_rd32(sec + 16u + (size_t)t * 8u);
         tn[t] = dcf_rd32(sec + 20u + (size_t)t * 8u);
-        tbytes[t] = (uint64_t)tn[t] * clm_elem_size(CLARUS_CLM_FORMAT, t);
+        tbytes[t] = (uint64_t)tn[t] * clm_elem_size(format, t);
         if ((toff[t] & 3u) != 0 || toff[t] > raw_len || tbytes[t] > raw_len - toff[t])
             return false;
-        if (tn[t] > 0 && toff[t] < sizeof(clm_hdr))
+        if (tn[t] > 0 && toff[t] < hsize)
             return false;
     }
 
@@ -276,7 +288,9 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
             fb_put(&bits, (uint8_t)(bit_acc << (8u - bit_cnt)));
     }
 
-    fb_put_bytes(out, sec, sizeof(clm_hdr));
+    if (format == CLARUS_CLM_FORMAT && tn[CLM_T_YES] != n_int)      /* a count for every test */
+        goto done;
+    fb_put_bytes(out, sec, hsize);
     fb_put32(out, n_nodes);
     fb_put32(out, n_int);
     fb_put32(out, (uint32_t)op.len);
@@ -320,8 +334,9 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
         for (uint32_t i = 0; i < nrv; i++)
             out->data[out->len++] = rp[(size_t)i * 2u + 1u];
     }
-    for (int t = 0; t < CLM_T_N; t++) {
-        if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL)
+    for (int t = 0; t < ntab; t++) {
+        if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL ||
+            t == CLM_T_YES)
             continue;
         if (tbytes[t] == 0)
             continue;
@@ -995,7 +1010,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
         uint8_t cand = CLARUS_PK_CODEC_RAW;
         fbuf tmp = { 0 };
 
-        if (slen >= sizeof(clm_hdr) && memcmp(sec, CLM_MAGIC, 4) == 0 &&
+        if (slen >= clm_hdr_size(CLARUS_CLM_FORMAT_V1) && memcmp(sec, CLM_MAGIC, 4) == 0 &&
             encode_clm2(sec, slen, &tmp)) {
             cand = CLARUS_PK_CODEC_CLM2;
         } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&

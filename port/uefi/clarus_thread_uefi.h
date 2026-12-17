@@ -12,6 +12,9 @@
  *
  * Only the ECI layer starts threads or waits on condition variables, and a UEFI build has no ECI
  * layer: port/uefi/thread_uefi.c refuses both.
+ *
+ * The embedder supplies, beside the C library, clarus_port_scratch_slot (src/base/scratch.h): the
+ * slot of the calling task or processor, since firmware has no thread-local storage.
  */
 #ifndef CLARUS_THREAD_UEFI_H
 #define CLARUS_THREAD_UEFI_H
@@ -22,6 +25,6 @@
 typedef struct clarus_mutex  { atomic_flag held; } clarus_mutex;
 typedef struct clarus_cond   { int unused; } clarus_cond;
 typedef struct clarus_thread { bool started; } clarus_thread;
-#define CLARUS_MUTEX_INIT { ATOMIC_FLAG_INIT }
+#define CLARUS_MUTEX_INIT(name) { ATOMIC_FLAG_INIT }
 
 #endif /* CLARUS_THREAD_UEFI_H */

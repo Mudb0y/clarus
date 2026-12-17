@@ -1,13 +1,13 @@
 # Clarus
 
-Clarus is a self-contained, MIT-licensed C11 formant text-to-speech engine. It has a small, modern C API (`include/clarus.h`, `libclarus.so.1`), supports 15 languages, and comes with a command-line tool (`clarus`), a Speech Dispatcher output module (`sd_clarus`), and an NVDA add-on for 32-bit, 64-bit and ARM64 Windows.
+Clarus is a self-contained, MIT-licensed C11 formant text-to-speech engine. It has a small, modern C API (`include/clarus.h`, `libclarus.so.1`), supports 15 languages, and comes with a command-line tool (`clarus`), a Speech Dispatcher output module (`sd_clarus`), and an NVDA add-on for 32-bit, 64-bit and ARM64 Windows. The same engine also runs in UEFI firmware and inside the Linux kernel; see [UEFI and the Linux Kernel](#uefi-and-the-linux-kernel).
 
 ## Overview
 
-- **Self-contained C11 runtime.** Written in C11 (`libc`, `libm`, and POSIX threads on Linux; Win32 threads/synchronization in `port/win32/` for Windows builds: x86, x64 and ARM64). Language lexicons, rules, inventories, and acoustic models are compiled into embedded C data packs at build time by the host compiler `clarus-datac`, so the library opens no external data files at run time and requires no Python runtime.
+- **Self-contained C11 runtime.** Written in C11 (`libc` and POSIX threads on Linux, and no `libm`; Win32 threads/synchronization in `port/win32/` for Windows builds: x86, x64 and ARM64; spin locks and no threads in `port/uefi/` for UEFI firmware; the kernel's own functions in `port/linux-kernel/`). Language lexicons, rules, inventories, and acoustic models are compiled into embedded C data packs at build time by the host compiler `clarus-datac`, so the library opens no external data files at run time and requires no Python runtime.
 - **A modern C API (`include/clarus.h`).** UTF-8 in and out for every language, BCP 47 language tags, synchronous push-based synthesis with audio, marks (sample-exact), phonemes and mouth shapes delivered to a handler on the caller's thread, streaming input, SSML, user dictionaries, a thread-safe cancel, explicit status codes, and versioned symbols. `libclarus.so.1` exports 39 functions. See [docs/api.md](docs/api.md).
 - **Legacy ECI interface (deprecated, opt-in).** `zig build -Deci` also builds `libeci.so.1` (`include/eci.h`, the 72 ECI entry points) for programs written against ECI. It produces bit-identical audio to the new API and will be removed in a future release.
-- **Deterministic fixed-point synthesis.** All acoustic track generation (`src/seam/`), frame generation, and cascade/parallel formant synthesis (`src/synth/`) run in integer arithmetic with bounded per-utterance arena memory. Native synthesis runs at 8,000 Hz or 11,025 Hz; higher output rates (`11026`–`48000` Hz) are produced by a deterministic fixed-point Kaiser-windowed sinc resampler (`src/resample/`), optionally with a wideband companion synthesiser for the band the 11,025 Hz synthesiser does not make.
+- **Integer arithmetic throughout, and a small stack.** There is no floating point anywhere in the engine: the pitch model's logarithms and exponentials, the resampler's window and the tables generated at build time are all exact or correctly rounded fixed point (`src/base/fixed.h`), so every system gives the same samples bit for bit. No function's frame reaches 1 KiB: large temporaries come from a scratch stack each engine allocates once (`src/base/scratch.h`), and no recursion deepens with its input. Acoustic track generation (`src/seam/`), frame generation, and cascade/parallel formant synthesis (`src/synth/`) run with bounded per-utterance arena memory. Native synthesis runs at 8,000 Hz or 11,025 Hz; higher output rates (`11026`–`48000` Hz) are produced by a deterministic fixed-point Kaiser-windowed sinc resampler (`src/resample/`), optionally with a wideband companion synthesiser for the band the 11,025 Hz synthesiser does not make.
 - **15 supported languages.** Registered in `build.zig` (`lang_order`) and compiled into the library by default (API tag, then the build's compact tag):
   - **US English** (`en-US`, `enus`)
   - **British English** (`en-GB`, `engb`)
@@ -32,6 +32,7 @@ Every night that `main` has changed, [the nightly workflow](.github/workflows/ni
 - **NVDA add-on:** [clarus-nightly.nvda-addon](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly.nvda-addon), for 32-bit, 64-bit and ARM64 Windows.
 - **Windows:** [x64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-windows-x64.zip), [x86](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-windows-x86.zip), [ARM64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-windows-arm64.zip). Each holds `clarus.dll` with its header and import library, and `clarus.exe`.
 - **Linux:** [x86-64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-linux-x86_64.tar.gz), [ARM64](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-linux-aarch64.tar.gz), for glibc 2.28 or later. Each holds `libclarus.so.1` with its header and a pkg-config file, `clarus`, and the Speech Dispatcher module `sd_clarus` (Speech Dispatcher 0.12 or later). `sudo clarus/install` installs it all; see [packaging/LINUX.md](packaging/LINUX.md).
+- **Linux kernel sources:** [clarus-nightly-kernel-src.tar.gz](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-kernel-src.tar.gz), the engine for the kernel's build system (`zig build kernel-src`), built as a module against Debian's kernel before it is published; see [port/linux-kernel/README](port/linux-kernel/README).
 - **Checksums:** [SHA256SUMS](https://github.com/Mudb0y/clarus/releases/download/nightly/SHA256SUMS).
 
 A nightly's version is the library's with the date of its commit as a fourth number, such as `1.0.0.20261212`, so NVDA counts it as newer than release 1.0.0 and older than 1.0.1. A nightly is published only when every test passes, but nobody has tried it by hand. [packaging/README](packaging/README) says how to build the same packages yourself.
@@ -62,6 +63,7 @@ Run `zig build --help` to list steps and options. The steps:
 - **`test-selfhash`:** Only the self-hash session checks: every session of `tests/corpus/` against its hashes in `tests/selfhash/`.
 - **`dist`:** The package of the target: `zig-out/dist/clarus-ARCH.zip` for Windows, `zig-out/dist/clarus-linux-ARCH.tar.gz` with its installer for Linux (which needs `-Dspeechd`); see [packaging/README](packaging/README).
 - **`nvda-addon`, `test-nvda`:** The NVDA add-on with `clarus.dll` for all three Windows architectures (`zig-out/nvda/clarus-VERSION.nvda-addon`), and its driver run from the add-on in Windows Python; see [docs/nvda.md](docs/nvda.md).
+- **`kernel-src`:** The engine's sources for the Linux kernel's build system, its generated sources included (`zig-out/kernel-src/`); see [UEFI and the Linux Kernel](#uefi-and-the-linux-kernel).
 
 There is no `clean` step: deleting `zig-out/` and `.zig-cache/` starts afresh. A build's tests run on the system it is for; every system is held to the same hashes (`tests/selfhash/`).
 
@@ -73,10 +75,176 @@ Key options:
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.
 - **`-Dtarget=x86_64-windows-gnu` / `x86-windows-gnu` / `aarch64-windows-gnu`:** Builds Windows `clarus.dll`, its import library `clarus.lib` and `clarus.exe` for x64, x86 or ARM64 (and with `-Deci`, `eci.dll` and `eci.ini`); see [packaging/WINDOWS.md](packaging/WINDOWS.md).
-- **`-Dtarget=x86_64-uefi -Dlibc-include=DIR`:** The static library alone, for UEFI firmware, compiled against the C library headers in `DIR`.
+- **`-Dtarget=ARCH-uefi -Dlibc-include=DIR`:** The static library alone, for UEFI firmware on `ARCH` (`x86_64`, `x86` or `aarch64`), compiled against the C library headers in `DIR`; see [UEFI and the Linux Kernel](#uefi-and-the-linux-kernel).
 - **`-Dspeechd=PREFIX`:** The Speech Dispatcher installation the module is built against (`/usr` for a distribution's packages).
 
 The test runner reads two environment variables: **`CLARUS_NO_SKIP`** fails a test that exits with skip status `77` (`1` for every test, or a list of path fragments), and **`CLARUS_TEST_TIMEOUT=N`** is the per-test timeout in seconds (default `120`).
+
+## UEFI and the Linux Kernel
+
+The engine needs no operating system. It runs on the thread that calls it, opens no files, starts no threads and reads no clock. It computes in fixed point only, so it needs no floating point unit and no maths library, and it uses little stack. Two ports build it for places without an operating system: UEFI firmware, and the Linux kernel.
+
+### UEFI Firmware
+
+A UEFI program, a driver or an application, links Clarus as a static library and supplies the few C library functions it calls.
+
+**1. Build the library.** Firmware has no C library, so you provide the headers of one in a directory `DIR`: `stdlib.h`, `string.h`, `stdio.h` and `ctype.h`, declaring the functions below. The compiler supplies the freestanding headers (`stdint.h`, `stddef.h`, `stdbool.h`, `stdarg.h`, `stdatomic.h`, `limits.h`, `inttypes.h`).
+
+```sh
+zig build -Dtarget=x86_64-uefi -Dlibc-include=DIR -Doptimize=ReleaseSmall    # zig-out/lib/clarus-static.lib
+zig build -Dtarget=aarch64-uefi -Dlibc-include=DIR                            # or any architecture UEFI runs on
+zig build -Dtarget=x86_64-uefi -Dlibc-include=DIR -Dlangs="enus engb"        # only the languages you need
+```
+
+The target names the firmware's architecture: `x86_64-uefi`, `x86-uefi` (32-bit) or `aarch64-uefi`. Nothing in Clarus is specific to one. RISC-V, 32-bit ARM and LoongArch firmware also use PE/COFF images, which Zig 0.17.1 cannot yet write for those architectures (`UnsupportedCoffArchitecture`); Clarus's C compiles for them, and builds once Zig can link them.
+
+**2. Supply what the library leaves undefined.** These are exactly the symbols it calls from outside:
+
+| What | Functions | Notes |
+|---|---|---|
+| Memory | `malloc`, `calloc`, `realloc`, `free` | From the firmware's pool allocator, for example. |
+| Strings and memory | `memcpy`, `memmove`, `memset`, `memcmp`, `memchr`, `strlen`, `strnlen`, `strcmp`, `strncmp`, `strcpy`, `strncpy`, `strcat`, `strncat`, `strchr`, `strstr`, `strtol` | |
+| Formatting | `snprintf`, `vsnprintf` | `%d`, `%u`, `%x`, `%X`, `%c`, `%s` and `%%`, with the `l`, `ll` and `z` sizes (`inttypes.h`'s 64-bit forms are `ll` here), flags, widths and precisions. |
+| Files | `fopen`, `fread`, `fwrite`, `fputc`, `fclose`, `ferror` | For dictionary files only. They may always fail: dictionaries can also be given from memory. |
+| Diagnostics | `fprintf`, `stderr`, `getenv` | A language's debugging output. `getenv` may always return `NULL`. |
+| The scratch stack | `clarus_port_scratch_slot` | See step 3. |
+
+No maths library is needed. The compiler's runtime is, which Zig links: `__udivti3` on 64-bit firmware, `__alldiv` and its family on 32-bit x86.
+
+**3. Say where each task keeps its scratch stack.** Firmware has no thread-local storage, so the program defines `clarus_port_scratch_slot` ([src/base/scratch.h](src/base/scratch.h)). It returns where the current thread of execution keeps the engine's scratch-stack pointer. A program that calls Clarus from one place at a time returns one static slot:
+
+```c
+typedef struct clarus_scratch clarus_scratch;      /* opaque: only Clarus looks inside */
+
+clarus_scratch **clarus_port_scratch_slot(void)
+{
+    static clarus_scratch *slot;
+    return &slot;
+}
+```
+
+A program that runs Clarus on several processors, or switches between tasks of its own while a call is in progress, gives each task, and each processor outside any task, a slot of its own. Clarus's locks are spin locks ([port/uefi/clarus_thread_uefi.h](port/uefi/clarus_thread_uefi.h)): never switch tasks while one is held.
+
+**4. Speak.** The engine works through [include/clarus.h](include/clarus.h) as anywhere else, delivering 16-bit samples to your handler, which plays them however the firmware can, through the HD Audio controller for example:
+
+```c
+#include "clarus.h"
+
+static int on_event(void *user, const clarus_event *ev)
+{
+    if (ev->type == CLARUS_EVENT_AUDIO)
+        play(ev->samples, ev->sample_count, ev->sample_rate);    /* your audio output */
+    return CLARUS_CONTINUE;
+}
+
+clarus_engine *e = NULL;
+if (clarus_engine_new("en-US", &e) == CLARUS_OK &&
+    clarus_engine_set_handler(e, on_event, NULL) == CLARUS_OK)
+    clarus_engine_speak(e, "Press F2 to enter setup.", CLARUS_NUL_TERMINATED, 0);
+clarus_engine_free(e);
+```
+
+### The Linux Kernel
+
+For the kernel, the build writes the engine out as plain C sources for Kbuild, the kernel's build system. The kernel's own compiler then builds it with the kernel's flags and mitigations, like any other kernel code; nothing in the tree needs Zig. The tree also carries two modules:
+- `speakup_clarus.ko`, a [Speakup](https://docs.kernel.org/admin-guide/spkguide.html) synthesizer. It speaks the console from the initramfs on, and a kernel panic, through the sound card, and hands the card to userspace when a screen reader starts.
+- `clarus_selftest.ko`, which checks the kernel build against the hosted library.
+
+Get the tree from the nightly release ([clarus-nightly-kernel-src.tar.gz](https://github.com/Mudb0y/clarus/releases/download/nightly/clarus-nightly-kernel-src.tar.gz), which unpacks to `kernel-src/`), or build it:
+
+```sh
+zig build kernel-src -Doptimize=ReleaseSmall    # zig-out/kernel-src/
+zig build kernel-src -Dlangs="enus plpl"        # only the languages you need: each makes the module larger
+```
+
+64-bit kernels from Linux 5.10 on are supported. Speakup must be enabled in the kernel (`CONFIG_SPEAKUP`, as most distributions ship it).
+
+#### Install speakup_clarus on a distribution
+
+As root, from the unpacked tree, with DKMS, `curl` and your kernel's headers package installed:
+
+```sh
+sudo sh kernel-src/port/linux-kernel/tools/install.sh
+```
+
+This does four things:
+- It builds the module with DKMS for every installed kernel that has its headers, and DKMS rebuilds it for each new kernel.
+- It adds it to the initramfs (dracut, mkinitcpio or initramfs-tools, whichever the system uses) and regenerates the initramfs, so speech starts there.
+- It installs a unit (systemd, OpenRC, or a plain script for other init systems) that hands the sound card over to userspace once the system starts its logins. A boot that fails into an emergency shell keeps speech.
+- Distribution headers packages leave out Speakup's own headers, so the build fetches that kernel release's copies from kernel.org.
+
+`install.sh --uninstall` removes all of it. On NixOS, use the module in [port/linux-kernel/speakup/dist/nixos/](port/linux-kernel/speakup/dist/nixos/) instead:
+
+```nix
+imports = [ ./speakup-clarus.nix ];
+services.speakupClarus = { enable = true; source = ./kernel-src; soundModules = [ "snd_hda_intel" ]; };
+```
+
+#### Build and load it by hand
+
+```sh
+make -C kernel-src                                  # both modules, against the running kernel
+make -C kernel-src KDIR=/lib/modules/VERSION/build  # or another kernel's build directory
+sudo modprobe speakup
+sudo insmod kernel-src/speakup_clarus.ko language=en-US
+```
+
+The module speaks through the first sound card that will play, as soon as one appears.
+
+| Module parameter | What it sets |
+|---|---|
+| `language` | The language, a BCP 47 tag (default: en-US). |
+| `card`, `device` | The ALSA card and PCM device to play on (default: the first that plays). |
+| `sample_rate` | The rate to play at, if the card has it (default 48000). |
+| `panic_speech` | Speak a kernel panic (default 1). |
+| `handover` | Writable at run time in `/sys/module/speakup_clarus/parameters/handover`: `1` gives the sound card up to userspace, `0` takes it back. |
+
+Speakup's own controls work as for any synthesizer: `rate`, `pitch`, `inflection`, `vol`, `voice` and `punct` under `/sys/accessibility/speakup/clarus/`. Selecting another synthesizer in `/sys/accessibility/speakup/synth` also hands the card over.
+
+#### Build it into the kernel
+
+Built in, together with Speakup, ALSA and the sound card's driver, speech starts when Speakup does, before any initramfs exists. The patch script works on any kernel from 5.10 on: it adds one directory and two marked lines, found by what they say rather than by line number.
+
+```sh
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh /path/to/linux          # add it to the tree
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --diff /path/to/linux clarus.patch  # or write a patch
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --builtin /path/to/linux    # build it in, with the sound drivers
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --check /path/to/linux/.config      # what the config lacks
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --remove /path/to/linux # take it out again
+```
+
+Then set `CONFIG_SPEAKUP_SYNTH_CLARUS` (Device Drivers → Accessibility → Speakup), to `y` with `CONFIG_SPEAKUP=y`, `CONFIG_SND=y` and the card's driver built in, or to `m`.
+
+`--builtin` does that for a whole configuration. It takes the tree's `.config` (a distribution's own, for instance) and builds in speakup_clarus, Speakup, ALSA and every sound driver on a bus the kernel enumerates: PCI, USB, HD Audio, ASoC's platforms and codecs, and virtio. It also builds in what codecs sit on: the I2C, SPI and pin controllers, SoundWire, and the multi-function cores. ISA drivers stay modules, since built in they would probe I/O ports at every boot. Run `make olddefconfig` afterwards, with your build's flags (`LLVM=1` for Clang). It keeps as modules the few drivers that depend on a module outside these, such as a GPU's HDMI audio, and `--check` then says what remains.
+
+```sh
+cp /boot/config-$(uname -r) /path/to/linux/.config     # or any configuration
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh /path/to/linux
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --builtin /path/to/linux
+make -C /path/to/linux olddefconfig
+```
+
+Built-in drivers can still take their firmware from the initramfs: the kernel's firmware loader waits for it to be unpacked, and speakup_clarus's initramfs integrations (for dracut, mkinitcpio and initramfs-tools) add what built-in drivers declare. `CONFIG_EXTRA_FIRMWARE` is only needed for a kernel booted without an initramfs. The DKMS package skips a kernel that has speakup_clarus built in.
+
+#### Use the engine in a module of your own
+
+The tree's `Kbuild.clarus` lists the engine's objects and flags. Include it in your module's Kbuild, here with the tree in a subdirectory `clarus/`:
+
+```make
+CLARUS_DIR := $(src)/clarus
+CLARUS_PREFIX := clarus/
+include $(CLARUS_DIR)/Kbuild.clarus
+obj-m += speech.o
+speech-y := main.o $(CLARUS_OBJS)
+ccflags-y += $(CLARUS_CFLAGS)
+```
+
+Then call [include/clarus.h](include/clarus.h) as any program does. Some rules apply in the kernel:
+- Call Clarus from one kernel thread at a time, in process context, since opening a language allocates memory and may sleep.
+- To speak where the kernel cannot allocate, such as in a panic, give the engine its memory beforehand with `clarus_kernel_pool_begin`.
+- Call `clarus_kernel_release()` when the module unloads.
+
+Dictionary files are not available in the kernel; a dictionary reaches an engine through the API, from memory. The C library's headers are stood in for by [port/linux-kernel/include/](port/linux-kernel/include/), which maps each function onto the kernel's own. [port/linux-kernel/README](port/linux-kernel/README) has the details, and [port/linux-kernel/speakup/DESIGN.md](port/linux-kernel/speakup/DESIGN.md) how speakup_clarus works and how it is tested.
 
 ## Command-Line Tools and C API
 
@@ -150,7 +318,7 @@ On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon
 - **`cli/`:** The command-line tool (`clarus.c`), using only `include/clarus.h`; `cli/eci/` holds the ECI programs (`clarus-events.c`, `claruscommon.h`) built with `-Deci`.
 - **`speechd/`:** Speech Dispatcher output module (`sd_clarus.c`) and a commented sample of its settings (`clarus.conf`).
 - **`nvda/`:** The NVDA add-on: its synthesizer driver (`addon/synthDrivers/clarus/`), and its manifest (`manifest.ini.in`).
-- **`port/`:** Platform backends and Windows support (`port/win32/`).
+- **`port/`:** Platform backends: Windows (`port/win32/`), UEFI firmware (`port/uefi/`), and the Linux kernel (`port/linux-kernel/`: the C library's headers mapped onto the kernel's, the lock, the scratch-stack slot, the self-test module, the Speakup synthesizer `speakup_clarus` with its install tools, and their QEMU tests).
 - **`packaging/`:** The Linux package's installer (`install.zig`), the tests of the Linux package, and the documentation of the packages (`README`, `WINDOWS.md`, `LINUX.md`).
 - **`.github/workflows/`:** The nightly build and release (`nightly.yml`).
 - **`tools/`:** Host data compiler (`tools/datac/`, `clarus-datac`), build-time table generators (`tools/gen/`), developer/check utilities and the architecture layer rules (`tools/dev/`, `layers.txt`), and the packaging tool (`tools/dist/`), which makes the packages and the nightly release.

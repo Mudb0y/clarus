@@ -1,0 +1,133 @@
+port/linux-kernel -- Clarus inside the Linux kernel
+
+Clarus builds as part of a Linux kernel module, or into the kernel itself, with the kernel's own build
+system (Kbuild) and compiler. Kbuild compiles it as any kernel code, with every mitigation and checker
+the kernel is configured with; there is no prebuilt object and no other compiler. It is the same engine
+as everywhere else and gives the same samples: the self-test below holds a kernel build to the hosted
+library's output. (Tested so far, under gcc: retpolines, return thunks, IBT, SLS, the strong stack
+protector, FORTIFY_SOURCE and zeroed stacks, and KASAN, UBSAN, KFENCE, lockdep, kmemleak and fault
+injection. kCFI and LTO have not been tried yet.)
+
+    zig build kernel-src            # zig-out/kernel-src/: every source, generated ones included
+    make -C zig-out/kernel-src      # the modules against the running kernel (KDIR=... for another)
+
+The nightly release carries the same tree as clarus-nightly-kernel-src.tar.gz. Nothing in it needs Zig
+or a host tool: the tables the generators print and the languages' packs are already C.
+
+
+The tree
+--------
+
+  Kbuild.clarus   the objects (CLARUS_OBJS) and the flags (CLARUS_CFLAGS, and each language file's
+                  include path), for a module's Kbuild to include
+  Kbuild          builds port/linux-kernel/selftest as clarus_selftest.ko (CLARUS_SELFTEST=n leaves it
+                  out) and port/linux-kernel/speakup as speakup_clarus.ko
+  Makefile        make [KDIR=DIR], make speakup-headers, make dkms VERSION=V
+  src/ include/ lang/   the engine, the library API and the languages of the build (-Dlangs=...)
+  generated/      the generated tables, the language registry and the bundled packs
+  port/linux-kernel/    this directory:
+    include/ *.c *.h    the port
+    selftest/           clarus_selftest.ko
+    speakup/            speakup_clarus.ko, Clarus as a Speakup synthesizer (speakup/DESIGN.md), and
+                        its init system units and initramfs integrations (speakup/dist/)
+    tools/              install.sh (DKMS, the units, the initramfs), make-dkms.sh,
+                        make-kernel-patch.sh (the tree into a kernel source tree, with a Kconfig entry;
+                        --builtin sets a .config to build it in with the sound drivers),
+                        fetch-speakup-headers.sh
+    tests/              both modules booted in QEMU (tests/README)
+  speakup-headers/      Speakup's headers per kernel release, fetched from kernel.org when the kernel
+                        built against has none (a distribution's headers package)
+
+A module of its own includes the engine like this (here with the tree in a subdirectory clarus/ of the
+module's):
+
+    CLARUS_DIR := $(src)/clarus
+    CLARUS_PREFIX := clarus/
+    include $(CLARUS_DIR)/Kbuild.clarus
+    obj-m += speech.o
+    speech-y := main.o $(CLARUS_OBJS)
+    ccflags-y += $(CLARUS_CFLAGS)
+
+and calls the engine through include/clarus.h, as any program does. Built into the kernel instead
+(obj-y), the same objects become part of vmlinux.
+
+
+What the port is
+----------------
+
+The kernel is compiled with -nostdinc and has no C library, so include/ here stands in for the C
+library's headers, under their names, and maps each function onto the kernel's own equivalent:
+
+  string.h     the kernel's string and memory functions (linux/string.h)
+  stdio.h      snprintf and vsnprintf (linux/sprintf.h, or linux/kernel.h before 6.4)
+  stdlib.h     malloc, calloc, realloc and free as kvmalloc, kvcalloc, kvrealloc and kvfree with
+               GFP_KERNEL; before Linux 6.12, whose kvrealloc took the old size, libc_kernel.c keeps
+               each block's size in front of it
+  stdatomic.h  C11 atomics as atomic_t and its ordered operations (Documentation/atomic_t.txt)
+  stdint.h stddef.h stdbool.h stdarg.h ctype.h   the kernel's types, limits and classes
+
+Where the kernel has no equivalent, Clarus's kernel build does without:
+
+  strncpy      gone from the kernel: the three calls are strscpy_pad when __KERNEL__ is defined
+  files        there are none for a library to open: dict_file_kernel.c takes the place of
+               src/text/dict_file.c and refuses to load or save a dictionary by path (a dictionary
+               reaches a kernel engine through the API, from memory)
+  getenv, stderr   the debugging switches of the Finnish module are not compiled in
+
+and the rest is the kernel's: clarus_thread_kernel.h and thread_kernel.c make base/thread.h's mutex
+the kernel's struct mutex (threads and condition variables are the ECI layer's, which a kernel build
+does not have), and scratch_kernel.c is the slot of the engine's scratch stack (src/base/scratch.h),
+the kernel having no thread-local storage.
+
+
+What the engine is, everywhere, that makes this possible
+--------------------------------------------------------
+
+  No floating point.  Every computation is in integers, so nothing needs kernel_fpu_begin(), which
+      cannot be used in every context. src/base/fixed.h has the 128-bit arithmetic and the precise
+      logarithm, exponential and sine; src/base/fxmath.h is <math.h> on them, in Q32.32 (exp, exp2,
+      ln, log2, pow, sqrt, sin, cos, tanh, rounding), which models such as Polish voice 1's use.
+  A small stack.  No function's frame is 1024 bytes or more (Kbuild.clarus says
+      -Wframe-larger-than=1024): large temporaries come from a scratch stack the engine allocates
+      when it is made (src/base/scratch.h), and no recursion deepens with its input. A kernel
+      thread's whole stack is 16 KiB (8 KiB on 32-bit x86 and ARM).
+  No threads, no clock, no files.  The engine is synchronous: it runs on the thread that calls it.
+
+
+Calling it
+----------
+
+Clarus is called from one kernel thread at a time, in process context: a language's data is unpacked
+on first use, which allocates and may sleep, and the pack cache's lock is a struct mutex.
+clarus_engine_cancel may come from any context; it only sets a flag. After a panic an engine may be
+used from the panicking CPU if the languages it speaks were opened beforehand, and if nothing else is
+inside Clarus then (the other CPUs are stopped). A module that calls Clarus from two threads at once
+must keep a scratch-stack slot for each thread and supply clarus_port_scratch_slot itself in place of
+scratch_kernel.c.
+
+An engine that must speak where the kernel cannot allocate (a panic) is given its memory beforehand:
+between clarus_kernel_pool_begin(memory, bytes) and clarus_kernel_pool_end(), every allocation comes
+from that block (clarus_kernel.h). A module calls clarus_kernel_release() as it is unloaded, once its every
+engine is freed: Clarus keeps the languages' unpacked data, megabytes each, until then.
+
+Every little-endian architecture the kernel runs on will do, 32-bit or 64-bit (built so far: x86_64,
+i386, arm64, arm, riscv64, ppc64le and loongarch64). Big-endian kernels are not supported: a language's
+pack is little-endian and read in place, and src/base/base.h refuses a big-endian target.
+
+  64-bit division   a 32-bit processor has no instruction for it, and the kernel no __divdi3 (or ARM's
+                    __aeabi_ldivmod) for the compiler to call. The engine divides 64-bit integers with
+                    src/base/base.h's clarus_udiv64, clarus_umod64, clarus_sdiv64 and clarus_smod64,
+                    which in the kernel are linux/math64.h's div64_u64, div64_u64_rem and div64_s64
+                    (the operator itself on a 64-bit kernel).
+  types             int64_t is long long on every architecture, and the port's stdint.h says so.
+
+
+The self-test
+-------------
+
+clarus_selftest.ko speaks a sentence in each of US English, German, Finnish, Mandarin and Polish into memory
+when it is loaded, logs the number of samples and an FNV-1a hash of them for each, and then refuses to
+stay loaded (-ENOEXEC). The same sentences spoken through the hosted library (libclarus) give the same
+numbers. It has been run so under Linux 7.4-rc7, 7.3, 6.18, 6.12, 6.6, 6.1, 5.15 and 5.10 (Ubuntu's
+mainline builds and Arch's configuration: IBT, retpolines, return thunks, SLS, the strong stack
+protector, FORTIFY_SOURCE, stacks initialised to zero), and under KASAN (tests/README).

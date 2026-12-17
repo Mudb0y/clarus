@@ -18,6 +18,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "de.h"
 
 enum { MAXU = 112, MAXS = 40 };
@@ -200,7 +201,8 @@ static void fix_prefixes(dword *w)
     }
 }
 
-static void analyse(dword *w)
+/* Returns 0, or CLARUS_E_NOMEM when the division of the word had no scratch memory. */
+static int analyse(dword *w)
 {
     if (w->nforce > 0) {
         /* the caller gave the parts: each is one stem piece and one part of a compound */
@@ -214,7 +216,8 @@ static void analyse(dword *w)
             p->first = 1;
         }
     } else {
-        de_morph_split(de_morph_pack_lookup, w->L, &de_morph_default, w->Lt, (size_t)w->n, &w->m);
+        if (de_morph_split(de_morph_pack_lookup, w->L, &de_morph_default, w->Lt, (size_t)w->n, &w->m) < 0)
+            return CLARUS_E_NOMEM;
         fix_prefixes(w);
     }
     memset(w->mb, 0, sizeof w->mb);
@@ -240,6 +243,7 @@ static void analyse(dword *w)
         w->part_from[0] = 0;
     }
     w->part_to[w->nparts - 1] = w->n;
+    return 0;
 }
 
 /* ---- letters to units ------------------------------------------------------------------------ */
@@ -252,7 +256,11 @@ static void put(dword *w, const char *sym, int src, int src_end, int nuc, int le
         return;
     u = &w->u[w->nu++];
     memset(u, 0, sizeof *u);
+#ifdef __KERNEL__
+    strscpy_pad(u->s, sym, sizeof u->s);    /* the kernel's: at most 3 bytes, the rest zeros */
+#else
     strncpy(u->s, sym, 3);
+#endif
     u->nuc = (uint8_t)nuc;
     u->src = (uint8_t)src;
     u->src_end = (uint8_t)src_end;
@@ -1115,55 +1123,57 @@ int de_word_trace(const clarus_langdata *L, const uint8_t *letters, size_t n, un
     return rc;
 }
 
-static int word_group(const clarus_langdata *L, const uint8_t *letters, size_t n, unsigned flags, clarus_buf *out)
+static int word_group_with(const clarus_langdata *L, const uint8_t *letters, size_t n, unsigned flags,
+                           clarus_buf *out, dword *w)
 {
-    dword w;
+    int rc;
 
-    memset(&w, 0, sizeof w);
+    memset(w, 0, sizeof *w);
     if (n > 0 && letters[0] == '^') {
         /* a word of a number or the name of a letter (num.c, symbol.c): its parts are the parts the caller marked,
            and a part is not divided again */
-        w.nforce = 1;
-        w.force_from[0] = 0;
+        w->nforce = 1;
+        w->force_from[0] = 0;
     }
-    for (size_t i = 0; i < n && w.n < DE_MAX_WORD; i++) {
+    for (size_t i = 0; i < n && w->n < DE_MAX_WORD; i++) {
         int c = norm(letters[i]);
 
         if (c != 0) {
-            w.Lt[w.n++] = (uint8_t)c;
-        } else if ((letters[i] == '=' || letters[i] == '~') && w.n > 0 && w.nforce < DE_MAX_PIECES) {
+            w->Lt[w->n++] = (uint8_t)c;
+        } else if ((letters[i] == '=' || letters[i] == '~') && w->n > 0 && w->nforce < DE_MAX_PIECES) {
             /* '=' begins a part of a compound, '~' one that bears no stress (num.c) */
-            if (w.nforce == 0) {
-                w.force_from[0] = 0;
-                w.nforce = 1;
+            if (w->nforce == 0) {
+                w->force_from[0] = 0;
+                w->nforce = 1;
             }
-            if (letters[i] == '=' && w.nforce > 0 && w.force_from[w.nforce - 1] == w.n)
+            if (letters[i] == '=' && w->nforce > 0 && w->force_from[w->nforce - 1] == w->n)
                 continue;                       /* an empty part */
             if (letters[i] == '=')
-                w.force_from[w.nforce++] = w.n;
+                w->force_from[w->nforce++] = w->n;
             else
-                w.weak_part[w.nforce - 1] = 1;
+                w->weak_part[w->nforce - 1] = 1;
         }
     }
-    if (w.n == 0)
+    if (w->n == 0)
         return CLARUS_E_DATA;
-    w.L = L;
-    w.cap = (flags & DE_WG_CAP) != 0;
-    w.func = (flags & DE_WG_FUNC) != 0;
-    analyse(&w);
-    g2p(&w);
-    syllabify(&w);
-    if (w.nsyl == 0)
+    w->L = L;
+    w->cap = (flags & DE_WG_CAP) != 0;
+    w->func = (flags & DE_WG_FUNC) != 0;
+    if ((rc = analyse(w)) != 0)
+        return rc;
+    g2p(w);
+    syllabify(w);
+    if (w->nsyl == 0)
         return CLARUS_E_DATA;
-    stress(&w);
-    if ((flags & DE_WG_WEAK) != 0 && w.nsyl == 1)
-        w.u[w.syl_nuc[0]].stress = 0;           /* an unaccented function word of one syllable */
-    finish_vowels(&w, flags);
-    reduce(&w);
-    syllabify(&w);
+    stress(w);
+    if ((flags & DE_WG_WEAK) != 0 && w->nsyl == 1)
+        w->u[w->syl_nuc[0]].stress = 0;         /* an unaccented function word of one syllable */
+    finish_vowels(w, flags);
+    reduce(w);
+    syllabify(w);
     if (trace_out != NULL) {
-        for (int sy = 0; sy < w.nsyl; sy++) {
-            const unit *u = &w.u[w.syl_nuc[sy]];
+        for (int sy = 0; sy < w->nsyl; sy++) {
+            const unit *u = &w->u[w->syl_nuc[sy]];
             char line[96];
             int k = snprintf(line, sizeof line, "S\t%d\t%d\t%s\t%c\t%d\t%d\n", u->src, u->src_end, u->s, u->letter != 0 ? u->letter : '-',
                              u->stress, u->len);
@@ -1172,7 +1182,19 @@ static int word_group(const clarus_langdata *L, const uint8_t *letters, size_t n
                 return CLARUS_E_NOMEM;
         }
     }
-    return print(&w, out);
+    return print(w, out);
+}
+
+/* The word's dword is on the scratch stack (base/scratch.h). */
+static int word_group(const clarus_langdata *L, const uint8_t *letters, size_t n, unsigned flags,
+                      clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    dword *w = CLARUS_SCRATCH_NEW(dword, 1);
+    int rc = w != NULL ? word_group_with(L, letters, n, flags, out, w) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- the hook ----------------------------------------------------------------------------------- */
@@ -1200,13 +1222,21 @@ static bool is_nucleus(const clarus_langdata *L, uint16_t id)
     return k == CLARUS_CL_VOWEL || k == CLARUS_CL_DIPHTHONG || k == CLARUS_CL_SYLLABIC;
 }
 
-static int complete_given(clarus_front *fe, const clarus_pron *g, clarus_buf *out)
+enum { MAXP = 96 };
+
+/* complete_given's large temporaries, on the scratch stack (base/scratch.h) */
+struct given_tmp {
+    uint16_t ph[MAXP];
+    uint8_t  mk[MAXP], syl_of[MAXP];
+    int      nuc[MAXS], first[MAXS + 1], stress[MAXS];
+};
+
+static int complete_given_with(clarus_front *fe, const clarus_pron *g, clarus_buf *out, struct given_tmp *t)
 {
     const clarus_langdata *L = clarus_front_data(fe);
-    enum { MAXP = 96 };
-    uint16_t ph[MAXP];
-    uint8_t mk[MAXP], syl_of[MAXP];
-    int np = 0, nsyl = 0, nuc[MAXS], first[MAXS + 1], stress[MAXS];
+    uint16_t *ph = t->ph;
+    uint8_t *mk = t->mk, *syl_of = t->syl_of;
+    int np = 0, nsyl = 0, *nuc = t->nuc, *first = t->first, *stress = t->stress;
     bool written = false;
 
     for (uint16_t s = 0; s < g->nsyl; s++)
@@ -1292,6 +1322,16 @@ static int complete_given(clarus_front *fe, const clarus_pron *g, clarus_buf *ou
         }
     }
     return 0;
+}
+
+static int complete_given(clarus_front *fe, const clarus_pron *g, clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    struct given_tmp *t = CLARUS_SCRATCH_NEW(struct given_tmp, 1);
+    int rc = t != NULL ? complete_given_with(fe, g, out, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 int de_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8_t *letters, size_t n,

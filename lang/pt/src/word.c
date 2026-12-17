@@ -15,6 +15,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "pt.h"
 #include "pt_int.h"
 
@@ -108,7 +109,11 @@ static void put(wrk *w, const char *sym, int kind, int pos)
         return;
     x = &w->it[w->ni++];
     memset(x, 0, sizeof *x);
+#ifdef __KERNEL__
+    strscpy_pad(x->sym, sym, sizeof x->sym);    /* the kernel's: at most 3 bytes, the rest zeros */
+#else
     strncpy(x->sym, sym, 3);
+#endif
     x->kind = (uint8_t)kind;
     x->pos = (uint8_t)pos;
 }
@@ -654,29 +659,53 @@ static void build(wrk *w, unsigned flags, int *stress_at, int *nnuc)
     vowels(w, *stress_at, *nnuc, flags);
 }
 
-int pt_word_stress_pos(const uint8_t *letters, size_t n, int *marked)
+/* The words of the functions below are worked on the scratch stack (base/scratch.h): a wrk is large. */
+
+static int stress_pos_with(const uint8_t *letters, size_t n, int *marked, wrk *w)
 {
-    wrk w;
     int st, nn;
 
-    if (!load(&w, letters, n))
+    if (!load(w, letters, n))
         return -1;
-    build(&w, 0, &st, &nn);
+    build(w, 0, &st, &nn);
     if (st < 0)
         return -1;
     if (marked != NULL)
-        *marked = w.it[st].mk == MK_ACUTE || w.it[st].mk == MK_CIRC || w.it[st].mk == MK_TILDE;
-    return w.it[st].pos;
+        *marked = w->it[st].mk == MK_ACUTE || w->it[st].mk == MK_CIRC || w->it[st].mk == MK_TILDE;
+    return w->it[st].pos;
+}
+
+int pt_word_stress_pos(const uint8_t *letters, size_t n, int *marked)
+{
+    size_t mark = clarus_scratch_mark();
+    wrk *w = CLARUS_SCRATCH_NEW(wrk, 1);
+    /* With no room for the work, the word is said to have no stressed vowel: -1, the one answer
+       that is no position (and *marked is left as it is, as it is for a word with no stress). */
+    int pos = w != NULL ? stress_pos_with(letters, n, marked, w) : -1;
+
+    clarus_scratch_release(mark);
+    return pos;
+}
+
+static int syllables_with(const uint8_t *letters, size_t n, wrk *w)
+{
+    int st, nn;
+
+    if (!load(w, letters, n))
+        return 0;
+    build(w, 0, &st, &nn);
+    return nn;
 }
 
 int pt_word_syllables(const uint8_t *letters, size_t n)
 {
-    wrk w;
-    int st, nn;
+    size_t mark = clarus_scratch_mark();
+    wrk *w = CLARUS_SCRATCH_NEW(wrk, 1);
+    /* With no room for the work the count is 0, what a word with no vowel gets: the function has no
+       error to report. */
+    int nn = w != NULL ? syllables_with(letters, n, w) : 0;
 
-    if (!load(&w, letters, n))
-        return 0;
-    build(&w, 0, &st, &nn);
+    clarus_scratch_release(mark);
     return nn;
 }
 
@@ -694,27 +723,33 @@ static int append_sym(clarus_buf *out, const char *sym)
     return clarus_buf_putc(out, sym[0]);
 }
 
-int pt_word_pron(const uint8_t *letters, size_t n, unsigned flags, clarus_buf *out)
-{
+/* pt_word_pron's large temporaries, on the scratch stack (base/scratch.h). */
+struct pron_tmp {
     wrk w;
-    int st, nn, rc, first_nuc = -1, before = 0;
     int stress_of[MAXI];
+};
 
-    if (!load(&w, letters, n))
+static int pron_with(const uint8_t *letters, size_t n, unsigned flags, clarus_buf *out, struct pron_tmp *tmp)
+{
+    wrk *w = &tmp->w;
+    int *stress_of = tmp->stress_of;
+    int st, nn, rc, first_nuc = -1, before = 0;
+
+    if (!load(w, letters, n))
         return CLARUS_E_DATA;
-    build(&w, flags, &st, &nn);
+    build(w, flags, &st, &nn);
     if (nn == 0)
         return CLARUS_E_DATA;
     /* every nucleus: its stress digit; the first of a word with three syllables or more before the stressed gets 2 */
-    for (int j = 0; j < w.ni; j++)
-        if (w.it[j].kind == K_V) {
+    for (int j = 0; j < w->ni; j++)
+        if (w->it[j].kind == K_V) {
             if (first_nuc < 0)
                 first_nuc = j;
             stress_of[j] = j == st ? 1 : 0;
         }
     if (st >= 0 && !(flags & PT_F_NOSEC)) {
         for (int j = 0; j < st; j++)
-            if (w.it[j].kind == K_V)
+            if (w->it[j].kind == K_V)
                 before++;
         if (before >= 3)
             stress_of[first_nuc] = 2;
@@ -722,18 +757,18 @@ int pt_word_pron(const uint8_t *letters, size_t n, unsigned flags, clarus_buf *o
     {
         int cur = 0;
 
-        for (int j = 0; j < w.ni; j++) {
-            const item *x = &w.it[j];
+        for (int j = 0; j < w->ni; j++) {
+            const item *x = &w->it[j];
 
             if (x->syl) {
                 int d = 0, k;
 
-                for (k = j; k < w.ni; k++) {
-                    if (w.it[k].kind == K_V) {
+                for (k = j; k < w->ni; k++) {
+                    if (w->it[k].kind == K_V) {
                         d = stress_of[k];
                         break;
                     }
-                    if (k > j && w.it[k].syl)
+                    if (k > j && w->it[k].syl)
                         break;
                 }
                 if ((rc = clarus_buf_putc(out, '.')) != 0 || (rc = clarus_buf_putc(out, (char)('0' + d))) != 0)
@@ -746,6 +781,16 @@ int pt_word_pron(const uint8_t *letters, size_t n, unsigned flags, clarus_buf *o
         (void)cur;
     }
     return 0;
+}
+
+int pt_word_pron(const uint8_t *letters, size_t n, unsigned flags, clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    struct pron_tmp *tmp = CLARUS_SCRATCH_NEW(struct pron_tmp, 1);
+    int rc = tmp != NULL ? pron_with(letters, n, flags, out, tmp) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- the hook ------------------------------------------------------------------------------------- */

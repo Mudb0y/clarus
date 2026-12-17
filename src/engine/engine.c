@@ -8,6 +8,8 @@
 #include <string.h>
 
 #include "engine/engine_int.h"
+#include "model/polish.h"
+#include "pack/pack.h"
 #include "model/feat.h"
 #include "model/feat_schema.h"
 #include "model/realise.h"
@@ -121,6 +123,16 @@ static int open_reader(const clarus_lang *lang, const clarus_langdata *L, const 
         *pron_only = rc == 0;
     }
     return rc;
+}
+
+void clarus_core_release(void)
+{
+    for (int i = 0; i < LANGDATA_MEMO; i++)
+        atomic_store_explicit(&langdata_memo[i].state, 0, memory_order_release);
+#ifdef CLARUS_POLISH
+    clarus_polish_release();
+#endif
+    clarus_pack_release();
 }
 
 int clarus_core_probe(uint32_t language)
@@ -295,11 +307,21 @@ int clarus_core_create(const clarus_core_cfg *cfg, clarus_core **out)
     clarus_core *e = calloc(1, sizeof *e);
     if (e == NULL)
         return CLARUS_E_NOMEM;
-    int rc = init(e, cfg, cfg->language);
+    clarus_scratch *scratch;
+    int rc = clarus_scratch_create(&scratch, CLARUS_SCRATCH_BYTES);
     if (rc != 0) {
         free(e);
         return rc;
     }
+    clarus_scratch *previous = clarus_scratch_enter(scratch);
+    rc = init(e, cfg, cfg->language);
+    clarus_scratch_leave(previous);
+    if (rc != 0) {
+        clarus_scratch_destroy(scratch);
+        free(e);
+        return rc;
+    }
+    e->scratch = scratch;
     *out = e;
     return 0;
 }
@@ -308,9 +330,13 @@ void clarus_core_destroy(clarus_core *e)
 {
     if (e == NULL)
         return;
+    clarus_scratch *scratch = e->scratch, *previous = clarus_scratch_enter(scratch);
+
     for (int i = 0; i < CLARUS_ENG_LANGS_MAX; i++)
         clarus_dictset_release(e->dict[i]);
     fini(e);
+    clarus_scratch_leave(previous);
+    clarus_scratch_destroy(scratch);
     free(e);
 }
 
@@ -338,7 +364,7 @@ void clarus_core_cancel(clarus_core *e)
         atomic_store(&e->cancel, 1);
 }
 
-void clarus_core_forget(clarus_core *e)
+static void core_forget(clarus_core *e)
 {
     if (e == NULL)
         return;
@@ -359,7 +385,7 @@ void clarus_core_forget(clarus_core *e)
     atomic_store(&e->cancel, 0);
 }
 
-int clarus_core_renew(clarus_core *e, uint32_t language)
+static int core_renew(clarus_core *e, uint32_t language)
 {
     if (e == NULL)
         return CLARUS_E_ARG;
@@ -394,7 +420,7 @@ bool clarus_core_holding(const clarus_core *e)
     return e != NULL && e->in != NULL && !clarus_input_empty(e->in);
 }
 
-int clarus_core_set_dict(clarus_core *e, uint32_t language, struct clarus_dictset *set)
+static int core_set_dict(clarus_core *e, uint32_t language, struct clarus_dictset *set)
 {
     if (e == NULL)
         return CLARUS_E_ARG;
@@ -483,7 +509,7 @@ int clarus_eng_setting(clarus_core *e, const clarus_ctl *c)
 
 /* ---- input ----------------------------------------------------------------------------------- */
 
-int clarus_core_begin(clarus_core *e, clarus_out_kind kind)
+static int core_begin(clarus_core *e, clarus_out_kind kind)
 {
     if (e == NULL || (kind != CLARUS_OUT_SPEECH && kind != CLARUS_OUT_PHONEMES))
         return CLARUS_E_ARG;
@@ -637,7 +663,7 @@ static int take_up(clarus_core *e, bool complete)
     }
 }
 
-int clarus_core_put_ctl(clarus_core *e, const clarus_ctl *c)
+static int core_put_ctl(clarus_core *e, const clarus_ctl *c)
 {
     if (e == NULL || c == NULL || c->kind >= CLARUS_C_KIND_N)
         return CLARUS_E_ARG;
@@ -654,7 +680,7 @@ int clarus_core_put_ctl(clarus_core *e, const clarus_ctl *c)
     return rc != 0 ? rc : take_up(e, false);
 }
 
-int clarus_core_put_text(clarus_core *e, const uint8_t *bytes, size_t n, unsigned flags)
+static int core_put_text(clarus_core *e, const uint8_t *bytes, size_t n, unsigned flags)
 {
     if (e == NULL || (bytes == NULL && n != 0))
         return CLARUS_E_ARG;
@@ -712,7 +738,7 @@ static int forced_tail_marks(clarus_core *e)
     return rc < 0 ? rc : 0;
 }
 
-int clarus_core_commit(clarus_core *e, unsigned flags)
+static int core_commit(clarus_core *e, unsigned flags)
 {
     (void)flags;                            /* CLARUS_CM_MORE reserved */
     if (e == NULL)
@@ -756,4 +782,68 @@ int clarus_core_commit(clarus_core *e, unsigned flags)
     if (e->plan_forced || e->unit_forced || rc == CLARUS_E_NOMEM)
         return rc;
     return failed;
+}
+
+/* ---- the entry points: each runs on the engine's scratch stack (base/scratch.h) ------------- */
+
+int clarus_core_put_ctl(clarus_core *e, const clarus_ctl *c)
+{
+    clarus_scratch *previous = clarus_scratch_enter(e != NULL ? e->scratch : NULL);
+    int rc = core_put_ctl(e, c);
+
+    clarus_scratch_leave(previous);
+    return rc;
+}
+
+int clarus_core_set_dict(clarus_core *e, uint32_t language, struct clarus_dictset *set)
+{
+    clarus_scratch *previous = clarus_scratch_enter(e != NULL ? e->scratch : NULL);
+    int rc = core_set_dict(e, language, set);
+
+    clarus_scratch_leave(previous);
+    return rc;
+}
+
+int clarus_core_put_text(clarus_core *e, const uint8_t *bytes, size_t n, unsigned flags)
+{
+    clarus_scratch *previous = clarus_scratch_enter(e != NULL ? e->scratch : NULL);
+    int rc = core_put_text(e, bytes, n, flags);
+
+    clarus_scratch_leave(previous);
+    return rc;
+}
+
+int clarus_core_commit(clarus_core *e, unsigned flags)
+{
+    clarus_scratch *previous = clarus_scratch_enter(e != NULL ? e->scratch : NULL);
+    int rc = core_commit(e, flags);
+
+    clarus_scratch_leave(previous);
+    return rc;
+}
+
+int clarus_core_begin(clarus_core *e, clarus_out_kind kind)
+{
+    clarus_scratch *previous = clarus_scratch_enter(e != NULL ? e->scratch : NULL);
+    int rc = core_begin(e, kind);
+
+    clarus_scratch_leave(previous);
+    return rc;
+}
+
+void clarus_core_forget(clarus_core *e)
+{
+    clarus_scratch *previous = clarus_scratch_enter(e != NULL ? e->scratch : NULL);
+
+    core_forget(e);
+    clarus_scratch_leave(previous);
+}
+
+int clarus_core_renew(clarus_core *e, uint32_t language)
+{
+    clarus_scratch *previous = clarus_scratch_enter(e != NULL ? e->scratch : NULL);
+    int rc = core_renew(e, language);
+
+    clarus_scratch_leave(previous);
+    return rc;
 }

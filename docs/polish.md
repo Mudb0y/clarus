@@ -19,7 +19,7 @@ The code in `lang/plpl/model/` runs in the model layer. The engine realises one 
 3. Align late pitch peaks with Polish stress. In statements the pitch starts falling near the stressed vowel. An exclamation lifts the earlier accents as well and makes a stronger turn on the stressed vowel. The last voiced vowel carries the end of the fall. Fast speech uses shorter accent windows.
 4. For a word such as *pojedziemy*, check the voicing on both sides of *j* and throughout the Polish glide. If the English onset would interrupt voicing, bridge the gap with a shallow dip. This adjustment only affects voicing amplitude and never crosses a word boundary.
 
-The stretch arena owns the prepared controls. The normal request schedule delivers them to both synthesisers and places events. The frame generator and synthesisers still operate on integers. No reference recording, external file or scripting runtime is required.
+The stretch arena owns the prepared controls. The normal request schedule delivers them to both synthesisers and places events. The model itself computes in fixed point (`src/base/fxmath.h`), as the frame generator and synthesisers do, so the voice is the same in every build, the Linux kernel's and UEFI firmware's included. No reference recording, external file or scripting runtime is required.
 
 ## Checking the output
 

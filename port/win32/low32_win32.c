@@ -31,7 +31,7 @@
 
 typedef struct low_link { struct low_link *next; } low_link;
 
-static clarus_mutex  low_lock = CLARUS_MUTEX_INIT;
+static clarus_mutex  low_lock = CLARUS_MUTEX_INIT(low_lock);
 static low_link  *low_free;
 static size_t     low_bytes;
 static uintptr_t  low_next;                     /* where the next chunk is asked for; 0 before the first */

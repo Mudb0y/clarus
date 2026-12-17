@@ -109,7 +109,7 @@ int clarus_marks_place(clarus_marks *m, const clarus_mark *mk, clarus_ms E, clar
     if (T == G) {
         due = m->N;                         /* nothing is outstanding: at once */
     } else {
-        int64_t d = ((int64_t)T - B) * rate_hz / 1000;
+        int64_t d = clarus_sdiv64(((int64_t)T - B) * rate_hz, 1000);
         int64_t from = m->N;                /* after N if no mark is waiting ... */
         if (m->n != 0 && q[m->n - 1].due > from)
             from = q[m->n - 1].due;         /* ... else after the mark queued before it */

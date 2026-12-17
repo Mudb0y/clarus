@@ -12,6 +12,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "fi.h"
 #include "lang/langdata.h"
 #include "pack/schema.h"
@@ -107,8 +108,8 @@ static int spell(const clarus_langdata *d, const uint8_t *name, size_t nlen, uin
         return CLARUS_E_DATA;
     while (div * 10 <= r.base)
         div *= 10;
-    q = n / div;
-    rem = n % div;
+    q = clarus_udiv64(n, div);
+    rem = clarus_umod64(n, div);
     thousands = r.base >= 1000 && r.base < 1000000;
     for (i = 0; i < r.len; i++) {
         uint8_t c = r.text[i];
@@ -226,15 +227,15 @@ static void ex_cut(clarus_front *fe)
         u->ex_first = u->ex_last = -1;
 }
 
-/* The words of the spelled text, emitted one by one and noted as the words of one number. */
-static int say_text(clarus_front *fe, const nb *o)
+/* The words of the spelled text, emitted one by one and noted as the words of one number. w is room for
+   one word, NB_MAX letters, on the scratch stack. */
+static int say_text_with(clarus_front *fe, const nb *o, uint8_t *w)
 {
     size_t i = 0;
     int rc = 0;
 
     while (i < o->n && rc >= 0) {
         size_t j = i;
-        uint8_t w[NB_MAX];
         size_t m = 0;
         uint64_t mask = 0;
 
@@ -257,16 +258,31 @@ static int say_text(clarus_front *fe, const nb *o)
     return rc < 0 ? rc : 0;
 }
 
+static int say_text(clarus_front *fe, const nb *o)
+{
+    size_t mark = clarus_scratch_mark();
+    uint8_t *w = CLARUS_SCRATCH_NEW(uint8_t, NB_MAX);
+    int rc = w != NULL ? say_text_with(fe, o, w) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
+}
+
+/* The spelled text (an nb) is on the scratch stack (base/scratch.h). */
 static int say_set(clarus_front *fe, const char *set, uint64_t n)
 {
-    nb o;
-    int rc;
+    size_t mark = clarus_scratch_mark();
+    nb *o = CLARUS_SCRATCH_NEW(nb, 1);
+    int rc = CLARUS_E_NOMEM;
 
-    o.n = 0;
-    rc = spell(clarus_front_data(fe), (const uint8_t *)set, strlen(set), n, &o, 0);
-    if (rc != 0)
-        return rc;
-    return say_text(fe, &o);
+    if (o != NULL) {
+        o->n = 0;
+        rc = spell(clarus_front_data(fe), (const uint8_t *)set, strlen(set), n, o, 0);
+        if (rc == 0)
+            rc = say_text(fe, o);
+    }
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 static int say_word(clarus_front *fe, const char *w, unsigned note)
@@ -864,31 +880,41 @@ static void part_word(const char *cs, char out[16])
     snprintf(out, 16, "osa%s", e);
 }
 
-static int say_fraction_word(clarus_front *fe, uint64_t a, uint64_t b, const char *cs)
+static int say_fraction_word_with(clarus_front *fe, uint64_t a, uint64_t b, const char *cs, nb *o)
 {
-    nb o;
     const clarus_langdata *d = clarus_front_data(fe);
     int rc;
 
-    o.n = 0;
-    if ((rc = spell(d, (const uint8_t *)"cardinal", 8, a, &o, 0)) != 0)
+    o->n = 0;
+    if ((rc = spell(d, (const uint8_t *)"cardinal", 8, a, o, 0)) != 0)
         return rc;
     /* a numerator that ends in the word for tens stands apart from the denominator, as the thousands do */
-    if (o.n >= 8 && memcmp(o.s + o.n - 8, "kymment\xE4", 8) == 0)
-        put(&o, ' ');
+    if (o->n >= 8 && memcmp(o->s + o->n - 8, "kymment\xE4", 8) == 0)
+        put(o, ' ');
     else
-        put(&o, JOIN);
-    if ((rc = spell(d, (const uint8_t *)"ordinal", 7, b, &o, 0)) != 0)
+        put(o, JOIN);
+    if ((rc = spell(d, (const uint8_t *)"ordinal", 7, b, o, 0)) != 0)
         return rc;
-    put(&o, JOIN);
+    put(o, JOIN);
     {
         char pw[16];
 
         part_word(cs, pw);
         for (const char *p = pw; *p != 0; p++)
-            put(&o, (uint8_t)*p);
+            put(o, (uint8_t)*p);
     }
-    return say_text(fe, &o);
+    return say_text(fe, o);
+}
+
+/* The spelled text (an nb) is on the scratch stack (base/scratch.h). */
+static int say_fraction_word(clarus_front *fe, uint64_t a, uint64_t b, const char *cs)
+{
+    size_t mark = clarus_scratch_mark();
+    nb *o = CLARUS_SCRATCH_NEW(nb, 1);
+    int rc = o != NULL ? say_fraction_word_with(fe, a, b, cs, o) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* digits '/' digits ... : a fraction, and a slash and the next fraction or number after it */

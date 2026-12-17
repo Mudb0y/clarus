@@ -265,7 +265,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
-    if (a.h->format == CLARUS_CLM_FORMAT) {
+    if (clm_is_code(a.h->format)) {      /* counts by itself, so it checks format 3's CLM_T_YES */
         const uint8_t *code = TABP(a.h, CLM_T_NODE, uint8_t);
         uint32_t pos = o->a, end = o->a + o->b, nidx = 0, lidx = 0;
 

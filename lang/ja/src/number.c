@@ -11,6 +11,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "ja.h"
 
 static const uint32_t KANJI_DIGIT[10] = { 0x96F6, 0x4E00, 0x4E8C, 0x4E09, 0x56DB, 0x4E94, 0x516D, 0x4E03, 0x516B, 0x4E5D };
@@ -145,18 +146,25 @@ static int group(const ja_dict *d, const int *dg, piece *pc)
     return n;
 }
 
-int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_morph *m, size_t n,
-              size_t *used, ja_phrase *out, size_t cap, size_t *np)
+/* ja_number's large temporaries, on the scratch stack (base/scratch.h). */
+struct number_tmp {
+    int     digits[64];
+    piece   pcs[16];
+    piece   merged[16];
+    ja_mora mo[JA_MAX_MORA];
+};
+
+static int number_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_morph *m, size_t n,
+                       size_t *used, ja_phrase *out, size_t cap, size_t *np, struct number_tmp *tmp)
 {
     const ja_morph *w = &m[0];
     uint32_t b = w->b, e = w->e;
     *used = 1;
     int nd = (int)(e - b);
-    int digits[64];
     if (nd > 64)
         nd = 64;
     for (int i = 0; i < nd; i++)
-        digits[i] = (int)(t->cp[b + (uint32_t)i] - '0');
+        tmp->digits[i] = (int)(t->cp[b + (uint32_t)i] - '0');
     int rc;
     /* a decimal point and digits after it */
     uint32_t frac_b = 0, frac_e = 0;
@@ -170,12 +178,12 @@ int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_mo
     size_t ci = *used;
     if (ci < n && m[ci].tag[0] == 'S' && ja_feat_is(&m[ci], 2, "助数詞"))
         counter = &m[ci];
-    if (nd > 1 && digits[0] == 0) {
+    if (nd > 1 && tmp->digits[0] == 0) {
         /* a digit string: two digits a phrase, two and five long */
         for (int i = 0; i < nd; i += 2) {
             kbuf k = {{0}, 0};
             for (int j = i; j < i + 2 && j < nd; j++) {
-                int v = digits[j];
+                int v = tmp->digits[j];
                 kput(&k, v == 2 ? "ニー" : v == 5 ? "ゴー" : DIGIT_KANA[v]);
             }
             if ((rc = emit(ids, &k, 0, out, cap, np, e)) != 0)
@@ -189,7 +197,6 @@ int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_mo
         nd = 16;
     }
     int ngroups = (nd + 3) / 4;
-    piece pcs[16];
     int npc = 0;
     static const uint32_t myriad[4] = { 0, K_MAN, K_OKU, K_CHO };
     for (int g = 0; g < ngroups; g++) {
@@ -197,16 +204,16 @@ int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_mo
         int last = nd - 4 * (ngroups - 1 - g);
         for (int k = 0; k < 4; k++) {
             int idx = last - 4 + k;
-            dg[k] = idx >= 0 ? digits[idx] : 0;
+            dg[k] = idx >= 0 ? tmp->digits[idx] : 0;
         }
         int before = npc;
-        npc += group(d, dg, pcs + npc);
+        npc += group(d, dg, tmp->pcs + npc);
         int gi = ngroups - 1 - g;
         if (gi > 0 && npc > before) {
             /* the myriad word joins the group's last piece: one before it is said */
             kbuf my = {{0}, 0};
             numeral(d, myriad[gi], &my);
-            piece *p = &pcs[npc - 1];
+            piece *p = &tmp->pcs[npc - 1];
             if (gi == 3 && dg[3] == 1 && dg[2] == 0 && dg[1] == 0 && dg[0] == 0 && p->k.n > 0)
                 p->k.c[p->k.n - 1] = 0x30C3;    /* itchō */
             for (int k = 0; k < my.n && p->k.n < KMAX; k++)
@@ -214,26 +221,25 @@ int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_mo
         }
     }
     if (npc == 0) {
-        piece *p = &pcs[npc++];
+        piece *p = &tmp->pcs[npc++];
         memset(p, 0, sizeof *p);
         kput(&p->k, frac_e ? "レー" : "ゼロ");
     }
     /* the tens and the units: one phrase where the tens word has no accent */
-    piece merged[16];
     int nm = 0;
     for (int i = 0; i < npc; i++) {
-        if (nm > 0 && merged[nm - 1].nucleus == 0 && i == npc - 1 && npc >= 2 && pcs[i].k.n <= 4 &&
-            merged[nm - 1].k.n >= 3 && merged[nm - 1].k.c[merged[nm - 1].k.n - 1] == 0x30FC) {
-            piece *p = &merged[nm - 1];
-            for (int k = 0; k < pcs[i].k.n && p->k.n < KMAX; k++)
-                p->k.c[p->k.n++] = pcs[i].k.c[k];
+        if (nm > 0 && tmp->merged[nm - 1].nucleus == 0 && i == npc - 1 && npc >= 2 && tmp->pcs[i].k.n <= 4 &&
+            tmp->merged[nm - 1].k.n >= 3 && tmp->merged[nm - 1].k.c[tmp->merged[nm - 1].k.n - 1] == 0x30FC) {
+            piece *p = &tmp->merged[nm - 1];
+            for (int k = 0; k < tmp->pcs[i].k.n && p->k.n < KMAX; k++)
+                p->k.c[p->k.n++] = tmp->pcs[i].k.c[k];
             continue;
         }
-        merged[nm++] = pcs[i];
+        tmp->merged[nm++] = tmp->pcs[i];
     }
     /* the decimal: ten and its digits */
     if (frac_e) {
-        piece *p = &merged[nm - 1];
+        piece *p = &tmp->merged[nm - 1];
         kput(&p->k, "テン");
         for (uint32_t i = frac_b; i < frac_e && p->k.n < KMAX - 4; i++)
             kput(&p->k, DIGIT_KANA[t->cp[i] - '0']);
@@ -244,7 +250,7 @@ int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_mo
     const ja_morph *after = *used < n && m[*used].tag[0] == 'S' ? &m[*used] : NULL;
     if (after != NULL && !frac_e && nd <= 2 && rest == 0) {
         const ja_morph *counter1 = after;
-        int v = nd == 2 ? digits[0] * 10 + digits[1] : digits[0];
+        int v = nd == 2 ? tmp->digits[0] * 10 + tmp->digits[1] : tmp->digits[0];
         uint32_t key[8];
         size_t kn = 0;
         if (v >= 1 && v <= 99) {
@@ -268,16 +274,15 @@ int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_mo
     }
     /* the counter */
     if (counter != NULL) {
-        piece *p = &merged[nm - 1];
+        piece *p = &tmp->merged[nm - 1];
         int L = 0;
         {
-            ja_mora mo[JA_MAX_MORA];
-            int k = kmorae(ids, &p->k, mo, JA_MAX_MORA);
+            int k = kmorae(ids, &p->k, tmp->mo, JA_MAX_MORA);
             L = k > 0 ? k : 0;
         }
-        int last = digits[nd - 1];
-        bool tens = nd >= 2 && digits[nd - 1] == 0 && digits[nd - 2] != 0;
-        bool hund = nd >= 3 && digits[nd - 1] == 0 && digits[nd - 2] == 0;
+        int last = tmp->digits[nd - 1];
+        bool tens = nd >= 2 && tmp->digits[nd - 1] == 0 && tmp->digits[nd - 2] != 0;
+        bool hund = nd >= 3 && tmp->digits[nd - 1] == 0 && tmp->digits[nd - 2] == 0;
         const uint8_t *cp = counter->pron;
         size_t cn = counter->npron;
         uint32_t c0 = 0;
@@ -324,17 +329,28 @@ int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_mo
         (*used)++;
     }
     for (int i = 0; i < nm; i++) {
-        int nuc = merged[i].nucleus;
-        if ((rc = emit(ids, &merged[i].k, nuc, out, cap, np, e)) != 0)
+        int nuc = tmp->merged[i].nucleus;
+        if ((rc = emit(ids, &tmp->merged[i].k, nuc, out, cap, np, e)) != 0)
             return rc;
     }
     /* digits past the sixteenth are spoken in pairs */
     for (int i = 16; i < 16 + rest; i += 2) {
         kbuf k = {{0}, 0};
         for (int j = i; j < i + 2 && j < 16 + rest; j++)
-            kput(&k, digits[j] == 2 ? "ニー" : digits[j] == 5 ? "ゴー" : DIGIT_KANA[digits[j]]);
+            kput(&k, tmp->digits[j] == 2 ? "ニー" : tmp->digits[j] == 5 ? "ゴー" : DIGIT_KANA[tmp->digits[j]]);
         if ((rc = emit(ids, &k, 0, out, cap, np, e)) != 0)
             return rc;
     }
     return 0;
+}
+
+int ja_number(const ja_ids *ids, const ja_dict *d, const ja_text *t, const ja_morph *m, size_t n,
+              size_t *used, ja_phrase *out, size_t cap, size_t *np)
+{
+    size_t mark = clarus_scratch_mark();
+    struct number_tmp *tmp = CLARUS_SCRATCH_NEW(struct number_tmp, 1);
+    int rc = tmp != NULL ? number_with(ids, d, t, m, n, used, out, cap, np, tmp) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }

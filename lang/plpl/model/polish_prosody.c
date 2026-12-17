@@ -1,62 +1,61 @@
 /* Fit US pitch movement to Polish stress, in semitones relative to the
-   speaker. All time constants below are in 5 ms frames. */
+   speaker. All time constants below are in 5 ms frames. Fixed point
+   throughout (polish_int.h). */
 #include "polish_int.h"
-
-static const double pi = 3.141592653589793;
 
 typedef struct nucleus {
     pl_sound p;
     uint32_t seg;
     int accent;
     bool stressed, anchor;
-    double weight;
+    fx weight;
 } nucleus;
 
 typedef struct phrase {
     int lo, hi;
     int count, nuclear, first;
     bool question, terminal, excited, emphatic;
-    double fast, reference;
+    fx fast, reference;
     nucleus *vowel;
-    double *base, *accent, *tmp;
+    fx *base, *accent, *tmp;
 } phrase;
 
-static double ease(double x)
+static fx ease(fx x)
 {
     x = unit(x);
-    return x * x * (3 - 2 * x);
+    return mul(mul(x, x), I(3) - 2 * x);
 }
 
-static double glide(double t, double start, double end)
+static fx glide(fx t, fx start, fx end)
 {
-    double x = unit((t - start) / fmax(0.1, end - start));
-    return mix(x, ease(x), 0.58);
+    fx x = unit(dvd(t - start, fmax_q(K(1, 10), end - start)));
+    return mix(x, ease(x), K(58, 100));
 }
 
-static double cosine(double x) { return 0.5 - 0.5 * cos(pi * unit(x)); }
-static double soften(double x, double bound, double width)
+static fx cosine(fx x) { return (ONE - clarus_q_cospi(unit(x))) / 2; }
+static fx soften(fx x, fx bound, fx width)
 {
-    return bound + width * tanh((x - bound) / width);
+    return bound + mul(width, clarus_q_tanh(dvd(x - bound, width)));
 }
 
 /* Pad with the endpoints of this phrase, never with an adjacent pause. */
-static void smooth(const phrase *p, const double *src, double *out, double width)
+static void smooth(const phrase *p, const fx *src, fx *out, fx width)
 {
-    double weight[18], total = 1;
-    int radius = (int)ceil(3 * width); /* widest kernel is 5.5 frames */
-    weight[0] = 1;
+    fx weight[18], total = ONE;
+    int radius = (int)clarus_q_ceil_int(3 * width); /* widest kernel is 5.5 frames */
+    weight[0] = ONE;
     for (int i = 1; i <= radius; i++) {
-        weight[i] = bell(i / width);
+        weight[i] = bell(dvd(I(i), width));
         total += 2 * weight[i];
     }
     for (int t = p->lo; t < p->hi; t++) {
-        double y = src[t];
+        fx y = src[t];
         for (int k = 1; k <= radius; k++) {
-            double left = src[t - k < p->lo ? p->lo : t - k];
-            double right = src[t + k >= p->hi ? p->hi - 1 : t + k];
-            y += (left + right) * weight[k];
+            fx left = src[t - k < p->lo ? p->lo : t - k];
+            fx right = src[t + k >= p->hi ? p->hi - 1 : t + k];
+            y += mul(left + right, weight[k]);
         }
-        out[t] = y / total;
+        out[t] = dvd(y, total);
     }
 }
 
@@ -100,26 +99,26 @@ static void nuclei(phrase *p, const pl_voice *v, uint32_t i, uint32_t end)
         nucleus *a = &p->vowel[k];
         a->anchor = true;
         if (accent <= 0) {
-            a->weight = -0.44;
+            a->weight = -K(44, 100);
         } else if (accent >= 3) {
-            a->weight = 0.4;
+            a->weight = K(4, 10);
             last = k;
         } else if (accent == 2) {
-            a->weight = p->question ? 0 : 0.78;
+            a->weight = p->question ? 0 : K(78, 100);
         } else if (last < 0 || k - last >= 3) {
-            a->weight = last < 0 ? 1.15 : 1;
+            a->weight = last < 0 ? K(115, 100) : ONE;
             last = k;
         } else {
-            a->weight = -0.29;
+            a->weight = -K(29, 100);
         }
     }
 }
 
 /* Move a late English crest onto the stressed penultimate vowel of a
    longer word. Leave the neighbouring vowel centres in place. */
-static void align_pitch(phrase *p, pl_voice *v)
+CLARUS_NOINLINE static void align_pitch(phrase *p, pl_voice *v)
 {
-    double speed = limit((p->hi - p->lo) / (37.0 * p->count), 0.45, 1.30);
+    fx speed = limit(clarus_q_ratio(p->hi - p->lo, 37 * (int64_t)p->count), K(45, 100), K(130, 100));
     smooth(p, v->pitch, p->base, 3 * speed);
     for (int i = 1; i + 1 < p->count; i++) {
         const nucleus *n = &p->vowel[i];
@@ -128,27 +127,27 @@ static void align_pitch(phrase *p, pl_voice *v)
         if (!n->stressed || g[n[-1].seg].word != w || g[n[1].seg].word != w ||
             (i + 2 < p->count && g[n[2].seg].word == w))
             continue;
-        int left = (int)centre(n[-1].p), mid = (int)centre(n->p), end = (int)centre(n[1].p);
+        int left = trunc_int(centre(n[-1].p)), mid = trunc_int(centre(n->p)), end = trunc_int(centre(n[1].p));
         int peak = mid;
         for (int t = mid + 1; t <= end; t++)
             if (p->base[t] > p->base[peak])
                 peak = t;
         if (peak == mid)
             continue;
-        double lead = fmin(peak - mid, nearest(10 * speed));
+        fx lead = fmin_q(I(peak - mid), I(nearest(10 * speed)));
         for (int t = left; t < end; t++) {
-            double height = t < mid ? (double)(t - left) / (mid - left) : (double)(end - t) / (end - mid);
-            double offset = cosine(height);
-            double x = fmin(end, t + lead * offset);
-            int j = (int)x;
-            p->base[t] = mix(p->base[j], p->base[j < end ? j + 1 : j], x - j) + 15 * offset;
+            fx height = t < mid ? clarus_q_ratio(t - left, mid - left) : clarus_q_ratio(end - t, end - mid);
+            fx offset = cosine(height);
+            fx x = fmin_q(I(end), I(t) + mul(lead, offset));
+            int j = trunc_int(x);
+            p->base[t] = mix(p->base[j], p->base[j < end ? j + 1 : j], x - I(j)) + 15 * offset;
         }
     }
     for (int t = p->lo; t < p->hi; t++) {
-        double hz = p->base[t] / 10;
-        if (hz < 91)
-            hz = 83 + 8 * exp((hz - 91) / 8);
-        double keep = p->question ? unit(1 - (p->hi - 1 - t) / (6 * speed)) : 0;
+        fx hz = dvd(p->base[t], I(10));
+        if (hz < I(91))
+            hz = I(83) + 8 * clarus_q_exp(dvd(hz - I(91), I(8)));
+        fx keep = p->question ? unit(ONE - dvd(I(p->hi - 1 - t), 6 * speed)) : 0;
         p->base[t] = v->pitch[t] ? mix(10 * hz, v->pitch[t], keep) : 0;
     }
 }
@@ -157,73 +156,73 @@ static void align_pitch(phrase *p, pl_voice *v)
    interpolated offsets so this does not become periodic pitch modulation. */
 static void emphasis(phrase *p)
 {
-    double left = p->lo, value = 0;
+    fx left = I(p->lo), value = 0;
     int t = p->lo;
     for (int i = 0; i <= p->count; i++) {
-        double right = p->hi, next = 0;
+        fx right = I(p->hi), next = 0;
         if (i < p->count) {
             const nucleus *a = &p->vowel[i];
             right = centre(a->p);
             if (a->anchor) {
                 next = a->weight;
                 if (i == p->count - 1 && i > 0)
-                    right -= 0.32 * (a->p.hi - a->p.lo);
+                    right -= clarus_q_ratio(32 * (int64_t)(a->p.hi - a->p.lo), 100);
             } else if (i + 1 < p->count && a[1].weight > 0) {
-                next = -0.45;
+                next = -K(45, 100);
             } else if (i && i + 1 < p->count && a[-1].weight > 0) {
-                next = -0.3;
+                next = -K(3, 10);
             } else {
                 continue;
             }
         }
-        for (; t < p->hi && t <= right; t++)
-            p->tmp[t] = mix(value, next, cosine((t - left) / (right - left)));
+        for (; t < p->hi && I(t) <= right; t++)
+            p->tmp[t] = mix(value, next, cosine(dvd(I(t) - left, right - left)));
         left = right;
         value = next;
     }
-    smooth(p, p->tmp, p->accent, mix(5.5, 2.4, p->fast));
+    smooth(p, p->tmp, p->accent, mix(K(55, 10), K(24, 10), p->fast));
 }
 
 /* Expand the middle of the borrowed contour. Ease the extra accent away
    where the punctuation cue takes over. Keep the question rise intact. */
-static void contour(phrase *p)
+CLARUS_NOINLINE static void contour(phrase *p)
 {
-    double scale = mix(1.37, 1.3, p->fast) - (p->question ? 0.08 : 0);
-    double depth = mix(1.32, 0.93, p->fast) * (p->question ? 0.85 : 1);
+    fx scale = mix(K(137, 100), K(13, 10), p->fast) - (p->question ? K(8, 100) : 0);
+    fx depth = mul(mix(K(132, 100), K(93, 100), p->fast), p->question ? K(85, 100) : ONE);
     bool terminal = p->terminal && p->nuclear >= 0 && !p->emphatic;
     int k = p->nuclear;
-    double start = k > 0 ? centre(p->vowel[k - 1].p) : p->lo;
+    fx start = k > 0 ? centre(p->vowel[k - 1].p) : I(p->lo);
     pl_sound stress = p->vowel[k < 0 ? 0 : k].p;
-    double end = mix(stress.lo, stress.hi, 0.1);
-    double head = centre(p->first < 0 ? stress : p->vowel[p->first].p);
+    fx end = mix(I(stress.lo), I(stress.hi), K(1, 10));
+    fx head = centre(p->first < 0 ? stress : p->vowel[p->first].p);
     for (int t = p->lo; t < p->hi; t++) {
         if (!p->base[t]) {
             p->tmp[t] = 0;
             continue;
         }
-        double val = 12 * log2(p->base[t] / p->reference);
-        double x = val + (scale - 1) * val / (1 + val * val / 20.25) + depth * p->accent[t];
-        double tail = unit(1 - (p->hi - 1 - t) / mix(38, 18, p->fast));
-        double low = -2.7 - 2.25 * tail;
-        if (x > 3.9)
-            x = soften(x, 3.9, 1.6);
+        fx val = 12 * clarus_q_log2_ratio(p->base[t], p->reference);
+        fx x = val + dvd(mul(scale - ONE, val), ONE + dvd(mul(val, val), K(2025, 100))) + mul(depth, p->accent[t]);
+        fx tail = unit(ONE - dvd(I(p->hi - 1 - t), mix(I(38), I(18), p->fast)));
+        fx low = -K(27, 10) - mul(K(225, 100), tail);
+        if (x > K(39, 10))
+            x = soften(x, K(39, 10), K(16, 10));
         if (x < low)
-            x = soften(x, low, 1.45);
+            x = soften(x, low, K(145, 100));
         if (terminal) {
-            double final = cosine((t - start) / fmax(1, end - start));
-            double opening = bell((t - head) / mix(31, 14, p->fast));
-            double keep = (1 - 0.75 * opening) * (1 - final);
-            x = 12 * log2(mix(p->base[t] / p->reference, exp2(x / 12), keep));
+            fx final = cosine(dvd(I(t) - start, fmax_q(ONE, end - start)));
+            fx opening = bell(dvd(I(t) - head, mix(I(31), I(14), p->fast)));
+            fx keep = mul(ONE - mul(K(75, 100), opening), ONE - final);
+            x = 12 * clarus_q_log2(mix(dvd(p->base[t], p->reference), clarus_q_exp2(dvd(x, I(12))), keep));
             if (p->excited) {
                 if (p->first < 0)
-                    x += 0.8 * opening;
+                    x += mul(K(8, 10), opening);
             } else {
-                double crest = bell((t - centre(stress)) / mix(19, 9, p->fast));
-                x = x * (1 - 0.13 * final) - 0.57 * final * crest;
+                fx crest = bell(dvd(I(t) - centre(stress), mix(I(19), I(9), p->fast)));
+                x = mul(x, ONE - mul(K(13, 100), final)) - mul(mul(K(57, 100), final), crest);
             }
-            double cap = p->excited ? 3.35 : 1.65;
+            fx cap = p->excited ? K(335, 100) : K(165, 100);
             if (x > cap)
-                x = mix(x, soften(x, cap, 1.4), opening);
+                x = mix(x, soften(x, cap, K(14, 10)), opening);
         }
         p->tmp[t] = x;
     }
@@ -231,33 +230,38 @@ static void contour(phrase *p)
 
 static void carry_accents(phrase *p)
 {
-    double width = mix(9, 4, p->fast);
+    fx width = mix(I(9), I(4), p->fast);
     for (int t = p->lo; t < p->hi; t++)
         p->accent[t] = 0;
     for (int i = 0; i < p->count; i++) {
         const nucleus *n = &p->vowel[i];
         if (!n->stressed || n->accent != 1)
             continue;
-        double mid = centre(n->p);
-        int left = (int)fmax(p->lo, floor(mid - 3 * width));
-        int right = (int)fmin(p->hi, floor(mid + 3 * width) + 1);
+        fx mid = centre(n->p);
+        int left = (int)clarus_q_floor_int(mid - 3 * width);
+        int right = (int)clarus_q_floor_int(mid + 3 * width) + 1;
+        if (left < p->lo)
+            left = p->lo;
+        if (right > p->hi)
+            right = p->hi;
         for (int t = left; t < right; t++) {
-            double x = (t - mid) / width;
-            p->accent[t] += bell(x) * (0.54 + x);
+            fx x = dvd(I(t) - mid, width);
+            p->accent[t] += mul(bell(x), K(54, 100) + x);
         }
     }
     for (int t = p->lo; t < p->hi; t++) {
-        double arch = sin(pi * (t - p->lo) / (p->hi - p->lo));
-        p->tmp[t] += 1.02 * (0.30 + 1.01 * arch + 0.11 * p->tmp[t] + p->accent[t] * (1 - 0.38 * p->fast));
+        fx arch = clarus_q_sinpi(clarus_q_ratio(t - p->lo, p->hi - p->lo));
+        p->tmp[t] += mul(K(102, 100), K(30, 100) + mul(K(101, 100), arch) + mul(K(11, 100), p->tmp[t]) +
+                                          mul(p->accent[t], ONE - mul(K(38, 100), p->fast)));
     }
 }
 
 static void voiced(const pl_voice *v, pl_sound s, int *a, int *b)
 {
     int first = s.lo, last = s.hi - 1;
-    while (first < last && v->level[first] < 39)
+    while (first < last && v->level[first] < I(39))
         first++;
-    while (first < last && v->level[last] < 39)
+    while (first < last && v->level[last] < I(39))
         last--;
     *a = first < last ? first : s.lo;
     *b = first < last ? last : s.hi - 1;
@@ -273,36 +277,41 @@ typedef struct ending {
 static void release(phrase *p, const pl_voice *v, ending e)
 {
     int a = e.a, b = e.b, c = e.c, end = e.d;
-    while (end + 1 < p->hi && end - e.d <= 0.43 * (e.d - c) && v->level[end + 1] >= 39)
+    while (end + 1 < p->hi && I(end - e.d) <= clarus_q_ratio(43 * (int64_t)(e.d - c), 100) &&
+           v->level[end + 1] >= I(39))
         end++;
     bool ex = p->excited;
-    int onset = (int)fmax(p->lo, a - nearest(mix(12, 6, p->fast)));
+    int onset = a - nearest(mix(I(12), I(6), p->fast));
+    if (onset < p->lo)
+        onset = p->lo;
     int native = a;
     for (int t = a + 1; t <= b; t++)
         if (p->base[t] > p->base[native])
             native = t;
-    double high = p->base[native], low = p->base[end];
-    for (int t = (int)fmax(c, e.d - 2); t < end; t++)
-        low = fmin(low, p->base[t]);
-    double peak = mix(mix(a, b, e.split ? (ex ? 0.72 : 0.55) : (ex ? 0.43 : 0.28)), native, 0.22);
-    double amount = (ex ? 1.02 : 1.2) * (1 - 0.18 * p->fast);
-    double start = high + (ex ? -0.13 : -0.94) * amount;
-    double crest = high + (ex ? 2.32 : 1.05) * amount;
-    double finish = fmin(crest - 2.6, low + (ex ? 2.64 : 0.43) * amount);
-    double before = (ex ? 0.25 : 0.39) + 0.18 * fmax(0, c - b) / fmax(1, end - b);
+    fx high = p->base[native], low = p->base[end];
+    for (int t = c > e.d - 2 ? c : e.d - 2; t < end; t++)
+        low = fmin_q(low, p->base[t]);
+    fx peak = mix(mix(I(a), I(b), e.split ? (ex ? K(72, 100) : K(55, 100)) : (ex ? K(43, 100) : K(28, 100))),
+                  I(native), K(22, 100));
+    fx amount = mul(ex ? K(102, 100) : K(12, 10), ONE - mul(K(18, 100), p->fast));
+    fx start = high + mul(ex ? -K(13, 100) : -K(94, 100), amount);
+    fx crest = high + mul(ex ? K(232, 100) : K(105, 100), amount);
+    fx finish = fmin_q(crest - K(26, 10), low + mul(ex ? K(264, 100) : K(43, 100), amount));
+    fx before = (ex ? K(25, 100) : K(39, 100)) +
+                clarus_q_muldiv(K(18, 100), I(c - b > 0 ? c - b : 0), I(end - b > 1 ? end - b : 1));
     for (int t = onset; t < p->hi; t++) {
-        double target;
-        if (t <= peak) {
-            target = mix(start, crest, ease((t - a) / fmax(0.3, peak - a)));
+        fx target;
+        if (I(t) <= peak) {
+            target = mix(start, crest, ease(dvd(I(t - a), fmax_q(K(3, 10), peak - I(a)))));
         } else {
-            double fall = glide(t, peak, end);
+            fx fall = glide(I(t), peak, I(end));
             if (e.split) {
-                double bridge = pow(unit((t - peak) / fmax(1, c - peak)), 1.35);
-                fall = before * bridge + (1 - before) * glide(t, c, end);
+                fx bridge = clarus_q_pow(unit(dvd(I(t) - peak, fmax_q(ONE, I(c) - peak))), K(135, 100));
+                fall = mul(before, bridge) + mul(ONE - before, glide(I(t), I(c), I(end)));
             }
             target = mix(crest, finish, fall);
         }
-        double weight = (ex ? 0.9 : 0.74) * ease((t - onset) / fmax(1, a - onset));
+        fx weight = mul(ex ? K(9, 10) : K(74, 100), ease(clarus_q_ratio(t - onset, a - onset > 1 ? a - onset : 1)));
         p->tmp[t] = mix(p->tmp[t], target, weight);
     }
 }
@@ -313,70 +322,75 @@ static void release(phrase *p, const pl_voice *v, ending e)
 static void landing(phrase *p, pl_voice *v, ending e)
 {
     int a = e.a, b = e.b, c = e.c, end = e.d, k = p->nuclear;
-    while (end + 1 < p->hi && end - e.d < 0.5 * (e.d - c) && v->level[end + 1] >= 39)
+    while (end + 1 < p->hi && 2 * (end - e.d) < e.d - c && v->level[end + 1] >= I(39))
         end++;
-    double peak = p->tmp[a], tail = p->tmp[c];
+    fx peak = p->tmp[a], tail = p->tmp[c];
     for (int t = a + 1; t <= b; t++)
-        peak = fmax(peak, p->tmp[t]);
+        peak = fmax_q(peak, p->tmp[t]);
     for (int t = c + 1; t <= end; t++)
-        tail = fmin(tail, p->tmp[t]);
+        tail = fmin_q(tail, p->tmp[t]);
 
     bool ex = p->excited, build = ex && k >= 2;
-    double lead = k ? centre(p->vowel[k - 1].p) : p->lo;
-    int first = build ? nearest(mix(lead, centre(p->vowel[k - 2].p), 0.8)) : (int)lead;
-    double high, source, mid, low;
+    fx lead = k ? centre(p->vowel[k - 1].p) : I(p->lo);
+    int first = build ? nearest(mix(lead, centre(p->vowel[k - 2].p), K(8, 10))) : trunc_int(lead);
+    fx high, source, mid, low;
     if (ex) {
-        high = (e.split ? 6.35 : 5.06) + 0.33 * (peak - 3.1) - 0.95 * p->fast - (k ? 0 : 0.55);
-        source = 1.48 + 0.33 * (peak - 3.1);
-        mid = mix(a, b, e.split ? 0.42 : 0.29);
-        low = -6.26 + 0.46 * p->fast + 0.21 * (tail + 3);
+        high = (e.split ? K(635, 100) : K(506, 100)) + mul(K(33, 100), peak - K(31, 10)) - mul(K(95, 100), p->fast) -
+               (k ? 0 : K(55, 100));
+        source = K(148, 100) + mul(K(33, 100), peak - K(31, 10));
+        mid = mix(I(a), I(b), e.split ? K(42, 100) : K(29, 100));
+        low = -K(626, 100) + mul(K(46, 100), p->fast) + mul(K(21, 100), tail + I(3));
     } else {
-        high = 0.45 * (peak - 1) + (e.split ? -0.51 : 0.25) + 0.17 * p->fast + (k ? 0 : 0.91);
-        source = high - 0.73;
-        mid = e.split ? fmax(lead, a - 0.18 * (b - a)) : a + 0.10 * (b - a);
-        low = -6.91 + 0.44 * p->fast + 0.19 * (tail + 4);
+        high = mul(K(45, 100), peak - ONE) + (e.split ? -K(51, 100) : K(25, 100)) + mul(K(17, 100), p->fast) +
+               (k ? 0 : K(91, 100));
+        source = high - K(73, 100);
+        mid = e.split ? fmax_q(lead, I(a) - clarus_q_ratio(18 * (int64_t)(b - a), 100))
+                      : I(a) + clarus_q_ratio(b - a, 10);
+        low = -K(691, 100) + mul(K(44, 100), p->fast) + mul(K(19, 100), tail + I(4));
     }
-    double turn = mix(b, c, ex ? 0.85 : 0.65);
-    double fraction = ex ? 0.765 : 0.81;
-    double start = mix(a, b, ex ? 0.48 : 0.24);
+    fx turn = mix(I(b), I(c), ex ? K(85, 100) : K(65, 100));
+    fx fraction = ex ? K(765, 1000) : K(81, 100);
+    fx start = mix(I(a), I(b), ex ? K(48, 100) : K(24, 100));
     for (int t = first; t < p->hi; t++) {
         if (!v->pitch[t])
             continue;
-        double blend = ease((t - first) / fmax(1, (build ? lead : mid) - first));
-        double target;
-        if (t <= mid) {
-            double rise = ease((t - lead) / fmax(1, mid - lead));
-            target = mix(source, high, ex ? pow(rise, 1.7) : rise);
+        fx blend = ease(dvd(I(t - first), fmax_q(ONE, (build ? lead : mid) - I(first))));
+        fx target;
+        if (I(t) <= mid) {
+            fx rise = ease(dvd(I(t) - lead, fmax_q(ONE, mid - lead)));
+            target = mix(source, high, ex ? clarus_q_pow(rise, K(17, 10)) : rise);
         } else {
-            double amount = glide(t, mid, end);
+            fx amount = glide(I(t), mid, I(end));
             if (e.split) {
-                double x = unit((t - mid) / fmax(1, turn - mid));
-                double fall = mix(x, ease(x), ex ? 0.6 : 0.25);
-                amount = fraction * fall + (1 - fraction) * glide(t, turn, end);
+                fx x = unit(dvd(I(t) - mid, fmax_q(ONE, turn - mid)));
+                fx fall = mix(x, ease(x), ex ? K(6, 10) : K(25, 100));
+                amount = mul(fraction, fall) + mul(ONE - fraction, glide(I(t), turn, I(end)));
             }
             target = mix(high, low, amount);
         }
-        p->tmp[t] = mix(p->tmp[t], target, blend * (0.96 - 0.10 * p->fast));
-        if (v->level[t] < 35)
+        p->tmp[t] = mix(p->tmp[t], target, mul(blend, K(96, 100) - mul(K(10, 100), p->fast)));
+        if (v->level[t] < I(35))
             continue;
-        double fade = e.split ? 1.95 * ease((t - start) / fmax(1, b - start)) + 4.55 * glide(t, c, end)
-                              : 3.35 * ease((t - mid) / fmax(1, end - mid));
-        v->level[t] -= (1 - 0.5 * p->fast) * fade;
+        fx fade = e.split ? mul(K(195, 100), ease(dvd(I(t) - start, fmax_q(ONE, I(b) - start)))) +
+                                mul(K(455, 100), glide(I(t), I(c), I(end)))
+                          : mul(K(335, 100), ease(dvd(I(t) - mid, fmax_q(ONE, I(end) - mid))));
+        v->level[t] -= mul(ONE - mul(K(5, 10), p->fast), fade);
         if (ex)
-            v->level[t] += (e.split ? 2.3 : 0.75) * bell((t - mid) / fmax(2, 0.42 * (b - a)));
+            v->level[t] += mul(e.split ? K(23, 10) : K(75, 100),
+                               bell(dvd(I(t) - mid, fmax_q(I(2), clarus_q_ratio(42 * (int64_t)(b - a), 100)))));
     }
 
     /* Leave headroom for converging low formants at a → ł, as in działa. */
     const nucleus *n = &p->vowel[k];
     if (e.split && n->p.symbol == 'a' && v->sound[n->seg + 1].symbol == 'w') {
         int boundary = n->p.hi;
-        for (int t = (int)fmax(a, boundary - 7); t < p->hi && t < boundary + 8; t++)
-            if (v->level[t] >= 35)
-                v->level[t] -= 3.5 * bell((t - boundary) / 2.3);
+        for (int t = a > boundary - 7 ? a : boundary - 7; t < p->hi && t < boundary + 8; t++)
+            if (v->level[t] >= I(35))
+                v->level[t] -= mul(K(35, 10), bell(dvd(I(t - boundary), K(23, 10))));
     }
 }
 
-static void expression(phrase *p, pl_voice *v)
+CLARUS_NOINLINE static void expression(phrase *p, pl_voice *v)
 {
     if ((!p->terminal && !p->excited) || p->nuclear < 0 || p->emphatic)
         return;
@@ -391,8 +405,8 @@ static void expression(phrase *p, pl_voice *v)
         release(p, v, e);
     }
     for (int t = p->lo; t < p->hi; t++)
-        if (p->tmp[t] > 3.1)
-            p->tmp[t] = soften(p->tmp[t], 3.1, 1.85);
+        if (p->tmp[t] > K(31, 10))
+            p->tmp[t] = soften(p->tmp[t], K(31, 10), K(185, 100));
     if (p->terminal)
         landing(p, v, e);
 }
@@ -407,10 +421,10 @@ static void continue_tail(pl_voice *v, pl_sound pause)
                                   CLARUS_P_F5, CLARUS_P_TL, CLARUS_P_OQ };
     for (int t = pause.lo; t < pause.hi && v->level[t] > 0; t++) {
         v->pitch[t] = v->pitch[last];
-        v->level[t] = fmin(v->level[t], fmax(0, v->level[last] - 2 - 4 * (t - pause.lo)));
+        v->level[t] = fmin_q(v->level[t], fmax_q(0, v->level[last] - I(2) - I(4 * (t - pause.lo))));
         for (size_t j = 0; j < CLARUS_COUNT(fields); j++) {
             int k = fields[j];
-            v->frames[t][k] = nearest(mix(v->frames[last][k], v->frames[t][k], unit(0.125 * (t - last))));
+            v->frames[t][k] = nearest(mix(I(v->frames[last][k]), I(v->frames[t][k]), unit(clarus_q_ratio(t - last, 8))));
         }
     }
 }
@@ -419,7 +433,7 @@ int clarus_pl_prosody(pl_voice *v)
 {
     const clarus_stretch *s = v->s;
     nucleus *list = clarus_arena_alloc(s->arena, sizeof(nucleus) * s->nseg, _Alignof(nucleus));
-    double *buf = clarus_arena_alloc(s->arena, 3 * sizeof(double) * v->count, _Alignof(double));
+    fx *buf = clarus_arena_alloc(s->arena, 3 * sizeof(fx) * v->count, _Alignof(fx));
     if (!list || !buf)
         return CLARUS_E_LIMIT;
     bool excited = false;
@@ -442,8 +456,8 @@ int clarus_pl_prosody(pl_voice *v)
         phrase p = {
             .lo = v->sound[i].lo, .hi = v->sound[end - 1].hi,
             .question = kind == 3 || kind == 4, .terminal = kind == 0 || kind == 5 || kind == 6,
-            .excited = excited, .fast = unit((64 - voice[CLARUS_VW_SPEED]) / 40.0),
-            .reference = voice[CLARUS_VW_PITCH] * 0.947,
+            .excited = excited, .fast = unit(clarus_q_ratio(64 - voice[CLARUS_VW_SPEED], 40)),
+            .reference = clarus_q_ratio((int64_t)voice[CLARUS_VW_PITCH] * 947, 1000),
             .vowel = list, .base = buf, .accent = buf + v->count, .tmp = buf + 2 * v->count,
         };
         nuclei(&p, v, i, end);
@@ -454,7 +468,7 @@ int clarus_pl_prosody(pl_voice *v)
             expression(&p, v);
             for (int t = p.lo; t < p.hi; t++)
                 if (v->pitch[t])
-                    v->pitch[t] = p.reference * exp2(p.tmp[t] / 12);
+                    v->pitch[t] = mul(p.reference, clarus_q_exp2(dvd(p.tmp[t], I(12))));
         }
         i = end;
     }

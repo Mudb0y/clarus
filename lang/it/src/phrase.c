@@ -113,24 +113,34 @@ typedef struct codes {
 
 static int get_codes(const clarus_langdata *d, codes *c)
 {
-    struct { const char *col, *name; int32_t *to; } T[] = {
-        { "w_accent", "reduced", &c->reduced }, { "w_accent", "unaccented", &c->unacc },
-        { "w_accent", "accented", &c->acc }, { "w_accent", "nuclear", &c->nuclear },
-        { "w_type", "plain", &c->wt_plain }, { "w_type", "low", &c->wt_low }, { "w_type", "step-low", &c->wt_step },
-        { "w_type", "fall", &c->wt_fall }, { "w_step", "none", &c->step_none }, { "w_emph", "none", &c->emph_none },
-        { "w_break", "none", &c->wbrk },
-        { "p_type", "statement", &c->pt_statement }, { "p_type", "comma", &c->pt_comma },
-        { "p_type", "semicolon", &c->pt_semi }, { "p_type", "question", &c->pt_q },
-        { "p_type", "double-question", &c->pt_qq }, { "p_type", "exclamation", &c->pt_ex },
-        { "p_type", "double-exclam", &c->pt_exex }, { "p_type", "or-question", &c->pt_orq },
-        { "p_nuclear", "comma", &c->pn_comma }, { "p_nuclear", "question", &c->pn_q },
-        { "p_nuclear", "exclamation", &c->pn_ex }, { "p_nuclear", "final", &c->pn_final },
-        { "p_phrase", "low", &c->ph_low }, { "p_phrase", "high", &c->ph_high },
-        { "p_boundary", "low", &c->pb_low }, { "p_boundary", "rising", &c->pb_rising },
-        { "p_break", "phrase", &c->brk_phrase }, { "p_break", "sentence", &c->brk_sentence } };
+    /* each code's place in *c: a table of constants, not one of pointers made on the stack */
+    static const struct { const char *col, *name; size_t off; } T[] = {
+        { "w_accent", "reduced", offsetof(codes, reduced) },
+        { "w_accent", "unaccented", offsetof(codes, unacc) },
+        { "w_accent", "accented", offsetof(codes, acc) }, { "w_accent", "nuclear", offsetof(codes, nuclear) },
+        { "w_type", "plain", offsetof(codes, wt_plain) }, { "w_type", "low", offsetof(codes, wt_low) },
+        { "w_type", "step-low", offsetof(codes, wt_step) }, { "w_type", "fall", offsetof(codes, wt_fall) },
+        { "w_step", "none", offsetof(codes, step_none) }, { "w_emph", "none", offsetof(codes, emph_none) },
+        { "w_break", "none", offsetof(codes, wbrk) },
+        { "p_type", "statement", offsetof(codes, pt_statement) },
+        { "p_type", "comma", offsetof(codes, pt_comma) }, { "p_type", "semicolon", offsetof(codes, pt_semi) },
+        { "p_type", "question", offsetof(codes, pt_q) },
+        { "p_type", "double-question", offsetof(codes, pt_qq) },
+        { "p_type", "exclamation", offsetof(codes, pt_ex) },
+        { "p_type", "double-exclam", offsetof(codes, pt_exex) },
+        { "p_type", "or-question", offsetof(codes, pt_orq) },
+        { "p_nuclear", "comma", offsetof(codes, pn_comma) },
+        { "p_nuclear", "question", offsetof(codes, pn_q) },
+        { "p_nuclear", "exclamation", offsetof(codes, pn_ex) },
+        { "p_nuclear", "final", offsetof(codes, pn_final) }, { "p_phrase", "low", offsetof(codes, ph_low) },
+        { "p_phrase", "high", offsetof(codes, ph_high) }, { "p_boundary", "low", offsetof(codes, pb_low) },
+        { "p_boundary", "rising", offsetof(codes, pb_rising) },
+        { "p_break", "phrase", offsetof(codes, brk_phrase) },
+        { "p_break", "sentence", offsetof(codes, brk_sentence) }
+    };
 
     for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
-        if (clarus_langdata_code(d, T[i].col, T[i].name, T[i].to) != 0)
+        if (clarus_langdata_code(d, T[i].col, T[i].name, (int32_t *)(void *)((char *)c + T[i].off)) != 0)
             return CLARUS_E_DATA;
     return 0;
 }

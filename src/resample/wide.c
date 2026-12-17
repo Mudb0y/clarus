@@ -6,98 +6,30 @@
  * low-pass filtered noise, +6 dB cascade boost, single-rounding resonators, 22,050 Hz tilt
  * design, and four extra output fractional bits (1/16 output counts).
  *
+ * The 22,050 Hz tables are generated at build time (resample/wide_tab.h); the synthesiser itself
+ * uses no floating point.
+ *
  * Layer 1 (base, seam, synth public headers only; no mutable globals, no libm dependency).
  */
 #include <stdlib.h>
 #include <string.h>
 
 #include "resample/wide.h"
-
-#define WIDE_PI 3.14159265358979323846
+#include "resample/wide_tab.h"
 
 enum {
     WIDE_SR         = 22050,
     WIDE_BASE_SR    = 11025,
-    WIDE_DECAY_MIN  = 10,
-    WIDE_DECAY_MAX  = 8000,
-    WIDE_DECAY_N    = WIDE_DECAY_MAX - WIDE_DECAY_MIN + 1,
-    WIDE_COS_MIN    = 10,
-    WIDE_COS_MAX    = 10000,
-    WIDE_COS_N      = WIDE_COS_MAX - WIDE_COS_MIN + 1,
-    WIDE_TILT_MAX   = 35,
+    WIDE_DECAY_MIN  = CLARUS_WIDE_DECAY_MIN,
+    WIDE_DECAY_MAX  = CLARUS_WIDE_DECAY_MAX,
+    WIDE_COS_MIN    = CLARUS_WIDE_COS_MIN,
+    WIDE_COS_MAX    = CLARUS_WIDE_COS_MAX,
+    WIDE_TILT_MAX   = CLARUS_WIDE_TILT_MAX,
     WIDE_LEVEL_MAX  = 100000,
     WIDE_FL_LAST    = 821217,
     WIDE_TAG_CLOSED = 0,
     WIDE_TAG_OPEN   = 1
 };
-
-/* ---- pure double math & table synthesis (no libm) --------------------------------------------- */
-
-static double wdfloor(double x)
-{
-    int64_t i = (int64_t)x;
-    double d = (double)i;
-    return d > x ? d - 1.0 : d;
-}
-
-static int32_t wdnearest(double x) { return (int32_t)wdfloor(x + 0.5); }
-
-static double wdsin(double x)
-{
-    double y = x - 2.0 * WIDE_PI * wdfloor(x / (2.0 * WIDE_PI) + 0.5);
-    if (y > 0.5 * WIDE_PI)
-        y = WIDE_PI - y;
-    else if (y < -0.5 * WIDE_PI)
-        y = -WIDE_PI - y;
-    double y2 = y * y, term = y, sum = y;
-    for (int k = 1; k <= 12; k++) {
-        term = term * (-y2) / (double)((2 * k) * (2 * k + 1));
-        sum = sum + term;
-    }
-    return sum;
-}
-
-static double wdcos(double x) { return wdsin(0.5 * WIDE_PI - x); }
-
-static double wdexp(double x)
-{
-    double s = x * 0.125, term = 1.0, sum = 1.0;
-    for (int k = 1; k <= 24; k++) {
-        term = term * s / (double)k;
-        sum = sum + term;
-    }
-    sum = sum * sum;
-    sum = sum * sum;
-    sum = sum * sum;
-    return sum;
-}
-
-static double wdsqrt(double s)
-{
-    if (s <= 0.0)
-        return 0.0;
-    double g = s > 1.0 ? s : 1.0;
-    for (int k = 0; k < 64; k++)
-        g = 0.5 * (g + s / g);
-    return g;
-}
-
-static double wdln(double x)
-{
-    int k = 0;
-    while (x > 1.41421356237309504880) { x *= 0.5; k++; }
-    while (x < 0.70710678118654752440) { x *= 2.0; k--; }
-    double u = (x - 1.0) / (x + 1.0), u2 = u * u, p = u, sum = u;
-    for (int i = 1; i <= 20; i++) {
-        p *= u2;
-        sum += p / (double)(2 * i + 1);
-    }
-    return 2.0 * sum + (double)k * 0.69314718055994530942;
-}
-
-static double wdlog10(double x) { return wdln(x) / 2.30258509299404568402; }
-
-static double wdtan(double x) { return wdsin(x) / wdcos(x); }
 
 /* ---- integer arithmetic primitives ----------------------------------------------------------- */
 
@@ -130,7 +62,7 @@ static int32_t qdiv(int32_t n, int32_t d)
     if (D == 0 || N >= D) {
         mag = 32767;
     } else {
-        mag = (int32_t)((65536 * N + D) / (2 * D));
+        mag = (int32_t)clarus_udiv64(65536 * N + D, 2 * D);
         if (N >= 65536 && mag > 32767)
             mag = 32767;
     }
@@ -155,14 +87,6 @@ struct clarus_wide {
     bool              configured, open;
     clarus_synth_cfg  cfg;
     int32_t           volume;
-
-    /* tables for 22,050 Hz, built once at create */
-    int16_t           pow2_20[20];
-    int16_t           decay[WIDE_DECAY_N];
-    int16_t           cos_t[WIDE_COS_N];
-    int16_t           tilt_k[WIDE_TILT_MAX + 1][3];
-    int16_t           flutter_sine[51];
-    int16_t           flutter_rate[3];
 
     /* 4th-order 8 kHz low-pass for aspiration and frication noise */
     wide_biquad       lp_h[2], lp_f[2];
@@ -189,89 +113,6 @@ struct clarus_wide {
     uint8_t           tag[2 * CLARUS_SYNTH_BLOCK];
 };
 
-static double tilt_D(double p1, double p2, double f)
-{
-    double phi = 2.0 * WIDE_PI * f / (double)WIDE_SR;
-    double re = 1.0 - p1 * wdcos(phi) - p2 * wdcos(2.0 * phi);
-    double im = p1 * wdsin(phi) + p2 * wdsin(2.0 * phi);
-    return wdsqrt(re * re + im * im);
-}
-
-static void tilt_design_22k(double w, int16_t abc[3])
-{
-    double r = wdexp(-WIDE_PI * w / (double)WIDE_SR);
-    double theta = 2.0 * WIDE_PI * (3.0 * w / 8.0) / (double)WIDE_SR;
-    double p1 = 2.0 * r * wdcos(theta);
-    double p2 = -r * r;
-    double d300 = tilt_D(p1, p2, 300.0);
-    int32_t a = (int32_t)wdfloor(d300 * 32768.0);
-    int bs = p1 >= 1.0 ? 1 : 0;
-    int32_t b = (int32_t)wdfloor(p1 * 32768.0 / (bs ? 2.0 : 1.0));
-    int32_t c = (int32_t)wdfloor(p2 * 32768.0);
-
-    abc[0] = (int16_t)(a >> 2);
-    abc[1] = (int16_t)(2 * ((b << bs) >> 2));
-    abc[2] = (int16_t)(4 * asr(c, 2));
-}
-
-static double tilt_T_22k(double w)
-{
-    double r = wdexp(-WIDE_PI * w / (double)WIDE_SR);
-    double theta = 2.0 * WIDE_PI * (3.0 * w / 8.0) / (double)WIDE_SR;
-    double p1 = 2.0 * r * wdcos(theta);
-    double p2 = -r * r;
-    return 20.0 * wdlog10(tilt_D(p1, p2, 300.0) / tilt_D(p1, p2, 3000.0));
-}
-
-static void build_tables(clarus_wide *w)
-{
-    static const double fl_hz[3] = { 12.7, 7.1, 4.7 };
-
-    for (int i = 0; i < 20; i++)
-        w->pow2_20[i] = (int16_t)wdnearest(16384.0 * wdexp((double)i / 20.0 * 0.69314718055994530942));
-    for (int bw = WIDE_DECAY_MIN; bw <= WIDE_DECAY_MAX; bw++)
-        w->decay[bw - WIDE_DECAY_MIN] = (int16_t)wdnearest(32768.0 * wdexp(-WIDE_PI * (double)bw / (double)WIDE_SR));
-    for (int f = WIDE_COS_MIN; f <= WIDE_COS_MAX; f++)
-        w->cos_t[f - WIDE_COS_MIN] = (int16_t)wdnearest(32768.0 * wdcos(2.0 * WIDE_PI * (double)f / (double)WIDE_SR));
-    for (int i = 0; i < 50; i++)
-        w->flutter_sine[i] = (int16_t)wdfloor(6.5536 * wdsin(WIDE_PI * (double)i / 100.0));
-    w->flutter_sine[50] = 0;
-    for (int i = 0; i < 3; i++)
-        w->flutter_rate[i] = (int16_t)wdnearest(2.0 * WIDE_PI * fl_hz[i] * 32768.0 / 1000.0);
-
-    for (int tl = 1; tl <= WIDE_TILT_MAX; tl++) {
-        double lo = 300.0, hi = 14000.0, best = 3000.0;
-        for (int step = 0; step < 40; step++) {
-            double mid = 0.5 * (lo + hi);
-            double e = tilt_T_22k(mid) + (double)tl;
-            best = mid;
-            if (e > -0.01 && e < 0.01)
-                break;
-            if (e > 0.0)
-                hi = mid;
-            else
-                lo = mid;
-        }
-        tilt_design_22k(best, w->tilt_k[tl]);
-    }
-
-    /* Two cascaded 2nd-order Butterworth sections at fc = 8,000 Hz, fs = 22,050 Hz, unity DC gain. */
-    double K = wdtan(WIDE_PI * 8000.0 / (double)WIDE_SR);
-    double K2 = K * K;
-    static const double alpha[2] = { 0.7653668647301796, 1.8477590650225735 };
-    for (int s = 0; s < 2; s++) {
-        double norm = 1.0 / (1.0 + alpha[s] * K + K2);
-        int32_t b0 = wdnearest(K2 * norm * 32768.0);
-        int32_t a1 = wdnearest(2.0 * (K2 - 1.0) * norm * 32768.0);
-        int32_t a2 = wdnearest((1.0 - alpha[s] * K + K2) * norm * 32768.0);
-        int32_t b1 = 2 * b0;
-        int32_t b2 = (32768 + a1 + a2) - b0 - b1;      /* adjust b2 by <= 1 LSB for exact unity DC gain */
-
-        w->lp_h[s] = (wide_biquad){ .b0 = b0, .b1 = b1, .b2 = b2, .a1 = a1, .a2 = a2 };
-        w->lp_f[s] = (wide_biquad){ .b0 = b0, .b1 = b1, .b2 = b2, .a1 = a1, .a2 = a2 };
-    }
-}
-
 /* ---- life cycle ------------------------------------------------------------------------------ */
 
 int clarus_wide_create(clarus_wide **out)
@@ -283,7 +124,11 @@ int clarus_wide_create(clarus_wide **out)
     w = calloc(1, sizeof *w);
     if (w == NULL)
         return CLARUS_E_NOMEM;
-    build_tables(w);
+    for (int s = 0; s < 2; s++) {
+        const int32_t *k = clarus_wide_lowpass[s];
+        w->lp_h[s] = (wide_biquad){ .b0 = k[0], .b1 = k[1], .b2 = k[2], .a1 = k[3], .a2 = k[4] };
+        w->lp_f[s] = w->lp_h[s];
+    }
     *out = w;
     return 0;
 }
@@ -368,15 +213,15 @@ typedef struct wide_frame_in {
 
 static bool level_ok(int32_t v) { return v >= -WIDE_LEVEL_MAX && v <= WIDE_LEVEL_MAX; }
 
-static int32_t lin_db(const clarus_wide *w, int32_t d)
+static int32_t lin_db(int32_t d)
 {
     int64_t t;
     if (d <= 0)
         return 0;
-    t = (int64_t)299 * d / 90;
+    t = clarus_sdiv64((int64_t)299 * d, 90);
     if (t > 400)
         t = 400;
-    return (int32_t)(((int64_t)w->pow2_20[t % 20] << (t / 20 + 1)) >> 15);
+    return (int32_t)(((int64_t)clarus_wide_pow2_20[clarus_smod64(t, 20)] << (clarus_sdiv64(t, 20) + 1)) >> 15);
 }
 
 static void res_abc(int32_t r, int32_t c, int32_t out[3], bool round_low)
@@ -417,12 +262,12 @@ static void into_domain(const clarus_wide *w, const int32_t par[CLARUS_FRAME_N],
     fr->updated = false;
 }
 
-static void sect_lookup(const clarus_wide *w, wide_sect *x)
+static void sect_lookup(wide_sect *x)
 {
     x->f = clampi(x->f, WIDE_COS_MIN, WIDE_COS_MAX);
     x->bw = clampi(x->bw, WIDE_DECAY_MIN, WIDE_DECAY_MAX);
-    x->r = w->decay[x->bw - WIDE_DECAY_MIN];
-    x->c = w->cos_t[x->f - WIDE_COS_MIN];
+    x->r = clarus_wide_decay[x->bw - WIDE_DECAY_MIN];
+    x->c = clarus_wide_cos[x->f - WIDE_COS_MIN];
 }
 
 static void pair_setup(const clarus_wide *w, wide_sect *pole, wide_sect *zero)
@@ -431,8 +276,8 @@ static void pair_setup(const clarus_wide *w, wide_sect *pole, wide_sect *zero)
         pole->alive = zero->alive = 0;
     } else {
         pole->alive = zero->alive = w->KC;
-        sect_lookup(w, pole);
-        sect_lookup(w, zero);
+        sect_lookup(pole);
+        sect_lookup(zero);
     }
 }
 
@@ -503,7 +348,7 @@ static void filters_setup(clarus_wide *w, const wide_frame_in *fr)
 
     for (int k = 0; k < 8; k++) {
         w->cas[k].alive = w->KC;
-        sect_lookup(w, &w->cas[k]);
+        sect_lookup(&w->cas[k]);
     }
 
     for (int k = 0; k < 8; k++) {
@@ -513,7 +358,7 @@ static void filters_setup(clarus_wide *w, const wide_frame_in *fr)
                 x->alive = w->KP;
             x->c = w->cas[k].c;
             x->bw = clampi(x->bw, WIDE_DECAY_MIN, WIDE_DECAY_MAX);
-            x->r = w->decay[x->bw - WIDE_DECAY_MIN];
+            x->r = clarus_wide_decay[x->bw - WIDE_DECAY_MIN];
         } else {
             x->alive = 0;
         }
@@ -529,7 +374,7 @@ static void filters_setup(clarus_wide *w, const wide_frame_in *fr)
 
     base = fr->AF + w->cfg.G0 + w->cfg.GF;
     if (p[CLARUS_P_AB] != 0)
-        w->g_AB = int16(q15(-4, lin_db(w, base + p[CLARUS_P_AB])));
+        w->g_AB = int16(q15(-4, lin_db(base + p[CLARUS_P_AB])));
     for (int k = 0; k < 8; k++) {
         wide_sect *x = &w->par[k];
         if (x->alive == 0)
@@ -537,7 +382,7 @@ static void filters_setup(clarus_wide *w, const wide_frame_in *fr)
         if (w->akf[k] != 0) {
             int32_t abc[3];
             int32_t sign = (k % 2 == 0) ? 4 : -4;
-            int32_t g = int16(q15(sign, lin_db(w, base + w->akf[k])));
+            int32_t g = int16(q15(sign, lin_db(base + w->akf[k])));
             res_abc(x->r, x->c, abc, true);
             x->k[0] = int16(q15(abc[0], g));
             x->k[1] = abc[1];
@@ -681,21 +526,21 @@ static void pulse(int32_t *dst, int32_t first, int32_t count, int32_t L, int32_t
 
 static void period_at_11k(int32_t f0, int32_t oq, int32_t phase, int32_t *P, int32_t *Lo, int32_t *next_phase)
 {
-    int64_t T = (int64_t)10000 * WIDE_BASE_SR / f0;
-    int64_t p = (T - phase + 999) / 1000;
-    int64_t lo = ((int64_t)100 * WIDE_BASE_SR * oq + (int64_t)(499 - phase) * f0) / ((int64_t)1000 * f0);
+    int64_t T = clarus_sdiv64((int64_t)10000 * WIDE_BASE_SR, f0);
+    int64_t p = clarus_sdiv64(T - phase + 999, 1000);
+    int64_t lo = clarus_sdiv64((int64_t)100 * WIDE_BASE_SR * oq + (int64_t)(499 - phase) * f0, (int64_t)1000 * f0);
 
     *P = (int32_t)p;
     *Lo = (int32_t)lo;
     *next_phase = (int32_t)(phase + 1000 * p - T);
 }
 
-static int32_t table_sine(const clarus_wide *w, int32_t phi)
+static int32_t table_sine(int32_t phi)
 {
     int k = phi <= 8192 ? 0 : phi <= 16384 ? 1 : phi <= 24576 ? 2 : 3;
     int32_t u = phi - 8192 * k;
     int32_t j = 50 * u / 32768;
-    int32_t val = (k == 0 || k == 2) ? w->flutter_sine[j] : w->flutter_sine[50 - j];
+    int32_t val = (k == 0 || k == 2) ? clarus_wide_flutter_sine[j] : clarus_wide_flutter_sine[50 - j];
     return k < 2 ? val : -val;
 }
 
@@ -704,8 +549,8 @@ static void flutter(clarus_wide *w, int32_t FL)
     int32_t sum = 0, f0;
 
     for (int m = 0; m < 3; m++) {
-        int64_t turn = ((int64_t)w->flutter_rate[m] * w->total) % WIDE_BASE_SR;
-        sum += table_sine(w, qdiv((int32_t)turn, WIDE_BASE_SR));
+        int64_t turn = clarus_smod64((int64_t)clarus_wide_flutter_rate[m] * w->total, WIDE_BASE_SR);
+        sum += table_sine(qdiv((int32_t)turn, WIDE_BASE_SR));
     }
     f0 = w->f0 + q15(FL, q15(sum, w->f0));
     w->f0 = f0 < 1 ? 1 : f0;
@@ -720,7 +565,7 @@ static void source_update(clarus_wide *w, const wide_frame_in *fr)
         flutter(w, p[CLARUS_P_FL]);
     if (w->oq > 0) {
         int32_t v = fr->AV + w->cfg.GV + w->cfg.G0;
-        w->amp_base = v > 0 ? asr(clarus_mul32w(lin_db(w, v), 591), 5) : 0;
+        w->amp_base = v > 0 ? asr(clarus_mul32w(lin_db(v), 591), 5) : 0;
     }
     if (!w->dip_on && w->di > 0) {
         w->dip_on = true;
@@ -730,7 +575,7 @@ static void source_update(clarus_wide *w, const wide_frame_in *fr)
         w->dip_alt = false;
     }
     if (w->dip_on) {
-        w->dip_shift = (int32_t)((int64_t)w->di * WIDE_BASE_SR * (100 - w->oq) / ((int64_t)1000 * w->f0));
+        w->dip_shift = (int32_t)clarus_sdiv64((int64_t)w->di * WIDE_BASE_SR * (100 - w->oq), (int64_t)1000 * w->f0);
         w->amp_alt = w->di < 100 ? clarus_mul32w(w->amp_base, 100 - w->di) / 100 : 0;
     } else {
         w->amp = w->amp_base;
@@ -738,9 +583,9 @@ static void source_update(clarus_wide *w, const wide_frame_in *fr)
     tl = p[CLARUS_P_TL] > WIDE_TILT_MAX ? WIDE_TILT_MAX : p[CLARUS_P_TL];
     if (tl != 0) {
         w->tilt_on = true;
-        w->tilt.k[0] = w->tilt_k[tl][0];
-        w->tilt.k[1] = w->tilt_k[tl][1];
-        w->tilt.k[2] = w->tilt_k[tl][2];
+        w->tilt.k[0] = clarus_wide_tilt[tl][0];
+        w->tilt.k[1] = clarus_wide_tilt[tl][1];
+        w->tilt.k[2] = clarus_wide_tilt[tl][2];
     } else {
         w->tilt_on = false;
     }
@@ -943,7 +788,7 @@ int clarus_wide_frame(clarus_wide *w, const int32_t par[CLARUS_FRAME_N], int32_t
     product = (int64_t)(par[CLARUS_P_UI] < 0 ? 0 : par[CLARUS_P_UI]) * (int64_t)w->cfg.time_scale * WIDE_BASE_SR;
     if (product > INT32_MAX)
         return CLARUS_E_ARG;
-    N11 = (int32_t)(product / 100000);
+    N11 = (int32_t)clarus_sdiv64(product, 100000);
     N22 = 2 * N11;
     if (cap < (size_t)N22 || (N22 > 0 && out == NULL))
         return CLARUS_E_LIMIT;
@@ -958,7 +803,7 @@ int clarus_wide_frame(clarus_wide *w, const int32_t par[CLARUS_FRAME_N], int32_t
     w->f0 = fr.p[CLARUS_P_F0];
     w->oq = fr.p[CLARUS_P_OQ];
     w->di = fr.p[CLARUS_P_DI];
-    w->g_H = fr.AH != 0 ? int16(q15(12800, lin_db(w, w->cfg.G0 + w->cfg.GH + fr.AH))) : 0;
+    w->g_H = fr.AH != 0 ? int16(q15(12800, lin_db(w->cfg.G0 + w->cfg.GH + fr.AH))) : 0;
 
     for (left11 = N11; left11 > 0; ) {
         int n11 = left11 < CLARUS_SYNTH_BLOCK ? (int)left11 : CLARUS_SYNTH_BLOCK;
@@ -977,7 +822,7 @@ int clarus_wide_frame(clarus_wide *w, const int32_t par[CLARUS_FRAME_N], int32_t
                 /* Retain 4 extra fractional bits (skip synth's >> 4) so output is 1/16 counts. */
                 int32_t o = w->S[i];
                 if (w->volume != 100)
-                    o = (int32_t)(((int64_t)o * w->volume) / 100);
+                    o = (int32_t)clarus_sdiv64((int64_t)o * w->volume, 100);
                 out[i] = o;
             }
         }

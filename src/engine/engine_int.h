@@ -14,6 +14,7 @@
 #include <stdatomic.h>
 
 #include "base/arena.h"
+#include "base/scratch.h"
 #include "engine/engine.h"
 #include "engine/trace.h"
 #include "lang/lang.h"
@@ -108,6 +109,7 @@ struct clarus_core {
 
     /* behind the seam */
     clarus_arena             *arena;
+    clarus_scratch           *scratch;        /* the thread's scratch stack during each call (base/scratch.h) */
     clarus_tracks            *tracks;
     clarus_framegen          *gen;
     clarus_marks             *marks;

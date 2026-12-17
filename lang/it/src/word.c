@@ -8,6 +8,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "it.h"
 
 enum { MAXL = 96, MAXP = 128, K_C = 0, K_V = 1, K_G = 2 };
@@ -471,14 +472,22 @@ int it_word_pron(const uint8_t *letters, size_t n, unsigned off, clarus_buf *out
     return it_word_pron_ex(letters, n, off, out, NULL);
 }
 
-int it_word_pron_ex(const uint8_t *letters, size_t n, unsigned off, clarus_buf *out, it_word_info *info)
+/* The large temporaries of a word's reading, on the scratch stack (base/scratch.h) */
+struct pron_tmp {
+    wp   w;
+    int  sylstart[MAXP], nuc[MAXP];
+    char buf[3 * MAXP + 4];
+};
+
+static int word_pron_with(const uint8_t *letters, size_t n, unsigned off, clarus_buf *out, it_word_info *info,
+                          struct pron_tmp *t)
 {
     uint8_t L[MAXL], A[MAXL];
-    int nl = 0, cs = 0, nsyl, sylstart[MAXP], nuc[MAXP], stressed = -1;
+    int nl = 0, cs = 0, nsyl, *sylstart = t->sylstart, *nuc = t->nuc, stressed = -1;
     int content0 = 0;
     size_t last_apos = (size_t)-1;
-    wp w;
-    char buf[3 * MAXP + 4];
+    wp *w = &t->w;
+    char *buf = t->buf;
     size_t o = 0;
 
     for (size_t i = 0; i < n; i++)
@@ -501,13 +510,13 @@ int it_word_pron_ex(const uint8_t *letters, size_t n, unsigned off, clarus_buf *
     }
     if (last_apos == (size_t)-1)
         cs = 0;
-    memset(&w, 0, sizeof w);
-    g2p(L, A, nl, cs, off, &w);
-    nsyl = syllabify(&w, sylstart, nuc);
+    memset(w, 0, sizeof *w);
+    g2p(L, A, nl, cs, off, w);
+    nsyl = syllabify(w, sylstart, nuc);
     if (nsyl == 0)
         return CLARUS_E_DATA;
     /* the syllables of the word after the last apostrophe */
-    for (content0 = 0; content0 < nsyl && w.pre[nuc[content0]]; content0++)
+    for (content0 = 0; content0 < nsyl && w->pre[nuc[content0]]; content0++)
         ;
     if (content0 >= nsyl)
         content0 = nsyl - 1;
@@ -516,7 +525,7 @@ int it_word_pron_ex(const uint8_t *letters, size_t n, unsigned off, clarus_buf *
 
         /* a written accent decides, the last one when there are several */
         for (int j = nsyl - 1; j >= content0; j--)
-            if (w.acc[nuc[j]]) {
+            if (w->acc[nuc[j]]) {
                 stressed = j;
                 break;
             }
@@ -535,25 +544,35 @@ int it_word_pron_ex(const uint8_t *letters, size_t n, unsigned off, clarus_buf *
         info->stressed = stressed;
         info->written_accent = 0;
         for (int j = 0; j < nsyl && j < 64; j++) {
-            info->lpos[j] = w.lpos[nuc[j]];
-            info->written_accent |= w.acc[nuc[j]];
+            info->lpos[j] = w->lpos[nuc[j]];
+            info->written_accent |= w->acc[nuc[j]];
         }
         info->pre_syl = content0;
     }
-    if (stressed >= 0 && !w.force[nuc[stressed]] && (w.ph[nuc[stressed]] == 'e' || w.ph[nuc[stressed]] == 'o')) {
-        mid_ctx mc = { L, cs, w.lpos[nuc[stressed]], nl, nsyl - content0, nsyl - stressed, (off & IT_W_FUNC) != 0 };
+    if (stressed >= 0 && !w->force[nuc[stressed]] && (w->ph[nuc[stressed]] == 'e' || w->ph[nuc[stressed]] == 'o')) {
+        mid_ctx mc = { L, cs, w->lpos[nuc[stressed]], nl, nsyl - content0, nsyl - stressed, (off & IT_W_FUNC) != 0 };
 
-        w.ph[nuc[stressed]] = mid_vowel(w.ph[nuc[stressed]], &mc, off);
+        w->ph[nuc[stressed]] = mid_vowel(w->ph[nuc[stressed]], &mc, off);
     }
     for (int j = 0; j < nsyl; j++) {
-        int e = j + 1 < nsyl ? sylstart[j + 1] : w.n;
+        int e = j + 1 < nsyl ? sylstart[j + 1] : w->n;
 
         buf[o++] = '.';
         buf[o++] = j == stressed ? '1' : '0';
-        for (int k = sylstart[j]; k < e && o + 2 < sizeof buf; k++)
-            buf[o++] = (char)w.ph[k];
+        for (int k = sylstart[j]; k < e && o + 2 < sizeof t->buf; k++)
+            buf[o++] = (char)w->ph[k];
     }
     return clarus_buf_append(out, buf, o) == 0 ? 0 : CLARUS_E_NOMEM;
+}
+
+int it_word_pron_ex(const uint8_t *letters, size_t n, unsigned off, clarus_buf *out, it_word_info *info)
+{
+    size_t mark = clarus_scratch_mark();
+    struct pron_tmp *t = CLARUS_SCRATCH_NEW(struct pron_tmp, 1);
+    int rc = t != NULL ? word_pron_with(letters, n, off, out, info, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- the hook -------------------------------------------------------------------------------------- */
@@ -577,41 +596,50 @@ static bool nucleus_sym(uint8_t c) { return c != 0 && strchr("aeEioucy", c) != N
 
 /* Completes an annotated pronunciation missing syllable boundaries or stress: inserts syllables via
    Italian onset rules and places unmarked stress on the penult (or single syllable). */
-static int complete_given(clarus_front *fe, clarus_stretch *u, uint32_t word, const clarus_pron *g)
+/* complete_given's large temporaries, on the scratch stack (base/scratch.h) */
+struct given_tmp {
+    wp      w;
+    int     sylstart[MAXP], nuc[MAXP], bounds[MAXP];
+    uint8_t mark[MAXP];
+    char    buf[3 * MAXP + 4];
+};
+
+static int complete_given_with(clarus_front *fe, clarus_stretch *u, uint32_t word, const clarus_pron *g,
+                               struct given_tmp *t)
 {
     const clarus_langdata *L = clarus_front_data(fe);
-    wp w;
-    int sylstart[MAXP], nuc[MAXP], nsyl, stressed = -1;
-    uint8_t mark[MAXP];
-    char buf[3 * MAXP + 4];
+    wp *w = &t->w;
+    int *sylstart = t->sylstart, *nuc = t->nuc, nsyl, stressed = -1;
+    uint8_t *mark = t->mark;
+    char *buf = t->buf;
     size_t o = 0;
-    int bounds[MAXP], nb = 0;
+    int *bounds = t->bounds, nb = 0;
 
-    memset(&w, 0, sizeof w);
+    memset(w, 0, sizeof *w);
     for (uint16_t s = 0; s < g->nsyl; s++)
         for (uint16_t j = 0; j < g->syl[s].nphone; j++) {
             uint16_t id = g->phone[g->syl[s].phone0 + j];
             uint8_t c;
 
-            if (id >= L->inv.nphoneme || w.n >= MAXP)
+            if (id >= L->inv.nphoneme || w->n >= MAXP)
                 return CLARUS_E_INTERNAL;
             c = (uint8_t)L->inv.phoneme[id].sym[0];
             if (j == 0 && s > 0)
-                bounds[nb++] = w.n;
-            w.ph[w.n] = c;
-            w.kind[w.n] = nucleus_sym(c) ? K_V : (c == 'y' || c == 'w') ? K_G : K_C;
-            mark[w.n] = g->mark != NULL ? g->mark[g->syl[s].phone0 + j] : (uint8_t)CLARUS_PRON_UNMARKED;
-            w.n++;
+                bounds[nb++] = w->n;
+            w->ph[w->n] = c;
+            w->kind[w->n] = nucleus_sym(c) ? K_V : (c == 'y' || c == 'w') ? K_G : K_C;
+            mark[w->n] = g->mark != NULL ? g->mark[g->syl[s].phone0 + j] : (uint8_t)CLARUS_PRON_UNMARKED;
+            w->n++;
         }
-    if (w.n == 0)
+    if (w->n == 0)
         return 0;
-    nsyl = syllabify(&w, sylstart, nuc);
+    nsyl = syllabify(w, sylstart, nuc);
     if (nsyl == 0)
         return 0;
     if (g->bounded) {                   /* the writer's boundaries stand: a syllable begins where one was written */
         int k = 0, ns = 0;
 
-        for (int i = 0; i < w.n; i++)
+        for (int i = 0; i < w->n; i++)
             if (i == 0 || (k < nb && bounds[k] == i)) {
                 sylstart[ns++] = i;
                 if (i != 0)
@@ -620,23 +648,33 @@ static int complete_given(clarus_front *fe, clarus_stretch *u, uint32_t word, co
         nsyl = ns;
     }
     for (int j = 0; j < nsyl; j++) {
-        int e = j + 1 < nsyl ? sylstart[j + 1] : w.n;
+        int e = j + 1 < nsyl ? sylstart[j + 1] : w->n;
 
         for (int i = sylstart[j]; i < e; i++)
-            if (w.kind[i] == K_V && mark[i] == 1)
+            if (w->kind[i] == K_V && mark[i] == 1)
                 stressed = j;
     }
     if (stressed < 0 && !g->marked)
         stressed = nsyl >= 2 ? nsyl - 2 : 0;
     for (int j = 0; j < nsyl; j++) {
-        int e = j + 1 < nsyl ? sylstart[j + 1] : w.n;
+        int e = j + 1 < nsyl ? sylstart[j + 1] : w->n;
 
         buf[o++] = '.';
         buf[o++] = j == stressed ? '1' : '0';
-        for (int k = sylstart[j]; k < e && o + 2 < sizeof buf; k++)
-            buf[o++] = (char)w.ph[k];
+        for (int k = sylstart[j]; k < e && o + 2 < sizeof t->buf; k++)
+            buf[o++] = (char)w->ph[k];
     }
     return set_from_text(fe, u, word, (const uint8_t *)buf, o);
+}
+
+static int complete_given(clarus_front *fe, clarus_stretch *u, uint32_t word, const clarus_pron *g)
+{
+    size_t mark = clarus_scratch_mark();
+    struct given_tmp *t = CLARUS_SCRATCH_NEW(struct given_tmp, 1);
+    int rc = t != NULL ? complete_given_with(fe, u, word, g, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 int it_words_ready(const clarus_langdata *d)

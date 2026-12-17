@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "model/pitch.h"
 #include "pack/schema.h"
 
@@ -434,10 +435,11 @@ static void end_attrs(const clarus_langdata *L, const clarus_stretch *s, const l
     link_attrs(L, s, ph, ph->main, a);
 }
 
-int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, uint32_t syl,
-                          clarus_pitch_law_target *out, int cap)
+/* clarus_pitch_law_targets with its phrase (an lphrase is some 4.5 KiB) on the scratch stack
+   (base/scratch.h). */
+static int targets_with(const clarus_langdata *L, const clarus_stretch *s, uint32_t syl,
+                        clarus_pitch_law_target *out, int cap, lphrase *ph)
 {
-    lphrase ph;
     const lword *mw, *fw, *aw;
     int32_t y = (int32_t)syl;
     int n = 0;
@@ -447,30 +449,30 @@ int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, 
         return CLARUS_E_ARG;
     if (syl >= s->nsyl || s->syl[syl].word >= s->nword)
         return CLARUS_E_ARG;
-    if (!read_phrase(L, s, s->word[s->syl[syl].word].phrase, &ph))
+    if (!read_phrase(L, s, s->word[s->syl[syl].word].phrase, ph))
         return CLARUS_PITCH_LAW_SILENT;
-    mw = &ph.w[ph.main];
+    mw = &ph->w[ph->main];
     if (y >= mw->ys) {                           /* the main accent and the end */
         int32_t tS = mw->ys;
-        int twi = ph.main;
+        int twi = ph->main;
 
-        end_attrs(L, s, &ph, y, a);
-        put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_END, false, a);
+        end_attrs(L, s, ph, y, a);
+        put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_END, false, a);
         return n;
     }
-    fw = &ph.w[0];
+    fw = &ph->w[0];
     /* the first accented word: the first accent, or the main accent when there is none */
-    int awi = ph.nacc > 0 ? ph.acc[0] : ph.main;
-    aw = &ph.w[awi];
+    int awi = ph->nacc > 0 ? ph->acc[0] : ph->main;
+    aw = &ph->w[awi];
 
     /* 1. Phrase openings (`CLARUS_LAW_I0`, `I1`, `I1C`, `I0W`, `EARLY`). */
-    if (y == ph.first_y) {
-        int16_t pfirst = ph.p == 0, type = s->phrase[ph.p].type;
-        int32_t tS = ph.first_y;
+    if (y == ph->first_y) {
+        int16_t pfirst = ph->p == 0, type = s->phrase[ph->p].type;
+        int32_t tS = ph->first_y;
         int twi = 0;
 
         if (aw != fw) {
-            int32_t start = aw->y0 - ph.first_y;
+            int32_t start = aw->y0 - ph->first_y;
             bool later = false;
 
             /* True when the phrase's first word is primary-stressed after its first syllable. */
@@ -480,50 +482,50 @@ int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, 
             memset(a, 0, sizeof a);
             a[0] = pfirst;
             a[1] = type;
-            a[2] = ph.nacc == 0;
+            a[2] = ph->nacc == 0;
             a[3] = start >= 2 ? 2 : (int16_t)start;
             a[4] = onset_class(L, s, aw->y0);
             a[5] = aw->ys == aw->y0;
             a[6] = later;
-            link_attrs(L, s, &ph, awi, a);
-            put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_I0, false, a);
+            link_attrs(L, s, ph, awi, a);
+            put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_I0, false, a);
             /* I1 reorders start length and onset class ahead of phrase type. */
             a[1] = a[3];
             a[2] = a[4];
             a[3] = type;
-            a[4] = ph.nacc == 0;
-            put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_I1, false, a);
+            a[4] = ph->nacc == 0;
+            put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_I1, false, a);
             /* I1C omitted after a late-stressed start or 1-syl start before glide / stressed
                lateral or vowel. */
             if (!later && !(start == 1 && (a[2] == 1 || ((a[2] == 2 || a[2] == 0) && a[5]))))
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_I1C, false, a);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_I1C, false, a);
         } else {
             /* Word-initial accent with pre-stress syllables (used e.g. for French phrase openings). */
             if (fw->ys > fw->y0) {
                 memset(a, 0, sizeof a);
                 a[0] = pfirst;
                 a[1] = type;
-                a[2] = ph.nacc == 0;
+                a[2] = ph->nacc == 0;
                 a[4] = onset_class(L, s, fw->y0);
-                link_attrs(L, s, &ph, awi, a);
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_I0W, false, a);
+                link_attrs(L, s, ph, awi, a);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_I0W, false, a);
             }
             if (fw->ys - fw->y0 >= 2) {
                 memset(a, 0, sizeof a);
                 a[0] = pfirst;
-                a[1] = ph.main == 0;
+                a[1] = ph->main == 0;
                 a[2] = type;
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_EARLY, false, a);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_EARLY, false, a);
             }
         }
     }
 
     /* 2. Fall-back target on first syllable of next word when current accented word doesn't end on
           its stress and next word isn't an initially-stressed accented word. */
-    for (int j = 0; j < ph.nacc; j++) {
-        int i = ph.acc[j];
-        const lword *lw = &ph.w[i], *nx = i + 1 < ph.nw ? &ph.w[i + 1] : NULL;
-        bool next_acc = nx != NULL && (i + 1 == ph.main || (j + 1 < ph.nacc && ph.acc[j + 1] == i + 1));
+    for (int j = 0; j < ph->nacc; j++) {
+        int i = ph->acc[j];
+        const lword *lw = &ph->w[i], *nx = i + 1 < ph->nw ? &ph->w[i + 1] : NULL;
+        bool next_acc = nx != NULL && (i + 1 == ph->main || (j + 1 < ph->nacc && ph->acc[j + 1] == i + 1));
 
         if (nx == NULL || nx->y0 != y || lw->ys == lw->y0 + lw->ny - 1)
             continue;
@@ -532,15 +534,15 @@ int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, 
         int32_t tS = lw->ys;
         int twi = i;
 
-        accent_attrs(L, s, &ph, j, order_low, a);
-        put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_FB, false, a);
-        set_v1(s, &ph, j, false, out, cap, n);
+        accent_attrs(L, s, ph, j, order_low, a);
+        put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_FB, false, a);
+        set_v1(s, ph, j, false, out, cap, n);
     }
 
     /* 3. Prenuclear accent lows/highs on stressed syllable and following word syllables. */
-    for (int j = 0; j < ph.nacc; j++) {
-        int i = ph.acc[j];
-        const lword *lw = &ph.w[i], *nx = i + 1 < ph.nw ? &ph.w[i + 1] : NULL;
+    for (int j = 0; j < ph->nacc; j++) {
+        int i = ph->acc[j];
+        const lword *lw = &ph->w[i], *nx = i + 1 < ph->nw ? &ph->w[i + 1] : NULL;
         int32_t after = lw->y0 + lw->ny - 1 - lw->ys;          /* syllables after the stress */
         bool final = after == 0;
         int32_t tS = lw->ys;
@@ -549,78 +551,89 @@ int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, 
         if (y == lw->ys) {
             /* Optional low when accented word opens with its stressed vowel immediately after an
                accented word. */
-            bool maybe = j > 0 && ph.acc[j - 1] == i - 1 && lw->ys == lw->y0 &&
+            bool maybe = j > 0 && ph->acc[j - 1] == i - 1 && lw->ys == lw->y0 &&
                          sounds_before_vowel(L, s, lw->ys) == 0;
 
-            accent_attrs(L, s, &ph, j, order_low, a);
+            accent_attrs(L, s, ph, j, order_low, a);
             if (lw->ys > lw->y0)
                 {
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_LC, false, a);
-                set_v1(s, &ph, j, false, out, cap, n);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_LC, false, a);
+                set_v1(s, ph, j, false, out, cap, n);
             }
-            put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_L, maybe, a);
-            set_v1(s, &ph, j, false, out, cap, n);
-            accent_attrs(L, s, &ph, j, order_high, a);
-            put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_HSAME, false, a);
-            set_v1(s, &ph, j, true, out, cap, n);
+            put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_L, maybe, a);
+            set_v1(s, ph, j, false, out, cap, n);
+            accent_attrs(L, s, ph, j, order_high, a);
+            put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_HSAME, false, a);
+            set_v1(s, ph, j, true, out, cap, n);
             if (final)
                 {
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_HNEXT, false, a);
-                set_v1(s, &ph, j, true, out, cap, n);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_HNEXT, false, a);
+                set_v1(s, ph, j, true, out, cap, n);
             }
             /* Optional post-high low on the stressed syllable (or syllable +1 when word-final). */
-            if (y < (j + 1 < ph.nacc ? ph.w[ph.acc[j + 1]].ys : mw->ys) - 1) {
-                accent_attrs(L, s, &ph, j, order_pl, a);
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_PLS, true, a);
+            if (y < (j + 1 < ph->nacc ? ph->w[ph->acc[j + 1]].ys : mw->ys) - 1) {
+                accent_attrs(L, s, ph, j, order_pl, a);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_PLS, true, a);
                 if (final)
-                    put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_PLW, true, a);
+                    put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_PLW, true, a);
             }
             /* the fall-back of a word that ends on a stressed syllable with a final consonant,
                unless the next word begins with a vowel */
             if (final && closed(L, s, lw->ys) && nx != NULL && onset_class(L, s, nx->y0) != 0) {
-                accent_attrs(L, s, &ph, j, order_low, a);
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_FB, false, a);
-                set_v1(s, &ph, j, false, out, cap, n);
+                accent_attrs(L, s, ph, j, order_low, a);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_FB, false, a);
+                set_v1(s, ph, j, false, out, cap, n);
             }
         } else if (y == lw->ys + 1 && !final) {
-            accent_attrs(L, s, &ph, j, order_high, a);
+            accent_attrs(L, s, ph, j, order_high, a);
             if (after == 1)
                 {
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_HNEXT, false, a);
-                set_v1(s, &ph, j, true, out, cap, n);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_HNEXT, false, a);
+                set_v1(s, ph, j, true, out, cap, n);
             }
-            accent_attrs(L, s, &ph, j, order_pl, a);
-            put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_PL, false, a);
-            set_v1(s, &ph, j, true, out, cap, n);
-            if (y < (j + 1 < ph.nacc ? ph.w[ph.acc[j + 1]].ys : mw->ys))
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_PLW, true, a);
+            accent_attrs(L, s, ph, j, order_pl, a);
+            put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_PL, false, a);
+            set_v1(s, ph, j, true, out, cap, n);
+            if (y < (j + 1 < ph->nacc ? ph->w[ph->acc[j + 1]].ys : mw->ys))
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_PLW, true, a);
         } else if (y == lw->ys + 2 && after >= 2) {
             /* Word stressed >= 3 syllables from the end places HNEXT two syllables after stress. */
-            accent_attrs(L, s, &ph, j, order_high, a);
+            accent_attrs(L, s, ph, j, order_high, a);
             {
-                put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_HNEXT, false, a);
-                set_v1(s, &ph, j, true, out, cap, n);
+                put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_HNEXT, false, a);
+                set_v1(s, ph, j, true, out, cap, n);
             }
         }
     }
     /* 4. Optional post-high low one or two syllables after stress before the next accent. */
-    for (int j = 0; j < ph.nacc; j++) {
-        const lword *lw = &ph.w[ph.acc[j]];
-        int32_t next = j + 1 < ph.nacc ? ph.w[ph.acc[j + 1]].ys : mw->ys;
+    for (int j = 0; j < ph->nacc; j++) {
+        const lword *lw = &ph->w[ph->acc[j]];
+        int32_t next = j + 1 < ph->nacc ? ph->w[ph->acc[j + 1]].ys : mw->ys;
         int32_t tS = lw->ys;
-        int twi = ph.acc[j];
+        int twi = ph->acc[j];
 
         if (y == lw->ys + 1 && y < next) {
-            accent_attrs(L, s, &ph, j, order_pl, a);
-            put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_PLX, true, a);
+            accent_attrs(L, s, ph, j, order_pl, a);
+            put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_PLX, true, a);
         }
         if (y == lw->ys + 2 && y < next) {
-            accent_attrs(L, s, &ph, j, order_pl, a);
-            put(L, s, &ph, tS, twi, out, cap, &n, CLARUS_LAW_PLX2, true, a);
+            accent_attrs(L, s, ph, j, order_pl, a);
+            put(L, s, ph, tS, twi, out, cap, &n, CLARUS_LAW_PLX2, true, a);
         }
     }
 
     return n;
+}
+
+int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, uint32_t syl,
+                          clarus_pitch_law_target *out, int cap)
+{
+    size_t mark = clarus_scratch_mark();
+    lphrase *ph = CLARUS_SCRATCH_NEW(lphrase, 1);
+    int rc = ph != NULL ? targets_with(L, s, syl, out, cap, ph) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 int clarus_pitch_law_align(const clarus_pitch_law_target *all, int n, uint32_t kinds, int count,
@@ -1221,19 +1234,19 @@ static void germanic_attrs(const clarus_langdata *L, const clarus_stretch *s, co
     link_time_attrs(L, s, ph, S, wi, t);
 }
 
-int clarus_pitch_law_spans(const clarus_langdata *L, const clarus_stretch *s, const clarus_pitch_law_target *t,
-                        int32_t sp[CLARUS_LAW_SPANS][2])
+/* clarus_pitch_law_spans with its phrase on the scratch stack (base/scratch.h). */
+static int spans_with(const clarus_langdata *L, const clarus_stretch *s, const clarus_pitch_law_target *t,
+                      int32_t sp[CLARUS_LAW_SPANS][2], lphrase *ph)
 {
-    lphrase ph;
 
     if (L == NULL || s == NULL || t == NULL || t->at_syl < 0 || (uint32_t)t->at_syl >= s->nsyl)
         return CLARUS_E_ARG;
     for (int k = 0; k < CLARUS_LAW_SPANS; k++)
         span_none(sp[k]);
-    if (!read_phrase(L, s, s->word[s->syl[t->at_syl].word].phrase, &ph) || t->at_word < 0 || t->at_word >= ph.nw)
+    if (!read_phrase(L, s, s->word[s->syl[t->at_syl].word].phrase, ph) || t->at_word < 0 || t->at_word >= ph->nw)
         return CLARUS_E_DATA;
     for (int a = 0; a < TA_N; a++) {
-        int32_t y = anchor_syl(s, &ph, t, a), v, *base = sp[a * CLARUS_LAW_SPANS_PER];
+        int32_t y = anchor_syl(s, ph, t, a), v, *base = sp[a * CLARUS_LAW_SPANS_PER];
         const clarus_syl *sy;
 
         if (y < 0)
@@ -1256,7 +1269,7 @@ int clarus_pitch_law_spans(const clarus_langdata *L, const clarus_stretch *s, co
         seg_span(s, sy->seg0, 3, &base[18]);                                    /* 9 first sound, whole lead */
     }
     for (int a = 0; a < TA_N; a++) {
-        int32_t y = anchor_syl(s, &ph, t, a);
+        int32_t y = anchor_syl(s, ph, t, a);
 
         if (y < 0)
             continue;
@@ -1281,12 +1294,12 @@ int clarus_pitch_law_spans(const clarus_langdata *L, const clarus_stretch *s, co
         } else {
             skip = 1 + (r - 2) / 4, pick = (r - 2) % 4 / 2, fall = (r - 2) % 2;
         }
-        seg_span(s, menu_sound(L, s, &ph, t->at_syl, t->at_word, win, skip, pick, fall), 0, sp[CLARUS_LAW_SPAN_MENU + m]);
+        seg_span(s, menu_sound(L, s, ph, t->at_syl, t->at_word, win, skip, pick, fall), 0, sp[CLARUS_LAW_SPAN_MENU + m]);
     }
     /* Parameterised vowel-span modes per anchor: v 0 excludes both, v 1 includes post-nasalised-vowel
        nasal (French), v 2 includes both (standard vowel span also includes trailing glide). */
     for (int an = 0; an < TA_N; an++) {
-        int32_t y = anchor_syl(s, &ph, t, an);
+        int32_t y = anchor_syl(s, ph, t, an);
 
         if (y < 0)
             continue;
@@ -1296,12 +1309,51 @@ int clarus_pitch_law_spans(const clarus_langdata *L, const clarus_stretch *s, co
     }
     /* the own span of the phrase's last segment, whatever sound it is */
     {
-        const clarus_syl *ly = &s->syl[ph.last_y];
+        const clarus_syl *ly = &s->syl[ph->last_y];
 
         if (ly->nseg > 0)
             seg_span(s, (int64_t)ly->seg0 + ly->nseg - 1, 0, sp[CLARUS_LAW_SPAN_LASTSEG]);
     }
     return CLARUS_E_OK;
+}
+
+int clarus_pitch_law_spans(const clarus_langdata *L, const clarus_stretch *s, const clarus_pitch_law_target *t,
+                        int32_t sp[CLARUS_LAW_SPANS][2])
+{
+    size_t mark = clarus_scratch_mark();
+    lphrase *ph = CLARUS_SCRATCH_NEW(lphrase, 1);
+    int rc = ph != NULL ? spans_with(L, s, t, sp, ph) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
+}
+
+/* The spans clarus_pitch_law_time reads, on the scratch stack (base/scratch.h). */
+struct time_tmp {
+    int32_t sp[CLARUS_LAW_SPANS][2];
+};
+
+/* The time `share` per cent of the way through span `span` of target t: 0 and *ms, or
+   CLARUS_E_DATA when the span is not there (CLARUS_E_NOMEM when the scratch stack is full). */
+static int time_in_span(const clarus_langdata *L, const clarus_stretch *s, const clarus_pitch_law_target *t,
+                        int span, int share, clarus_ms *ms)
+{
+    size_t mark = clarus_scratch_mark();
+    struct time_tmp *tmp = CLARUS_SCRATCH_NEW(struct time_tmp, 1);
+    int rc = CLARUS_E_NOMEM;
+
+    if (tmp != NULL) {
+        int32_t (*sp)[2] = tmp->sp;
+
+        if (clarus_pitch_law_spans(L, s, t, sp) != CLARUS_E_OK || sp[span][0] < 0) {
+            rc = CLARUS_E_DATA;
+        } else {
+            *ms = sp[span][0] + (clarus_ms)clarus_sdiv64((int64_t)(sp[span][1] - sp[span][0]) * share, 100);
+            rc = CLARUS_E_OK;
+        }
+    }
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* The time of target t from the language's time table for its kind: 0 and *ms, or CLARUS_E_DATA when
@@ -1331,15 +1383,11 @@ int clarus_pitch_law_time(const clarus_langdata *L, const clarus_stretch *s, con
         while (k < na && (rec[r + k] == CLARUS_LAW_ANY || rec[r + k] == t->tattr[k]))
             k++;
         if (k == na) {
-            int32_t sp[CLARUS_LAW_SPANS][2];
             int span = rec[r + na], share = rec[r + na + 1];
 
             if (span == CLARUS_LAW_TREES || span < 0 || span >= CLARUS_LAW_SPANS || share < 0 || share > 100)
                 return CLARUS_E_DATA;
-            if (clarus_pitch_law_spans(L, s, t, sp) != CLARUS_E_OK || sp[span][0] < 0)
-                return CLARUS_E_DATA;
-            *ms = sp[span][0] + (clarus_ms)(((int64_t)(sp[span][1] - sp[span][0]) * share) / 100);
-            return CLARUS_E_OK;
+            return time_in_span(L, s, t, span, share, ms);
         }
     }
     return CLARUS_E_DATA;

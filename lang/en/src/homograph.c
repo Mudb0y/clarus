@@ -6,10 +6,12 @@
  *  - pos.h: `en_homograph_resolve`, `en_homograph_resolve_words`
  *
  * Rules follow standard English grammar and phonetics (quirk-1985 chs. 3, 5, 9, 13, 16, app. I;
- * roach-2009 ch. 12). Pure C11, bounded integer arithmetic, < 8 KiB stack frames.
+ * roach-2009 ch. 12). Pure C11, bounded integer arithmetic, stack frames under 1 KiB: the large
+ * temporaries are on the scratch stack (base/scratch.h).
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "pos.h"
 #include "text/lex.h"
 
@@ -813,8 +815,9 @@ static bool is_known_homograph_base(const uint8_t *k, size_t m)
            IN_TBL(k, m, voice_shift_words);
 }
 
-int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *words, uint32_t nw,
-                               uint32_t target, en_wp *w)
+/* en_homograph_resolve_words with its readings `r[HG_MAX_READ]` on the scratch stack. */
+static int resolve_words_with(const clarus_langdata *d, const en_pos_word *words, uint32_t nw,
+                              uint32_t target, en_wp *w, en_wp *r)
 {
     static const char *const min_nums[] = {
         "any", "each", "eight", "every", "five", "four", "last", "next", "nine", "one",
@@ -824,7 +827,6 @@ int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *word
         "ago", "before", "break", "call", "count", "drive", "hand", "later", "limit",
         "mark", "notice", "pause", "ride", "silence", "time", "timer", "wait", "walk", "warning"
     };
-    en_wp r[HG_MAX_READ];
     uint8_t tags[HG_WIN];
     const en_pos_word *win_w = words;
     uint32_t win_n = nw, win_t = target;
@@ -1037,6 +1039,19 @@ int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *word
     return 0;
 }
 
+int en_homograph_resolve_words(const clarus_langdata *d, const en_pos_word *words, uint32_t nw,
+                               uint32_t target, en_wp *w)
+{
+    size_t mark = clarus_scratch_mark();
+    en_wp *r = CLARUS_SCRATCH_NEW(en_wp, HG_MAX_READ);
+    /* With no room for the readings the word is left to the default reading, as when it is no
+       homograph: the function has no error value, and 0 is what its callers fall back on. */
+    int rc = r != NULL ? resolve_words_with(d, words, nw, target, w, r) : 0;
+
+    clarus_scratch_release(mark);
+    return rc;
+}
+
 static size_t extract_key_lower(const uint8_t *s, size_t n, uint8_t *out)
 {
     size_t m = 0;
@@ -1051,12 +1066,18 @@ static size_t extract_key_lower(const uint8_t *s, size_t n, uint8_t *out)
     return m;
 }
 
-int en_homograph_resolve(const clarus_front *fe, const clarus_stretch *u, uint32_t word,
-                         const uint8_t *k, size_t m, bool cap, en_wp *w)
+/* en_homograph_resolve's window of words and their keys, on the scratch stack (base/scratch.h). */
+struct resolve_tmp {
+    en_pos_word words[HG_WIN];
+    uint8_t     keys[HG_WIN][HG_KEY_MAX];
+};
+
+static int resolve_with(const clarus_front *fe, const clarus_stretch *u, uint32_t word,
+                        const uint8_t *k, size_t m, bool cap, en_wp *w, struct resolve_tmp *t)
 {
     const clarus_langdata *d;
-    en_pos_word words[HG_WIN];
-    uint8_t keys[HG_WIN][HG_KEY_MAX];
+    en_pos_word *words = t->words;
+    uint8_t (*keys)[HG_KEY_MAX] = t->keys;
     uint32_t start = 0, end, nw = 0, target = 0;
     uint8_t carry_pbrk = 0;
     bool have_target = false;
@@ -1141,5 +1162,18 @@ int en_homograph_resolve(const clarus_front *fe, const clarus_stretch *u, uint32
     if (!have_target)
         return 0;
     return en_homograph_resolve_words(d, words, nw, target, w);
+}
+
+int en_homograph_resolve(const clarus_front *fe, const clarus_stretch *u, uint32_t word,
+                         const uint8_t *k, size_t m, bool cap, en_wp *w)
+{
+    size_t mark = clarus_scratch_mark();
+    struct resolve_tmp *t = CLARUS_SCRATCH_NEW(struct resolve_tmp, 1);
+    /* With no room for the window the word takes its default reading (0), as for any word the
+       resolver cannot settle: the function has no error value. */
+    int rc = t != NULL ? resolve_with(fe, u, word, k, m, cap, w, t) : 0;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 

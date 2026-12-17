@@ -430,15 +430,59 @@ static void v2_internal(uint8_t **buf, uint32_t *n, uint32_t *cap, uint8_t op, u
     v2_uleb(buf, n, cap, yes_bytes - 1u);
 }
 
-static uint8_t *build_v2(size_t *size)
+/* Lays out tables of bytes (n[t] bytes of table t, freed here) as a blob of format 2 or 3, the
+   feature hash computed over CLM_T_USE. */
+static uint8_t *v2_finish(uint8_t **tab, const uint32_t *n, uint32_t format, size_t *size)
+{
+    clm_hdr h;
+    size_t at = clm_hdr_size(format);
+    uint8_t *out;
+
+    memset(&h, 0, sizeof h);
+    memcpy(h.magic, CLM_MAGIC, 4);
+    h.format = format;
+    h.bound = CLARUS_FNV_SEED;
+    {
+        const clm_use *use = (const clm_use *)(const void *)tab[CLM_T_USE];
+        uint32_t nuse = n[CLM_T_USE] / (uint32_t)sizeof(clm_use);
+
+        for (uint32_t i = 0; i < nuse; i++) {
+            clarus_clm_feat f;
+
+            f.name = (const char *)tab[CLM_T_STR] + use[i].name;
+            f.kind = use[i].kind;
+            f.domain = use[i].domain;
+            h.bound = clarus_clm_feat_hash(h.bound, use[i].set, (int)use[i].pos, &f);
+        }
+    }
+    for (int t = 0; t < clm_tables(format); t++) {
+        uint8_t elem = clm_elem_size(format, t);
+
+        h.tab[t].off = (uint32_t)at;
+        h.tab[t].n = n[t] / elem;
+        at += ((size_t)n[t] + 3) & ~(size_t)3;
+    }
+    h.size = (uint32_t)at;
+    out = calloc(1, at);
+    if (out == NULL)
+        abort();
+    memcpy(out, &h, clm_hdr_size(format));
+    for (int t = 0; t < CLM_T_N; t++) {
+        if (n[t] > 0 && t < clm_tables(format))
+            memcpy(out + h.tab[t].off, tab[t], n[t]);
+        free(tab[t]);
+    }
+    *size = at;
+    return out;
+}
+
+/* A model of format 2, or of format 3 with the same trees and their CLM_T_YES. */
+static uint8_t *build_v2(size_t *size, uint32_t format)
 {
     enum { F_HIGH = 42 };
     uint8_t *tab[CLM_T_N];
     uint32_t n[CLM_T_N], cap[CLM_T_N];
-    clm_hdr h;
     uint32_t off_tree, len_tree, off_rec, len_rec;
-    size_t at = sizeof h;
-    uint8_t *out;
 
     memset(tab, 0, sizeof tab);
     memset(n, 0, sizeof n);
@@ -558,50 +602,21 @@ static uint8_t *build_v2(size_t *size)
         v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], clm_zz_encode(15));
         v2_uleb(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], 0u); /* CLM_NO_ENTRY */
     }
+    /* Format 3: the leaves of each test's "yes" subtree, tree 0's four tests then tree 1's one. */
+    if (format == CLARUS_CLM_FORMAT) {
+        static const uint32_t yes[5] = { 2, 1, 1, 1, 1 };
 
-    memset(&h, 0, sizeof h);
-    memcpy(h.magic, CLM_MAGIC, 4);
-    h.format = CLARUS_CLM_FORMAT;
-    h.bound = CLARUS_FNV_SEED;
-    {
-        const clm_use *use = (const clm_use *)(const void *)tab[CLM_T_USE];
-        uint32_t nuse = n[CLM_T_USE] / (uint32_t)sizeof(clm_use);
-
-        for (uint32_t i = 0; i < nuse; i++) {
-            clarus_clm_feat f;
-
-            f.name = (const char *)tab[CLM_T_STR] + use[i].name;
-            f.kind = use[i].kind;
-            f.domain = use[i].domain;
-            h.bound = clarus_clm_feat_hash(h.bound, use[i].set, (int)use[i].pos, &f);
-        }
+        v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], yes, (uint32_t)sizeof yes);
     }
-    for (int t = 0; t < CLM_T_N; t++) {
-        uint8_t elem = clm_elem_size(CLARUS_CLM_FORMAT, t);
-
-        h.tab[t].off = (uint32_t)at;
-        h.tab[t].n = n[t] / elem;
-        at += ((size_t)n[t] + 3) & ~(size_t)3;
-    }
-    h.size = (uint32_t)at;
-    out = calloc(1, at);
-    if (out == NULL)
-        abort();
-    memcpy(out, &h, sizeof h);
-    for (int t = 0; t < CLM_T_N; t++) {
-        if (n[t] > 0)
-            memcpy(out + h.tab[t].off, tab[t], n[t]);
-        free(tab[t]);
-    }
-    *size = at;
-    return out;
+    return v2_finish(tab, n, format, size);
 }
 
-static void test_v2(void)
+/* The hand-made model of format 2 or 3 (build_v2). */
+static void test_v2(uint32_t format)
 {
     enum { F_HIGH = 42 };
     size_t sz = 0;
-    uint8_t *base = build_v2(&sz);
+    uint8_t *base = build_v2(&sz, format);
     uint8_t *copy = malloc(sz + 8);
     clarus_clm m;
     int32_t feat[CLARUS_CLM_POS_MAX];
@@ -674,6 +689,41 @@ static void test_v2(void)
     TB_TAB(copy, CLM_T_CHECK, uint8_t)[0] = 99;                         /* check count mismatch */
     CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
 
+    if (format == CLARUS_CLM_FORMAT) {
+        /* Each count of CLM_T_YES is held to its test's subtree, and the table to the trees. */
+        static const struct { uint32_t at, value; } wrong[] = {
+            { 0, 1 }, { 0, 3 }, { 0, 0 }, { 1, 2 }, { 2, 0 }, { 3, 2 }, { 4, 2 }, { 4, 0 },
+            { 0, 0xFFFFFFFFu }, { 4, 0x80000000u },
+        };
+
+        for (size_t i = 0; i < CLARUS_COUNT(wrong); i++) {
+            memcpy(copy, base, sz);
+            TB_TAB(copy, CLM_T_YES, uint32_t)[wrong[i].at] = wrong[i].value;
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        }
+        memcpy(copy, base, sz);
+        TB_HDR(copy)->tab[CLM_T_YES].n -= 1;                            /* a count short */
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(copy, base, sz);
+        TB_HDR(copy)->tab[CLM_T_YES].n = 0;                             /* no counts */
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(copy, base, sz);
+        TB_HDR(copy)->tab[CLM_T_YES].off = TB_HDR(copy)->tab[CLM_T_STR].off;   /* counts elsewhere */
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(copy, base, sz);
+        TB_HDR(copy)->tab[CLM_T_YES].off = 128;                         /* inside the header */
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+
+        /* The same block read as format 2 (its header's last span is then padding) finds
+           every leaf's number by counting, and agrees. */
+        memcpy(copy, base, sz);
+        TB_HDR(copy)->format = CLARUS_CLM_FORMAT_V2;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        feat[F_A] = 1; feat[F_HIGH] = 0; feat[F_B] = -1;
+        CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);
+        CHECK_EQ(v, 40000); CHECK_EQ(entry, 3u);
+    }
+
     /* Random damage on format 2: anything that opens must execute cleanly. */
     {
         size_t saved_size = blob_size;
@@ -708,6 +758,292 @@ static void test_v2(void)
     (void)sink;
     free(copy);
     free(base);
+}
+
+/* ---- format 3: leaf numbers from CLM_T_YES, against counting ---------------------------------- */
+
+enum { R_DEPTH = 40, R_NODES = 1200, R_TREES = 3 };
+
+/* A tree made at random, in pre-order. The node at depth d tests feature d, so every leaf has a
+   feature vector that reaches it: each test on its path set the way the path goes. */
+typedef struct rtree {
+    int      n, leaves;
+    uint8_t  op[R_NODES];
+    uint8_t  depth[R_NODES];
+    int32_t  arg[R_NODES];          /* test: the threshold, value or set; leaf: the value */
+    int      parent[R_NODES];       /* -1 at the root */
+    bool     on_yes[R_NODES];       /* the node is its parent's "yes" subtree */
+    uint32_t rank[R_NODES];         /* leaf: its number among the tree's leaves */
+    uint32_t yes_bytes[R_NODES], yes_leaves[R_NODES];
+    uint32_t len[R_NODES], nleaf[R_NODES];
+} rtree;
+
+static int32_t r_leaf_value(void)
+{
+    switch (rng() % 5) {
+    case 0:  return (int32_t)(rng() % 48);
+    case 1:  return 48 + (int32_t)(rng() % 19000);
+    case 2:  return -(int32_t)(rng() % 32768) - 1;
+    case 3:  return (int32_t)(rng() % 65536);
+    default: return (int32_t)rng();
+    }
+}
+
+static void r_grow(rtree *t, int want)
+{
+    static int stack[R_NODES + 1], from[R_NODES + 1];     /* static: too big for a frame */
+    static bool yes_side[R_NODES + 1];
+    int sp = 0;
+
+    t->n = 0;
+    t->leaves = 0;
+    stack[sp] = 0; from[sp] = -1; yes_side[sp] = false; sp++;
+    while (sp > 0) {
+        int d, k = t->n++;
+
+        sp--;
+        d = stack[sp];
+        t->depth[k] = (uint8_t)d;
+        t->parent[k] = from[sp];
+        t->on_yes[k] = yes_side[sp];
+        /* A test where there is room for both its branches and the tree is not yet big. */
+        if (d < R_DEPTH - 1 && t->n + sp + 2 < want && rng() % 100 < 62) {
+            unsigned c = rng() % 3;
+
+            t->op[k] = c == 0 ? CLM_N_IN : c == 1 ? CLM_N_LT : CLM_N_EQ;
+            t->arg[k] = c == 0 ? 0 : (int32_t)(rng() % 2001) - 1000;
+            stack[sp] = d + 1; from[sp] = k; yes_side[sp] = false; sp++;    /* the "no" side */
+            stack[sp] = d + 1; from[sp] = k; yes_side[sp] = true;  sp++;    /* the "yes", next */
+        } else {
+            t->op[k] = CLM_N_LEAF;
+            t->arg[k] = r_leaf_value();
+            t->rank[k] = (uint32_t)t->leaves++;
+        }
+    }
+    /* Back to front: the bytes and the leaves of every subtree. */
+    {
+        static int st[R_NODES];
+        int top = 0;
+
+        for (int k = t->n - 1; k >= 0; k--) {
+            if (t->op[k] == CLM_N_LEAF) {
+                uint8_t *buf = NULL;
+                uint32_t nb = 0, cap = 0;
+
+                v2_leaf(&buf, &nb, &cap, t->arg[k]);
+                free(buf);
+                t->len[k] = nb;
+                t->nleaf[k] = 1;
+            } else {
+                int y = st[--top], no = st[--top];
+                uint8_t *buf = NULL;
+                uint32_t nb = 0, cap = 0;
+
+                v2_internal(&buf, &nb, &cap, t->op[k], t->depth[k], t->arg[k], t->len[y]);
+                free(buf);
+                t->yes_bytes[k] = t->len[y];
+                t->yes_leaves[k] = t->nleaf[y];
+                t->len[k] = nb + t->len[y] + t->len[no];
+                t->nleaf[k] = t->nleaf[y] + t->nleaf[no];
+            }
+            st[top++] = k;
+        }
+    }
+}
+
+/* The feature vector that takes the walk to node k. */
+static void r_path(const rtree *t, int k, int32_t *feat)
+{
+    memset(feat, 0, CLARUS_CLM_POS_MAX * sizeof *feat);
+    for (; t->parent[k] >= 0; k = t->parent[k]) {
+        int p = t->parent[k];
+        int32_t a = t->arg[p];
+        bool y = t->on_yes[k];
+
+        if (t->op[p] == CLM_N_IN)
+            feat[t->depth[p]] = y ? 33 : 34;            /* set 0 holds 0, 33 and -7 */
+        else if (t->op[p] == CLM_N_LT)
+            feat[t->depth[p]] = y ? a - 1 : a;
+        else
+            feat[t->depth[p]] = y ? a : a + 1;
+    }
+}
+
+/* R_TREES random trees, with a form between the first two so that not every output is a tree,
+   in format 2 or 3. */
+static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
+{
+    uint8_t *tab[CLM_T_N];
+    uint32_t n[CLM_T_N], cap[CLM_T_N];
+    uint32_t name[R_DEPTH], name_tree;
+
+    memset(tab, 0, sizeof tab);
+    memset(n, 0, sizeof n);
+    memset(cap, 0, sizeof cap);
+    for (int d = 0; d < R_DEPTH; d++) {
+        char nm[8];
+        clm_use u;
+
+        nm[0] = 'f';
+        nm[1] = (char)('0' + d / 10);
+        nm[2] = (char)('0' + d % 10);
+        nm[3] = '\0';
+        name[d] = n[CLM_T_STR];
+        v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], nm, 4);
+        memset(&u, 0, sizeof u);
+        u.set = SET; u.kind = 1; u.pos = (uint32_t)d; u.name = name[d];
+        v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], &u, (uint32_t)sizeof u);
+    }
+    name_tree = n[CLM_T_STR];
+    v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "t", 2);
+    {
+        clm_set_v2 s0 = { 34, 1, 0 };
+        uint32_t words[3] = { 1u << 0, 1u << 1, (uint32_t)-7 };
+        clm_step st;
+
+        v2_push(&tab[CLM_T_SET], &n[CLM_T_SET], &cap[CLM_T_SET], &s0, (uint32_t)sizeof s0);
+        v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], words, (uint32_t)sizeof words);
+        memset(&st, 0, sizeof st);
+        st.op = CLM_F_ADD;
+        st.o[0] = tb_const(5);
+        v2_push(&tab[CLM_T_STEP], &n[CLM_T_STEP], &cap[CLM_T_STEP], &st, (uint32_t)sizeof st);
+    }
+    for (int i = 0; i < R_TREES; i++) {
+        const rtree *t = &tr[i];
+        clm_out o;
+
+        memset(&o, 0, sizeof o);
+        o.name = name_tree; o.type = CLM_O_TREE_INT; o.set = SET; o.unit = CLM_U_INT;
+        o.a = n[CLM_T_NODE]; o.b = t->len[0]; o.c = (uint32_t)t->leaves;
+        for (int k = 0; k < t->n; k++) {
+            if (t->op[k] == CLM_N_LEAF) {
+                v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], t->arg[k]);
+            } else {
+                v2_internal(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], t->op[k],
+                            t->depth[k], t->arg[k], t->yes_bytes[k]);
+                if (format == CLARUS_CLM_FORMAT)
+                    v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], &t->yes_leaves[k], 4);
+            }
+        }
+        v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &o, (uint32_t)sizeof o);
+        if (i == 0) {
+            memset(&o, 0, sizeof o);
+            o.name = name_tree; o.type = CLM_O_FORM; o.set = CLM_NO_SET; o.a = 0; o.b = 1; o.c = 1;
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &o, (uint32_t)sizeof o);
+        }
+    }
+    return v2_finish(tab, n, format, size);
+}
+
+/* The counts of CLM_T_YES for the trees in the order given: answers how many. */
+static uint32_t r_runs(const rtree *tr, const int *order, uint32_t *out)
+{
+    uint32_t n = 0;
+
+    for (int i = 0; i < R_TREES; i++)
+        for (int k = 0; k < tr[order[i]].n; k++)
+            if (tr[order[i]].op[k] != CLM_N_LEAF)
+                out[n++] = tr[order[i]].yes_leaves[k];
+    return n;
+}
+
+/* The output of tree i of r_build. */
+static int r_out(int i)
+{
+    return i == 0 ? 0 : i + 1;
+}
+
+static void test_ranks(void)
+{
+    static rtree tr[R_TREES];
+    int32_t feat[CLARUS_CLM_POS_MAX];
+    int bad_rank = 0, bad_damage = 0, leaves_seen = 0;
+
+    for (int round = 0; round < 60; round++) {
+        size_t s2 = 0, s3 = 0;
+        uint8_t *b2, *b3;
+        clarus_clm m2, m3;
+        uint32_t ntest = 0;
+
+        for (int i = 0; i < R_TREES; i++)
+            r_grow(&tr[i], i == 1 && round % 4 == 0 ? 1 : 1 + (int)(rng() % R_NODES));
+        b2 = r_build(tr, CLARUS_CLM_FORMAT_V2, &s2);
+        b3 = r_build(tr, CLARUS_CLM_FORMAT, &s3);
+        CHECK_EQ(clarus_clm_open(&m2, b2, s2, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_open(&m3, b3, s3, NULL, NULL), CLARUS_E_OK);
+        if (m2.blob == NULL || m3.blob == NULL) {
+            free(b2);
+            free(b3);
+            continue;
+        }
+        /* Every leaf of every tree: its value, and its number by CLM_T_YES (format 3), by
+           counting (format 2), and as made, all agree. */
+        for (int i = 0; i < R_TREES; i++) {
+            const rtree *t = &tr[i];
+
+            ntest += (uint32_t)(t->leaves - 1);
+            for (int k = 0; k < t->n; k++) {
+                int32_t v2 = 0, v3 = 0, v0 = 0;
+                uint32_t e2 = 0, e3 = 0;
+
+                if (t->op[k] != CLM_N_LEAF)
+                    continue;
+                leaves_seen++;
+                r_path(t, k, feat);
+                if (clarus_clm_int(&m2, r_out(i), feat, &v2, &e2) != CLARUS_E_OK ||
+                    clarus_clm_int(&m3, r_out(i), feat, &v3, &e3) != CLARUS_E_OK ||
+                    clarus_clm_int(&m3, r_out(i), feat, &v0, NULL) != CLARUS_E_OK ||
+                    v2 != t->arg[k] || v3 != t->arg[k] || v0 != t->arg[k] ||
+                    e2 != t->rank[k] || e3 != t->rank[k])
+                    bad_rank++;
+            }
+        }
+        /* Any feature vector at all: the two formats agree. */
+        for (int q = 0; q < 200; q++) {
+            int i = (int)(rng() % R_TREES);
+            int32_t v2 = 0, v3 = 0;
+            uint32_t e2 = 0, e3 = 1;
+
+            for (int d = 0; d < R_DEPTH; d++)
+                feat[d] = rng() % 4 == 0 ? (int32_t)(rng() % 64) - 8 : (int32_t)(rng() % 2001) - 1000;
+            if (clarus_clm_int(&m2, r_out(i), feat, &v2, &e2) != CLARUS_E_OK ||
+                clarus_clm_int(&m3, r_out(i), feat, &v3, &e3) != CLARUS_E_OK || v2 != v3 || e2 != e3)
+                bad_rank++;
+        }
+        /* A count changed by any amount, anywhere, is refused. */
+        CHECK_EQ(TB_HDR(b3)->tab[CLM_T_YES].n, ntest);
+        for (int q = 0; q < 8 && ntest > 0; q++) {
+            uint32_t at = rng() % ntest, was = TB_TAB(b3, CLM_T_YES, uint32_t)[at];
+            uint32_t now = q % 2 == 0 ? was + (rng() % 2 == 0 ? 1u : 0xFFFFFFFFu) : rng() % 64;
+
+            if (now == was)
+                now = was + 1u;
+            TB_TAB(b3, CLM_T_YES, uint32_t)[at] = now;
+            if (clarus_clm_open(&m3, b3, s3, NULL, NULL) != CLARUS_E_DATA)
+                bad_damage++;
+            TB_TAB(b3, CLM_T_YES, uint32_t)[at] = was;
+        }
+        /* Trees 0 and 2 swapped among the outputs: format 2 does not mind, format 3 does
+           unless the counts come out the same in the new order. */
+        {
+            static uint32_t was[R_TREES * R_NODES], now[R_TREES * R_NODES];
+            static const int kept[R_TREES] = { 0, 1, 2 }, swapped[R_TREES] = { 2, 1, 0 };
+            clm_out *o2 = TB_TAB(b2, CLM_T_OUT, clm_out), *o3 = TB_TAB(b3, CLM_T_OUT, clm_out), x;
+            uint32_t nwas = r_runs(tr, kept, was), nnow = r_runs(tr, swapped, now);
+            bool same = nwas == nnow && memcmp(was, now, nwas * sizeof *was) == 0;
+
+            x = o2[0]; o2[0] = o2[3]; o2[3] = x;
+            x = o3[0]; o3[0] = o3[3]; o3[3] = x;
+            CHECK_EQ(clarus_clm_open(&m2, b2, s2, NULL, NULL), CLARUS_E_OK);
+            if (!same && clarus_clm_open(&m3, b3, s3, NULL, NULL) != CLARUS_E_DATA)
+                bad_damage++;
+        }
+        free(b2);
+        free(b3);
+    }
+    CHECK_EQ(bad_rank, 0);
+    CHECK_EQ(bad_damage, 0);
+    CHECK(leaves_seen > 5000);
 }
 
 int main(void)
@@ -840,6 +1176,8 @@ int main(void)
 
     free(copy);
     free(base);
-    test_v2();
+    test_v2(CLARUS_CLM_FORMAT_V2);
+    test_v2(CLARUS_CLM_FORMAT);
+    test_ranks();
     return clarus_test_end();
 }

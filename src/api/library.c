@@ -21,8 +21,9 @@
 
 /* ---- version, status, memory ------------------------------------------------------------------ */
 
-#define STR2(x) #x
-#define STR(x) STR2(x)
+/* Not STR: the kernel's MIPS headers (asm/mipsregs.h) have one of their own. */
+#define VERSION_TEXT2(x) #x
+#define VERSION_TEXT(x) VERSION_TEXT2(x)
 
 uint32_t clarus_version(void)
 {
@@ -31,7 +32,8 @@ uint32_t clarus_version(void)
 
 const char *clarus_version_string(void)
 {
-    return STR(CLARUS_VERSION_MAJOR) "." STR(CLARUS_VERSION_MINOR) "." STR(CLARUS_VERSION_PATCH);
+    return VERSION_TEXT(CLARUS_VERSION_MAJOR) "." VERSION_TEXT(CLARUS_VERSION_MINOR) "."
+           VERSION_TEXT(CLARUS_VERSION_PATCH);
 }
 
 const char *clarus_status_string(clarus_status status)
@@ -117,7 +119,7 @@ static atomic_int   g_built;                /* g_lang is filled                 
 static const api_lang *g_list[MAX_LANGS];   /* the speakable ones, once every one has been opened   */
 static size_t       g_nlist;
 static atomic_int   g_listed;
-static clarus_mutex g_lock = CLARUS_MUTEX_INIT;
+static clarus_mutex g_lock = CLARUS_MUTEX_INIT(g_lock);
 
 /* What is known of a language without opening its pack: its tags and names. */
 static void name(api_lang *l, const clarus_lang *lang)

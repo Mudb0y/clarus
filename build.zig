@@ -160,6 +160,10 @@ pub fn build(b: *Build) void {
     host.install(b, b.getInstallStep());
     host.install(b, b.step("host", "The host tools alone: the data compiler and the table generators"));
     const generated = generate(b, host, langs);
+    addKernelSource(b, b.step(
+        "kernel-src",
+        "The engine's sources for a Linux kernel build (Kbuild), generated ones included, in kernel-src/",
+    ), langs, generated);
 
     // Linking two archives does not combine their members. Compile the public
     // API and engine in one module so a consumer only needs the installed file.
@@ -794,6 +798,8 @@ const Generated = struct {
     /// The C files: the tables the generators print, the language registry, and the languages'
     /// packs bundled as C (or the empty pack of a language with no data files yet).
     sources: []const LazyPath,
+    /// The file name of each of `sources`, for the kernel source tree (kernel-src/generated/).
+    names: []const []const u8,
     /// Each language's pack, for the packages' notices; none for a language with no data.
     packs: []const LazyPath,
 };
@@ -811,17 +817,19 @@ fn generate(b: *Build, host: Host, langs: []const []const u8) Generated {
     };
     const arena = b.graph.arena;
     var files: std.ArrayList(LazyPath) = .empty;
+    var names: std.ArrayList([]const u8) = .empty;
     var packs: std.ArrayList(LazyPath) = .empty;
 
     for (host.generators) |generator| {
         const run = b.addRunArtifact(generator);
-        files.append(arena, run.captureStdOut(.{
-            .basename = b.fmt("{s}.c", .{generator.name}),
-        })) catch @panic("OOM");
+        const name = b.fmt("{s}.c", .{generator.name});
+        files.append(arena, run.captureStdOut(.{ .basename = name })) catch @panic("OOM");
+        names.append(arena, name) catch @panic("OOM");
     }
 
     const written = b.addWriteFiles();
     files.append(arena, written.add("lang_registry.c", registry(b, langs))) catch @panic("OOM");
+    names.append(arena, "lang_registry.c") catch @panic("OOM");
 
     // Each language's data files are compiled to a pack, from the top of the tree and with paths
     // under it, since a pack records the paths of its sources; then every pack is bundled into
@@ -846,6 +854,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8) Generated {
         if (data.len == 0) {
             const name = b.fmt("pack_{s}.c", .{lang});
             files.append(arena, written.add(name, emptyPack(b, lang))) catch @panic("OOM");
+            names.append(arena, name) catch @panic("OOM");
             continue;
         }
         const pack = b.addRunArtifact(host.datac);
@@ -860,8 +869,144 @@ fn generate(b: *Build, host: Host, langs: []const []const u8) Generated {
         bundle.addPrefixedFileArg(b.fmt("{s}=", .{lang}), pack_file);
         packs.append(arena, pack_file) catch @panic("OOM");
     }
-    if (packs.items.len != 0) files.append(arena, bundle_c) catch @panic("OOM");
-    return .{ .sources = files.items, .packs = packs.items };
+    if (packs.items.len != 0) {
+        files.append(arena, bundle_c) catch @panic("OOM");
+        names.append(arena, "packs_bundle.c") catch @panic("OOM");
+    }
+    return .{ .sources = files.items, .names = names.items, .packs = packs.items };
+}
+
+/// The engine as a tree of sources for the Linux kernel's build system (port/linux-kernel/README):
+/// the core's and the library API's sources and headers, the languages', the generated sources
+/// (tables, registry, packs), port/linux-kernel, and Kbuild.clarus, which names the objects and
+/// the flags. A module's Kbuild includes Kbuild.clarus; the tree's own Kbuild and Makefile build
+/// port/linux-kernel/selftest as a module from it. Nothing in it needs Zig or a host tool.
+fn addKernelSource(b: *Build, step: *Build.Step, langs: []const []const u8, generated: Generated) void {
+    const arena = b.graph.arena;
+    var objects: std.ArrayList(u8) = .empty;
+    var lang_flags: std.ArrayList(u8) = .empty;
+
+    const Put = struct {
+        fn file(bb: *Build, st: *Build.Step, src: LazyPath, dest: []const u8) void {
+            st.dependOn(&bb.addInstallFile(src, bb.fmt("kernel-src/{s}", .{dest})).step);
+        }
+        fn object(list: *std.ArrayList(u8), al: std.mem.Allocator, source: []const u8) void {
+            list.print(al, " \\\n    $(CLARUS_PREFIX){s}.o", .{source[0 .. source.len - 2]}) catch @panic("OOM");
+        }
+    };
+
+    var dirs: std.ArrayList([]const u8) = .empty;
+    dirs.appendSlice(arena, core_dirs) catch @panic("OOM");
+    dirs.append(arena, "src/api") catch @panic("OOM");
+    for (dirs.items) |dir| {
+        for (cFiles(b, dir)) |source| {
+            // port/linux-kernel/dict_file_kernel.c is the kernel's dictionary files.
+            if (isPlatformFile(source) or std.mem.eql(u8, source, "src/text/dict_file.c")) continue;
+            Put.file(b, step, b.path(source), source);
+            Put.object(&objects, arena, source);
+        }
+        for (filesEndingWith(b, dir, ".h")) |header| Put.file(b, step, b.path(header), header);
+    }
+    for (filesEndingWith(b, "include", ".h")) |header| Put.file(b, step, b.path(header), header);
+    // port/linux-kernel whole: the C library's headers, the port's sources (engine objects), the
+    // self-test, the Speakup synthesizer, their tools and their packaging.
+    step.dependOn(&b.addInstallDirectory(.{
+        .source_dir = b.path("port/linux-kernel"),
+        .install_dir = .{ .custom = "kernel-src" },
+        .install_subdir = "port/linux-kernel",
+    }).step);
+    for (cFiles(b, "port/linux-kernel")) |source| Put.object(&objects, arena, source);
+
+    // A language's sources find the headers of the directories it shares by bare name, as in
+    // coreModule, so each is compiled with those directories on its include path.
+    var lang_dirs: std.StringArrayHashMapUnmanaged([]const []const u8) = .empty;
+    for (langs) |lang| {
+        lang_dirs.put(arena, lang, sharedDirs(b, lang)) catch @panic("OOM");
+        for (sharedDirs(b, lang)) |dir| {
+            if (lang_dirs.contains(dir)) continue;
+            lang_dirs.put(arena, dir, &.{}) catch @panic("OOM");
+        }
+    }
+    for (lang_dirs.keys(), lang_dirs.values()) |dir, shared| {
+        const src = treePath(b, &.{ "lang", dir, "src" });
+        for (filesEndingWith(b, src, ".h")) |header| Put.file(b, step, b.path(header), header);
+        for (cFiles(b, src)) |source| {
+            Put.file(b, step, b.path(source), source);
+            Put.object(&objects, arena, source);
+            lang_flags.print(arena, "CFLAGS_$(CLARUS_PREFIX){s}.o += -I$(CLARUS_DIR)/{s}", .{
+                source[0 .. source.len - 2], src,
+            }) catch @panic("OOM");
+            for (shared) |other| lang_flags.print(arena, " -I$(CLARUS_DIR)/lang/{s}/src", .{other}) catch @panic("OOM");
+            lang_flags.append(arena, '\n') catch @panic("OOM");
+        }
+    }
+    // Polish voice 1's model (lang/plpl/model), as coreModule builds it, with CLARUS_POLISH for the
+    // engine that calls it. Like every model it is fixed point, so the kernel compiles it as it is.
+    var polish = false;
+    for (langs) |lang| {
+        if (!std.mem.eql(u8, lang, "plpl")) continue;
+        polish = true;
+        for (filesEndingWith(b, "lang/plpl/model", ".h")) |header| Put.file(b, step, b.path(header), header);
+        for (cFiles(b, "lang/plpl/model")) |source| {
+            Put.file(b, step, b.path(source), source);
+            Put.object(&objects, arena, source);
+        }
+    }
+    for (generated.sources, generated.names) |file, name| {
+        const dest = b.fmt("generated/{s}", .{name});
+        Put.file(b, step, file, dest);
+        Put.object(&objects, arena, dest);
+    }
+
+    const written = b.addWriteFiles();
+    const fragment = b.fmt(
+        \\# Kbuild.clarus -- generated by build.zig (zig build kernel-src); do not edit.
+        \\#
+        \\# The Clarus engine as objects of a Linux kernel module (port/linux-kernel/README). A module's
+        \\# Kbuild sets CLARUS_DIR to this directory and CLARUS_PREFIX to this directory's path from the
+        \\# module's own (empty when they are one), includes this file, lists $(CLARUS_OBJS) among the
+        \\# module's objects and adds $(CLARUS_CFLAGS) to ccflags-y.
+        \\
+        \\CLARUS_OBJS :={s}
+        \\
+        \\# -nostdinc is Kbuild's: port/linux-kernel/include supplies the C headers. A frame of 1024 bytes
+        \\# or more is refused (src/base/scratch.h). Clarus is C11 (gnu11: kernels before 5.18
+        \\# compile gnu89), which mixes declarations and code.
+        \\# KASAN's stack instrumentation puts red zones round every frame, and its kernels have twice the
+        \\# stack: there the limit is the kernel's own, 2048.
+        \\CLARUS_FRAME_LIMIT := $(if $(CONFIG_KASAN_STACK),2048,1024)
+        \\CLARUS_CFLAGS := -I$(CLARUS_DIR)/port/linux-kernel/include -I$(CLARUS_DIR)/port/linux-kernel \
+        \\    -I$(CLARUS_DIR)/src -I$(CLARUS_DIR)/include -std=gnu11 \
+        \\    -Wframe-larger-than=$(CLARUS_FRAME_LIMIT) -Wno-declaration-after-statement{s}
+        \\
+        \\{s}
+    , .{ objects.items, if (polish) " -DCLARUS_POLISH" else "", lang_flags.items });
+    Put.file(b, step, written.add("Kbuild.clarus", fragment), "Kbuild.clarus");
+    Put.file(b, step, written.add("Kbuild",
+        \\# Kbuild -- generated by build.zig (zig build kernel-src); do not edit. Builds the Speakup
+        \\# synthesizer speakup_clarus.ko (port/linux-kernel/speakup) and the self-test
+        \\# clarus_selftest.ko (port/linux-kernel/selftest; CLARUS_SELFTEST=n leaves it out).
+        \\CLARUS_DIR := $(src)
+        \\CLARUS_PREFIX :=
+        \\include $(src)/Kbuild.clarus
+        \\ccflags-y += $(CLARUS_CFLAGS)
+        \\ifneq ($(CLARUS_SELFTEST),n)
+        \\obj-m += clarus_selftest.o
+        \\clarus_selftest-y := port/linux-kernel/selftest/clarus_selftest.o $(CLARUS_OBJS)
+        \\endif
+        \\include $(src)/port/linux-kernel/speakup/Kbuild.speakup
+        \\
+    ), "Kbuild");
+    Put.file(b, step, written.add("Makefile", "# Makefile -- generated by build.zig (zig build kernel-src); do not edit.\n" ++
+        "# make [KDIR=...]: speakup_clarus.ko and clarus_selftest.ko against the running kernel, or\n" ++
+        "# KDIR's, Speakup's headers fetched first if that kernel's tree has none\n" ++
+        "# (port/linux-kernel/README). make dkms VERSION=...: the DKMS package in dkms/.\n" ++
+        "KDIR ?= /lib/modules/$(shell uname -r)/build\n\n" ++
+        "all: speakup-headers\n\t$(MAKE) -C $(KDIR) M=$(CURDIR) modules\n\n" ++
+        "speakup-headers:\n\t-sh port/linux-kernel/tools/fetch-speakup-headers.sh $(KDIR)\n\n" ++
+        "dkms:\n\tsh port/linux-kernel/tools/make-dkms.sh $(VERSION) dkms/speakup-clarus-$(VERSION)\n\n" ++
+        "clean:\n\t$(MAKE) -C $(KDIR) M=$(CURDIR) clean\n\n" ++
+        ".PHONY: all speakup-headers dkms clean\n"), "Makefile");
 }
 
 /// The structure checks of tools/dev (check-*.zig): programs of the host, run as tests and put in
@@ -1010,11 +1155,14 @@ fn addNvdaLayout(b: *Build, run: *Build.Step.Run, target: Build.ResolvedTarget, 
     }), probe.getEmittedBin());
 }
 
-/// The tests that build a tree of their own with zig, and the seconds each may take (the
-/// runner's limit for the others is CLARUS_TEST_TIMEOUT, 120 unless set).
+/// The tests that build a tree of their own with zig, or sweep a language's whole text analysis
+/// over thousands of generated texts, and the seconds each may take (the runner's limit for the
+/// others is CLARUS_TEST_TIMEOUT, 120 unless set). t_pt_robust takes about a minute in a debug
+/// build on an idle machine.
 const slow_tests: []const struct { source: []const u8, seconds: u32 } = &.{
     .{ .source = "tests/vectors/base/t_build.zig", .seconds = 900 },
     .{ .source = "tests/vectors/pack/t_backend.zig", .seconds = 600 },
+    .{ .source = "tests/unit/t_pt_robust.c", .seconds = 300 },
 };
 
 /// Gives the runner a test, named by its source.

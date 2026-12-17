@@ -22,8 +22,15 @@ void clarus_mutex_destroy(clarus_mutex *m) { (void)m; }
 void clarus_mutex_lock(clarus_mutex *m)
 {
     while (atomic_flag_test_and_set_explicit(&m->held, memory_order_acquire)) {
+        /* the processor's own spin-wait hint, where it has one; a plain retry otherwise */
 #if defined(__x86_64__) || defined(__i386__)
         __builtin_ia32_pause();
+#elif defined(__aarch64__) || defined(__arm__)
+        __asm__ __volatile__("yield");
+#elif defined(__riscv)
+        __asm__ __volatile__(".insn i 0x0F, 0, x0, x0, 0x010"); /* pause (Zihintpause), a no-op without it */
+#elif defined(__loongarch__)
+        __asm__ __volatile__("dbar 0x700");
 #endif
     }
 }

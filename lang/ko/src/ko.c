@@ -786,6 +786,11 @@ static int ko_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_
                 if (ctx.pending_nbrk == 0)
                     ctx.pending_brk0 = (uint16_t)bi;
                 ctx.pending_nbrk++;
+                /* the pause's item is among the items of the word after it, or of the tail, as
+                   every other item is (utt.h): a pause names an item of its word's run */
+                if (ctx.pending_nctl == 0)
+                    ctx.pending_ctl0 = (uint32_t)ci;
+                ctx.pending_nctl++;
                 cons_items = i + 1;
                 cons_bytes = 0;
                 continue;

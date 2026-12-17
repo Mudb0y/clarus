@@ -7,6 +7,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "fi.h"
 #include "lang/langdata.h"
 #include "text/dict.h"
@@ -462,10 +463,16 @@ static int syl_start(const char *l, int from, int pos)
     return split;
 }
 
-static uint64_t compound_bounds(const uint8_t *letters, size_t n)
-{
+/* compound_bounds's large temporaries, on the scratch stack (base/scratch.h) */
+struct bounds_tmp {
     char l[2 * W_MAX + 2];
-    int m = 0, start = 0, from = 0, np, nu[W_MAX];
+    int  nu[W_MAX];
+};
+
+static uint64_t compound_bounds_with(const uint8_t *letters, size_t n, struct bounds_tmp *t)
+{
+    char *l = t->l;
+    int m = 0, start = 0, from = 0, np, *nu = t->nu;
     uint64_t mask = 0;
 
     if (n < 6 || n > 60)
@@ -502,8 +509,8 @@ static uint64_t compound_bounds(const uint8_t *letters, size_t n)
         for (int k = k0; k < np && nu[k] <= j; k++) {
             int c = syl_start(l, last_a + 1, nu[k]), left = 0;
 
-            for (int t = 0; t < np; t++)
-                left += nu[t] < c && nu[t] >= start;
+            for (int q = 0; q < np; q++)
+                left += nu[q] < c && nu[q] >= start;
             if (left >= 2) {
                 cut = c;
                 break;
@@ -512,8 +519,8 @@ static uint64_t compound_bounds(const uint8_t *letters, size_t n)
         if (cut < 0 && j == last_a + 1) {       /* the change is inside a diphthong */
             int left = 0;
 
-            for (int t = 0; t < np; t++)
-                left += nu[t] < j && nu[t] >= start;
+            for (int q = 0; q < np; q++)
+                left += nu[q] < j && nu[q] >= start;
             if (left >= 2)
                 cut = j;
         }
@@ -526,26 +533,43 @@ static uint64_t compound_bounds(const uint8_t *letters, size_t n)
     return mask;
 }
 
+/* Without scratch memory for its letters there is no division: 0, as for a word of one harmony. */
+static uint64_t compound_bounds(const uint8_t *letters, size_t n)
+{
+    size_t mark = clarus_scratch_mark();
+    struct bounds_tmp *t = CLARUS_SCRATCH_NEW(struct bounds_tmp, 1);
+    uint64_t mask = t != NULL ? compound_bounds_with(letters, n, t) : 0;
+
+    clarus_scratch_release(mark);
+    return mask;
+}
+
+/* The word is on the scratch stack (base/scratch.h); without room for it the count is 0, as for a word that
+   cannot be read. */
 int fi_nsyl(const uint8_t *letters, size_t n, uint64_t bounds)
 {
-    word w;
+    size_t mark = clarus_scratch_mark();
+    word *w = CLARUS_SCRATCH_NEW(word, 1);
     int k = 0;
 
-    if (read_word(letters, n, bounds, &w) != 0)
-        return 0;
-    for (int i = 0; i < w.n; i++)
-        k += w.p[i].kind == K_VOWEL;
+    if (w != NULL && read_word(letters, n, bounds, w) == 0)
+        for (int i = 0; i < w->n; i++)
+            k += w->p[i].kind == K_VOWEL;
+    clarus_scratch_release(mark);
     return k;
 }
 
+/* The word is on the scratch stack (base/scratch.h). */
 int fi_word_group(const uint8_t *letters, size_t n, uint64_t bounds, clarus_buf *out)
 {
-    word w;
-    int rc = read_word(letters, n, bounds, &w);
+    size_t mark = clarus_scratch_mark();
+    word *w = CLARUS_SCRATCH_NEW(word, 1);
+    int rc = w != NULL ? read_word(letters, n, bounds, w) : CLARUS_E_NOMEM;
 
-    if (rc != 0)
-        return rc;
-    return print(&w, out);
+    if (rc == 0)
+        rc = print(w, out);
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- the hook ------------------------------------------------------------------------------------ */
@@ -567,23 +591,30 @@ static int set_from_group(clarus_front *fe, clarus_stretch *u, uint32_t word_i, 
 /* A pronunciation annotation that left boundaries or stress unwritten: what it wrote is kept, the
    syllables are made where it made none, a word with no digit written has its first syllable
    primary and the others unstressed. */
-static int complete_given(const clarus_langdata *L, const clarus_pron *g, clarus_buf *out)
-{
-    word w;
+/* complete_given's large temporaries, on the scratch stack (base/scratch.h) */
+struct given_tmp {
+    word    w;
+    uint8_t keep[W_MAX];
+};
 
-    memset(&w, 0, sizeof w);
+static int complete_given_with(const clarus_langdata *L, const clarus_pron *g, clarus_buf *out,
+                               struct given_tmp *t)
+{
+    word *w = &t->w;
+
+    memset(w, 0, sizeof *w);
     for (uint16_t s = 0; s < g->nsyl; s++)
         for (uint16_t j = 0; j < g->syl[s].nphone; j++) {
             uint16_t id = g->phone[g->syl[s].phone0 + j];
             const char *sym;
             snd *x;
 
-            if (id >= L->inv.nphoneme || w.n >= W_MAX)
+            if (id >= L->inv.nphoneme || w->n >= W_MAX)
                 return CLARUS_E_INTERNAL;
             sym = L->inv.phoneme[id].sym;
-            add(&w, sym, strcmp(sym, "I") == 0 || strcmp(sym, "U") == 0 || strcmp(sym, "Y") == 0 ? K_CLOSER :
-                         (L->inv.phoneme[id].flags & CLARUS_PHF_NUCLEUS) ? K_VOWEL : K_CONS);
-            x = &w.p[w.n - 1];
+            add(w, sym, strcmp(sym, "I") == 0 || strcmp(sym, "U") == 0 || strcmp(sym, "Y") == 0 ? K_CLOSER :
+                        (L->inv.phoneme[id].flags & CLARUS_PHF_NUCLEUS) ? K_VOWEL : K_CONS);
+            x = &w->p[w->n - 1];
             x->syl = (uint8_t)(g->bounded && j == 0);
             if (x->kind == K_VOWEL) {
                 uint8_t mk = g->mark != NULL ? g->mark[g->syl[s].phone0 + j] : CLARUS_PRON_UNMARKED;
@@ -591,27 +622,37 @@ static int complete_given(const clarus_langdata *L, const clarus_pron *g, clarus
                 x->stress = mk == CLARUS_PRON_UNMARKED ? 0 : mk;
             }
         }
-    if (w.n == 0)
+    if (w->n == 0)
         return CLARUS_E_INTERNAL;
     if (!g->bounded) {
-        uint8_t keep[W_MAX];
+        uint8_t *keep = t->keep;
 
-        for (int i = 0; i < w.n; i++)
-            keep[i] = w.p[i].stress;
-        syllabify(&w);
-        for (int i = 0; i < w.n; i++)
-            w.p[i].stress = w.p[i].kind == K_VOWEL ? keep[i] : 0;
+        for (int i = 0; i < w->n; i++)
+            keep[i] = w->p[i].stress;
+        syllabify(w);
+        for (int i = 0; i < w->n; i++)
+            w->p[i].stress = w->p[i].kind == K_VOWEL ? keep[i] : 0;
     } else {
-        w.p[0].syl = 1;
+        w->p[0].syl = 1;
     }
     if (!g->marked) {
-        for (int i = 0; i < w.n; i++)
-            if (w.p[i].kind == K_VOWEL) {
-                w.p[i].stress = 1;
+        for (int i = 0; i < w->n; i++)
+            if (w->p[i].kind == K_VOWEL) {
+                w->p[i].stress = 1;
                 break;
             }
     }
-    return print(&w, out);
+    return print(w, out);
+}
+
+static int complete_given(const clarus_langdata *L, const clarus_pron *g, clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    struct given_tmp *t = CLARUS_SCRATCH_NEW(struct given_tmp, 1);
+    int rc = t != NULL ? complete_given_with(L, g, out, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 int fi_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word_i, const uint8_t *letters, size_t n,

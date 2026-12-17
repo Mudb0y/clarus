@@ -180,9 +180,9 @@ static int32_t value_at(const clarus_tpoint *p, size_t n, size_t i, clarus_ms t)
     const clarus_tpoint *a = &p[i - 1], *b = &p[i];
     int64_t num = ((int64_t)t - a->t) * ((int64_t)b->v - a->v);
     int64_t den = (int64_t)b->t - a->t;
-    int64_t quot = num / den;
+    int64_t quot = clarus_sdiv64(num, den);
 #if CLARUS_SEAM_PLANT == 1
-    if (num < 0 && num % den != 0)
+    if (num < 0 && quot * den != num)
         quot--;
 #endif
     return (int32_t)(a->v + quot);

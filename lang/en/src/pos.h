@@ -80,13 +80,13 @@ static inline bool en_pos_is_noun(uint8_t tag)
 
 /* Tag `nw` words in `words[0..nw)` into `tags[0..nw)` using `d` (`table/func` and optional
    `table/verbs`; `d` may be NULL for pure orthographic/closed-class fallback).
-   Bounded O(nw * EN_POS_N^2), pure integer arithmetic, < 8 KiB stack frame, zero heap leaks.
-   Returns 0 or CLARUS_E_ARG. */
+   Bounded O(nw * EN_POS_N^2), pure integer arithmetic; its tables are on the scratch stack.
+   Returns 0, CLARUS_E_ARG or CLARUS_E_NOMEM. */
 int en_pos_tag_words(const clarus_langdata *d, const en_pos_word *words, uint32_t nw,
                      uint8_t *tags);
 
 /* Tag phrase `phrase_idx` of stretch `u`, writing `u->phrase[phrase_idx].nword` tags (clamped
-   to `cap`) into `tags`. Returns 0 or CLARUS_E_ARG. */
+   to `cap`) into `tags`. Returns 0, CLARUS_E_ARG or CLARUS_E_NOMEM. */
 int en_pos_tag_phrase(const clarus_front *fe, const clarus_stretch *u, uint32_t phrase_idx,
                       uint8_t *tags, uint32_t cap);
 

@@ -140,7 +140,7 @@ static void race(void)
     exit(0);        /* not _exit: the sanitiser says what it saw, by its status, as the program ends */
 }
 
-static clarus_mutex guard = CLARUS_MUTEX_INIT;
+static clarus_mutex guard = CLARUS_MUTEX_INIT(guard);
 static long guarded;
 
 static void count_guarded(void *arg)

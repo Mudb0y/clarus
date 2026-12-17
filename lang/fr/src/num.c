@@ -518,310 +518,344 @@ int fl_digits(clarus_front *fe, const clarus_tok *tok, const uint8_t *c, uint32_
     const clarus_langdata *d = clarus_front_data(fe);
     const clarus_text_state *ts = clarus_front_state(fe);
     bool dict = ts != NULL && ts->abbreviations != 0;
-    nbuf o;
-    size_t i = 0;
-    uint8_t sym[8];
-    size_t nsym = 0;
-    clarus_tok nt;
-    int rc;
 
-    *handled = true;
-    *consumed = 0;
-    memset(&o, 0, sizeof o);
+    (void)tok;                          /* the token's marks; its parts are read from c and n */
+    /* Each part of the token after the first is read by going round again: a token of many parts
+       (a hash, 1-2-3-4...) costs no stack. */
+    for (;;) {
+        nbuf o;
+        size_t i = 0;
+        uint8_t sym[8];
+        size_t nsym = 0;
+        clarus_tok nt;
+        int rc;
 
-    /* a sign, or a currency sign, before a number */
-    if (n >= 2 && (c[0] == '-' || c[0] == '+') && is_digit(d, c[1])) {
-        if ((rc = say_now(fe, &o, c[0] == '-' ? "moins" : "plus")) != 0)
-            return rc;
-        return fl_digits(fe, tok, c + 1, n - 1, can_join, consumed, handled);
-    }
-    if (n >= 2 && currency_code(c[0]) != NULL && is_digit(d, c[1])) {
-        char name[64];
+        *handled = true;
+        *consumed = 0;
+        memset(&o, 0, sizeof o);
 
-        if (currency_name(d, currency_code(c[0]), n == 2 && c[1] == '1', name, sizeof name) && (rc = say_now(fe, &o, name)) != 0)
-            return rc;
-        return fl_digits(fe, tok, c + 1, n - 1, can_join, consumed, handled);
-    }
-    while (i < n && is_digit(d, c[i]))
-        i++;
-    if (i == 0) {
-        /* letters before the digits (A4, B12, H2O, mp3): the letters one by one, then the rest */
-        size_t e = 0;
-
-        while (e < n && is_letter(d, c[e]))
-            e++;
-        if (e == 0 || e >= n || !is_digit(d, c[e])) {
-            *handled = false;
-            return 0;
-        }
-        if ((rc = fl_spell(fe, c, e)) != 0)
-            return rc;
-        return fl_digits(fe, tok, c + e, n - e, false, consumed, handled);
-    }
-    /* a date: day, month and year with slashes or dots */
-    if (i < n && i <= 2 && (c[i] == '/' || c[i] == '.')) {
-        size_t j = i + 1, k = j;
-        uint8_t sep = c[i];
-
-        while (k < n && is_digit(d, c[k]))
-            k++;
-        if (k > j && k - j <= 2 && k < n && c[k] == sep) {
-            size_t m2 = k + 1, e = m2;
-
-            while (e < n && is_digit(d, c[e]))
-                e++;
-            if (e == n && e - m2 >= 2 && e - m2 <= 4) {
-                unsigned day = value_of(c, i), mon = value_of(c + j, k - j), year = value_of(c + m2, e - m2);
-
-                if (day >= 1 && day <= 31 && mon >= 1 && mon <= 12) {
-                    char ys[16], ds[8];
-
-                    if (e - m2 == 2)
-                        year += year < 30 ? 2000u : 1900u;
-                    snprintf(ys, sizeof ys, "%u", year);
-                    snprintf(ds, sizeof ds, "%u", day);
-                    if (day == 1)
-                        say_text(&o, "premier");
-                    else
-                        whole(d, &o, (const uint8_t *)ds, strlen(ds), false);
-                    month_name(d, mon, &o);
-                    o.hy = false;
-                    put_sep(&o, false);
-                    whole(d, &o, (const uint8_t *)ys, strlen(ys), false);
-                    return flush(fe, &o);
-                }
+        /* a sign, or a currency sign, before a number */
+        if (n >= 2 && (c[0] == '-' || c[0] == '+') && is_digit(d, c[1])) {
+            if ((rc = say_now(fe, &o, c[0] == '-' ? "moins" : "plus")) != 0)
+                return rc;
+            {
+                c += 1;
+                n -= 1;
+                continue;
             }
         }
-    }
-    /* digits, a decimal mark and more digits */
-    if (i + 1 < n && (c[i] == ',' || c[i] == '.') && is_digit(d, c[i + 1])) {
-        size_t f = i + 1;
-
-        while (f < n && is_digit(d, c[f]))
-            f++;
-        if (f == n) {
-            if ((rc = fl_number(fe, c, i, c + i + 1, f - i - 1, true)) != 0)
-                return rc;
-            i = n;
-            goto number_read;
-        }
-    }
-    if (i < n) {
-        static const char *const endings[] = { "er", "re", "\xE8re", "e", "\xE8me", "es", "ers" };
-
-        /* an ordinal: er, re, ere, e, eme, es, ers after the digits */
-        for (size_t k = 0; k < sizeof endings / sizeof endings[0]; k++) {
-            size_t m = strlen(endings[k]);
-
-            if (n - i == m && memcmp(c + i, endings[k], m) == 0)
-                return emit_ordinal(fe, d, c, i, c + i, m);
-        }
-        /* a time: H h MM, H : MM */
-        if (i <= 2 && (c[i] == 'h' || c[i] == 'H' || c[i] == ':')) {
-            size_t j = i + 1, k = j;
-            unsigned h = value_of(c, i);
-
-            while (k < n && is_digit(d, c[k]))
-                k++;
-            if (k == n && k - j <= 2 && (c[i] != ':' || k - j == 2) && h < 25) {
-                unsigned mi = k > j ? value_of(c + j, k - j) : 0;
-                char hs[16];
-
-                snprintf(hs, sizeof hs, "%u", h);
-                whole(d, &o, (const uint8_t *)hs, strlen(hs), h == 1);
-                say_text(&o, h <= 1 ? "heure" : "heures");
-                if (mi != 0) {
-                    char ms[16];
-
-                    if (fl_dialect_of(d) == FL_CA && (mi == 15 || mi == 30)) {
-                        say_text(&o, mi == 15 ? "et quart" : "et demie");
-                    } else {
-                        snprintf(ms, sizeof ms, "%u", mi);
-                        put_sep(&o, false);
-                        whole(d, &o, (const uint8_t *)ms, strlen(ms), false);
-                    }
-                }
-                return flush(fe, &o);
-            }
-        }
-        /* digits and a sign or letters that go with them */
-        if (c[i] == '%' && i + 1 == n) {
-            if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
-                return rc;
-            return say_percent(fe, &o);
-        }
-        if (c[i] == 0xB0) {
-            if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0 || (rc = say_now(fe, &o, "degr\xE9")) != 0)
-                return rc;
-            return i + 1 < n ? fl_spell(fe, c + i + 1, n - i - 1) : 0;
-        }
-        if (currency_code(c[i]) != NULL && i + 1 == n) {
+        if (n >= 2 && currency_code(c[0]) != NULL && is_digit(d, c[1])) {
             char name[64];
 
-            if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
+            if (currency_name(d, currency_code(c[0]), n == 2 && c[1] == '1', name, sizeof name) && (rc = say_now(fe, &o, name)) != 0)
                 return rc;
-            if (currency_name(d, currency_code(c[i]), i == 1 && c[0] == '1', name, sizeof name))
-                return say_now(fe, &o, name);
-            return 0;
-        }
-        if ((c[i] == '-' || c[i] == 0x96) && i + 1 < n && is_digit(d, c[i + 1])) {
-            size_t e = i + 1;
-            bool range;
-
-            while (e < n && is_digit(d, c[e]))
-                e++;
-            range = i == 4 && e - i - 1 == 4;
-            if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
-                return rc;
-            if (range) {
-                rc = say_now(fe, &o, "\xE0");                    /* two years: a range                */
-            } else {
-                clarus_buf b = CLARUS_BUF_INIT;                         /* otherwise the mark's CLDR name    */
-
-                rc = fl_char_name(fe, c[i], 0, &b);
-                if (rc == 0 && b.len != 0)
-                    rc = clarus_buf_putc(&b, 0) != 0 ? CLARUS_E_NOMEM : say_now(fe, &o, (const char *)b.p);
-                clarus_buf_free(&b);
+            {
+                c += 1;
+                n -= 1;
+                continue;
             }
-            if (rc != 0)
-                return rc;
-            return fl_digits(fe, tok, c + i + 1, n - i - 1, false, consumed, handled);
         }
-        if (c[i] == '/' && i + 1 < n && is_digit(d, c[i + 1])) {
-            if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0 || (rc = fl_spell(fe, (const uint8_t *)"/", 1)) != 0)
-                return rc;
-            return fl_digits(fe, tok, c + i + 1, n - i - 1, false, consumed, handled);
-        }
-        /* the digits and then letters or other marks: each part by its own rule */
-        if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
-            return rc;
-        if (is_letter(d, c[i])) {
-            size_t e = i;
-            uint8_t low[48];
-            bool vowel = false;
+        while (i < n && is_digit(d, c[i]))
+            i++;
+        if (i == 0) {
+            /* letters before the digits (A4, B12, H2O, mp3): the letters one by one, then the rest */
+            size_t e = 0;
 
             while (e < n && is_letter(d, c[e]))
                 e++;
-            for (size_t q = i; q < e && q - i < sizeof low; q++) {
-                low[q - i] = lower_of(d, c[q]);
-                vowel = vowel || fl_vowel_letter(low[q - i]);
-            }
-            if (vowel && e - i >= 3 && e - i < sizeof low) {
-                if (clarus_front_emit_word(fe, low, e - i, 0) < 0)
-                    return CLARUS_E_NOMEM;
-            } else if ((rc = fl_spell(fe, c + i, e - i)) != 0) {
-                return rc;
-            }
-            return e < n ? fl_digits(fe, tok, c + e, n - e, false, consumed, handled) : 0;
-        }
-        return fl_spell(fe, c + i, n - i);
-    }
-    /* digits only */
-    if (can_join) {
-        /* a telephone number: two digits beginning with 0, then four more pairs */
-        if (two_digits(d, c, n) && c[0] == '0') {
-            uint8_t pairs[5][2];
-            bool phone = true;
-            clarus_tok pt, prev;
-
-            pairs[0][0] = c[0];
-            pairs[0][1] = c[1];
-            for (int q = 1; q <= 4 && phone; q++) {
-                phone = next_tok(fe, q, &pt) && two_digits(d, pt.s, pt.body) && (q == 4 || plain_tok(&pt)) &&
-                        (q == 1 || (next_tok(fe, q - 1, &prev) && plain_tok(&prev)));
-                if (phone) {
-                    pairs[q][0] = pt.s[0];
-                    pairs[q][1] = pt.s[1];
-                }
-            }
-            if (phone) {
-                for (int q = 0; q < 5; q++) {
-                    if (pairs[q][0] == '0') {
-                        say_text(&o, "z\xE9ro");
-                        whole(d, &o, pairs[q] + 1, 1, false);
-                    } else {
-                        whole(d, &o, pairs[q], 2, false);
-                    }
-                    if ((rc = flush(fe, &o)) != 0)
-                        return rc;
-                    if (q < 4 && (rc = clarus_front_emit_break(fe, CLARUS_BK_COMMA, CLARUS_MS_MODEL, ",")) < 0)
-                        return rc;
-                }
-                *consumed = 4;
+            if (e == 0 || e >= n || !is_digit(d, c[e])) {
+                *handled = false;
                 return 0;
             }
-        }
-        /* groups of three digits after an ASCII space are the thousands of one number */
-        if (n <= 3 && c[0] != '0') {
-            uint8_t acc[24];
-            size_t m = n;
-            unsigned g = 0;
-
-            memcpy(acc, c, n);
-            for (int q = 1; q <= 4; q++) {
-                clarus_tok prev;
-
-                if (!next_tok(fe, q, &nt) || nt.body != 3 || !is_digit(d, nt.s[0]) || !is_digit(d, nt.s[1]) || !is_digit(d, nt.s[2]) ||
-                    m + 3 > sizeof acc)
-                    break;
-                if (q > 1 && (!next_tok(fe, q - 1, &prev) || !plain_tok(&prev)))
-                    break;
-                memcpy(acc + m, nt.s, 3);
-                m += 3;
-                g = (unsigned)q;
-                if (!plain_tok(&nt))
-                    break;
-            }
-            if (g != 0) {
-                *consumed = g;
-                if ((rc = fl_number(fe, acc, m, NULL, 0, false)) != 0)
-                    return rc;
-                goto number_read2;
-            }
-        }
-    }
-    if ((rc = fl_number(fe, c, n, NULL, 0, false)) != 0)
-        return rc;
-number_read:
-number_read2:
-    /* a number, and perhaps a sign or a unit in the token after it */
-    if (can_join && *consumed == 0 && next_tok(fe, 1, &nt) && i == n) {
-        int kind = classify_next(d, &nt, sym, &nsym);
-        bool one = n == 1 && c[0] == '1';
-
-        if (kind == NX_PERCENT) {
-            *consumed = 1;
-            return say_percent(fe, &o);
-        }
-        if (kind == NX_DEGREE) {
-            *consumed = 1;
-            if ((rc = say_now(fe, &o, "degr\xE9")) != 0)
+            if ((rc = fl_spell(fe, c, e)) != 0)
                 return rc;
-            return nt.body > 1 ? fl_spell(fe, nt.s + 1, nt.body - 1) : 0;
+            {
+                c += e;
+                n -= (uint32_t)e;
+                can_join = false;
+                continue;
+            }
         }
-        if (kind == NX_CURRENCY) {
-            char name[96], code3[4] = { 0 };
-            const char *code = nsym == 1 ? currency_code(sym[0]) : NULL;
+        /* a date: day, month and year with slashes or dots */
+        if (i < n && i <= 2 && (c[i] == '/' || c[i] == '.')) {
+            size_t j = i + 1, k = j;
+            uint8_t sep = c[i];
 
-            if (code == NULL && nsym == 3) {
-                memcpy(code3, sym, 3);
-                code = code3;
-            }
-            if (code != NULL && currency_name(d, code, one, name, sizeof name)) {
-                *consumed = 1;
-                return say_now(fe, &o, name);
-            }
-        }
-        if (kind == NX_UNIT && dict) {
-            char name[96];
+            while (k < n && is_digit(d, c[k]))
+                k++;
+            if (k > j && k - j <= 2 && k < n && c[k] == sep) {
+                size_t m2 = k + 1, e = m2;
 
-            if (unit_name(d, sym, nsym, one, name, sizeof name)) {
-                *consumed = 1;
-                return say_now(fe, &o, name);
+                while (e < n && is_digit(d, c[e]))
+                    e++;
+                if (e == n && e - m2 >= 2 && e - m2 <= 4) {
+                    unsigned day = value_of(c, i), mon = value_of(c + j, k - j), year = value_of(c + m2, e - m2);
+
+                    if (day >= 1 && day <= 31 && mon >= 1 && mon <= 12) {
+                        char ys[16], ds[8];
+
+                        if (e - m2 == 2)
+                            year += year < 30 ? 2000u : 1900u;
+                        snprintf(ys, sizeof ys, "%u", year);
+                        snprintf(ds, sizeof ds, "%u", day);
+                        if (day == 1)
+                            say_text(&o, "premier");
+                        else
+                            whole(d, &o, (const uint8_t *)ds, strlen(ds), false);
+                        month_name(d, mon, &o);
+                        o.hy = false;
+                        put_sep(&o, false);
+                        whole(d, &o, (const uint8_t *)ys, strlen(ys), false);
+                        return flush(fe, &o);
+                    }
+                }
             }
         }
+        /* digits, a decimal mark and more digits */
+        if (i + 1 < n && (c[i] == ',' || c[i] == '.') && is_digit(d, c[i + 1])) {
+            size_t f = i + 1;
+
+            while (f < n && is_digit(d, c[f]))
+                f++;
+            if (f == n) {
+                if ((rc = fl_number(fe, c, i, c + i + 1, f - i - 1, true)) != 0)
+                    return rc;
+                i = n;
+                goto number_read;
+            }
+        }
+        if (i < n) {
+            static const char *const endings[] = { "er", "re", "\xE8re", "e", "\xE8me", "es", "ers" };
+
+            /* an ordinal: er, re, ere, e, eme, es, ers after the digits */
+            for (size_t k = 0; k < sizeof endings / sizeof endings[0]; k++) {
+                size_t m = strlen(endings[k]);
+
+                if (n - i == m && memcmp(c + i, endings[k], m) == 0)
+                    return emit_ordinal(fe, d, c, i, c + i, m);
+            }
+            /* a time: H h MM, H : MM */
+            if (i <= 2 && (c[i] == 'h' || c[i] == 'H' || c[i] == ':')) {
+                size_t j = i + 1, k = j;
+                unsigned h = value_of(c, i);
+
+                while (k < n && is_digit(d, c[k]))
+                    k++;
+                if (k == n && k - j <= 2 && (c[i] != ':' || k - j == 2) && h < 25) {
+                    unsigned mi = k > j ? value_of(c + j, k - j) : 0;
+                    char hs[16];
+
+                    snprintf(hs, sizeof hs, "%u", h);
+                    whole(d, &o, (const uint8_t *)hs, strlen(hs), h == 1);
+                    say_text(&o, h <= 1 ? "heure" : "heures");
+                    if (mi != 0) {
+                        char ms[16];
+
+                        if (fl_dialect_of(d) == FL_CA && (mi == 15 || mi == 30)) {
+                            say_text(&o, mi == 15 ? "et quart" : "et demie");
+                        } else {
+                            snprintf(ms, sizeof ms, "%u", mi);
+                            put_sep(&o, false);
+                            whole(d, &o, (const uint8_t *)ms, strlen(ms), false);
+                        }
+                    }
+                    return flush(fe, &o);
+                }
+            }
+            /* digits and a sign or letters that go with them */
+            if (c[i] == '%' && i + 1 == n) {
+                if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
+                    return rc;
+                return say_percent(fe, &o);
+            }
+            if (c[i] == 0xB0) {
+                if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0 || (rc = say_now(fe, &o, "degr\xE9")) != 0)
+                    return rc;
+                return i + 1 < n ? fl_spell(fe, c + i + 1, n - i - 1) : 0;
+            }
+            if (currency_code(c[i]) != NULL && i + 1 == n) {
+                char name[64];
+
+                if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
+                    return rc;
+                if (currency_name(d, currency_code(c[i]), i == 1 && c[0] == '1', name, sizeof name))
+                    return say_now(fe, &o, name);
+                return 0;
+            }
+            if ((c[i] == '-' || c[i] == 0x96) && i + 1 < n && is_digit(d, c[i + 1])) {
+                size_t e = i + 1;
+                bool range;
+
+                while (e < n && is_digit(d, c[e]))
+                    e++;
+                range = i == 4 && e - i - 1 == 4;
+                if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
+                    return rc;
+                if (range) {
+                    rc = say_now(fe, &o, "\xE0");                    /* two years: a range                */
+                } else {
+                    clarus_buf b = CLARUS_BUF_INIT;                         /* otherwise the mark's CLDR name    */
+
+                    rc = fl_char_name(fe, c[i], 0, &b);
+                    if (rc == 0 && b.len != 0)
+                        rc = clarus_buf_putc(&b, 0) != 0 ? CLARUS_E_NOMEM : say_now(fe, &o, (const char *)b.p);
+                    clarus_buf_free(&b);
+                }
+                if (rc != 0)
+                    return rc;
+                {
+                    c += i + 1;
+                    n -= (uint32_t)i + 1;
+                    can_join = false;
+                    continue;
+                }
+            }
+            if (c[i] == '/' && i + 1 < n && is_digit(d, c[i + 1])) {
+                if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0 || (rc = fl_spell(fe, (const uint8_t *)"/", 1)) != 0)
+                    return rc;
+                {
+                    c += i + 1;
+                    n -= (uint32_t)i + 1;
+                    can_join = false;
+                    continue;
+                }
+            }
+            /* the digits and then letters or other marks: each part by its own rule */
+            if ((rc = fl_number(fe, c, i, NULL, 0, false)) != 0)
+                return rc;
+            if (is_letter(d, c[i])) {
+                size_t e = i;
+                uint8_t low[48];
+                bool vowel = false;
+
+                while (e < n && is_letter(d, c[e]))
+                    e++;
+                for (size_t q = i; q < e && q - i < sizeof low; q++) {
+                    low[q - i] = lower_of(d, c[q]);
+                    vowel = vowel || fl_vowel_letter(low[q - i]);
+                }
+                if (vowel && e - i >= 3 && e - i < sizeof low) {
+                    if (clarus_front_emit_word(fe, low, e - i, 0) < 0)
+                        return CLARUS_E_NOMEM;
+                } else if ((rc = fl_spell(fe, c + i, e - i)) != 0) {
+                    return rc;
+                }
+                if (e >= n)
+                    return 0;
+                c += e;
+                n -= (uint32_t)e;
+                can_join = false;
+                continue;
+            }
+            return fl_spell(fe, c + i, n - i);
+        }
+        /* digits only */
+        if (can_join) {
+            /* a telephone number: two digits beginning with 0, then four more pairs */
+            if (two_digits(d, c, n) && c[0] == '0') {
+                uint8_t pairs[5][2];
+                bool phone = true;
+                clarus_tok pt, prev;
+
+                pairs[0][0] = c[0];
+                pairs[0][1] = c[1];
+                for (int q = 1; q <= 4 && phone; q++) {
+                    phone = next_tok(fe, q, &pt) && two_digits(d, pt.s, pt.body) && (q == 4 || plain_tok(&pt)) &&
+                            (q == 1 || (next_tok(fe, q - 1, &prev) && plain_tok(&prev)));
+                    if (phone) {
+                        pairs[q][0] = pt.s[0];
+                        pairs[q][1] = pt.s[1];
+                    }
+                }
+                if (phone) {
+                    for (int q = 0; q < 5; q++) {
+                        if (pairs[q][0] == '0') {
+                            say_text(&o, "z\xE9ro");
+                            whole(d, &o, pairs[q] + 1, 1, false);
+                        } else {
+                            whole(d, &o, pairs[q], 2, false);
+                        }
+                        if ((rc = flush(fe, &o)) != 0)
+                            return rc;
+                        if (q < 4 && (rc = clarus_front_emit_break(fe, CLARUS_BK_COMMA, CLARUS_MS_MODEL, ",")) < 0)
+                            return rc;
+                    }
+                    *consumed = 4;
+                    return 0;
+                }
+            }
+            /* groups of three digits after an ASCII space are the thousands of one number */
+            if (n <= 3 && c[0] != '0') {
+                uint8_t acc[24];
+                size_t m = n;
+                unsigned g = 0;
+
+                memcpy(acc, c, n);
+                for (int q = 1; q <= 4; q++) {
+                    clarus_tok prev;
+
+                    if (!next_tok(fe, q, &nt) || nt.body != 3 || !is_digit(d, nt.s[0]) || !is_digit(d, nt.s[1]) || !is_digit(d, nt.s[2]) ||
+                        m + 3 > sizeof acc)
+                        break;
+                    if (q > 1 && (!next_tok(fe, q - 1, &prev) || !plain_tok(&prev)))
+                        break;
+                    memcpy(acc + m, nt.s, 3);
+                    m += 3;
+                    g = (unsigned)q;
+                    if (!plain_tok(&nt))
+                        break;
+                }
+                if (g != 0) {
+                    *consumed = g;
+                    if ((rc = fl_number(fe, acc, m, NULL, 0, false)) != 0)
+                        return rc;
+                    goto number_read2;
+                }
+            }
+        }
+        if ((rc = fl_number(fe, c, n, NULL, 0, false)) != 0)
+            return rc;
+    number_read:
+    number_read2:
+        /* a number, and perhaps a sign or a unit in the token after it */
+        if (can_join && *consumed == 0 && next_tok(fe, 1, &nt) && i == n) {
+            int kind = classify_next(d, &nt, sym, &nsym);
+            bool one = n == 1 && c[0] == '1';
+
+            if (kind == NX_PERCENT) {
+                *consumed = 1;
+                return say_percent(fe, &o);
+            }
+            if (kind == NX_DEGREE) {
+                *consumed = 1;
+                if ((rc = say_now(fe, &o, "degr\xE9")) != 0)
+                    return rc;
+                return nt.body > 1 ? fl_spell(fe, nt.s + 1, nt.body - 1) : 0;
+            }
+            if (kind == NX_CURRENCY) {
+                char name[96], code3[4] = { 0 };
+                const char *code = nsym == 1 ? currency_code(sym[0]) : NULL;
+
+                if (code == NULL && nsym == 3) {
+                    memcpy(code3, sym, 3);
+                    code = code3;
+                }
+                if (code != NULL && currency_name(d, code, one, name, sizeof name)) {
+                    *consumed = 1;
+                    return say_now(fe, &o, name);
+                }
+            }
+            if (kind == NX_UNIT && dict) {
+                char name[96];
+
+                if (unit_name(d, sym, nsym, one, name, sizeof name)) {
+                    *consumed = 1;
+                    return say_now(fe, &o, name);
+                }
+            }
+        }
+        return 0;
     }
-    return 0;
 }
 
 /* ---- bracketed say-as readers (frfr) ------------------------------------------------------------ */

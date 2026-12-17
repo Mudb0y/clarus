@@ -1,0 +1,161 @@
+# The torture battery for speakup_clarus (and the self-test module): everything a kernel could do to
+# it, and what text could, again and again, with the module expected to survive all of it and the
+# kernel to report nothing (qemu-run.py fails the run on any oops, warning, KASAN, UBSAN, KFENCE or
+# lockdep report). Best on a kernel with KASAN, lockdep, kmemleak and fault injection
+# (port/linux-kernel/tests/README). The sound card is QEMU's intel-hda, at PCI 0000:00:04.0.
+load /speakup_clarus.ko
+sleep 3000
+mark alive
+write /sys/accessibility/speakup/synth_direct Speech is up.\n
+sleep 2000
+
+mark hostile-bytes
+repeat 30
+random /sys/accessibility/speakup/synth_direct 1500
+sleep 100
+end
+write /sys/accessibility/speakup/silent 2
+sleep 500
+
+mark hostile-commands
+write /sys/accessibility/speakup/synth_direct \x01999999999999s\x01-99999999p\x01+r\x01i\x01v\x01999o\x01\x01\x01i odd \x01+3p CAPS \x01-3p\n
+write /sys/accessibility/speakup/synth_direct \x01-2147483648i\x01+2147483647s\x0100000000000000000009v \x01\n
+write /sys/accessibility/speakup/synth_direct \x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\x01\n
+repeat 20
+write /sys/accessibility/speakup/synth_direct Index storm.\x011i\x012i\x013i\x014i\x015i\x016i\x017i\x018i\x019i\x0110i\x0111i\x0112i\x0113i\x0114i\x0115i\x0116i\x0117i\x0118i\x0119i\x0120i\n
+end
+sleep 3000
+write /sys/accessibility/speakup/silent 2
+
+mark flush-storm
+repeat 60
+write /sys/accessibility/speakup/synth_direct A rather long sentence, to be cut short over and over again by flushes as keys would cut it.\n
+sleep 40
+write /sys/accessibility/speakup/silent 2
+end
+sleep 500
+
+mark variable-storm
+repeat 25
+write /sys/accessibility/speakup/clarus/rate 9
+write /sys/accessibility/speakup/clarus/pitch 0
+write /sys/accessibility/speakup/clarus/vol 9
+write /sys/accessibility/speakup/clarus/voice 7
+write /sys/accessibility/speakup/synth_direct Variables changing under me.\n
+write /sys/accessibility/speakup/clarus/rate 0
+write /sys/accessibility/speakup/clarus/voice 99
+write /sys/accessibility/speakup/clarus/inflection -5
+write /sys/accessibility/speakup/clarus/vol junk
+write /sys/accessibility/speakup/clarus/pitch 9
+sleep 30
+end
+write /sys/accessibility/speakup/clarus/rate 7
+write /sys/accessibility/speakup/clarus/pitch 5
+write /sys/accessibility/speakup/clarus/vol 5
+write /sys/accessibility/speakup/clarus/voice 0
+write /sys/accessibility/speakup/silent 2
+
+mark handover-storm
+write /sys/accessibility/speakup/synth_direct Handing over and back while I speak, again and again and again.\n
+repeat 150
+write /sys/module/speakup_clarus/parameters/handover 1
+write /sys/module/speakup_clarus/parameters/handover 0
+end
+write /sys/module/speakup_clarus/parameters/handover yes
+write /sys/module/speakup_clarus/parameters/handover junk
+write /sys/module/speakup_clarus/parameters/handover 0
+sleep 2000
+
+mark synth-switch-storm
+repeat 25
+write /sys/accessibility/speakup/synth_direct Switching synthesizers.\n
+write /sys/accessibility/speakup/synth soft
+write /sys/accessibility/speakup/synth clarus
+end
+sleep 3000
+
+mark card-unbind
+write /sys/accessibility/speakup/synth_direct The sound card goes away while I am in the middle of saying this long sentence.\n
+sleep 700
+write /sys/bus/pci/drivers/snd_hda_intel/unbind 0000:00:04.0
+sleep 1500
+write /sys/accessibility/speakup/synth_direct Said to no card at all.\n
+sleep 1000
+write /sys/bus/pci/drivers/snd_hda_intel/bind 0000:00:04.0
+sleep 4000
+write /sys/accessibility/speakup/synth_direct The card came back.\n
+sleep 3000
+repeat 5
+write /sys/accessibility/speakup/synth_direct Again.\n
+write /sys/bus/pci/drivers/snd_hda_intel/unbind 0000:00:04.0
+sleep 200
+write /sys/bus/pci/drivers/snd_hda_intel/bind 0000:00:04.0
+sleep 1500
+end
+
+mark concurrent-writers
+parallel 6
+repeat 25
+write /sys/accessibility/speakup/synth_direct Many writers at once.\n
+write /sys/accessibility/speakup/silent 2
+write /sys/module/speakup_clarus/parameters/handover 0
+end
+end
+sleep 2000
+
+mark unload-while-speaking
+repeat 12
+write /sys/accessibility/speakup/synth_direct Unloaded while speaking this sentence.\n
+sleep 250
+unload speakup_clarus
+load /speakup_clarus.ko
+sleep 1200
+end
+
+mark failing-allocations
+write /sys/kernel/debug/failslab/probability 20
+write /sys/kernel/debug/failslab/interval 1
+write /sys/kernel/debug/failslab/times -1
+write /sys/kernel/debug/failslab/task-filter Y
+write /sys/kernel/debug/failslab/verbose 0
+write /sys/kernel/debug/fail_page_alloc/probability 20
+write /sys/kernel/debug/fail_page_alloc/interval 1
+write /sys/kernel/debug/fail_page_alloc/times -1
+write /sys/kernel/debug/fail_page_alloc/task-filter Y
+write /sys/kernel/debug/fail_page_alloc/verbose 0
+fail-thread speakup_clarus
+repeat 30
+write /sys/accessibility/speakup/synth_direct Spoken while my allocations fail.\n
+sleep 200
+end
+mark failing-loads
+repeat 25
+unload speakup_clarus
+write /proc/self/make-it-fail 1
+load /speakup_clarus.ko
+write /proc/self/make-it-fail 0
+fail-thread speakup_clarus
+write /sys/accessibility/speakup/synth_direct After a load whose allocations failed.\n
+sleep 400
+end
+write /sys/kernel/debug/failslab/probability 0
+write /sys/kernel/debug/fail_page_alloc/probability 0
+unload speakup_clarus
+load /speakup_clarus.ko
+sleep 3000
+
+mark selftest
+repeat 3
+load /clarus_selftest.ko
+end
+
+mark still-alive
+write /sys/accessibility/speakup/synth_direct Still alive after all of that.\n
+sleep 4000
+unload speakup_clarus
+sleep 1000
+write /sys/kernel/debug/kmemleak scan
+sleep 6000
+write /sys/kernel/debug/kmemleak scan
+cat /sys/kernel/debug/kmemleak
+mark done

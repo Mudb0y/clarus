@@ -445,70 +445,78 @@ static int read_part(rd_ctx *c, const uint8_t *p, uint32_t n, bool whole)
     int rc;
 
     (void)whole;
-    if (n == 0)
-        return 0;
-    if (p != c->tok->s || n != c->tok->body) {      /* the front end looked the whole token up */
-        if ((rc = clarus_front_main(c->fe, p, n)) != 0) {
-            c->adjacent = false;
-            return rc < 0 ? rc : 0;
-        }
-    }
-    {
-        bool dig = false, let = false;
-
-        for (uint32_t k = 0; k < n; k++) {
-            dig = dig || es_is_digit(c->d, p[k]);
-            let = let || es_is_letter(c->d, p[k]);
-        }
-        if (dig && let)
-            return read_alnum(c, p, n);
-        if (dig && !let) {
-            size_t used = 0;
-            unsigned consumed = 0;
-
-            rc = es_try_number(c->fe, p, n, false, &used, &consumed);
-            if (rc < 0)
-                return rc;
-            if (rc > 0) {
+    /* A long run of digits is read a number at a time by going round again, so its length costs no
+       stack. */
+    for (;;) {
+        if (n == 0)
+            return 0;
+        if (p != c->tok->s || n != c->tok->body) {      /* the front end looked the whole token up */
+            if ((rc = clarus_front_main(c->fe, p, n)) != 0) {
                 c->adjacent = false;
-                return used < n ? read_part(c, p + used, (uint32_t)(n - used), false) : 0;
+                return rc < 0 ? rc : 0;
             }
         }
-    }
-    {
-        bool all_letters = true, spelled = false;
+        {
+            bool dig = false, let = false;
 
+            for (uint32_t k = 0; k < n; k++) {
+                dig = dig || es_is_digit(c->d, p[k]);
+                let = let || es_is_letter(c->d, p[k]);
+            }
+            if (dig && let)
+                return read_alnum(c, p, n);
+            if (dig && !let) {
+                size_t used = 0;
+                unsigned consumed = 0;
+
+                rc = es_try_number(c->fe, p, n, false, &used, &consumed);
+                if (rc < 0)
+                    return rc;
+                if (rc > 0) {
+                    c->adjacent = false;
+                    if (used >= n)
+                        return 0;
+                    p += used;                  /* what the number left: round again, not a call */
+                    n -= (uint32_t)used;
+                    continue;
+                }
+            }
+        }
+        {
+            bool all_letters = true, spelled = false;
+
+            for (uint32_t k = 0; k < n; k++)
+                all_letters = all_letters && es_is_letter(c->d, p[k]);
+            if (all_letters && n <= 7) {
+                rc = es_try_roman(c->fe, p, n);
+                if (rc < 0)
+                    return rc;
+                if (rc > 0) {
+                    c->adjacent = false;
+                    return 0;
+                }
+            }
+            if (all_letters) {
+                rc = es_try_letters(c->fe, p, n, &spelled);
+                if (rc < 0)
+                    return rc;
+                if (spelled) {
+                    c->adjacent = false;
+                    return 0;
+                }
+            }
+        }
+        low = clarus_arena_alloc(clarus_front_arena(c->fe), n, 1);
+        if (low == NULL)
+            return CLARUS_E_NOMEM;
         for (uint32_t k = 0; k < n; k++)
-            all_letters = all_letters && es_is_letter(c->d, p[k]);
-        if (all_letters && n <= 7) {
-            rc = es_try_roman(c->fe, p, n);
-            if (rc < 0)
-                return rc;
-            if (rc > 0) {
-                c->adjacent = false;
-                return 0;
-            }
-        }
-        if (all_letters) {
-            rc = es_try_letters(c->fe, p, n, &spelled);
-            if (rc < 0)
-                return rc;
-            if (spelled) {
-                c->adjacent = false;
-                return 0;
-            }
-        }
+            low[k] = es_lower(c->d, p[k]);
+        rc = clarus_front_emit_word(c->fe, low, n, 0);
+        if (rc < 0)
+            return rc;
+        c->adjacent = false;
+        return 0;
     }
-    low = clarus_arena_alloc(clarus_front_arena(c->fe), n, 1);
-    if (low == NULL)
-        return CLARUS_E_NOMEM;
-    for (uint32_t k = 0; k < n; k++)
-        low[k] = es_lower(c->d, p[k]);
-    rc = clarus_front_emit_word(c->fe, low, n, 0);
-    if (rc < 0)
-        return rc;
-    c->adjacent = false;
-    return 0;
 }
 
 /* the letters of a piece named one by one, its digits read as numbers (a piece of an address) */

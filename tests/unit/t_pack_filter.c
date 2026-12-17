@@ -1,7 +1,7 @@
 /*
  * tests/unit/t_pack_filter.c -- unit tests for CF01 pre-LZMA1 section decoding (pack/filter.h).
  *
- * Tests RAW, CLM2, TABLE_V2 (all column sub-codecs including base64-delta, front-coded,
+ * Tests RAW, CLM2 (models of format 2 and of format 3), TABLE_V2 (all column sub-codecs including base64-delta, front-coded,
  * compact-dict, and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
  * padding, truncation at every offset, invalid codec/magic handling, and bit-flip damage fuzzing.
  */
@@ -60,8 +60,14 @@ static void fuzz_cf01(const uint8_t *cf, size_t cflen, const uint8_t *want, size
     free(out);
 }
 
-static void test_clm2(void)
+/* A model of format 2, or of format 3: then the header is 8 bytes longer, every table lies 8
+   bytes later, and CLM_T_YES follows, which the CLM2 stream leaves out and the decoder makes
+   again from the trees. */
+static void test_clm2(uint32_t format)
 {
+    const size_t D = clm_hdr_size(format) - 128u;         /* how much later the tables lie */
+    const size_t clm_len = 200u + D + (format == CLARUS_CLM_FORMAT ? 8u : 0u);
+    const size_t pool_len = 8u + ((clm_len + 7u) & ~(size_t)7u);
     static const uint8_t want_node[13] = {
         0x82, 0x00, 0x06,
         0xBF, 35, 0x08, 0x00,
@@ -69,41 +75,46 @@ static void test_clm2(void)
         0x30, 52,
         0x7D, 0xF6, 0xFF,
     };
-    uint8_t clm[200], raw_pool[208], cf[512], out[208];
+    uint8_t clm[216], raw_pool[224], cf[512], out[224];
     size_t cflen = 0;
 
     memset(clm, 0, sizeof clm);
     memcpy(clm, CLM_MAGIC, 4);
-    put32(clm + 4, CLARUS_CLM_FORMAT);
-    put32(clm + 8, sizeof clm);
+    put32(clm + 4, format);
+    put32(clm + 8, (uint32_t)clm_len);
     put32(clm + 12, 0x12345678u);
-    put32(clm + 16 + CLM_T_NODE * 8, 128);   put32(clm + 20 + CLM_T_NODE * 8, 13);
-    put32(clm + 16 + CLM_T_SET * 8, 144);    put32(clm + 20 + CLM_T_SET * 8, 2);
-    put32(clm + 16 + CLM_T_BITS * 8, 160);   put32(clm + 20 + CLM_T_BITS * 8, 4);
-    put32(clm + 16 + CLM_T_RECOFF * 8, 176); put32(clm + 20 + CLM_T_RECOFF * 8, 3);
-    put32(clm + 16 + CLM_T_RECVAL * 8, 188); put32(clm + 20 + CLM_T_RECVAL * 8, 5);
+    put32(clm + 16 + CLM_T_NODE * 8, (uint32_t)(128 + D)); put32(clm + 20 + CLM_T_NODE * 8, 13);
+    put32(clm + 16 + CLM_T_SET * 8, (uint32_t)(144 + D)); put32(clm + 20 + CLM_T_SET * 8, 2);
+    put32(clm + 16 + CLM_T_BITS * 8, (uint32_t)(160 + D)); put32(clm + 20 + CLM_T_BITS * 8, 4);
+    put32(clm + 16 + CLM_T_RECOFF * 8, (uint32_t)(176 + D)); put32(clm + 20 + CLM_T_RECOFF * 8, 3);
+    put32(clm + 16 + CLM_T_RECVAL * 8, (uint32_t)(188 + D)); put32(clm + 20 + CLM_T_RECVAL * 8, 5);
 
-    memcpy(clm + 128, want_node, sizeof want_node);
-    put16(clm + 144, 10); put16(clm + 146, 0); put32(clm + 148, 0);
-    put16(clm + 152, 33); put16(clm + 154, 1); put32(clm + 156, 1);
-    put32(clm + 160, 0x55u); put32(clm + 164, 0xAAu); put32(clm + 168, 0x01u); put32(clm + 172, 9999u);
-    put32(clm + 176, 0); put32(clm + 180, 2); put32(clm + 184, 5);
+    memcpy(clm + D + 128, want_node, sizeof want_node);
+    put16(clm + D + 144, 10); put16(clm + D + 146, 0); put32(clm + D + 148, 0);
+    put16(clm + D + 152, 33); put16(clm + D + 154, 1); put32(clm + D + 156, 1);
+    put32(clm + D + 160, 0x55u); put32(clm + D + 164, 0xAAu); put32(clm + D + 168, 0x01u); put32(clm + D + 172, 9999u);
+    put32(clm + D + 176, 0); put32(clm + D + 180, 2); put32(clm + D + 184, 5);
     {
         static const int16_t rv[5] = { 10, -20, 300, -400, 5000 };
 
         for (int i = 0; i < 5; i++)
-            put16(clm + 188 + (size_t)i * 2u, (uint16_t)rv[i]);
+            put16(clm + D + 188 + (size_t)i * 2u, (uint16_t)rv[i]);
+    }
+    if (format == CLARUS_CLM_FORMAT) {
+        /* The root's "yes" subtree holds two leaves, the test in it one. */
+        put32(clm + 16 + CLM_T_YES * 8, (uint32_t)(200 + D)); put32(clm + 20 + CLM_T_YES * 8, 2);
+        put32(clm + D + 200, 2); put32(clm + D + 204, 1);
     }
 
     memset(raw_pool, 0, sizeof raw_pool);
     memcpy(raw_pool, "hello", 5);
-    memcpy(raw_pool + 8, clm, sizeof clm);
+    memcpy(raw_pool + 8, clm, clm_len);
 
     {
         uint8_t clm2[300];
         size_t p = 0;
 
-        memcpy(clm2 + p, clm, 128); p += 128;
+        memcpy(clm2 + p, clm, 128 + D); p += 128 + D;
         put32(clm2 + p, 5); p += 4;
         put32(clm2 + p, 2); p += 4;
         put32(clm2 + p, 3); p += 4;
@@ -120,34 +131,45 @@ static void test_clm2(void)
         clm2[p++] = 10; clm2[p++] = 33; clm2[p++] = 0; clm2[p++] = 1;
         clm2[p++] = 0; clm2[p++] = 2; clm2[p++] = 3;
         for (int i = 0; i < 5; i++)
-            clm2[p++] = clm[188 + (size_t)i * 2u];
+            clm2[p++] = clm[D + 188 + (size_t)i * 2u];
         for (int i = 0; i < 5; i++)
-            clm2[p++] = clm[188 + (size_t)i * 2u + 1u];
-        memcpy(clm2 + p, clm + 160, 16); p += 16;
+            clm2[p++] = clm[D + 188 + (size_t)i * 2u + 1u];
+        memcpy(clm2 + p, clm + D + 160, 16); p += 16;
 
         memcpy(cf + cflen, CLARUS_PK_FILT_MAGIC, 4); cflen += 4;
         put32(cf + cflen, 2); cflen += 4;
         cf[cflen++] = CLARUS_PK_CODEC_RAW;  put32(cf + cflen, 5);   cflen += 4; put32(cf + cflen, 5);           cflen += 4;
-        cf[cflen++] = CLARUS_PK_CODEC_CLM2; put32(cf + cflen, 200); cflen += 4; put32(cf + cflen, (uint32_t)p); cflen += 4;
+        cf[cflen++] = CLARUS_PK_CODEC_CLM2; put32(cf + cflen, (uint32_t)clm_len); cflen += 4; put32(cf + cflen, (uint32_t)p); cflen += 4;
         memcpy(cf + cflen, "hello", 5); cflen += 5;
         memcpy(cf + cflen, clm2, p);    cflen += p;
     }
 
-    CHECK_EQ(clarus_pk_unfilter(NULL, 10, out, sizeof out), CLARUS_E_ARG);
-    CHECK_EQ(clarus_pk_unfilter(cf, cflen, NULL, sizeof out), CLARUS_E_ARG);
-    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, sizeof out - 1), CLARUS_E_DATA);
+    CHECK_EQ(clarus_pk_unfilter(NULL, 10, out, pool_len), CLARUS_E_ARG);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, NULL, pool_len), CLARUS_E_ARG);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, pool_len - 1), CLARUS_E_DATA);
     {
         uint8_t bad[512];
 
         memcpy(bad, cf, cflen);
         bad[0] = 'X';
-        CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, sizeof out), CLARUS_E_DATA);
+        CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
 
         memcpy(bad, cf, cflen);
         bad[8] = 99;
-        CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, sizeof out), CLARUS_E_DATA);
+        CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
+        if (format == CLARUS_CLM_FORMAT) {
+            /* The header promises a count for each test: one short, or one more, is refused. */
+            size_t hdr = 8u + 2u * 9u + 5u;         /* where the model's header begins in cf */
+
+            memcpy(bad, cf, cflen);
+            put32(bad + hdr + 20 + CLM_T_YES * 8, 1);
+            CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
+            memcpy(bad, cf, cflen);
+            put32(bad + hdr + 20 + CLM_T_YES * 8, 3);
+            CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
+        }
     }
-    fuzz_cf01(cf, cflen, raw_pool, sizeof raw_pool, 600);
+    fuzz_cf01(cf, cflen, raw_pool, pool_len, 600);
 }
 
 static void test_table_v2(void)
@@ -319,7 +341,8 @@ static void test_lex_v2(void)
 
 int main(void)
 {
-    test_clm2();
+    test_clm2(CLARUS_CLM_FORMAT_V2);
+    test_clm2(CLARUS_CLM_FORMAT);
     test_table_v2();
     test_lex_v2();
     return clarus_test_end();

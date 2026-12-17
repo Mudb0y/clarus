@@ -1,0 +1,15 @@
+#!/sbin/openrc-run
+# speakup_clarus hands the sound card over to userspace once the system starts its logins.
+description="Hand the sound card over from speakup_clarus to userspace"
+
+depend() {
+	after modules localmount
+	before xdm agetty
+}
+
+start() {
+	[ -w /sys/module/speakup_clarus/parameters/handover ] || return 0
+	ebegin "Handing the sound card over from speakup_clarus"
+	echo 1 > /sys/module/speakup_clarus/parameters/handover
+	eend $?
+}

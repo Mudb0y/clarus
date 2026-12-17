@@ -15,6 +15,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "text/lex.h"
 #include "word.h"
 #include "phrase.h"
@@ -413,7 +414,7 @@ static int stem_word(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
                      en_wp *w, int depth, bool derived_ok);
 static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_wp *w);
 
-static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_t n, const en_wp *w)
+CLARUS_NOINLINE static bool is_spelled_reading(const clarus_langdata *L, const uint8_t *k, size_t n, const en_wp *w)
 {
     en_wp sp;
 
@@ -896,15 +897,14 @@ static void reduce_inner_prefix(en_wp *t, const uint8_t *s, size_t sn)
     }
 }
 
-static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
-                     en_wp *w, int depth)
+static int by_prefix_with(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+                          en_wp *w, int depth, en_wp *t)
 {
     if (memchr(k, '\'', n) != NULL)
         return 0;
     for (size_t p = 0; p < sizeof prefixes / sizeof prefixes[0]; p++) {
         size_t np = strlen(prefixes[p].spelt);
         const char *snd = (dia == EN_GB && prefixes[p].gb != NULL) ? prefixes[p].gb : prefixes[p].sound;
-        en_wp t;
         bool pre_prim;
         int rc;
 
@@ -915,8 +915,8 @@ static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
             continue;
         /* Avoid splitting un+i... words as uni+... when un- matches a direct/suffixed stem (unironic). */
         if (np == 3 && memcmp(k, "uni", 3) == 0 &&
-            stem_word(L, dia, k + 2, n - 2, off, &t, depth + 1, false) == 1 &&
-            !is_spelled_reading(L, k + 2, n - 2, &t))
+            stem_word(L, dia, k + 2, n - 2, off, t, depth + 1, false) == 1 &&
+            !is_spelled_reading(L, k + 2, n - 2, t))
             continue;
         /* Avoid splitting code+/core+ compounds as co+de+/co+re+ (codeblock, codereview, corefile). */
         if (np == 2 && k[0] == 'c' && k[1] == 'o' && n >= 4 &&
@@ -926,32 +926,45 @@ static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
            inside derived Latinate words like extensible/extensibility (ex+tense+ible/ibility). */
         if (np == 2 && k[0] == 'e' && k[1] == 'x') {
             if (depth > 0) continue;
-            rc = lex_word(L, k + np, n - np, off, &t);
+            rc = lex_word(L, k + np, n - np, off, t);
         } else {
-            rc = stem_word(L, dia, k + np, n - np, off, &t, depth + 1, np >= 3 || n - np >= 8);
+            rc = stem_word(L, dia, k + np, n - np, off, t, depth + 1, np >= 3 || n - np >= 8);
         }
         if (rc < 0) return rc;
-        if (rc == 0 || is_spelled_reading(L, k + np, n - np, &t)) continue;
+        if (rc == 0 || is_spelled_reading(L, k + np, n - np, t)) continue;
         if (!(off & EN_CV_PREFIX_RED))
-            reduce_inner_prefix(&t, k + np, n - np);
-        pre_prim = (prefixes[p].mode == PRE_COMB && wp_nsyl(&t) == 1) ||
-                   (prefixes[p].mode == PRE_COUNTER && wp_first_primary(&t));
+            reduce_inner_prefix(t, k + np, n - np);
+        pre_prim = (prefixes[p].mode == PRE_COMB && wp_nsyl(t) == 1) ||
+                   (prefixes[p].mode == PRE_COUNTER && wp_first_primary(t));
         memset(w, 0, sizeof *w);
         if (!app_marked(w, snd, false, pre_prim))
             return 0;
         /* GB non-rhotic -er/-re prefixes restore linking /r/ as onset of a vowel-initial stem. */
-        if (dia == EN_GB && t.n > 0 && en_is_nucleus(t.ph[0]) &&
+        if (dia == EN_GB && t->n > 0 && en_is_nucleus(t->ph[0]) &&
             w->n > 0 && strchr("xcaR", last_ph(w)) != NULL &&
             (prefixes[p].spelt[np - 1] == 'r' ||
              (np >= 2 && prefixes[p].spelt[np - 2] == 'r' && prefixes[p].spelt[np - 1] == 'e'))) {
-            if (!app(w, "r", NULL, true) || !app_wp(w, &t, false, pre_prim))
+            if (!app(w, "r", NULL, true) || !app_wp(w, t, false, pre_prim))
                 return 0;
-        } else if (!app_wp(w, &t, true, pre_prim)) {
+        } else if (!app_wp(w, t, true, pre_prim)) {
             return 0;
         }
         return 1;
     }
     return 0;
+}
+
+/* by_prefix_with with the stem's reading on the scratch stack (base/scratch.h): the function is
+   reached again through stem_word, so its frame would be counted once for each prefix. */
+CLARUS_NOINLINE static int by_prefix(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+                     en_wp *w, int depth)
+{
+    size_t mark = clarus_scratch_mark();
+    en_wp *t = CLARUS_SCRATCH_NEW(en_wp, 1);
+    int rc = t != NULL ? by_prefix_with(L, dia, k, n, off, w, depth, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* Productive 3-letter closed-compound roots (avoids fragment splits like bro+gue or cor+relational). */
@@ -1040,15 +1053,21 @@ static void clear_post_primary_sec(en_wp *w)
     }
 }
 
+/* by_compound's readings, on the scratch stack (base/scratch.h). */
+struct compound_tmp {
+    en_wp a, b;         /* the halves of the division being tried */
+    en_wp ba, bb;       /* those of the best division so far      */
+};
+
 /* Two words of the lexicon, each of three letters at least (optionally allowing an inflected right
    half on a second pass): the division that leaves the shorter part longest, and of two such the
    one with the shorter first part (avoiding digraph splits, spelled initialisms, 3-letter fragments,
    and preferring unsuffixed stems). */
-static int by_compound(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n,
-                       unsigned off, en_wp *w)
+static int by_compound_with(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n,
+                            unsigned off, en_wp *w, struct compound_tmp *t)
 {
     size_t best = 0, bestmin = 0;
-    en_wp ba, bb;
+    en_wp *a = &t->a, *b = &t->b, *ba = &t->ba, *bb = &t->bb;
 
     if (memchr(k, '\'', n) != NULL)
         return 0;
@@ -1057,7 +1076,6 @@ static int by_compound(const clarus_langdata *L, en_dialect dia, const uint8_t *
             size_t mn = i < n - i ? i : n - i;
             bool sh_compound = k[i - 1] == 's' && k[i] == 'h' && i >= 4 &&
                                (k[i - 2] == 's' || strchr("aeiouyrl", k[i - 2]) == NULL);
-            en_wp a, b;
 
             if ((((k[i - 1] == 'p' || k[i - 1] == 't' || k[i - 1] == 'c' || k[i - 1] == 'w') && k[i] == 'h') ||
                  (k[i - 1] == 's' && k[i] == 'h' && !sh_compound) ||
@@ -1074,36 +1092,48 @@ static int by_compound(const clarus_langdata *L, en_dialect dia, const uint8_t *
             if (pass == 0 && !clarus_lex_has(L, k + i, n - i))
                 continue;
             if (k[i - 1] == 's' && i >= 4 && clarus_lex_has(L, k, i - 1) &&
-                compound_half_ok(L, k, i - 1, off, false, &a) &&
+                compound_half_ok(L, k, i - 1, off, false, a) &&
                 (pass == 0 ? (clarus_lex_has(L, k + i - 1, n - i + 1) &&
-                              compound_half_ok(L, k + i - 1, n - i + 1, off, true, &b))
-                           : compound_rhs_inflected(L, dia, k + i - 1, n - i + 1, off, &b)))
+                              compound_half_ok(L, k + i - 1, n - i + 1, off, true, b))
+                           : compound_rhs_inflected(L, dia, k + i - 1, n - i + 1, off, b)))
                 continue;
-            if (!compound_half_ok(L, k, i, off, false, &a))
+            if (!compound_half_ok(L, k, i, off, false, a))
                 continue;
             if (pass == 0) {
-                if (!compound_half_ok(L, k + i, n - i, off, true, &b))
+                if (!compound_half_ok(L, k + i, n - i, off, true, b))
                     continue;
             } else {
-                if (!compound_rhs_inflected(L, dia, k + i, n - i, off, &b))
+                if (!compound_rhs_inflected(L, dia, k + i, n - i, off, b))
                     continue;
             }
             /* Reject 3-letter left half + long unstressed-vowel-initial right half (cop+acetic, gal+adriel). */
-            if (i == 3 && n - i >= 5 && b.n > 0 && en_is_nucleus(b.ph[0]) && b.st[0] == 0)
+            if (i == 3 && n - i >= 5 && b->n > 0 && en_is_nucleus(b->ph[0]) && b->st[0] == 0)
                 continue;
             best = i;
             bestmin = mn;
-            ba = a;
-            bb = b;
+            *ba = *a;
+            *bb = *b;
         }
     }
     if (best != 0) {
-        clear_post_primary_sec(&ba);
+        clear_post_primary_sec(ba);
         memset(w, 0, sizeof *w);
-        if (app_wp(w, &ba, false, false) && app_wp(w, &bb, true, true))
+        if (app_wp(w, ba, false, false) && app_wp(w, bb, true, true))
             return 1;
     }
     return 0;
+}
+
+/* by_compound_with with the four readings of the halves on the scratch stack (base/scratch.h). */
+static int by_compound(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n,
+                       unsigned off, en_wp *w)
+{
+    size_t mark = clarus_scratch_mark();
+    struct compound_tmp *t = CLARUS_SCRATCH_NEW(struct compound_tmp, 1);
+    int rc = t != NULL ? by_compound_with(L, dia, k, n, off, w, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 static int stem_word(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
@@ -1265,7 +1295,8 @@ static int vowel_before_r(const uint8_t *k, size_t n, clarus_buf *b, size_t *at)
 }
 
 /* Spell out vowel-less tokens letter by letter using lexicon letter names (secondary stress on
-   earlier letters, primary on the final letter). Returns 1, or 0 if any letter lacks a name. */
+   earlier letters, primary on the final letter). Returns 1, 0 if any letter lacks a name, or an
+   error. */
 static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_wp *w)
 {
     size_t last = n;
@@ -1275,11 +1306,12 @@ static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_w
     memset(w, 0, sizeof *w);
     for (size_t i = 0; i < last; i++) {
         en_wp t;
+        int rc;
 
         if (k[i] == '\'')
             continue;
-        if (full_reading(L, k + i, 1, 0, &t) != 1)
-            return 0;
+        if ((rc = full_reading(L, k + i, 1, 0, &t)) != 1)
+            return rc < 0 ? rc : 0;
         for (int j = 0; j < t.n; j++)
             if (i + 1 < last && t.st[j] == 1) t.st[j] = 2;
         if (!app_wp(w, &t, w->n > 0, false))
@@ -1288,10 +1320,11 @@ static int by_letters(const clarus_langdata *L, const uint8_t *k, size_t n, en_w
     return w->n > 0 ? 1 : 0;
 }
 
-static int by_rules(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off, en_wp *w)
+static int by_rules_with(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off,
+                         en_wp *w, size_t *at)
 {
     clarus_buf b = CLARUS_BUF_INIT;
-    size_t at[KEY_MAX + 1], stem_n = n;
+    size_t stem_n = n;
     const ending *clitic = NULL;
     int rc;
 
@@ -1331,6 +1364,17 @@ static int by_rules(const clarus_langdata *L, en_dialect dia, const uint8_t *k, 
     return rc;
 }
 
+/* by_rules_with with the letters' places in the output, at[KEY_MAX + 1], on the scratch stack. */
+CLARUS_NOINLINE static int by_rules(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n, unsigned off, en_wp *w)
+{
+    size_t mark = clarus_scratch_mark();
+    size_t *at = CLARUS_SCRATCH_NEW(size_t, KEY_MAX + 1);
+    int rc = at != NULL ? by_rules_with(L, dia, k, n, off, w, at) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
+}
+
 /* ---- the whole ---------------------------------------------------------------------------------- */
 
 static size_t extract_word_key(const clarus_langdata *L, const uint8_t *letters, size_t n,
@@ -1362,15 +1406,15 @@ static size_t extract_word_key(const clarus_langdata *L, const uint8_t *letters,
     return m;
 }
 
-int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letters, size_t n,
-                 unsigned off, unsigned mode, clarus_buf *out, int *source)
+/* en_word_pron with its reading `w` on the scratch stack (base/scratch.h). */
+static int word_pron_with(const clarus_langdata *L, en_dialect dia, const uint8_t *letters, size_t n,
+                          unsigned off, unsigned mode, clarus_buf *out, int *source, en_wp *w)
 {
     static const char *const digit_words[10] = {
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"
     };
     uint8_t k[KEY_MAX];
     size_t m = 0;
-    en_wp w;
     int rc = 0, src = EN_WS_NONE;
 
     if (n == 1 && letters[0] >= '0' && letters[0] <= '9') {
@@ -1384,34 +1428,45 @@ int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letter
     if (dia == EN_GB && !(off & EN_CV_GB_RAW))
         off |= EN_CV_GB_OFF;
     if (!(mode & EN_WM_NO_LEXICON)) {
-        if ((rc = lex_word(L, k, m, off, &w)) != 0) src = EN_WS_LEXICON;
-        else if (m == 3 && memcmp(k, "'em", 3) == 0 && en_wp_parse(&w, (const uint8_t *)".0xm", 4) == 0)
+        if ((rc = lex_word(L, k, m, off, w)) != 0) src = EN_WS_LEXICON;
+        else if (m == 3 && memcmp(k, "'em", 3) == 0 && en_wp_parse(w, (const uint8_t *)".0xm", 4) == 0)
             src = EN_WS_LEXICON;
-        else if (m == 6 && memcmp(k, "'cause", 6) == 0 && en_wp_parse(&w, (const uint8_t *)".0kxz", 5) == 0)
+        else if (m == 6 && memcmp(k, "'cause", 6) == 0 && en_wp_parse(w, (const uint8_t *)".0kxz", 5) == 0)
             src = EN_WS_LEXICON;
-        else if ((rc = by_ending(L, dia, k, m, off, &w, 1, false)) != 0) src = EN_WS_ENDING;
-        else if ((rc = by_prefix(L, dia, k, m, off, &w, 0)) != 0) src = EN_WS_PREFIX;
-        else if ((rc = by_compound(L, dia, k, m, off, &w)) != 0) src = EN_WS_COMPOUND;
-        else if ((rc = by_ending(L, dia, k, m, off, &w, 1, true)) != 0) src = EN_WS_ENDING;
+        else if ((rc = by_ending(L, dia, k, m, off, w, 1, false)) != 0) src = EN_WS_ENDING;
+        else if ((rc = by_prefix(L, dia, k, m, off, w, 0)) != 0) src = EN_WS_PREFIX;
+        else if ((rc = by_compound(L, dia, k, m, off, w)) != 0) src = EN_WS_COMPOUND;
+        else if ((rc = by_ending(L, dia, k, m, off, w, 1, true)) != 0) src = EN_WS_ENDING;
         if (rc < 0) return rc;
     }
     if (src == EN_WS_NONE) {
-        if ((rc = by_rules(L, dia, k, m, off, &w)) < 0) return rc;
+        if ((rc = by_rules(L, dia, k, m, off, w)) < 0) return rc;
         src = EN_WS_RULES;
-        if (rc == 0 || !wp_has_nucleus(&w)) {
+        if (rc == 0 || !wp_has_nucleus(w)) {
             /* no spelling leaves the word stage without a vowel: one the rules could not give
                one is named letter by letter */
-            if ((rc = by_letters(L, k, m, &w)) <= 0) return rc < 0 ? rc : CLARUS_E_DATA;
+            if ((rc = by_letters(L, k, m, w)) <= 0) return rc < 0 ? rc : CLARUS_E_DATA;
             src = EN_WS_LETTERS;
         }
     }
-    en_wp_stress(&w);
+    en_wp_stress(w);
     if (!(mode & EN_WM_NO_RULES))
-        en_wp_rules(&w, dia, k, m, off);
+        en_wp_rules(w, dia, k, m, off);
     else
-        en_wp_syllabify(&w, off);
+        en_wp_syllabify(w, off);
     if (source != NULL) *source = src;
-    return en_wp_print(&w, out);
+    return en_wp_print(w, out);
+}
+
+int en_word_pron(const clarus_langdata *L, en_dialect dia, const uint8_t *letters, size_t n,
+                 unsigned off, unsigned mode, clarus_buf *out, int *source)
+{
+    size_t mark = clarus_scratch_mark();
+    en_wp *w = CLARUS_SCRATCH_NEW(en_wp, 1);
+    int rc = w != NULL ? word_pron_with(L, dia, letters, n, off, mode, out, source, w) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* ---- function words ----------------------------------------------------------------------------- */
@@ -1454,43 +1509,53 @@ static bool syncopated(const en_wp *f, const en_wp *s, bool nt_written)
 }
 
 /* Compare single-vowel-variant lexicon readings using systematic vowel preference pairs (`A` -> `e`
-   before `r`, `x` -> `X` after dialect rules). Returns 1 if reading `b` is preferred over `a`, else 0. */
+   before `r`, `x` -> `X` after dialect rules). Returns 1 if reading `b` is preferred over `a`, else 0.
+   ra and rb are room for the two readings as the rules leave them. */
 static int vowel_preferred(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off,
-                           const en_wp *a, const en_wp *b)
+                           const en_wp *a, const en_wp *b, en_wp *ra, en_wp *rb)
 {
     static const char pairs[][2] = {
         { 'A', 'e' }, { 'x', 'X' },
     };
-    en_wp ra = *a, rb = *b;
     int at = -1;
 
     (void)L;
+    *ra = *a;
+    *rb = *b;
     off |= EN_CV_US_DARK_L;                     /* the pairs compare the schwa, not the L it makes with l */
-    en_wp_stress(&ra);
-    en_wp_rules(&ra, EN_US, k, n, off);
-    en_wp_stress(&rb);
-    en_wp_rules(&rb, EN_US, k, n, off);
-    if (ra.n != rb.n)
+    en_wp_stress(ra);
+    en_wp_rules(ra, EN_US, k, n, off);
+    en_wp_stress(rb);
+    en_wp_rules(rb, EN_US, k, n, off);
+    if (ra->n != rb->n)
         return 0;
-    for (int i = 0; i < ra.n; i++)
-        if (ra.ph[i] != rb.ph[i]) {
-            if (at >= 0 || !en_is_nucleus(ra.ph[i]) || !en_is_nucleus(rb.ph[i]))
+    for (int i = 0; i < ra->n; i++)
+        if (ra->ph[i] != rb->ph[i]) {
+            if (at >= 0 || !en_is_nucleus(ra->ph[i]) || !en_is_nucleus(rb->ph[i]))
                 return 0;
             at = i;
         }
     if (at < 0)
         return 0;
     for (size_t p = 0; p < sizeof pairs / sizeof pairs[0]; p++)
-        if (ra.ph[at] == (uint8_t)pairs[p][0] && rb.ph[at] == (uint8_t)pairs[p][1] &&
-            (p != 0 || (at + 1 < ra.n && ra.ph[at + 1] == 'r')))
+        if (ra->ph[at] == (uint8_t)pairs[p][0] && rb->ph[at] == (uint8_t)pairs[p][1] &&
+            (p != 0 || (at + 1 < ra->n && ra->ph[at + 1] == 'r')))
             return 1;
     return 0;
 }
 
+/* full_reading's readings, on the scratch stack (base/scratch.h). */
+struct full_tmp {
+    en_wp t;            /* the reading being looked at    */
+    en_wp ra, rb;       /* vowel_preferred's two readings */
+};
+
 /* Select primary lexicon reading, applying syncope (EN_CV_SYNCOPE) and vowel preference
    (EN_CV_VARIANT) unless masked in `off`. */
-static int full_reading(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w)
+static int full_reading_with(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w,
+                             struct full_tmp *tmp)
 {
+    en_wp *t = &tmp->t;
     clarus_buf b = CLARUS_BUF_INIT;
     int nv = clarus_lex_lookup(L, k, n, 0, &b, NULL), pick = -1;
 
@@ -1499,12 +1564,11 @@ static int full_reading(const clarus_langdata *L, const uint8_t *k, size_t n, un
         return 0;
     }
     for (int i = 0; i < nv && pick < 0; i++) {
-        en_wp t;
         b.len = 0;
-        if (clarus_lex_lookup(L, k, n, i, &b, NULL) <= 0 || en_wp_parse(&t, b.p, b.len) != 0)
+        if (clarus_lex_lookup(L, k, n, i, &b, NULL) <= 0 || en_wp_parse(t, b.p, b.len) != 0)
             continue;
-        for (int j = 0; j < t.n; j++)
-            if (t.st[j] == 1) { pick = i; break; }
+        for (int j = 0; j < t->n; j++)
+            if (t->st[j] == 1) { pick = i; break; }
     }
     b.len = 0;
     if (clarus_lex_lookup(L, k, n, pick < 0 ? 0 : pick, &b, NULL) <= 0 || en_wp_parse(w, b.p, b.len) != 0) {
@@ -1513,26 +1577,36 @@ static int full_reading(const clarus_langdata *L, const uint8_t *k, size_t n, un
     }
     if (!(off & EN_CV_SYNCOPE))
         for (int i = 0; i < nv; i++) {
-            en_wp t;
             b.len = 0;
-            if (i == pick || clarus_lex_lookup(L, k, n, i, &b, NULL) <= 0 || en_wp_parse(&t, b.p, b.len) != 0)
+            if (i == pick || clarus_lex_lookup(L, k, n, i, &b, NULL) <= 0 || en_wp_parse(t, b.p, b.len) != 0)
                 continue;
-            if (syncopated(w, &t, n >= 3 && k[n - 3] == 'n' && k[n - 2] == '\'' && k[n - 1] == 't')) {
-                *w = t;
+            if (syncopated(w, t, n >= 3 && k[n - 3] == 'n' && k[n - 2] == '\'' && k[n - 1] == 't')) {
+                *w = *t;
                 break;
             }
         }
     if (!(off & EN_CV_VARIANT) && nv >= 2)
         for (int i = 0; i < nv; i++) {
-            en_wp t;
             b.len = 0;
-            if (i == pick || clarus_lex_lookup(L, k, n, i, &b, NULL) <= 0 || en_wp_parse(&t, b.p, b.len) != 0)
+            if (i == pick || clarus_lex_lookup(L, k, n, i, &b, NULL) <= 0 || en_wp_parse(t, b.p, b.len) != 0)
                 continue;
-            if (vowel_preferred(L, k, n, off, w, &t))
-                *w = t;
+            if (vowel_preferred(L, k, n, off, w, t, &tmp->ra, &tmp->rb))
+                *w = *t;
         }
     clarus_buf_free(&b);
     return 1;
+}
+
+/* full_reading_with with its readings on the scratch stack: 1, 0, or CLARUS_E_NOMEM, which the
+   callers of lex_word pass on as they pass on any error. */
+static int full_reading(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w)
+{
+    size_t mark = clarus_scratch_mark();
+    struct full_tmp *tmp = CLARUS_SCRATCH_NEW(struct full_tmp, 1);
+    int rc = tmp != NULL ? full_reading_with(L, k, n, off, w, tmp) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 int en_full_reading(const clarus_langdata *L, const uint8_t *k, size_t n, en_wp *w)
@@ -1717,8 +1791,8 @@ static unsigned clarity_off(const clarus_front *fe)
 
 /* Pronounce a closed-class word assigned `reduced` or `weak` level by en_phrase (full reading if
    `weak`, reduced weak form if `reduced`). Returns 1 if written to *out, 0 to fall through, or < 0. */
-static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t word, const uint8_t *letters,
-                         size_t n, clarus_buf *out)
+static int function_word_with(clarus_front *fe, const clarus_stretch *u, uint32_t word,
+                              const uint8_t *letters, size_t n, clarus_buf *out, en_wp *w)
 {
     const clarus_langdata *L = clarus_front_data(fe);
     const clarus_text_state *ts = clarus_front_state(fe);
@@ -1726,7 +1800,6 @@ static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t wor
     uint8_t k[KEY_MAX], cls = 0;
     uint16_t attr = 0;
     size_t m = 0;
-    en_wp w;
 
     if (word >= u->nword || (u->word[word].flags & CLARUS_W_LETTER) != 0 ||
         clarus_langdata_code(L, "w_accent", "reduced", &reduced) != 0 ||
@@ -1738,44 +1811,58 @@ static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t wor
     if (m == 0)
         return 0;
     if (m == 3 && memcmp(k, "'em", 3) == 0) {
-        if (en_wp_parse(&w, (const uint8_t *)".0xm", 4) != 0)
+        if (en_wp_parse(w, (const uint8_t *)".0xm", 4) != 0)
             return 0;
     } else if (m == 6 && memcmp(k, "'cause", 6) == 0) {
-        if (en_full_reading(L, k, m, &w) != 1 &&
-            en_wp_parse(&w, (const uint8_t *)".0kxz", 5) != 0)
+        if (en_full_reading(L, k, m, w) != 1 &&
+            en_wp_parse(w, (const uint8_t *)".0kxz", 5) != 0)
             return 0;
     } else {
-        if (en_full_reading(L, k, m, &w) != 1)
+        if (en_full_reading(L, k, m, w) != 1)
             return 0;
-        en_wp_stress(&w);
+        en_wp_stress(w);
     }
-    en_wp_rules(&w, en_dialect_of(fe), k, m, clarity_off(fe));
+    en_wp_rules(w, en_dialect_of(fe), k, m, clarity_off(fe));
     if (en_dialect_of(fe) == EN_US && (ts == NULL || ts->clarity < 1) &&
-        after_flap(L, u, word) && w.n >= 2 && w.ph[0] == 'h' &&
-        en_is_nucleus(w.ph[1]) && en_func_lookup_pack(L, k, m, &cls, &attr, NULL) &&
+        after_flap(L, u, word) && w->n >= 2 && w->ph[0] == 'h' &&
+        en_is_nucleus(w->ph[1]) && en_func_lookup_pack(L, k, m, &cls, &attr, NULL) &&
         (attr & EN_A_WEAK) != 0 &&
         (cls == EN_C_PRO_SUBJ || cls == EN_C_PRO_OBJ || cls == EN_C_HER || cls == EN_C_POSS ||
          (cls == EN_C_HAVE && u->word[word].accent == reduced))) {
         /* drop initial /h/ in a weak/reduced pronoun or reduced "have" after word-final t/d so en_sandhi can flap */
-        memmove(w.ph, w.ph + 1, (size_t)(w.n - 1));
-        memmove(w.st, w.st + 1, (size_t)(w.n - 1));
-        memmove(w.syl, w.syl + 1, (size_t)(w.n - 1));
-        memmove(w.part, w.part + 1, (size_t)(w.n - 1));
-        memmove(w.join, w.join + 1, (size_t)(w.n - 1));
-        w.n--;
-        w.syl[0] = 1;
-        w.join[0] = 0;
+        memmove(w->ph, w->ph + 1, (size_t)(w->n - 1));
+        memmove(w->st, w->st + 1, (size_t)(w->n - 1));
+        memmove(w->syl, w->syl + 1, (size_t)(w->n - 1));
+        memmove(w->part, w->part + 1, (size_t)(w->n - 1));
+        memmove(w->join, w->join + 1, (size_t)(w->n - 1));
+        w->n--;
+        w->syl[0] = 1;
+        w->join[0] = 0;
     }
     if (u->word[word].accent == reduced)
-        (void)en_wp_weaken(&w);
-    else if (w.n >= 3 && w.ph[w.n - 1] == 'd' && w.ph[w.n - 2] == 'n' && en_is_nucleus(w.ph[w.n - 3]) &&
+        (void)en_wp_weaken(w);
+    else if (w->n >= 3 && w->ph[w->n - 1] == 'd' && w->ph[w->n - 2] == 'n' &&
+             en_is_nucleus(w->ph[w->n - 3]) &&
              (word == 0 || u->word[word - 1].phrase != u->word[word].phrase))
-        w.n--;      /* drop final /d/ on phrase-initial `and` (weak form, roach-2009 ch. 12) */
-    return en_wp_print(&w, out) == 0 ? 1 : CLARUS_E_NOMEM;
+        w->n--;      /* drop final /d/ on phrase-initial `and` (weak form, roach-2009 ch. 12) */
+    return en_wp_print(w, out) == 0 ? 1 : CLARUS_E_NOMEM;
 }
 
-int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8_t *letters, size_t n,
-                 const clarus_pron *given)
+/* function_word_with with its reading on the scratch stack (base/scratch.h). */
+static int function_word(clarus_front *fe, const clarus_stretch *u, uint32_t word, const uint8_t *letters,
+                         size_t n, clarus_buf *out)
+{
+    size_t mark = clarus_scratch_mark();
+    en_wp *w = CLARUS_SCRATCH_NEW(en_wp, 1);
+    int rc = w != NULL ? function_word_with(fe, u, word, letters, n, out, w) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
+}
+
+/* en_pronounce with room `w` for a reading, on the scratch stack (base/scratch.h). */
+static int pronounce_with(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8_t *letters,
+                          size_t n, const clarus_pron *given, en_wp *w)
 {
     const clarus_langdata *L = clarus_front_data(fe);
     en_dialect dia = en_dialect_of(fe);
@@ -1786,12 +1873,11 @@ int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
     if (given != NULL) {
         /* An annotation that left boundaries or stress unwritten: what it wrote is kept, the
            syllables are made where it made none, and a word with no primary gets one. */
-        en_wp w;
-        if (wp_of_pron(L, given, &w) != 0) return CLARUS_E_INTERNAL;
-        if (!given->bounded) en_wp_syllabify(&w, 0);
-        else given_syllables(&w);
-        en_wp_stress(&w);
-        rc = en_wp_print(&w, &b);
+        if (wp_of_pron(L, given, w) != 0) return CLARUS_E_INTERNAL;
+        if (!given->bounded) en_wp_syllabify(w, 0);
+        else given_syllables(w);
+        en_wp_stress(w);
+        rc = en_wp_print(w, &b);
     } else {
         rc = clarus_front_root(fe, letters, n, &b);
         if (rc == 1 && b.len > 2 && b.p[0] == '`' && b.p[1] == '[') {
@@ -1811,14 +1897,13 @@ int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
             const uint8_t *ws = NULL;
             size_t wn = 0, m = extract_word_key(L, letters, n, k, true);
             bool cap = n > 0 && letters[0] >= 'A' && letters[0] <= 'Z', wcap = false;
-            en_wp w;
 
             if (clarus_front_word_text(fe, word, &ws, &wn, &wcap) == 0)
                 cap = cap || wcap;
-            if (m != 0 && en_homograph_resolve(fe, u, word, k, m, cap, &w) == 1) {
-                en_wp_stress(&w);
-                en_wp_rules(&w, dia, k, m, off);
-                rc = en_wp_print(&w, &b) == 0 ? 0 : CLARUS_E_NOMEM;
+            if (m != 0 && en_homograph_resolve(fe, u, word, k, m, cap, w) == 1) {
+                en_wp_stress(w);
+                en_wp_rules(w, dia, k, m, off);
+                rc = en_wp_print(w, &b) == 0 ? 0 : CLARUS_E_NOMEM;
             } else {
                 rc = en_word_pron(L, dia, letters, n, off, 0, &b, NULL);
             }
@@ -1830,5 +1915,16 @@ int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8
     else if (rc == CLARUS_E_DATA)
         rc = 0;                     /* a word nothing can read is left with no phones */
     clarus_buf_free(&b);
+    return rc;
+}
+
+int en_pronounce(clarus_front *fe, clarus_stretch *u, uint32_t word, const uint8_t *letters, size_t n,
+                 const clarus_pron *given)
+{
+    size_t mark = clarus_scratch_mark();
+    en_wp *w = CLARUS_SCRATCH_NEW(en_wp, 1);
+    int rc = w != NULL ? pronounce_with(fe, u, word, letters, n, given, w) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
     return rc;
 }

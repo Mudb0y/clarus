@@ -71,7 +71,8 @@ extern const de_morph_params de_morph_default;
 /* Divides w[0..n) (small letters) into pieces by the cheapest division. The division is a
    sequence of parts, a part being any number of prefixes, a stem and any number of suffixes; letters
    no piece covers are a stem of unknown form, which is a piece of kind DE_P_STEM too. Returns the
-   number of pieces. n over DE_MAX_WORD is a single unknown stem. */
+   number of pieces, or CLARUS_E_NOMEM (with out->n = 0). n over DE_MAX_WORD is a single unknown
+   stem. */
 int de_morph_split(de_lookup_fn lookup, const void *ctx, const de_morph_params *par,
                    const uint8_t *w, size_t n, de_morph *out);
 
@@ -139,6 +140,9 @@ int  de_marks(clarus_front *fe, const uint8_t *p, uint32_t n);
    stop after the token is an ordinal's; bit 1, there is a full stop after it. It may consume the tokens that
    belong to the number (a currency, Uhr). */
 int  de_try_number(clarus_front *fe, const clarus_tok *t, int stop);
+/* de_try_number for a token read inside the reading of another number's token, depth levels down
+   (de_read_run_depth); deep enough, it takes nothing, and the digits are spelled. */
+int  de_try_number_depth(clarus_front *fe, const clarus_tok *t, int stop, int depth);
 int  de_try_sign(clarus_front *fe, const clarus_tok *t);
 int  de_say_cardinal(clarus_front *fe, const uint8_t *d, size_t n);
 bool de_en_before(clarus_front *fe);
@@ -163,6 +167,7 @@ int  de_sandhi(clarus_front *fe, clarus_stretch *u);
 int  de_read_letters(clarus_front *fe, const uint8_t *s, size_t n, bool before_digit);
 int  de_read_run(clarus_front *fe, const uint8_t *s, size_t n);
 int  de_read_run_as(clarus_front *fe, const uint8_t *s, size_t n, bool addr);
+int  de_read_run_depth(clarus_front *fe, const uint8_t *s, size_t n, bool addr, int depth);
 bool de_is_address(const uint8_t *s, size_t n);
 bool de_dotted_initials(const uint8_t *s, size_t n);
 bool de_roman_stop(const uint8_t *s, size_t n);

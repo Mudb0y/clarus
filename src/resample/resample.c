@@ -9,12 +9,14 @@
  * 22,050 Hz stream using the 192-tap converter kernel at both delay (192 samples) and half-band
  * low-pass filter, then runs a second converter pass from 22,050 Hz to out_rate when out_rate != 22050.
  *
- * No libm calls; all weights use fixed-order IEEE-754 double arithmetic matching resample.h.
+ * The weights are computed in fixed point (base/fixed.h): no floating point anywhere.
  * Layer 1.
  */
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/fixed.h"
+#include "base/scratch.h"
 #include "resample/resample.h"
 
 enum {
@@ -26,76 +28,85 @@ enum {
     TOP_Q24_16  = 5255329
 };
 
-/* ---- weights, in strictly ordered double arithmetic and no libm ------------------------------ */
+/* ---- weights, in fixed point ----------------------------------------------------------------- */
 
-#define PI 3.14159265358979323846
-
-static double dfloor(double x)
+/* The Kaiser window's I0, in Q54: I0(t) = sum over m of (t^2 / 4)^m / (m!)^2, for t^2 / 4 = qn / qd,
+   which the callers know exactly. Q54 holds I0(8) = 427.56..., the largest the window needs. */
+static clarus_u128 bessel_i0_q54(uint64_t qn, uint64_t qd)
 {
-    int64_t i = (int64_t)x;
-    double d = (double)i;
-    return d > x ? d - 1.0 : d;
-}
+    clarus_u128 term = clarus_u128_of((uint64_t)1 << 54), sum = term;
 
-static double sinpi(double y)
-{
-    double r = y - 2.0 * dfloor(y * 0.5 + 0.5);
-    if (r > 0.5)
-        r = 1.0 - r;
-    else if (r < -0.5)
-        r = -1.0 - r;
-    double z = PI * r, z2 = z * z, term = z, sum = z;
-    for (int k = 1; k <= 12; k++) {
-        term = term * (-z2) / (double)((2 * k) * (2 * k + 1));
-        sum = sum + term;
+    for (uint64_t m = 1; term.lo || term.hi; m++) {
+        term = clarus_u128_divmod(clarus_u128_mul(term, qn), clarus_u128_of(qd * m * m), NULL);
+        sum = clarus_u128_add(sum, term);
     }
     return sum;
 }
 
-static double dsqrt(double s)
-{
-    if (s <= 0.0)
-        return 0.0;
-    double g = 1.0;
-    for (int k = 0; k < 64; k++)
-        g = 0.5 * (g + s / g);
-    return g;
-}
-
-static double bessel_i0(double t)
-{
-    double q = 0.25 * t * t, term = 1.0, sum = 1.0;
-    for (int m = 1; m <= 40; m++) {
-        term = term * q / (double)(m * m);
-        sum = sum + term;
-    }
-    return sum;
-}
-
-static int64_t dround(double x) { return (int64_t)dfloor(x + 0.5); }
+/* 1 / pi, Q62 */
+#define INV_PI_Q62 UINT64_C(1467945251641000613)
 
 /*
- * Computes `taps` weights (half = taps / 2) for phase f = num / den (0 <= num < den) and
- * normalised cutoff `cutoff` (cycles per input sample, e.g. 0.98 for upsampling or
- * 0.98 * out_rate / in_rate for downsampling), scaled to sum to 2^WBITS.
+ * Computes `taps` weights (half = taps / 2) for phase f = num / den (0 <= num < den) and normalised
+ * cutoff cn / cd (cycles per input sample: 49/50 for upsampling, 49 out / (50 in) for downsampling),
+ * scaled to sum to 2^WBITS.
+ *
+ * Tap i sits at x = (i - (half - 1)) - f = X / den. Its weight is the sinc sin(pi c x) / (pi x)
+ * times the Kaiser window (beta = 8) I0(8 sqrt(1 - u^2)) / I0(8), u = x / half. The window needs
+ * only (8 sqrt(1 - u^2))^2 / 4 = 16 (A^2 - X^2) / A^2 with A = den half, which is exact. Everything
+ * is in fixed point (base/fixed.h); the weights are then rounded to the nearest 2^-WBITS of the
+ * sum, halves up. raw is room for `taps` unrounded weights.
  */
-static void make_row_cfg(int32_t *w, int32_t num, int32_t den, int taps, int half, double cutoff)
+static void make_row_with(int32_t *w, int32_t num, int32_t den, int taps, int half, int64_t cn,
+                          int64_t cd, int64_t *raw)
 {
-    double raw[WIDE_JOIN], sum = 0.0, f = (double)num / (double)den;
-    double i0b = bessel_i0(8.0);
+    clarus_u128 sum = clarus_u128_of(0);
+    clarus_u128 i0b = bessel_i0_q54(16, 1);
+    uint64_t A = (uint64_t)den * (uint64_t)half;
+
     for (int i = 0; i < taps; i++) {
-        double x = (double)(i - (half - 1)) - f;
-        double u = x / (double)half;
-        double arg = 1.0 - u * u;
-        double win = bessel_i0(8.0 * (arg > 0.0 ? dsqrt(arg) : 0.0)) / i0b;
-        double s = x == 0.0 ? cutoff : sinpi(cutoff * x) / (PI * x);
-        raw[i] = s * win;
-        sum = sum + raw[i];
+        int64_t X = (int64_t)(i - (half - 1)) * den - num;
+        uint64_t aX = X < 0 ? (uint64_t)-X : (uint64_t)X;
+        int64_t s, win;
+
+        /* the sinc, Q62 */
+        if (X == 0) {
+            s = (int64_t)clarus_u128_divmod(clarus_u128_shl(clarus_u128_of((uint64_t)cn), 62),
+                                            clarus_u128_of((uint64_t)cd), NULL).lo;
+        } else {
+            int64_t sn = clarus_fx_sinpi(cn * X, cd * den);
+            uint64_t mag = sn < 0 ? (uint64_t)-sn : (uint64_t)sn;
+            /* sin / pi, then times den / X */
+            uint64_t over_pi = clarus_u128_shr(clarus_u128_add(clarus_u128_mul64(mag, INV_PI_Q62),
+                                                               clarus_u128_of((uint64_t)1 << 61)), 62).lo;
+            uint64_t v = clarus_u128_divmod(clarus_u128_mul64(over_pi, (uint64_t)den),
+                                            clarus_u128_of(aX), NULL).lo;
+            s = ((sn < 0) != (X < 0)) ? -(int64_t)v : (int64_t)v;
+        }
+
+        /* the window, Q62 */
+        if (aX >= A) {
+            win = (int64_t)clarus_u128_divmod(clarus_u128_shl(clarus_u128_of((uint64_t)1 << 54), 62),
+                                              i0b, NULL).lo;
+        } else {
+            clarus_u128 i0 = bessel_i0_q54(16 * (A * A - aX * aX), A * A);
+            win = (int64_t)clarus_u128_divmod(clarus_u128_shl(i0, 62), i0b, NULL).lo;
+        }
+
+        /* s win, Q62, rounded to nearest */
+        {
+            uint64_t ms = s < 0 ? (uint64_t)-s : (uint64_t)s;
+            uint64_t p = clarus_u128_shr(clarus_u128_add(clarus_u128_mul64(ms, (uint64_t)win),
+                                                         clarus_u128_of((uint64_t)1 << 61)), 62).lo;
+            raw[i] = s < 0 ? -(int64_t)p : (int64_t)p;
+        }
+        sum = clarus_u128_add(sum, clarus_s128_of(raw[i]));
     }
     int64_t total = 0;
     int centre = 0;
     for (int i = 0; i < taps; i++) {
-        w[i] = (int32_t)dround(raw[i] / sum * (double)(1 << WBITS));
+        /* round(raw 2^WBITS / sum), the sum positive */
+        w[i] = (int32_t)clarus_s128_div_round(clarus_u128_shl(clarus_s128_of(raw[i]), WBITS), sum);
         total += w[i];
         if (raw[i] > raw[centre])
             centre = i;
@@ -103,9 +114,27 @@ static void make_row_cfg(int32_t *w, int32_t num, int32_t den, int taps, int hal
     w[centre] += (int32_t)((1 << WBITS) - total);
 }
 
-static void make_row(int32_t *w, int32_t num, int32_t den)
+/* make_row_with's unrounded weights, on the scratch stack (base/scratch.h). */
+struct row_tmp {
+    int64_t raw[WIDE_JOIN];
+};
+
+/* make_row_with, its room taken from the scratch stack: 0, or CLARUS_E_NOMEM. */
+static int make_row_cfg(int32_t *w, int32_t num, int32_t den, int taps, int half, int64_t cn,
+                        int64_t cd)
 {
-    make_row_cfg(w, num, den, CLARUS_RESAMPLE_TAPS, CLARUS_RESAMPLE_DELAY, 0.98);
+    size_t mark = clarus_scratch_mark();
+    struct row_tmp *t = CLARUS_SCRATCH_NEW(struct row_tmp, 1);
+
+    if (t != NULL)
+        make_row_with(w, num, den, taps, half, cn, cd, t->raw);
+    clarus_scratch_release(mark);
+    return t != NULL ? 0 : CLARUS_E_NOMEM;
+}
+
+static int make_row(int32_t *w, int32_t num, int32_t den)
+{
+    return make_row_cfg(w, num, den, CLARUS_RESAMPLE_TAPS, CLARUS_RESAMPLE_DELAY, 49, 50);
 }
 
 /* ---- generic polyphase stage (11025->R, 22050->R>22050, or 22050->R<22050) --------------------- */
@@ -113,7 +142,7 @@ static void make_row(int32_t *w, int32_t num, int32_t den)
 typedef struct res_stage {
     int32_t   in_rate, rate, taps, half, hist_len;
     int32_t   den, nphase;
-    double    cutoff;
+    int64_t   cutoff_num, cutoff_den;   /* the normalised cutoff, a fraction                  */
     int32_t **rows;
     int64_t   n, m;
     int32_t  *hist;
@@ -133,7 +162,9 @@ static int stage_init(res_stage *s, int32_t in_rate, int32_t out_rate, int taps)
     s->taps = taps;
     s->half = taps / 2;
     s->hist_len = taps - 1;
-    s->cutoff = out_rate >= in_rate ? 0.98 : 0.98 * (double)out_rate / (double)in_rate;
+    /* 0.98, or 0.98 out / in when converting down */
+    s->cutoff_num = out_rate >= in_rate ? 49 : 49 * (int64_t)out_rate;
+    s->cutoff_den = out_rate >= in_rate ? 50 : 50 * (int64_t)in_rate;
     s->den = out_rate / gcd32(out_rate, in_rate);
     s->nphase = s->den < CLARUS_RESAMPLE_PHASES ? s->den : CLARUS_RESAMPLE_PHASES;
     s->rows = calloc((size_t)s->nphase, sizeof *s->rows);
@@ -145,9 +176,9 @@ static int stage_init(res_stage *s, int32_t in_rate, int32_t out_rate, int taps)
        is being set, rather than inside the first utterance that reaches it. */
     for (int32_t i = 0; i < s->nphase; i++) {
         s->rows[i] = malloc((size_t)s->taps * sizeof *s->rows[i]);
-        if (s->rows[i] == NULL)
+        if (s->rows[i] == NULL ||
+            make_row_cfg(s->rows[i], i, s->nphase, s->taps, s->half, s->cutoff_num, s->cutoff_den) != 0)
             return CLARUS_E_NOMEM;
-        make_row_cfg(s->rows[i], i, s->nphase, s->taps, s->half, s->cutoff);
     }
     return 0;
 }
@@ -173,7 +204,7 @@ static void stage_reset(res_stage *s)
 static const int32_t *stage_row(const res_stage *s, int64_t p)
 {
     int32_t idx = s->den <= CLARUS_RESAMPLE_PHASES ? (int32_t)p
-                                                   : (int32_t)(p * CLARUS_RESAMPLE_PHASES / s->den);
+                                                   : (int32_t)clarus_sdiv64(p * CLARUS_RESAMPLE_PHASES, s->den);
     return s->rows[idx];
 }
 
@@ -197,10 +228,11 @@ static int stage_chunk(res_stage *s, const int32_t *in, size_t n, int16_t *out)
     int64_t N = s->n, end = N + (int64_t)n, j = s->m, got = 0;
     for (;; j++, got++) {
         int64_t tn = j * s->in_rate;
-        int64_t fl = tn / s->rate;
+        int64_t fl = clarus_sdiv64(tn, s->rate);
         if (fl >= end)
             break;
-        const int32_t *w = stage_row(s, tn % s->rate * s->den / s->rate);
+        /* tn - fl rate is tn % rate, the remainder of the division just made */
+        const int32_t *w = stage_row(s, clarus_sdiv64((tn - fl * s->rate) * s->den, s->rate));
         const int32_t *src = buf + (fl - s->hist_len - (N - s->hist_len));
         int64_t acc = 0;
         for (int i = 0; i < s->taps; i++)
@@ -262,8 +294,10 @@ int clarus_resample_create(clarus_resample **out, int32_t out_rate, bool wideban
         return 0;
     }
 
-    make_row(r->w2[0], 0, 2);
-    make_row(r->w2[1], 1, 2);
+    if (make_row(r->w2[0], 0, 2) != 0 || make_row(r->w2[1], 1, 2) != 0) {
+        clarus_resample_destroy(r);
+        return CLARUS_E_NOMEM;
+    }
     for (int i = 0; i < CLARUS_RESAMPLE_TAPS; i++) {
         r->lp22[2 * i] = r->w2[1][i];
         r->lp22[2 * i + 1] = r->w2[0][i];
@@ -443,7 +477,8 @@ uint32_t clarus_resample_weights_hash(int32_t out_rate)
     int32_t np = den < CLARUS_RESAMPLE_PHASES ? den : CLARUS_RESAMPLE_PHASES;
     int32_t w[CLARUS_RESAMPLE_TAPS];
     for (int32_t p = 0; p < np; p++) {
-        make_row(w, p, np);
+        if (make_row(w, p, np) != 0)
+            return 0;                   /* no room on the scratch stack: there is no error value */
         for (int i = 0; i < CLARUS_RESAMPLE_TAPS; i++)
             for (int b = 0; b < 4; b++)
                 h = (h ^ (((uint32_t)w[i] >> (8 * b)) & 0xffu)) * 16777619u;

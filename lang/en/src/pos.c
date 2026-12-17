@@ -9,11 +9,12 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "pos.h"
 #include "text/lex.h"
 
 enum {
-    POS_WIN      = 64,   /* max words per Viterbi window (keeps stack frame < 6 KiB) */
+    POS_WIN      = 64,   /* max words per Viterbi window (bounds its scratch lattice) */
     POS_OVERLAP  = 8,    /* overlap between consecutive windows on very long inputs  */
     POS_KEY_MAX  = 64,
     POS_NEG_INF  = -30000
@@ -1920,17 +1921,24 @@ static void refine_window(const en_pos_word *w, uint32_t nw, int16_t emit[][EN_P
 
 /* ---- Viterbi decoder over one window (nw <= POS_WIN) ---------------------------------------- */
 
-static void tag_window(const clarus_langdata *d, const en_pos_word *w, uint32_t nw, uint8_t *tags)
-{
+/* tag_window's lattice, on the scratch stack (base/scratch.h). */
+struct tag_tmp {
     int16_t emit[POS_WIN][EN_POS_N];
     uint8_t back[POS_WIN][EN_POS_N];
     int32_t dp_prev[EN_POS_N];
     int32_t dp_curr[EN_POS_N];
+};
+
+static void tag_window_with(const clarus_langdata *d, const en_pos_word *w, uint32_t nw, uint8_t *tags,
+                            struct tag_tmp *tmp)
+{
+    int16_t (*emit)[EN_POS_N] = tmp->emit;
+    uint8_t (*back)[EN_POS_N] = tmp->back;
+    int32_t *dp_prev = tmp->dp_prev;
+    int32_t *dp_curr = tmp->dp_curr;
     int best_t = EN_POS_NOUN_SG;
     int32_t best_v = POS_NEG_INF * 1024;
 
-    if (nw == 0)
-        return;
     for (uint32_t i = 0; i < nw; i++)
         emit_token(d, &w[i], i, emit[i]);
     apply_structural_signals(w, nw, emit);
@@ -1960,7 +1968,7 @@ static void tag_window(const clarus_langdata *d, const en_pos_word *w, uint32_t 
             dp_curr[curr] = bval + (int32_t)emit[i][curr];
             back[i][curr] = bprev;
         }
-        memcpy(dp_prev, dp_curr, sizeof dp_prev);
+        memcpy(dp_prev, dp_curr, sizeof tmp->dp_prev);
     }
 
     for (int t = 0; t < EN_POS_N; t++) {
@@ -1979,6 +1987,23 @@ static void tag_window(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     refine_window(w, nw, emit, tags);
 }
 
+/* Tags the window. Returns 0, or CLARUS_E_NOMEM when the scratch stack has no room for the
+   lattice (the tags are then left as they were). */
+static int tag_window(const clarus_langdata *d, const en_pos_word *w, uint32_t nw, uint8_t *tags)
+{
+    size_t mark;
+    struct tag_tmp *t;
+
+    if (nw == 0)
+        return 0;
+    mark = clarus_scratch_mark();
+    t = CLARUS_SCRATCH_NEW(struct tag_tmp, 1);
+    if (t != NULL)
+        tag_window_with(d, w, nw, tags, t);
+    clarus_scratch_release(mark);
+    return t != NULL ? 0 : CLARUS_E_NOMEM;
+}
+
 /* ---- public API (pos.h) --------------------------------------------------------------------- */
 
 int en_pos_tag_words(const clarus_langdata *d, const en_pos_word *words, uint32_t nw,
@@ -1990,16 +2015,17 @@ int en_pos_tag_words(const clarus_langdata *d, const en_pos_word *words, uint32_
         return 0;
     if (words == NULL || tags == NULL)
         return CLARUS_E_ARG;
-    if (nw <= POS_WIN) {
-        tag_window(d, words, nw, tags);
-        return 0;
-    }
+    if (nw <= POS_WIN)
+        return tag_window(d, words, nw, tags);
     while (pos < nw) {
         uint32_t len = nw - pos > POS_WIN ? POS_WIN : nw - pos;
         uint8_t wtags[POS_WIN];
         uint32_t keep_from = pos == 0 ? 0 : POS_OVERLAP / 2;
 
-        tag_window(d, words + pos, len, wtags);
+        int rc = tag_window(d, words + pos, len, wtags);
+
+        if (rc != 0)
+            return rc;
         for (uint32_t i = keep_from; i < len; i++)
             tags[pos + i] = wtags[i];
         if (pos + len >= nw)
@@ -2009,12 +2035,18 @@ int en_pos_tag_words(const clarus_langdata *d, const en_pos_word *words, uint32_
     return 0;
 }
 
-int en_pos_tag_phrase(const clarus_front *fe, const clarus_stretch *u, uint32_t phrase_idx,
-                      uint8_t *tags, uint32_t cap)
+/* en_pos_tag_phrase's words and their keys, on the scratch stack (base/scratch.h). */
+struct phrase_tmp {
+    en_pos_word words[POS_WIN];
+    uint8_t     keys[POS_WIN][POS_KEY_MAX];
+};
+
+static int tag_phrase_with(const clarus_front *fe, const clarus_stretch *u, uint32_t phrase_idx,
+                           uint8_t *tags, uint32_t cap, struct phrase_tmp *t)
 {
     const clarus_phrase *ph;
-    en_pos_word words[POS_WIN];
-    uint8_t keys[POS_WIN][POS_KEY_MAX];
+    en_pos_word *words = t->words;
+    uint8_t (*keys)[POS_KEY_MAX] = t->keys;
     uint32_t w0, nw, done = 0;
     bool qmark = false;
 
@@ -2057,9 +2089,23 @@ int en_pos_tag_phrase(const clarus_front *fe, const clarus_stretch *u, uint32_t 
             words[i].pbreak = 0;
             words[i].qmark = (uint8_t)(qmark ? 1 : 0);
         }
-        tag_window(clarus_front_data(fe), words, chunk, ctags);
+        int rc = tag_window(clarus_front_data(fe), words, chunk, ctags);
+
+        if (rc != 0)
+            return rc;
         memcpy(tags + done, ctags, chunk);
         done += chunk;
     }
     return 0;
+}
+
+int en_pos_tag_phrase(const clarus_front *fe, const clarus_stretch *u, uint32_t phrase_idx,
+                      uint8_t *tags, uint32_t cap)
+{
+    size_t mark = clarus_scratch_mark();
+    struct phrase_tmp *t = CLARUS_SCRATCH_NEW(struct phrase_tmp, 1);
+    int rc = t != NULL ? tag_phrase_with(fe, u, phrase_idx, tags, cap, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }

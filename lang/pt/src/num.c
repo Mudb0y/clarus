@@ -10,6 +10,7 @@
  */
 #include <string.h>
 
+#include "base/scratch.h"
 #include "lang/langdata.h"
 #include "pack/schema.h"
 #include "pt.h"
@@ -120,8 +121,8 @@ void pt_nc_card(pt_nc *c, unsigned long long v, bool fem)
 
         if (v < S[i])
             continue;
-        q = v / S[i];
-        r = v % S[i];
+        q = clarus_udiv64(v, S[i]);
+        r = clarus_umod64(v, S[i]);
         if (S[i] == 1000 && q == 1) {
             sword(c, 1000, C_MASC);
         } else {
@@ -151,7 +152,7 @@ void pt_nc_ord(pt_nc *c, unsigned long long v, bool fem)
     int col = fem ? C_OFEM : C_OMASC;
 
     if (v >= 1000) {
-        unsigned long long q = v / 1000, r = v % 1000;
+        unsigned long long q = clarus_udiv64(v, 1000), r = clarus_umod64(v, 1000);
 
         if (q != 1) {
             pt_nc_card(c, q, false);
@@ -165,8 +166,8 @@ void pt_nc_ord(pt_nc *c, unsigned long long v, bool fem)
         return;
     }
     if (v >= 100) {
-        nword(c, (unsigned)(v / 100 * 100), col);
-        v %= 100;
+        nword(c, (unsigned)(clarus_udiv64(v, 100) * 100), col);
+        v = clarus_umod64(v, 100);
         if (v != 0)
             pt_nc_z(c, " ");
     }
@@ -332,18 +333,22 @@ static void fraction(pt_nc *c, const uint8_t *f, size_t nf, char sep)
         pt_nc_card(c, pt_digits_value(f, nf), false);
 }
 
-/* The number that starts at s[a] (a digit, or a sign and a digit), as far as its digits, separators and the signs that
-   follow a number go: the words are emitted and the end is *end. Always read: a run of digits that is no number in
-   the grammar is read part by part. Returns 1, 0 if there is no digit at a, or a negative error. */
-int pt_num_at(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, uint32_t *end)
+/* pt_num_at's large temporaries, on the scratch stack (base/scratch.h). */
+struct num_at_tmp {
+    run     r;
+    uint8_t ip[MAXRUN * 8];
+};
+
+static int num_at_with(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, uint32_t *end,
+                       struct num_at_tmp *tmp)
 {
     const clarus_langdata *d = clarus_front_data(fe);
     clarus_buf out = CLARUS_BUF_INIT;
     pt_nc c;
-    run r;
+    run *r = &tmp->r;
     uint32_t i = a;
     bool neg = false, plus = false, plain, fem = false;
-    uint8_t ip[MAXRUN * 8];
+    uint8_t *ip = tmp->ip;
     size_t nip;
     int rc;
 
@@ -356,19 +361,19 @@ int pt_num_at(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, uint32
         return 0;
     if (pt_nc_init(&c, d, &out) != 0)
         return CLARUS_E_DATA;
-    memset(&r, 0, sizeof r);
+    memset(r, 0, sizeof *r);
     /* the digit run: parts of digits joined by full stops and commas that have a digit on each side */
     for (;;) {
         size_t k = 0;
 
         while (i < b && pt_is_digit(d, s[i])) {
             if (k < MAXRUN)
-                r.part[r.np][k++] = s[i];
+                r->part[r->np][k++] = s[i];
             i++;
         }
-        r.len[r.np++] = k;
-        if (r.np < 8 && i + 1 < b && (s[i] == '.' || s[i] == ',') && pt_is_digit(d, s[i + 1])) {
-            r.sep[r.np - 1] = (char)s[i];
+        r->len[r->np++] = k;
+        if (r->np < 8 && i + 1 < b && (s[i] == '.' || s[i] == ',') && pt_is_digit(d, s[i + 1])) {
+            r->sep[r->np - 1] = (char)s[i];
             i++;
             continue;
         }
@@ -380,21 +385,21 @@ int pt_num_at(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, uint32
     {
         int ncomma = 0, ndot = 0;
 
-        for (int k = 0; k + 1 < r.np; k++) {
-            if (r.sep[k] == ',') ncomma++;
+        for (int k = 0; k + 1 < r->np; k++) {
+            if (r->sep[k] == ',') ncomma++;
             else ndot++;
         }
-        plain = r.np == 1;
-        if (r.np == 1) {
+        plain = r->np == 1;
+        if (r->np == 1) {
             /* a plain number: the gender is the next word's, unless a sign of the number follows */
             uint32_t j = i;
 
             while (j < b && (s[j] == 0xBA || s[j] == 0xAA || s[j] == '%' || s[j] == 0xB0))
                 j++;
             fem = j == i && i >= b && next_feminine(fe);
-            pt_nc_run(&c, r.part[0], r.len[0], fem);
-        } else if (ncomma == 0 && ndot == r.np - 1 && grouped(&r, 0, r.np) && r.len[r.np - 1] == 3) {
-            join(&r, 0, r.np, ip, &nip);
+            pt_nc_run(&c, r->part[0], r->len[0], fem);
+        } else if (ncomma == 0 && ndot == r->np - 1 && grouped(r, 0, r->np) && r->len[r->np - 1] == 3) {
+            join(r, 0, r->np, ip, &nip);
             pt_nc_run(&c, ip, nip, false);
             plain = true;
             fem = i >= b && next_feminine(fe);
@@ -405,38 +410,51 @@ int pt_num_at(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, uint32
                 pt_nc_run(&c, ip, nip, true);
             }
         } else if (ncomma == 0 && ndot == 1) {
-            pt_nc_run(&c, r.part[0], r.len[0], false);
-            fraction(&c, r.part[1], r.len[1], '.');
-        } else if (ncomma == 1 && r.sep[r.np - 2] == ',' &&
-                   (r.np == 2 || (grouped(&r, 0, r.np - 1) && r.len[r.np - 2] == 3))) {
-            join(&r, 0, r.np - 1, ip, &nip);
+            pt_nc_run(&c, r->part[0], r->len[0], false);
+            fraction(&c, r->part[1], r->len[1], '.');
+        } else if (ncomma == 1 && r->sep[r->np - 2] == ',' &&
+                   (r->np == 2 || (grouped(r, 0, r->np - 1) && r->len[r->np - 2] == 3))) {
+            join(r, 0, r->np - 1, ip, &nip);
             pt_nc_run(&c, ip, nip, false);
-            fraction(&c, r.part[r.np - 1], r.len[r.np - 1], ',');
+            fraction(&c, r->part[r->np - 1], r->len[r->np - 1], ',');
         } else {
-            for (int k = 0; k < r.np; k++) {
-                pt_nc_run(&c, r.part[k], r.len[k], false);
-                if (k + 1 < r.np)
-                    pt_nc_z(&c, r.sep[k] == ',' ? " v\xEDrgula " : " ponto ");
+            for (int k = 0; k < r->np; k++) {
+                pt_nc_run(&c, r->part[k], r->len[k], false);
+                if (k + 1 < r->np)
+                    pt_nc_z(&c, r->sep[k] == ',' ? " v\xEDrgula " : " ponto ");
             }
         }
     }
     /* the signs that follow a number */
-    if (i < b && (s[i] == 0xBA || s[i] == 0xAA) && plain && !neg && !plus && r.len[0] <= 6 && r.part[0][0] != '0') {
+    if (i < b && (s[i] == 0xBA || s[i] == 0xAA) && plain && !neg && !plus && r->len[0] <= 6 && r->part[0][0] != '0') {
         c.out->len = 0;
-        pt_nc_ord(&c, pt_digits_value(r.part[0], r.len[0]), s[i] == 0xAA);
+        pt_nc_ord(&c, pt_digits_value(r->part[0], r->len[0]), s[i] == 0xAA);
         i++;
         *end = i;
     } else if (i < b && s[i] == '%') {
         pt_nc_z(&c, " por cento");
         *end = ++i;
     } else if (i < b && s[i] == 0xB0) {
-        bool one = plain && r.len[0] == 1 && r.part[0][0] == '1';
+        bool one = plain && r->len[0] == 1 && r->part[0][0] == '1';
 
         pt_nc_z(&c, one ? " grau" : " graus");
         *end = ++i;
     }
     rc = finish(fe, &c, &out);
     return rc < 0 ? rc : 1;
+}
+
+/* The number that starts at s[a] (a digit, or a sign and a digit), as far as its digits, separators and the signs that
+   follow a number go: the words are emitted and the end is *end. Always read: a run of digits that is no number in
+   the grammar is read part by part. Returns 1, 0 if there is no digit at a, or a negative error. */
+int pt_num_at(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, uint32_t *end)
+{
+    size_t mark = clarus_scratch_mark();
+    struct num_at_tmp *tmp = CLARUS_SCRATCH_NEW(struct num_at_tmp, 1);
+    int rc = tmp != NULL ? num_at_with(fe, s, a, b, end, tmp) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /* Digits said one by one, as the masculine cardinals. */

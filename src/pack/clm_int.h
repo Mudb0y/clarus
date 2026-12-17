@@ -6,9 +6,18 @@
  * blobs by hand. Everything else sees a model through pack/clm.h. docs/FORMATS.md describes the
  * same layout in words.
  *
- * A compiled model is a header and fourteen tables, little-endian, 4-byte aligned, addressed by
+ * A compiled model is a header and its tables, little-endian, 4-byte aligned, addressed by
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
+ *
+ * Three formats are read (pack/clm.h):
+ *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
+ *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
+ *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves
+ *      of every subtree the walk passes over, so it costs the size of the tree.
+ *   3  format 2 with a fifteenth table, CLM_T_YES, and so a 136-byte header. CLM_T_YES holds,
+ *      for every test node, the leaves of the subtree its test leads to when it holds; with it
+ *      a leaf's number costs the depth of the tree. clarus-datac writes format 3.
  *
  * Layer 1.
  */
@@ -36,8 +45,24 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
                                               inputs of the check vectors                         */
     CLM_T_CHECK,            /* clm_check      check vectors                                       */
     CLM_T_STR,              /* char           names, each zero-terminated                         */
+    CLM_T_YES,              /* uint32_t       format 3 only: for each test node, the leaves of its
+                                              "yes" subtree. The tests of each tree in pre-order,
+                                              the trees in the order of CLM_T_OUT (see below)     */
     CLM_T_N
 };
+
+/* The tables of formats 1 and 2: all but CLM_T_YES. */
+enum { CLM_T_N_V2 = CLM_T_YES };
+
+/* CLM_T_YES (format 3). A tree of L leaves has L - 1 tests, for every test has two branches.
+   Number a tree's tests 0..L-2 in pre-order; the tests of the "yes" subtree of test k are then
+   k+1 .. k+y[k]-1, where y[k] is the leaves of that subtree, and its "no" subtree begins at test
+   k + y[k]. So a walk that keeps the number k of the test it stands on, and the number r of the
+   first leaf below it (0 at the root), goes to k+1 on yes, and to k + y[k] with r += y[k] on
+   no; at the leaf, r is the leaf's number among the tree's leaves (clm_node.no of format 1).
+   The trees' runs lie one after another in the order of their outputs in CLM_T_OUT, so the run
+   of a tree output begins at the sum of (c - 1) over the tree outputs before it, and the table
+   holds exactly the sum over all of them. clarus_clm_open checks every y[k] against the tree. */
 
 typedef struct clm_span {
     uint32_t off;           /* bytes from the start of the blob; a multiple of 4                  */
@@ -49,8 +74,9 @@ typedef struct clm_hdr {
     uint32_t format;        /* CLARUS_CLM_FORMAT                                                     */
     uint32_t size;          /* bytes, header included                                             */
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
-    clm_span tab[CLM_T_N];
-} clm_hdr;                  /* 128 bytes */
+    clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
+                               128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
+} clm_hdr;                  /* 136 bytes (format 3) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -159,7 +185,7 @@ typedef struct clm_check {
     uint32_t entry;         /* the entry the answer must come from, or CLM_NO_ENTRY               */
 } clm_check;                /* 20 bytes */
 
-_Static_assert(sizeof(clm_hdr) == 128, "clm_hdr layout");
+_Static_assert(sizeof(clm_hdr) == 136, "clm_hdr layout");
 _Static_assert(sizeof(clm_use) == 12, "clm_use layout");
 _Static_assert(sizeof(clm_out) == 20, "clm_out layout");
 _Static_assert(sizeof(clm_node) == 12, "clm_node layout");
@@ -176,13 +202,31 @@ _Static_assert(sizeof(clarus_clm_tform) == 8, "clarus_clm_tform layout");
 static const uint8_t clm_elem[CLM_T_N] = {
     sizeof(clm_use), sizeof(clm_out), sizeof(clm_node), sizeof(clm_set), sizeof(uint32_t),
     sizeof(uint32_t), sizeof(int16_t), sizeof(clm_shape), sizeof(clarus_clm_tform), sizeof(clm_step),
-    sizeof(clm_table), sizeof(int32_t), sizeof(clm_check), 1
+    sizeof(clm_table), sizeof(int32_t), sizeof(clm_check), 1, sizeof(uint32_t)
 };
 
-/* Element size of table t in format 1 or format 2. */
+/* Formats 2 and 3 keep trees as bytecode, sets as clm_set_v2, and checks as a byte stream. */
+static inline bool clm_is_code(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_V2 || format == CLARUS_CLM_FORMAT;
+}
+
+/* The bytes of the header of a blob of this format, and the tables it has. */
+static inline uint32_t clm_hdr_size(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT ? (uint32_t)sizeof(clm_hdr)
+                                       : (uint32_t)(sizeof(clm_hdr) - sizeof(clm_span));
+}
+
+static inline int clm_tables(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT ? CLM_T_N : CLM_T_N_V2;
+}
+
+/* Element size of table t in format 1, 2 or 3. */
 static inline uint8_t clm_elem_size(uint32_t format, int t)
 {
-    if (format == CLARUS_CLM_FORMAT) {
+    if (clm_is_code(format)) {
         if (t == CLM_T_NODE || t == CLM_T_CHECK)
             return 1;
         if (t == CLM_T_SET)
@@ -309,7 +353,8 @@ static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_
     }
 }
 
-/* Counts total nodes and leaves inside a validated format 2 subtree code[start..end). */
+/* Counts total nodes and leaves inside a validated format 2 subtree code[start..end): the slow
+   way to a leaf's number, for format 2 and for tools; format 3 has CLM_T_YES. */
 static inline void clm_v2_count_subtree(const uint8_t *code, uint32_t start, uint32_t end,
                                         uint32_t *out_nodes, uint32_t *out_leaves)
 {

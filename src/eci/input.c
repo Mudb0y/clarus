@@ -24,6 +24,7 @@
 
 #include "eci/eci_int.h"
 
+#include "base/scratch.h"
 #include "text/annot.h"
 #include "units/units.h"
 
@@ -119,11 +120,15 @@ static int send_ctl(eci_inst *in, int kind, int32_t value)
     return send_item(in, &item);
 }
 
-/* Everything again, as clarus_annot_resend orders it. Returns how many items went, or an error. */
-static int resend_all(eci_inst *in, const eci_snap *s, const eci_langinfo *li)
+/* resend_all's item list, on the scratch stack (base/scratch.h). */
+struct resend_tmp {
+    clarus_ctl items[64];
+};
+
+static int resend_all_with(eci_inst *in, const eci_snap *s, const eci_langinfo *li, struct resend_tmp *t)
 {
     clarus_resend st;
-    clarus_ctl items[64];
+    clarus_ctl *items = t->items;
     int n;
 
     memset(&st, 0, sizeof st);
@@ -141,7 +146,7 @@ static int resend_all(eci_inst *in, const eci_snap *s, const eci_langinfo *li)
     st.want_phonemes = (uint8_t)s->v[ECI_S_WANT_PHON];
     st.romaniser = (uint8_t)s->v[ECI_S_ROMANISER];
     st.clarity = (uint8_t)s->v[ECI_S_CLARITY];
-    n = clarus_annot_resend(&li->d, &st, items, (int)(sizeof items / sizeof items[0]));
+    n = clarus_annot_resend(&li->d, &st, items, (int)(sizeof t->items / sizeof t->items[0]));
     if (n < 0)
         return n;
     for (int i = 0; i < n; i++)
@@ -149,6 +154,17 @@ static int resend_all(eci_inst *in, const eci_snap *s, const eci_langinfo *li)
             return CLARUS_E_NOMEM;
     memcpy(in->sent.v, s->v, sizeof in->sent.v);
     in->sent.known = (1u << ECI_S_N) - 1;
+    return n;
+}
+
+/* Everything again, as clarus_annot_resend orders it. Returns how many items went, or an error. */
+static int resend_all(eci_inst *in, const eci_snap *s, const eci_langinfo *li)
+{
+    size_t mark = clarus_scratch_mark();
+    struct resend_tmp *t = CLARUS_SCRATCH_NEW(struct resend_tmp, 1);
+    int n = t != NULL ? resend_all_with(in, s, li, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
     return n;
 }
 

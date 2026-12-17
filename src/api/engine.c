@@ -29,11 +29,30 @@
 
 #include "api/api_int.h"
 
+#include "base/scratch.h"
 #include "text/annot.h"
 #include "text/input.h"
 #include "units/units.h"
 
 /* The control item each setting travels as. */
+
+/* The IEEE-754 single-precision bits of v / 32768, which is exact: a 16-bit sample has at most 15
+   significant bits, well within a float's 24. Built from the integer, so that no floating point is
+   needed to deliver CLARUS_FORMAT_F32. */
+static uint32_t f32_of_pcm16(int16_t v)
+{
+    uint32_t sign = v < 0 ? UINT32_C(0x80000000) : 0;
+    uint32_t m = v < 0 ? (uint32_t)(-(int32_t)v) : (uint32_t)v;
+    uint32_t e = 0;
+
+    if (m == 0)
+        return sign;
+    while ((m >> (e + 1)) != 0)
+        e++;                                    /* m lies in [2^e, 2^(e+1)) */
+    /* m 2^-15 = 1.f 2^(e - 15): biased exponent e - 15 + 127, the fraction m's bits below its top */
+    return sign | ((e + 112) << 23) | ((m << (23 - e)) & UINT32_C(0x7FFFFF));
+}
+
 static const uint16_t KIND[S_N] = {
     [S_RATE] = CLARUS_C_RATE,              [S_WIDEBAND] = CLARUS_C_WIDEBAND,
     [S_PRESET] = CLARUS_C_VOICE_PRESET,
@@ -170,11 +189,15 @@ static int send_ctl(clarus_engine *e, int kind, int32_t value)
     return put_item(e, &c);
 }
 
-/* Everything, in the one order clarus_annot_resend gives. */
-static int resend_all(clarus_engine *e, const api_lang *l)
+/* resend_all's item list, on the scratch stack (base/scratch.h). */
+struct resend_tmp {
+    clarus_ctl items[64];
+};
+
+static int resend_all_with(clarus_engine *e, const api_lang *l, struct resend_tmp *t)
 {
     clarus_resend st;
-    clarus_ctl items[64];
+    clarus_ctl *items = t->items;
     int n, rc;
 
     memset(&st, 0, sizeof st);
@@ -192,7 +215,7 @@ static int resend_all(clarus_engine *e, const api_lang *l)
     st.want_phonemes = (uint8_t)e->v[S_PHONEMES];
     st.romaniser = (uint8_t)e->v[S_ROMANISER];
     st.clarity = (uint8_t)e->v[S_CLARITY];
-    n = clarus_annot_resend(&l->data, &st, items, (int)CLARUS_COUNT(items));
+    n = clarus_annot_resend(&l->data, &st, items, (int)CLARUS_COUNT(t->items));
     if (n < 0)
         return n;
     for (int i = 0; i < n; i++)
@@ -201,6 +224,17 @@ static int resend_all(clarus_engine *e, const api_lang *l)
     memcpy(e->sent_v, e->v, sizeof e->sent_v);
     e->sent_known = S_ALL;
     return 0;
+}
+
+/* Everything, in the one order clarus_annot_resend gives. */
+static int resend_all(clarus_engine *e, const api_lang *l)
+{
+    size_t mark = clarus_scratch_mark();
+    struct resend_tmp *t = CLARUS_SCRATCH_NEW(struct resend_tmp, 1);
+    int rc = t != NULL ? resend_all_with(e, l, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /*
@@ -476,7 +510,7 @@ static int sink(void *ctx, const clarus_core_event *cev)
         ev.samples = cev->pcm;
         if (e->utt_format == CLARUS_FORMAT_F32) {
             if (e->fcap < cev->n) {
-                float *f = realloc(e->fbuf, cev->n * sizeof *f);
+                uint32_t *f = realloc(e->fbuf, cev->n * sizeof *f);
 
                 if (f == NULL)
                     return fail(e, CLARUS_E_NOMEM);
@@ -484,7 +518,7 @@ static int sink(void *ctx, const clarus_core_event *cev)
                 e->fcap = cev->n;
             }
             for (size_t i = 0; i < cev->n; i++)
-                e->fbuf[i] = (float)cev->pcm[i] * (1.0f / 32768.0f);
+                e->fbuf[i] = f32_of_pcm16(cev->pcm[i]);
             ev.samples = e->fbuf;
         }
         e->offset += cev->n;

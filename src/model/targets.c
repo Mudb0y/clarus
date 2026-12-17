@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "base/scratch.h"
 #include "model/voice.h"
 #include "seam/frame.h"
 
@@ -249,18 +250,25 @@ static bool h_after_pause(const clarus_stretch *s, uint32_t seg)
     return seg > 0 && s->seg[seg - 1].kind == CLARUS_SEG_PAUSE && s->seg[seg].onset == CLARUS_ONSET_H;
 }
 
+/* The features and anchors enus_track_cap reads of a following segment: room its callers take
+   from the scratch stack (base/scratch.h), with their own temporaries. */
+struct cap_tmp {
+    int32_t vec_j[CLARUS_FEAT_MAX];
+    int32_t an_j[CLARUS_AN_N];
+};
+
 /* Earliest timestamp on track `tr` that a following US English segment will emit, so `seg`
    never writes past its successor and avoids CLARUS_PT_REFUSED drops. */
 static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
                                 const clarus_stretch *s, uint32_t seg, int tr,
-                                const int32_t *cur_an)
+                                const int32_t *cur_an, struct cap_tmp *ct)
 {
     int o = clarus_clm_find(m, clarus_frame_name[clarus_track_pos[tr]]);
 
     if (o < 0)
         return INT32_MAX;
     for (uint32_t j = seg + 1; j < s->nseg; j++) {
-        int32_t vec_j[CLARUS_FEAT_MAX], an_j[CLARUS_AN_N];
+        int32_t *vec_j = ct->vec_j, *an_j = ct->an_j;
         const clarus_clm_tform *forms_j;
         const int16_t *rec_j;
         int width_j = 0, nf_j;
@@ -352,9 +360,11 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
     return INT32_MAX;
 }
 
-/* clarus_targets_default, leaving the segment's feature vector in vec. */
+/* clarus_targets_default, leaving the segment's feature vector in vec; ct is room for
+   enus_track_cap. */
 static int default_points(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
-                          clarus_point *out, int cap, const clarus_feat_watch *watch, int32_t *vec)
+                          clarus_point *out, int cap, const clarus_feat_watch *watch, int32_t *vec,
+                          struct cap_tmp *ct)
 {
     int32_t an[CLARUS_AN_N];
     const clarus_clm *m = model_of(L);
@@ -396,7 +406,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         if (nf < 0 || nf != width - 1)
             return CLARUS_E_DATA;
         if (is_enus && is_env_tr) {
-            cap_t = enus_track_cap(L, m, s, seg, tr, an);
+            cap_t = enus_track_cap(L, m, s, seg, tr, an, ct);
             if (an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && cap_t < an[CLARUS_AN_S])
                 cap_t = an[CLARUS_AN_S];
             if (tr == CLARUS_T_AV)
@@ -576,12 +586,21 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     return n;
 }
 
+/* clarus_targets_default's feature vector and room, on the scratch stack (base/scratch.h). */
+struct default_tmp {
+    int32_t        vec[CLARUS_FEAT_MAX];
+    struct cap_tmp ct;
+};
+
 int clarus_targets_default(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
                         clarus_point *out, int cap, const clarus_feat_watch *watch)
 {
-    int32_t vec[CLARUS_FEAT_MAX];
+    size_t mark = clarus_scratch_mark();
+    struct default_tmp *t = CLARUS_SCRATCH_NEW(struct default_tmp, 1);
+    int rc = t != NULL ? default_points(L, s, seg, out, cap, watch, t->vec, &t->ct) : CLARUS_E_NOMEM;
 
-    return default_points(L, s, seg, out, cap, watch, vec);
+    clarus_scratch_release(mark);
+    return rc;
 }
 
 /*
@@ -592,13 +611,20 @@ int clarus_targets_default(const clarus_langdata *L, const clarus_stretch *s, ui
  * what is idle and what is the sound's own. A record whose length is not the track's count of
  * points was fitted on another context (off support): the laws' values stand.
  */
-int clarus_targets_segment(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
-                        clarus_point *out, int cap, const clarus_feat_watch *watch)
+/* clarus_targets_segment's large temporaries, on the scratch stack (base/scratch.h). */
+struct segment_tmp {
+    int32_t        vec[CLARUS_FEAT_MAX];
+    int32_t        orig[CLARUS_TARGETS_MAX];
+    struct cap_tmp ct;
+};
+
+static int segment_with(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                        clarus_point *out, int cap, const clarus_feat_watch *watch, struct segment_tmp *t)
 {
-    int32_t vec[CLARUS_FEAT_MAX], orig[CLARUS_TARGETS_MAX];
+    int32_t *vec = t->vec, *orig = t->orig;
     const clarus_voice_state *v;
     const clarus_clm *m = model_of(L);
-    int n = default_points(L, s, seg, out, cap, watch, vec), k;
+    int n = default_points(L, s, seg, out, cap, watch, vec, &t->ct), k;
 
     if (n < 0)
         return n;
@@ -635,4 +661,15 @@ int clarus_targets_segment(const clarus_langdata *L, const clarus_stretch *s, ui
         }
     }
     return n;
+}
+
+int clarus_targets_segment(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                        clarus_point *out, int cap, const clarus_feat_watch *watch)
+{
+    size_t mark = clarus_scratch_mark();
+    struct segment_tmp *t = CLARUS_SCRATCH_NEW(struct segment_tmp, 1);
+    int rc = t != NULL ? segment_with(L, s, seg, out, cap, watch, t) : CLARUS_E_NOMEM;
+
+    clarus_scratch_release(mark);
+    return rc;
 }

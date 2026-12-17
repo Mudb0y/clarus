@@ -1,0 +1,38 @@
+# Every feature of speakup_clarus once, in order, each marked so that the recording can be read
+# against the console (wav-speech.py). Run with --expect-panic --append "panic_on_oops=1".
+load /speakup_clarus.ko
+sleep 4000
+cat /sys/module/speakup_clarus/parameters/handover
+mark speak
+write /sys/accessibility/speakup/synth_direct This is a long sentence, spoken only to be stopped part of the way through by a flush, as a key would stop it.\n
+sleep 2000
+mark flush
+write /sys/accessibility/speakup/silent 2
+sleep 2000
+mark index
+write /sys/accessibility/speakup/synth_direct One.\x013i Two.\x014i Three.\x015i\n
+sleep 5000
+cat /sys/module/speakup_clarus/parameters/index
+mark handover
+write /sys/module/speakup_clarus/parameters/handover 1
+sleep 1000
+cat /proc/asound/card0/pcm0p/sub0/status
+write /sys/accessibility/speakup/synth_direct This must not be heard.\n
+sleep 2000
+mark takeback
+write /sys/module/speakup_clarus/parameters/handover 0
+sleep 2000
+cat /proc/asound/card0/pcm0p/sub0/status
+write /sys/accessibility/speakup/synth_direct Back again.\n
+sleep 3000
+mark soft
+write /sys/accessibility/speakup/synth soft
+sleep 1500
+cat /proc/asound/card0/pcm0p/sub0/status
+mark clarus
+write /sys/accessibility/speakup/synth clarus
+sleep 3000
+write /sys/accessibility/speakup/synth_direct Clarus once more.\n
+sleep 4000
+mark panic
+write /proc/sysrq-trigger c

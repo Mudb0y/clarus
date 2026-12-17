@@ -23,31 +23,39 @@ static int predict(const clarus_langdata *lang, clarus_stretch *s, const clarus_
     return 0;
 }
 
-/* Scale the pieces separately. Preserve even a one-millisecond transition
-   so the release and the formant targets keep their original anchors. */
-static int scale(int ms, double factor)
+/* Scale the pieces separately, by the exact ratio num / den, so that a
+   piece landing on a half rounds to even and not by the ratio's rounding.
+   Preserve even a one-millisecond transition so the release and the formant
+   targets keep their original anchors. */
+static int scale(int ms, int64_t num, int64_t den)
 {
-    return ms ? (int)fmax(1, nearest(ms * factor)) : 0;
+    if (!ms)
+        return 0;
+    int n = nearest(clarus_q_ratio(ms * num, den));
+    return n < 1 ? 1 : n;
 }
 
-static void resize(clarus_seg *g, double factor)
+static void resize(clarus_seg *g, int64_t num, int64_t den)
 {
-    int main = scale(g->dur - g->lead - g->tail, factor);
-    int lead = scale(g->lead - g->fold, factor);
-    g->fold = scale(g->fold, factor);
+    int main = scale(g->dur - g->lead - g->tail, num, den);
+    int lead = scale(g->lead - g->fold, num, den);
+    g->fold = scale(g->fold, num, den);
     g->lead = g->fold + lead;
-    g->tail = scale(g->tail, factor);
+    g->tail = scale(g->tail, num, den);
     g->dur = g->lead + main + g->tail;
 }
 
-static double ratio(const clarus_stretch *s, const clarus_stretch *proxy, uint32_t i, uint32_t end)
+/* The Polish to US duration ratio of segments i to end, as a fraction (1 where either is 0). */
+typedef struct fraction { int64_t num, den; } fraction;
+
+static fraction ratio(const clarus_stretch *s, const clarus_stretch *proxy, uint32_t i, uint32_t end)
 {
     int64_t pl = 0, us = 0;
     for (; i < end; i++) {
         pl += s->seg[i].dur;
         us += proxy->seg[i].dur;
     }
-    return pl && us ? (double)pl / us : 1;
+    return pl && us ? (fraction){ pl, us } : (fraction){ 1, 1 };
 }
 
 static void rhythm(clarus_stretch *s, const clarus_stretch *proxy)
@@ -60,15 +68,22 @@ static void rhythm(clarus_stretch *s, const clarus_stretch *proxy)
             i = end;
             continue;
         }
-        double tempo = ratio(s, proxy, i, end);
+        fraction tempo = ratio(s, proxy, i, end);
         while (i < end) {
             uint32_t next = i + 1;
             while (next < end && s->seg[next].syl == s->seg[i].syl)
                 next++;
-            double factor = limit(0.30 + 0.70 * tempo / ratio(s, proxy, i, next), 0.78, 1.22);
+            /* 0.30 + 0.70 tempo / local, held exactly as a fraction, limited to [0.78, 1.22] */
+            fraction local = ratio(s, proxy, i, next);
+            int64_t num = 3 * tempo.den * local.num + 7 * tempo.num * local.den;
+            int64_t den = 10 * tempo.den * local.num;
+            if (100 * num < 78 * den)
+                num = 78, den = 100;
+            else if (100 * num > 122 * den)
+                num = 122, den = 100;
             for (; i < next; i++)
                 if (s->seg[i].kind == CLARUS_SEG_PHONE)
-                    resize(&s->seg[i], factor);
+                    resize(&s->seg[i], num, den);
         }
     }
 }
@@ -132,8 +147,10 @@ static int nasals(const clarus_langdata *pl, clarus_stretch *s)
             return CLARUS_E_DATA;
         n->of = CLARUS_NONE;
         n->onset = CLARUS_ONSET_NONE;
-        n->dur = (int)fmax(12, nearest(g->dur * 0.56));
-        n->lead = nearest(n->dur * 0.27);
+        n->dur = nearest(clarus_q_ratio((int64_t)g->dur * 56, 100));
+        if (n->dur < 12)
+            n->dur = 12;
+        n->lead = nearest(clarus_q_ratio((int64_t)n->dur * 27, 100));
         n->fold = n->tail = 0;
         split_position(&g->syl_pos, &n->syl_pos);
         split_position(&g->word_pos, &n->word_pos);
@@ -156,43 +173,52 @@ static const uint8_t length[128][2] = {
 static bool affricate(char a, char b) { return (a == 't' && b == 'L') || (a == 'd' && b == 'R'); }
 
 static void retime(clarus_stretch *s, clarus_seg *g, char a, char c, char b, bool last,
-                   double rate, double stretch)
+                   fx rate, fx stretch)
 {
-    double target = length[(unsigned char)c][g->stress == 1];
+    int target = length[(unsigned char)c][g->stress == 1];
     if (!target || !g->dur)
         return;
-    double weight = vowel(c) ? 0.60 : 0.48;
+    fx weight = vowel(c) ? K(60, 100) : K(48, 100);
     if (g->of != CLARUS_NONE) {
         target = strchr("dt", c) ? 44 : 56;
-        weight = 0.58;
+        weight = K(58, 100);
     } else if (affricate(a, c) || affricate(c, b)) {
         target = strchr("dt", c) ? 46 : 61;
     } else if (c == 'i' && a == 'Z' && b == 'S') {
         target = 44;
-        weight = 0.88;
+        weight = K(88, 100);
     } else if (vowel(c) && b == 'y') {
         target = 57;
-        weight = 0.86;
+        weight = K(86, 100);
     } else if (c == 'y' && vowel(a)) {
         target = 53;
-        weight = 0.72;
-    } else if (strchr("wynl", c) && g->dur < 45 * rate) {
-        weight = 0.60;
+        weight = K(72, 100);
+    } else if (strchr("wynl", c) && I(g->dur) < rate * 45) {
+        weight = K(60, 100);
     } else if (strchr("ptk", c) && a == '_') {
-        weight = 0.08;
+        weight = K(8, 100);
     }
     if (last) {
-        target = fmax(target, b == '_' ? (strchr("aiu", c) ? 99 : 87) : 70);
-        weight = 0.45;
+        int floor_ms = b == '_' ? (strchr("aiu", c) ? 99 : 87) : 70;
+        if (target < floor_ms)
+            target = floor_ms;
+        weight = K(45, 100);
     }
+    fx goal = I(target);
     if (vowel(c) && s->word[g->word].accent == -1)
-        target *= 0.86;
+        goal = clarus_q_ratio((int64_t)target * 86, 100);
     if (strchr("ylwrn", c))
-        stretch += 0.025;
-    int ms = nearest(mix(g->dur, rate * target, weight) * stretch);
-    resize(g, (double)ms / g->dur);
-    if (vowel(c) && g->lead && !g->fold && !g->tail && g->dur > g->lead)
-        g->lead = (int)limit(g->lead, 1, fmax(1, fmin(nearest(28 * rate), nearest(g->dur * 0.5))));
+        stretch += K(25, 1000);
+    int ms = nearest(mul(mix(I(g->dur), mul(rate, goal), weight), stretch));
+    resize(g, ms, g->dur);
+    if (vowel(c) && g->lead && !g->fold && !g->tail && g->dur > g->lead) {
+        int hi = nearest(rate * 28), half = nearest(clarus_q_ratio(g->dur, 2));
+        if (half < hi)
+            hi = half;
+        if (hi < 1)
+            hi = 1;
+        g->lead = g->lead < 1 ? 1 : g->lead > hi ? hi : g->lead;
+    }
 }
 
 int clarus_pl_timing(const clarus_langdata *pl, const clarus_langdata *us, clarus_stretch *s,
@@ -212,8 +238,9 @@ int clarus_pl_timing(const clarus_langdata *pl, const clarus_langdata *us, claru
             elapsed += s->seg[i].dur;
         vowels += vowel(symbol(pl, &s->seg[i]));
     }
-    double rate = limit(pow(elapsed / (185.0 * fmax(1, vowels)), 0.75), 0.35, 1.9);
-    double tempo = 1000.0 * vowels / fmax(1, (double)elapsed);
+    fx rate = limit(clarus_q_pow(clarus_q_ratio(elapsed, 185 * (int64_t)(vowels > 1 ? vowels : 1)), K(3, 4)),
+                    K(35, 100), K(19, 10));
+    fx tempo = clarus_q_ratio(1000 * (int64_t)vowels, elapsed > 1 ? elapsed : 1);
     int64_t clock = 0;
     for (uint32_t i = 0; i < s->nseg;) {
         uint32_t end = i, last = s->nseg;
@@ -228,8 +255,8 @@ int clarus_pl_timing(const clarus_langdata *pl, const clarus_langdata *us, claru
                 char a = i ? symbol(pl, &s->seg[i - 1]) : '_';
                 char b = i + 1 < s->nseg ? symbol(pl, &s->seg[i + 1]) : '_';
                 int speed = s->voice[g->voice].v[CLARUS_VP_SPEED];
-                double stretch = 1 + limit(0.065 + 0.10 * (tempo - 5.65), 0, 0.115)
-                                   * unit(1 - fabs(speed - 58.0) / 55);
+                fx stretch = ONE + mul(limit(K(65, 1000) + mul(K(1, 10), tempo - K(565, 100)), 0, K(115, 1000)),
+                                       unit(ONE - clarus_q_ratio(speed > 58 ? speed - 58 : 58 - speed, 55)));
                 retime(s, g, a, symbol(pl, g), b, i == last, rate, stretch);
             }
             g->start = (clarus_ms)clock;

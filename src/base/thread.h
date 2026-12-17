@@ -3,7 +3,8 @@
  *
  * The only header behind which thread primitives differ by platform: POSIX threads on ELF targets
  * and Android, Win32 primitives on Windows (no winpthreads, so that eci.dll depends on system DLLs
- * only), and spin locks without threads in UEFI firmware (port/uefi/). <stdatomic.h> is used
+ * only), and spin locks without threads in UEFI firmware (port/uefi/) and in the Linux kernel
+ * (port/linux-kernel/). <stdatomic.h> is used
  * directly where atomics are wanted; C11 <threads.h> is not used.
  *
  * Only the ECI layer (src/eci) creates threads and takes locks, with one exception: a dictionary
@@ -21,6 +22,10 @@
 /* UEFI firmware has no threads: port/uefi/ defines the three types and CLARUS_MUTEX_INIT, the
    mutex as a spin lock. */
 #  include "clarus_thread_uefi.h"
+#elif defined(__KERNEL__)
+/* The Linux kernel: port/linux-kernel/ defines them as UEFI's are, the engine being called from one
+   kernel thread at a time (and, after a panic, from wherever the panic happened). */
+#  include "clarus_thread_kernel.h"
 #elif defined(_WIN32)
 /* The Windows back end defines these three types and CLARUS_MUTEX_INIT over SRWLOCK,
    CONDITION_VARIABLE, and a thread handle in port/win32/. */
@@ -30,10 +35,10 @@
 typedef struct clarus_mutex  { pthread_mutex_t m; } clarus_mutex;
 typedef struct clarus_cond   { pthread_cond_t  c; } clarus_cond;
 typedef struct clarus_thread { pthread_t t; bool started; } clarus_thread;
-#  define CLARUS_MUTEX_INIT { PTHREAD_MUTEX_INITIALIZER }
+#  define CLARUS_MUTEX_INIT(name) { PTHREAD_MUTEX_INITIALIZER }
 #endif
 
-/* A mutex that was not statically initialised with CLARUS_MUTEX_INIT is initialised here. Returns 0
+/* A mutex that was not statically initialised with CLARUS_MUTEX_INIT(its own name) is initialised here. Returns 0
    or CLARUS_E_NOMEM. The mutex is not recursive: a thread that locks it twice waits for itself. */
 int  clarus_mutex_init(clarus_mutex *m);
 void clarus_mutex_destroy(clarus_mutex *m);
