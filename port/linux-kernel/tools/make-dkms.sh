@@ -27,6 +27,9 @@ BUILT_MODULE_NAME[0]="speakup_clarus"
 DEST_MODULE_LOCATION[0]="/updates/dkms"
 PRE_BUILD="port/linux-kernel/tools/fetch-speakup-headers.sh \${kernel_source_dir}"
 MAKE[0]="make -C \${kernel_source_dir} M=\${dkms_tree}/\${PACKAGE_NAME}/\${PACKAGE_VERSION}/build CLARUS_SELFTEST=n modules"
+# Only for kernels with Speakup and ALSA's PCM, as Kconfig requires, and not for a kernel that has
+# speakup_clarus already (make-kernel-patch.sh), which a module of its own would only shadow.
+BUILD_EXCLUSIVE_CONFIG="CONFIG_SPEAKUP CONFIG_SND_PCM !CONFIG_SPEAKUP_SYNTH_CLARUS"
 AUTOINSTALL="yes"
 CONF
 # DKMS runs PRE_BUILD as a program of the package, not through a shell

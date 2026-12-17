@@ -96,7 +96,12 @@ initramfs, which the initramfs integrations (section 10) fill with what
 built-in drivers declare: the firmware loader waits for the initramfs to be
 unpacked (`wait_for_initramfs`), and built-in drivers probe after it is
 scheduled. `EXTRA_FIRMWARE` serves a kernel booted without one.
-`make-kernel-patch.sh --check <.config>` reports which of those a
+`make-kernel-patch.sh --builtin <tree>` sets a tree's `.config` that way: the
+drivers the initramfs integrations take (section 10) are built in instead,
+except ISA's, which built in would probe I/O ports at every boot, and
+`make olddefconfig` keeps as modules those that depend on a module outside
+them (a GPU's HDMI audio, a Chromebook's embedded controller, Qualcomm's
+SLIMbus). `make-kernel-patch.sh --check <.config>` reports which of those a
 configuration lacks.
 
 ## 3. The Clarus kernel port

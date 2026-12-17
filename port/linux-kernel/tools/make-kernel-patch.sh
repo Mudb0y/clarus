@@ -10,6 +10,14 @@
 # make-kernel-patch.sh --diff LINUX_TREE [PATCH]: writes the change as a patch for that tree (to
 #   PATCH, or standard output) without changing the tree: apply it with patch -p1 in the tree.
 # make-kernel-patch.sh --check CONFIG: says what a kernel configuration (a .config) lacks.
+# make-kernel-patch.sh --builtin LINUX_TREE: sets the tree's .config to start speech with Speakup:
+#   speakup_clarus, Speakup, ALSA and every sound driver on a bus the kernel enumerates built in
+#   (PCI, USB, HD Audio, ASoC's platforms and codecs, virtio), with what their codecs sit on (I2C,
+#   SPI and pin controllers, SoundWire, multi-function cores): the drivers speakup_clarus's
+#   initramfs integrations take, built in instead. ISA drivers stay as they are, since built in
+#   they probe I/O ports at every boot. Run make olddefconfig after it (with the build's own flags,
+#   LLVM=1 for Clang), which keeps as a module whatever depends on a module outside these, such as
+#   a GPU's HDMI audio.
 #
 # Any kernel from 5.10 on (Speakup has been in drivers/accessibility/speakup since then). The tree
 # gains a directory and two lines, each found by what it says, not by where it is:
@@ -31,7 +39,7 @@ obj_line='obj-$(CONFIG_SPEAKUP_SYNTH_CLARUS) += clarus/'
 root=$(cd "$(dirname "$0")/../../.." && pwd)
 
 usage() {
-	echo "usage: make-kernel-patch.sh LINUX_TREE | --remove LINUX_TREE | --diff LINUX_TREE [PATCH] | --check CONFIG" >&2
+	echo "usage: make-kernel-patch.sh LINUX_TREE | --remove LINUX_TREE | --diff LINUX_TREE [PATCH] | --check CONFIG | --builtin LINUX_TREE" >&2
 	exit 2
 }
 
@@ -141,6 +149,33 @@ KCONFIG
 	printf '%s\n%s\n' "$marker" "$obj_line" >> "$sp/Makefile"
 }
 
+# builtin_config LINUX_TREE: what --builtin does
+builtin_config() {
+	tree=$1
+	[ -f "$tree/.config" ] && [ -x "$tree/scripts/config" ] ||
+		{ echo "make-kernel-patch: $tree has no .config or scripts/config" >&2; exit 1; }
+	grep -q '^CONFIG_SPEAKUP_SYNTH_CLARUS=' "$tree/.config" || grep -q '^# CONFIG_SPEAKUP_SYNTH_CLARUS is not set' "$tree/.config" ||
+		[ -f "$tree/drivers/accessibility/speakup/clarus/Kconfig" ] ||
+		{ echo "make-kernel-patch: $tree has no speakup_clarus: run make-kernel-patch.sh $tree first" >&2; exit 1; }
+	# the symbols the directories' Kconfig files define (sound/pci held HD Audio before Linux 6.17)
+	syms=$(for d in sound/pci sound/hda sound/usb sound/soc sound/virtio sound/x86 \
+			drivers/i2c/busses drivers/spi drivers/soundwire drivers/pinctrl drivers/mfd; do
+		[ -d "$tree/$d" ] && find "$tree/$d" -name 'Kconfig*' -exec \
+			sed -n 's/^[[:space:]]*\(menu\)\{0,1\}config[[:space:]]\{1,\}\([A-Za-z0-9_]\{1,\}\).*/\2/p' {} +
+	done | sort -u)
+	set -- -e SOUND -e SND -e SND_PCM -e SPEAKUP -e SPEAKUP_SYNTH_CLARUS
+	n=0
+	for s in $syms; do
+		if grep -q "^CONFIG_$s=m\$" "$tree/.config"; then
+			set -- "$@" -e "$s"
+			n=$((n + 1))
+		fi
+	done
+	# --keep-case: scripts/config upper-cases names otherwise, and some are mixed (SND_SOC_AMD_ACP6x)
+	(cd "$tree" && ./scripts/config --file .config --keep-case "$@")
+	echo "make-kernel-patch: $n modules of sound and what codecs sit on set to y in $tree/.config, with Speakup, ALSA and speakup_clarus; run make olddefconfig next"
+}
+
 speakup_of() {
 	sp="$1/drivers/accessibility/speakup"
 	[ -f "$sp/spk_priv.h" ] && [ -f "$sp/Kconfig" ] && [ -f "$sp/Makefile" ] ||
@@ -152,6 +187,10 @@ case "${1:-}" in
 --check)
 	[ $# -eq 2 ] || usage
 	check_config "$2"
+	;;
+--builtin)
+	[ $# -eq 2 ] || usage
+	builtin_config "$2"
 	;;
 --remove)
 	[ $# -eq 2 ] || usage
