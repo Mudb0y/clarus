@@ -56,7 +56,7 @@ check_config() {
 		echo "$drivers" | grep -q '=m$' && { echo "  (a sound driver that is m speaks only once the initramfs loads it)"; missing=1; }
 	fi
 	grep -q '^CONFIG_EXTRA_FIRMWARE=""' "$config" &&
-		echo "CONFIG_EXTRA_FIRMWARE is empty: a card whose driver needs firmware (SOF, some codecs) needs it there when built in"
+		echo "CONFIG_EXTRA_FIRMWARE is empty: a built-in driver that needs firmware (SOF, some codecs) takes it from the initramfs, which speakup_clarus's initramfs integrations fill; a kernel booted without an initramfs needs it there"
 	return $missing
 }
 

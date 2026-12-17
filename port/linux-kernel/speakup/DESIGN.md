@@ -89,8 +89,13 @@ What differs between kernel versions in the C is handled there, by
 
 Built in, speech can start when Speakup initialises, before any initramfs
 exists, provided Speakup, ALSA and the sound card's driver are built in too
-(`SPEAKUP=y`, `SND=y`, `SND_HDA_INTEL=y` or the card's driver, and any
-firmware the card needs in `EXTRA_FIRMWARE`).
+(`SPEAKUP=y`, `SND=y`, `SND_HDA_INTEL=y` or the card's driver), and with it
+whatever the codec sits on (its I2C, SPI or SoundWire controller, its pin
+controller, its multi-function core). Firmware the card needs can stay in the
+initramfs, which the initramfs integrations (section 10) fill with what
+built-in drivers declare: the firmware loader waits for the initramfs to be
+unpacked (`wait_for_initramfs`), and built-in drivers probe after it is
+scheduled. `EXTRA_FIRMWARE` serves a kernel booted without one.
 `make-kernel-patch.sh --check <.config>` reports which of those a
 configuration lacks.
 
@@ -270,24 +275,39 @@ Nothing in the module or speech.efi knows about a distribution. What differs
 between them is how a module reaches the initramfs, so the package carries
 the integration for each (`dist/`), each adding `speakup`, `speakup_clarus`,
 and the sound drivers the machine uses (with their firmware), and loading
-`speakup_clarus` first:
+`speakup_clarus` first. Each takes the same classes of drivers, as the tool
+selects them (the machine's in a host-only image, all of them in a generic
+one):
+
+- every sound driver (`sound/`);
+- what codecs sit on, which no codec driver depends on by symbol, so that no
+  tool brings it by dependency: the I2C and SPI controllers
+  (`drivers/i2c/busses`, `drivers/spi`), SoundWire (`drivers/soundwire`), the
+  pin controllers that carry codecs' reset and jack lines (`drivers/pinctrl`),
+  and the multi-function cores whose functions include a codec or such a
+  controller, such as Cirrus's, Wolfson's and Intel's LPSS (`drivers/mfd`);
+- the firmware each declares: the tools take a module's from its file, and
+  the integrations take a built-in driver's from the kernel's
+  `modules.builtin.modinfo`;
+- Sound Open Firmware's DSP firmware and topologies, files and the links
+  that name many of them, wherever a vendor keeps them (`*/sof*`), when SOF
+  drivers are in the image or built in: SOF's drivers load them without
+  declaring them, and a probe without them would leave the card unbound for
+  the whole session.
+
+The tools:
+
 
 - **dracut** (Fedora, openSUSE, others): the dracut module
   `90speakup-clarus`, loading it from its first cmdline hook.
 - **mkinitcpio** (Arch): the hook `speakup-clarus`, loading it as an early
-  hook, or through `modules-load.d` with the systemd hook. It adds the sound
-  drivers as the `block` hook adds storage drivers (`add_checked_modules`):
-  the machine's after `autodetect`, every HD Audio and USB audio driver
-  without it, as in a live ISO's generic image.
+  hook, or through `modules-load.d` with the systemd hook. It adds drivers as
+  the `block` hook adds storage drivers (`add_checked_modules`): the
+  machine's after `autodetect`, every one without it, as in a live ISO's
+  generic image.
 - **initramfs-tools** (Debian, Ubuntu): a hook and an `init-top` script.
 - **NixOS:** a package and a module (`dist/nixos`), with
   `boot.extraModulePackages` and `boot.initrd.kernelModules`.
-
-Intel SOF and SoundWire cards are left to the real root by the mkinitcpio
-hook: the DSP firmware their drivers load is not declared to the initramfs
-tools, and a probe without it would leave the card unbound for the whole
-session. On those machines speech starts when the real root's udev loads the
-driver; speakup_clarus is waiting for the card by then.
 
 ## 11. Tests
 

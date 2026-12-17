@@ -3,8 +3,35 @@
 # into the image; speakup_clarus is loaded by the early hook, or by systemd-modules-load with the
 # systemd hook. Enabled by /etc/mkinitcpio.conf.d/speakup-clarus.conf (HOOKS+=(speakup-clarus)).
 
+# The kernel's module directory, as mkinitcpio computes it.
+kmoduledir() {
+	printf '%s\n' "${_d_kmoduledir:-${_optmoduleroot%/}/lib/modules/$KERNELVERSION}"
+}
+
+# The firmware of every driver built into the kernel under the given paths of its tree, one name a
+# line. add_module takes a module's firmware from its file, which a built-in driver does not have;
+# the kernel keeps what each declares in modules.builtin.modinfo (NUL-separated module.field=value)
+# instead, and lists where each comes from in modules.builtin.
+builtin_firmware() {
+	local dir path
+	dir=$(kmoduledir)
+	[[ -r "$dir/modules.builtin" && -r "$dir/modules.builtin.modinfo" ]] || return 0
+	tr '\0' '\n' < "$dir/modules.builtin.modinfo" |
+		awk -F'=' 'NR == FNR { want[$0] = 1; next }
+			{ split($1, k, "."); if (k[2] == "firmware" && (k[1] in want)) print substr($0, length($1) + 2) }' \
+			<(for path; do grep "^kernel/$path" "$dir/modules.builtin"; done |
+				sed 's|.*/||; s|\.ko$||; s|-|_|g' | sort -u) -
+}
+
+# Whether the kernel has a driver under the given path of its tree built in.
+builtin_has() {
+	local dir
+	dir=$(kmoduledir)
+	[[ -r "$dir/modules.builtin" ]] && grep -q "^kernel/$1" "$dir/modules.builtin"
+}
+
 build() {
-	local dir fw
+	local dir fw sof=0
 
 	add_module speakup
 	add_module speakup_clarus
@@ -14,11 +41,29 @@ build() {
 	# ISO's). add_module brings the firmware each module declares.
 	add_checked_modules '/sound/'
 
+	# What audio codecs sit on: a laptop's codec is often on an I2C or SPI controller (Intel's
+	# LPSS, AMD's) or on SoundWire, with its reset and jack lines on the pin controller, and some
+	# codecs are one function of a multi-function device whose core makes their device (Cirrus,
+	# Wolfson, Intel's LPSS itself). No codec driver depends on these by symbol, so add_module never
+	# brings them, and without them the card is not bound until the root file system's modules load.
+	add_checked_modules '/drivers/i2c/busses/'
+	add_checked_modules '/drivers/spi/'
+	add_checked_modules '/drivers/soundwire/'
+	add_checked_modules '/drivers/pinctrl/'
+	add_checked_modules '/drivers/mfd/'
+
+	# The firmware of those drivers where the kernel has them built in.
+	while read -r fw; do
+		[[ -n "$fw" ]] && add_firmware "$fw"
+	done < <(builtin_firmware sound/ drivers/i2c/busses/ drivers/spi/ drivers/soundwire/ drivers/pinctrl/ drivers/mfd/)
+
 	# Sound Open Firmware's drivers load their DSP firmware and topologies without declaring them,
-	# so add_module cannot bring them; a probe without them would leave the card unbound for the
-	# whole session. Where SOF drivers are in the image, its firmware goes in too, from wherever each
-	# vendor keeps it (intel/sof*, amd/sof*, ...).
-	if add_checked_modules '/sound/soc/sof/'; then
+	# so neither add_module nor the kernel's record brings them; a probe without them would leave
+	# the card unbound for the whole session. Where SOF drivers are in the image or built in, its
+	# firmware goes in too, from wherever each vendor keeps it (intel/sof*, amd/sof*, ...).
+	add_checked_modules '/sound/soc/sof/' && sof=1
+	builtin_has sound/soc/sof/ && sof=1
+	if (( sof )); then
 		for fw in /usr/lib/firmware/updates /usr/lib/firmware; do
 			for dir in "$fw"/*/sof*; do
 				if [[ -d "$dir" ]]; then
@@ -36,7 +81,9 @@ build() {
 help() {
 	cat <<HELPEOF
 Speaks from the start of the initramfs: Speakup with speakup_clarus, through the sound card. Sound
-drivers are added as the block hook adds storage drivers: this machine's after autodetect, every one
-without it, with their firmware (Sound Open Firmware's too, which its drivers do not declare).
+drivers, and the I2C, SPI, SoundWire and pin controllers and the multi-function cores codecs sit on,
+are added as the block hook adds storage drivers: this machine's after autodetect, every one without
+it. Their firmware comes too, built-in drivers' included, and Sound Open Firmware's, which its
+drivers do not declare.
 HELPEOF
 }

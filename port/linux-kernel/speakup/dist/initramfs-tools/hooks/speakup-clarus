@@ -9,21 +9,74 @@ esac
 
 . /usr/share/initramfs-tools/hook-functions
 
+# The firmware of every driver built into the kernel under the given paths of its tree, one name a
+# line. copy_modules_dir takes a module's firmware from its file, which a built-in driver does not
+# have; the kernel keeps what each declares in modules.builtin.modinfo (NUL-separated
+# module.field=value) instead, and lists where each comes from in modules.builtin.
+builtin_firmware() {
+	[ -r "$MODULESDIR/modules.builtin" ] && [ -r "$MODULESDIR/modules.builtin.modinfo" ] || return 0
+	wanted=$(mktemp) || return 0
+	for path in "$@"; do
+		grep "^kernel/$path" "$MODULESDIR/modules.builtin"
+	done | sed 's|.*/||; s|\.ko$||; s|-|_|g' | sort -u > "$wanted"
+	tr '\0' '\n' < "$MODULESDIR/modules.builtin.modinfo" |
+		awk -F'=' 'NR == FNR { want[$0] = 1; next }
+			{ split($1, k, "."); if (k[2] == "firmware" && (k[1] in want)) print substr($0, length($1) + 2) }' \
+			"$wanted" -
+	rm -f "$wanted"
+}
+
+# Whether the kernel has a driver under the given path of its tree built in.
+builtin_has() {
+	[ -r "$MODULESDIR/modules.builtin" ] && grep -q "^kernel/$1" "$MODULESDIR/modules.builtin"
+}
+
 manual_add_modules speakup speakup_clarus
 # Every sound driver; copy_modules_dir brings the firmware each module declares.
 copy_modules_dir kernel/sound
+# What audio codecs sit on: a laptop's codec is often on an I2C or SPI controller (Intel's LPSS,
+# AMD's) or on SoundWire, with its reset and jack lines on the pin controller, and some codecs are one
+# function of a multi-function device whose core makes their device (Cirrus, Wolfson, Intel's LPSS
+# itself). No codec driver depends on these by symbol, so nothing else brings them, and without them
+# the card is not bound until the root file system's modules load.
+for dir in kernel/drivers/i2c/busses kernel/drivers/spi kernel/drivers/soundwire kernel/drivers/pinctrl kernel/drivers/mfd; do
+	if [ -d "$MODULESDIR/$dir" ]; then
+		copy_modules_dir "$dir"
+	fi
+done
+
+# The firmware of those drivers where the kernel has them built in, from the first firmware
+# directory that has each, compressed or not.
+builtin_firmware sound/ drivers/i2c/busses/ drivers/spi/ drivers/soundwire/ drivers/pinctrl/ drivers/mfd/ |
+	while read -r fw; do
+		[ -n "$fw" ] || continue
+		for dir in "/lib/firmware/updates/$version" /lib/firmware/updates "/lib/firmware/$version" /lib/firmware; do
+			found=
+			for file in "$dir/$fw" "$dir/$fw.zst" "$dir/$fw.xz"; do
+				if [ -f "$file" ]; then
+					copy_file firmware "$file"
+					found=1
+					break
+				fi
+			done
+			[ -z "$found" ] || break
+		done
+	done
+
 # Sound Open Firmware's drivers load their DSP firmware and topologies without declaring them; a probe
 # without them would leave the card unbound for the whole session. Where SOF drivers are in the
 # image (every one of the kernel's, above; initramfs-tools copies modules after the hooks, so the
-# kernel's own tree is asked), its firmware goes in too, from wherever each vendor keeps it
-# (intel/sof*, amd/sof*).
-if [ -d "$MODULESDIR/kernel/sound/soc/sof" ]; then
+# kernel's own tree is asked) or built in, its firmware goes in too, from wherever each vendor keeps
+# it (intel/sof*, amd/sof*).
+if [ -d "$MODULESDIR/kernel/sound/soc/sof" ] || builtin_has sound/soc/sof/; then
 	for fw in /lib/firmware/updates /lib/firmware; do
 		for dir in "$fw"/*/sof*; do
 			[ -d "$dir" ] || continue
-			find "$dir" -type f | while read -r f; do
+			# files and the links SOF names many of them by
+			find "$dir" -type f -o -type l | while read -r f; do
 				copy_file firmware "$f"
 			done
 		done
 	done
 fi
+exit 0
