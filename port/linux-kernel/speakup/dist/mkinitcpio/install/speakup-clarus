@@ -31,7 +31,7 @@ builtin_has() {
 }
 
 build() {
-	local dir fw sof=0
+	local dir fw mod sof=0
 
 	add_module speakup
 	add_module speakup_clarus
@@ -60,8 +60,15 @@ build() {
 	# Sound Open Firmware's drivers load their DSP firmware and topologies without declaring them,
 	# so neither add_module nor the kernel's record brings them; a probe without them would leave
 	# the card unbound for the whole session. Where SOF drivers are in the image or built in, its
-	# firmware goes in too, from wherever each vendor keeps it (intel/sof*, amd/sof*, ...).
-	add_checked_modules '/sound/soc/sof/' && sof=1
+	# firmware goes in too, from wherever each vendor keeps it (intel/sof*, amd/sof*, ...). Whether
+	# they are in the image is asked of what mkinitcpio added (_modpaths, every module file it took),
+	# since add_checked_modules '/sound/soc/sof/' would add nothing after '/sound/' above and so fail.
+	for mod in "${!_modpaths[@]}"; do
+		if [[ "$mod" == */sound/soc/sof/* ]]; then
+			sof=1
+			break
+		fi
+	done
 	builtin_has sound/soc/sof/ && sof=1
 	if (( sof )); then
 		for fw in /usr/lib/firmware/updates /usr/lib/firmware; do
