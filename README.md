@@ -208,11 +208,23 @@ Built in, together with Speakup, ALSA and the sound card's driver, speech starts
 ```sh
 sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh /path/to/linux          # add it to the tree
 sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --diff /path/to/linux clarus.patch  # or write a patch
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --builtin /path/to/linux    # build it in, with the sound drivers
 sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --check /path/to/linux/.config      # what the config lacks
 sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --remove /path/to/linux # take it out again
 ```
 
-Then set `CONFIG_SPEAKUP_SYNTH_CLARUS` (Device Drivers → Accessibility → Speakup), to `y` with `CONFIG_SPEAKUP=y`, `CONFIG_SND=y` and the card's driver built in, or to `m`. A card whose driver needs firmware needs that firmware in `CONFIG_EXTRA_FIRMWARE` when built in.
+Then set `CONFIG_SPEAKUP_SYNTH_CLARUS` (Device Drivers → Accessibility → Speakup), to `y` with `CONFIG_SPEAKUP=y`, `CONFIG_SND=y` and the card's driver built in, or to `m`.
+
+`--builtin` does that for a whole configuration. It takes the tree's `.config` (a distribution's own, for instance) and builds in speakup_clarus, Speakup, ALSA and every sound driver on a bus the kernel enumerates: PCI, USB, HD Audio, ASoC's platforms and codecs, and virtio. It also builds in what codecs sit on: the I2C, SPI and pin controllers, SoundWire, and the multi-function cores. ISA drivers stay modules, since built in they would probe I/O ports at every boot. Run `make olddefconfig` afterwards, with your build's flags (`LLVM=1` for Clang). It keeps as modules the few drivers that depend on a module outside these, such as a GPU's HDMI audio, and `--check` then says what remains.
+
+```sh
+cp /boot/config-$(uname -r) /path/to/linux/.config     # or any configuration
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh /path/to/linux
+sh kernel-src/port/linux-kernel/tools/make-kernel-patch.sh --builtin /path/to/linux
+make -C /path/to/linux olddefconfig
+```
+
+Built-in drivers can still take their firmware from the initramfs: the kernel's firmware loader waits for it to be unpacked, and speakup_clarus's initramfs integrations (for dracut, mkinitcpio and initramfs-tools) add what built-in drivers declare. `CONFIG_EXTRA_FIRMWARE` is only needed for a kernel booted without an initramfs. The DKMS package skips a kernel that has speakup_clarus built in.
 
 #### Use the engine in a module of your own
 
