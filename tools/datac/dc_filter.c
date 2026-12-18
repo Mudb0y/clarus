@@ -1,8 +1,8 @@
 /*
- * tools/datac/dc_filter.c -- invertible pre-LZMA1 section encoders for clarus-datac --bundle.
+ * tools/datac/dc_filter.c -- invertible section encoders for clarus-datac --bundle.
  *
- * Companion to src/pack/filter.c (CF01 container: RAW, CLM2, TABLE_V2, LEX_V2). Every encoded
- * section is roundtrip-checked byte-for-byte via clarus_pk_unfilter before acceptance, falling
+ * Companion to src/pack/filter.c (CF01 container: RAW, CLM2, TREE, TABLE_V2, LEX_V2). Every encoded
+ * section is roundtrip-checked byte-for-byte via the runtime decoder, falling
  * back to CLARUS_PK_CODEC_RAW if any section does not match.
  */
 #include <stdlib.h>
@@ -12,24 +12,7 @@
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/schema.h"
-
-/* Must match src/pack/filter.c. */
-enum {
-    TCOL_RAW              = 0,
-    TCOL_BLOCKED_PLAIN    = 1,
-    TCOL_BLOCKED_FC       = 2,
-    TCOL_FIXED_B64_DELTA  = 3,
-    TCOL_DICT_COMPACT     = 4,
-    TCOL_BLOCKED_SEMIPIPE = 5
-};
-
-enum {
-    FMODE_STR_NUL   = 0,
-    FMODE_S16_LE    = 1,
-    FMODE_COPY_PREV = 2,
-    FMODE_STR_FC    = 3,
-    FMODE_S16_SPLIT = 4
-};
+#include "pack/tree.h"
 
 typedef struct fbuf {
     uint8_t *data;
@@ -170,7 +153,7 @@ static bool parse_canon_i16(const uint8_t *s, size_t n, int16_t *out)
 /* A model of format 2 or 3 (src/pack/clm_int.h). Format 3's CLM_T_YES is left out: the decoder
    makes it again from the trees, and the round trip the caller makes (verify_section_codec)
    holds it to be the same table. */
-static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
+static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
@@ -290,6 +273,24 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
 
     if (format == CLARUS_CLM_FORMAT && tn[CLM_T_YES] != n_int)      /* a count for every test */
         goto done;
+    /* Keep short trees in the common LZMA dictionary. The predictor
+       needs some training before its per-field distributions pay off. */
+    size_t packed = 0;
+    if (n_int >= 256u) {
+        clarus_tree_streams streams = {
+            .nodes = n_nodes,
+            .data = { bits.data, op.data, ain.data, alt.data, aeq.data, lf.data },
+            .size = { bits.len, op.len, ain.len, alt.len, aeq.len, lf.len }
+        };
+        size_t limit = bits.len + op.len + ain.len + alt.len + aeq.len + lf.len;
+
+        fb_reserve(trees, limit);
+        packed = clarus_tree_encode(streams, trees->data + trees->len, limit);
+    }
+    if (packed) {
+        fb_put32(out, (uint32_t)packed);
+        trees->len += packed;
+    }
     fb_put_bytes(out, sec, hsize);
     fb_put32(out, n_nodes);
     fb_put32(out, n_int);
@@ -298,12 +299,14 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
     fb_put32(out, (uint32_t)alt.len);
     fb_put32(out, (uint32_t)aeq.len);
     fb_put32(out, (uint32_t)lf.len);
-    fb_put_bytes(out, bits.data, bits.len);
-    fb_put_bytes(out, op.data, op.len);
-    fb_put_bytes(out, ain.data, ain.len);
-    fb_put_bytes(out, alt.data, alt.len);
-    fb_put_bytes(out, aeq.data, aeq.len);
-    fb_put_bytes(out, lf.data, lf.len);
+    if (!packed) {
+        fb_put_bytes(out, bits.data, bits.len);
+        fb_put_bytes(out, op.data, op.len);
+        fb_put_bytes(out, ain.data, ain.len);
+        fb_put_bytes(out, alt.data, alt.len);
+        fb_put_bytes(out, aeq.data, aeq.len);
+        fb_put_bytes(out, lf.data, lf.len);
+    }
 
     if (tn[CLM_T_SET] > 0) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
@@ -575,6 +578,138 @@ done:
     return ok;
 }
 
+/* A dictionary of equal-length CODE64 vectors can be a cost matrix (Japanese
+   connection costs). Learn which earlier row has the most similar changes
+   across columns, and independently the same for columns. Sampling a fixed
+   number of slopes bounds the search and ignores constant row/column biases.
+   The score approximates the bit length of the signed residual. */
+static void matrix_parents(const uint16_t *v, uint32_t n, uint32_t width,
+                           uint32_t stride, uint32_t step, uint16_t *parents)
+{
+    enum { SAMPLES = 96 };
+    int32_t *slopes = dc_grow(NULL, (size_t)n * SAMPLES * sizeof *slopes);
+    /* Each slope lies in [-65535,65535]. */
+    uint8_t *cost = dc_grow(NULL, 2u * 65536u);
+
+    cost[0] = 0;
+    for (uint32_t i = 1; i < 2u * 65536u; i++)
+        cost[i] = (uint8_t)(1 + cost[i >> 1]);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint16_t *row = v + i * stride;
+        int32_t *cur = slopes + i * SAMPLES;
+        uint32_t best = UINT32_MAX;
+
+        for (uint32_t k = 0; k < SAMPLES; k++) {
+            uint32_t j = (k * (width - 1u) / SAMPLES) * step;
+
+            cur[k] = row[j + step] - row[j];
+        }
+        parents[i] = 0;
+        for (uint32_t p = 0; p < i; p++) {
+            const int32_t *ref = slopes + p * SAMPLES;
+            uint32_t score = 0;
+
+            for (uint32_t k = 0; k < SAMPLES; k++)
+                score += cost[abs(cur[k] - ref[k])];
+            if (score < best) {
+                best = score;
+                parents[i] = (uint16_t)p;
+            }
+        }
+    }
+    free(cost);
+    free(slopes);
+}
+
+/* Emit parent lists and the exact second differences, folded about zero
+   and split into byte planes. A bad prediction only costs more bytes. */
+static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
+                          uint32_t rows, uint32_t len, fbuf *out)
+{
+    uint32_t bytes = dcf_rd32(offsets + 4u), cols = bytes / 3u;
+    uint16_t *v, *rp, *cp;
+    size_t cells = (size_t)rows * cols;
+
+    /* Bound the quadratic host search even for unrelated large dictionaries. */
+    if (rows < 32 || rows > 4096 || cols < 32 || cols > 4096 ||
+        bytes % 3u != 0 || cells * 3u != len)
+        return false;
+    for (uint32_t i = 0; i < rows; i++)
+        if (dcf_rd32(offsets + 4u * i) != i * bytes)
+            return false;
+    v = dc_grow(NULL, (cells + rows + cols) * sizeof *v);
+    rp = v + cells;
+    cp = rp + rows;
+    for (size_t k = 0; k < cells; k++, pool += 3) {
+        int a = b64_val(pool[0]), b = b64_val(pool[1]), c = b64_val(pool[2]);
+
+        if (a < 0 || a >= 16 || b < 0 || c < 0) {
+            free(v);
+            return false;
+        }
+        v[k] = (uint16_t)((a << 12) | (b << 6) | c);
+    }
+    matrix_parents(v, rows, cols, cols, 1, rp);
+    matrix_parents(v, cols, rows, 1, cols, cp);
+    fb_put16(out, (uint16_t)cols);
+    for (uint32_t i = 1; i < rows; i++)
+        fb_put16(out, rp[i]);
+    for (uint32_t j = 1; j < cols; j++)
+        fb_put16(out, cp[j]);
+    /* Compute corrections backwards so every parent is still intact.
+       Classify each axis by the mean number of bits in a correction. */
+    uint32_t *cost = dc_grow(NULL, (rows + cols) * sizeof *cost);
+    memset(cost, 0, (rows + cols) * sizeof *cost);
+    for (uint32_t i = rows; i-- > 0;) {
+        for (uint32_t j = cols; j-- > 0;) {
+            size_t k = (size_t)i * cols + j;
+            int d = v[k];
+
+            if (i)
+                d -= v[rp[i] * cols + j];
+            if (j)
+                d -= v[i * cols + cp[j]];
+            if (i && j)
+                d += v[rp[i] * cols + cp[j]];
+            v[k] = (uint16_t)clm_zz_encode(clarus_wrap16(d));
+            for (unsigned u = v[k]; u; u >>= 1) {
+                cost[i]++;
+                cost[rows + j]++;
+            }
+        }
+    }
+    fb_reserve(out, rows + cols + cells * 2u);
+    uint8_t *rc = out->data + out->len, *cc = rc + rows;
+    uint8_t *lo = cc + cols, *hi = lo + cells;
+    uint32_t next[MATRIX_GROUPS];
+
+    for (uint32_t k = 0; k < rows + cols; k++) {
+        uint32_t n = k < rows ? cols : rows;
+        uint32_t mean = (cost[k] + n / 2u) / n;
+
+        uint8_t group = (uint8_t)(mean < MATRIX_CLASSES ? mean : MATRIX_CLASSES - 1);
+
+        if (k < rows)
+            rc[k] = group;
+        else
+            cc[k - rows] = group;
+    }
+    free(cost);
+    (void)clarus_matrix_starts(next, rc, rows, cc, cols);
+    for (uint32_t i = 0; i < rows; i++) {
+        for (uint32_t j = 0; j < cols; j++) {
+            uint32_t k = next[rc[i] * MATRIX_CLASSES + cc[j]]++;
+            uint16_t code = v[i * cols + j];
+
+            lo[k] = (uint8_t)code;
+            hi[k] = (uint8_t)(code >> 8);
+        }
+    }
+    out->len += rows + cols + cells * 2u;
+    free(v);
+    return true;
+}
+
 static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
 {
     uint32_t nrow, ncol, cells, pool;
@@ -694,15 +829,19 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                     prev = cur;
                 }
                 if (mono) {
-                    cmodes[c] = TCOL_DICT_COMPACT;
-                    prev = 0;
-                    for (uint32_t u = 1; u <= nuniq; u++) {
-                        uint32_t cur = dcf_rd32(sec + cd.data_off + (size_t)u * 4u);
+                    if (encode_matrix(sec + cd.data_off, sec + cd.pool_off, nuniq, pool_len, &pay)) {
+                        cmodes[c] = TCOL_DICT_MATRIX;
+                    } else {
+                        cmodes[c] = TCOL_DICT_COMPACT;
+                        prev = 0;
+                        for (uint32_t u = 1; u <= nuniq; u++) {
+                            uint32_t cur = dcf_rd32(sec + cd.data_off + (size_t)u * 4u);
 
-                        fb_put_uleb(&pay, cur - prev);
-                        prev = cur;
+                            fb_put_uleb(&pay, cur - prev);
+                            prev = cur;
+                        }
+                        fb_put_bytes(&pay, sec + cd.pool_off, pool_len);
                     }
-                    fb_put_bytes(&pay, sec + cd.pool_off, pool_len);
                     if (bits == 16) {
                         const uint8_t *ip = sec + cd.index_off;
 
@@ -966,7 +1105,8 @@ done:
 /* ---- CF01 chunk encoder ---------------------------------------------------------------------- */
 
 static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t slen,
-                                 const uint8_t *enc, size_t enc_len)
+                                 const uint8_t *enc, size_t enc_len,
+                                 const uint8_t *tree, size_t tree_len)
 {
     size_t padded = ((size_t)slen + 7u) & ~(size_t)7u;
     fbuf one = { 0 };
@@ -980,7 +1120,7 @@ static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t sle
     fb_put32(&one, (uint32_t)enc_len);
     fb_put_bytes(&one, enc, enc_len);
     check = dc_grow(NULL, padded);
-    ok = clarus_pk_unfilter(one.data, one.len, check, padded) == CLARUS_E_OK &&
+    ok = clarus_pk_unfilter_split(one.data, one.len, tree, tree_len, check, padded) == CLARUS_E_OK &&
          memcmp(check, sec, slen) == 0;
     free(check);
     free(one.data);
@@ -988,15 +1128,18 @@ static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t sle
 }
 
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
-                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len)
+                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len,
+                    uint8_t **tree_out, size_t *tree_len)
 {
-    fbuf dir = { 0 }, pay = { 0 };
+    fbuf dir = { 0 }, pay = { 0 }, trees = { 0 };
     uint8_t *res = NULL, *check = NULL;
     size_t tot;
     bool any_filtered = false;
 
     *out = NULL;
     *out_len = 0;
+    *tree_out = NULL;
+    *tree_len = 0;
     if (pool_len == 0 || nsec == 0)
         return 0;
 
@@ -1009,10 +1152,11 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
         uint8_t codec = CLARUS_PK_CODEC_RAW;
         uint8_t cand = CLARUS_PK_CODEC_RAW;
         fbuf tmp = { 0 };
+        size_t start = trees.len;
 
         if (slen >= clm_hdr_size(CLARUS_CLM_FORMAT_V1) && memcmp(sec, CLM_MAGIC, 4) == 0 &&
-            encode_clm2(sec, slen, &tmp)) {
-            cand = CLARUS_PK_CODEC_CLM2;
+            encode_clm2(sec, slen, &tmp, &trees)) {
+            cand = trees.len > start ? CLARUS_PK_CODEC_TREE : CLARUS_PK_CODEC_CLM2;
         } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
                    encode_lex_v2(sec, slen, &tmp)) {
             cand = CLARUS_PK_CODEC_LEX_V2;
@@ -1023,9 +1167,12 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
         }
 
         if (cand != CLARUS_PK_CODEC_RAW &&
-            verify_section_codec(cand, sec, slen, tmp.data, tmp.len)) {
+            verify_section_codec(cand, sec, slen, tmp.data, tmp.len,
+                                 trees.len > start ? trees.data + start : NULL, trees.len - start)) {
             codec = cand;
             any_filtered = true;
+        } else {
+            trees.len = start;
         }
 
         fb_put(&dir, codec);
@@ -1043,6 +1190,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
     if (!any_filtered) {
         free(dir.data);
         free(pay.data);
+        free(trees.data);
         return 0;
     }
 
@@ -1055,14 +1203,17 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
     free(pay.data);
 
     check = dc_grow(NULL, pool_len);
-    if (clarus_pk_unfilter(res, tot, check, pool_len) != CLARUS_E_OK ||
+    if (clarus_pk_unfilter_split(res, tot, trees.data, trees.len, check, pool_len) != CLARUS_E_OK ||
         memcmp(check, pool, pool_len) != 0) {
         free(check);
         free(res);
+        free(trees.data);
         return -1;
     }
     free(check);
 
+    *tree_out = trees.data;
+    *tree_len = trees.len;
     *out = res;
     *out_len = tot;
     return 1;

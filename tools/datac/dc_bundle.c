@@ -1,11 +1,11 @@
 /*
  * tools/datac/dc_bundle.c -- bundles compiled language packs into one C source file with
- * per-family deduplicated, LZMA1-compressed section chunks (pack/pack.h, CLARUS_PACK_FORMAT_POOL).
+ * per-family deduplicated, compressed section chunks (pack/pack.h, CLARUS_PACK_FORMAT_POOL).
  *
  * Languages are grouped by their 2-letter family prefix (en, zh, fr, es, ja, ...) so sibling
  * dialects share both exact-duplicate sections and a single solid LZMA1 dictionary window, while
  * opening one language at runtime only decompresses its own family once. Every compressed chunk
- * is roundtrip-verified through the engine's own clarus_lzma_decode before emission.
+ * is roundtrip-verified with the runtime decoders before emission.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -45,6 +45,7 @@ typedef struct fam_chunk {
     size_t   filt_size; /* 0 if unfiltered */
     uint8_t *comp;
     size_t   comp_size; /* 0 if stored uncompressed */
+    size_t   tree_size; /* rANS suffix, outside LZMA1 */
     uint8_t  lzma_prop; /* packed (pb << 4) | lc */
 } fam_chunk;
 
@@ -114,7 +115,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 {
     sec_ref *refs = NULL;
     size_t nref = 0, cap_ref = 0;
-    uint8_t *pool = NULL;
+    uint8_t *pool = NULL, *trees = NULL;
     size_t pool_len = 0, pool_cap = 0;
     pool_ent *ents = NULL;
     uint32_t nent = 0, cap_ent = 0;
@@ -228,7 +229,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 
     if (fc->raw_size > 0) {
         uint8_t *filt = NULL, *comp = NULL, *check = NULL;
-        size_t filt_len = 0, comp_len = 0;
+        size_t filt_len = 0, comp_len = 0, tree_len = 0;
         const uint8_t *in_buf = fc->raw;
         size_t in_len = fc->raw_size;
 
@@ -241,7 +242,8 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
                 offs[k] = ents[k].offset;
                 lens[k] = ents[k].size;
             }
-            frc = dc_filter_chunk(fc->raw, fc->raw_size, offs, lens, nent, &filt, &filt_len);
+            frc = dc_filter_chunk(fc->raw, fc->raw_size, offs, lens, nent, &filt, &filt_len,
+                                  &trees, &tree_len);
             free(offs);
             free(lens);
             if (frc < 0) {
@@ -269,7 +271,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 
             check = dc_grow(NULL, fc->raw_size);
             if (clarus_lzma_decode_ex(comp, comp_len, dtmp, filt_len, lc, pb) != CLARUS_E_OK ||
-                clarus_pk_unfilter(dtmp, filt_len, check, fc->raw_size) != CLARUS_E_OK ||
+                clarus_pk_unfilter_split(dtmp, filt_len, trees, tree_len, check, fc->raw_size) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
                 fprintf(stderr, "clarus-datac: internal error: filter+LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
                 free(dtmp);
@@ -294,9 +296,16 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             }
             free(check);
         }
-        if (comp_len > 0 && comp_len < fc->raw_size) {
+        if (comp_len > 0 && comp_len < fc->raw_size && tree_len < fc->raw_size - comp_len) {
+            /* The tree streams already have their own entropy coding. Passing
+               them through LZMA again costs bytes and two extra memory passes. */
+            if (tree_len) {
+                comp = dc_grow(comp, comp_len + tree_len);
+                memcpy(comp + comp_len, trees, tree_len);
+            }
             fc->comp = comp;
-            fc->comp_size = comp_len;
+            fc->comp_size = comp_len + tree_len;
+            fc->tree_size = tree_len;
             fc->filt_size = filt_len;
             fc->lzma_prop = (uint8_t)((pb << 4) | lc);
         } else {
@@ -305,6 +314,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
     }
 
 done:
+    free(trees);
     free(refs);
     free(htab);
     free(ents);
@@ -408,6 +418,8 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec)
 
             if (clen == 0)
                 continue;
+            fprintf(fp, "/* %.2s family, %zu raw bytes, %zu stored including %zu tree bytes */\n",
+                    fams[f].fam, fams[f].raw_size, clen, fams[f].tree_size);
             snprintf(cname, sizeof cname, "clarus_pack_chunk_%u", (unsigned)f);
             if (write_u64_array(fp, cname, cdata, clen) != 0) {
                 rc = -1;
@@ -419,11 +431,11 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec)
             size_t clen = fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
 
             if (clen > 0)
-                fprintf(fp, "    { (const uint8_t *)clarus_pack_chunk_%u, %zuu, %zuu, %zuu, 0x%02xu },\n",
+                fprintf(fp, "    { (const uint8_t *)clarus_pack_chunk_%u, %zuu, %zuu, %zuu, 0x%02xu, %zuu },\n",
                         (unsigned)f, fams[f].comp_size, fams[f].raw_size, fams[f].filt_size,
-                        (unsigned)fams[f].lzma_prop);
+                        (unsigned)fams[f].lzma_prop, fams[f].tree_size);
             else
-                fprintf(fp, "    { NULL, 0u, 0u, 0u, 0u },\n");
+                fprintf(fp, "    { NULL, 0u, 0u, 0u, 0u, 0u },\n");
         }
         fprintf(fp, "};\nconst clarus_pk_bundle clarus_pack_bundle = { %uu, clarus_pack_chunks };\n\n", (unsigned)nfam);
     } else {

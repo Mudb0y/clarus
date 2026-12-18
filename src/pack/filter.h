@@ -1,8 +1,8 @@
 /*
- * pack/filter.h -- invertible pre-LZMA1 section codecs for bundled embedded language packs.
+ * pack/filter.h -- invertible section codecs for bundled embedded language packs.
  *
  * The build tool (tools/datac/dc_filter.c) transforms structured pack sections into more
- * compressible byte streams before LZMA1 compression; the runtime (src/pack/filter.c) reverses
+ * compressible streams for LZMA1 and a separate tree coder. The runtime (src/pack/filter.c) reverses
  * the transform once per language family when decompressing its chunk, reconstructing the exact
  * byte-for-byte original section pool so runtime readers stay unchanged and zero-overhead.
  *
@@ -19,14 +19,71 @@ enum {
     CLARUS_PK_CODEC_RAW      = 0,
     CLARUS_PK_CODEC_CLM2     = 1,
     CLARUS_PK_CODEC_TABLE_V2 = 2,
-    CLARUS_PK_CODEC_LEX_V2   = 3
+    CLARUS_PK_CODEC_LEX_V2   = 3,
+    CLARUS_PK_CODEC_TREE     = 4
 };
+
+/* Sub-codecs inside CLARUS_PK_CODEC_TABLE_V2. */
+enum {
+    TCOL_RAW              = 0,
+    TCOL_BLOCKED_PLAIN    = 1,
+    TCOL_BLOCKED_FC       = 2,
+    TCOL_FIXED_B64_DELTA  = 3,
+    TCOL_DICT_COMPACT     = 4,
+    TCOL_BLOCKED_SEMIPIPE = 5,
+    TCOL_DICT_MATRIX      = 6
+};
+
+/* Per-field modes inside TCOL_BLOCKED_SEMIPIPE. */
+enum {
+    FMODE_STR_NUL   = 0,
+    FMODE_S16_LE    = 1,
+    FMODE_COPY_PREV = 2,
+    FMODE_STR_FC    = 3,
+    FMODE_S16_SPLIT = 4
+};
+
+/* Matrix corrections with similar magnitudes share a stream. Each row
+   and column has a class in 0..7. The number of cells in a class pair
+   is the product of its row and column counts, so no offsets are stored. */
+enum { MATRIX_CLASSES = 8, MATRIX_GROUPS = MATRIX_CLASSES * MATRIX_CLASSES };
+
+static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
+                                        const uint8_t *r, uint32_t rows,
+                                        const uint8_t *c, uint32_t cols)
+{
+    uint32_t nr[MATRIX_CLASSES] = { 0 }, nc[MATRIX_CLASSES] = { 0 };
+    uint32_t at = 0;
+
+    for (uint32_t i = 0; i < rows; i++) {
+        if (r[i] >= MATRIX_CLASSES)
+            return false;
+        nr[r[i]]++;
+    }
+    for (uint32_t j = 0; j < cols; j++) {
+        if (c[j] >= MATRIX_CLASSES)
+            return false;
+        nc[c[j]]++;
+    }
+    for (unsigned i = 0; i < MATRIX_CLASSES; i++)
+        for (unsigned j = 0; j < MATRIX_CLASSES; j++) {
+            next[i * MATRIX_CLASSES + j] = at;
+            at += nr[i] * nc[j];
+        }
+    return true;
+}
 
 /*
  * Reconstructs the exact uncompressed 8-byte-aligned section pool dst[0..dst_len) from a CF01
- * pre-filtered stream src[0..src_len). Returns CLARUS_E_OK, CLARUS_E_ARG, CLARUS_E_NOMEM, or
+ * stream src[0..src_len) and its optional suffix trees[0..tree_len). Returns CLARUS_E_OK, CLARUS_E_ARG, CLARUS_E_NOMEM, or
  * CLARUS_E_DATA.
  */
-int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len);
+int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                             size_t tree_len, uint8_t *dst, size_t dst_len);
+
+static inline int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
+{
+    return clarus_pk_unfilter_split(src, src_len, NULL, 0, dst, dst_len);
+}
 
 #endif /* CLARUS_PACK_FILTER_H */

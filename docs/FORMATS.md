@@ -168,6 +168,61 @@ notice NAME
 
 *Tested by* `tests/unit/t_pack_open.c`, `t_pack_table.c`, `t_pack_tablegen.c`, `t_pack_fixture.c`, and `tests/vectors/pack/t_roundtrip.zig`.
 
+### 3.1 Embedded language families
+
+`clarus-datac --bundle` groups packs by language family, shares identical sections within the
+family and writes a comment with the byte counts above each generated C array. The following
+encoding is private to the compiled library. The source data, standalone `.pack` files, model
+formats and public API are unchanged.
+
+Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded decision
+trees. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
+A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `comp_size`
+means that the pool is stored verbatim. On first use the runtime reconstructs the family
+once and keeps the original eight-byte-aligned sections in its cache.
+
+**CF01.** The magic is followed by a little-endian 32-bit section count, one nine-byte entry
+per section (one codec byte and two little-endian 32-bit lengths, original and encoded),
+then the encoded sections in directory order. The lengths exclude alignment padding and the
+separate tree streams. The compiler tests each section with the runtime decoder and can fall
+back to raw bytes. It also decodes the completed family and compares the entire pool including
+padding before emitting the bundle.
+
+**Cost matrices.** The table filter recognises dictionaries of equal-width rows of three-character
+CODE64 values, including the Japanese connection costs. It samples 96 adjacent differences
+along each axis and chooses an earlier row and column with similar differences. For row
+`i` and column `j` with parents `p` and `q`, the prediction is
+
+```text
+M[p,j] + M[i,q] - M[p,q]
+```
+
+Terms involving a missing parent at either edge are zero. Each cell stores the exact difference
+from the prediction modulo 65536. The compiler folds signed differences with zigzag encoding,
+then assigns each row and column a class from 0 to 7 based on the mean bit length. Column
+mode `TCOL_DICT_MATRIX` stores a 16-bit column count, 16-bit parent lists (rows then columns,
+omitting the first of each), one class byte per row and column, then the low and high byte
+planes of the differences. Within each plane cells are grouped by class pair in row-major
+order, preserving row-major order within a group. Dictionary indices follow as in
+`TCOL_DICT_COMPACT`. Backward references allow one forward pass through the output matrix.
+The decoder then expands the original CODE64 text in place from the end.
+
+**Decision trees.** Section codec `TREE` (4) prefixes the usual `CLM2` payload with a little-endian
+32-bit byte count for its separate tree stream. It keeps the model header and seven counts,
+moving the six node streams (shape, opcode, membership, threshold, equality and leaf) to the
+family suffix in section order. Models with fewer than 256 tests keep their inline streams.
+The decoder reconstructs jumps and format 3's `YES` counts as for `CLM2`.
+
+The compiler walks nodes in pre-order, predicting shape from the last eight shape bits,
+opcodes from the parent test and arguments from the feature. A move-to-front list holds the
+last 16 leaf records. On a miss the stream includes the literal record. The compiler encodes
+these binary decisions in reverse with rANS (12-bit frequencies, four-byte big-endian initial
+state, byte renormalisation). The decoder reads them forward, updating the same integer
+counts after each bit. Each model starts with fresh counts. Both paths use the same traversal
+in `src/pack/tree.c`. No external model or training corpus is needed.
+
+*Tested by* `tests/unit/t_pack_filter.c` and the build-time bundle round trip.
+
 ## 4. Data file formats by kind
 
 **Tabular syntax.** Rows have single-tab-separated fields. Blank lines and `#` comments are skipped. Integers accept decimal or `0x` hex with optional sign. *Escaped text* supports `\\`, `\t`, `\n`, `\s` (space, useful at field edges or in single-token fields), and `\xHH` (for non-zero bytes). `clarus-datac --dump PACK --as KIND` prints canonical escaped text (`\xHH` uppercase for `< 0x20` or `> 0x7E`, flags in canonical bit order) that round-trips identically.

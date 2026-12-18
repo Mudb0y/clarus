@@ -1,8 +1,8 @@
 /*
- * tests/unit/t_pack_filter.c -- unit tests for CF01 pre-LZMA1 section decoding (pack/filter.h).
+ * tests/unit/t_pack_filter.c -- unit tests for CF01 section decoding (pack/filter.h).
  *
- * Tests RAW, CLM2 (models of format 2 and of format 3), TABLE_V2 (all column sub-codecs including base64-delta, front-coded,
- * compact-dict, and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
+ * Tests RAW, CLM2 and TREE (models of format 2 and of format 3), TABLE_V2 (including matrix,
+ * compact-dict and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
  * padding, truncation at every offset, invalid codec/magic handling, and bit-flip damage fuzzing.
  */
 #include <stdint.h>
@@ -170,6 +170,39 @@ static void test_clm2(uint32_t format)
         }
     }
     fuzz_cf01(cf, cflen, raw_pool, pool_len, 600);
+
+    /* Same two tests and three leaves using the predictive representation.
+       Replace the twelve node bytes with a length and a separate rANS stream. */
+    static const uint8_t tree[] = {
+        0x01, 0x9F, 0x91, 0x00, 0x03, 0x23, 0x14, 0x46, 0x0E,
+        0x84, 0x0D, 0xCF, 0x2F, 0x5A, 0xFF, 0x04, 0xF8
+    };
+    size_t model = 8 + 2 * 9 + 5, header = clm_hdr_size(format) + 28u;
+    uint8_t damaged[sizeof tree + 1];
+
+    cf[17] = CLARUS_PK_CODEC_TREE;
+    memmove(cf + model + 4, cf + model, header);
+    memmove(cf + model + 4 + header, cf + model + header + 12, cflen - model - header - 12);
+    cflen -= 8;
+    put32(cf + 22, (uint32_t)(cflen - model));
+    put32(cf + model, sizeof tree);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_OK);
+    CHECK(memcmp(out, raw_pool, pool_len) == 0);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, pool_len), CLARUS_E_DATA);
+    for (size_t cut = 0; cut < sizeof tree; cut++) {
+        put32(cf + model, (uint32_t)cut);
+        CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, cut, out, pool_len), CLARUS_E_DATA);
+    }
+    put32(cf + model, sizeof tree);
+    memcpy(damaged, tree, sizeof tree);
+    damaged[sizeof tree] = 0;
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, damaged, sizeof damaged, out, pool_len), CLARUS_E_DATA);
+    for (size_t k = 0; k < sizeof tree * 8; k++) {
+        memcpy(damaged, tree, sizeof tree);
+        damaged[k / 8] ^= (uint8_t)(1u << (k % 8));
+        int rc = clarus_pk_unfilter_split(cf, cflen, damaged, sizeof tree, out, pool_len);
+        CHECK(rc == CLARUS_E_OK || rc == CLARUS_E_DATA);
+    }
 }
 
 static void test_table_v2(void)
@@ -285,6 +318,57 @@ static void test_table_v2(void)
     fuzz_cf01(cf, cflen, raw_pool, padded, 600);
 }
 
+/* Three rows of CODE64 costs. The last row refers to row zero, the last
+   column to column one. Include negative residuals and wrap in both directions. */
+static void test_matrix(void)
+{
+    uint8_t raw[80] = { 0 }, cf[17 + 32 + 1 + 10 + 6 + 18 + 3] = { 0 }, out[80];
+    uint8_t *m = cf + 17 + 32 + 1;
+
+    put32(raw, 3);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_DICT;
+    raw[17] = 8;
+    put16(raw + 18, 3);
+    put32(raw + 20, 32);
+    put32(raw + 24, 35);
+    put32(raw + 28, 51);
+    raw[33] = 1;
+    raw[34] = 2;
+    for (unsigned i = 0; i <= 3; i++)
+        put32(raw + 35 + 4 * i, 9 * i);
+    memcpy(raw + 51, "001002F//" "003005000" "F//000800", 27);
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 78);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_DICT_MATRIX;
+    put16(m, 3);
+    put16(m + 8, 1);
+    /* Rows and columns both use classes 1, 0, 1. */
+    static const uint8_t classes[] = { 1, 0, 1, 1, 0, 1 };
+    static const uint8_t lo[] = { 2, 4, 3, 2, 0, 2, 5, 3, 249 };
+    memcpy(m + 10, classes, sizeof classes);
+    memcpy(m + 16, lo, sizeof lo);
+    m[33] = 255;
+    memcpy(m + 34, raw + 32, 3);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 400);
+
+    m[10] = MATRIX_CLASSES;
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    m[10] = 1;
+    put16(m + 4, 2);  /* self-reference */
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    put16(m + 4, 0);
+    put16(m + 6, 2);  /* forward reference */
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+}
+
 static void test_lex_v2(void)
 {
     /* 2 words ("cat" -> ["k ae t" tag=0, "k ae t2" tag=5]; "cats" -> ["k ae t s" tag=0]) */
@@ -344,6 +428,7 @@ int main(void)
     test_clm2(CLARUS_CLM_FORMAT_V2);
     test_clm2(CLARUS_CLM_FORMAT);
     test_table_v2();
+    test_matrix();
     test_lex_v2();
     return clarus_test_end();
 }

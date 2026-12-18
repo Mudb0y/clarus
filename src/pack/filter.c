@@ -1,8 +1,8 @@
 /*
- * pack/filter.c -- invertible pre-LZMA1 section decoders for bundled embedded language packs.
+ * pack/filter.c -- invertible section decoders for bundled embedded language packs.
  *
  * Contract: pack/filter.h. Reconstructs the exact uncompressed section pool byte-for-byte from a
- * CF01 filtered stream (RAW, CLM2, TABLE_V2, LEX_V2). Every read, write, allocation, and loop
+ * CF01 stream and optional TREE suffix. Every read, write, allocation, and loop
  * bound is checked; Layer 1 only (depends solely on base and pack headers).
  */
 #include <stdlib.h>
@@ -12,25 +12,7 @@
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/schema.h"
-
-/* Sub-codecs inside CLARUS_PK_CODEC_TABLE_V2 (must match tools/datac/dc_filter.c). */
-enum {
-    TCOL_RAW              = 0,
-    TCOL_BLOCKED_PLAIN    = 1,
-    TCOL_BLOCKED_FC       = 2,
-    TCOL_FIXED_B64_DELTA  = 3,
-    TCOL_DICT_COMPACT     = 4,
-    TCOL_BLOCKED_SEMIPIPE = 5
-};
-
-/* Per-field modes inside TCOL_BLOCKED_SEMIPIPE. */
-enum {
-    FMODE_STR_NUL   = 0,
-    FMODE_S16_LE    = 1,
-    FMODE_COPY_PREV = 2,
-    FMODE_STR_FC    = 3,
-    FMODE_S16_SPLIT = 4
-};
+#include "pack/tree.h"
 
 static const char fl_b64[65] =
     "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/";
@@ -148,7 +130,7 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
             return CLARUS_E_DATA;
         return CLARUS_E_OK;
     }
-    if (n_int > n_nodes || n_nodes > out_len)
+    if (n_int > n_nodes || n_nodes > out_len || (uint64_t)n_nodes * sizeof *stack > SIZE_MAX)
         return CLARUS_E_DATA;
     if ((n_nodes & 7u) != 0) {
         uint8_t mask = (uint8_t)((1u << (8u - (n_nodes & 7u))) - 1u);
@@ -347,7 +329,8 @@ done:
 
 /* A model of format 2 or 3 (clm_int.h). The header comes through as it is; format 3's CLM_T_YES
    is not in the stream, and is made again from the trees (unfilter_clm2_nodes). */
-CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
+CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len,
+                                          const uint8_t *tree, size_t tree_len)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
@@ -392,25 +375,52 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     len_lf  = fl_rd32(src + pos);      pos += 4;
 
     len_bits = n_nodes == 0 ? 0u : (uint32_t)(((uint64_t)n_nodes + 7u) / 8u);
-    if ((uint64_t)len_bits + len_op + len_in + len_lt + len_eq + len_lf > enc_len - pos)
+    if (format == CLARUS_CLM_FORMAT && tn[CLM_T_YES] != n_int)
         return CLARUS_E_DATA;
-    if (format == CLARUS_CLM_FORMAT && tn[CLM_T_YES] != n_int)     /* a count for every test */
+    /* All fields except the shape bits come from NODE. Each test also
+       has at least one jump byte in NODE. Bound expansion before allocation. */
+    uint64_t payload = (uint64_t)len_op + len_in + len_lt + len_eq + len_lf;
+    if (n_nodes > tn[CLM_T_NODE] || n_int > n_nodes ||
+        payload + n_int > tn[CLM_T_NODE] || payload + len_bits > SIZE_MAX)
         return CLARUS_E_DATA;
-    {
-        const uint8_t *bits_p = src + pos; pos += len_bits;
-        const uint8_t *op_p   = src + pos; pos += len_op;
-        const uint8_t *in_p   = src + pos; pos += len_in;
-        const uint8_t *lt_p   = src + pos; pos += len_lt;
-        const uint8_t *eq_p   = src + pos; pos += len_eq;
-        const uint8_t *lf_p   = src + pos; pos += len_lf;
+    size_t bytes = (size_t)payload + len_bits;
+    const uint8_t *data = src + pos;
+    uint8_t *expanded = NULL;
 
-        rc = unfilter_clm2_nodes(bits_p, n_nodes, n_int, op_p, len_op, in_p, len_in,
-                                 lt_p, len_lt, eq_p, len_eq, lf_p, len_lf,
-                                 dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
-                                 format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL);
-        if (rc != CLARUS_E_OK)
+    if (tree) {
+        if (!bytes)
+            return CLARUS_E_DATA;
+        expanded = malloc(bytes);
+        if (!expanded)
+            return CLARUS_E_NOMEM;
+        clarus_tree_streams streams = {
+            .nodes = n_nodes,
+            .size = { len_bits, len_op, len_in, len_lt, len_eq, len_lf }
+        };
+        streams.data[0] = expanded;
+        for (int i = 1; i < TREE_STREAMS; i++)
+            streams.data[i] = streams.data[i - 1] + streams.size[i - 1];
+        rc = clarus_tree_decode(streams, tree, tree_len);
+        if (rc != CLARUS_E_OK) {
+            free(expanded);
             return rc;
+        }
+        data = expanded;
+    } else {
+        if (bytes > enc_len - pos)
+            return CLARUS_E_DATA;
+        pos += bytes;
     }
+    const uint8_t *op_p = data + len_bits, *in_p = op_p + len_op;
+    const uint8_t *lt_p = in_p + len_in, *eq_p = lt_p + len_lt;
+
+    rc = unfilter_clm2_nodes(data, n_nodes, n_int, op_p, len_op, in_p, len_in,
+                             lt_p, len_lt, eq_p, len_eq, eq_p + len_eq, len_lf,
+                             dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
+                             format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL);
+    free(expanded);
+    if (rc != CLARUS_E_OK)
+        return rc;
 
     if (tn[CLM_T_SET] > 0) {
         uint8_t *sp = dst + toff[CLM_T_SET];
@@ -743,6 +753,67 @@ static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *p
     return rc;
 }
 
+/* TCOL_DICT_MATRIX. The first row and column have no parent. Every
+   reference points backwards, so we can undo both differences in one pass
+   using the destination as workspace. Expand to CODE64 from the end. */
+CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_t *pos,
+                           uint32_t rows, uint8_t *offsets, uint8_t *pool, size_t cap)
+{
+    if (len - *pos < 2u || rows == 0)
+        return CLARUS_E_DATA;
+    uint32_t cols = fl_rd16(src + *pos);
+    uint64_t cells = (uint64_t)rows * cols;
+    size_t header = (size_t)(rows + cols - 1u) * 2u + rows + cols;
+    uint32_t next[MATRIX_GROUPS];
+
+    if (!cols || cells * 3u > cap || header + cells * 2u > len - *pos)
+        return CLARUS_E_DATA;
+    const uint8_t *rp = src + *pos;
+    const uint8_t *cp = rp + (rows - 1u) * 2u;
+    const uint8_t *rc = cp + cols * 2u, *cc = rc + rows;
+    const uint8_t *lo = cc + cols, *hi = lo + (size_t)cells;
+
+    if (!clarus_matrix_starts(next, rc, rows, cc, cols))
+        return CLARUS_E_DATA;
+    for (uint32_t j = 1; j < cols; j++)
+        if (fl_rd16(cp + 2u * j) >= j)
+            return CLARUS_E_DATA;
+    for (uint32_t i = 0; i < rows; i++) {
+        uint32_t p = i ? fl_rd16(rp + 2u * i) : 0;
+        uint8_t *row = pool + 2u * i * cols;
+
+        if (i && p >= i)
+            return CLARUS_E_DATA;
+        const uint8_t *ref = pool + 2u * p * cols;
+        for (uint32_t j = 0; j < cols; j++) {
+            uint32_t k = next[rc[i] * MATRIX_CLASSES + cc[j]]++;
+            int v = clm_zz_decode(lo[k] | ((uint32_t)hi[k] << 8));
+
+            if (i)
+                v += fl_rd16(ref + j * 2u);
+            if (j) {
+                uint32_t q = fl_rd16(cp + 2u * j);
+
+                v += fl_rd16(row + q * 2u);
+                if (i)
+                    v -= fl_rd16(ref + q * 2u);
+            }
+            fl_wr16(row + 2u * j, (uint16_t)v);
+        }
+    }
+    for (size_t k = (size_t)cells; k-- > 0;) {
+        uint16_t v = fl_rd16(pool + k * 2u);
+
+        pool[k * 3u] = (uint8_t)fl_b64[v >> 12];
+        pool[k * 3u + 1u] = (uint8_t)fl_b64[(v >> 6) & 63u];
+        pool[k * 3u + 2u] = (uint8_t)fl_b64[v & 63u];
+    }
+    for (uint32_t i = 0; i <= rows; i++)
+        fl_wr32(offsets + i * 4u, i * cols * 3u);
+    *pos += header + (size_t)cells * 2u;
+    return CLARUS_E_OK;
+}
+
 CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     uint32_t nrow, ncol, cells, pool;
@@ -959,7 +1030,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                     op += 3;
                 }
             }
-        } else if (cm == TCOL_DICT_COMPACT) {
+        } else if (cm == TCOL_DICT_COMPACT || cm == TCOL_DICT_MATRIX) {
             uint32_t bits = cd.param, nuniq = cd.nuniq;
             uint64_t idx_bytes, off_bytes, poff = 0;
 
@@ -978,22 +1049,30 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                 cd.data_off > raw_len || off_bytes > raw_len - cd.data_off ||
                 cd.pool_off > raw_len)
                 return CLARUS_E_DATA;
-            fl_wr32(dst + cd.data_off, 0);
-            for (uint32_t u = 0; u < nuniq; u++) {
-                uint32_t ulen = 0;
+            if (cm == TCOL_DICT_MATRIX) {
+                if (idx_bytes > enc_len - pos ||
+                    unfilter_matrix(src, enc_len - (size_t)idx_bytes, &pos, nuniq,
+                                    dst + cd.data_off, dst + cd.pool_off,
+                                    raw_len - cd.pool_off) != CLARUS_E_OK)
+                    return CLARUS_E_DATA;
+            } else {
+                fl_wr32(dst + cd.data_off, 0);
+                for (uint32_t u = 0; u < nuniq; u++) {
+                    uint32_t ulen = 0;
 
-                if (!fl_rd_uleb(src, enc_len, &pos, &ulen))
+                    if (!fl_rd_uleb(src, enc_len, &pos, &ulen))
+                        return CLARUS_E_DATA;
+                    poff += ulen;
+                    if (poff > raw_len - cd.pool_off)
+                        return CLARUS_E_DATA;
+                    fl_wr32(dst + cd.data_off + (size_t)(u + 1u) * 4u, (uint32_t)poff);
+                }
+                if (poff + idx_bytes > enc_len - pos)
                     return CLARUS_E_DATA;
-                poff += ulen;
-                if (poff > raw_len - cd.pool_off)
-                    return CLARUS_E_DATA;
-                fl_wr32(dst + cd.data_off + (size_t)(u + 1u) * 4u, (uint32_t)poff);
+                if (poff > 0)
+                    memcpy(dst + cd.pool_off, src + pos, (size_t)poff);
+                pos += (size_t)poff;
             }
-            if (poff + idx_bytes > enc_len - pos)
-                return CLARUS_E_DATA;
-            if (poff > 0)
-                memcpy(dst + cd.pool_off, src + pos, (size_t)poff);
-            pos += (size_t)poff;
             if (bits == 16) {
                 const uint8_t *lo = src + pos;
                 const uint8_t *hi = lo + nrow;
@@ -1185,12 +1264,14 @@ CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, u
 
 /* ---- CF01 container decoder ------------------------------------------------------------------ */
 
-int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
+int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                             size_t tree_len, uint8_t *dst, size_t dst_len)
 {
     uint32_t nsec;
     size_t dir_pos, pay_pos, out_pos = 0;
 
-    if ((src == NULL && src_len != 0) || (dst == NULL && dst_len != 0))
+    if ((src == NULL && src_len != 0) || (dst == NULL && dst_len != 0) ||
+        (trees == NULL && tree_len != 0))
         return CLARUS_E_ARG;
     if (src_len < 8u || memcmp(src, CLARUS_PK_FILT_MAGIC, 4) != 0)
         return CLARUS_E_DATA;
@@ -1211,7 +1292,7 @@ int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
         int rc;
 
         dir_pos += 9u;
-        if (enc_len > src_len - pay_pos || padded > dst_len - out_pos)
+        if (enc_len > src_len - pay_pos || padded < raw_len || padded > dst_len - out_pos)
             return CLARUS_E_DATA;
         if (codec == CLARUS_PK_CODEC_RAW) {
             if (enc_len != raw_len)
@@ -1220,7 +1301,17 @@ int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
                 memcpy(dst + out_pos, src + pay_pos, raw_len);
             rc = CLARUS_E_OK;
         } else if (codec == CLARUS_PK_CODEC_CLM2) {
-            rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len);
+            rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len, NULL, 0);
+        } else if (codec == CLARUS_PK_CODEC_TREE) {
+            if (enc_len < 4u)
+                return CLARUS_E_DATA;
+            uint32_t size = fl_rd32(src + pay_pos);
+
+            if (size < 4u || size > tree_len)
+                return CLARUS_E_DATA;
+            rc = unfilter_clm2(src + pay_pos + 4u, enc_len - 4u, dst + out_pos, raw_len, trees, size);
+            trees += size;
+            tree_len -= size;
         } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {
             rc = unfilter_table_v2(src + pay_pos, enc_len, dst + out_pos, raw_len);
         } else if (codec == CLARUS_PK_CODEC_LEX_V2) {
@@ -1236,5 +1327,5 @@ int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t 
         out_pos += padded;
     }
 
-    return (pay_pos == src_len && out_pos == dst_len) ? CLARUS_E_OK : CLARUS_E_DATA;
+    return (pay_pos == src_len && out_pos == dst_len && !tree_len) ? CLARUS_E_OK : CLARUS_E_DATA;
 }

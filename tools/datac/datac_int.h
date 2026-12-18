@@ -200,11 +200,12 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lc, unsigned 
 
 /* ---- dc_filter.c ----------------------------------------------------------------------------- */
 
-/* Applies invertible pre-LZMA1 codecs to a family pool's sections and roundtrip-verifies the
-   CF01 output via clarus_pk_unfilter. Returns 1 if filtered (*out allocated), 0 if nothing was
-   filtered, or -1 on internal error. */
+/* Encodes a family pool as CF01 and optional tree streams. Verifies both with the runtime
+   decoder. Returns 1 if filtered (free *out and *tree_out), 0 if nothing was filtered,
+   or -1 on internal error. */
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
-                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len);
+                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len,
+                    uint8_t **tree_out, size_t *tree_len);
 
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 
