@@ -280,6 +280,16 @@ fn coreFlags(
         "-ffp-contract=off",
         "-fvisibility=hidden",
     }) catch @panic("OOM");
+    // Let the linker discard unused C functions and data. Omit unwind metadata
+    // only in size-optimised ELF builds where sanitizers don't need stack traces.
+    if (optimize == .small and sanitize == .none and target.ofmt == .elf) {
+        flags.appendSlice(arena, &.{
+            "-ffunction-sections",
+            "-fdata-sections",
+            "-fno-asynchronous-unwind-tables",
+            "-fno-unwind-tables",
+        }) catch @panic("OOM");
+    }
     flags.appendSlice(arena, warnings) catch @panic("OOM");
     if (werror) flags.append(arena, "-Werror") catch @panic("OOM");
     // The budget of a stack frame, which the sanitizers enlarge (and Zig's debug and safe modes
