@@ -4,6 +4,7 @@
 //!
 //!     zig build                            the library and programs, for the host
 //!     zig build test                       build and run every test
+//!     zig build rules                      explain the selected language bundle in zig-out/rules.txt
 //!     zig build -Doptimize=ReleaseSmall    a release build (the size-optimised engine)
 //!     zig build -Dlangs="enus engb"        the languages of the build, the first the default
 //!     zig build -Deci                      the deprecated ECI compatibility library as well
@@ -847,8 +848,13 @@ fn generate(b: *Build, host: Host, langs: []const []const u8) Generated {
     const notices = filesEndingWith(b, "notices", "");
     const bundle = b.addRunArtifact(host.datac);
     bundle.setCwd(b.path("."));
-    bundle.addArgs(&.{ "--bundle", "-o" });
+    bundle.addArgs(&.{ "--bundle", "--rules", "-o" });
     const bundle_c = bundle.addOutputFileArg("packs_bundle.c");
+    // The report comes from the same verified pass as the embedded data.
+    // Only the explicit rules step installs it.
+    const rules = bundle.captureStdOut(.{ .basename = "rules.txt" });
+    b.step("rules", "Write the selected bundle's reconstruction rules to rules.txt")
+        .dependOn(&b.addInstallFile(rules, "rules.txt").step);
     // Polish borrows US acoustic models. A Polish-only build needs the pack, but
     // must not register the English reader or expose another selectable language.
     var polish = false;

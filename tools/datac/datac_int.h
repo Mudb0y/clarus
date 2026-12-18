@@ -200,17 +200,25 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lc, unsigned 
 
 /* ---- dc_filter.c ----------------------------------------------------------------------------- */
 
+typedef struct dc_pool_ent {
+    uint32_t offset;
+    uint32_t size;
+    uint32_t hash;
+    char     sha[65];
+    const char *tag, *name;
+} dc_pool_ent;
+
 /* Encodes a family pool as CF01 and optional tree streams. Verifies both with the runtime
    decoder. Returns 1 if filtered (free *out and *tree_out), 0 if nothing was filtered,
    or -1 on internal error. */
-int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
-                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len,
-                    uint8_t **tree_out, size_t *tree_len);
+int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
+                    uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
+                    FILE *report);
 
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 
 /* --bundle -o OUT.c [TAG=PACK.pack ...]: deduplicates identical sections across packs into one
    shared embedded pool and emits clarus_pack_<TAG> stubs plus clarus_pack_bundle. 0 or -1. */
-int dc_bundle(const char *out_path, char *const *spec, int nspec);
+int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report);
 
 #endif /* CLARUS_DATAC_INT_H */

@@ -221,6 +221,63 @@ state, byte renormalisation). The decoder reads them forward, updating the same 
 counts after each bit. Each model starts with fresh counts. Both paths use the same traversal
 in `src/pack/tree.c`. No external model or training corpus is needed.
 
+### 3.2 Inspecting the reconstruction rules
+
+Run `zig build rules` to write `zig-out/rules.txt` for the languages selected by the build.
+For example, `zig build rules -Dlangs="enus engb"` shows which pronunciation edits the two
+English lexicons share and which tree encodings the compiler chose. The report comes from the
+same verified pass that produces the bundle. Rebuild after editing the original `.tsv` or
+`.clm` files. The engine never reads the report.
+
+**Pronunciation rewrites.** When two sibling lexicons are adjacent, the compiler aligns their
+spellings and pairs variants in order. It finds a short substitution between the common prefix
+and suffix of each pair. A pure insertion includes a neighbouring character to anchor it.
+A rule replaces the first occurrence of its search string. For example, the rule
+`replace first "R" with "x"` can derive `.1a.0kx` from `.1a.0kR`. The compiler applies this
+only where the complete target pronunciation matches. Ambiguous changes can remain literal.
+The report counts pronunciation entries, so a word with multiple readings can contribute
+more than once.
+
+Section codec `LEX_RULES` (5) keeps the target's `LEX_V2` spelling, variant-count and tag streams.
+The pronunciation section starts with a byte counting the rules. Each rule has two byte
+lengths, then the search and replacement bytes. Each side is at most eight bytes and the
+search string must have at least one byte. Up to 64 rules used at least eight times each
+are chosen by frequency. Instructions copy a base pronunciation (0), skip one (1), insert
+a target literal (2), consume a base entry and emit a literal (3), or consume a base entry
+and apply rule `opcode - 4`. Literals use the previous target as the prefix reference.
+Only the immediately preceding, validated `LEX_V2` section can supply the base.
+
+**Leaf steps.** The compiler counts differences between consecutive compact leaf values
+in pre-order when the new value is absent from the recent list. The most common absolute
+differences become candidate rules such as `leaf = previous +/- 3`. Both values must have
+the canonical one- or two-byte encoding. For record-valued outputs the arithmetic is on
+record indices. The counts measure how the compiler reconstructs the model. They do
+not represent the frequency of sounds in speech.
+
+A second encoding uses the last three shape bits to predict the rank in the recent list.
+It tries up to 15 step sizes, each seen at least eight times. The initial reference is
+zero. A five-bit code of zero means a literal, otherwise the upper four bits are a
+one-based step number and the low bit selects subtraction. With no step table, or after
+a longer leaf, misses are literal. A byte with bit 7 set before the rANS state gives
+the step count in its low bits, followed by little-endian 16-bit steps. An ordinary
+rANS state always has bit 7 of its first byte clear. The compiler compares both byte
+lengths including the header and keeps the smaller stream.
+
+**Set membership.** `TREE_SETS` (6) also derives the masks used in categorical tests.
+The declared bit count implies the highest member. For masks of 1 to 64 bits, remove
+that member and read the rest in byte order, most significant byte first, with the
+partial byte last. Adjacent sets often have the same prefix because the model compiler
+sorts most sets by their bytes. Given a previous key of the same width, retain the
+common prefix, flip the first differing bit, and take only the remaining low bits
+from the stream. The rule works for changes in either direction.
+
+The `BITS` payload starts with one width byte per set. Zero repeats the key. A positive
+width `w` flips bit `w - 1` and consumes `w - 1` literal bits, least significant first.
+The reference is zero at the start and after a size change. The descriptor also
+indicates whether to restore a single additional member 65535. Other sets can use
+width 255, which aligns to the next byte, copies the full original set and resets
+the reference. The decoder requires zero padding and checks the output length.
+
 *Tested by* `tests/unit/t_pack_filter.c` and the build-time bundle round trip.
 
 ## 4. Data file formats by kind
@@ -450,6 +507,7 @@ Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, 
 clarus-datac [options] -o OUT FILE...
 clarus-datac [options] --embed SYMBOL -o OUT.c FILE...
 clarus-datac [options] --check FILE...
+clarus-datac --bundle [--rules] -o OUT.c [TAG=PACK...]
 clarus-datac [options] --dump PACK [--as KIND[:NAME]]
 clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...
 clarus-datac [options] --eval MODEL (--pack PACK | FILE...)   < queries
@@ -459,6 +517,7 @@ clarus-datac --kinds
 Options:
 - `--schema FILE` — Substitute a custom feature list (`SET NAME int` or `SET NAME cat DOMAIN`, one per line, `#` comments) in place of the compiled-in schema.
 - `--root DIR` — Base directory for resolving `notices/` (default `.`).
+- `--rules` — With `--bundle`, print the reconstruction rules and exception counts to standard output.
 
 Exit status: `0` success, `1` validation/pack error (`clarus-datac: PATH:LINE: message`), `2` CLI usage error, `3` out of memory.
 

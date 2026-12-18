@@ -18,7 +18,8 @@ enum {
     /* One binary decision tree per byte context. High features share a
        predictor with low ones. The actual feature byte is always retained. */
     OP = 0, EXT = OP + 96, ARG = EXT + 3, MORE = ARG + 3 * 128,
-    RANK = MORE + 3, FIRST = RANK + 6, TAIL = FIRST + 1, CONTEXTS = TAIL + 128
+    FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
+    SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
 /* Binary rANS with 12-bit frequencies. Each context remembers two
@@ -31,6 +32,8 @@ typedef struct prediction {
     uint16_t split[64 * 64];
     counts shape[256];              /* last eight leaf/test decisions */
     counts byte[CONTEXTS][256];     /* indexed by the prefix including a leading 1 */
+    counts rank[8][6][32];          /* preceding shape and recent leaf rank */
+    counts change[32];              /* literal or signed step number */
     uint8_t parent[DEPTH];
     uint8_t recent[RECENT][5];      /* longest CLM leaf is five bytes */
 } prediction;
@@ -41,7 +44,11 @@ typedef struct coder {
     size_t pos, size;
     const uint16_t *split;
     bool failed;
+    bool use_rules;
+    unsigned nstep;
+    uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
+    uint32_t *frequency;
     uint16_t *steps;
 #endif
 } coder;
@@ -124,7 +131,77 @@ static unsigned leaf_size(uint8_t tag)
     return tag < 48 ? 1 : tag < 125 ? 2 : tag < 127 ? 3 : 5;
 }
 
-static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last)
+/* The one- and two-byte forms are canonical for [0, SMALL_LIMIT).
+   A step rule can therefore reproduce the bytes as well as the value.
+   A step on a record leaf refers to its index, not a physical quantity. */
+static int small_value(const uint8_t *v)
+{
+    return v[0] < 48 ? v[0] : 48 + (v[0] - 48) * 256 + v[1];
+}
+
+static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s)
+{
+    uint8_t tag, unused;
+    unsigned code = 0;
+
+    if (p->recent[0][0] < 125) {
+        int x = small_value(p->recent[0]);
+
+#ifdef CLARUS_HOST_TOOL
+        if (!c->src && *s->data[TREE_LEAF] < 125) {
+            int d = small_value(s->data[TREE_LEAF]) - x;
+            unsigned distance = (unsigned)abs(d);
+
+            if (c->frequency)
+                c->frequency[distance]++;
+            for (unsigned i = 0; i < c->nstep; i++) {
+                if (distance == c->step[i]) {
+                    code = 2u * (i + 1u) + (d < 0);
+                    break;
+                }
+            }
+        }
+#endif
+        if (c->nstep)
+            code = symbol(c, p->change, 5, code);
+        if (c->failed)
+            return false;
+        if (code) {
+            unsigned i = (code >> 1) - 1u;
+
+            if (i >= c->nstep)
+                return false;
+            int y = x + ((code & 1u) ? -(int)c->step[i] : (int)c->step[i]);
+            unsigned n = y < 48 ? 1u : 2u;
+
+            if (y < 0 || y >= SMALL_LIMIT || n > s->size[TREE_LEAF])
+                return false;
+            if (c->src) {
+                uint8_t *v = s->data[TREE_LEAF];
+
+                if (n == 1) {
+                    v[0] = (uint8_t)y;
+                } else {
+                    v[0] = (uint8_t)(48 + ((y - 48) >> 8));
+                    v[1] = (uint8_t)(y - 48);
+                }
+            }
+            s->data[TREE_LEAF] += n;
+            s->size[TREE_LEAF] -= n;
+            return true;
+        }
+    }
+
+    if (!field(c, p->byte[FIRST], s, TREE_LEAF, &tag) || tag >= 128)
+        return false;
+    for (unsigned j = 1; j < leaf_size(tag); j++)
+        if (!field(c, p->byte[TAIL + tag], s, TREE_LEAF, &unused))
+            return false;
+    return true;
+}
+
+static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last,
+                 unsigned history)
 {
     uint8_t *v = s->data[TREE_LEAF];
     size_t left = s->size[TREE_LEAF];
@@ -142,18 +219,13 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
             rank++;
     }
 #endif
-    rank = symbol(c, p->byte[RANK + *last], 5, rank);
+    rank = symbol(c, p->rank[c->use_rules ? history & 7u : 0][*last], 5, rank);
     if (rank > RECENT || c->failed)
         return false;
     *last = rank < 5 ? rank : 5;
     if (rank == RECENT) {
-        uint8_t tag, unused;
-
-        if (!field(c, p->byte[FIRST], s, TREE_LEAF, &tag) || tag >= 128)
+        if (!new_leaf(c, p, s))
             return false;
-        for (unsigned j = 1; j < leaf_size(tag); j++)
-            if (!field(c, p->byte[TAIL + tag], s, TREE_LEAF, &unused))
-                return false;
         rank--;
     } else {
         unsigned n = leaf_size(p->recent[rank][0]);
@@ -192,7 +264,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             *byte |= (uint8_t)(end << shift);
         history = (uint8_t)((history << 1) | end);
         if (end) {
-            if (!leaf(c, p, s, &last))
+            if (!leaf(c, p, s, &last, (unsigned)history >> 1))
                 return false;
             while (depth && !(p->parent[depth - 1] & 128u))
                 depth--;
@@ -231,16 +303,23 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
 #ifdef CLARUS_HOST_TOOL
 /* The forward pass learns the distributions. rANS encodes those decisions
    in reverse so a forward decoder can learn exactly the same distributions. */
-size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity)
+static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
+                     uint32_t *frequency, const clarus_tree_rules *rules)
 {
     /* At most eight decisions per input byte plus a five-bit rank
-       for each leaf (including misses). */
-    uint64_t decisions = 5u * (uint64_t)streams.nodes;
+       and optionally a five-bit step per leaf. */
+    uint64_t decisions = (rules ? 10u : 5u) * (uint64_t)streams.nodes;
     for (unsigned i = 0; i < TREE_STREAMS; i++)
         decisions += 8u * (uint64_t)streams.size[i];
     if (capacity < 4 || decisions > SIZE_MAX / sizeof(uint16_t))
         return 0;
-    coder c = { .size = (size_t)decisions };
+    coder c = { .size = (size_t)decisions, .frequency = frequency };
+
+    if (rules) {
+        c.use_rules = true;
+        c.nstep = rules->count;
+        memcpy(c.step, rules->step, sizeof c.step);
+    }
     prediction *p = new_model(&c);
 
     if (!p)
@@ -274,8 +353,62 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
         dst[--pos] = (uint8_t)x;
         x >>= 8;
     }
-    memmove(dst, dst + pos, capacity - pos);
-    return capacity - pos;
+    /* The leading state is below 2^31. Its unused high bit distinguishes
+       a rule header from the original stream, including in old fixtures. */
+    size_t header = rules ? 1u + 2u * c.nstep : 0;
+
+    if (pos < header)
+        return 0;
+    memmove(dst + header, dst + pos, capacity - pos);
+    if (rules) {
+        dst[0] = (uint8_t)(128u + c.nstep);
+        for (unsigned i = 0; i < c.nstep; i++) {
+            dst[1 + i * 2] = (uint8_t)c.step[i];
+            dst[2 + i * 2] = (uint8_t)(c.step[i] >> 8);
+        }
+    }
+    return capacity - pos + header;
+}
+
+/* Learn the most frequent changes between compact leaves that miss the
+   recent list. Keep the candidate only if it pays for its own header. */
+size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
+                          clarus_tree_rules *rules)
+{
+    uint32_t *freq = calloc(SMALL_LIMIT, sizeof *freq);
+    size_t size = encode(streams, dst, capacity, freq, NULL);
+
+    memset(rules, 0, sizeof *rules);
+    rules->original = size;
+    if (!size || !freq) {
+        free(freq);
+        return size;
+    }
+    while (rules->count < TREE_STEPS) {
+        unsigned best = 1;
+
+        for (unsigned j = 2; j < SMALL_LIMIT; j++)
+            if (freq[j] > freq[best])
+                best = j;
+        if (freq[best] < 8)
+            break;
+        rules->step[rules->count] = (uint16_t)best;
+        rules->hits[rules->count++] = freq[best];
+        freq[best] = 0;
+    }
+    free(freq);
+
+    uint8_t *candidate = malloc(size);
+    size_t n = candidate ? encode(streams, candidate, size, NULL, rules) : 0;
+
+    if (n && n < size) {
+        memcpy(dst, candidate, n);
+        size = n;
+    } else {
+        rules->count = 0;
+    }
+    free(candidate);
+    return size;
 }
 #endif
 
@@ -285,6 +418,18 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
 
     if (!src || length < 4)
         return CLARUS_E_DATA;
+    if (src[0] & 128u) {
+        c.use_rules = true;
+        c.nstep = src[0] & 127u;
+        if (c.nstep > TREE_STEPS || length < 5u + c.nstep * 2u)
+            return CLARUS_E_DATA;
+        c.pos = 1;
+        for (unsigned i = 0; i < c.nstep; i++, c.pos += 2) {
+            c.step[i] = (uint16_t)(src[c.pos] | ((unsigned)src[c.pos + 1] << 8));
+            if (!c.step[i] || c.step[i] >= SMALL_LIMIT)
+                return CLARUS_E_DATA;
+        }
+    }
     for (unsigned i = 0; i < 4; i++)
         c.state = (c.state << 8) | src[c.pos++];
     if (c.state < BASE || c.state >= (BASE * 256u))

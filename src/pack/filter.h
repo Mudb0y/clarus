@@ -20,8 +20,28 @@ enum {
     CLARUS_PK_CODEC_CLM2     = 1,
     CLARUS_PK_CODEC_TABLE_V2 = 2,
     CLARUS_PK_CODEC_LEX_V2   = 3,
-    CLARUS_PK_CODEC_TREE     = 4
+    CLARUS_PK_CODEC_TREE     = 4,
+    CLARUS_PK_CODEC_LEX_RULES = 5,
+    CLARUS_PK_CODEC_TREE_SETS = 6
 };
+
+enum { SET_LITERAL = 255 };
+
+/* A second lexicon can reuse the preceding LEX_V2 pronunciation stream.
+   Pairing is by spelling and variant number at build time. */
+enum {
+    LEX_COPY, LEX_SKIP, LEX_INSERT, LEX_LITERAL, LEX_RULE,
+    LEX_RULE_LIMIT = 64, LEX_EDIT_LIMIT = 8, LEX_PRON_LIMIT = 1023
+};
+
+typedef struct clarus_lex_pron {
+    const uint8_t *src;
+    size_t size, pos;
+    uint32_t len;
+    uint8_t value[LEX_PRON_LIMIT];
+} clarus_lex_pron;
+
+bool clarus_lex_read(clarus_lex_pron *p);
 
 /* Sub-codecs inside CLARUS_PK_CODEC_TABLE_V2. */
 enum {

@@ -15,13 +15,6 @@
 #include "pack/filter.h"
 #include "pack/lzma.h"
 
-typedef struct pool_ent {
-    uint32_t offset;
-    uint32_t size;
-    uint32_t hash;
-    char     sha[65];
-} pool_ent;
-
 typedef struct loaded_pack {
     char       *tag;
     char        fam[3];
@@ -111,13 +104,14 @@ static int cmp_sec_ref(const void *pa, const void *pb)
     return a->lang_idx < b->lang_idx ? -1 : a->lang_idx > b->lang_idx ? 1 : 0;
 }
 
-static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs, int npacks)
+static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs, int npacks,
+                              FILE *report)
 {
     sec_ref *refs = NULL;
     size_t nref = 0, cap_ref = 0;
     uint8_t *pool = NULL, *trees = NULL;
     size_t pool_len = 0, pool_cap = 0;
-    pool_ent *ents = NULL;
+    dc_pool_ent *ents = NULL;
     uint32_t nent = 0, cap_ent = 0;
     uint32_t *htab = NULL;
     uint32_t hcap = 0;
@@ -155,7 +149,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         dc_sha256(sdata, src->size, sha);
         if (hcap > 0) {
             for (slot = fnv & (hcap - 1u); htab[slot] != 0; slot = (slot + 1u) & (hcap - 1u)) {
-                const pool_ent *e = &ents[htab[slot] - 1u];
+                const dc_pool_ent *e = &ents[htab[slot] - 1u];
 
                 if (e->size == src->size && e->hash == fnv && memcmp(e->sha, sha, 64) == 0 &&
                     (src->size == 0 || memcmp(pool + e->offset, sdata, src->size) == 0)) {
@@ -195,6 +189,8 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             ents[nent].offset = off;
             ents[nent].size = src->size;
             ents[nent].hash = fnv;
+            ents[nent].tag = lp->tag;
+            ents[nent].name = src->name;
             memcpy(ents[nent].sha, sha, sizeof sha);
             nent++;
 
@@ -234,18 +230,8 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         size_t in_len = fc->raw_size;
 
         if (nent > 0) {
-            uint32_t *offs = dc_grow(NULL, (size_t)nent * sizeof *offs);
-            uint32_t *lens = dc_grow(NULL, (size_t)nent * sizeof *lens);
-            int frc;
-
-            for (uint32_t k = 0; k < nent; k++) {
-                offs[k] = ents[k].offset;
-                lens[k] = ents[k].size;
-            }
-            frc = dc_filter_chunk(fc->raw, fc->raw_size, offs, lens, nent, &filt, &filt_len,
-                                  &trees, &tree_len);
-            free(offs);
-            free(lens);
+            int frc = dc_filter_chunk(fc->raw, fc->raw_size, ents, nent, &filt, &filt_len,
+                                      &trees, &tree_len, report);
             if (frc < 0) {
                 fprintf(stderr, "clarus-datac: pre-filter failed for family '%s'\n", fc->fam);
                 rc = -1;
@@ -322,7 +308,7 @@ done:
     return rc;
 }
 
-int dc_bundle(const char *out_path, char *const *spec, int nspec)
+int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report)
 {
     loaded_pack *packs = NULL;
     fam_chunk *fams = NULL;
@@ -379,7 +365,7 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec)
     }
 
     for (uint32_t f = 0; f < nfam; f++) {
-        if (build_family_chunk(&fams[f], f, packs, nspec) != 0) {
+        if (build_family_chunk(&fams[f], f, packs, nspec, report) != 0) {
             rc = -1;
             goto done;
         }

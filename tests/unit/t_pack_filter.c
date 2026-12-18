@@ -12,6 +12,7 @@
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/schema.h"
+#include "pack/tree.h"
 #include "test.h"
 
 static void put16(uint8_t *p, uint16_t v)
@@ -203,6 +204,81 @@ static void test_clm2(uint32_t format)
         int rc = clarus_pk_unfilter_split(cf, cflen, damaged, sizeof tree, out, pool_len);
         CHECK(rc == CLARUS_E_OK || rc == CLARUS_E_DATA);
     }
+
+    /* A literal 10-bit set and a 33-bit mask with high bit and 65535
+       implied. The lower 31 bits of the key 0xAA000000 are 0x2A000000. */
+    size_t masks = cflen - 16;
+    cf[17] = CLARUS_PK_CODEC_TREE_SETS;
+    cf[masks] = SET_LITERAL;
+    cf[masks + 1] = 32;
+    put32(cf + masks + 2, 0x55);
+    put32(cf + masks + 6, 0x2A000000u);
+    put32(raw_pool + 8 + D + 172, 65535);
+    cflen = masks + 10;
+    put32(cf + 22, (uint32_t)(cflen - model));
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_OK);
+    CHECK(memcmp(out, raw_pool, pool_len) == 0);
+    cf[masks + 1] = 33;
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+    cf[masks + 1] = 32;
+    cf[masks + 9] |= 128;  /* nonzero padding */
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+
+    /* Two 33-bit sets. The next mask inherits the prefix, flips bit 1
+       and takes the last bit of the same stream as its low bit. */
+    cf[model + 4 + header] = 33;
+    cf[model + 4 + header + 3] = 0;
+    put16(raw_pool + 8 + D + 144, 33);
+    put16(raw_pool + 8 + D + 154, 0);
+    put32(raw_pool + 8 + D + 156, 2);
+    put32(raw_pool + 8 + D + 160, 0xAA);
+    put32(raw_pool + 8 + D + 164, 1);
+    put32(raw_pool + 8 + D + 168, 0x030000AA);
+    put32(raw_pool + 8 + D + 172, 1);
+    cf[masks] = 32;
+    cf[masks + 1] = 2;
+    put32(cf + masks + 2, 0xAA000000u);
+    cflen = masks + 6;
+    put32(cf + 22, (uint32_t)(cflen - model));
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_OK);
+    CHECK(memcmp(out, raw_pool, pool_len) == 0);
+    put32(cf + 22, (uint32_t)(cflen - model - 1));
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen - 1, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+}
+
+static void test_leaf_steps(void)
+{
+    /* Four runs of 32 constant roots (6, 9, ..., 99), crossing the change
+       from a one-byte to a two-byte leaf. A single learned step of three. */
+    uint8_t encoded[] = {
+        0x81, 0x03, 0x00, 0x00, 0x91, 0x28, 0x0C, 0x00, 0x68, 0xAC,
+        0x15, 0x68, 0xAA, 0xB3, 0x3E, 0x6A, 0x86, 0xB1, 0x7A, 0x0F
+    };
+    uint8_t shape[16], leaves[200], expected[200];
+    size_t pos = 0;
+    clarus_tree_streams streams = {
+        .nodes = 128,
+        .data = { shape, NULL, NULL, NULL, NULL, leaves },
+        .size = { sizeof shape, 0, 0, 0, 0, sizeof leaves }
+    };
+
+    for (unsigned i = 0; i < 128; i++) {
+        unsigned y = 6 + (i % 32) * 3;
+        if (y >= 48)
+            expected[pos++] = 48;
+        expected[pos++] = (uint8_t)(y < 48 ? y : y - 48);
+    }
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK(memcmp(leaves, expected, sizeof expected) == 0);
+    for (size_t i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], 255);
+    for (size_t i = 0; i < sizeof encoded; i++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, i), CLARUS_E_DATA);
+    encoded[1] = 0;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[0] = 0xFF;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+
 }
 
 static void test_table_v2(void)
@@ -421,12 +497,44 @@ static void test_lex_v2(void)
     memcpy(cf + cflen, enc, ep);     cflen += ep;
 
     fuzz_cf01(cf, cflen, raw_pool, padded, 400);
+
+    /* A neighbouring lexicon changes only the first pronunciation. The
+       following two must copy the original lowercase k from the base. */
+    uint8_t both[256], pair[256], decoded[256];
+    const uint8_t script[] = { 1, 1, 1, 'k', 'K', LEX_RULE, LEX_COPY, LEX_COPY };
+    size_t second = 26 + ep, ops = second + ep - 15, len = ops + sizeof script;
+
+    memcpy(both, raw_pool, padded);
+    memcpy(both + padded, raw_pool, padded);
+    both[padded + 41] = 'K';
+    memcpy(pair, cf, 17);
+    put32(pair + 4, 2);
+    pair[17] = CLARUS_PK_CODEC_LEX_RULES;
+    put32(pair + 18, (uint32_t)at);
+    put32(pair + 22, (uint32_t)(len - second));
+    memcpy(pair + 26, enc, ep);
+    memcpy(pair + second, enc, ep - 15);
+    put32(pair + second + 40, sizeof script);
+    memcpy(pair + ops, script, sizeof script);
+    fuzz_cf01(pair, len, both, 2 * padded, 400);
+
+    pair[ops + 5] = LEX_RULE + 1;
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[ops + 5] = LEX_RULE;
+    pair[ops + 3] = 'z';  /* no match */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[ops + 1] = 0;    /* empty search string */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[8] = CLARUS_PK_CODEC_LEX_RULES; /* no preceding lexicon */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+
 }
 
 int main(void)
 {
     test_clm2(CLARUS_CLM_FORMAT_V2);
     test_clm2(CLARUS_CLM_FORMAT);
+    test_leaf_steps();
     test_table_v2();
     test_matrix();
     test_lex_v2();

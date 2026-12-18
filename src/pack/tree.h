@@ -17,8 +17,18 @@ typedef struct clarus_tree_streams {
     size_t   size[TREE_STREAMS];
 } clarus_tree_streams;
 
+enum { TREE_STEPS = 15 };
+
 #ifdef CLARUS_HOST_TOOL
-size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity);
+typedef struct clarus_tree_rules {
+    size_t original;
+    uint16_t step[TREE_STEPS];
+    uint32_t hits[TREE_STEPS];
+    unsigned count;
+} clarus_tree_rules;
+
+size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
+                          clarus_tree_rules *rules);
 #endif
 int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t length);
 
