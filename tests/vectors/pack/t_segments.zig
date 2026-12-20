@@ -22,6 +22,23 @@ pub fn main(init: std.process.Init) !void {
     if (explain.status != 0 or std.mem.find(u8, explain.stdout, "sound a  source none  onset aspirate") == null)
         t.report("unexpected explanation {s} {s}", .{ explain.stdout, explain.stderr });
 
+    const us = "lang/enus/data/";
+    const english = try t.run(&.{ datac, "-o", pack, us ++ "phones.tsv", us ++ "mouth.tsv", us ++ "realise.rules" }, .{});
+    if (english.status != 0) t.report("compiling English failed {s}", .{english.stderr});
+    const probes = [_]struct { phone: []const u8, previous: []const u8, guard: []const u8, message: []const u8 }{
+        .{ .phone = "F", .previous = "i", .guard = "stress=primary", .message = "sound F  source t  onset plain" },
+        .{ .phone = "F", .previous = "i", .guard = "stress=secondary", .message = "sound F  source d  onset plain" },
+        .{ .phone = "c", .previous = "X", .guard = "next-class=liquid", .message = "sound c  source none  onset glottal" },
+        .{ .phone = "c", .previous = "X", .guard = "next-class=edge", .message = "sound c  source none  onset plain" },
+    };
+    for (probes) |case| {
+        const ph = t.fmt("phone={s}", .{case.phone});
+        const prev = t.fmt("previous={s}", .{case.previous});
+        const r = try t.run(&.{ datac, "--explain", "segments/seg", "--pack", pack, ph, prev, case.guard }, .{});
+        if (r.status != 0 or std.mem.find(u8, r.stdout, case.message) == null)
+            t.report("expected '{s}', got {s} {s}", .{ case.message, r.stdout, r.stderr });
+    }
+
     const bad = [_]struct { from: []const u8, to: []const u8, message: []const u8 }{
         .{ .from = "spell Q f", .to = "spell Q nonexistent", .message = "unencodable sound" },
         .{ .from = "spell Q f", .to = "spell a a", .message = "duplicate spelling" },
@@ -29,6 +46,10 @@ pub fn main(init: std.process.Init) !void {
         .{ .from = "otherwise plain", .to = "", .message = "final otherwise" },
         .{ .from = "previous h", .to = "phone h", .message = "repeated context field" },
         .{ .from = "previous h", .to = "previous $missing", .message = "undefined group" },
+        .{ .from = "previous h", .to = "stress loud", .message = "unknown stress" },
+        .{ .from = "previous h", .to = "next-class imaginary", .message = "unknown next-class" },
+        .{ .from = "-> aspirate", .to = "-> from nonexistent", .message = "unknown phoneme" },
+        .{ .from = "otherwise plain", .to = "when stress secondary next-class stop -> glottal\notherwise plain", .message = "stress secondary, next-class stop" },
         .{ .from = "-> aspirate", .to = "-> glottal", .message = "differs at phone" },
     };
     for (bad) |case| {

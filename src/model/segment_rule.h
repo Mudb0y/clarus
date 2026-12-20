@@ -1,5 +1,5 @@
 /*
- * model/segment_rule.h -- sound spelling and Japanese /h/ coalescence.
+ * model/segment_rule.h -- spelling, onset and source decisions.
  * Shared by the optional realiser and the compiler's equivalence check.
  */
 #ifndef CLARUS_SEGMENT_RULE_H
@@ -15,6 +15,9 @@ enum { CLARUS_FL_REALISE(SEG_CAT, SEG_INT) SEG_FEATURES };
 #undef SEG_INT
 #undef SEG_CAT
 
+/* The reference segment model requests a separate source prediction. */
+enum { SEG_OF_FLAP = -3 };
+
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
 #include "pack/rule_vm.h"
 #include "model/feat.h"
@@ -25,13 +28,16 @@ static inline int clarus_run_segments(const clarus_seg_vm *seg, const int32_t *v
 {
     uint32_t ph = (uint32_t)v[SEG_R_PH], prev = (uint32_t)v[SEG_R_PH_PREV], next = (uint32_t)v[SEG_R_PH_NEXT];
     uint32_t before = (uint32_t)v[SEG_R_JU_BEFORE];
+    uint32_t stress = (uint32_t)v[SEG_R_STRESS], cls = (uint32_t)v[SEG_R_CLS_NEXT];
 
     if (ph >= seg->count || (prev != CLARUS_FEAT_EDGE && prev >= seg->count) ||
-        (next != CLARUS_FEAT_EDGE && next >= seg->count) || before > CLARUS_JU_EDGE)
+        (next != CLARUS_FEAT_EDGE && next >= seg->count) || before > CLARUS_JU_EDGE ||
+        stress > 3 || (cls != CLARUS_FEAT_EDGE && cls > CLARUS_CL_PAUSE))
         return 0;
     uint8_t input[RULE_INPUTS] = {
         (uint8_t)ph, (uint8_t)(prev == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : prev),
-        (uint8_t)(next == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : next), (uint8_t)before
+        (uint8_t)(next == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : next), (uint8_t)before,
+        (uint8_t)stress, (uint8_t)(cls == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : cls)
     };
 
     return clarus_seg_run(seg, input, out, clause);

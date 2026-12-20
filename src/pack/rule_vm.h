@@ -23,10 +23,11 @@ unsigned clarus_rule_run(const clarus_rule_vm *vm, const uint8_t *input, unsigne
 
 /* Stage C starts with a two-byte sound spelling per phoneme. Each
    sound's high bit requests its source phoneme in the emitted segment.
-   The rule program selects the onset of the first sound, or silence. */
+   The rule program selects the onset or source of the first sound,
+   or suppresses the spelling. RULE_FROM + p records phoneme p. */
 #define CLARUS_SEG_PROGRAM "rules/seg"
-enum { RULE_PH, RULE_PREV, RULE_NEXT, RULE_BEFORE, RULE_INPUTS };
-enum { RULE_PLAIN, RULE_H, RULE_GLOTTAL, RULE_HH, RULE_MUTE, RULE_ACTIONS };
+enum { RULE_PH, RULE_PREV, RULE_NEXT, RULE_BEFORE, RULE_STRESS, RULE_NEXT_CLASS, RULE_INPUTS };
+enum { RULE_PLAIN, RULE_H, RULE_GLOTTAL, RULE_HH, RULE_MUTE, RULE_FROM };
 enum { RULE_SOURCE = 128, RULE_SOUND = 127, RULE_SEG_VERSION = 1 };
 
 typedef struct clarus_seg_vm {

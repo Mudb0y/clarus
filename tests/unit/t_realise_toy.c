@@ -356,9 +356,26 @@ static void test_segment_program(void)
     features[SEG_R_PH] = -1;
     CHECK_EQ(clarus_run_segments(&seg, features, result, NULL), 0);
 
+    /* A source substitution only changes the first sound. The upper
+       bound is the last phone, not the last sound. */
+    bytes[18] = RULE_FROM;
+    features[SEG_R_PH] = 1;
+    features[SEG_R_CLS_NEXT] = CLARUS_FEAT_EDGE;
+    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4), CLARUS_E_OK);
+    CHECK_EQ(clarus_run_segments(&seg, features, result, NULL), 7);
+    CHECK_EQ(result[2], 0);
+    CHECK_EQ(result[3], CLARUS_ONSET_NONE);
+    CHECK_EQ(result[5], 1);
+    features[SEG_R_CLS_NEXT] = 256;
+    CHECK_EQ(clarus_run_segments(&seg, features, result, NULL), 0);
+    features[SEG_R_CLS_NEXT] = 0;
+    features[SEG_R_STRESS] = 4;
+    CHECK_EQ(clarus_run_segments(&seg, features, result, NULL), 0);
+    bytes[18] = RULE_PLAIN;
+
     const uint8_t corrupt[][2] = {
-        { 0, 4 }, { 1, RULE_SOURCE }, { 4, 255 }, { 13, 0 }, { 14, RULE_ACTIONS },
-        { 15, RULE_INPUTS }, { 16, 1 }, { 17, 1 }, { 18, RULE_ACTIONS }
+        { 0, 4 }, { 1, RULE_SOURCE }, { 4, 255 }, { 13, 0 }, { 14, RULE_FROM + 2 },
+        { 15, RULE_INPUTS }, { 16, 1 }, { 17, 1 }, { 18, 255 }
     };
     for (size_t i = 0; i < sizeof corrupt / sizeof corrupt[0]; i++) {
         unsigned offset = corrupt[i][0];

@@ -4,7 +4,8 @@ An optional build of Clarus reads small programs that turn phonemes into
 sounds. Start with [Japanese](../lang/jajp/data/realise.rules). It shows how
 to split an affricate, fold an h into the following vowel and keep the
 measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules)
-shows how the boundary before a phone affects its onset.
+shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
+shows how to give two occurrences of the same sound different sources.
 
 ## Build and listen
 
@@ -25,8 +26,11 @@ given, the explicit segment programs take priority.
 
 Use `check-rules` to test a migration. It compiles each program and the
 reference in the same inventory and compares every possible combination of
-current phone, previous phone, next phone and boundary. It checks every
-record field, including source IDs and onset flags. If a change deliberately
+current phone, previous phone, next phone and boundary. It also varies
+stress and the next phone's class whenever either input reads them. The
+checker varies class independently of the phone, even for combinations
+that cannot occur in speech. It resolves the reference flap prediction
+and checks every record field, including source IDs and onset flags. If a change deliberately
 alters a pronunciation, the standalone program still builds. The comparison
 prints a counterexample so you can inspect the difference before deciding
 whether to keep the edit.
@@ -47,6 +51,19 @@ and asking for `phone=h next=a` selects clause 1, which emits nothing.
 To inspect a saved program, replace the three input filenames with
 `--pack FILE.pack`. Generate that file with `clarus-datac -o FILE.pack`
 and the same three inputs.
+
+For an English flap, run the following command twice, changing
+`stress=primary` to `stress=secondary` on the second run.
+
+```sh
+zig-out/host/clarus-datac --explain segments/seg \
+  lang/enus/data/phones.tsv lang/enus/data/mouth.tsv lang/enus/data/realise.rules \
+  phone=F previous=i stress=primary
+```
+
+Both runs emit F. The primary stress selects t as its source and the
+secondary stress selects d. This distinction is visible in the segment
+record even when listening alone would miss it.
 
 ## Write a program
 
@@ -88,11 +105,15 @@ must match. Each field can occur once per clause. End the program with one
 | `phone` | Current phoneme or group. Required for inspection. |
 | `previous`, `next` | Phoneme, group or `edge`. The inspector defaults to `edge`. |
 | `boundary` | `none`, `syllable`, `word`, `phrase`, `pause` or `edge` before the current phone. The inspector defaults to `none`. |
+| `stress` | Current syllable's stress, one of `none`, `primary`, `secondary` or `mandarin` (level 3). The default is `none`. |
+| `next-class` | Manner class of the next phoneme, such as `liquid` or `stop`. The inspector defaults to `edge` even if `next` is set. |
 
 The actions `plain`, `aspirate`, `glottal` and `double-h` select the onset
 on the first sound. The second sound always has a plain onset. The action
-`mute` suppresses the entire spelling. Other actions leave silent spellings
-silent. The interpreter reads the original input phones on both sides, even
+`mute` suppresses the entire spelling. Use `from PHONEME` to set the source
+of the first sound and give it a plain onset. The second sound keeps its
+original source. All actions leave silent spellings silent.
+The interpreter reads the original input phones on both sides, even
 if another clause suppresses the sound of one of them.
 
 ## Bytecode and limits
@@ -108,17 +129,19 @@ remaining bytes form a bounded first-match program.
 - Each clause starts with a guard count and an action. Each guard gives an
   input slot and mask index, one byte each. A failed membership test skips
   the remaining guards in that clause. An empty clause returns the default.
+- Action IDs 0 through 4 select plain, aspirate, glottal, double-h and mute.
+  An action ID of 5 plus a phoneme index selects that phoneme as the source.
 - The loader verifies all operand ranges, spelling IDs, instruction lengths
   and the final unconditional return. It rejects ambiguous packs containing
   two realisers. The interpreter needs no heap, recursion or backward jumps.
 - This format allows 63 phonemes, 127 non-pause sound IDs, 255 masks and
   4,096 program bytes excluding spellings. The compiler accepts up to 80
-  words on each line. A language needing longer spellings, more input
-  fields or source substitutions still uses its model.
+  words on each line. A language needing longer spellings or more input
+  fields still uses its model.
 
 ## Provenance and migration status
 
-The first four programs were written by examining the existing Clarus
+These five programs were written by examining the existing Clarus
 inventories and the output of the corresponding Clarus models at
 `3e41be0`. The rule organization and interpreter are new. The spellings
 and exceptions are constrained by the reference behavior. This work does
@@ -130,6 +153,7 @@ not independently establish the origin or licensing of earlier data.
 | [zhtw](../lang/zhtw/data/realise.rules) | [seg](../lang/zhtw/data/realise.clm) | The same spellings in this locale's inventory | 571,320 |
 | [jajp](../lang/jajp/data/realise.rules) | [seg](../lang/jajp/data/realise.clm) | Case variants, affricates, h folding and the Q fallback | 190,464 |
 | [kokr](../lang/kokr/data/realise.rules) | [seg](../lang/kokr/data/realise.clm) | Glide spellings, source marks and boundary-sensitive onset selection | 534,600 |
+| [enus](../lang/enus/data/realise.rules) | [seg and flap](../lang/enus/data/realise.clm) | Vowel and syllabic onsets, glide spellings and the source of a flap | 34,142,304 |
 
 The original reference files remain available for comparison and for
 looking up original leaf numbers. The new inspector reports clause numbers,

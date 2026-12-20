@@ -34,9 +34,7 @@
 #include <string.h>
 
 #include "model/feat_schema.h"
-#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_RULE_VM)
 #include "model/segment_rule.h"
-#endif
 #ifdef CLARUS_PROCEDURAL
 
 static const uint8_t *direct_map(const clarus_langdata *L)
@@ -52,7 +50,7 @@ static const uint8_t *direct_map(const clarus_langdata *L)
 }
 #endif
 
-enum { OF_NONE = -1, OF_INSERTED = -2, OF_FLAP = -3 };
+enum { OF_NONE = -1, OF_INSERTED = -2 };
 enum { MAX_SEGS_A_PHONE = 4 };
 
 static const clarus_clm *model_of(const clarus_langdata *L)
@@ -200,7 +198,7 @@ static int append_segments(const clarus_langdata *L, clarus_stretch *s, uint32_t
 
         if (sound <= 0 || (uint32_t)sound >= L->inv.nsound || (onset & 3) > CLARUS_ONSET_HH)
             return CLARUS_E_DATA;
-        if (of == OF_FLAP) {
+        if (of == SEG_OF_FLAP) {
             int32_t v = OF_NONE;
             int out = clarus_clm_find(model_of(L), "flap");
 

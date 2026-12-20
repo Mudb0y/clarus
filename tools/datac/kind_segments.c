@@ -10,9 +10,21 @@
 #include "model/segment_rule.h"
 #include "pack/rule_vm.h"
 
-static const char *const fields[] = { "phone", "previous", "next", "boundary", NULL };
+static const char *const fields[] = { "phone", "previous", "next", "boundary", "stress", "next-class", NULL };
 static const char *const actions[] = { "plain", "aspirate", "glottal", "double-h", "mute", NULL };
 static const char *const boundaries[] = { "none", "syllable", "word", "phrase", "pause", "edge", NULL };
+static const char *const stresses[] = { "none", "primary", "secondary", "mandarin", NULL };
+_Static_assert(CLARUS_COUNT(fields) == RULE_INPUTS + 1, "name every segment input");
+_Static_assert(CLARUS_COUNT(actions) == RULE_FROM + 1, "name every fixed segment action");
+
+static int category(int field, const char *word)
+{
+    if (field == RULE_BEFORE)
+        return dc_name_find(boundaries, word);
+    if (field == RULE_STRESS)
+        return dc_name_find(stresses, word);
+    return !strcmp(word, "edge") ? CLARUS_RULE_EDGE : dc_name_find(dc_class_name, word);
+}
 
 enum { MASKS = 255, WORDS = 80 };
 typedef struct segment_compiler {
@@ -45,10 +57,10 @@ static int mask_id(segment_compiler *c, int field, char **words, int n)
         const char *word = words[j];
         int id;
 
-        if (field == RULE_BEFORE) {
-            id = dc_name_find(boundaries, word);
+        if (field >= RULE_BEFORE) {
+            id = category(field, word);
             if (id < 0) {
-                ERROR(c, "unknown boundary '%s'", word);
+                ERROR(c, "unknown %s '%s'", fields[field], word);
                 return -1;
             }
         } else if (*word == '$') {
@@ -144,10 +156,17 @@ static void statement(segment_compiler *c, char **w, int n)
         spell(c, w[1], "", NULL, 0, false);
     } else if ((n == 3 || n == 4) && (!strcmp(w[0], "spell") || !strcmp(w[0], "trace"))) {
         spell(c, w[1], "", w + 2, n - 2, !strcmp(w[0], "trace"));
-    } else if ((n == 2 && !strcmp(w[0], "otherwise")) ||
-               (n >= 5 && (n & 1) && !strcmp(w[0], "when") && !strcmp(w[n - 2], "->"))) {
-        int action = dc_name_find(actions, w[n - 1]);
-        unsigned terms = n == 2 ? 0u : (unsigned)(n - 3) / 2u;
+    } else if (!strcmp(w[0], "otherwise") || !strcmp(w[0], "when")) {
+        bool from = n >= 3 && !strcmp(w[n - 2], "from");
+        int end = n - (from ? 2 : 1);
+        bool last = !strcmp(w[0], "otherwise");
+
+        if (last ? end != 1 : end < 4 || (end & 1) || strcmp(w[end - 1], "->")) {
+            ERROR(c, "invalid segment clause");
+            return;
+        }
+        int action = from ? phone(c, w[n - 1]) : dc_name_find(actions, w[n - 1]);
+        unsigned terms = last ? 0u : (unsigned)(end - 2) / 2u;
         unsigned seen = 0;
 
         if (action < 0 || terms > RULE_INPUTS || c->size + 2u + terms * 2u > sizeof c->code) {
@@ -155,7 +174,7 @@ static void statement(segment_compiler *c, char **w, int n)
             return;
         }
         c->code[c->size++] = (uint8_t)terms;
-        c->code[c->size++] = (uint8_t)action;
+        c->code[c->size++] = (uint8_t)(from ? RULE_FROM + action : action);
         for (unsigned j = 0; j < terms; j++) {
             const char *name = w[1 + j * 2];
             int field = dc_name_find(fields, name);
@@ -223,6 +242,27 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 
 const clarus_datac_kind clarus_datac_kind_segments = { "segments", CLARUS_DP_MODELS, compile, NULL };
 
+/* Resolve the auxiliary flap prediction just as append_segments does.
+   Compare the emitted source, even if the sound itself has not changed. */
+static bool matches(const clarus_clm *model, int flap, const int32_t *v, const int16_t *result, int len)
+{
+    int width = 0;
+    const int16_t *ref = clarus_clm_record(model, 0, v, &width, NULL);
+
+    if (!ref || !len || width != len)
+        return false;
+    for (int j = 0; j < len; j++) {
+        int32_t value = ref[j];
+
+        if ((j == 2 || j == 5) && value == SEG_OF_FLAP &&
+            (flap < 0 || clarus_clm_int(model, flap, v, &value, NULL)))
+            return false;
+        if (result[j] != value)
+            return false;
+    }
+    return true;
+}
+
 /* Supply both sources to --check to compare every record. Shipping
    builds compile the script on its own and need no reference model. */
 int dc_check_segments(clarus_datac *dc, bool check)
@@ -234,6 +274,10 @@ int dc_check_segments(clarus_datac *dc, bool check)
     clarus_seg_vm seg;
     int n = dc->nphoneme, set, index;
     unsigned contexts = 0;
+    static const int feature[] = {
+        SEG_R_PH, SEG_R_PH_PREV, SEG_R_PH_NEXT, SEG_R_JU_BEFORE, SEG_R_STRESS, SEG_R_CLS_NEXT
+    };
+    bool used[RULE_INPUTS] = { false };
 
     if (!program)
         return 0;
@@ -246,42 +290,66 @@ int dc_check_segments(clarus_datac *dc, bool check)
     if (dc->schema_file ||
         clarus_seg_open(&seg, program->bytes, program->size, (uint32_t)n, (uint32_t)dc->nsound) ||
         clarus_clm_open(&model, reference->bytes, reference->size, clarus_datac_schema, dc) ||
-        clarus_clm_outputs(&model) != 1 || clarus_clm_find(&model, "seg") != 0) {
-        clarus_datac_error(dc, NULL, 0, "comparison needs a single seg output and the built-in feature schema");
+        clarus_clm_find(&model, "seg") != 0 ||
+        (clarus_clm_outputs(&model) != 1 &&
+         (clarus_clm_outputs(&model) != 2 || clarus_clm_find(&model, "flap") != 1))) {
+        clarus_datac_error(dc, NULL, 0, "comparison needs seg, optional flap and the built-in feature schema");
         return -1;
     }
-    for (int i = 0; clarus_clm_uses(&model, i, &set, &index, NULL); i++)
-        if (set != CLARUS_FS_REALISE ||
-            (index != SEG_R_PH && index != SEG_R_PH_PREV && index != SEG_R_PH_NEXT && index != SEG_R_JU_BEFORE)) {
+    int flap = clarus_clm_find(&model, "flap");
+
+    /* Include every input either side can depend on. A newly added guard
+       must be checked even if the old model never read that feature. */
+    for (int i = 0; clarus_clm_uses(&model, i, &set, &index, NULL); i++) {
+        int slot = 0;
+
+        while (slot < RULE_INPUTS && feature[slot] != index)
+            slot++;
+        if (set != CLARUS_FS_REALISE || slot == RULE_INPUTS) {
             clarus_datac_error(dc, NULL, 0, "reference reads an input outside the segment rule domain");
             return -1;
         }
-    for (int ph = 0; ph < n; ph++) {
-        features[SEG_R_PH] = ph;
-        for (int a = 0; a <= n; a++) {
-            features[SEG_R_PH_PREV] = a == n ? CLARUS_FEAT_EDGE : a;
-            for (int b = 0; b <= n; b++) {
-                features[SEG_R_PH_NEXT] = b == n ? CLARUS_FEAT_EDGE : b;
-                for (int j = 0; j <= CLARUS_JU_EDGE; j++) {
-                    int16_t result[7];
-                    unsigned clause = 0;
-                    int width = 0;
+        used[slot] = true;
+    }
+    for (const uint8_t *pc = seg.vm.code; *pc; pc += 2 + 2 * pc[0])
+        for (int k = 0; k < pc[0]; k++)
+            used[pc[2 + 2 * k]] = true;
+    int limits[RULE_INPUTS] = {
+        n, n + 1, n + 1, CLARUS_JU_EDGE + 1,
+        used[RULE_STRESS] ? 4 : 1, used[RULE_NEXT_CLASS] ? CLARUS_CL_PAUSE + 2 : 1
+    };
+    int ids[RULE_INPUTS] = { 0 };
 
-                    features[SEG_R_JU_BEFORE] = j;
-                    int len = clarus_run_segments(&seg, features, result, &clause);
-                    const int16_t *rec = clarus_clm_record(&model, 0, features, &width, NULL);
+    for (;;) {
+        int16_t result[7];
+        unsigned clause = 0;
 
-                    if (!rec || !len || width != len || memcmp(result, rec, (size_t)len * sizeof *rec)) {
-                        clarus_datac_error(dc, NULL, 0,
-                            "%s: clause %u differs at phone %.6s, previous %.6s, next %.6s, boundary %s",
-                            dc->tag, clause + 1, dc->phoneme[ph].sym, a == n ? "edge" : dc->phoneme[a].sym,
-                            b == n ? "edge" : dc->phoneme[b].sym, boundaries[j]);
-                        return -1;
-                    }
-                    contexts++;
-                }
-            }
+        for (int k = 0; k < RULE_INPUTS; k++) {
+            bool edge = ((k == RULE_PREV || k == RULE_NEXT) && ids[k] == n) ||
+                        (k == RULE_NEXT_CLASS && ids[k] > CLARUS_CL_PAUSE);
+
+            features[feature[k]] = edge ? CLARUS_FEAT_EDGE : ids[k];
         }
+        int len = clarus_run_segments(&seg, features, result, &clause);
+
+        if (!matches(&model, flap, features, result, len)) {
+            int a = ids[RULE_PREV], b = ids[RULE_NEXT], cls = ids[RULE_NEXT_CLASS];
+
+            clarus_datac_error(dc, NULL, 0,
+                "%s: clause %u differs at phone %.6s, previous %.6s, next %.6s, boundary %s, stress %s, next-class %s",
+                dc->tag, clause + 1, dc->phoneme[ids[RULE_PH]].sym, a == n ? "edge" : dc->phoneme[a].sym,
+                b == n ? "edge" : dc->phoneme[b].sym, boundaries[ids[RULE_BEFORE]], stresses[ids[RULE_STRESS]],
+                cls > CLARUS_CL_PAUSE ? "edge" : dc_class_name[cls]);
+            return -1;
+        }
+        contexts++;
+        int k = RULE_INPUTS - 1;
+        while (k >= 0 && ++ids[k] == limits[k]) {
+            ids[k] = 0;
+            k--;
+        }
+        if (k < 0)
+            break;
     }
     printf("%s: %u matching contexts, %zu model bytes to %zu program bytes\n",
            dc->tag, contexts, reference->size, program->size);
@@ -297,7 +365,7 @@ int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *
     const clarus_pk_dirent *snd = clarus_pack_find(pack, "sounds");
     clarus_seg_vm seg;
     int16_t record[7];
-    uint8_t input[RULE_INPUTS] = { 0, CLARUS_RULE_EDGE, CLARUS_RULE_EDGE, CLARUS_JU_NONE };
+    uint8_t input[RULE_INPUTS] = { 0, CLARUS_RULE_EDGE, CLARUS_RULE_EDGE, CLARUS_JU_NONE, 0, CLARUS_RULE_EDGE };
     unsigned seen = 0, clause = 0;
 
     if (!p || !ph || !snd || ph->count > CLARUS_RULE_EDGE ||
@@ -322,8 +390,8 @@ int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *
             return -1;
         }
         seen |= 1u << key;
-        if (key == RULE_BEFORE)
-            id = dc_name_find(boundaries, value);
+        if (key >= RULE_BEFORE)
+            id = category(key, value);
         else if (key != RULE_PH && !strcmp(value, "edge"))
             id = CLARUS_RULE_EDGE;
         else
@@ -344,10 +412,13 @@ int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *
     const uint8_t *pc = seg.vm.code;
     for (unsigned j = 0; j < clause; j++)
         pc += 2u + 2u * pc[0];
-    printf("clause %u  %s\n", clause + 1, actions[pc[1]]);
+    if (pc[1] >= RULE_FROM)
+        printf("clause %u  from %.6s\n", clause + 1, phones[pc[1] - RULE_FROM].sym);
+    else
+        printf("clause %u  %s\n", clause + 1, actions[pc[1]]);
     for (int j = 0; j < record[0]; j++)
-        printf("sound %.5s  source %s  onset %s\n", sounds[record[1 + j * 3]].name,
-               record[2 + j * 3] < 0 ? "none" : "phone", actions[record[3 + j * 3]]);
+        printf("sound %.5s  source %.6s  onset %s\n", sounds[record[1 + j * 3]].name,
+               record[2 + j * 3] < 0 ? "none" : phones[record[2 + j * 3]].sym, actions[record[3 + j * 3]]);
     printf("record");
     for (int j = 0; j < width; j++)
         printf(" %d", (int)record[j]);

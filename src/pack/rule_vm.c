@@ -69,7 +69,7 @@ int clarus_seg_open(clarus_seg_vm *seg, const uint8_t *bytes, size_t size, uint3
             return CLARUS_E_DATA;
     }
     if (clarus_rule_open(&seg->vm, bytes + 2u * phones, size - 2u * phones,
-                         RULE_INPUTS, RULE_ACTIONS) != CLARUS_E_OK)
+                         RULE_INPUTS, RULE_FROM + phones) != CLARUS_E_OK)
         return CLARUS_E_DATA;
     seg->spelling = bytes;
     seg->count = phones;
@@ -89,8 +89,10 @@ int clarus_seg_run(const clarus_seg_vm *seg, const uint8_t input[RULE_INPUTS], i
     for (int i = 0; i < out[0]; i++) {
         out[1 + 3 * i] = (int16_t)(row[i] & RULE_SOUND);
         out[2 + 3 * i] = (row[i] & RULE_SOURCE) ? (int16_t)ph : -1;
-        out[3 + 3 * i] = i == 0 ? (int16_t)action : 0;
+        out[3 + 3 * i] = i == 0 && action < RULE_FROM ? (int16_t)action : 0;
     }
+    if (out[0] && action >= RULE_FROM)
+        out[2] = (int16_t)(action - RULE_FROM);
     return 1 + 3 * out[0];
 }
 #endif
