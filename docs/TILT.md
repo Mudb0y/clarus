@@ -95,7 +95,7 @@ English entries remain in the diagnostic numbering.
 The level names and links between edits are authoring choices.
 In [Korean](../lang/kokr/data/tilt.rules), the lateral levels are
 5 dB apart. Editing `lateral` shifts all three. The initial m and
-the glide before kk have their own settings. The English files
+the glide after kk have their own settings. The English files
 still have many measured timing exceptions. A zero-valued interval
 can determine where the selected voice applies an adjustment, so
 even equal and coincident points retain their positions. The
