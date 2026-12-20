@@ -121,7 +121,7 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
                 }
     }
     if (!clarus_datac_int(s, INT32_MIN, INT32_MAX, &v))
-        return !a->dbg && use >= 0 && inventory_value(a, use, s, out);
+        return a->dc->symbols && !a->dbg && use >= 0 && inventory_value(a, use, s, out);
     *out = (int32_t)v;
     return true;
 }
@@ -226,7 +226,15 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
     if (t->op == CLM_N_IN) {
         int use;
         hit = set_test(a->h, t->arg, v);
-        if (a->dbg && feature_pos(a, o->set, name, &use) >= 0) {
+        if (!strcmp(name, "ju_before") || !strcmp(name, "pos_syl")) {
+            static const char *const joins[] = { "none", "syllable", "word", "phrase", "pause", "edge", NULL };
+            static const char *const positions[] = { "only", "first", "mid", "last", NULL };
+            const char *const *labels = !strcmp(name, "ju_before") ? joins : positions;
+            printf(" in");
+            for (int k = 0; labels[k]; k++)
+                if (set_test(a->h, t->arg, k))
+                    printf(" %s", labels[k]);
+        } else if (a->dbg && feature_pos(a, o->set, name, &use) >= 0 && a->dbg->use[use].nsym) {
             const dc_dbg_use *u = &a->dbg->use[use];
             printf(" in");
             for (int k = 0; k < u->nsym; k++)
@@ -259,6 +267,20 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     if (*where(a, out, true, row, at, sizeof at))
         printf(" (%s)", at);
     printf(", record %u\n", rows[row].result);
+    const char *name = clarus_clm_output_name(&a->e, out);
+    if (!strcmp(name, "FL") || !strcmp(name, "FTP") || !strcmp(name, "FTZ")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *forms = NULL;
+        if (!rec || (width != 1 && width != 3) || clarus_clm_shape(&a->e, rec[0], &forms) != width - 1)
+            return -1;
+        if (width == 1)
+            printf("  omit %s\n", name);
+        else
+            printf("  hold %s at %d%s from %s to %s\n", name, rec[1], !strcmp(name, "FL") ? "" : " Hz",
+                   forms[0].a == CLARUS_AN_S ? "start" : "transition-end",
+                   forms[1].a == CLARUS_AN_R ? "release" : "syllable-end");
+    }
     return trace[clm_choose(trace, bits)].result == entry ? 0 : -1;
 }
 

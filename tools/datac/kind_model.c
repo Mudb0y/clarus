@@ -1996,6 +1996,17 @@ static uint8_t *write_model(model *m, size_t *size)
                     rows[j].result = (uint32_t)o->pool->rec[rows[j].result].index;
                 }
                 memcpy(rows + p->rules, s->traces, p->traces * sizeof *rows);
+                /* A pole and zero often share both their values and
+                   timing. Keep one program when even the traces agree. */
+                const clm_out *outs = (const clm_out *)(const void *)b.tab[CLM_T_OUT];
+                for (int j = 0; j < i; j++) {
+                    if (outs[j].type == CLM_O_SELECT && outs[j].b == eo->b &&
+                        !memcmp(b.tab[CLM_T_INT] + 4u * outs[j].a, p, 4u * eo->b)) {
+                        b.n[CLM_T_INT] = eo->a;
+                        eo->a = outs[j].a;
+                        break;
+                    }
+                }
             } else if (o->accent) {
                 eo->type = CLM_O_MATCH;
                 eo->set = (uint8_t)o->set;
@@ -2250,9 +2261,34 @@ static dc_reference *read_reference(model *m, const outdef *o)
     return ref;
 }
 
+/* A held level refers to its time span by name. Resolve it to
+   the model's shape vocabulary, appending a span on a new edit. */
+static bool bind_span(model *m, dc_select *s, unsigned row)
+{
+    dc_action *a = &s->actions[row];
+    clarus_clm_tform ends[2] = { { a->start, a->start, 0, 1, 0 }, { a->end, a->end, 0, 1, 0 } };
+    int n = a->width - 1;
+    size_t bytes = (size_t)n * sizeof *ends;
+    int i = 0;
+    while (i < m->nshape && (m->shape[i].n != n || memcmp(m->shape[i].tf, ends, bytes)))
+        i++;
+    if (i > INT16_MAX) {
+        clarus_datac_error(m->dc, s->file, s->lines[row], "too many shapes for a held span");
+        return false;
+    }
+    if (i == m->nshape) {
+        MORE(m, m->shape, m->nshape, m->capshape);
+        shapedef *shape = &m->shape[m->nshape++];
+        *shape = (shapedef){ .name = s->name, .n = n, .line = s->lines[row], .used = true };
+        memcpy(shape->tf, ends, bytes);
+    }
+    a->values[0] = (int16_t)i;
+    return true;
+}
+
 /* Intern an authored value in the output pool. A new measurement
    need not have appeared anywhere in the reference. */
-static int voice_record(model *m, int output, const dc_action *a, int line)
+static int action_record(model *m, int output, const dc_action *a, int line)
 {
     outdef *o = &m->out[output];
     pooldef *p = o->pool;
@@ -2278,9 +2314,10 @@ static void bind_select(model *m, dc_select *s)
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
     if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_REC || o->set != CLARUS_FS_LOCAL ||
-        o->unit != CLM_U_INT || o->pool->shaped || strcmp(o->pool->name, "vrec") ||
+        o->unit != CLM_U_INT || o->pool->shaped != s->shaped ||
+        strcmp(o->pool->name, s->shaped ? "rec" : "vrec") ||
         o->nleaf > UINT8_MAX || dc->schema_file) {
-        clarus_datac_error(dc, s->file, s->line, "expected a local voice output '%s'", s->name);
+        clarus_datac_error(dc, s->file, s->line, "expected a local target output '%s'", s->name);
         return;
     }
     for (unsigned j = 0; j < s->header.terms; j++) {
@@ -2298,8 +2335,11 @@ static void bind_select(model *m, dc_select *s)
                                           .n = t->n, .line = s->line, .index = t->arg };
         }
     }
-    for (unsigned j = 0; j < s->header.rules; j++)
-        s->rules[j].result = (uint32_t)voice_record(m, output, s->actions + j, s->lines[j]);
+    for (unsigned j = 0; j < s->header.rules; j++) {
+        if (s->shaped && !bind_span(m, s, j))
+            return;
+        s->rules[j].result = (uint32_t)action_record(m, output, s->actions + j, s->lines[j]);
+    }
     s->nentry = o->nleaf;
     s->nref = o->nnode;
     s->ref = read_reference(m, o);

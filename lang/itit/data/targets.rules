@@ -2,7 +2,7 @@
 #: kind adjustments
 #: lang itit
 #: origin measured
-#: source Voice adjustment outputs of the Clarus itit targets.clm model at 36d248a
+#: source Target spans and voice adjustments of the Clarus itit targets.clm model at 36d248a
 #: corpus Existing Clarus target measurements documented in that model
 
 group nasals G N m n
@@ -19,3 +19,12 @@ otherwise -> idle*2
 adjust OQ
 when voice=female -> idle*2
 otherwise -> keep*2
+
+# Hold flutter and the tracheal pole and zero over the same span.
+group fricatives S Z f s v z
+hold FL=0 FTP=250Hz FTZ=250Hz
+when join=none,pause after!=pause -> omit
+when join=none,pause syllable=first -> transition-end..syllable-end
+when join=none,pause sound=fricatives -> start..syllable-end
+when join!=none,pause next-join=none -> transition-end..syllable-end
+otherwise -> transition-end..release

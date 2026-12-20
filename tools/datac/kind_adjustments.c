@@ -1,5 +1,5 @@
-/* Voice adjustments in named sound contexts. Two tracks may share
-   their conditions while emitting different numbers of points. */
+/* Shared target spans and voice adjustments in named sound contexts.
+   Each track keeps its own output, values and diagnostic numbers. */
 #include <string.h>
 
 #include "dc_select.h"
@@ -15,6 +15,8 @@ typedef struct group {
 
 static int sound(const clarus_datac *dc, const char *name)
 {
+    if (!strcmp(name, "pause"))
+        return dc->nsound ? CLARUS_SOUND_PAUSE : -1;
     if (!strcmp(name, "edge"))
         return CLARUS_FEAT_EDGE;
     uint8_t bytes[64];
@@ -85,6 +87,28 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         t->arg = 0;
         return !strcmp(arg, "none");
     }
+    if (!strcmp(token, "syllable") || !strcmp(token, "phrase")) {
+        t->name = !strcmp(token, "syllable") ? "pos_syl" : "pos_phrase";
+        if (!strcmp(arg, "mid,last")) {
+            static int32_t tail[] = { CLARUS_POS_MID, CLARUS_POS_LAST };
+            t->op = CLM_N_IN;
+            t->members = tail;
+            t->n = 2;
+            return true;
+        }
+        t->arg = !strcmp(arg, "only") ? CLARUS_POS_ONLY : CLARUS_POS_FIRST;
+        return !strcmp(arg, "only") || !strcmp(arg, "first");
+    }
+    if (!strcmp(token, "onset")) {
+        t->name = "onset";
+        t->arg = CLARUS_ONSET_NONE;
+        return !strcmp(arg, "none");
+    }
+    if (!strcmp(token, "next-join")) {
+        t->name = "ju_after";
+        t->arg = CLARUS_JU_NONE;
+        return !strcmp(arg, "none");
+    }
     if (!strcmp(token, "join")) {
         t->name = "ju_before";
         if (!strcmp(arg, "syllable")) {
@@ -92,10 +116,14 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
             return true;
         }
         static int32_t internal[] = { CLARUS_JU_NONE, CLARUS_JU_SYLLABLE };
+        static int32_t same_or_pause[] = { CLARUS_JU_NONE, CLARUS_JU_PAUSE };
+        static int32_t with_word[] = { CLARUS_JU_NONE, CLARUS_JU_WORD, CLARUS_JU_PAUSE };
         t->op = CLM_N_IN;
-        t->members = internal;
-        t->n = 2;
-        return !strcmp(arg, "internal");
+        t->members = !strcmp(arg, "internal") ? internal :
+                     !strcmp(arg, "none,pause") ? same_or_pause :
+                     !strcmp(arg, "none,word,pause") ? with_word : NULL;
+        t->n = t->members == with_word ? 3 : 2;
+        return t->members != NULL;
     }
     t->name = !strcmp(token, "sound") ? "snd" : !strcmp(token, "after") ? "snd_prev" :
               !strcmp(token, "before") ? "snd_next" : NULL;
@@ -166,18 +194,94 @@ static bool action(char *token, const char *name, dc_action *a)
     return true;
 }
 
-static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, const char *name)
+/* A held level writes two endpoints or no points. Keep the two
+   anchors explicit so an edit can introduce a new measured span. */
+static bool level(char *token, const char *name, int16_t *value)
+{
+    size_t n = strlen(token);
+    long long v;
+    if (strcmp(name, "FL")) {
+        if (n <= 2 || strcmp(token + n - 2, "Hz"))
+            return false;
+        token[n - 2] = 0;
+    }
+    if (!clarus_datac_int(token, 0, INT16_MAX, &v))
+        return false;
+    *value = (int16_t)v;
+    return true;
+}
+
+static bool hold(dc_select **tracks, int count, unsigned row, char **w, int n)
+{
+    bool omit = !strcmp(w[0], "omit");
+    int start = 0, end = 0;
+    if (omit) {
+        if (n != 1)
+            return false;
+    } else {
+        char *to = strstr(w[0], "..");
+        if (!to)
+            return false;
+        *to = 0;
+        to += 2;
+        start = !strcmp(w[0], "start") ? CLARUS_AN_S : !strcmp(w[0], "transition-end") ? CLARUS_AN_A : -1;
+        end = !strcmp(to, "release") ? CLARUS_AN_R : !strcmp(to, "syllable-end") ? CLARUS_AN_YB : -1;
+        if (start < 0 || end < 0)
+            return false;
+    }
+    for (int j = 0; j < count; j++) {
+        dc_action *a = tracks[j]->actions + row;
+        a->width = omit ? 1 : 3;
+        a->start = (uint8_t)start;
+        a->end = (uint8_t)end;
+        a->values[1] = a->values[2] = tracks[j]->level;
+    }
+    unsigned seen = 0;
+    for (int k = 1; k < n; k++) {
+        char *eq = strchr(w[k], '=');
+        if (!eq)
+            return false;
+        *eq = 0;
+        int j = 0;
+        while (j < count && strcmp(tracks[j]->name, w[k]))
+            j++;
+        if (j == count || (seen & (1u << j)))
+            return false;
+        dc_action *a = tracks[j]->actions + row;
+        if (!level(eq + 1, tracks[j]->name, &a->values[1]))
+            return false;
+        a->values[2] = a->values[1];
+        seen |= 1u << j;
+    }
+    return true;
+}
+
+static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, char *name, bool shaped)
 {
     static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "B1", "B2", "B3", "B4", "B5", NULL };
-    if (dc_name_find(tracks, name) < 0)
-        return NULL;
+    static const char *const held[] = { "FL", "FTP", "FTZ", NULL };
     char output[16];
-    snprintf(output, sizeof output, "%s.voice", name);
+    int16_t value = 0;
+    if (shaped) {
+        char *eq = strchr(name, '=');
+        if (!eq)
+            return NULL;
+        *eq = 0;
+        if (dc_name_find(held, name) < 0 || !level(eq + 1, name, &value))
+            return NULL;
+        snprintf(output, sizeof output, "%s", name);
+    } else {
+        if (dc_name_find(tracks, name) < 0)
+            return NULL;
+        snprintf(output, sizeof output, "%s.voice", name);
+    }
     for (dc_select *s = dc->adjustments; s; s = s->next)
         if (!strcmp(s->name, output))
             return NULL;
     dc_select *s = clarus_datac_alloc(dc, sizeof *s);
     s->file = f;
+    s->shaped = shaped;
+    s->level = value;
     s->name = clarus_datac_strdup(dc, output);
     s->line = line;
     s->next = dc->adjustments;
@@ -189,7 +293,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
     const clarus_datac_file *f = file[0];
     group *groups = NULL;
-    dc_select *tracks[2];
+    dc_select *tracks[3];
     int count = 0;
     if (nfile != 1 || f->kind_arg) {
         clarus_datac_error(dc, f, 0, "expected one voice adjustments file");
@@ -208,17 +312,20 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
                 goto bad;
             continue;
         }
-        if (!count && !strcmp(w[0], "adjust") && (n == 2 || n == 3)) {
+        bool shaped = !strcmp(w[0], "hold");
+        if (!count && n >= 2 && (shaped ? n <= 4 : !strcmp(w[0], "adjust") && n <= 3)) {
             count = n - 1;
             for (int j = 0; j < count; j++)
-                if (!(tracks[j] = begin(dc, f, line, w[j + 1])))
+                if (!(tracks[j] = begin(dc, f, line, w[j + 1], shaped)))
                     goto bad;
             continue;
         }
         bool last = !strcmp(w[0], "otherwise");
-        int arrow = n - count - 1;
-        if (!count || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
-            strcmp(w[arrow], "->") || tracks[0]->header.rules == UINT8_MAX)
+        int arrow = 1;
+        while (arrow < n && strcmp(w[arrow], "->"))
+            arrow++;
+        if (!count || arrow + 1 >= n || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
+            (!tracks[0]->shaped && n - arrow - 1 != count) || tracks[0]->header.rules == UINT8_MAX)
             goto bad;
         unsigned r = tracks[0]->header.rules;
         for (int k = 1; k < arrow; k++) {
@@ -230,9 +337,11 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
                 if (!add_test(tracks[j], &tracks[j]->rules[r], t, yes))
                     goto bad;
         }
+        if (tracks[0]->shaped && !hold(tracks, count, r, w + arrow + 1, n - arrow - 1))
+            goto bad;
         for (int j = 0; j < count; j++) {
             dc_select *s = tracks[j];
-            if (!action(w[arrow + 1 + j], s->name, &s->actions[r]))
+            if (!s->shaped && !action(w[arrow + 1 + j], s->name, &s->actions[r]))
                 goto bad;
             s->lines[r] = line;
             s->header.rules++;

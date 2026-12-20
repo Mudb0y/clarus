@@ -2,7 +2,7 @@
 #: kind adjustments
 #: lang plpl
 #: origin measured
-#: source Voice adjustment outputs of the Clarus plpl targets.clm model at 36d248a
+#: source Target spans and voice adjustments of the Clarus plpl targets.clm model at 36d248a
 #: corpus Existing Clarus target measurements documented in that model
 
 group nasals G N m n
@@ -19,3 +19,14 @@ otherwise -> idle*2
 adjust OQ
 when voice=female -> idle*2
 otherwise -> keep*2
+
+# Hold flutter and the tracheal pole and zero over the same span.
+group vowels E a c e i o u x
+hold FL=0 FTP=250Hz FTZ=250Hz
+when syllable=first -> transition-end..syllable-end
+when join!=none,pause -> transition-end..release
+when phrase=first -> transition-end..release
+when after!=pause -> omit
+when sound=pause -> omit
+when sound=vowels -> start..release
+otherwise -> start..syllable-end

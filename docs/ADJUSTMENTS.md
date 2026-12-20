@@ -1,4 +1,4 @@
-# Editing voice adjustments
+# Editing acoustic targets and voice adjustments
 
 A sound has a sequence of acoustic targets. A change of voice can move
 some targets and leave others alone. The German nasal adjustment is a
@@ -48,11 +48,57 @@ a linear adjustment with no tilt contribution.
 compares it with the original measurements and will print a differing
 context. Restore the original frequency for an exact match.
 
+## Holding tracks over a shared time span
+
+The [British English program](../lang/engb/data/targets.rules) sets
+flutter (FL), the tracheal pole frequency (FTP) and the tracheal zero
+frequency (FTZ) over the same interval. These are targets of the
+default voice, before the adjustments described above.
+
+```text
+hold FL=0 FTP=250Hz FTZ=250Hz
+when join=none,pause after!=pause -> omit
+when next-join=none -> transition-end..syllable-end
+otherwise -> transition-end..release
+```
+
+If a sound follows another within a syllable or across a pause boundary,
+skip these points unless the preceding sound is a pause. When another
+sound follows within the same syllable, hold the levels until the end of
+the syllable. Otherwise end them at the start of the release. A sound
+with no release uses its own end time for that anchor.
+
+A `hold` block names one to three tracks. Give FL an integer level and
+FTP and FTZ a frequency in Hz. Levels are in the range 0 to 32767.
+`omit` emits an empty point list. The four available intervals combine
+either `start` or `transition-end` with either `release` or
+`syllable-end`. Each produces two equal values at the named times.
+The usual point timing adjustments in [targets.c](../src/model/targets.c)
+still apply.
+
+A line can override any subset of the levels. The German pause
+exception raises both frequencies to 500 Hz. Inspect it using
+
+```sh
+zig-out/host/clarus-datac --explain targets/FTP \
+    lang/dede/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+    snd=0 ju_before=2 ju_after=2
+```
+
+Try replacing `FTP=500Hz` with `FTP=425Hz` in that rule. The zero
+stays at 500 Hz. The compiler shares a single program between outputs
+with identical instructions, values and diagnostic mappings. An edit
+that changes only the pole automatically separates the two programs.
+
+Use `--symbols` when passing sound names to `--eval` or `--explain`
+with a compiled `--pack`. For source files the compiler already knows
+the vocabulary. Source inspection also shows the line that won.
+
 ## Syntax
 
 Each file declares `kind adjustments` and `origin measured` with source
 and corpus headers. Use a single track or two tracks on the `adjust`
-line. Each subsequent rule supplies one answer per track in that order.
+line. Each subsequent voice rule supplies one answer per track in that order.
 All conditions on a line must hold. The first matching line wins.
 An unconditional `otherwise` ends the block. The compiler rejects
 unreachable lines, repeated tracks, duplicate predicates on a line and
@@ -68,6 +114,13 @@ including any extra tests for diagnostic entry numbering.
 | `next-stress=none` | The next syllable has stress code zero |
 | `join=syllable` | A syllable boundary just before this sound |
 | `join=internal` | No boundary or a syllable boundary just before this sound |
+| `join=none,pause` | No boundary or a pause boundary before the sound |
+| `join=none,word,pause` | Also include a word boundary |
+| `next-join=none` | No boundary after the sound |
+| `syllable=only`, `syllable=first`, `syllable=mid,last` | The sound is alone, first of several, or later in its syllable |
+| `phrase=first` | The sound is first in a phrase of several sounds |
+| `onset=none` | No sound folded into this sound's transition |
+| `sound=pause`, `after=pause`, `before=pause` | Test the pause sound of this inventory |
 
 Use `!=` to negate a test. Named sounds use the inventory's spellings
 and escapes, including `\xA4` for the pause in Chinese. A group can
@@ -113,6 +166,9 @@ pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
 The current files replace all 28 nasal voice outputs plus 22 open
 quotient, irregularity and bandwidth outputs across 15 languages.
+The 15 shared spans replace 45 more outputs. In US English the original
+two branches for syllabic L and other sounds agree. A single timing
+rule covers both and inspection preserves the separate entry numbers.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

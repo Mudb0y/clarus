@@ -112,6 +112,7 @@ struct clarus_datac {
     bool             schema_file;
     bool             procedural;
     bool             check;
+    bool             symbols;
     dc_settings      duration, pitch;
     const clarus_datac_file *accents;
     struct dc_select *adjustments;

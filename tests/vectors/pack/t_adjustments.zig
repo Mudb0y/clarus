@@ -29,10 +29,26 @@ pub fn main(init: std.process.Init) !void {
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "+50Hz*2", "-37Hz*2"));
     const edit = try t.run(&.{ datac, "-o", pack, phones, mouth, file, model }, .{});
     if (edit.status != 0) t.report("editing program {s}", .{edit.stderr});
-    const changed = try t.run(&.{ datac, "--eval", "targets", "--pack", pack }, .{ .stdin = inputs });
+    const changed = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{ .stdin = inputs });
     const want = "= 2 -37 0 2 -37 0 @1\n= 2 100 0 @1\n= 0 0 0 @0\n= 0 0 0 0 0 0 @2\n";
     if (changed.status != 0 or !std.mem.eql(u8, changed.stdout, want))
         t.report("edited results {s} {s}", .{ changed.stdout, changed.stderr });
+    // The tracheal pair normally shares one program. Changing just the
+    // pole must keep both the zero's original value and the timing.
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "FTP=500Hz", "FTP=425Hz"));
+    const split = try t.run(&.{ datac, "-o", pack, phones, mouth, file, model }, .{});
+    if (split.status != 0) t.report("editing held level {s}", .{split.stderr});
+    for ([_][]const u8{ "FTP", "FTZ" }, [_][]const u8{ "425", "500" }) |track, level| {
+        const name = t.fmt("targets/{s}", .{track});
+        const held = try t.run(&.{ datac, "--explain", name, "--pack", pack, "snd=0", "ju_before=2", "ju_after=2" }, .{});
+        const effect = t.fmt("hold {s} at {s} Hz from transition-end to release", .{ track, level });
+        if (held.status != 0 or std.mem.find(u8, held.stdout, effect) == null)
+            t.report("held level {s} {s}", .{ held.stdout, held.stderr });
+    }
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "transition-end..release FTP=", "start..release FTP="));
+    const span = try t.run(&.{ datac, "--explain", "targets/FTP", phones, mouth, file, model, "snd=0", "ju_before=2", "ju_after=2" }, .{});
+    if (span.status != 0 or std.mem.find(u8, span.stdout, "500 Hz from start to release") == null)
+        t.report("edited span {s} {s}", .{ span.stdout, span.stderr });
     const bad = [_]struct { from: []const u8, to: []const u8 }{
         .{ .from = "+50Hz*2", .to = "+49Hz*2" },
         .{ .from = "+100Hz", .to = "+100Hz*2" },
@@ -45,6 +61,13 @@ pub fn main(init: std.process.Init) !void {
         .{ .from = "adjust FNP FNZ", .to = "adjust FNP FNP" },
         .{ .from = "otherwise -> keep*2 keep*2", .to = "" },
         .{ .from = "when sound=nasals ->", .to = "when sound=nasals voice=female ->" },
+        .{ .from = "hold FL=0", .to = "hold FL=0Hz" },
+        .{ .from = "FTP=500Hz", .to = "FTP=400Hz" },
+        .{ .from = "FTP=500Hz", .to = "FTZ=500Hz" },
+        .{ .from = "FTP=500Hz", .to = "FNZ=500Hz" },
+        .{ .from = "FTP=500Hz", .to = "FTP=-1Hz" },
+        .{ .from = "transition-end..release", .to = "end..start" },
+        .{ .from = "-> omit", .to = "-> omit FL=42" },
         .{ .from = "origin measured", .to = "origin authored" },
     };
     for (bad) |case| {

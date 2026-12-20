@@ -406,6 +406,21 @@ void dc_select_check(clarus_datac *dc, const dc_select *s, const clarus_clm *mod
             witness(dc, &r);
             return;
         }
+        if (s->shaped) {
+            const clarus_clm_tform *tf = NULL;
+            int npoints = clarus_clm_shape(model, fast[0], &tf);
+            if (npoints != w1 - 1) {
+                clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect point count", s->name);
+                return;
+            }
+            for (int i = 0; i < npoints; i++) {
+                int anchor = i ? a->end : a->start;
+                if (tf[i].a != anchor || tf[i].b != anchor || tf[i].num != 0 || tf[i].den != 1 || tf[i].offset) {
+                    clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect time anchor", s->name);
+                    return;
+                }
+            }
+        }
         cells++;
     } while (advance(&r));
     printf("%s: %s matches in %u contexts, %d diagnostic entries, %u program bytes\n",

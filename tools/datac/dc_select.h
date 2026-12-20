@@ -7,6 +7,7 @@
 typedef struct dc_action {
     int16_t values[6];
     int width;
+    uint8_t start, end;
 } dc_action;
 
 typedef struct dc_select {
@@ -14,6 +15,8 @@ typedef struct dc_select {
     const clarus_datac_file *file;
     const char *name;
     int line;
+    bool shaped;
+    int16_t level;
     clm_select header;
     dc_predicate tests[CLM_SELECT_MAX];
     clm_case rules[UINT8_MAX], traces[UINT8_MAX];

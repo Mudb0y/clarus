@@ -21,7 +21,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs and guarded reductions in `model/timing` |
 | [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed outputs in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
-| [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Voice adjustment programs in `model/targets` |
+| [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -661,7 +661,7 @@ Output type 7 (`CLM_O_MATCH`) runs [ordered accent programs](ACCENTS.md).
 The output references a pooled program by record number in `a`, with
 its byte count in `b` and a single diagnostic entry.
 
-Output type 8 (`CLM_O_SELECT`) selects a record for [voice adjustments](ADJUSTMENTS.md).
+Output type 8 (`CLM_O_SELECT`) selects a record for [held levels and voice adjustments](ADJUSTMENTS.md).
 The start and length in `INT` words are `a` and `b`. Field `c` counts
 diagnostic entries. Four bytes give the synthesis test count, total
 test count, rule count and diagnostic case count. Up to 16 tests follow
@@ -704,12 +704,12 @@ clarus-datac [options] --embed SYMBOL -o OUT.c FILE...
 clarus-datac [options] --check FILE...
 clarus-datac --bundle [--rules] -o OUT.c [TAG=PACK...]
 clarus-datac [options] --dump PACK [--as KIND[:NAME]]
-clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...
-clarus-datac [options] --eval MODEL (--pack PACK | FILE...)   < queries
+clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
+clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | FILE...)   < queries
 clarus-datac --kinds
 ```
 
-When querying a compiled pack, `--eval` and `--explain` accept inventory
+When querying a compiled pack with `--symbols`, `--eval` and `--explain` accept inventory
 sound and phoneme names on features of those domains. Numeric IDs take
 priority in pack queries. Supplying the source files also enables source
 locations and the complete feature vocabularies.

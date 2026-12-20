@@ -10,9 +10,9 @@
  *   clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]  embed packs, optionally listing rules
  *   clarus-datac [options] --check FILE...                 compile and write nothing
  *   clarus-datac [options] --dump PACK [--as KIND[:NAME]]  list a pack, or what it holds of a kind
- *   clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...
+ *   clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
  *                                                       which model entry answers, and why
- *   clarus-datac [options] --eval MODEL (--pack PACK | FILE...)
+ *   clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | FILE...)
  *                                                       answer the queries on standard input
  *   clarus-datac --kinds                                   the back ends this compiler was built with
  * options:
@@ -355,8 +355,8 @@ static void usage(FILE *out)
           "       clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]\n"
           "       clarus-datac [--schema FILE] [--root DIR] --check FILE...\n"
           "       clarus-datac [--schema FILE] --dump PACK [--as KIND[:NAME]]\n"
-          "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...\n"
-          "       clarus-datac [--schema FILE] --eval MODEL (--pack PACK | FILE...)   < queries\n"
+          "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...\n"
+          "       clarus-datac [--schema FILE] --eval MODEL (--pack PACK [--symbols] | FILE...)   < queries\n"
           "       clarus-datac --kinds\n"
           "docs/FORMATS.md describes every kind of data file, the pack and these commands.\n", out);
 }
@@ -395,6 +395,7 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--pack") == 0)       value = &pack_path;
         else if (strcmp(a, "--schema") == 0)     value = &schema;
         else if (strcmp(a, "--root") == 0)       value = &dc.root;
+        else if (strcmp(a, "--symbols") == 0)    dc.symbols = true;
         else if (strcmp(a, "--check") == 0)      check = true;
         else if (strcmp(a, "--kinds") == 0)      kinds = true;
         else if (strcmp(a, "--procedural") == 0) dc.procedural = true;
@@ -433,7 +434,8 @@ int main(int argc, char **argv)
         nfile = keep;
     }
 
-    if ((rules && (!bundle || kinds)) || (dc.procedural && (!out || kinds || schema))) {
+    if ((dc.symbols && (!pack_path || (!explain && !eval) || kinds)) ||
+        (rules && (!bundle || kinds)) || (dc.procedural && (!out || kinds || schema))) {
         usage(stderr);
         status = 2;
         goto done;
