@@ -6,74 +6,71 @@
 #: corpus Existing acoustic measurements documented in that model
 
 # Preserve the signed targets of the inactive resonator.
-# Each alternate joins two measured answers with the same base frequency.
-# See docs/BANDS.md for the signed values and rounding.
+# Derived from this track in Clarus at 3c8c9a5. See docs/BANDS.md.
+# alt() gives one signed target. formants=reduced compares the
+# active count with the full count for the sample rate.
 level F5
 within sound=labials
-  when formants=under-4 -> raw(-303)
-  when formants=under-5 rate!=8k -> raw(-303)
+  when formants=reduced -> alt(3600Hz)
 end
 
 within sound=glides,vowels-or-pause,m,n
   when sound=labials -> 3600Hz
-  when formants=under-4 -> raw(-3)
-  when formants=under-5 rate!=8k -> raw(-3)
+  when formants=reduced -> alt(3900Hz)
 end
 
 within sound=palatals
-  when formants=under-4 -> raw(96)
-  when formants=under-5 rate!=8k -> raw(96)
+  when formants=reduced -> alt(4000Hz)
 end
 when sound=S,SS,Z -> 4000Hz
 
 # Stop and r contexts.
 within sound=b,g,k,kh,kk,p,ph,pp,r
-  when formants=under-4 before!=labial-stops after=pause -> raw(-3)
-  when sound!=velars formants=under-4 -> raw(-303)
-  when formants=under-5 rate!=8k before!=labial-stops after=pause -> raw(-3)
-  when sound!=velars formants=under-5 rate!=8k -> raw(-303)
+  when formants=under-4 before!=labial-stops after=pause -> alt(3900Hz)
+  when sound!=velars formants=under-4 -> alt(3600Hz)
+  when formants=under-5 rate!=8k before!=labial-stops after=pause -> alt(3900Hz)
+  when sound!=velars formants=under-5 rate!=8k -> alt(3600Hz)
   when before!=labials after=pause sound=liquids -> 3900Hz
   when sound!=velars -> 3600Hz
-  when formants=under-4 -> raw(-3)
-  when formants=under-5 rate!=8k -> raw(-3)
+  when formants=reduced -> alt(3900Hz)
 end
 
 within sound=alveolar-stops formants=at-least-5
   when before=r -> 3800Hz
   otherwise -> 4300Hz
 end
-when sound=stops before!=unlisted,S,Z,edge formants=under-4 -> raw(-3)
+when sound=stops before!=unlisted,S,Z,edge formants=under-4 -> alt(3900Hz)
 within sound=alveolar-stops
-  when rate!=8k before=r -> raw(-103)
-  when before!=unlisted,S,Z,edge rate!=8k -> raw(396)
+  when rate!=8k before=r -> alt(3800Hz)
+  when before!=unlisted,S,Z,edge rate!=8k -> alt(4300Hz)
 end
 
 within sound=stops formants=under-4
   within two-ahead=kh
-    when after=d before!=voiced -> raw(-3)
-    when after=nasals before!=voiced -> raw(-3)
-    when after=unlisted,pause,SS,_A,_E,k,kh,kk,l,p,pp,s,th,tt,w,y,edge before!=voiced -> raw(-3)
+    when after=d before!=voiced -> alt(3900Hz)
+    when after=nasals before!=voiced -> alt(3900Hz)
+    when after=unlisted,pause,SS,_A,_E,k,kh,kk,l,p,pp,s,th,tt,w,y,edge before!=voiced -> alt(3900Hz)
   end
-  when two-back=s two-ahead=palatals -> raw(-3)
+  when two-back=s two-ahead=palatals -> alt(3900Hz)
   within two-back!=s two-ahead=tt
-    when after=pp,edge sound!=voiced -> raw(-3)
+    when after=pp,edge sound!=voiced -> alt(3900Hz)
   end
   within two-ahead!=kh
     within two-back!=s two-ahead!=tt three-ahead=ss
-      when after=edge sound=voiced -> raw(-3)
+      when after=edge sound=voiced -> alt(3900Hz)
     end
-    when two-ahead!=tt three-ahead!=ss after=SS two-back=_u -> raw(-3)
+    when two-ahead!=tt three-ahead!=ss after=SS two-back=_u -> alt(3900Hz)
   end
-  when after!=SS two-ahead=m three-ahead=_o two-back=stops -> raw(-3)
+  when after!=SS two-ahead=m three-ahead=_o two-back=stops -> alt(3900Hz)
   within two-ahead!=kh,m,tt two-back!=s three-ahead!=ss
     within after=_i join=none sound!=voiced
-      when phoneme=edge -> raw(-3)
+      when phoneme=edge -> alt(3900Hz)
     end
   end
 end
-when formants=under-4 sound=d,t next-join=none -> raw(396)
-when sound=stops formants=under-4 -> raw(-3)
-when sound=alveolar-stops rate!=8k -> raw(396)
+when formants=under-4 sound=d,t next-join=none -> alt(4300Hz)
+when sound=stops formants=under-4 -> alt(3900Hz)
+when sound=alveolar-stops rate!=8k -> alt(4300Hz)
 when sound=voiceless-stops before!=voiced phoneme!=ch -> 3900Hz
 when sound=d,t before=unlisted,S,Z,edge next-join=none two-back=s three-ahead!=_E,kk two-ahead!=_i -> 4300Hz
 within sound=stops before!=voiced phoneme!=ch
@@ -140,13 +137,11 @@ within sound=stops before!=voiced phoneme!=ch
 end
 when sound=d,t before=unlisted,S,Z,edge next-join=none -> 4300Hz
 within sound=liquids
-  when formants=under-4 -> raw(896)
-  alternate 4800Hz when formants=under-5 rate!=8k
+  alternate 4800Hz when formants=reduced
 end
 
 within sound!=fricatives
-  when formants=under-4 -> raw(496)
-  when formants=under-5 rate!=8k -> raw(496)
+  when formants=reduced -> alt(4400Hz)
 end
 
 within sound!=glides,vowels-or-pause,m,n
@@ -157,8 +152,8 @@ within sound!=glides,vowels-or-pause,m,n
       otherwise -> 4300Hz
     end
     within rate!=8k
-      when before=r -> raw(-103)
-      otherwise -> raw(396)
+      when before=r -> alt(3800Hz)
+      otherwise -> alt(4300Hz)
     end
   end
 end

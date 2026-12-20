@@ -8,35 +8,32 @@
 group obstruents S Z b d f g k p s t v z
 
 # Preserve the signed targets of the inactive resonator.
-# Each alternate joins two measured answers with the same base frequency.
-# See docs/BANDS.md for the signed values and rounding.
+# Derived from this track in Clarus at 3c8c9a5. See docs/BANDS.md.
+# alt() gives one signed target. formants=reduced compares the
+# active count with the full count for the sample rate.
 level F5
 within sound=postalveolars
-  when formants=under-4 -> raw(96)
-  alternate 4000Hz when formants=under-5 rate!=8k
+  alternate 4000Hz when formants=reduced
 end
 
 within sound=labial-stops
-  when formants=under-4 -> raw(-303)
-  alternate 3600Hz when formants=under-5 rate!=8k
+  alternate 3600Hz when formants=reduced
 end
 
 within sound=stops,S,Z
   within sound!=alveolars
-    when formants=under-4 -> raw(-3)
-    alternate 3900Hz when formants=under-5 rate!=8k
+    alternate 3900Hz when formants=reduced
   end
   within phoneme!=edge
-    when formants=under-4 -> raw(96)
-    alternate 4000Hz when formants=under-5 rate!=8k
+    alternate 4000Hz when formants=reduced
   end
 end
-when sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge formants=under-4 three-ahead=a next-join=none -> raw(596)
-when sound=Z,b,d,g formants=under-4 before=d two-ahead=Z -> raw(96)
-when sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge formants=under-4 -> raw(596)
-when sound=Z,b,d,g formants=under-5 rate!=8k before=d two-ahead=Z -> raw(96)
+when sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge formants=under-4 three-ahead=a next-join=none -> alt(4500Hz)
+when sound=Z,b,d,g formants=under-4 before=d two-ahead=Z -> alt(4000Hz)
+when sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge formants=under-4 -> alt(4500Hz)
+when sound=Z,b,d,g formants=under-5 rate!=8k before=d two-ahead=Z -> alt(4000Hz)
 within sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge formants=under-5
-  when rate!=8k -> raw(596)
+  when rate!=8k -> alt(4500Hz)
   when three-ahead!=g two-back=r after!=oral-stops -> 4500Hz
   when two-back=N after=o -> 4500Hz
   when after=a two-back=glides -> 4500Hz
@@ -63,52 +60,49 @@ end
 when sound=Z,b,d,g formants=at-least-5 before=d two-ahead=Z -> 4000Hz
 when sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge -> 4500Hz
 within sound!=f,m,r,v,w
-  when formants=under-4 -> raw(-3)
-  alternate 3900Hz when formants=under-5 rate!=8k
+  alternate 3900Hz when formants=reduced
 end
 
 within sound=glides
   within after=vowels
-    when formants=under-4 -> raw(-3)
-    alternate 3900Hz when formants=under-5 rate!=8k
+    alternate 3900Hz when formants=reduced
   end
-  when formants=under-4 -> raw(-303)
-  when formants=under-5 rate!=8k -> raw(-303)
+  when formants=reduced -> alt(3600Hz)
 end
 
 within formants=under-4
   within after=t
-    when before=i,i~ sound=liquids -> raw(-103)
-    when before=unlisted,pause,E,e,e~,i,i~,M,edge sound=liquids -> raw(-203)
+    when before=i,i~ sound=liquids -> alt(3800Hz)
+    when before=unlisted,pause,E,e,e~,i,i~,M,edge sound=liquids -> alt(3700Hz)
   end
   within after=alveolars sound=liquids
-    when before=i,i~ -> raw(-103)
-    when before=unlisted,E,e,e~,i,i~,M,edge -> raw(-203)
+    when before=i,i~ -> alt(3800Hz)
+    when before=unlisted,E,e,e~,i,i~,M,edge -> alt(3700Hz)
   end
   within after=R
-    when before=E sound!=fricatives -> raw(-203)
-    when before=i~ sound=liquids -> raw(-103)
-    when before=e,e~ sound=liquids -> raw(-203)
+    when before=E sound!=fricatives -> alt(3700Hz)
+    when before=i~ sound=liquids -> alt(3800Hz)
+    when before=e,e~ sound=liquids -> alt(3700Hz)
   end
-  otherwise -> raw(-303)
+  otherwise -> alt(3600Hz)
 end
 
 within formants=under-5 rate!=8k
   within after=t
-    when before=E,e,e~ sound=liquids -> raw(-203)
-    when before=unlisted,e,i,i~,M,edge sound=liquids -> raw(-103)
+    when before=E,e,e~ sound=liquids -> alt(3700Hz)
+    when before=unlisted,e,i,i~,M,edge sound=liquids -> alt(3800Hz)
   end
   within after=alveolars sound=liquids
-    when before=i,i~ -> raw(-103)
-    when before=unlisted,E,e,e~,i,i~,M,edge -> raw(-203)
+    when before=i,i~ -> alt(3800Hz)
+    when before=unlisted,E,e,e~,i,i~,M,edge -> alt(3700Hz)
   end
   within after=R
-    when before=i sound=liquids -> raw(-103)
-    when before=e~ sound=liquids -> raw(-203)
-    when before=i~ sound=liquids -> raw(-103)
-    when before=E,e sound=liquids -> raw(-203)
+    when before=i sound=liquids -> alt(3800Hz)
+    when before=e~ sound=liquids -> alt(3700Hz)
+    when before=i~ sound=liquids -> alt(3800Hz)
+    when before=E,e sound=liquids -> alt(3700Hz)
   end
-  otherwise -> raw(-303)
+  otherwise -> alt(3600Hz)
 end
 
 within after=t

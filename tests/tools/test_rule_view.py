@@ -238,6 +238,25 @@ class AcousticViewer(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "source of"):
             level_edit(lines, "AF", "after-t=45dB")
 
+    def test_formant_references(self):
+        lines = [
+            "frequency low 2201Hz",
+            "frequency high 2400Hz",
+            "frequency mid mean(low,high)",
+            "frequency unused 2600Hz",
+            "level F3",
+            "when sound=a -> alt(low),alt(mid)",
+            "alternate last glide(high,mid,17ms) when formants=reduced",
+        ]
+        for number in (6, 7):
+            with self.subTest(line=number):
+                output = StringIO()
+                with redirect_stdout(output):
+                    source_view(lines, {number}, ROOT / "lang/fifi/data", "F3")
+                for i in (0, 1, 2, 4, number - 1):
+                    self.assertIn(lines[i], output.getvalue())
+                self.assertNotIn(lines[3], output.getvalue())
+
     def test_glottal_columns(self):
         lines = ["glottal DI OQ", "level modal 0 56", "level catch 100 third(modal)", "level open - 56"]
         self.assertEqual(level_names(lines, "OQ")[1], {3: {"modal"}})

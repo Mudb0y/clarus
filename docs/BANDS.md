@@ -347,15 +347,21 @@ sample rate, gender and head size.
 ## Editing a frequency and its signed alternate
 
 The [Brazilian Portuguese F5 rules](../lang/ptbr/data/formant-5.rules)
-give `b` and `p` three possible answers. The first is independent.
-The other two share one editable frequency.
+share a base frequency between `b` and `p`. Edit one value to
+change both the ordinary target and its signed alternate.
 
 ```text
-within sound=b,p
-  when formants=under-4 -> raw(-303)
-  alternate 3600Hz when formants=under-5 rate!=8k
+within sound=labial-stops
+  alternate 3600Hz when formants=reduced
 end
 ```
+
+The full count is four formants at 8000 Hz and five at 11025 Hz.
+A head size up to 30 for a male voice or 40 for a female voice
+subtracts one. The rule tests the count directly. It also works
+when you supply independent diagnostic inputs. It matches fewer
+than four formants at either rate, then fewer than five when
+`v_rate8k=0`. All other inputs use the ordinary frequency.
 
 Change `3600Hz` to `3651Hz` and inspect the same sound with different
 settings. Use the source inputs so the inspector can name the sound
@@ -371,7 +377,7 @@ br=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-
 
 | Entry | Formants | Rate | Original | After the edit |
 |---|---|---|---|---|
-| 162 | 3 | Other | `raw(-303)` | `raw(-303)` |
+| 162 | 3 | Other | `raw(-303)` | `raw(-253)` |
 | 163 | 4 | Other | `raw(-303)` | `raw(-253)` |
 | 164 | 4 | 8 kHz | `3600Hz` | `3651Hz` |
 | 165 | 5 | Other | `3600Hz` | `3651Hz` |
@@ -381,12 +387,65 @@ The compiler rounds the base down to an even integer, subtracts
 3650 − 3904 + 1 = −253. For 4000 it gives 96. The ordinary answer
 always keeps the exact base, including an odd final unit.
 
-We found this relation by comparing alternative answers with matching
-placement in the local Clarus measurements. We applied it to 265 pairs
-on F4 and F5 in Finnish, Korean, Brazilian Portuguese and both Mandarin
-variants. Each replacement reproduced the original compiled program.
-This is a way to edit observed pairs together. Other signed values and
-the conditions that select them remain explicit.
+To leave the three-formant answer alone, spell out that exception
+before the paired rule.
+
+```text
+within sound=labial-stops
+  when formants=under-4 -> alt(3600Hz)
+  alternate 3651Hz when formants=under-5 rate!=8k
+end
+```
+
+`alt(3600Hz)` gives just the signed value. Use it when the two
+answers have different placements or other conditions. For example,
+`when formants=reduced -> alt(3600Hz)@end` sets the reduced target
+at the end and lets other voices continue to the next rule.
+
+### Short glides and reduced formants
+
+In [Finnish F3](../lang/fifi/data/formant-3.rules), try `S`
+between `e` and `a`. The rule is
+`alternate glide(2500Hz,2400Hz,17ms) when formants=reduced`.
+Read it in this order.
+
+1. With fewer than four formants, use the signed pair at every duration.
+2. With at least four and an interior shorter than 17 ms, hold the
+   mean of the ordinary endpoints. Round toward zero.
+3. For a longer interior, including exactly 17 ms, use the signed pair
+   if the count is reduced and the ordinary pair otherwise.
+
+| Formants | Rate | 16 ms | 17 ms |
+|---|---|---|---|
+| 3 | 8000 Hz | `raw(-1403),raw(-1503)` | `raw(-1403),raw(-1503)` |
+| 4 | 11025 Hz | `2450Hz` | `raw(-1403),raw(-1503)` |
+| 4 | 8000 Hz | `2450Hz` | `2500Hz,2400Hz` |
+| 5 | 11025 Hz | `2450Hz` | `2500Hz,2400Hz` |
+
+```sh
+fi=(lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-3.rules})
+for ms in 16 17; do
+  "$dc" --explain targets/F3 snd=S snd_prev=e snd_next=a v_nf=4 v_rate8k=0 interior="$ms" "${fi[@]}"
+done
+```
+
+### Evidence for the alternate frequencies
+
+We compared the local Clarus F2 through F5 rules at `3c8c9a5` in
+Finnish, Korean, Brazilian Portuguese and both Mandarin variants.
+Of 23,421 explicit signed endpoints, 23,228 matched exactly one
+ordinary frequency written in the same track under the calculation
+above. Those bases are editing choices. Two adjacent frequencies
+can have the same alternate, so the signed value alone cannot
+identify the original base. The other 193 endpoints retain `raw`.
+
+We combined the count tests only where the answers agreed. This
+gave 404 fixed pairs, 108 glides with a short hold and 206 tests
+that continue on a miss. The resulting target programs matched
+the previous compiled bytes in all five languages. The calculation
+and case order come from these observations and the Clarus voice
+features. The original measurements have the provenance recorded in
+each file header.
 
 ## Writing rules
 
@@ -427,6 +486,16 @@ the conditions that select them remain explicit.
   decision. To change only one endpoint, write, for example,
   `alternate last 2400Hz,2600Hz when rate=8k`. Use `first` for the
   other endpoint.
+* Use `formants=reduced` as the sole test of `when` on one F2
+  through F5 level. Put additional conditions in a surrounding
+  `within`. Supply a frequency or pair with optional placement
+  after `->`. In an `alternate` statement the base may also be
+  a [glide](#short-glides-and-reduced-formants). This test has
+  no `unless` form.
+* On F1 through F5, `alt(2400Hz)` or `alt(name)` computes the
+  signed alternate of a nonnegative literal or named frequency.
+  Use it as an endpoint in a level or ordinary glide. An
+  `alternate` statement already applies the operation itself.
 * On F1 through F5, `raw(n)` stores a signed 16-bit target value.
   The inspector prints negative values in this form. On F4 and F5
   it also uses this form below 1000. In the current F5 rules these

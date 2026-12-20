@@ -73,33 +73,52 @@ bool dc_frequency_add(clarus_datac *dc, dc_frequency **list, char **w, int n)
     return true;
 }
 
+/* The signed values observed in Clarus use an even base and a
+   one-unit correction below zero. Keep the unrounded base editable. */
+static int16_t alternate_value(int16_t hz)
+{
+    int32_t offset = hz / 2 * 2 - 3904;
+    return (int16_t)(offset + (offset < 0));
+}
+
+static bool formant_endpoint(const dc_frequency *list, char *token, int16_t *value)
+{
+    if (strncmp(token, "alt(", 4))
+        return endpoint(list, token, value);
+    size_t n = strlen(token);
+    if (n < 6 || token[n - 1] != ')' || !strncmp(token + 4, "raw(", 4))
+        return false;
+    token[n - 1] = 0;
+    if (!endpoint(list, token + 4, value) || *value < 0)
+        return false;
+    *value = alternate_value(*value);
+    return true;
+}
+
 bool dc_formant_level(dc_action *a, char *token, const dc_frequency *list)
 {
     char *next = strchr(token, ',');
     if (next)
         *next++ = 0;
-    if (!endpoint(list, token, a->values + 1))
+    if (!formant_endpoint(list, token, a->values + 1))
         return false;
     a->values[2] = a->values[1];
-    return !next || endpoint(list, next, a->values + 2);
+    return !next || formant_endpoint(list, next, a->values + 2);
 }
 
-/* Matched pairs in the Clarus formant measurements share a frequency
-   rounded down to an even value. Below 3904 the alternate is odd.
-   Apply this relation only where an author explicitly asks for it. */
+/* An alternate statement supplies both choices from one ordinary base. */
 bool dc_formant_alternate(dc_action *a, char *token, const dc_frequency *list, int part, bool reverse)
 {
-    if ((part && !strchr(token, ',')) || !dc_formant_level(a, token, list))
+    if ((part && !strchr(token, ',')) || strstr(token, "alt(") || !dc_formant_level(a, token, list))
         return false;
     a[1] = a[0];
     for (int i = 1; i <= 2; i++) {
-        int32_t hz = a[0].values[i];
+        int16_t hz = a[0].values[i];
         if (hz < 0)
             return false;
         if (part && part != i)
             continue;
-        int32_t offset = hz / 2 * 2 - 3904;
-        a[reverse ? 1 : 0].values[i] = (int16_t)(offset + (offset < 0));
+        a[reverse ? 1 : 0].values[i] = alternate_value(hz);
     }
     return true;
 }

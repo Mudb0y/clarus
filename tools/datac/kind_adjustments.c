@@ -1292,30 +1292,99 @@ static bool is_formant(const char *name)
     return name[0] == 'F' && name[1] >= '1' && name[1] <= '5' && !name[2];
 }
 
+/* Remove the trailing minimum from a glide, leaving an endpoint pair. */
+static int glide_minimum(char *token)
+{
+    char *cut = strrchr(token, ',');
+    if (!cut)
+        return 0;
+    *cut++ = 0;
+    size_t n = strlen(cut);
+    if (n < 4 || strcmp(cut + n - 3, "ms)"))
+        return 0;
+    cut[n - 3] = 0;
+    long long ms;
+    return clarus_datac_int(cut, 1, INT16_MAX, &ms) ? (int)ms : 0;
+}
+
+static bool short_glide(dc_select *s, unsigned r, int ms)
+{
+    dc_action *a = &s->actions[r];
+    if (a->values[1] == a->values[2])
+        return false;
+    int32_t sum = (int32_t)a->values[1] + a->values[2];
+    a->values[1] = a->values[2] = (int16_t)(sum / 2);
+    dc_predicate short_part = { .name = "interior", .op = CLM_N_LT, .arg = ms };
+    return add_test(s, &s->rules[r], short_part, true);
+}
+
 /* Short interiors collapse a measured glide to its mean. Emit the
    threshold first so the original condition still supplies the long
    case, including an unconditional fallback at the end of the level. */
 static bool formant_glide(dc_select *s, unsigned r, char *token, const dc_frequency *frequencies)
 {
-    char *cut = strrchr(token, ',');
-    if (!cut || r + 1 >= UINT16_MAX)
+    int ms = glide_minimum(token);
+    if (!ms || r + 1 >= UINT16_MAX || !dc_formant_level(s->actions + r, token, frequencies))
         return false;
-    *cut++ = 0;
-    size_t n = strlen(cut);
-    if (n < 4 || strcmp(cut + n - 3, "ms)"))
-        return false;
-    cut[n - 3] = 0;
-    long long ms;
-    dc_action *a = &s->actions[r];
-    if (!clarus_datac_int(cut, 1, INT16_MAX, &ms) || !dc_formant_level(a, token, frequencies) ||
-        a->values[1] == a->values[2])
-        return false;
-    s->actions[r + 1] = *a;
+    s->actions[r + 1] = s->actions[r];
     s->rules[r + 1] = s->rules[r];
-    int32_t sum = (int32_t)a->values[1] + a->values[2];
-    a->values[1] = a->values[2] = (int16_t)(sum / 2);
-    dc_predicate short_part = { .name = "interior", .op = CLM_N_LT, .arg = (int32_t)ms };
-    return add_test(s, &s->rules[r], short_part, true);
+    return short_glide(s, r, ms);
+}
+
+/* A voice uses four formants at 8 kHz, five otherwise, minus one for
+   a small head (fill_local_more). Expand the two comparisons in their
+   original order, including for independent diagnostic inputs. A short
+   glide uses the ordinary mean only after the under-four case. */
+static bool reduced_formants(dc_select *s, unsigned r, int line, char *token, bool alternate,
+                             int part, const dc_frequency *frequencies)
+{
+    dc_action pair[2] = { 0 };
+    int ms = 0;
+    if (alternate) {
+        if (!strncmp(token, "glide(", 6)) {
+            token += 6;
+            if (!(ms = glide_minimum(token)))
+                return false;
+        }
+        if (!dc_formant_alternate(pair, token, frequencies, part, false))
+            return false;
+    } else {
+        char *at = strchr(token, '@');
+        if (at) {
+            *at++ = 0;
+            if (!dc_band_span(pair, at))
+                return false;
+        }
+        if (!dc_formant_level(pair, token, frequencies))
+            return false;
+    }
+
+    unsigned second = r + 1 + (ms != 0);
+    unsigned last = second + alternate;
+    if (last >= UINT16_MAX)
+        return false;
+    for (unsigned i = r + 1; i <= last; i++) {
+        s->rules[i] = s->rules[r];
+        s->lines[i] = line;
+    }
+    s->actions[r] = s->actions[second] = pair[0];
+    if (alternate)
+        s->actions[last] = pair[1];
+    dc_predicate nf = { .name = "v_nf", .op = CLM_N_LT, .arg = 4 };
+    dc_predicate rate = { .name = "v_rate8k", .op = CLM_N_EQ, .arg = 0 };
+    if (!add_test(s, &s->rules[r], nf, true))
+        return false;
+    if (ms) {
+        s->actions[r + 1] = pair[1];
+        if (!short_glide(s, r + 1, ms))
+            return false;
+    }
+    nf.arg = 5;
+    if (!add_test(s, &s->rules[second], nf, true) ||
+        !add_test(s, &s->rules[second], rate, true))
+        return false;
+    s->header.rules += last - r;
+    return true;
 }
 
 static dc_select *begin_track(clarus_datac *dc, const clarus_datac_file *f, int line,
@@ -1655,11 +1724,18 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                     n - arrow - 1 != (section == DC_BANDS ? (band_span ? 1 : count) : scalar ? 1 : count))) {
             goto bad;
         }
+        bool reduced = tests_from + 1 == arrow && !strcmp(w[tests_from], "formants=reduced");
+        if (reduced) {
+            if (section != DC_BANDS || band_span || count != 1 || within || reverse ||
+                !is_formant(tracks[0]->name) || tracks[0]->name[1] == '1')
+                goto bad;
+            tests_from = arrow;
+        }
         scope *child = within ? clarus_datac_alloc(dc, sizeof *child) : NULL;
         dc_clause *row[MAX_BANDS];
         for (int j = 0; j < count; j++) {
             if (!within)
-                reserve_rows(tracks[j], r + 2); /* Paired actions can emit two rows. */
+                reserve_rows(tracks[j], r + (reduced ? 4 : 2));
             row[j] = within ? &child->prefix[j] : &tracks[j]->rules[r];
             if (current)
                 *row[j] = current->prefix[j];
@@ -1701,7 +1777,11 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         for (int j = 0; j < count; j++) {
             dc_select *s = tracks[j];
             if (section == DC_BANDS) {
-                if (alternate) {
+                if (reduced) {
+                    if (!reduced_formants(s, r, line, alternate ? base : w[arrow + 1],
+                                          alternate, part, frequencies))
+                        goto bad;
+                } else if (alternate) {
                     if (!dc_formant_alternate(s->actions + r, base, frequencies, part, reverse))
                         goto bad;
                     if (current)

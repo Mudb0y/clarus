@@ -160,7 +160,7 @@ pub fn main(init: std.process.Init) !void {
                 t.report("expected {s} at {s} for {s} {s} {s}", .{ value, where, case[1], result.stdout, result.stderr });
         }
     }
-    for ([_][]const u8{ "-303Hz", "raw()", "raw(-32769)", "raw(32768)", "raw(-3)Hz", "3000Hz,", "3000Hz,4000Hz,5000Hz" }) |bad| {
+    for ([_][]const u8{ "-303Hz", "raw()", "raw(-32769)", "raw(32768)", "raw(-3)Hz", "3000Hz,", "3000Hz,4000Hz,5000Hz", "alt(alt(4000Hz))", "alt(raw(123))", "alt(32768Hz)", "alt(unknown)", "alt(2100Hz", "alt()" }) |bad| {
         try t.write(edit, t.fmt("{s}level F5\notherwise -> {s}\nspan F5\notherwise -> release\n", .{ header, bad }));
         const result = try t.run(&compile, .{});
         if (result.status != 1) t.report("accepted malformed F5 value {s}", .{bad});
