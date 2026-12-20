@@ -171,6 +171,59 @@ static const char *where(const asked *a, int out, bool node, uint32_t index, cha
     return buf;
 }
 
+static bool set_test(const clm_hdr *h, unsigned set, int32_t v)
+{
+    const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + set;
+    const uint32_t *words = TABP(h, CLM_T_BITS, uint32_t) + s->bits;
+
+    if (v >= 0 && (uint32_t)v < s->nbits)
+        return (words[(uint32_t)v / 32] >> ((uint32_t)v % 32)) & 1u;
+    words += (s->nbits + 31u) / 32u;
+    for (unsigned j = 0; j < s->nloose; j++)
+        if ((int32_t)words[j] == v)
+            return true;
+    return false;
+}
+
+static int explain_guard(const asked *a, const clm_out *o, const int32_t *feat, int32_t value, uint32_t entry)
+{
+    const clm_result *p = TABP(a->h, CLM_T_INT, clm_result) + o->a;
+    unsigned bits = 0;
+    bool matched = true;
+
+    for (unsigned j = 0; j < p->total; j++) {
+        const clm_guard *t = clm_guards(p) + j;
+        const char *name = feature_name(a, o->set, t->feat);
+        int32_t v = feat[t->feat], arg = (int16_t)t->arg;
+        bool hit;
+
+        printf("  %s%s = %d", j < p->terms ? "" : "diagnostic only, ", name, (int)v);
+        if (t->op == CLM_N_IN) {
+            int use;
+            hit = set_test(a->h, t->arg, v);
+            if (a->dbg && feature_pos(a, o->set, name, &use) >= 0) {
+                const dc_dbg_use *u = &a->dbg->use[use];
+                printf(" in");
+                for (int k = 0; k < u->nsym; k++)
+                    if (set_test(a->h, t->arg, u->sym[k].value))
+                        printf(" %s", u->sym[k].name);
+            } else {
+                printf(" in set %u", t->arg);
+            }
+        } else {
+            hit = t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
+            printf(" %s %d", t->op == CLM_N_LT ? "<" : t->op == CLM_N_EQ ? "==" : "!=", (int)arg);
+        }
+        printf(" (%s)\n", hit ? "yes" : "no");
+        if (hit)
+            bits |= 1u << j;
+        else if (j < p->terms)
+            matched = false;
+    }
+    printf("  %s, return %d\n", matched ? "matched" : "otherwise", (int)value);
+    return value == (matched ? p->yes : p->no) && clm_guard_entries(p)[bits] == entry ? 0 : -1;
+}
+
 int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *const *assign, int nassign)
 {
     char *model = clarus_datac_strdup(dc, what), *output = strchr(model, '/');
@@ -267,6 +320,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
+    if (o->type == CLM_O_GUARD)
+        return explain_guard(&a, o, feat, value, entry);
     if (o->type == CLM_O_FIXED) {
         printf("  fixed value, independent of context\n");
         return 0;
@@ -300,18 +355,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
             name = feature_name(&a, o->set, feat_pos);
             v = feat[feat_pos];
             if (op == CLM_N_IN) {
-                const clm_set_v2 *s = TABP(a.h, CLM_T_SET, clm_set_v2) + arg;
-                const uint32_t *words = TABP(a.h, CLM_T_BITS, uint32_t) + s->bits;
-
-                yes = false;
-                if (v >= 0 && (uint32_t)v < s->nbits)
-                    yes = (words[(uint32_t)v / 32] >> ((uint32_t)v % 32)) & 1u;
-                else if (s->nloose > 0) {
-                    const uint32_t *loose = words + ((uint32_t)s->nbits + 31u) / 32u;
-
-                    for (uint32_t k = 0; k < s->nloose; k++)
-                        yes = yes || (int32_t)loose[k] == v;
-                }
+                yes = set_test(a.h, (unsigned)arg, v);
                 printf("  ? %s in set %d", name, (int)arg);
             } else if (op == CLM_N_LT) {
                 yes = v < arg;

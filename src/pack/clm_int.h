@@ -87,7 +87,7 @@ typedef struct clm_use {
     uint32_t name;          /* in CLM_T_STR                                                       */
 } clm_use;                  /* 12 bytes */
 
-enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED };
+enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD };
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
@@ -103,6 +103,38 @@ typedef struct clm_out {
 } clm_out;                  /* 20 bytes */
 
 enum { CLM_N_LEAF = 0, CLM_N_IN, CLM_N_LT, CLM_N_EQ };
+
+/* A guarded result in format 3. a and b locate a run of INT words,
+   c counts diagnostic entries. Only the first 'terms' tests affect
+   the value. Optional extra tests distinguish equal-valued entries.
+   The truth bits index a byte per diagnostic entry combination. */
+enum { CLM_G_NE = CLM_N_EQ + 1, CLM_G_MAX = 4 };
+typedef struct clm_guard {
+    uint8_t feat, op;
+    uint16_t arg;        /* unsigned set index, otherwise a signed 16-bit literal */
+} clm_guard;
+
+typedef struct clm_result {
+    uint8_t yes, no, terms, total;
+} clm_result;
+
+_Static_assert(sizeof(clm_guard) == 4 && sizeof(clm_result) == 4, "one word per guard");
+
+/* Only for 1 <= total <= CLM_G_MAX. */
+static inline unsigned clm_guard_words(unsigned total)
+{
+    return 1u + total + ((1u << total) + 3u) / 4u;
+}
+
+static inline const clm_guard *clm_guards(const clm_result *p)
+{
+    return (const clm_guard *)(const void *)(p + 1);
+}
+
+static inline const uint8_t *clm_guard_entries(const clm_result *p)
+{
+    return (const uint8_t *)(clm_guards(p) + p->total);
+}
 
 /* A tree in pre-order: the node after a test is where the walk goes when the test holds, and
    `no` is where it goes when it does not. Both lie after the test, so a walk only goes forward. */

@@ -4,8 +4,8 @@
  */
 #include <string.h>
 
-#include "datac_int.h"
-#include "pack/clm_int.h"
+#include "dc_guard.h"
+#include "model/feat.h"
 
 enum { MINIMUM, MILLISECONDS, TRANSITION, RESOLUTION, STOP, MEMBERS, TARGET };
 static const struct {
@@ -44,6 +44,95 @@ static bool parse_value(int type, char **w, int n, int32_t *value)
     return true;
 }
 
+static const char *const stages[] = {
+    "nucleus.scale1", "nucleus.scale2", "nucleus.scale3", "nucleus.scale4"
+};
+
+/* Preserve the order of the numbered stages. Integer truncation between
+   two reductions is observable even when both percentages are equal. */
+static void nucleus(clarus_datac *dc, const clarus_datac_file *f, int line, char **w, int n)
+{
+    long long stage, pct;
+    size_t len = n >= 4 ? strlen(w[2]) : 0;
+
+    if (len < 2 || w[2][len - 1] != '%' || !clarus_datac_int(w[1], 1, CLARUS_COUNT(stages), &stage)) {
+        clarus_datac_error(dc, f, line, "expected scale-nucleus STAGE PERCENT%% followed by conditions");
+        return;
+    }
+    w[2][len - 1] = 0;
+    if (!clarus_datac_int(w[2], 1, 255, &pct)) {
+        clarus_datac_error(dc, f, line, "nucleus percentage must be in 1..255");
+        return;
+    }
+    const char *output = stages[stage - 1];
+    for (int k = 0; k < dc->nduration; k++)
+        if (!strcmp(dc->duration[k].name, output)) {
+            clarus_datac_error(dc, f, line, "repeated nucleus stage %lld", stage);
+            return;
+        }
+    dc_guard *g = clarus_datac_alloc(dc, sizeof *g);
+    g->result.yes = (uint8_t)pct;
+    g->result.no = 100;
+    for (int i = 3; i < n;) {
+        const char *key = w[i++];
+        dc_predicate p = { .op = CLM_N_EQ };
+        long long limit;
+
+        if (!strcmp(key, "same-syllable")) {
+            p.name = "same_syl_prev";
+            p.op = CLM_G_NE;
+        } else if (!strcmp(key, "index-below") && i < n && clarus_datac_int(w[i], 1, INT16_MAX, &limit)) {
+            p.name = "seg_in_syl";
+            p.op = CLM_N_LT;
+            p.arg = (int)limit;
+            i++;
+        } else if (!strcmp(key, "accent") && i < n && (!strcmp(w[i], "weak") || !strcmp(w[i], "unaccented"))) {
+            p.name = "w_accent";
+            p.arg = !strcmp(w[i++], "weak") ? -1 : 0;
+        } else if (!strcmp(key, "carry") && i < n) {
+            static const char *const carry[] = { "before", "on", "after-one", "after-many", NULL };
+            p.name = "carry";
+            p.arg = dc_name_find(carry, w[i++]);
+            if (p.arg < 0) {
+                clarus_datac_error(dc, f, line, "unknown stress carry '%s'", w[i - 1]);
+                return;
+            }
+        } else if (!strcmp(key, "after") && i < n) {
+            p.name = "snd_prev";
+            p.op = CLM_N_IN;
+            p.members = clarus_datac_alloc(dc, (size_t)(n - i) * sizeof *p.members);
+            for (; i < n; i++) {
+                int id = !strcmp(w[i], "edge") ? CLARUS_FEAT_EDGE :
+                         clarus_datac_sound(dc, (const uint8_t *)w[i], strlen(w[i]));
+                if (id < 0) {
+                    clarus_datac_error(dc, f, line, "unknown preceding sound '%s'", w[i]);
+                    return;
+                }
+                for (int j = 0; j < p.n; j++)
+                    if (p.members[j] == id) {
+                        clarus_datac_error(dc, f, line, "repeated preceding sound '%s'", w[i]);
+                        return;
+                    }
+                p.members[p.n++] = id;
+            }
+        } else {
+            clarus_datac_error(dc, f, line, "invalid nucleus condition '%s'", key);
+            return;
+        }
+        for (unsigned j = 0; j < g->result.terms; j++)
+            if (!strcmp(p.name, g->tests[j].name)) {
+                clarus_datac_error(dc, f, line, "repeated nucleus condition '%s'", key);
+                return;
+            }
+        if (g->result.terms >= CLM_G_MAX) {
+            clarus_datac_error(dc, f, line, "too many nucleus conditions");
+            return;
+        }
+        g->tests[g->result.terms++] = p;
+    }
+    dc->duration[dc->nduration++] = (dc_duration){ f, output, line, CLM_U_INT, 0, g };
+}
+
 static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
     const clarus_datac_file *f = file[0];
@@ -55,10 +144,10 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         clarus_datac_error(dc, f, 0, "expected one duration settings file");
         return -1;
     }
-    dc->duration = clarus_datac_alloc(dc, CLARUS_COUNT(settings) * sizeof *dc->duration);
+    dc->duration = clarus_datac_alloc(dc, (CLARUS_COUNT(settings) + CLARUS_COUNT(stages)) * sizeof *dc->duration);
     for (int i = 0; i < f->nline; i++) {
-        char *w[4];
-        int n = clarus_datac_words(f->line[i].text, w, 4);
+        char *w[80];
+        int n = clarus_datac_words(f->line[i].text, w, CLARUS_COUNT(w));
         int line = f->line[i].no;
         size_t k = 0;
         int32_t value;
@@ -67,6 +156,10 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             continue;
         if (n < 0) {
             clarus_datac_error(dc, f, line, "too many words in duration setting");
+            continue;
+        }
+        if (!strcmp(w[0], "scale-nucleus")) {
+            nucleus(dc, f, line, w, n);
             continue;
         }
         while (k < CLARUS_COUNT(settings) && strcmp(settings[k].key, w[0]))
@@ -82,7 +175,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         seen[k] = true;
         dc_duration *d = &dc->duration[dc->nduration++];
 
-        *d = (dc_duration){ f, settings[k].output, line, settings[k].unit, value };
+        *d = (dc_duration){ f, settings[k].output, line, settings[k].unit, value, NULL };
         if (settings[k].type == TRANSITION)
             transition = d;
         if (settings[k].type == RESOLUTION)

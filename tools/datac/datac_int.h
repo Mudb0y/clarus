@@ -72,6 +72,7 @@ typedef struct dc_duration {
     const char *name;
     int line, unit;
     int32_t value;
+    struct dc_guard *guard;
 } dc_duration;
 
 struct clarus_datac {

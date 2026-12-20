@@ -18,7 +18,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
-| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs in `model/timing` |
+| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs and guarded reductions in `model/timing` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -633,6 +633,24 @@ It returns entry zero without reading a feature and occupies no space
 in `NODE` or `YES`. Host tools and rule-enabled engines read this type.
 Older readers reject it.
 
+Output type 6 (`CLM_O_GUARD`) selects one of two unsigned byte values.
+Fields `a` and `b` select the starting word and length in `INT`, and
+`c` counts diagnostic entries. The first word contains four bytes in
+order, the matching result, fallback result, condition count and total
+test count. Each count is in 1..4 and the total covers all conditions.
+Each test occupies a word with an 8-bit feature index, an 8-bit opcode
+and a little-endian 16-bit operand. Opcode 1 tests membership in an
+unsigned set index. Opcodes 2, 3 and 4 compare against a signed integer
+using less than, equality and inequality respectively.
+
+Speech returns the fallback at the first failed condition and the
+matching result when all conditions pass. Inspection evaluates all
+tests, including any additional diagnostic tests. Test zero supplies
+the low bit of a truth mask. That mask indexes the byte table following
+the tests, one entry number per combination, padded to a whole word.
+The loader checks the span, operands, feature bindings and all entry
+numbers. The [vowel rules](RULES.md#vowel-reductions) use this layout.
+
 | # | Table | Contents |
 |---|---|---|
 | 0 | `USE` | Bound features (`set`, `kind`, `domain`, `pos`, `name`) |
@@ -646,7 +664,7 @@ Older readers reject it.
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, and check inputs |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs and guarded results |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
 | 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |

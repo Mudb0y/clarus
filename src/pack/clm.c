@@ -466,6 +466,33 @@ static bool check_tree(const checker *k, const clm_out *o, uint32_t yes_base)
     return true;
 }
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+static bool check_guards(const checker *k, const clm_out *o)
+{
+    const clm_hdr *h = k->h;
+
+    if (h->format != CLARUS_CLM_FORMAT || o->unit > CLM_U_MS || !o->b ||
+        !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
+        return false;
+    const clm_result *p = TAB(h, CLM_T_INT, clm_result) + o->a;
+
+    if (!p->terms || p->terms > p->total || p->total > CLM_G_MAX ||
+        o->b != clm_guard_words(p->total) || !o->c || o->c > (1u << p->total))
+        return false;
+    for (unsigned i = 0; i < p->total; i++) {
+        const clm_guard *g = clm_guards(p) + i;
+
+        if (!feature_used(k, o->set, g->feat) || g->op < CLM_N_IN || g->op > CLM_G_NE ||
+            (g->op == CLM_N_IN && g->arg >= COUNT(h, CLM_T_SET)))
+            return false;
+    }
+    for (unsigned i = 0; i < (1u << p->total); i++)
+        if (clm_guard_entries(p)[i] >= o->c)
+            return false;
+    return true;
+}
+#endif
+
 static bool check_outputs(const checker *k)
 {
     const clm_hdr *h = k->h;
@@ -481,6 +508,10 @@ static bool check_outputs(const checker *k)
             return false;
         switch (o->type) {
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+        case CLM_O_GUARD:
+            if (!check_guards(k, o))
+                return false;
+            break;
         case CLM_O_FIXED:
             if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS ||
                 o->unit > CLM_U_MS || o->a > INT32_MAX || o->b || o->c != 1)
@@ -708,8 +739,8 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
     if (o == NULL)
         return 0;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-    if (o->type == CLM_O_FIXED)
-        return 1;
+    if (o->type == CLM_O_FIXED || o->type == CLM_O_GUARD)
+        return o->c;
 #endif
     if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
         return o->c;
@@ -901,6 +932,30 @@ static int table_at(const clm_hdr *h, const clm_table *t, int64_t k1, int64_t k2
     return CLARUS_E_OK;
 }
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+static int32_t guarded_result(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
+{
+    const clm_result *p = TAB(h, CLM_T_INT, clm_result) + o->a;
+    unsigned bits = 0, count = entry ? p->total : p->terms;
+
+    for (unsigned i = 0; i < count; i++) {
+        const clm_guard *g = clm_guards(p) + i;
+        int32_t v = feat[g->feat], arg = (int16_t)g->arg;
+        bool hit = g->op == CLM_N_IN ? set_has(h, g->arg, v) :
+                   g->op == CLM_N_LT ? v < arg : g->op == CLM_N_EQ ? v == arg : v != arg;
+
+        if (hit)
+            bits |= 1u << i;
+        else if (!entry)
+            return p->no;
+    }
+    if (entry)
+        *entry = clm_guard_entries(p)[bits];
+    unsigned required = (1u << p->terms) - 1u;
+    return (bits & required) == required ? p->yes : p->no;
+}
+#endif
+
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry)
 {
     const clm_hdr *h = header(m);
@@ -909,6 +964,10 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
     if (o == NULL || feat == NULL || value == NULL)
         return CLARUS_E_ARG;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_GUARD) {
+        *value = guarded_result(h, o, feat, entry);
+        return CLARUS_E_OK;
+    }
     if (o->type == CLM_O_FIXED) {
         *value = (int32_t)o->a;
         if (entry)

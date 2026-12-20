@@ -19,8 +19,8 @@ zig build check-rules
 ```
 
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
-in place of `data/realise.clm`. Fixed timing values come from
-`data/timing.rules`. The remaining timing decisions use `data/timing.clm`.
+in place of `data/realise.clm`. Fixed durations and [vowel reductions](#vowel-reductions)
+come from `data/timing.rules`. The remaining timing decisions use `data/timing.clm`.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
 can still enable the acoustic storage experiment. When both options are
@@ -104,6 +104,68 @@ models at `3e41be0`. The measured values retain their `measured` origin
 and references to the original corpus descriptions. The setting names,
 unit conversion and direct execution are new. Document new measurements
 in the file header before distributing a changed setting.
+
+## Vowel reductions
+
+A nucleus is the vowel or group of sounds at the center of a syllable.
+The [US English rules](../lang/enus/data/timing.rules) shorten it in two
+circumstances. Both can apply to the same vowel.
+
+```text
+scale-nucleus 1 90% accent unaccented carry before
+scale-nucleus 2 90% same-syllable index-below 2 after p t k
+```
+
+The first rule applies to an unaccented word when the last syllable
+before the word was still before its phrase's nuclear stress, or when
+that state has reset. The second applies just after a syllable-initial
+p, t or k. Try removing k and rerunning `zig build check-rules`. The
+comparison shows the affected preceding sound and syllable position.
+
+The number after `scale-nucleus` selects an existing stage from 1 through
+4. Stages run in numerical order. Each uses its own percentage from 1%
+to 255% if all its conditions hold, otherwise 100%. The engine rounds
+down to whole milliseconds between stages and applies the speaking rate
+afterwards. For example, 14 ms becomes 12 ms and then 10 ms after two
+90% reductions. A single 81% factor would give 11 ms.
+
+| Condition | How it matches |
+|---|---|
+| `accent unaccented`, `accent weak` | Word accent code 0 or −1 respectively. |
+| `carry before`, `carry on`, `carry after-one`, `carry after-many` | The preceding syllable's position relative to nuclear stress. The last choice means two or more syllables after it. |
+| `same-syllable` | The preceding sound belongs to this syllable. |
+| `index-below 2` | The segment's zero-based position within its syllable is less than 2. Positive thresholds up to 32767 are supported. |
+| `after p t k` | The preceding sound is in this list. Use sound symbols from the language inventory. Write this condition last. |
+| `after edge` | There is no preceding sound in this stretch. |
+
+Use one to four distinct conditions on a line. Each must have a
+corresponding feature in the timing model. For an example of a different
+choice of sounds, see [Taiwan Mandarin](../lang/zhtw/data/timing.rules).
+
+```sh
+zig-out/host/clarus-datac --explain timing/nucleus.scale2 \
+  lang/enus/data/phones.tsv lang/enus/data/mouth.tsv \
+  lang/enus/data/timing.rules lang/enus/data/timing.clm \
+  snd_prev=p same_syl_prev=1 seg_in_syl=1
+```
+
+This prints 90 and entry 1 of 5. Try b and f in place of p. Both return
+100, with original entries 3 and 4 respectively. A test marked
+`diagnostic only` preserves this distinction. Speech skips it. If a
+deliberate edit removes distinctions needed for the original entry IDs,
+the compiler can assign two entries for match and fallback. An exact
+comparison still requires every original ID and result.
+
+The 12 rules in German, British and US English, Spanish (Spain),
+Canadian French, Italian, Polish and Taiwan Mandarin were inferred from
+the Clarus timing models at `3e41be0`. The compiler checks the new
+conditions against the original predicates by splitting each input
+domain wherever either predicate could change. A threshold splits at
+the threshold. A set member splits at that value and its successor.
+One representative of each combination of intervals covers the full
+signed 32-bit feature domain. The original programs yield 354 regions
+in total across the 12 outputs. The checker verifies both the fast
+and diagnostic paths of the compiled bytecode.
 
 ## Inspect one segment decision
 

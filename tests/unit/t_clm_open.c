@@ -490,7 +490,7 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
 
     /* strings & uses */
     {
-        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0";
+        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0";
         clm_use u[3];
 
         v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], s, (uint32_t)sizeof s - 1u);
@@ -577,6 +577,17 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
         if (format == CLARUS_CLM_FORMAT) {
             clm_out fixed = { 28, CLM_O_FIXED, SET, CLM_U_MS, 0, 500, 0, 1 };
             v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &fixed, (uint32_t)sizeof fixed);
+            /* Alpha in set, beta < -1, hi nonzero. An extra check of
+               alpha distinguishes two entries with the same value. */
+            static const uint8_t program[] = {
+                90, 100, 3, 4,
+                F_A, CLM_N_IN, 0, 0, F_B, CLM_N_LT, 255, 255,
+                F_HIGH, CLM_G_NE, 0, 0, F_A, CLM_N_EQ, 33, 0,
+                2, 2, 2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2, 2, 1
+            };
+            clm_out guard = { 34, CLM_O_GUARD, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof program / 4, 3 };
+            v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], program, sizeof program);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &guard, sizeof guard);
         }
 #endif
     }
@@ -616,6 +627,60 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
     }
     return v2_finish(tab, n, format, size);
 }
+
+#ifdef CLARUS_RULE_VM
+static void test_guard(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+    const int32_t cases[][5] = {
+        { 33, -2, 1, 90, 1 }, { -7, INT32_MIN, 1, 90, 0 }, { 0, -2, -1, 90, 0 },
+        { 33, -1, 1, 100, 2 }, { 0, -2, 0, 100, 2 }, { INT32_MAX, -2, 1, 100, 2 }
+    };
+
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "guard"), 4);
+    CHECK_EQ(clarus_clm_entries(&m, 4), 3u);
+    for (size_t j = 0; j < CLARUS_COUNT(cases); j++) {
+        int32_t answer = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+
+        v[F_A] = cases[j][0];
+        v[F_B] = cases[j][1];
+        v[42] = cases[j][2];
+        CHECK_EQ(clarus_clm_int(&m, 4, v, &answer, NULL), CLARUS_E_OK);
+        CHECK_EQ(answer, cases[j][3]);
+        CHECK_EQ(clarus_clm_int(&m, 4, v, &answer, &entry), CLARUS_E_OK);
+        CHECK_EQ(answer, cases[j][3]);
+        CHECK_EQ(entry, (uint32_t)cases[j][4]);
+    }
+
+    /* Reject corrupt bounds before reading instructions or indexing
+       the truth table, including operands used only for diagnostics. */
+    for (int j = 0; j < 14; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 4;
+        uint8_t *p = TB_TAB(copy, CLM_T_INT, uint8_t) + o->a * 4;
+        switch (j) {
+        case 0: o->a = UINT32_MAX; break;
+        case 1: o->b = 0; break;
+        case 2: o->b--; break;
+        case 3: o->c = 0; break;
+        case 4: o->c = 17; break;
+        case 5: p[2] = 0; break;
+        case 6: p[2] = 5; break;
+        case 7: p[3] = 255; break;
+        case 8: p[4] = 77; break;
+        case 9: p[5] = CLM_N_LEAF; break;
+        case 10: p[6] = 1; break;
+        case 11: p[17] = 5; break;
+        case 12: p[35] = 3; break;
+        case 13: o->set = CLM_NO_SET; break;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+#endif
 
 /* The hand-made model of format 2 or 3 (build_v2). */
 static void test_v2(uint32_t format)
@@ -676,6 +741,7 @@ static void test_v2(uint32_t format)
 
 #ifdef CLARUS_RULE_VM
     if (format == CLARUS_CLM_FORMAT) {
+        test_guard(base, copy, sz);
         int out = clarus_clm_find(&m, "fixed");
         CHECK_EQ(out, 3);
         CHECK_EQ(clarus_clm_entries(&m, out), 1u);
