@@ -160,6 +160,18 @@ Active languages in `lang_order` (`build.zig`, 15 total): `enus`, `engb`, `dede`
 | Instance | `clarus_engine` (or `ECIHand`) record, `clarus_core`, synthesiser state, tracks, queues, dictionary sets | Allocated on creation / API actions; freed on destroy |
 | Unit | Active `clarus_stretch` and working arrays (`phrases`, `words`, `segs`, etc.) | Single `clarus_arena` per engine reset between stretches; bounded by `CLARUS_E_LIMIT` |
 
+**Temporary storage.** Each engine owns a 256 KiB [scratch stack](../src/base/scratch.h)
+for large local arrays. Entry points install it for the duration of a call
+and restore the previous stack on return. `clarus_core_renew` preserves
+the allocation across language changes and resets. The engine frees it
+on destruction.
+
+**Point history.** During ordinary playback the driver sends points
+directly to the tracks and skips diagnostic entry lookup for pitch heights
+and acoustic targets. Installing any tap or force enables the complete
+L5 log, including rule numbers, holds and refused points. A segment
+observer can read that log even without a point callback.
+
 Strings inside the core are passed as explicit `(pointer, length)` slices; functions below `src/engine/engine.h` never require NUL termination.
 
 **Stack budget.** Everything below `engine.h` fits in a 256 KiB stack: in `libclarus` it runs on the caller's thread (the header asks callers for that much), in the ECI layer on an instance worker thread with a 256 KiB stack (`src/base/thread.h`, scaled up under sanitisers). Functions are enforced to `< 8 KiB` stack frame size via `-Wframe-larger-than=8192` (in `ReleaseFast` and `ReleaseSmall` builds), with `-Wvla` disallowing VLAs and `alloca`, and bounded recursion (`<= 32` depth).

@@ -408,8 +408,12 @@ static int core_renew(clarus_core *e, uint32_t language)
     memcpy(dict, e->dict, sizeof dict);
     memcpy(dict_lang, e->dict_lang, sizeof dict_lang);
     clarus_core_cfg cfg = e->cfg;
+    /* init clears the struct. The scratch stack belongs to the engine
+       for its entire lifetime, including a failed reinitialization. */
+    clarus_scratch *scratch = e->scratch;
     fini(e);
     rc = init(e, &cfg, language);
+    e->scratch = scratch;
     memcpy(e->dict, dict, sizeof dict);
     memcpy(e->dict_lang, dict_lang, sizeof dict_lang);
     return rc;
