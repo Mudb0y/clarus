@@ -447,6 +447,30 @@ The first command explains when the US English flap tree returns the phoneme `d`
 
 The reader checks the trees against their source `check` lines. It lists paths with mutually exclusive tests in `CONFLICTS.txt`. A path with consistent tests can still describe a combination that never occurs in speech. To make a change, edit the original `.clm` file and regenerate the text. The export is independent of the build.
 
+#### Factoring shared rules
+
+The optional `tree_rules.py` experiment writes an editable version of each model and a report of repeated decisions. It reads only the local language data. Run the following commands from the checkout.
+
+```sh
+python3 tools/dev/tree_rules.py --out work/shared-rules
+python3 tools/dev/tree_rules.py --expand work/shared-rules/enus/targets.clm.rules > work/targets.clm
+cmp lang/enus/data/targets.clm work/targets.clm
+```
+
+Each `.clm.rules` file contains its own record pools. A line starting with `!` after any depth bars replaces a small subtree. All ancestor tests still apply. The exporter expands every candidate before accepting it and compares each complete expansion with its original bytes. A missing record or an unmatched pattern leaves the original subtree in place. The build continues to consume ordinary CLM.
+
+| Shorthand | Expansion |
+|---|---|
+| `!short LIMIT R` | Test `interior < LIMIT`. On yes, use a record with the same shape as R and both values set to the floor of their mean. On no, use R. |
+| `!shift TEST R D` | Use R on yes. On no, add D to both formant targets, keeping the shape. |
+| `!offset TEST R` | Use R on yes. On no, add 3903 to each negative stored endpoint, keeping the other values. |
+| `!fold-h TEST R`, `!link TEST R` | Use R on yes. On no, set the h onset or link bit in the single segment. |
+| `!tonal TEST V D` | Return V on yes and V + 128 × D on no. The low seven bits are unchanged. |
+| `!same TEST V` | Return V on both branches, preserving the two leaf numbers. |
+| `!reduce TEST1 TEST2` | Test in the given order. Return 90 if both succeed and 100 at each other leaf. |
+
+`TEST` stands for the original three tokens following `?`. For example, `!short 16 r2595` in US English F2 keeps the 1600 and 1300 targets at 16 ms and above. Below 16 ms the two values become 1450. The threshold belongs to this particular branch. Other contexts can use different thresholds or entirely different targets. The report counts stored occurrences, including branches that may never occur in speech.
+
 ### 5.4 Tables
 
 1D or 2D integer lookup tables (`cols` required for 2D). `by SET FEATURE [FEATURE]` exposes a table as a stage output keyed by feature vector; otherwise only `form` steps can look it up. Cell entry indices follow `r * ncol + c` in ascending numeric key order.
