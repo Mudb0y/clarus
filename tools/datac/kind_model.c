@@ -504,7 +504,7 @@ static void st_set(model *m, int line, char **w, int n)
 
 /* One time form: A, A+N, A-N, A>B@NUM/DEN, A>B@NUM/DEN+N, A>B@NUM/DEN-N: anchor A, moved the
    fraction NUM/DEN of the way to anchor B (truncated toward zero), then N milliseconds on. */
-static bool tform_of(model *m, int line, char *text, clarus_clm_tform *tf)
+bool dc_time_form(clarus_datac *dc, const clarus_datac_file *f, int line, char *text, clarus_clm_tform *tf)
 {
     char *to = strchr(text, '>'), *at = NULL, *slash = NULL, *off;
     long long v, num = 0, den = 1;
@@ -515,7 +515,7 @@ static bool tform_of(model *m, int line, char *text, clarus_clm_tform *tf)
         *to++ = '\0';
         at = strchr(to, '@');
         if (at == NULL) {
-            ERR(m, line, "a time form that goes towards a second anchor says how far: A>B@NUM/DEN");
+            clarus_datac_error(dc, f, line, "a time form that goes towards a second anchor says how far: A>B@NUM/DEN");
             return false;
         }
         *at++ = '\0';
@@ -524,7 +524,7 @@ static bool tform_of(model *m, int line, char *text, clarus_clm_tform *tf)
     if (*off != '\0') {
         if (!clarus_datac_int(*off == '+' ? off + 1 : off, INT32_MIN, INT32_MAX, &v) ||
             off[1] == '+' || off[1] == '-') {
-            ERR(m, line, "'%s' is not an offset in milliseconds", off);
+            clarus_datac_error(dc, f, line, "'%s' is not an offset in milliseconds", off);
             return false;
         }
         tf->offset = (int32_t)v;
@@ -533,7 +533,7 @@ static bool tform_of(model *m, int line, char *text, clarus_clm_tform *tf)
     a = clarus_clm_anchor_find(text);
     b = to != NULL ? clarus_clm_anchor_find(to) : a;
     if (a < 0 || b < 0) {
-        ERR(m, line, "'%s' is not an anchor (src/pack/clm.h, clarus_anchor)", a < 0 ? text : to);
+        clarus_datac_error(dc, f, line, "'%s' is not an anchor (src/pack/clm.h, clarus_anchor)", a < 0 ? text : to);
         return false;
     }
     if (at != NULL) {
@@ -542,7 +542,7 @@ static bool tform_of(model *m, int line, char *text, clarus_clm_tform *tf)
             *slash++ = '\0';
         if (slash == NULL || !clarus_datac_int(slash, 1, CLARUS_CLM_DEN_MAX, &den) ||
             !clarus_datac_int(at, 0, den, &num) || at[0] == '+' || at[0] == '-' || slash[0] == '+') {
-            ERR(m, line, "the way from one anchor to the other is a fraction NUM/DEN with DEN from 1 to "
+            clarus_datac_error(dc, f, line, "the way from one anchor to the other is a fraction NUM/DEN with DEN from 1 to "
                 "%d and NUM from 0 to DEN: '%s%s%s' is not one", CLARUS_CLM_DEN_MAX, at,
                 slash != NULL ? "/" : "", slash != NULL ? slash : "");
             return false;
@@ -580,7 +580,7 @@ static void st_shape(model *m, int line, char **w, int n)
     s->name = w[1];
     s->line = line;
     for (int i = 2; i < n; i++)
-        if (tform_of(m, line, w[i], &s->tf[s->n]))
+        if (dc_time_form(m->dc, m->f, line, w[i], &s->tf[s->n]))
             s->n++;
     nmap_put(m->dc, &m->shape_by_name, s->name, m->nshape++);
 }
@@ -1545,7 +1545,7 @@ static uint32_t write_blocks(uint8_t *end, const outdef *o, unsigned start, unsi
         unsigned shared = i > start + 1 ? shared_tests(row - 1, row) : 0;
         for (unsigned j = shared_tests(row, next); j < row->n; j++)
             stop[j] = size;
-        uint32_t result = s->placement ? 2u * (uint32_t)o->pool->rec[row->result].index :
+        uint32_t result = (s->placement || s->glottal) ? 2u * (uint32_t)o->pool->rec[row->result].index :
                           s->result == DC_HEIGHT ? 2u * clm_zz_encode((int32_t)row->result) :
                           s->band ? 2u * row->result : row->result;
         size += uleb_len(result);
@@ -2163,7 +2163,7 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->select) {
                 dc_select *s = o->select;
                 uint32_t bytes = write_clauses(NULL, o);
-                eo->type = s->band ? CLM_O_BAND : s->placement ? CLM_O_PLACE :
+                eo->type = s->band ? CLM_O_BAND : (s->placement || s->glottal) ? CLM_O_PLACE :
                            s->result == DC_RECORD ? CLM_O_SELECT :
                            s->result == DC_LENGTH ? CLM_O_LENGTH :
                            s->result == DC_COUNT ? CLM_O_COUNT : s->result == DC_HEIGHT ? CLM_O_HEIGHT : CLM_O_FLAG;
@@ -2457,9 +2457,10 @@ static bool bind_span(model *m, dc_select *s, unsigned row, dc_action *a)
     int n = a->width - 1;
     if (s->placement || (s->band && n == 1))
         ends[0] = a->time;
-    size_t bytes = (size_t)n * sizeof *ends;
+    const clarus_clm_tform *points = a->points ? a->points : ends;
+    size_t bytes = (size_t)n * sizeof *points;
     int i = 0;
-    while (i < m->nshape && (m->shape[i].n != n || (n && memcmp(m->shape[i].tf, ends, bytes))))
+    while (i < m->nshape && (m->shape[i].n != n || (n && memcmp(m->shape[i].tf, points, bytes))))
         i++;
     if (i > INT16_MAX) {
         clarus_datac_error(m->dc, s->file, s->lines[row], "too many time shapes");
@@ -2469,7 +2470,7 @@ static bool bind_span(model *m, dc_select *s, unsigned row, dc_action *a)
         MORE(m, m->shape, m->nshape, m->capshape);
         shapedef *shape = &m->shape[m->nshape++];
         *shape = (shapedef){ .name = s->name, .n = n, .line = s->lines[row], .used = true };
-        memcpy(shape->tf, ends, bytes);
+        memcpy(shape->tf, points, bytes);
     }
     a->values[0] = (int16_t)i;
     return true;

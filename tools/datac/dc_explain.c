@@ -519,7 +519,23 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     }
     printf(", record %u\n", result);
     const char *name = clarus_clm_output_name(&a->e, out);
-    if (o->type == CLM_O_PLACE) {
+    if (o->type == CLM_O_PLACE && o->set == CLARUS_FS_LOCAL) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *tf = NULL;
+        if (!rec || width < 1 || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
+            return -1;
+        if (width == 1)
+            printf("  omit %s\n", name);
+        for (int i = 0; i < width - 1; i++) {
+            printf("  %s point %d, %d at %s", name, i + 1, rec[i + 1], clarus_clm_anchor_name(tf[i].a));
+            if (tf[i].num)
+                printf(">%s@%u/%u", clarus_clm_anchor_name(tf[i].b), (unsigned)tf[i].num, (unsigned)tf[i].den);
+            if (tf[i].offset)
+                printf("%+d", (int)tf[i].offset);
+            putchar('\n');
+        }
+    } else if (o->type == CLM_O_PLACE) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
         const clarus_clm_tform *tf = NULL;

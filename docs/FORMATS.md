@@ -725,9 +725,12 @@ clause stream layout. Pitch outputs `d-o`, `d-n` and `d-nl` select the
 current syllable with zero and the preceding syllable with one.
 
 Output type 11 (`CLM_O_COUNT`) returns the [pitch target count](COUNTS.md)
-as an integer from 0 to 8. Output type 12 (`CLM_O_PLACE`) returns a
-[pitch time record](PLACEMENT.md). The first value in that record
-identifies a shape with one time form. The second selects its reference
+as an integer from 0 to 8. Output type 12 (`CLM_O_PLACE`) selects a
+record. In the local feature set, a [glottal source record](GLOTTAL.md)
+gives a shape followed by zero to four levels in point order. The
+shape has one time form per level. In the pitch feature set, the first
+value in a [pitch time record](PLACEMENT.md) identifies a shape
+with one time form. The second selects its reference
 segment, with zero for the nucleus anchor, one for the syllable's first
 segment and two for the preceding segment. Output type 13 (`CLM_O_HEIGHT`)
 returns a [signed pitch height](HEIGHTS.md). Output type 14 (`CLM_O_BAND`)

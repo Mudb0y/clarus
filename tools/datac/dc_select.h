@@ -9,6 +9,7 @@ enum { DC_MAX_POINTS = 12 };
 typedef struct dc_action {
     int16_t values[3 * DC_MAX_POINTS]; /* A form and two operands per point. */
     int width;
+    clarus_clm_tform *points;      /* Glottal timing in point order. */
     uint8_t start, end;
     clarus_clm_tform time;          /* One pitch point or one acoustic point. */
 } dc_action;
@@ -35,7 +36,7 @@ typedef struct dc_select {
     const clarus_datac_file *file;
     const char *name;
     int line;
-    bool shaped, placement;
+    bool shaped, placement, glottal;
     dc_band *band;
     enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT, DC_HEIGHT } result;
     int32_t units;                  /* ticks per ms for durations */
@@ -62,13 +63,19 @@ static inline bool dc_ranked(const dc_select *s)
 
 static inline bool dc_tagged(const dc_select *s)
 {
-    return dc_ranked(s) || s->band;
+    return dc_ranked(s) || s->band || s->glottal;
 }
 
 const char *const *dc_adjustment_labels(const char *feature);
 bool dc_formant_level(dc_action *a, char *token);
 bool dc_band_span(dc_action *a, char *name);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS };
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL };
+typedef struct dc_glottal_level dc_glottal_level;
+bool dc_time_form(clarus_datac *dc, const clarus_datac_file *f, int line, char *text, clarus_clm_tform *tf);
+bool dc_glottal_level_add(clarus_datac *dc, dc_glottal_level **levels, char **w, int n, int count);
+bool dc_glottal_finish(dc_select *s);
+bool dc_glottal_action(dc_select **tracks, int count, unsigned row, int line,
+                       const dc_glottal_level *levels, char **w, int n);
 const char *dc_rank_output(clarus_datac *dc, const char *role, char kind);
 bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j, uint32_t *value);
 typedef struct dc_span dc_span;

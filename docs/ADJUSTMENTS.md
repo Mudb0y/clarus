@@ -142,6 +142,10 @@ for F4 on _y after _i.
 
 ## Adjusting the voice source
 
+To edit the initial OQ and DI points, see the
+[glottal source rules](GLOTTAL.md). The adjustments below apply
+to the resulting sequence, including any coincident points.
+
 The open quotient (OQ) describes the fraction of a cycle for which
 the glottis is open. DI controls the degree of irregularity. The rules
 adjust the targets of these tracks when the voice changes. A glottal

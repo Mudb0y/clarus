@@ -1,0 +1,69 @@
+#: clarus-data 1
+#: kind glottal
+#: lang frca
+#: origin measured
+#: source Glottal levels and timing inferred from the Clarus frca targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group glides H j w
+group liquids R l r
+group uvulars R r
+group vowels A E E~ I U Y a a~ c e eu i o oe oe~ o~ u x y @E
+
+glottal OQ DI
+level modal 56 0
+level light 56 10
+level slight 56 5
+level strong 56 70
+
+when sound=unlisted,R,?,edge -> modal A
+within sound=uvulars
+  within before=pause,E,E~,I,Z,a,b,c,d,e,g,i,j,m,n,ng,nj,v
+    when after=unlisted,pause,N,edge -> slight A R
+    within before=c
+      when after=r two-back=S,Z,b,k,l,m,nj,p,r,s,t,v,z,?,edge -> modal A R
+      when after!=S,Z,b,d,f,g,k,l,m,n,ng,nj,p,s,t,v,z,? -> slight A R
+      when after=liquids two-back!=Z,b,d,f,g,l,m,n,ng,p,r,s,t,z,?,edge -> slight A R
+    end
+    within before!=c
+      when before=pause after=unlisted,pause,S,f,k,p,s,t,?,edge -> strong A R
+      when after=? before=glides -> slight A R
+      when after=r before=glides two-back!=A,E,E~,H,I,U,Y,a,c,eu,oe,oe~,u,y -> slight A R
+      when after=l before=glides two-back!=vowels -> slight A R
+    end
+  end
+  within before!=pause,E,E~,I,Z,a,b,c,d,e,g,i,j,m,n,ng,nj,v
+    when after=? before!=A,S,U,Y,a~,eu,f,k,l,o,oe,oe~,o~,p,r,s,t,u,x,y,z,? -> slight A R
+    within after!=S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z,?
+      when after=l,r two-back=S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z before=A,U,Y,a~,eu,l,o,oe,oe~,o~,r,u,x,y -> modal A R
+      when syllable!=mid after=liquids two-back!=S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z two-ahead=? before=l,r -> modal A R
+      within next-class=vowel,glide,liquid syllable!=mid
+        when after!=liquids two-ahead=? join=none -> modal A R
+        otherwise -> slight A R
+      end
+      when after=l,r before=vowels two-back!=glides -> modal A R
+      within next-class=vowel,glide,liquid
+        when before!=l,r -> slight A R
+        when two-ahead=i after=glides -> slight A R
+        when two-ahead!=pause,E,S,Z,b,d,eu,f,g,i,k,l,m,n,ng,nj,p,r,s,t,v,z after!=l,r -> slight A R
+      end
+      when next-class!=vowel,glide,liquid after=edge -> slight A R
+      when after=liquids two-back!=vowels -> modal A R
+      when after!=H,R,j,l,w,edge before=unlisted,pause,S,f,k,p,s,t,?,edge -> light A R
+    end
+  end
+end
+within sound!=uvulars
+  when sound=b before=unlisted,d,g,k,t,N,@E,edge -> modal A B
+  within sound!=b
+    within sound=k
+      when next-class=vowel,glide,liquid,nasal before=r two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,@E,edge -> modal A B
+      when next-class!=vowel,glide,liquid,nasal two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N before!=pause,? -> modal A B
+    end
+    within sound!=k
+      when sound=p before=unlisted,b,m,p,N,@E,edge -> modal A B
+      when before=n sound=t next-join=word -> modal A B
+    end
+  end
+end
+otherwise -> modal A R

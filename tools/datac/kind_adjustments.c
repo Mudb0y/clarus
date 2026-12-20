@@ -462,7 +462,7 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         /* An inclusive count interval uses a pair of existing thresholds.
            This keeps the cut points available for diagnostic reuse. */
         if (upper && *yes && arg[0] >= '0' && arg[0] <= '9' &&
-            (section == DC_BANDS || !strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
+            (section == DC_BANDS || section == DC_GLOTTAL || !strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
             t->name = thresholds[i].feature;
             t->op = CLM_N_LT;
             return interval(t, arg, yes, upper, 0, INT16_MAX);
@@ -1227,12 +1227,9 @@ static bool formant_glide(dc_select *s, unsigned r, char *token)
     return add_test(s, &s->rules[r], short_part, true);
 }
 
-static dc_select *begin_band(clarus_datac *dc, const clarus_datac_file *f, int line,
+static dc_select *begin_track(clarus_datac *dc, const clarus_datac_file *f, int line,
                              const char *name, dc_select **list)
 {
-    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", "F4", NULL };
-    if (dc_name_find(tracks, name) < 0)
-        return NULL;
     for (dc_select *p = *list; p; p = p->next)
         if (!strcmp(p->name, name))
             return NULL;
@@ -1303,6 +1300,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     dc_select *tracks[MAX_BANDS];
     dc_select *band_levels = NULL, *band_spans = NULL;
     bool band_span = false;
+    dc_glottal_level *levels = NULL;
     int count = 0;
     for (int i = first; i < f->nline; i++) {
         int line = f->line[i].no;
@@ -1327,13 +1325,34 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 goto bad;
             continue;
         }
+        if (!count && section == DC_GLOTTAL) {
+            if (strcmp(w[0], "glottal") || n < 2 || n > 3)
+                goto bad;
+            levels = NULL;
+            count = n - 1;
+            for (int j = 0; j < count; j++) {
+                const char *name = w[j + 1];
+                if (strcmp(name, "OQ") && strcmp(name, "DI"))
+                    goto bad;
+                dc_select *s = begin_track(dc, f, line, name, &dc->adjustments);
+                if (!s)
+                    goto bad;
+                s->shaped = s->glottal = true;
+                tracks[j] = s;
+            }
+            started = true;
+            continue;
+        }
         if (!count && section == DC_BANDS) {
             band_span = !strcmp(w[0], "span");
             if ((!band_span && strcmp(w[0], "level")) || n < 2 || n > MAX_BANDS + 1)
                 goto bad;
             count = n - 1;
             for (int j = 0; j < count; j++) {
-                tracks[j] = begin_band(dc, f, line, w[j + 1], band_span ? &band_spans : &band_levels);
+                static const char *const names[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", "F4", NULL };
+                if (dc_name_find(names, w[j + 1]) < 0)
+                    goto bad;
+                tracks[j] = begin_track(dc, f, line, w[j + 1], band_span ? &band_spans : &band_levels);
                 if (!tracks[j])
                     goto bad;
             }
@@ -1395,6 +1414,11 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         if (!count)
             goto bad;
         unsigned r = tracks[0]->header.rules;
+        if (section == DC_GLOTTAL && !strcmp(w[0], "level")) {
+            if (r || current || !dc_glottal_level_add(dc, &levels, w, n, count))
+                goto bad;
+            continue;
+        }
         if (tracks[0]->result == DC_LENGTH && !strcmp(w[0], "length")) {
             if (n != 3 || current || r || find_length(lengths, w[1]) || !strcmp(w[1], "punctuation") ||
                 !strcmp(w[1], "none") ||
@@ -1481,7 +1505,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             dc_predicate t = { 0 };
             bool yes;
             int upper = INT32_MIN;
-            bool intervals = section == DC_PAUSES || section == DC_BANDS || contour;
+            bool intervals = section == DC_PAUSES || section == DC_BANDS || section == DC_GLOTTAL || contour;
             if (!condition(dc, groups, w[k], &t, &yes, intervals ? &upper : NULL, section))
                 goto bad;
             if (section == DC_PAUSES && strcmp(tracks[0]->name, "pause.lead"))
@@ -1505,8 +1529,12 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             current = child;
             continue;
         }
-        if (tracks[0]->shaped && !hold(tracks, count, r, w + arrow + 1, n - arrow - 1))
+        if (section == DC_GLOTTAL) {
+            if (!dc_glottal_action(tracks, count, r, line, levels, w + arrow + 1, n - arrow - 1))
+                goto bad;
+        } else if (tracks[0]->shaped && !hold(tracks, count, r, w + arrow + 1, n - arrow - 1)) {
             goto bad;
+        }
         for (int j = 0; j < count; j++) {
             dc_select *s = tracks[j];
             if (section == DC_BANDS) {
@@ -1564,7 +1592,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             } else if (section == DC_HEIGHTS) {
                 if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, &row[j]->result))
                     goto bad;
-            } else if (scalar) {
+            } else if (scalar && !s->glottal) {
                 length_name *l = find_length(lengths, w[arrow + 1]);
                 if (l)
                     row[j]->result = l->value;
@@ -1584,12 +1612,18 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         if (last) {
             if (current)
                 current->closed = true;
-            else
+            else {
+                if (section == DC_GLOTTAL)
+                    for (int j = 0; j < count; j++)
+                        if (!dc_glottal_finish(tracks[j]))
+                            goto bad;
                 count = 0;
+            }
         }
         continue;
     bad:
-        clarus_datac_error(dc, f, line, "%s", section == DC_BANDS ? "invalid acoustic band, condition, span or frequency" :
+        clarus_datac_error(dc, f, line, "%s", section == DC_GLOTTAL ? "invalid glottal track, level, condition or time" :
+                           section == DC_BANDS ? "invalid acoustic band, condition, span or frequency" :
                            section == DC_HEIGHTS ? "invalid pitch height, condition or units" :
                            section == DC_PLACEMENT ? "invalid pitch placement, condition or time" :
                            section == DC_COUNTS ? "invalid pitch count rule, condition or target count" :
@@ -1601,7 +1635,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         return -1;
     }
     if (count || (scalar ? !started : !dc->adjustments))
-        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", section == DC_BANDS ? "a level and span" :
+        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", section == DC_GLOTTAL ? "a glottal program" :
+                           section == DC_BANDS ? "a level and span" :
                            section == DC_HEIGHTS ? "a pitch height" :
                            section == DC_PLACEMENT ? "a pitch placement" :
                            section == DC_COUNTS ? "a pitch count rule" :
@@ -1616,7 +1651,7 @@ int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int
     int rc = parse_programs(dc, f, first, unit, section);
     if (rc < 0 && (section == DC_OWNERSHIP || section == DC_COUNTS || section == DC_PLACEMENT || section == DC_HEIGHTS))
         dc->pitch_programs = NULL;
-    else if (rc < 0 && section == DC_BANDS)
+    else if (rc < 0 && (section == DC_BANDS || section == DC_GLOTTAL))
         dc->adjustments = NULL;
     else if (rc < 0)
         dc->timing_programs = NULL;

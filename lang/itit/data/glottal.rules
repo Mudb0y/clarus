@@ -1,0 +1,35 @@
+#: clarus-data 1
+#: kind glottal
+#: lang itit
+#: origin measured
+#: source Glottal levels and timing inferred from the Clarus itit targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group stops b d g k p t
+group vowels E a c e i o u
+group voiced-before-d G N R Z b d g m n r v z
+
+glottal OQ DI
+level modal 56 0
+
+# Extend adjacent stops and nasals at the same place of articulation.
+# After a voiced sound d usually releases early except before a coronal.
+within sound=d
+  when after=voiced-before-d before!=R,d,l,n,r,s,t,z -> modal A R
+  when before=b,g,k,p,t -> modal A B
+  within join=syllable stress=none
+    when before=e after=unlisted,E,a,c,e,i,o,u -> modal A B
+    when before=i after=vowels -> modal A B
+  end
+end
+when sound=t before=d -> modal A B
+when sound=d,t before=n -> modal A B
+when sound=g before=g,k -> modal A B
+when sound=k before=g -> modal A B
+when sound=p before=b,m -> modal A B
+
+within sound=stops before=E stress=none
+  when after=i join=syllable -> modal A B
+  when after=E sound=b,d,g -> modal A B
+end
+otherwise -> modal A R

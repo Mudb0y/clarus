@@ -36,6 +36,7 @@ static const struct kind_rule {
     { "segments",  O(AUTHORED) | O(MEASURED),                             false },
     { "pitch",     O(MEASURED),                                           true  },
     { "counts",    O(MEASURED),                                           true  },
+    { "glottal", O(MEASURED),                                             true  },
     { "bands", O(MEASURED),                                               true  },
     { "heights", O(MEASURED),                                             true  },
     { "placement", O(MEASURED),                                           true  },

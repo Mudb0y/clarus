@@ -12,7 +12,8 @@ All 15 languages also have [duration settings](#duration-settings),
 [consonant releases](#consonant-releases),
 [pitch settings](#pitch-settings), [pitch target counts](COUNTS.md),
 [pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md),
-[bandwidths, nasal frequencies, F4 and F5](BANDS.md) and
+[bandwidths, nasal frequencies, F4 and F5](BANDS.md),
+[glottal source levels and timing](GLOTTAL.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
@@ -40,9 +41,11 @@ Set the five formant bandwidths, nasal pole and nasal zero in
 [`data/bands.rules`](BANDS.md). The fourth and fifth formant
 frequencies have separate `data/formant-4.rules` and
 `data/formant-5.rules` files. See [setting a glide threshold](BANDS.md#short-glides-and-missing-targets).
+Set the open quotient and irregularity points in
+[`data/glottal.rules`](GLOTTAL.md).
 `data/targets.rules` supplies held levels, [voice adjustments to bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),
-[open quotient and irregularity](ADJUSTMENTS.md#adjusting-the-voice-source)
+[adjustments to the glottal source](ADJUSTMENTS.md#adjusting-the-voice-source)
 and other voice adjustments. The editable build still reads the paired
 `.clm` files for comparison, diagnostics, model declarations, basic
 sound durations and acoustic tracks.
