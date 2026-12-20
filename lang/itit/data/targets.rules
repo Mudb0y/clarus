@@ -351,3 +351,91 @@ when sound=g,k,t before!=fricatives -> keep*2
 when before!=fricatives -> keep*8
 when sound=R,l,n,r,s,t,z -> keep*4
 otherwise -> keep*6
+
+# Spectral tilt
+
+group u-pair o u
+group voiced-fricatives Z v z
+group liquid-tilt L l o w y
+group plain-tilt except E a e g i
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# Check d before e and i for a syllable join. The nasal N can
+# use a fixed tilt when the voice would otherwise have none.
+adjust TL
+when sound=u-pair voice!=female tail=under-3ms -> idle*2
+when sound=voiced-fricatives voice!=female tail=under-3ms -> idle*2
+when sound=d before!=pause,e,g,i,n tail=at-least-3ms -> keep*4
+when sound=d before=e,i join!=syllable tail=at-least-3ms -> keep*4
+when sound=d before!=pause after=E -> keep*2
+within tail=under-3ms
+    when sound=r before=y -> idle+2dB*2
+    when sound=L,R,l,o,r,u,w,y before!=i stress=none -> idle*2
+    when sound=u-pair before!=i -> idle-1dB*2
+end
+when before=g,n tail=at-least-3ms -> keep*2
+when before!=pause,i,y after=p tail=at-least-3ms -> keep*4
+when sound=c stress=none tail=under-3ms -> idle*2
+when sound=c voice=female tail=under-3ms -> idle-1dB*2
+within before!=pause
+    when sound=d stress!=none tail=at-least-3ms -> keep*4
+    when sound=d after=a,c,e,i,o,u -> keep*2
+    within tail=at-least-3ms
+        when sound=d -> keep*4
+        when next-duration=at-least-20ms -> keep*4
+        when after=p -> keep*2
+        otherwise -> keep*4
+    end
+end
+when sound=r before=i -> idle+2dB*2
+when sound=L,R,r,y before=L,N,y -> idle+2dB*2
+when sound=m before!=pause voice=female -> idle-5dB*2
+when sound=m voice=female tail=under-3ms -> idle-5dB*2,idle*2,keep*2
+when sound=R before=i next-join!=syllable -> idle+2dB*2
+within sound=G,n
+    when before!=pause voice!=female -> keep*2
+    when before=m after=u -> idle-5dB*2
+    when before!=pause,G,N,R,Z,b,f,p,v,edge,unlisted -> idle*2
+    when before=v after=a,c -> idle*2
+    when before=v -> idle-5dB*2
+    when before!=pause stress=none -> idle-5dB*2
+    when before!=pause -> idle*2
+    when voice=female tail=under-3ms -> idle*4,keep*2
+end
+when sound=u before=i next-join!=syllable stress!=none -> idle-1dB*2
+when sound!=pause,S,f,k,p,s,t,edge,unlisted tail=at-least-3ms -> keep*4,idle*2,keep*2
+when tail=at-least-3ms -> keep*4
+when sound=L,R,l,r,w,y before!=i -> idle*2
+within sound=voiced-fricatives next-join!=syllable rate=8k
+    apply formant-tilt
+end
+when sound=L,R,l,w,y voice!=female -> idle*2
+when sound=liquid-tilt after=p stress!=none -> idle-1dB*2
+when sound=pause,S,b,d,f,k,p,s,t -> keep*2
+when sound!=nasals voice!=female -> idle*2
+when sound!=plain-tilt stress=none -> idle+2dB*2
+when sound!=plain-tilt -> idle+1dB*2
+when sound!=nasals next-join!=syllable -> idle*2
+within voice!=female
+    when before!=pause after=L,N,y -> idle*2
+    when before!=pause -> keep*2
+    otherwise -> keep*2,idle*2,keep*2
+end
+within sound!=N
+    when before=i after=G,g,k -> idle*2
+    when before=i -> idle-1dB*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when after=nasals stress=none -> idle*2
+when voice=regular-female -> idle+5dB@zero(15dB)*2
+otherwise -> idle+5dB*2

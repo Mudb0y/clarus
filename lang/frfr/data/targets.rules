@@ -298,3 +298,144 @@ when before!=pause -> keep*2
 when after!=E~,a,a~,e,eu,i,j,l,o,oe,oe~,o~,u,x,y -> keep*6
 when sound=N -> shared
 otherwise -> keep*5
+
+# Spectral tilt
+
+group nasal-pair ng nj
+group idle-tail except pause S f k p s t ?
+group idle-tail-or-pause except S f k p s t ?
+group tilt-left Z b d f g k m nj p s t v z
+group ordinary-tilt except pause H R g ng nj oe~ r x N ?
+group liquids R l r
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# A tail of at least 3 ms can add an idle pair between two
+# unchanged pairs. The nasal and liquid exceptions come first.
+adjust TL
+within tail=under-3ms
+    when sound=N -> shared
+    when before=s two-back=S voice!=female -> keep*2
+    when sound=nasal-pair after=liquids voice=regular-female -> idle+5dB@zero(15dB)*2
+    when sound=nasal-pair after=liquids voice=female -> idle+5dB*2
+end
+within tail=at-least-3ms
+    when sound=g before=pause -> keep*4,idle*2,keep*2
+    when sound=g before=p,r -> keep*2
+    when sound=g -> keep*4
+    when before=g two-ahead!=edge -> keep*2
+    when two-ahead!=edge next-class=vowel,glide,liquid -> keep*4
+    when two-ahead=k,p -> keep*2
+    within two-ahead!=edge
+        when three-ahead=y -> keep*2
+        when before=n after!=E,a -> keep*4
+        when before=m,ng,nj,N after=c -> keep*2
+        when before!=n,p next-join!=none -> keep*4
+        when sound!=k,ng before!=n,p -> keep*4
+        when before!=p after=c -> keep*4
+        when before=fricatives -> keep*2
+        when sound=k,ng before!=p -> keep*4
+        when sound=coronals before=n -> keep*2
+        when before=n -> keep*4
+        when sound=coronals -> keep*4
+        otherwise -> keep*2
+    end
+    when sound=d,l,n,z -> keep*4,idle*2,keep*2
+end
+when sound=d,m,n,nj before=pause voice!=female -> keep*2,idle*2,keep*2
+when sound=d stress!=none class=vowel,stop -> keep*2
+when sound=n before=pause class!=vowel,stop rate=8k -> idle*4,keep*2
+when sound=H,d,j,l,n,o~,u,w voice=female class!=vowel,stop rate=8k tail=under-3ms -> idle*2
+when sound=idle-tail tail=at-least-3ms -> keep*2,idle*2,keep*2
+when tail=at-least-3ms -> keep*4
+when sound=d,m,n,nj voice!=female -> keep*2
+when sound=m stress=none -> idle-5dB*2
+when sound=m before=ordinary-tilt -> idle-5dB*2
+when sound=m -> idle-5dB*2,idle*2,keep*2
+within sound=S,f,k,p,?,edge,unlisted before=d
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when sound=r before=pause voice=female rate=8k -> idle*2
+within sound=pause,S,f,k,p,?,edge,unlisted before=b
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when sound!=idle-tail -> keep*2
+within voice!=female next-transition=at-least-2ms
+    when phoneme=J -> keep*2
+    when two-back=S -> idle*2
+    when sound!=fricatives interior=under-60ms -> idle*2
+end
+within stress=none
+    when sound=a~,c,o voice=female -> idle*2
+    when sound=nasal-pair voice=regular-female -> idle+5dB@zero(15dB)*2
+    when sound=nasal-pair voice=female -> idle+5dB*2
+end
+within voice!=female
+    when sound=fricatives before=s previous-class=vowel,glide,liquid,nasal,fricative,stop -> keep*2
+    within next-transition=at-least-2ms
+        when previous-class=vowel,glide,liquid,nasal,fricative,stop -> idle*2
+        when sound=rhotics -> keep*2
+        otherwise -> idle*2
+    end
+    when before=idle-tail -> idle*2
+    otherwise -> keep*2
+end
+when sound=R,a~,b,c,g,o,x stress!=none -> idle-1dB*2
+when sound=R,b,g,x voice=regular-female -> nonzero-idle+1dB*2
+when sound=R,b,g,x -> idle+1dB*2
+when sound=H,j,l,n,o~,u,w stress!=none rate=8k -> idle-1dB*2
+when sound=H,d,j,l,n,o~,u,w rate=8k -> idle*2
+when sound=E,E~,a,e,eu,i,oe,oe~,y stress=none -> idle+2dB*2
+when sound=E,E~,a,e,eu,i,oe,oe~,y -> idle+1dB*2
+within rate!=8k
+    when stress=none class=vowel,stop -> idle*2
+    when sound!=nasal-pair class=vowel,stop -> idle-1dB*2
+    when sound=fricatives before=pause -> idle*2
+    when sound=v,z before!=idle-tail-or-pause -> keep*2
+    when sound!=Z,ng,nj before!=idle-tail-or-pause -> idle*2
+    when sound!=ng,nj,r before=idle-tail phoneme!=J -> idle*2
+    when sound!=nasal-pair before=pause class!=glide,liquid -> idle*4,keep*2
+end
+within sound=nasal-pair
+    when before!=ordinary-tilt voice=regular-female -> idle+5dB@zero(15dB)*2,idle*2,keep*2
+    when voice=regular-female -> idle+5dB@zero(15dB)*2
+    when before!=ordinary-tilt -> idle+5dB*2,idle*2,keep*2
+    otherwise -> idle+5dB*2
+end
+within rate!=8k
+    when before=idle-tail phoneme=J -> keep*2
+    when before=idle-tail-or-pause previous-class=vowel,glide,liquid,nasal,fricative,stop -> idle*2
+    when class!=glide,liquid -> keep*2
+    when before=idle-tail -> keep*2
+    otherwise -> idle*2
+end
+within sound=r
+    when after=tilt-left -> idle*2
+    within before!=idle-tail-or-pause
+        apply formant-tilt
+    end
+    when after=n -> idle*2
+    when after=pause,S,?,edge,unlisted -> keep*2
+end
+within before=idle-tail-or-pause after!=tilt-left
+    apply formant-tilt
+end
+when phoneme=J -> keep*2
+within after=tilt-left
+    apply formant-tilt
+end
+otherwise -> keep*2

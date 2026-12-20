@@ -374,6 +374,67 @@ Try `snd=e snd_next2=S syl_from_end=1 of=0` and change `of` to
 entry 2899. The second keeps both points at entry 2865. This
 distinction survives even when the sound itself is identical.
 
+## Adjusting spectral tilt
+
+TL describes the drop in dB at 3 kHz. A larger value means a steeper
+drop. The voice supplies a live tilt term `T` and an idle level `I`.
+The small female voice adds 18 to `T` to obtain `I`. For the other
+voices they are equal. A sound can also have its own measured level.
+
+All 15 languages use a pair of formulas. Each file defines the
+`formant-tilt` pattern so that its two branches can be edited locally.
+The surrounding rules decide when to apply it.
+
+    pattern formant-tilt TL
+        when formants=under-4 -> idle+tilt(10)+4dB*2
+        otherwise -> tilt(50)*2
+    end
+
+With fewer than four active formants, both points use
+`I + trunc(T / 4) + 4`. With four or more, each point adds
+`trunc(5 * T / 4)` to its own measured level. The result is
+clamped at zero. An edit to one branch leaves the other intact.
+Some sounds use only one of these formulas under a different
+condition. Those rules spell out the action directly.
+
+Try a voiced sibilant in [Japanese](../lang/jajp/data/targets.rules).
+
+    zig-out/host/clarus-datac --explain targets/TL.voice \
+      lang/jajp/data/phones.tsv lang/jajp/data/mouth.tsv \
+      lang/jajp/data/targets.clm lang/jajp/data/targets.rules \
+      snd=Z v_class=1 v_rate8k=1 v_nf=3
+
+| Sampling rate flag | Formants | Entry | Result at both points |
+|---|---|---|---|
+| 0 | 3 | 17 | Idle level |
+| 1 | 3 | 18 | Idle level plus a quarter of live tilt and 4 dB |
+| 1 | 4 | 19 | Measured level plus five quarters of live tilt |
+
+Change `idle+tilt(10)+4dB*2` to `idle+tilt(12)+3dB*2` in the
+pattern to give entry 18 a stronger response to live tilt with
+one decibel less fixed boost. Entries 17 and 19 keep their values.
+
+### Zero, floor and threshold
+
+An idle level of zero has special meaning for some sounds. These
+examples show the result for three possible idle levels in dB.
+
+| Rule | Idle 0 | Idle 3 | Idle 12 |
+|---|---:|---:|---:|
+| `idle+5dB@zero(15dB)` | 15 | 8 | 17 |
+| `idle-1dB@floor(5dB)` | 5 | 5 | 11 |
+| `nonzero-idle+1dB` | 0 | 4 | 13 |
+| `idle-from(10dB)-5dB` | 0 | 0 | 7 |
+
+The first row occurs on Brazilian Portuguese `snd=N v_class=1`
+at entry 74. At zero, the replacement stands alone. The second row
+occurs on Finnish `snd=o snd_prev=n stress=1 v_class=1` at entry
+143. The floor supplies the level at zero and bounds the adjusted
+level from below elsewhere. A point may use a zero replacement, a
+floor or a live tilt term. Choose one since they share an operand.
+The last two rows use fixed thresholds. Their optional signed offset
+applies only when the threshold is met.
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -579,13 +640,17 @@ takes precedence over either alias in a query.
 | Answer | Effect on one point |
 |---|---|
 | `keep` | Keep the default voice's target before shared track transformations |
-| `idle` | Start from the chosen voice's idle value for OQ, DI, B1 through B5, F4 or F5 |
+| `idle` | Start from the chosen voice's idle value for OQ, DI, TL, B1 through B5, F4 or F5 |
 | `idle-capped` | Use the capped idle frequency on F4 or F5 |
 | `keep,idle` | Give F4 or F5 two separate point actions, separated by a comma |
-| `shared` | Emit an empty adjustment for F4, F5, AV, AF or a frication band and use the shared result |
-| `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a voicing or frication level, clamping the result at zero |
-| `set(50dB)` | Set a voicing or frication level to a value from 0 to 32767 dB |
-| `tilt(-4)` | Adjust a voicing or frication level by a tilt coefficient from −60 to 60, excluding zero |
+| `shared` | Emit an empty adjustment for F4, F5, AV, TL, AF or a frication band and use the shared result |
+| `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a voicing, tilt or frication level, clamping the result at zero |
+| `set(50dB)` | Set a voicing, tilt or frication level to a value from 0 to 32767 dB |
+| `tilt(-4)` | Adjust a voicing, tilt or frication level by a tilt coefficient from −60 to 60, excluding zero |
+| `idle+tilt(10)+4dB` | On TL, start from idle and add a live tilt term and optional signed offset |
+| `full-idle-1dB` | Use idle TL without 8 kHz scaling, then subtract 1 dB |
+| `idle+5dB@zero(15dB)`, `idle@floor(5dB)` | Supply an idle-zero replacement or floor on TL from 0 to 32767 dB |
+| `nonzero-idle`, `idle-from(10dB)` | On TL, return zero below 1 or 10 dB respectively. Otherwise use idle with an optional signed offset |
 | `tilt(-2)-4dB` | Apply a nonzero signed 16-bit offset in addition to the live tilt term |
 | `tilt(-20@18)` | Add a separately calculated fixed tilt adjustment. Calibration must be 1 through 32767 and the resulting offset must fit a signed 16-bit value |
 | `full-tilt(-8)` | Use tilt without sample rate scaling. Accepts the same optional calibration |
@@ -597,7 +662,7 @@ takes precedence over either alias in a query.
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
 
 Append `*2` for two identical adjustments. OQ and DI allow up to four
-points. A2F through A5F allow up to five, AF allows six and AV
+points. A2F through A5F allow up to five, AF allows six, TL allows eight and AV
 allows twelve. Counts include all repetitions
 in a comma-separated sequence. The rules here describe the measured
 choices of adjustment. The arithmetic for a particular voice lives in
@@ -626,11 +691,11 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 258 outputs across 15 languages. These include
+The current files replace 273 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
 all 75 bandwidth voice outputs, all 30 upper formant voice outputs,
-all 23 frication band adjustments, all 14 AF voice adjustments and
-all 13 AV voice adjustments.
+all 23 frication band adjustments, all 14 AF voice adjustments,
+all 13 AV voice adjustments and all 15 TL voice adjustments.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
 rule covers both and inspection preserves the separate entry numbers.
@@ -698,6 +763,13 @@ The `release-tilt` pattern shares one correction across three contexts.
 The phrase codes come from the local [code table](../lang/ptbr/data/codes.tsv).
 Many of the sound groups still describe empirical exceptions. Their
 names identify where the rules use them and imply no phonetic class.
+
+For TL we compared the measured records on either side of the
+four-formant boundary. We combined a pair only when both branches
+were reachable and the two formulas covered the whole context.
+The pattern has 54 uses across the 15 languages. The special cases
+on German z and Spanish G illustrate why the pattern alone cannot
+describe all the adjustments.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

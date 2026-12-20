@@ -311,3 +311,73 @@ end
 when sound=k,kh,p,ph,th -> keep*4
 when before=ordinary-right-of-p -> keep*4
 otherwise -> keep*2
+
+# Spectral tilt
+
+group ordinary-tilt except pause S SS s ss
+group labials b m p ph pp
+group coronal-stops d t th tt
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# For y after kk the male voice adds a tilt term. Female voices
+# use the idle level on y even in this context.
+adjust TL
+when sound=y voice=female -> idle*2
+when sound=y after=kk -> tilt(38)*2
+when sound=_E,_U,_W,_a,r,w,y -> idle*2
+when sound=Z voice!=female -> idle*2
+when sound=m voice=small-or-whisper -> idle-5dB*2
+when sound=coronal-stops before=kk -> keep*4
+when sound=n,ng before!=pause voice=female -> idle*2
+when sound=Z rate!=8k -> idle*2
+when sound=l voice=female -> idle*2
+when sound=l after=_E,_U,_a,_e,_i -> keep*2
+when sound=m voice!=regular-female -> keep*2
+when sound=_o,_u voice=female -> idle-1dB*2
+when sound=velar-stops before=l,r,th,tt -> keep*4
+within sound=n,ng
+    within voice=female
+        when after!=_a -> idle*2
+        when two-back=m -> idle*4,keep*2
+        otherwise -> idle*2
+    end
+    when before!=pause -> keep*2
+    when after!=_a -> keep*2
+    when two-back=m -> keep*2,idle*2,keep*2
+    otherwise -> keep*2
+end
+when sound=coronal-stops before=k -> keep*4
+within sound=vowels voice=female
+    when next-join=phrase -> idle+1dB*2
+    when before=nasals -> idle+2dB*2
+    otherwise -> idle+1dB*2
+end
+within sound=Z after=open-lookahead
+    apply formant-tilt
+end
+when sound=Z -> idle*2
+when sound!=ordinary-tilt after!=d -> keep*2
+when sound!=stops voice!=female -> idle*2
+within sound!=ordinary-tilt rate=8k
+    apply formant-tilt
+end
+when sound!=ordinary-tilt -> idle*2
+when sound!=m before=k -> keep*2
+when sound!=labials stress!=none -> keep*4
+when sound!=labials before=p -> keep*4
+when sound!=m before=b,m,p,ph -> keep*2
+when sound=labial-stops -> keep*4
+within sound!=m
+    when before=g,kh,kk,ng,edge,unlisted -> keep*2
+    when before=l,r,th,tt -> keep*2
+    otherwise -> keep*4
+end
+when after=open-lookahead -> idle-5dB*2
+otherwise -> idle-5dB@zero(15dB)*2

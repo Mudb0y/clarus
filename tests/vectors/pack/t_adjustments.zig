@@ -321,7 +321,50 @@ pub fn main(init: std.process.Init) !void {
         std.mem.find(u8, pt_trace.stdout, "AV point 1, add -2 times tilt divided by 40 and +3 dB") == null)
         t.report("Portuguese voicing trace {s} {s}", .{ pt_trace.stdout, pt_trace.stderr });
 
+    // Change only the low-formant branch. The other branch uses the
+    // measured level. At full rate neither branch applies to Japanese Z.
+    const ja_source = try t.read(ja ++ "targets.rules");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, ja_source, "idle+tilt(10)+4dB*2", "idle+tilt(12)+3dB*2"));
+    const tl_edit = try t.run(&.{ datac, "-o", pack, ja ++ "phones.tsv", ja ++ "mouth.tsv", ja ++ "targets.clm", file }, .{});
+    if (tl_edit.status != 0) t.report("editing spectral tilt {s}", .{tl_edit.stderr});
+    const sibilant = "TL.voice snd=Z v_class=1 ";
+    const tl_levels = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = sibilant ++ "v_rate8k=0 v_nf=3\n" ++ sibilant ++ "v_rate8k=1 v_nf=3\n" ++ sibilant ++ "v_rate8k=1 v_nf=4\n",
+    });
+    const tl_points = "= 18 0 0 18 0 0 @17\n= 18 3 12 18 3 12 @18\n= 2 0 50 2 0 50 @19\n";
+    if (tl_levels.status != 0 or !std.mem.eql(u8, tl_levels.stdout, tl_points))
+        t.report("edited spectral tilt {s} {s}", .{ tl_levels.stdout, tl_levels.stderr });
+    const tl_trace = try t.run(&.{ datac, "--explain", "targets/TL.voice", "--pack", pack, "--symbols", "snd=Z", "v_class=1", "v_rate8k=1", "v_nf=3" }, .{});
+    if (tl_trace.status != 0 or std.mem.find(u8, tl_trace.stdout, "TL point 2, use idle level +3 dB plus 12 times tilt divided by 40") == null)
+        t.report("tilt expression {s} {s}", .{ tl_trace.stdout, tl_trace.stderr });
+
+    // A replacement at zero is distinct from a floor at all levels.
+    const zero = try t.run(&.{ datac, "--explain", "targets/TL.voice", pt ++ "phones.tsv", pt ++ "mouth.tsv", pt ++ "targets.clm", pt ++ "targets.rules", "snd=N", "v_class=1" }, .{});
+    if (zero.status != 0 or std.mem.find(u8, zero.stdout, "use 15 dB at idle zero, otherwise use idle level +5 dB\n") == null)
+        t.report("idle zero {s} {s}", .{ zero.stdout, zero.stderr });
+    const floor = try t.run(&.{ datac, "--explain", "targets/TL.voice", fi ++ "phones.tsv", fi ++ "mouth.tsv", fi ++ "targets.clm", fi ++ "targets.rules", "snd=o", "snd_prev=n", "stress=1", "v_class=1" }, .{});
+    if (floor.status != 0 or std.mem.find(u8, floor.stdout, "use 5 dB at idle zero, otherwise use idle level -1 dB, floor at 5 dB") == null)
+        t.report("idle floor {s} {s}", .{ floor.stdout, floor.stderr });
+    const tw = "lang/zhtw/data/";
+    const threshold = try t.run(&.{ datac, "--eval", "targets", tw ++ "phones.tsv", tw ++ "mouth.tsv", tw ++ "targets.clm", tw ++ "targets.rules" }, .{
+        .stdin = "TL.voice snd=_m v_class=1 v_rate8k=1 v_nf=3\nTL.voice snd=_m v_class=1 v_rate8k=1 v_nf=4\n",
+    });
+    if (threshold.status != 0 or !std.mem.eql(u8, threshold.stdout, "= 18 -5 0 18 -5 0 @142\n= 274 -5 0 274 -5 0 @143\n"))
+        t.report("idle threshold {s} {s}", .{ threshold.stdout, threshold.stderr });
+
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle*9" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle+tilt(61)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle+tilt(10)@floor(5dB)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle@zero(5dB)@floor(5dB)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle@floor(-1dB)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle@zero(32768dB)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle@floor(5)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> full-idle@zero(3dB)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> nonzero-idle+tilt(10)" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle-from(9dB)-5dB" },
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle++3dB" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> idle-2dB" },
         .{ .from = "adjust AV", .to = "adjust AV\nwhen word-type=1,1 -> keep*2" },
         .{ .from = "adjust AV", .to = "adjust AV\nwhen phrase-type=3,32768 -> keep*2" },
         .{ .from = "adjust AV", .to = "adjust AV\nwhen nuclear-tone=3, -> keep*2" },

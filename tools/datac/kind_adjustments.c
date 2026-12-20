@@ -416,7 +416,54 @@ static bool amplitude(char *token, int16_t *point)
     return true;
 }
 
-enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION, TOTAL_FRICATION, VOICING };
+/* At idle zero, both modifiers supply the written value. At nonzero
+   idle only a floor still affects the result. The third operand holds
+   either that level or a tilt coefficient, never both. */
+static bool idle_level(char *token, int16_t *point)
+{
+    static const struct { const char *name; int flag; } bases[] = {
+        { "idle-from(10dB)", CLARUS_VC_IDLE_LOW },
+        { "nonzero-idle", CLARUS_VC_IDLE_ZERO },
+        { "full-idle", CLARUS_VC_IDLE_11K },
+        { "idle", 0 }
+    };
+    size_t i = 0;
+    while (i < CLARUS_COUNT(bases) && strncmp(token, bases[i].name, strlen(bases[i].name)))
+        i++;
+    if (i == CLARUS_COUNT(bases))
+        return amplitude(token, point);
+    int flags = CLARUS_VC_IDLE_BASE | bases[i].flag;
+    token += strlen(bases[i].name);
+    if (!strncmp(token, "+tilt(", 6)) {
+        if (bases[i].flag || !amplitude(token + 1, point))
+            return false;
+        point[0] |= CLARUS_VC_IDLE_BASE << 4;
+        return true;
+    }
+    char *mod = strchr(token, '@');
+    if (mod) {
+        if (bases[i].flag)
+            return false;
+        *mod++ = 0;
+        bool floor = !strncmp(mod, "floor(", 6);
+        if (!floor && strncmp(mod, "zero(", 5))
+            return false;
+        mod += floor ? 6 : 5;
+        size_t n = strlen(mod);
+        long long value;
+        if (n < 4 || strcmp(mod + n - 3, "dB)"))
+            return false;
+        mod[n - 3] = 0;
+        if (!clarus_datac_int(mod, 0, INT16_MAX, &value))
+            return false;
+        point[2] = (int16_t)value;
+        flags |= floor ? CLARUS_VC_FLOOR : CLARUS_VC_IDLE_OWN;
+    }
+    point[0] = (int16_t)(CLARUS_VC_LIN | (flags << 4));
+    return !*token || level_offset(token, point + 1);
+}
+
+enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION, TOTAL_FRICATION, VOICING, SPECTRAL_TILT };
 
 /* Point counts include repeats. AV can have six pairs on Finnish R. */
 static bool sequence(char *token, enum point_kind kind, dc_action *a)
@@ -424,10 +471,10 @@ static bool sequence(char *token, enum point_kind kind, dc_action *a)
     const int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
     static const int limits[] = {
         [UPPER] = 2, [OPEN_QUOTIENT] = 4, [IRREGULARITY] = 4,
-        [FRICATION] = 5, [TOTAL_FRICATION] = 6, [VOICING] = CLARUS_COUNT(a->values) / 3
+        [FRICATION] = 5, [TOTAL_FRICATION] = 6, [SPECTRAL_TILT] = 8, [VOICING] = CLARUS_COUNT(a->values) / 3
     };
     bool level = kind == FRICATION || kind == TOTAL_FRICATION || kind == VOICING;
-    if ((kind == UPPER || level) && !strcmp(token, "shared")) {
+    if ((kind == UPPER || level || kind == SPECTRAL_TILT) && !strcmp(token, "shared")) {
         a->width = 0;
         return true;
     }
@@ -451,7 +498,10 @@ static bool sequence(char *token, enum point_kind kind, dc_action *a)
         int16_t point[3] = { 0 };
         if (!strcmp(token, "keep"))
             point[0] = CLARUS_VC_KEEP;
-        else if (level) {
+        else if (kind == SPECTRAL_TILT) {
+            if (!idle_level(token, point))
+                return false;
+        } else if (level) {
             if (!amplitude(token, point))
                 return false;
         } else if (!strcmp(token, "idle"))
@@ -481,6 +531,8 @@ static bool action(char *token, const char *name, dc_action *a)
         return sequence(token, TOTAL_FRICATION, a);
     if (!strcmp(name, "AV.voice"))
         return sequence(token, VOICING, a);
+    if (!strcmp(name, "TL.voice"))
+        return sequence(token, SPECTRAL_TILT, a);
     if (name[0] == 'A')
         return sequence(token, FRICATION, a);
     char *times = strchr(token, '*');
@@ -584,7 +636,7 @@ static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, 
                         dc_select **list)
 {
     static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "F4", "F5", "B1", "B2", "B3", "B4", "B5",
-                                         "A2F", "A3F", "A4F", "A5F", "AF", "AV", NULL };
+                                         "A2F", "A3F", "A4F", "A5F", "AF", "AV", "TL", NULL };
     static const char *const held[] = { "FL", "FTP", "FTZ", NULL };
     char output[16];
     int16_t value = 0;

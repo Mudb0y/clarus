@@ -420,3 +420,319 @@ when after=H,R,S,Z,f,j,k,p,s,t,v,w,z,?,unlisted -> keep*4
 when next-join=none -> keep*2
 when before=l,z -> keep
 otherwise -> keep*2
+
+# Spectral tilt
+
+group tilt-right j l m n o~ w
+group tilt-left j l m n nj
+group rhotic-right-with-pause pause S Z b d f g k m n nj p s t v
+group liquids R l r
+group glides H j w
+group tilt-right-with-pause pause j l m n o~ w
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# For a short tail, start with the two rhotics R and r.
+# Separate missing neighbors from known classes in the context tests.
+adjust TL
+within tail=under-3ms
+    within sound=rhotics
+        when before=rhotic-right-with-pause voice!=female previous-class!=nasal,fricative,stop,pause,edge formants=at-least-5 -> idle*2
+        when before=rhotic-right-with-pause voice!=female previous-class!=nasal,fricative,stop,pause,edge formants=at-least-4 rate=8k -> idle*2
+        when before!=pause voice=regular-female stress!=none next-class=nasal,fricative,stop,pause previous-class=vowel,pause,edge interior=at-least-45ms interior=under-67ms formants=under-5 transition=at-least-28ms transition=under-71ms previous-duration=under-197ms -> keep*2
+        when before=S,Z,b,d,f,g,k,m,n,p,s,t,v voice=regular-female stress=none previous-class!=nasal,fricative,stop,edge interior=at-least-45ms interior=under-67ms formants=under-5 -> keep*2
+    end
+    when sound=m before=tilt-right voice=regular-female stress=primary interior=at-least-45ms interior=under-67ms next-duration=under-157ms -> keep*2
+    within before=H,R,j,l,m,n,ng,nj,w,x,N,?,edge,unlisted voice!=female interior=at-least-35ms
+        when sound=d,n formants=at-least-5 -> idle*2
+        when sound=b,m formants=at-least-5 -> idle*2
+        when sound=d,n formants=at-least-4 rate=8k -> idle*2
+        when sound=b,m formants=at-least-4 rate=8k -> idle*2
+    end
+    when sound=n before!=pause voice=small-or-whisper class!=vowel,stop -> idle*2
+    when sound=n before=glides after!=coronals voice=regular-female next-transition=at-least-30ms next-transition=under-44ms class!=vowel,stop -> keep*2
+    when sound=b,d,m,n before=H,R,j,l,m,n,ng,nj,w,x,N,?,edge,unlisted voice!=female -> idle+1dB*2
+    when sound=n before!=pause,H,j,w after!=coronals voice=regular-female interior=at-least-67ms class!=vowel,stop formants=at-least-5 -> idle*2
+    within sound=m
+        when before!=pause,j,w after=a~ voice=female stress!=none -> idle-5dB*2
+        when before=tilt-right voice=small-or-whisper stress=primary -> idle*2
+        when before!=tilt-right-with-pause after=tilt-left voice=small-or-whisper -> idle*2
+        when before=tilt-right voice=regular-female stress=primary interior=under-45ms formants=at-least-5 -> keep*2
+        when before=tilt-right voice=regular-female stress=primary interior=at-least-67ms formants=at-least-5 -> idle*2
+    end
+    when sound=rhotics before=rhotic-right-with-pause voice!=female previous-class!=nasal,fricative,stop,pause,edge next-duration=at-least-60ms -> idle+1dB*2
+    when sound=fricatives before=k,p,s -> keep*2
+    when sound=rhotics before=rhotic-right-with-pause voice!=female previous-class!=nasal,fricative,stop,pause,edge duration=at-least-63ms -> idle+1dB*2
+    when sound=N -> shared
+    when sound=m before=E voice=small-or-whisper -> idle-5dB*2
+    when sound=Z,v,z voice=female phoneme=J -> keep*2
+end
+when sound=p before=liquids next-class=vowel,glide,liquid,nasal,fricative tail=at-least-3ms -> keep*4
+within sound=S,f,k,p,?,edge,unlisted before=d tail=under-3ms
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when sound=s,t before=p three-ahead!=A,H,I,Y,y tail=at-least-3ms -> keep*4
+when sound=k after!=E three-ahead!=y next-join!=none next-class=vowel,glide,liquid,nasal,fricative tail=at-least-3ms -> keep*4
+within tail=under-3ms
+    when sound=l before=pause voice!=female -> tilt(36)*2
+    within sound=pause,S,f,k,p,?,edge,unlisted before=b
+        when voice!=female -> idle*2
+        within rate=8k
+            apply formant-tilt
+        end
+        otherwise -> idle*2
+    end
+    when sound=pause,S,f,k,p,s,t,?,edge,unlisted -> keep*2
+end
+when sound=k three-ahead!=y next-join!=none stress!=secondary next-class=vowel,glide,liquid,nasal,fricative -> keep*4
+when sound=k before!=n three-ahead!=y next-class=vowel,glide,liquid,nasal,fricative segment-index=at-least-2 -> keep*2
+when sound=m before=j,n,w stress=none interior=at-least-67ms formants=at-least-5 tail=under-3ms -> idle*2
+within next-class!=vowel,glide,liquid,nasal,fricative
+    when sound=p three-ahead=A,H,I,Y,y -> keep*4
+    when sound=pause,S,f,k,p,?,edge,unlisted before=p -> keep*2
+    when sound=pause,S,f,k,p,s,t,?,edge,unlisted after=I next-join=none -> keep*2
+    when sound=pause,S,f,k,p,s,t,?,edge,unlisted three-ahead!=A,H,I,Y,y -> keep*4
+end
+when sound=p before!=n three-ahead!=y segment-index=at-least-2 -> keep*2
+when before!=n three-ahead!=y next-class=vowel,glide,liquid,nasal,fricative tail=at-least-3ms -> keep*4
+when sound=pause,S,f,k,s,t,?,edge,unlisted next-class!=vowel,glide,liquid,nasal,fricative -> keep*2
+within tail=at-least-3ms
+    within before=n
+        when after!=E,a -> keep*4
+        when sound!=coronals -> keep*4
+        when next-class=vowel,glide,liquid,nasal,fricative -> keep*2
+    end
+    when before=pause next-class!=vowel,glide,liquid,nasal,fricative -> keep*4,idle*2,keep*2
+    when before!=fricatives -> keep*4
+    when next-class=vowel,glide,liquid,nasal,fricative -> keep*2
+    otherwise -> keep*4
+end
+within sound=x,@E
+    when voice=female stress!=none -> idle*2
+    when voice=regular-female -> nonzero-idle+1dB*2
+    when voice=female -> idle+1dB*2
+end
+when sound=m before=j,n,w voice!=regular-female stress=none -> idle*2
+within voice=female
+    when sound=A,U,a~,c,o stress=none -> idle*2
+    when sound=A,U,a~,c,o -> idle-1dB*2
+    within sound=fricatives
+        when before=t -> keep*2
+        when rate!=8k -> idle*2
+        apply formant-tilt
+    end
+end
+when sound=fricatives before=S,f,t,?,edge,unlisted after!=o -> keep*2
+within sound!=R,b,d,m,n,nj,r voice!=female
+    when phoneme!=J -> idle*2
+    when before!=pause -> keep*2
+    otherwise -> idle*2
+end
+when sound=E,E~,I,Y,a,e,eu,i,oe,oe~,y stress=none -> idle+2dB*2
+when sound=E,E~,I,Y,a,e,eu,i,oe,oe~,y -> idle+1dB*2
+when sound=m after=j,l,m,n,nj,s voice=small-or-whisper stress=none -> idle*2
+when sound=m before=pause after=tilt-left voice=small-or-whisper -> idle*4,keep*2
+when sound=n before=l after!=coronals class!=vowel,stop formants=at-least-5 -> keep*2
+when sound=b,d voice=female stress!=none class=vowel,stop -> keep*2
+within class!=vowel,stop
+    when sound=l before=pause voice=regular-female -> tilt(36)*2
+    when sound=l before=pause -> idle+tilt(-5)+8dB*2
+    when sound=n before=glides after!=coronals formants=under-5 -> idle+1dB*2
+end
+when sound=rhotics voice!=female previous-class!=nasal,fricative,stop,pause,edge syllable=mid formants=at-least-5 -> idle*2
+when sound=n before=glides after!=coronals next-transition=under-44ms class!=vowel,stop -> keep*2
+when sound=n before=glides after!=coronals class!=vowel,stop -> idle*2
+when sound=g,ng,nj voice=regular-female stress=none previous-class!=nasal,fricative,stop,edge interior=at-least-45ms -> idle+5dB@zero(25dB)*2
+when sound!=m,n before=S,Z,b,d,f,g,k,m,n,p,s,t,v voice=regular-female stress=none previous-class!=nasal,fricative,stop,edge interior=at-least-44ms formants=under-5 -> idle*2
+when sound=n before=nasal-context after!=coronals class!=vowel,stop formants=at-least-5 -> keep*2
+when sound=m before!=tilt-right-with-pause after=tilt-left interior=at-least-67ms formants=at-least-5 -> idle*2
+within before=pause
+    within sound!=rhotics after=coronals voice!=female
+        when interior=under-45ms -> idle+1dB*2,idle*2,keep*2
+        when formants=at-least-5 -> idle+2dB*2,idle*2,keep*2
+        when rate!=8k -> idle+1dB*2,idle*2,keep*2
+        when formants=at-least-4 -> idle+2dB*2,idle*2,keep*2
+        otherwise -> idle+1dB*2,idle*2,keep*2
+    end
+    when sound!=rhotics voice!=female -> keep*2,idle*2,keep*2
+    when sound=b,d,n,o~,u class!=vowel,stop -> idle*4,keep*2
+end
+when sound!=R,g,m,n,ng,nj,r voice=female class!=vowel,stop -> idle*2
+within sound=m
+    when before=pause after!=tilt-left stress!=none -> idle-5dB*2,idle*2,keep*2
+    within formants=at-least-5
+        when before=pause stress!=none interior=under-67ms -> keep*2,idle*2,keep*2
+        when before!=tilt-right after=tilt-left voice=regular-female interior=under-52ms -> keep*2
+        when before=pause stress!=none -> idle*4,keep*2
+    end
+end
+when sound=n after=m,ng,nj,N voice=regular-female class!=vowel,stop formants=at-least-5 -> keep*2
+when sound=m after=tilt-left stress=none interior=at-least-52ms formants=at-least-5 -> idle*2
+when sound=m before=pause stress!=none interior=at-least-45ms interior=under-67ms -> keep*2,idle*2,keep*2
+when sound=m before=pause stress!=none -> idle+1dB*2,idle*2,keep*2
+when sound=n after=d,t two-back!=a,o,oe,N voice=regular-female interior=under-70ms class!=vowel,stop formants=under-5 -> idle+1dB*2
+when sound=n after=d,t two-back!=a,o,oe,N class!=vowel,stop transition=under-37ms previous-duration=at-least-55ms previous-duration=under-88ms -> keep*2
+within voice!=female
+    within sound!=rhotics
+        when after!=H,R,U,b,f,j,l,m,n,ng,nj,w,?,unlisted -> keep*2
+        within before!=H,R,j,l,m,n,ng,nj,w,x,N,?,edge,unlisted
+            when interior=at-least-30ms formants=at-least-4 rate=8k -> idle*2
+            when interior=at-least-30ms formants=at-least-5 -> idle*2
+            otherwise -> idle+1dB*2
+        end
+    end
+    when sound=nj -> keep*2
+end
+when sound=m before=tilt-right stress!=none,primary -> idle-5dB*2
+when sound!=R,g,m,ng,nj,r stress=none class=vowel,stop -> idle*2
+when sound!=R,g,m,ng,nj,r class=vowel,stop -> idle-1dB*2
+within sound=n
+    within after=coronals
+        when two-back=a,o,oe,N -> idle*2
+        when formants=under-5 transition=at-least-37ms -> idle+1dB*2
+        when formants=at-least-5 previous-duration=under-55ms -> keep*2
+    end
+    when formants=at-least-5 transition=at-least-37ms -> idle*2
+    when after=l,n,s,z previous-duration=at-least-55ms previous-duration=under-88ms -> keep*2
+    when after=coronals formants=under-5 -> idle+1dB*2
+    when after=coronals -> idle*2
+    when before=l interior=at-least-45ms interior=under-67ms -> keep*2
+    when before=l -> idle+1dB*2
+    when before!=nasal-context after!=m,ng,nj,N -> idle*2
+    when interior=at-least-45ms interior=under-67ms -> keep*2
+    otherwise -> idle+1dB*2
+end
+within voice!=female
+    when previous-class=nasal,fricative,stop,pause,edge phrase=mid -> idle*4
+    when after=f,p,t previous-class=nasal,fricative,stop,pause,edge -> keep*2
+    within syllable=mid
+        when interior=under-30ms -> idle*2
+        when formants=at-least-4 rate=8k -> idle*2
+        when before!=rhotic-right-with-pause previous-class!=nasal,fricative,stop,pause,edge -> idle+1dB*2
+    end
+    within previous-class=nasal,fricative,stop,pause,edge
+        when formants=at-least-5 -> idle*2
+        when interior=under-60ms -> idle*2
+        when rate!=8k -> idle+1dB*2
+        when formants=at-least-4 -> idle*2
+        otherwise -> idle+1dB*2
+    end
+    when before=rhotic-right-with-pause -> idle*2
+    otherwise -> tilt(32)*2,tilt(34)*2
+end
+within stress=none
+    when sound=m before!=j,n,w after!=j,l,m,n,nj,s -> idle-5dB*2
+    when sound=m after!=s formants=at-least-5 -> keep*2
+    when sound=m before!=E interior=under-35ms formants=at-least-5 -> keep*2
+    within voice!=regular-female
+        when after=edge previous-class=nasal,fricative,stop,edge -> idle*2
+        when previous-class=nasal,fricative,stop,edge -> idle*4
+        when sound!=rhotics formants=under-5 -> idle+5dB*2
+    end
+    within sound!=m previous-class=nasal,fricative,stop,edge
+        when after!=edge -> idle*2,idle@floor(5dB)*2
+        when formants=at-least-5 -> idle@floor(10dB)*2
+        when interior=at-least-60ms interior=under-89ms -> keep*2
+        otherwise -> idle*2
+    end
+end
+within before=pause stress!=none previous-class!=vowel,pause,edge
+    when after=pause,S,f,k,p,s,t,?,edge,unlisted -> keep*2
+    when voice!=regular-female -> idle*2
+    when formants=at-least-5 -> idle@floor(10dB)*2
+    when interior=at-least-60ms interior=under-89ms -> keep*2
+    otherwise -> idle*2
+end
+within sound!=rhotics before=pause stress!=none next-class=nasal,fricative,stop,pause
+    when formants=at-least-5 -> idle+5dB@zero(25dB)*2,idle*2,keep*2
+    when voice!=regular-female -> idle+5dB*2,idle*2,keep*2
+    when interior=at-least-45ms previous-duration=under-197ms -> idle+5dB@zero(25dB)*2,idle*2,keep*2
+end
+when sound!=R,m,r voice=regular-female previous-class=vowel,pause,edge interior=at-least-45ms transition=under-71ms previous-duration=under-197ms -> idle+5dB@zero(25dB)*2
+within stress=none
+    when sound!=m before=S,Z,b,d,f,g,k,m,n,p,s,t,v formants=under-5 next-duration=under-60ms -> idle*2
+    when sound!=m before=S,Z,b,d,f,g,k,m,n,p,s,t,v voice=regular-female formants=under-5 -> keep*2
+    when sound!=R,m,r voice=regular-female -> idle+5dB@zero(25dB)*2
+    when sound!=R,m,r before=S,Z,b,d,f,g,k,m,n,p,s,t,v -> idle+5dB@zero(25dB)*2
+    when sound!=rhotics voice!=regular-female -> idle+5dB*2
+end
+within sound!=R,m,r
+    when next-class=nasal,fricative,stop,pause previous-class=vowel,pause,edge formants=at-least-5 -> idle+5dB@zero(25dB)*2
+    when after=liquids voice!=regular-female -> idle+5dB*2
+    when after=liquids previous-class!=vowel,pause,edge -> idle+5dB@zero(25dB)*2
+    within previous-class=vowel,pause,edge
+        when voice!=regular-female -> idle+5dB*2
+        when next-class!=nasal,fricative,stop,pause -> idle+5dB@zero(25dB)*2
+        when transition=at-least-71ms -> idle+5dB@zero(25dB)*2,idle*2,keep*2
+    end
+end
+within stress=none
+    when sound!=m before=S,Z,b,d,f,g,k,m,n,p,s,t,v formants=under-5 -> idle*2
+    when voice!=regular-female formants=under-4 -> idle+tilt(-7)+14dB*2,idle+tilt(-7)+12dB*2
+    when sound!=m before=S,Z,b,d,f,g,k,m,n,p,s,t,v -> idle@floor(10dB)*2
+    when voice!=regular-female -> tilt(34)+14dB*2,tilt(34@18)*2
+    when sound!=m -> tilt(33)*2,tilt(34)*2
+    when after=tilt-left interior=at-least-35ms interior=under-52ms -> keep*2
+end
+within sound!=m previous-class!=vowel,pause,edge
+    when after=liquids voice=regular-female -> tilt(33)*2,tilt(34)*2
+    when voice=regular-female -> idle*2,idle@floor(5dB)*2
+    when after!=liquids -> idle*4
+    when formants=under-4 -> idle+tilt(-7)+14dB*2,idle+tilt(-7)+12dB*2
+    otherwise -> tilt(34)+14dB*2,tilt(34@18)*2
+end
+within next-class=nasal,fricative,stop,pause
+    within sound!=m
+        when formants=at-least-5 -> idle@floor(10dB)*2
+        when transition=at-least-71ms -> idle*2
+        when voice!=regular-female -> idle*2
+        when interior=under-45ms next-duration=under-60ms -> idle*2
+        when interior=at-least-30ms interior=under-33ms -> keep*2
+        when interior=under-45ms -> idle*2
+        when previous-duration=at-least-197ms -> idle*2
+        when after=c transition=under-28ms -> keep*2
+        when transition=under-28ms -> idle*2
+    end
+    when before=pause after=A interior=under-67ms -> keep*2
+    when sound!=m next-transition=under-100ms -> idle*2
+    when sound!=m interior=at-least-67ms -> keep*2
+    when before=pause stress!=none -> idle*2
+end
+within sound!=m
+    when voice=regular-female syllable=mid formants=at-least-5 -> idle@floor(10dB)*2
+    within voice!=regular-female
+        when before=coronals next-join=none -> idle*2
+        when after=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,@E formants=under-4 -> idle+tilt(-7)+14dB*2,idle+tilt(-7)+12dB*2
+        when after=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,@E -> tilt(34)+14dB*2,tilt(34@18)*2
+        otherwise -> idle*2
+    end
+    when syllable=mid transition=at-least-40ms transition=under-59ms -> keep*2
+    when syllable=mid -> idle*2
+    when after=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,@E -> tilt(33)*2,tilt(34)*2
+    when formants=at-least-5 -> idle@floor(10dB)*2
+    when interior=at-least-60ms interior=under-89ms -> keep*2
+    otherwise -> idle*2
+end
+when before!=tilt-right after!=tilt-left stress!=none -> idle-5dB*2
+within stress=none
+    when after!=j,l,m,n,nj,s interior=at-least-45ms interior=under-67ms -> keep*2
+    when after!=s -> idle+1dB*2
+    when before!=E interior=at-least-52ms formants=at-least-5 -> idle*2
+    when three-ahead=liquids interior=at-least-35ms interior=under-52ms -> idle-5dB*2
+    when interior=at-least-35ms interior=under-52ms -> keep*2
+    when before!=E -> idle+1dB*2
+end
+when before=E after=s -> idle-5dB*2
+when before=tilt-right interior=at-least-45ms interior=under-67ms -> idle-5dB*2
+when interior=at-least-45ms interior=under-67ms -> keep*2
+otherwise -> idle+1dB*2

@@ -259,3 +259,125 @@ when after=_@,_c,_l -> shared
 when sound=_y -> keep*2
 when before=vowel-context -> shared
 otherwise -> keep*2
+
+# Spectral tilt
+
+group idle-tilt _@ _H _R _U _V _c _l _w _y
+group transition-group pause _@ _A _B _I _S _X _Z _a _f _h _m _n _r _s _x _z
+group initial-tilt pause _S _X _Z _a _f _h _m _n _s _x _z
+group tilt-coronals _n _s _z
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# Start with the manner class. The duration of the next transition
+# can change which points are preserved.
+adjust TL
+within class=vowel,diphthong,glide,liquid,nasal,fricative,pause
+    when sound!=transition-group before!=_l voice=regular-female stress!=none next-transition=under-56ms transition=at-least-35ms -> idle*2
+    when sound!=transition-group voice=regular-female next-transition=under-37ms transition=at-least-16ms transition=under-35ms previous-duration=at-least-57ms -> idle*2
+    when sound=pause,_S,_X,_Z,_f,_h,_m,_s,_x,_z voice!=female -> keep*2
+end
+when class!=vowel,diphthong,glide,liquid,nasal,fricative,pause -> keep*4
+when sound=_Y voice!=female -> idle+8dB*2
+when sound=_B after=_h,_s -> idle*2
+when sound=_B,_E,_W,_e voice!=female -> idle+2dB*2
+when sound=_B after!=_z -> idle*2
+when sound=_m formants=under-4 -> idle-5dB*2
+within voice!=female
+    when sound=_i -> idle+1dB*2
+    when sound=_O -> idle+3dB*2
+    when sound=_G -> keep*2
+end
+within sound=_r
+    when next-join!=none -> keep*2
+    when rate!=8k -> idle*2
+    within voice=female
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when sound=_A,_I after=_H voice!=female -> idle+3dB*2
+when sound=_A,_I voice!=female -> idle+2dB*2
+within sound=_@
+    when after=_r voice=female previous-duration=at-least-94ms -> idle-2dB*2
+    when after=_r three-ahead=_d voice=female interior=under-19ms -> idle-2dB*2
+    when voice=regular-female next-transition=at-least-46ms transition=under-59ms -> idle*2
+    when after=_r voice=female -> idle-2dB*2
+end
+when sound=_I after=_x -> idle+5dB*2
+when sound=_A after=_x -> idle+4dB*2
+when sound=_A,_I,_i -> idle*2
+when sound=idle-tilt after!=_V,_y -> idle*2
+within sound=_B
+    when voice!=regular-female -> idle-4dB*2
+    when transition=at-least-38ms transition=under-57ms -> idle*2
+    otherwise -> idle-4dB*2
+end
+when sound!=initial-tilt after!=_H,_w,_y voice=female -> idle*2
+when sound=_u after!=_y voice!=female -> idle+8dB*2
+within sound=_m
+    when formants=under-5 rate!=8k -> idle-5dB*2
+    when rate=8k -> idle-from(10dB)-5dB*2
+    when interior=at-least-18ms interior=under-27ms segment-index=under-2 -> keep*2
+    when segment-index=under-2 -> idle-5dB*2
+end
+when sound=idle-tilt before!=pause after=_V -> idle*2
+when sound=idle-tilt after=_V -> shared
+when sound=_@,_R,_U,_V,_c,_l,_u voice!=female -> idle+5dB*2
+when sound=_@,_E,_G,_H,_O,_R,_U,_V,_W,_Y,_c,_e,_l,_u,_w,_y -> idle*2
+when sound!=initial-tilt after=_b,_m -> idle+8dB*2
+within voice!=female
+    when sound!=_a,_n -> idle+5dB*2
+    when sound=_n before!=pause -> keep*2
+    when sound=_n segment-index=at-least-2 -> keep*2,idle*2,keep*2
+end
+within segment-index=at-least-2
+    within sound=pause,_S,_X,_Z,_f,_h,_x
+        when formants=under-4 -> idle-5dB*2
+        when rate=8k -> idle-from(10dB)-5dB*2
+        when formants=under-5 -> idle-5dB*2
+    end
+    when sound=tilt-coronals next-join=syllable,word -> idle*2
+    when sound=tilt-coronals -> idle*4,keep*2
+end
+within sound=pause,_S,_X,_Z,_f,_h,_m,_x
+    when next-join!=syllable,word interior=at-least-23ms interior=under-34ms -> keep*2
+    when next-join!=syllable,word segment-index=at-least-2 -> idle-5dB*2
+    when transition=at-least-50ms transition=under-74ms -> keep*2
+    when segment-index=at-least-2 -> idle-5dB*2
+end
+when sound=pause,_S,_X,_Z,_f,_h,_n,_s,_x,_z -> keep*2
+when sound!=_a voice!=regular-female -> idle-3dB*2
+when sound!=_a before=_l previous-duration=under-27ms -> idle-3dB*2
+within voice!=female
+    when before!=_G,_m after=_H -> idle+3dB*2
+    when next-join=word -> idle+2dB*2
+    when before=_G,_m -> idle+3dB*2
+    otherwise -> idle+2dB*2
+end
+within sound!=_a
+    when next-transition=at-least-56ms -> idle-3dB*2
+    when transition=under-35ms previous-duration=under-42ms -> idle-3dB*2
+    within transition=at-least-35ms
+        when before=_l next-transition=under-27ms -> idle*2
+        when next-transition=under-55ms -> idle-3dB*2
+        when before!=_l -> idle*2
+        otherwise -> idle-3dB*2
+    end
+    when two-back=_h previous-duration=under-57ms -> idle*2
+    when previous-duration=under-57ms -> idle-3dB*2
+    when next-transition=under-37ms -> idle-3dB*2
+    when duration=under-27ms -> idle*2
+    when before=pause -> idle-3dB*2
+    when previous-duration=under-61ms -> idle*2
+    otherwise -> idle-3dB*2
+end
+when after!=_@,_S,_X,_Z,_b,_f,_g,_h,_l,_m,_p,_r,_s,_w,_x,_y,_z,edge -> idle+2dB*2
+when before=_G -> idle+3dB*2
+otherwise -> idle*2

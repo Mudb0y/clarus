@@ -551,3 +551,73 @@ when sound=plain-stops next-join!=syllable -> keep*2
 when sound=pause,S,b,e,f,i,r,s,w,y,c -> keep*4
 when before=stops -> keep*2
 otherwise -> keep*6
+
+# Spectral tilt
+
+group open-or-back a o u
+group glides w y
+group voiced-sibilants Z z
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# For a short tail, r can gain 10 dB. With a longer tail keep
+# two points on b and four on other sounds.
+adjust TL
+when sound=r before!=i,w,y after!=open-or-back tail=under-3ms -> idle+10dB*2
+when sound=r before!=glides after=open-or-back join!=syllable tail=under-3ms -> idle+10dB*2
+when sound=b tail=at-least-3ms -> keep*2
+when tail=at-least-3ms -> keep*4
+when sound=n,w,y voice=small-or-whisper -> idle*2
+when sound=m voice!=female -> keep*2
+when sound=voiced-sibilants rate!=8k -> idle*2
+within sound=voiced-sibilants voice=female
+    apply formant-tilt
+end
+when sound=u voice=female -> idle-2dB*2
+when sound=m -> idle-5dB*2
+when sound=N before=pause -> idle*2
+when sound=r before=i after=e,i,c -> idle+10dB*2
+when sound=n,w,y voice=regular-female interior=under-36ms -> idle*2
+when sound=a,b,o,edge,unlisted voice=female -> idle-1dB*2
+when sound=pause,S,d,f,g,k,p,s,t,c -> keep*2
+when sound!=N,n,r voice!=female -> idle*2
+within sound=e,i
+    when next-join=phrase -> idle+1dB*2
+    when before=nasals -> idle+2dB*2
+    otherwise -> idle+1dB*2
+end
+within sound=N
+    when two-ahead=glides voice=small-or-whisper -> idle+tilt(-5)+8dB*2
+    when two-ahead=glides -> tilt(36)*2
+    when before=r voice=small-or-whisper -> idle+tilt(-20)+41dB*2
+    when before=r -> tilt(20)*2
+    when voice=small-or-whisper -> idle+tilt(-5)+8dB*2
+    otherwise -> tilt(36)*2
+end
+when before=glides voice!=female -> tilt(32)*2
+when sound=n voice!=regular-female -> keep*2
+when after=open-or-back voice!=female -> idle*2
+within sound!=r
+    when next-transition=at-least-14ms -> idle*2
+    when transition=under-45ms -> keep*2
+    otherwise -> idle*2
+end
+within before=glides
+    when voice=regular-female -> tilt(32)*2
+    when formants=under-4 -> full-tilt(26)+14dB*2
+    otherwise -> idle+tilt(-8)+16dB*2
+end
+within transition=under-45ms
+    when after=open-or-back -> idle*2
+    when voice=regular-female -> tilt(28)*2
+    when voice=female -> idle+tilt(-13)+24dB*2
+end
+when voice=female -> idle+10dB*2
+when after=N,Z,b,d,g,m,n,r,w,y,z -> idle+10dB*2
+otherwise -> tilt(28)*2

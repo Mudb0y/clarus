@@ -1511,3 +1511,107 @@ within two-ahead=tilt-lookahead
 end
 when join!=none -> tilt(-2)-2dB,-1dB
 otherwise -> tilt(-2)-4dB,-1dB
+
+# Spectral tilt
+
+group liquids-and-n l ly n r
+group laterals-and-tap l ly r
+group high-nasals i~ u~
+group nasal-and-glides W Y w y M
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# On R add 20 dB to idle. The palatal liquid ly and tap r
+# depend on the preceding sound and the voice class.
+adjust TL
+when sound=ly,r after!=coronals voice!=female -> idle*2
+when sound=R -> idle+20dB*2
+when sound=pause,S,f,s -> keep*2
+when sound=N voice=regular-female -> idle+5dB@zero(15dB)*2
+when sound=c,o~ stress=none -> idle*2
+when sound=fricatives rate!=8k -> idle*2
+when sound=stops -> keep*4
+when sound=nasal-and-glides join!=none -> idle*2
+when sound=m voice=female -> idle-5dB*2
+when sound=r before=i voice!=female -> idle+10dB*2
+when sound=ly,r before=i~ voice!=female -> idle+10dB*2
+when sound=high-nasals voice=regular-female -> tilt(36)*2
+when sound=high-nasals voice=female -> idle+tilt(-5)+8dB*2
+when sound=i~,u~,edge,unlisted voice!=female -> tilt(36)*2
+within voice=female
+    within sound=v,z after=W carry!=after-one
+        apply formant-tilt
+    end
+    when sound=fricatives formants=under-4 -> idle+tilt(10)+4dB*2
+    when sound=fricatives two-back=y two-ahead=l -> full-idle-1dB*2
+    when sound=Z after=W carry!=after-one -> full-idle-1dB*2
+    within sound=fricatives
+        within two-ahead=m
+            when two-back!=fricatives words-left=under-3 -> tilt(50)*2
+            when two-back!=fricatives word-accent!=-1 -> tilt(50)*2
+            when two-back=a carry!=after-one -> full-idle-1dB*2
+        end
+        within carry!=after-one
+            when next-stress!=none -> tilt(50)*2
+            when two-back!=Z -> tilt(50)*2
+            when after!=c -> tilt(50)*2
+            when three-ahead!=fricatives -> full-idle-1dB*2
+            otherwise -> tilt(50)*2
+        end
+        when two-ahead=pause,a,a~,d,i~,m,n,o,s,t,v,z,M -> tilt(50)*2
+        otherwise -> full-idle-1dB*2
+    end
+    when sound=N -> idle+5dB*2
+    when sound=laterals-and-tap before=i after=t syllable-size=under-5 -> idle+10dB*2
+end
+when sound=edge,unlisted voice=regular-female stress=none -> idle+5dB@zero(15dB)*2
+when sound=edge,unlisted stress=none -> idle+5dB*2
+when sound=voicing-nasals before=pause voice!=female -> keep*2,idle*2,keep*2
+when sound=voicing-nasals voice!=female -> keep*2
+when sound=ly,n,o,r,u before=u stress=none -> idle*2
+within stress!=none
+    when sound=n before=pause after=c -> idle*4,keep*2
+    within sound=liquids-and-n voice=female
+        when before!=i~,u after!=d,t -> idle*2
+        when before=i -> idle+10dB*2
+        when after=d -> idle*2
+    end
+end
+when sound=l before=u voice=small-or-whisper -> idle+tilt(-5)+18dB*2
+when sound=l before=u -> tilt(36)*2
+within voice=female
+    when sound=liquids-and-n before!=i~ stress!=none -> idle*2
+    when sound=c,o,o~,u stress!=none -> idle-1dB*2
+    when sound=l,ly,n,o,r,u after=t stress=none syllables-left=under-59 -> idle*2
+end
+within syllable-size=under-5 syllables-left=under-59
+    when sound=l before=u~ voice=regular-female -> tilt(36)*2
+    when sound=l before=u~ voice=female -> idle+tilt(-5)+18dB*2
+    when sound=laterals-and-tap before=w voice=regular-female -> tilt(36)*2
+    when sound=laterals-and-tap before=w voice=female -> idle+tilt(-5)+18dB*2
+end
+when sound=ly before=i after=t -> idle+10dB*2
+when sound!=W,Y,l,w,y,M voice!=female -> idle*2
+when sound=E,a,a~,e,e~,i stress=none -> idle+2dB*2
+when sound!=W,Y,l,ly,n,o,r,u,w,y,M -> idle+1dB*2
+within sound!=nasal-and-glides stress=none
+    within voice=female
+        when syllable-size=under-5 syllables-left=under-59 -> idle*2
+        when syllables-left=at-least-59 -> idle+10dB*2
+        when after!=fricatives -> idle*2
+    end
+    when voice=regular-female -> tilt(36)*2
+    when voice=female -> idle+tilt(-5)+18dB*2
+end
+when sound=liquids-and-n before=i~ after=ordinary-lookahead -> idle*2
+when sound=liquids-and-n voice=female -> idle+10dB*2
+when sound!=l after=vowels -> shared
+when sound!=l -> idle*2
+when before=pause,E,a,a~,c,e,e~,i,i~,n,o,o~ -> idle*2
+otherwise -> tilt(36)*2

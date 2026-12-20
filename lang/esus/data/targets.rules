@@ -249,3 +249,249 @@ end
 when before=short-frication-right -> keep*2
 when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
 otherwise -> keep*2,tilt(-20)*2
+
+# Spectral tilt
+
+group glides w y
+group tilt-fricatives D v Z
+group rate-sensitive G z
+group tilt-two-ahead G a e i j l o p r t u w y
+group short-tilt-left B S f j s
+group extended-tilt-left pause B S b d f j k p s
+group plain-tilt context-except B D G N R S b g z ng v Z
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# Check the narrow duration windows first. G and z can depend
+# on the rate, stress and where the next syllable starts.
+adjust TL
+when sound=d voice=regular-female interior=at-least-40ms interior=under-59ms formants=under-5 tail=at-least-3ms -> keep*4
+within tail=under-3ms
+    when sound=tilt-fricatives before!=pause voice=regular-female stress!=none interior=at-least-35ms interior=under-74ms formants=under-5 transition=under-41ms -> keep*2
+    when sound=y next-join!=none -> shared
+    when sound=rate-sensitive before!=pause rate!=8k -> idle*2
+end
+when sound!=plain-lookahead tail=at-least-3ms -> keep*4
+within tail=under-3ms
+    when sound=y before!=vowels stress!=none -> shared
+    when sound=y stress!=none -> idle*2
+    within voice=female
+        within sound=z stress=none rate=8k
+            apply formant-tilt
+        end
+        when sound=m before!=pause -> idle-5dB*2
+        when sound=m stress!=none -> idle-5dB*2,idle*2,keep*2
+        when sound=m -> idle-5dB*2
+    end
+    when sound=m before=pause -> keep*2,idle*2,keep*2
+    when sound=nasals voice!=female -> keep*2
+    when sound=R,l,n,r,ng before!=r,ng -> idle*2
+    when sound=L,N,g,t,edge,unlisted voice=regular-female interior=at-least-35ms -> idle+5dB@zero(15dB)*2
+    when sound=R,l,n,o,r,u,ng stress=none -> idle*2
+    when sound=o,u voice=female -> idle-1dB*2
+    when sound!=w before=o voice!=female word-accent=0 segment-index=at-least-2 -> idle*2
+    within sound=w
+        when before!=vowels stress=none -> shared
+        within voice=female
+            when stress=none -> idle*2
+            when after=vowels -> shared
+            when before!=r,ng -> idle*2
+        end
+    end
+    when sound=R,l,n,r,w,ng voice=female -> shared
+    when sound=w next-join!=none -> shared
+end
+when sound!=d before=nasals tail=at-least-3ms -> keep*2
+when sound!=L,R,d,l,r tail=at-least-3ms -> keep*4
+when sound=glides before=vowels voice!=female -> idle*2
+when sound=glides voice!=female -> shared
+when sound=y before!=G,R,b,d,f,i,k,l,m,p,s,t,z -> idle*2
+when sound=y -> shared
+within tail=at-least-3ms
+    when sound!=d voice=female -> idle*2,keep*2
+    when sound!=d -> keep*4
+    when after=pause,l,m,n,edge -> keep*4
+    when voice!=female -> idle*2,keep*2
+    when formants=at-least-5 -> idle@floor(10dB)*2,keep*2
+    when voice=regular-female interior=under-59ms -> idle+2dB*2,keep*2
+    when voice=regular-female -> idle+3dB*2,keep*2
+    when formants=under-4 -> idle+tilt(10)+4dB*2,keep*2
+    otherwise -> idle*2,keep*2
+end
+when sound=G,g before=pause voice!=female -> idle*4,keep*2
+when sound!=extended-tilt-left voice!=female -> idle*2
+when sound=vowels stress=none -> idle+2dB*2
+when sound=vowels -> idle+1dB*2
+when before=l voice!=female stress!=none -> keep*2
+when sound=rate-sensitive stress!=none rate!=8k -> idle*4,keep*2
+when sound=rate-sensitive rate!=8k -> idle*2
+when sound=z join=none formants=at-least-4 -> tilt(50)*2
+within sound=rate-sensitive before=a,d,e,i,m,o,r,u,w,y
+    apply formant-tilt
+end
+within sound=G before!=l stress=none
+    apply formant-tilt
+end
+within formants=at-least-4
+    when sound=rate-sensitive join!=none -> idle+tilt(10)*2
+    when sound=G stress!=none -> tilt(50)*2,idle*2,keep*2
+    when sound=G -> idle+tilt(10)*2
+end
+when sound=rate-sensitive before!=pause -> idle+tilt(10)+4dB*2
+when sound=rate-sensitive -> idle+tilt(10)+4dB*2,idle*2,keep*2
+when before=l voice!=female segment-index=at-least-2 -> idle*2
+within sound=L,N,g,t,edge,unlisted
+    when formants=at-least-5 -> idle+5dB@zero(15dB)*2
+    when voice!=regular-female -> idle+5dB*2
+    when stress=none interior=at-least-30ms -> idle+5dB@zero(15dB)*2
+end
+within formants=at-least-5
+    within stress!=none
+        when sound=tilt-fricatives join!=none -> idle@floor(10dB)*2
+        when sound=tilt-fricatives next-stress=none -> idle@zero(20dB)*2
+        when before=l next-stress=none -> keep*2
+        when sound=tilt-fricatives before=pause -> idle@zero(30dB)*2
+        when sound=tilt-fricatives -> idle@floor(10dB)*2
+    end
+    when sound=tilt-fricatives after=liquids -> idle@zero(30dB)*2
+    when sound=tilt-fricatives -> idle@zero(20dB)*2
+    when before=l next-stress=none segment-index=at-least-2 -> idle@zero(20dB)*2
+    when before=l segment-index=at-least-2 -> idle@floor(10dB)*2
+end
+when sound!=tilt-fricatives before=l voice!=regular-female stress!=none -> keep*2
+when before=l voice!=regular-female formants=under-4 segment-index=at-least-2 -> idle+tilt(10)+4dB*2
+when sound!=extended-tilt-left voice=regular-female interior=under-30ms -> idle+2dB*2
+within before=l
+    when voice=regular-female interior=under-30ms segment-index=at-least-2 -> idle+2dB*2
+    when voice!=regular-female segment-index=at-least-2 -> idle*2
+    when sound!=tilt-fricatives stress=none next-transition=under-44ms -> keep*2
+    when sound!=tilt-fricatives stress=none segment-index=at-least-2 -> idle+3dB*2
+    when sound=extended-tilt-left -> keep*2
+end
+within sound=tilt-fricatives
+    when voice!=regular-female formants=under-4 -> idle+tilt(10)+4dB*2
+    when voice!=regular-female -> idle*2
+    when before!=pause stress!=none interior=at-least-35ms -> idle+3dB*2
+    when stress!=none interior=under-74ms transition=under-41ms -> idle+2dB*2
+    when duration=at-least-81ms transition=under-14ms -> keep*2
+    within stress=none
+        when duration=at-least-80ms -> idle+3dB*2
+        when after=liquids -> idle+2dB*2
+        when interior=under-44ms -> keep*2
+        otherwise -> idle+3dB*2
+    end
+    when transition=under-41ms -> keep*2
+    when interior=at-least-35ms -> idle+3dB*2
+end
+when sound!=extended-tilt-left -> idle+2dB*2
+when before=o rate!=8k word-accent=0 segment-index=at-least-2 -> idle*2
+when before=e three-ahead=S,Z word-accent!=-1 -> keep*2
+within before=d
+    within stress!=none
+        when two-back!=liquids -> keep*2
+        when voice!=female -> idle*2
+        when formants=at-least-5 -> idle@zero(20dB)*2
+        within voice=regular-female
+            when interior=under-35ms -> idle+2dB*2
+            when interior=under-52ms -> keep*2
+            otherwise -> idle+3dB*2
+        end
+        when formants=under-4 -> idle+tilt(10)+4dB*2
+        otherwise -> idle*2
+    end
+    when voice=female next-stress=none formants=at-least-5 -> idle@zero(20dB)*2
+    when sound!=short-tilt-left voice!=regular-female -> keep*2
+    when voice!=female -> idle*2
+    when sound=short-tilt-left formants=at-least-5 -> idle@floor(10dB)*2
+    when formants=at-least-5 -> keep*2
+    when voice=regular-female interior=under-30ms -> idle+2dB*2
+    when sound!=short-tilt-left -> keep*2
+    within voice=regular-female
+        when interior=at-least-44ms -> idle+3dB*2
+        when transition=under-31ms -> keep*2
+        otherwise -> idle+3dB*2
+    end
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> idle*2
+end
+within before=o word-accent=0 segment-index=at-least-2
+    apply formant-tilt
+end
+when before!=plain-tilt stress!=none -> keep*2
+when before=plain-tilt two-back=p voice!=female word-accent=0 segment-index=at-least-2 -> idle*2
+within sound=short-tilt-left before!=plain-tilt
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when next-join!=word word-accent=-1 -> keep*2
+when three-ahead!=S,Z word-accent!=-1,0 -> keep*2
+when before!=plain-tilt -> keep*2
+within three-ahead=S,Z word-accent!=-1
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+within word-accent=0
+    when two-back!=d,k segment-index=under-2 -> keep*2
+    when two-back=p rate!=8k -> idle*2
+    within two-back=p
+        apply formant-tilt
+    end
+    within segment-index=under-2
+        within two-back=d
+            when after!=e -> keep*2
+            when voice!=female -> idle*2
+            within rate=8k
+                apply formant-tilt
+            end
+            otherwise -> idle*2
+        end
+        when three-ahead!=glides -> keep*2
+        when voice!=female -> idle*2
+        within rate=8k
+            apply formant-tilt
+        end
+        otherwise -> idle*2
+    end
+    when two-ahead=B,G,N,a,e,i,k,n,o,r,u,w,y -> keep*2
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when two-ahead!=tilt-two-ahead next-stress!=none -> keep*2
+when three-ahead=d voice!=female -> idle*2
+when three-ahead=d rate!=8k -> idle*2
+when before=e two-back=liquids voice!=female -> idle*2
+within three-ahead=d
+    apply formant-tilt
+end
+when before=e two-back=liquids rate!=8k -> idle*2
+when two-ahead!=tilt-two-ahead voice!=female -> idle*2
+within before=e two-back=liquids
+    apply formant-tilt
+end
+within two-ahead!=tilt-two-ahead rate=8k
+    apply formant-tilt
+end
+when two-ahead!=tilt-two-ahead -> idle*2
+when before=e -> keep*2
+when three-ahead!=D -> keep*2
+when before=stops -> keep*2
+when voice!=female -> idle*2
+within rate=8k
+    apply formant-tilt
+end
+otherwise -> idle*2

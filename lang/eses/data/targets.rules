@@ -223,3 +223,127 @@ when sound!=r -> keep*2
 when before=short-frication-right -> keep*2
 when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
 otherwise -> keep*2,tilt(-20)*2
+
+# Spectral tilt
+
+group glides w y
+group tilt-fricatives D T v Z
+group short-interior except D L N T g t v Z J
+group plain-tilt except L N g t J
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# For the regular female voice, a long tail and a 40 to 58 ms
+# interior can leave d unchanged over four points.
+adjust TL
+within voice=regular-female
+    within formants=under-5
+        when sound=d interior=at-least-40ms interior=under-59ms tail=at-least-3ms -> keep*4
+        when sound!=short-interior stress=none interior=at-least-30ms interior=under-44ms tail=under-3ms -> keep*2
+        when sound=tilt-fricatives before!=pause stress!=none interior=at-least-35ms interior=under-52ms tail=under-3ms -> keep*2
+    end
+    within tail=under-3ms
+        when sound!=plain-tilt interior=at-least-35ms -> idle+5dB@zero(15dB)*2
+        when sound=tilt-fricatives before!=pause interior=at-least-35ms formants=under-5 -> idle+3dB*2
+        when sound!=short-interior interior=under-74ms formants=under-5 -> idle+2dB*2
+    end
+end
+within tail=at-least-3ms
+    when sound=pause,S,T,f,j,k,p,s,t,edge,unlisted -> keep*4
+    when sound!=d before=n -> keep*2
+    when sound!=d -> keep*4
+end
+within sound=m voice=female
+    when before!=pause -> idle-5dB*2
+    when stress!=none -> idle-5dB*2,idle*2,keep*2
+    otherwise -> idle-5dB*2
+end
+when sound=m before=pause -> keep*2,idle*2,keep*2
+when sound=nasals voice!=female -> keep*2
+when sound=R,Y,l,n,r,ng transition=under-75ms -> idle*2
+within stress=none
+    when sound=z formants=at-least-5 -> idle*2
+    when sound=z voice=regular-female -> tilt(50)*2
+    when sound=z formants=at-least-4 -> idle*2
+    when sound=R,Y,l,n,o,r,u,ng -> idle*2
+end
+when sound=o,u voice=female -> idle-1dB*2
+when sound=glides voice!=female join!=none -> idle*2
+when sound=glides after=u stress=none -> shared
+within tail=at-least-3ms
+    when after=pause,l,m,n,edge -> keep*4
+    when voice!=female -> idle*2,keep*2
+    when formants=at-least-5 -> idle@floor(10dB)*2,keep*2
+    when voice=regular-female interior=under-59ms -> idle+2dB*2,keep*2
+    when voice=regular-female -> idle+3dB*2,keep*2
+    when formants=under-4 -> idle+tilt(10)+4dB*2,keep*2
+    otherwise -> idle*2,keep*2
+end
+when sound=pause,B,S,b,d,f,j,k,p,s -> keep*2
+when sound!=G,g,w,y voice!=female -> idle*2
+when sound=vowels stress=none -> idle+2dB*2
+when sound=vowels -> idle+1dB*2
+within voice!=female
+    when sound=glides after=a,e,o,u -> shared
+    when before!=pause -> idle*2
+    when sound=glides -> idle*2
+    otherwise -> idle*4,keep*2
+end
+when sound=w after=vowels stress!=none -> shared
+when sound!=plain-tilt formants=under-5 -> idle+5dB*2
+when sound!=plain-tilt -> idle+5dB@zero(15dB)*2
+within sound=G stress=none
+    when rate!=8k -> idle*2
+    within after!=l
+        apply formant-tilt
+    end
+    when formants=at-least-4 -> idle+tilt(10)*2
+    otherwise -> idle+tilt(10)+4dB*2
+end
+when sound=glides before=L,r,ng transition=under-75ms -> shared
+within stress!=none
+    when sound=y join!=none transition=under-75ms -> idle*2
+    when sound=y after=vowels -> shared
+    when sound=glides transition=under-75ms -> idle*2
+end
+within stress=none
+    when sound=glides before=vowels -> idle*2
+    when sound=glides -> shared
+    when before=pause formants=at-least-5 -> idle@zero(30dB)*2
+    when formants=at-least-5 -> idle@zero(20dB)*2
+    when voice=regular-female interior=under-80ms -> idle+2dB*2
+end
+within sound=tilt-fricatives
+    when voice=regular-female interior=under-119ms formants=under-5 -> keep*2
+    within formants=at-least-5
+        when join!=none -> idle@floor(10dB)*2
+        when next-stress=none -> idle@zero(20dB)*2
+        when before=pause -> idle@zero(30dB)*2
+        otherwise -> idle@floor(10dB)*2
+    end
+    when voice=regular-female -> idle+3dB*2
+end
+when stress=none formants=under-4 -> idle+tilt(10)+4dB*2
+when sound=tilt-fricatives formants=under-4 -> idle+tilt(10)+4dB*2
+when sound=tilt-fricatives -> idle*2
+when after=b,d,g,k,p,t transition=at-least-75ms -> idle*2
+when transition=at-least-75ms -> shared
+when before=pause rate!=8k -> idle*4,keep*2
+when rate!=8k -> idle*2
+when after=l formants=at-least-4 -> idle+tilt(10)*2
+within before=D,a,e,i,m,o,r,u,w,y
+    apply formant-tilt
+end
+within formants=at-least-4
+    when join!=none -> idle+tilt(10)*2
+    when sound=z -> tilt(50)*2
+    otherwise -> tilt(50)*2,idle*2,keep*2
+end
+when before=pause -> idle+tilt(10)+4dB*2,idle*2,keep*2
+otherwise -> idle+tilt(10)+4dB*2

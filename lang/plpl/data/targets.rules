@@ -330,3 +330,97 @@ when next-class=vowel,glide,liquid,nasal,fricative -> keep*4
 when before=d,l,r,s,t,z -> keep*2
 when after=L,R,S,Z,f,s,v,z,A -> keep*4
 otherwise -> keep*2
+
+# Spectral tilt
+
+group short-stop-tilt b k p
+group coronal-stops d t
+group tilt-vowels c o u x
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# Before e and E, the tilt track on d can retain four points.
+# Keep the syllable join and the preceding nasal distinct.
+adjust TL
+when sound=d before=e join!=syllable -> keep*4
+when sound=d before=E after=nasals -> keep*4
+when sound=pause,L,S,f,s,A,edge,unlisted -> keep*2
+when sound=k before=nasals -> keep*4
+when sound=N voice=regular-female -> idle+5dB@zero(15dB)*2
+when sound=N voice=female -> idle+5dB*2
+when sound=d before=e stress!=none -> keep*4
+when sound=d before=E stress!=none -> keep*4
+when sound=d before=E join=syllable -> keep*2
+when sound=stops before=ordinary-stop-right -> keep*4
+when sound=coronal-stops before=G,d,n -> keep*2
+when sound=stops before=d -> keep*4
+when sound=b,k before=short-stop-tilt -> keep*2
+when sound=d before=e after=vowels -> keep*2
+when sound=d before=e -> keep*4
+when sound=d,k,t before!=b,e,k,p -> keep*2
+when sound=coronal-stops after=u -> keep*4
+when sound=d after=L,R,S,Z,f,s,v,z,A -> keep*4
+when sound=d -> keep*2
+when sound=stops before=e -> keep*4
+when sound=r before!=G,Z,i,y,A,edge,unlisted phoneme!=J -> idle*2
+when sound=r voice!=female phoneme!=J -> idle+2dB*2
+within voice=female
+    when sound=m before=pause -> idle-5dB*2,idle*2,keep*2
+    when sound=m -> idle-5dB*2
+    when sound=r before=i,y -> idle+2dB*2
+    when sound=G,l,n,r,w,y before!=pause,f,v -> idle*2
+    when sound=l,r,w,y -> idle*2
+    when sound=nasals before=v -> idle-5dB*2
+    when sound=nasals before!=f -> idle*4,keep*2
+end
+when sound=G,m,n before=pause -> keep*2,idle*2,keep*2
+within sound=nasals
+    when voice!=female -> keep*2
+    when after=c -> idle*2
+    otherwise -> idle-5dB*2
+end
+when before=vowels voice!=female -> idle*2
+when sound!=stops voice!=female phoneme=J -> keep*2
+when sound=tilt-vowels stress=none -> idle*2
+when sound=tilt-vowels voice=female -> idle-1dB*2
+when sound!=R,b,g,p,t voice!=female -> idle*2
+when sound=vowels stress=none -> idle+2dB*2
+when sound=vowels -> idle+1dB*2
+within voice!=female
+    when sound=R after!=stops -> idle*2
+    when before=m,v -> keep*2
+    when sound=R after!=d -> idle*2
+end
+when sound!=stops before=b next-join!=none,word -> keep*2
+when sound=R before=stops voice!=female -> keep*2
+when sound=R voice!=female -> idle*2
+when sound=R before=f,v next-join=none -> keep*2
+when sound!=stops before!=nasals next-join=none rate!=8k -> idle*2
+when sound=R,Z,v after=stops next-join=word -> keep*2
+within sound!=stops
+    within next-join!=none
+        when phoneme!=J rate!=8k -> idle*2
+        within phoneme!=J
+            apply formant-tilt
+        end
+        otherwise -> keep*2
+    end
+    when after!=b rate!=8k -> idle*2
+    within after!=b
+        apply formant-tilt
+    end
+    within before!=nasals
+        apply formant-tilt
+    end
+    otherwise -> keep*2
+end
+when before=short-stop-tilt after=u -> keep*2
+when after!=a -> keep*4
+when before=short-stop-tilt -> keep*4
+otherwise -> keep*2

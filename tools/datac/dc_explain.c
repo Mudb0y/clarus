@@ -344,6 +344,26 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
     return false;
 }
 
+static void explain_idle_level(const int16_t *point)
+{
+    unsigned flags = (unsigned)point[0] >> 4;
+    int offset = point[1], value = point[2];
+    if (flags & (CLARUS_VC_FLOOR | CLARUS_VC_IDLE_OWN))
+        printf("use %d dB at idle zero, otherwise ", value);
+    else if (flags & CLARUS_VC_IDLE_ZERO)
+        printf("keep zero at idle zero, otherwise ");
+    else if (flags & CLARUS_VC_IDLE_LOW)
+        printf("use zero below 10 dB, otherwise ");
+    printf("use %sidle level", flags & CLARUS_VC_IDLE_11K ? "full-rate " : "");
+    if (offset)
+        printf(" %+d dB", offset);
+    if (value && !(flags & (CLARUS_VC_FLOOR | CLARUS_VC_IDLE_OWN)))
+        printf(" plus %d times tilt divided by 40", value);
+    if ((flags & CLARUS_VC_FLOOR) || offset < 0 || value < 0)
+        printf(", floor at %d dB", flags & CLARUS_VC_FLOOR ? value : 0);
+    putchar('\n');
+}
+
 static int explain_select(const asked *a, int out, const clm_out *o, const int32_t *feat, uint32_t entry)
 {
     const clm_select *p = TABP(a->h, CLM_T_INT, clm_select) + o->a;
@@ -414,7 +434,7 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             if (how && !rec[i + 1] && !rec[i + 2])
                 printf("  %.2s point %d, %s\n", name, i / 3 + 1, how);
         }
-    } else if (!strcmp(name, "AF.voice") || !strcmp(name, "AV.voice") ||
+    } else if (!strcmp(name, "AF.voice") || !strcmp(name, "AV.voice") || !strcmp(name, "TL.voice") ||
                (name[0] == 'A' && name[1] >= '2' && name[1] <= '5' && !strcmp(name + 2, "F.voice"))) {
         int len = name[2] == '.' ? 2 : 3;
         int width = 0;
@@ -429,6 +449,8 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
                 printf("keep original level\n");
             else if (rec[i] == CLARUS_VC_ABS)
                 printf("set level to %d dB\n", rec[i + 1]);
+            else if (rec[i] & (CLARUS_VC_IDLE_BASE << 4))
+                explain_idle_level(rec + i);
             else if (rec[i + 2]) {
                 const char *term = (rec[i] & (CLARUS_VC_TILT_11K << 4)) ? "full-rate tilt" : "tilt";
                 printf("add %d times %s divided by 40", rec[i + 2], term);
