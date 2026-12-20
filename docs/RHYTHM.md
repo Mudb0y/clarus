@@ -47,6 +47,43 @@ transition goes from 36 to 76 ms. In `안녕하세요.` the same
 edit leaves the waveform unchanged. Restore the 40 ms setting
 to return to the reference speech.
 
+## Timing a Korean consonant after ng
+
+In [consonant.rules](../lang/kokr/data/consonant.rules), the following
+lines are part of a longer, ordered program.
+
+```text
+within after=nasals,_A,_e,_i
+  within after=n,ng
+    when after=ng sound=voiceless-obstruents -> 77ms
+    within after=n
+      when sound=coronals -> 47ms
+      when sound=voiceless-obstruents -> 107ms
+    end
+    otherwise -> 42ms
+  end
+```
+
+Here `after` tests the previous sound. The outer rule admits several
+sounds, then the inner rule restricts that choice to `n` and `ng`.
+A former test for `g,k,kh,kk,ng` can only select `ng` here. The other
+branch handles `n`, with the coronal rule taking priority. Earlier
+conditions outside this excerpt still matter.
+
+```sh
+zig build -Dlangs=kokr -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py kokr consonant --entry 1271
+zig-out/bin/clarus -L ko-KR -o original.wav '통신합니다.'
+```
+
+Entry 1271 selects `S` after `ng` with 770 ticks of consonant span.
+To hear a change, edit the 77 ms result on the `after=ng` line to
+`107ms`. Rebuild and repeat the query. The entry stays 1271 and the
+span becomes 1070 ticks. In this phrase the `S` starts at 210 ms.
+Its transition still lasts 20 ms, so the complete sound grows from
+97 to 127 ms. The same edit leaves `안녕하세요.` unchanged.
+Restore `77ms` and rebuild to reproduce the original timing.
+
 ## Finding and previewing an edit
 
 The [source viewer](../tools/dev/rule_view.py) works with Python 3.10
@@ -145,6 +182,16 @@ exist for one sound, `short`, `middle` and `long` sort their reference
 lengths. These names do not assert phonemic vowel length or stress.
 They affect only the expressions that mention them. Check the contexts
 again if changing the surrounding conditions.
+
+The contextual sound tests were simplified from the local Clarus
+programs at `eda52f6`. Intersect explicit sound lists with the
+restrictions enclosing them. In a duration program a preceding
+unconditional result for one set also excludes that set from subsequent
+rules in the same scope. The Korean example above uses only the enclosing
+restriction. Keep shared groups symbolic so editing a group still changes
+its callers. A shorter test is equivalent inside its original context.
+Recheck its meaning when moving it outside that context. This method
+also applies to the [acoustic programs](ADJUSTMENTS.md).
 
 The head-size boundary occurs throughout the duration data. Directly
 adjacent alternatives with identical other conditions yield 602
