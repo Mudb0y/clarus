@@ -26,7 +26,7 @@ Run these commands from the top of the checkout.
 ```sh
 zig build -Drule-vm -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L ja-JP -o sample.wav '今日はいい天気ですね。'
-zig build check-rules
+zig build check-rules -Drule-vm
 ```
 
 With `-Drule-vm`, all 15 languages use `data/realise.rules` in place of
@@ -83,6 +83,14 @@ If a change deliberately
 alters a pronunciation, the standalone program still builds. The comparison
 prints a counterexample so you can inspect the difference before deciding
 whether to keep the edit.
+
+With `-Drule-vm`, `check-rules` also audits the compiled packs. This
+catches a missing rule file even when every supplied rule matches.
+For example, omitting `nucleus.rules` leaves a tree at
+`model/timing/nucleus`. Across all languages the audit counts
+1,485 model rule outputs. The independent segment comparisons cover
+the other 16 outputs. Use `clarus-datac --audit-rules FILE.pack`
+to check an individual compiled pack for remaining trees.
 
 For an end-to-end comparison, use two installed builds with their own
 executables and libraries. Keep the unmodified reference in a separate

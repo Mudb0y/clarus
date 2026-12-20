@@ -206,6 +206,7 @@ int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem);
 /* --dump PACK [--as KIND[:NAME]]: the directory, the manifest and the state of every model; or
    what the pack holds of one kind, by that kind's own listing. 0 or -1. */
 int dc_dump(clarus_datac *dc, const char *path, const char *as);
+int dc_audit_rules(const char *path);
 
 /* ---- dc_explain.c ---------------------------------------------------------------------------- */
 

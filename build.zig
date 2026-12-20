@@ -958,6 +958,10 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
                 pack.addArg(path);
                 pack.addFileInput(b.path(path));
             }
+            const audit = b.addRunArtifact(host.datac);
+            audit.addArg("--audit-rules");
+            audit.addFileArg(pack_file);
+            verify.dependOn(&audit.step);
         }
         for (notices) |path| pack.addFileInput(b.path(path));
         bundle.addPrefixedFileArg(b.fmt("{s}=", .{lang}), pack_file);

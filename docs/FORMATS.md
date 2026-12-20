@@ -979,12 +979,21 @@ end in its only zero mask.
 clarus-datac [options] -o OUT FILE...
 clarus-datac [options] --embed SYMBOL -o OUT.c FILE...
 clarus-datac [options] --check FILE...
+clarus-datac --audit-rules PACK
 clarus-datac --bundle [--rules] -o OUT.c [TAG=PACK...]
 clarus-datac [options] --dump PACK [--as KIND[:NAME]]
 clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
 clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | FILE...)   < queries
 clarus-datac --kinds
 ```
+
+`--audit-rules` verifies the pack and opens each `model/` section.
+It counts fixed and programmable outputs and names each remaining
+integer or record tree. It fails on a remaining tree, an invalid
+model or a pack without any model rule outputs. It excludes tables,
+formulas and the separate segment VM from the count. The audit
+examines only the sections present. Use `--check` with the sources
+to compare their behavior with the reference.
 
 When querying a compiled pack with `--symbols`, `--eval` and `--explain` accept inventory
 sound and phoneme names on features of those domains. Numeric IDs take

@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "datac_int.h"
+#include "pack/clm_int.h"
 
 int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
 {
@@ -38,6 +39,47 @@ int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
     }
     *mem = raw;
     return 0;
+}
+
+/* --check evaluates the supplied rules. A missing file can leave an
+   original tree in the installed model without failing that comparison.
+   Audit the actual pack so omissions in the build are visible too. */
+int dc_audit_rules(const char *path)
+{
+    clarus_pack p;
+    uint8_t *mem;
+    unsigned rules = 0, trees = 0;
+    if (dc_pack_load(path, &p, &mem) != 0)
+        return -1;
+    for (uint32_t i = 0; i < p.nsection; i++) {
+        const clarus_pk_dirent *d = clarus_pack_at(&p, i);
+        if (strncmp(d->name, "model/", 6))
+            continue;
+        clarus_clm e;
+        if (clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, NULL, NULL) != CLARUS_E_OK ||
+            e.bound != d->schema) {
+            fprintf(stderr, "%s: invalid model %s\n", path, d->name);
+            free(mem);
+            return -1;
+        }
+        const clm_hdr *h = (const clm_hdr *)(const void *)e.blob;
+        const clm_out *out = (const clm_out *)(const void *)(e.blob + h->tab[CLM_T_OUT].off);
+        for (int j = 0; j < clarus_clm_outputs(&e); j++) {
+            unsigned type = out[j].type;
+            if (type == CLM_O_TREE_INT || type == CLM_O_TREE_REC) {
+                fprintf(stderr, "%s: %s/%s still uses a tree\n", path, d->name, clarus_clm_output_name(&e, j));
+                trees++;
+            } else if (type != CLM_O_TABLE && type != CLM_O_FORM) {
+                rules++;
+            }
+        }
+    }
+    free(mem);
+    printf("%s: %u rule output%s, %u tree output%s\n", path, rules, rules == 1 ? "" : "s",
+           trees, trees == 1 ? "" : "s");
+    if (!rules && !trees)
+        fprintf(stderr, "%s: no model rule outputs to audit\n", path);
+    return rules && !trees ? 0 : -1;
 }
 
 int dc_dump(clarus_datac *dc, const char *path, const char *as)
