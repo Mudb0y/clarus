@@ -105,6 +105,8 @@ struct clarus_datac {
 
 /* ---- dc_util.c ------------------------------------------------------------------------------- */
 
+int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *assign, int nassign);
+int dc_check_segments(clarus_datac *dc, bool check);
 bool dc_procedural_segments(clarus_datac *dc, const clarus_clm *model);
 void dc_init(clarus_datac *dc);
 void dc_free(clarus_datac *dc);

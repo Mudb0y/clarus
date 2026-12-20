@@ -33,6 +33,7 @@ static const struct kind_rule {
     { "language",  O(AUTHORED) | O(SPEC),                                 false },
     { "charset",   O(AUTHORED) | O(SPEC),                                 false },
     { "inventory", O(SPEC) | O(AUTHORED),                                 false },
+    { "segments",  O(AUTHORED),                                            false },
     { "features",  O(AUTHORED) | O(LITERATURE),                           false },
     { "mouth",     O(READBACK),                                           true  },
     { "presets",   O(SPEC),                                               true  },

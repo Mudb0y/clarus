@@ -181,6 +181,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     char why[160], at[512];
     int out, rc;
 
+    if (!strcmp(what, "segments/seg"))
+        return dc_explain_segments(dc, p, assign, nassign);
     if (output == NULL || output[1] == '\0') {
         fprintf(stderr, "clarus-datac: --explain takes MODEL/OUTPUT, as timing/lead\n");
         return -1;

@@ -34,8 +34,10 @@
 #include <string.h>
 
 #include "model/feat_schema.h"
-#ifdef CLARUS_PROCEDURAL
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_RULE_VM)
 #include "model/segment_rule.h"
+#endif
+#ifdef CLARUS_PROCEDURAL
 
 static const uint8_t *direct_map(const clarus_langdata *L)
 {
@@ -64,6 +66,10 @@ int clarus_realise_ready(const clarus_langdata *L)
         return CLARUS_E_ARG;
     if (L->inv.phoneme == NULL || L->inv.sound == NULL || L->inv.nphoneme == 0 || L->inv.nsound < 2)
         return CLARUS_E_DATA;
+#ifdef CLARUS_RULE_VM
+    if (L->segments.spelling)
+        return 0;
+#endif
 #ifdef CLARUS_PROCEDURAL
     if (direct_map(L))
         return 0;
@@ -274,9 +280,18 @@ int clarus_realise_word(const clarus_langdata *L, clarus_stretch *s, uint32_t wo
 
             if (phone >= s->nphone)
                 return CLARUS_E_INTERNAL;
-#ifdef CLARUS_PROCEDURAL
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_RULE_VM)
             int16_t result[7];
-
+#endif
+#ifdef CLARUS_RULE_VM
+            if (L->segments.spelling) {
+                (void)answer(L, s, phone, watch, vec, NULL, NULL);
+                if (!clarus_run_segments(&L->segments, vec, result, NULL))
+                    return CLARUS_E_DATA;
+                rec = result;
+            } else
+#endif
+#ifdef CLARUS_PROCEDURAL
             if (map) {
                 (void)answer(L, s, phone, watch, vec, NULL, NULL);
                 if (!clarus_segment_rule(map, L->inv.nphoneme, vec, result))

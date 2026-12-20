@@ -74,6 +74,7 @@ const Config = struct {
     sanitize: Sanitize,
     werror: bool,
     procedural: bool = false,
+    rule_vm: bool = false,
     /// The C library's headers, for a target without a C library (UEFI).
     libc_include: ?LazyPath = null,
     /// The flags of every C file of the target build.
@@ -149,6 +150,7 @@ pub fn build(b: *Build) void {
     }
 
     const config: Config = .{
+        .rule_vm = b.option(bool, "rule-vm", "Compile editable language programs where available") orelse false,
         .procedural = b.option(bool, "procedural", "Try verified handwritten speech rules") orelse false,
         .target = target,
         .optimize = optimize,
@@ -162,7 +164,7 @@ pub fn build(b: *Build) void {
     const host = Host.create(b, werror);
     host.install(b, b.getInstallStep());
     host.install(b, b.step("host", "The host tools alone: the data compiler and the table generators"));
-    const generated = generate(b, host, langs, config.procedural);
+    const generated = generate(b, host, langs, config);
     addKernelSource(b, b.step(
         "kernel-src",
         "The engine's sources for a Linux kernel build (Kbuild), generated ones included, in kernel-src/",
@@ -339,6 +341,7 @@ fn coreFlags(
 /// has one, and the sanitizer of the build.
 fn createModule(b: *Build, config: Config) *Build.Module {
     const module = createPublicModule(b, config);
+    if (config.rule_vm) module.addCMacro("CLARUS_RULE_VM", "1");
     if (config.procedural) module.addCMacro("CLARUS_PROCEDURAL", "1");
     module.addIncludePath(b.path("src"));
     // The platform's half of base/thread.h.
@@ -810,6 +813,7 @@ const Host = struct {
 /// The sources the build writes, and the packs they are made from.
 const Generated = struct {
     procedural: bool,
+    rule_vm: bool,
     /// The C files: the tables the generators print, the language registry, and the languages'
     /// packs bundled as C (or the empty pack of a language with no data files yet).
     sources: []const LazyPath,
@@ -821,7 +825,9 @@ const Generated = struct {
 
 /// The sources the build writes: the tables the generators print, the language registry, and the
 /// languages' packs bundled as C, or the empty pack of a language with no data files yet.
-fn generate(b: *Build, host: Host, langs: []const []const u8, procedural: bool) Generated {
+fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Generated {
+    const procedural = config.procedural;
+    const verify = b.step("check-rules", "Compare editable programs against every supported reference context");
     const us_acoustics: []const []const u8 = &.{
         "lang/enus/data/codes-core.tsv",      "lang/enus/data/codes.tsv",
         "lang/enus/data/language.tsv",        "lang/enus/data/mouth.tsv",
@@ -883,9 +889,29 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, procedural: bool) 
         if (procedural) pack.addArg("--procedural");
         pack.addArg("-o");
         const pack_file = pack.addOutputFileArg(b.fmt("pack_{s}.pack", .{lang}));
+        // Each migrated stage can build entirely from its rule source.
+        // Only check-rules reads both the program and the reference.
+        const script = b.fmt("lang/{s}/data/realise.rules", .{lang});
+        const migrated = i < langs.len and exists(b, script);
+        if (migrated) {
+            const compare = b.addRunArtifact(host.datac);
+            compare.setCwd(b.path("."));
+            compare.addArg("--check");
+            for ([_][]const u8{ "phones.tsv", "mouth.tsv", "realise.rules", "realise.clm" }) |base| {
+                const path = b.fmt("lang/{s}/data/{s}", .{ lang, base });
+                compare.addArg(path);
+                compare.addFileInput(b.path(path));
+            }
+            verify.dependOn(&compare.step);
+        }
         for (data) |path| {
+            if (config.rule_vm and migrated and std.mem.eql(u8, std.fs.path.basename(path), "realise.clm")) continue;
             pack.addArg(path);
             pack.addFileInput(b.path(path));
+        }
+        if (config.rule_vm and migrated) {
+            pack.addArg(script);
+            pack.addFileInput(b.path(script));
         }
         for (notices) |path| pack.addFileInput(b.path(path));
         bundle.addPrefixedFileArg(b.fmt("{s}=", .{lang}), pack_file);
@@ -895,7 +921,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, procedural: bool) 
         files.append(arena, bundle_c) catch @panic("OOM");
         names.append(arena, "packs_bundle.c") catch @panic("OOM");
     }
-    return .{ .sources = files.items, .names = names.items, .packs = packs.items, .procedural = procedural };
+    return .{ .sources = files.items, .names = names.items, .packs = packs.items, .procedural = procedural, .rule_vm = config.rule_vm };
 }
 
 /// The engine as a tree of sources for the Linux kernel's build system (port/linux-kernel/README):
@@ -999,10 +1025,10 @@ fn addKernelSource(b: *Build, step: *Build.Step, langs: []const []const u8, gene
         \\CLARUS_FRAME_LIMIT := $(if $(CONFIG_KASAN_STACK),2048,1024)
         \\CLARUS_CFLAGS := -I$(CLARUS_DIR)/port/linux-kernel/include -I$(CLARUS_DIR)/port/linux-kernel \
         \\    -I$(CLARUS_DIR)/src -I$(CLARUS_DIR)/include -std=gnu11 \
-        \\    -Wframe-larger-than=$(CLARUS_FRAME_LIMIT) -Wno-declaration-after-statement{s}{s}
+        \\    -Wframe-larger-than=$(CLARUS_FRAME_LIMIT) -Wno-declaration-after-statement{s}{s}{s}
         \\
         \\{s}
-    , .{ objects.items, if (polish) " -DCLARUS_POLISH" else "", if (generated.procedural) " -DCLARUS_PROCEDURAL" else "", lang_flags.items });
+    , .{ objects.items, if (polish) " -DCLARUS_POLISH" else "", if (generated.procedural) " -DCLARUS_PROCEDURAL" else "", if (generated.rule_vm) " -DCLARUS_RULE_VM" else "", lang_flags.items });
     Put.file(b, step, written.add("Kbuild.clarus", fragment), "Kbuild.clarus");
     Put.file(b, step, written.add("Kbuild",
         \\# Kbuild -- generated by build.zig (zig build kernel-src); do not edit. Builds the Speakup
@@ -1590,6 +1616,7 @@ fn nvdaAddon(
         const target = b.resolveTargetQuery(arch.query);
         const config: Config = .{
             .procedural = generated.procedural,
+            .rule_vm = generated.rule_vm,
             .target = target,
             .optimize = .small,
             .sanitize = .none,

@@ -15,6 +15,29 @@ enum { CLARUS_FL_REALISE(SEG_CAT, SEG_INT) SEG_FEATURES };
 #undef SEG_INT
 #undef SEG_CAT
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+#include "pack/rule_vm.h"
+#include "model/feat.h"
+
+/* The compiler's comparison and live synthesis must project edges identically. */
+static inline int clarus_run_segments(const clarus_seg_vm *seg, const int32_t *v,
+                                      int16_t out[7], unsigned *clause)
+{
+    uint32_t ph = (uint32_t)v[SEG_R_PH], prev = (uint32_t)v[SEG_R_PH_PREV], next = (uint32_t)v[SEG_R_PH_NEXT];
+    uint32_t before = (uint32_t)v[SEG_R_JU_BEFORE];
+
+    if (ph >= seg->count || (prev != CLARUS_FEAT_EDGE && prev >= seg->count) ||
+        (next != CLARUS_FEAT_EDGE && next >= seg->count) || before > CLARUS_JU_EDGE)
+        return 0;
+    uint8_t input[RULE_INPUTS] = {
+        (uint8_t)ph, (uint8_t)(prev == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : prev),
+        (uint8_t)(next == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : next), (uint8_t)before
+    };
+
+    return clarus_seg_run(seg, input, out, clause);
+}
+#endif
+
 /* Two sound IDs per phoneme. A second ID of zero ends the spelling.
    A Japanese /h/ and a vowel that accepts it carry complementary flags.
    Edges have neither flag and cannot cause an out-of-range lookup. */

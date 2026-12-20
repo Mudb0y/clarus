@@ -315,6 +315,62 @@ static void check_voided_pause(const clarus_langdata *L)
     a = NULL;
 }
 
+#ifdef CLARUS_RULE_VM
+static void test_segment_program(void)
+{
+    /* Phone 0 yields one sound, phone 1 yields two with source.
+       Fold an h onset into the first sound at the left edge. */
+    uint8_t bytes[] = {
+        1, 0, RULE_SOURCE | 2, RULE_SOURCE | 3,
+        1, 0, 0, 0, 0, 0, 0, 0, 128,
+        1, RULE_H, RULE_PREV, 0, 0, RULE_PLAIN
+    };
+    clarus_seg_vm seg;
+    int16_t result[7];
+    int32_t features[SEG_FEATURES] = { 0 };
+    unsigned clause = 0;
+
+    for (size_t size = 0; size < sizeof bytes; size++) {
+        CHECK_EQ(clarus_seg_open(&seg, bytes, size, 2, 4), CLARUS_E_DATA);
+        CHECK(seg.spelling == NULL);
+    }
+    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4), CLARUS_E_OK);
+    features[SEG_R_PH] = 1;
+    features[SEG_R_PH_PREV] = CLARUS_FEAT_EDGE;
+    CHECK_EQ(clarus_run_segments(&seg, features, result, &clause), 7);
+    CHECK_EQ(clause, 0);
+    CHECK_EQ(result[0], 2);
+    CHECK_EQ(result[1], 2);
+    CHECK_EQ(result[2], 1);
+    CHECK_EQ(result[3], CLARUS_ONSET_H);
+    CHECK_EQ(result[4], 3);
+    CHECK_EQ(result[5], 1);
+    CHECK_EQ(result[6], 0);
+    features[SEG_R_PH_PREV] = 0;
+    CHECK_EQ(clarus_run_segments(&seg, features, result, &clause), 7);
+    CHECK_EQ(clause, 1);
+    CHECK_EQ(result[3], CLARUS_ONSET_NONE);
+    features[SEG_R_PH_NEXT] = 256;
+    CHECK_EQ(clarus_run_segments(&seg, features, result, NULL), 0);
+    features[SEG_R_PH_NEXT] = 0;
+    features[SEG_R_PH] = -1;
+    CHECK_EQ(clarus_run_segments(&seg, features, result, NULL), 0);
+
+    const uint8_t corrupt[][2] = {
+        { 0, 4 }, { 1, RULE_SOURCE }, { 4, 255 }, { 13, 0 }, { 14, RULE_ACTIONS },
+        { 15, RULE_INPUTS }, { 16, 1 }, { 17, 1 }, { 18, RULE_ACTIONS }
+    };
+    for (size_t i = 0; i < sizeof corrupt / sizeof corrupt[0]; i++) {
+        unsigned offset = corrupt[i][0];
+        uint8_t saved = bytes[offset];
+
+        bytes[offset] = corrupt[i][1];
+        CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4), CLARUS_E_DATA);
+        bytes[offset] = saved;
+    }
+}
+#endif
+
 static void test_segment_rules(void)
 {
     const uint8_t map[] = { 3, SEG_GIVE_H, 5 | SEG_ACCEPT_H, 0, 6, 9 };
@@ -373,6 +429,9 @@ int main(int argc, char **argv)
     rc = clarus_realise_ready(&L);
     SKIP_IF_NOSYS(rc, "stage C is a stub");
     CHECK_EQ(rc, 0);
+#ifdef CLARUS_RULE_VM
+    test_segment_program();
+#endif
     test_segment_rules();
     check_two_words(&L);
     check_start_of_stretch(&L);

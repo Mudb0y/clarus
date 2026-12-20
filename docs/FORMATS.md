@@ -17,6 +17,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `setup.tsv` (optional / fixtures; active languages use `voice.clm`) | `setup` | `setup` |
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
+| [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -69,6 +70,7 @@ Unknown `#:` keys are rejected.
 | `setup` | `readback` |
 | `codes` | `readback` |
 | `model` | `measured` |
+| `segments` | `authored` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
@@ -150,6 +152,7 @@ const size_t SYMBOL_size = N;
 | `setup` | `count` `clarus_pk_setup` structs (308 bytes each) |
 | `codes` | `count` `clarus_pk_code` structs (32 bytes each), sorted by `(column, name)` |
 | `table/<name>` | `clarus_pk_table` header, `nrow * ncol` `(offset, length)` cells, and NUL-terminated string pool; rows sorted bytewise by key (`count == nrow`) |
+| `rules/seg` | [Sound spellings and context program](RULES.md#bytecode-and-limits) |
 | `model/<name>` | Compiled `.clm` blob (section 5.9) |
 | `manifest` | Text manifest (below) |
 
