@@ -4,7 +4,7 @@
  */
 #include <string.h>
 
-#include "datac_int.h"
+#include "dc_select.h"
 #include "model/pitch.h"
 #include "pack/clm_int.h"
 
@@ -159,6 +159,8 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             clarus_datac_error(dc, f, line, "too many words in pitch setting");
             continue;
         }
+        if (n == 1 && !strcmp(w[0], "ownership"))
+            return dc_parse_scalar(dc, f, i + 1, 1, DC_OWNERSHIP);
         while (k < CLARUS_COUNT(settings) && strcmp(settings[k].key, w[0]))
             k++;
         if (k == CLARUS_COUNT(settings) || seen[k]) {

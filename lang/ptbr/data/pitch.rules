@@ -2,7 +2,7 @@
 #: kind pitch
 #: lang ptbr
 #: origin measured
-#: source Fixed pitch outputs of the Clarus ptbr pitch.clm model at 3e41be0
+#: source Settings and target ownership inferred from the Clarus ptbr pitch.clm model at 3e41be0
 #: corpus Existing Clarus pitch measurements documented in that model
 
 height-order backward
@@ -11,3 +11,30 @@ locate-syllable target-time
 accent-targets opening conditional-opening early-low stress-low stress-high optional-low-1 optional-stress-low ending
 assign-to-emitter opening conditional-opening early-low
 count-from model
+
+ownership
+
+ordinary
+# Low preceding pitch is the strongest cue. Check the last high
+# separately, since it can belong to a different target.
+within last-height=under-8%
+  when last-high=under-20% -> previous
+  otherwise -> current
+end
+within last-high=under-5%
+  when target-gap=under-32ms -> previous
+  otherwise -> current
+end
+# Above those height thresholds, only short phrases can look back.
+when phrase-syllables=at-least-15 -> current
+within phrase-syllables=under-14
+  when syllable-in-phrase=under-6 -> current
+  when word-in-phrase=at-least-3 -> current
+  when nucleus-duration=at-least-36ms accent-two-ahead=weak,unaccented,minor -> previous
+  otherwise -> current
+end
+# Exactly fourteen syllables. Look for an accent three syllables ahead.
+when phrase-words=under-9 -> current
+when words-left=at-least-3 -> current
+when word-in-phrase=under-8 accent-three-ahead=weak,unaccented,minor,nuclear -> previous
+otherwise -> current

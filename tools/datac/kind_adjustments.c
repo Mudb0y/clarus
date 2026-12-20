@@ -1,4 +1,4 @@
-/* Ordered sound contexts for pause lengths, target spans and voice adjustments.
+/* Ordered contexts for timing, pitch ownership, target spans and voice adjustments.
    Each program keeps its own output, values and diagnostic numbers. */
 #include <string.h>
 
@@ -134,7 +134,7 @@ const char *const *dc_adjustment_labels(const char *feature)
 {
     if (!strcmp(feature, "prev_stress"))
         return stresses;
-    if (!strcmp(feature, "prev_cls"))
+    if (!strcmp(feature, "prev_cls") || !strcmp(feature, "coda_cls"))
         return classes;
     for (size_t i = 0; i < CLARUS_COUNT(fields); i++)
         if (!strcmp(fields[i].feature, feature))
@@ -179,7 +179,8 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
         if (labels == numeric_codes) {
             long long code;
             int32_t named;
-            const char *column = !strcmp(t->name, "w_accent_prev") ? "w_accent" : t->name;
+            const char *column = !strcmp(t->name, "w_accent_prev") || !strcmp(t->name, "accent_prev") ||
+                                 !strncmp(t->name, "acc_syl", 7) ? "w_accent" : t->name;
             if (clarus_datac_int(arg, INT16_MIN, INT16_MAX, &code))
                 k = (int)code;
             else if (clarus_datac_code(dc, column, arg, &named) && named >= INT16_MIN && named <= INT16_MAX)
@@ -233,8 +234,77 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
     return true;
 }
 
+static char *threshold_value(char *arg, bool *yes)
+{
+    if (!strncmp(arg, "under-", 6))
+        return arg + 6;
+    if (!strncmp(arg, "at-least-", 9)) {
+        *yes = !*yes;
+        return arg + 9;
+    }
+    return NULL;
+}
+
+/* Pitch observes a syllable at a time. In particular, previous-class
+   refers to the segment before the syllable, and durations are already
+   normalized to the reference speaking rate. */
+static bool pitch_condition(clarus_datac *dc, const char *key, char *arg, dc_predicate *t, bool *yes)
+{
+    static const struct {
+        const char *key, *feature;
+        const char *const *labels;
+    } categories[] = {
+        { "stress", "stress", stresses }, { "previous-class", "prev_cls", classes },
+        { "coda-class", "coda_cls", classes }, { "word-type", "w_type", numeric_codes },
+        { "word-accent", "w_accent", numeric_codes }, { "previous-accent", "accent_prev", numeric_codes },
+        { "accent-two-ahead", "acc_syl2", numeric_codes }, { "accent-three-ahead", "acc_syl3", numeric_codes },
+        { "phrase-type", "p_type", numeric_codes }, { "break", "p_break", numeric_codes },
+        { "boundary-tone", "p_boundary", numeric_codes }
+    };
+    for (size_t i = 0; i < CLARUS_COUNT(categories); i++) {
+        if (strcmp(key, categories[i].key))
+            continue;
+        t->name = categories[i].feature;
+        return members(dc, t, arg, categories[i].labels, yes);
+    }
+    static const struct { const char *key, *feature, *suffix; } scales[] = {
+        { "syllable-duration", "syl_dur", "ms" }, { "nucleus-duration", "nuc_dur", "ms" },
+        { "target-gap", "last_dt", "ms" }, { "last-height", "last_h", "%" },
+        { "last-high", "last_high", "%" }, { "last-class", "last_class", "" },
+        { "syllable-size", "nseg", "" }, { "accents-so-far", "accents_so_far", "" },
+        { "syllables-to-accent", "syl_to_accent", "" }, { "phrase-syllables", "p_nsyl", "" },
+        { "phrase-words", "p_nword", "" }, { "phrase-index", "p_index", "" },
+        { "syllable-in-phrase", "syl_in_phrase", "" }, { "word-in-phrase", "w_in_phrase", "" },
+        { "words-left", "w_to_end", "" }, { "word-class", "w_class", "" }
+    };
+    for (size_t i = 0; i < CLARUS_COUNT(scales); i++) {
+        if (strcmp(key, scales[i].key))
+            continue;
+        size_t n = strlen(arg), suffix = strlen(scales[i].suffix);
+        if (n <= suffix || strcmp(arg + n - suffix, scales[i].suffix))
+            return false;
+        arg[n - suffix] = 0;
+        arg = threshold_value(arg, yes);
+        if (!arg)
+            return false;
+        long long v;
+        if (!strcmp(key, "word-class") && !strcmp(arg, "content"))
+            v = CLARUS_WC_CONTENT;
+        else if (!strcmp(key, "word-class") && !strcmp(arg, "verb"))
+            v = CLARUS_WC_VERB;
+        else if (!clarus_datac_int(arg, 0, INT16_MAX, &v))
+            return false;
+        t->name = scales[i].feature;
+        t->op = CLM_N_LT;
+        t->arg = (int)v;
+        return true;
+    }
+    return false;
+}
+
 /* Return a positive predicate and its required polarity. */
-static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate *t, bool *yes, int *upper)
+static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate *t, bool *yes, int *upper,
+                      enum dc_section_kind section)
 {
     char *eq = strchr(token, '=');
     if (!eq || eq == token || !eq[1])
@@ -245,6 +315,8 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
     *eq = 0;
     char *arg = eq + 1;
     t->op = CLM_N_EQ;
+    if (section == DC_OWNERSHIP)
+        return pitch_condition(dc, token, arg, t, yes);
     if (!strcmp(token, "voice")) {
         t->name = "v_class";
         if (!strcmp(arg, "regular-female")) {
@@ -308,14 +380,9 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
             *upper = (int)hi + 1;
             return true;
         }
-        if (!strncmp(arg, "under-", 6))
-            arg += 6;
-        else if (!strncmp(arg, "at-least-", 9)) {
-            arg += 9;
-            *yes = !*yes;
-        } else {
+        arg = threshold_value(arg, yes);
+        if (!arg)
             return false;
-        }
         if (!clarus_datac_int(arg, 0, INT16_MAX, &k)) {
             static const struct { const char *name; int byte; } marks[] = {
                 { "exclamation", '!' }, { "quote", '"' }, { "close-parenthesis", ')' },
@@ -922,7 +989,7 @@ enum dc_section_kind dc_timing_section(const char *name)
     return DC_ADJUSTMENTS;
 }
 
-static dc_select *timing_program(clarus_datac *dc, const clarus_datac_file *f, int line,
+static dc_select *scalar_program(clarus_datac *dc, const clarus_datac_file *f, int line,
                                  const char *name, int32_t unit, enum dc_section_kind section)
 {
     static const struct {
@@ -937,7 +1004,10 @@ static dc_select *timing_program(clarus_datac *dc, const clarus_datac_file *f, i
         { DC_PAUSES, "voice-change", "pause.voice", DC_LENGTH, false },
         { DC_TRANSITIONS, "transition-parts", "split", DC_SPLIT, false },
         { DC_TRANSITIONS, "transition-target", "lead.target", DC_TARGET, false },
-        { DC_PIECES, "release", "tail", DC_LENGTH, true }
+        { DC_PIECES, "release", "tail", DC_LENGTH, true },
+        { DC_OWNERSHIP, "ordinary", "d-o", DC_OWNER, false },
+        { DC_OWNERSHIP, "nuclear", "d-n", DC_OWNER, false },
+        { DC_OWNERSHIP, "nuclear-final", "d-nl", DC_OWNER, false }
     };
     size_t i = 0;
     while (i < CLARUS_COUNT(programs) && (programs[i].section != section || strcmp(programs[i].word, name)))
@@ -945,7 +1015,8 @@ static dc_select *timing_program(clarus_datac *dc, const clarus_datac_file *f, i
     if (i == CLARUS_COUNT(programs))
         return NULL;
     const char *output = programs[i].output;
-    for (dc_select *p = dc->timing_programs; p; p = p->next)
+    dc_select **list = section == DC_OWNERSHIP ? &dc->pitch_programs : &dc->timing_programs;
+    for (dc_select *p = *list; p; p = p->next)
         if (!strcmp(output, p->name))
             return NULL;
     dc_select *s = clarus_datac_alloc(dc, sizeof *s);
@@ -955,8 +1026,8 @@ static dc_select *timing_program(clarus_datac *dc, const clarus_datac_file *f, i
     s->name = output;
     s->result = programs[i].result;
     s->units = programs[i].scaled ? unit : 1;
-    s->next = dc->timing_programs;
-    dc->timing_programs = s;
+    s->next = *list;
+    *list = s;
     return s;
 }
 
@@ -1027,6 +1098,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     scope *current = NULL;
     pattern *patterns = NULL;
     bool defining = false, started = false;
+    bool scalar = section != DC_ADJUSTMENTS;
     dc_select *tracks[MAX_COLUMNS];
     int count = 0;
     for (int i = first; i < f->nline; i++) {
@@ -1037,19 +1109,19 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             continue;
         if (n < 0)
             goto bad;
-        if (!count && !strcmp(w[0], "group")) {
+        if (!count && section != DC_OWNERSHIP && !strcmp(w[0], "group")) {
             if (!define_group(dc, &groups, w, n))
                 goto bad;
             continue;
         }
-        if (!count && unit) {
+        if (!count && scalar) {
             enum dc_section_kind next = dc_timing_section(w[0]);
             if (n == 1 && next > section && started) {
                 section = next;
                 started = false;
                 continue;
             }
-            if (n != 1 || !(tracks[0] = timing_program(dc, f, line, w[0], unit, section)))
+            if (n != 1 || !(tracks[0] = scalar_program(dc, f, line, w[0], unit, section)))
                 goto bad;
             started = true;
             lengths = NULL;
@@ -1146,7 +1218,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         while (arrow < n && strcmp(w[arrow], "->"))
             arrow++;
         if (within) {
-            if (arrow < 2 || (arrow != n && (unit || arrow + 2 != n || count != 1 || tracks[0]->shaped)))
+            if (arrow < 2 || (arrow != n && (scalar || arrow + 2 != n || count != 1 || tracks[0]->shaped)))
                 goto bad;
         } else if (arrow + 1 >= n || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
                    (!tracks[0]->shaped && n - arrow - 1 != count)) {
@@ -1165,7 +1237,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             dc_predicate t = { 0 };
             bool yes;
             int upper = 0;
-            if (!condition(dc, groups, w[k], &t, &yes, section == DC_PAUSES ? &upper : NULL))
+            if (!condition(dc, groups, w[k], &t, &yes, section == DC_PAUSES ? &upper : NULL, section))
                 goto bad;
             if (section == DC_PAUSES && strcmp(tracks[0]->name, "pause.lead"))
                 t.name = pause_feature(t.name);
@@ -1191,14 +1263,19 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             goto bad;
         for (int j = 0; j < count; j++) {
             dc_select *s = tracks[j];
-            if (section == DC_TRANSITIONS) {
+            if (section == DC_OWNERSHIP) {
+                if (!strcmp(w[arrow + 1], "previous"))
+                    row[j]->result = 1;
+                else if (strcmp(w[arrow + 1], "current"))
+                    goto bad;
+            } else if (section == DC_TRANSITIONS) {
                 bool split = s->result == DC_SPLIT;
                 const char *value = w[arrow + 1];
                 if (!strcmp(value, split ? "divided" : "on"))
                     row[j]->result = 1;
                 else if (strcmp(value, split ? "single" : "off"))
                     goto bad;
-            } else if (unit) {
+            } else if (scalar) {
                 length_name *l = find_length(lengths, w[arrow + 1]);
                 if (l)
                     row[j]->result = l->value;
@@ -1223,21 +1300,25 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         }
         continue;
     bad:
-        clarus_datac_error(dc, f, line, "%s", section == DC_PIECES ? "invalid release rule, condition or length" :
+        clarus_datac_error(dc, f, line, "%s", section == DC_OWNERSHIP ? "invalid pitch ownership rule, condition or syllable" :
+                           section == DC_PIECES ? "invalid release rule, condition or length" :
                            section == DC_TRANSITIONS ? "invalid transition rule, condition or result" :
                            section == DC_PAUSES ? "invalid pause rule, condition or length" :
                            "invalid voice adjustment, group or track");
         return -1;
     }
-    if (count || (unit ? !started : !dc->adjustments))
-        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", unit ? "a timing rule" : "an adjustment");
+    if (count || (scalar ? !started : !dc->adjustments))
+        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", section == DC_OWNERSHIP ?
+                           "a pitch ownership rule" : scalar ? "a timing rule" : "an adjustment");
     return dc->nerror ? -1 : 0;
 }
 
-int dc_parse_timing(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section)
+int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section)
 {
     int rc = parse_programs(dc, f, first, unit, section);
-    if (rc < 0)
+    if (rc < 0 && section == DC_OWNERSHIP)
+        dc->pitch_programs = NULL;
+    else if (rc < 0)
         dc->timing_programs = NULL;
     return rc;
 }

@@ -392,6 +392,8 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         int32_t value;
         if (o->type == CLM_O_LENGTH)
             printf(", duration %u\n", result);
+        else if (o->set == CLARUS_FS_PITCH)
+            printf(", %s syllable\n", result ? "previous" : "current");
         else if (!strcmp(clarus_clm_output_name(&a->e, out), "split"))
             printf(", %s transition\n", result ? "divided" : "single");
         else

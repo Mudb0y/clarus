@@ -28,7 +28,8 @@ With `-Drule-vm`, all 15 languages use `data/realise.rules` in place of
 `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
 [transition decisions](#transition-decisions), [consonant releases](#consonant-releases)
 and [vowel reductions](#vowel-reductions)
-come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
+come from `data/timing.rules`. Pitch settings and [target ownership](#pitch-ownership)
+come from `data/pitch.rules`.
 Where present, `data/accents.rules` supplies the accent tables.
 `data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),
@@ -366,7 +367,7 @@ specifies where the voice should be in its pitch range at a given time.
 The first list below enables six kinds of targets. The second keeps four
 of those kinds on the syllable that generated them, even if a target
 falls outside its syllable. The other two use the syllable containing
-the target time.
+the target time, with an [ownership rule](#pitch-ownership) for ambiguous cases.
 
 ```text
 height-order backward
@@ -383,6 +384,7 @@ Ask the inspector to decode a target list.
 ```sh
 zig-out/host/clarus-datac --explain pitch/law.kinds \
   lang/engb/data/phones.tsv lang/engb/data/mouth.tsv \
+  lang/engb/data/codes-core.tsv lang/engb/data/codes.tsv \
   lang/engb/data/pitch.rules lang/engb/data/pitch.clm
 ```
 
@@ -433,8 +435,8 @@ The accent algorithm determines the order of targets in speech. Write
 | `group-declination on` | [Japanese](../lang/jajp/data/pitch.rules) computes declination over a pause group. |
 | `tonal-frame on` | [Mandarin](../lang/zhcn/data/pitch.rules) uses the tonal frame. |
 
-Use `off` to disable any of the three switches. Each language can edit
-only the outputs present as fixed integers in its model. Deleting a
+Use `off` to disable any of the three switches. These settings apply
+only to outputs present as fixed integers in the model. Deleting a
 setting restores the original output. Enabling a new target kind does
 not create a measured height or timing table for it. Inspect the
 available predictions and test edited speech before distributing a pack.
@@ -445,6 +447,122 @@ and [pitch_law.c](../src/model/pitch_law.c). The compiler uses the same
 direct results and independent reference checks as fixed durations.
 See [Editing accent rules](ACCENTS.md) to change a target height or
 time in context and inspect which rule wins.
+
+## Pitch ownership
+
+The pitch floor can drop from one syllable to the next. A target in
+the lead of a vowel can use either floor. Changing the owner can change
+the pitch while leaving the target time and the height above the floor
+alone. In [German](../lang/dede/data/pitch.rules), a nuclear syllable
+after a vowel first uses the preceding floor at 108 ms.
+
+```text
+ownership
+
+nuclear
+when previous-class=vowel,glide,liquid,nasal,fricative,stop syllable-duration=at-least-108ms -> previous
+otherwise -> current
+```
+
+Try the following commands after `zig build host`.
+
+```sh
+dir=lang/dede/data
+for length in 107 108; do
+  zig-out/host/clarus-datac --explain pitch/d-n \
+    "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/pitch.clm" "$dir/pitch.rules" \
+    prev_cls=1 syl_dur="$length"
+done
+```
+
+The first query prints `current syllable` and the second prints
+`previous syllable`. Change `108ms` to `109ms` and both select the current
+syllable. The reference entry for 108 ms remains 1. Run `zig build check-rules`
+to locate the disagreement, then restore the threshold. To hear an edit,
+build with `-Drule-vm`.
+
+### Change one target in speech
+
+In [British English](../lang/engb/data/pitch.rules) find
+`when nucleus-duration=under-176ms -> current`. With the original
+line in place, run the following in a scratch checkout.
+
+```sh
+zig build install -Drule-vm -Doptimize=ReleaseSmall
+zig-out/tools/clarus-stage -L engb --emit L5=before.tsv \
+  -w before.wav -o before.events -- 'That was eight.'
+```
+
+Replace `current` with `previous` on that line only. Rebuild and compare.
+
+```sh
+zig build install -Drule-vm -Doptimize=ReleaseSmall
+zig-out/tools/clarus-stage -L engb --emit L5=after.tsv \
+  -w after.wav -o after.events -- 'That was eight.'
+cmp before.events after.events
+diff -u before.tsv after.tsv
+```
+
+The nucleus of “eight” lasts 167 ms in this example. At 402 ms, one
+`F0` value changes from 1290 to 1293 in tenths of a hertz. The two
+event files match. The effect is small enough to miss by ear. Restore
+`current` and rebuild to return to the reference speech.
+
+### When ownership applies
+
+[The pitch engine](../src/model/pitch.c) first checks the position of
+the target relative to the syllable start, lead and any known fold.
+`assign-to-emitter` can settle the choice immediately. The following
+rules cover the remaining ambiguous cases. A missing output defaults to
+the previous syllable. The floor index is clamped at the start of the group.
+
+Put `ownership` after the fixed settings. Write a block only for a role
+with a corresponding output. Nuclear means primary stress in a word
+reaching the language's nuclear accent level.
+
+| Role | Output | Used in |
+|---|---|---|
+| `ordinary` | `d-o` | [US English](../lang/enus/data/pitch.rules) and [Brazilian Portuguese](../lang/ptbr/data/pitch.rules) |
+| `nuclear` | `d-n` | [German](../lang/dede/data/pitch.rules) before the end of the phrase |
+| `nuclear-final` | `d-nl` | [British](../lang/engb/data/pitch.rules) and US English on the final syllable |
+
+The first matching answer wins. Conditions on one line must all hold.
+`within` and `end` share conditions across several lines. An inner
+`otherwise` ends its group. Finish each role with `otherwise -> current`
+or `otherwise -> previous`. A list such as `coda-class=glide,liquid`
+accepts either class. Use `!=` to exclude a list. For language codes,
+pass `codes-core.tsv` and `codes.tsv` as in the British English example
+above. Names and signed numeric codes are accepted.
+
+### Ownership conditions
+
+Use `under-` for a strict upper bound and `at-least-` for an inclusive
+lower bound. Durations use whole milliseconds normalized to speed 50.
+The [feature builder](../src/model/feat.c) uses zero-based positions.
+
+| Condition | Meaning |
+|---|---|
+| `syllable-duration`, `nucleus-duration` | Length of the syllable or its nucleus, for example `under-241ms` |
+| `target-gap` | Time from the previous target to the start of the syllable, clamped to zero for an overlap |
+| `last-height`, `last-high` | Previous height or the most recent high in this phrase, for example `under-20%`. Negative heights map to zero. Missing values use −1. |
+| `last-class` | Previous target's role and rank code. `under-1` includes the first ordinary target and missing history. |
+| `previous-class`, `coda-class` | Class just before the syllable or immediately after the nucleus within it. Use `edge` when absent. |
+| `stress`, `syllable-size` | Stress category or segment count |
+| `word-class` | Ordered word class. The cut points `content` and `verb` stand for 2 and 3. |
+| `word-accent`, `previous-accent`, `word-type` | Current or preceding word's accent level, or current word's type |
+| `accent-two-ahead`, `accent-three-ahead` | Accent level two or three syllables ahead if primary-stressed in this phrase. Otherwise no level matches. |
+| `syllables-to-accent`, `accents-so-far` | Distance to the next accented syllable (zero if none) or accents counted so far |
+| `phrase-syllables`, `phrase-words`, `words-left` | Phrase size or words after the current word |
+| `phrase-index`, `syllable-in-phrase`, `word-in-phrase` | Phrase position or position within the phrase |
+| `phrase-type`, `break`, `boundary-tone` | Language codes from `p_type`, `p_break` and `p_boundary` |
+
+These five programs were inferred from the corresponding Clarus
+`pitch.clm` files at `3e41be0`. The timing cutoffs and exceptions are
+empirical. The shared six-class condition, German length threshold and
+Portuguese pitch-history checks describe observed behavior. The compiler
+uses the [flag program](FORMATS.md) for synthesis and keeps the original
+entry numbers for diagnostics. With `--check` it partitions the inputs
+at both sets of conditions and compares the answers and entry numbers.
 
 ## Inspect one segment decision
 

@@ -15,7 +15,7 @@ pub fn main(init: std.process.Init) !void {
     if (check.status != 0 or std.mem.find(u8, check.stdout, "6 matching pitch settings") == null or
         std.mem.find(u8, check.stdout, "8 matching duration settings") == null)
         t.report("comparison failed {s} {s}", .{ check.stdout, check.stderr });
-    const list = try t.run(&.{ datac, "--explain", "pitch/law.kinds", en ++ "pitch.rules", en ++ "phones.tsv", en ++ "mouth.tsv", en ++ "pitch.clm" }, .{});
+    const list = try t.run(&.{ datac, "--explain", "pitch/law.kinds", en ++ "pitch.rules", en ++ "phones.tsv", en ++ "mouth.tsv", en ++ "codes-core.tsv", en ++ "codes.tsv", en ++ "pitch.clm" }, .{});
     if (list.status != 0 or std.mem.find(u8, list.stdout, "law.kinds: 21601") == null or
         std.mem.find(u8, list.stdout, "pitch.rules:") == null or
         std.mem.find(u8, list.stdout, "accent-targets opening stress-low stress-high optional-low-1 optional-stress-low ending") == null)
@@ -24,7 +24,7 @@ pub fn main(init: std.process.Init) !void {
     const height = try std.mem.replaceOwned(u8, t.arena, original, "50%", "-5%");
     const order = try std.mem.replaceOwned(u8, t.arena, height, "backward", "forward");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, order, "stress-low stress-high", "stress-high"));
-    const edit = try t.run(&.{ datac, "-o", pack, en ++ "phones.tsv", en ++ "mouth.tsv", file, en ++ "pitch.clm" }, .{});
+    const edit = try t.run(&.{ datac, "-o", pack, en ++ "phones.tsv", en ++ "mouth.tsv", en ++ "codes-core.tsv", en ++ "codes.tsv", file, en ++ "pitch.clm" }, .{});
     if (edit.status != 0) t.report("compiling an edit failed {s}", .{edit.stderr});
     const cases = [_]struct { name: []const u8, value: []const u8, rule: []const u8 }{
         .{ .name = "pitch/h-o2", .value = "h-o2: -5", .rule = "ordinary-third-height -5%" },
@@ -39,6 +39,24 @@ pub fn main(init: std.process.Init) !void {
             t.report("bad packed explanation {s} {s}", .{ r.stdout, r.stderr });
     }
 
+    const owner = try t.run(&.{ datac, "--explain", "pitch/d-nl", "--pack", pack, "prev_cls=1", "syl_dur=365", "nuc_dur=241", "p_nsyl=2" }, .{});
+    if (owner.status != 0 or std.mem.find(u8, owner.stdout, "previous syllable") == null)
+        t.report("missing packed assignment {s} {s}", .{ owner.stdout, owner.stderr });
+
+    const de = "lang/dede/data/";
+    const nuclear = try t.read(de ++ "pitch.rules");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, nuclear, "at-least-108ms", "at-least-109ms"));
+    for ([_][]const u8{ de ++ "pitch.rules", file }, 0..) |rules, i| {
+        const trace = try t.run(&.{ datac, "--explain", "pitch/d-n", rules, de ++ "phones.tsv", de ++ "mouth.tsv", de ++ "pitch.clm", "prev_cls=1", "syl_dur=108" }, .{});
+        const expected: []const u8 = if (i == 0) "previous syllable" else "current syllable";
+        if (trace.status != 0 or std.mem.find(u8, trace.stdout, expected) == null or
+            std.mem.find(u8, trace.stdout, "entry 1 of 3") == null or std.mem.find(u8, trace.stdout, ".rules:") == null)
+            t.report("expected {s} at the edited boundary, got {s} {s}", .{ expected, trace.stdout, trace.stderr });
+    }
+    const mismatch = try t.run(&.{ datac, "--check", file, de ++ "phones.tsv", de ++ "mouth.tsv", de ++ "pitch.clm" }, .{});
+    if (mismatch.status != 1 or std.mem.find(u8, mismatch.stderr, "d-n differs from pitch model at entry 1") == null)
+        t.report("missed the changed ownership {s}", .{mismatch.stderr});
+
     const bad = [_]struct { from: []const u8, to: []const u8, message: []const u8, ko: bool = false }{
         .{ .from = "50%", .to = "51%", .message = "differs from pitch model" },
         .{ .from = "50%", .to = "50", .message = "invalid value" },
@@ -52,15 +70,24 @@ pub fn main(init: std.process.Init) !void {
         .{ .from = "origin measured", .to = "origin authored", .message = "authored" },
         .{ .from = "30 tenths-hz", .to = "3 hz", .message = "invalid value", .ko = true },
         .{ .from = "first-count 2", .to = "first-count 9", .message = "invalid value", .ko = true },
+        .{ .from = "boundary-tone!=low", .to = "boundary-tone=missing", .message = "invalid pitch ownership" },
+        .{ .from = "nuclear-final", .to = "nuclear", .message = "distinct pitch output" },
+        .{ .from = "nuclear-final", .to = "nuclear-final\notherwise -> current\nnuclear-final", .message = "invalid pitch ownership" },
+        .{ .from = "under-162ms", .to = "under-162", .message = "invalid pitch ownership" },
+        .{ .from = "under-162ms", .to = "under-162%", .message = "invalid pitch ownership" },
+        .{ .from = "at-least-verb", .to = "at-least-vowel", .message = "invalid pitch ownership" },
+        .{ .from = "coda-class=nasal", .to = "coda-class=unknown", .message = "invalid pitch ownership" },
+        .{ .from = "-> previous", .to = "-> next", .message = "invalid pitch ownership" },
+        .{ .from = "-> previous", .to = "-> divided", .message = "invalid pitch ownership" },
     };
     for (bad) |case| {
         const dir: []const u8 = if (case.ko) ko else en;
         try t.write(file, try std.mem.replaceOwned(u8, t.arena, if (case.ko) korean else original, case.from, case.to));
-        const r = try t.run(&.{ datac, "--check", file, t.fmt("{s}phones.tsv", .{dir}), t.fmt("{s}mouth.tsv", .{dir}), t.fmt("{s}pitch.clm", .{dir}) }, .{});
+        const r = try t.run(&.{ datac, "--check", file, t.fmt("{s}phones.tsv", .{dir}), t.fmt("{s}mouth.tsv", .{dir}), t.fmt("{s}codes-core.tsv", .{dir}), t.fmt("{s}codes.tsv", .{dir}), t.fmt("{s}pitch.clm", .{dir}) }, .{});
         if (r.status != 1 or std.mem.find(u8, r.stderr, case.message) == null)
             t.report("expected '{s}', got {s}", .{ case.message, r.stderr });
     }
-    const missing = try t.run(&.{ datac, "-o", pack, en ++ "phones.tsv", en ++ "mouth.tsv", en ++ "pitch.rules" }, .{});
+    const missing = try t.run(&.{ datac, "-o", pack, en ++ "phones.tsv", en ++ "mouth.tsv", en ++ "codes-core.tsv", en ++ "codes.tsv", en ++ "pitch.rules" }, .{});
     if (missing.status != 1 or std.mem.find(u8, missing.stderr, "pitch settings need a pitch model") == null)
         t.report("expected missing model diagnostic, got {s}", .{missing.stderr});
     t.finish("checked symbolic pitch targets, edited packs and {d} refusals", .{bad.len + 1});

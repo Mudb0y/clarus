@@ -2,7 +2,7 @@
 #: kind pitch
 #: lang enus
 #: origin measured
-#: source Fixed pitch outputs of the Clarus enus pitch.clm model at 3e41be0
+#: source Settings and target ownership inferred from the Clarus enus pitch.clm model at 3e41be0
 #: corpus Existing Clarus pitch measurements documented in that model
 
 height-order backward
@@ -10,3 +10,97 @@ height-order backward
 accent-targets opening stress-low stress-high optional-low-1 optional-low-2 ending
 assign-to-emitter opening stress-high optional-low-1 optional-low-2
 count-from model
+
+ownership
+
+ordinary
+# An ordinary syllable can look back only under primary stress.
+# Reduced, weak and unaccented words keep their own pitch floor.
+when stress!=primary -> current
+when word-accent=reduced,weak,unaccented -> current
+when syllable-in-phrase=at-least-27 -> current
+within nucleus-duration=under-61ms
+  when last-height=under-77% -> previous
+  otherwise -> current
+end
+within nucleus-duration=under-76ms
+  when last-height=at-least-80% -> current
+  when syllables-to-accent=under-2 syllable-duration=at-least-179ms -> current
+end
+otherwise -> previous
+
+nuclear-final
+# The preceding segment matters at every length. A short nucleus
+# inside a long syllable follows a separate set of timing thresholds.
+when previous-class!=vowel,glide,liquid,nasal,fricative,stop -> current
+within nucleus-duration=under-194ms
+  within syllable-duration=at-least-393ms
+    within nucleus-duration=under-166ms
+      when nucleus-duration=under-162ms syllable-duration=under-446ms -> current
+      otherwise -> previous
+    end
+    within phrase-words=under-6
+      when coda-class=glide,liquid,nasal previous-accent=reduced nucleus-duration=at-least-168ms -> previous
+      otherwise -> current
+    end
+    when nucleus-duration=at-least-188ms -> previous
+    when nucleus-duration=at-least-180ms -> current
+    when last-height=at-least-49% phrase-words=at-least-7 -> current
+    otherwise -> previous
+  end
+  within last-class=under-1
+    when previous-class=glide,liquid -> previous
+    when previous-class!=vowel -> current
+    within target-gap=under-174ms
+      when phrase-words=at-least-14 -> previous
+      otherwise -> current
+    end
+    within nucleus-duration=at-least-180ms nucleus-duration=under-187ms
+      when syllable-duration=at-least-325ms -> current
+      when previous-accent=reduced,weak phrase-type=statement,comma,semicolon,yes-no,double-question -> previous
+    end
+    otherwise -> current
+  end
+  when target-gap=under-250ms -> current
+  within nucleus-duration=under-185ms
+    when target-gap=under-320ms -> current
+    when target-gap=at-least-431ms -> current
+    when word-type=plain phrase-syllables=under-5 previous-class=vowel,glide,liquid -> previous
+    otherwise -> current
+  end
+  when previous-class!=vowel -> previous
+  when coda-class!=glide,liquid break!=phrase -> previous
+  otherwise -> current
+end
+
+# A nucleus of 194 ms or more requires a syllable of at least 270 ms.
+# The 249 to 251 ms band has a narrower exception for shorter syllables.
+when syllable-duration=under-270ms -> current
+within nucleus-duration=at-least-252ms
+  when phrase-words=at-least-21 -> current
+  within previous-class=vowel
+    when word-class=under-content syllable-in-phrase=under-2 -> current
+    when word-class=at-least-content accents-so-far=at-least-5 target-gap=at-least-285ms -> current
+  end
+  otherwise -> previous
+end
+within nucleus-duration=at-least-249ms
+  when syllable-duration=under-435ms nucleus-duration=at-least-250ms -> previous
+  otherwise -> current
+end
+# The middle range distinguishes function words and glide codas.
+within word-class=under-content
+  when nucleus-duration=at-least-234ms -> previous
+  when word-in-phrase=at-least-2 last-class=under-1 syllable-in-phrase=under-11 -> previous
+  otherwise -> current
+end
+when nucleus-duration=under-228ms -> previous
+within coda-class=glide
+  when target-gap=at-least-118ms last-class=at-least-1 -> previous
+  otherwise -> current
+end
+when word-class=under-verb -> previous
+when nucleus-duration=at-least-237ms -> previous
+when target-gap=under-180ms -> current
+when syllable-duration=at-least-376ms previous-class=vowel last-height=under-61% -> current
+otherwise -> previous

@@ -2387,14 +2387,16 @@ static void bind_select(model *m, dc_select *s)
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
     if (s->result != DC_RECORD) {
-        int set = !strcmp(s->name, "tail") ? CLARUS_FS_DUR :
+        bool pitch = s->result == DC_OWNER;
+        int set = pitch ? CLARUS_FS_PITCH : !strcmp(s->name, "tail") ? CLARUS_FS_DUR :
                   s->result == DC_LENGTH && strcmp(s->name, "pause.lead") ? CLARUS_FS_PAUSE : CLARUS_FS_LOCAL;
         /* lead.target is a flag even though the model declares the
            output in milliseconds. It never uses the speed formula. */
-        int unit = s->result == DC_SPLIT ? CLM_U_INT : CLM_U_MS;
+        int unit = pitch || s->result == DC_SPLIT ? CLM_U_INT : CLM_U_MS;
         if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_INT || o->unit != unit ||
             o->set != set || o->setting || o->nleaf > UINT16_MAX || dc->schema_file) {
-            clarus_datac_error(dc, s->file, s->line, "expected a distinct timing output '%s'", s->name);
+            clarus_datac_error(dc, s->file, s->line, "expected a distinct %s output '%s'",
+                               pitch ? "pitch" : "timing", s->name);
             return;
         }
         if (!strcmp(s->name, "tail") || !strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
@@ -2617,7 +2619,8 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
             return;
     }
     dc_select *programs = !strcmp(name, "targets") ? dc->adjustments :
-                          !strcmp(name, "timing") ? dc->timing_programs : NULL;
+                          !strcmp(name, "timing") ? dc->timing_programs :
+                          !strcmp(name, "pitch") ? dc->pitch_programs : NULL;
     if (programs) {
         for (dc_select *s = programs; s; s = s->next)
             bind_select(m, s);

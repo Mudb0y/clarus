@@ -160,7 +160,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         }
         enum dc_section_kind section = dc_timing_section(w[0]);
         if (n == 1 && section != DC_ADJUSTMENTS) {
-            if (dc_parse_timing(dc, f, i + 1, unit, section) < 0)
+            if (dc_parse_scalar(dc, f, i + 1, unit, section) < 0)
                 return -1;
             break;
         }

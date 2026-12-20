@@ -19,7 +19,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
 | [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
-| [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed outputs in `model/pitch` |
+| [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed settings and conditional target ownership in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
@@ -669,10 +669,12 @@ transitions and releases, the returned integer includes the model's
 `units-per-ms` factor. Earlier readers reject this type.
 
 Output type 10 (`CLM_O_FLAG`) returns zero or one for
-[transition decisions](RULES.md#transition-decisions). The `split` output
-retains its integer unit. The `lead.target` output retains its historical
-millisecond unit even though its result is a flag. Both require the
-clause stream layout.
+[transition decisions](RULES.md#transition-decisions) and
+[pitch ownership](RULES.md#pitch-ownership). The `split` and pitch outputs
+retain their integer unit. The `lead.target` output retains its historical
+millisecond unit even though its result is a flag. All require the
+clause stream layout. Pitch outputs `d-o`, `d-n` and `d-nl` select the
+current syllable with zero and the preceding syllable with one.
 
 All three types use the same test and diagnostic representation.
 The start and length in `INT` words are `a` and `b`. Field `c` counts

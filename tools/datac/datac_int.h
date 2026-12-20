@@ -115,7 +115,7 @@ struct clarus_datac {
     bool             symbols;
     dc_settings      duration, pitch;
     const clarus_datac_file *accents;
-    struct dc_select *adjustments, *timing_programs;
+    struct dc_select *adjustments, *timing_programs, *pitch_programs;
     dc_feat         *feat[CLARUS_FS_N];
     int              nfeat[CLARUS_FS_N];
 
