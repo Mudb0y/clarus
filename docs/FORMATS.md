@@ -671,6 +671,12 @@ The current writer sets the high bit of the first byte. Its low seven
 bits count the synthesis tests. Up to 128 tests can appear in all,
 with diagnostic-only tests last. Two lists of clauses follow.
 
+For 1 through 255 diagnostic entries, the header count must equal
+`c`. For 256 through 65535 entries, the header count must be zero
+and `c` supplies the count. The loader checks that exactly this many
+clauses fit and that the last is unconditional. Earlier readers reject
+the zero count. The maximum number of synthesis clauses remains 255.
+
 1. A synthesis clause has a length byte, a sequence of test bytes and
    an unsigned LEB128 record number. Each test byte names a zero-based
    test in its low seven bits. The high bit negates it.

@@ -112,15 +112,14 @@ when sound=alveolars -> keep*2
 when sound=S,SS,Z,b,d,l,m,n,ng,p,ph,pp,r,w -> keep*2
 otherwise -> idle*2
 
-group stops-before-onset b d g k kh kk p ph pp t th tt
 group short-right _A _i _o _u b d g k kh m n ng ph ss tt w y
 group long-lookahead b l ss tt
 
 # A stop before a glottal onset adds two points. Elsewhere split at 51 ms of interior.
 adjust DI
 when onset!=glottal -> idle*2
-when after!=stops-before-onset two-back=_a interior=under-51ms -> keep*2
-when after=stops-before-onset -> keep*2,idle*2
+when after!=stops two-back=_a interior=under-51ms -> keep*2
+when after=stops -> keep*2,idle*2
 within interior=under-51ms
     when stress!=none -> keep*2
     when before=s after!=pause -> keep*2
@@ -140,3 +139,57 @@ when before=s after=pause -> keep*3
 when before=s -> keep,idle*2
 when three-ahead=Z,_a,_o -> keep*3
 otherwise -> keep,idle*2
+
+group tense-stops kk pp tt
+group ordinary-sounds except kk pp tt
+group open-lookahead except pause S SS k kh kk p ph pp s ss t th tt
+group short-left _a _i p edge
+group short-followers b d g kh m n ng ph r ss tt y
+
+# With a glottal onset, a preceding stop takes two onset points and
+# one vowel point. A long interior elsewhere reverses that balance.
+adjust OQ
+within onset!=glottal
+    when sound=tense-stops -> keep*2
+    when voice=female -> idle*2
+    when sound=ordinary-sounds -> tilt(51)*2
+    otherwise -> keep*2
+end
+within voice=female
+    when after=stops -> third*2,idle
+    when interior=at-least-51ms -> third,idle*2
+    when sound=_o next-transition=under-13ms -> third,idle
+    when two-ahead=open-lookahead -> third,idle
+    when next-transition=under-13ms -> idle*2
+    when voice=small-or-whisper -> third,idle
+    when before!=stops -> third,idle
+    when formants=under-5 -> third(85),idle
+    otherwise -> third(100),idle
+end
+
+# Male voice. A short onset can start from idle or follow tilt.
+when after=stops -> tilt(19)*2,tilt(51)
+when interior=at-least-51ms -> tilt(19),tilt(51)*2
+within next-transition=at-least-15ms
+    when before!=S,l,p,pp,r,s,t -> idle-34,idle+12
+    when formants=under-4 -> tilt(19),tilt(51)
+    when sound=_i interior=under-25ms -> idle+12,tilt(51)
+    when interior=under-25ms -> idle+12*2
+    when stress=none -> tilt(19),tilt(51)
+    otherwise -> idle-34,idle+12
+end
+when sound=_u before=r -> idle+12,tilt(51)
+when sound=_A two-back=short-left stress!=none -> idle-34,idle+12
+within before=short-followers
+    when sound=_o -> idle+12*2
+    when stress=none -> idle+12*2
+    when sound!=_u -> idle-34,idle+12
+    otherwise -> idle+12*2
+end
+when two-back!=short-left -> idle+12,tilt(51)
+when after=pause stress!=none -> idle+12*2
+when stress!=none -> idle-34,idle+12
+when before=s,t -> idle+12*2
+when before!=l -> idle+12,tilt(51)
+when after=pause -> idle+12*2
+otherwise -> idle+12,tilt(51)

@@ -1512,7 +1512,7 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
     const dc_clause *last = NULL;
     uint32_t size = 0;
     unsigned rules = s->header.rules;
-    for (unsigned i = 0; i < rules + s->header.traces; i++) {
+    for (unsigned i = 0; i < rules + (unsigned)s->nentry; i++) {
         const dc_clause *row = i < rules ? s->rules + i : s->traces + (i - rules);
         unsigned prefix = 0;
         while (last && prefix < 15 && prefix < row->n && prefix < last->n &&
@@ -2350,7 +2350,7 @@ static void bind_select(model *m, dc_select *s)
     if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_REC || o->set != CLARUS_FS_LOCAL ||
         o->unit != CLM_U_INT || o->pool->shaped != s->shaped ||
         strcmp(o->pool->name, s->shaped ? "rec" : "vrec") ||
-        o->nleaf > UINT8_MAX || dc->schema_file) {
+        o->nleaf > UINT16_MAX || dc->schema_file) {
         clarus_datac_error(dc, s->file, s->line, "expected a local target output '%s'", s->name);
         return;
     }

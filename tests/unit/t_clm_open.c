@@ -832,7 +832,7 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
             CHECK_EQ(entry, j & 1 ? (j >= 4 ? 0u : 1u) : 2u);
         }
     }
-    for (int j = 0; j < 24; j++) {
+    for (int j = 0; j < 28; j++) {
         memcpy(copy, base, sz);
         clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
         clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
@@ -862,6 +862,10 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         case 21: b[8] = 0x92; break; /* previous clause too short */
         case 22: b[8] = 0x90; break; /* reserved zero prefix */
         case 23: b[10] = 0x81; break; /* conditional last clause */
+        case 24: o->c = 259; break; /* truncated nonzero trace count */
+        case 25: p->traces = 0; o->c = 256; break; /* insufficient clauses */
+        case 26: p->traces = 0; o->c = 65536; break;
+        case 27: p->traces = 0; o->c = UINT32_MAX; break;
         }
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }

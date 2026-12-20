@@ -144,7 +144,9 @@ static inline const clm_guard *clm_select_tests(const clm_select *p)
    lists of clauses. Each lists just the tests it needs. A test byte
    names a predicate in bits 0..6 and negates it in bit 7. The record
    number follows each synthesis clause. The second list is in entry
-   order, so its first matching clause supplies the diagnostic ID. */
+   order, so its first matching clause supplies the diagnostic ID.
+   The output's c field counts these clauses. The redundant traces
+   byte is zero for counts above 255, up to 65535. */
 static inline const uint8_t *clm_clauses(const clm_select *p)
 {
     return (const uint8_t *)(const void *)(clm_select_tests(p) + p->total);

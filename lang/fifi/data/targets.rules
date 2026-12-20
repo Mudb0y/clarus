@@ -203,3 +203,172 @@ when sound!=l -> idle*2
 when after!=A,I,O,U,a,e,i,l,o,u,y -> idle*2
 when before=A,O,a,e,i,j,l,o,u,y -> keep*2
 otherwise -> idle*2
+
+group fricatives S Z f s v z
+group long-lookahead A e l o s u v y
+group close-lookahead j l m p r t
+
+# Word type 3 marks a rise. The measured model also tests 4, unnamed
+# in codes.tsv. Phrase tone 0 is low.
+adjust DI
+within onset=glottal
+    # After another sound, preserve the two onset points and reset the pair
+    # that follows. A regular female voice can retain all four after s e.
+    within after=e two-back=s three-ahead=t
+        when voice=regular-female syllables-left=at-least-3 sound!=e -> keep*4
+    end
+    when after!=pause,edge -> keep*2,idle*2
+
+    # At a pause or the edge, a short interior takes two points.
+    # A longer one takes three.
+    within interior=under-51ms
+        when before=k,r word-type!=4 -> keep*2
+        when sound!=A,a,o before=k,r -> keep,idle
+        when sound=a before=f,v word-type=3 -> keep*2
+        when sound!=A,a,o before=l -> keep,idle
+        when before=k,l,r -> keep*2
+        when three-ahead=O,U,d,k -> keep*2
+        when sound=i two-ahead=i -> keep*2
+        when sound!=a,e two-ahead=s previous-stress!=primary -> keep,idle
+        within sound=a
+            when before=nasals word-type=4 -> keep,idle
+            when two-ahead=o -> keep*2
+            when before=nasals -> keep*2
+            when after=pause -> keep*2
+            when three-ahead=a -> keep,idle
+            when three-ahead=R,l,r -> keep*2
+            when before=f,v -> keep,idle
+            when two-ahead=nasals -> keep*2
+            otherwise -> keep,idle
+        end
+        when two-ahead=i three-ahead=fricatives -> keep,idle
+        when two-ahead=i -> keep*2
+        when before=nasals previous-stress!=primary -> keep,idle
+        within before!=I,U,Y,j,w
+            when two-back=nasals previous-stress=primary -> keep,idle
+            when previous-stress=primary -> keep*2
+            when two-ahead=s -> keep*2
+            otherwise -> keep,idle
+        end
+        when two-ahead=R,d,l,n,r,s,t,z -> keep,idle
+        otherwise -> keep*2
+    end
+    when sound!=o before!=I,k,l,m two-ahead!=close-lookahead word-type=4 -> keep*3
+    when sound=e before=n two-ahead!=close-lookahead next-join=none -> keep*3
+    when sound!=i,o before!=G,I,k,l,m,s two-ahead!=A,e,j,l,m,p,r,t three-ahead!=long-lookahead next-stress=none -> keep,idle*2
+    when before=G two-ahead!=close-lookahead -> keep*3
+    when sound=o before=R,d,n,r,s,t,z two-ahead!=close-lookahead -> keep*3
+    when sound!=a two-back=nasals two-ahead=close-lookahead -> keep*3
+    when sound!=a two-ahead=close-lookahead previous-stress=primary -> keep,idle*2
+    when sound=i before!=I,k,l,m -> keep*3
+    when sound=e before!=s two-back=A -> keep*3
+    when sound=e before=l three-ahead!=e,o -> keep*3
+    when before=I,k,l,m two-ahead!=close-lookahead three-ahead!=e,i,o,r -> keep,idle*2
+    when sound!=a two-ahead=close-lookahead -> keep*3
+    when sound=A before=I,k,l,m three-ahead=r -> keep,idle*2
+    when before=I two-back!=A two-ahead=b,d,g,k -> keep*3
+    when before=I,k,l,m two-ahead!=close-lookahead three-ahead=o next-join!=syllable -> keep,idle*2
+    when before=nasals two-ahead=close-lookahead -> keep,idle*2
+    when two-ahead=close-lookahead -> keep*3
+    when before=k,l,m three-ahead=e -> keep,idle*2
+    within before=I,k,l,m
+        when two-back!=A -> keep*3
+        when three-ahead!=i -> keep,idle*2
+        otherwise -> keep*3
+    end
+    when sound!=a two-ahead!=A,e three-ahead!=long-lookahead next-stress=none -> keep,idle*2
+    when sound!=a -> keep*3
+    when after!=pause three-ahead!=long-lookahead -> keep*3
+    when three-ahead=long-lookahead formants=under-4 -> keep,idle*2
+    when three-ahead!=long-lookahead next-stress!=none -> keep*3
+    when two-ahead!=A,e three-ahead!=long-lookahead -> keep,idle*2
+    when before=fricatives rate=8k -> keep*3
+    when three-ahead=long-lookahead formants=under-5 -> keep,idle*2
+    when before=fricatives -> keep*3
+    when three-ahead=long-lookahead -> keep,idle*2
+    otherwise -> keep*3
+end
+
+# Without a glottal onset the two points always move together.
+within phrase-tone=0
+    when sound=j voice!=female transition=under-119ms -> idle*2
+    within voice!=regular-female
+        when sound=e,i -> idle*2
+        when sound=y next-transition=under-119ms -> idle*2
+        when three-ahead=y -> idle*2
+        when after=j next-transition=under-119ms -> idle*2
+        when two-ahead=j next-transition=under-119ms -> idle*2
+        when after=pause -> idle*2
+    end
+    within after=pause
+        when before!=e -> idle*2
+        when three-ahead=l -> keep*2
+        otherwise -> idle*2
+    end
+    within two-back=pause
+        when sound!=e -> idle*2
+        when two-ahead=l -> keep*2
+        otherwise -> idle*2
+    end
+    when syllables-left=at-least-3 -> idle*2
+    when after=o three-ahead=y -> keep*2
+    when three-ahead=y -> idle*2
+    when sound=j after!=j,y two-ahead!=j -> idle*2
+    when sound!=i three-ahead=j -> idle*2
+    when sound=y before=j two-back=nasals -> idle*2
+    when after!=fricatives three-ahead=j -> keep*2
+    when three-ahead=j -> idle*2
+    within next-transition=at-least-119ms
+        when sound!=y -> idle*2
+        when two-back=nasals -> idle*2
+        otherwise -> keep*2
+    end
+    within two-ahead=j
+        when before!=y -> idle*2
+        when after!=nasals -> keep*2
+        otherwise -> idle*2
+    end
+    when after!=y transition=at-least-119ms -> idle*2
+    when after=j two-back!=y -> idle*2
+    when sound=j before!=j interior=under-40ms -> keep*2
+    when sound!=y after!=j transition=under-119ms -> idle*2
+    when sound=I,U,Y,j,w transition=at-least-119ms -> keep*2
+    when transition=at-least-119ms -> idle*2
+    when before=j after!=j -> keep*2
+    when after!=j -> idle*2
+    when interior=at-least-44ms interior=under-65ms -> idle*2
+    otherwise -> keep*2
+end
+when voice!=regular-female next-duration=under-243ms -> idle*2
+when after!=nasals two-back!=j word-type!=3 -> idle*2
+when before!=k after=o two-back!=i three-ahead!=e word-accent!=1 -> idle*2
+when after=A interior=at-least-400ms interior=under-596ms word-type!=3 -> idle*2
+when after=nasals next-duration=at-least-243ms -> keep*2
+when next-duration=at-least-243ms -> idle*2
+within word-type!=3
+    when after!=A two-back=j -> idle*2
+    when two-back=j carry=after-one -> keep*2
+    when two-ahead!=e -> idle*2
+    when two-back=j -> idle*2
+    when three-ahead=o -> keep*2
+    otherwise -> idle*2
+end
+within word-accent=1
+    when syllables-left=under-4 -> keep*2
+    when syllable-size=at-least-3 -> idle*2
+    when syllables-left=under-5 -> keep*2
+    otherwise -> idle*2
+end
+when sound!=R,l,o,r two-back=i -> idle*2
+when after!=l two-back!=i three-ahead=k -> idle*2
+when before=k two-back!=a,i three-ahead!=k -> idle*2
+when sound!=o two-back=i three-ahead!=i -> idle*2
+when two-back=i word-size=at-least-3 word-size=under-4 -> keep*2
+when two-ahead=pause,A,G,I,O,U,Y,a,d,e -> idle*2
+when before=o after!=i three-ahead!=k -> idle*2
+when before=o word-size=at-least-3 word-size=under-4 -> keep*2
+when after!=a two-back=l three-ahead!=k -> idle*2
+when after=o word-size=at-least-3 word-size=under-4 -> keep*2
+when before!=k two-back!=l three-ahead!=k -> idle*2
+when word-size=at-least-3 word-size=under-4 -> keep*2
+otherwise -> idle*2

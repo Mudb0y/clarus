@@ -102,7 +102,8 @@ static const struct {
     { "syllable-index", "syl_in_word", false }, { "syllable-from-end", "syl_from_end", false },
     { "formants", "v_nf", false }, { "duration", "dur", true },
     { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
-    { "pause-length", "pause_ms", true }
+    { "pause-length", "pause_ms", true }, { "transition", "lead", true },
+    { "syllables-left", "syl_to_end", false }
 };
 
 const char *const *dc_adjustment_labels(const char *feature)
@@ -210,11 +211,12 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         t->name = "of";
         return members(dc, t, arg, NULL, yes);
     }
-    if (!strcmp(token, "word-accent")) {
+    if (!strcmp(token, "word-accent") || !strcmp(token, "word-type") || !strcmp(token, "phrase-tone")) {
         long long k;
         if (!clarus_datac_int(arg, INT16_MIN, INT16_MAX, &k))
             return false;
-        t->name = "w_accent";
+        t->name = !strcmp(token, "word-accent") ? "w_accent" :
+                  !strcmp(token, "word-type") ? "w_type" : "p_phrase";
         t->arg = (int)k;
         return true;
     }
@@ -296,6 +298,14 @@ static bool quotient(char *token, int16_t *point)
 {
     if (!strcmp(token, "third")) {
         point[0] = CLARUS_VC_THIRD;
+        return true;
+    }
+    if (!strncmp(token, "idle", 4) && (token[4] == '+' || token[4] == '-')) {
+        long long amount;
+        if (token[5] < '0' || token[5] > '9' || !clarus_datac_int(token + 5, 1, 100, &amount))
+            return false;
+        point[0] = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+        point[1] = (int16_t)(token[4] == '-' ? -amount : amount);
         return true;
     }
     bool third = !strncmp(token, "third(", 6);

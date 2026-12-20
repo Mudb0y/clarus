@@ -289,24 +289,26 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
    including the entire left subtree at any negative branch. */
 static bool trace_program(clarus_datac *dc, dc_select *s)
 {
+    dc_clause path = { 0 };
+    bool active[CLM_STREAM] = { false };
+    uint32_t until[CLM_STREAM];
+    unsigned entry = 0;
     s->header.total = s->header.terms;
+    s->header.traces = s->nentry <= UINT8_MAX ? (uint8_t)s->nentry : 0;
+    s->traces = clarus_datac_alloc(dc, (size_t)s->nentry * sizeof *s->traces);
     s->ref_test = clarus_datac_alloc(dc, (size_t)s->nref);
     for (int i = 0; i < s->nref; i++) {
         const dc_reference *node = s->ref + i;
         const dc_predicate *t = &node->test;
+        /* Preorder puts a test's positive branch immediately after it.
+           Drop the prefix at the start of its negative branch. A repeated
+           test inside that span expires no later than its first use. */
+        while (path.n && until[path.n - 1] <= (uint32_t)i)
+            active[path.ops[--path.n]] = false;
         if (t->op == CLM_N_LEAF) {
-            if (node->no != s->header.traces || node->no >= UINT8_MAX)
+            if (node->no != entry || entry >= (unsigned)s->nentry)
                 return false;
-            dc_clause *clause = s->traces + s->header.traces++;
-            bool seen[CLM_STREAM] = { false };
-            for (int j = 0; j < i; j++) {
-                if (s->ref[j].test.op == CLM_N_LEAF || s->ref[j].no <= (unsigned)i)
-                    continue;
-                unsigned id = s->ref_test[j];
-                if (!seen[id])
-                    clause->ops[clause->n++] = (uint8_t)id;
-                seen[id] = true;
-            }
+            s->traces[entry++] = path;
             continue;
         }
         if (t->op != CLM_N_IN && (t->arg < INT16_MIN || t->arg > INT16_MAX))
@@ -325,8 +327,13 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
         if (id == s->header.total)
             s->tests[s->header.total++] = *t;
         s->ref_test[i] = (uint8_t)id;
+        if (!active[id]) {
+            active[id] = true;
+            until[path.n] = node->no;
+            path.ops[path.n++] = (uint8_t)id;
+        }
     }
-    return s->header.traces == s->nentry;
+    return entry == (unsigned)s->nentry;
 }
 
 /* Every axis is partitioned into equivalence classes of values. A
@@ -449,7 +456,7 @@ static bool prove_region(proof *q)
         if (j >= 0) {
             /* The ordered trace uses only tests on positive paths.
                Negative branches are implied by earlier failures. */
-            int trace = choose(q, s->traces, s->header.traces, &split);
+            int trace = choose(q, s->traces, (unsigned)s->nentry, &split);
             if (trace >= 0 && (unsigned)trace == n->no)
                 return check_cell(q, (unsigned)j, n);
         }

@@ -287,7 +287,7 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
        predicate, even if the VM reused its earlier result. */
     uint8_t ops[CLM_STREAM];
     bool chosen = false;
-    for (unsigned j = 0; j < (unsigned)p->rules + p->traces; j++) {
+    for (unsigned j = 0; j < p->rules + o->c; j++) {
         unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
         unsigned suffix = clm_clause_suffix(tag), n = prefix + suffix;
         memcpy(ops + prefix, code + at, suffix);

@@ -189,6 +189,47 @@ through 32767. Compare the single point after _V before a pause
 with the two points in [Taiwanese Mandarin](../lang/zhtw/data/targets.rules).
 The tilt term is the intermediate T in [voice.c](../src/model/voice.c).
 
+### A Korean glottal onset
+
+The [Korean OQ program](../lang/kokr/data/targets.rules) describes
+three-point changes that depend on the preceding sound. For the male
+voice, a preceding stop gives two points with tilt coefficient 19,
+then one with coefficient 51. After a pause, an interior at least
+51 ms long gives one point at 19 and two at 51. Compare the records
+and their entry numbers with these commands.
+
+```sh
+for left in kk pause; do
+    zig-out/host/clarus-datac --explain targets/OQ.voice \
+        lang/kokr/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+        snd=_a onset=2 snd_prev="$left" v_class=0 interior=51
+done
+```
+
+Shorter interiors can use two fixed adjustments from idle. Try
+`snd_prev=pause snd_next=_a next_lead=15 interior=50` with that
+sound and voice. The actions are `idle-34,idle+12`. Changing the
+second to `idle+7` reduces the second point by five. OQ offsets
+are signed percentage points, with a magnitude from 1 through 100.
+The adjustment clamps the result at zero.
+
+### Finnish irregularity
+
+In the [Finnish DI program](../lang/fifi/data/targets.rules), two
+points move together when there is no glottal onset. The low phrase
+tone has a separate block. For a glottal onset at a pause or the
+edge, an interior shorter than 51 ms gets two points, otherwise
+three. After another sound there are four points. In one exception
+the regular female voice keeps all four. To hear where the change
+can apply, first trace `snd=a snd_prev=e snd_prev2=s snd_next3=t
+v_class=1 onset=2` with `syl_to_end=2`, then with `syl_to_end=3`.
+The latter keeps the last two points at their original values.
+
+Use the language's [code inventory](../lang/fifi/data/codes.tsv) for
+word and phrase codes. In Finnish, word type 3 marks a rise and
+phrase tone 0 is low. The model also distinguishes word type 4.
+The inventory gives no name for it, so the rule retains its number.
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -272,7 +313,7 @@ All conditions on a line must hold. The first matching line wins.
 An `otherwise` outside any `within` ends the program. The compiler rejects
 unreachable lines, repeated tracks, duplicate predicates on a line and
 unknown names. Each block supports 255 compiled rows, 127 source tests
-and up to 128 distinct tests including diagnostics. At most 255
+and up to 128 distinct tests including diagnostics. At most 65535
 diagnostic entries can be retained.
 
 | Condition | Meaning |
@@ -292,10 +333,13 @@ diagnostic entries can be retained.
 | `syllable-size=under-5` | Syllable contains fewer than five segments |
 | `word-size=at-least-3` | Word contains three or more syllables |
 | `syllable-index=under-1`, `syllable-from-end=under-1` | First or last syllable in the word, counting from zero |
+| `syllables-left=at-least-3` | At least three more syllables follow in the phrase |
 | `word-accent=-1` | Exact signed 16-bit word accent value |
+| `word-type=3`, `phrase-tone=0` | Language-specific word type and phrase tone codes, signed 16-bit values |
 | `duration=under-54ms` | Current segment lasts less than 54 ms |
 | `next-duration=at-least-118ms` | Following segment lasts at least 118 ms |
 | `interior=under-148ms` | Current duration minus its lead is below 148 ms |
+| `transition=under-119ms` | Current segment's lead is below 119 ms |
 | `next-transition=under-43ms` | Following segment's lead is below 43 ms |
 | `pause-length=at-least-700ms` | Following pause lasts at least 700 ms |
 | `next-pause=boundary` | Following pause kind, using none, boundary, annotation or voice |
@@ -341,6 +385,7 @@ takes precedence over either alias in a query.
 | `shared` | Emit an empty F4 or F5 adjustment and use the shared result |
 | `third`, `third(85)` | Use a live or calibrated third of idle on OQ |
 | `tilt(51)` | Adjust OQ by a multiple of the voice tilt term |
+| `idle-34`, `idle+12` | Subtract or add percentage points to idle OQ |
 | `idle+150Hz`, `idle-40Hz` | Add a signed, nonzero 16-bit offset to the voice's idle bandwidth and clamp at zero |
 | `narrow(30Hz)*2` | Reduce both B1 idle widths by 30 Hz or 20 Hz according to voice class |
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
@@ -373,8 +418,8 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 203 outputs across 15 languages. These include
-all 28 nasal voice outputs, 25 open quotient and irregularity outputs,
+The current files replace 205 outputs across 15 languages. These include
+all 28 nasal voice outputs, 27 open quotient and irregularity outputs,
 all 75 bandwidth voice outputs and all 30 upper formant voice outputs.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
@@ -406,8 +451,12 @@ third notation. We preserve the measured offsets even when the idle
 value differs. German also needs a word accent test. The two English
 programs distinguish short and long interiors at 51 ms in several
 contexts, with separate exceptions for syllabic L in US English.
-The remaining OQ and DI adjustments in Finnish and Brazilian Portuguese
-and OQ in Korean still use the original model.
+For Korean, comparing voice classes revealed the two complementary
+three-point patterns. The synthesis rules preserve all 578 diagnostic
+entries. For Finnish DI, we compared groupings by glottal onset,
+duration and phrase tone. Separating the four-point cases first
+exposed the exception after s e. The remaining OQ and DI adjustments
+in Brazilian Portuguese and OQ in Finnish still use the original model.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

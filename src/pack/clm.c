@@ -589,14 +589,15 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t record
     uint32_t size = (o->b - 1u - p->total) * 4u, at = 0;
     unsigned terms = p->terms & CLM_TEST_ID, previous = 0;
 
-    if (terms > p->total || p->traces != o->c)
+    if (terms > p->total || o->c > UINT16_MAX ||
+        p->traces != (o->c <= UINT8_MAX ? o->c : 0))
         return false;
-    for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
+    for (unsigned i = 0; i < p->rules + o->c; i++) {
         if (at >= size)
             return false;
         unsigned tag = code[at++], count = i < p->rules ? terms : p->total;
         unsigned prefix = clm_clause_prefix(tag), n = clm_clause_suffix(tag);
-        bool last = i + 1 == p->rules || i + 1 == (unsigned)p->rules + p->traces;
+        bool last = i + 1 == p->rules || i + 1 == p->rules + o->c;
         if (prefix > previous || (!prefix && tag > CLM_STREAM) || n > size - at)
             return false;
         previous = prefix + n;
@@ -626,14 +627,14 @@ static bool check_select(const checker *k, const clm_out *o)
         o->unit != CLM_U_INT || !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
-    if (!p->rules || !p->traces || p->total > CLM_STREAM || 1u + p->total > o->b)
+    if (!p->rules || p->total > CLM_STREAM || 1u + p->total > o->b)
         return false;
     for (unsigned i = 0; i < p->total; i++)
         if (!valid_guard(k, o, clm_select_tests(p) + i))
             return false;
     if (p->terms & CLM_STREAM)
         return check_clauses(p, o, record_count(h));
-    if (p->terms > p->total || p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
+    if (!p->traces || p->terms > p->total || p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
         return false;
     const clm_case *rows = clm_cases(p);
     for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
@@ -1081,17 +1082,17 @@ static bool guard_hit(const clm_hdr *h, const clm_guard *g, const int32_t *feat)
 /* Opening the model proved every span, operand, record and final
    unconditional case. A failed test skips directly to the result.
    Ordinary synthesis returns before reading any trace clauses. */
-static int32_t run_clauses(const clm_hdr *h, const clm_select *p, uint32_t size,
+static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out *o,
                            const int32_t *feat, uint32_t *entry)
 {
     const uint8_t *code = clm_clauses(p);
     const clm_guard *tests = clm_select_tests(p);
-    uint32_t at = 0, answer = 0;
+    uint32_t at = 0, answer = 0, size = (o->b - 1u - p->total) * 4u;
     /* Only the length of the matching prefix matters. An earlier
        mismatch remains decisive until a shorter prefix replaces it. */
     unsigned matched = 0;
     bool chosen = false;
-    for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
+    for (unsigned i = 0; i < p->rules + o->c; i++) {
         unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
         unsigned end = at + clm_clause_suffix(tag);
         bool hit = prefix <= matched && (!chosen || i >= p->rules);
@@ -1124,7 +1125,7 @@ static int32_t select_record(const clm_hdr *h, const clm_out *o, const int32_t *
 {
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
     if (p->terms & CLM_STREAM)
-        return run_clauses(h, p, (o->b - 1u - p->total) * 4u, feat, entry);
+        return run_clauses(h, p, o, feat, entry);
     const clm_case *rows = clm_cases(p);
     unsigned bits = 0, count = entry ? p->total : p->terms;
     for (unsigned i = 0; i < count; i++)

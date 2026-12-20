@@ -25,7 +25,7 @@ typedef struct dc_select {
     int16_t level;
     clm_select header;
     dc_predicate tests[CLM_STREAM];
-    dc_clause rules[UINT8_MAX], traces[UINT8_MAX];
+    dc_clause rules[UINT8_MAX], *traces;
     uint8_t *ref_test;
     unsigned words;
     dc_action actions[UINT8_MAX];

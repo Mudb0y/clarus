@@ -134,7 +134,44 @@ pub fn main(init: std.process.Init) !void {
         std.mem.find(u8, tilt.stdout, "OQ point 1, add 51 times tilt divided by 40") == null)
         t.report("single tilt point {s} {s}", .{ tilt.stdout, tilt.stderr });
 
+    // Korean has more than 255 diagnostic entries. Edit one offset
+    // while preserving the original entry IDs, including the last one.
+    const ko = "lang/kokr/data/";
+    const korean = try t.read(ko ++ "targets.rules");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, korean, "idle-34,idle+12", "idle-34,idle+7"));
+    const offsets = try t.run(&.{ datac, "-o", pack, ko ++ "phones.tsv", ko ++ "mouth.tsv", ko ++ "targets.clm", file }, .{});
+    if (offsets.status != 0) t.report("editing Korean OQ {s}", .{offsets.stderr});
+    const queries = "OQ.voice snd=_a onset=2 snd_prev=kk v_class=0\n" ++
+        "OQ.voice snd=_a onset=2 snd_prev=pause v_class=0 interior=51\n" ++
+        "OQ.voice snd=_a onset=2 snd_prev=pause v_class=0 interior=50 next_lead=15 snd_next=_a\n" ++
+        "OQ.voice snd=_a v_class=1\n";
+    const results = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{ .stdin = queries });
+    const entries = "= 2 0 19 2 0 19 2 0 51 @0\n= 2 0 19 2 0 51 2 0 51 @342\n" ++
+        "= 18 -34 0 18 7 0 @341\n= 18 0 0 18 0 0 @577\n";
+    if (results.status != 0 or !std.mem.eql(u8, results.stdout, entries))
+        t.report("Korean diagnostic numbers {s} {s}", .{ results.stdout, results.stderr });
+    const last = try t.run(&.{ datac, "--explain", "targets/OQ.voice", "--pack", pack, "--symbols", "snd=_a", "v_class=1" }, .{});
+    if (last.status != 0 or std.mem.find(u8, last.stdout, "entry 577 of 578") == null)
+        t.report("last Korean diagnostic {s} {s}", .{ last.stdout, last.stderr });
+
+    const fi = "lang/fifi/data/";
+    const left = "DI.voice snd=a snd_prev=e snd_prev2=s snd_next3=t v_class=1 onset=2 ";
+    const edge = "DI.voice snd=a snd_prev=pause v_class=1 onset=2 ";
+    const finnish = try t.run(&.{ datac, "--eval", "targets", fi ++ "phones.tsv", fi ++ "mouth.tsv", fi ++ "targets.clm", fi ++ "targets.rules" }, .{
+        .stdin = left ++ "syl_to_end=2\n" ++ left ++ "syl_to_end=3\n" ++ edge ++ "interior=50\n" ++ edge ++ "interior=51\n",
+    });
+    const distribution = "= 0 0 0 0 0 0 18 0 0 18 0 0 @67\n= 0 0 0 0 0 0 0 0 0 0 0 0 @69\n" ++
+        "= 0 0 0 0 0 0 @7\n= 0 0 0 18 0 0 18 0 0 @64\n";
+    if (finnish.status != 0 or !std.mem.eql(u8, finnish.stdout, distribution))
+        t.report("Finnish threshold cases {s} {s}", .{ finnish.stdout, finnish.stderr });
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "third(85)", .to = "idle+101" },
+        .{ .from = "third(85)", .to = "idle-0" },
+        .{ .from = "third(85)", .to = "idle-+3" },
+        .{ .from = "third(85)", .to = "idle+30Hz" },
+        .{ .from = "keep*2,idle*2", .to = "keep*2,idle+12*2" },
+        .{ .from = "word-accent=1", .to = "word-type=32768" },
+        .{ .from = "word-accent=1", .to = "phrase-tone=unknown" },
         .{ .from = "third(85)", .to = "third(2)" },
         .{ .from = "third(85)", .to = "third(101)" },
         .{ .from = "third(85)", .to = "third()" },
