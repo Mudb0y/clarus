@@ -259,9 +259,28 @@ It tries up to 15 step sizes, each seen at least eight times. The initial refere
 zero. A five-bit code of zero means a literal, otherwise the upper four bits are a
 one-based step number and the low bit selects subtraction. With no step table, or after
 a longer leaf, misses are literal. A byte with bit 7 set before the rANS state gives
-the step count in its low bits, followed by little-endian 16-bit steps. An ordinary
-rANS state always has bit 7 of its first byte clear. The compiler compares both byte
-lengths including the header and keeps the smaller stream.
+the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
+branch prediction. Bits 5–6 must be zero. An ordinary rANS state always has bit 7
+of its first byte clear. The compiler compares all three encodings including the
+headers and keeps the smallest. Each stream decodes to the original six byte
+sequences, retaining the exact order of tests and the identity of every leaf.
+
+**Branch prediction.** Repeated decisions about the same feature can have similar
+outcomes. For example, an interior-length test often selects a flat pair of formant
+targets on its yes branch and two different targets on its no branch. The third
+encoding adds counts specific to the parent opcode and branch for the next test
+opcode, the decision to end here and the signed step code. Recent-list ranks share
+counts across both branches of a parent opcode. The parent opcode uses its original
+low seven bits, including the escape for extended feature IDs. A root uses parent
+zero and the no side. The high bit of a test opcode is always set, so this mode
+only codes the low seven bits.
+
+Each local count pair `z,o` uses the normal six-bit count update. With `s` the
+ordinary 12-bit prediction for zero, the adjusted split is
+`(s * (128 - z - o) + 4096 * z + 64) >> 7`. Local end counts also use the last
+four shape bits. The extra counters occupy 51 KiB of temporary decoder storage.
+They are released after a model is unpacked. This encoding affects model loading
+only. The uncompressed packs and the synthesis routines keep their existing formats.
 
 **Set membership.** `TREE_SETS` (6) also derives the masks used in categorical tests.
 The declared bit count implies the highest member. For masks of 1 to 64 bits, remove

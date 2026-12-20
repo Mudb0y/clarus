@@ -1467,6 +1467,9 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
             fprintf(fp, "  %u of %u sets use the shared prefix and implied high bit\n",
                     (unsigned)stats->predicted, (unsigned)stats->sets);
         fprintf(fp, "  tree stream %zu -> %zu bytes\n", r->original, tree_len);
+        if (r->branch)
+            fprintf(fp, "  parent feature and branch predictions saved %zu bytes\n",
+                    r->before_branch - tree_len);
         for (unsigned i = 0; i < r->count; i++)
             fprintf(fp, "  leaf = previous +/- %u (%u uses)\n",
                     (unsigned)r->step[i], (unsigned)r->hits[i]);
