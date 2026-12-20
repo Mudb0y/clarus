@@ -947,7 +947,7 @@ static bool narrow(dc_select *s, unsigned r, char *arg)
 /* A scope adds its conditions to each enclosed row. It costs no
    stack or control instructions at synthesis time. Each nested
    scope must add at least one new predicate. */
-enum { MAX_COLUMNS = 4, MAX_BANDS = 6 };
+enum { MAX_COLUMNS = 4, MAX_BANDS = 7 };
 
 typedef struct scope {
     struct scope *parent;
@@ -1204,7 +1204,7 @@ static const char *pause_feature(const char *name)
 static dc_select *begin_band(clarus_datac *dc, const clarus_datac_file *f, int line,
                              const char *name, dc_select **list)
 {
-    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", NULL };
+    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", NULL };
     if (dc_name_find(tracks, name) < 0)
         return NULL;
     for (dc_select *p = *list; p; p = p->next)
@@ -1250,7 +1250,7 @@ static int join_bands(clarus_datac *dc, const clarus_datac_file *f, dc_select *l
                     return -1;
                 }
             }
-            s->rules[r].result = src->result;
+            s->actions[r] = span->actions[j];
             s->lines[r] = span->lines[j];
         }
         s->next = dc->adjustments;
@@ -1485,17 +1485,18 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             dc_select *s = tracks[j];
             if (section == DC_BANDS) {
                 if (band_span) {
-                    const char *end = w[arrow + 1];
-                    if (!strcmp(end, "point"))
-                        row[j]->result = CLM_BAND_POINT;
-                    else if (!strcmp(end, "release"))
-                        row[j]->result = CLM_BAND_RELEASE;
-                    else if (!strcmp(end, "end"))
-                        row[j]->result = CLM_BAND_END;
-                    else
+                    if (!dc_band_span(&s->actions[r], w[arrow + 1]))
                         goto bad;
-                } else if (!level(w[arrow + 1 + j], s->name, &s->actions[r].values[1])) {
-                    goto bad;
+                } else {
+                    char *token = w[arrow + 1 + j];
+                    char *at = strchr(token, '@');
+                    if (at) {
+                        *at++ = 0;
+                        if (!dc_band_span(&s->actions[r], at))
+                            goto bad;
+                    }
+                    if (!level(token, s->name, &s->actions[r].values[1]))
+                        goto bad;
                 }
             } else if (section == DC_PLACEMENT) {
                 if (!dc_placement_action(&s->actions[r], spans, w + arrow + 1, n - arrow - 1))

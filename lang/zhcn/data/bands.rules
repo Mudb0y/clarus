@@ -2,7 +2,7 @@
 #: kind bands
 #: lang zhcn
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus zhcn targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus zhcn targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group vowels _@ _A _E _I _R _U _V _Y _a _c _i _o _u
@@ -205,3 +205,33 @@ otherwise -> 450Hz
 
 level FNP
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+level FNZ
+when sound=_G -> 400Hz
+when sound=_m,_n -> 350Hz
+otherwise -> 200Hz
+
+span FNZ
+within sound=unlisted,_D,_G,_T,_b,_d,_g,_j,_k,_m,_n,_p,_q,_t,edge
+  when sound!=_G,_m,_n -> end
+  when interior=at-least-4ms -> mid-interior
+  when sound!=_G after=edge -> start+1ms
+  otherwise -> transition+1ms
+end
+
+# Some neighboring sounds need just the transition endpoint.
+within sound=_l
+  within next-join=none next-class!=vowel,diphthong,glide after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u
+    when join=none -> point
+  end
+  when next-join!=none after!=_G,_S,_X,_Z,_b,_d,_f,_g,_h,_k,_m,_n,_p,_r,_s,_t,_v,_x,_z -> point
+end
+within sound!=_l
+  when after=_R join=none sound!=fricatives -> point
+  within after!=_R
+    when sound=_y next-join!=none after=vowels -> point
+    when sound=_A after=_c join=none -> point
+  end
+end
+otherwise -> release

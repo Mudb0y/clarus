@@ -2,7 +2,7 @@
 #: kind bands
 #: lang itit
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus itit targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus itit targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group nasals G N m n
@@ -252,4 +252,44 @@ end
 otherwise -> 260Hz
 
 level FNP
+otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+# Use segment duration here. Repeated N keeps the midpoint even
+# in a segment shorter than 4 ms.
+span FNZ
+when tail=at-least-3ms -> end
+when sound!=nasals -> release
+when sound=N after=N -> mid-interior
+when duration=under-4ms -> start+1ms
+otherwise -> mid-interior
+
+level FNZ
+within tail=under-3ms sound=nasals
+  within sound!=G,N
+    when before=velars sound=n -> 400Hz
+    within before=l duration=at-least-4ms after=o
+      when two-ahead=E,c,i,p,u next-stress!=none sound=n -> 400Hz
+      within two-ahead!=E,c,i,p,u
+        within three-ahead=n,r,y
+          when next-stress=none stress!=none -> 400Hz
+          within next-stress!=none sound=n
+            when next-join=none stress=none -> 350Hz
+            otherwise -> 400Hz
+          end
+        end
+        within three-ahead!=n,r,y
+          within stress=none next-stress=primary
+            when next-join=word -> 400Hz
+            when next-join!=none sound=n -> 400Hz
+          end
+          when stress!=none sound=n next-join=none -> 400Hz
+        end
+      end
+    end
+    otherwise -> 350Hz
+  end
+  when sound=G -> 400Hz
+  when after!=N -> 450Hz
+end
 otherwise -> 200Hz

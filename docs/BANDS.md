@@ -1,8 +1,9 @@
-# Editing formant bandwidths and the nasal pole
+# Editing formant bandwidths and nasal frequencies
 
 Each language's `bands.rules` sets five formant bandwidths, B1 through
-B5, and the nasal pole frequency FNP. A larger bandwidth gives a less
-sharply resonant peak. FNP moves a resonance. To change how an
+B5, the nasal pole frequency FNP and the nasal zero frequency FNZ.
+A larger bandwidth gives a less sharply resonant peak. FNP moves a
+resonance and FNZ moves an antiresonance. To change how an
 individual voice responds to these values, see
 [voice adjustments](ADJUSTMENTS.md).
 
@@ -22,7 +23,7 @@ when sound=y -> 250Hz 500Hz
 otherwise -> 100Hz 150Hz
 ```
 
-All six tracks in Japanese share a timing rule. Extend the last
+The five bandwidths and FNP in Japanese share a timing rule. Extend the last
 stop in a sequence to the end of its segment. For other sounds,
 hold the level up to the start of the release.
 
@@ -64,6 +65,58 @@ Run `--check` again to see the differing input and both source
 locations. Restore the default to reproduce the measurements.
 `zig build check-rules` checks all languages together.
 
+## Moving the nasal zero
+
+The [Korean rules](../lang/kokr/data/bands.rules) put a single point
+on `ng`, `m` and `n` when the release tail is shorter than 3 ms.
+Other cases use two points. The suffix on a frequency fixes its
+placement. A bare frequency gets its placement from `span FNZ`.
+
+```text
+level FNZ
+when tail=at-least-3ms -> 200Hz@end
+when sound=ng -> 400Hz
+when sound=m,n -> 350Hz
+otherwise -> 200Hz@release
+
+span FNZ
+when interior=at-least-4ms -> mid-interior
+when after=edge -> start+1ms
+otherwise -> transition+1ms
+```
+
+For a long enough interior, put the point halfway from the transition
+end to the release. For a shorter one, put it 1 ms after the segment
+start if there is no preceding segment, or 1 ms after the transition
+otherwise. In [Mexican Spanish](../lang/esus/data/bands.rules) the
+minimum length for that midpoint is 4 ms on `ng`, 5 ms on `m` and
+`n`, and 10 ms on `N`. [Italian](../lang/itit/data/bands.rules)
+tests the whole segment duration and keeps a midpoint on repeated `N`.
+
+Try these Japanese examples with the variables from the first example.
+
+```sh
+"$dc" --explain targets/FNZ snd=m interior=4 "${jp[@]}"
+"$dc" --explain targets/FNZ snd=m interior=3 snd_prev=edge "${jp[@]}"
+"$dc" --explain targets/FNZ snd=g interior=4 "${jp[@]}"
+"$dc" --explain targets/FNZ snd=g tail=3 "${jp[@]}"
+```
+
+The first two produce one 350 Hz point at `mid-interior` and
+`start+1ms` respectively. Both `g` examples give two 300 Hz points.
+The second point moves from R to B. The source inspector shows the
+same line for both decisions when an `@` suffix supplies the span.
+
+To try a new frequency and time together, change the Japanese line
+`when sound=m,n -> 350Hz` to `when sound=m,n -> 475Hz@transition+2ms`.
+Rebuild and listen to `みんなの名前。`. In the first `m` the target
+moves from 28 ms to 2 ms. Changing the time can shift a phoneme
+event by a sample even when the segment lengths stay the same.
+To keep the measured placement, use just `475Hz`. Check the segment
+and target files with `clarus-stage` to see exactly which points
+moved. Restore the original line before checking agreement with
+the reference.
+
 ## Writing rules
 
 * Each track you define needs one `level` and one `span`. Either
@@ -74,7 +127,10 @@ locations. Restore the default to reproduce the measurements.
   `otherwise` applies inside that block. Finish each decision with
   an unconditional `otherwise`. The compiler rejects unreachable rows.
 * Each level answer gives one integer from `0Hz` through `32767Hz`
-  per track. Each span answer gives one choice for the entire group.
+  per track. Optionally append `@` and a span to a level, with no
+  spaces. Each span answer gives one choice for the entire group.
+  At least one level per track must use the span decision. A span
+  reached only in contexts with a fixed placement is unreachable.
 * Use the [acoustic conditions](ADJUSTMENTS.md#syntax) available in
   the local model. `before` tests the following sound and `after`
   tests the preceding sound. `edge` marks a missing neighbor.
@@ -86,12 +142,23 @@ locations. Restore the default to reproduce the measurements.
 | `point` | One at the end of the transition (A) |
 | `release` | Two, at A and the start of the release (R) |
 | `end` | Two, at A and the end of the segment (B) |
+| `at-release` | One at R |
+| `mid-interior` | One halfway from A to R |
+| `mid-rest` | One halfway from A to B |
+| `start+6ms` | One 6 ms after the start of the segment |
+| `transition+1ms` | One 1 ms after A |
+
+The last two forms accept positive offsets from 1 through 32767 ms.
+The [Brazilian Portuguese rules](../lang/ptbr/data/bands.rules)
+use both midpoint forms and distinguish a point at R from a hold
+ending there. The [German rules](../lang/dede/data/bands.rules)
+use `start+23ms` on some short nasal segments.
 
 R and B can coincide when a sound has no release. Keep the distinction
 because the two anchors can separate after a timing edit. The ordinary
 target timing and voice processing still apply.
 
-In [German](../lang/dede/data/bands.rules), all six tracks extend
+In [German](../lang/dede/data/bands.rules), the five bandwidths and FNP extend
 stops to B with two exceptions. Use R for `k` before `g` or `k`,
 and for `t` before `d` or `t`. In [British English](../lang/engb/data/bands.rules),
 B1 has its own sound contexts. B2 through B5 and FNP use R for a tail
@@ -102,17 +169,27 @@ shorter than 3 ms and B otherwise.
 The measured source for each file is that language's Clarus
 `targets.clm` at `3e41be0`. We separated the time anchors from
 the frequency in each record. Comparing the anchors over feasible
-input intervals identified 43 distinct span decisions within the 15
-languages. We grouped matching tracks, tested which decisions only
-needed the current sound or a pair of neighbors, and simplified
-exceptions under shared conditions. Many of the longer frequency
-tables still describe empirical contexts. The rules record what the
+input intervals identified 43 distinct span decisions for B1 through
+B5 and FNP within the 15 languages. We grouped matching tracks,
+tested which decisions only needed the current sound or a pair of
+neighbors, and simplified exceptions under shared conditions.
+Many of the longer frequency tables still describe empirical contexts. The rules record what the
 local model does. They do not establish how the original measurements
 were produced.
 
-The [VM](FORMATS.md) evaluates the two programs independently. The
-compiler checks the selected record, including point count, anchors
-and values, against the reference over the combined input regions.
-The 90 outputs retain 29,019 diagnostic entries. Contradictory tests
+For FNZ we compared single-point placement against the interior length,
+previous segment and chosen frequency. In British English all 320 Hz
+and 450 Hz cases hold through R. The 350 Hz and 400 Hz cases use the
+same 4 ms midpoint rule. US English has additional short-interior
+exceptions. We preserved those as explicit offsets. Removing conditions
+already implied by earlier decisions shortened both English programs.
+Many word and neighbor conditions are still empirical.
+
+The [VM](FORMATS.md) evaluates two programs and combines their choices
+in a table of records. A fixed placement gives the same record in every
+column of its row. The compiler checks the selected record, including
+point count, anchors and values, against the reference over the
+combined input regions.
+The 105 outputs retain 33,684 diagnostic entries. Contradictory tests
 make 34 of those entries unreachable. The reference model is still
 needed for diagnostics, comparison and the other acoustic tracks.

@@ -2,7 +2,7 @@
 #: kind bands
 #: lang frfr
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus frfr targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus frfr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group nasals m n ng nj N
@@ -288,3 +288,43 @@ otherwise -> 260Hz
 
 level FNP
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+level FNZ
+within sound=unlisted,E~,R,a~,b,d,g,k,m,n,ng,nj,p,t,?,edge tail=under-3ms class=vowel,nasal,stop
+  within place=labial,alveolar,palatal
+    within sound!=b,d,nj,t
+      within interior=under-4ms after!=edge before=x
+        when two-ahead=velars sound!=d,l,n,s,t,z -> 250Hz
+        within two-ahead!=velars
+          when syllable-size=at-least-8 -> 250Hz
+          when two-ahead=d sound!=d,l,n,s,t,z -> 250Hz
+        end
+      end
+      when interior=at-least-4ms before=x two-ahead=stops sound!=d,l,n,s,t,z -> 250Hz
+      otherwise -> 350Hz
+    end
+    when sound=nasals -> 450Hz
+  end
+  within place!=labial,alveolar,palatal
+    when sound=a~ -> 250Hz
+    when sound=vowels -> 225Hz
+    when sound=nasals -> 400Hz
+  end
+end
+otherwise -> 200Hz
+
+span FNZ
+when sound!=unlisted,E~,R,a~,b,d,g,k,m,n,ng,nj,p,t,?,edge -> release
+when tail=at-least-3ms -> end
+when class!=vowel,nasal,stop -> point
+within place=labial,alveolar,palatal
+  when sound=b,d,t -> release
+  when interior=at-least-4ms -> mid-interior
+end
+within place!=labial,alveolar,palatal
+  when sound!=nasals -> release
+  when interior=at-least-9ms -> mid-interior
+end
+when after=edge -> start+1ms
+otherwise -> transition+1ms

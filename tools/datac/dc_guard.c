@@ -458,13 +458,14 @@ static bool check_cell(proof *q, unsigned j, unsigned span, const dc_reference *
     unsigned result = s->rules[j].result;
     const dc_action *a = s->actions ? s->actions + j : NULL;
     if (s->band) {
-        q->used[span] = true;
-        unsigned pair = CLM_BAND_SPANS * result + s->rules[span].result;
+        if (!a->width)
+            q->used[span] = true;
+        unsigned pair = s->band->columns * result + s->rules[span].result;
         a = s->band->pairs + pair;
         result = s->band->records[pair];
     }
     if (dc->check && result != (unsigned)n->test.arg) {
-        if (s->band)
+        if (s->band && !s->actions[j].width)
             clarus_datac_error(dc, s->file, s->lines[span], "%s selected this span with %dHz at line %d",
                                s->name, a->values[1], s->lines[j]);
         clarus_datac_error(dc, s->file, s->lines[j], "%s differs from %s model at entry %u",
@@ -496,10 +497,10 @@ static bool check_cell(proof *q, unsigned j, unsigned span, const dc_reference *
         witness(dc, &q->r);
         return false;
     }
-    if (s->placement) {
+    if (s->placement || (s->band && w1 == 2)) {
         const clarus_clm_tform *tf = NULL;
         if (clarus_clm_shape(q->model, fast[0], &tf) != 1 || memcmp(tf, &a->time, sizeof *tf)) {
-            clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect pitch placement", s->name);
+            clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect point placement", s->name);
             return false;
         }
     } else if (s->shaped) {
@@ -651,7 +652,7 @@ void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, in
                 j = s->band->split - 1u;
                 continue;
             }
-            *want = (int32_t)(s->band ? s->band->records[CLM_BAND_SPANS * level + r->result] : r->result);
+            *want = (int32_t)(s->band ? s->band->records[s->band->columns * level + r->result] : r->result);
             return;
         }
     }

@@ -25,7 +25,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`placement*.rules`](PLACEMENT.md) with `-Drule-vm` | `placement` | Pitch target times in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
-| [`bands.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidth and nasal pole levels and spans in `model/targets` |
+| [`bands.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidth and nasal pole and zero levels and spans in `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -721,7 +721,7 @@ identifies a shape with one time form. The second selects its reference
 segment, with zero for the nucleus anchor, one for the syllable's first
 segment and two for the preceding segment. Output type 13 (`CLM_O_HEIGHT`)
 returns a [signed pitch height](HEIGHTS.md). Output type 14 (`CLM_O_BAND`)
-combines two choices to select a [held frequency record](BANDS.md).
+combines two choices to select a [frequency record](BANDS.md).
 Types 11 through 14 allow
 test opcode 5. It compares a signed 32-bit feature with an unsigned threshold from
 32768 through 65535 using strict less than. Earlier readers reject
@@ -767,13 +767,22 @@ clauses fit and that the last is unconditional. Earlier readers reject
 the zero count.
 
 Types 11 through 13 use one block program in place of synthesis clauses.
-Type 14 starts with a table after the test words. Its first word gives
-the number of frequency rules in the low 16 bits and the number of
-distinct frequencies in the high 16 bits. Both are positive. Each
-frequency has three consecutive record indices, one word each, in
-`point`, `release`, `end` order. Two block programs follow the table.
-The first returns a zero-based frequency index, the second a span
-index from 0 to 2. Both use the type 12 instruction tags. The rule
+Type 14 starts with a table after the test words. The low 16 bits of
+the first word give the number of frequency rules. A nonzero high
+half gives the row count of a three-column table. A zero high half
+introduces a second word with the row count in its low 16 bits and
+the column count in its high 16 bits. Both dimensions are positive.
+One word per cell gives a record index, in row-major order. Each
+record holds one or two points at the selected frequency. The compiler
+limits the product of the dimensions to 98,304 cells.
+
+Two block programs follow. The first returns a zero-based row,
+the second a zero-based column. Both use the type 12 instruction tags.
+The compiler numbers distinct frequency choices and distinct placements
+in order of appearance. A fixed placement on a frequency yields the
+same record in every column of that row. The original three-column
+encoding used columns for `point`, `release` and `end` in that order.
+The record itself determines the shape in both encodings. The rule
 count in the header is the sum of their return counts. The programs
 share the predicate dictionary and have a single diagnostic stream.
 

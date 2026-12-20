@@ -53,7 +53,7 @@ context. Restore the original frequency for an exact match.
 B1 through B5 control the widths of the five formants. A wider band
 gives a less sharply resonant peak. The rules here change the width
 when changing voices. Set the default voice's bandwidths and nasal
-pole frequency in [`bands.rules`](BANDS.md).
+pole and zero frequencies in [`bands.rules`](BANDS.md).
 
 This [British English rule](../lang/engb/data/targets.rules) uses
 `group nasals G m n` from the same file.

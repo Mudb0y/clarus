@@ -101,18 +101,39 @@ static inline bool clm_blocks(unsigned type)
     return type == CLM_O_COUNT || clm_tagged_blocks(type);
 }
 
-/* The low half of the first word counts frequency rules, the high
-   half counts distinct levels. Each level has one record per span. */
-enum { CLM_BAND_POINT, CLM_BAND_RELEASE, CLM_BAND_END, CLM_BAND_SPANS };
+/* The first word counts frequency rules. A nonzero high half gives
+   the row count of a three-column table. Otherwise a second word
+   supplies the row and column counts. Each cell names one record. */
+enum { CLM_BAND_SPANS = 3 };
 
 static inline unsigned clm_band_rules(const uint32_t *table)
 {
     return table[0] & UINT16_MAX;
 }
 
-static inline unsigned clm_band_words(const uint32_t *table)
+static inline unsigned clm_band_levels(const uint32_t *table)
 {
-    return 1 + CLM_BAND_SPANS * (table[0] >> 16);
+    return table[0] >> 16 ? table[0] >> 16 : table[1] & UINT16_MAX;
+}
+
+static inline unsigned clm_band_columns(const uint32_t *table)
+{
+    return table[0] >> 16 ? CLM_BAND_SPANS : table[1] >> 16;
+}
+
+static inline unsigned clm_band_base(const uint32_t *table)
+{
+    return table[0] >> 16 ? 1u : 2u;
+}
+
+static inline uint32_t clm_band_words(const uint32_t *table)
+{
+    return clm_band_base(table) + (uint32_t)clm_band_levels(table) * clm_band_columns(table);
+}
+
+static inline uint32_t clm_band_record(const uint32_t *table, unsigned level, unsigned span)
+{
+    return table[clm_band_base(table) + clm_band_columns(table) * level + span];
 }
 
 /* Return true for a result and false for a signed predicate index.

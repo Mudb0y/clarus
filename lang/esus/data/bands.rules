@@ -2,7 +2,7 @@
 #: kind bands
 #: lang esus
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus esus targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus esus targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group fricatives B D G S f j s z v Z
@@ -226,3 +226,19 @@ otherwise -> 260Hz
 
 level FNP
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+level FNZ
+when tail=at-least-3ms -> 200Hz@end
+when sound=N -> 450Hz
+when sound=ng -> 400Hz
+when sound=m,n -> 350Hz
+otherwise -> 200Hz@release
+
+# Minimum interior lengths for a midpoint vary by nasal.
+span FNZ
+when sound=N interior=at-least-10ms -> mid-interior
+when sound=m,n interior=at-least-5ms -> mid-interior
+when sound!=N,m,n interior=at-least-4ms -> mid-interior
+when after=edge -> start+1ms
+otherwise -> transition+1ms

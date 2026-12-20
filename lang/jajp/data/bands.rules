@@ -2,7 +2,7 @@
 #: kind bands
 #: lang jajp
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus jajp targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus jajp targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group stops b d g k p t
@@ -51,3 +51,24 @@ otherwise -> 260Hz
 level FNP
 when sound=m -> 250Hz
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+# A long tail suppresses the nasal point. A weakly joined g
+# retains its higher frequency through the segment end.
+level FNZ
+within tail=at-least-3ms
+  when sound=g join=none,syllable -> 300Hz@end
+  otherwise -> 200Hz@end
+end
+when sound=N -> 400Hz
+when sound=m,n -> 350Hz
+within sound=g,unlisted,edge
+  when interior=under-4ms after=edge -> 350Hz
+  otherwise -> 300Hz@release
+end
+otherwise -> 200Hz@release
+
+span FNZ
+when interior=at-least-4ms -> mid-interior
+when after=edge -> start+1ms
+otherwise -> transition+1ms

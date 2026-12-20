@@ -977,6 +977,38 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
             CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
             memcpy(code, rows, sizeof rows);
         }
+        /* Explicit two-column table. Its second word gives the two
+           dimensions and the span program now returns zero or one. */
+        s->total = 12;
+        memcpy(code, s + 1, sizeof(clm_guard));
+        code += 4;
+        const uint8_t compact[36] = {
+            2, 0, 0, 0, 2, 0, 2, 0,
+            0, 0, 0, 0, 1, 0, 0, 0,
+            1, 0, 0, 0, 0, 0, 0, 0,
+            4, 1, 1, 0, 2, 4, 5, 1, 0, 2, 1, 0
+        };
+        memcpy(code, compact, sizeof compact);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 4; j++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j & 1;
+            v[F_B] = j >> 1;
+            const int16_t *rec = clarus_clm_record(&m, 7, v, &width, NULL);
+            CHECK(rec && rec == clarus_clm_record(&m, 7, v, NULL, &entry));
+            CHECK_EQ(width, j == 1 || j == 2 ? 2 : 1);
+            CHECK_EQ(entry, (unsigned)j >> 1);
+        }
+        const uint8_t malformed[][2] = {
+            { 0, 0 }, { 0, 3 }, { 4, 0 }, { 4, 3 }, { 5, 255 }, { 6, 0 }, { 6, 3 },
+            { 7, 255 }, { 8, 8 }, { 20, 8 }, { 28, 4 }, { 33, 4 }, { 35, 1 }
+        };
+        for (unsigned j = 0; j < sizeof malformed / sizeof malformed[0]; j++) {
+            code[malformed[j][0]] = malformed[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, compact, sizeof compact);
+        }
         out->unit = CLM_U_MS;
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }

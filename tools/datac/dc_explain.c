@@ -387,7 +387,16 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
         }
         if (band && j >= split) {
             *span_row = j;
-            *result = band[1 + CLM_BAND_SPANS * level + id];
+            *result = clm_band_record(band, level, id);
+            /* A fixed placement is authored with the level. It masks
+               the second decision, including its source predicates. */
+            for (const dc_select *s = a->dc->adjustments; s; s = s->next)
+                if (s->band && !strcmp(s->name, TABP(a->h, CLM_T_STR, char) + o->name) &&
+                    s->actions[*row].width) {
+                    *span_row = *row;
+                    n = 0;
+                    break;
+                }
         } else {
             *result = id;
             *row = j;
@@ -448,7 +457,15 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         printf("  level %dHz", (int)rec[1]);
         if (*where(a, out, true, row, at, sizeof at))
             printf(" (%s)", at);
-        printf("\n  span %s", width == 2 ? "point" : tf[1].a == CLARUS_AN_R ? "release" : "end");
+        printf("\n  span ");
+        if (width == 3)
+            printf("%s", tf[1].a == CLARUS_AN_R ? "release" : "end");
+        else if (tf->num)
+            printf("%s", tf->b == CLARUS_AN_R ? "mid-interior" : "mid-rest");
+        else if (tf->offset)
+            printf("%s+%dms", tf->a == CLARUS_AN_S ? "start" : "transition", (int)tf->offset);
+        else
+            printf("%s", tf->a == CLARUS_AN_R ? "at-release" : "point");
         if (*where(a, out, true, span_row, at, sizeof at))
             printf(" (%s)", at);
         printf(", record %u\n", result);

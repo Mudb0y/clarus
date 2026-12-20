@@ -1611,13 +1611,18 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
     if (s->result == DC_COUNT || dc_tagged(s)) {
         if (s->band) {
             const dc_band *band = s->band;
-            unsigned n = CLM_BAND_SPANS * band->levels;
-            size = 4u * (n + 1);
+            unsigned n = band->columns * (unsigned)band->levels;
+            unsigned base = band->columns == CLM_BAND_SPANS ? 1 : 2;
+            size = 4u * (n + base);
             if (dst) {
                 uint32_t *table = (uint32_t *)(void *)dst;
-                table[0] = band->split | ((uint32_t)band->levels << 16);
+                table[0] = band->split;
+                if (base == 1)
+                    table[0] |= (uint32_t)band->levels << 16;
+                else
+                    table[1] = band->levels | ((uint32_t)band->columns << 16);
                 for (unsigned j = 0; j < n; j++)
-                    table[j + 1] = (uint32_t)o->pool->rec[band->records[j]].index;
+                    table[j + base] = (uint32_t)o->pool->rec[band->records[j]].index;
             }
         }
         for (unsigned start = 0; start < rules;) {
@@ -2450,7 +2455,7 @@ static bool bind_span(model *m, dc_select *s, unsigned row, dc_action *a)
 {
     clarus_clm_tform ends[2] = { { a->start, a->start, 0, 1, 0 }, { a->end, a->end, 0, 1, 0 } };
     int n = a->width - 1;
-    if (s->placement)
+    if (s->placement || (s->band && n == 1))
         ends[0] = a->time;
     size_t bytes = (size_t)n * sizeof *ends;
     int i = 0;
@@ -2492,34 +2497,53 @@ static int action_record(model *m, int output, const dc_action *a, int line)
     return p->nrec++;
 }
 
-/* Combine answers through a small table, so editing either dimension
-   leaves the other independent. Intern every result in the usual pool. */
+/* Number distinct choices in order of appearance. Level choices can
+   pin a placement. Span choices have no frequency of their own. */
+static unsigned band_choices(dc_select *s, unsigned begin, unsigned stop, unsigned *index)
+{
+    unsigned count = 0;
+    for (unsigned j = begin; j < stop; j++) {
+        const dc_action *a = &s->actions[j];
+        unsigned i;
+        for (i = 0; i < count; i++) {
+            const dc_action *b = &s->actions[index[i]];
+            if (a->values[1] == b->values[1] && a->width == b->width && a->start == b->start &&
+                a->end == b->end && !memcmp(&a->time, &b->time, sizeof a->time))
+                break;
+        }
+        if (i == count)
+            index[count++] = j;
+        s->rules[j].result = i;
+    }
+    return count;
+}
+
+/* Combine the two decisions and intern each record in the usual pool. */
 static bool bind_band(model *m, int output, dc_select *s)
 {
     dc_band *b = s->band;
-    int16_t *hz = clarus_datac_alloc(m->dc, (size_t)b->split * sizeof *hz);
-    for (unsigned j = 0; j < b->split; j++) {
-        int16_t v = s->actions[j].values[1];
-        unsigned i = 0;
-        while (i < b->levels && hz[i] != v)
-            i++;
-        if (i == b->levels)
-            hz[b->levels++] = v;
-        s->rules[j].result = i;
+    unsigned *levels = clarus_datac_alloc(m->dc, s->header.rules * sizeof *levels);
+    unsigned *spans = levels + b->split;
+    b->levels = (uint16_t)band_choices(s, 0, b->split, levels);
+    b->columns = (uint16_t)band_choices(s, b->split, s->header.rules, spans);
+    unsigned n = (unsigned)b->columns * b->levels;
+    /* Bound host memory by the maximum original three-column table. */
+    if (n > (INT16_MAX + 1u) * CLM_BAND_SPANS) {
+        clarus_datac_error(m->dc, s->file, s->line, "too many frequency and span pairs for %s", s->name);
+        return false;
     }
-    unsigned n = CLM_BAND_SPANS * b->levels;
     b->records = clarus_datac_alloc(m->dc, n * sizeof *b->records);
     b->pairs = clarus_datac_alloc(m->dc, n * sizeof *b->pairs);
     for (unsigned j = 0; j < n; j++) {
-        unsigned span = j % CLM_BAND_SPANS;
+        unsigned row = levels[j / b->columns];
+        const dc_action *level = &s->actions[row];
+        unsigned form = level->width ? row : spans[j % b->columns];
         dc_action *a = b->pairs + j;
-        a->start = CLARUS_AN_A;
-        a->end = span == CLM_BAND_END ? CLARUS_AN_B : CLARUS_AN_R;
-        a->width = span == CLM_BAND_POINT ? 2 : 3;
-        a->values[1] = a->values[2] = hz[j / CLM_BAND_SPANS];
-        if (!bind_span(m, s, 0, a))
+        *a = s->actions[form];
+        a->values[1] = a->values[2] = level->values[1];
+        if (!bind_span(m, s, form, a))
             return false;
-        b->records[j] = (uint32_t)action_record(m, output, a, s->line);
+        b->records[j] = (uint32_t)action_record(m, output, a, s->lines[row]);
     }
     return true;
 }

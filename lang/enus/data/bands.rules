@@ -2,7 +2,7 @@
 #: kind bands
 #: lang enus
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus enus targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus enus targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group oral-stops b d g k p t
@@ -7903,3 +7903,1986 @@ otherwise -> 260Hz
 
 level FNP
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+# Single points normally use the middle of the interior. A level
+# with @release or @end holds over the specified interval instead.
+span FNZ
+when interior=at-least-4ms -> mid-interior
+when after=edge -> start+1ms
+otherwise -> transition+1ms
+
+level FNZ
+within sound=unlisted,L,edge
+  when tail=under-3ms -> 200Hz@release
+  otherwise -> 200Hz@end
+end
+when sound!=unlisted,F,G,T,b,d,g,k,m,n,p,t,L,edge -> 200Hz@release
+when tail=at-least-3ms -> 200Hz@end
+when sound=G -> 400Hz
+
+# Long interiors have a separate set of word and neighbor conditions.
+within interior=at-least-92ms
+  within word-size=under-3
+    within after=b,d,n,?
+      when join!=none -> 350Hz
+      when sound!=nasals -> 200Hz@release
+      when after=nasals sound=F,d,l,n,r,s,t,z -> 350Hz
+    end
+    within after!=b,d,n,? onset=none
+      when sound!=nasals -> 200Hz@release
+      within syllable-size=under-8
+        within after=postalveolars
+          when after=unlisted,pause,S,T,f,k,p,s,t,?,edge before=pause -> 320Hz@release
+          when before!=D,r two-back!=g,l,L -> 350Hz
+        end
+        within after!=postalveolars
+          within syllable-size=under-7
+            when after=T two-back=oral-stops -> 320Hz@release
+            when after=p before=pause -> 320Hz@release
+            when after=g before=fricatives -> 320Hz@release
+            when after=b,w stress=secondary before!=glides -> 320Hz@release
+            when stress!=secondary previous-stress=secondary after=labiodentals -> 320Hz@release
+            when after=b,d,k,p,t stress!=secondary previous-stress=secondary before=pause -> 320Hz@release
+            within stress!=secondary previous-stress!=secondary
+              when after=z before=pause sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              when after=r next-join=syllable -> 320Hz@release
+            end
+          end
+          within before!=Z two-back!=?
+            within syllable-size=under-7
+              when after!=nasals -> 350Hz
+              when two-back!=b,l,n,s,L -> 350Hz
+              when sound=F,d,l,n,r,s,t,z syllable-size=at-least-3 -> 350Hz
+            end
+            when syllable-size=at-least-7 before!=S,m,r -> 350Hz
+          end
+        end
+      end
+    end
+    otherwise -> 320Hz@release
+  end
+  within next-transition=under-11ms
+    when sound=nasals -> 350Hz
+    otherwise -> 200Hz@release
+  end
+  within previous-duration=at-least-188ms
+    within syllable=last
+      within after=D,G,S,T,Z,b,d,f,g,k,l,r,s,v,w,y,z,?,L syllable-size=at-least-3
+        within two-back=G,S,T,Z,b,d,g,l,n,p,r,s,t,w,y,z,L
+          when syllable-size=under-5 before=unlisted,D,G,H,I,T,U,X,b,d,f,g,i,l,m,r,w,edge -> 350Hz
+          when after=Z before=pause -> 350Hz
+          when after=s stress!=none -> 320Hz@release
+          when syllable-size=at-least-5 before!=I,t,x,L -> 350Hz
+        end
+        within two-back!=G,S,T,Z,b,d,g,l,n,p,r,s,t,w,y,z,L
+          when sound!=nasals -> 200Hz@release
+          when before=fricatives sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          when onset=none -> 350Hz
+        end
+      end
+      within after!=D,G,S,T,Z,b,d,f,g,k,l,r,s,v,w,y,z,?,L
+        when before=a,e after!=m,n,p -> 350Hz
+        within before!=D,G,S,Z,a,e,g
+          when after=vowels -> 350Hz
+          within before=A,R,X,c,o,u,x,y,L
+            when after=nasals stress!=secondary before=glides -> 350Hz
+            when sound=F,d,l,n,r,s,t,z after!=alveolars -> 320Hz@release
+            when after=nasals before!=X,u,x,L stress!=secondary -> 350Hz
+          end
+          within before!=A,R,X,c,o,u,x,y,L
+            when syllable-size=at-least-3 -> 350Hz
+            when two-back=F,G,S,X,d,l,z,L after=m sound!=F,d,l,n,r,s,t,z before!=nasals -> 350Hz
+            when two-back=fricatives stress!=none -> 320Hz@release
+            when two-back!=F,G,S,X,d,l,z,L sound!=F,d,l,n,r,s,t,z after=nasals -> 350Hz
+          end
+        end
+      end
+    end
+    within syllable!=last next-join=none
+      when before=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L -> 350Hz
+      within next-class=glide,liquid
+        within join!=syllable
+          within after=G,S,T,Z,b,f,n,p,r,s,t,v,w,z,?
+            when two-ahead!=E after=velars two-back!=fricatives -> 350Hz
+            within three-ahead!=unlisted,D,F,G,H,S,U,X,Z,b,e,l,t,u,v,z,? two-back=D,G,S,Z,a,i,l,m,n,o,p,r,t,u,v,w,x,y,?,L
+              when two-ahead!=E -> 320Hz@release
+              when before!=glides -> 320Hz@release
+            end
+          end
+          when before=labials after=glides -> 350Hz
+          when after=unlisted,pause,D,F,d,g,k,l,m,y,L,edge two-ahead=pause,A,f,? two-back!=X -> 320Hz@release
+          otherwise -> 350Hz
+        end
+        within before=y
+          within stress!=primary
+            when sound=F,d,l,n,r,s,t,z after=nasals -> 320Hz@release
+            when stress!=none after=o -> 320Hz@release
+          end
+          within after!=A,E,G,I,R,S,U,a,c,f,g,i,k,n,u,x,y
+            when stress!=primary sound!=F,d,l,n,r,s,t,z after!=nasals -> 320Hz@release
+            otherwise -> 350Hz
+          end
+          within onset=none
+            when after=oral-stops -> 350Hz
+            when after=I sound=F,d,l,n,r,s,t,z -> 350Hz
+            within stress!=secondary
+              when after=x -> 350Hz
+              within sound=F,d,l,n,r,s,t,z
+                when after=i -> 350Hz
+                when stress!=none after=E -> 350Hz
+              end
+            end
+            when sound!=F,d,l,n,r,s,t,z after=a stress=none -> 350Hz
+          end
+        end
+      end
+      within next-class!=glide,liquid
+        when sound!=nasals -> 200Hz@release
+        when before=z join=none after=vowels -> 350Hz
+        within before=s
+          when after=a join=none -> 350Hz
+          when after!=A,G,S,X,a,b,c,e,m,n,o,s,x,z,? join=none -> 350Hz
+        end
+      end
+    end
+    otherwise -> 320Hz@release
+  end
+  within next-duration=at-least-211ms
+    within before!=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L
+      when after=d before=fricatives -> 320Hz@release
+      within after!=d
+        within before!=n
+          when before=s after=edge onset=none -> 350Hz
+          within before!=s
+            when after=G before=fricatives -> 350Hz
+            when after=x join=none -> 350Hz
+          end
+          otherwise -> 320Hz@release
+        end
+        when after=S,X,n,t,edge -> 320Hz@release
+        when stress=none sound=F,d,l,n,r,s,t,z -> 320Hz@release
+      end
+    end
+    otherwise -> 350Hz
+  end
+  within first-word=no
+    when after=? -> 320Hz@release
+    otherwise -> 350Hz
+  end
+  within interior=under-110ms
+    within next-join!=none,syllable
+      within join=none
+        within after!=w
+          within syllable-size=under-3
+            when after!=unlisted,pause,A,E,H,I,R,U,X,a,c,e,i,m,n,o,u,w,x,edge -> 320Hz@release
+            when after=labials stress=secondary -> 320Hz@release
+          end
+          within syllable-size=at-least-3
+            when after=l,L two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 320Hz@release
+            when after=S syllable-size=under-4 two-back=oral-stops -> 320Hz@release
+            when after=r two-back=b -> 320Hz@release
+            when two-back=z after=glides -> 320Hz@release
+            when after=D,T,Z,f,s,v,z two-back=d sound=F,d,l,n,r,s,t,z previous-stress=none -> 320Hz@release
+            when two-back!=b,d after=glides sound=F,d,l,n,r,s,t,z stress=none -> 320Hz@release
+          end
+          otherwise -> 350Hz
+        end
+        when syllable-size=at-least-4 -> 350Hz
+        when two-back=unlisted,pause,A,F,H,S,a,c,d,g,x,?,edge syllable-size=at-least-3 -> 350Hz
+      end
+      otherwise -> 320Hz@release
+    end
+    within after!=unlisted,pause,edge segment-index=under-5
+      within next-join=none before!=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L
+        within after=p
+          when before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 350Hz
+          when stress=secondary before!=glides -> 350Hz
+        end
+        when before!=y after!=T,p,y,? next-class=glide,liquid stress=secondary join=none -> 350Hz
+        when next-class=glide,liquid stress=secondary join=none after=glides sound!=F,d,l,n,r,s,t,z -> 350Hz
+        when after!=D,S,T,Z,f,p,s,v,z next-class=glide,liquid stress!=secondary two-ahead=S -> 350Hz
+        when before!=y after!=E,I,T,X,Z,g,k,n,p,v next-class=glide,liquid stress!=secondary two-ahead!=S two-back=n -> 350Hz
+        when next-class=glide,liquid after=u join=none -> 350Hz
+        within before!=y
+          within after=unlisted,pause,S,T,f,k,s,t,?,edge next-class=glide,liquid stress!=secondary
+            within two-ahead!=S two-back!=n three-ahead=c
+              when before=glides -> 350Hz
+            end
+          end
+          otherwise -> 320Hz@release
+        end
+        within two-ahead!=unlisted,F,S,b,c,p,s,?,edge
+          when stress=secondary after=D,g -> 320Hz@release
+          when after=T sound=F,d,l,n,r,s,t,z -> 350Hz
+        end
+        when after=c stress=none -> 350Hz
+        when two-ahead!=unlisted,F,S,b,c,p,s,?,edge after!=T,c,d,w,y previous-class=vowel,glide join=none -> 350Hz
+        when previous-class=vowel,glide join!=none after=labials sound=F,d,l,n,r,s,t,z stress!=none -> 350Hz
+        within two-ahead!=unlisted,F,S,b,c,p,s,?,edge stress!=secondary after!=u
+          when after!=d -> 320Hz@release
+          when sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+        end
+        when two-ahead=unlisted,F,S,b,c,p,s,?,edge after=fricatives -> 320Hz@release
+      end
+      within next-join!=none
+        within syllable-size=under-5
+          when syllable-size=under-3 before=r stress=none -> 350Hz
+          when before=w after=I stress=none -> 350Hz
+          when before=R after=x join=none -> 350Hz
+          when syllable-size=under-3 after=n before=I join=none sound=F,d,l,n,r,s,t,z stress=none -> 350Hz
+          when before=A after=X join=none -> 350Hz
+          when syllable-size=under-3 -> 320Hz@release
+          within before=w
+            when stress=none after!=nasals -> 350Hz
+            when after=F,G,S,Z,f,k,l,m,p,L -> 320Hz@release
+          end
+          when before=n after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 350Hz
+          when before!=n after=p stress=primary -> 350Hz
+          when after!=S,Z,d,n,p,t,? before=r -> 350Hz
+          when after=F before=H -> 350Hz
+          when after=D,S,T,Z,f,s,v before=i stress=primary -> 350Hz
+          when before!=H,i after=b sound=F,d,l,n,r,s,t,z stress=none -> 350Hz
+          when after!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,L before=l -> 350Hz
+          when after=z before=c stress=none -> 350Hz
+          when after=w before=c stress!=none sound!=F,d,l,n,r,s,t,z -> 350Hz
+          when before!=a,c stress=secondary after=y -> 350Hz
+          within after!=vowels before!=s,w
+            when after!=d -> 320Hz@release
+            when before!=nasals stress!=primary -> 320Hz@release
+          end
+        end
+        within syllable-size=at-least-5
+          within after=L
+            when before!=G,R,U,X,b,i -> 350Hz
+            when before=R stress=primary -> 350Hz
+          end
+          when before=A,E,H,I,a,o,r,u previous-class=glide,liquid,nasal -> 350Hz
+          when previous-class=glide,liquid,nasal before=R stress=primary -> 350Hz
+          when before=A,E,G,H,I,R,U,X,a,b,i,o,r,u -> 320Hz@release
+          when after=Z,r,t,y before=c,x,?,L -> 320Hz@release
+        end
+      end
+    end
+    when after=unlisted,pause,edge onset!=none -> 320Hz@release
+  end
+  within interior=at-least-110ms segment-index=under-6
+    within before=L same-syllable-ahead=no syllable!=first
+      when after=a join=none -> 350Hz
+      when after=X join=none -> 350Hz
+      when after=x join=none -> 350Hz
+      when segment-index=under-4 two-back!=pause syllable-size=under-3 -> 320Hz@release
+      when syllable-size=under-4 two-back=c after=l,r,L -> 350Hz
+      within segment-index=under-4
+        within two-back!=pause syllable-size=under-4 after!=vowels
+          when two-back!=e -> 320Hz@release
+          when after!=oral-stops -> 320Hz@release
+        end
+        when after=w sound=F,d,l,n,r,s,t,z -> 350Hz
+        when two-back!=pause syllable-size=at-least-4 after!=vowels -> 320Hz@release
+      end
+      when two-back=D,F,G,S,T,Z,d,f,l,n,p,r,s,t,y,L previous-stress=edge after!=A,E,H,I,R,U,X,a,c,e,i,o,p,u,x -> 320Hz@release
+    end
+    within before!=L
+      within next-class=vowel,glide,liquid
+        within same-syllable-ahead=no
+          when syllable=first before!=vowels -> 320Hz@release
+          within before=vowels
+            when after=a join=none -> 350Hz
+            when after=X join=none -> 350Hz
+            when after=x join=none -> 350Hz
+          end
+          within before!=vowels
+            when after=i stress=none -> 350Hz
+            when after=I stress=none -> 350Hz
+            when after=E before!=glides -> 350Hz
+          end
+          when syllable!=first segment-index=under-4 two-back!=pause syllable-size=under-3 -> 320Hz@release
+          when syllable-size=under-4 two-back=c after=l,r,L -> 350Hz
+          when segment-index=under-4 syllable-size=under-4 two-back!=c after=t before=E stress!=none -> 350Hz
+          within syllable!=first segment-index=under-4 two-back!=pause syllable-size=under-4 after!=vowels
+            when two-back!=e -> 320Hz@release
+            when after!=oral-stops -> 320Hz@release
+          end
+          within segment-index=under-4
+            when before!=A,E,H after=w sound=F,d,l,n,r,s,t,z -> 350Hz
+            within after=Z
+              when before=i -> 350Hz
+              when before=X onset=none -> 350Hz
+            end
+            when after!=D,G,S,Z,k,l,t,w,L before=liquids -> 350Hz
+            when after=b before=u -> 350Hz
+          end
+          within syllable!=first segment-index=under-4 two-back!=pause
+            when syllable-size=at-least-4 after!=vowels before!=A,E,H -> 320Hz@release
+          end
+          when segment-index=under-4 after=d sound=F,d,l,n,r,s,t,z -> 350Hz
+          within syllable!=first segment-index=under-4 two-back!=pause syllable-size=at-least-4 after!=vowels next-join!=none
+            when after!=Z -> 320Hz@release
+            when sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+          when after=p before!=a -> 350Hz
+          within syllable!=first segment-index=at-least-4 two-back=D,F,G,S,T,Z,d,f,l,n,p,r,s,t,y,L
+            when previous-stress=edge after!=vowels -> 320Hz@release
+          end
+        end
+        within same-syllable-ahead!=no
+          when stress=primary after=A before!=glides -> 350Hz
+          when after=w before!=labials -> 350Hz
+          within before!=vowels two-ahead!=unlisted,pause,A,E,H,I,R,S,U,X,a,c,e,i,o,u,x,L,edge after!=u
+            when stress=primary -> 320Hz@release
+          end
+          when after=H before!=glides -> 350Hz
+          within before!=vowels two-ahead!=unlisted,pause,A,E,H,I,R,S,U,X,a,c,e,i,o,u,x,L,edge
+            when after!=unlisted,pause,G,R,T,X,b,c,e,k,l,o,u,w,y,z,?,L,edge -> 320Hz@release
+            when after!=unlisted,pause,G,R,T,X,b,c,e,k,l,o,u,w,?,L onset!=none -> 320Hz@release
+          end
+        end
+      end
+      within next-class!=vowel,glide,liquid
+        within segment-index=under-2
+          when after=I join=none -> 350Hz
+          when after=H join=none -> 350Hz
+          when after=X join=none -> 350Hz
+          when after=x join=none -> 350Hz
+          when two-back=H after=n before=pause join=none sound=F,d,l,n,r,s,t,z -> 350Hz
+          when two-back=R after=m before=pause join=none stress!=none sound=F,d,l,n,r,s,t,z -> 350Hz
+          otherwise -> 320Hz@release
+        end
+        within two-back!=vowels
+          when two-back=m before=pause after=fricatives -> 350Hz
+          within two-back!=m
+            when after=n before=pause -> 350Hz
+            when segment-index=under-4 after=F before=s stress=secondary -> 350Hz
+          end
+          when after=T before=pause -> 350Hz
+          within two-back!=m segment-index=at-least-4
+            when before=pause -> 350Hz
+            when after=l,L sound!=F,d,l,n,r,s,t,z -> 350Hz
+          end
+          within after!=vowels
+            when before!=n -> 320Hz@release
+            when sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 350Hz
+end
+when sound!=nasals -> 200Hz@release
+when syllable=only -> 320Hz@release
+
+# Very short interiors.
+within interior=under-4ms
+  within next-class!=glide,liquid,nasal
+    when after=edge onset=none -> 350Hz
+    within after!=edge onset=none
+      within after=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x
+        when join=syllable before!=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L -> 320Hz@release
+        otherwise -> 350Hz
+      end
+      within join=none
+        within segment-index=at-least-2
+          when after=r,w,y two-back=F,G,S,T,Z,b,d,f,k,p,t,y,? before!=x,L -> 320Hz@release
+          within two-back!=vowels
+            when after=r,w,y before=pause,Z,p stress!=primary -> 320Hz@release
+            when syllable-size=under-4 after=G,S,Z,k -> 320Hz@release
+            when after!=G,m,n,r,w,y syllable-size=at-least-4 before=S,f next-join=none -> 320Hz@release
+            within syllable-size=at-least-4
+              when before=pause,A,D,E,F,H,I,R,T,U,X,Z,a,b,c after=g -> 320Hz@release
+              when before!=pause,A,D,E,F,H,I,R,S,T,U,X,Z,a,b,c,f after=D -> 320Hz@release
+            end
+            when after=postalveolars next-join=none before=d,p,z,? -> 320Hz@release
+            when before=m,p,w after=Z next-join!=none -> 320Hz@release
+            when after=postalveolars next-join!=none before=t stress!=none -> 320Hz@release
+            within syllable-size=at-least-4
+              when before=e after=n -> 320Hz@release
+              when before=u after=oral-stops -> 320Hz@release
+            end
+            when after!=S,Z,r,w,y syllable-size=at-least-4 before=u sound!=F,d,l,n,r,s,t,z stress!=none -> 320Hz@release
+            within syllable-size=at-least-4 before!=pause,A,D,E,F,H,I,R,T,U,X,Z,a,b,c
+              when before!=e,u next-join=none after=g,? -> 320Hz@release
+              when next-join=none after=f before=oral-stops -> 320Hz@release
+            end
+            when after!=r,w,y syllable-size=at-least-4 next-join=none before=d sound=F,d,l,n,r,s,t,z -> 320Hz@release
+            within syllable-size=at-least-4 before!=pause,A,D,E,F,H,I,R,S,T,U,X,Z,a,b,c,e,f,u next-join!=none
+              when after=s sound=F,d,l,n,r,s,t,z stress!=none -> 320Hz@release
+            end
+          end
+          otherwise -> 350Hz
+        end
+        within two-back=edge
+          when before=D,s,t,u,x,z,L after!=D,f,k,l,n,r,L -> 350Hz
+          when before!=D,s,t,u,x,z,L after!=p -> 350Hz
+        end
+        within two-back!=edge
+          within after=s
+            when before!=D,H,U,i,t,u,x,?,L -> 350Hz
+            when before=i stress=primary -> 350Hz
+          end
+          when before=l,n,r,s,t stress=primary -> 320Hz@release
+          within after=nasals
+            when before!=pause,A,E,F,H,S,U,X,a,c,d,e,g,i,o,u,v,x,z,L -> 350Hz
+            within three-ahead=pause,A,I,R,S,Z,b,c,d,g,i,k,m,n,r,w,x,y,z,L
+              when two-back=i -> 350Hz
+              when two-back=U sound=F,d,l,n,r,s,t,z -> 350Hz
+            end
+          end
+          when before=c,v stress!=primary -> 320Hz@release
+          when after=m,n three-ahead!=pause,A,I,R,S,Z,b,c,d,g,i,k,m,n,r,w,x,y,z,L -> 350Hz
+        end
+      end
+      when join!=none before=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L -> 350Hz
+    end
+    otherwise -> 320Hz@release
+  end
+  within two-ahead!=unlisted,E,H,I,R,S,U,X,a,c,e,i,o,u,x,L,edge
+    within after!=unlisted,pause,E,S,X,Z,b,e,i,m,n,t,x
+      within before=G,l,n,r,w
+        within three-ahead=pause,A,D
+          within two-back=A,G,S,a,c,l,m,n,y,z,L,edge two-ahead!=A,G,T,b,d,g,l,n,p
+            when after=glides -> 350Hz
+            when after!=vowels -> 350Hz@start+1ms
+          end
+          when two-back!=A,G,S,a,c,l,m,n,y,z,L,edge after!=glides -> 350Hz@transition+1ms
+        end
+        within three-ahead!=pause,A,D
+          within after=A,D,F,G
+            within before=nasals
+              when sound!=F,d,l,n,r,s,t,z after!=nasals -> 320Hz@release
+              when next-join=none stress!=primary -> 350Hz
+            end
+            when before!=nasals next-join!=none -> 350Hz
+            when previous-class=vowel,nasal before=r -> 350Hz
+            when before!=G,m,n,w,y previous-class=vowel,nasal stress=primary -> 350Hz
+          end
+          within after!=A,D,F,G
+            within after=w
+              when before=n -> 350Hz
+              when stress=none join=none -> 350Hz
+            end
+            when after=edge onset=none -> 350Hz
+            when segment-index=at-least-2 after=l,p,r,y,?,L two-back!=vowels -> 320Hz@release
+            when after!=w,edge segment-index=at-least-2 -> 350Hz
+            when after=f join!=none -> 350Hz
+            when after=I join=none -> 350Hz
+            when after=l,L before=nasals -> 350Hz
+            when three-ahead=v after=o -> 350Hz
+            when three-ahead!=v next-join=none before=n stress=secondary join!=none after=glides sound=F,d,l,n,r,s,t,z -> 350Hz
+            when after=A,E,H,R,U,X,a,c,e,i,o,u,x three-ahead!=v next-join!=none -> 350Hz
+          end
+        end
+        otherwise -> 320Hz@release
+      end
+      within three-ahead!=unlisted,G,I,R,T,U,X,b,c,e,i,n,t,u,w,edge
+        within after!=unlisted,pause,E,I,S,U,X,Z,b,e,i,m,n,o,t,u,x,z,?
+          within two-back!=unlisted,pause,D,G,H,U,X,a,b,g,o,s,z
+            when after=k stress=secondary -> 350Hz
+            when after=R sound=F,d,l,n,r,s,t,z -> 350Hz
+            when after=v stress=none -> 350Hz
+            when after=A stress=none -> 350Hz
+            when after=p stress=secondary -> 350Hz
+          end
+          when two-back=unlisted,pause,D,G,H,U,X,a,b,g,o,s,z join=none -> 350Hz@transition+1ms
+          otherwise -> 320Hz@release
+        end
+        when before=glides stress=none -> 320Hz@release
+      end
+      within three-ahead=unlisted,G,I,R,T,U,X,b,c,e,i,n,t,u,w,edge
+        when two-back=F,G,a,b,o,s,y,z after!=c -> 320Hz@release
+        when two-back!=F,G,a,b,o,s,y,z after!=edge onset!=none -> 320Hz@release
+      end
+    end
+    within after=unlisted,pause,E,S,X,Z,b,e,i,m,n,t,x
+      within two-back=D,H,R,S,Z,a,b,c,l,n,o,p,t,?,L
+        within after=S,Z,b,e,i,m,n,t,x
+          within stress=primary
+            when after=Z,e,m,t -> 320Hz@release
+            when before=F,d,l,n,r,s,t,z join=none -> 320Hz@release
+          end
+          within stress!=primary
+            within before=F,d,l,n,r,s,t,z
+              when next-join!=none -> 350Hz
+              when after=i sound=F,d,l,n,r,s,t,z -> 350Hz
+            end
+            when before!=r -> 320Hz@release
+          end
+        end
+        when after!=S,Z,b,e,i,m,n,t,x join!=none -> 320Hz@release
+      end
+      within two-back!=D,H,R,S,Z,a,b,c,l,n,o,p,t,?,L
+        within three-ahead=D,H,Z,a,k,t,y after=E,S,Z,b
+          when sound=F,d,l,n,r,s,t,z before=n -> 350Hz
+          otherwise -> 320Hz@release
+        end
+        within three-ahead!=D,H,Z,a,k,t,y
+          within two-ahead=pause,z
+            when stress!=none two-back!=T,e,y -> 350Hz
+            when two-back=G,T,d,e,m,u,y -> 320Hz@release
+          end
+          within two-ahead!=pause,z
+            when after=X join!=none -> 320Hz@release
+            when after=E stress=none -> 320Hz@release
+            when after=Z sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+        end
+      end
+    end
+  end
+  within two-ahead=unlisted,E,H,I,R,S,U,X,a,c,e,i,o,u,x,L,edge
+    within after=D,n,r,t,v,w,y,z,?
+      within word=mid
+        within before=l,n,r,w
+          within segment-index=under-3
+            within join=none
+              when before=r after=y -> 350Hz
+              otherwise -> 320Hz@release
+            end
+            when before=glides -> 320Hz@release
+            when after=y stress!=none -> 320Hz@release
+          end
+          when segment-index=at-least-3 sound!=F,d,l,n,r,s,t,z after=glides -> 320Hz@release
+        end
+        within before!=l,n,r,w
+          within join=none
+            when after=nasals before=glides -> 350Hz
+            within before!=velars
+              when after=D,n,r,t,v,z -> 320Hz@release
+              when stress!=none,primary -> 320Hz@release
+            end
+            when stress!=primary sound!=F,d,l,n,r,s,t,z before=glides -> 320Hz@release
+          end
+          when join!=none before=velars -> 320Hz@release
+        end
+      end
+      when word!=mid after=? -> 320Hz@release
+    end
+    within after!=D,n,r,t,v,w,y,z,?
+      within join=none after!=vowels
+        within syllable-size=at-least-3
+          when three-ahead=A,D,E,I,S,Z,a,i next-join!=none after!=fricatives -> 350Hz@transition+1ms
+          within three-ahead!=A,D,E,I,S,Z,a,i
+            when before=y sound=F,d,l,n,r,s,t,z -> 350Hz@transition+1ms
+            within before!=y
+              when after!=G -> 350Hz@transition+1ms
+              when before!=r -> 350Hz
+            end
+          end
+        end
+        otherwise -> 320Hz@release
+      end
+      within join!=none
+        when onset!=none -> 320Hz@release
+        within after!=edge
+          within after=A,R,U,a,c,e,o,u
+            when sound=F,d,l,n,r,s,t,z stress=none -> 350Hz
+            when before=G,n,r,w -> 320Hz@release
+            when sound!=F,d,l,n,r,s,t,z after=A,c,o -> 320Hz@release
+          end
+          within after!=A,R,U,a,c,e,o,u
+            when before=w -> 320Hz@release
+            when after=X sound!=F,d,l,n,r,s,t,z join=syllable -> 320Hz@release
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 350Hz
+end
+when onset!=none -> 320Hz@release
+
+# Context of the preceding glide.
+within after=glides
+  within segment-index=under-3
+    within next-join=syllable,pause
+      within syllable-size=at-least-3
+        within two-back=m
+          when before=? stress!=none -> 320Hz@release
+          when before!=pause,A,E,H,R,T,a,c,r,t,v,w -> 350Hz
+          when before=F,d,l,n,r,s,t,z stress!=none sound!=F,d,l,n,r,s,t,z -> 350Hz
+          when before=A sound=F,d,l,n,r,s,t,z -> 350Hz
+        end
+        within two-back=unlisted,pause,A,E,H,I,R,U,X,a,c,e,i,n,o,u,x,edge
+          when two-back!=nasals -> 350Hz
+          within before=pause,H,S,U,X,a,e,k,y
+            when before=oral-stops stress=primary -> 350Hz
+            when before=H sound!=F,d,l,n,r,s,t,z -> 350Hz
+          end
+          when before!=pause,H,S,U,X,a,e,k,y three-ahead!=e -> 350Hz
+        end
+      end
+      otherwise -> 320Hz@release
+    end
+    within before!=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L
+      within segment-index=under-2
+        within before=D,F,G,S,T,Z,b,d,f,g,k,l,p,r,s,t,v,w,z,?
+          within two-back=edge
+            within two-ahead!=G,Z,d,g,p,s before=t
+              when stress=secondary -> 320Hz@release
+              when stress!=none sound=F,d,l,n,r,s,t,z after!=labials -> 320Hz@release
+            end
+            within syllable-size=at-least-4
+              when two-ahead!=G,Z,d,g,p,s -> 350Hz
+              when three-ahead!=S,Z,c,g,m,o,t,y,z,? before!=fricatives -> 350Hz
+            end
+          end
+          otherwise -> 320Hz@release
+        end
+        within join=none
+          when two-back!=edge -> 320Hz@release
+          when two-ahead=F,S,f,r,t syllable-size=under-6 -> 320Hz@release
+        end
+        within join!=none
+          within two-ahead=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x,L
+            within stress=secondary
+              within two-ahead=H,X
+                when three-ahead=c,d,f,t -> 320Hz@release
+                when two-ahead!=H two-back!=glides -> 320Hz@release
+              end
+              when two-ahead!=H,X three-ahead=liquids -> 320Hz@release
+              when three-ahead=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L two-ahead=R,x,L before=glides -> 320Hz@release
+              when two-ahead!=H,X three-ahead=y before!=glides -> 320Hz@release
+            end
+            when stress!=secondary three-ahead=u sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            when three-ahead=D stress=none -> 320Hz@release
+          end
+          within two-ahead!=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x,L
+            within before=glides
+              when two-ahead!=m three-ahead=R after=labials -> 350Hz
+              within two-back=vowels
+                when two-ahead!=m -> 320Hz@release
+                when stress=primary -> 320Hz@release
+              end
+            end
+            when two-ahead=D,S,b,f,k,m,v,? syllable-size=under-3 after!=labials stress=primary -> 350Hz
+            within before!=glides two-back=vowels two-ahead=D,S,b,f,k,m,v,?
+              when three-ahead=A,F,G,S,T,X,a,b,c,d,f,g,k,l,m,n,s,t,x,L syllable-size=under-3 sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+            within two-ahead=D,S,b,f,k,m,v,? three-ahead=A,F,G,S,T,X,a,b,c,d,f,g,k,l,m,n,s,t,x,L
+              when syllable-size=at-least-3 two-back=a,c before=F,d,l,n,r,s,t,z sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              within syllable-size=at-least-4 after!=labials
+                when stress=none -> 350Hz
+                when sound=F,d,l,n,r,s,t,z -> 350Hz
+              end
+            end
+            within before!=glides
+              within two-ahead=D,S,b,f,k,m,v,? three-ahead=A,F,G,S,T,X,a,b,c,d,f,g,k,l,m,n,s,t,x,L syllable-size=at-least-3
+                when two-back=a,c -> 320Hz@release
+              end
+              within two-back=vowels two-ahead=S,b,f,k,m,v,? three-ahead!=A,F,G,S,T,X,a,b,c,d,f,g,k,l,m,n,s,t,x,L
+                when syllable-size=at-least-4 -> 320Hz@release
+              end
+            end
+            when three-ahead=U,b,e,k syllable-size=at-least-4 before!=F,d,l,n,r,s,t,z -> 350Hz
+            within two-back=vowels
+              when two-ahead!=D,S,b,f,k,m,v,? three-ahead=U,b,e,k -> 320Hz@release
+              within two-ahead=F,G,T,Z,d,z three-ahead=D,S,T,i,p,t
+                when previous-stress!=primary -> 320Hz@release
+                within before!=F,d,l,n,r,s,t,z
+                  when sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+                  when stress!=none after!=labials -> 320Hz@release
+                end
+              end
+              when two-ahead=T three-ahead!=D,S,T,i,p,t stress=none after=labials -> 320Hz@release
+              within two-ahead=F,G,T,Z,d,z
+                when stress=none after!=labials previous-stress!=primary -> 320Hz@release
+                when stress!=none next-stress=none previous-stress=secondary -> 320Hz@release
+              end
+            end
+            when three-ahead=A,T,d,m,? sound=F,d,l,n,r,s,t,z before!=F,d,l,n,r,s,t,z -> 350Hz
+            within two-back=vowels two-ahead!=D,F,G,S,T,Z,b,d,f,k,m,v,z,?
+              within stress=secondary
+                when three-ahead=A,T,d,m,? -> 320Hz@release
+                when three-ahead=c sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              end
+              when stress!=secondary three-ahead=Z sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when three-ahead!=Z next-stress=primary stress=none before=F,d,l,n,r,s,t,z sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              within stress!=secondary
+                when next-stress=primary stress!=none before=F,d,l,n,r,s,t,z sound=F,d,l,n,r,s,t,z -> 320Hz@release
+                when three-ahead!=Z next-stress=primary stress!=none before!=F,d,l,n,r,s,t,z sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              end
+            end
+          end
+        end
+      end
+      within segment-index=at-least-2
+        within two-back!=unlisted,pause,A,E,H,I,R,U,X,a,c,e,i,n,o,r,u,x,edge
+          within two-back!=m
+            when previous-stress=edge before=nasals three-ahead!=E,n,? -> 350Hz
+            otherwise -> 320Hz@release
+          end
+          within after!=labials
+            within before!=fricatives
+              when stress=primary before!=liquids -> 350Hz
+              otherwise -> 320Hz@release
+            end
+            when stress=secondary before=dentals -> 320Hz@release
+            when stress!=secondary sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+        end
+        within two-back=n
+          when sound!=F,d,l,n,r,s,t,z before=? stress!=none -> 350Hz
+          within before=F,f,l,m,p,? after!=labials
+            when sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            when stress!=none -> 320Hz@release
+          end
+          when before=t sound=F,d,l,n,r,s,t,z -> 320Hz@release
+        end
+      end
+    end
+  end
+  within segment-index=at-least-3
+    within two-back=postalveolars
+      within segment-index=under-4
+        within before!=unlisted,D,E,S,Z,c,o,r,u,y,edge
+          within sound=F,d,l,n,r,s,t,z
+            within before!=pause,F,G,X,a,b,d,e,f,g,k,l,n,p,t,w
+              when next-join!=none before!=fricatives -> 320Hz@release
+              otherwise -> 350Hz
+            end
+            when after=labials before!=nasals -> 350Hz
+            when after!=labials before=nasals stress=primary -> 350Hz
+          end
+          when sound!=F,d,l,n,r,s,t,z before=g stress=secondary -> 350Hz
+        end
+        within before=unlisted,D,E,S,Z,c,o,r,u,y,edge
+          when next-join=none -> 350Hz
+          when stress=primary before=fricatives -> 350Hz
+        end
+        otherwise -> 320Hz@release
+      end
+      within two-ahead=E,F,G,g,i,k,l,t,v before=R,d,m,o,s,w
+        when before=fricatives stress!=primary -> 350Hz
+        otherwise -> 320Hz@release
+      end
+      when before=c,p two-ahead=u,y -> 320Hz@release
+    end
+    within two-back!=postalveolars
+      within previous-stress=edge two-back!=vowels
+        within two-ahead!=D,G,S,T,Z,b,d,f,g,i,r,s,t,v,w,y,z,?
+          when before=D stress=primary sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          when before=D,H,e,k stress=primary -> 350Hz
+          when before=D,H,e,m,? after!=labials -> 320Hz@release
+          when before=D,H,e,k next-join!=none sound!=F,d,l,n,r,s,t,z -> 350Hz
+          when before!=D,H,e,k,m,? two-back=T,b sound=F,d,l,n,r,s,t,z -> 350Hz
+          within two-ahead!=p
+            when three-ahead=m before=G -> 320Hz@release
+            within three-ahead!=m
+              within before=glides stress=secondary
+                when after!=labials -> 320Hz@release
+                when sound!=F,d,l,n,r,s,t,z next-join!=none -> 320Hz@release
+              end
+              when before=v stress!=none next-join!=none -> 320Hz@release
+            end
+            when before!=v,w,y three-ahead=R after=labials -> 320Hz@release
+          end
+          when three-ahead!=R,m two-ahead=e before=Z,p -> 320Hz@release
+          within before!=D,H,e,k,m,? two-back!=T,b three-ahead!=i,k
+            when two-ahead!=p -> 350Hz
+            when before!=fricatives -> 350Hz
+            when before!=dentals sound!=F,d,l,n,r,s,t,z -> 350Hz
+          end
+          otherwise -> 320Hz@release
+        end
+        within segment-index=under-4
+          within three-ahead!=unlisted,pause,G,H,R,X,i,v,y,edge next-onset=none
+            when two-ahead=y before!=liquids -> 320Hz@release
+            when three-ahead!=c two-back=g sound=F,d,l,n,r,s,t,z -> 350Hz
+          end
+          when two-back!=g before=y after=labials -> 350Hz
+          within three-ahead!=unlisted,pause,G,H,R,X,i,v,y,edge next-onset=none
+            when two-ahead!=y before!=v three-ahead!=c -> 320Hz@release
+            when before=F,X,t -> 320Hz@release
+          end
+          when before=X -> 320Hz@release
+          within three-ahead=unlisted,pause,G,H,R,X,i,v,y,edge before=X,a,m,s
+            when after=labials -> 320Hz@release
+            when sound!=F,d,l,n,r,s,t,z stress=none -> 320Hz@release
+          end
+        end
+        when segment-index=at-least-4 two-back=b,g,p,? before!=labials -> 320Hz@release
+      end
+      within previous-stress!=edge
+        when two-back=F before=b,z stress=none -> 320Hz@release
+        when two-back=? before=nasals -> 320Hz@release
+      end
+    end
+  end
+  otherwise -> 350Hz
+end
+within before=liquids
+  when join=syllable -> 320Hz@release
+  within after!=vowels
+    within segment-index=under-2
+      within two-back!=edge
+        within after=m
+          within two-ahead=A,G,I,R,U,X,Z,a,b,c,e,k,n,p,t,u,w,x,?,L
+            when stress=none before=l -> 320Hz@release
+            within two-back!=D,E,G,R,T,U,Z,a,c,d,k,m,n,r,u,v,w,y,?
+              when stress!=primary -> 350Hz
+              when next-join!=none -> 350Hz
+            end
+          end
+          within two-ahead!=A,G,I,R,U,X,Z,a,b,c,e,k,n,p,t,u,w,x,?,L
+            within three-ahead!=G,I,T,s,t,u,v
+              when two-back=D,g stress=secondary -> 320Hz@release
+              when two-back=b,d,k,p,t two-ahead=o -> 320Hz@release
+            end
+            when two-ahead!=o two-back=n stress=primary before!=l -> 320Hz@release
+            when three-ahead!=G,I,T,s,t,u,v -> 350Hz
+            within before=l
+              when sound=F,d,l,n,r,s,t,z stress=none -> 350Hz
+              when sound!=F,d,l,n,r,s,t,z stress!=none -> 350Hz
+            end
+          end
+        end
+        within after=n
+          when two-back=R sound=F,d,l,n,r,s,t,z -> 350Hz
+          within two-back!=A,S,U,Z,a,b,c,d,f,i,o,p,r,t,u,y
+            when three-ahead=pause,S,b,c,e,t,u,z two-ahead=A,d,g,i,k,n,w,x,y,L -> 320Hz@release
+            when three-ahead!=pause,S,b,c,e,t,u,z two-ahead=b sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            otherwise -> 350Hz
+          end
+          within three-ahead=unlisted,F,G,R,b,d,f,s,x,y,L,edge
+            within next-join=none
+              when sound=F,d,l,n,r,s,t,z before!=l -> 320Hz@release
+              when sound!=F,d,l,n,r,s,t,z stress!=primary -> 320Hz@release
+            end
+            otherwise -> 350Hz
+          end
+          within two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+            within three-ahead=pause,D,E,I,T,Z,a,c,g,i,k,m,p,t,u,v,w,z
+              when two-ahead=e -> 350Hz
+              when two-ahead=glides sound!=F,d,l,n,r,s,t,z -> 350Hz
+              when two-ahead=dentals stress=none -> 350Hz
+            end
+            when two-ahead!=D,T,w,y three-ahead=i stress=primary -> 350Hz
+            within three-ahead!=pause,D,E,I,T,Z,a,c,g,i,k,m,p,t,u,v,w,z
+              when before!=l -> 350Hz
+              when sound=F,d,l,n,r,s,t,z stress=none -> 350Hz
+            end
+          end
+        end
+        otherwise -> 320Hz@release
+      end
+      within same-syllable-ahead=no
+        when after!=nasals -> 320Hz@release
+        when three-ahead=c,g,n before!=l -> 320Hz@release
+      end
+      within same-syllable-ahead!=no
+        within after=D,F,G,S,T,Z,b,d,f,g,k,l,m,L
+          within two-ahead=F,G,S,b,d,n,v,y
+            when after=nasals stress=primary -> 350Hz
+            when three-ahead=D,S,T,Z,c,d,g,t,v -> 320Hz@release
+          end
+          when two-ahead!=F,G,S,b,d,n,v,y after=labiodentals before=l sound=F,d,l,n,r,s,t,z -> 320Hz@release
+        end
+        when after=? before=l stress!=none -> 320Hz@release
+      end
+    end
+    within segment-index=at-least-2
+      within two-back=d,l,t,L
+        within segment-index=under-3 after!=nasals
+          when two-ahead=i after=fricatives -> 350Hz
+          when syllable-size=under-10 two-ahead!=unlisted,pause,A,I,u,edge -> 320Hz@release
+        end
+        within segment-index=at-least-3 previous-stress=edge
+          when after=S stress=secondary sound=F,d,l,n,r,s,t,z -> 350Hz
+          when stress!=none,secondary after=T -> 350Hz
+          when after=D,S stress=none sound!=F,d,l,n,r,s,t,z next-join=none -> 350Hz
+          within two-ahead!=unlisted,pause,H,R,S,a,b,c,e,i,k,p,u,v,y,edge
+            within after!=D,S,T
+              when stress=secondary sound!=F,d,l,n,r,s,t,z before!=l -> 350Hz
+              when next-join!=none sound!=F,d,l,n,r,s,t,z -> 350Hz
+            end
+            when after=D,S,T,Z,g,s,t,v -> 320Hz@release
+          end
+          when after=g,t -> 320Hz@release
+          when after=Z stress=none sound!=F,d,l,n,r,s,t,z before=l -> 320Hz@release
+        end
+      end
+      within two-back!=d,l,t,L
+        within two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within previous-stress=edge
+            within two-back=F,G,g,r,v,w,z
+              within after=D,F,G,S,Z,b,d,g,k,l,v,z,L
+                when after=nasals stress=none -> 350Hz
+                within next-join=none
+                  when after=unlisted,pause,S,T,f,k,p,s,t,?,edge before=l -> 350Hz
+                  otherwise -> 320Hz@release
+                end
+              end
+              when after=F,S,b -> 320Hz@release
+              when after=g sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              within next-join=none
+                when after=T,m,t sound=F,d,l,n,r,s,t,z -> 320Hz@release
+                when after=b,d,g,k,p stress=primary -> 320Hz@release
+              end
+              when next-join!=none after=labials sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+            within two-back=unlisted,pause,D,S,T,Z,b,d,f,k,l,m,n,p,s,t,y,?,L,edge two-ahead=I,T,U,f,g,l,n,p,t,u,y
+              when after=F,G,S,d,f,g,m,p,t,v -> 320Hz@release
+              when before=l after=s -> 320Hz@release
+            end
+            when sound=F,d,l,n,r,s,t,z next-join!=none -> 350Hz
+            within two-back=unlisted,pause,D,S,T,Z,b,d,f,k,l,m,n,p,s,t,y,?,L,edge two-ahead!=I,T,U,f,g,l,n,p,t,u,y
+              when after=D,F,G,d three-ahead=S,d,u,w -> 320Hz@release
+              when after=? sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              when after=s sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+          end
+          within previous-stress!=edge
+            when two-back=b after=l,r,L -> 320Hz@release
+            when two-ahead=p after=l,r,L sound=F,d,l,n,r,s,t,z -> 320Hz@release
+            when two-ahead=Z after=l,r,L sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+        end
+        within two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within two-ahead!=D,F,G,T,Z,b,d,f,g,i,k,r,s,t,u,w,y,z
+            within after=l,r,L
+              when sound=F,d,l,n,r,s,t,z before=l -> 320Hz@release
+              when next-join!=none stress!=none -> 350Hz
+            end
+            when next-join!=none sound!=F,d,l,n,r,s,t,z after=l,L -> 350Hz
+            when previous-stress!=edge after=? stress!=none -> 320Hz@release
+            when after!=l,r,L previous-stress!=edge -> 350Hz
+            when two-ahead=I,c,l,m,v,? after=D,Z,v,z -> 350Hz
+            within after!=unlisted,pause,S,T,b,d,f,g,k,l,p,r,s,t,?,L,edge two-ahead=I,c,l,m,v,?
+              when next-join=none stress=secondary -> 350Hz
+              when next-join!=none stress!=secondary -> 350Hz
+            end
+            when three-ahead!=A,r after=p sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            within after!=l,n,r,v,L two-ahead!=I,c,l,m,v,?
+              when three-ahead!=A,r -> 350Hz
+              when sound!=F,d,l,n,r,s,t,z -> 350Hz
+            end
+            otherwise -> 320Hz@release
+          end
+          within after=D,F,G,S,T,Z,b,g,k,l,n,p,r,s,?,L
+            within stress=none
+              when after=oral-stops -> 350Hz
+              when after=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=F,d,l,n,r,s,t,z -> 350Hz
+            end
+            when stress!=none after=Z sound!=F,d,l,n,r,s,t,z -> 350Hz
+            within next-join=none
+              when after!=n -> 320Hz@release
+              when stress=none -> 320Hz@release
+            end
+          end
+          when after=t next-join=none before!=l -> 320Hz@release
+        end
+      end
+    end
+  end
+  otherwise -> 350Hz
+end
+within before=n
+  within after=vowels
+    within join!=none
+      within syllable-size=under-3
+        within two-back=A,D,c,g,v
+          within two-ahead=pause,F,I,Z,c,k,n,p,t,w,y
+            when after=H,R,U,a,x stress=none -> 350Hz
+            when after=U sound!=F,d,l,n,r,s,t,z -> 350Hz
+            when after=A,E,H,R,U,a,x -> 320Hz@release
+            when after=I stress=none -> 320Hz@release
+          end
+          when two-ahead!=pause,F,I,Z,c,k,n,p,t,w,y after=o,u sound=F,d,l,n,r,s,t,z -> 320Hz@release
+        end
+        within two-back!=A,D,c,g,v
+          within two-ahead=s
+            when after=A,I,X,e,i,u sound!=F,d,l,n,r,s,t,z stress!=primary -> 350Hz
+            when after=a -> 350Hz
+            when after!=A,I,X,e,i,u sound!=F,d,l,n,r,s,t,z stress!=secondary -> 350Hz
+            otherwise -> 320Hz@release
+          end
+          within three-ahead=n
+            when after=E sound!=F,d,l,n,r,s,t,z -> 350Hz
+            when after=E,a,c,i -> 320Hz@release
+          end
+          within three-ahead!=n
+            within after=a
+              when three-ahead=I,U,e,x,L two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 320Hz@release
+              when three-ahead=w sound=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+            within two-ahead=F,b,f,k,t,v
+              within two-back=E,F,X,a,e,f,l,n,o,p,t,w,L
+                when two-ahead!=F two-back=fricatives sound!=F,d,l,n,r,s,t,z -> 350Hz
+                when after=E,H,I,R,U,X,c,i,o,u,x two-ahead!=F -> 320Hz@release
+                when after=E,H,o -> 320Hz@release
+              end
+              when two-back!=E,F,X,a,e,f,l,n,o,p,t,w,L after=R,c,x sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when two-back=edge after=E,e -> 320Hz@release
+              when two-back!=E,F,X,a,e,f,l,n,o,p,t,w,L,edge after=A two-ahead=velars -> 320Hz@release
+            end
+            when two-ahead!=unlisted,F,Z,b,f,k,m,p,s,t,v,w,x,y,z,?,L,edge after=R two-back=F,Z,e,y -> 320Hz@release
+            within after!=a
+              when two-ahead=G,g after!=R,e sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when after!=R two-ahead=I sound=F,d,l,n,r,s,t,z stress!=primary -> 320Hz@release
+            end
+            when two-ahead=r after=X,e -> 320Hz@release
+            when two-ahead!=unlisted,F,G,I,Z,b,f,g,k,r,s,t,v,w,x,y,z,?,L,edge after=A two-back=F,S,X -> 320Hz@release
+            within after!=A,E,R,a two-ahead!=unlisted,F,G,I,Z,b,f,g,k,r,s,t,v,w,x,y,z,?,L,edge three-ahead=v
+              when stress=primary -> 320Hz@release
+            end
+            when three-ahead!=v two-ahead=D after=I -> 320Hz@release
+            when two-ahead=pause,A,E,H,R,S,T,U,X,a,c,d,e,i,l,m,n,o,p,u three-ahead!=v two-back=d after=E,i -> 320Hz@release
+            when two-back=m sound!=F,d,l,n,r,s,t,z after=H -> 350Hz
+            within two-ahead!=unlisted,F,G,I,Z,b,f,g,k,r,s,t,v,w,x,y,z,?,L,edge
+              when three-ahead!=v two-ahead!=D two-back=m after=H,e -> 320Hz@release
+              when two-ahead!=D two-back!=m three-ahead=G after=i -> 320Hz@release
+            end
+            when two-ahead=d,p three-ahead!=G,v two-back!=d,m after=U,X -> 320Hz@release
+            within two-ahead!=unlisted,F,Z,b,f,k,s,t,v,w,x,y,z,?,L,edge
+              when two-ahead!=D,I,b,d,g,k,p,r,t three-ahead!=G,v two-back=I sound=F,d,l,n,r,s,t,z after=H -> 320Hz@release
+              when two-ahead!=G,I,b,d,g,k,p,r,t three-ahead!=G,v two-back=e after=I -> 320Hz@release
+              when two-ahead!=D,I,b,d,g,k,p,r,t two-back!=I,d,e,m three-ahead=x,L after=c sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when two-ahead!=D,G,I,b,d,g,k,p,r,t three-ahead!=G,v,x,L two-back=n after=H -> 320Hz@release
+            end
+            within after!=a
+              within two-ahead=pause,A,E,H,R,S,T,U,X,a,c,e,i,l,m,n,o,u after!=A,R two-back!=I,d,e,m,n
+                when three-ahead=c sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              end
+              when two-ahead=unlisted,Z,s,w,x,y,z,?,L,edge two-back=E,G,f,n,x,y three-ahead=pause,U,c,e,l,p,y -> 320Hz@release
+            end
+            when two-ahead=unlisted,Z,s,w,x,y,z,?,L,edge two-back!=E,G,f,n,x,y stress=secondary after=A,E,e -> 320Hz@release
+          end
+        end
+      end
+      within syllable-size=at-least-3
+        within three-ahead=F,G,H,S,T,U,b,d,e,f,i,k,n,o,u,v,y,z,?
+          within syllable-size=under-4
+            when two-back!=unlisted,pause,I,R,b,c two-ahead=dentals after=E,H,I,u -> 320Hz@release
+            within two-ahead!=dentals
+              when two-back=k after=A,X,a -> 320Hz@release
+              when two-back=l,L after=H,a,e -> 320Hz@release
+            end
+            when three-ahead=e two-back=dentals -> 350Hz
+            when three-ahead!=e two-back=H after!=o -> 350Hz
+            within two-back!=A
+              when three-ahead!=e two-ahead=f after=R -> 350Hz
+              when two-ahead!=f three-ahead=f after=A sound=F,d,l,n,r,s,t,z -> 350Hz
+            end
+            within two-back!=unlisted,pause,I,R,b,c,k,l,L two-ahead!=D,T,z
+              when two-back!=A -> 320Hz@release
+              when after!=H -> 320Hz@release
+            end
+            when two-back=unlisted,pause,I,R,b,c after=a,o -> 320Hz@release
+          end
+          within syllable-size=at-least-4
+            when two-back=G after=e -> 350Hz
+            within two-ahead=D,G,T,Z,f,n,t,y,?
+              when after=A,E,H,R,U,X,c,e,u,x two-back!=unlisted,pause,I,R,T,U,X,a,b,c,e,i,n,o,r,s,t,u,w,? three-ahead=F,S,T,b,d,k,v,z -> 320Hz@release
+              within after!=A,E,H,R,U,X,c,e,u,x
+                when two-back=A,F,Z,k after!=a -> 320Hz@release
+                when two-back!=A,F,Z,k three-ahead=F -> 320Hz@release
+              end
+            end
+            within two-ahead!=D,G,T,Z,f,n,t,y,? stress!=primary
+              when after=x -> 320Hz@release
+              when sound=F,d,l,n,r,s,t,z after=R -> 320Hz@release
+              when sound!=F,d,l,n,r,s,t,z after=I -> 320Hz@release
+              when after=c stress!=none -> 320Hz@release
+            end
+          end
+        end
+        within three-ahead!=F,G,H,S,T,U,b,d,e,f,i,k,n,o,u,v,y,z,?
+          within two-back=D,g,i,r,s,v,w,x,?
+            when next-stress=primary two-ahead=F,f,t,y after!=I -> 320Hz@release
+            when two-ahead=D,F,S,Z,b,d,f,m,t,w,y,? after=U -> 320Hz@release
+            when after=a sound=F,d,l,n,r,s,t,z -> 350Hz
+            when two-ahead=D,F,S,Z,b,d,f,m,t,w,y,? next-stress!=primary after!=R -> 320Hz@release
+            when two-ahead!=D,F,S,Z,b,d,f,m,t,w,y,? after=E -> 320Hz@release
+          end
+          within two-back!=D,g,i,r,s,v,w,x,?
+            within stress=none
+              within two-ahead=F,T,f,g,r,s,v
+                when after=e sound!=F,d,l,n,r,s,t,z -> 350Hz
+                when after!=U -> 320Hz@release
+              end
+              when two-ahead!=F,T,f,g,r,s,v two-back=G,R,b,t after!=R -> 320Hz@release
+              when after=e -> 320Hz@release
+            end
+            within two-ahead=G,T,b
+              when after!=x sound!=F,d,l,n,r,s,t,z -> 350Hz
+              when after=I stress!=primary -> 350Hz
+            end
+            within stress!=none
+              when two-ahead=G,T,b after!=i -> 320Hz@release
+              within two-ahead!=G,T,b
+                when three-ahead=p sound!=F,d,l,n,r,s,t,z after!=E -> 320Hz@release
+                when three-ahead!=p two-back=m sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              end
+              within three-ahead!=p
+                when two-back=Z after=x -> 320Hz@release
+                when two-back!=Z,m after=H stress!=primary -> 320Hz@release
+                when two-back!=Z after=U stress!=primary sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              end
+            end
+          end
+        end
+      end
+    end
+    otherwise -> 350Hz
+  end
+  within join=none
+    within segment-index=under-2
+      within two-back!=edge
+        within after=m
+          within two-ahead!=unlisted,F,R,b,e,k,o,s,edge
+            when three-ahead=unlisted,H,X,c,g,l,o,r,u,x,L,edge sound!=F,d,l,n,r,s,t,z two-back=R,o -> 320Hz@release
+            within two-back!=unlisted,pause,H,b,c,m,p,u,edge three-ahead=unlisted,H,X,c,g,l,o,r,u,x,L,edge
+              when stress!=primary two-back!=x -> 320Hz@release
+              otherwise -> 350Hz
+            end
+            when two-ahead=t sound=F,d,l,n,r,s,t,z -> 350Hz
+            when two-ahead!=t three-ahead=U two-back=E -> 350Hz
+            within two-back!=unlisted,pause,H,b,c,m,p,u,edge
+              when two-ahead!=unlisted,pause,F,R,X,b,e,k,o,s,t,w,x,y,z,?,L,edge three-ahead=t stress=primary -> 350Hz
+              when two-ahead=unlisted,pause,F,R,X,b,e,k,o,s,w,x,y,z,?,L,edge two-back!=D,G,U,Z,t,w -> 350Hz
+            end
+            when two-back=unlisted,pause,H,b,c,m,p,u,edge sound=F,d,l,n,r,s,t,z -> 350Hz
+          end
+          within two-ahead=unlisted,F,R,b,e,k,o,s,edge
+            when two-back!=F,Z,m,t -> 350Hz
+            when stress=none sound=F,d,l,n,r,s,t,z -> 350Hz
+          end
+        end
+        within after=n
+          when two-ahead=unlisted,H,b,e,k,o,x,y,L,edge -> 350Hz
+          when two-back=u sound!=F,d,l,n,r,s,t,z -> 350Hz
+          when two-ahead=i sound!=F,d,l,n,r,s,t,z -> 350Hz
+          when two-back!=u two-ahead=p sound=F,d,l,n,r,s,t,z -> 350Hz
+          within two-back!=unlisted,pause,D,E,F,R,S,c,e,k,o,p,y,?,edge
+            when two-ahead!=i,p two-back=postalveolars stress=none -> 350Hz
+            when two-back!=u two-ahead!=i three-ahead=g sound=F,d,l,n,r,s,t,z stress=none -> 350Hz
+          end
+          when two-back=unlisted,pause,D,E,F,R,S,c,e,k,o,p,y,?,edge two-ahead!=t -> 350Hz
+        end
+        otherwise -> 320Hz@release
+      end
+      within next-join=none
+        when two-ahead=S,b,k,w three-ahead=G,c,t,z -> 320Hz@release
+        within two-ahead!=S,b,k,w
+          when three-ahead=F after=S,z -> 320Hz@release
+          within three-ahead!=F
+            when after=D,F,G,S three-ahead=G,H,m two-ahead!=oral-stops -> 320Hz@release
+            when after!=D,F,G,S,m,n three-ahead=p -> 320Hz@release
+            when two-ahead=o after=oral-stops -> 320Hz@release
+          end
+        end
+      end
+      when next-join!=none after=D,F,G,S,T,Z,d,f,g,k,p,r,v,z,? -> 320Hz@release
+    end
+    within segment-index=at-least-2
+      within two-back=D,b,d,f,g,t
+        within segment-index=under-3
+          within previous-stress=edge
+            when after=G,S,d,f stress=none sound=F,d,l,n,r,s,t,z -> 350Hz
+            when stress!=none next-join=none after=postalveolars sound!=F,d,l,n,r,s,t,z -> 350Hz
+            when after!=G,S,d,f next-join=none -> 350Hz
+          end
+          when previous-stress!=edge after=nasals -> 350Hz
+          otherwise -> 320Hz@release
+        end
+        within previous-stress=edge
+          within two-ahead!=unlisted,pause,H,I,R,X,a,b,c,l,m,n,p,t,v,x,L,edge
+            when two-ahead=A,D,F,G syllable-size=at-least-5 three-ahead!=U,g,y -> 350Hz
+            within two-ahead!=A,D,E,F,G
+              when after=f next-join!=none -> 350Hz
+              when after=? sound!=F,d,l,n,r,s,t,z -> 350Hz
+            end
+            when three-ahead!=unlisted,pause,D,E,F,I,R,S,X,e,i,r,u,x,L,edge syllable-size=under-9 -> 320Hz@release
+          end
+          within two-ahead=unlisted,pause,H,I,R,X,a,b,c,l,m,n,p,t,v,x,L,edge
+            when after=postalveolars stress!=primary next-join!=none -> 350Hz
+            when three-ahead=S,X,d,n,p,s after!=nasals -> 320Hz@release
+            when three-ahead!=S,X,d,n,p,s after=velars -> 320Hz@release
+          end
+        end
+      end
+      within two-back!=D,b,d,f,g,t
+        within two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within two-back=postalveolars
+            within after=g,p,z
+              when stress=secondary -> 320Hz@release
+              when after=velars stress=none -> 320Hz@release
+            end
+            when after=b sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+          within two-back!=postalveolars
+            when two-ahead=F,R,g,i,s after=z next-join=none -> 350Hz
+            within previous-stress=edge
+              when two-ahead=F,R,g,i,s segment-index=under-4 -> 320Hz@release
+              when two-ahead!=F,R,g,i,s two-back=F after=D,m,v stress!=none -> 320Hz@release
+              when two-back!=F two-ahead=k sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when two-ahead!=F,R,g,i,k,s two-back=labials three-ahead=T,a,e after!=nasals -> 320Hz@release
+              when two-back=labials three-ahead!=T,a,e two-ahead=a sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when two-ahead!=F,R,g,i,k,s two-back=y after=D,b stress=secondary -> 320Hz@release
+              when two-back!=F,b,m,p,w,y two-ahead=v after=nasals -> 320Hz@release
+              when two-ahead!=F,R,g,i,k,s,v two-back=r after=D -> 320Hz@release
+            end
+          end
+        end
+        within two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within two-ahead!=unlisted,H,I,R,S,U,X,c,d,e,i,l,m,o,p,w,z,edge
+            within after=G,S,T,Z,d,g,k,l,m,r,t,z,L
+              when after=labials sound=F,d,l,n,r,s,t,z -> 350Hz
+              when three-ahead!=unlisted,pause,D,G,H,I,R,X,Z,e,f,g,r,s,v,z,?,edge -> 320Hz@release
+            end
+            when after=l,L stress=none -> 320Hz@release
+            when after=S,T,Z,d,g,k,r,t,z stress=secondary -> 320Hz@release
+            when after!=G,S,T,Z,d,g,k,l,m,r,t,z,L two-ahead=E,F,G,k -> 320Hz@release
+            when after=s sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+          within two-ahead=unlisted,H,I,R,S,U,X,c,d,e,i,l,m,o,p,w,z,edge
+            within after=F,p,r,s,?
+              within stress=none
+                when after=l,r,L -> 350Hz
+                when next-join=none sound!=F,d,l,n,r,s,t,z -> 350Hz
+              end
+              when after=fricatives stress!=primary -> 320Hz@release
+              when stress!=none sound=F,d,l,n,r,s,t,z after!=l,r,L -> 350Hz
+              otherwise -> 320Hz@release
+            end
+            within next-stress=secondary
+              when after=labials next-join!=none -> 350Hz
+              when two-ahead=X,c,d,m after!=fricatives -> 320Hz@release
+              when after=t -> 320Hz@release
+            end
+            when next-stress!=secondary after=m stress=primary sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+        end
+      end
+    end
+  end
+  within join!=none
+    within after=nasals
+      within two-ahead=D,f,g,k,l,n,p,r,s
+        within two-back=G,I,S,T,X,e,i,m,o,p,s,t,u,v,w,y,z,?,edge
+          within three-ahead=F,I,T,b,d,e,f,k,m,n,o,p,t,u,w,z
+            when two-back=m two-ahead=fricatives -> 350Hz
+            when two-back!=m two-ahead=r after=alveolars -> 350Hz
+            otherwise -> 320Hz@release
+          end
+          when two-ahead=k,n stress=primary -> 320Hz@release
+        end
+        when three-ahead=e -> 320Hz@release
+      end
+      within two-ahead!=D,f,g,k,l,n,p,r,s
+        within three-ahead=G,S,U,c,d,i,v
+          within two-ahead=G,R,T,b,c,d,o,t,x,y,z,?,L
+            when two-ahead=G,R,T,b,c,d,o,t,x,y,L two-back=o sound!=F,d,l,n,r,s,t,z -> 350Hz
+            within two-back=D,F,H,S,U,X,Z,a,e,g,n,o,v,w,x,y,z,?,edge after!=velars
+              when two-ahead=G,R,T,b,c,d,o,t,x,y,L -> 320Hz@release
+              when stress=secondary -> 320Hz@release
+            end
+          end
+          when two-ahead!=G,R,T,b,c,d,o,t,x,y,z,?,L after=labials sound!=F,d,l,n,r,s,t,z stress=primary -> 320Hz@release
+        end
+        within three-ahead!=G,S,U,c,d,i,v
+          within two-ahead=?
+            when stress=primary -> 320Hz@release
+            when after=labials stress=none -> 320Hz@release
+          end
+          within two-ahead!=?
+            when two-back=f -> 320Hz@release
+            when two-ahead=U stress!=none -> 320Hz@release
+            within two-ahead=y sound!=F,d,l,n,r,s,t,z
+              when after=alveolars stress=none -> 320Hz@release
+              when after!=alveolars stress!=none -> 320Hz@release
+            end
+            within two-ahead!=U,y
+              when two-back=? after=labials -> 320Hz@release
+              when two-back=b after=labials -> 320Hz@release
+            end
+            when two-back=c two-ahead=fricatives -> 320Hz@release
+            when two-ahead!=U,y two-back=u after!=alveolars -> 320Hz@release
+            when two-back!=b,c,u,? two-ahead=X three-ahead=nasals -> 320Hz@release
+            when two-ahead!=U,X,y two-back!=b,c,? three-ahead=H sound!=F,d,l,n,r,s,t,z after!=alveolars -> 320Hz@release
+          end
+        end
+      end
+    end
+    within after!=nasals
+      within after=r
+        when two-ahead=k,t -> 320Hz@release
+        when two-back=n two-ahead=nasals -> 320Hz@release
+      end
+      when after=l,L two-back=A -> 320Hz@release
+    end
+  end
+  otherwise -> 350Hz
+end
+within after=l,r,L
+  within join!=none
+    within before!=D,F,G,S,T,Z,b,d,f,g,k,p,s,t,v,w,z,?
+      within before!=glides
+        within before=nasals
+          when two-ahead=r,v,w two-back=vowels -> 320Hz@release
+          when two-ahead=u two-back=glides -> 320Hz@release
+        end
+        otherwise -> 350Hz
+      end
+      when syllable-size=at-least-3 -> 350Hz
+    end
+    otherwise -> 320Hz@release
+  end
+  within segment-index=under-2
+    within two-back=edge next-join=none
+      within before!=p,y
+        when three-ahead=p before=d,m after=l,L -> 320Hz@release
+        within three-ahead!=p
+          when before=glides after!=l,L stress!=primary -> 320Hz@release
+          when three-ahead=S before=s,v -> 320Hz@release
+          when three-ahead!=S two-ahead=T before=oral-stops -> 320Hz@release
+          when two-ahead!=T three-ahead=u before=nasals after=l,L -> 320Hz@release
+          within three-ahead!=S
+            when two-ahead!=T three-ahead!=u before=Z stress=none -> 320Hz@release
+            when three-ahead!=u before=g stress=none -> 320Hz@release
+          end
+        end
+        otherwise -> 350Hz
+      end
+      when after=l,L stress!=none -> 350Hz
+    end
+    otherwise -> 320Hz@release
+  end
+  within two-back=F,S,b,f,g,k,p,?
+    within segment-index=under-3
+      when previous-stress=edge before!=F,d,l,n,r,s,t,z next-join=none -> 350Hz
+      otherwise -> 320Hz@release
+    end
+    within two-ahead=F,G,R,S,Z,b,k,r,y,z before=X,Z,b,c,d,i,k,p,t,w,x,y,L
+      when stress=primary after!=l,L -> 320Hz@release
+      within stress!=primary three-ahead=F,G,U,Z,a,m,n,p,t,y,z,?
+        within before=F,d,l,n,r,s,t,z
+          when sound=F,d,l,n,r,s,t,z -> 350Hz
+          when after!=l,L next-join=none -> 350Hz
+        end
+        otherwise -> 320Hz@release
+      end
+    end
+    within two-ahead!=F,G,R,S,Z,b,k,r,y,z
+      when before=H,e stress!=secondary next-join!=none -> 320Hz@release
+      within before!=H,e
+        within next-join=none
+          within before=F,g,v,w
+            within before=F
+              when after!=l,L -> 350Hz
+              when sound=F,d,l,n,r,s,t,z stress!=none -> 350Hz
+            end
+            otherwise -> 320Hz@release
+          end
+          when sound!=F,d,l,n,r,s,t,z before=postalveolars -> 320Hz@release
+        end
+        within next-join!=none
+          when before=p sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          within before!=p
+            when before=F sound!=F,d,l,n,r,s,t,z stress=none -> 320Hz@release
+            when before=Z sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            when before=w stress=none -> 320Hz@release
+            when before=d sound!=F,d,l,n,r,s,t,z stress!=primary -> 320Hz@release
+            when before=s after=l,L stress=secondary -> 320Hz@release
+          end
+        end
+      end
+    end
+  end
+  within two-back!=F,S,b,f,g,k,p,?
+    within two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within two-back=oral-stops
+        within before=A,I,R,S,T,U,Z,a,c,d,p,u,? stress!=primary
+          when before=A next-join=none -> 350Hz
+          when before!=dentals -> 320Hz@release
+          when after=l,L -> 320Hz@release
+        end
+        within before!=A,I,R,S,T,U,Z,a,c,d,p,u,?
+          when next-join=none before=b,g -> 320Hz@release
+          when next-join!=none before=glides sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+        end
+      end
+      within two-back!=oral-stops previous-stress=edge
+        within two-back=l,z,L
+          when before=d sound!=F,d,l,n,r,s,t,z -> 350Hz
+          when before=F,U,X,a,d,f,o,p,s,t,w,y -> 320Hz@release
+        end
+        within two-back!=A,E,H,I,R,U,X,a,c,e,i,l,o,u,x,z,L
+          when two-ahead=D,s,x,L before=A,F,U,Z,g,w -> 320Hz@release
+          within two-ahead!=D,s,x,L
+            within syllable-size=under-4
+              when before=E,I,U,e,i,u,y -> 320Hz@release
+              within after=l,L
+                when before=b,s -> 320Hz@release
+                when sound=F,d,l,n,r,s,t,z before!=glides -> 320Hz@release
+              end
+            end
+            within syllable-size=at-least-4
+              when before=T stress!=none sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              when three-ahead=S before=g,k,? -> 320Hz@release
+              when three-ahead!=S before=b stress=secondary -> 320Hz@release
+            end
+          end
+          when syllable-size=at-least-4 three-ahead!=S before=x,L two-ahead=m,o,p,u -> 320Hz@release
+          within two-ahead!=D,s,x,L syllable-size=at-least-4 three-ahead!=S
+            when before=d sound!=F,d,l,n,r,s,t,z next-join=none -> 320Hz@release
+            when before=H sound!=F,d,l,n,r,s,t,z stress!=none -> 320Hz@release
+            when before=a next-join!=none after!=l,L -> 320Hz@release
+            when after=l,L before=s,u,w sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+          when syllable-size=at-least-4 three-ahead!=S after=l,L before=w next-join=none -> 320Hz@release
+          when two-ahead!=D,s,x,L syllable-size=at-least-4 three-ahead!=S after!=l,L before=z next-join=none -> 320Hz@release
+        end
+      end
+    end
+    within two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within segment-index=under-3
+        when next-join=none before=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L -> 350Hz
+        otherwise -> 320Hz@release
+      end
+      within syllable-size=under-5
+        when before=A,H,I,R,X,e,k,m,v stress!=primary -> 320Hz@release
+        when stress=none sound=F,d,l,n,r,s,t,z -> 320Hz@release
+      end
+      within syllable-size=at-least-5
+        when before=glides sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+        within before!=glides
+          when before=? stress=primary -> 320Hz@release
+          within before!=?
+            when before=d next-join=none -> 320Hz@release
+            when before=f after=l,L next-join=none -> 320Hz@release
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 350Hz
+end
+within before=glides
+  within segment-index=under-2
+    within after=D,F,S,T,Z,b,f,g,k,n,p,s,t,v,z,?
+      within join=none
+        within two-back=edge
+          when two-ahead=A,d,g,t,v,w,z three-ahead!=D,E,S,X,Z,c,e,z -> 350Hz
+          within two-ahead!=A,d,g,t,v,w,z
+            when syllable-size=under-4 after=nasals two-ahead!=R,X,e,m,x,L -> 350Hz
+            when three-ahead=n after=labials -> 320Hz@release
+            when syllable-size=at-least-4 two-ahead!=velars -> 350Hz
+          end
+        end
+        within two-back!=edge after=nasals
+          within two-back=D,E,F,G,S,Z,a,b,d,f,i,m,p,s,t,u,v,w,y,z
+            within two-ahead!=unlisted,pause,G,I,S,c,d,e,k,l,m,n,o,w,?,edge
+              when three-ahead=unlisted,A,G,I,T,X,d,e,k,o,p,s,w,?,edge -> 350Hz
+              when two-ahead=postalveolars before!=labials -> 350Hz
+            end
+            when two-ahead=u sound!=F,d,l,n,r,s,t,z -> 350Hz
+            when two-ahead=unlisted,pause,G,I,S,c,d,e,k,l,m,n,o,w,?,edge two-back!=F,w -> 350Hz
+          end
+          when three-ahead!=D,d,g,o,r,z two-ahead=b,o,x,L before!=labials -> 320Hz@release
+          within two-back!=D,E,F,G,S,Z,a,b,d,f,i,m,p,s,t,u,v,w,y,z
+            when three-ahead!=D,d,g,o,r,z -> 350Hz
+            when sound=F,d,l,n,r,s,t,z next-join=none -> 350Hz
+          end
+        end
+      end
+      within join!=none before!=labials two-ahead!=D,d,f,k,l,p,w
+        when two-back=? stress=secondary -> 320Hz@release
+        when syllable-size=at-least-3 -> 350Hz
+      end
+    end
+    within after!=D,F,S,T,Z,b,f,g,k,n,p,s,t,v,z,?
+      within join!=syllable
+        within previous-class=nasal,stop
+          within two-back!=unlisted,pause,I,T,U,i,n,u,w,x,edge
+            within after=labials
+              within two-back!=unlisted,pause,A,I,S,T,U,X,c,f,i,k,n,p,s,t,u,w,x,edge three-ahead!=unlisted,G,I,R,f,i,k,r,s,v,x,?,L,edge stress=primary
+                when two-ahead=D,F,? -> 320Hz@release
+              end
+              within two-ahead!=unlisted,pause,E,G,T,X,Z,c,e,f,i,m,n,r,s,t,u,y,edge
+                when two-back=d before!=labials -> 350Hz
+                within two-back!=unlisted,pause,A,I,S,T,U,X,c,f,i,k,n,p,s,t,u,w,x,edge three-ahead!=unlisted,G,I,R,f,i,k,r,s,v,x,?,L,edge stress!=primary
+                  when next-onset=none -> 320Hz@release
+                end
+              end
+              when two-ahead=unlisted,pause,E,G,T,X,Z,c,e,f,i,m,n,r,s,t,u,y,edge two-back=c,d,s,y -> 320Hz@release
+            end
+            when after!=labials join=none -> 320Hz@release
+          end
+          within two-back=unlisted,pause,I,T,U,i,n,u,w,x,edge
+            within three-ahead=G,f,g,k,l,s,u,x,L
+              when stress=secondary two-ahead!=a -> 320Hz@release
+              when next-join=none sound=F,d,l,n,r,s,t,z stress=none -> 320Hz@release
+              when stress!=secondary next-join!=none after!=labials -> 320Hz@release
+            end
+            when three-ahead!=G,f,g,k,l,s,u,x,L two-ahead=F,Z,f,n -> 320Hz@release
+            when three-ahead=c after!=nasals -> 320Hz@release
+            within three-ahead!=G,f,g,k,l,s,u,x,L
+              when three-ahead!=c two-ahead=A stress=none -> 320Hz@release
+              when two-ahead!=A after!=nasals before=labials sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+          end
+        end
+        otherwise -> 350Hz
+      end
+      when two-ahead=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L syllable-size=at-least-3 -> 350Hz
+      within two-ahead=nasals
+        within three-ahead=A,E,F,G,I,R,d,e,g,k,l,m,n,o,p,t,u,x,L
+          when after!=A,E,H,I,R,U,X,a,c,e,i,m,o,u,x -> 350Hz
+          when after=X sound!=F,d,l,n,r,s,t,z before!=labials -> 350Hz
+          when after=e before!=labials sound!=F,d,l,n,r,s,t,z -> 350Hz
+        end
+        within three-ahead!=A,E,F,G,I,R,d,e,g,k,l,m,n,o,p,t,u,x,L
+          when after=R sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          when before!=labials -> 350Hz
+        end
+      end
+    end
+  end
+  within segment-index=at-least-2
+    within after!=postalveolars
+      within after!=vowels
+        within previous-stress=edge
+          within two-back=G,S,T,Z,b,k,r,s,t,z,?
+            when three-ahead!=unlisted,pause,I,R,l,t,x,z,?,L,edge after=b two-ahead=fricatives -> 350Hz
+            within two-ahead!=unlisted,pause,A,E,F,G,X,b,c,f,g,l,u,y,?,edge three-ahead!=unlisted,pause,I,R,l,t,x,z,?,L,edge after=k
+              when before=labials -> 350Hz
+            end
+            when after=n sound=F,d,l,n,r,s,t,z before!=labials -> 350Hz
+            within two-ahead!=unlisted,pause,A,E,F,G,X,b,c,f,g,l,u,y,?,edge segment-index=under-6
+              when three-ahead!=unlisted,pause,I,R,l,t,x,z,?,L,edge -> 320Hz@release
+              when sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+            when after=F,d,g,p sound=F,d,l,n,r,s,t,z -> 350Hz
+            within two-ahead=unlisted,pause,A,E,F,G,X,b,c,f,g,l,u,y,?,edge
+              when after=F,T,d,g,p -> 320Hz@release
+              within after=velars
+                when stress=none sound=F,d,l,n,r,s,t,z -> 320Hz@release
+                when stress!=none next-join=none before=labials -> 320Hz@release
+              end
+            end
+          end
+          within two-back!=G,S,T,Z,b,k,r,s,t,z,?
+            when three-ahead=D,F,G,g,i,k,r,t,w,z after=m sound!=F,d,l,n,r,s,t,z -> 350Hz
+            within two-back!=vowels
+              within three-ahead=D,F,G,g,i,k,r,t,w,z two-ahead=F,G,T,U,X,Z,a,b,f,k,l,n,o,p,r,t,v,y,z
+                when after=D,G,T,b,d,f,g,k,m,t,v two-back!=n -> 320Hz@release
+                when after=labiodentals -> 320Hz@release
+              end
+              when three-ahead!=D,F,G,g,i,k,r,t,w,z after=F sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+            within sound=F,d,l,n,r,s,t,z
+              when after=oral-stops -> 350Hz
+              when after=fricatives stress!=primary -> 350Hz
+            end
+            within two-back!=vowels three-ahead!=D,F,G,g,i,k,r,t,w,z next-join=none
+              when after=G,t,v -> 320Hz@release
+              within after=nasals
+                when stress=none after!=alveolars -> 320Hz@release
+                when stress!=none,primary after=alveolars -> 320Hz@release
+              end
+              when before=labials sound!=F,d,l,n,r,s,t,z after=b,z stress!=secondary -> 320Hz@release
+            end
+          end
+        end
+        when previous-stress!=edge two-back=s after=? -> 320Hz@release
+      end
+      otherwise -> 350Hz
+    end
+    within segment-index=under-3
+      when two-back!=oral-stops -> 350Hz
+      when previous-stress=edge three-ahead!=F,S,f,o,s,z two-ahead!=u -> 350Hz
+    end
+    within segment-index=at-least-3
+      within two-back=S,T,b,m,s,v stress!=none
+        when stress=primary -> 350Hz
+        within sound!=F,d,l,n,r,s,t,z
+          when after=unlisted,pause,S,T,f,k,p,s,t,?,edge before=labials -> 320Hz@release
+          otherwise -> 350Hz
+        end
+        when before=labials next-join!=none -> 350Hz
+      end
+      within two-back!=S,T,b,m,s,v
+        when three-ahead=g,r,s,? two-ahead!=S,m,t after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 350Hz
+        within three-ahead!=g,r,s,?
+          when two-ahead=U,s sound=F,d,l,n,r,s,t,z -> 350Hz
+          within two-ahead!=U,s
+            when two-ahead!=D three-ahead=w after=unlisted,pause,S,T,f,k,p,s,t,?,edge sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            when three-ahead=w after=unlisted,pause,S,T,f,k,p,s,t,?,edge before!=labials stress=primary -> 320Hz@release
+            within three-ahead!=w
+              when two-ahead=t stress=primary -> 320Hz@release
+              when two-ahead=F before!=labials -> 320Hz@release
+            end
+            when two-ahead!=D -> 350Hz
+            when before=labials -> 350Hz
+            when sound!=F,d,l,n,r,s,t,z stress=none -> 350Hz
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 320Hz@release
+end
+within before=A,E,H,I,R,U,X,a,c,e,i,o,u,x,L
+  within next-join=syllable
+    when next-onset=none after!=vowels -> 320Hz@release
+    within next-onset!=none
+      within syllable-size=under-3
+        when after=D,F,G,S,T,Z,b,d,f,g,k,p,s,t,v,z,? -> 320Hz@release
+        when two-back=s after=alveolars -> 320Hz@release
+        within two-back!=s
+          when two-back=k after=nasals -> 320Hz@release
+          within two-back!=k
+            within after=alveolars
+              when three-ahead=A,c before!=U -> 320Hz@release
+              when three-ahead!=A,c two-back=S -> 320Hz@release
+              when two-back=A before=E -> 320Hz@release
+            end
+            when after!=alveolars two-ahead=e before=a -> 320Hz@release
+          end
+        end
+      end
+      within syllable-size=at-least-3
+        within after=d
+          when before=u stress=primary -> 320Hz@release
+          when before=I stress=secondary sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+        end
+        within after!=d
+          when two-back=s after=n before!=U -> 320Hz@release
+          within two-back!=s
+            within after=s before=u
+              when sound=F,d,l,n,r,s,t,z stress=none -> 320Hz@release
+              when sound!=F,d,l,n,r,s,t,z stress=secondary -> 320Hz@release
+            end
+            within two-ahead=A
+              when after=f -> 320Hz@release
+              when after=S before=o -> 320Hz@release
+            end
+            when after=postalveolars two-ahead=z stress=primary -> 320Hz@release
+            when two-ahead!=A after=postalveolars three-ahead=e before=u stress=primary -> 320Hz@release
+            when after=postalveolars three-ahead!=e two-ahead=v before=a -> 320Hz@release
+            when two-ahead!=A after=z before=x,L stress=none sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+        end
+      end
+    end
+  end
+  when next-join!=none,syllable after=? -> 320Hz@release
+  otherwise -> 350Hz
+end
+within join=syllable
+  within before=m
+    within after!=vowels
+      when two-ahead=G after=m,n sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+      when two-back=A two-ahead=liquids -> 320Hz@release
+      otherwise -> 350Hz
+    end
+    within syllable-size=under-3
+      within stress=none
+        within three-ahead=pause,A,T,Z,c,i,l,p,t,?
+          when two-ahead=A,F,H,I,a,c,d,e,f,p,w,x,?,L after!=A,E,H,I,R,U,c,e,o,u two-back!=A,l,n,L -> 350Hz
+          within two-ahead!=A,F,H,I,a,c,d,e,f,p,w,x,?,L
+            when after=R two-back=fricatives -> 320Hz@release
+            when two-back!=z -> 350Hz
+          end
+          otherwise -> 320Hz@release
+        end
+        when two-back=G,R,p after=U,o -> 320Hz@release
+        within two-back!=G,R,p
+          when after=I two-ahead=F,f,k,w -> 320Hz@release
+          within after!=I
+            within three-ahead=D,E,F,G,H,I,R
+              when two-ahead=S,b,i,n,t after!=c -> 320Hz@release
+              when after=a -> 320Hz@release
+            end
+            when three-ahead=u after=a,e -> 320Hz@release
+            when three-ahead=x,L after=H,a -> 320Hz@release
+            within three-ahead!=D,E,F,G,H,I,R,u,x,L
+              when after=A two-ahead=G,H -> 320Hz@release
+              within after!=A
+                when two-back=f sound=F,d,l,n,r,s,t,z -> 320Hz@release
+                when two-ahead=y two-back=F -> 320Hz@release
+              end
+              when two-ahead!=y after=o two-back=D,o -> 320Hz@release
+            end
+          end
+        end
+      end
+      within stress!=none
+        when two-ahead=s after!=a -> 320Hz@release
+        within two-ahead!=s
+          when two-ahead=X three-ahead=T,Z,d,l,m -> 320Hz@release
+          within two-ahead!=X
+            when two-back=p after=u -> 320Hz@release
+            when two-back=Z after=H -> 320Hz@release
+            when two-back!=Z,p three-ahead=E after=R,u -> 320Hz@release
+            when three-ahead!=E two-back=T after=a -> 320Hz@release
+            within two-back!=Z,p
+              when two-back!=T two-ahead!=unlisted,X,s,z,?,edge three-ahead=b sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              when two-ahead!=unlisted,X,s,z,?,edge three-ahead=c after=a -> 320Hz@release
+            end
+            when three-ahead!=E,b,c two-ahead=F,d,l,n,r,t two-back=m -> 320Hz@release
+            within two-back!=Z,p
+              when three-ahead!=E,b,c two-back!=T,m two-ahead=glides after=X,c -> 320Hz@release
+              when two-ahead!=unlisted,X,s,w,y,z,?,edge two-back!=m three-ahead=I after=a -> 320Hz@release
+              when two-back!=T,m two-ahead!=glides three-ahead=w after=R -> 320Hz@release
+              when three-ahead!=E two-back!=T two-ahead=unlisted,X,s,z,?,edge after=I,R -> 320Hz@release
+            end
+          end
+        end
+      end
+      otherwise -> 350Hz
+    end
+    within three-ahead=X,Z,c,d,i,k,m,s,t,v,w
+      within two-back!=unlisted,pause,A,H,T,U,a,d,e,i,m,n,o,p,u,x,?
+        within two-ahead=D,G,S,T,Z,d,f,k,l,m,n,r,s,v,y,?
+          within syllable-size=under-4
+            when two-ahead=r -> 350Hz
+            when three-ahead=c after!=R -> 350Hz
+          end
+          within syllable-size=at-least-4
+            when two-back=E,F,I,R,S,c,f,k,l,s,v,L after=a sound!=F,d,l,n,r,s,t,z -> 350Hz
+            within two-back!=E,F,I,R,S,c,f,k,l,s,v,L
+              when after!=A,E,H,a,o -> 350Hz
+              when sound!=F,d,l,n,r,s,t,z stress!=none -> 350Hz
+            end
+          end
+        end
+        when two-ahead!=D,G,S,T,Z,d,f,k,l,m,n,r,s,v,y,? after!=o -> 350Hz
+      end
+      within two-back=unlisted,pause,A,H,T,U,a,d,e,i,m,n,o,p,u,x,?
+        within after!=H,U
+          within stress=none
+            when sound!=F,d,l,n,r,s,t,z after!=I -> 350Hz
+            when after=I,a -> 320Hz@release
+          end
+          otherwise -> 350Hz
+        end
+        when sound=F,d,l,n,r,s,t,z after=H stress!=none -> 350Hz
+      end
+    end
+    within three-ahead!=X,Z,c,d,i,k,m,s,t,v,w
+      within two-back=Z,b,c,f,t,y
+        when two-ahead!=F,d,f,n,r,s,t,v,y -> 350Hz
+        when after=a stress=secondary -> 350Hz
+        when after!=A,H,U,a,c,e,o,u two-ahead!=oral-stops -> 350Hz
+      end
+      within two-back!=Z,b,c,f,t,y
+        within two-ahead=G,f,m
+          when three-ahead!=D,F,T,g,n,o,p -> 350Hz
+          when after!=H,I,R,e,i,o stress=primary -> 350Hz
+        end
+        within two-ahead!=G,f,m
+          within two-ahead=D,F,S,T,Z,b,d,g,k,l,n,p
+            when three-ahead=F stress!=primary after!=E -> 320Hz@release
+            when after=o sound=F,d,l,n,r,s,t,z -> 350Hz
+            when three-ahead!=F syllable-size=under-4 two-back=S,X,g,n,s,u -> 320Hz@release
+            within syllable-size=under-4
+              when three-ahead=g after=a -> 320Hz@release
+              when three-ahead!=g after=R stress!=primary -> 320Hz@release
+            end
+            when three-ahead!=F,g syllable-size=under-4 after!=R two-back=? sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            otherwise -> 350Hz
+          end
+          when two-back=A,I,T,m,r,x two-ahead!=r,w,y,? after!=o -> 350Hz
+          within two-back!=A,I,T,m,r,x
+            when stress=none sound!=F,d,l,n,r,s,t,z after=R -> 350Hz
+            when after=R,c stress!=none sound=F,d,l,n,r,s,t,z -> 350Hz
+            within after=a
+              when two-back!=d,g,s,edge -> 350Hz
+              when stress=primary sound!=F,d,l,n,r,s,t,z -> 350Hz
+            end
+            when two-back=? after=U -> 320Hz@release
+            when two-back=k after=I -> 320Hz@release
+            when two-back!=k,? after=H sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            when after!=R,a,c two-back!=u three-ahead!=R -> 350Hz
+            when two-back!=u after=E -> 350Hz
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 320Hz@release
+end
+within after=d
+  when same-word-ahead=no segment-index=at-least-2 -> 350Hz
+  within same-word-ahead!=no syllable-size=at-least-3
+    when segment-index=at-least-2 -> 350Hz
+    when two-back=edge before!=labiodentals -> 350Hz
+  end
+  otherwise -> 320Hz@release
+end
+within after!=vowels
+  within syllable-size=under-3
+    within after!=D,F,G,S,T,Z,b,f,g,k,p,s,t,v,z,?
+      within two-back!=T,v,z
+        when before=pause two-back=F,S,X,Z,d,e,f,k,l,m,n,o,L -> 320Hz@release
+        within before!=pause
+          within two-back=postalveolars
+            when sound=F,d,l,n,r,s,t,z -> 320Hz@release
+            when three-ahead=A,c before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 320Hz@release
+          end
+          within two-back!=postalveolars
+            when two-back=b sound=F,d,l,n,r,s,t,z -> 320Hz@release
+            when two-back=G before=dentals -> 320Hz@release
+            when two-back!=G two-ahead=H before=F,v sound=F,d,l,n,r,s,t,z -> 320Hz@release
+            within two-ahead!=H
+              when two-back=E before=k,v two-ahead!=u -> 320Hz@release
+              when two-back=l,L after!=alveolars sound=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+            when two-back!=E,b,l,L two-ahead!=H three-ahead=? before=D -> 320Hz@release
+            when two-ahead!=H three-ahead!=? two-back=I before=? stress=none -> 320Hz@release
+          end
+        end
+        otherwise -> 350Hz
+      end
+      when before!=pause,D,F,S,Z,m,s,v -> 350Hz
+      when before=Z sound=F,d,l,n,r,s,t,z -> 350Hz
+    end
+    otherwise -> 320Hz@release
+  end
+  within segment-index=under-2
+    within two-back=G,S,T,Z,b,d,f,l,p,r,t,v,?,L
+      within after!=D,F,G,S,T,Z,b,f,g,k,p,s,t,v,z,?
+        within two-ahead!=D,I,T,Z,i,k,n,r,x,L
+          when three-ahead=H,R,T,U,r two-back!=? -> 320Hz@release
+          within three-ahead!=H,R,T,U,r
+            when before=m two-back=fricatives -> 320Hz@release
+            when before!=fricatives stress=none -> 350Hz
+            when before!=D,F,G,S,T,Z,b,d,f,g,k,m,p,s after!=alveolars sound=F,d,l,n,r,s,t,z -> 320Hz@release
+          end
+          otherwise -> 350Hz
+        end
+        when before!=D,G,d,f,m,t,v,z -> 350Hz
+        when before=d after=alveolars -> 350Hz
+      end
+      otherwise -> 320Hz@release
+    end
+    within two-back=edge
+      when after=b two-ahead=u,v,w -> 320Hz@release
+      within after!=b
+        within after=fricatives
+          when two-ahead=g,l,s after!=Z -> 320Hz@release
+          when two-ahead!=g,l,s syllable-size=under-4 before!=nasals -> 320Hz@release
+        end
+        when after=oral-stops two-ahead=D,v,z before!=nasals -> 320Hz@release
+      end
+    end
+    within two-back!=edge
+      when after=D,F,G,S,T,Z,b,f,g,k,p,s,t,v,z,? -> 320Hz@release
+      within syllable-size=under-6
+        within three-ahead!=unlisted,w,x,y,z,?,L,edge
+          when three-ahead=H before=T,g -> 320Hz@release
+          within three-ahead!=H
+            when next-stress=edge before=s -> 320Hz@release
+            within next-stress!=edge
+              when three-ahead=p sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when three-ahead=b before=velars -> 320Hz@release
+              when three-ahead!=b,p two-back=X before=z,? sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              within two-back!=X
+                when three-ahead=t before=d after!=alveolars -> 320Hz@release
+                when three-ahead=n before=d stress=secondary -> 320Hz@release
+              end
+              when three-ahead!=b,n,p,t two-back=z before=Z -> 320Hz@release
+            end
+          end
+        end
+        within three-ahead=unlisted,w,x,y,z,?,L,edge
+          when two-back=u,w,z before!=velars -> 320Hz@release
+          within two-back!=u,w,z
+            when before=? sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            when before=g stress!=none -> 320Hz@release
+            when before=k after=alveolars -> 320Hz@release
+          end
+        end
+      end
+      within syllable-size=at-least-6
+        when before=S,d -> 320Hz@release
+        when before=F,d,l,n,r,s,t,z sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+      end
+    end
+  end
+  within segment-index=at-least-2
+    within two-back=oral-stops
+      within syllable-size=under-4
+        when after=fricatives -> 320Hz@release
+        when three-ahead=v before!=F,d,l,n,r,s,t,z -> 320Hz@release
+      end
+      within syllable-size=at-least-4
+        within segment-index=under-3 after!=nasals
+          when previous-stress!=edge -> 320Hz@release
+          when two-ahead=l,y -> 320Hz@release
+          when three-ahead=X before=F,d,l,n,r,s,t,z -> 320Hz@release
+        end
+        within segment-index=at-least-3 previous-stress=edge
+          when after=D before=d sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          when before=p sound=F,d,l,n,r,s,t,z after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 320Hz@release
+          within before=t
+            when after=alveolars -> 320Hz@release
+            when after=Z sound!=F,d,l,n,r,s,t,z stress=primary next-join!=none -> 320Hz@release
+          end
+          when after=? before=postalveolars sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          when before=b,m,w after=labials next-join=none sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+          within stress=primary
+            when after=z before=dentals -> 320Hz@release
+            when after=S next-join=none before=Z,? -> 320Hz@release
+          end
+        end
+      end
+    end
+    within two-back!=oral-stops
+      within previous-stress=edge
+        within same-syllable-ahead=no
+          within two-back=Z
+            within after=D,G
+              when stress!=none sound!=F,d,l,n,r,s,t,z -> 350Hz
+              when before=m,v -> 320Hz@release
+            end
+            when after=g before=T,d,k -> 320Hz@release
+          end
+          within two-back!=Z
+            when two-ahead=g after=k -> 320Hz@release
+            when two-ahead!=g before=k two-back=w,? after=F,T -> 320Hz@release
+            when two-ahead=t sound=F,d,l,n,r,s,t,z after!=fricatives -> 350Hz
+            within before!=k
+              when two-ahead=t after=Z,n stress!=secondary -> 320Hz@release
+              when two-ahead=b after=k sound=F,d,l,n,r,s,t,z -> 320Hz@release
+              when two-back!=vowels two-ahead=F after=t -> 320Hz@release
+            end
+            when after=g sound!=F,d,l,n,r,s,t,z before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 350Hz
+            within two-ahead!=g
+              within two-ahead!=b,t
+                when two-back!=vowels two-ahead!=F after=g before=labiodentals stress=none -> 320Hz@release
+                within two-ahead!=F
+                  when after!=g before=z two-back=s -> 320Hz@release
+                  when before=z two-back=D after=postalveolars -> 320Hz@release
+                end
+              end
+              within before!=k two-ahead!=F,b,t two-back!=vowels
+                when after=G,k before!=z three-ahead=g sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+                when before!=z three-ahead=x,L after=v stress=none -> 320Hz@release
+              end
+            end
+          end
+        end
+        within same-syllable-ahead!=no
+          within three-ahead=U,X,u,y
+            when after!=G,S,T,Z,s,t,? before!=F -> 350Hz
+            otherwise -> 320Hz@release
+          end
+          when two-back=v after=velars -> 320Hz@release
+          within two-back!=v
+            when two-ahead=b before=d,m,t after!=s -> 320Hz@release
+            within two-ahead!=b
+              when two-back=postalveolars after=S,g,v sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+              when two-back!=postalveolars three-ahead=e sound!=F,d,l,n,r,s,t,z -> 320Hz@release
+            end
+          end
+        end
+      end
+      when previous-stress!=edge two-back=s before=pause,z after!=fricatives -> 320Hz@release
+    end
+  end
+end
+otherwise -> 350Hz

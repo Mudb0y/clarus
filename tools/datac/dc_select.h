@@ -10,7 +10,7 @@ typedef struct dc_action {
     int16_t values[3 * DC_MAX_POINTS]; /* A form and two operands per point. */
     int width;
     uint8_t start, end;
-    clarus_clm_tform time;          /* One pitch point, relative to values[1]. */
+    clarus_clm_tform time;          /* One pitch point or one acoustic point. */
 } dc_action;
 
 /* Keep polarity separate from all fifteen bits of the predicate ID.
@@ -25,7 +25,7 @@ typedef struct dc_clause {
 /* Paired acoustic programs share a predicate dictionary. The first
    split rows select a frequency, the rest its time span. */
 typedef struct dc_band {
-    uint16_t split, levels;
+    uint16_t split, levels, columns;
     uint32_t *records;
     dc_action *pairs;
 } dc_band;
@@ -66,6 +66,7 @@ static inline bool dc_tagged(const dc_select *s)
 }
 
 const char *const *dc_adjustment_labels(const char *feature);
+bool dc_band_span(dc_action *a, char *name);
 enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS };
 const char *dc_rank_output(clarus_datac *dc, const char *role, char kind);
 bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j, uint32_t *value);

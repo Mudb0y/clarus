@@ -640,16 +640,18 @@ static bool check_clauses(const checker *k, const clm_select *p, const clm_out *
         _Static_assert(CHECK_DEPTH > (int)CLM_STREAM, "room for all blocks and the program end");
         if (o->type == CLM_O_BAND) {
             const uint32_t *table = (const uint32_t *)(const void *)code;
-            if (size < 4 || !(table[0] >> 16) || !clm_band_rules(table) ||
-                clm_band_rules(table) >= rules || clm_band_words(table) > size / 4u)
+            if (size < 8 || !clm_band_levels(table) || !clm_band_columns(table) ||
+                clm_band_levels(table) > clm_band_rules(table) || clm_band_rules(table) >= rules ||
+                (clm_band_base(table) == 2 && clm_band_columns(table) > rules - clm_band_rules(table)) ||
+                clm_band_words(table) > size / 4u)
                 return false;
-            for (unsigned j = 1; j < clm_band_words(table); j++)
+            for (unsigned j = clm_band_base(table); j < clm_band_words(table); j++)
                 if (table[j] >= limit)
                     return false;
             at = clm_band_words(table) * 4u;
             unsigned levels = clm_band_rules(table);
-            if (!check_blocks(p, o->type, levels, table[0] >> 16, size, &at, k->end_stack) ||
-                !check_blocks(p, o->type, rules - levels, CLM_BAND_SPANS, size, &at, k->end_stack))
+            if (!check_blocks(p, o->type, levels, clm_band_levels(table), size, &at, k->end_stack) ||
+                !check_blocks(p, o->type, rules - levels, clm_band_columns(table), size, &at, k->end_stack))
                 return false;
         } else if (!check_blocks(p, o->type, rules, limit, size, &at, k->end_stack))
             return false;
@@ -1263,7 +1265,7 @@ static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out 
             at = clm_band_words(table) * 4u;
             unsigned level = run_blocks(h, p, o->type, feat, size, &at);
             unsigned span = run_blocks(h, p, o->type, feat, size, &at);
-            answer = table[1 + CLM_BAND_SPANS * level + span];
+            answer = clm_band_record(table, level, span);
         } else {
             answer = run_blocks(h, p, o->type, feat, size, &at);
         }

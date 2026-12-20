@@ -2,7 +2,7 @@
 #: kind bands
 #: lang plpl
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus plpl targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus plpl targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group vowels E a c e i o u x
@@ -469,3 +469,28 @@ otherwise -> 260Hz
 
 level FNP
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+# Short segments use the segment start for a nasal point.
+# N after N and n or m before G have distinct timing.
+span FNZ
+when sound!=unlisted,G,N,b,d,g,k,m,n,p,t,edge -> release
+when tail=at-least-3ms -> end
+when sound=b,d,k,p,t -> release
+when sound=N after=N -> mid-interior
+when sound!=G,N,g before=G -> mid-interior
+when duration=under-4ms -> start+1ms
+otherwise -> mid-interior
+
+level FNZ
+when sound!=unlisted,G,N,b,d,g,k,m,n,p,t,edge -> 200Hz
+when tail=at-least-3ms -> 200Hz
+when sound=N after!=N -> 450Hz
+when sound=N,b,d,k,p,t -> 200Hz
+when sound=G,g -> 400Hz
+within sound=n
+  when before=G -> 400Hz
+  when duration=at-least-4ms before=A next-join!=word -> 400Hz
+  when duration=at-least-4ms before=l after=o stress!=none -> 400Hz
+end
+otherwise -> 350Hz

@@ -2,7 +2,7 @@
 #: kind bands
 #: lang ptbr
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus ptbr targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus ptbr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group oral-stops b d g k p t
@@ -1045,3 +1045,115 @@ otherwise -> 260Hz
 
 level FNP
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+level FNZ
+within sound=unlisted,N,b,g,m,n,p,t,M,edge
+  when tail=under-3ms -> 350Hz
+  otherwise -> 200Hz
+end
+within sound=W
+  when tail=under-3ms after=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> 300Hz
+  otherwise -> 200Hz
+end
+within sound=Y
+  when after=unlisted,pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~ -> 300Hz
+  otherwise -> 200Hz
+end
+within sound=e
+  when after!=M before=N -> 220Hz
+  otherwise -> 200Hz
+end
+within sound=e~
+  when tail=under-3ms -> 220Hz
+  otherwise -> 200Hz
+end
+within sound=i~
+  when tail=under-3ms -> 300Hz
+  otherwise -> 200Hz
+end
+otherwise -> 200Hz
+
+# After a nasalized sound, distinguish the midpoint of the
+# full remainder from the midpoint up to release.
+span FNZ
+within sound!=unlisted,N,W,b,d,e~,g,i~,k,m,n,p,t,M,edge
+  when after=M -> mid-interior
+  when sound=Y after=W,Y -> mid-interior
+  within sound!=Y
+    when after=W sound!=vowels -> mid-interior
+    when after=Y sound!=vowels -> mid-interior
+  end
+end
+within sound=unlisted,N,W,b,d,e~,g,i~,k,m,n,p,t,M,edge
+  within tail=at-least-3ms
+    when after!=unlisted,W,Y,a~,e~,i~,o~,u~,M -> end
+    when interior=under-7ms -> at-release
+    within duration=at-least-13ms
+      within before=pause
+        when sound=d -> at-release
+        within next-transition=under-12ms
+          when sound=k -> at-release
+          when two-back=e previous-stress=primary word-size=at-least-6 -> at-release
+        end
+      end
+      otherwise -> mid-rest
+    end
+    within interior=under-11ms
+      within two-back!=unlisted,pause,R,b,d,l,m,o,p,w,M
+        within before!=unlisted,pause,R,Y,k,m,p,y,M,edge
+          within first-word=no
+            within sound=d two-back!=a~,e~,i~
+              within before!=o two-ahead=pause,E,a~,d,e,i,k,l,o,r,s,t,y,M
+                when words-left=at-least-2 -> mid-rest
+                within two-ahead!=liquids three-ahead!=oral-stops
+                  when before=fricatives stress=none join!=syllable -> start+6ms
+                  otherwise -> mid-rest
+                end
+              end
+              otherwise -> start+6ms
+            end
+            otherwise -> mid-rest
+          end
+          within phoneme=J three-ahead=pause,S,a,k,l,ly,n,r,u~,z
+            when stress=none after!=glides -> start+6ms
+            otherwise -> mid-rest
+          end
+          within phoneme!=J
+            within after!=glides
+              when two-ahead=u two-back!=a~ -> start+6ms
+              otherwise -> mid-rest
+            end
+            within before!=unlisted,pause,R,Y,a~,b,c,k,m,n,p,y,M,edge
+              within two-ahead=pause,E,N,R,S,W,Y,Z two-back=E,W,a~,e~,g,i,o~,s,u~ three-ahead!=d
+                when sound=b three-ahead!=a,t -> start+6ms
+                otherwise -> mid-rest
+              end
+              within two-ahead!=pause,E,N,R,S,W,Y,Z
+                when three-ahead=pause after!=labials -> mid-rest
+                within three-ahead!=pause before!=velars
+                  when before=i sound!=alveolars after!=labials -> start+6ms
+                  when before=S sound=b,d stress!=none -> start+6ms
+                  otherwise -> mid-rest
+                end
+              end
+            end
+            when before=b,k,p sound!=unlisted,pause,S,f,k,p,s,t,edge -> mid-rest
+          end
+        end
+        when before=unlisted,pause,R,Y,k,m,p,y,M,edge sound=unlisted,pause,S,f,k,p,s,t,edge after!=labials -> mid-rest
+      end
+      when two-back=unlisted,pause,R,b,d,l,m,o,p,w,M stress=secondary -> mid-rest
+    end
+    otherwise -> start+6ms
+  end
+  within sound!=W,d,e~,i~,k,M
+    when duration=under-4ms -> start+1ms
+    otherwise -> mid-interior
+  end
+  within sound!=N,e~,m,n,M
+    when sound=oral-stops after=unlisted,W,Y,a~,e~,i~,o~,u~,M -> mid-interior
+    when sound=glides after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> point
+  end
+end
+otherwise -> release

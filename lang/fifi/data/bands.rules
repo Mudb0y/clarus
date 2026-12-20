@@ -2,7 +2,7 @@
 #: kind bands
 #: lang fifi
 #: origin measured
-#: source Bandwidths and nasal pole inferred from the Clarus fifi targets.clm model at 3e41be0
+#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus fifi targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group oral-stops b d g k p t
@@ -1025,3 +1025,154 @@ otherwise -> 120Hz
 
 level FNP
 otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+# Repeated m and rounded-vowel contexts change the nasal level.
+level FNZ
+within sound=G
+  when tail=under-3ms -> 400Hz
+  otherwise -> 200Hz
+end
+within sound=m
+  when tail=at-least-3ms -> 200Hz
+  within before=m
+    when two-ahead=ao,y after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,m,o,u,y three-ahead!=s -> 225Hz
+    within two-ahead=unlisted,A,I,O,U,Y,a,e,i,o,u,edge after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,m,o,u,y
+      when interior=at-least-4ms after=nasals two-back!=vowels -> 300Hz
+      otherwise -> 225Hz
+    end
+  end
+  within before!=m
+    within after!=unlisted,U,m
+      within interior=under-4ms after!=edge
+        when after=u before=vowels join!=word -> 225Hz
+        within after!=u before=u
+          when next-join=none join=syllable after=vowels -> 225Hz
+          when next-join!=none after=vowels -> 225Hz
+        end
+      end
+      within interior=at-least-4ms
+        when after=u before=vowels join!=word -> 225Hz
+        within after!=u before=u
+          when after=vowels join!=word -> 225Hz
+          when after=I stress=none -> 225Hz
+        end
+      end
+    end
+    within after=unlisted,U,m
+      within syllable-size=under-4 before=vowels two-back=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+        when interior=under-4ms stress=none -> 225Hz
+        when interior=at-least-4ms join!=word -> 225Hz
+      end
+      within syllable-size=at-least-4
+        within next-duration=under-8ms
+          when before=A interior=at-least-4ms two-back=vowels -> 225Hz
+          when before=unlisted,I,O,U,Y,a,ao,e,f,i,m,o,u,y,edge two-back=vowels -> 225Hz
+        end
+        within next-duration=at-least-8ms
+          within next-onset=none
+            within two-ahead!=unlisted,I,U,Y,z,edge
+              when before=e two-back=vowels -> 225Hz
+              within before!=e
+                when before=o two-back=vowels -> 225Hz
+                within before!=o
+                  when before=O two-back=vowels -> 225Hz
+                  within before!=O
+                    when two-ahead=d two-back=u -> 225Hz
+                    within two-ahead!=d
+                      when before=a join!=none -> 225Hz
+                      when before=ao join!=none -> 225Hz
+                    end
+                  end
+                end
+              end
+            end
+            within two-ahead=unlisted,I,U,Y,z,edge
+              when two-back=R,S,b,g,j,k,m,n,t,u,v,w,edge before=e -> 225Hz
+              when two-back!=R,S,b,g,j,k,m,n,t,u,v,w,edge before=vowels -> 225Hz
+            end
+          end
+          when next-onset!=none two-back=vowels before!=glides -> 225Hz
+        end
+      end
+    end
+  end
+  otherwise -> 300Hz
+end
+within sound=n
+  when tail=at-least-3ms -> 200Hz
+  within interior=under-4ms after!=edge before=p next-join!=word
+    when next-stress=secondary onset=none -> 350Hz
+    otherwise -> 300Hz
+  end
+  within interior=at-least-4ms before=p next-join!=word
+    when three-ahead=I,n next-join!=none next-stress=secondary after!=O -> 350Hz
+    within three-ahead!=I,n next-stress=secondary
+      when two-back=k,l,n,r,s next-join!=none stress=none two-ahead!=y -> 350Hz
+      within two-back!=k,l,n,r,s
+        when three-ahead=t after=I,a,e two-back!=unlisted,pause,S,f,k,p,s,t,edge -> 350Hz
+        within three-ahead!=t
+          when after=I -> 350Hz
+          when two-back=m after=a,i join=none -> 350Hz
+          within two-back!=m
+            when three-ahead=liquids next-join!=none stress=none -> 350Hz
+            when three-ahead!=liquids two-back=e next-join!=none -> 350Hz
+          end
+        end
+      end
+    end
+    otherwise -> 300Hz
+  end
+  otherwise -> 350Hz
+end
+otherwise -> 200Hz
+
+# A short interior usually moves the point toward the start.
+# The exceptional thresholds below apply only to m.
+span FNZ
+within sound=unlisted,b,d,g,k,p,t,edge
+  when tail=under-3ms -> release
+  otherwise -> end
+end
+within sound=G,n
+  when tail=at-least-3ms -> end
+  when interior=at-least-4ms -> mid-interior
+  when after=edge -> start+1ms
+  otherwise -> transition+1ms
+end
+within sound=m
+  when tail=at-least-3ms -> end
+  within before=m
+    within two-ahead!=unlisted,A,I,O,U,Y,a,e,i,o,u,edge
+      within two-ahead=vowels
+        when after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,m,o,u,y interior=under-8ms -> start+1ms
+        when after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,m,o,u,y three-ahead!=s interior=under-14ms -> transition+1ms
+      end
+      within two-ahead!=vowels interior=under-4ms
+        when after=edge -> start+1ms
+        otherwise -> transition+1ms
+      end
+    end
+    when two-ahead=unlisted,A,I,O,U,Y,a,e,i,o,u,edge interior=under-4ms -> transition+1ms
+  end
+  within before!=m
+    within after!=unlisted,U,m interior=under-4ms
+      when after=edge -> start+1ms
+      otherwise -> transition+1ms
+    end
+    within after=unlisted,U,m
+      within syllable-size=under-4 before=vowels two-back=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+        when interior=under-4ms -> transition+1ms
+      end
+      within syllable-size=at-least-4 next-duration=under-8ms
+        when before!=unlisted,I,O,U,Y,a,ao,e,f,i,m,o,u,y,edge interior=under-4ms -> transition+1ms
+        within before=unlisted,I,O,U,Y,a,ao,e,f,i,m,o,u,y,edge
+          when two-back=vowels interior=under-4ms -> transition+1ms
+          when two-back!=vowels stress=none syllable-from-end=under-5 -> transition+1ms
+        end
+      end
+    end
+  end
+  otherwise -> mid-interior
+end
+otherwise -> release
