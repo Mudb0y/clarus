@@ -4,6 +4,8 @@
     python3 tools/dev/rule_view.py fifi F1 snd=a onset=1 onset_next=1 interior=16
     python3 tools/dev/rule_view.py fifi F1 --entry 5433
     python3 tools/dev/rule_view.py fifi F1 --try a-high=740Hz
+    python3 tools/dev/rule_view.py ptbr F5 --try 20=3651Hz
+    python3 tools/dev/rule_view.py fifi F3 --try 2385.1=2550Hz
 
     python3 tools/dev/rule_view.py jajp targets
     python3 tools/dev/rule_view.py jajp A2F --try open-velar=35dB
@@ -410,6 +412,50 @@ def contour_edit(lines, track, change):
     raise ValueError(f"line {line} does not control this pitch target")
 
 
+def formant_edit(lines, track, change):
+    """Edit a literal frequency on a selected level line, preserving any signed transform."""
+    match = re.fullmatch(r"([1-9][0-9]*)(?:\.([12]))?=([0-9]+Hz)", change)
+    if not match or int(match[1]) > len(lines) or int(match[3][:-2]) > 32767:
+        raise ValueError("use LINE=NUMBERHz or LINE.ENDPOINT=NUMBERHz with a frequency from 0 to 32767 Hz")
+    number, endpoint, value = match.groups()
+    index = int(number) - 1
+    for i in range(index - 1, -1, -1):
+        header = lines[i].split()
+        if header and header[0] in ("level", "span", "pattern"):
+            break
+    else:
+        header = []
+    line = lines[index]
+    result = re.match(
+        r"\s*(?:alternate\s+(?:(?:first|last)\s+(?!(?:when|unless)\b))?"
+        r"|(?:when\s+.+?|otherwise)\s+->\s+)([^\s@]+)", line,
+    )
+    if header != ["level", track] or not result:
+        raise ValueError(f"choose a level result for {track} reported by --entry")
+    token = result[1]
+    start = result.start(1)
+    if token.startswith("glide("):
+        start += len("glide(")
+        token = token[len("glide("):].rsplit(",", 1)[0]
+    points = token.split(",")
+    if len(points) == 2 and not endpoint:
+        raise ValueError("choose the first or last endpoint with LINE.1=NUMBERHz or LINE.2=NUMBERHz")
+    if len(points) == 1 and endpoint:
+        raise ValueError("use LINE=NUMBERHz for a single frequency")
+    if endpoint == "2":
+        start += len(points[0]) + 1
+    point = points[1 if endpoint == "2" else 0]
+    if point.startswith("alt(") and point.endswith(")"):
+        start += len("alt(")
+        point = point[len("alt("):-1]
+    if re.fullmatch(r"[a-z][a-z0-9-]*", point) and point != "omit":
+        raise ValueError(f"try {point}={value} to keep the shared frequency")
+    if not re.fullmatch(r"[0-9]+Hz", point):
+        raise ValueError(f"line {number} has no literal Hz value at that endpoint")
+    lines[index] = line[:start] + value + line[start + len(point):]
+    return f"line {number}  {line.strip()} -> {lines[index].strip()}"
+
+
 def level_edit(lines, track, change):
     """Edit a literal in one column. Leave linked values to the compiler."""
     name, sep, value = change.partition("=")
@@ -475,6 +521,8 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
     decline = height and change[:1].isalpha()
     if height:
         note = decline_edit(lines, change) if decline else contour_edit(lines, track, change)
+    elif track in FORMANTS and not group and change[:1].isdigit():
+        note = formant_edit(lines, track, change)
     elif track in LEVELS and not group:
         note = level_edit(lines, track, change)
     else:
@@ -522,7 +570,8 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
             examples.setdefault(pair, entry)
     print(f"{changes.total()} of {len(entries)} reference samples changed, {skipped} unreachable reference entries")
     for pair, count in changes.most_common(limit):
-        print(f"  {pair[0]} -> {pair[1]}   ({count} cases, example --entry {examples[pair]})")
+        unit = "case" if count == 1 else "cases"
+        print(f"  {pair[0]} -> {pair[1]}   ({count} {unit}, example --entry {examples[pair]})")
     if len(changes) > limit:
         print(f"  {len(changes) - limit} more changes grouped by value")
 
@@ -645,7 +694,8 @@ def main():
     parser.add_argument("--point", type=int, help="point number from the pitch listing for --text")
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
-                      help="preview a level, length, endpoint, contour LINE=H or decline NAME=START,END")
+                      help="preview a level, length, frequency by name or LINE[.1|.2]=NUMBERHz, "
+                           "contour LINE=H or decline NAME=START,END")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named level, length or shared group")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")

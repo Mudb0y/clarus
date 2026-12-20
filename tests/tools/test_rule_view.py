@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
-from rule_view import (ACOUSTICS, acoustic_sources, explain, level_edit, level_names, pitch_source, pitch_view,
-                       source_view, spoken_rows)
+from rule_view import (ACOUSTICS, acoustic_sources, explain, formant_edit, level_edit, level_names, pitch_source,
+                       pitch_view, source_view, spoken_rows)
 from spoken import read_pitch, read_segments, trace
 
 
@@ -237,6 +237,48 @@ class AcousticViewer(unittest.TestCase):
         self.assertNotIn(lines[4], output.getvalue())
         with self.assertRaisesRegex(ValueError, "source of"):
             level_edit(lines, "AF", "after-t=45dB")
+
+    def test_formant_literals(self):
+        lines = [
+            "frequency high 2400Hz",
+            "level F3",
+            "  alternate glide(2500Hz,2400Hz,17ms) when formants=reduced",
+            "  alternate last high,2400Hz unless rate=8k",
+            "  when formants=reduced -> alt(2400Hz)@end",
+            "  otherwise -> 2400Hz,alt(2400Hz)@release",
+            "  when sound=a -> glide(alt(high),2400Hz,17ms)@release",
+            "  alternate 3600Hz when formants=reduced",
+            "  otherwise -> raw(-103)",
+            "  otherwise -> omit",
+            "  alternate first when rate=8k",
+            "span F3",
+            "otherwise -> release",
+        ]
+        for change, expected in {
+            "3.1=2550Hz": "  alternate glide(2550Hz,2400Hz,17ms) when formants=reduced",
+            "3.2=2220Hz": "  alternate glide(2500Hz,2220Hz,17ms) when formants=reduced",
+            "4.2=2200Hz": "  alternate last high,2200Hz unless rate=8k",
+            "5=2300Hz": "  when formants=reduced -> alt(2300Hz)@end",
+            "6.2=2250Hz": "  otherwise -> 2400Hz,alt(2250Hz)@release",
+            "7.2=2200Hz": "  when sound=a -> glide(alt(high),2200Hz,17ms)@release",
+            "8=3651Hz": "  alternate 3651Hz when formants=reduced",
+        }.items():
+            with self.subTest(change=change):
+                edited = lines.copy()
+                index = int(change.split("=")[0].split(".")[0]) - 1
+                formant_edit(edited, "F3", change)
+                self.assertEqual(edited, lines[:index] + [expected] + lines[index + 1:])
+        for where in ("0", "1", "2", "3", "3.0", "3.3", "5.1", "5.2", "9", "10", "12", "13", "14"):
+            with self.subTest(where=where), self.assertRaises(ValueError):
+                formant_edit(lines, "F3", f"{where}=3000Hz")
+        for value in ("-1Hz", "32768Hz", "3000", "3000Hz@release", "a"):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                formant_edit(lines, "F3", f"8={value}")
+        for where, name in (("4.1", "high"), ("7.1", "high"), ("11", "first")):
+            with self.assertRaisesRegex(ValueError, f"try {name}="):
+                formant_edit(lines, "F3", f"{where}=3000Hz")
+        with self.assertRaises(ValueError):
+            formant_edit(lines, "F2", "8=3651Hz")
 
     def test_formant_references(self):
         lines = [

@@ -363,9 +363,20 @@ when you supply independent diagnostic inputs. It matches fewer
 than four formants at either rate, then fewer than five when
 `v_rate8k=0`. All other inputs use the ordinary frequency.
 
-Change `3600Hz` to `3651Hz` and inspect the same sound with different
-settings. Use the source inputs so the inspector can name the sound
-and show the rule's line number.
+Try changing `3600Hz` to `3651Hz` without writing to the source file.
+First find the rule with `--entry`. Use the line number marked `>`
+for the level, currently 20. The preview evaluates one input per
+reachable diagnostic entry and reports which samples changed.
+This edit changes four of the 189 samples.
+
+```sh
+python3 tools/dev/formant.py ptbr F5 --entry 162
+python3 tools/dev/formant.py ptbr F5 --try 20=3651Hz
+```
+
+To keep the change, edit the line in the file. Inspect the same sound
+with different settings using the source inputs. The inspector then
+knows the sound names and can show the rule's line number.
 
 ```sh
 br=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
@@ -428,6 +439,22 @@ for ms in 16 17; do
   "$dc" --explain targets/F3 snd=S snd_prev=e snd_next=a v_nf=4 v_rate8k=0 interior="$ms" "${fi[@]}"
 done
 ```
+
+To preview just one end of the glide, add `.1` for its start or `.2`
+for its end after the level line number. Changing the first endpoint
+to 2550 Hz changes five of the 47,214 reference samples. The short
+hold moves to 2475 Hz and the signed start to `raw(-1353)`. The end
+stays at 2400 Hz or its alternate.
+
+```sh
+python3 tools/dev/formant.py fifi F3 --entry 4
+python3 tools/dev/formant.py fifi F3 --try 2385.1=2550Hz
+```
+
+Line numbers can move with edits. Use the current number printed by
+the inspector. For `alt(2400Hz)`, give the ordinary frequency in Hz.
+For a named endpoint, use `--try NAME=NUMBERHz` to preserve its links.
+The preview leaves `raw` and `omit` results alone.
 
 ### Evidence for the alternate frequencies
 
