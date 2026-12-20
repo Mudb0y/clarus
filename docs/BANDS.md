@@ -1,6 +1,6 @@
-# Editing formant bandwidths, nasal frequencies, F1, F4 and F5
+# Editing the five formants, bandwidths and nasal frequencies
 
-Each language has four files in `data/` for these acoustic tracks.
+Each language has six files in `data/` for these acoustic tracks.
 Each file has its own sound groups. Both decisions for one track
 belong in the same file. You can compile and inspect each file alone
 with its reference model, or check them together.
@@ -9,6 +9,8 @@ with its reference model, or check them together.
 |---|---|
 | `bands.rules` | Five bandwidths B1 through B5, nasal pole FNP and nasal zero FNZ |
 | [`formant-1.rules`](#moving-a-vowel-and-its-half-glides) | First formant frequency F1 |
+| [`formant-2.rules`](#finding-and-editing-a-glide) | Second formant frequency F2 |
+| [`formant-3.rules`](#finding-and-editing-a-glide) | Third formant frequency F3 |
 | `formant-4.rules` | Fourth formant frequency F4 |
 | `formant-5.rules` | Fifth formant frequency F5 |
 
@@ -16,6 +18,62 @@ A larger bandwidth gives a less sharply resonant peak. FNP moves a
 resonance and FNZ moves an antiresonance. To change how an
 individual voice responds to these values, see
 [voice adjustments](ADJUSTMENTS.md).
+
+## Finding and editing a glide
+
+In [German F2](../lang/dede/data/formant-2.rules), find the `b`
+between `o~` and `r`. The following commands run from the checkout
+with Python 3.10 or later. Use `--prefix DIR` if the compiler lives
+in `DIR/host`.
+
+```sh
+zig build host -Drule-vm
+python3 tools/dev/formant.py dede F2 snd=b snd_prev=o~ snd_next=r cls=8 interior=75
+python3 tools/dev/formant.py dede F2 snd=b snd_prev=o~ snd_next=r cls=8 interior=76
+python3 tools/dev/formant.py dede F2 --entry 2422
+python3 tools/dev/formant.py dede F2 --try lip-stop-low=616Hz
+```
+
+The first two commands resolve the same glide. Here `cls=8` selects
+the stop class. The inspector marks the winning lines with `>` and
+shows their enclosing conditions and named inputs. Check earlier
+alternatives in the file when changing the conditions.
+
+```text
+frequency lip-stop-low 600Hz
+frequency lip-stop-high 800Hz
+```
+
+The glide needs 76 ms of interior time. Below that threshold both
+points use the mean. The last command tries changing the low endpoint
+in a temporary copy. Both durations keep the `end` placement.
+
+| Interior | Diagnostic entry | Original F2 in Hz | F2 with the edit in Hz |
+|---|---|---|---|
+| 75 ms | 2421 | 700, 700 | 708, 708 |
+| 76 ms | 2422 | 600, 800 | 616, 800 |
+
+To keep the change, edit the `frequency lip-stop-low` line and
+rebuild with `-Drule-vm`. This affects other uses of the same name,
+including derived means. To limit an edit to one glide, change the
+operand at that glide. Leave the shared declaration alone.
+
+For a diagnostic number, `--entry` finds one input satisfying the
+reference tests. Features can vary independently in this search.
+The example can therefore give a sound a class it would never have
+in speech. The preview tries one such input per reachable reference
+entry, checks placement and diagnostic identity, and groups the value
+changes. Here it reports 52 changed examples out of 3,830. Use it
+to locate other affected rules. It does not cover every context.
+Preview a literal named endpoint, following any `mean` definitions
+back to their inputs. The same commands work on F1 through F5.
+
+For a speech example, try changing `vowel-low` from 1450 Hz to
+1466 Hz in [Finnish F2](../lang/fifi/data/formant-2.rules). With
+the default settings, “Hän on täällä.” changes at three F2 points.
+At 50 and 777 ms the derived mean moves from 1500 to 1508 Hz.
+At 724 ms the low endpoint moves by the full 16 Hz. The point
+times, other acoustic tracks and output events stay the same.
 
 ## Follow a sound through two decisions
 
@@ -351,16 +409,16 @@ the conditions that select them remain explicit.
   hyphens. Reserve `omit`. Each name is local to the file. A mean
   can use literals or earlier names, including earlier means.
   Each step rounds toward zero before the next step.
-* On F1, F4 or F5, write `4000Hz,3500Hz` for different starting and ending
+* On F1 through F5, write `4000Hz,3500Hz` for different starting and ending
   frequencies. A single frequency sets both ends. The compiler rejects
   any reachable combination of different values and a one-point span.
   A suffix such as `@release` applies to the whole pair.
-* Use `glide(start,end,minimum)` on a single F1, F4 or F5 track for
+* Use `glide(start,end,minimum)` on one formant track for
   two different levels with a short-interior mean. The minimum
   is an integer from 1 through 32767 ms. You can append a fixed
   placement to the closing parenthesis.
-* On F1 or F4, `omit` replaces the whole answer and has no suffix.
-* On a single F4 or F5 level, `alternate BASE when CONDITIONS`
+* On F1 through F4, `omit` replaces the whole answer and has no suffix.
+* On a single track from F2 through F5, `alternate BASE when CONDITIONS`
   selects the [signed alternate](#editing-a-frequency-and-its-signed-alternate)
   when all conditions match. Otherwise it selects the base. Use
   `unless` to swap the two answers. This ends the current block or
@@ -369,10 +427,10 @@ the conditions that select them remain explicit.
   decision. To change only one endpoint, write, for example,
   `alternate last 2400Hz,2600Hz when rate=8k`. Use `first` for the
   other endpoint.
-* On F1, F4 and F5, `raw(n)` stores a signed 16-bit target value.
-  The inspector prints negative F1 values and F4 or F5 values below
-  1000 in this form. In the
-  current F5 rules these occur only with fewer than five active
+* On F1 through F5, `raw(n)` stores a signed 16-bit target value.
+  The inspector prints negative values in this form. On F4 and F5
+  it also uses this form below 1000. In the current F5 rules these
+  occur only with fewer than five active
   formants. F4 can have negative values even on an active track.
   Preserve these values through voice processing and interpolation.
 * Use `fold=under-3ms` to test the first part of a two-piece
@@ -413,6 +471,27 @@ B1 has its own sound contexts. B2 through B5 and FNP use R for a tail
 shorter than 3 ms and B otherwise.
 
 ## Origin and limits
+
+The F2 and F3 files were inferred from each local Clarus
+`targets.clm` at `3e41be0`. We separated placement from frequency
+and checked both against the reference over 770,362 input regions.
+Of 330,975 diagnostic entries, 172 are unreachable, all in US English.
+The rules preserve the entry numbers.
+
+We linked endpoints where full and half glides recurred for the same
+sounds. The 30 named pairs are editing choices. Holds at similar
+frequencies can have their own rules. We found 8,322 places where a
+short glide collapses to its mean. Another 2,954 rules use a signed
+alternate, including 358 that change just one endpoint. These
+relationships hold only under the conditions in the files. In Finnish,
+Korean, Brazilian Portuguese and both Mandarin variants the negative
+values must survive voice processing.
+
+Sound classes were checked against each local `phones-features.tsv`.
+The US English voiced group excludes syllabic `L`. Many remaining
+branches still encode measured exceptions. The corpus and model
+headers record the available local provenance. A matching output
+cannot establish how a measurement was originally obtained.
 
 The F1 files were inferred from each local Clarus `targets.clm` at
 `3e41be0`. Of 52,385 reachable entries, 51,513 have two endpoints,

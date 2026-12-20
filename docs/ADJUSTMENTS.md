@@ -683,7 +683,9 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `place=labial,velar` | Place of articulation. Other names are none, labiodental, dental, alveolar, postalveolar, retroflex, palatal, uvular and glottal |
 | `next-closing=yes` | A closing pause follows before the next speech sound |
 | `nucleus=yes` | Current sound is the syllable nucleus |
+| `same-syllable-before=yes` | The current and immediately preceding sounds belong to the same syllable |
 | `same-word-before=yes` | Compare the current sound and the immediately preceding sound for word membership |
+| `same-word-after=yes` | The current and immediately following sounds belong to the same word |
 | `word-step=none` | Test the word step code in the language inventory |
 | `same-syllable-ahead=yes`, `same-word-ahead=no` | Compare the current sound and the sound two places ahead |
 | `syllable-size=under-5` | Syllable contains fewer than five segments |

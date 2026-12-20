@@ -820,8 +820,8 @@ half gives the row count of a three-column table. A zero high half
 introduces a second word with the row count in its low 16 bits and
 the column count in its high 16 bits. Both dimensions are positive.
 One word per cell gives a record index, in row-major order. Each
-record holds a shape index and zero to two values. An omitted F1 or F4
-uses an empty shape. On F1, F4 and F5, the two points can have different
+record holds a shape index and zero to two values. Omissions on F1 through F4
+use an empty shape. On F1 through F5, the two points can have different
 values, and the two time anchors can coincide. The compiler
 limits the product of the dimensions to 98,304 cells.
 

@@ -110,7 +110,8 @@ static const struct {
     { "next-pause", "pause_after", pauses }, { "carry", "carry", carries },
     { "previous-class", "cls_prev", classes }, { "next-class", "cls_next", classes },
     { "nucleus", "nucleus", boolean }, { "same-syllable-ahead", "same_syl_next2", boolean },
-    { "same-word-before", "same_word_prev", boolean },
+    { "same-syllable-before", "same_syl_prev", boolean },
+    { "same-word-before", "same_word_prev", boolean }, { "same-word-after", "same_word_next", boolean },
     { "same-word-ahead", "same_word_next2", boolean }, { "place", "place", places },
     { "next-closing", "closing_next", boolean }, { "first-word", "w_first", boolean },
     { "last-syllable", "syl_last", boolean }, { "pause-kind", "kind", pauses },
@@ -1203,6 +1204,11 @@ static const char *pause_feature(const char *name)
     return name;
 }
 
+static bool is_formant(const char *name)
+{
+    return name[0] == 'F' && name[1] >= '1' && name[1] <= '5' && !name[2];
+}
+
 /* Short interiors collapse a measured glide to its mean. Emit the
    threshold first so the original condition still supplies the long
    case, including an unconditional fallback at the end of the level. */
@@ -1367,7 +1373,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 goto bad;
             count = n - 1;
             for (int j = 0; j < count; j++) {
-                static const char *const names[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", "F4", "F1", NULL };
+                static const char *const names[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F1", "F2", "F3", "F4", "F5", NULL };
                 if (dc_name_find(names, w[j + 1]) < 0)
                     goto bad;
                 tracks[j] = begin_track(dc, f, line, w[j + 1], band_span ? &band_spans : &band_levels);
@@ -1509,7 +1515,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         if (alternate) {
             const char *name = tracks[0]->name;
             if (section != DC_BANDS || band_span || count != 1 || r + 1 >= UINT16_MAX ||
-                name[0] != 'F' || name[1] < '2' || name[1] > '5' || name[2] || arrow != n || n < 4)
+                !is_formant(name) || name[1] == '1' || arrow != n || n < 4)
                 goto bad;
             if (strcmp(w[2], "when") && strcmp(w[2], "unless")) {
                 if (n < 5 || (strcmp(w[1], "first") && strcmp(w[1], "last")))
@@ -1596,11 +1602,12 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                             goto bad;
                     }
                     dc_action *a = &s->actions[r];
-                    if ((!strcmp(s->name, "F4") || !strcmp(s->name, "F1")) && !strcmp(token, "omit")) {
+                    bool formant = is_formant(s->name);
+                    if (formant && s->name[1] != '5' && !strcmp(token, "omit")) {
                         if (at)
                             goto bad;
                         a->width = 1;    /* Only the index of the empty shape. */
-                    } else if (!strcmp(s->name, "F4") || !strcmp(s->name, "F5") || !strcmp(s->name, "F1")) {
+                    } else if (formant) {
                         if (!strncmp(token, "glide(", 6)) {
                             if (count != 1 || !formant_glide(s, r, token + 6, frequencies))
                                 goto bad;
