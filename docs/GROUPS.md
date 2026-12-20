@@ -104,6 +104,38 @@ stay identical. Restore the original group and rebuild after listening.
 This is an example of a deliberate sound change, so the reference
 comparison will flag it until the original definition is restored.
 
+## Change one of two sounds
+
+The [German F1 program](../lang/dede/data/formant-1.rules) has a
+single rule for two following sounds. Inside its enclosing conditions,
+a noncoronal before `j` or `z` takes the same pair of targets.
+
+```text
+when before=j,z sound!=coronals -> release-high,release-base
+```
+
+Run these queries after building the host tools.
+
+```sh
+python3 tools/dev/rule_view.py dede F1 --entry 138
+python3 tools/dev/rule_view.py dede F1 --entry 140
+```
+
+Both queries select that line and give 500 and 300 Hz. To change
+the first frequency to 490 Hz only before `j`, replace that line
+with the two below, keeping the surrounding `within` blocks.
+
+```text
+when before=j sound!=coronals -> 490Hz,release-base
+when before=z sound!=coronals -> release-high,release-base
+```
+
+Repeat the queries. Entry 138 now gives 490 and 300 Hz. Entry 140
+still gives 500 and 300 Hz. Editing the combined line instead affects
+both. These were the only two changes among 605 German F1 entry
+samples when we tried the combined edit. The samples cover one input
+per diagnostic entry. Restore the original line for reference speech.
+
 ## Combine classes and sounds
 
 In [French](../lang/frfr/data/groups.rules), two groups distinguish
@@ -245,6 +277,21 @@ edge and the remaining unlisted values, including the 2,286 tests that
 changed polarity. All program sections again stayed byte-identical.
 The new controls intentionally let a group edit reach additional
 contexts. Always check uses and preview the edit.
+
+The sound lists above also use a simplification of the local rules
+at `a2cb808`. Within one uninterrupted run of identical answers, we
+combined alternatives that differed on just one sound input. All
+other conditions had to agree. For example, `before=j` and `before=z`
+become `before=j,z`. We kept named groups out of the union because
+their membership is editable. Combining two exclusions keeps only
+the sounds excluded by both. We checked the resulting tests on the
+listed sounds and on values outside both lists.
+
+Across the 15 languages this removed 174 repeated duration alternatives
+and 2,009 acoustic alternatives. The [layouts](LAYOUTS.md) still
+distinguish the original entries. The spelling of the combined rules
+is new. The measured answers and the uncertainty about their earlier
+provenance are unchanged.
 
 An exact match on today's inventory does not establish how the original data was
 trained or how a new sound should behave. Review membership and test

@@ -22,8 +22,7 @@ within tail=at-least-3ms
   within sound!=g,k,p,t
     when after=M sound!=alveolars -> reset extra-steep R B
     within after!=M
-      when after=W sound!=alveolars -> reset extra-steep R B
-      when after=Y sound!=alveolars -> reset extra-steep R B
+      when after=W,Y sound!=alveolars -> reset extra-steep R B
     end
     otherwise -> reset steep R B
   end
@@ -201,18 +200,14 @@ within sound!=vowels
     within after=pause,E,W,Y,a,c,e,i,o,s,u,w,y,M,edge
       within after=vowels-and-M,pause
         within before!=unlisted,W,u,M
-          when before=w sound=alveolars -> liquid A R
-          when before=u~ sound=alveolars -> liquid A R
+          when before=u~,w sound=alveolars -> liquid A R
         end
         when before=unlisted,W,u,M sound=alveolars -> liquid A R
       end
       within after!=vowels-and-M,pause
         within two-back=vowels,edge
           within after=fricatives
-            when before=w sound=alveolars -> liquid S R
-            when before=u sound=alveolars -> liquid S R
-            when before=W sound=alveolars -> liquid S R
-            when before=u~ sound=alveolars -> liquid S R
+            when before=W,u,u~,w sound=alveolars -> liquid S R
             when sound=liquids -> neutral S R
           end
           within after!=fricatives
@@ -233,14 +228,12 @@ within sound!=vowels
             within syllable=mid
               when before=W sound=alveolars -> liquid S R
               within two-back!=vowels
-                when before=u sound=alveolars -> liquid S R
-                when before=u~ sound=alveolars -> liquid S R
+                when before=u,u~ sound=alveolars -> liquid S R
               end
             end
             when before!=w syllable=mid two-back!=vowels sound=liquids -> neutral S R
-            when syllable!=mid before=u sound=alveolars -> liquid A R
+            when syllable!=mid before=u,u~ sound=alveolars -> liquid A R
             when before=W sound=alveolars -> liquid A R
-            when syllable!=mid before=u~ sound=alveolars -> liquid A R
           end
         end
         within two-back!=vowels,edge sound=liquids
@@ -279,18 +272,15 @@ within sound!=vowels
             when after=R,W,b,d,e,g,l,m,o,s,t,v,w previous-class=vowel,glide stress=primary -> reset neutral R S+6 NA
             when after=ly,r -> reset neutral R R>A@1/4+1 NA
             within two-back!=S,W
-              when after=o~ sound=alveolars -> reset neutral R R>A@1/4+1 NA
-              when after=c sound=alveolars -> reset neutral R R>A@1/4+1 NA
+              when after=c,o~ sound=alveolars -> reset neutral R R>A@1/4+1 NA
               when after=u sound=alveolars stress!=none -> reset neutral R R>A@1/4+1 NA
             end
             when after!=R,W,b,d,e,g,l,m,o,s,t,v,w two-back!=S,W -> reset neutral R S+6 NA
             otherwise -> reset neutral R S+5 NA
           end
           when after!=E,W,Z,a,a~,b,c,e,e~,g,i,i~,m,o~,r,s,u,u~ -> reset neutral R M+9 NA
-          when after=e,e~ sound!=alveolars -> reset neutral R M+8 NA
-          when after=i sound!=alveolars -> reset neutral R M+8 NA
-          when after=o~ sound=alveolars -> reset neutral R M+9 NA
-          when after=c sound=alveolars -> reset neutral R M+9 NA
+          when after=e,e~,i sound!=alveolars -> reset neutral R M+8 NA
+          when after=c,o~ sound=alveolars -> reset neutral R M+9 NA
           when after=E stress=primary -> reset neutral R M+8 NA
           otherwise -> reset neutral R A+7 NA
         end
@@ -360,8 +350,7 @@ within sound!=vowels
         end
         within after!=alveolars
           within after=R
-            when before=i sound=liquids -> light A R
-            when before=i~ sound=liquids -> light A R
+            when before=i,i~ sound=liquids -> light A R
           end
           within after!=R pause-length=at-least-150ms sound!=liquids
             when interior=at-least-31ms -> reset neutral R R+30 NA
