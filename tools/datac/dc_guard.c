@@ -290,7 +290,7 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
 static bool trace_program(clarus_datac *dc, dc_select *s)
 {
     dc_clause path = { 0 };
-    bool active[CLM_STREAM] = { false };
+    bool active[UINT8_MAX] = { false };
     uint32_t until[CLM_STREAM];
     unsigned entry = 0;
     s->header.total = s->header.terms;
@@ -322,12 +322,14 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
                                       (size_t)t->n * sizeof *t->members)) : p->arg == t->arg)
                 break;
         }
-        if (id == CLM_STREAM)
+        if (id == UINT8_MAX)
             return false;
         if (id == s->header.total)
             s->tests[s->header.total++] = *t;
         s->ref_test[i] = (uint8_t)id;
         if (!active[id]) {
+            if (path.n == CLM_STREAM)
+                return false;
             active[id] = true;
             until[path.n] = node->no;
             path.ops[path.n++] = (uint8_t)id;
@@ -346,19 +348,19 @@ typedef struct proof {
     const clarus_clm *model;
     int output;
     grid r;
-    uint64_t allowed[CLARUS_CLM_POS_MAX], matches[CLM_STREAM];
+    uint64_t allowed[CLARUS_CLM_POS_MAX], matches[UINT8_MAX];
     bool used[UINT8_MAX];
     unsigned cells;
 } proof;
 
 static int truth(const proof *q, unsigned op)
 {
-    unsigned id = op & CLM_TEST_ID;
+    unsigned id = op & DC_TEST_ID;
     uint64_t allowed = q->allowed[q->s->tests[id].pos];
     uint64_t yes = allowed & q->matches[id];
     if (yes && yes != allowed)
         return -1;
-    return (yes != 0) != ((op & CLM_STREAM) != 0);
+    return (yes != 0) != ((op & DC_NEGATE) != 0);
 }
 
 /* Find the first rule whose answer is fixed over this region.
@@ -375,7 +377,7 @@ static int choose(const proof *q, const dc_clause *rows, unsigned count, int *sp
             if (!hit)
                 break;
             if (hit < 0 && unknown < 0)
-                unknown = (int)(op & CLM_TEST_ID);
+                unknown = (int)(op & DC_TEST_ID);
         }
         if (k == rows[j].n) {
             *split = unknown;
@@ -528,7 +530,7 @@ void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, in
         unsigned k;
         for (k = 0; k < r->n; k++) {
             unsigned op = r->ops[k];
-            if (test(&s->tests[op & CLM_TEST_ID], v) == ((op & CLM_STREAM) != 0))
+            if (test(&s->tests[op & DC_TEST_ID], v) == ((op & DC_NEGATE) != 0))
                 break;
         }
         if (k == r->n) {

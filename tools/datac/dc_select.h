@@ -10,9 +10,12 @@ typedef struct dc_action {
     uint8_t start, end;
 } dc_action;
 
+/* Keep polarity separate from all eight bits of the predicate ID.
+   The writer chooses an encoding once diagnostics are known. */
+enum { DC_TEST_ID = 255, DC_NEGATE = 256 };
 typedef struct dc_clause {
     uint8_t n;
-    uint8_t ops[CLM_STREAM];
+    uint16_t ops[CLM_STREAM];
     uint32_t result;
 } dc_clause;
 
@@ -24,7 +27,7 @@ typedef struct dc_select {
     bool shaped;
     int16_t level;
     clm_select header;
-    dc_predicate tests[CLM_STREAM];
+    dc_predicate tests[UINT8_MAX];
     dc_clause rules[UINT8_MAX], *traces;
     uint8_t *ref_test;
     unsigned words;

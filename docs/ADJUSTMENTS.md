@@ -213,7 +213,7 @@ second to `idle+7` reduces the second point by five. OQ offsets
 are signed percentage points, with a magnitude from 1 through 100.
 The adjustment clamps the result at zero.
 
-### Finnish irregularity
+### Finnish irregularity and open quotient
 
 In the [Finnish DI program](../lang/fifi/data/targets.rules), two
 points move together when there is no glottal onset. The low phrase
@@ -229,6 +229,14 @@ Use the language's [code inventory](../lang/fifi/data/codes.tsv) for
 word and phrase codes. In Finnish, word type 3 marks a rise and
 phrase tone 0 is low. The model also distinguishes word type 4.
 The inventory gives no name for it, so the rule retains its number.
+
+The male OQ program also responds to the sequence after `s e`. With
+a glottal onset away from phrase position `first`, try the same
+three-syllable context with `v_class=0 v_nf=4 v_rate8k=1`. Increasing
+`lead` from 49 to 50 ms changes the four tilt coefficients from
+18, 18, 48, 48 to 19, 19, 51, 51. At five formants the change applies
+at either rate. The diagnostic IDs are 551 and 730 at four formants
+and 8 kHz.
 
 ## Sharing conditions
 
@@ -257,6 +265,50 @@ adjacent rows. The VM needs no block stack. The trace shows the entire
 matching row, including conditions from enclosing blocks.
 See [Japanese](../lang/jajp/data/targets.rules) for the full program,
 including the sound-specific exceptions.
+
+### Moving a pattern along the sounds
+
+The [Brazilian Portuguese rules](../lang/ptbr/data/targets.rules)
+use the first `s` from two sounds back to the current sound, in that
+order. When nine to eleven words follow outside the comma class, the
+next sound after that `s` and the sound three places later determine
+both adjustments. The two programs have different voice gates.
+
+```text
+pattern around-s DI OQ
+    when sound=s before=E -> keep*2 tilt(48)*2
+    when sound=s three-ahead=s -> keep*2 tilt(48)*2
+    when sound=s -> idle*2 tilt(51)*2
+end
+```
+
+Declare a pattern before use with one or two track names. Close it
+with `end`. Inside each applicable `adjust` block, write the following
+three lines in order.
+
+```text
+apply around-s at -2
+apply around-s at -1
+apply around-s
+```
+
+At offset −2, `sound`, `before` and `three-ahead` refer to `two-back`,
+`after` and `before`. At −1 they refer to `after`, `sound` and
+`two-ahead`. The last line has offset zero. With no match, the
+next line runs. A pattern with an outer `otherwise` ends the current
+block when applied. The compiler copies only the columns needed by
+the caller, by track name. It keeps enclosing conditions fixed and
+reports the original pattern line in `--explain`.
+
+Nonzero offsets only work on sound tests. The resulting positions must
+fit the window from two sounds back through three ahead. A pattern can
+contain `within` blocks but cannot apply another pattern. Unshifted
+patterns can also test timing, voice and phrase features. For example,
+in `long-comma`, change the `sound=c syllables-left=under-10` threshold
+to `under-9`. Test with `snd=c syl_to_end=9 p_type=1 w_nsyl=4 w_to_end=2`.
+Regular female DI (`v_class=1`) now keeps both points and male OQ
+(`v_class=0`) uses 48 instead of 51. Entry numbers 127 and 109 stay
+the same. Use `--check` to see where this edit diverges from the model.
 
 ## Holding tracks over a shared time span
 
@@ -312,9 +364,9 @@ line. Each subsequent voice rule supplies one answer per track in that order.
 All conditions on a line must hold. The first matching line wins.
 An `otherwise` outside any `within` ends the program. The compiler rejects
 unreachable lines, repeated tracks, duplicate predicates on a line and
-unknown names. Each block supports 255 compiled rows, 127 source tests
-and up to 128 distinct tests including diagnostics. At most 65535
-diagnostic entries can be retained.
+unknown names. Each track supports 255 compiled rows and 255 distinct
+tests including diagnostics. Each row or diagnostic path can use up
+to 128 tests. At most 65535 diagnostic entries can be retained.
 
 | Condition | Meaning |
 |---|---|
@@ -334,6 +386,8 @@ diagnostic entries can be retained.
 | `word-size=at-least-3` | Word contains three or more syllables |
 | `syllable-index=under-1`, `syllable-from-end=under-1` | First or last syllable in the word, counting from zero |
 | `syllables-left=at-least-3` | At least three more syllables follow in the phrase |
+| `words-left=under-2` | Zero or one word follows in the phrase |
+| `phrase-type=1` | Signed 16-bit phrase code, the comma class in Brazilian Portuguese |
 | `word-accent=-1` | Exact signed 16-bit word accent value |
 | `word-type=3`, `phrase-tone=0` | Language-specific word type and phrase tone codes, signed 16-bit values |
 | `duration=under-54ms` | Current segment lasts less than 54 ms |
@@ -418,8 +472,8 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 205 outputs across 15 languages. These include
-all 28 nasal voice outputs, 27 open quotient and irregularity outputs,
+The current files replace 208 outputs across 15 languages. These include
+all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
 all 75 bandwidth voice outputs and all 30 upper formant voice outputs.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
@@ -455,8 +509,14 @@ For Korean, comparing voice classes revealed the two complementary
 three-point patterns. The synthesis rules preserve all 578 diagnostic
 entries. For Finnish DI, we compared groupings by glottal onset,
 duration and phrase tone. Separating the four-point cases first
-exposed the exception after s e. The remaining OQ and DI adjustments
-in Brazilian Portuguese and OQ in Finnish still use the original model.
+exposed the exception after s e. Comparing Finnish OQ conditions at
+adjacent positions revealed the repeated pause pattern. In Brazilian
+Portuguese we separated the comma class, word lengths and distances
+from the phrase end. Comparing DI and OQ within each region revealed
+the common 15-row decision for long words in comma phrases and the
+moving test around s. Most phonetic exceptions in short words are
+still empirical. These programs replace voice adjustments only. The
+underlying OQ and DI targets still come from the acoustic model.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

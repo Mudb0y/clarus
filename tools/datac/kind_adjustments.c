@@ -80,8 +80,9 @@ static const struct {
     const char *word, *feature;
     const char *const *labels;
 } fields[] = {
-    { "sound", "snd", NULL }, { "after", "snd_prev", NULL }, { "before", "snd_next", NULL },
-    { "two-back", "snd_prev2", NULL }, { "two-ahead", "snd_next2", NULL },
+    /* Keep the sound window first and in order for relative patterns. */
+    { "two-back", "snd_prev2", NULL }, { "after", "snd_prev", NULL },
+    { "sound", "snd", NULL }, { "before", "snd_next", NULL }, { "two-ahead", "snd_next2", NULL },
     { "three-ahead", "snd_next3", NULL },
     { "join", "ju_before", joins }, { "next-join", "ju_after", joins },
     { "syllable", "pos_syl", positions }, { "phrase", "pos_phrase", positions },
@@ -103,7 +104,7 @@ static const struct {
     { "formants", "v_nf", false }, { "duration", "dur", true },
     { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
     { "pause-length", "pause_ms", true }, { "transition", "lead", true },
-    { "syllables-left", "syl_to_end", false }
+    { "syllables-left", "syl_to_end", false }, { "words-left", "w_to_end", false }
 };
 
 const char *const *dc_adjustment_labels(const char *feature)
@@ -211,12 +212,17 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         t->name = "of";
         return members(dc, t, arg, NULL, yes);
     }
-    if (!strcmp(token, "word-accent") || !strcmp(token, "word-type") || !strcmp(token, "phrase-tone")) {
+    static const struct { const char *word, *feature; } codes[] = {
+        { "word-accent", "w_accent" }, { "word-type", "w_type" },
+        { "phrase-tone", "p_phrase" }, { "phrase-type", "p_type" }
+    };
+    for (size_t i = 0; i < CLARUS_COUNT(codes); i++) {
+        if (strcmp(token, codes[i].word))
+            continue;
         long long k;
         if (!clarus_datac_int(arg, INT16_MIN, INT16_MAX, &k))
             return false;
-        t->name = !strcmp(token, "word-accent") ? "w_accent" :
-                  !strcmp(token, "word-type") ? "w_type" : "p_phrase";
+        t->name = codes[i].feature;
         t->arg = (int)k;
         return true;
     }
@@ -281,14 +287,14 @@ static bool add_test(dc_select *s, dc_clause *row, dc_predicate t, bool yes)
             break;
         i++;
     }
-    if (i == CLM_TEST_ID)
+    if (i == UINT8_MAX || row->n == CLM_STREAM)
         return false;
     for (unsigned j = 0; j < row->n; j++)
-        if ((row->ops[j] & CLM_TEST_ID) == i)
+        if ((row->ops[j] & DC_TEST_ID) == i)
             return false;
     if (i == s->header.terms)
         s->tests[s->header.terms++] = t;
-    row->ops[row->n++] = (uint8_t)(i | (yes ? 0 : CLM_STREAM));
+    row->ops[row->n++] = (uint16_t)(i | (yes ? 0 : DC_NEGATE));
     return true;
 }
 
@@ -473,7 +479,8 @@ static bool hold(dc_select **tracks, int count, unsigned row, char **w, int n)
     return true;
 }
 
-static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, char *name, bool shaped)
+static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, char *name, bool shaped,
+                        dc_select **list)
 {
     static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "F4", "F5", "B1", "B2", "B3", "B4", "B5", NULL };
     static const char *const held[] = { "FL", "FTP", "FTZ", NULL };
@@ -492,7 +499,7 @@ static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, 
             return NULL;
         snprintf(output, sizeof output, "%s.voice", name);
     }
-    for (dc_select *s = dc->adjustments; s; s = s->next)
+    for (dc_select *s = *list; s; s = s->next)
         if (!strcmp(s->name, output))
             return NULL;
     dc_select *s = clarus_datac_alloc(dc, sizeof *s);
@@ -501,8 +508,8 @@ static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, 
     s->level = value;
     s->name = clarus_datac_strdup(dc, output);
     s->line = line;
-    s->next = dc->adjustments;
-    dc->adjustments = s;
+    s->next = *list;
+    *list = s;
     return s;
 }
 
@@ -542,11 +549,65 @@ typedef struct scope {
     bool closed;
 } scope;
 
+/* Expand a named decision at its point of use. Keep the original
+   row locations so inspection still points to the actions. */
+typedef struct pattern {
+    struct pattern *next;
+    const char *name;
+    dc_select *columns;
+    bool closed;
+} pattern;
+
+static pattern *find_pattern(pattern *p, const char *name)
+{
+    while (p && strcmp(p->name, name))
+        p = p->next;
+    return p;
+}
+
+/* Only sound predicates can move. A shifted test must still name a
+   sound in the feature window, from two back to three ahead. */
+static bool shift_sound(dc_predicate *t, int shift)
+{
+    for (int i = 0; i < 6; i++)
+        if (!strcmp(fields[i].feature, t->name) && i + shift >= 0 && i + shift < 6) {
+            t->name = fields[i + shift].feature;
+            return true;
+        }
+    return false;
+}
+
+static bool apply_pattern(const pattern *p, dc_select *dst, const dc_clause *prefix, int shift)
+{
+    const dc_select *src = p->columns;
+    while (src && strcmp(src->name, dst->name))
+        src = src->next;
+    if (!src || dst->header.rules + src->header.rules > UINT8_MAX)
+        return false;
+    for (unsigned i = 0; i < src->header.rules; i++) {
+        unsigned r = dst->header.rules++;
+        dc_clause *row = dst->rules + r;
+        if (prefix)
+            *row = *prefix;
+        for (unsigned j = 0; j < src->rules[i].n; j++) {
+            unsigned op = src->rules[i].ops[j];
+            dc_predicate t = src->tests[op & DC_TEST_ID];
+            if ((shift && !shift_sound(&t, shift)) || !add_test(dst, row, t, !(op & DC_NEGATE)))
+                return false;
+        }
+        dst->actions[r] = src->actions[i];
+        dst->lines[r] = src->lines[i];
+    }
+    return true;
+}
+
 static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
     const clarus_datac_file *f = file[0];
     group *groups = NULL;
     scope *current = NULL;
+    pattern *patterns = NULL;
+    bool defining = false;
     dc_select *tracks[3];
     int count = 0;
     if (nfile != 1 || f->kind_arg) {
@@ -566,11 +627,26 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
                 goto bad;
             continue;
         }
+        if (!count && !strcmp(w[0], "pattern")) {
+            if (n < 3 || n > 4 || find_pattern(patterns, w[1]))
+                goto bad;
+            pattern *p = clarus_datac_alloc(dc, sizeof *p);
+            p->name = w[1];
+            p->next = patterns;
+            patterns = p;
+            defining = true;
+            current = clarus_datac_alloc(dc, sizeof *current);
+            count = n - 2;
+            for (int j = 0; j < count; j++)
+                if (!(tracks[j] = begin(dc, f, line, w[j + 2], false, &p->columns)))
+                    goto bad;
+            continue;
+        }
         bool shaped = !strcmp(w[0], "hold");
         if (!count && n >= 2 && (shaped ? n <= 4 : !strcmp(w[0], "adjust") && n <= 3)) {
             count = n - 1;
             for (int j = 0; j < count; j++)
-                if (!(tracks[j] = begin(dc, f, line, w[j + 1], shaped)))
+                if (!(tracks[j] = begin(dc, f, line, w[j + 1], shaped, &dc->adjustments)))
                     goto bad;
             continue;
         }
@@ -580,11 +656,36 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         if (!strcmp(w[0], "end")) {
             if (n != 1 || !current || current->first == r)
                 goto bad;
+            if (!current->parent && defining) {
+                patterns->closed = current->closed;
+                defining = false;
+                count = 0;
+            }
             current = current->parent;
             continue;
         }
         if ((current && current->closed) || r == UINT8_MAX)
             goto bad;
+        if (!strcmp(w[0], "apply")) {
+            long long shift = 0;
+            if (n != 2 && (n != 4 || strcmp(w[2], "at") || !clarus_datac_int(w[3], -2, 3, &shift)))
+                goto bad;
+            pattern *p = find_pattern(patterns, w[1]);
+            if (!p || defining || tracks[0]->shaped)
+                goto bad;
+            for (int j = 0; j < count; j++)
+                if (!apply_pattern(p, tracks[j], current ? &current->prefix[j] : NULL, (int)shift))
+                    goto bad;
+            /* An unconditional last row ends this scope. Otherwise
+               a miss continues with the next row in the caller. */
+            if (p->closed) {
+                if (current)
+                    current->closed = true;
+                else
+                    count = 0;
+            }
+            continue;
+        }
         bool within = !strcmp(w[0], "within");
         bool last = !strcmp(w[0], "otherwise");
         int arrow = 1;

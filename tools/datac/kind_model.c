@@ -1504,12 +1504,22 @@ static uint32_t put_uleb(uint8_t *buf, uint32_t v)
     return n;
 }
 
+static clm_select stream_header(const dc_select *s)
+{
+    clm_select p = s->header;
+    if (p.total <= CLM_STREAM)
+        p.terms = p.terms == CLM_STREAM ? 0 : (uint8_t)(p.terms | CLM_STREAM);
+    return p;
+}
+
 /* Size and emit the same clause stream. The final unconditional
    synthesis clause naturally clears the prefix before diagnostics. */
 static uint32_t write_clauses(uint8_t *dst, const outdef *o)
 {
     const dc_select *s = o->select;
     const dc_clause *last = NULL;
+    clm_select header = stream_header(s);
+    bool wide = clm_wide(&header);
     uint32_t size = 0;
     unsigned rules = s->header.rules;
     for (unsigned i = 0; i < rules + (unsigned)s->nentry; i++) {
@@ -1521,11 +1531,24 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
         if (row->n - prefix > 7)
             prefix = 0;
         unsigned n = row->n - prefix;
+        unsigned signs = wide && i < rules ? (n + 7u) / 8u : 0;
         if (dst) {
             dst[size] = (uint8_t)(prefix ? CLM_STREAM | (n << 4) | prefix : n);
-            memcpy(dst + size + 1, row->ops + prefix, n);
+            uint8_t *bits = dst + size + 1;
+            memset(bits, 0, signs);
+            for (unsigned j = 0; j < n; j++) {
+                unsigned op = row->ops[prefix + j];
+                uint8_t id = (uint8_t)(op & DC_TEST_ID);
+                if (op & DC_NEGATE) {
+                    if (wide)
+                        bits[j / 8] |= (uint8_t)(1u << (j & 7));
+                    else
+                        id |= CLM_STREAM;
+                }
+                bits[signs + j] = id;
+            }
         }
-        size += 1 + n;
+        size += 1 + signs + n;
         if (i < rules) {
             uint32_t index = (uint32_t)o->pool->rec[row->result].index;
             size += dst ? put_uleb(dst + size, index) : uleb_len(index);
@@ -2025,8 +2048,7 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->b = s->words = 1u + s->header.total + (bytes + 3u) / 4u;
                 eo->c = (uint32_t)s->nentry;
                 clm_select *p = blob_add(&b, CLM_T_INT, eo->b);
-                *p = s->header;
-                p->terms |= CLM_STREAM;
+                *p = stream_header(s);
                 clm_guard *t = (clm_guard *)(void *)(p + 1);
                 write_tests(m, o, t, s->tests, p->total, set_remap);
                 write_clauses((uint8_t *)(void *)(t + p->total), o);
@@ -2754,7 +2776,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
 
         if (o->type == CLM_O_SELECT) {
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
-            printf("select %s %s tests %u rules %u entries %u\n", str + o->name, set, prog->terms & CLM_TEST_ID, prog->rules, o->c);
+            printf("select %s %s tests %u rules %u entries %u\n", str + o->name, set, clm_terms(prog), prog->rules, o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);
         } else if (o->type == CLM_O_FIXED) {

@@ -398,3 +398,601 @@ when voice!=female -> keep*2
 when sound=fixed-fifth -> keep*2
 when sound=w after!=vowels -> keep*2
 otherwise -> idle*2
+
+group stops b d g k p t
+group fricatives S Z f s v z
+group ordinary-left-of-c except e~ n o o~ p r s t u u~ v w y z M
+group left-with-nasal-e except n o o~ p r s t u u~ v w y z M
+group left-with-nasal-e-or-y except n o o~ p r s t u u~ v w z M
+group ordinary-lookahead except pause S f k p s t
+group ordinary-sound except pause S e~ f p s t
+group glides W Y w y
+group coronals d l n r s t z
+
+# Comma phrases with at least two words left and four or more
+# syllables in this word. A single decision sets both voice responses.
+pattern long-comma DI OQ
+    when after!=c two-ahead=c syllables-left=at-least-11 -> keep*2 tilt(48)*2
+    when sound=c syllables-left=under-10 -> idle*2 tilt(51)*2
+    when sound=c -> keep*2 tilt(48)*2
+    within before!=c
+        when after!=c two-ahead=c -> idle*2 tilt(51)*2
+        when two-back=nasal-context three-ahead=c -> keep*2 tilt(48)*2
+        when after!=c three-ahead=c -> idle*2 tilt(51)*2
+    end
+    when before!=c,e~ after!=c two-back!=c -> idle*2 tilt(51)*2
+    when after=c three-ahead=fricatives -> idle*2 tilt(51)*2
+    when after=c -> keep*2 tilt(48)*2
+    when before=c syllables-left=under-10 -> idle*2 tilt(51)*2
+    when before=c -> keep*2 tilt(48)*2
+    when sound=vowels two-back!=c -> keep*2 tilt(48)*2
+    when two-back!=c -> idle*2 tilt(51)*2
+    when two-ahead=vowels -> keep*2 tilt(48)*2
+    otherwise -> idle*2 tilt(51)*2
+end
+
+# With 9 to 11 words left, find the first s from two sounds
+# back through the current sound. Look one and three places
+# past that s for E and s respectively.
+pattern around-s DI OQ
+    when sound=s before=E -> keep*2 tilt(48)*2
+    when sound=s three-ahead=s -> keep*2 tilt(48)*2
+    when sound=s -> idle*2 tilt(51)*2
+end
+
+# Phrase type 1 is the comma class. Word accents -1, 0 and 1
+# correspond to weak, unaccented and minor in codes.tsv.
+# Only the regular female voice varies its irregularity here.
+adjust DI
+when voice!=regular-female -> idle*2
+within phrase-type=1
+    within word-size=under-4
+        within carry=after-one
+            when two-ahead=e~ -> keep*2
+            when three-ahead=e~,m -> keep*2
+            when word-type!=3 -> idle*2
+            otherwise -> keep*2
+        end
+        within syllables-left=at-least-12
+            when sound!=e after=b -> idle*2
+            when sound=m before!=a two-back!=b next-stress!=primary -> idle*2
+            when after=e two-back=b -> keep*2
+            when two-back=b -> idle*2
+            when words-left=at-least-9 -> idle*2
+            when sound=l next-stress=primary -> keep*2
+            when after=b -> keep*2
+            when sound=b after=a -> keep*2
+            when sound=b -> idle*2
+            when sound=m three-ahead!=b next-stress!=primary -> keep*2
+            when two-back=glides next-stress=primary -> keep*2
+            within next-stress!=primary
+                when sound=a after=m -> keep*2
+                when before!=m three-ahead!=b -> idle*2
+                when after=r three-ahead!=b -> keep*2
+                when sound!=a -> idle*2
+                when three-ahead=b -> keep*2
+                otherwise -> idle*2
+            end
+            when before=fricatives after=Z,l -> idle*2
+            when after=Z,l -> keep*2
+            when sound=d,g,k,p,t two-ahead=b -> keep*2
+            when sound=R,ly,r two-ahead!=b stress!=none -> keep*2
+            within after!=glides
+                when before!=b -> idle*2
+                when sound=nasal-context -> idle*2
+                otherwise -> keep*2
+            end
+            when sound=fricatives -> idle*2
+            otherwise -> keep*2
+        end
+        when sound=c two-back!=W,c,e word-type=1 -> idle*2
+        within word-type!=1
+            when two-back=e~ two-ahead=a -> keep*2
+            when two-back=e~ -> idle*2
+            when sound!=e~,i after!=e~ next-stress!=secondary -> idle*2
+        end
+        within word-type=1
+            when two-back=c two-ahead=pause,d -> keep*2
+            when two-back=c -> idle*2
+            when after=c three-ahead=pause,d -> keep*2
+            within three-ahead!=c
+                when sound=c -> keep*2
+                when after=c -> idle*2
+                when sound=e before=k -> keep*2
+                when before=k -> idle*2
+                when before=pause after=e~ -> keep*2
+                when after=e~ -> idle*2
+                when before!=c two-back!=S -> idle*2
+            end
+            when sound=liquids three-ahead=c -> keep*2
+            when three-ahead=c -> idle*2
+            when before=c after=W,e -> keep*2
+            when before=c -> idle*2
+            when sound=W,b,m,p,w -> keep*2
+            otherwise -> idle*2
+        end
+        when sound=e~ after=E,a,a~,c,e,i,i~,o,o~,u,u~ -> keep*2
+        when sound=e~ after!=vowels -> idle*2
+        within after!=e~ next-stress!=secondary
+            when two-back!=M -> idle*2
+            when two-ahead=p -> keep*2
+            otherwise -> idle*2
+        end
+        when before=W,b,m,p,w after!=e~ -> keep*2
+        when after!=e~ -> idle*2
+        when two-back=vowels -> keep*2
+        otherwise -> idle*2
+    end
+    within words-left=under-2
+        when syllable-size=under-3 word-accent=1 -> idle*2
+        when three-ahead=p,w word-accent=1 -> keep*2
+        when sound=i two-ahead=o -> idle*2
+        within word-accent!=1
+            when two-ahead=o -> keep*2
+            when sound=o after!=g,r -> idle*2
+            when sound=o before!=o -> keep*2
+        end
+        when two-ahead!=S,e~,m,p,r,t,w,M word-accent=1 -> idle*2
+        when word-accent=1 -> keep*2
+        when sound=g,r before=o -> keep*2
+        when before=o -> idle*2
+        when sound=n,t after=o -> keep*2
+        when after=o -> idle*2
+        within after!=n
+            when two-back=i three-ahead=e~ -> keep*2
+            within two-back!=n
+                when syllable-index=under-4 -> idle*2
+                when two-ahead!=e~ -> idle*2
+                when three-ahead!=e~ -> keep*2
+                otherwise -> idle*2
+            end
+            when sound=coronals -> keep*2
+            otherwise -> idle*2
+        end
+        when before=coronals -> keep*2
+        otherwise -> idle*2
+    end
+    apply long-comma
+end
+
+within words-left=at-least-12
+    when carry=after-one word-accent=0 -> keep*2
+    when carry=after-one -> idle*2
+    when syllables-left=at-least-25 -> idle*2
+    when syllable-from-end=under-2 word-size=under-3 -> idle*2
+    when after=a,k,o~ syllable-from-end=at-least-2 -> keep*2
+    when syllable-from-end=at-least-2 -> idle*2
+    when before=m two-ahead!=liquids -> keep*2
+    when sound=glides before=liquids -> idle*2
+    when before=liquids -> keep*2
+    when two-ahead!=liquids three-ahead=e -> keep*2
+    when two-ahead!=liquids -> idle*2
+    when sound=vowels -> idle*2
+    otherwise -> keep*2
+end
+
+within words-left=at-least-9
+    apply around-s at -2
+    apply around-s at -1
+    apply around-s
+    when sound!=u two-back!=E -> idle*2
+    when two-back!=E two-ahead=k -> keep*2
+    when sound=stops -> keep*2
+    otherwise -> idle*2
+end
+
+within word-size=at-least-5
+    when sound=c after=t two-back=vowels -> idle*2
+    when three-ahead!=b syllables-left=at-least-8 -> idle*2
+    when before!=a two-back=S,Z three-ahead!=b -> idle*2
+    when sound=a three-ahead=b -> keep*2
+    when word-type!=0 -> idle*2
+    when three-ahead=b -> idle*2
+    when before=t after=m -> keep*2
+    when after=m two-back!=S,Z -> idle*2
+    when two-back=S,Z two-ahead=ordinary-lookahead -> idle*2
+    when two-back=S,Z -> keep*2
+    when sound=nasal-context three-ahead=S -> keep*2
+    when three-ahead=S -> idle*2
+    when after=t two-back=a -> keep*2
+    when after!=S two-back!=m -> idle*2
+    when sound=t two-back=m -> keep*2
+    when two-back=m -> idle*2
+    when three-ahead=s -> keep*2
+    otherwise -> idle*2
+end
+
+when sound!=pause,e~ before!=d after!=stops two-ahead!=e~ syllable-size=at-least-4 words-left=at-least-6 -> idle*2
+when sound=l word-accent!=-1 syllables-left=under-9 words-left=under-6 -> idle*2
+when sound=pause two-back!=p,t three-ahead!=z -> idle*2
+when sound=l after!=l three-ahead!=Z word-accent!=-1 words-left=under-6 -> idle*2
+within sound=pause
+    within three-ahead=z
+        when before=coronals -> keep*2
+        when after!=nasal-context -> idle*2
+        otherwise -> keep*2
+    end
+    when two-back=p carry=on -> keep*2
+    when two-back=p -> idle*2
+    when before=e~ -> keep*2
+    otherwise -> idle*2
+end
+within words-left=under-6
+    when sound!=b,o before=b after!=b word-accent=-1 -> idle*2
+    when two-back=n two-ahead!=l word-accent!=-1 -> idle*2
+    when before=b after!=b word-accent=-1 syllables-left=at-least-3 -> idle*2
+end
+within words-left=at-least-6
+    within syllable-size=under-4
+        when two-back=e~ three-ahead=n -> keep*2
+        when two-back=e~ -> idle*2
+        when after!=g,k two-back=u three-ahead!=p -> idle*2
+        when two-back=u two-ahead=p three-ahead!=p -> keep*2
+        when before!=p three-ahead=e~ -> idle*2
+        when two-back=u three-ahead!=p -> idle*2
+        when three-ahead=e~ -> keep*2
+    end
+    when sound=fricatives two-ahead=e~ -> idle*2
+    within syllable-size=at-least-4
+        when two-ahead=e~ -> keep*2
+        within sound!=e~
+            when after=e~ -> keep*2
+            when before=e~ -> keep*2
+            otherwise -> idle*2
+        end
+    end
+    when sound=g,k two-back=u -> keep*2
+    when three-ahead!=a syllable-size=under-4 -> idle*2
+    when sound=glides before=n -> keep*2
+    when before=n syllable-size=under-4 -> idle*2
+    when sound=u before=k two-ahead!=n -> keep*2
+    within syllable-size=under-4
+        when two-ahead!=n -> idle*2
+        when after=stops -> keep*2
+        otherwise -> idle*2
+    end
+    when two-back=stops -> keep*2
+    otherwise -> idle*2
+end
+when sound=p after!=E,a,a~,c,e,e~,i,i~,l,o,o~,u,u~ word-accent!=-1 -> idle*2
+within word-accent=-1
+    when after=Z three-ahead=R,ly,r phoneme!=J syllables-left=at-least-3 -> idle*2
+    when sound=b syllables-left=under-2 -> keep*2
+    when sound=b -> idle*2
+    when before!=p three-ahead=pause -> idle*2
+    when before=b after!=b -> keep*2
+    when after!=b three-ahead=pause -> keep*2
+    when before!=nasal-context after=Z phoneme!=J -> idle*2
+    when after=a two-back=g,k two-ahead=b -> keep*2
+    when after!=b two-ahead=b -> idle*2
+    when after!=b syllables-left=under-8 -> idle*2
+    within phoneme!=J
+        when after=n three-ahead=l -> keep*2
+        when three-ahead=l -> idle*2
+        when after=Z -> keep*2
+        when sound!=n three-ahead!=vowels -> idle*2
+        when after!=b three-ahead=w -> keep*2
+        when after!=b -> idle*2
+    end
+    within after!=b two-back!=liquids
+        when syllables-left=at-least-9 -> idle*2
+        when two-ahead=nasal-context -> keep*2
+        otherwise -> idle*2
+    end
+    when after!=b three-ahead=nasal-context -> keep*2
+    when after!=b -> idle*2
+    when three-ahead=i -> keep*2
+    otherwise -> idle*2
+end
+when sound=l before!=l after!=l two-back!=n -> keep*2
+when sound=w before=l two-back=a -> keep*2
+when before=l two-back!=n -> idle*2
+when after=l two-ahead=Z syllables-left=under-9 -> idle*2
+when after=l two-ahead=Z -> keep*2
+when after=l two-back!=n -> idle*2
+when two-back!=n three-ahead!=edge -> idle*2
+when after=p two-back=i -> keep*2
+when sound=p two-back!=n -> keep*2
+when two-back!=n -> idle*2
+when sound=vowels -> keep*2
+otherwise -> idle*2
+
+# Only the male voice chooses between tilt coefficients 48 and 51.
+adjust OQ
+when voice=female -> idle*2
+within phrase-type=1
+    within word-size=under-4
+        when sound=ordinary-sound before!=i after!=left-with-nasal-e two-back=e~ two-ahead!=c three-ahead!=c -> tilt(51)*2
+        when sound=a before=r after=l,ly two-back!=k -> tilt(51)*2
+        within sound=e~
+            when after=pause three-ahead=a~ -> tilt(48)*2
+            when after!=vowels three-ahead!=nasal-context -> tilt(51)*2
+            when after!=e~ -> tilt(48)*2
+        end
+        within three-ahead=c
+            when sound!=R,a~,l,ly,r two-ahead!=c -> tilt(51)*2
+            when after=t two-ahead!=c -> tilt(48)*2
+            when sound=a~ -> tilt(51)*2
+        end
+        when before!=S,Z after!=R,e~,l,ly,r two-ahead=c -> tilt(51)*2
+        when sound=c before=s after=pause,S,f,k -> tilt(48)*2
+        when sound=c before!=c,f,v after=ordinary-left-of-c -> tilt(51)*2
+        when after=b,d,g,k,p two-ahead!=c three-ahead=c -> tilt(48)*2
+        when two-ahead!=c three-ahead=c -> tilt(51)*2
+        when sound=l before=e after!=e~,y two-back=Z join=none -> tilt(51)*2
+        when sound=glides after!=R,e~,l,ly,r two-ahead=c -> tilt(48)*2
+        when after!=R,e~,l,ly,r two-ahead=c -> tilt(51)*2
+        when after=y two-back!=e~ three-ahead!=b phoneme=J -> tilt(48)*2
+        when sound=e after!=vowels two-ahead=c -> tilt(48)*2
+        when after!=vowels two-ahead=c -> tilt(51)*2
+        when sound=c after=ordinary-left-of-c -> tilt(48)*2
+        when before=a~ after!=left-with-nasal-e two-back=e~ -> tilt(48)*2
+        when before=p after=ordinary-left-of-c two-back=k -> tilt(48)*2
+        when sound=g,k after!=left-with-nasal-e two-back=e~ -> tilt(48)*2
+        when after!=left-with-nasal-e two-back=e~ -> tilt(51)*2
+        when after!=left-with-nasal-e-or-y three-ahead!=b phoneme=J -> tilt(51)*2
+        when after!=left-with-nasal-e two-back=r three-ahead=s -> tilt(48)*2
+        when sound=a before=m after!=e~,m three-ahead!=b,d -> tilt(51)*2
+        when sound=R,f,g,l,ly,m,p,r,s before=c after!=e~ -> tilt(51)*2
+        when before=c after=ordinary-left-of-c -> tilt(48)*2
+        when sound=f,v after=c two-back=Z two-ahead!=e -> tilt(48)*2
+        when sound!=l after=ordinary-left-of-c two-back=Z two-ahead!=e -> tilt(51)*2
+        when after!=left-with-nasal-e two-back=r three-ahead!=b -> tilt(51)*2
+        when after=ordinary-left-of-c two-back=k three-ahead=d -> tilt(48)*2
+        when after=ordinary-left-of-c two-back=k -> tilt(51)*2
+        when sound=z before!=W,b,m,p,w after!=e~ two-ahead!=e -> tilt(51)*2
+        within after=ordinary-left-of-c
+            when sound=S,Z two-back=y -> tilt(48)*2
+            when two-back=y -> tilt(51)*2
+            within two-back=M
+                when sound=nasal-context -> tilt(48)*2
+                when sound!=i -> tilt(51)*2
+                when before=a -> tilt(48)*2
+                otherwise -> tilt(51)*2
+            end
+            when sound=p two-ahead=e -> tilt(48)*2
+            when sound=g,k two-ahead=b -> tilt(48)*2
+            when two-back!=Z two-ahead=b -> tilt(51)*2
+            when before!=b,l two-ahead=e -> tilt(51)*2
+            when before=e two-back=Z -> tilt(48)*2
+            when two-back=Z two-ahead!=e -> tilt(51)*2
+        end
+        within after!=left-with-nasal-e
+            when sound=i before!=pause two-back=c -> tilt(51)*2
+            when sound=i two-back=c three-ahead!=b -> tilt(48)*2
+            when before!=m three-ahead!=b -> tilt(51)*2
+        end
+        when sound!=e after!=e~ two-ahead!=e three-ahead=Z -> tilt(51)*2
+        within two-back!=b
+            within two-ahead=m
+                when sound=r after=e -> tilt(48)*2
+                when sound=a after=m -> tilt(48)*2
+                when after=ordinary-left-of-c three-ahead!=Z -> tilt(51)*2
+            end
+            when before=r after=l,ly -> tilt(48)*2
+            when sound=z after=a two-ahead!=e -> tilt(48)*2
+            when sound=a before=i after=l,ly,m -> tilt(48)*2
+            when after=ordinary-left-of-c two-ahead!=e three-ahead!=Z -> tilt(51)*2
+        end
+        when after!=left-with-nasal-e three-ahead!=E,a,a~,b,e,e~,i,i~,o,o~,u,u~ -> tilt(51)*2
+        when after!=left-with-nasal-e two-back!=c three-ahead=vowels -> tilt(48)*2
+        when two-ahead!=e three-ahead=Z -> tilt(48)*2
+        when sound=a after!=left-with-nasal-e -> tilt(48)*2
+        when after!=left-with-nasal-e -> tilt(51)*2
+        within after!=e~
+            when before=b two-back=a -> tilt(48)*2
+            when two-ahead=e stress!=none -> tilt(51)*2
+            when before=l two-ahead=e -> tilt(48)*2
+            when sound!=y -> tilt(51)*2
+            when two-ahead=e -> tilt(51)*2
+            otherwise -> tilt(48)*2
+        end
+        when three-ahead=pause,E,Y,c,d,e,i,l,n,o,r,s,u,u~,w,z,M -> tilt(51)*2
+        otherwise -> tilt(48)*2
+    end
+    within words-left=under-2
+        when sound=o after!=n,s,u word-accent!=1 -> tilt(48)*2
+        when before!=fricatives after=S word-accent=1 -> tilt(48)*2
+        when sound!=glides after=S word-accent=1 -> tilt(51)*2
+        within word-accent!=1
+            when sound=o before!=o two-ahead!=o -> tilt(51)*2
+            when sound=i two-ahead=o -> tilt(51)*2
+            when two-ahead=o -> tilt(48)*2
+            when sound=n,s before=o -> tilt(51)*2
+            when before=o -> tilt(48)*2
+            when sound=k,v,z after=o -> tilt(51)*2
+            when after=o -> tilt(48)*2
+            when after!=n two-back=i three-ahead=e~ -> tilt(48)*2
+            within two-back!=n
+                when after!=n,t -> tilt(51)*2
+                when after=t sound=a before=pause three-ahead!=e~ -> tilt(48)*2
+                when after=t -> tilt(51)*2
+            end
+            when sound=coronals after!=n -> tilt(48)*2
+            when after!=n -> tilt(51)*2
+            when before=coronals -> tilt(48)*2
+            otherwise -> tilt(51)*2
+        end
+        when after!=R,a,b,d,e,i,ly,p,r,s three-ahead!=ordinary-lookahead -> tilt(48)*2
+        when after!=R,a,b,d,e,i,ly,p,r,s two-back=W,b,m,p,w -> tilt(48)*2
+        when after!=R,S,a,b,d,e,i,ly,p,r,s two-ahead=S,b,i,z -> tilt(51)*2
+        when sound=glides -> tilt(48)*2
+        when after=R,a,b,d,e,i,ly,p,r,s -> tilt(51)*2
+        otherwise -> tilt(48)*2
+    end
+    apply long-comma
+end
+
+within words-left=at-least-12
+    when sound=i after=f -> tilt(48)*2
+    when after=f two-back!=pause,E -> tilt(51)*2
+    when sound=liquids two-back=f -> tilt(48)*2
+    when sound=z before=E two-back!=pause,E join=none -> tilt(51)*2
+    when sound=E before!=f after!=pause,E,z two-back!=pause,E -> tilt(51)*2
+    when sound!=f after!=pause,E two-back=f -> tilt(51)*2
+    when sound!=f before=f after=o~ -> tilt(48)*2
+    when sound=m after!=pause,E,R,l,ly,r two-back!=pause,E -> tilt(51)*2
+    when before=r after=m two-ahead!=f three-ahead!=f stress!=none -> tilt(48)*2
+    within two-back!=pause,E
+        when sound!=f before!=E after=m two-ahead!=f three-ahead!=f -> tilt(51)*2
+        when sound=o~ before!=f two-ahead=f -> tilt(48)*2
+        when sound!=f,g,k after!=pause,E three-ahead=f -> tilt(51)*2
+        within two-ahead!=f
+            when sound=E before!=f -> tilt(48)*2
+            when sound=m before!=E,f -> tilt(48)*2
+            when sound=liquids before=s -> tilt(48)*2
+        end
+        within after!=pause,E
+            when sound!=f before!=E three-ahead!=f -> tilt(51)*2
+            when sound!=f,z three-ahead!=f -> tilt(51)*2
+            when sound!=f before!=f two-ahead!=f -> tilt(48)*2
+            when sound!=f -> tilt(51)*2
+        end
+        when after=nasal-context -> tilt(48)*2
+    end
+    when after=a,k,n,s,t,u,w,z -> tilt(51)*2
+    when after!=pause,E two-back!=pause,E -> tilt(51)*2
+    when after!=pause,E -> tilt(48)*2
+    when sound=a,k,n,s,t,u,w,z -> tilt(51)*2
+    otherwise -> tilt(48)*2
+end
+
+within words-left=at-least-9
+    apply around-s at -2
+    apply around-s at -1
+    apply around-s
+    when before=u after=t -> tilt(48)*2
+    when before=u after=liquids sound=stops -> tilt(48)*2
+    otherwise -> tilt(51)*2
+end
+
+within word-size=at-least-5
+    within sound=m
+        when after!=e join=syllable -> tilt(51)*2
+        when before!=a -> tilt(51)*2
+        when after=e stress=none -> tilt(51)*2
+        when three-ahead!=b stress=none -> tilt(48)*2
+        when after!=e -> tilt(51)*2
+        when three-ahead!=b -> tilt(48)*2
+    end
+    when sound!=a after=m -> tilt(51)*2
+    when after=t two-back=vowels three-ahead!=a,b,t -> tilt(51)*2
+    when sound=a three-ahead=b -> tilt(48)*2
+    when three-ahead=b -> tilt(51)*2
+    when before=t after=m -> tilt(48)*2
+    when after=m -> tilt(51)*2
+    when two-back=S three-ahead=o -> tilt(48)*2
+    when two-back=S -> tilt(51)*2
+    when after!=S,t two-back!=m -> tilt(51)*2
+    when after=t two-back=a two-ahead=k -> tilt(48)*2
+    within two-back!=m
+        when after=t three-ahead!=t -> tilt(51)*2
+        when after=t -> tilt(48)*2
+        when three-ahead!=s -> tilt(51)*2
+        when before=stops -> tilt(48)*2
+        otherwise -> tilt(51)*2
+    end
+    when before=pause,Z,a,a~,d,g,i,k,p,r,s,t,u,v,M -> tilt(51)*2
+    otherwise -> tilt(48)*2
+end
+
+when sound=pause two-back!=p,t three-ahead!=z -> tilt(51)*2
+when sound=i after=p stress=none word-accent!=-1 words-left=under-6 -> tilt(51)*2
+within sound=pause
+    within three-ahead=z
+        when before=coronals -> tilt(48)*2
+        when after!=nasal-context -> tilt(51)*2
+        otherwise -> tilt(48)*2
+    end
+    when two-back=p carry=on -> tilt(48)*2
+    when two-back=p -> tilt(51)*2
+    when before=e~ -> tilt(48)*2
+    otherwise -> tilt(51)*2
+end
+within word-accent!=-1 words-left=under-6
+    within two-back=n
+        when after!=a -> tilt(51)*2
+        when before=w -> tilt(48)*2
+        otherwise -> tilt(51)*2
+    end
+    when sound=l after!=W,Y,l,w,y -> tilt(51)*2
+    when before=fricatives after=l -> tilt(51)*2
+end
+when stress!=none syllable-size=at-least-4 words-left=at-least-6 -> tilt(51)*2
+when before!=p three-ahead=pause word-accent=-1 words-left=under-6 -> tilt(51)*2
+when before=p two-back!=u next-join!=syllable syllable-size=under-4 words-left=at-least-6 -> tilt(51)*2
+within words-left=under-6
+    within word-accent!=-1
+        when sound=l after!=l two-ahead=fricatives -> tilt(51)*2
+        when sound!=w before=l -> tilt(51)*2
+        when sound=l after!=l three-ahead=Z -> tilt(48)*2
+    end
+    when sound!=N,b,m,n,M before=a after=w phoneme!=J -> tilt(51)*2
+    within word-accent!=-1
+        when sound=i after=p three-ahead=edge -> tilt(48)*2
+        when sound!=p before!=l after!=l -> tilt(51)*2
+        when before!=l after=l two-ahead!=Z -> tilt(51)*2
+        when before=l two-back=a -> tilt(48)*2
+        when before=l -> tilt(51)*2
+        when after!=l three-ahead!=edge -> tilt(51)*2
+        when after=vowels -> tilt(48)*2
+        when after!=l -> tilt(51)*2
+        when two-back=glides -> tilt(48)*2
+        otherwise -> tilt(51)*2
+    end
+    when sound=b next-stress=none -> tilt(51)*2
+    when sound!=b,o before=b after!=b -> tilt(51)*2
+    when sound=b three-ahead=W,b,m,p,w -> tilt(48)*2
+    when sound=b -> tilt(51)*2
+    when after!=b three-ahead=pause -> tilt(48)*2
+    when before!=a,b after=w phoneme!=J -> tilt(51)*2
+    when before!=b after!=a,b two-ahead=b -> tilt(51)*2
+    when after=b three-ahead=i -> tilt(48)*2
+    when after=b -> tilt(51)*2
+    when before=b syllables-left=under-3 -> tilt(48)*2
+    when before=b -> tilt(51)*2
+    when two-back=g,k two-ahead=b -> tilt(48)*2
+    when two-ahead=b -> tilt(51)*2
+    when syllables-left=under-8 -> tilt(51)*2
+    within phoneme!=J
+        when after=n three-ahead=l -> tilt(48)*2
+        when three-ahead=l -> tilt(51)*2
+        when after=w -> tilt(48)*2
+        when after!=Z -> tilt(51)*2
+        when three-ahead=R,ly,r -> tilt(51)*2
+        when before=nasal-context -> tilt(48)*2
+        otherwise -> tilt(51)*2
+    end
+    when two-back!=liquids syllables-left=under-9 two-ahead=nasal-context -> tilt(48)*2
+    when two-back!=liquids -> tilt(51)*2
+    when three-ahead=nasal-context -> tilt(48)*2
+    otherwise -> tilt(51)*2
+end
+when before!=e two-back=e~ syllable-size=under-4 -> tilt(51)*2
+when sound=d two-back=e~ syllable-size=under-4 -> tilt(48)*2
+when sound!=p,r before=fricatives after=e~ -> tilt(51)*2
+when sound!=e~ after=e~ syllable-size=at-least-4 -> tilt(48)*2
+when sound!=e~,p,r syllable-size=at-least-4 -> tilt(51)*2
+within two-back!=u syllable-size=under-4
+    when before=w after!=d -> tilt(51)*2
+    when before=p join!=word -> tilt(51)*2
+    when before=p three-ahead!=a -> tilt(48)*2
+end
+when sound=p after=nasal-context -> tilt(51)*2
+when sound=p syllable-size=at-least-4 -> tilt(48)*2
+when two-back!=u three-ahead!=a syllable-size=under-4 -> tilt(51)*2
+when before=w two-back!=u syllable-size=under-4 -> tilt(48)*2
+when sound=r after=coronals -> tilt(51)*2
+within syllable-size=at-least-4
+    when sound=r -> tilt(48)*2
+    when after=liquids -> tilt(48)*2
+    otherwise -> tilt(51)*2
+end
+when before!=k,n two-back!=u -> tilt(51)*2
+when before=a after=g,k -> tilt(48)*2
+when two-back=u after=u sound=stops -> tilt(48)*2
+when two-back=u -> tilt(51)*2
+when sound=u before=k -> tilt(48)*2
+when before=k -> tilt(51)*2
+when sound=glides -> tilt(48)*2
+otherwise -> tilt(51)*2

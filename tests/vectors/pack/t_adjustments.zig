@@ -164,7 +164,53 @@ pub fn main(init: std.process.Init) !void {
         "= 0 0 0 0 0 0 @7\n= 0 0 0 18 0 0 18 0 0 @64\n";
     if (finnish.status != 0 or !std.mem.eql(u8, finnish.stdout, distribution))
         t.report("Finnish threshold cases {s} {s}", .{ finnish.stdout, finnish.stderr });
+    const fi_glottal = "OQ.voice snd=a snd_prev=e snd_prev2=s snd_next3=t onset=2 syl_to_end=3 v_nf=4 v_rate8k=1 ";
+    const fi_onset = try t.run(&.{ datac, "--eval", "targets", fi ++ "phones.tsv", fi ++ "mouth.tsv", fi ++ "targets.clm", fi ++ "targets.rules" }, .{
+        .stdin = fi_glottal ++ "lead=49\n" ++ fi_glottal ++ "lead=50\n" ++
+            "OQ.voice snd=a snd_prev=pause snd_next=e snd_next3=l\nOQ.voice snd=e snd_prev2=pause snd_prev=k snd_next2=l\n",
+    });
+    const onset_points = "= 2 0 18 2 0 18 2 0 48 2 0 48 @551\n= 2 0 19 2 0 19 2 0 51 2 0 51 @730\n" ++
+        "= 2 0 48 2 0 48 @2353\n= 2 0 48 2 0 48 @2356\n";
+    if (fi_onset.status != 0 or !std.mem.eql(u8, fi_onset.stdout, onset_points))
+        t.report("Finnish tilt and shifted pause {s} {s}", .{ fi_onset.stdout, fi_onset.stderr });
+
+    // One edit affects two columns with different voice gates. Also
+    // exercise all three offsets, first-match priority and fallthrough.
+    const pt = "lang/ptbr/data/";
+    const portuguese = try t.read(pt ++ "targets.rules");
+    const edited = try std.mem.replaceOwned(u8, t.arena, portuguese, "when sound=c syllables-left=under-10", "when sound=c syllables-left=under-9");
+    try t.write(file, edited);
+    const pair = try t.run(&.{ datac, "-o", pack, pt ++ "phones.tsv", pt ++ "mouth.tsv", pt ++ "targets.clm", file }, .{});
+    if (pair.status != 0) t.report("editing shared pattern {s}", .{pair.stderr});
+    const comma = " snd=c syl_to_end=9 p_type=1 w_nsyl=4 w_to_end=2 ";
+    const scan = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = "DI.voice" ++ comma ++ "v_class=1\nOQ.voice" ++ comma ++ "v_class=0\n" ++
+            "OQ.voice snd_prev2=s snd_prev=E w_to_end=9\nOQ.voice snd_prev=s snd_next2=s w_to_end=10\n" ++
+            "OQ.voice snd_prev2=s snd=s snd_next=E w_to_end=11\nOQ.voice snd=s snd_next3=s w_to_end=11\n" ++
+            "OQ.voice snd_prev=t snd_next=u w_to_end=9\nDI.voice snd_prev=t snd_next=u w_to_end=9 v_class=1\n",
+    });
+    const expected = "= 0 0 0 0 0 0 @127\n= 2 0 48 2 0 48 @109\n" ++
+        "= 2 0 48 2 0 48 @235\n= 2 0 48 2 0 48 @237\n= 2 0 51 2 0 51 @236\n" ++
+        "= 2 0 48 2 0 48 @240\n= 2 0 48 2 0 48 @243\n= 18 0 0 18 0 0 @351\n";
+    if (scan.status != 0 or !std.mem.eql(u8, scan.stdout, expected))
+        t.report("Portuguese patterns {s} {s}", .{ scan.stdout, scan.stderr });
+    const explain = try t.run(&.{ datac, "--explain", "targets/OQ.voice", pt ++ "phones.tsv", pt ++ "mouth.tsv", pt ++ "targets.clm", file, "snd_prev=s", "snd_next2=s", "w_to_end=10" }, .{});
+    const pos = std.mem.find(u8, edited, "when sound=s three-ahead=s -> keep*2 tilt(48)*2") orelse return error.MissingPattern;
+    const location = t.fmt("{s}:{d})", .{ file, 1 + std.mem.countScalar(u8, edited[0..pos], '\n') });
+    if (explain.status != 0 or std.mem.find(u8, explain.stdout, location) == null or std.mem.find(u8, explain.stdout, "snd_next2 =") == null)
+        t.report("shifted pattern location {s} {s}", .{ explain.stdout, explain.stderr });
+
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "adjust F4 F5", .to = "adjust F4 F5\napply missing" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4\nend\nadjust F4 F5" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4\napply a\nend\nadjust F4 F5" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4 F4\notherwise -> keep keep\nend\nadjust F4 F5" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4\notherwise -> keep\nend\npattern a F5\notherwise -> keep\nend\nadjust F4 F5" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4\notherwise -> keep\nend\nadjust F4 F5\napply a" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4 F5\nwhen after=s -> keep keep\nend\nadjust F4 F5\napply a at -2" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4 F5\nwhen voice=female -> keep keep\nend\nadjust F4 F5\napply a at 1" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4 F5\nwhen sound=s -> keep keep\nend\nadjust F4 F5\napply a at 4" },
+        .{ .from = "adjust F4 F5", .to = "pattern a F4 F5\notherwise -> keep keep\nend\nadjust F4 F5\nwithin sound=s\napply a\nwhen after=b -> keep keep\nend" },
         .{ .from = "third(85)", .to = "idle+101" },
         .{ .from = "third(85)", .to = "idle-0" },
         .{ .from = "third(85)", .to = "idle-+3" },

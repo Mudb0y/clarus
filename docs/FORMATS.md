@@ -667,9 +667,21 @@ diagnostic entries. Four header bytes give the synthesis test count,
 total test count, rule count and diagnostic clause count. Test words
 use the layout of type 6.
 
-The current writer sets the high bit of the first byte. Its low seven
-bits count the synthesis tests. Up to 128 tests can appear in all,
-with diagnostic-only tests last. Two lists of clauses follow.
+The writer puts the synthesis tests first, then any additional tests
+needed for diagnostics. Two lists of clauses follow the test words.
+The first two header bytes select the operand layout.
+
+| First byte | Total tests | Synthesis tests | Layout |
+|---|---|---|---|
+| 128–255 | 0–128 | Low seven bits | Narrow |
+| 0 | 128 | 128 | Wide |
+| 0–255 | 129–255 | First byte | Wide |
+| 0–16 | 0–16 | First byte | Legacy mask |
+
+The synthesis count cannot exceed the total. The special pair
+`(0,128)` leaves the earlier encoding `(128,128)` available for
+zero synthesis tests and 128 diagnostic tests. Earlier readers reject
+wide programs.
 
 For 1 through 255 diagnostic entries, the header count must equal
 `c`. For 256 through 65535 entries, the header count must be zero
@@ -677,19 +689,27 @@ and `c` supplies the count. The loader checks that exactly this many
 clauses fit and that the last is unconditional. Earlier readers reject
 the zero count. The maximum number of synthesis clauses remains 255.
 
-1. A synthesis clause has a length byte, a sequence of test bytes and
-   an unsigned LEB128 record number. Each test byte names a zero-based
-   test in its low seven bits. The high bit negates it.
-2. A diagnostic clause uses the same condition encoding and omits the record number.
-   Its zero-based position in this list is the entry number. The list
-   contains exactly `c` clauses.
+1. A synthesis clause has a length byte, its test operands and an
+   unsigned LEB128 record number.
+2. A diagnostic clause omits the record number. Its zero-based position
+   in this list is the entry number. The list contains exactly `c` clauses.
+
+Narrow operands use one byte per new test. The low seven bits give
+the zero-based test index and the high bit negates it. Wide operands
+use a full byte for each index. In a wide synthesis clause with `n`
+new tests, `ceil(n / 8)` bytes immediately before the indices give
+their negation bits, least significant bit first. Unused high bits
+must be zero. Wide diagnostic clauses use only positive predicates
+and omit these bytes.
 
 Length bytes 0 through 128 give the literal number of tests. For
 larger bytes the low four bits give the number of initial tests reused
 from the previous clause (1 through 15). Bits 4 through 6 count the
 new tests that follow (0 through 7). For example, after a clause
-testing A, B and C, the bytes `92 05` in hexadecimal test A, B and
-predicate 5. Reuse includes each test's polarity. The prefix must fit
+testing A, B and C, the narrow bytes `92 05` in hexadecimal test A, B
+and predicate 5. A wide synthesis clause uses `92 00 05` for the
+same conditions or `92 01 05` to negate the last one. Reuse includes
+each test's polarity. The prefix must fit
 the preceding decoded clause and cannot cross a list boundary. The
 decoded length must fit the applicable test count. A length byte
 above 128 with a zero low nibble is invalid.
@@ -706,8 +726,7 @@ The last clause must be the only unconditional one. Zero bytes pad
 the complete program to a word boundary. The loader verifies all spans,
 features, operands, records, counts, final clauses and padding.
 
-When the high bit of the first byte is clear, the reader accepts the
-earlier layout with up to 16 tests. Test zero sets bit zero. Each row
+In the earlier mask layout, test zero sets bit zero. Each row
 contains a 16-bit mask, 16-bit required bits and a 32-bit record number.
 The first row with `(key & mask) == bits` wins. Diagnostic rows follow
 with the same layout and return explicit entry numbers. Each list must

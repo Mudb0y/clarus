@@ -285,12 +285,20 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
     uint32_t at = 0, size = (o->b - 1u - p->total) * 4u;
     /* Rebuild the complete condition list to show the author every
        predicate, even if the VM reused its earlier result. */
-    uint8_t ops[CLM_STREAM];
-    bool chosen = false;
+    uint16_t ops[CLM_STREAM];
+    bool chosen = false, wide = clm_wide(p);
     for (unsigned j = 0; j < p->rules + o->c; j++) {
         unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
         unsigned suffix = clm_clause_suffix(tag), n = prefix + suffix;
-        memcpy(ops + prefix, code + at, suffix);
+        const uint8_t *signs = code + at;
+        if (wide && j < p->rules)
+            at += (suffix + 7u) / 8u;
+        for (unsigned k = 0; k < suffix; k++) {
+            unsigned op = code[at + k];
+            bool neg = wide ? j < p->rules && (signs[k / 8] & (1u << (k & 7))) :
+                              (op & CLM_STREAM) != 0;
+            ops[prefix + k] = (uint16_t)((wide ? op : op & CLM_TEST_ID) | (neg ? DC_NEGATE : 0));
+        }
         at += suffix;
         uint32_t id = 0;
         if (j < p->rules && !clm_read_uleb(code, size, &at, &id))
@@ -299,11 +307,11 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
             continue;
         unsigned k;
         for (k = 0; k < n; k++) {
-            const clm_guard *t = clm_select_tests(p) + (ops[k] & CLM_TEST_ID);
+            const clm_guard *t = clm_select_tests(p) + (ops[k] & DC_TEST_ID);
             int32_t v = feat[t->feat], arg = (int16_t)t->arg;
             bool hit = t->op == CLM_N_IN ? set_test(a->h, t->arg, v) :
                        t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
-            if (hit == ((ops[k] & CLM_STREAM) != 0))
+            if (hit == ((ops[k] & DC_NEGATE) != 0))
                 break;
         }
         if (k != n)
@@ -316,8 +324,8 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
         *row = j;
         chosen = true;
         for (k = 0; k < n; k++)
-            show_test(a, o, feat, clm_select_tests(p) + (ops[k] & CLM_TEST_ID),
-                      false, (ops[k] & CLM_STREAM) != 0);
+            show_test(a, o, feat, clm_select_tests(p) + (ops[k] & DC_TEST_ID),
+                      false, (ops[k] & DC_NEGATE) != 0);
     }
     return false;
 }
@@ -328,7 +336,7 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     char at[1024];
     unsigned row = 0, trace = 0;
     uint32_t result = 0;
-    if (p->terms & CLM_STREAM) {
+    if (clm_streamed(p)) {
         if (!explain_clauses(a, p, feat, o, &row, &trace, &result))
             return -1;
     } else {

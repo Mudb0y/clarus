@@ -140,9 +140,31 @@ static inline const clm_guard *clm_select_tests(const clm_select *p)
     return (const clm_guard *)(const void *)(p + 1);
 }
 
-/* When terms has its high bit set, the tests are followed by two
-   lists of clauses. Each lists just the tests it needs. A test byte
-   names a predicate in bits 0..6 and negates it in bit 7. The record
+/* The old mask layout has at most 16 tests. Narrow clause streams
+   use bit 7 of terms as a marker. Wide streams store both counts
+   verbatim above 128 total tests. At exactly 128 synthesis and total
+   tests use (0,128), since (128,128) already means 0 synthesis tests. */
+static inline bool clm_wide(const clm_select *p)
+{
+    return p->total > CLM_STREAM || (p->total == CLM_STREAM && !p->terms);
+}
+
+static inline bool clm_streamed(const clm_select *p)
+{
+    return (p->terms & CLM_STREAM) || clm_wide(p);
+}
+
+static inline unsigned clm_terms(const clm_select *p)
+{
+    if (clm_wide(p))
+        return p->total == CLM_STREAM ? CLM_STREAM : p->terms;
+    return p->terms & CLM_TEST_ID;
+}
+
+/* Each clause lists just the tests it needs. Narrow streams give
+   each predicate seven bits and negate it in bit 7. Wide synthesis
+   clauses precede their byte IDs with one negation bit per new test.
+   Wide diagnostic clauses use only positive predicates. The record
    number follows each synthesis clause. The second list is in entry
    order, so its first matching clause supplies the diagnostic ID.
    The output's c field counts these clauses. The redundant traces

@@ -372,3 +372,169 @@ when after=o word-size=at-least-3 word-size=under-4 -> keep*2
 when before!=k two-back!=l three-ahead!=k -> idle*2
 when word-size=at-least-3 word-size=under-4 -> keep*2
 otherwise -> idle*2
+
+group stops b d g k p t
+group liquids R l r
+
+# After a pause, look for e and l at alternate sounds.
+# Apply first at the current sound, then one place earlier.
+pattern after-pause OQ
+    when after=pause before=e three-ahead=l -> tilt(48)*2
+    when after=pause -> tilt(51)*2
+end
+
+# Female voices give the onset two points inside the phrase.
+# At the first sound, distinguish short and long interiors.
+adjust OQ
+within voice=female
+    when onset!=glottal -> idle*2
+    when phrase!=first -> third*2,idle*2
+    when interior=at-least-51ms -> third,idle*2
+    when sound!=i before!=m,r -> third,idle
+    when interior=under-25ms -> idle*2
+    within voice=small-or-whisper
+        when sound!=i interior=at-least-36ms -> third,idle
+        when sound!=i before=r -> idle*2
+        within before!=m
+            when formants=under-5 -> third,idle
+            when three-ahead=stops -> third(100),idle
+            otherwise -> third,idle
+        end
+        when interior=under-27ms -> idle*2
+        otherwise -> third,idle
+    end
+    when before=stops formants=under-5 -> third(85),idle
+    when before=stops -> third(100),idle
+    within before=m
+        when interior=under-27ms -> idle*2
+        when sound=e -> third,idle
+        when formants=under-5 -> third(85),idle
+        otherwise -> third(100),idle
+    end
+    within sound!=i
+        when interior=under-36ms -> idle*2
+        when word-type!=4 -> third,idle
+        when formants=under-5 -> third(85),idle
+        otherwise -> third(100),idle
+    end
+    when three-ahead!=stops -> third,idle
+    when formants=under-5 -> third(85),idle
+    otherwise -> third(100),idle
+end
+
+# The male voice follows tilt or uses its own onset offsets.
+within onset=glottal
+    # The lower pair occurs after s e with a following t three
+    # sounds ahead. Long transitions restore the usual pair at
+    # five formants, or four at 8 kHz.
+    within phrase!=first
+        within after=e two-back=s three-ahead=t syllables-left=at-least-3 sound!=e
+            when transition=at-least-50ms formants=at-least-5 -> tilt(19)*2,tilt(51)*2
+            when transition=at-least-50ms formants=at-least-4 rate=8k -> tilt(19)*2,tilt(51)*2
+            otherwise -> tilt(18)*2,tilt(48)*2
+        end
+        otherwise -> tilt(19)*2,tilt(51)*2
+    end
+    within interior=at-least-51ms
+        when formants=at-least-5 -> tilt(19),tilt(51)*2
+        when formants=at-least-4 rate=8k -> tilt(19),tilt(51)*2
+        when before=f,v three-ahead=fricatives -> idle-35,idle+8*2
+        otherwise -> tilt(19),tilt(51)*2
+    end
+    within next-transition=at-least-20ms
+        when formants=under-5 -> tilt(19),tilt(51)
+        when interior=under-12ms -> idle+12,tilt(51)
+        when next-onset=none -> tilt(19),tilt(51)
+        otherwise -> idle-34,idle+12
+    end
+    when sound=a before=nasals word-type!=4 -> idle+12*2
+    when before=I two-ahead=stops three-ahead=o -> idle+12,tilt(51)
+    when sound!=y before=I,l,r,v three-ahead=o word-type!=4 -> idle+12*2
+    when before!=I,l,r,v three-ahead=O,d,k -> idle+12*2
+    when sound=a before=nasals -> idle+12,tilt(51)
+    when sound!=a before=k -> idle-34,idle+12
+    when before=nasals two-ahead=fricatives previous-stress!=primary -> idle+12,tilt(51)
+    within before!=I,l,r,v
+        when sound=a after=pause -> idle+12*2
+        when sound=a -> idle+12,tilt(51)
+        when two-ahead!=i,s previous-stress!=primary -> idle+12,tilt(51)
+    end
+    when before=I,l,r,v three-ahead=o word-type!=4 -> idle+12,tilt(51)
+    within before!=I,l,r,v
+        within two-ahead=i
+            when three-ahead=n,t -> idle+12*2
+            when sound=o -> idle+12,tilt(51)
+            otherwise -> idle-34,idle+12
+        end
+        when two-back=nasals previous-stress=primary -> idle+12,tilt(51)
+        when previous-stress=primary -> idle+12*2
+        when sound=e -> idle+12*2
+        otherwise -> idle+12,tilt(51)
+    end
+    when three-ahead!=A,G,O,U,k,l,m,n,o,p,r,s,t,u,v,y next-join=none -> idle+12,tilt(51)
+    when before=v word-type!=4 -> idle+12*2
+    when sound!=a,e word-type!=4 -> idle+12*2
+    when before=l word-type=4 -> idle+12*2
+    when three-ahead!=A,G,O,U,k,l,m,n,o,p,r,s,t,u,v,y -> idle+12*2
+    when word-type=4 -> idle+12,tilt(51)
+    when sound=a -> idle-34,idle+12
+    when before=l -> idle+12,tilt(51)
+    otherwise -> idle+12*2
+end
+when sound=o after=nasals -> tilt(51)*2
+when before!=fricatives word-type!=3 phrase-tone!=0 -> tilt(51)*2
+when after!=nasals word-type!=3 phrase-tone!=0 -> tilt(51)*2
+when sound=n before!=liquids after=A two-ahead=fricatives -> tilt(51)*2
+when sound!=pause word-type!=3 phrase-tone!=0 -> tilt(51)*2
+when two-back!=j three-ahead=o word-type!=3 phrase-tone!=0 -> tilt(48)*2
+within phrase-tone=0
+    apply after-pause
+    apply after-pause at -1
+    when syllables-left=at-least-3 -> tilt(51)*2
+    when before!=j,y three-ahead!=j,y -> tilt(51)*2
+    when sound!=i three-ahead=j -> tilt(51)*2
+    when after=o three-ahead=y -> tilt(48)*2
+    when three-ahead=y -> tilt(51)*2
+    when after=fricatives three-ahead=j -> tilt(51)*2
+    when three-ahead=j -> tilt(48)*2
+    when sound!=y before=j -> tilt(51)*2
+    within before=y
+        when two-ahead!=j -> tilt(51)*2
+        when after=nasals -> tilt(51)*2
+        otherwise -> tilt(48)*2
+    end
+    when two-back=nasals -> tilt(51)*2
+    otherwise -> tilt(48)*2
+end
+when sound!=n before=o after!=a join!=syllable -> tilt(51)*2
+when sound!=n before=o after!=a two-back=liquids -> tilt(51)*2
+within after=a
+    within before!=i
+        when sound!=fricatives -> tilt(51)*2
+        when two-ahead=fricatives -> tilt(48)*2
+        otherwise -> tilt(51)*2
+    end
+    when two-back=e,k,m,n,s,t -> tilt(51)*2
+    otherwise -> tilt(48)*2
+end
+within two-back!=a
+    when previous-stress!=none -> tilt(51)*2
+    when sound=n two-ahead=s -> tilt(48)*2
+    when sound=l three-ahead=i -> tilt(48)*2
+    within sound!=n,o
+        when before!=o three-ahead!=k -> tilt(51)*2
+        when after=l -> tilt(48)*2
+        when before=o -> tilt(48)*2
+        otherwise -> tilt(51)*2
+    end
+end
+when sound=i before=stops -> tilt(48)*2
+when after!=fricatives two-back=a -> tilt(51)*2
+when sound=i before=nasals -> tilt(48)*2
+when sound=i -> tilt(51)*2
+when before=fricatives two-back=a -> tilt(48)*2
+when two-back=a -> tilt(51)*2
+when sound=n before!=liquids -> tilt(51)*2
+when sound=n -> tilt(48)*2
+when before=n -> tilt(48)*2
+otherwise -> tilt(51)*2

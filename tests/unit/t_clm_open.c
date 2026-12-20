@@ -499,7 +499,7 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
 
     /* strings & uses */
     {
-        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0match\0select\0stream\0";
+        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0match\0select\0stream\0wide\0";
         clm_use u[3];
 
         v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], s, (uint32_t)sizeof s - 1u);
@@ -643,6 +643,25 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
             clm_out stream_out = { 53, CLM_O_SELECT, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof stream / 4, 3 };
             v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], &stream, sizeof stream);
             v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &stream_out, sizeof stream_out);
+            /* Eight common tests followed by opposite tests of beta.
+               Predicate 254 is reserved for the diagnostic. */
+            struct {
+                clm_select header;
+                clm_guard tests[255];
+                uint8_t bytes[24];
+            } wide = {
+                { 254, 255, 3, 3 },
+                { { 0 } },
+                { 9, 0xfe, 1, 253, 1, 2, 3, 4, 5, 6, 7, 128, 0,
+                  0x98, 0, 128, 1, 0, 0, 2, 253, 254, 0x81, 0 }
+            };
+            for (uint16_t i = 0; i < 254; i++)
+                wide.tests[i] = (clm_guard){ F_A, CLM_N_EQ, i };
+            wide.tests[128] = (clm_guard){ F_B, CLM_N_EQ, 8 };
+            wide.tests[254] = (clm_guard){ F_B, CLM_N_EQ, 9 };
+            clm_out wide_out = { 60, CLM_O_SELECT, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof wide / 4, 3 };
+            v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], &wide, sizeof wide);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &wide_out, sizeof wide_out);
         }
 #endif
     }
@@ -871,6 +890,67 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
     }
 }
 
+static void test_wide(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "wide"), 8);
+    for (unsigned j = 0; j < 6; j++) {
+        int width = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        v[F_A] = j & 1 ? 253 : -1;
+        v[F_B] = 7 + (int32_t)(j / 2);
+        const int16_t *fast = clarus_clm_record(&m, 8, v, &width, NULL);
+        const int16_t *trace = clarus_clm_record(&m, 8, v, &width, &entry);
+        CHECK(fast && fast == trace);
+        CHECK_EQ(width, j == 3 ? 1 : 2);
+        CHECK_EQ(entry, j & 1 ? (j == 5 ? 0u : 1u) : 2u);
+    }
+
+    /* With 128 predicates, narrow zero-term and wide 128-term
+       headers must remain distinguishable. */
+    for (int j = 0; j < 4; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 8;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        const uint8_t narrow[] = { 1, 126 | 128, 0, 0, 1, 1, 127, 0 };
+        const uint8_t empty[] = { 0, 0, 1, 127, 0, 0, 0, 0 };
+        const uint8_t wide[] = { 1, 1, 127, 0, 0, 1, 1, 127, 0, 0, 0, 0 };
+        *p = (clm_select){ j == 0 ? 255 : j == 1 ? 128 : j == 2 ? 0 : 128,
+                           j == 3 ? 129 : 128, j == 1 ? 1 : 2, 2 };
+        o->c = 2;
+        o->b = 1u + p->total + (j < 2 ? 2u : 3u);
+        memcpy((uint8_t *)(void *)(p + 1 + p->total), j == 0 ? narrow : j == 1 ? empty : wide,
+               j < 2 ? sizeof narrow : sizeof wide);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        int width = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        v[F_A] = 127;
+        CHECK(clarus_clm_record(&m, 8, v, &width, &entry) != NULL);
+        CHECK_EQ(width, j < 2 ? 2 : 1);
+        CHECK_EQ(entry, 0u);
+    }
+    for (int j = 0; j < 9; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 8;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        uint8_t *b = (uint8_t *)(void *)(p + 1 + p->total);
+        switch (j) {
+        case 0: p->terms = 253; break; /* a trace-only predicate */
+        case 1: b[2] = 2; break;       /* unused negation bits */
+        case 2: b[3] = 254; break;
+        case 3: b[13] = 0x9a; break;   /* exceeds the preceding row */
+        case 4: b[14] = 2; break;
+        case 5: b[21] = 255; break;
+        case 6: o->b--; break;
+        case 7: b[0] = 22; break;      /* IDs fit, signs do not */
+        case 8: p->total = 249; break;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+
 static void test_guard(const uint8_t *base, uint8_t *copy, size_t sz)
 {
     clarus_clm m;
@@ -987,6 +1067,7 @@ static void test_v2(uint32_t format)
         test_match(base, copy, sz);
         test_select(base, copy, sz);
         test_stream(base, copy, sz);
+        test_wide(base, copy, sz);
         int out = clarus_clm_find(&m, "fixed");
         CHECK_EQ(out, 3);
         CHECK_EQ(clarus_clm_entries(&m, out), 1u);

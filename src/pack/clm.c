@@ -587,7 +587,8 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t record
 {
     const uint8_t *code = clm_clauses(p);
     uint32_t size = (o->b - 1u - p->total) * 4u, at = 0;
-    unsigned terms = p->terms & CLM_TEST_ID, previous = 0;
+    unsigned terms = clm_terms(p), previous = 0;
+    bool wide = clm_wide(p);
 
     if (terms > p->total || o->c > UINT16_MAX ||
         p->traces != (o->c <= UINT8_MAX ? o->c : 0))
@@ -597,14 +598,18 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t record
             return false;
         unsigned tag = code[at++], count = i < p->rules ? terms : p->total;
         unsigned prefix = clm_clause_prefix(tag), n = clm_clause_suffix(tag);
+        unsigned signs = wide && i < p->rules ? (n + 7u) / 8u : 0;
         bool last = i + 1 == p->rules || i + 1 == p->rules + o->c;
-        if (prefix > previous || (!prefix && tag > CLM_STREAM) || n > size - at)
+        if (prefix > previous || (!prefix && tag > CLM_STREAM) || signs + n > size - at)
+            return false;
+        at += signs;
+        if (signs && (n & 7) && (code[at - 1] >> (n & 7)))
             return false;
         previous = prefix + n;
         if ((!previous) != last || previous > count)
             return false;
         for (unsigned j = 0; j < n; j++)
-            if ((code[at++] & CLM_TEST_ID) >= count)
+            if ((code[at++] & (wide ? UINT8_MAX : CLM_TEST_ID)) >= count)
                 return false;
         if (i < p->rules) {
             uint32_t id = 0;
@@ -627,12 +632,12 @@ static bool check_select(const checker *k, const clm_out *o)
         o->unit != CLM_U_INT || !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
-    if (!p->rules || p->total > CLM_STREAM || 1u + p->total > o->b)
+    if (!p->rules || 1u + p->total > o->b)
         return false;
     for (unsigned i = 0; i < p->total; i++)
         if (!valid_guard(k, o, clm_select_tests(p) + i))
             return false;
-    if (p->terms & CLM_STREAM)
+    if (clm_streamed(p))
         return check_clauses(p, o, record_count(h));
     if (!p->traces || p->terms > p->total || p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
         return false;
@@ -1091,19 +1096,24 @@ static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out 
     /* Only the length of the matching prefix matters. An earlier
        mismatch remains decisive until a shorter prefix replaces it. */
     unsigned matched = 0;
-    bool chosen = false;
+    bool chosen = false, wide = clm_wide(p);
     for (unsigned i = 0; i < p->rules + o->c; i++) {
         unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
-        unsigned end = at + clm_clause_suffix(tag);
+        unsigned n = clm_clause_suffix(tag);
+        const uint8_t *signs = code + at;
+        if (wide && i < p->rules)
+            at += (n + 7u) / 8u;
         bool hit = prefix <= matched && (!chosen || i >= p->rules);
         if (hit)
             matched = prefix;
-        while (hit && at < end) {
-            unsigned op = code[at++];
-            hit = guard_hit(h, tests + (op & CLM_TEST_ID), feat) != ((op & CLM_STREAM) != 0);
+        for (unsigned j = 0; hit && j < n; j++) {
+            unsigned op = code[at + j];
+            bool negate = wide ? i < p->rules && ((signs[j / 8] >> (j & 7)) & 1) :
+                                 (op & CLM_STREAM) != 0;
+            hit = guard_hit(h, tests + (wide ? op : op & CLM_TEST_ID), feat) != negate;
             matched += hit;
         }
-        at = end;
+        at += n;
         if (i < p->rules) {
             uint32_t id = 0;
             (void)clm_read_uleb(code, size, &at, &id);
@@ -1124,7 +1134,7 @@ static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out 
 static int32_t select_record(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
 {
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
-    if (p->terms & CLM_STREAM)
+    if (clm_streamed(p))
         return run_clauses(h, p, o, feat, entry);
     const clm_case *rows = clm_cases(p);
     unsigned bits = 0, count = entry ? p->total : p->terms;
