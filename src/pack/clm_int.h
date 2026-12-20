@@ -123,6 +123,35 @@ typedef struct clm_select {
     uint8_t terms, total, rules, traces;
 } clm_select;
 
+/* A zero rule byte introduces a second word. The first two bytes
+   of each word give the low and high parts of the two test counts.
+   Extended operands carry a 15-bit index and a high negation bit. */
+typedef struct clm_select_ext {
+    clm_select base;
+    uint8_t terms_hi, total_hi;
+    uint16_t rules;
+} clm_select_ext;
+
+_Static_assert(sizeof(clm_select_ext) == 8, "extended selector layout");
+enum { CLM_EXT_SIGN = 32768, CLM_EXT_ID = CLM_EXT_SIGN - 1 };
+
+static inline unsigned clm_header_words(const clm_select *p)
+{
+    return p->rules ? 1u : 2u;
+}
+
+static inline unsigned clm_rule_count(const clm_select *p)
+{
+    return p->rules ? p->rules : ((const clm_select_ext *)(const void *)p)->rules;
+}
+
+static inline unsigned clm_test_count(const clm_select *p)
+{
+    if (p->rules)
+        return p->total;
+    return p->total + 256u * ((const clm_select_ext *)(const void *)p)->total_hi;
+}
+
 typedef struct clm_case {
     uint16_t mask, bits;
     uint32_t result;
@@ -137,7 +166,7 @@ static inline unsigned clm_select_words(const clm_select *p)
 
 static inline const clm_guard *clm_select_tests(const clm_select *p)
 {
-    return (const clm_guard *)(const void *)(p + 1);
+    return (const clm_guard *)(const void *)(p + clm_header_words(p));
 }
 
 /* The old mask layout has at most 16 tests. Narrow clause streams
@@ -146,16 +175,18 @@ static inline const clm_guard *clm_select_tests(const clm_select *p)
    tests use (0,128), since (128,128) already means 0 synthesis tests. */
 static inline bool clm_wide(const clm_select *p)
 {
-    return p->total > CLM_STREAM || (p->total == CLM_STREAM && !p->terms);
+    return p->rules && (p->total > CLM_STREAM || (p->total == CLM_STREAM && !p->terms));
 }
 
 static inline bool clm_streamed(const clm_select *p)
 {
-    return (p->terms & CLM_STREAM) || clm_wide(p);
+    return !p->rules || (p->terms & CLM_STREAM) || clm_wide(p);
 }
 
 static inline unsigned clm_terms(const clm_select *p)
 {
+    if (!p->rules)
+        return p->terms + 256u * ((const clm_select_ext *)(const void *)p)->terms_hi;
     if (clm_wide(p))
         return p->total == CLM_STREAM ? CLM_STREAM : p->terms;
     return p->terms & CLM_TEST_ID;
@@ -171,12 +202,12 @@ static inline unsigned clm_terms(const clm_select *p)
    byte is zero for counts above 255, up to 65535. */
 static inline const uint8_t *clm_clauses(const clm_select *p)
 {
-    return (const uint8_t *)(const void *)(clm_select_tests(p) + p->total);
+    return (const uint8_t *)(const void *)(clm_select_tests(p) + clm_test_count(p));
 }
 
 /* A literal count is 0..128. Larger bytes copy the low nibble's
    number of tests from the previous clause, followed by 0..7 new
-   tests. Always compare whole test bytes, including their polarity. */
+   tests. Compare indices and polarity. */
 static inline unsigned clm_clause_prefix(unsigned tag)
 {
     return tag > CLM_STREAM ? tag & 15u : 0;
@@ -189,7 +220,7 @@ static inline unsigned clm_clause_suffix(unsigned tag)
 
 static inline const clm_case *clm_cases(const clm_select *p)
 {
-    return (const clm_case *)(const void *)(clm_select_tests(p) + p->total);
+    return (const clm_case *)(const void *)(clm_select_tests(p) + clm_test_count(p));
 }
 
 /* Both lists end in an unconditional case, checked on load. */

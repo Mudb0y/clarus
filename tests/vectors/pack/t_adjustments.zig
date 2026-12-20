@@ -300,7 +300,38 @@ pub fn main(init: std.process.Init) !void {
         std.mem.find(u8, korean_p.stdout, "AV point 6, keep original level") == null)
         t.report("Korean release {s} {s}", .{ korean_p.stdout, korean_p.stderr });
 
+    // A fixed level and a live tilt term can share one point. Exercise
+    // a late row, question codes, and the marker for an inserted sound.
+    const pt_source = try t.read(pt ++ "targets.rules");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, pt_source, "tilt(-2)-4dB", "tilt(-2)+3dB"));
+    const pt_edit = try t.run(&.{ datac, "-o", pack, pt ++ "phones.tsv", pt ++ "mouth.tsv", pt ++ "targets.clm", file }, .{});
+    if (pt_edit.status != 0) t.report("editing Portuguese voicing {s}", .{pt_edit.stderr});
+    const question = "AV.voice snd=i snd_prev=S snd_next2=l w_accent=-1 snd_prev2=E snd_next3=i dur=36 ";
+    const inserted = "AV.voice snd=e snd_next2=S syl_from_end=1 ";
+    const pt_levels = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = "AV.voice snd=u~ v_class=3\n" ++ question ++ "p_type=9\n" ++ question ++ "p_type=0\n" ++
+            inserted ++ "of=0\n" ++ inserted ++ "of=inserted\n",
+    });
+    const pt_points = "= 2 3 -2 2 -1 0 @2942\n= 0 0 0 0 0 0 @2086\n= 2 0 -2 0 0 0 @2091\n" ++
+        "= 2 0 -2 0 0 0 @2899\n= 0 0 0 0 0 0 @2865\n";
+    if (pt_levels.status != 0 or !std.mem.eql(u8, pt_levels.stdout, pt_points))
+        t.report("Portuguese levels {s} {s}", .{ pt_levels.stdout, pt_levels.stderr });
+    const pt_trace = try t.run(&.{ datac, "--explain", "targets/AV.voice", "--pack", pack, "--symbols", "snd=u~", "v_class=3" }, .{});
+    if (pt_trace.status != 0 or std.mem.find(u8, pt_trace.stdout, "entry 2942 of 3136") == null or
+        std.mem.find(u8, pt_trace.stdout, "AV point 1, add -2 times tilt divided by 40 and +3 dB") == null)
+        t.report("Portuguese voicing trace {s} {s}", .{ pt_trace.stdout, pt_trace.stderr });
+
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen word-type=1,1 -> keep*2" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen phrase-type=3,32768 -> keep*2" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen nuclear-tone=3, -> keep*2" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen first-word=maybe -> keep*2" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen previous-duration=under-3 -> keep*2" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> tilt(-2@18)-1dB" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> tilt(-2)1dB" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> tilt(-2)-0dB" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> tilt(-2)-32769dB" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> tilt(-2)+32768dB" },
         .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*13" },
         .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*12,keep" },
         .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*02" },

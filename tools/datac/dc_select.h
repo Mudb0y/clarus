@@ -10,9 +10,9 @@ typedef struct dc_action {
     uint8_t start, end;
 } dc_action;
 
-/* Keep polarity separate from all eight bits of the predicate ID.
+/* Keep polarity separate from all fifteen bits of the predicate ID.
    The writer chooses an encoding once diagnostics are known. */
-enum { DC_TEST_ID = 255, DC_NEGATE = 256 };
+enum { DC_TEST_ID = CLM_EXT_ID, DC_NEGATE = CLM_EXT_SIGN };
 typedef struct dc_clause {
     uint8_t n;
     uint16_t ops[CLM_STREAM];
@@ -26,18 +26,23 @@ typedef struct dc_select {
     int line;
     bool shaped;
     int16_t level;
-    clm_select header;
-    dc_predicate tests[UINT8_MAX];
-    dc_clause rules[UINT8_MAX], *traces;
-    uint8_t *ref_test;
-    unsigned words;
-    dc_action actions[UINT8_MAX];
-    int lines[UINT8_MAX];
+    clarus_datac *dc;
+    struct {
+        uint16_t terms, total, rules;
+        uint8_t traces;
+    } header;
+    unsigned test_cap, rule_cap, words;
+    dc_predicate *tests;
+    dc_clause *rules, *traces;
+    uint16_t *ref_test;
+    dc_action *actions;
+    int *lines;
     dc_reference *ref;
     int nref, nentry;
 } dc_select;
 
 const char *const *dc_adjustment_labels(const char *feature);
+void dc_select_test_space(dc_select *s, unsigned id);
 bool dc_select_prepare(clarus_datac *dc, dc_select *s);
 void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, int32_t *want, uint32_t *entry);
 void dc_select_check(clarus_datac *dc, const dc_select *s, const clarus_clm *model, int output);

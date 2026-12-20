@@ -585,22 +585,25 @@ static bool valid_guard(const checker *k, const clm_out *o, const clm_guard *g)
 
 static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t records)
 {
+    unsigned rules = clm_rule_count(p), total = clm_test_count(p);
+    bool extended = !p->rules;
     const uint8_t *code = clm_clauses(p);
-    uint32_t size = (o->b - 1u - p->total) * 4u, at = 0;
+    uint32_t size = (o->b - clm_header_words(p) - total) * 4u, at = 0;
     unsigned terms = clm_terms(p), previous = 0;
     bool wide = clm_wide(p);
 
-    if (terms > p->total || o->c > UINT16_MAX ||
+    if (!rules || terms > total || total > CLM_EXT_SIGN ||
+        (extended && rules <= UINT8_MAX && total <= UINT8_MAX) || o->c > UINT16_MAX ||
         p->traces != (o->c <= UINT8_MAX ? o->c : 0))
         return false;
-    for (unsigned i = 0; i < p->rules + o->c; i++) {
+    for (unsigned i = 0; i < rules + o->c; i++) {
         if (at >= size)
             return false;
-        unsigned tag = code[at++], count = i < p->rules ? terms : p->total;
+        unsigned tag = code[at++], count = i < rules ? terms : total;
         unsigned prefix = clm_clause_prefix(tag), n = clm_clause_suffix(tag);
-        unsigned signs = wide && i < p->rules ? (n + 7u) / 8u : 0;
-        bool last = i + 1 == p->rules || i + 1 == p->rules + o->c;
-        if (prefix > previous || (!prefix && tag > CLM_STREAM) || signs + n > size - at)
+        unsigned signs = wide && i < rules ? (n + 7u) / 8u : 0;
+        bool last = i + 1 == rules || i + 1 == rules + o->c;
+        if (prefix > previous || (!prefix && tag > CLM_STREAM) || signs + (extended ? 2 * n : n) > size - at)
             return false;
         at += signs;
         if (signs && (n & 7) && (code[at - 1] >> (n & 7)))
@@ -608,10 +611,20 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t record
         previous = prefix + n;
         if ((!previous) != last || previous > count)
             return false;
-        for (unsigned j = 0; j < n; j++)
-            if ((code[at++] & (wide ? UINT8_MAX : CLM_TEST_ID)) >= count)
+        for (unsigned j = 0; j < n; j++) {
+            unsigned op = code[at++];
+            if (extended) {
+                op |= (unsigned)code[at++] << 8;
+                if (i >= rules && (op & CLM_EXT_SIGN))
+                    return false;
+                op &= CLM_EXT_ID;
+            } else if (!wide) {
+                op &= CLM_TEST_ID;
+            }
+            if (op >= count)
                 return false;
-        if (i < p->rules) {
+        }
+        if (i < rules) {
             uint32_t id = 0;
             if (!clm_read_uleb(code, size, &at, &id) || id >= records)
                 return false;
@@ -632,9 +645,13 @@ static bool check_select(const checker *k, const clm_out *o)
         o->unit != CLM_U_INT || !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
-    if (!p->rules || 1u + p->total > o->b)
+    unsigned words = clm_header_words(p);
+    if (words > o->b)
         return false;
-    for (unsigned i = 0; i < p->total; i++)
+    unsigned total = clm_test_count(p);
+    if (total > o->b - words)
+        return false;
+    for (unsigned i = 0; i < total; i++)
         if (!valid_guard(k, o, clm_select_tests(p) + i))
             return false;
     if (clm_streamed(p))
@@ -1090,31 +1107,42 @@ static bool guard_hit(const clm_hdr *h, const clm_guard *g, const int32_t *feat)
 static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out *o,
                            const int32_t *feat, uint32_t *entry)
 {
+    unsigned rules = clm_rule_count(p), total = clm_test_count(p);
+    bool extended = !p->rules;
     const uint8_t *code = clm_clauses(p);
     const clm_guard *tests = clm_select_tests(p);
-    uint32_t at = 0, answer = 0, size = (o->b - 1u - p->total) * 4u;
+    uint32_t at = 0, answer = 0, size = (o->b - clm_header_words(p) - total) * 4u;
     /* Only the length of the matching prefix matters. An earlier
        mismatch remains decisive until a shorter prefix replaces it. */
     unsigned matched = 0;
     bool chosen = false, wide = clm_wide(p);
-    for (unsigned i = 0; i < p->rules + o->c; i++) {
+    for (unsigned i = 0; i < rules + o->c; i++) {
         unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
         unsigned n = clm_clause_suffix(tag);
         const uint8_t *signs = code + at;
-        if (wide && i < p->rules)
+        if (wide && i < rules)
             at += (n + 7u) / 8u;
-        bool hit = prefix <= matched && (!chosen || i >= p->rules);
+        bool hit = prefix <= matched && (!chosen || i >= rules);
         if (hit)
             matched = prefix;
         for (unsigned j = 0; hit && j < n; j++) {
-            unsigned op = code[at + j];
-            bool negate = wide ? i < p->rules && ((signs[j / 8] >> (j & 7)) & 1) :
-                                 (op & CLM_STREAM) != 0;
-            hit = guard_hit(h, tests + (wide ? op : op & CLM_TEST_ID), feat) != negate;
+            unsigned op;
+            bool negate;
+            if (extended) {
+                op = code[at + 2 * j] | ((unsigned)code[at + 2 * j + 1] << 8);
+                negate = (op & CLM_EXT_SIGN) != 0;
+                op &= CLM_EXT_ID;
+            } else {
+                op = code[at + j];
+                negate = wide ? i < rules && ((signs[j / 8] >> (j & 7)) & 1) : (op & CLM_STREAM) != 0;
+                if (!wide)
+                    op &= CLM_TEST_ID;
+            }
+            hit = guard_hit(h, tests + op, feat) != negate;
             matched += hit;
         }
-        at += n;
-        if (i < p->rules) {
+        at += extended ? 2 * n : n;
+        if (i < rules) {
             uint32_t id = 0;
             (void)clm_read_uleb(code, size, &at, &id);
             if (hit) {
@@ -1124,7 +1152,7 @@ static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out 
                 chosen = true;
             }
         } else if (hit) {
-            *entry = i - p->rules;
+            *entry = i - rules;
             break;
         }
     }

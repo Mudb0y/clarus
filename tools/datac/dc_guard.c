@@ -283,6 +283,20 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
     return true;
 }
 
+/* Keep small programs small. The arena frees earlier buffers
+   with the rest of the language when compilation finishes. */
+void dc_select_test_space(dc_select *s, unsigned id)
+{
+    if (id < s->test_cap)
+        return;
+    unsigned cap = s->test_cap ? 2 * s->test_cap : 8;
+    dc_predicate *tests = clarus_datac_alloc(s->dc, (size_t)cap * sizeof *tests);
+    if (s->test_cap)
+        memcpy(tests, s->tests, (size_t)s->test_cap * sizeof *tests);
+    s->tests = tests;
+    s->test_cap = cap;
+}
+
 /* Source predicates drive synthesis. Append distinct reference tests
    only for diagnostics. A trace clause needs just the positive tests
    on its path. Every earlier alternative already won if it matched,
@@ -290,13 +304,16 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
 static bool trace_program(clarus_datac *dc, dc_select *s)
 {
     dc_clause path = { 0 };
-    bool active[UINT8_MAX] = { false };
+    unsigned limit = (unsigned)s->header.terms + (unsigned)s->nref;
+    if (limit > CLM_EXT_SIGN)
+        limit = CLM_EXT_SIGN;
+    bool *active = clarus_datac_alloc(dc, limit * sizeof *active);
     uint32_t until[CLM_STREAM];
     unsigned entry = 0;
     s->header.total = s->header.terms;
     s->header.traces = s->nentry <= UINT8_MAX ? (uint8_t)s->nentry : 0;
     s->traces = clarus_datac_alloc(dc, (size_t)s->nentry * sizeof *s->traces);
-    s->ref_test = clarus_datac_alloc(dc, (size_t)s->nref);
+    s->ref_test = clarus_datac_alloc(dc, (size_t)s->nref * sizeof *s->ref_test);
     for (int i = 0; i < s->nref; i++) {
         const dc_reference *node = s->ref + i;
         const dc_predicate *t = &node->test;
@@ -322,17 +339,19 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
                                       (size_t)t->n * sizeof *t->members)) : p->arg == t->arg)
                 break;
         }
-        if (id == UINT8_MAX)
+        if (id == CLM_EXT_SIGN)
             return false;
-        if (id == s->header.total)
+        if (id == s->header.total) {
+            dc_select_test_space(s, id);
             s->tests[s->header.total++] = *t;
-        s->ref_test[i] = (uint8_t)id;
+        }
+        s->ref_test[i] = (uint16_t)id;
         if (!active[id]) {
             if (path.n == CLM_STREAM)
                 return false;
             active[id] = true;
             until[path.n] = node->no;
-            path.ops[path.n++] = (uint8_t)id;
+            path.ops[path.n++] = (uint16_t)id;
         }
     }
     return entry == (unsigned)s->nentry;
@@ -348,8 +367,8 @@ typedef struct proof {
     const clarus_clm *model;
     int output;
     grid r;
-    uint64_t allowed[CLARUS_CLM_POS_MAX], matches[UINT8_MAX];
-    bool used[UINT8_MAX];
+    uint64_t allowed[CLARUS_CLM_POS_MAX], *matches;
+    bool *used;
     unsigned cells;
 } proof;
 
@@ -482,6 +501,8 @@ static bool prove_region(proof *q)
 static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model, int output)
 {
     proof q = { .dc = dc, .s = s, .model = model, .output = output };
+    q.matches = clarus_datac_alloc(dc, (size_t)s->header.total * sizeof *q.matches);
+    q.used = clarus_datac_alloc(dc, (size_t)s->header.rules * sizeof *q.used);
     if (!select_grid(dc, s, &q.r))
         return false;
     for (unsigned i = 0; i < q.r.count; i++) {

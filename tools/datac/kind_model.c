@@ -1506,7 +1506,10 @@ static uint32_t put_uleb(uint8_t *buf, uint32_t v)
 
 static clm_select stream_header(const dc_select *s)
 {
-    clm_select p = s->header;
+    clm_select p = { (uint8_t)s->header.terms, (uint8_t)s->header.total, 0, s->header.traces };
+    if (s->header.total > UINT8_MAX || s->header.rules > UINT8_MAX)
+        return p;
+    p.rules = (uint8_t)s->header.rules;
     if (p.total <= CLM_STREAM)
         p.terms = p.terms == CLM_STREAM ? 0 : (uint8_t)(p.terms | CLM_STREAM);
     return p;
@@ -1538,6 +1541,11 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
             memset(bits, 0, signs);
             for (unsigned j = 0; j < n; j++) {
                 unsigned op = row->ops[prefix + j];
+                if (!header.rules) {
+                    bits[2 * j] = (uint8_t)op;
+                    bits[2 * j + 1] = (uint8_t)(op >> 8);
+                    continue;
+                }
                 uint8_t id = (uint8_t)(op & DC_TEST_ID);
                 if (op & DC_NEGATE) {
                     if (wide)
@@ -1548,7 +1556,7 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
                 bits[signs + j] = id;
             }
         }
-        size += 1 + signs + n;
+        size += 1 + signs + (header.rules ? n : 2 * n);
         if (i < rules) {
             uint32_t index = (uint32_t)o->pool->rec[row->result].index;
             size += dst ? put_uleb(dst + size, index) : uleb_len(index);
@@ -2045,13 +2053,21 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->type = CLM_O_SELECT;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
-                eo->b = s->words = 1u + s->header.total + (bytes + 3u) / 4u;
+                clm_select header = stream_header(s);
+                unsigned words = clm_header_words(&header);
+                eo->b = s->words = words + s->header.total + (bytes + 3u) / 4u;
                 eo->c = (uint32_t)s->nentry;
                 clm_select *p = blob_add(&b, CLM_T_INT, eo->b);
-                *p = stream_header(s);
-                clm_guard *t = (clm_guard *)(void *)(p + 1);
-                write_tests(m, o, t, s->tests, p->total, set_remap);
-                write_clauses((uint8_t *)(void *)(t + p->total), o);
+                *p = header;
+                if (!p->rules) {
+                    clm_select_ext *ext = (clm_select_ext *)(void *)p;
+                    ext->terms_hi = (uint8_t)(s->header.terms >> 8);
+                    ext->total_hi = (uint8_t)(s->header.total >> 8);
+                    ext->rules = s->header.rules;
+                }
+                clm_guard *t = (clm_guard *)(void *)(p + words);
+                write_tests(m, o, t, s->tests, s->header.total, set_remap);
+                write_clauses((uint8_t *)(void *)(t + s->header.total), o);
                 /* A pole and zero often share both their values and
                    timing. Keep one program when even the traces agree. */
                 const clm_out *outs = (const clm_out *)(const void *)b.tab[CLM_T_OUT];
@@ -2776,7 +2792,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
 
         if (o->type == CLM_O_SELECT) {
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
-            printf("select %s %s tests %u rules %u entries %u\n", str + o->name, set, clm_terms(prog), prog->rules, o->c);
+            printf("select %s %s tests %u rules %u entries %u\n", str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);
         } else if (o->type == CLM_O_FIXED) {

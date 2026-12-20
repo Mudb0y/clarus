@@ -951,6 +951,71 @@ static void test_wide(const uint8_t *base, uint8_t *copy, size_t sz)
     }
 }
 
+/* Reuse the wide fixture's 1048 bytes. Cross each byte-sized limit
+   independently and compare evaluation with and without diagnostics. */
+static void test_extended(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    for (int j = 0; j < 12; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 8;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        clm_select_ext *ext = (clm_select_ext *)(void *)p;
+        *ext = (clm_select_ext){ { 1, 1, 0, 2 }, 1, 1, 2 };
+        clm_guard *tests = (clm_guard *)(void *)(ext + 1);
+        for (uint16_t i = 0; i < 257; i++)
+            tests[i] = (clm_guard){ F_A, CLM_N_EQ, i };
+        o->c = 2;
+        uint8_t *b = (uint8_t *)(void *)(tests + 257);
+        const uint8_t code[] = { 1, 0, 129, 0, 0, 1, 1, 0, 1, 0, 0, 0 };
+        memcpy(b, code, sizeof code);
+        switch (j) {
+        case 0: break;   /* negate test 256, then reuse it positively for the trace */
+        case 1:
+            ext->terms_hi = ext->total_hi = 0;
+            ext->rules = 256;
+            tests[0].arg = 256;
+            b = (uint8_t *)(void *)(tests + 1);
+            memcpy(b, code, 4);
+            b[2] = 128;
+            for (int k = 0; k < 254; k++) {
+                b[4 + 2 * k] = 0x81; /* reuse the first test */
+                b[5 + 2 * k] = 0;
+            }
+            memcpy(b + 512, code + 4, 8);
+            b[516] = 0;
+            o->b = 3 + 520 / 4;
+            break;
+        case 2: o->b = 1; break;             /* missing extension */
+        case 3: ext->rules = 0; break;
+        case 4: ext->terms_hi = 2; break;    /* more terms than tests */
+        case 5: p->terms = 0; break;         /* trace-only predicate */
+        case 6: b[8] = 129; break;           /* negative trace operand */
+        case 7: b[7] = 1; break;             /* test 257 */
+        case 8: b[0] = 6; break;             /* truncated two-byte operands */
+        case 9: o->b--; break;
+        case 10: b[6] = 0x81; break;          /* prefix across the list boundary */
+        case 11: ext->terms_hi = ext->total_hi = 0; break;
+        }
+        if (j >= 2) {
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            continue;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+        for (int k = 0; k < 2; k++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = 256 + k;
+            const int16_t *fast = clarus_clm_record(&m, 8, v, &width, NULL);
+            const int16_t *trace = clarus_clm_record(&m, 8, v, &width, &entry);
+            CHECK(fast && fast == trace);
+            CHECK_EQ(width, k ? 2 : 1);
+            CHECK_EQ(entry, (uint32_t)k);
+        }
+    }
+}
+
 static void test_guard(const uint8_t *base, uint8_t *copy, size_t sz)
 {
     clarus_clm m;
@@ -1068,6 +1133,7 @@ static void test_v2(uint32_t format)
         test_select(base, copy, sz);
         test_stream(base, copy, sz);
         test_wide(base, copy, sz);
+        test_extended(base, copy, sz);
         int out = clarus_clm_find(&m, "fixed");
         CHECK_EQ(out, 3);
         CHECK_EQ(clarus_clm_entries(&m, out), 1u);

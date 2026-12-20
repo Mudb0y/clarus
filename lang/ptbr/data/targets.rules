@@ -1033,3 +1033,481 @@ when sound!=r -> keep*6
 when before=plain-frication-right -> keep*2
 when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
 otherwise -> keep*2,tilt(-20)*2
+
+# Voicing amplitude
+
+group plain-two-back except pause N R Y Z a~ b e e~ f i~ ly n u~
+group plain-two-ahead context-except pause N S W Y Z e~ f g u~ v
+group plain-voicing-right except N W Y a~ b f k ly n o~ r y
+group narrow-two-ahead except pause N R W Y Z e~ f g ly n u u~ v y
+group nasal-two-back context-except pause E N Y a~ c e~ f i~ ly m n o~ p u~ v
+group plain-three-ahead except E R Y e~ f ly m u~ w
+group tilt-lookahead E R b c d e g i k l m n o p s t M
+group short-tilt-lookahead E R b c e g i k m o p M
+group voiced-fricatives Z v z
+group oral-vowels E a c e i o u
+group voicing-nasals N m n
+group central-left S Z a e i k ly m n o~ r s
+group central-left-no-k S Z a e i ly m n o~ r s
+group central-left-no-S-k Z a e i ly m n o~ r s
+group voicing-two-back W a c i k l m o~ r t u w y M
+group voicing-before-k E a c d i r t u y M
+group tilt-left E W a e~ i o~ r w y z
+
+# Shift the release point for both regular voices. Only the regular
+# female voice loses a decibel at the start. Other voices fall through.
+pattern release-tilt AV
+    when voice!=female -> keep,tilt(-2)
+    when voice=regular-female -> -1dB,tilt(-2)
+end
+
+# Preserve the number of voicing points even on unchanged spans.
+# Stops have four, voiced fricatives one. Some nasals use the base track.
+adjust AV
+within voice!=small-or-whisper
+    when sound=u after!=R syllable!=mid word!=last -> keep*2
+    when sound=u after=ordinary-lookahead syllable-from-end=at-least-1 -> keep*2
+    when sound=i~ before=nasal-context two-ahead=stops -> keep*2
+end
+when sound=voiced-fricatives -> keep
+when sound=stops -> keep*4
+when sound=W,Y,w,y,M join!=none -> keep*2
+when sound=ly join!=none -> keep*6
+when sound=voicing-nasals stress!=primary -> keep*2
+when sound=m,n after=W,w,y two-ahead=fricatives -> shared
+when sound=m,n before=c two-ahead=s -> keep*2
+when sound=n after=a two-ahead=s voice!=small-or-whisper -> keep*2
+when sound=m,n after=E,W,a,a~,c,e,e~,i,o,o~,u,u~,w,y two-ahead!=pause,E,N,R,b,c,e~,i,i~,ly,o,o~,u,u~,edge,unlisted -> shared
+when sound=m,n join=word -> keep*2
+when sound=ly,r before=a,a~,c,o next-join=word -> keep*2
+when sound=n after=E,W,a,a~,c,e,e~,i,o,o~,u,u~,w,y voice!=small-or-whisper -> keep*5
+when sound=m,n after=E,W,a,a~,c,e,e~,i,o,o~,u,u~,w,y -> shared
+when sound=voicing-nasals -> keep*2
+when sound=u~ before=M voice!=female stress!=none -> keep*2
+when sound=ly,r before=E,e,e~,i,i~ next-join=word -> keep
+when sound=ly,r before!=o~,u,u~ join=none -> keep*4
+when sound=i~ after=r two-ahead!=stops voice=regular-female -> -2dB,keep
+when sound=a~ two-back=w two-ahead=s voice=small-or-whisper -> -1dB*2
+when sound=u after=R voice!=small-or-whisper word-type=2,5 -> keep*2
+when sound=u after=R voice!=small-or-whisper -> tilt(-2),keep
+when sound=u~ voice!=female stress!=none syllable-from-end=under-1 -> keep,tilt(-2)
+when sound=pause,R,S,f,l,s voice=small-or-whisper -> keep*2
+when sound=pause,E,R,S,a,a~,c,f,l,o,s three-ahead!=e~ voice!=small-or-whisper -> keep*2
+when sound=i~ two-ahead=stops voice!=small-or-whisper next-duration=under-36ms -> keep,tilt(-2)
+when sound=oral-vowels voice=small-or-whisper -> -2dB*2
+
+# On u the tilt correction is on the first point. Word types 2 and 5
+# mean step-low and fall. A weak accent is -1.
+within sound=u
+    when after=ordinary-lookahead -> keep*2
+    when before=z two-ahead!=e,v word!=last -> tilt(-2),keep
+    when before=fricatives word-type!=0,2,4,5 word!=last -> tilt(-2),keep
+    within word-type!=2,5 word=last
+        when word-accent=-1 -> keep*2
+        when two-back!=liquids -> tilt(-2),keep
+        when before=u -> keep*2
+        otherwise -> tilt(-2),keep
+    end
+    when two-ahead=E,a,a~,d,i,k,o,s,u,edge word=last -> keep*2
+    when word=last -> tilt(-2),keep
+    when before=z three-ahead=S,a,a~,e,e~,i,l,m,o,r,s,u,u~,v,M,edge -> keep*2
+    when after!=fricatives two-back=E word-type=0,2,4,5 -> tilt(-2),keep
+    when three-ahead=S,a,a~,e,e~,i,l,m,o,r,s,u,u~,v,M,edge -> keep*2
+    otherwise -> tilt(-2),keep
+end
+when sound=u~ before!=glides two-ahead=fricatives voice=regular-female stress!=none syllable-from-end=at-least-1 -> -3dB,keep
+within sound=a~ voice=small-or-whisper
+    when before!=glides two-ahead=s -> tilt(-2)-1dB,-1dB
+    when two-ahead=s -> -1dB*2
+    when after=N two-back!=a -> -1dB*2
+    when after=N two-ahead!=Z -> tilt(-2)-1dB,-1dB
+    when two-ahead!=Z,f -> -1dB*2
+end
+within sound=pause,E,R,S,a,a~,c,f,l,o,s
+    when two-ahead=stops -> keep*2
+    when before=M voice!=small-or-whisper -> tilt(-2),keep
+    when voice!=small-or-whisper -> keep*2
+end
+within sound=a~
+    when after=liquids two-ahead=Z -> tilt(-2)-1dB,-1dB
+    when two-ahead=Z -> -1dB*2
+    when after=coronals -> -1dB*2
+    otherwise -> tilt(-2)-1dB,-1dB
+end
+when sound=i before!=M after=p stress!=none syllable-from-end=under-1 -> keep*2
+when sound=r before=a,a~,c,o,u,w join!=none -> keep*2
+when sound=r join!=none -> keep
+when sound=ly,r after=vowels -> keep*2
+when sound=ly,r -> keep*4
+when sound=e after!=pause two-back=m phoneme!=inserted syllable-from-end=at-least-1 phrase-type=1 -> tilt(-2),keep
+within sound!=W,Y,i~,u~,w,y,M voice=small-or-whisper
+    when after!=liquids two-ahead!=fricatives -> -1dB*2
+    when two-ahead=l last-syllable=no -> tilt(-2)-1dB,-1dB
+    when before!=nasal-context -> -1dB*2
+    when two-ahead!=fricatives -> -1dB*2
+end
+
+# Before the last syllable in a comma phrase, check whether a
+# phoneme supplied the sound. An inserted sound has no phoneme.
+within syllable-from-end=at-least-1 phrase-type=1
+    when sound!=i~,u~ after=liquids two-ahead=c -> keep*2
+    when sound!=W,Y,e,i~,u~,w,y,M two-back=w two-ahead!=S,Z,c,f,s,v,z -> keep*2
+    when sound=e after!=pause two-back=w phoneme!=inserted -> tilt(-2),keep
+    when sound=e after!=pause next-stress=secondary phoneme!=inserted -> tilt(-2),keep
+    when sound!=i~,u~ after=n two-ahead=stops word-type!=0 -> keep*2
+    when sound!=W,Y,i~,u~,w,y,M after!=pause two-back!=c,m two-ahead!=fricatives next-stress!=secondary phoneme!=inserted -> tilt(-2),keep
+    when sound!=W,Y,i~,u~,w,y,M two-back=m two-ahead!=fricatives -> keep*2
+end
+when sound!=W,Y,i~,u~,w,y,M after!=d,l two-ahead=n stress!=none syllable-from-end=under-1 -> tilt(-2),keep
+when sound=W,Y,w,y,M after=vowels -> shared
+when sound=W,Y,w,y,M -> keep*2
+within syllable-from-end=at-least-1
+    within sound!=i~,u~
+        when after!=pause two-ahead=c phoneme!=inserted phrase-type=1 -> tilt(-2),keep
+        when after=d two-ahead!=fricatives words-left=at-least-10 -> keep*2
+        when after!=pause two-ahead!=fricatives next-stress=secondary phrase-type=1 -> keep*2
+    end
+    when sound=e~,o~ two-ahead=fricatives voice!=small-or-whisper -> keep*2
+    when sound=u~ before!=glides two-ahead=fricatives voice=regular-female formants=under-5 -> -3dB,keep
+end
+within sound=i~
+    when two-ahead=d,g,k,p,t,u voice=small-or-whisper -> -1dB*2
+    when voice=small-or-whisper -> -3dB,-1dB
+    when two-ahead=stops next-transition=under-22ms -> keep,tilt(-2)
+    when two-ahead=stops -> keep*2
+    when after=k -> keep,tilt(-2)
+    when voice!=regular-female -> keep*2
+    when formants=under-5 -> -2dB,keep
+    when next-transition=at-least-24ms next-transition=under-36ms -> tilt(-7),keep
+    otherwise -> -2dB,keep
+end
+within syllable-from-end=under-1
+    when sound!=u~ voice!=small-or-whisper stress=none word-accent!=-1 -> keep*2
+    when sound=i before=m,p,w after=k two-back=voicing-before-k two-ahead=u three-ahead!=a,a~,e,i,k,o,o~,u -> tilt(-2),keep
+    when sound=i before=S,Z,s,v,z after!=u,w,z two-back=S,s two-ahead=e stress=none duration=at-least-36ms -> tilt(-2),keep
+    when sound=i before=plain-voicing-right after=central-left two-back=S,s two-ahead!=pause,N,R,S,W,Y,Z,b,e~,f,g,p,u~,v,unlisted three-ahead=W,Z,e~,i,m,n,s,t,u,w,y stress=none duration=at-least-36ms word-size=under-2 -> keep*2
+    when sound!=u~ before=e after=k two-back=E,W,a two-ahead=l,r three-ahead!=g voice!=regular-female duration=under-36ms transition=under-27ms -> tilt(-2),keep
+end
+within sound!=u~
+    when after!=fricatives two-back!=fricatives two-ahead!=fricatives syllable-from-end=at-least-1 phrase-type=1 -> keep*2
+    when before!=M after=d two-ahead=n stress!=none syllable-from-end=under-1 -> keep*2
+    when before!=M after!=b,l voice!=small-or-whisper stress!=none syllable-from-end=under-1 -> tilt(-2),keep
+end
+within voice=small-or-whisper
+    when sound=e~ two-back!=nasal-two-back -> tilt(-2)-1dB,-1dB
+    within sound!=u~
+        when word-accent=-1 -> -1dB*2
+        when after=l three-ahead!=fricatives -> -1dB*2
+        when after!=S,Z three-ahead!=fricatives next-stress=none -> -1dB*2
+        when two-back=nasal-two-back word-type=4 -> tilt(-2)-1dB,-1dB
+        when after!=S,Z three-ahead!=fricatives -> -1dB*2
+        when two-back=nasal-two-back -> tilt(-2)-1dB,-1dB
+        otherwise -> -1dB*2
+    end
+end
+within sound!=u~ syllable-from-end=at-least-1
+    when phoneme!=inserted phrase-type=1 -> tilt(-2),keep
+    when two-ahead=s,v -> tilt(-2),keep
+    when phoneme=inserted -> keep*2
+    when before!=W,b,m,p,w after=t syllable-size=under-4 -> tilt(-2),keep
+    within words-left=at-least-10
+        when three-ahead!=a -> tilt(-2),keep
+        when after!=f,i -> tilt(-2),keep
+        when two-ahead!=fricatives -> keep*2
+    end
+    when three-ahead!=s,t syllable-size=under-4 -> tilt(-2),keep
+    when stress!=none syllable-size=at-least-4 -> tilt(-2),keep
+    when after!=S,Z three-ahead!=stops syllable-size=under-4 -> tilt(-2),keep
+    when syllable-size=at-least-4 words-left=under-6 -> tilt(-2),keep
+    when two-ahead!=fricatives syllable-size=at-least-4 -> keep*2
+    when after!=t three-ahead!=fricatives -> tilt(-2),keep
+    when two-ahead!=fricatives three-ahead!=fricatives -> keep*2
+    when syllable-index=under-3 -> tilt(-2),keep
+    when two-ahead!=fricatives -> keep*2
+    otherwise -> tilt(-2),keep
+end
+within sound!=u~ stress!=none
+    within before!=M
+        when after=b first-word=no -> tilt(-2),keep
+        when after=b -> keep*2
+        when two-back=i -> keep*2
+        otherwise -> tilt(-2),keep
+    end
+    when two-ahead=pause,S,Z,f,l,ly,s,v,z -> keep*2
+    otherwise -> tilt(-2),keep
+end
+when sound=e after=i two-back!=plain-two-back -> keep*2
+when sound!=u~ two-back=plain-two-back word-size=at-least-2 -> tilt(-2),keep
+when sound=e~ after=pause two-back=i two-ahead!=S,Z,a~,e,i~,k,p,r,u,w,M interior=under-70ms -> keep*2
+when sound!=u~ before!=S,Z after!=central-left two-back=plain-two-back two-ahead!=S,Z,a~,e,i~,k,p,r,u,w,M three-ahead!=i~,v interior=under-70ms -> tilt(-2),keep
+when sound!=u~ after!=central-left two-back=plain-two-back two-ahead=f,v -> keep*2
+when sound=e~,o~ two-back!=plain-two-back two-ahead=b,c,g,i,i~,v -> keep*2
+when before=glides voice!=female syllable-from-end=at-least-1 -> keep,tilt(-2)
+when voice!=female syllable-from-end=at-least-1 -> keep*2
+when sound=i before=a after=k two-back=plain-two-back two-ahead=R,b,p duration=at-least-36ms -> keep*2
+when before=glides voice=regular-female syllable-from-end=at-least-1 formants=at-least-5 -> -1dB,tilt(-2)
+when after!=tilt-left three-ahead=c,u voice=small-or-whisper -> tilt(-2)-2dB,-1dB
+when sound!=u~ before=fricatives after=S two-back!=pause,N,R,S,Y,Z,a~,b,e,e~,f,i~,ly,n,s,u~,v,z,edge,unlisted duration=under-36ms -> tilt(-2),keep
+when before!=M voice=regular-female stress!=none syllable-from-end=under-1 -> -1dB,tilt(-2)
+within sound!=u~
+    when before=e after=k two-back=E,W,a three-ahead=pause,a,e,f,i,ly,m,n,s,t,u,v next-transition=under-33ms duration=under-33ms phrase-type!=1 -> keep*2
+    when after=S,Z,a,e,i,k,n,o~,r,s two-back=W,m,p,w two-ahead!=plain-two-ahead duration=at-least-36ms -> keep*2
+    within after=k two-back=plain-two-back next-transition=at-least-33ms duration=under-36ms
+        when three-ahead!=R,Z,a,o~,r -> tilt(-2),keep
+        when before=a -> keep*2
+        otherwise -> tilt(-2),keep
+    end
+    when before=e after=k two-back!=pause,E,N,R,W,Y,Z,a,a~,b,e,e~,f,i~,ly,n,u~,edge,unlisted three-ahead=pause,a,e,f,i,ly,m,n,s,t,u,v duration=under-33ms -> keep*2
+end
+when sound=e~,o~ after=glides two-back!=plain-two-back two-ahead!=f,k,s -> keep*2
+within duration=at-least-36ms
+    when sound=e~ before=plain-voicing-right after=central-left two-ahead=l -> tilt(-2),keep
+    when sound!=i,u~ before=plain-voicing-right after=central-left two-back!=pause,N,R,Y,Z,a~,b,e,e~,f,i~,ly,n,t,u~,edge,unlisted two-ahead!=pause,N,S,W,Y,Z,e~,f,g,s,u~,v,unlisted three-ahead!=t -> keep*2
+    when sound=i before=R,l after=k two-back=voicing-before-k two-ahead!=R,b,p,t three-ahead!=a,a~,e,i,o,o~,u -> tilt(-2),keep
+end
+within voice=regular-female
+    when before!=glides two-ahead!=fricatives syllable-from-end=at-least-2 -> -1dB,keep
+    when before!=glides two-ahead=fricatives syllable-from-end=at-least-1 transition=at-least-42ms -> -3dB,keep
+    when two-ahead=pause,S,Z,f,l,ly,s,v,z stress!=none syllable-from-end=under-1 formants=under-5 -> -3dB,keep
+end
+when sound!=u~ before!=a,o,s,u,w,z after=ly,m two-back=W two-ahead!=plain-two-ahead duration=at-least-36ms -> tilt(-2),keep
+within duration=under-36ms
+    within two-back=S,s,v,z
+        when sound=e~ after=central-left-no-k two-ahead!=E,c,e,k,n,o~,p,s,w,z,M -> keep*2
+        within sound!=u~
+            when before=p after=S,Z,a,e,i,ly,o~,r,s -> tilt(-2),keep
+            when after=S,Z,e,i,ly,m,n,o~,r,s two-ahead=E,c,e,k,n,o~,p,s,w,z,M -> keep*2
+            when after=central-left-no-k -> tilt(-2),keep
+        end
+    end
+    when sound!=u~ before!=M after=S two-back=plain-two-back previous-stress!=edge -> keep*2
+end
+within voice=regular-female
+    within stress!=none syllable-from-end=under-1
+        when two-ahead!=pause,S,Z,f,l,ly,s,v,z -> -1dB,keep
+        when transition=at-least-35ms transition=under-40ms -> tilt(-7),keep
+        otherwise -> -3dB,keep
+    end
+    within syllable-from-end=at-least-1
+        when before!=glides two-ahead=fricatives next-transition=at-least-20ms previous-duration=under-146ms -> tilt(-7),keep
+        when before!=glides two-ahead=fricatives -> -3dB,keep
+        when formants=at-least-5 -> -1dB,keep
+        when before!=glides transition=at-least-30ms transition=under-45ms -> tilt(-5),keep
+        when before!=glides -> -1dB,keep
+        when transition=at-least-30ms transition=under-45ms -> tilt(-5),tilt(-2)
+        otherwise -> -1dB,tilt(-2)
+    end
+end
+within two-back!=plain-two-back
+    when voice!=small-or-whisper word-accent!=-1 -> keep*2
+    when sound=e~,o~ two-ahead!=f,k,s -> tilt(-2),keep
+    when after=w,z voice!=small-or-whisper -> keep*2
+    when sound=e~,o~ after=W,i,k,n,r,u,u~,y -> keep*2
+    when sound=e~,o~ -> tilt(-2),keep
+    when before=n after=fricatives voice!=small-or-whisper -> keep*2
+    when before!=d,e~,M after!=i three-ahead!=pause voice!=small-or-whisper -> tilt(-2),keep
+end
+when sound!=u~ before=S,Z after!=central-left two-ahead!=S,Z,a~,e,i~,k,p,r,w,M -> keep*2
+when before=vowels after!=R,i,l,ly,r two-back!=plain-two-back voice!=small-or-whisper -> keep*2
+when sound!=u~ before!=M after!=k two-ahead=b three-ahead=r syllable-size=at-least-3 duration=under-36ms -> tilt(-2),keep
+when sound!=u~ before!=M after=central-left-no-S-k two-back=plain-two-back syllable-size=at-least-3 duration=under-36ms previous-stress!=edge -> keep*2
+when after!=i two-back!=plain-two-back three-ahead=a,e,o,o~ voice!=small-or-whisper -> tilt(-2),keep
+when before=M after!=i two-back!=plain-two-back voice!=female -> keep*2
+within duration=under-36ms
+    when sound=e~ before!=M after=central-left-no-S-k three-ahead!=plain-three-ahead previous-stress!=edge -> keep*2
+    when sound!=u~ after=central-left-no-S-k two-back=plain-two-back two-ahead=l -> tilt(-2),keep
+    when sound=e~ before!=f,M after=Z,a,e,i,m,n,o~,s two-ahead=W,b,p,w three-ahead!=y next-stress!=secondary -> tilt(-2),keep
+    within sound!=u~
+        when before!=M after=Z,a,e,i,ly,o~,r,s two-back=plain-two-back next-stress=secondary -> tilt(-2),keep
+        when before!=M after=central-left-no-S-k two-back=E,d,g,o,p three-ahead!=y next-stress!=secondary -> tilt(-2),keep
+        when before=f after=Z,s two-ahead!=m three-ahead!=E,R,Y,e~,f,ly,m,o~,u~,w,edge,unlisted previous-stress!=edge -> keep*2
+        when before!=M after=o~ two-back=voicing-two-back two-ahead!=W,a,b,m,p,w three-ahead!=y -> tilt(-2),keep
+        when before!=f,M after=Z,a,e,i,m,n,o~,s two-back=voicing-two-back two-ahead!=m three-ahead!=E,R,Y,e~,f,ly,m,o~,u~,w,y,edge,unlisted previous-stress!=edge -> keep*2
+        when before=vowels after=k two-ahead!=narrow-two-ahead -> keep*2
+        when before=a after=k three-ahead=u voice!=regular-female transition=under-27ms -> tilt(-2),keep
+    end
+end
+when sound!=u~ before=E,S,Z,a,d,e~,f,g,i after=k two-back=plain-two-back two-ahead=narrow-two-ahead three-ahead!=E,N,S,W,Y,b,c,i~,o,p,u~,w,M,edge,unlisted duration=under-33ms -> keep*2
+within duration=under-36ms
+    when sound!=u~ after=k two-back=plain-two-back duration=at-least-33ms transition=under-27ms -> tilt(-2),keep
+    when sound!=e,u~ before!=M after=Z,a,e,i,m,n,o~,s two-back=voicing-two-back three-ahead!=y next-stress!=secondary -> tilt(-2),keep
+    when sound=e~ before!=E,S,Z,a,d,e,e~,f,g,i after=k next-transition=under-21ms duration=at-least-19ms transition=under-23ms -> tilt(-2),keep
+end
+when before=M after!=ordinary-lookahead two-back!=plain-two-back voice=regular-female -> -3dB,keep
+when sound!=u~ before!=E,S,Z,a,d,e,e~,f,g,i after=k two-ahead=d,k,t,z duration=under-36ms transition=at-least-23ms -> keep*2
+when before=M after!=i two-back!=plain-two-back voice=regular-female -> -1dB,keep
+when sound=u~ after=e~ three-ahead=i voice!=small-or-whisper -> tilt(-2),keep
+within before!=E,S,Z,a,d,e,e~,f,g,i after=k
+    within sound!=u~ next-transition=under-21ms
+        when two-ahead=d,k,t,z three-ahead!=a duration=under-36ms -> keep*2
+        when two-back=plain-two-back next-transition=at-least-11ms duration=under-19ms transition=under-27ms -> tilt(-2),keep
+        when two-ahead=narrow-two-ahead duration=under-36ms transition=under-23ms -> keep*2
+    end
+    when sound=i two-back=plain-two-back duration=under-36ms transition=under-27ms -> tilt(-2),keep
+end
+within sound!=u~ duration=under-36ms
+    when before!=M after=central-left-no-S-k two-back=voicing-two-back three-ahead=o~ next-stress!=secondary -> tilt(-2),keep
+    when before!=M after=ly,r two-back=a,c,i,k,l,m,o~,r,t,u,w,y,M three-ahead!=E,R,Y,e~,f,ly,m,u~,w,y,edge,unlisted previous-stress!=edge -> keep*2
+    when before=g,k after=central-left-no-S-k two-back=plain-two-back three-ahead=y next-stress!=secondary -> tilt(-2),keep
+    when before!=M after=central-left-no-S-k two-back=plain-two-back three-ahead=y previous-stress!=edge -> keep*2
+    when before=f after=a,e,i,m,n,o~ two-back=voicing-two-back two-ahead!=m next-stress!=secondary -> tilt(-2),keep
+    when before!=M after=m,n two-back=plain-two-back three-ahead=plain-three-ahead previous-stress!=edge -> keep*2
+    within after=k
+        when before!=E,S,Z,a,d,e,e~,f,g,i two-ahead=narrow-two-ahead transition=under-23ms -> keep*2
+        within two-back=plain-two-back
+            when three-ahead!=g voice!=regular-female transition=under-27ms -> tilt(-2),keep
+            when before=E,S,Z,a,d,e,e~,f,g,i two-ahead=narrow-two-ahead -> keep*2
+            when transition=under-27ms -> tilt(-2),keep
+            when two-ahead=E,S,a,a~,b,c,e,i,i~,l,m,o,o~,p,r,s,w,M -> keep*2
+            otherwise -> tilt(-2),keep
+        end
+    end
+end
+when sound!=i,u~ before=m,M after=central-left two-back=plain-two-back two-ahead=s -> tilt(-2),keep
+when sound=i before=v after=k two-back=voicing-before-k two-ahead!=R,b,p,t three-ahead!=a,a~,e,i,k,o,o~,u words-left=at-least-7 -> tilt(-2),keep
+when sound!=u~ before=a,o,s,u,w,z after=a,e,i,k,ly,m,n,o~,r two-back=a two-ahead!=plain-two-ahead -> tilt(-2),keep
+when sound=i before=a after=k two-back=voicing-before-k two-ahead!=t three-ahead=R nuclear-tone!=3 -> keep*2
+within two-ahead=fricatives
+    when sound=i before=plain-voicing-right after=k two-back=W,m,w three-ahead!=a,a~,e,i,o,o~,u previous-stress!=none -> tilt(-2),keep
+    when after=i two-back!=plain-two-back voice!=female -> keep*2
+    when after=i two-back!=plain-two-back voice=regular-female -> -1dB,keep
+end
+when after=i two-back!=plain-two-back voice!=small-or-whisper -> tilt(-2),keep
+when sound!=u~ before=M after=central-left-no-k two-ahead!=stops duration=under-36ms -> tilt(-2),keep
+when sound!=u~ before=M after=central-left-no-k duration=under-36ms previous-stress!=edge -> keep*2
+within two-back!=plain-two-back voice!=small-or-whisper
+    when before!=d three-ahead=pause -> keep*2
+    when before!=stops -> tilt(-2),keep
+    when three-ahead=glides -> keep*2
+    otherwise -> tilt(-2),keep
+end
+within duration=under-36ms
+    when sound!=u~ after=central-left-no-S-k three-ahead!=plain-three-ahead -> tilt(-2),keep
+    when sound=e after=Z,a,e,i,o~,s previous-stress!=edge -> keep*2
+    when sound!=u~ after=central-left-no-k -> tilt(-2),keep
+end
+when sound!=u~ after=ly,m two-ahead!=plain-two-ahead -> keep*2
+when sound=u~ after=w,y three-ahead=i voice!=female -> keep*2
+when sound=u~ after=w,y three-ahead=i voice=regular-female -> -1dB,keep
+when sound!=u~ after!=central-left two-ahead!=S,Z,a~,e,i~,k,p,r,u,w,M three-ahead!=i~,v -> tilt(-2),keep
+when sound!=u~ after!=central-left two-ahead!=S,Z,a~,e,i~,k,p,r,u,w,M -> keep*2
+when sound=i before=plain-voicing-right after!=u,w,z two-ahead=R,b,p three-ahead!=a,i,l -> tilt(-2),keep
+when sound!=u~ before=stops after=S,Z,s two-ahead!=plain-two-ahead -> keep*2
+when sound!=i,u~ before=plain-voicing-right two-back!=t two-ahead=s three-ahead!=t -> keep*2
+when sound!=i,u~ before=plain-voicing-right after=central-left two-ahead=plain-two-ahead -> tilt(-2),keep
+within sound!=u~
+    when before=a,i,l,m,n,o,o~,s,t,u,u~,v,w,M after=u,w,z two-back=l,r -> tilt(-2),keep
+    when before=a,i,l,m,n,o,o~,s,t,u,u~,v,w,M after=u,w,z -> keep*2
+    when after!=central-left two-ahead!=u -> tilt(-2),keep
+    when before=stops two-back!=i two-ahead=N,W,Y,Z,e~,g,u~,v -> tilt(-2),keep
+    when before!=a,b,d,g,k,o,p,s,t,u,w,z two-ahead!=plain-two-ahead -> tilt(-2),keep
+    when two-ahead=pause,S,f,unlisted next-stress=none -> keep*2
+    when before=stops two-back!=i two-ahead=pause,S,f,unlisted -> tilt(-2),keep
+    when two-ahead!=plain-two-ahead -> keep*2
+    when before=N,W,Y,a~,b,k,ly,n,o~,r,y,edge,unlisted after=i transition=under-43ms -> keep*2
+end
+when sound=i before=a after=vowels two-ahead!=R,b,p,t three-ahead!=a,a~,e,i,o,o~,u -> tilt(-2),keep
+when sound=i before!=N,W,Y,a~,b,f,k,ly,n,o~,r,s,y,edge,unlisted after=S,Z,a,e,i,ly,m,n,o~,s two-back!=S,g,k,l,o,o~,p,s,v,z two-ahead!=t three-ahead!=E,N,W,Y,a,a~,c,e,e~,i,i~,o,o~,u,u~,unlisted nuclear-tone!=3 -> keep*2
+when sound!=u~ before=a,i,l,m,n,o,o~,s,t,u,u~,v,w,M after!=central-left -> tilt(-2),keep
+when sound!=u~ after!=central-left -> keep*2
+when sound=i before=p,t,u~ two-back=g,k,l,o,o~,p,v,z -> keep*2
+within sound!=u~ before!=plain-voicing-right
+    when transition=under-43ms -> tilt(-2),keep
+    when three-ahead=a -> keep*2
+    when duration=at-least-51ms -> tilt(-2),keep
+end
+when sound=i two-ahead=R,b,p -> keep*2
+when sound!=u~ before!=plain-voicing-right -> keep*2
+
+# On i, phrase types 3 and 9 are the yes-no and wh-question classes.
+# Nuclear tone 3 marks an exclamation.
+within sound=i
+    when after=r -> tilt(-2),keep
+    when two-back=fricatives -> tilt(-2),keep
+    when two-back=g,k,l,o,o~,p -> tilt(-2),keep
+    when after=e,i,n,o~,s three-ahead=a,a~,e,i,o,o~,u -> tilt(-2),keep
+    when three-ahead=a,a~,e syllables-left=under-6 -> keep*2
+    when two-back!=a,i three-ahead=a syllables-left=under-13 -> keep*2
+    when three-ahead=i,o,o~,u phrase-type=3,9 syllables-left=under-6 -> keep*2
+    when after=fricatives three-ahead=E,N,W,Y,c,e~,i~,u~,unlisted -> keep*2
+    when three-ahead=E,N,W,Y,c,e~,i~,u~,unlisted -> tilt(-2),keep
+    when three-ahead!=vowels nuclear-tone=3 -> tilt(-2),keep
+    within three-ahead=vowels
+        when two-ahead=l,ly,r syllables-left=under-4 -> tilt(-2),keep
+        when two-back=a,i,y syllables-left=under-6 -> keep*2
+        when after!=fricatives syllables-left=under-6 -> tilt(-2),keep
+        when two-ahead=fricatives syllables-left=under-9 -> keep*2
+        when syllables-left=under-6 -> tilt(-2),keep
+        when two-back=i previous-stress=none -> keep*2
+        when before=E two-back=a -> keep*2
+        when before!=e two-ahead=l,ly,r syllables-left=under-13 -> tilt(-2),keep
+        when two-back=i,y -> keep*2
+    end
+    within three-ahead!=vowels
+        when two-back=m,M two-ahead=t -> keep*2
+        when two-ahead=t -> tilt(-2),keep
+        when after=fricatives -> tilt(-2),keep
+    end
+    when two-back=i,u three-ahead=k -> keep*2
+    when after=Z,ly syllables-left=at-least-13 -> keep*2
+    when after!=k three-ahead!=vowels -> keep*2
+    when two-back!=W,m,w three-ahead=k -> tilt(-2),keep
+    when two-back!=W,m,w three-ahead=R -> tilt(-2),keep
+    within three-ahead!=vowels
+        when two-back=W,m,w two-ahead=fricatives -> keep*2
+        when two-back=W,m,w -> tilt(-2),keep
+        when before!=m,p,w syllables-left=at-least-14 -> keep*2
+        when before=m,p,w next-stress=none -> keep*2
+        when before=m,p,w -> tilt(-2),keep
+        when words-left=at-least-6 words-left=under-7 -> tilt(-2),keep
+        otherwise -> keep*2
+    end
+    within syllables-left=under-13
+        when two-back!=a -> keep*2
+        when two-ahead=l,ly,r -> tilt(-2),keep
+        otherwise -> keep*2
+    end
+    when before=E,a,d,g,u~ -> keep*2
+    otherwise -> tilt(-2),keep
+end
+
+# Resolve the remaining release contexts before the onset adjustments.
+within after=E,a,i,o~,r three-ahead=i
+    apply release-tilt
+end
+within after=E,a,e~,i,o~,r,w,y
+    within two-ahead=glides
+        apply release-tilt
+    end
+    when three-ahead=o~ voice!=female -> keep*2
+    when three-ahead=o~ voice=regular-female -> -1dB,keep
+    when voice!=small-or-whisper -> tilt(-2),keep
+end
+within before!=nasal-context
+    apply release-tilt
+end
+when two-ahead=t voice!=small-or-whisper -> tilt(-2),keep
+when after!=fricatives voice!=female -> keep*2
+when after=fricatives voice!=small-or-whisper -> tilt(-2),keep
+within voice=regular-female
+    when formants=at-least-5 -> -1dB,keep
+    when next-transition=at-least-30ms next-transition=under-45ms -> tilt(-5),keep
+    otherwise -> -1dB,keep
+end
+
+# The remaining small and whisper voices lose one decibel on the
+# second point. The first can lose two or four plus a tilt term.
+within after!=tilt-left
+    when two-ahead!=R,Z,a,d,f,k,p,t -> tilt(-2)-4dB,-1dB
+    when three-ahead=e~ -> -1dB*2
+    otherwise -> tilt(-2)-2dB,-1dB
+end
+within two-ahead=tilt-lookahead
+    when stress!=none -> tilt(-2)-2dB,-1dB
+    when three-ahead=o~ -> -1dB*2
+    when two-back=e two-ahead=short-tilt-lookahead -> tilt(-2)-2dB,-1dB
+    when three-ahead!=i -> -1dB*2
+    otherwise -> tilt(-2)-2dB,-1dB
+end
+when join!=none -> tilt(-2)-2dB,-1dB
+otherwise -> tilt(-2)-4dB,-1dB

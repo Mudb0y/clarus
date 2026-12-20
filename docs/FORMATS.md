@@ -669,7 +669,8 @@ use the layout of type 6.
 
 The writer puts the synthesis tests first, then any additional tests
 needed for diagnostics. Two lists of clauses follow the test words.
-The first two header bytes select the operand layout.
+When the rule count byte is nonzero, the first two header bytes
+select the operand layout.
 
 | First byte | Total tests | Synthesis tests | Layout |
 |---|---|---|---|
@@ -683,11 +684,20 @@ The synthesis count cannot exceed the total. The special pair
 zero synthesis tests and 128 diagnostic tests. Earlier readers reject
 wide programs.
 
+A zero rule count byte introduces an extended program. A second
+header word supplies the high byte of the synthesis test count,
+the high byte of the total test count, then the 16-bit rule count.
+The first word's first two bytes hold the corresponding low bytes.
+Both counts are plain integers here. There are 1 to 65535 rules
+and at most 32768 tests. At least one of the rule count and total
+test count must exceed 255. Readers that only support one header
+word reject the zero rule count.
+
 For 1 through 255 diagnostic entries, the header count must equal
 `c`. For 256 through 65535 entries, the header count must be zero
 and `c` supplies the count. The loader checks that exactly this many
 clauses fit and that the last is unconditional. Earlier readers reject
-the zero count. The maximum number of synthesis clauses remains 255.
+the zero count.
 
 1. A synthesis clause has a length byte, its test operands and an
    unsigned LEB128 record number.
@@ -701,6 +711,11 @@ new tests, `ceil(n / 8)` bytes immediately before the indices give
 their negation bits, least significant bit first. Unused high bits
 must be zero. Wide diagnostic clauses use only positive predicates
 and omit these bytes.
+
+Extended operands occupy two bytes each, low byte first. Bits 0 to
+14 give the test index. Bit 15 negates a synthesis test and must
+be zero in a diagnostic clause. The prefix length counts tests in
+every layout, independent of the number of bytes each takes.
 
 Length bytes 0 through 128 give the literal number of tests. For
 larger bytes the low four bits give the number of initial tests reused

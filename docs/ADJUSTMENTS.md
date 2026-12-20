@@ -354,6 +354,26 @@ In [Canadian French](../lang/frca/data/targets.rules) compare
 `stress_next=edge` with `stress_next=0` on `snd=a snd_next=R v_class=1`.
 The former lowers both points by 1 dB and the latter only the first.
 
+In [Brazilian Portuguese](../lang/ptbr/data/targets.rules), the two
+points can respond differently to the same voice. Try
+
+    zig-out/host/clarus-datac --explain targets/AV.voice \
+      lang/ptbr/data/phones.tsv lang/ptbr/data/mouth.tsv \
+      lang/ptbr/data/targets.clm lang/ptbr/data/targets.rules \
+      snd=u~ v_class=3
+
+Entry 2942 selects `tilt(-2)-4dB,-1dB`. The first point adds
+`trunc(-2 * tilt / 40) - 4` dB to the original level. The second
+loses 1 dB regardless of tilt. To change only the fixed part of
+the first point, edit the offset after the closing parenthesis.
+Use either an explicit offset or a calibration such as `tilt(-8@18)`
+on any one point. Both occupy the same field in the compiled record.
+
+Try `snd=e snd_next2=S syl_from_end=1 of=0` and change `of` to
+`inserted`. The first query adjusts the first point by tilt at
+entry 2899. The second keeps both points at entry 2865. This
+distinction survives even when the sound itself is identical.
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -480,7 +500,7 @@ line. Each subsequent voice rule supplies one answer per track in that order.
 All conditions on a line must hold. The first matching line wins.
 An `otherwise` outside any `within` ends the program. The compiler rejects
 unreachable lines, repeated tracks, duplicate predicates on a line and
-unknown names. Each track supports 255 compiled rows and 255 distinct
+unknown names. Each track supports 65535 compiled rows and 32768 distinct
 tests including diagnostics. Each row or diagnostic path can use up
 to 128 tests. At most 65535 diagnostic entries can be retained.
 
@@ -490,6 +510,7 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `two-back=m`, `two-ahead=n`, `three-ahead=Z` | Sound at the stated distance |
 | `sound=nasals` | Membership in a previously defined group |
 | `phoneme=C,J` | Underlying phoneme from the phone inventory, before sound realization |
+| `phoneme=inserted` | Sound with no underlying phoneme, represented by 65534 |
 | `voice=female` | Voice class at least 1, including small female and female whisper |
 | `voice=regular-female` | Voice class 1 only |
 | `voice=small-or-whisper` | Voice class at least 2 |
@@ -498,6 +519,7 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `class=nasal`, `next-class=vowel`, `previous-class=stop` | Manner class of this sound or a neighbor |
 | `previous-stress=edge`, `next-class=edge` | Missing stress or manner class, distinct from `none` |
 | `word=first` | First sound in a word with multiple sounds. Other positions are only, mid and last |
+| `first-word=yes`, `last-syllable=no` | First word of the phrase, or any syllable before the last in the word, respectively |
 | `place=labial,velar` | Place of articulation. Other names are none, labiodental, dental, alveolar, postalveolar, retroflex, palatal, uvular and glottal |
 | `next-closing=yes` | A closing pause follows before the next speech sound |
 | `nucleus=yes` | Current sound is the syllable nucleus |
@@ -511,7 +533,9 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `phrase-type=1` | Signed 16-bit phrase code, the comma class in Brazilian Portuguese |
 | `word-accent=-1` | Exact signed 16-bit word accent value |
 | `word-type=3`, `phrase-tone=0` | Language-specific word type and phrase tone codes, signed 16-bit values |
+| `phrase-type=3,9`, `nuclear-tone=3` | A list of alternative phrase codes, or a nuclear tone code. See the language's `codes.tsv` |
 | `duration=under-54ms` | Current segment lasts less than 54 ms |
+| `previous-duration=under-36ms` | Previous segment lasts less than 36 ms |
 | `next-duration=at-least-118ms` | Following segment lasts at least 118 ms |
 | `interior=under-148ms` | Current duration minus its lead is below 148 ms |
 | `transition=under-119ms` | Current segment's lead is below 119 ms |
@@ -562,6 +586,7 @@ takes precedence over either alias in a query.
 | `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a voicing or frication level, clamping the result at zero |
 | `set(50dB)` | Set a voicing or frication level to a value from 0 to 32767 dB |
 | `tilt(-4)` | Adjust a voicing or frication level by a tilt coefficient from −60 to 60, excluding zero |
+| `tilt(-2)-4dB` | Apply a nonzero signed 16-bit offset in addition to the live tilt term |
 | `tilt(-20@18)` | Add a separately calculated fixed tilt adjustment. Calibration must be 1 through 32767 and the resulting offset must fit a signed 16-bit value |
 | `full-tilt(-8)` | Use tilt without sample rate scaling. Accepts the same optional calibration |
 | `third`, `third(85)` | Use a live or calibrated third of idle on OQ |
@@ -601,11 +626,11 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 257 outputs across 15 languages. These include
+The current files replace 258 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
 all 75 bandwidth voice outputs, all 30 upper formant voice outputs,
 all 23 frication band adjustments, all 14 AF voice adjustments and
-12 AV voice adjustments.
+all 13 AV voice adjustments.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
 rule covers both and inspection preserves the separate entry numbers.
@@ -667,9 +692,12 @@ stress and explicit zero stress in British English and US Spanish.
 For AV we compared sequences in time order, including unchanged
 points. Grouping by tail duration exposed the short and long cases
 in Finnish and Italian. The English variants share the eight-point
-release on F, b, d and g in some contexts. Much of the remaining
-sound context in these programs is still empirical. Brazilian
-Portuguese AV remains in the reference model.
+release on F, b, d and g in some contexts. In Brazilian Portuguese
+we grouped measured outcomes by which point changes with tilt.
+The `release-tilt` pattern shares one correction across three contexts.
+The phrase codes come from the local [code table](../lang/ptbr/data/codes.tsv).
+Many of the sound groups still describe empirical exceptions. Their
+names identify where the rules use them and imply no phonetic class.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

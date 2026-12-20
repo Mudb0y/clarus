@@ -19,6 +19,7 @@
 #include "dc_select.h"
 #include "model/feat.h"
 #include "model/voice.h"
+#include "utt/utt.h"
 #include "pack/clm_int.h"
 
 #define TABP(h, t, type) ((const type *)(const void *)((const uint8_t *)(h) + (h)->tab[t].off))
@@ -137,6 +138,8 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
         return false;
     if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "pause"))
         *out = CLARUS_SOUND_PAUSE;
+    else if (f.domain == CLARUS_FD_PHONEME && !strcmp(s, "inserted"))
+        *out = CLARUS_OF_INSERTED;
     else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME ||
               f.domain == CLARUS_FD_STRESS || f.domain == CLARUS_FD_CLASS) &&
              !strcmp(s, "edge"))
@@ -287,29 +290,34 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
 static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *feat, const clm_out *o,
                             unsigned *row, unsigned *trace, uint32_t *result)
 {
+    unsigned rules = clm_rule_count(p), total = clm_test_count(p);
     const uint8_t *code = clm_clauses(p);
-    uint32_t at = 0, size = (o->b - 1u - p->total) * 4u;
+    uint32_t at = 0, size = (o->b - clm_header_words(p) - total) * 4u;
     /* Rebuild the complete condition list to show the author every
        predicate, even if the VM reused its earlier result. */
     uint16_t ops[CLM_STREAM];
     bool chosen = false, wide = clm_wide(p);
-    for (unsigned j = 0; j < p->rules + o->c; j++) {
+    for (unsigned j = 0; j < rules + o->c; j++) {
         unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
         unsigned suffix = clm_clause_suffix(tag), n = prefix + suffix;
         const uint8_t *signs = code + at;
-        if (wide && j < p->rules)
+        if (wide && j < rules)
             at += (suffix + 7u) / 8u;
         for (unsigned k = 0; k < suffix; k++) {
+            if (!p->rules) {
+                ops[prefix + k] = (uint16_t)(code[at + 2 * k] | ((unsigned)code[at + 2 * k + 1] << 8));
+                continue;
+            }
             unsigned op = code[at + k];
-            bool neg = wide ? j < p->rules && (signs[k / 8] & (1u << (k & 7))) :
+            bool neg = wide ? j < rules && (signs[k / 8] & (1u << (k & 7))) :
                               (op & CLM_STREAM) != 0;
             ops[prefix + k] = (uint16_t)((wide ? op : op & CLM_TEST_ID) | (neg ? DC_NEGATE : 0));
         }
-        at += suffix;
+        at += p->rules ? suffix : 2 * suffix;
         uint32_t id = 0;
-        if (j < p->rules && !clm_read_uleb(code, size, &at, &id))
+        if (j < rules && !clm_read_uleb(code, size, &at, &id))
             return false;
-        if (chosen && j < p->rules)
+        if (chosen && j < rules)
             continue;
         unsigned k;
         for (k = 0; k < n; k++) {
@@ -322,8 +330,8 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
         }
         if (k != n)
             continue;
-        if (j >= p->rules) {
-            *trace = j - p->rules;
+        if (j >= rules) {
+            *trace = j - rules;
             return chosen;
         }
         *result = id;
@@ -355,7 +363,7 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         result = rows[row].result;
         trace = diag[clm_choose(diag, bits)].result;
     }
-    printf("  %s %u", row + 1 == p->rules ? "otherwise" : "rule", row + 1);
+    printf("  %s %u", row + 1 == clm_rule_count(p) ? "otherwise" : "rule", row + 1);
     if (*where(a, out, true, row, at, sizeof at))
         printf(" (%s)", at);
     printf(", record %u\n", result);
