@@ -462,7 +462,7 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         /* An inclusive count interval uses a pair of existing thresholds.
            This keeps the cut points available for diagnostic reuse. */
         if (upper && *yes && arg[0] >= '0' && arg[0] <= '9' &&
-            (!strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
+            (section == DC_BANDS || !strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
             t->name = thresholds[i].feature;
             t->op = CLM_N_LT;
             return interval(t, arg, yes, upper, 0, INT16_MAX);
@@ -947,11 +947,11 @@ static bool narrow(dc_select *s, unsigned r, char *arg)
 /* A scope adds its conditions to each enclosed row. It costs no
    stack or control instructions at synthesis time. Each nested
    scope must add at least one new predicate. */
-enum { MAX_COLUMNS = 4 };
+enum { MAX_COLUMNS = 4, MAX_BANDS = 6 };
 
 typedef struct scope {
     struct scope *parent;
-    dc_clause prefix[MAX_COLUMNS];
+    dc_clause prefix[MAX_BANDS];
     unsigned first;
     char *surround;
     int line;
@@ -1201,6 +1201,68 @@ static const char *pause_feature(const char *name)
     return name;
 }
 
+static dc_select *begin_band(clarus_datac *dc, const clarus_datac_file *f, int line,
+                             const char *name, dc_select **list)
+{
+    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", NULL };
+    if (dc_name_find(tracks, name) < 0)
+        return NULL;
+    for (dc_select *p = *list; p; p = p->next)
+        if (!strcmp(p->name, name))
+            return NULL;
+    dc_select *s = clarus_datac_alloc(dc, sizeof *s);
+    s->dc = dc;
+    s->file = f;
+    s->name = name;
+    s->line = line;
+    s->next = *list;
+    *list = s;
+    return s;
+}
+
+/* Every track needs both decisions. Coalesce their test dictionaries
+   and keep the original line of each answer for inspection. */
+static int join_bands(clarus_datac *dc, const clarus_datac_file *f, dc_select *levels, dc_select *spans)
+{
+    while (levels) {
+        dc_select *s = levels;
+        levels = s->next;
+        dc_select **link = &spans;
+        while (*link && strcmp(s->name, (*link)->name))
+            link = &(*link)->next;
+        dc_select *span = *link;
+        if (!span || span->header.rules + s->header.rules > UINT16_MAX) {
+            clarus_datac_error(dc, f, s->line, "missing or oversized span for %s", s->name);
+            return -1;
+        }
+        *link = span->next;
+        s->shaped = true;
+        s->band = clarus_datac_alloc(dc, sizeof *s->band);
+        s->band->split = s->header.rules;
+        reserve_rows(s, s->header.rules + span->header.rules);
+        for (unsigned j = 0; j < span->header.rules; j++) {
+            unsigned r = s->header.rules++;
+            const dc_clause *src = span->rules + j;
+            for (unsigned k = 0; k < src->n; k++) {
+                unsigned op = src->ops[k];
+                if (!add_test(s, &s->rules[r], span->tests[op & DC_TEST_ID], !(op & DC_NEGATE))) {
+                    clarus_datac_error(dc, f, span->lines[j], "too many band conditions");
+                    return -1;
+                }
+            }
+            s->rules[r].result = src->result;
+            s->lines[r] = span->lines[j];
+        }
+        s->next = dc->adjustments;
+        dc->adjustments = s;
+    }
+    if (spans) {
+        clarus_datac_error(dc, f, spans->line, "missing level for %s", spans->name);
+        return -1;
+    }
+    return 0;
+}
+
 static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section)
 {
     group *groups = NULL;
@@ -1212,7 +1274,9 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     bool scalar = section != DC_ADJUSTMENTS;
     bool contour = section == DC_COUNTS || section == DC_PLACEMENT || section == DC_HEIGHTS;
     bool pitch = section == DC_OWNERSHIP || contour;
-    dc_select *tracks[MAX_COLUMNS];
+    dc_select *tracks[MAX_BANDS];
+    dc_select *band_levels = NULL, *band_spans = NULL;
+    bool band_span = false;
     int count = 0;
     for (int i = first; i < f->nline; i++) {
         int line = f->line[i].no;
@@ -1235,6 +1299,19 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         if (!count && contour && (!strcmp(w[0], "classes") || !strcmp(w[0], "levels"))) {
             if (!pitch_group(dc, &groups, w, n))
                 goto bad;
+            continue;
+        }
+        if (!count && section == DC_BANDS) {
+            band_span = !strcmp(w[0], "span");
+            if ((!band_span && strcmp(w[0], "level")) || n < 2 || n > MAX_BANDS + 1)
+                goto bad;
+            count = n - 1;
+            for (int j = 0; j < count; j++) {
+                tracks[j] = begin_band(dc, f, line, w[j + 1], band_span ? &band_spans : &band_levels);
+                if (!tracks[j])
+                    goto bad;
+            }
+            started = true;
             continue;
         }
         if (!count && scalar && !(contour && !strcmp(w[0], "pattern"))) {
@@ -1362,11 +1439,11 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 goto bad;
         } else if (arrow + 1 >= n || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
                    (section != DC_PLACEMENT && section != DC_HEIGHTS && !tracks[0]->shaped &&
-                    n - arrow - 1 != (scalar ? 1 : count))) {
+                    n - arrow - 1 != (section == DC_BANDS ? (band_span ? 1 : count) : scalar ? 1 : count))) {
             goto bad;
         }
         scope *child = within ? clarus_datac_alloc(dc, sizeof *child) : NULL;
-        dc_clause *row[MAX_COLUMNS];
+        dc_clause *row[MAX_BANDS];
         for (int j = 0; j < count; j++) {
             if (!within)
                 reserve_rows(tracks[j], r + 2); /* narrow() emits two rows. */
@@ -1378,7 +1455,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             dc_predicate t = { 0 };
             bool yes;
             int upper = INT32_MIN;
-            bool intervals = section == DC_PAUSES || contour;
+            bool intervals = section == DC_PAUSES || section == DC_BANDS || contour;
             if (!condition(dc, groups, w[k], &t, &yes, intervals ? &upper : NULL, section))
                 goto bad;
             if (section == DC_PAUSES && strcmp(tracks[0]->name, "pause.lead"))
@@ -1406,7 +1483,21 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             goto bad;
         for (int j = 0; j < count; j++) {
             dc_select *s = tracks[j];
-            if (section == DC_PLACEMENT) {
+            if (section == DC_BANDS) {
+                if (band_span) {
+                    const char *end = w[arrow + 1];
+                    if (!strcmp(end, "point"))
+                        row[j]->result = CLM_BAND_POINT;
+                    else if (!strcmp(end, "release"))
+                        row[j]->result = CLM_BAND_RELEASE;
+                    else if (!strcmp(end, "end"))
+                        row[j]->result = CLM_BAND_END;
+                    else
+                        goto bad;
+                } else if (!level(w[arrow + 1 + j], s->name, &s->actions[r].values[1])) {
+                    goto bad;
+                }
+            } else if (section == DC_PLACEMENT) {
                 if (!dc_placement_action(&s->actions[r], spans, w + arrow + 1, n - arrow - 1))
                     goto bad;
             } else if (section == DC_COUNTS) {
@@ -1454,7 +1545,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         }
         continue;
     bad:
-        clarus_datac_error(dc, f, line, "%s", section == DC_HEIGHTS ? "invalid pitch height, condition or units" :
+        clarus_datac_error(dc, f, line, "%s", section == DC_BANDS ? "invalid acoustic band, condition, span or frequency" :
+                           section == DC_HEIGHTS ? "invalid pitch height, condition or units" :
                            section == DC_PLACEMENT ? "invalid pitch placement, condition or time" :
                            section == DC_COUNTS ? "invalid pitch count rule, condition or target count" :
                            section == DC_OWNERSHIP ? "invalid pitch ownership rule, condition or syllable" :
@@ -1465,10 +1557,13 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         return -1;
     }
     if (count || (scalar ? !started : !dc->adjustments))
-        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", section == DC_HEIGHTS ? "a pitch height" :
+        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", section == DC_BANDS ? "a level and span" :
+                           section == DC_HEIGHTS ? "a pitch height" :
                            section == DC_PLACEMENT ? "a pitch placement" :
                            section == DC_COUNTS ? "a pitch count rule" :
                            section == DC_OWNERSHIP ? "a pitch ownership rule" : scalar ? "a timing rule" : "an adjustment");
+    if (section == DC_BANDS && !dc->nerror)
+        return join_bands(dc, f, band_levels, band_spans);
     return dc->nerror ? -1 : 0;
 }
 
@@ -1477,6 +1572,8 @@ int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int
     int rc = parse_programs(dc, f, first, unit, section);
     if (rc < 0 && (section == DC_OWNERSHIP || section == DC_COUNTS || section == DC_PLACEMENT || section == DC_HEIGHTS))
         dc->pitch_programs = NULL;
+    else if (rc < 0 && section == DC_BANDS)
+        dc->adjustments = NULL;
     else if (rc < 0)
         dc->timing_programs = NULL;
     return rc;

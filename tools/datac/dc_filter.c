@@ -245,7 +245,7 @@ static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *i
     bool ok = false;
 
     for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
-        if (!clm_blocks(dir[4]))
+        if (!clm_blocks(dir[4]) || dir[4] == CLM_O_BAND)
             continue;
         uint32_t start = dcf_rd32(dir + 8), size = dcf_rd32(dir + 12);
         if (start > words || size > words - start)

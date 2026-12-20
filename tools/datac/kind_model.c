@@ -1535,25 +1535,26 @@ static unsigned shared_tests(const dc_clause *a, const dc_clause *b)
    Consecutive rows with a shared prefix form one conditional block.
    The last row in that block fixes its end, the first writes its test.
    All offsets here are distances from the end of the program. */
-static uint32_t write_blocks(uint8_t *end, const outdef *o)
+static uint32_t write_blocks(uint8_t *end, const outdef *o, unsigned start, unsigned stop_row)
 {
     const dc_select *s = o->select;
     uint32_t stop[CLM_STREAM], size = 0;
     const dc_clause *next = NULL;
-    for (unsigned i = s->header.rules; i; i--) {
+    for (unsigned i = stop_row; i > start; i--) {
         const dc_clause *row = s->rules + i - 1;
-        unsigned shared = i > 1 ? shared_tests(row - 1, row) : 0;
+        unsigned shared = i > start + 1 ? shared_tests(row - 1, row) : 0;
         for (unsigned j = shared_tests(row, next); j < row->n; j++)
             stop[j] = size;
         uint32_t result = s->placement ? 2u * (uint32_t)o->pool->rec[row->result].index :
-                          s->result == DC_HEIGHT ? 2u * clm_zz_encode((int32_t)row->result) : row->result;
+                          s->result == DC_HEIGHT ? 2u * clm_zz_encode((int32_t)row->result) :
+                          s->band ? 2u * row->result : row->result;
         size += uleb_len(result);
         if (end)
             put_uleb(end - size, result);
         for (unsigned j = row->n; j > shared; j--) {
             unsigned op = row->ops[j - 1];
             unsigned id = 2 * (op & DC_TEST_ID) + !!(op & DC_NEGATE);
-            unsigned test = dc_ranked(s) ? 2 * id + 1 : CLM_MAX_COUNT + 1 + id;
+            unsigned test = dc_tagged(s) ? 2 * id + 1 : CLM_MAX_COUNT + 1 + id;
             uint32_t span = size - stop[j - 1];
             size += uleb_len(span);
             if (end)
@@ -1607,14 +1608,29 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
     uint32_t size = 0;
     unsigned rules = s->header.rules;
     unsigned first = 0;
-    if (s->result == DC_COUNT || dc_ranked(s)) {
-        uint32_t bytes = write_blocks(NULL, o);
-        size = uleb_len(bytes) + bytes;
-        if (dst) {
-            put_uleb(dst, bytes);
-            write_blocks(dst + size, o);
+    if (s->result == DC_COUNT || dc_tagged(s)) {
+        if (s->band) {
+            const dc_band *band = s->band;
+            unsigned n = CLM_BAND_SPANS * band->levels;
+            size = 4u * (n + 1);
+            if (dst) {
+                uint32_t *table = (uint32_t *)(void *)dst;
+                table[0] = band->split | ((uint32_t)band->levels << 16);
+                for (unsigned j = 0; j < n; j++)
+                    table[j + 1] = (uint32_t)o->pool->rec[band->records[j]].index;
+            }
         }
-        if (dc_ranked(s))
+        for (unsigned start = 0; start < rules;) {
+            unsigned stop = !start && s->band ? s->band->split : rules;
+            uint32_t bytes = write_blocks(NULL, o, start, stop);
+            if (dst)
+                put_uleb(dst + size, bytes);
+            size += uleb_len(bytes) + bytes;
+            if (dst)
+                write_blocks(dst + size, o, start, stop);
+            start = stop;
+        }
+        if (dc_tagged(s))
             return size + write_trace(dst ? dst + size : NULL, s);
         first = rules;
     }
@@ -2142,7 +2158,8 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->select) {
                 dc_select *s = o->select;
                 uint32_t bytes = write_clauses(NULL, o);
-                eo->type = s->placement ? CLM_O_PLACE : s->result == DC_RECORD ? CLM_O_SELECT :
+                eo->type = s->band ? CLM_O_BAND : s->placement ? CLM_O_PLACE :
+                           s->result == DC_RECORD ? CLM_O_SELECT :
                            s->result == DC_LENGTH ? CLM_O_LENGTH :
                            s->result == DC_COUNT ? CLM_O_COUNT : s->result == DC_HEIGHT ? CLM_O_HEIGHT : CLM_O_FLAG;
                 eo->set = (uint8_t)o->set;
@@ -2429,9 +2446,8 @@ static dc_reference *read_reference(model *m, const outdef *o)
 
 /* A held level refers to its time span by name. Resolve it to
    the model's shape vocabulary, appending a span on a new edit. */
-static bool bind_span(model *m, dc_select *s, unsigned row)
+static bool bind_span(model *m, dc_select *s, unsigned row, dc_action *a)
 {
-    dc_action *a = &s->actions[row];
     clarus_clm_tform ends[2] = { { a->start, a->start, 0, 1, 0 }, { a->end, a->end, 0, 1, 0 } };
     int n = a->width - 1;
     if (s->placement)
@@ -2474,6 +2490,38 @@ static int action_record(model *m, int output, const dc_action *a, int line)
     r->val = clarus_datac_alloc(m->dc, (size_t)r->n * sizeof *r->val);
     memcpy(r->val, a->values, (size_t)r->n * sizeof *r->val);
     return p->nrec++;
+}
+
+/* Combine answers through a small table, so editing either dimension
+   leaves the other independent. Intern every result in the usual pool. */
+static bool bind_band(model *m, int output, dc_select *s)
+{
+    dc_band *b = s->band;
+    int16_t *hz = clarus_datac_alloc(m->dc, (size_t)b->split * sizeof *hz);
+    for (unsigned j = 0; j < b->split; j++) {
+        int16_t v = s->actions[j].values[1];
+        unsigned i = 0;
+        while (i < b->levels && hz[i] != v)
+            i++;
+        if (i == b->levels)
+            hz[b->levels++] = v;
+        s->rules[j].result = i;
+    }
+    unsigned n = CLM_BAND_SPANS * b->levels;
+    b->records = clarus_datac_alloc(m->dc, n * sizeof *b->records);
+    b->pairs = clarus_datac_alloc(m->dc, n * sizeof *b->pairs);
+    for (unsigned j = 0; j < n; j++) {
+        unsigned span = j % CLM_BAND_SPANS;
+        dc_action *a = b->pairs + j;
+        a->start = CLARUS_AN_A;
+        a->end = span == CLM_BAND_END ? CLARUS_AN_B : CLARUS_AN_R;
+        a->width = span == CLM_BAND_POINT ? 2 : 3;
+        a->values[1] = a->values[2] = hz[j / CLM_BAND_SPANS];
+        if (!bind_span(m, s, 0, a))
+            return false;
+        b->records[j] = (uint32_t)action_record(m, output, a, s->line);
+    }
+    return true;
 }
 
 static void bind_select(model *m, dc_select *s)
@@ -2560,8 +2608,10 @@ static void bind_select(model *m, dc_select *s)
         m->set[m->nset++] = (setdef){ .name = t->name, .voc = ft->voc, .val = t->members,
                                       .n = t->n, .line = s->line, .index = t->arg };
     }
-    for (unsigned j = 0; s->result == DC_RECORD && j < s->header.rules; j++) {
-        if ((s->shaped || s->placement) && !bind_span(m, s, j))
+    if (s->band && !bind_band(m, output, s))
+        return;
+    for (unsigned j = 0; !s->band && s->result == DC_RECORD && j < s->header.rules; j++) {
+        if ((s->shaped || s->placement) && !bind_span(m, s, j, &s->actions[j]))
             return;
         s->rules[j].result = (uint32_t)action_record(m, output, s->actions + j, s->lines[j]);
     }
@@ -2931,7 +2981,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             printf("%s %s %s tests %u rules %u entries %u\n",
                    o->type == CLM_O_LENGTH ? "length" : o->type == CLM_O_FLAG ? "flag" :
                    o->type == CLM_O_COUNT ? "count" : o->type == CLM_O_PLACE ? "place" :
-                   o->type == CLM_O_HEIGHT ? "height" : "select",
+                   o->type == CLM_O_HEIGHT ? "height" : o->type == CLM_O_BAND ? "band" : "select",
                    str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);

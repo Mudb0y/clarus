@@ -25,6 +25,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`placement*.rules`](PLACEMENT.md) with `-Drule-vm` | `placement` | Pitch target times in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
+| [`bands.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidth and nasal pole levels and spans in `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -81,13 +82,13 @@ Unknown `#:` keys are rejected.
 | `pitch` | `measured` |
 | `counts`, `heights`, `placement` | `measured` |
 | `accents` | `measured` |
-| `adjustments` | `measured` |
+| `adjustments`, `bands` | `measured` |
 | `segments` | `authored`, `measured` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -719,12 +720,14 @@ as an integer from 0 to 8. Output type 12 (`CLM_O_PLACE`) returns a
 identifies a shape with one time form. The second selects its reference
 segment, with zero for the nucleus anchor, one for the syllable's first
 segment and two for the preceding segment. Output type 13 (`CLM_O_HEIGHT`)
-returns a [signed pitch height](HEIGHTS.md). Types 11 through 13 allow
+returns a [signed pitch height](HEIGHTS.md). Output type 14 (`CLM_O_BAND`)
+combines two choices to select a [held frequency record](BANDS.md).
+Types 11 through 14 allow
 test opcode 5. It compares a signed 32-bit feature with an unsigned threshold from
 32768 through 65535 using strict less than. Earlier readers reject
 these types.
 
-Types 8 through 13 share a header and test representation.
+Types 8 through 14 share a header and test representation.
 The start and length in `INT` words are `a` and `b`. Field `c` counts
 diagnostic entries. Four header bytes give the synthesis test count,
 total test count, rule count and diagnostic clause count. Test words
@@ -763,7 +766,18 @@ and `c` supplies the count. The loader checks that exactly this many
 clauses fit and that the last is unconditional. Earlier readers reject
 the zero count.
 
-Types 11 through 13 use a block program in place of synthesis clauses. The
+Types 11 through 13 use one block program in place of synthesis clauses.
+Type 14 starts with a table after the test words. Its first word gives
+the number of frequency rules in the low 16 bits and the number of
+distinct frequencies in the high 16 bits. Both are positive. Each
+frequency has three consecutive record indices, one word each, in
+`point`, `release`, `end` order. Two block programs follow the table.
+The first returns a zero-based frequency index, the second a span
+index from 0 to 2. Both use the type 12 instruction tags. The rule
+count in the header is the sum of their return counts. The programs
+share the predicate dictionary and have a single diagnostic stream.
+
+Each block program has its own length prefix. The
 first unsigned LEB128 number gives its byte length, excluding the length
 itself. Read each instruction as an unsigned LEB128 number.
 
@@ -791,7 +805,7 @@ to a depth of 128. It reuses the tree validator's scratch storage.
 Execution only moves forward and uses no block stack. Diagnostic
 clauses begin immediately after the program with an empty prefix.
 
-Types 12 and 13 encode diagnostic clauses as `c - 1` operations followed by
+Types 12 through 14 encode diagnostic clauses as `c - 1` operations followed by
 an implicit unconditional clause. Each operation appends one positive
 test to a prefix. Its unsigned LEB128 value shifted right by two gives
 the test index. The low two bits give the number of clauses to emit.

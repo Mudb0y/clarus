@@ -22,12 +22,21 @@ typedef struct dc_clause {
     uint32_t result;
 } dc_clause;
 
+/* Paired acoustic programs share a predicate dictionary. The first
+   split rows select a frequency, the rest its time span. */
+typedef struct dc_band {
+    uint16_t split, levels;
+    uint32_t *records;
+    dc_action *pairs;
+} dc_band;
+
 typedef struct dc_select {
     struct dc_select *next;
     const clarus_datac_file *file;
     const char *name;
     int line;
     bool shaped, placement;
+    dc_band *band;
     enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT, DC_HEIGHT } result;
     int32_t units;                  /* ticks per ms for durations */
     int16_t level;
@@ -51,8 +60,13 @@ static inline bool dc_ranked(const dc_select *s)
     return s->placement || s->result == DC_HEIGHT;
 }
 
+static inline bool dc_tagged(const dc_select *s)
+{
+    return dc_ranked(s) || s->band;
+}
+
 const char *const *dc_adjustment_labels(const char *feature);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS };
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS };
 const char *dc_rank_output(clarus_datac *dc, const char *role, char kind);
 bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j, uint32_t *value);
 typedef struct dc_span dc_span;

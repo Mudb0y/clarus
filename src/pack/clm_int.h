@@ -88,17 +88,31 @@ typedef struct clm_use {
 } clm_use;                  /* 12 bytes */
 
 enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
-       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE, CLM_O_HEIGHT };
+       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE, CLM_O_HEIGHT, CLM_O_BAND };
 enum { CLM_MAX_COUNT = 8 };
 
 static inline bool clm_tagged_blocks(unsigned type)
 {
-    return type == CLM_O_PLACE || type == CLM_O_HEIGHT;
+    return type == CLM_O_PLACE || type == CLM_O_HEIGHT || type == CLM_O_BAND;
 }
 
 static inline bool clm_blocks(unsigned type)
 {
     return type == CLM_O_COUNT || clm_tagged_blocks(type);
+}
+
+/* The low half of the first word counts frequency rules, the high
+   half counts distinct levels. Each level has one record per span. */
+enum { CLM_BAND_POINT, CLM_BAND_RELEASE, CLM_BAND_END, CLM_BAND_SPANS };
+
+static inline unsigned clm_band_rules(const uint32_t *table)
+{
+    return table[0] & UINT16_MAX;
+}
+
+static inline unsigned clm_band_words(const uint32_t *table)
+{
+    return 1 + CLM_BAND_SPANS * (table[0] >> 16);
 }
 
 /* Return true for a result and false for a signed predicate index.
@@ -456,7 +470,7 @@ static inline bool clm_read_uleb(const uint8_t *buf, uint32_t end, uint32_t *pos
     return false;
 }
 
-/* A placement trace appends a positive predicate, then emits zero
+/* A tagged trace appends a positive predicate, then emits zero
    or more successive clauses, dropping one test after each clause. */
 static inline bool clm_trace_step(const uint8_t *code, uint32_t end, uint32_t *at,
                                   unsigned *id, unsigned *drop)

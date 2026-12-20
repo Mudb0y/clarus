@@ -11,7 +11,8 @@ All 15 languages also have [duration settings](#duration-settings),
 [pause rules](PAUSES.md), [transition decisions](#transition-decisions),
 [consonant releases](#consonant-releases),
 [pitch settings](#pitch-settings), [pitch target counts](COUNTS.md),
-[pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md) and
+[pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md),
+[bandwidths and the nasal pole](BANDS.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
@@ -35,7 +36,10 @@ syllable in [`data/counts.rules`](COUNTS.md). Set the heights of the
 points in [`data/heights*.rules`](HEIGHTS.md). Move individual contour
 points in [`data/placement*.rules`](PLACEMENT.md).
 Where present, `data/accents.rules` supplies the accent tables.
-`data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
+Set the default voice's five formant bandwidths and nasal pole frequency
+in [`data/bands.rules`](BANDS.md). The file separates the frequency in Hz
+from the choice of where to place the points.
+`data/targets.rules` supplies held levels, [voice adjustments to bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),
 [open quotient and irregularity](ADJUSTMENTS.md#adjusting-the-voice-source)
 and other voice adjustments. The editable build still reads the paired

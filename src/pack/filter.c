@@ -655,7 +655,7 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
     }
 
     for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
-        if (!clm_blocks(dir[4]))
+        if (!clm_blocks(dir[4]) || dir[4] == CLM_O_BAND)
             continue;
         uint32_t start = fl_rd32(dir + 8), size = fl_rd32(dir + 12);
         if (start > words || size > words - start)

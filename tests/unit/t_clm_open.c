@@ -936,6 +936,50 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         out->unit = CLM_U_MS;
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
+    /* Two levels by three spans. Beta selects a level and alpha
+       selects a point or a hold. Only beta affects the trace. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        out->type = CLM_O_BAND;
+        out->c = s->traces = 2;
+        s->terms = CLM_STREAM | 2;
+        s->total = 11;
+        s->rules = 4;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        const uint8_t rows[40] = {
+            2, 0, 2, 0,
+            0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            4, 1, 1, 0, 2, 4, 5, 1, 0, 4, 1, 0
+        };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 4; j++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j & 1;
+            v[F_B] = j >> 1;
+            const int16_t *rec = clarus_clm_record(&m, 7, v, &width, NULL);
+            CHECK(rec && rec == clarus_clm_record(&m, 7, v, NULL, &entry));
+            CHECK_EQ(width, j == 1 || j == 2 ? 2 : 1);
+            CHECK_EQ(entry, (unsigned)j >> 1);
+        }
+        /* Missing program, excess level count, bad record, wrong
+           split, invalid level or span, crossing the trace, padding. */
+        const uint8_t bad[][2] = {
+            { 0, 0 }, { 0, 4 }, { 2, 0 }, { 2, 3 }, { 24, 8 }, { 0, 1 },
+            { 31, 4 }, { 32, 4 }, { 36, 6 }, { 37, 6 }, { 33, 5 }, { 39, 1 }
+        };
+        for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            code[bad[j][0]] = bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, rows, sizeof rows);
+        }
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
     /* A negative height and a positive fallback share an independent
        trace. The two tag bits leave room for every signed height
        except the sentinel for a missing measurement. */

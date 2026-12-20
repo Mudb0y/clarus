@@ -116,12 +116,13 @@ def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
                 lines.extend(f"{name} {context}\n" for name in names)
     queries = "".join(lines).encode()
     original = evaluate(args.baseline, temp / "reference.pack", sources, stage, queries)
-    if stage in ("timing", "pitch"):
-        sources.extend((data / "codes-core.tsv", data / "codes.tsv"))
+    sources.extend((data / "codes-core.tsv", data / "codes.tsv"))
     if stage == "pitch":
         sources.extend(data / f for f in ("accents.rules", "counts.rules") if (data / f).exists())
         sources.extend(sorted(data.glob("placement*.rules")))
         sources.extend(sorted(data.glob("heights*.rules")))
+    if stage == "targets" and (data / "bands.rules").exists():
+        sources.append(data / "bands.rules")
     edited = evaluate(args.candidate, temp / "rules.pack", sources + [data / f"{stage}.rules"], stage, queries)
     if len(original) != len(lines) or len(edited) != len(lines):
         raise ValueError(f"{data} expected {len(lines)} answers, got {len(original)} and {len(edited)}")

@@ -290,7 +290,7 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
 /* Walk the same bytes independently. For a long program show only
    the conditions that selected the winning source line. */
 static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *feat, const clm_out *o,
-                            unsigned *row, unsigned *trace, uint32_t *result)
+                            unsigned *row, unsigned *span_row, unsigned *trace, uint32_t *result)
 {
     unsigned rules = clm_rule_count(p), total = clm_test_count(p);
     const uint8_t *code = clm_clauses(p);
@@ -301,12 +301,24 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
     bool chosen = false, wide = clm_wide(p);
     uint32_t ends[CLM_STREAM], length = 0;
     unsigned depth = 0;
+    const uint32_t *band = o->type == CLM_O_BAND ? (const uint32_t *)(const void *)code : NULL;
+    unsigned split = band ? clm_band_rules(band) : 0;
+    uint32_t level = 0;
+    if (band)
+        at = clm_band_words(band) * 4u;
     if (clm_blocks(o->type) && !clm_read_uleb(code, size, &at, &length))
         return false;
     unsigned drop = 0;
     for (unsigned j = 0; j < rules + o->c; j++) {
         unsigned n;
         uint32_t id = 0;
+        if (band && j == split) {
+            if (!chosen || !clm_read_uleb(code, size, &at, &length))
+                return false;
+            chosen = false;
+            depth = 0;
+            level = *result;
+        }
         if (clm_blocks(o->type) && j < rules) {
             /* Walk even the skipped blocks to recover source row numbers. */
             while (depth && at == ends[depth - 1])
@@ -373,8 +385,13 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
             *trace = j - rules;
             return chosen;
         }
-        *result = id;
-        *row = j;
+        if (band && j >= split) {
+            *span_row = j;
+            *result = band[1 + CLM_BAND_SPANS * level + id];
+        } else {
+            *result = id;
+            *row = j;
+        }
         chosen = true;
         for (k = 0; k < n; k++)
             show_test(a, o, feat, clm_select_tests(p) + (ops[k] & DC_TEST_ID),
@@ -407,10 +424,10 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
 {
     const clm_select *p = TABP(a->h, CLM_T_INT, clm_select) + o->a;
     char at[1024];
-    unsigned row = 0, trace = 0;
+    unsigned row = 0, span_row = 0, trace = 0;
     uint32_t result = 0;
     if (clm_streamed(p)) {
-        if (!explain_clauses(a, p, feat, o, &row, &trace, &result))
+        if (!explain_clauses(a, p, feat, o, &row, &span_row, &trace, &result))
             return -1;
     } else {
         const clm_case *rows = clm_cases(p), *diag = rows + p->rules;
@@ -421,6 +438,21 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         row = clm_choose(rows, bits);
         result = rows[row].result;
         trace = diag[clm_choose(diag, bits)].result;
+    }
+    if (o->type == CLM_O_BAND) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *tf = NULL;
+        if (!rec || (width != 2 && width != 3) || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
+            return -1;
+        printf("  level %dHz", (int)rec[1]);
+        if (*where(a, out, true, row, at, sizeof at))
+            printf(" (%s)", at);
+        printf("\n  span %s", width == 2 ? "point" : tf[1].a == CLARUS_AN_R ? "release" : "end");
+        if (*where(a, out, true, span_row, at, sizeof at))
+            printf(" (%s)", at);
+        printf(", record %u\n", result);
+        return trace == entry ? 0 : -1;
     }
     printf("  %s %u", row + 1 == clm_rule_count(p) ? "otherwise" : "rule", row + 1);
     if (*where(a, out, true, row, at, sizeof at))
@@ -645,7 +677,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     }
 
     /* A tree: the evaluator's answer first, then the way to it. */
-    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE) {
+    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
         int width = 0;
         const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 
@@ -901,7 +933,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 printf("! %s\n", clarus_err_name(rc));
         } else if (o->type == CLM_O_MATCH) {
             dc_accent_eval(&a.e, out);
-        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE) {
+        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
             int width = 0;
             const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 

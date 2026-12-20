@@ -1,0 +1,228 @@
+#: clarus-data 1
+#: kind bands
+#: lang esus
+#: origin measured
+#: source Bandwidths and nasal pole inferred from the Clarus esus targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group fricatives B D G S f j s z v Z
+group labials B b m p w
+group nasals N m n ng
+group alveolars R d l n r s t z
+group glides w y
+group vowels a e i o u
+group liquids L R l r
+group palatals L N y
+group oral-stops b d g k p t
+
+span B1
+within sound=L,g,k,p,t
+  when next-class=vowel,glide,liquid,nasal,fricative sound=k before=fricatives -> release
+  within next-class!=vowel,glide,liquid,nasal,fricative sound!=L,g,t
+    when before=pause sound!=labials -> end
+    otherwise -> release
+  end
+  otherwise -> end
+end
+within sound=b,d before!=nasals
+  within next-class=vowel,glide
+    when sound!=alveolars before=glides -> release
+    otherwise -> end
+  end
+  when sound=alveolars before=l,r -> end
+end
+otherwise -> release
+
+span B2 B3 B4 FNP
+within sound=B,L,b,g,k,n,p,t,v
+  within sound=L,g,k,p,t
+    within next-class=vowel,glide,liquid,nasal,fricative
+      when sound=k before=fricatives -> release
+      otherwise -> end
+    end
+    when sound=L,g,t -> end
+    when before=pause sound!=labials -> end
+  end
+  when sound=b,w before=vowels -> end
+end
+when sound=d before=a,e,i,l,o,r,u,w,y -> end
+otherwise -> release
+
+span B5
+within sound!=L,g,k,p,t
+  when sound=d before=a,e,i,l,o,r,u,w,y -> end
+  when sound=unlisted,L,b,g,k,p,t,edge before=vowels -> end
+  otherwise -> release
+end
+when next-class=vowel,glide,liquid,nasal,fricative sound=k before=fricatives -> release
+within next-class!=vowel,glide,liquid,nasal,fricative sound!=L,g,t
+  when before=pause sound!=labials -> end
+  otherwise -> release
+end
+otherwise -> end
+
+level B1
+within sound!=L,g,k,p,t
+  within sound=unlisted,L,N,g,k,l,p,t,ng,edge
+    when sound=liquids -> 80Hz
+    when sound=palatals -> 72Hz
+    otherwise -> 108Hz
+  end
+  within before=nasals
+    within sound=vowels
+      when sound=e next-join!=word -> 220Hz
+      within sound!=e
+        within sound=o,u next-join!=word
+          when before=palatals -> 270Hz
+          otherwise -> 320Hz
+        end
+        when sound!=o,u next-join!=word -> 270Hz
+      end
+    end
+    within sound!=vowels
+      within sound=glides after=vowels
+        when sound=labials next-join!=word -> 270Hz
+        when sound!=labials next-join!=word -> 220Hz
+      end
+      when sound=b after!=N,a,e,i,m,o,u,edge -> 200Hz
+    end
+  end
+  within before!=nasals
+    within sound=oral-stops
+      when next-class=vowel,glide sound!=alveolars after!=pause,N,m,edge -> 200Hz
+      when next-class!=vowel,glide sound!=alveolars after!=N,a,e,i,m,o,u,edge -> 200Hz
+    end
+    within sound=vowels before=glides two-ahead=nasals
+      when sound=e same-word-ahead!=no -> 220Hz
+      within sound!=e same-word-ahead!=no
+        when sound!=a,i before=labials -> 320Hz
+        otherwise -> 270Hz
+      end
+    end
+  end
+end
+otherwise -> 120Hz
+
+level B2
+when sound=unlisted,ng,edge -> 400Hz
+when sound=B -> 200Hz
+within sound=N
+  within before!=N,m,n,w,ng
+    within before=k
+      when two-back=w next-join!=none -> 200Hz
+      when two-back!=w three-ahead=B after=o -> 200Hz
+    end
+    when before=G,g,j,ng two-ahead=o after=o -> 200Hz
+  end
+  otherwise -> 100Hz
+end
+within sound=b
+  when before=vowels after=pause,N,m,edge -> 100Hz
+  within before!=vowels after=unlisted,pause,N,a,b,e,i,m,n,o,u,ng,edge
+    within join!=syllable
+      when before=glides after=vowels -> 200Hz
+      otherwise -> 100Hz
+    end
+    when after=nasals -> 100Hz
+  end
+  otherwise -> 200Hz
+end
+when sound=l,m -> 150Hz
+when sound=n -> 300Hz
+within sound=o,u
+  when before=m,n,ng next-join!=word -> 200Hz
+  when before=w two-ahead=nasals -> 200Hz
+  otherwise -> 100Hz
+end
+within sound=w
+  when after=vowels join=none -> 100Hz
+  otherwise -> 80Hz
+end
+when sound=v -> 95Hz
+otherwise -> 100Hz
+
+level B3
+within sound=unlisted,N,edge
+  within before=k
+    when two-back=w next-join!=none -> 99Hz
+    when two-back!=w three-ahead=B after=o -> 99Hz
+  end
+  when before=G,g,j,ng two-ahead=o after=o -> 99Hz
+  otherwise -> 199Hz
+end
+when sound=B -> 300Hz
+within sound=b
+  when before=vowels after=pause,N,m,edge -> 150Hz
+  within before!=vowels after=unlisted,pause,N,a,b,e,i,m,n,o,u,ng,edge
+    within join!=syllable
+      when before=glides after=vowels -> 300Hz
+      otherwise -> 150Hz
+    end
+    when after=nasals -> 150Hz
+  end
+  otherwise -> 300Hz
+end
+within sound=i
+  when before=nasals next-join!=word -> 300Hz
+  when before=glides two-ahead=nasals -> 300Hz
+  otherwise -> 150Hz
+end
+when sound=l -> 100Hz
+when sound=m -> 105Hz
+when sound=n -> 90Hz
+within sound=w
+  when after=vowels join=none -> 500Hz
+  otherwise -> 80Hz
+end
+when sound=ng -> 120Hz
+when sound=v -> 125Hz
+otherwise -> 150Hz
+
+level B4
+within sound!=L,g,k,p,t
+  within sound=liquids
+    when sound=l -> 200Hz
+    otherwise -> 100Hz
+  end
+  within sound!=oral-stops
+    when before=m,n,ng sound=unlisted,L,R,b,d,g,k,l,o,p,r,t,u,ng,edge next-join!=word -> 280Hz
+    when before=w two-ahead=nasals sound=unlisted,pause,L,R,b,d,g,k,l,o,p,r,t,u,ng,edge -> 280Hz
+  end
+end
+otherwise -> 330Hz
+
+level B5
+within sound=unlisted,b,edge
+  when before=vowels after=pause,N,m,edge -> 260Hz
+  within before!=vowels after=pause,N,a,e,i,m,o,u,edge
+    within join!=syllable
+      when before=glides after=vowels -> 350Hz
+      otherwise -> 260Hz
+    end
+    when after=nasals -> 260Hz
+  end
+  otherwise -> 350Hz
+end
+when sound=B -> 350Hz
+within sound=e
+  when before=nasals next-join!=word -> 310Hz
+  when before=glides two-ahead=nasals same-word-ahead!=no -> 310Hz
+  otherwise -> 260Hz
+end
+within sound=o,u
+  when before=m,n,ng next-join!=word -> 210Hz
+  when before=w two-ahead=nasals -> 210Hz
+  otherwise -> 260Hz
+end
+within sound=y
+  when before=nasals after=vowels next-join!=word -> 310Hz
+  otherwise -> 260Hz
+end
+within sound=ng
+  when before=m,n,ng next-join!=word -> 210Hz
+  otherwise -> 260Hz
+end
+otherwise -> 260Hz
+
+level FNP
+otherwise -> 200Hz

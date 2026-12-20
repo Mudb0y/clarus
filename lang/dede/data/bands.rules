@@ -1,0 +1,795 @@
+#: clarus-data 1
+#: kind bands
+#: lang dede
+#: origin measured
+#: source Bandwidths and nasal pole inferred from the Clarus dede targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group nasals G m n
+group glides j w
+group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
+group postalveolars S Z
+group labials b m p w
+group palatals j X
+group labiodentals f v
+group liquids l r
+
+group stops b d g k p t
+
+# A stop extends through the segment except for these pairs.
+span B1 B2 B3 B4 B5 FNP
+when sound=k before=g,k -> release
+when sound=t before=d,t -> release
+when sound=stops -> end
+otherwise -> release
+
+level B1
+within sound=unlisted,G,a~,b,d,g,k,oe~,o~,p,t,edge
+  when sound=stops -> 120Hz
+  when sound=nasals -> 108Hz
+  within sound=a~
+    when before=nasals -> 270Hz
+    within two-ahead=nasals
+      when before=R next-join=none -> 270Hz
+      when before=unlisted,pause,G,j,l,m,n,w,edge next-join=none -> 270Hz
+    end
+    otherwise -> 150Hz
+  end
+  when before=nasals -> 320Hz
+  within two-ahead=nasals
+    within before!=unlisted,pause,G,l,m,n,w,edge
+      when before=R next-join=none -> 320Hz
+      when before=glides next-join=none -> 270Hz
+    end
+    when before=unlisted,pause,G,l,m,n,w,edge next-join=none -> 320Hz
+  end
+  otherwise -> 200Hz
+end
+within before=nasals
+  within nucleus=no class=vowel,glide,liquid
+    within same-syllable-ahead=no
+      within after=vowels next-join!=word sound!=r
+        within after=R
+          when two-back=A,E~,O,R,U,Y,a,a~,i,oe segment-index=at-least-2 sound=glides -> 120Hz
+          when two-back!=A,E~,O,R,U,Y,a,a~,i,oe segment-index=at-least-6 next-join!=none -> 120Hz
+        end
+        otherwise -> 270Hz
+      end
+      within after=unlisted,pause,j,l,r,w,edge sound=l next-join!=word
+        when two-back=vowels -> 270Hz
+      end
+    end
+    within same-syllable-ahead!=no
+      within segment-index=under-3
+        when after=a~ join=none -> 270Hz
+        within after!=a~
+          when two-ahead=postalveolars join=none -> 270Hz
+          within two-ahead!=postalveolars
+            when two-ahead=n join=none -> 270Hz
+            within two-ahead!=n
+              when two-ahead=s join=none -> 270Hz
+              within two-ahead!=s
+                when two-ahead=r join=none -> 270Hz
+                within two-ahead!=r
+                  when after=Y join=none -> 270Hz
+                  within after!=Y
+                    when after=U join=none -> 270Hz
+                    when after=@,A,E,E:,E~,I,O,OE,R,Y,a,a~,e,i,o,oe,oe~,o~,u,y join=none -> 270Hz
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+      when segment-index=at-least-3 after!=glides -> 270Hz
+    end
+  end
+  within nucleus!=no
+    when sound=@,A,a,i,j,w next-join!=word -> 270Hz
+    within sound!=@,A,a,i,j,w
+      when sound=E,E:,E~,I,OE,Y,e,oe,y next-join!=word -> 220Hz
+      within sound!=E,E:,E~,I,OE,Y,e,oe,y next-join!=word
+        within sound=R
+          when after=A,E,E:,I,O,OE,U,Y,a,o join=none -> 270Hz
+          when after=@,E~,R,a~,e,i,oe,oe~,o~,u,y join=none -> 270Hz
+        end
+        otherwise -> 320Hz
+      end
+    end
+  end
+end
+within before!=nasals
+  within two-ahead=nasals
+    within before=glides
+      within sound=@,E:,E~,I,R,U,Y,e,o,u next-join=none
+        within sound=@,R,U
+          within after=A,R,Y,a,a~,oe
+            when join=none -> 120Hz
+            when before=labials sound!=@ -> 320Hz
+          end
+          within after!=A,R,Y,a,a~,oe
+            within before=labials sound!=@
+              when after=U,i sound=R -> 120Hz
+              when after=palatals stress=primary -> 120Hz
+              otherwise -> 320Hz
+            end
+            within before!=labials
+              when after=O stress=secondary -> 120Hz
+              within after!=O
+                when after=E~ sound=R -> 120Hz
+                within after!=E~
+                  when after=U sound=R -> 120Hz
+                  when after=OE join=none -> 120Hz
+                end
+              end
+            end
+          end
+        end
+        within sound!=@,R,U
+          when sound=E:,E~,I,Y,e -> 220Hz
+          when before=labials -> 320Hz
+        end
+        otherwise -> 270Hz
+      end
+      within sound=unlisted,pause,A,E,G,O,OE,a,a~,b,d,g,i,k,oe,oe~,o~,p,t,y,edge next-join=none
+        when sound!=A,O,a,i -> 220Hz
+        within same-word-ahead!=no
+          when phoneme=edge sound=O before=labials -> 320Hz
+          otherwise -> 270Hz
+        end
+      end
+    end
+    within before!=glides
+      within before=R
+        within sound!=unlisted,pause,E,E:,G,I,O,OE,U,Y,a~,b,d,g,k,oe~,o~,p,t,edge
+          within sound!=unlisted,pause,A,E,E:,G,I,O,OE,U,Y,a,a~,b,d,g,k,oe~,o~,p,t,edge
+            within onset=h next-join=none
+              when sound!=E~,e,i,j,oe,w,y -> 320Hz
+              within sound=i,j,w
+                when join=word,edge stress=none -> 270Hz
+                when join!=word,edge sound!=glides -> 270Hz
+              end
+              when sound!=i,j,w after!=o,t -> 220Hz
+            end
+            within onset!=h
+              when sound=o next-join=none same-word-ahead!=no -> 320Hz
+              within sound!=o
+                when sound=R next-join=none -> 320Hz
+                within sound!=R
+                  when sound=oe next-join=none two-back!=S,k,n -> 220Hz
+                  within sound!=oe
+                    when sound=E~ next-join=none -> 220Hz
+                    within sound!=E~
+                      within sound=u
+                        when same-syllable-ahead!=no -> 320Hz
+                        when syllable=first same-word-ahead!=no -> 320Hz
+                        within syllable!=first
+                          within syllable-size=under-5
+                            when after=palatals next-join=none -> 320Hz
+                            when after=t stress!=primary -> 320Hz
+                          end
+                          when syllable-size=at-least-5 next-join=none -> 320Hz
+                        end
+                      end
+                      within sound!=u
+                        within sound=y
+                          within after!=unlisted,pause,@,E~,G,I,O,a~,g,k,l,oe,oe~,p,v,edge
+                            when after=labiodentals join!=none next-join=none -> 220Hz
+                            within after!=labiodentals next-join=none
+                              when after=stops stress=primary -> 120Hz
+                              otherwise -> 220Hz
+                            end
+                          end
+                          when after=unlisted,pause,@,E~,G,I,O,a~,g,k,l,oe,oe~,p,v,edge next-join=none -> 220Hz
+                        end
+                        within sound=@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u
+                          within same-syllable-ahead!=no
+                            when sound=e -> 220Hz
+                            otherwise -> 270Hz
+                          end
+                          within syllable-size=under-6 same-word-ahead!=no next-join=none
+                            when sound=e -> 220Hz
+                            otherwise -> 270Hz
+                          end
+                          within syllable-size=at-least-6 after!=Z,b
+                            when sound=e -> 220Hz
+                            otherwise -> 270Hz
+                          end
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+          when sound=unlisted,pause,A,E,E:,G,I,O,OE,U,Y,a,a~,b,d,g,k,oe~,o~,p,t,edge same-word-ahead!=no next-join=none -> 270Hz
+        end
+        within sound=unlisted,pause,E,E:,G,I,O,OE,U,Y,a~,b,d,g,k,oe~,o~,p,t,edge next-join=none
+          when sound!=E,E:,I,OE,Y -> 320Hz
+          when after=R onset=h join=syllable -> 120Hz
+          within after!=R
+            when after=v sound=E: stress!=none -> 120Hz
+            within after!=v
+              when after=x onset=h sound=E -> 120Hz
+              within after!=x
+                when after=a onset=h -> 120Hz
+                within after!=a
+                  when after=s join=none sound=E stress=primary -> 120Hz
+                  when after=labiodentals sound=E: stress!=none -> 120Hz
+                end
+              end
+            end
+          end
+          otherwise -> 220Hz
+        end
+      end
+      within before=l
+        within nucleus=no
+          within after=a
+            when sound=glides next-join=none -> 270Hz
+            when sound=liquids next-join=none -> 270Hz
+          end
+          within after!=a
+            within sound=j
+              when after!=@,E:,G,R,S,a~,d,f,i,j,k,l,m,o,oe,s,u,w,X,edge -> 270Hz
+              when after=@,E:,G,R next-join=none -> 270Hz
+            end
+            within sound!=j
+              within after=o
+                when sound=liquids -> 270Hz
+                when sound=glides stress!=primary -> 270Hz
+              end
+              when after=I sound=l stress=primary -> 270Hz
+            end
+          end
+        end
+        within nucleus!=no next-join=none
+          within sound=@,A,a,i,j,o,w same-word-ahead!=no
+            when sound=o -> 320Hz
+            otherwise -> 270Hz
+          end
+          within sound!=@,A,a,i,j,o,w
+            when sound=E,E:,E~,I,OE,Y,e,oe,y same-word-ahead!=no -> 220Hz
+            within sound!=E,E:,E~,I,OE,Y,e,oe,y same-word-ahead!=no
+              when after=a sound=R -> 270Hz
+              within after!=a
+                when after=I join=none -> 270Hz
+                when after=OE sound=R -> 270Hz
+              end
+              otherwise -> 320Hz
+            end
+          end
+        end
+      end
+    end
+  end
+  within two-ahead!=nasals
+    within two-ahead=l three-ahead=nasals
+      within before=glides same-syllable-ahead!=no
+        when after=A,v before!=labials join=none -> 120Hz
+        within after!=A,v
+          within sound!=A,O,R,U,a
+            when sound=E: -> 220Hz
+            otherwise -> 320Hz
+          end
+          when two-back=s three-ahead=labials -> 120Hz
+          when two-back!=s after=t stress=secondary -> 120Hz
+        end
+        otherwise -> 270Hz
+      end
+      within before!=glides
+        within before=l
+          when after=E~ sound!=R -> 270Hz
+          within after!=A,E:,E~,O,OE,R,S,Y,Z,a~,e,i,k,o,oe,s,t,w,y
+            when sound=a -> 270Hz
+            when sound=I -> 220Hz
+            when sound!=U -> 320Hz
+          end
+        end
+        within before=R
+          when sound=a after!=nasals -> 270Hz
+          within sound!=a
+            when after=x -> 220Hz
+            when sound=OE after=A -> 220Hz
+          end
+        end
+      end
+    end
+    when two-ahead!=l before=edge after=edge -> 100Hz
+  end
+end
+otherwise -> 120Hz
+
+level B2
+within sound=unlisted,o~,edge
+  when before=nasals -> 300Hz
+  within two-ahead=nasals
+    when before=l next-join=none -> 300Hz
+    within before!=l
+      when before=R next-join=none -> 300Hz
+      when before=w next-join=none -> 300Hz
+    end
+  end
+  otherwise -> 200Hz
+end
+within sound=pause
+  within before!=nasals two-ahead=nasals
+    when before=R next-join=none -> 200Hz
+    within before!=R
+      when before=l next-join=none same-word-ahead!=no -> 200Hz
+      when before=w next-join=none -> 200Hz
+    end
+  end
+  otherwise -> 100Hz
+end
+when sound=G,m -> 150Hz
+within sound=O,U,oe~
+  when before=nasals next-join!=word -> 200Hz
+  within before!=nasals two-ahead=nasals
+    when before=R next-join=none -> 200Hz
+    within before!=R
+      when before=l next-join=none same-word-ahead!=no -> 200Hz
+      when before=w next-join=none -> 200Hz
+    end
+  end
+  otherwise -> 100Hz
+end
+within sound=R
+  within before=nasals
+    within after=A,E,E:,I,O,OE,U,Y,a,b,e,i,n,o,u,y
+      when join=none after!=vowels next-join!=word -> 200Hz
+      when join!=none next-join!=word -> 200Hz
+    end
+    within after!=A,E,E:,I,O,OE,U,Y,a,b,e,i,n,o,u,y next-join!=word nucleus!=no
+      when after=vowels join=none -> 100Hz
+      otherwise -> 200Hz
+    end
+  end
+  within before!=nasals two-ahead=nasals
+    when before=R next-join=none -> 200Hz
+    within before!=R
+      within before=l next-join=none
+        when after=A,E,I,OE,a join=none -> 100Hz
+        otherwise -> 200Hz
+      end
+      within before=w next-join=none
+        within after!=U,a,a~,i
+          when after=palatals stress=primary -> 100Hz
+          otherwise -> 200Hz
+        end
+        when join!=none -> 200Hz
+      end
+    end
+  end
+  otherwise -> 100Hz
+end
+within sound=glides
+  when after=A,E~,O,a,oe join=none -> 100Hz
+  within after=@,E,E:,I,OE,R,U,Y,a~,e,i,o,oe~,o~,u,y join=none
+    within after=R
+      within two-back!=unlisted,pause,E,E~,O,Y,a,a~,i,oe,y
+        when two-back=vowels segment-index=at-least-2 -> 250Hz
+        within two-back=glides segment-index=at-least-3
+          when three-ahead=E~,G,O,Z,p,s,v,w,x,edge two-ahead=pause,E~,OE,S,U,d,f,j,w,edge before!=U -> 100Hz
+          otherwise -> 250Hz
+        end
+      end
+      when two-back=unlisted,pause,E,E~,O,Y,a,a~,i,oe,y segment-index=at-least-2 -> 250Hz
+    end
+    otherwise -> 100Hz
+  end
+  otherwise -> 250Hz
+end
+when sound=n -> 200Hz
+within sound=o
+  when before=nasals next-join!=word -> 200Hz
+  within before!=nasals
+    within two-ahead=nasals
+      when before=R next-join=none same-word-ahead!=no -> 200Hz
+      within before!=R
+        within before=l
+          within after=A,E,E:,O,OE,R,Z,a~,e,f,g,j,m,u,v,X
+            when onset=glottal next-join=none -> 200Hz
+            when onset!=glottal after=f stress!=none -> 200Hz
+          end
+          within after!=A,E,E:,O,OE,R,Z,a~,e,f,g,j,m,u,v,X next-join=none
+            when onset=h after=edge -> 100Hz
+            otherwise -> 200Hz
+          end
+        end
+        when before=w next-join=none -> 200Hz
+      end
+    end
+    within two-ahead!=nasals three-ahead=m
+      when after=g before=liquids -> 200Hz
+      when after=s before=w stress!=none -> 200Hz
+    end
+  end
+  otherwise -> 100Hz
+end
+within sound=u
+  when before=nasals next-join!=word -> 200Hz
+  within before!=nasals two-ahead=nasals
+    within before=R
+      when same-syllable-ahead!=no -> 200Hz
+      when syllable=first same-word-ahead!=no -> 200Hz
+      within syllable!=first
+        within syllable-size=under-5
+          when after=b onset!=none -> 200Hz
+          within after!=b
+            when after=palatals next-join=none -> 200Hz
+            within after!=palatals
+              when after=t stress!=primary -> 200Hz
+              when after=m onset=h -> 200Hz
+            end
+          end
+        end
+        when syllable-size=at-least-5 next-join=none -> 200Hz
+      end
+    end
+    within before!=R
+      when before=l next-join=none same-word-ahead!=no -> 200Hz
+      when before=w next-join=none -> 200Hz
+    end
+  end
+  otherwise -> 100Hz
+end
+when sound=v -> 95Hz
+otherwise -> 100Hz
+
+level B3
+when sound=unlisted,oe~,edge -> 400Hz
+when sound=G -> 120Hz
+when sound=stops -> 150Hz
+within sound=i
+  when before=nasals next-join!=word -> 300Hz
+  within before!=nasals two-ahead=nasals
+    when before=glides next-join=none -> 300Hz
+    within before!=glides
+      within before=l
+        within three-ahead=A,E,G,I,R,U,a,e,g,i,j,k,n,o,oe,t,u,v,X syllable!=first after=@,A,E,E~,I,OE,S,Z,a,d,e,f,j,k,l,m,p,s,t,w,z,edge
+          within next-stress!=secondary
+            when after=p three-ahead=i -> 300Hz
+            otherwise -> 150Hz
+          end
+          when after!=labiodentals -> 150Hz
+        end
+        when three-ahead!=A,E,G,I,R,U,a,e,g,i,j,k,n,o,oe,t,u,v,X next-join!=none -> 150Hz
+        otherwise -> 300Hz
+      end
+      within before=R
+        within three-ahead!=unlisted,E~,G,R,S,d,o~,p,u,z,edge
+          when same-syllable-ahead!=no -> 300Hz
+          when syllable-size=under-5 same-word-ahead!=no next-join=none -> 300Hz
+          when syllable-size=at-least-5 next-join=none -> 300Hz
+        end
+        within three-ahead=unlisted,E~,G,R,S,d,o~,p,u,z,edge
+          when after=@,G,I,d,g,m,t,v onset=h next-join=none -> 300Hz
+          when after!=@,G,I,d,g,m,t,v next-join=none -> 300Hz
+        end
+      end
+    end
+  end
+  otherwise -> 150Hz
+end
+within sound=j
+  when after=A,E~,O,U,a,oe,o~,u,y join=none -> 150Hz
+  within after=@,E,E:,I,OE,R,Y,a~,e,i,o,oe~ join=none
+    within after=R
+      within two-back!=unlisted,pause,E,E:,E~,a,i,oe,y
+        when two-back=vowels segment-index=at-least-2 -> 500Hz
+        within two-back=glides
+          when before!=A,E,E:,E~,G,I,R,Y,Z,a,d,e,i,n,oe,p,r,t,w,X -> 500Hz
+          when two-ahead!=pause,A,E,E~,I,O,OE,S,U,Z,a~,d,f,i,j,o~,p,r,t before!=R,Y,Z,r -> 500Hz
+        end
+      end
+      when two-back=unlisted,pause,E,E:,E~,a,i,oe,y segment-index=at-least-2 -> 500Hz
+    end
+    otherwise -> 150Hz
+  end
+  otherwise -> 500Hz
+end
+when sound=m -> 105Hz
+when sound=n -> 80Hz
+when sound=v -> 125Hz
+when sound=w -> 500Hz
+when before=edge after=edge -> 100Hz
+otherwise -> 150Hz
+
+level B4
+within sound!=stops
+  within before=nasals
+    within sound=R
+      within after=A,E,E:,I,O,OE,U,Y,a,b,e,i,n,o,u,y
+        when join=none after!=vowels next-join!=word -> 280Hz
+        when join!=none next-join!=word -> 280Hz
+      end
+      within after!=A,E,E:,I,O,OE,U,Y,a,b,e,i,n,o,u,y next-join!=word nucleus!=no
+        when after=vowels join=none -> 330Hz
+        otherwise -> 280Hz
+      end
+    end
+    when sound=unlisted,O,U,b,d,g,k,o,oe~,o~,p,t,u,edge next-join!=word -> 280Hz
+  end
+  within before!=nasals
+    within two-ahead=nasals
+      within before=R
+        within sound!=unlisted,pause,O,U,b,d,g,k,p,t,edge
+          when sound=R next-join=none -> 280Hz
+          within sound!=R
+            when sound=o~ next-join=none -> 280Hz
+            within sound!=o~
+              when sound=o next-join=none same-word-ahead!=no -> 280Hz
+              within sound!=o
+                when sound=oe~ next-join=none -> 280Hz
+                within sound=u
+                  when same-syllable-ahead!=no -> 280Hz
+                  when syllable=first same-word-ahead!=no -> 280Hz
+                  within syllable!=first
+                    within syllable-size=under-5
+                      when after=b onset!=none -> 280Hz
+                      within after!=b
+                        when after=palatals next-join=none -> 280Hz
+                        within after!=palatals
+                          when after=t stress!=primary -> 280Hz
+                          when after=m onset=h -> 280Hz
+                        end
+                      end
+                    end
+                    when syllable-size=at-least-5 next-join=none -> 280Hz
+                  end
+                end
+              end
+            end
+          end
+        end
+        when sound=unlisted,pause,O,U,b,d,g,k,p,t,edge next-join=none -> 280Hz
+      end
+      within before!=R
+        within before=l
+          within sound!=unlisted,pause,O,U,b,d,g,k,oe~,o~,p,t,u,edge
+            within sound=R next-join=none
+              when after=A,E,I,OE,a join=none -> 330Hz
+              otherwise -> 280Hz
+            end
+            within sound=o
+              within after=A,E,E:,O,OE,R,Z,a~,e,f,g,j,m,u,v,X
+                when onset=glottal next-join=none -> 280Hz
+                when onset!=glottal after=f stress!=none -> 280Hz
+              end
+              within after!=A,E,E:,O,OE,R,Z,a~,e,f,g,j,m,u,v,X next-join=none
+                when onset=h after=edge -> 330Hz
+                otherwise -> 280Hz
+              end
+            end
+          end
+          when sound=unlisted,pause,O,U,b,d,g,k,oe~,o~,p,t,u,edge next-join=none same-word-ahead!=no -> 280Hz
+        end
+        within before=w
+          within sound!=unlisted,pause,b,d,g,k,o,oe~,p,t,u,edge
+            when sound=O next-join=none -> 280Hz
+            within sound!=O
+              when sound=o~ next-join=none -> 280Hz
+              within sound!=o~
+                when sound=U next-join=none -> 280Hz
+                within sound=R next-join=none
+                  within after!=U,a,a~,i
+                    when after=palatals stress=primary -> 330Hz
+                    otherwise -> 280Hz
+                  end
+                  when join!=none -> 280Hz
+                end
+              end
+            end
+          end
+          when sound=unlisted,pause,b,d,g,k,o,oe~,p,t,u,edge next-join=none -> 280Hz
+        end
+      end
+    end
+    within two-ahead!=nasals
+      within three-ahead=m sound=o
+        when after=g before=liquids -> 280Hz
+        when after=s before=w stress!=none -> 280Hz
+      end
+      when three-ahead!=m before=edge after=edge -> 100Hz
+    end
+  end
+end
+otherwise -> 330Hz
+
+level B5
+within sound!=stops
+  within before=nasals
+    within sound=R
+      within after=A,E,E:,I,O,OE,U,Y,a,b,e,i,n,o,u,y
+        when join=none after!=vowels next-join!=word -> 210Hz
+        when join!=none next-join!=word -> 210Hz
+      end
+      within after!=A,E,E:,I,O,OE,U,Y,a,b,e,i,n,o,u,y next-join!=word nucleus!=no
+        when after=vowels join=none -> 260Hz
+        otherwise -> 210Hz
+      end
+    end
+    within sound!=pause,@,A,G,R,S,Z,a,a~,f,i,j,l,m,n,r,s,v,w,x,z,X
+      when sound=E,E:,E~,I,OE,Y,e,oe,y next-join!=word -> 310Hz
+      when sound!=E,E:,E~,I,OE,Y,e,oe,y next-join!=word -> 210Hz
+    end
+  end
+  within before!=nasals
+    within two-ahead=nasals
+      within before=R
+        within sound!=unlisted,pause,E,E:,I,O,OE,U,Y,b,d,g,k,p,t,edge
+          when sound=R next-join=none -> 210Hz
+          within sound!=R
+            when sound=o~ next-join=none -> 210Hz
+            within sound!=o~
+              when sound=o next-join=none same-word-ahead!=no -> 210Hz
+              within sound!=o
+                when sound=oe~ next-join=none -> 210Hz
+                within sound!=oe~
+                  when sound=oe next-join=none two-back!=S,k,n -> 310Hz
+                  within sound!=oe
+                    when sound=E~ next-join=none -> 310Hz
+                    within sound!=E~
+                      within sound=u
+                        when same-syllable-ahead!=no -> 210Hz
+                        when syllable=first same-word-ahead!=no -> 210Hz
+                        within syllable!=first
+                          within syllable-size=under-5
+                            when after=b onset!=none -> 210Hz
+                            within after!=b
+                              when after=palatals next-join=none -> 210Hz
+                              within after!=palatals
+                                when after=t stress!=primary -> 210Hz
+                                when after=m onset=h -> 210Hz
+                              end
+                            end
+                          end
+                          when syllable-size=at-least-5 next-join=none -> 210Hz
+                        end
+                      end
+                      within sound!=u
+                        within sound=y
+                          within after!=unlisted,pause,@,E~,I,O,Z,a~,g,k,oe,oe~,s,v,w,x,edge
+                            when after=labiodentals join!=none next-join=none -> 310Hz
+                            within after!=labiodentals next-join=none
+                              when after=t stress=primary -> 260Hz
+                              otherwise -> 310Hz
+                            end
+                          end
+                          when after=unlisted,pause,@,E~,I,O,Z,a~,g,k,oe,oe~,s,v,w,x,edge next-join=none -> 310Hz
+                        end
+                        within sound=e
+                          when same-syllable-ahead!=no -> 310Hz
+                          when same-word-ahead!=no next-join=none -> 310Hz
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+        within sound=unlisted,pause,E,E:,I,O,OE,U,Y,b,d,g,k,p,t,edge next-join=none
+          when sound!=E,E:,I,OE,Y -> 210Hz
+          when after=R onset=h join=syllable -> 260Hz
+          within after!=R
+            when after=v sound=E: stress!=none -> 260Hz
+            within after!=v
+              when after=x onset=h sound=E -> 260Hz
+              within after!=x
+                when after=a onset=h -> 260Hz
+                within after!=a
+                  when after=s join=none sound=E stress=primary -> 260Hz
+                  when after=labiodentals sound=E: stress!=none -> 260Hz
+                end
+              end
+            end
+          end
+          otherwise -> 310Hz
+        end
+      end
+      within before!=R
+        within before=l
+          within sound!=unlisted,pause,E,E~,I,O,OE,U,Y,b,d,g,k,oe,oe~,o~,p,t,u,edge
+            within sound=e next-join=none
+              within after!=l
+                when after=nasals onset=none -> 260Hz
+                otherwise -> 310Hz
+              end
+              when stress!=primary -> 310Hz
+            end
+            within sound!=e
+              when sound=E: next-join=none after!=s -> 310Hz
+              within sound!=E:
+                within sound=R next-join=none
+                  when after=A,E,I,OE,a join=none -> 260Hz
+                  otherwise -> 210Hz
+                end
+                within sound!=R
+                  within sound=o
+                    within after=A,E,E:,O,OE,R,Z,a~,e,f,g,j,m,u,v,X
+                      when onset=glottal next-join=none -> 210Hz
+                      when onset!=glottal after=f stress!=none -> 210Hz
+                    end
+                    within after!=A,E,E:,O,OE,R,Z,a~,e,f,g,j,m,u,v,X next-join=none
+                      when onset=h after=edge -> 260Hz
+                      otherwise -> 210Hz
+                    end
+                  end
+                  when sound=y next-join=none -> 310Hz
+                end
+              end
+            end
+          end
+          within sound=unlisted,pause,E,E~,I,O,OE,U,Y,b,d,g,k,oe,oe~,o~,p,t,u,edge next-join=none
+            when sound=E,E~,I,OE,Y,oe same-word-ahead!=no -> 310Hz
+            when sound!=E,E~,I,OE,Y,oe same-word-ahead!=no -> 210Hz
+          end
+        end
+        within before!=l
+          within before=w
+            within sound=E:,E~,I,O,R,U,Y,e,o~,y phoneme=edge next-join=none
+              when sound=E:,E~,I,Y,e,y -> 310Hz
+              within sound=R
+                when after=U,a,a~,i join=none -> 260Hz
+                when after=palatals stress=primary -> 260Hz
+              end
+              otherwise -> 210Hz
+            end
+            within sound=unlisted,pause,E,OE,b,d,g,k,o,oe,oe~,p,t,u,edge next-join=none
+              when sound=E,OE,oe -> 310Hz
+              otherwise -> 210Hz
+            end
+          end
+          within before=j
+            within sound!=unlisted,pause,b,d,e,g,k,oe,p,t,y,edge
+              when sound=Y next-join=none -> 310Hz
+              within sound!=Y
+                when sound=OE next-join=none -> 310Hz
+                within sound!=OE
+                  when sound=E~ next-join=none -> 310Hz
+                  within sound!=E~
+                    when sound=E: next-join=none -> 310Hz
+                    within sound!=E:
+                      when sound=I next-join=none -> 310Hz
+                      when sound=E next-join=none -> 310Hz
+                    end
+                  end
+                end
+              end
+            end
+            when sound=unlisted,pause,b,d,e,g,k,oe,p,t,y,edge next-join=none -> 310Hz
+          end
+        end
+      end
+    end
+    within two-ahead!=nasals
+      within two-ahead=l
+        within three-ahead=n
+          within before=R
+            when sound!=OE after!=G,g,k,x -> 260Hz
+            otherwise -> 310Hz
+          end
+          when after=U sound=E: before=glides -> 310Hz
+        end
+        within three-ahead=m
+          when sound=o before!=E,U,Y,Z,a,a~,f,j,s,t,x,y -> 210Hz
+          when sound=I after=o~ -> 310Hz
+        end
+      end
+      when two-ahead!=l before=edge after=edge -> 100Hz
+    end
+  end
+end
+otherwise -> 260Hz
+
+level FNP
+when sound=unlisted,a~,edge -> 450Hz
+when sound=E~ -> 250Hz
+when sound=stops -> 200Hz
+when before=edge after=edge -> 270Hz
+otherwise -> 200Hz

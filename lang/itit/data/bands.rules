@@ -1,0 +1,255 @@
+#: clarus-data 1
+#: kind bands
+#: lang itit
+#: origin measured
+#: source Bandwidths and nasal pole inferred from the Clarus itit targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group nasals G N m n
+group velars G g k
+group postalveolars S Z
+group voiced E G L N R Z a b c d e g i l m n o r u v w y z
+group palatals L N y
+group labials b m p w
+group glides w y
+group vowels E a c e i o u
+group fricatives S Z f s v z
+
+group stops b d g k p t
+
+span B1 B2 B3 B4 B5 FNP
+when sound=b before=b -> release
+when sound=d before=d -> release
+when sound=k before=k,p,t -> release
+when sound=p before=p -> release
+when sound=t before=t -> release
+when sound=stops -> end
+otherwise -> release
+
+level B1
+when sound=unlisted,G,edge -> 108Hz
+within sound=E,e
+  when before=nasals next-join!=word -> 220Hz
+  otherwise -> 120Hz
+end
+within sound=L
+  when after=L -> 120Hz
+  otherwise -> 79Hz
+end
+within sound=N
+  when after=N -> 120Hz
+  within before=velars
+    within syllable-size=under-3
+      when three-ahead=unlisted,L,N,S,k,l,n,p,s,edge -> 78Hz
+      when three-ahead=postalveolars after!=e -> 78Hz
+      within three-ahead!=postalveolars
+        when two-back=o after=o before=voiced -> 78Hz
+        when two-back=E before!=voiced -> 78Hz
+      end
+    end
+    within syllable-size=at-least-3
+      when after=c two-ahead=unlisted,E,c,o,u,edge -> 78Hz
+      within after!=c
+        when after=o two-ahead=unlisted,c,o,u,edge -> 78Hz
+        when after=u two-ahead=unlisted,c,o,u,edge -> 78Hz
+      end
+    end
+  end
+  otherwise -> 72Hz
+end
+within sound=a,i
+  when before=nasals next-join!=word -> 270Hz
+  otherwise -> 120Hz
+end
+within sound=c,o,u
+  within before=nasals
+    when before=palatals -> 270Hz
+    when next-join!=word -> 320Hz
+  end
+  otherwise -> 120Hz
+end
+when sound=l -> 79Hz
+within sound=n
+  within before=G,b,f,g,k,p,v
+    when stress=none before!=velars -> 120Hz
+    when stress!=none before!=velars -> 99Hz
+    otherwise -> 108Hz
+  end
+  when before=i after=E,L,N,S,Z,e,i,y -> 80Hz
+  within before!=i
+    when before=y after=E,L,N,S,Z,e,i,y -> 80Hz
+    within before!=y
+      when before=m after=u next-join=word stress=none -> 120Hz
+      within before=l after=o
+        within next-stress!=none
+          when next-join=none stress=none -> 99Hz
+          otherwise -> 108Hz
+        end
+        when stress!=none next-join=none -> 108Hz
+      end
+    end
+  end
+  otherwise -> 99Hz
+end
+otherwise -> 120Hz
+
+level B2
+within sound=unlisted,n,edge
+  within before=G,b,f,g,k,p,v
+    within stress!=none
+      when after=b,c,f,m,o,p,u,v,w before!=velars -> 100Hz
+      when after!=b,c,f,m,o,p,u,v,w before!=velars -> 200Hz
+    end
+    otherwise -> 150Hz
+  end
+  when before=o after=b,c,f,m,o,p,u,v,w -> 100Hz
+  within before!=o
+    when before=i after=E,L,N,S,Z,e,i,y -> 100Hz
+    within before!=i
+      within before=labials after=b,c,f,m,o,p,u,v,w
+        when after=u next-join=word before!=glides stress=none -> 150Hz
+        otherwise -> 100Hz
+      end
+      within before!=labials
+        when before=c after=b,c,f,m,o,p,u,v,w -> 100Hz
+        within before!=c
+          within before=l after=o
+            within next-stress!=none
+              when next-join=none stress=none -> 200Hz
+              otherwise -> 150Hz
+            end
+            when stress!=none next-join=none -> 150Hz
+          end
+          within before!=pause,E,L,N,R,S,Z,a,d,e,l,n,r,s,t
+            within after=pause,E,b,f,m,p,v,w
+              when before=vowels after!=vowels -> 100Hz
+              when before!=E,S,Z,a,c,e,f,i,o,s,u,v,z after=vowels -> 100Hz
+            end
+            within after!=pause,E,b,f,m,p,v,w
+              when before=glides after=L,N,S,Z,e,i,y -> 100Hz
+              within before!=glides
+                when after=c,o before!=fricatives -> 100Hz
+                when after=u before!=fricatives -> 100Hz
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 200Hz
+end
+when sound=G,l,m -> 150Hz
+within sound=N
+  within before=nasals
+    within two-ahead=u
+      when after=o before=velars -> 200Hz
+      when after=c before!=labials -> 200Hz
+    end
+    within two-ahead!=u
+      when two-ahead=c after=u -> 200Hz
+      within two-ahead!=c
+        when two-back=L three-ahead=R after!=E -> 200Hz
+        when two-back=S after=o next-join!=none -> 200Hz
+      end
+    end
+  end
+  within before=g,k
+    within syllable-size=under-3
+      when three-ahead=unlisted,L,N,R,S,b,k,l,n,p,s,edge -> 200Hz
+      when after!=E,a,c,e,i two-ahead!=E,L,R,a,e,i,l -> 200Hz
+    end
+    within syllable-size=at-least-3
+      when after=c two-ahead=unlisted,E,L,S,c,k,o,u,edge -> 200Hz
+      within after!=c
+        when after=o two-ahead=unlisted,c,o,u,edge -> 200Hz
+        when after=u two-ahead=unlisted,c,e,o,u,edge -> 200Hz
+      end
+    end
+  end
+  otherwise -> 100Hz
+end
+within sound=c,o,u
+  when before=G,m,n next-join!=word -> 200Hz
+  otherwise -> 100Hz
+end
+when sound=v -> 95Hz
+when sound=w -> 80Hz
+otherwise -> 100Hz
+
+level B3
+within sound=unlisted,N,edge
+  when after=N -> 150Hz
+  within before=velars
+    within syllable-size=under-3
+      when three-ahead=unlisted,L,N,S,k,l,n,p,s,edge -> 99Hz
+      when three-ahead=postalveolars after!=e -> 99Hz
+      within three-ahead!=postalveolars
+        when two-back=o after=o before=voiced -> 99Hz
+        when two-back=E before!=voiced -> 99Hz
+      end
+    end
+    within syllable-size=at-least-3
+      when after=c two-ahead=unlisted,E,c,o,u,edge -> 99Hz
+      within after!=c
+        when after=o two-ahead=unlisted,c,o,u,edge -> 99Hz
+        when after=u two-ahead=unlisted,c,o,u,edge -> 99Hz
+      end
+    end
+  end
+  otherwise -> 195Hz
+end
+when sound=G -> 120Hz
+within sound=i
+  when before=nasals next-join!=word -> 300Hz
+  otherwise -> 150Hz
+end
+when sound=l -> 99Hz
+when sound=m -> 105Hz
+within sound=n
+  within before=G,b,f,g,k,p,v
+    when stress=none before!=velars -> 105Hz
+    when stress!=none before!=velars -> 82Hz
+    otherwise -> 120Hz
+  end
+  when before=i after=E,L,N,S,Z,e,i,y -> 100Hz
+  within before!=i
+    when before=y after=E,L,N,S,Z,e,i,y -> 100Hz
+    within before!=y
+      when before=m after=u next-join=word stress=none -> 105Hz
+      within before=l after=o
+        within next-stress!=none
+          when next-join=none stress=none -> 82Hz
+          otherwise -> 120Hz
+        end
+        when stress!=none next-join=none -> 120Hz
+      end
+    end
+  end
+  otherwise -> 82Hz
+end
+when sound=v -> 125Hz
+when sound=w -> 50Hz
+otherwise -> 150Hz
+
+level B4
+within sound=unlisted,c,o,u,edge
+  when before=G,m,n next-join!=word -> 280Hz
+  otherwise -> 330Hz
+end
+when sound=R,r -> 100Hz
+when sound=l -> 217Hz
+otherwise -> 330Hz
+
+level B5
+within sound!=stops
+  when sound=L after!=L -> 520Hz
+  within sound=unlisted,E,b,c,d,e,g,k,o,p,t,u,edge before=nasals
+    when sound=c,o,u before!=palatals next-join!=word -> 210Hz
+    when sound!=c,o,u next-join!=word -> 310Hz
+  end
+end
+otherwise -> 260Hz
+
+level FNP
+otherwise -> 200Hz

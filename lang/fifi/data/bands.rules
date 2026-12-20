@@ -1,0 +1,1027 @@
+#: clarus-data 1
+#: kind bands
+#: lang fifi
+#: origin measured
+#: source Bandwidths and nasal pole inferred from the Clarus fifi targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group oral-stops b d g k p t
+group nasals G m n
+group vowels A O a ao e i o u y
+group glides I U Y j w
+group palatals I Y j
+group postalveolars S Z
+group fricatives S Z f s v z
+group alveolars R d l n r s t z
+group velars G g k
+group liquids R l r
+
+span B1 B2 B3 B4 B5
+within before=b
+  when sound=d,k,t -> end
+  within sound=g
+    when after=k onset!=none stress=secondary -> release
+    when after=w join!=none onset!=none stress=primary -> release
+    otherwise -> end
+  end
+  otherwise -> release
+end
+within before=d
+  when sound=b,g,k,t -> end
+  otherwise -> release
+end
+within before=g
+  within sound=b
+    when after=k onset!=none stress=secondary -> release
+    when after=w join!=none onset!=none stress!=primary -> release
+    otherwise -> end
+  end
+  when sound=d,k,t -> end
+  within sound=g
+    when after=w join!=none onset!=none stress=primary -> end
+    otherwise -> release
+  end
+  otherwise -> release
+end
+within before=k,p
+  when sound=b,d,g,t -> end
+  otherwise -> release
+end
+within before=t
+  when sound=b,d,g -> end
+  otherwise -> release
+end
+when sound=oral-stops -> end
+otherwise -> release
+
+span FNP
+within sound=b
+  when before=b -> release
+  within before=g
+    when after=w join!=none onset!=none stress!=primary -> release
+    otherwise -> end
+  end
+  otherwise -> end
+end
+within sound=d
+  when before=d -> release
+  otherwise -> end
+end
+within sound=g
+  within before=b
+    when after=w join!=none onset!=none stress=primary -> release
+    when after=k stress!=none onset!=none -> release
+    otherwise -> end
+  end
+  within before=g
+    when after=w join!=none onset!=none stress=primary -> end
+    otherwise -> release
+  end
+  otherwise -> end
+end
+within sound=k
+  when before=k,p,t -> release
+  otherwise -> end
+end
+within sound=p
+  when before=oral-stops -> release
+  otherwise -> end
+end
+within sound=t
+  when before=t -> release
+  otherwise -> end
+end
+otherwise -> release
+
+level B1
+when sound=G -> 108Hz
+when sound=U,u -> 70Hz
+when sound=l -> 80Hz
+within sound=m
+  within after=O,ao,u before=unlisted,A,I,O,U,Y,a,ao,e,i,m,o,u,y,edge
+    when before=nasals two-ahead!=vowels -> 150Hz
+    otherwise -> 50Hz
+  end
+  within after=unlisted,A,I,U,Y,a,e,i,m,o,y before=unlisted,A,I,O,U,Y,a,ao,e,i,m,o,u,y,edge
+    within syllable!=mid
+      when before=nasals two-ahead!=vowels -> 150Hz
+      when before!=nasals after=nasals two-back!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> 150Hz
+      otherwise -> 50Hz
+    end
+    within two-back=vowels
+      when after!=nasals two-ahead!=vowels -> 150Hz
+      otherwise -> 50Hz
+    end
+    when after!=nasals two-ahead=vowels -> 50Hz
+  end
+  otherwise -> 150Hz
+end
+within sound=n
+  when before=A,e after=A,I,O,S,Y,Z,e,i,j,y -> 80Hz
+  within before!=A,e
+    when before=i after=A,I,O,S,Y,Z,e,i,j,y -> 80Hz
+    within before!=i
+      within before=p next-join!=word
+        within three-ahead!=unlisted,I,U,Y,n next-stress=secondary
+          within two-back!=unlisted,pause,I,U,Y,k,l,n,r,s
+            when three-ahead=t after!=A,R,k,o two-back!=unlisted,pause,S,f,k,p,s,t,edge -> 99Hz
+            within three-ahead!=t next-join!=none
+              within three-ahead=unlisted,I,O,U,Y,b,g,i,l,n,r,s,t,w,edge
+                when stress!=none after!=glides -> 150Hz
+                otherwise -> 99Hz
+              end
+              when two-back!=A,G,O,S,Z,a,ao,d,f,i,j,o,u,v,y,z,edge after!=u,y -> 99Hz
+            end
+          end
+          when two-back=unlisted,pause,I,U,Y,k,l,n,r,s next-join!=none stress=none two-ahead!=y -> 99Hz
+        end
+        when three-ahead=unlisted,I,U,Y,n next-join!=none next-stress=secondary after!=O -> 99Hz
+        otherwise -> 150Hz
+      end
+      within before!=p
+        when before=y after=A,I,O,S,Y,Z,e,i,j,y -> 80Hz
+        within before!=y
+          when before=palatals after=A,I,O,S,Z,e,i,j,y -> 80Hz
+          within before!=palatals
+            when before=postalveolars after=A,I,O,S,Z,e,i,j,y -> 80Hz
+            when before=O after=A,I,O,S,Z,e,i,j,y -> 80Hz
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 99Hz
+end
+otherwise -> 120Hz
+
+level B2
+within sound=unlisted,G,O,Y,b,d,g,k,n,p,t,v,y,edge
+  when sound=oral-stops -> 100Hz
+  within sound!=O,Y,n,y
+    when sound=fricatives -> 120Hz
+    otherwise -> 150Hz
+  end
+  within sound=nasals before!=alveolars
+    when after=alveolars before=p next-join!=word -> 70Hz
+    within after!=alveolars before!=velars
+      within phrase=mid
+        when after=velars before=p -> 70Hz
+        within after!=velars
+          within before=p
+            within next-join!=word
+              within three-ahead!=unlisted,I,U,Y,n next-stress=secondary
+                within two-back!=unlisted,pause,I,U,Y,k,l,r,s
+                  within two-back=nasals next-join!=none
+                    when after=a,u,y two-ahead!=O,d,k,p -> 100Hz
+                    when after!=a,u,y stress=none -> 200Hz
+                  end
+                  within two-back!=nasals
+                    when after=I -> 200Hz
+                    within three-ahead=liquids next-join!=none stress=none
+                      when after=a -> 100Hz
+                      otherwise -> 200Hz
+                    end
+                    within three-ahead!=liquids
+                      within three-ahead=t stress=none
+                        when after=a -> 100Hz
+                        otherwise -> 200Hz
+                      end
+                      when three-ahead!=t two-back=e next-join!=none -> 100Hz
+                    end
+                  end
+                end
+                within two-back=unlisted,pause,I,U,Y,k,l,r,s
+                  within after=O,a,b,e,o,u next-join!=none
+                    when after=e -> 200Hz
+                    when stress=none -> 100Hz
+                  end
+                  when after!=O,a,b,e,o,u three-ahead!=a,d,i,z -> 200Hz
+                end
+              end
+              within three-ahead=unlisted,I,U,Y,n
+                when after=a,j,o,p,u next-join!=none -> 100Hz
+                when after!=O,a,j,o,p,u next-stress=secondary stress=none -> 200Hz
+              end
+              otherwise -> 70Hz
+            end
+            when after=U,a,o,u -> 100Hz
+          end
+          within before!=p
+            within before=A,a,ao,b,e,i,j,w,y
+              within after=A,I,S,Y,Z,ao,b,e,i,j,m,y
+                when before=A,e,i,j,y after=A,I,S,Y,Z,e,i,j,y -> 100Hz
+                when before!=A,e,i,j,y after=ao,b,m -> 100Hz
+              end
+              within after!=A,I,S,Y,Z,ao,b,e,i,j,m,y
+                when before=a,ao,b,w after!=O -> 100Hz
+                when before!=a,ao,b,w after=O -> 100Hz
+              end
+            end
+            within before!=A,a,ao,b,e,i,j,w,y
+              when after=U,a,b,f,m,o,p,u,v,w before=f,m,o,u,v -> 100Hz
+              within after!=U,a,b,f,m,o,p,u,v,w
+                when before=O,S,Z after!=ao -> 100Hz
+                when before!=O,S,Z after=ao -> 100Hz
+              end
+            end
+          end
+        end
+      end
+      when phrase!=mid before=p -> 70Hz
+    end
+  end
+  otherwise -> 200Hz
+end
+within sound!=U,l,m,u,w
+  when two-back=m after=m sound=A -> 200Hz
+  otherwise -> 100Hz
+end
+within sound=nasals
+  within after=O,ao,u before=unlisted,A,I,O,U,Y,a,ao,e,i,m,o,u,y,edge
+    when before=nasals two-ahead!=vowels -> 70Hz
+    otherwise -> 50Hz
+  end
+  within after=unlisted,A,I,U,Y,a,e,i,m,o,y before=unlisted,A,I,O,U,Y,a,ao,e,i,m,o,u,y,edge
+    within syllable!=mid
+      when before=nasals two-ahead!=vowels -> 70Hz
+      when before!=nasals after=nasals two-back!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> 70Hz
+      otherwise -> 50Hz
+    end
+    within two-back=vowels
+      when after!=nasals two-ahead!=vowels -> 70Hz
+      otherwise -> 50Hz
+    end
+    when after!=nasals two-ahead=vowels -> 50Hz
+  end
+  otherwise -> 70Hz
+end
+within sound=liquids
+  within before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+    within after!=unlisted,pause,A,I,O,Y,e,i,l,r,y,edge before=A,e,i,l
+      when before!=liquids -> 120Hz
+      when two-ahead!=unlisted,A,I,O,U,Y,e,i,y,edge -> 80Hz
+      when two-ahead=A,e,i -> 120Hz
+    end
+    within after=unlisted,pause,A,I,O,Y,e,i,l,r,y,edge
+      within two-back=a,o,u
+        within after=l before=A,e,i,l
+          when before!=liquids -> 120Hz
+          when stress!=none join=none next-join=none -> 160Hz
+          otherwise -> 80Hz
+        end
+        within after!=l
+          within before=liquids two-ahead!=unlisted,A,I,O,U,Y,Z,e,i,n,r,y,z,edge after=A,I,e,i,r
+            when after=liquids -> 80Hz
+            otherwise -> 120Hz
+          end
+          when before=A,e,i after=liquids -> 120Hz
+        end
+      end
+      within two-back!=a,o,u
+        within two-ahead=a
+          within before=liquids after=A,I,e,i,r
+            when after=liquids -> 80Hz
+            otherwise -> 120Hz
+          end
+          within before!=liquids
+            when after=r before=A,e,i -> 120Hz
+            within after!=r
+              when two-back=ao after=liquids -> 120Hz
+              within two-back!=ao after=liquids stress!=none
+                when before=e -> 120Hz
+                when before=A stress!=primary next-join=none -> 120Hz
+              end
+            end
+          end
+        end
+        within two-ahead!=a
+          within syllable=mid
+            within before=A,e,i
+              when two-back=A,O,a,e,i,o,u,y after=l -> 160Hz
+              otherwise -> 120Hz
+            end
+            when after=A,e,i two-ahead!=unlisted,A,G,I,O,U,Y,Z,a,ao,e,i,s,v,w,y,edge -> 120Hz
+            within after!=A,e,i
+              within two-ahead=o three-ahead=d,m,w
+                when two-back=i -> 120Hz
+                otherwise -> 80Hz
+              end
+              within two-ahead!=o
+                when two-ahead=e before=liquids after=liquids -> 120Hz
+                within two-ahead!=e
+                  when three-ahead=A before=liquids after=liquids -> 80Hz
+                  when three-ahead!=A two-ahead=A before=liquids after=liquids -> 120Hz
+                end
+              end
+            end
+          end
+          within syllable!=mid
+            within two-ahead=o
+              within before=liquids after=A,e,i,l,r
+                when after=r -> 80Hz
+                otherwise -> 120Hz
+              end
+              within before!=liquids
+                when after=r before=A -> 120Hz
+                when after=R,l stress=primary -> 120Hz
+              end
+            end
+            within two-ahead!=o
+              within after=r before=A,e,i,l
+                when before=liquids two-ahead!=A -> 80Hz
+                otherwise -> 120Hz
+              end
+              within after!=r
+                when two-ahead=u before=liquids after=A,I,e,i -> 120Hz
+                within two-ahead!=u
+                  within onset=none
+                    within syllable-size=under-4
+                      within next-onset=h
+                        within before=liquids after=A,e,i,l two-ahead=G,S,Z,ao,b,g,k,l,n,p,r,s,t,v,w,z
+                          when after=liquids stress!=none -> 160Hz
+                          otherwise -> 120Hz
+                        end
+                        when before!=R,l,r,y two-back=G after=liquids -> 120Hz
+                      end
+                      within next-onset!=h
+                        within two-back=G
+                          when after=liquids before!=O -> 120Hz
+                          within after!=liquids
+                            when two-ahead=t after!=y -> 120Hz
+                            when two-ahead!=t three-ahead=postalveolars after=A -> 120Hz
+                          end
+                        end
+                        within two-back!=G
+                          when two-ahead=b before=liquids after!=y -> 120Hz
+                          within two-ahead!=b
+                            when two-back=ao after=liquids before!=y -> 120Hz
+                            within two-back!=ao
+                              within two-back=Z
+                                when two-ahead=k -> 120Hz
+                                when before=liquids two-ahead=glides -> 120Hz
+                              end
+                              within two-back!=Z
+                                when three-ahead=R before=liquids after=A stress=primary -> 120Hz
+                                within three-ahead!=R
+                                  when three-ahead=ao after=liquids -> 120Hz
+                                  within three-ahead!=ao
+                                    when two-back=f before=liquids after=A -> 120Hz
+                                    within two-back!=f
+                                      within next-stress=secondary
+                                        when before=liquids two-ahead=g,m,w -> 120Hz
+                                        when before!=liquids two-back=k after=liquids -> 120Hz
+                                      end
+                                      within next-stress!=secondary
+                                        when three-ahead=Z before=liquids -> 120Hz
+                                        within three-ahead!=Z
+                                          when two-ahead=R before=liquids after!=O -> 120Hz
+                                          when two-ahead!=R previous-stress=edge stress=none before=liquids after=i -> 120Hz
+                                        end
+                                      end
+                                    end
+                                  end
+                                end
+                              end
+                            end
+                          end
+                        end
+                      end
+                    end
+                    within syllable-size=at-least-4
+                      within two-back=ao before=A,i,l
+                        when before=liquids after=liquids -> 80Hz
+                        otherwise -> 120Hz
+                      end
+                      within two-back!=ao
+                        when after=A before=liquids two-ahead!=vowels -> 120Hz
+                        within after!=A
+                          within join=syllable before=liquids after=e,i,l
+                            when after=liquids stress=secondary -> 80Hz
+                            otherwise -> 120Hz
+                          end
+                          within join!=syllable
+                            when after=liquids before=liquids -> 120Hz
+                            within after!=liquids
+                              when two-back=g two-ahead=S,ao -> 120Hz
+                              within two-back!=g
+                                when two-ahead=G before=liquids after=vowels -> 120Hz
+                                within two-ahead!=G
+                                  when two-back=S before=liquids -> 120Hz
+                                  when two-back!=S after=i before=liquids stress=primary -> 120Hz
+                                end
+                              end
+                            end
+                          end
+                        end
+                      end
+                    end
+                  end
+                  when onset!=none before=liquids after=A,e,i,l two-ahead!=unlisted,pause,A,I,O,U,Y,a,e,i,o,u,y,edge -> 120Hz
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    otherwise -> 160Hz
+  end
+  within after=unlisted,pause,A,I,O,Y,e,i,y,edge
+    when after=A,I,e,i -> 120Hz
+    otherwise -> 160Hz
+  end
+  within after=l two-back=unlisted,pause,A,I,O,U,Y,e,i,y
+    when two-back=A,I,e,i -> 120Hz
+    otherwise -> 160Hz
+  end
+end
+otherwise -> 80Hz
+
+level B3
+within sound!=U,b,d,g,k,l,p,t,u
+  when sound=o after=n onset!=h -> 400Hz
+  within sound=unlisted,G,U,b,d,g,k,l,m,n,p,t,u,v,w,edge
+    within sound!=alveolars
+      when sound=fricatives -> 75Hz
+      within sound!=U,b,m,p,w
+        when after!=a,ao before!=o,u,w -> 180Hz
+        otherwise -> 500Hz
+      end
+      when sound=glides -> 50Hz
+      within after=A,I,U,Y,a,e,i,m,o,y before=A,O,a,ao,e,i,m,o,u,y
+        within syllable!=mid
+          when before=nasals two-ahead!=vowels -> 105Hz
+          when before!=nasals after=nasals two-back!=A,I,O,Y,a,ao,e,i,o,u,y -> 105Hz
+          otherwise -> 50Hz
+        end
+        within two-back=vowels
+          when after!=nasals two-ahead!=vowels -> 105Hz
+          otherwise -> 50Hz
+        end
+        when after!=nasals two-ahead=vowels -> 50Hz
+      end
+      within after=O,ao,u before=A,O,a,ao,e,i,m,o,u,y
+        when before=nasals two-ahead!=vowels -> 105Hz
+        otherwise -> 50Hz
+      end
+      otherwise -> 105Hz
+    end
+    within after!=U,Y,u,y
+      when before=A,e after=A,I,O,S,Z,e,i,j -> 100Hz
+      within before!=A,e
+        when before=i after=A,I,O,S,Z,e,i,j -> 100Hz
+        within before!=i
+          within before=p next-join!=word
+            when three-ahead=I,n next-join!=none next-stress=secondary after!=O -> 82Hz
+            within three-ahead!=I,n next-stress=secondary
+              within two-back=k,l,m,n,r,s next-join!=none
+                when two-ahead=A,a,e,i,o,u stress!=secondary -> 82Hz
+                when two-ahead!=A,a,e,i,o,u stress=none after=a -> 82Hz
+              end
+              within two-back!=k,l,m,n,r,s
+                when after=I -> 82Hz
+                within next-join!=none
+                  when three-ahead=l,r,t stress=none -> 82Hz
+                  when three-ahead!=l,r,t two-back=e -> 82Hz
+                end
+              end
+            end
+            otherwise -> 105Hz
+          end
+          within before!=p
+            when before=y after=A,I,O,S,Z,e,i,j -> 100Hz
+            within before!=y
+              when before=palatals after=A,I,O,S,Z,e,i,j -> 100Hz
+              within before!=palatals
+                when before=postalveolars after=A,I,O,S,Z,e,i,j -> 100Hz
+                when before=O after=A,I,O,S,Z,e,i,j -> 100Hz
+              end
+            end
+          end
+        end
+      end
+      otherwise -> 82Hz
+    end
+    within before=p next-join!=word
+      when three-ahead=l,n,r two-back=j,k,l,n,r stress=none -> 150Hz
+      otherwise -> 105Hz
+    end
+  end
+  otherwise -> 150Hz
+end
+when sound=oral-stops -> 150Hz
+within sound!=liquids
+  when before=n -> 200Hz
+  when after=n onset!=h -> 200Hz
+  otherwise -> 225Hz
+end
+within after=e before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+  within two-ahead!=a,o,u
+    when syllable=mid two-ahead!=vowels -> 80Hz
+    within syllable!=mid
+      within syllable-size=under-4
+        when two-ahead=b before=liquids -> 80Hz
+        within two-ahead!=b
+          when three-ahead=S before=liquids -> 80Hz
+          within three-ahead!=S
+            when two-ahead=S before=liquids -> 80Hz
+            within two-ahead!=S
+              when three-ahead=w before=liquids -> 80Hz
+              within three-ahead!=w
+                when two-back=Z before=liquids two-ahead!=vowels -> 80Hz
+                within two-back!=Z
+                  when two-ahead=R before=liquids -> 80Hz
+                  within two-ahead!=R
+                    when two-ahead=g before=liquids -> 80Hz
+                    within two-ahead!=g
+                      when three-ahead=postalveolars before=liquids -> 80Hz
+                      within three-ahead!=postalveolars
+                        when two-back=G before=liquids stress!=none -> 80Hz
+                        when two-back=o three-ahead=a -> 80Hz
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+      within syllable-size=at-least-4
+        when three-ahead=O,i,y join!=none -> 80Hz
+        within three-ahead!=O,i,y
+          when three-ahead=A before=liquids -> 80Hz
+          within three-ahead!=A
+            when two-back=postalveolars before=liquids -> 80Hz
+            when two-back!=postalveolars before=liquids join!=none -> 80Hz
+          end
+        end
+      end
+    end
+    otherwise -> 160Hz
+  end
+  when before!=liquids -> 160Hz
+end
+within after!=e
+  within before=A after=unlisted,A,I,O,U,Y,e,i,l,y
+    within syllable!=mid
+      when two-back=ao after=liquids -> 80Hz
+      within two-back!=ao
+        when two-back=a after=liquids -> 80Hz
+        within two-back!=a
+          when two-back=o after=liquids -> 80Hz
+          within two-back!=o
+            when two-ahead=ao after=liquids join=none -> 80Hz
+            when two-ahead!=ao two-back=G after=liquids -> 80Hz
+          end
+        end
+      end
+      otherwise -> 160Hz
+    end
+    when two-back=unlisted,pause,A,I,O,U,Y,d,e,f,i,k,l,p,y -> 160Hz
+  end
+  within before!=A
+    within after=I before!=pause,a,k,m,o,t,u
+      when two-ahead=a,u before=liquids -> 80Hz
+      otherwise -> 160Hz
+    end
+    within after!=I
+      within after=A before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+        within syllable-size=under-4
+          when three-ahead=I two-ahead=a before=liquids -> 80Hz
+          within three-ahead!=I
+            when syllable=mid two-ahead=R,S,b,d,j,l,u,z -> 80Hz
+            within syllable!=mid
+              when two-ahead=o before=liquids -> 80Hz
+              within two-ahead!=o
+                when two-back=f before=liquids -> 80Hz
+                within two-back!=f
+                  when three-ahead=w before=liquids -> 80Hz
+                  within three-ahead!=w
+                    when three-ahead=S before=liquids stress=none -> 80Hz
+                    within three-ahead!=S
+                      when two-back=G two-ahead=oral-stops -> 80Hz
+                      when two-back!=G next-stress!=none before=liquids two-ahead=a,ao,b,m,u,w -> 80Hz
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+        when syllable-size=at-least-4 before=liquids two-ahead!=unlisted,pause,A,I,O,U,Y,ao,b,e,i,o,y,edge -> 80Hz
+        otherwise -> 160Hz
+      end
+      within after!=A
+        within after=i
+          when before=unlisted,A,I,O,U,Y,e,i,y,edge -> 160Hz
+          within two-ahead!=unlisted,A,e
+            when two-ahead=i before=l -> 160Hz
+            within two-ahead!=i
+              when next-join=word before=liquids -> 160Hz
+              within next-join!=word
+                when two-ahead=y before=l -> 160Hz
+                when two-ahead=O before=l -> 160Hz
+              end
+            end
+          end
+          when two-ahead=unlisted,A,e before=l -> 160Hz
+        end
+        within after!=i
+          within after=l
+            within before!=unlisted,A,I,U,Y,e,y,z,edge
+              when before=i two-back!=G,R,S,Z,a,ao,f,g,l,o,p,t,u,z,edge -> 160Hz
+              within before!=i
+                when before=O two-back=unlisted,pause,A,I,O,R,S,U,Y,b,e,f,i,j,k,y,edge -> 160Hz
+                when before=l two-ahead!=O,Z,a,g,k,m,o,s,t,u,v,w two-back!=u -> 160Hz
+              end
+            end
+            when before=unlisted,A,I,U,Y,e,y,edge two-back=unlisted,pause,A,I,O,U,Y,e,i,y -> 160Hz
+          end
+          within after!=l
+            within after=y before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+              within syllable-size=at-least-4
+                when before=liquids two-ahead!=unlisted,pause,A,I,O,U,Y,e,i,o,y,edge -> 80Hz
+                otherwise -> 160Hz
+              end
+              when syllable=mid two-ahead!=pause,G,R,a,b,m,o,s,t,u -> 160Hz
+              within syllable!=mid
+                when two-ahead=a before!=liquids -> 160Hz
+                within two-ahead!=a,b
+                  within onset=none
+                    when three-ahead=S before=liquids -> 80Hz
+                    within three-ahead!=S
+                      when two-ahead=v before=liquids -> 80Hz
+                      within two-ahead!=v
+                        when two-back=u before=liquids stress=none -> 80Hz
+                        when two-back=p previous-stress=edge -> 80Hz
+                      end
+                    end
+                  end
+                  when onset!=none before=liquids two-ahead=ao,o,s,u -> 80Hz
+                  otherwise -> 160Hz
+                end
+              end
+            end
+            within after!=y
+              within after=O before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+                when before=liquids two-ahead!=unlisted,A,I,O,U,Y,Z,e,f,i,j,p,y,edge -> 80Hz
+                otherwise -> 160Hz
+              end
+              when after=Y before!=a,o,u -> 160Hz
+            end
+          end
+        end
+      end
+    end
+  end
+end
+otherwise -> 80Hz
+
+level B4
+when sound=R,r -> 100Hz
+when sound=U,u -> 225Hz
+within sound=l
+  when after=unlisted,pause,edge -> 330Hz
+  within after=e before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+    within two-ahead!=a,o,u
+      when syllable=mid two-ahead!=vowels -> 100Hz
+      within syllable!=mid
+        within syllable-size=under-4
+          when two-ahead=b before=liquids -> 100Hz
+          within two-ahead!=b
+            when three-ahead=S before=liquids -> 100Hz
+            within three-ahead!=S
+              when two-ahead=S before=liquids -> 100Hz
+              within two-ahead!=S
+                when three-ahead=w before=liquids -> 100Hz
+                within three-ahead!=w
+                  when two-back=Z before=liquids two-ahead!=vowels -> 100Hz
+                  within two-back!=Z
+                    when two-ahead=R before=liquids -> 100Hz
+                    within two-ahead!=R
+                      when two-ahead=g before=liquids -> 100Hz
+                      within two-ahead!=g
+                        when three-ahead=postalveolars before=liquids -> 100Hz
+                        within three-ahead!=postalveolars
+                          when two-back=G before=liquids stress!=none -> 100Hz
+                          when two-back=o three-ahead=a -> 100Hz
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+        within syllable-size=at-least-4
+          when three-ahead=O,i,y join!=none -> 100Hz
+          within three-ahead!=O,i,y
+            when three-ahead=A before=liquids -> 100Hz
+            within three-ahead!=A
+              when two-back=postalveolars before=liquids -> 100Hz
+              when two-back!=postalveolars before=liquids join!=none -> 100Hz
+            end
+          end
+        end
+      end
+      otherwise -> 200Hz
+    end
+    when before!=liquids -> 200Hz
+  end
+  within after!=e
+    within before=A after=unlisted,pause,A,I,O,U,Y,e,i,l,y,edge
+      within syllable!=mid
+        when two-back=ao after=liquids -> 100Hz
+        within two-back!=ao
+          when two-back=a after=liquids -> 100Hz
+          within two-back!=a
+            when two-back=o after=liquids -> 100Hz
+            within two-back!=o
+              when two-ahead=ao after=liquids join=none -> 100Hz
+              when two-ahead!=ao two-back=G after=liquids -> 100Hz
+            end
+          end
+        end
+        otherwise -> 200Hz
+      end
+      when two-back=unlisted,pause,A,I,O,U,Y,d,e,f,i,k,l,p,y -> 200Hz
+    end
+    within before!=A
+      within after=I before!=pause,a,k,m,o,t,u
+        when two-ahead=a,u before=liquids -> 100Hz
+        otherwise -> 200Hz
+      end
+      within after!=I
+        within after=A before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+          within syllable-size=under-4
+            when three-ahead=I two-ahead=a before=liquids -> 100Hz
+            within three-ahead!=I
+              when syllable=mid two-ahead=R,S,b,d,j,l,u,z -> 100Hz
+              within syllable!=mid
+                when two-ahead=o before=liquids -> 100Hz
+                within two-ahead!=o
+                  when two-back=f before=liquids -> 100Hz
+                  within two-back!=f
+                    when three-ahead=w before=liquids -> 100Hz
+                    within three-ahead!=w
+                      when three-ahead=S before=liquids stress=none -> 100Hz
+                      within three-ahead!=S
+                        when two-back=G two-ahead=oral-stops -> 100Hz
+                        when two-back!=G next-stress!=none before=liquids two-ahead=a,ao,b,m,u,w -> 100Hz
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+          when syllable-size=at-least-4 before=liquids two-ahead!=unlisted,pause,A,I,O,U,Y,ao,b,e,i,o,y,edge -> 100Hz
+          otherwise -> 200Hz
+        end
+        within after!=A
+          within after=i
+            when before=unlisted,A,I,O,U,Y,e,i,y,edge -> 200Hz
+            within two-ahead!=unlisted,A,e
+              when two-ahead=i before=l -> 200Hz
+              within two-ahead!=i
+                when next-join=word before=liquids -> 200Hz
+                within next-join!=word
+                  when two-ahead=y before=l -> 200Hz
+                  when two-ahead=O before=l -> 200Hz
+                end
+              end
+            end
+            when two-ahead=unlisted,A,e before=l -> 200Hz
+          end
+          within after!=i
+            within after=l
+              within before!=unlisted,A,I,U,Y,e,y,z,edge
+                when before=i two-back!=G,R,S,Z,a,ao,f,g,l,o,p,t,u,z,edge -> 200Hz
+                within before!=i
+                  when before=O two-back=unlisted,pause,A,I,O,R,S,U,Y,b,e,f,i,j,k,y,edge -> 200Hz
+                  when before=l two-ahead!=O,Z,a,g,k,m,o,s,t,u,v,w two-back!=u -> 200Hz
+                end
+              end
+              when before=unlisted,A,I,U,Y,e,y,edge two-back=unlisted,pause,A,I,O,U,Y,e,i,y -> 200Hz
+            end
+            within after!=l
+              within after=y before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+                within syllable-size=at-least-4
+                  when before=liquids two-ahead!=unlisted,pause,A,I,O,U,Y,e,i,o,y,edge -> 100Hz
+                  otherwise -> 200Hz
+                end
+                when syllable=mid two-ahead!=pause,G,R,a,b,m,o,s,t,u -> 200Hz
+                within syllable!=mid
+                  when two-ahead=a before!=liquids -> 200Hz
+                  within two-ahead!=a,b
+                    within onset=none
+                      when three-ahead=S before=liquids -> 100Hz
+                      within three-ahead!=S
+                        when two-ahead=v before=liquids -> 100Hz
+                        within two-ahead!=v
+                          when two-back=u before=liquids stress=none -> 100Hz
+                          when two-back=p previous-stress=edge -> 100Hz
+                        end
+                      end
+                    end
+                    when onset!=none before=liquids two-ahead=ao,o,s,u -> 100Hz
+                    otherwise -> 200Hz
+                  end
+                end
+              end
+              within after!=y
+                within after=O before=unlisted,A,I,O,U,Y,e,i,l,y,edge
+                  when before=liquids two-ahead!=unlisted,A,I,O,U,Y,Z,e,f,i,j,p,y,edge -> 100Hz
+                  otherwise -> 200Hz
+                end
+                when after=Y before!=a,o,u -> 200Hz
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 100Hz
+end
+within sound=m
+  within after=A,I,U,Y,a,e,i,m,o,y before=A,O,a,ao,e,i,m,o,u,y
+    within syllable!=mid
+      when before=nasals two-ahead!=vowels -> 330Hz
+      when before!=nasals after=nasals two-back!=A,I,O,Y,a,ao,e,i,o,u,y -> 330Hz
+      otherwise -> 100Hz
+    end
+    within two-back=vowels
+      when after!=nasals two-ahead!=vowels -> 330Hz
+      otherwise -> 100Hz
+    end
+    when after!=nasals two-ahead=vowels -> 100Hz
+  end
+  within after=O,ao,u before=A,O,a,ao,e,i,m,o,u,y
+    when before=nasals two-ahead!=vowels -> 330Hz
+    otherwise -> 100Hz
+  end
+  otherwise -> 330Hz
+end
+when sound=v -> 200Hz
+otherwise -> 330Hz
+
+level B5
+within sound!=U,b,d,g,k,l,p,t,u
+  when sound=A -> 500Hz
+  otherwise -> 260Hz
+end
+when sound=oral-stops -> 260Hz
+when sound!=liquids -> 100Hz
+within after=e before=A,O,e,i,l,y
+  within two-ahead!=unlisted,a,o,u,edge
+    when syllable=mid two-ahead!=vowels -> 120Hz
+    within syllable!=mid
+      within syllable-size=under-4
+        when two-ahead=b before=liquids -> 120Hz
+        within two-ahead!=b
+          when three-ahead=S before=liquids -> 120Hz
+          within three-ahead!=S
+            when two-ahead=S before=liquids -> 120Hz
+            within two-ahead!=S
+              when three-ahead=w before=liquids -> 120Hz
+              within three-ahead!=w
+                when two-back=Z before=liquids two-ahead!=vowels -> 120Hz
+                within two-back!=Z
+                  when two-ahead=R before=liquids -> 120Hz
+                  within two-ahead!=R
+                    when two-ahead=g before=liquids -> 120Hz
+                    within two-ahead!=g
+                      when three-ahead=postalveolars before=liquids -> 120Hz
+                      within three-ahead!=postalveolars
+                        when two-back=G before=liquids stress!=none -> 120Hz
+                        when two-back=o three-ahead=a -> 120Hz
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+      within syllable-size=at-least-4
+        within three-ahead!=unlisted,I,O,U,Y,i,y
+          when three-ahead=A before=liquids -> 120Hz
+          within three-ahead!=A
+            when two-back=postalveolars before=liquids -> 120Hz
+            when two-back!=postalveolars before=liquids join!=none -> 120Hz
+          end
+        end
+        when three-ahead=unlisted,I,O,U,Y,i,y join!=none -> 120Hz
+      end
+    end
+    otherwise -> 200Hz
+  end
+  when before!=liquids -> 200Hz
+end
+within after!=e
+  within after=pause,A,I before=A,O,e,i,l,y
+    when two-ahead=a before!=liquids after!=pause -> 200Hz
+    within two-ahead!=a after!=pause
+      within syllable-size=under-5
+        when two-back=w before=liquids two-ahead!=O,e,i,y -> 120Hz
+        within two-back!=w
+          when syllable=mid two-ahead!=A,i -> 120Hz
+          within syllable!=mid
+            when two-ahead=u before=liquids -> 120Hz
+            within two-ahead!=u
+              when two-ahead=g before=liquids -> 120Hz
+              within two-ahead!=g
+                when two-back=f before=liquids -> 120Hz
+                within two-back!=f
+                  when three-ahead=w before=liquids -> 120Hz
+                  within three-ahead!=w
+                    when two-back=G two-ahead!=pause,A,S,Z,j,s,v -> 120Hz
+                    within two-back!=G
+                      when three-ahead=S before=liquids after!=glides stress=none -> 120Hz
+                      within three-ahead!=S
+                        when two-ahead=o before=liquids -> 120Hz
+                        within two-ahead!=o
+                          within next-stress=none,primary
+                            when two-back=z before=liquids -> 120Hz
+                            within two-back!=z
+                              when three-ahead=R before=liquids stress=primary -> 120Hz
+                              within three-ahead!=R
+                                when two-ahead=b before=liquids -> 120Hz
+                                within two-ahead!=b
+                                  when three-ahead=O before=liquids stress=none -> 120Hz
+                                  within three-ahead!=O
+                                    when three-ahead=y previous-stress=edge -> 120Hz
+                                    when three-ahead!=y previous-stress=secondary stress=primary before=liquids -> 120Hz
+                                  end
+                                end
+                              end
+                            end
+                          end
+                          when next-stress!=none,primary before=liquids two-ahead!=vowels -> 120Hz
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+      when syllable-size=at-least-5 before=liquids two-ahead!=A,e,i -> 120Hz
+      otherwise -> 200Hz
+    end
+  end
+  within after!=pause,A,I
+    within after=l
+      when before=A,e two-back=A,I,O,e,i,y -> 200Hz
+      within before!=A,e
+        when before=i two-back=A,I,O,e,i,y -> 200Hz
+        within before!=i
+          when before=y two-back=A,I,e,i,y -> 200Hz
+          within before!=y
+            when before=O two-back=A,O,e,i,y -> 200Hz
+            when before=l two-ahead=i,y two-back!=u -> 200Hz
+          end
+        end
+      end
+    end
+    within after!=l
+      within after=i
+        when before=A,O,e,i,y -> 200Hz
+        when two-ahead=A,e before=l -> 200Hz
+        within two-ahead!=A,e
+          when two-ahead=i before=l -> 200Hz
+          within two-ahead!=i
+            when next-join=word before=liquids -> 200Hz
+            within next-join!=word
+              when two-ahead=y before=l -> 200Hz
+              when two-ahead=O before=l -> 200Hz
+            end
+          end
+        end
+      end
+      within after!=i
+        within after=y before=A,O,e,i,l,y
+          when before=liquids two-ahead!=A,O,e,i,y -> 120Hz
+          otherwise -> 200Hz
+        end
+        within after!=y
+          within after=O before=A,O,e,i,l,y
+            when before=liquids two-ahead!=A,O,e,i -> 120Hz
+            otherwise -> 200Hz
+          end
+          when after=Y before=A,e,y -> 200Hz
+        end
+      end
+    end
+  end
+end
+otherwise -> 120Hz
+
+level FNP
+otherwise -> 200Hz

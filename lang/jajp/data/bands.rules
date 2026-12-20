@@ -1,0 +1,53 @@
+#: clarus-data 1
+#: kind bands
+#: lang jajp
+#: origin measured
+#: source Bandwidths and nasal pole inferred from the Clarus jajp targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group stops b d g k p t
+
+# Extend the last stop in a cluster through segment end.
+span B1 B2 B3 B4 B5 FNP
+when sound=stops before!=stops -> end
+otherwise -> release
+
+# B1 widens near a nasal. Check the right context first.
+level B1
+when sound=m -> 60Hz
+within sound=N,unlisted,edge
+  when before=N,S,b,d,f,g,k,m,n,p,r,s,t,w,z,c -> 300Hz
+  otherwise -> 108Hz
+end
+when sound=stops -> 120Hz
+within before=N
+  when next-join=none -> 370Hz
+  when sound=i after=b,f,m,p,w -> 370Hz
+  otherwise -> 120Hz
+end
+when sound=i after=m,n -> 370Hz
+when sound=i after=N join=none -> 370Hz
+otherwise -> 120Hz
+
+# Bandwidths of the second and third formants, in Hz.
+level B2 B3
+when sound=m,unlisted,edge -> 60Hz 55Hz
+when sound=N -> 150Hz 120Hz
+when sound=n -> 200Hz 90Hz
+when sound=w -> 80Hz 400Hz
+when sound=y -> 250Hz 500Hz
+otherwise -> 100Hz 150Hz
+
+level B4
+within sound=r
+  when after=unlisted,pause,S,f,k,p,s,t,edge before=i -> 500Hz
+  otherwise -> 100Hz
+end
+otherwise -> 330Hz
+
+level B5
+otherwise -> 260Hz
+
+level FNP
+when sound=m -> 250Hz
+otherwise -> 200Hz

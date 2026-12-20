@@ -359,9 +359,9 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
             s->tests[s->header.total++] = *t;
         }
         s->ref_test[i] = (uint16_t)id;
-        /* Placement traces drop exactly one condition per entry. Keep
+        /* Tagged traces drop exactly one condition per entry. Keep
            repeated conditions there so every drop remains implicit. */
-        if (dc_ranked(s) || !active[id]) {
+        if (dc_tagged(s) || !active[id]) {
             if (path.n == CLM_STREAM)
                 return false;
             active[id] = true;
@@ -437,7 +437,7 @@ static int choose(const proof *q, const dc_clause *rows, unsigned count, int *sp
     return -1;
 }
 
-static bool check_cell(proof *q, unsigned j, const dc_reference *n)
+static bool check_cell(proof *q, unsigned j, unsigned span, const dc_reference *n)
 {
     const dc_select *s = q->s;
     clarus_datac *dc = q->dc;
@@ -455,7 +455,18 @@ static bool check_cell(proof *q, unsigned j, const dc_reference *n)
     }
     q->used[j] = true;
     q->cells++;
-    if (dc->check && s->rules[j].result != (unsigned)n->test.arg) {
+    unsigned result = s->rules[j].result;
+    const dc_action *a = s->actions ? s->actions + j : NULL;
+    if (s->band) {
+        q->used[span] = true;
+        unsigned pair = CLM_BAND_SPANS * result + s->rules[span].result;
+        a = s->band->pairs + pair;
+        result = s->band->records[pair];
+    }
+    if (dc->check && result != (unsigned)n->test.arg) {
+        if (s->band)
+            clarus_datac_error(dc, s->file, s->lines[span], "%s selected this span with %dHz at line %d",
+                               s->name, a->values[1], s->lines[j]);
         clarus_datac_error(dc, s->file, s->lines[j], "%s differs from %s model at entry %u",
                            s->name, dc_ranked(s) ? "pitch" : s->result == DC_RECORD ? "targets" :
                            s->result == DC_OWNER || s->result == DC_COUNT ? "pitch" : "timing", n->no);
@@ -476,7 +487,6 @@ static bool check_cell(proof *q, unsigned j, const dc_reference *n)
         }
         return true;
     }
-    const dc_action *a = &s->actions[j];
     int w1 = 0, w2 = 0;
     const int16_t *fast = clarus_clm_record(q->model, q->output, q->r.v, &w1, NULL);
     const int16_t *trace = clarus_clm_record(q->model, q->output, q->r.v, &w2, &entry);
@@ -527,13 +537,16 @@ static bool prove_region(proof *q)
         n = hit ? n + 1 : s->ref + n->no;
     }
     if (split < 0) {
-        int j = choose(q, s->rules, s->header.rules, &split);
-        if (j >= 0) {
+        unsigned levels = s->band ? s->band->split : s->header.rules;
+        int j = choose(q, s->rules, levels, &split), span = 0;
+        if (j >= 0 && s->band)
+            span = choose(q, s->rules + levels, s->header.rules - levels, &split);
+        if (j >= 0 && span >= 0) {
             /* The ordered trace uses only tests on positive paths.
                Negative branches are implied by earlier failures. */
             int trace = choose(q, s->traces, (unsigned)s->nentry, &split);
             if (trace >= 0 && (unsigned)trace == n->no)
-                return check_cell(q, (unsigned)j, n);
+                return check_cell(q, (unsigned)j, levels + (unsigned)span, n);
         }
     }
     if (split < 0 || q->cells >= 1000000u) {
@@ -595,6 +608,7 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (!q.used[j]) {
             clarus_datac_error(dc, s->file, s->lines[j], "unreachable %s for %s",
+                               s->band ? (j < s->band->split ? "level" : "span") :
                                s->result == DC_HEIGHT ? "pitch height" : s->placement ? "pitch placement" :
                                s->result == DC_RECORD ? "adjustment" :
                                s->result == DC_OWNER || s->result == DC_COUNT ? "pitch rule" : "timing rule",
@@ -622,6 +636,7 @@ void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, in
     const dc_reference *n = reference(s->ref, v);
     if (*want != n->test.arg || (*entry != CLM_NO_ENTRY && *entry != n->no))
         clarus_datac_error(dc, s->file, s->line, "check disagrees with reference '%s'", s->name);
+    unsigned level = 0;
     for (unsigned j = 0; j < s->header.rules; j++) {
         const dc_clause *r = s->rules + j;
         unsigned k;
@@ -631,7 +646,12 @@ void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, in
                 break;
         }
         if (k == r->n) {
-            *want = (int32_t)r->result;
+            if (s->band && j < s->band->split) {
+                level = r->result;
+                j = s->band->split - 1u;
+                continue;
+            }
+            *want = (int32_t)(s->band ? s->band->records[CLM_BAND_SPANS * level + r->result] : r->result);
             return;
         }
     }
