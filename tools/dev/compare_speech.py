@@ -60,9 +60,11 @@ class Case:
     text: str
     voice: int
     speed: int | None = None
+    sample_rate: int | None = None
 
     def arguments(self):
-        args = ["-L", self.tag, "-v", str(self.voice), "-R", "11025" if self.voice % 2 else "22050"]
+        rate = self.sample_rate or (11025 if self.voice % 2 else 22050)
+        args = ["-L", self.tag, "-v", str(self.voice), "-R", str(rate)]
         if self.speed is not None:
             args.extend(["-s", str(self.speed), "-A"])
         return args
@@ -84,6 +86,17 @@ def cases(tags):
             for text in ENGLISH:
                 for voice in range(1, 9):
                     yield Case(tag, text, voice)
+
+
+def voice_cases(tags):
+    # Exercise voice classes on both sides of the head-size cutoff.
+    # A nonzero roughness also selects per-point codes for a male voice.
+    for tag in tags:
+        for gender, head, breath in ((0, 50, 0), (0, 50, 30), (1, 29, 0),
+                                     (1, 30, 0), (1, 50, 99), (1, 50, 100)):
+            text = f"`vg{gender} `vh{head} `vy{breath} `vr15 {SAMPLES[tag]}"
+            for rate in (8000, 11025, 48000):
+                yield Case(tag, text, 1, 100, rate)
 
 
 def render(prefix, path, case, input_file):
@@ -130,11 +143,14 @@ def main():
     parser.add_argument("--language", action="append", choices=SAMPLES)
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--input-file", action="store_true", help="send identical UTF-8 files to both CLIs")
+    parser.add_argument("--voice-sweep", action="store_true", help="also test voice class boundaries at three sample rates")
     args = parser.parse_args()
     reference, candidate = args.reference.resolve(), args.candidate.resolve()
     if reference == candidate or args.jobs < 1:
         parser.error("use distinct installation prefixes and at least one worker")
     tasks = list(cases(args.language or SAMPLES))
+    if args.voice_sweep:
+        tasks.extend(voice_cases(args.language or SAMPLES))
     waves = logs = 0
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
         futures = [pool.submit(compare, reference, candidate, case, args.input_file) for case in tasks]

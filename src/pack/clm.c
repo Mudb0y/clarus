@@ -577,6 +577,37 @@ int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint
     return CLARUS_MATCH_DEFER;
 }
 
+static bool valid_guard(const checker *k, const clm_out *o, const clm_guard *g)
+{
+    return feature_used(k, o->set, g->feat) && g->op >= CLM_N_IN && g->op <= CLM_G_NE &&
+           (g->op != CLM_N_IN || g->arg < COUNT(k->h, CLM_T_SET));
+}
+
+static bool check_select(const checker *k, const clm_out *o)
+{
+    const clm_hdr *h = k->h;
+    if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS ||
+        o->unit != CLM_U_INT || !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
+        return false;
+    const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
+    if (!p->rules || !p->traces || p->terms > p->total || p->total > CLM_SELECT_MAX ||
+        clm_select_words(p) != o->b)
+        return false;
+    for (unsigned i = 0; i < p->total; i++)
+        if (!valid_guard(k, o, clm_select_tests(p) + i))
+            return false;
+    const clm_case *rows = clm_cases(p);
+    for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
+        bool value = i < p->rules;
+        if (rows[i].mask >= (1u << (value ? p->terms : p->total)) ||
+            (rows[i].bits & ~rows[i].mask) ||
+            rows[i].result >= (value ? record_count(h) : o->c) ||
+            (!rows[i].mask) != (i + 1u == p->rules || i + 1u == (unsigned)p->rules + p->traces))
+            return false;
+    }
+    return true;
+}
+
 static bool check_guards(const checker *k, const clm_out *o)
 {
     const clm_hdr *h = k->h;
@@ -592,8 +623,7 @@ static bool check_guards(const checker *k, const clm_out *o)
     for (unsigned i = 0; i < p->total; i++) {
         const clm_guard *g = clm_guards(p) + i;
 
-        if (!feature_used(k, o->set, g->feat) || g->op < CLM_N_IN || g->op > CLM_G_NE ||
-            (g->op == CLM_N_IN && g->arg >= COUNT(h, CLM_T_SET)))
+        if (!valid_guard(k, o, g))
             return false;
     }
     for (unsigned i = 0; i < (1u << p->total); i++)
@@ -618,6 +648,10 @@ static bool check_outputs(const checker *k)
             return false;
         switch (o->type) {
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+        case CLM_O_SELECT:
+            if (!check_select(k, o))
+                return false;
+            break;
         case CLM_O_MATCH:
             if (!check_match(h, o))
                 return false;
@@ -713,7 +747,8 @@ static bool check_checks_v2(const clm_hdr *h)
             return false;
         want = clm_zz_decode(u);
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-        if (o->type == CLM_O_MATCH && (want < 0 || (uint32_t)want >= record_count(h)))
+        if ((o->type == CLM_O_MATCH || o->type == CLM_O_SELECT) &&
+            (want < 0 || (uint32_t)want >= record_count(h)))
             return false;
 #endif
         if (o->type == CLM_O_TREE_REC && (want < 0 || (uint32_t)want >= record_count(h)))
@@ -859,7 +894,7 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
     if (o == NULL)
         return 0;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-    if (o->type == CLM_O_FIXED || o->type == CLM_O_GUARD || o->type == CLM_O_MATCH)
+    if (o->type == CLM_O_FIXED || o->type == CLM_O_GUARD || o->type == CLM_O_MATCH || o->type == CLM_O_SELECT)
         return o->c;
 #endif
     if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
@@ -996,6 +1031,30 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     }
 }
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+static bool guard_hit(const clm_hdr *h, const clm_guard *g, const int32_t *feat)
+{
+    int32_t v = feat[g->feat], arg = (int16_t)g->arg;
+    return g->op == CLM_N_IN ? set_has(h, g->arg, v) :
+           g->op == CLM_N_LT ? v < arg : g->op == CLM_N_EQ ? v == arg : v != arg;
+}
+
+static int32_t select_record(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
+{
+    const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
+    const clm_case *rows = clm_cases(p);
+    unsigned bits = 0, count = entry ? p->total : p->terms;
+    for (unsigned i = 0; i < count; i++)
+        if (guard_hit(h, clm_select_tests(p) + i, feat))
+            bits |= 1u << i;
+    if (entry) {
+        const clm_case *trace = rows + p->rules;
+        *entry = trace[clm_choose(trace, bits)].result;
+    }
+    return (int32_t)rows[clm_choose(rows, bits)].result;
+}
+#endif
+
 const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *feat, int *width, uint32_t *entry)
 {
     const clm_hdr *h = header(m);
@@ -1003,9 +1062,17 @@ const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *fe
     int32_t rec_idx = 0;
     const uint32_t *off;
 
-    if (o == NULL || o->type != CLM_O_TREE_REC || feat == NULL)
+    if (o == NULL || feat == NULL)
         return NULL;
-    walk_eval(h, o, feat, &rec_idx, entry);
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_SELECT)
+        rec_idx = select_record(h, o, feat, entry);
+    else
+#endif
+    if (o->type == CLM_O_TREE_REC)
+        walk_eval(h, o, feat, &rec_idx, entry);
+    else
+        return NULL;
     off = TAB(h, CLM_T_RECOFF, uint32_t) + rec_idx;
     if (width != NULL)
         *width = (int)(off[1] - off[0]);
@@ -1060,11 +1127,7 @@ static int32_t guarded_result(const clm_hdr *h, const clm_out *o, const int32_t 
 
     for (unsigned i = 0; i < count; i++) {
         const clm_guard *g = clm_guards(p) + i;
-        int32_t v = feat[g->feat], arg = (int16_t)g->arg;
-        bool hit = g->op == CLM_N_IN ? set_has(h, g->arg, v) :
-                   g->op == CLM_N_LT ? v < arg : g->op == CLM_N_EQ ? v == arg : v != arg;
-
-        if (hit)
+        if (guard_hit(h, g, feat))
             bits |= 1u << i;
         else if (!entry)
             return p->no;
@@ -1227,6 +1290,8 @@ static bool check_eval(const clarus_clm *m, const clm_hdr *h, uint32_t oid,
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
     if (o->type == CLM_O_MATCH)
         return (uint32_t)want == o->a && (want_entry == CLM_NO_ENTRY || want_entry == 0);
+    if (o->type == CLM_O_SELECT)
+        return select_record(h, o, feat, &entry) == want && (want_entry == CLM_NO_ENTRY || want_entry == entry);
 #endif
     if (o->type == CLM_O_TREE_REC) {
         /* The record is compared by its number: two leaves that name different records never

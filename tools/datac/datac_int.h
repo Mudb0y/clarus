@@ -114,6 +114,7 @@ struct clarus_datac {
     bool             check;
     dc_settings      duration, pitch;
     const clarus_datac_file *accents;
+    struct dc_select *adjustments;
     dc_feat         *feat[CLARUS_FS_N];
     int              nfeat[CLARUS_FS_N];
 

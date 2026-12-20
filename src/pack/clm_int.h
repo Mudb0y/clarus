@@ -87,7 +87,8 @@ typedef struct clm_use {
     uint32_t name;          /* in CLM_T_STR                                                       */
 } clm_use;                  /* 12 bytes */
 
-enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD, CLM_O_MATCH };
+enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
+       CLM_O_MATCH, CLM_O_SELECT };
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
@@ -113,6 +114,45 @@ typedef struct clm_guard {
     uint8_t feat, op;
     uint16_t arg;        /* unsigned set index, otherwise a signed 16-bit literal */
 } clm_guard;
+
+/* SELECT uses the same predicates as GUARD. Evaluate each once, then
+   choose the first matching record. A second list is consulted only
+   for diagnostic entry numbers, including distinct equal-valued leaves. */
+enum { CLM_SELECT_MAX = 16 };
+typedef struct clm_select {
+    uint8_t terms, total, rules, traces;
+} clm_select;
+
+typedef struct clm_case {
+    uint16_t mask, bits;
+    uint32_t result;
+} clm_case;
+
+_Static_assert(sizeof(clm_select) == 4 && sizeof(clm_case) == 8, "selector layout");
+
+static inline unsigned clm_select_words(const clm_select *p)
+{
+    return 1u + p->total + 2u * (p->rules + p->traces);
+}
+
+static inline const clm_guard *clm_select_tests(const clm_select *p)
+{
+    return (const clm_guard *)(const void *)(p + 1);
+}
+
+static inline const clm_case *clm_cases(const clm_select *p)
+{
+    return (const clm_case *)(const void *)(clm_select_tests(p) + p->total);
+}
+
+/* Both lists end in an unconditional case, checked on load. */
+static inline unsigned clm_choose(const clm_case *rows, unsigned bits)
+{
+    unsigned i = 0;
+    while ((bits & rows[i].mask) != rows[i].bits)
+        i++;
+    return i;
+}
 
 typedef struct clm_result {
     uint8_t yes, no, terms, total;

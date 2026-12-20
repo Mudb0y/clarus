@@ -1,0 +1,57 @@
+//! Test paired tracks, diagnostics, deliberate edits and invalid voice rules.
+const std = @import("std");
+const harness = @import("harness");
+
+pub fn main(init: std.process.Init) !void {
+    var t = try harness.Test.init(init, "t_adjustments");
+    const datac = t.program("host/clarus-datac");
+    const prefix = "lang/dede/data/";
+    const phones = prefix ++ "phones.tsv";
+    const mouth = prefix ++ "mouth.tsv";
+    const model = prefix ++ "targets.clm";
+    const rules = prefix ++ "targets.rules";
+    const source = try t.read(rules);
+    const file = t.fmt("{s}/example.rules", .{t.tmp});
+    const pack = t.fmt("{s}/language.pack", .{t.tmp});
+    const check = try t.run(&.{ datac, "--check", rules, model, phones, mouth }, .{});
+    if (check.status != 0 or std.mem.find(u8, check.stdout, "FNZ.voice matches in 4 contexts, 3 diagnostic entries") == null)
+        t.report("paired rules {s} {s}", .{ check.stdout, check.stderr });
+    const trace = try t.run(&.{ datac, "--explain", "targets/FNZ.voice", phones, model, mouth, rules, "snd=m", "v_class=1" }, .{});
+    if (trace.status != 0 or std.mem.find(u8, trace.stdout, "record 2 100 0  (entry 1 of 3)") == null or
+        std.mem.find(u8, trace.stdout, "targets.rules:") == null or std.mem.find(u8, trace.stdout, "rule 1") == null)
+        t.report("missing source line or diagnostic {s} {s}", .{ trace.stdout, trace.stderr });
+    const inputs = "FNP.voice snd=m v_class=1\nFNZ.voice snd=m v_class=1\nFNZ.voice snd=n v_class=0\nFNZ.voice snd=p v_class=3\n";
+    const before = try t.run(&.{ datac, "--eval", "targets", phones, mouth, model }, .{ .stdin = inputs });
+    const after = try t.run(&.{ datac, "--eval", "targets", phones, mouth, model, rules }, .{ .stdin = inputs });
+    if (before.status != 0 or after.status != 0 or before.stdout.len == 0 or !std.mem.eql(u8, before.stdout, after.stdout))
+        t.report("voice records changed {s} {s}", .{ before.stderr, after.stderr });
+
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "+50Hz*2", "-37Hz*2"));
+    const edit = try t.run(&.{ datac, "-o", pack, phones, mouth, file, model }, .{});
+    if (edit.status != 0) t.report("editing program {s}", .{edit.stderr});
+    const changed = try t.run(&.{ datac, "--eval", "targets", "--pack", pack }, .{ .stdin = inputs });
+    const want = "= 2 -37 0 2 -37 0 @1\n= 2 100 0 @1\n= 0 0 0 @0\n= 0 0 0 0 0 0 @2\n";
+    if (changed.status != 0 or !std.mem.eql(u8, changed.stdout, want))
+        t.report("edited results {s} {s}", .{ changed.stdout, changed.stderr });
+    const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "+50Hz*2", .to = "+49Hz*2" },
+        .{ .from = "+100Hz", .to = "+100Hz*2" },
+        .{ .from = "+50Hz*2", .to = "idle*2" },
+        .{ .from = "+50Hz*2", .to = "+32768Hz*2" },
+        .{ .from = "+50Hz*2", .to = "keep*3" },
+        .{ .from = "voice=female", .to = "voice=female voice!=female" },
+        .{ .from = "sound=nasals", .to = "sound=missing" },
+        .{ .from = "G m n", .to = "G m m" },
+        .{ .from = "adjust FNP FNZ", .to = "adjust FNP FNP" },
+        .{ .from = "otherwise -> keep*2 keep*2", .to = "" },
+        .{ .from = "when sound=nasals ->", .to = "when sound=nasals voice=female ->" },
+        .{ .from = "origin measured", .to = "origin authored" },
+    };
+    for (bad) |case| {
+        try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, case.from, case.to));
+        const r = try t.run(&.{ datac, "--check", phones, mouth, model, file }, .{});
+        if (r.status != 1 or r.stderr.len == 0)
+            t.report("expected refusal of '{s}', got {s} {s}", .{ case.to, r.stdout, r.stderr });
+    }
+    t.finish("checked voice adjustments, diagnostics, edits and {d} refusals", .{bad.len});
+}

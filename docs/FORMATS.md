@@ -21,6 +21,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs and guarded reductions in `model/timing` |
 | [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed outputs in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
+| [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Voice adjustment programs in `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -76,12 +77,13 @@ Unknown `#:` keys are rejected.
 | `duration` | `measured` |
 | `pitch` | `measured` |
 | `accents` | `measured` |
+| `adjustments` | `measured` |
 | `segments` | `authored` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `pitch`, `accents`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `duration`, `pitch`, `accents`, `adjustments`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -631,8 +633,8 @@ Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, 
 | 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
 
 The experimental rule build extends format 3 with output type 5
-(`CLM_O_FIXED`). Its `a` field holds a nonnegative signed 32-bit value,
-`b` is zero and `c` is one. The output retains its feature set and unit.
+(`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
+`b` is zero and `c` is one. The output retains its feature set and unit. Durations must be nonnegative.
 It returns entry zero without reading a feature and occupies no space
 in `NODE` or `YES`. Host tools and rule-enabled engines read this type.
 Older readers reject it.
@@ -655,6 +657,21 @@ the tests, one entry number per combination, padded to a whole word.
 The loader checks the span, operands, feature bindings and all entry
 numbers. The [vowel rules](RULES.md#vowel-reductions) use this layout.
 
+Output type 7 (`CLM_O_MATCH`) runs [ordered accent programs](ACCENTS.md).
+The output references a pooled program by record number in `a`, with
+its byte count in `b` and a single diagnostic entry.
+
+Output type 8 (`CLM_O_SELECT`) selects a record for [voice adjustments](ADJUSTMENTS.md).
+The start and length in `INT` words are `a` and `b`. Field `c` counts
+diagnostic entries. Four bytes give the synthesis test count, total
+test count, rule count and diagnostic case count. Up to 16 tests follow
+in the same layout as type 6. The first test sets bit zero. Each rule
+contains a 16-bit mask, 16-bit required bits and a 32-bit record number.
+The first row with `(key & mask) == bits` wins. Diagnostic cases follow
+the rules with the same layout and return entry numbers. Each list must
+end in its only zero mask. The loader verifies all spans, features,
+operands, masks, record numbers and diagnostic entries before use.
+
 | # | Table | Contents |
 |---|---|---|
 | 0 | `USE` | Bound features (`set`, `kind`, `domain`, `pos`, `name`) |
@@ -668,7 +685,7 @@ numbers. The [vowel rules](RULES.md#vowel-reductions) use this layout.
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, check inputs and guarded results |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and record selectors |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
 | 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |
@@ -691,6 +708,11 @@ clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE
 clarus-datac [options] --eval MODEL (--pack PACK | FILE...)   < queries
 clarus-datac --kinds
 ```
+
+When querying a compiled pack, `--eval` and `--explain` accept inventory
+sound and phoneme names on features of those domains. Numeric IDs take
+priority in pack queries. Supplying the source files also enables source
+locations and the complete feature vocabularies.
 
 Options:
 - `--schema FILE` — Substitute a custom feature list (`SET NAME int` or `SET NAME cat DOMAIN`, one per line, `#` comments) in place of the compiled-in schema.

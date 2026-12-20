@@ -901,7 +901,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         }
         var replace_realise = false;
         var scripts: std.ArrayList([]const u8) = .empty;
-        for ([_][]const u8{ "realise", "timing", "pitch" }) |stage| {
+        for ([_][]const u8{ "realise", "timing", "pitch", "targets" }) |stage| {
             const realise = std.mem.eql(u8, stage, "realise");
             if (realise and i >= langs.len) continue;
             const script = b.fmt("lang/{s}/data/{s}.rules", .{ lang, stage });

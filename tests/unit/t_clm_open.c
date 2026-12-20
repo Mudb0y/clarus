@@ -499,7 +499,7 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
 
     /* strings & uses */
     {
-        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0match\0";
+        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0match\0select\0";
         clm_use u[3];
 
         v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], s, (uint32_t)sizeof s - 1u);
@@ -612,6 +612,20 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
             v2_push(&tab[CLM_T_RECOFF], &n[CLM_T_RECOFF], &cap[CLM_T_RECOFF], &last, sizeof last);
             v2_push(&tab[CLM_T_RECVAL], &n[CLM_T_RECVAL], &cap[CLM_T_RECVAL], bytes, sizeof bytes);
             v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &match, sizeof match);
+            /* Choose record 0 for negative alpha, 1 otherwise. Beta
+               distinguishes two original entries for record 1. */
+            static const struct {
+                clm_select header;
+                clm_guard tests[2];
+                clm_case cases[5];
+            } selector = {
+                { 1, 2, 2, 3 },
+                { { F_A, CLM_N_LT, 0 }, { F_B, CLM_N_EQ, 8 } },
+                { { 1, 1, 0 }, { 0, 0, 1 }, { 1, 1, 2 }, { 2, 0, 0 }, { 0, 0, 1 } }
+            };
+            clm_out select_out = { 46, CLM_O_SELECT, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof selector / 4, 3 };
+            v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], &selector, sizeof selector);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &select_out, sizeof select_out);
         }
 #endif
     }
@@ -696,6 +710,57 @@ static void test_match(const uint8_t *base, uint8_t *copy, size_t sz)
         if (j == 3) o->b = UINT32_MAX;
         if (j == 4) o->c = 2;
         if (j == 5) o->b = 22;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+
+static void test_select(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "select"), 6);
+    CHECK_EQ(clarus_clm_entries(&m, 6), 3u);
+    for (unsigned j = 0; j < 4; j++) {
+        int w1 = 0, w2 = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        v[F_A] = j & 1 ? INT32_MIN : 0;
+        v[F_B] = j & 2 ? 8 : INT32_MAX;
+        const int16_t *fast = clarus_clm_record(&m, 6, v, &w1, NULL);
+        const int16_t *trace = clarus_clm_record(&m, 6, v, &w2, &entry);
+        CHECK(fast && fast == trace);
+        CHECK_EQ(w1, w2);
+        CHECK_EQ(w1, j & 1 ? 2 : 1);
+        CHECK_EQ(trace[0], j & 1 ? 1 : 9);
+        CHECK_EQ(entry, j & 1 ? 2u : j >> 1);
+    }
+    for (int j = 0; j < 19; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 6;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        clm_guard *t = (clm_guard *)(void *)(p + 1);
+        clm_case *rows = (clm_case *)(void *)(t + p->total);
+        switch (j) {
+        case 0: o->a = UINT32_MAX; break;
+        case 1: o->b = 0; break;
+        case 2: o->b--; break;
+        case 3: o->c = 0; break;
+        case 4: o->unit = CLM_U_MS; break;
+        case 5: o->set = CLM_NO_SET; break;
+        case 6: p->total = 17; break;
+        case 7: p->terms = 3; break;
+        case 8: p->rules = 0; break;
+        case 9: p->traces = 0; break;
+        case 10: t[0].op = CLM_N_LEAF; break;
+        case 11: t[1].feat = 77; break;
+        case 12: rows[0].mask = 3; break;
+        case 13: rows[1].mask = 1; break;
+        case 14: rows[1].result = UINT32_MAX; break;
+        case 15: rows[2].bits = 2; break;
+        case 16: rows[3].result = 3; break;
+        case 17: rows[3].mask = 0; break;
+        case 18: rows[4].mask = 1; break;
+        }
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
 }
@@ -814,6 +879,7 @@ static void test_v2(uint32_t format)
     if (format == CLARUS_CLM_FORMAT) {
         test_guard(base, copy, sz);
         test_match(base, copy, sz);
+        test_select(base, copy, sz);
         int out = clarus_clm_find(&m, "fixed");
         CHECK_EQ(out, 3);
         CHECK_EQ(clarus_clm_entries(&m, out), 1u);

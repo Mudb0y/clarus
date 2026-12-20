@@ -1,0 +1,32 @@
+#: clarus-data 1
+#: kind adjustments
+#: lang fifi
+#: origin measured
+#: source Voice adjustment outputs of the Clarus fifi targets.clm model at 36d248a
+#: corpus Existing Clarus target measurements documented in that model
+
+group plain-pole except G Z ao n
+group nasals G m n
+group labial-context U m u
+
+# An unstressed p suppresses the pole rise and lowers the zero.
+adjust FNP
+when before=p next-stress=none -> keep*2
+when sound!=plain-pole voice=female -> +50Hz*2
+otherwise -> keep*2
+
+adjust FNZ
+when sound!=nasals -> keep*2
+when voice!=female -> keep
+when sound=m before=nasals -> keep
+when sound=m after=labial-context join=syllable -> keep
+when sound=m after!=labial-context before=u join=internal -> keep
+when sound=m -> -50Hz
+when before=p next-stress=none -> -50Hz
+otherwise -> +100Hz
+
+group fixed-bandwidth A U l u
+
+adjust B5
+when voice=female sound!=fixed-bandwidth -> idle*2
+otherwise -> keep*2

@@ -7,7 +7,8 @@ measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
 All 15 languages also have [duration settings](#duration-settings) and
-[pitch settings](#pitch-settings). Eleven languages also have
+[pitch settings](#pitch-settings), together with
+[voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
 ## Build and listen
@@ -23,8 +24,9 @@ zig build check-rules
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
 in place of `data/realise.clm`. Fixed durations and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
-Where present, `data/accents.rules` supplies the accent tables. Other
-decisions in those two stages still use the paired `.clm` files.
+Where present, `data/accents.rules` supplies the accent tables.
+`data/targets.rules` supplies named voice adjustments. Other
+decisions in these stages still use the paired `.clm` files.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
 can still enable the acoustic storage experiment. When both options are

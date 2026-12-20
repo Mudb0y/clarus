@@ -5,8 +5,8 @@
  * which tests it was reached. The answer comes from the engine's evaluator (src/pack/clm.c is
  * compiled into this program); the walk printed beside it is reconstructed from the model's tables
  * and verified against the evaluator. A model compiled in the same run from its text is explained
- * with source line numbers and accepts symbolic vocabulary names; a model read from a pack is
- * queried and answered in numbers.
+ * with source line numbers and symbolic vocabulary names. A compiled pack also knows
+ * the names of its inventory sounds and phonemes.
  *
  * --eval MODEL answers one query per line from standard input in machine-readable form
  * (see docs/FORMATS.md).
@@ -22,6 +22,7 @@
 
 typedef struct asked {
     clarus_datac          *dc;
+    const clarus_pack     *pack;
     clarus_clm             e;
     const clm_hdr      *h;
     const dc_dbg_model *dbg;            /* NULL for a model read from a pack */
@@ -35,6 +36,7 @@ static int open_model(clarus_datac *dc, const clarus_pack *p, const char *name, 
 
     memset(a, 0, sizeof *a);
     a->dc = dc;
+    a->pack = p;
     if (strlen(name) > CLARUS_PACK_NAME_N - 1 - 6) {
         fprintf(stderr, "clarus-datac: '%s' cannot name a model\n", name);
         return -1;
@@ -75,7 +77,35 @@ static int feature_pos(const asked *a, int set, const char *name, int *use)
     return -1;
 }
 
-/* A value: a whole number, or a symbol of the feature's vocabulary where the text is at hand. */
+/* A pack has no debug vocabulary. Its optional inventory still gives
+   the symbols in ID order. Bound every read by the fixed field width. */
+static bool inventory_value(const asked *a, int use, const char *s, int32_t *out)
+{
+    clarus_clm_feat f;
+    if (!clarus_clm_uses(&a->e, use, NULL, NULL, &f) ||
+        (f.domain != CLARUS_FD_SOUND && f.domain != CLARUS_FD_PHONEME))
+        return false;
+    bool sound = f.domain == CLARUS_FD_SOUND;
+    const clarus_pk_dirent *d = clarus_pack_find(a->pack, sound ? "sounds" : "phonemes");
+    size_t stride = sound ? sizeof(clarus_pk_sound) : sizeof(clarus_pk_phoneme);
+    uint8_t name[64];
+    int n = clarus_datac_unescape(s, name, sizeof name);
+    if (!d || d->count > 0xfffeu || d->size != d->count * stride || n <= 0 ||
+        (size_t)n >= (sound ? sizeof(((clarus_pk_sound *)0)->name) : sizeof(((clarus_pk_phoneme *)0)->sym)))
+        return false;
+    const uint8_t *base = clarus_pack_data(a->pack, d);
+    for (uint32_t i = 0; i < d->count; i++) {
+        const char *symbol = sound ? ((const clarus_pk_sound *)(const void *)base)[i].name :
+                                     ((const clarus_pk_phoneme *)(const void *)base)[i].sym;
+        if (!memcmp(name, symbol, (size_t)n + 1)) {
+            *out = (int32_t)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Preserve numeric IDs in pack queries, even if a symbol is a digit. */
 static bool value_of(const asked *a, int use, const char *s, int32_t *out)
 {
     long long v;
@@ -91,7 +121,7 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
                 }
     }
     if (!clarus_datac_int(s, INT32_MIN, INT32_MAX, &v))
-        return false;
+        return !a->dbg && use >= 0 && inventory_value(a, use, s, out);
     *out = (int32_t)v;
     return true;
 }
@@ -186,6 +216,52 @@ static bool set_test(const clm_hdr *h, unsigned set, int32_t v)
     return false;
 }
 
+static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, const clm_guard *t, bool diagnostic)
+{
+    const char *name = feature_name(a, o->set, t->feat);
+    int32_t v = feat[t->feat], arg = (int16_t)t->arg;
+    bool hit;
+
+    printf("  %s%s = %d", diagnostic ? "diagnostic only, " : "", name, (int)v);
+    if (t->op == CLM_N_IN) {
+        int use;
+        hit = set_test(a->h, t->arg, v);
+        if (a->dbg && feature_pos(a, o->set, name, &use) >= 0) {
+            const dc_dbg_use *u = &a->dbg->use[use];
+            printf(" in");
+            for (int k = 0; k < u->nsym; k++)
+                if (set_test(a->h, t->arg, u->sym[k].value)) {
+                    putchar(' ');
+                    dc_print_escaped(stdout, u->sym[k].name, strlen(u->sym[k].name));
+                }
+        } else {
+            printf(" in set %u", t->arg);
+        }
+    } else {
+        hit = t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
+        printf(" %s %d", t->op == CLM_N_LT ? "<" : t->op == CLM_N_EQ ? "==" : "!=", (int)arg);
+    }
+    printf(" (%s)\n", hit ? "yes" : "no");
+    return hit;
+}
+
+static int explain_select(const asked *a, int out, const clm_out *o, const int32_t *feat, uint32_t entry)
+{
+    const clm_select *p = TABP(a->h, CLM_T_INT, clm_select) + o->a;
+    const clm_case *rows = clm_cases(p), *trace = rows + p->rules;
+    char at[1024];
+    unsigned bits = 0;
+    for (unsigned j = 0; j < p->total; j++)
+        if (show_test(a, o, feat, clm_select_tests(p) + j, j >= p->terms))
+            bits |= 1u << j;
+    unsigned row = clm_choose(rows, bits);
+    printf("  %s %u", rows[row].mask ? "rule" : "otherwise", row + 1);
+    if (*where(a, out, true, row, at, sizeof at))
+        printf(" (%s)", at);
+    printf(", record %u\n", rows[row].result);
+    return trace[clm_choose(trace, bits)].result == entry ? 0 : -1;
+}
+
 static int explain_guard(const asked *a, const clm_out *o, const int32_t *feat, int32_t value, uint32_t entry)
 {
     const clm_result *p = TABP(a->h, CLM_T_INT, clm_result) + o->a;
@@ -194,28 +270,7 @@ static int explain_guard(const asked *a, const clm_out *o, const int32_t *feat, 
 
     for (unsigned j = 0; j < p->total; j++) {
         const clm_guard *t = clm_guards(p) + j;
-        const char *name = feature_name(a, o->set, t->feat);
-        int32_t v = feat[t->feat], arg = (int16_t)t->arg;
-        bool hit;
-
-        printf("  %s%s = %d", j < p->terms ? "" : "diagnostic only, ", name, (int)v);
-        if (t->op == CLM_N_IN) {
-            int use;
-            hit = set_test(a->h, t->arg, v);
-            if (a->dbg && feature_pos(a, o->set, name, &use) >= 0) {
-                const dc_dbg_use *u = &a->dbg->use[use];
-                printf(" in");
-                for (int k = 0; k < u->nsym; k++)
-                    if (set_test(a->h, t->arg, u->sym[k].value))
-                        printf(" %s", u->sym[k].name);
-            } else {
-                printf(" in set %u", t->arg);
-            }
-        } else {
-            hit = t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
-            printf(" %s %d", t->op == CLM_N_LT ? "<" : t->op == CLM_N_EQ ? "==" : "!=", (int)arg);
-        }
-        printf(" (%s)\n", hit ? "yes" : "no");
+        bool hit = show_test(a, o, feat, t, j >= p->terms);
         if (hit)
             bits |= 1u << j;
         else if (j < p->terms)
@@ -301,7 +356,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     }
 
     /* A tree: the evaluator's answer first, then the way to it. */
-    if (o->type == CLM_O_TREE_REC) {
+    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT) {
         int width = 0;
         const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 
@@ -323,6 +378,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
+    if (o->type == CLM_O_SELECT)
+        return explain_select(&a, out, o, feat, entry);
     if (o->type == CLM_O_GUARD)
         return explain_guard(&a, o, feat, value, entry);
     if (o->type == CLM_O_FIXED) {
@@ -555,7 +612,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 printf("! %s\n", clarus_err_name(rc));
         } else if (o->type == CLM_O_MATCH) {
             dc_accent_eval(&a.e, out);
-        } else if (o->type == CLM_O_TREE_REC) {
+        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT) {
             int width = 0;
             const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 
