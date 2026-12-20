@@ -37,6 +37,7 @@ static const struct kind_rule {
     { "pitch",     O(MEASURED),                                           true  },
     { "counts",    O(MEASURED),                                           true  },
     { "frication", O(MEASURED),                                           true  },
+    { "excitation", O(MEASURED),                                          true  },
     { "tilt", O(MEASURED),                                                true  },
     { "glottal", O(MEASURED),                                             true  },
     { "bands", O(MEASURED),                                               true  },

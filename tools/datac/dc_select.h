@@ -88,7 +88,7 @@ bool dc_frequency_add(clarus_datac *dc, dc_frequency **list, char **w, int n);
 bool dc_formant_level(dc_action *a, char *token, const dc_frequency *list);
 bool dc_formant_alternate(dc_action *a, char *token, const dc_frequency *list, int part, bool reverse);
 bool dc_band_span(dc_action *a, char *name);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL, DC_FRICATION, DC_TILT };
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL, DC_FRICATION, DC_TILT, DC_EXCITATION };
 enum { DC_LEVEL_COLUMNS = 6 };
 typedef struct dc_timed_level dc_timed_level;
 bool dc_time_form(clarus_datac *dc, const clarus_datac_file *f, int line, char *text, clarus_clm_tform *tf);

@@ -61,10 +61,16 @@ static bool gain(const dc_timed_level *levels, char *word, int column, int16_t *
     return true;
 }
 
+static bool excitation(const dc_select *s)
+{
+    return !strcmp(s->name, "AH") || !strcmp(s->name, "AV");
+}
+
 bool dc_timed_level_add(const dc_select *s, dc_timed_level **levels, char **w, int n, int count, bool db)
 {
     if (n != 2 + count || *w[1] < 'a' || *w[1] > 'z' || !strcmp(w[1], "omit") ||
         (db && !strcmp(w[1], "burst")) ||
+        (excitation(s) && (!strcmp(w[1], "down") || !strcmp(w[1], "pulse"))) ||
         (!strcmp(s->name, "TL") && (!strcmp(w[1], "reset") || !strcmp(w[1], "step"))) ||
         (!strcmp(s->name, "AF") && (!strcmp(w[1], "peak") || !strcmp(w[1], "decay"))) ||
         w[1][strspn(w[1], "abcdefghijklmnopqrstuvwxyz0123456789-")] || lookup(*levels, w[1]))
@@ -227,6 +233,24 @@ static bool tilt_intervals(dc_select *s, unsigned row, int line, const dc_timed_
     return true;
 }
 
+/* Three held intervals, with the last returning to the first level.
+   Keep the six anchors independent, including repeated boundaries. */
+static bool pulse(dc_select *s, unsigned row, int line, const dc_timed_level *levels, char **w, int n)
+{
+    dc_action *a = &s->actions[row];
+    int16_t outer, inner;
+    if (n != 9 || !gain(levels, w[1], 0, &outer) || !gain(levels, w[2], 0, &inner))
+        return false;
+    a->points = clarus_datac_alloc(s->dc, 6 * sizeof *a->points);
+    for (int i = 0; i < 6; i++) {
+        if (!dc_time_form(s->dc, s->file, line, w[i + 3], &a->points[i]))
+            return false;
+        a->values[i + 1] = (i == 2 || i == 3) ? inner : outer;
+    }
+    a->width = 7;
+    return true;
+}
+
 /* A level applies until the next level name. A point need not
    advance time. Downstream voice rules address points by position. */
 bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
@@ -235,7 +259,10 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
     dc_select *s = tracks[0];
     bool overall = db && !strcmp(s->name, "AF");
     bool tilt = db && !strcmp(s->name, "TL");
-    int limit = tilt ? 8 : overall ? 6 : db ? 5 : 4;
+    bool source = db && excitation(s);
+    int limit = (tilt || source) ? 8 : overall ? 6 : db ? 5 : 4;
+    if (source && n && !strcmp(w[0], "pulse"))
+        return pulse(s, row, line, levels, w, n);
     if (tilt && n && (!strcmp(w[0], "reset") || !strcmp(w[0], "step")))
         return tilt_intervals(s, row, line, levels, w, n);
     if (overall && n && (!strcmp(w[0], "peak") || !strcmp(w[0], "decay")))
@@ -248,11 +275,17 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
             tracks[j]->actions[row].width = 1;   /* An explicit empty shape. */
         return true;
     }
-    bool release = db && !tilt && n == 2 && !strcmp(w[0], "burst");
+    bool release = db && !tilt && !source && n == 2 && !strcmp(w[0], "burst");
     for (int i = release ? 1 : 0; i < n; i++) {
         const dc_timed_level *next = lookup(levels, w[i]);
         /* One unambiguous column can use a dB value directly. */
-        if (!next && db && count == 1 && gain(levels, w[i], 0, literal.value))
+        if (source && !strcmp(w[i], "down")) {
+            int16_t amount;
+            if (!level || needs_time || ++i == n || !decibels(w[i], &amount) || amount > level->value[0])
+                return false;
+            literal.value[0] = (int16_t)(level->value[0] - amount);
+            next = &literal;
+        } else if (!next && db && count == 1 && gain(levels, w[i], 0, literal.value))
             next = &literal;
         if (release)
             return next && burst(tracks, count, row, next);

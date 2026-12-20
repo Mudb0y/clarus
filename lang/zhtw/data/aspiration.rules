@@ -1,0 +1,349 @@
+#: clarus-data 1
+#: kind excitation
+#: lang zhtw
+#: origin measured
+#: source AH envelopes inferred from the Clarus zhtw targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group alveolars _d _l _n _s _t _z
+group aspirated-stops _k _p _t
+group four-point-stops _D _T _b _d _g _j _q
+group fricatives _S _X _Z _f _h _r _s _v _x _z
+group glides _H _w _y
+group labials _b _m _p _w
+group nasals _G _m _n
+group palatals _H _X _j _q _x _y
+group stops _b _d _g _k _p _t
+group velars _G _g _h _k
+group vowels _@ _A _E _I _R _U _V _Y _a _c _i _o _u
+group vowels-or-pause pause _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
+
+excitation AH
+level steady 34dB
+within class=nasal,fricative,pause
+  within after!=unlisted,_T,_q,_t
+    within before=pause sound!=pause,_S,_X,_Z,_f,_h,_m,_r,_s,_v,_x,_z
+      when after!=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_l,_o,_u sound=alveolars -> 0dB A R
+      otherwise -> 0dB A R 30dB R NA
+    end
+    within before!=pause
+      within after=_p sound!=pause,_G,_X,_h,_m,_n,_r,_s,_v,_z
+        when sound=_f,_v -> 0dB A R 54dB R NA
+        when sound=palatals -> 0dB A R 50dB R NA
+        otherwise -> 0dB A R 45dB R NA
+      end
+      within after=_k sound!=pause,_G,_X,_h,_m,_n,_r,_s,_v,_z
+        when sound=_f,_v -> 0dB A R 54dB R NA
+        when sound=palatals -> 0dB A R 50dB R NA
+        otherwise -> 0dB A R 45dB R NA
+      end
+    end
+  end
+  within after=unlisted,_T,_q,_t
+    when sound=_x before!=pause -> 0dB A R 50dB R NA
+    within sound!=_x
+      when before=pause sound=_G -> 0dB A R 30dB R NA
+      within sound!=pause,_G,_X,_h,_m,_n,_r,_v,_z before!=pause
+        when sound=_f,_v -> 0dB A R 54dB R NA
+        otherwise -> 0dB A R 45dB R NA
+      end
+    end
+  end
+  otherwise -> 0dB A R
+end
+within sound=unlisted,pause,_D,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_p,_q,_s,_t,_x,edge
+  within sound!=four-point-stops
+    when sound=velars -> 0dB A R R B 46dB B NA
+    within sound!=alveolars
+      when before=_i -> 0dB A R R B 50dB B NA
+      otherwise -> 0dB A R R B 45dB B NA
+    end
+    when before!=_s -> 0dB A R R B 40dB B NA
+    when two-ahead=_c -> 0dB A R R B 48dB B NA
+  end
+  otherwise -> 0dB A R R B
+end
+within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_s,_t,_u
+  within sound!=vowels-or-pause
+    when after=_s two-back!=aspirated-stops -> steady S R
+    within after!=_s
+      within phrase=last after=vowels-or-pause
+        when two-ahead=edge -> 35dB A NA
+        otherwise -> omit
+      end
+      within phrase!=last
+        when join=none after=vowels-or-pause -> omit
+        when next-join!=none after!=stops -> omit
+      end
+    end
+    otherwise -> steady A R
+  end
+  within before=vowels-or-pause
+    within two-ahead=edge
+      within after=_s two-back!=unlisted,pause,_D,_T,_j,_k,_p,_q,_t,edge
+        when transition=under-2ms -> 38dB A R 35dB R NA
+        otherwise -> 38dB S+1 R 35dB R NA
+      end
+      otherwise -> 38dB A+1 R 35dB R NA
+    end
+    within after=_s two-back!=unlisted,_D,_T,_j,_k,_p,_q,_t
+      when transition=under-2ms -> 38dB A R
+      otherwise -> 38dB S+1 R
+    end
+    when before=pause after=_R -> omit
+    otherwise -> 38dB A+1 R
+  end
+  within after=_s
+    within two-back!=aspirated-stops
+      when transition=under-2ms -> 38dB A NA
+      within before=_l next-join=none
+        when sound=_c -> 38dB S+1 N2A
+        when sound=_R stress=none -> 38dB S+1 N2A
+        otherwise -> 38dB S+1 YB
+      end
+      otherwise -> 38dB S+1 NA
+    end
+    when three-ahead=edge before=_l -> 38dB A+1 YB
+    within three-ahead!=edge before=_l next-join=none
+      when sound=_A -> 38dB A+1 NA>YNA@1/4
+      otherwise -> 38dB A+1 N2A
+    end
+  end
+  within after!=_s
+    when before=_G after=alveolars sound=_a -> 24dB A+1 NA
+    within three-ahead!=_u
+      within three-ahead=edge
+        when before=_l -> 38dB A+1 YB
+        when sound=_a after=alveolars before=nasals -> 24dB A+1 NA
+      end
+      within three-ahead!=edge before!=_G
+        within before=_l next-join=none
+          when join=word -> 38dB A+1 YNA
+          when after=_k -> 38dB A+1 NA>YNA@1/4
+          within sound=_E
+            when after=_I -> 38dB A+1 YB
+            when after=_I,_R -> omit
+          end
+          when sound=_U after=_a -> 38dB A+1 NA>YNA@1/4
+          otherwise -> 38dB A+1 N2A
+        end
+        when sound=_o before=_y next-join=none -> 38dB A+1 YNA
+      end
+    end
+  end
+  otherwise -> 38dB A+1 NA
+end
+within before=vowels-or-pause
+  within next-join=syllable,word
+    within two-back!=unlisted,_T,_q
+      within duration=under-5ms
+        when two-back=_p after=fricatives -> 38dB A+1 R
+        within two-back!=_p
+          when two-back=_t after=fricatives -> 38dB A+1 R
+          when two-back=_k after=fricatives -> 38dB A+1 R
+        end
+        otherwise -> 38dB A R
+      end
+      within two-back!=_k
+        when two-back=_t after=fricatives -> 38dB A+1 R
+        within two-back!=_t
+          within two-back=_p
+            when after=fricatives -> 38dB A+1 R
+            when transition=under-2ms -> 38dB A R
+          end
+          within two-back!=_p
+            when after=_H,_S,_X,_Z,_b,_d,_f,_l,_n,_r,_v,_w,_x,_y,_z next-stress=mandarin sound!=_Y -> 38dB S+1 R
+            within duration=under-6ms
+              when three-ahead!=_l sound=_W after=_S -> 38dB A R
+              when after=_n three-ahead!=_l sound=_B -> 38dB A R
+              when three-ahead!=_l sound=_@,_A after=_S -> 38dB A R
+            end
+            when after=_H,_S,_X,_Z,_b,_d,_f,_l,_n,_r,_v,_w,_x,_y,_z next-stress!=mandarin join=none three-ahead!=_l -> 38dB S+1 R
+            when duration=under-6ms after=glides stress!=none -> 38dB A R
+            when after=_H,_S,_X,_Z,_b,_d,_f,_l,_n,_r,_v,_w,_x,_y,_z join=none sound!=_Y -> 38dB S+1 R
+            when after=_m,_p sound=_B -> 38dB S+1 R
+            when duration=under-6ms -> 38dB A R
+            when next-transition=under-4ms after=_G -> 38dB A R
+          end
+        end
+        otherwise -> 38dB S+1 R
+      end
+      within after!=fricatives
+        when transition=under-2ms -> 38dB A R
+        otherwise -> 38dB S+1 R
+      end
+    end
+    otherwise -> 38dB A+1 R
+  end
+  within two-ahead=edge
+    within two-back!=unlisted,_T,_q
+      within transition=under-2ms after!=edge
+        when two-back=_t after=fricatives -> 38dB A+1 R 35dB R NA
+        within two-back!=_t
+          when two-back=_p after=fricatives -> 38dB A+1 R 35dB R NA
+          when two-back=_k after=fricatives -> 38dB A+1 R 35dB R NA
+        end
+        otherwise -> 38dB A R 35dB R NA
+      end
+      within transition=at-least-2ms
+        within two-back=stops
+          when two-back=_b,_d,_g sound=_l -> steady S R
+          when two-back!=_b,_d,_g after=fricatives -> 38dB A+1 R 35dB R NA
+        end
+        within two-back!=stops sound!=vowels-or-pause
+          when after=_l -> 35dB A NA
+          otherwise -> steady S R
+        end
+      end
+      otherwise -> 38dB S+1 R 35dB R NA
+    end
+    when sound!=_l -> 38dB A+1 R 35dB R NA
+  end
+  within two-ahead!=edge
+    within after=_H,_w,_x,_y,edge
+      within previous-duration=under-100ms
+        within sound=vowels-or-pause
+          when two-back=_D,_T,_j,_q -> 38dB A+1 R
+          when duration=under-5ms -> 38dB A R
+          otherwise -> 38dB S+1 R
+        end
+        when after=fricatives two-back!=_k,_p,_q,_t -> steady S R
+      end
+      within previous-duration=at-least-100ms
+        within after=fricatives
+          within two-back!=_k,_p,_q,_t
+            when sound=vowels-or-pause -> 38dB S+1 R
+            otherwise -> steady S R
+          end
+          when sound=vowels -> 38dB A+1 R
+        end
+        when after!=fricatives sound=vowels-or-pause -> 38dB S+1 R
+      end
+    end
+    within after!=_H,_w,_x,_y,edge
+      within two-back!=_T
+        within sound=vowels-or-pause
+          when transition=under-2ms -> 38dB A R
+          when before!=pause -> 38dB S+1 YB
+          when sound=_o after=fricatives -> 38dB A+1 R
+          otherwise -> 38dB S+1 R
+        end
+        when two-back=_p after=fricatives -> steady A R
+        within two-back!=_p
+          when two-back=_k after=fricatives -> steady A R
+          within two-back!=_k
+            when two-back=_t after=fricatives -> steady A R
+            when two-back!=_t before=pause after=_l -> omit
+          end
+        end
+        otherwise -> steady S R
+      end
+      when sound=vowels-or-pause -> 38dB A+1 R
+    end
+  end
+end
+within before!=vowels-or-pause
+  within sound=vowels-or-pause
+    within two-back=_T,_q
+      when syllable=first before!=_D,_T,_j,_q -> 38dB A+1 YB
+      within syllable!=first
+        when three-ahead=edge before=_l -> 38dB A+1 YB
+        within three-ahead!=edge before=_l next-join=none
+          when sound=_U -> 38dB A+1 NA>YNA@1/4
+          otherwise -> 38dB A+1 N2A
+        end
+      end
+      otherwise -> 38dB A+1 NA
+    end
+    within duration=under-5ms after!=edge
+      when after=_f sound=_B before=_l -> 38dB A YB
+      when before=_x after=_S sound=_a -> 38dB A+1 NA
+      otherwise -> 38dB A NA
+    end
+    within duration=at-least-5ms
+      within two-back=_p
+        within after=fricatives
+          within before=_l next-join=none
+            when sound=_V -> 38dB A+1 N2A
+            otherwise -> 38dB A+1 YB
+          end
+          otherwise -> 38dB A+1 NA
+        end
+        within before=_l next-join=none
+          when sound=_B,_O,_W,_e -> 38dB S+1 N2A
+          otherwise -> 38dB S+1 YB
+        end
+      end
+      within two-back!=_p
+        within two-back=_k
+          within after=fricatives
+            within before=_l next-join=none
+              when sound=_c -> 38dB A+1 N2A
+              otherwise -> 38dB A+1 YB
+            end
+            otherwise -> 38dB A+1 NA
+          end
+          within before=_l next-join=none
+            when sound=_u -> 38dB S+1 N2A
+            otherwise -> 38dB S+1 YB
+          end
+        end
+        within two-back!=_k
+          within two-back=_t
+            when before=_l next-join=none after=_f,_v -> 38dB A+1 YB
+            within after=fricatives
+              when before=_l next-join=none -> 38dB A+1 N2A
+              otherwise -> 38dB A+1 NA
+            end
+            when before=_l next-join=none -> 38dB S+1 YB
+          end
+          within two-back!=_t
+            within three-ahead=edge
+              when before=_l -> 38dB S+1 YB
+              when transition=under-2ms -> 38dB A NA
+            end
+            within three-ahead!=edge same-syllable-ahead=no
+              within next-transition=under-2ms
+                when after=_m sound!=_B,_i -> 38dB A NA
+                when after!=_m join=syllable before=labials -> 38dB A NA
+              end
+              within next-transition=2ms
+                when after=_m sound!=_a -> 38dB A NA
+                when before=_w after=_S sound=_B,_O,_W,_e -> 38dB A NA
+              end
+              within next-transition=at-least-3ms two-ahead=pause
+                when before!=_G,_S,_b,_d,_g,_m,_n,_r,_s,_t,_x -> 38dB S+1 YB
+                when two-back=_i sound=_A after=_D,_S,_T,_Z,_r -> 38dB A NA
+              end
+            end
+            when same-syllable-ahead=no next-transition=at-least-3ms before=_l next-join=none -> 38dB S+1 YNA
+            within three-ahead!=edge same-syllable-ahead!=no before!=_D,_G,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z
+              when after=_G,_H sound!=_O,_R,_Y,_u -> 38dB S+1 NA>YNA@1/4
+              when sound=_B after=alveolars -> 38dB S+1 YB
+              within after=_D,_S,_T,_Z,_r
+                when sound=_a -> 38dB S+1 A+40
+                when sound=_o -> 38dB S+1 YB
+              end
+              within after!=_b
+                when after!=_g -> 38dB S+1 N2A
+                when sound!=_W,_Y -> 38dB S+1 N2A
+              end
+              otherwise -> 38dB S+1 YB
+            end
+          end
+        end
+      end
+    end
+    otherwise -> 38dB S+1 NA
+  end
+  within after!=_H,_S,_w,_x,_y,edge
+    when two-back=_t after=fricatives -> steady A R
+    within two-back!=_t
+      when two-back=_p after=fricatives -> steady A R
+      when two-back=_k after=fricatives -> steady A R
+    end
+    otherwise -> steady S R
+  end
+  when after=fricatives two-back!=_T,_k,_p,_q,_t -> steady S R
+end
+otherwise -> steady A R

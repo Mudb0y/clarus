@@ -82,13 +82,13 @@ Unknown `#:` keys are rejected.
 | `pitch` | `measured` |
 | `counts`, `heights`, `placement` | `measured` |
 | `accents` | `measured` |
-| `adjustments`, `bands` | `measured` |
+| `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt` | `measured` |
 | `segments` | `authored`, `measured` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -762,6 +762,8 @@ five levels. The [overall noise level](NOISE.md) allows up to six.
 A burst has four points including both sides of the release.
 A [spectral tilt record](TILT.md) allows up to eight levels.
 A reset preserves both points at each shared interval boundary.
+[Voicing and aspiration records](EXCITATION.md) have up to eight
+levels each. Relative drops and pulses are expanded at compile time.
 The shape has one time form per level. In the pitch feature set, the first
 value in a [pitch time record](PLACEMENT.md) identifies a shape
 with one time form. The second selects its reference

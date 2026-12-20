@@ -13,7 +13,8 @@ All 15 languages also have [duration settings](#duration-settings),
 [pitch settings](#pitch-settings), [pitch target counts](COUNTS.md),
 [pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md),
 [bandwidths, nasal frequencies and the five formants](BANDS.md),
-[glottal source levels and timing](GLOTTAL.md), [spectral tilt](TILT.md),
+[voicing and aspiration](EXCITATION.md), [glottal source levels and timing](GLOTTAL.md),
+[spectral tilt](TILT.md),
 [frication envelopes](NOISE.md), [noise bands and stop bursts](FRICATION.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
@@ -44,7 +45,8 @@ Set the five formant bandwidths, nasal pole and nasal zero in
 [inspecting a formant and previewing an edit](BANDS.md#finding-and-editing-a-glide),
 [editing F1](BANDS.md#moving-a-vowel-and-its-half-glides)
 and [setting a glide threshold](BANDS.md#short-glides-and-missing-targets).
-Set the open quotient and irregularity points in
+Set the two source amplitudes in [`data/voicing.rules` and
+`data/aspiration.rules`](EXCITATION.md). Set the open quotient and irregularity points in
 [`data/glottal.rules`](GLOTTAL.md) and the spectral tilt in
 [`data/tilt.rules`](TILT.md).
 Set the overall frication level in
@@ -54,8 +56,9 @@ Set the overall frication level in
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),
 [adjustments to the glottal source](ADJUSTMENTS.md#adjusting-the-voice-source)
 and other voice adjustments. The editable build still reads the paired
-`.clm` files for comparison, diagnostics, model declarations, basic
-sound durations and the AV and AH acoustic tracks.
+`.clm` files for comparison, diagnostics, model declarations and
+the `lead`, `nucleus` and `span` duration decisions. All 648
+acoustic outputs have editable definitions.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
 can still enable the acoustic storage experiment. When both options are

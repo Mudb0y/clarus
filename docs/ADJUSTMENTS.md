@@ -330,7 +330,8 @@ The change is from two points at entry 30 to three at entry 32.
 
 ## Adjusting voicing amplitude
 
-AV sets the level of the voiced source. Its rules can specify one
+For the initial AV points, see [voicing and aspiration](EXCITATION.md).
+AV sets the level of the voiced source. Its adjustment rules can specify one
 to twelve points or use `shared`. In [Korean](../lang/kokr/data/targets.rules)
 try `snd=p snd_next=_a v_class=1`. The action `-10dB*2,keep*4`
 reduces the first pair and leaves four later points alone. Change
@@ -444,7 +445,8 @@ applies only when the threshold is met.
 
 ## Adjusting aspiration
 
-AH gives the amplitude of aspiration noise in dB. It accepts a
+To change the initial AH points, edit [the aspiration program](EXCITATION.md).
+AH gives the amplitude of aspiration noise in dB. Its adjustment accepts a
 sequence of up to twelve points, including the idle and tilt
 expressions used on TL. Idle refers to the selected track. For AH
 this is the voice's idle aspiration level.
@@ -715,7 +717,7 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `next-join=none` | No boundary after the sound |
 | `syllable=only`, `syllable=first`, `syllable=mid,last` | The sound is alone, first of several, or later in its syllable |
 | `phrase=first` | The sound is first in a phrase of several sounds |
-| `onset=none`, `next-onset=h` | Current or next folded onset, using none, h, glottal or hh |
+| `onset=none`, `next-onset=h` | Current or next folded onset, using none, h, glottal or hh. Use `next-onset=edge` when there is no next segment |
 | `sound=pause`, `after=pause`, `before=pause` | Test the pause sound of this inventory |
 
 Use `!=` to negate a test. For a list of sounds or named categories,

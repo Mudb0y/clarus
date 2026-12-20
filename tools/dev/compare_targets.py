@@ -123,7 +123,7 @@ def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
         sources.extend(sorted(data.glob("heights*.rules")))
     if stage == "targets":
         acoustic = ("bands.rules", *(f"formant-{i}.rules" for i in range(1, 6)),
-                    "glottal.rules", "frication.rules", "noise.rules", "tilt.rules")
+                    "glottal.rules", "frication.rules", "noise.rules", "tilt.rules", "aspiration.rules", "voicing.rules")
         sources.extend(data / f for f in acoustic if (data / f).exists())
     edited = evaluate(args.candidate, temp / "rules.pack", sources + [data / f"{stage}.rules"], stage, queries)
     if len(original) != len(lines) or len(edited) != len(lines):

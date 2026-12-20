@@ -1,0 +1,92 @@
+//! Excitation tracks share level arithmetic and keep their own time anchors.
+const std = @import("std");
+const harness = @import("harness");
+
+pub fn main(init: std.process.Init) !void {
+    var t = try harness.Test.init(init, "t_excitation");
+    const dc = t.program("host/clarus-datac");
+    const pack = t.fmt("{s}/source.pack", .{t.tmp});
+    const edit = t.fmt("{s}/edit.rules", .{t.tmp});
+    const dir = "lang/itit/data/";
+    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.clm" };
+    const compile = [_][]const u8{ dc, "-o", pack } ++ inputs;
+    const aspiration = [_][]const u8{dir ++ "aspiration.rules"};
+    const original = try t.read(dir ++ "voicing.rules");
+    const edited = try std.mem.replaceOwned(u8, t.arena, original, "level rhotic-middle 50dB", "level rhotic-middle 45dB");
+    const context = [_][]const u8{ "snd=5", "snd_prev=5", "dur=10", "interior=4" };
+    for ([_][]const u8{ original, edited }, 0..) |text, version| {
+        try t.write(edit, text);
+        const check = try t.run(&([_][]const u8{ dc, "--check" } ++ inputs ++ aspiration), .{});
+        if (check.status != @as(u8, @intCast(version)) or
+            (version == 1 and (std.mem.find(u8, check.stderr, "AV differs from targets model") == null or
+                std.mem.find(u8, check.stderr, "AH differs") != null)))
+            t.report("bad excitation comparison {s}", .{check.stderr});
+        const built = try t.run(&(compile ++ aspiration), .{});
+        if (built.status != 0) t.report("cannot compile excitation {s}", .{built.stderr});
+        const args = [_][]const u8{ dc, "--explain", "targets/AV" } ++ context;
+        const src = try t.run(&(args ++ inputs ++ aspiration), .{});
+        const packed_result = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
+        const middle = if (version == 0) "50" else "45";
+        for ([_]@TypeOf(src){ src, packed_result }) |r| {
+            const record = t.fmt("30 30 {s} {s} 30 30  (entry 862 of 3132)", .{ middle, middle });
+            if (r.status != 0 or std.mem.find(u8, r.stdout, record) == null)
+                t.report("wrong voicing pulse {s} {s}", .{ r.stdout, r.stderr });
+            for ([_][]const u8{ "A", "S+6", "M-1", "A>R@3/5", "A>R@3/5+1", "R" }, 1..) |anchor, i| {
+                const expected = t.fmt("AV point {d}, {s} at {s}\n", .{ i, if (i == 3 or i == 4) middle else "30", anchor });
+                if (std.mem.find(u8, r.stdout, expected) == null) t.report("missing {s} in {s}", .{ expected, r.stdout });
+            }
+        }
+        // In the same context aspiration has five points, including a different center.
+        const ah = try t.run(&([_][]const u8{ dc, "--explain", "targets/AH" } ++ context ++ [_][]const u8{ "--pack", pack }), .{});
+        if (ah.status != 0 or std.mem.find(u8, ah.stdout, "20 20 0 0 20  (entry 181 of 2032)") == null or
+            std.mem.find(u8, ah.stdout, "AH point 3, 0 at A>R@1/2\n") == null)
+            t.report("wrong aspiration {s}", .{ah.stdout});
+    }
+
+    const fi = "lang/fifi/data/";
+    const fi_inputs = [_][]const u8{ fi ++ "voicing.rules", fi ++ "phones.tsv", fi ++ "mouth.tsv", fi ++ "codes-core.tsv", fi ++ "codes.tsv", fi ++ "targets.clm" };
+    const built = try t.run(&([_][]const u8{ dc, "-o", pack } ++ fi_inputs), .{});
+    if (built.status != 0) t.report("cannot compile Finnish voicing {s}", .{built.stderr});
+    for ([_][]const u8{ "1", "65535" }, 0..) |onset, i| {
+        const r = try t.run(&.{ dc, "--explain", "targets/AV", "snd=6", "snd_next=3", t.fmt("onset_next={s}", .{onset}), "--pack", pack }, .{});
+        const expected = if (i == 0) "0 0 30 30  (entry 13675 of 13676)" else "0 0  (entry 13672 of 13676)";
+        if (r.status != 0 or std.mem.find(u8, r.stdout, expected) == null) t.report("wrong onset result {s} {s}", .{ r.stdout, r.stderr });
+    }
+
+    const header = original[0 .. std.mem.find(u8, original, "\n\n").? + 2];
+    const start = "AV\nlevel base 48dB\notherwise -> ";
+    try t.write(edit, t.fmt("{s}excitation " ++ start ++ "base+2dB A down 3dB R R down 47dB B\n", .{header}));
+    const steps = try t.run(&([_][]const u8{ dc, "--explain", "targets/AV" } ++ inputs), .{});
+    if (steps.status != 0 or std.mem.find(u8, steps.stdout, "50 47 47 0  (entry ") == null)
+        t.report("bad chained level offsets {s} {s}", .{ steps.stdout, steps.stderr });
+
+    const bad = [_][]const u8{
+        start ++ "pulse base 0dB A R R B B",
+        start ++ "pulse base 0dB A R R B B NA R",
+        start ++ "pulse base 0dB A R R bad B NA",
+        start ++ "pulse base 101dB A R R B B NA",
+        start ++ "pulse missing 0dB A R R B B NA",
+        start ++ "pulse base A R R B B NA",
+        start ++ "down 1dB A",
+        start ++ "base down 1dB A",
+        start ++ "base A down",
+        start ++ "base A down 1dB",
+        start ++ "base A down 1 R",
+        start ++ "base A down 49dB R",
+        start ++ "base A down 1dB down 2dB R",
+        start ++ "base A down -1dB R",
+        start ++ "base A A A A A A A A A",
+        start ++ "burst base",
+        "AV AH\notherwise -> omit",
+        "AF\notherwise -> omit",
+        "AV\nlevel pulse 5dB\notherwise -> omit",
+        "AH\nlevel down 5dB\notherwise -> omit",
+        "AH\notherwise -> omit\nexcitation AH\notherwise -> omit",
+    };
+    for (bad) |body| {
+        try t.write(edit, t.fmt("{s}excitation {s}\n", .{ header, body }));
+        const invalid = try t.run(&compile, .{});
+        if (invalid.status != 1) t.report("bad excitation rule {s} returned {?d} {s}", .{ body, invalid.status, invalid.stderr });
+    }
+    t.finish("checked voicing, aspiration, pulse edits, falling levels and missing onsets", .{});
+}
