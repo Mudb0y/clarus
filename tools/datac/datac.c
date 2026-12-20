@@ -136,7 +136,8 @@ uint8_t *dc_pack_build(clarus_datac *dc, size_t *size)
     size_t at, total;
     uint8_t *out;
 
-    qsort(dc->section, (size_t)dc->nsection, sizeof *dc->section, by_section_name);
+    if (dc->nsection > 1)
+        qsort(dc->section, (size_t)dc->nsection, sizeof *dc->section, by_section_name);
     at = sizeof h + (size_t)dc->nsection * sizeof(clarus_pk_dirent);
     for (int i = 0; i < dc->nsection; i++)
         at = align8(at + dc->section[i].size);
