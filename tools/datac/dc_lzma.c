@@ -74,7 +74,7 @@ typedef struct opt_node {
     uint32_t price;
     uint32_t prev;
     uint32_t dist;     /* UINT32_MAX: literal; 0..3: rep0..rep3; >=4: normal match dist = dist - 4 */
-    uint16_t len;      /* Length of the first symbol on this path from prev. */
+    uint16_t len;      /* First symbol length, zero for a literal + rep0 pair. */
     uint8_t  state;
     uint32_t rep[4];
 } opt_node;
@@ -353,7 +353,9 @@ static uint32_t p_match(const lz_enc *e, uint32_t len, uint32_t dist, uint32_t s
         else
             pr += ((ndir - 4u) << ENC_PRICE_SHIFT) + p_rev_bittree(e, e->m.align, 4, dist & 15u);
     }
-    return pr;
+    /* A new distance evicts a repeat candidate. Charge half a bit
+       for this future cost, which the single path per position omits. */
+    return pr + (1u << (ENC_PRICE_SHIFT - 1));
 }
 
 static inline uint8_t next_lit_state(uint8_t st)
@@ -619,7 +621,8 @@ static void update_node_state(opt_node *opt, uint32_t cur)
 /* The cheapest path to the mismatch can discard a distance that
    becomes useful one byte later. Price the whole run as one edge
    without replacing the best path to either intermediate position.
-   Only ordinary LZMA symbols reach the stream. */
+   With len zero, the literal preserves the existing first repeat
+   distance. Only ordinary LZMA symbols reach the stream. */
 static void resume_match(lz_enc *e, const uint8_t *raw, size_t size, size_t pos, uint32_t cur,
                          uint32_t len, uint32_t dist, uint32_t *end)
 {
@@ -628,7 +631,9 @@ static void resume_match(lz_enc *e, const uint8_t *raw, size_t size, size_t pos,
     if (len + 3u > ENC_MAX_LEN || size - pos < len + 3u)
         return;
     const opt_node *start = &e->opt[cur];
-    uint32_t offset = dist < 4u ? start->rep[dist] : dist - 4u;
+    uint32_t offset = len == 0 ? start->rep[0] : dist < 4u ? start->rep[dist] : dist - 4u;
+    if (offset >= pos)
+        return;
     size_t after = pos + len, from = after - offset;
     if (raw[after + 1u] != raw[from] || raw[after + 2u] != raw[from + 1u])
         return;
@@ -638,10 +643,10 @@ static void resume_match(lz_enc *e, const uint8_t *raw, size_t size, size_t pos,
     uint32_t ps = (uint32_t)pos & e->pos_mask;
     uint8_t state = start->state;
     uint32_t price = start->price;
-    if (dist < 4u) {
+    if (len && dist < 4u) {
         price += p_rep_prefix(e, dist, state, ps) + p_len(e, &e->m.rep_len, len - 2u, ps);
         state = (uint8_t)(state < 7u ? 8u : 11u);
-    } else {
+    } else if (len) {
         price += p_match(e, len, offset, state, ps);
         state = (uint8_t)(state < 7u ? 7u : 10u);
     }
@@ -906,6 +911,9 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
                     e->opt[cur + 1u].prev = cur;
                     e->opt[cur + 1u].dist = UINT32_MAX;
                     e->opt[cur + 1u].len = 1;
+                } else {
+                    /* A cheaper prefix may have lost our repeat distance. */
+                    resume_match(e, raw, raw_len, pcur, cur, 0, UINT32_MAX, &len_end);
                 }
             }
             /* Shortrep */
@@ -978,9 +986,10 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
                     e->path_dist[steps] = UINT32_MAX;
                     e->path_len[steps++] = 1;
                 }
-                e->path_dist[steps] = e->opt[x].dist;
-                e->path_len[steps] = e->opt[x].len;
-                steps++;
+                if (e->opt[x].len != 0) {
+                    e->path_dist[steps] = e->opt[x].dist;
+                    e->path_len[steps++] = e->opt[x].len;
+                }
                 x = e->opt[x].prev;
             }
             for (uint32_t s = steps; s-- > 0;) {

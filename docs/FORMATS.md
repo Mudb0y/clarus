@@ -215,6 +215,18 @@ distance. It bounds the combined length by the existing 273-byte match
 limit. The decoder reads ordinary LZMA1 symbols. This optimization
 changes neither the pool contents nor the decoder's memory requirements.
 
+If the distance is already the most recent one, the encoder can also
+start at `Y` and price just the literal and the repeat of `def` together.
+It tries this when the literal alone would lose to another path. A zero
+first length marks this pair in the encoder's temporary path. Both
+symbols written to the stream have positive lengths.
+
+The parser keeps one path at each byte position. Introducing a new
+distance pushes out the oldest of four saved distances. The parser
+charges half a bit for that possible future loss. This estimate was
+chosen on the 11 local Clarus language families. It only influences
+path selection. The range coder still uses the actual probabilities.
+
 **CF01.** The magic is followed by a little-endian 32-bit section count, one nine-byte entry
 per section (one codec byte and two little-endian 32-bit lengths, original and encoded),
 then the encoded sections in directory order. The lengths exclude alignment padding and the
