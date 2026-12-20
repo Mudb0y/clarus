@@ -632,7 +632,7 @@ static bool check_clauses(const checker *k, const clm_select *p, const clm_out *
     bool wide = clm_wide(p);
 
     if (!rules || terms > total || total > CLM_EXT_SIGN ||
-        (extended && rules <= UINT8_MAX && total <= UINT8_MAX) || o->c > UINT16_MAX ||
+        (extended && rules <= UINT8_MAX && total <= UINT8_MAX) || !clm_entry_count(o->type, o->c, size) ||
         p->traces != (o->c <= UINT8_MAX ? o->c : 0))
         return false;
     unsigned first = 0;
@@ -717,8 +717,8 @@ static bool check_select(const checker *k, const clm_out *o)
 {
     const clm_hdr *h = k->h;
     if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS ||
-        ((o->type == CLM_O_SELECT || clm_blocks(o->type)) && o->unit != CLM_U_INT) ||
-        (o->type == CLM_O_LENGTH && o->unit != CLM_U_MS) ||
+        ((o->type == CLM_O_SELECT || (clm_blocks(o->type) && o->type != CLM_O_DURATION)) && o->unit != CLM_U_INT) ||
+        ((o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION) && o->unit != CLM_U_MS) ||
         !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
@@ -793,6 +793,7 @@ static bool check_outputs(const checker *k)
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
         case CLM_O_SELECT:
         case CLM_O_LENGTH:
+        case CLM_O_DURATION:
         case CLM_O_FLAG:
         case CLM_O_COUNT:
         case CLM_O_PLACE:
@@ -1428,7 +1429,8 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
     if (o == NULL || feat == NULL || value == NULL)
         return CLARUS_E_ARG;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT || o->type == CLM_O_HEIGHT) {
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG ||
+        o->type == CLM_O_COUNT || o->type == CLM_O_HEIGHT) {
         *value = run_clauses(h, TAB(h, CLM_T_INT, clm_select) + o->a, o, feat, entry);
         return CLARUS_E_OK;
     }

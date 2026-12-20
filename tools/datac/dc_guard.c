@@ -334,7 +334,7 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
             s->traces[entry++] = path;
             continue;
         }
-        int upper = (s->result == DC_COUNT || dc_ranked(s)) && t->op == CLM_N_LT ? UINT16_MAX : INT16_MAX;
+        int upper = (s->result == DC_COUNT || s->result == DC_DURATION || dc_ranked(s)) && t->op == CLM_N_LT ? UINT16_MAX : INT16_MAX;
         if (t->op != CLM_N_IN && (t->arg < INT16_MIN || t->arg > upper))
             return false;
         unsigned id = 0;

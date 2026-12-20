@@ -1531,7 +1531,7 @@ static uint32_t write_blocks(uint8_t *end, const outdef *o, unsigned start, unsi
             stop[j] = size;
         uint32_t result = (s->placement || s->timed) ? 2u * (uint32_t)o->pool->rec[row->result].index :
                           s->result == DC_HEIGHT ? 2u * clm_zz_encode((int32_t)row->result) :
-                          s->band ? 2u * row->result : row->result;
+                          (s->band || s->result == DC_DURATION) ? 2u * row->result : row->result;
         size += uleb_len(result);
         if (end)
             put_uleb(end - size, result);
@@ -2149,7 +2149,7 @@ static uint8_t *write_model(model *m, size_t *size)
                 uint32_t bytes = write_clauses(NULL, o);
                 eo->type = s->band ? CLM_O_BAND : (s->placement || s->timed) ? CLM_O_PLACE :
                            s->result == DC_RECORD ? CLM_O_SELECT :
-                           s->result == DC_LENGTH ? CLM_O_LENGTH :
+                           s->result == DC_LENGTH ? CLM_O_LENGTH : s->result == DC_DURATION ? CLM_O_DURATION :
                            s->result == DC_COUNT ? CLM_O_COUNT : s->result == DC_HEIGHT ? CLM_O_HEIGHT : CLM_O_FLAG;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
@@ -2546,13 +2546,15 @@ static void bind_select(model *m, dc_select *s)
     }
     if (s->result != DC_RECORD) {
         bool pitch = s->result == DC_OWNER || s->result == DC_COUNT || s->result == DC_HEIGHT;
-        int set = pitch ? CLARUS_FS_PITCH : !strcmp(s->name, "tail") ? CLARUS_FS_DUR :
+        bool duration = s->result == DC_DURATION;
+        int set = pitch ? CLARUS_FS_PITCH :
+                  (duration ? strcmp(s->name, "lead") != 0 : !strcmp(s->name, "tail")) ? CLARUS_FS_DUR :
                   s->result == DC_LENGTH && strcmp(s->name, "pause.lead") ? CLARUS_FS_PAUSE : CLARUS_FS_LOCAL;
         /* lead.target is a flag even though the model declares the
            output in milliseconds. It never uses the speed formula. */
         int unit = pitch || s->result == DC_SPLIT ? CLM_U_INT : CLM_U_MS;
         if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_INT || o->unit != unit ||
-            o->set != set || o->setting || o->nleaf > UINT16_MAX || dc->schema_file) {
+            o->set != set || o->setting || (!duration && o->nleaf > UINT16_MAX) || dc->schema_file) {
             clarus_datac_error(dc, s->file, s->line, "expected a distinct %s output '%s'",
                                pitch ? "pitch" : "timing", s->name);
             return;
@@ -2567,9 +2569,9 @@ static void bind_select(model *m, dc_select *s)
                 return;
             }
         }
-        if (!strcmp(s->name, "tail") || !strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
+        if (duration || !strcmp(s->name, "tail") || !strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
             int speed = nmap_get(&m->out_by_name, "speed.unit");
-            if (speed >= 0 ? !m->out[speed].setting : s->units != 1) {
+            if (speed >= 0 ? !m->out[speed].setting || m->out[speed].setting->value != s->units : s->units != 1) {
                 clarus_datac_error(dc, s->file, s->line, "%s needs the timing model's units-per-ms", s->name);
                 return;
             }
@@ -2996,7 +2998,8 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             printf("%s %s %s tests %u rules %u entries %u\n",
                    o->type == CLM_O_LENGTH ? "length" : o->type == CLM_O_FLAG ? "flag" :
                    o->type == CLM_O_COUNT ? "count" : o->type == CLM_O_PLACE ? "place" :
-                   o->type == CLM_O_HEIGHT ? "height" : o->type == CLM_O_BAND ? "band" : "select",
+                   o->type == CLM_O_HEIGHT ? "height" : o->type == CLM_O_BAND ? "band" :
+                   o->type == CLM_O_DURATION ? "duration" : "select",
                    str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);

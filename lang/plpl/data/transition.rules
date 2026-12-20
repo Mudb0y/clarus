@@ -1,0 +1,458 @@
+#: clarus-data 1
+#: kind rhythm
+#: lang plpl
+#: origin measured
+#: source Transition lengths inferred from the Clarus plpl timing.clm model at 3e41be0
+#: corpus Existing duration measurements documented in that model
+
+group c-o-u-x c o u x
+group coronals d l n r s t z
+group fricatives L R S Z f s v z A
+group glides w y
+group labials b m p w
+group labiodentals f v
+group liquids l r
+group nasals G N m n
+group oral-stops b d g k p t
+group palatals N S Z y
+group retroflexes L R
+group velars G g k A
+group voiced-fricatives R Z v z
+group vowels E a c e i o u x
+group vowels-and-glides E a c e i o u w y x
+
+transition
+# Shared lengths for the indicated sound, with measured offsets of at most 5ms.
+# Short, middle and long refer to the order of the anchors for that sound.
+length sound-a 10ms
+length sound-c 10ms
+length sound-l 20ms
+length sound-r 10ms
+length short-y 20ms
+length long-y 108ms
+
+within after=pause,G,S,d,f,s,t,z
+  within sound!=unlisted,pause,E,a,c,e,i,l,o,r,u,w,y,x,edge
+    within after=nasals
+      when sound=L,S,f,k,p,s,t,A -> 10ms
+      when sound=coronals -> 30ms
+    end
+    when two-ahead=unlisted,pause,G,L,a,d,k,n,r,z,A,x,edge before=c,e,r two-back=S,e,i,x -> 1ms
+    within after!=nasals head-size=at-least-65 phrase=first
+      when two-ahead=unlisted,pause,G,L,a,d,k,n,r,z,A,x,edge sound=labials stress=none -> 2ms
+    end
+    when two-ahead=unlisted,pause,G,L,a,d,k,n,r,z,A,x,edge before!=c,e,r two-back=E,a sound=b,d -> 1ms
+    within after!=nasals head-size=at-least-65 phrase=first
+      when two-ahead=unlisted,pause,G,L,a,d,k,n,r,z,A,x,edge -> 2ms
+      within words-left=under-4 sound=retroflexes
+        when two-ahead=pause,L,S,f,k,p,s,t,A two-back!=c three-ahead!=o -> 2ms
+        within two-ahead!=pause,L,S,f,k,p,s,t,A two-back=E,L,S,a,e,i,m
+          when previous-stress=none two-back=nasals -> 2ms
+          when previous-stress!=none two-back!=nasals -> 2ms
+        end
+      end
+    end
+    within words-left=under-4
+      within three-ahead!=i
+        when sound=retroflexes -> 1ms
+        when two-back=o sound=N,b,t -> 1ms
+      end
+      when two-back=pause,E,a,c,e,i,u,x three-ahead=m -> 1ms
+      within three-ahead!=i,m two-back!=o
+        when before!=s -> 1ms
+        when two-back!=nasals three-ahead!=liquids -> 1ms
+      end
+    end
+    within after!=nasals head-size=at-least-65 phrase=first
+      when words-left=under-4 -> 2ms
+      when two-back=E,e,i,m,t,u two-ahead=nasals -> 2ms
+    end
+    when two-ahead!=E,R,e,o three-ahead=E two-back=pause,E,a,c,e,i,o,u,x -> 1ms
+    within after!=nasals head-size=at-least-65 phrase=first two-back!=E,c,e,i,m,t,u
+      when two-ahead!=E,R,e,o -> 2ms
+      when sound=labiodentals next-stress!=none -> 2ms
+    end
+  end
+  within sound=unlisted,pause,E,a,c,e,i,l,o,r,u,w,y,x,edge
+    within sound=E,e,i,r,y
+      within after!=pause,S,d,t
+        within sound!=vowels
+          when sound!=palatals -> sound-r
+          when after=coronals -> short-y-5ms
+          otherwise -> short-y
+        end
+        within after=coronals
+          when head-size=at-least-65 two-back=p syllable-size=at-least-4 -> 23ms
+          otherwise -> 25ms
+        end
+        when sound!=i after=pause,L,S,f,k,p,s,t,A -> 40ms
+        otherwise -> 30ms
+      end
+      when sound=coronals after!=pause -> sound-r
+      when sound!=vowels after=fricatives -> 10ms
+      when after!=pause -> 20ms
+      when sound!=coronals head-size=at-least-65 phrase=first three-ahead!=c,k,l,m,o,p,t,u,v,y,x -> 2ms
+      when before=E two-back!=pause,E,a,c,e,i,o,u,x -> 1ms
+      when sound!=coronals head-size=at-least-65 phrase=first three-ahead=coronals two-back!=S,i -> 2ms
+    end
+    within after=oral-stops
+      within sound=c-o-u-x
+        when word-type=rise head-size=at-least-65 before=nasals -> 39ms
+        otherwise -> 40ms
+      end
+      when sound=labials -> 60ms
+      when after=pause,L,S,f,k,p,s,t,A sound!=vowels -> 10ms
+      when join!=none sound!=vowels -> 10ms
+      otherwise -> 50ms
+    end
+    within sound=a,l
+      within after!=pause
+        when head-size=at-least-65 two-ahead=pause two-back=t before!=pause,L,S,f,k,p,s,t,A -> 28ms
+        otherwise -> 30ms
+      end
+      within head-size=at-least-65
+        when two-back=c three-ahead=palatals -> 2ms
+        when two-ahead!=E,a,b,d,g,i,k,p,r,t,u,y,A two-back!=i -> 2ms
+      end
+    end
+    within after!=pause,G,f
+      when sound=vowels -> 50ms
+      otherwise -> 45ms
+    end
+    when after=fricatives -> 20ms
+    when after!=pause -> 30ms
+    within sound!=E,a,e,i,l,r,y head-size=at-least-65
+      when three-ahead=u -> 2ms
+      when phrase=first two-back!=E,N,c,i,o -> 2ms
+    end
+  end
+  otherwise -> 1ms
+end
+within sound=nasals
+  within previous-class=glide,nasal,fricative,stop
+    when after=Z,b,g,k,m,n,p,v,A -> 1ms
+    when after=labials sound!=G,m -> 50ms
+    within after!=R
+      when sound=palatals after!=glides -> 1ms
+      otherwise -> 15ms
+    end
+  end
+  within previous-class!=glide,nasal,fricative,stop
+    within sound=palatals
+      when after=a -> 45ms
+      when after!=E,e,i,l,r -> 55ms
+      when after=pause,E,a,c,e,i,o,u,x -> 30ms
+      when after=l -> 25ms
+    end
+    within sound=velars
+      when after=a -> 20ms
+      when after!=E,e,i,r -> 40ms
+      when after=pause,E,a,c,e,i,o,u,x -> 30ms
+    end
+    when after!=r -> 25ms
+  end
+  otherwise -> 10ms
+end
+within after=glides
+  within sound=vowels
+    when sound=i after=palatals two-back=nasals stress=none -> 30ms
+    when segment-index=under-2 sound=i after=palatals -> 10ms
+    when stress=none two-back=L,N,S,f,k,l,m,n,p,s,t,w,y,A after=palatals -> 30ms
+    when segment-index=under-2 stress=none two-back=r sound=E,a -> 30ms
+    within segment-index=at-least-2
+      when stress=none after=palatals -> 30ms
+      when stress!=none sound=i -> 10ms
+    end
+  end
+  within sound!=vowels
+    within after=palatals
+      when before=i sound=glides -> 30ms
+      when sound!=liquids -> 15ms
+      when sound!=l -> 35ms
+      when before=E,a,c,g,i,u -> sound-l
+    end
+    when next-join!=none,syllable sound=r -> 50ms
+    when after!=palatals sound=L,R,b,f,g,k,l,p,r,v,w,A -> 15ms
+  end
+  otherwise -> 50ms
+end
+within after=unlisted,pause,G,R,S,d,f,r,s,t,w,y,z,edge
+  when sound!=L,R,S,Z,b,d,f,g,k,l,p,r,s,t,v,z,A -> 45ms
+  when sound=L,S,f,k,p,s,t,A -> 20ms
+  when sound=r -> 1ms
+  otherwise -> 10ms
+end
+within after=E,Z,e,g,i,k,p
+  within sound=E,L,S,Z,c,d,i,l,o,s,t,u,z,x
+    when sound=i after=i -> 10ms
+    within sound=E
+      when after=E -> 10ms
+      when after=labials -> 36ms
+    end
+    when sound=E,i after=labials -> 40ms
+    within sound!=L,l
+      when syllable=only sound!=E,i after!=pause,L,S,f,k,p,s,t,A -> 50ms
+      within after=pause,E,a,c,e,i,o,u,x sound!=E,S,Z,d,i,s,t,z
+        within before=glides
+          when two-back=d word-type=plain -> 75ms
+          when two-back!=L,N,Z,b,d,l,m,n,r,y word-type=plain -> 75ms
+        end
+        otherwise -> 50ms
+      end
+      when syllable!=only after!=pause,E,a,c,e,i,o,u,x sound!=vowels -> 1ms
+      when sound!=E,i after=fricatives -> 50ms
+      otherwise -> 20ms
+    end
+    when sound!=L,S,f,k,p,s,t,A after=pause,E,a,c,e,i,o,u,x -> sound-l-5ms
+    within after!=pause,L,S,f,k,p,s,t,A
+      when sound!=L,S,f,k,p,s,t,A after=velars -> sound-l
+      otherwise -> 30ms
+    end
+    when sound=L,S,f,k,p,s,t,A -> 1ms
+  end
+  within sound!=E,L,S,Z,c,d,i,l,o,s,t,u,z,x
+    within sound=e,f,g,k,y,A
+      when after=pause,E,a,c,e,i,o,u,x sound!=vowels -> 30ms
+      when after=e -> 10ms
+      when after=pause,E,a,c,e,i,o,u,x -> 20ms
+    end
+    when after=labials sound=palatals -> 40ms
+    within sound=e,f,g,k,y,A
+      when after=labials sound!=L,S,f,k,p,s,t,A -> 36ms
+      when sound!=f,g,k,A -> 20ms
+    end
+    within sound=b,e,f,g,k,p,v,y,A
+      when after=pause,E,a,c,e,i,o,u,x -> 40ms
+      otherwise -> 1ms
+    end
+    when after=pause,L,S,f,k,p,s,t,A sound=coronals -> sound-r
+    within after!=Z,g,p
+      within after=pause,L,S,f,k,p,s,t,A
+        when sound=fricatives -> 1ms
+        when sound!=vowels -> 20ms
+      end
+      otherwise -> 50ms
+    end
+    when sound!=L,R,S,Z,d,f,l,n,r,s,t,v,z,A after=velars -> 20ms
+    when after!=pause,L,S,f,k,p,s,t,A sound=vowels -> 30ms
+    when sound!=coronals after!=pause,L,S,f,k,p,s,t,A -> 1ms
+    when sound=vowels -> 50ms
+  end
+  otherwise -> 10ms
+end
+within after=coronals
+  within sound=L,R,S,Z,d,e,f,g,l,p,s,t,v,z,A
+    when sound=L,S,f,k,p,s,t,A after=nasals -> 10ms
+    when sound=vowels after=nasals -> 20ms
+    when after=nasals sound!=liquids -> 1ms
+    when after!=nasals sound=liquids -> 1ms
+  end
+  within sound!=L,R,S,Z,d,e,f,g,l,p,s,t,v,z,A
+    within sound=E
+      when after=nasals -> 20ms
+      when two-ahead=edge previous-stress=none head-size=at-least-65 -> 23ms
+    end
+    within join=word
+      when sound=L,S,f,k,p,s,t,A after=nasals -> 10ms
+      when sound=oral-stops after=nasals -> 1ms
+      when sound=i after=nasals -> 20ms
+    end
+    within sound=a,b,i,k,r
+      when sound!=E,a,b,c,d,e,g,i,k,o,p,t,u,x after!=nasals -> sound-r
+      when sound=labials after=nasals -> 1ms
+    end
+    when sound=E,c,e,o,u,x after=nasals -> 35ms
+    within sound=glides after!=nasals
+      when stress=none -> 20ms
+      otherwise -> 30ms
+    end
+    when sound!=E,a,b,i,k,r,u,w,y after=nasals -> 35ms
+  end
+  otherwise -> 25ms
+end
+within after=L,N,a,A
+  within sound=b,f,g,i,k,l,p,v,A
+    within sound=coronals
+      when after=pause,E,a,c,e,i,o,u,x -> sound-l-5ms
+      when after=velars -> 30ms
+      when join=none -> 50ms
+    end
+    within after=velars
+      when sound=vowels -> 30ms
+      otherwise -> 1ms
+    end
+    when sound!=E,a,c,d,e,i,l,n,o,r,s,t,u,z,x after=pause,L,S,f,k,p,s,t,A -> 15ms
+    when sound=vowels after=pause,E,a,c,e,i,o,u,x -> 50ms
+    when sound!=E,a,c,d,e,i,l,n,o,r,s,t,u,z,x after!=pause,E,a,c,e,i,o,u,x -> 15ms
+    otherwise -> 20ms
+  end
+  within sound=E,S,Z,a,c,d,e,o,s,t,u,z,x
+    within syllable=only
+      within sound=a
+        when after=pause,E,a,c,e,i,o,u,x -> sound-a
+        when stress!=none after!=velars -> 70ms
+      end
+      when after=pause,E,a,c,e,i,o,u,x -> 50ms
+      when stress!=none after!=velars -> 70ms
+    end
+    within syllable!=only sound=L,S,f,k,p,s,t,A
+      when after=velars -> 1ms
+      when after!=pause,E,a,c,e,i,o,u,x -> 15ms
+    end
+    when join=word after=pause,E,a,c,e,i,o,u,x sound=a -> sound-a
+    when stress=none join=word sound=vowels after=pause,E,a,c,e,i,o,u,x -> 50ms
+    within syllable!=only
+      when join=word sound!=vowels after=velars -> 1ms
+      when stress=none join=word sound!=vowels after!=pause,E,a,c,e,i,o,u,x -> 15ms
+    end
+    when sound!=L,S,f,k,p,s,t,A stress=none join!=word before=G after=pause,E,a,c,e,i,o,u,x -> 10ms
+    within syllable!=only stress=none
+      when before!=G sound=palatals after=pause,L,S,f,k,p,s,t,A -> 1ms
+      when join=none before=R sound=oral-stops after!=pause,E,a,c,e,i,o,u,x -> 15ms
+      within join!=none,word before!=G
+        when sound=a -> sound-a
+        when sound=vowels -> 50ms
+        when after=pause,L,S,f,k,p,s,t,A -> 1ms
+      end
+    end
+    within stress!=none sound=c after!=velars
+      when after!=pause,E,a,c,e,i,o,u,x -> 70ms
+      when before=glides two-back=glides -> 75ms
+      otherwise -> 50ms
+    end
+    when syllable!=only stress!=none after=velars sound!=vowels -> 1ms
+    when sound=E,c,e join=word after=pause,E,a,c,e,i,o,u,x -> 50ms
+    within syllable!=only
+      when join=word sound!=vowels after!=pause,E,a,c,e,i,o,u,x -> 15ms
+      when stress!=none before=R sound=oral-stops after!=pause,E,a,c,e,i,o,u,x -> 15ms
+    end
+    within stress!=none
+      when sound!=E,Z,c,d,e,z after!=a,A -> 70ms
+      when after!=pause,L,S,f,k,p,s,t,A sound=a -> sound-a
+    end
+    when sound!=E,L,S,Z,c,d,e,f,k,p,s,t,z,A stress!=none after!=pause,L,S,f,k,p,s,t,A -> 50ms
+  end
+  within sound!=E,S,Z,a,c,d,e,o,s,t,u,z,x
+    when sound=L,S,f,k,p,s,t,A after=pause,E,a,c,e,i,o,u,x -> 45ms
+    when sound=voiced-fricatives after!=pause,E,G,a,c,e,g,i,k,o,u,A,x -> 15ms
+    within sound!=glides
+      within sound!=L,S,f,k,p,s,t,A after!=velars
+        when after!=pause,E,a,c,e,i,o,u,x join=none -> 50ms
+        otherwise -> 35ms
+      end
+      when sound!=fricatives -> 10ms
+      otherwise -> 1ms
+    end
+    when after=pause,E,a,c,e,i,o,u,x -> 75ms
+    within after!=velars
+      when sound=palatals -> short-y
+      when stress!=none -> 15ms
+    end
+  end
+end
+within after!=L,N,a,A
+  within sound=b,c,f,l,o,p,u,v,w,x
+    within sound=c,f,l,o,u,w,x
+      within sound=labials
+        when after=b,v -> 10ms
+        otherwise -> 25ms
+      end
+      when join=word sound=L,S,f,k,p,s,t,A after!=pause,E,a,c,e,i,o,u,x -> 10ms
+    end
+    within join=word
+      when after=c sound=c -> sound-c
+      when after=u sound=u -> 10ms
+      when sound=o after=o -> 10ms
+    end
+    when sound!=L,S,d,f,k,l,n,p,r,s,t,z,A join=word after=pause,E,a,c,e,i,o,u,x -> 30ms
+    within join!=none
+      within before=pause,N,S,b,c,d,g,k,l,m,p,t,y,z
+        when sound=c after=c -> sound-c
+        when after=u sound=u -> 10ms
+      end
+      when next-join=word after=c sound=c -> sound-c
+      when before=s stress=none after=c sound=c -> sound-c
+    end
+    when sound=o,u,w,x join!=none,word next-join!=word before=s stress=none after!=c -> 10ms
+    when join!=none before=liquids sound=c after=c -> sound-c
+    within sound=c,f,l,o,u,w,x
+      within sound!=coronals
+        within join!=none,word
+          when sound!=L,S,f,k,p,s,t,A -> 30ms
+          when after!=pause,E,a,c,e,i,o,u,x -> 10ms
+        end
+        otherwise -> 20ms
+      end
+      when after=pause,E,a,c,e,i,o,u,x -> sound-l-5ms
+      when after=oral-stops -> 50ms
+      when after=nasals -> sound-l+5ms
+    end
+    when sound=L,S,f,k,p,s,t,A after=nasals -> 10ms
+    when sound!=c,f,l,o,u,w,x after!=pause,E,a,c,e,i,o,u,x -> 1ms
+  end
+  within sound!=b,c,f,l,o,p,u,v,w,x
+    within place=none,palatal,velar sound=glides
+      within after=pause,E,a,c,e,i,o,u,x
+        within two-back=a
+          when three-ahead=u -> long-y
+          when two-ahead=s previous-stress=none -> long-y
+        end
+        when two-back=i three-ahead=a word-type=plain -> long-y
+        when two-back=e two-ahead=s word-type=plain -> long-y
+      end
+      when two-back=E syllables-left=at-least-6 after=c -> long-y
+      when after=pause,E,a,c,e,i,o,u,x -> 75ms
+      when after=fricatives -> 35ms
+    end
+    within sound!=a,d,s,t,z place=none,palatal,velar
+      when after=oral-stops sound=E,a,c,e,o,u,x -> 36ms
+      when sound!=i,w,y after=oral-stops -> 1ms
+    end
+    when place=none,palatal,velar sound=i after=pause,E,a,c,e,i,o,u,x -> 75ms
+    when sound=E after=pause,E,a,c,e,i,o,u,x -> 50ms
+    within sound!=a,d,s,t,z
+      when place=none,palatal,velar after!=pause,E,G,N,a,c,e,i,m,n,o,u,x sound!=E,i,w,y before=x -> 1ms
+      when before!=x after=pause,E,a,c,e,i,o,u,x sound=vowels -> 50ms
+      within place=none,palatal,velar
+        within after!=nasals
+          when sound!=vowels-and-glides after!=pause,E,a,c,e,i,o,u,x -> 1ms
+          otherwise -> 40ms
+        end
+        when sound=vowels -> 35ms
+      end
+    end
+    when place=none,palatal,velar sound=glides -> short-y+5ms
+    within sound!=a,d,s,t,z
+      when place=none,palatal,velar sound!=L,S,f,k,p,s,t,A -> 1ms
+      when sound=L,S,f,k,p,s,t,A after=pause,E,a,c,e,i,o,u,x -> 55ms
+      when after=pause,E,a,c,e,i,o,u,x -> 50ms
+      within sound!=L,S,f,k,p,s,t,A
+        when sound=fricatives -> 1ms
+        when after=nasals -> 25ms
+      end
+      otherwise -> 10ms
+    end
+    when after=oral-stops sound=vowels -> 50ms
+    within before!=unlisted,G,N,S,Z,edge
+      when after=oral-stops -> 1ms
+      when syllable=only after=pause,E,a,c,e,i,o,u,x -> 50ms
+      when after=pause,E,a,c,e,i,o,u,x before=palatals sound!=fricatives -> 40ms
+    end
+    within after=pause,E,a,c,e,i,o,u,x
+      when sound=vowels -> 50ms
+      when two-ahead=Z sound=d before=oral-stops -> 40ms
+      when two-ahead=S before=t sound!=fricatives -> 40ms
+      when two-ahead!=S,Z before=d three-ahead=i -> 40ms
+      when before=d two-ahead=N sound!=fricatives -> 40ms
+      when two-ahead!=N,S,Z before=d two-back=y three-ahead=a -> 40ms
+    end
+    when after=unlisted,G,N,b,d,g,k,l,m,n,p,r,t,w,y,edge syllable!=only sound=L,S,f,k,p,s,t,A -> 10ms
+    when before!=unlisted,G,N,S,Z,edge syllable!=only after!=pause,E,a,c,e,i,o,u,x sound!=vowels -> 1ms
+    when before=unlisted,G,N,S,Z,edge after=pause,E,a,c,e,i,o,u,x sound=oral-stops -> 40ms
+    when after=unlisted,G,N,b,d,g,k,l,m,n,p,r,t,w,y,edge before=unlisted,G,N,S,Z,edge sound=L,S,f,k,p,s,t,A -> 10ms
+    when before=unlisted,G,N,S,Z,edge after!=pause,E,a,c,e,i,o,u,x sound!=vowels -> 1ms
+    when after!=fricatives -> 35ms
+    when sound!=vowels -> 1ms
+  end
+end
+otherwise -> 30ms

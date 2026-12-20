@@ -88,12 +88,21 @@ typedef struct clm_use {
 } clm_use;                  /* 12 bytes */
 
 enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
-       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE, CLM_O_HEIGHT, CLM_O_BAND };
+       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE, CLM_O_HEIGHT, CLM_O_BAND,
+       CLM_O_DURATION };
 enum { CLM_MAX_COUNT = 8 };
 
 static inline bool clm_tagged_blocks(unsigned type)
 {
-    return type == CLM_O_PLACE || type == CLM_O_HEIGHT || type == CLM_O_BAND;
+    return type == CLM_O_PLACE || type == CLM_O_HEIGHT || type == CLM_O_BAND || type == CLM_O_DURATION;
+}
+
+/* A duration program can have more than 65535 original diagnostic
+   entries. Each entry after the first needs at least one trace byte.
+   The length prefix and the final unconditional return cover the first. */
+static inline bool clm_entry_count(unsigned type, uint32_t entries, uint32_t bytes)
+{
+    return entries && (type == CLM_O_DURATION ? entries <= bytes && entries <= INT32_MAX : entries <= UINT16_MAX);
 }
 
 static inline bool clm_blocks(unsigned type)
@@ -138,7 +147,7 @@ static inline uint32_t clm_band_record(const uint32_t *table, unsigned level, un
 
 /* Return true for a result and false for a signed predicate index.
    Counts reserve the first nine opcodes for literals. Ranked points use
-   the low bit to separate records or signed heights from tests. */
+   the low bit to separate records, signed heights or durations from tests. */
 static inline bool clm_block_result(unsigned type, uint32_t *op)
 {
     if (clm_tagged_blocks(type)) {

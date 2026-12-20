@@ -230,7 +230,7 @@ static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned ty
 {
     uint32_t at, bytes;
     unsigned next = 0;
-    if (len < 4 || !entries || entries > UINT16_MAX)
+    if (len < 4 || !clm_entry_count(type, entries, len))
         return false;
     at = p[2] ? 4u : 8u;
     if (at > len)

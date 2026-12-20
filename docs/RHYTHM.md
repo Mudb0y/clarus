@@ -1,0 +1,117 @@
+# Editing sound lengths
+
+Use `-Drule-vm` and choose the language's `data` directory. Each file
+defines a duration before speaking rate, minimum lengths and neighboring
+segments affect the final timing.
+
+| File | Program | Inspector output | What it controls |
+|---|---|---|---|
+| [transition.rules](../lang/kokr/data/transition.rules) | `transition` | `timing/lead` | Transition into a segment |
+| [consonant.rules](../lang/kokr/data/consonant.rules) | `consonant` | `timing/span` | Consonant span |
+| [nucleus.rules](../lang/kokr/data/nucleus.rules) | `nucleus` | `timing/nucleus` | Syllable nucleus |
+
+For the decision to split a transition, consonant releases, minimum
+lengths or vowel reductions, see [timing.rules](RULES.md#duration-settings).
+For silence see [pause rules](PAUSES.md).
+
+## Lengthening a Korean transition
+
+In the [Korean transition program](../lang/kokr/data/transition.rules),
+the line `length sound-_a 40ms` sets a shared length for several contexts
+of `_a`. One of those contexts uses `sound-_a-4ms`. Set the shared length
+to `42ms` to change this result from 36 to 38 ms and shift the other
+references by the same amount. To change only this case, replace the
+expression on the matching line with a literal such as `38ms`.
+
+Run the following in Bash from the checkout. The result gives the
+matching line, the duration and a diagnostic entry number.
+
+```bash
+zig build host -Drule-vm -Doptimize=ReleaseSmall
+dc=zig-out/host/clarus-datac
+ko=(lang/kokr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,timing.clm,timing.rules,transition.rules,consonant.rules,nucleus.rules})
+"$dc" --explain timing/lead snd=8 onset=1 "${ko[@]}"
+"$dc" --check "${ko[@]}"
+```
+
+The unedited result is 360 ticks, or 36.0 ms, at entry 192 of 620.
+After the edit it is 380 ticks at the same entry. `--check` reports a
+difference against the reference after an intentional edit. Rebuild
+with `zig build -Drule-vm` to hear it. The raw duration difference can
+change during subsequent scheduling in [dur.c](../src/model/dur.c).
+
+For an audible example, try a larger change from 40 to 80 ms. In
+`하나 둘 셋 넷.` at the default voice settings, the first `_a`
+transition goes from 36 to 76 ms. In `안녕하세요.` the same
+edit leaves the waveform unchanged. Restore the 40 ms setting
+to return to the reference speech.
+
+## Writing a program
+
+Keep the measured source header. Declare sound groups before the
+program and lengths just after its name. For example, this is a
+complete replacement body for a Korean nucleus program.
+
+```text
+group open _a _A
+
+nucleus
+length short-open 72.5ms
+length long-open 128ms
+
+within sound=open
+  when before=pause -> by-head(long-open+1ms,long-open)
+  otherwise -> short-open-2.5ms
+end
+otherwise -> 80ms
+```
+
+- Evaluate in file order. The first matching result wins. Every test
+  on a line must hold. A `within` block adds tests to all enclosed
+  lines. Its `otherwise` is local. Finish with a global `otherwise`.
+- `sound` is the current segment. `before` and `after` test adjacent
+  sounds. A comma list accepts any member. `!=` excludes the list.
+  `pause` denotes a silence and `edge` denotes a missing neighbor.
+  See [transition conditions](RULES.md#transition-decisions) for
+  additional vocabulary. Transition decisions use local features,
+  whereas consonants and nuclei use the duration feature set.
+- A literal is an unsigned number of milliseconds with an optional
+  single decimal digit. The compiler requires an exact number of
+  ticks. Finnish, Brazilian Portuguese, Korean and both Chinese
+  language packs use ten ticks per ms. The others use one. The
+  resolution comes from `units-per-ms` in `timing.rules`.
+- A named length is positive. Names begin with a lowercase ASCII
+  letter, followed by letters or characters from `-_@~:`. A name
+  can have a single signed offset in ms. The final result must fit
+  in 0 through 2,147,483,647 ticks. Offsets are resolved at build time.
+- `by-head(small,large)` chooses the first expression for a head size
+  below 65 and the second for 65 or above. Either argument can be a
+  literal, name or name with offset. Keep the arguments together
+  without spaces. The compiler emits an ordinary test and fallback.
+  The two measured lengths can differ in either direction.
+
+## How the shared lengths were chosen
+
+All 45 programs use the existing Clarus measurements in the corresponding
+`timing.clm` at `3e41be0`. The source headers describe that input. The
+groupings, controls and spelling of the rules were developed here.
+This identifies the input to this work. The earlier origin of the
+measurements remains unverified.
+
+For each result, the compiler's comparison partitions identify every
+reference entry it can select. A shared sound length was introduced
+only where all those entries restrict the current sound to the same
+inventory symbol. Repeated lengths within 5 ms of a representative
+value share a name and keep their exact offsets. Where several groups
+exist for one sound, `short`, `middle` and `long` sort their reference
+lengths. These names do not assert phonemic vowel length or stress.
+They affect only the expressions that mention them. Check the contexts
+again if changing the surrounding conditions.
+
+The head-size boundary occurs throughout the duration data. Directly
+adjacent alternatives with identical other conditions yield 602
+`by-head` expressions. More complex interactions retain their explicit
+conditions. The measured timings do not establish a universal ratio.
+Many exceptions remain. The VM build still takes diagnostic numbering
+from the paired models. Use `zig build check-rules` to compare the
+complete set of definitions with those models.

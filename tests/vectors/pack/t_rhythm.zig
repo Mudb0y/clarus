@@ -1,0 +1,70 @@
+//! Exact ticks, linked sound edits and a duration program with over 65535 entries.
+const std = @import("std");
+const harness = @import("harness");
+
+pub fn main(init: std.process.Init) !void {
+    var t = try harness.Test.init(init, "t_rhythm");
+    const dc = t.program("host/clarus-datac");
+    const pack = t.fmt("{s}/source.pack", .{t.tmp});
+    const edit = t.fmt("{s}/edit.rules", .{t.tmp});
+    const dir = "lang/kokr/data/";
+    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "timing.clm", dir ++ "timing.rules" };
+    const compile = [_][]const u8{ dc, "-o", pack } ++ inputs;
+    const original = try t.read(dir ++ "transition.rules");
+    const edited = try std.mem.replaceOwned(u8, t.arena, original, "length sound-_a 40ms", "length sound-_a 42ms");
+    for ([_][]const u8{ original, edited }, 0..) |text, version| {
+        try t.write(edit, text);
+        const check = try t.run(&([_][]const u8{ dc, "--check" } ++ inputs), .{});
+        if (check.status != @as(u8, @intCast(version)) or
+            (version == 1 and std.mem.find(u8, check.stderr, "lead differs from timing model") == null))
+            t.report("bad duration comparison {s}", .{check.stderr});
+        const built = try t.run(&compile, .{});
+        if (built.status != 0) t.report("cannot compile duration {s}", .{built.stderr});
+        const args = [_][]const u8{ dc, "--explain", "timing/lead", "snd=8", "onset=1" };
+        const src = try t.run(&(args ++ inputs), .{});
+        const packed_result = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
+        for ([_]@TypeOf(src){ src, packed_result }) |r| {
+            const expected = if (version == 0) "360  (entry 192 of 620)" else "380  (entry 192 of 620)";
+            const ms = if (version == 0) "duration 36.0ms" else "duration 38.0ms";
+            if (r.status != 0 or std.mem.find(u8, r.stdout, expected) == null or std.mem.find(u8, r.stdout, ms) == null)
+                t.report("wrong Korean transition {s} {s}", .{ r.stdout, r.stderr });
+        }
+    }
+
+    const header = original[0 .. std.mem.find(u8, original, "\n\n").? + 2];
+    const start = "nucleus\nlength short-_a 31.2ms\notherwise -> ";
+    try t.write(edit, t.fmt("{s}" ++ start ++ "by-head(short-_a-0.1ms,short-_a+1ms)\n", .{header}));
+    for ([_][]const u8{ "64", "65" }, 0..) |head, i| {
+        const r = try t.run(&([_][]const u8{ dc, "--explain", "timing/nucleus", t.fmt("v_head={s}", .{head}) } ++ inputs), .{});
+        const expected = if (i == 0) "duration 31.1ms" else "duration 32.2ms";
+        if (r.status != 0 or std.mem.find(u8, r.stdout, expected) == null)
+            t.report("wrong head-size boundary {s} {s}", .{ r.stdout, r.stderr });
+    }
+    const bad = [_][]const u8{
+        start ++ "short-_a-31.3ms",
+        start ++ "short-_a+214748364.7ms",
+        start ++ "short-_a+1.12ms",
+        start ++ "missing+1ms",
+        start ++ "by-head(31ms)",
+        start ++ "by-head(31ms,)",
+        start ++ "by-head(,31ms)",
+        start ++ "by-head(30ms,31ms,32ms)",
+        start ++ "by-head(30ms,31ms",
+        "nucleus\nlength a 1ms\nlength a 2ms\notherwise -> a",
+        "nucleus\notherwise -> 1ms\nnucleus\notherwise -> 2ms",
+        "unknown\notherwise -> 1ms",
+    };
+    for (bad) |body| {
+        try t.write(edit, t.fmt("{s}{s}\n", .{ header, body }));
+        const invalid = try t.run(&compile, .{});
+        if (invalid.status != 1) t.report("bad duration {s} returned {?d} {s}", .{ body, invalid.status, invalid.stderr });
+    }
+
+    const ja = "lang/jajp/data/";
+    const ja_inputs = [_][]const u8{ ja ++ "phones.tsv", ja ++ "mouth.tsv", ja ++ "codes-core.tsv", ja ++ "codes.tsv", ja ++ "timing.clm", ja ++ "timing.rules", ja ++ "nucleus.rules" };
+    const wide = try t.run(&([_][]const u8{ dc, "--explain", "timing/nucleus", "snd_next=3", "snd_prev=2", "ju_before=1", "onset=1", "stress=1" } ++ ja_inputs), .{});
+    if (wide.status != 0 or std.mem.find(u8, wide.stdout, "78  (entry 95142 of 95143)") == null or
+        std.mem.find(u8, wide.stdout, "duration 78ms") == null)
+        t.report("wrong Japanese duration {s} {s}", .{ wide.stdout, wide.stderr });
+    t.finish("checked duration edits, offsets, head sizes and Japanese trace range", .{});
+}

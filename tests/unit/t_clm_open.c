@@ -1045,6 +1045,39 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         out->unit = CLM_U_MS;
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
+    /* A duration is an unsigned number of ticks up to INT32_MAX.
+       Keep the diagnostic entry separate from the returned duration. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        out->type = CLM_O_DURATION;
+        out->unit = CLM_U_MS;
+        out->c = s->traces = 2;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        const uint8_t rows[12] = { 8, 65, 5, 254, 255, 255, 255, 15, 0, 65, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 2; j++) {
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j == 0 ? 16 : 15;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? INT32_MAX : 0);
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? INT32_MAX : 0);
+            CHECK_EQ(entry, (unsigned)j);
+        }
+        code[7] = 16;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        code[7] = 15;
+        out->unit = CLM_U_INT;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out->unit = CLM_U_MS;
+        out->c = UINT32_MAX;
+        s->traces = 0;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
     /* One outer pitch test, a negated inner test and two defaults.
        Two diagnostic paths share the large unsigned cut. */
     memcpy(copy, base, sz);

@@ -117,6 +117,9 @@ def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
     queries = "".join(lines).encode()
     original = evaluate(args.baseline, temp / "reference.pack", sources, stage, queries)
     sources.extend((data / "codes-core.tsv", data / "codes.tsv"))
+    if args.stage == "timing":
+        sources.extend(data / f for f in ("transition.rules", "consonant.rules", "nucleus.rules")
+                       if (data / f).exists())
     if stage == "pitch":
         sources.extend(data / f for f in ("accents.rules", "counts.rules") if (data / f).exists())
         sources.extend(sorted(data.glob("placement*.rules")))

@@ -107,6 +107,7 @@ static const struct {
     { "onset", "onset", onsets }, { "next-onset", "onset_next", onsets },
     { "stress", "stress", stresses }, { "next-stress", "stress_next", stresses },
     { "previous-stress", "stress_prev", stresses }, { "class", "cls", classes },
+    { "stress-two-back", "stress_prev2", stresses }, { "stress-two-ahead", "stress_next2", stresses },
     { "next-pause", "pause_after", pauses }, { "carry", "carry", carries },
     { "previous-class", "cls_prev", classes }, { "next-class", "cls_next", classes },
     { "nucleus", "nucleus", boolean }, { "same-syllable-ahead", "same_syl_next2", boolean },
@@ -124,6 +125,7 @@ static const struct {
 } thresholds[] = {
     { "syllable-size", "syl_nseg", false }, { "word-size", "w_nsyl", false },
     { "syllable-index", "syl_in_word", false }, { "syllable-from-end", "syl_from_end", false },
+    { "tone", "tone", false }, { "previous-tone", "tone_prev", false }, { "next-tone", "tone_next", false },
     { "formants", "v_nf", false }, { "duration", "dur", true },
     { "fold", "fold", true }, { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
     { "pause-length", "pause_ms", true }, { "transition", "lead", true }, { "tail", "tail", true },
@@ -197,6 +199,8 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
                 k = (int)code;
             else if (clarus_datac_code(dc, column, arg, &named) && named >= INT16_MIN && named <= INT16_MAX)
                 k = (int)named;
+            else if (!strcmp(t->name, "w_accent_prev") && !strcmp(arg, "edge"))
+                k = CLARUS_FEAT_EDGE;
             else
                 return false;
         } else {
@@ -461,19 +465,21 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
                 return false;
             arg[n - 2] = 0;
         }
+        int limit = section == DC_RHYTHM ? UINT16_MAX : INT16_MAX;
         /* An inclusive count interval uses a pair of existing thresholds.
            This keeps the cut points available for diagnostic reuse. */
         if (upper && *yes && arg[0] >= '0' && arg[0] <= '9' &&
-            (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION || section == DC_TILT || section == DC_EXCITATION ||
+            (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION || section == DC_TILT ||
+             section == DC_EXCITATION || section == DC_RHYTHM ||
              !strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
             t->name = thresholds[i].feature;
             t->op = CLM_N_LT;
-            return interval(t, arg, yes, upper, 0, INT16_MAX);
+            return interval(t, arg, yes, upper, 0, limit);
         }
         arg = threshold_value(arg, yes);
         if (!arg)
             return false;
-        if (!clarus_datac_int(arg, 0, INT16_MAX, &k)) {
+        if (!clarus_datac_int(arg, 0, limit, &k)) {
             static const struct { const char *name; int byte; } marks[] = {
                 { "exclamation", '!' }, { "quote", '"' }, { "close-parenthesis", ')' },
                 { "comma", ',' }, { "hyphen", '-' }, { "period", '.' }, { "colon", ':' },
@@ -1098,6 +1104,9 @@ static dc_select *scalar_program(clarus_datac *dc, const clarus_datac_file *f, i
         { DC_TRANSITIONS, "transition-parts", "split", DC_SPLIT, false },
         { DC_TRANSITIONS, "transition-target", "lead.target", DC_TARGET, false },
         { DC_PIECES, "release", "tail", DC_LENGTH, true },
+        { DC_RHYTHM, "transition", "lead", DC_DURATION, true },
+        { DC_RHYTHM, "consonant", "span", DC_DURATION, true },
+        { DC_RHYTHM, "nucleus", "nucleus", DC_DURATION, true },
         { DC_OWNERSHIP, "ordinary", "d-o", DC_OWNER, false },
         { DC_OWNERSHIP, "nuclear", "d-n", DC_OWNER, false },
         { DC_OWNERSHIP, "nuclear-final", "d-nl", DC_OWNER, false },
@@ -1191,6 +1200,53 @@ static length_name *find_length(length_name *names, const char *name)
         if (!strcmp(name, names->name))
             return names;
     return NULL;
+}
+
+/* Resolve offsets in the language's own ticks, before emitting any VM code.
+ * A hyphen in a name is only a minus sign when a number follows it. */
+static bool duration_value(const dc_select *s, length_name *names, char *word, uint32_t *value)
+{
+    if (*word >= '0' && *word <= '9')
+        return piece_length(s, word, value);
+    char *op = strchr(word, '+');
+    if (!op) {
+        op = strrchr(word, '-');
+        if (op && (op[1] < '0' || op[1] > '9'))
+            op = NULL;
+    }
+    bool subtract = op && *op == '-';
+    if (op)
+        *op++ = 0;
+    length_name *base = find_length(names, word);
+    uint32_t delta = 0;
+    if (!base || (op && !piece_length(s, op, &delta)))
+        return false;
+    if (subtract ? delta > base->value : delta > INT32_MAX - base->value)
+        return false;
+    *value = subtract ? base->value - delta : base->value + delta;
+    return true;
+}
+
+static bool duration_action(dc_select *s, length_name *names, unsigned r, int line, char *token)
+{
+    if (strncmp(token, "by-head(", 8))
+        return duration_value(s, names, token, &s->rules[r].result);
+    char *small = token + 8;
+    char *large = strchr(small, ',');
+    size_t n = strlen(token);
+    if (!large || token[n - 1] != ')' || r + 1 >= UINT16_MAX)
+        return false;
+    token[n - 1] = 0;
+    *large++ = 0;
+    s->rules[r + 1] = s->rules[r];
+    dc_predicate cut = { .name = "v_head", .op = CLM_N_LT, .arg = 65 };
+    if (!add_test(s, &s->rules[r], cut, true) ||
+        !duration_value(s, names, small, &s->rules[r].result) ||
+        !duration_value(s, names, large, &s->rules[r + 1].result))
+        return false;
+    s->lines[r + 1] = line;
+    s->header.rules++;
+    return true;
 }
 
 /* The pause and local feature vectors name the two immediate neighbors
@@ -1445,10 +1501,12 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 goto bad;
             continue;
         }
-        if (tracks[0]->result == DC_LENGTH && !strcmp(w[0], "length")) {
+        if ((tracks[0]->result == DC_LENGTH || section == DC_RHYTHM) && !strcmp(w[0], "length")) {
             if (n != 3 || current || r || find_length(lengths, w[1]) || !strcmp(w[1], "punctuation") ||
                 !strcmp(w[1], "none") ||
-                *w[1] < 'a' || *w[1] > 'z' || w[1][strspn(w[1], "abcdefghijklmnopqrstuvwxyz-")])
+                *w[1] < 'a' || *w[1] > 'z' ||
+                w[1][strspn(w[1], section == DC_RHYTHM ? "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_@~:"
+                                                       : "abcdefghijklmnopqrstuvwxyz-")])
                 goto bad;
             length_name *l = clarus_datac_alloc(dc, sizeof *l);
             if (!piece_length(tracks[0], w[2], &l->value) || !l->value)
@@ -1552,7 +1610,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             dc_predicate t = { 0 };
             bool yes;
             int upper = INT32_MIN;
-            bool intervals = section == DC_PAUSES || section == DC_BANDS || timed || contour;
+            bool intervals = section == DC_PAUSES || section == DC_RHYTHM || section == DC_BANDS || timed || contour;
             if (!condition(dc, groups, w[k], &t, &yes, intervals ? &upper : NULL, section))
                 goto bad;
             if (section == DC_PAUSES && strcmp(tracks[0]->name, "pause.lead"))
@@ -1647,6 +1705,9 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             } else if (section == DC_HEIGHTS) {
                 if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, &row[j]->result))
                     goto bad;
+            } else if (section == DC_RHYTHM) {
+                if (!duration_action(s, lengths, r, line, w[arrow + 1]))
+                    goto bad;
             } else if (scalar && !s->timed) {
                 length_name *l = find_length(lengths, w[arrow + 1]);
                 if (l)
@@ -1687,6 +1748,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                            section == DC_COUNTS ? "invalid pitch count rule, condition or target count" :
                            section == DC_OWNERSHIP ? "invalid pitch ownership rule, condition or syllable" :
                            section == DC_PIECES ? "invalid release rule, condition or length" :
+                           section == DC_RHYTHM ? "invalid duration rule, condition or length" :
                            section == DC_TRANSITIONS ? "invalid transition rule, condition or result" :
                            section == DC_PAUSES ? "invalid pause rule, condition or length" :
                            "invalid voice adjustment, group or track");

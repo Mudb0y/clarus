@@ -630,7 +630,7 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
 {
     uint32_t at = 4, bytes;
     unsigned next = 0;
-    if (len < 4 || !entries || entries > UINT16_MAX || !pc_copy(&cols[PC_META], p, 4))
+    if (len < 4 || !clm_entry_count(type, entries, len) || !pc_copy(&cols[PC_META], p, 4))
         return false;
     if (!p[2]) {
         if (len < 8 || !pc_copy(&cols[PC_META], p + 4, 4))

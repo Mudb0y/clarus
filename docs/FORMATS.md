@@ -19,6 +19,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
 | [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
+| [`transition.rules`, `consonant.rules`, `nucleus.rules`](RHYTHM.md) with `-Drule-vm` | `rhythm` | Contextual sound lengths in `model/timing` |
 | [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed settings and conditional target ownership in `model/pitch` |
 | [`counts.rules`](COUNTS.md) with `-Drule-vm` | `counts` | Number of pitch targets per syllable in `model/pitch` |
 | [`heights*.rules`](HEIGHTS.md) with `-Drule-vm` | `heights` | Pitch window percentages or tonal pairs in `model/pitch` |
@@ -79,6 +80,7 @@ Unknown `#:` keys are rejected.
 | `codes` | `readback` |
 | `model` | `measured` |
 | `duration` | `measured` |
+| `rhythm` | `measured` |
 | `pitch` | `measured` |
 | `counts`, `heights`, `placement` | `measured` |
 | `accents` | `measured` |
@@ -88,7 +90,7 @@ Unknown `#:` keys are rejected.
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -345,8 +347,8 @@ indicates whether to restore a single additional member 65535. Other sets can us
 width 255, which aligns to the next byte, copies the full original set and resets
 the reference. The decoder requires zero padding and checks the output length.
 
-**Pitch and band programs.** `CONTOURS` (7) uses the `CLM2` layout for
-a format 3 model with an empty node stream. It separates pitch programs
+**Pitch, band and duration programs.** `CONTOURS` (7) uses the `CLM2` layout for
+a format 3 model with an empty node stream. It separates pitch and duration programs
 into columns. Bit 6 (`BANDS`) adds band programs to those columns.
 On `TREE` and `TREE_SETS` the same bit enables the columns for a format
 3 model that also has trees. Bit 7 for calculated midpoints is independent.
@@ -358,7 +360,7 @@ Then come 14 unsigned LEB128 byte lengths followed by 14 columns
 in the following order. Earlier bundles omit the zero byte and
 start with the length of the first column, which always contains
 at least one program header. Other columns can be empty. Read the
-output directory in order. For types 11, 12 and 13, plus type 14 when
+output directory in order. For types 11, 12, 13 and 15, plus type 14 when
 `BANDS` is set, `a` and `b` give the start and size in `INT` words.
 Write each distinct range once.
 A reference to a range wholly within the reconstructed prefix costs
@@ -370,11 +372,11 @@ section must contain at least one band program.
 | 1 | Literal gaps, program headers, block byte lengths, complete type 11 diagnostic tails with padding, and the final literal suffix |
 | 2–5 | One column per byte of each predicate, in storage order |
 | 6 | Two-bit markers packed four per byte, low pair first |
-| 7 | Counts, placement record indices and band row and column indices as unsigned LEB128 |
+| 7 | Counts, duration ticks, placement record indices and band row and column indices as unsigned LEB128 |
 | 8–9 | Low and high bytes of each zigzag height, before adding the result tag |
 | 10 | Synthesis predicate IDs |
 | 11 | Empty in the paired layout. Earlier bundles give skip lengths as unsigned LEB128 |
-| 12 | Diagnostic predicate IDs for the `c - 1` trace steps of each type 12, 13 or 14 program |
+| 12 | Diagnostic predicate IDs for the `c - 1` trace steps of each type 12, 13, 14 or 15 program |
 | 13 | Number of clauses emitted at each trace step, two per byte, low nibble first |
 | 14 | One full byte per escape value 15 in column 13, giving a count from 15 through 128 |
 
@@ -771,12 +773,14 @@ segment, with zero for the nucleus anchor, one for the syllable's first
 segment and two for the preceding segment. Output type 13 (`CLM_O_HEIGHT`)
 returns a [signed pitch height](HEIGHTS.md). Output type 14 (`CLM_O_BAND`)
 combines two choices to select a [frequency record](BANDS.md).
-Types 11 through 14 allow
+Output type 15 (`CLM_O_DURATION`) returns a [duration](RHYTHM.md)
+in integer ticks, with `MS` as its declared unit.
+Types 11 through 15 allow
 test opcode 5. It compares a signed 32-bit feature with an unsigned threshold from
 32768 through 65535 using strict less than. Earlier readers reject
 these types.
 
-Types 8 through 14 share a header and test representation.
+Types 8 through 15 share a header and test representation.
 The start and length in `INT` words are `a` and `b`. Field `c` counts
 diagnostic entries. Four header bytes give the synthesis test count,
 total test count, rule count and diagnostic clause count. Test words
@@ -811,11 +815,14 @@ word reject the zero rule count.
 
 For 1 through 255 diagnostic entries, the header count must equal
 `c`. For 256 through 65535 entries, the header count must be zero
-and `c` supplies the count. The loader checks that exactly this many
+and `c` supplies the count. Type 15 also uses this convention for
+larger counts up to the smaller of the byte length of the program and
+2,147,483,647. Each diagnostic step consumes at least one byte.
+The loader checks that exactly this many
 clauses fit and that the last is unconditional. Earlier readers reject
 the zero count.
 
-Types 11 through 13 use one block program in place of synthesis clauses.
+Types 11 through 13 and 15 use one block program in place of synthesis clauses.
 Type 14 starts with a table after the test words. The low 16 bits of
 the first word give the number of frequency rules. A nonzero high
 half gives the row count of a three-column table. A zero high half
@@ -850,6 +857,8 @@ itself. Read each instruction as an unsigned LEB128 number.
   −1, −2 and so on, and positive even numbers give 1, 2 and so on.
   The shifted value must be at most 65534. A tonal frame interprets
   the resulting integer as a pair of pitch inputs.
+- Type 15 uses the same tag. For a return, shift right by one to get
+  a duration in ticks from 0 to 2,147,483,647.
 - Bit zero of the test operand negates the predicate. The remaining
   bits index the synthesis tests. The next unsigned LEB128 number gives
   the byte length of a nonempty block starting immediately after this
@@ -865,7 +874,7 @@ to a depth of 128. It reuses the tree validator's scratch storage.
 Execution only moves forward and uses no block stack. Diagnostic
 clauses begin immediately after the program with an empty prefix.
 
-For types 12 through 14 the compiler can renumber synthesis tests
+For types 12 through 15 the compiler can renumber synthesis tests
 without changing rule order or diagnostic entry numbers. In programs
 with more than 32 synthesis tests it counts references in the emitted
 blocks and diagnostics. A shared prefix contributes once per block.
@@ -876,7 +885,7 @@ to help compression. It leaves the diagnostic-only suffix in place,
 rewrites both sets of references and checks the resulting program.
 Readers need only the stored indices and do not assume any ranking.
 
-Types 12 through 14 encode diagnostic clauses as `c - 1` operations followed by
+Types 12 through 15 encode diagnostic clauses as `c - 1` operations followed by
 an implicit unconditional clause. Each operation appends one positive
 test to a prefix. Its unsigned LEB128 value shifted right by two gives
 the test index. The low two bits give the number of clauses to emit.

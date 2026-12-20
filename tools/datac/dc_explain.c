@@ -502,9 +502,20 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         return trace == entry && clarus_clm_int(&a->e, out, feat, &value, NULL) == CLARUS_E_OK &&
                value == h ? 0 : -1;
     }
-    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
         int32_t value;
-        if (o->type == CLM_O_LENGTH)
+        if (o->type == CLM_O_DURATION) {
+            int speed = clarus_clm_find(&a->e, "speed.unit");
+            int32_t units = 1;
+            if (speed >= 0 && clarus_clm_int(&a->e, speed, feat, &units, NULL) != CLARUS_E_OK)
+                return -1;
+            if (units == 10)
+                printf(", duration %u.%ums\n", result / 10u, result % 10u);
+            else if (units == 1)
+                printf(", duration %ums\n", result);
+            else
+                printf(", duration %u ticks at %d ticks/ms\n", result, units);
+        } else if (o->type == CLM_O_LENGTH)
             printf(", duration %u\n", result);
         else if (o->type == CLM_O_COUNT)
             printf(", %u pitch target%s\n", result, result == 1 ? "" : "s");

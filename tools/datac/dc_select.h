@@ -54,7 +54,7 @@ typedef struct dc_select {
     int line;
     bool shaped, placement, timed;
     dc_band *band;
-    enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT, DC_HEIGHT } result;
+    enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT, DC_HEIGHT, DC_DURATION } result;
     int32_t units;                  /* ticks per ms for durations */
     int16_t level;
     clarus_datac *dc;
@@ -79,7 +79,7 @@ static inline bool dc_ranked(const dc_select *s)
 
 static inline bool dc_tagged(const dc_select *s)
 {
-    return dc_ranked(s) || s->band || s->timed;
+    return dc_ranked(s) || s->band || s->timed || s->result == DC_DURATION;
 }
 
 const char *const *dc_adjustment_labels(const char *feature);
@@ -88,7 +88,7 @@ bool dc_frequency_add(clarus_datac *dc, dc_frequency **list, char **w, int n);
 bool dc_formant_level(dc_action *a, char *token, const dc_frequency *list);
 bool dc_formant_alternate(dc_action *a, char *token, const dc_frequency *list, int part, bool reverse);
 bool dc_band_span(dc_action *a, char *name);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL, DC_FRICATION, DC_TILT, DC_EXCITATION };
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL, DC_FRICATION, DC_TILT, DC_EXCITATION, DC_RHYTHM };
 enum { DC_LEVEL_COLUMNS = 6 };
 typedef struct dc_timed_level dc_timed_level;
 bool dc_time_form(clarus_datac *dc, const clarus_datac_file *f, int line, char *text, clarus_clm_tform *tf);

@@ -9,7 +9,7 @@ shows how to give two occurrences of the same sound different sources.
 For a first edit to a pronunciation, try the [Spanish nasal rule](SEGMENTS.md).
 All 15 languages also have [duration settings](#duration-settings),
 [pause rules](PAUSES.md), [transition decisions](#transition-decisions),
-[consonant releases](#consonant-releases),
+[consonant releases](#consonant-releases), [sound lengths](RHYTHM.md),
 [pitch settings](#pitch-settings), [pitch target counts](COUNTS.md),
 [pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md),
 [bandwidths, nasal frequencies and the five formants](BANDS.md),
@@ -33,7 +33,9 @@ With `-Drule-vm`, all 15 languages use `data/realise.rules` in place of
 `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
 [transition decisions](#transition-decisions), [consonant releases](#consonant-releases)
 and [vowel reductions](#vowel-reductions)
-come from `data/timing.rules`. Pitch settings and [target ownership](#pitch-ownership)
+come from `data/timing.rules`. Edit [transition, consonant and nucleus
+lengths](RHYTHM.md) in `transition.rules`, `consonant.rules` and
+`nucleus.rules` respectively. Pitch settings and [target ownership](#pitch-ownership)
 come from `data/pitch.rules`. Edit the number of pitch targets per
 syllable in [`data/counts.rules`](COUNTS.md). Set the heights of the
 points in [`data/heights*.rules`](HEIGHTS.md). Move individual contour
@@ -55,10 +57,14 @@ Set the overall frication level in
 `data/targets.rules` supplies held levels, [voice adjustments to bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),
 [adjustments to the glottal source](ADJUSTMENTS.md#adjusting-the-voice-source)
-and other voice adjustments. The editable build still reads the paired
-`.clm` files for comparison, diagnostics, model declarations and
-the `lead`, `nucleus` and `span` duration decisions. All 648
-acoustic outputs have editable definitions.
+and other voice adjustments.
+
+The all-language VM build replaces all 1,501 original tree outputs.
+These cover 16 segment choices, 231 timing decisions, 606 pitch outputs
+and 648 acoustic outputs. The compiler still reads paired `.clm` files
+for declarations, other model data, diagnostic entry numbers and
+comparison. Many measured exceptions remain in the rules. Recovering a
+shorter general rule requires checking every context it changes.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
 can still enable the acoustic storage experiment. When both options are
