@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/utf8.h"
 #include "datac_int.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
@@ -802,6 +803,112 @@ static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
     return true;
 }
 
+typedef struct letter_frequency {
+    uint32_t count;
+    uint16_t code;
+} letter_frequency;
+
+static int by_frequency(const void *a, const void *b)
+{
+    const letter_frequency *x = a, *y = b;
+
+    if (x->count != y->count)
+        return x->count > y->count ? -1 : 1;
+    return (int)x->code - (int)y->code;
+}
+
+/* Neighbours in a sorted UTF-8 column often share only *part* of a
+   multibyte character. At the first differing scalar we can predict the
+   direction of the change, then code the remaining letters by frequency.
+   Keep the byte-based front coding for other columns. */
+static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t limit, fbuf *out)
+{
+    uint16_t prev[SORTED_MAX], word[SORTED_MAX];
+    unsigned last = 0, distinct = 0;
+    fbuf spans = { 0 }, gaps = { 0 }, tail = { 0 }, ranks = { 0 };
+    size_t pos = 0, scalars = 0;
+    bool ok = false;
+    letter_frequency *hist = calloc(65536, sizeof *hist);
+
+    if (!hist)
+        return false;
+    for (uint32_t r = 0; r < rows; r++) {
+        unsigned n = 0, i = 0;
+        uint32_t bytes;
+
+        if (!dcf_rd_uleb(src, size, &pos, &bytes) || bytes > size - pos)
+            goto done;
+        size_t end = pos + bytes;
+
+        while (pos < end) {
+            uint32_t cp;
+
+            pos += clarus_utf8_next(src + pos, end - pos, &cp);
+            if (n == SORTED_MAX || cp > UINT16_MAX || cp == 0xFFFD)
+                goto done;
+            word[n++] = (uint16_t)cp;
+        }
+        scalars += n;
+        while (i < last && i < n && prev[i] == word[i])
+            i++;
+        if (i == n)
+            goto done;
+        if (i < 15 && n < 16) {
+            fb_put(&spans, (uint8_t)(i * 16u + n));
+        } else {
+            fb_put(&spans, 255);
+            fb_put(&spans, (uint8_t)i);
+            fb_put(&spans, (uint8_t)n);
+        }
+        if (i < last) {
+            if (word[i] <= prev[i])
+                goto done;
+            fb_put_uleb(&gaps, (uint32_t)(word[i] - prev[i]));
+            i++;
+        }
+        for (; i < n; i++) {
+            hist[word[i]].count++;
+            fb_put16(&tail, word[i]);
+        }
+        memcpy(prev, word, n * sizeof *word);
+        last = n;
+    }
+    /* Short byte suffixes compress better as their original text. */
+    if (pos != size || scalars > (size - rows) / 2u)
+        goto done;
+    for (unsigned i = 0; i <= UINT16_MAX; i++) {
+        if (hist[i].count) {
+            hist[distinct].count = hist[i].count;
+            hist[distinct++].code = (uint16_t)i;
+        }
+    }
+    qsort(hist, distinct, sizeof *hist, by_frequency);
+    /* Reuse the count field for the inverse map. The sorted codes stay intact. */
+    for (unsigned i = 0; i < distinct; i++)
+        hist[hist[i].code].count = i;
+    for (size_t i = 0; i < tail.len; i += 2)
+        fb_put_uleb(&ranks, hist[dcf_rd16(tail.data + i)].count);
+    if (10u + spans.len + gaps.len + 2u * distinct + ranks.len >= limit)
+        goto done;
+
+    fb_put32(out, (uint32_t)spans.len);
+    fb_put32(out, (uint32_t)gaps.len);
+    fb_put16(out, (uint16_t)distinct);
+    fb_put_bytes(out, spans.data, spans.len);
+    fb_put_bytes(out, gaps.data, gaps.len);
+    for (unsigned i = 0; i < distinct; i++)
+        fb_put16(out, hist[i].code);
+    fb_put_bytes(out, ranks.data, ranks.len);
+    ok = true;
+done:
+    free(hist);
+    free(spans.data);
+    free(gaps.data);
+    free(tail.data);
+    free(ranks.data);
+    return ok;
+}
+
 static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
 {
     uint32_t nrow, ncol, cells, pool;
@@ -1025,9 +1132,13 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                         prev_n = sl;
                         spos += sl;
                     }
-                    cmodes[c] = TCOL_BLOCKED_FC;
-                    fb_put32(&pay, (uint32_t)fc.len);
-                    fb_put_bytes(&pay, fc.data, fc.len);
+                    if (nrow >= 4096 && encode_sorted(stream, cd.pool_off, nrow, fc.len, &pay)) {
+                        cmodes[c] = TCOL_BLOCKED_SORTED;
+                    } else {
+                        cmodes[c] = TCOL_BLOCKED_FC;
+                        fb_put32(&pay, (uint32_t)fc.len);
+                        fb_put_bytes(&pay, fc.data, fc.len);
+                    }
                     free(fc.data);
                 } else {
                     cmodes[c] = TCOL_BLOCKED_PLAIN;

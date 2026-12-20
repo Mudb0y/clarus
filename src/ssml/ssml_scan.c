@@ -16,6 +16,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/utf8.h"
 #include "ssml/ssml_int.h"
 
 /* ---- ssml_text -------------------------------------------------------------------------------- */
@@ -132,30 +133,6 @@ static bool name_char(int c)
 
 /* ---- references ------------------------------------------------------------------------------- */
 
-static size_t utf8_put(uint32_t cp, uint8_t *out)
-{
-    if (cp < 0x80) {
-        out[0] = (uint8_t)cp;
-        return 1;
-    }
-    if (cp < 0x800) {
-        out[0] = (uint8_t)(0xC0 | (cp >> 6));
-        out[1] = (uint8_t)(0x80 | (cp & 0x3F));
-        return 2;
-    }
-    if (cp < 0x10000) {
-        out[0] = (uint8_t)(0xE0 | (cp >> 12));
-        out[1] = (uint8_t)(0x80 | ((cp >> 6) & 0x3F));
-        out[2] = (uint8_t)(0x80 | (cp & 0x3F));
-        return 3;
-    }
-    out[0] = (uint8_t)(0xF0 | (cp >> 18));
-    out[1] = (uint8_t)(0x80 | ((cp >> 12) & 0x3F));
-    out[2] = (uint8_t)(0x80 | ((cp >> 6) & 0x3F));
-    out[3] = (uint8_t)(0x80 | (cp & 0x3F));
-    return 4;
-}
-
 /* The scalar value the digits of a numeric reference give, or 0 for digits that give none:
    nothing at all, a capital X, a stray letter, nought, a surrogate, anything past U+10FFFF. */
 static uint32_t scalar_of(const uint8_t *s, size_t n)
@@ -215,7 +192,7 @@ static size_t reference(const uint8_t *s, size_t n, uint8_t *buf, size_t *len)
         return 0;
     {
         uint32_t cp = scalar_of(s + 2, k - 2);
-        *len = cp != 0 ? utf8_put(cp, buf) : 0;
+        *len = cp != 0 ? clarus_utf8_put(cp, buf) : 0;
     }
     return k + 1;
 }

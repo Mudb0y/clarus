@@ -429,6 +429,57 @@ static void test_table_v2(void)
     fuzz_cf01(cf, cflen, raw_pool, padded, 600);
 }
 
+/* Four sorted words. Exercise a shared prefix, an extension, a new block,
+   a two-byte character and a three-byte delta in scalar space. */
+static void test_sorted(void)
+{
+    static const uint8_t words[] =
+        "\004a\xe4\xb8\x80" "\004a\xe4\xb8\x81" "\006a\xe4\xb8\x81\xc3\xa1" "\003\xe4\xb8\x80";
+    static const uint8_t payload[] = {
+        6, 0, 0, 0, 4, 0, 0, 0, 3, 0,    /* spans, gaps, letters */
+        2, 0x12, 255, 2, 3, 1,            /* include extended lengths */
+        1, 0x9f, 0x9b, 1,                 /* +1 and U+4E00 minus 'a' */
+        'a', 0, 0, 0x4e, 0xe1, 0,         /* alphabet */
+        0, 1, 2
+    };
+    uint8_t raw[64] = { 0 }, out[64], cf[50 + sizeof payload] = { 0 };
+
+    put32(raw, 4);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_BLOCKED;
+    raw[17] = 1;
+    put32(raw + 20, 32);
+    put32(raw + 24, 40);
+    put32(raw + 28, sizeof words - 1);
+    put32(raw + 36, 10);
+    memcpy(raw + 40, words, sizeof words - 1);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 40 + sizeof words - 1);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_BLOCKED_SORTED;
+    memcpy(cf + 50, payload, sizeof payload);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+
+    /* Malformed lengths, prefix past the last word, oversized word,
+       non-increasing gap, overflow, surrogate and missing letter. */
+    static const uint8_t invalid[][2] = {
+        { 0, 255 }, { 4, 255 }, { 11, 0x34 }, { 14, SORTED_MAX + 1 },
+        { 16, 0 }, { 19, 4 }, { 23, 0xd8 }, { 28, 3 }
+    };
+    for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        unsigned offset = invalid[i][0];
+
+        cf[50 + offset] = invalid[i][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[50 + offset] = payload[offset];
+    }
+}
+
 /* Three rows of CODE64 costs. The last row refers to row zero, the last
    column to column one. Include negative residuals and wrap in both directions. */
 static void test_matrix(void)
@@ -572,6 +623,7 @@ int main(void)
     test_leaf_steps();
     test_branch_predictions();
     test_table_v2();
+    test_sorted();
     test_matrix();
     test_lex_v2();
     return clarus_test_end();

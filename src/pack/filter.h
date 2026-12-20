@@ -51,8 +51,12 @@ enum {
     TCOL_FIXED_B64_DELTA  = 3,
     TCOL_DICT_COMPACT     = 4,
     TCOL_BLOCKED_SEMIPIPE = 5,
-    TCOL_DICT_MATRIX      = 6
+    TCOL_DICT_MATRIX      = 6,
+    TCOL_BLOCKED_SORTED   = 7
 };
+
+/* A row of BMP scalars always fits a single-byte ULEB length. */
+enum { SORTED_MAX = 127 / 3 };
 
 /* Per-field modes inside TCOL_BLOCKED_SEMIPIPE. */
 enum {

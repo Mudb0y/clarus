@@ -9,6 +9,7 @@
 #include <string.h>
 
 #include "base/scratch.h"
+#include "base/utf8.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/schema.h"
@@ -889,6 +890,84 @@ CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_
     return CLARUS_E_OK;
 }
 
+/* Prefix and length are in Unicode scalars. The first changed scalar is
+   strictly greater than its predecessor. Extensions have no such gap.
+   At most 42 BMP scalars fit in a one-byte length-prefixed output row. */
+CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_t *pos,
+                                          uint8_t *dst, const clarus_pk_col *cd, uint32_t rows)
+{
+    uint16_t word[SORTED_MAX];
+    unsigned last = 0;
+    size_t p = *pos, used = 0;
+
+    if (size - p < 10)
+        return false;
+    uint32_t spans = fl_rd32(src + p), gaps = fl_rd32(src + p + 4);
+    uint32_t distinct = fl_rd16(src + p + 8);
+
+    p += 10;
+    if (spans < rows || spans > size - p || gaps > size - p - spans)
+        return false;
+    size_t g = p + spans, end = g + gaps, stop = g;
+    const uint8_t *alphabet = src + end;
+
+    if (2u * distinct > size - end)
+        return false;
+    *pos = end + 2u * distinct;
+    for (uint32_t r = 0; r < rows; r++) {
+        if (p == stop)
+            return false;
+        unsigned span = src[p++], i = span >> 4, n = span & 15u;
+
+        if (span == 255) {
+            if (stop - p < 2)
+                return false;
+            i = src[p++];
+            n = src[p++];
+        }
+        if (i > last || i >= n || n > SORTED_MAX)
+            return false;
+        if (i < last) {
+            uint32_t gap;
+
+            if (!fl_rd_uleb(src, end, &g, &gap) || !gap || gap > 65535u - word[i])
+                return false;
+            word[i] = (uint16_t)(word[i] + gap);
+            i++;
+        }
+        for (; i < n; i++) {
+            uint32_t rank;
+
+            if (!fl_rd_uleb(src, size, pos, &rank) || rank >= distinct)
+                return false;
+            word[i] = fl_rd16(alphabet + 2u * rank);
+        }
+        last = n;
+        if ((r & ((1u << cd->param) - 1u)) == 0)
+            fl_wr32(dst + cd->index_off + (size_t)(r >> cd->param) * 4u, (uint32_t)used);
+        if (used == cd->pool_off)
+            return false;
+        size_t start = used++;
+        uint8_t *data = dst + cd->data_off;
+
+        for (i = 0; i < n; i++) {
+            uint8_t bytes[4];
+            unsigned cp = word[i];
+
+            if (cp >= 0xD800 && cp <= 0xDFFF)
+                return false;
+            size_t len = clarus_utf8_put(cp, bytes);
+
+            if (len > cd->pool_off - used)
+                return false;
+            memcpy(data + used, bytes, len);
+            used += len;
+        }
+        data[start] = (uint8_t)(used - start - 1u);
+    }
+    return p == stop && g == end && used == cd->pool_off;
+}
+
 CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len)
 {
     uint32_t nrow, ncol, cells, pool;
@@ -1017,7 +1096,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             }
             if (spos != cd.pool_off)
                 return CLARUS_E_DATA;
-        } else if (cm == TCOL_BLOCKED_FC) {
+        } else if (cm == TCOL_BLOCKED_FC || cm == TCOL_BLOCKED_SORTED) {
             uint32_t shift = cd.param, bsize, fc_len;
             uint64_t nblocks;
             size_t fc_end, out_pos = 0;
@@ -1032,6 +1111,11 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             if (cd.index_off > raw_len || nblocks * 4u > raw_len - cd.index_off ||
                 cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off)
                 return CLARUS_E_DATA;
+            if (cm == TCOL_BLOCKED_SORTED) {
+                if (!decode_sorted(src, enc_len, &pos, dst, &cd, nrow))
+                    return CLARUS_E_DATA;
+                continue;
+            }
             fc_len = fl_rd32(src + pos);
             pos += 4u;
             if (fc_len > enc_len - pos)

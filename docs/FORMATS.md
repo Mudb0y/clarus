@@ -188,6 +188,21 @@ separate tree streams. The compiler tests each section with the runtime decoder 
 back to raw bytes. It also decodes the completed family and compares the entire pool including
 padding before emitting the bundle.
 
+**Sorted spelling lists.** In large, strictly increasing UTF-8 columns the compiler
+can use `TCOL_BLOCKED_SORTED` (7). It retains whole Unicode scalars from the previous
+spelling. The first changed scalar is stored as a positive difference. A word extending
+its predecessor has no difference to store. Remaining letters are ranked by decreasing
+frequency in the suffixes, breaking ties by scalar value.
+
+The header holds two little-endian 32-bit byte lengths for spans and differences and a
+16-bit alphabet size. Spans come first. The high nibble is the common prefix length
+and the low nibble is the word length, both in scalars. A byte of 255 introduces two
+separate length bytes in that order. Next come ULEB128 differences, the 16-bit
+little-endian alphabet and ULEB128 ranks starting at zero. Each word has at most
+42 basic multilingual plane scalars so its UTF-8 byte length fits a single ULEB128
+byte. The compiled table retains its original bytes and block offsets. Other columns
+continue to use the ordinary byte-oriented filters.
+
 **Cost matrices.** The table filter recognises dictionaries of equal-width rows of three-character
 CODE64 values, including the Japanese connection costs. It samples 96 adjacent differences
 along each axis and chooses an earlier row and column with similar differences. For row
