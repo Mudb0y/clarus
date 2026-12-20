@@ -3,7 +3,7 @@
  *
  * Host build-tool compressor for clarus-datac --bundle. Produces standard raw LZMA1 streams
  * decoded by src/pack/lzma.c (clarus_lzma_decode) with zero external dependencies.
- * Uses an 8 MiB HC4+H3 match finder and a price-guided dynamic-programming optimal parser.
+ * Uses a bounded suffix tree per four-byte hash and a price-guided dynamic-programming optimal parser.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -30,7 +30,7 @@ enum {
     ENC_H2_BITS        = 16,
     ENC_H3_BITS        = 16,
     ENC_H4_BITS        = 20,
-    ENC_CHAIN_MAX      = 96,
+    ENC_SEARCH_MAX      = 96,
     ENC_OPT_N          = 1024,
     ENC_FAST_LEN       = 256,
     ENC_PRICE_SHIFT    = 4,
@@ -94,7 +94,7 @@ typedef struct lz_enc {
     uint32_t *h2;
     uint32_t *h3;
     uint32_t *h4;
-    uint32_t *prev;
+    uint32_t *children;
     opt_node  opt[ENC_OPT_N + ENC_MAX_LEN + 2];
     uint32_t  path_dist[ENC_OPT_N + ENC_MAX_LEN + 2];
     uint16_t  path_len[ENC_OPT_N + ENC_MAX_LEN + 2];
@@ -361,7 +361,7 @@ static inline uint8_t next_lit_state(uint8_t st)
     return (uint8_t)(st < 4u ? 0u : st < 10u ? st - 3u : st - 6u);
 }
 
-/* ---- HC4 + H3 + H2 match finder -------------------------------------------------------------- */
+/* ---- Binary tree + H3 + H2 match finder -------------------------------------------------------------- */
 
 static inline uint32_t hash2(const uint8_t *p)
 {
@@ -391,7 +391,56 @@ static inline uint32_t match_len_at(const uint8_t *src, size_t pos, size_t ref, 
     return l;
 }
 
-/* Inserts pos into the hash tables without searching (used when skipping through emitted matches). */
+/* Each four-byte hash has a tree ordered by the suffix and rooted at its
+   newest position. Split the old tree around the incoming suffix, making
+   it the new root. Each comparison gives a tighter bound on one side,
+   so the prefix shared with both bounds needs no further comparisons. */
+static uint32_t insert_suffix(lz_enc *e, const uint8_t *src, size_t pos, size_t limit,
+                              uint32_t best, lz_match *out)
+{
+    uint32_t h = hash4(src + pos), cur = e->h4[h], n = 0;
+    uint32_t *lower = e->children + 2u * (pos & ENC_DICT_MASK), *upper = lower + 1;
+    uint32_t lo = 0, hi = 0;
+
+    e->h4[h] = (uint32_t)(pos + 1u);
+    for (unsigned step = 0; cur && step < ENC_SEARCH_MAX; step++) {
+        size_t ref = (size_t)cur - 1u;
+
+        /* The oldest position aliases the slot being inserted. */
+        if (ref >= pos || pos - ref >= ENC_DICT_SIZE)
+            break;
+        uint32_t *child = e->children + 2u * (ref & ENC_DICT_MASK);
+        uint32_t len = lo < hi ? lo : hi;
+
+        len += match_len_at(src, pos + len, ref + len, limit - len);
+        if (out && len > best) {
+            best = len;
+            out[n].len = len;
+            out[n].dist = (uint32_t)(pos - ref - 1u);
+            n++;
+        }
+        if (len == limit) {
+            *lower = child[0];
+            *upper = child[1];
+            return n;
+        }
+        if (src[ref + len] < src[pos + len]) {
+            *lower = cur;
+            lower = child + 1;
+            cur = *lower;
+            lo = len;
+        } else {
+            *upper = cur;
+            upper = child;
+            cur = *upper;
+            hi = len;
+        }
+    }
+    *lower = *upper = 0;
+    return n;
+}
+
+/* Maintain the search trees for skipped positions without collecting matches. */
 static void mf_skip(lz_enc *e, const uint8_t *src, size_t src_len, size_t pos)
 {
     size_t rem = src_len - pos;
@@ -400,12 +449,8 @@ static void mf_skip(lz_enc *e, const uint8_t *src, size_t src_len, size_t pos)
         e->h2[hash2(src + pos)] = (uint32_t)(pos + 1u);
     if (rem >= 3)
         e->h3[hash3(src + pos)] = (uint32_t)(pos + 1u);
-    if (rem >= 4) {
-        uint32_t h = hash4(src + pos);
-
-        e->prev[pos & ENC_DICT_MASK] = e->h4[h];
-        e->h4[h] = (uint32_t)(pos + 1u);
-    }
+    if (rem >= 4)
+        (void)insert_suffix(e, src, pos, rem < ENC_MAX_LEN ? rem : ENC_MAX_LEN, 0, NULL);
 }
 
 /* Inserts pos and returns strictly-increasing-length matches in out[0..n). */
@@ -457,35 +502,8 @@ static uint32_t mf_find(lz_enc *e, const uint8_t *src, size_t src_len, size_t po
             }
         }
     }
-    if (max_len >= 4) {
-        uint32_t h4 = hash4(src + pos);
-        uint32_t cur = e->h4[h4];
-        uint32_t steps = ENC_CHAIN_MAX;
-
-        e->prev[pos & ENC_DICT_MASK] = cur;
-        e->h4[h4] = (uint32_t)(pos + 1u);
-        while (cur > 0 && steps-- > 0 && best_len < max_len) {
-            size_t ref = (size_t)cur - 1u;
-
-            if (ref < min_pos || ref >= pos)
-                break;
-            if (src[ref + best_len] == src[pos + best_len] &&
-                src[ref] == src[pos] && src[ref + 1] == src[pos + 1] &&
-                src[ref + 2] == src[pos + 2] && src[ref + 3] == src[pos + 3]) {
-                uint32_t l = 4u + match_len_at(src, pos + 4, ref + 4, max_len - 4);
-
-                if (l > best_len) {
-                    best_len = l;
-                    out[n].len = l;
-                    out[n].dist = (uint32_t)(pos - ref - 1u);
-                    n++;
-                    if (l == max_len)
-                        break;
-                }
-            }
-            cur = e->prev[ref & ENC_DICT_MASK];
-        }
-    }
+    if (max_len >= 4)
+        n += insert_suffix(e, src, pos, max_len, best_len, out + n);
     return n;
 }
 
@@ -602,7 +620,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
     size_t pos = 0;
 
     if ((raw == NULL && raw_len != 0) || out == NULL || out_len == NULL ||
-        lit_ctx > ENC_LC || pos_bits > ENC_PB)
+        lit_ctx > ENC_LC || pos_bits > ENC_PB || raw_len > UINT32_MAX)
         return -1;
     *out = NULL;
     *out_len = 0;
@@ -632,11 +650,12 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
     e->h2 = dc_grow(NULL, (size_t)(1u << ENC_H2_BITS) * sizeof *e->h2);
     e->h3 = dc_grow(NULL, (size_t)(1u << ENC_H3_BITS) * sizeof *e->h3);
     e->h4 = dc_grow(NULL, (size_t)(1u << ENC_H4_BITS) * sizeof *e->h4);
-    e->prev = dc_grow(NULL, (size_t)ENC_DICT_SIZE * sizeof *e->prev);
+    size_t slots = raw_len < ENC_DICT_SIZE ? raw_len : ENC_DICT_SIZE;
+
+    e->children = dc_grow(NULL, 2u * slots * sizeof *e->children);
     memset(e->h2, 0, (size_t)(1u << ENC_H2_BITS) * sizeof *e->h2);
     memset(e->h3, 0, (size_t)(1u << ENC_H3_BITS) * sizeof *e->h3);
     memset(e->h4, 0, (size_t)(1u << ENC_H4_BITS) * sizeof *e->h4);
-    memset(e->prev, 0, (size_t)ENC_DICT_SIZE * sizeof *e->prev);
 
     while (pos < raw_len) {
         lz_match ms[ENC_MAX_LEN];
@@ -908,7 +927,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
     free(e->h2);
     free(e->h3);
     free(e->h4);
-    free(e->prev);
+    free(e->children);
     free(e);
     return 0;
 }
