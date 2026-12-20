@@ -1,0 +1,252 @@
+#!/usr/bin/env python3
+"""Inspect a sound length or formant and preview a change without editing the source.
+
+    python3 tools/dev/rule_view.py fifi F1 snd=a onset=1 onset_next=1 interior=16
+    python3 tools/dev/rule_view.py fifi F1 --entry 5433
+    python3 tools/dev/rule_view.py fifi F1 --try a-high=740Hz
+
+    python3 tools/dev/rule_view.py kokr transition --entry 192
+    python3 tools/dev/rule_view.py kokr transition --try sound-_a=42ms
+    python3 tools/dev/rule_view.py kokr transition --uses sound-_a
+
+Run from the checkout with Python 3.10+ and a host build of clarus-datac.
+The compiler resolves conditions. The source view shows the enclosing
+blocks of the winning lines. Earlier alternatives can affect the result.
+"""
+
+import argparse
+from collections import Counter
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+from compare_targets import entry_queries, evaluate
+
+
+DURATIONS = {"transition": "lead", "consonant": "span", "nucleus": "nucleus"}
+FORMANTS = ("F1", "F2", "F3", "F4", "F5")
+
+
+def length_names(line):
+    """Match complete names in a duration expression, preserving sound symbols."""
+    action = line.partition("#")[0].partition("->")[2].strip()
+    if action.startswith("by-head(") and action.endswith(")"):
+        action = action[8:-1]
+    for part in action.split(","):
+        if part and part[0].islower():
+            yield re.split(r"[+-](?=[0-9])", part, maxsplit=1)[0]
+
+
+def uses(lines, name, limit):
+    if not any(line.split()[:2] == ["length", name] for line in lines):
+        raise ValueError(f"unknown length {name!r}")
+    refs = [i for i, line in enumerate(lines, 1)
+            if not line.lstrip().startswith("#") and name in length_names(line)]
+    print(f"{len(refs)} source lines use {name}, showing {min(limit, len(refs))}")
+    source_view(lines, set(refs[:limit]))
+
+
+def source_view(lines, selected):
+    """Show the enclosing conditions and the definitions used by these lines."""
+    scopes = []
+    shown = set()
+    groups = {}
+    frequencies = {}
+    lengths = {}
+    section = None
+    for i, line in enumerate(lines, 1):
+        words = line.split()
+        if not words or words[0].startswith("#"):
+            continue
+        if words[0] == "frequency":
+            frequencies[words[1]] = i
+        elif words[0] == "length":
+            lengths[words[1]] = i
+        elif words[0] == "group":
+            groups[words[1]] = i
+        elif words[0] in ("span", "level", *DURATIONS):
+            section = i
+        elif words[0] == "within":
+            scopes.append(i)
+        elif words[0] == "end":
+            scopes.pop()
+        if i in selected:
+            if section is not None:
+                shown.add(section)
+            shown.update(scopes)
+            shown.add(i)
+    pending = list(shown)
+    while pending:
+        line = lines[pending.pop() - 1].strip()
+        for values in re.findall(r"\b(?:sound|after|before|two-back|two-ahead|three-ahead)!?=(\S+)", line):
+            for name in values.split(","):
+                if name in groups:
+                    shown.add(groups[name])
+        if lengths:
+            shown.update(lengths[name] for name in length_names(line) if name in lengths)
+            continue
+        if line.startswith("frequency "):
+            operand = line.split()[2]
+        elif line.startswith("alternate "):
+            words = line.split()
+            operand = words[2] if words[1] in ("first", "last") and words[2] not in ("when", "unless") else words[1]
+        else:
+            operand = line.partition("->")[2].split("@")[0]
+        for name in re.findall(r"\b[a-z][a-z0-9-]*\b(?!\()", operand):
+            number = frequencies.get(name)
+            if number is not None and number not in shown:
+                shown.add(number)
+                pending.append(number)
+    for i in sorted(shown):
+        mark = ">" if i in selected else " "
+        print(f"{mark} {i:6}  {lines[i - 1]}")
+
+
+def explain(prefix, inputs, track, context, lines, entry):
+    rules = inputs[-1]
+    stage = "targets" if track in FORMANTS else "timing"
+    command = [prefix / "host/clarus-datac", "--explain", f"{stage}/{track}", *context, *inputs]
+    reply = subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE).stdout
+    summary = reply.splitlines()[0]
+    if entry is not None and f"(entry {entry} of " not in summary:
+        raise ValueError(f"witness for entry {entry} produced {summary}")
+    print(summary)
+    selected = set()
+    for line in reply.splitlines():
+        location = re.search(r" \((.+):(\d+)\)(?:, .+)?$", line)
+        if location and Path(location[1]) == rules:
+            print(line)
+            selected.add(int(location[2]))
+    if not selected:
+        raise ValueError("the compiler did not report source locations")
+    print("\nWinning lines (>) and their enclosing conditions")
+    source_view(lines, selected)
+
+
+def timing_units(directory):
+    for line in (directory / "timing.rules").read_text(encoding="utf-8").splitlines():
+        words = line.split()
+        if words[:1] == ["units-per-ms"] and len(words) > 1:
+            units = int(words[1])
+            if not 1 <= units <= 2147483647:
+                raise ValueError("invalid units-per-ms setting")
+            return units
+    return 1
+
+
+def duration_text(ticks, units):
+    whole, remainder = divmod(int(ticks), units)
+    if not remainder:
+        return f"{whole}ms"
+    fraction, extra = divmod(remainder * 10, units)
+    return f"{ticks} ticks" if extra else f"{whole}.{fraction}ms"
+
+
+def preview(prefix, inputs, track, lines, change, limit):
+    name, sep, value = change.partition("=")
+    timing = track not in FORMANTS
+    stage = "timing" if timing else "targets"
+    kind = "length" if timing else "frequency"
+    if timing:
+        if not sep or not re.fullmatch(r"[0-9]+(?:\.[0-9])?ms", value):
+            raise ValueError("use NAME=NUMBERms with at most one decimal place")
+        units = timing_units(inputs[-1].parent)
+        whole, _, fraction = value[:-2].partition(".")
+        ticks, remainder = divmod((int(whole) * 10 + int(fraction or "0")) * units, 10)
+        if remainder or not 1 <= ticks <= 2147483647:
+            raise ValueError(f"use a positive length expressible in whole ticks at {units} ticks/ms")
+    elif not sep or not re.fullmatch(r"[0-9]+Hz", value) or int(value[:-2]) > 32767:
+        raise ValueError("use NAME=NUMBERHz with a frequency from 0 to 32767 Hz")
+    for number, line in enumerate(lines):
+        words = line.split()
+        if words[:2] == [kind, name]:
+            break
+    else:
+        raise ValueError(f"unknown {kind} {name!r} in {inputs[-1]}")
+    if not timing and not re.fullmatch(r"[0-9]+Hz", words[2]):
+        raise ValueError(f"change an endpoint of {words[2]} to keep its relationship intact")
+
+    queries, entries, skipped = entry_queries(inputs[-2], [(track, None)])
+    batch = "".join(queries).encode()
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        edited = base / inputs[-1].name
+        lines[number] = f"{kind} {name} {value}"
+        edited.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        before = evaluate(prefix, base / "before.pack", inputs, stage, batch)
+        after = evaluate(prefix, base / "after.pack", inputs[:-1] + [edited], stage, batch)
+    print(f"{inputs[-1]} line {number + 1}  {name}  {words[2]} -> {value}")
+    changes = Counter()
+    examples = {}
+    for entry, a, b in zip(entries, before, after, strict=True):
+        x, y = a.decode().split(), b.decode().split()
+        if (len(x) < 3 or len(x) != len(y) or x[0] != "=" or y[0] != "=" or x[-1] != f"@{entry}"
+                or x[-1] != y[-1] or (len(x) != 3 if timing else x[1] != y[1])):
+            raise ValueError(f"shape or diagnostic changed at entry {entry}  {a!r} -> {b!r}")
+        if x != y:
+            if timing:
+                pair = (duration_text(x[1], units), duration_text(y[1], units))
+            else:
+                pair = (" ".join(x[2:-1]), " ".join(y[2:-1]))
+            changes[pair] += 1
+            examples.setdefault(pair, entry)
+    print(f"{changes.total()} of {len(entries)} reference witnesses changed, {skipped} unreachable")
+    for pair, count in changes.most_common(limit):
+        print(f"  {pair[0]} -> {pair[1]}   ({count} cases, example --entry {examples[pair]})")
+    if len(changes) > limit:
+        print(f"  {len(changes) - limit} more changes grouped by value")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("language", help="language directory name, e.g. fifi")
+    parser.add_argument("track", choices=[*DURATIONS, *FORMANTS])
+    parser.add_argument("context", nargs="*", help="feature=value pairs for clarus-datac")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
+    mode.add_argument("--try", dest="change", metavar="NAME=VALUE", help="preview a named length or endpoint change")
+    mode.add_argument("--uses", metavar="NAME", help="list source lines using a named length")
+    parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
+    parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
+    args = parser.parse_intermixed_args()
+    if args.context and (args.entry is not None or args.change is not None or args.uses is not None):
+        parser.error("a feature context cannot be combined with --entry, --try or --uses")
+    if args.limit < 1 or not re.fullmatch(r"[a-z]{4}", args.language):
+        parser.error("use a positive limit and a four-letter language directory name")
+    if any(not re.fullmatch(r"\w+=\S+", s) for s in args.context):
+        parser.error("expected feature=value")
+    base = Path("lang") / args.language / "data"
+    inputs = [base / f for f in ("phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv")]
+    if args.track in DURATIONS:
+        inputs.extend([base / "timing.rules", base / "timing.clm", base / f"{args.track}.rules"])
+        args.track = DURATIONS[args.track]
+    else:
+        if args.uses is not None:
+            parser.error("--uses applies to sound lengths")
+        inputs.extend([base / "targets.clm", base / f"formant-{args.track[1]}.rules"])
+    try:
+        lines = inputs[-1].read_text(encoding="utf-8").splitlines()
+        if args.uses is not None:
+            uses(lines, args.uses, args.limit)
+            return
+        if args.change is not None:
+            preview(args.prefix, inputs, args.track, lines, args.change, args.limit)
+            return
+        if args.entry is not None:
+            from tree_text import Model, Tree
+            tree = Tree(Model(inputs[-2]), args.track)
+            witness = next((v for leaf, v in tree.witnesses() if leaf.index == args.entry), None)
+            if witness is None:
+                raise ValueError(f"no reachable entry {args.entry} on {args.track}")
+            args.context = [f"{k}={v}" for k, v in witness.items()]
+            print("One matching input  " + " ".join(args.context))
+        explain(args.prefix, inputs, args.track, args.context, lines, args.entry)
+    except subprocess.CalledProcessError:
+        parser.exit(1, f"{parser.prog} failed  clarus-datac reported an error\n")
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{parser.prog} failed  {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

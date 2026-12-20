@@ -46,6 +46,30 @@ transition goes from 36 to 76 ms. In `안녕하세요.` the same
 edit leaves the waveform unchanged. Restore the 40 ms setting
 to return to the reference speech.
 
+## Finding and previewing an edit
+
+The [source viewer](../tools/dev/rule_view.py) works with Python 3.10
+or later. Use `--uses` to find all the lines that mention a length.
+For a particular input, the compiler first selects the matching rule.
+The viewer then shows its surrounding conditions, group definitions
+and named lengths. An earlier alternative can take priority even
+when the displayed conditions hold.
+
+```sh
+python3 tools/dev/rule_view.py kokr transition --uses sound-_a --limit 30
+python3 tools/dev/rule_view.py kokr transition snd=8 onset=1
+python3 tools/dev/rule_view.py kokr transition --entry 192
+python3 tools/dev/rule_view.py kokr transition --try sound-_a=42ms
+```
+
+The first command finds 22 source lines. The last one compiles two
+temporary packs, leaving the checkout alone. It evaluates one input
+per reachable reference entry and checks that the diagnostic numbers
+stay the same. In the example, 28 of 620 inputs change. Seven move
+from 36 to 38 ms. A reference entry can cover several contexts, so the
+preview is a sample. Use `check-rules` to compare whole regions.
+`--prefix` selects a host build outside `zig-out`.
+
 ## Writing a program
 
 Keep the measured source header. Declare sound groups before the
@@ -69,12 +93,23 @@ otherwise -> 80ms
 - Evaluate in file order. The first matching result wins. Every test
   on a line must hold. A `within` block adds tests to all enclosed
   lines. Its `otherwise` is local. Finish with a global `otherwise`.
-- `sound` is the current segment. `before` and `after` test adjacent
-  sounds. A comma list accepts any member. `!=` excludes the list.
+- `sound` is the current segment. `after=k` means the previous sound
+  was `k`. `before=k` tests the next sound. A comma list accepts
+  any member. `!=` excludes the list.
   `pause` denotes a silence and `edge` denotes a missing neighbor.
   See [transition conditions](RULES.md#transition-decisions) for
   additional vocabulary. Transition decisions use local features,
   whereas consonants and nuclei use the duration feature set.
+- `two-back` and `two-ahead` count segments. For consonants and
+  nuclei, `stress-two-back` and `stress-two-ahead` count syllables.
+  `previous-accent` reads the word accent of the preceding segment,
+  even when that segment belongs to the current word. Use
+  `previous-accent=edge` for the missing value.
+- `previous-tone`, `tone` and `next-tone` refer to adjacent and
+  current syllables. Numeric ranges include both ends. For example,
+  `tone=2..3` covers 2 and 3. `previous-tone=under-65535` excludes
+  the missing syllable sentinel. The [feature builder](../src/model/feat.c)
+  supplies these values.
 - A literal is an unsigned number of milliseconds with an optional
   single decimal digit. The compiler requires an exact number of
   ticks. Finnish, Brazilian Portuguese, Korean and both Chinese
@@ -113,5 +148,5 @@ adjacent alternatives with identical other conditions yield 602
 `by-head` expressions. More complex interactions retain their explicit
 conditions. The measured timings do not establish a universal ratio.
 Many exceptions remain. The VM build still takes diagnostic numbering
-from the paired models. Use `zig build check-rules` to compare the
-complete set of definitions with those models.
+from the paired models. Use `zig build check-rules -Drule-vm` to compare
+the definitions and audit the resulting packs.
