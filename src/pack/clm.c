@@ -1030,9 +1030,11 @@ int clarus_clm_find(const clarus_clm *m, const char *name)
 
     if (h == NULL || name == NULL)
         return CLARUS_E_ARG;
-    for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++)
-        if (strcmp(TAB(h, CLM_T_STR, char) + TAB(h, CLM_T_OUT, clm_out)[i].name, name) == 0)
+    for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++) {
+        const char *key = TAB(h, CLM_T_STR, char) + TAB(h, CLM_T_OUT, clm_out)[i].name;
+        if (key[0] == name[0] && strcmp(key, name) == 0)
             return (int)i;
+    }
     return CLARUS_E_ARG;
 }
 
@@ -1420,6 +1422,19 @@ static int32_t guarded_result(const clm_hdr *h, const clm_out *o, const int32_t 
     return (bits & required) == required ? p->yes : p->no;
 }
 #endif
+
+bool clarus_clm_total_int(const clarus_clm *m, int out)
+{
+    const clm_out *o = output(header(m), out);
+    if (o == NULL)
+        return false;
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_FIXED || o->type == CLM_O_HEIGHT || o->type == CLM_O_COUNT ||
+        o->type == CLM_O_GUARD || o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG)
+        return true;
+#endif
+    return o->type == CLM_O_TREE_INT;
+}
 
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry)
 {

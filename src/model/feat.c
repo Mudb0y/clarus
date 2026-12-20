@@ -16,6 +16,8 @@
 #include "model/feat_list.h"
 #include "model/pitch.h"
 
+const int32_t clarus_feat_zero[CLARUS_FEAT_MAX] = { 0 };
+
 #define FC(id, name, dom, tier) id,
 #define FI(id, name, tier)      id,
 enum { CLARUS_FL_REALISE(FC, FI) R_COUNT };

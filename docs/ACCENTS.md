@@ -105,6 +105,26 @@ To find the output for the inspector, use the middle columns prefixed
 with `pitch/`. Selecting the active target kinds and attributing each
 target to a syllable are separate [pitch settings](RULES.md#target-names).
 
+### When a ranked height still matters
+
+An accent replaces the height used for the spoken point. The
+`h_next` input to an earlier rank always comes from the next
+**ranked** prediction, before any replacement. This distinction
+matters when editing the [height rules](HEIGHTS.md).
+
+For example, suppose a syllable has three points and the language
+predicts heights backwards. Rank 2 gives 13, rank 1 reads 13 and
+gives 12, and rank 0 reads 12 and gives 11. If the last two points
+have accents of 70, the three heights used for speech are 11, 70,
+70. A change to the ranked answer of 13 can still affect the first
+point. Changing the accent of 70 cannot change what rank 1 reads.
+
+Ordinary playback skips a ranked prediction only if an accent
+supplies the height, the prediction cannot fail and no earlier
+prediction needs it. A [height trace](LEVELS.md#height-inputs-for-a-recorded-f0-point)
+shows both answers. The example uses the synthetic dependency test
+in [t_pitch_law.c](../tests/unit/t_pitch_law.c).
+
 ## Reading conditions
 
 Flags take `yes` or `no`. For `slot` choose `main`, `next`, `later`,

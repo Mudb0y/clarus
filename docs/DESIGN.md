@@ -166,6 +166,13 @@ and restore the previous stack on return. `clarus_core_renew` preserves
 the allocation across language changes and resets. The engine frees it
 on destruction.
 
+Pitch prediction allocates an accent candidate array only for syllables
+in languages with accent rules. It checks which targets fit before
+compacting that array in place. If optional accents need the predicted
+count, the first attempt leaves the candidates intact. A single ending
+template expands from the last rank backwards so it survives until
+all ranks have their own copy.
+
 **Point history.** During ordinary playback the driver sends points
 directly to the tracks and skips diagnostic entry lookup for pitch heights
 and acoustic targets. Installing any tap or force enables the complete

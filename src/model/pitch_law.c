@@ -7,14 +7,13 @@
  * `law-TABLE`, `time-TABLE`). Numeric heights, spans, and shares live strictly in each language's
  * compiled pitch CLM section.
  */
-#include <stdio.h>
 #include <string.h>
 
 #include "base/scratch.h"
 #include "model/pitch.h"
 #include "pack/schema.h"
 
-static const char *const kind_names[CLARUS_LAW_KINDS] = {
+static const char kind_names[CLARUS_LAW_KINDS][sizeof "early"] = {
     "i0", "i1", "i1c", "early", "lc", "l", "hsame", "hnext", "fb", "pl", "plx", "plx2", "pls", "plw",
     "end", "i0w"
 };
@@ -23,7 +22,7 @@ static const char *const kind_names[CLARUS_LAW_KINDS] = {
    placements of an accent's high share one, and so do the three placements of the low after a
    high (in all its five placements). The opening on an accented first word reads the openings'
    table, its start (attribute 3) being 0. */
-static const char *const kind_tables[CLARUS_LAW_KINDS] = {
+static const char kind_tables[CLARUS_LAW_KINDS][sizeof "law-early"] = {
     "law-i0", "law-i1", "law-i1", "law-early", "law-lc", "law-l", "law-h", "law-h", "law-fb",
     "law-pl", "law-pl", "law-pl", "law-pl", "law-pl", "law-end", "law-i0"
 };
@@ -645,45 +644,40 @@ int clarus_pitch_law_align(const clarus_pitch_law_target *all, int n, uint32_t k
 
     if (n < 0)
         return CLARUS_PITCH_LAW_SILENT;
-    for (int i = 0; i < n; i++)         /* an end syllable of a language whose law has no end */
-        if (all[i].kind == CLARUS_LAW_END && !(kinds & (1u << CLARUS_LAW_END)))
-            return CLARUS_PITCH_LAW_SILENT;
-    for (int i = 0; i < n; i++)
-        if (kinds & (1u << all[i].kind)) {
-            if (all[i].kind == CLARUS_LAW_END) {
-                /* the end: every target of the syllable, the count being the trees' */
-                if (n != 1 || count < 0 || count > cap)
-                    return CLARUS_PITCH_LAW_SILENT;
-                for (int r = 0; r < count; r++) {
-                    out[r] = all[i];
-                    out[r].attr[CLARUS_LAW_END_COUNT] = (int16_t)count;
-                    out[r].attr[CLARUS_LAW_END_RANK] = (int16_t)r;
-                    out[r].tattr[0] = (int16_t)r;
-                    out[r].tattr[1] = (int16_t)count;
-                }
-                return count;
+    for (int i = 0; i < n; i++) {
+        if (all[i].kind == CLARUS_LAW_END) {
+            /* An ending expands from a single template. Fill backwards so the
+               original template survives until the last copy, even in place. */
+            if (!(kinds & (1u << CLARUS_LAW_END)) || n != 1 || count < 0 || count > cap)
+                return CLARUS_PITCH_LAW_SILENT;
+            for (int r = count; r-- > 0;) {
+                out[r] = all[0];
+                out[r].attr[CLARUS_LAW_END_COUNT] = (int16_t)count;
+                out[r].attr[CLARUS_LAW_END_RANK] = (int16_t)r;
+                out[r].tattr[0] = (int16_t)r;
+                out[r].tattr[1] = (int16_t)count;
             }
+            return count;
+        }
+        if (kinds & (1u << all[i].kind)) {
             if (all[i].optional)
                 opt++;
             else
                 req++;
         }
-    /* the optional targets are all there or none is; with a count, the count says which */
-    if (count < 0)
-        keep_opt = opt == 0;
-    else if (count == req + opt)
-        keep_opt = true;
-    else if (count == req)
-        keep_opt = false;
-    else
+    }
+    /* No writes until the choice fits. A failed count-free attempt must
+       leave every candidate available for the retry with the model count. */
+    if (count < 0 && opt)
         return CLARUS_PITCH_LAW_SILENT;
-    if (count < 0 && opt > 0)
+    keep_opt = count == req + opt;
+    if ((count >= 0 && !keep_opt && count != req) || req + (keep_opt ? opt : 0) > cap)
         return CLARUS_PITCH_LAW_SILENT;
     for (int i = 0; i < n; i++)
         if ((kinds & (1u << all[i].kind)) && (keep_opt || !all[i].optional)) {
-            if (k == cap)
-                return CLARUS_PITCH_LAW_SILENT;
-            out[k++] = all[i];
+            if (&out[k] != &all[i])
+                out[k] = all[i];
+            k++;
         }
     return k;
 }
@@ -702,7 +696,6 @@ _Static_assert(CLARUS_LAW_ATTRS >= CLARUS_MATCH_FIELDS && CLARUS_LAW_TATTRS >= C
 
 int clarus_pitch_law_height(const clarus_langdata *L, const clarus_pitch_law_target *t, int32_t *h)
 {
-    static const int32_t zero[CLARUS_FEAT_MAX];
     const clarus_clm *m;
     const int16_t *rec, *a;
     int o, width = 0, na, kind;
@@ -726,7 +719,7 @@ int clarus_pitch_law_height(const clarus_langdata *L, const clarus_pitch_law_tar
         return CLARUS_E_OK;
     }
 #endif
-    if ((rec = clarus_clm_record(m, o, zero, &width, NULL)) == NULL || width < 1 ||
+    if ((rec = clarus_clm_record(m, o, clarus_feat_zero, &width, NULL)) == NULL || width < 1 ||
         rec[0] < 1 || rec[0] > CLARUS_LAW_ATTRS)
         return CLARUS_E_DATA;
     na = rec[0];
@@ -748,7 +741,6 @@ int clarus_pitch_law_height(const clarus_langdata *L, const clarus_pitch_law_tar
 
 int clarus_pitch_law_layout(const clarus_langdata *L)
 {
-    static const int32_t zero[CLARUS_FEAT_MAX];
     const clarus_clm *m;
     const int16_t *rec;
     int o, width = 0;
@@ -766,7 +758,7 @@ int clarus_pitch_law_layout(const clarus_langdata *L)
         if (clarus_clm_program(m, o, false, &program))
             return program.code[0];
 #endif
-        if ((rec = clarus_clm_record(m, o, zero, &width, NULL)) != NULL && width >= 1)
+        if ((rec = clarus_clm_record(m, o, clarus_feat_zero, &width, NULL)) != NULL && width >= 1)
             return rec[0];
     }
     return 0;
@@ -1375,8 +1367,7 @@ static int time_in_span(const clarus_langdata *L, const clarus_stretch *s, const
    row is [16 attributes, span, share]; the time is A + floor((B - A) share / 100). */
 int clarus_pitch_law_time(const clarus_langdata *L, const clarus_stretch *s, const clarus_pitch_law_target *t, clarus_ms *ms)
 {
-    static const int32_t zero[CLARUS_FEAT_MAX];
-    char name[24];
+    char name[sizeof "time-early"] = "time-";
     const clarus_clm *m;
     const int16_t *rec;
     int o, width = 0, na;
@@ -1386,7 +1377,7 @@ int clarus_pitch_law_time(const clarus_langdata *L, const clarus_stretch *s, con
     if (!L->has_model[CLARUS_MODEL_PITCH])
         return CLARUS_E_DATA;
     m = &L->model[CLARUS_MODEL_PITCH];
-    snprintf(name, sizeof name, "time-%s", kind_tables[t->kind] + 4);
+    memcpy(name + 5, kind_tables[t->kind] + 4, sizeof kind_tables[0] - 4);
     if ((o = clarus_clm_find(m, name)) < 0)
         return CLARUS_E_DATA;
 #ifdef CLARUS_RULE_VM
@@ -1398,7 +1389,7 @@ int clarus_pitch_law_time(const clarus_langdata *L, const clarus_stretch *s, con
         return time_in_span(L, s, t, result & 255, result >> 8, ms);
     }
 #endif
-    if ((rec = clarus_clm_record(m, o, zero, &width, NULL)) == NULL ||
+    if ((rec = clarus_clm_record(m, o, clarus_feat_zero, &width, NULL)) == NULL ||
         width < 1 || rec[0] < 1 || rec[0] > CLARUS_LAW_TATTRS)
         return CLARUS_E_DATA;
     na = rec[0];

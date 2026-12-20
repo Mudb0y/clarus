@@ -41,6 +41,9 @@
 
 enum { CLARUS_JU_NONE = 0, CLARUS_JU_SYLLABLE, CLARUS_JU_WORD, CLARUS_JU_PHRASE, CLARUS_JU_PAUSE, CLARUS_JU_EDGE };
 
+/* Read-only input for constant settings and legacy accent tables. */
+extern const int32_t clarus_feat_zero[CLARUS_FEAT_MAX];
+
 /* The value a categorical feature takes beyond either end of the stretch, and, on a pause or
    anywhere else the question has no answer, where the word or phrase asked about is not there.
    For a phoneme it is CLARUS_NONE, "none". */

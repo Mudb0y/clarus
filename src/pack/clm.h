@@ -141,6 +141,10 @@ int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint
    is neither; CLARUS_E_DATA if the table has no row or column for the value of its feature. */
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry);
 
+/* True for validated integer programs which cannot fail on any input.
+   Only these may be skipped when another rule supplies the answer. */
+bool clarus_clm_total_int(const clarus_clm *m, int out);
+
 /*
  * Time forms. A point's time is
  *     anchors[a] + trunc(num * (anchors[b] - anchors[a]) / den) + offset

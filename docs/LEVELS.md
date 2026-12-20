@@ -183,6 +183,11 @@ the model's integer answer before the conversion to hertz.
   comma-separated sequence as `trace=...` for a height table and reads
   the layout declared by that table. Authored rules use named fields.
 
+Requesting this trace runs every available ranked prediction, including
+ones that playback can skip. A ranked row's `h_next` comes from the
+next ranked answer even if an [accent](ACCENTS.md#when-a-ranked-height-still-matters)
+later takes its place.
+
 The build enables this trace only in the stage drivers. It adds no
 fields to L5, the packed programs or the public interface.
 

@@ -118,11 +118,11 @@ int32_t clarus_dur_head(const clarus_langdata *L, const clarus_stretch *s, uint3
 static int32_t model_const(const clarus_langdata *L, const char *name, int32_t dflt)
 {
     const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
-    int32_t zero[CLARUS_FEAT_MAX] = { 0 }, v = dflt;
+    int32_t v = dflt;
     int o;
 
     if (!L->has_model[CLARUS_MODEL_TIMING] || (o = clarus_clm_find(m, name)) < 0 ||
-        clarus_clm_int(m, o, zero, &v, NULL) != 0)
+        clarus_clm_int(m, o, clarus_feat_zero, &v, NULL) != 0)
         return dflt;
     return v;
 }
@@ -250,12 +250,11 @@ typedef struct floors { int32_t lead, piece, part2; } floors;
 
 static int get_floors(const clarus_langdata *L, floors *f)
 {
-    int32_t zero[CLARUS_FEAT_MAX] = { 0 };
     int rc;
 
-    if ((rc = ask(L, "floor.lead", zero, &f->lead)) != 0 ||
-        (rc = ask(L, "floor.piece", zero, &f->piece)) != 0 ||
-        (rc = ask(L, "floor.part2", zero, &f->part2)) != 0)
+    if ((rc = ask(L, "floor.lead", clarus_feat_zero, &f->lead)) != 0 ||
+        (rc = ask(L, "floor.piece", clarus_feat_zero, &f->piece)) != 0 ||
+        (rc = ask(L, "floor.part2", clarus_feat_zero, &f->part2)) != 0)
         return rc;
     return 0;
 }
@@ -704,11 +703,11 @@ static int open_ctx(ctx *c, const clarus_langdata *L, clarus_stretch *s, clarus_
         return 0;
     {
         const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
-        int32_t zero[CLARUS_FEAT_MAX] = { 0 }, u = 0;
+        int32_t u = 0;
         int o = clarus_clm_find(m, "speed.unit");
 
         c->speed = clarus_clm_find(m, "speed");
-        if (c->speed >= 0 && (o < 0 || clarus_clm_int(m, o, zero, &u, NULL) != 0 || u < 1))
+        if (c->speed >= 0 && (o < 0 || clarus_clm_int(m, o, clarus_feat_zero, &u, NULL) != 0 || u < 1))
             return CLARUS_E_DATA;          /* a form of the speed needs the unit of the lengths */
         if (c->speed >= 0)
             c->unit = u;

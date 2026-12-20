@@ -9,7 +9,6 @@
  *   - S is the phrase syllable count;
  *   - n is the current syllable index within the phrase (for a pause, the last syllable before it).
  */
-#include <stdio.h>
 #include <string.h>
 
 #include "base/fixed.h"
@@ -415,7 +414,7 @@ int clarus_pitch_height(const clarus_pitch_frame *fr, int32_t n, int32_t v, int3
 
 /* ---- items and roles --------------------------------------------------------------------------- */
 
-static const char *const role_names[CLARUS_PR_N] = { "o", "f", "n", "l", "nl", "fl", "p" };
+static const char role_names[CLARUS_PR_N][sizeof "nl"] = { "o", "f", "n", "l", "nl", "fl", "p" };
 
 const char *clarus_pitch_role_name(int role)
 {
@@ -536,12 +535,12 @@ int clarus_pitch_role(const clarus_langdata *L, const clarus_stretch *s, uint32_
    or 0 when the model has no such output. */
 static int32_t model_const(const clarus_langdata *L, const char *name)
 {
-    int32_t zero[CLARUS_FEAT_MAX] = { 0 }, d = 0;
+    int32_t d = 0;
     int o;
 
     if (L == NULL || !L->has_model[CLARUS_MODEL_PITCH] ||
         (o = clarus_clm_find(&L->model[CLARUS_MODEL_PITCH], name)) < 0 ||
-        clarus_clm_int(&L->model[CLARUS_MODEL_PITCH], o, zero, &d, NULL) != 0)
+        clarus_clm_int(&L->model[CLARUS_MODEL_PITCH], o, clarus_feat_zero, &d, NULL) != 0)
         return 0;
     return d;
 }
@@ -880,23 +879,63 @@ static bool too_early(const clarus_pitch_frame *fr, const clarus_pitch_state *st
 
 static int find_out(const clarus_clm *m, const char *what, const char *role, int rank)
 {
-    char name[32];
+    /* The longest prefix is "count". All roles use one or two letters. */
+    char name[sizeof "count-nl0"];
+    size_t n = strlen(what);
 
-    if (rank < 0)
-        snprintf(name, sizeof name, "%s-%s", what, role);
-    else
-        snprintf(name, sizeof name, "%s-%s%d", what, role, rank);
+    _Static_assert(CLARUS_PITCH_RANKS <= 10, "single digit pitch rank");
+    if (n > sizeof "count" - 1)
+        return CLARUS_E_ARG;
+    memcpy(name, what, n);
+    name[n++] = '-';
+    name[n++] = role[0];
+    if (role[1])
+        name[n++] = role[1];
+    if (rank >= 0)
+        name[n++] = (char)('0' + rank);
+    name[n] = '\0';
     return clarus_clm_find(m, name);
 }
 
-/* run_item's feature vector, anchors and law targets, on the scratch stack (base/scratch.h). */
+/* Keep the selected accents in the candidate buffer until the item is
+   finished. Optional accents and endings need the predicted count. */
+static int item_accents(const clarus_langdata *L, const clarus_stretch *s, uint32_t item,
+                        int *count, clarus_pitch_law_target **selected)
+{
+    enum { CANDIDATES = 2 * CLARUS_PITCH_MAX };
+    uint32_t kinds = clarus_pitch_model_law_kinds(L);
+    if (!kinds)
+        return CLARUS_E_OK;
+
+    clarus_pitch_law_target *law = CLARUS_SCRATCH_NEW(clarus_pitch_law_target, CANDIDATES);
+    if (!law)
+        return CLARUS_E_NOMEM;
+    int n = clarus_pitch_law_targets(L, s, item, law, CANDIDATES);
+    if (n < 0 || n > CANDIDATES || (!n && clarus_pitch_model_law_leave(L)))
+        return CLARUS_E_OK;
+    for (int i = 0; i < n; i++) {
+        if (law[i].kind == CLARUS_LAW_L && law[i].optional &&
+            clarus_pitch_law_layout(L) == CLARUS_LAW_ATTRS_V1)
+            law[i].optional = false;
+    }
+    int aligned = CLARUS_PITCH_LAW_SILENT;
+    if (clarus_pitch_model_law_count(L))
+        aligned = clarus_pitch_law_align(law, n, kinds, -1, law, CLARUS_PITCH_MAX);
+    if (aligned >= 0)
+        *count = aligned;
+    else
+        aligned = clarus_pitch_law_align(law, n, kinds, *count, law, CLARUS_PITCH_MAX);
+    if (aligned > 0 && aligned == *count)
+        *selected = law;
+    return CLARUS_E_OK;
+}
+
+/* Working storage for one syllable or pause (base/scratch.h). */
 struct run_tmp {
     clarus_pitch_item       it;             /* here too, not on the stack: a kernel frame stays under
                                                1024 bytes even with LTO inlining (CLAUDE.md) */
     int32_t                 vec[CLARUS_FEAT_MAX];
     int32_t                 an[CLARUS_AN_N], an2[CLARUS_AN_N];
-    clarus_pitch_law_target lall[2 * CLARUS_PITCH_MAX];
-    clarus_pitch_law_target law[CLARUS_PITCH_MAX];
     int32_t                 hs[CLARUS_PITCH_MAX];       /* each rank's height, its entry, and */
     uint32_t                entries[CLARUS_PITCH_MAX];  /* the outputs of its height and time */
     int                     hos[CLARUS_PITCH_MAX], tos[CLARUS_PITCH_MAX];
@@ -928,76 +967,63 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         return CLARUS_E_DATA;
     if (k > CLARUS_PITCH_MAX)
         k = CLARUS_PITCH_MAX;
-    /* The law (pitch.h, THE LAW): where it speaks, it gives the count when the language's model
-       says so, and the heights of an item whose count is its own. */
-    clarus_pitch_law_target *lall = tmp->lall, *law = tmp->law;
-    uint32_t kinds = pause ? 0 : clarus_pitch_model_law_kinds(L);
-    int nall = kinds ? clarus_pitch_law_targets(L, s, item, lall, (int)CLARUS_COUNT(tmp->lall))
-                     : CLARUS_PITCH_LAW_SILENT;
-    uint32_t law_own = kinds ? clarus_pitch_model_law_own(L) : 0;
-    if (nall > (int)CLARUS_COUNT(tmp->lall))
-        nall = CLARUS_PITCH_LAW_SILENT;
-    if (nall == 0 && clarus_pitch_model_law_leave(L))
-        nall = CLARUS_PITCH_LAW_SILENT;    /* nothing placed here: the trees decide (law.leave) */
-    if (nall > 0 && clarus_pitch_law_layout(L) == CLARUS_LAW_ATTRS_V1)
-        for (int i = 0; i < nall; i++)  /* in the first layout no low may be missing */
-            if (lall[i].kind == CLARUS_LAW_L)
-                lall[i].optional = false;
-    if (nall >= 0 && clarus_pitch_model_law_count(L)) {
-        int c = clarus_pitch_law_align(lall, nall, kinds, -1, law, CLARUS_PITCH_MAX);
-
-        if (c >= 0)
-            k = c;
-    }
-    int nlaw = nall >= 0 ? clarus_pitch_law_align(lall, nall, kinds, k, law, CLARUS_PITCH_MAX)
-                         : CLARUS_PITCH_LAW_SILENT;
-    vec[Y_ITEM_COUNT] = k;              /* what the height and time trees read of the law */
-    /* The heights first. Where the language's model says so (clarus_pitch_model_h_next) they are
-       decided from the item's last target to its first, each tree reading the height chosen for
-       the target after it (feature h_next); otherwise in rank order with h_next not yet, which
-       is what every model before it was fitted for. Times are placed afterwards in rank order. */
+    clarus_pitch_law_target *law = NULL;
+    if (!pause && (rc = item_accents(L, s, item, &k, &law)) != CLARUS_E_OK)
+        return rc;
+    uint32_t law_own = law ? clarus_pitch_model_law_own(L) : 0;
+    vec[Y_ITEM_COUNT] = k;
     int32_t *hs = tmp->hs;
     uint32_t *entries = tmp->entries;
     int *hos = tmp->hos, *tos = tmp->tos, next_first = clarus_pitch_model_h_next(L);
-    for (int i = 0; i < k; i++) {
-        int r = next_first ? k - 1 - i : i, cls = rank_class(it->role, r);
+    int ho = -1, to = -1;
+    unsigned ranked = 0, accented = 0;
 
-        hos[r] = tos[r] = -1;
-        entries[r] = 0;
-        hs[r] = 0;
-        /* a class the fit never saw falls back to the rank before it */
-        for (int q = cls % CLARUS_PITCH_RANKS; q >= 0 && (hos[r] < 0 || tos[r] < 0); q--) {
-            hos[r] = find_out(m, "h", rn, q);
-            tos[r] = find_out(m, "t", rn, q);
+    /* Resolve each pair once. A missing rank borrows the most recent pair
+       with both a height and a time. In backward order the first required
+       ranked height also needs every later ranked height, even when an
+       accent supplies the final value at one of those later positions. */
+    for (int r = 0; r < k; r++) {
+        if (r < CLARUS_PITCH_RANKS) {
+            int h = find_out(m, "h", rn, r), t = find_out(m, "t", rn, r);
+            if (h >= 0 && t >= 0) {
+                ho = h;
+                to = t;
+            }
         }
-        if (hos[r] < 0 || tos[r] < 0)
+        hos[r] = ho;
+        tos[r] = to;
+        hs[r] = 0;
+        entries[r] = 0;
+        if (law && clarus_pitch_law_height(L, &law[r], &hs[r]) == CLARUS_E_OK)
+            accented |= 1u << r;
+        if (ho >= 0 && (!(accented & (1u << r)) || (next_first && ranked) || watch ||
+                        !clarus_clm_total_int(m, ho)))
+            ranked |= 1u << r;
+    }
+
+    /* Only the ranked answer is visible to the preceding rank as h_next.
+       The stage driver also requests these answers for the height trace. */
+    vec[Y_H_NEXT] = CLARUS_FEAT_NOTYET_INT;
+    for (int i = 0; i < k; i++) {
+        int r = next_first ? k - 1 - i : i;
+        int32_t raw;
+        if (!(ranked & (1u << r)))
             continue;
-        vec[Y_H_NEXT] = next_first && r + 1 < k && hos[r + 1] >= 0 && tos[r + 1] >= 0 ? hs[r + 1]
-                      : CLARUS_FEAT_NOTYET_INT;
-        vec[Y_LAW_KIND] = nlaw == k ? CLARUS_LAW_FEAT(&law[r]) : 0;
-        if (clarus_clm_int(m, hos[r], vec, &hs[r], s->omit_point_log ? NULL : &entries[r]) != 0)
+        vec[Y_LAW_KIND] = law ? CLARUS_LAW_FEAT(&law[r]) : 0;
+        if (clarus_clm_int(m, hos[r], vec, &raw, s->omit_point_log ? NULL : &entries[r]) != 0)
             return CLARUS_E_DATA;
 #ifdef CLARUS_TRACE_HEIGHTS
         if (watch != NULL)
-            clarus_trace_height(s, pause ? item : s->syl[item].seg0, r, hs[r], vec, Y_COUNT, NULL);
+            clarus_trace_height(s, pause ? item : s->syl[item].seg0, r, raw, vec, Y_COUNT, NULL);
 #endif
+        if (next_first)
+            vec[Y_H_NEXT] = raw;
+        if (!(accented & (1u << r)))
+            hs[r] = raw;
     }
     vec[Y_H_NEXT] = CLARUS_FEAT_NOTYET_INT;
-    if (nlaw == k)
-        for (int r = 0; r < k; r++) {
-            int32_t h;
-
-            if (clarus_pitch_law_height(L, &law[r], &h) == CLARUS_E_OK) {
-                hs[r] = h;
-                entries[r] = CLARUS_PITCH_ENTRY_LAW;
-#ifdef CLARUS_TRACE_HEIGHTS
-                if (watch != NULL)
-                    clarus_trace_height(s, s->syl[item].seg0, r, h, NULL, 0, &law[r]);
-#endif
-            }
-        }
     for (int r = 0; r < k; r++) {
-        int to = tos[r], cls = rank_class(it->role, r), width = 0;
+        int cls = rank_class(it->role, r), width = 0;
         int32_t h = hs[r], dn;
         uint32_t entry = entries[r];
         const int16_t *rec;
@@ -1009,24 +1035,31 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         bool law_t = false;
         clarus_ms tl = 0;
 
-        if (hos[r] < 0 || to < 0)
+        if (accented & (1u << r)) {
+            entry = CLARUS_PITCH_ENTRY_LAW;
+#ifdef CLARUS_TRACE_HEIGHTS
+            if (watch != NULL)
+                clarus_trace_height(s, s->syl[item].seg0, r, h, NULL, 0, &law[r]);
+#endif
+        }
+        if (tos[r] < 0)
             continue;
         /* the time by the law where its time table speaks (pitch.h, TIMES), else the tree's */
-        if (nlaw == k && clarus_pitch_law_time(L, s, &law[r], &tl) == CLARUS_E_OK && tl >= 0)
+        if (law && clarus_pitch_law_time(L, s, &law[r], &tl) == CLARUS_E_OK && tl >= 0)
             law_t = true;
-        vec[Y_LAW_KIND] = nlaw == k ? CLARUS_LAW_FEAT(&law[r]) : 0;
-        if ((rec = clarus_clm_record(m, to, vec, &width, NULL)) == NULL || width < 1)
+        vec[Y_LAW_KIND] = law ? CLARUS_LAW_FEAT(&law[r]) : 0;
+        if ((rec = clarus_clm_record(m, tos[r], vec, &width, NULL)) == NULL || width < 1)
             return CLARUS_E_DATA;
         if (clarus_clm_shape(m, rec[0], &forms) < 1)
             return CLARUS_E_DATA;
         anb = an;
-        if (width >= 2 && rec[1] != CLARUS_PITCH_BASE_NUCLEUS) {
+        if (!law_t && width >= 2 && rec[1] != CLARUS_PITCH_BASE_NUCLEUS) {
             uint32_t g;
 
             if (clarus_pitch_base_seg(L, s, item, pause, rec[1], &g) == 0) {
                 clarus_feat_anchors(L, s, g, an2);
                 anb = an2;
-            } else if (!law_t) {
+            } else {
                 continue;               /* no such segment: the target is not made */
             }
         }
@@ -1045,10 +1078,11 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
            where the span of its form starts, or by its time where the language's model says so
            (clarus_pitch_made_on, clarus_pitch_model_by_time); the class's own d tree where that is
            mixed */
-        dn = pause ? CLARUS_PITCH_DN_FITTED
-           : clarus_pitch_made_on(L, s, item, by_time || law_t ? t : form_start(&forms[0], anb, t), t);
-        if (nlaw == k && (law_own & (1u << law[r].kind)))
-            dn = 0;                     /* a kind the language always makes on its own syllable */
+        if (law && (law_own & (1u << law[r].kind)))
+            dn = 0;                     /* this accent always belongs to its own syllable */
+        else
+            dn = pause ? CLARUS_PITCH_DN_FITTED
+               : clarus_pitch_made_on(L, s, item, by_time || law_t ? t : form_start(&forms[0], anb, t), t);
         if (dn < 0) {
             int o2 = find_out(m, "d", rn, -1);
 

@@ -224,6 +224,14 @@ int main(void)
     CHECK_EQ(clarus_clm_find(&m, "tre"), CLARUS_E_ARG);
     CHECK_EQ(clarus_clm_find(&m, ""), CLARUS_E_ARG);
     CHECK_EQ(clarus_clm_find(&m, NULL), CLARUS_E_ARG);
+    CHECK(clarus_clm_total_int(&m, o_tree));
+    CHECK(!clarus_clm_total_int(&m, o_rec));
+    CHECK(!clarus_clm_total_int(&m, o_tab1)); /* an uncovered key must still fail */
+    CHECK(!clarus_clm_total_int(&m, o_tab2));
+    CHECK(!clarus_clm_total_int(&m, o_loose1));
+    CHECK(!clarus_clm_total_int(&m, o_f0));
+    CHECK(!clarus_clm_total_int(&m, -1));
+    CHECK(!clarus_clm_total_int(NULL, o_tree));
     {
         clarus_clm_feat f;
         int set = -1, pos = -1;

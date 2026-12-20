@@ -427,7 +427,8 @@ int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, 
    count is the number of all of them, dropped when it is the number of the others; an end
    target is made into `count` of them with their count and rank. Returns how many it put in out,
    or CLARUS_PITCH_LAW_SILENT when the count fits neither, n is negative, cap is too small, or the
-   syllable is an end syllable and `kinds` has no end. */
+   syllable is an end syllable and `kinds` has no end. The output may be the same buffer as
+   the input. On failure it is left unchanged, so the caller may retry with a known count. */
 int clarus_pitch_law_align(const clarus_pitch_law_target *all, int n, uint32_t kinds, int count,
                         clarus_pitch_law_target *out, int cap);
 
