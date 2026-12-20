@@ -4,7 +4,7 @@ Every language has a `data/glottal.rules` file. OQ is the open
 quotient, the fraction of a voicing cycle for which the glottis is
 open. DI controls irregularity. The rules place points on both
 tracks before [voice adjustments](ADJUSTMENTS.md#adjusting-the-voice-source).
-Rebuild with `-Drule-vm` to hear an edit.
+Rebuild with `zig build` to hear an edit.
 
 ## A first edit
 
@@ -25,7 +25,7 @@ Changing `modal` to 62 would make the catch start at 20.
 Run the following from the top of the checkout in Bash.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
 gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,glottal.rules})
 "$dc" --check "${gb[@]}"
@@ -43,7 +43,7 @@ at the end of the transition. The next two use 56 and 0, first
 Try `level catch 36 100`. Rebuild and save another recording.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=engb
+zig build -Doptimize=ReleaseSmall -Dlangs=engb
 zig-out/bin/clarus -L en-GB -o after.wav 'An apple.'
 ```
 

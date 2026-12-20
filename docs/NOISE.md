@@ -2,7 +2,7 @@
 
 The AF track sets the strength of the noise that feeds the
 [parallel bands and bypass](FRICATION.md). Each language has a
-`data/noise.rules` file. Listen to the result with `-Drule-vm`.
+`data/noise.rules` file. Rebuild with `zig build` to hear the change.
 [Voice adjustments](ADJUSTMENTS.md#overall-frication) apply after
 these points have been placed.
 
@@ -23,7 +23,7 @@ level after-t final-hiss-2dB
 In Bash, run these commands from the top of the checkout.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=engb
+zig build -Doptimize=ReleaseSmall -Dlangs=engb
 dc=zig-out/host/clarus-datac
 gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,noise.rules})
 "$dc" --check "${gb[@]}"
@@ -44,7 +44,7 @@ file. Repeat the three queries. Each level drops by 10 dB. The times
 and entry numbers stay the same. Rebuild to hear the change.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=engb
+zig build -Doptimize=ReleaseSmall -Dlangs=engb
 zig-out/bin/clarus -L en-GB -o after.wav 'Six silver spoons.'
 ```
 

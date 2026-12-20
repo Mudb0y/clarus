@@ -12,7 +12,7 @@ starts at 18 dB and ends 3 dB lower. A rising step goes from zero
 to 5 dB. The following commands use Bash from the repository root.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=frca
+zig build -Doptimize=ReleaseSmall -Dlangs=frca
 dc=zig-out/host/clarus-datac
 fr=(lang/frca/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,tilt.rules})
 "$dc" --check "${fr[@]}"
@@ -33,7 +33,7 @@ The rising step and the reset keep their original levels.
 | 1148 | 35 35 0 0 0 0 0 0 | 35 35 0 0 0 0 0 0 |
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=frca
+zig build -Doptimize=ReleaseSmall -Dlangs=frca
 zig-out/bin/clarus -L fr-CA -o after.wav 'Le renard regarde la route.'
 ```
 

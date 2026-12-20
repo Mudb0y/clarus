@@ -4,7 +4,7 @@ This document specifies Clarus's per-language text data files, their provenance 
 
 ## 1. Data files and pack sections
 
-Language source data lives in text files under `lang/<tag>/data/`. At build time, `clarus-datac` validates every file of a language and compiles them into a single binary *pack* embedded into the library as a `const` byte array (`clarus_pack_<tag>`), so the runtime opens data in memory without reading files from disk.
+Language source data lives in text files under `lang/<tag>/data/`. At build time, `clarus-datac` validates the selected sources and compiles each language into a binary *pack*. The library embeds the packs in a shared pool and opens data in memory. The default build takes the speech programs from `.rules` files. Use `-Drule-vm=false` for the reference models or `zig build check-rules` to compare the two representations.
 
 | File | Kind | Section in pack |
 |---|---|---|
@@ -17,19 +17,20 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `setup.tsv` (optional / fixtures; active languages use `voice.clm`) | `setup` | `setup` |
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
-| [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
-| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
-| [`transition.rules`, `consonant.rules`, `nucleus.rules`](RHYTHM.md) with `-Drule-vm` | `rhythm` | Contextual sound lengths in `model/timing` |
-| [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed settings and conditional target ownership in `model/pitch` |
-| [`counts.rules`](COUNTS.md) with `-Drule-vm` | `counts` | Number of pitch targets per syllable in `model/pitch` |
-| [`heights*.rules`](HEIGHTS.md) with `-Drule-vm` | `heights` | Pitch window percentages or tonal pairs in `model/pitch` |
-| [`placement*.rules`](PLACEMENT.md) with `-Drule-vm` | `placement` | Pitch target times in `model/pitch` |
-| [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
-| [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
-| [`bands.rules`, `formant-4.rules`, `formant-5.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidths, nasal frequencies and upper formants in `model/targets` |
-| [`groups.rules`](GROUPS.md) with `-Drule-vm` | `groups` | Sound sets in timing and acoustic programs |
-| [`*.layout`](LAYOUTS.md) with `-Drule-vm` | `layout` | Declarations and entry numbering in `model/timing`, `model/pitch` and `model/targets` |
-| `*.clm` | `model` | `model/<name>` |
+| [`realise.rules`](RULES.md) | `segments` | `rules/seg` |
+| [`timing.rules`](RULES.md#duration-settings) | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
+| [`transition.rules`, `consonant.rules`, `nucleus.rules`](RHYTHM.md) | `rhythm` | Contextual sound lengths in `model/timing` |
+| [`pitch.rules`](RULES.md#pitch-settings) | `pitch` | Fixed settings and conditional target ownership in `model/pitch` |
+| [`counts.rules`](COUNTS.md) | `counts` | Number of pitch targets per syllable in `model/pitch` |
+| [`heights*.rules`](HEIGHTS.md) | `heights` | Pitch window percentages or tonal pairs in `model/pitch` |
+| [`placement*.rules`](PLACEMENT.md) | `placement` | Pitch target times in `model/pitch` |
+| [`accents.rules`](ACCENTS.md) | `accents` | Ordered pitch target programs in `model/pitch` |
+| [`targets.rules`](ADJUSTMENTS.md) | `adjustments` | Shared spans and voice adjustments in `model/targets` |
+| [`bands.rules`, `formant-4.rules`, `formant-5.rules`](BANDS.md) | `bands` | Bandwidths, nasal frequencies and upper formants in `model/targets` |
+| [`groups.rules`](GROUPS.md) | `groups` | Sound sets in timing and acoustic programs |
+| [`*.layout`](LAYOUTS.md) | `layout` | Declarations and entry numbering in `model/timing`, `model/pitch` and `model/targets` |
+| `voice.clm` | `model` | `model/voice` in both builds |
+| `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm` | `model` | `model/<name>` in the reference build |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
 | `lts*.tsv` | `lts` | `lts` |
@@ -474,12 +475,12 @@ exactly at their declared lengths.
 
 ### 3.3 Experimental speech rules
 
-Build the engine and its matching embedded packs together with
-`zig build install rules -Dprocedural -Doptimize=ReleaseSmall`. The two
-`clarus-datac` invocations use `--procedural` for individual packs and
-for the bundle. This is opt-in. The default build and the editable language
-files retain every tree. Use an ordinary pack for `--eval` and `--explain`
-when inspecting original segment leaves.
+To reproduce the reconstruction experiment on the reference trees, run
+`zig build install rules -Drule-vm=false -Dprocedural -Doptimize=ReleaseSmall`.
+This passes `--procedural` to `clarus-datac` for individual packs and the
+bundle. The default build already has explicit segment programs. To inspect
+original segment leaves with `--eval` and `--explain`, compile a reference
+pack with `-Drule-vm=false` and leave `-Dprocedural` off.
 
 **Segments.** The compiler first checks the original `realise` model normally.
 For `zhcn`, `zhtw` and `jajp`, it also tries to spell each phoneme in the

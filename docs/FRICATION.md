@@ -29,7 +29,7 @@ In the full file an earlier rule suppresses the burst before another
 stop. Run these commands in Bash at the top of the checkout.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=jajp
+zig build -Doptimize=ReleaseSmall -Dlangs=jajp
 dc=zig-out/host/clarus-datac
 jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,frication.rules})
 "$dc" --check "${jp[@]}"
@@ -48,7 +48,7 @@ zig-out/bin/clarus -L ja-JP -o before.wav 'か。'
 Change the 70dB in `open-velar` to 35dB, rebuild and listen.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=jajp
+zig build -Doptimize=ReleaseSmall -Dlangs=jajp
 zig-out/bin/clarus -L ja-JP -o after.wav 'か。'
 ```
 

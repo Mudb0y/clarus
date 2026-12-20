@@ -1,6 +1,6 @@
 # Changing pitch heights
 
-Use `-Drule-vm`. Choose the [number of points](COUNTS.md), set the
+Choose the [number of points](COUNTS.md), set the
 height of each point here and choose its [time](PLACEMENT.md). The
 synthesizer turns each height into a frequency using the current voice
 and phrase position.
@@ -27,7 +27,7 @@ The first line of results gives a falling contour. Try changing
 from the checkout root before and after the edit.
 
 ```sh
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
 dir=lang/plpl/data
 set -- "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/codes-core.tsv" \
@@ -124,7 +124,7 @@ lang zhcn
 text \xcb\xfb\xb0\xae\xb3\xd4\xc6\xbb\xb9\xfb\xa1\xa3
 then
 EOF
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 zig-out/tools/clarus-stage --session apple.cls --emit L5=before.tsv -w before.wav
 awk '$5 == "F0"' before.tsv
 ```
@@ -153,7 +153,7 @@ pitch calculation, so a change of four units need not give four Hz.
 Run the following from the checkout with Python 3.10 or later.
 
 ```sh
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
 python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
 ```
@@ -170,7 +170,7 @@ and v10. The full compiler check also covers inputs between samples.
 To hear the change, build the unedited voice and say 明天。
 
 ```sh
-zig build install -Drule-vm -Dlangs=zhcn -Doptimize=ReleaseSmall
+zig build install -Dlangs=zhcn -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L zh-CN -o before.wav '明天。'
 ```
 

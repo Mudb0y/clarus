@@ -24,7 +24,7 @@ Run from the checkout root. The inspector takes the feature names in the
 right column of the tables below.
 
 ```sh
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 dir=lang/zhcn/data
 dc=zig-out/host/clarus-datac
 set -- "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/codes-core.tsv" \
@@ -44,15 +44,14 @@ in a local copy. Run the same check with the copy in place of
 `counts.rules`. It reports a difference for both `count-l` and `count-nl`,
 including the rule line and a concrete input. A normal build accepts
 intentional changes. Restore the original to pass the fidelity check.
-Use `zig build -Drule-vm` to hear a change and `zig build check-rules`
-to compare all the language programs. The default build uses the
-original models.
+Use `zig build` to hear a change and `zig build check-rules`
+to compare all the language programs. Use `zig build -Drule-vm=false` to hear the original models.
 
 For a listening test, build before and after the edit. Use a different
 file name for each run.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 zig-out/tools/clarus-stage --session tests/corpus/zhcn-plain.cls \
     --emit L5=before.tsv -w before.wav
 awk '$5 == "F0"' before.tsv

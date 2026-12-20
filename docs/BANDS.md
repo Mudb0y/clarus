@@ -28,7 +28,7 @@ with Python 3.10 or later. Use `--prefix DIR` if the compiler lives
 in `DIR/host`.
 
 ```sh
-zig build host -Drule-vm
+zig build host
 python3 tools/dev/formant.py dede F2 snd=b snd_prev=o~ snd_next=r cls=8 interior=75
 python3 tools/dev/formant.py dede F2 snd=b snd_prev=o~ snd_next=r cls=8 interior=76
 python3 tools/dev/formant.py dede F2 --entry 2422
@@ -55,7 +55,7 @@ in a temporary copy. Both durations keep the `end` placement.
 | 76 ms | 2422 | 600, 800 | 616, 800 |
 
 To keep the change, edit the `frequency lip-stop-low` line and
-rebuild with `-Drule-vm`. This affects other uses of the same name,
+rebuild with `zig build`. This affects other uses of the same name,
 including derived means. To limit an edit to one glide, change the
 operand at that glide. Leave the shared declaration alone.
 
@@ -106,7 +106,7 @@ otherwise -> release
 Try these queries from the top of the checkout in Bash.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
 jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,bands.rules})
 "$dc" --explain targets/B2 snd=m "${jp[@]}"
@@ -125,7 +125,7 @@ under `level B1` to `otherwise -> 190Hz` and rebuild. The explicit
 120 Hz values on stops and in the nasal context stay in effect.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L ja-JP -o bandwidth.wav 'こんにちは。'
 ```
 
@@ -209,7 +209,7 @@ Try these commands from the repository root in Bash. The queries
 set individual inputs directly. Unspecified inputs default to zero.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=fifi
+zig build -Doptimize=ReleaseSmall -Dlangs=fifi
 dc=zig-out/host/clarus-datac
 fi_data=(lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
 "$dc" --check "${fi_data[@]}"
@@ -232,7 +232,7 @@ moves 20 Hz and the lower endpoint stays fixed.
 | 5668 | 602, 662 | 602, 682 |
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=fifi
+zig build -Doptimize=ReleaseSmall -Dlangs=fifi
 zig-out/bin/clarus -L fi-FI -o after.wav 'Kahvia ja maitoa.'
 ```
 

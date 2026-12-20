@@ -1,6 +1,6 @@
 # Editing speech rules
 
-An optional build of Clarus reads small programs that turn phonemes into
+Clarus compiles editable programs that turn phonemes into
 sounds. Start with [Japanese](../lang/jajp/data/realise.rules). It shows how
 to split an affricate, fold an h into the following vowel and keep the
 measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules)
@@ -24,12 +24,12 @@ All 15 languages also have [duration settings](#duration-settings),
 Run these commands from the top of the checkout.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L ja-JP -o sample.wav '今日はいい天気ですね。'
-zig build check-rules -Drule-vm
+zig build check-rules
 ```
 
-With `-Drule-vm`, all 15 languages use `data/realise.rules` in place of
+By default all 15 languages use `data/realise.rules` in place of
 `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
 [transition decisions](#transition-decisions), [consonant releases](#consonant-releases)
 and [vowel reductions](#vowel-reductions)
@@ -74,9 +74,19 @@ can run without the 60 reference tree files. It still uses `voice.clm`
 for voice setup. Many measured exceptions remain in the rules. Recovering a
 shorter general rule requires checking every context it changes.
 Rebuild after an edit. A syntax error stops the build.
-Omit the flag for the original models. The independent `-Dprocedural` option
-can still enable the acoustic storage experiment. When both options are
-given, the explicit segment programs take priority.
+
+To compare two builds side by side, use separate output directories.
+
+```sh
+zig build -Doptimize=ReleaseSmall --prefix zig-out/editable
+zig build -Doptimize=ReleaseSmall -Drule-vm=false --prefix zig-out/reference
+python3 tools/dev/compare_speech.py zig-out/reference zig-out/editable --voice-sweep
+```
+
+The reference build reads the original trees. It is smaller on x86-64 Linux.
+The default prioritizes direct editing and keeps diagnostic entry numbers.
+The independent `-Dprocedural` option enables the acoustic storage experiment.
+Explicit segment programs take priority when present.
 
 Use `check-rules` to test a migration. For segments it compiles each program and the
 reference in the same inventory. For shared onset programs it compares every combination of
@@ -92,7 +102,7 @@ alters a pronunciation, the standalone program still builds. The comparison
 prints a counterexample so you can inspect the difference before deciding
 whether to keep the edit.
 
-With `-Drule-vm`, `check-rules` also compares the compiled sections in the
+By default `check-rules` also compares the compiled sections in the
 standalone packs with those built during verification. Each layout
 requires a rule for every mapped output. For example, omitting
 `nucleus.rules` stops compilation of `timing/nucleus`. The pack audit
@@ -546,7 +556,7 @@ The first query prints `current syllable` and the second prints
 `previous syllable`. Change `108ms` to `109ms` and both select the current
 syllable. The reference entry for 108 ms remains 1. Run `zig build check-rules`
 to locate the disagreement, then restore the threshold. To hear an edit,
-build with `-Drule-vm`.
+rebuild with `zig build`.
 
 ### Change one target in speech
 
@@ -555,7 +565,7 @@ In [British English](../lang/engb/data/pitch.rules) find
 line in place, run the following in a scratch checkout.
 
 ```sh
-zig build install -Drule-vm -Doptimize=ReleaseSmall
+zig build install -Doptimize=ReleaseSmall
 zig-out/tools/clarus-stage -L engb --emit L5=before.tsv \
   -w before.wav -o before.events -- 'That was eight.'
 ```
@@ -563,7 +573,7 @@ zig-out/tools/clarus-stage -L engb --emit L5=before.tsv \
 Replace `current` with `previous` on that line only. Rebuild and compare.
 
 ```sh
-zig build install -Drule-vm -Doptimize=ReleaseSmall
+zig build install -Doptimize=ReleaseSmall
 zig-out/tools/clarus-stage -L engb --emit L5=after.tsv \
   -w after.wav -o after.events -- 'That was eight.'
 cmp before.events after.events

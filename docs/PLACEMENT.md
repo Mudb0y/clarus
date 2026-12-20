@@ -39,7 +39,7 @@ From the checkout root, inspect the original decision and run the
 comparison. Use a shell that expands the file glob.
 
 ```sh
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
 dir=lang/zhcn/data
 set -- "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/codes-core.tsv" \
@@ -69,7 +69,7 @@ lang zhcn
 text \xba\xd3\xb0\xb6\xa1\xa3
 then
 EOF
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 zig-out/tools/clarus-stage --session river.cls --emit L5=before.tsv -w before.wav
 awk '$5 == "F0"' before.tsv
 ```

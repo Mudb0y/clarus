@@ -1,7 +1,7 @@
 # Building speech rules without reference trees
 
 To change a sound, edit the [speech rules](RULES.md) and rebuild with
-`zig build install -Drule-vm`. This works without `realise.clm`,
+`zig build install`. This works without `realise.clm`,
 `timing.clm`, `pitch.clm` and `targets.clm` in every language. Leave
 `voice.clm` and the other inventory, vocabulary and dictionary files in
 place. The segment program declares its own interface. The other three
@@ -22,7 +22,7 @@ and audit use the Korean inventory, [sound groups](GROUPS.md), rules and timing 
 the last command reads reference predictions.
 
 ```bash
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 d=lang/kokr/data
 inputs=("$d"/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
 dc=zig-out/host/clarus-datac
@@ -38,11 +38,11 @@ and compares the resulting timing section byte for byte with the one in
 `timing.pack`. An intentional change can still build, and the comparison
 will identify the disagreement. Passing a layout to `--check` is an error.
 
-For all languages, run `zig build check-rules -Drule-vm`. This verifies
+For all languages, run `zig build check-rules`. This verifies
 the reference comparisons, pack audits and section comparisons together.
 It includes diagnostic entries and self-tests. Source manifests differ
 because each compiler invocation reads different files. The reference
-build without `-Drule-vm` continues to use the original models.
+build with `-Drule-vm=false` uses the original models.
 
 ## Reading a layout
 

@@ -150,7 +150,7 @@ pub fn build(b: *Build) void {
     }
 
     const config: Config = .{
-        .rule_vm = b.option(bool, "rule-vm", "Compile language rules and diagnostic layouts without reference trees") orelse false,
+        .rule_vm = b.option(bool, "rule-vm", "Use editable speech rules and layouts (default on, false selects the reference trees)") orelse true,
         .procedural = b.option(bool, "procedural", "Try verified handwritten speech rules") orelse false,
         .target = target,
         .optimize = optimize,

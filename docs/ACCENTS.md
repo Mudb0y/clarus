@@ -40,7 +40,7 @@ Build from the checkout root. The following commands inspect the first
 example and render a sentence.
 
 ```sh
-zig build -Drule-vm -Doptimize=ReleaseSmall
+zig build -Doptimize=ReleaseSmall
 zig-out/host/clarus-datac --explain pitch/law-l \\
   lang/esus/data/phones.tsv lang/esus/data/mouth.tsv \\
   lang/esus/data/pitch.clm lang/esus/data/accents.rules \\

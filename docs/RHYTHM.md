@@ -1,6 +1,6 @@
 # Editing sound lengths
 
-Use `-Drule-vm` and choose the language's `data` directory. Each file
+Choose the language's `data` directory. Each file
 defines a duration before speaking rate, minimum lengths and neighboring
 segments affect the final timing.
 
@@ -27,7 +27,7 @@ Run the following in Bash from the checkout. The result gives the
 matching line, the duration and a diagnostic entry number.
 
 ```bash
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
 ko=(lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
 "$dc" --explain timing/lead snd=8 onset=1 "${ko[@]}" lang/kokr/data/timing.layout
@@ -38,7 +38,7 @@ ko=(lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-
 The unedited result is 360 ticks, or 36.0 ms, at entry 192 of 620.
 After the edit it is 380 ticks at the same entry. `--check` reports a
 difference against the reference after an intentional edit. Rebuild
-with `zig build -Drule-vm` to hear it. The raw duration difference can
+with `zig build` to hear it. The raw duration difference can
 change during subsequent scheduling in [dur.c](../src/model/dur.c).
 
 For an audible example, try a larger change from 40 to 80 ms. In
@@ -151,5 +151,5 @@ adjacent alternatives with identical other conditions yield 602
 `by-head` expressions. More complex interactions retain their explicit
 conditions. The measured timings do not establish a universal ratio.
 Many exceptions remain. The VM build takes diagnostic numbering
-from [timing layouts](LAYOUTS.md). Use `zig build check-rules -Drule-vm` to compare
+from [timing layouts](LAYOUTS.md). Use `zig build check-rules` to compare
 the definitions and audit the resulting packs.

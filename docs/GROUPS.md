@@ -37,7 +37,7 @@ lacks the `voiced` flag. To see how that distinction matters, first
 preview the effect of excluding silence from the set.
 
 ```sh
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 python3 tools/dev/rule_view.py jajp nucleus --try-group 'unvoiced-or-pause=!voiced except pause'
 python3 tools/dev/rule_view.py jajp nucleus --entry 11142
 ```
@@ -86,7 +86,7 @@ The preview changes 48 of 3,329 sampled entries. At entry 54, with
 1,750 Hz. To hear a change, build the original version first.
 
 ```sh
-zig build install -Drule-vm -Dlangs=kokr -Doptimize=ReleaseSmall
+zig build install -Dlangs=kokr -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L ko-KR -o original.wav '오늘 날씨가 참 좋아요.'
 ```
 
@@ -94,7 +94,7 @@ In `lang/kokr/data/groups.rules` replace `group rounded where rounded`
 with `group rounded where rounded except _o`. Then rebuild.
 
 ```sh
-zig build install -Drule-vm -Dlangs=kokr -Doptimize=ReleaseSmall
+zig build install -Dlangs=kokr -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L ko-KR -o edited.wav '오늘 날씨가 참 좋아요.'
 ```
 
@@ -130,7 +130,7 @@ and some of the lines that use the group, ask the compiler through the
 viewer. Omitting `--uses` shows all shared groups in that inventory.
 
 ```sh
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 python3 tools/dev/rule_view.py frfr groups --members --uses vowels-and-N --limit 3
 python3 tools/dev/rule_view.py enus groups --members --uses alveolars-except-L --limit 3
 ```
@@ -147,7 +147,7 @@ The following example changes how that program treats `T` as a neighbor.
 First record the original and preview an edit in a temporary pack.
 
 ```sh
-zig build install -Drule-vm -Dlangs=enus -Doptimize=ReleaseSmall
+zig build install -Dlangs=enus -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L en-US -o before.wav 'Little things mean a lot.'
 python3 tools/dev/rule_view.py enus consonant --try-group 'unvoiced-except-glottal=class=stop !voiced or class=fricative !voiced or class=pause except T'
 python3 tools/dev/rule_view.py enus consonant --entry 3087
@@ -167,7 +167,7 @@ group unvoiced-except-glottal where class=stop !voiced or class=fricative !voice
 ```
 
 ```sh
-zig build install -Drule-vm -Dlangs=enus -Doptimize=ReleaseSmall
+zig build install -Dlangs=enus -Doptimize=ReleaseSmall
 zig-out/bin/clarus -L en-US -o after.wav 'Little things mean a lot.'
 ```
 
@@ -219,8 +219,8 @@ When compiling an individual duration or acoustic file with
 `clarus-datac`, include `phones.tsv`, `phones-features.tsv` and
 `groups.rules` for its language alongside its other inputs.
 [The standalone timing example](LAYOUTS.md) shows a full command.
-The regular `zig build -Drule-vm` supplies these files automatically.
-Run `zig build check-rules -Drule-vm` to compare an edit with the
+The regular `zig build` supplies these files automatically.
+Run `zig build check-rules` to compare an edit with the
 original measurements.
 
 ## Evidence for these definitions

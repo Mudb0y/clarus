@@ -28,7 +28,7 @@ end
 From the checkout root, build the compiler and try both contexts.
 
 ```sh
-zig build host -Drule-vm -Doptimize=ReleaseSmall
+zig build host -Doptimize=ReleaseSmall
 dir=lang/esus/data
 zig-out/host/clarus-datac -o /tmp/esus.pack \
   "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/realise.rules"
@@ -134,11 +134,11 @@ sounds and record. The pack carries no file paths or line numbers.
 dir=lang/ptbr/data
 zig-out/host/clarus-datac --check "$dir/phones.tsv" "$dir/mouth.tsv" \
   "$dir/realise.rules" "$dir/realise.clm"
-zig build check-rules -Drule-vm
+zig build check-rules
 ```
 
 The first command compares one program with its reference. The second
-checks all language programs. For synthesis use `zig build -Drule-vm`.
+checks all language programs. For synthesis use `zig build`.
 It only needs the segment rules and inventories for this stage. The
 reference model is required for comparison. An intentional edit can
 build successfully and still produce a counterexample under `--check`.

@@ -27,7 +27,7 @@ the shared adjustments bypasses these programs altogether.
 
 ## Try an edit
 
-Build with `-Drule-vm`. Trace a nasal in German with the following
+Trace a nasal in German with the following
 command at the root of the checkout in Bash.
 
 ```sh
@@ -43,7 +43,7 @@ that file and run the command again. The record becomes `2 75 0`.
 The pole remains unchanged. The two surrounding numbers identify
 a linear adjustment with no tilt contribution.
 
-`zig build -Drule-vm` accepts a deliberate edit. `zig build check-rules`
+`zig build` accepts a deliberate edit. `zig build check-rules`
 compares it with the original measurements and will print a differing
 context. Restore the original frequency for an exact match.
 

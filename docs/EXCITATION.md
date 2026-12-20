@@ -30,7 +30,7 @@ when interior=under-65ms -> pulse rhotic-outer rhotic-middle A A+19 A+20 R-21 R-
 A `pulse` holds the outer level for the first two points, the
 middle level for the next two, then returns to the outer level.
 Change `level rhotic-middle 50dB` to `level rhotic-middle 45dB`
-in the voicing file and rebuild with `-Drule-vm`. Here is what
+in the voicing file and rebuild with `zig build`. Here is what
 happens to this segment.
 
 | Points in ms | Original AV | Edited AV | AH |
@@ -54,7 +54,7 @@ The inspector reports the selected file and line, diagnostic entry,
 ordered levels and time expressions.
 
 ```sh
-zig build host -Drule-vm
+zig build host
 dc=zig-out/host/clarus-datac
 it=(lang/itit/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,voicing.rules,aspiration.rules})
 for tr in AH AV
