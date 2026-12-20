@@ -84,6 +84,26 @@ bool dc_formant_level(dc_action *a, char *token, const dc_frequency *list)
     return !next || endpoint(list, next, a->values + 2);
 }
 
+/* Matched pairs in the Clarus formant measurements share a frequency
+   rounded down to an even value. Below 3904 the alternate is odd.
+   Apply this relation only where an author explicitly asks for it. */
+bool dc_formant_alternate(dc_action *a, char *token, const dc_frequency *list, int part, bool reverse)
+{
+    if ((part && !strchr(token, ',')) || !dc_formant_level(a, token, list))
+        return false;
+    a[1] = a[0];
+    for (int i = 1; i <= 2; i++) {
+        int32_t hz = a[0].values[i];
+        if (hz < 0)
+            return false;
+        if (part && part != i)
+            continue;
+        int32_t offset = hz / 2 * 2 - 3904;
+        a[reverse ? 1 : 0].values[i] = (int16_t)(offset + (offset < 0));
+    }
+    return true;
+}
+
 /* Both points can coincide at the transition end. Keep their order. */
 bool dc_band_span(dc_action *a, char *name)
 {

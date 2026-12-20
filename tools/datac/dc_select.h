@@ -86,6 +86,7 @@ const char *const *dc_adjustment_labels(const char *feature);
 typedef struct dc_frequency dc_frequency;
 bool dc_frequency_add(clarus_datac *dc, dc_frequency **list, char **w, int n);
 bool dc_formant_level(dc_action *a, char *token, const dc_frequency *list);
+bool dc_formant_alternate(dc_action *a, char *token, const dc_frequency *list, int part, bool reverse);
 bool dc_band_span(dc_action *a, char *name);
 enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL, DC_FRICATION, DC_TILT };
 enum { DC_LEVEL_COLUMNS = 6 };

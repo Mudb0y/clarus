@@ -11,24 +11,23 @@ group labials _b _m _p _w
 group vowels _@ _A _E _I _R _U _V _Y _a _c _i _o _u
 
 # Preserve signed target values before voice processing.
+# Each alternate joins two measured answers with the same base frequency.
+# See docs/BANDS.md for the signed values and rounding.
 level F4
 within sound=pause,_@,_B,_G,_I,_O,_S,_U,_W,_a,_c,_i,_m,_n,_u,_v,_w,_z
   within sound=_D,_S,_T,_Z,_r
     when after=_D,_T,_j,_q -> omit
     within before=_R
       when formants=at-least-5 -> 3400Hz
-      when formants=at-least-4 rate=8k -> 3400Hz
-      otherwise -> raw(-503)
+      alternate 3400Hz unless formants=at-least-4 rate=8k
     end
     within before=_@
       when formants=at-least-5 -> 3900Hz
-      when rate=8k formants=at-least-4 -> 3900Hz
-      otherwise -> raw(-3)
+      alternate 3900Hz unless rate=8k formants=at-least-4
     end
     within formants=under-5
       within word-size=under-10
-        when formants=at-least-4 rate=8k -> 2800Hz
-        otherwise -> raw(-1103)
+        alternate 2800Hz unless formants=at-least-4 rate=8k
       end
       within three-ahead=_@,_B,_E,_I,_R,_U,_V,_W,_Y,_c,_i,_u
         within after!=unlisted,pause,_D,_E,_I,_T,_a,_d,_j,_q,_r
@@ -57,8 +56,7 @@ within sound=pause,_@,_B,_G,_I,_O,_S,_U,_W,_a,_c,_i,_m,_n,_u,_v,_w,_z
               within before!=_a
                 when after=_s before!=fricatives -> raw(-1103)
                 when before=_V after!=_G,_m,_n -> raw(-1103)
-                when before=_e after=fricatives -> raw(-1103)
-                otherwise -> 2800Hz
+                alternate 2800Hz when before=_e after=fricatives
               end
               when two-back=_D,_T,_X,_Y,_o,edge after!=_B,_O,_W,_e -> 2800Hz
             end
@@ -337,8 +335,7 @@ within sound=_X,_x
           when two-back=_A,_V,_Y -> 3500Hz@at-release
           otherwise -> raw(-403)@at-release
         end
-        when two-back=_s,edge -> 3400Hz
-        otherwise -> raw(-503)
+        alternate 3400Hz unless two-back=_s,edge
       end
       when rate!=8k before=_Y sound!=_X -> raw(-653)
       within rate=8k
@@ -372,8 +369,7 @@ within sound=_X,_x
           within two-ahead!=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u
             when before=glides -> 3400Hz
             within after!=glides
-              when before=_D,_T,_j,_q after=_D,_T,_j,_q -> 3800Hz
-              otherwise -> raw(-103)
+              alternate 3800Hz unless before=_D,_T,_j,_q after=_D,_T,_j,_q
             end
           end
         end
@@ -393,8 +389,7 @@ within sound=_X,_x
             within syllable-size=under-7
               when three-ahead=_A two-back=_G,_o,_x after=_D,_T,_j,_q -> 3800Hz
               when three-ahead!=_A two-back=_I after=_j -> 3800Hz
-              when three-ahead=_O after=_j next-stress=none -> 3800Hz
-              otherwise -> raw(-103)
+              alternate 3800Hz unless three-ahead=_O after=_j next-stress=none
             end
           end
         end
@@ -573,17 +568,14 @@ within sound=_E,_e,_r,_y
   within sound=fricatives
     within next-join=none
       when formants=at-least-5 -> 2700Hz
-      when rate=8k formants=at-least-4 -> 2700Hz
-      otherwise -> raw(-1203)
+      alternate 2700Hz unless rate=8k formants=at-least-4
     end
     within formants=under-5
       within after=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_X,_Y,_c,_e,_i,_o,_p,_u
-        when formants=at-least-4 rate=8k -> 3400Hz
-        otherwise -> raw(-503)
+        alternate 3400Hz unless formants=at-least-4 rate=8k
       end
       within word-size=under-9
-        when three-ahead=_@,_B,_D,_E,_G,_I,_U,_V,_W,_X,_Z,_c,_d,_e,_j,_l,_m,_n,_s,_t,_z,edge formants=at-least-4 rate=8k -> 3400Hz
-        otherwise -> raw(-503)
+        alternate 3400Hz unless three-ahead=_@,_B,_D,_E,_G,_I,_U,_V,_W,_X,_Z,_c,_d,_e,_j,_l,_m,_n,_s,_t,_z,edge formants=at-least-4 rate=8k
       end
       within syllable-size=under-6
         within three-ahead!=_Y,_u
@@ -624,8 +616,7 @@ within sound=_E,_e,_r,_y
   end
   within before=_Y
     within sound=glides
-      when formants=under-5 rate!=8k -> raw(-703)
-      otherwise -> 3200Hz
+      alternate 3200Hz when formants=under-5 rate!=8k
     end
     when after=_X sound!=_B,_O,_W,_e -> 3800Hz
     within after!=_X
@@ -767,8 +758,7 @@ within sound!=_A,_D,_T,_V,_Z,_h,_j,_l,_o,_q,_s
     within sound=_Y
       within after!=_H
         when formants=at-least-5 -> 3200Hz
-        when rate=8k formants=at-least-4 -> 3200Hz
-        otherwise -> raw(-703)
+        alternate 3200Hz unless rate=8k formants=at-least-4
       end
       when formants=under-4 -> raw(-503)
       within formants=under-5
@@ -838,8 +828,7 @@ within sound!=_A,_D,_T,_V,_Z,_h,_j,_l,_o,_q,_s
     end
     within after=_Z
       within sound=_R
-        when formants=under-5 rate!=8k -> raw(-603)
-        otherwise -> 3300Hz
+        alternate 3300Hz when formants=under-5 rate!=8k
       end
       when formants=under-5 rate!=8k -> raw(-503)
       when formants=at-least-5 before=_E sound=glides -> 3300Hz@point
@@ -885,18 +874,15 @@ end
 within sound!=_D,_T,_Z,_j,_q,_s
   within sound=_A,_V,_h
     when formants=under-4 -> raw(-403)
-    when formants=under-5 rate!=8k -> raw(-403)
-    otherwise -> 3500Hz
+    alternate 3500Hz when formants=under-5 rate!=8k
   end
   within after=_w
     within sound!=_l
       when formants=at-least-5 -> 3600Hz
-      when formants=at-least-4 rate=8k -> 3600Hz
-      otherwise -> raw(-303)
+      alternate 3600Hz unless formants=at-least-4 rate=8k
     end
     within before=_R,_U,_u,_w
-      when two-ahead=_a formants=under-5 -> raw(-1103)
-      otherwise -> 2800Hz
+      alternate 2800Hz when two-ahead=_a formants=under-5
     end
     within formants=at-least-4
       when formants=at-least-5 -> 3300Hz
@@ -907,16 +893,14 @@ within sound!=_D,_T,_Z,_j,_q,_s
     within before=_R,_U,_u,_w
       within sound=_l
         when formants=under-4 -> raw(-1103)
-        when formants=under-5 rate!=8k -> raw(-1103)
-        otherwise -> 2800Hz
+        alternate 2800Hz when formants=under-5 rate!=8k
       end
       within formants=at-least-4
         when formants=at-least-5 -> 3300Hz
         when two-ahead=_a after=_U,_X,_d -> 3300Hz
         within two-ahead!=_a stress!=mandarin
           within two-back!=_q
-            when after=_g before=_u stress!=none -> raw(-603)
-            otherwise -> 3300Hz
+            alternate 3300Hz when after=_g before=_u stress!=none
           end
           when two-ahead!=_G,_m,_n -> 3300Hz
         end
@@ -1010,14 +994,12 @@ end
 within sound=_d,_l,_n,_s,_t,_z
   when formants=at-least-5 -> 4300Hz
   when rate!=8k -> raw(396)
-  when formants=under-4 -> raw(-503)
-  otherwise -> 3400Hz
+  alternate 3400Hz when formants=under-4
 end
 
 within before!=_S,_V,_Z
   when formants=at-least-5 -> 3100Hz
-  when formants=at-least-4 rate=8k -> 3100Hz
-  otherwise -> raw(-803)
+  alternate 3100Hz unless formants=at-least-4 rate=8k
 end
 
 within sound=_D

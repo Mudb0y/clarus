@@ -1499,10 +1499,31 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         }
         bool within = !strcmp(w[0], "within");
         bool last = !strcmp(w[0], "otherwise");
+        bool alternate = !strcmp(w[0], "alternate");
+        int part = 0, tests_from = 1;
+        char *base = NULL;
+        bool reverse = false;
         int arrow = 1;
         while (arrow < n && strcmp(w[arrow], "->"))
             arrow++;
-        if (within) {
+        if (alternate) {
+            const char *name = tracks[0]->name;
+            if (section != DC_BANDS || band_span || count != 1 || r + 1 >= UINT16_MAX ||
+                name[0] != 'F' || name[1] < '2' || name[1] > '5' || name[2] || arrow != n || n < 4)
+                goto bad;
+            if (strcmp(w[2], "when") && strcmp(w[2], "unless")) {
+                if (n < 5 || (strcmp(w[1], "first") && strcmp(w[1], "last")))
+                    goto bad;
+                part = !strcmp(w[1], "first") ? 1 : 2;
+                tests_from++;
+            }
+            base = w[tests_from++];
+            reverse = !strcmp(w[tests_from], "unless");
+            if (!reverse && strcmp(w[tests_from], "when"))
+                goto bad;
+            tests_from++;
+            last = true;  /* This statement supplies both outcomes. */
+        } else if (within) {
             if (arrow < 2 || (arrow != n && (scalar || arrow + 2 != n || count != 1 || tracks[0]->shaped)))
                 goto bad;
         } else if (arrow + 1 >= n || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
@@ -1514,12 +1535,12 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         dc_clause *row[MAX_BANDS];
         for (int j = 0; j < count; j++) {
             if (!within)
-                reserve_rows(tracks[j], r + 2); /* narrow() and glide() emit two rows. */
+                reserve_rows(tracks[j], r + 2); /* Paired actions can emit two rows. */
             row[j] = within ? &child->prefix[j] : &tracks[j]->rules[r];
             if (current)
                 *row[j] = current->prefix[j];
         }
-        for (int k = 1; k < arrow; k++) {
+        for (int k = tests_from; k < arrow; k++) {
             dc_predicate t = { 0 };
             bool yes;
             int upper = INT32_MIN;
@@ -1556,7 +1577,14 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         for (int j = 0; j < count; j++) {
             dc_select *s = tracks[j];
             if (section == DC_BANDS) {
-                if (band_span) {
+                if (alternate) {
+                    if (!dc_formant_alternate(s->actions + r, base, frequencies, part, reverse))
+                        goto bad;
+                    if (current)
+                        s->rules[r + 1] = current->prefix[j];
+                    s->lines[r + 1] = line;
+                    s->header.rules++;
+                } else if (band_span) {
                     if (!dc_band_span(&s->actions[r], w[arrow + 1]))
                         goto bad;
                 } else {

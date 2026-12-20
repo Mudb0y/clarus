@@ -286,6 +286,50 @@ in the target log. Keep them to preserve the measured output.
 The [feature code](../src/model/feat.c) derives the count from the
 sample rate, gender and head size.
 
+## Editing a frequency and its signed alternate
+
+The [Brazilian Portuguese F5 rules](../lang/ptbr/data/formant-5.rules)
+give `b` and `p` three possible answers. The first is independent.
+The other two share one editable frequency.
+
+```text
+within sound=b,p
+  when formants=under-4 -> raw(-303)
+  alternate 3600Hz when formants=under-5 rate!=8k
+end
+```
+
+Change `3600Hz` to `3651Hz` and inspect the same sound with different
+settings. Use the source inputs so the inspector can name the sound
+and show the rule's line number.
+
+```sh
+br=(lang/ptbr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
+"$dc" --explain targets/F5 snd=b v_nf=3 v_rate8k=0 "${br[@]}"
+"$dc" --explain targets/F5 snd=b v_nf=4 v_rate8k=0 "${br[@]}"
+"$dc" --explain targets/F5 snd=b v_nf=4 v_rate8k=1 "${br[@]}"
+"$dc" --explain targets/F5 snd=b v_nf=5 v_rate8k=0 "${br[@]}"
+```
+
+| Entry | Formants | Rate | Original | After the edit |
+|---|---|---|---|---|
+| 162 | 3 | Other | `raw(-303)` | `raw(-303)` |
+| 163 | 4 | Other | `raw(-303)` | `raw(-253)` |
+| 164 | 4 | 8 kHz | `3600Hz` | `3651Hz` |
+| 165 | 5 | Other | `3600Hz` | `3651Hz` |
+
+The compiler rounds the base down to an even integer, subtracts
+3904 and adds one if the result is negative. For 3651 it uses
+3650 − 3904 + 1 = −253. For 4000 it gives 96. The ordinary answer
+always keeps the exact base, including an odd final unit.
+
+We found this relation by comparing alternative answers with matching
+placement in the local Clarus measurements. We applied it to 265 pairs
+on F4 and F5 in Finnish, Korean, Brazilian Portuguese and both Mandarin
+variants. Each replacement reproduced the original compiled program.
+This is a way to edit observed pairs together. Other signed values and
+the conditions that select them remain explicit.
+
 ## Writing rules
 
 * Each track you define needs one `level` and one `span`. Either
@@ -294,7 +338,8 @@ sample rate, gender and head size.
   one line must hold. The first matching answer wins. Use `within`
   and `end` to share a condition over several rows. A local
   `otherwise` applies inside that block. Finish each decision with
-  an unconditional `otherwise`. The compiler rejects unreachable rows.
+  an unconditional `otherwise` or a complete `alternate` pair.
+  The compiler rejects unreachable rows.
 * A simple level answer gives one integer from `0Hz` through `32767Hz`
   per track. Optionally append `@` and a span to a level, with no
   spaces. Each span answer gives one choice for the entire group.
@@ -315,6 +360,15 @@ sample rate, gender and head size.
   is an integer from 1 through 32767 ms. You can append a fixed
   placement to the closing parenthesis.
 * On F1 or F4, `omit` replaces the whole answer and has no suffix.
+* On a single F4 or F5 level, `alternate BASE when CONDITIONS`
+  selects the [signed alternate](#editing-a-frequency-and-its-signed-alternate)
+  when all conditions match. Otherwise it selects the base. Use
+  `unless` to swap the two answers. This ends the current block or
+  level. Supply one nonnegative frequency or a comma-separated pair,
+  using literals or named frequencies. Both answers use the span
+  decision. To change only one endpoint, write, for example,
+  `alternate last 2400Hz,2600Hz when rate=8k`. Use `first` for the
+  other endpoint.
 * On F1, F4 and F5, `raw(n)` stores a signed 16-bit target value.
   The inspector prints negative F1 values and F4 or F5 values below
   1000 in this form. In the

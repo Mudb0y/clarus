@@ -12,12 +12,13 @@ group labials b m p ph pp w
 group nasals m n ng
 
 # Preserve signed target values before voice processing.
+# Each alternate joins two measured answers with the same base frequency.
+# See docs/BANDS.md for the signed values and rounding.
 level F4
 within sound=pause,S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,w,y
   within sound=m,w
     when formants=under-4 -> raw(-603)
-    when formants=under-5 rate!=8k -> raw(-603)
-    otherwise -> 3300Hz
+    alternate 3300Hz when formants=under-5 rate!=8k
   end
   within formants=under-4
     when sound=ng after=unlisted,pause,_E,_U,_o,_u -> raw(-903)
@@ -274,8 +275,7 @@ within sound=b,g,k,kh,kk,p,ph,pp,s,ss
     otherwise -> raw(-303)@end
   end
   within tail=under-3ms
-    when formants=under-5 rate!=8k -> raw(-303)
-    otherwise -> 3600Hz
+    alternate 3600Hz when formants=under-5 rate!=8k
   end
   within formants=under-5
     within rate!=8k
@@ -296,8 +296,7 @@ end
 within sound=l,r
   within sound=l
     when formants=under-4 -> raw(-903)
-    when formants=under-5 rate!=8k -> raw(-903)
-    otherwise -> 3000Hz
+    alternate 3000Hz when formants=under-5 rate!=8k
   end
   within formants=under-4
     when after=_i before!=pause,_E,_U,_W,_a,_o,_u,d,k,kk,n,ss,t,w -> raw(-703)@end

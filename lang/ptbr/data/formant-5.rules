@@ -15,29 +15,27 @@ group fricatives S Z f s v z
 group alveolars d l n r s t z
 
 # Preserve the signed targets of the inactive resonator.
+# Each alternate joins two measured answers with the same base frequency.
+# See docs/BANDS.md for the signed values and rounding.
 level F5
 within sound=S,Z
   when formants=under-4 -> raw(96)
-  when formants=under-5 rate!=8k -> raw(96)
-  otherwise -> 4000Hz
+  alternate 4000Hz when formants=under-5 rate!=8k
 end
 
 within sound=b,p
   when formants=under-4 -> raw(-303)
-  when formants=under-5 rate!=8k -> raw(-303)
-  otherwise -> 3600Hz
+  alternate 3600Hz when formants=under-5 rate!=8k
 end
 
 within sound=S,Z,b,d,g,k,p,t
   within sound!=alveolars
     when formants=under-4 -> raw(-3)
-    when formants=under-5 rate!=8k -> raw(-3)
-    otherwise -> 3900Hz
+    alternate 3900Hz when formants=under-5 rate!=8k
   end
   within phoneme!=edge
     when formants=under-4 -> raw(96)
-    when formants=under-5 rate!=8k -> raw(96)
-    otherwise -> 4000Hz
+    alternate 4000Hz when formants=under-5 rate!=8k
   end
 end
 when sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge formants=under-4 three-ahead=a next-join=none -> raw(596)
@@ -73,15 +71,13 @@ when sound=Z,b,d,g formants=at-least-5 before=d two-ahead=Z -> 4000Hz
 when sound=unlisted,S,Z,b,d,g,k,n,p,s,t,z,edge -> 4500Hz
 within sound!=f,m,r,v,w
   when formants=under-4 -> raw(-3)
-  when formants=under-5 rate!=8k -> raw(-3)
-  otherwise -> 3900Hz
+  alternate 3900Hz when formants=under-5 rate!=8k
 end
 
 within sound=glides
   within after=vowels
     when formants=under-4 -> raw(-3)
-    when formants=under-5 rate!=8k -> raw(-3)
-    otherwise -> 3900Hz
+    alternate 3900Hz when formants=under-5 rate!=8k
   end
   when formants=under-4 -> raw(-303)
   when formants=under-5 rate!=8k -> raw(-303)
