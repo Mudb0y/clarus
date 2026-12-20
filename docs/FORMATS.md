@@ -885,7 +885,8 @@ itself. Read each instruction as an unsigned LEB128 number.
   The shifted value must be at most 65534. A tonal frame interprets
   the resulting integer as a pair of pitch inputs. The compiler resolves
   [Mandarin contour defaults and local steps](HEIGHTS.md#writing-a-contour)
-  into the same pair as a literal `tone` rule.
+  and [pitch curves](HEIGHTS.md#writing-a-curve) into the same pair
+  as a literal `tone` rule.
 - Type 15 uses the same tag. For a return, shift right by one to get
   a duration in ticks from 0 to 2,147,483,647.
 - Bit zero of the test operand negates the predicate. The remaining

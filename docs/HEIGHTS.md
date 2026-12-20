@@ -206,6 +206,75 @@ The compiler resolves the pair once during the build. The VM uses
 its existing height instruction. No contour table or second lookup
 is needed during speech.
 
+## Changing pitch across a phrase
+
+The base input `v10` often falls as the speaker gets further into
+a phrase. In [Mainland Mandarin](../lang/zhcn/data/heights-nuclear.rules)
+and [Taiwan Mandarin](../lang/zhtw/data/heights-nuclear.rules), a
+named base follows a curve. Edit its two endpoints in tenths of Hz.
+For example, the following curve starts at 148.7 Hz and would reach
+82.0 Hz at the far boundary of the phrase.
+
+```text
+decline rise 1487 820
+```
+
+In `nuclear.3`, one of the conditions leading to `otherwise -> base rise`
+fixes the syllable index at 2 in a six-syllable phrase. The starting
+index is zero, so the third syllable is one third of the way along
+the curve. Here the base is 1216. The contour supplies H = 244.
+The [tonal frame](../src/model/pitch.c) combines these inputs with
+the voice settings to get the spoken frequency.
+
+```sh
+python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 37
+python3 tools/dev/rule_view.py zhcn nuclear.3 --try rise=1487,900
+```
+
+The first command reports the local rule, contour and curve lines,
+the fraction `2/6` and the resulting pair. The second previews a
+gentler fall. At entry 37 the base moves from 1216 to 1256. On this
+point 183 of 2,073 reference samples change. All keep their H and
+diagnostic numbers. A curve applies across its file. The preview
+samples one point at a time, so check other points using the same name.
+
+To hear it, build the unedited voice as above and run
+
+```sh
+zig-out/bin/clarus -L zh-CN -o before.wav '我们学习中文。'
+```
+
+In `lang/zhcn/data/heights-nuclear.rules` change the end of `rise`
+from 820 to 900. Rebuild and repeat with `after.wav`. With the
+default voice the target at 694 ms moves from 103.2 to 107.3 Hz.
+Restore 820 and rebuild before checking against the reference.
+
+### Writing a curve
+
+* Declare `decline NAME START END` outside a program before using it.
+  The name starts with a lowercase ASCII letter and may also contain
+  digits and hyphens. Names are local to the file. The compiler checks
+  `8 <= END <= START <= 2040` and rejects duplicate or unused names.
+* Use the name wherever a `base` takes a V. For instance, `base rise +4`
+  uses the curve for v10 and adds four units to H. Keep a numeric
+  base for a local exception. The optional step affects only H.
+* The conditions must fix one `syllable-in-phrase` index n and one
+  `phrase-syllables` count S with `0 <= n < S`. Earlier alternatives
+  can narrow the range. If several positions reach a single rule,
+  split it or give a number. For example, entry 27 above shares its
+  numeric base with other phrase positions.
+* The compiler interpolates in log frequency, using
+  `START × (END / START)^(n / S)`. It uses Clarus fixed-point math
+  and rounds the result to the nearest multiple of eight, with half
+  steps rounded up. The last syllable starts before the far endpoint.
+  No curve evaluator is needed in the VM.
+
+The names describe the measured register. `floor` is the lowest,
+`low` and `lift` are above it, followed by `middle`, `rise`, `high`
+and `peak`. The `light-` versions are lower, typically at a weaker
+accent. The `gentle-` versions fall more slowly, often at a question
+or a marked nuclear tone. The local rule chooses the curve explicitly.
+
 ## Provenance and limits
 
 The values and contexts come from each language's existing Clarus
@@ -227,9 +296,19 @@ Of the 41,962 result lines outside phrase-initial syllables, 32,598
 used the default H and 6,836 used one step above or below it. The
 remaining 2,528 retained literal pairs. These counts precede the
 factoring of the identical neutral-tone patterns. The short
-phrase-initial programs keep their explicit pairs. The defaults
-explain part of H. The v10 decisions, many phrase-position boundaries
-and the reasons for the exceptions remain empirical.
+phrase-initial programs keep their explicit pairs.
+
+The declination curves were inferred from both varieties' local
+Clarus programs at `de1bcd1`. We grouped fixed positions by contour
+height, accent and phrase type. For each group we fitted endpoints
+that reproduce the most observed bases after rounding. We used a
+curve only where the compiler could prove a single phrase position
+and reproduce the original pair exactly. This replaced 4,202 numeric
+bases in Mainland Mandarin and 4,276 in Taiwan Mandarin. The two
+varieties and the ordinary and nuclear files have independent copies
+so a local edit stays local. These curves explain part of v10. Many
+phrase-position boundaries and the reasons for the remaining literal
+values are still empirical.
 
 The compiler checked all 109,113 reference regions in the 186
 nonconstant height outputs across 15 languages at migration. Each

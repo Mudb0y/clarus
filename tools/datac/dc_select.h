@@ -57,10 +57,20 @@ typedef struct dc_band {
     dc_action *pairs;
 } dc_band;
 
+typedef struct dc_decline {
+    struct dc_decline *next;
+    const char *name;
+    int line, start, end;
+    unsigned id;
+    bool used;
+} dc_decline;
+
 typedef struct dc_select {
     struct dc_select *next;
     struct dc_select *contour;      /* host-only source of H for tonal heights */
     int *contour_line;              /* one controlling line per base, zero for literal pairs */
+    const dc_decline *curves;
+    dc_decline_point *decline;
     const clarus_datac_file *file;
     const char *name;
     int line;
@@ -109,9 +119,13 @@ bool dc_timed_finish(dc_select *s);
 bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
                      const dc_timed_level *levels, char **w, int n, bool db);
 const char *dc_rank_output(clarus_datac *dc, const char *role, char kind);
-/* Tonal pairs occupy 15 bits. Resolve this marker before writing any code. */
+/* Tonal pairs occupy 15 bits. The compiler resolves bit 15 (contour)
+   and the optional curve ID in the high 16 bits before emission. */
 enum { DC_FROM_CONTOUR = 32768 };
-bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j, bool contour, uint32_t *value);
+bool dc_define_decline(clarus_datac *dc, dc_decline **list, char **w, int line);
+unsigned dc_decline_value(const dc_decline *curve, int32_t syllable, int32_t length);
+bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j,
+                      bool contour, dc_decline *curves, uint32_t *value);
 typedef struct dc_span dc_span;
 bool dc_define_span(clarus_datac *dc, dc_span **spans, char **words, int n);
 bool dc_placement_action(dc_action *a, const dc_span *spans, char **words, int n);

@@ -48,7 +48,56 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
+    // At 2/6 the rise curve gives 1216. Changing its endpoint moves
+    // v10 while leaving the H adjustment and diagnostic entry intact.
+    const rise = "decline rise 1487 820";
+    const at_rise = std.mem.find(u8, src, rise) orelse return error.MissingCurve;
+    const rise_line = 1 + std.mem.countScalar(u8, src[0..at_rise], '\n');
+    const rise_location = t.fmt("decline ({s}:{d}) at 2/6", .{ edit, rise_line });
+    const query = [_][]const u8{ dc, "--explain", "pitch/h-n2", "p_nsyl=6", "syl_in_phrase=2", edit } ++ data;
+    for ([_][]const u8{ rise, "decline rise 1487 900" }, [_][]const u8{ "tone 1216 244", "tone 1256 244" }) |curve, pair| {
+        try t.write(edit, try std.mem.replaceOwned(u8, t.arena, src, rise, curve));
+        const answer = try t.run(&query, .{});
+        for ([_][]const u8{ pair, location, rise_location, "entry 37 of 2073" }) |part|
+            if (answer.status != 0 or std.mem.find(u8, answer.stdout, part) == null)
+                t.report("missing {s} in curve explanation {s} {s}", .{ part, answer.stdout, answer.stderr });
+    }
+
+    // A name can be paired with another name or an explicit base.
+    // The geometric midpoint of 1600 and 400 is 800. The second
+    // curve is constant and exercises half-step rounding.
+    const curves =
+        \\decline test 1600 400
+        \\decline constant 1004 1004
+        \\contour first.1 first.2
+        \\otherwise -> 244 76
+        \\first.1 first.2
+        \\when syllable-in-phrase=1 phrase-syllables=2 -> base test constant
+        \\when syllable-in-phrase=0 phrase-syllables=3 -> base test 504
+        \\otherwise -> base 1000 1008
+    ;
+    try t.write(edit, t.fmt("{s}{s}\n", .{ header, curves }));
+    const compiled = try t.run(&compile, .{});
+    if (compiled.status != 0) t.report("could not compile paired curves {s}", .{compiled.stderr});
+    for ([_][]const u8{ "pitch/h-f0", "pitch/h-f1" }, [_][]const u8{ "tone 800 244", "tone 1008 76" }, [_][]const u8{ "tone 1600 244", "tone 504 76" }) |key, midpoint, start| {
+        for ([_][]const u8{ "syl_in_phrase=1", "syl_in_phrase=0" }, [_][]const u8{ "p_nsyl=2", "p_nsyl=3" }, [_][]const u8{ midpoint, start }) |pos, length, want| {
+            const answer = try t.run(&.{ dc, "--explain", key, "--pack", pack, pos, length }, .{});
+            if (answer.status != 0 or std.mem.find(u8, answer.stdout, want) == null)
+                t.report("wrong interpolated height {s} {s} {s}", .{ key, answer.stdout, answer.stderr });
+        }
+    }
+
     const invalid = [_][]const u8{
+        "decline low 1000 1001\nfirst.1\notherwise -> tone 8 4",
+        "decline low 2041 1000\nfirst.1\notherwise -> tone 8 4",
+        "decline low 1600 0\nfirst.1\notherwise -> tone 8 4",
+        "decline low 1600 800\nfirst.1\notherwise -> tone 8 4",
+        "decline low 1600 800\ndecline low 1600 800\nfirst.1\notherwise -> tone 8 4",
+        "contour first.1\notherwise -> 100\nfirst.1\notherwise -> base absent",
+        "decline low 1600 800\ncontour first.1\notherwise -> 100\nfirst.1\notherwise -> base low",
+        "decline low 1600 800\ncontour first.1\notherwise -> 100\nfirst.1\nwhen syllable-in-phrase=2 phrase-syllables=2 -> base low\notherwise -> base 8",
+        "decline low 1600 800\ncontour first.1\notherwise -> 100\nfirst.1\nwhen syllable-in-phrase=1 phrase-syllables=2..3 -> base low\notherwise -> base 8",
+        "decline low 1600 800\ncontour first.1\notherwise -> 100\nfirst.1\nwhen syllable-in-phrase=1..2 phrase-syllables=3 -> base low\notherwise -> base 8",
         "first.1\notherwise -> base 1000",
         "contour first.1\notherwise -> 100\nfirst.2\notherwise -> tone 1000 100",
         "contour first.1\notherwise -> 100\nfirst.1\notherwise -> tone 1000 100",

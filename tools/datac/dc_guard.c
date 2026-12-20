@@ -481,6 +481,46 @@ static int choose(const proof *q, const proof_rows *list, int *split)
     return -1;
 }
 
+/* A witness is insufficient here. The whole region must force the
+   coordinates, including when earlier clauses bound the interval. */
+static int32_t fixed_coordinate(const proof *q, const char *name)
+{
+    for (unsigned k = 0; k < q->r.count; k++) {
+        const axis *a = q->r.axes + k;
+        if (q->r.ordered[a->pos] && !strcmp(a->name, name)) {
+            interval r = q->range[a->pos];
+            if (r.lo == r.hi)
+                return r.lo;
+        }
+    }
+    return -1;
+}
+
+static bool resolve_decline(proof *q, unsigned j, unsigned id)
+{
+    const dc_select *s = q->s;
+    const dc_decline *curve = s->curves;
+    while (curve && curve->id != id)
+        curve = curve->next;
+    if (!curve || !s->decline)
+        return false;
+    int32_t n = fixed_coordinate(q, "syl_in_phrase");
+    int32_t size = fixed_coordinate(q, "p_nsyl");
+    dc_decline_point *p = s->decline + j;
+    if (n < 0 || n >= size || (p->line && (p->syllable != n || p->length != size))) {
+        clarus_datac_error(q->dc, s->file, s->lines[j],
+                           "decline '%s' needs one syllable-in-phrase and one phrase-syllables value with 0 <= position < length",
+                           curve->name);
+        witness(q->dc, &q->r);
+        return false;
+    }
+    if (!p->line) {
+        *p = (dc_decline_point){ curve->line, n, size };
+        s->rules[j].result |= dc_decline_value(curve, n, size) << 7;
+    }
+    return true;
+}
+
 static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, const dc_reference *n)
 {
     const dc_select *s = q->s;
@@ -499,6 +539,8 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
     }
     unsigned result = s->rules[j].result;
     if (q->contour.count && (result & DC_FROM_CONTOUR)) {
+        if (result >> 16 && !resolve_decline(q, j, result >> 16))
+            return false;
         /* Require the same source line even if two heights happen
            to agree. Editing either one must be unambiguous. */
         q->contour_used[point] = true;
@@ -517,9 +559,9 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
                 return false;
             }
             s->contour_line[j] = line;
-            s->rules[j].result = (result & ~127u) | (unsigned)h;
+            s->rules[j].result = (s->rules[j].result & ~127u) | (unsigned)h;
         }
-        result = s->rules[j].result & ~DC_FROM_CONTOUR;
+        result = s->rules[j].result & (DC_FROM_CONTOUR - 1u);
     }
     q->used[j] = true;
     q->cells++;
@@ -829,6 +871,8 @@ bool dc_select_prepare(clarus_datac *dc, dc_select *s)
             return false;
         }
         s->contour_line = clarus_datac_alloc(dc, s->header.rules * sizeof *s->contour_line);
+        if (s->curves)
+            s->decline = clarus_datac_alloc(dc, s->header.rules * sizeof *s->decline);
         dc_select view = *s;
         dc_select extra = *c;
         view.contour = &extra;
@@ -846,7 +890,7 @@ bool dc_select_prepare(clarus_datac *dc, dc_select *s)
         if (!prove(dc, &view, NULL, 0))
             return false;
         for (unsigned j = 0; j < s->header.rules; j++)
-            s->rules[j].result &= ~DC_FROM_CONTOUR;
+            s->rules[j].result &= DC_FROM_CONTOUR - 1u;
         return true;
     }
     return prove(dc, s, NULL, 0);

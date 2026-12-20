@@ -1358,6 +1358,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     dc_select *tracks[MAX_BANDS];
     dc_select *band_levels = NULL, *band_spans = NULL;
     dc_select *profiles = NULL;
+    dc_decline *curves = NULL;
     bool profile = false;
     bool band_span = false;
     dc_frequency *frequencies = NULL;
@@ -1437,6 +1438,11 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             started = true;
             continue;
         }
+        if (!count && section == DC_HEIGHTS && !strcmp(w[0], "decline")) {
+            if (strcmp(f->kind_arg, "tonal") || n != 4 || !dc_define_decline(dc, &curves, w, line))
+                goto bad;
+            continue;
+        }
         if (!count && section == DC_HEIGHTS && !strcmp(w[0], "contour")) {
             if (strcmp(f->kind_arg, "tonal") || n < 2 || n > MAX_COLUMNS + 1)
                 goto bad;
@@ -1462,6 +1468,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             for (int j = 0; j < n; j++) {
                 if (!(tracks[j] = scalar_program(dc, f, line, w[j], unit, section)))
                     goto bad;
+                tracks[j]->curves = curves;
                 dc_select **link = &profiles;
                 while (*link && strcmp((*link)->name, tracks[j]->name))
                     link = &(*link)->next;
@@ -1721,7 +1728,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 else if (strcmp(value, split ? "single" : "off"))
                     goto bad;
             } else if (section == DC_HEIGHTS) {
-                if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, profile, &row[j]->result))
+                if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, profile, curves, &row[j]->result))
                     goto bad;
             } else if (section == DC_RHYTHM) {
                 if (!duration_action(s, lengths, r, line, w[arrow + 1]))
@@ -1773,6 +1780,9 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                            "invalid voice adjustment, group or track");
         return -1;
     }
+    for (dc_decline *c = curves; c; c = c->next)
+        if (!c->used)
+            clarus_datac_error(dc, f, c->line, "unused decline curve '%s'", c->name);
     if (profiles)
         clarus_datac_error(dc, f, profiles->line, "contour needs a following height program for %s", profiles->name);
     if (count || (scalar ? !started : !dc->adjustments))

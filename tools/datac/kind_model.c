@@ -2477,6 +2477,7 @@ static void remember(model *m, const char *section)
             x->nnode = o->select->header.rules;
             x->node_line = o->select->lines;
             x->contour_line = o->select->contour_line;
+            x->decline = o->select->decline;
         } else if (o->accent) {
             x->source = dc->accents->path;
             x->nentry = 1;

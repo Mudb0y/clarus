@@ -39,6 +39,11 @@ typedef struct dc_dbg_use {
     int           nsym;
 } dc_dbg_use;
 
+typedef struct dc_decline_point {
+    int line;
+    int32_t syllable, length;
+} dc_decline_point;
+
 typedef struct dc_dbg_out {
     const char *name;
     const char *source;             /* a separate rule file, if present */
@@ -46,6 +51,7 @@ typedef struct dc_dbg_out {
     int         nentry;
     int        *node_line;          /* a tree: the line of each node, in the tree's own order */
     int        *contour_line;       /* an optional second source line for a tonal height */
+    dc_decline_point *decline;      /* source and phrase position for an interpolated base */
     int         nnode;
 } dc_dbg_out;
 

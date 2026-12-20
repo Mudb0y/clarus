@@ -12,6 +12,7 @@
     python3 tools/dev/rule_view.py jajp nucleus --try-group "unvoiced-or-pause=!voiced except pause"
     python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
     python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
+    python3 tools/dev/rule_view.py zhcn nuclear.3 --try rise=1487,900
 
 Run from the checkout with Python 3.10+ and a host build of clarus-datac.
 The compiler resolves conditions. The source view shows the enclosing
@@ -137,6 +138,8 @@ def source_view(lines, selected, base, track=None):
             groups[words[1]] = i
         elif words[0] in ("levels", "classes"):
             groups["$" + words[1]] = i
+        elif words[0] == "decline":
+            section = None
         elif words[0] == "pattern":
             scopes.append(i)
             section = None
@@ -231,6 +234,21 @@ def duration_text(ticks, units):
     return f"{ticks} ticks" if extra else f"{whole}.{fraction}ms"
 
 
+def decline_edit(lines, change):
+    """Edit a file-local curve. Only the selected point is sampled."""
+    m = re.fullmatch(r"([a-z][a-z0-9-]*)=([0-9]+),([0-9]+)", change)
+    if not m or not 8 <= int(m[3]) <= int(m[2]) <= 2040:
+        raise ValueError("use NAME=START,END in tenths of Hz with 8 <= END <= START <= 2040")
+    name, start, end = m.groups()
+    for i, line in enumerate(lines):
+        words = line.split()
+        if words[:2] == ["decline", name] and len(words) == 4:
+            lines[i] = f"decline {name} {start} {end}"
+            return (f"line {i + 1}  {name}  {words[2]},{words[3]} -> {start},{end}  "
+                    "(curve shared within file, previewing one point)")
+    raise ValueError(f"unknown decline curve {name!r} in this file")
+
+
 def contour_edit(lines, track, change):
     """Select the H column belonging to this pitch target on the given line."""
     line, _, value = change.partition("=")
@@ -299,8 +317,9 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
     stage = "pitch" if height else "timing" if timing else "targets"
     source = inputs[-1]
     units = timing_units(source.parent) if timing else 1
+    decline = height and change[:1].isalpha()
     if height:
-        note = contour_edit(lines, track, change)
+        note = decline_edit(lines, change) if decline else contour_edit(lines, track, change)
     else:
         source, lines, note = named_edit(source, lines, change, group, timing, units)
     queries, entries, skipped = entry_queries(inputs[-2], [(track, None)])
@@ -328,6 +347,11 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
         if x != y:
             if timing:
                 pair = (duration_text(x[1], units), duration_text(y[1], units))
+            elif decline:
+                old, new = int(x[1]), int(y[1])
+                if (old & 127) != (new & 127):
+                    raise ValueError(f"unexpected change to H at entry {entry}")
+                pair = (f"v10 {(old >> 7) * 8}", f"v10 {(new >> 7) * 8}")
             elif height:
                 old, new = int(x[1]), int(y[1])
                 if old >> 7 != new >> 7:
@@ -353,7 +377,8 @@ def main():
     parser.add_argument("context", nargs="*", help="feature=value pairs for clarus-datac")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
-    mode.add_argument("--try", dest="change", metavar="NAME=VALUE", help="preview a named length, endpoint or contour LINE=H change")
+    mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
+                      help="preview a length, endpoint, contour LINE=H or decline NAME=START,END")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named length or shared group")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
@@ -380,7 +405,7 @@ def main():
         args.track = DURATIONS[args.track]
     elif args.track in HEIGHTS:
         if args.uses is not None or args.try_group is not None:
-            parser.error("pitch heights accept --entry, --try LINE=H or a feature context")
+            parser.error("pitch heights accept --entry, --try LINE=H, --try NAME=START,END or a feature context")
         try:
             stage, source = "pitch", height_source(base, args.track)
         except (OSError, ValueError) as exc:
