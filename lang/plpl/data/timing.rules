@@ -2,7 +2,7 @@
 #: kind duration
 #: lang plpl
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus plpl timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus plpl timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -40,3 +40,59 @@ closing
   when after=l,r -> 45ms
   when after=pause -> punctuation
   otherwise -> 30ms
+
+# When adding pitch targets, distinguish rising words before
+# checking the surrounding consonants.
+transitions
+
+transition-parts
+  within syllable=only
+    when after!=unlisted,E,a,c,e,i,o,u,x,edge -> single
+    within stress!=none
+      within carry!=after-two
+        when word-accent=minor -> single
+        when after!=unlisted,E,a,c,e,i,o,x,edge word-type=rise before!=pause,L,S,f,k,p,s,t,A -> single
+      end
+      within after=unlisted,E,a,c,e,i,o,x,edge word-accent!=minor word-type=rise
+        when join!=syllable -> single
+        when before=E,t -> single
+      end
+    end
+    otherwise -> divided
+  end
+  within after=E,a,c,e,i,o,u,x sound=i
+    when stress=none -> divided
+    when word-accent=minor carry=after-two -> divided
+    when word-accent!=minor word-type!=rise -> divided
+  end
+  within after=pause,E,a,c,e,i,o,u,x join=word
+    when sound=E,o same-word-ahead=no word-accent!=minor -> divided
+    within same-word-ahead!=no
+      when sound=E,a,c,e,o,u,x stress=none -> divided
+      when sound=E,o word-type!=plain -> divided
+    end
+    when sound=E,o carry!=before -> divided
+    within sound=unlisted,pause,G,a,c,e,u,x,edge
+      when stress=none -> divided
+      when word-accent!=minor word-type!=rise -> divided
+    end
+  end
+  within join=syllable
+    within sound=E,a,c,e,o,u,x
+      when stress=none -> divided
+      when word-accent!=minor word-type!=rise -> divided
+    end
+    when sound=E,a,e,o,x word-accent!=minor -> divided
+  end
+  otherwise -> single
+
+transition-target
+  within head-size=at-least-65
+    when word-type=rise before=m sound=c -> on
+    within word-type!=rise
+      when two-back=Z after=l,r sound=E -> on
+      when after=s two-back=p segment-index=at-least-3 -> on
+      when after=s two-back!=L,R,S,Z,f,p,s,v,z,A before=m three-ahead=edge sound!=E -> on
+    end
+  end
+  otherwise -> off

@@ -2,7 +2,7 @@
 #: kind duration
 #: lang jajp
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus jajp timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus jajp timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -79,3 +79,55 @@ closing
     end
   end
   otherwise -> long
+
+# Choose whether to divide the transition here. The fixed
+# transition-target setting above keeps pitch targets off.
+transitions
+
+transition-parts
+  within stress=none
+    within onset=none
+      within previous-stress=none after=a,e,i,o,u,c
+        when syllable=only -> divided
+        when before=N join!=none -> divided
+      end
+      within syllable!=only join=phrase
+        within before!=N
+          when sound=o -> divided
+          when sound=N,a,b,d,e,g,m,n,o,r,w,y,z,c before=b,f,m,p,w -> divided
+          when sound=e,a -> divided
+        end
+      end
+    end
+    within syllable!=only
+      within after=pause,a,e,i,o,u,c before!=N
+        when join=phrase sound=unlisted,pause,Z,i,u,edge -> divided
+        when two-ahead=t sound=i join=syllable previous-stress=none -> divided
+      end
+      within before!=pause,N,a,e,i,o,u,c two-ahead=t
+        when join!=phrase sound!=i after=i onset=none -> divided
+        when join!=phrase sound!=i after=u -> divided
+        when join=syllable sound=a after=a -> divided
+        when sound!=a,e,i after!=i join=syllable -> divided
+      end
+      when before!=N join!=phrase two-ahead=p after=o sound=a,e,i,o,u,c -> divided
+    end
+  end
+  within syllable!=only
+    within join!=phrase
+      when before!=N two-ahead=p after!=o two-back=Z sound=i -> divided
+      within stress=none
+        when before!=N two-ahead=p two-back=k sound=a -> divided
+        within before=S,Z,f,s,z two-ahead=S
+          when after=o -> divided
+          when join=syllable after=pause,a,e,i,o,u,c -> divided
+        end
+      end
+      within two-ahead!=S,p,t
+        when before!=N,g after=u sound=unlisted,pause,Z,e,i,u,edge -> divided
+        when before!=N two-back=S sound=i after=o -> divided
+      end
+      when before!=pause,N,a,e,i,o,u,c after!=u two-back=unlisted,Z,f,g,m,n,p,w,y,z two-ahead=k -> divided
+    end
+  end
+  otherwise -> single

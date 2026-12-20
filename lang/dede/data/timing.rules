@@ -2,7 +2,7 @@
 #: kind duration
 #: lang dede
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus dede timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus dede timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -3711,3 +3711,86 @@ closing
   when after=voiceless-stops phrase=only -> 60ms
   when after!=pause,@,A,G,R,S,a,e,f,i,j,l,m,n,o,s,u,w,x,y,X phrase=only before=unlisted,pause,@,G,R,S,a~,f,k,oe~,o~,p,s,t,w,x,X,edge -> 60ms
   otherwise -> 30ms
+
+# A pitch target requires a head setting of at least 65. Check
+# the join and the preceding vowel separately when dividing a transition.
+transitions
+
+transition-parts
+  within syllable!=only
+    within join=syllable
+      when sound=@,E,E:,E~,OE,R,Y,a~,e,oe,oe~,o~,u,y after=A -> divided
+      within sound=@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y previous-stress=none onset=none stress=none
+        when after=pause,@,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> divided
+        when after!=A,E,G,a,e,f,n,o,oe,s,t,u,x,X -> divided
+      end
+    end
+    otherwise -> single
+  end
+  when after=E sound!=i stress=none -> divided
+  when after=E -> single
+  within word=mid
+    when after=i before=k sound=o -> divided
+    when after=i before!=@,b,f,j,k,n,o,r stress=none onset=none -> divided
+    within two-ahead=o
+      when after!=i two-back!=A,E,G,O,R,U,a,b,e,f,g,i,l,m,n,o,p,r,s,t,u,w,y -> divided
+      when after=e before!=pause,S,d,f,k,l,p,s,t,x,X stress=none -> divided
+      when after=e before!=d,l stress=none sound!=A -> divided
+    end
+    when after!=i two-ahead!=o next-stress=primary previous-stress=none onset=none -> divided
+    within next-stress!=primary
+      when after!=i two-ahead=X -> divided
+      when after!=i two-ahead!=o sound=A onset=none previous-stress=none stress=none -> divided
+      when two-ahead!=o sound!=A after=A stress=none before!=n,t -> divided
+      within after!=A,i
+        when two-ahead=u sound=a -> divided
+        when two-ahead=O sound=o -> divided
+        when sound!=A two-ahead!=O,u two-back=z before=l -> divided
+      end
+      within two-back!=z
+        when two-ahead!=o,u after=y sound=o -> divided
+        within two-ahead!=O,o,u
+          when sound!=A three-ahead=j after=u -> divided
+          within three-ahead!=j
+            when sound=O after=R stress=none -> divided
+            when sound!=A,O,u after=w previous-stress=none -> divided
+            when after=o sound=y before=b,d,g,k,p,t -> divided
+            when sound!=A,O,y after=o before=m stress=none -> divided
+            when after=j before=S,Z sound=I -> divided
+          end
+        end
+      end
+    end
+  end
+  within word!=mid
+    when after=u two-back!=A,R,S,a,d,e,j,k,l,m,n,o,r,s,t,u,z -> divided
+    when after=u two-back=t previous-stress=none -> divided
+    within after=o
+      when two-back=b sound=@ -> divided
+      when before=I sound=@ -> divided
+      when two-back=g sound=@ -> divided
+      when before!=I two-ahead=t two-back=l,r -> divided
+      when two-back!=b,g before!=I two-ahead=a sound=R -> divided
+    end
+    within previous-stress=none
+      when after!=G,m,n,o,u sound=R -> divided
+      when after=E: -> divided
+    end
+    when after=A sound=@ -> divided
+    when two-ahead=edge after=w previous-stress=none -> divided
+    when after!=E:,o two-ahead!=edge two-back=p sound=@ before=G,g,k,x -> divided
+  end
+  otherwise -> single
+
+transition-target
+  within head-size=at-least-65
+    when after=z sound=y before=S,Z,f,s,v,x,z,X -> on
+    when after=z sound=U three-ahead=pause -> on
+    when after=z sound=u two-ahead=pause -> on
+    when before=w two-back=o after!=d,l,n,r,s,t,z -> on
+    when after=d before=p sound=O -> on
+    when after=d three-ahead=pause before=s -> on
+    when before!=w sound=o three-ahead=U after=l -> on
+    when sound=U before=k after=G,m,n -> on
+  end
+  otherwise -> off

@@ -388,9 +388,14 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     printf("  %s %u", row + 1 == clm_rule_count(p) ? "otherwise" : "rule", row + 1);
     if (*where(a, out, true, row, at, sizeof at))
         printf(" (%s)", at);
-    if (o->type == CLM_O_LENGTH) {
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG) {
         int32_t value;
-        printf(", duration %u\n", result);
+        if (o->type == CLM_O_LENGTH)
+            printf(", duration %u\n", result);
+        else if (!strcmp(clarus_clm_output_name(&a->e, out), "split"))
+            printf(", %s transition\n", result ? "divided" : "single");
+        else
+            printf(", transition pitch target %s\n", result ? "on" : "off");
         return trace == entry && clarus_clm_int(&a->e, out, feat, &value, NULL) == CLARUS_E_OK &&
                (uint32_t)value == result ? 0 : -1;
     }
@@ -602,7 +607,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
-    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH)
+    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG)
         return explain_select(&a, out, o, feat, entry);
     if (o->type == CLM_O_GUARD)
         return explain_guard(&a, o, feat, value, entry);

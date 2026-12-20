@@ -2,7 +2,7 @@
 #: kind duration
 #: lang fifi
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus fifi timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus fifi timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -819,3 +819,55 @@ closing
     when two-back!=G,f,g,i,k,m,n,s after=a -> punctuation
   end
   otherwise -> long
+
+# On single-sound syllables start with the onset and previous
+# stress. Elsewhere the next n has its own join conditions.
+transitions
+
+group fricatives S Z f s v z
+
+transition-parts
+  within syllable=only
+    within previous-stress=none onset=none
+      when word=last -> divided
+      when stress=none -> divided
+    end
+    when word!=last onset=none previous-stress!=none after=Y -> divided
+    otherwise -> single
+  end
+  within before=n
+    when join=syllable previous-stress=none onset=none stress=none -> divided
+    when join!=syllable after=e sound=o previous-stress!=none -> divided
+    when after=pause,A,O,a,ao,i,o,u,y join=word previous-stress=secondary -> divided
+    when after!=e join=word previous-stress!=none,secondary previous-class=vowel,glide onset=none -> divided
+  end
+  within onset=none
+    within join=syllable
+      when sound=a previous-stress=none stress=none -> divided
+      when before!=n sound=a previous-stress!=none after=A -> divided
+      when before=I previous-stress=none stress=none -> divided
+    end
+    when before!=I,n sound=e after=u previous-stress=none -> divided
+  end
+  when before!=G,I,k,l,n,r,t sound=e after=u previous-stress=none -> divided
+  within onset=none
+    when before!=I,n sound=e after=y -> divided
+    within previous-stress=none
+      when before!=I,n sound=e join=syllable after=pause,A,O,a,ao,e,i,o,u,y -> divided
+      when before!=I,n,p sound=o after=i -> divided
+    end
+  end
+  within before!=I,n sound=o
+    when after=e two-ahead=fricatives previous-stress=none -> divided
+    when after=e two-ahead=G,m,n stress=none -> divided
+    when after=e two-ahead!=G,S,Z,f,m,n,s,v,z onset=none two-back=fricatives -> divided
+    when after!=a,e,i two-back=j three-ahead=u previous-stress=none -> divided
+  end
+  when sound=o two-back!=j after=I before=fricatives -> divided
+  within before!=I,n
+    when sound=O after=i stress=none -> divided
+    when sound=O after=pause,A,O,a,ao,e,o,u,y two-ahead=k two-back=I,U,Y,j,w -> divided
+    when sound=A join=syllable onset=none previous-stress=none -> divided
+  end
+  when after=u sound=i onset=none before=pause,S,f,k,p,s,t -> divided
+  otherwise -> single

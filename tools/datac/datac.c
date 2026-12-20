@@ -273,7 +273,7 @@ int dc_compile(clarus_datac *dc, char *const *path, int npath)
     if (dc->nerror != 0)
         return -1;
 
-    if ((dc->duration.count || dc->pauses) && !dc_section_find(dc, "model/timing")) {
+    if ((dc->duration.count || dc->timing_programs) && !dc_section_find(dc, "model/timing")) {
         clarus_datac_error(dc, NULL, 0, "duration settings need a timing model");
         return -1;
     }

@@ -2,7 +2,7 @@
 #: kind duration
 #: lang esus
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus esus timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus esus timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -487,3 +487,56 @@ closing
   when after!=R,r,w -> 50ms
   when after=w -> 40ms
   otherwise -> 45ms
+
+# Check stress carry, word type and nuclear tone on single-sound
+# syllables. Other syllables can divide a vowel across a join.
+transitions
+
+group liquids L R l r
+
+transition-parts
+  within syllable=only
+    when nuclear-tone=address after=i before!=pause -> single
+    within nuclear-tone!=address
+      when word-type=rise word=mid two-back=l,y before!=G,g,j,k,ng -> single
+      when word-type!=rise carry=after-two sound=i after=e -> single
+      when word-type!=rise carry!=after-two two-back=B before=D three-ahead=n two-ahead=e after=i -> single
+    end
+    when after!=pause,B,D,G,S,f,j,k,l,m,n,p,r,s,t -> divided
+  end
+  within join=word
+    when word-type=low sound=u before=l two-back!=liquids -> single
+    when word-type=low sound=u before=l after=a -> single
+    when syllable!=only sound=vowels after!=B,D,G,S,f,j,k,l,m,n,p,r,s,t -> divided
+  end
+  when word-type!=plain two-ahead=m before=l -> single
+  when word-type!=plain,low two-ahead!=m two-back=l -> single
+  when syllable!=only join=syllable sound=vowels -> divided
+  otherwise -> single
+
+transition-target
+  within head-size=at-least-65
+    within after=l
+      within two-ahead=edge
+        when sound=D,o two-back=pause,S,f,j,k,p,s,t -> on
+        when word-size=under-3 sound=a -> on
+        when sound!=D,o word-size=at-least-3 word-type=plain -> on
+      end
+      within word-type!=plain two-ahead!=edge
+        when before=pause,B,D,G,S,a,e,f,i,k,l,n,o,r,s,t,u,y three-ahead=edge -> on
+        when before=pause,B,D,G,S,a,e,f,i,k,l,n,r,t,u,y two-back=B,D,G,S,f,j,s,z -> on
+        when before!=pause,B,D,G,S,a,e,f,i,k,l,n,o,r,s,t,u,y stress!=none -> on
+      end
+    end
+    when before=ng after=S sound=e -> on
+    when before=ng after=w,y stress=none sound!=u -> on
+    when before!=ng three-ahead=N after=n -> on
+    when before=f after=n join!=none -> on
+    within three-ahead!=N
+      when before=w sound=a after=B,D,G,S,f,j,s,z -> on
+      when before=B after=m sound=o -> on
+      when before=m after=n sound=a join!=none next-join!=syllable -> on
+      when before=l after=s sound=e next-join=none join=none stress=none -> on
+    end
+  end
+  otherwise -> off

@@ -88,7 +88,7 @@ typedef struct clm_use {
 } clm_use;                  /* 12 bytes */
 
 enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
-       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH };
+       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG };
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
@@ -115,8 +115,8 @@ typedef struct clm_guard {
     uint16_t arg;        /* unsigned set index, otherwise a signed 16-bit literal */
 } clm_guard;
 
-/* SELECT uses the same predicates as GUARD and chooses the first
-   matching record. A second list is consulted only
+/* SELECT, LENGTH and FLAG use the same predicates as GUARD and choose
+   the first matching result. A second list is consulted only
    for diagnostic entry numbers, including distinct equal-valued leaves. */
 enum { CLM_SELECT_MAX = 16, CLM_STREAM = 128, CLM_TEST_ID = 127 };
 typedef struct clm_select {

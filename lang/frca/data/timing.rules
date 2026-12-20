@@ -2,7 +2,7 @@
 #: kind duration
 #: lang frca
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus frca timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus frca timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -126,3 +126,89 @@ closing
   when two-ahead!=c before=S after=i two-back!=S,Z,f,s,v,z -> 150ms
   when before=b two-ahead=oe -> 150ms
   otherwise -> 60ms
+
+# Only two glide contexts add a pitch target. Both require a head
+# setting of at least 65.
+transitions
+
+group vowels A E E~ I U Y a a~ c e eu i o oe oe~ o~ u x y @E
+group voiceless-or-pause pause S f k p s t
+
+transition-parts
+  within syllable=only
+    when after!=vowels -> single
+    when stress=primary word-accent=minor before!=S -> single
+    when stress=primary word-accent!=minor word-type=rise sound!=e -> single
+    otherwise -> divided
+  end
+  within sound=oe~
+    when after!=vowels -> single
+    when stress=primary two-back=Z,l -> single
+    otherwise -> divided
+  end
+  when sound=Y after!=vowels -> single
+  when sound=Y before=l,r after=a~ -> single
+  when sound=Y -> divided
+  within before=N
+    when after=pause,H,S,Z,b,d,f,g,j,k,l,m,n,nj,oe,p,r,s,t,v,w,z -> single
+    when three-ahead=d,g,k word-accent!=unaccented -> single
+    within stress=primary
+      within three-ahead=E,U,Y,a~,eu,i,l,s,z
+        when after!=o~ join=syllable -> single
+        when after!=e,o~ -> single
+      end
+      within three-ahead!=E,U,Y,a~,d,eu,g,i,k,l,s,z
+        when two-back=o -> single
+        when two-ahead=S,Z after!=o -> single
+      end
+      when three-ahead!=d,g,k after=a~ two-ahead=t -> single
+    end
+  end
+  within three-ahead!=U,m,n,o~,r,s,v,z,@E,notyet onset!=none before!=i,s
+    when stress!=primary -> divided
+    when after!=E sound!=a -> divided
+    when after=a -> divided
+  end
+  within before!=N
+    when onset!=none -> single
+    within sound=A,E,E~,H,I,S,U,Z,a
+      when after=pause,H,S,Z,b,d,f,g,j,k,l,m,n,ng,nj,p,r,s,t,v,w,z,N -> single
+      within after!=unlisted,R,a~,oe~,o~,?,edge
+        when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> single
+        within stress=primary
+          within word-accent=minor
+            when after=E~ -> single
+            otherwise -> single
+          end
+          when after!=unlisted,E~,R,a~,oe~,o~,?,edge word-type=rise -> single
+        end
+      end
+      when after=unlisted,R,a~,oe~,o~,?,edge stress=primary next-stress=none three-ahead!=S,Z,f,s,v,z two-ahead!=m,n,ng,nj,N -> single
+      when stress!=primary sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> single
+    end
+    when sound!=A,E,E~,H,I,S,U,Y,Z,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,@E -> single
+    within sound!=A,E,E~,H,I,S,U,Z,a
+      when after=pause,H,S,Z,b,d,f,g,j,k,l,m,n,ng,nj,p,r,s,t,v,w,z,@E -> single
+      when after=pause,H,S,Z,b,d,f,g,j,k,l,m,n,ng,nj,oe,p,r,s,t,v,w,z,@E word-type=unaccented,rise two-ahead!=l,r -> single
+      when after=o~ sound=c two-back=voiceless-or-pause -> divided
+      within stress=primary
+        within two-back=E,Z,a~,d,i,k,l,m,n,p,r,s,t,u,v,w,y,z,edge next-stress=none two-ahead!=pause
+          when after=unlisted,A,E,I,R,U,Y,a,a~,c,e,eu,i,o,oe~,o~,u,x,y,N,?,edge -> single
+          when after!=pause,H,S,Z,b,d,f,g,j,k,l,m,n,ng,nj,oe,p,r,s,t,v,w,z,@E before=voiceless-or-pause -> single
+        end
+        within next-stress!=none
+          when before=f,z after=u -> single
+          when before=f,z sound=c after=a~ -> single
+          when before=S,Z,s,v after=a -> single
+        end
+      end
+    end
+  end
+  otherwise -> divided
+
+transition-target
+  within head-size=at-least-65
+    when after=w phrase-type=wh-question before=pause -> on
+    when after=j two-back=p previous-stress!=none three-ahead!=voiceless-or-pause -> on
+  end
+  otherwise -> off

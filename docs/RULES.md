@@ -7,7 +7,7 @@ measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
 All 15 languages also have [duration settings](#duration-settings),
-[pause rules](PAUSES.md) and
+[pause rules](PAUSES.md), [transition decisions](#transition-decisions) and
 [pitch settings](#pitch-settings), together with
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
@@ -23,7 +23,8 @@ zig build check-rules
 ```
 
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
-in place of `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md) and [vowel reductions](#vowel-reductions)
+in place of `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
+[transition decisions](#transition-decisions) and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
 Where present, `data/accents.rules` supplies the accent tables.
 `data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
@@ -71,7 +72,7 @@ without that option also tests command-line character conversion.
 Start with [US English](../lang/enus/data/timing.rules) and
 [Brazilian Portuguese](../lang/ptbr/data/timing.rules). Each fixed setting
 controls one output. The same key has the same meaning across languages.
-Use the [pauses section](PAUSES.md) at the end of the file when the length
+Use the [pauses section](PAUSES.md) after the settings when the length
 depends on context, as it does for German voice changes. An omitted
 output falls back to the timing model.
 
@@ -120,6 +121,76 @@ models at `3e41be0`. The measured values retain their `measured` origin
 and references to the original corpus descriptions. The setting names,
 unit conversion and direct execution are new. Document new measurements
 in the file header before distributing a changed setting.
+
+## Transition decisions
+
+The `transitions` section comes last in `timing.rules`. Its conditions
+use the local sound window, including `after` for the preceding sound,
+`before` for the following one and `three-ahead` for the third following
+sound. Use the same groups, ordered conditions and nested scopes as
+[pause rules](PAUSES.md). Names such as `word-type=rise`,
+`word-break=none` and `emphasis=none` use the language's own code tables.
+Only features declared in the local timing model are available.
+
+Each language has two decisions about the transition into a sound.
+
+| Program | Allowed outcomes | Effect |
+|---|---|---|
+| `transition-parts` | `single`, `divided` | Choose one piece or request two pieces for the transition. |
+| `transition-target` | `off`, `on` | Allow space for a pitch target 97 percent through an undivided vowel transition. |
+
+The duration engine scales the measured lead for speech rate. A divided
+lead longer than 1 ms puts the smaller half first for odd lengths. Each
+piece is then raised to its own minimum. A request to divide a lead of
+1 ms or less still takes the single-piece path.
+
+For a single piece, first apply `minimum-transition`. With a pitch target
+on a vowel, compute `floor(97 * length / 100)` in milliseconds and leave
+at least `minimum-second-part` after that point. For example, a 40 ms
+lead places the target at 38 ms. With a 3 ms minimum after the target,
+the lead grows to 41 ms. The two flags themselves never undergo rate
+or unit conversion.
+
+In [Canadian French](../lang/frca/data/timing.rules) the target can be
+enabled in two contexts, both requiring a head setting of at least 65.
+The group `voiceless-or-pause` is defined earlier in the file.
+
+```text
+transition-target
+  within head-size=at-least-65
+    when after=w phrase-type=wh-question before=pause -> on
+    when after=j two-back=p previous-stress!=none three-ahead!=voiceless-or-pause -> on
+  end
+  otherwise -> off
+```
+
+Inspect the first context with the original feature names.
+
+```sh
+zig-out/host/clarus-datac --explain timing/lead.target \
+  lang/frca/data/phones.tsv lang/frca/data/mouth.tsv \
+  lang/frca/data/codes-core.tsv lang/frca/data/codes.tsv \
+  lang/frca/data/timing.rules lang/frca/data/timing.clm \
+  v_head=65 snd_prev=w p_type=8 snd_next=0
+```
+
+This prints `transition pitch target on` and entry 8 of 17. Try a head
+setting of 64. Changing the threshold to 64 then enables the target
+while retaining entry 6 for that input. Use `zig build check-rules` to
+detect the difference from the reference. For a second example,
+[Korean](../lang/kokr/data/timing.rules) allows division only at a
+syllable join. Its pitch target is always off, expressed as the fixed
+setting `transition-target off` before the programs.
+
+All 15 division programs and 11 conditional pitch-target programs were
+derived from the existing Clarus timing measurements at `3e41be0`.
+Four languages already had constant targets. The grouping, ordered
+exceptions and shared defaults describe those measurements. The earlier
+training history remains unverified. The timing arithmetic above comes
+from the local [duration engine](../src/model/dur.c). The compiler
+checks the scalar values and diagnostic entries against each reference
+tree. In English, `notyet` can affect both decisions. Preserve the
+distinction between an unresolved neighbor and a known edge.
 
 ## Vowel reductions
 

@@ -1558,7 +1558,7 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
         }
         size += 1 + signs + (header.rules ? n : 2 * n);
         if (i < rules) {
-            uint32_t index = s->units ? row->result : (uint32_t)o->pool->rec[row->result].index;
+            uint32_t index = s->result != DC_RECORD ? row->result : (uint32_t)o->pool->rec[row->result].index;
             size += dst ? put_uleb(dst + size, index) : uleb_len(index);
         }
         last = row;
@@ -2050,7 +2050,8 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->select) {
                 dc_select *s = o->select;
                 uint32_t bytes = write_clauses(NULL, o);
-                eo->type = s->units ? CLM_O_LENGTH : CLM_O_SELECT;
+                eo->type = s->result == DC_RECORD ? CLM_O_SELECT :
+                           s->result == DC_LENGTH ? CLM_O_LENGTH : CLM_O_FLAG;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
                 clm_select header = stream_header(s);
@@ -2385,9 +2386,12 @@ static void bind_select(model *m, dc_select *s)
     clarus_datac *dc = m->dc;
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
-    if (s->units) {
-        int set = !strcmp(s->name, "pause.lead") ? CLARUS_FS_LOCAL : CLARUS_FS_PAUSE;
-        if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_INT || o->unit != CLM_U_MS ||
+    if (s->result != DC_RECORD) {
+        int set = s->result == DC_LENGTH && strcmp(s->name, "pause.lead") ? CLARUS_FS_PAUSE : CLARUS_FS_LOCAL;
+        /* lead.target is a flag even though the model declares the
+           output in milliseconds. It never uses the speed formula. */
+        int unit = s->result == DC_SPLIT ? CLM_U_INT : CLM_U_MS;
+        if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_INT || o->unit != unit ||
             o->set != set || o->setting || o->nleaf > UINT16_MAX || dc->schema_file) {
             clarus_datac_error(dc, s->file, s->line, "expected a distinct timing output '%s'", s->name);
             return;
@@ -2441,7 +2445,7 @@ static void bind_select(model *m, dc_select *s)
         m->set[m->nset++] = (setdef){ .name = t->name, .voc = ft->voc, .val = t->members,
                                       .n = t->n, .line = s->line, .index = t->arg };
     }
-    for (unsigned j = 0; !s->units && j < s->header.rules; j++) {
+    for (unsigned j = 0; s->result == DC_RECORD && j < s->header.rules; j++) {
         if (s->shaped && !bind_span(m, s, j))
             return;
         s->rules[j].result = (uint32_t)action_record(m, output, s->actions + j, s->lines[j]);
@@ -2612,7 +2616,7 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
             return;
     }
     dc_select *programs = !strcmp(name, "targets") ? dc->adjustments :
-                          !strcmp(name, "timing") ? dc->pauses : NULL;
+                          !strcmp(name, "timing") ? dc->timing_programs : NULL;
     if (programs) {
         for (dc_select *s = programs; s; s = s->next)
             bind_select(m, s);
@@ -2806,9 +2810,10 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
         const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
 
-        if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH) {
+        if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG) {
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
-            printf("%s %s %s tests %u rules %u entries %u\n", o->type == CLM_O_LENGTH ? "length" : "select",
+            printf("%s %s %s tests %u rules %u entries %u\n",
+                   o->type == CLM_O_LENGTH ? "length" : o->type == CLM_O_FLAG ? "flag" : "select",
                    str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);

@@ -863,6 +863,34 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         out->unit = CLM_U_MS;
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
+    /* A split uses an integer unit, a pitch-target flag has the
+       historic millisecond unit. Both are exactly one bit. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        out->type = CLM_O_FLAG;
+        for (int unit = CLM_U_INT; unit <= CLM_U_MS; unit++) {
+            out->unit = (uint8_t)unit;
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = 16;
+            v[F_B] = 8;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, 0);
+            CHECK_EQ(entry, 0u);
+            v[F_A] = -1;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, 1);
+            code[5] = 2;
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            code[5] = 1;
+        }
+        out->unit = 2;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
     /* Retain the literal stream above as a compatibility test. Reuse
        alpha == 16 across two rules with opposite beta tests. The
        second diagnostic consists solely of the preceding prefix. */

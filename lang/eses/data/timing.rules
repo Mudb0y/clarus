@@ -2,7 +2,7 @@
 #: kind duration
 #: lang eses
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus eses timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus eses timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -436,3 +436,110 @@ closing
   when after!=R,r,w -> 50ms
   when after=w -> 40ms
   otherwise -> 45ms
+
+# For small heads most pitch targets drop out. Check the cases
+# after r before changing the general threshold.
+transitions
+
+group liquids L R l r
+group labials B b m p w
+
+transition-parts
+  within syllable=only
+    within stress=none
+      within nuclear-tone=address
+        when before=d,k,s -> single
+        when after=i before!=pause -> single
+      end
+      when before=d three-ahead=n two-back=B two-ahead=e -> single
+    end
+    within stress!=none
+      when word-accent=minor nuclear-tone!=address -> single
+      within word-accent!=minor
+        when word-type=rise two-back=l join=syllable -> single
+        when word-type!=rise before=k next-stress!=none after!=e -> single
+      end
+    end
+    when after!=pause,B,D,G,L,S,T,f,j,k,l,m,n,p,r,s,t -> divided
+  end
+  within join=word
+    within stress!=none
+      within word-accent=minor
+        when before=D,L,t,y -> single
+        when three-ahead!=edge -> single
+      end
+      when before!=D,L,t,y word-accent!=minor word-size=at-least-5 -> single
+    end
+    when syllable!=only sound=vowels after!=B,D,G,L,S,T,f,j,k,l,m,n,p,r,s,t -> divided
+  end
+  when after=i sound=vowels before!=w -> divided
+  within before!=B,D,S,T,a,d,e,i,l,n,o,r,t,u,w,y
+    when stress!=none word-accent=minor nuclear-tone!=address -> single
+    when syllable!=only after!=i join=syllable -> divided
+  end
+  when word-accent=minor stress!=none two-ahead!=pause -> single
+  within word-accent!=minor
+    within two-ahead=labials
+      when phrase-type=comma,wh-question sound=a -> single
+      when phrase-type!=comma,wh-question before=l word-type!=plain -> single
+    end
+    when two-ahead!=labials word-type=rise two-back=l -> single
+  end
+  when syllable!=only after!=i join=syllable sound=vowels -> divided
+  otherwise -> single
+
+transition-target
+  within head-size=under-65
+    within after=r
+      within next-pause=voice sound=a
+        when two-ahead=b -> on
+        when two-back!=B,D,G,a,b,e,i,p,t -> on
+      end
+      within next-pause!=voice first-word!=no
+        when three-ahead=pause two-back=o next-join=word -> on
+        when three-ahead=ng before=s sound=a stress=none -> on
+      end
+    end
+    otherwise -> off
+  end
+  when two-ahead=edge after=l syllable-size=under-3 -> on
+  within word=last
+    when after=L,l,r three-ahead=t next-stress!=none -> off
+    within previous-stress!=none after=R,r two-ahead!=edge word-accent=minor sound=a
+      within two-back=pause,a,e,i,o,u
+        when three-ahead!=T,a,g,s -> on
+        when before!=a,d,e,u -> on
+        when two-back=pause,e,i,o,u before=a,d three-ahead!=pause,S,T,f,j,k,p,s,t -> on
+      end
+    end
+  end
+  within two-ahead!=edge
+    within word!=last
+      within three-ahead=edge
+        when after=l before=s two-back=pause,a,e,i,o,u stress=none -> on
+        when after=liquids sound!=u two-back!=r -> off
+        when after=liquids -> on
+      end
+      when two-back=G before=D,T after=l -> on
+      when after=liquids two-back!=G three-ahead=d before=labials -> on
+      when after=liquids two-back!=G three-ahead!=d sound=i before=e -> on
+    end
+  end
+  when after=D before=b,d,g,k,p,t sound=o three-ahead=f,l,r word-size=under-3 word-accent!=unaccented -> on
+  when after=D before=d,g,k,t sound=o word-size=under-4 three-ahead!=f,l,r previous-stress!=none -> on
+  when after=D before!=b,d,g,k,p,t two-ahead=pause sound=e -> on
+  within after!=D,L,R,l,r
+    when two-back=z before=pause sound!=a word-type!=plain -> on
+    when two-back=edge before=pause -> on
+    when two-back=g before=k -> on
+    when two-back!=g,z,edge three-ahead=unlisted,y,z,ng,v,Z,J,edge before=w -> on
+  end
+  within three-ahead=unlisted,y,z,ng,v,Z,J,edge
+    within two-back!=g,z,edge before=l
+      when after=T -> on
+      when after=n join=none sound!=a -> on
+    end
+    when before!=l after=b,m,p,w sound=o two-back=liquids -> on
+    when after=B sound=o two-back=i before=B,D,G,S,T,Y,f,j,s,z -> on
+  end
+  otherwise -> off

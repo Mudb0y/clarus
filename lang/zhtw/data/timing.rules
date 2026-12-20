@@ -2,7 +2,7 @@
 #: kind duration
 #: lang zhtw
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus zhtw timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus zhtw timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -62,3 +62,35 @@ closing
   when two-back=edge before=edge -> 60ms
   when before=edge two-back=_w after=_a carry=on head-size=under-65 -> punctuation
   otherwise -> 55ms
+
+# The pitch target after the measured s context can apply at any
+# head size. The other context needs a setting of at least 65.
+transitions
+
+transition-parts
+  within syllable=only
+    when after=_u before!=pause,_n,_t -> divided
+    when stress!=none after=_o sound=_W -> single
+    within after!=pause,_@,_G,_S,_n,_r,_s,_u sound!=_I,_i,_o,_u
+      when stress!=none -> divided
+      when before!=pause -> divided
+    end
+  end
+  within syllable!=only
+    when before=_r after=_a two-ahead!=_@,_A,_R,_U,_V,_a,_o,_u,_x three-ahead!=_i -> divided
+    when before=_r after=unlisted,_B,_D,_E,_O,_R,_V,_W,_Y,_c,_e,_i,_j,_o,_q,_u,_v,edge previous-stress!=none -> divided
+    within before!=_r
+      when two-back=_v -> divided
+      when sound=_A after!=pause,_@,_G,_H,_S,_X,_Z,_b,_d,_f,_g,_h,_k,_l,_m,_n,_p,_r,_s,_t,_w,_x,_y,_z previous-stress!=none -> divided
+      when sound=_e after!=pause,_G,_S,_X,_b,_d,_f,_g,_h,_k,_l,_m,_n,_p,_s,_w,_z -> divided
+      when sound!=_A before=_k after=_o -> divided
+      when sound!=_A,_e before=_n join=word after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u -> divided
+      when before!=_k,_n,_r sound=_@,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u after=_V -> divided
+    end
+  end
+  otherwise -> single
+
+transition-target
+  when two-back=_s before=_l three-ahead=pause previous-stress!=primary -> on
+  when two-back!=_s three-ahead=_t head-size=at-least-65 after=_Z -> on
+  otherwise -> off

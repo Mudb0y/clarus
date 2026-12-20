@@ -2,7 +2,7 @@
 #: kind duration
 #: lang itit
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus itit timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus itit timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -39,3 +39,92 @@ closing
   when after=N,m,n -> 25ms
   when after=l,r -> 45ms
   otherwise -> 30ms
+
+# Use one vowel inventory for the split rules. The pitch target
+# requires a head setting of at least 65.
+transitions
+
+group vowels E a c e i o u
+
+transition-parts
+  within syllable=only
+    when after!=vowels -> single
+    within word-accent=accented,nuclear stress!=none
+      when word-type=plain,fall -> single
+      within word-type=plain,rise,fall
+        when join!=syllable -> single
+        when sound=a,c,e,u before!=b -> single
+      end
+    end
+    otherwise -> divided
+  end
+  within after=pause,E,a,c,e,i,o,u join=word
+    within sound=vowels
+      when word-type!=plain,rise,fall -> divided
+      when word-accent!=accented,nuclear -> divided
+      when sound=E,c carry!=before -> divided
+    end
+    when stress!=none word-accent=accented,nuclear word-type=plain,rise,fall -> single
+    when sound=unlisted,pause,G,N,Z,a,e,i,o,u,edge -> divided
+  end
+  when join=word -> single
+  within two-back=r
+    within three-ahead=u
+      when before=k sound=o after!=pause,S,f,k,p,s,t -> divided
+      when before=k sound=E,a,c,e,i,u phrase-tone!=low word-accent!=accented -> divided
+      when before=s sound=a -> divided
+      when before=n after=e -> divided
+    end
+    within three-ahead!=u
+      when before=l after=e sound=vowels -> divided
+      when before=l after=i sound=a -> divided
+      within syllable-from-end=under-5
+        within before=G,N,m,n
+          when three-ahead!=pause,E,S,n,o,s,t,y,edge stress!=none word-type=plain,fall -> single
+          when three-ahead!=pause,E,S,n,o,s,t,u,y,edge join!=none -> divided
+          when join!=none sound=E -> divided
+        end
+        within before=r
+          when after=a sound=vowels -> divided
+          when after=i sound=o -> divided
+          when after=o sound=vowels -> divided
+        end
+        when before=v join!=none sound=vowels -> divided
+        when before=g join!=none -> divided
+        when before!=G,N,g,l,m,n,r,v sound=a after=pause,E,a,c,e,i,o,u -> divided
+      end
+      when before!=l syllable-from-end=at-least-5 sound=o after!=pause,S,f,k,p,s,t -> divided
+    end
+  end
+  within sound=unlisted,pause,E,Z,c,i,o,u,edge two-back!=r after=o
+    when stress=none -> divided
+    when nuclear-tone!=exclamation,final -> divided
+  end
+  within after!=o
+    when two-back=Z sound=unlisted,pause,E,e,o,u,w,edge -> divided
+    within sound=vowels
+      when two-back=Z word-type!=plain,fall -> divided
+      when after=e word-type=plain,fall stress!=none word-accent!=unaccented -> single
+      when two-back!=Z,r after=e -> divided
+    end
+    when two-back=L sound=E -> divided
+    within join=syllable
+      when two-back!=L,r sound=e stress=none -> divided
+      when two-back!=b,f,r sound=E -> divided
+      within sound=unlisted,pause,G,Z,a,i,o,u,edge after!=e,o two-ahead!=E,a,k,v syllables-left=under-29
+        when two-back!=L,Z,p,r -> divided
+        when two-back!=L,Z,r word-type!=plain -> divided
+      end
+    end
+  end
+  otherwise -> single
+
+transition-target
+  within head-size=at-least-65
+    when sound=c three-ahead=S -> on
+    when sound=c after=r three-ahead=o word-type!=plain -> on
+    when sound!=c after=y three-ahead=s next-join=none -> on
+    when after=y three-ahead!=s two-back=n sound=E word-type=fall -> on
+    when before=s after=r next-join=syllable sound=e stress!=none -> on
+  end
+  otherwise -> off

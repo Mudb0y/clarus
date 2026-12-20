@@ -2,7 +2,7 @@
 #: kind duration
 #: lang zhcn
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus zhcn timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus zhcn timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -82,3 +82,35 @@ closing
   end
   when two-ahead!=_E,_e two-back!=_b,_g three-ahead=_m carry=after-two before=_b,_m,_p,_w -> punctuation
   otherwise -> 50ms
+
+# Separate the transition into r from other consonant contexts.
+# For a large head the third sound ahead can enable a pitch target.
+transitions
+
+group vowel-group _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
+
+transition-parts
+  within syllable=only
+    when sound=_a,_u after=_O,_Y,_a,_u before!=_@,_A,_E,_I,_R,_U,_V,_Y,_a,_c,_i,_o,_u -> single
+    when sound!=_a,_u previous-stress=none before=_D,_l,_m -> single
+    when after!=pause,_@,_G,_b,_n,_r -> divided
+  end
+  within sound=vowel-group before=_r
+    when after=_a two-ahead!=_G,_g,_h,_k -> divided
+    when after=unlisted,_B,_D,_E,_O,_R,_T,_V,_W,_Y,_c,_e,_i,_j,_o,_q,_u,edge previous-stress!=none -> divided
+  end
+  within syllable!=only
+    when before!=_r sound=_A after=unlisted,pause,_A,_B,_D,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_e,_i,_j,_o,_q,_u,edge previous-stress!=none -> divided
+    when sound!=_A,_D,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_p,_q,_s,_t,_x before=_k after=_o -> divided
+    when sound!=_A before=_G,_m,_n after=unlisted,_B,_D,_E,_G,_O,_R,_T,_W,_c,_e,_i,_j,_q,_u,_v,edge -> divided
+    when sound!=_A before=_G,_m,_n join=word after!=_@,_n -> divided
+    when before!=_G,_k,_m,_n,_r sound=_E join!=none -> divided
+  end
+  otherwise -> single
+
+transition-target
+  within head-size=at-least-65
+    when three-ahead=_t after=_Z -> on
+    when three-ahead!=_t sound=_o two-back=_h before!=pause,_D,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_p,_q,_s,_t,_x -> on
+  end
+  otherwise -> off

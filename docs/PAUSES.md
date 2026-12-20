@@ -24,7 +24,9 @@ editing an unusual mark or an explicit pause.
 | `punctuation` | `pause.mark` | Transition chosen when closing returns `punctuation` | Model ticks |
 
 Keep fixed settings and vowel reductions above the single `pauses`
-heading. Give each program one definition. In languages with constant
+heading. Give each program one definition. Put any
+[transition decisions](RULES.md#transition-decisions) after the pause
+programs. In languages with constant
 values the corresponding [fixed settings](RULES.md#duration-settings)
 are `voice-change-pause` and `punctuation-transition`.
 [German](../lang/dede/data/timing.rules) uses 24 ms on a voice change

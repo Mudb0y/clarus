@@ -2,7 +2,7 @@
 #: kind duration
 #: lang ptbr
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus ptbr timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus ptbr timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -44,3 +44,22 @@ closing
   when phrase!=only -> 1ms
   when after=pause -> punctuation
   otherwise -> 20ms
+
+# At a syllable join inside a multi-sound syllable, divide the
+# transition for the complete measured vowel group.
+transitions
+
+group vowel-group E a a~ c e e~ i i~ o o~ u u~ M
+
+transition-parts
+  within syllable=only
+    when two-back=w after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> single
+    when after!=pause,Z,f,l,m,n,r,v,z two-back!=y -> divided
+    when after=vowel-group -> divided
+  end
+  within sound=vowel-group
+    when syllable!=only join=word after!=f,l,m,n,r,z -> divided
+    when syllable!=only join=syllable -> divided
+    when after=i -> divided
+  end
+  otherwise -> single

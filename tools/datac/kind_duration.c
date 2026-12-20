@@ -158,8 +158,8 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             clarus_datac_error(dc, f, line, "too many words in duration setting");
             continue;
         }
-        if (n == 1 && !strcmp(w[0], "pauses")) {
-            if (dc_parse_pauses(dc, f, i + 1, unit) < 0)
+        if (n == 1 && (!strcmp(w[0], "pauses") || !strcmp(w[0], "transitions"))) {
+            if (dc_parse_timing(dc, f, i + 1, unit, !strcmp(w[0], "transitions")) < 0)
                 return -1;
             break;
         }
@@ -186,7 +186,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         if (settings[k].type == RESOLUTION)
             unit = value;
     }
-    if (!dc->duration.count && !dc->pauses)
+    if (!dc->duration.count && !dc->timing_programs)
         clarus_datac_error(dc, f, 0, "empty duration settings");
     /* Only the length passed through the model's speed form uses ticks. */
     if (transition) {

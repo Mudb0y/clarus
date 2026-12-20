@@ -2,7 +2,7 @@
 #: kind duration
 #: lang kokr
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus kokr timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus kokr timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -382,3 +382,18 @@ closing
     end
   end
   otherwise -> medium
+
+# Only syllable joins can divide the transition. The
+# onset test and the neighboring releases refine that decision.
+transitions
+
+transition-parts
+  within join=syllable
+    when sound=_a onset=none -> divided
+    when before=g onset=none sound=_A,_E,_U,_a,_e,_i,_o,_u -> divided
+    within sound!=unlisted,pause,Z,_E,_U,_a,_e,_i,_o,_u,k,p,edge after=_a
+      when before=m,d -> divided
+    end
+    when sound=unlisted,pause,Z,_E,_U,_e,_i,_o,_u,k,p,edge onset=none -> divided
+  end
+  otherwise -> single

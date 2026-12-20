@@ -2,7 +2,7 @@
 #: kind duration
 #: lang frfr
 #: origin measured
-#: source Timing settings and pause contexts from the Clarus frfr timing.clm model at 3e41be0
+#: source Timing settings, pauses and transitions from the Clarus frfr timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -86,3 +86,155 @@ closing
     when after!=i,u two-back=d,r -> punctuation
   end
   otherwise -> long
+
+# The split depends on neighboring vowels and stress. Keep the
+# small-head pitch targets separate from the other cases.
+transitions
+
+group vowels E E~ a a~ c e eu i o oe oe~ o~ u x y
+group voiceless-or-pause pause S f k p s t
+
+transition-parts
+  within syllable=only
+    when after!=vowels -> single
+    within stress=primary
+      within word-accent=minor
+        when next-stress!=primary -> single
+        within two-ahead=E,a~,c,l,o~,s,w,N
+          within before=E,S,a~,d,k,l,n,p,v
+            when sound=a after=e -> divided
+            otherwise -> single
+          end
+          when two-back=i,p syllables-left=under-9 -> single
+        end
+        when two-ahead!=E,a~,c,l,o~,s,w,N three-ahead=E,k -> single
+      end
+    end
+    within stress!=primary
+      when after=oe sound=oe~ -> single
+      when three-ahead=w after=o~ sound=e -> single
+      within next-stress=secondary three-ahead!=w
+        within syllables-left=under-19
+          when after!=oe two-ahead=a~ two-back=m sound!=E emphasis=none -> single
+          when two-ahead!=a~ two-back=d before=g,k,ng after=i -> single
+        end
+        when syllables-left=at-least-19 after=o~ before=voiceless-or-pause -> single
+      end
+    end
+    otherwise -> divided
+  end
+  when sound=oe~ after=vowels -> divided
+  when sound=oe~ -> single
+  within before=N
+    when after!=vowels -> single
+    when three-ahead=d,k word-type!=unaccented -> single
+    when join=syllable three-ahead=a~,b,eu,l,o,oe,s,u,y word-accent=minor -> single
+    when three-ahead!=a~,b,d,eu,k,l,o,oe,s,u,y join=syllable two-back=S -> single
+    within three-ahead!=d,k join!=syllable
+      when two-back=o stress=primary -> single
+      when after=x two-back=l,r onset!=none -> single
+    end
+    otherwise -> divided
+  end
+  within after=vowels sound=y before!=S,Z,f,s,v,z
+    when three-ahead!=d -> divided
+    when word-type=unaccented -> divided
+  end
+  when sound=y -> single
+  within onset!=none
+    when sound=H,c,w two-back=pause,d,l,m,r,s,t,edge -> single
+    within two-ahead=d,k,n,p
+      when sound!=H,c,w after!=o before!=l,r -> single
+      when sound!=E,H,c,w after!=a,o -> single
+    end
+    otherwise -> divided
+  end
+  within after=E,a,c,e,eu,i,o,oe,u,x,y sound=E,E~,a,a~,c
+    when stress!=primary -> divided
+    when word-accent!=minor -> divided
+    when next-stress=primary three-ahead!=E,a,j,oe,o~ -> divided
+  end
+  within sound=E,E~,H,S,Z,a,a~,b,c
+    when two-ahead=l before=b,m,p,w word-type!=unaccented -> single
+    within two-ahead!=l
+      when sound=H,S,Z,b -> single
+      when sound=E~,H,S,Z,a,a~,b,c three-ahead=notyet -> single
+      within three-ahead!=notyet two-back=r
+        when sound=E,E~,H,S,Z,a~,b,c before=p,r -> single
+        when before=p -> single
+      end
+    end
+    when after=unlisted,E~,R,a~,oe~,o~,?,edge two-back!=Z,p -> divided
+  end
+  within after!=pause,H,S,Z,b,d,f,g,j,k,l,m,n,nj,p,r,s,t,v,w,y,z sound=i
+    when word-accent=minor stress=primary -> single
+    otherwise -> divided
+  end
+  when sound=i after=vowels two-ahead=pause -> divided
+  when sound!=E,E~,H,S,Z,a,a~,b,c,i syllable-size=under-2 after!=pause -> divided
+  within syllable-size=at-least-2
+    within after=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
+      when sound=o before!=z -> divided
+      when sound=e,eu,oe,oe~,o~,u,x,y two-ahead=pause -> divided
+      when sound=e,eu,o,oe,oe~,o~,u,x,y,N two-ahead=v before=l -> divided
+    end
+    when two-ahead=v before=r sound=e -> divided
+    when sound=e,eu,oe,oe~,o~,u,x,y,N two-ahead=notyet -> divided
+    when two-ahead!=v sound=u after=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N -> divided
+    when two-ahead!=pause,v sound=oe after!=pause,H,S,Z,b,d,f,g,j,k,l,m,n,nj,p,r,s,t,u,v,w,z -> divided
+    when two-ahead!=v sound=oe after=vowels word-type=unaccented -> divided
+    when sound=e,eu,i,oe,oe~,o~,u,x,y,N two-ahead!=pause,v before=z after=a -> divided
+  end
+  otherwise -> single
+
+transition-target
+  within head-size=under-65
+    within next-pause=voice after=H
+      when two-ahead=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N three-ahead!=voiceless-or-pause -> on
+      when three-ahead=c -> on
+      when two-ahead=l three-ahead!=a -> on
+    end
+    otherwise -> off
+  end
+  within two-ahead=pause
+    within after=l
+      when sound=E,H,a,a~,d,i,j,l,oe,o~,p,t,u,v,w before!=b two-back!=o -> off
+      when sound!=E,H,a,a~,d,i,j,l,oe,o~,p,t,u,v,w before=voiceless-or-pause -> off
+      when join=none sound=c -> off
+      otherwise -> on
+    end
+    within before=N
+      when after=l,r two-back!=a,c,d,f,g,p,t,u -> on
+      when after=d sound=E~ -> on
+      when after!=pause,Z,b,d,f,j,m,n,nj,p,r,t,v,w sound!=o~ -> on
+    end
+    within before!=N
+      when after=b sound=E two-back!=S,Z,f,s,v,z -> on
+      when after=b sound=c three-ahead=unlisted,pause,R,S,f,k,p,s,t,?,edge -> on
+      when after=g sound=E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N -> on
+      when after=S before=l,r -> on
+    end
+  end
+  when after=w before=pause two-ahead!=unlisted,pause,R,S,f,k,p,s,t,?,edge two-back!=m -> on
+  when after=w before=pause two-ahead=b,m,w -> on
+  within two-ahead!=pause
+    when after=j before=unlisted,H,R,S,b,eu,j,k,m,ng,nj,oe~,o~,w,x,?,edge sound=e -> on
+    when after=j before=H,j,w -> on
+    when after!=Z,b,j,p,r,t,w three-ahead=E~ sound=u -> on
+    within three-ahead!=E~
+      when two-ahead=b after=n stress=none -> on
+      within after=s
+        when two-ahead!=pause,b before=v two-back=E -> on
+        when two-ahead=m,p,w before=v two-back=pause -> on
+        when two-ahead=c before=l sound=e -> on
+        when two-ahead!=pause,b,c before=Z sound=a stress=none -> on
+      end
+      when after!=j,l,r,s,w two-back=y two-ahead=i sound=e -> on
+      when two-ahead!=pause,b two-back!=y three-ahead=S after=m sound=E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N -> on
+      within three-ahead!=E~,S
+        when two-back!=y after=S two-ahead=n sound=a -> on
+        when two-ahead!=pause,b after=z two-back=l sound=e -> on
+      end
+    end
+  end
+  otherwise -> off
