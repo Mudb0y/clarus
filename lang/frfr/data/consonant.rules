@@ -5,6 +5,7 @@
 #: source Consonant lengths inferred from the Clarus frfr timing.clm model at 3e41be0
 #: corpus Existing duration measurements documented in that model
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 consonant
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -112,8 +113,7 @@ within sound=H,Z,b,d,g,j,m,n,p,r,v,w,z
         end
         within word-accent!=minor
           within before=stops,S,n
-            when before=coronals -> 35ms
-            otherwise -> 40ms
+            otherwise -> 40ms -5ms if before=coronals
           end
           when before=pause -> 90ms
         end
@@ -154,13 +154,11 @@ within sound=H,Z,b,d,g,j,m,n,p,r,v,w,z
       within next-join=word
         within previous-accent!=unaccented
           when before!=S,b,n,p,t -> sound-d+5ms
-          when before=coronals -> sound-d-5ms
-          otherwise -> sound-d
+          otherwise -> sound-d -5ms if before=coronals
         end
         when before!=S,Z,f,l,m,n,r,s,t,v -> 60ms
         within before=S,n
-          when before=unvoiced-except-glottal -> 45ms
-          otherwise -> 40ms
+          otherwise -> 40ms +5ms if before=unvoiced-except-glottal
         end
         when before=stops -> 55ms
       end
@@ -444,8 +442,7 @@ within sound=H,Z,b,d,g,j,m,n,p,r,v,w,z
       end
       within before!=a
         within after=b,d,g,r,v
-          when before=a~ -> sound-w
-          otherwise -> sound-w-5ms
+          otherwise -> sound-w-5ms +5ms if before=a~
         end
         when stress=primary -> 60ms
       end
@@ -832,8 +829,7 @@ within sound=H,Z,b,d,g,j,m,n,p,r,v,w,z
               otherwise -> short-p+2ms
             end
             within after!=vowels-and-N,pause
-              when before=u -> long-g+5ms
-              otherwise -> long-g
+              otherwise -> long-g +5ms if before=u
             end
             when before!=u -> short-g-5ms
           end
@@ -845,16 +841,14 @@ within sound=H,Z,b,d,g,j,m,n,p,r,v,w,z
         end
         within join=word
           within sound=voiceless-obstruents
-            when before=u -> short-p+2ms
-            otherwise -> short-p-5ms
+            otherwise -> short-p-5ms +7ms if before=u
           end
           when before!=a -> short-g
         end
         within join!=word
           when sound=voiceless-obstruents -> 15ms
           within after!=vowels-and-N,pause
-            when before=a -> long-g
-            otherwise -> long-g+5ms
+            otherwise -> long-g+5ms -5ms if before=a
           end
         end
       end
@@ -1061,8 +1055,7 @@ within sound=t
           otherwise -> middle-t+5ms
         end
         within word-type!=unaccented
-          when before=l -> long-t+5ms
-          otherwise -> long-t
+          otherwise -> long-t +5ms if before=l
         end
         when before=l -> middle-t-5ms
       end
@@ -1092,8 +1085,7 @@ within sound=t
       within after!=E~,S,a~,f,k,l,p,s
         within after=pause
           when syllable=first -> 85ms
-          when before=E,a~,c -> 30ms
-          otherwise -> 35ms
+          otherwise -> 35ms -5ms if before=E,a~,c
         end
         within before!=unvoiced-except-glottal
           when before=b two-ahead!=c -> long-t
@@ -1124,15 +1116,13 @@ within sound=t
         within after!=S,k,l,p,s
           when before=stops word-type=unaccented -> short-t-5ms
           within before!=stops stress=primary
-            when after=pause -> long-t+5ms
-            otherwise -> long-t-5ms
+            otherwise -> long-t-5ms +10ms if after=pause
           end
         end
       end
       within before!=pause,d,i,j,y
         within word-accent=minor
-          when before=l -> long-t+5ms
-          otherwise -> long-t
+          otherwise -> long-t +5ms if before=l
         end
         within after=unvoiced-except-glottal
           when stress=primary before!=l,r -> short-t
@@ -1312,8 +1302,7 @@ within after!=vowels-and-N,pause
             when after=edge -> 15ms
             within next-join=word
               within word-type!=unaccented
-                when before=stops -> long-k-5ms
-                otherwise -> long-k
+                otherwise -> long-k -5ms if before=stops
               end
               when before!=coronals -> short-k+3ms
             end

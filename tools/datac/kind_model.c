@@ -2721,6 +2721,7 @@ static void bind_select(model *m, dc_select *s)
         clarus_datac_error(dc, s->file, s->line, "expected a local target output '%s'", s->name);
         return;
     }
+    s->feature_set = o->set;
     for (dc_select *part = s; part; part = part->contour) {
         for (unsigned j = 0; j < part->header.terms; j++) {
             dc_predicate *t = part->tests + j;

@@ -1229,8 +1229,17 @@ static length_name *find_length(length_name *names, const char *name)
     return NULL;
 }
 
-/* Resolve offsets in the language's own ticks, before emitting any VM code.
- * A hyphen in a name is only a minus sign when a number follows it. */
+/* Both named lengths and contextual offsets use exact language ticks. */
+static bool shifted_length(const dc_select *s, uint32_t base, bool subtract, char *amount, uint32_t *value)
+{
+    uint32_t delta;
+    if (!piece_length(s, amount, &delta) || (subtract ? delta > base : delta > INT32_MAX - base))
+        return false;
+    *value = subtract ? base - delta : base + delta;
+    return true;
+}
+
+/* A hyphen in a name is only a minus sign when a number follows it. */
 static bool duration_value(const dc_select *s, length_name *names, char *word, uint32_t *value)
 {
     if (*word >= '0' && *word <= '9')
@@ -1245,32 +1254,56 @@ static bool duration_value(const dc_select *s, length_name *names, char *word, u
     if (op)
         *op++ = 0;
     length_name *base = find_length(names, word);
-    uint32_t delta = 0;
-    if (!base || (op && !piece_length(s, op, &delta)))
+    if (!base)
         return false;
-    if (subtract ? delta > base->value : delta > INT32_MAX - base->value)
-        return false;
-    *value = subtract ? base->value - delta : base->value + delta;
+    if (op)
+        return shifted_length(s, base->value, subtract, op, value);
+    *value = base->value;
     return true;
 }
 
-static bool duration_action(dc_select *s, length_name *names, unsigned r, int line, char *token)
+/* A contextual adjustment supplies both outcomes. Keep the unmodified
+   duration in the second row, which wins if the extra test fails. */
+static bool duration_action(dc_select *s, length_name *names, unsigned r, int line,
+                            char **answer, bool adjusted, dc_group *groups)
 {
-    if (strncmp(token, "by-head(", 8))
+    char *token = answer[0];
+    if (!adjusted && strncmp(token, "by-head(", 8))
         return duration_value(s, names, token, &s->rules[r].result);
-    char *small = token + 8;
-    char *large = strchr(small, ',');
-    size_t n = strlen(token);
-    if (!large || token[n - 1] != ')' || r + 1 >= UINT16_MAX)
+    if (r + 1 >= UINT16_MAX)
         return false;
-    token[n - 1] = 0;
-    *large++ = 0;
-    s->rules[r + 1] = s->rules[r];
-    dc_predicate cut = { .name = "v_head", .op = CLM_N_LT, .arg = 65 };
-    if (!add_test(s, &s->rules[r], cut, true) ||
-        !duration_value(s, names, small, &s->rules[r].result) ||
-        !duration_value(s, names, large, &s->rules[r + 1].result))
+    dc_clause *row = s->rules + r;
+    row[1] = *row;
+    dc_predicate cut = { 0 };
+    bool yes = true;
+    int upper = INT32_MIN;
+    if (adjusted) {
+        char *op = answer[1];
+        if ((*op != '+' && *op != '-') ||
+            !duration_value(s, names, token, &row[1].result) ||
+            !shifted_length(s, row[1].result, *op == '-', op + 1, &row->result) ||
+            !condition(s->dc, groups, answer[3], &cut, &yes, &upper, DC_RHYTHM))
+            return false;
+    } else {
+        char *small = token + 8;
+        char *large = strchr(small, ',');
+        size_t n = strlen(token);
+        if (!large || token[n - 1] != ')')
+            return false;
+        token[n - 1] = 0;
+        *large++ = 0;
+        cut = (dc_predicate){ .name = "v_head", .op = CLM_N_LT, .arg = 65 };
+        if (!duration_value(s, names, small, &row->result) ||
+            !duration_value(s, names, large, &row[1].result))
+            return false;
+    }
+    if (!add_test(s, row, cut, yes))
         return false;
+    if (upper != INT32_MIN) {
+        cut.arg = upper;
+        if (!add_test(s, row, cut, true))
+            return false;
+    }
     s->lines[r + 1] = line;
     s->header.rules++;
     return true;
@@ -1739,6 +1772,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         int arrow = 1;
         while (arrow < n && strcmp(w[arrow], "->"))
             arrow++;
+        bool adjusted = section == DC_RHYTHM && n == arrow + 5 && !strcmp(w[arrow + 3], "if");
         if (alternate) {
             const char *name = tracks[0]->name;
             if (section != DC_BANDS || band_span || count != 1 || r + 1 >= UINT16_MAX ||
@@ -1760,7 +1794,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             if (arrow < 2 || (arrow != n && (scalar || arrow + 2 != n || count != 1 || tracks[0]->shaped)))
                 goto bad;
         } else if (arrow + 1 >= n || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
-                   (section != DC_PLACEMENT && section != DC_HEIGHTS && !tracks[0]->shaped &&
+                   (!adjusted && section != DC_PLACEMENT && section != DC_HEIGHTS && !tracks[0]->shaped &&
                     n - arrow - 1 != (section == DC_BANDS ? (band_span ? 1 : count) : scalar ? 1 : count))) {
             goto bad;
         }
@@ -1890,7 +1924,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, profile, curves, &row[j]->result))
                     goto bad;
             } else if (section == DC_RHYTHM) {
-                if (!duration_action(s, lengths, r, line, w[arrow + 1]))
+                if (!duration_action(s, lengths, r, line, w + arrow + 1, adjusted, groups))
                     goto bad;
             } else if (scalar && !s->timed) {
                 length_name *l = find_length(lengths, w[arrow + 1]);

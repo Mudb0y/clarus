@@ -122,7 +122,7 @@ struct clarus_datac {
     bool             procedural;
     bool             check;
     bool             preview;      /* Source evaluation only. Report shadowed clauses as warnings. */
-    const char      *coverage;     /* Timed track and local feature for the proof report. */
+    const char      *coverage;     /* Track and input feature for the proof report. */
     bool             coverage_found;
     bool             symbols;
     dc_settings      duration, pitch;

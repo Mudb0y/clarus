@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
-from rule_view import (ACOUSTICS, acoustic_sources, coverage, explain, formant_edit, level_edit, level_names,
-                       pitch_source, pitch_view, scope_lines, source_view, spoken_rows)
+from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
+                       level_edit, level_names, pitch_source, pitch_view, scope_lines, source_view, spoken_rows)
 from spoken import read_pitch, read_segments, trace
 
 
@@ -237,6 +237,26 @@ class AcousticViewer(unittest.TestCase):
         self.assertNotIn(lines[4], output.getvalue())
         with self.assertRaisesRegex(ValueError, "source of"):
             level_edit(lines, "AF", "after-t=45dB")
+
+    def test_duration_scope_and_edits(self):
+        lines = [
+            "nucleus",
+            "length short-_a 31.2ms",
+            "when stress=none -> short-_a-1ms +2ms if before=stops,n",
+            "when stress=primary -> by-head(short-_a,40ms)",
+            "otherwise -> 99ms  +6ms if word-size=under-6 # adjust",
+        ]
+        self.assertEqual(list(length_names(lines[2])), ["short-_a"])
+        self.assertEqual(scope_lines(lines, "nucleus", "short-_a"), {3, 4})
+        self.assertEqual(scope_lines(lines, "nucleus", "5"), {5})
+        duration_edit(lines, "5=95ms", 1)
+        duration_edit(lines, "5=-3ms", 1)
+        self.assertEqual(lines[4], "otherwise -> 95ms  -3ms if word-size=under-6 # adjust")
+        duration_edit(lines, "3=+0.1ms", 10)
+        self.assertEqual(lines[2], "when stress=none -> short-_a-1ms +0.1ms if before=stops,n")
+        for change in ("0=3ms", "2=3ms", "3=3ms", "4=+5ms", "5=1.1ms", "5=+2.01ms", "6=0ms"):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                duration_edit(lines, change, 1)
 
     def test_level_scope(self):
         lines = [

@@ -8,6 +8,7 @@
 group short-stop-tilt b k p
 group vowels-and-glides E a c e i o u w y x
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 consonant
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -374,8 +375,7 @@ within sound!=G,N,Z,b,d,l,n,p,r,t,v,w,y
         otherwise -> 75ms
       end
       within sound=velars
-        when before=fricatives -> short-k+1ms
-        otherwise -> short-k-5ms
+        otherwise -> short-k-5ms +6ms if before=fricatives
       end
       within before=s
         when stress=none -> 60ms
@@ -505,8 +505,7 @@ within sound!=G,N,Z,b,d,l,n,p,r,t,v,w,y
         within before=vowels-or-pause
           when after!=pause -> middle-k-5ms
           when phrase=first -> 25ms
-          when stress=none -> long-k-5ms
-          otherwise -> long-k+4ms
+          otherwise -> long-k+4ms -9ms if stress=none
         end
         when phrase=first -> 30ms
         when before!=glides -> short-k+1ms
@@ -569,8 +568,7 @@ within sound!=G,N,Z,b,d,l,n,p,r,t,v,w,y
                 otherwise -> middle-k-4ms
               end
               when after!=G,edge -> short-k+1ms
-              when after=voiced -> 36ms
-              otherwise -> 35ms
+              otherwise -> 35ms +1ms if after=voiced
             end
             when after!=nasals,edge -> long-k
             when after!=G,n,edge -> middle-k
@@ -609,8 +607,7 @@ within sound!=G,N,Z,b,d,l,n,p,r,t,v,w,y
         end
         within syllable-from-end=at-least-2
           within after!=nasals,r,edge
-            when before=r -> long-k+4ms
-            otherwise -> long-k+5ms
+            otherwise -> long-k+5ms -1ms if before=r
           end
           when after!=voiced -> 35ms
           when after=G,n -> 60ms
@@ -2832,14 +2829,12 @@ within sound!=glides
       within after=unvoiced-or-pause
         when after=pause -> 35ms
         when before=pause -> 80ms
-        when before=liquids -> sound-r
-        otherwise -> sound-r+5ms
+        otherwise -> sound-r+5ms -5ms if before=liquids
       end
       within join=none
         within before=i,l,r,w,y
           within before=coronals
-            when before=l -> sound-r
-            otherwise -> sound-r+5ms
+            otherwise -> sound-r+5ms -5ms if before=l
           end
           when after=vowels-or-pause -> sound-r-2ms
         end
@@ -2852,8 +2847,7 @@ within sound!=glides
         when after=vowels-or-pause before=vowels-and-glides -> sound-r-2ms
         within after=l,r,edge
           when after!=voiced -> 35ms
-          when after=l -> sound-r-4ms
-          otherwise -> sound-r+5ms
+          otherwise -> sound-r+5ms -9ms if after=l
         end
       end
       otherwise -> 40ms
@@ -3236,8 +3230,7 @@ within sound!=glides
     within after!=voiced
       within phrase=first
         when before=L,S,c,l,o,r,s,t,u,A -> 11ms
-        when before=a,w -> 15ms
-        otherwise -> 20ms
+        otherwise -> 20ms -5ms if before=a,w
       end
       within before=pause,L,S,c,k,l,o,r,s,t,u,v,A,x
         when after!=pause -> long-p-5ms
@@ -3249,8 +3242,7 @@ within sound!=glides
         within after!=L,S,f,k,s,t,A
           within after=pause
             when stress!=none -> 96ms
-            when two-back=oral-stops -> long-p-5ms
-            otherwise -> long-p+5ms
+            otherwise -> long-p+5ms -10ms if two-back=oral-stops
           end
           when before!=E,e -> 80ms
         end
@@ -3293,8 +3285,7 @@ within sound!=glides
       end
       within before=E,r,w,y after=fricatives
         within stress=none
-          when before=vowels-or-pause -> sound-b+5ms
-          otherwise -> sound-b-5ms
+          otherwise -> sound-b-5ms +10ms if before=vowels-or-pause
         end
         when before!=vowels-or-pause -> sound-b+5ms
       end
@@ -3373,8 +3364,7 @@ within sound!=glides
       otherwise -> 65ms
     end
     within before=S,s,t
-      when before=fricatives -> 50ms
-      otherwise -> 45ms
+      otherwise -> 45ms +5ms if before=fricatives
     end
     within before=L
       within after=coronals
@@ -3549,8 +3539,7 @@ within sound!=glides
       within before=R,S,b,d,g,l,m,r,s,w,y,z
         when after=nasals -> 15ms
         within next-join=none
-          when after=b -> sound-b
-          otherwise -> sound-b-5ms
+          otherwise -> sound-b-5ms +5ms if after=b
         end
         when before=b -> 25ms
         within after=c,i,o,u,y

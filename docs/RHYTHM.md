@@ -163,13 +163,68 @@ python3 tools/dev/rule_view.py kokr transition --entry 192
 python3 tools/dev/rule_view.py kokr transition --try sound-_a=42ms
 ```
 
-The first command finds 22 source lines. The last one compiles two
+The first command finds 20 source lines. The last one compiles two
 temporary packs, leaving the checkout alone. It evaluates one input
 per reachable reference entry and checks that the diagnostic numbers
 stay the same. In the example, 28 of 620 inputs change. Seven move
 from 36 to 38 ms. A reference entry can cover several contexts, so the
 preview is a sample. Use `check-rules` to compare whole regions.
 `--prefix` selects a host build outside `zig-out`.
+
+## Adjusting a vowel in a short word
+
+The [Spanish nucleus program](../lang/eses/data/nucleus.rules) has
+this answer on line 3340.
+
+```text
+otherwise -> 99ms +6ms if word-size=under-6
+```
+
+In this part of the program, a preceding choice has already handled
+words shorter than five syllables. A five-syllable word gets 105 ms.
+A word with six or more syllables gets 99 ms. Try both inputs and
+preview a change to each part of the answer.
+
+```sh
+python3 tools/dev/rule_view.py eses nucleus --scope 3340
+python3 tools/dev/rule_view.py eses nucleus --entry 11577
+python3 tools/dev/rule_view.py eses nucleus --entry 11578
+python3 tools/dev/rule_view.py eses nucleus --try 3340=95ms
+python3 tools/dev/rule_view.py eses nucleus --try 3340=+4ms
+```
+
+| Edit | Five syllables, entry 11577 | Six syllables, entry 11578 |
+|---|---:|---:|
+| Original | 105 ms | 99 ms |
+| Base set to 95 ms | 101 ms | 95 ms |
+| Adjustment set to +4 ms | 103 ms | 99 ms |
+
+Use an unsigned value to preview a literal base. Give a sign to
+change the conditional adjustment. For a base that refers to a named
+length, use `--try NAME=NUMBERms` to change the declaration.
+`--scope` accepts a name or an answer line. It reports the possible
+sounds and stresses and counts partial entries as explained in the
+[coverage guide](ADJUSTMENTS.md). Line numbers refer to the unedited
+files. Use `--entry` to find them again after moving rules.
+
+To hear another example, synthesize “Es informático de profesión.”
+with the default Spanish voice. The stressed vowel in `informático`
+is segment 8.
+
+```sh
+zig build -Dlangs=eses -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py eses nucleus --text 'Es informático de profesión.' --segment 8
+python3 tools/dev/rule_view.py eses nucleus --try 3682=+45ms
+```
+
+The winning line for entry 11092 is
+`otherwise -> long-a-1ms +5ms if word-size=under-6`.
+The shared length is 82 ms. Subtracting 1 ms gives the base, and the
+five-syllable word qualifies for 5 ms more. The raw timing result is
+86 ms. After scheduling, the vowel starts at 541 ms and lasts 56 ms.
+Changing only `+5ms` to `+45ms` on this line and rebuilding makes it
+last 96 ms. The other 24 segments retain their durations. Restore
+`+5ms` and rebuild to reproduce the original speech.
 
 ## Writing a program
 
@@ -222,6 +277,14 @@ otherwise -> 80ms
   letter, followed by letters or characters from `-_@~:`. A name
   can have a single signed offset in ms. The final result must fit
   in 0 through 2,147,483,647 ticks. Offsets are resolved at build time.
+- Write `BASE +Nms if TEST` or `BASE -Nms if TEST` for one contextual
+  adjustment. Leave spaces around the signed amount. The base can be
+  a literal or a named length with its own offset. A match changes
+  that base by the signed amount. A miss returns the base immediately.
+  Put conditions shared by both cases before the arrow or in a
+  surrounding `within` block. Use the same tests as in `when`, including
+  sound groups, exclusions and ranges. Both values must fit exactly
+  in the allowed ticks. Use separate rules for independent values.
 - `by-head(small,large)` chooses the first expression for a head size
   below 65 and the second for 65 or above. Either argument can be a
   literal, name or name with offset. Keep the arguments together
@@ -258,8 +321,27 @@ also applies to the [acoustic programs](ADJUSTMENTS.md).
 
 The head-size boundary occurs throughout the duration data. Directly
 adjacent alternatives with identical other conditions yield 602
-`by-head` expressions. More complex interactions retain their explicit
-conditions. The measured timings do not establish a universal ratio.
+`by-head` expressions. This is a separate answer form. It cannot
+take a conditional adjustment.
+
+We identified 9,984 pairs in the local Clarus programs at `0cb93f6`
+where the first answer adds one test to the next answer's conditions.
+The second value supplies the base. Subtracting it from the first
+value gives the exact adjustment. Both branches retain the original
+priority and diagnostic numbers. This covers 6,084 nucleus, 1,311
+consonant and 2,589 transition pairs. We linked 2,678 pairs that
+already used the same named length, 702 further literal pairs with
+a word-size threshold and 6,604 other literal pairs within 5 ms.
+The 5 ms limit is an authoring choice. The compiler imposes no such
+limit on edits.
+
+Of the 820 pairs testing whether the word has fewer than a specified
+number of syllables, 475 of 506 nucleus pairs and 89 of 95 consonant
+pairs lengthen the sound in a shorter word. Of 219 transition pairs,
+138 lengthen it and 81 shorten it. We kept each local amount and sign.
+These counts describe the selected answers. Frequencies in actual
+speech depend on the input.
+The measured timings do not establish a universal ratio.
 Many exceptions remain. The VM build takes diagnostic numbering
 from [timing layouts](LAYOUTS.md). Use `zig build check-rules` to compare
 the definitions and audit the resulting packs.

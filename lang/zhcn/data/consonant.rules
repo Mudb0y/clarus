@@ -7,6 +7,7 @@
 
 group vowels-or-pause pause _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 consonant
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -22,8 +23,7 @@ length sound-_y 8ms
 within sound=affricates
   within sound=_T,_j
     within sound!=retroflexes
-      when phrase=first -> 25ms
-      otherwise -> 30ms
+      otherwise -> 30ms -5ms if phrase=first
     end
     within phrase!=first
       when after=_E -> 50ms
@@ -169,8 +169,7 @@ within sound!=_E,_G,_H,_X,_Z,_d,_g,_l,_m,_n,_r,_t,_w,_y,_z
         when stress=secondary,mandarin word-accent=minor -> 40.6ms
         when word-accent!=minor stress=none -> 58.6ms
         within stress!=secondary,mandarin word-accent!=minor
-          when sound=palatals -> 50ms
-          otherwise -> 46ms
+          otherwise -> 46ms +4ms if sound=palatals
         end
         otherwise -> 45ms
       end
@@ -453,8 +452,7 @@ within after=_D,_S,_X,_Y,_Z,_b,_d,_f,_h,_k,_l,_m,_p,_t,_v,_x
       within before=_o
         when after=stops -> 36ms
         within after!=unvoiced-or-pause
-          when two-ahead=affricates -> 24ms
-          otherwise -> 27ms
+          otherwise -> 27ms -3ms if two-ahead=affricates
         end
       end
       when before!=_o sound!=_Z,_w -> 22.6ms
@@ -552,8 +550,7 @@ within after=_D,_S,_X,_Y,_Z,_b,_d,_f,_h,_k,_l,_m,_p,_t,_v,_x
     within stress!=primary
       within before=_A
         when next-tone=at-least-1 -> sound-_H
-        when previous-tone=1 -> sound-_H
-        otherwise -> sound-_H-3.6ms
+        otherwise -> sound-_H-3.6ms +3.6ms if previous-tone=1
       end
       when three-ahead=_w after=_X two-ahead!=fricatives -> sound-_H+0.4ms
       within three-ahead!=_w
@@ -601,8 +598,7 @@ within after=_D,_S,_X,_Y,_Z,_b,_d,_f,_h,_k,_l,_m,_p,_t,_v,_x
     within after!=_d sound!=glides
       within two-ahead=pause,_b,_d,_l,_n,_t
         within sound!=nasals
-          when before=_V -> 27ms
-          otherwise -> 24ms
+          otherwise -> 24ms +3ms if before=_V
         end
         when before!=_I -> 48ms
       end
@@ -613,8 +609,7 @@ within after=_D,_S,_X,_Y,_Z,_b,_d,_f,_h,_k,_l,_m,_p,_t,_v,_x
     within sound!=_y
       within before=_@
         when sound=nasals -> 54ms
-        when after=unvoiced-or-pause -> 27ms
-        otherwise -> 24.1ms
+        otherwise -> 24.1ms +2.9ms if after=unvoiced-or-pause
       end
       within next-join=none
         when sound=nasals after!=unvoiced-or-pause -> 54ms
@@ -714,8 +709,7 @@ within sound=_E,_X,_l,_m,_r
   within stress!=primary
     within word-accent!=nuclear
       within sound=alveolars
-        when word-accent=0 -> sound-_l-3.2ms
-        otherwise -> sound-_l-0.9ms
+        otherwise -> sound-_l-0.9ms -2.3ms if word-accent=0
       end
       within word-accent=0
         within before=pause,_d,_f,_g,_j,_m,_q,_y
@@ -788,8 +782,7 @@ end
 within word-accent=minor
   within before=_o
     within after=fricatives join=none
-      when stress=primary -> 36ms
-      otherwise -> 32.2ms
+      otherwise -> 32.2ms +3.8ms if stress=primary
     end
     when after!=fricatives stress!=primary -> 24.1ms
     otherwise -> 27ms
@@ -814,8 +807,7 @@ within word-accent=minor
     within sound!=nasals
       within sound=palatals
         within before!=_A,_I,_Y,_a,_i
-          when stress=primary -> 36ms
-          otherwise -> 32.2ms
+          otherwise -> 32.2ms +3.8ms if stress=primary
         end
         within stress=primary
           when before=_I,_a -> 27ms
@@ -869,8 +861,7 @@ within word-accent=minor
         end
         within after=_A
           when two-ahead=fricatives -> 36ms
-          when before=_w -> 18ms
-          otherwise -> 22.6ms
+          otherwise -> 22.6ms -4.6ms if before=_w
         end
         within tone=at-least-4
           when before=_d sound!=velars -> sound-_n-4ms
@@ -903,8 +894,7 @@ within word-accent=minor
     end
     within before!=_A,_D,_I,_S,_T,_f,_h,_j,_q,_r,_s,_w,_x
       within two-back=nasals
-        when two-ahead=fricatives -> 27ms
-        otherwise -> 30.4ms
+        otherwise -> 30.4ms -3.4ms if two-ahead=fricatives
       end
       when stress=none -> 20.1ms
       within after!=_A
@@ -954,8 +944,7 @@ within word-accent=minor
       within before!=_e,_w
         within after=_A
           when stress=primary -> 22.6ms
-          when join=none -> 18ms
-          otherwise -> 20.1ms
+          otherwise -> 20.1ms -2.1ms if join=none
         end
         within stress=primary
           within two-back=_Z,_f,_g,_n
@@ -1009,8 +998,7 @@ within word-accent=minor
       within stress!=primary
         within after=_@,_A
           within before!=stops
-            when stress=secondary -> 30.6ms
-            otherwise -> 28.8ms
+            otherwise -> 28.8ms +1.8ms if stress=secondary
           end
           when two-ahead=_B,_z stress!=none -> 28.8ms
           within two-ahead!=_B,_z
@@ -1119,8 +1107,7 @@ within stress=primary
     within before!=_B,_Y,_e,_w
       within before=_I,_S,_a,_i,_l,_o
         within after!=pause,_@,_B,_E,_G,_O,_R,_V,_W,_a,_c,_e,_g,_i,_n,_o,_r,_u,edge
-          when before=alveolars -> 36ms
-          otherwise -> 32ms
+          otherwise -> 32ms +4ms if before=alveolars
         end
         when after=_@ sound=nasals -> 40ms
         when two-back=nasals sound=nasals -> 36ms
@@ -1133,8 +1120,7 @@ within stress=primary
         end
         within before!=_W,_h,_j,_r,_s,_x
           within two-back=nasals
-            when two-ahead=alveolars -> 32ms
-            otherwise -> 36ms
+            otherwise -> 36ms -4ms if two-ahead=alveolars
           end
           when before!=_g,_y after=_@ sound=velars -> 32ms
           when after!=_I before!=_g,_y -> 40ms
@@ -1384,8 +1370,7 @@ within next-join=none
         end
         within three-ahead!=_U before!=_@,_I,_a,_d,_o sound=nasals
           within after!=pause,_B,_G,_I,_O,_R,_V,_W,_a,_i,_n,_o
-            when after=vowels-or-pause -> 40.6ms
-            otherwise -> 36ms
+            otherwise -> 36ms +4.6ms if after=vowels-or-pause
           end
           when two-back!=_@,_I,_S,_X,_a,_f,_g,_h,_l,_m,_o,_w,_x,_y,_z -> 36ms
         end

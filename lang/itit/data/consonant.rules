@@ -7,6 +7,7 @@
 
 group u-pair o u
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 consonant
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -242,8 +243,7 @@ within sound!=G,N,R,Z,b,d,l,n,r,v,w,y
       within join=none before=pause,a,c,d,f,k,l,n,o,s,t,u
         within before=s,t
           when after!=t -> 50ms
-          when before=fricatives -> 40ms
-          otherwise -> 45ms
+          otherwise -> 45ms -5ms if before=fricatives
         end
         when after!=t -> 55ms
       end
@@ -407,11 +407,9 @@ within sound!=G,N,R,Z,b,d,l,n,r,v,w,y
                   when sound!=voiceless-obstruents -> sound-g
                   when before!=unvoiced-or-pause -> 90ms
                   within after=nasals
-                    when before=velars -> short-t+5ms
-                    otherwise -> short-t
+                    otherwise -> short-t +5ms if before=velars
                   end
-                  when after=y -> middle-t-5ms
-                  otherwise -> middle-t
+                  otherwise -> middle-t -5ms if after=y
                 end
                 within join=syllable sound=voiceless-obstruents
                   when before=l -> long-t
@@ -420,8 +418,7 @@ within sound!=G,N,R,Z,b,d,l,n,r,v,w,y
                 when join!=syllable before=g -> 45ms
                 when before=nasals sound=voiceless-obstruents -> long-t
                 within before=f,k,p,s sound=voiceless-obstruents
-                  when before=s -> middle-t-5ms
-                  otherwise -> middle-t
+                  otherwise -> middle-t -5ms if before=s
                 end
                 when two-ahead=c sound=voiceless-obstruents -> 90ms
                 when join!=syllable before!=nasals,f,k,p,s two-ahead!=c nuclear-tone=address -> 90ms
@@ -575,8 +572,7 @@ within sound!=G,N,R,Z,b,d,l,n,r,v,w,y
             otherwise -> 96ms
           end
           when stress!=none -> 87ms
-          when before=a -> 66ms
-          otherwise -> 62ms
+          otherwise -> 62ms +4ms if before=a
         end
         when after!=nasals -> 70ms
         when before!=a,r -> 56ms
@@ -585,8 +581,7 @@ within sound!=G,N,R,Z,b,d,l,n,r,v,w,y
       within join!=word after!=nasals
         within phrase=first
           when before!=a,o,r -> 20ms
-          when before=a -> 15ms
-          otherwise -> 11ms
+          otherwise -> 11ms +4ms if before=a
         end
         within after!=o
           when before=a -> 65ms
@@ -656,8 +651,7 @@ within sound!=G,N,R,Z,b,d,l,n,r,v,w,y
       within after=pause,m,n,edge
         within phrase=first
           when before=f,l,o,r,u -> 11ms
-          when before=a -> 15ms
-          otherwise -> 20ms
+          otherwise -> 20ms -5ms if before=a
         end
         within before=l,o,r,u
           when after!=pause -> 47ms
@@ -767,8 +761,7 @@ within sound!=G,N,R,Z,b,d,l,n,r,v,w,y
               when three-ahead=a,e,i,l,o,u before!=e after!=e -> 80ms
             end
           end
-          when before=palatals -> 86ms
-          otherwise -> 91ms
+          otherwise -> 91ms -5ms if before=palatals
         end
         when word-accent!=reduced -> 100ms
       end
@@ -1566,8 +1559,7 @@ within sound!=glides
     within sound=liquids
       when after=vowels-or-pause -> sound-r-2ms
       when after!=l,r -> 40ms
-      when after=l -> sound-r-4ms
-      otherwise -> sound-r+5ms
+      otherwise -> sound-r+5ms -9ms if after=l
     end
     when after=n sound=alveolars -> 20ms
     within after!=n
@@ -1623,8 +1615,7 @@ within sound!=glides
         within previous-accent=reduced
           within sound=liquids
             within before=vowels,L,r,y after=vowels-or-pause
-              when before=d,l,n,r,s,t,z -> sound-r+5ms
-              otherwise -> sound-r-2ms
+              otherwise -> sound-r-2ms +7ms if before=d,l,n,r,s,t,z
             end
             within before!=vowels,L,r,y
               when before=pause -> 80ms

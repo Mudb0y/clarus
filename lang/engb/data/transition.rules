@@ -5,6 +5,7 @@
 #: source Transition lengths inferred from the Clarus engb timing.clm model at 3e41be0
 #: corpus Existing duration measurements documented in that model
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 transition
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -83,8 +84,7 @@ within class=nasal,fricative,stop,flap
     when sound=g after!=@,R,U,c,o,u -> 45ms
     when sound=b,g,k -> 20ms
     within sound=p after=o,u,w
-      when after=vowels-or-pause -> 20ms
-      otherwise -> 15ms
+      otherwise -> 15ms +5ms if after=vowels-or-pause
     end
     when after=labials sound=postalveolars -> 40ms
     within sound=D,S,T,Z,b,f,g,k,m,p,v
@@ -93,8 +93,7 @@ within class=nasal,fricative,stop,flap
     end
     when sound=z after!=labials -> 50ms
     within after=labials sound=nasals join=none
-      when sound=alveolars -> 20ms
-      otherwise -> 15ms
+      otherwise -> 15ms +5ms if sound=alveolars
     end
     when sound!=D,S,T,Z,b,f,g,k,m,p,v after=@ join=none -> 40ms
     when after!=labials sound!=alveolars -> 30ms
@@ -323,8 +322,7 @@ within after=pause,@,D,G,R,X,b,d,e,f,g,i,l,m,n,s,x,y
     within sound=u
       when onset=none -> 20ms
       within stress!=none
-        when before=E -> 75ms
-        otherwise -> 80ms
+        otherwise -> 80ms -5ms if before=E
       end
     end
     within sound!=u
@@ -429,8 +427,7 @@ within after=S,T,Z,v,w,z
       otherwise -> sound-y+5ms
     end
     within after=alveolars onset!=none
-      when stress=primary -> 80ms
-      otherwise -> 75ms
+      otherwise -> 75ms +5ms if stress=primary
     end
     within sound=labials
       when after=labiodentals -> 1ms
@@ -438,8 +435,7 @@ within after=S,T,Z,v,w,z
     end
     when sound!=alveolars,labials after=postalveolars -> 1ms
     within sound!=labials,r after!=postalveolars onset!=none
-      when stress=primary -> 80ms
-      otherwise -> 75ms
+      otherwise -> 75ms +5ms if stress=primary
     end
   end
   within segment-index=at-least-2
@@ -489,8 +485,7 @@ within sound=y
       otherwise -> sound-y+5ms
     end
     within after!=voiced,k word-accent!=weak onset!=none
-      when stress=primary -> sound-y+5ms
-      otherwise -> sound-y
+      otherwise -> sound-y +5ms if stress=primary
     end
   end
   otherwise -> 30ms

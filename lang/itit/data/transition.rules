@@ -7,6 +7,7 @@
 
 group u-pair o u
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 transition
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -258,12 +259,10 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
             when after!=vowels-or-pause -> 20ms
             within two-back=stops three-ahead=a,d,k,n,p,s,t
               within two-back!=unvoiced-or-pause
-                when three-ahead=alveolars -> sound-u-1ms
-                otherwise -> sound-u+1ms
+                otherwise -> sound-u+1ms -2ms if three-ahead=alveolars
               end
               within before=alveolars
-                when three-ahead=fricatives -> sound-u+1ms
-                otherwise -> sound-u+3ms
+                otherwise -> sound-u+3ms -2ms if three-ahead=fricatives
               end
             end
             when three-ahead=d syllables-left=under-15 words-left=at-least-3 -> sound-u+5ms
@@ -346,8 +345,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
         within two-back=m,r,v word-accent=accented
           within after=i
             within two-back=liquids
-              when syllables-left=under-18 -> sound-u
-              otherwise -> sound-u-3ms
+              otherwise -> sound-u-3ms +3ms if syllables-left=under-18
             end
             when before!=nasals -> sound-u-1ms
           end
@@ -544,8 +542,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
         when after=o -> 43ms
         within sound=vowels
           within syllables-left=at-least-23
-            when syllables-left=under-39 -> short-a-3ms
-            otherwise -> short-a-2ms
+            otherwise -> short-a-2ms -1ms if syllables-left=under-39
           end
           within after!=c
             when words-left=at-least-10 -> short-a-1ms
@@ -576,11 +573,9 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
           end
           within word-size=at-least-4
             within three-ahead=pause
-              when word-size=under-5 -> 47ms
-              otherwise -> 45ms
+              otherwise -> 45ms +2ms if word-size=under-5
             end
-            when three-ahead=fricatives -> 42ms
-            otherwise -> 46ms
+            otherwise -> 46ms -4ms if three-ahead=fricatives
           end
           within three-ahead=pause,d,e,k,n,t before=alveolars
             when syllables-left=under-11 -> 45ms
@@ -609,8 +604,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
       end
       within syllable!=only
         within before=w
-          when word-type=plain -> 43ms
-          otherwise -> 47ms
+          otherwise -> 47ms -4ms if word-type=plain
         end
         within before=b
           when after=e -> 47ms
@@ -618,8 +612,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
         end
         when before!=b two-ahead=stops carry!=before -> 45ms
         within two-ahead=stops before=k,r word-type=plain
-          when before=unvoiced-or-pause -> 47ms
-          otherwise -> 45ms
+          otherwise -> 45ms +2ms if before=unvoiced-or-pause
         end
         when before!=b,k,r two-ahead=stops three-ahead=s sound=vowels -> short-a
         within two-ahead=stops
@@ -657,8 +650,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
         end
         within after!=i two-back!=nasals
           when word-type!=plain -> 44ms
-          when syllables-left=14 -> 42ms
-          otherwise -> 43ms
+          otherwise -> 43ms -1ms if syllables-left=14
         end
       end
       within two-back!=labials
@@ -670,8 +662,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
           end
         end
         within after!=d two-back=c
-          when three-ahead=i -> 45ms
-          otherwise -> 46ms
+          otherwise -> 46ms -1ms if three-ahead=i
         end
         within after=velars
           when word-type=fall two-back=pause -> 125ms
@@ -679,8 +670,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
           otherwise -> 100ms
         end
         within after!=d before=n two-back=v,y syllables-left=at-least-4
-          when syllables-left=under-5 -> 46ms
-          otherwise -> 45ms
+          otherwise -> 45ms +1ms if syllables-left=under-5
         end
         within before=n
           when two-back=v,y after=u -> 44ms
@@ -754,8 +744,7 @@ within sound=unlisted,pause,G,N,R,a,m,n,r,u,edge
           when two-back=s after=o -> 46ms
           when two-back=o after!=E -> 49ms
           within three-ahead=e two-back=a,d
-            when after=i -> 46ms
-            otherwise -> 45ms
+            otherwise -> 45ms +1ms if after=i
           end
         end
         when two-back!=m,y syllable=only stress!=none two-ahead!=Z three-ahead=e after=o before=unvoiced-or-pause -> 46ms
@@ -826,8 +815,7 @@ within sound=l
     otherwise -> 15ms
   end
   within after=nasals
-    when after=velars -> 30ms
-    otherwise -> 25ms
+    otherwise -> 25ms +5ms if after=velars
   end
   within after=pause,k,p,r,t
     when after=pause -> 1ms
@@ -934,8 +922,7 @@ within after!=unlisted,R,b,c,l,m,n,o,p,r,u,v,w,y,edge
           otherwise -> 48ms
         end
         within two-ahead=pause,p,v stress!=none two-back!=vowels-or-pause
-          when before=vowels-or-pause -> 47ms
-          otherwise -> 45ms
+          otherwise -> 45ms +2ms if before=vowels-or-pause
         end
         within two-ahead!=pause,p,v
           within two-back=t
@@ -1011,8 +998,7 @@ within after!=unlisted,R,b,c,l,m,n,o,p,r,u,v,w,y,edge
           when after=unvoiced-or-pause -> 30ms
           when after!=vowels-or-pause -> 20ms
           within two-back=d before=nasals
-            when word-type=plain -> 44ms
-            otherwise -> 48ms
+            otherwise -> 48ms -4ms if word-type=plain
           end
         end
         when sound=liquids -> 45ms
@@ -1170,8 +1156,7 @@ within after!=unlisted,R,b,c,l,m,n,o,p,r,u,v,w,y,edge
       end
       within before!=G,b,f,k,r,t
         within next-join=syllable
-          when join=syllable -> sound-c-2ms
-          otherwise -> sound-c
+          otherwise -> sound-c -2ms if join=syllable
         end
         when words-left=at-least-4 after=e -> sound-c+2ms
       end
@@ -1180,8 +1165,7 @@ within after!=unlisted,R,b,c,l,m,n,o,p,r,u,v,w,y,edge
       within two-back=b,c,m,v
         within before=f,i,k,l,r,u
           within syllables-left=at-least-11
-            when before=unvoiced-or-pause -> sound-c-4ms
-            otherwise -> sound-c+1ms
+            otherwise -> sound-c+1ms -5ms if before=unvoiced-or-pause
           end
           within stress!=none
             when before=velars word-type=plain -> sound-c-4ms
@@ -1530,8 +1514,7 @@ within after=c,m,n,o,u
       end
       within after!=alveolars
         within sound=L,c,o,y
-          when sound=vowels -> 20ms
-          otherwise -> 25ms
+          otherwise -> 25ms -5ms if sound=vowels
         end
         when before=unlisted,E,R,Z,a,c,o,u,w,y,edge two-ahead=alveolars -> 55ms
       end
@@ -1548,14 +1531,12 @@ within after=c,m,n,o,u
       when sound=f -> 20ms
       within sound=o,w
         when after=o sound=vowels -> 10ms
-        when sound=vowels -> 30ms
-        otherwise -> 25ms
+        otherwise -> 25ms +5ms if sound=vowels
       end
       within sound=vowels
         when after=c -> 10ms
         within two-back=glides after!=o
-          when two-ahead=a -> 26ms
-          otherwise -> 28ms
+          otherwise -> 28ms -2ms if two-ahead=a
         end
         when two-back!=glides before=l next-join=syllable after=o -> 28ms
       end
@@ -1594,15 +1575,13 @@ within after=c,m,n,o,u
         end
         when two-back!=Z,a,d,r,s stress!=none -> 49ms
         within stress!=none two-back=fricatives two-ahead!=i
-          when before=nasals -> 44ms
-          otherwise -> 46ms
+          otherwise -> 46ms -2ms if before=nasals
         end
         within two-back!=r stress!=none
           when three-ahead=a,b,d,n,p,r,s,u two-ahead=a,e,o,t -> 45ms
           within two-back!=fricatives
             within three-ahead=a,b,d,n,p,r,s,u
-              when before=unvoiced-or-pause -> 49ms
-              otherwise -> 46ms
+              otherwise -> 46ms +3ms if before=unvoiced-or-pause
             end
             when after!=o -> 47ms
           end
@@ -1621,14 +1600,12 @@ within after=c,m,n,o,u
       within two-back=S,d,n,s,t,z
         when two-back=nasals three-ahead!=edge -> 69ms
         within two-back=t two-ahead=a,c,i,l,p,s
-          when two-ahead=liquids -> 63ms
-          otherwise -> 68ms
+          otherwise -> 68ms -5ms if two-ahead=liquids
         end
         within two-back!=t
           within three-ahead=a,i,o,u
             when two-back!=z -> 62ms
-            when two-ahead=unvoiced-or-pause -> 65ms
-            otherwise -> 63ms
+            otherwise -> 63ms +2ms if two-ahead=unvoiced-or-pause
           end
           when after!=c two-back=unvoiced-or-pause -> 70ms
         end
@@ -1640,8 +1617,7 @@ within after=c,m,n,o,u
       within two-back!=S,d,n,s,t,z
         within two-ahead=a,d
           when two-back=nasals -> 72ms
-          when syllables-left=under-6 -> 61ms
-          otherwise -> 66ms
+          otherwise -> 66ms -5ms if syllables-left=under-6
         end
         when three-ahead=labials -> 66ms
         when two-back=r after!=c -> 72ms

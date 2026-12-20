@@ -6,6 +6,7 @@
     python3 tools/dev/rule_view.py fifi F1 --try a-high=740Hz
     python3 tools/dev/rule_view.py ptbr F5 --try 20=3651Hz
     python3 tools/dev/rule_view.py enus AV --scope primary-vowel-drop
+    python3 tools/dev/rule_view.py eses nucleus --try 3340=+4ms
     python3 tools/dev/rule_view.py fifi F3 --try 2385.1=2550Hz
 
     python3 tools/dev/rule_view.py jajp targets
@@ -82,7 +83,10 @@ def height_source(base, heading):
 
 def length_names(line):
     """Match complete names in a duration expression, preserving sound symbols."""
-    action = line.partition("#")[0].partition("->")[2].strip()
+    answer = line.partition("#")[0].partition("->")[2].split()
+    if not answer:
+        return
+    action = answer[0]
     if action.startswith("by-head(") and action.endswith(")"):
         action = action[8:-1]
     for part in action.split(","):
@@ -222,6 +226,15 @@ def level_uses(lines, track, name, limit, base):
 
 def scope_lines(lines, track, name):
     """Follow a declaration through later aliases to the answers that use it."""
+    if track in DURATIONS.values():
+        if name.isdecimal():
+            number = int(name)
+            if not 1 <= number <= len(lines) or "->" not in lines[number - 1].partition("#")[0].split():
+                raise ValueError(f"line {number} is not a duration answer")
+            return {number}
+        if not any(line.split()[:2] == ["length", name] for line in lines):
+            raise ValueError(f"unknown length {name!r}")
+        return {i for i, line in enumerate(lines, 1) if name in length_names(line)}
     levels, references = level_names(lines, track)
     if name.isdecimal():
         number = int(name)
@@ -429,6 +442,32 @@ def duration_text(ticks, units):
     return f"{ticks} ticks" if extra else f"{whole}.{fraction}ms"
 
 
+def duration_edit(lines, change, units):
+    """Unsigned values edit a literal base. A sign selects the contextual adjustment."""
+    m = re.fullmatch(r"([1-9][0-9]*)=([+-]?)([0-9]+)(?:\.([0-9]))?ms", change)
+    if not m or int(m[1]) > len(lines):
+        raise ValueError("use LINE=NUMBERms or LINE=+NUMBERms or LINE=-NUMBERms")
+    ticks, remainder = divmod((int(m[3]) * 10 + int(m[4] or "0")) * units, 10)
+    if remainder or ticks > 2147483647:
+        raise ValueError(f"use an exact duration in whole ticks at {units} ticks/ms")
+    number = int(m[1])
+    line = lines[number - 1]
+    answer = re.search(r"->\s+(\S+)(?:\s+([+-]\S+)\s+if\s+\S+)?\s*$", line.partition("#")[0])
+    if not answer:
+        raise ValueError(f"line {number} is not a duration answer")
+    if m[2]:
+        if not answer[2]:
+            raise ValueError(f"line {number} has no conditional adjustment")
+        start, end = answer.span(2)
+    else:
+        if not re.fullmatch(r"[0-9]+(?:\.[0-9])?ms", answer[1]):
+            raise ValueError(f"line {number} has no literal base, edit the named length or the adjustment")
+        start, end = answer.span(1)
+    value = change.split("=")[1]
+    lines[number - 1] = line[:start] + value + line[end:]
+    return f"line {number}  {line.strip()} -> {lines[number - 1].strip()}"
+
+
 def decline_edit(lines, change):
     """Edit a file-local curve. Only the selected point is sampled."""
     m = re.fullmatch(r"([a-z][a-z0-9-]*)=([0-9]+),([0-9]+)", change)
@@ -581,6 +620,8 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
     decline = height and change[:1].isalpha()
     if height:
         note = decline_edit(lines, change) if decline else contour_edit(lines, track, change)
+    elif timing and not group and change[:1].isdigit():
+        note = duration_edit(lines, change, units)
     elif track in FORMANTS and not group and change[:1].isdigit():
         note = formant_edit(lines, track, change)
     elif track in LEVELS and not group:
@@ -755,19 +796,19 @@ def main():
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
                       help="preview a level, length, frequency by name or LINE[.1|.2]=NUMBERHz, "
-                           "contour LINE=H or decline NAME=START,END")
+                           "duration LINE=[+|-]NUMBERms, contour LINE=H or decline NAME=START,END")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named level, length or shared group")
     mode.add_argument("--scope", metavar="NAME_OR_LINE",
-                      help="show possible sounds and stresses for a named acoustic level or answer line")
+                      help="show possible sounds and stresses for a level, duration or answer line")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
     parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
     args = parser.parse_intermixed_args()
     if args.members and args.track != "groups":
         parser.error("--members applies to groups")
-    if args.scope is not None and args.track not in LEVELS:
-        parser.error("--scope requires a timed acoustic level track")
+    if args.scope is not None and args.track not in LEVELS and args.track not in DURATIONS:
+        parser.error("--scope requires a timed acoustic track or duration")
     if args.context and any(x is not None for x in (args.text, args.entry, args.change, args.try_group, args.uses, args.scope)):
         parser.error("a feature context cannot be combined with --text, --entry, --try, --try-group, --uses or --scope")
     if args.limit < 1 or not re.fullmatch(r"[a-z]{4}", args.language):

@@ -40,11 +40,48 @@ pub fn main(init: std.process.Init) !void {
         if (r.status != 0 or std.mem.find(u8, r.stdout, expected) == null)
             t.report("wrong head-size boundary {s} {s}", .{ r.stdout, r.stderr });
     }
+    const choices =
+        \\nucleus
+        \\length short-_a 31.2ms
+        \\when stress=primary -> short-_a-0.1ms +1.4ms if word-size=3..5
+        \\otherwise -> 1ms -1ms if stress!=none
+        \\
+    ;
+    try t.write(edit, t.fmt("{s}{s}", .{ header, choices }));
+    const choice_pack = try t.run(&compile, .{});
+    if (choice_pack.status != 0) t.report("cannot build duration adjustments {s}", .{choice_pack.stderr});
+    for ([_][3][]const u8{
+        .{ "stress=1", "w_nsyl=2", "31.1ms" },
+        .{ "stress=1", "w_nsyl=3", "32.5ms" },
+        .{ "stress=1", "w_nsyl=5", "32.5ms" },
+        .{ "stress=1", "w_nsyl=6", "31.1ms" },
+        .{ "stress=0", "w_nsyl=3", "1.0ms" },
+        .{ "stress=2", "w_nsyl=3", "0.0ms" },
+    }) |probe| {
+        const args = [_][]const u8{ dc, "--explain", "timing/nucleus", probe[0], probe[1] };
+        const src = try t.run(&(args ++ inputs), .{});
+        const packed_result = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
+        const expected = t.fmt("duration {s}", .{probe[2]});
+        for ([_]@TypeOf(src){ src, packed_result }) |r| {
+            if (r.status != 0 or std.mem.find(u8, r.stdout, expected) == null)
+                t.report("wrong conditional length for {s} {s} {s} {s}", .{ probe[0], probe[1], r.stdout, r.stderr });
+        }
+    }
+
     const bad = [_][]const u8{
         start ++ "short-_a-31.3ms",
         start ++ "short-_a+214748364.7ms",
         start ++ "short-_a+1.12ms",
         start ++ "missing+1ms",
+        start ++ "31ms 5ms if stress=none",
+        start ++ "31ms +1.22ms if stress=none",
+        start ++ "31ms +1ms if stress=unknown",
+        start ++ "31ms +1ms if",
+        start ++ "31ms +1ms if stress=none word-size=2",
+        start ++ "31ms +1ms when word-size=under-3",
+        start ++ "short-_a -31.3ms if stress=none",
+        start ++ "214748364.7ms +0.1ms if stress=none",
+        start ++ "by-head(31ms,32ms) +1ms if stress=none",
         start ++ "by-head(31ms)",
         start ++ "by-head(31ms,)",
         start ++ "by-head(,31ms)",

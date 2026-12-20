@@ -5,6 +5,7 @@
 #: source Transition lengths inferred from the Clarus enus timing.clm model at 3e41be0
 #: corpus Existing duration measurements documented in that model
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 transition
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -107,12 +108,10 @@ within sound=unlisted,L,edge
     within after=S,T,Z,v,w,z segment-index=under-2
       when after!=fricatives -> 15ms
       within after=alveolars onset!=none
-        when stress=primary -> 80ms
-        otherwise -> 75ms
+        otherwise -> 75ms +5ms if stress=primary
       end
       within after!=postalveolars onset!=none
-        when stress=primary -> 80ms
-        otherwise -> 75ms
+        otherwise -> 75ms +5ms if stress=primary
       end
       otherwise -> 30ms
     end
@@ -320,8 +319,7 @@ within class=nasal,fricative,stop,flap,glottal
         otherwise -> 40ms
       end
       within sound=oral-stops after=o,u,w
-        when after=vowels-or-pause -> 20ms
-        otherwise -> 15ms
+        otherwise -> 15ms +5ms if after=vowels-or-pause
       end
       within sound!=oral-stops after!=vowels-or-pause
         when sound=postalveolars -> 40ms
@@ -540,8 +538,7 @@ within after=S,T,U,Z,c,v,w,x,z
       within word-accent!=reduced,weak
         when word-accent=unaccented onset=h -> 75ms
         within onset=h
-          when stress=primary -> 80ms
-          otherwise -> 75ms
+          otherwise -> 75ms +5ms if stress=primary
         end
       end
     end
@@ -578,8 +575,7 @@ within after=S,T,U,Z,c,v,w,x,z
           within after=S,Z,z sound!=alveolars-except-L
             when after!=alveolars -> 1ms
             within onset!=none
-              when stress=primary -> 80ms
-              otherwise -> 75ms
+              otherwise -> 75ms +5ms if stress=primary
             end
           end
           when sound!=alveolars-except-L after=unvoiced-or-pause onset!=none -> 80ms
@@ -602,8 +598,7 @@ within after=S,T,U,Z,c,v,w,x,z
   within after=U,c
     when sound=r -> 40ms
     within sound=alveolars-except-L
-      when join=none -> 50ms
-      otherwise -> 45ms
+      otherwise -> 45ms +5ms if join=none
     end
     when join=none -> 75ms
     when sound!=labials -> 65ms
@@ -848,8 +843,7 @@ within previous-class=glide,stop,edge
           otherwise -> 50ms
         end
         within sound!=alveolars-except-L onset!=none
-          when sound!=A,I,R,X,i -> 80ms
-          otherwise -> 75ms
+          otherwise -> 75ms +5ms if sound!=A,I,R,X,i
         end
         otherwise -> 30ms
       end
@@ -879,8 +873,7 @@ within previous-class=glide,stop,edge
             within sound!=R
               when phrase=only -> 80ms
               within after=edge stress!=none
-                when word-accent=unaccented -> 75ms
-                otherwise -> 80ms
+                otherwise -> 80ms -5ms if word-accent=unaccented
               end
             end
             when sound=X after=unvoiced-or-pause -> 40ms
@@ -958,8 +951,7 @@ within sound!=A,E,H,I,R,U,X,a,c,l,o,u,w
           end
           when stress=none -> 50ms
           within onset=h
-            when word-accent=unaccented -> 75ms
-            otherwise -> 80ms
+            otherwise -> 80ms -5ms if word-accent=unaccented
           end
         end
         within join!=word
@@ -1077,8 +1069,7 @@ within before=A,D,E,G,H,I,R,U,a,c,e,i,k,o,s,u,v,y,z
           within join=none
             when sound=vowels -> 30ms
             when after=o -> 50ms
-            when after=A -> 55ms
-            otherwise -> 60ms
+            otherwise -> 60ms -5ms if after=A
           end
           when after=e sound=alveolars-except-L -> sound-l
           within sound!=vowels
@@ -1104,8 +1095,7 @@ within before=A,D,E,G,H,I,R,U,a,c,e,i,k,o,s,u,v,y,z
         end
         within onset=h
           when stress=none -> 50ms
-          when before=unvoiced-or-pause -> 75ms
-          otherwise -> 80ms
+          otherwise -> 80ms -5ms if before=unvoiced-or-pause
         end
         when before=E after!=vowels-or-pause -> 20ms
         when sound=R after!=vowels-or-pause -> 20ms
@@ -1210,8 +1200,7 @@ within before!=A,D,E,G,H,I,R,U,a,c,e,i,k,o,s,u,v,y,z
         when two-back!=R,X,i,u,y after!=vowels-or-pause stress!=primary -> 20ms
         when two-back=unlisted,pause,D,F,G,S,T,Z,d,l,m,n,t,v,w,z,?,L,edge word!=mid -> 30ms
         within word!=mid onset!=none
-          when three-ahead=fricatives -> 75ms
-          otherwise -> 80ms
+          otherwise -> 80ms -5ms if three-ahead=fricatives
         end
         when before=pause two-back=X sound!=c -> 20ms
         within two-back!=A,E,H,I,U,a,b,c,e,f,g,k,o,p,r,s,x word!=mid
@@ -1235,8 +1224,7 @@ within before!=A,D,E,G,H,I,R,U,a,c,e,i,k,o,s,u,v,y,z
             when sound!=H -> 35ms
           end
           within join!=none stress=none
-            when after=vowels-or-pause -> 30ms
-            otherwise -> 35ms
+            otherwise -> 35ms -5ms if after=vowels-or-pause
           end
           when sound!=H after!=vowels-or-pause -> 35ms
         end

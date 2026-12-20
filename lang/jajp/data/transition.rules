@@ -7,6 +7,7 @@
 
 group front-context e i y
 
+# Conditional offsets from paired Clarus durations at 0cb93f6. See docs/RHYTHM.md.
 transition
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -666,8 +667,7 @@ within after=unlisted,g,k,n,p,r,u,w,y,edge
             otherwise -> 60ms
           end
           within before=y next-join=phrase
-            when sound=i -> 50ms
-            otherwise -> 45ms
+            otherwise -> 45ms +5ms if sound=i
           end
           within before!=y
             within join=phrase
@@ -714,8 +714,7 @@ within after=unlisted,g,k,n,p,r,u,w,y,edge
       when after=stops -> 20ms
       within sound=fricatives
         within join=phrase two-back=o,r
-          when two-back=vowels-or-pause -> 41ms
-          otherwise -> 40ms
+          otherwise -> 40ms +1ms if two-back=vowels-or-pause
         end
         otherwise -> 50ms
       end
@@ -727,15 +726,13 @@ within after=unlisted,g,k,n,p,r,u,w,y,edge
             otherwise -> 27ms
           end
           within phrase-type=pause
-            when two-back=palatals -> 23ms
-            otherwise -> 26ms
+            otherwise -> 26ms -3ms if two-back=palatals
           end
           when two-ahead!=b -> 23ms
         end
         within before!=i sound=vowel-context
           within two-back=z
-            when stress=none -> sound-c
-            otherwise -> sound-c-4ms
+            otherwise -> sound-c-4ms +4ms if stress=none
           end
           when three-ahead=g two-back=palatals -> sound-c+2ms
         end
@@ -1825,11 +1822,9 @@ within after!=pause,N,e,f,i,m
               end
               within stress=none
                 within two-back=vowels-or-pause
-                  when three-ahead=pause -> 17ms
-                  otherwise -> 16ms
+                  otherwise -> 16ms +1ms if three-ahead=pause
                 end
-                when phrase-type=pause -> 14ms
-                otherwise -> 13ms
+                otherwise -> 13ms +1ms if phrase-type=pause
               end
             end
             within before!=glides
@@ -1850,8 +1845,7 @@ within after!=pause,N,e,f,i,m
               within before!=fricatives
                 when two-back=c -> 14ms
                 within three-ahead=N before=alveolars two-back=o
-                  when phrase-type=pause -> 16ms
-                  otherwise -> 14ms
+                  otherwise -> 14ms +2ms if phrase-type=pause
                 end
                 when break=phrase previous-stress=none two-back!=u -> 20ms
                 within three-ahead!=N syllable-index=at-least-1
@@ -2108,8 +2102,7 @@ within after!=pause,N,e,f,i,m
         within two-back!=e
           within two-back=glides
             within join=syllable sound=vowel-context after=a
-              when phrase-type=pause -> sound-c+5ms
-              otherwise -> sound-c+3ms
+              otherwise -> sound-c+3ms +2ms if phrase-type=pause
             end
             within join!=syllable
               when two-ahead=b,i -> 28ms
@@ -2141,8 +2134,7 @@ within after!=pause,N,e,f,i,m
           when two-back=vowels-or-pause -> 45ms
           otherwise -> 59ms
         end
-        when two-back=vowel-context -> long-y-4ms
-        otherwise -> long-y
+        otherwise -> long-y -4ms if two-back=vowel-context
       end
       when after=labials -> 10ms
       when after!=vowels-or-pause -> 30ms
@@ -2197,8 +2189,7 @@ within after!=pause,N,e,f,i,m
             end
             within word-size=at-least-5 two-ahead=nasals
               within carry=before
-                when word-size=under-6 -> short-y-4ms
-                otherwise -> short-y
+                otherwise -> short-y -4ms if word-size=under-6
               end
               when before=o word-size=at-least-7 -> short-y
               when before!=o three-ahead=a word-size=under-7 -> short-y
@@ -2353,8 +2344,7 @@ within after!=pause,N,e,f,i,m
       end
       within two-back!=d
         within two-back=glides after=a
-          when before=a -> short-y+1ms
-          otherwise -> short-y-5ms
+          otherwise -> short-y-5ms +6ms if before=a
         end
         within two-back!=glides
           when after!=vowels-or-pause -> 30ms
@@ -3190,8 +3180,7 @@ within sound!=S,f,s,w,y,z,c
           when before=S,m,n,s,c sound!=e -> 60ms
           within before!=S,a,e,m,n,o,s,u,c
             within before=palatals
-              when sound=e -> 90ms
-              otherwise -> 95ms
+              otherwise -> 95ms -5ms if sound=e
             end
             when before=glides -> 128ms
             when before=unvoiced-or-pause -> 100ms
@@ -3426,8 +3415,7 @@ within sound!=glides
           within previous-stress=none
             within phrase-type=pause
               within two-ahead=b,i,k,m,o,r
-                when before=u -> 10ms
-                otherwise -> 13ms
+                otherwise -> 13ms -3ms if before=u
               end
               within two-ahead!=labials
                 when syllable-from-end=at-least-5 syllable-index=under-2 carry!=before -> 13ms
@@ -3487,8 +3475,7 @@ within join=syllable
         when same-word-ahead=no two-ahead!=c -> 23ms
         otherwise -> 19ms
       end
-      when two-ahead=S,a,k,t -> 21ms
-      otherwise -> 26ms
+      otherwise -> 26ms -5ms if two-ahead=S,a,k,t
     end
     within syllable-index=under-2
       when phrase-type=pause sound=palatals -> 30ms

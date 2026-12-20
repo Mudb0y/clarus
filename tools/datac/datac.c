@@ -524,7 +524,7 @@ int main(int argc, char **argv)
     }
     if (dc.coverage) {
         if (!dc.coverage_found) {
-            fprintf(stderr, "clarus-datac: no timed track or local feature for '%s'\n", dc.coverage);
+            fprintf(stderr, "clarus-datac: unknown duration, timed track or feature for '%s'\n", dc.coverage);
             status = 1;
         } else if (fflush(stdout) != 0 || ferror(stdout)) {
             status = 1;

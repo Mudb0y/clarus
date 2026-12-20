@@ -91,7 +91,7 @@ typedef struct dc_select {
     dc_action *actions;
     int *lines;
     dc_reference *ref;
-    int nref, nentry;
+    int nref, nentry, feature_set;
 } dc_select;
 
 static inline bool dc_ranked(const dc_select *s)
