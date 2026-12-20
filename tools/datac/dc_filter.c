@@ -151,6 +151,131 @@ static bool parse_canon_i16(const uint8_t *s, size_t n, int16_t *out)
 
 /* ---- CLM2 encoder ---------------------------------------------------------------------------- */
 
+/* Predict the next new predicate, using separate histories for
+   synthesis and diagnostics. Repeated IDs are sent literally. */
+static void encode_id(fbuf *dst, unsigned id, unsigned *next)
+{
+    fb_put_uleb(dst, id == *next ? 0u : id + 1u);
+    if (id >= *next)
+        *next = id + 1u;
+}
+
+static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned type, uint32_t entries)
+{
+    uint32_t at, bytes;
+    unsigned next = 0;
+    if (len < 4 || !entries || entries > UINT16_MAX)
+        return false;
+    at = p[2] ? 4u : 8u;
+    if (at > len)
+        return false;
+    unsigned tests = p[1] + (at == 8 ? 256u * p[5] : 0u);
+    if (tests > (len - at) / 4u)
+        return false;
+    fb_put_bytes(&cols[PC_META], p, at);
+    for (unsigned i = 0; i < tests; i++)
+        for (unsigned j = PC_FEATURE; j <= PC_ARG_HIGH; j++)
+            fb_put(&cols[j], p[at++]);
+
+    if (!clm_read_uleb(p, len, &at, &bytes) || !bytes || bytes > len - at)
+        return false;
+    fb_put_uleb(&cols[PC_META], bytes);
+    uint32_t end = at + bytes;
+    while (at < end) {
+        uint32_t op, span;
+        if (!clm_read_uleb(p, end, &at, &op))
+            return false;
+        if (clm_block_result(type, &op)) {
+            fb_put(&cols[PC_OP], 0);
+            if (type == CLM_O_HEIGHT) {
+                if (op > 2u * INT16_MAX)
+                    return false;
+                fb_put(&cols[PC_HEIGHT_LOW], (uint8_t)op);
+                fb_put(&cols[PC_HEIGHT_HIGH], (uint8_t)(op >> 8));
+            } else {
+                fb_put_uleb(&cols[PC_VALUE], op);
+            }
+        } else {
+            if (op / 2 >= tests || !clm_read_uleb(p, end, &at, &span) || !span || span > end - at)
+                return false;
+            fb_put(&cols[PC_OP], (uint8_t)(1 + (op & 1u)));
+            encode_id(&cols[PC_ID], op >> 1, &next);
+            fb_put_uleb(&cols[PC_SKIP], span);
+        }
+    }
+    if (clm_tagged_blocks(type)) {
+        next = 0;
+        for (uint32_t j = 1; j < entries; j++) {
+            unsigned id, drop;
+            if (!clm_trace_step(p, len, &at, &id, &drop) || id >= tests || drop > CLM_STREAM)
+                return false;
+            encode_id(&cols[PC_TRACE], id, &next);
+            if (drop >= 15)
+                fb_put(&cols[PC_LONG_DROP], (uint8_t)drop);
+            fb_put(&cols[PC_DROP], (uint8_t)(drop < 15 ? drop : 15));
+        }
+        if (len - at > 3)
+            return false;
+        while (at < len)
+            if (p[at++])
+                return false;
+    } else {
+        fb_put_bytes(&cols[PC_META], p + at, len - at);
+    }
+    return true;
+}
+
+/* Pack tags four per byte and diagnostic drops two per byte. */
+static void pack_column(fbuf *col, unsigned width)
+{
+    size_t dst = 0;
+    for (size_t i = 0; i < col->len;) {
+        unsigned bits = 0;
+        for (unsigned shift = 0; shift < 8 && i < col->len; shift += width)
+            bits |= (unsigned)col->data[i++] << shift;
+        col->data[dst++] = (uint8_t)bits;
+    }
+    col->len = dst;
+}
+
+static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *ints, uint32_t words, fbuf *out)
+{
+    fbuf cols[PC_COLUMNS] = { 0 };
+    uint32_t used = 0;
+    bool ok = false;
+
+    for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
+        if (!clm_blocks(dir[4]))
+            continue;
+        uint32_t start = dcf_rd32(dir + 8), size = dcf_rd32(dir + 12);
+        if (start > words || size > words - start)
+            goto done;
+        if (start < used) {
+            if (size > used - start)
+                goto done;
+            continue;  /* Duplicate reference to an earlier program. */
+        }
+        fb_put_bytes(&cols[PC_META], ints + 4u * used, 4u * (start - used));
+        if (!encode_point(cols, ints + 4u * start, 4u * size, dir[4], dcf_rd32(dir + 16)))
+            goto done;
+        used = start + size;
+    }
+    if (!used)
+        goto done;
+    fb_put_bytes(&cols[PC_META], ints + 4u * used, 4u * (words - used));
+    pack_column(&cols[PC_OP], 2);
+    pack_column(&cols[PC_DROP], 4);
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        fb_put_uleb(out, (uint32_t)cols[i].len);
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        fb_put_bytes(out, cols[i].data, cols[i].len);
+    ok = true;
+done:
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        free(cols[i].data);
+    return ok;
+}
+
 typedef struct lex_rule {
     uint8_t cut, add, text[2 * LEX_EDIT_LIMIT];
     uint32_t uses;
@@ -457,6 +582,11 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             encode_sets(sec + toff[CLM_T_SET], tn[CLM_T_SET], sec + toff[t],
                         (size_t)tbytes[t], out, stats)) {
             *codec = CLARUS_PK_CODEC_TREE_SETS;
+            continue;
+        }
+        if (t == CLM_T_INT && format == CLARUS_CLM_FORMAT && !n_nodes &&
+            encode_contours(sec + toff[CLM_T_OUT], tn[CLM_T_OUT], sec + toff[t], tn[t], out)) {
+            *codec = CLARUS_PK_CODEC_CONTOURS;
             continue;
         }
         fb_put_bytes(out, sec + toff[t], (size_t)tbytes[t]);

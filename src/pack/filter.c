@@ -507,6 +507,178 @@ done:
 
 /* A model of format 2 or 3 (clm_int.h). The header comes through as it is; format 3's CLM_T_YES
    is not in the stream, and is made again from the trees (unfilter_clm2_nodes). */
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+/* Each column has a private end. The output directory supplies the
+   destination range of each program in INT, in words. */
+typedef struct pitch_column {
+    const uint8_t *src;
+    uint32_t pos, end;
+    uint8_t bits, left;
+} pitch_column;
+
+static bool pc_copy(pitch_column *c, uint8_t *dst, uint32_t size)
+{
+    if (size > c->end - c->pos)
+        return false;
+    memcpy(dst, c->src + c->pos, size);
+    c->pos += size;
+    return true;
+}
+
+static bool pc_field(pitch_column *c, unsigned width, uint8_t *value)
+{
+    if (!c->left) {
+        if (!pc_copy(c, &c->bits, 1))
+            return false;
+        c->left = 8;
+    }
+    *value = (uint8_t)(c->bits & ((1u << width) - 1u));
+    c->bits = (uint8_t)(c->bits >> width);
+    c->left = (uint8_t)(c->left - width);
+    return true;
+}
+
+static bool pc_number(pitch_column *c, uint32_t *value)
+{
+    return clm_read_uleb(c->src, c->end, &c->pos, value);
+}
+
+static bool pc_write(uint8_t *p, uint32_t len, uint32_t *at, uint32_t v)
+{
+    if (fl_uleb_len(v) > len - *at)
+        return false;
+    *at += (uint32_t)fl_wr_uleb(p + *at, v);
+    return true;
+}
+
+static bool pc_id(pitch_column *c, unsigned tests, unsigned *next, uint32_t *id)
+{
+    uint32_t n;
+    if (!pc_number(c, &n))
+        return false;
+    *id = n ? n - 1u : *next;
+    if (*id >= tests)
+        return false;
+    if (*id >= *next)
+        *next = *id + 1u;
+    return true;
+}
+
+static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned type, uint32_t entries)
+{
+    uint32_t at = 4, bytes;
+    unsigned next = 0;
+    if (len < 4 || !entries || entries > UINT16_MAX || !pc_copy(&cols[PC_META], p, 4))
+        return false;
+    if (!p[2]) {
+        if (len < 8 || !pc_copy(&cols[PC_META], p + 4, 4))
+            return false;
+        at = 8;
+    }
+    unsigned tests = p[1] + (at == 8 ? 256u * p[5] : 0u);
+    if (tests > (len - at) / 4u)
+        return false;
+    for (unsigned i = 0; i < tests; i++)
+        for (unsigned j = PC_FEATURE; j <= PC_ARG_HIGH; j++)
+            if (!pc_copy(&cols[j], p + at++, 1))
+                return false;
+    if (!pc_number(&cols[PC_META], &bytes) || !bytes || !pc_write(p, len, &at, bytes) || bytes > len - at)
+        return false;
+    uint32_t end = at + bytes;
+    while (at < end) {
+        uint8_t op;
+        uint32_t id, value;
+        if (!pc_field(&cols[PC_OP], 2, &op) || op > 2)
+            return false;
+        if (op) {
+            uint32_t span;
+            if (!pc_id(&cols[PC_ID], tests, &next, &id))
+                return false;
+            uint32_t arg = 2 * id + op - 1u;
+            value = clm_tagged_blocks(type) ? 2 * arg + 1 : CLM_MAX_COUNT + 1 + arg;
+            if (!pc_write(p, end, &at, value) || !pc_number(&cols[PC_SKIP], &span) || !span ||
+                !pc_write(p, end, &at, span) || span > end - at)
+                return false;
+        } else {
+            if (type == CLM_O_HEIGHT) {
+                uint8_t lo, hi;
+                if (!pc_copy(&cols[PC_HEIGHT_LOW], &lo, 1) || !pc_copy(&cols[PC_HEIGHT_HIGH], &hi, 1))
+                    return false;
+                value = lo + 256u * hi;
+                if (value > 2u * INT16_MAX)
+                    return false;
+            } else if (!pc_number(&cols[PC_VALUE], &value) ||
+                       value > (type == CLM_O_COUNT ? CLM_MAX_COUNT : UINT32_MAX / 2u)) {
+                return false;
+            }
+            if (!pc_write(p, end, &at, clm_tagged_blocks(type) ? 2 * value : value))
+                return false;
+        }
+    }
+    if (!clm_tagged_blocks(type))
+        return pc_copy(&cols[PC_META], p + at, len - at);
+
+    next = 0;
+    for (uint32_t j = 1; j < entries; j++) {
+        uint32_t id;
+        uint8_t drop;
+        if (!pc_id(&cols[PC_TRACE], tests, &next, &id) || !pc_field(&cols[PC_DROP], 4, &drop) ||
+            (drop == 15 && (!pc_copy(&cols[PC_LONG_DROP], &drop, 1) || drop < 15)) ||
+            drop > CLM_STREAM || !pc_write(p, len, &at, 4 * id + (drop < 3 ? drop : 3)))
+            return false;
+        if (drop >= 3) {
+            if (at == len)
+                return false;
+            p[at++] = (uint8_t)(drop - 3);
+        }
+    }
+    if (len - at > 3)
+        return false;
+    memset(p + at, 0, len - at);
+    return true;
+}
+
+CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size_t *at,
+                                           const uint8_t *dir, uint32_t count, uint8_t *ints, uint32_t words)
+{
+    pitch_column cols[PC_COLUMNS] = { 0 };
+    uint32_t used = 0;
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        if (!fl_rd_uleb(src, len, at, &cols[i].end))
+            return false;
+    for (unsigned i = 0; i < PC_COLUMNS; i++) {
+        if (cols[i].end > len - *at)
+            return false;
+        cols[i].src = src + *at;
+        cols[i].pos = 0;
+        *at += cols[i].end;
+    }
+
+    for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
+        if (!clm_blocks(dir[4]))
+            continue;
+        uint32_t start = fl_rd32(dir + 8), size = fl_rd32(dir + 12);
+        if (start > words || size > words - start)
+            return false;
+        if (start < used) {
+            if (size > used - start)
+                return false;
+            continue;
+        }
+        if (!pc_copy(&cols[PC_META], ints + 4u * used, 4u * (start - used)) ||
+            !decode_point(cols, ints + 4u * start, 4u * size, dir[4], fl_rd32(dir + 16)))
+            return false;
+        used = start + size;
+    }
+    if (!used || !pc_copy(&cols[PC_META], ints + 4u * used, 4u * (words - used)))
+        return false;
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        if (cols[i].pos != cols[i].end || cols[i].bits)
+            return false;
+    return true;
+}
+#endif
+
 CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len,
                                           const uint8_t *tree, size_t tree_len, uint8_t codec)
 {
@@ -540,6 +712,12 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             return CLARUS_E_DATA;
     }
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (codec == CLARUS_PK_CODEC_CONTOURS &&
+        (format != CLARUS_CLM_FORMAT || tn[CLM_T_NODE] || !tn[CLM_T_INT] ||
+         toff[CLM_T_OUT] + tbytes[CLM_T_OUT] > toff[CLM_T_INT]))
+        return CLARUS_E_DATA;
+#endif
     memset(dst, 0, raw_len);
     memcpy(dst, src, hsize);
 
@@ -680,6 +858,14 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
                 return CLARUS_E_DATA;
             continue;
         }
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+        if (t == CLM_T_INT && codec == CLARUS_PK_CODEC_CONTOURS) {
+            if (!decode_contours(src, enc_len, &pos, dst + toff[CLM_T_OUT], tn[CLM_T_OUT],
+                                 dst + toff[t], tn[t]))
+                return CLARUS_E_DATA;
+            continue;
+        }
+#endif
         if (tbytes[t] > enc_len - pos)
             return CLARUS_E_DATA;
         memcpy(dst + toff[t], src + pos, (size_t)tbytes[t]);
@@ -1668,7 +1854,11 @@ int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *
             if (raw_len > 0)
                 memcpy(dst + out_pos, src + pay_pos, raw_len);
             rc = CLARUS_E_OK;
-        } else if (codec == CLARUS_PK_CODEC_CLM2) {
+        } else if (codec == CLARUS_PK_CODEC_CLM2
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+                   || codec == CLARUS_PK_CODEC_CONTOURS
+#endif
+                  ) {
             rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len, NULL, 0, codec);
         } else if (codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)

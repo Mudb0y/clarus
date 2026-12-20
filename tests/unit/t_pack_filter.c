@@ -246,6 +246,80 @@ static void test_clm2(uint32_t format)
     CHECK_EQ(clarus_pk_unfilter_split(cf, cflen - 1, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
 }
 
+#ifdef CLARUS_RULE_VM
+/* Two references to the same signed height, a placement and a
+   count. The height negates its test, then diagnostics use the
+   same predicate 15 times and drop the whole prefix in one step.
+   The first and last INT words belong to other outputs. */
+static void test_contours(void)
+{
+    static const uint8_t ints[] = {
+        11, 12, 13, 14,
+        129, 1, 2, 16, 0, 2, 9, 0, 6, 3, 2, 138, 1, 216, 4,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 12, 0,
+        128, 0, 1, 1, 1, 2, 0, 0,
+        128, 0, 1, 1, 1, 4, 0, 0,
+        15, 16, 17, 18
+    };
+    static const uint8_t columns[] = {
+        25, 1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 15, 8, 1,
+        11, 12, 13, 14, 129, 1, 2, 16, 6,
+        128, 0, 1, 1, 1, 128, 0, 1, 1, 1, 0, 0, 15, 16, 17, 18,
+        0, 2, 9, 0, 2, 0, 1, 4, 69, 44, 0, 1, 0, 2,
+        0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        0, 0, 0, 0, 0, 0, 0, 15, 15
+    };
+    static const unsigned programs[][4] = {
+        { CLM_O_HEIGHT, 1, 8, 16 }, { CLM_O_HEIGHT, 1, 8, 16 },
+        { CLM_O_PLACE, 9, 2, 1 }, { CLM_O_COUNT, 11, 2, 1 }
+    };
+    enum { H = sizeof(clm_hdr), D = 4 * sizeof(clm_out), COL = 17 + H + 28 + D };
+    uint8_t raw[H + D + sizeof ints] = { 0 }, out[sizeof raw], cf[COL + sizeof columns] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 4);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, sizeof ints / 4);
+    for (unsigned i = 0; i < 4; i++) {
+        uint8_t *o = raw + H + i * sizeof(clm_out);
+        o[4] = (uint8_t)programs[i][0];
+        for (unsigned j = 1; j < 4; j++)
+            put32(o + 4 + 4 * j, programs[i][j]);
+    }
+    memcpy(raw + H + D, ints, sizeof ints);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, columns, sizeof columns);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* A short column cannot borrow bytes from the next. Check the
+       descriptor bounds, block length, op tags, IDs and spans too. */
+    const unsigned bad[][2] = {
+        { 17 + 16 + 8 * CLM_T_INT, H }, { 17 + H + 28 + 8, 15 },
+        { 17 + H + 28 + 12, 1 }, { 17 + H + 28 + 16, 0 },
+        { 17 + H + 28 + sizeof(clm_out) + 12, 9 },
+        { COL, 24 }, { COL + 1, 0 }, { COL + 22, 100 }, { COL + 43, 3 },
+        { COL + 44, 4 }, { COL + 46, 9 }, { COL + 51, 2 }, { COL + 52, 6 },
+        { COL + 53, 2 }, { COL + 68, 15 }, { COL + 75, 255 },
+        { COL + 76, 14 }, { COL + 76, 129 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+#endif
+
 static void test_leaf_steps(void)
 {
     /* Four runs of 32 constant roots (6, 9, ..., 99), crossing the change
@@ -677,6 +751,9 @@ int main(void)
 #endif
     test_clm2(CLARUS_CLM_FORMAT_V2);
     test_clm2(CLARUS_CLM_FORMAT);
+#ifdef CLARUS_RULE_VM
+    test_contours();
+#endif
     test_leaf_steps();
     test_branch_predictions();
     test_table_v2();
