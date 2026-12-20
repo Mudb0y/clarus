@@ -1,0 +1,95 @@
+#: clarus-data 1
+#: kind bands
+#: lang dede
+#: origin measured
+#: source F5 levels and placement inferred from the Clarus dede targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group nasals G m n
+group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
+
+level F5
+when sound=j after=X -> 4000Hz
+when after=i sound=l join=none -> 4200Hz
+within sound!=unlisted,E~,G,S,Z,b,d,g,k,n,p,s,t,z,X,edge
+  when before=edge after=edge -> 4500Hz
+  otherwise -> 3900Hz
+end
+
+within sound=g,k,p,z
+  when sound=S,Z,f,s,v,x,z,X formants=at-least-5 -> 4200Hz
+  otherwise -> 3900Hz
+end
+when sound=nasals -> 3800Hz
+
+# The t target also depends on the surrounding vowels and stop context.
+within sound=t
+  within rate=8k
+    within before!=d,t two-ahead=u phoneme=T
+      when after=pause,edge -> 4000Hz
+      when same-syllable-ahead!=no -> 3700Hz,4300Hz
+    end
+    when two-ahead=u phoneme!=T before=s after!=vowels -> 3700Hz,4300Hz
+    within two-ahead=U before=s
+      within same-syllable-ahead!=no
+        when after=pause,edge -> 4000Hz
+        otherwise -> 3700Hz,4300Hz
+      end
+      when next-join!=none -> 3700Hz,4300Hz
+    end
+    within two-ahead=o before=s
+      within same-syllable-ahead!=no
+        when after=pause,edge -> 4000Hz
+        otherwise -> 3700Hz,4300Hz
+      end
+      when after=p -> 3700Hz,4300Hz
+    end
+    otherwise -> 3700Hz
+  end
+  when two-ahead=u phoneme=T interior=under-16ms join=none after=d,l,n,r,s,t,z -> 4200Hz
+  within before!=d,t two-ahead=u phoneme=T
+    when interior=under-16ms after!=Y -> 4250Hz
+    when interior=at-least-16ms same-syllable-ahead!=no -> 4200Hz,4300Hz
+  end
+  within two-ahead=u phoneme!=T before=s
+    when after=edge -> 4250Hz
+    when after!=E,E:,O,R,U,a,j,o,oe,u,y -> 4200Hz,4300Hz
+    when next-join!=none -> 4200Hz,4300Hz
+  end
+  within two-ahead=U before=s
+    within same-syllable-ahead!=no
+      otherwise -> glide(4200Hz,4300Hz,16ms)
+    end
+    when next-join!=none -> 4200Hz,4300Hz
+  end
+  within two-ahead=o before=s
+    within same-syllable-ahead!=no
+      otherwise -> glide(4200Hz,4300Hz,16ms)
+    end
+    when next-join!=none -> 4200Hz,4300Hz
+  end
+  otherwise -> 4200Hz
+end
+
+within sound=s
+  within formants=under-5
+    when before!=unlisted,U,o,u,edge -> 3900Hz
+    when after!=edge -> 3900Hz,4300Hz
+  end
+  when before!=unlisted,U,o,u,edge -> 4400Hz
+  when after!=edge -> glide(4400Hz,4300Hz,17ms)
+  otherwise -> 4300Hz
+end
+
+within sound=d,l,n,r,s,t,z
+  when rate!=8k -> 4300Hz
+  otherwise -> 3700Hz
+end
+when sound=f,s,v,x,z,X -> 4500Hz
+otherwise -> 4000Hz
+
+span F5
+when sound=k before=g,k -> release
+when sound=t before=d,t -> release
+when sound=unlisted,b,d,g,k,p,t,edge -> end
+otherwise -> release

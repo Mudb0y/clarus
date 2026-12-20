@@ -1,8 +1,16 @@
-# Editing formant bandwidths, nasal frequencies and F5
+# Editing formant bandwidths, nasal frequencies, F4 and F5
 
-Each language's `bands.rules` sets five formant bandwidths, B1 through
-B5, the nasal pole frequency FNP, the nasal zero frequency FNZ and
-the fifth formant frequency F5.
+Each language has three files in `data/` for these acoustic tracks.
+Each file has its own sound groups. Both decisions for one track
+belong in the same file. You can compile and inspect each file alone
+with its reference model, or check them together.
+
+| File | Tracks |
+|---|---|
+| `bands.rules` | Five bandwidths B1 through B5, nasal pole FNP and nasal zero FNZ |
+| `formant-4.rules` | Fourth formant frequency F4 |
+| `formant-5.rules` | Fifth formant frequency F5 |
+
 A larger bandwidth gives a less sharply resonant peak. FNP moves a
 resonance and FNZ moves an antiresonance. To change how an
 individual voice responds to these values, see
@@ -118,6 +126,43 @@ and target files with `clarus-stage` to see exactly which points
 moved. Restore the original line before checking agreement with
 the reference.
 
+## Short glides and missing targets
+
+In [Canadian French](../lang/frca/data/formant-4.rules), an `i` before
+`r` with four or more active formants has a falling fourth formant.
+
+```text
+when before=r sound=i -> glide(3600Hz,3300Hz,16ms)
+```
+
+Read the arguments as the starting frequency, ending frequency and
+minimum interior length for the glide. At 16 ms or more the frequency
+falls from 3600 Hz to 3300 Hz. Below 16 ms the two points both take
+their mean of 3450 Hz. Editing either frequency updates the mean.
+For an odd sum the compiler rounds toward zero. It evaluates the
+arithmetic at compile time. Both alternatives keep the chosen span.
+
+Try these examples with `dc` set as above. The first two select
+different levels on the same line.
+
+```sh
+ca=(lang/frca/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-4.rules})
+"$dc" --explain targets/F4 snd=i snd_next=r v_nf=4 interior=15 "${ca[@]}"
+"$dc" --explain targets/F4 snd=i snd_next=r v_nf=4 interior=16 "${ca[@]}"
+"$dc" --explain targets/F4 snd=x snd_next=o v_nf=4 ju_after=2 "${ca[@]}"
+"$dc" --check "${ca[@]}" lang/frca/data/{bands,formant-5}.rules
+```
+
+The third query puts a word boundary after `x` before `o`. It
+selects `omit`. This writes an empty shape with no target points
+and preserves the diagnostic entry. A zero value would still place
+a point on the track. The inspector reports `span none` for an
+omission. Both source locations point to the level rule.
+
+To listen to a change, try `glide(3800Hz,3200Hz,16ms)` on the same
+`i` rule and rebuild. Use `Il faut le dire.` with the default
+Canadian French voice. Restore the original rule after testing.
+
 ## Setting both ends of a formant transition
 
 The fifth formant frequency, F5, can change within a segment. B5
@@ -125,14 +170,14 @@ controls the width of the same resonance. To change the direction
 or size of a glide, edit the two frequencies under `level F5`.
 To change how far it extends, edit `span F5`.
 
-In [European Spanish](../lang/eses/data/bands.rules), try `D` before
+In [European Spanish](../lang/eses/data/formant-5.rules), try `D` before
 `r` with a 3 ms release tail. At 19 ms of interior, both targets
 are 3750 Hz. At 20 ms, the first is 4000 Hz and the second 3500 Hz.
 The tail takes the second point to the end of the segment. This
 part of the rule also applies to `S`, `T`, `Y` and `Z`.
 
 ```sh
-es=(lang/eses/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,bands.rules})
+es=(lang/eses/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
 "$dc" --explain targets/F5 snd=D snd_next=r tail=3 interior=19 "${es[@]}"
 "$dc" --explain targets/F5 snd=D snd_next=r tail=3 interior=20 "${es[@]}"
 "$dc" --explain targets/F5 snd=D snd_next=r tail=2 interior=16 "${es[@]}"
@@ -145,7 +190,8 @@ The last query shows `repeat`. Both points occur at the transition
 end and each still counts for [voice adjustment](ADJUSTMENTS.md#adjusting-the-upper-formants).
 
 For a listening test, change `when sound=m -> 3600Hz` under `level F5`
-in Japanese to `when sound=m -> 3950Hz,4150Hz` and rebuild. In
+in [Japanese](../lang/jajp/data/formant-5.rules) to
+`when sound=m -> 3950Hz,4150Hz` and rebuild. In
 `みんなの名前。` the first `m` now rises from 3950 Hz at 0 ms to
 4150 Hz at 57 ms with the default voice. Restore the original rule
 after the experiment.
@@ -154,7 +200,7 @@ The active formant count also matters. In Mandarin, compare these
 two settings with all other inputs at zero.
 
 ```sh
-cn=(lang/zhcn/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,bands.rules})
+cn=(lang/zhcn/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
 "$dc" --explain targets/F5 v_nf=3 "${cn[@]}"
 "$dc" --explain targets/F5 v_nf=5 "${cn[@]}"
 ```
@@ -175,18 +221,27 @@ sample rate, gender and head size.
   and `end` to share a condition over several rows. A local
   `otherwise` applies inside that block. Finish each decision with
   an unconditional `otherwise`. The compiler rejects unreachable rows.
-* Each level answer gives one integer from `0Hz` through `32767Hz`
+* A simple level answer gives one integer from `0Hz` through `32767Hz`
   per track. Optionally append `@` and a span to a level, with no
   spaces. Each span answer gives one choice for the entire group.
   At least one level per track must use the span decision. A span
   reached only in contexts with a fixed placement is unreachable.
-* On F5, write `4000Hz,3500Hz` for different starting and ending
+* On F4 or F5, write `4000Hz,3500Hz` for different starting and ending
   frequencies. A single frequency sets both ends. The compiler rejects
   any reachable combination of different values and a one-point span.
   A suffix such as `@release` applies to the whole pair.
-* For measured F5 values, `raw(n)` stores a signed 16-bit integer.
-  The inspector prints F5 values below 1000 in this form. In the
-  current rules they occur only with fewer than five active formants.
+* Use `glide(start,end,minimum)` on a single F4 or F5 track for
+  two different levels with a short-interior mean. The minimum
+  is an integer from 1 through 32767 ms. You can append a fixed
+  placement to the closing parenthesis.
+* On F4, `omit` replaces the whole answer and has no suffix.
+* On F4 and F5, `raw(n)` stores a signed 16-bit target value.
+  The inspector prints values below 1000 in this form. In the
+  current F5 rules these occur only with fewer than five active
+  formants. F4 can have negative values even on an active track.
+  Preserve these values through voice processing and interpolation.
+* Use `fold=under-3ms` to test the first part of a two-piece
+  transition. A single-piece transition has a fold of zero.
 * Use the [acoustic conditions](ADJUSTMENTS.md#syntax) available in
   the local model. `before` tests the following sound and `after`
   tests the preceding sound. `edge` marks a missing neighbor.
@@ -252,12 +307,23 @@ we also compared all six combinations of the formant count intervals
 and sample rate classes. The inactive values do not follow a single
 offset from the active frequency. We retain the individual cases.
 
+For F4 we compared the timing of every reachable entry and tested
+which features could affect it. In [US English](../lang/enus/data/formant-4.rules)
+only the sound and the 3 ms tail threshold matter. In
+[German](../lang/dede/data/formant-4.rules) the following sound
+distinguishes releases of `k` and `t`. The [British English rules](../lang/engb/data/formant-4.rules)
+also check the sample rate and active formant count. Other languages
+often give timing with the level. We combined short and long cases
+only where the mean reproduced the shorter target exactly. Many
+neighbor and syllable conditions in Finnish and Brazilian Portuguese
+remain empirical.
+
 The [VM](FORMATS.md) evaluates two programs and combines their choices
 in a table of records. A fixed placement gives the same record in every
 column of its row. The compiler checks the selected record, including
 point count, anchors and values, against the reference over the
 combined input regions.
-The 120 outputs retain 39,833 diagnostic entries. Contradictory tests
-make 44 of those entries unreachable. The compiler still needs the
+The 135 outputs retain 92,582 diagnostic entries. Contradictory tests
+make 55 of those entries unreachable. The compiler still needs the
 reference model for diagnostics, comparison and the other acoustic
 tracks.

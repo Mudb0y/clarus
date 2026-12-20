@@ -13,8 +13,9 @@ pub fn main(init: std.process.Init) !void {
     const compile = [_][]const u8{ datac, "-o", pack } ++ inputs;
     const source = try t.read(dir ++ "bands.rules");
     try t.write(edit, source);
-    const clean = try t.run(&check, .{});
-    if (clean.status != 0 or std.mem.count(u8, clean.stdout, "diagnostic entries") + std.mem.count(u8, clean.stderr, "diagnostic entries") != 8)
+    const formants = [_][]const u8{ dir ++ "formant-4.rules", dir ++ "formant-5.rules" };
+    const clean = try t.run(&(check ++ formants), .{});
+    if (clean.status != 0 or std.mem.count(u8, clean.stdout, "diagnostic entries") + std.mem.count(u8, clean.stderr, "diagnostic entries") != 9)
         t.report("band comparison failed {s} {s}", .{ clean.stdout, clean.stderr });
 
     const paired = "when sound=m,unlisted,edge -> 60Hz 55Hz";
@@ -75,6 +76,53 @@ pub fn main(init: std.process.Init) !void {
             if (result.status != 0 or std.mem.find(u8, result.stdout, "level 395Hz") == null or std.mem.find(u8, result.stdout, expected) == null)
                 t.report("expected {s} for {s} in {s} {s}", .{ expected, arg, result.stdout, result.stderr });
         }
+    }
+
+    // Keep an omitted point distinct from a point at zero. Short glides
+    // use the signed mean, with truncation toward zero on odd sums.
+    const fourth =
+        \\level F4
+        \\when fold=at-least-2ms -> omit
+        \\when fold=1ms -> 0Hz@at-release
+        \\when formants=under-4 -> glide(raw(-351),raw(-302),18ms)@end
+        \\otherwise -> glide(3600Hz,3301Hz,16ms)
+        \\
+        \\span F4
+        \\otherwise -> release
+    ;
+    try t.write(edit, t.fmt("{s}{s}\n", .{ header, fourth }));
+    const edited_fourth = try t.run(&compile, .{});
+    if (edited_fourth.status != 0) t.report("fourth formant failed {s}", .{edited_fourth.stderr});
+    const fourth_cases = [_][4][]const u8{
+        .{ "fold=2", "interior=16", "omit", "none" },
+        .{ "fold=1", "interior=16", "raw(0)", "at-release" },
+        .{ "v_nf=3", "interior=17", "raw(-326)", "end" },
+        .{ "v_nf=3", "interior=18", "raw(-351),raw(-302)", "end" },
+        .{ "v_nf=4", "interior=15", "3450Hz", "release" },
+        .{ "v_nf=4", "interior=16", "3600Hz,3301Hz", "release" },
+    };
+    for (fourth_cases) |case| {
+        const args = [_][]const u8{ datac, "--explain", "targets/F4", case[0], case[1] };
+        const src = try t.run(&(args ++ inputs), .{});
+        const blob = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
+        const value = t.fmt("level {s}", .{case[2]});
+        const where = t.fmt("span {s}", .{case[3]});
+        for ([_]@TypeOf(src){ src, blob }) |result| {
+            if (result.status != 0 or std.mem.find(u8, result.stdout, value) == null or std.mem.find(u8, result.stdout, where) == null)
+                t.report("expected {s} at {s} for {s} {s} {s}", .{ value, where, case[1], result.stdout, result.stderr });
+        }
+    }
+    const duplicate = try t.run(&(compile ++ formants), .{});
+    if (duplicate.status != 1 or std.mem.find(u8, duplicate.stderr, "duplicate rule program for F4") == null)
+        t.report("missed duplicate F4 across files {s}", .{duplicate.stderr});
+    for ([_][]const u8{
+        "omit@release",                   "glide(3000Hz,3400Hz,0ms)", "glide(3000Hz,3400Hz,32768ms)",
+        "glide(3000Hz,3000Hz,4ms)",       "glide(3500Hz,16ms)",       "glide(3000Hz,3400Hz,4)",
+        "glide(3000Hz,3400Hz,4ms)@point",
+    }) |bad| {
+        try t.write(edit, t.fmt("{s}level F4\nwhen sound=m -> {s}\notherwise -> 4000Hz\nspan F4\notherwise -> release\n", .{ header, bad }));
+        const result = try t.run(&compile, .{});
+        if (result.status != 1) t.report("accepted malformed F4 value {s}", .{bad});
     }
 
     // The first endpoint alone cannot identify a frequency pair.

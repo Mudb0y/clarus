@@ -123,7 +123,7 @@ static const struct {
     { "syllable-size", "syl_nseg", false }, { "word-size", "w_nsyl", false },
     { "syllable-index", "syl_in_word", false }, { "syllable-from-end", "syl_from_end", false },
     { "formants", "v_nf", false }, { "duration", "dur", true },
-    { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
+    { "fold", "fold", true }, { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
     { "pause-length", "pause_ms", true }, { "transition", "lead", true }, { "tail", "tail", true },
     { "syllables-left", "syl_to_end", false }, { "words-left", "w_to_end", false },
     { "segment-index", "seg_in_syl", false }, { "previous-duration", "prev_dur", true },
@@ -947,7 +947,7 @@ static bool narrow(dc_select *s, unsigned r, char *arg)
 /* A scope adds its conditions to each enclosed row. It costs no
    stack or control instructions at synthesis time. Each nested
    scope must add at least one new predicate. */
-enum { MAX_COLUMNS = 4, MAX_BANDS = 8 };
+enum { MAX_COLUMNS = 4, MAX_BANDS = 9 };
 
 typedef struct scope {
     struct scope *parent;
@@ -1201,10 +1201,36 @@ static const char *pause_feature(const char *name)
     return name;
 }
 
+/* Short interiors collapse a measured glide to its mean. Emit the
+   threshold first so the original condition still supplies the long
+   case, including an unconditional fallback at the end of the level. */
+static bool formant_glide(dc_select *s, unsigned r, char *token)
+{
+    char *cut = strrchr(token, ',');
+    if (!cut || r + 1 >= UINT16_MAX)
+        return false;
+    *cut++ = 0;
+    size_t n = strlen(cut);
+    if (n < 4 || strcmp(cut + n - 3, "ms)"))
+        return false;
+    cut[n - 3] = 0;
+    long long ms;
+    dc_action *a = &s->actions[r];
+    if (!clarus_datac_int(cut, 1, INT16_MAX, &ms) || !dc_formant_level(a, token) ||
+        a->values[1] == a->values[2])
+        return false;
+    s->actions[r + 1] = *a;
+    s->rules[r + 1] = s->rules[r];
+    int32_t sum = (int32_t)a->values[1] + a->values[2];
+    a->values[1] = a->values[2] = (int16_t)(sum / 2);
+    dc_predicate short_part = { .name = "interior", .op = CLM_N_LT, .arg = (int32_t)ms };
+    return add_test(s, &s->rules[r], short_part, true);
+}
+
 static dc_select *begin_band(clarus_datac *dc, const clarus_datac_file *f, int line,
                              const char *name, dc_select **list)
 {
-    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", NULL };
+    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", "F4", NULL };
     if (dc_name_find(tracks, name) < 0)
         return NULL;
     for (dc_select *p = *list; p; p = p->next)
@@ -1446,7 +1472,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         dc_clause *row[MAX_BANDS];
         for (int j = 0; j < count; j++) {
             if (!within)
-                reserve_rows(tracks[j], r + 2); /* narrow() emits two rows. */
+                reserve_rows(tracks[j], r + 2); /* narrow() and glide() emit two rows. */
             row[j] = within ? &child->prefix[j] : &tracks[j]->rules[r];
             if (current)
                 *row[j] = current->prefix[j];
@@ -1496,9 +1522,19 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                             goto bad;
                     }
                     dc_action *a = &s->actions[r];
-                    if (!strcmp(s->name, "F5")) {
-                        if (!dc_formant_level(a, token))
+                    if (!strcmp(s->name, "F4") && !strcmp(token, "omit")) {
+                        if (at)
                             goto bad;
+                        a->width = 1;    /* Only the index of the empty shape. */
+                    } else if (!strcmp(s->name, "F4") || !strcmp(s->name, "F5")) {
+                        if (!strncmp(token, "glide(", 6)) {
+                            if (count != 1 || !formant_glide(s, r, token + 6))
+                                goto bad;
+                            s->lines[r + 1] = line;
+                            s->header.rules++;
+                        } else if (!dc_formant_level(a, token)) {
+                            goto bad;
+                        }
                     } else {
                         if (!level(token, s->name, a->values + 1))
                             goto bad;

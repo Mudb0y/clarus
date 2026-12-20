@@ -452,17 +452,19 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
         const clarus_clm_tform *tf = NULL;
-        if (!rec || (width != 2 && width != 3) || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
+        if (!rec || width < 1 || width > 3 || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
             return -1;
-        bool fifth = !strcmp(TABP(a->h, CLM_T_STR, char) + o->name, "F5");
+        const char *name = TABP(a->h, CLM_T_STR, char) + o->name;
+        bool formant = !strcmp(name, "F4") || !strcmp(name, "F5");
         printf("  level ");
+        if (width == 1)
+            printf("omit");
         for (int j = 1; j < width; j++) {
             if (j == 2 && rec[1] == rec[2])
                 break;
             if (j == 2)
                 putchar(',');
-            /* The measured values below 1 kHz are on inactive F5. */
-            if (fifth && rec[j] < 1000)
+            if (formant && rec[j] < 1000)
                 printf("raw(%d)", (int)rec[j]);
             else
                 printf("%dHz", (int)rec[j]);
@@ -470,7 +472,9 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         if (*where(a, out, true, row, at, sizeof at))
             printf(" (%s)", at);
         printf("\n  span ");
-        if (width == 3)
+        if (width == 1)
+            printf("none");
+        else if (width == 3)
             printf("%s", tf[1].a == CLARUS_AN_A ? "repeat" : tf[1].a == CLARUS_AN_R ? "release" : "end");
         else if (tf->num)
             printf("%s", tf->b == CLARUS_AN_R ? "mid-interior" : "mid-rest");

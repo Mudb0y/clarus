@@ -12,7 +12,7 @@ All 15 languages also have [duration settings](#duration-settings),
 [consonant releases](#consonant-releases),
 [pitch settings](#pitch-settings), [pitch target counts](COUNTS.md),
 [pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md),
-[bandwidths, nasal pole, nasal zero and F5](BANDS.md) and
+[bandwidths, nasal frequencies, F4 and F5](BANDS.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
@@ -36,9 +36,10 @@ syllable in [`data/counts.rules`](COUNTS.md). Set the heights of the
 points in [`data/heights*.rules`](HEIGHTS.md). Move individual contour
 points in [`data/placement*.rules`](PLACEMENT.md).
 Where present, `data/accents.rules` supplies the accent tables.
-Set the five formant bandwidths, nasal pole, nasal zero and fifth
-formant frequency in [`data/bands.rules`](BANDS.md). The file
-separates frequency from the choice of where to place the points.
+Set the five formant bandwidths, nasal pole and nasal zero in
+[`data/bands.rules`](BANDS.md). The fourth and fifth formant
+frequencies have separate `data/formant-4.rules` and
+`data/formant-5.rules` files. See [setting a glide threshold](BANDS.md#short-glides-and-missing-targets).
 `data/targets.rules` supplies held levels, [voice adjustments to bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),
 [open quotient and irregularity](ADJUSTMENTS.md#adjusting-the-voice-source)

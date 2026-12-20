@@ -2459,7 +2459,7 @@ static bool bind_span(model *m, dc_select *s, unsigned row, dc_action *a)
         ends[0] = a->time;
     size_t bytes = (size_t)n * sizeof *ends;
     int i = 0;
-    while (i < m->nshape && (m->shape[i].n != n || memcmp(m->shape[i].tf, ends, bytes)))
+    while (i < m->nshape && (m->shape[i].n != n || (n && memcmp(m->shape[i].tf, ends, bytes))))
         i++;
     if (i > INT16_MAX) {
         clarus_datac_error(m->dc, s->file, s->lines[row], "too many time shapes");
@@ -2555,6 +2555,10 @@ static void bind_select(model *m, dc_select *s)
     clarus_datac *dc = m->dc;
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
+    if (o && o->select) {
+        clarus_datac_error(dc, s->file, s->line, "duplicate rule program for %s", s->name);
+        return;
+    }
     if (s->result != DC_RECORD) {
         bool pitch = s->result == DC_OWNER || s->result == DC_COUNT || s->result == DC_HEIGHT;
         int set = pitch ? CLARUS_FS_PITCH : !strcmp(s->name, "tail") ? CLARUS_FS_DUR :

@@ -914,11 +914,12 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
                 compare.addFileInput(b.path(path));
             }
             if (std.mem.eql(u8, stage, "targets")) {
-                const bands = b.fmt("lang/{s}/data/bands.rules", .{lang});
-                if (exists(b, bands)) {
-                    scripts.append(arena, bands) catch @panic("OOM");
-                    compare.addArg(bands);
-                    compare.addFileInput(b.path(bands));
+                for ([_][]const u8{ "bands", "formant-4", "formant-5" }) |kind| {
+                    const path = b.fmt("lang/{s}/data/{s}.rules", .{ lang, kind });
+                    if (!exists(b, path)) continue;
+                    scripts.append(arena, path) catch @panic("OOM");
+                    compare.addArg(path);
+                    compare.addFileInput(b.path(path));
                 }
             }
             if (std.mem.eql(u8, stage, "pitch")) {

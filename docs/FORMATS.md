@@ -25,7 +25,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`placement*.rules`](PLACEMENT.md) with `-Drule-vm` | `placement` | Pitch target times in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
-| [`bands.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidths, nasal frequencies and F5 levels and spans in `model/targets` |
+| [`bands.rules`, `formant-4.rules`, `formant-5.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidths, nasal frequencies and upper formants in `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -773,8 +773,9 @@ half gives the row count of a three-column table. A zero high half
 introduces a second word with the row count in its low 16 bits and
 the column count in its high 16 bits. Both dimensions are positive.
 One word per cell gives a record index, in row-major order. Each
-record holds one or two points. On F5 the two points can have
-different values, and the two time anchors can coincide. The compiler
+record holds a shape index and zero to two values. An omitted F4
+uses an empty shape. On F4 and F5, the two points can have different
+values, and the two time anchors can coincide. The compiler
 limits the product of the dimensions to 98,304 cells.
 
 Two block programs follow. The first returns a zero-based row,

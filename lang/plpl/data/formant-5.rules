@@ -1,0 +1,85 @@
+#: clarus-data 1
+#: kind bands
+#: lang plpl
+#: origin measured
+#: source F5 levels and placement inferred from the Clarus plpl targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group nasals G N m n
+group retroflexs L R
+group labiodentals f v
+group coronals d l n r s t z
+group labials b m p w
+group oral-stops b d g k p t
+group fricatives L R S Z f s v z A
+
+level F5
+within sound!=unlisted,G,b,d,g,k,l,n,p,s,t,z,A,edge
+  when sound=f,m,r,v,w -> 3600Hz
+  otherwise -> 3900Hz
+end
+
+# A short release tail changes the consonant pattern.
+within tail=under-3ms
+  within sound!=b,d,n,p,s,t,z
+    when sound!=nasals -> 4000Hz
+    otherwise -> glide(4400Hz,4000Hz,17ms)
+  end
+  when before=r rate!=8k sound=fricatives next-join=none -> 4000Hz
+  when before!=r sound!=coronals -> 3600Hz
+  when before=retroflexs next-join=none rate!=8k sound=fricatives -> 4000Hz
+  when sound=oral-stops after=E,G,L,N,R,S,Z,a two-back=m stress!=none -> 4500Hz
+  when before!=L,R,r sound=b,d,g two-ahead=Z same-syllable-ahead=no -> 3900Hz
+  within sound=oral-stops
+    when after=E,G,L,N,R,S,Z,a two-back!=G,m,s,edge next-join=none same-syllable-ahead=no -> 4500Hz
+    when two-back!=m next-join=none same-syllable-ahead!=no three-ahead=L after=E stress=none -> 4500Hz
+    within after=E,G,L,N,R,S,Z,a two-back!=m next-join=none
+      within same-syllable-ahead!=no three-ahead=p next-stress!=none
+        when two-ahead=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
+      end
+    end
+    when three-ahead=e after=edge two-ahead=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
+  end
+  when before!=L,R,r sound=oral-stops two-ahead=S,Z -> 3900Hz
+  within sound!=oral-stops
+    within before=G sound!=fricatives
+      otherwise -> glide(4400Hz,4000Hz,17ms)
+    end
+    when before=labiodentals sound!=fricatives stress=none -> 3600Hz
+    when before=b sound!=fricatives stress=none -> 3600Hz
+    when before=p sound!=fricatives stress=none -> 3600Hz
+    within before=A
+      when next-join=syllable interior=under-31ms -> 4200Hz
+      when next-join!=syllable three-ahead!=a,x two-ahead=y sound!=fricatives interior=under-40ms -> 4200Hz
+      when two-ahead=y sound!=fricatives -> 4400Hz,4000Hz
+    end
+  end
+  within before=A next-join!=syllable
+    when two-ahead=E,N,a,b,c,d,e,f,i,l,m,o,r,t,u,w,y three-ahead!=a,x -> 4500Hz
+    when three-ahead!=x sound=fricatives -> 4500Hz
+    when two-ahead!=E,N,a,b,c,d,e,f,i,l,m,o,r,t,u,w,y sound=fricatives -> 4500Hz
+  end
+  when sound!=oral-stops before=A -> 4400Hz,4000Hz
+  within before=l sound!=oral-stops after=o two-ahead!=pause,E,L,N,R,a,d,f,i,l,o,t,u
+    when previous-duration=at-least-89ms -> 4400Hz,4000Hz
+    when sound!=fricatives -> 4200Hz
+  end
+end
+
+within tail=at-least-3ms
+  when sound=labials -> 3600Hz
+  when sound!=coronals -> 4000Hz
+  within before=unlisted,S,Z,edge
+    within phoneme=edge next-join!=word
+      when sound!=unlisted,pause,L,S,f,k,p,s,t,A,edge before=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
+      when sound=unlisted,pause,L,S,f,k,p,s,t,A,edge before!=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
+    end
+    otherwise -> 3900Hz
+  end
+  when before=unlisted,L,R,S,Z,r,edge rate!=8k next-join=none -> 4000Hz
+end
+otherwise -> 4500Hz
+
+span F5
+when sound=unlisted,G,b,d,g,k,l,n,p,s,t,z,A,edge tail=at-least-3ms -> end
+otherwise -> release

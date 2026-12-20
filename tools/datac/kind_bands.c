@@ -3,8 +3,8 @@
 
 #include "dc_select.h"
 
-/* For some voices the measured fifth track carries signed values even
-   when the resonator is absent. Preserve the target for diagnostics. */
+/* Some measured formant values are signed, even on active tracks.
+   Preserve them through later adjustments and interpolation. */
 static bool formant_value(char *token, int16_t *value)
 {
     size_t n = strlen(token);
@@ -75,11 +75,15 @@ bool dc_band_span(dc_action *a, char *name)
 
 static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
-    if (nfile != 1 || file[0]->kind_arg) {
-        clarus_datac_error(dc, file[0], 0, "expected one bands file");
-        return -1;
+    for (int i = 0; i < nfile; i++) {
+        if (file[i]->kind_arg) {
+            clarus_datac_error(dc, file[i], 0, "unexpected bands argument");
+            return -1;
+        }
+        if (dc_parse_scalar(dc, file[i], 0, 1, DC_BANDS) < 0)
+            return -1;
     }
-    return dc_parse_scalar(dc, file[0], 0, 1, DC_BANDS);
+    return 0;
 }
 
 const clarus_datac_kind clarus_datac_kind_bands = { "bands", CLARUS_DP_SETUP, compile, NULL };

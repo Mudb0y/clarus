@@ -121,8 +121,8 @@ def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
         sources.extend(data / f for f in ("accents.rules", "counts.rules") if (data / f).exists())
         sources.extend(sorted(data.glob("placement*.rules")))
         sources.extend(sorted(data.glob("heights*.rules")))
-    if stage == "targets" and (data / "bands.rules").exists():
-        sources.append(data / "bands.rules")
+    if stage == "targets":
+        sources.extend(data / f for f in ("bands.rules", "formant-4.rules", "formant-5.rules") if (data / f).exists())
     edited = evaluate(args.candidate, temp / "rules.pack", sources + [data / f"{stage}.rules"], stage, queries)
     if len(original) != len(lines) or len(edited) != len(lines):
         raise ValueError(f"{data} expected {len(lines)} answers, got {len(original)} and {len(edited)}")
