@@ -122,3 +122,47 @@ when sound=E two-back=b,d,g,k,p,t -> keep*2
 when sound=E -> idle*2
 when after=A,E,E~,I,U,Y,a,a~,c,e,eu,i,l,o,oe,oe~,o~,r,u,x,y,@E -> keep*2
 otherwise -> idle*2
+
+group capped-fifth d s t z
+group paired-left A E S Z a b c e f g k l m nj oe p r w y @E
+
+# The point count on l and the short interior of i take priority over most resets.
+adjust F4
+when sound!=c,x before=w voice!=regular-female -> keep*2
+when sound!=R,c,l,r before!=w voice!=regular-female -> keep*2
+when sound!=pause,E,I,U,Y,a,c,e,i,o,x,N,@E before!=coronals -> keep*2
+when sound=l -> keep
+when sound=i interior=under-10ms -> idle*2
+when sound=R,r after=I -> keep
+within sound=i
+    when next-transition=under-40ms interior=under-16ms -> idle*2
+    when before=R,r formants=under-5 -> idle,keep
+    when interior=under-16ms -> idle*2
+    when before=R,r -> idle,keep
+end
+when sound=pause,E,I,U,Y,a,e,i,o,x,N,@E before!=w -> idle*2
+when sound=x -> shared
+when sound=pause,E,I,U,Y,a,e,i,o,N,@E -> idle*2
+when sound!=c -> keep*2
+when before=n,s after=H,j -> keep
+when before=t after=d,n,s,t,z -> shared
+when before!=n,s after=d,n,s,t,z -> keep
+when before=k,l -> keep*2
+when before=n,s after!=paired-left -> shared
+when before!=S,Z,a,b,c,e,f,g,m,p,r,v -> keep
+when after=paired-left -> keep*2
+otherwise -> keep
+
+adjust F5
+when sound=n -> keep*2
+when voice!=female -> keep*2
+when sound=capped-fifth formants=under-4 -> keep*2
+when sound=s,z before=oe rate=8k -> idle-capped,keep
+when sound=capped-fifth rate!=8k -> keep*2
+when sound=d,t,z before!=oe~ -> idle-capped*2
+when sound=s,z before=oe~ after=U -> idle-capped,keep
+when sound=capped-fifth before!=H,R,U,Y,c,eu,g,ng,nj,o,o~,u,w,y,N,?,edge,unlisted -> idle-capped*2
+when sound=s -> idle-capped,keep
+when voice!=regular-female -> keep*2
+when sound=E~,H,S,Z,a~,b,f,j,m,nj,oe~,p,r,u,v,w,y -> keep*2
+otherwise -> idle*2

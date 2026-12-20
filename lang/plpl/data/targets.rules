@@ -119,3 +119,62 @@ when next-join=word -> idle*2
 when sound!=c,u -> idle+50Hz*2
 when before=N -> idle*2
 otherwise -> idle-50Hz*2
+
+group coronals d l n r s t z
+group stops b d g k p t
+group plain-fourth except G L R r
+group plain-fifth except G L r
+
+# Both the original affricate and the following hiss can trigger an F4 reset.
+adjust F4
+when sound!=r voice!=regular-female -> keep*2
+when sound=G -> keep*2
+when sound=t before=S -> idle*2
+when sound!=r phoneme=C,J -> idle*2
+when sound=c,f,l,m,n,o,s,u,v,w,z,A,x,edge,unlisted -> keep*2
+when sound!=d,r before=S word-size=at-least-7 -> idle*2
+when sound=b,g,k,p,t two-ahead=Z -> keep*2
+when sound!=b,d,g,k,p,r,t -> idle*2
+when sound!=r before=S -> keep*2
+when sound!=d,r word-size=at-least-7 -> keep*2
+when sound=t two-ahead=S word-accent=-1 -> idle*2
+when sound!=r two-ahead!=Z word-size=under-7 -> keep*2
+when sound=d word-size=under-7 -> idle*2
+when sound=d before=stops -> idle*2
+when sound=d -> keep*2
+when before!=v after=stops -> keep
+within join=none
+    when before=pause,w,y -> keep*2
+    when after=stops -> shared
+    otherwise -> keep
+end
+when after=E,a,c,e,i,o,u,w,y,x,edge -> keep*2
+otherwise -> keep
+
+adjust F5
+when sound=coronals formants=under-5 rate!=8k -> keep*2
+when sound=s,z voice=female formants=at-least-4 rate=8k -> idle-capped*2
+when sound=d,t before=S,Z voice=female formants=at-least-4 -> idle*2
+when voice!=female -> keep*2
+when sound=l,n,r,s,z before=S,Z -> keep*2
+when sound=d,s,t,z formants=under-4 -> keep*2
+when sound=d two-ahead=Z rate=8k -> idle*2
+when sound=d,t two-ahead!=S rate=8k -> idle-capped*2
+when sound=l,n,r rate=8k -> keep*2
+when sound=d before=plain-fourth two-ahead=Z -> idle*2
+when sound=coronals before=plain-fourth two-ahead!=S -> keep*2
+when sound=d,t before=coronals rate=8k -> idle*2
+when sound=d,t rate=8k -> idle-capped*2
+within sound=coronals
+    when before!=plain-fifth next-join=none -> idle-capped*2
+    when before!=plain-fifth -> keep*2
+    within before!=R
+        when after!=c -> keep*2
+        when next-join=word -> idle*2
+        otherwise -> keep*2
+    end
+    when two-back!=L,k,s,edge -> idle-capped*2
+end
+when sound!=pause,E,L,N,R,S,Z,a,e,i,y,edge,unlisted -> keep*2
+when voice=regular-female -> idle*2
+otherwise -> keep*2

@@ -144,3 +144,38 @@ when sound=f,i,k,l,m,n,p,r,s,t,w,y,ng before!=nasals -> idle*2
 when before!=nasals -> idle-50Hz*2
 when sound!=pause,D,T,a,d,g,i,k,l,m,n,r,s,w,z -> idle-50Hz*2
 otherwise -> idle*2
+
+group coronals d l n s t z
+group hissing S Z J
+group fixed-fifth except pause G a e g i j k o u w v Z J
+
+# Keep only one F4 point on S before o. The tap and trill use different contexts.
+adjust F4
+when sound=S before=o -> keep
+when sound=S -> keep*2
+when sound!=R,r before=hissing -> keep*2
+when sound=r join!=none -> keep*2
+when sound=r before!=pause,a,e,i,o,u -> keep
+when sound=B,D,L,N,T,Y,b,f,j,l,m,p,y -> keep*2
+when sound!=R,r voice=regular-female -> idle*2
+when sound!=R,r,Z,J -> keep*2
+when sound=Z,J before=o -> keep
+when sound=Z,J -> keep*2
+when before=pause,u after=vowels -> keep*2
+when sound=r next-join!=word -> keep
+when sound=r before=pause,u -> keep
+when sound=r -> keep*2
+when after=R,d,l,n,r,s,t,z -> keep
+otherwise -> keep*2
+
+adjust F5
+when voice!=regular-female -> keep*2
+when before=hissing class!=vowel,glide,liquid,nasal formants=at-least-5 -> keep*2
+when sound!=fixed-fifth -> idle*2
+when before=hissing class!=vowel,glide,liquid,nasal -> keep*2
+within sound=coronals
+    when formants=at-least-5 -> idle*2
+    when class!=vowel,glide,liquid,nasal -> idle-capped*2
+    otherwise -> idle*2
+end
+otherwise -> keep*2

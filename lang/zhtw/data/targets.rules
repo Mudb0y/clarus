@@ -61,3 +61,70 @@ when sound=_m before=_a after!=_z -> keep*2
 when sound=_B after!=fricatives -> idle*2
 when sound=_B,_G,_R,_U,_V,_Y,_a,_c,_o,_u -> keep*2
 otherwise -> idle*2
+
+group fourth-onset-context _A _D _S _T _b _d _f _g _h _j _k _l _m _n _p _q _r _s _t _w _x
+group plain-fourth except _H _T _f _n _q _v
+group reset-fourth pause _@ _G _I _U _b _g _k _m _n _p _u _z
+group fixed-fifth except pause _@ _D _I _R _S _T _U _Z _b _c _g _k _m _n _o _p _u _z
+
+# Check the neighboring sounds before deciding whether to defer to the shared adjustment.
+adjust F4
+when sound=_D,_j,_q after!=_T two-ahead=_H -> keep
+within before!=_H after!=_T,_i
+    when sound=plain-fourth rate=8k -> keep*2
+    when sound!=pause,_@,_G,_H,_I,_T,_U,_b,_f,_g,_k,_m,_n,_p,_q,_u,_v,_z,edge,unlisted -> keep*2
+    when sound=plain-fourth voice!=female -> keep*2
+end
+when sound=_H,_T,_f,_v,edge,unlisted -> keep
+when sound=_q after!=_T,_i two-ahead=_Y -> keep
+when sound!=_n after=_T -> shared
+when sound=_x before=_H -> keep*2
+when sound!=_n,_y two-ahead=_H rate=8k -> keep
+when sound!=_n before=_H rate=8k -> keep
+when sound!=pause,_@,_G,_I,_U,_b,_g,_k,_m,_n,_p,_u,_y,_z two-ahead=_H -> keep
+when sound!=_n,_y two-ahead=_H voice!=female -> keep
+within sound=_q
+    when before!=_H voice=female stress!=primary -> keep*2
+    when after=_i voice=female join!=syllable -> keep
+    when before!=_H two-ahead=_I,_i,_y -> keep*2
+    when voice!=female -> keep
+end
+when sound!=reset-fourth before=_H -> keep
+when sound=_y voice=female -> shared
+when sound=_y before=_Y -> keep*2
+within voice=female
+    when sound!=_n rate=8k -> keep*2
+    when sound=_@,_G,_u join!=none -> idle*2
+    when sound!=reset-fourth -> keep*2
+end
+when sound=_y -> shared
+within voice=female
+    when sound!=_@,_G,_n,_u -> idle*2
+    when sound!=_n before=_g -> idle*2
+    when sound!=_n after=_@,_y -> keep*2
+end
+when before!=_H after=_i voice!=female -> keep*2
+within sound!=_n
+    when before=_D,_S,_T,_j,_q -> idle*2
+    when voice!=female -> keep
+    when after=_r -> keep*2
+    otherwise -> idle*2
+end
+within voice!=female
+    when after=_A two-ahead=_n -> shared
+    when before!=fourth-onset-context after!=_I -> keep*2
+    when before=_B,_O,_W,_e -> shared
+    when before!=fourth-onset-context -> keep*2
+end
+when before!=fourth-onset-context formants=under-5 -> keep*2
+when before!=fourth-onset-context -> idle*2
+when after=_@,_A,_I,_Y -> shared
+otherwise -> keep*2
+
+adjust F5
+when sound=_f,_v -> keep
+when voice!=female -> keep*2
+when sound=_S before=_@ -> keep*2
+when sound=_s formants=under-5 -> idle*2
+when sound=fixed-fifth -> keep*2
+otherwise -> idle*2

@@ -100,6 +100,72 @@ transformations. In [Mandarin](../lang/zhcn/data/targets.rules),
 watch for a single `keep` after _V before a pause. Its conditions
 differ across the five bands. Adding `*2` would change the point count.
 
+## Adjusting the upper formants
+
+F4 and F5 are the fourth and fifth resonant frequencies. In
+[German](../lang/dede/data/targets.rules) they usually move together.
+These lines from the start of the paired adjustment handle s and z.
+
+```text
+adjust F4 F5
+when voice!=female -> keep*2 keep*2
+when sound=s,z formants=under-4 -> keep*2 keep*2
+when sound=s,z rate!=8k -> keep*2 keep*2
+when sound=s before!=paired-reset -> idle*2 idle,keep
+when sound=s,z -> idle*2 idle*2
+```
+
+In the fourth row, an 8 kHz female voice with at least four formants
+resets both F4 points to the idle frequency. F5 starts at idle and
+keeps its original second point. The named group tests the following
+sound. Try the exception with o following s.
+
+```sh
+zig-out/host/clarus-datac --explain targets/F5.voice \
+    lang/dede/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+    snd=s snd_next=o v_class=1 v_rate8k=1 v_nf=4
+```
+
+Change `idle,keep` to `keep,idle` and inspect the same case again.
+F5 now resets at the second point. The F4 rule still resets both points.
+Each track has its own diagnostic number.
+
+For these two tracks, `idle` starts with the male or female idle
+frequency. Both `keep` and `idle` then apply the usual formant
+transformations, including head size and any female frequency mapping.
+`idle-capped` scales the idle frequency for head size, limits the
+result to the idle value and bypasses female remapping. At 8 kHz
+it also limits F4 to 3900 Hz. Use `shared` for a whole track to leave
+the shared adjustment in effect regardless of how many points it has.
+The [Mandarin rules](../lang/zhcn/data/targets.rules) use this option
+for F4 on _y after _i.
+
+## Sharing conditions
+
+Write a condition once with `within` to apply it to several rows. This
+short example uses the Japanese threshold for a long following pause.
+
+```text
+adjust F4
+within voice=regular-female
+    within interior=at-least-4ms
+        when pause-length=under-700ms -> idle*2
+        when duration=under-54ms -> idle
+    end
+    otherwise -> keep
+end
+otherwise -> keep*2
+```
+
+Each enclosed line must satisfy all its enclosing conditions. If no
+line in a block matches, reading continues after its `end`. The inner
+`otherwise` here covers the remaining regular female cases. The final
+one covers all other voices. Close each `within` with `end`, even when
+it has a local `otherwise`. Indentation is for the reader. The compiler
+adds the conditions to the rows, so the VM needs no block stack.
+See [Japanese](../lang/jajp/data/targets.rules) for the full program,
+including the sound-specific exceptions.
+
 ## Holding tracks over a shared time span
 
 The [British English program](../lang/engb/data/targets.rules) sets
@@ -152,7 +218,7 @@ Each file declares `kind adjustments` and `origin measured` with source
 and corpus headers. Use a single track or two tracks on the `adjust`
 line. Each subsequent voice rule supplies one answer per track in that order.
 All conditions on a line must hold. The first matching line wins.
-An unconditional `otherwise` ends the block. The compiler rejects
+An `otherwise` outside any `within` ends the program. The compiler rejects
 unreachable lines, repeated tracks, duplicate predicates on a line and
 unknown names. Each block supports 255 compiled rows, 127 source tests
 and up to 128 distinct tests including diagnostics. At most 255
@@ -163,16 +229,25 @@ diagnostic entries can be retained.
 | `sound=m`, `after=d`, `before=p` | Current, preceding or following sound in the language inventory |
 | `two-back=m`, `two-ahead=n`, `three-ahead=Z` | Sound at the stated distance |
 | `sound=nasals` | Membership in a previously defined group |
+| `phoneme=C,J` | Underlying phoneme from the phone inventory, before sound realization |
 | `voice=female` | Voice class at least 1, including small female and female whisper |
 | `voice=regular-female` | Voice class 1 only |
 | `voice=small-or-whisper` | Voice class at least 2 |
-| `stress=primary`, `next-stress=none` | Current sound or next syllable, using none, primary, secondary or mandarin |
-| `next-class=vowel`, `previous-class=stop` | Neighbor's manner class |
+| `rate=8k`, `formants=under-4` | Sampling rate of 8000 Hz or fewer than four active formants, respectively |
+| `stress=primary`, `previous-stress=secondary`, `next-stress=none` | Current, preceding or following syllable, using none, primary, secondary or mandarin |
+| `class=nasal`, `next-class=vowel`, `previous-class=stop` | Manner class of this sound or a neighbor |
 | `nucleus=yes` | Current sound is the syllable nucleus |
 | `same-syllable-ahead=yes`, `same-word-ahead=no` | Compare the current sound and the sound two places ahead |
 | `syllable-size=under-5` | Syllable contains fewer than five segments |
+| `word-size=at-least-3` | Word contains three or more syllables |
+| `syllable-index=under-1`, `syllable-from-end=under-1` | First or last syllable in the word, counting from zero |
+| `word-accent=-1` | Exact signed 16-bit word accent value |
+| `duration=under-54ms` | Current segment lasts less than 54 ms |
 | `interior=under-148ms` | Current duration minus its lead is below 148 ms |
 | `next-transition=under-43ms` | Following segment's lead is below 43 ms |
+| `pause-length=at-least-700ms` | Following pause lasts at least 700 ms |
+| `next-pause=boundary` | Following pause kind, using none, boundary, annotation or voice |
+| `carry=after-one` | Preceding syllable relative to the phrase nucleus, using before, on, after-one or after-two (two or more) |
 | `join=syllable` | A syllable boundary just before this sound |
 | `join=internal` | No boundary or a syllable boundary just before this sound |
 | `join=none,pause` | No boundary or a pause boundary before the sound |
@@ -189,6 +264,8 @@ separate alternatives with commas and no spaces. For example,
 none, syllable, word, phrase, pause and edge. Manner classes are none,
 vowel, diphthong, glide, liquid, nasal, fricative, affricate, stop, flap,
 glottal, syllabic and pause. Numeric thresholds range from 0 to 32767.
+Use `under-` for strict less than and `at-least-` for greater than or
+equal. Only time thresholds take the mandatory `ms` suffix.
 
 Named sounds use the inventory's spellings
 and escapes, including `\xA4` for the pause in Chinese. A group can
@@ -199,11 +276,17 @@ includes out-of-inventory values. This distinction preserves the original
 fallback for unusual inputs. In a sound list, `unlisted` matches any
 integer outside the inventory except the edge. For example,
 `sound=G,edge,unlisted` handles G and any out-of-inventory value.
+In symbolic queries use `snd_next=pause` for the pause sound and
+`snd_prev=edge` for a missing neighbor. A literal inventory name
+takes precedence over either alias in a query.
 
 | Answer | Effect on one point |
 |---|---|
 | `keep` | Keep the default voice's target before shared track transformations |
-| `idle` | Start from the chosen voice's idle value for OQ, DI or a bandwidth B1 through B5 |
+| `idle` | Start from the chosen voice's idle value for OQ, DI, B1 through B5, F4 or F5 |
+| `idle-capped` | Use the capped idle frequency on F4 or F5 |
+| `keep,idle` | Give F4 or F5 two separate point actions, separated by a comma |
+| `shared` | Emit an empty F4 or F5 adjustment and use the shared result |
 | `idle+150Hz`, `idle-40Hz` | Add a signed, nonzero 16-bit offset to the voice's idle bandwidth and clamp at zero |
 | `narrow(30Hz)*2` | Reduce both B1 idle widths by 30 Hz or 20 Hz according to voice class |
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
@@ -236,9 +319,10 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace all 28 nasal voice outputs, 14 open
-quotient and irregularity outputs, and all 75 bandwidth voice outputs
-across 15 languages. The 15 shared spans replace 45 more outputs. In US English the original
+The current files replace 192 outputs across 15 languages. These include
+all 28 nasal voice outputs, 14 open quotient and irregularity outputs,
+all 75 bandwidth voice outputs and all 30 upper formant voice outputs.
+The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
 rule covers both and inspection preserves the separate entry numbers.
 
@@ -250,6 +334,15 @@ across voice classes yielded the two-thirds formula in 62 source
 lines. These are exact descriptions of the measured choices. Some
 long sets of contexts, particularly in German and Brazilian Portuguese,
 still lack a phonetic explanation.
+
+For F4 and F5 we compared the action at each endpoint, keeping empty
+records separate. We merged contexts with the same actions, removing
+conditions only where the remaining rows still chose the same records.
+German and US English share conditions between tracks. In Japanese,
+organizing the exceptions by voice class keeps the two tracks easier to
+edit separately. These exceptions are empirical. The rules describe how
+to adjust existing targets and leave the underlying F4 and F5 target
+generation in the original acoustic model.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

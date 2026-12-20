@@ -84,3 +84,45 @@ adjust B4 B5
 when sound=n after=d before=stops -> keep*2 keep*2
 when voice=female -> idle*2 idle*2
 otherwise -> keep*2 keep*2
+
+group capped-fifth F d s t z
+group before-i G S Z r w
+group high-fifth F G S Z r w z
+
+# Only the regular female class changes F4. For r the following boundary matters.
+adjust F4
+when voice!=regular-female -> keep*2
+when sound=a,b,d,f,m,p,s,t,v -> keep*2
+when after=a before!=i -> idle*2
+within sound=r
+    when next-join=none -> keep*2
+    when before=X -> idle*2
+    when after=c -> idle*2
+    when stress=secondary -> keep*2
+    when after!=a -> idle*2
+end
+when sound=F,S,Z,r,u,w,z -> keep*2
+otherwise -> idle*2
+
+adjust F5
+when sound=before-i formants=under-4 -> keep*2
+within sound=r
+    when before!=X after!=a,c stress=secondary -> keep*2
+    within after!=a
+        when voice=female next-join!=none rate=8k -> idle*2
+        when voice=female next-join!=none formants=at-least-5 -> idle*2
+        otherwise -> keep*2
+    end
+end
+when sound=before-i before=i -> keep*2
+when voice!=female -> keep*2
+when sound=capped-fifth formants=under-4 -> keep*2
+when sound=capped-fifth rate=8k -> idle-capped*2
+when sound=D,F,G,S,Z,a,b,d,f,m,p,s,t,v,w,z after!=a -> keep*2
+when sound=before-i rate=8k -> idle*2
+when sound=D,a,b,d,f,m,p,s,t,v -> keep*2
+when sound=F,z before=i -> keep*2
+when sound=high-fifth formants=at-least-5 -> idle*2
+when sound=high-fifth -> keep*2
+when voice=regular-female -> idle*2
+otherwise -> keep*2

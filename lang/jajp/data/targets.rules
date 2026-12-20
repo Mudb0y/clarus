@@ -81,3 +81,332 @@ when voice!=small-or-whisper -> keep*2
 when sound=N,m,w,y -> keep*2
 when sound=n -> idle-140Hz*2
 otherwise -> idle*2
+
+group stops b d g k p t
+group fricatives S Z f s z
+group voiceless-fricatives S f s
+group fricatives-except-Z S f s z
+group open-right except N Z k p t
+group open-right-no-pause except pause N Z k p t
+group long-left Z b d e g i n r w y z
+group long-right S Z e g i o p
+group no-reset S Z m r s z c
+group ordinary-right except pause N Z k o p t u
+group mid-right except pause N Z a k o p t u
+
+# For each voice class, separate short interiors from ordinary spans and long pauses.
+adjust F4
+within voice=small-or-whisper
+    when two-back=t,u interior=at-least-5ms pause-length=under-700ms -> keep*2
+    when interior=at-least-18ms pause-length=at-least-700ms -> keep*2
+    within interior=at-least-5ms
+        when pause-length=at-least-700ms -> keep
+        when before!=pause -> keep*2
+        when three-ahead=long-right -> keep*2
+        when after=s -> keep
+        otherwise -> keep*2
+    end
+    when before=fricatives-except-Z after=p -> keep
+    when before=S,f three-ahead=t -> keep*2
+    within before=voiceless-fricatives
+        when after=k two-back!=i -> keep
+        when three-ahead=stops -> keep*2
+        when after=k -> keep
+    end
+    when before=mid-right next-join!=phrase -> keep*2
+    when before=b,d,e,g,i,m,n,r,w,y,c after=s -> keep
+    when before=mid-right -> keep*2
+    when sound=i two-back=stops three-ahead=y -> keep*2
+    when sound=w,y after=long-left -> keep
+    when two-back=fricatives -> keep*2
+    when after=long-left -> keep*2
+    when three-ahead=y -> keep
+    when two-ahead!=S,a,e -> keep
+    when three-ahead!=a,e syllable-index=at-least-3 -> keep
+    when before=t three-ahead=e -> keep
+    when three-ahead!=a,e syllable-from-end=at-least-4 -> keep
+    when three-ahead!=a,e,i,o,r,u,c word-size=under-6 -> keep
+    when two-back!=stops -> keep
+    when three-ahead=i,o,u,c word-size=at-least-5 -> keep*2
+    when three-ahead=e word-size=at-least-5 -> keep*2
+    when two-ahead!=a word-size=under-6 -> keep
+    when two-ahead=a three-ahead=a -> keep*2
+    when three-ahead=a -> keep
+    when word-size=under-5 -> keep
+    when sound=i word-size=at-least-6 -> keep
+    when carry=before -> keep*2
+    when word-size=under-6 -> keep
+    otherwise -> keep*2
+end
+within voice=regular-female
+    when sound=no-reset -> keep*2
+    within interior=at-least-4ms
+        when two-back=t,u duration=at-least-22ms pause-length=under-700ms -> idle*2
+        when after=r duration=under-22ms -> keep
+        when before!=pause pause-length=under-700ms -> idle*2
+        when before=pause duration=under-22ms -> idle
+        when duration=under-22ms -> idle*2
+        within pause-length=under-700ms
+            when three-ahead=long-right -> idle*2
+            when after=s -> idle
+            otherwise -> idle*2
+        end
+        when sound=i -> idle*2
+        when duration=under-54ms -> idle
+        otherwise -> idle*2
+    end
+    within after=k
+        when before=S,f three-ahead=t -> idle*2
+        within before=voiceless-fricatives
+            when two-back!=i -> idle
+            when three-ahead=stops -> idle*2
+            otherwise -> idle
+        end
+        when before=ordinary-right -> idle*2
+    end
+    when sound=w,y before=ordinary-right -> keep
+    when before=fricatives-except-Z after=s -> idle*2
+    when before=fricatives-except-Z after=p -> idle
+    when before=ordinary-right after!=s -> idle*2
+    when before=a,b,d,e,g,i,m,n,r,w,y,c next-join=phrase -> idle
+    when before=a,b,d,e,g,i,m,n,r,w,y,c -> idle*2
+    when sound=i two-back=stops three-ahead=y -> idle*2
+    within after!=long-left
+        when two-back!=fricatives two-ahead!=S,a,e -> idle
+        when two-back=fricatives -> idle*2
+        when three-ahead!=a,e syllable-index=at-least-3 -> idle
+        when three-ahead=y -> idle
+        when three-ahead!=a,e syllable-from-end=at-least-4 -> idle
+        when three-ahead!=a,e,i,o,r,u,c word-size=under-6 -> idle
+        when before=t three-ahead=e -> idle
+        when three-ahead=r carry!=before word-size=under-6 -> idle
+        when two-ahead!=a three-ahead=r word-size=under-6 -> idle
+        when two-ahead!=a three-ahead=a -> idle
+        when two-back=stops word-size=at-least-5 word-size=under-6 -> idle*2
+        when sound=i three-ahead!=a,e,i,o,u,c -> idle
+        when two-back=stops word-size=at-least-5 -> idle*2
+        when three-ahead!=a -> idle
+        when two-back=stops -> idle*2
+        otherwise -> idle
+    end
+    when sound=w,y -> keep
+    otherwise -> idle*2
+end
+# Remaining F4 rules cover the male voice.
+when two-back=t,u interior=at-least-5ms pause-length=under-700ms -> keep*2
+when before=fricatives-except-Z after=s interior=under-5ms -> keep*2
+when interior=at-least-13ms pause-length=at-least-700ms -> keep*2
+within interior=at-least-5ms
+    within pause-length=under-700ms
+        when before!=pause -> keep*2
+        when three-ahead=long-right -> keep*2
+        when after=s -> keep
+    end
+    when sound=i -> keep*2
+    when pause-length=under-700ms -> keep*2
+    otherwise -> keep
+end
+when before=S,e,i after=k two-back=u -> keep*2
+when before=S,e,i after=k three-ahead=t -> keep*2
+when before=S,d,e,i,s after=k two-back!=i -> keep
+when before=open-right-no-pause after=s next-join!=phrase -> keep*2
+when before=S,d,e,i,s after=k three-ahead=b,d,g,k,p -> keep*2
+when before=S,d,e,i,s after=k -> keep
+when sound!=S,Z,y before!=pause,N,Z,k,o,p,t,edge,unlisted after=s -> keep
+when before!=fricatives-except-Z after!=r two-back=fricatives -> keep*2
+when before!=fricatives-except-Z after!=r two-back=u three-ahead=e -> keep*2
+when sound!=a,e,y before!=open-right-no-pause after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted two-back!=stops three-ahead!=g,y -> keep
+when before!=fricatives-except-Z after!=r two-ahead=a three-ahead=a -> keep*2
+when sound!=S,Z,y before=fricatives-except-Z after=p -> keep
+when sound=a,e,y after!=r -> keep*2
+when before=open-right-no-pause after!=r -> keep*2
+when sound=i two-back=stops three-ahead=y -> keep*2
+when after=k,p,t two-back!=stops three-ahead=g -> keep*2
+when before=t after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted syllable-from-end=at-least-4 -> keep
+when before=t after=pause,a,k,p,t,u,c,edge,unlisted three-ahead=y -> keep
+when sound=S,Z,y before!=pause,N,Z,k,o,p,t,edge,unlisted -> keep
+when before!=pause,N,Z,k,o,p,t,edge,unlisted -> keep*2
+when after=voiceless-fricatives three-ahead=y -> keep
+when sound=w,y after=r -> keep
+when two-back!=stops three-ahead=y -> keep*2
+when after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted two-ahead!=S,a,e -> keep
+when three-ahead=e syllable-from-end=at-least-4 word-size=at-least-5 -> keep*2
+when after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted syllable-index=at-least-3 -> keep
+when after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted syllable-from-end=at-least-4 -> keep
+when three-ahead=e,i,o,u,c word-size=at-least-5 -> keep*2
+when after!=pause,S,a,f,k,p,s,t,u,c,edge,unlisted -> keep*2
+when three-ahead=a -> keep
+when word-size=under-5 -> keep
+when three-ahead=y -> keep
+when sound=i word-size=at-least-6 -> keep
+when two-back!=stops -> keep
+when word-size=at-least-6 -> keep*2
+when two-ahead!=a carry!=after-one -> keep
+within three-ahead!=r
+    when two-ahead=a -> keep
+    when formants=under-5 -> keep
+    when stress!=none -> keep*2
+end
+when carry!=before -> keep
+otherwise -> keep*2
+
+adjust F5
+within voice=small-or-whisper
+    when two-back=t,u interior=at-least-4ms pause-length=under-700ms -> keep*2
+    when interior=at-least-18ms pause-length=at-least-700ms -> keep*2
+    when interior=at-least-4ms pause-length=at-least-700ms -> keep
+    when before!=pause interior=at-least-4ms -> keep*2
+    when after=long-left -> keep*2
+    within interior=at-least-4ms
+        when three-ahead=long-right -> keep*2
+        when after=s -> keep
+        otherwise -> keep*2
+    end
+    when before=t two-back!=fricatives three-ahead=e -> keep
+    when before=fricatives-except-Z after=p -> keep
+    when before=S,f three-ahead=t -> keep*2
+    within before=voiceless-fricatives
+        when after=k two-back!=i -> keep
+        when three-ahead=stops -> keep*2
+        when after=k -> keep
+    end
+    when before!=pause,N,Z,a,k,p,t,u,edge,unlisted next-join!=phrase -> keep*2
+    when before=b,d,e,g,i,m,n,o,r,w,y,c after=s -> keep
+    when two-back=fricatives -> keep*2
+    when before!=pause,N,Z,a,k,p,t,u,edge,unlisted -> keep*2
+    when three-ahead!=a,e,y syllable-index=at-least-3 -> keep
+    when three-ahead!=a,e,y syllable-from-end=at-least-4 -> keep
+    when sound!=i three-ahead=y -> keep
+    when two-ahead!=S,a,e three-ahead!=y -> keep
+    when two-back!=stops -> keep
+    when three-ahead=y -> keep*2
+    when three-ahead=i,o,u,c word-size=at-least-5 -> keep*2
+    when three-ahead!=a,e,r word-size=under-6 -> keep
+    when three-ahead=e word-size=at-least-5 -> keep*2
+    when two-ahead!=a word-size=under-6 -> keep
+    when two-ahead=a three-ahead=a -> keep*2
+    when three-ahead=a -> keep
+    when word-size=under-5 -> keep
+    when sound=i word-size=at-least-6 -> keep
+    when carry=before -> keep*2
+    when word-size=under-6 -> keep
+    otherwise -> keep*2
+end
+within voice!=female
+    when two-back=t,u interior=at-least-4ms pause-length=under-700ms -> keep*2
+    when sound=a before!=open-right interior=under-4ms -> keep*2
+    when interior=at-least-13ms pause-length=at-least-700ms -> keep*2
+    when before!=pause interior=at-least-4ms pause-length=under-700ms -> keep*2
+    when before=fricatives-except-Z after=s interior=under-4ms -> keep*2
+    within interior=at-least-4ms
+        when three-ahead=long-right pause-length=under-700ms -> keep*2
+        when after=s pause-length=under-700ms -> keep
+        when sound=i -> keep*2
+        when pause-length=under-700ms -> keep*2
+        otherwise -> keep
+    end
+    when after=Z,b,d,e,g,i,n,o,r,w,y,z -> keep*2
+    when before=fricatives-except-Z after=p -> keep
+    when before=open-right after!=k,s -> keep*2
+    when before=d,s after=k two-back!=i -> keep
+    when before=t two-back=stops three-ahead=e syllable-from-end=at-least-4 -> keep
+    within before!=open-right
+        when two-back=u three-ahead=e -> keep*2
+        when two-back!=S,Z,b,d,f,g,k,p,s,t,z three-ahead!=g,y -> keep
+        when two-ahead=a three-ahead=a -> keep*2
+        when two-back!=fricatives three-ahead=a -> keep
+        when two-back=fricatives -> keep*2
+        when three-ahead=r carry!=before word-size=under-6 -> keep
+        when two-ahead!=a three-ahead=r word-size=under-6 -> keep
+    end
+    when before=t two-back!=stops three-ahead=y -> keep
+    when before=open-right after=k three-ahead=t -> keep*2
+    when after=k two-back=i three-ahead=b,d,g,k,p -> keep*2
+    when before=pause,S,b,d,e,g,i,s,c after=k -> keep
+    when after=k,p,t two-back!=stops -> keep*2
+    within before!=open-right
+        when three-ahead!=e,y syllable-from-end=at-least-4 -> keep
+        when two-ahead!=S,a,e three-ahead!=y -> keep
+        when two-ahead=a three-ahead!=e,i,o,r,u,y,c word-size=under-6 -> keep
+        when three-ahead!=e,i,o,r,u,y,c formants=under-5 word-size=under-6 -> keep
+        when three-ahead!=y word-size=under-5 -> keep
+    end
+    when before=N,Z,k,p,edge,unlisted three-ahead=e syllable-from-end=at-least-4 -> keep*2
+    within before!=open-right
+        when three-ahead!=y syllable-index=at-least-3 -> keep
+        when three-ahead=e,i,o,u,c -> keep*2
+        within word-size=under-6
+            when three-ahead=r -> keep*2
+            when three-ahead!=y carry!=after-one -> keep
+            when three-ahead!=y stress=none -> keep
+            when two-back=stops three-ahead!=y -> keep*2
+        end
+        when sound=i three-ahead!=y -> keep
+        when two-back=stops three-ahead!=y -> keep*2
+        when three-ahead=g -> keep
+    end
+    when after!=voiceless-fricatives two-back!=stops -> keep*2
+    when sound!=i before!=open-right -> keep
+    when after=k -> keep*2
+    when before!=open-right two-back=stops -> keep*2
+    when next-join=phrase -> keep
+    when before=N,Z,k,p,edge,unlisted -> keep
+    otherwise -> keep*2
+end
+# Remaining F5 rules cover the regular female voice.
+when sound=m,z,c -> keep*2
+within sound=S
+    when after=i,t -> keep*2
+    when before!=i -> idle*2
+    when after=fricatives -> idle,keep
+    when two-ahead!=k,t -> idle,keep
+    when three-ahead=stops -> idle,keep
+    when after=a stress!=none -> keep*2
+    when after!=a syllable-from-end=under-9 -> keep*2
+    when three-ahead=o syllable-from-end=under-9 -> idle,keep
+    when after!=pause -> keep*2
+    otherwise -> idle,keep
+end
+when sound=s formants=under-5 -> idle-capped*2
+when sound=s -> keep*2
+when two-back=t,u interior=at-least-4ms pause-length=under-700ms -> idle*2
+when before!=pause interior=at-least-4ms pause-length=under-700ms -> idle*2
+when before=fricatives-except-Z after=s interior=under-4ms -> idle*2
+within interior=at-least-4ms
+    when three-ahead=long-right pause-length=under-700ms -> idle*2
+    when after=s pause-length=under-700ms -> idle
+    when sound=i -> idle*2
+    when duration=at-least-54ms -> idle*2
+    when pause-length=under-700ms -> idle*2
+    otherwise -> idle
+end
+when after=long-left -> idle*2
+when before=t two-back!=fricatives three-ahead=e -> idle
+when before=fricatives-except-Z after=p -> idle
+when before=S,f three-ahead=t -> idle*2
+within before=voiceless-fricatives
+    when after=k two-back!=i -> idle
+    when three-ahead=stops -> idle*2
+    when after=k -> idle
+end
+when before=open-right-no-pause next-join!=phrase -> idle*2
+when before=open-right-no-pause after=s -> idle
+when two-back=fricatives -> idle*2
+when before=open-right-no-pause -> idle*2
+when three-ahead!=a,e,y syllable-index=at-least-3 -> idle
+when two-back!=stops -> idle
+when three-ahead!=a,e,y syllable-from-end=at-least-4 -> idle
+when two-ahead!=S,a,e three-ahead!=y -> idle
+when three-ahead=i,o,u,c word-size=at-least-5 -> idle*2
+when three-ahead!=a,e,r,y word-size=under-6 -> idle
+when three-ahead=e word-size=at-least-5 -> idle*2
+when two-ahead=a three-ahead=a -> idle*2
+when three-ahead=a -> idle
+when three-ahead!=y word-size=under-5 -> idle
+when three-ahead=r carry!=before word-size=under-6 -> idle
+when two-ahead=a three-ahead=r word-size=under-6 -> idle*2
+when sound=i three-ahead!=y -> idle
+when three-ahead=r word-size=under-6 -> idle
+when three-ahead!=y -> idle*2
+when sound=i -> idle*2
+otherwise -> idle

@@ -67,3 +67,65 @@ when sound=pause voice=female -> idle*2
 when sound=pause -> keep*2
 when after=_V before=pause sound!=fricatives -> keep
 otherwise -> keep*2
+
+group fourth-onset-context _B _D _S _T _b _d _f _g _h _j _k _l _m _n _p _q _r _s _t _w _x
+group plain-left-f4 pause _S _T _d _g _h _j _k _l _m _n _t _x _y
+group fixed-fifth except pause _@ _D _I _R _S _T _U _Z _b _c _g _k _m _n _o _p _u _z
+
+# The sound two places ahead can change the point count. An annotated pause has its own exception.
+adjust F4
+when sound=_q after!=_T two-ahead=_I,_i,_y -> keep*2
+when sound=_y before!=_Y after=_i -> shared
+when sound=_q after!=_T,_i -> keep
+when sound=_H,_f,_v,edge,unlisted -> keep
+when sound=_l,_x after!=_T,_i -> keep*2
+when sound!=_T,_n,_q before!=_H after!=_T two-ahead!=_H voice!=female -> keep*2
+when sound=_q after=_i rate=8k -> keep
+when sound=_j after=_i voice=female -> keep*2
+when sound!=_n after=_T -> shared
+when sound=_q voice!=female -> keep
+when sound=_y before=_Y -> keep*2
+when sound=_D,_j after!=_i two-ahead=_H -> keep
+when sound!=pause,_@,_G,_I,_T,_U,_b,_g,_k,_m,_n,_p,_u,_z before!=_H after!=_i -> keep*2
+when sound=_l,_x before=_H voice!=female -> keep*2
+when sound=_T after=_D,_S,_Z,_r -> shared
+when sound=_T -> keep
+when sound!=_n before=_H after!=_i rate=8k -> keep
+within voice=female
+    when sound=_u after=_y -> keep*2
+    when sound=pause,_@,_G,_I,_U,_b,_g,_k,_m,_p,_u,_z after!=pause,_@,_r rate!=8k -> idle*2
+    when sound!=_n rate=8k -> keep*2
+    when sound=pause,_I,_U,_b,_g,_k,_m,_p,_u,_z -> idle*2
+end
+when sound!=_@,_G,_n before=_H after!=_i -> keep
+within sound!=_n voice!=female
+    when before!=_H after=_i -> keep
+    when before!=_H -> keep*2
+    when after=_i -> shared
+    otherwise -> keep
+end
+when sound!=nasals after=_i two-ahead=_Y -> keep
+when sound!=nasals after=_i -> keep*2
+when sound=_G before!=plain-left-f4 -> keep*2
+when sound!=_n stress=secondary -> idle*2
+when sound!=_n before=plain-left-f4 -> keep*2
+when sound=_@ -> idle*2
+within before!=fourth-onset-context
+    when two-back!=_X,_w,_y formants=under-5 -> keep*2
+    when next-pause!=annotation formants=under-5 -> keep*2
+    when two-back!=_X,_w,_y voice=female -> idle*2
+    when voice=female next-pause!=annotation -> idle*2
+    when two-back!=_X,_w,_y -> keep*2
+    when next-pause=annotation -> shared
+end
+when after!=_@,_A,_I,_Y -> keep*2
+when before!=fourth-onset-context -> keep*2
+otherwise -> shared
+
+adjust F5
+when sound=_f,_v -> keep
+when voice!=female -> keep*2
+when sound=_S before=_@ -> keep*2
+when sound=_s formants=under-5 -> idle*2
+when sound=fixed-fifth -> keep*2
+otherwise -> idle*2

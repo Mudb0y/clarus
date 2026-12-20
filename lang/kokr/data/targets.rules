@@ -64,3 +64,50 @@ when sound=_W,w voice=regular-female -> idle+950Hz*2
 when voice!=small-or-whisper -> keep*2
 when sound=_A,_E,_U,_W,_a,_e,_i,_o,_u,l,ng,r,w,y -> keep*2
 otherwise -> idle*2
+
+group after-kk S SS Z y
+group velars g k kh kk ng
+group velars-and-glide _W g k kh kk ng
+group alveolars s ss t th tt
+group regular-fourth except _E _u y
+
+# After kk, S, SS, Z and y can keep one point. The other cases depend on formant count.
+adjust F4
+within voice!=female
+    when after!=kk -> keep*2
+    when sound=after-kk -> keep
+    otherwise -> keep*2
+end
+within formants=under-5
+    when sound!=after-kk -> keep*2
+    when after=kk -> keep
+    otherwise -> keep*2
+end
+when sound=pause,_A,_U,_a,_e,_i,_o -> idle*2
+when sound=_W after!=t -> idle*2
+when sound=g,k,kh,ng after!=_E,_U,_o,_u,t -> idle*2
+when sound!=regular-fourth before=_W,k two-back=t -> idle,keep
+when sound=velars after=_E,_U,_o,_u -> keep*2
+when sound=velars-and-glide before=_i -> idle,keep
+when sound=velars-and-glide before!=y -> idle*2
+when sound=kk -> idle,keep
+when sound=_W,g,k,kh,ng -> idle*2
+when sound=regular-fourth -> keep*2
+when before=g,kh,kk,ng two-back!=k,m -> idle,keep
+when before=_W,k after=Z,k,m,n,y -> idle*2
+when before=_W,k -> idle,keep
+within before!=g,kh,kk,ng
+    when sound!=y -> idle*2
+    when after=kk -> keep
+    otherwise -> idle*2
+end
+when two-ahead=pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge,unlisted -> idle*2
+otherwise -> idle,keep
+
+adjust F5
+when voice!=female -> keep*2
+when sound=d formants=under-5 before!=S,SS,Z,s,ss -> idle*2
+when sound=alveolars phoneme=edge formants=under-5 -> idle*2
+when sound=alveolars -> keep*2
+when sound=S,SS,Z,b,d,l,m,n,ng,p,ph,pp,r,w -> keep*2
+otherwise -> idle*2

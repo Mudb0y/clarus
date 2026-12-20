@@ -68,7 +68,55 @@ pub fn main(init: std.process.Init) !void {
     if (reject.status != 1 or std.mem.find(u8, reject.stderr, "B1.voice differs from targets model") == null or
         std.mem.find(u8, reject.stderr, "v_class=") == null)
         t.report("undetected width edit {s} {s}", .{ reject.stdout, reject.stderr });
+    // Swap just the F5 endpoints on German s. F4 shares the conditions
+    // and must retain both resets and its own diagnostic number.
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "idle*2 idle,keep", "idle*2 keep,idle"));
+    const upper = try t.run(&.{ datac, "-o", pack, phones, mouth, file, model }, .{});
+    if (upper.status != 0) t.report("editing F5 {s}", .{upper.stderr});
+    const context = " snd=s snd_next=o snd_prev=edge v_class=1 v_rate8k=1 v_nf=4\n";
+    const points = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = "F4.voice" ++ context ++ "F5.voice" ++ context,
+    });
+    if (points.status != 0 or !std.mem.eql(u8, points.stdout, "= 18 0 0 18 0 0 @3\n= 0 0 0 18 0 0 @4\n"))
+        t.report("edited endpoints {s} {s}", .{ points.stdout, points.stderr });
+    const endpoint = try t.run(&.{ datac, "--explain", "targets/F5.voice", "--pack", pack, "--symbols", "snd=s", "snd_next=o", "v_class=1", "v_rate8k=1", "v_nf=4" }, .{});
+    if (endpoint.status != 0 or std.mem.find(u8, endpoint.stdout, "F5 point 1, keep original frequency") == null or
+        std.mem.find(u8, endpoint.stdout, "F5 point 2, use idle frequency") == null)
+        t.report("F5 explanation {s} {s}", .{ endpoint.stdout, endpoint.stderr });
+
+    // Both sides of the nested pause threshold, an underlying phoneme,
+    // a capped reset and a handoff to the shared adjustment.
+    const ja = "lang/jajp/data/";
+    const short = "F4.voice snd=a v_class=1 interior=20 dur=50 snd_next=pause pause_ms=699\n";
+    const long = "F4.voice snd=a v_class=1 interior=20 dur=50 snd_next=pause pause_ms=700\n";
+    const pauses = try t.run(&.{ datac, "--eval", "targets", ja ++ "phones.tsv", ja ++ "mouth.tsv", ja ++ "targets.clm", ja ++ "targets.rules" }, .{ .stdin = short ++ long });
+    if (pauses.status != 0 or !std.mem.eql(u8, pauses.stdout, "= 18 0 0 18 0 0 @101\n= 18 0 0 @103\n"))
+        t.report("pause threshold {s} {s}", .{ pauses.stdout, pauses.stderr });
+    const it = "lang/itit/data/";
+    const underlying = try t.run(&.{ datac, "--eval", "targets", it ++ "phones.tsv", it ++ "mouth.tsv", it ++ "targets.clm", it ++ "targets.rules" }, .{ .stdin = "F4.voice snd=t of=C v_class=1\n" });
+    if (underlying.status != 0 or !std.mem.eql(u8, underlying.stdout, "= 18 0 0 18 0 0 @17\n"))
+        t.report("underlying phoneme {s} {s}", .{ underlying.stdout, underlying.stderr });
+    const us = "lang/enus/data/";
+    const capped = try t.run(&.{ datac, "--explain", "targets/F5.voice", us ++ "phones.tsv", us ++ "mouth.tsv", us ++ "targets.clm", us ++ "targets.rules", "snd=t", "v_class=1", "v_rate8k=1", "v_nf=4" }, .{});
+    if (capped.status != 0 or std.mem.find(u8, capped.stdout, "F5 point 2, use capped idle without remapping") == null)
+        t.report("capped idle {s} {s}", .{ capped.stdout, capped.stderr });
+    const cn = "lang/zhcn/data/";
+    const shared = try t.run(&.{ datac, "--explain", "targets/F4.voice", cn ++ "phones.tsv", cn ++ "mouth.tsv", cn ++ "targets.clm", cn ++ "targets.rules", "snd=_y", "snd_prev=_i" }, .{});
+    if (shared.status != 0 or std.mem.find(u8, shared.stdout, "use shared voice adjustment for F4") == null)
+        t.report("shared adjustment {s} {s}", .{ shared.stdout, shared.stderr });
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "idle,keep", .to = "keep,shared" },
+        .{ .from = "idle,keep", .to = "idle,keep*2" },
+        .{ .from = "idle,keep", .to = "keep,keep,keep" },
+        .{ .from = "idle,keep", .to = "shared" },
+        .{ .from = "rate!=8k", .to = "rate=16k" },
+        .{ .from = "formants=under-4", .to = "formants=under-4ms" },
+        .{ .from = "formants=under-4", .to = "phoneme=missing" },
+        .{ .from = "adjust F4 F5", .to = "adjust F4 F5\nend" },
+        .{ .from = "adjust F4 F5", .to = "adjust F4 F5\nwithin" },
+        .{ .from = "adjust F4 F5", .to = "adjust F4 F5\nwithin sound=s\nend" },
+        .{ .from = "adjust F4 F5", .to = "adjust F4 F5\nwithin sound=m" },
+        .{ .from = "adjust F4 F5", .to = "adjust F4 F5\nwithin sound=s\notherwise -> keep keep\nwhen after=b -> keep keep\nend" },
         .{ .from = "narrow(30Hz)*2", .to = "narrow(29Hz)*2" },
         .{ .from = "narrow(30Hz)*2", .to = "narrow(0Hz)*2" },
         .{ .from = "narrow(30Hz)*2", .to = "narrow(32769Hz)*2" },

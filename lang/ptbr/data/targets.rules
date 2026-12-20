@@ -287,3 +287,114 @@ when after=E,R,Y,c,e,f,k,ly,o,o~,t,u~,M,edge,unlisted -> idle-50Hz*2
 when sound=M -> idle+50Hz*2
 when before=Y,e,e~,i -> idle*2
 otherwise -> idle-50Hz*2
+
+group liquids R l ly r
+group plain-fourth except E N W Y a~ c e e~ i i~ o r u y z M
+group ordinary-right-of-a except N W Y a~ c ly o~ M
+group two-point-left E W a e i o r s u w y M
+group fixed-fifth S Z b d f m n p r s t v z
+
+# On a and R first settle the one-point cases for the male voice.
+adjust F4
+within voice!=female
+    when before=N after=liquids -> keep*2
+    when sound=a before=N -> keep
+    when sound=a next-join!=syllable -> keep*2
+    when sound=a before=ly -> keep
+    when sound!=R -> keep*2
+    when before=N,ly -> keep*2
+    when after=two-point-left -> keep*2
+    otherwise -> keep
+end
+when before=r formants=at-least-5 -> keep*2
+when before=z after=r join!=none syllable!=last formants=under-5 -> keep,idle
+when sound=a after=pause,E,W,Y,a,a~,c,e,e~,i~,o~,u~,M,edge,unlisted previous-stress=primary formants=at-least-5 -> idle*2
+when before=s after=r stress!=none syllable!=last formants=under-5 -> keep,idle
+when sound=plain-fourth before!=pause,N,R,W,Y,g,k,ly,w,y,z,unlisted after=r next-join!=syllable syllable!=last formants=under-5 -> keep*2
+when sound!=plain-fourth before=r -> keep*2
+within sound=a previous-stress=primary
+    when stress!=none same-word-ahead=no formants=at-least-5 -> idle*2
+    when same-word-ahead=no formants=at-least-5 word-accent!=-1 -> keep*2
+    when before=m after=s word-accent!=-1 -> keep*2
+    within formants=at-least-5
+        when before!=d after!=i,r,t,v -> idle*2
+        when after!=b,i,p,r,t,v -> idle*2
+        when before=b,d,m,n word-accent!=-1 -> keep*2
+        when after!=r -> idle*2
+        when word-accent!=-1 -> keep*2
+        otherwise -> idle*2
+    end
+end
+within sound=a
+    within formants=at-least-5
+        when before=f,v two-back=i next-join=word -> keep*2
+        within before=pause,E,u~
+            when two-back=a -> idle*2
+            when stress=none -> keep*2
+            otherwise -> idle*2
+        end
+    end
+    within two-back=i
+        when before=ordinary-right-of-a after=k,m next-join=word -> keep*2
+        within join!=syllable
+            when before=ordinary-right-of-a after!=r next-join!=none formants=at-least-5 -> idle*2
+            when before=S,Z,f,s,v,z after=d,k -> keep*2
+            when before=ordinary-right-of-a after!=r formants=at-least-5 -> idle*2
+        end
+    end
+    when before=a after=b,d,g,k,p,t two-ahead=p,s join!=syllable -> keep*2
+    when before=a after!=r join!=syllable formants=at-least-5 -> idle*2
+    when before!=ordinary-right-of-a formants=at-least-5 -> idle
+    when before=N after!=r -> keep
+    within formants=at-least-5
+        within join!=syllable
+            when after!=r stress!=none -> idle*2
+            when three-ahead=edge -> keep*2
+            when after!=r -> idle*2
+        end
+        when next-join=word -> keep*2
+        when join!=syllable -> keep*2
+        when next-join=syllable -> idle*2
+        when before=a,e,e~,k,n,s,v,z -> keep*2
+        otherwise -> idle*2
+    end
+    when after!=r next-join!=syllable -> keep*2
+    when before=ly after!=r -> keep
+end
+within formants=under-5
+    when sound!=R after!=r -> keep*2
+    when after=E,W,a,e,i,o,s,u,w,y,M -> keep*2
+    when before=N,ly after!=r -> keep*2
+end
+when sound=w after=vowels -> idle*2
+within formants=at-least-5
+    when sound!=pause,E,R,Y,a~,c,e,e~,i,i~,o,u,y,edge,unlisted -> keep*2
+    when sound!=R -> idle*2
+    when before=a~ -> idle*2
+end
+when after!=two-point-left -> keep
+when formants=at-least-5 -> idle*2
+within syllable!=last
+    when before=z stress!=none -> keep,idle
+    when before!=pause,N,R,W,Y,g,k,ly,w,y,z,unlisted -> keep,idle
+    when sound=S,Z,f,s,v -> keep*2
+    when before!=z -> keep,idle
+end
+when before=pause,b,i,p,r two-back=d -> keep,idle
+when sound=pause,R,a,b,d,g,k,l,ly,m,n,o~,p,t,u~,w syllable!=last -> keep*2
+when before!=liquids two-back=c,o,u,w,y stress!=none -> keep,idle
+when sound=plain-fourth two-back=c,o,u,w,y -> keep*2
+when before=pause,b,i,p,r two-ahead=e~ -> keep,idle
+when sound=plain-fourth two-ahead=v -> keep*2
+when before!=pause,b,i,p,r three-ahead!=S,f,M previous-stress!=primary -> keep,idle
+when before!=pause,a,b,e,i,p,r,s two-back=b,t three-ahead!=S,f,M -> keep,idle
+when sound=plain-fourth two-back=b,t -> keep*2
+when before!=pause,b,d,g,i,k,p,r,t three-ahead!=S,f,M -> keep,idle
+when sound=plain-fourth -> keep*2
+otherwise -> keep,idle
+
+adjust F5
+when voice!=female -> keep*2
+when sound=fixed-fifth -> keep*2
+when sound=w after!=vowels -> keep*2
+otherwise -> idle*2

@@ -149,3 +149,61 @@ when sound=L before!=nasals -> idle+500Hz*2
 when before!=nasals -> idle*2
 when sound!=pause,N,S,a,d,i,l,m,n,r,s,t,y,z -> idle-50Hz*2
 otherwise -> idle*2
+
+group stops b d g k p t
+group fixed-fourth G R b c d f g
+group fifth-exceptions pause E N S Z a d e i
+group plain-fifth except s t z
+
+# An affricate can leave a C phoneme even when the realized sound differs.
+adjust F4
+when sound!=r voice!=regular-female -> keep*2
+when sound=b,d,g two-ahead=Z -> idle*2
+when sound=fixed-fourth before!=S,Z -> keep*2
+when sound=fixed-fourth -> idle*2
+when sound!=r phoneme=C -> idle*2
+when sound=t before!=stops -> keep*2
+when sound=t two-ahead=S -> idle*2
+when sound!=pause,E,L,N,S,Z,a,e,i,r,y -> keep*2
+when sound!=r -> idle*2
+within join=none
+    when before=pause -> keep*2
+    when next-join!=word -> keep
+    when before=E,a,c,e,i,o,u -> keep*2
+    otherwise -> keep
+end
+when after=E,a,c,e,i,o,u,w,y,edge -> keep*2
+otherwise -> keep
+
+adjust F5
+when voice!=female -> keep*2
+when sound!=fifth-exceptions formants=under-5 rate!=8k -> keep*2
+when sound=y formants=at-least-4 -> idle*2
+when sound=G,L,R,b,c,f,g -> keep*2
+when sound=k,l,m,n,o,p,r -> keep*2
+within rate!=8k
+    when sound!=fifth-exceptions phoneme=C -> idle*2
+    when sound=s,t,z before=r -> idle-capped*2
+    when sound=t before!=stops -> keep*2
+    when sound=t two-ahead=S -> idle*2
+    when sound!=fifth-exceptions -> keep*2
+end
+within sound!=plain-fifth formants=at-least-4
+    when before=S,Z -> idle*2
+    when two-ahead!=S,Z -> idle-capped*2
+    when before=stops -> idle*2
+    otherwise -> idle-capped*2
+end
+when voice!=regular-female -> keep*2
+when sound!=fifth-exceptions -> keep*2
+when sound!=d -> idle*2
+when before=liquids -> idle-capped*2
+when three-ahead=z formants=under-5 -> idle-capped*2
+when three-ahead=z -> keep*2
+when before=d two-ahead=S,Z,f,v -> idle*2
+when before!=Z formants=under-5 -> idle-capped*2
+when before=S,Z,f,s two-ahead!=R,d,l,n,r,s,t,z -> idle*2
+when two-ahead!=S,Z,f,v formants=at-least-5 -> keep*2
+when formants=under-5 -> idle-capped*2
+when before!=pause,E,a,c,e,i,m,o,u,v,w,y,z -> idle*2
+otherwise -> keep*2

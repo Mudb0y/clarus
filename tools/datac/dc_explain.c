@@ -17,6 +17,7 @@
 #include "datac_int.h"
 #include "dc_accent.h"
 #include "dc_select.h"
+#include "model/feat.h"
 #include "model/voice.h"
 #include "pack/clm_int.h"
 
@@ -122,9 +123,24 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
                     return true;
                 }
     }
-    if (!clarus_datac_int(s, INT32_MIN, INT32_MAX, &v))
-        return a->dc->symbols && !a->dbg && use >= 0 && inventory_value(a, use, s, out);
-    *out = (int32_t)v;
+    if (clarus_datac_int(s, INT32_MIN, INT32_MAX, &v)) {
+        *out = (int32_t)v;
+        return true;
+    }
+    if (use < 0 || (!a->dbg && !a->dc->symbols))
+        return false;
+    if (!a->dbg && inventory_value(a, use, s, out))
+        return true;
+    /* Local names win over the portable spellings used in voice rules. */
+    clarus_clm_feat f;
+    if (!clarus_clm_uses(&a->e, use, NULL, NULL, &f))
+        return false;
+    if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "pause"))
+        *out = CLARUS_SOUND_PAUSE;
+    else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME) && !strcmp(s, "edge"))
+        *out = CLARUS_FEAT_EDGE;
+    else
+        return false;
     return true;
 }
 
@@ -336,6 +352,21 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             printf("  hold %s at %d%s from %s to %s\n", name, rec[1], !strcmp(name, "FL") ? "" : " Hz",
                    forms[0].a == CLARUS_AN_S ? "start" : "transition-end",
                    forms[1].a == CLARUS_AN_R ? "release" : "syllable-end");
+    } else if (!strcmp(name, "F4.voice") || !strcmp(name, "F5.voice")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (!rec)
+            return -1;
+        if (width == 0)
+            printf("  use shared voice adjustment for %.2s\n", name);
+        for (int i = 0; i + 2 < width; i += 3) {
+            int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+            const char *how = rec[i] == CLARUS_VC_KEEP ? "keep original frequency" :
+                              rec[i] == idle ? "use idle frequency" :
+                              rec[i] == (idle | (CLARUS_VC_UNMAPPED << 4)) ? "use capped idle without remapping" : NULL;
+            if (how && !rec[i + 1] && !rec[i + 2])
+                printf("  %.2s point %d, %s\n", name, i / 3 + 1, how);
+        }
     } else if (name[0] == 'B' && name[1] >= '1' && name[1] <= '5' && !strcmp(name + 2, ".voice")) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);

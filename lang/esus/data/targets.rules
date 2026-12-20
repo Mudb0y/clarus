@@ -127,3 +127,34 @@ when sound=f,i,k,l,m,n,p,r,s,t,w,y,ng before!=nasals -> idle*2
 when before!=nasals -> idle-50Hz*2
 when sound!=pause,D,a,d,g,i,k,l,m,n,r,s,w,z -> idle-50Hz*2
 otherwise -> idle*2
+
+group vowels a e i o u
+group fixed-fifth S d f p s t z
+
+# At the start of a syllable r keeps both points. Check the right context elsewhere.
+adjust F4
+when sound=r join!=none -> keep*2
+when sound=r before!=pause,a,e,i,o,u,y -> keep
+when sound=S,Z before=o -> keep
+when sound!=pause,G,R,a,e,g,i,k,o,r,u,w,ng -> keep*2
+when sound!=R,r voice=regular-female -> idle*2
+when sound!=R,r -> keep*2
+when before=pause,u after=vowels -> keep*2
+when sound=r next-join!=word -> keep
+when sound=r before=pause,u -> keep
+when sound=r -> keep*2
+when after=R,d,l,n,r,s,t,z -> keep
+otherwise -> keep*2
+
+adjust F5
+when voice!=female -> keep*2
+within sound=s,t
+    when before=S -> keep*2
+    when before=d,l two-back=liquids -> keep*2
+    when before=d,l stress=none -> keep*2
+end
+when sound=d,s,t,z formants=at-least-4 rate=8k -> idle-capped*2
+when voice!=regular-female -> keep*2
+when sound=fixed-fifth -> keep*2
+when sound=B,D,L,N,R,b,m,n,r,y,ng -> keep*2
+otherwise -> idle*2

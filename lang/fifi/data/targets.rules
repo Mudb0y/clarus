@@ -129,3 +129,77 @@ when sound!=m voice=regular-female -> keep*2
 when sound!=m -> idle+25Hz*2
 when after=A,I,O,U,Y,a,e,i,m,o,u,y -> keep*2
 otherwise -> idle*2
+
+group labial-and-alveolar-fricatives f s v z
+group plain-left-f4 except pause A I O S Z a ao e i j l m
+
+# First handle the liquids and the pause or j. The short-span cases below can defer to the shared adjustment.
+adjust F4
+when sound=R,l before!=R,l,r after!=r -> keep*2
+when sound=pause,j formants=under-5 -> keep*2
+when sound=pause,j voice!=female -> keep*2
+when sound=pause after=r -> idle*2
+when sound=a before!=R,r after=R -> keep
+when sound=I before!=R,r after=y -> keep
+when sound=O,e,i onset!=none formants=under-5 -> keep*2
+when sound=j after=I,O,o,u,y two-back!=e -> keep*2
+when sound=j -> idle*2
+when sound=A before=r two-back!=n,edge three-ahead=f,v formants=under-5 -> keep*2
+within onset!=none
+    when sound=A before=r formants=under-5 -> keep*2
+    when sound=O,e,i voice!=female -> keep*2
+    when sound=O,e,i after=r -> idle*2
+end
+within after=r
+    when sound=O,e,i -> shared
+    when two-back=I,i -> keep*2
+    when two-back=u stress=none -> keep*2
+    when two-back!=u onset!=none -> keep*2
+    when sound!=A,b,d,f,k,l,m,n,o,p,s,t,u,v,y -> keep
+    otherwise -> keep*2
+end
+when sound=R,l before=l after!=R,y two-ahead=l -> keep
+within formants=under-5
+    when sound!=U,r before!=R,r -> keep*2
+    within sound=A
+        when before=r two-back!=n,edge two-ahead=A -> keep*2
+        when two-back!=n,edge voice=female -> idle*2
+        when before=r next-join!=none -> keep*2
+        when before=r after=G,g,k -> keep*2
+        when voice=female -> idle*2
+    end
+end
+when sound=r before!=pause,A,a,e,i,j,o,u,y -> keep
+when sound=U before=l after=e -> keep
+when sound!=r voice=female formants=under-5 -> keep*2
+when sound=a after=R -> keep
+when sound=I after=y -> keep
+when after=y voice!=female -> keep*2
+when sound=R,l after!=R two-ahead=l -> keep
+when sound!=r voice!=female -> keep*2
+when sound!=pause,A,I,O,S,Z,ao,e,i,r,edge,unlisted -> keep*2
+when sound!=r after=y -> idle*2
+when sound!=r after=R -> keep*2
+when sound=A before=r -> idle,keep
+when sound!=r -> idle*2
+when after=pause,A,I,O,U,Y,a,e,i,o,u,w,y,edge -> keep*2
+otherwise -> keep
+
+adjust F5
+when sound=plain-left-f4 after!=k next-join!=syllable -> keep*2
+when voice!=female -> keep*2
+when sound=l after=l two-back=l -> idle*2
+when sound=l before=A,O,a,e,i,j,l,o,u,y after=A,I,O,U,a,e,i,l,o,u,y syllable!=mid -> keep*2
+when sound=l two-back!=b,d,g,k,p,t -> idle*2
+when before=p after!=k three-ahead=e -> idle*2
+when sound=labial-and-alveolar-fricatives formants=at-least-5 -> keep*2
+when sound!=pause,A,G,I,O,S,Z,a,ao,e,i,j,l,m,n,edge,unlisted after=u -> keep*2
+when before=p after=u stress=primary -> idle*2
+when sound=plain-left-f4 after!=k -> keep*2
+when sound=labial-and-alveolar-fricatives two-back=A,I,O,Y,e,i,y -> keep*2
+when sound=labial-and-alveolar-fricatives -> idle,keep
+when sound=G,R,U,Y,b,d,g,k,n,o,p,r,t,u,w,y -> keep*2
+when sound!=l -> idle*2
+when after!=A,I,O,U,a,e,i,l,o,u,y -> idle*2
+when before=A,O,a,e,i,j,l,o,u,y -> keep*2
+otherwise -> idle*2
