@@ -3,6 +3,7 @@
 
     python3 tools/dev/compare_speech.py work/baseline zig-out
     python3 tools/dev/compare_speech.py work/baseline zig-out --language en-US
+    python3 tools/dev/compare_speech.py work/baseline zig-out --input-file
 
 Supply installation prefixes, each containing its own bin/clarus and library.
 The sentences are small, independent test inputs. Use the reference models
@@ -85,7 +86,7 @@ def cases(tags):
                     yield Case(tag, text, voice)
 
 
-def render(prefix, path, case):
+def render(prefix, path, case, input_file):
     exe = prefix / "bin" / ("clarus.exe" if os.name == "nt" else "clarus")
     env = os.environ.copy()
     # Do not let a caller's library search path select the same build twice.
@@ -93,7 +94,14 @@ def render(prefix, path, case):
         env[key] = os.pathsep.join([str(exe.parent), str(prefix / "lib"), *([env[key]] if env.get(key) else [])])
     wav = path.with_suffix(".wav")
     events = path.with_suffix(".evt")
-    subprocess.run([exe, *case.arguments(), "-e", events, "-o", wav, case.text],
+    text = [case.text]
+    if input_file:
+        # A Windows command line can lose characters outside the active
+        # code page. Give both engines exactly the same bytes via -f.
+        source = path.with_suffix(".txt")
+        source.write_bytes(case.text.encode("utf-8"))
+        text = ["-f", source]
+    subprocess.run([exe, *case.arguments(), "-e", events, "-o", wav, *text],
                    env=env, check=True, timeout=90)
     audio = wav.read_bytes()
     log = events.read_bytes()
@@ -102,10 +110,10 @@ def render(prefix, path, case):
     return audio, log
 
 
-def compare(reference, candidate, case):
+def compare(reference, candidate, case, input_file=False):
     with tempfile.TemporaryDirectory() as tmp:
-        a = render(reference, Path(tmp) / "old", case)
-        b = render(candidate, Path(tmp) / "new", case)
+        a = render(reference, Path(tmp) / "old", case, input_file)
+        b = render(candidate, Path(tmp) / "new", case, input_file)
     for name, old, new in (("events", a[1], b[1]), ("WAV", a[0], b[0])):
         if old != new:
             pos = next((i for i, (x, y) in enumerate(zip(old, new)) if x != y), min(len(old), len(new)))
@@ -121,6 +129,7 @@ def main():
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--language", action="append", choices=SAMPLES)
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--input-file", action="store_true", help="send identical UTF-8 files to both CLIs")
     args = parser.parse_args()
     reference, candidate = args.reference.resolve(), args.candidate.resolve()
     if reference == candidate or args.jobs < 1:
@@ -128,7 +137,7 @@ def main():
     tasks = list(cases(args.language or SAMPLES))
     waves = logs = 0
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        futures = [pool.submit(compare, reference, candidate, case) for case in tasks]
+        futures = [pool.submit(compare, reference, candidate, case, args.input_file) for case in tasks]
         for case, future in zip(tasks, futures):
             try:
                 wav, log = future.result()

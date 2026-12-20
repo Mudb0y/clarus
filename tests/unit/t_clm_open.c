@@ -295,6 +295,15 @@ static uint32_t exercise(const clarus_clm *m)
             int width = 0;
             const int16_t *row = clarus_clm_record(m, out, feat, &width, &e);
 
+#ifdef CLARUS_RULE_VM
+            clarus_match program;
+            if (clarus_clm_program(m, out, false, &program) || clarus_clm_program(m, out, true, &program)) {
+                int16_t attrs[CLARUS_MATCH_FIELDS];
+                for (int i = 0; i < CLARUS_MATCH_FIELDS; i++)
+                    attrs[i] = (int16_t)feat[i];
+                sum += (uint32_t)clarus_match_run(&program, attrs, &e) + 1u;
+            }
+#endif
             sum += (uint32_t)strlen(clarus_clm_output_name(m, out)) + clarus_clm_entries(m, out);
             for (int i = 0; row != NULL && i < width; i++)
                 sum += (uint32_t)row[i];
@@ -490,7 +499,7 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
 
     /* strings & uses */
     {
-        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0";
+        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0match\0";
         clm_use u[3];
 
         v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], s, (uint32_t)sizeof s - 1u);
@@ -588,6 +597,21 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
             clm_out guard = { 34, CLM_O_GUARD, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof program / 4, 3 };
             v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], program, sizeof program);
             v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &guard, sizeof guard);
+            /* If a0 == 1, check a31 == -1 and then a1 == 8 and
+               a2 == 2 for -5. Defer on the outer block's other paths. */
+            static const uint8_t bytes[] = {
+                32, 0,
+                129, 1, 14, 0,
+                    130, 255, 255, 6, 0,
+                        3, 15, 8, 18, 251, 255,
+                    0, 1, 128,
+                0, 100, 0, 0
+            };
+            uint32_t last = 3 + sizeof bytes / 2;
+            clm_out match = { 40, CLM_O_MATCH, SET, CLM_U_INT, 0, 2, sizeof bytes - 1, 1 };
+            v2_push(&tab[CLM_T_RECOFF], &n[CLM_T_RECOFF], &cap[CLM_T_RECOFF], &last, sizeof last);
+            v2_push(&tab[CLM_T_RECVAL], &n[CLM_T_RECVAL], &cap[CLM_T_RECVAL], bytes, sizeof bytes);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &match, sizeof match);
         }
 #endif
     }
@@ -629,6 +653,53 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
 }
 
 #ifdef CLARUS_RULE_VM
+static void test_match(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    clarus_match program;
+    int16_t a[CLARUS_MATCH_FIELDS] = { 1, 8, 2 };
+    uint32_t pc = 0;
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "match"), 5);
+    CHECK_EQ(clarus_clm_entries(&m, 5), 1u);
+    CHECK(!clarus_clm_program(&m, 4, false, &program));
+    CHECK(!clarus_clm_program(&m, 5, true, &program));
+    CHECK(clarus_clm_program(&m, 5, false, &program));
+    CHECK_EQ(clarus_match_run(&program, a, &pc), CLARUS_MATCH_DEFER);
+    CHECK_EQ(pc, 17u);
+    a[31] = -1;
+    CHECK_EQ(clarus_match_run(&program, a, &pc), -5);
+    CHECK_EQ(pc, 11u);
+    a[2] = INT16_MIN;
+    CHECK_EQ(clarus_match_run(&program, a, NULL), CLARUS_MATCH_DEFER);
+    a[0] = INT16_MAX;
+    CHECK_EQ(clarus_match_run(&program, a, &pc), 100);
+    CHECK_EQ(pc, 20u);
+    static const uint8_t bad[][2] = {
+        { 0, 0 }, { 0, 33 }, { 0, 31 }, { 1, 2 }, { 1, 1 }, { 2, 128 },
+        { 3, 7 }, { 4, 0 }, { 4, 13 }, { 4, 18 }, { 6, 129 },
+        { 7, 7 }, { 9, 7 }, { 9, 15 }, { 11, 4 }, { 14, 8 },
+        { 14, 23 }, { 20, 1 }, { 23, 1 }
+    };
+    for (size_t j = 0; j < CLARUS_COUNT(bad); j++) {
+        memcpy(copy, base, sz);
+        uint8_t *bytes = TB_TAB(copy, CLM_T_RECVAL, uint8_t) + 6;
+        bytes[bad[j][0]] = bad[j][1];
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    for (int j = 0; j < 6; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 5;
+        if (j == 0) o->set = CLM_NO_SET;
+        if (j == 1) o->unit = CLM_U_MS;
+        if (j == 2) o->a = 3;
+        if (j == 3) o->b = UINT32_MAX;
+        if (j == 4) o->c = 2;
+        if (j == 5) o->b = 22;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+
 static void test_guard(const uint8_t *base, uint8_t *copy, size_t sz)
 {
     clarus_clm m;
@@ -742,6 +813,7 @@ static void test_v2(uint32_t format)
 #ifdef CLARUS_RULE_VM
     if (format == CLARUS_CLM_FORMAT) {
         test_guard(base, copy, sz);
+        test_match(base, copy, sz);
         int out = clarus_clm_find(&m, "fixed");
         CHECK_EQ(out, 3);
         CHECK_EQ(clarus_clm_entries(&m, out), 1u);

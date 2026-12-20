@@ -35,6 +35,7 @@ static const struct kind_rule {
     { "inventory", O(SPEC) | O(AUTHORED),                                 false },
     { "segments",  O(AUTHORED),                                            false },
     { "pitch",     O(MEASURED),                                           true  },
+    { "accents",   O(MEASURED),                                           true  },
     { "duration",  O(MEASURED),                                           true  },
     { "features",  O(AUTHORED) | O(LITERATURE),                           false },
     { "mouth",     O(READBACK),                                           true  },

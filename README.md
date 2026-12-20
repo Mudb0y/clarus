@@ -60,6 +60,8 @@ Run `zig build --help` to list steps and options. The steps:
 - **`host`:** Builds only the host tools.
 - **`speechd`:** Builds the Speech Dispatcher module (`zig-out/libexec/speech-dispatcher-modules/sd_clarus`) against the Speech Dispatcher installation `-Dspeechd=PREFIX` names (Linux only).
 - **`test`:** Builds and runs all unit tests (`tests/unit/`), public API tests (`tests/api/`), CLI tests (`tests/cli/`), self-hash session checks (`tests/selfhash/`), vector tests (`tests/vectors/`), Speech Dispatcher protocol tests (`tests/speechd/`, skipped without `-Dspeechd`), the NVDA driver test (`tests/nvda/`, against the build's library), the tests of the Linux package (`packaging/`, when the build makes one), the tests of the Windows port (`port/win32/`, in a Windows build), and static architecture checks (`tools/dev/check-exports.zig`, `check-layers.zig`, `check-lexline.zig`). With `-Deci` it also runs the ECI tests (`tests/eci/`) and their checks. `tests/run.zig` runs them, in a build directory of its own.
+- **`check-rules`** compares the [editable language rules](docs/RULES.md) with the original models. This includes every ordered row of the [accent programs](docs/ACCENTS.md).
+- **`rules`** writes the selected bundle's storage and reconstruction report to `zig-out/rules.txt`.
 - **`test-selfhash`:** Only the self-hash session checks: every session of `tests/corpus/` against its hashes in `tests/selfhash/`.
 - **`dist`:** The package of the target: `zig-out/dist/clarus-ARCH.zip` for Windows, `zig-out/dist/clarus-linux-ARCH.tar.gz` with its installer for Linux (which needs `-Dspeechd`); see [packaging/README](packaging/README).
 - **`nvda-addon`, `test-nvda`:** The NVDA add-on with `clarus.dll` for all three Windows architectures (`zig-out/nvda/clarus-VERSION.nvda-addon`), and its driver run from the add-on in Windows Python; see [docs/nvda.md](docs/nvda.md).
@@ -72,6 +74,8 @@ Key options:
 - **`-Doptimize=`:** `Debug` (default), `ReleaseSafe`, `ReleaseFast` or `ReleaseSmall` (the release build). Zig compiles C in `Debug` and `ReleaseSafe` with UndefinedBehaviorSanitizer's checks. There is no AddressSanitizer or coverage build: Zig has neither.
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
+- **`-Drule-vm`** compiles editable sound, duration and pitch rules where available. Other outputs continue to use their original models. Omit the option for the reference model path.
+- **`-Dprocedural`** enables experimental acoustic data reconstruction. It can be combined with `-Drule-vm`.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.
 - **`-Dtarget=x86_64-windows-gnu` / `x86-windows-gnu` / `aarch64-windows-gnu`:** Builds Windows `clarus.dll`, its import library `clarus.lib` and `clarus.exe` for x64, x86 or ARM64 (and with `-Deci`, `eci.dll` and `eci.ini`); see [packaging/WINDOWS.md](packaging/WINDOWS.md).
@@ -103,7 +107,7 @@ The target names the firmware's architecture: `x86_64-uefi`, `x86-uefi` (32-bit)
 | What | Functions | Notes |
 |---|---|---|
 | Memory | `malloc`, `calloc`, `realloc`, `free` | From the firmware's pool allocator, for example. |
-| Strings and memory | `memcpy`, `memmove`, `memset`, `memcmp`, `memchr`, `strlen`, `strnlen`, `strcmp`, `strncmp`, `strcpy`, `strncpy`, `strcat`, `strncat`, `strchr`, `strstr`, `strtol` | |
+| Strings and memory | `memcpy`, `memmove`, `memset`, `memcmp`, `memchr`, `strlen`, `strnlen`, `strcmp`, `strncmp`, `strcpy`, `strncpy`, `strcat`, `strncat`, `strchr`, `strpbrk`, `strstr`, `strtol` | |
 | Formatting | `snprintf`, `vsnprintf` | `%d`, `%u`, `%x`, `%X`, `%c`, `%s` and `%%`, with the `l`, `ll` and `z` sizes (`inttypes.h`'s 64-bit forms are `ll` here), flags, widths and precisions. |
 | Files | `fopen`, `fread`, `fwrite`, `fputc`, `fclose`, `ferror` | For dictionary files only. They may always fail: dictionaries can also be given from memory. |
 | Diagnostics | `fprintf`, `stderr`, `getenv` | A language's debugging output. `getenv` may always return `NULL`. |

@@ -15,6 +15,7 @@
 #include <string.h>
 
 #include "datac_int.h"
+#include "dc_accent.h"
 #include "pack/clm_int.h"
 
 #define TABP(h, t, type) ((const type *)(const void *)((const uint8_t *)(h) + (h)->tab[t].off))
@@ -252,6 +253,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
         return -1;
     }
     o = TABP(a.h, CLM_T_OUT, clm_out) + out;
+    if (o->type == CLM_O_MATCH)
+        return dc_accent_explain(&a.e, out, a.dbg ? a.dbg->out + out : NULL, assign, nassign);
     memset(feat, 0, sizeof feat);
     memset(args, 0, sizeof args);
     if (!read_inputs(&a, o, assign, nassign, feat, args, why, sizeof why)) {
@@ -550,6 +553,8 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 printf("= %d\n", (int)value);
             else
                 printf("! %s\n", clarus_err_name(rc));
+        } else if (o->type == CLM_O_MATCH) {
+            dc_accent_eval(&a.e, out);
         } else if (o->type == CLM_O_TREE_REC) {
             int width = 0;
             const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);

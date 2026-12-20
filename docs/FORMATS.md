@@ -20,6 +20,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
 | [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs and guarded reductions in `model/timing` |
 | [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed outputs in `model/pitch` |
+| [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -74,12 +75,13 @@ Unknown `#:` keys are rejected.
 | `model` | `measured` |
 | `duration` | `measured` |
 | `pitch` | `measured` |
+| `accents` | `measured` |
 | `segments` | `authored` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `pitch`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `duration`, `pitch`, `accents`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 

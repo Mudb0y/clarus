@@ -278,7 +278,8 @@ static bool has_vowel(const clarus_langdata *L, const clarus_stretch *s, int32_t
    -1; a[20] vowel syllables after word's stress through B (clamped to 3); a[21] class of audible
    word immediately after B when adjacent, or 0; a[22] previous word class or 0; a[23] previous
    word level or -2; a[24] previous phrase type or -1; a[25] phrase-initial flag; a[26] phrase's
-   p_phrase; a[27] word's w_type; a[28] word's w_accent (a[29..31] unused). */
+   p_phrase; a[27] word's w_type; a[28] stress position from 1, capped at 3;
+   a[29] syllables after stress, capped at 2 (a[30..31] unused). */
 static void link_attrs(const clarus_langdata *L, const clarus_stretch *s, const lphrase *ph, int i, int16_t *a)
 {
     const lword *A = &ph->w[i];
@@ -693,6 +694,12 @@ int clarus_pitch_law_align(const clarus_pitch_law_target *all, int n, uint32_t k
    a record [A, then rows of A attributes and a height], A <= CLARUS_LAW_ATTRS, the most specific
    rows first, CLARUS_LAW_ANY matching anything. The first row that matches answers, and a row whose
    height is CLARUS_LAW_TREES answers that the trees decide. */
+#ifdef CLARUS_RULE_VM
+_Static_assert(CLARUS_LAW_TREES == CLARUS_MATCH_DEFER, "fallback code");
+_Static_assert(CLARUS_LAW_ATTRS >= CLARUS_MATCH_FIELDS && CLARUS_LAW_TATTRS >= CLARUS_MATCH_FIELDS,
+               "attribute arrays must cover the largest match layout");
+#endif
+
 int clarus_pitch_law_height(const clarus_langdata *L, const clarus_pitch_law_target *t, int32_t *h)
 {
     static const int32_t zero[CLARUS_FEAT_MAX];
@@ -706,8 +713,20 @@ int clarus_pitch_law_height(const clarus_langdata *L, const clarus_pitch_law_tar
     if (!L->has_model[CLARUS_MODEL_PITCH])
         return CLARUS_E_DATA;
     m = &L->model[CLARUS_MODEL_PITCH];
-    if ((o = clarus_clm_find(m, kind_tables[kind])) < 0 ||
-        (rec = clarus_clm_record(m, o, zero, &width, NULL)) == NULL || width < 1 ||
+    if ((o = clarus_clm_find(m, kind_tables[kind])) < 0)
+        return CLARUS_E_DATA;
+#ifdef CLARUS_RULE_VM
+    clarus_match program;
+    if (clarus_clm_program(m, o, false, &program)) {
+        a = program.code[0] == CLARUS_LAW_ATTRS_V1 ? t->v1 : t->attr;
+        int32_t v = clarus_match_run(&program, a, NULL);
+        if (v == CLARUS_LAW_TREES)
+            return CLARUS_E_DATA;
+        *h = v;
+        return CLARUS_E_OK;
+    }
+#endif
+    if ((rec = clarus_clm_record(m, o, zero, &width, NULL)) == NULL || width < 1 ||
         rec[0] < 1 || rec[0] > CLARUS_LAW_ATTRS)
         return CLARUS_E_DATA;
     na = rec[0];
@@ -740,8 +759,14 @@ int clarus_pitch_law_layout(const clarus_langdata *L)
     for (int i = 0; i < CLARUS_LAW_KINDS; i++) {
         int k = i == 0 ? CLARUS_LAW_L : i == CLARUS_LAW_L ? 0 : i;      /* the low's table first */
 
-        if ((o = clarus_clm_find(m, kind_tables[k])) >= 0 &&
-            (rec = clarus_clm_record(m, o, zero, &width, NULL)) != NULL && width >= 1)
+        if ((o = clarus_clm_find(m, kind_tables[k])) < 0)
+            continue;
+#ifdef CLARUS_RULE_VM
+        clarus_match program;
+        if (clarus_clm_program(m, o, false, &program))
+            return program.code[0];
+#endif
+        if ((rec = clarus_clm_record(m, o, zero, &width, NULL)) != NULL && width >= 1)
             return rec[0];
     }
     return 0;
@@ -1373,7 +1398,18 @@ int clarus_pitch_law_time(const clarus_langdata *L, const clarus_stretch *s, con
         return CLARUS_E_DATA;
     m = &L->model[CLARUS_MODEL_PITCH];
     snprintf(name, sizeof name, "time-%s", kind_tables[t->kind] + 4);
-    if ((o = clarus_clm_find(m, name)) < 0 || (rec = clarus_clm_record(m, o, zero, &width, NULL)) == NULL ||
+    if ((o = clarus_clm_find(m, name)) < 0)
+        return CLARUS_E_DATA;
+#ifdef CLARUS_RULE_VM
+    clarus_match program;
+    if (clarus_clm_program(m, o, true, &program)) {
+        int32_t result = clarus_match_run(&program, t->tattr, NULL);
+        if (result == CLARUS_LAW_TREES || (result & 255) >= CLARUS_LAW_SPANS)
+            return CLARUS_E_DATA;
+        return time_in_span(L, s, t, result & 255, result >> 8, ms);
+    }
+#endif
+    if ((rec = clarus_clm_record(m, o, zero, &width, NULL)) == NULL ||
         width < 1 || rec[0] < 1 || rec[0] > CLARUS_LAW_TATTRS)
         return CLARUS_E_DATA;
     na = rec[0];

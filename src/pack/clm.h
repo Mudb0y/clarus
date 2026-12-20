@@ -118,6 +118,23 @@ int clarus_clm_find(const clarus_clm *m, const char *name);
  */
 const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *feat, int *width, uint32_t *entry);
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+/* A validated first-match program over up to 32 signed attributes. The
+   first byte selects the attribute layout. Answers are signed integers
+   or a pair of span and percentage bytes. A miss defers to the model. */
+#define CLARUS_MATCH_DEFER (-32767)
+#define CLARUS_MATCH_FIELDS 32
+typedef struct clarus_match {
+    const uint8_t *code;
+    uint32_t size;
+} clarus_match;
+
+bool clarus_clm_program(const clarus_clm *m, int out, bool timed, clarus_match *program);
+/* Pass a program from clarus_clm_program and at least code[0] attributes.
+   The optional offset identifies the successful instruction, or the end. */
+int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint32_t *offset);
+#endif
+
 /* Evaluates an output that yields one integer: a tree with integer leaves, or a table keyed by
    the one or two features its definition names. *entry, if not NULL, receives the number of the
    leaf, or of the table's cell (row * columns + column). 0 and *value; CLARUS_E_ARG if the output

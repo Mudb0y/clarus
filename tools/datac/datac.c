@@ -277,7 +277,7 @@ int dc_compile(clarus_datac *dc, char *const *path, int npath)
         clarus_datac_error(dc, NULL, 0, "duration settings need a timing model");
         return -1;
     }
-    if (dc->pitch.count && !dc_section_find(dc, "model/pitch")) {
+    if ((dc->pitch.count || dc->accents) && !dc_section_find(dc, "model/pitch")) {
         clarus_datac_error(dc, NULL, 0, "pitch settings need a pitch model");
         return -1;
     }

@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "dc_guard.h"
+#include "dc_accent.h"
 
 /* The least N of ground=supportN that admits a tree over the quarter (docs/FORMATS.md section 2). */
 #define SUPPORT_LEAST 25
@@ -107,6 +108,7 @@ typedef struct outdef {
     pooldef    *pool;
     int         first, nnode, nleaf, nrecord;
     const dc_setting *setting;     /* replacement from a measured rule file */
+    const dc_accent *accent;       /* one ordered program for this target */
     int         depth_style;        /* DS_*: how the nodes after the first give their depth; DS_UNSET
                                        until the second node says */
     /* table */
@@ -1604,6 +1606,12 @@ static void write_records(model *m, blob *b)
             for (at = h & (uint32_t)(cap - 1); mine[at] != NULL; at = (at + 1) & (uint32_t)(cap - 1))
                 if (mine[at]->n == r->n && memcmp(mine[at]->val, r->val, (size_t)r->n * sizeof *r->val) == 0)
                     break;
+            /* Distinct named targets can compile to the same program
+               after an edit. Intern it without changing their outputs. */
+            if (mine[at] != NULL && r->tree >= 0 && m->out[r->tree].accent) {
+                r->index = mine[at]->index;
+                continue;
+            }
             if (mine[at] != NULL) {
                 ERR(m, r->line, "record '%s' repeats record '%s' of line %d: a pooled row is stored once",
                     r->name, mine[at]->name, mine[at]->line);
@@ -1898,7 +1906,7 @@ static uint8_t *write_model(model *m, size_t *size)
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = &m->out[i];
 
-            if (o->what != OUT_TREE || o->setting)
+            if (o->what != OUT_TREE || o->setting || o->accent)
                 continue;
             for (int k = o->first; k < o->first + o->nnode; k++) {
                 if (m->node[k].op == CLM_N_IN)
@@ -1957,7 +1965,13 @@ static uint8_t *write_model(model *m, size_t *size)
 
             eo->name = blob_str(&b, o->name);
             eo->unit = (uint8_t)o->unit;
-            if (o->setting && o->setting->guard) {
+            if (o->accent) {
+                eo->type = CLM_O_MATCH;
+                eo->set = (uint8_t)o->set;
+                eo->a = (uint32_t)o->pool->rec[m->node[o->first].arg].index;
+                eo->b = o->accent->size;
+                eo->c = 1;
+            } else if (o->setting && o->setting->guard) {
                 const dc_guard *g = o->setting->guard;
                 eo->type = CLM_O_GUARD;
                 eo->set = (uint8_t)o->set;
@@ -2076,7 +2090,16 @@ static void run_checks(model *m, const clarus_clm *e)
         memset(feat, 0, sizeof feat);
         for (int k = 0; k < c->n; k++)
             feat[c->in[2 * k]] = c->in[2 * k + 1];
-        if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC) {
+        if (o->accent) {
+            clarus_match program;
+            if (c->want != m->node[o->first].arg ||
+                !clarus_clm_program(e, c->out, o->accent->code[1] != 0, &program) ||
+                program.size != o->accent->size || memcmp(program.code, o->accent->code, program.size)) {
+                ERR(m, c->line, "check disagrees with accent program '%s'", o->name);
+                continue;
+            }
+            entry = 0;
+        } else if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC) {
             const record *want = &o->pool->rec[c->want];
             int width = 0;
             const int16_t *row = clarus_clm_record(e, c->out, feat, &width, &entry);
@@ -2129,7 +2152,13 @@ static void remember(model *m, const char *section)
         dc_dbg_out *x = &d->out[i];
 
         x->name = o->name;
-        if (o->setting) {
+        if (o->accent) {
+            x->source = dc->accents->path;
+            x->nentry = 1;
+            x->entry_line = o->accent->line;
+            x->nnode = (int)o->accent->size;
+            x->node_line = o->accent->line;
+        } else if (o->setting) {
             x->source = o->setting->file->path;
             x->nentry = o->setting->guard ? (int)o->setting->guard->nentry : 1;
             x->entry_line = clarus_datac_alloc(dc, (size_t)x->nentry * sizeof *x->entry_line);
@@ -2274,6 +2303,41 @@ static void apply_settings(model *m, const dc_settings *settings)
         clarus_datac_error(dc, m->out[mark].setting->file, 0, "punctuation-transition needs the timing model's units-per-ms");
 }
 
+/* Save the dense reference before replacing any record. A source may
+   contain several selectors for one shared table. */
+static void apply_accents(model *m)
+{
+    clarus_datac *dc = m->dc;
+    dc_accent *table = clarus_datac_alloc(dc, (size_t)m->nout * sizeof *table);
+
+    for (int i = 0; i < m->nout; i++) {
+        outdef *o = m->out + i;
+        if (o->what != OUT_TREE || o->type != CLM_O_TREE_REC || strcmp(o->pool->name, "law"))
+            continue;
+        if (o->nnode != 1 || o->pool->shaped) {
+            ERR(m, o->line, "expected a single plain accent table for '%s'", o->name);
+            return;
+        }
+        record *r = o->pool->rec + m->node[o->first].arg;
+        table[i].name = o->name;
+        table[i].ref = r->val;
+        table[i].width = r->n;
+    }
+    int errors = clarus_datac_errors(dc);
+    dc_accents_compile(dc, table, m->nout);
+    if (clarus_datac_errors(dc) != errors)
+        return;
+    for (int i = 0; i < m->nout; i++) {
+        if (!table[i].name)
+            continue;
+        outdef *o = m->out + i;
+        record *r = o->pool->rec + m->node[o->first].arg;
+        o->accent = &table[i];
+        r->val = (int16_t *)(void *)table[i].code;
+        r->n = (int)((table[i].size + 1u) / 2u);
+    }
+}
+
 static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
 {
     model *m = clarus_datac_alloc(dc, sizeof *m);
@@ -2298,6 +2362,11 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         if (clarus_datac_errors(dc) != errors)
             return;
     }
+    if (dc->accents && !strcmp(name, "pitch")) {
+        apply_accents(m);
+        if (clarus_datac_errors(dc) != errors)
+            return;
+    }
     bytes = write_model(m, &size);
     if (clarus_datac_errors(dc) != errors)
         return;
@@ -2311,6 +2380,18 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         for (int i = 0; i < m->nout; i++)
             if (m->out[i].setting && m->out[i].setting->guard)
                 dc_guard_check(dc, m->out[i].setting, &e, i);
+    if (dc->check && dc->accents && !strcmp(name, "pitch")) {
+        for (int i = 0; i < m->nout; i++) {
+            const dc_accent *a = m->out[i].accent;
+            clarus_match program;
+            if (!a)
+                continue;
+            if (!clarus_clm_program(&e, i, a->code[1] != 0, &program))
+                ERR(m, 0, "missing compiled accent program '%s'", a->name);
+            else
+                dc_accent_check(dc, a, &program);
+        }
+    }
     run_checks(m, &e);
     if (clarus_datac_errors(dc) == errors && clarus_clm_selfcheck(&e, NULL) != 0)
         ERR(m, 0, "internal error: the compiled check vectors disagree with the check lines");
@@ -2469,7 +2550,9 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
         const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
 
-        if (o->type == CLM_O_FIXED) {
+        if (o->type == CLM_O_MATCH) {
+            printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);
+        } else if (o->type == CLM_O_FIXED) {
             printf("fixed %s %s %s %d\n", str + o->name, set != NULL ? set : "?", unit, (int)(int32_t)o->a);
         } else if (o->type == CLM_O_GUARD) {
             const clm_result *prog = TABP(h, CLM_T_INT, clm_result) + o->a;

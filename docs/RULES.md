@@ -7,7 +7,8 @@ measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
 All 15 languages also have [duration settings](#duration-settings) and
-[pitch settings](#pitch-settings).
+[pitch settings](#pitch-settings). Eleven languages also have
+[editable accent rules](ACCENTS.md) for target heights and times.
 
 ## Build and listen
 
@@ -22,7 +23,8 @@ zig build check-rules
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
 in place of `data/realise.clm`. Fixed durations and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
-The other decisions in those two stages still use the paired `.clm` files.
+Where present, `data/accents.rules` supplies the accent tables. Other
+decisions in those two stages still use the paired `.clm` files.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
 can still enable the acoustic storage experiment. When both options are
@@ -46,6 +48,7 @@ directory, such as `work/baseline`. The candidate below is `zig-out`.
 ```sh
 python3 tools/dev/compare_speech.py work/baseline zig-out
 python3 tools/dev/compare_speech.py work/baseline zig-out --language en-US
+python3 tools/dev/compare_speech.py work/baseline zig-out --input-file
 ```
 
 The full run checks 306 pairs of WAV files and event logs across all
@@ -53,6 +56,9 @@ The full run checks 306 pairs of WAV files and event logs across all
 changes, pauses and additional English pronunciation examples. It
 reports the first differing byte and the input to reproduce it. This
 sample complements the exhaustive checks for individual rules.
+Use `--input-file` for text outside the active Windows code page. Both
+clients then read the same UTF-8 bytes through `-f`. A separate run
+without that option also tests command-line character conversion.
 
 ## Duration settings
 
@@ -254,7 +260,8 @@ The 69 settings come from the corresponding Clarus `pitch.clm` files at
 `3e41be0`. The names describe the operations in [pitch.c](../src/model/pitch.c)
 and [pitch_law.c](../src/model/pitch_law.c). The compiler uses the same
 direct results and independent reference checks as fixed durations.
-The learned tables of target heights and times remain in the models.
+See [Editing accent rules](ACCENTS.md) to change a target height or
+time in context and inspect which rule wins.
 
 ## Inspect one segment decision
 
