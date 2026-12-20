@@ -87,7 +87,53 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
+    // Position is inferred from the pitch role at compile time. Deliberately
+    // ask for impossible coordinates too. All inputs to one rule get its
+    // resolved pair, including when a diagnostic split visits it again.
+    const roles =
+        \\decline fall 1600 400
+        \\contour ordinary.1 first.1 nuclear.1
+        \\otherwise -> 100 104 108
+        \\contour final.1 nuclear-final.1
+        \\otherwise -> 112 116
+        \\ordinary.1
+        \\when phrase-syllables=3 -> by-role fall +4
+        \\otherwise -> base 8
+        \\first.1
+        \\when phrase-syllables=3 -> by-role fall
+        \\otherwise -> base 8
+        \\nuclear.1
+        \\when phrase-syllables=2 -> by-role fall
+        \\otherwise -> base 8
+        \\final.1
+        \\when phrase-syllables=2 -> by-role fall -4
+        \\otherwise -> base 8
+        \\nuclear-final.1
+        \\when syllable-in-phrase=2 -> by-role fall
+        \\otherwise -> base 8
+    ;
+    try t.write(edit, t.fmt("{s}{s}\n", .{ header, roles }));
+    for ([_][4][]const u8{
+        .{ "pitch/h-o0", "p_nsyl=3", "syl_in_phrase=-1", "at 1/3 by role, tone 1008 104" },
+        .{ "pitch/h-f0", "p_nsyl=3", "syl_in_phrase=0", "at 0/3 by role, tone 1600 104" },
+        .{ "pitch/h-n0", "p_nsyl=2", "syl_in_phrase=0", "at 0/2 by role, tone 1600 108" },
+        .{ "pitch/h-l0", "p_nsyl=2", "syl_in_phrase=1", "at 1/2 by role, tone 800 108" },
+        .{ "pitch/h-l0", "p_nsyl=2", "syl_in_phrase=2147483647", "at 1/2 by role, tone 800 108" },
+        .{ "pitch/h-nl0", "p_nsyl=-2147483648", "syl_in_phrase=2", "at 2/3 by role, tone 632 116" },
+    }) |item| {
+        const answer = try t.run(&([_][]const u8{ dc, "--explain", item[0], item[1], item[2], edit } ++ data), .{});
+        if (answer.status != 0 or std.mem.find(u8, answer.stdout, item[3]) == null)
+            t.report("lost phrase position {s} {s} {s}", .{ item[0], answer.stdout, answer.stderr });
+    }
+
     const invalid = [_][]const u8{
+        "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\notherwise -> by-role low",
+        "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\nwhen syllable-in-phrase=2 phrase-syllables=2 -> by-role low\notherwise -> base 8",
+        "decline low 1600 800\ncontour final.1\notherwise -> 100\nfinal.1\nwhen phrase-syllables=1 -> by-role low\notherwise -> base 8",
+        "decline low 1600 800\ncontour ordinary.1\notherwise -> 100\nordinary.1\nwhen phrase-syllables=4 -> by-role low\notherwise -> base 8",
+        "decline low 1600 800\ncontour nuclear.1\notherwise -> 100\nnuclear.1\nwhen phrase-syllables=3 -> by-role low\notherwise -> base 8",
+        "decline low 1600 800\ncontour first.1\notherwise -> 100\nfirst.1\nwhen syllable-in-phrase=1 phrase-syllables=2 -> by-role low\notherwise -> base 8",
+        "contour final.1\notherwise -> 100\nfinal.1\nwhen phrase-syllables=2 -> by-role 1000\notherwise -> base 8",
         "decline low 1000 1001\nfirst.1\notherwise -> tone 8 4",
         "decline low 2041 1000\nfirst.1\notherwise -> tone 8 4",
         "decline low 1600 0\nfirst.1\notherwise -> tone 8 4",

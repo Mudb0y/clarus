@@ -249,6 +249,31 @@ from 820 to 900. Rebuild and repeat with `after.wav`. With the
 default voice the target at 694 ms moves from 103.2 to 107.3 Hz.
 Restore 820 and rebuild before checking against the reference.
 
+### Changing the final syllable
+
+The [Mainland Mandarin endings](../lang/zhcn/data/heights-final.rules)
+and [Taiwan Mandarin endings](../lang/zhtw/data/heights-final.rules)
+use `by-role` when the syllable's role helps determine its position
+on the curve. For example, a two-syllable phrase ends at index 1.
+The first and third targets of 好 in 你好。 both select `by-role lift`
+at 1/2. Their middle target uses a separate rule.
+
+```sh
+zig build -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py zhcn nuclear-final.1 --entry 254
+python3 tools/dev/rule_view.py zhcn nuclear-final.1 --try lift=1450,950
+python3 tools/dev/rule_view.py zhcn nuclear-final.3 --entry 66
+zig-out/bin/clarus -L zh-CN -o before.wav '你好。'
+```
+
+In `lang/zhcn/data/heights-final.rules`, change `decline lift 1450 786`
+to `decline lift 1450 950`. Rebuild and record `after.wav`. The base at
+1/2 moves from 1064 to 1176. H stays at 76. With the default voice,
+the points at 216 and 372 ms rise from 86.3 to 94.5 Hz. The dip at
+325 ms stays at 78.2 Hz. Restore the original curve to recover the
+reference recording. Changing a curve affects all its uses in that
+file. The preview above lists 13 changed samples for the first target.
+
 ### Writing a curve
 
 * Declare `decline NAME START END` outside a program before using it.
@@ -258,16 +283,37 @@ Restore 820 and rebuild before checking against the reference.
 * Use the name wherever a `base` takes a V. For instance, `base rise +4`
   uses the curve for v10 and adds four units to H. Keep a numeric
   base for a local exception. The optional step affects only H.
-* The conditions must fix one `syllable-in-phrase` index n and one
+* With `base NAME` the conditions must fix one `syllable-in-phrase` index n and one
   `phrase-syllables` count S with `0 <= n < S`. Earlier alternatives
   can narrow the range. If several positions reach a single rule,
   split it or give a number. For example, entry 27 above shares its
   numeric base with other phrase positions.
+* Use `by-role NAME` to add the position constraints in the table
+  below. It accepts a curve name and the same optional H step as
+  `base`. The compiler must find exactly one possible pair of index
+  and length across all the contexts reaching the line. It rejects
+  ambiguous or impossible positions, even for a flat curve.
 * The compiler interpolates in log frequency, using
   `START × (END / START)^(n / S)`. It uses Clarus fixed-point math
   and rounds the result to the nearest multiple of eight, with half
   steps rounded up. The last syllable starts before the far endpoint.
   No curve evaluator is needed in the VM.
+
+| Syllable role | Allowed index n in a phrase of S syllables |
+|---|---|
+| `ordinary` | 1 through S − 2 |
+| `first` | 0 with at least two syllables |
+| `only` | 0 in a one-syllable phrase |
+| `nuclear` | 0 through S − 2 |
+| `final` | S − 1 with at least two syllables |
+| `nuclear-final` | S − 1, including 0 in a one-syllable phrase |
+
+These are the roles selected by [the pitch scheduler](../src/model/pitch.c).
+For example, an ordinary syllable in a three-syllable phrase must be
+at 1/3. A nuclear syllable may also be first, so that same length alone
+does not determine its position. The compiled answer applies to the
+whole rule, even when a diagnostic query supplies an index that would
+never occur in speech. Reference checks still cover those inputs.
 
 The names describe the measured register. `floor` is the lowest,
 `low` and `lift` are above it, followed by `middle`, `rise`, `high`
@@ -304,9 +350,14 @@ height, accent and phrase type. For each group we fitted endpoints
 that reproduce the most observed bases after rounding. We used a
 curve only where the compiler could prove a single phrase position
 and reproduce the original pair exactly. This replaced 4,202 numeric
-bases in Mainland Mandarin and 4,276 in Taiwan Mandarin. The two
-varieties and the ordinary and nuclear files have independent copies
-so a local edit stays local. These curves explain part of v10. Many
+bases in Mainland Mandarin and 4,276 in Taiwan Mandarin.
+
+We then applied the same curves to more of the local Clarus measurements
+at `a26314e`, using the role and phrase features in the scheduler. This
+replaced 1,301 additional numeric bases in Mainland Mandarin and 1,377
+in Taiwan Mandarin. Of these, 2,659 use `by-role` and 19 use `base`
+with explicit position constraints. The curves are local to each file
+and variety. These curves explain part of v10. Many
 phrase-position boundaries and the reasons for the remaining literal
 values are still empirical.
 

@@ -49,7 +49,8 @@ bool dc_height_action(const clarus_datac_file *f, char **words, int n, int colum
             *value = (uint32_t)(h / 4 + 4);
             return true;
         }
-        if (n && !strcmp(words[0], "base")) {
+        bool by_role = n && !strcmp(words[0], "by-role");
+        if (by_role || (n && !strcmp(words[0], "base"))) {
             /* The low seven bits temporarily hold the signed adjustment
                in units of four, biased by one until the contour is known. */
             int step = 0;
@@ -66,10 +67,11 @@ bool dc_height_action(const clarus_datac_file *f, char **words, int n, int colum
             dc_decline *c = find_curve(curves, words[1 + j]);
             if (c) {
                 c->used = true;
-                *value = (uint32_t)c->id << 16 | DC_FROM_CONTOUR | (unsigned)(step + 1);
+                *value = (uint32_t)c->id << 16 | DC_FROM_CONTOUR | (by_role ? DC_BY_ROLE : 0u) |
+                         (unsigned)(step + 1);
                 return true;
             }
-            if (!clarus_datac_int(words[1 + j], 0, 2040, &v10) || v10 % 8)
+            if (by_role || !clarus_datac_int(words[1 + j], 0, 2040, &v10) || v10 % 8)
                 return false;
             *value = DC_FROM_CONTOUR | (uint32_t)(v10 / 8 * 128 + step + 1);
             return true;

@@ -434,6 +434,7 @@ typedef struct proof {
     interval range[CLARUS_CLM_POS_MAX];
     uint64_t allowed[CLARUS_CLM_POS_MAX], *matches;
     bool *used, *contour_used;
+    bool collect_positions;
     unsigned cells;
 } proof;
 
@@ -481,19 +482,62 @@ static int choose(const proof *q, const proof_rows *list, int *split)
     return -1;
 }
 
-/* A witness is insufficient here. The whole region must force the
-   coordinates, including when earlier clauses bound the interval. */
-static int32_t fixed_coordinate(const proof *q, const char *name)
+static interval coordinate_range(const proof *q, const char *name)
 {
     for (unsigned k = 0; k < q->r.count; k++) {
         const axis *a = q->r.axes + k;
-        if (q->r.ordered[a->pos] && !strcmp(a->name, name)) {
-            interval r = q->range[a->pos];
-            if (r.lo == r.hi)
-                return r.lo;
-        }
+        if (q->r.ordered[a->pos] && !strcmp(a->name, name))
+            return q->range[a->pos];
     }
-    return -1;
+    return (interval){ INT32_MIN, INT32_MAX };
+}
+
+/* Use the phrase geometry of syl_role in model/pitch.c. A nuclear
+   syllable can also be the first. Only the interpolation uses this
+   constraint. The result still has to match the reference on the
+   whole signed input region, including impossible role combinations. */
+static bool collect_position(proof *q, unsigned j)
+{
+    dc_decline_point *p = q->s->decline + j;
+    if (!p->by_role)
+        return true;
+    interval position = coordinate_range(q, "syl_in_phrase");
+    interval length = coordinate_range(q, "p_nsyl");
+    const char *role = q->s->name + 2;  /* h- followed by the role and rank */
+    bool first = role[0] == 'f';
+    bool last = role[0] == 'l' || role[1] == 'l';
+    int64_t lo = position.lo, hi = position.hi;
+    int64_t shortest = length.lo, longest = length.hi;
+    int minimum = role[0] == 'o' || role[0] == 'l' ? 1 : 0;
+    if (lo < minimum)
+        lo = minimum;
+    if (first && hi > 0)
+        hi = 0;
+    if (last) {
+        /* S = n + 1. Subtract in a wider type for unbounded intervals. */
+        if (lo < shortest - 1)
+            lo = shortest - 1;
+        if (hi > longest - 1)
+            hi = longest - 1;
+        shortest = lo + 1;
+        longest = hi + 1;
+    } else {
+        /* There must be at least one following syllable. */
+        if (shortest < lo + 2)
+            shortest = lo + 2;
+        if (hi > longest - 2)
+            hi = longest - 2;
+    }
+    if (lo > hi || shortest > longest)
+        return true;  /* This diagnostic region has no such syllable. */
+    if (lo != hi || shortest != longest || (p->length && (p->syllable != lo || p->length != shortest))) {
+        clarus_datac_error(q->dc, q->s->file, q->s->lines[j],
+                           "by-role needs just one phrase position for %s", q->s->name);
+        return false;
+    }
+    p->syllable = (int32_t)lo;
+    p->length = (int32_t)shortest;
+    return true;
 }
 
 static bool resolve_decline(proof *q, unsigned j, unsigned id)
@@ -504,19 +548,29 @@ static bool resolve_decline(proof *q, unsigned j, unsigned id)
         curve = curve->next;
     if (!curve || !s->decline)
         return false;
-    int32_t n = fixed_coordinate(q, "syl_in_phrase");
-    int32_t size = fixed_coordinate(q, "p_nsyl");
     dc_decline_point *p = s->decline + j;
-    if (n < 0 || n >= size || (p->line && (p->syllable != n || p->length != size))) {
-        clarus_datac_error(q->dc, s->file, s->lines[j],
-                           "decline '%s' needs one syllable-in-phrase and one phrase-syllables value with 0 <= position < length",
-                           curve->name);
-        witness(q->dc, &q->r);
-        return false;
+    if (p->by_role) {
+        if (!p->length) {
+            clarus_datac_error(q->dc, s->file, s->lines[j], "no possible phrase position for by-role on %s", s->name);
+            return false;
+        }
+    } else {
+        interval pos = coordinate_range(q, "syl_in_phrase");
+        interval len = coordinate_range(q, "p_nsyl");
+        if (pos.lo != pos.hi || len.lo != len.hi || pos.lo < 0 || pos.lo >= len.lo ||
+            (p->line && (p->syllable != pos.lo || p->length != len.lo))) {
+            clarus_datac_error(q->dc, s->file, s->lines[j],
+                               "decline '%s' needs one syllable-in-phrase and one phrase-syllables value with 0 <= position < length",
+                               curve->name);
+            witness(q->dc, &q->r);
+            return false;
+        }
+        p->syllable = pos.lo;
+        p->length = len.lo;
     }
     if (!p->line) {
-        *p = (dc_decline_point){ curve->line, n, size };
-        s->rules[j].result |= dc_decline_value(curve, n, size) << 7;
+        p->line = curve->line;
+        s->rules[j].result |= dc_decline_value(curve, p->syllable, p->length) << 7;
     }
     return true;
 }
@@ -668,8 +722,13 @@ static bool prove_region(proof *q)
             /* The ordered trace uses only tests on positive paths.
                Negative branches are implied by earlier failures. */
             int trace = choose(q, &q->traces, &split);
-            if (trace >= 0 && (unsigned)trace == n->no)
+            if (trace >= 0 && (unsigned)trace == n->no) {
+                if (q->collect_positions) {
+                    q->cells++;
+                    return collect_position(q, (unsigned)j);
+                }
                 return check_cell(q, (unsigned)j, q->rules.count + (unsigned)span, (unsigned)point, n);
+            }
         }
     }
     if (split < 0 || q->cells >= 1000000u) {
@@ -734,7 +793,27 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
         q.contour = index_rows(s->contour->rules, s->contour->header.rules);
         q.contour_used = clarus_datac_alloc(dc, q.contour.count * sizeof *q.contour_used);
     }
-    bool valid = prove_region(&q);
+    /* A diagnostic boundary can separate a possible syllable from an
+       impossible one on the same line. Find the position first, then
+       check the resulting value on both sides of every boundary. */
+    if (q.contour.count && s->decline) {
+        for (unsigned j = 0; j < levels; j++) {
+            uint32_t *value = &s->rules[j].result;
+            if (*value >> 16 && (*value & DC_BY_ROLE)) {
+                *value &= ~DC_BY_ROLE;
+                s->decline[j].by_role = true;
+                q.collect_positions = true;
+            }
+        }
+    }
+    bool valid = true;
+    if (q.collect_positions) {
+        valid = prove_region(&q);
+        q.collect_positions = false;
+        q.cells = 0;
+    }
+    if (valid)
+        valid = prove_region(&q);
     free_rows(&q.contour);
     free_rows(&q.traces);
     free_rows(&q.spans);

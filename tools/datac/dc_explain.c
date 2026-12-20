@@ -523,6 +523,8 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             if (x && x->decline && row < (unsigned)x->nnode && x->decline[row].line) {
                 const dc_decline_point *pnt = x->decline + row;
                 printf(", decline (%s:%d) at %d/%d", x->source, pnt->line, (int)pnt->syllable, (int)pnt->length);
+                if (pnt->by_role)
+                    printf(" by role");
             }
             printf(", tone %d %d\n", (int)(h >> 7) * 8, (int)((h & 127) - 4) * 4);
         } else

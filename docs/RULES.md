@@ -44,8 +44,9 @@ lengths](RHYTHM.md) in `transition.rules`, `consonant.rules` and
 come from `data/pitch.rules`. Edit the number of pitch targets per
 syllable in [`data/counts.rules`](COUNTS.md). Set the heights of the
 points in [`data/heights*.rules`](HEIGHTS.md). In Mandarin you can
-[change the contour for a tone](HEIGHTS.md#changing-a-mandarin-contour)
-or [adjust the pitch decline across a phrase](HEIGHTS.md#changing-pitch-across-a-phrase)
+[change the contour for a tone](HEIGHTS.md#changing-a-mandarin-contour),
+[adjust the pitch decline across a phrase](HEIGHTS.md#changing-pitch-across-a-phrase)
+or [edit the final syllable](HEIGHTS.md#changing-the-final-syllable)
 and preview which syllables use it. Move individual contour points
 in [`data/placement*.rules`](PLACEMENT.md).
 Where present, `data/accents.rules` supplies the accent tables.

@@ -42,6 +42,7 @@ typedef struct dc_dbg_use {
 typedef struct dc_decline_point {
     int line;
     int32_t syllable, length;
+    bool by_role;
 } dc_decline_point;
 
 typedef struct dc_dbg_out {

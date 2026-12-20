@@ -120,8 +120,9 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
                      const dc_timed_level *levels, char **w, int n, bool db);
 const char *dc_rank_output(clarus_datac *dc, const char *role, char kind);
 /* Tonal pairs occupy 15 bits. The compiler resolves bit 15 (contour)
-   and the optional curve ID in the high 16 bits before emission. */
-enum { DC_FROM_CONTOUR = 32768 };
+   and the optional curve ID in the high 16 bits before emission.
+   For curves only, bit 7 selects the coordinate rule until v10 is known. */
+enum { DC_FROM_CONTOUR = 32768, DC_BY_ROLE = 128 };
 bool dc_define_decline(clarus_datac *dc, dc_decline **list, char **w, int line);
 unsigned dc_decline_value(const dc_decline *curve, int32_t syllable, int32_t length);
 bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j,
