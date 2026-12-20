@@ -103,6 +103,7 @@ effect on one sample per reachable reference entry.
 
 ```sh
 python3 tools/dev/rule_view.py frfr AV --uses rhotic-drop --limit 3
+python3 tools/dev/rule_view.py frfr AV --scope rhotic-drop
 python3 tools/dev/rule_view.py frfr AV --try rhotic-drop=8dB --limit 3
 python3 tools/dev/rule_view.py itit AV --try vowel-drop=3dB --limit 3
 ```
@@ -110,6 +111,22 @@ python3 tools/dev/rule_view.py itit AV --try vowel-drop=3dB --limit 3
 In French (France), changing the drop on `r` from 10 to 8 dB
 raises the second point by 2 dB in 1,496 of 6,440 reference samples.
 The Italian edit affects 560 of 3,132 samples.
+
+The [scope report](ADJUSTMENTS.md) checks every region where the
+answer can win. For the French setting, only the sound `r` is possible.
+For raw data, run these commands with the Bash variables from the
+Italian example above.
+
+```sh
+"$dc" --coverage AV/snd "${it[@]}" | awk '$2 == 261'
+"$dc" --coverage AV/lead "${it[@]}" | awk '$2 == 261 || $2 == 262'
+```
+
+Each row gives the source line, diagnostic entry, low bound and high
+bound, inclusive. For entry 261, sound numbers 15 and 25 appear on
+separate rows. The transition length for 261 ends at 1 ms and for
+262 starts at 2 ms. Take the union of the intervals for a line.
+Different input regions can produce overlapping rows.
 
 ## Choosing the first time
 
@@ -222,6 +239,15 @@ These settings describe subsets. Some primary English vowels fall
 by 4 dB and use `vowel-drop`. Mixed sound classes and other amounts
 keep their own drops. The compiler accepts an explicit amount in
 any of these positions.
+
+After `zig build host`, run `python3 -B tests/tools/check_voicing.py`
+to check the associations in the table against the current programs.
+This uses only the inventories, rules and layouts. At the initial
+settings, the 25,761 answers reach 48,960 distinct entries across
+the 15 languages. In 73 of them a different answer outside these
+controls can also win. The audit checks the sound classes, the
+identity of French `r` and the English primary stress restriction.
+It leaves the level values editable.
 
 The named controls are authoring choices based on these measured
 patterns. Many context tests and time offsets remain empirical.

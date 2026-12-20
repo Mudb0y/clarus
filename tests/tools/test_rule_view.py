@@ -10,8 +10,8 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
-from rule_view import (ACOUSTICS, acoustic_sources, explain, formant_edit, level_edit, level_names, pitch_source,
-                       pitch_view, source_view, spoken_rows)
+from rule_view import (ACOUSTICS, acoustic_sources, coverage, explain, formant_edit, level_edit, level_names,
+                       pitch_source, pitch_view, scope_lines, source_view, spoken_rows)
 from spoken import read_pitch, read_segments, trace
 
 
@@ -237,6 +237,36 @@ class AcousticViewer(unittest.TestCase):
         self.assertNotIn(lines[4], output.getvalue())
         with self.assertRaisesRegex(ValueError, "source of"):
             level_edit(lines, "AF", "after-t=45dB")
+
+    def test_level_scope(self):
+        lines = [
+            "excitation AV",
+            "level fall 3dB",
+            "level short fall-1dB",
+            "level linked short",
+            "when sound=a -> 50dB attack(transition,2ms) down linked R",
+            "otherwise -> 50dB A down fall+1dB R",
+            "excitation AH",
+            "level fall 1dB",
+            "otherwise -> fall A",
+        ]
+        self.assertEqual(scope_lines(lines, "AV", "fall"), {5, 6})
+        self.assertEqual(scope_lines(lines, "AV", "short"), {5})
+        self.assertEqual(scope_lines(lines, "AV", "6"), {6})
+        self.assertEqual(scope_lines(lines, "AH", "fall"), {9})
+        with self.assertRaisesRegex(ValueError, "not an answer"):
+            scope_lines(lines, "AV", "9")
+        with self.assertRaisesRegex(ValueError, "unknown level"):
+            scope_lines(lines, "AH", "short")
+        with self.assertRaisesRegex(ValueError, "omits"):
+            scope_lines(["glottal OQ DI", "level modal 3 -"], "DI", "modal")
+
+    def test_projected_cells(self):
+        labels = ["pause", "i", "u", "n"]
+        rows = [b"5 21 1 1", b"5 21 1 2", b"5 22 2 2", b"6 22 3 2147483647", b"6 23 -2147483648 0"]
+        self.assertEqual(coverage(rows, {5}, labels), ({21, 22}, {22}, ["i", "u"]))
+        self.assertEqual(coverage(rows, {5, 6}, labels),
+                         ({21, 22, 23}, set(), labels + ["(other integer values)"]))
 
     def test_formant_literals(self):
         lines = [

@@ -9,6 +9,7 @@
  *   clarus-datac [options] --embed SYMBOL -o OUT.c FILE... compile; write the pack as a C array
  *   clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]  embed packs, optionally listing rules
  *   clarus-datac [options] --check FILE...                 compile and write nothing
+ *   clarus-datac [options] --coverage TRACK/FEATURE FILE... print line, entry and inclusive bounds
  *   clarus-datac --list-groups FILE...                   show the sounds in each shared group
  *   clarus-datac --audit-rules PACK                        find any remaining tree outputs
  *   clarus-datac [options] --dump PACK [--as KIND[:NAME]]  list a pack, or what it holds of a kind
@@ -359,6 +360,7 @@ static void usage(FILE *out)
           "       clarus-datac [--schema FILE] [--root DIR] --check [--against PACK] FILE...\n"
           "       clarus-datac --audit-rules PACK\n"
           "       clarus-datac --list-groups FILE...\n"
+          "       clarus-datac [--schema FILE] --coverage TRACK/FEATURE FILE...\n"
           "       clarus-datac [--schema FILE] --dump PACK [--as KIND[:NAME]]\n"
           "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...\n"
           "       clarus-datac [--schema FILE] --eval MODEL (--pack PACK [--symbols] | [--preview] FILE...)   < queries\n"
@@ -399,6 +401,7 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--as") == 0)         value = &as;
         else if (strcmp(a, "--explain") == 0)    value = &explain;
         else if (strcmp(a, "--eval") == 0)       value = &eval;
+        else if (strcmp(a, "--coverage") == 0)   value = &dc.coverage;
         else if (strcmp(a, "--pack") == 0)       value = &pack_path;
         else if (strcmp(a, "--schema") == 0)     value = &schema;
         else if (strcmp(a, "--root") == 0)       value = &dc.root;
@@ -453,6 +456,7 @@ int main(int argc, char **argv)
         goto done;
     }
     if ((groups && (kinds || bundle || !nfile)) ||
+        (dc.coverage && (kinds || bundle || !nfile || !strchr(dc.coverage, '/'))) ||
         (dc.preview && (!eval || pack_path || kinds)) ||
         (against && (!check || kinds)) ||
         (dc.symbols && (!pack_path || (!explain && !eval) || kinds)) ||
@@ -482,7 +486,8 @@ int main(int argc, char **argv)
         status = 1;
         goto done;
     }
-    if ((dump != NULL) + (explain != NULL) + (eval != NULL) + check + groups + (out != NULL) != 1 ||
+    if ((dump != NULL) + (explain != NULL) + (eval != NULL) + check + groups +
+            (dc.coverage != NULL) + (out != NULL) != 1 ||
         (embed != NULL && out == NULL) || (as != NULL && dump == NULL) ||
         (pack_path != NULL && explain == NULL && eval == NULL) ||
         (pack_path != NULL && nfile > 0) || (dump != NULL && nfile > 0) ||
@@ -517,7 +522,14 @@ int main(int argc, char **argv)
             goto done;
         }
     }
-    if (against)
+    if (dc.coverage) {
+        if (!dc.coverage_found) {
+            fprintf(stderr, "clarus-datac: no timed track or local feature for '%s'\n", dc.coverage);
+            status = 1;
+        } else if (fflush(stdout) != 0 || ferror(stdout)) {
+            status = 1;
+        }
+    } else if (against)
         status = dc_compare_rules(&dc, against) == 0 ? 0 : 1;
     else if (groups)
         status = dc_list_groups(&dc) == 0 ? 0 : 1;

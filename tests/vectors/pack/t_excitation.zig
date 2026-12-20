@@ -43,6 +43,29 @@ pub fn main(init: std.process.Init) !void {
             t.report("wrong aspiration {s}", .{ah.stdout});
     }
 
+    // Both sides of the attack select the same written answer. Preserve
+    // disjoint sounds and the full signed range, including the zero cut.
+    try t.write(edit, original);
+    const marker = "otherwise -> fall-base attack(transition,2ms) down vowel-drop R";
+    const line = 1 + std.mem.count(u8, original[0..std.mem.find(u8, original, marker).?], "\n");
+    for ([_][3][]const u8{
+        .{ "AV/snd", "261 15 15", "261 25 25" },
+        .{ "AV/stress", "261 -2147483648 -1", "261 1 2147483647" },
+        .{ "AV/lead", "261 -2147483648 1", "262 2 2147483647" },
+    }) |probe| {
+        const report = try t.run(&([_][]const u8{ dc, "--coverage", probe[0] } ++ inputs), .{});
+        for (probe[1..]) |row| {
+            const expected = t.fmt("\n{d} {s}\n", .{ line, row });
+            if (report.status != 0 or std.mem.find(u8, report.stdout, expected) == null)
+                t.report("missing coverage on {s} for {s} {s}", .{ probe[0], row, report.stderr });
+        }
+    }
+    for ([_][]const u8{ "AV/unknown", "AH/snd" }) |field| {
+        const missing = try t.run(&([_][]const u8{ dc, "--coverage", field } ++ inputs), .{});
+        if (missing.status != 1 or missing.stdout.len != 0)
+            t.report("unexpected coverage for {s}", .{field});
+    }
+
     const fi = "lang/fifi/data/";
     const fi_inputs = [_][]const u8{ fi ++ "voicing.rules", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "codes-core.tsv", fi ++ "codes.tsv", fi ++ "targets.clm" };
     const built = try t.run(&([_][]const u8{ dc, "-o", pack } ++ fi_inputs), .{});

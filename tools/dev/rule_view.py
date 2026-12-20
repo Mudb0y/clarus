@@ -5,6 +5,7 @@
     python3 tools/dev/rule_view.py fifi F1 --entry 5433
     python3 tools/dev/rule_view.py fifi F1 --try a-high=740Hz
     python3 tools/dev/rule_view.py ptbr F5 --try 20=3651Hz
+    python3 tools/dev/rule_view.py enus AV --scope primary-vowel-drop
     python3 tools/dev/rule_view.py fifi F3 --try 2385.1=2550Hz
 
     python3 tools/dev/rule_view.py jajp targets
@@ -217,6 +218,65 @@ def level_uses(lines, track, name, limit, base):
     refs = [i for i, names in references.items() if name in names]
     print(f"{len(refs)} source lines directly use {name} on {track}, showing {min(limit, len(refs))}")
     source_view(lines, set(refs[:limit]), base, track)
+
+
+def scope_lines(lines, track, name):
+    """Follow a declaration through later aliases to the answers that use it."""
+    levels, references = level_names(lines, track)
+    if name.isdecimal():
+        number = int(name)
+        if not any(i == number and "->" in words for i, words, _ in level_columns(lines, track)):
+            raise ValueError(f"line {number} is not an answer for {track}")
+        return {number}
+    if name not in levels:
+        raise ValueError(f"unknown level {name!r} for {track}")
+    number, column = levels[name]
+    if lines[number - 1].split()[column] == "-":
+        raise ValueError(f"{name} omits {track} on line {number}")
+    linked = {name}
+    for level, (i, _) in levels.items():
+        if references.get(i, set()) & linked:
+            linked.add(level)
+    declarations = {i for i, _ in levels.values()}
+    return {i for i, names in references.items() if i not in declarations and names & linked}
+
+
+def coverage(rows, selected, labels):
+    """Project winning cells onto an inventory and keep partial entries distinct."""
+    inside, outside, values = set(), set(), set()
+    extra = False
+    for row in rows:
+        line, entry, low, high = map(int, row.split())
+        if line not in selected:
+            outside.add(entry)
+            continue
+        inside.add(entry)
+        values.update(range(max(low, 0), min(high + 1, len(labels))))
+        extra |= low < 0 or high >= len(labels)
+    names = [labels[i] for i in sorted(values)]
+    if extra:
+        names.append("(other integer values)")
+    return inside, inside & outside, names
+
+
+def level_scope(prefix, inputs, lines, track, name):
+    from tree_text import rows
+    selected = scope_lines(lines, track, name)
+    sounds = ["pause" if "pause" in flags.split() else symbol
+              for kind, symbol, flags in rows(inputs[-1].with_name("phones.tsv")) if kind == "sound"]
+    stresses = ["none", "primary", "secondary", "mandarin"]
+    summary = None
+    for feature, labels in (("snd", sounds), ("stress", stresses)):
+        command = [prefix / "host/clarus-datac", "--coverage", f"{track}/{feature}", *inputs]
+        result = subprocess.run(command, check=True, stdout=subprocess.PIPE)
+        entries, partial, values = coverage(result.stdout.splitlines(), selected, labels)
+        if summary is None:
+            summary = entries, partial
+            print(f"{track} {name}  answer lines {len(selected)}, diagnostic entries {len(entries)} "
+                  f"({len(partial)} partial)")
+        elif summary != (entries, partial):
+            raise ValueError("coverage differs between sound and stress reports")
+        print(f"  {feature}  {' '.join(values) or '(no values)'}")
 
 
 def uses(lines, name, limit, base):
@@ -698,14 +758,18 @@ def main():
                            "contour LINE=H or decline NAME=START,END")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named level, length or shared group")
+    mode.add_argument("--scope", metavar="NAME_OR_LINE",
+                      help="show possible sounds and stresses for a named acoustic level or answer line")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
     parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
     args = parser.parse_intermixed_args()
     if args.members and args.track != "groups":
         parser.error("--members applies to groups")
-    if args.context and any(x is not None for x in (args.text, args.entry, args.change, args.try_group, args.uses)):
-        parser.error("a feature context cannot be combined with --text, --entry, --try, --try-group or --uses")
+    if args.scope is not None and args.track not in LEVELS:
+        parser.error("--scope requires a timed acoustic level track")
+    if args.context and any(x is not None for x in (args.text, args.entry, args.change, args.try_group, args.uses, args.scope)):
+        parser.error("a feature context cannot be combined with --text, --entry, --try, --try-group, --uses or --scope")
     if args.limit < 1 or not re.fullmatch(r"[a-z]{4}", args.language):
         parser.error("use a positive limit and a four-letter language directory name")
     if any(not re.fullmatch(r"\w+=\S+", s) for s in args.context):
@@ -777,6 +841,9 @@ def main():
     inputs.extend([base / f"{stage}.layout", source])
     try:
         lines = inputs[-1].read_text(encoding="utf-8").splitlines()
+        if args.scope is not None:
+            level_scope(args.prefix, inputs, lines, args.track, args.scope)
+            return
         if args.uses is not None:
             if args.track in LEVELS:
                 level_uses(lines, args.track, args.uses, args.limit, base)

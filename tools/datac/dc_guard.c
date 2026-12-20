@@ -23,6 +23,15 @@ typedef struct grid {
     bool ordered[CLARUS_CLM_POS_MAX];
 } grid;
 
+/* --coverage preserves the original integer intervals for one feature.
+   The proof can use a single representative for disjoint intervals. */
+typedef struct projection {
+    int pos;
+    size_t n;
+    int32_t *lo;
+    uint8_t *group;
+} projection;
+
 static int compare_i32(const void *left, const void *right)
 {
     int32_t a = *(const int32_t *)left, b = *(const int32_t *)right;
@@ -31,7 +40,8 @@ static int compare_i32(const void *left, const void *right)
 
 /* Thresholds split at the threshold. A set member or equality splits
    immediately before the value and again immediately after it. */
-static void make_grid(clarus_datac *dc, const dc_reference *ref, int nref, const dc_predicate *tests, int terms, grid *r)
+static void make_grid(clarus_datac *dc, const dc_reference *ref, int nref, const dc_predicate *tests,
+                      int terms, grid *r, projection *report)
 {
     memset(r, 0, sizeof *r);
     int end = nref + terms;
@@ -77,6 +87,12 @@ static void make_grid(clarus_datac *dc, const dc_reference *ref, int nref, const
                     if (a->cut[k] != a->cut[n - 1])
                         a->cut[n++] = a->cut[k];
                 a->n = n;
+                if (report && a->pos == report->pos && !r->ordered[a->pos]) {
+                    report->n = n;
+                    report->lo = clarus_datac_alloc(dc, n * sizeof *report->lo);
+                    memcpy(report->lo, a->cut, n * sizeof *report->lo);
+                    report->group = clarus_datac_alloc(dc, n * sizeof *report->group);
+                }
                 /* Prefer a small nonnegative witness in a region
                    crossing zero, e.g. segment one after a stop. */
                 for (size_t k = 0; k < n; k++) {
@@ -163,7 +179,7 @@ bool dc_guard_prepare(clarus_datac *dc, const dc_setting *d)
 {
     dc_guard *g = d->guard;
     grid r;
-    make_grid(dc, g->ref, g->nref, g->tests, g->result.terms, &r);
+    make_grid(dc, g->ref, g->nref, g->tests, g->result.terms, &r, NULL);
     g->result.total = g->result.terms;
     for (int i = -1; i < g->nref; i++) {
         if (i >= 0) {
@@ -229,7 +245,7 @@ void dc_guard_check(clarus_datac *dc, const dc_setting *d, const clarus_clm *mod
     grid r;
     const dc_guard *g = d->guard;
     unsigned cells = 0;
-    make_grid(dc, g->ref, g->nref, g->tests, g->result.terms, &r);
+    make_grid(dc, g->ref, g->nref, g->tests, g->result.terms, &r, NULL);
     do {
         const dc_reference *n = reference(g->ref, r.v);
         uint32_t entry = CLM_NO_ENTRY;
@@ -251,9 +267,9 @@ void dc_guard_check(clarus_datac *dc, const dc_setting *d, const clarus_clm *mod
 /* Collapse disjoint intervals only when every condition on the axis
    gives the same answer in both programs. This matters for sets of
    vowels or nasals, which seldom have consecutive sound numbers. */
-static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
+static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r, projection *report)
 {
-    make_grid(dc, s->ref, s->nref, s->tests, s->header.terms, r);
+    make_grid(dc, s->ref, s->nref, s->tests, s->header.terms, r, report);
     for (unsigned j = 0; j < r->count; j++) {
         axis *a = r->axes + j;
         if (r->ordered[a->pos])
@@ -276,6 +292,8 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
                 if (p == s->nref + s->header.terms)
                     break;
             }
+            if (a->pos == report->pos)
+                report->group[i] = (uint8_t)k;
             if (k == used)
                 a->cut[used++] = a->cut[i];
         }
@@ -431,6 +449,7 @@ typedef struct proof {
     const clarus_clm *model;
     int output;
     grid r;
+    projection report;
     interval range[CLARUS_CLM_POS_MAX];
     uint64_t allowed[CLARUS_CLM_POS_MAX], *matches;
     bool *used, *contour_used;
@@ -575,6 +594,24 @@ static bool resolve_decline(proof *q, unsigned j, unsigned id)
     return true;
 }
 
+/* Each row projects a winning region onto one input. An untested input
+   spans all of int32_t. Intervals can overlap across distinct regions. */
+static void report_cell(const proof *q, int line, unsigned entry)
+{
+    const projection *p = &q->report;
+    if (!p->n) {
+        interval a = q->r.ordered[p->pos] ? q->range[p->pos] : (interval){ INT32_MIN, INT32_MAX };
+        printf("%d %u %ld %ld\n", line, entry, (long)a.lo, (long)a.hi);
+        return;
+    }
+    for (size_t i = 0; i < p->n; i++) {
+        if (!(q->allowed[p->pos] & (UINT64_C(1) << p->group[i])))
+            continue;
+        int32_t hi = i + 1 == p->n ? INT32_MAX : p->lo[i + 1] - 1;
+        printf("%d %u %ld %ld\n", line, entry, (long)p->lo[i], (long)hi);
+    }
+}
+
 static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, const dc_reference *n)
 {
     const dc_select *s = q->s;
@@ -619,6 +656,8 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
     }
     q->used[j] = true;
     q->cells++;
+    if (q->report.pos >= 0)
+        report_cell(q, s->lines[j], n->no);
     const dc_action *a = s->actions ? s->actions + j : NULL;
     if (s->band) {
         if (!a->width)
@@ -766,7 +805,16 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     proof q = { .dc = dc, .s = s, .model = model, .output = output };
     q.matches = clarus_datac_alloc(dc, (size_t)s->header.total * sizeof *q.matches);
     q.used = clarus_datac_alloc(dc, (size_t)s->header.rules * sizeof *q.used);
-    if (!select_grid(dc, s, &q.r))
+    q.report.pos = -1;
+    if (!model && s->timed && dc->coverage) {
+        const char *slash = strchr(dc->coverage, '/');
+        if (slash && (size_t)(slash - dc->coverage) == strlen(s->name) &&
+            !strncmp(dc->coverage, s->name, strlen(s->name))) {
+            q.report.pos = dc_feat_find(dc, CLARUS_FS_LOCAL, slash + 1);
+            dc->coverage_found = q.report.pos >= 0;
+        }
+    }
+    if (!select_grid(dc, s, &q.r, &q.report))
         return false;
     for (unsigned i = 0; i < q.r.count; i++) {
         const axis *ax = q.r.axes + i;

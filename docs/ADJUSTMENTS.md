@@ -79,6 +79,46 @@ For example, the OQ edit above changes the derived value from 18 to 16.
 Use `--uses NAME` for direct references to an acoustic level or a duration.
 Use `--entry` to follow the whole chain behind a particular result.
 
+For the first two rows, `--scope` shows which sounds and stress values
+can select an answer. Give a level name to include answers that use it
+through other declarations, or a line number to isolate one answer.
+
+```sh
+python3 tools/dev/rule_view.py enus AV --scope primary-vowel-drop
+python3 tools/dev/rule_view.py zhcn AV --scope diphthong-drop
+python3 tools/dev/rule_view.py itit AV --scope 439
+```
+
+In the Mandarin example 254 written answers cover 381 diagnostic
+entries. Of those, 24 also reach at least one answer outside this set.
+These entries are marked partial. A single test phrase or reference
+sample can miss them. For the Italian [attack](EXCITATION.md#choosing-the-first-time),
+the same line can win for both `i` and `u`.
+
+Try this example with the original Mandarin settings.
+
+```sh
+python3 tools/dev/rule_view.py zhcn AV --try diphthong-drop=3dB
+python3 tools/dev/rule_view.py zhcn AV snd=_B snd_prev=_w snd_prev2=_@
+python3 tools/dev/rule_view.py zhcn AV snd=_B snd_prev=_w snd_prev2=_E
+```
+
+The preview shows 357 changed samples. The last two commands
+illustrate one of the 24 partial entries it misses. Both probes
+select entry 1539, with 47 dB at S+1 and 45 dB at R. With `_@`
+two sounds back, the answer uses a literal `down 2dB`. With `_E`
+it uses `down diphthong-drop`. Change the declaration to 3 dB
+and only the second probe changes, ending at 44 dB. The sample
+chosen by `--entry 1539` uses `_@`.
+
+The compiler checks all signed 32-bit feature combinations. This
+includes diagnostic inputs that never occur in ordinary speech.
+The two lists summarize sound and stress separately. A value in one
+list can be restricted to a subset of the other list. Other integer
+values include inputs outside the inventory or stress vocabulary.
+The report counts where a setting is used. Whether a change affects
+the final audio also depends on the later synthesis stages.
+
 A preview edits a temporary copy and compares one sample per reachable
 diagnostic entry for the selected track. It cannot prove equivalence for
 other inputs. To compare all the programs with the original measurements,
