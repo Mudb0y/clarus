@@ -383,7 +383,49 @@ typedef struct interval {
     int32_t lo, hi;
 } interval;
 
+/* For each condition on a row, find the next row with a different
+   condition at that position. A false test excludes the entire run,
+   even when the earlier conditions differ. This is independent of
+   the code generator's common-prefix grouping. */
+typedef struct proof_rows {
+    const dc_clause *rows;
+    unsigned count;
+    unsigned **next;
+} proof_rows;
+
+static proof_rows index_rows(const dc_clause *rows, unsigned count)
+{
+    proof_rows list = { rows, count, NULL };
+    if (count < 64)
+        return list;
+    size_t words = 0;
+    for (unsigned j = 0; j < count; j++)
+        words += rows[j].n;
+    if (!words)
+        return list;
+    list.next = dc_grow(NULL, count * sizeof *list.next);
+    unsigned *ends = dc_grow(NULL, words * sizeof *ends);
+    for (unsigned j = count; j-- > 0;) {
+        words -= rows[j].n;
+        list.next[j] = ends + words;
+        for (unsigned k = 0; k < rows[j].n; k++) {
+            bool same = j + 1 < count && k < rows[j + 1].n && rows[j].ops[k] == rows[j + 1].ops[k];
+            list.next[j][k] = same ? list.next[j + 1][k] : j + 1;
+        }
+    }
+    return list;
+}
+
+static void free_rows(proof_rows *list)
+{
+    if (list->next) {
+        free(list->next[0]);
+        free(list->next);
+    }
+}
+
 typedef struct proof {
+    proof_rows rules, spans, traces;
     clarus_datac *dc;
     const dc_select *s;
     const clarus_clm *model;
@@ -415,9 +457,10 @@ static int truth(const proof *q, unsigned op)
 /* Find the first rule whose answer is fixed over this region.
    A known false condition can exclude a whole conjunction even
    if an earlier test on that line is still undecided. */
-static int choose(const proof *q, const dc_clause *rows, unsigned count, int *split)
+static int choose(const proof *q, const proof_rows *list, int *split)
 {
-    for (unsigned j = 0; j < count; j++) {
+    const dc_clause *rows = list->rows;
+    for (unsigned j = 0; j < list->count;) {
         int unknown = -1;
         unsigned k;
         for (k = 0; k < rows[j].n; k++) {
@@ -432,6 +475,7 @@ static int choose(const proof *q, const dc_clause *rows, unsigned count, int *sp
             *split = unknown;
             return unknown < 0 ? (int)j : -1;
         }
+        j = list->next ? list->next[j][k] : j + 1;
     }
     *split = -1;
     return -1;
@@ -543,16 +587,15 @@ static bool prove_region(proof *q)
         n = hit ? n + 1 : s->ref + n->no;
     }
     if (split < 0) {
-        unsigned levels = s->band ? s->band->split : s->header.rules;
-        int j = choose(q, s->rules, levels, &split), span = 0;
+        int j = choose(q, &q->rules, &split), span = 0;
         if (j >= 0 && s->band)
-            span = choose(q, s->rules + levels, s->header.rules - levels, &split);
+            span = choose(q, &q->spans, &split);
         if (j >= 0 && span >= 0) {
             /* The ordered trace uses only tests on positive paths.
                Negative branches are implied by earlier failures. */
-            int trace = choose(q, s->traces, (unsigned)s->nentry, &split);
+            int trace = choose(q, &q->traces, &split);
             if (trace >= 0 && (unsigned)trace == n->no)
-                return check_cell(q, (unsigned)j, levels + (unsigned)span, n);
+                return check_cell(q, (unsigned)j, q->rules.count + (unsigned)span, n);
         }
     }
     if (split < 0 || q->cells >= 1000000u) {
@@ -609,7 +652,15 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
             }
         }
     }
-    if (!prove_region(&q))
+    unsigned levels = s->band ? s->band->split : s->header.rules;
+    q.rules = index_rows(s->rules, levels);
+    q.spans = index_rows(s->rules + levels, s->header.rules - levels);
+    q.traces = index_rows(s->traces, (unsigned)s->nentry);
+    bool valid = prove_region(&q);
+    free_rows(&q.traces);
+    free_rows(&q.spans);
+    free_rows(&q.rules);
+    if (!valid)
         return false;
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (!q.used[j]) {
