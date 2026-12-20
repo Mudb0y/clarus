@@ -74,6 +74,19 @@ example, `ordinary.2` is `pitch/h-o1`. Two constant third points are
   time is unavailable or too early. Inspect the final F0 track as well
   as the individual rules.
 
+To see a decision in any of the 186 nonconstant height programs, use
+the [source viewer](../tools/dev/rule_view.py) with the point heading.
+
+```sh
+python3 tools/dev/rule_view.py plpl final.2 p_type=0
+python3 tools/dev/rule_view.py zhcn ordinary.1 tone=0 tone_prev=0 item_count=2
+```
+
+In the Mandarin example the first two points share a pattern called
+`neutral-after-neutral`. The viewer shows its definition and calls from
+the selected point. Only the lines marked `>` are winning results.
+Earlier decisions in the file can also affect the choice.
+
 For instance, in [German](../lang/dede/data/heights.rules) a phrase
 break takes precedence over nuclear tone in `final.2` and
 `nuclear-final.4`. At that break both call `phrase-break`. A low
@@ -116,16 +129,107 @@ zig-out/tools/clarus-stage --session apple.cls --emit L5=before.tsv -w before.wa
 awk '$5 == "F0"' before.tsv
 ```
 
+## Changing a Mandarin contour
+
+The [Mainland](../lang/zhcn/data/heights-nuclear.rules) and
+[Taiwan](../lang/zhtw/data/heights-nuclear.rules) Mandarin programs
+share a way of choosing H for many contexts. Each variety has its own
+editable files. Here is the whole default for the third pitch target
+of a nonfinal nuclear syllable.
+
+```text
+contour nuclear.3
+when tone=under-3 -> 244
+when next-tone=3 -> 76
+otherwise -> 0
+```
+
+A rising tone normally ends at H = 244. A third tone before another
+third tone uses 76 here. Other third tones use 0. These defaults
+apply only where a `base` asks for the contour. The [target count](COUNTS.md)
+determines whether this point is spoken. H is an input to the voice's
+pitch calculation, so a change of four units need not give four Hz.
+
+Run the following from the checkout with Python 3.10 or later.
+
+```sh
+zig build host -Drule-vm -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
+python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
+```
+
+The first query shows the contour line and a local answer
+`otherwise -> base 1168 +4`. Together they give `tone 1168 248`.
+Use the current contour line number in the second command if it has
+moved from line 43. The viewer compiles a temporary copy and checks
+one input per reachable diagnostic entry. With H changed to 72,
+541 samples move from 244 to 72 and 325 from 248 to 76. The other
+1,207 samples keep their values. All retain their diagnostic numbers
+and v10. The full compiler check also covers inputs between samples.
+
+To hear the change, build the unedited voice and say 明天。
+
+```sh
+zig build install -Drule-vm -Dlangs=zhcn -Doptimize=ReleaseSmall
+zig-out/bin/clarus -L zh-CN -o before.wav '明天。'
+```
+
+In `lang/zhcn/data/heights-nuclear.rules` change
+`when tone=under-3 -> 244` to `when tone=under-3 -> 72`. Rebuild
+and repeat the command using `after.wav`. At 215 ms the pitch of
+the first syllable moves from 131.9 Hz to 117.6 Hz with the default
+voice. The segment timings and events stay the same. Restore 244 and
+rebuild to recover the original pronunciation. An intentional change
+will fail the reference comparison until it is restored.
+
+### Writing a contour
+
+* Put `contour` and one to four point headings before the matching
+  height programs in the same `heights tonal` file. Give one H per
+  heading in order. Use the same tests and first-match order as
+  height programs. End with `otherwise`.
+* Write `base V` to get v10 from V and H from the contour. For
+  several headings write one V per heading after `base`. A single
+  heading also accepts `base V +4` or `base V -4` to move H one step.
+  The limits for both numbers are the same as for an explicit pair.
+* Use `tone V H` for an exception that should keep both values when
+  the contour changes. The compiler rejects unused contour values.
+* Each `base` must select the same contour line for every possible
+  input that reaches it. The compiler checks the conditions of both
+  programs, including earlier rules that already took some cases.
+  Even two lines with the same value can be edited independently.
+  If a base crosses two lines, split that base using the relevant
+  condition or supply a fixed pair. The diagnostic includes an input
+  and both source locations.
+
+The compiler resolves the pair once during the build. The VM uses
+its existing height instruction. No contour table or second lookup
+is needed during speech.
+
 ## Provenance and limits
 
 The values and contexts come from each language's existing Clarus
 `pitch.clm` at `3e41be0`. We grouped equivalent results, factored
 defaults and compared conditions across ranks. We derived short rules
 for 16 decisions in German, British and US English, Spain Spanish and
-Polish. Both Mandarin varieties retain the exact measured pairs. The
-large ordinary and nuclear programs are still mostly measured
-exceptions. The underlying linguistic causes of many cuts and the
-earlier training provenance remain unknown.
+Polish. The earlier training provenance remains unknown.
+
+For Mandarin, the contour defaults were inferred from the local height
+programs at `ee5e2d1`. We compared the two varieties by syllable role,
+point, tone, nearby tones, word accent, position in the word and
+target count. The first target of an ordinary syllable considers
+the target count before the tone. The second considers the tone
+first. A fourth tone can stop above the floor inside a word or before
+another fourth tone. The two varieties share these defaults, with
+individual exceptions in each program.
+
+Of the 41,962 result lines outside phrase-initial syllables, 32,598
+used the default H and 6,836 used one step above or below it. The
+remaining 2,528 retained literal pairs. These counts precede the
+factoring of the identical neutral-tone patterns. The short
+phrase-initial programs keep their explicit pairs. The defaults
+explain part of H. The v10 decisions, many phrase-position boundaries
+and the reasons for the exceptions remain empirical.
 
 The compiler checked all 109,113 reference regions in the 186
 nonconstant height outputs across 15 languages at migration. Each

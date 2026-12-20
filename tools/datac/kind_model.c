@@ -2476,6 +2476,7 @@ static void remember(model *m, const char *section)
             x->source = o->select->file->path;
             x->nnode = o->select->header.rules;
             x->node_line = o->select->lines;
+            x->contour_line = o->select->contour_line;
         } else if (o->accent) {
             x->source = dc->accents->path;
             x->nentry = 1;
@@ -2681,6 +2682,22 @@ static void bind_select(model *m, dc_select *s)
                 clarus_datac_error(dc, s->file, s->line, "height units disagree with the pitch frame");
                 return;
             }
+            if (tonal) {
+                bool base = false;
+                for (unsigned j = 0; j < s->header.rules; j++) {
+                    if (!(s->rules[j].result & DC_FROM_CONTOUR))
+                        continue;
+                    if (!s->contour) {
+                        clarus_datac_error(dc, s->file, s->lines[j], "base needs a contour for %s", s->name);
+                        return;
+                    }
+                    base = true;
+                }
+                if (!base && s->contour) {
+                    clarus_datac_error(dc, s->file, s->contour->line, "unused contour for %s", s->name);
+                    return;
+                }
+            }
         }
         if (duration || !strcmp(s->name, "tail") || !strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
             int speed = nmap_get(&m->out_by_name, "speed.unit");
@@ -2703,14 +2720,16 @@ static void bind_select(model *m, dc_select *s)
         clarus_datac_error(dc, s->file, s->line, "expected a local target output '%s'", s->name);
         return;
     }
-    for (unsigned j = 0; j < s->header.terms; j++) {
-        dc_predicate *t = s->tests + j;
-        feature *ft = feature_find(m, o->set, t->name);
-        if (!ft) {
-            clarus_datac_error(dc, s->file, s->line, "%s model lacks feature '%s'", m->name, t->name);
-            return;
+    for (dc_select *part = s; part; part = part->contour) {
+        for (unsigned j = 0; j < part->header.terms; j++) {
+            dc_predicate *t = part->tests + j;
+            feature *ft = feature_find(m, o->set, t->name);
+            if (!ft) {
+                clarus_datac_error(dc, part->file, part->line, "%s model lacks feature '%s'", m->name, t->name);
+                return;
+            }
+            t->pos = ft->pos;
         }
-        t->pos = ft->pos;
     }
     s->nentry = o->nleaf;
     s->nref = o->nnode;

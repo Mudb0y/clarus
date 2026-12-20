@@ -4,11 +4,70 @@
 #: origin measured
 #: source Target heights inferred from the Clarus zhtw pitch.clm model at 3e41be0
 #: corpus Existing pitch measurements documented in that model
+#: corpus Tonal contours inferred from Clarus zhtw height rules at ee5e2d1
 
 classes approximants glide,liquid
 classes sonorant-consonants glide,liquid,nasal
 classes sonorant-consonants-or-fricative glide,liquid,nasal,fricative
 classes consonants-without-affricates glide,liquid,nasal,fricative,stop
+
+# Choose H for each pitch target. A base supplies v10 and may move H one step.
+# A tone pair overrides both values. See docs/HEIGHTS.md.
+contour final.1
+within tone=2..3
+  within word-accent=0,minor
+    when tone=at-least-3 -> 72
+    when previous-tone=2 -> 72
+    otherwise -> 28
+  end
+  when tone=at-least-3 -> 76
+  when previous-tone=2 -> 76
+  otherwise -> 32
+end
+within tone=under-1
+  when previous-tone=under-1 -> 0
+  within word-accent=0,minor
+    when previous-tone=under-2 -> 372
+    when previous-tone=under-3 -> 232
+    otherwise -> 136
+  end
+  when previous-tone=under-2 -> 392
+  when previous-tone=under-3 -> 244
+  otherwise -> 144
+end
+when word-accent=0,minor -> 372
+otherwise -> 392
+
+contour final.2
+within tone=under-1
+  when previous-tone=under-1 -> 0
+  when previous-tone=at-least-4 -> 0
+  within previous-tone=2
+    when word-accent=0,minor -> 28
+    otherwise -> 32
+  end
+  when word-accent=0,minor -> 136
+  otherwise -> 144
+end
+within tone=under-2
+  when word-accent=0,minor -> 384
+  otherwise -> 404
+end
+when tone=at-least-3 -> 0
+within previous-tone=2
+  when word-accent=0,minor -> 72
+  otherwise -> 76
+end
+when word-accent=0,minor -> 28
+otherwise -> 32
+
+contour final.3
+within tone=under-3
+  when word-accent=0,minor -> 232
+  otherwise -> 244
+end
+when word-accent=0,minor -> 72
+otherwise -> 76
 
 final.1
 within tone=at-least-4
@@ -25,146 +84,146 @@ within tone=at-least-4
       when phrase-syllables=under-9 -> tone 824 136
       otherwise -> tone 816 136
     end
-    when nuclear-tone!=plain -> tone 1312 372
+    when nuclear-tone!=plain -> base 1312
     within syllable-in-phrase=under-4
-      when next-tone=under-3 -> tone 1040 372
-      when syllable-in-phrase=at-least-3 -> tone 928 372
-      when previous-tone=under-2 -> tone 976 372
-      otherwise -> tone 1072 372
+      when next-tone=under-3 -> base 1040
+      when syllable-in-phrase=at-least-3 -> base 928
+      when previous-tone=under-2 -> base 976
+      otherwise -> base 1072
     end
     within syllable-in-phrase=under-7
-      when syllable-in-phrase=under-6 -> tone 888 372
-      otherwise -> tone 872 372
+      when syllable-in-phrase=under-6 -> base 888
+      otherwise -> base 872
     end
-    when next-tone=under-32770 -> tone 848 376
-    when syllable-in-word=at-least-2 -> tone 856 372
+    when next-tone=under-32770 -> base 848 +4
+    when syllable-in-word=at-least-2 -> base 856
   end
   within word-accent!=0
     within word-accent!=0,minor
       within previous-tone=under-2
         within word-size=under-3
-          when syllable-in-phrase=under-2 -> tone 1352 392
+          when syllable-in-phrase=under-2 -> base 1352
           within phrase-type!=statement,comma
             within onset-class=$approximants phrase-syllables=at-least-8
-              when phrase-syllables=under-10 -> tone 1328 392
-              otherwise -> tone 1272 396
+              when phrase-syllables=under-10 -> base 1328
+              otherwise -> base 1272 +4
             end
-            otherwise -> tone 1384 392
+            otherwise -> base 1384
           end
-          when word-size=at-least-2 -> tone 1216 392
+          when word-size=at-least-2 -> base 1216
         end
         within word-size=at-least-3
-          when nuclear-tone!=plain -> tone 1136 392
+          when nuclear-tone!=plain -> base 1136
           within phrase-syllables=at-least-6
-            when phrase-syllables=under-9 -> tone 936 392
-            when phrase-syllables=at-least-14 -> tone 880 392
-            when phrase-syllables=under-12 -> tone 896 392
-            otherwise -> tone 888 392
+            when phrase-syllables=under-9 -> base 936
+            when phrase-syllables=at-least-14 -> base 880
+            when phrase-syllables=under-12 -> base 896
+            otherwise -> base 888
           end
-          when syllable-in-phrase=under-3 -> tone 1024 392
-          when phrase-syllables=under-5 -> tone 976 392
+          when syllable-in-phrase=under-3 -> base 1024
+          when phrase-syllables=under-5 -> base 976
         end
-        otherwise -> tone 952 392
+        otherwise -> base 952
       end
       within syllable-in-phrase=under-3
         within previous-tone=under-4
-          when phrase-type=statement -> tone 1128 392
-          otherwise -> tone 1168 392
+          when phrase-type=statement -> base 1128
+          otherwise -> base 1168
         end
-        when phrase-syllables=under-3 -> tone 1144 396
-        when onset-class=$sonorant-consonants -> tone 1072 392
-        otherwise -> tone 1136 396
+        when phrase-syllables=under-3 -> base 1144 +4
+        when onset-class=$sonorant-consonants -> base 1072
+        otherwise -> base 1136 +4
       end
       within phrase-type!=statement,comma,semicolon
         within nuclear-tone!=plain,question
-          when previous-tone=under-4 -> tone 1096 392
-          otherwise -> tone 1112 392
+          when previous-tone=under-4 -> base 1096
+          otherwise -> base 1112
         end
         within phrase-syllables=under-13 syllable-in-phrase=at-least-6
-          when previous-tone=at-least-3 onset-class!=$approximants -> tone 1384 392
-          otherwise -> tone 1272 396
+          when previous-tone=at-least-3 onset-class!=$approximants -> base 1384
+          otherwise -> base 1272 +4
         end
-        otherwise -> tone 1384 392
+        otherwise -> base 1384
       end
       within previous-tone=under-4
         within phrase-syllables=at-least-8
-          when phrase-syllables=under-9 -> tone 912 396
+          when phrase-syllables=under-9 -> base 912 +4
           within phrase-syllables=under-15
-            when phrase-syllables=at-least-12 -> tone 888 392
-            when syllable-in-phrase=under-9 -> tone 904 392
-            otherwise -> tone 896 392
+            when phrase-syllables=at-least-12 -> base 888
+            when syllable-in-phrase=under-9 -> base 904
+            otherwise -> base 896
           end
-          when phrase-syllables=under-16 -> tone 880 396
-          when phrase-syllables=under-18 -> tone 880 392
-          otherwise -> tone 872 392
+          when phrase-syllables=under-16 -> base 880 +4
+          when phrase-syllables=under-18 -> base 880
+          otherwise -> base 872
         end
         within phrase-syllables=at-least-5
-          when syllable-in-phrase=under-5 -> tone 952 392
-          when phrase-syllables=under-7 -> tone 936 392
-          otherwise -> tone 920 392
+          when syllable-in-phrase=under-5 -> base 952
+          when phrase-syllables=under-7 -> base 936
+          otherwise -> base 920
         end
       end
       within previous-tone=at-least-4
         within word-size=under-3
           within syllable-in-word=at-least-1
-            when phrase-syllables=11 onset-class=nasal,fricative -> tone 896 392
-            otherwise -> tone 1032 392
+            when phrase-syllables=11 onset-class=nasal,fricative -> base 896
+            otherwise -> base 1032
           end
-          when phrase-syllables=at-least-9 -> tone 952 392
+          when phrase-syllables=at-least-9 -> base 952
         end
         within word-size=at-least-3
-          when onset-class!=$sonorant-consonants-or-fricative -> tone 1088 392
-          when phrase-syllables=at-least-7 -> tone 888 392
-          when onset-class!=glide syllable-in-phrase=at-least-5 -> tone 936 392
+          when onset-class!=$sonorant-consonants-or-fricative -> base 1088
+          when phrase-syllables=at-least-7 -> base 888
+          when onset-class!=glide syllable-in-phrase=at-least-5 -> base 936
         end
       end
-      otherwise -> tone 976 392
+      otherwise -> base 976
     end
-    when phrase-syllables=under-3 -> tone 1072 372
-    when phrase-type!=statement,comma,semicolon -> tone 1312 372
+    when phrase-syllables=under-3 -> base 1072
+    when phrase-type!=statement,comma,semicolon -> base 1312
     within syllable-in-phrase=under-5
-      when phrase-syllables=under-4 -> tone 976 372
-      when syllable-in-phrase=under-4 -> tone 928 372
-      when onset-class=$sonorant-consonants-or-fricative -> tone 904 372
-      otherwise -> tone 944 372
+      when phrase-syllables=under-4 -> base 976
+      when syllable-in-phrase=under-4 -> base 928
+      when onset-class=$sonorant-consonants-or-fricative -> base 904
+      otherwise -> base 944
     end
     within phrase-syllables=under-8
-      when syllable-in-phrase=under-6 -> tone 888 372
-      otherwise -> tone 872 372
+      when syllable-in-phrase=under-6 -> base 888
+      otherwise -> base 872
     end
-    when syllable-in-phrase=under-8 -> tone 864 376
+    when syllable-in-phrase=under-8 -> base 864 +4
     within phrase-syllables=at-least-13
-      when phrase-syllables=under-16 -> tone 840 372
-      otherwise -> tone 832 372
+      when phrase-syllables=under-16 -> base 840
+      otherwise -> base 832
     end
-    when syllable-in-phrase=under-10 -> tone 856 372
+    when syllable-in-phrase=under-10 -> base 856
   end
-  otherwise -> tone 848 372
+  otherwise -> base 848
 end
 within tone=at-least-2
   within tone=under-3
     within previous-tone=under-3
       within previous-tone=under-2
         within phrase-syllables=under-4
-          when word-accent=0,minor -> tone 1000 28
-          when syllable-in-phrase=under-2 -> tone 1048 32
-          otherwise -> tone 952 28
+          when word-accent=0,minor -> base 1000
+          when syllable-in-phrase=under-2 -> base 1048
+          otherwise -> base 952 -4
         end
         within nuclear-tone=plain
           within syllable-in-phrase=under-7
             within phrase-syllables=under-6
               within word-accent!=0,minor
-                when syllable-in-phrase=under-4 -> tone 904 28
-                otherwise -> tone 872 28
+                when syllable-in-phrase=under-4 -> base 904 -4
+                otherwise -> base 872 -4
               end
-              when syllable-in-phrase=at-least-4 -> tone 832 28
+              when syllable-in-phrase=at-least-4 -> base 832
             end
             within phrase-syllables=at-least-6
               within word-accent=0,minor
-                when phrase-type=statement -> tone 816 28
-                otherwise -> tone 800 28
+                when phrase-type=statement -> base 816
+                otherwise -> base 800
               end
-              when syllable-in-phrase=at-least-6 -> tone 848 28
+              when syllable-in-phrase=at-least-6 -> base 848 -4
             end
             otherwise -> tone 856 28
           end
@@ -187,37 +246,37 @@ within tone=at-least-2
           end
           otherwise -> tone 824 28
         end
-        when word-accent!=0,minor -> tone 1104 32
+        when word-accent!=0,minor -> base 1104
       end
       within previous-tone=at-least-2
         within nuclear-tone=plain
           within word-accent=0,minor
-            when phrase-syllables=under-3 -> tone 1008 72
+            when phrase-syllables=under-3 -> base 1008
             within phrase-syllables=under-6
-              when phrase-syllables=under-5 -> tone 872 72
-              otherwise -> tone 848 72
+              when phrase-syllables=under-5 -> base 872
+              otherwise -> base 848
             end
-            when syllable-in-phrase=under-7 -> tone 832 72
-            otherwise -> tone 800 72
+            when syllable-in-phrase=under-7 -> base 832
+            otherwise -> base 800
           end
           within phrase-syllables=under-4
-            when phrase-type=statement -> tone 1064 76
-            otherwise -> tone 952 76
+            when phrase-type=statement -> base 1064
+            otherwise -> base 952
           end
           within syllable-in-phrase=under-5
-            when syllable-in-phrase=under-4 -> tone 920 76
-            otherwise -> tone 888 76
+            when syllable-in-phrase=under-4 -> base 920
+            otherwise -> base 888
           end
           within syllable-in-phrase=under-7
-            when syllable-in-phrase=under-6 -> tone 872 76
-            otherwise -> tone 864 76
+            when syllable-in-phrase=under-6 -> base 872
+            otherwise -> base 864
           end
           within syllable-in-phrase=under-10
-            when phrase-syllables=under-10 -> tone 848 76
-            otherwise -> tone 840 76
+            when phrase-syllables=under-10 -> base 848
+            otherwise -> base 840
           end
-          when phrase-syllables=under-15 -> tone 832 76
-          otherwise -> tone 816 76
+          when phrase-syllables=under-15 -> base 832
+          otherwise -> base 816
         end
         when word-accent!=0,minor -> tone 1152 32
       end
@@ -225,58 +284,58 @@ within tone=at-least-2
     within previous-tone=at-least-3
       within phrase-syllables=under-4
         within word-accent=0,minor
-          when phrase-syllables=at-least-3 onset-class!=$approximants -> tone 904 28
-          otherwise -> tone 1000 28
+          when phrase-syllables=at-least-3 onset-class!=$approximants -> base 904
+          otherwise -> base 1000
         end
-        when phrase-syllables=under-3 -> tone 1048 32
-        otherwise -> tone 952 28
+        when phrase-syllables=under-3 -> base 1048
+        otherwise -> base 952 -4
       end
       within phrase-type=statement,comma,semicolon
         within phrase-syllables=under-6
           within word-accent=0,minor
-            when syllable-in-phrase=under-4 -> tone 856 28
-            otherwise -> tone 832 28
+            when syllable-in-phrase=under-4 -> base 856
+            otherwise -> base 832
           end
-          when syllable-in-phrase=under-4 -> tone 904 28
-          otherwise -> tone 872 28
+          when syllable-in-phrase=under-4 -> base 904 -4
+          otherwise -> base 872 -4
         end
         within word-accent=0,minor
           within phrase-syllables=at-least-8
             within phrase-syllables=under-11
-              when syllable-in-phrase=under-8 -> tone 792 28
-              otherwise -> tone 784 28
+              when syllable-in-phrase=under-8 -> base 792
+              otherwise -> base 784
             end
-            when syllable-in-phrase=under-13 -> tone 776 28
-            otherwise -> tone 768 28
+            when syllable-in-phrase=under-13 -> base 776
+            otherwise -> base 768
           end
-          when phrase-syllables=at-least-7 -> tone 800 28
+          when phrase-syllables=at-least-7 -> base 800
         end
         within word-accent!=0,minor
           within phrase-syllables=under-8
-            when phrase-syllables=under-7 -> tone 856 28
-            otherwise -> tone 848 28
+            when phrase-syllables=under-7 -> base 856 -4
+            otherwise -> base 848 -4
           end
-          when syllable-in-phrase=under-8 -> tone 832 32
+          when syllable-in-phrase=under-8 -> base 832
           within phrase-syllables=under-12 syllable-in-phrase=under-10
-            when phrase-syllables=under-10 -> tone 832 28
-            otherwise -> tone 824 28
+            when phrase-syllables=under-10 -> base 832 -4
+            otherwise -> base 824 -4
           end
           within phrase-syllables=at-least-12
-            when syllable-in-phrase=at-least-20 -> tone 792 32
-            when phrase-syllables=under-13 -> tone 816 32
+            when syllable-in-phrase=at-least-20 -> base 792
+            when phrase-syllables=under-13 -> base 816
             within phrase-syllables=at-least-15
-              when syllable-in-phrase=under-16 -> tone 808 32
-              otherwise -> tone 800 28
+              when syllable-in-phrase=under-16 -> base 808
+              otherwise -> base 800 -4
             end
-            when syllable-in-phrase=at-least-13 -> tone 808 28
+            when syllable-in-phrase=at-least-13 -> base 808 -4
           end
         end
         otherwise -> tone 816 28
       end
       when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 960 28
       within word-accent!=0,minor
-        when syllable-in-phrase=under-8 -> tone 1104 32
-        otherwise -> tone 1200 32
+        when syllable-in-phrase=under-8 -> base 1104
+        otherwise -> base 1200
       end
     end
     otherwise -> tone 1056 28
@@ -284,64 +343,64 @@ within tone=at-least-2
   within previous-tone=under-4
     within syllable-in-phrase=under-3
       within word-accent=0,minor
-        when syllable-in-phrase=under-2 -> tone 1008 72
-        when nuclear-tone=plain,question -> tone 912 72
-        otherwise -> tone 1016 72
+        when syllable-in-phrase=under-2 -> base 1008
+        when nuclear-tone=plain,question -> base 912
+        otherwise -> base 1016
       end
-      when nuclear-tone!=plain,question -> tone 1152 76
-      when phrase-syllables=at-least-3 onset-class!=$sonorant-consonants -> tone 960 76
-      otherwise -> tone 1064 76
+      when nuclear-tone!=plain,question -> base 1152
+      when phrase-syllables=at-least-3 onset-class!=$sonorant-consonants -> base 960
+      otherwise -> base 1064
     end
     within word-accent!=0,minor
       within nuclear-tone!=plain
-        when onset-class=$approximants -> tone 1032 76
-        otherwise -> tone 1216 76
+        when onset-class=$approximants -> base 1032
+        otherwise -> base 1216
       end
       within syllable-in-phrase=under-5
-        when syllable-in-phrase=under-4 -> tone 920 76
-        otherwise -> tone 888 76
+        when syllable-in-phrase=under-4 -> base 920
+        otherwise -> base 888
       end
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 944 76
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> base 944
       within phrase-syllables=under-8
-        when syllable-in-phrase=under-6 -> tone 872 76
-        otherwise -> tone 864 76
+        when syllable-in-phrase=under-6 -> base 872
+        otherwise -> base 864
       end
       within phrase-syllables=under-11
-        when syllable-in-phrase=under-9 -> tone 848 76
-        otherwise -> tone 840 76
+        when syllable-in-phrase=under-9 -> base 848
+        otherwise -> base 840
       end
-      when syllable-in-phrase=under-13 -> tone 832 76
-      when phrase-syllables=under-17 -> tone 824 76
-      otherwise -> tone 816 76
+      when syllable-in-phrase=under-13 -> base 832
+      when phrase-syllables=under-17 -> base 824
+      otherwise -> base 816
     end
     within nuclear-tone!=plain
       within nuclear-tone=plain,question
-        when onset-class=$approximants -> tone 1152 72
-        otherwise -> tone 1064 72
+        when onset-class=$approximants -> base 1152
+        otherwise -> base 1064
       end
-      when syllable-in-phrase=under-5 -> tone 976 72
-      otherwise -> tone 936 72
+      when syllable-in-phrase=under-5 -> base 976
+      otherwise -> base 936
     end
     within syllable-in-phrase=under-5
-      when syllable-in-phrase=under-4 -> tone 872 72
-      otherwise -> tone 848 72
+      when syllable-in-phrase=under-4 -> base 872
+      otherwise -> base 848
     end
     within phrase-syllables=under-9
       within phrase-syllables=at-least-7
         within word-accent=0
-          when syllable-in-phrase=under-7 -> tone 816 72
-          otherwise -> tone 808 72
+          when syllable-in-phrase=under-7 -> base 816
+          otherwise -> base 808
         end
-        when onset-class!=$sonorant-consonants -> tone 808 72
-        when onset-class=$approximants -> tone 816 72
+        when onset-class!=$sonorant-consonants -> base 808
+        when onset-class=$approximants -> base 816
       end
-      otherwise -> tone 832 72
+      otherwise -> base 832
     end
     within syllable-in-phrase=at-least-12
-      when syllable-in-phrase=under-16 -> tone 784 72
-      otherwise -> tone 776 72
+      when syllable-in-phrase=under-16 -> base 784
+      otherwise -> base 776
     end
-    when syllable-in-phrase=under-10 -> tone 800 72
+    when syllable-in-phrase=under-10 -> base 800
   end
   within previous-tone=at-least-4
     within phrase-type=statement
@@ -356,20 +415,20 @@ within tone=at-least-2
             when onset-class!=$sonorant-consonants -> tone 832 136
             within onset-class=glide
               within syllable-in-phrase=at-least-8
-                when syllable-in-phrase=under-12 -> tone 800 72
-                otherwise -> tone 784 72
+                when syllable-in-phrase=under-12 -> base 800
+                otherwise -> base 784
               end
               when syllable-in-phrase=at-least-7 -> tone 824 136
             end
             within onset-class!=glide
-              when word-accent!=0 -> tone 808 72
-              when phrase-syllables=at-least-14 -> tone 776 72
-              when phrase-syllables=at-least-11 -> tone 792 72
-              when onset-class!=$approximants phrase-syllables=at-least-8 -> tone 808 72
+              when word-accent!=0 -> base 808
+              when phrase-syllables=at-least-14 -> base 776
+              when phrase-syllables=at-least-11 -> base 792
+              when onset-class!=$approximants phrase-syllables=at-least-8 -> base 808
             end
-            otherwise -> tone 816 72
+            otherwise -> base 816
           end
-          when syllable-in-phrase=under-3 -> tone 912 72
+          when syllable-in-phrase=under-3 -> base 912
           within phrase-syllables=under-6
             within onset-class=$sonorant-consonants
               within onset-class!=$approximants
@@ -378,13 +437,13 @@ within tone=at-least-2
               end
               within word-accent!=0
                 when syllable-in-phrase=under-4 -> tone 888 136
-                otherwise -> tone 848 72
+                otherwise -> base 848
               end
               when phrase-syllables=at-least-5 -> tone 864 136
             end
-            otherwise -> tone 872 72
+            otherwise -> base 872
           end
-          when onset-class=liquid,nasal -> tone 832 72
+          when onset-class=liquid,nasal -> base 832
         end
         within syllable-in-word=at-least-1
           within word-accent!=0,minor
@@ -425,105 +484,105 @@ within tone=at-least-2
       end
       within word-accent!=0,minor
         within syllable-in-phrase=under-4
-          when word-size=under-4 -> tone 960 76
-          otherwise -> tone 1000 76
+          when word-size=under-4 -> base 960
+          otherwise -> base 1000
         end
         within phrase-syllables=under-9
-          when onset-class!=$approximants -> tone 864 76
-          when word-size=under-4 -> tone 904 76
-          otherwise -> tone 872 76
+          when onset-class!=$approximants -> base 864
+          when word-size=under-4 -> base 904
+          otherwise -> base 872
         end
-        when phrase-syllables=under-11 -> tone 848 76
-        when syllable-in-phrase=under-12 -> tone 832 76
-        otherwise -> tone 856 76
+        when phrase-syllables=under-11 -> base 848
+        when syllable-in-phrase=under-12 -> base 832
+        otherwise -> base 856
       end
-      when syllable-in-phrase=under-10 -> tone 816 72
+      when syllable-in-phrase=under-10 -> base 816
     end
     within phrase-type!=statement
       when nuclear-tone!=plain,question -> tone 1000 136
       within next-tone=at-least-32770
-        when word-accent!=0,minor -> tone 1120 76
-        when onset-class=$approximants -> tone 1152 72
-        otherwise -> tone 1064 72
+        when word-accent!=0,minor -> base 1120
+        when onset-class=$approximants -> base 1152
+        otherwise -> base 1064
       end
       within word-accent!=0,minor
-        when phrase-syllables=under-5 -> tone 960 76
+        when phrase-syllables=under-5 -> base 960
         within phrase-syllables=under-10
-          when onset-class=$sonorant-consonants-or-fricative -> tone 880 76
-          otherwise -> tone 864 76
+          when onset-class=$sonorant-consonants-or-fricative -> base 880
+          otherwise -> base 864
         end
-        when syllable-in-phrase=under-13 -> tone 832 76
-        when syllable-in-phrase=under-16 -> tone 824 76
-        otherwise -> tone 816 76
+        when syllable-in-phrase=under-13 -> base 832
+        when syllable-in-phrase=under-16 -> base 824
+        otherwise -> base 816
       end
       within phrase-syllables=under-4
-        when phrase-syllables=under-3 -> tone 1008 72
-        otherwise -> tone 912 72
+        when phrase-syllables=under-3 -> base 1008
+        otherwise -> base 912
       end
       within phrase-syllables=under-9
-        when syllable-in-phrase=under-5 -> tone 848 72
-        when word-accent=0 -> tone 856 72
-        otherwise -> tone 816 72
+        when syllable-in-phrase=under-5 -> base 848
+        when word-accent=0 -> base 856
+        otherwise -> base 816
       end
-      when phrase-syllables=under-11 -> tone 800 72
-      when phrase-syllables=at-least-12 -> tone 784 72
+      when phrase-syllables=under-11 -> base 800
+      when phrase-syllables=at-least-12 -> base 784
     end
   end
-  otherwise -> tone 792 72
+  otherwise -> base 792
 end
 within tone=at-least-1
   within word-accent=0,minor
     within phrase-syllables=under-3
-      when syllable-in-word=under-1 -> tone 1072 372
-      when previous-tone=at-least-3 next-tone=under-32770 -> tone 1072 372
-      otherwise -> tone 1184 372
+      when syllable-in-word=under-1 -> base 1072
+      when previous-tone=at-least-3 next-tone=under-32770 -> base 1072
+      otherwise -> base 1184
     end
     within phrase-syllables=under-6
       within phrase-type!=statement,comma,semicolon
-        when nuclear-tone=plain,question -> tone 960 376
-        otherwise -> tone 1040 372
+        when nuclear-tone=plain,question -> base 960 +4
+        otherwise -> base 1040
       end
-      when syllable-in-phrase=under-3 -> tone 976 372
-      when syllable-in-phrase=under-4 -> tone 928 372
-      otherwise -> tone 904 372
+      when syllable-in-phrase=under-3 -> base 976
+      when syllable-in-phrase=under-4 -> base 928
+      otherwise -> base 904
     end
-    when phrase-type!=statement,comma,semicolon -> tone 1120 376
+    when phrase-type!=statement,comma,semicolon -> base 1120 +4
     within phrase-syllables=under-8
-      when syllable-in-phrase=under-6 -> tone 888 372
-      otherwise -> tone 872 372
+      when syllable-in-phrase=under-6 -> base 888
+      otherwise -> base 872
     end
-    when syllable-in-phrase=under-8 -> tone 864 376
-    when phrase-syllables=under-11 -> tone 856 372
-    when syllable-in-phrase=under-12 -> tone 848 372
-    when syllable-in-phrase=under-16 -> tone 840 372
-    otherwise -> tone 832 372
+    when syllable-in-phrase=under-8 -> base 864 +4
+    when phrase-syllables=under-11 -> base 856
+    when syllable-in-phrase=under-12 -> base 848
+    when syllable-in-phrase=under-16 -> base 840
+    otherwise -> base 832
   end
-  when phrase-syllables=under-3 -> tone 1128 392
+  when phrase-syllables=under-3 -> base 1128
   within phrase-type!=statement,comma,semicolon
     within phrase-type=statement,comma,semicolon,yes-no,double-question
-      when syllable-in-phrase=under-7 -> tone 1272 396
-      otherwise -> tone 1184 396
+      when syllable-in-phrase=under-7 -> base 1272 +4
+      otherwise -> base 1184 +4
     end
-    when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 1096 392
-    otherwise -> tone 1216 392
+    when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> base 1096
+    otherwise -> base 1216
   end
   within syllable-in-phrase=under-7
-    when phrase-syllables=under-5 -> tone 976 392
-    when syllable-in-phrase=at-least-6 -> tone 920 392
-    when syllable-in-phrase=under-5 -> tone 952 392
-    otherwise -> tone 936 392
+    when phrase-syllables=under-5 -> base 976
+    when syllable-in-phrase=at-least-6 -> base 920
+    when syllable-in-phrase=under-5 -> base 952
+    otherwise -> base 936
   end
-  when syllable-in-phrase=under-8 -> tone 912 396
+  when syllable-in-phrase=under-8 -> base 912 +4
   within phrase-syllables=at-least-15
     within syllable-in-phrase=at-least-15 previous-tone=under-4
-      when syllable-in-phrase=at-least-17 phrase-syllables=at-least-24 -> tone 872 392
-      otherwise -> tone 880 392
+      when syllable-in-phrase=at-least-17 phrase-syllables=at-least-24 -> base 872
+      otherwise -> base 880
     end
-    otherwise -> tone 880 396
+    otherwise -> base 880 +4
   end
-  when syllable-in-phrase=at-least-11 -> tone 888 392
-  when syllable-in-phrase=under-9 -> tone 904 392
-  otherwise -> tone 896 392
+  when syllable-in-phrase=at-least-11 -> base 888
+  when syllable-in-phrase=under-9 -> base 904
+  otherwise -> base 896
 end
 within previous-tone=at-least-3
   within nuclear-tone!=plain
@@ -536,17 +595,17 @@ within previous-tone=at-least-3
       within word-size=under-2
         within word-accent=0,minor
           within nuclear-tone=plain,question
-            when syllable-in-phrase=9 -> tone 1120 136
-            otherwise -> tone 1080 136
+            when syllable-in-phrase=9 -> base 1120
+            otherwise -> base 1080
           end
-          when syllable-in-phrase=under-5 -> tone 1000 136
-          when syllable-in-phrase=under-8 -> tone 952 136
-          otherwise -> tone 920 136
+          when syllable-in-phrase=under-5 -> base 1000
+          when syllable-in-phrase=under-8 -> base 952
+          otherwise -> base 920
         end
         within phrase-type!=statement,comma,semicolon,yes-no,double-question
-          when syllable-in-phrase=under-7 -> tone 1024 144
-          when syllable-in-phrase=under-8 -> tone 992 144
-          otherwise -> tone 984 144
+          when syllable-in-phrase=under-7 -> base 1024
+          when syllable-in-phrase=under-8 -> base 992
+          otherwise -> base 984
         end
       end
       when word-size=at-least-2 previous-tone=under-4 -> tone 1120 76
@@ -571,74 +630,74 @@ within previous-tone=at-least-3
     otherwise -> tone 1144 144
   end
   within word-accent=0,minor
-    when phrase-syllables=under-3 -> tone 1032 136
+    when phrase-syllables=under-3 -> base 1032
     within syllable-in-phrase=under-5
-      when syllable-in-phrase=at-least-4 -> tone 864 136
-      when syllable-in-phrase=under-3 -> tone 928 136
+      when syllable-in-phrase=at-least-4 -> base 864
+      when syllable-in-phrase=under-3 -> base 928
     end
     within syllable-in-phrase=at-least-5
       within phrase-syllables=at-least-8
         within phrase-syllables=under-11
-          when syllable-in-phrase=under-8 -> tone 824 136
-          otherwise -> tone 816 136
+          when syllable-in-phrase=under-8 -> base 824
+          otherwise -> base 816
         end
-        when syllable-in-phrase=under-12 -> tone 808 136
-        when syllable-in-phrase=under-16 -> tone 800 136
-        otherwise -> tone 792 136
+        when syllable-in-phrase=under-12 -> base 808
+        when syllable-in-phrase=under-16 -> base 800
+        otherwise -> base 792
       end
-      when phrase-syllables=under-7 -> tone 848 136
-      when onset-class=$approximants -> tone 832 136
+      when phrase-syllables=under-7 -> base 848
+      when onset-class=$approximants -> base 832
     end
-    otherwise -> tone 888 136
+    otherwise -> base 888
   end
   within syllable-in-phrase=under-3
-    when phrase-syllables=under-3 -> tone 1088 144
-    otherwise -> tone 984 144
+    when phrase-syllables=under-3 -> base 1088
+    otherwise -> base 984
   end
   within onset-class=$approximants
     within onset-class=glide
       within syllable-in-phrase=under-5
-        when syllable-in-phrase=under-4 -> tone 936 144
-        otherwise -> tone 912 144
+        when syllable-in-phrase=under-4 -> base 936
+        otherwise -> base 912
       end
       within syllable-in-phrase=under-9
-        when phrase-type!=statement,comma -> tone 992 144
+        when phrase-type!=statement,comma -> base 992
         within syllable-in-phrase=under-7
-          when syllable-in-phrase=under-6 -> tone 888 144
-          otherwise -> tone 880 144
+          when syllable-in-phrase=under-6 -> base 888
+          otherwise -> base 880
         end
-        when phrase-syllables=under-9 -> tone 872 144
-        otherwise -> tone 864 144
+        when phrase-syllables=under-9 -> base 872
+        otherwise -> base 864
       end
-      when syllable-in-phrase=under-11 -> tone 856 144
-      when phrase-syllables=at-least-15 -> tone 840 144
+      when syllable-in-phrase=under-11 -> base 856
+      when phrase-syllables=at-least-15 -> base 840
     end
     within onset-class!=glide
       within previous-tone=under-4 syllable-in-word=at-least-1
         within phrase-type=statement
           within syllable-in-phrase=at-least-9
-            when phrase-syllables=under-11 -> tone 856 144
+            when phrase-syllables=under-11 -> base 856
             otherwise -> tone 832 76
           end
           when syllable-in-phrase=under-4 -> tone 920 76
           when phrase-syllables=at-least-7 -> tone 864 76
         end
-        when phrase-type!=statement next-tone=at-least-2 -> tone 880 144
+        when phrase-type!=statement next-tone=at-least-2 -> base 880
         otherwise -> tone 872 76
       end
       within previous-tone=at-least-4
         within syllable-in-phrase=under-5
-          when syllable-in-phrase=under-4 -> tone 936 144
-          otherwise -> tone 912 144
+          when syllable-in-phrase=under-4 -> base 936
+          otherwise -> base 912
         end
         within syllable-in-phrase=under-8
-          when syllable-in-phrase=at-least-7 -> tone 872 144
-          when syllable-in-phrase=under-6 -> tone 888 144
-          otherwise -> tone 880 144
+          when syllable-in-phrase=at-least-7 -> base 872
+          when syllable-in-phrase=under-6 -> base 888
+          otherwise -> base 880
         end
         within syllable-in-phrase=under-11
-          when syllable-in-phrase=under-9 -> tone 864 144
-          otherwise -> tone 856 144
+          when syllable-in-phrase=under-9 -> base 864
+          otherwise -> base 856
         end
       end
     end
@@ -646,95 +705,95 @@ within previous-tone=at-least-3
   within onset-class!=$approximants
     within syllable-in-phrase=under-5
       within previous-tone=under-4
-        when word-size=under-2 phrase-syllables=at-least-5 -> tone 912 144
+        when word-size=under-2 phrase-syllables=at-least-5 -> base 912
         within word-size=at-least-2
-          when onset-class!=$sonorant-consonants-or-fricative -> tone 920 144
-          when phrase-type!=statement syllable-in-phrase=at-least-4 -> tone 912 144
+          when onset-class!=$sonorant-consonants-or-fricative -> base 920
+          when phrase-type!=statement syllable-in-phrase=at-least-4 -> base 912
         end
       end
-      when previous-tone=at-least-4 syllable-in-phrase=at-least-4 -> tone 912 144
-      otherwise -> tone 936 144
+      when previous-tone=at-least-4 syllable-in-phrase=at-least-4 -> base 912
+      otherwise -> base 936
     end
     within syllable-in-phrase=under-8
-      when phrase-syllables=under-7 -> tone 888 144
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 912 144
-      when syllable-in-phrase=under-7 -> tone 880 144
-      otherwise -> tone 872 144
+      when phrase-syllables=under-7 -> base 888
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> base 912
+      when syllable-in-phrase=under-7 -> base 880
+      otherwise -> base 872
     end
     within syllable-in-phrase=under-11
-      when phrase-syllables=under-10 -> tone 864 144
-      otherwise -> tone 856 144
+      when phrase-syllables=under-10 -> base 864
+      otherwise -> base 856
     end
     within phrase-syllables=at-least-14
-      when syllable-in-phrase=under-17 -> tone 840 144
-      otherwise -> tone 832 144
+      when syllable-in-phrase=under-17 -> base 840
+      otherwise -> base 832
     end
   end
-  otherwise -> tone 848 144
+  otherwise -> base 848
 end
 within previous-tone=under-1
   within phrase-type!=statement,comma,semicolon
     within phrase-type=statement,comma,semicolon,yes-no,double-question
       within word-accent!=0,minor
-        when onset-class=$sonorant-consonants-or-fricative -> tone 1184 0
-        otherwise -> tone 1096 0
+        when onset-class=$sonorant-consonants-or-fricative -> base 1184
+        otherwise -> base 1096
       end
-      when phrase-syllables=under-10 -> tone 1040 0
+      when phrase-syllables=under-10 -> base 1040
     end
     within phrase-type!=statement,comma,semicolon,yes-no,double-question phrase-syllables=at-least-5
-      when phrase-syllables=at-least-13 -> tone 928 0
-      when onset-class=$approximants -> tone 944 0
-      otherwise -> tone 952 0
+      when phrase-syllables=at-least-13 -> base 928
+      when onset-class=$approximants -> base 944
+      otherwise -> base 952
     end
-    otherwise -> tone 1128 0
+    otherwise -> base 1128
   end
   within syllable-in-phrase=under-3
-    when syllable-in-phrase=under-2 -> tone 1040 0
-    when onset-class=$approximants -> tone 888 -4
-    otherwise -> tone 936 0
+    when syllable-in-phrase=under-2 -> base 1040
+    when onset-class=$approximants -> base 888 -4
+    otherwise -> base 936
   end
   within phrase-syllables=under-7
     within word-accent=0,minor phrase-syllables=at-least-5
-      when syllable-in-phrase=under-5 -> tone 816 0
-      otherwise -> tone 800 0
+      when syllable-in-phrase=under-5 -> base 816
+      otherwise -> base 800
     end
     within word-accent!=0,minor
-      when phrase-syllables=under-5 -> tone 888 0
-      when syllable-in-phrase=under-5 -> tone 864 0
+      when phrase-syllables=under-5 -> base 888
+      when syllable-in-phrase=under-5 -> base 864
     end
-    otherwise -> tone 848 0
+    otherwise -> base 848
   end
   within word-accent=0,minor
     within phrase-syllables=at-least-10
-      when phrase-syllables=under-12 -> tone 768 0
-      when phrase-syllables=under-15 -> tone 760 0
-      otherwise -> tone 752 0
+      when phrase-syllables=under-12 -> base 768
+      when phrase-syllables=under-15 -> base 760
+      otherwise -> base 752
     end
-    when phrase-syllables=at-least-9 -> tone 776 -4
-    when phrase-syllables=at-least-8 -> tone 784 0
+    when phrase-syllables=at-least-9 -> base 776 -4
+    when phrase-syllables=at-least-8 -> base 784
   end
   within word-accent!=0,minor
     within syllable-in-phrase=under-8
-      when syllable-in-phrase=under-7 -> tone 832 0
-      otherwise -> tone 824 0
+      when syllable-in-phrase=under-7 -> base 832
+      otherwise -> base 824
     end
     within phrase-syllables=under-12
-      when phrase-syllables=under-10 -> tone 816 0
-      otherwise -> tone 808 0
+      when phrase-syllables=under-10 -> base 816
+      otherwise -> base 808
     end
-    when phrase-syllables=under-15 -> tone 800 0
+    when phrase-syllables=under-15 -> base 800
   end
-  otherwise -> tone 792 0
+  otherwise -> base 792
 end
 within previous-tone=under-2
   within nuclear-tone!=plain
     within onset-class=$sonorant-consonants
       when onset-class!=$approximants -> tone 1184 0
       within word-accent=0,minor
-        when phrase-type=statement,comma,semicolon,yes-no,double-question -> tone 1120 376
-        otherwise -> tone 984 372
+        when phrase-type=statement,comma,semicolon,yes-no,double-question -> base 1120 +4
+        otherwise -> base 984
       end
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1072 392
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1072
     end
     within onset-class!=$sonorant-consonants
       within nuclear-tone!=plain,question
@@ -747,59 +806,59 @@ within previous-tone=under-2
   end
   within word-accent=0,minor
     within phrase-syllables=under-4
-      when syllable-in-phrase=under-2 -> tone 1072 372
-      otherwise -> tone 976 372
+      when syllable-in-phrase=under-2 -> base 1072
+      otherwise -> base 976
     end
     within syllable-in-phrase=under-7
       within syllable-in-phrase=under-5
-        when phrase-syllables=under-5 -> tone 928 372
-        otherwise -> tone 904 372
+        when phrase-syllables=under-5 -> base 928
+        otherwise -> base 904
       end
-      when phrase-syllables=under-7 -> tone 888 372
-      otherwise -> tone 872 372
+      when phrase-syllables=under-7 -> base 888
+      otherwise -> base 872
     end
-    when phrase-syllables=under-9 -> tone 864 376
+    when phrase-syllables=under-9 -> base 864 +4
     within syllable-in-phrase=under-12
-      when phrase-syllables=under-11 -> tone 856 372
-      otherwise -> tone 848 372
+      when phrase-syllables=under-11 -> base 856
+      otherwise -> base 848
     end
-    when syllable-in-phrase=under-15 -> tone 840 372
-    otherwise -> tone 832 372
+    when syllable-in-phrase=under-15 -> base 840
+    otherwise -> base 832
   end
-  when syllable-in-phrase=under-2 -> tone 1128 392
+  when syllable-in-phrase=under-2 -> base 1128
   within syllable-in-phrase=under-7
     within syllable-in-phrase=under-4
-      when syllable-in-phrase=under-3 -> tone 1024 392
-      otherwise -> tone 976 392
+      when syllable-in-phrase=under-3 -> base 1024
+      otherwise -> base 976
     end
-    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1048 392
-    when phrase-syllables=at-least-7 -> tone 920 392
-    when syllable-in-phrase=under-5 -> tone 952 392
-    otherwise -> tone 936 392
+    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1048
+    when phrase-syllables=at-least-7 -> base 920
+    when syllable-in-phrase=under-5 -> base 952
+    otherwise -> base 936
   end
-  when syllable-in-phrase=under-8 -> tone 912 396
+  when syllable-in-phrase=under-8 -> base 912 +4
   within phrase-syllables=under-15
-    when phrase-syllables=at-least-12 -> tone 888 392
-    when syllable-in-phrase=under-9 -> tone 904 392
-    otherwise -> tone 896 392
+    when phrase-syllables=at-least-12 -> base 888
+    when syllable-in-phrase=under-9 -> base 904
+    otherwise -> base 896
   end
-  when syllable-in-phrase=under-15 -> tone 880 396
-  when phrase-syllables=under-21 -> tone 880 392
-  otherwise -> tone 872 396
+  when syllable-in-phrase=under-15 -> base 880 +4
+  when phrase-syllables=under-21 -> base 880
+  otherwise -> base 872 +4
 end
 within nuclear-tone!=plain
   within word-size=at-least-2
-    when word-accent=0,minor -> tone 1192 232
-    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1040 244
-    when syllable-in-phrase=5..8 -> tone 1160 248
-    otherwise -> tone 1256 248
+    when word-accent=0,minor -> base 1192
+    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1040
+    when syllable-in-phrase=5..8 -> base 1160 +4
+    otherwise -> base 1256 +4
   end
   within onset-class=$sonorant-consonants
     when onset-class!=$approximants -> tone 1184 0
     within word-accent=0,minor
-      when nuclear-tone=plain,question -> tone 1104 232
-      when syllable-in-phrase=under-6 -> tone 1016 232
-      otherwise -> tone 944 232
+      when nuclear-tone=plain,question -> base 1104
+      when syllable-in-phrase=under-6 -> base 1016
+      otherwise -> base 944
     end
   end
   when onset-class!=$sonorant-consonants nuclear-tone!=plain,question -> tone 1032 244
@@ -807,50 +866,50 @@ within nuclear-tone!=plain
 end
 within word-accent=0,minor
   within syllable-in-phrase=under-3
-    when phrase-syllables=under-3 -> tone 1048 232
-    otherwise -> tone 952 232
+    when phrase-syllables=under-3 -> base 1048
+    otherwise -> base 952
   end
   within syllable-in-phrase=under-5
-    when syllable-in-phrase=under-4 -> tone 904 232
-    otherwise -> tone 880 232
+    when syllable-in-phrase=under-4 -> base 904
+    otherwise -> base 880
   end
   within syllable-in-phrase=under-8
-    when syllable-in-phrase=under-6 -> tone 864 232
-    when syllable-in-phrase=under-7 -> tone 856 232
-    otherwise -> tone 848 232
+    when syllable-in-phrase=under-6 -> base 864
+    when syllable-in-phrase=under-7 -> base 856
+    otherwise -> base 848
   end
   within phrase-syllables=under-12
-    when syllable-in-phrase=under-9 -> tone 840 232
-    otherwise -> tone 832 232
+    when syllable-in-phrase=under-9 -> base 840
+    otherwise -> base 832
   end
-  when phrase-syllables=under-14 -> tone 824 232
-  otherwise -> tone 816 232
+  when phrase-syllables=under-14 -> base 824
+  otherwise -> base 816
 end
 within syllable-in-phrase=under-3
-  when syllable-in-phrase=under-2 -> tone 1104 244
-  otherwise -> tone 1000 244
+  when syllable-in-phrase=under-2 -> base 1104
+  otherwise -> base 1000
 end
 within syllable-in-phrase=under-7
-  when phrase-syllables=under-5 -> tone 952 244
-  when syllable-in-phrase=at-least-6 -> tone 896 244
-  when syllable-in-phrase=under-5 -> tone 928 244
-  otherwise -> tone 912 244
+  when phrase-syllables=under-5 -> base 952
+  when syllable-in-phrase=at-least-6 -> base 896
+  when syllable-in-phrase=under-5 -> base 928
+  otherwise -> base 912
 end
-when phrase-syllables=under-9 -> tone 888 248
+when phrase-syllables=under-9 -> base 888 +4
 within syllable-in-phrase=under-14
-  when syllable-in-phrase=under-10 -> tone 880 244
-  when phrase-syllables=under-13 -> tone 872 244
-  otherwise -> tone 864 244
+  when syllable-in-phrase=under-10 -> base 880
+  when phrase-syllables=under-13 -> base 872
+  otherwise -> base 864
 end
-when syllable-in-phrase=under-15 -> tone 864 248
+when syllable-in-phrase=under-15 -> base 864 +4
 within syllable-in-phrase=at-least-17
-  when syllable-in-phrase=under-18 -> tone 856 248
+  when syllable-in-phrase=under-18 -> base 856 +4
   within syllable-in-phrase=at-least-20
-    when syllable-in-phrase=under-22 -> tone 848 248
-    otherwise -> tone 848 244
+    when syllable-in-phrase=under-22 -> base 848 +4
+    otherwise -> base 848
   end
 end
-otherwise -> tone 856 244
+otherwise -> base 856
 
 final.2
 within tone=at-least-2
@@ -858,78 +917,78 @@ within tone=at-least-2
     within previous-tone=under-3
       within previous-tone=under-2
         within syllable-in-phrase=under-3
-          when word-accent=0,minor -> tone 1000 28
-          when phrase-syllables=under-3 -> tone 1048 32
-          otherwise -> tone 952 28
+          when word-accent=0,minor -> base 1000
+          when phrase-syllables=under-3 -> base 1048
+          otherwise -> base 952 -4
         end
         within nuclear-tone=plain
           within phrase-syllables=under-8
             within phrase-syllables=under-6
               within word-accent!=0,minor
-                when phrase-syllables=under-5 -> tone 904 28
-                otherwise -> tone 872 28
+                when phrase-syllables=under-5 -> base 904 -4
+                otherwise -> base 872 -4
               end
-              when syllable-in-phrase=at-least-4 -> tone 832 28
+              when syllable-in-phrase=at-least-4 -> base 832
             end
             within phrase-syllables=at-least-6
               within word-accent=0,minor
-                when next-tone=under-32770 -> tone 800 28
-                otherwise -> tone 816 28
+                when next-tone=under-32770 -> base 800
+                otherwise -> base 816
               end
-              when phrase-syllables=at-least-7 -> tone 848 28
+              when phrase-syllables=at-least-7 -> base 848 -4
             end
             otherwise -> tone 856 28
           end
           when syllable-in-phrase=under-8 -> tone 832 32
           within syllable-in-phrase=at-least-11
-            when word-accent=0,minor -> tone 768 28
-            when syllable-in-phrase=under-12 -> tone 816 32
-            when syllable-in-phrase=under-14 -> tone 816 28
-            when syllable-in-phrase=under-18 -> tone 808 32
-            otherwise -> tone 800 28
+            when word-accent=0,minor -> base 768
+            when syllable-in-phrase=under-12 -> base 816
+            when syllable-in-phrase=under-14 -> base 816 -4
+            when syllable-in-phrase=under-18 -> base 808
+            otherwise -> base 800 -4
           end
-          when word-accent=0,minor -> tone 784 28
+          when word-accent=0,minor -> base 784
           within phrase-type=statement
-            when syllable-in-phrase=under-9 -> tone 832 28
-            when phrase-syllables=at-least-11 -> tone 816 28
+            when syllable-in-phrase=under-9 -> base 832 -4
+            when phrase-syllables=at-least-11 -> base 816 -4
           end
           within phrase-type!=statement
-            when phrase-syllables=at-least-11 -> tone 944 28
-            when word-size=under-3 -> tone 832 28
+            when phrase-syllables=at-least-11 -> base 944 -4
+            when word-size=under-3 -> base 832 -4
           end
-          otherwise -> tone 824 28
+          otherwise -> base 824 -4
         end
-        when word-accent!=0,minor -> tone 1104 32
+        when word-accent!=0,minor -> base 1104
       end
       within previous-tone=at-least-2
         within nuclear-tone=plain
           within word-accent=0,minor
-            when phrase-syllables=under-3 -> tone 1008 72
+            when phrase-syllables=under-3 -> base 1008
             within syllable-in-phrase=under-5
-              when phrase-syllables=under-5 -> tone 872 72
-              otherwise -> tone 848 72
+              when phrase-syllables=under-5 -> base 872
+              otherwise -> base 848
             end
-            when phrase-syllables=under-8 -> tone 832 72
-            otherwise -> tone 800 72
+            when phrase-syllables=under-8 -> base 832
+            otherwise -> base 800
           end
           within syllable-in-phrase=under-3
-            when next-tone=under-32770 -> tone 952 76
-            otherwise -> tone 1064 76
+            when next-tone=under-32770 -> base 952
+            otherwise -> base 1064
           end
           within phrase-syllables=under-6
-            when phrase-syllables=under-5 -> tone 920 76
-            otherwise -> tone 888 76
+            when phrase-syllables=under-5 -> base 920
+            otherwise -> base 888
           end
           within phrase-syllables=under-8
-            when syllable-in-phrase=under-6 -> tone 872 76
-            otherwise -> tone 864 76
+            when syllable-in-phrase=under-6 -> base 872
+            otherwise -> base 864
           end
           within phrase-syllables=under-11
-            when syllable-in-phrase=under-9 -> tone 848 76
-            otherwise -> tone 840 76
+            when syllable-in-phrase=under-9 -> base 848
+            otherwise -> base 840
           end
-          when phrase-syllables=under-15 -> tone 832 76
-          otherwise -> tone 816 76
+          when phrase-syllables=under-15 -> base 832
+          otherwise -> base 816
         end
         when word-accent!=0,minor -> tone 1152 32
       end
@@ -937,58 +996,58 @@ within tone=at-least-2
     within previous-tone=at-least-3
       within phrase-syllables=under-4
         within word-accent=0,minor
-          when phrase-syllables=at-least-3 previous-tone=at-least-4 -> tone 904 28
-          otherwise -> tone 1000 28
+          when phrase-syllables=at-least-3 previous-tone=at-least-4 -> base 904
+          otherwise -> base 1000
         end
-        when phrase-syllables=under-3 -> tone 1048 32
-        otherwise -> tone 952 28
+        when phrase-syllables=under-3 -> base 1048
+        otherwise -> base 952 -4
       end
       within phrase-type=statement,comma,semicolon
         within syllable-in-phrase=under-5
           within word-accent=0,minor
-            when syllable-in-phrase=under-4 -> tone 856 28
-            otherwise -> tone 832 28
+            when syllable-in-phrase=under-4 -> base 856
+            otherwise -> base 832
           end
-          when syllable-in-phrase=under-4 -> tone 904 28
-          otherwise -> tone 872 28
+          when syllable-in-phrase=under-4 -> base 904 -4
+          otherwise -> base 872 -4
         end
         within word-accent=0,minor
           within phrase-syllables=at-least-8
             within syllable-in-phrase=under-10
-              when phrase-syllables=under-9 -> tone 792 28
-              otherwise -> tone 784 28
+              when phrase-syllables=under-9 -> base 792
+              otherwise -> base 784
             end
-            when syllable-in-phrase=under-13 -> tone 776 28
-            otherwise -> tone 768 28
+            when syllable-in-phrase=under-13 -> base 776
+            otherwise -> base 768
           end
-          when phrase-syllables=at-least-7 -> tone 800 28
+          when phrase-syllables=at-least-7 -> base 800
         end
         within word-accent!=0,minor
           within phrase-syllables=under-8
-            when syllable-in-phrase=under-6 -> tone 856 28
-            otherwise -> tone 848 28
+            when syllable-in-phrase=under-6 -> base 856 -4
+            otherwise -> base 848 -4
           end
-          when phrase-syllables=under-9 -> tone 832 32
+          when phrase-syllables=under-9 -> base 832
           within phrase-syllables=under-12 syllable-in-phrase=under-10
-            when syllable-in-phrase=under-9 -> tone 832 28
-            otherwise -> tone 824 28
+            when syllable-in-phrase=under-9 -> base 832 -4
+            otherwise -> base 824 -4
           end
           within phrase-syllables=at-least-12
-            when phrase-syllables=at-least-21 -> tone 792 32
-            when phrase-syllables=under-13 -> tone 816 32
+            when phrase-syllables=at-least-21 -> base 792
+            when phrase-syllables=under-13 -> base 816
             within phrase-syllables=at-least-15
-              when syllable-in-phrase=under-16 -> tone 808 32
-              otherwise -> tone 800 28
+              when syllable-in-phrase=under-16 -> base 808
+              otherwise -> base 800 -4
             end
-            when phrase-syllables=at-least-14 -> tone 808 28
+            when phrase-syllables=at-least-14 -> base 808 -4
           end
         end
         otherwise -> tone 816 28
       end
       when nuclear-tone!=plain,question -> tone 960 28
       within word-accent!=0,minor
-        when syllable-in-phrase=under-8 -> tone 1104 32
-        otherwise -> tone 1200 32
+        when syllable-in-phrase=under-8 -> base 1104
+        otherwise -> base 1200
       end
     end
     otherwise -> tone 1056 28
@@ -998,64 +1057,64 @@ within tone=at-least-2
       within previous-tone=at-least-2
         within syllable-in-phrase=under-3
           within previous-tone=at-least-4 word-accent!=0,minor
-            when next-tone=under-3 -> tone 936 0
-            otherwise -> tone 1048 0
+            when next-tone=under-3 -> base 936
+            otherwise -> base 1048
           end
-          otherwise -> tone 984 0
+          otherwise -> base 984
         end
         within previous-tone=under-4
           within syllable-in-phrase=under-8
             within word-accent!=0,minor
-              when phrase-syllables=at-least-8 -> tone 824 0
-              when next-tone=at-least-2 syllable-in-phrase=at-least-5 -> tone 848 0
-              otherwise -> tone 864 0
+              when phrase-syllables=at-least-8 -> base 824
+              when next-tone=at-least-2 syllable-in-phrase=at-least-5 -> base 848
+              otherwise -> base 864
             end
-            when syllable-in-phrase=under-4 -> tone 848 0
+            when syllable-in-phrase=under-4 -> base 848
             within syllable-in-phrase=at-least-6
-              when syllable-in-phrase=under-7 -> tone 792 0
-              otherwise -> tone 784 0
+              when syllable-in-phrase=under-7 -> base 792
+              otherwise -> base 784
             end
           end
           within syllable-in-phrase=at-least-8
             within word-accent=0,minor
-              when syllable-in-phrase=under-9 -> tone 776 -4
-              otherwise -> tone 768 0
+              when syllable-in-phrase=under-9 -> base 776 -4
+              otherwise -> base 768
             end
             within syllable-in-phrase=at-least-14
-              when syllable-in-phrase=under-18 -> tone 792 0
-              otherwise -> tone 784 0
+              when syllable-in-phrase=under-18 -> base 792
+              otherwise -> base 784
             end
             within syllable-in-phrase=under-11
-              when syllable-in-phrase=under-9 -> tone 816 0
-              otherwise -> tone 808 0
+              when syllable-in-phrase=under-9 -> base 816
+              otherwise -> base 808
             end
           end
         end
         within previous-tone=at-least-4
-          when word-accent!=0,minor -> tone 944 0
+          when word-accent!=0,minor -> base 944
           within phrase-syllables=at-least-9
-            when syllable-in-phrase=under-9 -> tone 776 -4
-            when phrase-syllables=under-15 -> tone 768 0
-            otherwise -> tone 752 0
+            when syllable-in-phrase=under-9 -> base 776 -4
+            when phrase-syllables=under-15 -> base 768
+            otherwise -> base 752
           end
-          when phrase-syllables=under-5 -> tone 848 0
+          when phrase-syllables=under-5 -> base 848
         end
-        otherwise -> tone 800 0
+        otherwise -> base 800
       end
       within phrase-syllables=at-least-4
         within word-accent=0,minor
-          when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 952 0
+          when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 952
           within phrase-syllables=at-least-7
-            when phrase-syllables=under-8 -> tone 792 0
-            otherwise -> tone 776 0
+            when phrase-syllables=under-8 -> base 792
+            otherwise -> base 776
           end
         end
-        when word-accent!=0,minor word-size=under-3 -> tone 1128 0
-        otherwise -> tone 848 0
+        when word-accent!=0,minor word-size=under-3 -> base 1128
+        otherwise -> base 848
       end
     end
     within targets=at-least-3
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 912 0
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 912
       within phrase-syllables=at-least-4
         within syllable-in-phrase=under-5
           within word-accent!=0,minor
@@ -1101,389 +1160,389 @@ within tone=at-least-2
   within phrase-syllables=under-4
     within word-accent=0,minor
       within syllable-in-phrase=at-least-2
-        when nuclear-tone!=plain,question -> tone 992 0
-        when targets=at-least-3 -> tone 888 -4
-        when previous-tone=under-2 -> tone 888 -4
-        when previous-tone=at-least-4 -> tone 936 0
+        when nuclear-tone!=plain,question -> base 992
+        when targets=at-least-3 -> base 888 -4
+        when previous-tone=under-2 -> base 888 -4
+        when previous-tone=at-least-4 -> base 936
       end
-      otherwise -> tone 984 0
+      otherwise -> base 984
     end
     within previous-tone=under-2
-      when phrase-syllables=under-3 targets=under-3 -> tone 1264 0
-      when phrase-syllables=at-least-3 phrase-type=statement,comma targets=under-3 -> tone 936 0
+      when phrase-syllables=under-3 targets=under-3 -> base 1264
+      when phrase-syllables=at-least-3 phrase-type=statement,comma targets=under-3 -> base 936
     end
     within previous-tone=at-least-2
-      when phrase-type!=statement,comma -> tone 1128 0
-      when phrase-syllables=under-3 previous-tone=at-least-4 tone=at-least-4 -> tone 1056 0
+      when phrase-type!=statement,comma -> base 1128
+      when phrase-syllables=under-3 previous-tone=at-least-4 tone=at-least-4 -> base 1056
       within phrase-syllables=at-least-3 word-size=at-least-2
-        when targets=under-3 -> tone 992 0
-        otherwise -> tone 936 0
+        when targets=under-3 -> base 992
+        otherwise -> base 936
       end
     end
-    otherwise -> tone 1040 0
+    otherwise -> base 1040
   end
   within word-accent=0,minor
     within nuclear-tone!=plain
-      when tone=at-least-4 -> tone 1232 0
+      when tone=at-least-4 -> base 1232
       within phrase-type=statement,comma,semicolon,yes-no,double-question
         within syllable-in-word=under-1
-          when syllable-in-phrase=at-least-9 -> tone 1128 0
-          when phrase-syllables=at-least-8 -> tone 1088 0
+          when syllable-in-phrase=at-least-9 -> base 1128
+          when phrase-syllables=at-least-8 -> base 1088
         end
-        otherwise -> tone 1040 0
+        otherwise -> base 1040
       end
-      when syllable-in-phrase=under-4 -> tone 952 0
-      when phrase-syllables=under-6 -> tone 928 0
-      otherwise -> tone 912 0
+      when syllable-in-phrase=under-4 -> base 952
+      when phrase-syllables=under-6 -> base 928
+      otherwise -> base 912
     end
     within phrase-syllables=under-6
-      when syllable-in-phrase=under-4 -> tone 848 0
-      when onset-class!=$sonorant-consonants-or-fricative previous-tone=at-least-4 -> tone 888 -4
-      otherwise -> tone 816 0
+      when syllable-in-phrase=under-4 -> base 848
+      when onset-class!=$sonorant-consonants-or-fricative previous-tone=at-least-4 -> base 888 -4
+      otherwise -> base 816
     end
     within phrase-syllables=under-9
-      when phrase-syllables=under-7 -> tone 800 0
-      when syllable-in-word=under-2 syllable-in-phrase=at-least-7 -> tone 784 0
-      when syllable-in-word=at-least-2 syllable-in-phrase=at-least-7 -> tone 832 0
-      otherwise -> tone 792 0
+      when phrase-syllables=under-7 -> base 800
+      when syllable-in-word=under-2 syllable-in-phrase=at-least-7 -> base 784
+      when syllable-in-word=at-least-2 syllable-in-phrase=at-least-7 -> base 832
+      otherwise -> base 792
     end
-    when syllable-in-phrase=under-9 -> tone 776 -4
+    when syllable-in-phrase=under-9 -> base 776 -4
     within tone=under-4
-      when previous-tone=under-2 phrase-syllables=at-least-13 -> tone 760 0
+      when previous-tone=under-2 phrase-syllables=at-least-13 -> base 760
       within previous-tone=at-least-3
         within syllable-in-phrase=at-least-12
-          when syllable-in-phrase=under-13 -> tone 760 -4
-          when syllable-in-phrase=under-17 phrase-syllables=under-15 -> tone 760 0
-          otherwise -> tone 752 0
+          when syllable-in-phrase=under-13 -> base 760 -4
+          when syllable-in-phrase=under-17 phrase-syllables=under-15 -> base 760
+          otherwise -> base 752
         end
-        when syllable-in-phrase=at-least-11 -> tone 760 0
+        when syllable-in-phrase=at-least-11 -> base 760
       end
     end
     within tone=at-least-4
       within syllable-in-phrase=at-least-12
-        when syllable-in-phrase=under-13 -> tone 760 -4
+        when syllable-in-phrase=under-13 -> base 760 -4
         within previous-tone=under-3
-          when syllable-in-phrase=at-least-18 -> tone 744 0
-          when syllable-in-phrase=under-15 -> tone 760 0
+          when syllable-in-phrase=at-least-18 -> base 744
+          when syllable-in-phrase=under-15 -> base 760
         end
-        otherwise -> tone 752 0
+        otherwise -> base 752
       end
-      when syllable-in-phrase=at-least-11 -> tone 760 0
+      when syllable-in-phrase=at-least-11 -> base 760
     end
-    otherwise -> tone 768 0
+    otherwise -> base 768
   end
   within previous-tone=under-2
     within targets=under-3
       within syllable-in-word=under-2
         within nuclear-tone!=plain
           within onset-class=$approximants phrase-syllables=at-least-8
-            when phrase-syllables=under-10 -> tone 1240 0
-            otherwise -> tone 1184 0
+            when phrase-syllables=under-10 -> base 1240
+            otherwise -> base 1184
           end
-          otherwise -> tone 1296 0
+          otherwise -> base 1296
         end
         within word-size=at-least-2
-          when syllable-in-phrase=at-least-18 phrase-syllables=at-least-12 onset-class=$sonorant-consonants -> tone 1136 0
-          otherwise -> tone 1128 0
+          when syllable-in-phrase=at-least-18 phrase-syllables=at-least-12 onset-class=$sonorant-consonants -> base 1136
+          otherwise -> base 1128
         end
       end
       within syllable-in-word=at-least-2
         within previous-tone=under-1
-          when phrase-syllables=under-7 -> tone 888 0
-          otherwise -> tone 832 0
+          when phrase-syllables=under-7 -> base 888
+          otherwise -> base 832
         end
         within syllable-in-phrase=at-least-8
-          when syllable-in-phrase=under-11 -> tone 808 0
-          otherwise -> tone 800 0
+          when syllable-in-phrase=under-11 -> base 808
+          otherwise -> base 800
         end
       end
     end
     within targets=at-least-3
-      when phrase-type!=statement,comma -> tone 1096 0
+      when phrase-type!=statement,comma -> base 1096
       within syllable-in-phrase=at-least-6
         within phrase-syllables=under-10
-          when phrase-syllables=under-9 -> tone 824 0
-          otherwise -> tone 816 0
+          when phrase-syllables=under-9 -> base 824
+          otherwise -> base 816
         end
-        when phrase-syllables=under-12 -> tone 808 0
-        otherwise -> tone 792 0
+        when phrase-syllables=under-12 -> base 808
+        otherwise -> base 792
       end
-      when phrase-syllables=under-5 -> tone 888 0
-      when phrase-syllables=at-least-6 -> tone 848 0
+      when phrase-syllables=under-5 -> base 888
+      when phrase-syllables=at-least-6 -> base 848
     end
-    otherwise -> tone 864 0
+    otherwise -> base 864
   end
   within nuclear-tone!=plain
     within nuclear-tone!=plain,question
-      when targets=at-least-3 -> tone 960 0
-      when previous-tone=under-4 -> tone 1008 0
-      otherwise -> tone 1024 0
+      when targets=at-least-3 -> base 960
+      when previous-tone=under-4 -> base 1008
+      otherwise -> base 1024
     end
     within targets=at-least-3
-      when onset-class=$sonorant-consonants -> tone 1096 0
-      otherwise -> tone 1184 0
+      when onset-class=$sonorant-consonants -> base 1096
+      otherwise -> base 1184
     end
     within phrase-syllables=7..12
-      when onset-class=$sonorant-consonants -> tone 1184 0
-      when previous-tone=under-4 -> tone 1240 0
+      when onset-class=$sonorant-consonants -> base 1184
+      when previous-tone=under-4 -> base 1240
     end
-    otherwise -> tone 1296 0
+    otherwise -> base 1296
   end
   within previous-tone=under-4
     within phrase-syllables=at-least-7
       within phrase-syllables=under-10
-        when phrase-syllables=under-8 -> tone 832 0
-        when phrase-syllables=under-9 -> tone 824 0
-        otherwise -> tone 816 0
+        when phrase-syllables=under-8 -> base 832
+        when phrase-syllables=under-9 -> base 824
+        otherwise -> base 816
       end
       within syllable-in-phrase=under-23
-        when phrase-syllables=under-12 -> tone 808 0
-        when phrase-syllables=under-15 -> tone 800 0
-        when syllable-in-phrase=under-19 -> tone 792 0
+        when phrase-syllables=under-12 -> base 808
+        when phrase-syllables=under-15 -> base 800
+        when syllable-in-phrase=under-19 -> base 792
       end
-      otherwise -> tone 784 0
+      otherwise -> base 784
     end
     within phrase-syllables=at-least-5
-      when phrase-syllables=under-6 -> tone 864 0
-      otherwise -> tone 848 0
+      when phrase-syllables=under-6 -> base 864
+      otherwise -> base 848
     end
   end
   within previous-tone=at-least-4
     within tone=under-4
       within phrase-syllables=at-least-7
         within phrase-syllables=under-10
-          when syllable-in-word=under-1 -> tone 864 0
-          when syllable-in-phrase=at-least-8 -> tone 816 0
-          when word-size=at-least-3 -> tone 848 0
-          when syllable-in-phrase=under-7 -> tone 832 0
+          when syllable-in-word=under-1 -> base 864
+          when syllable-in-phrase=at-least-8 -> base 816
+          when word-size=at-least-3 -> base 848
+          when syllable-in-phrase=under-7 -> base 832
         end
         within phrase-syllables=at-least-10
-          when phrase-syllables=at-least-15 -> tone 792 0
+          when phrase-syllables=at-least-15 -> base 792
           within phrase-syllables=under-14
-            when syllable-in-phrase=under-11 -> tone 808 0
-            otherwise -> tone 800 0
+            when syllable-in-phrase=under-11 -> base 808
+            otherwise -> base 800
           end
         end
-        otherwise -> tone 824 0
+        otherwise -> base 824
       end
       within syllable-in-phrase=at-least-4
-        when syllable-in-word=under-2 onset-class=nasal -> tone 856 0
-        when syllable-in-word=2 -> tone 888 0
-        otherwise -> tone 848 0
+        when syllable-in-word=under-2 onset-class=nasal -> base 856
+        when syllable-in-word=2 -> base 888
+        otherwise -> base 848
       end
-      when word-size=at-least-4 -> tone 976 0
+      when word-size=at-least-4 -> base 976
     end
     within tone=at-least-4
       within word-size=under-3
         within syllable-in-word=at-least-1
-          when phrase-syllables=under-18 syllable-in-phrase=10 onset-class=nasal,fricative -> tone 808 0
-          otherwise -> tone 944 0
+          when phrase-syllables=under-18 syllable-in-phrase=10 onset-class=nasal,fricative -> base 808
+          otherwise -> base 944
         end
-        when syllable-in-phrase=at-least-8 -> tone 864 0
+        when syllable-in-phrase=at-least-8 -> base 864
       end
       within word-size=at-least-3
-        when onset-class!=$sonorant-consonants-or-fricative -> tone 1000 0
-        when syllable-in-phrase=at-least-6 -> tone 800 0
-        when onset-class!=glide syllable-in-phrase=at-least-5 -> tone 848 0
+        when onset-class!=$sonorant-consonants-or-fricative -> base 1000
+        when syllable-in-phrase=at-least-6 -> base 800
+        when onset-class!=glide syllable-in-phrase=at-least-5 -> base 848
       end
     end
   end
-  otherwise -> tone 888 0
+  otherwise -> base 888
 end
 within tone=at-least-1
   within word-accent!=0,minor
-    when phrase-syllables=under-3 -> tone 1176 404
+    when phrase-syllables=under-3 -> base 1176
     within nuclear-tone!=plain
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1144 404
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1144
       when phrase-syllables=under-8 -> tone 1424 420
       otherwise -> tone 1336 420
     end
-    when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 1264 404
+    when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> base 1264
     within syllable-in-phrase=under-6
-      when phrase-syllables=under-5 -> tone 1024 404
-      when phrase-syllables=under-6 -> tone 1000 404
-      otherwise -> tone 984 404
+      when phrase-syllables=under-5 -> base 1024
+      when phrase-syllables=under-6 -> base 1000
+      otherwise -> base 984
     end
     within phrase-syllables=under-11
-      when phrase-syllables=under-8 -> tone 968 404
-      when phrase-syllables=under-9 -> tone 960 404
-      otherwise -> tone 952 404
+      when phrase-syllables=under-8 -> base 968
+      when phrase-syllables=under-9 -> base 960
+      otherwise -> base 952
     end
     within syllable-in-phrase=at-least-18
-      when syllable-in-phrase=under-22 -> tone 928 400
-      otherwise -> tone 920 404
+      when syllable-in-phrase=under-22 -> base 928 -4
+      otherwise -> base 920
     end
-    when syllable-in-phrase=under-12 -> tone 944 404
-    when syllable-in-phrase=under-14 -> tone 936 404
-    otherwise -> tone 928 404
+    when syllable-in-phrase=under-12 -> base 944
+    when syllable-in-phrase=under-14 -> base 936
+    otherwise -> base 928
   end
   within phrase-syllables=under-3
-    when word-size=under-2 -> tone 1120 384
-    when previous-tone=at-least-3 next-tone=under-32770 -> tone 1120 384
-    otherwise -> tone 1232 384
+    when word-size=under-2 -> base 1120
+    when previous-tone=at-least-3 next-tone=under-32770 -> base 1120
+    otherwise -> base 1232
   end
   within phrase-syllables=under-6
     within phrase-type!=statement,comma,semicolon
-      when nuclear-tone=plain,question -> tone 1008 384
-      otherwise -> tone 1088 380
+      when nuclear-tone=plain,question -> base 1008
+      otherwise -> base 1088 -4
     end
-    when phrase-syllables=under-4 -> tone 1024 380
-    when syllable-in-phrase=under-4 -> tone 976 380
-    otherwise -> tone 952 380
+    when phrase-syllables=under-4 -> base 1024 -4
+    when syllable-in-phrase=under-4 -> base 976 -4
+    otherwise -> base 952 -4
   end
   when nuclear-tone!=plain -> tone 1272 400
-  when phrase-syllables=under-7 -> tone 936 384
-  when phrase-syllables=under-8 -> tone 928 380
+  when phrase-syllables=under-7 -> base 936
+  when phrase-syllables=under-8 -> base 928 -4
   within phrase-syllables=under-10
-    when previous-tone=at-least-4 next-tone=at-least-32770 onset-class=$approximants -> tone 936 384
-    otherwise -> tone 912 384
+    when previous-tone=at-least-4 next-tone=at-least-32770 onset-class=$approximants -> base 936
+    otherwise -> base 912
   end
   within syllable-in-phrase=under-11
-    when phrase-syllables=under-11 -> tone 904 380
-    otherwise -> tone 896 380
+    when phrase-syllables=under-11 -> base 904 -4
+    otherwise -> base 896 -4
   end
-  when syllable-in-phrase=at-least-16 -> tone 880 380
-  when phrase-syllables=under-14 -> tone 896 384
-  otherwise -> tone 888 384
+  when syllable-in-phrase=at-least-16 -> base 880 -4
+  when phrase-syllables=under-14 -> base 896
+  otherwise -> base 888
 end
 within previous-tone=at-least-4
   within nuclear-tone=plain
     within syllable-in-phrase=at-least-2
       within phrase-syllables=under-5
         within word-accent=0,minor
-          when phrase-syllables=under-4 -> tone 888 -4
-          otherwise -> tone 848 0
+          when phrase-syllables=under-4 -> base 888 -4
+          otherwise -> base 848
         end
-        when phrase-syllables=under-4 -> tone 936 0
-        otherwise -> tone 888 0
+        when phrase-syllables=under-4 -> base 936
+        otherwise -> base 888
       end
       within word-accent=0,minor
         within phrase-syllables=at-least-9
-          when phrase-syllables=under-10 -> tone 776 -4
-          when phrase-syllables=under-13 syllable-in-phrase=under-11 -> tone 768 0
+          when phrase-syllables=under-10 -> base 776 -4
+          when phrase-syllables=under-13 syllable-in-phrase=under-11 -> base 768
           within phrase-syllables=at-least-13
-            when syllable-in-phrase=under-13 -> tone 760 -4
-            when syllable-in-phrase=at-least-14 -> tone 752 0
+            when syllable-in-phrase=under-13 -> base 760 -4
+            when syllable-in-phrase=at-least-14 -> base 752
           end
-          otherwise -> tone 760 0
+          otherwise -> base 760
         end
-        when syllable-in-phrase=under-5 -> tone 816 0
-        when syllable-in-phrase=under-6 -> tone 800 0
-        when phrase-syllables=at-least-8 -> tone 784 0
+        when syllable-in-phrase=under-5 -> base 816
+        when syllable-in-phrase=under-6 -> base 800
+        when phrase-syllables=at-least-8 -> base 784
       end
       within word-accent!=0,minor
         within phrase-syllables=under-9
           within phrase-syllables=under-7
-            when phrase-syllables=under-6 -> tone 864 0
-            otherwise -> tone 848 0
+            when phrase-syllables=under-6 -> base 864
+            otherwise -> base 848
           end
-          when syllable-in-phrase=under-7 -> tone 832 0
-          otherwise -> tone 824 0
+          when syllable-in-phrase=under-7 -> base 832
+          otherwise -> base 824
         end
-        when phrase-type!=statement,comma -> tone 944 0
+        when phrase-type!=statement,comma -> base 944
         within syllable-in-phrase=under-11
-          when syllable-in-phrase=under-9 -> tone 816 0
-          otherwise -> tone 808 0
+          when syllable-in-phrase=under-9 -> base 816
+          otherwise -> base 808
         end
-        when phrase-syllables=under-15 -> tone 800 0
-        when syllable-in-phrase=at-least-19 -> tone 784 0
+        when phrase-syllables=under-15 -> base 800
+        when syllable-in-phrase=at-least-19 -> base 784
       end
-      otherwise -> tone 792 0
+      otherwise -> base 792
     end
-    when word-accent!=0,minor -> tone 1040 0
+    when word-accent!=0,minor -> base 1040
   end
   within nuclear-tone!=plain
     within onset-class=$sonorant-consonants
       within onset-class!=$approximants
         when phrase-type=statement,comma,semicolon,yes-no,double-question -> tone 1200 32
-        otherwise -> tone 960 0
+        otherwise -> base 960
       end
       within nuclear-tone=plain,question
-        when word-accent=0,minor -> tone 1040 0
-        when syllable-in-phrase=under-6 -> tone 1096 0
-        otherwise -> tone 1136 0
+        when word-accent=0,minor -> base 1040
+        when syllable-in-phrase=under-6 -> base 1096
+        otherwise -> base 1136
       end
       within word-accent=0,minor
-        when syllable-in-phrase=under-7 -> tone 920 0
-        otherwise -> tone 904 0
+        when syllable-in-phrase=under-7 -> base 920
+        otherwise -> base 904
       end
-      when syllable-in-phrase=at-least-5 -> tone 952 0
+      when syllable-in-phrase=at-least-5 -> base 952
     end
     within onset-class!=$sonorant-consonants
       within nuclear-tone=plain,question
         within syllable-in-phrase=under-11
-          when syllable-in-word=under-1 -> tone 1096 0
-          when syllable-in-phrase=under-7 phrase-syllables=at-least-7 -> tone 1096 0
+          when syllable-in-word=under-1 -> base 1096
+          when syllable-in-phrase=under-7 phrase-syllables=at-least-7 -> base 1096
         end
-        when syllable-in-phrase=at-least-11 syllable-in-word=at-least-1 -> tone 1096 0
-        otherwise -> tone 1184 0
+        when syllable-in-phrase=at-least-11 syllable-in-word=at-least-1 -> base 1096
+        otherwise -> base 1184
       end
-      when syllable-in-phrase=at-least-5 -> tone 944 0
+      when syllable-in-phrase=at-least-5 -> base 944
     end
   end
-  otherwise -> tone 984 0
+  otherwise -> base 984
 end
 within previous-tone=under-1
   within phrase-type!=statement,comma,semicolon
     within onset-class=$approximants
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 944 0
-      when onset-class=glide -> tone 1184 0
-      when phrase-syllables=under-10 -> tone 1040 0
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 944
+      when onset-class=glide -> base 1184
+      when phrase-syllables=under-10 -> base 1040
     end
     within onset-class!=$approximants
       when onset-class=$sonorant-consonants -> tone 1200 32
-      when syllable-in-phrase=at-least-9 -> tone 928 0
-      when phrase-syllables=at-least-5 -> tone 1096 0
+      when syllable-in-phrase=at-least-9 -> base 928
+      when phrase-syllables=at-least-5 -> base 1096
     end
-    otherwise -> tone 1128 0
+    otherwise -> base 1128
   end
   within syllable-in-phrase=under-3
-    when phrase-syllables=under-3 -> tone 1040 0
-    when onset-class=$approximants -> tone 888 -4
-    otherwise -> tone 936 0
+    when phrase-syllables=under-3 -> base 1040
+    when onset-class=$approximants -> base 888 -4
+    otherwise -> base 936
   end
   within phrase-syllables=under-7
     within word-accent=0,minor phrase-syllables=at-least-5
-      when phrase-syllables=under-6 -> tone 816 0
-      otherwise -> tone 800 0
+      when phrase-syllables=under-6 -> base 816
+      otherwise -> base 800
     end
     within word-accent!=0,minor
-      when phrase-syllables=under-5 -> tone 888 0
-      when phrase-syllables=under-6 -> tone 864 0
+      when phrase-syllables=under-5 -> base 888
+      when phrase-syllables=under-6 -> base 864
     end
-    otherwise -> tone 848 0
+    otherwise -> base 848
   end
   within word-accent=0,minor
     within syllable-in-phrase=at-least-9
-      when syllable-in-phrase=under-11 -> tone 768 0
-      when syllable-in-phrase=under-14 -> tone 760 0
-      otherwise -> tone 752 0
+      when syllable-in-phrase=under-11 -> base 768
+      when syllable-in-phrase=under-14 -> base 760
+      otherwise -> base 752
     end
-    when syllable-in-phrase=at-least-8 -> tone 776 -4
-    when syllable-in-phrase=at-least-7 -> tone 784 0
+    when syllable-in-phrase=at-least-8 -> base 776 -4
+    when syllable-in-phrase=at-least-7 -> base 784
   end
   within word-accent!=0,minor
     within syllable-in-phrase=under-8
-      when phrase-syllables=under-8 -> tone 832 0
-      otherwise -> tone 824 0
+      when phrase-syllables=under-8 -> base 832
+      otherwise -> base 824
     end
     within phrase-syllables=under-12
-      when syllable-in-phrase=under-9 -> tone 816 0
-      otherwise -> tone 808 0
+      when syllable-in-phrase=under-9 -> base 816
+      otherwise -> base 808
     end
-    when syllable-in-phrase=under-14 -> tone 800 0
+    when syllable-in-phrase=under-14 -> base 800
   end
-  otherwise -> tone 792 0
+  otherwise -> base 792
 end
 within previous-tone=under-2
   within nuclear-tone!=plain
     within onset-class=$sonorant-consonants
       when onset-class!=$approximants -> tone 1200 32
       within word-accent=0,minor
-        when phrase-type=statement,comma,semicolon,yes-no,double-question -> tone 1080 136
-        otherwise -> tone 944 136
+        when phrase-type=statement,comma,semicolon,yes-no,double-question -> base 1080
+        otherwise -> base 944
       end
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1024 144
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1024
     end
     within onset-class!=$sonorant-consonants
       within nuclear-tone!=plain,question
@@ -1495,132 +1554,132 @@ within previous-tone=under-2
     otherwise -> tone 1144 144
   end
   within word-accent=0,minor
-    when phrase-syllables=under-3 -> tone 1032 136
+    when phrase-syllables=under-3 -> base 1032
     within phrase-syllables=under-6
-      when syllable-in-phrase=at-least-4 -> tone 864 136
-      when syllable-in-phrase=under-3 -> tone 928 136
-      otherwise -> tone 888 136
+      when syllable-in-phrase=at-least-4 -> base 864
+      when syllable-in-phrase=under-3 -> base 928
+      otherwise -> base 888
     end
     within syllable-in-phrase=under-7
-      when phrase-syllables=under-7 -> tone 848 136
-      otherwise -> tone 832 136
+      when phrase-syllables=under-7 -> base 848
+      otherwise -> base 832
     end
     within phrase-syllables=under-11
-      when phrase-syllables=under-9 -> tone 824 136
-      otherwise -> tone 816 136
+      when phrase-syllables=under-9 -> base 824
+      otherwise -> base 816
     end
-    when syllable-in-phrase=under-12 -> tone 808 136
-    when syllable-in-phrase=under-16 -> tone 800 136
-    otherwise -> tone 792 136
+    when syllable-in-phrase=under-12 -> base 808
+    when syllable-in-phrase=under-16 -> base 800
+    otherwise -> base 792
   end
-  when syllable-in-phrase=under-2 -> tone 1088 144
+  when syllable-in-phrase=under-2 -> base 1088
   within syllable-in-phrase=under-5
-    when phrase-syllables=under-4 -> tone 984 144
-    when syllable-in-phrase=under-4 -> tone 936 144
-    otherwise -> tone 912 144
+    when phrase-syllables=under-4 -> base 984
+    when syllable-in-phrase=under-4 -> base 936
+    otherwise -> base 912
   end
   within syllable-in-phrase=under-8
-    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1000 144
-    when syllable-in-phrase=under-6 -> tone 888 144
-    when syllable-in-phrase=under-7 -> tone 880 144
-    otherwise -> tone 872 144
+    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1000
+    when syllable-in-phrase=under-6 -> base 888
+    when syllable-in-phrase=under-7 -> base 880
+    otherwise -> base 872
   end
   within phrase-syllables=under-12
-    when phrase-syllables=under-10 -> tone 864 144
-    otherwise -> tone 856 144
+    when phrase-syllables=under-10 -> base 864
+    otherwise -> base 856
   end
-  when syllable-in-phrase=under-13 -> tone 848 144
-  when phrase-syllables=under-19 -> tone 840 144
-  otherwise -> tone 832 144
+  when syllable-in-phrase=under-13 -> base 848
+  when phrase-syllables=under-19 -> base 840
+  otherwise -> base 832
 end
 within previous-tone=under-3
   within nuclear-tone!=plain
     within word-accent=0,minor
       within phrase-type=statement,comma,semicolon,yes-no,double-question
-        when onset-class=$approximants -> tone 1056 28
-        otherwise -> tone 1136 28
+        when onset-class=$approximants -> base 1056
+        otherwise -> base 1136
       end
-      when phrase-syllables=at-least-7 -> tone 904 28
+      when phrase-syllables=at-least-7 -> base 904
     end
     within word-accent!=0,minor
       within phrase-type=statement,comma,semicolon,yes-no,double-question
-        when onset-class=nasal -> tone 1200 32
-        when onset-class!=$sonorant-consonants phrase-syllables=at-least-11 -> tone 1200 32
-        otherwise -> tone 1104 32
+        when onset-class=nasal -> base 1200
+        when onset-class!=$sonorant-consonants phrase-syllables=at-least-11 -> base 1200
+        otherwise -> base 1104
       end
-      when phrase-syllables=under-5 -> tone 1016 32
-      when word-size=under-2 -> tone 968 32
+      when phrase-syllables=under-5 -> base 1016
+      when word-size=under-2 -> base 968
     end
     otherwise -> tone 968 28
   end
   within phrase-syllables=under-4
     within word-accent=0,minor
-      when phrase-syllables=under-3 -> tone 1000 28
-      otherwise -> tone 904 28
+      when phrase-syllables=under-3 -> base 1000
+      otherwise -> base 904
     end
-    when syllable-in-phrase=under-2 -> tone 1048 32
-    otherwise -> tone 952 28
+    when syllable-in-phrase=under-2 -> base 1048
+    otherwise -> base 952 -4
   end
   within phrase-syllables=under-8
-    when phrase-syllables=under-5 word-accent!=0,minor -> tone 904 28
+    when phrase-syllables=under-5 word-accent!=0,minor -> base 904 -4
     within phrase-syllables=at-least-5
       within word-accent=0,minor
-        when syllable-in-phrase=under-5 -> tone 832 28
-        when phrase-syllables=under-7 -> tone 816 28
-        otherwise -> tone 800 28
+        when syllable-in-phrase=under-5 -> base 832
+        when phrase-syllables=under-7 -> base 816
+        otherwise -> base 800
       end
-      when phrase-syllables=under-6 -> tone 872 28
-      when syllable-in-phrase=at-least-6 -> tone 848 28
+      when phrase-syllables=under-6 -> base 872 -4
+      when syllable-in-phrase=at-least-6 -> base 848 -4
     end
     otherwise -> tone 856 28
   end
   within word-accent=0,minor
     within phrase-syllables=under-11
-      when syllable-in-phrase=under-8 -> tone 792 28
-      otherwise -> tone 784 28
+      when syllable-in-phrase=under-8 -> base 792
+      otherwise -> base 784
     end
     within syllable-in-phrase=under-17
-      when syllable-in-phrase=under-12 -> tone 776 28
-      when syllable-in-phrase=under-16 -> tone 768 28
+      when syllable-in-phrase=under-12 -> base 776
+      when syllable-in-phrase=under-16 -> base 768
     end
-    otherwise -> tone 760 28
+    otherwise -> base 760
   end
-  when syllable-in-phrase=under-8 -> tone 832 32
+  when syllable-in-phrase=under-8 -> base 832
   within phrase-syllables=under-12
-    when syllable-in-phrase=under-9 -> tone 832 28
-    when syllable-in-phrase=under-10 -> tone 824 28
+    when syllable-in-phrase=under-9 -> base 832 -4
+    when syllable-in-phrase=under-10 -> base 824 -4
   end
   within phrase-syllables=at-least-12
-    when syllable-in-phrase=under-12 -> tone 816 32
+    when syllable-in-phrase=under-12 -> base 816
     within phrase-syllables=at-least-15
-      when phrase-syllables=under-17 -> tone 808 32
+      when phrase-syllables=under-17 -> base 808
       within syllable-in-phrase=at-least-17
         within syllable-in-phrase=at-least-20
-          when syllable-in-phrase=under-22 -> tone 800 32
-          otherwise -> tone 792 32
+          when syllable-in-phrase=under-22 -> base 800
+          otherwise -> base 792
         end
-        when syllable-in-phrase=under-18 -> tone 800 32
+        when syllable-in-phrase=under-18 -> base 800
       end
-      otherwise -> tone 800 28
+      otherwise -> base 800 -4
     end
-    when syllable-in-phrase=at-least-13 -> tone 808 28
+    when syllable-in-phrase=at-least-13 -> base 808 -4
   end
-  otherwise -> tone 816 28
+  otherwise -> base 816 -4
 end
 within nuclear-tone!=plain
   within onset-class=$sonorant-consonants
     within word-accent=0,minor
       when word-accent=0 -> tone 1152 80
-      when nuclear-tone=plain,question -> tone 1080 136
-      when phrase-syllables=under-5 -> tone 1032 136
-      otherwise -> tone 952 136
+      when nuclear-tone=plain,question -> base 1080
+      when phrase-syllables=under-5 -> base 1032
+      otherwise -> base 952
     end
     within onset-class!=glide
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1024 144
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1024
       when onset-class=$approximants -> tone 1104 32
       otherwise -> tone 1200 32
     end
-    when phrase-type=statement,comma,semicolon,yes-no,double-question -> tone 1144 144
+    when phrase-type=statement,comma,semicolon,yes-no,double-question -> base 1144
   end
   within onset-class!=$sonorant-consonants
     within phrase-type=statement,comma,semicolon,yes-no,double-question
@@ -1635,33 +1694,33 @@ end
 within onset-class=$approximants
   within syllable-in-word=under-1
     within word-accent=0,minor
-      when syllable-in-phrase=under-2 -> tone 1032 136
+      when syllable-in-phrase=under-2 -> base 1032
       within phrase-syllables=under-6
-        when syllable-in-phrase=at-least-4 -> tone 864 136
-        when phrase-syllables=under-4 -> tone 928 136
-        otherwise -> tone 888 136
+        when syllable-in-phrase=at-least-4 -> base 864
+        when phrase-syllables=under-4 -> base 928
+        otherwise -> base 888
       end
       within phrase-syllables=under-8
-        when syllable-in-phrase=under-6 -> tone 848 136
-        otherwise -> tone 832 136
+        when syllable-in-phrase=under-6 -> base 848
+        otherwise -> base 832
       end
       within phrase-syllables=under-12
-        when syllable-in-phrase=under-8 -> tone 824 136
-        when syllable-in-phrase=under-10 -> tone 816 136
+        when syllable-in-phrase=under-8 -> base 824
+        when syllable-in-phrase=under-10 -> base 816
       end
       within phrase-syllables=at-least-13
-        when syllable-in-phrase=under-16 -> tone 800 136
-        otherwise -> tone 792 136
+        when syllable-in-phrase=under-16 -> base 800
+        otherwise -> base 792
       end
-      otherwise -> tone 808 136
+      otherwise -> base 808
     end
-    when phrase-syllables=under-3 -> tone 1088 144
+    when phrase-syllables=under-3 -> base 1088
     within phrase-syllables=at-least-6
-      when syllable-in-phrase=at-least-9 -> tone 848 144
-      when syllable-in-phrase=under-7 -> tone 880 144
-      otherwise -> tone 872 144
+      when syllable-in-phrase=at-least-9 -> base 848
+      when syllable-in-phrase=under-7 -> base 880
+      otherwise -> base 872
     end
-    when phrase-syllables=at-least-5 -> tone 912 144
+    when phrase-syllables=at-least-5 -> base 912
   end
   within syllable-in-word=at-least-1
     within onset-class!=glide
@@ -1689,39 +1748,39 @@ within onset-class=$approximants
 end
 within onset-class!=$approximants
   within word-accent=0,minor
-    when syllable-in-phrase=under-2 -> tone 1032 136
-    when phrase-syllables=under-6 syllable-in-phrase=at-least-4 -> tone 864 136
+    when syllable-in-phrase=under-2 -> base 1032
+    when phrase-syllables=under-6 syllable-in-phrase=at-least-4 -> base 864
     within phrase-syllables=at-least-6
       within syllable-in-phrase=at-least-7
-        when phrase-syllables=at-least-11 -> tone 800 136
-        when syllable-in-phrase=under-8 -> tone 824 136
-        otherwise -> tone 816 136
+        when phrase-syllables=at-least-11 -> base 800
+        when syllable-in-phrase=under-8 -> base 824
+        otherwise -> base 816
       end
-      when onset-class=$sonorant-consonants-or-fricative -> tone 848 136
+      when onset-class=$sonorant-consonants-or-fricative -> base 848
     end
-    otherwise -> tone 888 136
+    otherwise -> base 888
   end
   within phrase-syllables=under-4
-    when syllable-in-phrase=under-2 -> tone 1088 144
-    otherwise -> tone 984 144
+    when syllable-in-phrase=under-2 -> base 1088
+    otherwise -> base 984
   end
   within phrase-syllables=at-least-5
     within syllable-in-phrase=under-7
-      when syllable-in-phrase=under-5 -> tone 912 144
-      when syllable-in-phrase=under-6 -> tone 888 144
-      when phrase-type=statement,comma -> tone 880 144
+      when syllable-in-phrase=under-5 -> base 912
+      when syllable-in-phrase=under-6 -> base 888
+      when phrase-type=statement,comma -> base 880
     end
     within syllable-in-phrase=at-least-7
       within syllable-in-phrase=at-least-11
-        when phrase-syllables=under-14 -> tone 848 144
-        when syllable-in-phrase=under-17 -> tone 840 144
-        otherwise -> tone 832 144
+        when phrase-syllables=under-14 -> base 848
+        when syllable-in-phrase=under-17 -> base 840
+        otherwise -> base 832
       end
-      when syllable-in-phrase=under-8 -> tone 872 144
-      when syllable-in-word=under-1 phrase-syllables=under-10 -> tone 864 144
-      when syllable-in-word=at-least-1 syllable-in-phrase=under-10 phrase-syllables=under-10 -> tone 864 144
+      when syllable-in-phrase=under-8 -> base 872
+      when syllable-in-word=under-1 phrase-syllables=under-10 -> base 864
+      when syllable-in-word=at-least-1 syllable-in-phrase=under-10 phrase-syllables=under-10 -> base 864
     end
-    otherwise -> tone 856 144
+    otherwise -> base 856
   end
 end
 otherwise -> tone 936 144
@@ -1736,55 +1795,55 @@ within tone=under-3
   end
   within word-accent=0,minor
     within phrase-syllables=under-4
-      when phrase-syllables=under-3 -> tone 1048 232
-      when onset-class=$approximants -> tone 1000 232
-      otherwise -> tone 952 232
+      when phrase-syllables=under-3 -> base 1048
+      when onset-class=$approximants -> base 1000
+      otherwise -> base 952
     end
     within syllable-in-phrase=under-5
-      when syllable-in-phrase=under-4 -> tone 904 232
-      otherwise -> tone 880 232
+      when syllable-in-phrase=under-4 -> base 904
+      otherwise -> base 880
     end
     within syllable-in-phrase=under-8
-      when syllable-in-phrase=under-6 -> tone 864 232
-      when phrase-syllables=under-8 -> tone 856 232
-      otherwise -> tone 848 232
+      when syllable-in-phrase=under-6 -> base 864
+      when phrase-syllables=under-8 -> base 856
+      otherwise -> base 848
     end
     within phrase-syllables=under-12
-      when syllable-in-phrase=under-9 -> tone 840 232
-      otherwise -> tone 832 232
+      when syllable-in-phrase=under-9 -> base 840
+      otherwise -> base 832
     end
-    when phrase-syllables=under-14 -> tone 824 232
-    otherwise -> tone 816 232
+    when phrase-syllables=under-14 -> base 824
+    otherwise -> base 816
   end
   within syllable-in-phrase=under-3
-    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 992 248
-    when phrase-syllables=under-3 -> tone 1104 244
-    otherwise -> tone 1000 244
+    when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 992 +4
+    when phrase-syllables=under-3 -> base 1104
+    otherwise -> base 1000
   end
   within phrase-syllables=under-7
-    when phrase-syllables=under-5 -> tone 952 244
-    when phrase-syllables=under-6 -> tone 928 244
-    otherwise -> tone 912 244
+    when phrase-syllables=under-5 -> base 952
+    when phrase-syllables=under-6 -> base 928
+    otherwise -> base 912
   end
   within syllable-in-phrase=under-8
-    when phrase-syllables=under-8 -> tone 896 244
-    otherwise -> tone 888 248
+    when phrase-syllables=under-8 -> base 896
+    otherwise -> base 888 +4
   end
   within syllable-in-phrase=at-least-14
-    when syllable-in-phrase=at-least-21 -> tone 848 248
-    when phrase-syllables=under-16 -> tone 864 248
-    otherwise -> tone 856 244
+    when syllable-in-phrase=at-least-21 -> base 848 +4
+    when phrase-syllables=under-16 -> base 864 +4
+    otherwise -> base 856
   end
   within syllable-in-phrase=at-least-11
-    when phrase-syllables=under-13 -> tone 872 244
-    otherwise -> tone 864 244
+    when phrase-syllables=under-13 -> base 872
+    otherwise -> base 864
   end
   within next-tone=under-32770
-    when next-tone=under-4 syllable-in-phrase=at-least-10 -> tone 872 244
-    when next-tone=at-least-4 onset-class=glide -> tone 960 244
+    when next-tone=under-4 syllable-in-phrase=at-least-10 -> base 872
+    when next-tone=at-least-4 onset-class=glide -> base 960
   end
-  when next-tone=at-least-32770 phrase-syllables=at-least-11 -> tone 872 244
-  otherwise -> tone 880 244
+  when next-tone=at-least-32770 phrase-syllables=at-least-11 -> base 872
+  otherwise -> base 880
 end
 within next-tone=under-32770
   when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 944 76
@@ -1840,242 +1899,262 @@ within phrase-type!=statement,comma,semicolon
     otherwise -> tone 1080 136
   end
   within word-accent!=0,minor
-    when syllable-in-phrase=under-3 -> tone 1152 76
-    otherwise -> tone 1008 76
+    when syllable-in-phrase=under-3 -> base 1152
+    otherwise -> base 1008
   end
   within phrase-syllables=under-5
-    when syllable-in-phrase=under-3 -> tone 1016 72
-    otherwise -> tone 984 72
+    when syllable-in-phrase=under-3 -> base 1016
+    otherwise -> base 984
   end
-  when syllable-in-phrase=under-5 -> tone 960 72
-  otherwise -> tone 936 72
+  when syllable-in-phrase=under-5 -> base 960
+  otherwise -> base 936
 end
 within phrase-syllables=under-4
   within word-accent=0,minor
-    when syllable-in-phrase=under-2 -> tone 1008 72
-    otherwise -> tone 912 72
+    when syllable-in-phrase=under-2 -> base 1008
+    otherwise -> base 912
   end
-  when phrase-syllables=at-least-3 word-size=at-least-2 -> tone 960 76
-  otherwise -> tone 1064 76
+  when phrase-syllables=at-least-3 word-size=at-least-2 -> base 960
+  otherwise -> base 1064
 end
 within word-accent=0,minor
   within phrase-syllables=under-6
-    when syllable-in-phrase=under-4 -> tone 872 72
-    otherwise -> tone 848 72
+    when syllable-in-phrase=under-4 -> base 872
+    otherwise -> base 848
   end
   within phrase-syllables=at-least-13
-    when previous-tone=at-least-3 syllable-in-phrase=under-15 -> tone 784 72
-    otherwise -> tone 776 72
+    when previous-tone=at-least-3 syllable-in-phrase=under-15 -> base 784
+    otherwise -> base 776
   end
-  when phrase-syllables=under-7 -> tone 832 72
+  when phrase-syllables=under-7 -> base 832
   within syllable-in-phrase=at-least-8
-    when syllable-in-phrase=under-10 -> tone 800 72
-    otherwise -> tone 792 72
+    when syllable-in-phrase=under-10 -> base 800
+    otherwise -> base 792
   end
   within word-size=under-3
-    when previous-tone=under-1 word-accent=0 -> tone 808 72
-    when previous-tone=at-least-1 phrase-syllables=at-least-8 -> tone 808 72
+    when previous-tone=under-1 word-accent=0 -> base 808
+    when previous-tone=at-least-1 phrase-syllables=at-least-8 -> base 808
   end
-  otherwise -> tone 816 72
+  otherwise -> base 816
 end
 within phrase-syllables=under-6 syllable-in-phrase=under-4
-  when word-size=at-least-4 previous-tone=at-least-4 -> tone 1000 76
-  otherwise -> tone 920 76
+  when word-size=at-least-4 previous-tone=at-least-4 -> base 1000
+  otherwise -> base 920
 end
 within phrase-syllables=at-least-6
   within syllable-in-phrase=under-7
-    when word-size=under-2 -> tone 904 76
-    when syllable-in-phrase=at-least-6 -> tone 864 76
-    when word-size=3 -> tone 936 76
-    otherwise -> tone 872 76
+    when word-size=under-2 -> base 904
+    when syllable-in-phrase=at-least-6 -> base 864
+    when word-size=3 -> base 936
+    otherwise -> base 872
   end
   within syllable-in-phrase=at-least-9
     within syllable-in-phrase=at-least-14
-      when phrase-syllables=under-17 -> tone 824 76
-      otherwise -> tone 816 76
+      when phrase-syllables=under-17 -> base 824
+      otherwise -> base 816
     end
-    when phrase-syllables=under-11 -> tone 840 76
-    when previous-tone=under-4 syllable-in-phrase=at-least-13 -> tone 824 76
-    when previous-tone=at-least-4 phrase-syllables=at-least-14 -> tone 856 76
-    otherwise -> tone 832 76
+    when phrase-syllables=under-11 -> base 840
+    when previous-tone=under-4 syllable-in-phrase=at-least-13 -> base 824
+    when previous-tone=at-least-4 phrase-syllables=at-least-14 -> base 856
+    otherwise -> base 832
   end
   within word-size=at-least-2
-    when onset-class=glide word-size=at-least-3 syllable-in-phrase=under-8 -> tone 880 76
-    otherwise -> tone 848 76
+    when onset-class=glide word-size=at-least-3 syllable-in-phrase=under-8 -> base 880
+    otherwise -> base 848
   end
 end
-otherwise -> tone 888 76
+otherwise -> base 888
+
+# The final nuclear syllable has its own endings.
+contour nuclear-final.1
+within targets=at-least-3
+  when tone=at-least-3 previous-tone=at-least-4 -> 144
+  when tone=at-least-3 -> 76
+  when previous-tone=2 -> 76
+  otherwise -> 32
+end
+otherwise -> 392
+
+contour nuclear-final.2
+when tone=under-2 -> 404
+when tone=at-least-3 -> 0
+when previous-tone=2 -> 76
+otherwise -> 32
+
+contour nuclear-final.3
+when tone=under-3 -> 244
+otherwise -> 76
 
 nuclear-final.1
 within targets=under-3
   within syllable-in-phrase=under-3
     within word-size=under-2
-      when syllable-in-phrase=under-1 -> tone 1248 396
+      when syllable-in-phrase=under-1 -> base 1248 +4
       within phrase-syllables=under-3
-        when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 1008 396
-        when nuclear-tone=plain -> tone 1128 392
-        otherwise -> tone 1216 392
+        when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> base 1008 +4
+        when nuclear-tone=plain -> base 1128
+        otherwise -> base 1216
       end
-      when phrase-type!=statement,comma,semicolon,yes-no -> tone 1136 392
+      when phrase-type!=statement,comma,semicolon,yes-no -> base 1136
       within previous-tone=under-2 onset-class=nasal,fricative
-        when previous-tone=at-least-1 -> tone 1128 392
-        when tone=under-3 -> tone 1072 392
+        when previous-tone=at-least-1 -> base 1128
+        when tone=under-3 -> base 1072
       end
     end
     within word-size=at-least-2
       within tone=under-3
         within syllable-in-phrase=under-2
           within previous-tone=under-3
-            when previous-tone=at-least-2 -> tone 1512 396
-            when next-tone=4..32769 -> tone 1040 396
+            when previous-tone=at-least-2 -> base 1512 +4
+            when next-tone=4..32769 -> base 1040 +4
           end
-          when previous-tone=at-least-3 phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 1040 396
-          otherwise -> tone 1248 396
+          when previous-tone=at-least-3 phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> base 1040 +4
+          otherwise -> base 1248 +4
         end
         within previous-tone=at-least-2
-          when phrase-type!=statement previous-tone=at-least-4 -> tone 1144 396
-          otherwise -> tone 1240 392
+          when phrase-type!=statement previous-tone=at-least-4 -> base 1144 +4
+          otherwise -> base 1240
         end
       end
       within tone=at-least-3
         within previous-tone=under-2
-          when phrase-syllables=under-3 -> tone 1352 392
-          otherwise -> tone 1344 396
+          when phrase-syllables=under-3 -> base 1352
+          otherwise -> base 1344 +4
         end
         within previous-tone=at-least-4
-          when phrase-syllables=under-3 -> tone 1144 396
-          otherwise -> tone 1088 396
+          when phrase-syllables=under-3 -> base 1144 +4
+          otherwise -> base 1088 +4
         end
         within phrase-type!=statement,comma,semicolon
-          when phrase-type=statement,comma,semicolon,yes-no,double-question -> tone 1384 392
-          otherwise -> tone 1216 392
+          when phrase-type=statement,comma,semicolon,yes-no,double-question -> base 1384
+          otherwise -> base 1216
         end
-        when phrase-syllables=under-3 -> tone 1128 392
+        when phrase-syllables=under-3 -> base 1128
       end
     end
-    otherwise -> tone 1024 392
+    otherwise -> base 1024
   end
   within phrase-type!=statement,comma,semicolon
     within phrase-type=statement,comma,semicolon,yes-no,double-question
       within tone=under-3
         within syllable-in-phrase=at-least-6 phrase-syllables=under-10 previous-tone=at-least-1
-          when previous-tone=under-2 syllable-in-phrase=under-8 -> tone 1232 396
-          when previous-tone=at-least-3 syllable-in-word=under-1 -> tone 1272 396
+          when previous-tone=under-2 syllable-in-phrase=under-8 -> base 1232 +4
+          when previous-tone=at-least-3 syllable-in-word=under-1 -> base 1272 +4
         end
-        otherwise -> tone 1184 396
+        otherwise -> base 1184 +4
       end
       within previous-tone=under-3 onset-class=$consonants-without-affricates
         within phrase-syllables=at-least-8
-          when previous-tone=under-1 syllable-in-phrase=at-least-9 phrase-syllables=under-12 -> tone 1328 392
+          when previous-tone=under-1 syllable-in-phrase=at-least-9 phrase-syllables=under-12 -> base 1328
           within previous-tone=at-least-1
             within syllable-in-phrase=under-9 syllable-in-word=at-least-1
-              when phrase-syllables=under-9 previous-tone=under-2 -> tone 1272 396
-              otherwise -> tone 1384 392
+              when phrase-syllables=under-9 previous-tone=under-2 -> base 1272 +4
+              otherwise -> base 1384
             end
-            when syllable-in-phrase=at-least-9 onset-class=$approximants -> tone 1328 392
+            when syllable-in-phrase=at-least-9 onset-class=$approximants -> base 1328
           end
-          otherwise -> tone 1272 396
+          otherwise -> base 1272 +4
         end
         within onset-class=fricative
-          when previous-tone=under-1 -> tone 1272 396
-          when syllable-in-phrase=under-6 -> tone 1328 392
+          when previous-tone=under-1 -> base 1272 +4
+          when syllable-in-phrase=under-6 -> base 1328
         end
       end
-      otherwise -> tone 1384 392
+      otherwise -> base 1384
     end
     within next-tone=under-32770
       within phrase-syllables=under-5
-        when onset-class!=$sonorant-consonants next-tone=at-least-3 -> tone 1216 392
-        otherwise -> tone 1008 396
+        when onset-class!=$sonorant-consonants next-tone=at-least-3 -> base 1216
+        otherwise -> base 1008 +4
       end
       within syllable-in-phrase=at-least-6
-        when phrase-syllables=under-9 -> tone 1216 396
-        when previous-tone=under-2 -> tone 1320 392
+        when phrase-syllables=under-9 -> base 1216 +4
+        when previous-tone=under-2 -> base 1320
       end
     end
     within next-tone=at-least-32770
       within phrase-syllables=at-least-5
         within syllable-in-phrase=at-least-11
-          when syllable-in-phrase=under-12 -> tone 1016 396
-          otherwise -> tone 1016 392
+          when syllable-in-phrase=under-12 -> base 1016 +4
+          otherwise -> base 1016
         end
         within word-size=under-2
-          when syllable-in-phrase=at-least-8 -> tone 1024 392
+          when syllable-in-phrase=at-least-8 -> base 1024
           within phrase-syllables=at-least-6
-            when phrase-syllables=under-7 -> tone 1056 392
-            otherwise -> tone 1048 392
+            when phrase-syllables=under-7 -> base 1056
+            otherwise -> base 1048
           end
         end
         within word-size=at-least-2 previous-tone=at-least-2
           within syllable-in-phrase=at-least-7
-            when syllable-in-phrase=under-9 -> tone 1040 396
-            otherwise -> tone 1112 392
+            when syllable-in-phrase=under-9 -> base 1040 +4
+            otherwise -> base 1112
           end
-          when phrase-syllables=at-least-6 -> tone 1056 392
+          when phrase-syllables=at-least-6 -> base 1056
         end
-        otherwise -> tone 1072 392
+        otherwise -> base 1072
       end
       within syllable-in-word=under-3
-        when previous-tone=under-4 -> tone 1096 392
-        otherwise -> tone 1104 392
+        when previous-tone=under-4 -> base 1096
+        otherwise -> base 1104
       end
     end
-    otherwise -> tone 1216 392
+    otherwise -> base 1216
   end
   within previous-tone=under-2
     within word-size=under-2
       within phrase-syllables=under-8
-        when syllable-in-phrase=under-4 -> tone 976 392
-        when phrase-syllables=under-6 -> tone 952 392
-        when phrase-syllables=under-7 -> tone 936 392
-        otherwise -> tone 920 392
+        when syllable-in-phrase=under-4 -> base 976
+        when phrase-syllables=under-6 -> base 952
+        when phrase-syllables=under-7 -> base 936
+        otherwise -> base 920
       end
-      when syllable-in-phrase=under-8 -> tone 912 396
+      when syllable-in-phrase=under-8 -> base 912 +4
       within syllable-in-phrase=at-least-14
         within phrase-syllables=at-least-16
-          when syllable-in-phrase=under-17 -> tone 880 392
-          when onset-class=$approximants -> tone 896 396
-          when phrase-syllables=at-least-19 -> tone 872 392
+          when syllable-in-phrase=under-17 -> base 880
+          when onset-class=$approximants -> base 896 +4
+          when phrase-syllables=at-least-19 -> base 872
         end
-        otherwise -> tone 880 396
+        otherwise -> base 880 +4
       end
-      when phrase-syllables=at-least-12 -> tone 888 392
-      when phrase-syllables=under-10 -> tone 904 392
+      when phrase-syllables=at-least-12 -> base 888
+      when phrase-syllables=under-10 -> base 904
     end
     within word-size=at-least-2
       within tone=under-3
         within syllable-in-phrase=under-5
           within word-size=under-4
-            when syllable-in-phrase=under-4 -> tone 976 392
-            otherwise -> tone 952 392
+            when syllable-in-phrase=under-4 -> base 976
+            otherwise -> base 952
           end
-          when onset-class=$sonorant-consonants-or-fricative -> tone 1128 392
-          otherwise -> tone 1040 392
+          when onset-class=$sonorant-consonants-or-fricative -> base 1128
+          otherwise -> base 1040
         end
         within syllable-in-phrase=under-7
-          when phrase-syllables=under-7 -> tone 936 392
-          otherwise -> tone 920 392
+          when phrase-syllables=under-7 -> base 936
+          otherwise -> base 920
         end
-        when phrase-syllables=under-9 -> tone 912 396
+        when phrase-syllables=under-9 -> base 912 +4
         within syllable-in-phrase=at-least-14
-          when phrase-syllables=under-16 -> tone 880 396
-          when phrase-syllables=at-least-21 -> tone 872 396
-          when syllable-in-phrase=under-19 -> tone 880 392
-          otherwise -> tone 872 392
+          when phrase-syllables=under-16 -> base 880 +4
+          when phrase-syllables=at-least-21 -> base 872 +4
+          when syllable-in-phrase=under-19 -> base 880
+          otherwise -> base 872
         end
-        when phrase-syllables=at-least-12 -> tone 888 392
-        when syllable-in-phrase=under-9 -> tone 904 392
+        when phrase-syllables=at-least-12 -> base 888
+        when syllable-in-phrase=under-9 -> base 904
       end
       within tone=at-least-3
-        when previous-tone=at-least-1 -> tone 1216 392
+        when previous-tone=at-least-1 -> base 1216
         within phrase-syllables=under-7
-          when phrase-syllables=under-5 -> tone 976 392
-          otherwise -> tone 936 392
+          when phrase-syllables=under-5 -> base 976
+          otherwise -> base 936
         end
-        when phrase-syllables=under-9 -> tone 920 392
+        when phrase-syllables=under-9 -> base 920
         within syllable-in-phrase=at-least-11
-          when phrase-syllables=under-15 -> tone 888 392
-          otherwise -> tone 880 392
+          when phrase-syllables=under-15 -> base 888
+          otherwise -> base 880
         end
       end
     end
@@ -2083,246 +2162,246 @@ within targets=under-3
   within previous-tone=at-least-2
     within syllable-in-phrase=under-5
       within syllable-in-word=under-3
-        when word-size=under-2 phrase-syllables=under-5 -> tone 976 392
+        when word-size=under-2 phrase-syllables=under-5 -> base 976
         within word-size=at-least-2
-          when previous-tone=under-4 syllable-in-phrase=under-4 -> tone 976 392
+          when previous-tone=under-4 syllable-in-phrase=under-4 -> base 976
           within previous-tone=at-least-4
             within tone=at-least-3
-              when syllable-in-word=under-2 -> tone 1032 392
-              otherwise -> tone 1184 392
+              when syllable-in-word=under-2 -> base 1032
+              otherwise -> base 1184
             end
-            when syllable-in-phrase=under-4 -> tone 976 392
+            when syllable-in-phrase=under-4 -> base 976
           end
         end
       end
       within syllable-in-word=at-least-3
         within previous-tone=under-4
           within tone=under-3
-            when phrase-type=statement onset-class!=$approximants -> tone 952 392
-            otherwise -> tone 1128 392
+            when phrase-type=statement onset-class!=$approximants -> base 952
+            otherwise -> base 1128
           end
-          when syllable-in-phrase=under-4 -> tone 976 392
+          when syllable-in-phrase=under-4 -> base 976
         end
         within previous-tone=at-least-4 phrase-syllables=under-5
-          when tone=under-3 -> tone 1128 392
-          when onset-class!=$approximants next-tone=at-least-32770 -> tone 1168 392
-          otherwise -> tone 1296 392
+          when tone=under-3 -> base 1128
+          when onset-class!=$approximants next-tone=at-least-32770 -> base 1168
+          otherwise -> base 1296
         end
       end
-      otherwise -> tone 952 392
+      otherwise -> base 952
     end
     within previous-tone=under-4
       within syllable-in-phrase=under-7
-        when phrase-syllables=under-7 -> tone 936 392
-        otherwise -> tone 920 392
+        when phrase-syllables=under-7 -> base 936
+        otherwise -> base 920
       end
-      when phrase-syllables=under-9 -> tone 912 396
+      when phrase-syllables=under-9 -> base 912 +4
       within phrase-syllables=at-least-15
         within phrase-syllables=at-least-16
-          when phrase-syllables=under-18 -> tone 880 392
+          when phrase-syllables=under-18 -> base 880
           within syllable-in-phrase=at-least-18
-            when syllable-in-phrase=under-19 -> tone 880 392
-            when syllable-in-phrase=at-least-20 next-tone=at-least-4 -> tone 872 396
-            otherwise -> tone 872 392
+            when syllable-in-phrase=under-19 -> base 880
+            when syllable-in-phrase=at-least-20 next-tone=at-least-4 -> base 872 +4
+            otherwise -> base 872
           end
         end
-        otherwise -> tone 880 396
+        otherwise -> base 880 +4
       end
-      when phrase-syllables=at-least-12 -> tone 888 392
-      when phrase-syllables=under-10 -> tone 904 392
-      when word-size=at-least-3 phrase-type!=statement next-tone=at-least-4 -> tone 936 392
+      when phrase-syllables=at-least-12 -> base 888
+      when phrase-syllables=under-10 -> base 904
+      when word-size=at-least-3 phrase-type!=statement next-tone=at-least-4 -> base 936
     end
     within previous-tone=at-least-4
       within tone=under-3
         within phrase-syllables=under-8
-          when phrase-syllables=under-7 -> tone 936 392
-          otherwise -> tone 920 392
+          when phrase-syllables=under-7 -> base 936
+          otherwise -> base 920
         end
-        when phrase-syllables=under-9 -> tone 912 396
+        when phrase-syllables=under-9 -> base 912 +4
         within syllable-in-phrase=at-least-14
-          when phrase-syllables=at-least-16 syllable-in-phrase=under-17 -> tone 880 392
-          otherwise -> tone 880 396
+          when phrase-syllables=at-least-16 syllable-in-phrase=under-17 -> base 880
+          otherwise -> base 880 +4
         end
-        when phrase-syllables=at-least-12 -> tone 888 392
-        when syllable-in-phrase=under-9 -> tone 904 392
+        when phrase-syllables=at-least-12 -> base 888
+        when syllable-in-phrase=under-9 -> base 904
       end
       within tone=at-least-3
         within word-size=at-least-2
           within word-size=at-least-3
             within phrase-type!=statement
-              when word-size=under-4 -> tone 944 396
-              otherwise -> tone 1072 392
+              when word-size=under-4 -> base 944 +4
+              otherwise -> base 1072
             end
             within syllable-in-word=under-3
               within onset-class=glide
-                when syllable-in-phrase=at-least-7 phrase-syllables=under-9 -> tone 1024 392
-                otherwise -> tone 1112 392
+                when syllable-in-phrase=at-least-7 phrase-syllables=under-9 -> base 1024
+                otherwise -> base 1112
               end
               within onset-class!=$sonorant-consonants
                 within phrase-syllables=at-least-11
-                  when syllable-in-phrase=under-13 -> tone 944 396
-                  otherwise -> tone 944 392
+                  when syllable-in-phrase=under-13 -> base 944 +4
+                  otherwise -> base 944
                 end
-                when syllable-in-phrase=under-6 -> tone 992 392
-                when syllable-in-phrase=under-7 -> tone 1112 392
+                when syllable-in-phrase=under-6 -> base 992
+                when syllable-in-phrase=under-7 -> base 1112
               end
             end
             within syllable-in-word=at-least-3
               within onset-class!=$approximants
-                when phrase-syllables=under-8 -> tone 992 392
-                when phrase-syllables=under-13 onset-class=$sonorant-consonants-or-fricative -> tone 1032 392
-                otherwise -> tone 1072 392
+                when phrase-syllables=under-8 -> base 992
+                when phrase-syllables=under-13 onset-class=$sonorant-consonants-or-fricative -> base 1032
+                otherwise -> base 1072
               end
               within phrase-syllables=at-least-7
-                when phrase-syllables=at-least-9 syllable-in-phrase=under-11 -> tone 1032 392
-                otherwise -> tone 872 396
+                when phrase-syllables=at-least-9 syllable-in-phrase=under-11 -> base 1032
+                otherwise -> base 872 +4
               end
             end
           end
-          otherwise -> tone 1032 392
+          otherwise -> base 1032
         end
         within phrase-syllables=under-8
-          when syllable-in-phrase=under-6 -> tone 936 392
-          otherwise -> tone 920 392
+          when syllable-in-phrase=under-6 -> base 936
+          otherwise -> base 920
         end
-        when phrase-syllables=under-9 -> tone 912 396
+        when phrase-syllables=under-9 -> base 912 +4
         within syllable-in-phrase=at-least-14
-          when syllable-in-phrase=under-16 -> tone 880 396
-          otherwise -> tone 880 392
+          when syllable-in-phrase=under-16 -> base 880 +4
+          otherwise -> base 880
         end
-        when phrase-syllables=under-10 -> tone 904 392
-        when phrase-syllables=at-least-12 -> tone 888 392
+        when phrase-syllables=under-10 -> base 904
+        when phrase-syllables=at-least-12 -> base 888
       end
     end
   end
-  otherwise -> tone 896 392
+  otherwise -> base 896
 end
 within tone=under-3
   within previous-tone=under-3
     within previous-tone=under-2
       within phrase-syllables=under-3
-        when phrase-syllables=under-2 -> tone 1440 32
-        when next-tone=under-2 -> tone 992 32
-        otherwise -> tone 1048 32
+        when phrase-syllables=under-2 -> base 1440
+        when next-tone=under-2 -> base 992
+        otherwise -> base 1048
       end
       within phrase-type=statement,comma,semicolon
         within phrase-syllables=under-8
           within phrase-syllables=under-5
-            when syllable-in-phrase=under-3 -> tone 952 28
-            otherwise -> tone 904 28
+            when syllable-in-phrase=under-3 -> base 952 -4
+            otherwise -> base 904 -4
           end
-          when phrase-syllables=under-6 -> tone 872 28
-          when phrase-syllables=under-7 -> tone 856 28
-          otherwise -> tone 848 28
+          when phrase-syllables=under-6 -> base 872 -4
+          when phrase-syllables=under-7 -> base 856 -4
+          otherwise -> base 848 -4
         end
-        when phrase-syllables=under-9 -> tone 832 32
+        when phrase-syllables=under-9 -> base 832
         within phrase-syllables=under-12 syllable-in-phrase=under-10
-          when phrase-syllables=under-10 -> tone 832 28
-          otherwise -> tone 824 28
+          when phrase-syllables=under-10 -> base 832 -4
+          otherwise -> base 824 -4
         end
         within phrase-syllables=at-least-12
-          when syllable-in-phrase=under-12 -> tone 816 32
+          when syllable-in-phrase=under-12 -> base 816
           within phrase-syllables=at-least-15
-            when syllable-in-phrase=under-16 -> tone 808 32
-            when phrase-syllables=under-21 -> tone 800 28
-            when phrase-syllables=under-23 -> tone 800 32
-            otherwise -> tone 792 32
+            when syllable-in-phrase=under-16 -> base 808
+            when phrase-syllables=under-21 -> base 800 -4
+            when phrase-syllables=under-23 -> base 800
+            otherwise -> base 792
           end
-          when syllable-in-phrase=at-least-13 -> tone 808 28
+          when syllable-in-phrase=at-least-13 -> base 808 -4
         end
-        otherwise -> tone 816 28
+        otherwise -> base 816 -4
       end
       within phrase-type!=statement,comma,semicolon,yes-no,double-question
-        when syllable-in-phrase=under-4 -> tone 1016 32
-        otherwise -> tone 976 32
+        when syllable-in-phrase=under-4 -> base 1016
+        otherwise -> base 976
       end
-      when phrase-syllables=at-least-6 word-size=at-least-2 onset-class=$sonorant-consonants -> tone 1200 32
+      when phrase-syllables=at-least-6 word-size=at-least-2 onset-class=$sonorant-consonants -> base 1200
     end
     within previous-tone=at-least-2
       within nuclear-tone=plain
         within phrase-syllables=under-4
-          when syllable-in-phrase=under-2 -> tone 1064 76
-          when phrase-type=statement word-size=at-least-2 -> tone 1008 76
-          otherwise -> tone 960 76
+          when syllable-in-phrase=under-2 -> base 1064
+          when phrase-type=statement word-size=at-least-2 -> base 1008
+          otherwise -> base 960
         end
         within phrase-syllables=under-6
-          when syllable-in-phrase=at-least-4 -> tone 888 76
-          when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 920 76
-          otherwise -> tone 1032 76
+          when syllable-in-phrase=at-least-4 -> base 888
+          when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> base 920
+          otherwise -> base 1032
         end
         within phrase-syllables=under-8
-          when syllable-in-phrase=under-6 -> tone 872 76
-          otherwise -> tone 864 76
+          when syllable-in-phrase=under-6 -> base 872
+          otherwise -> base 864
         end
         within syllable-in-phrase=under-12
-          when phrase-syllables=under-10 -> tone 848 76
-          when word-size=under-4 syllable-in-phrase=at-least-10 -> tone 832 76
-          otherwise -> tone 840 76
+          when phrase-syllables=under-10 -> base 848
+          when word-size=under-4 syllable-in-phrase=at-least-10 -> base 832
+          otherwise -> base 840
         end
         within syllable-in-phrase=under-16
-          when syllable-in-phrase=under-13 -> tone 832 76
-          otherwise -> tone 824 76
+          when syllable-in-phrase=under-13 -> base 832
+          otherwise -> base 824
         end
-        when syllable-in-phrase=under-23 -> tone 816 76
-        otherwise -> tone 808 76
+        when syllable-in-phrase=under-23 -> base 816
+        otherwise -> base 808
       end
-      when syllable-in-phrase=under-6 -> tone 1024 76
+      when syllable-in-phrase=under-6 -> base 1024
     end
   end
   within previous-tone=at-least-3
     within phrase-syllables=under-3
       within syllable-in-phrase=under-1
-        when next-tone=at-least-32770 previous-tone=at-least-32770 -> tone 1176 32
-        otherwise -> tone 1440 32
+        when next-tone=at-least-32770 previous-tone=at-least-32770 -> base 1176
+        otherwise -> base 1440
       end
-      when phrase-type=statement,comma,semicolon,yes-no,double-question -> tone 1048 32
-      otherwise -> tone 1040 32
+      when phrase-type=statement,comma,semicolon,yes-no,double-question -> base 1048
+      otherwise -> base 1040
     end
     within syllable-in-phrase=under-7
       within phrase-type=statement,comma,semicolon
         within syllable-in-phrase=under-4
-          when phrase-syllables=at-least-4 -> tone 904 28
-          when syllable-in-word=under-1 onset-class!=$sonorant-consonants previous-tone=under-4 -> tone 1000 32
-          otherwise -> tone 952 28
+          when phrase-syllables=at-least-4 -> base 904 -4
+          when syllable-in-word=under-1 onset-class!=$sonorant-consonants previous-tone=under-4 -> base 1000
+          otherwise -> base 952 -4
         end
-        when phrase-syllables=under-6 -> tone 872 28
-        when syllable-in-phrase=under-6 -> tone 856 28
-        otherwise -> tone 848 28
+        when phrase-syllables=under-6 -> base 872 -4
+        when syllable-in-phrase=under-6 -> base 856 -4
+        otherwise -> base 848 -4
       end
       within phrase-type!=statement,comma,semicolon,yes-no,double-question
-        when syllable-in-phrase=under-4 -> tone 1016 32
-        when syllable-in-phrase=under-5 -> tone 992 28
-        otherwise -> tone 976 32
+        when syllable-in-phrase=under-4 -> base 1016
+        when syllable-in-phrase=under-5 -> base 992 -4
+        otherwise -> base 976
       end
     end
     within syllable-in-phrase=at-least-7
       within phrase-type=statement,comma,semicolon
-        when phrase-syllables=under-9 -> tone 832 32
+        when phrase-syllables=under-9 -> base 832
         within phrase-syllables=under-12
-          when phrase-syllables=under-10 -> tone 832 28
+          when phrase-syllables=under-10 -> base 832 -4
           within syllable-in-phrase=under-10
-            when next-tone=3 -> tone 848 28
-            otherwise -> tone 824 28
+            when next-tone=3 -> base 848 -4
+            otherwise -> base 824 -4
           end
         end
         within phrase-syllables=at-least-12
-          when phrase-syllables=under-13 -> tone 816 32
+          when phrase-syllables=under-13 -> base 816
           within syllable-in-phrase=at-least-14
-            when syllable-in-phrase=under-16 -> tone 808 32
+            when syllable-in-phrase=under-16 -> base 808
             within syllable-in-phrase=under-20
-              when previous-tone=under-4 syllable-in-phrase=at-least-17 -> tone 800 32
-              otherwise -> tone 800 28
+              when previous-tone=under-4 syllable-in-phrase=at-least-17 -> base 800
+              otherwise -> base 800 -4
             end
-            when previous-tone=under-4 -> tone 792 28
-            otherwise -> tone 792 32
+            when previous-tone=under-4 -> base 792 -4
+            otherwise -> base 792
           end
-          when syllable-in-phrase=at-least-13 -> tone 808 28
+          when syllable-in-phrase=at-least-13 -> base 808 -4
         end
-        otherwise -> tone 816 28
+        otherwise -> base 816 -4
       end
       within phrase-type!=statement,comma,semicolon,yes-no,double-question
-        when syllable-in-word=under-1 -> tone 960 32
-        otherwise -> tone 944 32
+        when syllable-in-word=under-1 -> base 960
+        otherwise -> base 944
       end
     end
   end
@@ -2330,109 +2409,109 @@ within tone=under-3
 end
 within previous-tone=under-4
   within phrase-syllables=under-3
-    when syllable-in-phrase=under-1 -> tone 1192 76
-    when phrase-type=statement,comma,semicolon -> tone 1064 76
-    when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 1152 76
+    when syllable-in-phrase=under-1 -> base 1192
+    when phrase-type=statement,comma,semicolon -> base 1064
+    when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> base 1152
   end
   within phrase-syllables=at-least-3
     within nuclear-tone=plain
       within phrase-syllables=under-5
-        when syllable-in-phrase=under-3 -> tone 960 76
-        otherwise -> tone 920 76
+        when syllable-in-phrase=under-3 -> base 960
+        otherwise -> base 920
       end
       within phrase-syllables=under-8
-        when syllable-in-phrase=under-5 -> tone 888 76
-        when syllable-in-phrase=under-6 -> tone 872 76
-        otherwise -> tone 864 76
+        when syllable-in-phrase=under-5 -> base 888
+        when syllable-in-phrase=under-6 -> base 872
+        otherwise -> base 864
       end
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 968 76
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 968
       within phrase-syllables=under-11
-        when phrase-syllables=under-10 -> tone 848 76
-        otherwise -> tone 840 76
+        when phrase-syllables=under-10 -> base 848
+        otherwise -> base 840
       end
       within phrase-syllables=under-14
-        when word-size=at-least-4 syllable-in-phrase=at-least-11 -> tone 848 76
-        otherwise -> tone 832 76
+        when word-size=at-least-4 syllable-in-phrase=at-least-11 -> base 848
+        otherwise -> base 832
       end
-      when syllable-in-phrase=under-16 -> tone 824 76
-      when phrase-syllables=under-24 -> tone 816 76
-      otherwise -> tone 808 76
+      when syllable-in-phrase=under-16 -> base 824
+      when phrase-syllables=under-24 -> base 816
+      otherwise -> base 808
     end
     within phrase-type!=statement,comma,semicolon,yes-no,double-question
       within phrase-syllables=under-5
-        when word-size=under-4 -> tone 1072 76
-        otherwise -> tone 1032 76
+        when word-size=under-4 -> base 1072
+        otherwise -> base 1032
       end
-      when phrase-syllables=under-7 -> tone 992 76
-      otherwise -> tone 968 76
+      when phrase-syllables=under-7 -> base 992
+      otherwise -> base 968
     end
-    when phrase-syllables=at-least-9 syllable-in-word=under-1 -> tone 1216 76
+    when phrase-syllables=at-least-9 syllable-in-word=under-1 -> base 1216
   end
-  otherwise -> tone 1120 76
+  otherwise -> base 1120
 end
 within phrase-type=statement
   within syllable-in-word=under-2
     within syllable-in-word=under-1
       when syllable-in-phrase=under-1 -> tone 1192 76
-      when phrase-syllables=under-3 -> tone 1088 144
+      when phrase-syllables=under-3 -> base 1088
       within syllable-in-phrase=under-12
         within onset-class=glide
-          when phrase-syllables=at-least-10 -> tone 856 144
+          when phrase-syllables=at-least-10 -> base 856
           within syllable-in-phrase=at-least-6
             when phrase-syllables=under-8 -> tone 864 76
-            when syllable-in-phrase=under-8 -> tone 872 144
-            otherwise -> tone 864 144
+            when syllable-in-phrase=under-8 -> base 872
+            otherwise -> base 864
           end
-          when syllable-in-phrase=at-least-5 -> tone 888 144
-          when syllable-in-phrase=at-least-4 -> tone 912 144
-          when phrase-syllables=at-least-4 -> tone 936 144
+          when syllable-in-phrase=at-least-5 -> base 888
+          when syllable-in-phrase=at-least-4 -> base 912
+          when phrase-syllables=at-least-4 -> base 936
         end
         within onset-class!=glide
           within onset-class=$approximants
-            when syllable-in-phrase=at-least-5 -> tone 888 144
-            when syllable-in-phrase=at-least-3 -> tone 936 144
+            when syllable-in-phrase=at-least-5 -> base 888
+            when syllable-in-phrase=at-least-3 -> base 936
           end
           within onset-class!=$approximants phrase-syllables=at-least-4
             within syllable-in-phrase=at-least-6
               within onset-class!=$sonorant-consonants
-                when syllable-in-phrase=under-7 -> tone 880 144
-                when phrase-syllables=under-9 -> tone 872 144
+                when syllable-in-phrase=under-7 -> base 880
+                when phrase-syllables=under-9 -> base 872
               end
-              otherwise -> tone 864 144
+              otherwise -> base 864
             end
             when onset-class=$sonorant-consonants syllable-in-phrase=under-5 -> tone 928 112
             within onset-class!=$sonorant-consonants
               within onset-class=$sonorant-consonants-or-fricative
-                when syllable-in-phrase=under-4 -> tone 936 144
-                when phrase-syllables=under-6 -> tone 912 144
+                when syllable-in-phrase=under-4 -> base 936
+                when phrase-syllables=under-6 -> base 912
               end
-              when onset-class!=$sonorant-consonants-or-fricative phrase-syllables=under-6 -> tone 936 144
+              when onset-class!=$sonorant-consonants-or-fricative phrase-syllables=under-6 -> base 936
             end
-            otherwise -> tone 888 144
+            otherwise -> base 888
           end
         end
-        otherwise -> tone 984 144
+        otherwise -> base 984
       end
-      when syllable-in-phrase=at-least-13 -> tone 840 144
+      when syllable-in-phrase=at-least-13 -> base 840
     end
     within syllable-in-word=at-least-1
-      when syllable-in-phrase=under-2 -> tone 1088 144
+      when syllable-in-phrase=under-2 -> base 1088
       within syllable-in-phrase=under-5
-        when phrase-syllables=under-5 -> tone 936 144
-        otherwise -> tone 912 144
+        when phrase-syllables=under-5 -> base 936
+        otherwise -> base 912
       end
       within phrase-syllables=under-9
-        when phrase-syllables=under-7 -> tone 888 144
-        when syllable-in-phrase=under-7 -> tone 880 144
-        otherwise -> tone 872 144
+        when phrase-syllables=under-7 -> base 888
+        when syllable-in-phrase=under-7 -> base 880
+        otherwise -> base 872
       end
       within syllable-in-phrase=under-11
-        when syllable-in-phrase=under-9 -> tone 864 144
-        otherwise -> tone 856 144
+        when syllable-in-phrase=under-9 -> base 864
+        otherwise -> base 856
       end
-      when phrase-syllables=at-least-14 -> tone 840 144
+      when phrase-syllables=at-least-14 -> base 840
     end
-    otherwise -> tone 848 144
+    otherwise -> base 848
   end
   within phrase-syllables=under-6
     when phrase-syllables=under-5 -> tone 920 76
@@ -2447,12 +2526,12 @@ within phrase-type=statement
 end
 within phrase-type!=statement
   within phrase-type!=statement,comma,semicolon,yes-no,double-question
-    when syllable-in-phrase=under-5 -> tone 1008 144
-    when syllable-in-phrase=under-7 -> tone 1016 144
-    otherwise -> tone 992 144
+    when syllable-in-phrase=under-5 -> base 1008
+    when syllable-in-phrase=under-7 -> base 1016
+    otherwise -> base 992
   end
   within phrase-type!=statement,comma
-    when phrase-type=statement,comma,semicolon -> tone 864 144
+    when phrase-type=statement,comma,semicolon -> base 864
     when syllable-in-phrase=under-11 -> tone 1120 76
     otherwise -> tone 1216 76
   end
@@ -2482,55 +2561,55 @@ nuclear-final.2
 within tone=under-2
   within phrase-syllables=under-4
     within word-size=under-2 phrase-syllables=at-least-2
-      when phrase-syllables=under-3 -> tone 1176 404
+      when phrase-syllables=under-3 -> base 1176
       within previous-tone=under-2 onset-class!=$approximants
-        when onset-class=$sonorant-consonants -> tone 1176 404
-        when onset-class=$sonorant-consonants-or-fricative -> tone 1120 404
+        when onset-class=$sonorant-consonants -> base 1176
+        when onset-class=$sonorant-consonants-or-fricative -> base 1120
       end
-      otherwise -> tone 1072 404
+      otherwise -> base 1072
     end
     within word-size=at-least-2
-      when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 1088 404
+      when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation -> base 1088
       within previous-tone=under-3
         within previous-tone=at-least-2
-          when syllable-in-word=under-2 -> tone 1568 404
-          otherwise -> tone 1288 404
+          when syllable-in-word=under-2 -> base 1568
+          otherwise -> base 1288
         end
-        when phrase-syllables=at-least-3 -> tone 1072 404
+        when phrase-syllables=at-least-3 -> base 1072
       end
       within previous-tone=at-least-3 word-size=at-least-3
-        when next-tone=under-32770 -> tone 1192 404
-        otherwise -> tone 1288 404
+        when next-tone=under-32770 -> base 1192
+        otherwise -> base 1288
       end
     end
-    otherwise -> tone 1296 404
+    otherwise -> base 1296
   end
   within nuclear-tone=plain
     within phrase-syllables=under-6
       within word-size=under-4
-        when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1264 404
-        when syllable-in-phrase=under-4 -> tone 1024 404
+        when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1264
+        when syllable-in-phrase=under-4 -> base 1024
       end
-      when word-size=at-least-4 syllable-in-phrase=under-4 -> tone 1176 404
-      otherwise -> tone 1000 404
+      when word-size=at-least-4 syllable-in-phrase=under-4 -> base 1176
+      otherwise -> base 1000
     end
     within phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation
       within phrase-syllables=under-8
-        when phrase-syllables=under-7 -> tone 984 404
-        otherwise -> tone 968 404
+        when phrase-syllables=under-7 -> base 984
+        otherwise -> base 968
       end
       within phrase-syllables=under-11
-        when phrase-syllables=under-9 -> tone 960 404
-        otherwise -> tone 952 404
+        when phrase-syllables=under-9 -> base 960
+        otherwise -> base 952
       end
       within phrase-syllables=under-19
-        when syllable-in-phrase=under-12 -> tone 944 404
-        when phrase-syllables=under-15 -> tone 936 404
-        otherwise -> tone 928 404
+        when syllable-in-phrase=under-12 -> base 944
+        when phrase-syllables=under-15 -> base 936
+        otherwise -> base 928
       end
-      when phrase-syllables=under-20 -> tone 928 400
-      when phrase-syllables=under-22 -> tone 928 404
-      otherwise -> tone 920 404
+      when phrase-syllables=under-20 -> base 928 -4
+      when phrase-syllables=under-22 -> base 928
+      otherwise -> base 920
     end
   end
   within nuclear-tone!=plain
@@ -2543,143 +2622,143 @@ within tone=under-2
     end
     within syllable-in-phrase=at-least-4
       within phrase-syllables=under-9
-        when phrase-syllables=under-6 -> tone 1120 404
-        when phrase-syllables=under-7 -> tone 1104 404
-        otherwise -> tone 1096 404
+        when phrase-syllables=under-6 -> base 1120
+        when phrase-syllables=under-7 -> base 1104
+        otherwise -> base 1096
       end
-      when syllable-in-phrase=at-least-12 -> tone 1064 404
-      when syllable-in-phrase=under-11 -> tone 1080 404
-      otherwise -> tone 1072 404
+      when syllable-in-phrase=at-least-12 -> base 1064
+      when syllable-in-phrase=under-11 -> base 1080
+      otherwise -> base 1072
     end
-    when syllable-in-word=under-3 -> tone 1144 404
+    when syllable-in-word=under-3 -> base 1144
   end
-  otherwise -> tone 1264 404
+  otherwise -> base 1264
 end
 within tone=under-3
   within previous-tone=under-3
     within previous-tone=under-2
       within phrase-syllables=under-3
-        when phrase-syllables=under-2 -> tone 1440 32
-        when next-tone=under-2 -> tone 992 32
-        otherwise -> tone 1048 32
+        when phrase-syllables=under-2 -> base 1440
+        when next-tone=under-2 -> base 992
+        otherwise -> base 1048
       end
       within phrase-type=statement,comma,semicolon
         within syllable-in-phrase=under-7
           within phrase-syllables=under-5
-            when phrase-syllables=under-4 -> tone 952 28
-            otherwise -> tone 904 28
+            when phrase-syllables=under-4 -> base 952 -4
+            otherwise -> base 904 -4
           end
-          when syllable-in-phrase=under-5 -> tone 872 28
-          when syllable-in-phrase=under-6 -> tone 856 28
-          otherwise -> tone 848 28
+          when syllable-in-phrase=under-5 -> base 872 -4
+          when syllable-in-phrase=under-6 -> base 856 -4
+          otherwise -> base 848 -4
         end
-        when phrase-syllables=under-9 -> tone 832 32
+        when phrase-syllables=under-9 -> base 832
         within syllable-in-phrase=under-10
-          when phrase-syllables=under-10 -> tone 832 28
-          otherwise -> tone 824 28
+          when phrase-syllables=under-10 -> base 832 -4
+          otherwise -> base 824 -4
         end
         within syllable-in-phrase=at-least-11
-          when syllable-in-phrase=under-12 -> tone 816 32
+          when syllable-in-phrase=under-12 -> base 816
           within syllable-in-phrase=at-least-14
-            when phrase-syllables=under-17 -> tone 808 32
-            when phrase-syllables=under-21 -> tone 800 28
-            when syllable-in-phrase=under-22 -> tone 800 32
-            otherwise -> tone 792 32
+            when phrase-syllables=under-17 -> base 808
+            when phrase-syllables=under-21 -> base 800 -4
+            when syllable-in-phrase=under-22 -> base 800
+            otherwise -> base 792
           end
-          when syllable-in-phrase=at-least-13 -> tone 808 28
+          when syllable-in-phrase=at-least-13 -> base 808 -4
         end
-        otherwise -> tone 816 28
+        otherwise -> base 816 -4
       end
       within phrase-type!=statement,comma,semicolon,yes-no,double-question
-        when syllable-in-phrase=under-4 -> tone 1016 32
-        otherwise -> tone 976 32
+        when syllable-in-phrase=under-4 -> base 1016
+        otherwise -> base 976
       end
-      when syllable-in-phrase=at-least-5 syllable-in-word=at-least-1 onset-class=$sonorant-consonants -> tone 1200 32
+      when syllable-in-phrase=at-least-5 syllable-in-word=at-least-1 onset-class=$sonorant-consonants -> base 1200
     end
     within previous-tone=at-least-2
       within nuclear-tone=plain
         within syllable-in-phrase=under-3
-          when syllable-in-phrase=under-2 -> tone 1064 76
-          when next-tone=at-least-32770 word-size=at-least-2 -> tone 1008 76
-          otherwise -> tone 960 76
+          when syllable-in-phrase=under-2 -> base 1064
+          when next-tone=at-least-32770 word-size=at-least-2 -> base 1008
+          otherwise -> base 960
         end
         within phrase-syllables=under-6
-          when syllable-in-phrase=at-least-4 -> tone 888 76
-          when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 920 76
-          otherwise -> tone 1032 76
+          when syllable-in-phrase=at-least-4 -> base 888
+          when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> base 920
+          otherwise -> base 1032
         end
         within phrase-syllables=under-8
-          when phrase-syllables=under-7 -> tone 872 76
-          otherwise -> tone 864 76
+          when phrase-syllables=under-7 -> base 872
+          otherwise -> base 864
         end
         within phrase-syllables=under-13
-          when syllable-in-phrase=under-9 -> tone 848 76
-          when syllable-in-word=under-3 phrase-syllables=at-least-11 -> tone 832 76
-          otherwise -> tone 840 76
+          when syllable-in-phrase=under-9 -> base 848
+          when syllable-in-word=under-3 phrase-syllables=at-least-11 -> base 832
+          otherwise -> base 840
         end
         within phrase-syllables=under-17
-          when syllable-in-phrase=under-13 -> tone 832 76
-          otherwise -> tone 824 76
+          when syllable-in-phrase=under-13 -> base 832
+          otherwise -> base 824
         end
-        when phrase-syllables=under-24 -> tone 816 76
-        otherwise -> tone 808 76
+        when phrase-syllables=under-24 -> base 816
+        otherwise -> base 808
       end
-      when syllable-in-phrase=under-6 -> tone 1024 76
+      when syllable-in-phrase=under-6 -> base 1024
     end
   end
   within previous-tone=at-least-3
     within phrase-syllables=under-3
       within syllable-in-phrase=under-1
-        when next-tone=at-least-32770 previous-tone=at-least-32770 -> tone 1176 32
-        otherwise -> tone 1440 32
+        when next-tone=at-least-32770 previous-tone=at-least-32770 -> base 1176
+        otherwise -> base 1440
       end
-      when phrase-type=statement,comma,semicolon,yes-no,double-question -> tone 1048 32
-      otherwise -> tone 1040 32
+      when phrase-type=statement,comma,semicolon,yes-no,double-question -> base 1048
+      otherwise -> base 1040
     end
     within phrase-syllables=under-8
       within phrase-type=statement,comma,semicolon
         within phrase-syllables=under-5
-          when phrase-syllables=under-4 -> tone 952 28
-          otherwise -> tone 904 28
+          when phrase-syllables=under-4 -> base 952 -4
+          otherwise -> base 904 -4
         end
-        when phrase-syllables=under-6 -> tone 872 28
-        when syllable-in-phrase=under-6 -> tone 856 28
-        otherwise -> tone 848 28
+        when phrase-syllables=under-6 -> base 872 -4
+        when syllable-in-phrase=under-6 -> base 856 -4
+        otherwise -> base 848 -4
       end
       within phrase-type!=statement,comma,semicolon,yes-no,double-question
-        when syllable-in-phrase=under-4 -> tone 1016 32
-        when phrase-syllables=under-6 -> tone 992 28
-        otherwise -> tone 976 32
+        when syllable-in-phrase=under-4 -> base 1016
+        when phrase-syllables=under-6 -> base 992 -4
+        otherwise -> base 976
       end
     end
     within phrase-syllables=at-least-8
       within phrase-type=statement,comma,semicolon
-        when phrase-syllables=under-9 -> tone 832 32
+        when phrase-syllables=under-9 -> base 832
         within phrase-syllables=under-12
-          when phrase-syllables=under-10 -> tone 832 28
+          when phrase-syllables=under-10 -> base 832 -4
           within phrase-syllables=under-11
-            when next-tone=3 -> tone 848 28
-            otherwise -> tone 824 28
+            when next-tone=3 -> base 848 -4
+            otherwise -> base 824 -4
           end
         end
         within phrase-syllables=at-least-12
-          when syllable-in-phrase=under-12 -> tone 816 32
+          when syllable-in-phrase=under-12 -> base 816
           within phrase-syllables=at-least-15
-            when phrase-syllables=under-17 -> tone 808 32
+            when phrase-syllables=under-17 -> base 808
             within phrase-syllables=under-21
-              when previous-tone=under-4 phrase-syllables=at-least-18 -> tone 800 32
-              otherwise -> tone 800 28
+              when previous-tone=under-4 phrase-syllables=at-least-18 -> base 800
+              otherwise -> base 800 -4
             end
-            when previous-tone=under-4 -> tone 792 28
-            otherwise -> tone 792 32
+            when previous-tone=under-4 -> base 792 -4
+            otherwise -> base 792
           end
-          when syllable-in-phrase=at-least-13 -> tone 808 28
+          when syllable-in-phrase=at-least-13 -> base 808 -4
         end
-        otherwise -> tone 816 28
+        otherwise -> base 816 -4
       end
       within phrase-type!=statement,comma,semicolon,yes-no,double-question
-        when syllable-in-word=under-1 -> tone 960 32
-        otherwise -> tone 944 32
+        when syllable-in-word=under-1 -> base 960
+        otherwise -> base 944
       end
     end
   end
@@ -2688,31 +2767,31 @@ end
 within next-tone=under-32770
   within targets=under-3
     within syllable-in-phrase=under-1
-      when next-tone=2..3 -> tone 1160 0
+      when next-tone=2..3 -> base 1160
       otherwise -> tone 1176 32
     end
     within previous-tone=under-2
       within syllable-in-word=under-2
         within syllable-in-word=under-1
-          when phrase-syllables=under-4 -> tone 936 0
+          when phrase-syllables=under-4 -> base 936
           within syllable-in-phrase=under-6
-            when syllable-in-phrase=under-4 -> tone 888 0
-            when syllable-in-phrase=under-5 -> tone 864 0
-            otherwise -> tone 848 0
+            when syllable-in-phrase=under-4 -> base 888
+            when syllable-in-phrase=under-5 -> base 864
+            otherwise -> base 848
           end
           within phrase-syllables=under-9
-            when syllable-in-phrase=under-7 -> tone 832 0
-            otherwise -> tone 824 0
+            when syllable-in-phrase=under-7 -> base 832
+            otherwise -> base 824
           end
-          when syllable-in-phrase=at-least-11 -> tone 800 0
-          when syllable-in-phrase=under-9 -> tone 816 0
-          otherwise -> tone 808 0
+          when syllable-in-phrase=at-least-11 -> base 800
+          when syllable-in-phrase=under-9 -> base 816
+          otherwise -> base 808
         end
         within syllable-in-phrase=under-3
-          when next-tone=under-4 -> tone 1264 0
+          when next-tone=under-4 -> base 1264
           otherwise -> tone 1272 32
         end
-        when phrase-syllables=at-least-5 phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1232 0
+        when phrase-syllables=at-least-5 phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1232
       end
       within syllable-in-word=at-least-2 syllable-in-phrase=under-5
         when syllable-in-word=under-3 -> tone 1272 32
@@ -2722,62 +2801,62 @@ within next-tone=under-32770
     within previous-tone=at-least-2
       within phrase-type=statement,comma,semicolon,yes-no,double-question
         within phrase-syllables=under-3
-          when previous-tone=at-least-3 onset-class=glide -> tone 1056 0
-          otherwise -> tone 1040 0
+          when previous-tone=at-least-3 onset-class=glide -> base 1056
+          otherwise -> base 1040
         end
         within word-size=under-4
           within previous-tone=under-4
             within syllable-in-phrase=under-5
-              when syllable-in-word=at-least-2 -> tone 912 0
-              when phrase-syllables=under-4 -> tone 936 0
-              when syllable-in-phrase=under-4 -> tone 888 0
-              otherwise -> tone 864 0
+              when syllable-in-word=at-least-2 -> base 912
+              when phrase-syllables=under-4 -> base 936
+              when syllable-in-phrase=under-4 -> base 888
+              otherwise -> base 864
             end
             within phrase-syllables=at-least-9
               within phrase-syllables=under-12
-                when syllable-in-word=under-2 syllable-in-phrase=at-least-9 -> tone 808 0
-                when syllable-in-word=at-least-2 syllable-in-phrase=at-least-10 -> tone 832 0
-                otherwise -> tone 816 0
+                when syllable-in-word=under-2 syllable-in-phrase=at-least-9 -> base 808
+                when syllable-in-word=at-least-2 syllable-in-phrase=at-least-10 -> base 832
+                otherwise -> base 816
               end
-              when syllable-in-phrase=under-14 -> tone 800 0
-              when syllable-in-phrase=under-19 -> tone 792 0
-              otherwise -> tone 784 0
+              when syllable-in-phrase=under-14 -> base 800
+              when syllable-in-phrase=under-19 -> base 792
+              otherwise -> base 784
             end
-            when phrase-syllables=under-7 -> tone 848 0
-            when phrase-syllables=at-least-8 -> tone 824 0
+            when phrase-syllables=under-7 -> base 848
+            when phrase-syllables=at-least-8 -> base 824
           end
           within previous-tone=at-least-4
             within syllable-in-word=at-least-1
-              when word-size=under-3 -> tone 944 0
-              otherwise -> tone 856 0
+              when word-size=under-3 -> base 944
+              otherwise -> base 856
             end
             within phrase-syllables=under-5
-              when phrase-syllables=under-4 -> tone 936 0
-              otherwise -> tone 888 0
+              when phrase-syllables=under-4 -> base 936
+              otherwise -> base 888
             end
             within phrase-syllables=at-least-9
               within syllable-in-phrase=under-11
-                when syllable-in-phrase=under-9 -> tone 816 0
-                otherwise -> tone 808 0
+                when syllable-in-phrase=under-9 -> base 816
+                otherwise -> base 808
               end
-              when phrase-syllables=under-15 -> tone 800 0
-              otherwise -> tone 792 0
+              when phrase-syllables=under-15 -> base 800
+              otherwise -> base 792
             end
-            when syllable-in-phrase=under-5 -> tone 864 0
-            when syllable-in-phrase=under-6 -> tone 848 0
+            when syllable-in-phrase=under-5 -> base 864
+            when syllable-in-phrase=under-6 -> base 848
           end
         end
         within word-size=at-least-4
           when next-tone=at-least-4 -> tone 880 16
           within previous-tone=at-least-4
-            when syllable-in-phrase=under-4 -> tone 1200 0
-            otherwise -> tone 1024 0
+            when syllable-in-phrase=under-4 -> base 1200
+            otherwise -> base 1024
           end
         end
-        otherwise -> tone 832 0
+        otherwise -> base 832
       end
-      when phrase-syllables=under-3 -> tone 920 0
-      when phrase-syllables=under-5 previous-tone=3 -> tone 920 0
+      when phrase-syllables=under-3 -> base 920
+      when phrase-syllables=under-5 previous-tone=3 -> base 920
     end
   end
   within targets=at-least-3
@@ -2820,189 +2899,189 @@ within next-tone=under-32770
       otherwise -> tone 792 32
     end
     within previous-tone=at-least-2
-      when next-tone=under-4 -> tone 960 0
-      when syllable-in-phrase=under-7 -> tone 928 0
-      otherwise -> tone 936 0
+      when next-tone=under-4 -> base 960
+      when syllable-in-phrase=under-7 -> base 928
+      otherwise -> base 936
     end
   end
-  otherwise -> tone 1128 0
+  otherwise -> base 1128
 end
 within phrase-syllables=under-4
-  when syllable-in-phrase=under-1 -> tone 1160 0
+  when syllable-in-phrase=under-1 -> base 1160
   within syllable-in-word=under-1
-    when syllable-in-phrase=under-2 phrase-type!=statement,comma -> tone 1128 0
+    when syllable-in-phrase=under-2 phrase-type!=statement,comma -> base 1128
     within syllable-in-phrase=at-least-2 phrase-type=statement
-      when onset-class!=$sonorant-consonants previous-tone=1 tone=at-least-4 -> tone 992 0
-      otherwise -> tone 936 0
+      when onset-class!=$sonorant-consonants previous-tone=1 tone=at-least-4 -> base 992
+      otherwise -> base 936
     end
   end
   within syllable-in-word=at-least-1
     within previous-tone=under-2
       within targets=under-3 previous-tone=at-least-1
-        when word-size=under-3 syllable-in-phrase=under-2 -> tone 1264 0
-        otherwise -> tone 1256 0
+        when word-size=under-3 syllable-in-phrase=under-2 -> base 1264
+        otherwise -> base 1256
       end
-      when targets=at-least-3 phrase-syllables=at-least-3 -> tone 936 0
+      when targets=at-least-3 phrase-syllables=at-least-3 -> base 936
     end
     within previous-tone=at-least-2
-      when phrase-type!=statement,comma,semicolon -> tone 1296 0
+      when phrase-type!=statement,comma,semicolon -> base 1296
       within syllable-in-phrase=at-least-2
-        when previous-tone=under-4 -> tone 936 0
-        otherwise -> tone 960 0
+        when previous-tone=under-4 -> base 936
+        otherwise -> base 960
       end
-      when previous-tone=at-least-4 targets=under-3 -> tone 1056 0
+      when previous-tone=at-least-4 targets=under-3 -> base 1056
     end
   end
-  otherwise -> tone 1040 0
+  otherwise -> base 1040
 end
 within phrase-type!=statement,comma,semicolon
   within phrase-type=statement,comma,semicolon,yes-no,double-question
     within tone=under-4
-      when phrase-syllables=at-least-13 -> tone 1184 0
-      when phrase-syllables=at-least-9 onset-class=$sonorant-consonants previous-tone=under-2 -> tone 1136 0
-      otherwise -> tone 1096 0
+      when phrase-syllables=at-least-13 -> base 1184
+      when phrase-syllables=at-least-9 onset-class=$sonorant-consonants previous-tone=under-2 -> base 1136
+      otherwise -> base 1096
     end
     within previous-tone=under-3 onset-class=$consonants-without-affricates
       within phrase-syllables=at-least-8
-        when previous-tone=under-1 phrase-syllables=at-least-10 syllable-in-phrase=under-11 -> tone 1240 0
+        when previous-tone=under-1 phrase-syllables=at-least-10 syllable-in-phrase=under-11 -> base 1240
         within previous-tone=at-least-1
           within phrase-syllables=under-10 word-size=at-least-2
-            when phrase-syllables=under-9 previous-tone=under-2 -> tone 1184 0
-            otherwise -> tone 1296 0
+            when phrase-syllables=under-9 previous-tone=under-2 -> base 1184
+            otherwise -> base 1296
           end
-          when phrase-syllables=at-least-10 onset-class=$approximants -> tone 1240 0
+          when phrase-syllables=at-least-10 onset-class=$approximants -> base 1240
         end
-        otherwise -> tone 1184 0
+        otherwise -> base 1184
       end
       within onset-class=fricative
-        when previous-tone=under-1 -> tone 1184 0
-        when word-size=at-least-2 previous-tone=under-2 -> tone 1184 0
+        when previous-tone=under-1 -> base 1184
+        when word-size=at-least-2 previous-tone=under-2 -> base 1184
       end
     end
-    otherwise -> tone 1296 0
+    otherwise -> base 1296
   end
   within syllable-in-phrase=under-4
-    when previous-tone=under-4 -> tone 1008 0
-    when onset-class=$sonorant-consonants -> tone 1024 0
-    otherwise -> tone 1016 0
+    when previous-tone=under-4 -> base 1008
+    when onset-class=$sonorant-consonants -> base 1024
+    otherwise -> base 1016
   end
   within onset-class=$sonorant-consonants
-    when previous-tone=under-2 -> tone 960 0
-    when phrase-syllables=at-least-11 -> tone 1024 0
-    when previous-tone=at-least-4 -> tone 984 0
+    when previous-tone=under-2 -> base 960
+    when phrase-syllables=at-least-11 -> base 1024
+    when previous-tone=at-least-4 -> base 984
   end
   within onset-class!=$sonorant-consonants
-    when syllable-in-phrase=at-least-10 -> tone 928 0
-    when syllable-in-phrase=under-5 -> tone 984 0
+    when syllable-in-phrase=at-least-10 -> base 928
+    when syllable-in-phrase=under-5 -> base 984
     within previous-tone=under-4
-      when onset-class=$sonorant-consonants-or-fricative -> tone 960 0
-      otherwise -> tone 936 0
+      when onset-class=$sonorant-consonants-or-fricative -> base 960
+      otherwise -> base 936
     end
   end
-  otherwise -> tone 968 0
+  otherwise -> base 968
 end
 within previous-tone=under-2
   within word-size=under-2
     within phrase-syllables=under-6
-      when phrase-syllables=under-5 -> tone 888 0
-      otherwise -> tone 864 0
+      when phrase-syllables=under-5 -> base 888
+      otherwise -> base 864
     end
     within syllable-in-phrase=at-least-7
       within syllable-in-phrase=under-9
-        when syllable-in-phrase=under-8 -> tone 824 0
-        otherwise -> tone 816 0
+        when syllable-in-phrase=under-8 -> base 824
+        otherwise -> base 816
       end
-      when phrase-syllables=under-12 -> tone 808 0
+      when phrase-syllables=under-12 -> base 808
       within phrase-syllables=at-least-13
         within phrase-syllables=at-least-16
-          when phrase-syllables=under-20 -> tone 792 0
-          otherwise -> tone 784 0
+          when phrase-syllables=under-20 -> base 792
+          otherwise -> base 784
         end
-        when onset-class=$sonorant-consonants phrase-syllables=at-least-14 previous-tone=under-1 -> tone 792 0
-        when onset-class!=$sonorant-consonants-or-fricative phrase-syllables=at-least-15 -> tone 792 0
+        when onset-class=$sonorant-consonants phrase-syllables=at-least-14 previous-tone=under-1 -> base 792
+        when onset-class!=$sonorant-consonants-or-fricative phrase-syllables=at-least-15 -> base 792
       end
-      otherwise -> tone 800 0
+      otherwise -> base 800
     end
-    when phrase-syllables=at-least-7 -> tone 832 0
+    when phrase-syllables=at-least-7 -> base 832
   end
   within word-size=at-least-2
     within tone=under-4
       within phrase-syllables=at-least-7
         within syllable-in-phrase=under-9
-          when phrase-syllables=under-8 -> tone 832 0
-          when syllable-in-phrase=under-8 -> tone 824 0
+          when phrase-syllables=under-8 -> base 832
+          when syllable-in-phrase=under-8 -> base 824
         end
         within syllable-in-phrase=at-least-9
           within phrase-syllables=at-least-15
-            when phrase-syllables=under-20 -> tone 792 0
-            otherwise -> tone 784 0
+            when phrase-syllables=under-20 -> base 792
+            otherwise -> base 784
           end
           within syllable-in-word=under-3
-            when syllable-in-phrase=under-11 -> tone 808 0
-            otherwise -> tone 800 0
+            when syllable-in-phrase=under-11 -> base 808
+            otherwise -> base 800
           end
         end
-        otherwise -> tone 816 0
+        otherwise -> base 816
       end
-      when syllable-in-phrase=under-4 -> tone 888 0
-      when phrase-syllables=under-6 -> tone 864 0
+      when syllable-in-phrase=under-4 -> base 888
+      when phrase-syllables=under-6 -> base 864
     end
     within tone=at-least-4
       within previous-tone=at-least-1
-        when syllable-in-phrase=at-least-18 phrase-syllables=under-20 -> tone 1136 0
-        otherwise -> tone 1128 0
+        when syllable-in-phrase=at-least-18 phrase-syllables=under-20 -> base 1136
+        otherwise -> base 1128
       end
       within phrase-syllables=at-least-7
         within phrase-syllables=under-10
-          when phrase-syllables=under-8 -> tone 832 0
-          otherwise -> tone 824 0
+          when phrase-syllables=under-8 -> base 832
+          otherwise -> base 824
         end
-        when syllable-in-phrase=under-11 -> tone 808 0
-        when phrase-syllables=under-15 -> tone 800 0
-        otherwise -> tone 792 0
+        when syllable-in-phrase=under-11 -> base 808
+        when phrase-syllables=under-15 -> base 800
+        otherwise -> base 792
       end
-      when phrase-syllables=under-5 -> tone 888 0
+      when phrase-syllables=under-5 -> base 888
     end
   end
 end
 within previous-tone=at-least-2
   within syllable-in-phrase=under-5
     within word-size=under-3
-      when previous-tone=under-4 syllable-in-phrase=at-least-4 -> tone 864 0
+      when previous-tone=under-4 syllable-in-phrase=at-least-4 -> base 864
       within previous-tone=at-least-4
-        when word-size=under-2 phrase-syllables=at-least-5 -> tone 864 0
+        when word-size=under-2 phrase-syllables=at-least-5 -> base 864
         within word-size=at-least-2
-          when targets=under-3 -> tone 944 0
-          when syllable-in-phrase=at-least-4 -> tone 864 0
+          when targets=under-3 -> base 944
+          when syllable-in-phrase=at-least-4 -> base 864
         end
       end
     end
     within word-size=at-least-3
-      when previous-tone=under-4 phrase-syllables=at-least-5 -> tone 864 0
+      when previous-tone=under-4 phrase-syllables=at-least-5 -> base 864
       within previous-tone=at-least-4
         within tone=at-least-4
-          when onset-class!=$approximants -> tone 944 0
-          when word-size=under-4 -> tone 1152 0
-          otherwise -> tone 1200 0
+          when onset-class!=$approximants -> base 944
+          when word-size=under-4 -> base 1152
+          otherwise -> base 1200
         end
-        when syllable-in-phrase=at-least-4 -> tone 864 0
+        when syllable-in-phrase=at-least-4 -> base 864
       end
     end
-    otherwise -> tone 888 0
+    otherwise -> base 888
   end
   within previous-tone=under-4
     within phrase-syllables=at-least-9
       within syllable-in-phrase=under-11
-        when phrase-syllables=under-10 -> tone 816 0
-        otherwise -> tone 808 0
+        when phrase-syllables=under-10 -> base 816
+        otherwise -> base 808
       end
-      when syllable-in-phrase=under-14 -> tone 800 0
-      when syllable-in-phrase=under-19 -> tone 792 0
-      otherwise -> tone 784 0
+      when syllable-in-phrase=under-14 -> base 800
+      when syllable-in-phrase=under-19 -> base 792
+      otherwise -> base 784
     end
     within phrase-syllables=at-least-7
-      when syllable-in-phrase=under-7 -> tone 832 0
-      otherwise -> tone 824 0
+      when syllable-in-phrase=under-7 -> base 832
+      otherwise -> base 824
     end
   end
   within previous-tone=at-least-4
@@ -3010,107 +3089,107 @@ within previous-tone=at-least-2
       within word-size=at-least-2
         within syllable-in-word=under-3
           within onset-class=glide word-size=at-least-3
-            when syllable-in-phrase=7 phrase-syllables=under-11 -> tone 944 0
-            otherwise -> tone 1024 0
+            when syllable-in-phrase=7 phrase-syllables=under-11 -> base 944
+            otherwise -> base 1024
           end
           within onset-class!=glide syllable-in-word=at-least-2
             within syllable-in-phrase=at-least-10
-              when phrase-syllables=under-17 -> tone 856 0
-              otherwise -> tone 864 0
+              when phrase-syllables=under-17 -> base 856
+              otherwise -> base 864
             end
-            when phrase-syllables=under-7 onset-class!=$sonorant-consonants -> tone 896 0
-            when phrase-syllables=7 -> tone 1024 0
+            when phrase-syllables=under-7 onset-class!=$sonorant-consonants -> base 896
+            when phrase-syllables=7 -> base 1024
           end
         end
         within syllable-in-word=at-least-3
           within onset-class!=$approximants
-            when syllable-in-phrase=under-7 -> tone 864 0
-            when syllable-in-phrase=under-12 onset-class=$sonorant-consonants-or-fricative -> tone 944 0
-            otherwise -> tone 984 0
+            when syllable-in-phrase=under-7 -> base 864
+            when syllable-in-phrase=under-12 onset-class=$sonorant-consonants-or-fricative -> base 944
+            otherwise -> base 984
           end
           within syllable-in-phrase=at-least-6
-            when phrase-syllables=at-least-9 syllable-in-phrase=under-11 -> tone 944 0
-            otherwise -> tone 784 0
+            when phrase-syllables=at-least-9 syllable-in-phrase=under-11 -> base 944
+            otherwise -> base 784
           end
         end
-        otherwise -> tone 944 0
+        otherwise -> base 944
       end
       within phrase-syllables=at-least-8
         within phrase-syllables=under-10
-          when phrase-syllables=under-9 -> tone 824 0
-          otherwise -> tone 816 0
+          when phrase-syllables=under-9 -> base 824
+          otherwise -> base 816
         end
-        when syllable-in-phrase=under-11 -> tone 808 0
-        when phrase-syllables=under-15 -> tone 800 0
-        otherwise -> tone 792 0
+        when syllable-in-phrase=under-11 -> base 808
+        when phrase-syllables=under-15 -> base 800
+        otherwise -> base 792
       end
-      when phrase-syllables=at-least-7 -> tone 832 0
+      when phrase-syllables=at-least-7 -> base 832
     end
     within targets=at-least-3
       within phrase-syllables=at-least-8
         within syllable-in-phrase=under-9
-          when phrase-syllables=under-9 -> tone 824 0
-          otherwise -> tone 816 0
+          when phrase-syllables=under-9 -> base 824
+          otherwise -> base 816
         end
-        when phrase-syllables=under-12 -> tone 808 0
-        when phrase-syllables=under-15 -> tone 800 0
-        when phrase-syllables=under-18 -> tone 792 0
-        otherwise -> tone 784 0
+        when phrase-syllables=under-12 -> base 808
+        when phrase-syllables=under-15 -> base 800
+        when phrase-syllables=under-18 -> base 792
+        otherwise -> base 784
       end
-      when syllable-in-phrase=at-least-6 -> tone 832 0
+      when syllable-in-phrase=at-least-6 -> base 832
     end
   end
 end
-otherwise -> tone 848 0
+otherwise -> base 848
 
 nuclear-final.3
 within tone=under-3
   within nuclear-tone=plain
     within phrase-syllables=under-3
       within syllable-in-phrase=at-least-1
-        when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 1104 244
-        otherwise -> tone 992 248
+        when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> base 1104
+        otherwise -> base 992 +4
       end
-      when phrase-type=statement previous-tone=at-least-32770 -> tone 1224 248
-      when phrase-type!=statement onset-class=$consonants-without-affricates -> tone 1224 248
-      otherwise -> tone 1496 244
+      when phrase-type=statement previous-tone=at-least-32770 -> base 1224 +4
+      when phrase-type!=statement onset-class=$consonants-without-affricates -> base 1224 +4
+      otherwise -> base 1496
     end
     within phrase-syllables=at-least-7
       within phrase-syllables=under-9
-        when syllable-in-phrase=under-7 -> tone 896 244
-        when phrase-type!=statement,comma -> tone 952 248
-        when syllable-in-word=at-least-3 previous-tone=at-least-4 -> tone 912 248
-        otherwise -> tone 888 248
+        when syllable-in-phrase=under-7 -> base 896
+        when phrase-type!=statement,comma -> base 952 +4
+        when syllable-in-word=at-least-3 previous-tone=at-least-4 -> base 912 +4
+        otherwise -> base 888 +4
       end
       within phrase-syllables=under-15
-        when phrase-type!=statement,comma,semicolon,yes-no,double-question -> tone 1000 248
-        when phrase-syllables=under-11 -> tone 880 244
-        when syllable-in-phrase=under-12 -> tone 872 244
-        otherwise -> tone 864 244
+        when phrase-type!=statement,comma,semicolon,yes-no,double-question -> base 1000 +4
+        when phrase-syllables=under-11 -> base 880
+        when syllable-in-phrase=under-12 -> base 872
+        otherwise -> base 864
       end
-      when phrase-syllables=under-16 -> tone 864 248
+      when phrase-syllables=under-16 -> base 864 +4
       within syllable-in-phrase=at-least-17
         within phrase-syllables=at-least-24
-          when onset-class=$sonorant-consonants syllable-in-phrase=at-least-31 -> tone 840 244
-          otherwise -> tone 848 244
+          when onset-class=$sonorant-consonants syllable-in-phrase=at-least-31 -> base 840
+          otherwise -> base 848
         end
-        when phrase-syllables=at-least-21 -> tone 848 248
-        when syllable-in-phrase=under-18 -> tone 856 248
+        when phrase-syllables=at-least-21 -> base 848 +4
+        when syllable-in-phrase=under-18 -> base 856 +4
       end
-      otherwise -> tone 856 244
+      otherwise -> base 856
     end
     within phrase-syllables=at-least-5
-      when phrase-syllables=under-6 -> tone 928 244
-      otherwise -> tone 912 244
+      when phrase-syllables=under-6 -> base 928
+      otherwise -> base 912
     end
     within syllable-in-phrase=under-3
       within onset-class=fricative previous-tone=at-least-2
-        when syllable-in-word=at-least-1 -> tone 1056 244
-        when previous-tone=3 -> tone 1056 244
+        when syllable-in-word=at-least-1 -> base 1056
+        when previous-tone=3 -> base 1056
       end
-      otherwise -> tone 1000 244
+      otherwise -> base 1000
     end
-    when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> tone 952 244
+    when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation -> base 952
   end
   within nuclear-tone!=plain
     within nuclear-tone=plain,question
@@ -3118,13 +3197,13 @@ within tone=under-3
       when syllable-in-word=at-least-1 syllable-in-phrase=under-8 phrase-syllables=6 -> tone 1272 396
       otherwise -> tone 1184 396
     end
-    when syllable-in-phrase=at-least-7 -> tone 1008 248
+    when syllable-in-phrase=at-least-7 -> base 1008 +4
     within phrase-syllables=at-least-5
-      when syllable-in-phrase=under-5 -> tone 1048 244
-      otherwise -> tone 1032 244
+      when syllable-in-phrase=under-5 -> base 1048
+      otherwise -> base 1032
     end
   end
-  otherwise -> tone 1072 244
+  otherwise -> base 1072
 end
 within next-tone=under-32770
   within phrase-type=statement,comma,semicolon,yes-no,double-question
@@ -3153,50 +3232,50 @@ within next-tone=under-32770
     when onset-class!=glide previous-tone=at-least-3 -> tone 776 0
     otherwise -> tone 784 0
   end
-  when previous-tone=under-2 -> tone 1152 76
-  when onset-class!=$approximants -> tone 976 76
-  when syllable-in-phrase=under-7 -> tone 960 76
+  when previous-tone=under-2 -> base 1152
+  when onset-class!=$approximants -> base 976
+  when syllable-in-phrase=under-7 -> base 960
 end
 within next-tone=at-least-32770
   within nuclear-tone=plain
     when previous-tone=at-least-32770 -> tone 1208 144
     within syllable-in-phrase=under-2
-      when phrase-syllables=under-2 -> tone 1192 76
-      otherwise -> tone 1064 76
+      when phrase-syllables=under-2 -> base 1192
+      otherwise -> base 1064
     end
     within syllable-in-phrase=under-5
       within phrase-type=statement
-        when phrase-syllables=at-least-5 -> tone 888 76
-        when phrase-syllables=under-4 -> tone 960 76
+        when phrase-syllables=at-least-5 -> base 888
+        when phrase-syllables=under-4 -> base 960
       end
-      otherwise -> tone 920 76
+      otherwise -> base 920
     end
     within phrase-syllables=under-8
-      when syllable-in-phrase=under-6 -> tone 872 76
-      otherwise -> tone 864 76
+      when syllable-in-phrase=under-6 -> base 872
+      otherwise -> base 864
     end
     within phrase-syllables=under-11
-      when phrase-syllables=under-10 -> tone 848 76
-      otherwise -> tone 840 76
+      when phrase-syllables=under-10 -> base 848
+      otherwise -> base 840
     end
     within syllable-in-phrase=under-13
-      when word-size=at-least-4 syllable-in-phrase=at-least-12 -> tone 864 76
-      otherwise -> tone 832 76
+      when word-size=at-least-4 syllable-in-phrase=at-least-12 -> base 864
+      otherwise -> base 832
     end
-    when phrase-syllables=under-17 -> tone 824 76
-    when syllable-in-phrase=under-22 -> tone 816 76
-    otherwise -> tone 808 76
+    when phrase-syllables=under-17 -> base 824
+    when syllable-in-phrase=under-22 -> base 816
+    otherwise -> base 808
   end
   within nuclear-tone=plain,question
     when syllable-in-phrase=at-least-12 -> tone 1232 144
     when phrase-syllables=at-least-9 onset-class=$sonorant-consonants previous-tone=under-2 -> tone 1184 144
     otherwise -> tone 1144 144
   end
-  when phrase-syllables=under-4 -> tone 1072 76
+  when phrase-syllables=under-4 -> base 1072
   within phrase-syllables=under-6
-    when syllable-in-phrase=under-4 -> tone 1032 76
-    otherwise -> tone 1008 76
+    when syllable-in-phrase=under-4 -> base 1032
+    otherwise -> base 1008
   end
-  when syllable-in-phrase=under-8 -> tone 992 76
+  when syllable-in-phrase=under-8 -> base 992
 end
-otherwise -> tone 968 76
+otherwise -> base 968

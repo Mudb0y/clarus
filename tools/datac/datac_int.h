@@ -45,6 +45,7 @@ typedef struct dc_dbg_out {
     int        *entry_line;         /* the line of each entry (a leaf; a table's row) */
     int         nentry;
     int        *node_line;          /* a tree: the line of each node, in the tree's own order */
+    int        *contour_line;       /* an optional second source line for a tonal height */
     int         nnode;
 } dc_dbg_out;
 

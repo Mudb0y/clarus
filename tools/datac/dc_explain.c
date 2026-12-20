@@ -495,9 +495,12 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         int frame = clarus_clm_find(&a->e, "frame.tonal");
         if (frame >= 0 && clarus_clm_int(&a->e, frame, feat, &tonal, NULL) != CLARUS_E_OK)
             return -1;
-        if (tonal)
+        if (tonal) {
+            const dc_dbg_out *x = a->dbg && out < a->dbg->nout ? &a->dbg->out[out] : NULL;
+            if (x && x->contour_line && row < (unsigned)x->nnode && x->contour_line[row])
+                printf(", contour (%s:%d)", x->source, x->contour_line[row]);
             printf(", tone %d %d\n", (int)(h >> 7) * 8, (int)((h & 127) - 4) * 4);
-        else
+        } else
             printf(", height %d%%\n", (int)h);
         return trace == entry && clarus_clm_int(&a->e, out, feat, &value, NULL) == CLARUS_E_OK &&
                value == h ? 0 : -1;

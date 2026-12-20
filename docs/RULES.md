@@ -38,8 +38,10 @@ lengths](RHYTHM.md) in `transition.rules`, `consonant.rules` and
 `nucleus.rules` respectively. Pitch settings and [target ownership](#pitch-ownership)
 come from `data/pitch.rules`. Edit the number of pitch targets per
 syllable in [`data/counts.rules`](COUNTS.md). Set the heights of the
-points in [`data/heights*.rules`](HEIGHTS.md). Move individual contour
-points in [`data/placement*.rules`](PLACEMENT.md).
+points in [`data/heights*.rules`](HEIGHTS.md). In Mandarin you can
+[change the contour for a tone](HEIGHTS.md#changing-a-mandarin-contour)
+and preview which syllables use it. Move individual contour points
+in [`data/placement*.rules`](PLACEMENT.md).
 Where present, `data/accents.rules` supplies the accent tables.
 Set the five formant bandwidths, nasal pole and nasal zero in
 [`data/bands.rules`](BANDS.md). Each formant frequency has its own file,

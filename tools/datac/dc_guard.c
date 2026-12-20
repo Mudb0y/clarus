@@ -425,7 +425,7 @@ static void free_rows(proof_rows *list)
 }
 
 typedef struct proof {
-    proof_rows rules, spans, traces;
+    proof_rows rules, spans, traces, contour;
     clarus_datac *dc;
     const dc_select *s;
     const clarus_clm *model;
@@ -433,7 +433,7 @@ typedef struct proof {
     grid r;
     interval range[CLARUS_CLM_POS_MAX];
     uint64_t allowed[CLARUS_CLM_POS_MAX], *matches;
-    bool *used;
+    bool *used, *contour_used;
     unsigned cells;
 } proof;
 
@@ -481,7 +481,7 @@ static int choose(const proof *q, const proof_rows *list, int *split)
     return -1;
 }
 
-static bool check_cell(proof *q, unsigned j, unsigned span, const dc_reference *n)
+static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, const dc_reference *n)
 {
     const dc_select *s = q->s;
     clarus_datac *dc = q->dc;
@@ -497,9 +497,32 @@ static bool check_cell(proof *q, unsigned j, unsigned span, const dc_reference *
             i++;
         q->r.v[ax->pos] = ax->cut[i];
     }
+    unsigned result = s->rules[j].result;
+    if (q->contour.count && (result & DC_FROM_CONTOUR)) {
+        /* Require the same source line even if two heights happen
+           to agree. Editing either one must be unambiguous. */
+        q->contour_used[point] = true;
+        int line = s->contour->lines[point];
+        if (q->used[j] && s->contour_line[j] != line) {
+            clarus_datac_error(dc, s->file, s->lines[j],
+                               "%s base crosses contour lines %d and %d. Split the rule or give an explicit tone pair",
+                               s->name, s->contour_line[j], line);
+            witness(dc, &q->r);
+            return false;
+        }
+        if (!q->used[j]) {
+            int h = (int)q->contour.rows[point].result + (int)(result & 127) - 1;
+            if (h < 0 || h > 127) {
+                clarus_datac_error(dc, s->file, s->lines[j], "%s adjusted contour height outside -16 to 492", s->name);
+                return false;
+            }
+            s->contour_line[j] = line;
+            s->rules[j].result = (result & ~127u) | (unsigned)h;
+        }
+        result = s->rules[j].result & ~DC_FROM_CONTOUR;
+    }
     q->used[j] = true;
     q->cells++;
-    unsigned result = s->rules[j].result;
     const dc_action *a = s->actions ? s->actions + j : NULL;
     if (s->band) {
         if (!a->width)
@@ -594,15 +617,17 @@ static bool prove_region(proof *q)
         n = hit ? n + 1 : s->ref + n->no;
     }
     if (split < 0) {
-        int j = choose(q, &q->rules, &split), span = 0;
+        int j = choose(q, &q->rules, &split), span = 0, point = 0;
         if (j >= 0 && s->band)
             span = choose(q, &q->spans, &split);
-        if (j >= 0 && span >= 0) {
+        if (j >= 0 && q->contour.count && (s->rules[j].result & DC_FROM_CONTOUR))
+            point = choose(q, &q->contour, &split);
+        if (j >= 0 && span >= 0 && point >= 0) {
             /* The ordered trace uses only tests on positive paths.
                Negative branches are implied by earlier failures. */
             int trace = choose(q, &q->traces, &split);
             if (trace >= 0 && (unsigned)trace == n->no)
-                return check_cell(q, (unsigned)j, q->rules.count + (unsigned)span, n);
+                return check_cell(q, (unsigned)j, q->rules.count + (unsigned)span, (unsigned)point, n);
         }
     }
     if (split < 0 || q->cells >= 1000000u) {
@@ -663,12 +688,23 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     q.rules = index_rows(s->rules, levels);
     q.spans = index_rows(s->rules + levels, s->header.rules - levels);
     q.traces = index_rows(s->traces, (unsigned)s->nentry);
+    if (!model && s->contour) {
+        q.contour = index_rows(s->contour->rules, s->contour->header.rules);
+        q.contour_used = clarus_datac_alloc(dc, q.contour.count * sizeof *q.contour_used);
+    }
     bool valid = prove_region(&q);
+    free_rows(&q.contour);
     free_rows(&q.traces);
     free_rows(&q.spans);
     free_rows(&q.rules);
     if (!valid)
         return false;
+    for (unsigned j = 0; j < q.contour.count; j++) {
+        if (!q.contour_used[j]) {
+            clarus_datac_error(dc, s->file, s->contour->lines[j], "unused contour height for %s", s->name);
+            return false;
+        }
+    }
     unsigned shadowed = 0, first = 0;
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (!q.used[j]) {
@@ -782,6 +818,37 @@ bool dc_select_prepare(clarus_datac *dc, dc_select *s)
         return false;
     }
     order_tests(s);
+    if (s->contour) {
+        /* Prove both selectors together. Only the resolved pairs go
+           into the VM. Extra cuts here must not change its test IDs. */
+        dc_select *c = s->contour;
+        unsigned offset = s->header.total;
+        unsigned total = offset + c->header.terms;
+        if (total > CLM_EXT_SIGN) {
+            clarus_datac_error(dc, s->file, c->line, "too many contour conditions for %s", s->name);
+            return false;
+        }
+        s->contour_line = clarus_datac_alloc(dc, s->header.rules * sizeof *s->contour_line);
+        dc_select view = *s;
+        dc_select extra = *c;
+        view.contour = &extra;
+        view.header.terms = view.header.total = (uint16_t)total;
+        view.tests = clarus_datac_alloc(dc, total * sizeof *view.tests);
+        if (offset)
+            memcpy(view.tests, s->tests, offset * sizeof *view.tests);
+        if (c->header.terms)
+            memcpy(view.tests + offset, c->tests, c->header.terms * sizeof *view.tests);
+        extra.rules = clarus_datac_alloc(dc, c->header.rules * sizeof *extra.rules);
+        memcpy(extra.rules, c->rules, c->header.rules * sizeof *extra.rules);
+        for (unsigned j = 0; j < c->header.rules; j++)
+            for (unsigned k = 0; k < c->rules[j].n; k++)
+                extra.rules[j].ops[k] += (uint16_t)offset;
+        if (!prove(dc, &view, NULL, 0))
+            return false;
+        for (unsigned j = 0; j < s->header.rules; j++)
+            s->rules[j].result &= ~DC_FROM_CONTOUR;
+        return true;
+    }
     return prove(dc, s, NULL, 0);
 }
 

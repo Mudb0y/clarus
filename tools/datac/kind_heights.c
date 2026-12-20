@@ -4,10 +4,35 @@
 
 #include "dc_select.h"
 
-bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j, uint32_t *value)
+bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j, bool contour, uint32_t *value)
 {
     if (!strcmp(f->kind_arg, "tonal")) {
         long long v10, h;
+        if (contour) {
+            if (n != columns || !clarus_datac_int(words[j], -16, 492, &h) || h % 4)
+                return false;
+            *value = (uint32_t)(h / 4 + 4);
+            return true;
+        }
+        if (n && !strcmp(words[0], "base")) {
+            /* The low seven bits temporarily hold the signed adjustment
+               in units of four, biased by one until the contour is known. */
+            int step = 0;
+            if (columns == 1 && n == 3) {
+                if (!strcmp(words[2], "+4"))
+                    step = 1;
+                else if (!strcmp(words[2], "-4"))
+                    step = -1;
+                else
+                    return false;
+            } else if (n != 1 + columns) {
+                return false;
+            }
+            if (!clarus_datac_int(words[1 + j], 0, 2040, &v10) || v10 % 8)
+                return false;
+            *value = DC_FROM_CONTOUR | (uint32_t)(v10 / 8 * 128 + step + 1);
+            return true;
+        }
         if (n != 3 * columns)
             return false;
         char **w = words + 3 * j;

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect a sound length or formant and preview a change without editing the source.
+"""Inspect a sound length, formant or pitch height and preview edits in a temporary copy.
 
     python3 tools/dev/rule_view.py fifi F1 snd=a onset=1 onset_next=1 interior=16
     python3 tools/dev/rule_view.py fifi F1 --entry 5433
@@ -10,6 +10,8 @@
     python3 tools/dev/rule_view.py kokr transition --uses sound-_a
     python3 tools/dev/rule_view.py jajp groups --uses unvoiced-or-pause
     python3 tools/dev/rule_view.py jajp nucleus --try-group "unvoiced-or-pause=!voiced except pause"
+    python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
+    python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
 
 Run from the checkout with Python 3.10+ and a host build of clarus-datac.
 The compiler resolves conditions. The source view shows the enclosing
@@ -28,6 +30,18 @@ from compare_targets import entry_queries, evaluate, stage_rules
 
 DURATIONS = {"transition": "lead", "consonant": "span", "nucleus": "nucleus"}
 FORMANTS = ("F1", "F2", "F3", "F4", "F5")
+ROLES = {"ordinary": "o", "first": "f", "only": "fl", "nuclear": "n", "final": "l", "nuclear-final": "nl"}
+HEIGHTS = {f"{role}.{rank + 1}": f"h-{code}{rank}" for role, code in ROLES.items() for rank in range(4)}
+
+
+def height_source(base, heading):
+    for path in sorted(base.glob("heights*.rules")):
+        with path.open(encoding="utf-8") as source:
+            for line in source:
+                words = line.split()
+                if words and words[0] in HEIGHTS and heading in words:
+                    return path
+    raise ValueError(f"no editable height program for {heading} in {base}")
 
 
 def length_names(line):
@@ -100,16 +114,17 @@ def uses(lines, name, limit, base):
     source_view(lines, set(refs[:limit]), base)
 
 
-def source_view(lines, selected, base):
+def source_view(lines, selected, base, track=None):
     """Show the enclosing conditions and the definitions used by these lines."""
     scopes = []
     shown = set()
     groups = {}
-    shared = definitions(base)
+    shared = {} if track in HEIGHTS.values() else definitions(base)
     referenced = set()
     frequencies = {}
     lengths = {}
     section = None
+    patterns = set()
     for i, line in enumerate(lines, 1):
         words = line.split()
         if not words or words[0].startswith("#"):
@@ -120,13 +135,24 @@ def source_view(lines, selected, base):
             lengths[words[1]] = i
         elif words[0] == "group":
             groups[words[1]] = i
-        elif words[0] in ("span", "level", *DURATIONS):
+        elif words[0] in ("levels", "classes"):
+            groups["$" + words[1]] = i
+        elif words[0] == "pattern":
+            scopes.append(i)
+            section = None
+        elif words[0] in HEIGHTS or words[0] in ("contour", "span", "level", *DURATIONS):
             section = i
         elif words[0] == "within":
             scopes.append(i)
         elif words[0] == "end":
             scopes.pop()
-        if i in selected:
+        if i in selected and scopes:
+            top = lines[scopes[0] - 1].split()
+            if top[0] == "pattern":
+                patterns.add(top[1])
+        caller = (words[0] == "apply" and words[1] in patterns and section is not None
+                  and any(HEIGHTS.get(name) == track for name in lines[section - 1].split()))
+        if i in selected or caller:
             if section is not None:
                 shown.add(section)
             shown.update(scopes)
@@ -134,6 +160,9 @@ def source_view(lines, selected, base):
     pending = list(shown)
     while pending:
         line = lines[pending.pop() - 1].strip()
+        if track in HEIGHTS.values():
+            shown.update(groups[key] for key in re.findall(r"=\s*(\$\S+)", line) if key in groups)
+            continue
         for name in SOUND_TEST.findall(line):
             if name in groups:
                 shown.add(groups[name])
@@ -163,7 +192,7 @@ def source_view(lines, selected, base):
 
 def explain(prefix, inputs, track, context, lines, entry):
     rules = inputs[-1]
-    stage = "targets" if track in FORMANTS else "timing"
+    stage = "pitch" if track in HEIGHTS.values() else "targets" if track in FORMANTS else "timing"
     command = [prefix / "host/clarus-datac", "--explain", f"{stage}/{track}", *context, *inputs]
     reply = subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE).stdout
     summary = reply.splitlines()[0]
@@ -172,14 +201,15 @@ def explain(prefix, inputs, track, context, lines, entry):
     print(summary)
     selected = set()
     for line in reply.splitlines():
-        location = re.search(r" \((.+):(\d+)\)(?:, .+)?$", line)
-        if location and Path(location[1]) == rules:
+        locations = re.findall(r" \(([^()]+):(\d+)\)", line)
+        matches = {int(number) for path, number in locations if Path(path) == rules}
+        if matches:
             print(line)
-            selected.add(int(location[2]))
+            selected.update(matches)
     if not selected:
         raise ValueError("the compiler did not report source locations")
     print("\nWinning lines (>) and their enclosing conditions")
-    source_view(lines, selected, rules.parent)
+    source_view(lines, selected, rules.parent, track)
 
 
 def timing_units(directory):
@@ -201,13 +231,37 @@ def duration_text(ticks, units):
     return f"{ticks} ticks" if extra else f"{whole}.{fraction}ms"
 
 
-def preview(prefix, inputs, track, lines, change, limit, group=False):
+def contour_edit(lines, track, change):
+    """Select the H column belonging to this pitch target on the given line."""
+    line, _, value = change.partition("=")
+    if (not re.fullmatch(r"[1-9][0-9]*", line) or int(line) > len(lines)
+            or not re.fullmatch(r"-?[0-9]+", value) or not -16 <= int(value) <= 492 or int(value) % 4):
+        raise ValueError("use LINE=H with a contour line and a multiple of four from -16 to 492")
+    index = int(line) - 1
+    headings = []
+    for row in lines[:index]:
+        words = row.split()
+        if words and words[0] == "contour":
+            headings = words[1:]
+        elif words and (words[0] in HEIGHTS or words[0] == "pattern"):
+            headings = []
+    fields = lines[index].split()
+    if (not fields or fields[0] not in ("when", "otherwise") or "->" not in fields
+            or fields.index("->") + len(headings) + 1 != len(fields)):
+        raise ValueError("choose a contour result line reported by --entry")
+    for j, heading in enumerate(headings):
+        if HEIGHTS.get(heading) == track:
+            column = fields.index("->") + 1 + j
+            old = fields[column]
+            fields[column] = value
+            lines[index] = " ".join(fields)
+            return f"line {line}  {heading}  H {old} -> {value}"
+    raise ValueError(f"line {line} does not control this pitch target")
+
+
+def named_edit(source, lines, change, group, timing, units):
     name, sep, value = change.partition("=")
-    timing = track not in FORMANTS
-    stage = "timing" if timing else "targets"
     kind = "length" if timing else "frequency"
-    source = inputs[-1]
-    units = timing_units(source.parent) if timing else 1
     if group:
         if not sep or not value.strip() or len(value.splitlines()) != 1:
             raise ValueError("use NAME=FEATURES with one line of conditions")
@@ -235,12 +289,25 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
     if not group and not timing and not re.fullmatch(r"[0-9]+Hz", words[2]):
         raise ValueError(f"change an endpoint of {words[2]} to keep its relationship intact")
 
+    lines[number] = f"{kind} {name} {value}"
+    return source, lines, f"line {number + 1}  {name}  {' '.join(words[2:])} -> {value}"
+
+
+def preview(prefix, inputs, track, lines, change, limit, group=False):
+    height = track in HEIGHTS.values()
+    timing = track in DURATIONS.values()
+    stage = "pitch" if height else "timing" if timing else "targets"
+    source = inputs[-1]
+    units = timing_units(source.parent) if timing else 1
+    if height:
+        note = contour_edit(lines, track, change)
+    else:
+        source, lines, note = named_edit(source, lines, change, group, timing, units)
     queries, entries, skipped = entry_queries(inputs[-2], [(track, None)])
     batch = "".join(queries).encode()
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         edited = base / source.name
-        lines[number] = f"{kind} {name} {value}"
         edited.write_text("\n".join(lines) + "\n", encoding="utf-8")
         before = evaluate(prefix, base / "before.pack", inputs, stage, batch)
         revised = [edited if path == source else path for path in inputs]
@@ -249,18 +316,23 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
             after = subprocess.run(command, input=batch, stdout=subprocess.PIPE, check=True).stdout.splitlines()
         else:
             after = evaluate(prefix, base / "after.pack", revised, stage, batch)
-    print(f"{source} line {number + 1}  {name}  {' '.join(words[2:])} -> {value}")
+    print(f"{source} {note}")
     changes = Counter()
     examples = {}
     for entry, a, b in zip(entries, before, after, strict=True):
         x, y = a.decode().split(), b.decode().split()
         if (min(len(x), len(y)) < 3 or x[0] != "=" or y[0] != "=" or x[-1] != f"@{entry}" or x[-1] != y[-1]
-                or (timing and (len(x) != 3 or len(y) != 3))
-                or (not timing and not group and (len(x) != len(y) or x[1] != y[1]))):
+                or ((timing or height) and (len(x) != 3 or len(y) != 3))
+                or (not height and not timing and not group and (len(x) != len(y) or x[1] != y[1]))):
             raise ValueError(f"shape or diagnostic changed at entry {entry}  {a!r} -> {b!r}")
         if x != y:
             if timing:
                 pair = (duration_text(x[1], units), duration_text(y[1], units))
+            elif height:
+                old, new = int(x[1]), int(y[1])
+                if old >> 7 != new >> 7:
+                    raise ValueError(f"unexpected change to v10 at entry {entry}")
+                pair = (f"H {(old & 127) * 4 - 16}", f"H {(new & 127) * 4 - 16}")
             elif group:
                 pair = ("shape " + " ".join(x[1:-1]), "shape " + " ".join(y[1:-1]))
             else:
@@ -277,11 +349,11 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("language", help="language directory name, e.g. fifi")
-    parser.add_argument("track", choices=[*DURATIONS, *FORMANTS, "groups"])
+    parser.add_argument("track", choices=[*DURATIONS, *FORMANTS, *HEIGHTS, "groups"])
     parser.add_argument("context", nargs="*", help="feature=value pairs for clarus-datac")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
-    mode.add_argument("--try", dest="change", metavar="NAME=VALUE", help="preview a named length or endpoint change")
+    mode.add_argument("--try", dest="change", metavar="NAME=VALUE", help="preview a named length, endpoint or contour LINE=H change")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named length or shared group")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
@@ -306,6 +378,14 @@ def main():
     if args.track in DURATIONS:
         stage, source = "timing", base / f"{args.track}.rules"
         args.track = DURATIONS[args.track]
+    elif args.track in HEIGHTS:
+        if args.uses is not None or args.try_group is not None:
+            parser.error("pitch heights accept --entry, --try LINE=H or a feature context")
+        try:
+            stage, source = "pitch", height_source(base, args.track)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"{parser.prog} failed  {exc}\n")
+        args.track = HEIGHTS[args.track]
     else:
         if args.uses is not None:
             parser.error("--uses applies to sound lengths")

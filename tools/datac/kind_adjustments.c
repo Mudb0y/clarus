@@ -1357,6 +1357,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     bool pitch = section == DC_OWNERSHIP || contour;
     dc_select *tracks[MAX_BANDS];
     dc_select *band_levels = NULL, *band_spans = NULL;
+    dc_select *profiles = NULL;
+    bool profile = false;
     bool band_span = false;
     dc_frequency *frequencies = NULL;
     bool tilt = section == DC_TILT;
@@ -1435,6 +1437,19 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             started = true;
             continue;
         }
+        if (!count && section == DC_HEIGHTS && !strcmp(w[0], "contour")) {
+            if (strcmp(f->kind_arg, "tonal") || n < 2 || n > MAX_COLUMNS + 1)
+                goto bad;
+            count = n - 1;
+            for (int j = 0; j < count; j++) {
+                const char *name = dc_rank_output(dc, w[1 + j], 'h');
+                if (!name || !(tracks[j] = begin_track(dc, f, line, name, &profiles)))
+                    goto bad;
+                tracks[j]->result = DC_HEIGHT;
+            }
+            profile = true;
+            continue;
+        }
         if (!count && scalar && !(contour && !strcmp(w[0], "pattern"))) {
             enum dc_section_kind next = dc_timing_section(w[0]);
             if (n == 1 && next > section && started) {
@@ -1444,9 +1459,18 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             }
             if (n > (contour ? MAX_COLUMNS : 1))
                 goto bad;
-            for (int j = 0; j < n; j++)
+            for (int j = 0; j < n; j++) {
                 if (!(tracks[j] = scalar_program(dc, f, line, w[j], unit, section)))
                     goto bad;
+                dc_select **link = &profiles;
+                while (*link && strcmp((*link)->name, tracks[j]->name))
+                    link = &(*link)->next;
+                if (*link) {
+                    tracks[j]->contour = *link;
+                    *link = (*link)->next;
+                    tracks[j]->contour->next = NULL;
+                }
+            }
             started = true;
             lengths = NULL;
             count = n;
@@ -1528,7 +1552,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         if ((current && current->closed) || r == UINT16_MAX)
             goto bad;
         if (!strcmp(w[0], "apply")) {
-            if (scalar && (!contour || n != 2))
+            if (profile || (scalar && (!contour || n != 2)))
                 goto bad;
             long long shift = 0;
             int end = n;
@@ -1697,7 +1721,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 else if (strcmp(value, split ? "single" : "off"))
                     goto bad;
             } else if (section == DC_HEIGHTS) {
-                if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, &row[j]->result))
+                if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, profile, &row[j]->result))
                     goto bad;
             } else if (section == DC_RHYTHM) {
                 if (!duration_action(s, lengths, r, line, w[arrow + 1]))
@@ -1727,6 +1751,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                     for (int j = 0; j < count; j++)
                         if (!dc_timed_finish(tracks[j]))
                             goto bad;
+                profile = false;
                 count = 0;
             }
         }
@@ -1748,6 +1773,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                            "invalid voice adjustment, group or track");
         return -1;
     }
+    if (profiles)
+        clarus_datac_error(dc, f, profiles->line, "contour needs a following height program for %s", profiles->name);
     if (count || (scalar ? !started : !dc->adjustments))
         clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", tilt ? "a tilt program" :
                            excitation ? "an excitation program" :
