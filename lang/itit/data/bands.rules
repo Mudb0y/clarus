@@ -5,22 +5,10 @@
 #: source Bandwidths and nasal frequencies inferred from the Clarus itit targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group nasals G N m n
-group velars G g k
-group postalveolars S Z
-group voiced E G L N R Z a b c d e g i l m n o r u v w y z
-group palatals L N y
-group labials b m p w
-group glides w y
-group vowels E a c e i o u
-group fricatives S Z f s v z
-
-group stops b d g k p t
-
 span B1 B2 B3 B4 B5 FNP
 when sound=b before=b -> release
 when sound=d before=d -> release
-when sound=k before=k,p,t -> release
+when sound=k before=voiceless-stops -> release
 when sound=p before=p -> release
 when sound=t before=t -> release
 when sound=stops -> end
@@ -61,7 +49,7 @@ within sound=a,i
   when before=nasals next-join!=word -> 270Hz
   otherwise -> 120Hz
 end
-within sound=c,o,u
+within sound=back-vowels
   within before=nasals
     when before=palatals -> 270Hz
     when next-join!=word -> 320Hz
@@ -154,7 +142,7 @@ within sound=N
       end
     end
   end
-  within before=g,k
+  within before=velar-stops
     within syllable-size=under-3
       when three-ahead=unlisted,L,N,R,S,b,k,l,n,p,s,edge -> 200Hz
       when after!=E,a,c,e,i two-ahead!=E,L,R,a,e,i,l -> 200Hz
@@ -169,7 +157,7 @@ within sound=N
   end
   otherwise -> 100Hz
 end
-within sound=c,o,u
+within sound=back-vowels
   when before=G,m,n next-join!=word -> 200Hz
   otherwise -> 100Hz
 end
@@ -237,7 +225,7 @@ within sound=unlisted,c,o,u,edge
   when before=G,m,n next-join!=word -> 280Hz
   otherwise -> 330Hz
 end
-when sound=R,r -> 100Hz
+when sound=rhotics -> 100Hz
 when sound=l -> 217Hz
 otherwise -> 330Hz
 
@@ -245,8 +233,8 @@ level B5
 within sound!=stops
   when sound=L after!=L -> 520Hz
   within sound=unlisted,E,b,c,d,e,g,k,o,p,t,u,edge before=nasals
-    when sound=c,o,u before!=palatals next-join!=word -> 210Hz
-    when sound!=c,o,u next-join!=word -> 310Hz
+    when sound=back-vowels before!=palatals next-join!=word -> 210Hz
+    when sound!=back-vowels next-join!=word -> 310Hz
   end
 end
 otherwise -> 260Hz

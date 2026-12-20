@@ -7,15 +7,7 @@
 #include "model/voice.h"
 #include "utt/utt.h"
 
-typedef struct group {
-    struct group *next;
-    const char *name;
-    int n;
-    int32_t *members;
-    bool levels;
-} group;
-
-static int sound(const clarus_datac *dc, const char *name)
+int dc_group_sound(const clarus_datac *dc, const char *name)
 {
     if (!strcmp(name, "pause"))
         return dc->nsound ? (int)CLARUS_SOUND_PAUSE : -1;
@@ -28,7 +20,7 @@ static int sound(const clarus_datac *dc, const char *name)
     return n > 0 ? clarus_datac_sound(dc, bytes, (size_t)n) : -1;
 }
 
-static group *lookup(group *groups, const char *name)
+static dc_group *lookup(dc_group *groups, const char *name)
 {
     for (; groups; groups = groups->next)
         if (!strcmp(groups->name, name))
@@ -36,9 +28,9 @@ static group *lookup(group *groups, const char *name)
     return NULL;
 }
 
-static bool define_group(clarus_datac *dc, group **groups, char **w, int n)
+static bool define_group(clarus_datac *dc, dc_group **groups, char **w, int n)
 {
-    if (n < 3 || lookup(*groups, w[1]) || sound(dc, w[1]) >= 0 || !strcmp(w[1], "unlisted") || strchr(w[1], ','))
+    if (n < 3 || lookup(*groups, w[1]) || dc_group_sound(dc, w[1]) >= 0 || !strcmp(w[1], "unlisted") || strchr(w[1], ','))
         return false;
     bool context = !strcmp(w[2], "context-except");
     bool except = context || !strcmp(w[2], "except");
@@ -48,7 +40,7 @@ static bool define_group(clarus_datac *dc, group **groups, char **w, int n)
     bool *seen = clarus_datac_alloc(dc, ((size_t)dc->nsound + 1) * sizeof *seen);
     bool notyet = false;
     for (int i = first; i < n; i++) {
-        int k = sound(dc, w[i]);
+        int k = dc_group_sound(dc, w[i]);
         if (k == CLARUS_FEAT_NOTYET) {
             if (notyet || except)
                 return false;
@@ -61,7 +53,7 @@ static bool define_group(clarus_datac *dc, group **groups, char **w, int n)
             return false;
         seen[k] = true;
     }
-    group *g = clarus_datac_alloc(dc, sizeof *g);
+    dc_group *g = clarus_datac_alloc(dc, sizeof *g);
     g->name = w[1];
     g->next = *groups;
     g->members = clarus_datac_alloc(dc, ((size_t)dc->nsound + 2) * sizeof *g->members);
@@ -204,7 +196,7 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
             else
                 return false;
         } else {
-            k = labels ? dc_name_find(labels, arg) : phone ? phoneme(dc, arg) : sound(dc, arg);
+            k = labels ? dc_name_find(labels, arg) : phone ? phoneme(dc, arg) : dc_group_sound(dc, arg);
             if ((labels == stresses || labels == classes || labels == onsets) && !strcmp(arg, "edge"))
                 k = CLARUS_FEAT_EDGE;
             if (!*arg || k < 0)
@@ -250,7 +242,7 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
     return true;
 }
 
-static bool pitch_group(clarus_datac *dc, group **groups, char **w, int n)
+static bool pitch_group(clarus_datac *dc, dc_group **groups, char **w, int n)
 {
     if (n != 3 || lookup(*groups, w[1]) || *w[1] == '$' || strchr(w[1], ','))
         return false;
@@ -258,7 +250,7 @@ static bool pitch_group(clarus_datac *dc, group **groups, char **w, int n)
     dc_predicate t = { .name = levels ? "w_accent" : "prev_cls" };
     if (!members(dc, &t, w[2], levels ? numeric_codes : classes, &yes))
         return false;
-    group *g = clarus_datac_alloc(dc, sizeof *g);
+    dc_group *g = clarus_datac_alloc(dc, sizeof *g);
     g->name = w[1];
     g->levels = levels;
     g->n = t.n ? t.n : 1;
@@ -302,7 +294,7 @@ static bool interval(dc_predicate *t, char *arg, bool *yes, int *upper, int mini
 /* Pitch observes a syllable at a time. In particular, previous-class
    refers to the segment before the syllable, and durations are already
    normalized to the reference speaking rate. */
-static bool pitch_condition(clarus_datac *dc, group *groups, const char *key, char *arg, bool ranked,
+static bool pitch_condition(clarus_datac *dc, dc_group *groups, const char *key, char *arg, bool ranked,
                             dc_predicate *t, bool *yes, int *upper)
 {
     static const struct {
@@ -332,7 +324,7 @@ static bool pitch_condition(clarus_datac *dc, group *groups, const char *key, ch
             continue;
         t->name = categories[i].feature;
         if (*arg == '$') {
-            group *g = lookup(groups, arg + 1);
+            dc_group *g = lookup(groups, arg + 1);
             if (!g || (g->levels ? !accent_level(t->name) : categories[i].labels != classes))
                 return false;
             t->op = CLM_N_IN;
@@ -390,7 +382,7 @@ static bool pitch_condition(clarus_datac *dc, group *groups, const char *key, ch
 }
 
 /* Return a positive predicate and its required polarity. */
-static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate *t, bool *yes, int *upper,
+static bool condition(clarus_datac *dc, dc_group *groups, char *token, dc_predicate *t, bool *yes, int *upper,
                       enum dc_section_kind section)
 {
     if (section == DC_HEIGHTS && !strncmp(token, "next-height", 11)) {
@@ -504,7 +496,9 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
             continue;
         t->name = fields[i].feature;
         const char *const *labels = fields[i].labels;
-        group *g = labels ? NULL : lookup(groups, arg);
+        dc_group *g = labels ? NULL : lookup(groups, arg);
+        if (!labels && !g)
+            g = lookup(dc->sound_groups, arg);
         if (g) {
             t->op = CLM_N_IN;
             t->members = g->members;
@@ -1352,7 +1346,7 @@ static int join_bands(clarus_datac *dc, const clarus_datac_file *f, dc_select *l
 
 static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section)
 {
-    group *groups = NULL;
+    dc_group *groups = NULL;
     dc_span *spans = NULL;
     length_name *lengths = NULL;
     scope *current = NULL;

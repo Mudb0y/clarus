@@ -59,6 +59,10 @@ Set the overall frication level in
 [adjustments to the glottal source](ADJUSTMENTS.md#adjusting-the-voice-source)
 and other voice adjustments.
 
+Duration and acoustic programs share [phonetic groups](GROUPS.md)
+derived from each language's sound inventory. Use `rule_view.py` to
+locate their uses and preview a change to a class.
+
 The all-language VM build replaces all 1,501 original tree outputs.
 These cover 16 segment choices, 231 timing decisions, 606 pitch outputs
 and 648 acoustic outputs. The compiler takes declarations, shapes and

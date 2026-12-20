@@ -5,20 +5,6 @@
 #: source AH envelopes inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n r s t z
-group fricatives S Z f s v x z X
-group glides j w
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group palatals j X
-group postalveolars S Z
-group stops b d g k p t
-group velars G g k x
-group voiceless-stops k p t
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
-
 excitation AH
 level steady 34dB
 within class!=glide,liquid,nasal,fricative,pause
@@ -31,7 +17,7 @@ within class!=glide,liquid,nasal,fricative,pause
             when sound=labials before=labials -> 0dB A B
             when before!=b,d,l,m,n,p,r,s,t,w,z sound!=labials -> 0dB A B
           end
-          within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          within sound!=voiced
             within join=none
               within before!=unlisted,pause,S,Z,f,k,l,r,s,t,v,x,z,X,edge
                 within before=b
@@ -45,11 +31,11 @@ within class!=glide,liquid,nasal,fricative,pause
                 within before=n sound=velars next-join=none
                   when two-ahead=vowels -> 0dB A R R B 50dB B NA
                 end
-                within before!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+                within before=voiced
                   when before!=m,n next-join=phrase after!=A,a,l,n,X sound=labials -> 0dB A R R B 49dB B NA
                   when before!=b,m,n next-join=phrase after!=A,a,l,n,X -> 0dB A R R B 45dB B NA
                 end
-                within before=unlisted,pause,S,f,k,p,s,t,x,X,edge
+                within before!=voiced
                   when sound=labials -> 0dB A B
                   when next-join=word stress!=none sound=coronals -> 0dB A R R B 51dB B NA
                 end
@@ -136,7 +122,7 @@ within class!=glide,liquid,nasal,fricative,pause
               otherwise -> 0dB A R R B 56dB B NA
             end
             within sound!=t
-              within sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+              within sound=voiced
                 when two-ahead=pause,S,d,j,l,m,p,s,t sound=velars -> 0dB A R R B
                 when two-ahead!=vowels sound=velars -> 0dB A R R B
                 otherwise -> 0dB A R R B 54dB B NA
@@ -189,11 +175,11 @@ within class!=glide,liquid,nasal,fricative,pause
                   when after=w sound!=coronals -> 0dB A R R B 51dB B NA
                   within sound!=g after!=b
                     when after!=f -> 0dB A R R B 47dB B NA
-                    when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 47dB B NA
+                    when sound=voiced -> 0dB A R R B 47dB B NA
                   end
                   otherwise -> 0dB A R R B 51dB B NA
                 end
-                when after=z sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 47dB B NA
+                when after=z sound=voiced -> 0dB A R R B 47dB B NA
                 when two-ahead=n before=@ after!=A,E,a,d,e,g,m sound!=g -> 0dB A R R B 44dB B NA
                 when two-ahead=l after=f sound=p -> 0dB A R R B 51dB B NA
                 within two-ahead!=l,n three-ahead=t
@@ -308,7 +294,7 @@ within class!=glide,liquid,nasal,fricative,pause
               when after!=S,Z,b,g,k,n,t,X,edge -> 0dB A R R B 43dB B NA
               within after!=stops before!=O,OE
                 when sound=labials -> 0dB A R R B 43dB B NA
-                when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 43dB B NA
+                when after=voiced -> 0dB A R R B 43dB B NA
                 when sound=coronals after!=fricatives -> 0dB A R R B 43dB B NA
               end
             end
@@ -473,7 +459,7 @@ within class!=glide,liquid,nasal,fricative,pause
         within after=@,I,O,OE,S,Z,f,i,j,l,p,r
           within two-back!=unlisted,pause,A,E,E:,OE,U,Y,a,a~,k,n,o,oe,oe~,o~,u,y,z
             when sound=coronals after=glides stress!=none before!=E -> 0dB A R R B 51dB B NA
-            within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within after!=voiced
               within three-ahead!=OE,a,d,f,i,k,p,t,v
                 within stress=none
                   when sound=coronals -> 0dB A R R B 42dB B NA
@@ -632,7 +618,7 @@ within class!=glide,liquid,nasal,fricative,pause
                   otherwise -> 0dB A R R B 47dB B NA
                 end
                 when after!=fricatives -> 0dB A R R B 51dB B NA
-                when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 41dB B NA
+                when after=voiced -> 0dB A R R B 41dB B NA
                 otherwise -> 0dB A R R B 48dB B NA
               end
               within two-back!=A,E:,G,I,O,OE,S,a~,b,d,e,f,k,l,n,o,p,r,s,t,x,edge
@@ -643,13 +629,13 @@ within class!=glide,liquid,nasal,fricative,pause
                 when sound=coronals -> 0dB A R R B 51dB B NA
                 when after=stops -> 0dB A R R B 48dB B NA
                 within sound!=labials after!=Z
-                  when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge after=fricatives -> 0dB A R R B 51dB B NA
+                  when sound!=voiced after=fricatives -> 0dB A R R B 51dB B NA
                   otherwise -> 0dB A R R B 45dB B NA
                 end
                 otherwise -> 0dB A R R B 44dB B NA
               end
               when after=G,Z,b,d,g,j,l,m,n,r,v,w,z before=E: sound!=velars -> 0dB A R R B 42dB B NA
-              within after=unlisted,pause,S,f,k,p,s,t,x,X,edge next-join!=none
+              within after!=voiced next-join!=none
                 when sound=velars -> 0dB A R R B 46dB B NA
                 within three-ahead=glides
                   when before=A two-back=stops -> 0dB A R R B 49dB B NA
@@ -679,7 +665,7 @@ within class!=glide,liquid,nasal,fricative,pause
               within after!=E~,Y,k,m,oe,oe~,y
                 within after=U,o,o~,u
                   when after!=o~,u -> 0dB A R R B 48dB B NA
-                  when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 49dB B NA
+                  when sound!=voiced -> 0dB A R R B 49dB B NA
                 end
                 when after!=R,U,a,d,j,o,o~,u,w,edge -> 0dB A R R B 46dB B NA
                 within after=a,j,w stress=secondary
@@ -687,13 +673,13 @@ within class!=glide,liquid,nasal,fricative,pause
                     when next-join=syllable -> 0dB A R R B 41dB B NA
                     otherwise -> 0dB A R R B
                   end
-                  within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge before=A
+                  within sound!=voiced before=A
                     when sound=labials -> 0dB A R R B 51dB B NA
                     otherwise -> 0dB A R R B 44dB B NA
                   end
                 end
-                when stress=secondary sound=unlisted,pause,S,f,k,p,s,t,x,X,edge after=labials -> 0dB A R R B 46dB B NA
-                when after=a,j,w stress=secondary sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 47dB B NA
+                when stress=secondary sound!=voiced after=labials -> 0dB A R R B 46dB B NA
+                when after=a,j,w stress=secondary sound!=voiced -> 0dB A R R B 47dB B NA
                 when two-back=E,I,O,OE,o previous-stress=edge after=labials stress=none -> 0dB A R R B 46dB B NA
                 when after=a,j,w stress!=secondary two-back=E,I,O,OE,o previous-stress=edge -> 0dB A R R B 47dB B NA
                 when stress!=secondary two-back=E,I,O,OE,o sound!=b,k after=glides -> 0dB A R R B 48dB B NA
@@ -931,7 +917,7 @@ within class!=glide,liquid,nasal,fricative,pause
             within three-ahead=glides
               within stress=none
                 when next-stress=edge -> 0dB A R R B 41dB B NA
-                when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 44dB B NA
+                when sound=voiced -> 0dB A R R B 44dB B NA
                 when sound=labials -> 0dB A R R B 45dB B NA
               end
               within stress!=none
@@ -1169,7 +1155,7 @@ within class!=glide,liquid,nasal,fricative,pause
           within next-stress!=edge
             when two-ahead=R before=y -> 0dB A R R B 48dB B NA
             within two-ahead=n
-              when after=d,t sound!=b,k before=Y -> 0dB A R R B 49dB B NA
+              when after=alveolar-stops sound!=b,k before=Y -> 0dB A R R B 49dB B NA
               when after=unlisted,pause,A,E~,O,R,U,Y,a,l,m,oe,oe~,r,v,x,z,X,edge sound!=labials -> 0dB A R R B 49dB B NA
             end
           end
@@ -1182,7 +1168,7 @@ within class!=glide,liquid,nasal,fricative,pause
         end
         when next-join!=syllable -> 0dB A R R B
         within after=@,I,O,OE,f,i,l,n,s,t,x
-          within two-back!=unlisted,pause,A,E,a,o,oe,oe~,o~,p,v,edge after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          within two-back!=unlisted,pause,A,E,a,o,oe,oe~,o~,p,v,edge after!=voiced
             within stress=primary
               within after=coronals before=oe~
                 when sound=coronals -> 0dB A R R B 44dB B NA
@@ -1197,7 +1183,7 @@ within class!=glide,liquid,nasal,fricative,pause
             end
           end
           within two-back=unlisted,pause,A,E,a,o,oe,oe~,o~,p,v,edge after!=vowels
-            when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 46dB B NA
+            when after=voiced -> 0dB A R R B 46dB B NA
             when two-back=a -> 0dB A R R B 44dB B NA
             when sound=coronals -> 0dB A R R B 51dB B NA
             otherwise -> 0dB A R R B 45dB B NA
@@ -1274,7 +1260,7 @@ within class!=glide,liquid,nasal,fricative,pause
               end
               when after=glides sound!=coronals -> 0dB A R R B 44dB B NA
             end
-            when after=oe sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 44dB B NA
+            when after=oe sound!=voiced -> 0dB A R R B 44dB B NA
             otherwise -> 0dB A R R B 47dB B NA
           end
           when after!=fricatives -> 0dB A R R B 45dB B NA
@@ -1282,8 +1268,8 @@ within class!=glide,liquid,nasal,fricative,pause
       end
       within two-ahead!=@,O,OE,f,i,j,k,t
         within two-ahead=E:,e,g,l,X
-          when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge stress!=none -> 0dB A R R B 45dB B NA
-          within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          when sound=voiced stress!=none -> 0dB A R R B 45dB B NA
+          within sound!=voiced
             within after=E:,E~,O,OE,R,S,f,i,j,t
               when after!=O,R -> 0dB A R R B 45dB B NA
               when sound!=coronals -> 0dB A R R B 47dB B NA
@@ -1352,10 +1338,10 @@ within class!=glide,liquid,nasal,fricative,pause
                 when after=U -> 0dB A R R B 41dB B NA
               end
               within sound!=velars
-                when after=t sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 45dB B NA
+                when after=t sound!=voiced -> 0dB A R R B 45dB B NA
                 within sound=coronals
-                  when after=palatals sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 47dB B NA
-                  when after=R sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 48dB B NA
+                  when after=palatals sound!=voiced -> 0dB A R R B 47dB B NA
+                  when after=R sound!=voiced -> 0dB A R R B 48dB B NA
                 end
                 within sound!=coronals
                   when after=o -> 0dB A R R B 48dB B NA
@@ -1627,7 +1613,7 @@ within class!=glide,liquid,nasal,fricative,pause
       end
       within stress=secondary
         within word!=mid
-          when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 38dB B NA
+          when sound=voiced -> 0dB A R R B 38dB B NA
           otherwise -> 0dB A R R B
         end
         within next-join=none two-ahead!=j
@@ -1687,7 +1673,7 @@ within class!=glide,liquid,nasal,fricative,pause
           within next-stress!=edge
             within two-back=liquids
               when after=u -> 0dB A R R B 49dB B NA
-              within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+              within sound!=voiced
                 when sound=coronals -> 0dB A R R B 42dB B NA
                 when sound=labials -> 0dB A R R B 47dB B NA
                 otherwise -> 0dB A R R B 51dB B NA
@@ -1838,7 +1824,7 @@ within class!=glide,liquid,nasal,fricative,pause
             within next-stress!=edge two-ahead=n
               when after=o~ -> 0dB A R R B 52dB B NA
               when after=Z stress!=primary -> 0dB A R R B 52dB B NA
-              when after=j sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R R B 52dB B NA
+              when after=j sound!=voiced -> 0dB A R R B 52dB B NA
             end
           end
         end
@@ -1983,7 +1969,7 @@ within class!=glide,liquid,nasal,fricative,pause
       within after!=G,S,Z,b,d,f,g,j,l,m,n,r,s,v,w,x,z,X,edge
         within segment-index=under-2
           within before=l next-join=none
-            when two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A+1 YB
+            when two-ahead=vowels-or-pause -> steady A+1 YB
             otherwise -> steady A+1 N2A
           end
           when before!=l sound=stops -> 0dB A R
@@ -1992,16 +1978,16 @@ within class!=glide,liquid,nasal,fricative,pause
         when sound=stops -> 0dB A R
         within transition=under-2ms
           within before=l next-join=none
-            when two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A YB
+            when two-ahead=vowels-or-pause -> steady A YB
             otherwise -> steady A N2A
           end
           otherwise -> steady A NA
         end
         within before=l next-join=none
-          within two-ahead!=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+          within two-ahead!=vowels-or-pause
             within two-ahead!=l
               when two-back=g two-ahead=glides -> steady S+1 YB
-              when two-back!=g previous-duration=under-14ms two-ahead!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady S+1 S+23
+              when two-back!=g previous-duration=under-14ms two-ahead=voiced -> steady S+1 S+23
               otherwise -> steady S+1 N2A
             end
             within sound=I,Y,a,e,i,y
@@ -2022,11 +2008,11 @@ within class!=glide,liquid,nasal,fricative,pause
         within transition=under-2ms
           within after!=edge
             within before=l next-join=none
-              when two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A YB
+              when two-ahead=vowels-or-pause -> steady A YB
               otherwise -> steady A N2A
             end
             within before!=l after=j
-              when stress=none before=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady A NA
+              when stress=none before!=voiced -> steady A NA
               when sound=R before=g,k,n,t -> steady A R
             end
             otherwise -> steady A NA
@@ -2039,7 +2025,7 @@ within class!=glide,liquid,nasal,fricative,pause
         within transition=at-least-2ms
           within before=l
             within next-join=none
-              when two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady S+1 YB
+              when two-ahead=vowels-or-pause -> steady S+1 YB
               otherwise -> steady S+1 N2A
             end
             when sound=R -> steady A R
@@ -2050,7 +2036,7 @@ within class!=glide,liquid,nasal,fricative,pause
       within next-transition=at-least-3ms
         within before=l
           within next-join=none
-            within two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+            within two-ahead=vowels-or-pause
               when next-duration=under-8ms after!=Z,d,j,n,w,z,edge -> steady A YB
               when next-duration=at-least-8ms nucleus=no -> steady A R
               otherwise -> steady S+1 YB
@@ -2128,7 +2114,7 @@ within class!=glide,liquid,nasal,fricative,pause
                 end
                 within after=l
                   within two-back=pause,A,E,G,O,Z,b,d,i,j,k,l,m,n,o,p,r,s,t,v,X,edge two-ahead=pause,@,E,E:,R,S,Z,a,b,e,i,j,k,n,o,oe,p,s,t,y sound=i
-                    when before=unlisted,pause,S,f,k,p,s,t,x,X,edge stress!=none next-join!=none -> steady S+1 NA
+                    when before!=voiced stress!=none next-join!=none -> steady S+1 NA
                   end
                   when two-back=p sound=A -> steady S+1 NA
                   within two-back=pause,A,E,G,O,Z,b,d,i,j,k,l,m,n,o,p,r,s,t,v,X,edge
@@ -2151,7 +2137,7 @@ within class!=glide,liquid,nasal,fricative,pause
                   end
                 end
                 within two-back!=pause,A,E,G,O,Z,b,d,i,j,k,l,m,n,o,p,r,s,t,v,X,edge syllables-left=under-7 sound=oe
-                  when before!=unlisted,pause,S,f,k,p,s,t,x,X,edge stress=primary -> steady S+1 NA
+                  when before=voiced stress=primary -> steady S+1 NA
                 end
                 within after=l
                   within two-back!=pause,A,E,G,O,Z,b,d,i,j,k,l,m,n,o,p,r,s,t,v,X,edge sound!=A,U,i,o~,y syllables-left=at-least-7
@@ -2184,7 +2170,7 @@ within class!=glide,liquid,nasal,fricative,pause
             end
           end
           within next-transition=at-least-5ms
-            when duration=under-5ms after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady A NA
+            when duration=under-5ms after=voiced -> steady A NA
             within duration=at-least-5ms
               within duration=under-7ms
                 within after=r
@@ -2235,7 +2221,7 @@ within class!=glide,liquid,nasal,fricative,pause
           when sound=stops -> 0dB A R
           within transition=under-2ms
             within before=l next-join=none
-              when two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A YB
+              when two-ahead=vowels-or-pause -> steady A YB
               otherwise -> steady A N2A
             end
             otherwise -> steady A NA
@@ -2264,7 +2250,7 @@ within class!=glide,liquid,nasal,fricative,pause
       end
       within before=l
         within next-join=none
-          within two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+          within two-ahead=vowels-or-pause
             within join=word onset=h
               when sound=E -> 46dB S A 34dB A+1 YB
               otherwise -> 48dB S A 34dB A+1 YB
@@ -2292,14 +2278,14 @@ within class!=glide,liquid,nasal,fricative,pause
           end
           within onset!=h
             within two-ahead=l syllable-size=at-least-3
-              when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A+1 YB
+              when three-ahead=vowels-or-pause -> steady A+1 YB
               otherwise -> steady A+1 YNA
             end
             within two-ahead!=l
               when two-ahead=j sound!=@,A,E,O,Y,a,e,oe,o~,y -> steady A+1 YB
               within two-ahead!=j next-duration=under-17ms
                 when three-ahead=l -> steady A+1 S+23
-                when three-ahead=o two-back=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady A+1 S+23
+                when three-ahead=o two-back!=voiced -> steady A+1 S+23
                 when three-ahead=A next-stress!=none two-back!=A -> steady A+1 S+23
                 when three-ahead!=A,G,m,n,o after=postalveolars -> steady A+1 S+23
                 when three-ahead=m after=nasals -> steady A+1 S+23
@@ -2419,7 +2405,7 @@ within class!=glide,liquid,nasal,fricative,pause
         end
         otherwise -> steady A+1 NA
       end
-      within two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+      within two-ahead=vowels-or-pause
         within after=liquids
           within two-back=G,b,k,m,p,t,X stress=none
             when transition=under-4ms -> steady A YB
@@ -2452,7 +2438,7 @@ within class!=glide,liquid,nasal,fricative,pause
       within onset!=h
         within two-ahead=l
           within syllable-size=at-least-3
-            when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A+1 YB
+            when three-ahead=vowels-or-pause -> steady A+1 YB
             otherwise -> steady A+1 YNA
           end
           when after=r -> steady S+1 N2A
@@ -2542,7 +2528,7 @@ within class!=glide,liquid,nasal,fricative,pause
         within after=vowels
           within join=syllable after=R
             within two-back=j
-              when two-ahead=@,E,E~,Y,a,l,n,o,p,z,X sound=U before=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady A+1 NA
+              when two-ahead=@,E,E~,Y,a,l,n,o,p,z,X sound=U before!=voiced -> steady A+1 NA
               within onset=none two-ahead=@,E,E~,Y,a,l,n,o,p,z,X
                 within three-ahead=A,S,Z,d,e,f,k,n,o,r,t,z sound!=o
                   when sound!=a -> steady S+1 NA
@@ -2575,7 +2561,7 @@ within class!=glide,liquid,nasal,fricative,pause
                 end
                 when two-ahead!=pause,j three-ahead=j before=labiodentals sound=E~ -> steady S+1 NA
                 within three-ahead!=E:,Z,a~,f,i,m,o~,u,y,z
-                  when before!=S,s two-ahead!=pause,j three-ahead=fricatives sound=@,oe,oe~,u -> steady S+1 NA
+                  when before!=voiceless-sibilants two-ahead!=pause,j three-ahead=fricatives sound=@,oe,oe~,u -> steady S+1 NA
                   when two-ahead!=pause,j three-ahead!=A,S,Z,f,j,oe,s,v,x,z,X before=g sound=A -> steady S+1 NA
                 end
                 when two-ahead!=pause,j three-ahead!=A,S,Z,f,j,oe,s,v,x,z,X sound=i before=t next-join=none -> steady S+1 NA
@@ -3420,7 +3406,7 @@ within class!=glide,liquid,nasal,fricative,pause
     end
     otherwise -> 34dB S+1 R 35dB R NA
   end
-  within two-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+  within two-ahead=vowels-or-pause
     within join=none,edge
       within onset!=h
         within next-duration=under-8ms
@@ -3622,7 +3608,7 @@ within class!=glide,liquid,nasal,fricative,pause
           otherwise -> steady A N2A
         end
         within two-ahead=l syllable-size=at-least-3
-          when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady S+1 YB
+          when three-ahead=vowels-or-pause -> steady S+1 YB
           when syllable-size=under-4 -> steady S+1 YNA
           when two-back=@,E,E:,G,O,R,S,Z,a~,e,f,j,k,oe~,o~,s,x -> steady S+1 N3A
           otherwise -> steady S+1 NA>YNA@2/5
@@ -3657,7 +3643,7 @@ within class!=glide,liquid,nasal,fricative,pause
       end
       within two-ahead=l
         within syllable-size=at-least-3
-          within three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+          within three-ahead=vowels-or-pause
             when after=glides two-back!=vowels -> steady S+1 YB
             when phoneme=aj after=liquids -> steady S+1 YB
             otherwise -> steady A+1 YB
@@ -3846,7 +3832,7 @@ within class!=glide,liquid,nasal,fricative,pause
         end
       end
       within two-ahead=l syllable-size=at-least-3
-        when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A+1 YB
+        when three-ahead=vowels-or-pause -> steady A+1 YB
         when syllable-size=under-4 -> steady A+1 YNA
         when two-back!=E,O,U,Y,e,g,j,x -> steady A+1 NA>YNA@2/5
         when transition=under-75ms -> steady A+1 M+11
@@ -3856,7 +3842,7 @@ within class!=glide,liquid,nasal,fricative,pause
     within onset!=h
       within two-ahead=l
         within syllable-size=at-least-3
-          when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A+1 YB
+          when three-ahead=vowels-or-pause -> steady A+1 YB
           when syllable-size=under-4 -> steady A+1 YNA
           when transition=under-9ms -> steady A+1 NA>YNA@1/3
           otherwise -> steady A+1 N3A
@@ -3901,7 +3887,7 @@ within class!=glide,liquid,nasal,fricative,pause
               when before=labials sound=A,E~,O,OE,a,e,o,oe,oe~,o~ -> steady A+1 N2A
               within after=a
                 when before!=glides -> steady A+1 YB
-                when two-back=unlisted,pause,S,f,k,p,s,t,x,X,edge three-ahead!=stops -> steady A+1 YB
+                when two-back!=voiced three-ahead!=stops -> steady A+1 YB
               end
               within before!=labials
                 when two-back=R,U,a~,b,l,m,n,oe~,p,z after=E,E:,G,a,f,m,o,p,t,w -> steady A+1 N2A
@@ -3991,7 +3977,7 @@ within class!=glide,liquid,nasal,fricative,pause
                   end
                   when after!=@,R,i,l,n,s,t,X carry!=after-one -> steady A+1 S+23
                 end
-                when two-back=E two-ahead!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady A+1 S+23
+                when two-back=E two-ahead=voiced -> steady A+1 S+23
                 when two-ahead!=t two-back=u after=fricatives -> steady A+1 S+23
               end
               when sound!=E two-ahead=b after=t stress=primary -> steady A+1 S+23
@@ -4053,7 +4039,7 @@ within class!=glide,liquid,nasal,fricative,pause
         end
         within segment-index=under-2
           within two-ahead=l three-ahead!=@,I,Y,g
-            when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A+1 YB
+            when three-ahead=vowels-or-pause -> steady A+1 YB
             when syllable-size=under-5 -> steady A+1 YNA
             otherwise -> steady A+1 M+11
           end
@@ -4097,7 +4083,7 @@ within class!=glide,liquid,nasal,fricative,pause
           within segment-index=under-2
             within two-ahead=l
               when syllable-size=under-4 -> steady A+1 N2A
-              within three-ahead!=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+              within three-ahead!=vowels-or-pause
                 when syllable-size=under-5 -> steady A+1 YNA
                 otherwise -> steady A+1 N3A
               end
@@ -4129,7 +4115,7 @@ within class!=glide,liquid,nasal,fricative,pause
         end
         within after!=I,i,k,p,t,y
           within two-ahead=l same-syllable-ahead!=no
-            when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady S+1 YB
+            when three-ahead=vowels-or-pause -> steady S+1 YB
             when sound=A -> steady S+1 YNA
             otherwise -> steady S+1 N3A
           end
@@ -4138,7 +4124,7 @@ within class!=glide,liquid,nasal,fricative,pause
         otherwise -> steady S+1 N2A
       end
       within two-ahead=l same-syllable-ahead!=no
-        when three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> steady A+1 YB
+        when three-ahead=vowels-or-pause -> steady A+1 YB
         when phoneme!=aw,oj after!=f,p -> steady A+1 YNA
         otherwise -> steady A+1 N3A
       end
@@ -4269,7 +4255,7 @@ within class!=glide,liquid,nasal,fricative,pause
       end
       otherwise -> steady S+1 N2A
     end
-    within three-ahead=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+    within three-ahead=vowels-or-pause
       when after=t three-ahead!=OE,e,o~ -> steady A+1 YB
       within after!=t
         when next-transition=under-5ms -> steady A YB
@@ -4290,7 +4276,7 @@ within class!=glide,liquid,nasal,fricative,pause
         within transition=under-3ms
           within syllable-size=at-least-4
             when after!=fricatives -> steady S+1 N3A
-            when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady S+1 S+21
+            when after=voiced -> steady S+1 S+21
             otherwise -> steady S+1 R+15
           end
           within three-ahead=j
@@ -4362,7 +4348,7 @@ within class!=glide,liquid,nasal,fricative,pause
                 end
                 within syllable-size=at-least-6 after!=b
                   when two-back!=s -> steady S+1 N3A
-                  when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady S+1 N3A
+                  when after=voiced -> steady S+1 N3A
                 end
                 when segment-index=at-least-2 -> steady S+1 YNA
               end
@@ -4498,7 +4484,7 @@ within class!=glide,liquid,nasal,fricative,pause
             within previous-duration=under-24ms
               when after=w three-ahead!=I,d,f,i,j,r,s -> steady S+1 S+23
               within after!=w
-                when sound=oe~ two-back!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady S+1 S+23
+                when sound=oe~ two-back=voiced -> steady S+1 S+23
                 when sound!=oe~ duration=under-8ms three-ahead=o~ after!=liquids -> steady S+1 S+23
                 within duration=under-8ms sound=I
                   when two-back=vowels three-ahead!=fricatives -> steady S+1 N2A
@@ -4868,7 +4854,7 @@ within class!=glide,liquid
               end
               otherwise -> 0dB A R 49dB R NA
             end
-            within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within sound!=voiced
               when before=oe -> 0dB A R 51dB R NA
               otherwise -> 0dB A R 47dB R NA
             end
@@ -4960,7 +4946,7 @@ within class!=glide,liquid
               when before=oe sound=labiodentals stress=none -> 0dB A R 47dB R NA
               when two-back!=@,A,E:,I,O,OE,U,i,l,o before=oe sound!=G,X -> 0dB A R 44dB R NA
               when before=oe sound!=fricatives after!=labiodentals -> 0dB A R 49dB R NA
-              when before!=oe stress=none sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 45dB R NA
+              when before!=oe stress=none sound=voiced -> 0dB A R 45dB R NA
               when two-back!=@,A,E:,I,O,OE,U,i,l,o stress=none before=Y -> 0dB A R 51dB R NA
               when before!=E~,oe stress=none sound=palatals after=labiodentals -> 0dB A R 44dB R NA
               when stress=none sound!=labiodentals before!=E~ -> 0dB A R 47dB R NA
@@ -5056,7 +5042,7 @@ within class!=glide,liquid
             within two-back!=a
               within two-back=f,o~
                 when sound=palatals -> 0dB A R 49dB R NA
-                when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge word-size=at-least-8 -> 0dB A R 42dB R NA
+                when sound!=voiced word-size=at-least-8 -> 0dB A R 42dB R NA
               end
               otherwise -> 0dB A R 46dB R NA
             end
@@ -5266,7 +5252,7 @@ within class!=glide,liquid
                 when after=fricatives -> 0dB A R 51dB R NA
                 otherwise -> 0dB A R 45dB R NA
               end
-              within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+              within after=voiced
                 when before=oe~ -> 0dB A R 46dB R NA
                 when sound=coronals -> 0dB A R 45dB R NA
                 when before=E~ after!=fricatives -> 0dB A R 44dB R NA
@@ -5391,14 +5377,14 @@ within class!=glide,liquid
                 end
                 otherwise -> 0dB A R 45dB R NA
               end
-              within sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+              within sound=voiced
                 within sound=coronals
                   when stress!=primary -> 0dB A R 44dB R NA
                   when before=E -> 0dB A R 46dB R NA
                 end
                 when sound=S,Z,f,v,x,X before=o~ -> 0dB A R 45dB R NA
               end
-              within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+              within sound!=voiced
                 within three-ahead=pause,O,f,m,o~,t,w,X,edge stress=primary
                   when sound=labiodentals -> 0dB A R 44dB R NA
                   when sound=postalveolars before!=E -> 0dB A R 48dB R NA
@@ -5480,7 +5466,7 @@ within class!=glide,liquid
                       when sound=d,l,r,s,t,z -> 0dB A R 46dB R NA
                       otherwise -> 0dB A R 44dB R NA
                     end
-                    within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+                    within sound!=voiced
                       when before=E sound=labiodentals -> 0dB A R 42dB R NA
                       when before!=o~ sound=labiodentals -> 0dB A R 51dB R NA
                       otherwise -> 0dB A R 49dB R NA
@@ -5495,7 +5481,7 @@ within class!=glide,liquid
             end
             within two-back!=A,E:,S,U,e,o,t
               within after=l
-                when before=E sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 51dB R NA
+                when before=E sound!=voiced -> 0dB A R 51dB R NA
                 when before!=E stress=none sound=labiodentals -> 0dB A R 45dB R NA
               end
               within after!=l
@@ -6028,7 +6014,7 @@ within class!=glide,liquid
                       when after=fricatives -> 0dB A R 42dB R NA
                       when two-ahead=Y -> 0dB A R 48dB R NA
                     end
-                    when two-back=Z sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 47dB R NA
+                    when two-back=Z sound=voiced -> 0dB A R 47dB R NA
                   end
                   when two-back!=R,Z,j two-ahead=g sound=coronals stress!=none -> 0dB A R 45dB R NA
                   within three-ahead!=I,y
@@ -6111,7 +6097,7 @@ within class!=glide,liquid
             otherwise -> 0dB A R 47dB R NA
           end
           within two-ahead!=A,E~,Y,oe~,p,s,t,u,v,x
-            when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 46dB R NA
+            when after=voiced -> 0dB A R 46dB R NA
             within stress=secondary
               when sound=coronals after!=labiodentals -> 0dB A R 51dB R NA
               otherwise -> 0dB A R 41dB R NA
@@ -6121,7 +6107,7 @@ within class!=glide,liquid
           end
           within two-ahead!=E~,x
             within two-ahead=labials
-              when after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 48dB R NA
+              when after!=voiced -> 0dB A R 48dB R NA
               when three-ahead!=coronals -> 0dB A R 44dB R NA
             end
             otherwise -> 0dB A R 47dB R NA
@@ -6152,7 +6138,7 @@ within class!=glide,liquid
         within after!=vowels
           within sound=G,f,m,x after=j,n,p,s,X
             when sound=G -> 0dB A R 47dB R NA
-            within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within after!=voiced
               within sound=labiodentals
                 when after=coronals -> 0dB A R 44dB R NA
                 otherwise -> 0dB A R 47dB R NA
@@ -6241,7 +6227,7 @@ within class!=glide,liquid
         end
         within sound!=G,X
           when stress=secondary sound=labiodentals -> 0dB A R 45dB R NA
-          when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge after=labiodentals stress=none -> 0dB A R 45dB R NA
+          when sound=voiced after=labiodentals stress=none -> 0dB A R 45dB R NA
         end
       end
       otherwise -> 0dB A R 47dB R NA
@@ -6300,14 +6286,14 @@ within class!=glide,liquid
         end
         within two-back!=G,O,S,Y,i,x
           within syllable-size=under-6
-            within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within after=voiced
               when three-ahead=w sound!=labiodentals -> 0dB A R 51dB R NA
               within three-ahead!=w
                 when two-back=E~ after=glides -> 0dB A R 51dB R NA
                 when sound=G two-back=glides -> 0dB A R 47dB R NA
               end
             end
-            within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within after!=voiced
               within two-back=A,E~,e,oe,p,y
                 when two-back!=A,e,p -> 0dB A R 51dB R NA
                 when sound=postalveolars -> 0dB A R 47dB R NA
@@ -6319,7 +6305,7 @@ within class!=glide,liquid
                 otherwise -> 0dB A R 49dB R NA
               end
               when three-ahead=a sound=labiodentals -> 0dB A R 48dB R NA
-              when three-ahead=X sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 47dB R NA
+              when three-ahead=X sound!=voiced -> 0dB A R 47dB R NA
             end
             otherwise -> 0dB A R 44dB R NA
           end
@@ -6380,7 +6366,7 @@ within class!=glide,liquid
           within after!=n
             when after=m before=U -> 0dB A R 44dB R NA
             within after!=m
-              when two-ahead=s sound=unlisted,pause,S,f,k,p,s,t,x,X,edge before=U -> 0dB A R 49dB R NA
+              when two-ahead=s sound!=voiced before=U -> 0dB A R 49dB R NA
               within two-ahead!=s
                 when after=nasals before=U -> 0dB A R 44dB R NA
                 when next-stress=edge after=edge -> 0dB A R 49dB R NA
@@ -6494,7 +6480,7 @@ within class!=glide,liquid
           within after=vowels two-back!=unlisted,pause,A,E:,E~,G,I,OE,R,U,d,e,g,i,n,o,oe,oe~,p,x
             within two-ahead=k,n
               when sound=coronals -> 0dB A R 44dB R NA
-              when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 51dB R NA
+              when sound=voiced -> 0dB A R 51dB R NA
             end
             within two-ahead!=k,n
               when two-back=O -> 0dB A R 47dB R NA
@@ -6589,7 +6575,7 @@ within class!=glide,liquid
               otherwise -> 0dB A R 46dB R NA
             end
             when two-back!=R,a,w -> 0dB A R 49dB R NA
-            when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 42dB R NA
+            when sound=voiced -> 0dB A R 42dB R NA
             otherwise -> 0dB A R 44dB R NA
           end
           within two-back=t
@@ -6628,7 +6614,7 @@ within class!=glide,liquid
       within after!=vowels
         within two-back!=@,E:,I,O,OE,S,U,Z,e,i,j,k,n,o
           within two-back=E~,Y,l,oe,oe~,p,s,y,X
-            within two-back=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within two-back!=voiced
               within two-ahead=E:,I,a,d
                 within sound=labiodentals stress=none
                   when before=U -> 0dB A R 48dB R NA
@@ -6731,7 +6717,7 @@ within class!=glide,liquid
             within sound!=palatals
               within sound=postalveolars
                 when after=labials before!=U -> 0dB A R 51dB R NA
-                when after!=S,Z,b,f,m,p,s,v,w,x,z,X sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 51dB R NA
+                when after!=S,Z,b,f,m,p,s,v,w,x,z,X sound!=voiced -> 0dB A R 51dB R NA
               end
               within sound!=postalveolars
                 when sound=labials after=labials -> 0dB A R 44dB R NA
@@ -6924,7 +6910,7 @@ within class!=glide,liquid
             end
             when two-back!=R,a,w -> 0dB A R 49dB R NA
             within two-back=R
-              when sound=Z after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 48dB R NA
+              when sound=Z after!=voiced -> 0dB A R 48dB R NA
               otherwise -> 0dB A R 42dB R NA
             end
             when stress=secondary -> 0dB A R 41dB R NA
@@ -6995,7 +6981,7 @@ within class!=glide,liquid
                 end
                 otherwise -> 0dB A R 46dB R NA
               end
-              within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+              within after=voiced
                 when stress=primary -> 0dB A R 42dB R NA
                 otherwise -> 0dB A R 49dB R NA
               end
@@ -7007,7 +6993,7 @@ within class!=glide,liquid
         end
         within two-back=A,E:,S,U,e,k,o
           when two-back=A,E:,e -> 0dB A R 45dB R NA
-          when after=Z,v,z sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 45dB R NA
+          when after=voiced-fricatives sound=voiced -> 0dB A R 45dB R NA
           when after!=fricatives before!=E: -> 0dB A R 47dB R NA
           otherwise -> 0dB A R 48dB R NA
         end
@@ -7085,7 +7071,7 @@ within class!=glide,liquid
                     within previous-stress!=primary
                       within sound!=G,f,X
                         when sound=velars -> 0dB A R 49dB R NA
-                        when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 41dB R NA
+                        when sound=voiced -> 0dB A R 41dB R NA
                         otherwise -> 0dB A R 46dB R NA
                       end
                       when sound!=fricatives -> 0dB A R 45dB R NA
@@ -7101,7 +7087,7 @@ within class!=glide,liquid
                   within three-ahead=pause,E,O,d,e,i
                     within next-stress!=none
                       within three-ahead!=vowels
-                        within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+                        within sound!=voiced
                           when before=A -> 0dB A R 44dB R NA
                           otherwise -> 0dB A R 51dB R NA
                         end
@@ -7122,7 +7108,7 @@ within class!=glide,liquid
                     when sound=velars -> 0dB A R 45dB R NA
                     when sound=palatals before=E: -> 0dB A R 48dB R NA
                     when sound!=postalveolars -> 0dB A R 51dB R NA
-                    when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge stress!=none -> 0dB A R 46dB R NA
+                    when sound!=voiced stress!=none -> 0dB A R 46dB R NA
                   end
                 end
               end
@@ -7141,14 +7127,14 @@ within class!=glide,liquid
               within sound=postalveolars
                 when before=E: -> 0dB A R 42dB R NA
                 when stress=secondary -> 0dB A R 41dB R NA
-                when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 51dB R NA
+                when sound!=voiced -> 0dB A R 51dB R NA
                 when stress=none after=fricatives -> 0dB A R 47dB R NA
               end
               otherwise -> 0dB A R 44dB R NA
             end
           end
           within two-back!=@,A,E:,E~,I,O,OE,R,U,a,e,i,j,k,n,o,oe,oe~,s,t,w,y
-            within sound=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within sound!=voiced
               when three-ahead=s -> 0dB A R 44dB R NA
               when before=E: sound=labiodentals -> 0dB A R 44dB R NA
               otherwise -> 0dB A R 49dB R NA
@@ -7310,7 +7296,7 @@ within class!=glide,liquid
               end
               within three-ahead!=pause,OE,d,o~,p,edge
                 when sound!=postalveolars -> 0dB A R 44dB R NA
-                when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 48dB R NA
+                when sound=voiced -> 0dB A R 48dB R NA
               end
             end
           end
@@ -7366,7 +7352,7 @@ within class!=glide,liquid
         within before!=palatals
           within two-ahead=j
             when sound=Z,m before=I -> 0dB A R 48dB R NA
-            when before=i after=Z,x,z sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 48dB R NA
+            when before=i after=Z,x,z sound!=voiced -> 0dB A R 48dB R NA
           end
           within two-ahead!=j
             within before=glides
@@ -7429,7 +7415,7 @@ within class!=glide,liquid
             end
             otherwise -> 0dB A R 42dB R NA
           end
-          when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 46dB R NA
+          when sound!=voiced -> 0dB A R 46dB R NA
         end
         otherwise -> 0dB A R 49dB R NA
       end
@@ -7619,12 +7605,12 @@ within class!=glide,liquid
               when two-back=i after=glides -> 0dB A R 51dB R NA
               within two-back!=i
                 when after=velars sound=palatals -> 0dB A R 44dB R NA
-                when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge two-back=j sound=palatals -> 0dB A R 44dB R NA
+                when after=voiced two-back=j sound=palatals -> 0dB A R 44dB R NA
                 within after!=unlisted,pause,G,S,f,g,k,p,s,t,x,X,edge two-back=j
                   when two-ahead=t -> 0dB A R 44dB R NA
                   when two-ahead=palatals sound=fricatives -> 0dB A R 44dB R NA
                 end
-                within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+                within after!=voiced
                   when sound=x -> 0dB A R 44dB R NA
                   when before=I -> 0dB A R 48dB R NA
                 end
@@ -7635,7 +7621,7 @@ within class!=glide,liquid
         within syllable-size=at-least-7
           when stress=none -> 0dB A R 49dB R NA
           within after!=vowels
-            when after=unlisted,pause,S,f,k,p,s,t,x,X,edge sound!=coronals -> 0dB A R 47dB R NA
+            when after!=voiced sound!=coronals -> 0dB A R 47dB R NA
             otherwise -> 0dB A R 44dB R NA
           end
         end
@@ -7780,7 +7766,7 @@ within class!=glide,liquid
           when sound=n after=@,A,E,I,O,R,S,U,Y,Z,a~,e,f,i,n,oe~,r,u,x,y before!=labials -> 0dB A R 48dB R NA
           within sound!=n
             within three-ahead=n
-              when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 49dB R NA
+              when sound!=voiced -> 0dB A R 49dB R NA
               when sound=coronals before=labials -> 0dB A R 49dB R NA
             end
             when three-ahead!=n stress=none next-stress=edge -> 0dB A R 48dB R NA
@@ -7839,7 +7825,7 @@ within class!=glide,liquid
           otherwise -> 0dB A R 45dB R NA
         end
         within three-ahead=s after!=nasals
-          when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge before!=labials -> 0dB A R 52dB R NA
+          when sound!=voiced before!=labials -> 0dB A R 52dB R NA
           otherwise -> 0dB A R 48dB R NA
         end
         within three-ahead!=s after!=nasals
@@ -7886,7 +7872,7 @@ within class!=glide,liquid
         end
         within two-ahead!=R
           within two-ahead=w three-ahead=unlisted,pause,A,E,E:,G,O,OE,R,S,U,a~,b,k,o,oe,v,w,x,y,edge before!=OE
-            when after!=@,R -> 0dB A R 51dB R NA
+            when after!=central-vowels -> 0dB A R 51dB R NA
           end
           within two-ahead!=w
             within two-ahead=glides
@@ -7915,7 +7901,7 @@ within class!=glide,liquid
     within after=fricatives
       within two-back!=@,A,E:,I,O,OE,U,e,i,j,k,o
         within two-back!=E~,Y,n,oe,oe~,s,t,y
-          within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          within after=voiced
             within sound=S,f,X
               when stress=none -> 0dB A R 42dB R NA
               when before!=O -> 0dB A R 49dB R NA
@@ -7956,13 +7942,13 @@ within class!=glide,liquid
                   otherwise -> 0dB A R 45dB R NA
                 end
                 when stress=primary -> 0dB A R 48dB R NA
-                when stress!=none sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 47dB R NA
+                when stress!=none sound=voiced -> 0dB A R 47dB R NA
                 when sound=fricatives -> 0dB A R 51dB R NA
               end
               within before!=O
                 within before=i
                   when sound=palatals -> 0dB A R 45dB R NA
-                  when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 48dB R NA
+                  when sound!=voiced -> 0dB A R 48dB R NA
                 end
                 when before=palatals stress=none -> 0dB A R 44dB R NA
               end
@@ -7983,11 +7969,11 @@ within class!=glide,liquid
           end
           within three-ahead!=@,A,G,a~,e,i,j,l,oe~,p,s,t,w,edge
             within before=OE,i,j
-              when sound!=postalveolars after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 44dB R NA
+              when sound!=postalveolars after!=voiced -> 0dB A R 44dB R NA
               otherwise -> 0dB A R 42dB R NA
             end
             when sound=S -> 0dB A R 48dB R NA
-            when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge before!=@ -> 0dB A R 46dB R NA
+            when after=voiced before!=@ -> 0dB A R 46dB R NA
             otherwise -> 0dB A R 49dB R NA
           end
           within sound=G,n,s,X
@@ -8025,8 +8011,8 @@ within class!=glide,liquid
         otherwise -> 0dB A R 51dB R NA
       end
       within sound=G,S,Z,f,x
-        within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
-          when stress=secondary before=OE sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 45dB R NA
+        within after=voiced
+          when stress=secondary before=OE sound!=voiced -> 0dB A R 45dB R NA
           within stress!=secondary
             within before=I,O,OE,j,w
               within sound!=Z
@@ -8044,13 +8030,13 @@ within class!=glide,liquid
             when sound=labiodentals -> 0dB A R 48dB R NA
           end
         end
-        within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+        within after!=voiced
           within before=I
             when sound=fricatives -> 0dB A R 49dB R NA
             otherwise -> 0dB A R 44dB R NA
           end
           within sound=S,Z,x
-            when stress=primary sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 48dB R NA
+            when stress=primary sound!=voiced -> 0dB A R 48dB R NA
             within stress!=primary sound!=S
               when before=palatals stress=none -> 0dB A R 47dB R NA
               otherwise -> 0dB A R 48dB R NA
@@ -8060,7 +8046,7 @@ within class!=glide,liquid
       end
       within sound!=G,S,Z,f,x stress=primary
         when before!=O -> 0dB A R 48dB R NA
-        when after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 45dB R NA
+        when after!=voiced -> 0dB A R 45dB R NA
       end
     end
     when sound=n after=@ -> 0dB A R 44dB R NA
@@ -8163,7 +8149,7 @@ within class!=glide,liquid
                   when sound=fricatives -> 0dB A R 45dB R NA
                   otherwise -> 0dB A R 46dB R NA
                 end
-                when sound=unlisted,pause,S,f,k,p,s,t,x,X,edge before=@ -> 0dB A R 47dB R NA
+                when sound!=voiced before=@ -> 0dB A R 47dB R NA
               end
             end
           end
@@ -8244,7 +8230,7 @@ within class!=glide,liquid
       within two-back!=unlisted,pause,E:,E~,I,i,o,x,edge
         within two-back=O,Y,e,y syllable-size=at-least-3
           when before=labials -> 0dB A R 48dB R NA
-          when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 51dB R NA
+          when sound=voiced -> 0dB A R 51dB R NA
           when sound=labiodentals -> 0dB A R 45dB R NA
           otherwise -> 0dB A R 47dB R NA
         end
@@ -8378,14 +8364,14 @@ within class!=glide,liquid
           end
           otherwise -> 0dB A R 51dB R NA
         end
-        within two-back!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+        within two-back=voiced
           when two-ahead=y sound=labiodentals -> 0dB A R 51dB R NA
           within two-ahead!=y place!=labial,labiodental,alveolar,postalveolar
             when two-back=I after=glides -> 0dB A R 51dB R NA
             when two-ahead=labiodentals two-back=i after=glides -> 0dB A R 51dB R NA
           end
         end
-        within two-back=unlisted,pause,S,f,k,p,s,t,x,X,edge
+        within two-back!=voiced
           within two-ahead=E,b,j,k,s,t,w,X
             when sound=labiodentals before!=glides -> 0dB A R 45dB R NA
             within sound!=labiodentals
@@ -8433,7 +8419,7 @@ within class!=glide,liquid
       end
       within two-back=stops after!=fricatives sound!=labiodentals
         within before!=OE,i
-          when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 51dB R NA
+          when sound=voiced -> 0dB A R 51dB R NA
           when before!=O -> 0dB A R 44dB R NA
         end
         otherwise -> 0dB A R 47dB R NA
@@ -8454,7 +8440,7 @@ within class!=glide,liquid
       within sound=S,Z,m,X
         within before=@,O,OE,j
           within sound=postalveolars
-            when after=fricatives sound=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 0dB A R 46dB R NA
+            when after=fricatives sound!=voiced -> 0dB A R 46dB R NA
             when after!=fricatives before!=glides -> 0dB A R 44dB R NA
             otherwise -> 0dB A R 48dB R NA
           end
@@ -8609,7 +8595,7 @@ within after=vowels
     within next-onset=none
       within two-back=glides after=R
         within two-ahead=unlisted,S,e,o~,edge
-          when before=unlisted,pause,S,f,k,p,s,t,x,X,edge sound!=labials stress!=none -> steady A R
+          when before!=voiced sound!=labials stress!=none -> steady A R
           otherwise -> steady S R
         end
         within before!=unlisted,pause,G,Z,j,r,edge
@@ -8632,7 +8618,7 @@ within after=vowels
               when two-ahead!=p three-ahead=A before!=A,Y,a,d,k,w,X -> steady S R
               when three-ahead!=A two-ahead=a~ before=stops -> steady S R
               within two-ahead!=a~,p
-                when three-ahead=a before!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> steady S R
+                when three-ahead=a before=voiced -> steady S R
                 when three-ahead=p before!=A,O,a,d -> steady S R
               end
               within three-ahead!=A
@@ -9110,7 +9096,7 @@ within after=vowels
           otherwise -> 27dB A M+2 52dB R>A@2/3+1 R 46dB R NA
         end
         within two-back=z
-          when two-ahead!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 27dB A A+16 52dB R>A@2/3+1 R
+          when two-ahead=voiced -> 27dB A A+16 52dB R>A@2/3+1 R
           when after=@ -> 27dB A R>A@2/3 52dB A+21 R
           otherwise -> 27dB A M+2 52dB R>A@2/3+1 R
         end
@@ -9335,7 +9321,7 @@ within after=vowels
         within two-back=A,E~,I,O,S,Z,a,a~,b,f,i,j,m,n,oe,o~,r,s,t,x,y
           within three-ahead=@,A,E,E:,R,S,U,e,f,i,j,m,o,oe,p,s,y
             within before=labials
-              when after=i stress=none before=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 27dB A S+19 52dB R>A@2/3 R
+              when after=i stress=none before!=voiced -> 27dB A S+19 52dB R>A@2/3 R
               when two-back!=E~,I,O,a,i,x,y after!=o~ -> 27dB A S+19 52dB R>A@2/3 R
             end
             within before!=labials
@@ -9434,7 +9420,7 @@ within after=vowels
         end
         within first-word!=no
           when two-ahead!=velars -> 27dB A R>A@2/3 52dB S+21 R
-          when two-ahead!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 27dB A M+2 52dB S+17 R
+          when two-ahead=voiced -> 27dB A M+2 52dB S+17 R
         end
         otherwise -> 27dB A M+2 52dB S+14 R
       end
@@ -9470,7 +9456,7 @@ within after=vowels
             when three-ahead=stops -> 27dB A R-17 52dB R>M@3/5+1 R
             within two-ahead=nasals
               when two-back!=nasals -> 27dB A R>A@2/3 52dB R>M@3/5+1 R
-              when three-ahead=unlisted,pause,S,f,k,p,s,t,x,X,edge next-stress!=none -> 27dB A R>A@2/3 52dB R>M@3/5+1 R
+              when three-ahead!=voiced next-stress!=none -> 27dB A R>A@2/3 52dB R>M@3/5+1 R
             end
             otherwise -> 27dB A M+8 52dB R>A@2/3 R
           end
@@ -9498,14 +9484,14 @@ within after=vowels
             when two-back=edge -> 27dB A R-17 52dB R>M@3/5+1 R
             otherwise -> 27dB A M+8 52dB R>A@2/3 R
           end
-          within two-ahead!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          within two-ahead=voiced
             within after=a
               when three-ahead!=fricatives -> 27dB A M+6 52dB S+23 R
               when syllables-left=at-least-5 -> 27dB A M+8 52dB R>A@2/3 R
             end
             when after!=a carry!=on -> 27dB A M+8 52dB R>A@2/3 R
           end
-          when two-ahead=unlisted,pause,S,f,k,p,s,t,x,X,edge after=E: -> 27dB A R-17 52dB R>M@3/5+1 R
+          when two-ahead!=voiced after=E: -> 27dB A R-17 52dB R>M@3/5+1 R
         end
         within syllables-left=at-least-8
           within two-back=pause,R,d,t,X,edge
@@ -9731,8 +9717,8 @@ within after=vowels
     end
     within duration=at-least-22ms
       when two-ahead=G -> 52dB A R
-      when after=@,R two-back!=z -> 27dB A M+1 52dB M+2 R
-      within after!=@,R
+      when after=central-vowels two-back!=z -> 27dB A M+1 52dB M+2 R
+      within after!=central-vowels
         within after!=E,OE
           when after=e -> 27dB A S+11 52dB M+1 R
           when after=I -> 27dB A S+14 52dB M+2 R 45dB R NA
@@ -9769,7 +9755,7 @@ within after=vowels
         end
         when two-back=e -> 27dB A M-2 52dB M-1 R
         when after=R before=I -> 27dB A S+9 52dB M R
-        when after!=@,R three-ahead=@ -> 27dB A M-1 52dB S+9 R
+        when after!=central-vowels three-ahead=@ -> 27dB A M-1 52dB S+9 R
       end
     end
     otherwise -> 27dB A M 52dB S+11 R
@@ -10136,8 +10122,8 @@ within sound=r
         within duration=under-57ms
           within three-ahead=pause,@,E,E:,O,R,U,Y,d,e,f,r,t,w,x,X
             within before=@,A,E,e,g,i,x
-              when two-ahead!=unlisted,pause,S,f,k,p,s,t,x,X,edge after=liquids -> 27dB A R>A@2/3 52dB R-18 R 47dB R NA
-              within two-ahead=unlisted,pause,S,f,k,p,s,t,x,X,edge
+              when two-ahead=voiced after=liquids -> 27dB A R>A@2/3 52dB R-18 R 47dB R NA
+              within two-ahead!=voiced
                 when phrase-type!=statement,comma,semicolon,exclamation -> 27dB A R>A@2/3 52dB R-18 R
                 when before=i -> 27dB A M+4 52dB R>A@2/3+1 R
                 when before=fricatives next-stress!=none syllable-index=under-5 -> 27dB A R>A@2/3 52dB R>A@2/3+1 R
@@ -10343,7 +10329,7 @@ within sound=r
         when after=glides -> 27dB A A>R@1/5 48dB A>R@1/5+1 R>A@1/2+1 27dB M>N2A@1/5 R-22 52dB R-21 R
       end
       within before!=@,x,X
-        when two-ahead=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 27dB A A>R@1/5 48dB A>R@1/5+1 R>A@1/2+1 27dB M>NA@1/4-1 R-22 52dB R-21 R
+        when two-ahead!=voiced -> 27dB A A>R@1/5 48dB A>R@1/5+1 R>A@1/2+1 27dB M>NA@1/4-1 R-22 52dB R-21 R
         within two-back=A,f,l,s
           when join!=syllable -> 27dB A A>R@1/5 48dB A>R@1/5+1 A>R@1/2 27dB R>A@1/2+1 R-28 52dB R-27 R
           within after=glides
@@ -10986,7 +10972,7 @@ within after=pause,j,k,p,t,w,edge
           end
         end
         within syllable!=mid
-          within two-back!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          within two-back=voiced
             within join=none
               within two-back=A
                 when sound=glides -> 34dB A R 44dB R NA
@@ -11451,14 +11437,14 @@ within after=pause,j,k,p,t,w,edge
       within after=glides
         when two-back=y,edge -> 34dB S R 42dB R NA
         when two-ahead=palatals -> 34dB S R 45dB R NA
-        when two-ahead!=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> 34dB A R 45dB R NA
+        when two-ahead!=vowels-or-pause -> 34dB A R 45dB R NA
         within sound=palatals
           when two-back=A -> 34dB A R 44dB R NA
           otherwise -> 34dB A R 51dB R NA
         end
         when sound!=glides -> 45dB R NA
       end
-      within after!=glides two-back!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+      within after!=glides two-back=voiced
         when stress!=none -> 34dB A R 45dB R NA
         within sound=glides
           when after=coronals -> 34dB S R 45dB R NA
@@ -11499,7 +11485,7 @@ within after=pause,j,k,p,t,w,edge
           when sound!=glides -> 45dB R NA
         end
         within after!=palatals
-          when two-back=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB A R 46dB R NA
+          when two-back!=voiced -> 34dB A R 46dB R NA
           when next-join=none -> 34dB A R 49dB R NA
           when sound!=glides -> 45dB R NA
         end
@@ -11847,7 +11833,7 @@ within next-onset!=h
         end
         when segment-index=at-least-6 -> omit
       end
-      when after=unlisted,pause,S,f,k,p,s,t,x,X,edge join=none before=vowels -> steady A R
+      when after!=voiced join=none before=vowels -> steady A R
     end
   end
   otherwise -> steady S R
@@ -12014,7 +12000,7 @@ within before=A,E:,E~,R,Y,e,oe,y
       within two-back=a,d,oe,v
         when stress=none -> 34dB S R 51dB R NA
         when sound=glides -> 34dB S R 42dB R NA
-        when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB A R 47dB R NA
+        when after=voiced -> 34dB A R 47dB R NA
         otherwise -> 34dB A R 41dB R NA
       end
       when after!=G,Z,f,r,X -> 34dB S R 49dB R NA
@@ -12059,7 +12045,7 @@ within before=A,E:,E~,R,Y,e,oe,y
             otherwise -> 34dB S R 48dB R NA
           end
           when after!=fricatives -> 34dB S R 44dB R NA
-          when after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB S R 46dB R NA
+          when after!=voiced -> 34dB S R 46dB R NA
         end
         otherwise -> 34dB S R 47dB R NA
       end
@@ -12143,7 +12129,7 @@ within before=A,E:,E~,R,Y,e,oe,y
   end
   within sound!=glides
     within two-back=A,OE,S,U,a,j,oe,o~,p,u
-      within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+      within after=voiced
         within stress=none
           when before!=A -> 34dB S R 42dB R NA
           when next-join!=none -> 34dB S R 47dB R NA
@@ -12152,7 +12138,7 @@ within before=A,E:,E~,R,Y,e,oe,y
         end
         when before!=E: after!=stops -> 34dB S R 44dB R NA
       end
-      within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+      within after!=voiced
         within two-ahead=@,G,R,S,Z,a,f,k,l,m,o,p,s,t,X
           when next-stress=edge -> 34dB A R 42dB R NA
           otherwise -> 34dB A R 45dB R NA
@@ -12167,7 +12153,7 @@ within before=A,E:,E~,R,Y,e,oe,y
     end
     within two-back!=A,OE,S,U,a,j,oe,o~,p,u
       within two-back=edge
-        within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+        within after=voiced
           when two-ahead=glides -> 34dB S R 41dB R NA
           otherwise -> 34dB S R 42dB R NA
         end
@@ -12212,7 +12198,7 @@ within before=A,E:,E~,R,Y,e,oe,y
         end
         within before!=e join=none
           within after!=labiodentals
-            within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+            within after!=voiced
               when stress=secondary after=postalveolars -> 34dB A R 42dB R NA
               otherwise -> 34dB A R 45dB R NA
             end
@@ -12371,7 +12357,7 @@ within before=@,I,O,OE,i,j,w
     within next-join!=none two-back!=I
       within two-back=@,A,E~,R,d,e,f,oe,oe~,v,x,y
         when two-back!=@,A,R,d,e -> 34dB S R 51dB R NA
-        within two-back!=@,R
+        within two-back!=central-vowels
           when after=stops before!=OE,i,j -> 34dB S R 44dB R NA
           when before=glides after=postalveolars -> 34dB S R 47dB R NA
           otherwise -> 34dB S R 45dB R NA
@@ -12401,7 +12387,7 @@ within before=@,I,O,OE,i,j,w
     end
   end
   within sound!=glides
-    within after!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+    within after=voiced
       within after=postalveolars
         within before=@,O,OE join=none
           when before=@ stress=none -> 34dB A R 44dB R NA
@@ -12428,7 +12414,7 @@ within before=@,I,O,OE,i,j,w
         end
       end
     end
-    within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+    within after!=voiced
       within syllable=mid
         when two-ahead=pause stress=none -> 34dB A R 44dB R NA
         within two-ahead!=pause syllable-size=at-least-5
@@ -12460,7 +12446,7 @@ end
 within before!=U,a,o,oe~
   within before=E,a~
     within previous-stress=edge
-      within two-back!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+      within two-back=voiced
         when next-join=none -> 34dB A R 43dB R NA
         within after=z
           when sound=glides -> 34dB S R 48dB R NA
@@ -12488,7 +12474,7 @@ within before!=U,a,o,oe~
           otherwise -> 34dB A R 49dB R NA
         end
       end
-      within two-back=unlisted,pause,S,f,k,p,s,t,x,X,edge
+      within two-back!=voiced
         within next-join=none
           when sound!=glides after=postalveolars -> 34dB A R 43dB R NA
           otherwise -> 34dB S R 43dB R NA
@@ -12539,7 +12525,7 @@ within before!=U,a,o,oe~
               when after=postalveolars sound!=glides -> 34dB A R 43dB R NA
               otherwise -> 34dB S R 43dB R NA
             end
-            when after=unlisted,pause,S,f,k,p,s,t,x,X,edge sound!=glides -> 34dB A R 46dB R NA
+            when after!=voiced sound!=glides -> 34dB A R 46dB R NA
           end
           when after=palatals sound!=glides -> 34dB A R 46dB R NA
         end
@@ -12728,7 +12714,7 @@ within before=a
             end
             otherwise -> 34dB S R 41dB R NA
           end
-          within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          within after!=voiced
             when next-join=none stress=none -> 34dB A R 41dB R NA
             otherwise -> 34dB A R 44dB R NA
           end
@@ -12740,7 +12726,7 @@ within before=a
             when after=v sound!=labials -> 34dB S R 46dB R NA
             when after=s stress!=none sound!=labials -> 34dB S R 45dB R NA
           end
-          within sound!=glides after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+          within sound!=glides after!=voiced
             when stress=none after=postalveolars -> 34dB A R 47dB R NA
             otherwise -> 34dB A R 44dB R NA
           end
@@ -12785,7 +12771,7 @@ within two-back!=p
               within after!=Z
                 when after=G sound=labials -> 34dB S R 48dB R NA
                 when sound=w stress=none -> 34dB S R 48dB R NA
-                when sound!=glides after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB A R 51dB R NA
+                when sound!=glides after!=voiced -> 34dB A R 51dB R NA
               end
             end
           end
@@ -12799,7 +12785,7 @@ within two-back!=p
           within after=S,Z,l,m,z,X
             within sound!=glides
               when next-join!=none -> 34dB A R 47dB R NA
-              when after=unlisted,pause,S,f,k,p,s,t,x,X,edge stress=primary -> 34dB A R 48dB R NA
+              when after!=voiced stress=primary -> 34dB A R 48dB R NA
               otherwise -> 34dB A R 51dB R NA
             end
             within after=l,m,X
@@ -12807,7 +12793,7 @@ within two-back!=p
               when after=liquids -> 34dB A R 47dB R NA
               otherwise -> 34dB S R 45dB R NA
             end
-            when sound=labials after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB S R 47dB R NA
+            when sound=labials after=voiced -> 34dB S R 47dB R NA
           end
           when after!=S,Z,l,m,z,X stress=none -> 34dB S R 47dB R NA
         end
@@ -12821,7 +12807,7 @@ within two-back!=p
           otherwise -> 34dB S R 51dB R NA
         end
         within sound=glides
-          when after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB S R 44dB R NA
+          when after=voiced -> 34dB S R 44dB R NA
           when after=labiodentals -> 34dB S R 45dB R NA
           otherwise -> 34dB S R 48dB R NA
         end
@@ -12838,7 +12824,7 @@ within two-back!=p
         within next-join!=none
           within after!=S,Z,b,d,s
             when after=v -> 34dB S R 46dB R NA
-            when after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB S R 48dB R NA
+            when after!=voiced -> 34dB S R 48dB R NA
             when sound=labials after!=fricatives -> 34dB S R 48dB R NA
             otherwise -> 34dB S R 44dB R NA
           end
@@ -12850,7 +12836,7 @@ within two-back!=p
         end
         otherwise -> 34dB S R 45dB R NA
       end
-      within after=unlisted,pause,S,f,k,p,s,t,x,X,edge
+      within after!=voiced
         when next-join=none -> 34dB A R 45dB R NA
         when after=postalveolars -> 34dB A R 51dB R NA
         when after=labiodentals -> 34dB A R 44dB R NA
@@ -12892,14 +12878,14 @@ within two-back!=p
             when after=d sound=labials stress=none -> 34dB S R 45dB R NA
             within after=postalveolars
               when sound=labials stress=none -> 34dB S R 45dB R NA
-              when sound!=b,j,m,p,w after!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> 34dB A R 48dB R NA
+              when sound!=b,j,m,p,w after=voiced -> 34dB A R 48dB R NA
             end
           end
         end
       end
       within segment-index=at-least-2
         when sound!=glides -> 34dB A R 48dB R NA
-        within two-back!=unlisted,pause,S,f,k,p,s,t,x,X,edge
+        within two-back=voiced
           when two-back=E -> 34dB S R 46dB R NA
           within previous-stress=secondary
             when after!=fricatives -> 34dB S R 44dB R NA

@@ -5,17 +5,6 @@
 #: source Bandwidths and nasal frequencies inferred from the Clarus fifi targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group oral-stops b d g k p t
-group nasals G m n
-group vowels A O a ao e i o u y
-group glides I U Y j w
-group palatals I Y j
-group postalveolars S Z
-group fricatives S Z f s v z
-group alveolars R d l n r s t z
-group velars G g k
-group liquids R l r
-
 span B1 B2 B3 B4 B5
 within before=b
   when sound=d,k,t -> end
@@ -48,7 +37,7 @@ within before=k,p
   otherwise -> release
 end
 within before=t
-  when sound=b,d,g -> end
+  when sound=voiced-stops -> end
   otherwise -> release
 end
 when sound=oral-stops -> end
@@ -80,7 +69,7 @@ within sound=g
   otherwise -> end
 end
 within sound=k
-  when before=k,p,t -> release
+  when before=voiceless-stops -> release
   otherwise -> end
 end
 within sound=p
@@ -124,7 +113,7 @@ within sound=n
       within before=p next-join!=word
         within three-ahead!=unlisted,I,U,Y,n next-stress=secondary
           within two-back!=unlisted,pause,I,U,Y,k,l,n,r,s
-            when three-ahead=t after!=A,R,k,o two-back!=unlisted,pause,S,f,k,p,s,t,edge -> 99Hz
+            when three-ahead=t after!=A,R,k,o two-back=voiced -> 99Hz
             within three-ahead!=t next-join!=none
               within three-ahead=unlisted,I,O,U,Y,b,g,i,l,n,r,s,t,w,edge
                 when stress!=none after!=glides -> 150Hz
@@ -443,7 +432,7 @@ within sound!=U,b,d,g,k,l,p,t,u
   within sound=unlisted,G,U,b,d,g,k,l,m,n,p,t,u,v,w,edge
     within sound!=alveolars
       when sound=fricatives -> 75Hz
-      within sound!=U,b,m,p,w
+      within sound!=labials
         when after!=a,ao before!=o,u,w -> 180Hz
         otherwise -> 500Hz
       end
@@ -679,7 +668,7 @@ end
 otherwise -> 80Hz
 
 level B4
-when sound=R,r -> 100Hz
+when sound=rhotics -> 100Hz
 when sound=U,u -> 225Hz
 within sound=l
   when after=unlisted,pause,edge -> 330Hz
@@ -984,7 +973,7 @@ within after!=e
         within before!=i
           when before=y two-back=A,I,e,i,y -> 200Hz
           within before!=y
-            when before=O two-back=A,O,e,i,y -> 200Hz
+            when before=O two-back=front-vowels -> 200Hz
             when before=l two-ahead=i,y two-back!=u -> 200Hz
           end
         end
@@ -992,7 +981,7 @@ within after!=e
     end
     within after!=l
       within after=i
-        when before=A,O,e,i,y -> 200Hz
+        when before=front-vowels -> 200Hz
         when two-ahead=A,e before=l -> 200Hz
         within two-ahead!=A,e
           when two-ahead=i before=l -> 200Hz
@@ -1007,7 +996,7 @@ within after!=e
       end
       within after!=i
         within after=y before=A,O,e,i,l,y
-          when before=liquids two-ahead!=A,O,e,i,y -> 120Hz
+          when before=liquids two-ahead!=front-vowels -> 120Hz
           otherwise -> 200Hz
         end
         within after!=y
@@ -1110,7 +1099,7 @@ within sound=n
     within three-ahead!=I,n next-stress=secondary
       when two-back=k,l,n,r,s next-join!=none stress=none two-ahead!=y -> 350Hz
       within two-back!=k,l,n,r,s
-        when three-ahead=t after=I,a,e two-back!=unlisted,pause,S,f,k,p,s,t,edge -> 350Hz
+        when three-ahead=t after=I,a,e two-back=voiced -> 350Hz
         within three-ahead!=t
           when after=I -> 350Hz
           when two-back=m after=a,i join=none -> 350Hz

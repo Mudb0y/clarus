@@ -5,23 +5,9 @@
 #: source F3 frequencies and spans inferred from the Clarus kokr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
-group fricatives S SS Z s ss
-group voiced Z _A _E _U _W _a _e _i _o _u b d g l m n ng r w y
-group liquids l r
-
 group sibilants-or-y S SS Z y
-group coronal-stops d t th tt
-group coronals d l n r s ss t th tt
-group glides _W w y
-group labials b m p ph pp w
-group nasals m n ng
-group stops b d g k kh kk p ph pp t th tt
 group stops-without-t b d g k kh kk p ph pp th tt
-group velar-stops g k kh kk
-group velars _W g k kh kk ng
 group vowel-pair _E _a
-group vowels _A _E _U _a _e _i _o _u
 
 span F3
 when sound=_a -> release
@@ -122,7 +108,7 @@ within sound=sibilants-or-y
         within sound=unlisted,pause,S,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
           within phoneme!=ch
             when after=t -> release
-            within two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u three-ahead=kk
+            within two-back!=vowels-or-pause three-ahead=kk
               when two-ahead=_A,th before!=S -> release
               when two-ahead!=_A,th next-onset!=none -> release
             end
@@ -130,11 +116,11 @@ within sound=sibilants-or-y
               when before=liquids two-back=Z,edge -> release
               when two-back=_W before=vowels -> release
             end
-            when two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u three-ahead=nasals two-ahead=t before=_U -> release
+            when two-back!=vowels-or-pause three-ahead=nasals two-ahead=t before=_U -> release
           end
           when three-ahead=SS before!=kh two-ahead!=_W -> at-release
           within phoneme!=ch
-            within two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u
+            within two-back!=vowels-or-pause
               when three-ahead=SS -> release
               within three-ahead=g
                 when two-ahead=d -> release
@@ -174,7 +160,7 @@ within sound=sibilants-or-y
             within next-class=vowel,glide next-stress=primary two-ahead!=_U,d,ph
               when three-ahead=d,k,kh,l,p two-back=l before=glides -> release
             end
-            within two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u before!=n next-class=vowel,glide
+            within two-back!=vowels-or-pause before!=n next-class=vowel,glide
               when next-stress!=primary three-ahead=b two-ahead=sibilants-or-y -> release
             end
             within three-ahead!=b,g,kk,m,n,ng next-class=vowel,glide next-stress!=primary
@@ -192,13 +178,13 @@ within sound=sibilants-or-y
             end
             when next-class!=vowel,glide two-ahead!=s two-back=l three-ahead=_i before=d -> release
             when before!=n next-class!=vowel,glide two-ahead!=s two-back=ss three-ahead=_a -> release
-            within two-back!=pause,S,SS,Z,_A,_E,_U,_a,_e,_i,_o,_u,l,s,ss next-class!=vowel,glide three-ahead=pause,_A,_E,_U,_a,_e,_i,_o,_u
+            within two-back!=pause,S,SS,Z,_A,_E,_U,_a,_e,_i,_o,_u,l,s,ss next-class!=vowel,glide three-ahead=vowels-or-pause
               when two-ahead=_A before=ph -> release
             end
-            within next-class!=vowel,glide two-ahead!=_A,s three-ahead=pause,_A,_E,_U,_a,_e,_i,_o,_u
+            within next-class!=vowel,glide two-ahead!=_A,s three-ahead=vowels-or-pause
               when two-back=ph before=th stress!=none -> release
             end
-            within two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u,l,ph,ss next-class!=vowel,glide three-ahead=pause,_A,_E,_U,_a,_e,_i,_o,_u
+            within two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u,l,ph,ss next-class!=vowel,glide three-ahead=vowels-or-pause
               when before=k two-ahead=_W syllable-size=under-7 -> release
             end
             when before!=k,n next-class!=vowel,glide three-ahead=_u two-back=edge two-ahead=S -> release
@@ -502,7 +488,7 @@ within before=sibilants-or-y
         when sound=liquids -> release
         within formants=under-5 rate=8k next-join=none before!=voiced phoneme!=ch
           within sound=voiced
-            within after!=pause,_A,_E,_U,_a,_e,_i,_o,_u two-back=s three-ahead!=unlisted,SS,_E,b,g,k,kk,n,ng,ph,ss,th,w,edge
+            within after!=vowels-or-pause two-back=s three-ahead!=unlisted,SS,_E,b,g,k,kk,n,ng,ph,ss,th,w,edge
               when two-ahead=_i -> at-end
             end
             when two-back!=s previous-stress=edge three-ahead=th after=nasals -> at-end
@@ -1287,7 +1273,7 @@ within before=sibilants-or-y
         otherwise -> 2650Hz
       end
       when two-back=s three-ahead!=unlisted,SS,_E,b,g,k,kk,n,ng,ph,ss,th,w,edge two-ahead!=_i -> 2500Hz
-      when after!=pause,_A,_E,_U,_a,_e,_i,_o,_u two-back=s -> 2650Hz
+      when after!=vowels-or-pause two-back=s -> 2650Hz
       within previous-stress=edge
         within after=S
           when two-ahead=_E three-ahead!=S,_W,th -> 2650Hz
@@ -1308,7 +1294,7 @@ within before=sibilants-or-y
         when two-ahead!=SS three-ahead=_i after=edge word-size=at-least-6 syllable-size=at-least-5 -> 2650Hz
         when three-ahead!=_i,ss,th after=th two-ahead=_A -> 2650Hz
       end
-      within after!=pause,_A,_E,_U,_a,_e,_i,_o,_u
+      within after!=vowels-or-pause
         within previous-stress=edge after!=S
           when two-ahead=s three-ahead=_a after!=stops -> 2650Hz
           within after!=th

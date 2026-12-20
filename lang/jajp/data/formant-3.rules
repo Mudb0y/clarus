@@ -5,23 +5,8 @@
 #: source F3 frequencies and spans inferred from the Clarus jajp targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
-group alveolars d n r s t z
-group voiced N Z a b d e g i m n o r u w y z c
-group velars g k
-group labials b f m p w
-group palatals S Z y
-group front-vowels a e i
-group voiced-stops b d g
-
-group fricatives S Z f s z
 group front-context e i y
-group glides w y
-group nasals N m n
 group open-or-back a o u
-group stops b d g k p t
-group voiceless-stops k p t
-group vowel-context a e i o u c
 
 span F3
 within sound=pause,N,d,e,k,n,r,t
@@ -73,7 +58,7 @@ end
 within sound!=a,o,s,u,z
   within sound!=i
     within sound!=w
-      within sound=b,p
+      within sound=labial-stops
         within before!=a,e,o,u
           when interior=at-least-17ms before=stops -> release
           when sound!=voiced before=stops -> release
@@ -275,7 +260,7 @@ within sound!=a,o,s,u,z
         within before=s
           within three-ahead!=voiceless-stops
             when next-stress=none two-back=i three-ahead=r -> release
-            when next-stress!=none two-back=i,u two-ahead!=u -> release
+            when next-stress!=none two-back=close-vowels two-ahead!=u -> release
             otherwise -> point
           end
           when next-stress=none two-back=i three-ahead=alveolars -> point
@@ -1221,12 +1206,12 @@ within sound=pause,N,d,e,k,n,r,t
           within two-back!=unlisted,z,c,edge
             within after=s
               within before!=r
-                within two-back=pause,a,e,i,o,u,c
+                within two-back=vowels-or-pause
                   when two-ahead=o two-back!=o three-ahead!=stops -> 2600Hz,2500Hz
                   when two-ahead!=o three-ahead=pause,S,b,d,f,g,i,m,n,r,s,t,z before!=nasals -> 2600Hz
                 end
                 when three-ahead=n two-back=i -> 2600Hz,2550Hz
-                within two-back=pause,a,e,i,o,u,c
+                within two-back=vowels-or-pause
                   within two-ahead!=o three-ahead=pause,S,b,d,f,g,i,m,n,r,s,t,z
                     when three-ahead!=t -> 2600Hz,2500Hz
                     when two-back!=u two-ahead!=i -> 2600Hz,2500Hz
@@ -1465,7 +1450,7 @@ within sound=pause,N,d,e,k,n,r,t
                 end
                 otherwise -> 2500Hz
               end
-              when two-ahead!=pause,a,e,i,o,u,c -> 2500Hz
+              when two-ahead!=vowels-or-pause -> 2500Hz
             end
             within two-ahead=unlisted,N,Z,a,e,i,w,edge
               when three-ahead=f,k,n -> 2500Hz
@@ -1527,7 +1512,7 @@ within sound=pause,N,d,e,k,n,r,t
             within syllable-index=at-least-2
               within after=r
                 when before!=voiced -> 2550Hz
-                when three-ahead!=pause,a,e,i,o,u,c previous-stress!=none before=alveolars -> 2550Hz
+                when three-ahead!=vowels-or-pause previous-stress!=none before=alveolars -> 2550Hz
               end
               when after!=r before=d three-ahead=velars -> 2550Hz
             end
@@ -1536,7 +1521,7 @@ within sound=pause,N,d,e,k,n,r,t
             within two-ahead!=e
               within after!=r
                 when before=b,z three-ahead!=nasals -> 2500Hz
-                when before!=N,b,m,n,z three-ahead=N,d two-back=i,u -> 2500Hz
+                when before!=N,b,m,n,z three-ahead=N,d two-back=close-vowels -> 2500Hz
                 when three-ahead=m,n before=nasals two-ahead=o -> 2500Hz
               end
               otherwise -> 2550Hz
@@ -1558,8 +1543,8 @@ within sound=pause,N,d,e,k,n,r,t
       end
       within two-back!=a before=voiced
         within three-ahead=t
-          when two-ahead=e,o after!=r -> 2500Hz
-          within two-ahead!=e,o
+          when two-ahead=mid-vowels after!=r -> 2500Hz
+          within two-ahead!=mid-vowels
             when two-back=pause -> 2500Hz
             when before=w after!=r -> 2500Hz
             when before!=w two-back=o after=r -> 2500Hz
@@ -2114,7 +2099,7 @@ within sound=a,o,s,u,z
                   when two-back!=pause,e three-ahead=voiced -> 2700Hz,2500Hz
                   otherwise -> 2600Hz,2500Hz
                 end
-                when two-back!=pause,a,e,i,o,u,c phrase-type!=pause before!=labials -> 2600Hz,2500Hz
+                when two-back!=vowels-or-pause phrase-type!=pause before!=labials -> 2600Hz,2500Hz
               end
               within word-size=at-least-5
                 when two-back=pause three-ahead!=nasals -> 2700Hz,2500Hz
@@ -2185,15 +2170,15 @@ within sound=a,o,s,u,z
                 when two-ahead=i three-ahead=k -> 2600Hz,2500Hz
                 when three-ahead!=Z two-ahead=i two-back=i before=r -> 2600Hz,2500Hz
                 when three-ahead=pause,N,S stress=none two-ahead=u before=g -> 2600Hz,2500Hz
-                when two-ahead!=i,u three-ahead=pause,N,S stress=none before=t next-join!=none -> 2600Hz,2500Hz
-                when three-ahead=pause,N,S two-back!=pause,a,e,i,o,u,c before!=nasals -> 2700Hz,2500Hz
+                when two-ahead!=close-vowels three-ahead=pause,N,S stress=none before=t next-join!=none -> 2600Hz,2500Hz
+                when three-ahead=pause,N,S two-back!=vowels-or-pause before!=nasals -> 2700Hz,2500Hz
                 when two-ahead!=S,i three-ahead=pause,N,S stress!=none before=n,t -> 2600Hz,2500Hz
                 when three-ahead!=pause,N,S,Z two-ahead!=i before=g two-back=pause -> 2600Hz,2500Hz
                 when two-ahead!=i before=g three-ahead=o two-back=o -> 2600Hz,2500Hz
                 when three-ahead!=pause,N,S,Z next-class=vowel,glide two-ahead=u before=i -> 2600Hz,2500Hz
-                when two-ahead!=i,u next-class=vowel,glide three-ahead=u before=o -> 2600Hz,2500Hz
+                when two-ahead!=close-vowels next-class=vowel,glide three-ahead=u before=o -> 2600Hz,2500Hz
                 within two-ahead!=S
-                  within three-ahead!=pause,N,S,Z,u two-ahead!=i,u next-class=vowel,glide
+                  within three-ahead!=pause,N,S,Z,u two-ahead!=close-vowels next-class=vowel,glide
                     when before=labials stress!=none -> 2600Hz,2500Hz
                   end
                   within two-ahead!=i next-class!=vowel,glide word-size=at-least-5
@@ -2458,7 +2443,7 @@ within sound=a,o,s,u,z
                 end
               end
               when duration=at-least-201ms before=o after=o stress=none -> 2500Hz
-              when before=o two-back!=N,e,i,s,u two-ahead!=i,u -> 2350Hz
+              when before=o two-back!=N,e,i,s,u two-ahead!=close-vowels -> 2350Hz
               when duration=at-least-201ms before=o -> 2500Hz
               within next-stress!=primary
                 when two-ahead=e after=a -> 2350Hz
@@ -2575,7 +2560,7 @@ within sound=a,o,s,u,z
                 otherwise -> 2500Hz
               end
               within next-transition=under-15ms
-                when three-ahead!=pause,a,e,i,o,u,c -> 2500Hz
+                when three-ahead!=vowels-or-pause -> 2500Hz
                 within after=a,u
                   when before=o two-ahead=i -> 2350Hz
                   when two-back!=a -> 2500Hz
@@ -2763,7 +2748,7 @@ end
 
 within sound!=i
   when sound=w -> 2400Hz
-  within sound=b,p
+  within sound=labial-stops
     within before!=a,e,o,u sound=voiced
       when interior=under-17ms -> 2250Hz
       when before!=stops -> 2100Hz,2400Hz
@@ -3271,7 +3256,7 @@ within after!=unlisted,i,m,r,s,w,y,z,c
     within after!=S,b,d,f,p,t
       within before=r join!=none,phrase
         within syllable-index=under-11
-          within after!=pause,a,e,i,o,u,c
+          within after!=vowels-or-pause
             when three-ahead=t -> 2800Hz,2750Hz
             when next-stress=none break!=phrase two-ahead!=o -> 2800Hz,2750Hz
             when next-stress!=none two-ahead=a -> 2800Hz,2750Hz
@@ -3385,7 +3370,7 @@ within after!=unlisted,i,m,r,s,w,y,z,c
   within interior=at-least-86ms
     within next-transition=under-60ms
       when duration=under-94ms -> i-mid,i-high
-      within after=pause,a,e,i,o,u,c
+      within after=vowels-or-pause
         within duration=under-130ms previous-stress=none next-transition=at-least-44ms three-ahead!=i
           within two-back!=m
             when two-ahead=pause stress=none -> 2800Hz,2850Hz
@@ -3593,7 +3578,7 @@ within after=vowel-context
               end
               within interior=under-23ms
                 within syllable-from-end=under-8 previous-duration=at-least-11ms two-ahead=pause
-                  when interior=at-least-16ms before=i,u -> 2850Hz
+                  when interior=at-least-16ms before=close-vowels -> 2850Hz
                 end
                 when syllable-from-end=at-least-8 two-ahead=glides -> 2850Hz
               end

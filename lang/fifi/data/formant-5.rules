@@ -5,16 +5,6 @@
 #: source F5 levels and placement inferred from the Clarus fifi targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group oral-stops b d g k p t
-group nasals G m n
-group vowels A O a ao e i o u y
-group glides I U Y j w
-group palatals I Y j
-group fricatives S Z f s v z
-group alveolars R d l n r s t z
-group velars G g k
-group liquids R l r
-
 # Preserve the signed targets of the inactive resonator.
 # Each alternate joins two measured answers with the same base frequency.
 # See docs/BANDS.md for the signed values and rounding.
@@ -172,11 +162,11 @@ within sound=pause,A,I,O,S,U,Z,a,ao,e,i,j,l,m,u
     within before=unlisted,A,I,U,Y,a,e,l,edge after=unlisted,A,I,O,U,Y,a,ao,e,i,l,o,u,y
       within two-ahead!=i,u
         within syllable=mid
-          when before=A,a two-back!=unlisted,pause,A,I,O,U,Y,a,ao,d,e,i,o,u,y,edge -> 3900Hz
+          when before=open-vowels two-back!=unlisted,pause,A,I,O,U,Y,a,ao,d,e,i,o,u,y,edge -> 3900Hz
           when two-ahead!=unlisted,A,I,U,Y,a,ao,e,i,u,edge three-ahead=m before!=liquids stress!=none -> 4200Hz
-          when before!=A,a next-onset=none two-back!=i three-ahead!=m two-ahead=w after=u -> 3300Hz
+          when before!=open-vowels next-onset=none two-back!=i three-ahead!=m two-ahead=w after=u -> 3300Hz
           within two-ahead!=unlisted,A,I,U,Y,a,ao,e,i,u,edge
-            when before!=A,a next-onset=none two-back!=i -> 3900Hz
+            when before!=open-vowels next-onset=none two-back!=i -> 3900Hz
             when next-onset=none before=liquids -> 3900Hz
           end
           when two-ahead=unlisted,A,I,U,Y,a,ao,e,i,u,edge before!=liquids two-back!=vowels -> 3900Hz
@@ -321,7 +311,7 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
     within tail=under-3ms
       within two-ahead=S
         when formants=under-4 -> raw(-3)
-        within sound=unlisted,pause,S,f,k,p,s,t,edge
+        within sound!=voiced
           when two-back=g formants=under-5 rate!=8k -> raw(-3)
           alternate 3900Hz when two-back=R formants=under-5
         end
@@ -334,7 +324,7 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
     end
     within tail=at-least-3ms
       within next-class=vowel,glide,liquid
-        within sound!=unlisted,pause,S,f,k,p,s,t,edge
+        within sound=voiced
           within before!=R
             when formants=under-4 -> raw(-3)
             alternate 3900Hz when formants=under-5 rate!=8k
@@ -342,7 +332,7 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
           when interior=under-19ms -> 4300Hz
           when formants=under-4 -> raw(196),raw(596)
         end
-        within sound=unlisted,pause,S,f,k,p,s,t,edge
+        within sound!=voiced
           when interior=under-16ms -> 4300Hz
           when formants=under-4 -> raw(196),raw(596)
           when formants=under-5 rate!=8k -> raw(196),raw(596)
@@ -350,15 +340,15 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
       end
       within next-class!=vowel,glide,liquid
         within interior=under-16ms
-          when before=S sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+          when before=S sound!=voiced -> 3900Hz
           otherwise -> 4300Hz
         end
         within formants=under-4
-          when before=S sound=unlisted,pause,S,f,k,p,s,t,edge -> raw(-3)
+          when before=S sound!=voiced -> raw(-3)
           otherwise -> raw(196),raw(596)
         end
         within before=S
-          within sound=unlisted,pause,S,f,k,p,s,t,edge
+          within sound!=voiced
             alternate 3900Hz when two-ahead=y after=o formants=under-5
           end
           when three-ahead=b formants=under-5 -> raw(196),raw(596)
@@ -370,10 +360,10 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
     otherwise -> 4100Hz,4500Hz
   end
   within before=t
-    within sound!=unlisted,pause,S,f,k,p,s,t,edge formants=at-least-4
+    within sound=voiced formants=at-least-4
       alternate 4500Hz when formants=under-5 rate!=8k
     end
-    within sound=unlisted,pause,S,f,k,p,s,t,edge
+    within sound!=voiced
       within two-ahead=S
         when formants=under-4 -> raw(-3)
         alternate 3900Hz when formants=under-5 rate!=8k
@@ -384,22 +374,22 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
   end
   within before!=t
     within formants=under-4
-      within sound!=unlisted,pause,S,f,k,p,s,t,edge
+      within sound=voiced
         when before=A,e,i,j,l after=A,I,O,Y,a,e,i,j,l,y -> raw(-3)
         when before=vowels after=A,I,O,Y,a,e,i,j,l,y -> raw(-3)
       end
-      when sound=unlisted,pause,S,f,k,p,s,t,edge before=S -> raw(-3)
+      when sound!=voiced before=S -> raw(-3)
     end
     within formants=at-least-4
       within formants=at-least-5
         within before!=d
           within previous-class=vowel,glide
-            when next-class=vowel,glide,liquid sound!=unlisted,pause,S,f,k,p,s,t,edge before!=R -> 3900Hz
-            when next-class!=vowel,glide,liquid before=S sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+            when next-class=vowel,glide,liquid sound=voiced before!=R -> 3900Hz
+            when next-class!=vowel,glide,liquid before=S sound!=voiced -> 3900Hz
           end
           within previous-class!=vowel,glide
-            when before=S sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
-            when after=l sound!=unlisted,pause,S,f,k,p,s,t,edge before=A,O,a,e,i,j,l,y -> 3900Hz
+            when before=S sound!=voiced -> 3900Hz
+            when after=l sound=voiced before=A,O,a,e,i,j,l,y -> 3900Hz
           end
         end
         otherwise -> 4500Hz
@@ -407,28 +397,28 @@ within before!=unlisted,I,U,Y,ao,o,r,u,w,edge
       within rate=8k
         within before!=d
           within previous-class=vowel,glide
-            when next-class=vowel,glide,liquid sound!=unlisted,pause,S,f,k,p,s,t,edge before!=R -> 3900Hz
-            when next-class!=vowel,glide,liquid before=S sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+            when next-class=vowel,glide,liquid sound=voiced before!=R -> 3900Hz
+            when next-class!=vowel,glide,liquid before=S sound!=voiced -> 3900Hz
           end
           within previous-class!=vowel,glide
-            when before=S sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
-            when after=l sound!=unlisted,pause,S,f,k,p,s,t,edge before=A,O,a,e,i,j,l,y -> 3900Hz
+            when before=S sound!=voiced -> 3900Hz
+            when after=l sound=voiced before=A,O,a,e,i,j,l,y -> 3900Hz
           end
         end
         otherwise -> 4500Hz
       end
-      within sound!=unlisted,pause,S,f,k,p,s,t,edge
+      within sound=voiced
         when before=A,e,l after=A,I,O,Y,a,e,i,j,y -> raw(-3)
         when before!=A,d,e,l next-class=vowel,glide after=A,I,O,a,e,i,j,l,y -> raw(-3)
       end
-      when sound=unlisted,pause,S,f,k,p,s,t,edge before=S -> raw(-3)
+      when sound!=voiced before=S -> raw(-3)
     end
   end
 end
 
 within before=unlisted,I,U,Y,ao,o,r,u,w,edge
   within after=unlisted,U,ao,o,u,w
-    within sound!=unlisted,pause,S,f,k,p,s,t,edge
+    within sound=voiced
       within before!=liquids
         when formants=under-4 -> raw(-3)
         alternate 3900Hz when formants=under-5 rate!=8k
@@ -444,7 +434,7 @@ within before=unlisted,I,U,Y,ao,o,r,u,w,edge
       end
       when formants=at-least-4 -> 4100Hz,4500Hz
     end
-    within sound=unlisted,pause,S,f,k,p,s,t,edge
+    within sound!=voiced
       within before!=liquids
         when formants=under-4 -> raw(196)
         alternate 4100Hz when formants=under-5 rate!=8k
@@ -469,10 +459,10 @@ within before=unlisted,I,U,Y,ao,o,r,u,w,edge
   end
   within before!=liquids
     within interior=under-16ms
-      when sound!=unlisted,pause,S,f,k,p,s,t,edge after=A,I,O,a,e,i,j,l,y -> 3900Hz
+      when sound=voiced after=A,I,O,a,e,i,j,l,y -> 3900Hz
       otherwise -> 4300Hz
     end
-    within sound!=unlisted,pause,S,f,k,p,s,t,edge
+    within sound=voiced
       within after=A,I,O,a,e,i,j,l,y
         when formants=under-4 -> raw(-3)
         alternate 3900Hz when formants=under-5 rate!=8k
@@ -480,7 +470,7 @@ within before=unlisted,I,U,Y,ao,o,r,u,w,edge
       when formants=under-4 -> raw(596),raw(196)
       when formants=under-5 rate!=8k -> raw(596),raw(196)
     end
-    within sound=unlisted,pause,S,f,k,p,s,t,edge
+    within sound!=voiced
       when formants=under-4 -> raw(596),raw(196)
       when formants=under-5 rate!=8k -> raw(596),raw(196)
     end
@@ -498,7 +488,7 @@ within before=unlisted,I,U,Y,ao,o,r,u,w,edge
   within next-join!=none formants=at-least-4
     when formants=at-least-5 -> 4500Hz
     within next-join=syllable after!=oral-stops
-      alternate 4500Hz when two-ahead=o sound=unlisted,pause,S,f,k,p,s,t,edge
+      alternate 4500Hz when two-ahead=o sound!=voiced
     end
     within next-join!=syllable
       within three-ahead=I,O,a,b,e,k,m,n
@@ -527,7 +517,7 @@ within sound=unlisted,k,edge
   when formants=under-4 before=I,U,Y -> release
   otherwise -> end
 end
-when sound!=d,t -> release
+when sound!=alveolar-stops -> release
 within phoneme!=C
   within after!=unlisted,U,ao,o,u,w
     when before=t sound=t -> release

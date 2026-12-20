@@ -102,7 +102,8 @@ struct clarus_datac {
     int              nphoneme;
     clarus_pk_sound    *sound;
     int              nsound;
-    bool             has_inventory;
+    bool             has_inventory, has_features;
+    struct dc_group *sound_groups;
     clarus_pk_code     *code;
     int              ncode;
     clarus_pk_presets   presets;
@@ -112,6 +113,7 @@ struct clarus_datac {
     bool             schema_file;
     bool             procedural;
     bool             check;
+    bool             preview;      /* Source evaluation only. Report shadowed clauses as warnings. */
     bool             symbols;
     dc_settings      duration, pitch;
     const clarus_datac_file *accents;
@@ -166,6 +168,7 @@ int dc_domain_find(const char *name);
 
 /* Names of the enumerations of pack/schema.h, as the data files write them; each list ends in
    NULL, and dc_name_find answers the place of a name in one, or -1. */
+bool dc_sound_filter(const char *token, uint32_t *mask, uint32_t *value);
 extern const char *const dc_class_name[];           /* clarus_ph_class */
 extern const char *const dc_place_name[];           /* clarus_ph_place */
 extern const char *const dc_charclass_name[];       /* clarus_char_class */

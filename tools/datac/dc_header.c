@@ -47,6 +47,7 @@ static const struct kind_rule {
     { "adjustments", O(MEASURED),                                         true  },
     { "accents",   O(MEASURED),                                           true  },
     { "duration",  O(MEASURED),                                           true  },
+    { "groups",    O(MEASURED),                                           true  },
     { "features",  O(AUTHORED) | O(LITERATURE),                           false },
     { "mouth",     O(READBACK),                                           true  },
     { "presets",   O(SPEC),                                               true  },

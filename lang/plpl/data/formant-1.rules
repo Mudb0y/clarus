@@ -5,23 +5,12 @@
 #: source First formant frequencies and spans inferred from the Clarus plpl targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n r s t z
-group fricatives L R S Z f s v z A
-group glides w y
-group labials b m p w
-group liquids l r
-group nasals G N m n
-group oral-stops b d g k p t
-group palatals N S Z y
-group velars G g k A
-group vowels E a c e i o u x
-
 span F1
 within sound!=pause,L,N,R,S,Z,f,l,m,n,s,v,z,A
   within tail=at-least-3ms
     within sound!=b,d
-      when join=none sound!=unlisted,pause,L,S,f,k,p,s,t,A,edge before=g -> point
-      when after!=a before=g sound!=unlisted,pause,L,S,f,k,p,s,t,A,edge -> point
+      when join=none sound=voiced before=g -> point
+      when after!=a before=g sound=voiced -> point
     end
     otherwise -> end
   end
@@ -75,7 +64,7 @@ end
 
 within tail=at-least-3ms
   when sound=b,d -> 200Hz
-  when after=a join=none sound=unlisted,pause,L,S,f,k,p,s,t,A,edge -> glide(500Hz,300Hz,18ms)
+  when after=a join=none sound!=voiced -> glide(500Hz,300Hz,18ms)
   within after!=a
     when before=g sound=k,A after=liquids -> glide(500Hz,300Hz,19ms)
     when after=liquids sound=k join=none -> glide(500Hz,300Hz,18ms)
@@ -121,7 +110,7 @@ within place=none,labial
     otherwise -> 600Hz
   end
   within sound=oral-stops
-    when sound!=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 200Hz
+    when sound=voiced -> 200Hz
     when after=a -> glide(500Hz,300Hz,18ms)
     otherwise -> 300Hz
   end
@@ -172,7 +161,7 @@ end
 within next-class=liquid,nasal,fricative,stop
   within after!=unlisted,pause,E,a,c,e,i,o,u,w,y,A,x,edge
     when sound=liquids -> omit
-    when sound!=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 200Hz
+    when sound=voiced -> 200Hz
   end
   within after=unlisted,pause,E,a,c,e,i,o,u,w,y,A,x,edge
     within sound=liquids
@@ -183,7 +172,7 @@ within next-class=liquid,nasal,fricative,stop
       when after!=E,e,u,w -> 350Hz
       otherwise -> 400Hz
     end
-    when sound!=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 200Hz
+    when sound=voiced -> 200Hz
     when after=a -> glide(500Hz,300Hz,16ms)
   end
   otherwise -> 300Hz

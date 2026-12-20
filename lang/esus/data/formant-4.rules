@@ -5,31 +5,21 @@
 #: source F4 levels and placement inferred from the Clarus esus targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group fricatives B D G S f j s z v Z
-group labials B b m p w
-group nasals N m n ng
-group alveolars R d l n r s t z
-group glides w y
-group vowels a e i o u
-group liquids L R l r
-group palatals L N y
-group oral-stops b d g k p t
-
 level F4
 within sound=pause,G,S,a,e,g,i,k,o,u,w,ng
   within formants=under-4 sound=oral-stops
-    when next-class!=vowel,glide,liquid,nasal,pause sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 3900Hz
+    when next-class!=vowel,glide,liquid,nasal,pause sound!=voiced -> 3900Hz
     otherwise -> 3900Hz@end
   end
-  when before=o sound=S,Z after=o -> 3100Hz@point
-  when formants=under-4 before=o sound=S,Z -> 3900Hz@point
-  when after=o sound=S,Z -> 3100Hz
+  when before=o sound=postalveolars after=o -> 3100Hz@point
+  when formants=under-4 before=o sound=postalveolars -> 3900Hz@point
+  when after=o sound=postalveolars -> 3100Hz
   when formants=under-4 -> 3900Hz
   within sound=oral-stops
-    when next-class!=vowel,glide,liquid,nasal,pause sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 3600Hz
+    when next-class!=vowel,glide,liquid,nasal,pause sound!=voiced -> 3600Hz
     otherwise -> 3600Hz@end
   end
-  when before=o sound=S,Z -> 3600Hz@point
+  when before=o sound=postalveolars -> 3600Hz@point
   otherwise -> 3600Hz
 end
 
@@ -41,7 +31,7 @@ end
 within sound=b,d,f,j,m,n,s,z,v
   within sound!=alveolars
     within after!=unlisted,L,N,S,e,i,o,u,y,Z
-      within before=L,N,S,e,i,o,u,w,y,Z sound!=G,g,j,k,ng
+      within before=L,N,S,e,i,o,u,w,y,Z sound!=velars
         when tail=under-3ms -> glide(3300Hz,3200Hz,16ms)
         otherwise -> glide(3300Hz,3200Hz,17ms)@end
       end
@@ -49,18 +39,18 @@ within sound=b,d,f,j,m,n,s,z,v
     end
     when before=a interior=at-least-16ms sound=oral-stops -> 3200Hz,3300Hz@end
     within after=unlisted,L,N,S,e,i,o,u,y,Z before!=unlisted,L,N,S,e,i,o,u,w,y,Z,edge
-      when sound!=G,g,j,k,ng interior=at-least-16ms -> 3200Hz,3300Hz
+      when sound!=velars interior=at-least-16ms -> 3200Hz,3300Hz
       when join=syllable sound=oral-stops -> 3250Hz@end
     end
     when before=a sound=oral-stops -> 3250Hz@end
-    when after=unlisted,L,N,S,e,i,o,u,y,Z before!=unlisted,L,N,S,e,i,o,u,w,y,Z,edge sound!=G,g,j,k,ng -> 3250Hz
+    when after=unlisted,L,N,S,e,i,o,u,y,Z before!=unlisted,L,N,S,e,i,o,u,w,y,Z,edge sound!=velars -> 3250Hz
     when sound=oral-stops before=vowels -> 3200Hz@end
-    when after=unlisted,L,N,S,e,i,o,u,y,Z sound!=G,g,j,k,ng -> 3200Hz
+    when after=unlisted,L,N,S,e,i,o,u,y,Z sound!=velars -> 3200Hz
     otherwise -> 3300Hz
   end
   within rate!=8k
     when tail=at-least-3ms -> 4200Hz@end
-    within before=d sound=unlisted,pause,S,f,j,k,p,s,t,edge
+    within before=d sound!=voiced
       within stress=none
         when after=r -> glide(3640Hz,3700Hz,16ms)
         when after!=B,L,N,b,f,i,m,o,p,u,w,y,v -> 3700Hz
@@ -73,7 +63,7 @@ within sound=b,d,f,j,m,n,s,z,v
       end
       when word-accent=weak -> 3700Hz
     end
-    within before=l sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none
+    within before=l sound!=voiced stress=none
       when after=r -> glide(3640Hz,3700Hz,16ms)
       when after!=B,L,N,b,f,i,m,o,p,u,w,y,v -> 3700Hz
       within interior=under-16ms
@@ -83,7 +73,7 @@ within sound=b,d,f,j,m,n,s,z,v
       when after=B,b,f,m,o,p,u,w,v -> 3500Hz,3700Hz
       otherwise -> 3750Hz,3700Hz
     end
-    within before=r sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none
+    within before=r sound!=voiced stress=none
       when after=B,b,f,m,o,p,u,w,v -> glide(3500Hz,2900Hz,16ms)
       when after=D,G,R,S,a,d,e,g,j,k,l,n,t,z,Z,edge -> glide(3700Hz,2900Hz,16ms)
       when after=alveolars -> glide(3640Hz,2900Hz,20ms)
@@ -94,44 +84,44 @@ within sound=b,d,f,j,m,n,s,z,v
   within formants=under-4
     when sound=oral-stops before=a,e,i,l,o,r,u,w,y -> 3900Hz@end
     within before=d
-      when after=o sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none -> 3500Hz,3900Hz
-      when after=labials sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none -> 3500Hz,3900Hz
-      when after=f,v stress=none sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 3500Hz,3900Hz
+      when after=o sound!=voiced stress=none -> 3500Hz,3900Hz
+      when after=labials sound!=voiced stress=none -> 3500Hz,3900Hz
+      when after=labiodentals stress=none sound!=voiced -> 3500Hz,3900Hz
       when after=u sound=fricatives stress=none -> 3500Hz,3900Hz
     end
-    within before=r sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none
+    within before=r sound!=voiced stress=none
       when after=B,b,f,w,v -> 3500Hz,2900Hz
       otherwise -> 3900Hz,2900Hz
     end
     within before=l
-      when after=o sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 3500Hz,3900Hz
+      when after=o sound!=voiced -> 3500Hz,3900Hz
       when after=f sound=fricatives stress=none -> 3500Hz,3900Hz
-      when after=B sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none -> 3500Hz,3900Hz
-      when after=u sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none -> 3500Hz,3900Hz
-      when after=m sound=unlisted,pause,S,f,j,k,p,s,t,edge stress=none -> 3500Hz,3900Hz
-      when after=p sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 3500Hz,3900Hz
-      when after=f,v stress=none sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 3500Hz,3900Hz
+      when after=B sound!=voiced stress=none -> 3500Hz,3900Hz
+      when after=u sound!=voiced stress=none -> 3500Hz,3900Hz
+      when after=m sound!=voiced stress=none -> 3500Hz,3900Hz
+      when after=p sound!=voiced -> 3500Hz,3900Hz
+      when after=labiodentals stress=none sound!=voiced -> 3500Hz,3900Hz
     end
   end
   within before=d stress=none
-    when after=B,b,f,m,o,u,w,v sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 3500Hz,3700Hz
-    when sound=unlisted,pause,S,f,j,k,p,s,t,edge after=p -> 3500Hz,3700Hz
+    when after=B,b,f,m,o,u,w,v sound!=voiced -> 3500Hz,3700Hz
+    when sound!=voiced after=p -> 3500Hz,3700Hz
   end
   within formants=at-least-4
-    within before=d stress=none sound=unlisted,pause,S,f,j,k,p,s,t,edge
+    within before=d stress=none sound!=voiced
       when after=L,N,i,p,y -> 3750Hz,3700Hz
       when after=r -> 3640Hz,3700Hz
       otherwise -> 3700Hz
     end
     when sound=fricatives before=d stress!=none two-back=r after=a next-join=word -> 3700Hz
-    within before=l stress=none sound=unlisted,pause,S,f,j,k,p,s,t,edge
+    within before=l stress=none sound!=voiced
       when after=B,b,f,m,o,p,u,w,v -> 3500Hz,3700Hz
       when after=B,L,N,b,f,i,m,o,p,u,w,y,v -> 3750Hz,3700Hz
       when after=r -> 3640Hz,3700Hz
       otherwise -> 3700Hz
     end
   end
-  within before=r stress=none sound=unlisted,pause,S,f,j,k,p,s,t,edge
+  within before=r stress=none sound!=voiced
     when after=m,o,p,u,w,v -> 3500Hz,2900Hz
     when after=G,R,S,a,d,e,j,k,l,n,t,z,Z,edge -> 3700Hz,2900Hz
     otherwise -> 3750Hz,2900Hz
@@ -142,7 +132,7 @@ within sound=b,d,f,j,m,n,s,z,v
   end
   otherwise -> 3900Hz
 end
-when sound=S,Z -> 3500Hz
+when sound=postalveolars -> 3500Hz
 when sound=B -> 3000Hz
 within sound=t
   within phoneme=C
@@ -212,7 +202,7 @@ within sound!=R,p,r
     when after=G,R,a,d,e,g,j,k,l,n,s,t,z,edge -> 3600Hz
     when after!=fricatives -> 3570Hz
   end
-  when interior=at-least-16ms formants=under-4 after=S,Z -> 3900Hz
+  when interior=at-least-16ms formants=under-4 after=postalveolars -> 3900Hz
   within before=B,b,f,m,o,p,u,w,v
     when interior=at-least-16ms formants=under-4 -> 3900Hz,3500Hz
     when after=G,R,a,d,e,g,j,k,l,n,s,t,z,edge -> 3700Hz,3500Hz
@@ -224,19 +214,19 @@ within sound!=R,p,r
   end
   within before=alveolars
     within formants=under-4
-      when after=S,Z -> 3900Hz
+      when after=postalveolars -> 3900Hz
       otherwise -> 3900Hz,2900Hz
     end
     when interior=under-16ms after=r -> 3270Hz
   end
-  when before=r after!=S,Z interior=under-16ms -> 3300Hz
+  when before=r after!=postalveolars interior=under-16ms -> 3300Hz
   when before=alveolars after=r -> 3640Hz,2900Hz
-  when before=r after!=S,Z -> 3700Hz,2900Hz
+  when before=r after!=postalveolars -> 3700Hz,2900Hz
   when interior=under-16ms after=r -> 3695Hz
-  when before=unlisted,D,L,N,i,r,y,edge interior=under-16ms after!=S,Z -> 3725Hz
+  when before=unlisted,D,L,N,i,r,y,edge interior=under-16ms after!=postalveolars -> 3725Hz
   when interior=at-least-16ms formants=under-4 -> 3900Hz
   when after=r -> 3640Hz,3750Hz
-  when before=unlisted,D,L,N,i,r,y,edge after!=S,Z -> 3700Hz,3750Hz
+  when before=unlisted,D,L,N,i,r,y,edge after!=postalveolars -> 3700Hz,3750Hz
   otherwise -> 3700Hz
 end
 
@@ -250,7 +240,7 @@ within tail=at-least-3ms
   otherwise -> glide(3300Hz,3200Hz,17ms)@end
 end
 
-within after=pause,a,e,i,o,u
+within after=vowels-or-pause
   within next-class=vowel,glide,pause
     when before!=pause,a,e,i,w,y -> glide(2600Hz,2300Hz,18ms)
     within before!=pause,a,e,w

@@ -4,6 +4,16 @@
 
 #include "dc_guard.h"
 
+int dc_group_sound(const clarus_datac *dc, const char *name);
+
+typedef struct dc_group {
+    struct dc_group *next;
+    const char *name;
+    int n;
+    int32_t *members;
+    bool levels;
+} dc_group;
+
 enum { DC_MAX_POINTS = 12 };
 
 typedef struct dc_action {

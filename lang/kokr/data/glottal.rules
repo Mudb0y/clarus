@@ -6,13 +6,6 @@
 #: corpus Existing acoustic measurements documented in that model
 
 group after-kk S SS Z y
-group coronals d l n r s ss t th tt
-group glides _W w y
-group labials b m p ph pp w
-group nasals m n ng
-group stops b d g k kh kk p ph pp t th tt
-group velars _W g k kh kk ng
-group vowels _A _E _U _a _e _i _o _u
 
 glottal OQ DI
 level modal 56 0
@@ -59,12 +52,12 @@ within transition=at-least-4ms
     end
     within before=unlisted,S,SS,Z,_U,_W,_o,_u,ph,ss,th,tt,y,edge
       when sound=glides -> sustained M>S@1/3-1 S>A@2/3+1 return A modal R
-      when before!=S,SS,Z,s,ss -> sustained PA>R@1/2-1 S>A@2/3+1 return A modal R
+      when before!=fricatives -> sustained PA>R@1/2-1 S>A@2/3+1 return A modal R
     end
     otherwise -> sustained S>M@1/2-1 S>A@2/3+1 return A modal R
   end
   within interior=under-11ms
-    within after!=S,SS,Z,s,ss
+    within after!=fricatives
       within before=pause,_E,_U,_a,_o,g,kk,n,ng,s,th
         when two-ahead!=pause,_E,_U,_W,_e,_i,d,kh,kk,t,edge -> sustained M>S@1/3-1 A>S@1/3+1 return A modal R
         when three-ahead=s -> sustained YS>NA@1/2 A>S@1/3+1 return A modal R
@@ -91,7 +84,7 @@ within transition=at-least-4ms
     end
     otherwise -> sustained S+38 S>M@2/3 return A modal R
   end
-  when after=S,SS,Z,s,ss -> sustained S+38 A>S@1/3+1 return A modal R
+  when after=fricatives -> sustained S+38 A>S@1/3+1 return A modal R
   within stress=none
     when before=_o -> sustained YS>NA@1/2 A>S@1/3+1 return A modal R
     when before=_W,_a -> sustained R>PA@1/4+1 A>S@1/3+1 return A modal R
@@ -119,24 +112,24 @@ within next-transition=at-least-20ms
             when word-size=under-6 -> catch A modal M-6
             otherwise -> catch A modal S+17
           end
-          when before!=S,SS,Z,s,ss -> modal A R
+          when before!=fricatives -> modal A R
         end
         when before!=stops next-join=none sound=_U -> catch A modal M+1
         when sound!=_i before!=stops next-join=none -> catch A modal M-2
         when before=nasals -> catch A modal S+17
-        when sound=_o before=S,SS,Z,s,ss -> modal A R
+        when sound=_o before=fricatives -> modal A R
         when before!=stops sound=_o -> catch A modal M-1
         when before=glides -> catch A modal M-3
         when sound!=_i before!=stops -> catch A modal A>R@1/2
       end
       within three-ahead!=_A,_U,_a,_i,l,n,ng,r,t,w
         within sound!=_U,_a,_i,_o before=d,l
-          when sound!=_E before!=l,r -> catch A modal M-3
+          when sound!=_E before!=liquids -> catch A modal M-3
           otherwise -> catch A modal S+17
         end
-        within before!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+        within before=voiced
           within sound!=_U,_a,_i,_o
-            when before!=l,r next-join!=none -> catch A modal S+17
+            when before!=liquids next-join!=none -> catch A modal S+17
             otherwise -> catch A modal M-2
           end
           within before!=m,r
@@ -157,7 +150,7 @@ within next-transition=at-least-20ms
           end
           when sound!=_i three-ahead=nasals -> catch A modal R
           when three-ahead!=d,l,s,ss -> catch A modal S+17
-          when three-ahead=S,SS,Z,s,ss -> modal A R
+          when three-ahead=fricatives -> modal A R
           within carry!=after-one
             when sound!=_i two-back=coronals -> modal A R
             otherwise -> catch A modal R
@@ -261,7 +254,7 @@ within next-transition=at-least-20ms
     within interior=under-32ms
       within before=_a,_o,_u,d,k,kh,l,ng,r
         when before=_u sound!=_A -> catch A modal M+2
-        when sound=_U before=l,r -> catch A modal M+2
+        when sound=_U before=liquids -> catch A modal M+2
         when before!=kh -> catch A modal M+1
         when sound=_u -> catch A modal M+1
       end
@@ -280,7 +273,7 @@ within next-transition=at-least-20ms
         when two-ahead=b -> catch A modal S+21
         otherwise -> catch A modal M-1
       end
-      when before!=l,r -> catch A modal M-2
+      when before!=liquids -> catch A modal M-2
     end
   end
   within interior=at-least-42ms
@@ -361,14 +354,14 @@ within interior=at-least-43ms
       otherwise -> catch A modal S+16
     end
     within before=S,_a,b,g,k,pp
-      when before!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge next-join=none -> catch A modal M-6
+      when before=voiced next-join=none -> catch A modal M-6
       otherwise -> catch A modal S+16
     end
   end
   otherwise -> catch A modal M-6
 end
 within interior=at-least-40ms
-  when two-ahead=_E,kh,p before=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge word-size=at-least-6 -> catch A modal M-4
+  when two-ahead=_E,kh,p before!=voiced word-size=at-least-6 -> catch A modal M-4
   within two-ahead!=_E,kh,p before!=ng
     when sound=_A,_E,_a three-ahead=_W,_u before=coronals -> catch A modal S+16
     otherwise -> catch A modal M-4
@@ -455,7 +448,7 @@ within three-ahead!=pause,_A,_E,_W,_a,_e,b,m,ph,pp,r,s,ss,t,y
         when sound=_A -> catch A modal M-3
         within sound!=_u
           when before=stops -> catch A modal M-3
-          when sound!=_E before!=S,SS,Z,s,ss -> catch A modal M-3
+          when sound!=_E before!=fricatives -> catch A modal M-3
         end
       end
       otherwise -> catch A modal M-1

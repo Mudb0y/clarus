@@ -5,8 +5,6 @@
 #: source Target spans and voice adjustments of the Clarus itit targets.clm model at 36d248a
 #: corpus Existing Clarus target measurements documented in that model
 
-group nasals G N m n
-
 adjust FNP FNZ
 when sound=nasals after=N -> keep*2 keep
 when sound=nasals voice=female -> +50Hz*2 +100Hz
@@ -21,7 +19,6 @@ when voice=female -> idle*2
 otherwise -> keep*2
 
 # Hold flutter and the tracheal pole and zero over the same span.
-group fricatives S Z f s v z
 hold FL=0 FTP=250Hz FTZ=250Hz
 when join=none,pause after!=pause -> omit
 when join=none,pause syllable=first -> transition-end..syllable-end
@@ -29,17 +26,16 @@ when join=none,pause sound=fricatives -> start..syllable-end
 when join!=none,pause next-join=none -> transition-end..syllable-end
 otherwise -> transition-end..release
 
-group liquids L R l r
 group labials b f p
 
 # Narrow both laterals. Before nasals the vowel and the word boundary matter.
 adjust B1
 when voice!=female -> keep*2
 when sound=G,edge,unlisted -> narrow(30Hz)*2
-when sound=L,l -> narrow(102Hz)*2
+when sound=laterals -> narrow(102Hz)*2
 when sound!=N,n next-join=word -> idle*2
 when sound=a,i before=nasals -> idle+200Hz*2
-when sound=N,n before=G,g,k -> narrow(30Hz)*2
+when sound=N,n before=velars -> narrow(30Hz)*2
 when sound=N after=nasals -> idle*2
 when sound=N -> narrow(120Hz)*2
 when before=v after=e,i,o,u -> idle*2
@@ -74,7 +70,7 @@ when sound!=n next-join=word -> idle*2
 when sound=L,R,Z,b,c,f,g,k,o,p,u -> idle+100Hz*2
 when sound!=n -> idle*2
 when after=a stress!=none -> idle+200Hz*2
-when before=m after!=i,u -> idle*2
+when before=m after!=close-vowels -> idle*2
 when before=f,m,p,v stress!=none -> idle*2
 when before!=L,N,b,f,g,i,k,p,v,y after!=b,c,m,o,p,u,w -> idle+200Hz*2
 when before=m -> idle+100Hz*2
@@ -94,7 +90,7 @@ otherwise -> idle+200Hz*2
 adjust B3
 when sound!=nasals two-ahead!=E voice!=small-or-whisper -> keep*2
 when sound=G voice=regular-female -> idle+90Hz*2
-when before!=g,k three-ahead!=i voice!=small-or-whisper -> keep*2
+when before!=velar-stops three-ahead!=i voice!=small-or-whisper -> keep*2
 when before!=k two-ahead=u voice=regular-female -> idle+90Hz*2
 when sound=m voice=small-or-whisper -> idle-105Hz*2
 when sound=l voice=small-or-whisper -> idle-119Hz*2
@@ -110,7 +106,7 @@ when sound!=N,i,n,edge,unlisted -> idle*2
 when sound=i next-join=word -> idle*2
 when sound=i before=nasals -> idle+150Hz*2
 when sound=i -> idle*2
-when sound=n before=g,k -> keep*2
+when sound=n before=velar-stops -> keep*2
 when sound=n before=m after=u -> idle-105Hz*2
 when sound!=n after=nasals -> idle*2
 when sound!=n -> idle+105Hz*2
@@ -132,7 +128,7 @@ otherwise -> idle-116Hz*2
 
 adjust B4
 when sound!=R,l,r before!=G,m,n voice=female -> idle*2
-when sound=R,r -> keep*2
+when sound=rhotics -> keep*2
 when sound=pause,E,L,N,S,a,d,e,i,m,n,s,t,y,z voice=female -> idle*2
 when voice!=female -> keep*2
 when sound!=l next-join=word -> idle*2
@@ -150,7 +146,6 @@ when before!=nasals -> idle*2
 when sound!=pause,N,S,a,d,i,l,m,n,r,s,t,y,z -> idle-50Hz*2
 otherwise -> idle*2
 
-group stops b d g k p t
 group fixed-fourth G R b c d f g
 group fifth-exceptions pause E N S Z a d e i
 group plain-fifth except s t z
@@ -158,8 +153,8 @@ group plain-fifth except s t z
 # An affricate can leave a C phoneme even when the realized sound differs.
 adjust F4
 when sound!=r voice!=regular-female -> keep*2
-when sound=b,d,g two-ahead=Z -> idle*2
-when sound=fixed-fourth before!=S,Z -> keep*2
+when sound=voiced-stops two-ahead=Z -> idle*2
+when sound=fixed-fourth before!=postalveolars -> keep*2
 when sound=fixed-fourth -> idle*2
 when sound!=r phoneme=C -> idle*2
 when sound=t before!=stops -> keep*2
@@ -169,7 +164,7 @@ when sound!=r -> idle*2
 within join=none
     when before=pause -> keep*2
     when next-join!=word -> keep
-    when before=E,a,c,e,i,o,u -> keep*2
+    when before=vowels -> keep*2
     otherwise -> keep
 end
 when after=E,a,c,e,i,o,u,w,y,edge -> keep*2
@@ -189,8 +184,8 @@ within rate!=8k
     when sound!=fifth-exceptions -> keep*2
 end
 within sound!=plain-fifth formants=at-least-4
-    when before=S,Z -> idle*2
-    when two-ahead!=S,Z -> idle-capped*2
+    when before=postalveolars -> idle*2
+    when two-ahead!=postalveolars -> idle-capped*2
     when before=stops -> idle*2
     otherwise -> idle-capped*2
 end
@@ -202,7 +197,7 @@ when three-ahead=z formants=under-5 -> idle-capped*2
 when three-ahead=z -> keep*2
 when before=d two-ahead=S,Z,f,v -> idle*2
 when before!=Z formants=under-5 -> idle-capped*2
-when before=S,Z,f,s two-ahead!=R,d,l,n,r,s,t,z -> idle*2
+when before=S,Z,f,s two-ahead!=alveolars -> idle*2
 when two-ahead!=S,Z,f,v formants=at-least-5 -> keep*2
 when formants=under-5 -> idle-capped*2
 when before!=pause,E,a,c,e,i,m,o,u,v,w,y,z -> idle*2
@@ -236,19 +231,19 @@ group short-frication except b d g k p r t
 
 # Female Z gains 3 dB. Some contexts leave the entire track to the shared adjustment.
 adjust AF
-when sound=S,s -> keep*3
+when sound=voiceless-sibilants -> keep*3
 when sound=Z before=i -> keep*2
 when sound=Z voice=female -> +3dB*2
 when sound=short-frication -> keep*2
 within sound!=r
     when before=pause -> keep*4
     when after!=p tail=at-least-16ms -> keep*6
-    when after=w,y -> keep*4
+    when after=glides -> keep*4
 end
 when sound=d before!=b,d,e,g,i,k,n,p,t -> keep*4
 when before=i after=E join=syllable -> keep*2
 when sound!=r before!=b,d,e,g,k,n,p,t after=E -> keep*4
-when sound=b,d,g after=E join=syllable -> keep*2
+when sound=voiced-stops after=E join=syllable -> keep*2
 when sound!=r before=e tail=at-least-16ms -> keep*6
 when sound!=r tail=at-least-16ms -> keep*4
 when sound=d before=e,i stress!=none -> keep*4
@@ -279,7 +274,7 @@ within tail=under-3ms
     when sound=L join=syllable,word -> keep*4
     when sound!=L,R,l,m,n,r voice!=female -> keep*2
     within sound!=short-tail-base
-        when after=g,k -> -2dB*2
+        when after=velar-stops -> -2dB*2
         when before=pause,a,i,k,y after=w -> -2dB*2
         when after!=u stress=none -> -1dB*2
         when after=b,f,m,o,p,v,w -> -2dB*2
@@ -292,12 +287,12 @@ within tail=under-3ms
         when after!=E,a,c,e,i,o,u,w,y -> keep*2
         when join=syllable,word -> shared
         when before!=E,a -> keep*2
-        when after!=w,y -> shared
+        when after!=glides -> shared
         otherwise -> keep*2
     end
     within sound=nasals
         when before=d two-back!=c,u two-ahead=liquids -> keep*2
-        when before=c after=E,a,c,e,i,o,u -> shared
+        when before=c after=vowels -> shared
         when before!=pause,E,L,a,d,e,i,l,m,n,o,u,w,y join!=syllable,word -> keep*2
     end
     when sound=m before!=pause after=i two-ahead=c -> shared
@@ -310,7 +305,7 @@ within tail=under-3ms
     when sound=m before=E,L,a,e,i,l,n,o,u,w,y after=n -> keep*2
     when sound=nasals before=E,L,a,e,i,l,n,o,u,w,y two-back!=c,u two-ahead!=Z,c syllable!=mid -> shared
     within sound!=nasals join!=syllable,word
-        when before!=E,a,c,e,i,o,u -> keep*4
+        when before!=vowels -> keep*4
         when next-join!=internal -> keep*2
         otherwise -> keep*4
     end
@@ -346,7 +341,7 @@ when before!=pause,g,n,s next-duration=at-least-20ms -> keep*4
 when before=i,y after=p -> keep*2
 when before!=pause,g,n,s -> keep*4
 when sound=t after!=E,a,r -> keep*4
-when sound=g,k after!=E,a,r -> keep*6
+when sound=velar-stops after!=E,a,r -> keep*6
 when sound=g,k,t before!=fricatives -> keep*2
 when before!=fricatives -> keep*8
 when sound=R,l,n,r,s,t,z -> keep*4
@@ -355,7 +350,6 @@ otherwise -> keep*6
 # Spectral tilt
 
 group u-pair o u
-group voiced-fricatives Z v z
 group liquid-tilt L l o w y
 group plain-tilt except E a e g i
 
@@ -395,7 +389,7 @@ within before!=pause
     end
 end
 when sound=r before=i -> idle+2dB*2
-when sound=L,R,r,y before=L,N,y -> idle+2dB*2
+when sound=L,R,r,y before=palatals -> idle+2dB*2
 when sound=m before!=pause voice=female -> idle-5dB*2
 when sound=m voice=female tail=under-3ms -> idle-5dB*2,idle*2,keep*2
 when sound=R before=i next-join!=syllable -> idle+2dB*2
@@ -410,7 +404,7 @@ within sound=G,n
     when voice=female tail=under-3ms -> idle*4,keep*2
 end
 when sound=u before=i next-join!=syllable stress!=none -> idle-1dB*2
-when sound!=pause,S,f,k,p,s,t,edge,unlisted tail=at-least-3ms -> keep*4,idle*2,keep*2
+when sound=voiced tail=at-least-3ms -> keep*4,idle*2,keep*2
 when tail=at-least-3ms -> keep*4
 when sound=L,R,l,r,w,y before!=i -> idle*2
 within sound=voiced-fricatives next-join!=syllable rate=8k
@@ -424,12 +418,12 @@ when sound!=plain-tilt stress=none -> idle+2dB*2
 when sound!=plain-tilt -> idle+1dB*2
 when sound!=nasals next-join!=syllable -> idle*2
 within voice!=female
-    when before!=pause after=L,N,y -> idle*2
+    when before!=pause after=palatals -> idle*2
     when before!=pause -> keep*2
     otherwise -> keep*2,idle*2,keep*2
 end
 within sound!=N
-    when before=i after=G,g,k -> idle*2
+    when before=i after=velars -> idle*2
     when before=i -> idle-1dB*2
     within rate=8k
         apply formant-tilt
@@ -597,7 +591,7 @@ within voice!=female join!=syllable,word
 end
 when after=E,a,c,e,i,l,o,u,w,y voice!=female -> tilt(-20)*2
 when voice!=female -> keep*2,tilt(-20)*2
-within sound!=R,r
+within sound!=rhotics
     when before!=nasals-or-pause stress!=none -> nonzero-idle+3dB*2
     when before=aspiration-right -> idle+6dB@floor(3dB)*2
     within stress=none
@@ -611,7 +605,7 @@ within sound!=R,r
     end
     when before=nasals next-join=word -> nonzero-idle+3dB*2
     when before=nasals -> idle*2
-    when after=R,d,l,n,r,s,t,z -> nonzero-idle+3dB*2,breath(-5dB+tenth(idle+3dB))*2
+    when after=alveolars -> nonzero-idle+3dB*2,breath(-5dB+tenth(idle+3dB))*2
     apply breathy-release -> idle-1dB*2,...
 end
 within stress!=none

@@ -5,21 +5,13 @@
 #: source Bandwidths and nasal frequencies inferred from the Clarus frfr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group nasals m n ng nj N
-group palatals H j nj
-group vowels E E~ a a~ c e eu i o oe oe~ o~ u x y
-group labials b m p w
-group velars g k ng
-
-group stops b d g k p t
-
 # R and the glottal stop only get an initial point.
 span B1 B4 B5
 when sound=R,?,unlisted,edge -> point
 when sound=b before=b,m,p -> release
 when sound=d before=d,n,t -> release
-when sound=g before=g,k -> release
-when sound=t before=d,t -> release
+when sound=g before=velar-stops -> release
+when sound=t before=alveolar-stops -> release
 when sound=stops -> end
 otherwise -> release
 
@@ -27,8 +19,8 @@ span B2
 when sound=R,o~,u,w,?,unlisted,edge class=liquid,glottal -> point
 when sound=b before=b,m,p -> release
 when sound=d before=d,n,t -> release
-when sound=g before=g,k -> release
-when sound=t before=d,t -> release
+when sound=g before=velar-stops -> release
+when sound=t before=alveolar-stops -> release
 when sound=stops -> end
 otherwise -> release
 
@@ -36,8 +28,8 @@ span B3
 when sound=H,R,m,n,ng,nj,w,?,unlisted,edge place!=labial,alveolar,palatal,velar -> point
 when sound=b before=b,m,p -> release
 when sound=d before=d,n,t -> release
-when sound=g before=g,k -> release
-when sound=t before=d,t -> release
+when sound=g before=velar-stops -> release
+when sound=t before=alveolar-stops -> release
 when sound=stops -> end
 otherwise -> release
 
@@ -46,8 +38,8 @@ when sound=R,?,unlisted,edge -> point
 when sound=g before=g after=R,a,b,d,g,i,j,k,l,ng,o,s,t,v,w,x,z,N next-join=word -> end
 when sound=b before=b,m,p -> release
 when sound=d before=d,n,t -> release
-when sound=g before=g,k -> release
-when sound=t before=d,t -> release
+when sound=g before=velar-stops -> release
+when sound=t before=alveolar-stops -> release
 when sound=stops -> end
 otherwise -> release
 
@@ -110,16 +102,16 @@ within sound=n
     within before!=i
       when before=y after=E,E~,H,S,Z,a,e,eu,i,j,nj,oe,oe~,y -> 100Hz
       within before!=y
-        when after=labials before=a~,c,o,o~,u -> 100Hz
+        when after=labials before=back-vowels -> 100Hz
         within after!=labials
-          when after=o~ before=a~,c,o,o~,u -> 100Hz
+          when after=o~ before=back-vowels -> 100Hz
           within after!=o~
-            when after=a~ before=a~,c,o,o~,u -> 100Hz
+            when after=a~ before=back-vowels -> 100Hz
             within after!=a~
-              when after=u before=a~,c,o,o~,u -> 100Hz
+              when after=u before=back-vowels -> 100Hz
               within after!=u
-                when after=c before=a~,c,o,o~,u -> 100Hz
-                when after=o before=a~,c,o,o~,u -> 100Hz
+                when after=c before=back-vowels -> 100Hz
+                when after=o before=back-vowels -> 100Hz
               end
             end
           end
@@ -200,22 +192,22 @@ end
 within sound=unlisted,H,R,m,n,ng,nj,oe~,w,?,edge
   within place=labial,alveolar,palatal,velar
     within sound!=m
-      within sound!=d,l,n,s,t,z
+      within sound!=alveolars
         when sound=labials -> 50Hz
-        when sound=H,j,w -> 250Hz
+        when sound=glides -> 250Hz
         when sound!=palatals -> 120Hz
         within before=velars
           when after=w two-ahead=a~,c,o,o~,u,w -> 100Hz
           within after!=w
-            when two-ahead=w after=a~,c,o,o~,u -> 100Hz
+            when two-ahead=w after=back-vowels -> 100Hz
             within two-ahead!=w
-              when after=o~ two-ahead=a~,c,o,o~,u -> 100Hz
+              when after=o~ two-ahead=back-vowels -> 100Hz
               within after!=o~
                 when after=u two-ahead=a~,o,o~,u -> 100Hz
                 within after!=u
-                  when after=o two-ahead=a~,c,o,o~,u -> 100Hz
+                  when after=o two-ahead=back-vowels -> 100Hz
                   within after!=o
-                    when after=a~ two-ahead=a~,c,o,o~,u -> 100Hz
+                    when after=a~ two-ahead=back-vowels -> 100Hz
                     when after=c two-ahead=a~,c,o~,u -> 100Hz
                   end
                 end
@@ -224,9 +216,9 @@ within sound=unlisted,H,R,m,n,ng,nj,oe~,w,?,edge
           end
         end
         within before=w
-          when two-ahead=w after=a~,c,o,o~,u -> 100Hz
+          when two-ahead=w after=back-vowels -> 100Hz
           within two-ahead!=w
-            when after=w two-ahead=a~,c,o,o~,u -> 100Hz
+            when after=w two-ahead=back-vowels -> 100Hz
             within after!=w
               when after=o~ two-ahead=a~,c,o~,u -> 100Hz
               within after!=o~
@@ -295,13 +287,13 @@ within sound=unlisted,E~,R,a~,b,d,g,k,m,n,ng,nj,p,t,?,edge tail=under-3ms class=
   within place=labial,alveolar,palatal
     within sound!=b,d,nj,t
       within interior=under-4ms after!=edge before=x
-        when two-ahead=velars sound!=d,l,n,s,t,z -> 250Hz
+        when two-ahead=velars sound!=alveolars -> 250Hz
         within two-ahead!=velars
           when syllable-size=at-least-8 -> 250Hz
-          when two-ahead=d sound!=d,l,n,s,t,z -> 250Hz
+          when two-ahead=d sound!=alveolars -> 250Hz
         end
       end
-      when interior=at-least-4ms before=x two-ahead=stops sound!=d,l,n,s,t,z -> 250Hz
+      when interior=at-least-4ms before=x two-ahead=stops sound!=alveolars -> 250Hz
       otherwise -> 350Hz
     end
     when sound=nasals -> 450Hz

@@ -5,29 +5,13 @@
 #: source F2 frequencies and spans inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
-group voiced @ A E E: E~ G I O OE R U Y Z a a~ b d e g i j l m n o oe oe~ o~ r u v w y z
-group velars G g k x
-
-group coronals d l n r s t z
-group fricatives S Z f s v x z X
-group glides j w
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group palatals j X
-group postalveolars S Z
-group stops b d g k p t
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
-
 span F2
 within class=liquid,nasal,stop sound=t
   when before!=unlisted,E,E:,E~,I,OE,S,Y,d,e,f,i,j,oe,r,t,v,y,X,edge after=nasals -> at-end
   when before=postalveolars after=nasals -> at-end
   when before=stops after=nasals -> at-release
 end
-when sound=t before=d,t -> release
+when sound=t before=alveolar-stops -> release
 within class=liquid,nasal,stop sound=t
   when after=nasals -> at-end
   otherwise -> end
@@ -45,7 +29,7 @@ within sound!=s
   when sound=unlisted,E:,U,b,d,f,g,k,p,s,t,v,edge class=liquid,nasal,stop phoneme=P after=G,m transition=under-5ms -> at-end
 end
 when class=liquid,nasal,stop sound=p before=O after=coronals -> end
-when sound=b,p class=liquid,nasal,stop phoneme!=P before=O after=nasals -> at-end
+when sound=labial-stops class=liquid,nasal,stop phoneme!=P before=O after=nasals -> at-end
 within class=liquid,nasal,stop sound=labials
   when before=E:,I,e,i,y sound!=voiced after=coronals -> end
   when before!=unlisted,E,E:,E~,I,O,U,d,e,i,j,n,o,o~,r,t,u,y,X,edge sound!=voiced after=coronals -> end
@@ -53,7 +37,7 @@ within class=liquid,nasal,stop sound=labials
   when before=E,E~,n interior=at-least-93ms stress=none sound!=voiced -> end
   when before!=E,E~,d,j,n,t,X sound!=voiced after=coronals -> end
 end
-when sound=b,p class=liquid,nasal,stop phoneme!=P after=nasals -> at-end
+when sound=labial-stops class=liquid,nasal,stop phoneme!=P after=nasals -> at-end
 within sound!=s
   within sound!=pause,E,OE,R,S,Z,e,i,oe~,x,z,X class=liquid,nasal,stop phoneme!=P after=G
     when before=k join!=word sound!=voiced -> at-release
@@ -76,7 +60,7 @@ within phoneme!=P sound=unlisted,pause,S,f,k,s,t,x,X,edge previous-class!=liquid
     when after=OE before!=G,S,b,f,l,m,p,r,v,w,x next-transition=under-8ms -> release
     when after=U,u,w before!=pause,G,S,b,f,l,m,p,r,v,w,x -> release
   end
-  when after=O,R,oe~,o~ before=g,k -> release
+  when after=O,R,oe~,o~ before=velar-stops -> release
 end
 
 within sound=unlisted,E:,U,b,d,f,g,k,p,t,v,edge class=liquid,nasal,stop
@@ -99,7 +83,7 @@ end
 within phoneme!=P sound=unlisted,pause,S,f,k,s,t,x,X,edge previous-class!=liquid,fricative,stop,pause,edge
   when after=E,E:,E~,I,Y,e,oe,y before=unlisted,O,g,k,edge next-transition=under-5ms -> release
   when before=unlisted,U,g,k,o,oe~,o~,u,edge next-transition=under-11ms after=o -> release
-  when after!=E,E:,E~,I,O,OE,R,U,Y,e,i,j,m,n,oe,oe~,o~,u,w,y before=g,k next-transition=under-11ms -> release
+  when after!=E,E:,E~,I,O,OE,R,U,Y,e,i,j,m,n,oe,oe~,o~,u,w,y before=velar-stops next-transition=under-11ms -> release
 end
 when sound=unlisted,E:,U,b,d,f,g,k,p,t,v,edge class=liquid,nasal,stop -> end
 otherwise -> release
@@ -604,7 +588,7 @@ within sound=pause,E,R,S,Z
           when transition=at-least-7ms -> glide(1450Hz,1400Hz,16ms)
           when sound!=fricatives -> 1425Hz
         end
-        within before=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y
+        within before=vowels-or-pause
           when interior=under-16ms sound!=fricatives -> 1607Hz
           when sound!=fricatives -> 1450Hz,1765Hz
         end
@@ -4122,7 +4106,7 @@ within transition=at-least-21ms
             otherwise -> 900Hz,600Hz
           end
         end
-        when after!=@,R sound!=voiced -> 900Hz,1000Hz
+        when after!=central-vowels sound!=voiced -> 900Hz,1000Hz
         when after!=R,l,r -> 800Hz,1000Hz
         when two-back=A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,j,o,oe,oe~,o~,u,y next-join=none before!=nasals -> 900Hz,1000Hz
         within after!=liquids segment-index=at-least-2

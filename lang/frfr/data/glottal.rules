@@ -5,15 +5,6 @@
 #: source Glottal levels and timing inferred from the Clarus frfr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n s t z
-group fricatives S Z f s v z
-group liquids R l r
-group nasals m n ng nj N
-group rhotics R r
-group stops b d g k p t
-group velars g k ng
-group vowels E E~ a a~ c e eu i o oe oe~ o~ u x y
-
 glottal OQ DI
 level modal 56 0
 level tight third(modal) 10
@@ -40,7 +31,7 @@ within sound=rhotics
         when after=r two-back!=E,E~,H,R,a,a~,c,eu,i,l,oe,oe~,u,x -> light A R
         when after!=S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z -> slight A R
       end
-      within after=H,j,w
+      within after=glides
         when before=pause -> strong A R
         when before!=E,E~,a,e,i,j -> light A R
       end
@@ -78,13 +69,13 @@ within sound=rhotics
         when before!=S,Z,d,f,l,n,s,t,v,z syllable!=mid next-join=syllable two-ahead!=? -> slight A R
       end
       within syllable!=mid
-        when next-join=syllable after=H,j,w -> light A R
+        when next-join=syllable after=glides -> light A R
         within after!=r
           when next-join=syllable two-ahead!=vowels -> plain A R
           when two-ahead=H before=liquids -> plain A R
         end
         when next-join!=syllable two-ahead!=H after=coronals before!=vowels -> plain A R
-        when after!=r two-ahead=H,j,w before=coronals -> plain A R
+        when after!=r two-ahead=glides before=coronals -> plain A R
       end
       when after!=S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z before!=fricatives syllable!=mid -> slight A R
       when before!=S,Z,f,l,r,s,v,z after=r two-back!=E,E~,H,a,a~,c,e,eu,i,j,l,o,oe,o~,u,w,x,y -> light A R
@@ -101,7 +92,7 @@ within sound=rhotics
         end
       end
       when two-ahead=R,b,nj,p after=r -> plain A R
-      when two-ahead=E~,e,j,oe,oe~,o~,x after=H,j,w -> slight A R
+      when two-ahead=E~,e,j,oe,oe~,o~,x after=glides -> slight A R
       when after=unlisted,pause,H,R,j,r,w,N,?,edge before!=fricatives two-ahead=E~,R,b,e,j,nj,oe,oe~,o~,p,x -> light A R
       when after=r two-back=vowels -> plain A R
       within after!=S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z
@@ -113,7 +104,7 @@ within sound=rhotics
           when three-ahead!=pause,k,v -> light A R
         end
       end
-      within two-back!=oe~,o~ after=H,j,w
+      within two-back!=oe~,o~ after=glides
         when before=coronals -> light A R
         otherwise -> slight A R
       end
@@ -128,10 +119,10 @@ end
 
 within sound=velars
   within before=stops
-    when before=velars sound!=unlisted,pause,S,f,k,p,s,t,?,edge -> modal A R
+    when before=velars sound=voiced -> modal A R
     within sound!=nasals
       when two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> modal A B
-      when sound!=unlisted,pause,S,f,k,p,s,t,?,edge -> modal A B
+      when sound=voiced -> modal A B
     end
   end
   within before!=stops
@@ -141,7 +132,7 @@ within sound=velars
       when two-ahead=stops sound!=nasals -> modal A B
       when two-ahead=unlisted,S,Z,b,d,k,m,n,ng,nj,r,N,edge sound!=nasals -> modal A B
     end
-    when before=fricatives sound=unlisted,pause,S,f,k,p,s,t,?,edge two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> modal A B
+    when before=fricatives sound!=voiced two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> modal A B
   end
   otherwise -> modal A R
 end
@@ -269,7 +260,7 @@ within interior=at-least-14ms
       when before=l -> tight S>A@1/3+1 M+4 modal A R
       otherwise -> tight A>S@2/3 M+5 modal A R
     end
-    when sound=H,j,w -> tight S+6 M-4 modal A R
+    when sound=glides -> tight S+6 M-4 modal A R
   end
   within interior=at-least-17ms
     within duration=at-least-104ms
@@ -298,9 +289,9 @@ within interior=at-least-14ms
         when after=a,y -> tight A>S@2/3 M+4 modal A R
         otherwise -> tight A>S@2/3 M+2 modal A R
       end
-      when sound=H,j,w -> tight M-18 M modal A R
+      when sound=glides -> tight M-18 M modal A R
       within three-ahead!=pause,d,n,s,v,notyet,edge
-        when before=S,Z -> tight F-3 M-4 modal A R
+        when before=postalveolars -> tight F-3 M-4 modal A R
         when before=l -> tight F-3 M-5 modal A R
         when next-join!=none -> tight A>S@2/3 M-5 modal A R
         when two-ahead=stops -> tight A>S@2/3 M-4 modal A R

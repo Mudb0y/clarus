@@ -56,7 +56,7 @@ ordered levels and time expressions.
 ```sh
 zig build host -Drule-vm
 dc=zig-out/host/clarus-datac
-it=(lang/itit/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,voicing.rules,aspiration.rules})
+it=(lang/itit/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,voicing.rules,aspiration.rules})
 for tr in AH AV
 do
     "$dc" --explain "targets/$tr" snd=R snd_prev=a snd_next=o lead=35 interior=60 dur=95 "${it[@]}"

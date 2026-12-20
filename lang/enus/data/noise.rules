@@ -6,18 +6,6 @@
 #: corpus Existing acoustic measurements documented in that model
 
 group after-d A E H I R U X a c e i o u x L
-group alveolars F d l n r s t z L
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group oral-stops b d g k p t
-group postalveolars S Z
-group velars G g k
-group vowels A E H I R U X a c e i o u x
 
 frication AF
 level hiss 70dB
@@ -87,7 +75,7 @@ within sound=S
     end
   end
   within after!=t before=pause
-    when after=A,E,I,e,i -> sh-2dB A R
+    when after=front-vowels -> sh-2dB A R
     otherwise -> sh-5dB A R
   end
   otherwise -> sh A R
@@ -729,7 +717,7 @@ within before=d,n,t
     when stress=primary -> burst 53dB
     otherwise -> burst 51dB
   end
-  within before=unlisted,pause,S,T,f,k,p,s,t,?,edge
+  within before!=voiced
     when stress=primary -> burst 54dB
     otherwise -> burst 52dB
   end
@@ -764,7 +752,7 @@ within before=d,n,t
         when three-ahead=unlisted,pause,F,G,I,R,T,e,f,g,l,r,y,z,edge before=nasals -> burst 64dB
       end
       within two-ahead=unlisted,D,F,G,S,b,d,e,f,g,k,p,r,s,t,y,z,edge before=nasals syllable-size=under-8
-        when two-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge three-ahead=E,m -> burst 60dB
+        when two-ahead!=voiced three-ahead=E,m -> burst 60dB
         otherwise -> burst 64dB
       end
       otherwise -> burst 60dB
@@ -773,7 +761,7 @@ within before=d,n,t
       within two-ahead!=S
         when three-ahead=x,L after=nasals -> burst 64dB
         within three-ahead!=x,L
-          when after=k two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 64dB
+          when after=k two-back!=voiced -> burst 64dB
           within after!=k
             when after=F before=nasals -> burst 64dB
             when two-ahead=X after=fricatives -> burst 64dB

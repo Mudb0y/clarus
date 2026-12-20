@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/test.pack", .{t.tmp});
     const ko = "lang/kokr/data/";
     const args = [_][]const u8{
-        dc,                 "-o",                 pack,                     ko ++ "phones.tsv",      ko ++ "mouth.tsv",     ko ++ "codes-core.tsv", ko ++ "codes.tsv",
+        dc,                 "-o",                 pack,                     ko ++ "phones.tsv",      ko ++ "phones-features.tsv", ko ++ "groups.rules", ko ++ "mouth.tsv", ko ++ "codes-core.tsv", ko ++ "codes.tsv",
         ko ++ "timing.clm", ko ++ "timing.rules", ko ++ "transition.rules", ko ++ "consonant.rules", ko ++ "nucleus.rules",
     };
     for (0..2) |missing| {

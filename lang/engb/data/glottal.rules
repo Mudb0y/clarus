@@ -5,20 +5,8 @@
 #: source Glottal levels and timing inferred from the Clarus engb targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars F L d l n r s t z
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
 group nucleus-right pause @ A E H I R U X a c e i o u x
-group oral-stops b d g k p t
-group postalveolars S Z
 group resonants l r w
-group velars G g k
-group vowels @ A E H I R U X a c e i o u x
 
 glottal OQ DI
 level modal 56 0
@@ -38,7 +26,7 @@ within onset!=glottal
             when before=b,g after=alveolars stress=none -> modal A B
             when two-ahead=@,A,U,c,e,o next-join!=none before!=glides -> modal A B
             within two-ahead!=@,A,U,c,e,o
-              when three-ahead=@,T,f,u before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> modal A B
+              when three-ahead=@,T,f,u before!=voiced -> modal A B
               when stress=none after=alveolars -> modal A B
             end
             when syllable-size=at-least-6 stress!=none -> modal A R
@@ -58,7 +46,7 @@ within onset!=glottal
           end
         end
         within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge two-back=unlisted,pause,D,F,T,Z,b,d,f,g,l,p,r,s,t,z,?,edge segment-index=at-least-3
-          when two-ahead!=T,U,c,e,g,i,m,n,o,u before=unlisted,pause,S,T,f,k,p,s,t,?,edge next-join!=none -> modal A R
+          when two-ahead!=T,U,c,e,g,i,m,n,o,u before!=voiced next-join!=none -> modal A R
         end
         within after=nasals segment-index=at-least-2 before!=glides
           when two-back=unlisted,pause,D,F,T,Z,b,d,f,g,l,p,r,s,t,z,?,edge -> modal A B
@@ -114,7 +102,7 @@ within onset!=glottal
       when before=b sound=labials -> modal A B
       when before=p sound=labials -> modal A B
       when before=l sound=alveolars -> modal A B
-      when before=g,k sound=g -> modal A B
+      when before=velar-stops sound=g -> modal A B
       when before=y sound=alveolars -> modal A B
       when before=liquids sound=alveolars after!=edge -> modal A B
     end
@@ -360,7 +348,7 @@ within next-transition=under-19ms
     end
     within sound=A,E,R,X,a,c,e,i,m,n,o,x
       within next-class=nasal,fricative,stop,syllabic,pause
-        within two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within two-back=voiced
           when two-back!=D,b,i,r -> catch M-11 M-6 modal A R
           within two-back!=b,i
             when before=nasals -> catch YNA>PA@2/3+1 M-8 modal A R
@@ -407,7 +395,7 @@ within next-transition=under-19ms
         within before=D,S,T,b,f,l,m,p,w
           when before=glides sound=@ -> catch A modal M+1
           when sound!=U -> catch A modal A>R@1/2
-          when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> catch A modal M-1
+          when before=voiced -> catch A modal M-1
         end
         when before=glides sound!=@ -> catch A modal A>R@1/2
         when sound!=I,L,u before=oral-stops -> catch A modal M+1
@@ -508,7 +496,7 @@ within next-transition=under-19ms
     within before!=unlisted,pause,@,A,E,F,H,I,L,c,i,n,o,r,s,u,x,z,?,edge
       within sound=L
         within stress=primary
-          when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-join!=none -> catch A modal A+21
+          when before=voiced next-join!=none -> catch A modal A+21
           otherwise -> catch A modal M-7
         end
         when before=b -> catch A modal M-6
@@ -545,7 +533,7 @@ within next-transition=under-19ms
           when before=nasals -> catch A modal M-6
           when sound!=X -> catch A modal S+16
         end
-        when sound=x before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> catch A modal M-8
+        when sound=x before=voiced -> catch A modal M-8
         within two-ahead!=L,X,d,n three-ahead!=unlisted,pause,D,F,R,U,Z,e,f,i,k,l,m,n,o,p,s,z,?,edge sound!=x
           when before=k -> catch A modal S>M@3/4+1
         end
@@ -1093,7 +1081,7 @@ within before!=G,I,L,R,U,X,a,f,g,k,r,s,u,w,y
     within sound=@,A,E,I,R,U,X,x
       when sound=A,R before!=oral-stops -> catch A modal A+21
       within sound!=A,R
-        within before!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within before=voiced
           within stress!=primary
             when sound!=@,E,U -> catch A modal M-3
             when before=oral-stops -> catch A modal M-2
@@ -1180,7 +1168,7 @@ within before=G,I,L,R,U,X,a
           otherwise -> catch A modal M-1
         end
         within stress=primary
-          when sound=I,U -> catch A modal M-1
+          when sound=near-close-vowels -> catch A modal M-1
           when sound!=i,u -> catch A modal M-2
         end
       end

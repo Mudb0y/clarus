@@ -5,28 +5,6 @@
 #: source F2 frequencies and spans inferred from the Clarus frca targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
-group voiced A E E~ H I R U Y Z a a~ b c d e eu g i j l m n ng nj o oe oe~ o~ r u v w x y z N @E
-group voiced-fricatives Z v z
-group voiceless-sibilants S s
-group voiceless-fricatives S f s
-group voiced-sibilants Z z
-group voiceless-stops k p t
-
-group alveolars d l n s t z
-group fricatives S Z f s v z
-group glides H j w
-group labials b m p w
-group labiodentals f v
-group liquids R l r
-group nasals m n ng nj N
-group oral-stops b d g k p t
-group palatals H j nj
-group postalveolars S Z
-group uvulars R r
-group velars g k ng
-group vowels A E E~ I U Y a a~ c e eu i o oe oe~ o~ u x y @E
-
 span F2
 within sound=pause,R,r,w,x,N,@E,?
   within interior=under-5ms
@@ -197,7 +175,7 @@ within sound=pause,R,r,w,x,N,@E,?
                 when after=velars sound!=glides -> at-release
                 when before!=o,oe after=labiodentals -> at-release
               end
-              when before=A,a,a~ sound!=glides -> at-release
+              when before=open-vowels sound!=glides -> at-release
               when before!=pause,A,E,E~,Y,a,a~,o,oe,x,y after=fricatives -> at-release
             end
             within word-size=at-least-4
@@ -208,7 +186,7 @@ within sound=pause,R,r,w,x,N,@E,?
               within before!=x
                 within after=E~,S,Z,d,l,n,nj,r,s,t,z
                   when before=pause,R,eu,oe,oe~,? after!=E~,r sound!=glides -> at-release
-                  when before=A,a,a~ after!=uvulars sound!=glides -> at-release
+                  when before=open-vowels after!=uvulars sound!=glides -> at-release
                 end
                 within sound=glides
                   when previous-class=nasal,fricative,stop,glottal,edge before=pause,H,Y,j,y after=b,f,m,p,v -> at-release
@@ -436,7 +414,7 @@ within sound!=E
           within sound!=n,s,z
             when sound!=liquids -> end
             when before!=unlisted,A,H,I,R,Y,a,a~,d,eu,i,j,n,nj,oe,oe~,s,t,x,y,z,N,edge after=l -> at-release
-            when before=A,a,a~ after=R,l -> at-release
+            when before=open-vowels after=R,l -> at-release
             when before=I,eu,i,j,nj,oe,oe~ after=l -> at-release
           end
           when before=x two-ahead=pause -> release
@@ -2785,7 +2763,7 @@ within sound=pause,R,r,w,x,N,@E,?
               end
               otherwise -> 550Hz
             end
-            within before!=A,a,a~
+            within before!=open-vowels
               when before=o~ -> 525Hz
               otherwise -> 700Hz
             end
@@ -3596,7 +3574,7 @@ within sound=pause,R,r,w,x,N,@E,?
       otherwise -> 725Hz
     end
     within before!=pause,E,E~,Y,o,oe,y
-      within before=A,a,a~
+      within before=open-vowels
         when sound=glides -> 900Hz
         when sound=x -> 1400Hz
         otherwise -> omit
@@ -4910,7 +4888,7 @@ within sound=a
           when after=glides -> 1325Hz
           otherwise -> 1450Hz
         end
-        when two-back=d,t after=liquids -> 1475Hz
+        when two-back=alveolar-stops after=liquids -> 1475Hz
         when after=liquids two-back=alveolars -> 1475Hz
         otherwise -> 1425Hz
       end
@@ -11312,7 +11290,7 @@ within sound=alveolars
         end
         otherwise -> 1240Hz
       end
-      within before=A,a,a~
+      within before=open-vowels
         within after!=E,S,Z,e,nj,r
           when after=pause,E~,a,a~,b,c,eu,f,g,k,m,ng,o,oe,oe~,o~,p,s,v,x,@E,?,edge -> 1390Hz
           when after=I,i,j -> 1465Hz
@@ -11326,7 +11304,7 @@ within sound=alveolars
         when after!=nj,r -> 1455Hz
         when after=liquids -> 1240Hz
       end
-      within before!=A,a,a~
+      within before!=open-vowels
         within before=I,eu,i,j,nj,oe,oe~
           within before!=eu,nj,oe,oe~
             when after=H,Y,y -> 1540Hz
@@ -16985,7 +16963,7 @@ within sound=i,nj
                 within two-back=g,oe
                   when after=glides before!=vowels -> 1900Hz,2100Hz
                   when before=a,c,e,g,k,l,n after!=H,j,p,w -> 1900Hz,2100Hz
-                  when after=b,p before!=oral-stops -> 2100Hz,2200Hz
+                  when after=labial-stops before!=oral-stops -> 2100Hz,2200Hz
                   when before!=a,c,e,g,k,l,n after=H,b,p -> 1900Hz,2100Hz
                   when before=i after!=voiced -> 1900Hz,2100Hz
                 end
@@ -24909,7 +24887,7 @@ within sound=u
           end
         end
         within after!=E,S,Z,c,e,eu,f,i,oe,u,v,w,y
-          when before=b,p after=a~,ng,? -> 950Hz,850Hz
+          when before=labial-stops after=a~,ng,? -> 950Hz,850Hz
           when before=d,g,k,t after=A -> 950Hz,850Hz
         end
       end
@@ -25279,10 +25257,10 @@ within sound=u
                 end
                 within three-ahead!=Y
                   when three-ahead!=S two-ahead!=glides two-back=t after=E -> 850Hz
-                  when two-ahead!=glides two-back!=d,t after=x before=e -> 850Hz
+                  when two-ahead!=glides two-back!=alveolar-stops after=x before=e -> 850Hz
                 end
                 within two-ahead!=glides
-                  within two-back!=d,t syllable!=first
+                  within two-back!=alveolar-stops syllable!=first
                     when three-ahead=A,E,E~,H,I before=e after!=fricatives -> 850Hz
                     when after!=x three-ahead=A,E,E~,H,I before=a~ next-stress!=none -> 850Hz
                   end
@@ -25800,7 +25778,7 @@ within sound=u
                 when two-back!=E previous-stress!=none two-ahead!=S,i,z after=velars three-ahead=A,f,k,o~,y -> 900Hz
                 when previous-stress!=none two-ahead!=S,i,z after=k two-back=m,N,edge -> 900Hz
                 when two-ahead!=S,i,z after=velars two-back=s previous-stress=primary -> 900Hz
-                when two-back!=E,m,s,N,edge previous-stress!=none two-ahead!=S,i,z after=g,k three-ahead=a -> 900Hz
+                when two-back!=E,m,s,N,edge previous-stress!=none two-ahead!=S,i,z after=velar-stops three-ahead=a -> 900Hz
                 when previous-stress!=none after!=velars before=fricatives two-back=E~,nj two-ahead=a~,d,m -> 900Hz
                 within two-back!=E previous-stress!=none
                   when two-ahead!=S,i,z before=fricatives two-back!=E~,d,l,n,nj,s,t,z after=o -> 900Hz

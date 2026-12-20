@@ -5,21 +5,7 @@
 #: source AH envelopes inferred from the Clarus ptbr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars d l n r s t z
-group fricatives S Z f s v z
 group front-vowels E e e~ i i~
-group glides W Y w y
-group labials W b m p w
-group labiodentals f v
-group laterals l ly
-group liquids R l ly r
-group nasals N m n M
-group open-pair a a~
-group oral-stops b d g k p t
-group palatals N Y ly y
-group velars g k
-group voiceless-stops k p t
-group vowels E a a~ c e e~ i i~ o o~ u u~
 
 excitation AH
 level steady 34dB
@@ -55,7 +41,7 @@ within sound=pause,N,R,S,W,Z,f,m,n,s,v,w,y,z,M
 end
 within tail=at-least-3ms
   within sound!=g
-    when before=pause sound=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R R B 45dB B NA
+    when before=pause sound!=voiced -> 0dB A R R B 45dB B NA
     otherwise -> 0dB A R R B
   end
   within after=pause,E,W,Y,a,c,e,i,l,ly,o,u,w,y,M
@@ -152,12 +138,12 @@ within before=N,R,S,Z,b,d,f,g,k,l,ly,m,n,p,r,s,t,v,z
         otherwise -> 0dB A A>R@2/5 A>R@2/5+1 R
       end
       within duration=under-6ms
-        when after!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A A>R@1/2 A>R@2/5+1 R
+        when after=voiced -> 0dB A A>R@1/2 A>R@2/5+1 R
         otherwise -> 0dB A S+1 A>R@2/5+1 R
       end
       when duration=under-11ms after=ly -> 0dB A A>R@1/2 S+5 R
       within duration=11..15ms
-        when after!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A S+5 A>R@1/2 R
+        when after=voiced -> 0dB A S+5 A>R@1/2 R
         otherwise -> 0dB A S+6 A>R@1/2 R
       end
       otherwise -> 0dB A A>R@2/5 A>R@1/2 R
@@ -166,7 +152,7 @@ within before=N,R,S,Z,b,d,f,g,k,l,ly,m,n,p,r,s,t,v,z
       when interior=at-least-30ms -> 30dB A R-18 0dB A>R@2/5+1 R
       within interior=under-17ms
         within duration=under-5ms
-          when after!=unlisted,pause,S,f,k,p,s,t,edge -> 30dB A A>R@1/2 0dB A>R@2/5+1 R
+          when after=voiced -> 30dB A A>R@1/2 0dB A>R@2/5+1 R
           when before=l -> 30dB A S+1 0dB A>R@1/2 R
           otherwise -> 30dB A S+1 0dB A>R@2/5+1 R
         end
@@ -264,7 +250,7 @@ within before=N,R,S,Z,b,d,f,g,k,l,ly,m,n,p,r,s,t,v,z
               end
               otherwise -> 0dB A S+5 A>R@1/2 R
             end
-            within stress!=primary two-back=unlisted,pause,S,f,k,p,s,t,edge
+            within stress!=primary two-back!=voiced
               when syllable-size=under-7 -> 50dB A A>R@1/2 40dB S+5 R
               otherwise -> 50dB A A>R@3/5 40dB A>R@3/5+1 R
             end
@@ -428,7 +414,7 @@ within next-join=syllable,word
       within duration=under-5ms
         within join!=none
           when after=glides -> steady A>R@1/2 R
-          when after=unlisted,pause,S,f,k,p,s,t,edge -> steady S+1 R
+          when after!=voiced -> steady S+1 R
         end
         otherwise -> steady A R
       end
@@ -517,7 +503,7 @@ within next-class=vowel,pause
         otherwise -> steady A R
       end
       when fold=at-least-5ms -> steady A+1 R
-      when transition=under-2ms after!=unlisted,pause,S,f,k,p,s,t,edge -> steady A R
+      when transition=under-2ms after=voiced -> steady A R
     end
     within after=unlisted,pause,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M
       within after!=oral-stops
@@ -678,7 +664,7 @@ within two-ahead=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
             when two-back=unlisted,pause,E,S,Z,a~,e~,f,i~,ly,o~,s,u,v,w,z,M sound=o~ -> steady S+1 YB
           end
           within after!=W,Z,b,f,l,ly,w,y,z,edge
-            when after=S,Z sound!=o~ -> steady A YB
+            when after=postalveolars sound!=o~ -> steady A YB
             when sound=E,o~,u,u~ after=N,S,n,s -> steady S+1 YB
             when sound=i~ after=Y,m -> steady S+1 YB
             when after=r sound=o before=W -> steady S+1 YB
@@ -1013,7 +999,7 @@ within next-transition=at-least-2ms
             within syllable-size=at-least-5
               when before=W sound!=a after!=R -> steady S+1 N2A
               when before!=W sound=a after=palatals stress!=none -> steady S+1 N2A
-              when sound!=a,o after=unlisted,pause,S,f,k,p,s,t,edge -> steady S+1 N2A
+              when sound!=a,o after!=voiced -> steady S+1 N2A
             end
           end
         end
@@ -1038,11 +1024,11 @@ within next-transition=at-least-2ms
             within stress!=primary
               when sound!=o~ after=n -> steady A N2A
               within after=fricatives
-                when sound=e~ after!=unlisted,pause,S,f,k,p,s,t,edge -> steady A N2A
+                when sound=e~ after=voiced -> steady A N2A
                 when sound=i after=alveolars -> steady A N2A
                 within after!=alveolars
                   when sound=o -> steady A N2A
-                  when after=unlisted,pause,S,f,k,p,s,t,edge sound=E -> steady A N2A
+                  when after!=voiced sound=E -> steady A N2A
                 end
               end
             end

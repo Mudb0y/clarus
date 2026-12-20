@@ -5,20 +5,10 @@
 #: source First formant frequencies and spans inferred from the Clarus itit targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group fricatives S Z f s v z
-group glides w y
-group labials b m p w
-group liquids L R l r
-group nasals G N m n
-group palatals L N y
-group stops b d g k p t
-group velars G g k
-group vowels E a c e i o u
-
 span F1
 within tail=at-least-3ms sound=g,k,p,t
-  when join=none sound!=unlisted,pause,S,f,k,p,s,t,edge before=g -> point
-  when after!=a before=g sound!=unlisted,pause,S,f,k,p,s,t,edge -> point
+  when join=none sound=voiced before=g -> point
+  when after!=a before=g sound=voiced -> point
 end
 when sound!=fricatives tail=at-least-3ms -> end
 within sound=pause,b,d,o,r next-class=liquid,nasal,fricative,stop,edge
@@ -57,7 +47,7 @@ end
 
 within tail=at-least-3ms
   when sound!=g,k,p,t -> 200Hz
-  when after=a join=none sound=unlisted,pause,S,f,k,p,s,t,edge -> glide(500Hz,300Hz,18ms)
+  when after=a join=none sound!=voiced -> glide(500Hz,300Hz,18ms)
   within after!=a
     when before=g sound=k after=l,r -> glide(500Hz,300Hz,19ms)
     when after=l,r sound=k join=none -> glide(500Hz,300Hz,18ms)
@@ -233,11 +223,11 @@ within sound!=pause,b,d,o,r
   within sound!=liquids
     within before=i
       when sound=labials -> 250Hz
-      when after=N sound!=R,d,l,n,r,s,t,z -> 250Hz
+      when after=N sound!=alveolars -> 250Hz
     end
     within sound=nasals
       when before=y sound=labials -> 250Hz
-      when before=velars sound=R,d,l,n,r,s,t,z -> 250Hz
+      when before=velars sound=alveolars -> 250Hz
       within before=l
         within two-back=k
           when three-ahead!=unlisted,G,i,r,z,edge next-stress=primary next-join=word -> 250Hz
@@ -245,14 +235,14 @@ within sound!=pause,b,d,o,r
           when three-ahead=unlisted,G,i,r,z,edge next-stress!=none after=o -> 250Hz
         end
         within two-back!=k after=o
-          within sound=R,d,l,n,r,s,t,z
+          within sound=alveolars
             within stress=none
               when next-join=syllable next-stress!=none -> 250Hz
               when next-join!=syllable three-ahead=n two-ahead=a -> 250Hz
             end
             when stress!=none next-join=none -> 250Hz
           end
-          when two-ahead=unlisted,E,i,edge sound=R,d,l,n,r,s,t,z -> 250Hz
+          when two-ahead=unlisted,E,i,edge sound=alveolars -> 250Hz
         end
       end
     end

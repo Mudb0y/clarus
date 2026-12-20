@@ -5,19 +5,8 @@
 #: source Glottal levels and timing inferred from the Clarus fifi targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars R d l n r s t z
 group back-vowels a o u
-group fricatives S Z f s v z
 group front-vowels e i
-group glides I U Y j w
-group labials U b m p w
-group liquids R l r
-group nasals G m n
-group oral-stops b d g k p t
-group palatals I Y j
-group postalveolars S Z
-group velars G g k
-group vowels A O a ao e i o u y
 
 glottal OQ DI
 level modal 56 0
@@ -39,22 +28,22 @@ within onset!=glottal
           when before!=alveolars sound!=alveolars -> modal A B
         end
       end
-      within before=g,k sound=velars
+      within before=velar-stops sound=velars
         within next-join=none
-          when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when join=none before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when onset=none sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when after=O before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when after=palatals before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when stress=primary before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when before!=unlisted,pause,S,f,k,p,s,t,edge -> modal A R
+          when before=voiced sound!=voiced -> modal A B
+          when join=none before!=voiced sound=voiced -> modal A B
+          when onset=none sound=voiced before!=voiced -> modal A B
+          when after=O before!=voiced sound=voiced -> modal A B
+          when after=palatals before!=voiced sound=voiced -> modal A B
+          when stress=primary before!=voiced sound=voiced -> modal A B
+          when before=voiced -> modal A R
           when after=w join!=none onset!=none previous-class=vowel,glide stress!=primary -> modal A B
-          when previous-class!=vowel,glide sound!=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when after!=O,b,d,j,l,p,v,w,y sound!=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
+          when previous-class!=vowel,glide sound=voiced -> modal A B
+          when after!=O,b,d,j,l,p,v,w,y sound=voiced -> modal A B
         end
         within next-join!=none
-          when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
-          when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> modal A B
+          when before=voiced sound!=voiced -> modal A B
+          when before!=voiced sound=voiced -> modal A B
         end
       end
     end
@@ -182,7 +171,7 @@ within interior=at-least-51ms
           when two-ahead=r words-left=at-least-4 two-back!=A,I,u sound=e -> sustained S+17 M-16 modal A R
           within two-ahead!=r
             within three-ahead=i
-              when before=r after=unlisted,pause,S,f,k,p,s,t,edge syllables-left=at-least-2 -> sustained S+17 M-16 modal A R
+              when before=r after!=voiced syllables-left=at-least-2 -> sustained S+17 M-16 modal A R
               within before!=r
                 when two-ahead=glides -> sustained S+17 M-16 modal A R
                 when before=velars after=nasals -> sustained S+17 M-16 modal A R
@@ -193,7 +182,7 @@ within interior=at-least-51ms
               within syllable-index=under-4
                 when before=b two-ahead=oral-stops -> sustained S+17 M-16 modal A R
                 within two-ahead=pause,A,I,O,S,U,Z,a sound=i three-ahead=k,l,m,n,r,s,t
-                  when before=unlisted,pause,S,f,k,p,s,t,edge word-accent=accented -> sustained S+17 M-16 modal A R
+                  when before!=voiced word-accent=accented -> sustained S+17 M-16 modal A R
                 end
                 within before!=b two-ahead=pause,A,I,O,S,U,Z,a
                   when sound=i three-ahead!=k,l,m,n,r,s,t two-back!=i -> sustained S+17 M-16 modal A R
@@ -278,10 +267,10 @@ within interior=at-least-51ms
               end
               within syllables-left=at-least-7 before!=oral-stops
                 when three-ahead=a,o,s -> sustained S+21 S>A@2/3+1 modal A R
-                when sound=A,a stress!=primary after!=a -> sustained S+21 S>A@2/3+1 modal A R
-                when sound!=A,a three-ahead!=nasals two-ahead=t -> sustained S+21 S>A@2/3+1 modal A R
+                when sound=open-vowels stress!=primary after!=a -> sustained S+21 S>A@2/3+1 modal A R
+                when sound!=open-vowels three-ahead!=nasals two-ahead=t -> sustained S+21 S>A@2/3+1 modal A R
                 when three-ahead!=nasals after=e sound=e -> sustained S+21 S>A@2/3+1 modal A R
-                when sound!=A,a three-ahead!=nasals -> sustained S+21 M-15 modal A R
+                when sound!=open-vowels three-ahead!=nasals -> sustained S+21 M-15 modal A R
               end
               otherwise -> sustained S+21 M-16 modal A R
             end
@@ -355,7 +344,7 @@ within interior=at-least-51ms
                 end
                 when three-ahead=u sound!=e -> sustained S+21 M-16 modal A R
                 when three-ahead=s sound=a -> sustained S+21 M-16 modal A R
-                when three-ahead!=e before=f,v sound=a -> sustained S+21 M-16 modal A R
+                when three-ahead!=e before=labiodentals sound=a -> sustained S+21 M-16 modal A R
                 within after!=fricatives
                   when three-ahead!=e two-back=t word-accent=unaccented sound=a -> sustained S+21 S>A@2/3+1 modal A R
                   otherwise -> sustained S+21 M-15 modal A R
@@ -394,8 +383,8 @@ within interior=at-least-51ms
   within transition=under-109ms
     within transition=under-89ms
       within before=t
-        when two-ahead!=unlisted,pause,S,f,k,p,s,t,edge sound=e after=A -> sustained S>A@1/3+1 M-16 modal A R
-        within two-ahead=unlisted,pause,S,f,k,p,s,t,edge
+        when two-ahead=voiced sound=e after=A -> sustained S>A@1/3+1 M-16 modal A R
+        within two-ahead!=voiced
           within after=nasals sound!=e
             when two-back=front-vowels three-ahead=e -> sustained S>A@1/3+1 M-16 modal A R
             otherwise -> sustained S>A@1/3+1 M-15 modal A R
@@ -447,14 +436,14 @@ within interior=at-least-51ms
                 end
                 within before!=k
                   when sound=A after=a two-back=oral-stops -> sustained S>A@1/3+1 M-15 modal A R
-                  when two-ahead=f,v sound=a after=nasals -> sustained S>A@1/3+1 M-15 modal A R
+                  when two-ahead=labiodentals sound=a after=nasals -> sustained S>A@1/3+1 M-15 modal A R
                 end
               end
             end
           end
         end
         within before=unlisted,pause,S,Z,ao,g,o,p,r,s,t,u,v,w,y,z,edge
-          within two-ahead=f,v
+          within two-ahead=labiodentals
             when two-back=i -> sustained S>A@1/3+1 M-15 modal A R
             otherwise -> sustained S>A@1/3+1 M-16 modal A R
           end
@@ -548,7 +537,7 @@ within interior=at-least-51ms
   end
   within transition=at-least-136ms
     within sound=o
-      when before=U two-ahead=unlisted,pause,S,f,k,p,s,t,edge -> sustained A>S@2/3+1 S>R@2/5 modal A R
+      when before=U two-ahead!=voiced -> sustained A>S@2/3+1 S>R@2/5 modal A R
       within before!=U
         when before=t after=a next-join=none -> sustained A>S@2/3+1 M-15 modal A R
         when before=b,d,g,k,p after=o -> sustained A>S@2/3+1 M-20 modal A R
@@ -654,7 +643,7 @@ within interior=at-least-51ms
                     otherwise -> sustained A>S@2/3+1 S>R@2/5+1 modal A R
                   end
                   when after=oral-stops -> sustained A>S@2/3+1 M-11 modal A R
-                  when after!=A,a -> sustained A>S@2/3+1 M-7 modal A R
+                  when after!=open-vowels -> sustained A>S@2/3+1 M-7 modal A R
                 end
                 within three-ahead=e
                   within two-back!=a,e,n,o,s,u
@@ -667,13 +656,13 @@ within interior=at-least-51ms
                 when stress!=primary three-ahead=fricatives -> sustained A>S@2/3+1 S>R@2/5+1 modal A R
               end
               within sound!=i
-                when two-ahead=f,v after=a -> sustained A>S@2/3+1 M-14 modal A R
+                when two-ahead=labiodentals after=a -> sustained A>S@2/3+1 M-14 modal A R
                 within syllable-from-end=under-5 three-ahead=A after=a syllables-left=at-least-4
                   when before!=fricatives -> sustained A>S@2/3+1 S>R@2/5 modal A R
                   when stress=primary -> sustained A>S@2/3+1 S>R@2/5+1 modal A R
                   otherwise -> sustained A>S@2/3+1 M-21 modal A R
                 end
-                within two-ahead!=f,v
+                within two-ahead!=labiodentals
                   within syllable-from-end=under-5 three-ahead!=A
                     when two-back=s sound=u before=fricatives -> sustained A>S@2/3+1 S>R@2/5+1 modal A R
                     when two-back!=s after=oral-stops before=l sound!=A next-join!=none -> sustained A>S@2/3+1 S>R@2/5 modal A R
@@ -707,7 +696,7 @@ within interior=at-least-51ms
   end
   within after=A,I,O,a,e,i
     within two-ahead=vowels
-      within before!=unlisted,pause,S,f,k,p,s,t,edge
+      within before=voiced
         within before=n
           when next-join=none sound!=o -> sustained A>S@2/3+1 S>R@2/5+1 modal A R
           when sound=u after!=A -> sustained A>S@2/3+1 S>R@2/5+1 modal A R
@@ -731,7 +720,7 @@ within interior=at-least-51ms
           end
         end
       end
-      within before=unlisted,pause,S,f,k,p,s,t,edge
+      within before!=voiced
         when before=t sound=u after=a -> sustained A>S@2/3+1 M-7 modal A R
         within before!=t
           within three-ahead!=U,a,k,m,o,r,s,t,v
@@ -752,7 +741,7 @@ within interior=at-least-51ms
             otherwise -> sustained A>S@2/3+1 M-21 modal A R
           end
           within two-back!=i,k,l,m,n,o,s,t,u,v
-            when after!=A,a -> sustained A>S@2/3+1 M-20 modal A R
+            when after!=open-vowels -> sustained A>S@2/3+1 M-20 modal A R
             when sound=a -> sustained A>S@2/3+1 M-14 modal A R
             when sound=e -> sustained A>S@2/3+1 M-13 modal A R
             otherwise -> sustained A>S@2/3+1 S>R@2/5 modal A R
@@ -781,7 +770,7 @@ within interior=at-least-51ms
               when two-back=liquids -> sustained A>S@2/3+1 M-13 modal A R
               otherwise -> sustained A>S@2/3+1 S>R@2/5 modal A R
             end
-            when two-back!=unlisted,pause,S,f,k,p,s,t,edge -> sustained A>S@2/3+1 M-16 modal A R
+            when two-back=voiced -> sustained A>S@2/3+1 M-16 modal A R
           end
         end
         within sound!=a
@@ -944,7 +933,7 @@ within interior=at-least-51ms
           when two-back=labials -> sustained A>S@2/3+1 M-21 modal A R
           otherwise -> sustained A>S@2/3+1 S>R@2/5+1 modal A R
         end
-        when before!=f,v -> sustained A>S@2/3+1 M-13 modal A R
+        when before!=labiodentals -> sustained A>S@2/3+1 M-13 modal A R
       end
     end
   end
@@ -1061,7 +1050,7 @@ within transition=at-least-60ms
             when two-back=e word-accent=unaccented sound=i -> sustained S+21 M+1 modal A R
             when phrase-type=question two-back=t after=A -> sustained S+21 M+1 modal A R
           end
-          when syllable-from-end=at-least-4 sound=i two-back=unlisted,pause,S,f,k,p,s,t,edge -> sustained S+21 M+2 modal A R
+          when syllable-from-end=at-least-4 sound=i two-back!=voiced -> sustained S+21 M+2 modal A R
         end
       end
       within three-ahead!=u
@@ -1185,7 +1174,7 @@ within next-transition=at-least-20ms
                   when before=glides sound!=e -> catch A modal A+16
                   when sound=i two-ahead!=oral-stops -> catch A modal A+16
                   when before!=glides sound!=a,i two-ahead=b,j -> catch A modal A+16
-                  when sound=y before!=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal A+16
+                  when sound=y before=voiced -> catch A modal A+16
                   when sound!=i two-ahead!=b,j before=b next-join!=none -> catch A modal R-12
                 end
                 within next-transition=at-least-44ms
@@ -1251,14 +1240,14 @@ within next-transition=at-least-20ms
             end
           end
           within before=unlisted,pause,A,I,O,S,Y,b,f,p,v,z,edge
-            within two-ahead!=unlisted,pause,S,f,k,p,s,t,edge
+            within two-ahead=voiced
               when three-ahead=g,k,t next-join=none -> catch A modal R-12
               within three-ahead!=g,k,t
                 when syllables-left=at-least-10 word-size=at-least-3 two-ahead!=fricatives -> catch A modal S+21
                 when sound!=i -> catch A modal R-12
               end
             end
-            within two-ahead=unlisted,pause,S,f,k,p,s,t,edge
+            within two-ahead!=voiced
               within word-accent!=unaccented
                 when three-ahead=A,b,e,j,t word-size=at-least-6 -> catch A modal S+21
                 when three-ahead!=A,b,e,j,t after=pause -> catch A modal A+21
@@ -1346,10 +1335,10 @@ within next-transition=at-least-20ms
     within interior=at-least-21ms
       within word-accent=unaccented
         within next-transition=at-least-35ms
-          when before!=unlisted,pause,S,f,k,p,s,t,edge word-size=under-5 -> catch A modal R-12
+          when before=voiced word-size=under-5 -> catch A modal R-12
           otherwise -> catch A modal S+21
         end
-        when before=G,I,d,l,p,s,t three-ahead=f,v -> catch A modal S+21
+        when before=G,I,d,l,p,s,t three-ahead=labiodentals -> catch A modal S+21
         within before!=G,I,d,l,p,s,t sound!=i
           when sound=o word-size=at-least-3 syllables-left=under-12 -> catch A modal A+16
           otherwise -> catch A modal A>R@1/2
@@ -1364,7 +1353,7 @@ within next-transition=at-least-20ms
           within sound!=A,y
             within word-size=at-least-7
               within next-onset!=none
-                when before=O,ao,e,o -> catch A modal S+21
+                when before=mid-vowels -> catch A modal S+21
                 when three-ahead=A,S,Z,d,g,i,k,w next-join!=none -> catch A modal A>R@1/2
                 otherwise -> catch A modal R-12
               end
@@ -1440,7 +1429,7 @@ within next-transition=at-least-20ms
         end
         within before!=G,j,l,m,n,w
           within sound!=ao
-            when before=f,v next-join!=none -> catch A modal S+21
+            when before=labiodentals next-join!=none -> catch A modal S+21
             otherwise -> catch A modal R-12
           end
           when before!=fricatives -> catch A modal A>R@1/2
@@ -1527,7 +1516,7 @@ within next-transition=at-least-20ms
       end
       within two-ahead!=A,a,i,k,m,n,o,s,t,u
         within two-ahead=vowels
-          when word-size=under-4 before!=unlisted,pause,S,f,k,p,s,t,edge -> sustained S+17 M-16 modal A R
+          when word-size=under-4 before=voiced -> sustained S+17 M-16 modal A R
           within word-size=at-least-4
             when three-ahead=f,k,l,m,r before=nasals stress=primary after=nasals -> sustained S+17 M-16 modal A R
             when three-ahead!=f,k,l,m,r two-back!=a -> sustained S+17 M-15 modal A R
@@ -1581,7 +1570,7 @@ within next-transition=at-least-20ms
         within sound=A
           when word-size=under-3 two-ahead!=t two-back!=o -> sustained S+17 S>A@2/3+1 modal A R
           within word-size=at-least-3 syllables-left=at-least-3
-            within two-ahead=unlisted,pause,S,f,k,p,s,t,edge
+            within two-ahead!=voiced
               when word-type=4 after!=alveolars -> sustained S+17 R-40 modal A R
               otherwise -> sustained S+17 S>A@2/3+1 modal A R
             end
@@ -1796,7 +1785,7 @@ within next-transition=at-least-20ms
       when next-onset=none stress!=none -> catch A modal A+16
       within next-onset!=none
         when two-back!=A,a,i,u,edge -> sustained S>A@1/3+1 M-15 modal A R
-        when after!=unlisted,pause,S,f,k,p,s,t,edge -> sustained S>A@1/3+1 M-16 modal A R
+        when after=voiced -> sustained S>A@1/3+1 M-16 modal A R
         when after=alveolars -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
         when before!=liquids stress=none -> catch A modal R-23
       end
@@ -1806,7 +1795,7 @@ within next-transition=at-least-20ms
         within word-size=under-4
           within before=G,I,U,Z,d,g,t,z
             within before!=I,Z,z
-              when after=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal R-23
+              when after!=voiced -> catch A modal R-23
               when after=nasals -> sustained S>A@1/3+1 M-16 modal A R
               otherwise -> sustained S>A@1/3+1 M-15 modal A R
             end
@@ -1870,7 +1859,7 @@ within next-transition=at-least-20ms
                   when syllable-size=under-3 -> catch A modal R-23
                 end
                 within two-ahead=R,ao,e,f,g,i,j,k,l,m,o,s,t,u,v,w
-                  within two-ahead!=unlisted,pause,S,f,k,p,s,t,edge
+                  within two-ahead=voiced
                     when next-stress!=none -> catch A modal R-24
                     when two-ahead=fricatives -> catch A modal R-24
                     when three-ahead=glides sound!=o -> catch A modal R-24
@@ -1917,7 +1906,7 @@ within next-transition=at-least-20ms
                 end
                 within phrase-type!=semicolon next-join!=none three-ahead!=unlisted,pause,I,U,Y,ao,p,edge
                   when before=b stress=primary -> catch A modal R-23
-                  when before=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal R-23
+                  when before!=voiced -> catch A modal R-23
                 end
                 when two-ahead!=A before=oral-stops sound!=e -> catch A modal R-24
                 within before!=b,n phrase-type!=semicolon next-join!=none three-ahead!=unlisted,pause,I,U,Y,ao,p,z,edge two-ahead=A,G,O,S,a,b,d,i,j,k,l,m,o,t,u,w,z
@@ -1928,7 +1917,7 @@ within next-transition=at-least-20ms
               when two-back!=A,a,edge after!=pause -> sustained S>A@1/3+1 M-15 modal A R
             end
             within words-left=at-least-4
-              when before=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal R-23
+              when before!=voiced -> catch A modal R-23
               when after=vowels -> sustained S>A@1/3+1 M-15 modal A R
             end
           end
@@ -1942,7 +1931,7 @@ within next-transition=at-least-20ms
             otherwise -> catch A modal A+16
           end
           within next-onset!=none before!=vowels sound!=ao
-            when before!=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal R-23
+            when before=voiced -> catch A modal R-23
             when three-ahead=liquids two-ahead=fricatives -> catch A modal R-24
             when three-ahead=A,O,Z,b,e,f,i,m,o,r,s,u,w stress=none -> catch A modal R-23
             when three-ahead!=A,O,Z,b,e,f,i,m,o,r,s,u,w two-ahead=u -> catch A modal R-23
@@ -2016,7 +2005,7 @@ within next-transition=at-least-20ms
             within three-ahead!=a
               within before=nasals
                 when sound=O -> catch A modal S+21
-                when two-ahead=v three-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal R-24
+                when two-ahead=v three-ahead=voiced -> catch A modal R-24
               end
               within before!=nasals
                 when two-ahead=k three-ahead=k sound=a -> catch A modal R-24
@@ -2028,8 +2017,8 @@ within next-transition=at-least-20ms
                   end
                 end
                 within two-ahead=t
-                  when three-ahead=f,v -> catch A modal R-24
-                  when sound=O before=f,v -> catch A modal S+21
+                  when three-ahead=labiodentals -> catch A modal R-24
+                  when sound=O before=labiodentals -> catch A modal S+21
                 end
                 within syllable-size=under-4
                   when three-ahead=r two-ahead=f sound!=a -> catch A modal R-24
@@ -2043,8 +2032,8 @@ within next-transition=at-least-20ms
           within before=postalveolars
             within next-join=none
               when sound!=A -> catch A modal A+16
-              when syllable-size=3 three-ahead=a before=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal R-24
-              when syllable-size=at-least-4 before=unlisted,pause,S,f,k,p,s,t,edge two-ahead!=nasals -> catch A modal R-24
+              when syllable-size=3 three-ahead=a before!=voiced -> catch A modal R-24
+              when syllable-size=at-least-4 before!=voiced two-ahead!=nasals -> catch A modal R-24
             end
             when next-join!=none three-ahead!=Z,i,r,s,y -> catch A modal R-24
             otherwise -> catch A modal R-23
@@ -2076,7 +2065,7 @@ within next-transition=at-least-20ms
           when two-ahead=nasals -> sustained S>A@1/3+1 R-23 modal A R
           within three-ahead=pause,I,a,e,n,o
             within two-back=I,a,e,i,k,n,s
-              within after=unlisted,pause,S,f,k,p,s,t,edge
+              within after!=voiced
                 when sound=a -> catch A modal A+21
                 otherwise -> sustained S>A@1/3+1 R-24 modal A R
               end
@@ -2118,10 +2107,10 @@ within next-transition=at-least-20ms
                       when before=glides -> catch A modal R-23
                       otherwise -> catch A modal A+16
                     end
-                    when before!=unlisted,pause,S,f,k,p,s,t,edge next-join=none -> catch A modal A+16
+                    when before=voiced next-join=none -> catch A modal A+16
                   end
-                  when before=unlisted,pause,S,f,k,p,s,t,edge sound=A -> catch A modal A+16
-                  when sound!=O,a before=unlisted,pause,S,f,k,p,s,t,edge stress=primary -> catch A modal A+16
+                  when before!=voiced sound=A -> catch A modal A+16
+                  when sound!=O,a before!=voiced stress=primary -> catch A modal A+16
                 end
                 when three-ahead!=A,O,R,Z,a,ao,d,i,j,k,m,n,p,r,s,u,w stress=primary -> catch A modal R-23
                 when stress=primary sound=y -> catch A modal A+16
@@ -2191,7 +2180,7 @@ within next-transition=at-least-20ms
             when sound!=O before=alveolars -> catch A modal R-23
             otherwise -> catch A modal A+16
           end
-          when three-ahead!=S,Z,a,e,f,s,v,z two-ahead=f,v -> catch A modal R-23
+          when three-ahead!=S,Z,a,e,f,s,v,z two-ahead=labiodentals -> catch A modal R-23
         end
         within syllables-left=at-least-6
           within word-size=under-4
@@ -2257,11 +2246,11 @@ within next-transition=at-least-20ms
           end
           within two-ahead!=y
             within three-ahead!=s
-              within before=f,v
+              within before=labiodentals
                 when two-back=u -> sustained S>A@1/3+1 M-15 modal A R
                 when two-ahead=i two-back!=e -> sustained S>A@1/3+1 M-15 modal A R
               end
-              when before!=f,v after=oral-stops sound=y -> sustained S>A@1/3+1 R-41 modal A R
+              when before!=labiodentals after=oral-stops sound=y -> sustained S>A@1/3+1 R-41 modal A R
               otherwise -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
             end
             within sound=e,i,o,u
@@ -2638,9 +2627,9 @@ within phrase=first
               when before!=alveolars three-ahead=e,i,k,u two-ahead=A,O,d,p -> catch A modal A+16
               when two-ahead!=unlisted,pause,S,a,f,k,p,s,t,edge three-ahead!=e,i,k,u before=postalveolars sound=a -> catch A modal A+16
               when three-ahead=G,l,o,v before=fricatives stress!=primary -> modal A R
-              when before!=alveolars two-ahead=unlisted,pause,S,f,k,p,s,t,edge three-ahead=G,l,o,v -> catch A modal A+16
-              when three-ahead!=e,i,k,u two-ahead=unlisted,pause,S,f,k,p,s,t,edge before=nasals -> catch A modal A+16
-              when before!=alveolars two-ahead=unlisted,pause,S,f,k,p,s,t,edge three-ahead=postalveolars sound=A,u -> catch A modal A+16
+              when before!=alveolars two-ahead!=voiced three-ahead=G,l,o,v -> catch A modal A+16
+              when three-ahead!=e,i,k,u two-ahead!=voiced before=nasals -> catch A modal A+16
+              when before!=alveolars two-ahead!=voiced three-ahead=postalveolars sound=A,u -> catch A modal A+16
             end
             otherwise -> modal A R
           end
@@ -2695,7 +2684,7 @@ within phrase=first
               within stress!=primary
                 within three-ahead=G,R,S,f,r,w
                   when before=z sound=A -> catch A modal A>R@1/2
-                  within sound=A,o,y before!=unlisted,pause,S,f,k,p,s,t,edge
+                  within sound=A,o,y before=voiced
                     when sound!=o -> catch A modal A+16
                     when next-join!=none -> catch A modal A+16
                   end
@@ -2770,7 +2759,7 @@ within phrase=first
                 within before=S,b,f,g,k,p,s,t
                   when two-ahead=vowels before=alveolars -> catch A modal R-23
                   when three-ahead=A,S,a,f,g,o,y,z -> catch A modal A+16
-                  when before=unlisted,pause,S,f,k,p,s,t,edge -> catch A modal R-23
+                  when before!=voiced -> catch A modal R-23
                 end
                 otherwise -> catch A modal R-24
               end
@@ -3050,7 +3039,7 @@ within duration=under-18ms
             when after=vowels sound=e -> sustained R-11 S>A@2/3+1 modal A R
           end
           within before!=t
-            when before=f,v -> sustained S>A@1/3+1 R-11 modal A R
+            when before=labiodentals -> sustained S>A@1/3+1 R-11 modal A R
             when after=glides -> sustained R-11 S>A@2/3+1 modal A R
             when after=i next-join!=none before=nasals -> sustained R-11 S>A@2/3+1 modal A R
             within after!=i
@@ -3303,11 +3292,11 @@ within interior=at-least-26ms
                 when after=e -> sustained M-16 S>A@2/3+1 modal A R
                 otherwise -> sustained S>A@1/3+1 R-41 modal A R
               end
-              within two-back=f,v
+              within two-back=labiodentals
                 when after=A before!=alveolars -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
                 when sound=o -> sustained M-16 S>A@2/3+1 modal A R
               end
-              within two-back!=f,v
+              within two-back!=labiodentals
                 within sound=u
                   when two-back=a after=nasals -> sustained S>A@1/3+1 R-40 modal A R
                   when two-back!=a after=e -> sustained S>A@1/3+1 R-40 modal A R
@@ -3379,7 +3368,7 @@ within interior=at-least-26ms
             when two-ahead=m after!=A,e -> sustained S>A@1/3+1 R-41 modal A R
             within two-ahead!=m
               within sound=e
-                within three-ahead=o two-ahead=f,v
+                within three-ahead=o two-ahead=labiodentals
                   when after=vowels -> sustained S>A@1/3+1 R-41 modal A R
                   when words-left=4 -> sustained S>A@1/3+1 R-40 modal A R
                 end
@@ -3461,7 +3450,7 @@ within interior=at-least-26ms
         within word-size=at-least-3
           within two-ahead=a,e,i,l,o,t after!=O
             within two-ahead=a,e,i
-              when three-ahead=f,v two-back=t -> sustained S>A@1/3+1 M-15 modal A R
+              when three-ahead=labiodentals two-back=t -> sustained S>A@1/3+1 M-15 modal A R
               otherwise -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
             end
             when two-back!=k,n,s -> sustained S>A@1/3+1 M-15 modal A R
@@ -3498,7 +3487,7 @@ within interior=at-least-26ms
     within two-ahead!=A,k,o next-stress=none
       within syllables-left=under-3 sound=e
         when after=vowels before!=nasals -> sustained S>A@1/3+1 M-16 modal A R
-        when before=unlisted,pause,S,f,k,p,s,t,edge after!=fricatives -> sustained S>A@1/3+1 M-15 modal A R
+        when before!=voiced after!=fricatives -> sustained S>A@1/3+1 M-15 modal A R
       end
       within syllables-left=at-least-3
         within before!=O,d,m
@@ -3621,14 +3610,14 @@ within duration=at-least-42ms
       end
     end
     within three-ahead!=A,I,a,e,l,m,o,v,y
-      within after=A,a
+      within after=open-vowels
         within two-ahead=i,o
           when after=A -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
           otherwise -> sustained R-41 S>A@2/3+1 modal A R
         end
         when sound=a,y two-back!=fricatives -> sustained S>A@1/3+1 R-24 modal A R
       end
-      within after!=A,a two-back!=A,I,O,a,e,i,k,l,m,o,s three-ahead!=unlisted,pause,S,f,k,p,s,t,edge
+      within after!=open-vowels two-back!=A,I,O,a,e,i,k,l,m,o,s three-ahead=voiced
         when word-accent=nuclear -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
         otherwise -> sustained R-40 S>A@2/3+1 modal A R
       end
@@ -3672,7 +3661,7 @@ within duration=at-least-42ms
                 when after!=glides previous-stress=none -> sustained M-14 S>A@2/3+1 modal A R
                 otherwise -> sustained M-15 S>A@2/3+1 modal A R
               end
-              when sound=A after=i two-ahead=unlisted,pause,S,f,k,p,s,t,edge -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
+              when sound=A after=i two-ahead!=voiced -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
               when after=a sound=e before!=glides -> sustained R-40 S>A@2/3+1 modal A R
             end
           end
@@ -3811,7 +3800,7 @@ within duration=at-least-42ms
       end
     end
     within three-ahead!=A,G,a,b,i,o,r,s,t,v
-      within sound=i,u,y
+      within sound=close-vowels
         within two-back=A,a,e,i,k,l,n,s
           within three-ahead!=labials
             within two-back!=e
@@ -3831,7 +3820,7 @@ within duration=at-least-42ms
           when after!=A -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
         end
       end
-      within sound!=i,u,y
+      within sound!=close-vowels
         within two-ahead=a,e,i,k,m,n,o,p,s,t,y
           within before=t sound!=a
             when two-back!=k,u syllables-left=under-11 -> sustained M-14 S>A@2/3+1 modal A R
@@ -4163,14 +4152,14 @@ within duration=under-26ms
       within before!=G,I,d,f,i,l,m
         within two-back=A,I,U,e,i,m,o,t,u,y
           when stress!=primary -> sustained M-8 S>A@2/3+1 modal A R
-          within three-ahead!=unlisted,pause,S,f,k,p,s,t,edge two-ahead!=i
+          within three-ahead=voiced two-ahead!=i
             within before!=t
               when two-back=u sound=i -> sustained R-19 S>A@2/3+1 modal A R
               otherwise -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
             end
             when sound!=e -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
           end
-          within three-ahead=unlisted,pause,S,f,k,p,s,t,edge syllables-left=at-least-6
+          within three-ahead!=voiced syllables-left=at-least-6
             when word-size=at-least-5 sound!=e -> sustained R-19 S>A@2/3+1 modal A R
             otherwise -> sustained S>A@1/3+1 S>A@2/3+1 modal A R
           end
@@ -4256,7 +4245,7 @@ within transition=under-15ms
           end
           when two-back!=A,a,i word-size=under-4 -> sustained R-23 R-19 modal A R
         end
-        when two-ahead!=e before=f,v two-back=e -> sustained R-23 R-19 modal A R
+        when two-ahead!=e before=labiodentals two-back=e -> sustained R-23 R-19 modal A R
       end
       otherwise -> sustained M-8 S>A@2/3+1 modal A R
     end
@@ -4362,7 +4351,7 @@ within word-size=under-3
       when after!=I,e,i,y sound!=e -> sustained R-24 R-19 modal A R
     end
     within two-ahead!=liquids
-      within two-ahead=O two-back!=unlisted,pause,S,f,k,p,s,t,edge
+      within two-ahead=O two-back=voiced
         when after=nasals -> sustained R-23 S>A@2/3+1 modal A R
         otherwise -> sustained M-8 S>A@2/3+1 modal A R
       end
@@ -4386,7 +4375,7 @@ within word-size=under-3
   end
 end
 within word-size=at-least-3
-  within before!=unlisted,pause,S,f,k,p,s,t,edge
+  within before=voiced
     within two-ahead!=A,a,l,m,n,o,p,s,t,u,v
       within sound=a,e,u,y
         within two-back=a,e,j,k,l,m,n,o,s,u
@@ -4415,7 +4404,7 @@ within word-size=at-least-3
     end
     within before!=oral-stops
       when syllables-left=at-least-16 -> sustained M-8 S>A@2/3+1 modal A R
-      within three-ahead!=unlisted,pause,S,f,k,p,s,t,edge
+      within three-ahead=voiced
         within after=A,I,a,e,i,n,t
           within sound=a
             within two-ahead=a,p,v
@@ -4452,7 +4441,7 @@ within word-size=at-least-3
       end
     end
   end
-  within before=unlisted,pause,S,f,k,p,s,t,edge
+  within before!=voiced
     within two-ahead=A,a,e,i,k,o,p,r,s,t
       within word-accent=unaccented
         within three-ahead=glides

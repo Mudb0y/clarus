@@ -5,18 +5,7 @@
 #: source Glottal levels and timing inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n r s t z
-group fricatives S Z f s v x z X
-group glides j w
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group palatals j X
-group postalveolars S Z
-group stops b d g k p t
 group u-pair U u
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
 
 glottal OQ
 level modal 56
@@ -25,7 +14,7 @@ level tight third(modal)
 
 # OQ and DI need separate times even when the point count agrees.
 within onset!=glottal
-  when before=b,p sound=unlisted,b,p,edge -> modal A B
+  when before=labial-stops sound=unlisted,b,p,edge -> modal A B
   when sound=g before=unlisted,pause,g,k,edge -> modal A B
   when before=edge after=edge -> half A R
   otherwise -> modal A R
@@ -150,7 +139,7 @@ within transition=at-least-65ms
                   when syllable-from-end=under-4 three-ahead!=O word-accent!=nuclear syllables-left=under-20 -> tight S>A@1/3+1 S>A@2/3+1 modal A R
                   when syllable-from-end=at-least-4 two-back!=glides two-ahead!=stops -> tight S>A@1/3+1 S>A@2/3+1 modal A R
                 end
-                when two-ahead!=E,O,S,b,d,f,g,i,j,m,r,s,t,v three-ahead=@,R two-back!=A syllables-left=under-20 -> tight S>A@1/3+1 S>A@2/3+1 modal A R
+                when two-ahead!=E,O,S,b,d,f,g,i,j,m,r,s,t,v three-ahead=central-vowels two-back!=A syllables-left=under-20 -> tight S>A@1/3+1 S>A@2/3+1 modal A R
               end
               within sound=u three-ahead=E,f,r,s,t,w,X,edge
                 within two-ahead=pause
@@ -239,7 +228,7 @@ within transition=at-least-65ms
       end
       otherwise -> tight A>S@2/3+1 S>A@2/3+1 modal A R
     end
-    within transition=at-least-206ms after=G,g,k,x
+    within transition=at-least-206ms after=velars
       when sound=o -> tight M>S@3/4+1 A>S@1/3+1 modal A R
       when two-ahead=liquids -> tight M>PA@1/4+1 A>S@1/3+1 modal A R
       otherwise -> tight PA>N2A@1/4-1 A>S@1/3+1 modal A R
@@ -249,7 +238,7 @@ within transition=at-least-65ms
   within transition=at-least-138ms
     within after=@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,k,o,oe,oe~,o~,u,y
       within sound=@ after=R
-        when before=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> tight A>S@2/3+1 A>S@1/3+1 modal A R
+        when before=vowels-or-pause -> tight A>S@2/3+1 A>S@1/3+1 modal A R
         when before=fricatives next-join!=none -> tight A>S@2/3+1 A>S@1/3+1 modal A R
       end
       within sound!=@
@@ -400,7 +389,7 @@ within transition=at-least-65ms
         end
         otherwise -> tight A>S@2/3+1 S>A@2/3+1 modal A R
       end
-      when before=unlisted,pause,S,f,k,p,s,t,x,X,edge after!=liquids -> tight A>S@2/3+1 S>A@2/3+1 modal A R
+      when before!=voiced after!=liquids -> tight A>S@2/3+1 S>A@2/3+1 modal A R
     end
     within after!=m,r,t
       within sound=@
@@ -533,7 +522,7 @@ within transition=at-least-65ms
             end
             when after!=R sound=U before!=unlisted,@,E:,E~,OE,Y,a,n,o,o~,r,t,v,x,z,edge two-back!=Y two-ahead=s -> tight A>S@2/3+1 M-1 modal A R
             when sound=U before=G,g,k two-back!=Y two-ahead=Y after=U -> tight A>S@2/3+1 M+4 modal A R
-            when after!=R sound=U two-back!=Y two-ahead=Y before=G,g,k,x -> tight A>S@2/3+1 M+3 modal A R
+            when after!=R sound=U two-back!=Y two-ahead=Y before=velars -> tight A>S@2/3+1 M+3 modal A R
             when sound=U before!=unlisted,@,E:,E~,OE,Y,a,n,o,o~,r,t,v,x,z,edge two-back!=Y -> tight A>S@2/3+1 A>S@1/3+1 modal A R
             within after!=R sound=U
               when before!=unlisted,@,E:,E~,OE,Y,a,n,o,o~,r,t,v,x,z,edge after!=E: -> tight A>S@2/3+1 M-4 modal A R
@@ -585,7 +574,7 @@ within transition=at-least-4ms
       end
       within after!=n
         within sound=R after=I,S,U,f,j,k,l,p,s,X
-          within after=G,g,k,x
+          within after=velars
             when before=@ stress=primary -> tight A>S@2/3+1 S>A@2/3+1 modal A R
             when before=e stress=primary -> tight A>S@2/3+1 S>A@2/3+1 modal A R
             when before=G next-join=none -> tight A>S@2/3+1 S>A@2/3+1 modal A R
@@ -694,7 +683,7 @@ within next-transition=under-20ms
         within after!=pause next-onset!=glottal
           when sound=E,I,O,OE,U,e,u before=x -> tight A modal A+16
           within stress=primary
-            when sound!=E,I,O,OE,U,e,u before!=G,g,k,x -> tight A modal A+16
+            when sound!=E,I,O,OE,U,e,u before!=velars -> tight A modal A+16
             when before!=G,S,b,d,g,m,r,x sound!=e -> tight A modal A+16
           end
           when before=f sound=e -> modal A R
@@ -730,7 +719,7 @@ within next-transition=under-20ms
         within before!=d,k,n,s,t
           when sound=E~ before=liquids -> tight A modal S+21
           within sound!=E~
-            when sound=u before=unlisted,pause,S,f,k,p,s,t,x,X,edge -> tight A modal S+21
+            when sound=u before!=voiced -> tight A modal S+21
             when sound=a~ before!=fricatives -> tight A modal S+21
           end
         end
@@ -751,7 +740,7 @@ within word-accent=weak
             within syllable-size=at-least-3
               when three-ahead=I,U,f,r,z two-ahead=coronals syllables-left=under-17 -> modal A R
               within three-ahead!=I,U,f,r,z two-ahead=labiodentals
-                when three-ahead=unlisted,pause,S,f,k,p,s,t,x,X,edge -> modal A R
+                when three-ahead!=voiced -> modal A R
                 when syllables-left=5..8 words-left=at-least-4 -> modal A R
               end
               when two-ahead!=labiodentals three-ahead=labials syllables-left=at-least-11 words-left=at-least-6 -> modal A R
@@ -930,7 +919,7 @@ within sound!=A,E,E:,E~,I,O,OE,R,Y,a,a~,e,i,o,oe,oe~,o~,u,y
           within next-transition=under-40ms
             when before=glides -> modal A R
             when before!=R,d,g,n -> tight A modal R
-            when before=G,g,k,x stress=none -> modal A R
+            when before=velars stress=none -> modal A R
           end
           when next-transition=at-least-40ms two-ahead=r three-ahead=fricatives -> tight A modal S+21
           otherwise -> tight A modal A+16
@@ -976,7 +965,7 @@ within sound!=A,E,E:,E~,I,O,OE,R,Y,a,a~,e,i,o,oe,oe~,o~,u,y
             when interior=under-17ms -> modal A R
             when next-transition=at-least-59ms -> tight A modal S+21
           end
-          when three-ahead=i before!=unlisted,pause,S,f,k,p,s,t,x,X,edge interior=at-least-37ms -> tight A modal S+21
+          when three-ahead=i before=voiced interior=at-least-37ms -> tight A modal S+21
         end
         otherwise -> tight A modal A+16
       end
@@ -994,7 +983,7 @@ within sound!=A,E,E:,E~,I,O,OE,R,Y,a,a~,e,i,o,oe,oe~,o~,u,y
               when next-transition=at-least-48ms three-ahead!=coronals -> tight A modal S+21
               otherwise -> tight A modal A+16
             end
-            when two-ahead=G,g,k,x before!=fricatives -> tight A modal A+16
+            when two-ahead=velars before!=fricatives -> tight A modal A+16
           end
         end
         within before!=S,Z,l,s,x,X next-transition=under-48ms
@@ -1033,7 +1022,7 @@ within before=unlisted,pause,@,R,e,i,oe~,edge
     end
     within after=pause
       when interior=under-15ms -> tight A modal S+17
-      when two-back!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> tight A modal R
+      when two-back=voiced -> tight A modal R
       otherwise -> tight A modal S+23
     end
     when next-transition=at-least-72ms -> tight A modal S+21
@@ -1142,7 +1131,7 @@ within sound=A
             when before=labiodentals -> tight A modal A>R@1/2
             otherwise -> tight A modal S+21
           end
-          when interior=under-15ms next-transition=under-36ms before!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> modal A R
+          when interior=under-15ms next-transition=under-36ms before=voiced -> modal A R
           when interior=at-least-15ms next-transition=at-least-48ms -> tight A modal S+21
         end
       end
@@ -1178,7 +1167,7 @@ within sound=A
             when two-ahead=oe~ stress=primary -> tight A modal A>R@1/2
             otherwise -> tight A modal S+21
           end
-          when before!=unlisted,pause,S,f,k,p,s,t,x,X,edge phoneme!=aw -> tight A modal S+21
+          when before=voiced phoneme!=aw -> tight A modal S+21
           otherwise -> tight A modal A>R@1/2
         end
         when two-ahead=G,a,a~,b,g,i,k,m,n,oe,p,t,x,y,z before=glides -> tight A modal S+21
@@ -1439,7 +1428,7 @@ within next-duration=at-least-83ms
           when two-ahead=v -> tight A modal A>R@1/2
           otherwise -> tight A modal A+16
         end
-        when before=G,g,k,x stress=none -> tight A modal A+16
+        when before=velars stress=none -> tight A modal A+16
       end
       within next-transition=at-least-25ms
         within boundary-tone=low
@@ -1578,9 +1567,9 @@ within transition=at-least-65ms
         end
         within after=fricatives
           within transition=under-89ms
-            when after=G,g,k,x stress=primary -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
-            within after!=G,g,k,x
-              when stress=none before=unlisted,pause,S,f,k,p,s,t,x,X,edge -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
+            when after=velars stress=primary -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
+            within after!=velars
+              when stress=none before!=voiced -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
               when stress!=none two-ahead=i before=i sound=i -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
             end
           end
@@ -1676,7 +1665,7 @@ within transition=at-least-65ms
       end
       otherwise -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
     end
-    within transition=at-least-206ms after=G,g,k,x
+    within transition=at-least-206ms after=velars
       when sound=o -> maximum M>S@3/4+1 A>S@1/3+1 regular A R
       when two-ahead=liquids -> maximum M>PA@1/4+1 A>S@1/3+1 regular A R
       otherwise -> maximum PA>N2A@1/4-1 A>S@1/3+1 regular A R
@@ -1737,7 +1726,7 @@ within transition=at-least-65ms
         otherwise -> maximum S>A@1/3+1 S>A@2/3+1 regular A R
       end
       within after=R
-        when before=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> maximum A>S@2/3+1 A>S@1/3+1 regular A R
+        when before=vowels-or-pause -> maximum A>S@2/3+1 A>S@1/3+1 regular A R
         when before=fricatives next-join!=none -> maximum A>S@2/3+1 A>S@1/3+1 regular A R
       end
     end
@@ -1971,8 +1960,8 @@ within transition=at-least-65ms
           when two-ahead=s -> maximum A>S@2/3+1 M-1 regular A R
           when three-ahead=@ after=coronals before=coronals -> maximum A>S@2/3+1 M+2 regular A R
         end
-        when phoneme!=aw two-back!=Y,g sound=U three-ahead!=@ two-ahead=Y before=G,g,k,x after=U -> maximum A>S@2/3+1 M+4 regular A R
-        when after!=m,r,t phoneme!=aw two-back!=Y,g sound=U three-ahead!=@ two-ahead=Y before=G,g,k,x -> maximum A>S@2/3+1 M+3 regular A R
+        when phoneme!=aw two-back!=Y,g sound=U three-ahead!=@ two-ahead=Y before=velars after=U -> maximum A>S@2/3+1 M+4 regular A R
+        when after!=m,r,t phoneme!=aw two-back!=Y,g sound=U three-ahead!=@ two-ahead=Y before=velars -> maximum A>S@2/3+1 M+3 regular A R
         when phoneme!=aw two-back!=Y,g sound=U three-ahead!=@ two-ahead!=Y after=oe~ before=nasals -> maximum A>S@2/3+1 M+3 regular A R
         when sound=U before!=t two-back!=Y -> maximum A>S@2/3+1 A>S@1/3+1 regular A R
         within after!=m,r,t
@@ -2059,7 +2048,7 @@ within transition=at-least-4ms
     within after!=w
       within sound=R
         when after!=I,S,U,f,j,k,l,p,s,X -> maximum S+21 S>A@2/3+1 regular A R
-        within after=G,g,k,x
+        within after=velars
           when before=@ stress=primary -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
           when before=e stress=primary -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
           when before=G next-join=none -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
@@ -2088,7 +2077,7 @@ within transition=at-least-4ms
               when before=n join=syllable sound=A -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
             end
           end
-          when sound=Y previous-stress!=primary after=G,g,k,x -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
+          when sound=Y previous-stress!=primary after=velars -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
           when syllable-size=under-5 stress=none sound=o -> maximum S+21 S>A@2/3+1 regular A R
           when previous-stress!=none sound!=Y stress!=none three-ahead=A phoneme=aj after=coronals -> maximum S+21 S>A@2/3+1 regular A R
           within syllable-size=under-5 stress!=none three-ahead=A phoneme!=aj
@@ -2098,7 +2087,7 @@ within transition=at-least-4ms
           when stress!=none three-ahead!=A before=f sound=E~ after=coronals -> maximum S+21 S>A@2/3+1 regular A R
           within syllable-size=under-5
             when stress!=none three-ahead!=A before=f sound=u after!=coronals -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
-            when three-ahead!=A before=f sound=o after=G,g,k,x -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
+            when three-ahead!=A before=f sound=o after=velars -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
           end
           when stress!=none three-ahead!=A before!=f sound=a previous-stress!=primary after=coronals -> maximum S+21 S>A@2/3+1 regular A R
           when syllable-size=under-5 stress!=none three-ahead!=A before!=f sound=a previous-stress!=primary -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
@@ -2109,7 +2098,7 @@ within transition=at-least-4ms
             end
           end
           when stress!=none three-ahead!=A before=g sound=@ after=coronals -> maximum S+21 S>A@2/3+1 regular A R
-          when syllable-size=under-5 stress!=none three-ahead!=A before=d sound=o~ after=G,g,k,x -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
+          when syllable-size=under-5 stress!=none three-ahead!=A before=d sound=o~ after=velars -> maximum A>S@2/3+1 S>A@2/3+1 regular A R
           when previous-stress!=none sound!=Y syllable-size=at-least-5 after=coronals -> maximum S+21 S>A@2/3+1 regular A R
         end
         when sound=O after=s join=syllable -> maximum S+21 S>A@2/3+1 regular A R
@@ -2175,7 +2164,7 @@ within next-transition=under-20ms
         when after=pause before!=s -> maximum A regular S+17
         when next-onset!=glottal sound=E,I,O,OE,U,e,u before=x -> maximum A regular A+16
         within after!=pause next-onset!=glottal stress=primary
-          when sound!=E,I,O,OE,U,e,u before!=G,g,k,x -> maximum A regular A+16
+          when sound!=E,I,O,OE,U,e,u before!=velars -> maximum A regular A+16
           when before!=G,S,b,d,g,m,r,x sound!=e -> maximum A regular A+16
         end
         when before=f sound=e -> regular A R
@@ -2225,7 +2214,7 @@ within word-accent=weak
         within next-duration=at-least-35ms interior=under-32ms syllable-size=at-least-3
           when three-ahead=I,U,f,r,z two-ahead=coronals syllables-left=under-17 -> regular A R
           within three-ahead!=I,U,f,r,z two-ahead=labiodentals
-            when three-ahead=unlisted,pause,S,f,k,p,s,t,x,X,edge -> regular A R
+            when three-ahead!=voiced -> regular A R
             when syllables-left=5..8 words-left=at-least-4 -> regular A R
           end
           when two-ahead!=labiodentals three-ahead=labials syllables-left=at-least-11 words-left=at-least-6 -> regular A R
@@ -2396,7 +2385,7 @@ within sound!=A,E,E:,E~,I,O,OE,R,Y,a,a~,e,i,o,oe,oe~,o~,u,y
           within next-transition=under-40ms
             when before=glides -> regular A R
             when before!=R,d,g,n -> maximum A regular R
-            when before=G,g,k,x stress=none -> regular A R
+            when before=velars stress=none -> regular A R
           end
           when next-transition=at-least-40ms two-ahead=r three-ahead=fricatives -> maximum A regular S+21
         end
@@ -2439,7 +2428,7 @@ within sound!=A,E,E:,E~,I,O,OE,R,Y,a,a~,e,i,o,oe,oe~,o~,u,y
         when three-ahead=a~ before=liquids next-transition=under-49ms -> regular A R
         when next-transition=under-72ms three-ahead=e interior=under-17ms -> regular A R
         when three-ahead=e next-transition=at-least-59ms -> maximum A regular S+21
-        when three-ahead=i before!=unlisted,pause,S,f,k,p,s,t,x,X,edge interior=at-least-37ms -> maximum A regular S+21
+        when three-ahead=i before=voiced interior=at-least-37ms -> maximum A regular S+21
         when next-transition=under-72ms -> maximum A regular A+16
       end
       within stress!=none
@@ -2451,7 +2440,7 @@ within sound!=A,E,E:,E~,I,O,OE,R,Y,a,a~,e,i,o,oe,oe~,o~,u,y
         when two-ahead!=G,j,l,m,n,r,w next-transition=at-least-48ms three-ahead!=coronals -> maximum A regular S+21
         within before=S,Z,l,s,x,X syllable-size=at-least-3
           when two-ahead!=G,j,l,m,n,r,w -> maximum A regular A+16
-          when two-ahead=G,g,k,x before!=fricatives -> maximum A regular A+16
+          when two-ahead=velars before!=fricatives -> maximum A regular A+16
         end
         when before!=S,Z,l,s,x,X next-transition=under-48ms interior=under-17ms -> regular A R
         when three-ahead=G before=labials interior=at-least-37ms -> maximum A regular S+21
@@ -2572,7 +2561,7 @@ within sound=A
           when before=labiodentals -> maximum A regular A>R@1/2
           otherwise -> maximum A regular S+21
         end
-        when interior=under-15ms next-transition=under-36ms before!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> regular A R
+        when interior=under-15ms next-transition=under-36ms before=voiced -> regular A R
         when interior=at-least-15ms next-transition=at-least-48ms -> maximum A regular S+21
       end
     end
@@ -2759,7 +2748,7 @@ within next-duration=under-83ms
           when before=d,e,f,g,n,X stress!=none next-join!=none -> maximum A regular S+21
           when before!=d,e,f,g,n,X stress=secondary sound!=o -> maximum A regular S+21
         end
-        when three-ahead=E:,k,oe,r,X before=G,g,k,x sound=E -> maximum A regular S+21
+        when three-ahead=E:,k,oe,r,X before=velars sound=E -> maximum A regular S+21
         within sound!=E:,OE,a~,o,u,y three-ahead=E:,k,oe,r,X
           when before=d,e,g,n,t -> regular A R
           when sound!=O -> maximum A regular S+21
@@ -2800,7 +2789,7 @@ within next-duration=under-83ms
                 when before=palatals -> maximum A regular S+21
                 when stress!=none next-join!=none -> maximum A regular S+21
               end
-              when sound!=E~,Y,a~,oe~,o~,u before=G,g,k,x stress=primary -> maximum A regular S+21
+              when sound!=E~,Y,a~,oe~,o~,u before=velars stress=primary -> maximum A regular S+21
             end
             when three-ahead!=@,A,E:,G,I,a,a~,d,g,j,l,oe,p,r,s,t,x sound=oe~ -> regular A R
           end
@@ -2853,7 +2842,7 @@ within next-duration=at-least-83ms
           when two-ahead=v -> maximum A regular A>R@1/2
           otherwise -> maximum A regular A+16
         end
-        when before=G,g,k,x stress=none -> maximum A regular A+16
+        when before=velars stress=none -> maximum A regular A+16
       end
       within next-transition=at-least-25ms
         within boundary-tone=low

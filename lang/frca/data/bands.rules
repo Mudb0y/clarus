@@ -5,29 +5,14 @@
 #: source Bandwidths and nasal frequencies inferred from the Clarus frca targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group liquids R l r
-group oral-stops b d g k p t
-group vowels A E E~ I U Y a a~ c e eu i o oe oe~ o~ u x y @E
-group nasals m n ng nj N
-group alveolars d l n s t z
-group palatals H j nj
-group fricatives S Z f s v z
-group glides H j w
-group voiced A E E~ H I R U Y Z a a~ b c d e eu g i j l m n ng nj o oe oe~ o~ r u v w x y z N @E
-group labiodentals f v
-group labials b m p w
-group velars g k ng
-group postalveolars S Z
-group uvulars R r
-
 span B1 B2 B4 B5
 when sound=unlisted,R,?,edge -> point
 within sound=b
-  within before=b,p
+  within before=labial-stops
     when after=Y,j,m,s stress!=none next-join=word -> end
     otherwise -> release
   end
-  within before=g,k
+  within before=velar-stops
     when after=a stress!=secondary next-join=word -> release
     otherwise -> end
   end
@@ -66,7 +51,7 @@ within sound=g
 end
 when sound=k,p -> end
 within sound=t
-  when before=d,t -> release
+  when before=alveolar-stops -> release
   otherwise -> end
 end
 otherwise -> release
@@ -77,11 +62,11 @@ within sound=unlisted,R,n,nj,o~,w,?,edge
   otherwise -> point
 end
 within sound=b
-  within before=b,p
+  within before=labial-stops
     when after=Y,j,m,s stress!=none next-join=word -> end
     otherwise -> release
   end
-  within before=g,k
+  within before=velar-stops
     when after=a stress!=secondary next-join=word -> release
     otherwise -> end
   end
@@ -120,7 +105,7 @@ within sound=g
 end
 when sound=k,p -> end
 within sound=t
-  when before=d,t -> release
+  when before=alveolar-stops -> release
   otherwise -> end
 end
 otherwise -> release
@@ -179,7 +164,7 @@ within sound=g
 end
 when sound=k,p -> end
 within sound=t
-  when before=d,t -> release
+  when before=alveolar-stops -> release
   otherwise -> end
 end
 otherwise -> release
@@ -3132,7 +3117,7 @@ within before=unlisted,H,R,S,Z,b,d,g,m,n,ng,p,r,s,t,z,N,@E,edge
       end
       within next-join!=word
         within after=r
-          within before=s two-ahead=k,p,t
+          within before=s two-ahead=voiceless-stops
             when same-word-ahead=no two-back=oral-stops -> 100Hz
             otherwise -> 120Hz
           end
@@ -5276,8 +5261,8 @@ within next-transition=under-31ms
                   within three-ahead!=E~,I,Y,c,d,i,j,k,m,n,o~,r,u,v,w,x,z
                     within after!=glides
                       within two-ahead!=A,H,v,z,?
-                        when two-back=Z,z after!=oral-stops -> 100Hz
-                        when two-back!=Z,z after=edge two-ahead=c,k,o~ three-ahead=Z,b,N -> 100Hz
+                        when two-back=voiced-sibilants after!=oral-stops -> 100Hz
+                        when two-back!=voiced-sibilants after=edge two-ahead=c,k,o~ three-ahead=Z,b,N -> 100Hz
                         otherwise -> 150Hz
                       end
                       when before=c -> 150Hz
@@ -7998,7 +7983,7 @@ within before=H,R,S,Z,b,d,g,m,n,ng,p,r,s,t,z
                   end
                   when two-back=R,e -> 100Hz
                 end
-                when after=S,Z,s,z two-back=e -> 100Hz
+                when after=sibilants two-back=e -> 100Hz
               end
               within two-back!=E,H,R,a,c,e,g,o,p,s,u,z
                 when after=f,j two-back!=d -> 100Hz

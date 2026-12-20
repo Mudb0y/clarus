@@ -18,13 +18,13 @@ in a map could break traces for other users of that length.
 ## Compile and verify a single stage
 
 Run these commands in Bash from the checkout. The first build, query
-and audit use only the Korean inventory, rules and timing layout. Only
+and audit use the Korean inventory, [sound groups](GROUPS.md), rules and timing layout. Only
 the last command reads reference predictions.
 
 ```bash
 zig build host -Drule-vm -Doptimize=ReleaseSmall
 d=lang/kokr/data
-inputs=("$d"/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
+inputs=("$d"/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
 dc=zig-out/host/clarus-datac
 "$dc" -o timing.pack "${inputs[@]}" "$d/timing.layout"
 "$dc" --explain timing/lead snd=8 onset=1 --pack timing.pack

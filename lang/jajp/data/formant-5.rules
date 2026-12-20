@@ -5,61 +5,59 @@
 #: source F5 levels and placement inferred from the Clarus jajp targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group stops b d g k p t
-
 level F5
 
 # Only short tails need sound-specific frequencies.
 within tail=under-3ms
   when sound=m -> 3600Hz
   within sound=unlisted,S,s,z,c,edge
-    within sound=d,n,r,s,t,z
-      when rate=8k sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    within sound=alveolars
+      when rate=8k sound!=voiced -> 3900Hz
       otherwise -> 4300Hz
     end
     within after=N,S,i,t
       within after=N,S
         when before=a,e,o,u -> 3900Hz
         within two-ahead=k,t
-          when after=S,Z,f,s,z interior=under-22ms -> 4050Hz
-          within after!=S,Z,f,s,z
-            when sound!=S,Z,f,s,z -> 4500Hz
+          when after=fricatives interior=under-22ms -> 4050Hz
+          within after!=fricatives
+            when sound!=fricatives -> 4500Hz
             when three-ahead=S,a,e,i,o,s,u next-duration=under-90ms -> 4200Hz
           end
           otherwise -> 3900Hz,4200Hz
         end
-        when interior=under-16ms sound=S,Z,f,s,z -> 4050Hz
-        within interior=at-least-16ms sound=S,Z,f,s,z
+        when interior=under-16ms sound=fricatives -> 4050Hz
+        within interior=at-least-16ms sound=fricatives
           when two-ahead=p stress=none -> 4200Hz
           otherwise -> 3900Hz,4200Hz
         end
       end
-      when sound=S,Z,f,s,z -> 4200Hz
+      when sound=fricatives -> 4200Hz
       otherwise -> 4500Hz
     end
     within before!=S,a,e,o,u
       within two-ahead=k,t
-        when sound!=S,Z,f,s,z -> 4500Hz
+        when sound!=fricatives -> 4500Hz
         within next-duration=under-49ms
           within syllable-size=under-3
             within transition=at-least-7ms
-              within three-ahead=w,y
+              within three-ahead=glides
                 when two-back!=d,g,m,t,u -> 3900Hz,4200Hz
                 when join=syllable next-stress=none -> 3900Hz,4200Hz
               end
-              within three-ahead!=w,y
-                within three-ahead=i two-ahead=d,n,r,s,t,z
-                  when two-back!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz,4200Hz
+              within three-ahead!=glides
+                within three-ahead=i two-ahead=alveolars
+                  when two-back=voiced -> 3900Hz,4200Hz
                   when after=e -> 3900Hz,4200Hz
-                  when two-back=S,Z,f,s,z join=syllable -> 3900Hz,4200Hz
+                  when two-back=fricatives join=syllable -> 3900Hz,4200Hz
                 end
-                within syllable-index=under-9 two-ahead!=d,n,r,s,t,z three-ahead=e next-stress=none
+                within syllable-index=under-9 two-ahead!=alveolars three-ahead=e next-stress=none
                   when after=u two-back!=stops -> 3900Hz,4200Hz
                   when after=e join=syllable -> 3900Hz,4200Hz
                 end
                 within three-ahead!=i
-                  within syllable-index=under-9 two-ahead!=d,n,r,s,t,z three-ahead!=e
-                    within same-word-ahead=no after=u two-back!=N,m,n
+                  within syllable-index=under-9 two-ahead!=alveolars three-ahead!=e
+                    within same-word-ahead=no after=u two-back!=nasals
                       when word-size=under-5 -> 3900Hz,4200Hz
                     end
                   end
@@ -71,24 +69,24 @@ within tail=under-3ms
             within after!=u
               within word-size=under-11
                 within two-back=Z after=e
-                  when two-ahead=d,n,r,s,t,z -> 3900Hz,4200Hz
+                  when two-ahead=alveolars -> 3900Hz,4200Hz
                   otherwise -> 4050Hz
                 end
-                when three-ahead=w,y two-back=stops word-size=under-9 -> 4050Hz
+                when three-ahead=glides two-back=stops word-size=under-9 -> 4050Hz
                 within two-back!=Z
-                  within three-ahead=w,y
+                  within three-ahead=glides
                     when two-back!=a,i,m,o,edge -> 3900Hz,4200Hz
                     when word-size=at-least-10 -> 4050Hz
                     when phrase-type=pause word-size=at-least-5 -> 4050Hz
                   end
-                  within three-ahead=i two-ahead=d,n,r,s,t,z
+                  within three-ahead=i two-ahead=alveolars
                     otherwise -> glide(3900Hz,4200Hz,16ms)
                   end
                   when three-ahead!=i,w,y word-size=under-2 after!=pause -> 4050Hz
                 end
-                when three-ahead!=a,i two-back=k after=e two-ahead!=d,n,r,s,t,z -> 4050Hz
-                when word-size=at-least-2 three-ahead=o two-back=a two-ahead=d,n,r,s,t,z -> 4050Hz
-                within two-back!=Z,k word-size=at-least-2 two-ahead!=d,n,r,s,t,z three-ahead=e
+                when three-ahead!=a,i two-back=k after=e two-ahead!=alveolars -> 4050Hz
+                when word-size=at-least-2 three-ahead=o two-back=a two-ahead=alveolars -> 4050Hz
+                within two-back!=Z,k word-size=at-least-2 two-ahead!=alveolars three-ahead=e
                   when break=phrase next-stress=none word-size=under-5 -> 3900Hz,4200Hz
                   when break!=phrase after=pause -> 4050Hz
                 end
@@ -109,12 +107,12 @@ within tail=under-3ms
             within previous-duration=under-14ms
               within word-size=under-11
                 within stress=none
-                  when three-ahead=S,a,e,o two-ahead=d,n,r,s,t,z -> 4200Hz
+                  when three-ahead=S,a,e,o two-ahead=alveolars -> 4200Hz
                   within three-ahead!=S,a,e,o
-                    when two-back!=unlisted,pause,S,f,k,p,s,t,edge join=syllable -> 3900Hz,4200Hz
-                    within two-back=unlisted,pause,S,f,k,p,s,t,edge
+                    when two-back=voiced join=syllable -> 3900Hz,4200Hz
+                    within two-back!=voiced
                       when next-stress!=none -> 4200Hz
-                      when two-ahead!=d,n,r,s,t,z three-ahead!=w,y -> 4200Hz
+                      when two-ahead!=alveolars three-ahead!=glides -> 4200Hz
                     end
                   end
                 end
@@ -122,7 +120,7 @@ within tail=under-3ms
               end
               within word-size=at-least-11
                 when two-back=stops -> 4200Hz
-                when syllable-index=under-3 two-ahead!=d,n,r,s,t,z -> 3900Hz,4200Hz
+                when syllable-index=under-3 two-ahead!=alveolars -> 3900Hz,4200Hz
               end
               otherwise -> 4050Hz
             end
@@ -135,11 +133,11 @@ within tail=under-3ms
             when two-back=Z after=e -> 3900Hz,4200Hz
             otherwise -> 4200Hz
           end
-          when two-ahead=d,n,r,s,t,z three-ahead!=i -> 4200Hz
+          when two-ahead=alveolars three-ahead!=i -> 4200Hz
         end
       end
       within two-ahead!=k,t
-        when sound!=S,Z,f,s,z -> 4500Hz
+        when sound!=fricatives -> 4500Hz
         within interior=under-16ms
           within two-ahead=p
             when three-ahead=a,u -> 4200Hz
@@ -200,7 +198,7 @@ within interior=at-least-4ms
         when three-ahead=c -> point
         within two-back=e
           within previous-stress=none sound=u
-            when word-size=under-4 two-ahead!=N,m,n -> release
+            when word-size=under-4 two-ahead!=nasals -> release
             otherwise -> point
           end
           within previous-stress!=none
@@ -218,20 +216,20 @@ within before!=unlisted,Z,k,p,t,edge
   within after=k before=unlisted,S,Z,k,p,s,t,edge
     within previous-duration=under-13ms two-back!=stops sound!=a,e,o
       within three-ahead=pause,e,k,t
-        within two-ahead=i,u
-          within two-back=i three-ahead=d,n,r,s,t,z
+        within two-ahead=close-vowels
+          within two-back=i three-ahead=alveolars
             when sound=i next-join!=syllable -> point
             when sound!=i next-join=syllable -> point
           end
-          when two-back=N,a,e,o three-ahead!=d,n,r,s,t,z previous-stress!=none before!=d,n,r,s,t,z -> point
-          when two-back!=N,a,e,i,o before=d,n,r,s,t,z three-ahead=d,n,r,s,t,z -> point
-          when three-ahead!=pause two-back!=N,a,e,i,o before!=d,n,r,s,t,z sound!=i -> point
+          when two-back=N,a,e,o three-ahead!=alveolars previous-stress!=none before!=alveolars -> point
+          when two-back!=N,a,e,i,o before=alveolars three-ahead=alveolars -> point
+          when three-ahead!=pause two-back!=N,a,e,i,o before!=alveolars sound!=i -> point
           within next-stress=none
             when three-ahead!=pause -> release
             when two-back=u -> release
           end
         end
-        when two-ahead!=i,u two-back=u three-ahead=pause,t -> release
+        when two-ahead!=close-vowels two-back=u three-ahead=pause,t -> release
         otherwise -> point
       end
       within two-back=u
@@ -240,13 +238,13 @@ within before!=unlisted,Z,k,p,t,edge
           when two-ahead!=a carry=after-one word-size=under-14 -> point
           within word-size=at-least-4
             when word-size=under-17 -> release
-            when three-ahead!=d,n,r,s,t,z previous-stress=none -> release
+            when three-ahead!=alveolars previous-stress=none -> release
           end
           otherwise -> point
         end
         within three-ahead!=d,f
-          within two-ahead!=e,o
-            when three-ahead=N,m,n word-size=under-17 -> release
+          within two-ahead!=mid-vowels
+            when three-ahead=nasals word-size=under-17 -> release
             otherwise -> point
           end
           when stress=none three-ahead!=r -> point
@@ -254,7 +252,7 @@ within before!=unlisted,Z,k,p,t,edge
       end
       within two-back!=u
         within two-back=i
-          when two-ahead!=u three-ahead!=a,e,i,o,u,c -> release
+          when two-ahead!=u three-ahead!=vowels -> release
           when next-join=syllable -> point
         end
         when two-back!=i next-join!=none -> point
@@ -262,19 +260,19 @@ within before!=unlisted,Z,k,p,t,edge
     end
     within previous-duration=at-least-13ms
       within three-ahead=t
-        when two-back=N,e,k two-ahead=i,u next-stress=none -> release
+        when two-back=N,e,k two-ahead=close-vowels next-stress=none -> release
         within two-back!=N,e,k next-stress=none
           within sound=i
-            when two-ahead=i,u next-join=syllable -> release
-            when two-ahead!=i,u two-back=u -> release
+            when two-ahead=close-vowels next-join=syllable -> release
+            when two-ahead!=close-vowels two-back=u -> release
           end
           within sound!=i
             within break=phrase
               when syllable-index=under-1 -> release
               when syllable-from-end=under-8 syllable-index=at-least-2 two-ahead=i two-back=a -> release
             end
-            when syllable-from-end=at-least-8 before!=d,n,r,s,t,z -> release
-            when break!=phrase before!=d,n,r,s,t,z -> release
+            when syllable-from-end=at-least-8 before!=alveolars -> release
+            when break!=phrase before!=alveolars -> release
           end
         end
         otherwise -> point
@@ -289,7 +287,7 @@ within before!=unlisted,Z,k,p,t,edge
             when word-size=under-7 two-back=u two-ahead=a -> release
             when word-size=at-least-7 two-back=i -> release
           end
-          when sound!=i two-back!=pause,a,e,i,o,u,c word-size=at-least-8 -> release
+          when sound!=i two-back!=vowels-or-pause word-size=at-least-8 -> release
           otherwise -> point
         end
       end
@@ -298,15 +296,15 @@ within before!=unlisted,Z,k,p,t,edge
           within two-back=u
             within syllable-index=under-1
               when three-ahead=a,d,i carry!=before -> release
-              when three-ahead=r before!=d,n,r,s,t,z -> release
+              when three-ahead=r before!=alveolars -> release
             end
             within syllable-index=at-least-1
-              when three-ahead=S,Z,y sound=i -> release
+              when three-ahead=palatals sound=i -> release
               when sound=i two-ahead=o syllable-index=under-2 -> release
             end
           end
           within two-back=i sound=i
-            when syllable-index=under-2 three-ahead=b,f,m,p,w -> release
+            when syllable-index=under-2 three-ahead=labials -> release
             within syllable-index=at-least-2 word-size=at-least-6
               when two-ahead!=u -> release
               when formants=under-5 -> release
@@ -315,11 +313,11 @@ within before!=unlisted,Z,k,p,t,edge
           end
           otherwise -> point
         end
-        within two-back=a,e,i,o,u,c
-          when two-back=u before=d,n,r,s,t,z -> release
+        within two-back=vowels
+          when two-back=u before=alveolars -> release
           otherwise -> point
         end
-        when sound!=i before=d,n,r,s,t,z -> point
+        when sound!=i before=alveolars -> point
       end
     end
   end
@@ -348,33 +346,33 @@ within before!=unlisted,Z,k,p,t,edge
                 when word-size=at-least-6 -> release
                 when word-size=under-4 -> release
               end
-              when before!=w,y word-size=under-5 carry=before -> release
-              when carry!=before,after-two before!=w,y word-size=at-least-5 -> release
+              when before!=glides word-size=under-5 carry=before -> release
+              when carry!=before,after-two before!=glides word-size=at-least-5 -> release
             end
-            when previous-duration=under-5ms word-size=at-least-3 sound!=e before!=stops three-ahead!=N,m,n -> point
+            when previous-duration=under-5ms word-size=at-least-3 sound!=e before!=stops three-ahead!=nasals -> point
           end
           when previous-duration=at-least-6ms before!=stops -> point
         end
-        when next-transition=at-least-25ms before=S,Z,f,s,z -> point
+        when next-transition=at-least-25ms before=fricatives -> point
       end
     end
     within after!=s
       within after=p before=unlisted,S,Z,k,p,s,t,c,edge
         when sound=u two-back!=stops -> point
         within sound!=u
-          when three-ahead=pause,N,b,d,e,k,o,p,s,t two-back=e before=d,n,r,s,t,z -> point
+          when three-ahead=pause,N,b,d,e,k,o,p,s,t two-back=e before=alveolars -> point
           when three-ahead!=pause,N,b,d,e,k,o,p,s,t sound=i -> point
         end
       end
       within after=t
-        when sound=u before=S,Z,f,s,z -> point
+        when sound=u before=fricatives -> point
         within sound=i
           when formants=under-5 -> point
           within three-ahead=r
             when two-back!=e carry=before -> release
             otherwise -> point
           end
-          when stress!=none before!=b,f,m,p,w -> point
+          when stress!=none before!=labials -> point
         end
       end
     end
@@ -383,9 +381,9 @@ within before!=unlisted,Z,k,p,t,edge
 end
 
 within after=t
-  when sound=u before!=d,n,r,s,t,z -> point
+  when sound=u before!=alveolars -> point
   within sound=i
-    when three-ahead=g,k -> point
+    when three-ahead=velars -> point
     when two-ahead!=e,i,y three-ahead=stops -> point
   end
 end
@@ -400,83 +398,83 @@ within after=unlisted,S,f,k,p,s,c sound!=a,e,o next-transition=under-14ms two-ba
           within stress=none
             when three-ahead=y carry=after-two -> release
             within carry=after-two
-              when three-ahead=k before!=d,n,r,s,t,z sound=i -> release
+              when three-ahead=k before!=alveolars sound=i -> release
               within syllable-from-end=under-3
                 when three-ahead=r sound=i -> release
-                when after=d,n,r,s,t,z three-ahead=pause -> release
+                when after=alveolars three-ahead=pause -> release
               end
             end
             when carry!=after-two three-ahead=t syllable-from-end=at-least-5 word-size=under-7 break!=phrase -> release
           end
-          when stress!=none three-ahead=t before=d,n,r,s,t,z sound=i -> release
+          when stress!=none three-ahead=t before=alveolars sound=i -> release
         end
         when three-ahead=p two-ahead=o sound=i -> release
-        when two-ahead!=a three-ahead=i next-stress!=none before!=d,n,r,s,t,z -> release
+        when two-ahead!=a three-ahead=i next-stress!=none before!=alveolars -> release
       end
       when next-transition=at-least-5ms two-back!=edge -> release
     end
     within previous-duration=at-least-52ms next-transition=at-least-13ms two-back=stops
-      when three-ahead=k two-ahead=o before=d,n,r,s,t,z -> release
+      when three-ahead=k two-ahead=o before=alveolars -> release
       when three-ahead=t sound=i word-size=under-5 -> release
     end
     otherwise -> point
   end
   within after=p
     when two-ahead=S,a,e,i,y sound=i -> release
-    when two-ahead!=S,a,e,i,y two-back=e,u three-ahead=S,Z,f,s,z -> release
+    when two-ahead!=S,a,e,i,y two-back=e,u three-ahead=fricatives -> release
     otherwise -> point
   end
   within next-transition=under-2ms
     within two-back=pause,N,a,e,i,o
       within two-back=i
-        when two-ahead=w,y after=S,Z,f,s,z -> release
-        when two-ahead!=w,y before=b,f,m,p,w sound=i next-join=syllable -> release
-        within before!=b,f,m,p,w
-          when three-ahead=N after=S,Z,y sound!=i -> release
-          when three-ahead=unlisted,Z,p,r,s,t,u,w,y,z,c,edge two-ahead=i after=S,Z,f,s,z -> release
+        when two-ahead=glides after=fricatives -> release
+        when two-ahead!=glides before=labials sound=i next-join=syllable -> release
+        within before!=labials
+          when three-ahead=N after=palatals sound!=i -> release
+          when three-ahead=unlisted,Z,p,r,s,t,u,w,y,z,c,edge two-ahead=i after=fricatives -> release
         end
         when two-ahead!=i,w,y before!=b,d,f,m,n,p,r,s,t,w,z three-ahead=p,w after!=stops sound=i -> release
         within three-ahead!=pause,S,a,b,d,e,f,g,i,k,m,n,o
-          when two-ahead!=S,Z,y after!=stops -> point
-          when two-ahead=a,e,i three-ahead!=t,w next-join=syllable -> point
+          when two-ahead!=palatals after!=stops -> point
+          when two-ahead=front-vowels three-ahead!=t,w next-join=syllable -> point
           when two-ahead!=S,Z,a,e,i,y three-ahead!=r -> point
         end
-        when two-ahead!=w,y before!=b,f,m,p,w three-ahead=unlisted,Z,p,r,s,t,u,w,y,z,c,edge -> release
-        within before!=b,f,m,p,w
-          when three-ahead=e after=S,Z,f,s,z -> release
+        when two-ahead!=glides before!=labials three-ahead=unlisted,Z,p,r,s,t,u,w,y,z,c,edge -> release
+        within before!=labials
+          when three-ahead=e after=fricatives -> release
           within three-ahead=pause,S,a,b,d two-ahead=e
-            when before!=d,n,r,s,t,z -> release
-            when sound!=i after!=S,Z,f,s,z -> release
+            when before!=alveolars -> release
+            when sound!=i after!=fricatives -> release
           end
         end
-        within two-ahead!=w,y before!=b,f,m,p,w
+        within two-ahead!=glides before!=labials
           when three-ahead=b two-ahead!=a,e word-size=under-14 -> release
-          when three-ahead!=pause,N,S,a,b,d,e next-join!=syllable sound=i after!=S,Z,f,s,z -> release
+          when three-ahead!=pause,N,S,a,b,d,e next-join!=syllable sound=i after!=fricatives -> release
         end
       end
       within two-back!=i
-        within before=b,f,m,p,w
+        within before=labials
           when two-ahead=e two-back=o -> release
           when sound!=i stress=none -> point
           otherwise -> release
         end
-        when three-ahead=f after=b,f,m,p,w sound=i -> release
-        when three-ahead=p after=S,Z,y -> release
-        when three-ahead!=f,o two-ahead=S,Z,y after=S,Z,y two-back=a,e,i,o,u,c stress=none -> release
+        when three-ahead=f after=labials sound=i -> release
+        when three-ahead=p after=palatals -> release
+        when three-ahead!=f,o two-ahead=palatals after=palatals two-back=vowels stress=none -> release
         within stress=none
-          when two-back=a,e,i,o,u,c three-ahead=N after=S,Z,y sound!=i -> release
-          when three-ahead=d after=S,Z,y two-back=e -> release
+          when two-back=vowels three-ahead=N after=palatals sound!=i -> release
+          when three-ahead=d after=palatals two-back=e -> release
         end
-        within two-ahead!=S,Z,y
-          within stress=none two-back!=a,e,i,o,u,c
-            when three-ahead=b after=S,Z,f,s,z -> release
+        within two-ahead!=palatals
+          within stress=none two-back!=vowels
+            when three-ahead=b after=fricatives -> release
             when three-ahead=y sound!=i -> release
-            when three-ahead=k before!=d,n,r,s,t,z sound!=i -> release
+            when three-ahead=k before!=alveolars sound!=i -> release
           end
           when stress!=none three-ahead=g -> release
         end
-        when three-ahead!=f,p stress!=none after=a,e,i,o,u,c two-ahead=a -> release
-        when two-ahead!=S,Z,y stress!=none after!=a,e,i,o,u,c three-ahead=o sound!=i -> release
+        when three-ahead!=f,p stress!=none after=vowels two-ahead=a -> release
+        when two-ahead!=palatals stress!=none after!=vowels three-ahead=o sound!=i -> release
       end
       otherwise -> point
     end
@@ -488,26 +486,26 @@ within after=unlisted,S,f,k,p,s,c sound!=a,e,o next-transition=under-14ms two-ba
         end
         within three-ahead=b
           when sound!=i two-back!=stops -> point
-          when two-ahead=e,i,u before!=b,f,m,p,w -> release
+          when two-ahead=e,i,u before!=labials -> release
         end
         when three-ahead!=pause,N,b previous-duration=under-4ms two-ahead=i,y -> release
         when previous-duration=under-4ms three-ahead=i -> release
-        within previous-duration=at-least-4ms three-ahead=k before=g,k
-          when sound=i two-back=a,e,i,o,u,c -> release
+        within previous-duration=at-least-4ms three-ahead=k before=velars
+          when sound=i two-back=vowels -> release
           when sound!=i two-ahead=a,o -> release
         end
-        when syllable-index=under-1 three-ahead=e after!=S,Z,y carry!=after-one -> point
+        when syllable-index=under-1 three-ahead=e after!=palatals carry!=after-one -> point
         when previous-duration=at-least-4ms syllable-index=under-1 three-ahead=e -> release
         within three-ahead=m,n previous-duration=at-least-4ms syllable-index=under-1
           when after=stops -> release
-          when before=d,n,r,s,t,z after=d,n,r,s,t,z -> release
+          when before=alveolars after=alveolars -> release
         end
         within previous-duration=at-least-4ms
           when syllable-index=under-1 three-ahead=r carry=after-two phrase-type!=pause sound!=i -> release
           within syllable-index=at-least-1
             within three-ahead=r
               within phrase-type=joined
-                when after!=d,n,r,s,t,z -> release
+                when after!=alveolars -> release
                 when two-ahead=a previous-stress=none -> release
               end
               when phrase-type!=joined word-size=under-6 sound!=i -> release
@@ -519,18 +517,18 @@ within after=unlisted,S,f,k,p,s,c sound!=a,e,o next-transition=under-14ms two-ba
             when two-ahead=i two-back!=stops sound=i -> release
           end
         end
-        within three-ahead=unlisted,Z,u,w,z,c,edge previous-duration=at-least-4ms syllable-index=at-least-1 carry=before after!=d,n,r,s,t,z
-          when two-back=stops before=d,n,r,s,t,z next-join=syllable -> release
-          when two-back!=stops before!=d,n,r,s,t,z -> release
+        within three-ahead=unlisted,Z,u,w,z,c,edge previous-duration=at-least-4ms syllable-index=at-least-1 carry=before after!=alveolars
+          when two-back=stops before=alveolars next-join=syllable -> release
+          when two-back!=stops before!=alveolars -> release
         end
-        when after=d,n,r,s,t,z three-ahead=d,n,o,s next-stress!=none two-ahead!=w,y -> point
+        when after=alveolars three-ahead=d,n,o,s next-stress!=none two-ahead!=glides -> point
         within previous-duration=at-least-4ms
-          when syllable-index=at-least-1 carry!=before after=d,n,r,s,t,z three-ahead=d,n,o,s before=g,k -> release
-          when carry!=before after=d,n,r,s,t,z three-ahead=e two-back=stops -> release
-          when syllable-index=at-least-1 carry!=before after!=d,n,r,s,t,z three-ahead=t previous-stress=none -> release
+          when syllable-index=at-least-1 carry!=before after=alveolars three-ahead=d,n,o,s before=velars -> release
+          when carry!=before after=alveolars three-ahead=e two-back=stops -> release
+          when syllable-index=at-least-1 carry!=before after!=alveolars three-ahead=t previous-stress=none -> release
         end
         within three-ahead!=N,b,k,r,t,y previous-duration=at-least-4ms syllable-index=at-least-1
-          within carry!=before after!=d,n,r,s,t,z two-ahead=i
+          within carry!=before after!=alveolars two-ahead=i
             when two-back!=stops -> release
           end
         end
@@ -541,7 +539,7 @@ within after=unlisted,S,f,k,p,s,c sound!=a,e,o next-transition=under-14ms two-ba
           when syllable-index=at-least-1 two-back=stops sound=i -> point
           otherwise -> release
         end
-        when after=S,Z,y word-size=at-least-4 three-ahead=i,n,u -> release
+        when after=palatals word-size=at-least-4 three-ahead=i,n,u -> release
       end
       otherwise -> point
     end
@@ -549,7 +547,7 @@ within after=unlisted,S,f,k,p,s,c sound!=a,e,o next-transition=under-14ms two-ba
       when sound=i -> point
       when three-ahead!=b,e,o next-join=syllable -> point
     end
-    within three-ahead!=pause,S,b,e,f,k,o,r,u after!=d,n,r,s,t,z
+    within three-ahead!=pause,S,b,e,f,k,o,r,u after!=alveolars
       within three-ahead!=s
         within two-ahead=a
           when stress!=none -> release
@@ -558,7 +556,7 @@ within after=unlisted,S,f,k,p,s,c sound!=a,e,o next-transition=under-14ms two-ba
         otherwise -> point
       end
       when word-size=at-least-15 -> point
-      when before!=d,n,r,s,t,z word-size=under-14 -> point
+      when before!=alveolars word-size=under-14 -> point
     end
   end
 end

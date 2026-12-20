@@ -5,8 +5,6 @@
 #: source Target spans and voice adjustments of the Clarus jajp targets.clm model at 36d248a
 #: corpus Existing Clarus target measurements documented in that model
 
-group nasals N m n
-
 # The pole falls on N followed by m. For the zero the preceding
 # nasal may be any of the three.
 adjust FNP
@@ -55,7 +53,7 @@ when sound=m next-join!=syllable same-word-ahead=no -> keep*2
 when sound=N,m next-onset!=none same-word-ahead!=no -> narrow(30Hz)*2
 when sound=N two-ahead!=t same-word-ahead!=no -> keep*2
 when sound=N before=a,e,o,u,c -> narrow(30Hz)*2
-when sound=N before=b,d,g,k,p,t same-word-ahead!=no -> keep*2
+when sound=N before=stops same-word-ahead!=no -> keep*2
 when sound=N same-word-ahead!=no -> narrow(30Hz)*2
 when sound=N next-join!=syllable -> keep*2
 when sound=N,m -> narrow(30Hz)*2
@@ -82,10 +80,6 @@ when sound=N,m,w,y -> keep*2
 when sound=n -> idle-140Hz*2
 otherwise -> idle*2
 
-group stops b d g k p t
-group fricatives S Z f s z
-group voiceless-fricatives S f s
-group fricatives-except-Z S f s z
 group open-right except N Z k p t
 group open-right-no-pause except pause N Z k p t
 group long-left Z b d e g i n r w y z
@@ -117,7 +111,7 @@ within voice=small-or-whisper
     when before=b,d,e,g,i,m,n,r,w,y,c after=s -> keep
     when before=mid-right -> keep*2
     when sound=i two-back=stops three-ahead=y -> keep*2
-    when sound=w,y after=long-left -> keep
+    when sound=glides after=long-left -> keep
     when two-back=fricatives -> keep*2
     when after=long-left -> keep*2
     when three-ahead=y -> keep
@@ -164,7 +158,7 @@ within voice=regular-female
         end
         when before=ordinary-right -> idle*2
     end
-    when sound=w,y before=ordinary-right -> keep
+    when sound=glides before=ordinary-right -> keep
     when before=fricatives-except-Z after=s -> idle*2
     when before=fricatives-except-Z after=p -> idle
     when before=ordinary-right after!=s -> idle*2
@@ -183,13 +177,13 @@ within voice=regular-female
         when two-ahead!=a three-ahead=r word-size=under-6 -> idle
         when two-ahead!=a three-ahead=a -> idle
         when two-back=stops word-size=at-least-5 word-size=under-6 -> idle*2
-        when sound=i three-ahead!=a,e,i,o,u,c -> idle
+        when sound=i three-ahead!=vowels -> idle
         when two-back=stops word-size=at-least-5 -> idle*2
         when three-ahead!=a -> idle
         when two-back=stops -> idle*2
         otherwise -> idle
     end
-    when sound=w,y -> keep
+    when sound=glides -> keep
     otherwise -> idle*2
 end
 # Remaining F4 rules cover the male voice.
@@ -212,22 +206,22 @@ when before=S,d,e,i,s after=k two-back!=i -> keep
 when before=open-right-no-pause after=s next-join!=phrase -> keep*2
 when before=S,d,e,i,s after=k three-ahead=b,d,g,k,p -> keep*2
 when before=S,d,e,i,s after=k -> keep
-when sound!=S,Z,y before!=pause,N,Z,k,o,p,t,edge,unlisted after=s -> keep
+when sound!=palatals before!=pause,N,Z,k,o,p,t,edge,unlisted after=s -> keep
 when before!=fricatives-except-Z after!=r two-back=fricatives -> keep*2
 when before!=fricatives-except-Z after!=r two-back=u three-ahead=e -> keep*2
 when sound!=a,e,y before!=open-right-no-pause after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted two-back!=stops three-ahead!=g,y -> keep
 when before!=fricatives-except-Z after!=r two-ahead=a three-ahead=a -> keep*2
-when sound!=S,Z,y before=fricatives-except-Z after=p -> keep
+when sound!=palatals before=fricatives-except-Z after=p -> keep
 when sound=a,e,y after!=r -> keep*2
 when before=open-right-no-pause after!=r -> keep*2
 when sound=i two-back=stops three-ahead=y -> keep*2
-when after=k,p,t two-back!=stops three-ahead=g -> keep*2
+when after=voiceless-stops two-back!=stops three-ahead=g -> keep*2
 when before=t after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted syllable-from-end=at-least-4 -> keep
 when before=t after=pause,a,k,p,t,u,c,edge,unlisted three-ahead=y -> keep
-when sound=S,Z,y before!=pause,N,Z,k,o,p,t,edge,unlisted -> keep
+when sound=palatals before!=pause,N,Z,k,o,p,t,edge,unlisted -> keep
 when before!=pause,N,Z,k,o,p,t,edge,unlisted -> keep*2
 when after=voiceless-fricatives three-ahead=y -> keep
-when sound=w,y after=r -> keep
+when sound=glides after=r -> keep
 when two-back!=stops three-ahead=y -> keep*2
 when after=pause,S,a,f,k,p,s,t,u,c,edge,unlisted two-ahead!=S,a,e -> keep
 when three-ahead=e syllable-from-end=at-least-4 word-size=at-least-5 -> keep*2
@@ -323,7 +317,7 @@ within voice!=female
     when before=open-right after=k three-ahead=t -> keep*2
     when after=k two-back=i three-ahead=b,d,g,k,p -> keep*2
     when before=pause,S,b,d,e,g,i,s,c after=k -> keep
-    when after=k,p,t two-back!=stops -> keep*2
+    when after=voiceless-stops two-back!=stops -> keep*2
     within before!=open-right
         when three-ahead!=e,y syllable-from-end=at-least-4 -> keep
         when two-ahead!=S,a,e three-ahead!=y -> keep
@@ -436,12 +430,11 @@ otherwise -> keep*4 keep*4
 group ordinary-left context-except g k n c
 group left-with-n context-except g k c
 group plain-stops except k p t
-group vowel-context a e i o u c
 
 # Keep the two endpoint changes separate. After m, female i drops only at its first point.
 adjust AV
 when sound=u after!=m next-join!=syllable -> keep*2
-when sound=Z,z -> keep
+when sound=voiced-fricatives -> keep
 when sound=e,y after=m -> keep*2
 when sound=i after=m voice=female -> -1dB,keep
 when sound=a before=a after!=left-with-n voice=female -> -1dB*2
@@ -480,7 +473,7 @@ end
 within sound=a
     when before=N after=b,f,m,p -> -3dB*2
     when before=N after=pause,N,e,u -> keep*2,-2dB*2
-    when before=a after=n two-ahead!=b,f,m,p,w -> -1dB*2
+    when before=a after=n two-ahead!=labials -> -1dB*2
     within before=N
         when after=ordinary-left join=syllable -> -2dB*2
         when after=ordinary-left onset!=none -> keep*2,-2dB*2
@@ -555,8 +548,6 @@ otherwise -> keep*6
 # Spectral tilt
 
 group open-or-back a o u
-group glides w y
-group voiced-sibilants Z z
 
 # With fewer than four formants, add a quarter of live tilt and 4 dB
 # to idle. Otherwise add five quarters of live tilt to the
@@ -625,8 +616,6 @@ otherwise -> tilt(28)*2
 # Aspiration amplitude
 
 group front-context e i y
-group voiceless-stops k p t
-group glides-and-r r w y
 group other-vowels except a o u
 group sibilants S s
 group aspiration-right S b d e g i k p s t u y

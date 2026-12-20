@@ -5,8 +5,6 @@
 #: source Target spans and voice adjustments of the Clarus zhtw targets.clm model at 36d248a
 #: corpus Existing Clarus target measurements documented in that model
 
-group nasals _G _m _n
-
 # Raise the pole at both endpoints and the zero at its single target.
 adjust FNP FNZ
 when sound=nasals voice=female -> +50Hz*2 +100Hz
@@ -26,8 +24,6 @@ when join=none,pause after!=pause -> omit
 when next-join=none -> transition-end..syllable-end
 when sound=pause -> omit
 otherwise -> transition-end..release
-
-group fricatives _S _X _Z _f _h _r _s _v _x _z
 
 # Keep _W and _i. Narrow _G by 30 Hz or 20 Hz according to voice class.
 adjust B1
@@ -122,7 +118,7 @@ when after=_@,_A,_I,_Y -> shared
 otherwise -> keep*2
 
 adjust F5
-when sound=_f,_v -> keep
+when sound=labiodentals -> keep
 when voice!=female -> keep*2
 when sound=_S before=_@ -> keep*2
 when sound=_s formants=under-5 -> idle*2
@@ -136,7 +132,6 @@ otherwise -> tilt(51)*2
 
 # Frication amplitudes
 
-group stops _b _d _g _k _p _t
 group long-frication _D _T _b _d _g _j _k _p _q _t
 
 # Only female s changes the levels. After a stop it lifts the
@@ -163,21 +158,21 @@ within class=affricate,stop
     when sound=_j -> keep*2,-5dB*2
     otherwise -> keep*4
 end
-when sound=_x after=_D,_T,_j,_q -> keep*3
+when sound=_x after=affricates -> keep*3
 when sound=_x voice=small-or-whisper -> +7dB*3
 when sound!=ordinary-frication -> keep*3
 when sound!=_f,_h,_s,_v -> keep*2
 when sound=_s voice!=female -> keep*3
 when voice!=female -> keep*2
-when sound=_f,_v -> +2dB*2
+when sound=labiodentals -> +2dB*2
 when sound=_s after=stops -> +3dB*3
 when sound=_s -> +10dB*3
 within voice=regular-female
     when before=_V -> +10dB*2
-    when before=_H,_w,_y -> +7dB*2
+    when before=glides -> +7dB*2
     otherwise -> +5dB*2
 end
-when before=_H,_w,_y -> +3dB*2
+when before=glides -> +3dB*2
 otherwise -> +1dB*2
 
 # Voicing amplitude
@@ -193,7 +188,7 @@ within class=affricate,stop
     when before=fricatives two-ahead!=_c -> keep*4
     otherwise -> keep*6
 end
-when sound=_m before=_b,_m,_p,_w after=_@ -> keep*2
+when sound=_m before=labials after=_@ -> keep*2
 when sound=_A after=_h voice=small-or-whisper -> +1dB*2
 when sound=vowels voice=small-or-whisper -> -1dB*2
 when sound!=plain-three-point -> keep
@@ -205,7 +200,7 @@ end
 within voice=small-or-whisper
     when sound=_H,_y after=_T,_l,_q,_y -> shared
     when sound=_y before=_H,_w -> keep*2
-    when sound=_H,_w,_y before=pause -> keep*2
+    when sound=glides before=pause -> keep*2
 end
 when sound=_m,_y before=pause voice!=small-or-whisper previous-class=vowel,diphthong -> keep
 when sound=_m before!=pause after=_@ voice=small-or-whisper -> shared
@@ -268,7 +263,7 @@ when sound=_m interior=at-least-18ms interior=under-27ms syllable!=last formants
 when sound=pause,_S,_X,_Z,_f,_h,_m,_x voice!=female -> keep*2
 when sound=_m syllable!=last rate!=8k -> idle-5dB*2
 when sound=_Y voice!=female -> idle+8dB*2
-when sound=_H,_w,_y after=_y -> idle*2
+when sound=glides after=_y -> idle*2
 when sound=_m syllable!=last formants=under-4 -> idle-5dB*2
 when sound=_m syllable!=last -> idle-from(10dB)-5dB*2
 within voice!=female
@@ -297,7 +292,7 @@ when sound=long-frication -> keep*4
 within sound=_a
     when before=_G voice!=female -> idle+3dB*2
     within voice=female
-        when after=_d,_t -> idle+2dB*2
+        when after=alveolar-stops -> idle+2dB*2
         when before=nasals -> idle+3dB*2
         otherwise -> idle*2
     end
@@ -313,7 +308,7 @@ within voice!=female
     when sound=_A,_B,_E,_I,_W,_e -> idle+2dB*2
 end
 within sound=_o,_v,edge,unlisted
-    when after!=_H,_w,_y voice=female -> idle*2
+    when after!=glides voice=female -> idle*2
     when voice=small-or-whisper -> idle-3dB*2
     when after=_b,_f,_m,_p -> idle+8dB*2
     when voice!=regular-female -> idle+5dB*2
@@ -393,7 +388,7 @@ within voice=female
     when sound=_t before=_O,_s class=nasal,fricative,affricate,stop,pause formants=at-least-5 -> keep*4,full-tilt(-20)-5dB*2
     within class!=nasal,fricative,affricate,stop,pause
         when sound!=_i two-ahead=edge -> idle*2,breath(-5dB+tenth(idle))*2
-        when sound=_i after=_H,_w,_y two-ahead!=edge -> idle-10dB*2
+        when sound=_i after=glides two-ahead!=edge -> idle-10dB*2
         when two-ahead!=edge -> idle*2
         when two-back!=_O -> idle*2,breath(-5dB+tenth(idle))*2
     end
@@ -525,7 +520,7 @@ when sound=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u two-ahead!=e
 within after!=coronal-left -> keep*2,...
     when sound!=four-point-stops voice=female formants=under-4 phrase=last -> full-tilt(-20)-11dB*2
     when sound!=four-point-stops voice=female phrase=last -> tilt(-20@18)*2
-    when sound!=_D,_T,_j,_q before=pause class=nasal,fricative,affricate,stop,pause -> idle+tilt(-43)-5dB*2
+    when sound!=affricates before=pause class=nasal,fricative,affricate,stop,pause -> idle+tilt(-43)-5dB*2
 end
 when sound=four-point-stops class=nasal,fricative,affricate,stop,pause -> keep*4
 within before=_A after=coronal-left

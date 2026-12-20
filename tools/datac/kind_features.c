@@ -13,6 +13,37 @@ static const char *const bit_name[] = {     /* CLARUS_FT_VOICED (bit 9) and up, 
 };
 _Static_assert(CLARUS_FT_VOICED == 1u << 9 && CLARUS_FT_SIBILANT == 1u << 16, "a name for every feature bit");
 
+/* Shared sound groups test the same words the features file supplies.
+   Each mask must select a previously unused attribute. */
+bool dc_sound_filter(const char *token, uint32_t *mask, uint32_t *value)
+{
+    int b;
+    long long v;
+    uint32_t field, want;
+    if (!strncmp(token, "place=", 6) && (b = dc_name_find(dc_place_name, token + 6)) >= 0) {
+        field = 15u;
+        want = (uint32_t)b;
+    } else if (!strncmp(token, "height=", 7) && clarus_datac_int(token + 7, 1, 5, &v)) {
+        field = 7u << 4;
+        want = (uint32_t)v << 4;
+    } else if (!strncmp(token, "back=", 5) && (b = dc_name_find(back_name, token + 5)) > 0) {
+        field = 3u << 7;
+        want = (uint32_t)b << 7;
+    } else {
+        bool negative = token[0] == '!';
+        b = dc_name_find(bit_name, token + negative);
+        if (b < 0)
+            return false;
+        field = 1u << (9 + b);
+        want = negative ? 0 : field;
+    }
+    if (*mask & field)
+        return false;
+    *mask |= field;
+    *value |= want;
+    return true;
+}
+
 static bool feature_word(clarus_datac *dc, const clarus_datac_file *f, int line, char *text, uint32_t *out)
 {
     char *w[16];
@@ -29,21 +60,8 @@ static bool feature_word(clarus_datac *dc, const clarus_datac_file *f, int line,
         return true;
     }
     for (int i = 0; i < n; i++) {
-        long long v;
-        int b;
-
-        if (strncmp(w[i], "place=", 6) == 0 && (b = dc_name_find(dc_place_name, w[i] + 6)) >= 0 &&
-            CLARUS_FT_PLACE(word) == 0) {
-            word |= (uint32_t)b;
-        } else if (strncmp(w[i], "height=", 7) == 0 && clarus_datac_int(w[i] + 7, 1, 5, &v) &&
-                   CLARUS_FT_HEIGHT(word) == 0) {
-            word |= (uint32_t)v << 4;
-        } else if (strncmp(w[i], "back=", 5) == 0 && (b = dc_name_find(back_name, w[i] + 5)) >= 1 &&
-                   CLARUS_FT_BACK(word) == 0) {
-            word |= (uint32_t)b << 7;
-        } else if ((b = dc_name_find(bit_name, w[i])) >= 0 && !((word >> (9 + b)) & 1u)) {
-            word |= 1u << (9 + b);
-        } else {
+        uint32_t used = word;
+        if (*w[i] == '!' || !dc_sound_filter(w[i], &used, &word)) {
             clarus_datac_error(dc, f, line, "'%s' is not a feature, or is given twice (place=, height=1..5, "
                             "back=front|central|back, voiced, rounded, nasalised, long, rhotic, reduced, "
                             "lateral, sibilant)", w[i]);
@@ -133,7 +151,8 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         if (!said_sn[i])
             clarus_datac_error(dc, last, 0, "sound '%.*s' of the inventory has no class and features",
                             (int)sizeof dc->sound[i].name, dc->sound[i].name);
-    return clarus_datac_errors(dc) != errors ? -1 : 0;
+    dc->has_features = clarus_datac_errors(dc) == errors;
+    return dc->has_features ? 0 : -1;
 }
 
 static void print_row(const char *what, const char *name, size_t cap, unsigned klass, uint32_t word)

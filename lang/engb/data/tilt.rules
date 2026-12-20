@@ -5,21 +5,6 @@
 #: source Spectral tilt intervals inferred from the Clarus engb targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars F L d l n r s t z
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group labial-stops b p
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group vowels-or-pause pause @ A E H I R U X a c e i o u x
-group oral-stops b d g k p t
-group postalveolars S Z
-group velars G g k
-group vowels @ A E H I R U X a c e i o u x
-
 # Only a non-nucleus with at least 3 ms of tail can start steep.
 # Neutral intervals still set times for voice adjustments.
 tilt TL
@@ -28,11 +13,11 @@ level steep 35dB
 
 within nucleus=no
   within tail=at-least-3ms
-    within sound=unlisted,pause,S,T,f,k,p,s,t,?,edge
+    within sound!=voiced
       when before=m sound!=T,k -> neutral A B
       within before!=m
         when before=l,y sound=alveolars -> neutral A B
-        when before=b,p sound=labials -> neutral A B
+        when before=labial-stops sound=labials -> neutral A B
         when before=liquids sound=alveolars after!=edge -> neutral A B
       end
       otherwise -> reset neutral R B
@@ -96,7 +81,7 @@ within nucleus=no
           when three-ahead=unlisted,F,H,I,Z,b,e,k,l,n,u,w,? sound=alveolars before=alveolars -> neutral A B
         end
         within two-ahead!=unlisted,@,A,D,F,G,T,g,k,o,s,u,v,x,z,?,edge
-          within after=postalveolars before!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within after=postalveolars before=voiced
             when stress=primary -> reset neutral R B
             when sound=labials before!=nasals -> reset neutral R B
           end
@@ -144,15 +129,15 @@ within nucleus=no
             end
           end
           within two-ahead!=@,R,T,U,X,c,g,i,k,l,m,n,t,v,w
-            when two-back=d,t stress!=none -> reset neutral R B
-            when two-back!=d,t three-ahead=R after!=alveolars -> reset neutral R B
+            when two-back=alveolar-stops stress!=none -> reset neutral R B
+            when two-back!=alveolar-stops three-ahead=R after!=alveolars -> reset neutral R B
           end
         end
-        when two-ahead!=@,R,T,U,X,c,g,i,k,l,m,n,t,v,w two-back!=d,t three-ahead!=R next-stress=primary before=glides -> reset neutral R B
+        when two-ahead!=@,R,T,U,X,c,g,i,k,l,m,n,t,v,w two-back!=alveolar-stops three-ahead!=R next-stress=primary before=glides -> reset neutral R B
         within before=unlisted,pause,D,F,S,T,Z,d,f,n,s,t,v,y,z,?,edge sound=alveolars
           when two-ahead!=@,R,T,U,X,c,g,i,k,l,m,n,t,v,w -> neutral A B
           when before!=glides -> neutral A B
-          when next-join!=none after!=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=none -> neutral A B
+          when next-join!=none after=voiced stress=none -> neutral A B
         end
         within next-join!=word
           when sound!=F,L,b,d,l,m,n,p,r,s,t,w,z before=k -> neutral A B
@@ -344,7 +329,7 @@ within nucleus=no
               when two-back!=unlisted,pause,D,F,g,r,t,z,? stress!=none after!=alveolars -> reset steep R B
             end
             within syllable!=mid two-back!=unlisted,pause,D,F,g,r,t,z,? after!=G,b,d,g stress!=secondary
-              when before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> steep A B
+              when before!=voiced -> steep A B
               when before=labials -> steep A B
             end
           end
@@ -595,7 +580,7 @@ within nucleus=no
         when after!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,r,u,x segment-index=at-least-2 interior=under-51ms two-back=glides -> neutral S R
         within segment-index=at-least-2
           within two-back=@,A,E,H,I,L,R,U,X,a,c,e,i,l,o,u,w,x,y
-            when interior=under-51ms after=y before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> neutral S R
+            when interior=under-51ms after=y before!=voiced stress=primary -> neutral S R
             when interior=at-least-51ms after=glides sound=labials -> omit
           end
           when syllable-size=4..5 two-back=m after=l two-ahead=A stress=none -> neutral S R
@@ -655,7 +640,7 @@ within nucleus=no
           end
         end
         within two-back=@,A,E,H,I,L,R,U,X,a,c,e,i,m,o,u,x sound=glides next-join=none
-          when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S R
+          when before=voiced -> neutral S R
         end
         when sound=y two-back=@,A,E,H,I,L,R,U,X,a,c,e,i,m,o,u,x -> neutral A R
         within two-back=@,A,E,H,I,L,R,U,X,a,c,e,i,m,o,u,x
@@ -757,7 +742,7 @@ within nucleus=no
         within before!=y syllable=mid
           when after=g onset=none -> neutral S R
           when after=b onset=none -> neutral S R
-          when after=b,d,g onset=none -> neutral S R
+          when after=voiced-stops onset=none -> neutral S R
         end
         when syllable=mid after!=D,S,T,Z,b,d,f,g,k,p,s,t,v,z onset=none before=D,G,d,g,l,z -> omit
         within before!=y
@@ -1218,7 +1203,7 @@ within nucleus=no
         end
         within two-back=glides segment-index=under-4 two-ahead=G,U,X,b,d,f,l,n,o,p,t,v,w
           when next-class=glide,liquid,nasal stress=none before=liquids -> neutral S R
-          within before!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-class!=glide,liquid,nasal
+          within before=voiced next-class!=glide,liquid,nasal
             when stress=primary -> neutral S R
             when sound=labials after!=alveolars next-join=none -> neutral S R
           end
@@ -1829,7 +1814,7 @@ within nucleus=no
         end
         within two-ahead!=m two-back!=D,G,H,S,T,U,Z,a,b,c,e,f,i,n,s,t,x,y,edge
           when after=alveolars -> neutral A+1 YNA
-          when after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 N2A
+          when after!=voiced -> neutral A+1 N2A
         end
       end
       otherwise -> neutral A+1 YB
@@ -1933,7 +1918,7 @@ within nucleus=no
           when next-join=none before=g stress!=none sound=alveolars -> neutral A R
           within previous-class!=vowel,glide,liquid next-class!=vowel,glide,liquid sound!=velars after!=L,edge
             when next-join=none -> neutral A+1 R
-            when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 R
+            when after=voiced -> neutral A+1 R
           end
         end
         within after=unlisted,F,S,T,Z,b,d,f,g,r,?
@@ -2045,7 +2030,7 @@ within nucleus=no
           when before!=A,R,e,n -> neutral S R
           when stress=primary -> neutral S R
         end
-        when join!=word after=x before=d,t sound=liquids -> omit
+        when join!=word after=x before=alveolar-stops sound=liquids -> omit
       end
       otherwise -> neutral A R
     end
@@ -2214,12 +2199,12 @@ within nucleus=no
           end
           when after=T stress=none sound!=alveolars -> neutral A+1 N2A
           within two-ahead!=L,R,S,t
-            within three-ahead!=@,H,I,R,T,X,a,b,c,e,g,i,x after=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=none
+            within three-ahead!=@,H,I,R,T,X,a,b,c,e,g,i,x after!=voiced stress=none
               when sound!=alveolars before=y -> neutral A+1 YNA
             end
             within stress!=primary three-ahead!=@,H,I,R,T,X,a,b,c,e,g,i,x
               when sound!=alveolars after=velars before!=glides -> neutral A+1 N2A
-              when after=unlisted,pause,S,T,f,k,p,s,t,?,edge stress!=none before!=labials -> neutral A+1 N2A
+              when after!=voiced stress!=none before!=labials -> neutral A+1 N2A
               otherwise -> neutral A+1 YB
             end
           end
@@ -2242,7 +2227,7 @@ within nucleus=no
           when same-syllable-ahead=no -> neutral A+1 YB
           when after=S join=none -> neutral A+1 YB
           within after!=@,A,D,I,S,c,i,p,t,x,z,edge
-            when after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 YNA
+            when after!=voiced -> neutral A+1 YNA
             when stress!=none -> neutral A+1 YB
           end
         end
@@ -2336,7 +2321,7 @@ within nucleus=no
           when syllable-size=at-least-5 two-back=glides -> neutral A R
           otherwise -> omit
         end
-        when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A R
+        when after=voiced -> neutral A R
       end
       otherwise -> neutral S R
     end
@@ -2478,7 +2463,7 @@ within nucleus=no
           within two-back=unlisted,pause,@,F,S,T,Z,a,e,f,g,k,o,s,u,v,z,? three-ahead!=pause,D,E,G,H,R,d,g,i,k,l,m,n,o,s,u,v,z two-ahead=D,S,T,b,t,u,v
             when before=A,H,I,X,a,e,m,n,o,u,x -> neutral A R
           end
-          when before=a previous-duration=under-105ms two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge after=glides -> neutral S R
+          when before=a previous-duration=under-105ms two-back!=voiced after=glides -> neutral S R
           within two-back=unlisted,pause,@,F,S,T,Z,a,e,f,g,k,o,s,u,v,z,?
             within three-ahead!=pause,D,E,G,H,R,d,g,i,k,l,m,n,o,s,u,v,z before=a
               when previous-duration=under-105ms two-back!=fricatives after!=m -> neutral A R
@@ -2817,7 +2802,7 @@ within nucleus=no
           when three-ahead=labiodentals before=a after!=alveolars -> neutral A R
         end
         within two-ahead!=S,T,m
-          within syllable-size=under-6 two-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within syllable-size=under-6 two-ahead!=voiced
             when before=X,a after=alveolars -> neutral A R
             when before!=G,X,a,m,n three-ahead=G,f -> neutral A R
           end
@@ -2881,7 +2866,7 @@ within nucleus=no
       end
       within syllable-size=at-least-3
         when before=S next-transition=at-least-11ms -> neutral S+1 R
-        within before!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within before=voiced
           when previous-stress=edge before=dentals stress=none -> neutral S+1 R
           within previous-stress!=edge stress=none
             when sound=alveolars -> neutral S+1 N2A
@@ -2950,7 +2935,7 @@ within nucleus=no
         end
         within sound!=alveolars
           when after=D,G,Z,b,f,p,s,v syllable-size=under-3 -> neutral A+1 R
-          when after=g,k stress=none -> neutral A+1 R
+          when after=velar-stops stress=none -> neutral A+1 R
         end
       end
       otherwise -> reset neutral R B+30 NA
@@ -2987,7 +2972,7 @@ within nucleus=no
         within syllable-size=at-least-3
           within interior=under-18ms
             when after=nasals sound!=alveolars -> reset neutral R S+21 NA
-            when after=g,k sound=alveolars -> reset neutral R M+5 NA
+            when after=velar-stops sound=alveolars -> reset neutral R M+5 NA
           end
           when after!=G,S,Z,m,n interior=under-18ms sound=alveolars -> reset neutral R M+10 NA
           within interior=under-18ms
@@ -3165,12 +3150,12 @@ within nucleus=no
           end
           within three-ahead!=unlisted,A,D,F,S,T,U,a,m,v,z,?,edge syllable-size=at-least-3 stress!=primary
             when before=g next-join!=none -> neutral A+1 R
-            when before=D after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 R
+            when before=D after=voiced -> neutral A+1 R
           end
           when syllable-size=at-least-3 stress!=primary before=k sound=labials after!=dentals -> neutral A+1 R
           within three-ahead!=unlisted,A,D,F,S,T,U,a,m,v,z,?,edge syllable-size=at-least-3 stress!=primary
             when before=f after=alveolars -> neutral A+1 R
-            when before=p after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 R
+            when before=p after=voiced -> neutral A+1 R
           end
         end
         within three-ahead!=unlisted,A,D,F,S,T,U,a,m,v,z,?,edge syllable-size=at-least-3 stress!=primary
@@ -3438,7 +3423,7 @@ within nucleus=no
       within syllable=mid
         within two-ahead=H,L,c,o,x,y
           when two-back!=labiodentals -> neutral S+1 YB
-          when three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 YNA
+          when three-ahead!=voiced -> neutral S+1 YNA
         end
         when two-ahead=w sound=alveolars -> neutral S+1 YB
         when three-ahead=S two-ahead=nasals -> neutral S+1 YB
@@ -3591,7 +3576,7 @@ within nucleus=no
         end
         within two-ahead!=G,L,T,d,l,m,n,p,r,s,t,y,z after!=G,I,L,e,i,o
           when segment-index=under-4 -> neutral A+1 N2A
-          when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge stress!=none -> neutral A+1 N2A
+          when after=voiced stress!=none -> neutral A+1 N2A
         end
       end
     end
@@ -3655,9 +3640,9 @@ within nucleus=no
           within two-back!=unlisted,pause,D,F,T,b,e,f,g,k,r,s,t,y,z,?,edge
             within before!=unlisted,pause,F,l,n,x,y,?,edge
               when two-ahead=dentals -> neutral S+1 R
-              when two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge two-ahead=I before!=E,H,S,U,b,d,i,p,r,t -> neutral S+1 R
+              when two-back=voiced two-ahead=I before!=E,H,S,U,b,d,i,p,r,t -> neutral S+1 R
             end
-            when two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge two-ahead=I before=i sound=alveolars -> neutral S+1 R
+            when two-back=voiced two-ahead=I before=i sound=alveolars -> neutral S+1 R
           end
           when two-back=Z before=u -> neutral S+1 R
           within two-back!=unlisted,pause,D,F,S,T,b,e,f,g,k,p,r,s,t,y,z,?,edge before=I stress=secondary
@@ -3665,19 +3650,19 @@ within nucleus=no
           end
         end
         within two-back!=unlisted,pause,D,F,T,b,e,f,g,k,r,s,t,y,z,?,edge
-          within two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge two-ahead!=I before=U
+          within two-back=voiced two-ahead!=I before=U
             when sound=labials stress!=none after=glides -> neutral S+1 R
           end
           when before=@,D,G,I,L,T,U,Z,d,g,i,k,p,s,t,w,z stress=primary after!=labials -> neutral A R
         end
         when after!=vowels two-back=S,p before=@,D,G,L,T,Z,g,i,k,t,w sound=alveolars -> neutral S+1 R
         within two-back!=unlisted,pause,D,F,T,b,e,f,g,k,r,s,t,y,z,?,edge
-          when two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=alveolars before=U after=labials -> neutral S+1 R
+          when two-back!=voiced sound=alveolars before=U after=labials -> neutral S+1 R
           when before=X stress=none -> neutral A R
         end
         within after!=vowels
           within two-back!=unlisted,pause,D,F,T,b,e,f,g,k,r,s,t,y,z,?,edge
-            when before=A,E,H,R,S,X,a,b,c,e,f,m,o,r,u,v two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge sound!=velars -> neutral S+1 R
+            when before=A,E,H,R,S,X,a,b,c,e,f,m,o,r,u,v two-back!=voiced sound!=velars -> neutral S+1 R
             within before=unlisted,pause,F,l,n,x,y,?,edge
               when after!=labials -> neutral S+1 NA
               when sound=alveolars -> neutral S+1 R
@@ -3783,7 +3768,7 @@ within nucleus=no
           when two-back=c sound=labials -> neutral A+1 R
         end
         when two-back!=c before=t two-ahead!=fricatives -> neutral A+1 R
-        within after=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within after!=voiced
           when before=oral-stops -> neutral A R
           when before=z sound=alveolars -> neutral A R
         end
@@ -3796,7 +3781,7 @@ within nucleus=no
         end
         within two-back!=A after=f before!=vowels
           when stress=none sound=alveolars -> neutral A+1 R
-          when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=alveolars -> neutral A+1 R
+          when before=voiced sound=alveolars -> neutral A+1 R
         end
         when after=f stress!=none before=g sound=labials -> neutral A+1 R
         within two-back!=A
@@ -4089,7 +4074,7 @@ within nucleus=no
                 end
                 otherwise -> neutral A+1 N3A
               end
-              within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+              within after=voiced
                 when stress=primary -> neutral A+1 N3A
                 within before!=labials
                   when sound!=alveolars -> neutral A+1 YB
@@ -4143,14 +4128,14 @@ within nucleus=no
           within segment-index=under-3 two-back=oral-stops
             when two-ahead=D,G,S,T,Z,b,d,g,m,n,p,r,s,t -> neutral A+1 N2A
             within two-ahead!=L
-              when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge before=labials -> neutral A+1 N2A
+              when after=voiced before=labials -> neutral A+1 N2A
               otherwise -> neutral A+1 YNA
             end
           end
           within segment-index=at-least-3
             when three-ahead=unlisted,F,T,Z,b,i,l,p,s,v,w,z,?,edge -> neutral A+1 N2A
             within previous-stress=edge
-              when two-ahead=G,L,S,T,Z,p,r stress=none after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 N2A
+              when two-ahead=G,L,S,T,Z,p,r stress=none after=voiced -> neutral A+1 N2A
               within two-ahead!=G,L,S,T,Z,p,r
                 when three-ahead!=@,G,L,S,a -> neutral A+1 N2A
                 when stress=primary sound=alveolars -> neutral A+1 N2A
@@ -4230,14 +4215,14 @@ within nucleus=no
     end
     when syllable-size=under-3 before=liquids -> neutral S+1 NA
     within syllable-size=at-least-3
-      within two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within two-back=voiced
         when two-back=fricatives before!=A,D,E,H,L,R,S,T,Z,b,d,f,g,k,m,o,p,s,t,z -> neutral S+1 R
         when two-back!=D,S,T,Z,b,d,f,g,k,p,s,t,v,z two-ahead=p before=L -> neutral S+1 R
         when two-ahead!=p before=liquids two-back=liquids -> neutral S+1 NA
         when two-back!=oral-stops -> neutral A R
         when syllable-size=at-least-4 before=L,S,T,b,d,e,f,g,m,p,r,s,v,z -> neutral A R
       end
-      within two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within two-back!=voiced
         when syllable-size=under-4 before=liquids -> neutral S+1 NA
         when three-ahead!=e before=liquids sound=alveolars -> neutral S+1 NA
         when before=D,G,H,L,S,T,U,Z,b,d,e,f,g,k,m,p,r,s,t,v,z three-ahead=T sound=alveolars -> neutral S+1 R
@@ -4302,7 +4287,7 @@ within nucleus=no
         when before=e sound=labials after=glides -> neutral S+1 R
         when before=o after=glides -> neutral S+1 R
         when before=z join=none after=velars stress=primary -> neutral A+1 R
-        when after!=E,c before=d,t join!=none -> neutral A+1 R
+        when after!=E,c before=alveolar-stops join!=none -> neutral A+1 R
         when before=m after=labials join!=none -> neutral A+1 R
       end
       within two-back!=R
@@ -4694,7 +4679,7 @@ within before=vowels-or-pause
             when sound!=E -> neutral S+1 YNA
             when after!=fricatives stress!=primary -> neutral S+1 YNA
           end
-          when two-back=unlisted,pause,F,G,I,L,R,T,U,Z,i,k,l,m,n,o,r,x,? after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 YNA
+          when two-back=unlisted,pause,F,G,I,L,R,T,U,Z,i,k,l,m,n,o,r,x,? after!=voiced -> neutral S+1 YNA
         end
         within three-ahead!=pause,A,E,H,I,R,X,c,n
           when three-ahead!=G,S,T,Z,b,d,k,m,p,r,s,t,z after=oral-stops sound!=E -> neutral S+1 YNA
@@ -5056,9 +5041,9 @@ within join!=none,edge
         end
       end
       within after=unlisted,D,F,G,L,R,T,Z,g,k,l,n,p,r,s,v,x,z,?,edge
-        when two-back=D,H,S,d,f,g,t,v,w,z,edge three-ahead=A,H,L,R,U,c,e,n,u,x after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 YB
+        when two-back=D,H,S,d,f,g,t,v,w,z,edge three-ahead=A,H,L,R,U,c,e,n,u,x after!=voiced -> neutral A+1 YB
         when three-ahead=A,H,L,R,U,c,e,n,u,x two-back=t stress=primary -> neutral A+1 YB
-        when two-back=D,H,S,d,f,g,t,v,w,z,edge three-ahead!=A,H,L,R,U,c,e,n,u,x after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 YB
+        when two-back=D,H,S,d,f,g,t,v,w,z,edge three-ahead!=A,H,L,R,U,c,e,n,u,x after=voiced -> neutral A+1 YB
         when two-back=e after=fricatives -> neutral A+1 N2A
         within two-back!=D,H,S,d,f,g,t,v,w,z,edge three-ahead!=x
           when after!=liquids -> neutral A+1 YB
@@ -5149,7 +5134,7 @@ within join!=none,edge
         when three-ahead=vowels two-back!=@,A,D,E,G,H,I,L,R,S,T,U,Z,a,b,c,d,e,f,g,i -> neutral A+1 N2A
         within after!=X three-ahead=c
           when two-back!=@,A,D,G,S,T,Z,c,g,i -> neutral A+1 YB
-          when before!=glides two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 YB
+          when before!=glides two-back!=voiced -> neutral A+1 YB
         end
         when three-ahead=@,E,I,R,U,X,a,e,i,o,u after=E two-back=fricatives -> neutral A+1 YB
         within before=labials two-ahead=alveolars two-back=@,D,G,H,L,S,T,a,b,c,d,e,f
@@ -5472,7 +5457,7 @@ within join!=none,edge
           when two-back!=labials three-ahead=@,R,X,f,m,o,p,x,z after=L stress!=none -> neutral A+1 R
           when two-ahead!=w,x,y two-back!=labials after=@,L three-ahead=U,d,n,r -> neutral A+1 R
           within three-ahead!=pause,c,e
-            when after!=@,G,I,L,T,a,b,l,o,s three-ahead!=@,R,T,X,f,l,m,o,p,x,z two-back!=labials two-ahead=I,U -> neutral A+1 R
+            when after!=@,G,I,L,T,a,b,l,o,s three-ahead!=@,R,T,X,f,l,m,o,p,x,z two-back!=labials two-ahead=near-close-vowels -> neutral A+1 R
             when two-ahead!=glides three-ahead!=@,R,T,X,f,l,m,o,p,x,z two-back!=labials after=u stress=none -> neutral A+1 R
           end
         end
@@ -5682,7 +5667,7 @@ within join!=none,edge
           when after=U sound!=@ -> neutral A+1 NA
         end
         when sound=c after=H,L onset=none -> neutral A+1 R
-        when sound=e after=I,U onset!=none -> neutral A+1 R
+        when sound=e after=near-close-vowels onset!=none -> neutral A+1 R
         within sound=@
           when after=L onset=none stress!=primary -> neutral A+1 R
           when after!=L before!=alveolars stress=primary -> neutral A+1 R
@@ -5851,8 +5836,8 @@ within join!=none,edge
           otherwise -> neutral A+1 R
         end
         when after=glides sound=L -> neutral A+1 R
-        when sound=@,A,E,H,I,U,X,e three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge after=oral-stops -> neutral A+1 R
-        within three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=@,A,E
+        when sound=@,A,E,H,I,U,X,e three-ahead=voiced after=oral-stops -> neutral A+1 R
+        within three-ahead=voiced sound=@,A,E
           when after=labials two-ahead!=i,m,n,y -> neutral A+1 NA
           when two-ahead=glides after=i -> neutral A+1 NA
         end
@@ -5861,14 +5846,14 @@ within join!=none,edge
         when sound=@,A,E after=a,e,o onset!=none -> neutral A+1 R
         when sound=@,A,E,H,I,L,U,X,e after!=b,c,d,g,k,p,t,w,y three-ahead=@ -> neutral A+1 R
         when three-ahead=D after!=oral-stops sound=L -> neutral A+1 R
-        within sound=@,A,E,H,I,L,U,X,e three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within sound=@,A,E,H,I,L,U,X,e three-ahead=voiced
           when sound!=@,A,E three-ahead!=dentals two-ahead=o after=m,n,o -> neutral A+1 R
           when two-ahead=e after=nasals -> neutral A+1 NA
           when after!=b,d,g,k,o,p,t,w,y sound!=@,A,E three-ahead!=@,D,T two-ahead!=o -> neutral A+1 R
         end
         when sound=I after=x before=alveolars -> neutral A+1 NA
-        when three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=I after!=c -> neutral A+1 R
-        when sound=@,A,E,H,L,X,e three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge after!=fricatives -> neutral A+1 R
+        when three-ahead!=voiced sound=I after!=c -> neutral A+1 R
+        when sound=@,A,E,H,L,X,e three-ahead!=voiced after!=fricatives -> neutral A+1 R
         when two-ahead=a,i,m,n,y stress=secondary after=nasals -> neutral A+1 NA
         when two-ahead!=a,i,m,n,y after=x -> neutral A+1 NA
         when sound!=@,A,E,H,I,L,U,X,e after=i,m,o,x,z -> neutral A+1 R
@@ -6010,7 +5995,7 @@ within join!=none,edge
         when next-stress!=secondary stress=secondary after=dentals -> neutral A+1 NA
         when three-ahead!=pause,A next-stress!=secondary -> neutral A+1 R
         when three-ahead=b,c,f,l,s -> neutral A+1 R
-        when three-ahead!=pause,A after!=unlisted,pause,S,T,f,k,p,s,t,?,edge two-ahead!=x -> neutral A+1 R
+        when three-ahead!=pause,A after=voiced two-ahead!=x -> neutral A+1 R
       end
       otherwise -> neutral A+1 NA
     end
@@ -6202,7 +6187,7 @@ within join!=none,edge
         when two-ahead!=b,m,p,w,y two-back!=@,L,o,w three-ahead=S after=I,y -> neutral A+1 R
         when two-back=g after=alveolars stress!=none -> neutral A+1 NA
         when two-ahead!=b,m,p,w,y after=nasals two-back=g three-ahead=T,p -> neutral A+1 R
-        when after=nasals three-ahead=alveolars two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge two-ahead=R,X,x -> neutral A+1 R
+        when after=nasals three-ahead=alveolars two-back!=voiced two-ahead=R,X,x -> neutral A+1 R
         within two-ahead!=b,m,p,w,y two-back!=@,L,o,w
           when three-ahead=H after=U -> neutral A+1 R
           when three-ahead=R after=X -> neutral A+1 R
@@ -6760,8 +6745,8 @@ within join!=none,edge
     within three-ahead!=A,L,S,T,X,b,d,f,g,k,l,p,s,t,v,w,y,z
       within two-back=G,H,Z,i,o,s,v,w,z
         when stress=none sound=E,o -> neutral A+1 R
-        when sound=L after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 NA
-        when after=unlisted,pause,S,T,f,k,p,s,t,?,edge before=alveolars sound=c -> neutral A+1 NA
+        when sound=L after=voiced -> neutral A+1 NA
+        when after!=voiced before=alveolars sound=c -> neutral A+1 NA
         when before!=alveolars sound=U after!=fricatives -> neutral A+1 NA
         when sound=@,A,E,L,U,c,e,u,x stress!=none after!=labiodentals -> neutral A+1 R
         when stress!=none sound=x -> neutral A+1 R
@@ -6792,7 +6777,7 @@ within join!=none,edge
       within three-ahead!=fricatives
         within next-stress=none
           when two-back=d,g,l,v,w,y sound!=@,A,E,H,L,c,e -> neutral A+1 NA
-          within three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within three-ahead!=voiced
             when previous-stress!=none -> neutral A+1 R
             when after=labiodentals two-back=oral-stops -> neutral A+1 R
           end
@@ -6814,7 +6799,7 @@ within join!=none,edge
         within next-stress!=none
           when stress!=secondary -> neutral A+1 NA
           when sound=X after=alveolars -> neutral A+1 NA
-          when sound=i after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 NA
+          when sound=i after=voiced -> neutral A+1 NA
           when sound=U after!=fricatives -> neutral A+1 NA
         end
       end
@@ -6838,7 +6823,7 @@ within join!=none,edge
         when after=U sound=E -> neutral A+1 R
         when sound=o after=c,s -> neutral A+1 R
         when after!=U,u,w,y sound=o before!=alveolars onset=none -> neutral A+1 R
-        when after=g,k sound=e -> neutral A+1 R
+        when after=velar-stops sound=e -> neutral A+1 R
         when sound=A after=g before!=alveolars -> neutral A+1 R
         when after=G sound=i before!=alveolars -> neutral A+1 R
         when after=y sound=x -> neutral A+1 R
@@ -7082,7 +7067,7 @@ within join!=none,edge
           within two-ahead!=c,i previous-stress!=none sound=@,A,E,I,U,X,c,i
             when three-ahead=y stress=secondary after!=labials -> neutral A+1 R
           end
-          when three-ahead!=pause,I,S,d,o,r sound!=@,A,E,H,I,L,U,X,c,e,i previous-stress!=none two-ahead=I,U -> neutral A+1 R
+          when three-ahead!=pause,I,S,d,o,r sound!=@,A,E,H,I,L,U,X,c,e,i previous-stress!=none two-ahead=near-close-vowels -> neutral A+1 R
         end
         within two-ahead=H,I,L,R,U,X,a,c,e,i,o
           within before!=alveolars after=y two-ahead!=c,i
@@ -7305,12 +7290,12 @@ within join!=none,edge
           when sound!=A,H,X,u two-back!=L -> neutral A+1 NA
         end
         within after!=D,L,T
-          when sound!=e after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress=primary two-back=L,Z,e,f,g,t,u,v,y,z -> neutral A+1 R
-          within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress=primary
+          when sound!=e after=voiced next-stress=primary two-back=L,Z,e,f,g,t,u,v,y,z -> neutral A+1 R
+          within after=voiced next-stress=primary
             when three-ahead=L,U,X,d sound=A,L,U,c,u -> neutral A+1 R
             when three-ahead!=L,U,X,d sound=o,u onset!=none -> neutral A+1 R
           end
-          within sound!=c,e,o,u after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress=primary
+          within sound!=c,e,o,u after=voiced next-stress=primary
             when three-ahead!=L,U,X,d two-ahead=c -> neutral A+1 R
           end
         end
@@ -7319,11 +7304,11 @@ within join!=none,edge
           within sound!=A,e,o,u after!=unlisted,pause,G,S,T,f,k,m,n,p,s,t,?,edge next-stress=primary
             when three-ahead=F,l,n,r,s,t,z two-ahead!=c -> neutral A+1 R
           end
-          within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress=primary three-ahead!=alveolars
+          within after=voiced next-stress=primary three-ahead!=alveolars
             when sound=A stress!=none -> neutral A+1 R
           end
         end
-        within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge before=alveolars two-back=a,b,g,k,l,t,v,w,x two-ahead=U,X,a,i,o,u,x stress!=secondary
+        within after=voiced before=alveolars two-back=a,b,g,k,l,t,v,w,x two-ahead=U,X,a,i,o,u,x stress!=secondary
           when sound!=@,A,H,L,X,u,x -> neutral A+1 NA
           when two-back=vowels sound!=X,x -> neutral A+1 NA
         end
@@ -7344,10 +7329,10 @@ within join!=none,edge
           when sound!=@,A,U,o,x -> neutral A+1 NA
         end
         within after!=D,L,T
-          within sound!=e after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress!=primary
+          within sound!=e after=voiced next-stress!=primary
             when before=alveolars two-back!=a,b,g,k,l,t,v,w,x three-ahead=H,R,c,y -> neutral A+1 R
           end
-          within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress!=primary before=alveolars two-back!=a,b,g,k,l,t,v,w,x
+          within after=voiced next-stress!=primary before=alveolars two-back!=a,b,g,k,l,t,v,w,x
             when sound=A stress!=none -> neutral A+1 R
             within after=fricatives
               when sound=o,u -> neutral A+1 R
@@ -7373,16 +7358,16 @@ within join!=none,edge
             when sound=c stress=primary -> neutral A+1 R
           end
         end
-        within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge three-ahead=alveolars two-back=I,a,w
+        within after=voiced three-ahead=alveolars two-back=I,a,w
           when sound=A stress!=primary -> neutral A+1 NA
         end
         within after!=D,L,T
-          within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress!=primary before!=alveolars
+          within after=voiced next-stress!=primary before!=alveolars
             within three-ahead=F,L,d,l,n,s,t two-ahead!=H two-back=I,a,w
               when sound=@,A,H,I,o -> neutral A+1 R
             end
           end
-          within sound!=e after!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within sound!=e after=voiced
             within next-stress!=primary before!=alveolars three-ahead=F,L,d,l,n,s,t
               when two-back!=I,a,l,w sound!=c two-ahead=I -> neutral A+1 R
             end
@@ -7390,7 +7375,7 @@ within join!=none,edge
               when sound!=c two-back=y after=alveolars -> neutral A+1 R
             end
           end
-          within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within after=voiced
             within next-stress!=primary before!=alveolars two-back!=I,a,l,w,y
               when two-ahead!=H three-ahead=s,t sound=X -> neutral A+1 R
             end
@@ -7403,17 +7388,17 @@ within join!=none,edge
           end
         end
         within after!=D,L,T
-          within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress!=primary before!=alveolars
+          within after=voiced next-stress!=primary before!=alveolars
             within three-ahead!=F,G,L,d,l,n,r,s,t,z two-ahead!=H two-back=o
               when sound=L -> neutral A+1 R
             end
           end
-          within sound!=c,e,x after=D,Z,v,z next-stress!=primary
+          within sound!=c,e,x after=voiced-fricatives next-stress!=primary
             within before!=alveolars three-ahead!=F,G,L,d,l,n,r,s,t,z two-back!=l,o,u
               when two-ahead=o -> neutral A+1 R
             end
           end
-          within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge next-stress!=primary before!=alveolars
+          within after=voiced next-stress!=primary before!=alveolars
             within three-ahead!=F,G,L,d,l,n,r,s,t,z two-ahead!=H,o sound=H
               when two-back=glides -> neutral A+1 R
             end
@@ -7431,14 +7416,14 @@ within join!=none,edge
         when sound!=I,e,o after=unlisted,pause,k,p,t,?,edge three-ahead=A,f,t,x stress=primary -> neutral A+1 R
         when sound=@ before!=alveolars stress=none -> neutral A+1 NA
         within after!=D,L,T
-          within after=unlisted,pause,S,T,f,k,p,s,t,?,edge three-ahead!=A,f,t,x
+          within after!=voiced three-ahead!=A,f,t,x
             within sound=@
               when after=fricatives -> neutral A+1 R
               when before=alveolars after!=labials -> neutral A+1 R
             end
             when two-back=L sound=u -> neutral A+1 R
           end
-          within sound!=I,e,o after=unlisted,pause,S,T,f,k,p,s,t,?,edge three-ahead!=A,f,t,x
+          within sound!=I,e,o after!=voiced three-ahead!=A,f,t,x
             when sound!=@ two-back=w stress=secondary -> neutral A+1 R
             when two-back!=L,w two-ahead=x after=fricatives -> neutral A+1 R
           end
@@ -7703,7 +7688,7 @@ within join!=none,edge
           within two-back!=X three-ahead=S,Z,b,d,f,g,k,l
             within two-back!=A,e,s
               within after=pause,A,E,H,I,U,X,a,c stress=primary sound=E,U,X,c
-                when next-stress!=none three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 R
+                when next-stress!=none three-ahead=voiced -> neutral A+1 R
               end
               when stress=primary after=U sound=x -> neutral A+1 R
               when after=pause,A,E,H,I,U,X,a,c stress!=primary onset=h sound=A,u -> neutral A+1 R
@@ -7751,11 +7736,11 @@ within join!=none,edge
           when three-ahead!=liquids previous-stress=none sound=i after=i -> neutral A+1 R
           within previous-stress!=none
             when three-ahead=G sound=H,o -> neutral A+1 R
-            when three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=U,o after=H,a onset=none -> neutral A+1 R
+            when three-ahead!=voiced sound=U,o after=H,a onset=none -> neutral A+1 R
           end
         end
         when sound!=X after=c -> neutral A+1 NA
-        within two-back=unlisted,pause,F,R,T,d,m,n,v,w,x,y,z,?,edge previous-stress!=none three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within two-back=unlisted,pause,F,R,T,d,m,n,v,w,x,y,z,?,edge previous-stress!=none three-ahead!=voiced
           when after!=A,E,H,I,U,X,a sound=X,i onset=none -> neutral A+1 R
         end
       end
@@ -7804,7 +7789,7 @@ within join!=none,edge
           when sound=@ -> neutral A+1 R
           when after=A stress=secondary -> neutral A+1 R
         end
-        when three-ahead!=fricatives two-back=g sound=E,H,c -> neutral A+1 R
+        when three-ahead!=fricatives two-back=g sound=open-mid-vowels -> neutral A+1 R
         when two-back!=Z,g three-ahead!=fricatives two-ahead=u sound=U,e -> neutral A+1 R
         within three-ahead!=fricatives two-ahead!=u
           when two-back=H sound=X -> neutral A+1 R
@@ -7876,7 +7861,7 @@ within join!=none,edge
               when two-back=s sound=E three-ahead=labials -> neutral A+1 R
             end
           end
-          when two-back=L,U,i,p,edge stress!=none sound!=I,U -> neutral A+1 NA
+          when two-back=L,U,i,p,edge stress!=none sound!=near-close-vowels -> neutral A+1 NA
           when three-ahead!=b,g after!=A,E,H,I,U,X,a,c two-back=L,U,i,p,edge sound=I,U,c,e,i,u -> neutral A+1 R
           when three-ahead!=D,s,t,w after!=u -> neutral A+1 NA
           within three-ahead!=b,g
@@ -8165,7 +8150,7 @@ within after=unlisted,pause,@,A,F,H,L,R,X,a,c,e,i,k,o,p,t,u,x,?
           otherwise -> neutral A+1 YB
         end
         within sound=E
-          when three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 YB
+          when three-ahead=voiced -> neutral A+1 YB
           when after!=alveolars -> neutral A+1 YNA
         end
         within sound!=E
@@ -8540,12 +8525,12 @@ within after=unlisted,pause,@,A,F,H,L,R,X,a,c,e,i,k,o,p,t,u,x,?
             when two-ahead!=e,i,o -> neutral A+1 NA
             when stress=primary after=alveolars -> neutral A+1 NA
           end
-          within three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within three-ahead=voiced
             when sound=o two-ahead=a -> neutral A+1 R
             when sound=i two-back=R,Z -> neutral A+1 R
             when sound=U stress=secondary -> neutral A+1 R
           end
-          when sound!=A,X three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 NA
+          when sound!=A,X three-ahead=voiced -> neutral A+1 NA
           when sound=I after=alveolars -> neutral A+1 R
           when sound=x after=velars -> neutral A+1 R
           within sound!=A,X two-back!=Z,b
@@ -9216,7 +9201,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
           when two-back!=@,A,D,E,H,L,R,S,X,a,f,i,l,m,n,o,u,v,x,edge -> neutral S+1 YNA
           when stress=none after!=glides -> neutral S+1 YNA
         end
-        when three-ahead!=nasals duration=under-5ms after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A YB
+        when three-ahead!=nasals duration=under-5ms after=voiced -> neutral A YB
       end
       within three-ahead!=pause,@,A,E,H,I,L,R,U,X,a,c,e,i,m,o,u,x
         within previous-duration=under-11ms
@@ -9275,8 +9260,8 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
         otherwise -> neutral S+1 N3A
       end
       within three-ahead=m
-        when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> neutral S+1 YB
-        when after=unlisted,pause,S,T,f,k,p,s,t,?,edge previous-stress!=none -> neutral S+1 YB
+        when after=voiced stress=primary -> neutral S+1 YB
+        when after!=voiced previous-stress!=none -> neutral S+1 YB
       end
       within three-ahead!=n,y
         within three-ahead!=m
@@ -9288,7 +9273,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
       when sound=x -> omit
       when previous-stress=none,edge sound=c after=fricatives -> neutral S+1 YNA
       within previous-stress!=none,edge
-        when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 YNA
+        when after=voiced -> neutral S+1 YNA
         when stress=none two-ahead!=labials -> neutral S+1 YNA
       end
     end
@@ -9299,14 +9284,14 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
       when next-transition=under-3ms after!=edge -> neutral A N2A
       within next-transition=at-least-3ms
         when after=vowels -> omit
-        when next-transition=under-4ms after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A N2A
+        when next-transition=under-4ms after=voiced -> neutral A N2A
       end
       otherwise -> neutral S+1 N2A
     end
     within syllable-size=under-5
       within three-ahead=pause,@,A,E,H,I,L,R,U,X,a,c,e,i,o,u,x,y
         within three-ahead!=glides
-          when next-transition=under-2ms after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A YB
+          when next-transition=under-2ms after=voiced -> neutral A YB
           otherwise -> neutral S+1 YB
         end
         when after=T,g,n,z two-back!=z -> neutral S+1 YB
@@ -9336,7 +9321,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
             when before=labials after=F,L,d,l,n,r,t three-ahead=labials -> neutral S+1 YB
           end
           within three-ahead!=nasals
-            when next-transition=under-4ms after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A YNA
+            when next-transition=under-4ms after=voiced -> neutral A YNA
             within next-transition=at-least-4ms
               when sound=R after!=nasals -> neutral S+1 N3A
               when sound=U after=edge -> neutral S+1 N3A
@@ -9379,7 +9364,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
         when sound=A,E,H,I,U,i,u,x after=velars before!=labials -> neutral S+1 N3A
         when after=y sound=H -> neutral S+1 N3A
         when after!=unlisted,pause,G,S,T,f,g,k,p,s,t,y,?,edge before=labials sound=A -> neutral S+1 N3A
-        when after=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=i -> neutral S+1 N3A
+        when after!=voiced sound=i -> neutral S+1 N3A
         within sound!=A,E,H,I,U,i,u,x
           when transition=under-4ms -> neutral A N3A
           within three-ahead=g,l,n,w
@@ -9410,7 +9395,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
       when sound=I after=S,w,z before!=labials -> neutral S+1 N2A
       when after=v sound=R,X two-back=fricatives -> neutral S+1 N2A
       when sound!=I,R,X after=v next-stress=edge before=labials -> neutral S+1 N2A
-      when sound=x after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 N2A
+      when sound=x after!=voiced -> neutral S+1 N2A
       when after!=v sound=e two-back=H -> neutral S+1 N2A
       within sound!=I
         when after!=v sound!=e,x two-back=D three-ahead=pause -> neutral S+1 N2A
@@ -9749,7 +9734,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
           end
         end
         within duration=under-28ms two-back!=a,m,n,edge
-          when three-ahead=H after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 YB
+          when three-ahead=H after=voiced -> neutral S+1 YB
           when three-ahead=a after=glides -> neutral A N2A
         end
         when three-ahead!=L,R,a,o duration=under-28ms two-back!=a,m,n,edge after=oral-stops -> neutral A N2A
@@ -9761,7 +9746,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
             when sound=a -> neutral S+1 YB
             when after!=alveolars -> neutral S+1 YB
             within previous-stress!=primary
-              when after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 YB
+              when after!=voiced -> neutral S+1 YB
               when next-stress!=none after!=fricatives -> neutral S+1 YB
             end
             when next-stress!=none two-ahead=alveolars previous-stress=none -> neutral S+1 YB
@@ -9995,7 +9980,7 @@ within before!=D,F,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,z
         end
         within three-ahead!=x two-back=postalveolars
           when after!=G,l,m,n,s,w,z -> neutral S+1 N2A
-          when after=unlisted,pause,S,T,f,k,p,s,t,?,edge sound!=a -> neutral S+1 N2A
+          when after!=voiced sound!=a -> neutral S+1 N2A
         end
         when two-back=d two-ahead=alveolars three-ahead=a -> neutral S+1 YB
         within three-ahead!=x two-back=d
@@ -10087,8 +10072,8 @@ within onset=h
     within next-join=syllable
       within two-ahead=D,E,G,S,T,Z,b,d,f,g,k,l,p,r,s,t,v,w,y,z
         within two-ahead=vowels
-          when three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=I before!=alveolars -> neutral A+1 NA
-          when sound=@,A,E,H,L,a,e three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A+1 NA
+          when three-ahead=voiced sound=I before!=alveolars -> neutral A+1 NA
+          when sound=@,A,E,H,L,a,e three-ahead!=voiced -> neutral A+1 NA
           when sound!=@,A,E,H,I,L,a,e after!=labials -> neutral A+1 NA
         end
         when two-ahead!=vowels sound=E after=fricatives -> neutral A+1 NA
@@ -10255,7 +10240,7 @@ within before=l
         when after=fricatives -> neutral A N3A
       end
       within sound=u
-        when two-back=Z,d,i,x,z after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A YB
+        when two-back=Z,d,i,x,z after!=voiced -> neutral A YB
         when two-back=x three-ahead=pause -> neutral A N2A
         when two-back=Z,d,i,x,z -> neutral S+1 N2A
       end
@@ -10266,7 +10251,7 @@ within before=l
         when two-back!=H sound=o after=S,g -> neutral S+1 N2A
       end
       within sound!=R,a,o,u three-ahead!=G,u two-back=@
-        when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge two-ahead=fricatives -> neutral S+1 N2A
+        when after=voiced two-ahead=fricatives -> neutral S+1 N2A
       end
       otherwise -> neutral A N2A
     end
@@ -10337,7 +10322,7 @@ within before=l
           within stress=none two-back!=G,R,S,a,f,g,l,t,u
             when sound=A,E,H,I,L,o three-ahead=I,a,c,e,o two-ahead!=alveolars -> neutral S+1 YB
             when three-ahead=I,a,c,e,o sound=E,L,o two-back!=fricatives -> neutral S+1 YB
-            when three-ahead!=I,a,c,e,o sound=A after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 YB
+            when three-ahead!=I,a,c,e,o sound=A after!=voiced -> neutral S+1 YB
           end
           when sound!=@,A,E,H,I,L,o stress=none two-back=D,T,Z,s,v,z two-ahead!=alveolars -> neutral S+1 YB
         end
@@ -10445,7 +10430,7 @@ within duration=under-5ms
         when sound=a after!=alveolars -> neutral A R
       end
       within two-ahead!=pause,G,H,L,R,S,T,U,Z,a,d,g,m,s,t,u,v,w
-        when three-ahead=@,Z,e,g,i sound!=H after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral A R
+        when three-ahead=@,Z,e,g,i sound!=H after=voiced -> neutral A R
         within three-ahead!=@,Z,e,g,i
           when after=T,b stress!=none -> neutral A R
           when after!=T,b sound=o stress=none -> neutral A R
@@ -10473,7 +10458,7 @@ within duration=under-5ms
           when after=T -> neutral A R
           when after=velars sound=X -> neutral A R
         end
-        when after=g,k sound=U -> neutral A R
+        when after=velar-stops sound=U -> neutral A R
       end
       within two-ahead!=G,H,U,Z next-join=syllable two-back!=I,L,T,Z,a,f,y
         within three-ahead!=U,a,c,e,edge after!=D,G,S,T,Z,f,g,k,s,v,z sound=e
@@ -10786,7 +10771,7 @@ within word-size=at-least-14
               when after!=liquids -> neutral S+1 NA
             end
           end
-          within before=alveolars after!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within before=alveolars after=voiced
             when sound=i -> neutral S+1 R
             when sound=e stress=primary -> neutral S+1 R
           end
@@ -10808,7 +10793,7 @@ within word-size=at-least-14
         end
         within two-back!=G,c,e,i,p,u,y,z
           when two-ahead=c,e,i after=D,Z,d,g,l,r,w sound=A,E,I,L,U,c,e,i,o -> neutral S+1 NA
-          when two-ahead!=c,e,i three-ahead=X sound=A,I,L,U,a,c,e after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+          when two-ahead!=c,e,i three-ahead=X sound=A,I,L,U,a,c,e after=voiced -> neutral S+1 NA
         end
         when two-ahead!=c,e,i three-ahead=X sound=L after=alveolars -> neutral S+1 NA
         within two-back!=G,c,e,i,p,u,y,z two-ahead!=c,e,i three-ahead=H
@@ -10827,8 +10812,8 @@ within word-size=at-least-14
           when three-ahead!=H two-back!=U after=G sound=a -> neutral S+1 NA
           when three-ahead!=H,X after!=G,l,r,v two-back=@,A sound=L -> neutral S+1 NA
         end
-        when three-ahead!=H,X after=g,k two-back=@,A sound=E,I -> neutral S+1 NA
-        when two-back!=@,A,G,U,c,e,i,p,u,y,z three-ahead!=H,X two-ahead=L after=S,Z,y sound=X,i,u -> neutral S+1 NA
+        when three-ahead!=H,X after=velar-stops two-back=@,A sound=E,I -> neutral S+1 NA
+        when two-back!=@,A,G,U,c,e,i,p,u,y,z three-ahead!=H,X two-ahead=L after=S,Z,y sound=close-vowels -> neutral S+1 NA
         when three-ahead!=X two-back!=@,A two-ahead!=L sound=o after=Z before!=alveolars -> neutral S+1 NA
         within two-back!=@,A,G,U,c,e,i,p,u,y,z two-ahead!=L,c,e,i three-ahead!=H,X
           when after!=l,r,v sound=a before!=alveolars -> neutral S+1 NA
@@ -10924,7 +10909,7 @@ within duration=at-least-116ms
         end
         within two-back=unlisted,pause,D,F,L,b,f,y,?
           when two-ahead=a,c,e,i,o,x after!=nasals -> neutral S+1 NA
-          when after=S,s before!=n -> neutral S+1 NA
+          when after=voiceless-sibilants before!=n -> neutral S+1 NA
         end
       end
       within two-ahead!=A,E,H,I,L,R,U,X,a,c,e,i,n,o,u,x
@@ -11054,7 +11039,7 @@ within duration=at-least-116ms
       when before=alveolars after!=fricatives -> neutral S+1 NA
       within previous-stress!=edge
         when after!=D,S,Z,f,r,z -> neutral S+1 R
-        within after=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within after!=voiced
           when stress!=primary after!=labiodentals -> neutral S+1 R
           when before=alveolars stress=none -> neutral S+1 R
         end
@@ -11140,7 +11125,7 @@ within duration=at-least-116ms
     end
     within three-ahead!=pause
       within three-ahead=L
-        when after=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=a -> neutral S+1 NA
+        when after!=voiced sound=a -> neutral S+1 NA
         when after!=postalveolars sound!=X -> neutral S+1 R
         otherwise -> neutral S+1 NA
       end
@@ -11201,7 +11186,7 @@ within duration=at-least-116ms
             end
           end
         end
-        when after=g,k three-ahead=@,A,D,E,G,H,I,R,S,T,U,X,Z,a two-ahead!=L two-back=H,S,f -> neutral S+1 NA
+        when after=velar-stops three-ahead=@,A,D,E,G,H,I,R,S,T,U,X,Z,a two-ahead!=L two-back=H,S,f -> neutral S+1 NA
         within three-ahead=@,A,E,H,I,R,U,X,a
           when sound=U,i after=y -> neutral S+1 R
           when sound!=E,U,i two-ahead=U before=alveolars -> neutral S+1 R
@@ -11275,7 +11260,7 @@ within next-transition=at-least-21ms
         when stress=none sound=L after!=fricatives -> neutral S+1 R
         when sound=@,H,L stress!=none after!=G,S,Z,b,d,g,n,s,v,edge -> neutral S+1 R
         when after=Z sound=@ -> neutral S+1 R
-        within two-back!=unlisted,pause,A,F,H,T,a,b,e,r,s,? sound=u after=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within two-back!=unlisted,pause,A,F,H,T,a,b,e,r,s,? sound=u after!=voiced
           when stress!=none -> neutral S+1 NA
         end
         when sound=u after!=Z,d,f,w,edge -> neutral S+1 R
@@ -11289,7 +11274,7 @@ within next-transition=at-least-21ms
         within three-ahead=postalveolars
           within after=postalveolars
             when sound!=@,L,R,U,a,c -> neutral S+1 R
-            when stress=primary after!=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=L -> neutral S+1 R
+            when stress=primary after=voiced sound=L -> neutral S+1 R
           end
           when after!=S,Z,b,f,w,y sound=@ -> neutral S+1 R
           when after=D sound=o -> neutral S+1 R
@@ -11346,7 +11331,7 @@ within next-transition=at-least-21ms
           when after=f sound=a stress=none -> neutral S+1 R
           when sound=c after=Z stress=none -> neutral S+1 R
         end
-        within three-ahead!=postalveolars two-ahead!=I,U
+        within three-ahead!=postalveolars two-ahead!=near-close-vowels
           when two-ahead!=R three-ahead!=G,g,k,z two-back=Z after=D sound!=L -> neutral S+1 R
           when three-ahead!=G,g,k,z two-back=R after=Z sound=a -> neutral S+1 R
         end
@@ -11399,7 +11384,7 @@ within next-transition=at-least-21ms
       end
       when two-ahead=glides sound=H stress=none -> neutral S+1 R
       within sound=@,H,L after=D,S,T,Z,b,d,f,g,l,n,r,s,v,w,y,z,edge
-        when two-ahead=nasals three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 R
+        when two-ahead=nasals three-ahead!=voiced -> neutral S+1 R
         when next-stress!=secondary three-ahead=nasals two-ahead=o -> neutral S+1 R
         when three-ahead=nasals two-ahead=X stress=primary sound!=L -> neutral S+1 R
       end
@@ -11470,7 +11455,7 @@ within next-transition=at-least-21ms
       end
     end
     within three-ahead!=pause,@,D,E,H,L,R,U,Z,a,b,p,x
-      when sound=R,c after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+      when sound=R,c after=voiced -> neutral S+1 NA
       within sound!=R,c
         within after=D,y
           when after=fricatives stress=primary -> neutral S+1 R
@@ -11484,7 +11469,7 @@ within next-transition=at-least-21ms
         when sound=L after=S,m,n,w two-ahead=@,U,a,c -> neutral S+1 NA
         within two-ahead!=e
           within sound!=L,o
-            when after=v two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+            when after=v two-back=voiced -> neutral S+1 NA
             when after=Z sound!=H stress!=none -> neutral S+1 NA
           end
           when after=z sound=@ -> neutral S+1 NA
@@ -11735,7 +11720,7 @@ within next-transition=at-least-21ms
         when after=oral-stops stress!=none -> neutral S+1 R
         when after=S,Z,f,g,m,n,r,s,w,y,z -> neutral S+1 NA
       end
-      when three-ahead!=D,L,S,b,d,f,k,l,m,p,t,w,y sound=L after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+      when three-ahead!=D,L,S,b,d,f,k,l,m,p,t,w,y sound=L after=voiced -> neutral S+1 NA
       otherwise -> neutral S+1 R
     end
     within after!=D,G,S,T,Z,b,d,g,l,m,n,r,s,v,y,z
@@ -11788,7 +11773,7 @@ within next-transition=at-least-21ms
       within two-back!=H
         when three-ahead=t sound!=@,U,X after!=oral-stops -> neutral S+1 R
         within two-ahead!=a
-          when three-ahead=labiodentals after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+          when three-ahead=labiodentals after=voiced -> neutral S+1 NA
           when three-ahead!=f,r,v after!=n stress!=secondary -> neutral S+1 NA
           when three-ahead=y sound=L -> neutral S+1 R
           within three-ahead!=f,l,r,v after!=D,n two-ahead!=L
@@ -11819,10 +11804,10 @@ within next-transition=at-least-21ms
           end
         end
         when three-ahead!=S,l,n,r,y two-ahead=E,x -> neutral S+1 NA
-        when two-ahead!=A,H,I,L three-ahead=T,p after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+        when two-ahead!=A,H,I,L three-ahead=T,p after=voiced -> neutral S+1 NA
         within three-ahead!=S,T,l,n,p,r,y two-ahead!=A,H,I,L
           when after=dentals -> neutral S+1 NA
-          when sound=H three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+          when sound=H three-ahead!=voiced -> neutral S+1 NA
         end
         otherwise -> neutral S+1 R
       end
@@ -11858,7 +11843,7 @@ within next-transition=at-least-21ms
         within three-ahead!=b two-ahead=@,A,H,I,L,a,c,e,i,o,x after!=unlisted,pause,F,L,S,T,d,f,k,l,m,n,p,r,s,t,z,?,edge
           when two-back=alveolars sound=L -> neutral S+1 R
         end
-        within two-ahead=@,A,H,I,L,a,c,e,i,o,x after!=unlisted,pause,D,G,S,T,Z,f,k,l,p,s,t,?,edge three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+        within two-ahead=@,A,H,I,L,a,c,e,i,o,x after!=unlisted,pause,D,G,S,T,Z,f,k,l,p,s,t,?,edge three-ahead=voiced
           when sound=L -> neutral S+1 NA
         end
       end
@@ -11877,11 +11862,11 @@ within next-transition=at-least-21ms
           end
         end
         within two-back=Z,a,i,k,m,o two-ahead=@,A,H,I,L,a,c,e,i,o,x after!=unlisted,pause,G,S,T,f,k,m,n,p,s,t,?,edge
-          when three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=L stress=none -> neutral S+1 R
+          when three-ahead!=voiced sound=L stress=none -> neutral S+1 R
         end
       end
       when three-ahead!=b,l two-back=Z,a,i,k,m,o sound=L after=liquids stress!=primary -> neutral S+1 R
-      within two-back=Z,a,i,k,m,o two-ahead=@,A,H,I,L,a,c,e,i,o,x three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within two-back=Z,a,i,k,m,o two-ahead=@,A,H,I,L,a,c,e,i,o,x three-ahead!=voiced
         within after=D,G,Z
           when sound=u -> neutral S+1 R
           when after=D,T,f,s,v,z sound=@ -> neutral S+1 R
@@ -11892,10 +11877,10 @@ within next-transition=at-least-21ms
         when three-ahead!=l two-back!=alveolars sound!=L after=b,g,l stress=primary -> neutral S+1 R
         when two-ahead=@,A,H,I,L,a,c,e,i,o,x three-ahead!=l two-back!=alveolars after=b,g sound=@ -> neutral S+1 R
       end
-      within two-back=Z,a,i,k,l,m,n,o,t two-ahead=@,A,H,I,L,a,c,e,i,o,x after=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within two-back=Z,a,i,k,l,m,n,o,t two-ahead=@,A,H,I,L,a,c,e,i,o,x after!=voiced
         when three-ahead=dentals -> neutral S+1 R
       end
-      within three-ahead!=b,l two-back=Z,a,i,k,l,m,n,o,t two-ahead=@,A,H,I,L,a,c,e,i,o,x after=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within three-ahead!=b,l two-back=Z,a,i,k,l,m,n,o,t two-ahead=@,A,H,I,L,a,c,e,i,o,x after!=voiced
         when sound=U stress=primary -> neutral S+1 R
         when sound!=U after=alveolars stress!=primary -> neutral S+1 R
       end
@@ -12049,7 +12034,7 @@ within word-size=under-9
       end
       within stress=secondary
         when two-back!=unlisted,pause,F,L,T,Z,l,n,p,s,v,y,? after!=w two-ahead!=u three-ahead=m sound=E -> neutral S+1 R
-        within after!=D,F,L,d,l,n,r,s,t,w,z two-ahead!=u sound!=I,U
+        within after!=D,F,L,d,l,n,r,s,t,w,z two-ahead!=u sound!=near-close-vowels
           when two-back!=unlisted,pause,@,F,L,T,Z,l,n,p,s,v,y,z,?,edge three-ahead=l -> neutral S+1 R
         end
       end
@@ -12146,7 +12131,7 @@ within three-ahead=vowels-or-pause
         when two-back=A,E,H,I,R,S,X,a,d,i,k,l,n,o,p,r,t,v,y,edge previous-stress!=none,primary three-ahead!=pause,@,E,I,R,U,a,c,i,o,u,x -> neutral S+1 R
         when previous-stress!=none,primary syllable-size=under-3 three-ahead=a sound=X -> neutral S+1 R
         within two-back=A,E,H,I,R,S,X,a,d,i,k,l,n,o,p,r,t,v,y,edge
-          when after=unlisted,pause,S,T,f,k,p,s,t,?,edge before!=alveolars stress=none -> neutral S+1 NA
+          when after!=voiced before!=alveolars stress=none -> neutral S+1 NA
           when previous-stress!=none,primary syllable-size=at-least-3 sound!=@ after=fricatives -> neutral S+1 R
         end
         when two-back!=A,E,H,I,R,S,X,a,d,i,k,l,n,o,p,r,t,v,y,edge sound!=A -> neutral S+1 R
@@ -12241,7 +12226,7 @@ within three-ahead=vowels-or-pause
         end
         within sound!=x
           when two-back=n after!=Z,m,w,y -> neutral S+1 R
-          when sound!=i two-back=v after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 R
+          when sound!=i two-back=v after!=voiced -> neutral S+1 R
         end
         when two-back=v sound=a -> neutral A NA
         when two-back=@ sound!=E after!=oral-stops -> neutral S+1 NA
@@ -12351,7 +12336,7 @@ within stress=primary
           within three-ahead!=p after!=labiodentals previous-class=glide,liquid
             when two-back!=A,H,I,L,R,S,X,Z,a,b,e,f,i,l,n,p,u,w,z -> neutral S+1 R
           end
-          within after!=labiodentals previous-class=glide,liquid two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within after!=labiodentals previous-class=glide,liquid two-back=voiced
             when three-ahead=m sound!=E -> neutral S+1 R
           end
         end
@@ -12361,11 +12346,11 @@ within stress=primary
             when after=glides -> neutral S+1 R
           end
           within three-ahead!=p after!=labiodentals previous-class=glide,liquid
-            when two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=X -> neutral S+1 R
+            when two-back!=voiced sound=X -> neutral S+1 R
           end
         end
         within after!=b,f,v two-ahead=@,A,E,H,I,L,R,U,a three-ahead!=p
-          when previous-class=glide,liquid two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge sound=x after!=glides -> neutral S+1 R
+          when previous-class=glide,liquid two-back!=voiced sound=x after!=glides -> neutral S+1 R
           within previous-class!=glide,liquid two-back=L
             when sound=R -> neutral A NA
             otherwise -> neutral S+1 R
@@ -12431,9 +12416,9 @@ within two-back!=G,H,L,R,U,X,a,b,d,e,f,o,p,t,x,y,z,edge
         end
         within three-ahead=g
           when sound=x before=alveolars -> neutral S+1 NA
-          when after!=Z,z -> neutral S+1 R
+          when after!=voiced-sibilants -> neutral S+1 R
         end
-        when three-ahead=D,S,T,Z,b,k,l,p,r,s two-ahead=u sound=x after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+        when three-ahead=D,S,T,Z,b,k,l,p,r,s two-ahead=u sound=x after!=voiced -> neutral S+1 NA
         within before!=liquids three-ahead=D,S,T,Z,b,k,l,p,r,s two-back!=g
           when two-ahead!=n -> neutral S+1 R
           when sound!=L,X -> neutral S+1 R
@@ -12554,7 +12539,7 @@ within after=G,S,T,Z,d,g,m,n,r,v,y,edge
               when stress!=none after!=S,Z,d -> neutral S+1 R
             end
             within stress!=none
-              when sound!=x after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 R
+              when sound!=x after!=voiced -> neutral S+1 R
               when sound=E after=fricatives -> neutral S+1 R
             end
             when after!=S,T,Z,d,g,m,n,r sound!=x -> neutral S+1 R
@@ -12574,7 +12559,7 @@ within after=G,S,T,Z,d,g,m,n,r,v,y,edge
         end
         when three-ahead=D,G,L,b,d,f,k,l,m,s,t,v,w,y two-ahead=E,X,c,o,x previous-stress=primary after!=glides -> neutral S+1 R
         within two-ahead=A,E,H,I,R,U,X,a,c,e,o,u,x three-ahead!=p previous-stress!=primary
-          when after=n two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 R
+          when after=n two-back!=voiced -> neutral S+1 R
         end
         within three-ahead=D,G,L,b,d,f,k,l,m,p,s,t,v,w,y
           within two-ahead=A,E,H,I,R,U,X,a,c,e,o,u,x
@@ -12584,7 +12569,7 @@ within after=G,S,T,Z,d,g,m,n,r,v,y,edge
           when after!=d sound=E,I,X,x two-ahead=I,e,x -> neutral S+1 NA
         end
         within two-ahead=A,E,H,I,R,U,X,a,c,e,i,m,o,u,x
-          when three-ahead=D,G,L,b,d,f,k,l,m,p,s,t,v,w,y two-ahead!=A,E,H,I,R,U,X,a,c,e,o,u,x after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+          when three-ahead=D,G,L,b,d,f,k,l,m,p,s,t,v,w,y two-ahead!=A,E,H,I,R,U,X,a,c,e,o,u,x after=voiced -> neutral S+1 NA
           when three-ahead!=D,G,L,b,d,f,k,l,m,p,s,t,v,w,y after=g,v -> neutral S+1 NA
         end
         when two-ahead!=A,E,H,I,R,U,X,a,c,e,i,m,o,u,x three-ahead=G,L,Z,k,n sound!=x -> neutral S+1 NA
@@ -12633,7 +12618,7 @@ within after=G,S,T,Z,d,g,m,n,r,v,y,edge
         when two-back=G,H,R,U,X,a,d,e,o,p,y,z,edge -> neutral S+1 NA
       end
       within two-ahead!=A,E,H,I,L,R,U,X,a,c,i,n,o,u,x
-        when sound=E,R after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> neutral S+1 NA
+        when sound=E,R after=voiced -> neutral S+1 NA
         when after=liquids -> neutral S+1 NA
       end
     end
@@ -12655,21 +12640,21 @@ within after!=G,S,T,Z,d,g,m,n,r,v,y,edge
     within two-back=H,L,U,X,a,b,f,p,y,z
       within three-ahead=L,S,T,b,d,f,k,l,m,n,p,r,s,t,v,y,z
         within two-back=a
-          within three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within three-ahead=voiced
             when after!=D,l,s sound=E,X next-stress=primary -> neutral S+1 NA
             when sound=E,X after=labiodentals before!=alveolars -> neutral S+1 NA
             when after=alveolars sound=I -> neutral S+1 NA
           end
           when sound!=E,X after=alveolars before!=alveolars stress=none -> neutral S+1 NA
-          within three-ahead!=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within three-ahead=voiced
             when after!=D,l,s -> neutral S+1 R
             when sound=X after!=fricatives -> neutral S+1 R
           end
-          within three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge after=F,L,d,l,n,r,t sound!=x
+          within three-ahead!=voiced after=F,L,d,l,n,r,t sound!=x
             when stress=none before=alveolars -> neutral S+1 R
           end
           when after=z sound!=x stress!=none -> neutral S+1 R
-          within three-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge
+          within three-ahead!=voiced
             when after=s,t sound!=x before=alveolars stress=none -> neutral S+1 R
             when after!=alveolars three-ahead=labiodentals -> neutral S+1 R
           end

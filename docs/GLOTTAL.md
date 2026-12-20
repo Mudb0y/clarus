@@ -27,7 +27,7 @@ Run the following from the top of the checkout in Bash.
 ```sh
 zig build -Drule-vm -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
-gb=(lang/engb/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,glottal.rules})
+gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,glottal.rules})
 "$dc" --check "${gb[@]}"
 for track in OQ DI; do
     "$dc" --explain "targets/$track" snd=a snd_prev=pause onset=2 interior=51 "${gb[@]}"
@@ -55,10 +55,9 @@ Restore the original level and rebuild to finish the experiment.
 ## Writing a decision
 
 [Japanese](../lang/jajp/data/glottal.rules) only needs one level.
+The [shared group](GROUPS.md) `stops` selects `b d g k p t`.
 
 ```text
-group stops b d g k p t
-
 glottal OQ DI
 level modal 56 0
 
@@ -132,7 +131,7 @@ OQ stays at 18 until its next point at R. Inspect the same onset
 on a vowel and on `r`.
 
 ```sh
-ko=(lang/kokr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,glottal.rules})
+ko=(lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,glottal.rules})
 for sound in _A r; do
     for track in OQ DI; do
         "$dc" --explain "targets/$track" snd="$sound" onset=2 lead=4 "${ko[@]}"

@@ -5,22 +5,6 @@
 #: source F3 frequencies and spans inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
-group voiced @ A E E: E~ G I O OE R U Y Z a a~ b d e g i j l m n o oe oe~ o~ r u v w y z
-group velars G g k x
-
-group coronals d l n r s t z
-group fricatives S Z f s v x z X
-group glides j w
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group palatals j X
-group postalveolars S Z
-group stops b d g k p t
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
-
 span F3
 within sound!=pause,E,E:,G,R,S,U,Z,f,o,s,u,v,x,y,z
   within sound=b,p,t
@@ -30,14 +14,14 @@ within sound!=pause,E,E:,G,R,S,U,Z,f,o,s,u,v,x,y,z
       within after=unlisted,G,I,U,m,n,o,u,w,X
         within after=nasals
           when sound=p after=coronals -> end
-          when before=d,t sound=coronals -> at-release
+          when before=alveolar-stops sound=coronals -> at-release
           otherwise -> at-end
         end
         within sound=coronals
-          when after=I,w,X before=d,t -> release
+          when after=I,w,X before=alveolar-stops -> release
           within after!=I,w,X
             when before=unlisted,E,E:,E~,I,OE,S,Y,d,e,i,j,oe,t,y,X,edge next-transition=under-6ms interior=at-least-16ms -> release
-            when next-transition=under-6ms before=d,t -> release
+            when next-transition=under-6ms before=alveolar-stops -> release
           end
         end
       end
@@ -47,10 +31,10 @@ within sound!=pause,E,E:,G,R,S,U,Z,f,o,s,u,v,x,y,z
   within sound=d,g,k
     when sound=coronals after=nasals -> at-end
     when sound=voiced after=nasals -> at-end
-    when sound!=voiced after!=unlisted,@,A,G,a,a~,e,i,j,m,n before=g,k -> release
+    when sound!=voiced after!=unlisted,@,A,G,a,a~,e,i,j,m,n before=velar-stops -> release
     when after=nasals before=pause,G,S,Z,b,d,f,l,m,n,p,r,s,t,v,w,x,z -> at-end
     when before=pause,G,S,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,x,z after=nasals -> at-release
-    when sound!=voiced before=g,k -> release
+    when sound!=voiced before=velar-stops -> release
     when after=nasals -> at-end
     otherwise -> end
   end

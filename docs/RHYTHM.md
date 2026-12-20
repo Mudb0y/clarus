@@ -29,7 +29,7 @@ matching line, the duration and a diagnostic entry number.
 ```bash
 zig build host -Drule-vm -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
-ko=(lang/kokr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
+ko=(lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
 "$dc" --explain timing/lead snd=8 onset=1 "${ko[@]}" lang/kokr/data/timing.layout
 # This optional comparison needs the reference.
 "$dc" --check "${ko[@]}" lang/kokr/data/timing.clm
@@ -73,8 +73,8 @@ preview is a sample. Use `check-rules` to compare whole regions.
 
 ## Writing a program
 
-Keep the measured source header. Declare sound groups before the
-program and lengths just after its name. For example, this is a
+Keep the measured source header. Use [shared sound groups](GROUPS.md)
+or declare local lists before the program. Declare lengths just after its name. For example, this is a
 complete replacement body for a Korean nucleus program.
 
 ```text

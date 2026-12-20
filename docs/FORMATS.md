@@ -27,6 +27,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
 | [`bands.rules`, `formant-4.rules`, `formant-5.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidths, nasal frequencies and upper formants in `model/targets` |
+| [`groups.rules`](GROUPS.md) with `-Drule-vm` | `groups` | Sound sets in timing and acoustic programs |
 | [`*.layout`](LAYOUTS.md) with `-Drule-vm` | `layout` | Declarations and entry numbering in `model/timing`, `model/pitch` and `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
@@ -79,7 +80,7 @@ Unknown `#:` keys are rejected.
 | `presets` | `spec` |
 | `setup` | `readback` |
 | `codes` | `readback` |
-| `model`, `layout` | `measured` |
+| `model`, `layout`, `groups` | `measured` |
 | `duration` | `measured` |
 | `rhythm` | `measured` |
 | `pitch` | `measured` |
@@ -91,7 +92,7 @@ Unknown `#:` keys are rejected.
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `layout`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `layout`, `groups`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -984,9 +985,14 @@ clarus-datac --audit-rules PACK
 clarus-datac --bundle [--rules] -o OUT.c [TAG=PACK...]
 clarus-datac [options] --dump PACK [--as KIND[:NAME]]
 clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
-clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | FILE...)   < queries
+clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | [--preview] FILE...)   < queries
 clarus-datac --kinds
 ```
+
+`--preview` works only with `--eval` on source files. It reports
+unreachable selector clauses as warnings so that [group edits](GROUPS.md)
+can be inspected before resolving them. Syntax, binding and diagnostic
+checks still apply. The option cannot write a pack or verify a migration.
 
 `--check` tests programs against the supplied reference models. A
 [layout](LAYOUTS.md) cannot serve as a reference. Add `--against PACK`
@@ -1015,7 +1021,12 @@ Options:
 
 Exit status: `0` success, `1` validation/pack error (`clarus-datac: PATH:LINE: message`), `2` CLI usage error, `3` out of memory.
 
-Compilation runs in phase order (`language`, `charset`, `inventory`, `features`+`mouth`, `presets`+`codes`+`table`, `setup`, `dict`+`lexicon`+`lts`, `model`), writes sections in sorted name order, and appends `manifest`. `clarus-datac` compiles `src/model/feat_schema.c`, `src/pack/pack.c`, and `src/pack/clm.c` directly so schema binding and model evaluation match the runtime library identically.
+Compilation starts with `language`, `charset` and `inventory`, then reads
+`features` and `mouth`. The table phase includes `presets`, `codes`, `table`
+and `groups`. Timing, pitch and acoustic rules compile in the `setup`
+phase, before `dict`, `lexicon` and `lts`. The final phase handles
+`segments`, `layout` and `model`. The compiler writes sections in sorted
+name order and appends `manifest`. `clarus-datac` compiles `src/model/feat_schema.c`, `src/pack/pack.c`, and `src/pack/clm.c` directly so schema binding and model evaluation match the runtime library identically.
 
 ## 7. Adding a data back end
 

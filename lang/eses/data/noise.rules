@@ -5,20 +5,12 @@
 #: source Overall frication envelopes inferred from the Clarus eses targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars R d l n r s t z
-group glides w y
-group labials B b m p w
-group liquids L R l r
-group oral-stops b d g k p t
-group velars G g j k ng
-group vowels a e i o u
-
 frication AF
 level tap 55dB
 
 # Delayed noise on r follows a silent interval.
 within sound!=unlisted,D,G,L,S,T,d,g,j,k,p,s,t,z,v,Z,J,edge
-  when sound=f,v -> 56dB A R
+  when sound=labiodentals -> 56dB A R
   within tail=at-least-3ms
     when tail=under-18ms -> burst 60dB
     otherwise -> decay 65dB
@@ -32,11 +24,11 @@ within sound!=unlisted,D,G,L,S,T,d,g,j,k,p,s,t,z,v,Z,J,edge
     when interior=48..58ms -> 0dB A A+19 tap A>R@2/5+1 R
     when interior=at-least-14ms -> 0dB A A>R@2/5 tap A>R@2/5+1 R
     within interior=under-5ms
-      when after!=unlisted,pause,S,T,f,j,k,p,s,t,edge -> 0dB A A+1 tap A>R@2/5+1 R
+      when after=voiced -> 0dB A A+1 tap A>R@2/5+1 R
       otherwise -> 0dB A S+1 tap A>R@2/5+1 R
     end
     within interior=at-least-10ms
-      when two-ahead=D,T after=a -> 0dB A S+6 tap A>R@1/2 R
+      when two-ahead=dentals after=a -> 0dB A S+6 tap A>R@1/2 R
       otherwise -> 0dB A A>R@2/5 tap A>R@1/2 R
     end
     within two-back!=unlisted,pause,B,L,N,S,f,g,j,o,z,ng,v,J after=o
@@ -61,7 +53,7 @@ within sound!=unlisted,D,G,L,S,T,d,g,j,k,p,s,t,z,v,Z,J,edge
         when word-accent=weak -> 0dB A A>R@1/2 tap S+6 R
         when three-ahead=m before=L,t next-join!=word -> 0dB A A>R@1/2 tap S+6 R
         within three-ahead!=m two-ahead=a
-          when stress=none before!=B,D,G,S,T,Y,f,j,s,z,v,Z -> 0dB A A>R@1/2 tap S+6 R
+          when stress=none before!=fricatives -> 0dB A A>R@1/2 tap S+6 R
           when stress!=none previous-stress!=none after!=glides -> 0dB A A>R@1/2 tap S+6 R
         end
       end
@@ -112,7 +104,7 @@ within sound=s
   otherwise -> peak 65dB at A+1
 end
 within tail=at-least-16ms
-  within sound!=B,D,G,S,T,Y,f,j,s,z,v,Z
+  within sound!=fricatives
     within sound=L,k
       when before=pause sound!=liquids -> burst 60dB
       otherwise -> decay 65dB
@@ -156,7 +148,7 @@ within sound=G,z
   otherwise -> 55dB A R
 end
 within sound!=G,L,z
-  when sound=f,v -> 40dB A R
+  when sound=labiodentals -> 40dB A R
   when sound=Z -> 50dB A R
   when sound=J -> 0dB A
   within sound=D
@@ -197,7 +189,7 @@ within sound!=G,L,z
     end
     within join=word
       within after=l,m,n
-        when sound!=B,D,G,S,T,Y,f,j,s,z,v,Z -> burst 55dB
+        when sound!=fricatives -> burst 55dB
         within before!=a,e,o,u
           when before!=glides stress!=none -> 60dB A R 64dB R B
           otherwise -> 57dB A R 64dB R B
@@ -205,7 +197,7 @@ within sound!=G,L,z
         when stress=none -> 55dB A R 64dB R B
       end
       within after!=l,m,n
-        when sound!=B,D,G,S,T,Y,f,j,s,z,v,Z -> 30dB A R 40dB R B
+        when sound!=fricatives -> 30dB A R 40dB R B
         within before!=a,e,o,s,u
           when before!=glides stress!=none -> 60dB A R 64dB R B
           otherwise -> 57dB A R 64dB R B
@@ -214,12 +206,12 @@ within sound!=G,L,z
       end
     end
     within join!=word
-      within before!=unlisted,pause,Y,a,b,d,e,g,i,l,o,r,u,w,y,edge sound!=B,D,G,S,T,Y,f,j,s,z,v,Z
+      within before!=unlisted,pause,Y,a,b,d,e,g,i,l,o,r,u,w,y,edge sound!=fricatives
         when after=glides -> 30dB A R
         otherwise -> 0dB A R
       end
       within before=unlisted,pause,Y,a,b,d,e,g,i,l,o,r,u,w,y,edge
-        when sound!=B,D,G,S,T,Y,f,j,s,z,v,Z -> burst 55dB
+        when sound!=fricatives -> burst 55dB
         when stress=none before=pause -> 55dB A R 60dB R B
         when before!=a,b,d,e,g,l,o,r,u,w,y stress!=none next-join=none -> 60dB A R 64dB R B
         when before=pause -> 55dB A R 60dB R B

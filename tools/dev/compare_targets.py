@@ -71,7 +71,7 @@ def contexts(data: Path, model: str, samples: int, feature_set: str):
 
 def stage_rules(data: Path, stage: str) -> list[Path]:
     """Collect all programs that supply results to one layout."""
-    sources = []
+    sources = [data / "phones-features.tsv", data / "groups.rules"] if stage != "pitch" else []
     if stage == "timing":
         sources.extend(data / f for f in ("transition.rules", "consonant.rules", "nucleus.rules")
                        if (data / f).exists())

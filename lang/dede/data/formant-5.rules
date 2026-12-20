@@ -5,9 +5,6 @@
 #: source F5 levels and placement inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group nasals G m n
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
-
 level F5
 when sound=j after=X -> 4000Hz
 when after=i sound=l join=none -> 4200Hz
@@ -17,7 +14,7 @@ within sound!=unlisted,E~,G,S,Z,b,d,g,k,n,p,s,t,z,X,edge
 end
 
 within sound=g,k,p,z
-  when sound=S,Z,f,s,v,x,z,X formants=at-least-5 -> 4200Hz
+  when sound=fricatives formants=at-least-5 -> 4200Hz
   otherwise -> 3900Hz
 end
 when sound=nasals -> 3800Hz
@@ -25,7 +22,7 @@ when sound=nasals -> 3800Hz
 # The t target also depends on the surrounding vowels and stop context.
 within sound=t
   within rate=8k
-    within before!=d,t two-ahead=u phoneme=T
+    within before!=alveolar-stops two-ahead=u phoneme=T
       when after=pause,edge -> 4000Hz
       when same-syllable-ahead!=no -> 3700Hz,4300Hz
     end
@@ -46,8 +43,8 @@ within sound=t
     end
     otherwise -> 3700Hz
   end
-  when two-ahead=u phoneme=T interior=under-16ms join=none after=d,l,n,r,s,t,z -> 4200Hz
-  within before!=d,t two-ahead=u phoneme=T
+  when two-ahead=u phoneme=T interior=under-16ms join=none after=alveolars -> 4200Hz
+  within before!=alveolar-stops two-ahead=u phoneme=T
     when interior=under-16ms after!=Y -> 4250Hz
     when interior=at-least-16ms same-syllable-ahead!=no -> 4200Hz,4300Hz
   end
@@ -81,7 +78,7 @@ within sound=s
   otherwise -> 4300Hz
 end
 
-within sound=d,l,n,r,s,t,z
+within sound=alveolars
   when rate!=8k -> 4300Hz
   otherwise -> 3700Hz
 end
@@ -89,7 +86,7 @@ when sound=f,s,v,x,z,X -> 4500Hz
 otherwise -> 4000Hz
 
 span F5
-when sound=k before=g,k -> release
-when sound=t before=d,t -> release
+when sound=k before=velar-stops -> release
+when sound=t before=alveolar-stops -> release
 when sound=unlisted,b,d,g,k,p,t,edge -> end
 otherwise -> release

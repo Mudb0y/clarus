@@ -5,32 +5,9 @@
 #: source F2 frequencies and spans inferred from the Clarus enus targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
 # The F2 and F3 context excludes the syllabic lateral L from voiced sounds.
-group voiceless-stops k p t
-group front-vowels A E I e i
-group voiced A D E F G H I R U X Z a b c d e g i l m n o r u v w x y z L
-group rhotics R r
-group laterals l L
-group voiced-except-l A D E F G H I R U X Z a b c d e g i l m n o r u v w x y z
-group voiceless-fricatives S T f s
 
-group vowels-and-l A E H I R U X a c e i o u x L
-group alveolars F d l n r s t z L
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group high-pair I U
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group oral-stops b d g k p t
-group postalveolars S Z
 group f-or-d F d
-group velars G g k
-group voiced-fricatives D Z v z
-group vowels A E H I R U X a c e i o u x
 
 span F2
 when sound=unlisted,L,edge -> release
@@ -630,12 +607,12 @@ within sound=R,a,m,r
                   when sound!=nasals join=none before=r -> point
                 end
                 within after!=vowels sound=nasals
-                  when two-back=b,p next-join!=none onset=none -> point
+                  when two-back=labial-stops next-join!=none onset=none -> point
                   when two-back!=S,b,i,p,r two-ahead=X,d -> point
                 end
                 when sound=nasals two-back!=g two-ahead=y stress=secondary -> release
                 within after!=vowels
-                  within sound=nasals two-back!=b,p two-ahead!=X,d
+                  within sound=nasals two-back!=labial-stops two-ahead!=X,d
                     when before!=liquids two-back!=g -> point
                     when before=fricatives -> point
                   end
@@ -1395,7 +1372,7 @@ when sound=o -> release
 when sound=H -> release
 within sound!=D,n,s,z
   when sound=e -> release
-  within sound=b,p
+  within sound=labial-stops
     within before!=unlisted,A,E,I,X,b,c,e,f,i,l,m,p,r,v,w,y,edge
       within after!=unlisted,A,E,I,U,X,b,c,e,f,i,l,m,o,p,u,v,w,y,L two-ahead!=l join=word
         when same-word-ahead=no sound!=voiced-except-l -> release
@@ -1575,7 +1552,7 @@ within sound!=D,n,s,z
     within sound=fricatives
       when after!=unlisted,pause,A,D,E,F,H,I,T,c,d,e,i,n,o,s,t,z before!=D,F,T,d,n,s,t,z -> end
       within after=unlisted,pause,A,D,E,F,H,I,T,c,d,e,i,n,o,s,t,z
-        when after!=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> at-end
+        when after!=vowels-or-pause -> at-end
         when before!=D,F,T,d,n,s,t,z -> end
       end
       otherwise -> point
@@ -2234,7 +2211,7 @@ within after!=D,F,G,T,d,g,k,n,s,t,z
         within two-back=unlisted,pause,D,S,a,c,d,g,k,l,p,r,w,y,?,L before!=vowels-and-l
           when join=syllable sound!=fricatives two-ahead!=unlisted,A,F,G,R,U,b,c,d,f,k,o,p,r,s,u,w,z,?,edge -> release
           within segment-index=under-5 join=none
-            when two-back=b,p after=glides sound!=fricatives -> release
+            when two-back=labial-stops after=glides sound!=fricatives -> release
             when three-ahead!=o,? two-back=fricatives after=glides before!=fricatives -> release
             within two-back!=D,S,T,Z,b,d,f,g,k,p,s,t,v,z three-ahead!=o,? two-ahead!=S
               when previous-stress=secondary before=d stress!=primary -> release
@@ -4799,11 +4776,11 @@ within sound=R,a,m,r
               end
               within after!=vowels
                 within sound=nasals
-                  when two-back=b,p next-join!=none onset=none -> 700Hz
+                  when two-back=labial-stops next-join!=none onset=none -> 700Hz
                   when two-back!=S,b,i,p,r two-ahead=X,d -> 700Hz
                 end
                 when two-back!=g two-ahead=y stress=secondary -> 1200Hz
-                within sound=nasals two-back!=b,p two-ahead!=X,d
+                within sound=nasals two-back!=labial-stops two-ahead!=X,d
                   when before!=liquids two-back!=g -> 700Hz
                   when before=fricatives -> 700Hz
                 end
@@ -12656,7 +12633,7 @@ within sound=D,n,s,z
               when three-ahead!=pause,A,E,G,R,S,U,Z,a,c,d,g,i,k,m,n,p,s,u,y two-ahead=A,s -> omit
             end
             when three-ahead!=pause,A,E,G,R,S,U,Z,a,c,d,g,i,k,m,n,p,s,u,y two-back=u before!=voiced -> omit
-            when two-back=g,k three-ahead!=pause,A,E,G,R,S,U,Z,a,c,d,g,i,k,m,n,p,s,u,y two-ahead=T -> omit
+            when two-back=velar-stops three-ahead!=pause,A,E,G,R,S,U,Z,a,c,d,g,i,k,m,n,p,s,u,y two-ahead=T -> omit
             within two-back!=A,E,H,R,U,X,c,e,g,k,m,o,r,u,v,w,x
               when two-ahead=F,g,k,m three-ahead=pause,E,U,p,u stress!=primary -> omit
               when two-ahead=S three-ahead=A,Z,a,v stress!=secondary -> omit
@@ -15491,7 +15468,7 @@ within sound=e
   otherwise -> 1800Hz,1750Hz
 end
 
-within sound=b,p
+within sound=labial-stops
   within before!=unlisted,A,E,I,X,b,c,e,f,i,l,m,p,r,v,w,y,edge
     within after!=unlisted,A,E,I,U,X,b,c,e,f,i,l,m,o,p,u,v,w,y,L two-ahead=l before=x,L
       within three-ahead!=H,I,R,U,a,c,e,i,o,u
@@ -16063,7 +16040,7 @@ within sound=fricatives
     end
   end
   within after=unlisted,pause,A,D,E,F,H,I,T,c,d,e,i,n,o,s,t,z
-    within after=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x
+    within after=vowels-or-pause
       within after!=pause,e,i
         within after=A,E,I
           when before=D,F,T,d,n,s,t,z -> 1600Hz
@@ -16104,7 +16081,7 @@ within sound=fricatives
         otherwise -> 1625Hz
       end
     end
-    within after!=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x
+    within after!=vowels-or-pause
       when before=D,F,T,d,n,s,t,z -> omit
       within before=unlisted,A,D,E,F,I,T,X,d,e,i,n,s,t,z,edge
         when before=X -> 1350Hz
@@ -17449,8 +17426,8 @@ within sound=glides
             end
           end
           within next-class!=vowel,glide,liquid
-            when two-ahead=A,a before=fricatives -> 600Hz
-            when two-ahead!=A,a next-stress=edge before=nasals stress=primary -> 600Hz
+            when two-ahead=open-vowels before=fricatives -> 600Hz
+            when two-ahead!=open-vowels next-stress=edge before=nasals stress=primary -> 600Hz
           end
         end
         within next-join!=none
@@ -17763,7 +17740,7 @@ within sound=vowels
             end
             within two-back!=a
               when three-ahead=F after=b -> 1100Hz,1020Hz
-              when three-ahead!=F two-ahead=n after=b,p stress=primary -> 1100Hz,1020Hz
+              when three-ahead!=F two-ahead=n after=labial-stops stress=primary -> 1100Hz,1020Hz
             end
           end
           otherwise -> 1100Hz,920Hz

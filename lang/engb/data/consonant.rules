@@ -5,23 +5,6 @@
 #: source Consonant lengths inferred from the Clarus engb timing.clm model at 3e41be0
 #: corpus Existing duration measurements documented in that model
 
-group alveolars F L d l n r s t z
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group oral-stops b d g k p t
-group postalveolars S Z
-group velars G g k
-group voiced-fricatives D Z v z
-group voiced-stops b d g
-group voiceless-stops k p t
-group vowels @ A E H I R U X a c e i o u x
-group vowels-or-pause pause @ A E H I R U X a c e i o u x
-
 consonant
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -230,7 +213,7 @@ within sound=liquids
   otherwise -> 40ms
 end
 within sound!=D,F,G,L,Z,b,d,k,m,n,p,t,v,w,z
-  within sound!=S,s
+  within sound!=voiceless-sibilants
     within sound!=S,T,f,k,p,s,t
       within previous-class=nasal,stop
         within after=G,b,m,n
@@ -1731,7 +1714,7 @@ within sound=nasals
       end
       otherwise -> 90ms
     end
-    within before=d,t
+    within before=alveolar-stops
       within next-join=syllable
         when stress=primary word-accent=unaccented after=vowels-or-pause -> middle-n+5ms
         within stress!=primary
@@ -1776,7 +1759,7 @@ within sound=nasals
         end
       end
     end
-    within before!=d,t
+    within before!=alveolar-stops
       within before=pause
         when stress=primary -> 100ms
         when after=X -> 90ms
@@ -2516,7 +2499,7 @@ within before!=D,L,R,S,X,b,d,f,i,n,t,w,x,y
                 within next-pause!=voice phrase-type=comma pause-length=at-least-150ms
                   when three-ahead=X,b,c,f,i,n,o,r,t,u,w,x,z two-ahead=A,D,I,R,S,X,a,c,i,s,w,x,y after=L,d,l,n,s,t,z -> 40ms
                 end
-                when phrase-type=comma two-ahead=S,s three-ahead!=b after=U -> 65ms
+                when phrase-type=comma two-ahead=voiceless-sibilants three-ahead!=b after=U -> 65ms
                 within next-pause!=voice phrase-type=comma pause-length=at-least-150ms
                   within three-ahead=X,b,c,f,i,n,o,r,t,u,w,x,z
                     within two-ahead=A,D,I,R,S,X,a,c,i,s,w,x,y two-back!=postalveolars
@@ -2816,7 +2799,7 @@ within before!=D,L,R,S,X,b,d,f,i,n,t,w,x,y
               when after!=pause,S,T,f,k,p,s,t before!=I -> short-d-5ms
             end
             within two-back!=I,Z
-              when after=c two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> short-d-5ms
+              when after=c two-back=voiced -> short-d-5ms
               within after!=c
                 when after=e two-back!=fricatives -> short-d-5ms
                 when two-back=g after=o -> short-d-5ms
@@ -2932,7 +2915,7 @@ within before!=D,L,R,S,X,b,d,f,i,n,t,w,x,y
               when three-ahead=b after=L,d,l,n,s,t,z -> short-d
               within three-ahead!=b
                 when two-back=d after=x before!=I -> short-d
-                when after=u two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge -> short-d-5ms
+                when after=u two-back!=voiced -> short-d-5ms
                 when after=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,x two-back=I -> short-d-5ms
               end
             end
@@ -3023,7 +3006,7 @@ within before!=D,L,R,S,X,b,d,f,i,n,t,w,x,y
                     when after=fricatives -> long-d
                     when three-ahead=d two-back!=pause,S,T,f,k,p,s,t -> short-d
                   end
-                  when three-ahead!=d two-ahead=x two-back=d,t syllable-size=under-4 -> short-d
+                  when three-ahead!=d two-ahead=x two-back=alveolar-stops syllable-size=under-4 -> short-d
                 end
                 within after!=postalveolars before=c two-ahead=n,r,t
                   when two-ahead!=pause,S,T,f,k,p,s,t -> short-d
@@ -3857,7 +3840,7 @@ within two-ahead!=unlisted,@,D,E,F,G,H,L,R,U,X,c,?,edge
             end
             within two-ahead!=f,g,p
               when before=R -> long-d-5ms
-              when two-back=unlisted,pause,S,T,f,k,p,s,t,?,edge -> short-d-5ms
+              when two-back!=voiced -> short-d-5ms
             end
           end
           within after!=u

@@ -5,18 +5,6 @@
 #: source AH envelopes inferred from the Clarus frfr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n s t z
-group fricatives S Z f s v z
-group glides H j w
-group labials b m p w
-group liquids R l r
-group nasals m n ng nj N
-group palatals H j nj
-group rhotics R r
-group stops b d g k p t
-group velars g k ng
-group vowels E E~ a a~ c e eu i o oe oe~ o~ u x y
-
 excitation AH
 level steady 34dB
 within sound=pause,S,Z,f,m,n,ng,nj,r,s,v,z,N
@@ -45,7 +33,7 @@ within sound=pause,S,Z,f,m,n,ng,nj,r,s,v,z,N
     end
     within sound=labials
       when after!=E,E~,H,R,a,a~,c,e,eu,i,j,l,o,oe,oe~,o~,u,w,x,y -> 0dB A R 45dB R NA
-      when stress=none after=a,a~ -> 0dB A R 44dB R NA
+      when stress=none after=open-vowels -> 0dB A R 44dB R NA
       when stress!=none after=E,E~,H,R,c,e,eu,i,j,l,o,oe,oe~,o~,u,w,x,y -> 0dB A R 50dB R NA
       otherwise -> 0dB A R 47dB R NA
     end
@@ -85,13 +73,13 @@ within tail=at-least-3ms
           when after=l -> 0dB A R R B 55dB B NA
           otherwise -> 0dB A R R B 35dB B NA
         end
-        when sound!=unlisted,pause,S,f,k,p,s,t,?,edge -> 0dB A B 20dB B NA
+        when sound=voiced -> 0dB A B 20dB B NA
         otherwise -> 0dB A R R B 45dB B NA
       end
       within sound!=coronals
         within before!=g,k,t,?
           when sound!=labials two-ahead=fricatives -> 0dB A B
-          within sound=unlisted,pause,S,f,k,p,s,t,?,edge two-ahead!=unlisted,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge
+          within sound!=voiced two-ahead!=unlisted,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge
             when before=coronals -> 0dB A R R B
             when sound!=labials -> 0dB A R R B
           end
@@ -99,7 +87,7 @@ within tail=at-least-3ms
         when sound=p before=coronals -> 0dB A R R B
         when before!=g,k,t,? -> 0dB A B
         when sound!=labials two-ahead!=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A R R B
-        when sound!=p before!=unlisted,pause,S,f,k,p,s,t,?,edge -> 0dB A B
+        when sound!=p before=voiced -> 0dB A B
         when sound!=labials before!=? -> 0dB A B
       end
     end
@@ -156,7 +144,7 @@ within before=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
           when before!=E~,a,a~,e,oe~,u sound=a~ after!=d,j,nj,edge -> steady A R
           within before=o~
             when sound=o after!=H,n,ng,edge -> steady A R
-            when after=S,Z sound!=a,o~ -> steady A R
+            when after=postalveolars sound!=a,o~ -> steady A R
             when after=R sound=E~ -> steady A R
             when after=n sound=oe~ -> steady A R
           end
@@ -241,7 +229,7 @@ within before=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
       end
       within two-ahead!=liquids next-transition=under-3ms
         when after=m sound!=E~,oe~ -> steady A N2A
-        when after=f,v -> steady A N2A
+        when after=labiodentals -> steady A N2A
         within after=r
           when same-word-ahead=no sound!=o~ stress=none -> steady A N2A
           within same-word-ahead!=no
@@ -334,7 +322,7 @@ within before=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
     within duration=at-least-5ms
       within next-transition=under-5ms
         within after=H,g,j,m,nj,r,w,edge
-          when sound=o after!=unlisted,pause,S,f,k,p,s,t,?,edge -> steady A R
+          when sound=o after=voiced -> steady A R
           when after=liquids sound=e -> steady A R
         end
         when after=liquids before=pause sound=E -> steady A R
@@ -342,7 +330,7 @@ within before=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
         when after=nasals sound=o -> steady S+1 R
         when after!=H,g,j,m,nj,r,w,edge before!=e -> steady A R
       end
-      when next-transition=at-least-5ms transition=under-2ms after!=unlisted,pause,S,f,k,p,s,t,?,edge -> steady A R
+      when next-transition=at-least-5ms transition=under-2ms after=voiced -> steady A R
     end
     otherwise -> steady S+1 R
   end
@@ -367,7 +355,7 @@ within before=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
         when duration=under-8ms sound=c after=coronals stress=none -> 34dB S+1 R 35dB R NA
         when after!=velars duration=under-8ms two-back=E,H,R,S,Z,d,ng,v sound=u -> 34dB S+1 R 35dB R NA
         within duration=under-8ms two-back=E,H,R,S,Z,d,ng,v
-          when after=coronals sound=x stress!=secondary two-back!=f,v -> 34dB S+1 R 35dB R NA
+          when after=coronals sound=x stress!=secondary two-back!=labiodentals -> 34dB S+1 R 35dB R NA
           when stress=none previous-stress!=primary -> 34dB A R 35dB R NA
         end
         when after!=d,g,k,l,n,ng,s,t,z duration=under-8ms sound!=E,a,c,e,eu two-back=H,Z,d,ng,v -> 34dB S+1 R 35dB R NA
@@ -481,7 +469,7 @@ within after!=H,R,S,Z,b,d,f,g,j,l,m,n,ng,nj,r,s,v,w,z,?,edge
         when two-ahead!=stops three-ahead=R -> steady A+1 YB
         within three-ahead!=unlisted,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,?,edge
           when two-ahead=s syllable-size=under-3 -> steady A+1 YB
-          when two-ahead=f,v syllable-size=under-3 -> steady A+1 YB
+          when two-ahead=labiodentals syllable-size=under-3 -> steady A+1 YB
         end
         when three-ahead=unlisted,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,?,edge next-join=none -> steady A+1 YB
       end
@@ -652,11 +640,11 @@ within before!=R
       within next-stress=edge
         within sound!=c,eu,i,oe,u,x
           when after=g,j,r,w before!=fricatives two-back!=f -> steady S+1 NA
-          when after!=g,j,r,w before=d,t -> steady S+1 NA
+          when after!=g,j,r,w before=alveolar-stops -> steady S+1 NA
           otherwise -> steady A NA
         end
         within sound!=x
-          when before=f,v -> steady A NA
+          when before=labiodentals -> steady A NA
           when before!=b,d,g,j,k,m,n,nj,p after=d -> steady A NA
         end
         within before!=b,d,g,j,k,m,n,nj,p
@@ -705,7 +693,7 @@ within before!=R
           when before=liquids sound=a next-join=none -> steady A NA
         end
         within before=rhotics
-          when after=S,Z sound!=c -> steady A NA
+          when after=postalveolars sound!=c -> steady A NA
           when after=l sound=a -> steady A NA
           when after=z sound=a -> steady A NA
         end
@@ -718,8 +706,8 @@ within before!=R
         when before=b sound=a after=liquids -> steady A NA
         when after=d,l,s,t,z before=v -> steady A NA
         when before!=m,v sound=o~ after=liquids -> steady A NA
-        when sound!=o~ before=H after=f,v -> steady A NA
-        when before!=v sound=oe~ after=f,v -> steady A NA
+        when sound!=o~ before=H after=labiodentals -> steady A NA
+        when before!=v sound=oe~ after=labiodentals -> steady A NA
         when before=l sound=a next-join=none after!=glides -> steady A NA
         when sound=o before=z after=fricatives -> steady A NA
       end

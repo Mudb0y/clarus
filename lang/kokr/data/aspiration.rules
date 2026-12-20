@@ -5,19 +5,7 @@
 #: source AH envelopes inferred from the Clarus kokr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n r s ss t th tt
-group fricatives S SS Z s ss
-group glides _W w y
-group labial-stops b p ph pp
-group labials b m p ph pp w
-group liquids l r
-group nasals m n ng
 group sibilants-or-y S SS Z y
-group stops b d g k kh kk p ph pp t th tt
-group velar-stops g k kh kk
-group velars _W g k kh kk ng
-group voiced-stops b d g
-group vowels _A _E _U _a _e _i _o _u
 
 excitation AH
 level steady 34dB
@@ -103,12 +91,12 @@ within sound=stops
                 when two-back=s after=ng -> 0dB A R
               end
               within two-back!=k,l,s after=edge three-ahead=_o
-                when before!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 0dB A R
+                when before=voiced -> 0dB A R
               end
             end
           end
           within two-back!=k,l,s three-ahead=_a after=_a
-            within syllable-size=under-3 before=d two-ahead=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+            within syllable-size=under-3 before=d two-ahead!=voiced
               when next-stress=none -> 0dB A R
             end
           end
@@ -280,7 +268,7 @@ within sound=pause,Z,l,m,n,ng
         when after!=fricatives -> 0dB A R
         within previous-duration=at-least-80ms
           when before=ng -> 0dB S R
-          when before=pause two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 0dB S R
+          when before=pause two-back!=voiced -> 0dB S R
         end
         within two-back=d,t segment-index=at-least-2
           when two-ahead!=n -> 0dB A R
@@ -333,7 +321,7 @@ within sound=pause,Z,l,m,n,ng
   within before!=_A,_U,_e
     within before=_a,_i
       within sound!=fricatives
-        when two-back=d after=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 0dB A R 51dB R NA
+        when two-back=d after!=voiced -> 0dB A R 51dB R NA
         when sound=liquids after!=_A,_E,_U,_a,_e,_i,_o,_u,k,kh,kk,l,p,ph,pp,t,th,tt two-back!=t -> 0dB S R 51dB R NA
         otherwise -> 0dB A R 51dB R NA
       end
@@ -356,7 +344,7 @@ within sound=pause,Z,l,m,n,ng
           within sound=liquids
             when after!=S,Z,_A,_a,_e,_u,k,kk,p,th,tt -> 0dB S R 54dB R NA
             when two-back=b -> 0dB S R 54dB R NA
-            when after=Z two-back!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 0dB S R 54dB R NA
+            when after=Z two-back=voiced -> 0dB S R 54dB R NA
           end
           otherwise -> 0dB A R 54dB R NA
         end
@@ -394,7 +382,7 @@ within sound=pause,Z,l,m,n,ng
 end
 within sound=vowels
   within after=unlisted,SS,Z,_W,b,d,g,l,m,n,ng,r,s,ss,w,y,edge
-    within before!=pause,_A,_E,_U,_a,_e,_i,_o,_u
+    within before!=vowels-or-pause
       within onset=h
         within word=mid
           when next-onset=none -> steady A+1 NA
@@ -454,7 +442,7 @@ within sound=vowels
             when after=coronals -> 34dB A R 50dB R NA
             otherwise -> 34dB A R 51dB R NA
           end
-          when after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> steady A+1 NA
+          when after=voiced -> steady A+1 NA
           when next-onset=none -> steady S+1 NA
           when before!=labials -> 34dB S+1 R 51dB R NA
           when two-ahead=stops -> 34dB S+1 R 52dB R NA
@@ -523,7 +511,7 @@ within sound=vowels
         end
         within next-transition=at-least-3ms
           when join=phrase -> steady A+1 R
-          when duration=under-5ms after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> steady A R
+          when duration=under-5ms after=voiced -> steady A R
           when next-transition=under-4ms after=r sound=_o -> steady A R
         end
         within next-transition=under-4ms
@@ -536,7 +524,7 @@ within sound=vowels
     within next-onset!=none
       within before=_E,_o,_u
         within sound!=_a
-          when after=Z two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 34dB A+1 R 53dB R NA
+          when after=Z two-back!=voiced -> 34dB A+1 R 53dB R NA
           within after!=Z
             when stress!=none -> steady S+1 R
             when join=phrase -> 34dB A+1 R 53dB R NA
@@ -582,7 +570,7 @@ within sound=vowels
         end
         within sound=_a stress=none
           when two-back=t -> 34dB A+1 R 50dB R NA
-          when next-transition=under-3ms after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 34dB A R 50dB R NA
+          when next-transition=under-3ms after=voiced -> 34dB A R 50dB R NA
           otherwise -> 34dB S+1 R 50dB R NA
         end
         within stress=none
@@ -595,18 +583,18 @@ within sound=vowels
     end
     otherwise -> steady S+1 R
   end
-  within before=pause,_A,_E,_U,_a,_e,_i,_o,_u
+  within before=vowels-or-pause
     within two-ahead=edge
       within after=fricatives
         when interior=under-119ms previous-duration=under-55ms two-back=unlisted,pause,Z,_A,_U,_i,_o,_u,ng,ph,pp,w,y,edge -> 34dB A R 35dB R NA
         within two-back!=S,SS,_E,_W,_a,_e,b,g,k,kh,kk,l,m,n,p,s,th
           within interior=under-17ms previous-duration=under-5ms sound=_a
-            when two-back!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge syllable-size=4..5 -> 34dB A R 35dB R NA
+            when two-back=voiced syllable-size=4..5 -> 34dB A R 35dB R NA
           end
           when previous-duration=5..44ms interior=under-17ms syllable-size=under-7 -> 34dB S+1 R 35dB R NA
         end
         within interior=17..118ms previous-duration=under-45ms sound=_u
-          when two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge syllable-size=under-5 -> 34dB S+1 R 35dB R NA
+          when two-back!=voiced syllable-size=under-5 -> 34dB S+1 R 35dB R NA
         end
         when previous-duration=31..44ms interior=17..66ms sound!=_u -> 34dB S+1 R 35dB R NA
         within interior=under-119ms
@@ -616,7 +604,7 @@ within sound=vowels
         when previous-duration=under-55ms interior=under-4ms -> 34dB A R 35dB R NA
         when interior=under-119ms -> 34dB S+1 R 35dB R NA
         within previous-duration=at-least-147ms
-          when sound!=_A,_E,_U,_a,_e,_i two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 34dB S+1 R 35dB R NA
+          when sound!=_A,_E,_U,_a,_e,_i two-back!=voiced -> 34dB S+1 R 35dB R NA
           when onset=none sound=_o -> 34dB S+1 R 35dB R NA
           when two-back!=S,Z,_A,_E,_W,_e,b,g,k,kh,kk,l,s,ss,th syllable-size=at-least-3 -> 34dB A+1 R 35dB R NA
           otherwise -> 34dB S+1 R 35dB R NA
@@ -727,7 +715,7 @@ within sound=vowels
           when after=fricatives two-back!=coronals -> 34dB S+1 R 50dB R NA
         end
         within after=fricatives sound=_u two-ahead=fricatives
-          when two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 34dB S+1 R 50dB R NA
+          when two-back!=voiced -> 34dB S+1 R 50dB R NA
         end
         otherwise -> 34dB A+1 R 50dB R NA
       end
@@ -840,7 +828,7 @@ within sound=vowels
   when segment-index=under-2 onset=none -> steady S+1 NA
   within segment-index=at-least-2
     within previous-duration=under-77ms
-      within before=kk two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+      within before=kk two-back!=voiced
         when sound=_e three-ahead!=pause,_u,k,edge -> steady S+1 NA
         when three-ahead=w -> steady S+1 NA
         within two-ahead=pause,S,SS,_A,_E,_U,_W
@@ -859,7 +847,7 @@ within sound=vowels
         when three-ahead=tt before=_W sound=_a -> steady S+1 NA
         within three-ahead=t
           when two-ahead=g before=d -> steady S+1 NA
-          within two-ahead=S previous-stress=primary two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+          within two-ahead=S previous-stress=primary two-back!=voiced
             when sound=_e -> steady S+1 NA
           end
         end
@@ -886,7 +874,7 @@ within sound=vowels
           when three-ahead=pause,_E,_W,_e,_i,_o,d,kh,kk,ph,th sound!=_e -> steady A+1 NA
           otherwise -> steady S+1 NA
         end
-        when sound!=_A,_a syllable-size=under-8 -> steady S+1 NA
+        when sound!=open-vowels syllable-size=under-8 -> steady S+1 NA
       end
       within before!=kk
         within segment-index=under-3
@@ -898,7 +886,7 @@ within sound=vowels
           within before=S,SS,_W,b,d,g,k,kh,l,m,n,ng,p,ph,r,s
             when two-ahead!=SS,t syllable-size=at-least-7 sound=_A -> steady S+1 NA
             when three-ahead!=tt two-ahead!=t -> steady A+1 NA
-            when sound=_a three-ahead!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> steady S+1 NA
+            when sound=_a three-ahead=voiced -> steady S+1 NA
             when three-ahead!=tt before!=ph sound!=_e -> steady A+1 NA
           end
           when three-ahead!=unlisted,SS,Z,kh,l,p,ph,pp,s,t,tt,w,edge sound=_A before=sibilants-or-y -> steady A+1 NA
@@ -993,19 +981,19 @@ within sound=glides
         within onset!=none join!=syllable
           within sound=labials
             within before!=_a
-              within after=pause,_A,_E,_U,_a,_e,_i,_o,_u
+              within after=vowels-or-pause
                 when before!=_i two-back!=l -> 50dB S A 34dB A R
                 otherwise -> 52dB S A 34dB A R
               end
               when before=vowels -> 53dB S A 34dB A R
               otherwise -> 55dB S A 34dB A R
             end
-            within after=pause,_A,_E,_U,_a,_e,_i,_o,_u
+            within after=vowels-or-pause
               when two-back=_u two-ahead=fricatives -> 50dB S A 34dB A R
               otherwise -> 48dB S A 34dB A R
             end
           end
-          when sound!=labials after!=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 54dB S A 34dB A R
+          when sound!=labials after!=vowels-or-pause -> 54dB S A 34dB A R
           otherwise -> 51dB S A 34dB A R
         end
         otherwise -> steady A R
@@ -1046,7 +1034,7 @@ within sound=glides
   end
   within two-back=t
     within after=S,Z
-      within after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+      within after=voiced
         when next-onset=none -> steady A R
         when before=_U -> 34dB A R 54dB R NA
         when before=_U,_a,_e -> 34dB A R 48dB R NA
@@ -1182,7 +1170,7 @@ within interior=at-least-74ms
       end
       within two-ahead!=_a
         when two-ahead=d before=glides -> 50dB A R 52dB R NA
-        when after=_a two-ahead=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 50dB A R 52dB R NA
+        when after=_a two-ahead!=voiced -> 50dB A R 52dB R NA
         otherwise -> 50dB A R R NA
       end
       when before!=glides -> 50dB A R R NA
@@ -1243,7 +1231,7 @@ within interior=at-least-74ms
       end
       within after=d
         when before=voiced-stops two-back=l -> 42dB A R
-        when two-back!=l three-ahead=_u before=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 42dB A R
+        when two-back!=l three-ahead=_u before!=voiced -> 42dB A R
         when before=stops two-back=unlisted,pause,_U,_W,_u,d,kk,m,n,ng,s,ss,w,y three-ahead!=glides -> 42dB A R
         within two-ahead=sibilants-or-y join=none sound!=coronals
           when before=stops -> 0dB A R
@@ -1339,7 +1327,7 @@ within sound!=fricatives
       otherwise -> 34dB S B 49dB B NA
     end
     within same-syllable-ahead=no
-      when after=Z two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 34dB A B 57dB B NA
+      when after=Z two-back!=voiced -> 34dB A B 57dB B NA
       otherwise -> 34dB S B 57dB B NA
     end
     when before!=glides -> 34dB A B 57dB B NA

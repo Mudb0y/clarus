@@ -3,10 +3,9 @@
 A sound has a sequence of acoustic targets. A change of voice can move
 some targets and leave others alone. The German nasal adjustment is a
 short example from [targets.rules](../lang/dede/data/targets.rules).
+The [shared sound groups](GROUPS.md) select `G m n` by nasal class.
 
 ```text
-group nasals G m n
-
 adjust FNP FNZ
 when sound=nasals voice=female -> +50Hz*2 +100Hz
 when sound=nasals -> keep*2 keep
@@ -34,7 +33,7 @@ command at the root of the checkout in Bash.
 ```sh
 zig build host
 zig-out/host/clarus-datac --explain targets/FNZ.voice \
-    lang/dede/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
     snd=m v_class=1
 ```
 
@@ -56,7 +55,7 @@ when changing voices. Set the base bandwidths, nasal frequencies
 and upper formant frequencies in the [acoustic rules](BANDS.md).
 
 This [British English rule](../lang/engb/data/targets.rules) uses
-`group nasals G m n` from the same file.
+`group nasals where class=nasal` from [groups.rules](../lang/engb/data/groups.rules).
 
 ```text
 adjust B1
@@ -89,7 +88,7 @@ reductions of 30 and 20 Hz and diagnostic entries 6 and 7.
 ```sh
 for class in 1 2; do
     zig-out/host/clarus-datac --explain targets/B1.voice \
-        lang/engb/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+        lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
         snd=G v_class="$class"
 done
 ```
@@ -122,7 +121,7 @@ sound. Try the exception with o following s.
 
 ```sh
 zig-out/host/clarus-datac --explain targets/F5.voice \
-    lang/dede/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
     snd=s snd_next=o v_class=1 v_rate8k=1 v_nf=4
 ```
 
@@ -174,7 +173,7 @@ uses the 85-point calibration. With five it uses the 100-point one.
 ```sh
 for count in 4 5; do
     zig-out/host/clarus-datac --explain targets/OQ.voice \
-        lang/engb/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+        lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
         snd=a snd_prev=pause v_class=1 v_nf="$count" onset=2 stress=1 interior=35
 done
 ```
@@ -205,7 +204,7 @@ and their entry numbers with these commands.
 ```sh
 for left in kk pause; do
     zig-out/host/clarus-datac --explain targets/OQ.voice \
-        lang/kokr/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+        lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
         snd=_a onset=2 snd_prev="$left" v_class=0 interior=51
 done
 ```
@@ -279,7 +278,7 @@ divided by 40, rounded toward zero. Add it to the original level
 and clamp at zero. Try this case with four and then five formants.
 
     zig-out/host/clarus-datac --explain targets/A3F.voice \
-      lang/dede/data/phones.tsv lang/dede/data/mouth.tsv \
+      lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
       lang/dede/data/targets.clm lang/dede/data/targets.rules \
       snd=k snd_next=l snd_prev=I of=J tail=3 next_dur=33 v_class=1 v_nf=4
 
@@ -344,7 +343,7 @@ On shorter tails `R` can have twelve points. Compare the following
 query at 70 and 71 ms.
 
     zig-out/host/clarus-datac --explain targets/AV.voice \
-      lang/fifi/data/phones.tsv lang/fifi/data/mouth.tsv \
+      lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
       lang/fifi/data/targets.clm lang/fifi/data/targets.rules \
       snd=R v_class=1 ju_before=1 stress=0 pos_phrase=2 tail=2 interior=71
 
@@ -365,7 +364,7 @@ In [Brazilian Portuguese](../lang/ptbr/data/targets.rules), the two
 points can respond differently to the same voice. Try
 
     zig-out/host/clarus-datac --explain targets/AV.voice \
-      lang/ptbr/data/phones.tsv lang/ptbr/data/mouth.tsv \
+      lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
       lang/ptbr/data/targets.clm lang/ptbr/data/targets.rules \
       snd=u~ v_class=3
 
@@ -408,7 +407,7 @@ condition. Those rules spell out the action directly.
 Try a voiced sibilant in [Japanese](../lang/jajp/data/targets.rules).
 
     zig-out/host/clarus-datac --explain targets/TL.voice \
-      lang/jajp/data/phones.tsv lang/jajp/data/mouth.tsv \
+      lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
       lang/jajp/data/targets.clm lang/jajp/data/targets.rules \
       snd=Z v_class=1 v_rate8k=1 v_nf=3
 
@@ -468,7 +467,7 @@ for the desired voice. Here is the full pattern.
 For example, try a k followed by a pause.
 
     zig-out/host/clarus-datac --explain targets/AH.voice \
-      lang/plpl/data/phones.tsv lang/plpl/data/mouth.tsv \
+      lang/plpl/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
       lang/plpl/data/targets.clm lang/plpl/data/targets.rules \
       snd=k snd_next=pause v_rate8k=1 v_class=2 v_nf=3
 
@@ -640,7 +639,7 @@ exception raises both frequencies to 500 Hz. Inspect it using
 
 ```sh
 zig-out/host/clarus-datac --explain targets/FTP \
-    lang/dede/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
     snd=0 ju_before=2 ju_after=2
 ```
 
@@ -730,8 +729,8 @@ Use `under-` for strict less than and `at-least-` for greater than or
 equal. Only time thresholds take the mandatory `ms` suffix.
 
 Named sounds use the inventory's spellings
-and escapes, including `\xA4` for the pause in Chinese. A group can
-list `edge` and `notyet` explicitly. `group other except m n`
+and escapes, including `\xA4` for the pause in Chinese. A [shared group](GROUPS.md) selects inventory sounds by their features.
+A local group can list `edge` and `notyet` explicitly. `group other except m n`
 includes every inventory sound except m and n. `group left context-except
 m n` also includes the edge. Negating membership in either group
 includes out-of-inventory values. This distinction preserves the original

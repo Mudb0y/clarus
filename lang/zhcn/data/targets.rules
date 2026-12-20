@@ -5,9 +5,6 @@
 #: source Target spans and voice adjustments of the Clarus zhcn targets.clm model at 36d248a
 #: corpus Existing Clarus target measurements documented in that model
 
-group nasals _G _m _n
-group fricatives _S _X _Z _f _h _r _s _v _x _z
-
 # After _V before a pause, non-fricatives can carry a single
 # endpoint. The same exception changes the irregularity track.
 adjust FNP FNZ
@@ -123,7 +120,7 @@ when before!=fourth-onset-context -> keep*2
 otherwise -> shared
 
 adjust F5
-when sound=_f,_v -> keep
+when sound=labiodentals -> keep
 when voice!=female -> keep*2
 when sound=_S before=_@ -> keep*2
 when sound=_s formants=under-5 -> idle*2
@@ -138,7 +135,6 @@ otherwise -> tilt(51)*2
 
 # Frication amplitudes
 
-group stops _b _d _g _k _p _t
 group short-frication except _D _T _b _d _g _j _k _p _q _t _v
 
 # Only female s changes the levels. After a stop it lifts the
@@ -161,7 +157,7 @@ group ordinary-frication except _D _T _b _d _g _k _q _t
 
 # Female s gains 3 dB after a stop and 10 dB elsewhere.
 adjust AF
-when sound=_x after=_D,_T,_j,_q -> keep*3
+when sound=_x after=affricates -> keep*3
 when sound=_x voice=small-or-whisper -> +7dB*3
 when sound=_S,_X,_x,_z -> keep*3
 when sound=_p voice=female -> keep*2,+10dB*2
@@ -172,7 +168,7 @@ within sound=_s
 end
 when sound=_j voice=regular-female -> keep*2,-5dB*2
 when sound=_j,_p -> keep*4
-when sound=_f,_v voice=female -> +2dB*2
+when sound=labiodentals voice=female -> +2dB*2
 when sound=_f,_h,_v voice!=female -> keep*2
 when sound!=ordinary-frication -> keep*4
 within sound!=_h
@@ -182,17 +178,16 @@ within sound!=_h
 end
 within voice=regular-female
     when before=_V -> +10dB*2
-    when before=_H,_w,_y -> +7dB*2
+    when before=glides -> +7dB*2
     otherwise -> +5dB*2
 end
-when before=_H,_w,_y -> +3dB*2
+when before=glides -> +3dB*2
 otherwise -> +1dB*2
 
 # Voicing amplitude
 
 group short-release except _k _p _t _v
 group four-point-stops _D _T _b _d _g _j _q
-group vowel-context _@ _A _E _I _R _U _V _Y _a _c _i _o _u
 group ordinary-left context-except _D _T _q _v
 group plain-small-voice pause _G _H _S _X _f _h _l _m _n _r _s _w _x _y
 
@@ -237,14 +232,14 @@ when sound!=plain-small-voice -> -1dB*2
 when after=_D,_H,_T,_f,_q,_v,_w,unlisted -> keep*4
 when sound=_m before=_@ -> shared
 when sound=_G,_h before=pause -> keep*3
-when sound=_y before=_H,_w,_y -> keep*2
+when sound=_y before=glides -> keep*2
 within before=_l,_y
     when after=_E -> shared
     when sound=_G,_n -> shared
     when sound!=_y -> keep*2
 end
 within before=pause
-    when sound=_H,_w,_y -> keep*2
+    when sound=glides -> keep*2
     when sound=_l,_n,_s -> keep*5
     otherwise -> keep
 end
@@ -319,7 +314,7 @@ within sound=_B
     when transition=at-least-38ms transition=under-57ms -> idle*2
     otherwise -> idle-4dB*2
 end
-when sound!=initial-tilt after!=_H,_w,_y voice=female -> idle*2
+when sound!=initial-tilt after!=glides voice=female -> idle*2
 when sound=_u after!=_y voice!=female -> idle+8dB*2
 within sound=_m
     when formants=under-5 rate!=8k -> idle-5dB*2
@@ -384,7 +379,6 @@ otherwise -> idle*2
 
 # Aspiration amplitude
 
-group palatal-pair _X _x
 group aspiration-left context-except _H _S _T _X _Z _f _g _h _k _q _t _v _w _x _z
 group front-context _B _I _e _i _y
 group aspiration-vowels _@ _O
@@ -397,7 +391,7 @@ group other-initials except _k _p
 adjust AH
 when sound=palatal-pair before!=_R,_U,_u,_w after!=aspiration-left voice=female formants=at-least-5 transition=at-least-2ms transition=under-3ms -> keep*2,idle+44dB*2
 when sound=palatal-pair before!=_R,_U,_u,_w after!=aspiration-left voice=female formants=at-least-4 rate=8k transition=at-least-2ms transition=under-3ms -> keep*2,idle+44dB*2
-when sound=_H,_w,_y after!=_y -> idle*2
+when sound=glides after!=_y -> idle*2
 when sound=four-point-stops -> keep*4
 when sound=_i two-ahead!=edge voice=female formants=under-5 -> idle*2
 within voice!=female -> keep*4,...
@@ -408,7 +402,7 @@ end
 within two-ahead!=edge
     within voice=female
         when sound=_i transition=under-45ms -> idle*2
-        when sound=_i after=_H,_w,_y -> idle-10dB*2
+        when sound=_i after=glides -> idle-10dB*2
         when sound=_@,_A,_B,_E,_H,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_l,_o,_u,_v,_w,_y -> idle*2
     end
     when sound=_a before=_G after=_t -> idle-10dB*2

@@ -25,7 +25,7 @@ In Bash, run these commands from the top of the checkout.
 ```sh
 zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=engb
 dc=zig-out/host/clarus-datac
-gb=(lang/engb/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,noise.rules})
+gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,noise.rules})
 "$dc" --check "${gb[@]}"
 "$dc" --explain targets/AF snd=s snd_next=a interior=7 "${gb[@]}"
 "$dc" --explain targets/AF snd=s snd_next=pause interior=6 "${gb[@]}"
@@ -90,7 +90,7 @@ In [Brazilian Portuguese](../lang/ptbr/data/noise.rules), compare
 the following two contexts. Unspecified inputs default to zero.
 
 ```sh
-pt=(lang/ptbr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,noise.rules})
+pt=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,noise.rules})
 for ms in 15 16; do
     "$dc" --explain targets/AF snd=k tail="$ms" "${pt[@]}"
 done

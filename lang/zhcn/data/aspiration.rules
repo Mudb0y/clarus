@@ -5,14 +5,6 @@
 #: source AH envelopes inferred from the Clarus zhcn targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars _d _l _n _s _t _z
-group fricatives _S _X _Z _f _h _r _s _v _x _z
-group glides _H _w _y
-group labials _b _m _p _w
-group nasals _G _m _n
-group palatals _H _X _j _q _x _y
-group stops _b _d _g _k _p _t
-group vowels _@ _A _E _I _R _U _V _Y _a _c _i _o _u
 group vowels-or-pause pause _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
 
 excitation AH
@@ -25,13 +17,13 @@ within class=nasal,fricative,pause
     end
     within before!=pause
       within after=_p sound!=pause,_G,_X,_h,_m,_n,_r,_s,_v,_z
-        when sound=_f,_v -> 0dB A R 54dB R NA
+        when sound=labiodentals -> 0dB A R 54dB R NA
         when sound=palatals -> 0dB A R 50dB R NA
         otherwise -> 0dB A R 45dB R NA
       end
       within after=_k sound!=pause,_G,_X,_h,_m,_n,_r,_s,_v,_z
         when sound=palatals -> 0dB A R 50dB R NA
-        when sound=_f,_v -> 0dB A R 54dB R NA
+        when sound=labiodentals -> 0dB A R 54dB R NA
         otherwise -> 0dB A R 45dB R NA
       end
     end
@@ -41,14 +33,14 @@ within class=nasal,fricative,pause
     within sound!=_x
       when before=pause sound=_G -> 0dB A R 30dB R NA
       within sound!=pause,_G,_X,_h,_m,_n,_r,_v,_z before!=pause
-        when sound=_f,_v -> 0dB A R 54dB R NA
+        when sound=labiodentals -> 0dB A R 54dB R NA
         otherwise -> 0dB A R 45dB R NA
       end
     end
   end
   otherwise -> 0dB A R
 end
-within sound=unlisted,pause,_D,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_p,_q,_s,_t,_x,edge
+within sound!=voiced
   within sound=_D,_T,_b,_d,_g,_j,_q,_t
     within sound=_t
       when before!=_s -> 0dB A R R B 40dB B NA
@@ -185,7 +177,7 @@ within before=vowels-or-pause
     within after=_H,_w,_x,_y,edge
       within previous-duration=under-100ms
         within sound=vowels-or-pause
-          when two-back=_D,_T,_j,_q -> 38dB A+1 R
+          when two-back=affricates -> 38dB A+1 R
           when duration=under-5ms after!=edge -> 38dB A R
           otherwise -> 38dB S+1 R
         end
@@ -285,7 +277,7 @@ within before!=vowels-or-pause
         end
       end
       within next-stress!=edge same-syllable-ahead=no next-transition=at-least-3ms join=word
-        when after=_f,_v -> 38dB S+1 YB
+        when after=labiodentals -> 38dB S+1 YB
         when after=fricatives sound!=_B -> 38dB S+1 N2A
       end
       within two-back!=_k,_p,_t next-stress!=edge same-syllable-ahead=no

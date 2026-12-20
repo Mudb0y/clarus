@@ -5,29 +5,10 @@
 #: source F3 frequencies and spans inferred from the Clarus frca targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
-group voiced A E E~ H I R U Y Z a a~ b c d e eu g i j l m n ng nj o oe oe~ o~ r u v w x y z N @E
-group voiced-stops b d g
-group voiceless-fricatives S f s
-group voiced-sibilants Z z
-
-group alveolars d l n s t z
 group d-s-t-z d s t z
-group fricatives S Z f s v z
-group glides H j w
-group labials b m p w
-group labiodentals f v
-group liquids R l r
-group nasals m n ng nj N
-group oral-stops b d g k p t
-group palatals H j nj
-group postalveolars S Z
-group uvulars R r
-group velars g k ng
-group vowels A E E~ I U Y a a~ c e eu i o oe oe~ o~ u x y @E
 
 span F3
-within sound=d,t
+within sound=alveolar-stops
   when before=R,d,n,s,t,z -> point
   when after=d,n,s,t,z formants=at-least-4 -> at-end
   when before=S,Z,c,nj,w next-transition=under-3ms after=R,@E two-back!=o~ join=none formants=at-least-4 -> at-end
@@ -85,7 +66,7 @@ when sound=labiodentals after=alveolars before=E,R,U,c,d,e,i,j,n,o,oe~,o~,r,s,t,
 when sound=unlisted,b,d,f,g,k,n,p,t,v,edge after=alveolars before=E,R,U,c,d,e,i,j,n,o,oe~,o~,r,s,t,u,z -> end
 when sound=labiodentals after=alveolars before=pause,A,H,I,Y,a,b,f,g,k,l,m,ng,p,v,? -> at-release
 when after=alveolars sound=velars before=pause,A,b,f,g,k,m,ng,p,v,? tail=under-3ms -> release
-when sound=g,k after=alveolars -> end
+when sound=velar-stops after=alveolars -> end
 within sound=unlisted,b,d,g,k,l,n,p,t,edge after=alveolars before=pause,A,H,I,Y,a,b,f,g,k,l,m,ng,p,v,?
   when sound!=liquids -> at-end
   when after=liquids -> at-release
@@ -859,7 +840,7 @@ within sound=pause,R,r,w,x,N,@E,?
           when sound=liquids after!=palatals -> 2600Hz
         end
         when next-join=none after=S,Z,d,g,n,s,z -> omit
-        when next-join!=none after=d,t before=i,l,v sound!=liquids -> omit
+        when next-join!=none after=alveolar-stops before=i,l,v sound!=liquids -> omit
         when after=b,d,f,nj,t,v before=i,l,v sound!=liquids -> 2300Hz
         when next-join!=none after=b,d,f,nj,t,v before=i,l,v -> 2700Hz
         when after=S,b,d,f,m,nj,p,s,t,v before=i,l -> 2300Hz
@@ -3956,7 +3937,7 @@ within sound=E
           when after=glides before!=c -> 2450Hz,2550Hz
           when three-ahead=unlisted,E~,I,S,Y,a~,c,i,k,x,@E two-ahead=S,j,n,N -> 2500Hz,2600Hz
         end
-        within two-back=d,t two-ahead=E,E~,H,I,U,b,d,eu,j,k,m,n,t,w three-ahead=R,S,U,Y,a~,b,d,f,g,i,m,nj,o,oe,s,v,x,y,z,N,?
+        within two-back=alveolar-stops two-ahead=E,E~,H,I,U,b,d,eu,j,k,m,n,t,w three-ahead=R,S,U,Y,a~,b,d,f,g,i,m,nj,o,oe,s,v,x,y,z,N,?
           when after=nasals -> 2500Hz,2600Hz
         end
         when three-ahead=R,S,U,Y,a~,b,d,f,g,i,m,nj,o,oe,s,v,x,y,z,N,? two-ahead=I before!=A,a~,oe~ -> 2450Hz,2550Hz
@@ -4061,7 +4042,7 @@ within sound=E
           when two-back!=unlisted,pause,a~,oe~,x,@E three-ahead=x after!=postalveolars -> 2600Hz
           when after!=unlisted,pause,g,k,ng,w,N,@E,?,edge three-ahead=pause two-back!=A,I,U,a,d,i,m,nj,o,oe,p,y,N -> 2550Hz
           when three-ahead!=pause two-ahead=k after=oral-stops -> 2550Hz
-          when two-back!=unlisted,pause,a~,oe~,x,@E three-ahead!=x,@E after!=unlisted,pause,g,k,ng,w,N,@E,?,edge -> 2600Hz
+          when two-back!=unlisted,pause,a~,oe~,x,@E three-ahead!=central-vowels after!=unlisted,pause,g,k,ng,w,N,@E,?,edge -> 2600Hz
           when two-ahead=l three-ahead=fricatives -> 2550Hz
           within two-back!=unlisted,pause,a~,oe~,x,@E three-ahead!=unlisted,A,S,U,Z,a,a~,c,d,ng,oe,o~,t,x,y,@E,edge
             when two-ahead!=t -> 2600Hz
@@ -5701,7 +5682,7 @@ within sound=E
           end
           when three-ahead=pause,A,E,E~,Z,a,a~,eu,i,l,m,n,o,oe,o~,p,r,s,t,u,y,z,N before=oral-stops two-back=oe -> 2700Hz
           within three-ahead=unlisted,H,I,R,S,U,Y,b,c,d,f,g,j,k,ng,nj,oe~,v,w,x,@E,?,edge
-            when before=d,t two-back=c -> 2600Hz
+            when before=alveolar-stops two-back=c -> 2600Hz
             when before!=alveolars join=none -> 2600Hz
           end
         end
@@ -6021,7 +6002,7 @@ within sound=E
             when after=o next-join!=none -> 2600Hz
           end
         end
-        when syllable-index=under-7 after=b,p two-ahead=oral-stops before=liquids -> 2550Hz
+        when syllable-index=under-7 after=labial-stops two-ahead=oral-stops before=liquids -> 2550Hz
         within two-ahead!=oe~,t three-ahead!=pause,A,E,R,j,l,r,w,x,edge syllable-index=under-7 two-back!=pause,E,j,m,ng,r
           within after=A,E~,I,R,S,U,Y,b,e,eu,f,l,m,n,nj,o,oe,oe~,p,s two-ahead=b,d,g,p,t three-ahead!=E~,H,Y
             when before=H,b,l,o -> 2600Hz
@@ -12253,7 +12234,7 @@ within tail=at-least-3ms
         otherwise -> 2300Hz,2200Hz
       end
       within before=uvulars two-back!=E~
-        within three-ahead=d,t
+        within three-ahead=alveolar-stops
           when sound=voiced -> 2300Hz,2200Hz
           otherwise -> 2400Hz
         end

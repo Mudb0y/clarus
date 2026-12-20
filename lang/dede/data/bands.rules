@@ -5,21 +5,10 @@
 #: source Bandwidths and nasal frequencies inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group nasals G m n
-group glides j w
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
-group postalveolars S Z
-group labials b m p w
-group palatals j X
-group labiodentals f v
-group liquids l r
-
-group stops b d g k p t
-
 # A stop extends through the segment except for these pairs.
 span B1 B2 B3 B4 B5 FNP
-when sound=k before=g,k -> release
-when sound=t before=d,t -> release
+when sound=k before=velar-stops -> release
+when sound=t before=alveolar-stops -> release
 when sound=stops -> end
 otherwise -> release
 
@@ -771,7 +760,7 @@ within sound!=stops
       within two-ahead=l
         within three-ahead=n
           within before=R
-            when sound!=OE after!=G,g,k,x -> 260Hz
+            when sound!=OE after!=velars -> 260Hz
             otherwise -> 310Hz
           end
           when after=U sound=E: before=glides -> 310Hz
@@ -822,19 +811,19 @@ within sound=a~,k,m,n,t
       when before=z two-back=e three-ahead!=nasals -> start+23ms
       within before!=z
         when before=S two-back=u -> start+23ms
-        when before=k three-ahead=S,Z,f,s,v,x,z,X sound=d,l,n,r,s,t,z -> start+23ms
+        when before=k three-ahead=fricatives sound=alveolars -> start+23ms
       end
     end
     within transition=at-least-7ms
       within duration=under-33ms
         within before=@,E:,E~,O,R,S,Y,a~,b,e,f,g,i,o,oe~,o~,p,t,w,x,y
-          when next-onset=glottal sound=d,l,n,r,s,t,z after!=O -> start+23ms
+          when next-onset=glottal sound=alveolars after!=O -> start+23ms
           within next-onset!=glottal
-            when before=postalveolars two-ahead!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> start+23ms
+            when before=postalveolars two-ahead=voiced -> start+23ms
             when before!=postalveolars after=a~ -> start+23ms
           end
         end
-        within before!=@,E:,E~,O,R,S,Y,a~,b,e,f,g,i,o,oe~,o~,p,t,w,x,y after!=@,k,l,r sound=d,l,n,r,s,t,z
+        within before!=@,E:,E~,O,R,S,Y,a~,b,e,f,g,i,o,oe~,o~,p,t,w,x,y after!=@,k,l,r sound=alveolars
           when two-ahead!=pause -> start+23ms
         end
       end
@@ -842,21 +831,21 @@ within sound=a~,k,m,n,t
         when interior=at-least-33ms -> start+23ms
         within transition=under-12ms
           within before=@ after=E:,I,R,U,e,g,u,y
-            when stress=primary sound=d,l,n,r,s,t,z -> start+23ms
+            when stress=primary sound=alveolars -> start+23ms
             when two-back=A,R,d,e,g,k,l,m,n,t,v -> mid-interior
           end
           within after!=unlisted,pause,G,Z,b,d,f,k,m,n,o,p,t,v,x,z,X,edge before=@
-            when three-ahead=glides sound=d,l,n,r,s,t,z -> start+23ms
+            when three-ahead=glides sound=alveolars -> start+23ms
             within after!=E:,I,R,U,e,g,u,y two-ahead=A,I,O,f,k,t,u,v,z three-ahead=A,I,O,R,f,l,n,o,r,s,w
               when first-word=no two-back!=liquids next-stress!=secondary -> mid-interior
             end
             within three-ahead=O,b,f,m phrase-type=statement
               when three-ahead!=O,b -> start+23ms
-              when two-ahead!=d,l,n,r,s,t,z three-ahead!=stops -> start+23ms
+              when two-ahead!=alveolars three-ahead!=stops -> start+23ms
             end
             within after!=E:,I,R,U,e,g,u,y two-ahead!=A,I,O,f,k,t,u,v,z
               when three-ahead=O,b,f,m -> mid-interior
-              when three-ahead=a sound=d,l,n,r,s,t,z two-ahead!=liquids -> mid-interior
+              when three-ahead=a sound=alveolars two-ahead!=liquids -> mid-interior
             end
             otherwise -> start+23ms
           end
@@ -867,14 +856,14 @@ within sound=a~,k,m,n,t
             end
           end
           when before!=unlisted,@,A,I,O,OE,R,U,Y,Z,e,f,i,l,o,oe~,t,u,x,y,X,edge after=R two-back!=A,O,a,f -> start+23ms
-          when after=S before!=unlisted,@,f,oe~,X,edge sound=d,l,n,r,s,t,z join=none -> start+23ms
+          when after=S before!=unlisted,@,f,oe~,X,edge sound=alveolars join=none -> start+23ms
           within after=glides
             when two-ahead!=S,b,l,p,r,t before=R -> start+23ms
             when before=E:,I,O,R,S,b,d,e,g,k,l,m,n,o,oe,p,s,t,v,y,z two-ahead=E: syllables-left=at-least-6 -> start+23ms
             when before=p two-ahead=A -> start+23ms
           end
           when after=w two-ahead!=E:,l,r before=b,d,g,k,t -> start+23ms
-          within after=glides before=E:,I,O,R,S,b,d,e,g,k,l,m,n,o,oe,p,s,t,v,y,z sound=d,l,n,r,s,t,z two-ahead!=unlisted,pause,E~,R,a~,e,f,o,oe,o~,x,z,edge three-ahead!=U
+          within after=glides before=E:,I,O,R,S,b,d,e,g,k,l,m,n,o,oe,p,s,t,v,y,z sound=alveolars two-ahead!=unlisted,pause,E~,R,a~,e,f,o,oe,o~,x,z,edge three-ahead!=U
             when two-ahead!=liquids -> mid-interior
             when segment-index=under-3 before!=o -> mid-interior
             when segment-index=at-least-3 stress!=none -> mid-interior
@@ -886,7 +875,7 @@ within sound=a~,k,m,n,t
             end
             within after=U
               when before!=pause,R,S,b,g,k,p,r,s,t -> start+23ms
-              when sound=d,l,n,r,s,t,z before!=liquids -> start+23ms
+              when sound=alveolars before!=liquids -> start+23ms
             end
           end
           when after=U before=b stress!=none -> start+23ms
@@ -895,10 +884,10 @@ within sound=a~,k,m,n,t
             when before!=pause,A,I,R,Z,d,e,i,k next-join=none three-ahead!=pause -> mid-interior
             otherwise -> start+23ms
           end
-          when after=@,A,E,E:,E~,O,U,a,a~,g,j,l,oe,oe~,o~,r,s,u,w,y before=nasals sound!=d,l,n,r,s,t,z -> start+23ms
+          when after=@,A,E,E:,E~,O,U,a,a~,g,j,l,oe,oe~,o~,r,s,u,w,y before=nasals sound!=alveolars -> start+23ms
           when after!=R,S,U,Z before=pause stress=none two-back!=f,r,t,z -> start+23ms
           when before=pause stress=none after=i -> start+23ms
-          when after!=postalveolars before=pause stress=none two-back=stops sound=d,l,n,r,s,t,z -> start+23ms
+          when after!=postalveolars before=pause stress=none two-back=stops sound=alveolars -> start+23ms
           when before!=unlisted,pause,@,G,f,m,n,oe~,X,edge two-back=f after=A -> start+23ms
           when after!=unlisted,pause,G,R,S,Z,b,d,f,k,m,n,o,p,t,v,x,z,X,edge two-back=f before=A stress!=none -> start+23ms
           when before!=unlisted,pause,@,G,f,m,n,oe~,X,edge two-back=O after=liquids -> start+23ms
@@ -907,10 +896,10 @@ within sound=a~,k,m,n,t
           end
           when before!=unlisted,pause,@,G,f,m,n,oe~,X,edge two-back!=O,f two-ahead=oe after=e -> start+23ms
           within after!=unlisted,pause,G,R,S,U,Z,b,d,f,k,m,n,o,p,t,v,x,z,X,edge before!=unlisted,@,f,oe~,X,edge
-            when before!=pause,G,b,d,g,k,m,n,p,t two-back!=O,f two-ahead!=k,oe three-ahead=y sound=d,l,n,r,s,t,z -> start+23ms
+            when before!=pause,G,b,d,g,k,m,n,p,t two-back!=O,f two-ahead!=k,oe three-ahead=y sound=alveolars -> start+23ms
             when before=unlisted,S,f,k,p,s,t,x,X,edge two-ahead!=k,oe three-ahead!=y two-back=j -> start+23ms
             within before!=pause,G,m,n two-ahead!=k,oe three-ahead!=y
-              when two-back=j next-join=syllable sound=d,l,n,r,s,t,z -> start+23ms
+              when two-back=j next-join=syllable sound=alveolars -> start+23ms
             end
           end
           when two-back!=O,f,j two-ahead!=oe three-ahead!=y after=u before=b -> start+23ms
@@ -923,7 +912,7 @@ within sound=a~,k,m,n,t
           end
           when two-back!=O,e,j two-ahead!=oe three-ahead!=y after=a before=A stress!=none -> start+23ms
           within before=unlisted,@,f,oe~,X,edge after=@,A,E,E~,a~,e,g,i,l,oe~,o~,r,u,y two-back=palatals
-            when sound=d,l,n,r,s,t,z -> start+23ms
+            when sound=alveolars -> start+23ms
           end
           within after=E:,I,O,OE,R,S,U,Y,a,j,oe,s,w before=unlisted,@,f,oe~,X,edge
             when three-ahead=A,O,t syllable-size=under-4 -> start+23ms
@@ -934,7 +923,7 @@ within sound=a~,k,m,n,t
             when before=pause,E:,Z,f,i,k,l,r,s,t after=stops -> start+23ms
             when stress=none before=pause -> start+23ms
           end
-          when stress=none sound!=d,l,n,r,s,t,z -> mid-interior
+          when stress=none sound!=alveolars -> mid-interior
           when after=unlisted,pause,G,Z,b,d,f,k,m,n,o,p,t,v,x,z,X,edge before!=pause,E:,Z,f,i,k,l,r,s,t join!=syllable -> start+23ms
         end
         within transition=at-least-12ms duration=under-36ms
@@ -946,20 +935,20 @@ within sound=a~,k,m,n,t
   end
   within duration=at-least-41ms
     within previous-duration=under-15ms duration=under-47ms
-      within sound=d,l,n,r,s,t,z
+      within sound=alveolars
         within before!=unlisted,pause,@,E:,E~,OE,R,Y,a,a~,j,o,oe,o~,r,w,edge
           within two-back=d
             when before=f two-ahead=E -> start+23ms
             when two-ahead!=E,I,O,a,i,w three-ahead!=s -> start+23ms
           end
           within two-back!=d
-            when before=vowels after=unlisted,pause,S,f,k,p,s,t,x,X,edge -> start+23ms
+            when before=vowels after!=voiced -> start+23ms
             when before=d after!=vowels stress!=none -> start+23ms
           end
         end
         when before=unlisted,pause,@,E:,E~,OE,R,Y,a,a~,j,o,oe,o~,r,w,edge after!=vowels -> start+23ms
       end
-      within sound!=d,l,n,r,s,t,z after!=A,O,R,U,k,p,t
+      within sound!=alveolars after!=A,O,R,U,k,p,t
         when before=S,Z,k,n,t,x,X after!=vowels -> mid-interior
         otherwise -> start+23ms
       end
@@ -975,12 +964,12 @@ within sound=a~,k,m,n,t
         when two-back=unlisted,E:,E~,I,O,OE,U,Y,Z,a~,e,o,oe,oe~,o~,y before!=vowels -> start+23ms
       end
       within next-join!=word
-        when after=w three-ahead=i sound!=d,l,n,r,s,t,z -> start+23ms
+        when after=w three-ahead=i sound!=alveolars -> start+23ms
         within after!=w
-          when after=nasals before=unlisted,pause,@,E~,G,R,S,Z,b,f,g,j,l,m,r,s,t,v,w,x,X,edge sound!=d,l,n,r,s,t,z -> start+23ms
+          when after=nasals before=unlisted,pause,@,E~,G,R,S,Z,b,f,g,j,l,m,r,s,t,v,w,x,X,edge sound!=alveolars -> start+23ms
           when before=r after=glides stress=primary -> start+23ms
-          within sound!=d,l,n,r,s,t,z
-            when before=pause after=S,Z,f,s,v,x,z,X -> start+23ms
+          within sound!=alveolars
+            when before=pause after=fricatives -> start+23ms
             when before=@ after=t -> start+23ms
           end
         end
@@ -1012,12 +1001,12 @@ within sound!=a~,k,m,n,t
             end
             when before=E: after=oe~ -> start+23ms
             when before=v after=U -> start+23ms
-            when after=o~ before=G,g,k,x -> start+23ms
+            when after=o~ before=velars -> start+23ms
           end
         end
       end
       within after!=A,E,E:,E~,I,O,OE,U,Y,a,a~,e,i,l,o,oe,oe~,o~,r,y join!=none
-        when before=E~ after!=S,Z,f,s,v,x,z,X -> mid-interior
+        when before=E~ after!=fricatives -> mid-interior
         otherwise -> start+23ms
       end
     end

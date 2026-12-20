@@ -9,7 +9,7 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/timing.pack", .{t.tmp});
     const layout = t.fmt("{s}/timing.layout", .{t.tmp});
     const rule = t.fmt("{s}/transition.rules", .{t.tmp});
-    const inventory = [_][]const u8{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv" };
+    const inventory = [_][]const u8{ dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv" };
     const durations = [_][]const u8{ dir ++ "timing.rules", dir ++ "consonant.rules", dir ++ "nucleus.rules" };
     const build = [_][]const u8{ dc, "-o", pack } ++ inventory ++ durations ++ [_][]const u8{ layout, rule };
     const proof = [_][]const u8{ dc, "--check", "--against", pack } ++ inventory ++ durations ++ [_][]const u8{ dir ++ "timing.clm", dir ++ "transition.rules" };

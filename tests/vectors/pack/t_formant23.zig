@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const pack = t.fmt("{s}/edited.pack", .{t.tmp});
     const dir = "lang/dede/data/";
-    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.clm" };
+    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.clm" };
     const source = try t.read(dir ++ "formant-2.rules");
     const changed = try std.mem.replaceOwned(u8, t.arena, source, "frequency lip-stop-low 600Hz", "frequency lip-stop-low 616Hz");
     const queries = [_][5][]const u8{
@@ -49,8 +49,9 @@ pub fn main(init: std.process.Init) !void {
     for (probes) |p| {
         const base = t.fmt("lang/{s}/data/", .{p[0]});
         const r = try t.run(&.{
-            dc,                              "--explain",                    t.fmt("targets/F{s}", .{p[1]}),      p[2],                           p[3],                             p[4],                                           p[5],
-            t.fmt("{s}phones.tsv", .{base}), t.fmt("{s}mouth.tsv", .{base}), t.fmt("{s}codes-core.tsv", .{base}), t.fmt("{s}codes.tsv", .{base}), t.fmt("{s}targets.clm", .{base}), t.fmt("{s}formant-{s}.rules", .{ base, p[1] }),
+            dc,                                             "--explain",                              t.fmt("targets/F{s}", .{p[1]}),    p[2],                           p[3],                                p[4],                           p[5],
+            t.fmt("{s}phones.tsv", .{base}),                t.fmt("{s}phones-features.tsv", .{base}), t.fmt("{s}groups.rules", .{base}), t.fmt("{s}mouth.tsv", .{base}), t.fmt("{s}codes-core.tsv", .{base}), t.fmt("{s}codes.tsv", .{base}), t.fmt("{s}targets.clm", .{base}),
+            t.fmt("{s}formant-{s}.rules", .{ base, p[1] }),
         }, .{});
         if (r.status != 0 or std.mem.find(u8, r.stdout, p[6]) == null or std.mem.find(u8, r.stdout, t.fmt("level {s} ", .{p[7]})) == null or std.mem.find(u8, r.stdout, t.fmt("span {s} ", .{p[8]})) == null)
             t.report("wrong boundary or rate result {s} {s}", .{ r.stdout, r.stderr });

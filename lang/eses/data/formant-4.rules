@@ -5,28 +5,18 @@
 #: source F4 levels and placement inferred from the Clarus eses targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group vowels a e i o u
-group labials B b m p w
-group alveolars R d l n r s t z
-group oral-stops b d g k p t
-group nasals N m n ng
-group palatals L N Y y
-group glides w y
-group liquids L R l r
-group velars G g j k ng
-
 level F4
 within sound=pause,G,S,a,e,i,n,o,s,u,w,z,ng
   within formants=under-4
-    when before=o sound=S,Z,J -> 3900Hz@point
-    when after=o sound=S,Z,J -> 3100Hz
+    when before=o sound=postalveolars -> 3900Hz@point
+    when after=o sound=postalveolars -> 3100Hz
     otherwise -> 3900Hz
   end
-  within before=o sound=S,Z,J
+  within before=o sound=postalveolars
     when after=o -> 3100Hz@point
     otherwise -> 3600Hz@point
   end
-  when after=o sound=S,Z,J -> 3100Hz
+  when after=o sound=postalveolars -> 3100Hz
   when rate=8k sound!=pause,G,S,a,e,i,n,o,u,w,ng -> 3800Hz
   otherwise -> 3600Hz
 end
@@ -39,8 +29,8 @@ within sound=d,g,k,t
       when sound=alveolars -> 3100Hz@end
       otherwise -> 3900Hz
     end
-    when before=B,D,G,S,T,Y,f,j,s,z,v,Z sound=k -> 3900Hz
-    when before!=B,D,G,S,T,Y,f,j,s,z,v,Z sound!=alveolars -> 3900Hz@end
+    when before=fricatives sound=k -> 3900Hz
+    when before!=fricatives sound!=alveolars -> 3900Hz@end
     when before=unlisted,Y,b,g,z,ng,v,J,edge sound=d,k -> 3900Hz
     otherwise -> 3900Hz@end
   end
@@ -53,12 +43,12 @@ within sound=d,g,k,t
   end
   when rate!=8k sound=d before=L,N,R,S,k,m,n,ng,J -> 3600Hz
   when before!=B,D,G,T,f,j,p,s,t,z,v,Z rate!=8k sound!=d after=o phoneme=C -> 3100Hz@end
-  when before=B,D,G,S,T,Y,f,j,s,z,v,Z sound=k -> 3600Hz
+  when before=fricatives sound=k -> 3600Hz
   when rate!=8k after!=o before=d sound!=alveolars -> 3600Hz
   when before=g,k,ng rate!=8k after!=o next-join=word sound!=alveolars -> 3600Hz
   within rate=8k sound=alveolars
     within phoneme!=C
-      when next-class!=vowel,glide sound!=unlisted,pause,S,T,f,j,k,p,s,t,edge before!=l,r -> 3800Hz
+      when next-class!=vowel,glide sound=voiced before!=l,r -> 3800Hz
       otherwise -> 3800Hz@end
     end
     when after=o -> 3100Hz@end
@@ -153,19 +143,19 @@ within sound=liquids
     when before!=i,y -> glide(2600Hz,2300Hz,18ms)
     within formants=under-5
       within formants=at-least-4
-        when after!=unlisted,pause,S,T,f,j,k,p,s,t,edge -> 2950Hz,3150Hz
+        when after=voiced -> 2950Hz,3150Hz
         otherwise -> 3000Hz,3150Hz
       end
-      when after=unlisted,pause,S,T,f,j,k,p,s,t,edge -> 2850Hz,2800Hz
+      when after!=voiced -> 2850Hz,2800Hz
     end
-    when after=unlisted,pause,S,T,f,j,k,p,s,t,edge -> glide(2850Hz,2800Hz,18ms)
+    when after!=voiced -> glide(2850Hz,2800Hz,18ms)
   end
   otherwise -> 2800Hz
 end
 
 within before=L,N,S,e,i,o,u,w,y,Z,J
   within tail=at-least-3ms
-    within sound!=B,D,G,S,T,Y,f,j,s,z,v,Z
+    within sound!=fricatives
       when after=L,N,S,Y,e,i,o,u,y,Z,J -> 3200Hz@end
       otherwise -> glide(3300Hz,3200Hz,16ms)@end
     end
@@ -206,7 +196,7 @@ within before=L,N,S,e,i,o,u,w,y,Z,J
     when formants=at-least-4 -> 3750Hz,3700Hz@end
     otherwise -> 3900Hz@end
   end
-  when after!=unlisted,L,N,S,Y,e,i,o,u,y,ng,Z,J sound!=D,T -> glide(3300Hz,3200Hz,16ms)
+  when after!=unlisted,L,N,S,Y,e,i,o,u,y,ng,Z,J sound!=dentals -> glide(3300Hz,3200Hz,16ms)
   within before!=L,N,S,e,i,y,Z,J
     when after=B,b,f,m,p,w,v -> 3500Hz
     when interior=under-16ms after=r -> 3570Hz
@@ -241,12 +231,12 @@ within before=L,N,S,e,i,o,u,w,y,Z,J
     end
     when formants=at-least-4 -> 3640Hz,3750Hz
   end
-  when sound!=D,T -> 3200Hz
+  when sound!=dentals -> 3200Hz
   within after=o
     when before=o -> 3500Hz
     when before=u,w -> 3500Hz
   end
-  when after=o,u before=S,e,u,w,Z,J interior=under-16ms -> 3600Hz
+  when after=back-vowels before=S,e,u,w,Z,J interior=under-16ms -> 3600Hz
   within after=o
     when before=S,e,u,w,Z,J formants=at-least-4 -> 3500Hz,3700Hz
     when interior=under-16ms -> 3625Hz
@@ -290,11 +280,11 @@ end
 
 within after=L,N,S,Y,e,i,o,u,y,Z,J
   within tail=under-3ms
-    when sound!=D,T -> glide(3200Hz,3300Hz,16ms)
+    when sound!=dentals -> glide(3200Hz,3300Hz,16ms)
     within after=S,Y,e,Z,J
       within formants=at-least-4
         when before=B,m,p after=vowels -> glide(3700Hz,3500Hz,16ms)
-        when before=f,v after=vowels -> glide(3700Hz,3500Hz,16ms)
+        when before=labiodentals after=vowels -> glide(3700Hz,3500Hz,16ms)
         within before=unlisted,D,L,N,S,Y,b,e,i,o,r,u,w,y,Z,J,edge after=vowels
           within interior=under-16ms
             when before=liquids -> 3300Hz
@@ -316,18 +306,18 @@ within after=L,N,S,Y,e,i,o,u,y,Z,J
         otherwise -> 3500Hz
       end
     end
-    when after=o,u interior=under-16ms -> 3600Hz
+    when after=back-vowels interior=under-16ms -> 3600Hz
     when before=r after=o -> 3500Hz,2900Hz
     when formants=under-4 before=nasals after=o -> 3500Hz
-    when after=o,u before!=r formants=under-4 -> 3500Hz,3900Hz
+    when after=back-vowels before!=r formants=under-4 -> 3500Hz,3900Hz
     when before=labials after=o -> 3500Hz
     when before!=pause,B,G,R,T,a,b,d,j,k,l,m,n,s,t,z,ng after=o -> 3500Hz
-    when after=o,u -> 3500Hz,3700Hz
+    when after=back-vowels -> 3500Hz,3700Hz
     when after!=S,Y,e,Z,J interior=under-16ms -> 3725Hz
     when formants=at-least-4 -> 3750Hz,3700Hz
     otherwise -> 3900Hz
   end
-  when sound!=B,D,G,S,T,Y,f,j,s,z,v,Z -> glide(3200Hz,3300Hz,16ms)@end
+  when sound!=fricatives -> glide(3200Hz,3300Hz,16ms)@end
   within after=S,Y,e,Z,J
     within before=B,b,f,m,p,v
       when interior=under-20ms -> 3600Hz@end
@@ -368,7 +358,7 @@ end
 
 within after!=L,N,S,Y,e,i,o,u,y,Z,J
   within tail=under-3ms
-    within sound=D,T
+    within sound=dentals
       within after!=G,R,T,a,d,g,j,k,l,n,s,t,z,edge before=pause,G,R,T,a,j,k,l,n,s,t,z,ng
         within after!=liquids
           when formants=under-4 -> 3500Hz,3900Hz
@@ -406,7 +396,7 @@ within after!=L,N,S,Y,e,i,o,u,y,Z,J
     end
     otherwise -> 3300Hz
   end
-  when sound!=B,D,G,S,T,Y,f,j,s,z,v,Z -> 3300Hz@end
+  when sound!=fricatives -> 3300Hz@end
   within after!=D,G,R,a,d,g,j,k,l,n,r,s,t,z,edge
     when before=B,f,m,p,v -> 3500Hz@end
     when formants=under-4 before!=r -> 3500Hz,3900Hz@end

@@ -5,17 +5,6 @@
 #: source First formant frequencies and spans inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n r s t z
-group fricatives S Z f s v x z X
-group glides j w
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group postalveolars S Z
-group stops b d g k p t
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
-
 # After a nasal the last point can stand alone at B or R.
 span F1
 within sound=b,d
@@ -119,10 +108,10 @@ within sound=e,g,k,p,t
       when sound=coronals before=u join!=none -> 300Hz,280Hz
       within sound!=coronals
         within join=none
-          when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> release-middle,release-base
+          when sound=voiced -> release-middle,release-base
           otherwise -> glide(release-high,release-base,16ms)
         end
-        when sound!=unlisted,pause,S,f,k,p,s,t,x,X,edge -> glide(release-middle,release-base,17ms)
+        when sound=voiced -> glide(release-middle,release-base,17ms)
         when word-size=under-2 sound=labials -> glide(release-base,release-middle,25ms)
         when join!=syllable sound=labials -> release-base,release-middle
       end
@@ -290,19 +279,19 @@ within sound=e,g,k,p,t
                         within duration=under-162ms
                           within previous-duration=under-49ms
                             within tail=under-12ms
-                              within after=o~ sound=G,g,k,x
+                              within after=o~ sound=velars
                                 when two-back!=fricatives word-size=under-10 -> release-middle,release-base
                                 when two-back=S,j,z word-size=at-least-6 -> 350Hz
                                 otherwise -> release-middle,release-base
                               end
                               within after!=o~
-                                when after=O sound=G,g,k,x -> release-high,release-base
-                                within after=o sound=G,g,k,x
+                                when after=O sound=velars -> release-high,release-base
+                                within after=o sound=velars
                                   when stress=none -> release-middle,release-base
                                   otherwise -> 350Hz
                                 end
                                 when two-back=e after=U sound!=labials -> glide(release-middle,release-base,30ms)
-                                when after=U sound=G,g,k,x -> release-middle,release-base
+                                when after=U sound=velars -> release-middle,release-base
                               end
                             end
                             within tail=at-least-12ms
@@ -311,29 +300,29 @@ within sound=e,g,k,p,t
                             end
                           end
                           within previous-duration=at-least-49ms
-                            when after=o~ sound=G,g,k,x -> release-middle,release-base
+                            when after=o~ sound=velars -> release-middle,release-base
                             within after!=o~
-                              when after=oe~ sound=G,g,k,x -> release-middle,release-base
+                              when after=oe~ sound=velars -> release-middle,release-base
                               within after!=oe~
-                                when after=o sound=G,g,k,x -> release-middle,release-base
-                                when after=U sound=G,g,k,x -> release-middle,release-base
+                                when after=o sound=velars -> release-middle,release-base
+                                when after=U sound=velars -> release-middle,release-base
                               end
                             end
                           end
                         end
                         within duration=at-least-162ms
-                          when after=O sound=G,g,k,x -> release-high,release-base
-                          when after=unlisted,pause,A,G,R,U,Z,a,a~,b,d,g,l,m,n,o,oe~,o~,r,v,z,edge sound=G,g,k,x -> release-middle,release-base
+                          when after=O sound=velars -> release-high,release-base
+                          when after=unlisted,pause,A,G,R,U,Z,a,a~,b,d,g,l,m,n,o,oe~,o~,r,v,z,edge sound=velars -> release-middle,release-base
                         end
                       end
                       within next-pause!=annotation
                         when word=first sound=labials -> glide(release-base,release-middle,21ms)
                         within word!=first
                           within duration=under-439ms pause-length=at-least-50ms
-                            when after=U sound=G,g,k,x -> release-middle,release-base
+                            when after=U sound=velars -> release-middle,release-base
                             within after!=U
-                              when after=O sound=G,g,k,x -> glide(release-high,release-base,30ms)
-                              when after=o sound=G,g,k,x -> glide(release-middle,release-base,81ms)
+                              when after=O sound=velars -> glide(release-high,release-base,30ms)
+                              when after=o sound=velars -> glide(release-middle,release-base,81ms)
                             end
                           end
                           when duration=at-least-439ms after=U -> release-middle,release-base
@@ -428,8 +417,8 @@ within sound=E~,O,Y,b,d,f,l,r,w
           when after=i -> 300Hz
           otherwise -> 350Hz
         end
-        when two-ahead=G,g,k,x join=none -> 350Hz
-        within two-ahead!=G,g,k,x
+        when two-ahead=velars join=none -> 350Hz
+        within two-ahead!=velars
           when two-ahead=j join=none -> 350Hz
           within two-ahead!=j
             when two-ahead=S join=none -> 350Hz
@@ -477,7 +466,7 @@ within sound=E~,O,Y,b,d,f,l,r,w
         end
       end
     end
-    within before=unlisted,pause,S,f,k,p,s,t,x,X,edge
+    within before!=voiced
       within same-syllable-ahead=no
         within after!=G,S,Z,b,d,g,i,m,n,s,x,X
           when two-back=g after=E -> 450Hz
@@ -548,7 +537,7 @@ within sound=@,U,a~,j,o~
         within join=none
           within after=A,b,f,m,n,p,r,v,w,x
             when after=n next-join=none -> 390Hz
-            when after=G,g,k,x next-join=none -> 390Hz
+            when after=velars next-join=none -> 390Hz
           end
           when after!=A,b,f,m,n,p,r,v,w,x next-join=none -> 390Hz
         end
@@ -560,7 +549,7 @@ within sound=@,U,a~,j,o~
       within after!=unlisted,pause,E,R,Z,a~,d,g,j,k,l,n,o,oe,s,t,u,x,y,z,X,edge
         within join=none
           when after=postalveolars next-join=none -> 390Hz
-          when after=G,g,k,x next-join=none -> 390Hz
+          when after=velars next-join=none -> 390Hz
         end
         when join!=none next-join=none after!=f,m,p,w -> 390Hz
       end

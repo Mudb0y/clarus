@@ -5,20 +5,7 @@
 #: source Spectral tilt intervals inferred from the Clarus plpl targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n r s t z
-group fricatives L R S Z f s v z A
-group glides w y
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G N m n
-group oral-stops b d g k p t
-group palatals N S Z y
-group retroflexes L R
 group tilt-vowels c o u x
-group velars G g k A
-group voiceless-stops k p t
-group vowels E a c e i o u x
 
 # The slight tilt is limited to r and the nasal tilt to N.
 tilt TL
@@ -97,7 +84,7 @@ within sound!=unlisted,E,a,b,c,d,e,g,i,k,o,p,t,u,x,edge
             when after=k,n -> reset neutral R M+9 NA
             when after!=E,R,a,c,d,e,f,o,p,r,s,u,y,z -> reset neutral R M+4 NA
             when two-back=t -> reset neutral R M+10 NA
-            when after=unlisted,pause,L,S,f,k,p,s,t,A,edge previous-stress=none word-size=at-least-6 -> reset neutral R M+10 NA
+            when after!=voiced previous-stress=none word-size=at-least-6 -> reset neutral R M+10 NA
           end
           otherwise -> reset neutral R R>NA@1/2 NA
         end
@@ -128,7 +115,7 @@ within sound!=unlisted,E,a,b,c,d,e,g,i,k,o,p,t,u,x,edge
   otherwise -> neutral A R
 end
 
-within sound=unlisted,pause,L,S,f,k,p,s,t,A,edge
+within sound!=voiced
   when tail=under-3ms -> neutral A R
   when before=n sound=coronals -> neutral A B
   within before!=n
@@ -151,7 +138,7 @@ within sound=unlisted,pause,L,S,f,k,p,s,t,A,edge
 end
 
 within tail=under-3ms
-  within before=pause,E,a,c,e,i,o,u,x
+  within before=vowels-or-pause
     when after!=unlisted,pause,E,a,c,e,i,k,o,p,t,u,x,edge transition=under-2ms -> neutral A R
     within after=unlisted,pause,E,a,c,e,i,k,o,p,t,u,x
       within after!=oral-stops
@@ -163,11 +150,11 @@ within tail=under-3ms
     end
     otherwise -> neutral S+1 R
   end
-  within after=pause,E,a,c,e,i,o,u,x
+  within after=vowels-or-pause
     when interior=under-4ms sound!=oral-stops -> neutral A>R@1/2 NA
     when sound!=oral-stops -> neutral A+1 NA
   end
-  within after!=pause,E,a,c,e,i,o,u,x
+  within after!=vowels-or-pause
     within after=voiceless-stops
       when transition=at-least-7ms -> neutral S+6 NA
       when transition=under-2ms sound!=oral-stops -> neutral A NA
@@ -200,9 +187,9 @@ within tail=under-3ms
                 when after=palatals before!=z -> neutral S+1 NA
                 when after=retroflexes stress!=none -> neutral S+1 NA
               end
-              when after!=unlisted,pause,L,S,f,k,p,s,t,A,edge next-join=word sound=u -> neutral A NA
+              when after=voiced next-join=word sound=u -> neutral A NA
               within after=palatals
-                when sound=c,u,x before=b,d,f,m,n,t,v -> neutral S+1 NA
+                when sound=back-vowels before=b,d,f,m,n,t,v -> neutral S+1 NA
                 when sound=a stress!=none -> neutral S+1 NA
               end
               when sound=a,x after=retroflexes stress!=none -> neutral S+1 NA

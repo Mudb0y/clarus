@@ -5,11 +5,6 @@
 #: source F4 levels and placement inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group glides j w
-group vowels @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
-group postalveolars S Z
-group stops b d g k p t
-
 level F4
 when formants=at-least-4 sound=Z after=d -> 3800Hz
 when formants=at-least-4 sound=S after=t join=none -> 3800Hz
@@ -23,7 +18,7 @@ within sound!=unlisted,E~,G,b,d,g,j,k,l,n,p,s,t,w,z,X,edge
 end
 
 within sound=b,g,k,p,z
-  within sound!=S,Z,f,s,v,x,z,X
+  within sound!=fricatives
     when formants=under-4 -> 3900Hz
     otherwise -> 3600Hz
   end
@@ -53,10 +48,10 @@ within sound=j
     otherwise -> 3900Hz
   end
 end
-when sound=glides join!=none after!=S,Z,f,s,v,x,z,X formants=under-4 -> 3900Hz
-when sound=j join!=none after!=S,Z,f,s,v,x,z,X -> 3600Hz
+when sound=glides join!=none after!=fricatives formants=under-4 -> 3900Hz
+when sound=j join!=none after!=fricatives -> 3600Hz
 within sound=G,d,j,l,n,s,w
-  when formants=under-5 rate!=8k sound=S,Z,f,s,v,x,z,X -> 4700Hz
+  when formants=under-5 rate!=8k sound=fricatives -> 4700Hz
   when sound!=d,l,w -> 3400Hz
   within sound!=stops
     within sound!=glides
@@ -83,7 +78,7 @@ within sound=G,d,j,l,n,s,w
       end
       within segment-index=under-6 two-ahead!=p,x
         when before=r two-back=glides -> 3600Hz
-        when three-ahead=r two-back=glides before!=S,Z,f,s,v,x,z,X -> 3600Hz
+        when three-ahead=r two-back=glides before!=fricatives -> 3600Hz
       end
       within two-back!=vowels segment-index=under-6 two-ahead!=p,x
         when three-ahead=w before=I -> 3600Hz
@@ -114,7 +109,7 @@ otherwise -> 3500Hz
 
 # Stop releases. Treat unlisted and edge values separately for t.
 span F4
-when sound=k before=g,k -> release
+when sound=k before=velar-stops -> release
 when sound=t before=unlisted,d,t,edge -> release
 when sound=stops -> end
 otherwise -> release

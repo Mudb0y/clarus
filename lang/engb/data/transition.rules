@@ -5,20 +5,6 @@
 #: source Transition lengths inferred from the Clarus engb timing.clm model at 3e41be0
 #: corpus Existing duration measurements documented in that model
 
-group alveolars F L d l n r s t z
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group oral-stops b d g k p t
-group postalveolars S Z
-group velars G g k
-group vowels @ A E H I R U X a c e i o u x
-group vowels-or-pause pause @ A E H I R U X a c e i o u x
-
 transition
 # Shared lengths for the indicated sound, with measured offsets of at most 5ms.
 # Short, middle and long refer to the order of the anchors for that sound.
@@ -93,7 +79,7 @@ within class=nasal,fricative,stop,flap
       when after=w -> 15ms
       when join=none after=u sound=S,T,f,k,p,s,t -> 40ms
     end
-    when sound=g,k join=none after!=H,R,a,u,w -> 40ms
+    when sound=velar-stops join=none after!=H,R,a,u,w -> 40ms
     when sound=g after!=@,R,U,c,o,u -> 45ms
     when sound=b,g,k -> 20ms
     within sound=b,g,k,p after=o,u,w
@@ -103,7 +89,7 @@ within class=nasal,fricative,stop,flap
     when after=labials sound=postalveolars -> 40ms
     within sound=D,S,T,Z,b,f,g,k,m,p,v
       when after=labials -> 15ms
-      when sound!=oral-stops after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 80ms
+      when sound!=oral-stops after!=voiced -> 80ms
     end
     when sound=z after!=labials -> 50ms
     within after=labials sound=nasals join=none
@@ -491,12 +477,12 @@ within sound=y
     when segment-index=under-2 -> 50ms
   end
   within join!=none
-    within after!=unlisted,pause,S,T,f,k,p,s,t,?,edge join!=syllable
+    within after=voiced join!=syllable
       when onset=none -> 65ms
       otherwise -> sound-y+5ms
     end
     when after=A -> sound-y
-    within after=unlisted,pause,S,T,f,k,p,s,t,?,edge word-accent!=weak previous-stress!=primary
+    within after!=voiced word-accent!=weak previous-stress!=primary
       when onset=none -> 50ms
       otherwise -> sound-y+5ms
     end

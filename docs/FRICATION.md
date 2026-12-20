@@ -2,7 +2,8 @@
 
 Each language has a `data/frication.rules` file. Edit the
 [overall frication level](NOISE.md) separately in `data/noise.rules`.
-Both files use the `frication` kind and have their own groups and level names.
+Both files use the `frication` kind, [shared sound groups](GROUPS.md)
+and file-local levels and groups.
 A1F through A5F
 control the frication levels in the first five parallel formant bands.
 AB controls the noise that bypasses those filters. The levels determine
@@ -21,7 +22,7 @@ level velar       0dB 65dB  0dB  0dB
 level open-velar  0dB 70dB  0dB  0dB
 
 when sound=k before=a -> burst open-velar
-when sound=g,k before!=e,i,y -> burst velar
+when sound=velars before!=e,i,y -> burst velar
 ```
 
 In the full file an earlier rule suppresses the burst before another
@@ -30,7 +31,7 @@ stop. Run these commands in Bash at the top of the checkout.
 ```sh
 zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=jajp
 dc=zig-out/host/clarus-datac
-jp=(lang/jajp/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,frication.rules})
+jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,frication.rules})
 "$dc" --check "${jp[@]}"
 for next in a o k; do
     "$dc" --explain targets/A2F snd=k snd_next="$next" "${jp[@]}"

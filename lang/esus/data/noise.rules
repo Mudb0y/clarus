@@ -5,28 +5,18 @@
 #: source Overall frication envelopes inferred from the Clarus esus targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars R d l n r s t z
-group fricatives B D G S f j s z v Z
-group glides w y
-group labials B b m p w
-group liquids L R l r
-group nasals N m n ng
-group oral-stops b d g k p t
-group palatals L N y
-group vowels a e i o u
-
 frication AF
 level tap 55dB
 
 # Delayed noise on r follows a silent interval.
 within sound!=unlisted,D,G,L,S,d,g,j,k,p,s,t,z,v,Z,edge
-  when sound=f,v -> 56dB A R
+  when sound=labiodentals -> 56dB A R
   when tail=at-least-3ms -> burst 60dB
   within sound=r
     within before=S after=unlisted,pause,a,e,i,l,o,r,u,w,y,ng,edge
       within duration=under-18ms
         within interior=under-5ms
-          when after!=unlisted,pause,S,f,j,k,p,s,t,edge -> 0dB A A+1 tap A>R@2/5+1 R
+          when after=voiced -> 0dB A A+1 tap A>R@2/5+1 R
           otherwise -> 0dB A S+1 tap A>R@2/5+1 R
         end
         within two-back!=o,r,edge
@@ -48,9 +38,9 @@ within sound!=unlisted,D,G,L,S,d,g,j,k,p,s,t,z,v,Z,edge
         within interior=at-least-48ms
           within three-ahead=pause,a,e,i,j,k,m,o,t,u,y,ng,Z,edge
             when two-ahead=a next-join=none -> 0dB A A+19 tap A>R@2/5+1 R
-            when two-ahead=pause,B,N,R,a,b,e,f,j,k,o,r,s,t,w,y two-back!=f,v -> 0dB A A>R@2/5 tap A>R@2/5+1 R
+            when two-ahead=pause,B,N,R,a,b,e,f,j,k,o,r,s,t,w,y two-back!=labiodentals -> 0dB A A>R@2/5 tap A>R@2/5+1 R
           end
-          within three-ahead!=pause,a,e,i,j,k,m,o,t,u,y,ng,Z,edge two-back=unlisted,pause,S,f,j,k,p,s,t,edge after=glides
+          within three-ahead!=pause,a,e,i,j,k,m,o,t,u,y,ng,Z,edge two-back!=voiced after=glides
             when word-size=at-least-5 -> 0dB A A>R@2/5 tap A>R@2/5+1 R
           end
           otherwise -> 0dB A A+19 tap A>R@2/5+1 R
@@ -73,12 +63,12 @@ within sound!=unlisted,D,G,L,S,d,g,j,k,p,s,t,z,v,Z,edge
         otherwise -> 0dB A A>R@2/5 tap A>R@2/5+1 R
       end
       within interior=under-5ms
-        when after!=unlisted,pause,S,f,j,k,p,s,t,edge -> 0dB A A+1 tap A>R@2/5+1 R
+        when after=voiced -> 0dB A A+1 tap A>R@2/5+1 R
         otherwise -> 0dB A S+1 tap A>R@2/5+1 R
       end
       within interior=at-least-10ms
         when after=liquids -> 0dB A S+5 tap A>R@1/2 R
-        when after=palatals before=G,g,j,k,ng stress=none next-join!=none -> 0dB A S+6 tap A>R@1/2 R
+        when after=palatals before=velars stress=none next-join!=none -> 0dB A S+6 tap A>R@1/2 R
         when before=labials next-join=none after=a -> 0dB A S+6 tap A>R@1/2 R
         otherwise -> 0dB A A>R@2/5 tap A>R@1/2 R
       end
@@ -97,7 +87,7 @@ within sound!=unlisted,D,G,L,S,d,g,j,k,p,s,t,z,v,Z,edge
           when two-ahead!=ng,v syllable-from-end=at-least-3 word-accent=minor two-back!=vowels -> 0dB A A>R@1/2 tap A>R@2/5+1 R
           within syllable-size=under-7
             when two-ahead!=ng,v -> 0dB A A>R@1/2 tap S+6 R
-            when before=G,g,j,k,ng -> 0dB A A>R@1/2 tap S+6 R
+            when before=velars -> 0dB A A>R@1/2 tap S+6 R
           end
         end
         within after!=a
@@ -156,9 +146,9 @@ within sound!=s
     when after=edge -> peak 60dB at S+1
     otherwise -> peak 60dB at A+1
   end
-  within sound!=S,Z
+  within sound!=postalveolars
     when sound=j -> 60dB A R
-    when sound=f,v -> 40dB A R
+    when sound=labiodentals -> 40dB A R
     within sound=D
       within stress=none
         within next-join!=none
@@ -187,7 +177,7 @@ within sound!=s
       otherwise -> 52dB A R
     end
     within sound!=fricatives
-      when sound=G,g,j,k,ng -> 45dB A R
+      when sound=velars -> 45dB A R
       when after!=N,a,d,e,i,l,m,n,o,u,edge sound=alveolars -> 30dB A R
       otherwise -> 0dB A R
     end
@@ -231,8 +221,8 @@ within interior=under-5ms
         end
       end
       within segment-index=at-least-2
-        when before=a,e,i next-stress=none stress=none after!=glides -> 55dB A R
-        when before=o,u next-stress=none stress=none -> 55dB A R
+        when before=front-vowels next-stress=none stress=none after!=glides -> 55dB A R
+        when before=back-vowels next-stress=none stress=none -> 55dB A R
       end
     end
   end

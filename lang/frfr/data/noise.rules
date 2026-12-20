@@ -5,15 +5,6 @@
 #: source Overall frication envelopes inferred from the Clarus frfr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group coronals d l n s t z
-group fricatives S Z f s v z
-group labials b m p w
-group liquids R l r
-group nasals m n ng nj N
-group stops b d g k p t
-group velars g k ng
-group vowels E E~ a a~ c e eu i o oe oe~ o~ u x y
-
 frication AF
 level sh 62dB
 level uvular 48dB
@@ -29,7 +20,7 @@ within sound=S
   otherwise -> peak sh at A+1
 end
 when interior=under-3ms -> 0dB A
-within sound=S,Z
+within sound=postalveolars
   within after=vowels
     when before!=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N -> 51dB A R
     when before!=pause -> 56dB A R
@@ -73,7 +64,7 @@ within sound=fricatives
   within sound!=coronals
     within after=fricatives
       when join!=word -> 65dB A R
-      when two-back=unlisted,pause,S,f,k,p,s,t,?,edge -> 58dB A R
+      when two-back!=voiced -> 58dB A R
     end
     within after!=fricatives join!=word,pause,edge
       within before!=vowels
@@ -90,8 +81,8 @@ end
 within sound=liquids
   when previous-class=nasal,fricative,stop,glottal before!=pause -> 50dB A R
   within previous-class!=nasal,fricative,stop,glottal
-    within before!=unlisted,pause,S,f,k,p,s,t,?,edge
-      when after=unlisted,pause,S,f,k,p,s,t,?,edge -> 45dB A R
+    within before=voiced
+      when after!=voiced -> 45dB A R
       within after!=vowels
         within before=Z,b,d,g,l,m,n,ng,nj,v,z
           when after=H,R,j,w -> 50dB A R
@@ -108,7 +99,7 @@ within sound=liquids
       otherwise -> 40dB A R
     end
     within before!=pause
-      when after!=unlisted,pause,S,f,k,p,s,t,?,edge -> 50dB A R
+      when after=voiced -> 50dB A R
       otherwise -> 45dB A R
     end
     when after=vowels -> 55dB A R
@@ -141,7 +132,7 @@ within tail=under-16ms
             when after=edge two-ahead=fricatives before=stops -> uvular A B
             within two-ahead!=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
               within syllable!=mid two-ahead!=S,Z,f,n,r,s,v,z after=edge
-                when three-ahead=E~ before!=unlisted,pause,S,f,k,p,s,t,?,edge -> uvular A B
+                when three-ahead=E~ before=voiced -> uvular A B
                 when three-ahead!=E~ syllable-size=at-least-9 -> uvular A B
               end
               when after=edge three-ahead!=E~ stress=primary two-ahead=nasals before=stops -> uvular A B
@@ -184,7 +175,7 @@ within tail=under-16ms
       otherwise -> burst 60dB
     end
     within sound=coronals
-      when before=d,t -> 0dB A R
+      when before=alveolar-stops -> 0dB A R
       within before=S,Z,a,a~,b,c,f,g,k,m,n,ng,nj,o,o~,p,s,u,v,x,z
         within next-join=word before!=vowels
           when before=n -> 0dB A B
@@ -192,7 +183,7 @@ within tail=under-16ms
         end
         otherwise -> burst 50dB
       end
-      when before=unlisted,pause,S,f,k,p,s,t,?,edge -> burst 58dB
+      when before!=voiced -> burst 58dB
       within before=r
         when two-ahead=pause,oe~,x after=E,a,c,e,eu,i,o,s,u,N three-ahead=pause,S,Z,b,d,e,f,g,k,l,m,n,p,r,s,t,v,N,edge -> burst 55dB
         when two-ahead!=pause,oe~,x same-word-ahead=no next-join=none -> burst 55dB
@@ -219,11 +210,11 @@ within sound=k,p
   within before=pause,i,w,y
     within sound=labials
       when before=vowels -> decay 67dB
-      when before=H,j,w -> decay 60dB
+      when before=glides -> decay 60dB
     end
     within sound!=labials
       when before=vowels -> decay 55dB
-      when before=H,j,w -> decay 70dB
+      when before=glides -> decay 70dB
     end
     otherwise -> burst 60dB
   end
@@ -250,7 +241,7 @@ within sound=k,p
         when next-join!=none after=a,i,y -> decay 65dB
         otherwise -> decay 60dB
       end
-      when before=H,j,w -> decay 67dB
+      when before=glides -> decay 67dB
       when next-join!=word -> decay 50dB
     end
     within sound!=labials
@@ -270,7 +261,7 @@ within before=a,a~,c,d,g,m,n,o,o~,t,u,x
     otherwise -> decay 55dB
   end
   within before=stops
-    when before=unlisted,pause,S,f,k,p,s,t,?,edge sound=labials -> decay 60dB
+    when before!=voiced sound=labials -> decay 60dB
     otherwise -> 0dB A B
   end
   within sound=labials

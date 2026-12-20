@@ -894,13 +894,17 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         const compare = b.addRunArtifact(host.datac);
         compare.setCwd(b.path("."));
         compare.addArg("--check");
-        for ([_][]const u8{ "phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv" }) |base| {
+        for ([_][]const u8{ "phones.tsv", "phones-features.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv" }) |base| {
             const path = b.fmt("lang/{s}/data/{s}", .{ lang, base });
             compare.addArg(path);
             compare.addFileInput(b.path(path));
         }
         var replaced: std.ArrayList([]const u8) = .empty;
         var scripts: std.ArrayList([]const u8) = .empty;
+        const groups = b.fmt("lang/{s}/data/groups.rules", .{lang});
+        scripts.append(arena, groups) catch @panic("OOM");
+        compare.addArg(groups);
+        compare.addFileInput(b.path(groups));
         for ([_][]const u8{ "realise", "timing", "pitch", "targets" }) |stage| {
             const realise = std.mem.eql(u8, stage, "realise");
             if (realise and i >= langs.len) continue;

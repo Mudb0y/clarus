@@ -5,14 +5,6 @@
 #: source F5 levels and placement inferred from the Clarus plpl targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group nasals G N m n
-group retroflexs L R
-group labiodentals f v
-group coronals d l n r s t z
-group labials b m p w
-group oral-stops b d g k p t
-group fricatives L R S Z f s v z A
-
 level F5
 within sound!=unlisted,G,b,d,g,k,l,n,p,s,t,z,A,edge
   when sound=f,m,r,v,w -> 3600Hz
@@ -29,16 +21,16 @@ within tail=under-3ms
   when before!=r sound!=coronals -> 3600Hz
   when before=retroflexs next-join=none rate!=8k sound=fricatives -> 4000Hz
   when sound=oral-stops after=E,G,L,N,R,S,Z,a two-back=m stress!=none -> 4500Hz
-  when before!=L,R,r sound=b,d,g two-ahead=Z same-syllable-ahead=no -> 3900Hz
+  when before!=L,R,r sound=voiced-stops two-ahead=Z same-syllable-ahead=no -> 3900Hz
   within sound=oral-stops
     when after=E,G,L,N,R,S,Z,a two-back!=G,m,s,edge next-join=none same-syllable-ahead=no -> 4500Hz
     when two-back!=m next-join=none same-syllable-ahead!=no three-ahead=L after=E stress=none -> 4500Hz
     within after=E,G,L,N,R,S,Z,a two-back!=m next-join=none
       within same-syllable-ahead!=no three-ahead=p next-stress!=none
-        when two-ahead=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
+        when two-ahead!=voiced -> 4500Hz
       end
     end
-    when three-ahead=e after=edge two-ahead=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
+    when three-ahead=e after=edge two-ahead!=voiced -> 4500Hz
   end
   when before!=L,R,r sound=oral-stops two-ahead=S,Z -> 3900Hz
   within sound!=oral-stops
@@ -71,8 +63,8 @@ within tail=at-least-3ms
   when sound!=coronals -> 4000Hz
   within before=unlisted,S,Z,edge
     within phoneme=edge next-join!=word
-      when sound!=unlisted,pause,L,S,f,k,p,s,t,A,edge before=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
-      when sound=unlisted,pause,L,S,f,k,p,s,t,A,edge before!=unlisted,pause,L,S,f,k,p,s,t,A,edge -> 4500Hz
+      when sound=voiced before!=voiced -> 4500Hz
+      when sound!=voiced before=voiced -> 4500Hz
     end
     otherwise -> 3900Hz
   end

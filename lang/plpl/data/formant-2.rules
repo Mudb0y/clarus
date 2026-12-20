@@ -5,26 +5,7 @@
 #: source F2 frequencies and spans inferred from the Clarus plpl targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-# Sound groups checked against the local phones-features.tsv inventory.
-group voiced E G N R Z a b c d e g i l m n o r u v w y z x
-group voiced-fricatives R Z v z
-group voiceless-fricatives L S f s A
-group back-vowels c u x
-
-group coronal-stops d t
-group coronals d l n r s t z
-group fricatives L R S Z f s v z A
-group glides w y
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G N m n
-group oral-stops b d g k p t
-group palatals N S Z y
-group retroflexes L R
 group c-o-u-x c o u x
-group velars G g k A
-group vowels E a c e i o u x
 
 span F2
 when sound=retroflexes -> release
@@ -779,7 +760,7 @@ within after=unlisted,pause,E,N,S,Z,b,c,e,o,u,w
             end
           end
         end
-        when sound!=E,a,c,d,e,i,l,n,o,r,s,t,u,z,x before=g,k -> point
+        when sound!=E,a,c,d,e,i,l,n,o,r,s,t,u,z,x before=velar-stops -> point
       end
     end
   end
@@ -2977,7 +2958,7 @@ within tail=at-least-3ms
           when after=coronals sound=voiced -> 1000Hz,900Hz
         end
         within after!=labials next-duration=under-108ms first-word!=no
-          when three-ahead=s after!=pause,E,a,c,e,i,o,u,x sound=voiced -> 1100Hz,900Hz
+          when three-ahead=s after!=vowels-or-pause sound=voiced -> 1100Hz,900Hz
           when three-ahead!=N,s two-ahead=l two-back!=L,a,d,e,i,edge -> 1100Hz,900Hz
         end
         within first-word!=no three-ahead!=N,s two-ahead=l
@@ -4600,7 +4581,7 @@ within sound!=G,d,e,f,k,m,n,s,t,u,z,A
       end
     end
     within before!=pause,E,G,L,N,R,S,Z,e,g,i,k,w,y,A
-      within after!=pause,E,a,c,e,i,o,u,x
+      within after!=vowels-or-pause
         within before=b,c,f,m,o,p,v
           when after!=R,w -> 1990Hz
           within interior=under-19ms
@@ -5203,7 +5184,7 @@ within sound!=G,d,e,f,k,m,n,s,t,u,z,A
           otherwise -> 1960Hz
         end
         when two-ahead=i before!=pause,g -> 2020Hz,1950Hz
-        when two-ahead=y before!=pause,E,a,c,e,i,o,u,x -> 2020Hz,1950Hz
+        when two-ahead=y before!=vowels-or-pause -> 2020Hz,1950Hz
       end
       within after!=E,N,S,Z,e
         within after!=R,i,y
@@ -7041,7 +7022,7 @@ within sound=d,f,m,u
   end
   within before=pause,L,g,k,u,A,x
     within after=b,f,k,m,p,v,A
-      when stress=none before!=pause,E,a,c,e,i,o,u,x after=velars -> 1050Hz
+      when stress=none before!=vowels-or-pause after=velars -> 1050Hz
       when stress!=none two-ahead=y after!=voiced -> 800Hz,850Hz
       otherwise -> 800Hz
     end
@@ -7057,7 +7038,7 @@ within sound=d,f,m,u
     within after=oral-stops
       within interior=under-21ms
         when stress!=none -> glide(880Hz,800Hz,16ms)
-        when before!=pause,E,a,c,e,i,o,u,x -> 1090Hz
+        when before!=vowels-or-pause -> 1090Hz
         when before=pause -> 840Hz
         otherwise -> 880Hz
       end
@@ -7070,7 +7051,7 @@ within sound=d,f,m,u
     end
     within interior=under-16ms
       within stress=none
-        when before!=pause,E,a,c,e,i,o,u,x -> 1125Hz
+        when before!=vowels-or-pause -> 1125Hz
         when before!=pause -> 950Hz
       end
       otherwise -> 875Hz

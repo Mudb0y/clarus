@@ -1,7 +1,8 @@
 # Editing the five formants, bandwidths and nasal frequencies
 
 Each language has six files in `data/` for these acoustic tracks.
-Each file has its own sound groups. Both decisions for one track
+Files use [shared sound groups](GROUPS.md) and can add local lists.
+Both decisions for one track
 belong in the same file. You can compile and inspect each file alone
 with its reference model, or check them together.
 
@@ -93,11 +94,10 @@ otherwise -> 100Hz 150Hz
 
 The five bandwidths and FNP in Japanese share a timing rule. Extend the last
 stop in a sequence to the end of its segment. For other sounds,
-hold the level up to the start of the release.
+hold the level up to the start of the release. Japanese
+[groups.rules](../lang/jajp/data/groups.rules) selects `b d g k p t` by stop class.
 
 ```text
-group stops b d g k p t
-
 span B1 B2 B3 B4 B5 FNP
 when sound=stops before!=stops -> end
 otherwise -> release
@@ -108,7 +108,7 @@ Try these queries from the top of the checkout in Bash.
 ```sh
 zig build -Drule-vm -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
-jp=(lang/jajp/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,bands.rules})
+jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,bands.rules})
 "$dc" --explain targets/B2 snd=m "${jp[@]}"
 "$dc" --explain targets/B2 snd=b snd_next=a "${jp[@]}"
 "$dc" --explain targets/B2 snd=b snd_next=g "${jp[@]}"
@@ -211,7 +211,7 @@ set individual inputs directly. Unspecified inputs default to zero.
 ```sh
 zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=fifi
 dc=zig-out/host/clarus-datac
-fi_data=(lang/fifi/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
+fi_data=(lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
 "$dc" --check "${fi_data[@]}"
 for ms in 15 16 89; do
     "$dc" --explain targets/F1 snd=a onset=1 onset_next=1 interior="$ms" "${fi_data[@]}"
@@ -248,7 +248,7 @@ At 3 ms that point moves to the segment end. Change the preceding
 sound to `n` and the 3 ms case gets two points, at A and B.
 
 ```sh
-de=(lang/dede/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
+de=(lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
 for ms in 2 3; do
     "$dc" --explain targets/F1 snd=p snd_prev=m tail="$ms" "${de[@]}"
 done
@@ -278,7 +278,7 @@ Try these examples with `dc` set as above. The first two select
 different levels on the same line.
 
 ```sh
-ca=(lang/frca/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-4.rules})
+ca=(lang/frca/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-4.rules})
 "$dc" --explain targets/F4 snd=i snd_next=r v_nf=4 interior=15 "${ca[@]}"
 "$dc" --explain targets/F4 snd=i snd_next=r v_nf=4 interior=16 "${ca[@]}"
 "$dc" --explain targets/F4 snd=x snd_next=o v_nf=4 ju_after=2 "${ca[@]}"
@@ -309,7 +309,7 @@ The tail takes the second point to the end of the segment. This
 part of the rule also applies to `S`, `T`, `Y` and `Z`.
 
 ```sh
-es=(lang/eses/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
+es=(lang/eses/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
 "$dc" --explain targets/F5 snd=D snd_next=r tail=3 interior=19 "${es[@]}"
 "$dc" --explain targets/F5 snd=D snd_next=r tail=3 interior=20 "${es[@]}"
 "$dc" --explain targets/F5 snd=D snd_next=r tail=2 interior=16 "${es[@]}"
@@ -332,7 +332,7 @@ The active formant count also matters. In Mandarin, compare these
 two settings with all other inputs at zero.
 
 ```sh
-cn=(lang/zhcn/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
+cn=(lang/zhcn/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
 "$dc" --explain targets/F5 v_nf=3 "${cn[@]}"
 "$dc" --explain targets/F5 v_nf=5 "${cn[@]}"
 ```
@@ -362,7 +362,7 @@ settings. Use the source inputs so the inspector can name the sound
 and show the rule's line number.
 
 ```sh
-br=(lang/ptbr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
+br=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
 "$dc" --explain targets/F5 snd=b v_nf=3 v_rate8k=0 "${br[@]}"
 "$dc" --explain targets/F5 snd=b v_nf=4 v_rate8k=0 "${br[@]}"
 "$dc" --explain targets/F5 snd=b v_nf=4 v_rate8k=1 "${br[@]}"

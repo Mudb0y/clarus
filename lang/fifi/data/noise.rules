@@ -5,21 +5,10 @@
 #: source Overall frication envelopes inferred from the Clarus fifi targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars R d l n r s t z
 group back-vowels a o u
 group before-strong-tilt e i l
-group fricatives S Z f s v z
 group front-vowels e i
-group glides I U Y j w
 group labial-and-alveolar-fricatives f s v z
-group labials U b m p w
-group liquids R l r
-group nasals G m n
-group oral-stops b d g k p t
-group palatals I Y j
-group postalveolars S Z
-group velars G g k
-group vowels A O a ao e i o u y
 
 frication AF
 level tap 60dB
@@ -39,7 +28,7 @@ within sound=unlisted,S,Z,b,d,f,g,k,p,s,t,v,z,edge
   when sound=v -> 38dB A R
   when sound=z -> 40dB A R
   within sound=s
-    within before!=pause,A,O,a,ao,e,i,o,u,y
+    within before!=vowels-or-pause
       when before=s -> 53dB A
       when after=s -> 53dB R
       when interior=at-least-4ms -> peak 58dB
@@ -69,8 +58,8 @@ within sound=unlisted,S,Z,b,d,f,g,k,p,s,t,v,z,edge
         when stress=primary join!=word,pause,edge -> 60dB A R
         otherwise -> 56dB A R
       end
-      when before=k,p,t sound!=labials -> 0dB A R
-      within before!=k,p,t
+      when before=voiceless-stops sound!=labials -> 0dB A R
+      within before!=voiceless-stops
         within before!=unlisted,I,U,Y,g,k,p,t,w,edge
           within before=b
             when sound=labials -> 0dB A R
@@ -116,7 +105,7 @@ within sound=unlisted,S,Z,b,d,f,g,k,p,s,t,v,z,edge
           within next-class=liquid,nasal,fricative next-join=none
             when join=word,edge -> burst 60dB
             when before!=r -> burst 54dB
-            when after!=unlisted,pause,S,f,k,p,s,t,edge -> burst 50dB
+            when after=voiced -> burst 50dB
           end
           within next-class!=liquid,nasal,fricative
             within before=b,g,k,p,t
@@ -199,7 +188,7 @@ within sound=unlisted,S,Z,b,d,f,g,k,p,s,t,v,z,edge
         within sound=alveolars before!=oral-stops
           when before=G,R,S,Z,a,ao,f,l,m,n,o,r,s,v,w,z next-join!=none -> decay 63dB
           within before=r
-            when after=unlisted,pause,S,f,k,p,s,t,edge -> decay 63dB
+            when after!=voiced -> decay 63dB
             when join!=word -> decay 55dB
           end
           when before=G,R,S,Z,f,l,m,n,s,v,z after!=edge -> decay 59dB
@@ -247,7 +236,7 @@ within previous-class!=vowel,glide
   within after=l
     within before!=unlisted,A,I,O,S,U,Y,ao,e,i,j,o,p,t,u,y,edge
       within segment-index=under-2
-        within before!=unlisted,pause,S,f,k,p,s,t,edge
+        within before=voiced
           within before=glides join=none
             when interior=at-least-21ms -> tap S+21 A+16
             when stress=primary -> tap A>R@1/2 R-2
@@ -282,7 +271,7 @@ within previous-class!=vowel,glide
             end
           end
         end
-        within before=unlisted,pause,S,f,k,p,s,t,edge
+        within before!=voiced
           within join=none
             within interior=under-21ms
               when before=alveolars stress!=none -> 0dB A A+1 delayed A>R@2/5+1 R
@@ -317,7 +306,7 @@ within previous-class!=vowel,glide
             when interior=21..30ms -> 0dB A A>R@2/5 delayed R-12 R
           end
           within next-onset!=none
-            when before!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R
+            when before=voiced -> 0dB A R
             when interior=at-least-21ms -> 0dB A A>R@2/5 delayed R-12 R
             when before!=fricatives -> 0dB A A>R@2/5 delayed A>R@1/2 R
             when before=alveolars -> 0dB A A+1 delayed A>R@2/5+1 R
@@ -375,7 +364,7 @@ within previous-class!=vowel,glide
           end
           otherwise -> tap S+21 A+16
         end
-        within before=unlisted,pause,S,f,k,p,s,t,edge
+        within before!=voiced
           when interior=under-21ms -> 0dB A A+1 delayed A>R@2/5+1 R
           when interior=under-26ms -> 0dB A A>R@2/5 delayed R-12 R
           otherwise -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
@@ -390,7 +379,7 @@ within previous-class!=vowel,glide
   within after!=l duration=under-4ms
     when before=A,O,a,ao,e,i,j,l,u,w,y next-onset=none -> omit
     within before!=A,O,a,ao,e,i,j,l,u,w,y
-      when before=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A S+1 delayed A>R@2/5+1 R
+      when before!=voiced -> 0dB A S+1 delayed A>R@2/5+1 R
       when before=vowels stress!=none -> omit
     end
   end
@@ -403,7 +392,7 @@ within interior=at-least-51ms
         when after=A -> tap A>R@1/2+1 R-43
         otherwise -> tap A>R@1/2+1 R-37
       end
-      within before=unlisted,pause,S,f,k,p,s,t,edge
+      within before!=voiced
         within after=glides before!=fricatives
           when before!=labials stress!=none -> 0dB A R
           otherwise -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
@@ -624,7 +613,7 @@ within interior=at-least-51ms
             when after=i -> tap A+34 R>A@2/5
             otherwise -> tap A+35 M+40
           end
-          when three-ahead!=f,v -> tap A>R@1/2+1 A+35
+          when three-ahead!=labiodentals -> tap A>R@1/2+1 A+35
         end
         within two-ahead!=A,a,e,k,t
           when after=u -> tap A+35 M+40
@@ -704,15 +693,15 @@ within interior=at-least-51ms
               when two-back=nasals after=a -> tap A>R@1/2+1 M>NA@1/3
               when three-ahead=t after!=A two-back=fricatives two-ahead=fricatives -> tap A>R@1/2+1 NB>A@3/4
               when two-back!=nasals three-ahead=t after!=A -> tap A>R@1/2+1 A>NB@1/4
-              when two-ahead=f,v join!=none after=a -> tap A>R@1/2+1 M>NA@1/3
-              when two-back!=nasals three-ahead!=t two-ahead=f,v join!=none -> tap A>R@1/2+1 NA>M@3/4+1
-              when two-ahead=f,v stress!=none after=a -> tap A>R@1/2+1 A>NA@1/5+1
+              when two-ahead=labiodentals join!=none after=a -> tap A>R@1/2+1 M>NA@1/3
+              when two-back!=nasals three-ahead!=t two-ahead=labiodentals join!=none -> tap A>R@1/2+1 NA>M@3/4+1
+              when two-ahead=labiodentals stress!=none after=a -> tap A>R@1/2+1 A>NA@1/5+1
               within two-back!=nasals
-                when three-ahead!=t two-ahead!=f,v after=A before=i -> tap A>R@1/2+1 NA>M@3/4+1
+                when three-ahead!=t two-ahead!=labiodentals after=A before=i -> tap A>R@1/2+1 NA>M@3/4+1
                 when after!=A,I,U,Y,j,w two-ahead=b -> tap A>R@1/2+1 NB>A@3/4
               end
             end
-            when next-stress=none two-ahead=S,Z,s,z after!=A two-back=f,v -> tap A>R@1/2+1 NB>A@3/4
+            when next-stress=none two-ahead=sibilants after!=A two-back=labiodentals -> tap A>R@1/2+1 NB>A@3/4
             when next-stress!=none two-back=f after=a -> tap A>R@1/2+1 NA>M@3/4
           end
         end
@@ -782,7 +771,7 @@ within interior=at-least-51ms
                 otherwise -> tap A>R@1/2+1 R-40
               end
               when after=u two-back!=fricatives -> tap A>R@1/2+1 R-40
-              when two-ahead=f,v after=A -> tap A>R@1/2+1 R>S@1/5
+              when two-ahead=labiodentals after=A -> tap A>R@1/2+1 R>S@1/5
             end
             when two-ahead!=A,G,I,a,e,n,p,s before=o -> tap A>R@1/2+1 R-39
             within word-accent!=accented
@@ -821,7 +810,7 @@ within interior=at-least-51ms
               when two-back!=nasals -> tap A>R@1/2+1 A>N2A@1/4-1
             end
             when two-ahead=velars before=a -> tap A>R@1/2+1 R-42
-            when two-ahead=g,k -> tap A>R@1/2+1 R-44
+            when two-ahead=velar-stops -> tap A>R@1/2+1 R-44
             when after=u before!=a -> tap A>R@1/2+1 R-42
             when after!=u two-back=e before=a -> tap A>R@1/2+1 R-44
           end
@@ -880,7 +869,7 @@ within interior=at-least-51ms
     end
     within before=unlisted,I,S,U,Y,ao,f,i,j,k,l,p,s,t,w,edge
       within last-word=no
-        within before=unlisted,pause,S,f,k,p,s,t,edge
+        within before!=voiced
           when word-size=under-3 after=a before=fricatives -> 0dB A A>R@2/5 delayed A+21 R
           within word-size=at-least-3
             when two-back=j,k,m,n,s,t,u,v,edge word-size=under-12 -> 0dB A A>R@2/5 delayed A+21 R
@@ -914,7 +903,7 @@ within interior=at-least-51ms
   within stress!=none
     within syllable=mid
       within interior=under-64ms before!=G,b,d,m,r,v
-        within before!=unlisted,pause,S,f,k,p,s,t,edge
+        within before=voiced
           when before=liquids -> tap A>R@1/2+1 R-23
           otherwise -> tap A>R@1/2+1 R-22
         end
@@ -934,9 +923,9 @@ within interior=at-least-51ms
                 when after=a -> tap A>R@1/2+1 R-20
                 otherwise -> tap A>R@1/2+1 M+22
               end
-              when after=A,a -> tap A>R@1/2+1 R-22
+              when after=open-vowels -> tap A>R@1/2+1 R-22
               within word-size=at-least-4
-                when three-ahead=unlisted,pause,S,f,k,p,s,t,edge -> tap A>R@1/2+1 M+22
+                when three-ahead!=voiced -> tap A>R@1/2+1 M+22
                 when after!=e -> tap A>R@1/2+1 M+21
               end
               otherwise -> tap A>R@1/2+1 M+23
@@ -968,7 +957,7 @@ within interior=at-least-51ms
                 when duration=under-75ms before=t -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
               end
               within duration=at-least-75ms
-                when emphasis=none previous-duration=under-20ms before=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
+                when emphasis=none previous-duration=under-20ms before!=voiced -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
                 within previous-duration=20..168ms emphasis=none next-duration=under-229ms
                   when after=w join=none before!=fricatives -> tap A>R@1/2+1 R-22
                   when after!=w before=e two-ahead=v two-back=a -> tap A>R@1/2+1 R-22
@@ -1052,7 +1041,7 @@ within interior=at-least-51ms
                   when after!=A,e,o -> tap A>R@1/2+1 A>NA@1/3
                   when before!=l,y -> tap A>R@1/2+1 R-22
                   when two-back=a,t -> tap A>R@1/2+1 R>A@2/5
-                  when two-ahead=unlisted,pause,S,f,k,p,s,t,edge -> tap A>R@1/2+1 M+40
+                  when two-ahead!=voiced -> tap A>R@1/2+1 M+40
                   when after=e -> tap A>R@1/2+1 M+35
                   otherwise -> tap A>R@1/2+1 M>NA@2/5-1
                 end
@@ -1096,7 +1085,7 @@ within interior=at-least-51ms
           end
           within next-class!=vowel,glide
             when three-ahead=f after!=a,y -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
-            when before=t three-ahead=a two-back=unlisted,pause,S,f,k,p,s,t,edge after!=y -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
+            when before=t three-ahead=a two-back!=voiced after!=y -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
             when three-ahead!=a,f before=t two-ahead=palatals -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
             when before=t three-ahead!=a two-back=e after=O -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
             within before=s
@@ -1210,7 +1199,7 @@ within interior=at-least-51ms
       end
       within word-accent!=accented
         within two-back=A,a,i,m,p,s,t,v
-          when three-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> tap A>R@1/2+1 R>A@2/5+1
+          when three-ahead=voiced -> tap A>R@1/2+1 R>A@2/5+1
           within after=A,I,e,i,y
             when after=A two-ahead=oral-stops -> tap A>R@1/2+1 R-24
             when after!=e -> tap A>R@1/2+1 R>A@2/5+1
@@ -1273,7 +1262,7 @@ within interior=at-least-51ms
               when three-ahead=pause,O,k,l,p,t,z after=glides join!=none -> 0dB A R
               within three-ahead!=pause,O,k,l,p,t,z
                 within two-ahead=O,a,ao,d,i,l,o,u,w two-back!=oral-stops
-                  when three-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> tap A>R@1/2+1 R>A@2/5
+                  when three-ahead=voiced -> tap A>R@1/2+1 R>A@2/5
                   otherwise -> tap A>R@1/2+1 A>NA@2/5
                 end
                 when two-ahead!=O,a,ao,d,i,l,o,u,w after=i -> tap A>R@1/2+1 M+23
@@ -1317,7 +1306,7 @@ within interior=at-least-51ms
             end
             when before=unlisted,I,O,U,Y,l,p,r,t,u,w,y,edge interior=under-67ms after=i -> tap A>R@1/2+1 R-22
             within duration=at-least-95ms before=unlisted,I,O,U,Y,l,p,r,s,t,u,v,w,y,z,edge interior=under-67ms
-              when after!=ao,i,j,w before=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
+              when after!=ao,i,j,w before!=voiced -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
               when after=a -> tap A>R@1/2+1 R-22
             end
             within before=unlisted,I,O,U,Y,l,p,r,s,t,u,v,w,y,z,edge
@@ -1398,7 +1387,7 @@ when before=pause,G,R,Z,b,d,g,m,n,r,v,z -> 0dB A R
 within next-transition=at-least-29ms
   within interior=at-least-40ms
     within next-onset=h,hh
-      when before!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R
+      when before=voiced -> 0dB A R
       when interior=under-44ms -> 0dB A R-24 delayed R-23 R
       when stress!=none after!=glides next-join!=none -> 0dB A A+17 delayed A>R@2/5+1 R
       otherwise -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
@@ -1496,7 +1485,7 @@ within next-transition=at-least-29ms
       otherwise -> tap A>R@1/2+1 M+19
     end
     when join=word -> 0dB A R
-    within after=A,a
+    within after=open-vowels
       within word-size=under-4
         within first-word=no
           within previous-stress!=none
@@ -1512,7 +1501,7 @@ within next-transition=at-least-29ms
       within word-size=at-least-4
         when two-ahead=A -> tap R-24 A>R@2/3
         within before=i,j,o,u
-          within two-back!=unlisted,pause,S,f,k,p,s,t,edge
+          within two-back=voiced
             within two-ahead=n,o
               when two-back=vowels -> tap A>R@1/2+1 R-14
               otherwise -> tap A>R@1/2+1 M+39
@@ -1535,7 +1524,7 @@ within next-transition=at-least-29ms
         when before!=i,j,o,u two-ahead=oral-stops -> tap A>R@1/2+1 M+32
       end
     end
-    within after!=A,a
+    within after!=open-vowels
       within three-ahead=A,U,a,e,p,t,v
         when three-ahead=e -> tap R-24 A>R@2/3
         when after=labials -> tap A>R@1/2+1 M+26
@@ -1619,7 +1608,7 @@ within next-transition=at-least-29ms
       end
       within next-join!=syllable
         within onset=none next-onset!=h
-          within two-back=f,v
+          within two-back=labiodentals
             when two-ahead!=j,k,l,o,r,s,t three-ahead!=k,p -> tap M+10 R-11
             otherwise -> tap M+11 R-11
           end
@@ -1636,7 +1625,7 @@ within next-transition=at-least-29ms
         when two-ahead=a,ao,b,j,k before=i,o -> 0dB A R
         within two-ahead!=a,ao,b,j,k
           when two-back!=Z,f,k,m,p,v -> tap A>R@1/2+1 A+17
-          within after=A,a
+          within after=open-vowels
             when previous-stress=none -> tap A+17 A>NA@2/5-1
             otherwise -> tap A+17 M+28
           end
@@ -1666,7 +1655,7 @@ within next-transition=at-least-29ms
               end
               otherwise -> tap A>R@1/2+1 M+27
             end
-            when after=o two-ahead=unlisted,pause,S,f,k,p,s,t,edge -> tap A>R@1/2+1 A>NA@2/5
+            when after=o two-ahead!=voiced -> tap A>R@1/2+1 A>NA@2/5
           end
         end
         within word-size=at-least-7
@@ -1691,7 +1680,7 @@ within next-transition=at-least-29ms
             end
             when after=a two-back!=fricatives two-ahead=nasals -> tap A+16 M+28
             when two-ahead=G,f,j,k,m,n,s,t after=a two-back!=fricatives -> tap A+16 A>NA@2/5-1
-            when after!=A,a three-ahead=oral-stops before!=e -> tap A>R@1/2+1 A>NA@2/5
+            when after!=open-vowels three-ahead=oral-stops before!=e -> tap A>R@1/2+1 A>NA@2/5
             within two-ahead!=G,f,j,k,m,n,s,t
               when after!=a -> tap A>R@1/2+1 A>NA@2/5
               when before!=e -> tap A+16 A>NA@2/5-1
@@ -1715,11 +1704,11 @@ within next-transition=at-least-29ms
           end
           within two-back!=e,k,m
             when syllables-left=under-3 three-ahead=A,i,k,l -> tap A>R@1/2+1 A>NA@2/5-1
-            when words-left=under-4 three-ahead=i two-ahead=unlisted,pause,S,f,k,p,s,t,edge next-stress!=none -> tap A>R@1/2+1 A>NA@2/5-1
+            when words-left=under-4 three-ahead=i two-ahead!=voiced next-stress!=none -> tap A>R@1/2+1 A>NA@2/5-1
             within syllables-left=at-least-3
               within words-left=under-4 three-ahead!=i
                 when two-ahead=labials before=e -> tap A>R@1/2+1 A>NA@2/5-1
-                when two-back=f,v before=e -> tap A>R@1/2+1 A>NA@2/5-1
+                when two-back=labiodentals before=e -> tap A>R@1/2+1 A>NA@2/5-1
               end
               within words-left=at-least-4 two-ahead=G,k,s
                 when word-accent!=unaccented -> tap A>R@1/2+1 A>NA@2/5-1
@@ -1739,11 +1728,11 @@ within next-transition=at-least-29ms
         otherwise -> tap A>R@1/2+1 M+27
       end
       within next-stress=secondary
-        within two-back=f,v three-ahead!=alveolars
+        within two-back=labiodentals three-ahead!=alveolars
           when before=a first-word=no -> tap A>R@1/2+1 R-10
           otherwise -> tap A>R@1/2+1 M+27
         end
-        when two-back!=f,v after=A before!=A -> tap A>R@1/2+1 M+27
+        when two-back!=labiodentals after=A before!=A -> tap A>R@1/2+1 M+27
       end
       within next-stress!=secondary
         when next-onset=h -> 0dB A R
@@ -1762,7 +1751,7 @@ within next-transition=at-least-29ms
     within word-accent=nuclear
       within onset=none
         within next-onset!=none
-          when before!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R
+          when before=voiced -> 0dB A R
           otherwise -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
         end
         within two-back!=unlisted,pause,G,I,U,Y,a,d,f,g,k,n,s,t,z
@@ -1772,8 +1761,8 @@ within next-transition=at-least-29ms
             otherwise -> tap A+17 M+28
           end
           within three-ahead!=n
-            when two-back=f,v three-ahead=o,edge -> tap A+17 M+24
-            when two-back!=f,v before=o after=a stress=none -> tap A+17 M+26
+            when two-back=labiodentals three-ahead=o,edge -> tap A+17 M+24
+            when two-back!=labiodentals before=o after=a stress=none -> tap A+17 M+26
             otherwise -> tap A+17 M+28
           end
         end
@@ -1821,7 +1810,7 @@ within next-transition=at-least-29ms
           within syllables-left=under-17
             when syllable-index=at-least-5 -> tap A+17 A+24
             when syllable-from-end=under-4 two-ahead=o before!=glides -> tap A+16 M+28
-            within syllable-from-end=at-least-4 two-back=unlisted,pause,S,f,k,p,s,t,edge
+            within syllable-from-end=at-least-4 two-back!=voiced
               when after=A -> tap A+17 A+24
               otherwise -> tap A+17 M+25
             end
@@ -1878,7 +1867,7 @@ within next-transition=at-least-29ms
     otherwise -> tap A>R@1/2+1 M+28
   end
   within next-onset=h,hh
-    when before!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R
+    when before=voiced -> 0dB A R
     within two-back!=unlisted,pause,A,I,S,U,Y,b,d,f,g,j,p,z two-ahead=A,R,S,Z,a,d,l,m,n,o,p,r,s,t,u,v,w
       within stress!=secondary
         when after=A before!=fricatives -> 0dB A A>R@2/5 delayed M+9 R
@@ -1979,7 +1968,7 @@ within next-transition=at-least-29ms
         when before=O -> tap M+11 A>NA@2/5
         otherwise -> tap M+11 A>NA@2/5-1
       end
-      within before!=A,a
+      within before!=open-vowels
         within three-ahead=liquids
           when two-back=nasals -> tap M+11 A>NA@2/5-1
           when before=e -> tap M+9 R-10
@@ -1991,15 +1980,15 @@ within next-transition=at-least-29ms
           end
           within two-back!=vowels
             when two-ahead=liquids -> tap M+9 A>NA@2/5-1
-            when three-ahead=f,v after!=e -> tap M+10 R-10
-            within three-ahead!=f,v two-back=n two-ahead!=fricatives
+            when three-ahead=labiodentals after!=e -> tap M+10 R-10
+            within three-ahead!=labiodentals two-back=n two-ahead!=fricatives
               when two-ahead=alveolars -> tap M+11 A>NA@2/5-1
               otherwise -> tap M+11 A>NA@2/5
             end
-            when two-back!=n two-ahead=f,v after!=e -> tap M+11 A>NA@2/5
-            within three-ahead!=f,v
+            when two-back!=n two-ahead=labiodentals after!=e -> tap M+11 A>NA@2/5
+            within three-ahead!=labiodentals
               when two-ahead=velars two-back!=fricatives -> tap M+11 A>NA@2/5-1
-              within two-ahead=S,Z,s,z
+              within two-ahead=sibilants
                 when two-back=velars -> tap M+10 R-10
                 when two-back=fricatives after=e -> tap M+11 A>NA@2/5-1
               end
@@ -2023,7 +2012,7 @@ within next-transition=at-least-29ms
         when after!=A,O,a,ao,e,i,j,w,y -> tap M+10 A+17
         when three-ahead=unlisted,G,I,O,U,Y,g,u,v -> tap S+21 A+17
         when join=word -> 0dB A R
-        when two-back=k two-ahead=pause,A,O,a,ao,e,i,o,u,y after=a -> tap M+11 A+17
+        when two-back=k two-ahead=vowels-or-pause after=a -> tap M+11 A+17
       end
       otherwise -> tap A>R@1/2+1 A+17
     end
@@ -2103,7 +2092,7 @@ within next-transition=at-least-29ms
               otherwise -> tap M+6 A+21
             end
           end
-          when previous-stress!=none two-back=f,v -> tap R-11 M+20
+          when previous-stress!=none two-back=labiodentals -> tap R-11 M+20
         end
         otherwise -> tap R-12 NA>A@2/3
       end
@@ -2348,7 +2337,7 @@ within next-transition=at-least-29ms
   otherwise -> tap A+17 M+20
 end
 within interior=at-least-39ms
-  within before!=unlisted,pause,S,f,k,p,s,t,edge
+  within before=voiced
     within interior=at-least-50ms
       within two-back=glides after=u
         when next-join=none -> tap R-24 M+20
@@ -2424,8 +2413,8 @@ within interior=at-least-39ms
   otherwise -> 0dB A A>R@2/5 delayed A>R@2/5+1 R
 end
 within interior=under-7ms
-  when before!=unlisted,pause,S,f,k,p,s,t,edge next-onset=none,glottal -> omit
-  within before=unlisted,pause,S,f,k,p,s,t,edge
+  when before=voiced next-onset=none,glottal -> omit
+  within before!=voiced
     within interior=at-least-4ms
       when next-join=none last-word!=no -> 0dB A A>R@2/5 delayed A>R@1/2 R
       within next-join!=none
@@ -2441,7 +2430,7 @@ within interior=under-7ms
   end
   otherwise -> 0dB A R
 end
-within before=unlisted,pause,S,f,k,p,s,t,edge
+within before!=voiced
   within interior=under-16ms
     within join=none
       within onset=none
@@ -2495,7 +2484,7 @@ within before=unlisted,pause,S,f,k,p,s,t,edge
         end
         when after=A -> 0dB A R-23 delayed A+16 R
       end
-      within word-size=at-least-4 stress=primary three-ahead!=A,a
+      within word-size=at-least-4 stress=primary three-ahead!=open-vowels
         when first-word!=no after!=i -> 0dB A R-23 delayed A>R@2/5+1 R
         otherwise -> 0dB A R-23 delayed A+16 R
       end
@@ -2714,7 +2703,7 @@ within interior=at-least-35ms
       within word-accent=unaccented
         within two-back=A,O,j,k,m,p,s,u,v
           within two-back=velars
-            when three-ahead!=unlisted,pause,S,f,k,p,s,t,edge after!=A -> tap A>R@1/2+1 A>NA@2/5
+            when three-ahead=voiced after!=A -> tap A>R@1/2+1 A>NA@2/5
             when after=u -> tap A>R@1/2+1 M+22
           end
           within two-back!=velars
@@ -2921,7 +2910,7 @@ within duration=under-28ms
         when two-ahead=fricatives -> tap A>R@2/5 M+6
         otherwise -> tap A>R@2/5+1 M+7
       end
-      within two-back=unlisted,pause,S,f,k,p,s,t,edge
+      within two-back!=voiced
         when two-ahead=labials -> tap A>R@2/5+1 R-3
         when three-ahead=p syllables-left=under-10 -> tap A>R@1/2 M+7
         otherwise -> tap A>R@2/5 M+9
@@ -2951,8 +2940,8 @@ within duration=under-28ms
         end
         within three-ahead!=e,r,s,y
           within two-ahead=I,U,a,j,m,n,s,v
-            when two-ahead!=unlisted,pause,S,f,k,p,s,t,edge before=glides after!=o -> tap A>R@1/2 M+7
-            within two-ahead=unlisted,pause,S,f,k,p,s,t,edge
+            when two-ahead=voiced before=glides after!=o -> tap A>R@1/2 M+7
+            within two-ahead!=voiced
               when after=o -> tap A>R@1/2 M+7
               when before!=e -> tap A>R@2/5 M+7
             end
@@ -2993,7 +2982,7 @@ within duration=under-28ms
       otherwise -> tap A>R@1/2 M+9
     end
     within three-ahead=a,k,l,o,s,t
-      within two-back=unlisted,pause,S,f,k,p,s,t,edge
+      within two-back!=voiced
         when two-ahead!=vowels -> tap A>R@1/2 R-2
         when before=glides -> tap A>R@2/5 M+9
         otherwise -> tap A>R@2/5 M+10
@@ -3277,7 +3266,7 @@ within interior=under-22ms
     within three-ahead!=pause,I,g,m,r
       within syllable-from-end=under-4
         when two-ahead=p -> tap M+9 A+16
-        within two-back=unlisted,pause,S,f,k,p,s,t,edge
+        within two-back!=voiced
           when two-ahead!=a,l,m,n,s,t -> tap M+10 A+16
           when three-ahead=t previous-stress!=none two-ahead!=fricatives -> tap M+10 A+16
         end

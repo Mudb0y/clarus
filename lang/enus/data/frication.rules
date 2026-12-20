@@ -6,19 +6,7 @@
 #: corpus Existing acoustic measurements documented in that model
 
 group after-d A E H I R U X a c e i o u x L
-group alveolars F d l n r s t z L
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group oral-stops b d g k p t
-group postalveolars S Z
 group short-release F d
-group velars G g k
-group vowels A E H I R U X a c e i o u x
 
 frication A1F
 when sound=unlisted,L,edge -> 0dB A R
@@ -54,7 +42,7 @@ within before=oral-stops
           when before=g stress=primary -> burst 0dB
           within two-back=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
             when segment-index=under-4 -> 0dB A B
-            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            when stress=secondary before!=voiced -> 0dB A B
           end
         end
         within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
@@ -62,7 +50,7 @@ within before=oral-stops
             when three-ahead!=a two-back=H before=g -> burst 0dB
             within two-back!=E
               when three-ahead!=a -> 0dB A B
-              when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+              when before=voiced -> 0dB A B
             end
           end
           when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
@@ -83,14 +71,14 @@ within before=oral-stops
             when three-ahead=z two-back!=vowels -> burst 0dB
             within three-ahead!=z
               when two-back=R before=labials next-join!=none -> burst 0dB
-              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 0dB
+              when two-back!=R syllable-size=at-least-6 before!=voiced stress=primary -> burst 0dB
             end
           end
         end
       end
       within segment-index=at-least-3
         within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge
-          when three-ahead!=s two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          when three-ahead!=s two-back=labiodentals before=voiced -> 0dB A B
           within two-ahead!=f
             when three-ahead!=s -> burst 0dB
             when before!=labials -> burst 0dB
@@ -135,7 +123,7 @@ within before!=unlisted,G,b,d,g,k,m,n,p,t,y,z,?,edge
 end
 within sound!=F,T,b,g,k,p
   within same-word-ahead=no
-    when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+    when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=voiced -> 0dB A B
     within before!=? after!=t
       within stress!=secondary
         when after=u before!=fricatives -> burst 0dB
@@ -633,7 +621,7 @@ within before=oral-stops
               when before=g stress=primary -> burst 60dB
               otherwise -> 0dB A B
             end
-            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            when stress=secondary before!=voiced -> 0dB A B
           end
         end
         within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
@@ -642,7 +630,7 @@ within before=oral-stops
               when two-back=H before=g -> burst 60dB
               otherwise -> 0dB A B
             end
-            when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            when before=voiced -> 0dB A B
           end
           when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
         end
@@ -662,7 +650,7 @@ within before=oral-stops
             when three-ahead=z two-back!=vowels -> burst 60dB
             within three-ahead!=z
               when two-back=R before=labials next-join!=none -> burst 60dB
-              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 60dB
+              when two-back!=R syllable-size=at-least-6 before!=voiced stress=primary -> burst 60dB
             end
           end
         end
@@ -670,7 +658,7 @@ within before=oral-stops
       within segment-index=at-least-3
         within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge two-ahead!=f
           within three-ahead!=s
-            when two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            when two-back=labiodentals before=voiced -> 0dB A B
             otherwise -> burst 60dB
           end
           when before!=labials -> burst 60dB
@@ -711,7 +699,7 @@ end
 within sound!=F,T,b,p
   within same-word-ahead=no
     within before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
-      when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+      when after=voiced -> 0dB A B
       otherwise -> burst 60dB
     end
     within before!=? after!=t
@@ -1055,7 +1043,7 @@ within before=oral-stops
           when before=g stress=primary -> burst 60dB
           within two-back=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
             when segment-index=under-4 -> 0dB A B
-            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            when stress=secondary before!=voiced -> 0dB A B
           end
         end
         within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
@@ -1063,7 +1051,7 @@ within before=oral-stops
             when three-ahead!=a two-back=H before=g -> burst 60dB
             within two-back!=E
               when three-ahead!=a -> 0dB A B
-              when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+              when before=voiced -> 0dB A B
             end
           end
           when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
@@ -1084,14 +1072,14 @@ within before=oral-stops
             when three-ahead=z two-back!=vowels -> burst 60dB
             within three-ahead!=z
               when two-back=R before=labials next-join!=none -> burst 60dB
-              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 60dB
+              when two-back!=R syllable-size=at-least-6 before!=voiced stress=primary -> burst 60dB
             end
           end
         end
       end
       within segment-index=at-least-3
         within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge
-          when three-ahead!=s two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          when three-ahead!=s two-back=labiodentals before=voiced -> 0dB A B
           within two-ahead!=f
             when three-ahead!=s -> burst 60dB
             when before!=labials -> burst 60dB
@@ -1231,7 +1219,7 @@ within sound=F,T,b,g,k,p
 end
 within same-word-ahead=no
   within before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
-    when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+    when after=voiced -> 0dB A B
     otherwise -> burst 60dB
   end
   within before!=? after!=t
@@ -1584,7 +1572,7 @@ within formants=under-5
   within sound!=F,d,l,n,r,s,t,z
     when before=b,m,p sound=labials -> 0dB A B
     within before!=labials
-      within before=g,k sound=velars
+      within before=velar-stops sound=velars
         when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
         otherwise -> 0dB A R
       end
@@ -1648,7 +1636,7 @@ within before=oral-stops
         when same-syllable-ahead=no two-back=R before=labials next-join!=none -> burst 0dB
         when same-syllable-ahead!=no three-ahead=T,Z,o,z -> burst 0dB
       end
-      when two-back=f three-ahead!=s before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+      when two-back=f three-ahead!=s before=voiced -> 0dB A B
       within after=nasals segment-index=at-least-3
         within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge two-ahead!=f
           when three-ahead!=s -> burst 0dB
@@ -1714,7 +1702,7 @@ within sound=F,T,b,g,k,p
   otherwise -> burst 0dB
 end
 within same-word-ahead=no
-  when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+  when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=voiced -> 0dB A B
   within before!=? after!=t
     when after=a before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
     within stress=secondary
@@ -1798,11 +1786,11 @@ within two-back!=E,F,I,Z,i,k,n,o,t,u,z,?
           when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
           when before=fricatives -> burst 0dB
         end
-        when after!=D,u,z two-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 0dB
+        when after!=D,u,z two-ahead!=voiced -> burst 0dB
       end
       within two-ahead!=nasals segment-index=under-3
-        when after=unlisted,pause,S,T,f,k,p,s,t,?,edge before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
-        within stress!=none after=unlisted,pause,S,T,f,k,p,s,t,?,edge before!=fricatives
+        when after!=voiced before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        within stress!=none after!=voiced before!=fricatives
           when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
         end
       end
@@ -1843,7 +1831,7 @@ within two-back!=E,F,I,Z,i,k,n,o,t,u,z,?
         when join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
       end
       when next-join=none before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
-      when next-join!=none after=l,L -> burst 0dB
+      when next-join!=none after=laterals -> burst 0dB
       when after=l,r,L -> 0dB A B
       when after=H,a,i,u before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
       within stress=secondary after=vowels before!=fricatives
@@ -2026,7 +2014,7 @@ within sound=F,T,b,d,g,k,p,s,t,z
   within sound!=F,d,l,n,r,s,t,z
     when before=b,m,p sound=labials -> 0dB A B
     within before!=labials
-      within before=g,k sound=velars
+      within before=velar-stops sound=velars
         when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
         otherwise -> 0dB A R
       end
@@ -2056,8 +2044,8 @@ within sound=F,T,b,d,g,k,p,s,t,z
               when segment-index=under-4 two-ahead=u before=labials -> burst 0dB
             end
             within two-back=unlisted,pause,D,F,G,S,b,d,g,k,l,p,r,s,v,z,?,L,edge segment-index=at-least-4
-              when stress=secondary before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 0dB
-              when stress!=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 0dB
+              when stress=secondary before=voiced -> burst 0dB
+              when stress!=secondary before!=voiced -> burst 0dB
             end
           end
           within segment-index=under-3 two-ahead=A,I,S,a,e,v three-ahead!=pause,D,T,a,e,f
@@ -2079,7 +2067,7 @@ within sound=F,T,b,d,g,k,p,s,t,z
             end
           end
           within two-back!=unlisted,pause,F,S,U,b,k,t,v,edge
-            when same-syllable-ahead=no two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            when same-syllable-ahead=no two-back=labiodentals before=voiced -> 0dB A B
             within three-ahead!=a
               when two-back!=labiodentals before=p next-join=syllable stress=primary -> 0dB A B
               when same-syllable-ahead!=no before!=velars -> 0dB A B
@@ -2183,7 +2171,7 @@ within before=oral-stops
           when before=g stress=primary -> burst 0dB
           within two-back=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
             when segment-index=under-4 -> 0dB A B
-            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            when stress=secondary before!=voiced -> 0dB A B
           end
         end
         within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
@@ -2191,7 +2179,7 @@ within before=oral-stops
             when three-ahead!=a two-back=H before=g -> burst 0dB
             within two-back!=E
               when three-ahead!=a -> 0dB A B
-              when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+              when before=voiced -> 0dB A B
             end
           end
           when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
@@ -2212,14 +2200,14 @@ within before=oral-stops
             when three-ahead=z two-back!=vowels -> burst 0dB
             within three-ahead!=z
               when two-back=R before=labials next-join!=none -> burst 0dB
-              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 0dB
+              when two-back!=R syllable-size=at-least-6 before!=voiced stress=primary -> burst 0dB
             end
           end
         end
       end
       within segment-index=at-least-3
         within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge
-          when three-ahead!=s two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          when three-ahead!=s two-back=labiodentals before=voiced -> 0dB A B
           within two-ahead!=f
             when three-ahead!=s -> burst 0dB
             when before!=labials -> burst 0dB
@@ -2255,7 +2243,7 @@ within before!=unlisted,b,d,g,k,n,p,t,y,z,?,edge
 end
 within sound!=F,g,k
   within same-word-ahead=no
-    when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+    when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=voiced -> 0dB A B
     within before!=? after!=t
       within stress!=secondary
         when after=u before!=fricatives -> burst 0dB

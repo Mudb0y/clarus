@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/source.pack", .{t.tmp});
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const dir = "lang/kokr/data/";
-    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "timing.clm", dir ++ "timing.rules" };
+    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "timing.clm", dir ++ "timing.rules" };
     const compile = [_][]const u8{ dc, "-o", pack } ++ inputs;
     const original = try t.read(dir ++ "transition.rules");
     const edited = try std.mem.replaceOwned(u8, t.arena, original, "length sound-_a 40ms", "length sound-_a 42ms");
@@ -61,7 +61,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     const ja = "lang/jajp/data/";
-    const ja_inputs = [_][]const u8{ ja ++ "phones.tsv", ja ++ "mouth.tsv", ja ++ "codes-core.tsv", ja ++ "codes.tsv", ja ++ "timing.clm", ja ++ "timing.rules", ja ++ "nucleus.rules" };
+    const ja_inputs = [_][]const u8{ ja ++ "phones.tsv", ja ++ "phones-features.tsv", ja ++ "groups.rules", ja ++ "mouth.tsv", ja ++ "codes-core.tsv", ja ++ "codes.tsv", ja ++ "timing.clm", ja ++ "timing.rules", ja ++ "nucleus.rules" };
     const wide = try t.run(&([_][]const u8{ dc, "--explain", "timing/nucleus", "snd_next=3", "snd_prev=2", "ju_before=1", "onset=1", "stress=1" } ++ ja_inputs), .{});
     if (wide.status != 0 or std.mem.find(u8, wide.stdout, "78  (entry 95142 of 95143)") == null or
         std.mem.find(u8, wide.stdout, "duration 78ms") == null)

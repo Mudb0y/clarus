@@ -669,8 +669,14 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     free_rows(&q.rules);
     if (!valid)
         return false;
+    unsigned shadowed = 0, first = 0;
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (!q.used[j]) {
+            if (dc->preview) {
+                if (!shadowed++)
+                    first = j;
+                continue;
+            }
             clarus_datac_error(dc, s->file, s->lines[j], "unreachable %s for %s",
                                s->band ? (j < s->band->split ? "level" : "span") :
                                s->result == DC_HEIGHT ? "pitch height" : s->placement ? "pitch placement" :
@@ -680,6 +686,10 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
             return false;
         }
     }
+    if (shadowed)
+        fprintf(stderr, "%s:%d: preview of %s has %u unreachable clause%s, starting here. "
+                        "A normal build will reject this edit.\n",
+                s->file->path, s->lines[first], s->name, shadowed, shadowed == 1 ? "" : "s");
     if (model)
         printf("%s: %s matches in %u regions, %d diagnostic entries, %u program bytes\n",
                dc->tag, s->name, q.cells, s->nentry, 4u * s->words);

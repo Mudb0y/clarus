@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/frication.pack", .{t.tmp});
     const edit = t.fmt("{s}/noise.rules", .{t.tmp});
     const dir = "lang/jajp/data/";
-    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.clm" };
+    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.clm" };
     const check = [_][]const u8{ dc, "--check" } ++ inputs;
     const compile = [_][]const u8{ dc, "-o", pack } ++ inputs;
     const original = try t.read(dir ++ "frication.rules");
@@ -31,7 +31,7 @@ pub fn main(init: std.process.Init) !void {
         const args = [_][]const u8{ dc, "--explain", "targets/A2F", "snd=11", context };
         const src = try t.run(&(args ++ inputs), .{});
         const data = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
-        const match = if (i == 0) "when sound=k before=a -> burst open-velar" else "when sound=g,k before!=e,i,y -> burst velar";
+        const match = if (i == 0) "when sound=k before=a -> burst open-velar" else "when sound=velars before!=e,i,y -> burst velar";
         const line = 1 + std.mem.countScalar(u8, changed[0..std.mem.find(u8, changed, match).?], '\n');
         if (std.mem.find(u8, src.stdout, t.fmt("noise.rules:{d}", .{line})) == null)
             t.report("wrong source location {s}", .{src.stdout});

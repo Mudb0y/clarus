@@ -5,20 +5,6 @@
 #: source Overall frication envelopes inferred from the Clarus engb targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars F L d l n r s t z
-group dentals D T
-group fricatives D S T Z f s v z
-group glides w y
-group labial-stops b p
-group labials b m p w
-group labiodentals f v
-group liquids l r
-group nasals G m n
-group oral-stops b d g k p t
-group postalveolars S Z
-group velars G g k
-group vowels @ A E H I R U X a c e i o u x
-
 frication AF
 level hiss 70dB
 level final-hiss hiss-3dB
@@ -81,7 +67,7 @@ within sound=S
     end
   end
   within after!=t before=pause
-    when after=A,E,I,e,i -> sh-2dB A R
+    when after=front-vowels -> sh-2dB A R
     otherwise -> sh-5dB A R
   end
   otherwise -> sh A R
@@ -287,7 +273,7 @@ within sound=d
               when two-ahead=unlisted,@,A,E,F,L,T,U,X,Z,e,f,l,s,t,w,z,?,edge before!=k -> burst 49dB
             end
             within two-back!=A,D,S,T,U,X,d,f,g,i,k,n,o,s,t,v,w,x,z,edge
-              when three-ahead=c before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+              when three-ahead=c before=voiced -> 0dB A B
               when segment-index=at-least-2 -> burst 49dB
             end
           end
@@ -298,7 +284,7 @@ within sound=d
             end
             when two-back!=t two-ahead=w next-join=syllable after=alveolars -> 0dB A B
             within two-ahead!=w
-              when two-back=G before=unlisted,pause,S,T,f,k,p,s,t,?,edge after!=fricatives -> 0dB A B
+              when two-back=G before!=voiced after!=fricatives -> 0dB A B
               when two-back!=G three-ahead=b next-join=syllable after=nasals -> 0dB A B
               when two-back=n three-ahead=glides -> 0dB A B
             end
@@ -412,7 +398,7 @@ within sound=g
           when segment-index=at-least-3 after!=dentals -> burst 55dB
           otherwise -> burst 62dB
         end
-        when syllable-size=under-3 after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 62dB
+        when syllable-size=under-3 after!=voiced -> burst 62dB
         within syllable-size=at-least-3
           within two-ahead=vowels
             when two-back=n,s after!=nasals -> burst 62dB
@@ -670,7 +656,7 @@ within before=d,g,n,t
   when sound=alveolars before!=alveolars -> burst 45dB
   within sound!=alveolars
     within next-join=none
-      within before=unlisted,pause,S,T,f,k,p,s,t,?,edge
+      within before!=voiced
         when stress=primary -> burst 54dB
         otherwise -> burst 52dB
       end
@@ -685,7 +671,7 @@ within before=d,g,n,t
                   when after=Z two-ahead=a,k -> burst 62dB
                   when after!=@,A,E,H,I,R,U,X,Z,a,c,e,i,o,u,x two-back=dentals -> burst 62dB
                   when three-ahead=D after=t,y -> burst 62dB
-                  when three-ahead=z after=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 62dB
+                  when three-ahead=z after!=voiced -> burst 62dB
                 end
               end
               otherwise -> burst 58dB
@@ -696,7 +682,7 @@ within before=d,g,n,t
         end
         within join!=syllable next-onset=none
           within after!=unlisted,pause,F,d,r,s,? syllable-size=at-least-3
-            when two-ahead=v after=unlisted,pause,S,T,f,k,p,s,t,?,edge before=nasals -> burst 64dB
+            when two-ahead=v after!=voiced before=nasals -> burst 64dB
             within two-ahead!=v,w
               when after=b before=nasals -> burst 64dB
               when two-back=T after=fricatives -> burst 64dB

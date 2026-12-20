@@ -5,19 +5,7 @@
 #: source Spectral tilt intervals inferred from the Clarus ptbr targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
-group alveolars d l n r s t z
-group fricatives S Z f s v z
-group glides W Y w y
 group high-nasals i~ u~
-group labials W b m p w
-group labiodentals f v
-group liquids R l ly r
-group nasal-and-glides W Y w y M
-group nasals N m n M
-group oral-stops b d g k p t
-group palatals N Y ly y
-group velars g k
-group vowels E a a~ c e e~ i i~ o o~ u u~
 
 # High nasal vowels and r can use a light tilt. A small set
 # of long releases resets from twice the usual steep level.
@@ -39,7 +27,7 @@ within tail=at-least-3ms
     end
     otherwise -> reset steep R B
   end
-  within sound!=unlisted,pause,S,f,k,p,s,t,edge
+  within sound=voiced
     within after=N,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z before=pause
       within interior=at-least-25ms
         when interior=under-30ms -> reset neutral R B B+7 NA
@@ -78,8 +66,8 @@ within tail=at-least-3ms
             end
           end
           within previous-stress!=none
-            when after!=unlisted,pause,S,f,k,p,s,t,edge stress=primary -> reset neutral R B YNA>A@1/4+1 NA
-            when after=S,Z stress!=none -> reset neutral R B M+17 NA
+            when after=voiced stress=primary -> reset neutral R B YNA>A@1/4+1 NA
+            when after=postalveolars stress!=none -> reset neutral R B M+17 NA
             when after!=t -> reset neutral R B YNA>A@1/4+1 NA
           end
         end
@@ -96,7 +84,7 @@ within tail=at-least-3ms
           when interior=at-least-55ms -> reset steep R B NA-3 NA
           within after=E,W,Y,a
             when after=labials previous-stress=none -> reset steep R B B+11 NA
-            when two-back!=S,Z -> reset steep R B B+13 NA
+            when two-back!=postalveolars -> reset steep R B B+13 NA
           end
           within after!=E,W,Y,a two-back=N,S,Y,s,u word-size=4..8
             when stress=secondary -> reset steep R B B+13 NA
@@ -176,7 +164,7 @@ within sound!=vowels
       otherwise -> neutral A R
     end
     within sound=W
-      when after=k,p,t transition=at-least-8ms -> neutral S+5 A
+      when after=voiceless-stops transition=at-least-8ms -> neutral S+5 A
       when after=glides two-back=vowels -> neutral A
       otherwise -> neutral S A
     end
@@ -321,7 +309,7 @@ within sound!=vowels
           end
           when two-back=w after=i -> reset neutral R M+23 NA
           when two-back!=e,w after=z stress=none -> reset neutral R M+25 NA
-          when two-back=u after=S,Z -> reset neutral R M+25 NA
+          when two-back=u after=postalveolars -> reset neutral R M+25 NA
           otherwise -> reset neutral R R>YNA@1/2 NA
         end
         when transition=under-15ms -> reset neutral R M+24 NA
@@ -687,7 +675,7 @@ within two-ahead=unlisted,pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge
           when after=glides -> neutral A>R@1/2 NA
           otherwise -> neutral S+1 NA
         end
-        when after=unlisted,pause,S,f,k,p,s,t,edge -> neutral S+1 YB
+        when after!=voiced -> neutral S+1 YB
         when after=glides -> neutral A>R@1/2 YB
       end
     end
@@ -740,7 +728,7 @@ within two-ahead=unlisted,pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge
         when sound=a,c,u after!=Z,f,g,m,n,r,v,w,z -> neutral S+1 YB
         within sound!=a,c,u after!=R
           when two-ahead=E sound=a~,o,o~ after!=edge -> neutral A YB
-          when two-ahead!=E two-back=E after=Z,z -> neutral A YB
+          when two-ahead!=E two-back=E after=voiced-sibilants -> neutral A YB
           when two-back!=E sound=o after=b,f -> neutral A YB
           when two-ahead!=E two-back!=E three-ahead=p sound=a~ -> neutral A YB
           when two-back!=E two-ahead=e sound=a~ -> neutral A YB
@@ -871,7 +859,7 @@ within sound!=E,a,a~,c,e,e~,i,o,o~,u
         when syllable-size=under-5 before=w after=edge -> light S+1 N2A
         within syllable-size=at-least-5
           when segment-index=under-2 -> light S+1 N2A
-          when syllable-size=at-least-7 after!=unlisted,pause,S,f,k,p,s,t,edge -> light S+1 N2A
+          when syllable-size=at-least-7 after=voiced -> light S+1 N2A
         end
       end
       otherwise -> light S+1 YB
@@ -956,9 +944,9 @@ within after=unlisted,a~,c,k,o~,p,t,u,u~,M
 end
 
 within next-duration=under-5ms
-  within before=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~
+  within before=vowels-or-pause
     within after=l,m,n,r,v,z,edge
-      when duration=under-5ms after!=unlisted,pause,S,f,k,p,s,t,edge -> neutral A R
+      when duration=under-5ms after=voiced -> neutral A R
       otherwise -> neutral S+1 R
     end
     when duration=under-5ms -> neutral A>R@1/2 R
@@ -973,7 +961,7 @@ within next-duration=under-5ms
         otherwise -> neutral A YB
       end
       when after=l,m before!=w -> neutral A YB
-      when after=S,Z sound=o -> neutral A YB
+      when after=postalveolars sound=o -> neutral A YB
     end
   end
   within join!=none
@@ -1082,7 +1070,7 @@ within two-ahead!=W
           when two-ahead=y after!=nasals -> neutral S+1 N2A
           within two-ahead!=y three-ahead=oral-stops
             when after!=fricatives -> neutral S+1 N2A
-            when sound!=E after!=unlisted,pause,S,f,k,p,s,t,edge -> neutral S+1 N2A
+            when sound!=E after=voiced -> neutral S+1 N2A
             when stress!=secondary sound=e~ after=alveolars -> neutral S+1 N2A
             when sound!=E,e~ stress!=secondary after!=alveolars -> neutral S+1 N2A
           end
@@ -1151,9 +1139,9 @@ within two-ahead!=W
               when stress=none sound=E -> neutral A N2A
             end
             within before=w
-              within after=S,Z stress=none
-                when sound=E after=unlisted,pause,S,f,k,p,s,t,edge -> neutral A N2A
-                when sound!=E,u after!=unlisted,pause,S,f,k,p,s,t,edge -> neutral A N2A
+              within after=postalveolars stress=none
+                when sound=E after!=voiced -> neutral A N2A
+                when sound!=E,u after=voiced -> neutral A N2A
               end
               when sound=o~ after=glides stress=none -> neutral A N2A
             end
@@ -1172,7 +1160,7 @@ within two-ahead!=W
         otherwise -> neutral A N2A
       end
       when before=w sound!=E -> neutral A N2A
-      when before!=w two-back=unlisted,pause,S,f,k,p,s,t,edge three-ahead!=fricatives -> neutral A N2A
+      when before!=w two-back!=voiced three-ahead!=fricatives -> neutral A N2A
     end
   end
 end
