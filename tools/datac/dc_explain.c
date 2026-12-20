@@ -323,7 +323,7 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
                 ends[depth++] = at + span;
             }
             n = depth;
-        } else if (o->type == CLM_O_PLACE) {
+        } else if (clm_tagged_blocks(o->type)) {
             if (j + 1 == rules + o->c) {
                 n = 0;   /* implicit final clause */
             } else {
@@ -425,6 +425,18 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     printf("  %s %u", row + 1 == clm_rule_count(p) ? "otherwise" : "rule", row + 1);
     if (*where(a, out, true, row, at, sizeof at))
         printf(" (%s)", at);
+    if (o->type == CLM_O_HEIGHT) {
+        int32_t h = clm_zz_decode(result), value, tonal = 0;
+        int frame = clarus_clm_find(&a->e, "frame.tonal");
+        if (frame >= 0 && clarus_clm_int(&a->e, frame, feat, &tonal, NULL) != CLARUS_E_OK)
+            return -1;
+        if (tonal)
+            printf(", tone %d %d\n", (int)(h >> 7) * 8, (int)((h & 127) - 4) * 4);
+        else
+            printf(", height %d%%\n", (int)h);
+        return trace == entry && clarus_clm_int(&a->e, out, feat, &value, NULL) == CLARUS_E_OK &&
+               value == h ? 0 : -1;
+    }
     if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
         int32_t value;
         if (o->type == CLM_O_LENGTH)

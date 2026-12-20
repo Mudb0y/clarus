@@ -20,6 +20,9 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
 | [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
 | [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed settings and conditional target ownership in `model/pitch` |
+| [`counts.rules`](COUNTS.md) with `-Drule-vm` | `counts` | Number of pitch targets per syllable in `model/pitch` |
+| [`heights*.rules`](HEIGHTS.md) with `-Drule-vm` | `heights` | Pitch window percentages or tonal pairs in `model/pitch` |
+| [`placement*.rules`](PLACEMENT.md) with `-Drule-vm` | `placement` | Pitch target times in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
@@ -76,6 +79,7 @@ Unknown `#:` keys are rejected.
 | `model` | `measured` |
 | `duration` | `measured` |
 | `pitch` | `measured` |
+| `counts`, `heights`, `placement` | `measured` |
 | `accents` | `measured` |
 | `adjustments` | `measured` |
 | `segments` | `authored`, `measured` |
@@ -83,7 +87,7 @@ Unknown `#:` keys are rejected.
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `pitch`, `accents`, `adjustments`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -681,12 +685,13 @@ as an integer from 0 to 8. Output type 12 (`CLM_O_PLACE`) returns a
 [pitch time record](PLACEMENT.md). The first value in that record
 identifies a shape with one time form. The second selects its reference
 segment, with zero for the nucleus anchor, one for the syllable's first
-segment and two for the preceding segment. Both types allow test opcode
-5. It compares a signed 32-bit feature with an unsigned threshold from
+segment and two for the preceding segment. Output type 13 (`CLM_O_HEIGHT`)
+returns a [signed pitch height](HEIGHTS.md). Types 11 through 13 allow
+test opcode 5. It compares a signed 32-bit feature with an unsigned threshold from
 32768 through 65535 using strict less than. Earlier readers reject
 these types.
 
-Types 8 through 12 share a header and test representation.
+Types 8 through 13 share a header and test representation.
 The start and length in `INT` words are `a` and `b`. Field `c` counts
 diagnostic entries. Four header bytes give the synthesis test count,
 total test count, rule count and diagnostic clause count. Test words
@@ -725,7 +730,7 @@ and `c` supplies the count. The loader checks that exactly this many
 clauses fit and that the last is unconditional. Earlier readers reject
 the zero count.
 
-Types 11 and 12 use a block program in place of synthesis clauses. The
+Types 11 through 13 use a block program in place of synthesis clauses. The
 first unsigned LEB128 number gives its byte length, excluding the length
 itself. Read each instruction as an unsigned LEB128 number.
 
@@ -733,6 +738,11 @@ itself. Read each instruction as an unsigned LEB128 number.
   of 9 or more, subtract 9 to get the test operand.
 - In type 12, an even value returns a record and an odd value introduces
   a test. Shift right by one to get the record number or test operand.
+- Type 13 uses the same tag. For a return, shift right by one and
+  decode the result with zigzag. Zero gives 0, odd numbers give
+  −1, −2 and so on, and positive even numbers give 1, 2 and so on.
+  The shifted value must be at most 65534. A tonal frame interprets
+  the resulting integer as a pair of pitch inputs.
 - Bit zero of the test operand negates the predicate. The remaining
   bits index the synthesis tests. The next unsigned LEB128 number gives
   the byte length of a nonempty block starting immediately after this
@@ -748,7 +758,7 @@ to a depth of 128. It reuses the tree validator's scratch storage.
 Execution only moves forward and uses no block stack. Diagnostic
 clauses begin immediately after the program with an empty prefix.
 
-Type 12 encodes diagnostic clauses as `c - 1` operations followed by
+Types 12 and 13 encode diagnostic clauses as `c - 1` operations followed by
 an implicit unconditional clause. Each operation appends one positive
 test to a prefix. Its unsigned LEB128 value shifted right by two gives
 the test index. The low two bits give the number of clauses to emit.
@@ -825,7 +835,7 @@ end in its only zero mask.
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length, flag, pitch count or placement programs |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length, flag, pitch count, height or placement programs |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
 | 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |

@@ -28,7 +28,7 @@ typedef struct dc_select {
     const char *name;
     int line;
     bool shaped, placement;
-    enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT } result;
+    enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT, DC_HEIGHT } result;
     int32_t units;                  /* ticks per ms for durations */
     int16_t level;
     clarus_datac *dc;
@@ -46,9 +46,15 @@ typedef struct dc_select {
     int nref, nentry;
 } dc_select;
 
+static inline bool dc_ranked(const dc_select *s)
+{
+    return s->placement || s->result == DC_HEIGHT;
+}
+
 const char *const *dc_adjustment_labels(const char *feature);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT };
-const char *dc_placement_output(clarus_datac *dc, const char *role);
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS };
+const char *dc_rank_output(clarus_datac *dc, const char *role, char kind);
+bool dc_height_action(const clarus_datac_file *f, char **words, int n, int columns, int j, uint32_t *value);
 typedef struct dc_span dc_span;
 bool dc_define_span(clarus_datac *dc, dc_span **spans, char **words, int n);
 bool dc_placement_action(dc_action *a, const dc_span *spans, char **words, int n);

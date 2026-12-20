@@ -1,6 +1,6 @@
 # Moving a pitch target
 
-Each point in a contour has a height and a time. The `placement*.rules`
+Each point in a contour has a [height](HEIGHTS.md) and a time. The `placement*.rules`
 files give the time as a location on the segment schedule. A target can
 sit at an anchor, a percentage of the way between two anchors or a signed
 number of milliseconds away from either placement. A rule can also
@@ -197,5 +197,5 @@ history and licensing of earlier measurements remain unverified.
 The editable build replaces 188 pitch time outputs across 15 languages.
 At migration the checker covered 96,110 input regions, preserving
 96,110 diagnostic entries. The reference models still supply the
-comparison, diagnostic partitions and remaining pitch heights. For the
+comparison, diagnostic partitions and model declarations. For the
 execution and diagnostic encodings see [the format reference](FORMATS.md).

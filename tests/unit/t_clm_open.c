@@ -936,6 +936,39 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         out->unit = CLM_U_MS;
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
+    /* A negative height and a positive fallback share an independent
+       trace. The two tag bits leave room for every signed height
+       except the sentinel for a missing measurement. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        out->type = CLM_O_HEIGHT;
+        out->c = s->traces = 2;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        const uint8_t rows[12] = { 8, 65, 3, 250, 255, 7, 252, 255, 7, 65, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 2; j++) {
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j == 0 ? 16 : 15;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? -INT16_MAX : INT16_MAX);
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? -INT16_MAX : INT16_MAX);
+            CHECK_EQ(entry, (unsigned)j);
+            CHECK(clarus_clm_record(&m, 7, v, NULL, NULL) == NULL);
+        }
+        code[3] = 254;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(code, rows, sizeof rows);
+        code[8] = 8;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(code, rows, sizeof rows);
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
     /* One outer pitch test, a negated inner test and two defaults.
        Two diagnostic paths share the large unsigned cut. */
     memcpy(copy, base, sz);

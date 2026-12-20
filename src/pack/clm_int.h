@@ -88,20 +88,25 @@ typedef struct clm_use {
 } clm_use;                  /* 12 bytes */
 
 enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
-       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE };
+       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE, CLM_O_HEIGHT };
 enum { CLM_MAX_COUNT = 8 };
+
+static inline bool clm_tagged_blocks(unsigned type)
+{
+    return type == CLM_O_PLACE || type == CLM_O_HEIGHT;
+}
 
 static inline bool clm_blocks(unsigned type)
 {
-    return type == CLM_O_COUNT || type == CLM_O_PLACE;
+    return type == CLM_O_COUNT || clm_tagged_blocks(type);
 }
 
 /* Return true for a result and false for a signed predicate index.
-   Counts reserve the first nine opcodes for literals. Placement uses
-   the low bit as the tag so both records and tests can be large. */
+   Counts reserve the first nine opcodes for literals. Ranked points use
+   the low bit to separate records or signed heights from tests. */
 static inline bool clm_block_result(unsigned type, uint32_t *op)
 {
-    if (type == CLM_O_PLACE) {
+    if (clm_tagged_blocks(type)) {
         bool result = !(*op & 1);
         *op >>= 1;
         return result;

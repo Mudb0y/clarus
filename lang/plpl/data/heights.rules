@@ -1,0 +1,131 @@
+#: clarus-data 1
+#: kind heights percent
+#: lang plpl
+#: origin measured
+#: source Target heights inferred from the Clarus plpl pitch.clm model at 3e41be0
+#: corpus Existing pitch measurements documented in that model
+
+classes consonants-without-affricates glide,liquid,nasal,fricative,stop
+
+pattern raised-start
+  when nuclear-tone=none,comma,question,exclamation,statement -> 70%
+end
+
+first.1
+when word-accent=weak,unaccented -> 50%
+apply raised-start
+otherwise -> 22%
+
+first.2
+when word-accent=weak,unaccented -> 80%
+within last-class=under-7
+  when phrase-type=statement,comma,semicolon,question,double-question -> 180%
+  otherwise -> 210%
+end
+when phrase-type!=statement,comma,semicolon,question,double-question -> 150%
+when target-gap=under-176ms syllable-duration=at-least-312ms -> 9%
+otherwise -> 120%
+
+ordinary.1
+within word-position=only,first,mid
+  apply raised-start
+  otherwise -> 9%
+end
+when last-high=under-166% -> 50%
+otherwise -> 60%
+
+ordinary.2
+within previous-accent!=weak,unaccented,minor,nuclear
+  when phrase-type=statement,comma,semicolon,question,double-question -> 180%
+  otherwise -> 210%
+end
+within last-high=under-101%
+  within phrase-index=under-1
+    when phrase-type=statement,comma,semicolon,question,double-question -> 180%
+    otherwise -> 210%
+  end
+  when phrase-type!=statement,comma,semicolon,question,double-question -> 150%
+  when nuclear-tone!=none,comma,question,exclamation,statement -> 5%
+end
+when last-high=at-least-101% phrase-type!=statement,comma,semicolon,question,double-question -> 150%
+otherwise -> 120%
+
+nuclear.1
+within nuclear-tone=none,comma,question
+  when onset-size=under-1 nuclear-tone!=none,comma syllable-in-word=under-2 -> 10%
+  otherwise -> 40%
+end
+within word-type=plain,low,step-low,rise
+  within word-position!=only,first
+    when onset-class!=$consonants-without-affricates syllable-duration=at-least-154ms -> 50%
+    otherwise -> 45%
+  end
+  when onset-size=at-least-2 -> 45%
+end
+otherwise -> 50%
+
+nuclear.2
+when nuclear-tone!=none,comma,question,exclamation -> 70%
+when nuclear-tone=none,comma -> 25%
+when phrase-type!=statement,comma,semicolon,question,double-question -> 120%
+when onset-size=under-1 syllable-in-word=under-2 -> 70%
+otherwise -> 10%
+
+# Choose the two final points together, in spoken order.
+final.1 final.2
+when phrase-type=statement -> 45% 35%
+within nuclear-tone=none,comma
+  when phrase-tone=low -> 50% 70%
+  otherwise -> 80% 90%
+end
+when nuclear-tone=question -> 110% 120%
+when phrase-type=comma,semicolon,question -> 50% 40%
+otherwise -> -10% -20%
+
+nuclear-final.1
+within boundary-tone=low
+  when phrase-type!=statement,comma,semicolon,question onset-size=at-least-2 -> 45%
+  otherwise -> 50%
+end
+when onset-size=under-1 break!=phrase -> 10%
+otherwise -> 40%
+
+nuclear-final.2
+within nuclear-tone=none,comma
+  when boundary-tone=low -> 70%
+  otherwise -> 25%
+end
+when nuclear-tone!=question,exclamation -> 70%
+when phrase-tone=low -> 120%
+when onset-class=$consonants-without-affricates -> 10%
+otherwise -> 110%
+
+nuclear-final.3
+when phrase-type=statement -> 45%
+within coda-class=$consonants-without-affricates
+  within phrase-type=statement,comma
+    when next-stress=none,primary -> 90%
+    otherwise -> 70%
+  end
+  when phrase-type!=statement,comma,semicolon,question,double-question -> -10%
+  when onset-size=under-1 -> 120%
+  otherwise -> 110%
+end
+when word-type=plain,low boundary-tone!=low -> 80%
+within word-type!=plain,low
+  within boundary-tone!=low
+    when syllable-duration=under-202ms -> 120%
+    otherwise -> 110%
+  end
+  when last-high=at-least-136% -> -10%
+end
+otherwise -> 50%
+
+nuclear-final.4
+when phrase-type=statement -> 35%
+within nuclear-tone=none,comma
+  when boundary-tone=low -> 40%
+  otherwise -> 90%
+end
+when word-type=plain,low,step-low -> 120%
+otherwise -> -20%

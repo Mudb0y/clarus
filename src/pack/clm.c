@@ -604,7 +604,8 @@ static bool check_blocks(const clm_select *p, unsigned type, uint32_t records,
         if (!clm_read_uleb(code, ends[depth], at, &op))
             return false;
         if (clm_block_result(type, &op)) {
-            if (type == CLM_O_PLACE && op >= records)
+            if ((type == CLM_O_PLACE && op >= records) ||
+                (type == CLM_O_HEIGHT && op > 2u * INT16_MAX))
                 return false;
             rows++;
             if (*at != ends[depth])
@@ -640,7 +641,7 @@ static bool check_clauses(const checker *k, const clm_select *p, const clm_out *
         if (!check_blocks(p, o->type, limit, size, &at, k->end_stack))
             return false;
         first = rules;
-        if (o->type == CLM_O_PLACE) {
+        if (clm_tagged_blocks(o->type)) {
             unsigned depth = 0;
             for (unsigned j = 1; j < o->c; j++) {
                 unsigned id, drop;
@@ -780,6 +781,7 @@ static bool check_outputs(const checker *k)
         case CLM_O_FLAG:
         case CLM_O_COUNT:
         case CLM_O_PLACE:
+        case CLM_O_HEIGHT:
             if (!check_select(k, o))
                 return false;
             break;
@@ -1205,7 +1207,7 @@ static uint32_t run_blocks(const clm_hdr *h, const clm_select *p, unsigned type,
 /* Once a condition fails, later tests cannot matter until the
    failing suffix has been dropped. Count past that suffix to find
    the first matching diagnostic number without rebuilding a stack. */
-static uint32_t trace_placement(const clm_hdr *h, const clm_select *p, const int32_t *feat,
+static uint32_t trace_blocks(const clm_hdr *h, const clm_select *p, const int32_t *feat,
                                 uint32_t at, uint32_t entries)
 {
     const uint8_t *code = clm_clauses(p);
@@ -1243,10 +1245,10 @@ static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out 
     bool chosen = false, wide = clm_wide(p);
     if (clm_blocks(o->type)) {
         answer = run_blocks(h, p, o->type, feat, size, &at);
-        if (entry && o->type == CLM_O_PLACE)
-            *entry = trace_placement(h, p, feat, at, o->c);
-        if (!entry || o->type == CLM_O_PLACE)
-            return (int32_t)answer;
+        if (entry && clm_tagged_blocks(o->type))
+            *entry = trace_blocks(h, p, feat, at, o->c);
+        if (!entry || clm_tagged_blocks(o->type))
+            return o->type == CLM_O_HEIGHT ? clm_zz_decode(answer) : (int32_t)answer;
         chosen = true;
     }
     for (unsigned i = chosen ? rules : 0; i < rules + o->c; i++) {
@@ -1402,7 +1404,7 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
     if (o == NULL || feat == NULL || value == NULL)
         return CLARUS_E_ARG;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT || o->type == CLM_O_HEIGHT) {
         *value = run_clauses(h, TAB(h, CLM_T_INT, clm_select) + o->a, o, feat, entry);
         return CLARUS_E_OK;
     }

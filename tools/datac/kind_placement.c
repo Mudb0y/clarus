@@ -45,7 +45,7 @@ static const char *anchor_name(int id)
 
 /* Authors number the points in a contour from one. Model output
    suffixes count from zero and retain their compact role codes. */
-const char *dc_placement_output(clarus_datac *dc, const char *role)
+const char *dc_rank_output(clarus_datac *dc, const char *role, char kind)
 {
     static const struct { const char *name, *code; } roles[] = {
         { "ordinary", "o" }, { "first", "f" }, { "only", "fl" },
@@ -57,7 +57,7 @@ const char *dc_placement_output(clarus_datac *dc, const char *role)
     for (unsigned i = 0; i < CLARUS_COUNT(roles); i++) {
         if (strlen(roles[i].name) == (size_t)(dot - role) && !memcmp(role, roles[i].name, (size_t)(dot - role))) {
             char name[8];
-            snprintf(name, sizeof name, "t-%s%c", roles[i].code, dot[1] - 1);
+            snprintf(name, sizeof name, "%c-%s%c", kind, roles[i].code, dot[1] - 1);
             return clarus_datac_strdup(dc, name);
         }
     }

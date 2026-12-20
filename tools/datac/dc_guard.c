@@ -334,7 +334,7 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
             s->traces[entry++] = path;
             continue;
         }
-        int upper = (s->result == DC_COUNT || s->placement) && t->op == CLM_N_LT ? UINT16_MAX : INT16_MAX;
+        int upper = (s->result == DC_COUNT || dc_ranked(s)) && t->op == CLM_N_LT ? UINT16_MAX : INT16_MAX;
         if (t->op != CLM_N_IN && (t->arg < INT16_MIN || t->arg > upper))
             return false;
         unsigned id = 0;
@@ -361,7 +361,7 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
         s->ref_test[i] = (uint16_t)id;
         /* Placement traces drop exactly one condition per entry. Keep
            repeated conditions there so every drop remains implicit. */
-        if (s->placement || !active[id]) {
+        if (dc_ranked(s) || !active[id]) {
             if (path.n == CLM_STREAM)
                 return false;
             active[id] = true;
@@ -457,7 +457,7 @@ static bool check_cell(proof *q, unsigned j, const dc_reference *n)
     q->cells++;
     if (dc->check && s->rules[j].result != (unsigned)n->test.arg) {
         clarus_datac_error(dc, s->file, s->lines[j], "%s differs from %s model at entry %u",
-                           s->name, s->placement ? "pitch" : s->result == DC_RECORD ? "targets" :
+                           s->name, dc_ranked(s) ? "pitch" : s->result == DC_RECORD ? "targets" :
                            s->result == DC_OWNER || s->result == DC_COUNT ? "pitch" : "timing", n->no);
         witness(dc, &q->r);
         return false;
@@ -595,7 +595,8 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (!q.used[j]) {
             clarus_datac_error(dc, s->file, s->lines[j], "unreachable %s for %s",
-                               s->placement ? "pitch placement" : s->result == DC_RECORD ? "adjustment" :
+                               s->result == DC_HEIGHT ? "pitch height" : s->placement ? "pitch placement" :
+                               s->result == DC_RECORD ? "adjustment" :
                                s->result == DC_OWNER || s->result == DC_COUNT ? "pitch rule" : "timing rule",
                                s->name);
             return false;

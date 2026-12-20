@@ -1545,14 +1545,15 @@ static uint32_t write_blocks(uint8_t *end, const outdef *o)
         unsigned shared = i > 1 ? shared_tests(row - 1, row) : 0;
         for (unsigned j = shared_tests(row, next); j < row->n; j++)
             stop[j] = size;
-        uint32_t result = s->placement ? 2u * (uint32_t)o->pool->rec[row->result].index : row->result;
+        uint32_t result = s->placement ? 2u * (uint32_t)o->pool->rec[row->result].index :
+                          s->result == DC_HEIGHT ? 2u * clm_zz_encode((int32_t)row->result) : row->result;
         size += uleb_len(result);
         if (end)
             put_uleb(end - size, result);
         for (unsigned j = row->n; j > shared; j--) {
             unsigned op = row->ops[j - 1];
             unsigned id = 2 * (op & DC_TEST_ID) + !!(op & DC_NEGATE);
-            unsigned test = s->placement ? 2 * id + 1 : CLM_MAX_COUNT + 1 + id;
+            unsigned test = dc_ranked(s) ? 2 * id + 1 : CLM_MAX_COUNT + 1 + id;
             uint32_t span = size - stop[j - 1];
             size += uleb_len(span);
             if (end)
@@ -1606,14 +1607,14 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
     uint32_t size = 0;
     unsigned rules = s->header.rules;
     unsigned first = 0;
-    if (s->result == DC_COUNT || s->placement) {
+    if (s->result == DC_COUNT || dc_ranked(s)) {
         uint32_t bytes = write_blocks(NULL, o);
         size = uleb_len(bytes) + bytes;
         if (dst) {
             put_uleb(dst, bytes);
             write_blocks(dst + size, o);
         }
-        if (s->placement)
+        if (dc_ranked(s))
             return size + write_trace(dst ? dst + size : NULL, s);
         first = rules;
     }
@@ -2143,7 +2144,7 @@ static uint8_t *write_model(model *m, size_t *size)
                 uint32_t bytes = write_clauses(NULL, o);
                 eo->type = s->placement ? CLM_O_PLACE : s->result == DC_RECORD ? CLM_O_SELECT :
                            s->result == DC_LENGTH ? CLM_O_LENGTH :
-                           s->result == DC_COUNT ? CLM_O_COUNT : CLM_O_FLAG;
+                           s->result == DC_COUNT ? CLM_O_COUNT : s->result == DC_HEIGHT ? CLM_O_HEIGHT : CLM_O_FLAG;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
                 clm_select header = stream_header(s);
@@ -2481,7 +2482,7 @@ static void bind_select(model *m, dc_select *s)
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
     if (s->result != DC_RECORD) {
-        bool pitch = s->result == DC_OWNER || s->result == DC_COUNT;
+        bool pitch = s->result == DC_OWNER || s->result == DC_COUNT || s->result == DC_HEIGHT;
         int set = pitch ? CLARUS_FS_PITCH : !strcmp(s->name, "tail") ? CLARUS_FS_DUR :
                   s->result == DC_LENGTH && strcmp(s->name, "pause.lead") ? CLARUS_FS_PAUSE : CLARUS_FS_LOCAL;
         /* lead.target is a flag even though the model declares the
@@ -2492,6 +2493,16 @@ static void bind_select(model *m, dc_select *s)
             clarus_datac_error(dc, s->file, s->line, "expected a distinct %s output '%s'",
                                pitch ? "pitch" : "timing", s->name);
             return;
+        }
+        if (s->result == DC_HEIGHT) {
+            int k = nmap_get(&m->out_by_name, "frame.tonal");
+            const outdef *frame = k < 0 ? NULL : m->out + k;
+            bool tonal = !strcmp(s->file->kind_arg, "tonal");
+            if ((frame && (frame->what != OUT_TREE || frame->type != CLM_O_TREE_INT || frame->nnode != 1)) ||
+                (frame ? (frame->setting ? frame->setting->value : m->node[frame->first].arg) : 0) != (int)tonal) {
+                clarus_datac_error(dc, s->file, s->line, "height units disagree with the pitch frame");
+                return;
+            }
         }
         if (!strcmp(s->name, "tail") || !strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
             int speed = nmap_get(&m->out_by_name, "speed.unit");
@@ -2919,7 +2930,8 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
             printf("%s %s %s tests %u rules %u entries %u\n",
                    o->type == CLM_O_LENGTH ? "length" : o->type == CLM_O_FLAG ? "flag" :
-                   o->type == CLM_O_COUNT ? "count" : o->type == CLM_O_PLACE ? "place" : "select",
+                   o->type == CLM_O_COUNT ? "count" : o->type == CLM_O_PLACE ? "place" :
+                   o->type == CLM_O_HEIGHT ? "height" : "select",
                    str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);
