@@ -6,7 +6,7 @@
 #: corpus Existing acoustic measurements documented in that model
 
 span B1
-when sound!=F,T,b,d,g,k,p,t -> release
+when sound!=stops,F,T -> release
 when sound=t before=d,n,t -> release
 when sound=k before=velar-stops -> release
 when sound=T,k,p,t before=R join=word stress=none -> release
@@ -17,7 +17,7 @@ when tail=under-3ms -> release
 otherwise -> end
 
 level B1
-when sound=F,T,b,d,g,k,p,t -> 120Hz
+when sound=stops,F,T -> 120Hz
 when sound=velars -> 108Hz
 when before!=nasals -> 120Hz
 when next-join!=none -> 120Hz
@@ -138,7 +138,7 @@ within onset!=none
   otherwise -> 270Hz
 end
 within join=none
-  within after!=D,G,H,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,y,z
+  within after!=nasals,obstruents,H,l,y
     within sound=nasals
       when after!=glides -> 120Hz
       within two-back=@,R,X,a,f,m,edge three-ahead!=unlisted,pause,F,b,e,l,o,r,?,edge
@@ -176,7 +176,7 @@ within join=none
     otherwise -> 270Hz
   end
   within class=glide,liquid
-    within after=D,G,S,T,Z,b,d,f,g,k,l,n,p,s,t,v,z
+    within after=obstruents,G,l,n
       within after=n
         within two-ahead=pause,@,A,D,G,H,L,R,S,U,a,c,e,f,i,l,o,u,v
           within two-back!=unlisted,pause,D,F,H,L,U,X,Z,d,f,k,o,p,r,u,?
@@ -1337,7 +1337,7 @@ within sound!=nasals
                     when before=D,s after!=R -> 200Hz
                     otherwise -> 100Hz
                   end
-                  within before=unlisted,pause,F,G,L,b,d,g,k,l,m,n,p,r,t,w,y,?,edge
+                  within before!=fricatives,vowels
                     when after=x join=none -> 100Hz
                     within after!=x
                       when after=A before!=L,m,n -> 100Hz
@@ -1355,7 +1355,7 @@ within sound!=nasals
       end
     end
     within next-join!=none
-      within after!=D,G,S,T,Z,b,f,g,k,m,p,s,v,z
+      within after!=fricatives,velars,b,m,p
         within syllable-size=under-5
           when before=y after=x -> 200Hz
           within before!=y
@@ -1382,7 +1382,7 @@ within sound!=nasals
   end
   within sound=labials
     within previous-class=vowel,glide join=none
-      within after=glides two-back=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x
+      within after=glides two-back=vowel-nuclei,m,n
         within two-back!=nasals
           within two-back=x
             within before!=D,Z,b,c,d,f,m,p,r,t,u,v,w,y,z
@@ -1582,7 +1582,7 @@ within sound!=nasals
         end
         otherwise -> 100Hz
       end
-      within two-back=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x segment-index=at-least-2
+      within two-back=vowel-nuclei,m,n segment-index=at-least-2
         when two-back!=nasals -> 100Hz
         within two-ahead!=unlisted,pause,A,D,E,F,G,T,a,b,e,f,n,r,v,w,z,?
           within segment-index=under-4
@@ -1664,8 +1664,8 @@ within sound!=nasals
       within segment-index=under-2
         within before=pause,D,G,S,T,Z,b,d,f,g,k,l,m,p,r,s,t,v,w,y,z
           within syllable-size=at-least-4
-            within two-ahead=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,y,z
-              within before=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,w,y,z three-ahead!=unlisted,F,H,L,U,X,u,x,y,?,edge
+            within two-ahead=nasals,obstruents,l,w,y
+              within before=obstruents,G,l,w,y three-ahead!=unlisted,F,H,L,U,X,u,x,y,?,edge
                 within three-ahead!=a
                   when three-ahead=p before!=alveolars -> 250Hz
                   when three-ahead!=p before=v after!=alveolars stress=none -> 250Hz
@@ -1673,7 +1673,7 @@ within sound!=nasals
                 end
                 when after=alveolars -> 100Hz
               end
-              when before!=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,w,y,z two-ahead=T,f,k,n,w,y three-ahead=U,f,k,m,p,t -> 100Hz
+              when before!=obstruents,G,l,w,y two-ahead=T,f,k,n,w,y three-ahead=U,f,k,m,p,t -> 100Hz
             end
             otherwise -> 250Hz
           end
@@ -1699,7 +1699,7 @@ within sound!=nasals
         end
         otherwise -> 100Hz
       end
-      within two-back=D,G,S,T,Z,b,d,f,g,k,l,p,r,s,t,v,z
+      within two-back=obstruents,G,l,r
         within segment-index=under-4
           within segment-index=under-3
             within previous-stress=edge
@@ -1754,7 +1754,7 @@ within sound!=nasals
           end
         end
       end
-      within two-back=unlisted,pause,F,L,m,n,w,y,?,edge
+      within two-back!=vowels,obstruents,G,l,r
         within two-ahead=X,Z,b,f,i,l,s,t,v
           within three-ahead!=unlisted,D,E,F,G,S,T,X,b,g,l,m,r,z,?,edge before=D,S,T,b,d,f,g,k,l,m,n,p,s,v,w,y,z two-back!=L
             within segment-index=under-3
@@ -1923,14 +1923,14 @@ within interior=at-least-92ms
         otherwise -> 200Hz
       end
       within syllable=first
-        within before=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,z
+        within before=nasals,obstruents,l,w
           when before=n after=edge -> 150Hz
           within before!=n
             when before=liquids after!=vowels -> 150Hz
             when before=s onset=none after!=vowels -> 150Hz
           end
         end
-        within before!=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,z onset=none
+        within before!=nasals,obstruents,l,w onset=none
           when after=a before=glides -> 200Hz
           otherwise -> 150Hz
         end
@@ -1958,7 +1958,7 @@ within interior=at-least-92ms
           end
           when onset!=none -> 200Hz
         end
-        within syllable-size=at-least-3 after=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z
+        within syllable-size=at-least-3 after=obstruents,sonorant-consonants
           within two-back!=unlisted,pause,@,A,E,F,?,edge
             when two-back=a before!=D,k,m -> 150Hz
             within two-back!=a
@@ -2100,7 +2100,7 @@ within after=glides
   end
   within next-join!=syllable,pause before!=vowels
     within segment-index=under-2
-      within before=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,w,z
+      within before=obstruents,G,l,w
         within two-back=edge syllable-size=at-least-4
           when before=f stress=primary -> 200Hz
           otherwise -> 150Hz
@@ -2118,8 +2118,8 @@ within after=glides
         end
       end
       within join!=none
-        when two-ahead=G,b,g,k,n,r two-back=a,c three-ahead=pause,A,D,E,H,X,Z,a,c,g,o,s,v,x -> 200Hz
-        within two-ahead!=G,b,g,k,n,r
+        when two-ahead=velars,b,n,r two-back=a,c three-ahead=pause,A,D,E,H,X,Z,a,c,g,o,s,v,x -> 200Hz
+        within two-ahead!=velars,b,n,r
           within before=L,m
             when two-ahead=z after=labials -> 200Hz
             within two-ahead!=z
@@ -2247,7 +2247,7 @@ within before=vowels
   otherwise -> 150Hz
 end
 within join=syllable
-  when before=D,G,S,T,Z,b,d,f,g,k,l,p,r,s,t,v,w,z -> 200Hz
+  when before=obstruents,G,l,r,w -> 200Hz
   within after=vowels
     within two-ahead=vowels-or-pause
       within before=n
@@ -2501,7 +2501,7 @@ within join=syllable
 end
 within after!=vowels-or-pause
   within syllable-size=under-3
-    when after=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,z -> 200Hz
+    when after=obstruents,G,l -> 200Hz
     within two-back=Z,a,g,l,p,t,v after=nasals
       within before=pause,L,T,g,l,n,r,w,y
         when before=oral-stops stress!=none -> 150Hz
@@ -2573,7 +2573,7 @@ within after!=vowels-or-pause
           when two-ahead=p,y after=d,l -> 200Hz
           within two-ahead!=p,y
             when two-ahead=v after=fricatives -> 200Hz
-            within two-ahead!=@,A,E,H,I,R,U,X,a,c,e,i,o,u,v,x
+            within two-ahead!=vowels,v
               when before=w after=k,l -> 200Hz
               within before!=w
                 within after=dentals
@@ -2599,7 +2599,7 @@ within after!=vowels-or-pause
         end
       end
       within two-back!=edge
-        when after=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,z -> 200Hz
+        when after=obstruents,G,l -> 200Hz
         within next-class=glide,liquid
           within two-back=D,R,S,Z,b,d,f,k,p,s,v,w three-ahead!=@
             when two-ahead=t before!=glides stress=none -> 150Hz
@@ -2686,7 +2686,7 @@ within after!=vowels-or-pause
                     end
                     when before!=fricatives -> 150Hz
                   end
-                  when after!=G,S,Z,g,k -> 150Hz
+                  when after!=velars,S,Z -> 150Hz
                 end
                 otherwise -> 200Hz
               end
@@ -2931,7 +2931,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
   within sound!=glides
     within sound=liquids join=none
       when after=r next-join!=none before!=nasals -> 400Hz
-      within after!=D,G,S,T,Z,b,d,f,g,k,p,r,s,t,v,z
+      within after!=obstruents,G,r
         within after!=nasals
           within after=vowels
             within segment-index=under-6
@@ -3019,8 +3019,8 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
           end
           otherwise -> 400Hz
         end
-        within two-back!=@,A,E,H,I,L,R,T,U,X,a,c,e,i,m,n,o,s,u,x
-          when segment-index=under-3 previous-stress=edge before=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x next-join=none -> 150Hz
+        within two-back!=vowel-nuclei,T,m,n,s
+          when segment-index=under-3 previous-stress=edge before=vowel-nuclei,m,n next-join=none -> 150Hz
           within segment-index=at-least-3
             within two-ahead!=unlisted,pause,F,G,T,U,b,d,g,l,n,p,r,s,w,x,y,z,?,edge
               within two-back=D,G,Z,b,d,f,g,k,l,p,t,v,w,y,z
@@ -3151,7 +3151,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
     otherwise -> 500Hz
   end
   within before=unlisted,pause,D,F,G,T,Z,b,d,f,g,k,l,p,s,v,w,z,?,edge
-    when after=D,G,S,T,Z,b,d,f,g,k,l,p,r,s,t,v,z,edge -> 500Hz
+    when after=obstruents,G,l,r,edge -> 500Hz
     within after=nasals
       within segment-index=under-2 syllable-size=at-least-4
         when two-ahead=@,E,H,I,L,R,U,X,a,c,e,i,o,u,x -> 500Hz
@@ -3159,7 +3159,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
         when three-ahead!=L,U,p before=v after!=alveolars stress=none -> 500Hz
       end
       within segment-index=at-least-2
-        within two-back=@,A,E,H,I,L,R,U,X,a,c,e,i,k,n,o,u,w,x
+        within two-back=vowel-nuclei,k,n,w
           within two-back!=vowels
             within two-ahead!=unlisted,pause,A,F,G,X,Z,g,l,s,t,v,y,z,?,edge
               within before=D,G,T,Z,b,d,f,g,k,l,p,s,v
@@ -3241,7 +3241,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
           within two-ahead!=unlisted,pause,F,Z,b,l,s,t,v,w,z,?
             within previous-stress=edge
               when before!=G,T,Z,b,k,l,p,s,w,z -> 150Hz
-              within after!=alveolars before!=G,b,m,n,p,w
+              within after!=alveolars before!=labials,G,n
                 within stress=primary
                   when before=fricatives next-join!=none -> 500Hz
                   otherwise -> 150Hz
@@ -3301,7 +3301,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
     otherwise -> 150Hz
   end
   within next-join!=none
-    within after=D,G,S,T,Z,b,d,f,g,k,l,m,p,r,s,t,v,z syllable-size=at-least-3
+    within after=obstruents,G,l,m,r syllable-size=at-least-3
       within after=m
         within two-back!=unlisted,pause,F,G,T,Z,b,g,p,r,z,?,edge
           within before=@,A,E,I,L,R,S,U,a,c,e,i,m,n,o,r,t,u,x,y
@@ -3329,7 +3329,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
       end
       otherwise -> 500Hz
     end
-    within after!=D,G,S,T,Z,b,d,f,g,k,l,m,p,r,s,t,v,z
+    within after!=obstruents,G,l,m,r
       within after=nasals
         within syllable-size=under-4
           when two-back=L,R,a,c,e,x syllable-size=at-least-3 -> 500Hz
@@ -3389,7 +3389,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
             within previous-stress=edge
               when syllable-size=at-least-8 -> 500Hz
               when two-back=w after=x -> 500Hz
-              when two-back!=@,A,E,H,I,R,U,X,a,c,e,i,o,u,w,x after=y -> 500Hz
+              when two-back!=vowels,w after=y -> 500Hz
             end
             within previous-stress!=edge two-back=D,S,T,Z,b,d,f,g,k,l,n,p,w,y
               when two-ahead=I after!=labials -> 150Hz
@@ -3464,7 +3464,7 @@ within sound!=unlisted,F,T,b,d,g,m,n,v,w,?,edge
       end
     end
     within before!=nasals
-      within before=glides join=none after!=D,G,S,T,Z,b,f,g,k,l,p,r,s,v,z
+      within before=glides join=none after!=fricatives,velars,b,l,p,r
         within two-ahead!=E,L,X,a,c
           within after=n
             when two-back=E,H,L,X,a,c,m,o stress!=primary -> 500Hz
@@ -3535,7 +3535,7 @@ within sound=alveolars
       within word-accent=nuclear
         within segment-index=under-2
           when syllable=only -> 300Hz
-          within after=vowels-or-pause join=syllable before=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,y,z
+          within after=vowels-or-pause join=syllable before=nasals,obstruents,l,w,y
             when two-ahead=L before=y after!=A -> 90Hz
             within two-ahead!=L
               within before=n
@@ -3554,7 +3554,7 @@ within sound=alveolars
             otherwise -> 300Hz
           end
           within after!=vowels-or-pause
-            within join=syllable before=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,y,z
+            within join=syllable before=nasals,obstruents,l,w,y
               within before!=n
                 when two-ahead=I before!=D,G,S,T,Z,d,f,g,k,l,p,s,v,w after!=voiced -> 90Hz
                 within two-ahead!=I
@@ -3652,7 +3652,7 @@ within sound=alveolars
             end
           end
         end
-        within segment-index=at-least-2 after=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z two-back=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z
+        within segment-index=at-least-2 after=obstruents,sonorant-consonants two-back=obstruents,sonorant-consonants
           within segment-index=under-4
             within after=m
               within before!=unlisted,pause,@,A,F,H,L,X,Z,i,l,o,r,s,y,?,edge
@@ -3706,7 +3706,7 @@ within sound=alveolars
                           within before!=n
                             within two-ahead=a
                               when before=t after=fricatives -> 90Hz
-                              when before!=b,m,p,t,w after=n -> 90Hz
+                              when before!=labials,t after=n -> 90Hz
                             end
                             within two-ahead!=a
                               when two-ahead=c after!=S,Z,b,f,l,n,r,w,y,z -> 90Hz
@@ -4210,7 +4210,7 @@ within sound=alveolars
     when join=syllable -> 300Hz
     within after!=vowels
       within segment-index=under-2
-        within after=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,w,z
+        within after=obstruents,G,l,w
           when two-back=edge two-ahead!=G,T,d,f,k,t -> 90Hz
           otherwise -> 300Hz
         end
@@ -4399,7 +4399,7 @@ within sound=alveolars
   within before!=glides
     within segment-index=under-2
       within before=vowels next-join=syllable
-        when after=D,G,S,T,Z,b,f,g,k,p,s,t,v,w,z -> 300Hz
+        when after=fricatives,velars,b,p,t,w -> 300Hz
         when next-onset=none after=nasals -> 300Hz
         within next-onset!=none after=nasals
           within two-back=D,Z,c,m,z
@@ -4415,7 +4415,7 @@ within sound=alveolars
       end
       within before!=vowels
         within join=syllable
-          within before=D,G,S,T,Z,b,d,f,g,k,p,r,s,t,v,z
+          within before=obstruents,G,r
             when after=x before=z -> 90Hz
             otherwise -> 300Hz
           end
@@ -4630,7 +4630,7 @@ within sound=alveolars
 end
 when sound=fricatives -> 125Hz
 within sound=glides
-  within join=none after=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,w,x,y
+  within join=none after=vowels-and-glides,L,m,n
     within interior=at-least-50ms
       within after!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,u
         within stress=none
@@ -4751,7 +4751,7 @@ within sound=glides
             when before=x next-join=none -> 550Hz
             within before!=x
               within segment-index=under-4
-                when previous-stress=edge two-back=unlisted,pause,D,F,S,T,Z,d,f,l,m,p,r,s,t,w,y,z,?,edge after!=labials -> 550Hz
+                when previous-stress=edge two-back!=velars,vowel-nuclei,b,n,v after!=labials -> 550Hz
                 within previous-stress!=edge
                   within three-ahead=H
                     when two-back=S -> 550Hz
@@ -4925,7 +4925,7 @@ within duration=at-least-110ms
             when after=L join=none -> 105Hz
             within after!=L
               within previous-stress=edge next-join=none
-                when before!=D,G,S,T,Z,b,d,f,g,k,m,p,s,t,v,y,z -> 105Hz
+                when before!=obstruents,G,m,y -> 105Hz
                 when after=G before=labials -> 105Hz
                 within after!=G before=labials
                   when after=s -> 105Hz
@@ -4941,7 +4941,7 @@ within duration=at-least-110ms
           end
           when join!=none -> 150Hz
         end
-        within segment-index=2..5 after=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z two-back=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z
+        within segment-index=2..5 after=obstruents,sonorant-consonants two-back=obstruents,sonorant-consonants
           within segment-index=under-4
             within segment-index=under-3
               when after=n before!=G,L,T,Z,a,b,c,d,e,f,k,s,t,u,v,x -> 105Hz
@@ -5003,7 +5003,7 @@ within duration=at-least-110ms
   end
   within next-join=syllable
     within syllable-size=at-least-3
-      within two-back=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z after=D,S,T,Z,b,d,f,g,l,n,p,r,s,t,v,w,y,z
+      within two-back=obstruents,sonorant-consonants after=D,S,T,Z,b,d,f,g,l,n,p,r,s,t,v,w,y,z
         within syllable-size=under-6
           within syllable-size=under-5
             when after=z before=I,c,i,y -> 150Hz
@@ -5050,7 +5050,7 @@ within duration=at-least-110ms
     when join=none after!=D,G,S,T,Z,b,f,k,l,r,s,v,w,y,z -> 105Hz
   end
   within next-join!=syllable
-    within before=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,w,z
+    within before=nasals,obstruents,w
       within before=G join=none
         within after=D,l,r,w,y two-back!=unlisted,pause,E,F,G,L,U,a,c,d,e,l,o,r,t,v,x,?,edge three-ahead!=e
           when segment-index=under-4 -> 150Hz
@@ -5098,7 +5098,7 @@ within duration=at-least-110ms
               within after!=D,S,T,Z,b,f,k
                 when after=z before=fricatives -> 105Hz
                 within after!=z
-                  when two-ahead=L before!=D,S,T,b,d,g,k,p,t,z -> 105Hz
+                  when two-ahead=L before!=stops,D,S,T,z -> 105Hz
                   within two-ahead!=L
                     within segment-index=under-3
                       when two-back=L after=l before=alveolars -> 105Hz
@@ -5128,7 +5128,7 @@ within duration=at-least-110ms
         end
       end
     end
-    within before!=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,w,z onset=none syllable!=only
+    within before!=nasals,obstruents,w onset=none syllable!=only
       within after=glides
         within two-back!=unlisted,pause,F,G,H,U,X,a,c,e,r,t,u,x,y,?,edge
           within stress=none before=pause syllable-size=under-5
@@ -5229,7 +5229,7 @@ within after=r
 end
 within before=n
   within segment-index=under-2
-    within join=none after=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,y,z
+    within join=none after=nasals,obstruents,l,w,y
       within two-back!=edge
         within after=n
           within two-ahead=D,I,L,R,Z,a,b,d,i,n,r,s,t,u,v,y,z
@@ -5676,7 +5676,7 @@ within before=glides
             when before!=labials -> 150Hz
             when after!=labials stress=primary -> 150Hz
           end
-          when after!=F,G,L,b,d,g,k,l,n,p,r,s,t,v,y,z before!=labials -> 150Hz
+          when after!=alveolars,velars,b,p,v,y before!=labials -> 150Hz
         end
       end
     end
@@ -5719,14 +5719,14 @@ within before=glides
 end
 within next-join=syllable
   within syllable-size=under-3
-    when after=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,w,y,z -> 150Hz
+    when after=obstruents,G,l,w,y -> 150Hz
     within after=nasals
       within two-back=D,G,H,R,S,T,Z,a,b,f,g,i,k,l,p,s,t,v,z
-        within before=@,A,E,H,I,L,R,U,X,a,c,e,i,o,r,u,x next-onset!=none
+        within before=vowel-nuclei,r next-onset!=none
           when two-ahead!=R,S,a,k -> 105Hz
           when before!=A,X,a stress=none -> 105Hz
         end
-        within before!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,r,u,x two-back!=b,t,v two-ahead!=u,x
+        within before!=vowel-nuclei,r two-back!=b,t,v two-ahead!=u,x
           within before!=dentals
             when before=g stress=none -> 150Hz
             otherwise -> 105Hz
@@ -5784,7 +5784,7 @@ within next-join=syllable
   within syllable-size=at-least-3
     within after=y
       within two-back=D,S,Z,f,g,k,s,v
-        within syllable-size=under-5 before=@,A,E,H,I,L,R,U,X,a,c,e,f,i,m,o,r,u,x
+        within syllable-size=under-5 before=vowel-nuclei,f,m,r
           within before!=liquids
             when before=X stress=none -> 105Hz
             otherwise -> 150Hz
@@ -5906,11 +5906,11 @@ within next-join=syllable
 end
 within next-join!=syllable
   within two-ahead=edge
-    within after=D,G,S,T,Z,f,k,l,s,t,v,z
+    within after=fricatives,G,k,l,t
       when syllable-size=under-3 -> 150Hz
       when two-back=oral-stops syllable-size=under-4 -> 150Hz
     end
-    within after=unlisted,pause,F,L,b,d,g,m,n,p,r,w,y,?,edge
+    within after!=fricatives,vowels,G,k,l,t
       within syllable-size=under-3
         when after=m stress!=none -> 105Hz
         otherwise -> 150Hz
@@ -5921,7 +5921,7 @@ within next-join!=syllable
   end
   within two-ahead!=edge before!=vowels-or-pause
     within join=syllable
-      when before=D,G,S,T,Z,b,d,f,g,k,p,r,s,t,v,z -> 150Hz
+      when before=obstruents,G,r -> 150Hz
       when two-ahead=b after=I,n,w stress=secondary -> 150Hz
       when two-ahead!=b three-ahead=E after=y -> 150Hz
     end
@@ -5999,7 +5999,7 @@ within next-join!=syllable
             end
           end
         end
-        within after!=@,A,E,G,H,I,R,U,X,a,c,e,g,i,k,o,u,x
+        within after!=velars,vowels
           within two-back=oral-stops
             when after=y before!=dentals -> 150Hz
             within after!=y
@@ -6041,7 +6041,7 @@ within next-join!=syllable
                 within two-back!=labials
                   within two-back=dentals
                     when before=G,Z,f after=glides -> 150Hz
-                    when before!=D,G,S,T,Z,f,s,v,z after=liquids -> 150Hz
+                    when before!=fricatives,G after=liquids -> 150Hz
                   end
                   within two-back!=dentals
                     within previous-stress=secondary
@@ -6095,7 +6095,7 @@ within interior=at-least-73ms
     within word-accent=nuclear
       within segment-index=under-2
         when syllable=only -> 500Hz 500Hz
-        within after=vowels-or-pause join=syllable before=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,y,z
+        within after=vowels-or-pause join=syllable before=nasals,obstruents,l,w,y
           when two-ahead=L before=y after!=A -> 330Hz 260Hz
           within two-ahead!=L
             within before=n
@@ -6114,7 +6114,7 @@ within interior=at-least-73ms
           otherwise -> 500Hz 500Hz
         end
         within after!=vowels-or-pause
-          within join=syllable before=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,s,t,v,w,y,z
+          within join=syllable before=nasals,obstruents,l,w,y
             within before!=n
               when two-ahead=I before!=D,G,S,T,Z,d,f,g,k,l,p,s,v,w after!=voiced -> 330Hz 260Hz
               within two-ahead!=I
@@ -6212,7 +6212,7 @@ within interior=at-least-73ms
           end
         end
       end
-      within segment-index=at-least-2 after=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z two-back=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z
+      within segment-index=at-least-2 after=obstruents,sonorant-consonants two-back=obstruents,sonorant-consonants
         within segment-index=under-4
           within after=m
             within before!=unlisted,pause,@,A,F,H,L,X,Z,i,l,o,r,s,y,?,edge
@@ -6266,7 +6266,7 @@ within interior=at-least-73ms
                         within before!=n
                           within two-ahead=a
                             when before=t after=fricatives -> 330Hz 260Hz
-                            when before!=b,m,p,t,w after=n -> 330Hz 260Hz
+                            when before!=labials,t after=n -> 330Hz 260Hz
                           end
                           within two-ahead!=a
                             when two-ahead=c after!=S,Z,b,f,l,n,r,w,y,z -> 330Hz 260Hz
@@ -6770,7 +6770,7 @@ within before=l
   when join=syllable -> 500Hz 500Hz
   within after!=vowels
     within segment-index=under-2
-      within after=D,G,S,T,Z,b,d,f,g,k,l,p,s,t,v,w,z
+      within after=obstruents,G,l,w
         when two-back=edge two-ahead!=G,T,d,f,k,t -> 330Hz 260Hz
         otherwise -> 500Hz 500Hz
       end
@@ -6959,7 +6959,7 @@ end
 within before!=glides
   within segment-index=under-2
     within before=vowels next-join=syllable
-      when after=D,G,S,T,Z,b,f,g,k,p,s,t,v,w,z -> 500Hz 500Hz
+      when after=fricatives,velars,b,p,t,w -> 500Hz 500Hz
       when next-onset=none after=nasals -> 500Hz 500Hz
       within next-onset!=none after=nasals
         within two-back=D,Z,c,m,z
@@ -6975,7 +6975,7 @@ within before!=glides
     end
     within before!=vowels
       within join=syllable
-        within before=D,G,S,T,Z,b,d,f,g,k,p,r,s,t,v,z
+        within before=obstruents,G,r
           when after=x before=z -> 330Hz 260Hz
           otherwise -> 500Hz 500Hz
         end
@@ -7197,7 +7197,7 @@ within interior=at-least-73ms
     within word-accent=nuclear
       within segment-index=under-2
         when syllable=only -> 270Hz
-        within after=vowels-or-pause join=syllable before!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,u,x
+        within after=vowels-or-pause join=syllable before!=vowel-nuclei
           when two-ahead=L before=y after!=A -> 200Hz
           within two-ahead!=L
             when before=n after=E,I stress!=primary -> 200Hz
@@ -7212,7 +7212,7 @@ within interior=at-least-73ms
           otherwise -> 270Hz
         end
         within after!=vowels-or-pause
-          within join=syllable before!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,u,x
+          within join=syllable before!=vowel-nuclei
             within before!=n
               when two-ahead=I before=m,y after!=voiced -> 200Hz
               within two-ahead!=I
@@ -7320,7 +7320,7 @@ within interior=at-least-73ms
           end
         end
       end
-      within segment-index=at-least-2 after!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,u,x two-back!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,u,x
+      within segment-index=at-least-2 after!=vowel-nuclei two-back!=vowel-nuclei
         within segment-index=under-4
           within two-back=nasals
             when before=pause,b,n,z after=G,T,g,l,n,v,w,z onset=none -> 200Hz
@@ -7458,7 +7458,7 @@ when onset!=none -> 270Hz
 within after=y
   within two-back=@,A,G,H,I,U,a,b,c,e,f,i,l,m,o,p,u,z,edge
     within segment-index=under-2
-      within before=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x,y next-join=none
+      within before=vowel-nuclei,m,n,y next-join=none
         within before!=n
           within before!=vowels
             within two-ahead!=vowels-or-pause
@@ -7480,7 +7480,7 @@ within after=y
         when two-ahead=pause,@,D,E,G,I,L,R,a,b,e,f,g,m,o,r three-ahead=A,D,I,R,U,Z,a,c,d,e,g,m,n,p,r,t,u,w,x,y,edge two-back!=u -> 200Hz
         when two-ahead=l,n,y three-ahead=@,a,k -> 200Hz
       end
-      within before!=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x,y two-back=edge
+      within before!=vowel-nuclei,m,n,y two-back=edge
         within three-ahead!=S,T,X,b,c,d,m,n,w,x,y
           when before!=g,r two-ahead!=L -> 270Hz
           otherwise -> 200Hz
@@ -7867,7 +7867,7 @@ within before=n
           within two-back!=unlisted,pause,F,G,H,I,R,X,Z,e,g,k,n,r,s,t,u,v,?
             within three-ahead!=unlisted,E,F,a,b,f,g,i,u,v,z,?,edge
               when after=glides three-ahead!=G,U,Z,p -> 270Hz
-              when after!=F,L,d,l,n,r,s,t,w,y,z two-back=D -> 270Hz
+              when after!=alveolars,w,y two-back=D -> 270Hz
             end
             when three-ahead=unlisted,E,F,a,b,f,g,i,u,v,z,?,edge two-back!=vowels -> 270Hz
           end
@@ -8023,7 +8023,7 @@ within before=glides
     end
     within after!=liquids
       within syllable-size=under-3
-        within join=none after=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x
+        within join=none after=vowel-nuclei,m,n
           when after=n two-back!=@,H,I,c,m,x,edge -> 270Hz
           otherwise -> 200Hz
         end
@@ -8159,7 +8159,7 @@ within after=liquids
 end
 within segment-index=under-2
   within before=vowels next-join=syllable
-    when after!=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x -> 270Hz
+    when after!=vowel-nuclei,m,n -> 270Hz
     when next-onset=none after=nasals -> 270Hz
     within next-onset!=none after=nasals
       when two-back!=@,A,E,H,I,L,T,U,X,a,c,e,i,n,o,t,u,w,x,y,edge -> 270Hz
@@ -8354,7 +8354,7 @@ within segment-index=at-least-2
   end
   within after!=postalveolars
     within after=glides
-      within two-back!=unlisted,pause,F,p,t,?,edge
+      within two-back=fricatives,sonorants,b,d,g,k
         within two-back!=voiced
           when syllable-size=at-least-4 before!=liquids -> 200Hz
           otherwise -> 270Hz
@@ -8368,7 +8368,7 @@ within segment-index=at-least-2
           when two-back=postalveolars before=u -> 270Hz
         end
       end
-      within two-back=unlisted,pause,F,p,t,?,edge
+      within two-back!=fricatives,sonorants,b,d,g,k
         when before!=H,X,b,d,k,p,s,t -> 270Hz
         when stress=primary before!=X,d,k,p -> 270Hz
       end
@@ -8454,8 +8454,8 @@ within interior=at-least-92ms
     end
     within previous-duration=at-least-188ms
       within join=syllable next-join=none
-        when before=@,A,E,H,I,L,R,U,X,a,c,e,i,n,o,u,x onset=none -> 350Hz
-        within before!=@,A,E,H,I,L,R,U,X,a,c,e,i,n,o,u,x
+        when before=vowel-nuclei,n onset=none -> 350Hz
+        within before!=vowel-nuclei,n
           when after=S,b,p,s before=m,y -> 350Hz
           when before=y after=@,I,x,y,z -> 350Hz
           when before=m after=H,Z,u -> 350Hz
@@ -8513,7 +8513,7 @@ within interior=at-least-92ms
         end
         otherwise -> 320Hz@release
       end
-      within before!=@,A,E,H,I,L,R,U,X,a,c,e,i,n,o,u,x
+      within before!=vowel-nuclei,n
         within syllable=last
           when after=@,E,H,I,L,R,U,X,a,e,i,u,x -> 350Hz
           within after=n
@@ -8561,7 +8561,7 @@ within interior=at-least-92ms
     end
     within segment-index=at-least-2
       within next-join=word,pause
-        within two-back!=unlisted,pause,F,d,f,g,k,p,s,t,?,edge
+        within two-back=voiced-fricatives,sonorants,S,T,b
           when after=r -> 320Hz@release
           when after=y two-back!=H,R,U,a,c,e,u,y -> 320Hz@release
           within after!=y
@@ -8574,7 +8574,7 @@ within interior=at-least-92ms
             when two-back!=voiced after=glides -> 320Hz@release
           end
         end
-        when two-back=unlisted,pause,F,d,f,g,k,p,s,t,?,edge after!=@,D,E,H,I,L,R,U,X,a,c,e,g,i,m,n,o,s,u,v,x syllable-size=under-4 -> 320Hz@release
+        when two-back!=voiced-fricatives,sonorants,S,T,b after!=@,D,E,H,I,L,R,U,X,a,c,e,g,i,m,n,o,s,u,v,x syllable-size=under-4 -> 320Hz@release
       end
       within next-join!=word,pause after!=vowels two-back!=@,A,H,I,L,R,U,a,c,e,o,x
         within segment-index=under-3
@@ -8625,7 +8625,7 @@ within interior=at-least-92ms
                 when after=L join=none -> 350Hz
                 when after=vowels join=none -> 350Hz
               end
-              when after=unlisted,pause,F,G,b,d,g,k,l,m,n,p,r,t,w,y,?,edge two-back=T before=Z -> 350Hz
+              when after!=fricatives,vowel-nuclei two-back=T before=Z -> 350Hz
               when two-back=T before=postalveolars after=nasals -> 350Hz
               when before=k two-back=Z after=n onset=none -> 350Hz
               when two-back=L before=t after=nasals stress=primary -> 350Hz
@@ -8639,7 +8639,7 @@ within interior=at-least-92ms
             when after=@,E,H,I,R,U,X,a,c,e,i,o,u,x two-ahead=L before=glides -> 350Hz
             when two-ahead!=L before=m after=a stress=primary -> 350Hz
             when before=y after=i stress!=primary -> 350Hz
-            within before!=unlisted,@,A,E,F,H,I,L,R,U,X,a,c,e,i,o,u,x,?,edge
+            within before=obstruents,sonorant-consonants,pause
               when after=vowels join!=none before!=n -> 450Hz@release
               when join!=none after=a,e,x -> 450Hz@release
               when after=L join!=none -> 450Hz@release
@@ -8655,7 +8655,7 @@ within interior=at-least-92ms
             end
             within previous-stress!=edge two-ahead=I
               when before=m stress!=none -> 350Hz
-              when before!=D,S,T,Z,f,m,s,v,z after=t -> 350Hz
+              when before!=fricatives,m after=t -> 350Hz
             end
             within two-ahead!=I after=m,n syllable=last
               within stress=primary two-back=@,A,E,I,R,a,e,o word-size=at-least-7
@@ -8700,16 +8700,16 @@ within interior=at-least-92ms
                 end
                 when three-ahead=I two-back=y after=alveolars -> 350Hz
               end
-              when after!=G,m,n,w,y before=m join!=none onset=none -> 350Hz
+              when after!=nasals,w,y before=m join!=none onset=none -> 350Hz
               when before=y after=S stress!=primary -> 350Hz
             end
-            when before=pause,D,G,S,T,Z,b,d,f,g,k,l,m,p,r,s,t,v,w,y,z after!=@,A,E,H,I,L,R,U,X,a,c,e,i,o,u,x next-onset=none -> 450Hz@release
+            when before=pause,D,G,S,T,Z,b,d,f,g,k,l,m,p,r,s,t,v,w,y,z after!=vowel-nuclei next-onset=none -> 450Hz@release
             when stress=secondary join!=none onset=none -> 350Hz
-            when before!=unlisted,@,A,E,F,H,I,L,R,U,X,a,c,e,i,o,u,x,?,edge next-onset=none after=D,T,Z,b,s,v,z,edge -> 450Hz@release
+            when before=obstruents,sonorant-consonants,pause next-onset=none after=D,T,Z,b,s,v,z,edge -> 450Hz@release
           end
         end
       end
-      within segment-index=at-least-2 two-back=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z after=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,t,v,w,y,z
+      within segment-index=at-least-2 two-back=obstruents,sonorant-consonants after=obstruents,sonorant-consonants
         within segment-index=under-4
           within after=m
             when before=b next-join=none stress=none -> 350Hz
@@ -8746,18 +8746,18 @@ within interior=at-least-92ms
           when three-ahead!=unlisted,pause,F,S,? before=R next-join=none -> 350Hz
           within before=pause,@,A,D,E,G,H,I,L,R
             when syllable-size=under-7 after=f before=fricatives -> 350Hz
-            within three-ahead!=unlisted,pause,F,S,? syllable-size=under-7 before!=D,R,S,T,Z,f,s,v,z
+            within three-ahead!=unlisted,pause,F,S,? syllable-size=under-7 before!=fricatives,R
               when after=n stress=secondary -> 350Hz
             end
             when syllable-size=under-7 after=Z next-join!=none before=nasals -> 350Hz
           end
-          within after!=m,z two-back!=G,m,n,v before=D,E,G,H,I,L,R
+          within after!=m,z two-back!=nasals,v before=D,E,G,H,I,L,R
             when three-ahead!=unlisted,pause,F,S,? syllable-size=under-7 -> 450Hz@release
           end
         end
         when syllable-size=under-7 after=Z before=pause -> 350Hz
         within segment-index=under-4
-          within two-back!=G,m,n,v before=pause,@,A,D,E,G,H,I,L,R three-ahead!=unlisted,pause,F,S,?
+          within two-back!=nasals,v before=pause,@,A,D,E,G,H,I,L,R three-ahead!=unlisted,pause,F,S,?
             when syllable-size=under-7 after=G,S,Z,b,g,k,l,p,r,w,y next-join!=none -> 450Hz@release
           end
           within after!=m,z two-back!=nasals before=pause,D,G,L
@@ -8787,7 +8787,7 @@ within interior=at-least-92ms
               when after=n before=postalveolars stress!=none -> 350Hz
             end
           end
-          when after!=D,m,z two-back!=G,m,n,p,w,y syllable-size=under-8 before!=pause,@,A,D,E,G,H,I,L,R,c,o,u,w -> 450Hz@release
+          when after!=D,m,z two-back!=nasals,p,w,y syllable-size=under-8 before!=pause,@,A,D,E,G,H,I,L,R,c,o,u,w -> 450Hz@release
           when syllable-size=under-8 before=g after!=alveolars -> 350Hz
           within after!=m two-back!=nasals
             when syllable-size=under-8 after!=D,T,z before!=pause,@,A,D,E,G,H,I,L,R,U,c,o,u,w two-back!=glides -> 450Hz@release
@@ -8896,7 +8896,7 @@ within interior=under-4ms
             end
             when next-join!=none after=m before!=A,X -> 350Hz
             when sound=m after=D,G,S,T,Z,b,d,f,g,k,l,m,n,p,r,t,v,w,y,z next-join!=none -> 320Hz@release
-            when after!=D,S,T,Z,f,s,t,v,z before=k -> 350Hz
+            when after!=fricatives,t before=k -> 350Hz
             within sound=m
               within after=D,G,S,T,Z,b,d,f,g,k,l,m,p,r,t,v,w,y,z before=D,G,S,T,Z,b,d,f,g,k,l,m,t,v,w,y
                 when after!=t -> 320Hz@release
@@ -8935,7 +8935,7 @@ within interior=under-4ms
               end
               when after=w before=D,I,T,Z,b,l,s sound=n -> 450Hz@release
               when after=glides before=D,I,T,b,l,s -> 320Hz@release
-              when after=unlisted,pause,T,f,k,p,s,t,?,edge before=I -> 320Hz@release
+              when after!=voiced,S before=I -> 320Hz@release
               within after=p
                 when before=R -> 320Hz@release
                 when before=dentals next-join=none -> 320Hz@release
@@ -9034,7 +9034,7 @@ within after=glides
           when two-ahead!=A,D,H,I,S,T,a,b,c,f,g,k,l,m,n,r,t,w,x,z before=labiodentals after!=labials -> 450Hz@release
           when next-join!=none before!=vowels -> 350Hz
           when stress=none before=D,g,m,o,s,t,w -> 450Hz@release
-          when before=unlisted,pause,T,s,t,?,edge stress!=none after=labials -> 450Hz@release
+          when before!=voiced,S,f,k,p stress!=none after=labials -> 450Hz@release
         end
         within two-back!=postalveolars
           when before=v next-join=none stress=primary -> 350Hz
@@ -9160,10 +9160,10 @@ within after=glides
                 when syllable-size=at-least-6 before=alveolars -> 450Hz@release
               end
             end
-            within next-class!=glide,fricative two-back!=b,d,m,o,p,u,w,x,y three-ahead=unlisted,S,T,f,k,t,?,edge
+            within next-class!=glide,fricative two-back!=b,d,m,o,p,u,w,x,y three-ahead!=voiced,pause,p,s
               when next-stress!=none stress!=primary two-ahead=d,g -> 450Hz@release
             end
-            within two-ahead!=T,Z,s,v,w next-class!=glide,fricative three-ahead=unlisted,S,T,f,k,t,?,edge next-stress!=none stress!=primary two-back=a
+            within two-ahead!=T,Z,s,v,w next-class!=glide,fricative three-ahead!=voiced,pause,p,s next-stress!=none stress!=primary two-back=a
               when two-ahead!=alveolars -> 450Hz@release
               when after!=labials join!=none -> 450Hz@release
             end
@@ -9300,7 +9300,7 @@ within after=glides
           when before!=T,k -> 320Hz@release
           when before!=fricatives stress=primary -> 320Hz@release
         end
-        within two-back!=@,A,E,H,I,L,R,T,U,X,a,c,e,i,m,n,o,s,u,x
+        within two-back!=vowel-nuclei,T,m,n,s
           within segment-index=under-4
             within three-ahead=pause,E,e,g,y,z
               when after=labials before=S,f,m,t,v,w -> 350Hz
@@ -9566,7 +9566,7 @@ within join=syllable
         when two-ahead=S,T,Z,d,g,l,t sound=n -> 450Hz@release
         within two-ahead!=S,T,Z,d,g,l,t
           when syllable-size=at-least-3 two-back=L after=alveolars -> 320Hz@release
-          within two-ahead=@,A,E,H,I,L,R,U,X,a,c,e,i,m,n,o,u,x
+          within two-ahead=vowel-nuclei,m,n
             when syllable-size=at-least-3 -> 350Hz
             when sound=n -> 450Hz@release
           end
@@ -9609,7 +9609,7 @@ within join=syllable
           when two-ahead!=l,m,r two-back=F,L,l,n,r,s,z three-ahead=S -> 450Hz@release
           when three-ahead!=S,z two-ahead!=l,m,r two-back=e stress=secondary -> 450Hz@release
           within three-ahead!=g,z
-            when two-back!=A,b,d,e,g,k,p,t three-ahead!=S two-ahead=p after!=alveolars -> 450Hz@release
+            when two-back!=stops,A,e three-ahead!=S two-ahead=p after!=alveolars -> 450Hz@release
             when three-ahead!=S two-back=a after=alveolars two-ahead=pause -> 450Hz@release
           end
         end
@@ -9681,7 +9681,7 @@ within join=syllable
             within two-back!=D,T,b,v after=@,A,E,H,I,R,U,X,a,c,e,i,o two-ahead!=@
               when three-ahead=X sound=m -> 320Hz@release
             end
-            when two-back!=unlisted,pause,S,T,f,k,p,s,t,v,?,edge two-ahead!=@ after=@ three-ahead=S,y -> 450Hz@release
+            when two-back=voiced-stops,sonorants,D,F,Z,z two-ahead!=@ after=@ three-ahead=S,y -> 450Hz@release
             when two-back!=D,T,v after=@ three-ahead=b -> 320Hz@release
           end
           when after=a before=alveolars -> 350Hz
@@ -9774,7 +9774,7 @@ within join=syllable
             end
             within two-ahead=pause,D,G,L,S,T,Z,b,d,f,g,k,m,n,r,s,t,v,w,y,z
               within before=alveolars
-                when two-ahead!=pause,D,G,L,S two-back!=I,b,m,p,u,w after!=I,e three-ahead=y stress=primary -> 320Hz@release
+                when two-ahead!=pause,D,G,L,S two-back!=labials,I,u after!=I,e three-ahead=y stress=primary -> 320Hz@release
                 when three-ahead=unlisted,D,E,F,R,S,U,Z,m,n,t,? two-back!=U,k,n,p,t two-ahead!=d -> 320Hz@release
               end
               when three-ahead!=postalveolars before=alveolars -> 350Hz
@@ -10042,7 +10042,7 @@ within segment-index=at-least-2
           when before=labials sound=m after=Z stress=none -> 320Hz@release
           within three-ahead=@,A,E,H,I,L,S,X,a,d,e,l,m,n,o,s,t,u,v,x,y
             when before!=labials after=oral-stops -> 450Hz@release
-            when after=unlisted,pause,S,T,k,p,s,t,?,edge before!=labials next-join!=none -> 450Hz@release
+            when after!=voiced,f before!=labials next-join!=none -> 450Hz@release
           end
           when three-ahead!=@,A,E,H,I,L,S,X,a,d,e,l,m,n,o,s,t,u,v,x,y sound=m -> 320Hz@release
         end
@@ -10100,7 +10100,7 @@ within segment-index=at-least-2
           within two-back!=velars
             when before!=l three-ahead!=A,z two-ahead=liquids after=postalveolars -> 450Hz@release
             when three-ahead!=A,z after=velars two-ahead=R,a,b before=n,w -> 450Hz@release
-            when after!=G,d,g,k,p before=F,L,d,n,r,s,t,z three-ahead!=A,z two-ahead=s -> 450Hz@release
+            when after!=velars,d,p before=F,L,d,n,r,s,t,z three-ahead!=A,z two-ahead=s -> 450Hz@release
             when two-ahead!=d,l,r,s three-ahead!=A,z after=m before=w -> 450Hz@release
           end
           when two-ahead!=@,A,D,E,S,Z,d,l,p,r,s,t,y after=t next-join!=none before=nasals -> 450Hz@release
@@ -10128,7 +10128,7 @@ within segment-index=at-least-2
             end
             when two-back=n before!=l after!=nasals -> 350Hz
             when three-ahead!=T two-ahead!=fricatives two-back=n -> 320Hz@release
-            when two-back!=fricatives three-ahead!=T two-ahead!=D,S,T,U,Z,f,s,t,v,z after=Z -> 320Hz@release
+            when two-back!=fricatives three-ahead!=T two-ahead!=fricatives,U,t after=Z -> 320Hz@release
           end
           when two-back!=fricatives three-ahead!=T two-ahead!=fricatives before=y after=labials -> 320Hz@release
           within two-ahead!=unlisted,pause,D,F,R,S,T,Z,e,f,g,k,s,v,w,y,z,?,edge two-back!=fricatives three-ahead!=T
@@ -10231,7 +10231,7 @@ within previous-class=fricative,stop
             when before=T three-ahead=d -> 450Hz@release
           end
           when three-ahead!=U,b two-ahead=labials after=s before=alveolars -> 450Hz@release
-          within two-ahead!=G,f,g,k,z
+          within two-ahead!=velars,f,z
             when two-ahead!=L -> 350Hz
             when before!=n,v after!=d -> 350Hz
           end
@@ -10347,7 +10347,7 @@ within after=nasals
             end
             within stress=secondary
               when before=r two-back!=glides -> 320Hz@release
-              when three-ahead=pause,S,T,U,a,e,g,i,k,o,s,t,u,y,z,edge before!=G,m,n,r two-ahead=m -> 320Hz@release
+              when three-ahead=pause,S,T,U,a,e,g,i,k,o,s,t,u,y,z,edge before!=nasals,r two-ahead=m -> 320Hz@release
             end
             within two-ahead!=unlisted,F,I,L,U,e,o,r,x,y,z,?,edge
               within stress=secondary three-ahead=pause,S,T,U,a,e,g,i,k,o,s,t,u,y,z,edge before=glides

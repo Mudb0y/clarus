@@ -10,7 +10,7 @@ group sibilants S s
 
 excitation AV
 level fall-base 57dB
-within sound=pause,S,f,k,p,s,t,c
+within sound=unvoiced-or-pause,c
   when sound=stops before!=stops -> 0dB A R R B B NA
   otherwise -> 0dB A R
 end
@@ -76,7 +76,7 @@ within sound=mid-vowels
         within next-onset=none
           when onset!=none -> 0dB S A 53dB A+1 down 2dB R
           within next-transition=under-4ms
-            within two-back!=a,e,i,k,o,p,r,u,c,edge
+            within two-back!=vowels,k,p,r,edge
               when before=a after!=voiced -> fall-base-4dB S+1 down 2dB R
               when stress!=none before=o -> fall-base-4dB S+1 down 2dB R
               otherwise -> fall-base-4dB A down 2dB R
@@ -749,7 +749,7 @@ within before=vowels-or-pause
                 when two-back!=edge two-ahead=a,e before!=i -> fall-base A+1 down 2dB R
               end
               when interior=under-6ms two-back=o previous-stress!=none -> fall-base-5dB A+1 down 2dB R
-              when transition=under-24ms interior=under-6ms two-ahead!=S,Z,a,e,f,s,z before=i two-back=e,i,o -> fall-base A+1 down 2dB R
+              when transition=under-24ms interior=under-6ms two-ahead!=fricatives,a,e before=i two-back=e,i,o -> fall-base A+1 down 2dB R
               when next-transition=under-10ms word-size=under-4 before=o previous-stress=none -> fall-base-5dB A+1 down 2dB R
               when word-size=under-4 before=u sound!=i -> fall-base-5dB A+1 down 2dB R
               when word-size=at-least-4 two-back=o before=o -> fall-base-5dB A+1 down 2dB R
@@ -900,7 +900,7 @@ within before=vowels-or-pause
                     end
                     when previous-duration=at-least-88ms two-ahead=labials three-ahead=i -> fall-base A+1 down 2dB R
                   end
-                  within two-ahead!=b,e,f,m,p,w carry=before previous-duration=at-least-88ms
+                  within two-ahead!=labials,e carry=before previous-duration=at-least-88ms
                     when three-ahead=glides phrase-type!=pause formants=at-least-5 -> fall-base A+1 down 2dB R
                   end
                 end
@@ -909,7 +909,7 @@ within before=vowels-or-pause
                 end
                 when two-back=s,t two-ahead!=e carry!=before three-ahead=palatals -> fall-base A+1 down 2dB R
                 when two-back=m three-ahead=a -> fall-base A+1 down 2dB R
-                within two-back!=d,m,n,r,s,t,z two-ahead=r
+                within two-back!=alveolars,m two-ahead=r
                   when formants=under-4 -> fall-base A+1 down 2dB R
                   when carry=before phrase-type!=pause formants=at-least-5 -> fall-base A+1 down 2dB R
                 end
@@ -1307,7 +1307,7 @@ within after=Z,b,d,f,g,m,n,r,s,y,z,edge
               when phrase-type=question two-ahead=o -> fall-base S+1 down 2dB NA
               within two-ahead!=S,a phrase-type!=question
                 when two-ahead=fricatives stress!=none -> fall-base S+1 down 2dB NA
-                within two-ahead!=S,Z,e,f,i,s,z three-ahead=pause,N,S,a,b,d,e
+                within two-ahead!=fricatives,e,i three-ahead=pause,N,S,a,b,d,e
                   within next-join=syllable
                     when word-size=under-16 three-ahead=alveolars syllable-index=under-2 -> fall-base S+1 down 2dB NA
                     when word-size=at-least-16 before=alveolars -> fall-base S+1 down 2dB NA
@@ -1351,7 +1351,7 @@ within after=Z,b,d,f,g,m,n,r,s,y,z,edge
                     when syllable-from-end=at-least-6 word-size=under-8 carry!=before -> fall-base S+1 down 2dB NA
                   end
                   when three-ahead=nasals carry=after-two word-size=5 two-ahead=a -> fall-base S+1 down 2dB NA
-                  when two-ahead!=d,e,n,r,s,t,z three-ahead=nasals carry=after-two word-size=5 phrase-type!=pause -> fall-base S+1 down 2dB NA
+                  when two-ahead!=alveolars,e three-ahead=nasals carry=after-two word-size=5 phrase-type!=pause -> fall-base S+1 down 2dB NA
                 end
                 within before!=S,b,d,f,r,s,w,y,z syllable=last
                   when two-ahead!=alveolars -> 0dB A+1 R
@@ -1370,8 +1370,8 @@ within after=Z,b,d,f,g,m,n,r,s,y,z,edge
                 when three-ahead=velars stress!=none word-size=under-6 -> fall-base S+1 down 2dB NA
                 within two-back=t
                   when three-ahead=s two-ahead=a -> fall-base S+1 down 2dB NA
-                  when three-ahead!=N,g,k,m,n,s syllable-from-end=at-least-6 next-stress!=none -> fall-base S+1 down 2dB NA
-                  when before!=S,b,d,f,r,s,w,y,z next-join!=none three-ahead!=N,g,m,n -> 0dB A+1 R
+                  when three-ahead!=nasals,g,k,s syllable-from-end=at-least-6 next-stress!=none -> fall-base S+1 down 2dB NA
+                  when before!=S,b,d,f,r,s,w,y,z next-join!=none three-ahead!=nasals,g -> 0dB A+1 R
                   when two-ahead!=e next-stress=none break!=phrase -> fall-base S+1 down 2dB NA
                   when next-stress=none three-ahead=alveolars two-ahead=a -> fall-base S+1 down 2dB NA
                   within before!=S,b,d,f,r,s,w,y,z next-join!=none three-ahead!=g
@@ -1401,7 +1401,7 @@ within sound=nasals
 end
 within after=pause,e,i,k,o,p,t,u,c
   within next-transition=at-least-5ms
-    within before!=unlisted,pause,Z,a,e,i,m,n,o,u,c,edge
+    within before=fricatives-except-Z,stops,N,r,w,y
       within after=c
         within before=t
           within two-ahead=e,o,s
@@ -1467,7 +1467,7 @@ within after=pause,e,i,k,o,p,t,u,c
                 when three-ahead=voiced two-ahead=o -> fall-base A+1 down 2dB NA
                 when three-ahead=e next-join=syllable -> fall-base A+1 down 2dB NA
               end
-              when three-ahead=unlisted,pause,S,f,k,s,edge two-back=u sound=i two-ahead!=mid-vowels -> fall-base A+1 down 2dB NA
+              when three-ahead!=voiced,p,t two-back=u sound=i two-ahead!=mid-vowels -> fall-base A+1 down 2dB NA
             end
             when two-back=u sound!=i three-ahead=palatals after=labials -> fall-base A+1 down 2dB NA
             within two-back=i before=fricatives
@@ -1482,7 +1482,7 @@ within after=pause,e,i,k,o,p,t,u,c
       end
       when before=g two-ahead=i next-join=syllable -> fall-base A+1 down 10dB NA
     end
-    within before=unlisted,pause,Z,a,e,i,m,n,o,u,c,edge sound=i
+    within before!=fricatives-except-Z,stops,N,r,w,y sound=i
       within next-join=syllable
         when after=c -> 52dB S+1 54dB NA
         otherwise -> fall-base A+1 down 3dB NA
@@ -1698,7 +1698,7 @@ within after=pause,e,i,k,o,p,t,u,c
     end
   end
   within syllable!=last
-    within before!=unlisted,pause,Z,a,e,i,m,n,o,u,c,edge
+    within before=fricatives-except-Z,stops,N,r,w,y
       within after=c
         within two-ahead=stops
           when three-ahead=a,i,u next-stress=none -> 52dB S+1 55dB NA
@@ -1709,7 +1709,7 @@ within after=pause,e,i,k,o,p,t,u,c
       end
       when before=g two-back=glides -> fall-base A+1 down 10dB NA
     end
-    when before=unlisted,pause,Z,a,e,i,m,n,o,u,c,edge sound=i next-join=syllable -> fall-base A+1 down 3dB NA
+    when before!=fricatives-except-Z,stops,N,r,w,y sound=i next-join=syllable -> fall-base A+1 down 3dB NA
   end
   otherwise -> fall-base A+1 down 2dB NA
 end
@@ -1866,7 +1866,7 @@ within join!=syllable
   end
   otherwise -> fall-base A+1 down 2dB NA
 end
-within before=unlisted,pause,Z,a,e,i,m,n,o,u,c,edge
+within before!=fricatives-except-Z,stops,N,r,w,y
   within next-join!=syllable
     within three-ahead=t
       within previous-duration=under-99ms
@@ -1925,7 +1925,7 @@ within before=unlisted,pause,Z,a,e,i,m,n,o,u,c,edge
             within three-ahead!=fricatives
               when three-ahead=stops interior=under-23ms -> fall-base-5dB A+1 down 3dB NA
               when formants=at-least-4 three-ahead!=t interior=18..37ms -> fall-base A+1 down 3dB NA
-              within three-ahead!=d,n,o,r,s,t,w,y,z interior=63..113ms previous-duration=at-least-100ms
+              within three-ahead!=alveolars,o,w,y interior=63..113ms previous-duration=at-least-100ms
                 when formants=at-least-5 -> fall-base A+1 down 3dB NA
               end
               when interior=51..113ms previous-duration=at-least-100ms formants=at-least-5 three-ahead=b,g,k,p -> fall-base A+1 down 3dB NA
@@ -2566,13 +2566,13 @@ within two-back!=stops
                   end
                 end
                 when previous-duration=under-59ms syllable-index=under-3 before!=alveolars -> fall-base-5dB A+1 down 2dB NA
-                within three-ahead=unlisted,pause,S,f,k,p,t,edge two-back!=a word-size=at-least-4
+                within three-ahead!=voiced,s two-back!=a word-size=at-least-4
                   when previous-duration=55..58ms two-ahead!=Z,a -> fall-base A+1 down 2dB NA
                 end
                 within two-back!=a word-size=at-least-4 previous-duration=at-least-59ms
                   when before=w three-ahead=i syllable-from-end=under-2 -> fall-base A+1 down 2dB NA
                 end
-                within word-size=at-least-4 previous-duration=at-least-59ms before!=S,Z,f,s,w,z
+                within word-size=at-least-4 previous-duration=at-least-59ms before!=fricatives,w
                   when two-back=e three-ahead=r -> fall-base A+1 down 2dB NA
                 end
                 within three-ahead!=s previous-duration=at-least-59ms before!=w
@@ -2942,7 +2942,7 @@ within interior=under-155ms
                 end
                 when two-ahead=u two-back=voiced -> fall-base A+1 down 2dB NA
                 when two-ahead!=u three-ahead=N,m two-back=labials -> fall-base A+1 down 2dB NA
-                when two-back!=b,f,m,p,t,w two-ahead!=u three-ahead=nasals before=d word-size=at-least-7 -> fall-base A+1 down 2dB NA
+                when two-back!=labials,t two-ahead!=u three-ahead=nasals before=d word-size=at-least-7 -> fall-base A+1 down 2dB NA
                 when three-ahead=nasals before=d previous-duration=at-least-94ms formants=under-5 -> fall-base-5dB A+1 down 2dB NA
                 within two-back!=t
                   when two-ahead!=u three-ahead=n two-back!=labials before=d carry=after-two -> fall-base A+1 down 2dB NA
@@ -2961,7 +2961,7 @@ within interior=under-155ms
                   end
                 end
                 when two-ahead!=u word-size=under-4 carry=before three-ahead=i interior=8..19ms formants=at-least-5 -> fall-base A+1 down 2dB NA
-                within two-back!=t two-ahead!=u three-ahead!=N,S,a,i,m,n
+                within two-back!=t two-ahead!=u three-ahead!=nasals,S,a,i
                   within word-size=under-4 carry=before interior=at-least-37ms
                     when transition=under-44ms next-stress=none -> fall-base A+1 down 2dB NA
                   end

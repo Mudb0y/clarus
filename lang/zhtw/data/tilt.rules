@@ -23,7 +23,7 @@ level rounded 5dB
 level strong 8dB
 level steep 35dB
 
-within sound=pause,_G,_H,_S,_X,_Z,_f,_h,_l,_m,_n,_r,_s,_v,_w,_x,_y,_z
+within sound=fricatives,sonorant-consonants,pause
   within class=glide,liquid
     within after!=unlisted,_D,_G,_S,_T,_X,_Z,_b,_d,_f,_g,_j,_l,_m,_n,_q,_r,_v,_z
       within after=fricatives
@@ -85,7 +85,7 @@ end
 
 within sound!=vowels-or-pause
   within join=word
-    when sound!=_D,_T,_j,_k,_p,_q,_t after!=_G,_b,_f,_m,_n,_r,_s,_t before!=fricatives -> reset steep R B
+    when sound!=affricates,_k,_p,_t after!=_G,_b,_f,_m,_n,_r,_s,_t before!=fricatives -> reset steep R B
     otherwise -> reset neutral R B
   end
   within previous-stress=mandarin
@@ -93,10 +93,10 @@ within sound!=vowels-or-pause
     otherwise -> reset neutral R B
   end
   within stress!=none,primary
-    when previous-class=vowel,diphthong sound!=_D,_T,_j,_k,_p,_q,_t before!=fricatives -> reset steep R B
+    when previous-class=vowel,diphthong sound!=affricates,_k,_p,_t before!=fricatives -> reset steep R B
     otherwise -> reset neutral R B
   end
-  within previous-stress=secondary sound!=_D,_T,_j,_k,_p,_q,_t after=vowels-or-pause
+  within previous-stress=secondary sound!=affricates,_k,_p,_t after=vowels-or-pause
     when before!=fricatives -> reset steep R B
   end
   within previous-stress!=secondary
@@ -127,7 +127,7 @@ within sound!=vowels-or-pause
         within three-ahead!=_@
           when three-ahead=_R after=_V sound!=alveolars -> reset steep R B
           within three-ahead!=_R sound=_d
-            within after=_B,_O,_W,_e
+            within after=diphthongs
               when three-ahead=pause,_B,_E,_S,_U,_c,_f,_g,_h,_i,_k,_l,_p,_r,_s,_t,_x,_z two-back=_A,_G,_H,_S,_X,_Z,_a,_b,_d,_g,_h,_p,_r,_s,_u,_y -> reset neutral R B
               otherwise -> reset steep R B
             end
@@ -230,7 +230,7 @@ within sound!=vowels-or-pause
                 within two-ahead!=_d next-stress!=secondary
                   within stress=none
                     when three-ahead=_U after=_a -> reset steep R B
-                    when two-back!=_r three-ahead=_A after=_B,_O,_W,_e -> reset steep R B
+                    when two-back!=_r three-ahead=_A after=diphthongs -> reset steep R B
                   end
                   when three-ahead!=_A,_R,_U stress=none after=_Y two-back=_X -> reset steep R B
                 end
@@ -429,7 +429,7 @@ within before=vowels-or-pause
     within after!=_G,_H,_X,_Z,_b,_d,_f,_g,_l,_m,_n,_r,_v,_w,_x,_y,_z,edge
       within sound!=_i
         within after=fricatives
-          within two-back!=unlisted,pause,_D,_T,_j,_k,_p,_q,_t
+          within two-back=fricatives,sonorants,_b,_d,_g,edge
             within after!=velars
               within sound=_B
                 when transition=under-2ms -> neutral A R
@@ -505,7 +505,7 @@ within before=vowels-or-pause
             end
           end
           within previous-duration=at-least-100ms after=palatals
-            when stress=none sound=_R,_U,_c before!=_B,_O,_W,_e -> neutral A+1 R
+            when stress=none sound=_R,_U,_c before!=diphthongs -> neutral A+1 R
             otherwise -> neutral S+1 R
           end
         end
@@ -575,7 +575,7 @@ within before=vowels-or-pause
               otherwise -> strong A R
             end
           end
-          within two-back=unlisted,pause,_B,_D,_G,_b,_d,_g,_h,_j,_m,_n,_y,edge after!=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_u
+          within two-back=unlisted,pause,_B,_D,_G,_b,_d,_g,_h,_j,_m,_n,_y,edge after!=vowel-nuclei,_h,_k,_p,_t
             when transition=under-2ms -> strong A R
             otherwise -> strong S+1 R
           end
@@ -588,7 +588,7 @@ within before=vowels-or-pause
           end
         end
       end
-      when previous-duration=at-least-121ms after!=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_u two-back!=_T,_k,_q,_t -> strong S+1 R
+      when previous-duration=at-least-121ms after!=vowel-nuclei,_h,_k,_p,_t two-back!=_T,_k,_q,_t -> strong S+1 R
       otherwise -> strong A+1 R
     end
     within after=_y
@@ -626,7 +626,7 @@ within before=vowels-or-pause
     end
   end
   within sound!=_Y,_u
-    within sound=_B,_O,_W,_e
+    within sound=diphthongs
       within after!=unlisted,_D,_G,_H,_T,_X,_Z,_b,_d,_f,_g,_j,_l,_m,_n,_q,_r,_v,_w,_y,_z,edge
         within transition=under-41ms
           within previous-duration=under-111ms
@@ -651,7 +651,7 @@ within before=vowels-or-pause
               within duration=at-least-61ms
                 when two-back=_r after!=_c,_h,_p -> medium S+1 R
                 when two-back=_B after=alveolars -> medium S+1 R
-                when two-back=pause,_@,_A,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u after!=_h,_k,_p,_t -> medium S+1 R
+                when two-back=vowels,pause,_O,_W,_e after!=_h,_k,_p,_t -> medium S+1 R
                 when two-back=_S,_X,_Z,_f,_h,_s,_v,_x,_z after!=_A,_E,_I,_O,_R,_U,_Y,_h,_i,_k,_o,_p,_t,_u -> medium S+1 R
               end
             end
@@ -664,7 +664,7 @@ within before=vowels-or-pause
         end
         within transition=at-least-41ms
           when after=_s two-back!=stops -> medium S+1 R
-          when after!=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_k,_o,_p,_s,_t,_u two-back!=_T,_p,_q -> medium S+1 R
+          when after!=vowel-nuclei,_k,_p,_s,_t two-back!=_T,_p,_q -> medium S+1 R
         end
       end
       within after=unlisted,_D,_G,_H,_T,_X,_Z,_b,_d,_f,_g,_j,_l,_m,_n,_q,_r,_v,_w,_y,_z,edge
@@ -699,9 +699,9 @@ within before=vowels-or-pause
                   otherwise -> rounded S+1 R
                 end
                 when two-back=_O after=retroflexes -> rounded S+1 R
-                when two-back!=_O,_S,_X,_Z,_f,_h,_r,_s,_v,_x,_z three-ahead=_l before=_V -> rounded S+1 R
+                when two-back!=fricatives,_O three-ahead=_l before=_V -> rounded S+1 R
                 when three-ahead!=_l two-back=_H after=fricatives -> rounded S+1 R
-                within two-back!=_O,_S,_X,_Z,_f,_h,_r,_s,_v,_x,_z
+                within two-back!=fricatives,_O
                   when three-ahead!=_l two-back!=_H two-ahead=_p before=_a after=palatals -> rounded S+1 R
                   when two-back!=_H two-ahead!=_p three-ahead=_h before=_E after=palatals -> rounded S+1 R
                 end
@@ -718,7 +718,7 @@ within before=vowels-or-pause
           end
         end
       end
-      when previous-duration=at-least-118ms after=_S,_s,_x two-back!=unlisted,pause,_D,_T,_d,_j,_k,_p,_q,_t,edge -> rounded S+1 R
+      when previous-duration=at-least-118ms after=_S,_s,_x two-back=fricatives,sonorants,_b,_g -> rounded S+1 R
       otherwise -> rounded A+1 R
     end
     within after!=_b,_f,_m,_p
@@ -769,8 +769,8 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_
             when stress!=none,primary after=fricatives -> neutral A+1 NA
           end
           within two-ahead!=_e sound=_A,_B
-            when syllable=first before=alveolars sound!=_B,_O,_W,_e syllable-size=under-4 -> neutral A+1 NA
-            when syllable!=first after=fricatives sound=_B,_O,_W,_e -> neutral A+1 NA
+            when syllable=first before=alveolars sound!=diphthongs syllable-size=under-4 -> neutral A+1 NA
+            when syllable!=first after=fricatives sound=diphthongs -> neutral A+1 NA
           end
         end
       end
@@ -784,7 +784,7 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_
       within after!=fricatives
         within next-stress=edge before=_l
           when two-ahead=pause,_l -> light A+1 YB
-          when two-ahead=_G sound!=_B,_O,_W,_e -> medium A+1 N2A
+          when two-ahead=_G sound!=diphthongs -> medium A+1 N2A
           when two-ahead!=_G after=velars -> light A+1 NA>YNA@1/4
           otherwise -> light A+1 N2A
         end
@@ -804,7 +804,7 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_
     end
     otherwise -> neutral A+1 NA
   end
-  within sound=_B,_O,_W,_e
+  within sound=diphthongs
     within before=_l next-join=none
       when after=_U,_V,_a,_k,_t -> medium A+1 YB
       otherwise -> medium A+1 N2A
@@ -916,7 +916,7 @@ within sound!=_A,_B,_E,_I,_W,_Y,_a,_e,_u
     end
     otherwise -> slight S+1 NA
   end
-  within sound=_B,_O,_W,_e
+  within sound=diphthongs
     within two-back=_T,_q,_t after=fricatives
       within before=_l next-join=none
         when after=palatals -> medium A+1 YB
@@ -964,7 +964,7 @@ within sound!=_A,_B,_E,_I,_W,_Y,_a,_e,_u
       when two-back=_k after=fricatives -> rounded A+1 NA
       within two-back!=_k
         when three-ahead=edge before=_l -> rounded S+1 YB
-        within three-ahead!=edge next-join=none before!=_D,_G,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z
+        within three-ahead!=edge next-join=none before!=nasals,voiceless-obstruents,_r,_v,_z
           when after=retroflexes -> rounded S+1 YB
           otherwise -> rounded S+1 N2A
         end
@@ -1077,7 +1077,7 @@ within before=_G
   end
   within next-transition=under-2ms
     when after=_H -> medium A NA
-    when after=_s sound=_B,_O,_W,_e -> neutral A NA
+    when after=_s sound=diphthongs -> neutral A NA
     otherwise -> light A NA
   end
   within sound=_B after!=_G,_H,_b,_d,_g,_l,_m,_n,_w,_y,_z,edge
@@ -1104,7 +1104,7 @@ within before!=_G
   within next-transition=under-2ms
     within after=edge before=nasals
       when sound=_a -> medium S+1 NA
-      when sound!=_B,_O,_W,_e -> neutral S+1 NA
+      when sound!=diphthongs -> neutral S+1 NA
     end
     within after!=edge
       within transition=under-2ms
@@ -1156,7 +1156,7 @@ within before!=_G
       end
       within after!=_G,_H,_S,_X,_b,_d,_f,_g,_l,_m,_n,_r,_v,_w,_x,_y,_z
         when after=alveolars -> neutral S+1 NA
-        when sound=_B,_O,_W,_e -> medium S+1 NA
+        when sound=diphthongs -> medium S+1 NA
       end
     end
   end
@@ -1269,14 +1269,14 @@ within before!=_G
             within after!=_H
               when duration=under-5ms after!=edge -> light A NA
               within duration=at-least-5ms
-                when two-ahead=pause before!=_S,_X,_b,_d,_f,_g,_h,_k,_p,_r,_s,_t,_v,_x,_z -> light S+1 YB
+                when two-ahead=pause before!=voiceless-nonaffricates,_r,_v,_z -> light S+1 YB
                 within next-join=none before=_l
                   within after!=_S,_X,_Z,_d,_f,_g,_l,_m,_n,_r,_y,_z
                     when sound=_A -> light S+1 NA>YNA@1/4
                     otherwise -> light S+1 YNA
                   end
                   when sound=_W after!=fricatives -> light S+1 YB
-                  when after=_Z sound!=_B,_O,_W,_e -> light S+1 A+40
+                  when after=_Z sound!=diphthongs -> light S+1 A+40
                   otherwise -> light S+1 N2A
                 end
               end

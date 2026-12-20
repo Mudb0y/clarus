@@ -75,7 +75,7 @@ within tail=at-least-3ms
         otherwise -> reset neutral R B M+14 NA
       end
     end
-    within after!=N,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z before!=N,R,S,Z,b,d,f,g,k,m,n,p,s,t,v,z
+    within after!=N,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z before!=obstruents,N,R,m,n
       within before=pause
         within interior=at-least-25ms
           when interior=under-30ms -> reset steep R B B+7 NA
@@ -168,7 +168,7 @@ within sound!=vowels
       when after=glides two-back=vowels -> neutral A
       otherwise -> neutral S A
     end
-    within after!=unlisted,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M previous-class=glide,pause,edge two-back=E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge
+    within after!=unlisted,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M previous-class=glide,pause,edge two-back=vowels,edge
       when syllable=mid two-back!=vowels -> neutral S R
       otherwise -> neutral A R
     end
@@ -181,8 +181,8 @@ within sound!=vowels
     when after=vowels sound=glides -> omit
     within after!=vowels
       within after!=unlisted,pause,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M
-        within after=W,Y,w,y,edge
-          within two-back=E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge sound=glides
+        within after=glides,edge
+          within two-back=vowels,edge sound=glides
             when syllable=mid two-back!=vowels -> neutral S R
             otherwise -> neutral A R
           end
@@ -199,15 +199,15 @@ within sound!=vowels
   end
   within sound=pause,k,l,ly
     within after=pause,E,W,Y,a,c,e,i,o,s,u,w,y,M,edge
-      within after=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+      within after=vowels-and-M,pause
         within before!=unlisted,W,u,M
           when before=w sound=alveolars -> liquid A R
           when before=u~ sound=alveolars -> liquid A R
         end
         when before=unlisted,W,u,M sound=alveolars -> liquid A R
       end
-      within after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
-        within two-back=E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge
+      within after!=vowels-and-M,pause
+        within two-back=vowels,edge
           within after=fricatives
             when before=w sound=alveolars -> liquid S R
             when before=u sound=alveolars -> liquid S R
@@ -243,7 +243,7 @@ within sound!=vowels
             when syllable!=mid before=u~ sound=alveolars -> liquid A R
           end
         end
-        within two-back!=E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge sound=liquids
+        within two-back!=vowels,edge sound=liquids
           when before=W sound=alveolars -> liquid S R
           when before=unlisted,u,u~,w,M,edge sound=alveolars -> liquid S R
           otherwise -> neutral S R
@@ -303,7 +303,7 @@ within sound!=vowels
             when sound=alveolars previous-stress!=primary -> reset neutral R M+25 NA
             when word-size=under-3 after=liquids -> reset neutral R M+24 NA
           end
-          within two-back!=S,Z,e,f,s,v,z after=R
+          within two-back!=fricatives,e after=R
             when previous-stress=none -> reset neutral R M+24 NA
             otherwise -> reset neutral R PA+50 NA
           end
@@ -384,20 +384,20 @@ within sound!=vowels
   otherwise -> neutral A R
 end
 
-within before=N,R,S,Z,b,d,f,g,k,l,ly,m,n,p,r,s,t,v,z
+within before=liquids,obstruents,N,m,n
   within after!=unlisted,pause,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M
     within fold=under-1ms
       within next-transition=under-2ms
         within join=syllable,edge
           within after=glides
-            when sound=E,a,a~,c,e,e~,i,o,o~,u -> neutral A>R@1/2 NA
+            when sound=oral-vowels,a~,e~,o~ -> neutral A>R@1/2 NA
             otherwise -> light A>R@1/2 NA
           end
-          when sound!=E,a,a~,c,e,e~,i,o,o~,u -> light S+1 NA
+          when sound!=oral-vowels,a~,e~,o~ -> light S+1 NA
         end
         within join!=syllable,edge
           within transition=under-2ms
-            within sound=E,a,a~,c,e,e~,i,o,o~,u
+            within sound=oral-vowels,a~,e~,o~
               when join!=none after=glides -> neutral A>R@1/2 NA
               otherwise -> neutral A NA
             end
@@ -408,7 +408,7 @@ within before=N,R,S,Z,b,d,f,g,k,l,ly,m,n,p,r,s,t,v,z
         end
       end
       within next-transition=at-least-2ms
-        within sound!=E,a,a~,c,e,e~,i,o,o~,u
+        within sound!=oral-vowels,a~,e~,o~
           within next-transition=under-5ms
             when after=R -> light A NA
             when after=f stress=none next-join=none -> light A NA
@@ -448,39 +448,39 @@ within before=N,R,S,Z,b,d,f,g,k,l,ly,m,n,p,r,s,t,v,z
       otherwise -> neutral S+1 NA
     end
     within interior=at-least-4ms
-      when sound=E,a,a~,c,e,e~,i,o,o~,u -> neutral A+1 NA
+      when sound=oral-vowels,a~,e~,o~ -> neutral A+1 NA
       otherwise -> light A+1 NA
     end
-    when sound!=E,a,a~,c,e,e~,i,o,o~,u -> light A>R@1/2 NA
+    when sound!=oral-vowels,a~,e~,o~ -> light A>R@1/2 NA
   end
   within after=unlisted,pause,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M
     within after=oral-stops
       within transition=at-least-7ms
-        when sound=E,a,a~,c,e,e~,i,o,o~,u -> neutral S+6 NA
+        when sound=oral-vowels,a~,e~,o~ -> neutral S+6 NA
         otherwise -> light S+6 NA
       end
-      when transition=under-2ms sound!=E,a,a~,c,e,e~,i,o,o~,u -> light A NA
+      when transition=under-2ms sound!=oral-vowels,a~,e~,o~ -> light A NA
       within transition=at-least-2ms
         within transition=under-6ms
-          when sound=E,a,a~,c,e,e~,i,o,o~,u -> neutral S+1 NA
+          when sound=oral-vowels,a~,e~,o~ -> neutral S+1 NA
           otherwise -> light S+1 NA
         end
-        when sound!=E,a,a~,c,e,e~,i,o,o~,u -> light A NA
+        when sound!=oral-vowels,a~,e~,o~ -> light A NA
       end
       otherwise -> neutral A NA
     end
     within interior=at-least-4ms
-      when sound=E,a,a~,c,e,e~,i,o,o~,u -> neutral A+1 NA
+      when sound=oral-vowels,a~,e~,o~ -> neutral A+1 NA
       otherwise -> light A+1 NA
     end
-    when sound!=E,a,a~,c,e,e~,i,o,o~,u -> light A>R@1/2 NA
+    when sound!=oral-vowels,a~,e~,o~ -> light A>R@1/2 NA
   end
   otherwise -> neutral A>R@1/2 NA
 end
 
 within syllable=last
   within after!=unlisted,pause,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M,edge
-    within sound=E,a,a~,c,e,e~,i,o,o~,u
+    within sound=oral-vowels,a~,e~,o~
       within transition=under-2ms
         when before=glides -> neutral A NA
         otherwise -> neutral A R
@@ -495,7 +495,7 @@ within syllable=last
     when transition=at-least-2ms -> light S+1 R
   end
   within after=unlisted,pause,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M,edge
-    within sound=E,a,a~,c,e,e~,i,o,o~,u
+    within sound=oral-vowels,a~,e~,o~
       within transition=at-least-7ms
         when before=glides -> neutral S+6 NA
         otherwise -> neutral S+6 R
@@ -544,15 +544,15 @@ within fold=at-least-1ms
     otherwise -> neutral A+1 R
   end
   within interior=under-4ms
-    within two-ahead=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+    within two-ahead=vowels-and-M,pause
       within next-join=none
-        when sound=E,a,a~,c,e,e~,i,o,o~,u -> neutral A>R@1/2 YB
+        when sound=oral-vowels,a~,e~,o~ -> neutral A>R@1/2 YB
         otherwise -> light A>R@1/2 YB
       end
-      when sound=E,a,a~,c,e,e~,i,o,o~,u -> neutral A>R@1/2 NA
+      when sound=oral-vowels,a~,e~,o~ -> neutral A>R@1/2 NA
       otherwise -> light A>R@1/2 NA
     end
-    within sound=E,a,a~,c,e,e~,i,o,o~,u
+    within sound=oral-vowels,a~,e~,o~
       when two-ahead=W three-ahead!=vowels syllable-size=under-4 -> neutral A>R@1/2 YB
       otherwise -> neutral A>R@1/2 N2A
     end
@@ -562,18 +562,18 @@ within fold=at-least-1ms
     end
     otherwise -> light A>R@1/2 N2A
   end
-  within sound=E,a,a~,c,e,e~,i,o,o~,u
-    within two-ahead=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+  within sound=oral-vowels,a~,e~,o~
+    within two-ahead=vowels-and-M,pause
       when next-join=none -> neutral A+1 YB
       otherwise -> neutral A+1 NA
     end
     within two-ahead=W
       when three-ahead=N sound=a -> neutral A+1 YB
-      when three-ahead!=E,N,a,a~,c,e,e~,i,i~,o,o~,u,u~ syllable-size=under-4 -> neutral A+1 YB
+      when three-ahead!=vowels,N syllable-size=under-4 -> neutral A+1 YB
     end
     otherwise -> neutral A+1 N2A
   end
-  within two-ahead=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+  within two-ahead=vowels-and-M,pause
     when next-join=none -> light A+1 YB
     otherwise -> light A+1 NA
   end
@@ -587,8 +587,8 @@ within fold=at-least-1ms
   otherwise -> light A+1 N2A
 end
 
-within two-ahead=unlisted,pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge
-  within sound!=E,a,a~,c,e,e~,i,o,o~,u
+within two-ahead!=obstruents,liquids-and-nasals,W,Y,w,y
+  within sound!=oral-vowels,a~,e~,o~
     within after!=unlisted,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M
       within next-duration=at-least-5ms
         when transition=under-2ms after!=edge -> light A YB
@@ -761,7 +761,7 @@ within two-ahead=unlisted,pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,edge
   otherwise -> neutral A YB
 end
 
-within sound!=E,a,a~,c,e,e~,i,o,o~,u
+within sound!=oral-vowels,a~,e~,o~
   within after=unlisted,pause,E,a,a~,c,e,e~,i,i~,k,o,o~,p,t,u,u~,M
     within transition=at-least-7ms
       when two-ahead=W syllable-size=under-5 -> light S+6 YB
@@ -965,7 +965,7 @@ within next-duration=under-5ms
     end
   end
   within join!=none
-    within after=pause,E,W,Y,a,e,e~,i,i~,o,w,y
+    within after=front-vowels,glides,pause,o
       when after=W sound=a before=W -> neutral A>R@1/2 YB
       otherwise -> neutral A>R@1/2 N2A
     end
@@ -978,7 +978,7 @@ within next-duration=under-5ms
   otherwise -> neutral A N2A
 end
 
-within after=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+within after=vowels-and-M,pause
   when interior=under-4ms -> neutral A>R@1/2 N2A
   when two-ahead=W -> neutral A+1 YB
   otherwise -> neutral A+1 N2A
@@ -1104,7 +1104,7 @@ within two-ahead!=W
             when two-back!=R,b sound=c after=palatals stress!=primary -> neutral S+1 N2A
             when after=N,ly before=labials -> neutral A N2A
             when two-back!=R,b after=palatals sound=a -> neutral S+1 N2A
-            when three-ahead!=N,g two-back!=R,b after!=N,R,Y,l,ly,r,y sound=o before=W -> neutral S+1 N2A
+            when three-ahead!=N,g two-back!=R,b after!=liquids,N,Y,y sound=o before=W -> neutral S+1 N2A
           end
           otherwise -> neutral A N2A
         end

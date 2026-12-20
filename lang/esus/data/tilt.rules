@@ -15,7 +15,7 @@ level steep 35dB
 
 within sound=pause,G,R,S,f,j,l,m,n,r,s,z,ng,v,Z
   within sound=l
-    when after=pause,a,e,i,o,u,edge -> neutral A R
+    when after=vowels-or-pause,edge -> neutral A R
     when after=glides two-back=vowels -> neutral A R
     within after=unlisted,pause,a,e,i,k,o,p,t,u,ng,edge
       when interior=at-least-24ms -> neutral S+5 R
@@ -63,7 +63,7 @@ within sound=pause,G,R,S,f,j,l,m,n,r,s,z,ng,v,Z
             end
             when after=o stress!=none -> reset neutral R M+9 NA
             within two-back=B,G,L,b,d,j,m,n,o,s,t,u,y,v,Z
-              when after=S,a,e,i,o,s,u,y -> reset neutral R M+7 NA
+              when after=vowels,S,s,y -> reset neutral R M+7 NA
               when after=postalveolars sound=fricatives -> reset neutral R M+7 NA
             end
             when after=e,i -> reset neutral R M+8 NA
@@ -199,7 +199,7 @@ within sound=L,g,k,p,t
 end
 
 within fold=at-least-1ms
-  within before=unlisted,pause,a,e,i,o,u,w,y,edge
+  within before!=obstruents,liquids-and-nasals
     within next-join=none
       when two-ahead=vowels-or-pause -> neutral A+1 YB
       otherwise -> neutral A+1 N2A
@@ -215,7 +215,7 @@ within before!=unlisted,pause,a,e,i,o,u,w,y,Z,edge
       within duration=under-5ms
         when after=edge -> neutral S+1 NA
         when join!=none after=glides -> neutral A+1 NA
-        when after!=pause,a,e,i,o,u,edge join!=syllable -> neutral A NA
+        when after!=vowels-or-pause,edge join!=syllable -> neutral A NA
       end
       within duration=at-least-5ms next-transition=under-2ms
         when previous-class=glide,liquid,nasal before=ng after=glides -> neutral A NA
@@ -259,7 +259,7 @@ within before!=unlisted,pause,a,e,i,o,u,w,y,Z,edge
     within sound=glides
       when after=vowels -> omit
       when syllable=mid two-back!=vowels -> neutral S R
-      when after=w,y,edge two-back=a,e,i,o,u,edge -> neutral A R
+      when after=w,y,edge two-back=vowels,edge -> neutral A R
       otherwise -> neutral S R
     end
     when sound=nasals -> 15dB A R
@@ -337,7 +337,7 @@ end
 
 within next-join=none
   within sound=glides
-    within after=pause,a,e,i,o,u,edge
+    within after=vowels-or-pause,edge
       when join=none -> omit
       otherwise -> neutral A R
     end
@@ -452,7 +452,7 @@ within next-join=none
   within next-transition=under-4ms
     within transition=under-2ms
       when after=edge -> neutral S+1 N2A
-      when after!=pause,a,e,i,o,u,edge join!=syllable -> neutral A N2A
+      when after!=vowels-or-pause,edge join!=syllable -> neutral A N2A
     end
     when transition=at-least-2ms after!=vowels -> neutral S+1 N2A
   end
@@ -560,7 +560,7 @@ within before!=vowels-or-pause
     when sound=B -> deep A R
     when sound=nasals -> 15dB A R
     within sound=labials
-      when after!=N,a,e,i,m,o,u -> 30dB A R
+      when after!=vowels,N,m -> 30dB A R
       when after=a before!=fricatives -> 30dB A R
     end
     within sound!=labials
@@ -582,7 +582,7 @@ within before!=vowels-or-pause
     otherwise -> steep A R
   end
   within next-transition=under-4ms
-    within after=N,R,a,e,i,o,u,edge
+    within after=vowels,N,R,edge
       when after=vowels -> neutral A+1 NA
       within after=voiced
         when three-ahead!=D,N,f,i,m,n,o,p,r,s,u,y,v -> neutral A NA
@@ -590,7 +590,7 @@ within before!=vowels-or-pause
         when three-ahead=nasals two-back!=o,s,u,z -> neutral A NA
       end
     end
-    within after!=N,R,a,e,i,o,u,edge
+    within after!=vowels,N,R,edge
       within after=r
         when two-back!=B,S,a,b,o -> neutral A NA
         when three-ahead=D,G,n,o,p,s,t stress=none sound=i two-ahead!=o -> neutral A NA
@@ -611,7 +611,7 @@ within before!=vowels-or-pause
         when two-back!=s after=labiodentals sound=i stress=none -> neutral S+1 NA
       end
       when sound!=a,e three-ahead!=postalveolars two-back!=s after!=labiodentals next-join!=syllable before=labials -> neutral S+1 NA
-      when three-ahead!=postalveolars two-back!=s after=unlisted,pause,S,j,k,p,s,t,edge next-join!=syllable sound=o -> neutral S+1 NA
+      when three-ahead!=postalveolars two-back!=s after!=voiced,f next-join!=syllable sound=o -> neutral S+1 NA
       when after!=L,N,r,y,v carry!=after-two two-back!=b,i,j sound!=e -> neutral A NA
       when after=m next-stress=none two-back=vowels two-ahead=a -> neutral S+1 NA
       within after!=L,N,r,y,v carry!=after-two two-back!=b,i,j three-ahead!=a,e,w

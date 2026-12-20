@@ -12,12 +12,12 @@ when sound=k before=obstruents -> 0dB A R
 when before=d sound=d -> 0dB A R
 when sound=oral-stops -> burst 0dB
 when sound=W after!=vowels -> 0dB A
-when sound=r before=pause,R,S,f,k,p,s,t after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
+when sound=r before=unvoiced-or-pause,R after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
 otherwise -> 0dB A R
 
 frication A2F
 when sound=W after!=vowels -> 0dB A
-when sound=r before=pause,R,S,f,k,p,s,t after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
+when sound=r before=unvoiced-or-pause,R after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
 when sound!=unlisted,R,b,d,g,k,p,s,t,z,edge -> 0dB A R
 when before=d sound=d -> 0dB A R
 when sound=fricatives -> 10dB A R
@@ -31,14 +31,14 @@ within sound!=b,d,p,t
   within sound!=voiced
     when before=pause,E,N,R,W,Y,a,a~,e,e~,l,ly,m,n,r,w -> burst 68dB
     when before=c,o,o~ -> burst 73dB
-    when before!=S,Z,b,d,f,g,i,i~,k,p,s,t,v,y,z -> burst 75dB
+    when before!=fricatives,stops,i,i~,y -> burst 75dB
     when before=obstruents -> 0dB A R
   end
 end
 otherwise -> burst 0dB
 
 frication A3F
-when sound!=unlisted,S,Z,b,d,g,k,p,s,t,z,edge interior=under-3ms -> 0dB A
+when sound=sonorants,pause,f,v interior=under-3ms -> 0dB A
 within sound=r before=unlisted,pause,R,S,f,k,p,s,t,M,edge after!=N,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z
   within interior=under-18ms
     when interior=at-least-4ms -> 65dB A>R@1/2 R
@@ -50,7 +50,7 @@ within sound=R
   when before=E -> 40dB A R
   when before=unlisted,E,e,e~,i,i~,M,edge -> 60dB A R
 end
-when sound!=unlisted,S,Z,b,d,g,k,p,s,t,z,edge -> 0dB A R
+when sound=sonorants,pause,f,v -> 0dB A R
 when sound=Z -> 65dB A R
 within sound=fricatives
   when sound!=alveolars -> 62dB A R
@@ -126,7 +126,7 @@ otherwise -> 0dB A R
 
 frication A5F
 when sound=W after!=vowels -> 0dB A
-when sound=r before=pause,R,S,f,k,p,s,t after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
+when sound=r before=unvoiced-or-pause,R after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
 when sound!=unlisted,b,d,g,k,p,s,t,z,edge -> 0dB A R
 within sound=fricatives
   when sound=voiced -> 40dB A R
@@ -146,9 +146,9 @@ level quiet 0dB
 level strong 60dB
 level soft 50dB
 
-within sound!=unlisted,b,d,f,g,k,p,t,v,edge
+within sound=sibilants,sonorants,pause
   when sound=W after!=vowels -> quiet A
-  when sound=r before=pause,R,S,f,k,p,s,t after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
+  when sound=r before=unvoiced-or-pause,R after=E,W,Y,a,c,e,i,l,ly,o,u,w,y,M,edge -> omit
   otherwise -> quiet A R
 end
 when sound=k before=obstruents -> quiet A R
@@ -257,11 +257,11 @@ within previous-stress=primary
                   when three-ahead!=N,S,W,d,e,n,o,t,u,z,M before!=c -> burst soft
                 end
                 within before=R,l,u,u~
-                  within two-back=E,N,Y,Z,d,ly,t,y
+                  within two-back=palatals,E,Z,d,t
                     when next-stress=none after=liquids -> burst soft
                     when next-duration=under-68ms two-ahead!=r -> burst strong
                   end
-                  when two-back!=E,N,Y,Z,d,ly,t,y next-transition=at-least-25ms -> burst strong
+                  when two-back!=palatals,E,Z,d,t next-transition=at-least-25ms -> burst strong
                 end
                 when two-back!=S,a,m,r before=R,l,u,u~ -> burst soft
                 when two-ahead=g,l,m,p next-duration=under-36ms interior=74..89ms -> burst strong
@@ -350,7 +350,7 @@ within previous-stress=primary
                   within before!=E,N,R,S,W,Y,Z,a,a~,b,i~,v transition=at-least-3ms after!=i,y
                     when two-back=nasals three-ahead=c,i,i~ -> burst strong
                   end
-                  when three-ahead!=R,f,p,u before=m,n,M transition=at-least-3ms two-back!=N,i~,m,n,s,y,M after=e -> burst strong
+                  when three-ahead!=R,f,p,u before=m,n,M transition=at-least-3ms two-back!=nasals,i~,s,y after=e -> burst strong
                 end
                 when before!=E,N,R,S,W,Y,Z,a,a~,b,i~,v after!=l transition=at-least-3ms -> burst soft
                 within two-back!=E,N,R,S,W,Y,e~,o before!=E,N,R,S,W,Y,Z,a,a~,b,i~,v three-ahead=c,e,n,s,t,u~,w
@@ -519,7 +519,7 @@ within previous-stress=primary
                   when three-ahead=velars after!=liquids -> burst strong
                   when three-ahead=b,d,p,t two-back=n,u~ -> burst strong
                 end
-                when before!=o~,p,r two-back!=d,l,n,r,s,t,u~,z after=E,n -> burst strong
+                when before!=o~,p,r two-back!=coronals,u~ after=E,n -> burst strong
                 when after!=m,o,z before!=o~,p,r three-ahead=b,d,p,t two-back=i~ -> burst strong
                 within before!=o~,p,r
                   when after=postalveolars two-back=glides -> burst strong
@@ -627,7 +627,7 @@ within previous-stress=primary
                   when after=fricatives -> burst soft
                 end
                 when two-ahead!=unlisted,pause,o~,p,r,s,t,u,u~,v,w,y,z,M,edge three-ahead=glides after=v -> burst soft
-                when after!=W,Y,b,w,y before!=m three-ahead=glides two-ahead=m -> burst soft
+                when after!=glides,b before!=m three-ahead=glides two-ahead=m -> burst soft
                 within two-ahead!=unlisted,pause,o~,p,r,s,t,u,u~,v,w,y,z,M,edge
                   when three-ahead=glides before=o after=fricatives -> burst soft
                   within before!=m,o three-ahead=glides
@@ -636,7 +636,7 @@ within previous-stress=primary
                     when after=N sound=voiced before!=a -> burst soft
                   end
                 end
-                within three-ahead!=W,Y,s,w,y two-ahead!=unlisted,pause,o~,p,r,s,t,u,u~,v,w,y,z,M,edge before!=m
+                within three-ahead!=glides,s two-ahead!=unlisted,pause,o~,p,r,s,t,u,u~,v,w,y,z,M,edge before!=m
                   when two-back=ly after=palatals -> burst soft
                 end
                 within after!=b two-ahead!=unlisted,pause,o~,p,r,s,t,u,u~,v,w,y,z,M,edge two-back!=ly
@@ -650,7 +650,7 @@ within previous-stress=primary
                 within after!=b three-ahead!=W,Y,a~,f,g,k,s,w,y two-back!=ly
                   when two-ahead=i~ before=c sound!=voiced -> burst soft
                 end
-                within two-ahead!=unlisted,pause,c,i~,o~,p,r,s,t,u,u~,v,w,y,z,M,edge before!=m three-ahead!=W,Y,a~,w,y
+                within two-ahead!=unlisted,pause,c,i~,o~,p,r,s,t,u,u~,v,w,y,z,M,edge before!=m three-ahead!=glides,a~
                   within two-back!=ly after=u sound=voiced
                     when stress=none -> burst soft
                   end
@@ -659,12 +659,12 @@ within previous-stress=primary
                   when two-back!=ly two-ahead=velars -> burst soft
                 end
                 within three-ahead!=s
-                  within two-ahead!=unlisted,pause,c,g,i~,k,o~,p,r,s,t,u,u~,v,w,y,z,M,edge three-ahead!=W,Y,a~,g,k,w,y two-back!=ly
+                  within two-ahead!=unlisted,pause,c,g,i~,k,o~,p,r,s,t,u,u~,v,w,y,z,M,edge three-ahead!=glides,a~,g,k two-back!=ly
                     when before=W after=glides -> burst soft
                   end
-                  when three-ahead!=W,Y,a~,f,g,k,w,y two-back!=ly after!=b,d,g,k,p,t,u two-ahead=ly before=i -> burst soft
+                  when three-ahead!=glides,a~,f,g,k two-back!=ly after!=stops,u two-ahead=ly before=i -> burst soft
                 end
-                within after!=b,d,l,n,r,s,t,u,z two-ahead=E,N,R,S,W,Y,Z,a,a~,b,d,e,e~,f,i,l,m,n,o before!=W,m
+                within after!=coronals,b,u two-ahead=E,N,R,S,W,Y,Z,a,a~,b,d,e,e~,f,i,l,m,n,o before!=W,m
                   when two-back=d three-ahead=t stress!=none -> burst soft
                 end
                 within three-ahead!=s two-ahead=unlisted,pause,o~,p,r,s,t,u,u~,v,w,y,z,M,edge
@@ -755,7 +755,7 @@ within previous-stress=primary
                   when two-back!=u before!=a~ three-ahead=v sound!=voiced -> burst soft
                   when before!=a~ three-ahead!=v two-back=b sound=voiced -> burst soft
                 end
-                when after!=N,W,Y,m,n,w,y,M two-back!=b before=l sound!=voiced -> burst soft
+                when after!=glides,nasals two-back!=b before=l sound!=voiced -> burst soft
                 within two-ahead=N,R,S,W,Y,a,a~,b,d,e~,i,i~,l,r,s,M two-back!=b,u before!=l
                   when three-ahead=ly after=fricatives -> burst soft
                 end
@@ -811,7 +811,7 @@ within previous-stress=primary
               otherwise -> burst strong
             end
             when before=postalveolars after=S,d -> burst strong
-            when before!=R,S,Z,l,ly,r after=labials sound!=voiced -> burst strong
+            when before!=liquids,S,Z after=labials sound!=voiced -> burst strong
           end
         end
         within three-ahead=unlisted,pause,E,R,a~,g,i,i~,o,u,w,z,edge
@@ -1029,7 +1029,7 @@ within previous-stress=primary
                       when two-ahead=E before!=Y,e~,r,u -> burst soft
                     end
                   end
-                  when before!=W,a~,b,f,g,i,m,p,w two-ahead!=E,w two-back=m -> burst soft
+                  when before!=labials,a~,f,g,i two-ahead!=E,w two-back=m -> burst soft
                 end
                 when two-back!=R,S,W,Y,Z,a,a~,b,c,d two-ahead!=w three-ahead=a before=d after=c -> burst soft
                 within before!=nasals two-back!=R,S,W,Y,Z,a,a~,b,c,d
@@ -1041,7 +1041,7 @@ within previous-stress=primary
                 within two-back!=R,S,W,Y,Z,a,a~,b,c,d two-ahead!=R,w three-ahead!=a
                   when before=E after!=E,R,W,Y,a,f,ly,u,v -> burst soft
                 end
-                within before!=N,W,b,m,n,p,w,M two-back!=R,S,W,Y,Z,a,a~,b,c,d
+                within before!=labials,N,n,M two-back!=R,S,W,Y,Z,a,a~,b,c,d
                   when two-back!=m three-ahead!=a before!=E two-ahead=z sound=voiced -> burst soft
                   when two-ahead!=E,R,z two-back!=m before!=E three-ahead=u~ after=a -> burst soft
                   when two-back!=m three-ahead!=a before!=E two-ahead=n after=a -> burst soft
@@ -1056,7 +1056,7 @@ within previous-stress=primary
                     when after!=fricatives -> burst soft
                   end
                 end
-                within before!=E,N,W,b,m,n,p,w,M two-back!=R,S,W,Y,Z,a,a~,b,c,d,m two-ahead!=E,R,n,w
+                within before!=labials,E,N,n,M two-back!=R,S,W,Y,Z,a,a~,b,c,d,m two-ahead!=E,R,n,w
                   within three-ahead!=a,u~ next-join!=none stress!=none
                     when after=palatals sound=voiced -> burst soft
                   end
@@ -1084,7 +1084,7 @@ within previous-stress=primary
           end
           within two-back=E,a,c,f,i,i~,k,l,ly,m,o,p,r,y,M after!=R
             when after=v sound=voiced -> burst soft
-            when after!=S,Z,a,f,s,v,z before=nasals -> burst soft
+            when after!=fricatives,a before=nasals -> burst soft
             when after=oral-stops stress=none -> burst soft
             when after!=a -> burst strong
             when before!=fricatives -> burst strong
@@ -1242,7 +1242,7 @@ within previous-stress=primary
     otherwise -> burst soft
   end
   within word-size=under-7
-    within two-ahead!=unlisted,pause,f,s,edge
+    within two-ahead=voiced,voiceless-stops,S
       within two-back!=unlisted,pause,e~,f,v,edge
         within before=e
           within after=N,ly,s,u
@@ -1286,7 +1286,7 @@ within previous-stress=primary
                 when three-ahead!=unlisted,pause,s,t,u,u~,v,w,y,z,M,edge two-ahead!=k before=v after=labiodentals -> burst strong
                 when before!=u~,v two-ahead!=k three-ahead=a~ after=vowels -> burst strong
                 within three-ahead!=unlisted,pause,s,t,u,u~,v,w,y,z,M,edge
-                  when before!=b,d,g,k,p,t,u~,v two-ahead!=k three-ahead!=a~ after=Y -> burst strong
+                  when before!=stops,u~,v two-ahead!=k three-ahead!=a~ after=Y -> burst strong
                   when after=R before=a -> burst soft
                   when after=n before=liquids -> burst soft
                   when before=t after=oral-stops -> burst soft
@@ -1345,7 +1345,7 @@ within previous-stress=primary
                     within two-back!=unlisted,pause,c,e~,f,s,v,y,M,edge
                       within syllable-size=at-least-6
                         when before=Y,a,b,d,i,i~,ly,r,t,v,y three-ahead!=N,R,S,Y,b,e,e~,f,l,ly,s,t,u~,v,w,z,M -> burst soft
-                        when before!=Y,a,b,d,i,i~,ly,r,t,u,v,y after=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> burst soft
+                        when before!=Y,a,b,d,i,i~,ly,r,t,u,v,y after=vowels-and-M,pause -> burst soft
                       end
                       otherwise -> burst strong
                     end
@@ -1373,7 +1373,7 @@ within previous-stress=primary
         when after=M sound=voiced -> burst strong
       end
     end
-    within two-ahead=unlisted,pause,f,s,edge
+    within two-ahead!=voiced,voiceless-stops,S
       when before=a,i -> burst strong
       when next-transition=at-least-29ms transition=under-24ms -> burst strong
     end
@@ -1460,7 +1460,7 @@ within previous-stress=primary
                 when sound=voiced after=M stress!=none before!=fricatives -> burst soft
                 within three-ahead!=E,N,S,W,Y,a,a~,b,c two-back!=unlisted,pause,W,Y,b,d,f,g,ly,p,w,M,edge
                   when after!=unlisted,pause,W,a,a~,e~,i~,k,o~,p,r,s,t,u~,edge sound=voiced -> burst strong
-                  when after=N,R,S,Z,f,g,l,ly,n,o,u,v,w,z,M before!=E,a,a~,c,e,e~,i,i~,o,o~,u,u~,w -> burst strong
+                  when after=N,R,S,Z,f,g,l,ly,n,o,u,v,w,z,M before!=vowels,w -> burst strong
                   when after=o before=a -> burst strong
                 end
                 when after=S before=o -> burst soft
@@ -1522,7 +1522,7 @@ within previous-stress=primary
               when two-ahead=alveolars before!=vowels -> burst soft
               when two-ahead!=alveolars three-ahead!=a -> burst soft
               when two-ahead=postalveolars before=u -> burst strong
-              when two-ahead!=d,i~,l,n,r,s,t,z before!=S,d,y -> burst soft
+              when two-ahead!=coronals,i~ before!=S,d,y -> burst soft
             end
             otherwise -> burst strong
           end
@@ -1592,7 +1592,7 @@ within syllable-index=under-4
           within before!=N,S,W,Y,e,l,s
             when two-back=R,S,b,n,M before=d,m,w,y,z -> burst strong
             within two-back!=R,S,b,n,M
-              when two-ahead=p,u after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> burst strong
+              when two-ahead=p,u after!=vowels-and-M,pause -> burst strong
               within two-ahead!=p,u before=labials
                 when two-ahead=m,s,w previous-stress!=none -> burst strong
                 when two-ahead!=m,s,w after=oral-stops before=nasals -> burst strong
@@ -1642,7 +1642,7 @@ within syllable-index=under-4
                 end
                 within segment-index=under-5 after=vowels
                   within three-ahead!=unlisted,pause,R,W,a,a~,c,d,e,e~,l,ly,o,r,u,v,y,edge
-                    within two-back!=unlisted,pause,E,a~,b,d,e~,f,l,m,o,o~,p,u~,z,M,edge three-ahead!=W,Y,o~,w,y two-ahead!=ly
+                    within two-back!=unlisted,pause,E,a~,b,d,e~,f,l,m,o,o~,p,u~,z,M,edge three-ahead!=glides,o~ two-ahead!=ly
                       when before!=v -> burst strong
                       when sound!=voiced -> burst strong
                     end
@@ -1827,7 +1827,7 @@ within syllable-index=under-4
                 end
                 when two-back!=b three-ahead!=E before=R sound!=voiced stress=none -> burst soft
                 within two-ahead!=f,s two-back!=b three-ahead!=E
-                  within before=d stress=none after=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+                  within before=d stress=none after=vowels-and-M,pause
                     when next-join=none -> burst soft
                   end
                 end
@@ -1836,7 +1836,7 @@ within syllable-index=under-4
                     when two-ahead!=s -> burst strong
                     when sound=voiced after!=alveolars -> burst strong
                   end
-                  when sound=voiced after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> burst soft
+                  when sound=voiced after!=vowels-and-M,pause -> burst soft
                   when three-ahead=unlisted,pause,W,z,edge before=ly,t -> burst strong
                 end
                 when two-ahead=unlisted,pause,c,d,m,edge before=g,r sound=voiced -> burst strong
@@ -1969,7 +1969,7 @@ within syllable-index=under-4
                 when after=c before=a -> burst soft
                 when before=o after=a -> burst soft
                 when before=a~ after=e -> burst soft
-                when after=E,a,a~,e,e~,i,i~,o~,u,u~ before=n sound!=voiced -> burst soft
+                when after=front-vowels,a~,o~,u,u~ before=n sound!=voiced -> burst soft
                 when two-back!=N,f before!=unlisted,pause,S,Z,f,s,v,w,y,z,M,edge -> burst strong
                 when two-back!=c after=i before=labials -> burst soft
                 within two-back!=N,f three-ahead!=a~
@@ -2148,7 +2148,7 @@ within syllables-left=at-least-4
                 when two-ahead!=t before!=E,N,R,S two-back=Z sound=voiced -> burst soft
                 within two-back=E,N,S,W,Y,Z,a,a~
                   when two-ahead=y before=fricatives stress!=none -> burst strong
-                  when before!=E,N,R,S,a,a~,c,e,e~,i,i~,o,o~,u,u~ two-ahead=y sound=voiced -> burst soft
+                  when before!=vowels,N,R,S two-ahead=y sound=voiced -> burst soft
                   within two-back!=Z
                     when two-ahead=N,Y,ly before=W,Y,Z,a,a~,b sound!=voiced -> burst soft
                     when before=Z two-ahead=d -> burst soft
@@ -2223,12 +2223,12 @@ within syllables-left=at-least-4
                         when after=E,N,a~,c,e,e~,i,i~,n,o,o~,u,u~,v,y,z,M next-stress!=none sound!=voiced -> burst soft
                       end
                       within before=unlisted,pause,N,R,S,d,k,l,ly,n,r,v,w,y,z,M,edge two-back!=E two-ahead=E,N,W,Y,a,a~,b,c,e,e~,g,i,i~,k,m,n,o,p,r
-                        when next-stress!=none after=unlisted,pause,k,s,t,edge join=none -> burst soft
+                        when next-stress!=none after!=voiced,S,f,p join=none -> burst soft
                       end
                     end
                   end
                   when next-stress!=none two-ahead=E,N,W,Y,a,a~,c,e,g,i,k,n,o,p,r after!=R,S,W,k -> burst strong
-                  within two-back!=Z two-ahead!=unlisted,pause,R,S,Z,f,l,ly,o~,t,v,w,y,z,M,edge after!=W,Y,r,w,y
+                  within two-back!=Z two-ahead!=unlisted,pause,R,S,Z,f,l,ly,o~,t,v,w,y,z,M,edge after!=glides,r
                     when next-stress!=none before=s -> burst soft
                   end
                   when next-stress!=none two-ahead=E,N,W,Y,a,a~,c,e,g,i,k,n,o,p,r after!=k before!=liquids -> burst strong
@@ -2240,13 +2240,13 @@ within syllables-left=at-least-4
                     within two-ahead!=unlisted,pause,R,S,Z,f,l,ly,o~,t,v,w,y,z,M,edge before=v two-back!=E
                       when after=nasals stress!=none -> burst soft
                     end
-                    when before=w two-back!=E after!=N,m,n,r,w,M two-ahead=o -> burst soft
+                    when before=w two-back!=E after!=nasals,r,w two-ahead=o -> burst soft
                   end
-                  within before=m,p,w two-back!=E after!=N,m,n,r,w,M
+                  within before=m,p,w two-back!=E after!=nasals,r,w
                     when two-ahead=o sound=voiced -> burst soft
                   end
                   within two-back!=Z
-                    within after!=N,S,Z,f,m,n,s,v,w,z,M two-ahead=E,N,W,Y,a,a~,b,c,e,e~,g,i,i~,k,m,n,p,r before=t
+                    within after!=fricatives,nasals,w two-ahead=E,N,W,Y,a,a~,b,c,e,e~,g,i,i~,k,m,n,p,r before=t
                       when sound!=voiced -> burst soft
                     end
                     within two-ahead!=unlisted,pause,R,S,Z,f,l,ly,o~,t,v,w,y,z,M,edge
@@ -2348,7 +2348,7 @@ within syllables-left=at-least-4
                   when after=y stress=none sound!=voiced -> burst soft
                   when two-ahead=S,Z,a,c,d,f,g,i,l,p,s,u,y,M after=m before=a -> burst soft
                 end
-                when two-ahead=S,Z,a,c,d,f,g,i,l,p,s,u,y,M after!=E,a,a~,c,d,e,e~,i,i~,m,o,o~,u,u~,y two-back=n -> burst soft
+                when two-ahead=S,Z,a,c,d,f,g,i,l,p,s,u,y,M after!=vowels,d,m,y two-back=n -> burst soft
                 when two-back=N after=postalveolars -> burst soft
                 within two-ahead=S,Z,a,c,d,f,g,i,l,p,s,u,y,M
                   when after!=i,m,y two-back=p sound=voiced -> burst soft
@@ -2361,15 +2361,15 @@ within syllables-left=at-least-4
                 end
                 when two-back=E,R,S,Y,Z,a,b,d,g,i~ after=S,Z,f,v sound!=voiced before=c -> burst soft
               end
-              within two-ahead=S,Z,a,c,d,f,g,i,l,p,s,u,y,M after!=N,d,i,l,m,n,r,s,t,y,z two-back=E,R,S,Y,Z,a,b,d,g,i~
+              within two-ahead=S,Z,a,c,d,f,g,i,l,p,s,u,y,M after!=coronals,N,i,m,y two-back=E,R,S,Y,Z,a,b,d,g,i~
                 when before!=unlisted,pause,S,a,c,f,k,p,s,t,edge sound!=voiced three-ahead=l -> burst soft
               end
               within three-ahead=alveolars
                 within two-ahead=S,Z,a,c,d,f,g,i,l,p,s,u,y,M
-                  within after!=N,d,l,m,n,r,s,t,y,z two-back=E,R,S,Y,Z,a,b,d,g,i~ before!=unlisted,pause,S,c,f,k,p,s,t,edge
+                  within after!=coronals,N,m,y two-back=E,R,S,Y,Z,a,b,d,g,i~ before!=unlisted,pause,S,c,f,k,p,s,t,edge
                     when sound!=voiced three-ahead!=unlisted,pause,S,f,k,l,p,s,t,edge two-ahead=nasals -> burst soft
                   end
-                  within after!=d,i,l,m,n,r,s,t,y,z two-back=E,R,S,Y,Z,a,b,d,e~,g,i~ before!=voiced
+                  within after!=coronals,i,m,y two-back=E,R,S,Y,Z,a,b,d,e~,g,i~ before!=voiced
                     when three-ahead=oral-stops -> burst soft
                   end
                   within before!=glides
@@ -2458,7 +2458,7 @@ within syllables-left=at-least-4
                 when previous-class=vowel,liquid,nasal two-back!=u~ three-ahead=w stress=none after!=liquids -> burst soft
                 when three-ahead=b two-back=i~ -> burst soft
               end
-              within three-ahead!=d,e~,l,n,r,s,t,z after!=E,N,R,S,W,Y,Z,a,n,w,y next-stress=none
+              within three-ahead!=coronals,e~ after!=E,N,R,S,W,Y,Z,a,n,w,y next-stress=none
                 when two-back!=Y before!=e previous-class=vowel,liquid,nasal -> burst strong
               end
               within after!=E,N,R,S,W,Y,Z,a,n,w,y next-stress=none before!=a,e
@@ -2474,7 +2474,7 @@ within syllables-left=at-least-4
                 when two-back=N,S,Z,a,b,e,g,k,l,m,n,r,s,t,u,v,w,y,M three-ahead=p -> burst strong
               end
               when next-stress=none after=s sound!=voiced stress=none -> burst soft
-              within three-ahead!=d,e~,g,k,l,n,p,r,s,t,z after!=E,N,R,S,W,Y,Z,a,d,n,w,y next-stress=none
+              within three-ahead!=coronals,e~,g,k,p after!=E,N,R,S,W,Y,Z,a,d,n,w,y next-stress=none
                 when before!=e,i,o two-back=N,S,Z,a,b,e,g,k,l,m,n,r,s,t,u,v,w,y,M -> burst strong
               end
               when next-stress=none before=c sound!=voiced -> burst soft
@@ -2554,7 +2554,7 @@ within syllable-from-end=under-3
   end
   within two-ahead!=R,S,c,e,i,p,r,s
     within next-duration=under-58ms
-      within two-back=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+      within two-back=vowels-and-M,pause
         within three-ahead=e,i,l,n,s,u~
           within after=N,R,W,Z,a,b,d,e,k,ly,r,t,v,w,y before!=E,W,a~,e,g,i,i~,ly,m,n
             when after!=N,a,b,e,k,ly,t,v,w,y -> burst soft
@@ -2614,7 +2614,7 @@ within syllable-from-end=under-3
               when two-ahead=Y,b,v before=a,b,g,m,n -> burst strong
               within two-ahead!=Y,b,v
                 within previous-duration=under-128ms next-transition=under-30ms
-                  when three-ahead=Y,ly,z after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M before!=i -> burst strong
+                  when three-ahead=Y,ly,z after!=vowels-and-M,pause before!=i -> burst strong
                   within three-ahead!=Y,ly,z
                     when after=g,o three-ahead!=liquids -> burst strong
                     when before=velars after=ly,v,M -> burst strong
@@ -2647,7 +2647,7 @@ within syllable-from-end=under-3
           end
         end
       end
-      within two-back!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M
+      within two-back!=vowels-and-M,pause
         within before=Y,d,s
           within after=S,a,e,i,o,r,u
             when after!=S,a,e -> burst strong
@@ -2908,7 +2908,7 @@ within previous-duration=at-least-43ms
                     when previous-duration=at-least-65ms before=palatals after=labials stress=none -> burst soft
                   end
                 end
-                within sound!=voiced previous-duration=at-least-65ms before!=N,S,W,Y,b,ly,m,p,w,y
+                within sound!=voiced previous-duration=at-least-65ms before!=labials,palatals,S
                   when after=r -> burst soft
                 end
                 within after=N,R,S,Y,Z,b,d,f,g,k,l,ly,n,o,p,r,u,w,z before!=unlisted,pause,N,R,W,a~,e,e~,g,i,ly,n,o~,u,M,edge sound!=voiced

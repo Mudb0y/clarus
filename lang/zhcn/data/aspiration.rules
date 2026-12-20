@@ -12,8 +12,8 @@ level steady 34dB
 within class=nasal,fricative,pause
   within after!=unlisted,_T,_q,_t
     within before=pause
-      when after!=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_l,_o,_u sound=alveolars -> 0dB A R
-      when sound!=pause,_S,_X,_Z,_f,_h,_m,_r,_s,_v,_x,_z -> 0dB A R 30dB R NA
+      when after!=vowel-nuclei,pause,_l sound=alveolars -> 0dB A R
+      when sound!=fricatives,pause,_m -> 0dB A R 30dB R NA
     end
     within before!=pause
       within after=_p sound!=pause,_G,_X,_h,_m,_n,_r,_s,_v,_z
@@ -41,7 +41,7 @@ within class=nasal,fricative,pause
   otherwise -> 0dB A R
 end
 within sound!=voiced
-  within sound=_D,_T,_b,_d,_g,_j,_q,_t
+  within sound=affricates,_b,_d,_g,_t
     within sound=_t
       when before!=_s -> 0dB A R R B 40dB B NA
       when two-ahead=_c -> 0dB A R R B 48dB B NA
@@ -80,7 +80,7 @@ within after!=_G,_H,_S,_X,_Z,_b,_d,_f,_g,_l,_m,_n,_r,_v,_w,_x,_y,_z,edge
       end
       when next-join=none -> 38dB A+1 N2A
     end
-    when before=pause after=_R sound!=_B,_O,_W,_e -> omit
+    when before=pause after=_R sound!=diphthongs -> omit
     otherwise -> 38dB A+1 R
   end
   within after=_s
@@ -101,7 +101,7 @@ within after!=_G,_H,_S,_X,_Z,_b,_d,_f,_g,_l,_m,_n,_r,_v,_w,_x,_y,_z,edge
     when three-ahead=_u before=_G after=alveolars sound=_a -> 24dB A+1 NA
     within three-ahead!=_u
       within two-ahead=pause
-        within before!=_G,_S,_X,_b,_d,_f,_g,_h,_k,_m,_n,_p,_r,_s,_t,_v,_x,_z
+        within before!=nasals,voiceless-nonaffricates,_r,_v,_z
           when after=_R join=none -> omit
           otherwise -> 38dB A+1 YB
         end
@@ -114,7 +114,7 @@ within after!=_G,_H,_S,_X,_Z,_b,_d,_f,_g,_l,_m,_n,_r,_v,_w,_x,_y,_z,edge
       end
       within syllable=mid
         when sound=_a after=alveolars before=_G -> 24dB A+1 NA
-        when sound!=_a before!=_D,_G,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z -> 38dB A+1 N2A
+        when sound!=_a before!=nasals,voiceless-obstruents,_r,_v,_z -> 38dB A+1 N2A
       end
       within syllable!=mid next-stress=edge before=_l
         when two-ahead=_l -> 38dB A+1 YB
@@ -143,7 +143,7 @@ within before=vowels-or-pause
           within next-stress=none
             when before=_V -> 38dB A R
             when sound=_@ after!=_b,_z -> 38dB A R
-            when before=_I sound=_B,_O,_W,_e -> 38dB A R
+            when before=_I sound=diphthongs -> 38dB A R
             when before!=_I two-ahead=_g sound=_Y -> 38dB A R
             when sound!=_@,_a before!=_I two-ahead=_n -> 38dB A R
           end
@@ -163,7 +163,7 @@ within before=vowels-or-pause
           within duration=at-least-6ms next-transition=under-4ms
             when after=_G -> 38dB A R
             when sound=_A after!=palatals -> 38dB A R
-            when after=_m sound=_B,_O,_W,_e -> 38dB A R
+            when after=_m sound=diphthongs -> 38dB A R
           end
         end
         otherwise -> 38dB S+1 R
@@ -174,7 +174,7 @@ within before=vowels-or-pause
     otherwise -> 38dB A+1 R
   end
   within next-closing=no
-    within after=_H,_w,_x,_y,edge
+    within after=glides,_x,edge
       within previous-duration=under-100ms
         within sound=vowels-or-pause
           when two-back=affricates -> 38dB A+1 R
@@ -190,7 +190,7 @@ within before=vowels-or-pause
       end
       when after!=fricatives sound=vowels-or-pause -> 38dB S+1 R
     end
-    within after!=_H,_w,_x,_y,edge
+    within after!=glides,_x,edge
       within two-back!=_T sound=vowels-or-pause
         when transition=under-2ms -> 38dB A R
         when next-join!=none -> 38dB S+1 R
@@ -291,7 +291,7 @@ within before!=vowels-or-pause
     end
     otherwise -> 38dB S+1 NA
   end
-  within after!=_H,_S,_w,_x,_y,edge
+  within after!=glides,_S,_x,edge
     when two-back=_p after=fricatives -> steady A R
     within two-back!=_p
       when two-back=_k after=fricatives -> steady A R

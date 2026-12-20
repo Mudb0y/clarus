@@ -222,6 +222,9 @@ int dc_compare_rules(const clarus_datac *dc, const char *path);
 
 /* ---- dc_explain.c ---------------------------------------------------------------------------- */
 
+/* --list-groups: print the resolved inventory names before source metadata is discarded. */
+int dc_list_groups(const clarus_datac *dc);
+
 /* --explain MODEL/OUTPUT NAME=VALUE ...: which entry of the model answers, and by which tests.
    The model is section "model/MODEL" of p. 0 or -1 after a message. */
 struct clm_hdr;

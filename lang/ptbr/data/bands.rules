@@ -91,7 +91,7 @@ within sound=unlisted,N,W,a~,b,d,e~,g,i~,k,l,ly,o~,p,t,u~,M,edge
           when sound!=e~ -> 240Hz
         end
         within after=unlisted,o~,u~,M
-          when before=unlisted,pause,R,b,d,f,g,k,l,p,r,s,t,v,z,edge -> 320Hz
+          when before!=nasals,vowels-and-glides,S,Z,ly -> 320Hz
           when sound=nasals -> 270Hz
           when before!=N -> 220Hz
           when sound!=e~ -> 240Hz
@@ -297,7 +297,7 @@ within after=o~
       when before=R,a,a~,b,c,d,e~,f,o,o~,u,w join=none sound=glides -> 270Hz
       when before!=R,a,a~,b,c,d,e~,f,o,o~,u,w sound=glides -> 270Hz
     end
-    within two-back=a~,e~,i~,o~,u~ sound=glides
+    within two-back=nasal-vowels sound=glides
       when sound!=labials -> 220Hz
       when join=none -> 270Hz
     end
@@ -738,13 +738,13 @@ when sound=m -> 105Hz
 when sound=n,w -> 90Hz
 within sound=r
   within join=syllable
-    when after=E,a,c,e,i,l,ly,o,u,w,y -> 100Hz
+    when after=oral-vowels,l,ly,w,y -> 100Hz
     when after!=N,R,S,Z,m,n,r,z -> 199Hz
   end
   within join!=syllable
     when after=unlisted,pause,W,Y,a~,e~,i~,o~,u~,M -> 199Hz
-    when before=W,Y,l,ly,u~,w,y after=E,a,c,e,i,l,ly,o,u,w,y -> 100Hz
-    within before!=W,Y,l,ly,u~,w,y
+    when before=glides,l,ly,u~ after=oral-vowels,l,ly,w,y -> 100Hz
+    within before!=glides,l,ly,u~
       when next-join=word before=vowels -> 100Hz
       within next-join!=word
         when after=w before=vowels -> 100Hz
@@ -871,14 +871,14 @@ end
 within class!=vowel,glide,nasal,fricative,pause sound=liquids
   when sound!=rhotics -> 201Hz
   within join=syllable sound=alveolars after!=N,R,S,Z,m,n,r,z
-    when after=E,a,c,e,i,l,ly,o,u,w,y -> 330Hz
+    when after=oral-vowels,l,ly,w,y -> 330Hz
     otherwise -> 201Hz
   end
   within join!=syllable
-    when next-join=word before!=R,S,Z,b,d,f,g,k,m,n,p,s,t,v,z -> 330Hz
+    when next-join=word before!=fricatives,stops,R,m,n -> 330Hz
     within next-join!=word
       within before=glides sound=alveolars after!=N,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z,edge
-        when after=E,a,c,e,i,l,ly,o,u,w,y -> 330Hz
+        when after=oral-vowels,l,ly,w,y -> 330Hz
         otherwise -> 201Hz
       end
       within before!=glides
@@ -969,7 +969,7 @@ within sound=e~,i~,M
     end
   end
   within after=unlisted,o~,u~,M
-    when before=unlisted,pause,R,b,d,f,g,k,l,p,r,s,t,v,z,edge -> 210Hz
+    when before!=nasals,vowels-and-glides,S,Z,ly -> 210Hz
     when before=N,S,Z,ly -> 260Hz
   end
   otherwise -> 310Hz
@@ -1042,7 +1042,7 @@ within sound=unlisted,N,b,g,m,n,p,t,M,edge
   otherwise -> 200Hz
 end
 within sound=W
-  when tail=under-3ms after=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> 300Hz
+  when tail=under-3ms after=vowels-and-M,pause -> 300Hz
   otherwise -> 200Hz
 end
 within sound=Y
@@ -1140,9 +1140,9 @@ within sound=unlisted,N,W,b,d,e~,g,i~,k,m,n,p,t,M,edge
     when duration=under-4ms -> start+1ms
     otherwise -> mid-interior
   end
-  within sound!=N,e~,m,n,M
+  within sound!=nasals,e~
     when sound=oral-stops after=unlisted,W,Y,a~,e~,i~,o~,u~,M -> mid-interior
-    when sound=glides after!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~,M -> point
+    when sound=glides after!=vowels-and-M,pause -> point
   end
 end
 otherwise -> release

@@ -9,6 +9,7 @@
     python3 tools/dev/rule_view.py kokr transition --try sound-_a=42ms
     python3 tools/dev/rule_view.py kokr transition --uses sound-_a
     python3 tools/dev/rule_view.py jajp groups --uses unvoiced-or-pause
+    python3 tools/dev/rule_view.py frfr groups --members --uses unvoiced-except-glottal
     python3 tools/dev/rule_view.py jajp nucleus --try-group "unvoiced-or-pause=!voiced except pause"
     python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
     python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
@@ -68,10 +69,25 @@ def definitions(base):
     return result
 
 
-def group_uses(base, name, limit):
+def sound_terms(line):
+    for value in SOUND_TEST.findall(line):
+        yield from value.split(",")
+
+
+def group_uses(base, name, limit, prefix=None):
     shared = definitions(base)
     if name and name not in shared:
         raise ValueError(f"unknown shared group {name!r}")
+    members = {}
+    if prefix is not None:
+        files = [base / f for f in ("phones.tsv", "mouth.tsv", "phones-features.tsv", "groups.rules")]
+        command = [prefix / "host/clarus-datac", "--list-groups", *files]
+        reply = subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE)
+        for row in reply.stdout.splitlines():
+            group, *sounds = row.split("\t")
+            members[group] = sounds
+        if members.keys() != shared.keys():
+            raise ValueError("the compiler returned different sound groups from the source")
     counts = Counter()
     files = Counter()
     examples = []
@@ -91,7 +107,7 @@ def group_uses(base, name, limit):
                             raise ValueError(f"{path}:{i}  incomplete local group")
                         local.add(words[1])
                         continue
-                    for group in SOUND_TEST.findall(line):
+                    for group in sound_terms(line):
                         if group not in shared or group in local:
                             continue
                         counts[group] += 1
@@ -102,6 +118,8 @@ def group_uses(base, name, limit):
     for key in [name] if name else sorted(shared):
         number, line = shared[key]
         print(f"groups.rules:{number}  {line}  ({counts[key]} tests in {files[key]} files)")
+        if key in members:
+            print(f"  {len(members[key])} sounds  {' '.join(members[key])}")
     for example in examples:
         print(example)
 
@@ -166,7 +184,7 @@ def source_view(lines, selected, base, track=None):
         if track in HEIGHTS.values():
             shown.update(groups[key] for key in re.findall(r"=\s*(\$\S+)", line) if key in groups)
             continue
-        for name in SOUND_TEST.findall(line):
+        for name in sound_terms(line):
             if name in groups:
                 shown.add(groups[name])
             elif name in shared:
@@ -382,8 +400,11 @@ def main():
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named length or shared group")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
+    parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
     args = parser.parse_intermixed_args()
+    if args.members and args.track != "groups":
+        parser.error("--members applies to groups")
     if args.context and (args.entry is not None or args.change is not None or args.try_group is not None or args.uses is not None):
         parser.error("a feature context cannot be combined with --entry, --try, --try-group or --uses")
     if args.limit < 1 or not re.fullmatch(r"[a-z]{4}", args.language):
@@ -394,10 +415,10 @@ def main():
     inputs = [base / f for f in ("phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv")]
     if args.track == "groups":
         if args.context or args.change is not None or args.try_group is not None or args.entry is not None:
-            parser.error("groups accepts --uses NAME and --limit")
+            parser.error("groups accepts --uses NAME, --members and --limit")
         try:
-            group_uses(base, args.uses, args.limit)
-        except (OSError, ValueError) as exc:
+            group_uses(base, args.uses, args.limit, args.prefix if args.members else None)
+        except (OSError, ValueError, subprocess.CalledProcessError) as exc:
             parser.exit(1, f"{parser.prog} failed  {exc}\n")
         return
     if args.track in DURATIONS:

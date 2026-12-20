@@ -10,7 +10,7 @@ level tap 55dB
 
 # Delayed noise on r follows a silent interval.
 within class=vowel,glide,liquid,nasal,pause
-  within sound=r before=unlisted,L,S,f,k,p,s,t,A,edge after=unlisted,pause,E,a,c,e,i,l,o,u,w,y,A,x
+  within sound=r before!=voiced,pause after=unlisted,pause,E,a,c,e,i,l,o,u,w,y,A,x
     when interior=at-least-14ms -> 0dB A A>R@2/5 tap A>R@2/5+1 R
     when interior=under-5ms -> 0dB A A>R@1/2 tap A>R@3/5+1 R
     when interior=under-9ms -> 0dB A A>R@1/2 tap A>R@3/5 R
@@ -60,21 +60,21 @@ within sound!=d,f,t,v,z
       when after=e sound=labials -> burst 65dB
       when after=E sound=labials -> burst 65dB
     end
-    when sound!=b,k,m,p,w before=coronals after=unlisted,pause,edge -> burst 66dB
+    when sound!=labials,k before=coronals after!=obstruents,sonorants -> burst 66dB
   end
   when before=p sound=b,m,w -> burst 60dB
   within before=oral-stops
-    when sound=unlisted,pause,L,S,f,p,s,t,A,edge before=b,m,w -> 0dB A B
+    when sound!=voiced,k before=b,m,w -> 0dB A B
     when before=labials sound=labials -> 0dB A R
     when sound!=k before=labials after=edge -> burst 66dB
-    within before!=b,d,l,m,n,p,r,s,t,w,z
+    within before!=coronals,labials
       when sound!=labials -> 0dB A B
       when next-join=word after!=a,c,u -> burst 65dB
     end
   end
   within before=labials
     when sound=b before=glides -> burst 54dB
-    when sound!=unlisted,pause,L,S,b,f,k,p,s,t,A,edge after=edge -> burst 66dB
+    when sound=voiced-fricatives,sonorants,d,g after=edge -> burst 66dB
   end
   when after=edge sound=g -> burst 66dB
   within before=pause
@@ -82,7 +82,7 @@ within sound!=d,f,t,v,z
     when after=i sound=p -> burst 65dB
     when after=l sound=p -> burst 65dB
   end
-  when before!=pause,b,d,g,k,m,p,t,w after!=a,c,m,o,r,s,u,x,edge next-join=word sound=p -> burst 65dB
+  when before!=stops,pause,m,w after!=a,c,m,o,r,s,u,x,edge next-join=word sound=p -> burst 65dB
   within before!=labials
     when before!=pause next-join!=word after=pause sound=g -> burst 66dB
     when after=p before=glides sound=p -> omit
@@ -103,7 +103,7 @@ within sound=fricatives
       when after=liquids -> 54dB A R
       otherwise -> 57dB A R
     end
-    within after=G,N,m,n,s
+    within after=nasals,s
       when after=fricatives -> 65dB A R
       otherwise -> 57dB A R
     end
@@ -180,7 +180,7 @@ within tail=under-16ms
   when before=S next-join=none -> burst 61dB
   when before=s next-join=none -> burst 67dB
   when before!=unlisted,b,d,g,i,k,n,p,t,y,edge -> burst 55dB
-  when before!=G,N,b,d,g,k,m,n,p,t -> burst 58dB
+  when before!=nasals,stops -> burst 58dB
 end
 within tail=at-least-16ms
   within sound=voiced
@@ -222,6 +222,6 @@ within tail=at-least-16ms
   when before=pause -> burst 55dB
   when before!=unlisted,S,b,d,g,i,k,n,p,s,t,y,edge -> decay 60dB
   when sound!=voiced before=b,g,k,p -> decay 55dB
-  when before!=G,N,b,d,g,k,m,n,p,t -> decay 63dB
+  when before!=nasals,stops -> decay 63dB
 end
 otherwise -> 0dB A B

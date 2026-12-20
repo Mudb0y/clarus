@@ -15,15 +15,15 @@ within sound=unlisted,R,b,d,f,g,k,p,t,?,edge
   end
   within before=r
     when sound=g -> 0dB A B
-    when sound=velars two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+    when sound=velars two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   end
   within before=n
     when sound=d -> 0dB A R
     when next-join=word sound=coronals -> 0dB A B
   end
   when before=m sound=labials -> 0dB A R
-  when before!=b,d,g,k,n,p,r,t two-ahead=edge sound=labials -> 0dB A B
-  when two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N sound=k before=fricatives -> 0dB A B
+  when before!=stops,n,r two-ahead=edge sound=labials -> 0dB A B
+  when two-ahead!=glides,vowels-or-pause,R,l,?,edge sound=k before=fricatives -> 0dB A B
   when before=pause sound=labials -> 0dB A B
   when before!=stops -> burst 0dB
   when sound=coronals before!=coronals -> burst 0dB
@@ -33,7 +33,7 @@ within sound=unlisted,R,b,d,f,g,k,p,t,?,edge
   end
   when sound!=unlisted,pause,S,b,f,k,m,p,s,t,w,?,edge before=velars -> 0dB A R
   within sound!=coronals
-    when two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+    when two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
     when sound!=voiced -> burst 0dB
     otherwise -> 0dB A B
   end
@@ -54,19 +54,19 @@ within sound=unlisted,R,b,d,f,g,k,p,r,t,?,edge
       end
       otherwise -> 0dB A B
     end
-    within before=b,d,e,g,i,k,p,r,t,u,w,y
+    within before=close-vowels,stops,e,r,w
       within sound=voiced
         when before=velars -> 0dB A R
-        when before=b,d,g,k,p,r,t -> 0dB A B
+        when before=stops,r -> 0dB A B
       end
       within sound!=voiced
         when before=e,i,y -> burst 0dB
         when before=u,w -> burst 63dB
-        when two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 60dB A B
+        when two-ahead!=glides,vowels-or-pause,R,l,? -> 60dB A B
       end
     end
     within before=fricatives
-      when two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,edge sound!=voiced -> 60dB A B
+      when two-ahead!=glides,vowels-and-N,pause,R,l,? sound!=voiced -> 60dB A B
       when two-ahead=unlisted,Z,b,f,g,k,m,n,p,r,s,t,z,N,edge sound!=voiced -> 60dB A B
     end
     otherwise -> burst 65dB
@@ -85,9 +85,9 @@ frication A3F
 within sound!=unlisted,R,S,Z,b,d,g,k,p,t,?,edge
   within sound=rhotics
     when before=pause after=vowels -> 50dB A R
-    when after=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z,N before=unlisted,a,a~,c,o,o~,u,w,N,edge -> 20dB A R
+    when after!=liquids,vowels-and-glides,pause,?,edge before=unlisted,a,a~,c,o,o~,u,w,N,edge -> 20dB A R
     when two-ahead=pause before=x -> 0dB A R
-    when after=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z,N before!=pause -> 30dB A R
+    when after!=liquids,vowels-and-glides,pause,?,edge before!=pause -> 30dB A R
   end
   when sound=unlisted,S,Z,b,d,g,k,p,s,t,z,?,edge formants=under-4 -> 50dB A R
   otherwise -> 0dB A R
@@ -96,14 +96,14 @@ when sound=fricatives -> 60dB A R
 when sound!=stops -> 0dB A
 when before=velar-stops sound=g -> 0dB A R
 when before=k,t sound=labials -> burst 0dB
-when sound!=d,l,n,p,s,t,z before=g,k,t two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+when sound!=coronals,p before=g,k,t two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
 when before=g sound=b,m,w -> 0dB A B
-when sound!=d,g,l,n,s,t,z before=g,k,t -> burst 0dB
+when sound!=coronals,g before=g,k,t -> burst 0dB
 within before=stops sound!=coronals
   when sound!=unlisted,pause,S,f,g,k,p,s,t,?,edge before!=coronals -> 0dB A R
   when sound!=labials two-ahead=fricatives -> 0dB A B
   when sound!=voiced two-ahead!=unlisted,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge before=coronals -> burst 0dB
-  when sound!=b,g,m,p,w two-ahead!=unlisted,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> burst 0dB
+  when sound!=labials,g two-ahead!=unlisted,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> burst 0dB
 end
 when sound=p before=coronals -> burst 0dB
 within before=stops
@@ -139,22 +139,22 @@ within formants=under-4 before!=m,r next-class!=vowel,glide,liquid,nasal sound=k
     when stress=primary after!=c,g,y -> 0dB A B
   end
 end
-within next-class!=vowel,glide,liquid,nasal two-ahead!=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N
+within next-class!=vowel,glide,liquid,nasal two-ahead!=vowels-and-N,pause
   when sound=k two-ahead!=H,R,S,j,l,w,?,edge before=fricatives -> 0dB A B
   when before=pause sound=b -> 0dB A B
 end
 within formants=at-least-4
   within sound=k
     when before=unlisted,b,d,e,g,i,k,p,t,y,N,edge -> burst 65dB
-    when before=fricatives two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
-    when before=r two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+    when before=fricatives two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
+    when before=r two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   end
   when before=pause sound=b -> 0dB A B
 end
 otherwise -> burst 0dB
 
 frication A4F
-within sound=unlisted,R,S,Z,b,d,g,k,p,r,s,t,z,?,edge
+within sound!=nasals,vowels-and-glides,pause,f,l,v
   within sound=postalveolars
     when before=u sound!=voiced -> 59dB A R
     when before=w sound!=voiced -> 59dB A R
@@ -173,14 +173,14 @@ within sound=unlisted,R,S,Z,b,d,g,k,p,r,s,t,z,?,edge
       when before=pause -> 45dB A R
       when before=unlisted,pause,a,a~,c,o,o~,u,w,N,edge after!=? -> 40dB A R
     end
-    when join=none before=Z,b,d,g,l,m,n,ng,nj,v,z after=H,R,j,w -> 50dB A R
-    within after=unlisted,H,R,S,Z,b,f,g,j,k,m,ng,nj,p,r,v,w,?,edge join=none before=Z,b,d,g,l,m,n,ng,nj,v,z
-      when two-back!=E,E~,a,a~,c,e,eu,i,l,o,oe,oe~,o~,u,x,y -> 50dB A R
+    when join=none before=Z,b,d,g,l,m,n,ng,nj,v,z after=glides,R -> 50dB A R
+    within after!=coronals,vowels-and-N,pause join=none before=Z,b,d,g,l,m,n,ng,nj,v,z
+      when two-back!=vowels,l -> 50dB A R
     end
     within before=voiced join=none after=r
       when two-back=S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,?,edge -> 50dB A R
     end
-    within after!=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,r,u,x,y,N join=none before=r
+    within after!=vowels-and-N,pause,r join=none before=r
       when two-ahead=pause,S,Z,d,f,k,l,m,n,ng,nj,p,r,s,t,v,z,? after!=coronals -> 50dB A R
       when two-ahead=stops after!=coronals -> 50dB A R
     end
@@ -212,26 +212,26 @@ within sound=unlisted,R,S,Z,b,d,g,k,p,r,s,t,z,?,edge
     when before=u sound!=labials -> burst 40dB
   end
   when before=r sound=g -> 0dB A B
-  when formants=under-5 before=r two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,edge sound!=labials -> 0dB A B
+  when formants=under-5 before=r two-ahead!=glides,vowels-and-N,pause,R,l,? sound!=labials -> 0dB A B
   within next-class!=vowel,glide,liquid,nasal
-    when sound=k two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N before=fricatives -> 0dB A B
+    when sound=k two-ahead!=glides,vowels-or-pause,R,l,?,edge before=fricatives -> 0dB A B
     when before=pause sound=b -> 0dB A B
   end
   when before=u sound=velars -> burst 40dB
   when before=w sound=velars -> burst 40dB
-  when formants=at-least-5 before=r sound=velars two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+  when formants=at-least-5 before=r sound=velars two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   within before=n
     when sound=d -> 0dB A R
     when next-join=word sound=coronals -> 0dB A B
   end
   within formants=at-least-5
-    when sound=k before=fricatives two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+    when sound=k before=fricatives two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
     when before=pause sound=b -> 0dB A B
   end
   when before!=stops -> burst 0dB
   when sound=g before=velars -> 0dB A R
   when before=k,t sound=labials -> burst 0dB
-  when sound!=d,l,n,p,s,t,z two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+  when sound!=coronals,p two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   when sound=b,m,w before=voiced -> 0dB A B
   within sound!=coronals
     within sound!=g
@@ -257,7 +257,7 @@ within sound=unlisted,R,b,d,g,k,p,s,t,z,?,edge
   when place=uvular,glottal -> 0dB A
   when before=velar-stops sound=g -> 0dB A R
   when before=k,t sound=labials -> burst 0dB
-  when sound!=d,l,n,p,s,t,z before=g,k,t two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+  when sound!=coronals,p before=g,k,t two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   when before=g sound=b,m,w -> 0dB A B
   within sound!=coronals
     when sound!=g before=g,k,t -> burst 0dB
@@ -272,9 +272,9 @@ within sound=unlisted,R,b,d,g,k,p,s,t,z,?,edge
   end
   when sound=p before=coronals -> burst 0dB
   when before=r sound=g -> 0dB A B
-  when sound!=b,d,l,m,n,p,s,t,w,z before=r two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+  when sound!=coronals,labials before=r two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   within next-class!=vowel,glide,liquid,nasal
-    when sound=k two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N before=fricatives -> 0dB A B
+    when sound=k two-ahead!=glides,vowels-or-pause,R,l,?,edge before=fricatives -> 0dB A B
     when before=pause sound=b -> 0dB A B
   end
   within sound!=coronals
@@ -322,16 +322,16 @@ within sound=unlisted,R,b,d,f,g,k,p,t,v,?,edge
   end
   when before=labial-stops sound=g -> 0dB A B
   when before=b,g,k,p sound=g -> 0dB A R
-  when before=stops sound!=coronals two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+  when before=stops sound!=coronals two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   within before=r
     when sound=g -> 0dB A B
-    when sound!=coronals two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+    when sound!=coronals two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   end
   within before=n
     when sound=d -> 0dB A R
     when next-join=word sound=coronals -> 0dB A B
   end
-  when sound=k before=fricatives two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> 0dB A B
+  when sound=k before=fricatives two-ahead!=glides,vowels-or-pause,R,l,? -> 0dB A B
   when before!=alveolar-stops -> burst 0dB
   within sound!=coronals
     when sound!=voiced -> burst 0dB

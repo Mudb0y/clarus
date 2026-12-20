@@ -129,7 +129,7 @@ when sound!=r phoneme=C,J -> idle*2
 when sound=c,f,l,m,n,o,s,u,v,w,z,A,x,edge,unlisted -> keep*2
 when sound!=d,r before=S word-size=at-least-7 -> idle*2
 when sound=b,g,k,p,t two-ahead=Z -> keep*2
-when sound!=b,d,g,k,p,r,t -> idle*2
+when sound!=stops,r -> idle*2
 when sound!=r before=S -> keep*2
 when sound!=d,r word-size=at-least-7 -> keep*2
 when sound=t two-ahead=S word-accent=-1 -> idle*2
@@ -143,7 +143,7 @@ within join=none
     when after=stops -> shared
     otherwise -> keep
 end
-when after=E,a,c,e,i,o,u,w,y,x,edge -> keep*2
+when after=vowels,w,y,edge -> keep*2
 otherwise -> keep
 
 adjust F5
@@ -188,7 +188,7 @@ when sound=d before=E stress!=none -> keep*4
 when sound=d before=E join=syllable -> keep*2
 when sound=stops before=ordinary-stop-right -> keep*4
 when sound=L,S voice=small-or-whisper -> +3dB*2
-when sound!=b,d,g,k,p,r,t -> keep*2
+when sound!=stops,r -> keep*2
 within before=e
     when sound!=d,r -> keep*4
     when after=vowels -> keep*2
@@ -282,8 +282,8 @@ when sound=d before=E next-class=vowel,glide,liquid,nasal,fricative -> keep*2
 when sound=stops before!=non-g -> keep*2
 when sound=stops before=G,n -> keep*4
 when sound=b next-class!=vowel,glide,liquid,nasal,fricative -> keep*2
-when sound=l after=E,a,c,e,i,o,u,w,y,x -> shared
-when sound!=G,N,b,d,g,k,m,n,p,r,t -> keep*2
+when sound=l after=vowels,w,y -> shared
+when sound!=nasals,stops,r -> keep*2
 when sound=nasals before!=pause,b,d,g,n after=r -> keep*2
 when sound=n before=e,u,y after=n join!=none -> shared
 when sound=nasals before=E,i previous-class=vowel,glide,liquid -> shared
@@ -344,7 +344,7 @@ end
 adjust TL
 when sound=d before=e join!=syllable -> keep*4
 when sound=d before=E after=nasals -> keep*4
-when sound=pause,L,S,f,s,A,edge,unlisted -> keep*2
+when sound!=voiced,voiceless-stops -> keep*2
 when sound=k before=nasals -> keep*4
 when sound=N voice=regular-female -> idle+5dB@zero(15dB)*2
 when sound=N voice=female -> idle+5dB*2
@@ -557,7 +557,7 @@ within sound=r voice!=female
 end
 when sound=stops before=E next-join=none -> keep*4
 when sound=E,e,i,r before=nasals next-join=word stress!=none -> idle-5dB*2
-when sound!=b,d,g,k,p,r,t before!=pause -> keep*2
+when sound!=stops,r before!=pause -> keep*2
 within sound=r
     within voice=regular-female
         when before=nasals stress!=none -> tilt(-20)*2,keep*2

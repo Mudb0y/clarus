@@ -9,7 +9,7 @@
 # Each alternate joins two measured answers with the same base frequency.
 # See docs/BANDS.md for the signed values and rounding.
 level F4
-within sound=pause,S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,w,y
+within sound=nasals,vowels-and-glides,pause,S,SS,Z
   within sound=m,w
     when formants=under-4 -> raw(-603)
     alternate 3300Hz when formants=under-5 rate!=8k
@@ -31,21 +31,21 @@ within sound=pause,S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,w,y
           within sound!=pause,S,SS,Z,_A,_U,_W,_a,_e,_i,_o,n,y
             within before!=glides three-ahead!=unlisted,Z,_A,th,tt
               when two-ahead=SS -> raw(-453)
-              when two-ahead!=pause,S,_A,_E,_U,_W,_a,_e,_i,_o,_u,b,d,g,k after!=unlisted,pause,SS,Z,_W,b,d,g,kh,kk,l,ph,ss,y two-back=l -> raw(-453)
+              when two-ahead!=voiced-stops,vowels-or-pause,S,_W,k after!=unlisted,pause,SS,Z,_W,b,d,g,kh,kk,l,ph,ss,y two-back=l -> raw(-453)
             end
-            within two-ahead!=pause,S,_A,_E,_U,_W,_a,_e,_i,_o,_u,b,d,g,k after=s before!=voiced
+            within two-ahead!=voiced-stops,vowels-or-pause,S,_W,k after=s before!=voiced
               when stress=none -> raw(-453)
             end
-            within before!=glides three-ahead!=unlisted,Z,_A,th,tt two-ahead!=pause,S,_A,_E,_U,_W,_a,_e,_i,_o,_u,b,d,g,k
+            within before!=glides three-ahead!=unlisted,Z,_A,th,tt two-ahead!=voiced-stops,vowels-or-pause,S,_W,k
               when two-back=_e after=nasals -> raw(-453)
             end
           end
         end
-        within three-ahead!=unlisted,Z,_A,th,tt two-ahead!=pause,S,_A,_E,_U,_W,_a,_e,_i,_o,_u,b,d,g,k two-back=_e
+        within three-ahead!=unlisted,Z,_A,th,tt two-ahead!=voiced-stops,vowels-or-pause,S,_W,k two-back=_e
           when after=_i sound=_E before=k -> raw(-453)
         end
         within before=velars sound!=pause,S,SS,Z,_A,_U,_W,_a,_e,_i,_o,n,y
-          within three-ahead!=unlisted,Z,_A,th,tt two-ahead!=pause,S,_A,_E,_U,_W,_a,_e,_i,_o,_u,b,d,g,k after=unlisted,pause,SS,Z,_W,b,d,g,kh,kk,l,ph,ss,y
+          within three-ahead!=unlisted,Z,_A,th,tt two-ahead!=voiced-stops,vowels-or-pause,S,_W,k after=unlisted,pause,SS,Z,_W,b,d,g,kh,kk,l,ph,ss,y
             when stress=none before!=voiced -> raw(-453)
           end
           within before!=glides
@@ -99,7 +99,7 @@ within sound=pause,S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,w,y
           end
         end
         within before=velars
-          when before=Z,_A,_E,_U,_a,_e,_i,_o,_u,b,d,g,l,m,n,ng,r after=S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,r,s,edge sound=_E -> raw(-303),raw(-603)
+          when before=vowels,liquids-and-nasals,Z,b,d,g after=S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,r,s,edge sound=_E -> raw(-303),raw(-603)
           within sound!=pause,S,SS,Z,_A,_U,_W,_a,_e,_i,_o,n,y
             when after=b,m,p,ph,pp sound!=_E before=nasals -> raw(-303),raw(-603)
             within before!=glides
@@ -128,9 +128,9 @@ within sound=pause,S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,w,y
         when after=kk sound=y -> 3600Hz@at-release
         within sound!=pause,S,SS,Z,_A,_U,_W,_a,_e,_i,_o,n,y
           when syllable=mid before=g,k,kh after=b three-ahead=pause,_e,_i,b,d,k,ph,t,edge sound!=_E stress=none -> 3450Hz
-          when before=Z,_A,_E,_U,_a,_e,_i,_o,_u,b,d,g,l,m,n,ng,r after=d,r sound!=_E -> 3600Hz,3300Hz
+          when before=vowels,liquids-and-nasals,Z,b,d,g after=d,r sound!=_E -> 3600Hz,3300Hz
           within syllable=mid
-            when after=_W,b sound!=_E before=unlisted,pause,S,SS,k,kk,p,ph,pp,s,ss,t,th,tt,edge -> 3600Hz,3300Hz
+            when after=_W,b sound!=_E before!=voiced,kh -> 3600Hz,3300Hz
             within before=g,k,kh
               within after=S,_W,b,d,k,kh,kk,p,ph,pp,r,t,th,tt
                 when after=voiced-stops three-ahead!=pause,_e,_i,b,d,k,ph,t,edge onset=none -> 3450Hz
@@ -158,7 +158,7 @@ within sound=pause,S,SS,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,m,n,ng,w,y
         within sound!=pause,S,SS,Z,_A,_U,_W,_a,_e,_i,_o,n,y
           when before=g,k,kh two-back!=_U,g,kh,t,th,y three-ahead!=pp two-ahead=ng after=palatals -> 3600Hz,3300Hz
           when syllable=mid before=g,k,kh after!=S,_W,b,d,k,kh,kk,p,ph,pp,r,t,th,tt stress=none -> 3450Hz
-          when before!=_W,g,k,kh,w,y syllable=mid after=Z two-ahead!=pause,S,_i,b,d,g,kh,kk,l,m,n,ph,pp,r,s,ss,t -> 3450Hz
+          when before!=glides,g,k,kh syllable=mid after=Z two-ahead!=pause,S,_i,b,d,g,kh,kk,l,m,n,ph,pp,r,s,ss,t -> 3450Hz
         end
         when syllable=mid after=Z sound=_E three-ahead=t before=nasals -> 3450Hz
         within sound!=pause,S,SS,Z,_A,_U,_W,_a,_e,_i,_o,n,y before!=glides
@@ -353,7 +353,7 @@ within formants=at-least-5
             when before=voiced -> 4000Hz
           end
         end
-        within two-ahead=unlisted,pause,S,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge two-back!=k,s three-ahead=_a
+        within two-ahead!=voiced,SS two-back!=k,s three-ahead=_a
           within syllable-size=under-3 after=_a next-stress=none
             when before=voiced -> 4000Hz
           end
@@ -409,7 +409,7 @@ within before=S,Z
           when after=n two-ahead!=fricatives -> 3800Hz@end
           when after=th two-back!=nasals -> 3800Hz@end
         end
-        when after!=pause,_A,_E,_U,_a,_e,_i,_o,_u,n,th previous-stress=edge two-ahead=S,SS three-ahead=_A -> 3800Hz@end
+        when after!=vowels-or-pause,n,th previous-stress=edge two-ahead=S,SS three-ahead=_A -> 3800Hz@end
         within previous-stress=edge two-ahead=S,SS,_A,_E,_U,_W
           when three-ahead=t after=fricatives -> 3800Hz@end
           when three-ahead=_i after=edge word-size=at-least-6 syllable-size=at-least-5 -> 3800Hz@end
@@ -423,7 +423,7 @@ within before=S,Z
           when two-ahead=s three-ahead=_a after!=stops -> 3800Hz@end
         end
         when previous-stress=edge three-ahead!=ss,th two-ahead=w after=S two-back!=stops -> 3800Hz@end
-        within after!=pause,S,_A,_E,_U,_a,_e,_i,_o,_u previous-stress=edge two-ahead=unlisted,pause,Z,t,th,tt,w,y,edge
+        within after!=vowels-or-pause,S previous-stress=edge two-ahead=unlisted,pause,Z,t,th,tt,w,y,edge
           when three-ahead=S syllable-size=under-7 word-size=5 -> 3800Hz@end
         end
         within previous-stress!=edge three-ahead=glides
@@ -433,7 +433,7 @@ within before=S,Z
           end
           when after=kk two-back=stops -> 3800Hz@end
         end
-        within after!=pause,_A,_E,_U,_a,_e,_i,_o,_u,kk previous-stress!=edge three-ahead=glides
+        within after!=vowels-or-pause,kk previous-stress!=edge three-ahead=glides
           when two-back=_i two-ahead=_U -> 3800Hz@end
         end
         within previous-stress!=edge
@@ -460,7 +460,7 @@ within before=S,Z
             when after=S,SS,y two-back=_A two-ahead=w -> 3800Hz@end
           end
         end
-        when after!=pause,Z,_A,_E,_U,_a,_e,_i,_o,_u,l,r previous-stress!=edge two-back=k three-ahead=k -> 3800Hz@end
+        when after!=vowels-or-pause,Z,l,r previous-stress!=edge two-back=k three-ahead=k -> 3800Hz@end
         within previous-stress!=edge three-ahead!=glides
           when two-back!=_A,k two-ahead=ph after=g stress!=none -> 3800Hz@end
           when two-back=ph after=k two-ahead=glides -> 3800Hz@end

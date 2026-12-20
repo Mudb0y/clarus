@@ -474,18 +474,18 @@ within sound=labiodentals
   otherwise -> 36dB A>R@1/2
 end
 within sound=postalveolars
-  within before!=pause,G,S,Z,b,d,f,g,k,m,n,p,s,t,v,z
+  within before!=nasals,obstruents,pause
     when next-onset=none -> 40dB A R
-    when after!=G,S,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge onset=none -> 40dB A R 0dB R NA
+    when after!=nasals,obstruents,edge onset=none -> 40dB A R 0dB R NA
     otherwise -> 0dB A R R NA
   end
-  within after=G,S,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge next-onset!=none
-    when before!=pause,G,S,Z,f,k,m,n,p,s,t,v,z -> 0dB A R 30dB R NA
+  within after=nasals,obstruents,edge next-onset!=none
+    when before!=nasals,unvoiced-or-pause,Z,v,z -> 0dB A R 30dB R NA
     when before!=pause -> 0dB A R R NA
   end
-  within after!=G,S,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge onset=none
+  within after!=nasals,obstruents,edge onset=none
     within next-onset!=none
-      when before!=pause,G,S,Z,f,k,m,n,p,s,t,v,z -> 40dB A R 30dB R NA
+      when before!=nasals,unvoiced-or-pause,Z,v,z -> 40dB A R 30dB R NA
       when before!=pause -> 40dB A R 0dB R NA
     end
     otherwise -> 40dB A R
@@ -493,16 +493,16 @@ within sound=postalveolars
   otherwise -> 0dB A R
 end
 within sound=nasals
-  within after!=A,I,O,U,Y,a,ao,e,i,j,l,m,n,o,u,w,y
+  within after!=vowels-and-glides,l,m,n
     within sound=velars
-      within before=G,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z
+      within before=nasals,obstruents,R,r
         within next-onset!=none
           when before=G,R,S,Z,f,k,m,n,p,r,s,t,v,z -> 45dB A R 0dB R NA
           otherwise -> 45dB A R 30dB R NA
         end
         when two-ahead!=pause -> 45dB A R
       end
-      within before!=G,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z
+      within before!=nasals,obstruents,R,r
         within next-onset!=h
           when before=pause -> 43dB A R 0dB R NA
           when next-onset!=none -> 49dB A R 0dB R NA
@@ -517,7 +517,7 @@ within sound=nasals
       otherwise -> 43dB A R
     end
     within next-onset!=none
-      within before=A,O,a,ao,e,i,j,l,o,u,w,y
+      within before=vowels,j,l,w
         within stress=primary
           when sound=alveolars next-onset!=h -> 51dB A R 0dB R NA
           within sound!=alveolars before=A,O,a,ao,e,j,o,u,w
@@ -682,7 +682,7 @@ within sound=nasals
     end
     otherwise -> 51dB A R
   end
-  within before!=A,O,a,ao,e,i,l,m,n,o,u,w,y
+  within before!=vowels,l,m,n,w
     within sound=velars
       within before=G,R,Z,g,j,r,v,z
         within before=g,j
@@ -691,12 +691,12 @@ within sound=nasals
               when after=nasals -> 49dB A R 20dB R NA
               otherwise -> 20dB R NA
             end
-            when two-ahead=G,R,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,z after!=nasals -> 47dB A R 30dB R NA
+            when two-ahead=nasals,obstruents,R,r after!=nasals -> 47dB A R 30dB R NA
             when after!=nasals -> 30dB R NA
             otherwise -> 45dB A R 30dB R NA
           end
           within after!=nasals
-            when before!=glides two-ahead!=A,O,a,ao,e,i,j,l,o,u,w,y -> 47dB A R
+            when before!=glides two-ahead!=vowels,j,l,w -> 47dB A R
             otherwise -> omit
           end
           when before=glides -> 49dB A R
@@ -898,7 +898,7 @@ within sound=nasals
               end
               within before=fricatives
                 when stress=primary before=alveolars -> 53dB A R 0dB R NA
-                when before!=R,S,Z,d,l,n,r,s,t,z stress!=primary -> 53dB A R 0dB R NA
+                when before!=coronals,S,Z stress!=primary -> 53dB A R 0dB R NA
               end
               when after!=O,a,ao,e,i,j,m,n,o,u,w,y before=postalveolars stress!=primary -> 53dB A R 0dB R NA
               when after=ao before=liquids stress=primary -> 53dB A R 0dB R NA
@@ -916,8 +916,8 @@ within sound=nasals
             within stress=primary
               when next-join=syllable next-stress!=primary -> 51dB A R
               within next-join!=syllable
-                when join=none two-ahead=pause before=Z,b,d,g,v,z -> 50dB A R
-                when previous-stress=none join!=none before=Z,b,d,g,v,z after!=nasals -> 50dB A R
+                when join=none two-ahead=pause before=voiced-obstruents -> 50dB A R
+                when previous-stress=none join!=none before=voiced-obstruents after!=nasals -> 50dB A R
                 when previous-stress!=none two-ahead=pause before!=liquids -> 50dB A R
               end
               otherwise -> 53dB A R
@@ -927,7 +927,7 @@ within sound=nasals
                 when next-join=none two-ahead=pause before!=liquids -> 50dB A R
                 when next-join!=none next-stress=primary -> 53dB A R
               end
-              when join!=none before=Z,b,d,g,v,z after!=nasals -> 50dB A R
+              when join!=none before=voiced-obstruents after!=nasals -> 50dB A R
             end
             within previous-stress!=none
               when next-join=none two-ahead=pause before=Z,b,d,v,z -> 50dB A R
@@ -1065,7 +1065,7 @@ within sound=nasals
         within before=labials
           when next-join=word after!=nasals -> 48dB A R
           within next-join!=word
-            within after=A,O,a,ao,e,i,j,l,o,u,w,y
+            within after=vowels,j,l,w
               when next-onset!=none -> 50dB A R 0dB R NA
               when two-back=m after=a next-join!=none -> 48dB A R
               otherwise -> 50dB A R
@@ -1540,7 +1540,7 @@ within sound=nasals
                 end
                 when after!=O,e,o onset=none before!=alveolars sound!=alveolars -> 53dB A>R@1/2
               end
-              within after!=A,G,O,a,ao,e,i,m,n,o,u,y
+              within after!=nasals,vowels
                 when sound=alveolars before=alveolars -> 53dB A>R@1/2
                 when sound!=alveolars before!=alveolars -> 53dB A>R@1/2
               end
@@ -1548,14 +1548,14 @@ within sound=nasals
           end
           within next-join!=none
             within onset=none
-              within after=A,I,O,Y,a,ao,e,i,n,o,u,y
+              within after=vowels,I,Y,n
                 within after=a
                   when before=alveolars sound!=alveolars -> 51dB A R
                   when before!=alveolars sound=alveolars -> 51dB A R
                 end
                 when after=nasals before!=alveolars -> 51dB A R
                 when after=ao before!=alveolars -> 51dB A R
-                when after!=G,ao,m,n stress=primary before=alveolars sound!=alveolars -> 51dB A R
+                when after!=nasals,ao stress=primary before=alveolars sound!=alveolars -> 51dB A R
                 when stress=primary after!=y before!=alveolars sound=alveolars -> 51dB A R
                 when after=A before!=alveolars sound=alveolars -> 51dB A R
                 when after=I,O,Y,e,i sound!=alveolars before=alveolars -> 51dB A R
@@ -1577,7 +1577,7 @@ within sound=nasals
         end
         within stress=none
           within sound=alveolars
-            when two-ahead=unlisted,pause,A,I,O,U,Y,a,ao,e,i,j,l,o,u,y,edge before=alveolars -> 51dB A>R@1/2
+            when two-ahead!=nasals,obstruents,R,r,w before=alveolars -> 51dB A>R@1/2
             otherwise -> 49dB A R
           end
           when three-ahead=G,t,y after=A,a,o,y -> 53dB A>R@1/2
@@ -1611,14 +1611,14 @@ within sound=nasals
       within stress=none
         within before=labials
           when sound=alveolars -> 49dB A R
-          within two-ahead=A,O,a,ao,e,i,j,l,o,u,w,y
-            when after=A,O,a,ao,e,i,j,l,o,u,y -> 53dB A>R@1/2
+          within two-ahead=vowels,j,l,w
+            when after=vowels,j,l -> 53dB A>R@1/2
             within onset=none
               when after=glides -> 53dB A>R@1/2
               when next-join!=none -> 53dB A R
             end
           end
-          within two-ahead!=A,O,a,ao,e,i,j,l,o,u,w,y
+          within two-ahead!=vowels,j,l,w
             within three-ahead!=unlisted,pause,I,U,Y,d,g,n,p,r,s,v,z
               when segment-index=at-least-5 -> 53dB A R
               when two-back=g after!=glides -> 53dB A R
@@ -1635,7 +1635,7 @@ within sound=nasals
         end
         within before!=labials
           within sound=alveolars
-            within two-ahead!=unlisted,A,I,O,U,Y,a,ao,e,i,j,l,o,u,w,y,edge
+            within two-ahead=nasals,obstruents,pause,R,r
               when before=nasals -> 49dB A R
               otherwise -> 53dB A>R@1/2
             end
@@ -1649,11 +1649,11 @@ within sound=nasals
       end
       within stress!=none
         within sound=alveolars before=n,y
-          within two-ahead=A,O,a,ao,e,i,j,l,o,u,w,y after!=m
+          within two-ahead=vowels,j,l,w after!=m
             when three-ahead=R after=nasals -> 51dB A R
             otherwise -> 53dB A>R@1/2
           end
-          when two-ahead!=A,O,a,ao,e,i,j,l,o,u,w,y before!=nasals -> 53dB A>R@1/2
+          when two-ahead!=vowels,j,l,w before!=nasals -> 53dB A>R@1/2
         end
         within sound!=alveolars
           within stress=primary
@@ -1684,7 +1684,7 @@ within sound=nasals
                   when before!=alveolars onset=none after!=n -> 53dB A>R@1/2
                 end
                 when next-join=none two-ahead=glides before!=alveolars after!=liquids -> 53dB A>R@1/2
-                when two-ahead!=A,I,O,U,Y,a,ao,e,i,j,o,u,w,y next-join=none two-back=l after=y join!=none -> 53dB A>R@1/2
+                when two-ahead!=vowels-and-glides next-join=none two-back=l after=y join!=none -> 53dB A>R@1/2
                 when next-join=none two-back!=l previous-stress=edge two-ahead=l -> 53dB A>R@1/2
                 when next-join!=none next-stress!=primary two-ahead=glides after!=a -> 53dB A>R@1/2
                 when two-ahead!=vowels next-join!=none next-stress!=primary -> 51dB A R
@@ -1701,7 +1701,7 @@ within sound=nasals
                 when two-ahead=vowels onset=none -> 53dB A>R@1/2
                 when two-ahead=glides onset=none -> 53dB A>R@1/2
                 when three-ahead=t onset=none next-join!=none -> 53dB A R
-                within two-ahead!=A,I,O,U,Y,a,ao,e,i,j,o,u,w,y three-ahead!=t
+                within two-ahead!=vowels-and-glides three-ahead!=t
                   when two-back=Z after=e -> 53dB A R
                   when two-back!=Z after=n join=none -> 53dB A R
                 end
@@ -1716,8 +1716,8 @@ within sound=nasals
   end
   within onset!=none
     within sound=alveolars after!=m
-      within before=A,O,a,ao,e,i,l,o,u,y
-        when after=nasals two-back!=A,O,a,ao,e,i,j,l,o,u,w,y -> 51dB A R
+      within before=vowels,l
+        when after=nasals two-back!=vowels,j,l,w -> 51dB A R
         within after!=nasals
           when syllable-size=at-least-9 -> 51dB A>R@1/2
           when interior=under-4ms -> 53dB A+1
@@ -1884,7 +1884,7 @@ within sound=nasals
       end
       within word-size=at-least-9
         within two-ahead=O,b,e,j,k,l,n,o,p,s,t,v
-          within before=A,O,a,e,i,o,u,y
+          within before=vowels-except-ao
             when three-ahead!=a,b,e,i,k,l,n,o,s,t,u,v,w after=nasals -> 51dB A R
             otherwise -> 53dB A>R@1/2
           end
@@ -2029,7 +2029,7 @@ within sound=nasals
           when before=liquids stress=none -> 49dB A R
         end
         within after!=m
-          within two-back=A,O,a,ao,e,i,j,l,o,u,w,y
+          within two-back=vowels,j,l,w
             within after=vowels
               when before=liquids stress=none -> 51dB A+1
               otherwise -> 53dB A+1
@@ -2087,7 +2087,7 @@ within sound=nasals
           when two-back=unlisted,pause,G,U,Y,l,z,edge stress=primary before!=i -> 53dB A R
         end
         within after!=alveolars
-          within two-back=A,O,a,ao,e,i,j,l,o,u,y
+          within two-back=vowels,j,l
             within two-ahead!=unlisted,G,I,R,U,Y,b,l,m,u,v,w,y,edge three-ahead!=o
               within three-ahead!=d
                 when two-back=y stress=secondary before!=l,y -> 51dB A R
@@ -2121,7 +2121,7 @@ within sound=nasals
         within stress=primary
           when after=n next-join!=none next-stress!=primary -> 51dB A R
           within after!=n
-            within two-back=A,O,a,ao,e,i,j,l,o,s,u,w,y
+            within two-back=vowels,j,l,s,w
               when two-back=liquids two-ahead!=A,R,d,l,n,p,t -> 53dB A R
               when two-back=fricatives after=nasals -> 53dB A R
               otherwise -> 53dB A>R@1/2
@@ -2171,7 +2171,7 @@ within sound=nasals
   otherwise -> 51dB A R
 end
 within sound=fricatives
-  within before=S,f,k,p,s,t
+  within before=voiceless-obstruents
     when next-onset=none -> 0dB A R
     otherwise -> 0dB A R R NA
   end
@@ -2208,7 +2208,7 @@ within sound=O,i,o,u
     within before=vowels-or-pause
       within before=pause
         within sound=u
-          within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge onset=none
+          within after=nasals,obstruents,R,j,r,w onset=none
             when transition=under-2ms -> fall-base+4dB A down 5dB R
             otherwise -> fall-base+4dB S+1 down 5dB R
           end
@@ -2219,7 +2219,7 @@ within sound=O,i,o,u
           end
           otherwise -> fall-base+4dB A+1 down 5dB R
         end
-        within after!=A,I,O,Y,a,ao,e,i,o,u,y
+        within after!=vowels,I,Y
           within onset=none
             within after=l
               when interior=under-4ms -> fall-base-2dB A down 3dB R
@@ -2450,11 +2450,11 @@ within sound=O,i,o,u
       end
       otherwise -> fall-base S+1 down 2dB R
     end
-    within after=A,I,O,Y,a,ao,e,i,o,u,y
+    within after=vowels,I,Y
       within sound=u
         within next-onset!=none
-          when before=G,S,Z,f,k,m,n,p,s,t,v,z next-stress!=edge -> 58dB A+1 down 2dB R 0dB R NA
-          within before!=G,S,Z,f,k,m,n,p,s,t,v,z
+          when before=fricatives,nasals,k,p,t next-stress!=edge -> 58dB A+1 down 2dB R 0dB R NA
+          within before!=fricatives,nasals,k,p,t
             within before=oral-stops
               when next-stress=edge -> 58dB A+1 53dB R 30dB R NA
               otherwise -> 58dB A+1 56dB R 30dB R NA
@@ -2465,13 +2465,13 @@ within sound=O,i,o,u
           end
           otherwise -> 58dB A+1 down 5dB R 0dB R NA
         end
-        within next-stress=edge before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+        within next-stress=edge before!=nasals,obstruents,R,j,r,w
           when after!=u -> fall-base+4dB A+1 down 8dB NA
           when two-ahead=nasals -> fall-base+4dB A+1 down 5dB N2A
           otherwise -> fall-base+4dB A+1 down 5dB YB
         end
         within next-stress!=edge
-          when before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge two-ahead!=pause -> fall-base+4dB A+1 down 2dB NA
+          when before=nasals,obstruents,R,j,r,w two-ahead!=pause -> fall-base+4dB A+1 down 2dB NA
           within before=high-glides
             when two-ahead!=vowels-or-pause -> fall-base+3dB A+1 down 3dB N2A
             when two-ahead=pause -> fall-base+4dB A+1 down 5dB YB
@@ -2498,7 +2498,7 @@ within sound=O,i,o,u
         when before=I -> fall-base A+1 down 5dB N2A
         otherwise -> fall-base A+1 down 5dB NA
       end
-      when before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> fall-base A+1 down 2dB NA
+      when before=obstruents,liquids-and-nasals,j,w -> fall-base A+1 down 2dB NA
       when before=labials -> fall-base A+1 down 2dB N2A
       within two-ahead!=vowels after!=y
         within next-duration=under-9ms
@@ -2564,7 +2564,7 @@ within sound=O,i,o,u
         end
         otherwise -> 55dB S+1 56dB NA
       end
-      within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within before=nasals,obstruents,R,j,r,w
         within onset=h
           when next-stress=edge -> fall-base+4dB A+1 down 5dB NA
           within after=edge
@@ -2609,7 +2609,7 @@ within sound=O,i,o,u
         end
         when transition=under-2ms -> fall-base+4dB A down 5dB NA
       end
-      within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within before!=nasals,obstruents,R,j,r,w
         within before=glides
           within two-ahead!=G,b,j,k,m,n,p,r,s,t,v
             within two-ahead=vowels
@@ -2656,7 +2656,7 @@ within sound=O,i,o,u
       otherwise -> fall-base+4dB S+1 down 5dB NA
     end
     within onset=h,hh
-      within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within after=nasals,obstruents,R,j,r,w
         within next-onset!=none
           when before!=S,Z,f,k,l,n,r,s,t,w -> 54dB A+1 52dB R 30dB R NA
           when before=l,w -> 54dB A+1 52dB R 20dB R NA
@@ -2690,7 +2690,7 @@ within sound=O,i,o,u
           end
         end
       end
-      within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within after!=nasals,obstruents,R,j,r,w
         within after=liquids
           when next-stress=edge -> fall-base-2dB A+1 down 3dB NA
           when before=l -> fall-base-1dB A+1 down 1dB NA
@@ -2789,7 +2789,7 @@ within sound=O,i,o,u
       otherwise -> 52dB S+1 R 0dB R NA
     end
     within after=l
-      within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within before=nasals,obstruents,R,j,r,w
         within transition=under-2ms
           when two-ahead=pause -> fall-base-2dB A down 3dB NA
           otherwise -> 52dB A NA
@@ -2843,7 +2843,7 @@ within sound=O,i,o,u
           when two-ahead=nasals -> fall-base A down 5dB N2A
           otherwise -> fall-base A down 5dB YB
         end
-        within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+        within before!=obstruents,liquids-and-nasals,j,w
           when two-ahead=pause -> fall-base S+1 down 5dB YB
           otherwise -> fall-base S+1 down 5dB N2A
         end
@@ -2854,7 +2854,7 @@ within sound=O,i,o,u
       end
       otherwise -> fall-base S+1 down 5dB NA
     end
-    within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+    within before!=obstruents,liquids-and-nasals,j,w
       within two-ahead=vowels
         within next-transition=under-4ms
           when before=I -> fall-base-1dB A down 3dB YB
@@ -3035,7 +3035,7 @@ within sound=O,i,o,u
     end
     otherwise -> fall-base S+1 down 2dB NA
   end
-  within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+  within before=nasals,obstruents,R,j,r,w
     within after=vowels-or-pause
       within sound=u
         within next-onset=none
@@ -3123,7 +3123,7 @@ within sound=O,i,o,u
           when after=l -> fall-base+1dB A+1 down 2dB NA
           otherwise -> fall-base+4dB A+1 down 5dB NA
         end
-        when after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge join!=word -> fall-base+4dB A+1 down 2dB NA
+        when after=nasals,obstruents,R,j,r,w join!=word -> fall-base+4dB A+1 down 2dB NA
         when after=l -> 55dB A+1 56dB NA
         otherwise -> 0dB S A 58dB A+1 down 2dB NA
       end
@@ -3180,7 +3180,7 @@ within sound=O,i,o,u
       otherwise -> fall-base+4dB A+1 down 2dB NA
     end
     within onset!=none,glottal
-      within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within after=nasals,obstruents,R,j,r,w
         within next-stress=edge
           when after=k sound=i -> fall-base-2dB A+1 down 1dB NA
           within after!=k
@@ -3206,7 +3206,7 @@ within sound=O,i,o,u
           otherwise -> fall-base+2dB A+1 down 2dB NA
         end
       end
-      within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within after!=nasals,obstruents,R,j,r,w
         within after=liquids
           when next-stress=edge -> fall-base-2dB A+1 down 1dB NA
           when next-onset=none -> 52dB A+1 54dB NA
@@ -3434,7 +3434,7 @@ within sound=O,i,o,u
             end
             otherwise -> fall-base+4dB S+1 down 2dB R
           end
-          within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+          within after!=nasals,obstruents,R,j,r,w
             when after=liquids -> 55dB A+1 56dB R
             otherwise -> 0dB S A 58dB A+1 down 2dB R
           end
@@ -3475,7 +3475,7 @@ within sound=O,i,o,u
             end
             otherwise -> fall-base+4dB S+1 down 2dB R
           end
-          within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+          within after!=nasals,obstruents,R,j,r,w
             when after=liquids -> 55dB A+1 56dB R
             otherwise -> 0dB S A 58dB A+1 down 2dB R
           end
@@ -3547,7 +3547,7 @@ within sound=O,i,o,u
       otherwise -> 56dB A+1 54dB R 20dB R NA
     end
     within onset!=none,glottal
-      within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge join!=word
+      within after=nasals,obstruents,R,j,r,w join!=word
         when after=k sound=i -> 52dB A+1 54dB R
         otherwise -> fall-base+2dB A+1 down 2dB R
       end
@@ -3657,8 +3657,8 @@ within sound=O,i,o,u
       end
       otherwise -> fall-base+4dB A+1 down 5dB R
     end
-    when after=A,I,O,a,ao,e,i,o,u,y join!=syllable onset=h -> 0dB S A 56dB A+1 down 5dB R
-    within after!=A,I,O,a,ao,e,i,o,u,y
+    when after=vowels,I join!=syllable onset=h -> 0dB S A 56dB A+1 down 5dB R
+    within after!=vowels,I
       within onset!=h
         within after=l
           when transition=under-4ms -> fall-base-2dB A down 1dB R
@@ -3700,16 +3700,16 @@ within sound=O,i,o,u
         end
         otherwise -> fall-base+3dB A+1 down 3dB N2A
       end
-      within after=A,I,O,S,Y,a,ao,e,i,j,n,o,r,t,u,y
+      within after=palatals,vowels,S,n,r,t
         within next-stress=edge
-          when after!=A,O,a,ao,e,i,j,o,r,u,y -> fall-base+4dB S+1 down 8dB NA
+          when after!=vowels,j,r -> fall-base+4dB S+1 down 8dB NA
           when after!=vowels stress=primary -> fall-base+4dB S+1 down 8dB NA
           otherwise -> fall-base+4dB A+1 down 8dB NA
         end
         when onset=h join!=syllable -> 0dB S A 58dB A+1 down 5dB NA
         when after!=vowels onset=none -> fall-base+4dB S+1 down 5dB NA
       end
-      within after!=A,I,O,S,Y,a,ao,e,i,j,n,o,r,t,u,y
+      within after!=palatals,vowels,S,n,r,t
         within onset=none
           within after=l
             when next-join=none stress!=primary -> fall-base+1dB S+1 down 5dB NA
@@ -4000,7 +4000,7 @@ within sound=O,i,o,u
   end
   within before!=glides
     within onset=h
-      within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+      within after!=nasals,obstruents,R,j,r,w
         when after=liquids -> fall-base A+1 down 1dB NA
         otherwise -> 0dB S A 56dB A+1 down 4dB NA
       end
@@ -4110,7 +4110,7 @@ end
 within sound=a,ao,e,w
   within before=vowels-or-pause
     within sound=glides
-      within after=A,I,O,a,ao,e,i,o,u,y,edge
+      within after=vowels,I,edge
         when next-onset=none after!=voiced onset!=none -> 0dB S A 50dB A R
         within next-onset!=none before!=pause
           when next-onset!=h -> 50dB A R 0dB R NA
@@ -4118,7 +4118,7 @@ within sound=a,ao,e,w
           otherwise -> 50dB A R 20dB R NA
         end
       end
-      within after!=A,I,O,a,ao,e,i,o,u,y,edge
+      within after!=vowels,I,edge
         within after=voiced
           within onset=none
             within next-onset!=none before!=pause
@@ -4157,7 +4157,7 @@ within sound=a,ao,e,w
     within before=pause
       within stress=none
         within sound!=e
-          within after!=A,I,O,U,a,ao,e,i,o,u,y onset=none
+          within after!=vowels,I,U onset=none
             when transition=under-2ms -> fall-base-4dB A down 5dB R
             otherwise -> fall-base-4dB S+1 down 5dB R
           end
@@ -4184,7 +4184,7 @@ within sound=a,ao,e,w
               when transition=under-2ms after!=edge -> fall-base A down 5dB R
               otherwise -> fall-base S+1 down 5dB R
             end
-            within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+            within after!=nasals,obstruents,R,j,r,w
               when after=liquids -> fall-base-2dB A+1 down 3dB R
               otherwise -> 0dB S A 54dB A+1 down 5dB R
             end
@@ -4200,7 +4200,7 @@ within sound=a,ao,e,w
     end
     within stress=none
       within sound=e
-        within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+        within after=obstruents,liquids-and-nasals,j,w,edge
           within onset!=h
             within next-onset=none,glottal
               when duration=under-5ms after!=edge -> fall-base-2dB A down 2dB R
@@ -4234,7 +4234,7 @@ within sound=a,ao,e,w
           when next-onset=h next-join=syllable -> 52dB A+1 50dB R 20dB R NA
           when next-onset!=h after=edge -> 0dB S A 52dB A+1 down 2dB R
         end
-        within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+        within after!=obstruents,liquids-and-nasals,j,w,edge
           when next-onset=none,glottal after=i -> fall-base-5dB A+1 down 2dB R
           within next-onset!=none,glottal
             within after=i
@@ -4388,8 +4388,8 @@ within sound=a,ao,e,w
           end
           otherwise -> 54dB S+1 52dB R 20dB R NA
         end
-        when after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge join!=word -> 54dB A+1 52dB R 20dB R NA
-        within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge next-join=syllable
+        when after=nasals,obstruents,R,j,r,w join!=word -> 54dB A+1 52dB R 20dB R NA
+        within after!=nasals,obstruents,R,j,r,w next-join=syllable
           when after=liquids -> 52dB A+1 R 20dB R NA
           otherwise -> 0dB S A 54dB A+1 52dB R 20dB R NA
         end
@@ -4428,13 +4428,13 @@ within sound=a,ao,e,w
           end
           otherwise -> fall-base S+1 down 2dB R
         end
-        when after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge join!=word -> fall-base A+1 down 2dB R
+        when after=nasals,obstruents,R,j,r,w join!=word -> fall-base A+1 down 2dB R
         when after=l -> 52dB A+1 R
       end
     end
     otherwise -> 0dB S A 54dB A+1 down 2dB R
   end
-  within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+  within after!=obstruents,liquids-and-nasals,j,w,edge
     within stress=none
       within sound!=e,w
         within next-onset!=none
@@ -4444,7 +4444,7 @@ within sound=a,ao,e,w
           otherwise -> 50dB A+1 down 2dB R 0dB R NA
         end
         when last-syllable!=no -> fall-base-4dB A+1 down 5dB NA
-        when before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> fall-base-4dB A+1 down 2dB NA
+        when before=obstruents,liquids-and-nasals,j,w -> fall-base-4dB A+1 down 2dB NA
         when before=labials -> fall-base-4dB A+1 down 2dB N2A
         when duration=under-10ms word-accent=unaccented first-word!=no word-size=under-5 -> fall-base-5dB A+1 down 3dB A+16
         otherwise -> fall-base-5dB A+1 down 3dB N2A
@@ -4467,7 +4467,7 @@ within sound=a,ao,e,w
             otherwise -> 49dB A+1 down 2dB R 0dB R NA
           end
           within next-stress!=edge
-            when before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> fall-base-5dB A+1 down 2dB NA
+            when before=obstruents,liquids-and-nasals,j,w -> fall-base-5dB A+1 down 2dB NA
             when before=I -> fall-base-6dB A+1 down 3dB N2A
             otherwise -> fall-base-5dB A+1 down 2dB N2A
           end
@@ -4476,7 +4476,7 @@ within sound=a,ao,e,w
       end
       within next-onset=none
         within next-stress!=edge
-          within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+          within before!=obstruents,liquids-and-nasals,j,w
             when before=labials -> fall-base-2dB A+1 down 2dB N2A
             otherwise -> fall-base-3dB A+1 down 3dB N2A
           end
@@ -4505,7 +4505,7 @@ within sound=a,ao,e,w
           when onset=h join!=syllable -> 0dB S A 54dB A+1 52dB R 0dB R NA
           otherwise -> 54dB A+1 down 2dB R 0dB R NA
         end
-        within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+        within before=obstruents,liquids-and-nasals,j,w
           when next-stress=edge join!=syllable onset=h -> 0dB S A 54dB A+1 down 5dB NA
           within next-stress!=edge
             within join!=word
@@ -4535,7 +4535,7 @@ within sound=a,ao,e,w
             when two-back=u three-ahead!=A -> fall-base-1dB A+1 down 3dB A+17
             within two-back!=u
               when two-ahead=t after=i -> fall-base-1dB A+1 down 3dB A+17
-              when two-ahead!=S,Z,f,s,t,v,z after=e -> fall-base-1dB A+1 down 3dB A+17
+              when two-ahead!=fricatives,t after=e -> fall-base-1dB A+1 down 3dB A+17
             end
           end
           within three-ahead!=A,O,a,e,o,u two-ahead!=n,p,r,v
@@ -4551,7 +4551,7 @@ within sound=a,ao,e,w
           when before=I -> fall-base-2dB A+1 down 5dB YB
           otherwise -> fall-base-2dB A+1 down 5dB NA
         end
-        within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+        within before=obstruents,liquids-and-nasals,j,w
           when join!=syllable onset=h -> 0dB S A 52dB A+1 down 2dB NA
           otherwise -> fall-base-2dB A+1 down 2dB NA
         end
@@ -4600,7 +4600,7 @@ within sound=a,ao,e,w
       within onset=h
         when next-stress=edge before=l join!=none -> 52dB A+1 47dB R 20dB R NA
         within next-stress!=edge
-          within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+          within before!=obstruents,liquids-and-nasals,j,w
             when before=labials -> fall-base-2dB A+1 down 2dB N2A
             otherwise -> fall-base-3dB A+1 down 3dB N2A
           end
@@ -4631,11 +4631,11 @@ within sound=a,ao,e,w
           when before=glides -> fall-base-2dB A down 5dB N2A
           otherwise -> fall-base-2dB A down 5dB NA
         end
-        when before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> fall-base-2dB S+1 down 5dB NA
+        when before=obstruents,liquids-and-nasals,j,w -> fall-base-2dB S+1 down 5dB NA
         when two-ahead=pause -> fall-base-2dB S+1 down 5dB YB
         otherwise -> fall-base-2dB S+1 down 5dB N2A
       end
-      within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+      within before=obstruents,liquids-and-nasals,j,w
         when duration=under-5ms after!=edge -> fall-base-2dB A down 2dB NA
         within duration=at-least-5ms next-transition=under-3ms after!=G,R,b,f,g,j,k,m,r,v,w,edge
           within two-back!=i,l
@@ -4741,7 +4741,7 @@ within sound=a,ao,e,w
       within sound!=glides
         within next-stress!=edge
           when after=edge -> 0dB S A 50dB A+1 down 2dB NA
-          within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+          within before!=obstruents,liquids-and-nasals,j,w
             when before=labials -> fall-base-4dB A+1 down 2dB N2A
             otherwise -> fall-base-5dB A+1 down 3dB N2A
           end
@@ -4753,7 +4753,7 @@ within sound=a,ao,e,w
     end
     within onset!=h,hh
       within sound!=glides
-        within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+        within before=obstruents,liquids-and-nasals,j,w
           within last-syllable!=no
             when transition=under-2ms -> fall-base-4dB A down 5dB NA
             otherwise -> fall-base-4dB S+1 down 5dB NA
@@ -4875,7 +4875,7 @@ within sound=a,ao,e,w
       when after=d -> 0dB S A 52dB A+1 down 2dB YB
       otherwise -> 0dB S A 51dB A+1 down 3dB YB
     end
-    within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+    within before=obstruents,liquids-and-nasals,j,w
       within last-syllable!=no
         when duration=under-5ms -> fall-base-2dB A down 5dB NA
         when join=word -> fall-base-2dB A+1 down 5dB NA
@@ -5114,7 +5114,7 @@ within sound=a,ao,e,w
     when next-stress=edge -> fall-base-2dB A+1 down 3dB NA
   end
   within onset!=h
-    within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+    within before!=obstruents,liquids-and-nasals,j,w
       within join!=none,edge
         within two-ahead=vowels
           when after=l -> fall-base-2dB A+1 down 2dB YB
@@ -5236,7 +5236,7 @@ within sound=l
   within previous-class!=vowel,liquid
     within after=voiced
       within next-onset!=none
-        within before=pause,A,O,a,ao,e,i,j,l,o,u,w,y
+        within before=vowels-or-pause,j,l,w
           within word!=mid
             when after=G,Z,b,d,g,j,m,n,v,w,z -> 49dB S R
             within before!=a
@@ -5284,7 +5284,7 @@ within sound=l
       end
     end
     within after!=voiced next-onset!=none
-      within before!=pause,A,O,a,ao,e,i,j,l,o,u,w,y
+      within before!=vowels-or-pause,j,l,w
         when before=G,R,S,Z,f,k,m,n,p,r,s,t,v,z -> 49dB A R 0dB R NA
         otherwise -> 49dB A R 30dB R NA
       end
@@ -5319,12 +5319,12 @@ within sound=l
     within before!=vowels-or-pause
       within next-onset!=none
         within before=G,R,S,Z,f,k,m,n,p,r,s,t,v,z
-          when after!=A,O,a,ao,e,i,l,o,u,y -> 49dB S R 0dB R NA
+          when after!=vowels,l -> 49dB S R 0dB R NA
           when interior=under-6ms -> 52dB A+1 R 0dB R NA
           otherwise -> 52dB A>R@1/2 R 0dB R NA
         end
         within before!=glides
-          when after=A,O,a,ao,e,i,l,o,u,y -> 52dB A>R@1/2 R 30dB R NA
+          when after=vowels,l -> 52dB A>R@1/2 R 30dB R NA
           otherwise -> 49dB S R 30dB R NA
         end
         within after!=rhotics
@@ -5576,7 +5576,7 @@ within sound=l
   otherwise -> 45dB A>R@1/2
 end
 within sound=glides
-  within after!=pause,A,O,S,a,ao,e,f,i,k,o,p,s,t,u,y,edge
+  within after!=unvoiced-or-pause,vowels,edge
     within onset!=none
       when after=G,R,Z,b,d,g,m,n,r,v,z next-onset!=none -> 39dB A R 20dB R NA
       within after!=G,R,Z,b,d,g,m,n,r,v,z before=vowels
@@ -5588,7 +5588,7 @@ within sound=glides
     end
     within after=G,R,Z,b,d,g,m,n,r,v,z
       within next-onset!=none
-        within before=pause,A,O,a,ao,e,i,j,l,o,u,w,y
+        within before=vowels-or-pause,j,l,w
           when before=pause -> 39dB S R
           when next-onset=h -> 39dB S R 20dB R NA
         end
@@ -5835,8 +5835,8 @@ within sound=glides
 end
 within sound=A
   within stress=none
-    within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
-      within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+    within before=obstruents,liquids-and-nasals,j,w
+      within after=obstruents,liquids-and-nasals,j,w,edge
         within onset!=h
           within next-onset=none
             within last-syllable!=no
@@ -5869,7 +5869,7 @@ within sound=A
         when after=edge -> 0dB S A 49dB A+1 down 2dB NA
         when next-onset=none -> fall-base-5dB A+1 down 2dB NA
       end
-      within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+      within after!=obstruents,liquids-and-nasals,j,w,edge
         within next-onset=none
           when next-stress!=edge two-ahead!=pause -> fall-base-5dB A+1 down 2dB NA
           otherwise -> 45dB A+1 down 1dB NA
@@ -5905,7 +5905,7 @@ within sound=A
             within after!=k,l,m,t,v three-ahead!=k,l
               when after=oral-stops three-ahead!=e -> fall-base-6dB S+1 down 3dB A+16
               when two-back!=A previous-stress!=primary -> fall-base-6dB S+1 down 3dB A+17
-              when after!=I,U,Y,b,d,g,j,k,p,t,w three-ahead=e -> fall-base-6dB S+1 down 3dB N2A
+              when after!=glides,stops three-ahead=e -> fall-base-6dB S+1 down 3dB N2A
               otherwise -> fall-base-6dB S+1 down 3dB A+17
             end
           end
@@ -5925,7 +5925,7 @@ within sound=A
       end
       otherwise -> 45dB A+1 down 1dB R
     end
-    within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+    within after=obstruents,liquids-and-nasals,j,w,edge
       within onset!=h
         within next-onset=h
           within next-join=syllable
@@ -5966,7 +5966,7 @@ within sound=A
       end
       when after=edge -> 0dB S A 49dB A+1 down 2dB R
     end
-    within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y next-onset!=none,glottal next-join=syllable
+    within after!=obstruents,liquids-and-nasals,j,w,edge next-onset!=none,glottal next-join=syllable
       when next-onset!=h -> 49dB A+1 down 2dB R 0dB R NA
       when two-ahead=p after=e -> 49dB A+1 down 2dB R 0dB R NA
       otherwise -> 49dB A+1 47dB R 20dB R NA
@@ -6103,7 +6103,7 @@ within sound=A
         end
         otherwise -> 51dB A down 2dB R 0dB R NA
       end
-      within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+      within before=obstruents,liquids-and-nasals,j,w
         within last-syllable!=no
           when duration=under-5ms -> fall-base-3dB A down 5dB NA
           when join=word -> fall-base-3dB A+1 down 5dB NA
@@ -6249,7 +6249,7 @@ within sound=vowels
               within before!=O
                 within next-transition=under-3ms
                   when after=f,r,t,v,w before!=i -> fall-base+1dB S+1 down 2dB R
-                  when after=unlisted,pause,S,k,p,s,edge join!=none -> fall-base+1dB S+1 down 2dB R
+                  when after!=voiced,f,t join!=none -> fall-base+1dB S+1 down 2dB R
                   otherwise -> fall-base+1dB A down 2dB R
                 end
                 within duration=under-9ms
@@ -6337,7 +6337,7 @@ within sound=vowels
     end
     within after!=vowels
       within onset=h
-        within after!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+        within after=nasals,obstruents,R,j,r,w
           within join!=word
             when next-onset!=none -> 57dB A+1 55dB R 20dB R NA
             when before=O next-stress=none -> fall-base A+1 down 2dB R
@@ -6345,7 +6345,7 @@ within sound=vowels
           end
           when before=O -> 0dB S A 54dB A+1 down 2dB R
         end
-        within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+        within after!=nasals,obstruents,R,j,r,w
           within join=none,syllable
             when before=O join!=none -> 52dB A+1 R
             otherwise -> 52dB A+1 55dB R
@@ -6435,7 +6435,7 @@ within sound=vowels
     within after=vowels
       within next-onset=none
         within next-stress!=edge
-          within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+          within before!=nasals,obstruents,R,j,r,w
             when before=glides -> fall-base A+1 down 3dB N2A
             otherwise -> fall-base+1dB A+1 down 3dB NA
           end
@@ -6511,7 +6511,7 @@ within sound=vowels
       when interior=under-18ms -> fall-base+1dB A down 5dB YB
       otherwise -> fall-base+1dB S+1 down 5dB YB
     end
-    within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+    within before=nasals,obstruents,R,j,r,w
       within after=l
         when transition=under-3ms -> 52dB A 53dB NA
         otherwise -> 52dB S+1 53dB NA
@@ -6557,7 +6557,7 @@ within sound=vowels
     when previous-duration=at-least-11ms transition=under-4ms two-back=t -> fall-base S+1 down 3dB A+16
     otherwise -> fall-base S+1 down 3dB N2A
   end
-  within after=pause,A,I,O,Y,a,ao,e,i,o,u,y
+  within after=vowels-or-pause,I,Y
     within next-onset!=none
       within before=b,d,g,j,w
         within before!=glides
@@ -6656,7 +6656,7 @@ within sound=vowels
     end
     otherwise -> 57dB S+1 52dB R 20dB R NA
   end
-  within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+  within before=nasals,obstruents,R,j,r,w
     within last-syllable=no
       within after=l
         when transition=under-3ms -> 52dB A 55dB NA
@@ -6696,7 +6696,7 @@ within sound=vowels
     when duration=under-5ms -> fall-base+3dB A down 5dB NA
     when next-transition=under-3ms after=fricatives -> fall-base+3dB A down 5dB NA
   end
-  within before=unlisted,pause,A,I,O,U,Y,a,ao,e,i,l,o,u,y,edge
+  within before!=nasals,obstruents,R,j,r,w
     within join=word
       when before=glides -> fall-base+3dB A+1 down 2dB N2A
       otherwise -> fall-base+3dB A+1 down 5dB NA
@@ -6800,7 +6800,7 @@ within interior=at-least-58ms
         otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>R@2/3 R-2 R
       end
       within after!=O,e,i,y,edge
-        within after=S,Z,b,d,f,g,k,l,p,s,t,v,z
+        within after=obstruents,l
           within sound=liquids
             within next-onset!=none
               when join!=none -> 5dB A A>R@2/5 40dB A>R@2/5+1 M+15 5dB R-2 R 0dB R NA
@@ -6854,7 +6854,7 @@ within interior=at-least-58ms
           end
           when next-onset!=none -> 35dB A R 30dB R NA
         end
-        within after!=S,Z,b,d,f,g,k,l,p,s,t,v,z
+        within after!=obstruents,l
           within join=syllable
             when next-onset!=none -> 5dB A A>R@2/5 40dB A>R@2/5+1 M+11 5dB R-2 R 0dB R NA
             within sound=liquids
@@ -7273,7 +7273,7 @@ within interior=at-least-58ms
         end
       end
     end
-    within after!=A,G,I,U,Y,a,ao,j,m,n,w
+    within after!=glides,nasals,A,a,ao
       within stress!=secondary
         when before=R,Z,d,g,m,v,z -> 35dB A A>R@2/5 50dB A>R@2/5+1 R
         when before!=voiced -> 20dB A A>R@2/5 50dB A>R@2/5+1 R
@@ -7307,7 +7307,7 @@ within interior=at-least-58ms
             within two-ahead=R,a,b,i,l,n,w
               when before=rhotics -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+22 R-2 R
               when after=o before=fricatives -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+22 R-2 R
-              when before!=S,Z,f,l,s,v,z after!=o -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+22 R-2 R
+              when before!=fricatives,l after!=o -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+22 R-2 R
             end
             when two-ahead!=R,a,b,i,l,n,w word-size=at-least-6 -> pulse pulse-outer pulse-middle A M+9 A>R@2/5+1 A>R@2/3 R-2 R
           end
@@ -7982,7 +7982,7 @@ within interior=at-least-58ms
     otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 R-34 R-4 R
   end
   within next-onset=h
-    within before=G,R,S,Z,f,k,m,n,p,s,t,v,z
+    within before=fricatives,nasals,R,k,p,t
       within interior=under-82ms
         within interior=at-least-73ms
           when after!=A,O,R,a,ao,e,i,j,m,n,o,u,w,y -> 5dB A A>R@2/5 40dB A>R@2/5+1 M+21 5dB R-3 R 0dB R NA
@@ -8237,7 +8237,7 @@ within interior=at-least-58ms
     end
     within duration=at-least-157ms
       within previous-class!=vowel,glide
-        within after=R,S,Z,b,d,f,g,k,l,p,s,t,v,z,edge
+        within after=obstruents,R,l,edge
           within join!=syllable
             when after!=voiced -> 5dB A A>R@2/5 40dB A>R@2/5+1 M+28 5dB R-8 R 0dB R NA
             when after=fricatives -> 50dB A M+27 40dB R>A@2/5 R 0dB R NA
@@ -8251,7 +8251,7 @@ within interior=at-least-58ms
           when after!=fricatives -> 5dB A A+35 40dB A>R@2/5+1 A>N2A@1/5 5dB R-4 R 0dB R NA
           when after!=labiodentals -> 5dB A A>R@2/5 40dB A>R@2/5+1 A>N2A@1/5 5dB R-8 R 0dB R NA
         end
-        within after!=R,S,Z,b,d,f,g,k,l,p,s,t,v,z,edge
+        within after!=obstruents,R,l,edge
           when join=none -> 50dB A A>R@3/5 40dB R>A@2/5 R 0dB R NA
           within after=liquids
             when before=labials -> 5dB A A+35 40dB A>R@2/5+1 A>N2A@1/5 5dB R-4 R 0dB R NA
@@ -8429,7 +8429,7 @@ within interior=at-least-58ms
         otherwise -> 50dB A M+8 40dB M+9 R 0dB R NA
       end
       within join=syllable
-        within after!=S,Z,b,d,f,g,k,l,p,s,t,v,z
+        within after!=obstruents,l
           within after=nasals
             when before!=O,ao,e,i -> 5dB A A+35 40dB A>R@2/5+1 M+32 5dB R-4 R 0dB R NA
             within before!=O,e stress!=primary
@@ -8976,7 +8976,7 @@ within interior=at-least-58ms
         otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>R@2/3 R-3 R
       end
       within syllable=mid
-        within after=G,Z,b,m,n
+        within after=nasals,Z,b
           when two-back=A -> 50dB A R>A@2/5 40dB R>A@2/5+1 R
           otherwise -> 50dB A A>R@3/5 40dB R>A@2/5 R
         end
@@ -9323,7 +9323,7 @@ within interior=at-least-58ms
                     when after=nasals -> pulse pulse-outer pulse-middle A A>R@2/5 M+9 A>R@2/3 R-3 R
                     otherwise -> pulse pulse-outer pulse-middle A R-41 R-40 R-23 R-3 R
                   end
-                  when before!=G,a,g,k three-ahead=k -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>NA@2/5-1 R-3 R
+                  when before!=velars,a three-ahead=k -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>NA@2/5-1 R-3 R
                 end
               end
               within two-ahead=unlisted,I,O,U,Y,b,d,f,g,i,o,p,s,u,w,z,edge
@@ -9365,7 +9365,7 @@ within interior=at-least-58ms
       end
       otherwise -> pulse pulse-outer pulse-middle A A+35 A>R@2/5+1 M+14 R-4 R
     end
-    when after=S,f,k,p,s,t -> 45dB A R>A@2/5 30dB A>NA@2/5-1 R
+    when after=voiceless-obstruents -> 45dB A R>A@2/5 30dB A>NA@2/5-1 R
     within word-accent=nuclear
       when before=e -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>NA@2/5-1 R-4 R
       otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>R@2/3 R-4 R
@@ -9952,7 +9952,7 @@ within interior=at-least-58ms
       otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>R@2/3 R-4 R
     end
     within syllable=mid
-      within after=Z,b,d,g,v,z
+      within after=voiced-obstruents
         when two-back=unlisted,pause,I,O,U,Y,ao,f,l,m,t,u,v,z,edge -> 50dB A A>R@3/5 40dB R-41 R
         within after=labials
           when before=i -> 50dB A R>A@2/5 40dB R-41 R
@@ -9960,7 +9960,7 @@ within interior=at-least-58ms
         end
         otherwise -> 50dB A M+24 40dB R>A@2/5 R
       end
-      when after=G,R,m,n -> 50dB A A>R@3/5 40dB R>A@2/5 R
+      when after=nasals,R -> 50dB A A>R@3/5 40dB R>A@2/5 R
       when before=O -> pulse pulse-outer pulse-middle-1dB A A>R@1/2 A>R@1/2+1 R-47 A>NA@1/3 R
       within before=A,j,o
         when before=o -> pulse pulse-outer pulse-middle A A>R@1/2 A>R@1/2+1 A>NA@1/5 A>NA@1/5+1 R
@@ -10565,11 +10565,11 @@ within interior=at-least-58ms
         end
         when three-ahead=r -> 45dB A M+27 30dB R>A@2/5 R
         within last-word=no
-          within two-ahead=G,m,n,t after!=fricatives
+          within two-ahead=nasals,t after!=fricatives
             when three-ahead=fricatives two-back=a -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 NA>A@2/3 R-6 R
             otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+40 R-8 R
           end
-          within two-ahead!=G,m,n,t
+          within two-ahead!=nasals,t
             within before=a
               when two-back=a -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>NA@1/3 R-6 R
               otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 NA>A@2/3 R-6 R
@@ -11461,7 +11461,7 @@ within after!=voiced
         otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+22 R-1 R
       end
       within two-ahead!=pause,A,R,S,Z,e,f,i,o,r,t
-        within two-ahead=G,a,j,m,n
+        within two-ahead=nasals,a,j
           within before=b,d,i,s
             when after!=fricatives before=oral-stops -> pulse pulse-outer pulse-middle A R-24 R-23 NA-20 R-1 R
             otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>R@2/3 R-1 R
@@ -11469,7 +11469,7 @@ within after!=voiced
           when before=A -> pulse pulse-outer pulse-middle A R-24 R-23 A>NA@2/5-1 R-1 R
           when before=O -> pulse pulse-outer pulse-middle A R-24 R-23 R>A@1/3 R-1 R
         end
-        when two-ahead!=G,a,j,m,n before=oral-stops after=fricatives -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>R@2/3 R-1 R
+        when two-ahead!=nasals,a,j before=oral-stops after=fricatives -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>R@2/3 R-1 R
         otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+19 A+21 R
       end
       when sound!=liquids -> 40dB A R
@@ -11514,7 +11514,7 @@ within after!=voiced
       otherwise -> 45dB A A+1 30dB A>R@2/5+1 R R NA
     end
     within after=edge
-      when before=A,O,a,ao,e,i,j,l,o,u,w,y -> 5dB A R
+      when before=vowels,j,l,w -> 5dB A R
       when before!=voiced -> 20dB A S+1 50dB A>R@2/5+1 R
       when sound=liquids -> 35dB A S+1 50dB A>R@2/5+1 R
     end
@@ -11588,7 +11588,7 @@ within after!=voiced
         end
         otherwise -> 45dB A A>R@1/2+1 30dB R-3 R
       end
-      when before=S,f,k,p,s,t -> 45dB A A>R@1/2+1 30dB A>NA@2/5 R
+      when before=voiceless-obstruents -> 45dB A A>R@1/2+1 30dB A>NA@2/5 R
       within before!=vowels
         when before=liquids -> 45dB A M+2 30dB A>R@2/3 R
         otherwise -> 45dB A M+1 30dB M+2 R
@@ -11731,7 +11731,7 @@ within after!=voiced
     end
     within syllable-size=at-least-3
       when before=a two-ahead!=nasals -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@1/2 A>NA@2/5 R R
-      when before!=I,U,Y,a,j,w -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 R-5 R R
+      when before!=glides,a -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 R-5 R R
     end
     otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 A>NA@2/5-1 R R
   end
@@ -11872,7 +11872,7 @@ within after!=voiced
   otherwise -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 M+5 M+14 R
 end
 within previous-class!=vowel,glide
-  within after=Z,b,d,g,v,z
+  within after=voiced-obstruents
     within next-onset!=none
       within transition=at-least-10ms
         within before=unlisted,pause,I,U,Y,b,d,g,l,r,edge
@@ -12166,7 +12166,7 @@ within previous-class!=vowel,glide
               otherwise -> pulse 30dB 50dB A R-11 M M+5 M+6 R
             end
             within sound=liquids
-              when before!=A,O,S,a,e,f,i,k,o,t,u,y -> pulse 30dB 50dB A R-11 A>NA@2/5-1 A>R@2/3 M+4 R
+              when before!=vowels-except-ao,S,f,k,t -> pulse 30dB 50dB A R-11 A>NA@2/5-1 A>R@2/3 M+4 R
               when before=a stress=primary -> pulse 30dB 50dB A R-11 R-10 A>NA@2/5-1 A>NA@2/5 R
               otherwise -> pulse 30dB 50dB A R-11 R-10 A>R@2/3 M+4 R
             end
@@ -12196,7 +12196,7 @@ within previous-class!=vowel,glide
         within before!=pause,O,r,y
           within after=labials
             when before=u stress=none -> 50dB A A>NA@2/5-1 40dB A>NA@2/5 R
-            when before!=G,m,n,u stress=primary -> 50dB A A>R@1/2+1 40dB M+4 R
+            when before!=nasals,u stress=primary -> 50dB A A>R@1/2+1 40dB M+4 R
           end
           otherwise -> 50dB A M+4 40dB M+5 R
         end
@@ -12491,7 +12491,7 @@ within previous-class!=vowel,glide
     within before=unlisted,pause,I,S,U,Y,f,k,l,p,r,s,t,edge
       within next-transition=at-least-20ms
         when next-transition=under-24ms -> 50dB A A>NA@2/5 40dB R>A@2/5+1 R
-        within before=S,f,k,p,s,t
+        within before=voiceless-obstruents
           when next-join!=none -> 50dB A R-16 40dB R>A@2/5+1 R 0dB R NA
           when after=velars -> 50dB A A>NA@2/5 40dB R-19 R
           otherwise -> 50dB A M+20 40dB R-19 R
@@ -13816,7 +13816,7 @@ within next-transition=under-11ms
     otherwise -> 5dB A M+4 40dB A>R@2/5 M+9
   end
   when sound!=alveolars -> 35dB A R
-  within before=A,O,a,ao,e,i,j,l,o,u,w,y
+  within before=vowels,j,l,w
     within sound=R
       within interior=under-4ms
         when next-onset=none -> pulse 30dB 50dB A A A+1 A>R@2/5+1 R R
@@ -14953,7 +14953,7 @@ within next-transition=under-11ms
   end
   otherwise -> 35dB A A>R@2/5 50dB A>R@2/5+1 R
 end
-within before=S,f,k,p,s,t
+within before=voiceless-obstruents
   within interior=under-39ms
     within interior=at-least-37ms
       within word-size=under-4 word-accent!=unaccented
@@ -15130,7 +15130,7 @@ within before=S,f,k,p,s,t
       within next-transition=under-20ms
         when interior=at-least-53ms -> 20dB A A+21 50dB A>R@2/5+1 R
         within join!=none
-          within two-back=A,O,a,ao,d,e,f,i,o,r,u,y,edge
+          within two-back=vowels,d,f,r,edge
             within two-ahead=O,S,a,ao,b,f,g,i,j,n,o,p,t,y
               when after=o -> pulse pulse-outer pulse-middle A M+9 A>R@2/5+1 M+22 R-2 R
               within two-back=edge before!=p,s
@@ -15144,7 +15144,7 @@ within before=S,f,k,p,s,t
             when after=glides -> pulse pulse-outer pulse-middle A R-24 R-23 NA-26 R-1 R
             when after=ao -> pulse pulse-outer pulse-middle A R-24 R-23 M+24 R-1 R
           end
-          within two-back!=A,O,a,ao,d,e,f,i,o,r,u,y,edge
+          within two-back!=vowels,d,f,r,edge
             when after=a -> pulse pulse-outer pulse-middle A R-24 R-23 M+32 R-1 R
             when after!=ao,o,u -> pulse pulse-outer pulse-middle A R-24 R-23 M+14 M+26 R
             when after=ao -> pulse pulse-outer pulse-middle A R-24 R-23 M+24 R-1 R
@@ -15682,7 +15682,7 @@ within before=a,ao,w
       end
       when after=o -> pulse pulse-outer pulse-middle-2dB A A>R@1/2 A>R@1/2+1 R-10 M+24 R
       when two-back=i,m,t three-ahead!=oral-stops -> pulse pulse-outer pulse-middle A A>R@2/5 A>R@2/5+1 R-12 A+35 R
-      within two-back!=S,Z,f,i,m,s,t,v,z after=a
+      within two-back!=fricatives,i,m,t after=a
         when two-ahead=nasals -> pulse pulse-outer pulse-middle A A>R@2/5 M+9 R-12 A+34 R
         otherwise -> pulse pulse-outer pulse-middle A M+9 A>R@2/5+1 R-12 A+34 R
       end
@@ -18688,7 +18688,7 @@ within interior=at-least-35ms
             end
             within after=u
               when two-ahead=oral-stops two-back!=fricatives -> pulse pulse-outer pulse-middle A A>R@1/2 A>R@1/2+1 A>NA@2/5-1 A>NA@2/5 R
-              when two-ahead!=R,b,d,g,k,l,p,r,t three-ahead=A -> pulse pulse-outer pulse-middle A A>R@1/2 A>R@1/2+1 A>NA@2/5-1 A>NA@2/5 R
+              when two-ahead!=liquids,stops three-ahead=A -> pulse pulse-outer pulse-middle A A>R@1/2 A>R@1/2+1 A>NA@2/5-1 A>NA@2/5 R
               otherwise -> pulse pulse-outer pulse-middle A A>R@1/2 A>R@1/2+1 A>NA@2/5 M+27 R
             end
             when before=i -> pulse pulse-outer pulse-middle A A>R@1/2 A>R@1/2+1 A>NA@2/5-1 A>NA@2/5 R
@@ -18918,7 +18918,7 @@ within next-onset=h
                 end
                 when two-ahead=z after=glides -> 35dB A A>R@2/5 50dB A>R@1/2 R 0dB R NA
                 within two-ahead!=pause,A,G,O,R,S,Z,a,b,d,e,f,i,j,k,l
-                  when next-join!=none two-back!=o three-ahead!=R,S,Z,d,f,l,n,r,s,t,v,z -> 35dB A A>R@2/5 50dB A>R@2/5+1 R 0dB R NA
+                  when next-join!=none two-back!=o three-ahead!=fricatives,liquids,d,n,t -> 35dB A A>R@2/5 50dB A>R@2/5+1 R 0dB R NA
                   otherwise -> 35dB A A>R@2/5 50dB A>R@1/2 R 0dB R NA
                 end
                 within after=e

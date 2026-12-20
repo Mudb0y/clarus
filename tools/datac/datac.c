@@ -9,6 +9,7 @@
  *   clarus-datac [options] --embed SYMBOL -o OUT.c FILE... compile; write the pack as a C array
  *   clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]  embed packs, optionally listing rules
  *   clarus-datac [options] --check FILE...                 compile and write nothing
+ *   clarus-datac --list-groups FILE...                   show the sounds in each shared group
  *   clarus-datac --audit-rules PACK                        find any remaining tree outputs
  *   clarus-datac [options] --dump PACK [--as KIND[:NAME]]  list a pack, or what it holds of a kind
  *   clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
@@ -356,6 +357,7 @@ static void usage(FILE *out)
           "       clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]\n"
           "       clarus-datac [--schema FILE] [--root DIR] --check [--against PACK] FILE...\n"
           "       clarus-datac --audit-rules PACK\n"
+          "       clarus-datac --list-groups FILE...\n"
           "       clarus-datac [--schema FILE] --dump PACK [--as KIND[:NAME]]\n"
           "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...\n"
           "       clarus-datac [--schema FILE] --eval MODEL (--pack PACK [--symbols] | [--preview] FILE...)   < queries\n"
@@ -368,7 +370,7 @@ int main(int argc, char **argv)
     clarus_datac dc;
     const char *out = NULL, *embed = NULL, *dump = NULL, *as = NULL, *explain = NULL, *eval = NULL;
     const char *pack_path = NULL, *schema = NULL, *audit = NULL, *against = NULL;
-    bool check = false, kinds = false, bundle = false, rules = false;
+    bool check = false, kinds = false, bundle = false, rules = false, groups = false;
     char **file, **assign;
     int nfile = 0, nassign = 0, status = 0;
     uint8_t *pack = NULL, *loaded = NULL;
@@ -402,6 +404,7 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--symbols") == 0)    dc.symbols = true;
         else if (strcmp(a, "--preview") == 0)    dc.preview = true;
         else if (strcmp(a, "--check") == 0)      check = true;
+        else if (strcmp(a, "--list-groups") == 0) groups = true;
         else if (strcmp(a, "--kinds") == 0)      kinds = true;
         else if (strcmp(a, "--procedural") == 0) dc.procedural = true;
         else if (strcmp(a, "--rules") == 0)      rules = true;
@@ -448,7 +451,8 @@ int main(int argc, char **argv)
         }
         goto done;
     }
-    if ((dc.preview && (!eval || pack_path || kinds)) ||
+    if ((groups && (kinds || bundle || !nfile)) ||
+        (dc.preview && (!eval || pack_path || kinds)) ||
         (against && (!check || kinds)) ||
         (dc.symbols && (!pack_path || (!explain && !eval) || kinds)) ||
         (rules && (!bundle || kinds)) || (dc.procedural && (!out || kinds || schema))) {
@@ -477,7 +481,7 @@ int main(int argc, char **argv)
         status = 1;
         goto done;
     }
-    if ((dump != NULL) + (explain != NULL) + (eval != NULL) + check + (out != NULL) != 1 ||
+    if ((dump != NULL) + (explain != NULL) + (eval != NULL) + check + groups + (out != NULL) != 1 ||
         (embed != NULL && out == NULL) || (as != NULL && dump == NULL) ||
         (pack_path != NULL && explain == NULL && eval == NULL) ||
         (pack_path != NULL && nfile > 0) || (dump != NULL && nfile > 0) ||
@@ -514,6 +518,8 @@ int main(int argc, char **argv)
     }
     if (against)
         status = dc_compare_rules(&dc, against) == 0 ? 0 : 1;
+    else if (groups)
+        status = dc_list_groups(&dc) == 0 ? 0 : 1;
     else if (explain != NULL)
         status = dc_explain(&dc, &p, explain, assign, nassign) == 0 ? 0 : 1;
     else if (eval != NULL)

@@ -94,7 +94,7 @@ within sound=m
   within after=unlisted,A,I,U,Y,a,e,i,m,o,y before=unlisted,A,I,O,U,Y,a,ao,e,i,m,o,u,y,edge
     within syllable!=mid
       when before=nasals two-ahead!=vowels -> 150Hz
-      when before!=nasals after=nasals two-back!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> 150Hz
+      when before!=nasals after=nasals two-back=obstruents,liquids-and-nasals,j,w -> 150Hz
       otherwise -> 50Hz
     end
     within two-back=vowels
@@ -233,7 +233,7 @@ within sound=nasals
   within after=unlisted,A,I,U,Y,a,e,i,m,o,y before=unlisted,A,I,O,U,Y,a,ao,e,i,m,o,u,y,edge
     within syllable!=mid
       when before=nasals two-ahead!=vowels -> 70Hz
-      when before!=nasals after=nasals two-back!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> 70Hz
+      when before!=nasals after=nasals two-back=obstruents,liquids-and-nasals,j,w -> 70Hz
       otherwise -> 50Hz
     end
     within two-back=vowels
@@ -286,7 +286,7 @@ within sound=liquids
         within two-ahead!=a
           within syllable=mid
             within before=A,e,i
-              when two-back=A,O,a,e,i,o,u,y after=l -> 160Hz
+              when two-back=vowels-except-ao after=l -> 160Hz
               otherwise -> 120Hz
             end
             when after=A,e,i two-ahead!=unlisted,A,G,I,O,U,Y,Z,a,ao,e,i,s,v,w,y,edge -> 120Hz
@@ -405,7 +405,7 @@ within sound=liquids
                       end
                     end
                   end
-                  when onset!=none before=liquids after=A,e,i,l two-ahead!=unlisted,pause,A,I,O,U,Y,a,e,i,o,u,y,edge -> 120Hz
+                  when onset!=none before=liquids after=A,e,i,l two-ahead=obstruents,liquids-and-nasals,ao,j,w -> 120Hz
                 end
               end
             end
@@ -427,7 +427,7 @@ end
 otherwise -> 80Hz
 
 level B3
-within sound!=U,b,d,g,k,l,p,t,u
+within sound!=stops,U,l,u
   when sound=o after=n onset!=h -> 400Hz
   within sound=unlisted,G,U,b,d,g,k,l,m,n,p,t,u,v,w,edge
     within sound!=alveolars
@@ -437,10 +437,10 @@ within sound!=U,b,d,g,k,l,p,t,u
         otherwise -> 500Hz
       end
       when sound=glides -> 50Hz
-      within after=A,I,U,Y,a,e,i,m,o,y before=A,O,a,ao,e,i,m,o,u,y
+      within after=A,I,U,Y,a,e,i,m,o,y before=vowels,m
         within syllable!=mid
           when before=nasals two-ahead!=vowels -> 105Hz
-          when before!=nasals after=nasals two-back!=A,I,O,Y,a,ao,e,i,o,u,y -> 105Hz
+          when before!=nasals after=nasals two-back!=vowels,I,Y -> 105Hz
           otherwise -> 50Hz
         end
         within two-back=vowels
@@ -449,7 +449,7 @@ within sound!=U,b,d,g,k,l,p,t,u
         end
         when after!=nasals two-ahead=vowels -> 50Hz
       end
-      within after=O,ao,u before=A,O,a,ao,e,i,m,o,u,y
+      within after=O,ao,u before=vowels,m
         when before=nasals two-ahead!=vowels -> 105Hz
         otherwise -> 50Hz
       end
@@ -671,7 +671,7 @@ level B4
 when sound=rhotics -> 100Hz
 when sound=U,u -> 225Hz
 within sound=l
-  when after=unlisted,pause,edge -> 330Hz
+  when after!=obstruents,sonorants -> 330Hz
   within after=e before=unlisted,A,I,O,U,Y,e,i,l,y,edge
     within two-ahead!=a,o,u
       when syllable=mid two-ahead!=vowels -> 100Hz
@@ -836,10 +836,10 @@ within sound=l
   otherwise -> 100Hz
 end
 within sound=m
-  within after=A,I,U,Y,a,e,i,m,o,y before=A,O,a,ao,e,i,m,o,u,y
+  within after=A,I,U,Y,a,e,i,m,o,y before=vowels,m
     within syllable!=mid
       when before=nasals two-ahead!=vowels -> 330Hz
-      when before!=nasals after=nasals two-back!=A,I,O,Y,a,ao,e,i,o,u,y -> 330Hz
+      when before!=nasals after=nasals two-back!=vowels,I,Y -> 330Hz
       otherwise -> 100Hz
     end
     within two-back=vowels
@@ -848,7 +848,7 @@ within sound=m
     end
     when after!=nasals two-ahead=vowels -> 100Hz
   end
-  within after=O,ao,u before=A,O,a,ao,e,i,m,o,u,y
+  within after=O,ao,u before=vowels,m
     when before=nasals two-ahead!=vowels -> 330Hz
     otherwise -> 100Hz
   end
@@ -858,7 +858,7 @@ when sound=v -> 200Hz
 otherwise -> 330Hz
 
 level B5
-within sound!=U,b,d,g,k,l,p,t,u
+within sound!=stops,U,l,u
   when sound=A -> 500Hz
   otherwise -> 260Hz
 end
@@ -1049,7 +1049,7 @@ within sound=m
       end
     end
     within after=unlisted,U,m
-      within syllable-size=under-4 before=vowels two-back=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+      within syllable-size=under-4 before=vowels two-back!=obstruents,liquids-and-nasals,j,w,edge
         when interior=under-4ms stress=none -> 225Hz
         when interior=at-least-4ms join!=word -> 225Hz
       end
@@ -1119,7 +1119,7 @@ otherwise -> 200Hz
 # A short interior usually moves the point toward the start.
 # The exceptional thresholds below apply only to m.
 span FNZ
-within sound=unlisted,b,d,g,k,p,t,edge
+within sound!=fricatives,sonorants,pause
   when tail=under-3ms -> release
   otherwise -> end
 end
@@ -1150,7 +1150,7 @@ within sound=m
       otherwise -> transition+1ms
     end
     within after=unlisted,U,m
-      within syllable-size=under-4 before=vowels two-back=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+      within syllable-size=under-4 before=vowels two-back!=obstruents,liquids-and-nasals,j,w,edge
         when interior=under-4ms -> transition+1ms
       end
       within syllable-size=at-least-4 next-duration=under-8ms

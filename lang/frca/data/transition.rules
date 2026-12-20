@@ -38,7 +38,7 @@ within sound=d,j,m,n,r,t,u
   within sound!=d,j,t
     within sound=nasals
       within after!=vowels
-        within after!=pause,b,d,g,k,m,n,nj,p,t
+        within after!=stops,pause,m,n,nj
           when after=glides -> 20ms
           when after=r sound!=labials -> 15ms
           otherwise -> 25ms
@@ -86,7 +86,7 @@ within sound=d,j,m,n,r,t,u
       end
       within after=o
         when previous-stress=none before=A,E,E~,I,a,a~,c,e,i,j,o,oe,o~,u,w,y,@E -> 15ms
-        when previous-stress!=none three-ahead=pause before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 15ms
+        when previous-stress!=none three-ahead=pause before!=vowels-and-N,pause -> 15ms
         otherwise -> 70ms
       end
       within two-back=m
@@ -101,7 +101,7 @@ within sound=d,j,m,n,r,t,u
             when before=b two-ahead=o -> short-m
             when two-ahead!=r before=e stress!=none -> short-m
             when two-ahead=u before=k -> short-m
-            when two-ahead!=r,u three-ahead=pause before=pause,S,f,k,p,s,t -> short-m
+            when two-ahead!=r,u three-ahead=pause before=unvoiced-except-glottal -> short-m
             when before=d,g,k,p,t three-ahead=v two-ahead=a -> short-m
             when after=E before!=pause,l,u -> long-m
             when three-ahead=n previous-stress=primary -> short-m
@@ -147,8 +147,8 @@ within sound=d,j,m,n,r,t,u
               within two-back=r
                 within two-ahead!=edge
                   when before=a~ three-ahead=fricatives -> sound-n
-                  when before=p three-ahead!=pause,S,f,k,p,s,t syllables-left=under-8 -> sound-n
-                  when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,p,u,x,y,N,@E three-ahead=i -> sound-n
+                  when before=p three-ahead!=unvoiced-except-glottal syllables-left=under-8 -> sound-n
+                  when before!=vowels-and-N,pause,p three-ahead=i -> sound-n
                 end
                 when two-ahead=@E three-ahead=p before=l,r -> sound-n
                 within three-ahead=pause,A,E,H,Z,a,a~,b,e,f,i,l,m,n,o,p,r,s,t,u,v,w,y,N,@E,notyet,edge
@@ -187,8 +187,8 @@ within sound=d,j,m,n,r,t,u
       end
       otherwise -> 15ms
     end
-    within after=pause,S,f,k,p,s,t
-      within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+    within after=unvoiced-except-glottal
+      within sound=vowels-and-N
         within after=t
           within before=S
             when word-type=4 -> long-u
@@ -210,7 +210,7 @@ within sound=d,j,m,n,r,t,u
         within after=velars
           within before=pause,S,f,k,s
             when three-ahead=pause,a,c,f,l,m,p,r,s,t,w,N,@E,edge before=oral-stops stress=none -> middle-u+5ms
-            when three-ahead!=pause,a,c,f,l,m,p,r,s,t,w,N,@E,edge two-back!=pause,S,f,k,p,s,t -> middle-u+5ms
+            when three-ahead!=pause,a,c,f,l,m,p,r,s,t,w,N,@E,edge two-back!=unvoiced-except-glottal -> middle-u+5ms
           end
           within before!=pause,E,E~,S,Z,a,a~,b,d,e,f,g,k,l,m,n,o,r,s,u,v,z next-join!=word emphasis=none
             when two-ahead!=a~ three-ahead=p word-accent=minor -> short-u
@@ -223,15 +223,15 @@ within sound=d,j,m,n,r,t,u
           otherwise -> short-u
         end
         within after!=pause,S,f
-          within segment-index=under-2 before=pause,S,f,k,p,s,t after!=fricatives
+          within segment-index=under-2 before=unvoiced-except-glottal after!=fricatives
             within two-ahead=A,j,t,edge
               when two-back=a -> middle-u
-              when two-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> middle-u-5ms
+              when two-ahead=vowels-and-N,pause -> middle-u-5ms
             end
             when two-ahead!=A,j,t,edge emphasis=none -> middle-u
           end
           within segment-index=at-least-2 after!=fricatives
-            when before=pause,S,f,k,p,s,t -> 55ms
+            when before=unvoiced-except-glottal -> 55ms
             otherwise -> 25ms
           end
           otherwise -> short-u-5ms
@@ -239,23 +239,23 @@ within sound=d,j,m,n,r,t,u
         when after=labiodentals -> 15ms
         when after!=pause -> 35ms
       end
-      within sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within sound!=vowels-and-N
         when after=oral-stops -> 12ms
         when after!=pause -> 10ms
       end
       otherwise -> 1ms
     end
-    when after=E sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+    when after=E sound!=vowels-and-N -> 50ms
     within after!=E
       within after!=Z,b,c,d,eu,g,l,m,nj,oe,oe~,v
         within after=E~,I,Y,a,e,i,y,z
           within syllable!=only
-            within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+            within after=vowels-and-N,pause
               when word=only -> 60ms
-              when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after!=a -> middle-u+1ms
-              when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E before=nj two-back!=pause,S,f,k,p,s,t -> 50ms
+              when sound=vowels-and-N after!=a -> middle-u+1ms
+              when sound!=vowels-and-N before=nj two-back!=unvoiced-except-glottal -> 50ms
             end
-            when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+            when after!=vowels-and-N,pause sound!=vowels-and-N -> 10ms
             otherwise -> 40ms
           end
           within after=E~,e
@@ -271,33 +271,33 @@ within sound=d,j,m,n,r,t,u
         end
         within previous-class=vowel,liquid
           within syllable=first
-            within after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+            within after!=vowels-and-N,pause
               when join=syllable -> 50ms
               otherwise -> 5ms
             end
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 60ms
+            when sound!=vowels-and-N -> 60ms
           end
           within syllable!=first
             within after=U,a~,o,o~,r
-              within sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+              within sound!=vowels-and-N
                 when syllable-size=under-3 after=U -> 117ms
                 otherwise -> 60ms
               end
-              within two-back=pause,S,f,k,p,s,t
+              within two-back=unvoiced-except-glottal
                 when syllable-size=at-least-3 -> short-u
                 within next-join=syllable
-                  when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> long-u
+                  when after=vowels-and-N,pause -> long-u
                   otherwise -> 20ms
                 end
               end
-              within two-back!=pause,S,f,k,p,s,t
-                when two-back=A,E,E~,U,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,x,y,@E,edge after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
-                when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 55ms
+              within two-back!=unvoiced-except-glottal
+                when two-back=A,E,E~,U,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,x,y,@E,edge after!=vowels-and-N,pause -> 20ms
+                when after!=vowels-and-N,pause -> 55ms
                 when two-back!=A,E,E~,U,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,x,y,@E,edge after=a~ -> long-u
               end
             end
             within after!=U,a~,o,o~,r
-              within sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+              within sound!=vowels-and-N
                 when three-ahead=f stress=none -> 60ms
                 when three-ahead=H word-accent=weak next-join!=none -> 60ms
                 otherwise -> 70ms
@@ -307,7 +307,7 @@ within sound=d,j,m,n,r,t,u
           end
         end
         within previous-class!=vowel,liquid
-          within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within sound=vowels-and-N
             when after=labials -> short-u+5ms
             when before=E stress=none -> long-u+4ms
             otherwise -> middle-u-5ms
@@ -317,13 +317,13 @@ within sound=d,j,m,n,r,t,u
         otherwise -> 30ms
       end
       within after=oral-stops
-        when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+        when sound!=vowels-and-N -> 1ms
         when after=labials -> short-u-5ms
         when after!=alveolars -> short-u
       end
       within after!=oral-stops
         within after=labiodentals
-          when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 15ms
+          when sound=vowels-and-N -> 15ms
           otherwise -> 10ms
         end
         within after=c
@@ -342,19 +342,19 @@ within sound=d,j,m,n,r,t,u
             within before!=unlisted,pause,H,R,S,U,b,k,l,n,ng,nj,p,s,v,w,x,y,z,N,@E,?,edge
               when join=syllable after!=l,r -> 10ms
               within join!=syllable
-                when after=l,r sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> short-u+5ms
+                when after=l,r sound=vowels-and-N -> short-u+5ms
                 within after!=l,r
-                  when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+                  when sound!=vowels-and-N -> 10ms
                   when word-accent=weak join=none syllable-size=under-4 -> 30ms
-                  when word-accent!=weak two-back=a three-ahead=e previous-stress!=none before!=pause,S,f,k,p,s,t -> 30ms
+                  when word-accent!=weak two-back=a three-ahead=e previous-stress!=none before!=unvoiced-except-glottal -> 30ms
                 end
               end
             end
             when before=unlisted,pause,H,R,S,U,b,k,l,n,ng,nj,p,s,v,w,x,y,z,N,@E,?,edge after=l,r -> 50ms
             otherwise -> 35ms
           end
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
-          when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+          when sound!=vowels-and-N -> 30ms
+          when after!=vowels-and-N,pause -> 20ms
         end
       end
     end
@@ -408,8 +408,8 @@ within sound=d,j,m,n,r,t,u
     end
     within two-ahead=unlisted,R,ng,nj,@E,?,edge
       within two-back=H,S,c,d,f,g,j,k,l,m,n,p,s,u,v,w,y,z
-        within sound=S,f,k,p,s,t
-          within two-back=pause,S,f,k,p,s,t
+        within sound=voiceless-obstruents
+          within two-back=unvoiced-except-glottal
             within before=pause,k,l,s
               within next-pause=boundary
                 within word-size=under-2
@@ -430,7 +430,7 @@ within sound=d,j,m,n,r,t,u
           end
           when two-back=n three-ahead=t -> long-t
         end
-        within sound!=S,f,k,p,s,t two-back!=j,k,p,s,v before!=i,oe~ word-size=under-2
+        within sound!=voiceless-obstruents two-back!=j,k,p,s,v before!=i,oe~ word-size=under-2
           when two-back!=l,r -> sound-d
           when word-type=fall phrase-type=statement -> 10ms
           when previous-stress=none -> sound-d
@@ -440,10 +440,10 @@ within sound=d,j,m,n,r,t,u
       within two-back!=H,S,c,d,f,g,j,k,l,m,n,p,s,u,v,w,y,z word-size=under-3
         within three-ahead!=d,k,n,notyet
           within syllable-size=under-4
-            when nuclear-tone=reporting two-back!=pause,S,f,k,p,s,t -> 10ms
+            when nuclear-tone=reporting two-back!=unvoiced-except-glottal -> 10ms
             within nuclear-tone!=reporting word-type=fall
-              when sound=S,f,k,p,s,t two-back=labials word-size=at-least-2 -> 10ms
-              when sound!=S,f,k,p,s,t two-back=l,r previous-stress=none -> 10ms
+              when sound=voiceless-obstruents two-back=labials word-size=at-least-2 -> 10ms
+              when sound!=voiceless-obstruents two-back=l,r previous-stress=none -> 10ms
             end
           end
           within syllable-size=at-least-4
@@ -465,7 +465,7 @@ within sound=d,j,m,n,r,t,u
           within next-stress!=edge
             when two-ahead=labiodentals three-ahead!=a~,c,i,u -> 70ms
             within two-ahead!=labiodentals
-              when before=E sound!=S,f,k,p,s,t join=syllable -> sound-d
+              when before=E sound!=voiceless-obstruents join=syllable -> sound-d
               when three-ahead=v before=a~ -> 70ms
             end
           end
@@ -473,7 +473,7 @@ within sound=d,j,m,n,r,t,u
       end
       within before=unlisted,pause,A,H,I,R,S,Z,b,i,j,l,n,ng,nj,oe,r,x,y,N,?,edge
         within word-size=under-2
-          when sound!=S,f,k,p,s,t -> sound-d
+          when sound!=voiceless-obstruents -> sound-d
           when three-ahead=e two-ahead=pause -> long-t
         end
         within word-size=at-least-2
@@ -487,7 +487,7 @@ within sound=d,j,m,n,r,t,u
     end
     within two-back!=n
       within two-back=p
-        when before=E two-ahead!=pause,S,f,k,p,s,t -> 70ms
+        when before=E two-ahead!=unvoiced-except-glottal -> 70ms
         within before!=E,a~,d,e,eu,l,o,oe~,s,t,z,@E
           when three-ahead=pause,S,l,y stress=none -> 70ms
           within three-ahead!=pause,S,l,y two-ahead!=t
@@ -499,12 +499,12 @@ within sound=d,j,m,n,r,t,u
       within two-back!=p
         within next-class!=vowel,glide,liquid,nasal,fricative
           within two-back=pause,H,S,Z,c,d,f,i,j,k,l,m,s,u,v,w,z
-            when two-back=oral-stops two-ahead=A,I,a,e,oe,o~,t,z sound=S,f,k,p,s,t before!=velars -> 10ms
+            when two-back=oral-stops two-ahead=A,I,a,e,oe,o~,t,z sound=voiceless-obstruents before!=velars -> 10ms
             within two-back!=oral-stops
-              when three-ahead=pause sound=S,f,k,p,s,t -> 10ms
+              when three-ahead=pause sound=voiceless-obstruents -> 10ms
               within three-ahead!=pause
                 within two-back!=f
-                  when three-ahead=d before!=pause,S,f,k,p,s,t -> 70ms
+                  when three-ahead=d before!=unvoiced-except-glottal -> 70ms
                   otherwise -> 10ms
                 end
                 when two-ahead=i syllables-left=under-31 -> 70ms
@@ -517,7 +517,7 @@ within sound=d,j,m,n,r,t,u
               within three-ahead!=oe~,y
                 within three-ahead!=E,Z,a,a~,c,d,e,i,j,l,r
                   when before=pause,p two-ahead=E,a,a~ -> 10ms
-                  when before!=pause,d,l,n,p,s,t,z sound!=S,f,k,p,s,t -> 10ms
+                  when before!=coronals,pause,p sound!=voiceless-obstruents -> 10ms
                 end
                 when two-ahead!=E~ -> 70ms
               end
@@ -538,7 +538,7 @@ within sound=d,j,m,n,r,t,u
                 when three-ahead!=a syllables-left=at-least-4 words-left=under-4 -> 10ms
                 within word-size=under-2 two-ahead!=b,f,g,m,s,t,v syllables-left=under-8 stress!=none phrase-type!=yes-no nuclear-tone!=reporting
                   when three-ahead!=a -> 70ms
-                  when two-ahead=pause,S,f,k,p,s,t -> 70ms
+                  when two-ahead=unvoiced-except-glottal -> 70ms
                 end
                 otherwise -> 10ms
               end
@@ -555,7 +555,7 @@ within sound=d,j,m,n,r,t,u
             end
             when syllable-size=at-least-5 two-back!=r two-ahead!=d -> 10ms
           end
-          when word-size=at-least-3 sound!=S,f,k,p,s,t -> 10ms
+          when word-size=at-least-3 sound!=voiceless-obstruents -> 10ms
           otherwise -> 70ms
         end
         within word-type=rise
@@ -563,7 +563,7 @@ within sound=d,j,m,n,r,t,u
           within two-back!=f
             within before=A,E,Z,a,a~,c,e,f,l,m,n,oe,o~,s,u,w
               when two-back=t before=E -> 70ms
-              when two-back!=t before=a next-join!=none sound=S,f,k,p,s,t -> long-t
+              when two-back!=t before=a next-join!=none sound=voiceless-obstruents -> long-t
             end
             when before!=A,E,Z,a,a~,c,e,f,l,m,n,oe,o~,s,u,w two-back!=l,r -> 70ms
           end
@@ -572,27 +572,27 @@ within sound=d,j,m,n,r,t,u
           within word-accent=unaccented
             within before=A,E,U,Z,c,e,f,i,l,m,oe,o~,r,s,u,v,y,z
               within two-back!=unlisted,pause,E~,H,I,R,U,Y,a~,b,n,ng,nj,o,oe,oe~,p,x,N,@E,?,edge
-                when before=c sound!=S,f,k,p,s,t two-back=l,r -> sound-d
-                when next-join=word two-ahead=A before=pause,S,f,k,p,s,t -> 70ms
+                when before=c sound!=voiceless-obstruents two-back=l,r -> sound-d
+                when next-join=word two-ahead=A before=unvoiced-except-glottal -> 70ms
                 within before!=c
                   within next-join=word
-                    when two-ahead=c sound!=S,f,k,p,s,t -> sound-d
+                    when two-ahead=c sound!=voiceless-obstruents -> sound-d
                     when two-ahead!=A,E,E~,H,I,Y,a,a~,c,d,i,k,l,n,oe,p,r,t two-back!=f,m previous-stress!=primary -> 70ms
                   end
                   when next-join!=word two-ahead=E~ two-back=labials -> 70ms
                 end
-                when next-join!=word two-ahead!=E~ before=E sound!=S,f,k,p,s,t -> sound-d
+                when next-join!=word two-ahead!=E~ before=E sound!=voiceless-obstruents -> sound-d
               end
-              when two-back=unlisted,pause,E~,H,I,R,U,Y,a~,b,n,ng,nj,o,oe,oe~,p,x,N,@E,?,edge before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+              when two-back=unlisted,pause,E~,H,I,R,U,Y,a~,b,n,ng,nj,o,oe,oe~,p,x,N,@E,?,edge before!=vowels-and-N,pause -> 70ms
             end
             when before!=A,E,U,Z,c,e,f,i,l,m,oe,o~,r,s,u,v,y,z two-ahead!=S,f,r,u,v,y two-back!=glides -> 70ms
           end
           within word-accent!=unaccented
             when before=x -> 70ms
-            within two-ahead=Y before=pause,S,f,k,p,s,t
+            within two-ahead=Y before=unvoiced-except-glottal
               when two-back=t -> 70ms
-              when sound=S,f,k,p,s,t two-back=oral-stops word-size=under-3 -> long-t
-              when sound!=S,f,k,p,s,t syllable-size=at-least-4 -> sound-d
+              when sound=voiceless-obstruents two-back=oral-stops word-size=under-3 -> long-t
+              when sound!=voiceless-obstruents syllable-size=at-least-4 -> sound-d
             end
             within two-ahead!=Y
               when three-ahead=Y two-ahead=oral-stops -> 70ms
@@ -601,8 +601,8 @@ within sound=d,j,m,n,r,t,u
                   within next-join=word
                     within two-back=S,Z,g,l,m,s,v,w
                       when two-ahead=E -> 70ms
-                      when three-ahead=labiodentals sound!=S,f,k,p,s,t -> sound-d
-                      when three-ahead=a sound!=S,f,k,p,s,t -> sound-d
+                      when three-ahead=labiodentals sound!=voiceless-obstruents -> sound-d
+                      when three-ahead=a sound!=voiceless-obstruents -> sound-d
                     end
                     when two-back!=S,Z,g,l,m,s,v,w before!=a -> 70ms
                   end
@@ -618,9 +618,9 @@ within sound=d,j,m,n,r,t,u
                     end
                     within three-ahead=t
                       when before=@E -> 70ms
-                      within before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+                      within before!=vowels-and-N,pause
                         when stress=secondary -> 70ms
-                        when sound!=S,f,k,p,s,t stress=none -> sound-d
+                        when sound!=voiceless-obstruents stress=none -> sound-d
                       end
                     end
                     when three-ahead!=t before=c two-ahead=nasals -> 70ms
@@ -635,10 +635,10 @@ within sound=d,j,m,n,r,t,u
                   end
                   when phrase-type=or-question two-back=oral-stops -> 70ms
                   within two-back!=r phrase-type!=or-question
-                    when two-ahead=o~ before=pause,S,f,k,p,s,t -> 70ms
+                    when two-ahead=o~ before=unvoiced-except-glottal -> 70ms
                     within two-ahead!=o~ three-ahead=E word-accent=minor
                       when two-back!=b,l,s,v,y -> 70ms
-                      when sound!=S,f,k,p,s,t before=a -> sound-d
+                      when sound!=voiceless-obstruents before=a -> sound-d
                     end
                   end
                 end
@@ -651,12 +651,12 @@ within sound=d,j,m,n,r,t,u
                     when two-ahead!=a,o~ two-back=m before=r three-ahead=N stress!=none -> 70ms
                   end
                   within two-back!=r phrase-type!=or-question
-                    when three-ahead!=E,j two-back!=m two-ahead=c stress=primary before=pause,S,f,k,p,s,t -> 70ms
+                    when three-ahead!=E,j two-back!=m two-ahead=c stress=primary before=unvoiced-except-glottal -> 70ms
                     within two-ahead!=o~
                       when three-ahead!=E,j two-ahead!=c word=only two-back=l,r stress=primary -> 70ms
-                      when two-back!=m two-ahead!=c word!=only three-ahead=notyet before=a~ sound=S,f,k,p,s,t -> long-t
+                      when two-back!=m two-ahead!=c word!=only three-ahead=notyet before=a~ sound=voiceless-obstruents -> long-t
                       within three-ahead!=E,j,notyet two-back!=m two-ahead!=c
-                        within word!=only before=a sound!=S,f,k,p,s,t
+                        within word!=only before=a sound!=voiceless-obstruents
                           when join=syllable -> sound-d
                         end
                       end
@@ -679,8 +679,8 @@ within sound=d,j,m,n,r,t,u
       when after!=pause -> 20ms
     end
     within sound!=glides
-      when two-back=p head-size=at-least-65 sound=S,f,k,p,s,t -> 2ms
-      when three-ahead=oe head-size=at-least-65 sound=S,f,k,p,s,t -> 2ms
+      when two-back=p head-size=at-least-65 sound=voiceless-obstruents -> 2ms
+      when three-ahead=oe head-size=at-least-65 sound=voiceless-obstruents -> 2ms
     end
     otherwise -> 1ms
   end
@@ -705,7 +705,7 @@ within sound=d,j,m,n,r,t,u
     end
     within after=m,n,nj,z
       within join=none
-        when after=fricatives sound=S,f,k,p,s,t -> 1ms
+        when after=fricatives sound=voiceless-obstruents -> 1ms
         within after!=fricatives
           when after=labials sound=glides -> 20ms
           when sound=glides -> sound-j-5ms
@@ -719,14 +719,14 @@ within sound=d,j,m,n,r,t,u
         within stress=primary
           when before=l,r -> 18ms
           within join=syllable
-            when sound=S,f,k,p,s,t -> 16ms
+            when sound=voiceless-obstruents -> 16ms
             otherwise -> 30ms
           end
         end
-        when stress!=primary after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 14ms
+        when stress!=primary after=vowels-and-N,pause -> 14ms
       end
       within word-accent!=weak
-        when join=word next-join=none after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 14ms
+        when join=word next-join=none after=vowels-and-N,pause -> 14ms
         within join!=word
           when two-ahead=o~ next-stress=primary,secondary -> 18ms
           when two-ahead=t word-accent=unaccented -> 18ms
@@ -737,14 +737,14 @@ within sound=d,j,m,n,r,t,u
       when sound=glides -> 47ms
       within three-ahead=j before=a,r
         when word-accent=unaccented -> 19ms
-        when sound!=S,f,k,p,s,t -> 17ms
+        when sound!=voiceless-obstruents -> 17ms
       end
       within three-ahead!=j
         when two-ahead=I three-ahead=l,r stress=none -> 14ms
         within two-ahead!=I
           within three-ahead=n
             when syllables-left=at-least-26 -> 18ms
-            when word-accent=unaccented sound=S,f,k,p,s,t -> short-t-5ms
+            when word-accent=unaccented sound=voiceless-obstruents -> short-t-5ms
           end
           when three-ahead=s two-ahead=l,r words-left=under-2 word-type=unaccented -> 18ms
         end
@@ -754,7 +754,7 @@ within sound=d,j,m,n,r,t,u
   end
   within previous-stress=none,secondary
     within syllable=first
-      within after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within after!=vowels-and-N,pause
         when after=fricatives -> 1ms
         otherwise -> 10ms
       end
@@ -763,21 +763,21 @@ within sound=d,j,m,n,r,t,u
         otherwise -> 54ms
       end
       within two-back!=a~
-        when three-ahead=j two-ahead=pause,S,f,k,p,s,t sound!=S,f,k,p,s,t previous-stress=none -> 4ms
+        when three-ahead=j two-ahead=unvoiced-except-glottal sound!=voiceless-obstruents previous-stress=none -> 4ms
         within three-ahead!=j
           within before=o three-ahead=E~,Y,oe~,@E word!=only
             when stress!=none syllables-left=under-18 -> 5ms
             otherwise -> 4ms
           end
           within before!=o syllable-index=under-1
-            when two-ahead=A sound!=S,f,k,p,s,t -> 4ms
+            when two-ahead=A sound!=voiceless-obstruents -> 4ms
             within two-ahead!=A
               within three-ahead=E~
-                when sound=S,f,k,p,s,t stress=none join!=syllable -> 5ms
+                when sound=voiceless-obstruents stress=none join!=syllable -> 5ms
                 when before=E,u,@E -> 4ms
               end
               within three-ahead!=E~
-                within before=pause,S,f,k,p,s,t syllables-left=at-least-6
+                within before=unvoiced-except-glottal syllables-left=at-least-6
                   when syllables-left=under-8 phrase-type!=yes-no -> 4ms
                   when next-stress=primary syllables-left=under-7 -> 4ms
                 end
@@ -793,8 +793,8 @@ within sound=d,j,m,n,r,t,u
                 when stress=none words-left=under-3 -> 4ms
               end
               within before!=pause,S,f,k,oe,p,s,t,y word!=only two-ahead=labials word-type!=fall
-                when three-ahead=a~ sound!=S,f,k,p,s,t stress=none -> 4ms
-                when syllable-from-end=under-3 three-ahead=r phrase-type!=statement sound!=S,f,k,p,s,t -> 4ms
+                when three-ahead=a~ sound!=voiceless-obstruents stress=none -> 4ms
+                when syllable-from-end=under-3 three-ahead=r phrase-type!=statement sound!=voiceless-obstruents -> 4ms
               end
               within three-ahead!=E~,a~ word!=only two-ahead=m,w
                 when word-type!=fall syllable-from-end=at-least-3 before=a -> 4ms
@@ -804,18 +804,18 @@ within sound=d,j,m,n,r,t,u
                 when phrase-type=exclamation two-back!=oe~ -> 4ms
               end
               when three-ahead!=E~ before!=pause,S,f,k,p,s,t,y,@E word!=only two-ahead=c stress=primary -> 4ms
-              within before!=pause,S,f,k,p,s,t,y,@E word!=only two-ahead!=b,c,m,p,w
+              within before!=pause,S,f,k,p,s,t,y,@E word!=only two-ahead!=labials,c
                 when three-ahead=z syllables-left=at-least-11 -> 4ms
               end
-              within word!=only two-ahead!=b,c,m,p,w syllables-left=at-least-4
+              within word!=only two-ahead!=labials,c syllables-left=at-least-4
                 within three-ahead=t syllable-size=at-least-4 before=E,r
                   when word-accent!=unaccented -> 4ms
                 end
               end
-              within before!=pause,S,f,k,p,s,t,y,@E word!=only two-ahead!=b,c,m,p,w
+              within before!=pause,S,f,k,p,s,t,y,@E word!=only two-ahead!=labials,c
                 when syllables-left=at-least-4 words-left=under-2 three-ahead=A,s -> 4ms
               end
-              within three-ahead!=E~,t,z word!=only two-ahead!=b,c,m,p,w
+              within three-ahead!=E~,t,z word!=only two-ahead!=labials,c
                 within syllables-left=4..7 words-left=at-least-2 word-type=rise
                   when before=l,r stress=none -> 4ms
                 end
@@ -823,7 +823,7 @@ within sound=d,j,m,n,r,t,u
               within word!=only two-ahead!=labials
                 when two-ahead!=c syllables-left=4..7 words-left=at-least-2 word-type!=rise before=E~ three-ahead=f -> 4ms
                 within syllables-left=4..7 words-left=at-least-2 word-type!=rise
-                  within two-ahead=pause,S,f,k,p,s,t before=a join=syllable
+                  within two-ahead=unvoiced-except-glottal before=a join=syllable
                     when three-ahead=i stress!=none -> 4ms
                   end
                 end
@@ -852,17 +852,17 @@ within sound=d,j,m,n,r,t,u
     end
     within syllable!=first
       within stress=primary
-        within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+        within after=vowels-and-N,pause
           within syllable-from-end=under-3
             when three-ahead=g syllables-left=at-least-31 -> 27ms
-            when word-accent=weak three-ahead=m sound!=S,f,k,p,s,t -> 20ms
+            when word-accent=weak three-ahead=m sound!=voiceless-obstruents -> 20ms
           end
           within syllable-from-end=at-least-3
             when word-accent=unaccented -> 28ms
             when two-back!=a~ syllables-left=under-11 -> 27ms
           end
         end
-        within after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+        within after!=vowels-and-N,pause
           when after!=b,m,n,z -> 35ms
           within after=fricatives
             when sound=glides -> 10ms
@@ -873,7 +873,7 @@ within sound=d,j,m,n,r,t,u
         end
         otherwise -> 30ms
       end
-      within after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within after!=vowels-and-N,pause
         when after!=labials -> 10ms
         when after=oral-stops -> 25ms
         otherwise -> 20ms
@@ -883,13 +883,13 @@ within sound=d,j,m,n,r,t,u
   end
   within next-join=syllable
     within stress=primary
-      when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+      when after=vowels-and-N,pause -> 30ms
       otherwise -> 25ms
     end
     when phrase-type=yes-no emphasis!=none syllables-left=7..55 -> 4ms
     otherwise -> 5ms
   end
-  within after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+  within after!=vowels-and-N,pause
     when after=f,z sound!=glides -> 1ms
     within after!=f,z
       within after!=nasals
@@ -921,7 +921,7 @@ within sound=d,j,m,n,r,t,u
           when next-stress=none -> 18ms
           within three-ahead=d,f,t
             when two-ahead=fricatives -> 27ms
-            when three-ahead=pause,S,f,k,p,s,t -> 26ms
+            when three-ahead=unvoiced-except-glottal -> 26ms
             otherwise -> 25ms
           end
         end
@@ -936,29 +936,29 @@ within sound=d,j,m,n,r,t,u
           within three-ahead!=c
             within words-left=under-2
               within two-ahead=i,l,n next-stress!=none
-                when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+                when before=vowels-and-N,pause -> 30ms
                 otherwise -> 20ms
               end
               within two-ahead!=i,l,n
                 within before=i,o~
-                  when sound=S,f,k,p,s,t -> short-t+5ms
+                  when sound=voiceless-obstruents -> short-t+5ms
                   when stress=none -> 26ms
                 end
                 within nuclear-tone!=before-tag next-stress=none three-ahead=o~,v
                   when before=e -> 28ms
-                  when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E phrase-type=statement -> 20ms
+                  when before!=vowels-and-N,pause phrase-type=statement -> 20ms
                 end
                 when next-stress=none two-ahead=S,Z,b,f,g,k,m,p,s,t three-ahead=E -> 27ms
-                when nuclear-tone!=before-tag three-ahead!=E~,o~,v next-stress=none two-ahead=velar-stops sound=S,f,k,p,s,t -> short-t+2ms
+                when nuclear-tone!=before-tag three-ahead!=E~,o~,v next-stress=none two-ahead=velar-stops sound=voiceless-obstruents -> short-t+2ms
                 within before!=E,i,o~ nuclear-tone!=before-tag next-stress=none
-                  when two-ahead=b,g,k,m,p,r,t sound!=S,f,k,p,s,t three-ahead=l,r -> 26ms
+                  when two-ahead=b,g,k,m,p,r,t sound!=voiceless-obstruents three-ahead=l,r -> 26ms
                 end
                 within next-stress=none two-ahead!=S,Z,b,f,g,k,m,p,r,s,t
                   when three-ahead=s,w -> 27ms
-                  when three-ahead=b before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 27ms
+                  when three-ahead=b before!=vowels-and-N,pause -> 27ms
                 end
                 within nuclear-tone!=before-tag three-ahead!=E~ next-stress!=none
-                  when before=E stress=none sound=S,f,k,p,s,t -> short-t+2ms
+                  when before=E stress=none sound=voiceless-obstruents -> short-t+2ms
                 end
                 when three-ahead!=E~ next-stress!=none before=E stress=none -> 27ms
                 within before!=i,o~ nuclear-tone!=before-tag
@@ -971,11 +971,11 @@ within sound=d,j,m,n,r,t,u
             when three-ahead=nasals syllables-left=under-7 phrase-type=statement -> 20ms
             within three-ahead!=nasals
               within two-ahead=pause,S,Z,a,a~,b,d,e,f
-                when three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E words-left=at-least-15 -> 27ms
+                when three-ahead=vowels-and-N,pause words-left=at-least-15 -> 27ms
                 when three-ahead=E,Y,a,a~,e two-ahead!=Z before=a -> 24ms
                 when two-ahead!=Z next-stress!=secondary words-left=under-4 three-ahead=a -> 20ms
                 within three-ahead=E,Y,a,a~,e
-                  when words-left=under-4 two-ahead=pause,S,f,k,p,s,t next-stress=none -> 27ms
+                  when words-left=under-4 two-ahead=unvoiced-except-glottal next-stress=none -> 27ms
                   when two-ahead!=Z next-stress!=secondary -> 30ms
                   otherwise -> 27ms
                 end
@@ -984,10 +984,10 @@ within sound=d,j,m,n,r,t,u
               within two-ahead!=pause,S,Z,a,a~,b,d,e,f
                 within two-ahead=r
                   when three-ahead=a,a~ before!=oe~ -> 27ms
-                  when three-ahead!=a,a~ sound=S,f,k,p,s,t -> short-t+2ms
+                  when three-ahead!=a,a~ sound=voiceless-obstruents -> short-t+2ms
                   when three-ahead=oe before=e next-stress=none -> 27ms
                 end
-                when three-ahead=labials before=e,o~ sound=S,f,k,p,s,t -> short-t+5ms
+                when three-ahead=labials before=e,o~ sound=voiceless-obstruents -> short-t+5ms
                 when two-ahead!=r three-ahead=p before!=e,o~ phrase-type!=comma next-stress=primary -> 20ms
                 when three-ahead=labials before!=e,o~ phrase-type!=comma -> 30ms
                 within two-ahead!=r
@@ -995,7 +995,7 @@ within sound=d,j,m,n,r,t,u
                   when three-ahead=g next-stress=secondary -> 27ms
                   when stress=secondary three-ahead=l,r -> 27ms
                   when syllables-left=under-23 next-stress=secondary three-ahead=r before=e -> 28ms
-                  within stress!=secondary next-stress=secondary before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+                  within stress!=secondary next-stress=secondary before!=vowels-and-N,pause
                     when syllables-left=under-11 -> 20ms
                   end
                 end
@@ -1026,7 +1026,7 @@ within sound=d,j,m,n,r,t,u
         within three-ahead!=E~,S,a,b,o,p,r,w
           within two-ahead=a~,d,k before=E,a,u
             when before=u -> 23ms
-            when sound=S,f,k,p,s,t -> short-t+1ms
+            when sound=voiceless-obstruents -> short-t+1ms
             otherwise -> 27ms
           end
           within two-ahead!=a~,d,k
@@ -1034,20 +1034,20 @@ within sound=d,j,m,n,r,t,u
             within two-ahead=postalveolars
               within words-left=under-6
                 within words-left=at-least-2
-                  within sound=S,f,k,p,s,t
+                  within sound=voiceless-obstruents
                     when syllables-left=at-least-7 -> short-t
                     when syllables-left=under-5 -> short-t+1ms
                   end
                   otherwise -> 30ms
                 end
-                when sound=S,f,k,p,s,t -> short-t-5ms
+                when sound=voiceless-obstruents -> short-t-5ms
               end
-              when sound=S,f,k,p,s,t -> short-t
+              when sound=voiceless-obstruents -> short-t
               otherwise -> 20ms
             end
             within three-ahead=A
-              within before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-                when sound=S,f,k,p,s,t -> short-t+1ms
+              within before=vowels-and-N,pause
+                when sound=voiceless-obstruents -> short-t+1ms
                 otherwise -> 27ms
               end
               when next-stress=none word-type=unaccented -> 18ms
@@ -1055,15 +1055,15 @@ within sound=d,j,m,n,r,t,u
             within three-ahead!=A
               when two-ahead=i three-ahead=v,z -> 27ms
               within two-ahead!=i
-                within three-ahead=a~ sound!=S,f,k,p,s,t
-                  when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 27ms
+                within three-ahead=a~ sound!=voiceless-obstruents
+                  when before=vowels-and-N,pause -> 27ms
                   otherwise -> 20ms
                 end
-                when word-type=rise before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E three-ahead=pause,S,f,k,p,s,t -> 20ms
-                when three-ahead!=a~ word-type=rise before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
+                when word-type=rise before=vowels-and-N,pause three-ahead=unvoiced-except-glottal -> 20ms
+                when three-ahead!=a~ word-type=rise before=vowels-and-N,pause -> 25ms
                 within word-type!=rise three-ahead=labials
                   within before!=E
-                    when sound=S,f,k,p,s,t -> short-t+1ms
+                    when sound=voiceless-obstruents -> short-t+1ms
                     otherwise -> 28ms
                   end
                   when stress=none two-ahead=r -> 24ms
@@ -1072,7 +1072,7 @@ within sound=d,j,m,n,r,t,u
                   when two-ahead=oral-stops -> 24ms
                   when before!=A phrase-type=statement -> 27ms
                 end
-                when word-type!=rise next-stress!=edge two-ahead=o three-ahead=pause,S,f,k,p,s,t -> 24ms
+                when word-type!=rise next-stress!=edge two-ahead=o three-ahead=unvoiced-except-glottal -> 24ms
               end
             end
           end
@@ -1098,7 +1098,7 @@ within sound=d,j,m,n,r,t,u
           when before=u -> 26ms
           otherwise -> 27ms
         end
-        when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 27ms
+        when before!=vowels-and-N,pause -> 27ms
       end
       within three-ahead!=pause,Z,a,b,c,f,i,m,p,t,v
         when word-accent=unaccented -> 28ms
@@ -1132,7 +1132,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                 end
                 otherwise -> 1ms
               end
-              when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+              when sound!=vowels-and-N -> 10ms
               when after=labials -> 20ms
               when sound=U -> 35ms
               otherwise -> 65ms
@@ -1146,16 +1146,16 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             when before=l,r -> 70ms
           end
           within after!=pause,U,c,m,n
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
-            when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+            when sound!=vowels-and-N -> 25ms
+            when after!=vowels-and-N,pause -> 50ms
           end
         end
         within after!=pause,U,c,l,m,n,x
-          within sound=S,f,k,p,s,t
+          within sound=voiceless-obstruents
             when after=u -> sound-f+2ms
             when carry=on -> 10ms
           end
-          within sound!=S,f,k,p,s,t
+          within sound!=voiceless-obstruents
             when onset=none three-ahead=o~ two-ahead=z -> 10ms
             when onset!=none after=u -> 26ms
           end
@@ -1200,7 +1200,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             within two-back=r
               when after=I,a,b,i join!=word -> 40ms
               within after!=I,a,b,i
-                when sound=S,f,k,p,s,t -> 40ms
+                when sound=voiceless-obstruents -> 40ms
                 within syllable-size=at-least-4 after=E
                   when previous-stress=none -> 40ms
                   when before=pause emphasis=none -> 40ms
@@ -1214,22 +1214,22 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                 when after!=oe -> 40ms
                 when two-back=labials before!=i -> 40ms
               end
-              when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after=e -> 60ms
+              when sound=vowels-and-N after=e -> 60ms
             end
           end
           within two-back=unlisted,pause,E~,I,R,U,Y,b,d,eu,m,n,ng,nj,oe,oe~,o~,u,x,? after=E,a,e
-            when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 60ms
+            when sound=vowels-and-N -> 60ms
             otherwise -> 40ms
           end
           otherwise -> 70ms
         end
-        when after=a~ sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+        when after=a~ sound!=vowels-and-N -> 30ms
         within after!=a~
           within onset=none before!=unlisted,pause,R,Z,b,ng,nj,p,s,x,N,@E,?,edge
             within before!=g
               within before=d
                 when after=e -> 60ms
-                when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+                when after=vowels-and-N,pause -> 70ms
               end
               when before!=unlisted,pause,R,S,Z,b,d,f,g,k,ng,nj,p,s,t,x,y,z,N,@E,?,edge syllable=mid after=oe -> 70ms
               within syllable!=mid before=t join!=none
@@ -1238,15 +1238,15 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                 otherwise -> 70ms
               end
               within before!=unlisted,pause,R,Z,b,d,g,ng,nj,p,s,t,x,y,z,N,@E,?,edge syllable!=mid two-back=c
-                when sound!=S,f,k,p,s,t -> 1ms
+                when sound!=voiceless-obstruents -> 1ms
               end
               when syllable!=mid two-back=o before=palatals -> 1ms
               within before!=unlisted,pause,R,Z,b,d,g,ng,nj,p,s,t,x,y,z,N,@E,?,edge syllable!=mid
                 when two-back!=o sound=U three-ahead=a -> 79ms
-                when two-back=N sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+                when two-back=N sound!=vowels-and-N -> 1ms
               end
               within syllable!=mid
-                when sound!=U two-back=y before=oe after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+                when sound!=U two-back=y before=oe after!=vowels-and-N,pause -> 1ms
                 within two-back!=c,o,y,N sound!=U
                   when two-ahead=Y before=r after!=i -> 70ms
                   when two-ahead!=Y after=E three-ahead=e before=oe -> 70ms
@@ -1268,10 +1268,10 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
               within before!=unlisted,pause,E~,R,Z,b,d,g,ng,nj,p,s,t,x,y,z,N,@E,?,edge syllable!=mid sound!=U
                 when two-ahead!=Y two-back=j after=oe -> 70ms
               end
-              when two-back!=c,o,y two-ahead!=Y before=o~ sound=S,f,k,p,s,t after=oe -> 36ms
+              when two-back!=c,o,y two-ahead!=Y before=o~ sound=voiceless-obstruents after=oe -> 36ms
               within before=unlisted,pause,R,Z,b,g,ng,nj,p,s,x,y,z,N,@E,?,edge same-syllable-ahead=no
-                when two-back=velars sound!=S,f,k,p,s,t -> 70ms
-                when two-back!=velars three-ahead=edge sound=S,f,k,p,s,t after!=a -> 36ms
+                when two-back=velars sound!=voiceless-obstruents -> 70ms
+                when two-back!=velars three-ahead=edge sound=voiceless-obstruents after!=a -> 36ms
               end
               when three-ahead=oral-stops after=i -> 40ms
               within before=unlisted,pause,R,Z,b,g,ng,nj,p,s,x,y,z,N,@E,?,edge same-syllable-ahead!=no next-stress=none,secondary
@@ -1293,7 +1293,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
               otherwise -> 40ms
             end
             when after!=a -> 70ms
-            when sound=S,f,k,p,s,t -> 40ms
+            when sound=voiceless-obstruents -> 40ms
           end
           within onset!=none after!=a
             when after=y -> 70ms
@@ -1311,14 +1311,14 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           otherwise -> 80ms
         end
         within after=U stress!=primary
-          when sound=S,f,k,p,s,t -> long-k-5ms
+          when sound=voiceless-obstruents -> long-k-5ms
           otherwise -> 45ms
         end
         within after!=U
           when sound=c join=syllable -> sound-c+5ms
           within sound!=c
             when after=a sound=A before!=d,g,k,m,s,t,y -> sound-A+5ms
-            when after!=a sound=S,f,k,p,s,t -> long-k-5ms
+            when after!=a sound=voiceless-obstruents -> long-k-5ms
           end
         end
         otherwise -> 30ms
@@ -1326,7 +1326,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
       within sound=E~,H,I,c,eu,g,k,oe,y,@E
         within after=E
           within same-syllable-before!=no
-            when phrase-type=or-question before!=pause,S,f,k,p,s,t -> 70ms
+            when phrase-type=or-question before!=unvoiced-except-glottal -> 70ms
             within phrase-type!=or-question word-size=under-2
               when two-ahead=e before!=postalveolars -> 70ms
               when two-back=t before=pause -> 70ms
@@ -1339,7 +1339,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             otherwise -> 30ms
           end
           within two-back=l,r
-            when two-ahead=i sound=S,f,k,p,s,t -> 70ms
+            when two-ahead=i sound=voiceless-obstruents -> 70ms
             within two-ahead!=i
               when three-ahead=z before=I -> 70ms
               within three-ahead!=z
@@ -1351,7 +1351,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
               end
             end
           end
-          when three-ahead=@E two-back=n two-ahead!=pause,S,f,k,p,s,t -> 70ms
+          when three-ahead=@E two-back=n two-ahead!=unvoiced-except-glottal -> 70ms
         end
         within after!=E
           within syllable=only
@@ -1371,11 +1371,11 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           end
           within after=oral-stops sound=E~,g,k,y
             when sound=y -> 20ms
-            when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 15ms
+            when sound=vowels-and-N -> 15ms
             otherwise -> 1ms
           end
           within after!=oral-stops
-            within before=N after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+            within before=N after=vowels-and-N,pause
               when after!=e -> 30ms
               when join=syllable -> 80ms
               otherwise -> 60ms
@@ -1387,7 +1387,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                 otherwise -> 70ms
               end
               within sound=I
-                within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+                within after=vowels-and-N,pause
                   when before=l,r -> 30ms
                   otherwise -> 40ms
                 end
@@ -1395,31 +1395,31 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
               end
               within sound!=I
                 within two-ahead=pause
-                  when after=oe before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
-                  when after=y sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
-                  when join=word after=i sound!=S,f,k,p,s,t -> 30ms
+                  when after=oe before!=vowels-and-N,pause -> 70ms
+                  when after=y sound=vowels-and-N -> 40ms
+                  when join=word after=i sound!=voiceless-obstruents -> 30ms
                   when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,o,oe,oe~,o~,u,x,N,@E join=word before=labials -> 60ms
                 end
                 within two-ahead!=pause
                   within stress=secondary
                     within before=t
                       when after=e -> 30ms
-                      when after=i sound!=S,f,k,p,s,t -> 30ms
+                      when after=i sound!=voiceless-obstruents -> 30ms
                     end
                     when before=s after=e -> 50ms
-                    when before!=s,t sound=c after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 60ms
+                    when before!=s,t sound=c after=vowels-and-N,pause -> 60ms
                   end
                   within sound=c
-                    when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E before=nasals -> 57ms
+                    when after=vowels-and-N,pause before=nasals -> 57ms
                     when after=e join!=syllable -> 60ms
                   end
-                  when stress!=secondary sound=c after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+                  when stress!=secondary sound=c after=vowels-and-N,pause -> 70ms
                 end
                 when stress!=secondary sound!=S,c,f,k,p,s,t two-ahead=x -> 70ms
                 within two-ahead!=pause stress!=secondary
-                  when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=oral-stops join=syllable -> 40ms
+                  when after=vowels-and-N,pause sound!=oral-stops join=syllable -> 40ms
                   when sound=oe after=e -> 60ms
-                  when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=oral-stops -> 30ms
+                  when after=vowels-and-N,pause sound!=oral-stops -> 30ms
                   when two-ahead!=x next-join=syllable after=e -> 50ms
                 end
                 within stress!=secondary two-ahead!=x next-join!=syllable
@@ -1434,9 +1434,9 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
       within sound!=E~,H,I,c,eu,g,k,oe,y,@E
         within sound=Y,i,ng
           within after!=oral-stops
-            when join=syllable sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
+            when join=syllable sound=vowels-and-N -> 40ms
             within join!=syllable
-              when sound=Y after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
+              when sound=Y after!=vowels-and-N,pause -> 25ms
               within sound!=Y before=nj two-back=E,I
                 when word-type=unaccented -> 25ms
                 when word-type!=4 -> 50ms
@@ -1447,7 +1447,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           when sound!=Y -> 20ms
         end
         within sound!=Y,i,ng
-          within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within after=vowels-and-N,pause
             within after=i,y
               when sound!=A -> 30ms
               when before=a -> sound-A+5ms
@@ -1477,7 +1477,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
       end
       within after!=alveolars
         within sound!=A,i,k,@E
-          when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 35ms
+          when after!=vowels-and-N,pause -> 35ms
           when join=syllable -> 40ms
           when after=u sound!=eu -> 80ms
           otherwise -> 30ms
@@ -1487,26 +1487,26 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           otherwise -> 30ms
         end
         within after!=c,x
-          within join=none sound=S,f,k,p,s,t
-            when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> long-k+5ms
+          within join=none sound=voiceless-obstruents
+            when after=vowels-and-N,pause -> long-k+5ms
             otherwise -> short-k+5ms
           end
           within join!=none
-            within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=S,f,k,p,s,t
+            within after=vowels-and-N,pause sound!=voiceless-obstruents
               when join=syllable -> 40ms
               when after=u -> 80ms
               otherwise -> 30ms
             end
-            when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound=S,f,k,p,s,t -> short-k+5ms
+            when after!=vowels-and-N,pause sound=voiceless-obstruents -> short-k+5ms
           end
         end
       end
     end
     within sound!=A,Y,eu,i,k,y,@E
-      within sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within sound!=vowels-and-N
         within after=m,n,u,x
           within sound!=glides
-            when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+            when after!=vowels-and-N,pause -> 10ms
             when after=u -> 20ms
             otherwise -> 15ms
           end
@@ -1520,12 +1520,12 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           within before=S,d,f
             when sound=I after=labials -> 35ms
             within sound!=I
-              within before=pause,S,f,k,p,s,t
+              within before=unvoiced-except-glottal
                 when stress=none after!=labials -> 35ms
                 when sound=c after!=labials -> sound-c
                 when stress!=none sound!=c after=labials -> 35ms
               end
-              when before!=pause,S,f,k,p,s,t after!=labials -> 35ms
+              when before!=unvoiced-except-glottal after!=labials -> 35ms
             end
           end
           within before!=S,d,f
@@ -1538,7 +1538,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
         end
         within join!=none
           within two-ahead=pause,Y,k,o,r,y
-            when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+            when after=vowels-and-N,pause -> 30ms
             when stress=none after!=labials -> 35ms
             within stress!=none
               when sound=c after!=labials -> sound-c
@@ -1546,11 +1546,11 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             end
           end
           within two-ahead!=pause,Y,k,o,r,y
-            within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+            within after=vowels-and-N,pause
               when sound=I -> 40ms
               when two-ahead!=d -> 30ms
               when after=c -> 70ms
-              when two-back=pause,S,f,k,p,s,t -> 25ms
+              when two-back=unvoiced-except-glottal -> 25ms
               otherwise -> 22ms
             end
             within sound!=oe
@@ -1572,7 +1572,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
               otherwise -> 30ms
             end
             within before!=m,p,t
-              when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+              when after=vowels-and-N,pause -> 30ms
               when sound=c after!=labials -> sound-c
               when sound!=c after=labials -> 35ms
             end
@@ -1583,7 +1583,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             within before=j,N
               when after=alveolars -> 20ms
               when after=u,x,@E -> 30ms
-              when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 80ms
+              when after=vowels-and-N,pause -> 80ms
               when sound=E~ two-ahead=f word-accent=unaccented -> 86ms
               within sound!=E~
                 when syllables-left=under-2 two-ahead=postalveolars -> 93ms
@@ -1594,7 +1594,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
               end
             end
             within before!=j,N
-              within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+              within after=vowels-and-N,pause
                 within sound=I
                   when after=c -> 40ms
                   otherwise -> 80ms
@@ -1636,7 +1636,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                 end
                 when before=labials after=labials sound=c -> 20ms
                 when stress=none after=labials sound=c -> 20ms
-                when before!=a~,b,m,p,w stress=none after!=labials sound=E~ -> 20ms
+                when before!=labials,a~ stress=none after!=labials sound=E~ -> 20ms
                 within before!=velars three-ahead!=I phrase-type!=or-question
                   when syllable-index=under-1 -> 35ms
                   when two-back!=e sound=c after!=labials -> sound-c
@@ -1664,10 +1664,10 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
     otherwise -> 20ms
   end
   within sound=w,N
-    within before=A,E~,S,Z,a,b,d,f,g,k,p,s,t,v,z
+    within before=obstruents,A,E~,a
       within after!=a~,b,m
         when after=l,r -> 40ms
-        when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 35ms
+        when after!=vowels-and-N,pause -> 35ms
         when after=e,i,@E -> 30ms
         when join=syllable -> 85ms
         otherwise -> 75ms
@@ -1687,7 +1687,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           end
           within three-ahead!=pause,E,H,I,U,Y,Z,a,a~,c,d,e,f,i,j,k,l,m,n,o,oe,oe~,o~,p,r,s,t,u,v,y,z,N,@E,notyet,edge
             when before!=fricatives -> 20ms
-            when before=pause,S,f,k,p,s,t -> 23ms
+            when before=unvoiced-except-glottal -> 23ms
           end
         end
         within two-back!=j
@@ -1714,7 +1714,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
         end
       end
     end
-    within before!=A,E~,S,Z,a,b,d,f,g,k,p,s,t,v,z
+    within before!=obstruents,A,E~,a
       within after=vowels
         when after!=a~,c,e,i,x,y,@E -> 85ms
         when before=j -> 69ms
@@ -1739,7 +1739,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
     within after=E,a,a~,c,e,l
       within sound=e
         when after!=E,e,l -> sound-e
-        when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 60ms
+        when after=vowels-and-N,pause -> 60ms
         otherwise -> 20ms
       end
       when sound=E after!=a,a~ -> sound-E
@@ -1760,43 +1760,43 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
   within after!=pause,E,I,U,Y,a,b,c,e,i,l,n,oe,x,y,@E
     within sound=a~,b,e,o~,p,x
       within join=word
-        within after=a~ sound!=S,f,k,p,s,t
+        within after=a~ sound!=voiceless-obstruents
           when sound=e -> sound-e
           otherwise -> 30ms
         end
         within after!=a~
-          within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within after=vowels-and-N,pause sound=vowels-and-N
             when sound=a~ -> 90ms
             otherwise -> 30ms
           end
-          when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+          when after!=vowels-and-N,pause sound!=vowels-and-N -> 10ms
         end
       end
       otherwise -> 20ms
     end
-    within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-      when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 35ms
+    within sound=vowels-and-N
+      when after!=vowels-and-N,pause -> 35ms
       within join!=syllable
         when sound!=E after!=a~ -> 90ms
         otherwise -> 30ms
       end
       when sound!=E -> 90ms
     end
-    within sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+    within sound!=vowels-and-N
       within sound!=s,z
         when after=a~ -> 60ms
-        when sound=l,r after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+        when sound=l,r after!=vowels-and-N,pause -> 30ms
         within sound!=l,r
-          within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within after=vowels-and-N,pause
             when two-back=vowels -> 48ms
             when two-ahead=pause two-back=t -> 60ms
             otherwise -> 45ms
           end
-          when sound!=S,f,k,p,s,t -> 10ms
+          when sound!=voiceless-obstruents -> 10ms
         end
         otherwise -> 20ms
       end
-      when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+      when after!=vowels-and-N,pause -> 10ms
       when two-ahead=g before=A join=syllable -> 65ms
     end
     otherwise -> 40ms
@@ -1804,9 +1804,9 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
   within after=pause
     when two-ahead=nj head-size=at-least-65 -> 2ms
     within two-ahead!=nj head-size=at-least-65 phrase=first
-      within three-ahead=A,E,E~,Y,a,a~,c,e,eu,i,k,o,oe,oe~,o~,p,r,s,t,v,z,N,notyet before!=pause,S,f,k,p,s,t two-back!=postalveolars
-        when two-back=y sound=S,f,k,p,s,t -> 2ms
-        when two-back=A two-ahead!=pause,S,f,k,p,s,t -> 2ms
+      within three-ahead=A,E,E~,Y,a,a~,c,e,eu,i,k,o,oe,oe~,o~,p,r,s,t,v,z,N,notyet before!=unvoiced-except-glottal two-back!=postalveolars
+        when two-back=y sound=voiceless-obstruents -> 2ms
+        when two-back=A two-ahead!=unvoiced-except-glottal -> 2ms
         when two-back!=r -> 1ms
         when two-ahead=d,p,t,N -> 1ms
       end
@@ -1820,23 +1820,23 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
         within word=mid
           within three-ahead=E~,i,j,s,u,v,w two-ahead!=pause,b,t,v,z
             when stress=none -> 91ms
-            when two-ahead=pause,S,f,k,p,s,t -> 65ms
+            when two-ahead=unvoiced-except-glottal -> 65ms
             otherwise -> 75ms
           end
           within three-ahead!=E~,i,j,s,u,v,w
             within two-ahead=f,g,p
               within stress!=none
-                when two-ahead=pause,S,f,k,p,s,t -> 35ms
+                when two-ahead=unvoiced-except-glottal -> 35ms
                 otherwise -> 75ms
               end
-              when two-back=pause,S,f,k,p,s,t -> 91ms
+              when two-back=unvoiced-except-glottal -> 91ms
             end
             within two-ahead!=f,g,p
-              within two-ahead!=pause,S,f,k,p,s,t
+              within two-ahead!=unvoiced-except-glottal
                 when stress=none -> 91ms
                 otherwise -> 75ms
               end
-              when stress=none two-back!=pause,S,f,k,p,s,t -> 74ms
+              when stress=none two-back!=unvoiced-except-glottal -> 74ms
               when stress!=none syllables-left=at-least-2 -> 65ms
             end
           end
@@ -1879,7 +1879,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
         end
         within stress=primary
           within three-ahead=pause,E,I,Y,Z,a,a~,b,c,d,e,f,g,i,k,l,m,n,o,oe~,o~,p,r,s,t,u,w,y,z,@E,notyet,edge
-            within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+            within after=vowels-and-N,pause
               when onset=none -> 80ms
               otherwise -> short-o~
             end
@@ -1899,7 +1899,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           end
           within three-ahead!=pause,E,I,Y,Z,a,a~,b,c,d,e,f,g,i,k,l,m,n,o,oe~,o~,p,r,s,t,u,w,y,z,@E,notyet,edge
             within two-ahead=labials
-              when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 78ms
+              when after=vowels-and-N,pause -> 78ms
               otherwise -> long-o~+1ms
             end
             when two-back!=i -> middle-o~-5ms
@@ -1910,7 +1910,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             when syllables-left=under-2 -> long-o~+2ms
             otherwise -> short-o~+3ms
           end
-          when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> short-o~
+          when after=vowels-and-N,pause -> short-o~
           within word-accent=unaccented
             within previous-stress=secondary
               when three-ahead=e -> 76ms
@@ -1920,17 +1920,17 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             within words-left=under-10
               within words-left=under-6
                 when words-left=under-5 phrase-type=statement syllables-left=under-5 two-back=E -> 138ms
-                when two-back!=pause,S,f,k,p,s,t syllables-left=under-7 words-left=under-4 -> long-o~+1ms
+                when two-back!=unvoiced-except-glottal syllables-left=under-7 words-left=under-4 -> long-o~+1ms
                 when words-left=3..4 phrase-type=statement syllables-left=6..7 -> 138ms
               end
               within words-left=at-least-6
                 when words-left=under-9 syllables-left=at-least-16 -> long-o~+1ms
-                when two-back!=pause,S,f,k,p,s,t words-left=under-8 syllables-left=at-least-11 -> 138ms
+                when two-back!=unvoiced-except-glottal words-left=under-8 syllables-left=at-least-11 -> 138ms
                 when words-left=under-9 syllables-left=10..14 phrase-type=statement -> long-o~+1ms
-                when two-back!=pause,S,f,k,p,s,t -> 138ms
+                when two-back!=unvoiced-except-glottal -> 138ms
               end
             end
-            when words-left=at-least-10 two-back=pause,S,f,k,p,s,t syllables-left=28..29 -> 138ms
+            when words-left=at-least-10 two-back=unvoiced-except-glottal syllables-left=28..29 -> 138ms
             otherwise -> long-o~+1ms
           end
           within two-ahead=A,E,E~,a,b,e,i,j,oe
@@ -1962,14 +1962,14 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
       end
       when after=alveolars -> 35ms
       when after!=b,c -> 80ms
-      when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+      when after=vowels-and-N,pause -> 70ms
     end
     otherwise -> 30ms
   end
   within after=c
     when sound=b,l,p -> 20ms
     when sound!=postalveolars -> 40ms
-    when next-join!=none,syllable sound!=S,f,k,p,s,t -> 70ms
+    when next-join!=none,syllable sound!=voiceless-obstruents -> 70ms
     otherwise -> 45ms
   end
   within after=@E
@@ -1983,53 +1983,53 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
         within after=oral-stops
           when sound=l,r -> sound-l
           within sound!=a
-            when sound=S,f,k,p,s,t -> 1ms
+            when sound=voiceless-obstruents -> 1ms
             otherwise -> 15ms
           end
         end
         within after!=oral-stops
           within after=a
-            when sound=S,f,k,p,s,t -> 20ms
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+            when sound=voiceless-obstruents -> 20ms
+            when sound!=vowels-and-N -> 50ms
           end
           within after!=a
             when after=e sound=E -> sound-E
             within after!=e
               within after!=i
                 when sound=E,a,e before=k after=E -> 30ms
-                when sound=unlisted,pause,H,R,Z,b,d,g,j,l,m,n,ng,nj,r,v,w,z,?,edge before=k after!=E stress=primary -> 25ms
+                when sound!=voiceless-obstruents,vowels-and-N before=k after!=E stress=primary -> 25ms
                 within sound=E,a,e,l,s
-                  when sound!=S,f,k,p,s,t -> 20ms
-                  when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+                  when sound!=voiceless-obstruents -> 20ms
+                  when after=vowels-and-N,pause -> 20ms
                   when after!=l,r -> 10ms
                 end
                 otherwise -> 25ms
               end
-              when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+              when sound!=vowels-and-N -> 20ms
               when sound=a -> 80ms
             end
           end
         end
         otherwise -> 30ms
       end
-      within after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within after!=vowels-and-N,pause
         when after=l,r -> 25ms
         otherwise -> 10ms
       end
     end
     within next-class!=liquid,nasal,fricative,stop,pause
-      when after=l,r sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
+      when after=l,r sound!=vowels-and-N -> 25ms
       within after!=l,r
         within after=alveolars
           when sound=Z,b,p,s,z -> 10ms
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+          when sound!=vowels-and-N -> 30ms
         end
         within after!=alveolars
           when after=a sound=l,r -> 50ms
           within after!=a
             when before=x -> 15ms
-            when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
-            when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=l,r -> 1ms
+            when sound=vowels-and-N -> 30ms
+            when after!=vowels-and-N,pause sound!=l,r -> 1ms
           end
         end
       end
@@ -2040,14 +2040,14 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
     when sound=l,r before!=x -> sound-l
     within sound!=l,r
       when sound=a -> 30ms
-      when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+      when sound!=vowels-and-N -> 1ms
       when sound=x -> 25ms
     end
     otherwise -> 15ms
   end
   within after=a
     when sound=S,Z,b,p,s,z -> 20ms
-    when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+    when sound!=vowels-and-N -> 50ms
     when join=syllable -> 40ms
     when sound=e -> sound-e
     when before=t stress!=none sound=E -> 26ms
@@ -2059,23 +2059,23 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
     otherwise -> 40ms
   end
   within after=nasals
-    when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+    when sound=vowels-and-N -> 20ms
     when sound=Z,b,p,s,z -> 10ms
     otherwise -> 30ms
   end
   within after=x
     when sound=b,l,p -> 20ms
-    when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+    when sound=vowels-and-N -> 30ms
     otherwise -> 25ms
   end
   within two-back=U
-    when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+    when sound=vowels-and-N -> 20ms
     otherwise -> 25ms
   end
   within two-back=S,Z,a,a~,b,c
     within syllable=first
-      when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
-      within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      when after!=vowels-and-N,pause -> 25ms
+      within sound=vowels-and-N
         within before!=S,g,k,m
           when after=i sound=a -> 80ms
           within after!=i
@@ -2104,28 +2104,28 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
       within sound!=z
         when segment-index=at-least-3 -> 25ms
         within after=E
-          when three-ahead=E~ sound=S,f,k,p,s,t -> 70ms
-          when two-ahead=edge sound=S,f,k,p,s,t two-back!=fricatives -> 70ms
+          when three-ahead=E~ sound=voiceless-obstruents -> 70ms
+          when two-ahead=edge sound=voiceless-obstruents two-back!=fricatives -> 70ms
         end
       end
     end
     otherwise -> 20ms
   end
   within sound=E
-    when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+    when after!=vowels-and-N,pause -> 20ms
     when after=i,y join!=syllable -> 30ms
     within after!=i,y join!=syllable
-      when three-ahead=S two-back!=pause,S,f,k,p,s,t -> sound-E-5ms
+      when three-ahead=S two-back!=unvoiced-except-glottal -> sound-E-5ms
       otherwise -> sound-E
     end
     otherwise -> 40ms
   end
-  when two-back=oe sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
+  when two-back=oe sound!=vowels-and-N after!=vowels-and-N,pause -> 25ms
   within two-back!=oe
     within segment-index=under-2
       within before=S next-join=none
         when after!=E,e,l -> 80ms
-        when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+        when after=vowels-and-N,pause -> 30ms
       end
       within before!=S
         within onset!=none
@@ -2133,8 +2133,8 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
           otherwise -> 70ms
         end
         within previous-stress=primary
-          within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-            within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within after=vowels-and-N,pause
+            within sound=vowels-and-N
               when after=E,e sound!=a -> 60ms
               when after!=E,e sound=a -> 80ms
               otherwise -> 30ms
@@ -2148,7 +2148,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                   otherwise -> 70ms
                 end
                 when sound=S,f,k,p after=E before!=a,s -> 70ms
-                when after=E sound=voiceless-stops before!=pause,S,f,k,p,s,t -> 70ms
+                when after=E sound=voiceless-stops before!=unvoiced-except-glottal -> 70ms
                 within sound!=alveolars
                   when two-back=f,k,l,n,r,s,w,z after!=oe -> 20ms
                   otherwise -> 70ms
@@ -2169,26 +2169,26 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                   when two-back=v two-ahead!=b before=E~ sound!=l,r -> 70ms
                   when three-ahead!=pause two-back=v two-ahead=m,p,w before=y -> 70ms
                 end
-                when two-ahead=pause,S,f,k,p,s,t before=u sound=l,r -> 20ms
+                when two-ahead=unvoiced-except-glottal before=u sound=l,r -> 20ms
                 within after=E two-back!=l
-                  when two-back!=v two-ahead=pause,S,f,k,p,s,t three-ahead=E~ before=E -> 70ms
-                  within three-ahead!=pause,E~ two-back!=v two-ahead=pause,S,f,k,p,s,t
-                    when sound!=S,f,k,p,s,t stress=primary before=a -> 70ms
+                  when two-back!=v two-ahead=unvoiced-except-glottal three-ahead=E~ before=E -> 70ms
+                  within three-ahead!=pause,E~ two-back!=v two-ahead=unvoiced-except-glottal
+                    when sound!=voiceless-obstruents stress=primary before=a -> 70ms
                   end
                 end
-                within two-ahead=pause,S,f,k,p,s,t before!=I,u
-                  when sound!=S,f,k,p,s,t -> 20ms
+                within two-ahead=unvoiced-except-glottal before!=I,u
+                  when sound!=voiceless-obstruents -> 20ms
                   when two-back!=velars three-ahead=A,E,a,a~,i,o~,r,s,t,w,y,edge -> 20ms
                 end
                 within after=E
-                  when two-back!=l,v three-ahead!=pause two-ahead=pause,S,f,k,p,s,t -> 70ms
+                  when two-back!=l,v three-ahead!=pause two-ahead=unvoiced-except-glottal -> 70ms
                   when three-ahead=k two-back=velars -> 70ms
                   within two-back!=l
                     within two-back!=v
-                      when three-ahead=k syllables-left=under-3 sound!=S,f,k,p,s,t before!=E~ -> 70ms
+                      when three-ahead=k syllables-left=under-3 sound!=voiceless-obstruents before!=E~ -> 70ms
                       within three-ahead=p
                         when before=labials -> 70ms
-                        when before=a sound=S,f,k,p,s,t -> 70ms
+                        when before=a sound=voiceless-obstruents -> 70ms
                       end
                     end
                     when three-ahead!=pause,k,p two-back!=v before=eu stress=secondary -> 70ms
@@ -2226,7 +2226,7 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
                   when two-back=r before=o~ stress=none -> 70ms
                 end
                 when three-ahead=k before=l after=E -> 70ms
-                when before!=U,l three-ahead=k two-ahead=pause sound=S,f,k,p,s,t -> 70ms
+                when before!=U,l three-ahead=k two-ahead=pause sound=voiceless-obstruents -> 70ms
                 within three-ahead=s
                   when before=oe two-back=r word-accent=minor -> 70ms
                   when two-back=l before=Y syllables-left=at-least-5 -> 70ms
@@ -2240,26 +2240,26 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
               end
             end
           end
-          when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
+          when after!=vowels-and-N,pause sound!=vowels-and-N -> 25ms
         end
         within previous-stress!=primary
           within before=b
             when join=syllable -> 40ms
-            when after=e sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+            when after=e sound=vowels-and-N -> 30ms
           end
           within before!=b
-            within sound=a after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+            within sound=a after=vowels-and-N,pause
               when join=syllable -> 40ms
               when after=E,e -> 30ms
               otherwise -> 80ms
             end
             within sound!=a
-              within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+              within after=vowels-and-N,pause sound=vowels-and-N
                 when after!=e -> 30ms
                 when before=d -> 40ms
                 otherwise -> 60ms
               end
-              when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
+              when after!=vowels-and-N,pause sound!=vowels-and-N -> 25ms
             end
           end
         end
@@ -2274,8 +2274,8 @@ within after=pause,E,I,U,Y,a,a~,b,c,e,i,l,m,n,oe,u,x,y,@E
             when syllable-size=at-least-4 previous-stress!=none two-ahead!=U,c after=E two-back=r -> 70ms
           end
           within sound!=postalveolars
-            when two-back=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
-            within sound=S,f,k,p,s,t
+            when two-back=vowels-and-N,pause -> 25ms
+            within sound=voiceless-obstruents
               within two-ahead!=unlisted,R,U,ng,nj,oe~,y,N,@E,?,edge
                 when three-ahead=notyet two-back!=j,l,m,n two-ahead!=E -> 70ms
                 when three-ahead!=notyet two-ahead=I before=pause -> 70ms
@@ -2319,9 +2319,9 @@ end
 within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
   within after!=A,E~,S,Z,d,eu,g,k,oe~,o~,p,s,t,z,N
     within after=f,ng,r,v
-      within two-back=pause,S,f,k,p,s,t
+      within two-back=unvoiced-except-glottal
         within after=l,r
-          within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within sound=vowels-and-N
             within two-back!=pause
               within sound=oe~
                 when two-ahead!=pause,A,S,a,a~,b,c,e,f,o,oe,p,t,u,v -> 90ms
@@ -2333,7 +2333,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   when three-ahead!=j,o,oe,w -> 87ms
                   otherwise -> 105ms
                 end
-                when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E join!=none stress=none -> 90ms
+                when before=vowels-and-N,pause join!=none stress=none -> 90ms
               end
               within sound!=oe~
                 within sound=E~
@@ -2358,32 +2358,32 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         within after!=l,r
           when sound!=a,a~,l,o -> 35ms
           when sound!=l,o -> 30ms
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+          when sound!=vowels-and-N -> 10ms
         end
       end
-      within two-back!=pause,S,f,k,p,s,t
+      within two-back!=unvoiced-except-glottal
         within sound!=S,U,Z,a,a~,l,oe,oe~
           within two-back!=unlisted,pause,H,R,S,Z,b,d,f,g,k,m,ng,nj,p,s,t,v,w,z,?
             within sound=E,E~,e,eu
               when two-back=eu sound=eu -> 15ms
               within two-back!=eu
-                within two-back=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+                within two-back=vowels-and-N,pause
                   within sound=eu
                     when after=l,r -> 15ms
-                    when before=E after!=pause,S,f,k,p,s,t -> 40ms
+                    when before=E after!=unvoiced-except-glottal -> 40ms
                   end
                   when sound!=eu after=velars -> 30ms
                 end
                 when sound!=eu before=N two-ahead=f two-back=y -> 86ms
-                within two-back=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=eu before=N
+                within two-back=vowels-and-N,pause sound!=eu before=N
                   when two-ahead=s three-ahead=@E stress=none -> 92ms
                 end
-                when two-back=unlisted,H,R,S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,w,z,? after=l,r -> 55ms
+                when two-back!=vowels-and-N,pause,j,edge after=l,r -> 55ms
               end
             end
             within sound!=E,E~,e,eu
               when after!=l,r -> 15ms
-              when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+              when sound!=vowels-and-N -> 50ms
               when two-back!=A,E,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,@E,edge -> 55ms
             end
           end
@@ -2395,20 +2395,20 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         end
         within sound=S,Z,oe,oe~
           within after=fricatives
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
-            when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E two-ahead=labials -> 92ms
+            when sound!=vowels-and-N -> 10ms
+            when before=vowels-and-N,pause two-ahead=labials -> 92ms
             otherwise -> 35ms
           end
-          within two-back!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,x,y,@E,edge
+          within two-back!=vowels,j,edge
             within word=first
-              when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 15ms
+              when sound!=vowels-and-N -> 15ms
               when two-ahead!=a~,s -> 83ms
-              when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 74ms
+              when before=vowels-and-N,pause -> 74ms
             end
             within word!=first
               when before=f stress=none word-type!=4 -> 50ms
               within before!=f two-ahead=E~,m
-                when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+                when sound=vowels-and-N -> 50ms
                 otherwise -> 15ms
               end
             end
@@ -2419,10 +2419,10 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         within sound!=S,Z,oe,oe~
           within after=fricatives
             when sound!=U,l -> 30ms
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+            when sound!=vowels-and-N -> 10ms
           end
           within after!=fricatives
-            within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+            within sound=vowels-and-N
               within two-back=A,E,E~,I,U,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,x,y,@E,edge
                 when after=l,r -> 20ms
                 otherwise -> 45ms
@@ -2445,7 +2445,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         when before=E stress=none -> 120ms
         otherwise -> 80ms
       end
-      within after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within after!=vowels-and-N,pause
         when after=j -> 65ms
         when after=glides -> 60ms
         otherwise -> 75ms
@@ -2456,7 +2456,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         within sound=E,E~,S,U,Z,e,eu,l,oe
           within sound=S,U,Z,l
             when sound=l,r -> 30ms
-            when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
+            when sound=vowels-and-N -> 40ms
             otherwise -> 20ms
           end
           within word-accent=weak before!=pause,S,Z,a,a~,b,d,f,g,i,k,l,m,n,o,p,r,s,t,v,z
@@ -2506,7 +2506,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   otherwise -> 123ms
                 end
                 within two-ahead=labiodentals
-                  within before=N word-accent=unaccented two-ahead=pause,S,f,k,p,s,t
+                  within before=N word-accent=unaccented two-ahead=unvoiced-except-glottal
                     when two-back=fricatives -> 123ms
                     otherwise -> 75ms
                   end
@@ -2522,7 +2522,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   when two-back=m before=nasals previous-stress=none -> 135ms
                   when two-back=S before=nasals previous-stress!=none -> 135ms
                 end
-                within two-ahead!=f,g,k,ng,p,v stress=none syllable-size=under-5
+                within two-ahead!=velars,f,p,v stress=none syllable-size=under-5
                   when phrase-type=yes-no two-back=oral-stops word-type=unaccented -> 140ms
                 end
                 within stress=none syllable-size=under-5 two-ahead=d
@@ -2530,12 +2530,12 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                     when syllables-left=4 phrase-type=statement -> 127ms
                   end
                 end
-                within two-ahead!=f,g,k,ng,p,v
+                within two-ahead!=velars,f,p,v
                   within stress=none syllable-size=at-least-5
                     when phrase-type=yes-no -> 74ms
                     when word-accent=unaccented syllables-left=at-least-5 -> 74ms
                   end
-                  when stress!=none head-size=at-least-65 before=s three-ahead=edge two-back=pause,S,f,k,p,s,t -> 49ms
+                  when stress!=none head-size=at-least-65 before=s three-ahead=edge two-back=unvoiced-except-glottal -> 49ms
                 end
               end
             end
@@ -2556,27 +2556,27 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
       within after!=j,w
         within two-back=g
           when sound=fricatives -> 70ms
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+          when sound!=vowels-and-N -> 20ms
           when sound!=a~,o -> 60ms
           when sound!=a~ -> 30ms
         end
         within two-back!=g
           within sound=l,r
-            when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-l
+            when after=vowels-and-N,pause -> sound-l
             otherwise -> 30ms
           end
           within after=nasals
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+            when sound!=vowels-and-N -> 10ms
             when syllable-size=at-least-5 -> 100ms
             when before=o sound=E -> 120ms
             when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,oe,oe~,o~,u,x,y,N,@E join!=none sound=a~ -> 114ms
             otherwise -> 75ms
           end
-          within sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within sound!=vowels-and-N
             when previous-stress=primary before!=nasals -> 70ms
             within previous-stress!=primary
               when before!=A,E,Y,a,a~,c,e,eu,i,j,m,o,oe,u,y -> 70ms
-              when before=oe sound!=S,f,k,p,s,t -> 70ms
+              when before=oe sound!=voiceless-obstruents -> 70ms
             end
             otherwise -> 45ms
           end
@@ -2606,8 +2606,8 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
     end
     within sound=E,S,U,Z,a~,e,l,o
       within sound=l,r
-        when before=pause,d,g,m,n,x after!=pause,S,f,k,p,s,t -> sound-l+2ms
-        when next-join=word after!=pause,S,f,k,p,s,t -> sound-l+2ms
+        when before=pause,d,g,m,n,x after!=unvoiced-except-glottal -> sound-l+2ms
+        when next-join=word after!=unvoiced-except-glottal -> sound-l+2ms
         otherwise -> 30ms
       end
       within before!=unlisted,A,R,U,b,c,i,j,l,ng,nj,o~,s,x,?,edge
@@ -2617,19 +2617,19 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
               when sound=U -> 45ms
               otherwise -> 40ms
             end
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+            when sound!=vowels-and-N -> 1ms
           end
           within after!=k
-            within after=pause,S,f,k,p,s,t
+            within after=unvoiced-except-glottal
               when sound!=E,S,Z,e -> 35ms
-              when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+              when sound!=vowels-and-N -> 10ms
             end
-            within after!=pause,S,f,k,p,s,t
+            within after!=unvoiced-except-glottal
               within sound!=Z,a~,o
                 when sound=U -> 45ms
                 otherwise -> 40ms
               end
-              when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+              when sound!=vowels-and-N -> 1ms
             end
           end
         end
@@ -2648,7 +2648,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
             when sound=U -> 45ms
             otherwise -> 40ms
           end
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+          when sound!=vowels-and-N -> 1ms
         end
       end
     end
@@ -2657,8 +2657,8 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         within word-accent=weak
           within two-ahead!=d,g,k,t
             within two-ahead!=b,f,p,v
-              when two-ahead!=pause,S,f,k,p,s,t -> 109ms
-              when three-ahead=A,o~ two-back!=pause,S,f,k,p,s,t -> 93ms
+              when two-ahead!=unvoiced-except-glottal -> 109ms
+              when three-ahead=A,o~ two-back!=unvoiced-except-glottal -> 93ms
               otherwise -> 94ms
             end
             when stress!=none -> 59ms
@@ -2684,7 +2684,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         otherwise -> 60ms
       end
       within sound=E,E~,S,Z,e two-back!=s
-        when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 15ms
+        when sound=vowels-and-N -> 15ms
         otherwise -> 1ms
       end
     end
@@ -2698,9 +2698,9 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
     within after=A,E~,eu,oe~,o~,s,z
       when sound=a~ two-ahead=j before=N -> 69ms
       within sound!=a~
-        when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
+        when after!=vowels-and-N,pause -> 40ms
         within after!=o~
-          when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after=A -> 50ms
+          when sound=vowels-and-N after=A -> 50ms
           otherwise -> 60ms
         end
       end
@@ -2715,8 +2715,8 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         end
       end
       within next-stress!=secondary
-        when before=o stress=none after!=pause,S,f,k,p,s,t -> 70ms
-        when before!=o two-back=e two-ahead=t three-ahead=l,r after=pause,S,f,k,p,s,t -> 84ms
+        when before=o stress=none after!=unvoiced-except-glottal -> 70ms
+        when before!=o two-back=e two-ahead=t three-ahead=l,r after=unvoiced-except-glottal -> 84ms
       end
       otherwise -> 45ms
     end
@@ -2728,14 +2728,14 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
       when before=S,b,d,g,k,r,t,N after!=o~ sound!=a -> 60ms
       within before!=S,b,d,g,k,r,t,N sound!=a
         when sound=fricatives -> 70ms
-        when after=o~ sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+        when after=o~ sound=vowels-and-N -> 30ms
         otherwise -> 60ms
       end
       otherwise -> 30ms
     end
     within after=A
       when sound=l,r -> 50ms
-      when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
+      when sound!=vowels-and-N -> 40ms
       when sound=e -> sound-e
       otherwise -> 30ms
     end
@@ -2743,33 +2743,33 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
       when after=oral-stops sound!=l,r -> 1ms
       within after!=oral-stops
         within sound=A,E,E~,I,U,Y,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-          when stress=primary two-back!=pause,S,f,k,p,s,t -> 58ms
+          when stress=primary two-back!=unvoiced-except-glottal -> 58ms
           otherwise -> 60ms
         end
-        within sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+        within sound!=vowels-and-N
           within after!=postalveolars
             within syllable-size=under-4
-              when after=pause,S,f,k,p,s,t sound!=l,r -> 10ms
-              within after!=pause,S,f,k,p,s,t
+              when after=unvoiced-except-glottal sound!=l,r -> 10ms
+              within after!=unvoiced-except-glottal
                 within sound!=l,r
-                  when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+                  when after!=vowels-and-N,pause -> 10ms
                   when two-back=glides -> 70ms
                 end
-                when three-ahead=d sound=S,f,k,p,s,t -> 14ms
+                when three-ahead=d sound=voiceless-obstruents -> 14ms
               end
             end
             within syllable-size=at-least-4 after!=vowels
-              when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+              when after!=vowels-and-N,pause -> 10ms
               when previous-stress=none next-stress!=edge -> 14ms
             end
             otherwise -> 20ms
           end
-          when sound=S,f,k,p,s,t -> 10ms
+          when sound=voiceless-obstruents -> 10ms
         end
       end
       otherwise -> 30ms
     end
-    within sound=S,f,k,p,s,t
+    within sound=voiceless-obstruents
       when after=oral-stops -> 1ms
       within two-back=a~
         when two-ahead=k,w three-ahead=d,i,v -> sound-S+1ms
@@ -2793,7 +2793,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
       end
       within two-back!=a~
         within after!=nasals
-          when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+          when after=vowels-and-N,pause -> 70ms
           otherwise -> 10ms
         end
         within two-back=oe~
@@ -2802,7 +2802,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
               when before=A -> sound-S-5ms
               otherwise -> sound-S-2ms
             end
-            when syllable-size=at-least-4 three-ahead=pause,S,f,k,p,s,t -> sound-S+5ms
+            when syllable-size=at-least-4 three-ahead=unvoiced-except-glottal -> sound-S+5ms
             otherwise -> sound-S-1ms
           end
           within three-ahead!=E~,Z,a~,eu,l,oe~,p,t,z,notyet
@@ -2825,7 +2825,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                 within next-stress!=none
                   when word-type!=4 phrase-type=comma -> sound-S-1ms
                   within word-type=fall
-                    when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-S+3ms
+                    when before!=vowels-and-N,pause -> sound-S+3ms
                     when emphasis=none -> sound-S-1ms
                   end
                   when word-type!=4 -> sound-S+5ms
@@ -2836,7 +2836,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                 when three-ahead=vowels -> sound-S-1ms
                 when three-ahead=pause -> sound-S
               end
-              when word-type=fall two-ahead=pause,S,f,k,p,s,t -> sound-S-5ms
+              when word-type=fall two-ahead=unvoiced-except-glottal -> sound-S-5ms
             end
           end
         end
@@ -2872,7 +2872,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   when three-ahead=labials -> sound-S-2ms
                 end
                 within next-stress!=primary syllables-left=under-25
-                  when emphasis!=none before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-S+5ms
+                  when emphasis!=none before!=vowels-and-N,pause -> sound-S+5ms
                   otherwise -> sound-S+3ms
                 end
                 otherwise -> sound-S-3ms
@@ -2883,7 +2883,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                 otherwise -> sound-S+1ms
               end
               when two-ahead=fricatives -> sound-S+3ms
-              within before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E previous-stress=none
+              within before!=vowels-and-N,pause previous-stress=none
                 when emphasis=none phrase-type!=statement -> sound-S+3ms
                 otherwise -> sound-S+1ms
               end
@@ -2897,18 +2897,18 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         end
       end
     end
-    within sound!=S,f,k,p,s,t
+    within sound!=voiceless-obstruents
       within after=eu,s,z
         when sound=l,r -> sound-l
-        when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
-        when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+        when after!=vowels-and-N,pause -> 10ms
+        when sound!=vowels-and-N -> 70ms
         when sound!=a -> 60ms
       end
       within after!=eu,s,z sound!=l,r
         when after=oral-stops -> 1ms
         within two-back=a~
           within before=y
-            when three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 26ms
+            when three-ahead=vowels-and-N,pause -> 26ms
             when previous-stress=none head-size=under-65 -> 28ms
           end
           within before!=y
@@ -2922,25 +2922,25 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         within two-back!=a~ join!=syllable
           within word-accent=weak
             when previous-stress=none -> 23ms
-            when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+            when after!=vowels-and-N,pause -> 10ms
           end
           within word-accent!=weak
             within two-back=oe~
               within three-ahead=E,a,a~,b,c,d,e,j,m,n,o,p,t,notyet
                 when syllables-left=under-30 before=a~ stress=none -> 23ms
                 when before=E,a,a~,i syllables-left=under-30 -> 24ms
-                within syllables-left=5..11 two-ahead!=pause,S,f,k,p,s,t phrase-type!=statement,comma
-                  when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 24ms
+                within syllables-left=5..11 two-ahead!=unvoiced-except-glottal phrase-type!=statement,comma
+                  when before!=vowels-and-N,pause -> 24ms
                 end
                 when phrase-type!=statement,comma before!=oe word-type!=rise -> 30ms
-                when syllables-left=under-12 two-ahead!=pause,S,f,k,p,s,t phrase-type!=statement,comma -> 24ms
+                when syllables-left=under-12 two-ahead!=unvoiced-except-glottal phrase-type!=statement,comma -> 24ms
                 when before=eu,u stress=none words-left=under-4 word-accent=minor -> 30ms
-                within syllables-left=under-12 two-ahead!=pause,S,f,k,p,s,t before=eu,u
+                within syllables-left=under-12 two-ahead!=unvoiced-except-glottal before=eu,u
                   when stress!=none three-ahead=alveolars word-type=unaccented -> 16ms
                   when word-type!=rise -> 24ms
                 end
               end
-              when two-ahead!=pause,S,f,k,p,s,t before!=eu,u three-ahead=c syllables-left=under-9 -> 24ms
+              when two-ahead!=unvoiced-except-glottal before!=eu,u three-ahead=c syllables-left=under-9 -> 24ms
               within three-ahead!=E,a,a~,b,c,d,e,j,m,n,o,p,t,notyet next-stress=primary
                 when word-type=unaccented,4 -> 24ms
                 when emphasis=none before!=u -> 24ms
@@ -2979,7 +2979,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
             within two-back!=oe~ three-ahead!=A,a,a~,c,d,g,i,j,l,o,N
               when word-type=4 previous-stress!=none words-left=under-7 -> 20ms
               within word-type!=4
-                when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+                when after!=vowels-and-N,pause -> 10ms
                 within stress=secondary
                   when before=e -> 27ms
                   when previous-stress=none -> 22ms
@@ -3003,32 +3003,32 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
   end
   within sound=l,r
     when after=fricatives -> sound-l
-    when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+    when after=vowels-and-N,pause -> 50ms
     otherwise -> 30ms
   end
   within after!=vowels
     when phoneme!=edge -> 1ms
     within sound=oe~
-      when two-ahead!=unlisted,H,R,S,U,Z,m,n,ng,nj,oe~,s,x,z,?,edge three-ahead=I before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 37ms
+      when two-ahead!=unlisted,H,R,S,U,Z,m,n,ng,nj,oe~,s,x,z,?,edge three-ahead=I before=vowels-and-N,pause -> 37ms
       within two-ahead=unlisted,H,R,S,U,Z,m,n,ng,nj,oe~,s,x,z,?,edge before!=vowels after!=postalveolars stress=none three-ahead!=w
-        when two-back=o after=pause,S,f,k,p,s,t -> 30ms
+        when two-back=o after=unvoiced-except-glottal -> 30ms
         otherwise -> 37ms
       end
     end
     within sound!=oe~
-      when two-back=E~ sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+      when two-back=E~ sound!=vowels-and-N -> 20ms
       within two-back!=E~
         within segment-index=under-3 before=c
           when three-ahead=a -> 50ms
-          when two-back=n after!=pause,S,f,k,p,s,t -> 50ms
+          when two-back=n after!=unvoiced-except-glottal -> 50ms
         end
-        when segment-index=at-least-3 after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+        when segment-index=at-least-3 after!=vowels-and-N,pause -> 1ms
       end
     end
     otherwise -> 30ms
   end
   within word-accent!=weak,unaccented
-    when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
+    when sound!=vowels-and-N -> 40ms
     within sound=e after!=o~
       when after=A -> sound-e
       otherwise -> 60ms
@@ -3040,7 +3040,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         within sound!=eu
           within two-back=n
             within previous-stress=secondary three-ahead!=pause
-              when before!=pause,S,f,k,p,s,t -> 68ms
+              when before!=unvoiced-except-glottal -> 68ms
               when three-ahead=l,o -> 40ms
               when two-ahead!=glides -> 50ms
             end
@@ -3063,7 +3063,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
               within two-back!=nj
                 within next-stress=secondary
                   when two-ahead=u after!=E~ -> 50ms
-                  when before=f two-ahead!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 55ms
+                  when before=f two-ahead!=vowels-and-N,pause -> 55ms
                   when two-ahead!=u three-ahead=r before=velars -> 50ms
                   when before!=f three-ahead=r two-ahead=E word-type!=rise -> 55ms
                 end
@@ -3073,7 +3073,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   when three-ahead=l two-back=glides before!=alveolars -> 50ms
                 end
                 within next-stress!=primary,secondary syllable-index=at-least-2 two-ahead=E
-                  within three-ahead=t after!=E~ two-back!=pause,S,f,k,p,s,t
+                  within three-ahead=t after!=E~ two-back!=unvoiced-except-glottal
                     when before!=pause -> 50ms
                   end
                 end
@@ -3087,11 +3087,11 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
   end
   within two-back=s
     within word=last
-      within before=pause,b,d,f,g,k,p,t,v
+      within before=stops,pause,f,v
         when two-ahead=o~ before=alveolars -> 35ms
         when before!=pause,d,g,k,t syllables-left=at-least-2 stress=none -> 53ms
       end
-      within before!=pause,b,d,f,g,k,p,t,v
+      within before!=stops,pause,f,v
         when syllables-left=under-2 after!=E~ -> 37ms
         within syllables-left=at-least-2 stress=none
           when after=oe~ -> 37ms
@@ -3122,10 +3122,10 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
               when two-ahead=palatals syllable-size=at-least-5 -> 80ms
               otherwise -> 30ms
             end
-            when before=pause,S,f,k,p,s,t -> 30ms
+            when before=unvoiced-except-glottal -> 30ms
           end
           within before!=pause,S,Z,b,d,g,s,t
-            within before=pause,S,f,k,p,s,t
+            within before=unvoiced-except-glottal
               when two-ahead=E,U,y -> 45ms
               otherwise -> 72ms
             end
@@ -3133,8 +3133,8 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
           end
           otherwise -> 80ms
         end
-        within before=pause,b,g,k,p three-ahead!=pause,S,f,k,p,s,t
-          when before=b two-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+        within before=pause,b,g,k,p three-ahead!=unvoiced-except-glottal
+          when before=b two-ahead=vowels-and-N,pause -> 30ms
           otherwise -> 45ms
         end
         within before!=pause,b,g,k,p
@@ -3146,13 +3146,13 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         end
       end
       within after!=E~
-        within before=pause,S,f,k,p,s,t
+        within before=unvoiced-except-glottal
           within before!=pause,S,k,s,t
             within word-accent=weak
               when syllables-left=under-2 -> 59ms
               otherwise -> 42ms
             end
-            when three-ahead=a two-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+            when three-ahead=a two-ahead=vowels-and-N,pause -> 30ms
             otherwise -> 58ms
           end
           within word-accent=weak
@@ -3162,7 +3162,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
           end
           when before!=pause -> 40ms
         end
-        within before!=pause,S,f,k,p,s,t
+        within before!=unvoiced-except-glottal
           when word-accent!=weak -> 44ms
           when before=Z,d,g -> 24ms
           when two-ahead=palatals -> 66ms
@@ -3238,7 +3238,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   when next-join=syllable -> 28ms
                   otherwise -> 34ms
                 end
-                when before!=pause,S,f,k,p,s,t next-join!=syllable -> 44ms
+                when before!=unvoiced-except-glottal next-join!=syllable -> 44ms
               end
               within before!=b,p,v
                 within before=fricatives
@@ -3255,7 +3255,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                 end
               end
             end
-            within syllable!=last sound!=vowels before=pause,S,f,k,p,s,t
+            within syllable!=last sound!=vowels before=unvoiced-except-glottal
               when before=alveolars -> 51ms
               otherwise -> 44ms
             end
@@ -3270,8 +3270,8 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
         within before=postalveolars
           within after=oe~
             when sound=vowels -> 60ms
-            within two-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-              when two-ahead=u previous-stress!=none two-back=pause,S,f,k,p,s,t -> 30ms
+            within two-ahead=vowels-and-N,pause
+              when two-ahead=u previous-stress!=none two-back=unvoiced-except-glottal -> 30ms
               otherwise -> 37ms
             end
           end
@@ -3284,7 +3284,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
             when previous-stress=edge -> 50ms
             when two-ahead=oe after!=E~ -> 69ms
             within two-ahead!=oe stress=none
-              when three-ahead=pause,S,f,k,p,s,t -> 50ms
+              when three-ahead=unvoiced-except-glottal -> 50ms
               when three-ahead=r two-ahead=e -> 50ms
             end
           end
@@ -3313,9 +3313,9 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                 within syllables-left=at-least-2 two-back=l,r after=o~
                   when sound!=vowels stress=none -> 83ms
                 end
-                within two-back!=S,Z,f,l,r,s,v,z syllables-left=at-least-2
+                within two-back!=fricatives,l,r syllables-left=at-least-2
                   when sound=nasals after!=E~ -> 77ms
-                  when sound=S,f,k,p,s,t -> 40ms
+                  when sound=voiceless-obstruents -> 40ms
                 end
               end
               within word-size=at-least-2
@@ -3324,7 +3324,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
               end
             end
             within before!=labiodentals
-              when sound=S,f,k,p,s,t -> 40ms
+              when sound=voiceless-obstruents -> 40ms
               when after=eu sound!=a -> 60ms
               within after!=eu
                 within word=first
@@ -3341,9 +3341,9 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                       when two-ahead!=A,E,U,Y,c,e,j,l,o,p,r,t after!=oe~ -> 77ms
                     end
                     within three-ahead!=pause,A,E~,U,Z,a,a~,b,e,eu,f,k,m,n,nj,p,r,s,t,u
-                      when two-back=pause,S,f,k,p,s,t next-join!=syllable -> 77ms
+                      when two-back=unvoiced-except-glottal next-join!=syllable -> 77ms
                       when two-back=l,r -> 83ms
-                      when two-back!=pause,S,f,k,p,s,t after!=oe~ sound!=vowels -> 53ms
+                      when two-back!=unvoiced-except-glottal after!=oe~ sound!=vowels -> 53ms
                     end
                   end
                   within before!=pause,E~,a,a~,b,d,e,g,i,k,l,m,o,oe~,o~,r,t syllable-index=under-1
@@ -3407,7 +3407,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
             when two-ahead=e -> 35ms
             otherwise -> 60ms
           end
-          when before!=pause,S,f,k,p,s,t -> 57ms
+          when before!=unvoiced-except-glottal -> 57ms
           when two-ahead=glides -> 40ms
         end
       end
@@ -3441,7 +3441,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                     when before!=S,d,s,t -> 77ms
                     when before=fricatives -> 50ms
                     within stress!=none
-                      when before=pause,S,f,k,p,s,t -> 75ms
+                      when before=unvoiced-except-glottal -> 75ms
                       otherwise -> 64ms
                     end
                   end
@@ -3452,7 +3452,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   otherwise -> 75ms
                 end
                 within three-ahead!=pause,E~,I,S,U,a,a~,e,f,g,i,j,k,l,m,n,nj,o,oe,p,s,t,w,y,z,N,notyet word=last word-accent=weak
-                  when before=pause,S,f,k,p,s,t -> 50ms
+                  when before=unvoiced-except-glottal -> 50ms
                   when stress!=none -> 64ms
                 end
               end
@@ -3476,7 +3476,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                 when syllables-left=4 two-ahead=eu -> 45ms
                 within two-ahead=E,a,a~,e,eu,i,j,o,oe,o~,r,u,w,@E
                   within syllables-left=under-5
-                    when before!=d,g,k,l,n,ng,s,t,z two-ahead!=E,j three-ahead!=S,d -> 57ms
+                    when before!=coronals,velars two-ahead!=E,j three-ahead!=S,d -> 57ms
                     otherwise -> 45ms
                   end
                   within three-ahead!=E,c,d,f,k,r,s,t,z,N
@@ -3499,7 +3499,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   otherwise -> 75ms
                 end
               end
-              when two-ahead!=A,a,a~,d,e,g,i,j,l,m,o,p,r,s,w,@E before=pause,S,f,k,p,s,t -> 75ms
+              when two-ahead!=A,a,a~,d,e,g,i,j,l,m,o,p,r,s,w,@E before=unvoiced-except-glottal -> 75ms
             end
           end
           within two-back!=l,r
@@ -3512,19 +3512,19 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                 within before!=Z,b,d,g,k,t words-left=under-2
                   when three-ahead=pause,E,r,s,N -> 30ms
                   when two-ahead=oe -> 50ms
-                  when before=pause,S,f,k,p,s,t -> 78ms
+                  when before=unvoiced-except-glottal -> 78ms
                 end
                 when before=voiceless-sibilants -> 50ms
                 otherwise -> 77ms
               end
               within before!=d,g,k,t
                 within before!=b,f,p,v
-                  when three-ahead=pause before!=pause,S,f,k,p,s,t -> 64ms
+                  when three-ahead=pause before!=unvoiced-except-glottal -> 64ms
                   when three-ahead!=pause two-ahead!=o~ -> 56ms
                   otherwise -> 55ms
                 end
                 within three-ahead=pause,E
-                  when before=pause,S,f,k,p,s,t -> 37ms
+                  when before=unvoiced-except-glottal -> 37ms
                   when stress!=none -> 35ms
                 end
                 when stress!=none -> 30ms
@@ -3543,7 +3543,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
                   when after=E~ -> 45ms
                   otherwise -> 41ms
                 end
-                when three-ahead!=b after=E~ before=b two-back!=pause,S,f,k,p,s,t -> 80ms
+                when three-ahead!=b after=E~ before=b two-back!=unvoiced-except-glottal -> 80ms
                 when after=E~ three-ahead=palatals two-back=glides -> 80ms
                 within three-ahead!=H,b,j,nj after=E~ before=f two-back=labials
                   when stress!=primary -> 72ms
@@ -3576,7 +3576,7 @@ within sound!=A,H,I,Y,b,c,f,g,i,k,o~,p,s,v,w,x,y,z
     end
     within sound!=E,a,oe~,N
       within after=A
-        when sound=S,f,k,p,s,t -> 40ms
+        when sound=voiceless-obstruents -> 40ms
         otherwise -> 80ms
       end
       when after!=o~ -> 60ms
@@ -3595,14 +3595,14 @@ within after=S,d,t
       when sound=x -> 25ms
       otherwise -> 20ms
     end
-    within after=pause,S,f,k,p,s,t word-accent=weak
+    within after=unvoiced-except-glottal word-accent=weak
       when two-ahead=f syllables-left=at-least-2 -> 92ms
       within two-ahead=unlisted,pause,I,R,S,U,Y,Z,b,eu,ng,nj,oe~,p,s,v,w,x,z,?,edge
         within two-ahead=Z,s,z before!=vowels
           when two-back=oral-stops -> 93ms
           within two-back!=i
-            when three-ahead=pause,S,f,k,p,s,t two-back=a -> 93ms
-            when three-ahead!=pause,S,f,k,p,s,t two-back=E two-ahead!=pause,S,f,k,p,s,t -> 35ms
+            when three-ahead=unvoiced-except-glottal two-back=a -> 93ms
+            when three-ahead!=unvoiced-except-glottal two-back=E two-ahead!=unvoiced-except-glottal -> 35ms
             otherwise -> 60ms
           end
         end
@@ -3610,13 +3610,13 @@ within after=S,d,t
           when syllables-left=under-2 two-ahead=postalveolars -> 93ms
           within syllables-left=at-least-2
             when two-ahead=postalveolars before!=vowels -> 60ms
-            when two-ahead!=postalveolars sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> middle-o~
+            when two-ahead!=postalveolars sound=vowels-and-N -> middle-o~
           end
         end
       end
     end
-    within after!=pause,S,f,k,p,s,t
-      when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-w+5ms
+    within after!=unvoiced-except-glottal
+      when sound!=vowels-and-N -> sound-w+5ms
       within two-ahead=fricatives stress=none
         when two-ahead=labiodentals -> middle-o~
         otherwise -> 60ms
@@ -3631,16 +3631,16 @@ within after=oral-stops
     within before=oral-stops
       within after=labials
         within sound!=I
-          within before=pause,S,f,k,p,s,t
+          within before=unvoiced-except-glottal
             when syllable-from-end=under-1 sound!=Y -> 20ms
             within syllable-from-end=at-least-1
               within two-back!=s
                 within syllables-left=under-27
                   when two-ahead=nasals word-size=at-least-4 -> 20ms
                   within carry=before word-type=unaccented two-ahead=E~,i
-                    when two-back=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+                    when two-back=vowels-and-N,pause -> 20ms
                   end
-                  within two-ahead!=E~,i,m,n,ng,nj,N carry=before word-type=unaccented
+                  within two-ahead!=nasals,E~,i carry=before word-type=unaccented
                     when three-ahead=glides -> 20ms
                     when previous-stress=primary words-left=under-9 -> 20ms
                   end
@@ -3658,7 +3658,7 @@ within after=oral-stops
               when emphasis=none word-size=under-6 -> 55ms
             end
           end
-          when before!=pause,S,f,k,p,s,t two-back!=s -> 20ms
+          when before!=unvoiced-except-glottal two-back!=s -> 20ms
         end
         otherwise -> 25ms
       end
@@ -3670,12 +3670,12 @@ within after=oral-stops
             when words-left=at-least-6 three-ahead!=g,i syllables-left=under-46 -> 60ms
           end
         end
-        within three-ahead!=Y,g,i,k,r,u,y emphasis=none before=pause,S,f,k,p,s,t syllables-left=under-29
+        within three-ahead!=Y,g,i,k,r,u,y emphasis=none before=unvoiced-except-glottal syllables-left=under-29
           within sound!=I,Y
             when word-type=4 -> 60ms
             within two-back!=I,m
               when word-type!=unaccented -> 60ms
-              within three-ahead=fricatives two-back=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+              within three-ahead=fricatives two-back=vowels-and-N,pause
                 when word-accent=unaccented -> 60ms
                 when sound!=i words-left=under-3 -> 60ms
               end
@@ -3689,41 +3689,41 @@ within after=oral-stops
       end
     end
     within before!=oral-stops
-      within after=labials sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within after=labials sound=vowels-and-N
         within sound=i,y
           within two-back!=s
             when before=s next-join!=word emphasis=none -> 50ms
             otherwise -> 20ms
           end
-          when before=pause,S,f,k,p,s,t emphasis=none -> 55ms
+          when before=unvoiced-except-glottal emphasis=none -> 55ms
         end
         otherwise -> 25ms
       end
       within after!=labials
-        within two-ahead=j before=pause,S,f,k,p,s,t
-          when word-size=at-least-4 two-back=pause,S,f,k,p,s,t -> 30ms
+        within two-ahead=j before=unvoiced-except-glottal
+          when word-size=at-least-4 two-back=unvoiced-except-glottal -> 30ms
           otherwise -> 60ms
         end
         within two-ahead!=j
           when before=u -> 40ms
-          when three-ahead=oe~ before=pause,S,f,k,p,s,t -> 60ms
+          when three-ahead=oe~ before=unvoiced-except-glottal -> 60ms
         end
       end
     end
     otherwise -> 30ms
   end
   within sound=b,f,g,k,p,s,v,x,z
-    when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+    when sound=vowels-and-N -> 20ms
     otherwise -> 1ms
   end
   when two-ahead=e after!=labials sound=A -> sound-A+5ms
   within two-ahead!=e
-    within after=pause,S,f,k,p,s,t
+    within after=unvoiced-except-glottal
       within syllable-index=under-2
         when before=oe~ after!=labials -> 40ms
         within before!=oe~
           within two-ahead=z after!=labials
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-H
+            when sound!=vowels-and-N -> sound-H
             when sound=A -> sound-A+5ms
           end
           within two-ahead!=z
@@ -3734,7 +3734,7 @@ within after=oral-stops
                   otherwise -> 40ms
                 end
                 within sound=A,H after!=labials
-                  when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-A+5ms
+                  when sound=vowels-and-N -> sound-A+5ms
                   otherwise -> sound-H
                 end
               end
@@ -3755,10 +3755,10 @@ within after=oral-stops
                 within word-type!=rise
                   when syllable-index=under-1 syllable-size=under-5 after!=labials sound=A -> sound-A+5ms
                   within sound=A,E,E~,I,U,Y,a,a~,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E syllable-index=under-1
-                    when after=labials sound!=A two-back!=pause,S,f,k,p,s,t -> 40ms
+                    when after=labials sound!=A two-back!=unvoiced-except-glottal -> 40ms
                     when syllable-size=at-least-5 after=labials -> 40ms
                   end
-                  when syllable-index=under-1 sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after!=labials -> sound-H
+                  when syllable-index=under-1 sound!=vowels-and-N after!=labials -> sound-H
                 end
                 when before!=a,a~,i,k,o,p,r,s,N after=labials sound=A -> 25ms
                 within word-type!=rise sound!=c syllable-index=at-least-1
@@ -3774,11 +3774,11 @@ within after=oral-stops
                     when word-size=under-6 before=l,r after!=labials -> 40ms
                   end
                   within two-back!=e three-ahead=A,E,E~,I,Y,Z,a,a~,b,c,d,e,eu,g,i,j,k,l,m,n,o,oe~,o~,p,r,s,t,u,y,N,@E,notyet word-size=under-6
-                    when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after!=labials -> sound-H
+                    when sound!=vowels-and-N after!=labials -> sound-H
                   end
                   within sound!=c syllable-index=at-least-1 two-back!=e
                     when three-ahead=A,E,E~,I,Y,Z,a,a~,b,c,d,e,eu,g,i,j,k,l,m,n,o,oe~,o~,p,r,s,t,u,y,N,@E,notyet word-size=at-least-6 word-accent=unaccented -> 34ms
-                    when three-ahead!=A,E,E~,I,Y,Z,a,a~,b,c,d,e,eu,g,i,j,k,l,m,n,o,oe~,o~,p,r,s,t,u,y,N,@E,notyet before!=pause,S,f,k,p,s,t -> 40ms
+                    when three-ahead!=A,E,E~,I,Y,Z,a,a~,b,c,d,e,eu,g,i,j,k,l,m,n,o,oe~,o~,p,r,s,t,u,y,N,@E,notyet before!=unvoiced-except-glottal -> 40ms
                   end
                 end
               end
@@ -3787,12 +3787,12 @@ within after=oral-stops
               within before!=pause,S,d,f,i,j,k,l,m,n,p,r,s,t
                 within after!=labials
                   when sound=o~ -> 25ms
-                  when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-H
+                  when sound!=vowels-and-N -> sound-H
                 end
                 otherwise -> 40ms
               end
               within after!=labials sound!=c
-                when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
+                when sound=vowels-and-N -> 40ms
                 otherwise -> sound-H
               end
             end
@@ -3803,16 +3803,16 @@ within after=oral-stops
         when sound=A after!=labials -> sound-A+5ms
         within sound!=A
           within before!=a,g,i,k,l,m,n,p,r,t,N
-            when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 40ms
+            when sound=vowels-and-N -> 40ms
             otherwise -> sound-H
           end
           when sound=A,E,E~,I,U,Y,a,a~,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E before=n -> 40ms
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after!=labials -> sound-H
+          when sound!=vowels-and-N after!=labials -> sound-H
         end
       end
     end
-    within after!=pause,S,f,k,p,s,t sound!=c,o~
-      when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-A+5ms
+    within after!=unvoiced-except-glottal sound!=c,o~
+      when sound=vowels-and-N -> sound-A+5ms
       otherwise -> sound-H
     end
   end
@@ -3821,22 +3821,22 @@ end
 within sound!=H,I,Y,b,f,i,k,p,v,w,y
   within after!=N
     within after=l,r
-      within two-back=pause,S,f,k,p,s,t
-        within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+      within two-back=unvoiced-except-glottal
+        within sound=vowels-and-N
           when before=c -> 55ms
           when two-back=pause -> 35ms
           when two-ahead=s sound=o~ stress=none -> middle-o~+5ms
-          when two-ahead!=s join!=none before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E stress=none -> 90ms
+          when two-ahead!=s join!=none before=vowels-and-N,pause stress=none -> 90ms
           otherwise -> 45ms
         end
-        within sound!=S,f,k,p,s,t
+        within sound!=voiceless-obstruents
           when sound=fricatives -> 40ms
           otherwise -> 25ms
         end
       end
-      within two-back!=pause,S,f,k,p,s,t sound!=S,f,k,p,s,t
+      within two-back!=unvoiced-except-glottal sound!=voiceless-obstruents
         within sound!=A,g,x
-          within two-back=A,E,E~,U,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,x,y,@E,edge sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within two-back=A,E,E~,U,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,x,y,@E,edge sound=vowels-and-N
             within word-accent=weak two-ahead=pause,E,a,b,d,e,g,k,l,n,oe,t,u,v,N,@E
               within three-ahead=E
                 when stress=none -> 92ms
@@ -3869,7 +3869,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
               when two-ahead!=f,k,p,s,t three-ahead!=u next-stress=secondary two-back=d -> 90ms
               otherwise -> 55ms
             end
-            when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 83ms
+            when sound=vowels-and-N -> 83ms
           end
           otherwise -> 40ms
         end
@@ -3883,20 +3883,20 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
     end
     within after=labiodentals
       when sound=A -> sound-A-5ms
-      when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 15ms
+      when sound=vowels-and-N -> 15ms
       when sound=fricatives -> 10ms
       otherwise -> 1ms
     end
     within after=labials
       when sound!=A -> 50ms
-      when before=oe three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+      when before=oe three-ahead=vowels-and-N,pause -> 70ms
       otherwise -> 80ms
     end
     within after=j
       when sound=c -> sound-c+5ms
       within word-accent=weak,unaccented syllable!=last
-        when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
-        within two-ahead!=pause,S,f,k,p,s,t
+        when sound!=vowels-and-N -> 20ms
+        within two-ahead!=unvoiced-except-glottal
           within two-ahead=Z,b,m,v,z
             when two-ahead=postalveolars two-back!=alveolars -> 52ms
             within two-ahead!=postalveolars
@@ -3927,10 +3927,10 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
         end
       end
       within word-accent!=weak,unaccented
-        when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+        when sound!=vowels-and-N -> 20ms
         within word-type=4
           within two-ahead=pause,A,S,a,c,d,e,f,i,l,n,o,oe~,p,r,s,v,z,N,@E
-            when next-stress=secondary two-ahead=pause,S,f,k,p,s,t -> 120ms
+            when next-stress=secondary two-ahead=unvoiced-except-glottal -> 120ms
             when three-ahead=E,S,Y two-ahead=s before!=vowels -> 109ms
           end
           when two-ahead!=pause,A,S,a,c,d,e,f,i,l,n,o,oe~,p,r,s,v,z,N,@E before!=vowels -> 109ms
@@ -3941,15 +3941,15 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
     within sound=A,g,x
       within syllable=first
         when after=fricatives -> 1ms
-        when after=A sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 45ms
+        when after=A sound!=vowels-and-N -> 45ms
         within after!=A
           within previous-stress=primary
-            when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
-            when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+            when after!=vowels-and-N,pause -> 10ms
+            when sound=vowels-and-N -> 50ms
             otherwise -> 70ms
           end
           when after=o -> 20ms
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 25ms
+          when sound!=vowels-and-N -> 25ms
         end
       end
       within syllable!=first
@@ -3966,15 +3966,15 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
     within two-back!=unlisted,H,R,S,d,f,j,ng,?
       within after!=A,Z,o,o~,s,z
         within after=palatals
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+          when sound!=vowels-and-N -> 10ms
           when two-back=E two-ahead=alveolars -> 85ms
           when two-back!=E three-ahead=o~ sound!=c -> long-o~-4ms
           otherwise -> 75ms
         end
         when word=last two-back=p -> 20ms
         within word!=last
-          within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-            when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 60ms
+          within sound=vowels-and-N
+            when after=vowels-and-N,pause -> 60ms
             otherwise -> 45ms
           end
           when previous-stress!=primary before!=fricatives -> 20ms
@@ -3983,16 +3983,16 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
       end
       within before=N
         within word-accent=weak
-          within two-ahead!=pause,b,d,f,g,k,p,t,v
+          within two-ahead!=stops,pause,f,v
             when syllables-left=under-2 -> 50ms
             when stress!=none -> 47ms
             when after=postalveolars -> 60ms
             otherwise -> 93ms
           end
           within two-ahead!=pause,d,g,k,t
-            when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+            when after=vowels-and-N,pause -> 30ms
             when stress!=none -> 100ms
-            within two-ahead!=pause,S,f,k,p,s,t next-stress=primary
+            within two-ahead!=unvoiced-except-glottal next-stress=primary
               when two-back=E,a,i,k,m,u three-ahead!=labials -> 40ms
               when two-back!=E,a,i,k,m,u three-ahead=labials -> 40ms
               within two-back=r
@@ -4004,48 +4004,48 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
             end
             otherwise -> 72ms
           end
-          when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+          when after=vowels-and-N,pause -> 30ms
           when stress=none after=postalveolars -> 35ms
           within stress!=none
-            when two-ahead=pause,S,f,k,p,s,t -> 47ms
-            when three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 50ms
+            when two-ahead=unvoiced-except-glottal -> 47ms
+            when three-ahead=vowels-and-N,pause -> 50ms
           end
         end
         within word-accent!=weak after!=alveolars
-          when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+          when after=vowels-and-N,pause -> 30ms
           otherwise -> 35ms
         end
       end
       within before!=N
         within two-back=E,I,U,Y,o
-          when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after=postalveolars -> 35ms
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+          when sound=vowels-and-N after=postalveolars -> 35ms
+          when sound!=vowels-and-N after!=vowels-and-N,pause -> 10ms
         end
         within two-back!=E,I,U,Y,o
           within after=Z,o~
-            within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-              when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+            within sound=vowels-and-N
+              when after=vowels-and-N,pause -> 30ms
               otherwise -> 35ms
             end
-            when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+            when after=vowels-and-N,pause -> 70ms
             otherwise -> 10ms
           end
           within after=o
             within before=A,E,E~,I,a,a~,c,e,eu,i,j,o,oe,r,t,w,y
               within previous-stress=none,secondary
                 when join=none stress!=none -> 70ms
-                when join!=none sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+                when join!=none sound=vowels-and-N -> 30ms
               end
               within previous-stress!=none,secondary
                 when next-join!=syllable -> 70ms
-                when sound!=S,f,k,p,s,t -> 30ms
+                when sound!=voiceless-obstruents -> 30ms
               end
             end
             within before!=A,E,E~,I,a,a~,c,e,eu,i,j,o,oe,r,t,w,y
-              when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
-              when word=mid sound=S,f,k,p,s,t -> 70ms
+              when sound=vowels-and-N -> 30ms
+              when word=mid sound=voiceless-obstruents -> 70ms
               within word!=mid
-                when before=o~ sound!=S,f,k,p,s,t -> 40ms
+                when before=o~ sound!=voiceless-obstruents -> 40ms
                 when before=Y stress!=none -> 40ms
                 within two-back!=o~
                   when before!=u -> 70ms
@@ -4056,17 +4056,17 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
           end
           within after!=o
             within join=word
-              when after=pause,S,f,k,p,s,t sound=S,f,k,p,s,t -> 10ms
-              within after!=pause,S,f,k,p,s,t
-                when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
-                when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound=S,f,k,p,s,t -> 10ms
+              when after=unvoiced-except-glottal sound=voiceless-obstruents -> 10ms
+              within after!=unvoiced-except-glottal
+                when after=vowels-and-N,pause sound=vowels-and-N -> 30ms
+                when after!=vowels-and-N,pause sound=voiceless-obstruents -> 10ms
               end
             end
             within join!=word
-              when after=z sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+              when after=z sound!=vowels-and-N -> 10ms
               within after!=z
-                when before=y after=pause,S,f,k,p,s,t sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
-                when before=a after=pause,S,f,k,p,s,t sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+                when before=y after=unvoiced-except-glottal sound!=vowels-and-N -> 10ms
+                when before=a after=unvoiced-except-glottal sound!=vowels-and-N -> 10ms
               end
             end
           end
@@ -4084,8 +4084,8 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
       end
       within word!=last
         within after!=A,Z,o,o~,s
-          when sound=S,f,k,p,s,t -> 70ms
-          when sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 60ms
+          when sound=voiceless-obstruents -> 70ms
+          when sound=vowels-and-N -> 60ms
           otherwise -> 20ms
         end
         when before=vowels previous-stress=primary after!=A -> 70ms
@@ -4093,11 +4093,11 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
           when after=postalveolars -> 35ms
           when after=A,o~ -> 30ms
           within before!=f,k,l,m,n,s,t
-            when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+            when sound!=vowels-and-N -> 70ms
             when two-ahead=p,v -> 72ms
             otherwise -> 93ms
           end
-          when after!=pause,S,f,k,p,s,t sound!=S,f,k,p,s,t -> 30ms
+          when after!=unvoiced-except-glottal sound!=voiceless-obstruents -> 30ms
         end
       end
     end
@@ -4109,7 +4109,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
         when join=none before=l,r -> 30ms
         otherwise -> 5ms
       end
-      when previous-stress=none before!=pause,S,f,k,p,s,t -> 4ms
+      when previous-stress=none before!=unvoiced-except-glottal -> 4ms
       within previous-stress!=none syllables-left=at-least-26
         within syllables-left=under-28
           when phrase-type=yes-no words-left=under-16 -> 28ms
@@ -4128,7 +4128,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
       within before!=u
         within three-ahead=n
           when stress=secondary -> 14ms
-          when two-ahead=a~ before=pause,S,f,k,p,s,t -> 18ms
+          when two-ahead=a~ before=unvoiced-except-glottal -> 18ms
         end
         within three-ahead!=n
           when three-ahead=o stress=none -> 19ms
@@ -4244,7 +4244,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
           within two-ahead=Z,a,k,l,o,p,s,t,N
             within word-accent=minor
               within two-ahead!=l,o
-                when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 26ms
+                when before=vowels-and-N,pause -> 26ms
                 otherwise -> 22ms
               end
               when before!=i -> 24ms
@@ -4255,11 +4255,11 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
               when stress=none -> 28ms
             end
           end
-          when two-ahead!=Z,a,k,l,o,p,s,t,N word-accent=unaccented sound=S,f,k,p,s,t -> 28ms
+          when two-ahead!=Z,a,k,l,o,p,s,t,N word-accent=unaccented sound=voiceless-obstruents -> 28ms
         end
       end
       within two-back!=o~
-        when two-ahead=eu stress=none before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 26ms
+        when two-ahead=eu stress=none before!=vowels-and-N,pause -> 26ms
         within two-ahead!=eu
           when next-join=syllable next-stress=none stress=none -> 27ms
           when next-join!=syllable join=word two-ahead=d -> 26ms
@@ -4293,7 +4293,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
           end
           within before=E
             when three-ahead=g,r -> 28ms
-            when syllables-left=under-3 three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E two-ahead=pause,S,f,k,p,s,t -> 26ms
+            when syllables-left=under-3 three-ahead=vowels-and-N,pause two-ahead=unvoiced-except-glottal -> 26ms
           end
           within before!=E
             when three-ahead=notyet before=i -> 24ms
@@ -4304,7 +4304,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
           within three-ahead=pause,g,l,nj,oe,t,v,N
             within next-stress=primary word-type!=4
               when before!=H,i -> 24ms
-              when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E syllables-left=under-8 -> 24ms
+              when before!=vowels-and-N,pause syllables-left=under-8 -> 24ms
               otherwise -> 18ms
             end
             within next-stress!=primary two-ahead=E~,l,r
@@ -4382,7 +4382,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
         end
         within word-size=at-least-2
           when two-ahead=l,r -> 26ms
-          when emphasis!=none three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 26ms
+          when emphasis!=none three-ahead=vowels-and-N,pause -> 26ms
         end
       end
       within word-accent!=weak,unaccented
@@ -4398,8 +4398,8 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
                 when syllables-left=6 -> 26ms
                 otherwise -> 30ms
               end
-              when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E emphasis!=none -> 28ms
-              when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E emphasis=none -> 30ms
+              when before=vowels-and-N,pause emphasis!=none -> 28ms
+              when before!=vowels-and-N,pause emphasis=none -> 30ms
             end
           end
           otherwise -> 26ms
@@ -4410,12 +4410,12 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
     within before!=E,I,a,e,l,o~,@E
       within two-ahead=E,g
         when before=labials -> 28ms
-        when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 26ms
+        when before=vowels-and-N,pause -> 26ms
       end
       within two-ahead!=E,g
         within word-type=unaccented,low,rise
           within three-ahead=d before=a~,w
-            when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 28ms
+            when before=vowels-and-N,pause -> 28ms
             otherwise -> 26ms
           end
           within three-ahead!=d
@@ -4480,7 +4480,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
         within two-ahead!=E,I,S,Z,a,a~,b,c,d,g,j,k,l,n,nj three-ahead=E~,Y,a,c,f,i,j,n,o,p,r,t,w,y
           within before=I
             when next-stress=secondary -> 26ms
-            when three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 24ms
+            when three-ahead=vowels-and-N,pause -> 24ms
           end
           within before!=I
             within three-ahead=t
@@ -4523,7 +4523,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
               when next-stress=none word-accent!=unaccented -> 30ms
               otherwise -> 20ms
             end
-            when three-ahead=pause,S,f,k,p,s,t -> 28ms
+            when three-ahead=unvoiced-except-glottal -> 28ms
             when word-accent=unaccented -> 30ms
             when before!=a~ -> 26ms
           end
@@ -4549,7 +4549,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
             otherwise -> 26ms
           end
           when stress=secondary -> 22ms
-          within sound=S,f,k,p,s,t before!=I
+          within sound=voiceless-obstruents before!=I
             when before=a stress=none -> 30ms
             otherwise -> 28ms
           end
@@ -4567,7 +4567,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
           when word-type!=unaccented syllables-left=at-least-7 -> 30ms
           otherwise -> 18ms
         end
-        when before!=pause,S,f,k,p,s,t -> 22ms
+        when before!=unvoiced-except-glottal -> 22ms
         when syllable-size=at-least-5 -> 24ms
       end
       within three-ahead!=m,y
@@ -4575,7 +4575,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
           within three-ahead=E,E~,H,I,S,a,a~,b,e,f,i,j,k,l,n,oe,o~,p,r,s,t,w,z
             within before!=E,E~,U,Y,a,a~,c,e,eu,i,t,u,y
               within two-ahead=g,j,k,l
-                when before=pause,S,f,k,p,s,t -> 25ms
+                when before=unvoiced-except-glottal -> 25ms
                 when three-ahead=S,o~ -> 22ms
                 when stress=none -> 23ms
               end
@@ -4602,7 +4602,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
                   otherwise -> 30ms
                 end
                 within words-left=under-4 two-ahead!=Z,b,p
-                  when three-ahead=pause,S,f,k,p,s,t -> 28ms
+                  when three-ahead=unvoiced-except-glottal -> 28ms
                   when syllables-left=under-8 -> 23ms
                 end
               end
@@ -4642,7 +4642,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
             within two-ahead!=glides syllables-left=under-10
               when three-ahead=E word-type!=rise before!=a -> 22ms
               when three-ahead!=E before=oe stress!=none -> 22ms
-              when before=u three-ahead=pause,S,f,k,p,s,t emphasis=none -> 23ms
+              when before=u three-ahead=unvoiced-except-glottal emphasis=none -> 23ms
               otherwise -> 28ms
             end
             otherwise -> 23ms
@@ -4653,7 +4653,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
     within before!=E,E~,H,I,U,Y,a,a~,c,e,eu,i,k,o,oe,p,t,u,w,y
       within three-ahead=E,Y,a,a~,s
         within words-left=at-least-5
-          when two-ahead=pause,S,f,k,p,s,t -> 23ms
+          when two-ahead=unvoiced-except-glottal -> 23ms
           otherwise -> 18ms
         end
         within two-ahead=f,r,t
@@ -4662,7 +4662,7 @@ within sound!=H,I,Y,b,f,i,k,p,v,w,y
             otherwise -> 26ms
           end
           when words-left=at-least-4 -> 26ms
-          when two-ahead=pause,S,f,k,p,s,t syllables-left=at-least-5 -> 24ms
+          when two-ahead=unvoiced-except-glottal syllables-left=at-least-5 -> 24ms
         end
       end
       when three-ahead!=E,Y,a,a~,s syllables-left=under-2 before!=A -> 24ms
@@ -4674,7 +4674,7 @@ within after!=A,Z,j,ng,o,s,z,N
   within place=labial,labiodental,velar
     within sound=v,w
       within segment-index=under-2
-        within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+        within after=vowels-and-N,pause
           when previous-stress=none -> 40ms
           otherwise -> 70ms
         end
@@ -4685,7 +4685,7 @@ within after!=A,Z,j,ng,o,s,z,N
       end
       within segment-index=at-least-2
         when sound=glides -> 20ms
-        when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+        when after=vowels-and-N,pause -> 70ms
       end
     end
     within sound!=v,w
@@ -4698,17 +4698,17 @@ within after!=A,Z,j,ng,o,s,z,N
           when sound!=fricatives -> 70ms
           otherwise -> 40ms
         end
-        when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 70ms
+        when after=vowels-and-N,pause -> 70ms
       end
     end
     otherwise -> 10ms
   end
   within after=E~,eu,f,oe~,o~,v,w
-    when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+    when after=vowels-and-N,pause -> 30ms
     when after=glides sound=I -> 50ms
     otherwise -> 35ms
   end
-  within two-back!=unlisted,H,R,Z,b,d,g,m,n,ng,nj,r,v,w,z,N,?
+  within two-back=vowels,unvoiced-except-glottal,j,l,edge
     within sound=i
       within after=palatals
         when stress=primary after=glides -> 55ms
@@ -4718,14 +4718,14 @@ within after!=A,Z,j,ng,o,s,z,N
       when two-back!=l,r -> 40ms
     end
     within sound!=i
-      within two-back=pause,S,f,k,p,s,t
-        when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+      within two-back=unvoiced-except-glottal
+        when sound!=vowels-and-N -> 30ms
         when after=glides stress!=none -> 55ms
         otherwise -> 40ms
       end
       within sound=Y
         when after=palatals -> 75ms
-        when two-back=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 15ms
+        when two-back=vowels-and-N,pause -> 15ms
       end
       within sound!=Y
         within sound=y
@@ -4737,24 +4737,24 @@ within after!=A,Z,j,ng,o,s,z,N
           when after!=glides -> 75ms
         end
         within after!=palatals
-          when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+          when sound!=vowels-and-N -> 30ms
           when two-back!=l,r -> 20ms
         end
       end
     end
   end
-  within two-back=unlisted,H,R,Z,b,d,g,m,n,ng,nj,r,v,w,z,N,?
-    when sound!=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+  within two-back!=vowels,unvoiced-except-glottal,j,l,edge
+    when sound!=vowels-and-N -> 30ms
     when stress=none after=glides -> 40ms
   end
   otherwise -> 55ms
 end
-within sound=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+within sound=vowels-and-N
   within after=fricatives
     when before=nj two-back=edge word-type!=unaccented stress=none -> 35ms
     otherwise -> 20ms
   end
-  within after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+  within after=vowels-and-N,pause
     when after=A -> 80ms
     otherwise -> 70ms
   end
@@ -4773,15 +4773,15 @@ within two-back=A,E,I,U,Y,a,c,eu,i,k,o,r,u,y,N
   end
   within sound=oral-stops
     within word=last
-      when previous-stress=none sound=S,f,k,p,s,t -> 20ms
+      when previous-stress=none sound=voiceless-obstruents -> 20ms
       otherwise -> 70ms
     end
-    within two-back=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+    within two-back=vowels-and-N,pause
       when three-ahead=o~ before=@E -> 70ms
       when three-ahead!=o~ before=labials next-stress=edge previous-stress!=none -> 70ms
     end
-    within two-back!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-      when after=A join=none sound=S,f,k,p,s,t -> 30ms
+    within two-back!=vowels-and-N,pause
+      when after=A join=none sound=voiceless-obstruents -> 30ms
       within after!=A previous-stress=primary
         when two-ahead=E stress=none -> 20ms
         otherwise -> 70ms
@@ -4790,14 +4790,14 @@ within two-back=A,E,I,U,Y,a,c,eu,i,k,o,r,u,y,N
     otherwise -> 20ms
   end
   within after!=A
-    within two-back!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
-      when previous-stress=none sound!=S,f,k,p,s,t -> 30ms
+    within two-back!=vowels-and-N,pause
+      when previous-stress=none sound!=voiceless-obstruents -> 30ms
       when previous-stress!=none before!=labials -> 70ms
       otherwise -> 20ms
     end
     within before!=A,E,I,U,a~,eu,i,r,u,w
-      when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
-      when sound=S,f,k,p,s,t -> 35ms
+      when after=vowels-and-N,pause -> 20ms
+      when sound=voiceless-obstruents -> 35ms
       otherwise -> 40ms
     end
     when sound=w -> sound-w
@@ -4816,8 +4816,8 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
         end
         within same-word-ahead!=no
           when after=vowels -> 20ms
-          within before!=pause,S,f,k,p,s,t
-            when sound!=S,f,k,p,s,t before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 5ms
+          within before!=unvoiced-except-glottal
+            when sound!=voiceless-obstruents before=vowels-and-N,pause -> 5ms
             otherwise -> 4ms
           end
         end
@@ -4829,7 +4829,7 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
       within word-accent!=weak syllable-index=under-2
         within syllables-left=under-15
           when two-ahead=n word-accent=unaccented -> 28ms
-          when two-ahead=s sound=S,f,k,p,s,t stress!=none -> 28ms
+          when two-ahead=s sound=voiceless-obstruents stress!=none -> 28ms
           otherwise -> 30ms
         end
         when words-left=at-least-7 -> 30ms
@@ -4838,21 +4838,21 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
     end
     when sound=labials -> sound-w-5ms
     within before=E,I,c,oe,r,u,w,y
-      when after=vowels sound!=S,f,k,p,s,t -> 30ms
+      when after=vowels sound!=voiceless-obstruents -> 30ms
       within after!=vowels stress=primary
-        when sound=S,f,k,p,s,t -> 24ms
+        when sound=voiceless-obstruents -> 24ms
         when sound!=glides before=I -> 26ms
       end
       otherwise -> 20ms
     end
-    when after!=vowels before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+    when after!=vowels before=vowels-and-N,pause -> 20ms
   end
   within previous-stress!=none,secondary
     within after!=nasals
       when after=o -> 70ms
-      when sound=k,p after=pause,S,f,k,p,s,t -> 1ms
+      when sound=k,p after=unvoiced-except-glottal -> 1ms
       within sound!=H,b,k,p
-        when after=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 30ms
+        when after=vowels-and-N,pause -> 30ms
         when after=postalveolars -> 35ms
         when sound=glides -> sound-w
       end
@@ -4865,8 +4865,8 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
       end
       within before=A,e,t,u,y
         when stress!=none -> 28ms
-        when before=pause,S,f,k,p,s,t -> 5ms
-        when sound=S,f,k,p,s,t -> 26ms
+        when before=unvoiced-except-glottal -> 5ms
+        when sound=voiceless-obstruents -> 26ms
       end
     end
     within two-ahead!=a,g,j,o,oe~,u
@@ -4878,7 +4878,7 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
               otherwise -> 28ms
             end
             when two-ahead=l,r -> 27ms
-            when stress=none two-ahead=pause,S,f,k,p,s,t -> 30ms
+            when stress=none two-ahead=unvoiced-except-glottal -> 30ms
           end
           when sound!=p word-type=unaccented before=A -> 30ms
           otherwise -> 26ms
@@ -4901,7 +4901,7 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
           within word-size=at-least-1
             when sound=glides -> 20ms
             within two-ahead=E~,y sound!=fricatives
-              when sound=S,f,k,p,s,t stress=none -> 30ms
+              when sound=voiceless-obstruents stress=none -> 30ms
               otherwise -> 28ms
             end
             within two-ahead!=E~,y before=@E
@@ -4915,13 +4915,13 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
         end
         within word-accent!=weak,unaccented
           within three-ahead=g,i,j,u,@E
-            when words-left=under-2 sound=S,f,k,p,s,t -> 26ms
+            when words-left=under-2 sound=voiceless-obstruents -> 26ms
             when words-left=at-least-2 sound!=b -> 28ms
           end
           within three-ahead!=g,i,j,u,@E
             within syllables-left=under-9
               within three-ahead=m before=U,r
-                when sound=S,f,k,p,s,t -> 26ms
+                when sound=voiceless-obstruents -> 26ms
                 when syllables-left=under-8 -> 28ms
               end
               within three-ahead!=m
@@ -4935,10 +4935,10 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
                   when three-ahead=d syllables-left=at-least-5 -> 28ms
                   when three-ahead=f word-size=at-least-4 -> 28ms
                 end
-                when three-ahead=f before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound=labials -> 28ms
-                when three-ahead=e sound!=S,f,k,p,s,t -> 28ms
+                when three-ahead=f before=vowels-and-N,pause sound=labials -> 28ms
+                when three-ahead=e sound!=voiceless-obstruents -> 28ms
                 within sound!=f
-                  when three-ahead!=d,e,f,l,n,s,t,z two-ahead=e -> 28ms
+                  when three-ahead!=coronals,e,f two-ahead=e -> 28ms
                   when three-ahead!=d,e,f two-ahead=p sound!=labials -> 26ms
                 end
                 within three-ahead!=d,e,f two-ahead=pause,A,E,E~,Y,Z,a~,b,c,d,eu,i,k,l,m,n,r,s,t,v,w,x before=o
@@ -4947,14 +4947,14 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
                 within sound!=f two-ahead=pause,A,E,E~,Y,Z,a~,b,c,d,e,eu,i,k,l,m,n,r,s,t,v,w,x three-ahead=a~
                   when before=oe -> 26ms
                 end
-                when three-ahead!=d,f two-ahead=unlisted,H,I,R,S,U,a,f,g,j,ng,nj,o,oe,oe~,o~,u,y,z,N,@E,?,edge sound!=S,f,k,p,s,t -> 28ms
+                when three-ahead!=d,f two-ahead=unlisted,H,I,R,S,U,a,f,g,j,ng,nj,o,oe,oe~,o~,u,y,z,N,@E,?,edge sound!=voiceless-obstruents -> 28ms
                 within sound!=f two-ahead=unlisted,H,I,R,S,U,a,f,g,j,ng,nj,o,oe,oe~,o~,u,y,z,N,@E,?,edge three-ahead=z
                   when next-stress=none -> 28ms
                 end
                 within three-ahead!=d,e,z two-ahead=unlisted,H,I,R,S,U,a,f,g,j,ng,nj,o,oe,oe~,o~,u,y,z,N,@E,?,edge word-type=fall
-                  when sound=labials before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 28ms
+                  when sound=labials before=vowels-and-N,pause -> 28ms
                 end
-                within sound!=b,f,m,p,w two-ahead=unlisted,H,I,R,S,U,a,f,g,j,ng,nj,o,oe,oe~,o~,u,y,z,N,@E,?,edge word-type=fall
+                within sound!=labials,f two-ahead=unlisted,H,I,R,S,U,a,f,g,j,ng,nj,o,oe,oe~,o~,u,y,z,N,@E,?,edge word-type=fall
                   when three-ahead=t stress!=primary -> long-k+3ms
                 end
               end
@@ -4972,7 +4972,7 @@ within two-back!=pause,S,a~,b,d,e,f,g,j,l,n,nj,oe~,o~,p,s,t,v,w,z,@E,edge
       end
       within syllables-left=at-least-19
         within before=E,i
-          when sound=S,f,k,p,s,t -> 26ms
+          when sound=voiceless-obstruents -> 26ms
           otherwise -> 28ms
         end
         when word-type=6 sound!=labials -> 26ms
@@ -4995,14 +4995,14 @@ within sound=velars
   end
   within previous-stress!=primary
     within join=none
-      when after=pause,S,f,k,p,s,t -> short-k-4ms
+      when after=unvoiced-except-glottal -> short-k-4ms
       within stress=primary
         when two-ahead=labiodentals -> long-k+2ms
         otherwise -> long-k+5ms
       end
     end
     within join!=none
-      when after=pause,S,f,k,p,s,t -> short-k-4ms
+      when after=unvoiced-except-glottal -> short-k-4ms
       within two-ahead=m
         when three-ahead=l,r -> short-k-1ms
         within word-accent=unaccented
@@ -5044,17 +5044,17 @@ within sound=velars
   end
   within before=Z,g,j,m,p,s,t,y
     within before=j,y
-      when after=pause,S,f,k,p,s,t -> short-k-4ms
+      when after=unvoiced-except-glottal -> short-k-4ms
       when three-ahead=a,t -> long-k-1ms
     end
     when before!=j,y stress!=primary -> short-k
   end
   within before!=Z,g,j,m,p,s,t,y
-    when after=pause,S,f,k,p,s,t -> short-k-4ms
+    when after=unvoiced-except-glottal -> short-k-4ms
     within word-size=under-2
       when two-ahead=palatals -> long-k+2ms
       when before=d stress=none -> short-k
-      when before=o~ two-back!=a~ three-ahead=pause,S,f,k,p,s,t next-stress=none -> long-k+2ms
+      when before=o~ two-back!=a~ three-ahead=unvoiced-except-glottal next-stress=none -> long-k+2ms
     end
     within word-size=at-least-2
       within two-back=o~
@@ -5086,7 +5086,7 @@ within sound=velars
           end
           within word-accent!=weak
             within syllable-size=under-4
-              when before=o three-ahead=pause,S,f,k,p,s,t -> long-k-1ms
+              when before=o three-ahead=unvoiced-except-glottal -> long-k-1ms
               within before!=o
                 when phrase-type=wh-question word-type=unaccented -> long-k-1ms
                 when phrase-type!=wh-question three-ahead=t stress=none -> long-k+2ms
@@ -5106,7 +5106,7 @@ within sound=velars
 end
 within sound=w
   when after=alveolars -> sound-w
-  when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-w-5ms
+  when after!=vowels-and-N,pause -> sound-w-5ms
   when word-accent=unaccented syllables-left=under-26 -> 24ms
   otherwise -> 30ms
 end
@@ -5144,7 +5144,7 @@ within two-back=oe~
       end
       within before!=E,c,e,eu,l,o~,r,y
         when word-accent=unaccented two-ahead!=velars -> 18ms
-        when word-accent!=unaccented syllables-left=at-least-18 sound!=S,f,k,p,s,t -> 18ms
+        when word-accent!=unaccented syllables-left=at-least-18 sound!=voiceless-obstruents -> 18ms
       end
     end
     within two-ahead!=E,a~,i,k,n,oe~,p,r,s,t,N
@@ -5176,7 +5176,7 @@ within two-back=oe~
                   when syllables-left=at-least-4 -> 18ms
                   when word-type=unaccented -> 15ms
                 end
-                when word-accent!=minor word-type=fall sound=S,f,k,p,s,t emphasis=none -> 18ms
+                when word-accent!=minor word-type=fall sound=voiceless-obstruents emphasis=none -> 18ms
               end
             end
           end
@@ -5186,9 +5186,9 @@ within two-back=oe~
           end
         end
         within stress!=none
-          when word-type=4,fall sound=S,f,k,p,s,t word-size=under-4 -> 18ms
+          when word-type=4,fall sound=voiceless-obstruents word-size=under-4 -> 18ms
           within word-type!=4,fall words-left=under-3 before=A,Y,o~,w
-            when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 14ms
+            when before!=vowels-and-N,pause -> 14ms
             when phrase-type!=exclamation -> 18ms
           end
         end
@@ -5200,7 +5200,7 @@ within two-back=oe~
     within before=H,a~,c,e,l,oe,r,s,u,w three-ahead=E,E~,d,e,f,g,i,l,m,o~,s,t
       when three-ahead!=alveolars -> 18ms
       within word-type=unaccented syllable-size=at-least-3 syllables-left=under-51
-        when before=pause,S,f,k,p,s,t words-left=under-10 -> 20ms
+        when before=unvoiced-except-glottal words-left=under-10 -> 20ms
         otherwise -> 18ms
       end
     end
@@ -5238,7 +5238,7 @@ within two-back=oe~
         within words-left=at-least-3
           within three-ahead=Z,e,i,k,t,v
             when words-left=under-4 before=E -> 14ms
-            when words-left=at-least-4 sound!=S,f,k,p,s,t -> 20ms
+            when words-left=at-least-4 sound!=voiceless-obstruents -> 20ms
             otherwise -> 18ms
           end
           when before=E~ -> 14ms
@@ -5257,11 +5257,11 @@ within two-back=oe~
       end
       within three-ahead!=a
         when syllables-left=at-least-10 -> 18ms
-        within next-stress=secondary sound!=S,f,k,p,s,t
+        within next-stress=secondary sound!=voiceless-obstruents
           when three-ahead=alveolars -> 18ms
           otherwise -> 15ms
         end
-        within sound=v before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E emphasis=none
+        within sound=v before=vowels-and-N,pause emphasis=none
           when head-size=under-65 -> 18ms
         end
       end
@@ -5293,7 +5293,7 @@ within two-back=oe~
             otherwise -> 18ms
           end
           within syllables-left=under-3
-            when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 17ms
+            when before!=vowels-and-N,pause -> 17ms
             when before!=E -> 15ms
           end
           within syllables-left=at-least-3
@@ -5317,7 +5317,7 @@ within two-back=oe~
             end
             within two-ahead!=a three-ahead=d,oe,notyet
               when sound=fricatives -> 15ms
-              when sound=S,f,k,p,s,t phrase-type=statement -> sound-p-3ms
+              when sound=voiceless-obstruents phrase-type=statement -> sound-p-3ms
             end
             when three-ahead!=A,E,S,Z,a,d,e,f,i,oe,notyet before=eu -> 20ms
             when two-ahead!=a -> 18ms
@@ -5331,11 +5331,11 @@ within two-back=oe~
           within words-left=under-6
             when three-ahead=oe -> 18ms
             within word-size=under-2
-              when three-ahead=pause,S,f,k,p,s,t sound=S,f,k,p,s,t -> 17ms
-              within three-ahead!=pause,S,f,k,p,s,t
+              when three-ahead=unvoiced-except-glottal sound=voiceless-obstruents -> 17ms
+              within three-ahead!=unvoiced-except-glottal
                 within two-ahead=m
                   within three-ahead=E,w
-                    when sound=S,f,k,p,s,t -> 15ms
+                    when sound=voiceless-obstruents -> 15ms
                     otherwise -> 17ms
                   end
                   when before=eu -> 18ms
@@ -5354,15 +5354,15 @@ within two-back=oe~
                     when syllables-left=at-least-5 -> 18ms
                     when syllables-left=at-least-3 words-left=at-least-4 head-size=under-65 -> 18ms
                   end
-                  when two-ahead=r sound!=S,f,k,p,s,t three-ahead=a -> 14ms
-                  when three-ahead!=l two-ahead=r sound!=S,f,k,p,s,t -> 18ms
+                  when two-ahead=r sound!=voiceless-obstruents three-ahead=a -> 14ms
+                  when three-ahead!=l two-ahead=r sound!=voiceless-obstruents -> 18ms
                 end
                 within three-ahead=a two-ahead!=velars
                   within syllables-left=under-5
-                    when two-ahead=pause,S,f,k,p,s,t -> 20ms
+                    when two-ahead=unvoiced-except-glottal -> 20ms
                     when next-stress=none syllables-left=at-least-4 -> 20ms
                   end
-                  when next-stress=none syllables-left=under-3 sound=S,f,k,p,s,t -> 20ms
+                  when next-stress=none syllables-left=under-3 sound=voiceless-obstruents -> 20ms
                 end
                 within before=E,I,Y,c,e,eu,o,oe two-ahead!=r
                   when three-ahead=a emphasis=none -> 18ms
@@ -5393,15 +5393,15 @@ within two-back=oe~
                   when before!=u word-accent!=unaccented -> 20ms
                 end
                 within three-ahead!=E
-                  when syllables-left=under-2 sound=S,f,k,p,s,t -> 20ms
-                  when phrase-type=exclamation sound=S,f,k,p,s,t -> 14ms
+                  when syllables-left=under-2 sound=voiceless-obstruents -> 20ms
+                  when phrase-type=exclamation sound=voiceless-obstruents -> 14ms
                 end
               end
               within two-ahead!=j,k,l,n,p,r three-ahead!=labials words-left=under-3
                 when syllables-left=under-3 emphasis!=none -> 20ms
-                when syllables-left=at-least-4 sound=S,f,k,p,s,t word-accent!=unaccented -> 14ms
+                when syllables-left=at-least-4 sound=voiceless-obstruents word-accent!=unaccented -> 14ms
               end
-              when syllables-left=7..9 sound=S,f,k,p,s,t -> 18ms
+              when syllables-left=7..9 sound=voiceless-obstruents -> 18ms
               within two-ahead!=j,k,l,n,p,r three-ahead!=labials
                 when words-left=at-least-3 syllables-left=at-least-7 -> 20ms
                 when before=oe words-left=at-least-4 -> 20ms
@@ -5417,7 +5417,7 @@ within two-back=oe~
         within three-ahead!=A,E,E~,I,U,a,a~,e,f,j,l,m,n,oe,oe~,o~,p,r,s,t,v,w before=E,a,e head-size=under-65
           within stress=primary phrase-type!=exclamation,wh-question
             when syllables-left=at-least-4 -> 20ms
-            when sound!=S,f,k,p,s,t phrase-type!=statement -> 20ms
+            when sound!=voiceless-obstruents phrase-type!=statement -> 20ms
           end
           when stress!=primary syllables-left=6 words-left=at-least-3 -> 20ms
           otherwise -> 18ms
@@ -5433,33 +5433,33 @@ within two-back=oe~
       when two-ahead=b -> 17ms
       within phrase-type=statement,comma,semicolon before!=A three-ahead!=A
         within three-ahead=a~
-          when sound=S,f,k,p,s,t before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+          when sound=voiceless-obstruents before!=vowels-and-N,pause -> 20ms
           otherwise -> 18ms
         end
-        within before=E,I,a two-ahead!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+        within before=E,I,a two-ahead!=vowels-and-N,pause
           within three-ahead!=E,Z,a,d
             when before=I words-left=under-3 -> 20ms
             otherwise -> 18ms
           end
-          within two-ahead!=pause,S,f,k,p,s,t
+          within two-ahead!=unvoiced-except-glottal
             within stress!=none
               when three-ahead!=a phrase-type=statement -> 18ms
               otherwise -> 14ms
             end
             when sound=fricatives -> 15ms
             when two-ahead!=r -> 18ms
-            when sound!=S,f,k,p,s,t -> 18ms
+            when sound!=voiceless-obstruents -> 18ms
             when before=E emphasis=none -> sound-p+1ms
           end
         end
         within before!=E,I,a
           within before=c,e,eu,i,j,l,o,oe,o~
-            when three-ahead=oe sound!=S,f,k,p,s,t -> 17ms
+            when three-ahead=oe sound!=voiceless-obstruents -> 17ms
             otherwise -> 18ms
           end
           within two-ahead!=r
             within three-ahead!=alveolars
-              when sound=b before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 14ms
+              when sound=b before!=vowels-and-N,pause -> 14ms
               otherwise -> 18ms
             end
             when two-ahead=a,c,e,l sound=fricatives word-type!=4 -> 14ms
@@ -5472,7 +5472,7 @@ within two-back=oe~
         end
       end
       within phrase-type!=statement,comma,semicolon before=I,i,r,y
-        when sound=p before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> sound-p+3ms
+        when sound=p before!=vowels-and-N,pause -> sound-p+3ms
         otherwise -> 18ms
       end
     end
@@ -5483,31 +5483,31 @@ within after=A,Z,o
   within sound!=fricatives
     within after!=A
       within previous-stress=primary sound!=glides
-        when before=glides sound!=S,f,k,p,s,t -> 20ms
+        when before=glides sound!=voiceless-obstruents -> 20ms
         otherwise -> 70ms
       end
       within previous-stress!=primary
-        when before=pause,S,f,k,p,s,t -> 70ms
-        when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E sound!=glides -> 1ms
+        when before=unvoiced-except-glottal -> 70ms
+        when after!=vowels-and-N,pause sound!=glides -> 1ms
       end
     end
     otherwise -> 20ms
   end
   within after!=A
     within previous-stress=none,secondary
-      within sound=S,f,k,p,s,t
+      within sound=voiceless-obstruents
         when before!=A,E,E~,I,U,a,c,e,eu,i,l,m,o,oe,o~,r,u,y -> 70ms
-        when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+        when after!=vowels-and-N,pause -> 10ms
         when before=r join=none -> 70ms
         otherwise -> sound-f+2ms
       end
       when join=none before!=g,t -> 70ms
-      when join!=none after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+      when join!=none after!=vowels-and-N,pause -> 10ms
     end
     within previous-stress!=none,secondary
-      when after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 10ms
+      when after!=vowels-and-N,pause -> 10ms
       within next-join!=syllable
-        when phrase-type=yes-no sound=S,f,k,p,s,t -> sound-f+2ms
+        when phrase-type=yes-no sound=voiceless-obstruents -> sound-f+2ms
         otherwise -> 70ms
       end
     end
@@ -5516,43 +5516,43 @@ within after=A,Z,o
 end
 within two-back!=o~
   within two-back=S,b,g,l,s,z
-    when sound=S,f,k,p,s,t -> 1ms
+    when sound=voiceless-obstruents -> 1ms
     when sound!=glides -> 10ms
   end
   within two-back!=S,b,g,l,s,z
     when two-back=e sound!=glides -> 1ms
     within two-back!=e
       within before=c
-        when after=pause,S,f,k,p,s,t -> 1ms
+        when after=unvoiced-except-glottal -> 1ms
         when two-ahead=p -> 14ms
       end
       within before!=c
         within three-ahead=t
-          when two-ahead=oral-stops after=pause,S,f,k,p,s,t -> 1ms
+          when two-ahead=oral-stops after=unvoiced-except-glottal -> 1ms
           within two-ahead!=oral-stops
-            when two-back=pause,S,f,k,p,s,t sound=S,f,k,p,s,t -> 1ms
-            when two-back!=pause,S,f,k,p,s,t before=labials word-accent=unaccented -> 15ms
+            when two-back=unvoiced-except-glottal sound=voiceless-obstruents -> 1ms
+            when two-back!=unvoiced-except-glottal before=labials word-accent=unaccented -> 15ms
           end
         end
         within three-ahead!=t
-          when two-ahead=eu after!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 1ms
+          when two-ahead=eu after!=vowels-and-N,pause -> 1ms
           within two-ahead!=eu
             within two-ahead=a~
-              when two-back=@E sound=S,f,k,p,s,t -> 1ms
+              when two-back=@E sound=voiceless-obstruents -> 1ms
               within two-back!=@E
                 when word-type!=unaccented head-size=at-least-65 -> 20ms
                 when syllable-from-end=at-least-1 phrase-type=statement previous-stress=none syllables-left=under-7 -> 17ms
               end
             end
             within two-ahead!=a~
-              when before=e stress=none after=pause,S,f,k,p,s,t -> 1ms
+              when before=e stress=none after=unvoiced-except-glottal -> 1ms
               within before!=e
-                when before=u after=pause,S,f,k,p,s,t -> 1ms
+                when before=u after=unvoiced-except-glottal -> 1ms
                 when before!=u join=word sound=glides -> sound-H
                 when join=word sound=f before=A -> sound-f-1ms
                 within join!=word
-                  when before=a after=pause,S,f,k,p,s,t sound=S,f,k,p,s,t -> 1ms
-                  when before=E sound=f after=pause,S,f,k,p,s,t -> 10ms
+                  when before=a after=unvoiced-except-glottal sound=voiceless-obstruents -> 1ms
+                  when before=E sound=f after=unvoiced-except-glottal -> 10ms
                 end
               end
             end
@@ -5575,7 +5575,7 @@ within join!=word
     when before=w -> 18ms
     when three-ahead=b sound!=fricatives -> 17ms
     within three-ahead!=b
-      when three-ahead=Z sound=S,f,k,p,s,t -> 17ms
+      when three-ahead=Z sound=voiceless-obstruents -> 17ms
       when three-ahead!=Z before=a~ first-word!=no -> 18ms
     end
   end
@@ -5585,18 +5585,18 @@ within previous-stress!=none
   within word-accent=weak
     within two-ahead=S,g,l
       when words-left=at-least-3 -> 13ms
-      when sound!=S,f,k,p,s,t -> 16ms
+      when sound!=voiceless-obstruents -> 16ms
     end
     within two-ahead!=S,g,l
       when three-ahead=Z -> 18ms
       within sound=f
         within three-ahead=d,k,oe~ syllables-left=under-10
-          when three-ahead=pause,S,f,k,p,s,t syllables-left=under-8 -> sound-f-5ms
+          when three-ahead=unvoiced-except-glottal syllables-left=under-8 -> sound-f-5ms
           otherwise -> sound-f+1ms
         end
         within three-ahead!=d,k,oe~
           when syllables-left=under-2 -> sound-f-5ms
-          when three-ahead=pause,S,f,k,p,s,t syllables-left=at-least-6 -> sound-f
+          when three-ahead=unvoiced-except-glottal syllables-left=at-least-6 -> sound-f
         end
       end
       within sound!=f
@@ -5609,7 +5609,7 @@ within previous-stress!=none
     end
   end
   within word-accent!=weak
-    within sound!=S,f,k,p,s,t
+    within sound!=voiceless-obstruents
       when two-ahead=s -> 18ms
       within before!=I
         within two-ahead!=E
@@ -5644,7 +5644,7 @@ within previous-stress!=none
       end
       otherwise -> 17ms
     end
-    when two-ahead=a~,b three-ahead!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 17ms
+    when two-ahead=a~,b three-ahead!=vowels-and-N,pause -> 17ms
     within two-ahead!=a~,b
       within stress=secondary
         within three-ahead=a,a~,i,n,v word-type!=4
@@ -5659,7 +5659,7 @@ within previous-stress!=none
               when words-left=under-3 -> 13ms
             end
           end
-          within three-ahead!=alveolars syllables-left=at-least-11 before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+          within three-ahead!=alveolars syllables-left=at-least-11 before!=vowels-and-N,pause
             when sound=fricatives -> sound-f
             otherwise -> sound-p-4ms
           end
@@ -5679,7 +5679,7 @@ within previous-stress!=none
                 otherwise -> 19ms
               end
               when two-ahead=fricatives -> 18ms
-              when two-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 13ms
+              when two-ahead=vowels-and-N,pause -> 13ms
             end
             within two-ahead!=S,a,c,k,n,t
               when before=i,j -> 18ms
@@ -5699,11 +5699,11 @@ within previous-stress!=none
                 end
                 within next-stress=none
                   within two-ahead=E,Z,d,i,s
-                    when three-ahead=i,y,@E word-type=unaccented two-ahead=pause,S,f,k,p,s,t -> 13ms
-                    when word-type=unaccented three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E syllables-left=at-least-4 -> 20ms
+                    when three-ahead=i,y,@E word-type=unaccented two-ahead=unvoiced-except-glottal -> 13ms
+                    when word-type=unaccented three-ahead=vowels-and-N,pause syllables-left=at-least-4 -> 20ms
                     within three-ahead=i,l,n,y,z,@E
                       when word-type=unaccented -> 17ms
-                      within before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+                      within before=vowels-and-N,pause
                         when two-ahead=fricatives -> 18ms
                         otherwise -> 13ms
                       end
@@ -5716,7 +5716,7 @@ within previous-stress!=none
                       when syllables-left=at-least-4 words-left=under-3 phrase-type=statement -> 17ms
                     end
                     when three-ahead=notyet sound!=fricatives -> sound-p
-                    when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E three-ahead=oral-stops words-left=under-3 -> 19ms
+                    when before!=vowels-and-N,pause three-ahead=oral-stops words-left=under-3 -> 19ms
                   end
                 end
                 when next-stress!=none before=alveolars three-ahead=pause -> 16ms
@@ -5735,7 +5735,7 @@ within previous-stress!=none
           within two-ahead!=y
             within three-ahead=b,l
               when two-ahead=c -> 17ms
-              when before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E word-accent!=unaccented -> 20ms
+              when before=vowels-and-N,pause word-accent!=unaccented -> 20ms
               otherwise -> 13ms
             end
             within words-left=under-10 three-ahead!=E,a,a~,d,e,f,i,k,m,n,o,oe,oe~
@@ -5744,9 +5744,9 @@ within previous-stress!=none
               when two-ahead!=s before=a syllables-left=at-least-9 -> 18ms
               within before!=oe
                 when before!=a two-ahead=labials three-ahead=u -> 17ms
-                within two-ahead!=b,m,p,s,w before!=a
+                within two-ahead!=labials,s before!=a
                   when three-ahead=p stress=none -> 17ms
-                  when three-ahead=z two-ahead!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 13ms
+                  when three-ahead=z two-ahead!=vowels-and-N,pause -> 13ms
                 end
                 within before!=a three-ahead!=p,z
                   when two-ahead=o syllables-left=at-least-7 sound!=fricatives -> sound-p-4ms
@@ -5770,11 +5770,11 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
     within before=A,U,Y,a,j,l,y
       within two-ahead=c,d,g,k,v,z
         within syllables-left=at-least-4
-          when sound!=S,f,k,p,s,t before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+          when sound!=voiceless-obstruents before=vowels-and-N,pause -> 20ms
           otherwise -> 12ms
         end
-        when two-ahead=pause,S,f,k,p,s,t -> 18ms
-        when sound=S,f,k,p,s,t two-ahead!=fricatives -> 12ms
+        when two-ahead=unvoiced-except-glottal -> 18ms
+        when sound=voiceless-obstruents two-ahead!=fricatives -> 12ms
         otherwise -> 16ms
       end
       within two-ahead=E,E~,Y,a~,eu,l,oe,p,r,y
@@ -5790,7 +5790,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
                 when stress=none word-accent!=unaccented -> 20ms
                 otherwise -> 16ms
               end
-              when two-ahead!=pause,S,f,k,p,s,t -> 18ms
+              when two-ahead!=unvoiced-except-glottal -> 18ms
             end
             otherwise -> 12ms
           end
@@ -5835,7 +5835,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
               when sound=fricatives -> 17ms
             end
             within before!=y
-              when sound!=S,f,k,p,s,t -> 20ms
+              when sound!=voiceless-obstruents -> 20ms
               when word-type=rise syllables-left=under-11 -> 20ms
               when word-type!=rise next-stress!=none word-accent=minor -> 20ms
             end
@@ -5845,7 +5845,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
         when phrase-type=comma -> 17ms
         when two-ahead=nasals -> 18ms
         when before=y sound!=fricatives -> 16ms
-        when before!=y three-ahead=@E sound=S,f,k,p,s,t -> 16ms
+        when before!=y three-ahead=@E sound=voiceless-obstruents -> 16ms
       end
     end
     within before!=A,U,Y,a,j,l,y
@@ -5853,7 +5853,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
         within two-ahead=A,E,E~,a~,c,i,j,k,l,oe~,o~,p,r,s,t,v,y
           within before!=E,I,e,i,o,oe
             within three-ahead=alveolars
-              when sound=S,f,k,p,s,t -> 12ms
+              when sound=voiceless-obstruents -> 12ms
               otherwise -> 18ms
             end
             within phrase-type!=semicolon,yes-no,wh-question
@@ -5874,7 +5874,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
                   otherwise -> 20ms
                 end
                 when before=eu -> 18ms
-                when word-type=fall before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+                when word-type=fall before=vowels-and-N,pause -> 20ms
               end
             end
             otherwise -> 17ms
@@ -5892,7 +5892,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
             within word-type!=4
               when phrase-type=wh-question -> 17ms
               within three-ahead=pause,E,s,u
-                within sound=S,f,k,p,s,t
+                within sound=voiceless-obstruents
                   when before=i -> sound-p+3ms
                   within phrase-type=statement
                     when before=E syllables-left=3 -> sound-p+3ms
@@ -5951,7 +5951,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
           within three-ahead!=Y,u,w
             within before=E,H,I,c,o~
               within syllable-size=under-3
-                when words-left=under-7 sound!=S,f,k,p,s,t -> 17ms
+                when words-left=under-7 sound!=voiceless-obstruents -> 17ms
                 when words-left=under-5 stress!=none phrase-type=statement -> 20ms
                 when words-left=under-7 -> 16ms
               end
@@ -5961,7 +5961,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
                   otherwise -> 16ms
                 end
                 when before=o~ stress!=none -> 16ms
-                when stress=none before=E sound=S,f,k,p,s,t -> 12ms
+                when stress=none before=E sound=voiceless-obstruents -> 12ms
               end
             end
             within before!=E,H,I,c,o~
@@ -5977,7 +5977,7 @@ within three-ahead!=A,E~,H,I,S,U,a,a~,c,d,e,eu,i,j,k,n,o,oe,oe~,p,t,y,z,notyet
                 end
                 otherwise -> 17ms
               end
-              when three-ahead=v before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 16ms
+              when three-ahead=v before=vowels-and-N,pause -> 16ms
             end
           end
         end
@@ -6018,12 +6018,12 @@ within before!=A,E~,Y,a,a~,c,e,i,j,l,o,oe,o~,r,y
     end
     within two-ahead=E,Y,d,f,k,m,n,t,z
       within three-ahead=c,d,i,k,n
-        when sound!=S,f,k,p,s,t before=eu -> 17ms
+        when sound!=voiceless-obstruents before=eu -> 17ms
         otherwise -> 16ms
       end
       within three-ahead=A,a,a~,oe,z,notyet
-        within sound=S,f,k,p,s,t
-          when stress!=none three-ahead!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 17ms
+        within sound=voiceless-obstruents
+          when stress!=none three-ahead!=vowels-and-N,pause -> 17ms
           otherwise -> 18ms
         end
         when phrase-type!=comma -> 17ms
@@ -6040,7 +6040,7 @@ within before!=A,E~,Y,a,a~,c,e,i,j,l,o,oe,o~,r,y
     within three-ahead!=U,c,o,p,notyet sound!=b
       when syllable-size=at-least-4 -> 16ms
       within words-left=under-8
-        when words-left=under-5 before=u sound=S,f,k,p,s,t -> 16ms
+        when words-left=under-5 before=u sound=voiceless-obstruents -> 16ms
         within words-left=at-least-5
           within three-ahead=a,a~,e
             within sound!=fricatives
@@ -6064,7 +6064,7 @@ within before!=A,E~,Y,a,a~,c,e,i,j,l,o,oe,o~,r,y
   otherwise -> 17ms
 end
 within before=A
-  within sound=S,f,k,p,s,t
+  within sound=voiceless-obstruents
     within two-ahead=S,b,d,e,m,p,v,y,z
       within words-left=at-least-3
         within two-ahead=d
@@ -6086,7 +6086,7 @@ within before=A
       within three-ahead=a,a~,notyet
         when two-ahead=S,d -> 12ms
         within phrase-type=statement
-          when two-ahead=pause,S,f,k,p,s,t -> 12ms
+          when two-ahead=unvoiced-except-glottal -> 12ms
           when stress!=none -> 18ms
         end
       end
@@ -6111,7 +6111,7 @@ within before=A
           within words-left=at-least-2
             within syllables-left=under-5
               when two-ahead=fricatives -> 20ms
-              when two-ahead!=pause,S,f,k,p,s,t -> 12ms
+              when two-ahead!=unvoiced-except-glottal -> 12ms
             end
             within syllables-left=at-least-5
               when two-ahead=nasals -> 12ms
@@ -6131,7 +6131,7 @@ within before=A
       end
     end
   end
-  within sound!=S,f,k,p,s,t
+  within sound!=voiceless-obstruents
     when two-ahead!=a~,z -> 20ms
     when sound=fricatives -> 18ms
   end
@@ -6146,12 +6146,12 @@ within word-type=unaccented
       end
       within two-ahead!=i
         within two-ahead=d
-          when sound=S,f,k,p,s,t -> 20ms
+          when sound=voiceless-obstruents -> 20ms
           when three-ahead=a~ -> 17ms
         end
         within two-ahead!=d
           within phrase-type=statement,comma,semicolon
-            when before=o sound=S,f,k,p,s,t -> 20ms
+            when before=o sound=voiceless-obstruents -> 20ms
             within before!=o
               when three-ahead=i two-ahead=nasals syllables-left=at-least-7 -> 20ms
               within three-ahead!=i
@@ -6162,8 +6162,8 @@ within word-type=unaccented
                 within syllable-size=at-least-4
                   when syllables-left=at-least-10 -> 12ms
                   within next-stress!=none
-                    when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
-                    when sound=S,f,k,p,s,t syllables-left=6 -> 20ms
+                    when before!=vowels-and-N,pause -> 20ms
+                    when sound=voiceless-obstruents syllables-left=6 -> 20ms
                   end
                 end
               end
@@ -6178,26 +6178,26 @@ within word-type=unaccented
       otherwise -> 16ms
     end
     within before=a,l,oe,r,y
-      when three-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 16ms
-      when before!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 18ms
+      when three-ahead=vowels-and-N,pause -> 16ms
+      when before!=vowels-and-N,pause -> 18ms
     end
   end
   within two-ahead!=E,E~,a,a~,b,c,d,f,i,j,k,l,n,o,r,s,t,v,y,z,N
     when syllables-left=under-3 -> 16ms
-    when sound!=S,f,k,p,s,t -> 17ms
+    when sound!=voiceless-obstruents -> 17ms
   end
 end
 within word-type!=unaccented
   within two-ahead=E,E~,a,a~,b,c,d,e,i,l,m,n,s,t,v,y,z,N
     within three-ahead=A,E~,I,a,a~,d,e,i,j,k,n,oe~,p,y,z,notyet
-      within three-ahead=pause,S,f,k,p,s,t two-ahead!=e
+      within three-ahead=unvoiced-except-glottal two-ahead!=e
         when stress=primary -> 20ms
         within before!=alveolars
           when sound=f stress!=none -> sound-f
           otherwise -> 17ms
         end
       end
-      within three-ahead!=pause,S,f,k,p,s,t
+      within three-ahead!=unvoiced-except-glottal
         within before=E~,a,a~,c,e,i,j,l,oe,r,y
           within two-ahead=l,r phrase-type!=wh-question
             when stress!=none -> 20ms
@@ -6211,7 +6211,7 @@ within word-type!=unaccented
             when words-left=at-least-10 -> 20ms
             when three-ahead=nasals word-type!=rise,4 -> 17ms
             within three-ahead!=nasals
-              when before=e two-ahead=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E -> 20ms
+              when before=e two-ahead=vowels-and-N,pause -> 20ms
               within before!=e
                 when two-ahead=nasals before!=c stress=none -> 16ms
                 when syllables-left=at-least-4 two-ahead=nasals -> 20ms
@@ -6247,10 +6247,10 @@ within word-type!=unaccented
           within words-left=under-6
             within word-type=low,rise
               when word-size=at-least-4 -> 20ms
-              when sound!=S,f,k,p,s,t syllables-left=at-least-6 -> 20ms
+              when sound!=voiceless-obstruents syllables-left=at-least-6 -> 20ms
             end
             when word-type!=low,rise before=a three-ahead!=d -> 17ms
-            when sound!=S,f,k,p,s,t head-size=under-65 -> 16ms
+            when sound!=voiceless-obstruents head-size=under-65 -> 16ms
             when word-type!=low,rise before!=a sound!=fricatives syllables-left=under-7 stress!=secondary -> 20ms
             otherwise -> 16ms
           end

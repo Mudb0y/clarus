@@ -91,7 +91,7 @@ within word-accent=minor formants=under-4 sound=_X after=palatals before!=_G
   when before!=_@,_A,_B,_I,_S,_T,_V,_a,_b,_e,_l,_m,_r,_s,_t,_u,_v,_y after!=_H -> point
 end
 
-within sound=_E,_H,_I,_X,_Y,_x,_y word-accent=minor after!=_H,_X,_j,_l,_q,_x,_y
+within sound=_E,_H,_I,_X,_Y,_x,_y word-accent=minor after!=palatals,_l
   when before=_X sound=fricatives -> point
   when before=_q sound=fricatives -> point
 end
@@ -101,8 +101,8 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
     when before=unlisted,_A,_O,_X,_Z,_a,_i,_j,_q,_x,edge -> point
     when after=palatal-pair before!=_E,_H,_W,_X,_Y,_j,_q,_x -> at-release
   end
-  when sound!=_E,_H,_I,_S,_X,_Y,_Z,_f,_h,_r,_s,_v,_x,_z before=_H -> point
-  when word-accent=minor formants=under-4 sound!=fricatives before=_B,_O,_W,_e -> release
+  when sound!=fricatives,_E,_H,_I,_Y before=_H -> point
+  when word-accent=minor formants=under-4 sound!=fricatives before=diphthongs -> release
   within sound!=_E,_H,_I,_X,_Y word-accent=minor formants=under-4 before=unlisted,_A,_O,_Z,_a,_i,edge
     when sound!=fricatives -> point
     when after=palatal-pair before!=_i -> at-release
@@ -119,7 +119,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
   end
   within sound!=_E,_H
     within word-accent=minor formants=at-least-4 after=palatals
-      when sound!=_S,_X,_Y,_Z,_f,_h,_r,_s,_v,_x,_z next-join=none before=open-vowels -> point
+      when sound!=fricatives,_Y next-join=none before=open-vowels -> point
     end
     when next-join=none sound=glides before=_i -> point
   end
@@ -128,7 +128,7 @@ when word-accent=minor formants=at-least-4 sound=_X after=_l before=unlisted,_X,
 within sound=_E,_H,_I,_X,_Y,_x,_y
   when word-accent=minor formants=at-least-4 before=_X,_j,_q,_x sound=fricatives -> point
   within sound!=_E,_H
-    within word-accent=minor sound!=_I,_S,_X,_Y,_Z,_f,_h,_r,_s,_v,_x,_z before!=unlisted,_A,_H,_U,_W,_Y,_Z,_a,_i,edge
+    within word-accent=minor sound!=fricatives,_I,_Y before!=unlisted,_A,_H,_U,_W,_Y,_Z,_a,_i,edge
       when interior=at-least-16ms after=_i -> at-release
     end
     within after!=palatals sound!=_I,_X,_Y
@@ -138,7 +138,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
       end
       when before=unlisted,_H,_Z,edge sound!=fricatives -> point
     end
-    within word-accent=minor sound!=_I,_S,_X,_Y,_Z,_f,_h,_r,_s,_v,_x,_z before!=vowels
+    within word-accent=minor sound!=fricatives,_I,_Y before!=vowels
       when interior=at-least-16ms after=_i -> at-release
     end
   end
@@ -146,9 +146,9 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
   within sound!=_E,_H
     within word-accent!=minor
       when before=_A,_H,_a,_n,_r sound=glides -> point
-      when before=_B,_O,_W,_e formants=at-least-5 sound=glides after=_i -> at-release
+      when before=diphthongs formants=at-least-5 sound=glides after=_i -> at-release
     end
-    when before=_B,_O,_W,_e interior=at-least-16ms sound=glides after=_i -> at-release
+    when before=diphthongs interior=at-least-16ms sound=glides after=_i -> at-release
     when word-accent!=minor before=unlisted,_G,_R,_V,_X,_Z,_c,_i,_v,_z,edge sound=glides -> point
   end
   otherwise -> release
@@ -171,11 +171,11 @@ within tail=at-least-14ms
   when after=pause,_E,_G,_O,_S,_X,_Z,_d,_e,_l,_n,_r,_s,_t,_x,_z,edge sound!=velars before=_b,_f,_p,_v -> point
   within sound!=_g after!=unlisted,_@,_A,_D,_R,_T,_U,_V,_W,_a,_b,_f,_j,_m,_o,_p,_q,_u,_v,_w before=unlisted,_U,_V,_W,_e,_r,_u,_w,edge
     when before=glides after=unlisted,_@,_A,_D,_R,_T,_U,_V,_W,_a,_b,_f,_g,_h,_j,_k,_m,_o,_p,_q,_u,_v,_w -> at-end
-    when before!=_@,_A,_B,_E,_H,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u,_w,_y after!=_B,_E,_G,_H,_I,_O,_S,_X,_Y,_Z,_c,_d,_e,_i,_l,_n,_r,_s,_t,_x,_y,_z,edge sound!=labials -> at-end
+    when before!=glides,vowel-nuclei after!=_B,_E,_G,_H,_I,_O,_S,_X,_Y,_Z,_c,_d,_e,_i,_l,_n,_r,_s,_t,_x,_y,_z,edge sound!=labials -> at-end
   end
   within after=_R,_U,_V,_W,_b,_f,_m,_o,_p,_u,_v,_w before=_X,_e,_j,_q,_x
-    when before=_B,_O,_W,_e sound=labials after!=_B,_O,_W,_e -> at-end
-    when before!=_B,_O,_W,_e sound=labials after!=glides -> at-end
+    when before=diphthongs sound=labials after!=diphthongs -> at-end
+    when before!=diphthongs sound=labials after!=glides -> at-end
   end
   when before=_H,_y sound!=_b -> end
   when sound=labials after=_a before=_b,_f,_m,_p,_v,_y -> point
@@ -192,7 +192,7 @@ within tail=at-least-14ms
   when sound=_D after=glides two-ahead!=_U,_V -> end
   within after=unlisted,_@,_A,_D,_R,_T,_U,_V,_W,_a,_b,_f,_j,_m,_o,_p,_q,_u,_v,_w
     when before=unlisted,_S,_W,_Z,_r,_u,_w,edge sound=affricates -> point
-    when before=_B,_O,_W,_e sound=labials after=nasals -> at-end
+    when before=diphthongs sound=labials after=nasals -> at-end
   end
   otherwise -> end
 end
@@ -201,7 +201,7 @@ when sound=_@ -> release
 when after=retroflexes sound=_D two-ahead!=_U,_V,_w -> at-end
 within sound=_D after=_B,_i,_y
   when two-ahead!=unlisted,_U,_V,_Z,_w,edge -> end
-  when after!=_B,_O,_W,_e two-ahead!=_U,_V,_w -> end
+  when after!=diphthongs two-ahead!=_U,_V,_w -> end
 end
 when after=_w,_y sound=_D two-ahead!=_U,_V,_w -> end
 when sound=affricates -> point
@@ -261,8 +261,8 @@ within sound=stops
 end
 when before=_y sound=_b -> point
 within sound=stops
-  when sound!=_b,_g,_m,_p,_w before=_S,_X,_h,_r,_s,_x,_z after=_g,_h,_k -> at-end
-  within after=_d,_g,_k,_l,_t,edge sound!=_b,_g,_m,_p,_w before=_w
+  when sound!=labials,_g before=_S,_X,_h,_r,_s,_x,_z after=_g,_h,_k -> at-end
+  within after=_d,_g,_k,_l,_t,edge sound!=labials,_g before=_w
     when two-ahead=_@,_A,_a,_e,_h,_o,_t,_x two-back=_A,_D,_I,_a,_t syllables-left=at-least-5 -> at-end
   end
 end
@@ -271,7 +271,7 @@ within sound=stops
   when transition=under-20ms before=_y formants=at-least-5 -> end
   within after=pause,_@,_E,_e
     when transition=under-22ms sound!=_p before=_y -> point
-    when sound=_b,_m,_w transition=under-20ms after!=_B,_O,_W,_e before=stops -> point
+    when sound=_b,_m,_w transition=under-20ms after!=diphthongs before=stops -> point
     when transition=at-least-22ms before=unlisted,_Z,_b,_f,_m,_p,_v,edge -> point
   end
   when after=unlisted,_A,_D,_T,_a,_b,_f,_j,_m,_p,_q,_v before=_b,_f,_m,_p,_v sound=labials -> point
@@ -291,22 +291,22 @@ end
 
 within sound=velars
   within next-class=vowel,diphthong,glide
-    when after=_@,_A,_B,_E,_G,_H,_I,_R,_U,_V,_W,_Y,_a,_c,_i,_l,_m,_n,_o,_r,_u,_w,_y before=_B,_O,_W,_e -> point
+    when after=_@,_A,_B,_E,_G,_H,_I,_R,_U,_V,_W,_Y,_a,_c,_i,_l,_m,_n,_o,_r,_u,_w,_y before=diphthongs -> point
     when before=_O -> point
     when before=_B -> point
   end
-  when next-class!=vowel,diphthong,glide before!=pause,_D,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_p,_q,_s,_t,_v,_x,_z after!=_O,_S,_X,_Z,_b,_d,_e,_f,_g,_h,_k,_p,_s,_t,_v,_x,_z,edge -> at-release
+  when next-class!=vowel,diphthong,glide before!=unvoiced-or-pause,_v,_z after!=_O,_S,_X,_Z,_b,_d,_e,_f,_g,_h,_k,_p,_s,_t,_v,_x,_z,edge -> at-release
   otherwise -> release
 end
 
-within sound!=_B,_O,_W,_e,_i next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge join=none
+within sound!=diphthongs,_i next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge join=none
   within after=_I,_O,_R,_U,_V,_W,_w syllable-size=under-3 interior=under-17ms
     when sound!=fricatives three-ahead=_I before=affricates -> at-release
   end
   when syllable-size=under-3 interior=at-least-17ms sound!=fricatives after=_I -> point
 end
 when next-join!=none,word join=none syllable-size=at-least-3 sound=nasals after=_I,_R -> point
-within sound!=_B,_O,_W,_e,_i next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge
+within sound!=diphthongs,_i next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge
   when join=none after=_@ before!=pause -> point
 end
 
@@ -315,7 +315,7 @@ within next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge inte
   when after!=_A,_Y,_o,_u two-back!=palatals sound=fricatives -> release
 end
 
-within sound=unlisted,pause,_D,_G,_H,_T,_b,_d,_g,_j,_k,_l,_m,_n,_p,_q,_t,_w,_y,edge next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge
+within sound!=fricatives,vowel-nuclei next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge
   when join=none after!=_@,_H,_I,_O,_R,_U,_V,_W,_u,_w interior=under-16ms -> point
 end
 
@@ -323,7 +323,7 @@ within next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge inte
   when two-back!=_S,_X,_n,_t,_y after=_B,_E,_u -> release
 end
 
-within sound!=_B,_O,_W,_e
+within sound!=diphthongs
   within next-join!=none,word previous-class=vowel,diphthong,glide,pause,edge join=none
     when after!=_@,_H,_I,_O,_R,_U,_V,_W,_w interior=under-16ms sound!=vowels -> point
   end
@@ -333,11 +333,11 @@ within sound!=_B,_O,_W,_e
     end
   end
   within next-join!=none,word
-    when join=none sound!=_@,_A,_E,_I,_R,_S,_U,_V,_X,_Y,_Z,_a,_c,_f,_h,_i,_o,_r,_s,_u,_v,_x,_z after=_i -> point
+    when join=none sound!=fricatives,vowels after=_i -> point
     within previous-class=vowel,diphthong,glide,pause,edge join=none after!=_@,_A,_H,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_o,_u,_w
-      when sound!=_@,_A,_E,_I,_R,_S,_U,_V,_X,_Y,_Z,_a,_c,_f,_h,_i,_o,_r,_s,_u,_v,_x,_z -> point
+      when sound!=fricatives,vowels -> point
     end
-    within join=none sound!=_@,_A,_E,_I,_R,_S,_U,_V,_X,_Y,_Z,_a,_c,_f,_h,_i,_o,_r,_s,_u,_v,_x,_z
+    within join=none sound!=fricatives,vowels
       when after=_Y -> point
       when two-back=palatals after=_A -> point
     end
@@ -351,17 +351,17 @@ within previous-class!=vowel,diphthong,glide,pause,edge two-back=vowels-or-pause
   when sound=nasals -> at-release
 end
 
-within sound!=_B,_O,_W,_e
+within sound!=diphthongs
   within previous-class!=vowel,diphthong,glide,pause,edge two-back=vowels-or-pause after=labiodentals
     when interior=at-least-16ms sound!=vowels -> at-release
   end
   within next-join!=none,word previous-class!=vowel,diphthong,glide,pause,edge
-    when sound!=_@,_A,_E,_I,_R,_S,_U,_V,_X,_Y,_Z,_a,_c,_f,_h,_i,_o,_r,_s,_u,_v,_x,_z after=_S,_X,_r,_x -> point
-    when two-back=vowels-or-pause after!=_G,_b,_f,_g,_h,_k,_l,_m,_n,_p,_s,_v,_z sound!=_@,_A,_E,_I,_R,_S,_U,_V,_X,_Y,_Z,_a,_c,_f,_h,_i,_o,_r,_s,_u,_v,_x,_z -> point
-    within after=_n sound!=_@,_A,_E,_I,_R,_S,_U,_V,_X,_Y,_Z,_a,_c,_f,_h,_i,_o,_r,_s,_u,_v,_x,_z interior=at-least-17ms
+    when sound!=fricatives,vowels after=_S,_X,_r,_x -> point
+    when two-back=vowels-or-pause after!=_G,_b,_f,_g,_h,_k,_l,_m,_n,_p,_s,_v,_z sound!=fricatives,vowels -> point
+    within after=_n sound!=fricatives,vowels interior=at-least-17ms
       when two-back=_Y -> point
     end
-    within sound!=_@,_A,_E,_I,_R,_S,_U,_V,_X,_Y,_Z,_a,_c,_f,_h,_i,_o,_r,_s,_u,_v,_x,_z interior=at-least-17ms two-back=_i
+    within sound!=fricatives,vowels interior=at-least-17ms two-back=_i
       when after=alveolars -> point
     end
   end
@@ -371,7 +371,7 @@ within previous-class!=vowel,diphthong,glide,pause,edge two-back!=vowels-or-paus
   when after=labiodentals -> at-release
 end
 
-within sound=unlisted,pause,_D,_G,_H,_T,_b,_d,_g,_j,_k,_l,_m,_n,_p,_q,_t,_w,_y,edge next-join!=none,word previous-class!=vowel,diphthong,glide,pause,edge
+within sound!=fricatives,vowel-nuclei next-join!=none,word previous-class!=vowel,diphthong,glide,pause,edge
   when two-back!=vowels-or-pause after!=alveolars -> point
 end
 when next-join!=none,word -> release
@@ -380,11 +380,11 @@ within after=_I,_R,_S,_X,_Z,_r,_x,_y
   when two-back!=unlisted,pause,_D,_T,_Z,_j,_q,_r sound!=nasals -> release
   when two-back!=_Z sound!=nasals -> release
   when after!=_R sound!=nasals -> release
-  when after!=_D,_R,_S,_T,_Z,_r formants=4 two-ahead!=_a two-back=unlisted,pause,_D,_T,_a,_i before=_r -> release
+  when after!=retroflexes,_R formants=4 two-ahead!=_a two-back=unlisted,pause,_D,_T,_a,_i before=_r -> release
 end
-when sound!=_B,_O,_W,_e,_i after=_I,_R,_X,_x,_y before=labiodentals -> point
+when sound!=diphthongs,_i after=_I,_R,_X,_x,_y before=labiodentals -> point
 when after=_y formants=at-least-5 two-back=_i -> release
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=_I,_R,_S,_X,_Z,_r,_x,_y
+within sound!=fricatives,diphthongs,_i after=_I,_R,_S,_X,_Z,_r,_x,_y
   when after!=retroflexes -> point
   within syllable=mid
     when after!=_Z -> point
@@ -393,7 +393,7 @@ within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=_I,_R,_S,_X,_Z,
   end
 end
 when after=_I,_R,_S,_X,_Z,_r,_x,_y three-ahead=_x before=_a syllable-size=under-5 -> release
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
+within sound!=fricatives,diphthongs,_i after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
   when two-ahead!=_D,_y three-ahead=_x before!=_c -> point
   within three-ahead!=_x
     when two-ahead=_c before=_B,_H,_R,_X,_c,_d,_f,_g,_k,_n,_r,_y -> point
@@ -412,7 +412,7 @@ within after=_I,_R,_S,_X,_Z,_r,_x,_y
   when three-ahead!=_f,_p two-ahead=_b before=_o -> release
 end
 
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
+within sound!=fricatives,diphthongs,_i after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
   when two-ahead!=_D,_c,_d,_u,_y three-ahead=retroflexes before!=unlisted,pause,_@,_A,_B,_D,_E,_H,_I,_T,_X,_Z,_b,_n,_q,_r,_s,_z,edge -> point
 end
 
@@ -424,20 +424,20 @@ within after=_I,_R,_S,_X,_Z,_r,_x,_y
     when three-ahead!=_B,_p two-ahead=affricates before=stops -> release
   end
   within two-ahead!=_m
-    when three-ahead!=_B,_f,_p two-ahead!=_D,_T,_b,_j,_q,_s before=_U previous-stress=none stress!=none -> release
-    when two-ahead!=_D,_T,_b,_j,_q three-ahead=_h before=_W -> release
+    when three-ahead!=_B,_f,_p two-ahead!=affricates,_b,_s before=_U previous-stress=none stress!=none -> release
+    when two-ahead!=affricates,_b three-ahead=_h before=_W -> release
   end
 end
 
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
+within sound!=fricatives,diphthongs,_i after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
   when two-ahead!=_D,_c,_d,_y three-ahead!=_x before!=_@,_A,_B,_D,_E -> point
 end
 when after=_I,_R,_S,_X,_Z,_r,_x,_y segment-index=under-4 before=_E stress=none two-ahead=pause -> release
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
+within sound!=fricatives,diphthongs,_i after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid
   when two-ahead!=_D,_c,_d,_y three-ahead!=_o,_x segment-index=under-4 -> point
 end
-when after=_I,_R,_S,_X,_Z,_r,_x,_y before=_B,_O,_W,_e two-ahead=pause -> release
-within sound!=_B,_O,_W,_e,_i
+when after=_I,_R,_S,_X,_Z,_r,_x,_y before=diphthongs two-ahead=pause -> release
+within sound!=diphthongs,_i
   within sound!=fricatives after=_I,_R,_S,_X,_Z,_r,_x,_y syllable=mid three-ahead!=_o,_x two-ahead=pause,_T,_Z,_a,_e,_h,_m,_n,_t,_u,_v
     when before!=_A -> point
     when two-ahead=voiced -> point
@@ -458,34 +458,34 @@ within after=_a,edge
   when before!=unlisted,pause,_V,_Z,_b,_f,_m,_p,_v,edge sound=nasals syllables-left=at-least-15 carry=after-one -> point
   when before=unlisted,pause,_Z,_b,_f,_m,_p,_v,edge sound=nasals -> point
 end
-when sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=edge before=unlisted,pause,_Z,_b,_f,_m,_p,_v,edge -> point
+when sound!=fricatives,diphthongs,_i after=edge before=unlisted,pause,_Z,_b,_f,_m,_p,_v,edge -> point
 when after=pause,_G,_O,_V,_W,_g,_h,_k,_l,_n,_o,_s,_u,_z before=_b,_f,_m,_p,_v sound=nasals -> point
-within before=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z sound=nasals two-back=_@,_A
+within before=nasals,voiceless-obstruents,_V,_r,_v,_z sound=nasals two-back=_@,_A
   when after=_k -> point
 end
 when after=_G,_n before=_V sound=nasals two-back=_I -> point
-when before=_D,_G,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z sound=nasals two-back=_A after=_s -> point
-within after=pause,_n,_s before=_D,_G,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z sound=nasals
+when before=nasals,voiceless-obstruents,_r,_v,_z sound=nasals two-back=_A after=_s -> point
+within after=pause,_n,_s before=nasals,voiceless-obstruents,_r,_v,_z sound=nasals
   when two-back=_I -> point
 end
-when before=_D,_G,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z sound=nasals two-back=_i after=_s -> point
+when before=nasals,voiceless-obstruents,_r,_v,_z sound=nasals two-back=_i after=_s -> point
 within after!=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v
   within after!=_I,_R,_S,_U,_X,_Z,_a,_r,_w,_x,_y,edge
-    within before=_D,_G,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z sound=nasals two-ahead=_n
+    within before=nasals,voiceless-obstruents,_r,_v,_z sound=nasals two-ahead=_n
       when two-back=nasals after=fricatives -> point
     end
     when sound=nasals two-ahead!=_n two-back=_G before=_h -> point
   end
-  within before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z interior=under-17ms sound=nasals
+  within before!=nasals,voiceless-obstruents,_V,_r,_v,_z interior=under-17ms sound=nasals
     when two-back=_I after=alveolars -> point
   end
 end
 
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=pause,_n,_s before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z
+within sound!=fricatives,diphthongs,_i after=pause,_n,_s before!=nasals,voiceless-obstruents,_V,_r,_v,_z
   when interior=at-least-17ms two-back=_I -> point
 end
 when interior=at-least-17ms sound=nasals after=pause two-back=_R before=_a,_i,_w -> point
-within before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z interior=at-least-17ms sound=nasals after=pause
+within before!=nasals,voiceless-obstruents,_V,_r,_v,_z interior=at-least-17ms sound=nasals after=pause
   when two-back=_E -> point
   when two-back!=_R two-ahead=_k previous-stress=none -> point
 end
@@ -498,12 +498,12 @@ end
 
 within after!=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v
   when after!=_k,_s -> release
-  within before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z interior=at-least-17ms sound=nasals
+  within before!=nasals,voiceless-obstruents,_V,_r,_v,_z interior=at-least-17ms sound=nasals
     when two-back=_A -> point
   end
 end
 
-within before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z interior=at-least-17ms sound=nasals
+within before!=nasals,voiceless-obstruents,_V,_r,_v,_z interior=at-least-17ms sound=nasals
   when two-back=_i after=_s -> point
 end
 when interior=at-least-17ms sound=nasals two-back=_@ after=_k -> point
@@ -515,13 +515,13 @@ within previous-class=vowel,diphthong,glide
   when sound=fricatives after=_@,_E before=unlisted,pause,_Z,_b,_f,_m,_p,_v,edge -> point
   when after=_i formants=at-least-4 sound!=nasals -> release
 end
-when sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z previous-class=vowel,diphthong,glide after=_i -> point
+when sound!=fricatives,diphthongs,_i previous-class=vowel,diphthong,glide after=_i -> point
 within previous-class=vowel,diphthong,glide after=_H,_Y
   when two-back!=unlisted,pause,_D,_T,_X,_j,_l,_q,_x,_y sound!=nasals -> release
   when two-back!=_l sound!=nasals -> release
 end
 
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z previous-class=vowel,diphthong,glide after=_H,_Y
+within sound!=fricatives,diphthongs,_i previous-class=vowel,diphthong,glide after=_H,_Y
   when segment-index=under-2 -> point
 end
 
@@ -537,22 +537,22 @@ within previous-class=vowel,diphthong,glide
   end
 end
 
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z previous-class=vowel,diphthong,glide after=_A
+within sound!=fricatives,diphthongs,_i previous-class=vowel,diphthong,glide after=_A
   when before=unlisted,pause,_V,_Z,_b,_f,_m,_p,_v,edge two-back=palatals -> point
 end
 when previous-class=vowel,diphthong,glide after=_A before=unlisted,pause,_Z,_b,_f,_m,_p,_v,edge sound=nasals -> point
 when after=_A,_B,_E,_c next-class!=vowel,diphthong,glide,liquid before=_b,_f,_m,_p,_v sound=nasals -> point
 within previous-class=vowel,diphthong,glide
   when after=_B,_E sound=nasals -> point
-  within after=_B,_O,_W,_e
+  within after=diphthongs
     when formants=at-least-5 sound!=nasals -> release
     when two-back!=nasals sound!=nasals -> release
     when two-back!=_g,_m sound!=nasals -> release
   end
 end
 
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=unlisted,_@,_D,_T,_b,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v previous-class=vowel,diphthong,glide
-  when after=_B,_O,_W,_e -> point
+within sound!=fricatives,diphthongs,_i after=unlisted,_@,_D,_T,_b,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v previous-class=vowel,diphthong,glide
+  when after=diphthongs -> point
   within next-transition=under-17ms
     when before!=unlisted,pause,_B,_E,_G,_H,_O,_R,_U,_V,_Y,_Z,_b,_c,_f,_l,_m,_n,_p,_r,_v,_w,edge two-back=_y -> point
     when before=unlisted,pause,_B,_E,_G,_H,_O,_R,_U,_V,_Y,_Z,_b,_c,_f,_m,_n,_p,_r,_v,_w,edge -> point
@@ -563,17 +563,17 @@ within after=unlisted,_@,_D,_T,_b,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v previous-class=v
   when sound=nasals before!=vowels two-back=_y -> point
 end
 
-within sound!=_B,_O,_S,_W,_X,_Z,_e,_f,_h,_i,_r,_s,_v,_x,_z after=unlisted,_@,_D,_T,_b,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v previous-class=vowel,diphthong,glide
+within sound!=fricatives,diphthongs,_i after=unlisted,_@,_D,_T,_b,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v previous-class=vowel,diphthong,glide
   when before=_@,_A,_B,_E,_H,_I,_O,_R,_U,_W,_Y,_Z,_a,_c,_e,_i,_m,_o,_u,_v,_w,_y,_z two-back=_y -> point
 end
 
 within after=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_d,_e,_f,_i,_j,_m,_p,_q,_t,_v
   within previous-class=vowel,diphthong,glide after!=_A,_B,_E,_H,_Y,_c next-transition=at-least-17ms
-    when before=unlisted,pause,_D,_S,_T,_X,_b,_d,_f,_g,_h,_p,_q,_s,edge sound=nasals -> point
+    when before!=voiced,_j,_k,_t,_x sound=nasals -> point
   end
   when previous-class!=vowel,diphthong,glide after=alveolars sound=nasals -> point
 end
-when sound!=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u after=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_e,_f,_i,_j,_m,_p,_q,_v previous-class!=vowel,diphthong,glide -> at-release
+when sound!=vowel-nuclei after=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_e,_f,_i,_j,_m,_p,_q,_v previous-class!=vowel,diphthong,glide -> at-release
 otherwise -> release
 
 # Full and half glides on _i.
@@ -653,7 +653,7 @@ within sound=alveolars
     within sound=_l
       within before=pause,_I,_i,_y
         when before!=pause -> 1800Hz
-        when after!=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_l,_o,_u -> 1500Hz
+        when after!=vowel-nuclei,_l -> 1500Hz
       end
       within before!=pause,_I,_i,_y
         within before!=unlisted,pause,_I,_R,_U,_Z,_i,_u,_w,_y,edge next-join=none
@@ -951,7 +951,7 @@ within after=affricates
           end
           when two-back=_A,_B,_E,_H,_O,_U,_W,_Y,_Z,_o,_u,_y two-ahead!=_a -> 2100Hz
           within two-back!=_A,_B,_E,_H,_O,_U,_W,_Y,_Z,_o,_u,_y
-            when two-ahead=pause,_@ before!=_B,_O,_W,_e two-back!=palatals -> 2100Hz
+            when two-ahead=pause,_@ before!=diphthongs two-back!=palatals -> 2100Hz
             when two-ahead=glides stress=none -> 2100Hz
           end
         end
@@ -989,9 +989,9 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
             when two-ahead=_A,_B,_I,_O,_c,_i,_u after=_R -> raw(-1803)
             within two-ahead!=_A,_B,_I,_O,_c,_i,_u two-back!=_o,edge
               when two-ahead=_H after!=_B,_E -> raw(-1803)
-              when two-ahead!=_H three-ahead=_E after!=_B,_O,_W,_e -> raw(-1803)
-              when two-ahead=_s after!=_B,_O,_W,_e -> raw(-1803)
-              when two-back!=labials two-ahead=_p after!=_B,_O,_W,_e stress!=none -> 2100Hz
+              when two-ahead!=_H three-ahead=_E after!=diphthongs -> raw(-1803)
+              when two-ahead=_s after!=diphthongs -> raw(-1803)
+              when two-back!=labials two-ahead=_p after!=diphthongs stress!=none -> 2100Hz
               within two-ahead!=_H,_s three-ahead!=_E
                 when two-back!=labials -> raw(-1803)
                 when three-ahead!=pause,edge -> raw(-1803)
@@ -1012,28 +1012,28 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
                 when two-back=_x three-ahead!=affricates -> raw(-1803)
               end
               when after=nasals before=_c -> raw(-1803)
-              when before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_s,_u two-ahead=_u after!=_A,_O,_U,_V,_W,_c,_e,edge -> raw(-1803)
-              when before=unlisted,_D,_G,_H,_b,_d,_g,_j,_k,_l,_m,_n,_p,_q,_t,_w,_y,edge two-ahead=_u after=_A -> raw(-1803)
+              when before!=vowel-nuclei,pause,_T,_s two-ahead=_u after!=_A,_O,_U,_V,_W,_c,_e,edge -> raw(-1803)
+              when before!=fricatives,vowel-nuclei,pause,_T two-ahead=_u after=_A -> raw(-1803)
               within before!=_s
-                within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u two-ahead!=_u three-ahead=_r
+                within before!=vowel-nuclei,pause,_T two-ahead!=_u three-ahead=_r
                   when after!=_@,_A,_E,_U,_W,_Y,_i,edge -> raw(-1803)
                 end
-                within before!=pause,_@,_A,_B,_D,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_j,_o,_q,_u two-ahead!=_u three-ahead=_r
+                within before!=affricates,vowel-nuclei,pause two-ahead!=_u three-ahead=_r
                   when after=_U -> raw(-1803)
                 end
-                within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u two-ahead!=_u
+                within before!=vowel-nuclei,pause,_T two-ahead!=_u
                   when three-ahead=_m before!=_D,_X,_x -> raw(-1803)
                   when three-ahead=_q after!=_B,_I,_R,_U,_i,edge -> raw(-1803)
                 end
               end
               when two-ahead!=_u two-back=labials after=_V before=glides -> raw(-1803)
               when two-back=labials before=_G,_H,_S,_b,_d,_h,_k,_m,_r,_t,_v,_w,_x,_y after!=_W -> 2100Hz
-              within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_s,_u two-ahead!=_u three-ahead!=_m,_q,_r
+              within before!=vowel-nuclei,pause,_T,_s two-ahead!=_u three-ahead!=_m,_q,_r
                 when two-back=labials -> raw(-1803)
               end
               when three-ahead=_a after=_B,_n stress!=none -> 2100Hz
               when two-ahead!=_u three-ahead=_a before=palatals -> raw(-1803)
-              within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_s,_u
+              within before!=vowel-nuclei,pause,_T,_s
                 within two-ahead!=_u two-back=voiced three-ahead=_t
                   when after=_A -> raw(-1803)
                 end
@@ -1044,26 +1044,26 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
               within two-ahead!=_p,_u two-back=voiced three-ahead=_Y
                 when before=_d -> raw(-1803)
               end
-              within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_s,_u two-ahead!=_u two-back!=voiced
-                when three-ahead=_d after=_B,_O,_W,_e -> raw(-1803)
+              within before!=vowel-nuclei,pause,_T,_s two-ahead!=_u two-back!=voiced
+                when three-ahead=_d after=diphthongs -> raw(-1803)
               end
-              within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u three-ahead!=_a,_d,_m,_q,_r two-back!=voiced
-                when two-ahead=_w after!=_B,_O,_W,_e -> raw(-1803)
+              within before!=vowel-nuclei,pause,_T three-ahead!=_a,_d,_m,_q,_r two-back!=voiced
+                when two-ahead=_w after!=diphthongs -> raw(-1803)
               end
-              within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_s,_u two-back!=voiced three-ahead=_l
+              within before!=vowel-nuclei,pause,_T,_s two-back!=voiced three-ahead=_l
                 when after=_I -> raw(-1803)
               end
               when before=_k after!=_I three-ahead!=alveolars -> 2100Hz
               within two-ahead!=_u,_w three-ahead!=_a,_d,_l,_q,_r two-back!=voiced
                 when before=_k -> raw(-1803)
               end
-              within before!=pause,_@,_A,_B,_E,_I,_O,_R,_T,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u three-ahead!=_a,_l,_m,_q,_r two-back!=voiced
-                when two-ahead=_U after=_B,_O,_W,_e -> raw(-1803)
+              within before!=vowel-nuclei,pause,_T three-ahead!=_a,_l,_m,_q,_r two-back!=voiced
+                when two-ahead=_U after=diphthongs -> raw(-1803)
               end
               within two-ahead!=_U,_u,_w three-ahead=_H,_X,_j,_x,_y two-back!=voiced
                 when before=_G -> raw(-1803)
               end
-              within before=unlisted,_D,_G,_H,_b,_d,_g,_j,_k,_l,_m,_n,_p,_q,_t,_w,_y,edge two-back!=voiced two-ahead!=_U
+              within before!=fricatives,vowel-nuclei,pause,_T two-back!=voiced two-ahead!=_U
                 when three-ahead=palatals after=_Y -> raw(-1803)
               end
               within two-ahead!=_U,_u,_w three-ahead=_H,_X,_j,_x,_y two-back!=voiced
@@ -1072,13 +1072,13 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
               within three-ahead!=_H,_X,_a,_d,_j,_l,_m,_q,_r,_x,_y two-back!=voiced two-ahead=_G
                 when before=fricatives -> raw(-1803)
               end
-              within two-ahead!=_G,_u,_w three-ahead!=_H,_X,_a,_j,_l,_q,_x,_y two-back!=voiced
+              within two-ahead!=_G,_u,_w three-ahead!=palatals,_a,_l two-back!=voiced
                 when before=_b after=_e -> raw(-1803)
               end
-              within three-ahead!=_H,_X,_a,_j,_l,_q,_x,_y two-back!=voiced two-ahead!=_w
+              within three-ahead!=palatals,_a,_l two-back!=voiced two-ahead!=_w
                 when after=_B before=labiodentals -> raw(-1803)
               end
-              within two-ahead!=_U,_u,_w three-ahead!=_H,_X,_a,_d,_j,_l,_q,_r,_x,_y two-back!=voiced
+              within two-ahead!=_U,_u,_w three-ahead!=palatals,_a,_d,_l,_r two-back!=voiced
                 when after!=_B before=_h stress=none -> raw(-1803)
               end
             end
@@ -1107,26 +1107,26 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
                 when two-back=_H,_R,_h,_m,_p,_r,_x,_y three-ahead=pause,_A,_X,_Y,_Z,_d,_e,_p,_x,_z before!=retroflexes -> 2100Hz
                 when after=vowels three-ahead=_u two-back=_B,_s -> 2100Hz
               end
-              when after=vowels three-ahead!=_u before=_v two-back=_B,_O,_W,_e -> 2100Hz
+              when after=vowels three-ahead!=_u before=_v two-back=diphthongs -> 2100Hz
               when two-back=_w after=vowels three-ahead!=_u before=affricates -> 2100Hz
               within after=vowels
                 when before=_t three-ahead=_X,_Z,_t two-back=_V,_i,edge -> 2100Hz
-                when three-ahead!=_u two-back=_W before=_B,_O,_W,_e -> 2100Hz
+                when three-ahead!=_u two-back=_W before=diphthongs -> 2100Hz
               end
-              within two-back!=_H,_R,_W,_h,_m,_p,_r,_w,_x,_y after=vowels before=_S,_X,_Z,_f,_h,_r,_s,_x,_z
+              within two-back!=_H,_R,_W,_h,_m,_p,_r,_w,_x,_y after=vowels before=fricatives-except-v
                 when three-ahead=_D -> 2100Hz
               end
               within after=vowels three-ahead!=_D,_u two-back=_A
                 when before=retroflexes -> 2100Hz
               end
-              when three-ahead!=_V,_h,_r,_v,_y before!=_S,_X,_Z,_f,_g,_h,_k,_l,_m,_r,_s,_v,_x,_z two-ahead=vowels -> raw(-1803)
+              when three-ahead!=_V,_h,_r,_v,_y before!=fricatives,_g,_k,_l,_m two-ahead=vowels -> raw(-1803)
               within before!=_g,_k,_l,_m two-back!=_H,_R,_h,_m,_p,_r,_x,_y after!=vowels
                 when three-ahead=_@,_E,_W,_X,_c,_g,_w,_z -> 2100Hz
               end
               within three-ahead!=_V,_h,_r,_v,_y
                 when before!=_g,_k,_l,_m -> raw(-1803)
                 when three-ahead!=_@,_A,_W,_X,_b,_c,_e,_i,_p -> raw(-1803)
-                when two-back=_B,_O,_W,_e after!=nasals -> raw(-1803)
+                when two-back=diphthongs after!=nasals -> raw(-1803)
               end
             end
             otherwise -> 2100Hz
@@ -1198,7 +1198,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
             within sound!=fricatives
               within formants=under-5
                 when rate!=8k -> raw(-1603)
-                when two-ahead!=_b,_f,_j,_x three-ahead!=_B,_O,_W,_e -> raw(-1603)
+                when two-ahead!=_b,_f,_j,_x three-ahead!=diphthongs -> raw(-1603)
               end
               otherwise -> 2300Hz
             end
@@ -1220,7 +1220,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
       otherwise -> raw(-1803)
     end
     within before!=unlisted,_@,_A,_G,_H,_I,_R,_V,_X,_Z,_a,_c,_i,_n,_o,_p,_r,_u,_v,_z,edge
-      within before=_B,_O,_W,_e
+      within before=diphthongs
         within interior=under-16ms
           within formants=under-5
             alternate 2000Hz unless rate=8k formants=at-least-4
@@ -1438,7 +1438,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
         within sound!=fricatives
           when before=open-vowels after!=_i -> raw(-1803)
           within before!=open-vowels
-            within before=_B,_O,_W,_e
+            within before=diphthongs
               when after=_S,_X,_k,_s,_z -> raw(-1903)
               otherwise -> raw(-1803),1900Hz
             end
@@ -1536,7 +1536,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
           end
           within before=unlisted,pause,_W,_X,_Y,_Z,_j,_q,_x,edge
             within before=vowels-or-pause
-              within before!=_B,_O,_W,_e
+              within before!=diphthongs
                 when sound=_X -> glide(2100Hz,1900Hz,18ms)
                 otherwise -> 1930Hz
               end
@@ -1591,7 +1591,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
                 when interior=under-16ms -> 1850Hz
                 alternate first 2100Hz,1600Hz when formants=under-5 rate!=8k
               end
-              within before=_B,_O,_W,_e
+              within before=diphthongs
                 within interior=under-26ms
                   alternate 2000Hz when formants=under-5 rate!=8k
                 end
@@ -1610,7 +1610,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
               alternate 2100Hz unless two-ahead=pause,_@,_W,_X,_Y,_c,_f,_x two-back!=_z
             end
             within two-ahead=_a
-              alternate 2100Hz unless after=_X before=_B,_O,_W,_e
+              alternate 2100Hz unless after=_X before=diphthongs
             end
           end
         end
@@ -1622,7 +1622,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
     within after=_l
       within sound=_Y
         within formants=under-5
-          when two-back=_a three-ahead!=_B,_O,_W,_e -> raw(-1903)
+          when two-back=_a three-ahead!=diphthongs -> raw(-1903)
           within two-back!=_a
             when before=_a three-ahead!=_a -> raw(-1903)
             when before=pause two-back!=_I,_W,_Y,_b,_l,_s,_t,_z -> raw(-1903)
@@ -1665,7 +1665,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
             within formants=under-5
               when three-ahead=_a after!=_E,_G,_o -> raw(-1803)
               within three-ahead!=_a
-                when two-back=_a after!=_B,_O,_W,_e -> raw(-1803)
+                when two-back=_a after!=diphthongs -> raw(-1803)
                 when after=_a two-back!=voiced -> raw(-1803)
                 when two-ahead=_a after=fricatives -> raw(-1803)
               end
@@ -1692,7 +1692,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
         within sound!=fricatives formants=under-5
           within two-back=_a after!=vowels-or-pause
             when after=_v sound!=_I -> 2100Hz
-            when after=_S,_X,_Z,_f,_h,_r,_s,_x,_z next-join=none -> 2100Hz
+            when after=fricatives-except-v next-join=none -> 2100Hz
             within next-join!=none before=glides
               when after=_d -> 2100Hz
               when after=_t sound!=_I before!=_H stress!=none -> 2100Hz
@@ -1707,7 +1707,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
             end
             within two-ahead!=_a
               within three-ahead=_a
-                when after=_B,_O,_W,_e sound!=_I -> raw(-1803)
+                when after=diphthongs sound!=_I -> raw(-1803)
                 alternate 2100Hz unless after=_G,_O,_c,_u,edge before!=_H
               end
               when syllable=first after=_a -> raw(-1803)
@@ -1836,7 +1836,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
               when before=_n two-back=_U -> 2100Hz
               when two-back=_I before=vowels -> 2100Hz
               within two-back!=_f,_h,_u
-                alternate 2100Hz unless before!=_H,_S,_X,_j,_n,_q,_x,_y two-back!=_I three-ahead=_j
+                alternate 2100Hz unless before!=palatals,_S,_n two-back!=_I three-ahead=_j
               end
               when before!=_k,_m,_p -> raw(-1803)
             end
@@ -1939,7 +1939,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
       within before!=open-vowels
         within before!=_i
           within before!=vowels
-            when before!=_B,_O,_W,_e -> 1800Hz
+            when before!=diphthongs -> 1800Hz
             within interior=under-16ms
               when formants=under-5 three-ahead!=_A,_D,_H,_O,_S,_X,_a,_d,_f,_j,_o,_q,_r,_s,_u,_x,_y,_z,edge -> raw(-1903)
               alternate 2000Hz when syllables-left=at-least-9 formants=under-5
@@ -1962,7 +1962,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
       otherwise -> omit
     end
     within before!=_A,_H,_U,_a,_i
-      when before=_B,_O,_W,_e -> 1900Hz
+      when before=diphthongs -> 1900Hz
       otherwise -> 1930Hz
     end
     when before=glides -> 1800Hz
@@ -1970,7 +1970,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
       within before=_a
         within two-ahead=_@,_G,_H,_R,_U,_V,_W,_Y,_c,_g,_h,_i,_o,_r,_t,_u,_z
           within two-back=_A,_D,_H,_R,_S,_T,_U,_W,_X,_Z,_c,_d,_h,_k,_m,_n,_p,_t,_x,_y,edge three-ahead=pause,_D,_G,_I,_R,_V,_W,_b,_d,_e,_g,_h,_j,_m,_n,_s,_t,_u,_v,_x,_y
-            when three-ahead=retroflexes after=_B,_O,_W,_e -> raw(-1803)
+            when three-ahead=retroflexes after=diphthongs -> raw(-1803)
             when after!=_A two-back!=_t -> 2100Hz
             when after=fricatives -> 2100Hz
           end
@@ -2004,7 +2004,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
         within two-ahead!=_a
           when stress=mandarin -> raw(-1803)
           when two-back=_a after!=alveolars -> raw(-1803)
-          when join=word after=_B,_O,_W,_e -> raw(-1803)
+          when join=word after=diphthongs -> raw(-1803)
         end
       end
     end
@@ -2014,7 +2014,7 @@ within sound=_E,_H,_I,_X,_Y,_x,_y
         within formants=under-5
           within three-ahead!=_@,_D,_R,_h,_i,_t,_w,edge
             when two-back=_s after=_R -> 1900Hz,2100Hz
-            alternate last 1900Hz,2100Hz unless two-back!=_@,_A,_E,_I,_R,_U,_V,_Y,_a,_c,_i,_o,_s,_u two-ahead=_d
+            alternate last 1900Hz,2100Hz unless two-back!=vowels,_s two-ahead=_d
           end
           when before=_a after!=_R -> 1900Hz,raw(-1803)
         end
@@ -2154,11 +2154,11 @@ within tail=at-least-14ms
       within after=_R,_U,_V,_W,_a,_b,_f,_m,_o,_p,_u,_v,_w
         within before=_X,_e,_j,_q,_x
           within after!=_a
-            when before=_B,_O,_W,_e sound!=labials -> 1600Hz
+            when before=diphthongs sound!=labials -> 1600Hz
             when sound!=labials -> 1500Hz
             otherwise -> 1000Hz
           end
-          when before=_B,_O,_W,_e sound!=labials -> 1600Hz
+          when before=diphthongs sound!=labials -> 1600Hz
           when sound!=labials -> 1700Hz
         end
         within before!=_X,_e,_j,_q,_x
@@ -2203,7 +2203,7 @@ within tail=at-least-14ms
       end
       within after!=_R,_U,_V,_W,_a,_b,_f,_m,_o,_p,_u,_v,_w
         within before=_U,_e
-          when before=_B,_O,_W,_e -> 1600Hz
+          when before=diphthongs -> 1600Hz
           otherwise -> 1200Hz
         end
         when sound!=labials -> 1700Hz
@@ -2255,14 +2255,14 @@ within tail=at-least-14ms
           end
           otherwise -> 1500Hz
         end
-        within before=_B,_O,_W,_e
+        within before=diphthongs
           when sound!=labials -> 1700Hz
           within after!=_a
             when after=_@ -> 1200Hz,1000Hz
             otherwise -> 1000Hz
           end
         end
-        within before!=_B,_O,_W,_e
+        within before!=diphthongs
           within before=glides
             when after!=_R,_U,_V,_W,_a,_b,_f,_m,_o,_p,_u,_v,_w -> 1700Hz,1000Hz
             when sound!=labials -> 1200Hz,1000Hz
@@ -2322,7 +2322,7 @@ within tail=at-least-14ms
               when before=_A sound=_b -> 1350Hz
               otherwise -> 1000Hz
             end
-            within after=_B,_O,_W,_e
+            within after=diphthongs
               when sound=_b -> 1550Hz
               otherwise -> 1550Hz,1000Hz
             end
@@ -2342,7 +2342,7 @@ within tail=at-least-14ms
                 when after!=retroflexes sound!=_D -> 1700Hz
               end
               within after!=_H,_X,_l,_r,_t sound!=_D
-                when after=_B,_O,_W,_e -> 1700Hz
+                when after=diphthongs -> 1700Hz
                 when after=velars stress=primary -> 1700Hz
               end
               otherwise -> 1500Hz
@@ -2352,12 +2352,12 @@ within tail=at-least-14ms
           otherwise -> 1700Hz
         end
         within two-ahead=_V
-          when sound!=_D after=_B,_O,_W,_e -> 1900Hz
+          when sound!=_D after=diphthongs -> 1900Hz
           otherwise -> 1800Hz
         end
         within after=_B,edge
           within two-back=_b,edge two-ahead=_@,_A,_B,_O,_R,_W,_a,_u
-            when after=_B,_O,_W,_e stress!=none -> 1900Hz
+            when after=diphthongs stress!=none -> 1900Hz
             otherwise -> 1700Hz
           end
           within two-back!=_b,edge
@@ -2407,7 +2407,7 @@ within tail=at-least-14ms
               when after=_e -> 800Hz,1550Hz
               otherwise -> 800Hz,1000Hz
             end
-            when after=_B,_O,_W,_e -> 1550Hz,1000Hz
+            when after=diphthongs -> 1550Hz,1000Hz
           end
           within before!=vowels
             within before=_W
@@ -2418,12 +2418,12 @@ within tail=at-least-14ms
               end
             end
             within before!=_W
-              within before=_B,_O,_W,_e
+              within before=diphthongs
                 when after=_G sound!=labials -> 1500Hz
                 when sound!=labials -> 1600Hz
                 when after=_B,_y -> 1550Hz,1000Hz
               end
-              within before!=_B,_O,_W,_e
+              within before!=diphthongs
                 when after=_B,_E,_G,_H,_I,_O,_S,_X,_Y,_Z,_c,_d,_e,_i,_l,_n,_r,_s,_t,_x,_y,_z,edge sound!=labials -> 1500Hz,1600Hz
                 when sound!=labials -> 1600Hz
               end
@@ -2438,7 +2438,7 @@ end
 
 within sound=_f
   when after!=unlisted,_B,_D,_T,_j,_q,_u -> 1000Hz
-  when after=_B,_O,_W,_e -> 1300Hz
+  when after=diphthongs -> 1300Hz
   otherwise -> 800Hz
 end
 
@@ -2477,7 +2477,7 @@ within sound=_@
                     when before=_R two-ahead=stops -> 1460Hz
                     when two-ahead=_X before=glides -> 1460Hz
                   end
-                  when two-ahead!=_X three-ahead=_c before=_B,_O,_W,_e -> 1460Hz
+                  when two-ahead!=_X three-ahead=_c before=diphthongs -> 1460Hz
                 end
               end
             end
@@ -2539,7 +2539,7 @@ within sound=affricates
             when two-ahead!=_a join=word -> raw(-1803)
             when two-ahead=_d two-back!=_I -> raw(-1803)
             when two-ahead!=_d three-ahead=_S stress=none -> raw(-1803)
-            when three-ahead!=_S two-back=_f two-ahead=_B,_O,_W,_e -> raw(-1803)
+            when three-ahead!=_S two-back=_f two-ahead=diphthongs -> raw(-1803)
             when two-ahead!=_a three-ahead!=_S segment-index=at-least-2 two-back=nasals -> raw(-1803)
           end
           when three-ahead=unlisted,_@,_R,_U,_W,_Y,_a,_c,_i,_j,_n,_r,_v,_w two-back!=_E,_c -> raw(-1803)
@@ -2558,11 +2558,11 @@ within sound=affricates
   end
   within sound=_D
     within after=_B,_i,_y
-      within after=_B,_O,_W,_e
+      within after=diphthongs
         when two-ahead=_V -> 1800Hz
         when two-ahead!=unlisted,_U,_V,_Z,_w,edge -> glide(1900Hz,1700Hz,16ms)
       end
-      within after!=_B,_O,_W,_e
+      within after!=diphthongs
         when two-ahead!=_U,_V,_w -> glide(1800Hz,1700Hz,16ms)
         when two-ahead=_V -> 1800Hz
       end
@@ -2601,11 +2601,11 @@ within sound=affricates
         when two-ahead!=_w -> 1550Hz
       end
       within after!=_u,_w
-        within after=_B,_O,_W,_e
+        within after=diphthongs
           when two-ahead!=_u,_w -> 1900Hz
           when two-ahead!=glides -> 1700Hz
         end
-        within after!=_B,_O,_W,_e
+        within after!=diphthongs
           when two-ahead=_u -> 1700Hz
           when two-ahead!=_w -> 1800Hz
         end
@@ -2662,14 +2662,14 @@ within sound=retroflexes
           end
         end
         within after!=_u
-          within after=_B,_O,_W,_e
+          within after=diphthongs
             when before!=_@,_D,_S,_T,_V,_r,_u,_w -> glide(1900Hz,1700Hz,16ms)
             when before=glides -> 1550Hz
             when before!=vowels -> 1900Hz
             when before=_@ -> 1600Hz
             when before=_V -> 1600Hz,1700Hz
           end
-          within after!=_B,_O,_W,_e
+          within after!=diphthongs
             when before!=_@,_D,_S,_T,_V,_r,_u,_w -> glide(1800Hz,1700Hz,16ms)
             when before=_@ -> 1600Hz
             when before=glides -> 1550Hz
@@ -2695,7 +2695,7 @@ within sound=retroflexes
         when sound=voiced -> 1300Hz
         within after=unlisted,pause,_@,_B,_D,_E,_H,_R,_T,_W,_a,_i,_j,_q,_u,_w,_y,edge
           when after=_i -> glide(1800Hz,1700Hz,49ms)
-          when after=_B,_O,_W,_e -> glide(1900Hz,1700Hz,45ms)
+          when after=diphthongs -> glide(1900Hz,1700Hz,45ms)
           when after=_R -> 1600Hz,1700Hz
           otherwise -> glide(1550Hz,1700Hz,49ms)
         end
@@ -2884,11 +2884,11 @@ within sound=stops
               end
               within two-back=_G,_O,_e,_g,_l,_n,_s,_w,_x,_y,_z
                 when after=_i next-stress=none -> raw(-1903)
-                when two-ahead!=_B,_O,_W,_e -> 2000Hz
+                when two-ahead!=diphthongs -> 2000Hz
               end
               within two-back!=_G,_O,_e,_g,_l,_n,_s,_w,_x,_y,_z
                 when after=_c -> 2000Hz
-                when after=_B,_O,_W,_e two-ahead=_B,_O,_W,_e three-ahead!=fricatives -> 2000Hz
+                when after=diphthongs two-ahead=diphthongs three-ahead!=fricatives -> 2000Hz
               end
             end
             otherwise -> raw(-1903)
@@ -2966,7 +2966,7 @@ within sound=stops
               when after=vowels -> 1100Hz
               within three-ahead=pause,_V,_t,_y
                 when two-back=_@,_A,_I,_d,_y -> 1500Hz,1000Hz
-                when after=_B,_O,_W,_e -> 1200Hz,1000Hz
+                when after=diphthongs -> 1200Hz,1000Hz
               end
               when after=_W -> 1100Hz
               within three-ahead!=pause,_V,_t,_y
@@ -2995,7 +2995,7 @@ within sound=stops
               within before!=_V
                 when before=vowels -> 1200Hz
                 within before!=_W
-                  when before=_B,_O,_W,_e -> 1600Hz
+                  when before=diphthongs -> 1600Hz
                   when syllable-index=at-least-6 -> 1500Hz,1600Hz
                   when after=palatals word-size=under-11 -> 1500Hz,1600Hz
                   otherwise -> 1550Hz
@@ -3007,7 +3007,7 @@ within sound=stops
           within after!=_G,_O,_S,_X,_Z,_d,_g,_h,_k,_l,_n,_r,_s,_t,_x,_z,edge
             within before!=pause,_@,_A,_B,_D,_E,_G,_I,_O,_R,_S,_T,_U,_X,_Y,_a,_d,_g,_j,_k,_o,_s,_x
               when before=vowels -> 1450Hz
-              when before=_B,_O,_W,_e -> 1700Hz
+              when before=diphthongs -> 1700Hz
               otherwise -> 1400Hz
             end
             when before!=palatals -> 1200Hz
@@ -3052,13 +3052,13 @@ within sound=stops
       within sound!=_g
         within before!=_X,_e,_j,_q,_x
           when before!=unlisted,pause,_I,_V,_W,_X,_Z,_b,_e,_f,_j,_m,_p,_q,_r,_u,_v,_w,_x,edge -> 1200Hz
-          when before=_B,_O,_W,_e -> 1700Hz
+          when before=diphthongs -> 1700Hz
           when before=_u -> 900Hz
           when after=fricatives -> 1100Hz
           when before=fricatives -> 1400Hz
           otherwise -> 1450Hz
         end
-        when before=_B,_O,_W,_e -> 1600Hz
+        when before=diphthongs -> 1600Hz
       end
     end
     otherwise -> 1500Hz
@@ -3070,7 +3070,7 @@ within sound=stops
           within tail=under-7ms
             within before=_o
               when sound!=_b -> 800Hz
-              when after!=_B,_O,_W,_e -> 1200Hz,1000Hz
+              when after!=diphthongs -> 1200Hz,1000Hz
             end
             within before!=_o
               within sound!=labials
@@ -3078,7 +3078,7 @@ within sound=stops
                 when after=_@ -> 1700Hz
                 otherwise -> 1500Hz
               end
-              when after!=_B,_O,_W,_e -> glide(1200Hz,1000Hz,17ms)
+              when after!=diphthongs -> glide(1200Hz,1000Hz,17ms)
             end
           end
           within tail=at-least-7ms
@@ -3095,10 +3095,10 @@ within sound=stops
             end
             within before=_i
               when sound!=_b -> 1200Hz
-              when after!=_B,_O,_W,_e -> 1200Hz,1000Hz
+              when after!=diphthongs -> 1200Hz,1000Hz
             end
             within before!=_i
-              when after!=_B,_O,_W,_e -> 1200Hz,1000Hz
+              when after!=diphthongs -> 1200Hz,1000Hz
               when sound!=_b -> 1550Hz,1000Hz
             end
           end
@@ -3114,11 +3114,11 @@ within sound=stops
       within before=unlisted,_A,_Z,_b,_f,_m,_p,_u,_v,edge
         when before!=vowels -> 1200Hz
         within sound=_p
-          when after=_B,_O,_W,_e -> 1550Hz,1000Hz
+          when after=diphthongs -> 1550Hz,1000Hz
           otherwise -> 1200Hz,1000Hz
         end
         within before!=_A
-          when after=_B,_O,_W,_e -> 800Hz,1550Hz
+          when after=diphthongs -> 800Hz,1550Hz
           when sound=labials -> 800Hz,1000Hz
           when sound=_g -> 800Hz
           otherwise -> 900Hz
@@ -3130,7 +3130,7 @@ within sound=stops
     end
     within sound=_p
       within before!=unlisted,_I,_Z,_b,_f,_i,_m,_o,_p,_v,_y,edge
-        when after=_B,_O,_W,_e -> glide(1550Hz,1000Hz,18ms)
+        when after=diphthongs -> glide(1550Hz,1000Hz,18ms)
         when after=pause -> 1000Hz
         otherwise -> glide(1200Hz,1000Hz,18ms)
       end
@@ -3139,7 +3139,7 @@ within sound=stops
           when before=glides -> 1700Hz
           otherwise -> 800Hz
         end
-        when after=_B,_O,_W,_e -> 1550Hz
+        when after=diphthongs -> 1550Hz
       end
       otherwise -> 1200Hz
     end
@@ -3148,7 +3148,7 @@ within sound=stops
         within sound=labials
           when after=pause before!=_A -> 1000Hz
           within after!=pause
-            when after=_B,_O,_W,_e -> 1550Hz
+            when after=diphthongs -> 1550Hz
             within before!=_A
               within three-ahead=_@,_B,_V,_X,_Y,_Z,_c,_f,_o,_q
                 when before!=_@,_B,_O,_W,_a,_i -> 1100Hz
@@ -3173,7 +3173,7 @@ within sound=stops
             otherwise -> 1700Hz
           end
           within before!=pause,_@,_A,_B,_O,_X,_a,_s,_v
-            when before=_B,_O,_W,_e -> 1700Hz
+            when before=diphthongs -> 1700Hz
             otherwise -> 1200Hz
           end
         end
@@ -3187,12 +3187,12 @@ within sound=stops
             end
             within sound!=_k
               when sound!=labials before!=glides -> 800Hz
-              when after=_B,_O,_W,_e before!=glides -> 1175Hz
+              when after=diphthongs before!=glides -> 1175Hz
             end
           end
           within interior=at-least-18ms
             within sound!=_g
-              within after=_B,_O,_W,_e
+              within after=diphthongs
                 when sound=labials -> 800Hz,1550Hz
                 otherwise -> 1500Hz,1000Hz
               end
@@ -3210,12 +3210,12 @@ within sound=stops
         end
         within before=_I
           when three-ahead=_n,_t -> 1500Hz,1000Hz
-          when after=_B,_O,_W,_e -> 1500Hz,1550Hz
+          when after=diphthongs -> 1500Hz,1550Hz
           when phrase!=first after=pause -> 1500Hz,1000Hz
           otherwise -> 1250Hz
         end
         within sound=labials
-          when after=_B,_O,_W,_e -> 1550Hz
+          when after=diphthongs -> 1550Hz
           when before=stops -> 1200Hz
           otherwise -> 1200Hz,1000Hz
         end
@@ -3227,7 +3227,7 @@ within sound=stops
         within before=_y
           alternate 2000Hz when formants=under-4
         end
-        when after=_B,_O,_W,_e -> 1550Hz
+        when after=diphthongs -> 1550Hz
         within sound!=_g
           when sound=labials -> 1200Hz,1000Hz
           when after=_@ -> 1200Hz
@@ -3236,7 +3236,7 @@ within sound=stops
       end
       within before=unlisted,_A,_I,_Z,_u,edge
         within before=_u
-          when after=_B,_O,_W,_e -> 800Hz,1550Hz
+          when after=diphthongs -> 800Hz,1550Hz
           otherwise -> 800Hz,1000Hz
         end
         when before!=_A -> 1500Hz,1550Hz
@@ -3319,7 +3319,7 @@ within sound=stops
             when before=glides -> 1200Hz,1000Hz
             when before=_V -> 1450Hz
             when before=fricatives -> 1200Hz,1600Hz
-            when before!=_B,_O,_W,_e -> 900Hz
+            when before!=diphthongs -> 900Hz
           end
           otherwise -> 1700Hz
         end
@@ -3345,7 +3345,7 @@ within sound=glides
     within after=_m
       within before=_@,_A,_B,_e
         when before=_@,_e -> 1000Hz
-        when before=_B,_O,_W,_e -> 1300Hz
+        when before=diphthongs -> 1300Hz
         otherwise -> 700Hz
       end
       when before=_o -> 850Hz
@@ -3381,37 +3381,37 @@ within sound=glides
     when before=_o join=none -> 850Hz
     within before!=_o
       within before=_@,_e
-        when after=_Z before=_B,_O,_W,_e -> 1400Hz
+        when after=_Z before=diphthongs -> 1400Hz
         within after!=_X,_Z,_b,_f,_g,_h,_k,_l,_p,_v,_x,_z
           within after=fricatives
-            when before=_B,_O,_W,_e join=none -> 1400Hz
+            when before=diphthongs join=none -> 1400Hz
             when join=none -> 1000Hz
             otherwise -> 670Hz
           end
-          when before=_B,_O,_W,_e -> 1600Hz
+          when before=diphthongs -> 1600Hz
         end
         otherwise -> 1000Hz
       end
       within after=_X,_f,_g,_h,_s,_v,_x,_z
         within after=velars
           when before!=unlisted,pause,_@,_A,_B,_Z,_e,_o,edge -> 800Hz
-          when before=_B,_O,_W,_e -> 1300Hz
+          when before=diphthongs -> 1300Hz
         end
         within after!=velars
           when before!=unlisted,pause,_@,_A,_B,_Z,_e,_o,edge -> 1150Hz
-          when before=_B,_O,_W,_e join=none -> 1300Hz
+          when before=diphthongs join=none -> 1300Hz
         end
         otherwise -> 700Hz
       end
       within after=_b,_k,_p
         when before!=_A,_B -> 900Hz
-        when before=_B,_O,_W,_e -> 1300Hz
+        when before=diphthongs -> 1300Hz
         when join=none -> 700Hz
       end
       within after!=_b,_k,_p
         within after=fricatives
           within before=_A,_B
-            within before=_B,_O,_W,_e
+            within before=diphthongs
               when join=none -> 1300Hz
               otherwise -> 700Hz
             end
@@ -3454,7 +3454,7 @@ within sound=_O
   otherwise -> 1200Hz,900Hz
 end
 
-within sound=_B,_O,_W,_e
+within sound=diphthongs
   within interior=under-16ms
     when after!=unlisted,pause,_D,_T,_g,_h,_j,_m,_n,_q,_w before!=_d -> 1925Hz
     within after=unlisted,pause,_D,_T,_g,_h,_j,_m,_n,_q,_w
@@ -3509,7 +3509,7 @@ within sound=_B,_O,_W,_e
     within after!=labials
       within after=stops
         when before!=_d -> 1900Hz
-        when two-ahead=glides two-back!=_B,_O,_W,_e -> 1900Hz,raw(-1903)
+        when two-ahead=glides two-back!=diphthongs -> 1900Hz,raw(-1903)
       end
       within after!=stops
         within after=fricatives
@@ -3535,7 +3535,7 @@ within sound=_B,_O,_W,_e
                 when two-back=_b before!=nasals -> 1900Hz,raw(-1753)
                 when two-back=_S before=pause -> 1900Hz,raw(-1753)
               end
-              when two-ahead=unlisted,_@,_B,_D,_G,_H,_O,_R,_T,_U,_Y,_a,_c,_g,_j,_l,_m,_o,_p,_q,_w,_z before!=_B,_O,_W,_e -> 1900Hz,raw(-1753)
+              when two-ahead=unlisted,_@,_B,_D,_G,_H,_O,_R,_T,_U,_Y,_a,_c,_g,_j,_l,_m,_o,_p,_q,_w,_z before!=diphthongs -> 1900Hz,raw(-1753)
             end
             within two-back=unlisted,pause,_A,_B,_D,_G,_R,_T,_V,_Z,_a,_d,_e,_h,_i,_j,_l,_m,_q,_u,_w,_x
               when three-ahead=_a -> 1900Hz,raw(-1753)
@@ -3556,20 +3556,20 @@ end
 within sound=velars
   within next-class=vowel,diphthong,glide
     within after=_@,_A,_B,_E,_G,_H,_I,_R,_U,_V,_W,_Y,_a,_c,_i,_l,_m,_n,_o,_r,_u,_w,_y
-      when before=_@,_A,_B,_E,_I,_R,_U,_V,_W,_Y,_a,_c,_i,_o,_u -> omit
+      when before=vowels,_B,_W -> omit
       when before=labials -> 800Hz
-      when before!=_B,_O,_W,_e -> 1700Hz
+      when before!=diphthongs -> 1700Hz
     end
     within after!=_@,_A,_B,_E,_G,_H,_I,_R,_U,_V,_W,_Y,_a,_c,_i,_l,_m,_n,_o,_r,_u,_w,_y
       within before!=_A,_E,_H,_I,_O,_Y,_c,_e,_u,_w,_y
         when before=_R,_U,_V,_W,_a,_o -> 1200Hz
         when before=_@ -> 1300Hz
-        when before=_B,_O,_W,_e -> 1400Hz
+        when before=diphthongs -> 1400Hz
         otherwise -> 1900Hz
       end
       when before=_u,_w -> 800Hz
       when before=_E,_H,_I,_Y,_c,_e,_y -> 1700Hz
-      when before=_B,_O,_W,_e -> 1000Hz
+      when before=diphthongs -> 1000Hz
     end
   end
   otherwise -> 1600Hz
@@ -3808,7 +3808,7 @@ within sound=_i
           otherwise -> 2400Hz,2050Hz
         end
         when syllable-size=at-least-3 -> 2225Hz
-        when three-ahead=_h two-ahead!=_B,_O,_W,_e next-stress=primary -> raw(-1753)
+        when three-ahead=_h two-ahead!=diphthongs next-stress=primary -> raw(-1753)
         within three-ahead!=_h
           when three-ahead=_q stress=mandarin -> raw(-1753)
           when three-ahead=_A before=nasals -> raw(-1753)
@@ -3872,7 +3872,7 @@ within next-join!=none,word
               when stress=none before!=affricates -> 900Hz
             end
             when two-ahead=_s after=_b stress=primary -> 900Hz
-            when after!=_S,_X,_Z,_f,_h,_p,_r,_s,_v,_x,_z two-ahead!=_@,_A,_B,_D,_G,_O,_R,_S,_V,_Y,_a,_c,_d,_g,_i,_k,_q,_r,_s,_t,_u,_w -> 900Hz
+            when after!=fricatives,_p two-ahead!=_@,_A,_B,_D,_G,_O,_R,_S,_V,_Y,_a,_c,_d,_g,_i,_k,_q,_r,_s,_t,_u,_w -> 900Hz
           end
           within two-ahead=unlisted,_E,_I,_X,_Z,_e,_h,_l,_o,_x before!=_S,_U,_l,_t
             when before!=affricates -> 900Hz
@@ -3977,7 +3977,7 @@ within next-join!=none,word
           end
           within after!=_A,_Y,_a,_c
             within after!=_e
-              when two-back!=_E,_S,_W,_X,_b,_c,_e,_f,_h,_k,_l,_m,_p,_s,_u,_v,_w,_z after!=_B,_O,_W,_e -> 1900Hz
+              when two-back!=_E,_S,_W,_X,_b,_c,_e,_f,_h,_k,_l,_m,_p,_s,_u,_v,_w,_z after!=diphthongs -> 1900Hz
               otherwise -> 1800Hz
             end
             within formants=under-5
@@ -4057,7 +4057,7 @@ within after=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_d,_e,_f,_i,_j,_m,_p,_q,_t,_
     alternate 2050Hz when formants=under-5 rate!=8k
   end
   within after!=_A,_B,_E,_H,_Y,_c
-    within after=_B,_O,_W,_e
+    within after=diphthongs
       within two-back=_g,_m
         within two-back!=nasals
           when sound=nasals -> 1900Hz
@@ -4128,7 +4128,7 @@ within after=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_d,_e,_f,_i,_j,_m,_p,_q,_t,_
         within sound=nasals
           when formants=under-4 -> raw(-1803)
           within formants=under-5
-            when before=_a two-back!=_B,_O,_W,_e -> raw(-1803)
+            when before=_a two-back!=diphthongs -> raw(-1803)
             when two-back=unlisted,pause,_D,_S,_T,_X,_a,_d,_j,_k,_l,_m,_q,_t,_v,_x,_y before!=_X,_f,_j -> raw(-1803)
           end
           otherwise -> 2100Hz
@@ -4197,11 +4197,11 @@ within after=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_d,_e,_f,_i,_j,_m,_p,_q,_t,_
   end
   within after!=_A,_H,_Y,_c
     within two-back=palatals
-      within after=_B,_O,_W,_e
+      within after=diphthongs
         when sound=nasals -> 1800Hz
         when before=fricatives -> 800Hz,1000Hz
       end
-      within after!=_B,_O,_W,_e
+      within after!=diphthongs
         within sound=nasals
           when two-ahead=_W before!=fricatives -> 1800Hz
           within two-ahead!=_W
@@ -4211,7 +4211,7 @@ within after=unlisted,_@,_A,_B,_D,_E,_H,_T,_Y,_b,_c,_d,_e,_f,_i,_j,_m,_p,_q,_t,_
                 alternate 2100Hz when formants=under-5 rate!=8k
               end
               within syllables-left=at-least-2
-                when two-back=_H before=_B,_O,_W,_e syllables-left=under-4 -> 1800Hz
+                when two-back=_H before=diphthongs syllables-left=under-4 -> 1800Hz
                 when two-back!=_H syllables-left=at-least-7 words-left=under-4 -> 2100Hz
               end
             end
@@ -4255,7 +4255,7 @@ within sound=fricatives
 end
 
 within after!=_I,_R,_S,_U,_X,_Z,_a,_r,_w,_x,_y,edge
-  within before=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z
+  within before=nasals,voiceless-obstruents,_V,_r,_v,_z
     within before=_b,_f,_m,_p,_v
       within sound=nasals
         when two-back=_I after!=_G,_O,_V,_W,_g,_h,_k,_l,_o,_u -> 1900Hz
@@ -4301,7 +4301,7 @@ within after!=_I,_R,_S,_U,_X,_Z,_a,_r,_w,_x,_y,edge
           within three-ahead!=unlisted,_@,_B,_E,_I,_O,_S,_V,_W,_b,_e,_g,_k,_m,_o,_u,_v,_w
             when before=_n two-back=_@,_V,_b,_e,_h,_t,_v,_y,edge previous-stress!=none -> 800Hz,1000Hz
             within before!=_n two-ahead!=_R
-              when three-ahead=retroflexes after!=_B,_O,_W,_e before!=fricatives -> 900Hz
+              when three-ahead=retroflexes after!=diphthongs before!=fricatives -> 900Hz
               within three-ahead!=_X
                 within three-ahead!=retroflexes
                   when before=_D after!=nasals -> 900Hz
@@ -4322,25 +4322,25 @@ within after!=_I,_R,_S,_U,_X,_Z,_a,_r,_w,_x,_y,edge
             otherwise -> 800Hz,1000Hz
           end
           when two-ahead=pause,_m,_s stress!=none before!=palatals -> 800Hz,1000Hz
-          when two-ahead!=pause,_m,_s before=_X after!=_B,_O,_W,_e -> 800Hz,1000Hz
+          when two-ahead!=pause,_m,_s before=_X after!=diphthongs -> 800Hz,1000Hz
         end
         otherwise -> 900Hz
       end
     end
   end
-  within before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z
+  within before!=nasals,voiceless-obstruents,_V,_r,_v,_z
     within interior=at-least-17ms
       when two-back=_I after!=_G,_O,_V,_W,_g,_h,_k,_l,_o,_u,_z -> 1900Hz
       within two-back!=_I
         within sound!=nasals
-          when after=_B,_O,_W,_e -> 800Hz,1000Hz
+          when after=diphthongs -> 800Hz,1000Hz
           otherwise -> 1100Hz
         end
         within after=pause
           when two-back=_R before=_a,_i,_w -> 1650Hz
           within two-back!=_R
             within two-back=_E
-              when before=_B,_O,_W,_e -> 1900Hz
+              when before=diphthongs -> 1900Hz
               otherwise -> 1800Hz
             end
             when two-ahead=_k previous-stress=none -> raw(-1503)
@@ -4391,7 +4391,7 @@ within after=_I,_R,_S,_X,_Z,_r,_x,_y
           within formants=at-least-5
             when two-back=_l after=vowels -> 2300Hz
             within two-back=_i after=glides
-              when before!=_H,_f,_o,_v,_w,_y -> 1275Hz
+              when before!=glides,_f,_o,_v -> 1275Hz
               when before=fricatives -> 1550Hz
               otherwise -> 1550Hz,1000Hz
             end
@@ -4470,10 +4470,10 @@ within after=_I,_R,_S,_X,_Z,_r,_x,_y
                 end
                 when three-ahead!=_B,_p two-ahead=affricates before=stops -> 950Hz
                 within two-ahead!=_m
-                  within three-ahead!=_B,_f,_p two-ahead!=_D,_T,_b,_j,_q,_s before=_U
+                  within three-ahead!=_B,_f,_p two-ahead!=affricates,_b,_s before=_U
                     when previous-stress=none stress!=none -> 900Hz,1000Hz
                   end
-                  when two-ahead!=_D,_T,_b,_j,_q three-ahead=_h before=_W -> 900Hz,1000Hz
+                  when two-ahead!=affricates,_b three-ahead=_h before=_W -> 900Hz,1000Hz
                 end
               end
             end
@@ -4483,7 +4483,7 @@ within after=_I,_R,_S,_X,_Z,_r,_x,_y
     end
     otherwise -> 1700Hz
   end
-  when before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z -> glide(900Hz,1000Hz,18ms)
+  when before!=nasals,voiceless-obstruents,_V,_r,_v,_z -> glide(900Hz,1000Hz,18ms)
   when before=_b,_f,_m,_p,_v sound!=nasals -> 1100Hz
   when before!=_@,_A,_E,_I,_R,_U,_V,_Y,_a,_b,_c,_f,_i,_m,_o,_p,_u,_v -> 950Hz
 end
@@ -4522,7 +4522,7 @@ within after!=_I,_R,_S,_X,_Z,_r,_x,_y
     end
     within segment-index=at-least-2
       within sound=nasals
-        when before!=_D,_G,_S,_T,_V,_X,_b,_d,_f,_g,_h,_j,_k,_m,_n,_p,_q,_r,_s,_t,_v,_x,_z -> glide(900Hz,1000Hz,18ms)
+        when before!=nasals,voiceless-obstruents,_V,_r,_v,_z -> glide(900Hz,1000Hz,18ms)
         when before!=_@,_A,_E,_I,_R,_U,_V,_Y,_a,_b,_c,_f,_i,_m,_o,_p,_u,_v -> 950Hz
       end
       when three-ahead=_I before=_j -> omit

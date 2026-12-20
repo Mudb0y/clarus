@@ -37,21 +37,21 @@ within onset!=glottal
             when stress!=secondary -> modal A B
             when two-back!=c,w,y -> modal A B
           end
-          within two-back=unlisted,pause,D,F,T,Z,b,d,f,g,l,p,r,s,t,z,?,edge segment-index=at-least-3
+          within two-back!=nasals,vowels-and-glides,S,k,L,v segment-index=at-least-3
             when two-ahead=T,U,c,e,g,i,m,n,o,u three-ahead!=liquids -> modal A R
             when two-ahead!=T,U,c,e,g,i,m,n,o,u after=velars -> modal A R
           end
-          within segment-index=at-least-2 before!=b,m,p,w,y two-back=unlisted,pause,D,F,T,Z,b,d,f,g,l,p,r,s,t,z,?,edge
+          within segment-index=at-least-2 before!=labials,y two-back!=nasals,vowels-and-glides,S,k,L,v
             when after!=alveolars -> modal A B
           end
         end
-        within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge two-back=unlisted,pause,D,F,T,Z,b,d,f,g,l,p,r,s,t,z,?,edge segment-index=at-least-3
+        within after=nasals,obstruents,edge two-back!=nasals,vowels-and-glides,S,k,L,v segment-index=at-least-3
           when two-ahead!=T,U,c,e,g,i,m,n,o,u before!=voiced next-join!=none -> modal A R
         end
         within after=nasals segment-index=at-least-2 before!=glides
-          when two-back=unlisted,pause,D,F,T,Z,b,d,f,g,l,p,r,s,t,z,?,edge -> modal A B
+          when two-back!=nasals,vowels-and-glides,S,k,L,v -> modal A B
         end
-        when after=D,G,S,T,Z,d,f,g,k,n,s,t,v,z,edge two-back=velars before=b,k -> modal A R
+        when after=fricatives,velars,d,n,t,edge two-back=velars before=b,k -> modal A R
         within after=nasals
           within segment-index=at-least-2
             when two-back=velars -> modal A B
@@ -78,7 +78,7 @@ within onset!=glottal
             when two-ahead=unlisted,pause,D,F,G,S,X,d,e,f,g,s,t,v,y,?,edge after!=velars -> modal A B
           end
         end
-        within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge
+        within after=nasals,obstruents,edge
           when next-stress!=none next-join=syllable -> modal A R
           when after!=nasals before=glides next-join!=none -> modal A B
           otherwise -> modal A R
@@ -205,7 +205,7 @@ within next-transition=under-19ms
           when before!=glides -> catch A modal M+3
           when next-join=none -> catch A modal M+2
         end
-        when before!=R,b,d,f,g,k,l,n,p,t three-ahead=A,G,L,r -> modal A R
+        when before!=stops,R,f,l,n three-ahead=A,G,L,r -> modal A R
         when sound!=i before!=R,b,f,k,l,n three-ahead!=A,G,L,r after=pause -> catch A modal M+3
         when before=d,g,p,t three-ahead!=A,G,L,r stress=primary -> catch A modal M+3
         within stress=primary
@@ -239,18 +239,18 @@ within next-transition=under-19ms
   within interior=under-40ms
     within interior=at-least-36ms
       within sound=A,E,I,c,e,i,x
-        when before=D,G,S,T,Z,d,f,g,k,l,p,s,t,v,z after=pause sound=I -> catch A modal M-1
+        when before=fricatives,velars,d,l,p,t after=pause sound=I -> catch A modal M-1
         when after!=pause before=f -> modal A R
         when before=G,d,g,k,l,p,t after!=pause sound=x stress=primary -> catch A modal M-3
         when after!=pause sound=x stress!=primary before=fricatives -> catch A modal M-3
         when sound=c before=fricatives -> catch A modal M-2
         when before=Z sound=I stress=primary -> catch A modal M-2
-        within before=D,G,S,T,Z,d,f,g,k,l,p,s,t,v,z after!=pause sound!=x
+        within before=fricatives,velars,d,l,p,t after!=pause sound!=x
           when sound!=A -> catch A modal M-3
           when before!=z stress=none -> catch A modal M-3
         end
         when after=pause sound!=E -> catch A modal M-2
-        when before!=D,G,S,T,Z,d,f,g,k,l,p,s,t,v,z next-join=none -> catch A modal M-3
+        when before!=fricatives,velars,d,l,p,t next-join=none -> catch A modal M-3
       end
       within sound!=A,E,I,c,e,i,x
         within before=X,a,d,f,m,s,z
@@ -264,7 +264,7 @@ within next-transition=under-19ms
         when sound!=H,L,R,U,o before=L,U,p -> catch A modal M-3
         within stress=none
           when before=liquids sound=X -> catch A modal M-3
-          when before!=b,l,m,p,r,w sound=labials -> catch A modal M-3
+          when before!=labials,l,r sound=labials -> catch A modal M-3
           when before=T sound=X -> catch A modal M-3
         end
         when sound=X stress=primary -> catch A modal M-2
@@ -309,7 +309,7 @@ within next-transition=under-19ms
           when two-ahead=s before=nasals -> modal A R
         end
         within sound!=i before=I,L,R,S,T,U,X,Z,a,d,g,k,l,m,n,p,v,w,y,z
-          when before!=I,L,b,d,m,p,v,w two-ahead=unlisted,pause,F,G,b,f,k,u,y,z,?,edge -> catch A modal M+1
+          when before!=labials,I,d,L,v two-ahead=unlisted,pause,F,G,b,f,k,u,y,z,?,edge -> catch A modal M+1
           otherwise -> catch A modal A>R@1/2
         end
         within three-ahead=A,E,I,L,R,S,U,Z,a,d,k,r,s,t,u,w,y
@@ -613,7 +613,7 @@ end
 within duration=at-least-42ms
   within before!=unlisted,pause,F,G,d,k,p,s,t,y,z,?,edge
     within sound=U
-      within before=@,A,E,H,I,L,R,U,X,a,c,e,i,l,m,o,u,w,x
+      within before=vowel-nuclei,l,m,w
         within stress=primary before=w,x
           when next-join=none -> catch A modal A+21
           otherwise -> catch A modal M-6
@@ -622,7 +622,7 @@ within duration=at-least-42ms
         when stress!=primary syllable-size=under-3 -> catch A modal A+21
         when syllable-size=under-6 before=glides -> catch A modal A+21
       end
-      when before!=@,A,E,H,I,L,R,U,X,a,c,e,i,l,m,o,u,w,x stress=primary -> catch A modal M-6
+      when before!=vowel-nuclei,l,m,w stress=primary -> catch A modal M-6
       otherwise -> catch A modal A>R@1/2
     end
     within sound=@,A,E
@@ -798,7 +798,7 @@ within duration=at-least-42ms
           when three-ahead!=l two-ahead=U before!=d,w,y stress!=primary sound=a -> catch A modal S>M@3/4+1
         end
         when next-join=none before!=labials three-ahead!=l two-ahead=U sound=a stress=none -> catch A modal A+21
-        within before!=G,b,d,m,n,p,w next-join=none two-ahead=U stress!=primary
+        within before!=labials,G,d,n next-join=none two-ahead=U stress!=primary
           when sound!=L -> catch A modal A>R@1/2
           when before!=fricatives -> catch A modal A>R@1/2
         end
@@ -818,17 +818,17 @@ within duration=at-least-42ms
             when three-ahead=k two-ahead=D stress!=none -> catch A modal A+21
           end
           when two-ahead=G,n two-back!=n sound=@,A,H,I,L,R,U,a,c,m,n before=glides three-ahead=v -> catch A modal A+21
-          when before!=b,m,p,s,w,y two-ahead!=m,u,v three-ahead!=l sound=L,R -> catch A modal A+21
+          when before!=labials,s,y two-ahead!=m,u,v three-ahead!=l sound=L,R -> catch A modal A+21
           when two-ahead!=m,u,v,w,y three-ahead!=l before!=glides stress=primary sound=H -> catch A modal S>M@3/4+1
-          when before!=b,m,p,s,w,y two-ahead!=m,u,v three-ahead!=l two-back!=n sound=H,I,L,R,U stress=primary -> catch A modal A+21
+          when before!=labials,s,y two-ahead!=m,u,v three-ahead!=l two-back!=n sound=H,I,L,R,U stress=primary -> catch A modal A+21
           when two-ahead!=m,u,v two-back!=n before!=glides three-ahead=R sound=I -> catch A modal A+21
         end
         when sound=@ before=alveolars stress=none -> catch A modal A>R@1/2
-        within next-join=none before!=D,S,T,Z,b,f,m,p,s,v,w,y,z two-ahead!=m,u,v
+        within next-join=none before!=fricatives,labials,y two-ahead!=m,u,v
           when stress!=primary three-ahead=labials sound=@,H -> catch A modal A+21
         end
         when two-ahead!=m,u,v three-ahead!=R,l stress!=primary sound=@ before=t -> catch A modal A+21
-        when before!=G,b,m,n,p,s,w,y next-join=none two-ahead!=I,b,m,n,u,v,w,y three-ahead!=l sound=A,a,c,m,n -> catch A modal S>M@3/4+1
+        when before!=labials,G,n,s,y next-join=none two-ahead!=I,b,m,n,u,v,w,y three-ahead!=l sound=A,a,c,m,n -> catch A modal S>M@3/4+1
         within next-join=none
           when two-ahead!=m,u,v three-ahead!=l before=D,S,T,Z,f,v,z sound!=@,H,I,L,R,U -> catch A modal A+21
           within before!=labials
@@ -839,7 +839,7 @@ within duration=at-least-42ms
             end
           end
         end
-        when before!=G,b,m,n,p,w next-join=none two-ahead!=glides -> catch A modal A>R@1/2
+        when before!=labials,G,n next-join=none two-ahead!=glides -> catch A modal A>R@1/2
         when next-join=none two-ahead!=glides sound=H -> catch A modal S>M@3/4+1
         when before!=nasals next-join=none two-ahead!=glides sound!=@,I -> catch A modal M-6
         when stress!=primary sound=I,R,u before!=glides -> catch A modal A+21
@@ -1013,7 +1013,7 @@ within interior=under-34ms
     within sound!=I,L,R,U,X,c,m,x
       within before=l,w,x,z
         when sound=@,E,a,n before=glides stress!=none -> catch A modal A+21
-        when before!=D,S,T,Z,f,s,v,w,y,z sound=@ -> catch A modal M+3
+        when before!=fricatives,w,y sound=@ -> catch A modal M+3
         when sound=@,E,a,n -> catch A modal M+4
         when after=pause -> catch A modal M+5
       end

@@ -11,8 +11,8 @@ when phoneme!=J,edge -> 0dB A R R B B
 within before=stops
   when sound=t before=coronals -> 0dB A R
   when sound=labials before=labials -> 0dB A B
-  when sound=unlisted,pause,S,f,k,s,x,X,edge before!=b,d,l,m,n,p,r,s,t,w,z -> 0dB A R
-  when before!=b,d,l,m,n,p,r,s,t,w,z sound!=b,d,l,m,n,p,r,s,t,w,z -> 0dB A B
+  when sound!=voiced,p,t before!=coronals,labials -> 0dB A R
+  when before!=coronals,labials sound!=coronals,labials -> 0dB A B
 end
 when before=s sound=t next-join=none -> 0dB A R R B B
 when before=f sound=p next-join=none -> 0dB A R R B B
@@ -450,9 +450,9 @@ within three-ahead=E,O,OE,R,U,Z,a~,i,j,m,o,oe~,o~,s,v,X
           when sound!=voiced before=fricatives -> burst 60dB
         end
         within stress=primary
-          when after=unlisted,pause,G,S,Z,f,j,m,n,r,s,v,x,z,X,edge two-ahead=t formants=under-5 -> burst 59dB
+          when after!=stops,vowels,l,w two-ahead=t formants=under-5 -> burst 59dB
           when two-ahead=t after=edge sound=voiced -> burst 0dB
-          when after!=OE,Y,b,d,g,k,l,p,t,w two-ahead=t -> burst 60dB
+          when after!=stops,OE,Y,l,w two-ahead=t -> burst 60dB
         end
       end
       within two-ahead=@,A,E,E:,E~,I,OE,S,Z,a~,d,f,j,l,m,o,o~,p,r,u after=labials sound=voiced
@@ -600,14 +600,14 @@ within two-ahead=@,E:,G,R,Z,a,d,g,k,oe~,p,s,u,z
         when after=velars before!=fricatives sound=voiced -> burst 60dB
       end
       within two-ahead!=stops word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z
-        when after=unlisted,pause,G,Z,b,d,f,g,k,l,m,n,p,r,t,v,w,x,z,edge join!=syllable stress!=secondary -> burst 0dB
+        when after!=vowels,S,j,s,X join!=syllable stress!=secondary -> burst 0dB
       end
       within word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z join!=syllable
         when after=f sound!=voiced -> burst 0dB
       end
       within two-ahead!=stops word-size=at-least-5 two-back!=unlisted,pause,g,m,p,r,s,x,y,z
         when after=unlisted,pause,G,S,Z,b,d,g,k,l,n,p,r,t,v,w,x,z,edge before=fricatives sound=voiced -> burst 0dB
-        within after=unlisted,pause,G,S,Z,b,d,f,g,k,l,n,p,r,s,t,v,w,x,z,edge join!=syllable before!=fricatives
+        within after!=vowels,j,m,X join!=syllable before!=fricatives
           when sound!=voiced -> burst 0dB
         end
       end
@@ -770,9 +770,9 @@ within formants=under-5
   end
   when before=p sound=labials -> 0dB A B
   when before=k sound!=unlisted,pause,S,b,f,k,m,p,s,t,w,x,X,edge -> 0dB A B
-  when sound!=b,d,l,m,n,p,r,s,t,w,z before=k -> 0dB A R
+  when sound!=coronals,labials before=k -> 0dB A R
   when before=g sound!=unlisted,pause,S,b,f,k,m,p,s,t,w,x,X,edge -> 0dB A B
-  when sound!=b,d,l,m,n,p,r,s,t,w,z before=g -> 0dB A R
+  when sound!=coronals,labials before=g -> 0dB A R
   when before=b sound=labials -> 0dB A B
   when before=f sound=p next-join=none -> 0dB A R R B B
 end
@@ -780,12 +780,12 @@ within formants=at-least-5
   within before=stops
     when sound=t before=coronals -> 0dB A R
     when sound=labials before=labials -> 0dB A B
-    when sound=unlisted,pause,S,f,k,s,x,X,edge before!=b,d,l,m,n,p,r,s,t,w,z -> 0dB A R
-    when before!=b,d,l,m,n,p,r,s,t,w,z sound!=b,d,l,m,n,p,r,s,t,w,z -> 0dB A B
+    when sound!=voiced,p,t before!=coronals,labials -> 0dB A R
+    when before!=coronals,labials sound!=coronals,labials -> 0dB A B
   end
   when before=X sound=l,n,r,s,t,z -> burst 47dB
-  when before=unlisted,pause,S,s,X,edge sound=l,n,r,s,t,z next-join=none -> 0dB A R R B B
-  when before=f sound!=b,d,g,k,l,n,r,s,t,z next-join=none -> 0dB A R R B B
+  when before!=voiced,voiceless-stops,f,x sound=l,n,r,s,t,z next-join=none -> 0dB A R R B B
+  when before=f sound!=coronals,b,g,k next-join=none -> 0dB A R R B B
 end
 otherwise -> burst 0dB
 
@@ -909,7 +909,7 @@ within sound=labials
 end
 within before=stops
   when sound=t before=coronals -> 0dB A R
-  when sound=unlisted,pause,S,f,k,p,s,x,X,edge before=velars -> 0dB A R
+  when sound!=voiced,t before=velars -> 0dB A R
   when before=velars sound!=coronals -> 0dB A B
 end
 when before=s sound=t next-join=none -> 0dB A R R B B

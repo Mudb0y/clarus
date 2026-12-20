@@ -96,7 +96,9 @@ otherwise -> 80ms
   lines. Its `otherwise` is local. Finish with a global `otherwise`.
 - `sound` is the current segment. `after=k` means the previous sound
   was `k`. `before=k` tests the next sound. A comma list accepts
-  any member. `!=` excludes the list.
+  any member, including sounds from [groups](GROUPS.md#combine-classes-and-sounds).
+  For example, `before=vowels,pause` accepts any vowel or silence.
+  `!=` excludes the list.
   `pause` denotes a silence and `edge` denotes a missing neighbor.
   See [transition conditions](RULES.md#transition-decisions) for
   additional vocabulary. Transition decisions use local features,

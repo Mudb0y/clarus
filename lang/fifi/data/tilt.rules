@@ -19,7 +19,7 @@ within sound!=vowels
   within sound=pause,I,R,S,U,Y,Z,f,j,l,m,r,s,v,w,z
     when sound=high-glides -> omit
     within class=glide,liquid
-      within after!=unlisted,pause,G,R,U,Z,b,d,g,j,l,m,n,r,v,w,z
+      within after=vowels,voiceless-obstruents,I,Y,edge
         within join=none,syllable
           within after=u sound=l
             within syllable-size=under-4
@@ -68,7 +68,7 @@ within sound!=vowels
           end
         end
       end
-      within after=unlisted,pause,G,R,U,Z,b,d,g,j,l,m,n,r,v,w,z sound!=rhotics
+      within after!=vowels,voiceless-obstruents,I,Y,edge sound!=rhotics
         within onset=none
           within join=none,syllable
             within before=u sound!=glides
@@ -208,7 +208,7 @@ within sound!=vowels
       when duration=at-least-43ms -> reset light R R>NA@1/2 NA
       within interior=at-least-8ms
         within interior=at-least-25ms
-          within after=A,I,O,a,ao,e,i,o,u,y
+          within after=vowels,I
             when two-back=R after!=a -> reset light R M+28 NA
             otherwise -> reset light R R+5 NA
           end
@@ -221,7 +221,7 @@ within sound!=vowels
           otherwise -> reset light R M+19 NA
         end
         within interior=under-14ms
-          within after=A,I,O,S,a,e,i,l,o,u,y
+          within after=vowels-except-ao,I,S,l
             when two-back=U after!=a -> reset light R M+7 NA
             when two-back!=G -> reset light R M+8 NA
           end
@@ -331,7 +331,7 @@ within sound!=vowels
       end
       within next-transition=at-least-19ms
         when after=labials sound=alveolars -> reset steep R B M+19 NA
-        when after!=A,O,a,ao,b,e,f,g,i,o,r,u,y sound=alveolars -> reset steep R B M+19 NA
+        when after!=vowels,b,f,g,r sound=alveolars -> reset steep R B M+19 NA
         otherwise -> reset steep R B R+12 NA
       end
       within after!=A,a,ao,b,e,i,w
@@ -398,7 +398,7 @@ within sound!=vowels
 end
 
 within before=vowels-or-pause
-  when after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y -> neutral A+1 R
+  when after!=obstruents,liquids-and-nasals,j,w,edge -> neutral A+1 R
   within onset!=none,glottal
     within after=nasals sound!=A,O,a,ao,e,i,y
       when sound=o -> light A+1 R
@@ -513,7 +513,7 @@ within before=vowels-or-pause
             within after=Z,f,s
               when sound=u after=alveolars -> neutral S+1 R
               when sound!=e,u after=postalveolars before!=A -> neutral S+1 R
-              when after!=R,S,Z,d,l,n,r,s,t,z sound=e -> neutral S+1 R
+              when after!=coronals,S,Z sound=e -> neutral S+1 R
             end
             when before=a sound=o stress!=none -> neutral S+1 R
             when after!=Z,f,s stress!=none -> neutral S+1 R
@@ -533,7 +533,7 @@ within before=vowels-or-pause
           end
           within next-join!=word
             when sound!=e before=O after!=S stress=primary -> neutral S+1 R
-            when before=O join=none after!=R,S,Z,d,l,n,r,s,t,z sound=i -> neutral S+1 R
+            when before=O join=none after!=coronals,S,Z sound=i -> neutral S+1 R
             within sound!=e
               within before=O
                 when join=none sound!=i after=alveolars -> neutral S+1 R
@@ -561,11 +561,11 @@ within before=vowels-or-pause
             when before!=O two-ahead!=S,g next-stress!=primary after=f -> neutral S+1 R
             when sound!=front-vowels two-back=o before=pause,A after=labiodentals -> neutral A R
             within two-back=o
-              when before=pause,A after!=R,d,f,l,n,r,s,t,v,z sound=i -> neutral A R
+              when before=pause,A after!=coronals,f,v sound=i -> neutral A R
               when before!=pause,A after=z sound=i -> neutral A R
             end
             when sound!=front-vowels two-back!=o before=i after=labiodentals -> neutral A R
-            when two-back!=O,o after!=unlisted,pause,S,f,k,p,s,t,v,edge before=pause sound=i -> neutral A R
+            when two-back!=O,o after=voiced-stops,sonorants,Z,z before=pause sound=i -> neutral A R
             when two-back!=o before=o sound=o after=labiodentals -> neutral A R
             when two-back!=O,o after!=voiced before=e sound=i -> neutral A R
             within sound!=e
@@ -778,9 +778,9 @@ within before=vowels-or-pause
   otherwise -> neutral S+1 R
 end
 
-within after=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y
+within after!=obstruents,liquids-and-nasals,j,w,edge
   when next-onset!=none -> neutral A+1 R
-  when before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge -> neutral A+1 NA
+  when before=obstruents,liquids-and-nasals,j,w -> neutral A+1 NA
   when two-ahead=vowels-or-pause -> neutral A+1 YB
   within duration=under-18ms
     within word-size=under-7
@@ -903,7 +903,7 @@ within next-onset!=none
 end
 
 within onset!=none,glottal
-  within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+  within before=obstruents,liquids-and-nasals,j,w
     within after=nasals sound!=A,O,a,ao,e,i,y
       when sound=o -> light A+1 NA
       otherwise -> 10dB A+1 NA
@@ -931,7 +931,7 @@ within onset!=none,glottal
   otherwise -> neutral A+1 N2A
 end
 
-within before!=unlisted,pause,A,I,O,U,Y,a,ao,e,i,o,u,y,edge
+within before=obstruents,liquids-and-nasals,j,w
   within duration=under-5ms
     when after=edge -> neutral S+1 NA
     within join!=word

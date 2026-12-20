@@ -24,6 +24,27 @@
 
 #define TABP(h, t, type) ((const type *)(const void *)((const uint8_t *)(h) + (h)->tab[t].off))
 
+/* Group membership is resolved at compile time. The pack retains
+   the resulting predicates but no longer needs the source names. */
+int dc_list_groups(const clarus_datac *dc)
+{
+    if (!dc->sound_groups) {
+        fputs("clarus-datac: no shared sound groups defined\n", stderr);
+        return -1;
+    }
+    for (const dc_group *g = dc->sound_groups; g; g = g->next) {
+        fputs(g->name, stdout);
+        for (int j = 0; j < g->n; j++) {
+            int k = g->members[j];
+            const char *name = k == CLARUS_SOUND_PAUSE ? "pause" : dc->sound[k].name;
+            putchar('\t');
+            dc_print_escaped(stdout, name, strlen(name));
+        }
+        putchar('\n');
+    }
+    return fflush(stdout) == 0 && !ferror(stdout) ? 0 : -1;
+}
+
 typedef struct asked {
     clarus_datac          *dc;
     const clarus_pack     *pack;

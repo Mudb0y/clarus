@@ -730,7 +730,8 @@ equal. Only time thresholds take the mandatory `ms` suffix.
 
 Named sounds use the inventory's spellings
 and escapes, including `\xA4` for the pause in Chinese. A [shared group](GROUPS.md) selects inventory sounds by their features.
-A local group can list `edge` and `notyet` explicitly. `group other except m n`
+Combine disjoint groups and individual sounds in one list, as in
+`before=stops,fricatives,pause`. A local group can list `edge` and `notyet` explicitly. `group other except m n`
 includes every inventory sound except m and n. `group left context-except
 m n` also includes the edge. Negating membership in either group
 includes out-of-inventory values. This distinction preserves the original

@@ -20,7 +20,7 @@ when sound=kk before=unlisted,Z,_A,_e,_i,_o,_u,edge -> burst 60dB
 when before=tt sound=t -> 0dB A R
 when before=velar-stops sound=k -> 0dB A R
 when before=th sound=t -> 0dB A R
-when before!=_W,g,k,kh,kk,ng,th,tt two-ahead=edge sound=k -> burst 50dB
+when before!=velars,th,tt two-ahead=edge sound=k -> burst 50dB
 when next-class!=vowel,glide,liquid,nasal,fricative sound=t two-ahead=SS before=coronals -> 0dB A R
 within before!=velars next-class!=vowel,glide,liquid,nasal,fricative sound=t two-ahead=after-kk
   within two-ahead=S,Z,s,ss
@@ -33,7 +33,7 @@ within before!=velars next-class!=vowel,glide,liquid,nasal,fricative sound=t two
     end
     when two-back!=k,l after=edge three-ahead=_o before=voiced -> 0dB A R
   end
-  within two-ahead=unlisted,pause,S,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge two-back!=k,l three-ahead=_a
+  within two-ahead!=voiced,SS two-back!=k,l three-ahead=_a
     within after=_a syllable-size=under-3 next-stress=none
       when before=voiced -> 0dB A R
     end
@@ -63,7 +63,7 @@ end
 when sound=pp before=unlisted,Z,_A,_e,_i,y,edge -> burst 40dB
 when sound=labials -> burst 45dB
 when sound=liquids -> 0dB A B
-within sound!=unlisted,pause,S,SS,d,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+within sound=sonorants,Z,b,g
   within before!=_A,_e,_i,y
     when after=liquids -> burst 60dB
     when after!=unlisted,pause,l,m,n,r -> burst 55dB
@@ -107,7 +107,7 @@ within next-join=none
 end
 when sound!=coronal-stops next-join=none before=liquids after=_a,_e,_o,w -> burst 60dB
 within next-join=none
-  within before!=unlisted,pause,Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,r,w,y,edge segment-index=at-least-5 sound=k
+  within before=stops,voiceless-fricatives,l,m,n,ng segment-index=at-least-5 sound=k
     when three-ahead=unlisted,pause,pp,tt,edge two-ahead!=vowels -> burst 50dB
   end
   within before=unlisted,pause,Z,_i,w,y,edge
@@ -127,7 +127,7 @@ within before!=_i
     when after=_u two-back=fricatives -> burst 50dB
   end
 end
-within sound!=coronal-stops before!=_A,_E,_U,_a,_e,_i,_o,_u,l,r,w,y next-stress=secondary phrase-type!=comma
+within sound!=coronal-stops before!=vowels,l,r,w,y next-stress=secondary phrase-type!=comma
   when after!=_i -> burst 60dB
   when two-ahead=S,_E,_U,_W,_a,_e,k,kk,m,n,p,ph,s,t,th,y two-back=voiced three-ahead!=fricatives -> burst 60dB
   within two-ahead!=S,_E,_U,_W,_a,_e,k,kk,m,n,p,ph,s,t,th,y next-transition=at-least-40ms
@@ -137,7 +137,7 @@ within sound!=coronal-stops before!=_A,_E,_U,_a,_e,_i,_o,_u,l,r,w,y next-stress=
 end
 when next-join!=none sound=k after=_i before=nasals -> burst 50dB
 within sound!=coronal-stops
-  when before!=_A,_E,_U,_a,_e,_i,_o,_u,l,r,w,y next-stress!=secondary next-join=phrase -> burst 60dB
+  when before!=vowels,l,r,w,y next-stress!=secondary next-join=phrase -> burst 60dB
   when next-stress!=secondary before=pause two-ahead=_A,_U,_W,_a,_i,_u,kk,m,n,t,tt -> burst 60dB
 end
 within before!=_i next-join!=none sound=k
@@ -148,7 +148,7 @@ within before!=_i next-join!=none sound=k
   when three-ahead!=_A two-ahead=g after=_u -> burst 50dB
   when two-ahead=r after=_i -> burst 50dB
 end
-when sound=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,edge before!=_i -> burst 60dB
+when sound!=voiced,t,th,tt before!=_i -> burst 60dB
 when sound=k join!=phrase,pause,edge -> burst 60dB
 otherwise -> burst 0dB
 
@@ -386,7 +386,7 @@ within two-back=nasals
                 when before=labials syllable-size=under-6 two-back!=coronals -> reduced A R
                 when two-ahead!=_a before=labials three-ahead=pause,S,_u,b,d,n,w -> normal A R
                 when three-ahead!=unlisted,_E,kk,l,p,s,ss,t,th,tt,w,y,edge two-ahead=kk before=_E -> reduced A R
-                within two-ahead!=_a before!=_e,b,kh,m,p,ph,pp,w three-ahead!=unlisted,_E,kk,l,p,s,ss,t,th,tt,w,y,edge
+                within two-ahead!=_a before!=labials,_e,kh three-ahead!=unlisted,_E,kk,l,p,s,ss,t,th,tt,w,y,edge
                   when before!=_A -> normal A R
                   when next-stress!=none -> normal A R
                 end
@@ -398,11 +398,11 @@ within two-back=nasals
                     when previous-stress!=none two-back=coronals syllable-size=at-least-6 -> reduced A R
                   end
                 end
-                when two-ahead!=_a,b,m,p,ph,pp,w before!=b,kh,m,p,ph,pp,w three-ahead=unlisted,_E,kk,l,p,s,ss,t,th,tt,w,y,edge -> normal A R
+                when two-ahead!=labials,_a before!=labials,kh three-ahead=unlisted,_E,kk,l,p,s,ss,t,th,tt,w,y,edge -> normal A R
               end
               within two-ahead=unlisted,SS,l,pp,s,y,edge
                 within formants=at-least-5
-                  when two-back!=b,d,l,m,n,p,ph,pp,r,s,ss,t,th,tt,w syllable-size=under-6 previous-stress=none -> reduced A R
+                  when two-back!=coronals,labials syllable-size=under-6 previous-stress=none -> reduced A R
                   when syllable-size=at-least-6 two-back=labials previous-stress!=none -> reduced A R
                 end
                 when previous-stress!=primary before=pause -> normal A R
@@ -640,7 +640,7 @@ within transition=under-2ms
                 when two-ahead!=m,ph,ss syllable-from-end=under-7 three-ahead!=s before=after-kk two-back=d -> reduced A R
                 within syllable-from-end=under-7
                   when two-ahead!=m,ss three-ahead!=s before=after-kk two-back=t syllable-size=at-least-7 -> reduced A R
-                  when three-ahead!=s before!=S,SS,Z,_a,y two-ahead=pause two-back=th -> reduced A R
+                  when three-ahead!=s before!=palatals,_a two-ahead=pause two-back=th -> reduced A R
                   when two-back=_W,g,k,kh,ng three-ahead!=s two-ahead=pause word-size=under-9 before=_o -> reduced A R
                   when three-ahead!=s two-back!=liquids two-ahead=pause word-size=at-least-9 before=_u -> reduced A R
                   when two-ahead!=pause,m,ss three-ahead!=s before=_A,_E,_U two-back=ph -> reduced A R
@@ -652,7 +652,7 @@ within transition=under-2ms
                   end
                 end
                 within syllable-from-end=under-7
-                  within two-back=unlisted,pause,S,SS,k,kh,p,pp,s,ss,t,th,tt,edge three-ahead!=pause,s before=pause,_A,_E,_U,_W
+                  within two-back!=voiced,kk,ph three-ahead!=pause,s before=pause,_A,_E,_U,_W
                     when two-ahead=_W -> reduced A R
                   end
                   when two-ahead!=pause,m,ss three-ahead!=pause,s two-back=tt before=pause previous-stress=none -> reduced A R
@@ -932,7 +932,7 @@ within syllable-size=under-5
                   end
                   when before=_A two-ahead=t -> reduced A R
                 end
-                when two-back!=b,d,g,m,p,ph,pp,w stress!=none before=_E previous-stress=none -> reduced A R
+                when two-back!=labials,d,g stress!=none before=_E previous-stress=none -> reduced A R
                 when stress!=none before=_e two-back=liquids word-size=5..6 -> reduced A R
               end
             end
@@ -958,7 +958,7 @@ within syllable-size=under-5
                 within two-back=g
                   when three-ahead=s -> reduced A R
                   within three-ahead=S,SS,_W,_a,b,d,g,kh,kk syllable-index=under-6
-                    when three-ahead!=SS,d,l,n,r,s,ss,t,th,tt syllable-from-end=under-4 -> reduced A R
+                    when three-ahead!=coronals,SS syllable-from-end=under-4 -> reduced A R
                     within three-ahead=_W,k,kh,kk,ng
                       when syllable-from-end=at-least-8 -> reduced A R
                       when three-ahead!=glides syllable-index=at-least-4 -> reduced A R
@@ -969,7 +969,7 @@ within syllable-size=under-5
                   when three-ahead!=S,SS,_W,_a,b,d,g,kh,kk,l,m,n,ng,p,ph previous-stress!=none word-size=under-11 -> reduced A R
                 end
                 when two-back=d three-ahead=s previous-stress=none word-size=under-11 -> reduced A R
-                when two-back!=d,g,l,n,r,s,ss,t,th,tt three-ahead=ng syllable-from-end=under-4 -> reduced A R
+                when two-back!=coronals,g three-ahead=ng syllable-from-end=under-4 -> reduced A R
                 when three-ahead=ng two-back=p word-size=10 -> reduced A R
                 within two-back!=d,g,kh,kk,p,ph,pp,r three-ahead=ng syllable-from-end=at-least-4
                   when word-size=at-least-11 -> reduced A R
@@ -1016,15 +1016,15 @@ within syllable-size=under-5
                   when previous-duration=under-57ms three-ahead=ss two-back=kk -> reduced A R
                 end
                 when two-back=l,n,r,s,ss,t,th,tt previous-duration=under-57ms word-size=at-least-11 three-ahead=k -> reduced A R
-                within two-back!=b,d,g,m,p,ph,pp,w previous-duration=under-57ms word-size=at-least-11
+                within two-back!=labials,d,g previous-duration=under-57ms word-size=at-least-11
                   when three-ahead=k syllable-index=at-least-6 -> reduced A R
                 end
-                when two-back!=b,d,k,kk,l,n,pp,r,s,ss,t,th,tt word-size=at-least-11 three-ahead=s -> reduced A R
+                when two-back!=coronals,b,k,kk,pp word-size=at-least-11 three-ahead=s -> reduced A R
                 within three-ahead!=S,SS,_E,_e,_i,b,d,g,k,m,ng,ph,s previous-duration=under-57ms word-size=at-least-11
                   when two-back=kk -> reduced A R
                 end
                 when two-back=n,s,ss,t,th,tt previous-duration=under-57ms word-size=at-least-12 three-ahead=l -> reduced A R
-                within two-back!=_W,b,d,g,k,kh,kk,l,n,ng,pp,r,s,ss,t,th,tt previous-duration=under-57ms three-ahead=r
+                within two-back!=coronals,velars,b,pp previous-duration=under-57ms three-ahead=r
                   when word-size=at-least-12 -> reduced A R
                 end
                 when three-ahead=m,n word-size=at-least-10 previous-duration=at-least-57ms two-back=kk -> reduced A R
@@ -1043,10 +1043,10 @@ within syllable-size=under-5
                 end
                 within word-size=at-least-10
                   when previous-duration=at-least-57ms three-ahead=kk two-back=b -> reduced A R
-                  when two-back!=d,kk,l,n,pp,r,s,ss,t,th,tt previous-duration=at-least-57ms three-ahead=s -> reduced A R
+                  when two-back!=coronals,kk,pp previous-duration=at-least-57ms three-ahead=s -> reduced A R
                 end
                 when two-back=l,n,r,s,ss,t,th word-size=at-least-10 previous-duration=at-least-57ms three-ahead=l -> reduced A R
-                within two-back!=b,d,g,k,l,n,p,r,s,ss,t,th,tt word-size=at-least-10 previous-duration=at-least-57ms
+                within two-back!=coronals,b,g,k,p word-size=at-least-10 previous-duration=at-least-57ms
                   when three-ahead=m -> reduced A R
                 end
               end
@@ -1143,7 +1143,7 @@ within word-size=at-least-6
                 when before!=pause,S,_A,_E,_U,_a next-duration=under-153ms three-ahead!=d,l,r two-ahead=l -> reduced A R
                 within next-duration=under-153ms
                   when three-ahead!=d two-ahead=_u before=_u -> reduced A R
-                  when three-ahead!=_W,d,l,r,w,y before=_a two-ahead=_a interior=under-55ms -> reduced A R
+                  when three-ahead!=glides,d,l,r before=_a two-ahead=_a interior=under-55ms -> reduced A R
                   within before=_a two-ahead=_a
                     within syllable-index=under-5 syllable-from-end=6 three-ahead=SS
                       when two-back=voiced previous-stress=none -> reduced A R
@@ -1156,7 +1156,7 @@ within word-size=at-least-6
                       within syllable-index=under-5 two-back=voiced previous-stress=none
                         when word-size=under-11 -> reduced A R
                       end
-                      when two-back=unlisted,pause,S,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge syllable-index=under-5 previous-stress!=none -> reduced A R
+                      when two-back!=voiced,SS syllable-index=under-5 previous-stress!=none -> reduced A R
                     end
                     within syllable-index=under-6
                       when three-ahead=g,k,kh,kk,ng syllable-from-end=5 word-size=under-11 -> reduced A R
@@ -1206,7 +1206,7 @@ within word-size=at-least-6
                 when two-ahead=y two-back!=d,p -> reduced A R
                 when two-ahead!=_E,_i,_o,_u,y before=n -> reduced A R
                 when two-ahead=tt three-ahead!=pause,_E,_i,g,p -> reduced A R
-                when before!=_U,_W,_a,_i,_o,_u,g,n,p,r two-ahead!=S,SS,Z,s,ss,tt two-back=t -> reduced A R
+                when before!=_U,_W,_a,_i,_o,_u,g,n,p,r two-ahead!=fricatives,tt two-back=t -> reduced A R
                 when two-back=kk before=pause,_U,_a,_e,_i,_o,_u,kk,l,m,ph,t,tt,w two-ahead=t -> reduced A R
                 when before!=pause,_U,_a,_e,_i,_o,_u,kk,l,m,n,ph,t,tt,w two-ahead!=tt two-back=kk next-stress=none -> reduced A R
                 when two-ahead!=tt,y two-back!=kk,t before=l word-size=at-least-9 -> reduced A R
@@ -1461,7 +1461,7 @@ within word-size=at-least-6
                     within next-duration=under-183ms two-ahead!=_W,_i two-back=t
                       when syllable-size=at-least-9 before=fricatives -> reduced A R
                     end
-                    when before!=_o,b,m,p,ph,pp,w next-duration=at-least-183ms stress=none -> reduced A R
+                    when before!=labials,_o next-duration=at-least-183ms stress=none -> reduced A R
                   end
                 end
                 within three-ahead!=pause,S,SS,_A,_E,_U,_W,_a,_e
@@ -1603,7 +1603,7 @@ within syllable-size=at-least-9
                   when two-ahead!=ss two-back=g before=th -> reduced A R
                   when before!=_a,ph two-ahead!=SS,ss two-back=g three-ahead=w stress!=none -> reduced A R
                   when two-back!=g,ph,ss two-ahead!=SS,ss three-ahead=s before=glides -> reduced A R
-                  within before!=_a,_u,b,d,g,k,kh,kk,p,ph,pp,t,th,tt two-ahead!=SS,ss three-ahead=pause,S
+                  within before!=stops,_a,_u two-ahead!=SS,ss three-ahead=pause,S
                     when two-back=d segment-index=under-7 -> reduced A R
                   end
                   within before!=_a,_u,ph three-ahead=pause,S two-ahead=Z
@@ -1716,7 +1716,7 @@ within segment-index=under-3
             within two-back=ss
               when two-ahead=stops -> reduced A R
               when before=S,d,n three-ahead=kk stress=none -> reduced A R
-              when before!=S,d,l,n,r,s,ss,t,th,tt -> reduced A R
+              when before!=coronals,S -> reduced A R
             end
             within two-back!=ss previous-stress=secondary
               when three-ahead!=Z,_E,_W,_a,_i,_o,d,n,w -> reduced A R
@@ -1841,7 +1841,7 @@ within word-size=under-3
         when before=_a two-back=SS -> reduced A R
         within before!=_a previous-duration=at-least-55ms segment-index=under-6
           when two-back=kh before=pause syllable-size=under-6 -> reduced A R
-          within two-back!=S,SS,Z,kh,s,ss
+          within two-back!=fricatives,kh
             when before=w syllable-size=6 -> reduced A R
             when before=y two-back!=_A,_E,_U,_W,_a,_e,_u,ph syllable-size=under-7 previous-duration=at-least-65ms -> reduced A R
             when two-back!=_A,_E,_U,_W,_a,_e,ph syllable-size=at-least-7 before=_A -> reduced A R
@@ -1935,7 +1935,7 @@ within two-ahead=pause
     end
     within before=_i
       when word-size=under-5 two-back=s,ss syllable-size=under-6 -> reduced A R
-      within word-size=at-least-5 two-back=Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,l,m,n,ng,r,w,y syllable-size=under-6
+      within word-size=at-least-5 two-back=sonorants,Z syllable-size=under-6
         when two-back!=fricatives formants=at-least-5 -> normal A R
         otherwise -> reduced A R
       end
@@ -2047,7 +2047,7 @@ within two-ahead!=pause
                     when three-ahead!=d,t before=after-kk previous-stress!=primary syllable-size=under-8 -> reduced A R
                   end
                   when before!=after-kk three-ahead=_e two-back=coronals -> reduced A R
-                  when two-back!=d,l,n,p,pp,r,s,ss,t,th,tt before!=after-kk three-ahead=w stress!=none -> reduced A R
+                  when two-back!=coronals,p,pp before!=after-kk three-ahead=w stress!=none -> reduced A R
                   within before!=after-kk
                     when three-ahead=s two-back=Z -> reduced A R
                     when three-ahead=_o previous-stress=none two-back=S stress=none -> reduced A R
@@ -2110,7 +2110,7 @@ within two-ahead!=pause
                   when next-duration=at-least-117ms before!=velars -> reduced A R
                 end
                 within two-back=S,SS,Z,_A,_E,_U,_W,_e,_i,_o,_u,d,g
-                  within before=pp three-ahead!=pause,_A,_E,_U,_a,_e,_i,_o,_u,m,n,ng segment-index=at-least-4
+                  within before=pp three-ahead!=nasals,vowels-or-pause segment-index=at-least-4
                     when two-back!=fricatives -> reduced A R
                   end
                   when two-ahead=kh before=_U -> reduced A R
@@ -2152,11 +2152,11 @@ end
 otherwise -> normal A R
 
 frication A4F
-within sound=pause,_A,_E,_U,_W,_a,_e,_i,_o,_u,l,m,n,ng,s,w,y
+within sound=nasals,vowels-and-glides,pause,l,s
   when sound=fricatives formants=4 -> 50dB A R
   otherwise -> 0dB A R
 end
-within sound=b,g,k,kh,kk,p,ph,pp,t,th,tt
+within sound=voiceless-stops,b,g
   within formants=under-5
     within sound=b,g,k,kh,kk,p,ph,pp,t
       within sound=coronals phoneme=edge
@@ -2382,7 +2382,7 @@ within sound!=S
     end
     within after!=stops
       when sound=coronals -> 61dB A R
-      when after!=pause,S,SS,Z,m,n,ng,s,ss,edge previous-stress!=edge -> 61dB A R
+      when after!=fricatives,nasals,pause,edge previous-stress!=edge -> 61dB A R
     end
   end
   otherwise -> 58dB A R
@@ -2469,7 +2469,7 @@ within after=d,t join=none
                                 when three-ahead=_U before=d -> 55dB A R
                                 when three-ahead=_e before=glides after=voiced -> 55dB A R
                               end
-                              within two-back!=_W,b,g,k,kh,kk,ng,s,y three-ahead!=g next-onset!=none
+                              within two-back!=velars,b,s,y three-ahead!=g next-onset!=none
                                 when before=_o after=voiced -> 55dB A R
                               end
                             end
@@ -2506,7 +2506,7 @@ within after=d,t join=none
                         within three-ahead!=unlisted,SS,_E,g,ph,r,s,ss,tt,w,y,edge
                           when three-ahead=fricatives two-back=S,d,g,kh,n,p,edge two-ahead!=fricatives -> 60dB A R
                           when three-ahead!=fricatives before=r two-back=stops -> 60dB A R
-                          when two-back=Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,b,d,g,l,r,w,y before=_a -> 55dB A R
+                          when two-back=voiced-stops,vowels-and-glides,Z,l,r before=_a -> 55dB A R
                           within three-ahead!=fricatives
                             when before!=r two-back=voiced -> 60dB A R
                             when two-ahead=S,SS,_E,_U,_W,_a,_e,_o,_u,d,g,kk,l,n,ng,t,tt three-ahead!=pause before=SS -> 60dB A R
@@ -2514,7 +2514,7 @@ within after=d,t join=none
                           when two-ahead=S,SS,_A,_E,_U,_W,_a,_e,_o,_u,d,g,kk,l,n,ng,t,tt three-ahead=glides before=glides -> 60dB A R
                           when before=pp two-back=labials -> 55dB A R
                           when before=_A two-back=coronals -> 55dB A R
-                          within three-ahead!=pause,S,SS,Z,_W,s,ss,w,y before!=SS,g,r two-ahead=S,SS,_A,_E,_U,_W,_a,_e,_o,_u,d,g,kk,l,n,ng,t,tt
+                          within three-ahead!=fricatives,glides,pause before!=SS,g,r two-ahead=S,SS,_A,_E,_U,_W,_a,_e,_o,_u,d,g,kk,l,n,ng,t,tt
                             when two-back!=after-kk -> 60dB A R
                             when two-ahead!=_a previous-stress!=edge -> 60dB A R
                           end
@@ -2610,7 +2610,7 @@ frication A5F
 within sound!=unlisted,b,d,g,k,kh,kk,p,ph,pp,r,s,ss,t,th,tt,edge
   when phoneme=cc -> 45dB A R
   when sound!=SS -> 0dB A R
-  when after=unlisted,_A,_E,_U,_W,_a,_e,_i,_o,_u,l,r,w,y previous-stress!=edge -> 59dB A R
+  when after!=nasals,obstruents,pause,edge previous-stress!=edge -> 59dB A R
   otherwise -> 56dB A R
 end
 within sound=b,d,g,k,kh,kk,p,ph,pp
@@ -2671,7 +2671,7 @@ end
 when sound=liquids -> 0dB A B
 when sound=s -> 52dB A R
 within sound=th,tt
-  within before!=_E,_U,_W,_a,_o,_u
+  within before!=back-vowels,_W,_a
     when formants=under-5 sound=th -> burst 0dB
     otherwise -> burst 50dB
   end
@@ -2711,7 +2711,7 @@ within next-join!=none
     when next-stress=secondary before=t two-ahead!=fricatives -> 0dB A R
     within next-stress!=secondary
       within before=stops
-        when two-ahead!=unlisted,pause,S,Z,edge -> 0dB A R
+        when two-ahead=stops,sonorants,SS,s,ss -> 0dB A R
         within stress=none
           when three-ahead=g after=_A two-back!=stops -> 0dB A R
           within three-ahead!=g
@@ -2839,7 +2839,7 @@ within before=b,d,p,ph,pp,t,th,tt sound=t two-ahead=after-kk
     end
     when two-back!=k,l,s after=edge three-ahead=_o before=voiced -> 0dB A R
   end
-  within two-ahead=unlisted,pause,S,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge two-back!=k,l,s three-ahead=_a
+  within two-ahead!=voiced,SS two-back!=k,l,s three-ahead=_a
     within after=_a syllable-size=under-3 next-stress=none
       when before=voiced -> 0dB A R
     end

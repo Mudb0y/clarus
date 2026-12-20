@@ -8,13 +8,13 @@
 group nucleus-right pause @ A E H I R U X a c e i o u x
 
 frication A1F
-within sound!=F,T,b,d,g,k,p,t
+within sound!=stops,F,T
   when sound=f -> 55dB A R
   otherwise -> 0dB A R
 end
 within before=oral-stops
   within sound=d
-    within before!=alveolars after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge syllable-size=at-least-3
+    within before!=alveolars after=nasals,obstruents,edge syllable-size=at-least-3
       within after!=m
         within after=n
           within two-ahead!=unlisted,pause,D,F,G,L,Z,b,d,f,g,k,m,p,s,t,v,z,?,edge
@@ -74,7 +74,7 @@ within before=oral-stops
   when sound=alveolars before=alveolars -> 0dB A R
   within sound!=alveolars before!=alveolars
     when sound=k before!=labials -> 0dB A R
-    within sound!=D,S,T,Z,f,k,s,v,z
+    within sound!=fricatives,k
       when before=labials sound=labials -> 0dB A B
       when before!=labials sound!=labials -> 0dB A B
     end
@@ -86,7 +86,7 @@ within before!=oral-stops
       when before=labials -> 0dB A B
       when before=alveolars -> 0dB A R
     end
-    within sound!=D,G,S,T,Z,f,g,k,s,t,v,z before!=velars
+    within sound!=fricatives,velars,t before!=velars
       when before=alveolars sound=alveolars -> 0dB A B
       when before!=alveolars sound!=alveolars -> 0dB A B
     end
@@ -132,7 +132,7 @@ within sound=F,T,b,d,p,t
         otherwise -> burst 50dB
       end
       within before!=alveolars
-        within after=D,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,edge
+        within after=obstruents,G,n,edge
           within after=n
             within two-back=A,E,H,I,R,X,a,c,e,i,m,n,s,v,w,x,y,z
               within two-ahead=@,A,E,H,I,R,S,T,U,X,a,c,e,l,n,o,r,u,w,x
@@ -213,11 +213,11 @@ within sound=F,T,b,d,p,t
       end
       within after!=vowels
         within sound=voiced before!=nasals
-          within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge syllable-size=at-least-3
+          within after=nasals,obstruents,edge syllable-size=at-least-3
             within after!=m
               within after=n
                 within two-back=@,A,E,G,H,I,L,R,S,X,a,c,e,f,i,m,u,v,w,x,y
-                  when two-ahead=unlisted,pause,D,F,G,S,T,Z,b,f,g,k,p,s,t,v,w,z,?,edge -> 0dB A B
+                  when two-ahead!=vowels,liquids-and-L,d,m,n,y -> 0dB A B
                   when two-back=m two-ahead!=R -> 0dB A B
                   within two-back!=m
                     when three-ahead=c before!=voiced -> 0dB A B
@@ -267,7 +267,7 @@ within sound!=unlisted,F,T,b,d,f,g,k,p,t,?,edge
   otherwise -> 0dB A R
 end
 when sound=fricatives -> 55dB A R
-within before=D,G,S,T,Z,b,d,e,f,g,i,k,p,r,s,t,v,z
+within before=obstruents,G,e,i,r
   within before=e,g,i,k
     within before=oral-stops
       when sound=voiced -> 0dB A B
@@ -476,9 +476,9 @@ end
 otherwise -> burst 70dB
 
 frication A3F
-within sound!=F,T,b,d,g,k,p,t
+within sound!=stops,F,T
   when sound=postalveolars -> 62dB A R
-  when formants=under-4 sound=unlisted,F,S,T,Z,b,d,g,k,p,s,t,z,?,edge -> 50dB A R
+  when formants=under-4 sound!=sonorants,pause,D,f,v -> 50dB A R
   otherwise -> 0dB A R
 end
 within before=S
@@ -493,7 +493,7 @@ within before=oral-stops
   within sound!=alveolars
     within before!=alveolars
       when sound=k before!=labials -> 0dB A R
-      within sound!=D,S,T,Z,f,k,s,v,z
+      within sound!=fricatives,k
         when before=labials sound=labials -> 0dB A B
         when before!=labials sound!=labials -> 0dB A B
       end
@@ -505,7 +505,7 @@ within before=oral-stops
     when before!=labials formants=at-least-4 -> burst 0dB
     otherwise -> burst 50dB
   end
-  within before!=alveolars after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge syllable-size=at-least-3
+  within before!=alveolars after=nasals,obstruents,edge syllable-size=at-least-3
     within after!=m
       within after=n
         within two-ahead!=unlisted,pause,D,F,G,L,Z,b,d,f,g,k,m,p,s,t,v,z,?,edge
@@ -630,7 +630,7 @@ within before!=m
             when join=none before!=fricatives sound=voiced -> burst 0dB
             when stress=none next-join!=word after=a -> 0dB A B
             when next-join!=word before=fricatives sound=voiced -> 0dB A B
-            when stress=none next-join!=word before!=D,S,T,Z,f,r,s,v,z sound!=voiced -> 0dB A B
+            when stress=none next-join!=word before!=fricatives,r sound!=voiced -> 0dB A B
             within next-join!=word after!=T,U,a,b,e,f,g,m,p,y,edge before!=fricatives
               when sound!=voiced -> 0dB A B
             end
@@ -653,7 +653,7 @@ within before!=m
       within sound!=alveolars
         within before=L
           when sound=p next-join=none after!=edge -> burst 60dB
-          when sound!=D,S,T,Z,f,p,s,v,z after=r next-join!=none -> burst 60dB
+          when sound!=fricatives,p after=r next-join!=none -> burst 60dB
         end
         when before!=L after=r three-ahead=v sound!=labials -> burst 60dB
       end
@@ -706,7 +706,7 @@ end
 otherwise -> burst 0dB
 
 frication A4F
-within sound!=F,T,b,d,g,k,p,t
+within sound!=stops,F,T
   when sound=s formants=4 -> 50dB A R
   within sound=unlisted,F,S,T,Z,b,d,g,k,p,t,z,?,edge
     within sound!=alveolars
@@ -728,7 +728,7 @@ within formants=under-5
         end
         when before=glides next-join!=word after=edge -> burst 0dB
         when after=G,n next-join=none -> 0dB A B
-        when before!=F,L,d,l,n,r,s,t,w,y,z after=G,H,S,T,Z,a,f,g,n,p,s,v,z,edge syllable-size=at-least-3 -> burst 0dB
+        when before!=alveolars,w,y after=G,H,S,T,Z,a,f,g,n,p,s,v,z,edge syllable-size=at-least-3 -> burst 0dB
         when next-onset=none before=w next-join!=none after!=A,e,u -> 0dB A B
         when after!=G,H,L,S,T,Z,a,f,g,n,p,s,v,z,edge next-onset=none before=w next-join!=word -> burst 0dB
         within before!=alveolars
@@ -756,14 +756,14 @@ within formants=under-5
           when two-ahead=unlisted,pause,F,G,T,Z,d,f,k,p,s,t,z,?,edge after!=velars -> 0dB A B
         end
         within before!=alveolars
-          within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge before!=glides syllable-size=at-least-3
+          within after=nasals,obstruents,edge before!=glides syllable-size=at-least-3
             when two-back!=unlisted,pause,F,T,r,s,? -> burst 55dB
           end
           when before!=glides syllable-size=at-least-3 after=fricatives -> burst 55dB
-          when after!=@,D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge next-onset=none two-ahead=y three-ahead=R,e,m -> burst 55dB
+          when after!=nasals,obstruents,@,edge next-onset=none two-ahead=y three-ahead=R,e,m -> burst 55dB
         end
-        when after!=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge next-onset=none two-ahead!=y before=glides next-join=none -> burst 55dB
-        within before!=alveolars after!=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge next-onset!=none
+        when after!=nasals,obstruents,edge next-onset=none two-ahead!=y before=glides next-join=none -> burst 55dB
+        within before!=alveolars after!=nasals,obstruents,edge next-onset!=none
           when three-ahead=pause,a,n,o,x -> burst 55dB
         end
       end
@@ -830,7 +830,7 @@ within formants=at-least-5
         within after=n
           within two-back!=unlisted,pause,D,F,T,U,Z,b,d,g,k,l,o,p,r,t,z,?,edge
             when segment-index=under-2 -> 0dB A B
-            within two-ahead!=unlisted,pause,D,F,L,Z,b,f,g,k,p,s,t,v,z,?,edge two-back!=vowels
+            within two-ahead=vowels,sonorant-consonants,S,T,d two-back!=vowels
               when two-ahead!=@,A,E,I,R,T,U,a,c,e,l,m,o,r,u,w,x -> 0dB A B
               when syllable-size=under-4 stress!=secondary -> 0dB A B
               within syllable-size=at-least-4
@@ -838,14 +838,14 @@ within formants=at-least-5
                 when before=p next-join=syllable stress!=none -> 0dB A B
               end
             end
-            when two-ahead=unlisted,pause,D,F,L,Z,b,f,g,k,p,s,t,v,z,?,edge next-join=none -> 0dB A B
+            when two-ahead!=vowels,sonorant-consonants,S,T,d next-join=none -> 0dB A B
           end
           within two-back=unlisted,pause,D,F,T,U,Z,b,d,g,k,l,o,p,r,t,z,?,edge
             when three-ahead=T,f,m,p,y stress=none before!=voiced -> 0dB A B
             when three-ahead!=T,f,m,p,y two-ahead!=A -> 0dB A B
           end
         end
-        when after=D,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,edge syllable-size=at-least-3 -> burst 0dB
+        when after=obstruents,G,n,edge syllable-size=at-least-3 -> burst 0dB
       end
       otherwise -> 0dB A B
     end
@@ -853,7 +853,7 @@ within formants=at-least-5
     within sound!=alveolars before!=alveolars
       when sound=k before!=labials -> 0dB A R
       when before=labials sound=labials -> 0dB A B
-      when sound!=D,S,T,Z,b,f,m,p,s,v,w,z before!=labials -> 0dB A B
+      when sound!=fricatives,labials before!=labials -> 0dB A B
     end
   end
   within before!=oral-stops
@@ -912,7 +912,7 @@ within sound=oral-stops
         when before=velar-stops -> burst 40dB
         when after=edge before=r -> burst 50dB
         within before!=d,n,t
-          within before=unlisted,F,L,d,g,k,l,m,n,r,t,y,?,edge
+          within before!=fricatives,vowels-or-pause,G,b,p,w
             when before!=L -> 0dB A B
             when next-join=none -> burst 55dB
           end
@@ -923,7 +923,7 @@ within sound=oral-stops
     end
     within before=unlisted,F,b,d,g,k,n,p,s,t,y,z,?,edge
       within before!=alveolars
-        within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge
+        within after=nasals,obstruents,edge
           within before=glides
             when next-join=none formants=under-5 -> burst 0dB
             when next-join!=none three-ahead=L,R,Z,y next-stress=none -> 0dB A B
@@ -962,7 +962,7 @@ within sound=oral-stops
             when stress=none before!=b -> 0dB A B
           end
         end
-        within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge syllable-size=at-least-3
+        within after=nasals,obstruents,edge syllable-size=at-least-3
           when after!=m -> burst 0dB
           within two-back=@,A,E,H,I,R,a,c,e,i,u segment-index=at-least-2 two-ahead!=unlisted,pause,A,D,F,R,S,T,X,Z,d,e,f,k,p,s,t,y,?,edge
             when same-syllable-ahead=no three-ahead=c -> burst 0dB
@@ -971,7 +971,7 @@ within sound=oral-stops
         within two-back=@,A,E,H,I,L,R,Z,a,b,c,e,i,n,u,v,w,y two-ahead!=unlisted,pause,A,D,F,R,S,T,X,Z,d,e,f,k,p,s,t,y,?,edge next-join=none
           when before!=voiced -> 0dB A B
         end
-        within after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge
+        within after=nasals,obstruents,edge
           when two-back=S,t two-ahead=E,G,H,I,U,a,b,c,i,l,n,o,r,u,v,w,x,z next-stress!=secondary -> 0dB A B
           within syllable-size=at-least-3 two-back=@,A,E,H,I,L,R,S,Z,a,b,c,e,i,n,t,u,v,w,y segment-index=at-least-2
             when two-ahead=@,E,G,H,I,L,U,a,b,c,g,i,l,m,n,o,r,u,w,x,z same-syllable-ahead=no three-ahead!=c -> burst 0dB
@@ -1002,7 +1002,7 @@ within sound=oral-stops
           when next-stress!=secondary two-back=@,D,H,X,z after=@,E,R,U,i -> burst 57dB
           when two-back!=@,D,H,X,z next-join=syllable next-stress!=none -> burst 57dB
         end
-        within after!=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge next-onset!=none next-stress!=none
+        within after!=nasals,obstruents,edge next-onset!=none next-stress!=none
           when formants=under-5 next-join=syllable -> burst 0dB
           when next-join=syllable -> burst 57dB
         end
@@ -1067,7 +1067,7 @@ within sound=labials
 end
 within before=oral-stops
   within sound=d
-    within before!=alveolars after=D,G,S,T,Z,b,d,f,g,k,m,n,p,s,t,v,z,edge syllable-size=at-least-3
+    within before!=alveolars after=nasals,obstruents,edge syllable-size=at-least-3
       within after!=m
         within after=n
           within two-ahead!=unlisted,pause,D,F,G,L,Z,b,d,f,g,k,m,p,s,t,v,z,?,edge

@@ -19,7 +19,7 @@ within sound!=vowels
   within sound=pause,H,S,Z,f,j,l,m,n,ng,s,v,w,z,N
     when sound=N -> omit
     within class=glide,liquid
-      within after=unlisted,S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z
+      within after!=glides,vowels-and-N,pause,R,?,edge
         when after=S,Z,b,d,f,g,l,m,n,ng,nj,r,s,v,z before=pause sound!=glides -> 10dB S R
         within after!=S,Z,b,d,f,g,l,m,n,ng,nj,r,s,v,z
           within transition=at-least-6ms
@@ -33,8 +33,8 @@ within sound!=vowels
       when before=pause sound!=glides -> 10dB A R
     end
     within class!=glide,liquid sound=nasals
-      when before!=unlisted,pause,H,R,j,l,m,n,ng,nj,w,N,edge after=unlisted,H,R,j,l,m,n,ng,nj,w,N sound!=velars -> nasal A R
-      within before=unlisted,pause,H,R,j,l,m,n,ng,nj,w,N,edge sound!=velars
+      when before=vowels,obstruents,r,? after=unlisted,H,R,j,l,m,n,ng,nj,w,N sound!=velars -> nasal A R
+      within before!=vowels,obstruents,r,? sound!=velars
         when before!=pause -> nasal A R
         within after=unlisted,pause,H,R,j,l,m,n,ng,nj,w,N,@E,?,edge
           when next-transition=at-least-33ms -> reset nasal R B+30 NA
@@ -107,7 +107,7 @@ within sound!=vowels
     within before=oral-stops
       when sound=alveolars before=alveolars -> neutral A R
       within sound!=alveolars
-        within two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge
+        within two-ahead!=glides,vowels-or-pause,R,l,?
           when sound=labials before!=labials -> reset neutral R B
           otherwise -> neutral A B
         end
@@ -118,7 +118,7 @@ within sound!=vowels
       when before=m sound=labials -> neutral A B
       within before!=m
         within sound=velars
-          when before=fricatives two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge -> neutral A B
+          when before=fricatives two-ahead!=glides,vowels-or-pause,R,l,? -> neutral A B
           when before=r two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,@E,edge -> neutral A B
         end
         when before=n next-join=word sound=alveolars -> neutral A B
@@ -195,7 +195,7 @@ within sound!=vowels
     when after=voiceless-stops transition=at-least-6ms -> neutral S+5 A
     otherwise -> neutral S A
   end
-  within after=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z
+  within after!=liquids,vowels-and-glides,pause,N,?,edge
     within next-transition=under-3ms
       when sound!=liquids -> steep A R
       within interior=under-4ms
@@ -270,7 +270,7 @@ within sound!=vowels
         otherwise -> 30dB A R
       end
       within duration=at-least-12ms
-        when duration=under-13ms after!=b,d,g,k,p,s,t,v before!=x -> step neutral A>R@1/2 rise-end A>R@3/5+1
+        when duration=under-13ms after!=stops,s,v before!=x -> step neutral A>R@1/2 rise-end A>R@3/5+1
         within duration=at-least-13ms
           when interior=under-5ms -> step neutral A+1 rise-end A>R@3/5+1
           within next-transition=under-7ms after=nasals
@@ -318,7 +318,7 @@ within sound!=vowels
           within before!=H,d,j,nj,p,t,w,z
             when after=S,n,ng before=labials -> step neutral A>R@1/2 rise-end A>R@3/5+1
             when after=z -> step neutral S+6 rise-end A>R@3/5+1
-            when after=unlisted,pause,f,k,p,s,t,?,edge before=k -> step neutral A>R@1/2 rise-end A>R@3/5+1
+            when after!=voiced,S before=k -> step neutral A>R@1/2 rise-end A>R@3/5+1
             otherwise -> step neutral A>R@1/2 rise-end S+6
           end
           within before=H
@@ -390,7 +390,7 @@ within sound!=vowels
       end
       within two-back=unlisted,pause,S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z,@E,?,edge
         within after!=R
-          when before=H,R,j,w -> neutral A R
+          when before=glides,R -> neutral A R
           otherwise -> 10dB A R
         end
         when before=alveolars next-join=none -> 10dB A R
@@ -564,7 +564,7 @@ within sound!=vowels
           within before=glides
             when after=o before!=labials -> step fall-start A+1 fall-start-3dB A>R@1/2
             when after!=o three-ahead=l two-back=t -> step fall-start A+1 fall-start-3dB A>R@1/2
-            when syllables-left=under-14 three-ahead!=H,j,l,w two-back=liquids after=E -> step fall-start S+6 fall-start-3dB A>R@1/2
+            when syllables-left=under-14 three-ahead!=glides,l two-back=liquids after=E -> step fall-start S+6 fall-start-3dB A>R@1/2
             when two-back!=liquids three-ahead=z after=e word-type!=low -> step fall-start A+1 fall-start-3dB A>R@1/2
             within two-back!=i syllables-left=under-14
               when three-ahead!=glides -> step fall-start A>R@2/5 fall-start-3dB A>R@1/2
@@ -607,7 +607,7 @@ within sound!=vowels
   otherwise -> step fall-start A>R@2/5 fall-start-3dB A>R@1/2
 end
 
-within before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
+within before=vowels-and-N,pause
   within after!=H,R,S,Z,b,d,f,g,j,l,m,n,ng,nj,r,s,v,w,z,?,edge
     when syllable=only -> neutral A+1 R
     within before!=nasals
@@ -718,7 +718,7 @@ within before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
           when after=b,d,l before=o sound=c -> neutral A R
           when stress=secondary before=i,oe sound=c after!=alveolars -> neutral A R
           when after=d stress=secondary before=i,oe sound!=c -> neutral A R
-          when after!=S,Z,b,d,f,l,s,v,z before=pause sound=c -> neutral A R
+          when after!=fricatives,b,d,l before=pause sound=c -> neutral A R
           when sound!=y -> neutral S+1 R
         end
         otherwise -> neutral A R
@@ -818,7 +818,7 @@ within before=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,N,@E
           end
           within before!=pause
             when after=n before=eu,i,oe~,x sound=i -> neutral A R
-            when after!=S,Z,f,n,s,v,z sound=oe~ -> neutral A R
+            when after!=fricatives,n sound=oe~ -> neutral A R
           end
         end
         within duration=at-least-8ms
@@ -890,7 +890,7 @@ within after!=H,R,S,Z,b,d,f,g,j,l,m,n,ng,nj,r,s,v,w,z,?,edge
               when before!=alveolars next-join=syllable -> neutral A+1 NA
             end
           end
-          when sound=u before=unlisted,pause,S,f,k,p,s,?,edge stress=none next-join=syllable -> neutral A+1 NA
+          when sound=u before!=voiced,t stress=none next-join=syllable -> neutral A+1 NA
         end
       end
       otherwise -> neutral S+1 NA
@@ -1134,7 +1134,7 @@ within before!=R
               when sound=i after=H,R,S,Z,d,f,g,j,m -> neutral S+1 NA
             end
             within after=H,R,S,Z,b,d,f,g,j,l,m,n
-              when before!=S,Z,f,m,n,ng,nj,s,v,z,N sound=i after=liquids -> neutral S+1 NA
+              when before!=fricatives,nasals sound=i after=liquids -> neutral S+1 NA
               when two-ahead=b after=alveolars -> neutral A NA
             end
             within after=n
@@ -1176,7 +1176,7 @@ within before!=R
               when before!=z two-back!=y two-ahead=r sound=i after!=alveolars -> neutral A NA
             end
             when two-back!=y two-ahead!=r three-ahead=oe before=liquids -> neutral A NA
-            when before!=m,n,ng,nj,z,N two-ahead!=r three-ahead=@E sound=a after=labiodentals -> neutral A NA
+            when before!=nasals,z two-ahead!=r three-ahead=@E sound=a after=labiodentals -> neutral A NA
           end
         end
         within stress!=primary
@@ -1246,7 +1246,7 @@ within before!=R
     within duration=at-least-10ms next-transition=under-6ms
       when before=uvulars after=n sound=i -> neutral A NA
       within before!=uvulars after=n sound=i
-        when before!=Z,d,l,m,n,s,t,z -> neutral A NA
+        when before!=coronals,Z,m -> neutral A NA
         within before=fricatives
           when stress=primary -> neutral A NA
           when before!=alveolars stress=none -> neutral A NA

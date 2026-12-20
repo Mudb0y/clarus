@@ -43,7 +43,7 @@ when sound!=B,b before=y after=a,l,o,edge -> idle*2
 when sound!=B,b before=y two-ahead=n -> idle+150Hz*2
 when before=y after=j two-back!=e -> idle*2
 when sound!=B,b before=y after=j -> idle+200Hz*2
-when sound!=B,b before!=N,m,n,w,ng -> idle*2
+when sound!=B,b before!=nasals,w -> idle*2
 when sound=e next-join!=word -> idle+150Hz*2
 when sound=y next-join!=word,pause -> idle+150Hz*2
 when sound=b after=B,D,G,T,b,f,g,k,l,n,p,r,s,w,y,z,edge -> keep*2
@@ -108,7 +108,7 @@ adjust B4
 when sound!=B,R,b,l,r before!=m,n,w,ng voice=female -> idle*2
 when voice!=female -> keep*2
 when sound=b join!=word -> idle*2
-when sound=b after!=a,e,i,m,o,u -> keep*2
+when sound=b after!=vowels,m -> keep*2
 when sound=b before=liquids -> idle*2
 when sound=b after!=m -> keep*2
 when sound=B,b after=m -> idle*2
@@ -453,7 +453,7 @@ within class!=vowel,glide,liquid
     apply calibrated-release -> keep*4,...
 end
 when sound=vowels two-ahead=edge voice!=female -> idle*2,tilt(4)-2dB*2
-when sound=a,e,i,l,o,u voice!=female -> idle*2
+when sound=vowels,l voice!=female -> idle*2
 within sound=back-vowels
     within stress=none
         when before!=nasals phrase-type=0 -> idle+2dB@floor(3dB)*2,breath(-5dB+tenth(idle))*2
@@ -517,7 +517,7 @@ within stress!=none
 end
 within sound!=L,R,r
     within voice=female
-        when before!=pause,N,m,n,w,ng -> idle-2dB@floor(3dB)*2
+        when before!=nasals,pause,w -> idle-2dB@floor(3dB)*2
         within before!=w
             when next-stress!=none word!=last -> idle-5dB@floor(3dB)*2
             when next-join!=none word!=last -> idle-2dB@floor(3dB)*2
@@ -540,14 +540,14 @@ within stress=none
     within syllable=mid
         when after=friction-left voice=regular-female -> tilt(-20)*4
         when after=friction-left voice=female -> tilt(-20@18)*4
-        when after=B,D,G,b,d,g,k,p,t voice=regular-female -> keep*2,tilt(-20)*2
+        when after=stops,B,D,G voice=regular-female -> keep*2,tilt(-20)*2
         when voice=regular-female -> tilt(-20)*2,keep*2
-        when after=B,D,G,b,d,g,k,p,t voice=female -> keep*2,tilt(-20@18)*2
+        when after=stops,B,D,G voice=female -> keep*2,tilt(-20@18)*2
         when voice=female -> tilt(-20@18)*2,keep*2
     end
     when sound=L before!=T,a,f,k,p,s,t voice=female -> keep*4
     within before=T,a,f,k,p,s,t
-        when two-ahead=a,e,i,m,o,r,u,y voice=female -> keep*4
+        when two-ahead=vowels,m,r,y voice=female -> keep*4
         within voice=regular-female
             when after!=o,s -> tilt(-20)*2,keep*2,tilt(-20)*2
             when sound=r -> tilt(-20)*2
@@ -580,12 +580,12 @@ within voice=regular-female
     when before=B,D,G,R,b,d,g,l after!=boundary-right -> tilt(-20)*2,keep*2
     when sound=R before!=aspiration-right after!=friction-left -> tilt(-20)*2,keep*2,tilt(-20)*2
     when sound=R before!=aspiration-right -> keep*2,tilt(-20)*2,keep*2,tilt(-20)*2
-    when sound=R after!=pause,a,e,i,o,s,u,edge -> tilt(-20)*2,keep*2,tilt(-20)*2
+    when sound=R after!=vowels-or-pause,s,edge -> tilt(-20)*2,keep*2,tilt(-20)*2
     when before=o two-ahead=palatals join=none,pause,edge -> tilt(-20)*2
     when sound=R after=s join!=none,pause,edge -> keep*2,tilt(-20)*2,keep*2,tilt(-20)*2
     when sound=R join!=none,pause,edge -> tilt(-20)*2,keep*2,tilt(-20)*2
     when before=pause after!=boundary-right -> tilt(-20)*6
-    when before=aspiration-right after!=pause,a,e,i,o,s,u,edge -> tilt(-20)*2
+    when before=aspiration-right after!=vowels-or-pause,s,edge -> tilt(-20)*2
     when before!=aspiration-right after=friction-left -> tilt(-20)*4
 end
 within voice=female
@@ -593,11 +593,11 @@ within voice=female
     when sound=R before!=aspiration-right after!=friction-left -> tilt(-20@18)*2,keep*2,tilt(-20@18)*2
     when sound=R before!=aspiration-right -> keep*2,tilt(-20@18)*2,keep*2,tilt(-20@18)*2
     when sound=L before=B,D,G,R,b,d,g,l -> keep*4
-    when sound=R after!=pause,a,e,i,o,s,u,edge -> tilt(-20@18)*2,keep*2,tilt(-20@18)*2
+    when sound=R after!=vowels-or-pause,s,edge -> tilt(-20@18)*2,keep*2,tilt(-20@18)*2
     when before=o two-ahead=palatals join=none,pause,edge -> tilt(-20@18)*2
     when sound=R after=s join!=none,pause,edge -> keep*2,tilt(-20@18)*2,keep*2,tilt(-20@18)*2
     when sound=R join!=none,pause,edge -> tilt(-20@18)*2,keep*2,tilt(-20@18)*2
-    when before=aspiration-right after=pause,a,e,i,o,s,u,edge -> keep*4
+    when before=aspiration-right after=vowels-or-pause,s,edge -> keep*4
     when before=aspiration-right -> tilt(-20@18)*2
 end
 when after=boundary-right voice=regular-female -> keep*2,tilt(-20)*2

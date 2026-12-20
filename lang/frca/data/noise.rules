@@ -9,7 +9,7 @@ frication AF
 level residual 50dB
 
 # Noise can carry over into a vowel.
-within sound!=unlisted,R,S,Z,b,d,f,g,k,p,r,s,t,v,z,?,edge
+within sound=nasals,vowels-and-glides,pause,l
   within sound=i
     within first-word=no after=fricatives
       within before!=unlisted,R,S,U,k,oe,t,w,x,z,N,@E,?,edge previous-stress=secondary
@@ -33,7 +33,7 @@ within sound!=unlisted,R,S,Z,b,d,f,g,k,p,r,s,t,v,z,?,edge
         when three-ahead!=unlisted,E,R,U,eu,ng,oe,@E,?,edge after!=S,f,v before=oral-stops join=none -> residual A R
       end
       within previous-stress!=secondary same-word-ahead!=no before=Z,d,f,j,l,m,n,nj,r,s,v
-        when after=unlisted,pause,S,f,k,p,t,?,edge before!=voiced -> residual A R
+        when after!=voiced,s before!=voiced -> residual A R
         when three-ahead=unlisted,E,R,U,eu,ng,oe,@E,?,edge before!=j,l,m,n,r after!=z -> residual A R
       end
       within before=pause,A,E,E~,H,I,Y,a,a~,b,c,e,eu,g,i,ng,o,oe~,o~,p,u,y previous-stress!=secondary same-word-ahead!=no
@@ -88,7 +88,7 @@ within sound!=unlisted,R,S,Z,b,d,f,g,k,p,r,s,t,v,z,?,edge
         end
       end
       when before=s two-back!=i three-ahead!=E two-ahead=k after=s stress=none -> residual A R
-      within before=unlisted,pause,S,f,p,?,edge two-ahead=i two-back=unlisted,pause,E~,U,Y,a~,e,f,g,j,k,l,n,oe~,o~,p,t,v,w,z,@E
+      within before!=voiced,k,s,t two-ahead=i two-back=unlisted,pause,E~,U,Y,a~,e,f,g,j,k,l,n,oe~,o~,p,t,v,w,z,@E
         when next-stress!=secondary -> residual A R
       end
       within two-ahead!=e
@@ -110,7 +110,7 @@ within sound!=unlisted,R,S,Z,b,d,f,g,k,p,r,s,t,v,z,?,edge
         within before=pause,A,E,S,Z,a,a~,b,d,e,eu,f,l,m,n,oe,r,s,t,v,z
           within three-ahead=pause,A,E,E~,I,Z,a,a~,b,c,d,e,eu,f,i,j,k,l,n,o,oe,p,r,s,t,u,v,N,@E,notyet,edge
             when before!=f,s after!=S -> 0dB A R
-            when after!=S,d,l,n,s,t,z -> 0dB A R
+            when after!=coronals,S -> 0dB A R
           end
           when three-ahead!=pause,A,E,E~,I,Z,a,a~,b,c,d,e,eu,f,i,j,k,l,n,o,oe,p,r,s,t,u,v,N,@E,notyet,edge after!=fricatives -> 0dB A R
         end
@@ -341,7 +341,7 @@ within sound=fricatives
             when two-ahead=vowels after=vowels -> 55dB A R
             when after=vowels -> 58dB A R
           end
-          when before=unlisted,pause,H,R,S,Z,d,f,g,j,k,l,n,ng,nj,r,s,t,v,z,N,?,edge join!=word,pause,edge -> 58dB A R
+          when before!=labials,vowels join!=word,pause,edge -> 58dB A R
         end
         when after=fricatives -> 65dB A R
         when after!=pause,A,E,I,U,Y,a,a~,c,e,eu,i,o,oe,u,x,y,@E,edge join!=word -> 58dB A R
@@ -351,11 +351,11 @@ within sound=fricatives
   within before=unlisted,pause,S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z,N,@E,edge
     within sound=alveolars
       when before=pause -> 55dB A R
-      when next-join=word before!=b,d,g,k,l,p,t -> 67dB A R
+      when next-join=word before!=stops,l -> 67dB A R
       otherwise -> 65dB A R
     end
     when after=fricatives -> 65dB A R
-    when after!=S,Z,f,s,v,z,@E,edge join!=word -> 58dB A R
+    when after!=fricatives,@E,edge join!=word -> 58dB A R
   end
   otherwise -> 60dB A R
 end
@@ -393,7 +393,7 @@ within tail=at-least-16ms
             when join=none after=A,U,Y,a,d,i,j,N -> 48dB A B
             otherwise -> decay 70dB
           end
-          when next-class!=vowel,liquid,nasal two-ahead=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge before!=? -> 48dB A B
+          when next-class!=vowel,liquid,nasal two-ahead!=glides,vowels-or-pause,R,l,? before!=? -> 48dB A B
           otherwise -> decay 65dB
         end
         when sound=voiced before=oe~,o~ after!=N -> decay 65dB
@@ -517,7 +517,7 @@ within tail=at-least-16ms
           otherwise -> decay 65dB
         end
         when before=pause -> decay 45dB
-        when before!=A,E,E~,H,I,U,Y,a,a~,c,e,eu,i,j,o,oe,oe~,o~,u,w,x,y,@E -> 0dB A B
+        when before!=vowels-and-glides -> 0dB A B
         when after!=N -> decay 62dB
       end
       within before!=pause,H,j,k,t,u
@@ -544,7 +544,7 @@ within tail=at-least-16ms
   otherwise -> decay 60dB
 end
 within sound=b
-  within before=b,d,g,k,m,p,t
+  within before=stops,m
     when before=labials -> 0dB A R
     otherwise -> 0dB A B
   end
@@ -606,7 +606,7 @@ within sound!=liquids
             when next-join=word -> burst 60dB
           end
           within sound!=labials
-            when two-ahead!=unlisted,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z,N,edge before!=nasals -> burst 60dB
+            when two-ahead=glides,vowels-or-pause,R,l,? before!=nasals -> burst 60dB
             when before!=nasals -> 48dB A B
           end
           otherwise -> burst 45dB
@@ -624,7 +624,7 @@ within sound!=liquids
 end
 
 # Noise on the liquid can cut out before the release.
-within after!=unlisted,pause,S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z,N,edge
+within after=liquids,vowels-and-glides,?
   within before=S,f,k,p,s,t,?
     within after=E,E~,I,U,Y,a~,c,e,eu,i,o,oe,oe~,o~,r,u,x,y
       when after=liquids two-back!=vowels -> residual A R
@@ -723,7 +723,7 @@ within before!=unlisted,S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z,N,@E,edge
           when after=velars -> 45dB R
           otherwise -> residual A A>R@3/5 A>R@3/5+1 R
         end
-        when after!=S,Z,b,d,f,g,k,p,s,t,v,z -> residual A A>R@1/2 A>R@3/5+1 R
+        when after!=obstruents -> residual A A>R@1/2 A>R@3/5+1 R
         when before=x -> residual A A>R@3/5 A>R@3/5+1 R
         within after!=oral-stops
           when before=Y,c,i,oe,y after!=v next-join=none -> residual A A>R@1/2 S+6 R
@@ -792,15 +792,15 @@ within previous-duration=under-19ms
             when syllables-left=under-5 -> residual A A>R@1/2 0dB S+6 R
           end
         end
-        within two-ahead!=S,Z,a,f,s,v,z three-ahead=l
+        within two-ahead!=fricatives,a three-ahead=l
           when after=fricatives -> residual A A>R@1/2 0dB S+6 R
           when after=d syllable-size=under-6 -> residual A A>R@1/2 0dB S+6 R
         end
         within three-ahead=A,E,H,U,a,a~,b,d,e,i,k,l,m,n,nj,o,p,r,s,t,v,y,z,N,notyet
-          when two-ahead!=S,Z,a,f,s,v,z after=f two-back=U -> residual A A>R@1/2 0dB S+6 R
+          when two-ahead!=fricatives,a after=f two-back=U -> residual A A>R@1/2 0dB S+6 R
           when three-ahead!=l after!=f two-back=a two-ahead=E -> residual A A>R@1/2 0dB A>R@3/5+1 R
         end
-        when two-ahead!=S,Z,a,f,s,v,z after!=f two-back!=a three-ahead=e next-stress=none -> residual A A>R@1/2 0dB A>R@3/5+1 R
+        when two-ahead!=fricatives,a after!=f two-back!=a three-ahead=e next-stress=none -> residual A A>R@1/2 0dB A>R@3/5+1 R
         when three-ahead!=e,l after!=f two-back!=a two-ahead=c before=voiced -> residual A A>R@1/2 0dB S+6 R
         within three-ahead!=A,E,H,U,a,a~,b,d,e,i,k,l,m,n,nj,o,p,r,s,t,v,y,z,N,notyet
           when before=voiced -> residual A A>R@1/2 0dB S+6 R
@@ -851,9 +851,9 @@ within previous-duration=under-19ms
           when after!=nasals -> residual A A>R@3/5 0dB A>R@3/5+1 R
           when after!=alveolars -> residual A A+1 0dB A>R@3/5+1 R
         end
-        when two-ahead=A,E before=S,Z,f,k,m,n,s,v,z after=f,t -> residual A A+1 0dB A>R@3/5+1 R
+        when two-ahead=A,E before=fricatives,k,m,n after=f,t -> residual A A+1 0dB A>R@3/5+1 R
         within three-ahead!=Y,u
-          when two-ahead=A,E before=S,Z,f,k,m,n,s,v,z stress!=none after!=b -> residual A A+1 0dB A>R@3/5+1 R
+          when two-ahead=A,E before=fricatives,k,m,n stress!=none after!=b -> residual A A+1 0dB A>R@3/5+1 R
           within two-ahead!=A,E
             when two-back=Y before=r,s -> residual A A+1 0dB A>R@3/5+1 R
             when next-stress=primary before=uvulars -> residual A A+1 0dB S+6 R
@@ -901,7 +901,7 @@ within previous-duration=under-19ms
         end
         when stress!=secondary after=z before=alveolars -> residual A A>R@1/2 0dB A>R@3/5+1 R
         within before=Z,b,d,f,p,r,s,z
-          when after=b,d,g,k,n,p,s,t,z next-join!=none stress!=secondary -> residual A A+1 0dB A>R@3/5+1 R
+          when after=stops,n,s,z next-join!=none stress!=secondary -> residual A A+1 0dB A>R@3/5+1 R
           when next-join!=none after=p,z -> residual A A+1 0dB A>R@3/5+1 R
           when after=d,g,k,n,s,t,z next-join!=none -> residual A A>R@1/2 0dB S+6 R
         end

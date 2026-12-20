@@ -20,19 +20,19 @@ within sound=unlisted,D,L,R,b,d,g,k,p,r,t,w,edge
     when before=l sound=alveolars -> end
   end
   within sound=p
-    when interior=under-16ms before!=pause,b,d,g,k,p,t -> end
-    when before!=unlisted,pause,b,d,g,k,p,t,edge -> end
+    when interior=under-16ms before!=stops,pause -> end
+    when before=fricatives,sonorants -> end
   end
-  when sound!=B,D,G,S,b,d,f,j,p,s,z,v,Z tail=at-least-3ms -> end
-  within sound!=B,D,G,S,f,j,s,w,y,z,v,Z
-    when before=a after!=unlisted,pause,a,e,i,o,u,w,y,ng,edge -> at-release
-    when after!=unlisted,pause,a,e,i,o,u,w,y,edge before=mid-vowels -> at-release
+  when sound!=fricatives,b,d,p tail=at-least-3ms -> end
+  within sound!=fricatives,w,y
+    when before=a after=liquids,obstruents,N,m,n -> at-release
+    when after=obstruents,liquids-and-nasals before=mid-vowels -> at-release
   end
-  when after!=unlisted,pause,a,e,i,o,u,w,y,edge before!=unlisted,a,i,u,edge sound=R -> at-release
-  when before=pause,e,o,r,w,y sound=liquids after!=unlisted,pause,a,e,i,o,r,u,w,y,ng,edge -> at-release
-  when after=pause,r,u,w,ng before!=unlisted,pause,a,e,i,o,u,w,y,edge sound=L,l,r -> point
-  when sound=R after!=unlisted,pause,R,a,e,i,o,u,w,y,ng,edge -> at-release
-  when sound!=B,D,G,R,S,b,d,f,j,p,s,w,y,z,v,Z before=unlisted,a,i,u,edge after!=unlisted,pause,a,e,i,o,r,u,w,y,ng,edge -> at-release
+  when after=obstruents,liquids-and-nasals before!=unlisted,a,i,u,edge sound=R -> at-release
+  when before=pause,e,o,r,w,y sound=liquids after=obstruents,nasals-except-ng,L,R,l -> at-release
+  when after=pause,r,u,w,ng before=obstruents,liquids-and-nasals sound=L,l,r -> point
+  when sound=R after=obstruents,nasals-except-ng,L,l,r -> at-release
+  when sound!=B,D,G,R,S,b,d,f,j,p,s,w,y,z,v,Z before=unlisted,a,i,u,edge after=obstruents,nasals-except-ng,L,R,l -> at-release
   when after=e next-class!=vowel,glide,pause sound=r -> point
   when after=unlisted,a,i,o,y,edge sound=L,l,r before!=pause,a,e,i,o,u,w,y -> point
 end
@@ -309,7 +309,7 @@ end
 
 within after!=unlisted,a,e,i,o,y,edge
   within before=a
-    within after!=unlisted,pause,a,e,i,o,u,w,y,ng,edge
+    within after=liquids,obstruents,N,m,n
       when sound=R stress=none -> 450Hz
       otherwise -> 550Hz
     end
@@ -338,11 +338,11 @@ within after!=unlisted,a,e,i,o,y,edge
     end
     within sound!=R
       within sound=liquids
-        within after=unlisted,pause,a,e,i,o,r,u,w,y,ng,edge
+        within after!=obstruents,nasals-except-ng,L,R,l
           when before=pause,w,y -> glide(400Hz,450Hz,18ms)
           otherwise -> 400Hz
         end
-        when before!=unlisted,pause,a,e,i,o,r,u,w,y,edge -> omit
+        when before=nasals,obstruents,L,R,l -> omit
         when before!=glides -> 500Hz
       end
       within sound!=liquids
@@ -383,14 +383,14 @@ within after!=unlisted,a,e,i,o,y,edge
   within before=unlisted,a,i,u,edge
     within sound=R
       within before!=i
-        when after!=unlisted,pause,R,a,e,i,o,u,w,y,ng,edge -> 350Hz
+        when after=obstruents,nasals-except-ng,L,l,r -> 350Hz
         when transition=at-least-14ms -> 400Hz,350Hz
         when after=pause -> rhotic-high,rhotic-low
         otherwise -> 375Hz
       end
       when after=unlisted,R,a,e,i,o,u,w,y,ng,edge -> glide(400Hz,300Hz,22ms)
     end
-    when sound!=R after=unlisted,pause,a,e,i,o,r,u,w,y,ng,edge -> glide(400Hz,300Hz,18ms)
+    when sound!=R after!=obstruents,nasals-except-ng,L,R,l -> glide(400Hz,300Hz,18ms)
   end
   otherwise -> 300Hz
 end

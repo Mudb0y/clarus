@@ -1034,11 +1034,24 @@ clarus-datac [options] -o OUT FILE...
 clarus-datac [options] --embed SYMBOL -o OUT.c FILE...
 clarus-datac [options] --check [--against PACK] FILE...
 clarus-datac --audit-rules PACK
+clarus-datac --list-groups FILE...
 clarus-datac --bundle [--rules] -o OUT.c [TAG=PACK...]
 clarus-datac [options] --dump PACK [--as KIND[:NAME]]
 clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
 clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | [--preview] FILE...)   < queries
 clarus-datac --kinds
+```
+
+`--list-groups` compiles the given source files and writes a tab-separated
+row for each [shared sound group](GROUPS.md). The first field is the
+group name. The remaining fields are the inventory sounds in ID order,
+using `pause` for silence. Supply the inventory, mouth shapes, features
+and groups. Local lists belong to individual files and are omitted.
+For example, the following lists the French groups.
+
+```sh
+cd lang/frfr/data
+../../../zig-out/host/clarus-datac --root ../../.. --list-groups phones.tsv mouth.tsv phones-features.tsv groups.rules
 ```
 
 `--preview` works only with `--eval` on source files. It reports

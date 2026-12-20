@@ -35,7 +35,7 @@ within sound=pause,G,R,S,Z,f,k,l,m,n,p,r,s,t,v,z
     end
     otherwise -> reset neutral R B
   end
-  within sound=l after!=pause,E,a,c,e,i,o,u,edge
+  within sound=l after!=vowels-or-pause,edge
     within after=unlisted,pause,E,a,c,e,i,k,o,p,t,u,edge
       within transition=at-least-6ms
         when transition=under-8ms before=vowels -> neutral R-21 R
@@ -49,7 +49,7 @@ within sound=pause,G,R,S,Z,f,k,l,m,n,p,r,s,t,v,z
     when before=i sound=liquids -> slight A R
     within before!=i
       when before=y sound=liquids -> slight A R
-      within before=pause sound!=G,R,S,Z,f,r,s,v,z
+      within before=pause sound!=fricatives,G,R,r
         within next-transition=at-least-25ms
           when next-transition=under-30ms -> reset neutral R R+12 NA
           when next-transition=under-37ms -> reset neutral R R>NA@1/2 NA
@@ -98,10 +98,10 @@ within tail=under-3ms
             when sound=i after=labiodentals -> neutral S+1 R
             when after=s sound=o -> neutral S+1 R
             within duration=under-7ms stress!=none
-              when after=G,N,S,Z,b,g,l,m,n,s,v,z -> neutral A R
+              when after=nasals,sibilants,b,g,l,v -> neutral A R
               when after=stops sound=E,i -> neutral A R
               when after=fricatives sound=a -> neutral A R
-              when after!=R,S,Z,d,f,l,n,r,s,t,v,z sound=e -> neutral A R
+              when after!=alveolars,S,Z,f,v sound=e -> neutral A R
             end
             within duration=at-least-7ms next-transition=under-5ms
               when after=y sound=i stress!=none -> neutral A R
@@ -156,7 +156,7 @@ within tail=under-3ms
     end
     within sound!=vowels
       when sound=nasals after!=N -> nasal A R
-      within sound!=nasals after!=pause,E,a,c,e,i,o,u,edge
+      within sound!=nasals after!=vowels-or-pause,edge
         when after=g sound=labials -> neutral A R
         within after=unlisted,pause,E,a,c,e,i,k,o,p,t,u,edge
           within duration=under-27ms
@@ -224,8 +224,8 @@ within tail=under-3ms
       otherwise -> neutral S+1 NA
     end
     within sound!=nasals
-      when after=E,a,c,e,i,o,u,edge sound!=stops -> neutral A R
-      within after!=E,a,c,e,i,o,u,edge
+      when after=vowels,edge sound!=stops -> neutral A R
+      within after!=vowels,edge
         within after=unlisted,pause,E,a,c,e,i,k,o,p,t,u,edge
           within duration=under-33ms
             within transition=under-6ms

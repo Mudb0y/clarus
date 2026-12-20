@@ -74,9 +74,9 @@ within class=glide,liquid,nasal,fricative,pause
           within after=l
             when syllable=mid segment-index=at-least-6 -> omit
             within syllable!=mid
-              when two-back=@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,l,o,oe,oe~,o~,u,y join=none -> omit
+              when two-back=vowels,l join=none -> omit
               when join!=none two-ahead=o before!=stops -> neutral S R
-              when two-back!=unlisted,pause,G,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,x,z,X,edge -> neutral A R
+              when two-back=vowels-and-glides,l -> neutral A R
             end
           end
           when after!=voiced join=none before=vowels -> neutral A R
@@ -242,7 +242,7 @@ within class=glide,liquid,nasal,fricative,pause
               end
               when two-back!=liquids before=b two-ahead=A previous-stress!=primary -> neutral S R
               when before=a two-back=R stress=primary -> neutral S R
-              within after=l syllable!=mid two-back!=unlisted,pause,G,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,x,z,X,edge
+              within after=l syllable!=mid two-back=vowels-and-glides,l
                 when two-back!=liquids -> neutral A R
                 when before!=coronals -> neutral A R
               end
@@ -260,11 +260,11 @@ within tail=at-least-3ms
   within sound=voiced
     within after=S,Z,f,k,l,p,s,t,v,x,z,X
       within after=liquids sound!=coronals before!=fricatives
-        within before!=unlisted,pause,S,Z,f,g,p,s,v,x,z,X,edge
+        within before=sonorants,b,d,k,t
           when before=k sound!=labials -> steep A B
           when before=b sound=labials -> steep A B
         end
-        within before=unlisted,pause,S,Z,f,g,p,s,v,x,z,X,edge
+        within before!=sonorants,b,d,k,t
           when sound=labials before=labials -> steep A B
           when sound!=labials before!=labials -> steep A B
         end
@@ -307,7 +307,7 @@ within before=vowels-or-pause
         otherwise -> neutral A+1 YB
       end
       within onset=none
-        within after=unlisted,pause,G,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,x,z,X,edge
+        within after!=vowels-and-glides,l
           when transition=under-2ms -> neutral A N2A
           when next-duration=under-12ms after=fricatives -> neutral S+1 S+23
           when next-duration=at-least-12ms sound=O after=n -> neutral S+1 YB
@@ -475,7 +475,7 @@ within before=vowels-or-pause
         when transition=under-2ms -> neutral A R
         otherwise -> neutral S+1 R
       end
-      within two-back=G,S,Z,b,d,f,g,k,m,n,p,s,t,v,x,z,X
+      within two-back=nasals,obstruents
         when transition=under-2ms -> neutral A R
         otherwise -> neutral S+1 R
       end
@@ -536,7 +536,7 @@ within before=vowels-or-pause
   end
   within next-join!=none
     when after=vowels -> omit
-    within after=G,S,Z,b,d,f,g,j,l,m,n,r,s,v,w,x,z,X,edge
+    within after=fricatives,sonorant-consonants,b,d,g,edge
       within duration=under-8ms
         when transition=under-2ms after!=edge -> neutral A R
         when sound=R after=glides -> neutral A R
@@ -604,7 +604,7 @@ within before=vowels-or-pause
         end
       end
     end
-    within after!=G,S,Z,b,d,f,g,j,l,m,n,r,s,v,w,x,z,X,edge
+    within after!=fricatives,sonorant-consonants,b,d,g,edge
       when syllable-size=under-3 -> neutral A+1 R
       when transition=under-2ms -> neutral A R
     end
@@ -768,13 +768,13 @@ within before=vowels-or-pause
                 end
                 when sound=E two-back=@ -> neutral S+1 N2A
                 when two-back=central-vowels sound=E two-ahead!=voiced three-ahead!=e -> neutral S+1 N2A
-                within two-ahead!=b,d,f,l,m,n,p,r,s,t,v,w,z
+                within two-ahead!=coronals,labials,f,v
                   when two-back=central-vowels three-ahead!=@ sound!=a -> neutral S+1 S+23
                   when three-ahead=I two-back=nasals -> neutral S+1 S+23
                   when two-back!=voiced three-ahead!=I,e,i,p -> neutral S+1 S+23
                 end
                 when two-back=Z,s,x,X syllables-left=at-least-4 -> neutral S+1 N2A
-                within two-ahead!=b,d,f,l,m,n,p,r,s,t,v,w,z two-back=unlisted,pause,S,f,k,p,t,x,X,edge syllables-left=at-least-3
+                within two-ahead!=coronals,labials,f,v two-back!=voiced,s syllables-left=at-least-3
                   when word-accent!=minor -> neutral S+1 S+23
                 end
                 when two-back!=pause,@,R,Z,e,i,l,m,n,o,p,s,t,u,x,X,edge two-ahead!=d -> neutral S+1 S+23
@@ -789,7 +789,7 @@ within before=vowels-or-pause
                     when last-word!=no next-stress!=primary -> neutral S+1 S+23
                   end
                   when word-type=plain last-word!=no two-back=fricatives previous-stress=none -> neutral S+1 S+23
-                  when two-back!=A,S,Z,f,s,u,v,x,z,X word-type=plain last-word!=no previous-stress!=none -> neutral S+1 S+23
+                  when two-back!=fricatives,A,u word-type=plain last-word!=no previous-stress!=none -> neutral S+1 S+23
                 end
               end
               within two-back!=pause,@,A,R,s,u
@@ -967,7 +967,7 @@ within join!=none,edge
           end
           within two-ahead!=@,E,E~,Y,a,l,n,o,p,z,X
             within three-ahead=E:,Z,a~,f,i,m,o~,u,y,z
-              when before!=G,k,m,n two-ahead=vowels -> neutral A+1 NA
+              when before!=nasals,k two-ahead=vowels -> neutral A+1 NA
               within sound=@,E,O,OE,R,a,a~,i,o,o~
                 when before!=k -> neutral S+1 NA
                 when sound!=a -> neutral S+1 NA
@@ -980,7 +980,7 @@ within join!=none,edge
                 when two-ahead=A,E:,G,O,OE,e,s,t before=p,t,x -> neutral S+1 NA
                 when before=f,k,m,p,t,x two-ahead=A,OE -> neutral S+1 NA
               end
-              when before!=S sound=a two-ahead=unlisted,pause,S,f,k,p,x,X,edge three-ahead=G,a -> neutral S+1 NA
+              when before!=S sound=a two-ahead!=voiced,s,t three-ahead=G,a -> neutral S+1 NA
               when two-ahead=pause,j sound=E:,O,OE,e before=G,b,d,t,x -> neutral S+1 NA
               when three-ahead=A sound=E: before!=fricatives -> neutral A+1 NA
               when sound!=a two-ahead!=pause,j three-ahead=A before=G,k,s -> neutral S+1 NA
@@ -991,7 +991,7 @@ within join!=none,edge
               end
               when two-ahead!=pause,j three-ahead=j before=labiodentals sound=E~ -> neutral S+1 NA
               when before!=voiceless-sibilants two-ahead!=pause,j three-ahead=fricatives sound=@,oe,oe~,u -> neutral S+1 NA
-              within two-ahead!=pause,j three-ahead!=A,S,Z,f,j,oe,s,v,x,z,X
+              within two-ahead!=pause,j three-ahead!=fricatives,A,j,oe
                 when before=g sound=A -> neutral S+1 NA
                 when sound=i before=t next-join=none -> neutral S+1 NA
               end
@@ -1162,7 +1162,7 @@ within join!=none,edge
     within previous-class=vowel,glide
       within after=glides
         when two-back=g,l,t,x stress=none -> neutral S+1 NA
-        when two-back=unlisted,pause,G,S,Z,b,d,f,j,k,m,n,p,r,s,v,w,z,X,edge onset=none -> neutral S+1 NA
+        when two-back!=vowels,g,l,t,x onset=none -> neutral S+1 NA
       end
       when sound=y two-back=j after=R -> neutral S+1 NA
     end
@@ -1334,7 +1334,7 @@ within join!=none,edge
     end
     otherwise -> neutral A+1 N2A
   end
-  within after=unlisted,pause,G,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,x,z,X,edge
+  within after!=vowels-and-glides,l
     within transition=under-2ms
       when two-ahead=l -> neutral A YB
       otherwise -> neutral A N2A
@@ -1529,11 +1529,11 @@ within join!=none,edge
   otherwise -> neutral A+1 N2A
 end
 
-within before=G,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,x,z,X
+within before=nasals,obstruents,r
   when onset=h -> neutral A+1 NA
   when after=vowels sound!=stops -> omit
   within after!=vowels
-    within after=G,S,Z,b,d,f,g,j,l,m,n,r,s,v,w,x,z,X,edge
+    within after=fricatives,sonorant-consonants,b,d,g,edge
       within next-transition=under-3ms nucleus!=no
         when transition=under-2ms after!=edge -> neutral A NA
         otherwise -> neutral S+1 NA
@@ -1647,7 +1647,7 @@ within before=G,S,Z,b,d,f,g,k,m,n,p,r,s,t,v,x,z,X
         otherwise -> neutral S+1 NA
       end
     end
-    within after!=G,S,Z,b,d,f,g,j,l,m,n,r,s,v,w,x,z,X,edge
+    within after!=fricatives,sonorant-consonants,b,d,g,edge
       when segment-index=under-2 sound!=stops -> neutral A+1 NA
       within segment-index=at-least-2 sound!=stops
         when transition=under-2ms -> neutral A NA
@@ -1729,7 +1729,7 @@ within two-ahead=vowels-or-pause
     end
     otherwise -> neutral A+1 NA
   end
-  within after=G,S,Z,b,d,f,g,j,l,m,n,r,s,v,w,x,z,X,edge
+  within after=fricatives,sonorant-consonants,b,d,g,edge
     within next-transition=under-4ms
       within syllable=mid
         when same-syllable-ahead!=no -> neutral A N2A
@@ -1776,7 +1776,7 @@ within two-ahead=vowels-or-pause
       when two-back=unlisted,E,E~,G,O,OE,Y,a~,e,g,j,l,oe~,o~,v,w,z sound=R,u after!=m -> neutral S+1 NA
     end
   end
-  within after!=G,S,Z,b,d,f,g,j,l,m,n,r,s,v,w,x,z,X,edge
+  within after!=fricatives,sonorant-consonants,b,d,g,edge
     within syllable-size=under-3
       when next-onset=none -> neutral A+1 NA
       otherwise -> neutral A+1 R

@@ -163,7 +163,30 @@ static bool accent_level(const char *feature)
            !strncmp(feature, "acc_syl", 7);
 }
 
-static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *const *labels, bool *yes)
+static bool insert_member(dc_predicate *t, int k, size_t capacity)
+{
+    if ((size_t)t->n >= capacity)
+        return false;
+    int j = t->n;
+    while (j && t->members[j - 1] > k) {
+        t->members[j] = t->members[j - 1];
+        j--;
+    }
+    if (j && t->members[j - 1] == k)
+        return false;
+    t->members[j] = k;
+    t->n++;
+    return true;
+}
+
+static dc_group *sound_group(clarus_datac *dc, dc_group *local, const char *name)
+{
+    dc_group *g = lookup(local, name);
+    return g ? g : lookup(dc->sound_groups, name);
+}
+
+static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *const *labels,
+                    dc_group *local, bool *yes)
 {
     bool phone = !strcmp(t->name, "of");
     size_t count = 1;
@@ -171,6 +194,7 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
         count += *p == ',';
     t->members = clarus_datac_alloc(dc, count * sizeof *t->members);
     bool unlisted = false;
+    bool mixed = !labels && !phone && count > 1;
     while (arg) {
         char *next = strchr(arg, ',');
         if (next)
@@ -179,6 +203,24 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
             if (unlisted)
                 return false;
             unlisted = true;
+            arg = next;
+            continue;
+        }
+        /* A comma list can include local or shared sound groups.
+           Allocate the full domain only when expanding the first
+           group. A sound cannot occur twice, even via two groups. */
+        dc_group *g = mixed ? sound_group(dc, local, arg) : NULL;
+        if (g) {
+            size_t limit = (size_t)dc->nsound + 2;  /* notyet, edge */
+            if (count < limit) {
+                int32_t *expanded = clarus_datac_alloc(dc, limit * sizeof *expanded);
+                memcpy(expanded, t->members, (size_t)t->n * sizeof *expanded);
+                t->members = expanded;
+                count = limit;
+            }
+            for (int i = 0; i < g->n; i++)
+                if (!insert_member(t, g->members[i], count))
+                    return false;
             arg = next;
             continue;
         }
@@ -202,15 +244,8 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
             if (!*arg || k < 0)
                 return false;
         }
-        int j = t->n;
-        while (j && t->members[j - 1] > k) {
-            t->members[j] = t->members[j - 1];
-            j--;
-        }
-        if (j && t->members[j - 1] == k)
+        if (!insert_member(t, k, count))
             return false;
-        t->members[j] = k;
-        t->n++;
         arg = next;
     }
     if (unlisted) {
@@ -248,7 +283,7 @@ static bool pitch_group(clarus_datac *dc, dc_group **groups, char **w, int n)
         return false;
     bool levels = !strcmp(w[0], "levels"), yes = true;
     dc_predicate t = { .name = levels ? "w_accent" : "prev_cls" };
-    if (!members(dc, &t, w[2], levels ? numeric_codes : classes, &yes))
+    if (!members(dc, &t, w[2], levels ? numeric_codes : classes, NULL, &yes))
         return false;
     dc_group *g = clarus_datac_alloc(dc, sizeof *g);
     g->name = w[1];
@@ -332,7 +367,7 @@ static bool pitch_condition(clarus_datac *dc, dc_group *groups, const char *key,
             t->n = g->n;
             return true;
         }
-        return members(dc, t, arg, categories[i].labels, yes);
+        return members(dc, t, arg, categories[i].labels, NULL, yes);
     }
     static const struct { const char *key, *feature, *suffix; } scales[] = {
         { "targets", "item_count", "" }, { "accent-kind", "law_kind", "" },
@@ -427,7 +462,7 @@ static bool condition(clarus_datac *dc, dc_group *groups, char *token, dc_predic
     }
     if (!strcmp(token, "phoneme")) {
         t->name = "of";
-        return members(dc, t, arg, NULL, yes);
+        return members(dc, t, arg, NULL, NULL, yes);
     }
     static const struct { const char *word, *feature; } codes[] = {
         { "word-accent", "w_accent" }, { "word-type", "w_type" }, { "word-step", "w_step" },
@@ -439,7 +474,7 @@ static bool condition(clarus_datac *dc, dc_group *groups, char *token, dc_predic
         if (strcmp(token, codes[i].word))
             continue;
         t->name = codes[i].feature;
-        return members(dc, t, arg, numeric_codes, yes);
+        return members(dc, t, arg, numeric_codes, NULL, yes);
     }
     if (!strcmp(token, "rate")) {
         t->name = "v_rate8k";
@@ -496,9 +531,7 @@ static bool condition(clarus_datac *dc, dc_group *groups, char *token, dc_predic
             continue;
         t->name = fields[i].feature;
         const char *const *labels = fields[i].labels;
-        dc_group *g = labels ? NULL : lookup(groups, arg);
-        if (!labels && !g)
-            g = lookup(dc->sound_groups, arg);
+        dc_group *g = labels ? NULL : sound_group(dc, groups, arg);
         if (g) {
             t->op = CLM_N_IN;
             t->members = g->members;
@@ -508,7 +541,7 @@ static bool condition(clarus_datac *dc, dc_group *groups, char *token, dc_predic
         char internal[] = "none,syllable";
         if (labels == joins && !strcmp(arg, "internal"))
             arg = internal;
-        return members(dc, t, arg, labels, yes);
+        return members(dc, t, arg, labels, groups, yes);
     }
     return false;
 }
