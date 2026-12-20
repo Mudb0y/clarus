@@ -2,7 +2,7 @@
 #: kind duration
 #: lang esus
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus esus timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus esus timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -540,3 +540,28 @@ transition-target
     end
   end
   otherwise -> off
+
+# Check the k, b and d releases first. In particular d before r
+# takes 13 ms.
+pieces
+
+release
+  when sound=B,D,G,N,R,S,f,j,l,m,n,r,s,w,y,z,ng -> none
+  when sound=k before=D,b,d,f,g,j,k,p,s,t -> none
+  when sound=k before!=pause,L,R,a,e,l,m,n,o,r,u stress!=none -> 25ms
+  when sound=k -> 20ms
+  when sound=b,d before=pause,a,e,i,o,u -> 5ms
+  when sound=d before=w,y -> 5ms
+  when sound=d before=r -> 13ms
+  when sound=b,d -> none
+  when before=r sound=p,t -> 15ms
+  when before!=r sound=L -> 30ms
+  when before=t sound=p -> none
+  when before=w sound=t -> 30ms
+  within sound=p
+    when before=pause,b,d,g,j,k,p,t -> none
+    when before=unlisted,B,D,G,N,i,r,y,ng,v,Z,edge -> 16ms
+  end
+  when before=unlisted,B,D,G,N,i,r,y,ng,v,Z,edge stress!=none sound=S,f,j,k,p,s,t -> 20ms
+  when before=unlisted,B,D,G,N,i,y,ng,v,Z,edge stress!=none sound!=G,g,j,k,ng -> 30ms
+  otherwise -> 10ms

@@ -2,7 +2,7 @@
 #: kind duration
 #: lang ptbr
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus ptbr timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus ptbr timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -63,3 +63,24 @@ transition-parts
     when after=i -> divided
   end
   otherwise -> single
+
+# Only oral stops can have a release. The t before S or i and the
+# d before r take precedence over the shared d, p and t length.
+pieces
+
+group oral-stops b d g k p t
+
+release
+  when sound!=oral-stops -> none
+  when sound=b -> 5ms
+  when sound=t before=S,i -> 5ms
+  when sound=d before=r -> 13ms
+  when sound=d,p,t -> 10ms
+  within sound=k
+    when stress=primary before=i,w,y -> 25ms
+    when before=d,z -> none
+    otherwise -> 20ms
+  end
+  when before=E,a,a~,c,e,e~,o,o~ -> 15ms
+  when before=l,n,r,w -> 10ms
+  otherwise -> 20ms

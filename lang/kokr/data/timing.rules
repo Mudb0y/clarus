@@ -2,7 +2,7 @@
 #: kind duration
 #: lang kokr
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus kokr timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus kokr timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -397,3 +397,98 @@ transition-parts
     when sound=unlisted,pause,Z,_E,_U,_e,_i,_o,_u,k,p,edge onset=none -> divided
   end
   otherwise -> single
+
+# Check each place of articulation and its different stop series.
+# Test the following dental closure early.
+pieces
+
+release
+  length minimum 5ms
+  length short 10ms
+  length medium 15ms
+  length long 30ms
+  when sound=S,SS,Z,_W,l,m,n,ng,s,ss,w,y -> none
+  when sound=d,pp,r,t,tt before=th,tt -> none
+  when before=pause,_A,_E,_U,_a,_e,_i,_o,_u sound=d -> medium
+  when before=_E,_U,_e,_i,_o sound=t -> short
+  within sound=pp,t,tt
+    when after=n before=_i -> short
+    within after=pause,S,k,kh,kk,p,ph,pp,s,ss,t,th,tt
+      when before=_i -> short
+      when before=_e -> short
+    end
+  end
+  when sound=d,pp,r,t,tt before=_E,_U,_a,_e,_i,_o -> minimum
+  within next-join!=phrase
+    when sound=d,t,tt before=y -> medium
+    when sound=d,r,t,tt before=S,Z,_E,_U,_W,_a,_e,_i,_o,kk,pp,y -> minimum
+  end
+  within before!=S,Z,_E,_U,_W,_a,_e,_i,_o,kk,pp,y
+    when sound=d -> medium
+    when sound=d,r -> minimum
+    within sound=t
+      when two-ahead=_o before=t -> none
+      when two-ahead=edge -> long
+      when two-ahead!=S,_A,_a,_o,d,g,s two-back=s -> long
+      when two-ahead!=_o two-back!=s after=_e before=pause -> long
+    end
+    when sound=d,pp,r,tt before!=S,Z,_A,_E,_U,_W,_a,_e,_i,_o,kk,pp,y -> minimum
+  end
+  when sound=d,pp,r,t,tt -> short
+  within join=none,syllable
+    within before=unlisted,Z,_e,b,g,l,ng,r,y,edge
+      when sound=b after!=_u -> short
+      when sound=b,kk,p -> medium
+    end
+    within sound=b,kk,p
+      when before=p,ph,pp -> none
+      when sound=b after=_u -> medium
+      when after=_u before=_W,w,y -> minimum
+      when sound=kk,p before=w -> minimum
+      within after!=_u
+        when sound=kk before=_i -> medium
+        when before!=_i,w two-ahead=edge -> long
+        when before=pause two-ahead!=S,_U,_i,k,kh,m,p,s,t -> long
+        when sound=kk,p before=_A -> medium
+        when before=_E,_U,_a,_e,_o,_u next-join=phrase -> 25ms
+      end
+    end
+  end
+  within join!=none,syllable
+    when sound=kk before=_A,_e,_i,y -> medium
+    when sound=b,p before!=_A,_E,_U,_a,_e,_i,y -> 25ms
+    when sound=b,kk,p before!=pause,_A,_E,_U,_a,_e,_i,_o,_u,y -> minimum
+  end
+  when sound=b,kk,p -> short
+  within after!=pause,_A,_E,_U,_a,_e,_i,_o,_u,k,l,n,p,t,edge
+    when sound!=S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt -> 20ms
+    when after!=pause,_A,_E,_U,_a,_e,_i,_o,_u,g,k,kh,kk,l,n,ng,p,t,edge sound=_W,g,kh,kk,ng -> 16ms
+    when sound=_W,g,k,kh,kk,ng -> medium
+    when after=g,kh,kk,ng -> 11ms
+    otherwise -> 12ms
+  end
+  when before=k,kh,kk -> none
+  when sound=g after=l,r -> 20ms
+  when sound=g before=w -> short
+  when sound=g,k after!=l,r before=pause two-back=_W,w,y two-ahead!=S,_i,t -> 35ms
+  within previous-class=liquid,nasal,edge
+    when sound!=g,k after!=Z,_A,_E,_U,_a,_e,_i,_o,_u,b,d,g,l,m,n,ng,r -> short
+    when sound=_W,kh,kk,ng -> 16ms
+    when sound!=g,k -> 12ms
+  end
+  within sound=_W,kh,kk,ng
+    when before=_A after=pause two-ahead!=pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt -> short
+    when after=pause,_A,_E,_U,_a,_e,_i,_o,_u before=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 20ms
+    when after=pause -> short
+  end
+  within sound!=_W,g,k,kh,kk,ng
+    when after!=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 11ms
+    when before!=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 11ms
+    when sound!=b,g,k,m,p,ph,pp,w three-ahead=pause after=pause -> short
+    when three-ahead=ph two-back=_i -> short
+    within syllable-from-end=at-least-4 three-ahead!=pause,ph
+      when two-back=_a carry=after-one -> short
+      when two-back!=_a before=_a two-ahead=r -> short
+    end
+  end
+  otherwise -> medium

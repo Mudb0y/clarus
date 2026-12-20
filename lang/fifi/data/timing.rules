@@ -2,7 +2,7 @@
 #: kind duration
 #: lang fifi
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus fifi timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus fifi timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -871,3 +871,68 @@ transition-parts
   end
   when after=u sound=i onset=none before=pause,S,f,k,p,s,t -> divided
   otherwise -> single
+
+# Only oral stops can have a release. Tune the short, medium and
+# long pieces independently.
+pieces
+
+group oral-stops b d g k p t
+
+release
+  length short 3ms
+  length medium 5ms
+  length long 10ms
+  when sound!=oral-stops -> none
+  within sound=t
+    within next-join=none
+      when before=l,r -> 20ms
+      when before!=S,s,t -> 12ms
+      when before!=S,Z,f,s,v,z -> none
+    end
+    when before=t -> none
+    when next-join=syllable before!=s -> 12ms
+    when before!=S,s -> 8ms
+    otherwise -> medium
+  end
+  when sound=G,g before=A,O,e -> long
+  within sound=G,g,k
+    when before=A,O,e next-join!=word -> 16ms
+    when before=g,k,t -> none
+    within before=pause,A,O,S,b,d,e,g,k,m,n,s,t,v
+      within next-join!=word,pause
+        when sound=k -> 6ms
+        otherwise -> long
+      end
+      when sound=G,g -> short
+    end
+    when sound=G,g before=u -> long
+    when before=u next-join=none -> 25ms
+    within sound=G,g
+      when after=G,g,k -> 15ms
+      when next-join=none -> long
+      otherwise -> short
+    end
+    when before!=pause,A,O,S,b,d,e,g,k,m,n,s,t,u,v next-join!=word -> 20ms
+  end
+  when sound!=G,g,k onset!=none -> long
+  within sound!=S,f,k,p,s,t
+    within before=g,k
+      when next-join=syllable -> long
+      when after=a -> medium
+      otherwise -> short
+    end
+    when next-join=word -> short
+  end
+  when before=d,t sound=b -> medium
+  when sound!=G,g,k before=oral-stops -> none
+  within next-class=vowel,glide,fricative,pause
+    when next-join=word,pause sound!=S,f,k,p,s,t -> short
+    within sound=R,d,l,n,r,s,t,z
+      when after=A,I,O,U,Y,a,e,i,l,o,u,y stress=none before!=pause,S,f,k,p,s,t -> medium
+      when next-join!=word,pause -> long
+    end
+    when sound!=G,g,k next-join!=word,pause after=b -> long
+    when before=d,l,n,r,s,t,z next-join=none -> long
+  end
+  when sound!=G,b,g,k next-class!=vowel,glide,fricative,pause next-join!=word -> long
+  otherwise -> medium

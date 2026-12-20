@@ -2,7 +2,7 @@
 #: kind duration
 #: lang engb
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus engb timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus engb timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -713,3 +713,185 @@ transition-target
     when two-back!=p before=f,v sound=@ after=G,m,n next-join=none -> on
   end
   otherwise -> off
+
+# Compare the place of the following closure. The measured F, b
+# and p group has a 3 ms release before b, m or p.
+pieces
+
+release
+  length short 10ms
+  length long 15ms
+  when sound=D,G,L,S,Z,f,l,m,n,r,s,v,w,x,y,z -> none
+  when sound=F,b,p before=b,m,p -> 3ms
+  when sound=p before=R stress=none -> none
+  when sound=F,b,p -> 5ms
+  when sound=s,t before=d,n,t -> none
+  within sound=F,L,d,l,n,r,s,t,z
+    when before=d,n,t -> 3ms
+    when sound=s,t before=S,b,d,g,k,n,p,s,t -> 5ms
+    when before=b,d,g,k,n,p,t after!=@,A,E,H,I,L,R,U,X,a,c,e,i,k,l,o,u,w,x,y -> long
+    otherwise -> short
+  end
+  when sound=D,S,T,Z,f,s,v,z -> 20ms
+  within sound!=S,T,f,k,p,s,t
+    when before=l join!=none -> 20ms
+    when before=l,r -> long
+  end
+  within before=l,r
+    when next-join=none word-accent!=unaccented -> 25ms
+    when next-join=none after=a -> long
+    otherwise -> short
+  end
+  within before!=pause,D,L,S,T,Z,b,d,f,g,k,m,p,s,t,v,x,y
+    within word-accent=weak
+      when after=c -> long
+      when three-ahead=pause after=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x stress!=none -> long
+      within three-ahead!=pause
+        when after=u two-back!=m,n,x,y -> long
+        when after=e two-back!=D,S,T,Z,f,s,v,z -> long
+      end
+      otherwise -> short
+    end
+    within stress!=none
+      when before=@,A,E,H,I,R,U,X,a,c,e,i,o,u next-join=syllable sound=S,T,f,k,p,s,t -> short
+      within sound!=S,T,f,k,p,s,t next-join!=syllable stress=primary
+        when before=i -> 25ms
+        when before=u -> 25ms
+      end
+      within sound=S,T,f,k,p,s,t
+        when before=@,A,E,H,I,R,U,X,a,c,e,i,o,u stress!=none,primary next-join!=none -> short
+        when before=unlisted,F,G,l,n,r,w,z,?,edge next-join=word -> short
+      end
+      when before=unlisted,F,G,l,n,r,w,z,?,edge next-join!=word after=U -> short
+      when before=unlisted,F,G,w,?,edge next-join!=none,word -> short
+      when before=z next-join!=none sound=S,T,f,k,p,s,t -> short
+      otherwise -> long
+    end
+    within two-back=pause,H,I,T,X,a,c,f,x,edge
+      when sound!=S,T,f,k,p,s,t -> long
+      when before=unlisted,F,G,l,n,r,w,z,?,edge after=i -> long
+      when after!=G,X,a,d,i,l,m,n,s,t,u,v,y,z,edge before=I -> long
+      otherwise -> short
+    end
+    within word=mid
+      when after=pause,S,T,f,k,p,s,t -> short
+      within syllable-index=under-2
+        when two-back=@,A sound=S,T,f,k,p,s,t -> short
+        within two-back!=@,A
+          when before=c,e after!=e -> short
+          when two-ahead=p after=I -> short
+          when before!=pause,D,L,S,T,Z,b,c,d,e,f,g,k,m,p,s,t,v,x,y two-ahead=X two-back=d,z -> short
+          when two-ahead=i after=A -> short
+          when two-ahead=@ after=a -> short
+          when before!=pause,D,L,S,T,Z,b,c,d,e,f,g,k,m,p,s,t,v,x,y two-ahead=t two-back=d,r -> short
+        end
+      end
+      within two-back=d,m,p,s,u,v,w
+        when after=R three-ahead!=pause,S,T,f,k,p,s,t -> long
+        when three-ahead=x after=a -> long
+        when after!=H,R,X,a,c,x three-ahead!=oral-stops -> long
+        when syllable-index=at-least-2 -> short
+      end
+      within syllable-index=at-least-2
+        within before=I,X
+          within sound=S,T,f,k,p,s,t after=X,e,x
+            when three-ahead!=X -> short
+            when two-back!=pause,S,T,f,k,p,s,t -> short
+          end
+          when after!=X,e,x three-ahead=w,y -> short
+        end
+        within before!=pause,D,I,L,S,T,X,Z,b,d,f,g,k,m,p,s,t,v,x,y sound=S,T,f,k,p,s,t
+          when after=x -> short
+          when after=X -> short
+        end
+        when after!=X,x before=i two-back=r -> short
+      end
+    end
+    within sound=S,T,f,k,p,s,t word!=mid
+      when after!=o two-ahead!=Z,l -> short
+      when after!=o,u two-ahead!=Z two-back!=r -> short
+    end
+    otherwise -> long
+  end
+  when sound!=k before=G,g,k -> 3ms
+  when sound!=k -> long
+  when before=G,g,k -> none
+  when join=none after=x before=G,m,n -> long
+  when join=none before=G,m,n next-join=syllable -> long
+  within before=pause,D,L,S,T,Z,b,d,f,g,k,m,p,s,t,v
+    when join!=none after!=G,I,X,x,y -> long
+    when join!=none after=I two-back!=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> long
+    otherwise -> short
+  end
+  within stress!=none
+    within before=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x after=m,u
+      when join!=none -> short
+      when stress!=none,primary -> short
+    end
+    when after=G,m,u before!=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x join=none -> short
+    within after!=unlisted,@,A,D,E,F,G,H,I,R,U,a,c,e,m,o,r,u,?
+      when join!=none,syllable before=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> short
+      when join!=syllable before!=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x next-join!=none -> short
+    end
+    when after!=unlisted,@,A,D,E,F,H,I,R,U,a,c,e,o,r,? -> long
+  end
+  when after=pause,L,S,T,Z,b,d,f,g,i,l,m,n,p,u,w,z two-ahead=D,S,T,Z,f,s,v,z -> long
+  when two-back=p after=i -> long
+  when two-back!=D,S,T,Z,f,p,s,v,z after=u previous-accent!=weak two-ahead!=l,y -> long
+  within after=i
+    when two-ahead!=G,l,m,n,p,r -> long
+    when syllable-size=at-least-4 -> long
+    when two-ahead=r join=syllable -> long
+    when two-ahead!=r three-ahead=e two-back!=b,l -> long
+    when two-ahead!=r three-ahead=y two-back=F,L,d,l,n,r,s,t,z -> long
+  end
+  when after!=unlisted,@,A,D,E,F,H,I,R,U,a,c,e,o,r,? -> short
+  within two-ahead=@,E,I,a,c,m,u
+    within two-back!=D,I,S,U,b,f,i,k,l,m,n,p,r,t,u,w,y,z,edge
+      when three-ahead!=pause,k,p syllables-left=under-33 -> long
+      otherwise -> short
+    end
+    when three-ahead!=unlisted,@,F,G,L,R,U,X,Z,e,u,z,?,edge before=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x stress=none two-back=D,I,U,f,i,r,t,u,w,y,z,edge -> short
+    within before!=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x
+      when join=none -> short
+      when three-ahead=unlisted,@,F,G,L,R,U,X,Z,e,u,z,?,edge -> short
+    end
+    otherwise -> long
+  end
+  when previous-accent=reduced,weak before!=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> long
+  within syllable-from-end=under-2
+    when join=word two-back=b,i,r,t,w after!=c -> short
+    within join!=word
+      within syllable-index=under-2
+        when three-ahead=s before!=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> short
+        when three-ahead!=s two-ahead=S,Z after=I -> short
+      end
+      within syllable-index=at-least-2
+        within three-ahead=pause,I,R,U,k,edge
+          when after!=a two-back=m,r,s -> short
+          when after=@,R,e two-ahead!=G,m,n -> short
+        end
+        within three-ahead!=pause,I,R,U,k,edge
+          when after=R before=pause,@,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> short
+          when join=none after=I -> short
+          when join!=none,word after!=A,R two-ahead=z -> short
+          when join!=none,word three-ahead=X after=E -> short
+        end
+      end
+    end
+    when previous-accent!=reduced,weak stress!=secondary -> long
+  end
+  within syllable-from-end=at-least-2
+    within three-ahead=E,I,U,a,e,i,m,n,p,s,z previous-accent!=reduced,weak
+      when after=@,A,I,U,e two-back=d words-left=under-2 word-accent=minor -> long
+      within phrase-type!=comma after!=@,A,I,U,e
+        when syllables-left=under-9 two-back!=oral-stops -> long
+        when syllables-left=under-6 word-accent!=nuclear -> long
+        when syllables-left=at-least-16 -> long
+        when syllables-left=at-least-9 two-back=oral-stops syllables-left=under-10 -> long
+      end
+    end
+    when syllables-left=under-3 after=I phrase-type!=statement -> short
+    when previous-accent!=reduced,weak three-ahead!=E,I,U,a,e,i,m,n,p,s,z two-back!=b,w -> long
+  end
+  otherwise -> short

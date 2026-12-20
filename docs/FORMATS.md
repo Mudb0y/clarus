@@ -18,7 +18,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
-| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md) and [transition decisions](RULES.md#transition-decisions) in `model/timing` |
+| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
 | [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed outputs in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
@@ -662,9 +662,10 @@ The output references a pooled program by record number in `a`, with
 its byte count in `b` and a single diagnostic entry.
 
 Output type 8 (`CLM_O_SELECT`) selects a record for [held levels and voice adjustments](ADJUSTMENTS.md).
-Output type 9 (`CLM_O_LENGTH`) returns a [duration](PAUSES.md) directly.
+Output type 9 (`CLM_O_LENGTH`) returns a [pause length](PAUSES.md)
+or [consonant release](RULES.md#consonant-releases) directly.
 It requires the millisecond unit and the clause stream layout. For
-transitions, the returned integer already includes the model's
+transitions and releases, the returned integer includes the model's
 `units-per-ms` factor. Earlier readers reject this type.
 
 Output type 10 (`CLM_O_FLAG`) returns zero or one for

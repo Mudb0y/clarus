@@ -2,7 +2,7 @@
 #: kind duration
 #: lang jajp
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus jajp timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus jajp timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -131,3 +131,17 @@ transition-parts
     end
   end
   otherwise -> single
+
+# A following oral stop normally suppresses release. Test k before
+# applying the closure rule.
+pieces
+
+group oral-stops b d g k p t
+
+release
+  when sound=k before!=pause,S,f,k,p,s,t -> 15ms
+  when before=oral-stops -> none
+  when sound=b,d,p -> 5ms
+  when sound=g before!=S,a,o,s -> 20ms
+  when sound=g,t -> 10ms
+  otherwise -> none

@@ -2387,7 +2387,8 @@ static void bind_select(model *m, dc_select *s)
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
     if (s->result != DC_RECORD) {
-        int set = s->result == DC_LENGTH && strcmp(s->name, "pause.lead") ? CLARUS_FS_PAUSE : CLARUS_FS_LOCAL;
+        int set = !strcmp(s->name, "tail") ? CLARUS_FS_DUR :
+                  s->result == DC_LENGTH && strcmp(s->name, "pause.lead") ? CLARUS_FS_PAUSE : CLARUS_FS_LOCAL;
         /* lead.target is a flag even though the model declares the
            output in milliseconds. It never uses the speed formula. */
         int unit = s->result == DC_SPLIT ? CLM_U_INT : CLM_U_MS;
@@ -2396,7 +2397,7 @@ static void bind_select(model *m, dc_select *s)
             clarus_datac_error(dc, s->file, s->line, "expected a distinct timing output '%s'", s->name);
             return;
         }
-        if (!strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
+        if (!strcmp(s->name, "tail") || !strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
             int speed = nmap_get(&m->out_by_name, "speed.unit");
             if (speed >= 0 ? !m->out[speed].setting : s->units != 1) {
                 clarus_datac_error(dc, s->file, s->line, "%s needs the timing model's units-per-ms", s->name);

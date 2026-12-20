@@ -7,7 +7,8 @@ measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
 All 15 languages also have [duration settings](#duration-settings),
-[pause rules](PAUSES.md), [transition decisions](#transition-decisions) and
+[pause rules](PAUSES.md), [transition decisions](#transition-decisions),
+[consonant releases](#consonant-releases) and
 [pitch settings](#pitch-settings), together with
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
@@ -24,7 +25,8 @@ zig build check-rules
 
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
 in place of `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
-[transition decisions](#transition-decisions) and [vowel reductions](#vowel-reductions)
+[transition decisions](#transition-decisions), [consonant releases](#consonant-releases)
+and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
 Where present, `data/accents.rules` supplies the accent tables.
 `data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
@@ -124,7 +126,7 @@ in the file header before distributing a changed setting.
 
 ## Transition decisions
 
-The `transitions` section comes last in `timing.rules`. Its conditions
+The `transitions` section follows any pause programs in `timing.rules`. Its conditions
 use the local sound window, including `after` for the preceding sound,
 `before` for the following one and `three-ahead` for the third following
 sound. Use the same groups, ordered conditions and nested scopes as
@@ -191,6 +193,73 @@ from the local [duration engine](../src/model/dur.c). The compiler
 checks the scalar values and diagnostic entries against each reference
 tree. In English, `notyet` can affect both decisions. Preserve the
 distinction between an unresolved neighbor and a known edge.
+
+## Consonant releases
+
+The final section in `timing.rules` is `pieces`. Its `release` program
+chooses the length of a separate release at the end of a consonant.
+An outcome of `none` leaves the span in one piece. Use a positive
+length for a candidate release. As with a closing transition, the
+compiler converts milliseconds to the model's resolution exactly.
+
+Here is the complete [Japanese release](../lang/jajp/data/timing.rules).
+
+```text
+pieces
+
+group oral-stops b d g k p t
+
+release
+  when sound=k before!=pause,S,f,k,p,s,t -> 15ms
+  when before=oral-stops -> none
+  when sound=b,d,p -> 5ms
+  when sound=g before!=S,a,o,s -> 20ms
+  when sound=g,t -> 10ms
+  otherwise -> none
+```
+
+Order matters here. A k before b gets 15 ms because the first rule
+wins. A t before b gets no separate release. Use `length` to name
+recurring values at the top of a release program. The names `none`
+and `punctuation` are reserved. Groups defined in earlier sections
+are still available.
+
+The release conditions use features declared with `uses dur` in the
+timing model. The `sound` is the realized sound. `phoneme` tests its
+source, as in [Polish](../lang/plpl/data/timing.rules).
+`previous-accent` reads the word accent of the preceding segment,
+which can belong to the same word. It uses the language's
+`w_accent` codes.
+
+The [duration engine](../src/model/dur.c) splits the span only when
+the release is positive and shorter than the span. It subtracts the
+release from the span, then scales closure and release separately
+for speech rate. Both pieces must meet `minimum-interior`. For example,
+a 60 ms span and 15 ms release start as 45 ms and 15 ms before
+scaling. The transition into the consonant is counted separately.
+
+Inspect the exception for a Brazilian Portuguese t before S.
+
+```sh
+zig-out/host/clarus-datac --explain timing/tail \
+  lang/ptbr/data/phones.tsv lang/ptbr/data/mouth.tsv \
+  lang/ptbr/data/codes-core.tsv lang/ptbr/data/codes.tsv \
+  lang/ptbr/data/timing.rules lang/ptbr/data/timing.clm \
+  snd=t snd_next=S
+```
+
+The inspector prints 50 ticks, or 5 ms, and entry 11 of 18.
+Change `snd_next` to `a` for 100 ticks and entry 16. Use
+`zig build check-rules` to compare all regions after editing.
+
+The 15 programs come from local Clarus timing measurements at
+`3e41be0`. The two Mandarin varieties share the same stop timings
+but differ on `_A` in the ordinary context. The first rule in
+[Mainland Mandarin](../lang/zhcn/data/timing.rules) gives it no
+release. In [Taiwan Mandarin](../lang/zhtw/data/timing.rules) it
+can reach the 10 ms fallback. The programs retain both results and
+the original diagnostic IDs. The source groupings are new and the
+earlier training history of the measurements remains unverified.
 
 ## Vowel reductions
 

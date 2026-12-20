@@ -2,7 +2,7 @@
 #: kind duration
 #: lang dede
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus dede timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus dede timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -3794,3 +3794,76 @@ transition-target
     when sound=U before=k after=G,m,n -> on
   end
   otherwise -> off
+
+# Split off a release only on oral stops. The b release is 11 ms.
+pieces
+
+group oral-stops b d g k p t
+group labials b m p w
+
+release
+  when sound!=oral-stops -> none
+  when sound=b -> 11ms
+  when sound=G,g stress=primary before=pause,@,A,E,E:,E~,I,O,OE,R,U,Y,a,a~,e,i,o,oe,oe~,o~,u,y -> 20ms
+  within sound!=G,S,f,g,k,p,s,t,x,X
+    when stress=primary before!=A,E,E:,I,O,OE,U,Y,Z,a,j,l,m,n,o,r,u,v,w -> 15ms
+    when before=R -> 7ms
+    within syllable-size=at-least-3 before=@
+      when two-ahead=n join=syllable -> 7ms
+      when two-ahead=l -> 7ms
+    end
+  end
+  when sound!=S,f,k,p,s,t,x,X -> 10ms
+  within join!=none
+    within phoneme!=T,C
+      when sound!=G,b,g,k,m,p,w,x before=E -> 18ms
+      when before=s,v sound=G,g,k,x -> 8ms
+      when sound!=labials before=s -> 5ms
+      within sound!=G,b,g,k,m,p,w,x
+        when before=oe -> 18ms
+        when before=Y -> 18ms
+        when before=OE -> 18ms
+        when before!=@,A,E,O,OE,R,U,Y,a,j,l,m,n,o,oe,r,s,u,v,w -> 18ms
+      end
+      when sound!=labials -> 12ms
+      when before!=r -> 10ms
+    end
+    otherwise -> 5ms
+  end
+  within before=d
+    when sound=d,l,n,r,s,t,z -> none
+    when sound!=G,g,k,x -> 10ms
+    when next-join=none,syllable -> 8ms
+    otherwise -> 12ms
+  end
+  when sound=labials before=r after=pause,S,f,k,p,s,t,x,X -> 5ms
+  when sound=labials -> 10ms
+  when before=t sound!=G,g,k,x -> none
+  within next-join=syllable
+    when before=s,t sound!=G,g,k,x after!=pause,S,f,k,p,s,t,x,X -> 12ms
+    within after!=S,s
+      when sound=G,g,k,x before=g,k -> none
+      when sound=G,g,k,x before=S,b,f,g,k,p,v,z,X -> 8ms
+      when sound!=G,g,k,x before=y -> 18ms
+      when before=unlisted,pause,@,E,E:,E~,G,I,OE,Y,Z,a~,d,e,i,oe,oe~,o~,x,edge sound!=G,g,k,x -> 18ms
+      when before!=s,t -> 12ms
+    end
+  end
+  when next-join!=none,syllable before=s sound=G,g,k,x -> 12ms
+  when before=s sound!=G,g,k,x after!=s next-join=none -> 5ms
+  within sound=G,g,k,x
+    when next-join=none after=A,E,E:,G,I,O,R,U,Y,a,e,i,j,l,o,oe,s,t,u,w,y before!=labials -> 8ms
+    when next-join!=none,syllable before=G,g,k,x -> none
+    when next-join!=none after=pause,S,f,k,p,s,t,x,X -> 8ms
+    when next-join!=syllable before!=s -> 12ms
+  end
+  within after!=pause,S,f,k,p,s,t,x,X
+    when next-join!=syllable before!=s phoneme=C -> 5ms
+    when before=k next-join=none -> 12ms
+  end
+  within next-join=none
+    when phoneme!=C after=p before=e -> 18ms
+    when before!=k,s phoneme!=C after=p -> 12ms
+    when before=j,w after!=pause,S,f,k,p,s,t,x,X -> 12ms
+  end
+  otherwise -> 8ms

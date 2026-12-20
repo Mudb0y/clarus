@@ -2,7 +2,7 @@
 #: kind duration
 #: lang eses
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus eses timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus eses timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -543,3 +543,35 @@ transition-target
     when after=B sound=o two-back=i before=B,D,G,S,T,Y,f,j,s,z -> on
   end
   otherwise -> off
+
+# For k, check the following consonant before extending a stressed
+# release before i, w or y.
+pieces
+
+group oral-stops b d g k p t
+
+release
+  when sound=B,D,G,N,R,S,Y,f,j,l,m,n,r,s,w,y,z,ng -> none
+  within sound=k
+    when before=D,T,s,t -> none
+    when stress!=none before=i,w,y -> 25ms
+    when before=B,D,G,S,T,f,j,s,z -> none
+  end
+  when sound!=B,D,G,S,T,Y,b,d,f,g,j,p,s,t,z before=p -> none
+  when sound=G,j,k,ng before=oral-stops -> none
+  when sound!=b,d,g,p,t -> 20ms
+  when sound=d before=r -> 13ms
+  when sound=d before!=B,D,G,L,T,j,k,m,n,s,t -> 5ms
+  when before=g,t sound=B,b,m,p,w -> none
+  when before=w sound=R,d,l,n,r,s,t,z -> 30ms
+  when sound=B,m,p,w before=pause -> none
+  when sound=b,p before=d,k,p -> none
+  when sound!=b,d before!=unlisted,N,Y,i,r,y,ng,v,Z,J,edge -> 10ms
+  when before=pause,a,e,o,u -> 15ms
+  when before=L,R,l,r sound=S,T,f,j,k,p,s,t -> 15ms
+  when sound!=B,b,d,m,p,w before=L,R,l,r -> 10ms
+  when sound=S,T,f,j,k,s,t stress!=none -> 20ms
+  when sound!=B,b,d,m,p,w -> 10ms
+  when sound=S,T,f,j,k,p,s,t -> 16ms
+  when before=pause,a,e,i,o,u -> 15ms
+  otherwise -> none

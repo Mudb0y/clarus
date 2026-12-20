@@ -2,7 +2,7 @@
 #: kind duration
 #: lang enus
 #: origin measured
-#: source Timing settings, pauses and transitions from the Clarus enus timing.clm model at 3e41be0
+#: source Timing settings, pauses, transitions and releases from the Clarus enus timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -1407,3 +1407,290 @@ transition-target
     end
   end
   otherwise -> off
+
+# Exclude the syllabic L and sounds outside the measured inventory
+# before choosing a release length.
+pieces
+
+release
+  length minimum 10ms
+  length short 15ms
+  length medium 20ms
+  length long 25ms
+  when sound=unlisted,L,edge -> none
+  when sound=D,G,S,Z,f,l,m,n,r,s,v,w,y,z,? -> none
+  when sound=F,b,p before=b,m,p -> 3ms
+  when sound=p before=R word-accent=weak -> none
+  when sound=F,b,p -> 5ms
+  when sound=s,t before=d,n,t -> none
+  within sound=F,d,l,n,r,s,t,z
+    when before=d,n,t -> 3ms
+    when sound=s,t before=S,b,d,g,k,n,p,s,t -> 5ms
+    when before=b,d,g,k,n,p,t after!=A,E,H,I,R,U,X,a,c,e,i,k,l,o,r,u,w,x,y,L two-back!=pause,S,T,f,k,p,s,t,? -> short
+    when sound=s,t before=r next-join=none -> short
+    otherwise -> minimum
+  end
+  within before!=pause,D,S,T,X,Z,b,d,f,g,k,m,p,s,t,v,x,y,L
+    within sound=D,S,T,Z,f,s,v,z
+      when after=I stress=none join=none -> minimum
+      when after!=I two-ahead=n two-back=w,y three-ahead=D,H,I,R,T,X,a,f,l,m,t,w,x,y,L -> minimum
+      otherwise -> medium
+    end
+    within sound!=S,T,f,k,p,s,t,?
+      when before=l join!=none -> medium
+      when before=l,r -> short
+    end
+    within before=l,r
+      when carry=after-one two-back=R,X,a,d,n,p,t,y,edge syllable-size=under-7 -> minimum
+      when next-join=none word-accent!=unaccented -> long
+      otherwise -> minimum
+    end
+    within word-accent=weak
+      when sound!=S,T,f,k,p,s,t,? -> short
+      when three-ahead=pause after=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x stress!=none -> short
+      within three-ahead!=pause
+        when after=u two-back!=R,m,n,y -> short
+        when after=e two-back!=D,S,T,Z,f,s,v,z -> short
+      end
+      otherwise -> minimum
+    end
+    within next-join=word
+      within sound=S,T,f,k,p,s,t,?
+        when before=n,w,z -> minimum
+        when before=n,u,w,z after=X -> minimum
+      end
+      when stress=primary after=I before=i sound!=S,T,f,k,p,s,t,? -> long
+      when before=unlisted,A,E,F,G,H,I,R,U,a,c,e,i,l,o,r,?,edge stress!=primary sound=S,T,f,k,p,s,t,? -> minimum
+    end
+    within stress=none
+      within next-join!=word
+        within sound=S,T,f,k,p,s,t,?
+          when two-back=pause,D,I,a,x after!=A -> minimum
+          when after=S,m,r,s,t -> minimum
+          when syllable-index=under-2 two-back=A,E,F,G,H -> minimum
+        end
+        within syllable-index=under-2
+          within two-back!=pause,A,D,E,F,G,H,I,a,x
+            when after!=S,m,r,s,t before=c,e,u -> minimum
+            when before=unlisted,F,G,l,n,r,w,z,?,edge join=none,syllable after=A three-ahead=E,z -> minimum
+          end
+          when two-back!=pause,D,I,a,x join!=none,syllable sound=S,T,f,k,p,s,t,? -> minimum
+        end
+        within syllable-index=at-least-2
+          within two-back=F,c,f,m,p,s,u,w
+            within sound=S,T,f,k,p,s,t,?
+              when after=H,I,R,X,c,e,x three-ahead!=I -> minimum
+              when after=H,I,X,c,e,x -> minimum
+            end
+            when after!=H,I,R,S,X,c,e,m,r,s,t,x three-ahead=pause,S,T,f,k,p,s,t,? -> minimum
+          end
+          within sound=S,T,f,k,p,s,t,? before=I,R after=E,X,e
+            when two-back!=F,c,f,m,p,s,u,w three-ahead!=X -> minimum
+            when two-back!=pause,F,S,T,c,f,k,m,p,s,t,u,w,? -> minimum
+          end
+          when before=I,R two-back=l,r,L after=A,a three-ahead!=D,S,T,Z,f,s,v,z -> minimum
+          within before!=pause,D,I,R,S,T,X,Z,b,d,f,g,k,m,p,s,t,v,x,y,L sound=S,T,f,k,p,s,t,?
+            when after=x -> minimum
+            when after=X -> minimum
+          end
+        end
+      end
+    end
+    within sound!=S,T,f,k,p,s,t,? next-join=none stress=primary
+      when before=u -> long
+      when before=i -> long
+    end
+    within sound=S,T,f,k,p,s,t,? stress!=none
+      when next-join!=none,word before=A,E,H,a,o,w -> minimum
+      when before=z next-join!=none -> minimum
+    end
+    otherwise -> short
+  end
+  within sound!=S,T,f,k,p,s,t,?
+    when before=G,g,k -> 3ms
+    otherwise -> short
+  end
+  within before=L
+    within stress!=none
+      when sound=D,S,T,Z,f,s,v,z -> medium
+      within two-ahead=A,E,F,H,R,a,i,u
+        when after=E,G,H,I,U,a,c,e,m,u,y join=none -> short
+        when after!=E,G,H,I,U,a,c,e,m,u,y next-join!=none -> short
+      end
+      when two-ahead!=A,E,F,H,R,a,i,u stress=primary next-join!=syllable -> short
+      otherwise -> minimum
+    end
+    within after=unlisted,A,D,E,F,H,U,a,c,e,o,?
+      within join=syllable
+        when sound=D,S,T,Z,f,s,v,z -> medium
+        within syllable-from-end=under-2
+          when two-ahead=m after=E -> minimum
+          within two-ahead!=m
+            when carry=after-two after=A -> minimum
+            within carry!=after-two
+              when three-ahead=R two-back!=pause,S,T,f,k,p,s,t,? -> minimum
+              when three-ahead=pause word-size=at-least-3 two-back=l,r,L -> minimum
+            end
+          end
+        end
+      end
+      within syllable-from-end=under-2 join!=syllable
+        when after=e -> minimum
+        when after=unlisted,A,D,E,F,H,U,a,e,o,? two-back!=G,m,n -> minimum
+      end
+      within syllable-from-end=at-least-2
+        when sound=D,S,T,Z,f,s,v,z -> medium
+        when after=A,E word-accent=minor -> short
+        within three-ahead=E,U,X,a,i,m,n,p,s,t,y,z
+          when after=unlisted,D,F,H,U,a,c,e,o,? two-back=F,d,l,n,r,z,L syllable-from-end=under-3 syllables-left=under-9 -> short
+          when two-back=F,d,l,n,r,s,t,z,L syllable-from-end=at-least-3 after=e -> short
+          otherwise -> minimum
+        end
+        when word-accent=accented,nuclear three-ahead=e -> minimum
+      end
+      otherwise -> short
+    end
+    within join=syllable
+      when after=G,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L sound=D,S,T,Z,f,s,v,z -> medium
+      when after=i three-ahead!=E,a,p,s -> short
+      when after=i two-ahead=w,y -> short
+      when two-ahead!=X,l sound=D,S,T,Z,f,s,v,z -> medium
+      within after!=G,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L
+        when two-back=b,i two-ahead!=X,l -> short
+        when after!=G,I,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L two-back=b,i word-size=under-5 -> short
+        when two-back!=b,i sound=D,S,T,Z,f,s,v,z -> medium
+        within two-ahead!=a,p
+          when two-back!=b,i syllable-from-end=under-2 -> short
+          within two-back!=b,i,n,p,y first-word=no
+            when phrase-type!=comma -> short
+            when after!=G,I,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L -> short
+          end
+        end
+      end
+    end
+    within join!=syllable
+      when segment-index=at-least-4 -> medium
+      when after=u two-back=pause,T,f,k,p,t,? three-ahead=s -> minimum
+      when after=u two-back!=S,Z,d,i,l,n,r,s,y,z,L -> short
+      when after=u two-ahead!=l,n two-back=F,d,l,n,r,s,t,z,L -> short
+      when two-ahead=v after=G,m,n -> medium
+      when after!=I,u two-ahead=v sound=D,S,T,Z,f,s,v,z -> medium
+      when two-ahead!=v two-back=f three-ahead=f,v -> short
+      when two-back!=f two-ahead=t after=G,m,n -> medium
+      when two-back!=f two-ahead=t after=X sound=D,S,T,Z,f,s,v,z -> medium
+      when after!=u two-back=r three-ahead=e two-ahead=G,m,n -> short
+      when two-back=r three-ahead!=e two-ahead=l after=i -> short
+      within sound=D,S,T,Z,f,s,v,z
+        when after!=I,u two-back!=f,r two-ahead=z -> medium
+        when two-ahead!=t,v,z two-back=b -> medium
+      end
+      within two-ahead!=t,v,z
+        when after!=pause,S,T,f,k,p,s,t,u,? two-back=s three-ahead=e -> short
+        when two-back=pause,S,T,k,p,t,? three-ahead=y after=i -> short
+      end
+    end
+    otherwise -> minimum
+  end
+  within next-class!=vowel,glide
+    when before=G,g,k sound!=D,S,T,Z,f,s,v,z -> none
+    when before=G,g,k after=I stress=none -> minimum
+    within sound!=D,S,T,Z,f,s,v,z
+      when before=G,m,n next-join=syllable -> short
+      otherwise -> minimum
+    end
+    when after=I stress=none -> minimum
+    when after=I before=pause two-back!=G,m,n -> minimum
+    otherwise -> medium
+  end
+  within stress!=none
+    when sound=D,S,T,Z,f,s,v,z -> medium
+    within two-ahead!=A,E,F,H,R,a,i,u
+      when stress=primary next-join!=syllable -> short
+      otherwise -> minimum
+    end
+    within after=E,G,H,I,U,a,c,e,m,u,y
+      when before=pause,A,E,H,I,R,U,a,c,e,i,o,u,x join!=none -> minimum
+      when before!=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x join=none -> minimum
+    end
+    within after!=E,G,H,I,U,a,c,e,m,u,y
+      when next-join=none before=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> minimum
+      when next-join!=none before!=pause,A,E,H,I,R,U,X,a,c,e,i,o,u,x -> minimum
+    end
+    otherwise -> short
+  end
+  within after=unlisted,A,D,E,F,H,U,a,c,e,o,?
+    within join=syllable
+      when sound=D,S,T,Z,f,s,v,z -> medium
+      within syllable-from-end=under-2
+        when two-ahead=m after=E -> minimum
+        within two-ahead!=m
+          when carry=after-two after=A -> minimum
+          within carry!=after-two
+            when three-ahead=R two-back!=pause,S,T,f,k,p,s,t,? -> minimum
+            when three-ahead=pause word-size=at-least-3 two-back=l,r,L -> minimum
+          end
+        end
+      end
+    end
+    within syllable-from-end=under-2 join!=syllable
+      when after=e -> minimum
+      when after=unlisted,A,D,E,F,H,U,a,e,o,? two-back!=G,m,n -> minimum
+    end
+    within syllable-from-end=at-least-2
+      when sound=D,S,T,Z,f,s,v,z -> medium
+      when after=A,E word-accent=minor -> short
+      within three-ahead=E,U,X,a,i,m,n,p,s,t,y,z
+        when after=unlisted,D,F,H,U,a,c,e,o,? two-back=F,d,l,n,r,z,L syllable-from-end=under-3 syllables-left=under-9 -> short
+        when two-back=F,d,l,n,r,s,t,z,L syllable-from-end=at-least-3 after=e -> short
+        otherwise -> minimum
+      end
+      when before=x word-accent=accented,nuclear three-ahead=e -> minimum
+    end
+    otherwise -> short
+  end
+  within join=syllable
+    when after=G,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L sound=D,S,T,Z,f,s,v,z -> medium
+    within three-ahead!=E,a,p,s after=i
+      when two-back=l,r,L before=X -> minimum
+      otherwise -> short
+    end
+    when after=i two-ahead=w,y -> short
+    when two-ahead!=X,l sound=D,S,T,Z,f,s,v,z -> medium
+    within after!=G,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L
+      when two-back=b,i two-ahead!=X,l -> short
+      when after!=G,I,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L two-back=b,i word-size=under-5 -> short
+      when two-back!=b,i sound=D,S,T,Z,f,s,v,z -> medium
+      within two-ahead!=a,p
+        when two-back!=b,i syllable-from-end=under-2 -> short
+        within two-back!=b,i,n,p,y first-word=no
+          when phrase-type!=comma -> short
+          when after!=G,I,S,X,b,i,l,n,p,r,s,t,w,x,y,z,L -> short
+        end
+      end
+    end
+  end
+  within join!=syllable
+    when segment-index=at-least-4 -> medium
+    within after=u
+      when two-back=pause,T,f,k,p,t,? three-ahead=s -> minimum
+      when two-back!=S,Z,d,i,l,n,r,s,y,z,L -> short
+      when two-back=r before=X -> short
+      when two-ahead!=l,n two-back=F,d,l,n,r,s,t,z,L -> short
+    end
+    when two-ahead=v after=G,m,n -> medium
+    when after!=I,u two-ahead=v sound=D,S,T,Z,f,s,v,z -> medium
+    when two-ahead!=v two-back=f three-ahead=f,v -> short
+    when two-back!=f two-ahead=t after=G,m,n -> medium
+    when two-back!=f two-ahead=t after=X sound=D,S,T,Z,f,s,v,z -> medium
+    when after!=u two-back=r three-ahead=e two-ahead=G,m,n -> short
+    when two-back=r three-ahead!=e two-ahead=l after=i -> short
+    within sound=D,S,T,Z,f,s,v,z
+      when after!=I,u two-back!=f,r two-ahead=z -> medium
+      when two-ahead!=t,v,z two-back=b -> medium
+    end
+    within two-ahead!=t,v,z
+      when after!=pause,S,T,f,k,p,s,t,u,? two-back=s three-ahead=e -> short
+      when two-back=pause,S,T,k,p,t,? three-ahead=y after=i -> short
+    end
+  end
+  otherwise -> minimum
