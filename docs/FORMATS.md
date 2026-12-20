@@ -331,6 +331,62 @@ the reference. The decoder requires zero padding and checks the output length.
 
 *Tested by* `tests/unit/t_pack_filter.c` and the build-time bundle round trip.
 
+### 3.3 Experimental speech rules
+
+Build the engine and its matching embedded packs together with
+`zig build install rules -Dprocedural -Doptimize=ReleaseSmall`. The two
+`clarus-datac` invocations use `--procedural` for individual packs and
+for the bundle. This is opt-in. The default build and the editable language
+files retain every tree. Use an ordinary pack for `--eval` and `--explain`
+when inspecting original segment leaves.
+
+**Segments.** The compiler first checks the original `realise` model normally.
+For `zhcn`, `zhtw` and `jajp`, it also tries to spell each phoneme in the
+language's sound inventory using `tools/datac/dc_procedural.c`. For example,
+Mandarin `q` yields `_q` and `_x`. Japanese `h` before an `a`, `e` or `o`
+in either case contributes an onset to that vowel and has no separate segment.
+Other Japanese `h` phones produce `c`. These spellings refer to the symbols
+in the Clarus inventories.
+
+A candidate must have just the `seg` output and use only `ph`, `ph_prev`
+and `ph_next`. For an inventory of N phonemes the compiler compares all
+N × (N + 1)² records, including the absent neighbour on each side.
+It compares the length and every field, including source and onset flags.
+An unknown spelling, unsupported input or single disagreement retains
+`model/realise`. The inventory limit of 64 bounds the cost of this check.
+
+On success the pack substitutes `inv/seg` for `model/realise`. Its layout
+version is `CLARUS_PK_LAYOUT`, its count is N and it holds two bytes per
+phoneme, indexed in inventory order. The low seven bits of each byte give
+the first and optional second sound IDs. Zero in the second means a single
+sound. The high bit of the first byte marks a vowel accepting the onset and
+the high bit of the second marks the phone supplying it. The compiler and
+engine use the same evaluator in `src/model/segment_rule.h`.
+
+**Acoustic targets.** A glide with endpoints 501 and 600 can predict a
+steady record of 550 and 550 on the same time anchors. The compiler tries
+this identity on adjacent leaf references in the target model. It checks
+the exact record ID, retains exceptions and avoids replacing recent repeats.
+This is a storage rule. It makes no claim that adjacent leaves always refer
+to the same kind of acoustic event.
+
+Bit 7 of the CF01 section codec enables the rule for `TREE` or `TREE_SETS`.
+In the rank stream, 17 stands for a midpoint and leaves the recent list
+unchanged. It expands to the temporary two-byte placeholder `7c 00`. The
+compiler excludes pools larger than 19,504 records and streams that would
+conflict with this tag. The following literal reference gives a record
+`(shape, x, y)`. During unpacking, the decoder finds the row
+`(shape, floor((x + y) / 2), floor((x + y) / 2))` in the same pool.
+It requires a two-byte index and rejects missing rows, malformed references
+and dangling instructions. The temporary index costs 32 KiB. Collisions
+can prevent a substitution but cannot change a record. The original CLM
+bytecode, checks, entry numbers and target values are restored before use.
+
+The compiler compares tree stream sizes and verifies reconstruction byte
+for byte. The counts in `rules.txt` cover only selected encodings. The final
+library size also includes the C code, alignment and changes in family
+compression.
+
 ## 4. Data file formats by kind
 
 **Tabular syntax.** Rows have single-tab-separated fields. Blank lines and `#` comments are skipped. Integers accept decimal or `0x` hex with optional sign. *Escaped text* supports `\\`, `\t`, `\n`, `\s` (space, useful at field edges or in single-token fields), and `\xHH` (for non-zero bytes). `clarus-datac --dump PACK --as KIND` prints canonical escaped text (`\xHH` uppercase for `< 0x20` or `> 0x7E`, flags in canonical bit order) that round-trips identically.

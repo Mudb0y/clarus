@@ -15,9 +15,10 @@ typedef struct clarus_tree_streams {
     uint32_t nodes;
     uint8_t *data[TREE_STREAMS];
     size_t   size[TREE_STREAMS];
+    bool target_pairs;
 } clarus_tree_streams;
 
-enum { TREE_STEPS = 15 };
+enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };
 
 #ifdef CLARUS_HOST_TOOL
 typedef struct clarus_tree_rules {

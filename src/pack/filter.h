@@ -22,8 +22,16 @@ enum {
     CLARUS_PK_CODEC_LEX_V2   = 3,
     CLARUS_PK_CODEC_TREE     = 4,
     CLARUS_PK_CODEC_LEX_RULES = 5,
-    CLARUS_PK_CODEC_TREE_SETS = 6
+    CLARUS_PK_CODEC_TREE_SETS = 6,
+    CLARUS_PK_TARGET_PAIRS = 128  /* optional flag on TREE and TREE_SETS */
 };
+
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
+/* With a stats pointer, propose in-place replacements on a private copy.
+   With NULL, restore the original leaf IDs from the target pool. */
+int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t offsets,
+                        const uint8_t *val, uint32_t length, uint32_t *encoded);
+#endif
 
 enum { SET_LITERAL = 255 };
 

@@ -632,8 +632,49 @@ static void test_lex_v2(void)
 
 }
 
+#ifdef CLARUS_PROCEDURAL
+/* Record 48 is the midpoint of 49, including the negative odd sum.
+   Record 50 has the same value at a different pair of anchors. */
+static void test_midpoint(void)
+{
+    uint8_t offsets[52 * 4] = { 0 }, values[18];
+    const int16_t rows[] = { 7, -2, -2, 7, -5, 2, 8, -2, -2 };
+    const uint8_t raw[] = { 48, 0, 48, 1, 48, 2, 48, 1 };
+    uint8_t ids[sizeof raw];
+    uint32_t hits = 0;
+
+    for (unsigned i = 0; i < 9; i++)
+        put16(values + i * 2, (uint16_t)rows[i]);
+    for (unsigned i = 1; i <= 3; i++)
+        put32(offsets + (48 + i) * 4, i * 3);
+    memcpy(ids, raw, sizeof ids);
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, values, 9, &hits), CLARUS_E_OK);
+    CHECK_EQ(hits, 1);
+    CHECK_EQ(ids[0], TREE_MIDPOINT);
+    CHECK_EQ(ids[4], 48);
+    CHECK_EQ(clarus_target_pairs(ids, 1, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 2, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 5, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, values, 9, NULL), CLARUS_E_OK);
+    CHECK(memcmp(ids, raw, sizeof ids) == 0);
+
+    ids[0] = TREE_MIDPOINT;
+    ids[1] = 1;
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    ids[1] = 0;
+    ids[3] = 10;
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    ids[3] = 1;
+    put32(offsets + 49 * 4, UINT32_MAX);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+}
+#endif
+
 int main(void)
 {
+#ifdef CLARUS_PROCEDURAL
+    test_midpoint();
+#endif
     test_clm2(CLARUS_CLM_FORMAT_V2);
     test_clm2(CLARUS_CLM_FORMAT);
     test_leaf_steps();

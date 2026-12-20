@@ -307,6 +307,8 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
 
         if (n > left)
             return false;
+        if (s->target_pairs && *v == TREE_MIDPOINT)
+            rank = RECENT + 1;
         while (rank < RECENT && memcmp(p->recent[rank], v, n) != 0)
             rank++;
     }
@@ -314,6 +316,17 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
     rank = symbol(c, p->rank[c->use_rules ? history & 7u : 0][*last],
                   c->branch ? p->reuse[parent & 127u] : NULL,
                   c->pooled ? p->list : NULL, 5, rank);
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
+    /* The midpoint instruction has its own rank. Keep it out of the
+       recent list so ordinary leaf predictions retain their context. */
+    if (rank == RECENT + 1 && s->target_pairs && !c->failed && left >= 2) {
+        v[0] = TREE_MIDPOINT;
+        v[1] = 0;
+        s->data[TREE_LEAF] += 2;
+        s->size[TREE_LEAF] -= 2;
+        return true;
+    }
+#endif
     if (rank > RECENT || c->failed)
         return false;
     *last = rank < 5 ? rank : 5;

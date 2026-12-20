@@ -23,6 +23,7 @@
 #include "lang/langdata.h"
 #include "model/feat_schema.h"
 #include "model/realise.h"
+#include "model/segment_rule.h"
 #include "pack/pack.h"
 #include "utt/utt.h"
 
@@ -314,6 +315,42 @@ static void check_voided_pause(const clarus_langdata *L)
     a = NULL;
 }
 
+static void test_segment_rules(void)
+{
+    const uint8_t map[] = { 3, SEG_GIVE_H, 5 | SEG_ACCEPT_H, 0, 6, 9 };
+    int32_t vec[SEG_FEATURES] = { 0 };
+    int16_t rec[7];
+
+    vec[SEG_R_PH] = 0;
+    vec[SEG_R_PH_NEXT] = 1;
+    CHECK_EQ(clarus_segment_rule(map, 3, vec, rec), 1);
+    CHECK_EQ(rec[0], 0);
+    vec[SEG_R_PH_NEXT] = CLARUS_FEAT_EDGE;
+    CHECK_EQ(clarus_segment_rule(map, 3, vec, rec), 4);
+    CHECK_EQ(rec[1], 3);
+    CHECK_EQ(rec[3], 0);
+    vec[SEG_R_PH] = 1;
+    vec[SEG_R_PH_PREV] = 0;
+    CHECK_EQ(clarus_segment_rule(map, 3, vec, rec), 4);
+    CHECK_EQ(rec[1], 5);
+    CHECK_EQ(rec[2], -1);
+    CHECK_EQ(rec[3], 1);
+    vec[SEG_R_PH_PREV] = CLARUS_FEAT_EDGE;
+    CHECK_EQ(clarus_segment_rule(map, 3, vec, rec), 4);
+    CHECK_EQ(rec[3], 0);
+    vec[SEG_R_PH] = 2;
+    CHECK_EQ(clarus_segment_rule(map, 3, vec, rec), 7);
+    CHECK_EQ(rec[0], 2);
+    CHECK_EQ(rec[1], 6);
+    CHECK_EQ(rec[4], 9);
+    CHECK_EQ(rec[5], -1);
+    CHECK_EQ(rec[6], 0);
+    vec[SEG_R_PH] = -1;
+    CHECK_EQ(clarus_segment_rule(map, 3, vec, rec), 0);
+    vec[SEG_R_PH] = 3;
+    CHECK_EQ(clarus_segment_rule(map, 3, vec, rec), 0);
+}
+
 int main(int argc, char **argv)
 {
     clarus_langdata L;
@@ -336,6 +373,7 @@ int main(int argc, char **argv)
     rc = clarus_realise_ready(&L);
     SKIP_IF_NOSYS(rc, "stage C is a stub");
     CHECK_EQ(rc, 0);
+    test_segment_rules();
     check_two_words(&L);
     check_start_of_stretch(&L);
     check_voided_pause(&L);

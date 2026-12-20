@@ -158,6 +158,8 @@ typedef struct lex_rule {
 
 typedef struct rule_summary {
     clarus_tree_rules leaf;
+    uint32_t midpoints;
+    size_t pair_saving;
     uint32_t predicted, sets;
     lex_rule edit[LEX_RULE_LIMIT];
     size_t nrule, hits;
@@ -239,7 +241,7 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
    makes it again from the trees, and the round trip the caller makes (verify_section_codec)
    holds it to be the same table. */
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees,
-                        uint8_t *codec, rule_summary *stats)
+                        uint8_t *codec, rule_summary *stats, bool procedural)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
@@ -372,6 +374,27 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
 
         fb_reserve(trees, limit);
         packed = clarus_tree_encode(streams, trees->data + trees->len, limit, &stats->leaf);
+        if (procedural && packed && lf.len) {
+            uint8_t *candidate = dc_grow(NULL, limit);
+            clarus_tree_rules trial;
+
+            /* Only the packed branch consumes these bytes now. Keep the
+               first encoding if the calculated leaf IDs cost more. */
+            if (clarus_target_pairs(lf.data, lf.len, sec + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF],
+                                    sec + toff[CLM_T_RECVAL], tn[CLM_T_RECVAL], &stats->midpoints) == CLARUS_E_OK &&
+                stats->midpoints) {
+                streams.target_pairs = true;
+                size_t size = clarus_tree_encode(streams, candidate, limit, &trial);
+
+                if (size && size < packed) {
+                    stats->pair_saving = packed - size;
+                    stats->leaf = trial;
+                    packed = size;
+                    memcpy(trees->data + trees->len, candidate, size);
+                }
+            }
+            free(candidate);
+        }
     }
     *codec = packed ? CLARUS_PK_CODEC_TREE : CLARUS_PK_CODEC_CLM2;
     if (packed) {
@@ -438,6 +461,8 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         }
         fb_put_bytes(out, sec + toff[t], (size_t)tbytes[t]);
     }
+    if (stats->pair_saving)
+        *codec |= CLARUS_PK_TARGET_PAIRS;
     ok = true;
 
 done:
@@ -1554,6 +1579,7 @@ static void print_symbols(FILE *fp, const uint8_t *v, size_t n)
 static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
                         const rule_summary *stats, size_t tree_len, const uint8_t *raw)
 {
+    codec &= (uint8_t)~CLARUS_PK_TARGET_PAIRS;
     if (codec == CLARUS_PK_CODEC_LEX_RULES) {
         size_t edits = 0;
 
@@ -1574,6 +1600,9 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         const clarus_tree_rules *r = &stats->leaf;
 
         fprintf(fp, "%s %s\n", section->tag, section->name);
+        if (stats->pair_saving)
+            fprintf(fp, "  %u calculated midpoints saved %zu tree bytes\n",
+                    (unsigned)stats->midpoints, stats->pair_saving);
         if (stats->sets)
             fprintf(fp, "  %u of %u sets use the shared prefix and implied high bit\n",
                     (unsigned)stats->predicted, (unsigned)stats->sets);
@@ -1592,7 +1621,7 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
 
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
                     uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
-                    FILE *report)
+                    FILE *report, bool procedural)
 {
     fbuf dir = { 0 }, pay = { 0 }, trees = { 0 };
     uint8_t *res = NULL, *check = NULL;
@@ -1620,7 +1649,8 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
         rule_summary stats = { 0 };
 
         if (slen >= clm_hdr_size(CLARUS_CLM_FORMAT_V1) && memcmp(sec, CLM_MAGIC, 4) == 0) {
-            if (!encode_clm2(sec, slen, &tmp, &trees, &cand, &stats))
+            if (!encode_clm2(sec, slen, &tmp, &trees, &cand, &stats,
+                             procedural && strcmp(sections[i].name, "model/targets") == 0))
                 cand = CLARUS_PK_CODEC_RAW;
         } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
                    encode_lex_v2(sec, slen, &tmp)) {

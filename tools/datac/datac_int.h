@@ -96,6 +96,7 @@ struct clarus_datac {
 
     /* The feature lists of a --schema file, in place of the engine's own. */
     bool             schema_file;
+    bool             procedural;
     dc_feat         *feat[CLARUS_FS_N];
     int              nfeat[CLARUS_FS_N];
 
@@ -104,6 +105,7 @@ struct clarus_datac {
 
 /* ---- dc_util.c ------------------------------------------------------------------------------- */
 
+bool dc_procedural_segments(clarus_datac *dc, const clarus_clm *model);
 void dc_init(clarus_datac *dc);
 void dc_free(clarus_datac *dc);
 void *dc_grow(void *p, size_t n);                   /* realloc that exits when memory runs out */
@@ -213,12 +215,12 @@ typedef struct dc_pool_ent {
    or -1 on internal error. */
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
                     uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
-                    FILE *report);
+                    FILE *report, bool procedural);
 
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 
 /* --bundle -o OUT.c [TAG=PACK.pack ...]: deduplicates identical sections across packs into one
    shared embedded pool and emits clarus_pack_<TAG> stubs plus clarus_pack_bundle. 0 or -1. */
-int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report);
+int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, bool procedural);
 
 #endif /* CLARUS_DATAC_INT_H */

@@ -2166,6 +2166,8 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
     if (clarus_datac_errors(dc) != errors)
         return;
     snprintf(section, sizeof section, "model/%s", name);
+    if (dc->procedural && strcmp(name, "realise") == 0 && dc_procedural_segments(dc, &e))
+        return;
     remember(m, section);
     clarus_datac_emit(dc, section, bytes, size, 0, e.bound);
 }

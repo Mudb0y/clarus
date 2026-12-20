@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "datac_int.h"
+#include "model/segment_rule.h"
 #include "pack/filter.h"
 #include "pack/lzma.h"
 
@@ -105,7 +106,7 @@ static int cmp_sec_ref(const void *pa, const void *pb)
 }
 
 static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs, int npacks,
-                              FILE *report)
+                              FILE *report, bool procedural)
 {
     sec_ref *refs = NULL;
     size_t nref = 0, cap_ref = 0;
@@ -123,6 +124,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         for (uint32_t s = 0; s < packs[i].p.nsection; s++) {
             const clarus_pk_dirent *d = clarus_pack_at(&packs[i].p, s);
 
+            if (report && strcmp(d->name, SEG_RULE_SECTION) == 0)
+                fprintf(report, "%s direct sound spelling, %u phonemes, %u bytes\n",
+                        packs[i].tag, (unsigned)d->count, (unsigned)d->size);
             if (nref == cap_ref) {
                 cap_ref = cap_ref > 0 ? cap_ref * 2u : 64u;
                 refs = dc_grow(refs, cap_ref * sizeof *refs);
@@ -231,7 +235,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 
         if (nent > 0) {
             int frc = dc_filter_chunk(fc->raw, fc->raw_size, ents, nent, &filt, &filt_len,
-                                      &trees, &tree_len, report);
+                                      &trees, &tree_len, report, procedural);
             if (frc < 0) {
                 fprintf(stderr, "clarus-datac: pre-filter failed for family '%s'\n", fc->fam);
                 rc = -1;
@@ -308,7 +312,7 @@ done:
     return rc;
 }
 
-int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report)
+int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, bool procedural)
 {
     loaded_pack *packs = NULL;
     fam_chunk *fams = NULL;
@@ -365,7 +369,7 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report)
     }
 
     for (uint32_t f = 0; f < nfam; f++) {
-        if (build_family_chunk(&fams[f], f, packs, nspec, report) != 0) {
+        if (build_family_chunk(&fams[f], f, packs, nspec, report, procedural) != 0) {
             rc = -1;
             goto done;
         }

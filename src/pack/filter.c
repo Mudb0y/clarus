@@ -397,10 +397,118 @@ CLARUS_NOINLINE static bool decode_sets(const uint8_t *src, size_t len, size_t *
     return !size && !byte;
 }
 
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
+/* Rebuild a steady target from the following glide. Only consider
+   two-byte references and three-word records (time shape, x, y).
+   A direct-mapped index bounds both memory and lookup time. A collision
+   just costs an opportunity, since we also check the entire record. */
+enum { MID_LIMIT = 48 + (TREE_MIDPOINT - 48) * 256, MID_SLOTS = 16384 };
+
+static const uint8_t *target_row(const uint8_t *off, uint32_t count, const uint8_t *val,
+                                 uint32_t length, uint32_t i)
+{
+    if (i >= count)
+        return NULL;
+    uint32_t begin = fl_rd32(off + 4u * i);
+    uint32_t end = fl_rd32(off + 4u * (i + 1u));
+
+    if (end > length || end < begin || end - begin != 3)
+        return NULL;
+    return val + 2u * (size_t)begin;
+}
+
+static unsigned steady_slot(uint16_t shape, uint16_t value)
+{
+    return ((uint32_t)shape * 0x9e3779b1u + (uint32_t)value * 0x85ebca77u) >> 18;
+}
+
+static unsigned target_id(const uint8_t *leaf)
+{
+    return 48u + (leaf[0] - 48u) * 256u + leaf[1];
+}
+
+int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t offsets,
+                        const uint8_t *val, uint32_t length, uint32_t *encoded)
+{
+    uint8_t *previous = NULL;
+    int rc = CLARUS_E_DATA;
+
+    if (!offsets || offsets - 1 > MID_LIMIT)
+        return rc;
+    uint32_t count = offsets - 1;
+    uint16_t *index = calloc(MID_SLOTS, sizeof *index);
+
+    if (!index)
+        return CLARUS_E_NOMEM;
+    for (uint32_t i = 48; i < count; i++) {
+        const uint8_t *r = target_row(off, count, val, length, i);
+
+        if (r && fl_rd16(r + 2) == fl_rd16(r + 4))
+            index[steady_slot(fl_rd16(r), fl_rd16(r + 2))] = (uint16_t)i;
+    }
+#ifdef CLARUS_HOST_TOOL
+    uint8_t *first = leaf;
+#endif
+    while (size) {
+        unsigned tag = leaf[0], n = tag < 48 ? 1u : tag < 125 ? 2u : tag < 127 ? 3u : 5u;
+
+        if (tag >= 128 || n > size || (tag == TREE_MIDPOINT && (encoded || leaf[1])))
+            goto done;
+        bool matched = false;
+        if (previous && (encoded || previous[0] == TREE_MIDPOINT)) {
+            unsigned base = n == 1 ? tag : n == 2 ? target_id(leaf) : count;
+            const uint8_t *r = target_row(off, count, val, length, base);
+
+            if (r && fl_rd16(r + 2) != fl_rd16(r + 4)) {
+                int sum = (int16_t)fl_rd16(r + 2) + (int16_t)fl_rd16(r + 4);
+                uint16_t mean = (uint16_t)((sum - (sum < 0)) / 2);
+                unsigned id = index[steady_slot(fl_rd16(r), mean)];
+                const uint8_t *steady = target_row(off, count, val, length, id);
+
+                if (id && steady && fl_rd16(steady) == fl_rd16(r) && fl_rd16(steady + 2) == mean) {
+                    if (encoded) {
+                        if (id == target_id(previous)) {
+                            previous[0] = TREE_MIDPOINT;
+                            previous[1] = 0;
+                            (*encoded)++;
+                            matched = true;
+                        }
+                    } else {
+                        previous[0] = (uint8_t)(48u + ((id - 48u) >> 8));
+                        previous[1] = (uint8_t)(id - 48u);
+                        matched = true;
+                    }
+                }
+            }
+            if (!encoded && !matched)
+                goto done;
+        }
+        previous = !matched && n == 2 ? leaf : NULL;
+#ifdef CLARUS_HOST_TOOL
+        /* Preserve cheap repetitions in the tree coder's recent list. */
+        if (encoded && previous) {
+            for (size_t i = 1; i <= 40 && i <= (size_t)(leaf - first); i++)
+                if (memcmp(leaf - i, leaf, 2) == 0) {
+                    previous = NULL;
+                    break;
+                }
+        }
+#endif
+        leaf += n;
+        size -= n;
+    }
+    if (!previous || previous[0] != TREE_MIDPOINT)
+        rc = CLARUS_E_OK;
+done:
+    free(index);
+    return rc;
+}
+#endif
+
 /* A model of format 2 or 3 (clm_int.h). The header comes through as it is; format 3's CLM_T_YES
    is not in the stream, and is made again from the trees (unfilter_clm2_nodes). */
 CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len,
-                                          const uint8_t *tree, size_t tree_len, bool predict_sets)
+                                          const uint8_t *tree, size_t tree_len, uint8_t codec)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
@@ -457,40 +565,11 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     const uint8_t *data = src + pos;
     uint8_t *expanded = NULL;
 
-    if (tree) {
-        if (!bytes)
-            return CLARUS_E_DATA;
-        expanded = malloc(bytes);
-        if (!expanded)
-            return CLARUS_E_NOMEM;
-        clarus_tree_streams streams = {
-            .nodes = n_nodes,
-            .size = { len_bits, len_op, len_in, len_lt, len_eq, len_lf }
-        };
-        streams.data[0] = expanded;
-        for (int i = 1; i < TREE_STREAMS; i++)
-            streams.data[i] = streams.data[i - 1] + streams.size[i - 1];
-        rc = clarus_tree_decode(streams, tree, tree_len);
-        if (rc != CLARUS_E_OK) {
-            free(expanded);
-            return rc;
-        }
-        data = expanded;
-    } else {
+    if (!tree) {
         if (bytes > enc_len - pos)
             return CLARUS_E_DATA;
         pos += bytes;
     }
-    const uint8_t *op_p = data + len_bits, *in_p = op_p + len_op;
-    const uint8_t *lt_p = in_p + len_in, *eq_p = lt_p + len_lt;
-
-    rc = unfilter_clm2_nodes(data, n_nodes, n_int, op_p, len_op, in_p, len_in,
-                             lt_p, len_lt, eq_p, len_eq, eq_p + len_eq, len_lf,
-                             dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
-                             format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL);
-    free(expanded);
-    if (rc != CLARUS_E_OK)
-        return rc;
 
     if (tn[CLM_T_SET] > 0) {
         uint8_t *sp = dst + toff[CLM_T_SET];
@@ -551,13 +630,51 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         }
     }
 
+    if (tree) {
+        if (!bytes)
+            return CLARUS_E_DATA;
+        expanded = malloc(bytes);
+        if (!expanded)
+            return CLARUS_E_NOMEM;
+        clarus_tree_streams streams = {
+            .nodes = n_nodes,
+            .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
+            .size = { len_bits, len_op, len_in, len_lt, len_eq, len_lf }
+        };
+        streams.data[0] = expanded;
+        for (int i = 1; i < TREE_STREAMS; i++)
+            streams.data[i] = streams.data[i - 1] + streams.size[i - 1];
+        rc = clarus_tree_decode(streams, tree, tree_len);
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
+        if (rc == CLARUS_E_OK && (codec & CLARUS_PK_TARGET_PAIRS))
+            rc = clarus_target_pairs(streams.data[TREE_LEAF], len_lf,
+                                      dst + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF],
+                                      dst + toff[CLM_T_RECVAL], tn[CLM_T_RECVAL], NULL);
+#endif
+        if (rc != CLARUS_E_OK) {
+            free(expanded);
+            return rc;
+        }
+        data = expanded;
+    }
+    const uint8_t *op_p = data + len_bits, *in_p = op_p + len_op;
+    const uint8_t *lt_p = in_p + len_in, *eq_p = lt_p + len_lt;
+
+    rc = unfilter_clm2_nodes(data, n_nodes, n_int, op_p, len_op, in_p, len_in,
+                             lt_p, len_lt, eq_p, len_eq, eq_p + len_eq, len_lf,
+                             dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
+                             format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL);
+    free(expanded);
+    if (rc != CLARUS_E_OK)
+        return rc;
+
     for (int t = 0; t < ntab; t++) {
         if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL ||
             t == CLM_T_YES)
             continue;
         if (tbytes[t] == 0)
             continue;
-        if (t == CLM_T_BITS && predict_sets) {
+        if (t == CLM_T_BITS && (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS) {
             if (!decode_sets(src, enc_len, &pos, dst + toff[CLM_T_SET], tn[CLM_T_SET],
                              dst + toff[t], (size_t)tbytes[t]))
                 return CLARUS_E_DATA;
@@ -1552,8 +1669,13 @@ int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *
                 memcpy(dst + out_pos, src + pay_pos, raw_len);
             rc = CLARUS_E_OK;
         } else if (codec == CLARUS_PK_CODEC_CLM2) {
-            rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len, NULL, 0, false);
-        } else if (codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS) {
+            rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len, NULL, 0, codec);
+        } else if (codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
+                   || codec == (CLARUS_PK_CODEC_TREE | CLARUS_PK_TARGET_PAIRS)
+                   || codec == (CLARUS_PK_CODEC_TREE_SETS | CLARUS_PK_TARGET_PAIRS)
+#endif
+                  ) {
             if (enc_len < 4u)
                 return CLARUS_E_DATA;
             uint32_t size = fl_rd32(src + pay_pos);
@@ -1561,7 +1683,7 @@ int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *
             if (size < 4u || size > tree_len)
                 return CLARUS_E_DATA;
             rc = unfilter_clm2(src + pay_pos + 4u, enc_len - 4u, dst + out_pos, raw_len,
-                                trees, size, codec == CLARUS_PK_CODEC_TREE_SETS);
+                                trees, size, codec);
             trees += size;
             tree_len -= size;
         } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {

@@ -34,6 +34,21 @@
 #include <string.h>
 
 #include "model/feat_schema.h"
+#ifdef CLARUS_PROCEDURAL
+#include "model/segment_rule.h"
+
+static const uint8_t *direct_map(const clarus_langdata *L)
+{
+    if (L->has_model[CLARUS_MODEL_REALISE])
+        return NULL;
+    const clarus_pk_dirent *d = clarus_pack_find(&L->pack, SEG_RULE_SECTION);
+
+    if (!d || d->schema != CLARUS_PK_LAYOUT || d->count != L->inv.nphoneme ||
+        d->count > 64 || d->size != d->count * 2u)
+        return NULL;
+    return clarus_pack_data(&L->pack, d);
+}
+#endif
 
 enum { OF_NONE = -1, OF_INSERTED = -2, OF_FLAP = -3 };
 enum { MAX_SEGS_A_PHONE = 4 };
@@ -49,6 +64,10 @@ int clarus_realise_ready(const clarus_langdata *L)
         return CLARUS_E_ARG;
     if (L->inv.phoneme == NULL || L->inv.sound == NULL || L->inv.nphoneme == 0 || L->inv.nsound < 2)
         return CLARUS_E_DATA;
+#ifdef CLARUS_PROCEDURAL
+    if (direct_map(L))
+        return 0;
+#endif
     if (!L->has_model[CLARUS_MODEL_REALISE] || clarus_clm_find(model_of(L), "seg") < 0)
         return CLARUS_E_DATA;
     return 0;
@@ -229,6 +248,9 @@ int clarus_realise_word(const clarus_langdata *L, clarus_stretch *s, uint32_t wo
         return rc;
     if (word != s->words_realised || word >= s->nword)
         return CLARUS_E_STATE;
+#ifdef CLARUS_PROCEDURAL
+    const uint8_t *map = direct_map(L);
+#endif
     first = s->nseg;
     for (uint32_t k = 0; k < s->word[word].nbrk_before; k++) {
         uint32_t b = s->word[word].brk_before + k;
@@ -252,6 +274,16 @@ int clarus_realise_word(const clarus_langdata *L, clarus_stretch *s, uint32_t wo
 
             if (phone >= s->nphone)
                 return CLARUS_E_INTERNAL;
+#ifdef CLARUS_PROCEDURAL
+            int16_t result[7];
+
+            if (map) {
+                (void)answer(L, s, phone, watch, vec, NULL, NULL);
+                if (!clarus_segment_rule(map, L->inv.nphoneme, vec, result))
+                    return CLARUS_E_DATA;
+                rec = result;
+            } else
+#endif
             if ((rc = answer(L, s, phone, watch, vec, &rec, &width)) != 0)
                 return rc;
             if ((rc = append_segments(L, s, word, phone, rec, vec)) != 0)
