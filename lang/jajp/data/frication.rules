@@ -1,0 +1,445 @@
+#: clarus-data 1
+#: kind frication
+#: lang jajp
+#: origin measured
+#: source Parallel noise levels and timing inferred from the Clarus jajp targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group fricatives S Z f s z
+group glides w y
+group nasals N m n
+group open-or-back a o u
+group stops b d g k p t
+group vowel-context a e i o u c
+
+# Hold the stop closure to R. A second stop suppresses the release.
+# On b it is a single closure continuing to the end of the segment.
+frication A1F A2F A5F AB
+level quiet       0dB  0dB  0dB  0dB
+level velar       0dB 65dB  0dB  0dB
+level open-velar  0dB 70dB  0dB  0dB
+level voiced-tip  0dB  0dB 57dB  0dB
+level tip         0dB  0dB 50dB  0dB
+level lips        0dB  0dB  0dB 70dB
+level hiss        0dB  0dB 65dB  0dB
+level post-stop   0dB  0dB 59dB  0dB
+level sh          0dB  0dB 55dB  0dB
+level sh-low      0dB 65dB 55dB  0dB
+level sh-rounded  0dB 55dB 55dB  0dB
+level zh-low      0dB 62dB  0dB  0dB
+level breath      0dB 55dB  0dB  0dB
+level clear        -  52dB   -    -
+level light        -  48dB   -    -
+level fallback    0dB   -   55dB  0dB
+level affricate   0dB   -    0dB  0dB
+
+within sound=stops
+  when before=stops -> quiet A R
+  when sound=b -> quiet A B
+  when sound=p -> burst lips
+  when sound=k before=a -> burst open-velar
+  when sound=g,k before!=e,i,y -> burst velar
+  when sound=d formants=at-least-5 -> burst voiced-tip
+  when sound=t formants=at-least-5 -> burst tip
+  otherwise -> burst quiet
+end
+
+within sound=S
+  when formants=under-4 -> sh-low A R
+  when before=u -> sh-rounded A R
+  otherwise -> sh A R
+end
+when sound=Z formants=under-4 -> zh-low A R
+when sound=f -> breath A R
+when sound=s after=stops -> post-stop A R
+when sound=s -> hiss A R
+when sound=z formants=at-least-5 -> tip A R
+
+# The second band depends on what preceded the sound. Only an
+# out-of-inventory sound or the edge also uses the fifth band.
+within sound=unlisted,c,edge
+  when after=pause,N,a,o,u,c,edge -> clear A R
+  when after!=pause,N,a,o,u,c,edge -> light A R
+  when sound=c -> affricate A R
+  otherwise -> fallback A R
+end
+otherwise -> quiet A R
+
+frication A3F
+within tail=at-least-3ms
+  when sound=b -> 0dB A B
+  when before=unlisted,pause,S,f,k,p,s,t,edge -> burst 60dB
+  when sound=k before!=open-or-back -> burst 67dB
+  within formants=under-4
+    when sound=t -> burst 50dB
+    when sound=d,n,r,s,t,z -> burst 55dB
+    when before=i sound!=b,f,m,p,w -> burst 65dB
+    when before!=a,i,o,u sound!=b,f,m,p,w -> burst 65dB
+  end
+  when sound=g,k before!=open-or-back -> burst 65dB
+  otherwise -> burst 0dB
+end
+when sound=S -> 65dB A R
+within sound=unlisted,S,Z,f,edge
+  when sound=b,f,m,p,w -> 55dB A R
+  otherwise -> 62dB A R
+end
+when sound=c -> 56dB A R
+within before!=y sound=fricatives formants=under-4
+  when sound!=unlisted,pause,S,f,k,p,s,t,edge -> 50dB A R
+  when after=stops -> 59dB A R
+  otherwise -> 65dB A R
+end
+within previous-class!=vowel,glide,liquid,nasal,fricative,stop sound=r before=i
+  when interior=at-least-46ms -> 0dB A R-10 60dB R-9 R
+  when interior=at-least-34ms -> 0dB A R-9 60dB R>A@1/4 R
+  when interior=at-least-31ms -> 0dB A R-8 60dB R>A@1/4 R
+  within interior=at-least-17ms
+    when interior=under-20ms -> 0dB A A>R@3/4 60dB R>A@1/4 R
+    when two-ahead=a,k,m,s,y two-back!=o -> 0dB A R-7 60dB R>A@1/4 R
+    when two-back=i carry!=before -> 0dB A R-7 60dB R>A@1/4 R
+    otherwise -> 0dB A R>A@1/4 60dB R-4 R
+  end
+  within after=pause
+    when word-size=under-7 three-ahead!=a two-ahead=nasals phrase-type=joined two-back=a -> 0dB A R-3 60dB R>A@1/4 R
+    within word-size=under-5
+      within three-ahead!=a
+        when two-ahead=nasals phrase-type=joined -> 0dB A R-4 60dB R>A@1/4 R
+        otherwise -> 0dB A 60dB A+1 R
+      end
+      when two-back=nasals -> 0dB A 60dB A+1 R
+      when two-ahead!=d -> 0dB A A>R@1/2 60dB A>R@3/4 R
+    end
+    when word-size=under-7 -> 0dB A R-3 60dB R>A@1/4 R
+    when two-back!=i -> 0dB A A>R@1/2 60dB A>R@3/4 R
+  end
+  within after!=pause
+    when two-ahead=e,f,r,t three-ahead!=e -> 0dB A 60dB S+1 R
+    when two-ahead=g,k three-ahead!=o -> 0dB A R-3 60dB R>A@1/4 R
+  end
+  when stress=none phrase-type=pause two-ahead!=n -> 0dB A R-4 60dB R>A@1/4 R
+  within after!=pause
+    when two-ahead!=e,f,g,k,r,t next-stress=none stress=none -> 0dB A A>R@1/2 60dB A>R@3/4 R
+    when next-stress=none two-ahead=nasals -> 0dB A R-3 60dB R>A@1/4 R
+  end
+  otherwise -> 0dB A R-4 60dB R>A@1/4 R
+end
+when before!=y -> 0dB A R
+when sound!=r -> 0dB A R
+within interior=at-least-44ms
+  within after=nasals
+    when three-ahead=d -> 0dB A R-10 60dB S>NA@3/4 R
+    when three-ahead=vowel-context stress=none -> 0dB A R-10 60dB S>NA@3/4 R
+    when two-back=o three-ahead=unlisted,pause,S,f,k,p,s,t,edge carry=before -> 0dB A R-10 60dB S>NA@3/4 R
+  end
+  otherwise -> 0dB A R-10 60dB R-9 R
+end
+within duration=under-54ms
+  within interior=under-4ms
+    when after=edge -> 0dB A 60dB S+1 R
+    otherwise -> 0dB A 60dB A+1 R
+  end
+  when interior=at-least-34ms -> 0dB A R-9 60dB R>A@1/4 R
+  when interior=under-5ms -> 0dB A A+1 60dB A>R@1/2 R
+end
+within duration=under-48ms
+  within next-transition=under-5ms
+    within duration=at-least-24ms
+      when after=open-or-back -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+      within three-ahead=g,k,n,r,t,c
+        within three-ahead!=unlisted,pause,S,f,k,p,s,t,edge
+          when two-back=r -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+          when next-stress=none -> 0dB A R-4 60dB R>A@1/4 R
+        end
+        within three-ahead=unlisted,pause,S,f,k,p,s,t,edge two-back!=a
+          when carry=before -> 0dB A A>R@3/4 60dB R>A@1/4 R
+          otherwise -> 0dB A R-4 60dB R>A@1/4 R
+        end
+      end
+      otherwise -> 0dB A R-3 60dB R>A@1/4 R
+    end
+    when duration=at-least-22ms -> 0dB A M+8 60dB R>A@1/4 R
+    within two-back!=b
+      when interior=at-least-17ms -> 0dB A A>R@3/4 60dB R>A@1/4 R
+      when interior=at-least-14ms -> 0dB A R-4 60dB R>A@1/4 R
+      when interior=at-least-9ms after=a,e,o,u -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+    end
+    when interior=at-least-9ms two-back=nasals three-ahead=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+    within two-back!=b
+      when interior=at-least-9ms -> 0dB A R-3 60dB R>A@1/4 R
+      when after!=vowel-context -> 0dB A A>R@1/2 60dB A>R@3/4 R
+      when after=i -> 0dB A R-3 60dB M+8 R
+      when two-back!=d,g after!=u -> 0dB A A>R@1/2 60dB S>NA@3/4 R
+    end
+    otherwise -> 0dB A R-3 60dB S>NA@3/4 R
+  end
+  when interior=under-20ms -> 0dB A R>A@1/4 60dB R-3 R
+  when interior=under-21ms -> 0dB A R>A@1/4 60dB R-4 R
+  when after=vowel-context -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+  within three-ahead!=unlisted,pause,S,f,k,p,s,t,edge
+    when after=nasals -> 0dB A R-6 60dB R>A@1/4 R
+    when stress!=none carry!=before -> 0dB A R-7 60dB R>A@1/4 R
+    otherwise -> 0dB A R-8 60dB R>A@1/4 R
+  end
+  within two-back=a,o,edge
+    when after!=pause stress=none two-ahead=o next-stress=none -> 0dB A R-7 60dB R>A@1/4 R
+    when word-size=under-5 phrase-type!=pause three-ahead!=d,n,r,s,t,z -> 0dB A R-8 60dB R>A@1/4 R
+  end
+  within two-back!=a,o,edge
+    within word-size=under-6
+      when three-ahead!=fricatives -> 0dB A R-6 60dB R>A@1/4 R
+      when after!=nasals -> 0dB A R-8 60dB R>A@1/4 R
+    end
+    when word-size=6..7 -> 0dB A R-8 60dB R>A@1/4 R
+  end
+end
+within duration=under-54ms
+  within after=i
+    when two-back!=m,n,edge -> 0dB A R>A@1/4 60dB R-4 R
+    when stress=none -> 0dB A R>A@1/4 60dB R-3 R
+  end
+  when duration=at-least-48ms stress=none -> 0dB A R>A@1/4 60dB A>R@3/4+1 R
+end
+within duration=at-least-54ms transition=under-35ms
+  when after=i two-back!=r -> 0dB A R-9 60dB R>A@1/4 R
+  otherwise -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+end
+when interior=at-least-36ms -> 0dB A R>A@1/4 60dB R-8 R
+within duration=at-least-54ms
+  within interior=at-least-31ms
+    when interior=under-34ms -> 0dB A R-8 60dB R>A@1/4 R
+    otherwise -> 0dB A R-9 60dB R>A@1/4 R
+  end
+  within interior=under-27ms
+    within two-back!=unlisted,pause,S,f,k,p,s,t,edge
+      when stress!=none after!=e -> 0dB A R>A@1/4 60dB R-4 R
+      otherwise -> 0dB A R>A@1/4 60dB A>R@3/4+1 R
+    end
+    when stress=none -> 0dB A R>A@1/4 60dB R-4 R
+    otherwise -> 0dB A R-6 60dB R>A@1/4 R
+  end
+end
+otherwise -> 0dB A R-7 60dB R>A@1/4 R
+
+frication A4F
+within tail=at-least-3ms
+  when sound=b -> 0dB A B
+  within formants=4 sound=d,n,r,s,t,z
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge -> burst 55dB
+    otherwise -> burst 50dB
+  end
+  otherwise -> burst 0dB
+end
+within sound=unlisted,S,Z,f,z,edge
+  within sound=S
+    when before=u -> 61dB A R
+    otherwise -> 65dB A R
+  end
+  when sound=S,Z,y -> 55dB A R
+  when sound!=d,n,r,s,t,z -> 30dB A R
+  when formants=under-4 -> 0dB A R
+  otherwise -> 60dB A R
+end
+within same-syllable-ahead=no
+  within sound=fricatives formants=4
+    when after=stops -> 59dB A R
+    otherwise -> 65dB A R
+  end
+  within sound=r previous-class!=vowel,glide,liquid,nasal,fricative,stop before=i
+    when interior=at-least-46ms -> 0dB A R-10 60dB R-9 R
+    when interior=at-least-34ms -> 0dB A R-9 60dB R>A@1/4 R
+    within interior=at-least-17ms
+      when interior=under-20ms -> 0dB A A>R@3/4 60dB R>A@1/4 R
+      within two-back!=i,u,edge
+        when two-ahead=d,n,r,s,t,z two-back!=e -> 0dB A R>A@1/4 60dB R-4 R
+        otherwise -> 0dB A R-8 60dB R>A@1/4 R
+      end
+      when two-ahead=b -> 0dB A R>A@1/4 60dB R-4 R
+      when two-ahead=stops after!=pause -> 0dB A R-8 60dB R>A@1/4 R
+      otherwise -> 0dB A R-7 60dB R>A@1/4 R
+    end
+    within after!=pause
+      when two-ahead=e,f,r,t three-ahead!=e -> 0dB A 60dB S+1 R
+      within two-ahead!=e,f,r,t
+        when carry!=before -> 0dB A A>R@1/2 60dB A>R@3/4 R
+        within stress=none phrase-type!=pause
+          when two-ahead=d,n,r,s,t,z -> 0dB A A>R@1/2 60dB A>R@3/4 R
+          otherwise -> 0dB A R-3 60dB R>A@1/4 R
+        end
+      end
+      otherwise -> 0dB A R-4 60dB R>A@1/4 R
+    end
+    within three-ahead=o,u
+      within two-back=e
+        when two-ahead!=d,n,r,s,t,z -> 0dB A R-3 60dB R>A@1/4 R
+        when three-ahead!=o -> 0dB A A>R@1/2 60dB A>R@3/4 R
+      end
+      when two-ahead=glides -> 0dB A R-4 60dB R>A@1/4 R
+    end
+    within three-ahead!=o,u two-back!=nasals
+      when two-ahead=d -> 0dB A R-3 60dB R>A@1/4 R
+      otherwise -> 0dB A A>R@1/2 60dB A>R@3/4 R
+    end
+    otherwise -> 0dB A 60dB A+1 R
+  end
+end
+within same-syllable-ahead!=no
+  within two-ahead!=unlisted,pause,b,m,n,o,r,u,w,y,z,edge
+    within formants=under-5
+      within sound=fricatives formants=at-least-4
+        when after=stops -> 59dB A R
+        otherwise -> 65dB A R
+      end
+      within before=glides sound=r
+        when after=vowel-context -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+        otherwise -> 0dB A R-9 60dB R>A@1/4 R
+      end
+      when before=i sound=r after=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R-9 60dB R>A@1/4 R
+    end
+    within before=glides sound=r
+      within after=open-or-back
+        within interior=under-13ms
+          when after!=a join!=syllable -> 0dB A A>R@1/2 60dB S>NA@3/4 R
+          otherwise -> 0dB A 60dB A+1 R
+        end
+        when three-ahead=vowel-context interior=under-27ms -> 0dB A R>A@1/4 60dB R-3 R
+        when interior=under-36ms -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+        when interior=under-44ms -> 0dB A R>A@1/4 60dB R-8 R
+      end
+      within interior=under-34ms
+        when interior=at-least-25ms -> 0dB A R-7 60dB R>A@1/4 R
+        when after!=nasals -> 0dB A R-3 60dB R>A@1/4 R
+        when carry=before -> 0dB A A>R@3/4 60dB R>A@1/4 R
+        otherwise -> 0dB A R-4 60dB R>A@1/4 R
+      end
+      when after!=open-or-back interior=under-58ms -> 0dB A R-9 60dB R>A@1/4 R
+      otherwise -> 0dB A R-10 60dB R-9 R
+    end
+    within before=i after=unlisted,pause,S,f,k,p,s,t,edge sound=r
+      within interior=at-least-34ms
+        when interior=under-56ms -> 0dB A R-9 60dB R>A@1/4 R
+        otherwise -> 0dB A R-10 60dB R-9 R
+      end
+      when interior=at-least-31ms -> 0dB A R-8 60dB R>A@1/4 R
+      within interior=at-least-20ms
+        when two-back=i carry!=before -> 0dB A R-7 60dB R>A@1/4 R
+        otherwise -> 0dB A R>A@1/4 60dB R-4 R
+      end
+      when interior=at-least-17ms -> 0dB A A>R@3/4 60dB R>A@1/4 R
+      within stress=none
+        within after!=pause
+          when three-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A A>R@1/2 60dB A>R@3/4 R
+          when next-stress=none phrase-type!=pause -> 0dB A A>R@1/2 60dB A>R@3/4 R
+          otherwise -> 0dB A R-4 60dB R>A@1/4 R
+        end
+        when phrase-type!=joined -> 0dB A 60dB A+1 R
+        when two-back!=a -> 0dB A R-4 60dB R>A@1/4 R
+      end
+      otherwise -> 0dB A R-3 60dB R>A@1/4 R
+    end
+  end
+  within two-ahead=unlisted,pause,b,m,n,o,r,u,w,y,z,edge
+    within sound=r
+      within interior=at-least-44ms
+        within after=nasals
+          when previous-stress=none two-back=o three-ahead!=r carry=before -> 0dB A R-10 60dB S>NA@3/4 R
+          when previous-stress!=none three-ahead!=g,k -> 0dB A R-10 60dB S>NA@3/4 R
+        end
+        otherwise -> 0dB A R-10 60dB R-9 R
+      end
+      within duration=under-54ms
+        within interior=under-4ms
+          when after=edge -> 0dB A 60dB S+1 R
+          otherwise -> 0dB A 60dB A+1 R
+        end
+        when interior=at-least-34ms -> 0dB A R-9 60dB R>A@1/4 R
+        when interior=under-5ms -> 0dB A A+1 60dB A>R@1/2 R
+      end
+      within next-transition=under-5ms
+        within duration=under-24ms
+          when duration=at-least-22ms -> 0dB A M+8 60dB R>A@1/4 R
+          when two-back=b -> 0dB A R-3 60dB S>NA@3/4 R
+          when interior=at-least-17ms -> 0dB A A>R@3/4 60dB R>A@1/4 R
+          when interior=at-least-14ms -> 0dB A R-4 60dB R>A@1/4 R
+        end
+        when duration=under-9ms -> 0dB A A>R@1/2 60dB A>R@3/4 R
+        within duration=under-24ms
+          within two-back!=S,Z,d,g,i,n,w,y
+            when after=i -> 0dB A R-3 60dB M+8 R
+            when after=u -> 0dB A R-3 60dB S>NA@3/4 R
+          end
+          within after=vowel-context
+            when two-back!=S,Z,d,g,i,n,w,y -> 0dB A A>R@1/2 60dB S>NA@3/4 R
+            when three-ahead=b,g,k,o,t,w two-back=stops stress=none -> 0dB A R-3 60dB S>NA@3/4 R
+          end
+          within two-back!=stops
+            when after=i three-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R-3 60dB R>A@1/4 R
+            when after=o join=syllable -> 0dB A A>R@1/2 60dB S>NA@3/4 R
+          end
+          within after=vowel-context
+            when three-ahead=b,g,k,o,t,w -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+            when after!=i -> 0dB A A>R@1/2 60dB S>NA@3/4 R
+          end
+        end
+      end
+      within duration=under-48ms
+        within next-transition=under-5ms
+          when after=open-or-back -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+          within duration=at-least-24ms three-ahead=g,k,n,r,t,c
+            within three-ahead!=unlisted,pause,S,f,k,p,s,t,edge
+              when two-back=r -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+              when next-stress=none -> 0dB A R-4 60dB R>A@1/4 R
+            end
+            within three-ahead=unlisted,pause,S,f,k,p,s,t,edge two-back!=a
+              when carry=before -> 0dB A A>R@3/4 60dB R>A@1/4 R
+              otherwise -> 0dB A R-4 60dB R>A@1/4 R
+            end
+          end
+          otherwise -> 0dB A R-3 60dB R>A@1/4 R
+        end
+        when interior=under-20ms -> 0dB A R>A@1/4 60dB R-3 R
+        when interior=under-21ms -> 0dB A R>A@1/4 60dB R-4 R
+        when after=vowel-context -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+        within after=nasals
+          when three-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 0dB A R-6 60dB R>A@1/4 R
+          when word-size=under-6 three-ahead=g,k stress=none -> 0dB A R-6 60dB R>A@1/4 R
+          when word-size=6..7 -> 0dB A R-8 60dB R>A@1/4 R
+        end
+        when three-ahead!=r after!=pause stress=none two-ahead=o next-stress=none -> 0dB A R-7 60dB R>A@1/4 R
+        within after!=nasals phrase-type!=pause three-ahead!=t word-size=under-7
+          when three-ahead!=r -> 0dB A R-8 60dB R>A@1/4 R
+          when carry=before -> 0dB A R-8 60dB R>A@1/4 R
+        end
+      end
+      within duration=under-54ms
+        within after=i
+          when two-back!=m,n,edge -> 0dB A R>A@1/4 60dB R-4 R
+          when stress=none -> 0dB A R>A@1/4 60dB R-3 R
+        end
+        when duration=at-least-48ms stress=none -> 0dB A R>A@1/4 60dB A>R@3/4+1 R
+      end
+      within duration=at-least-54ms transition=under-35ms
+        when after=i two-back!=r -> 0dB A R-9 60dB R>A@1/4 R
+        otherwise -> 0dB A S>NA@3/4 60dB R>A@1/4 R
+      end
+      when interior=at-least-36ms -> 0dB A R>A@1/4 60dB R-8 R
+      within duration=at-least-54ms
+        within interior=at-least-31ms
+          when interior=under-34ms -> 0dB A R-8 60dB R>A@1/4 R
+          otherwise -> 0dB A R-9 60dB R>A@1/4 R
+        end
+        within interior=under-27ms
+          within two-back!=unlisted,pause,S,f,k,p,s,t,edge
+            when stress!=none after!=e -> 0dB A R>A@1/4 60dB R-4 R
+            otherwise -> 0dB A R>A@1/4 60dB A>R@3/4+1 R
+          end
+          when stress=none -> 0dB A R>A@1/4 60dB R-4 R
+          otherwise -> 0dB A R-6 60dB R>A@1/4 R
+        end
+      end
+      otherwise -> 0dB A R-7 60dB R>A@1/4 R
+    end
+    when sound=fricatives formants=under-5 -> 65dB A R
+  end
+end
+otherwise -> 0dB A R

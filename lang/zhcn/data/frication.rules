@@ -1,0 +1,111 @@
+#: clarus-data 1
+#: kind frication
+#: lang zhcn
+#: origin measured
+#: source Parallel noise levels and timing inferred from the Clarus zhcn targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group before-l pause _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
+group consonants _G _S _X _Z _b _d _f _g _h _k _m _n _p _r _s _t _v _x _z
+group vowels _@ _A _E _I _R _U _V _Y _a _c _i _o _u
+
+frication A1F A2F A3F A4F A5F AB
+level quiet             0dB  0dB  0dB  0dB  0dB  0dB
+level lips              0dB  0dB  0dB  0dB  0dB 70dB
+level front-g           0dB 60dB  0dB  0dB  0dB  0dB
+level back-g            0dB 62dB  0dB  0dB  0dB  0dB
+level velar             0dB 65dB  0dB  0dB  0dB  0dB
+level alveolar          0dB  0dB  0dB  0dB 52dB  0dB
+level aspirated         0dB  0dB  0dB  0dB 56dB  0dB
+level tip               0dB  0dB  0dB  0dB 55dB  0dB
+level rounded-tip       0dB  0dB  0dB  0dB 50dB  0dB
+level retroflex         0dB  0dB  0dB 60dB 50dB  0dB
+level palatal           0dB  0dB 55dB 60dB 55dB  0dB
+level rounded-palatal   0dB  0dB 55dB 60dB 50dB  0dB
+level start             0dB    -    -    -  0dB  0dB
+level fallback          0dB    -    -    - 52dB 70dB
+level middle              - 55dB 55dB 50dB    -    -
+level weak-middle         - 55dB  0dB 50dB    -    -
+level labiodental      55dB 55dB    -    -    - 65dB
+level voiced              -    -    -    -    - 60dB
+level velar-noise         - 65dB    - 50dB    -    -
+level hiss                - 55dB 55dB 55dB 50dB    -
+level after-stop          - 50dB 50dB 50dB 50dB    -
+level sh                  - 50dB 70dB 70dB 60dB    -
+level round-sh            - 50dB 70dB 70dB 55dB    -
+level palatal-noise       -    - 54dB 62dB 60dB    -
+level retroflex-noise     -    - 60dB 65dB 60dB    -
+level high                -    -    -    - 60dB    -
+level spread              -    - 55dB 60dB 62dB    -
+level weak-spread         -    -  0dB 60dB 62dB    -
+level rhotic              -    - 55dB 30dB    -    -
+level weak-rhotic         -    -  0dB 30dB    -    -
+level linked              -    - 55dB  0dB    -    -
+level weak-linked         -    -  0dB  0dB    -    -
+level central             -    -  0dB  0dB    -    -
+level outer             0dB  0dB    -    -  0dB  0dB
+level low               0dB  0dB    -    -    -  0dB
+
+# Stop and affricate releases. Keep both R points even on a silent band.
+when sound=_b,_p -> burst lips
+when sound=_g before=_H,_I,_Y,_c,_i,_y -> burst front-g
+when sound=_g -> burst back-g
+when sound=_k -> burst velar
+when sound=_d -> burst alveolar
+when sound=_D -> burst retroflex
+when sound=_T -> burst aspirated
+when sound=_q before=_w -> burst rounded-palatal
+when sound=_q -> burst palatal
+when sound=_j,_t before=_w -> burst rounded-tip
+when sound=_j,_t -> burst tip
+
+# Out-of-inventory values and the edge have two independent timings.
+within sound=unlisted,edge
+  when before=pause after=_t -> weak-middle A R
+  when next-join=syllable,word after!=_t -> weak-middle A R
+  when after=_t before!=pause -> middle A R
+  when after!=_t next-join!=syllable,word -> middle A R
+  otherwise -> start A R fallback R B
+end
+
+# The active bands sustain their levels. Silent bands fall through
+# to the boundary rules. After _t, soften _s unless a pause follows.
+when sound=_f -> labiodental A R
+when sound=_v -> voiced A R
+when sound=_h -> velar-noise A R
+when sound=_s after=_t before!=pause -> after-stop A R
+when sound=_s -> hiss A R
+when sound=_S before=_O -> round-sh A R
+when sound=_S -> sh A R
+when sound=_X -> palatal-noise A R
+when sound=_Z -> retroflex-noise A R
+when sound=_z -> high A R
+when sound=_x next-join=syllable,word after!=_t -> weak-spread A R
+when sound=_x -> spread A R
+within sound=_r
+  when next-join=none before=pause -> weak-rhotic A R
+  when next-join=none -> rhotic A R
+  when before=pause -> weak-linked A R
+  when next-join=syllable,word after!=_t -> weak-linked A R
+  otherwise -> linked A R
+end
+
+# Some silent intervals need only the point at A.
+within sound=_l
+  when next-class!=vowel,diphthong,glide after=before-l join=none -> quiet A
+  when next-join!=none after!=consonants -> quiet A
+end
+
+within after=_R
+  when next-join=word before=_t -> quiet A
+  within next-join!=word join=none
+    when sound=vowels -> central A
+    when sound=_E -> outer A
+    when before=pause sound=_a -> outer A
+    when before!=pause sound=_A -> outer A
+  end
+end
+when after=_@,_A,_E,_I,_U,_V,_Y,_a,_c,_i,_o,_u sound=_y next-join!=none -> quiet A
+when after=_c sound=_A join=none before=_n -> quiet A
+when after=_c sound=_A join=none -> low A
+otherwise -> quiet A R

@@ -462,7 +462,8 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         /* An inclusive count interval uses a pair of existing thresholds.
            This keeps the cut points available for diagnostic reuse. */
         if (upper && *yes && arg[0] >= '0' && arg[0] <= '9' &&
-            (section == DC_BANDS || section == DC_GLOTTAL || !strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
+            (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION ||
+             !strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
             t->name = thresholds[i].feature;
             t->op = CLM_N_LT;
             return interval(t, arg, yes, upper, 0, INT16_MAX);
@@ -1300,7 +1301,9 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     dc_select *tracks[MAX_BANDS];
     dc_select *band_levels = NULL, *band_spans = NULL;
     bool band_span = false;
-    dc_glottal_level *levels = NULL;
+    bool db = section == DC_FRICATION;
+    bool timed = db || section == DC_GLOTTAL;
+    dc_timed_level *levels = NULL;
     int count = 0;
     for (int i = first; i < f->nline; i++) {
         int line = f->line[i].no;
@@ -1325,19 +1328,21 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 goto bad;
             continue;
         }
-        if (!count && section == DC_GLOTTAL) {
-            if (strcmp(w[0], "glottal") || n < 2 || n > 3)
+        if (!count && timed) {
+            static const char *const source[] = { "OQ", "DI", NULL };
+            static const char *const noise[] = { "A1F", "A2F", "A3F", "A4F", "A5F", "AB", NULL };
+            if (strcmp(w[0], db ? "frication" : "glottal") || n < 2 || n > (db ? DC_LEVEL_COLUMNS : 2) + 1)
                 goto bad;
             levels = NULL;
             count = n - 1;
             for (int j = 0; j < count; j++) {
                 const char *name = w[j + 1];
-                if (strcmp(name, "OQ") && strcmp(name, "DI"))
+                if (dc_name_find(db ? noise : source, name) < 0)
                     goto bad;
                 dc_select *s = begin_track(dc, f, line, name, &dc->adjustments);
                 if (!s)
                     goto bad;
-                s->shaped = s->glottal = true;
+                s->shaped = s->timed = true;
                 tracks[j] = s;
             }
             started = true;
@@ -1414,8 +1419,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         if (!count)
             goto bad;
         unsigned r = tracks[0]->header.rules;
-        if (section == DC_GLOTTAL && !strcmp(w[0], "level")) {
-            if (r || current || !dc_glottal_level_add(dc, &levels, w, n, count))
+        if (timed && !strcmp(w[0], "level")) {
+            if (r || current || !dc_timed_level_add(dc, &levels, w, n, count, db))
                 goto bad;
             continue;
         }
@@ -1505,7 +1510,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             dc_predicate t = { 0 };
             bool yes;
             int upper = INT32_MIN;
-            bool intervals = section == DC_PAUSES || section == DC_BANDS || section == DC_GLOTTAL || contour;
+            bool intervals = section == DC_PAUSES || section == DC_BANDS || timed || contour;
             if (!condition(dc, groups, w[k], &t, &yes, intervals ? &upper : NULL, section))
                 goto bad;
             if (section == DC_PAUSES && strcmp(tracks[0]->name, "pause.lead"))
@@ -1529,8 +1534,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             current = child;
             continue;
         }
-        if (section == DC_GLOTTAL) {
-            if (!dc_glottal_action(tracks, count, r, line, levels, w + arrow + 1, n - arrow - 1))
+        if (timed) {
+            if (!dc_timed_action(tracks, count, r, line, levels, w + arrow + 1, n - arrow - 1, db))
                 goto bad;
         } else if (tracks[0]->shaped && !hold(tracks, count, r, w + arrow + 1, n - arrow - 1)) {
             goto bad;
@@ -1592,7 +1597,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             } else if (section == DC_HEIGHTS) {
                 if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, &row[j]->result))
                     goto bad;
-            } else if (scalar && !s->glottal) {
+            } else if (scalar && !s->timed) {
                 length_name *l = find_length(lengths, w[arrow + 1]);
                 if (l)
                     row[j]->result = l->value;
@@ -1613,16 +1618,17 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             if (current)
                 current->closed = true;
             else {
-                if (section == DC_GLOTTAL)
+                if (timed)
                     for (int j = 0; j < count; j++)
-                        if (!dc_glottal_finish(tracks[j]))
+                        if (!dc_timed_finish(tracks[j]))
                             goto bad;
                 count = 0;
             }
         }
         continue;
     bad:
-        clarus_datac_error(dc, f, line, "%s", section == DC_GLOTTAL ? "invalid glottal track, level, condition or time" :
+        clarus_datac_error(dc, f, line, "%s", db ? "invalid frication track, level, condition or time" :
+                           section == DC_GLOTTAL ? "invalid glottal track, level, condition or time" :
                            section == DC_BANDS ? "invalid acoustic band, condition, span or frequency" :
                            section == DC_HEIGHTS ? "invalid pitch height, condition or units" :
                            section == DC_PLACEMENT ? "invalid pitch placement, condition or time" :
@@ -1635,7 +1641,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         return -1;
     }
     if (count || (scalar ? !started : !dc->adjustments))
-        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", section == DC_GLOTTAL ? "a glottal program" :
+        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", db ? "a frication program" :
+                           section == DC_GLOTTAL ? "a glottal program" :
                            section == DC_BANDS ? "a level and span" :
                            section == DC_HEIGHTS ? "a pitch height" :
                            section == DC_PLACEMENT ? "a pitch placement" :
@@ -1651,7 +1658,7 @@ int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int
     int rc = parse_programs(dc, f, first, unit, section);
     if (rc < 0 && (section == DC_OWNERSHIP || section == DC_COUNTS || section == DC_PLACEMENT || section == DC_HEIGHTS))
         dc->pitch_programs = NULL;
-    else if (rc < 0 && (section == DC_BANDS || section == DC_GLOTTAL))
+    else if (rc < 0 && (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION))
         dc->adjustments = NULL;
     else if (rc < 0)
         dc->timing_programs = NULL;

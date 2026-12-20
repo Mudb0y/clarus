@@ -727,8 +727,10 @@ current syllable with zero and the preceding syllable with one.
 Output type 11 (`CLM_O_COUNT`) returns the [pitch target count](COUNTS.md)
 as an integer from 0 to 8. Output type 12 (`CLM_O_PLACE`) selects a
 record. In the local feature set, a [glottal source record](GLOTTAL.md)
-gives a shape followed by zero to four levels in point order. The
-shape has one time form per level. In the pitch feature set, the first
+gives a shape followed by zero to four levels in point order. A
+[frication record](FRICATION.md) has the same layout with up to five
+levels. A burst has four points including both sides of the release.
+The shape has one time form per level. In the pitch feature set, the first
 value in a [pitch time record](PLACEMENT.md) identifies a shape
 with one time form. The second selects its reference
 segment, with zero for the nucleus anchor, one for the syllable's first

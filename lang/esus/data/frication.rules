@@ -1,0 +1,303 @@
+#: clarus-data 1
+#: kind frication
+#: lang esus
+#: origin measured
+#: source Parallel noise levels and timing inferred from the Clarus esus targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group alveolars R d l n r s t z
+group fricatives B D G S f j s z v Z
+group glides w y
+group labials B b m p w
+group liquids L R l r
+group oral-stops b d g k p t
+group vowels a e i o u
+
+frication A1F
+when sound=r before=L,S,f,k,p,s,t after=a,e,i,l,o,u,w,y,edge -> omit
+when sound!=unlisted,L,b,d,g,k,p,t,edge -> 0dB A R
+when before=r sound=alveolars -> burst 0dB
+when before=l sound=alveolars -> burst 0dB
+within sound!=unlisted,L,g,k,p,t,edge before!=vowels
+  when before!=glides -> 0dB A R
+  when sound!=alveolars -> 0dB A R
+end
+when next-join=syllable sound=g -> 0dB A B
+when next-class=vowel,glide,liquid,nasal,fricative next-join=syllable sound=G,g,j,k,ng before=fricatives -> 0dB A R
+when sound=k before=fricatives -> 0dB A R
+when sound=k before=pause -> burst 0dB
+within next-class!=vowel,glide,liquid,nasal,fricative
+  when sound=k,p -> 0dB A R
+  when sound=G,g,j,k,ng next-join!=none -> 0dB A B
+  when sound!=G,L,R,g,j,k,l,r,ng before=pause -> 0dB A R R B B
+end
+otherwise -> burst 0dB
+
+frication A2F
+when sound=r before=L,S,f,k,p,s,t after=a,e,i,l,o,u,w,y,edge -> omit
+when sound!=unlisted,G,L,S,b,d,g,j,k,p,t,edge -> 0dB A R
+when before=r sound=alveolars -> burst 0dB
+when before=l sound=alveolars -> burst 0dB
+within sound!=unlisted,G,L,S,g,j,k,p,t,edge before!=vowels
+  when before!=glides -> 0dB A R
+  when sound!=alveolars -> 0dB A R
+end
+when sound=p next-class!=vowel,glide,liquid,nasal,fricative -> 0dB A R
+when sound=p,t next-class!=vowel,glide,liquid,nasal,fricative before=pause -> 0dB A R R B B
+within sound=S,f,j,s
+  when before=i sound!=S,Z -> 0dB A R
+  when before=y sound!=S,Z -> 0dB A R
+end
+when sound=unlisted,pause,k,edge before=unlisted,pause,L,N,R,a,e,l,m,n,o,r,u,w,ng,edge -> burst 65dB
+when sound=unlisted,pause,k,p,t,edge before=i,y -> burst 0dB
+when sound=unlisted,pause,S,f,j,k,s,edge -> 60dB A R
+within sound=fricatives
+  when before=e,i,y after!=l -> 0dB A R
+  otherwise -> 70dB A R
+end
+within sound=unlisted,G,S,g,j,k,edge
+  when next-join!=none -> 0dB A B
+  when before!=i,y -> burst 50dB
+end
+otherwise -> burst 0dB
+
+frication A3F
+within sound!=unlisted,L,S,g,k,p,t,Z,edge
+  within tail=under-3ms
+    within sound=j
+      when before!=unlisted,i,j,o,u,w,y,edge after!=unlisted,j,n,o,u,w -> 0dB A R
+      when before=i,y -> 60dB A R
+      otherwise -> 35dB A R
+    end
+    within sound=r
+      within before=unlisted,L,S,f,k,p,r,s,t,edge after=unlisted,pause,a,e,i,l,o,r,u,w,y,ng,edge interior=under-14ms
+        when interior=at-least-10ms -> 65dB A>R@1/2 R
+        within after!=e,i,u,w,y
+          when two-back=B,R,i,j,y after!=a stress!=none -> 65dB A>R@2/5+1 R
+          within two-back!=B,R,i,j,y
+            when syllable-size=at-least-8 -> 65dB A>R@2/5+1 R
+            when three-ahead=pause after!=a before=alveolars -> 65dB A>R@2/5+1 R
+          end
+          when three-ahead!=pause after!=a two-back=D,n before!=alveolars -> 65dB A>R@2/5+1 R
+          when after!=a two-back!=D,n stress!=none before=alveolars next-join!=none -> 65dB A>R@2/5+1 R
+        end
+        within transition=at-least-3ms
+          when after!=e,i,u,w,y -> 65dB S+6 R
+          when two-back=unlisted,pause,D,G,N,f,g,i,m,w,z,ng,Z -> 65dB S+6 R
+          when word-accent=weak first-word=no -> 65dB S+6 R
+          when word-accent!=weak stress=none after!=glides -> 65dB S+6 R
+        end
+      end
+      when interior=under-14ms transition=at-least-3ms word-accent!=weak after=u before=s next-join=none -> 65dB S+6 R
+      within before=unlisted,L,S,f,k,p,r,s,t,edge after=unlisted,pause,a,e,i,l,o,r,u,w,y,ng,edge
+        when interior=at-least-14ms duration=under-15ms -> 65dB S+6 R
+        otherwise -> 65dB A>R@2/5+1 R
+      end
+    end
+    when sound=unlisted,L,S,g,j,k,p,s,t,z,Z,edge formants=under-4 -> 50dB A R
+    when sound=G before=unlisted,G,e,i,y,edge after!=l -> 70dB A R
+    otherwise -> 0dB A R
+  end
+  within sound=alveolars
+    when formants=under-4 -> burst 55dB
+    when formants=at-least-5 before!=r -> burst 60dB
+  end
+end
+within sound=unlisted,L,S,g,k,p,t,Z,edge
+  within sound=fricatives
+    when sound!=unlisted,pause,S,f,j,k,p,s,t,edge -> 65dB A R
+    otherwise -> 62dB A R
+  end
+  when sound=liquids -> burst 65dB
+  within sound!=g,k,p
+    within phoneme!=C
+      within formants=at-least-5
+        when before=R,r next-join!=word -> burst 0dB
+        when before=pause -> 0dB A R 55dB R B 0dB B
+        otherwise -> burst 55dB
+      end
+      when formants=under-4 before=pause -> 0dB A R 50dB R B 0dB B
+      within formants=at-least-4
+        when before!=unlisted,pause,S,t,edge -> burst 0dB
+        when before!=fricatives -> 0dB A R R B B
+      end
+    end
+    otherwise -> burst 50dB
+  end
+  when sound=labials before=fricatives -> burst 0dB
+  within before=pause,B,D,G,b,d,g,k,p,s,t
+    within sound=unlisted,pause,S,f,j,k,p,s,t,edge
+      when before!=B,D,G,S,b,d,f,g,j,k,p,s,t,z,v,Z sound!=labials -> burst 0dB
+      otherwise -> 0dB A R
+    end
+    when next-join!=none -> 0dB A B
+  end
+  within next-join=syllable
+    when sound!=unlisted,pause,S,f,j,k,p,s,t,edge -> 0dB A B
+    within sound!=labials
+      when before=fricatives -> 0dB A R
+      when before=glides -> burst 65dB
+    end
+  end
+  within before=y
+    when sound=k -> burst 65dB
+    when sound!=labials -> burst 55dB
+  end
+  when before=i sound!=unlisted,pause,S,f,j,k,p,s,t,edge -> burst 55dB
+  when next-join!=syllable before=i sound!=labials -> burst 65dB
+  when before=fricatives sound=k -> 0dB A R
+end
+otherwise -> burst 0dB
+
+frication A4F
+within sound!=unlisted,L,S,g,j,k,p,s,t,z,Z,edge tail=at-least-3ms
+  within sound=alveolars
+    within formants=at-least-5
+      when before=r -> burst 60dB
+      otherwise -> burst 70dB
+    end
+    when formants=at-least-4 -> burst 55dB
+  end
+  otherwise -> burst 0dB
+end
+within sound=r
+  within before=unlisted,L,S,f,k,p,r,s,t,edge after=unlisted,pause,a,e,i,l,o,r,u,w,y,ng,edge interior=under-14ms
+    when interior=at-least-10ms -> 45dB A>R@1/2 R
+    within after!=e,i,u,w,y
+      when two-back=B,R,i,j,y after!=a stress!=none -> 45dB A>R@2/5+1 R
+      within two-back!=B,R,i,j,y
+        when syllable-size=at-least-8 -> 45dB A>R@2/5+1 R
+        when three-ahead=pause after!=a before=alveolars -> 45dB A>R@2/5+1 R
+      end
+      when three-ahead!=pause after!=a two-back=D,n before!=alveolars -> 45dB A>R@2/5+1 R
+      when after!=a two-back!=D,n stress!=none before=alveolars next-join!=none -> 45dB A>R@2/5+1 R
+    end
+    within transition=at-least-3ms
+      when after!=e,i,u,w,y -> 45dB S+6 R
+      when two-back=unlisted,pause,D,G,N,f,g,i,m,w,z,ng,Z -> 45dB S+6 R
+      when word-accent=weak first-word=no -> 45dB S+6 R
+      when word-accent!=weak stress=none after!=glides -> 45dB S+6 R
+    end
+  end
+  when interior=under-14ms transition=at-least-3ms word-accent!=weak after=u before=s next-join=none -> 45dB S+6 R
+  within before=unlisted,L,S,f,k,p,r,s,t,edge after=unlisted,pause,a,e,i,l,o,r,u,w,y,ng,edge
+    when interior=at-least-14ms duration=under-15ms -> 45dB S+6 R
+    otherwise -> 45dB A>R@2/5+1 R
+  end
+end
+when sound=p before=fricatives -> burst 0dB
+within sound=g,k,p
+  when sound=unlisted,pause,S,f,j,k,s,t,edge before!=B,D,G,S,b,d,f,g,j,k,p,s,t,z,v,Z -> burst 0dB
+  within before=pause,B,D,G,b,d,g,k,p,s,t
+    when sound=unlisted,pause,S,f,j,k,p,s,t,edge -> 0dB A R
+    when next-join!=none -> 0dB A B
+  end
+end
+when before=fricatives sound=k -> 0dB A R
+within sound=g,k,p
+  when before=fricatives next-join=syllable -> 0dB A B
+  when next-join=syllable sound!=unlisted,pause,S,f,j,k,p,s,t,edge -> 0dB A B
+  otherwise -> burst 0dB
+end
+when sound=S -> 62dB A R
+within sound=unlisted,L,g,k,p,t,edge
+  within before!=unlisted,S,r,edge sound!=liquids formants=at-least-5
+    within before=unlisted,pause,R,S,r,edge
+      when before!=liquids -> 0dB A R 65dB R B 44dB B
+      when next-join!=word -> burst 55dB
+    end
+    otherwise -> burst 65dB
+  end
+  when sound!=liquids formants=under-4 before=pause -> 0dB A R 45dB R B 44dB B
+  when before!=unlisted,R,S,a,e,i,l,o,r,u,w,y,edge sound!=liquids formants=under-4 -> burst 45dB
+  within sound!=liquids
+    when formants=under-4 before=i,y -> burst 0dB
+    when before=pause -> 0dB A R 50dB R B 44dB B
+  end
+  when before=unlisted,S,r,edge sound!=liquids phoneme=C -> burst 55dB
+  within sound!=liquids
+    within formants=at-least-5
+      when before=fricatives -> burst 65dB
+      otherwise -> burst 55dB
+    end
+    when before=fricatives formants=under-4 -> burst 55dB
+  end
+  otherwise -> burst 50dB
+end
+when sound=S,Z -> 50dB A R
+within sound=unlisted,L,S,g,j,k,p,s,t,z,Z,edge
+  when sound!=alveolars before!=i,o,u,w,y after!=o,u,w -> 35dB A R
+  when formants=4 sound=alveolars -> 50dB A R
+  when formants=at-least-5 sound=alveolars -> 45dB A R
+end
+otherwise -> 0dB A R
+
+frication A5F
+when sound=d,t before=vowels formants=at-least-5 -> burst 60dB
+when sound=b,d before=vowels -> burst 0dB
+when sound=d,t before=glides formants=under-5 -> burst 0dB
+within sound=b,d
+  when before=glides sound=alveolars -> burst 60dB
+  when before=r sound=alveolars -> burst 0dB
+end
+when sound=d,t before=l formants=under-5 -> burst 0dB
+when sound=d before=l -> burst 60dB
+when sound=r before=L,S,f,k,p,s,t after=a,e,i,l,o,u,w,y,edge -> omit
+within sound=unlisted,L,g,k,p,s,t,z,edge
+  when sound=liquids -> burst 50dB
+  within sound=R,d,l,n,r,t
+    when phoneme!=C before=fricatives formants=at-least-5 -> burst 60dB
+    when before=R,r next-join!=none,syllable formants=at-least-5 -> burst 60dB
+    when formants=at-least-5 before=pause -> 0dB A R 60dB R B 45dB B
+    when before!=R,S,r formants=at-least-5 -> burst 60dB
+    when before=pause -> 0dB A R 55dB R B 45dB B
+    when before!=R,S,a,e,i,l,o,r,u,w,y -> burst 55dB
+  end
+  when sound=labials before=fricatives -> burst 0dB
+  when sound=unlisted,pause,k,t,edge before!=B,D,G,S,b,d,f,g,j,k,p,s,t,z,v,Z -> burst 0dB
+end
+when sound=unlisted,pause,k,p,t,edge before=pause,B,D,G,b,d,g,k,p,s,t -> 0dB A R
+when sound=unlisted,L,g,k,p,t,edge before=pause,B,D,G,b,d,g,k,p,s,t next-join!=none -> 0dB A B
+when before=fricatives sound=k -> 0dB A R
+within sound=unlisted,L,g,k,p,s,t,z,edge
+  when sound!=alveolars before=fricatives next-join=syllable -> 0dB A B
+  within sound!=fricatives
+    when next-join=syllable sound!=unlisted,pause,S,f,j,k,p,s,t,edge -> 0dB A B
+    otherwise -> burst 0dB
+  end
+  when formants=at-least-5 -> 55dB A R
+end
+otherwise -> 0dB A R
+
+frication AB
+within sound!=unlisted,D,L,d,f,g,k,p,t,v,edge
+  when sound=oral-stops before=vowels -> burst 60dB
+  when sound=r before=L,S,f,k,p,s,t after=a,e,i,l,o,u,w,y,edge -> omit
+  when stress!=none word-accent!=weak -> 0dB A R
+  when before=d sound=s -> 60dB A R
+  when before=l sound=s stress=none -> 60dB A R
+  when before=r sound=s stress=none -> 60dB A R
+end
+within sound=unlisted,D,L,d,f,g,k,p,t,v,edge
+  within next-join=syllable sound=G,g,j,k,ng
+    when sound!=unlisted,pause,S,f,j,k,p,s,t,edge -> 0dB A B
+    when before=B,D,G,S,b,d,f,g,j,p,s,t,z,v,Z -> 0dB A R
+  end
+  when next-join!=syllable sound=k before=B,D,G,S,b,d,f,g,j,k,p,s,t,z,v,Z -> 0dB A R
+  within sound=L,g,k,t
+    when next-join!=syllable sound!=L,R,k,l,r before=pause -> 0dB A R R B B
+    otherwise -> burst 0dB
+  end
+  within sound!=unlisted,pause,S,f,j,k,p,s,t,edge
+    within sound!=fricatives
+      when after=pause,N,a,e,i,l,m,n,o,u,edge before!=unlisted,pause,a,d,e,i,l,o,r,u,w,y,edge -> 0dB A R
+      when after=vowels -> 60dB A R 0dB R B
+      when after=pause,N,a,e,i,l,m,n,o,u,edge -> burst 0dB
+      when before=unlisted,pause,a,d,e,i,l,o,r,u,w,y,edge -> 60dB A R 0dB R B
+    end
+    otherwise -> 60dB A R
+  end
+  when sound=fricatives -> 55dB A R
+  when before!=pause,b,d,g,k,p,t -> burst 60dB
+end
+otherwise -> 0dB A R

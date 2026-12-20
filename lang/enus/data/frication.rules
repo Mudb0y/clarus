@@ -1,0 +1,2480 @@
+#: clarus-data 1
+#: kind frication
+#: lang enus
+#: origin measured
+#: source Parallel noise levels and timing inferred from the Clarus enus targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group after-d A E H I R U X a c e i o u x L
+group alveolars F d l n r s t z L
+group dentals D T
+group fricatives D S T Z f s v z
+group glides w y
+group labials b m p w
+group labiodentals f v
+group liquids l r
+group nasals G m n
+group oral-stops b d g k p t
+group postalveolars S Z
+group short-release F d
+group velars G g k
+group vowels A E H I R U X a c e i o u x
+
+frication A1F
+when sound=unlisted,L,edge -> 0dB A R
+when sound!=unlisted,F,T,b,d,f,g,k,p,t,L,edge -> 0dB A R
+when sound=labiodentals -> 55dB A R
+within before=oral-stops
+  within sound!=d
+    when sound=t before=F,d,l,n,r,s,t,z -> 0dB A R
+    within sound=b,d,g,k,p before!=F,d,l,n,r,s,t,z
+      when sound=k before!=labials -> 0dB A R
+      within sound!=k
+        when before=labials sound=labials -> 0dB A B
+        when before!=labials sound!=labials -> 0dB A B
+      end
+    end
+    otherwise -> burst 0dB
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within after=D,F,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,?,edge syllable-size=at-least-3
+      within after=n
+        within two-ahead!=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within two-back!=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            within segment-index=under-2
+              when syllable-size=at-least-4 stress!=none -> burst 0dB
+              otherwise -> 0dB A B
+            end
+            within two-back=nasals
+              when stress=secondary next-join!=none -> 0dB A B
+              when stress!=secondary next-join=none before!=labials -> 0dB A B
+            end
+            when two-back!=nasals three-ahead=A next-join=none -> 0dB A B
+          end
+          when before=g stress=primary -> burst 0dB
+          within two-back=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            when segment-index=under-4 -> 0dB A B
+            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          end
+        end
+        within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within segment-index=under-3
+            when three-ahead!=a two-back=H before=g -> burst 0dB
+            within two-back!=E
+              when three-ahead!=a -> 0dB A B
+              when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            end
+          end
+          when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
+        end
+      end
+      otherwise -> burst 0dB
+    end
+    within after=m
+      within segment-index=under-3
+        when two-ahead=E,I,S,X,a,e,v,? two-back=E,R,a,c,i,n,u,edge syllable-size=at-least-3 -> burst 0dB
+        within two-ahead!=E,I,S,X,a,e,v,?
+          within three-ahead=X,c,k
+            when stress!=none before!=k -> 0dB A B
+            otherwise -> burst 0dB
+          end
+          when two-ahead=R next-join=none before=labials -> burst 0dB
+          within two-ahead!=R
+            when three-ahead=z two-back!=vowels -> burst 0dB
+            within three-ahead!=z
+              when two-back=R before=labials next-join!=none -> burst 0dB
+              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 0dB
+            end
+          end
+        end
+      end
+      within segment-index=at-least-3
+        within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge
+          when three-ahead!=s two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          within two-ahead!=f
+            when three-ahead!=s -> burst 0dB
+            when before!=labials -> burst 0dB
+          end
+        end
+        when two-back=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge before=labials stress=primary next-join=none -> burst 0dB
+      end
+    end
+  end
+  otherwise -> 0dB A B
+end
+within before=nasals
+  within sound=t
+    when before=labials -> 0dB A B
+    when before=F,d,l,n,r,s,t,z -> 0dB A R
+  end
+  within sound!=t
+    when sound=labials before=labials -> 0dB A B
+    when sound=d before=F,d,l,n,r,s,t,z -> 0dB A B
+  end
+  otherwise -> burst 0dB
+end
+within before!=unlisted,G,b,d,g,k,m,n,p,t,y,z,?,edge
+  within before=F,d,l,n,r,s,t,z sound=F,d,l,n,r,s,t,z
+    within next-join=none
+      when sound=d before!=liquids -> 0dB A B
+      when sound!=short-release before=l -> 0dB A B
+    end
+    within next-join!=none sound!=F
+      when before=liquids sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      when before!=liquids sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+    end
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within before=glides sound=d next-join!=none
+      when next-join=syllable next-stress!=none -> burst 0dB
+      otherwise -> 0dB A B
+    end
+    when before=R join=word same-word-ahead=no after!=o -> 0dB A R
+  end
+  otherwise -> burst 0dB
+end
+within sound!=F,T,b,g,k,p
+  within same-word-ahead=no
+    when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+    within before!=? after!=t
+      within stress!=secondary
+        when after=u before!=fricatives -> burst 0dB
+        within after!=u
+          when after=a before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          within after=fricatives
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when before!=fricatives next-join=none -> burst 0dB
+          end
+          when after=w before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=x before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=o before!=fricatives next-join=none -> burst 0dB
+          within after=H
+            when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            otherwise -> burst 0dB
+          end
+          when after=U next-join=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=R sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          when after=E stress=none -> burst 0dB
+        end
+        otherwise -> 0dB A B
+      end
+      within after!=E,x
+        when after=A sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        otherwise -> 0dB A B
+      end
+    end
+    otherwise -> burst 0dB
+  end
+  within before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=D,F,G,S,T,Z,b,d,f,g,k,p,s,t,v,z,?,edge
+    within after=nasals
+      within two-ahead=A,E,T,e,f,g,i,o,w
+        within two-back=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge
+          when next-join=none after=alveolars stress=primary -> 0dB A B
+          when syllable-size=at-least-4 -> burst 0dB
+          when after!=alveolars stress!=primary -> burst 0dB
+        end
+        when two-back!=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge after=alveolars -> burst 0dB
+      end
+      within two-ahead!=A,E,T,e,f,g,i,o,w
+        when three-ahead=Z,f,l,v,z two-ahead=R,a,d,m -> burst 0dB
+        when three-ahead!=Z,f,l,v,z two-back=H,g after!=alveolars -> burst 0dB
+        when two-back=a two-ahead=a -> burst 0dB
+      end
+    end
+    otherwise -> 0dB A B
+  end
+  within before!=?
+    within two-ahead=A,D,E,F,G,H,S,T,e,o,p,s,w,x,L
+      within after!=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+        within two-back=unlisted,pause,D,H,T,d,l,m,r,L
+          within after=A,E,G,H,X,k,o,s,t,u,x,y
+            within join=none
+              when stress=secondary after=A before=fricatives -> burst 0dB
+              within after=A,G,X,k,u stress=secondary next-join=none
+                when after!=X -> 0dB A B
+                when before=fricatives -> 0dB A B
+              end
+            end
+            within stress!=secondary next-join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+              when before!=fricatives -> 0dB A B
+            end
+            within join=none after=A,G,X,k,u
+              when stress!=secondary next-join!=none after!=nasals -> 0dB A B
+              otherwise -> burst 0dB
+            end
+            when stress=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when after=vowels sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+            within join=none stress!=none after=vowels
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+            when join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+          within after!=A,E,G,H,X,k,o,s,t,u,x,y
+            within after=I,R,m
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+            within next-join=none
+              when after=I,R,f,m -> burst 0dB
+              when after=a stress=none before!=fricatives -> 0dB A B
+            end
+            when after=a,b,c stress!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when next-join=none after=a -> burst 0dB
+            within after!=l,r,L
+              within next-join=none
+                when stress=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+                within after!=a,b,c
+                  when stress!=secondary -> burst 0dB
+                  when join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                end
+              end
+              when after!=a,b,c join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=a before!=fricatives -> burst 0dB
+            when after!=l,r,L next-join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          end
+          otherwise -> 0dB A B
+        end
+        within three-ahead=unlisted,S,n,r,v,w,edge
+          within after=A,E,G,I,n,o,p,u,x,y,z
+            when after=velars before=fricatives -> burst 0dB
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when after!=velars before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+          within after!=A,E,G,I,n,o,p,u,x,y,z
+            within join!=syllable stress=secondary
+              when after=R,k,edge sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+              when after=nasals before!=fricatives -> burst 0dB
+            end
+            when stress!=none after=l,r,L -> 0dB A B
+            within join!=syllable stress!=secondary
+              when after=R,c,e,l,t,L next-join!=none -> burst 0dB
+              within after=c
+                when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+              end
+              within after!=R,c,e,l,t,L
+                when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+              end
+            end
+          end
+          otherwise -> 0dB A B
+        end
+        within three-ahead=a
+          within after=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,z
+            when after=G,n before=fricatives -> burst 0dB
+            within stress=none
+              when after!=R,m,t,z -> 0dB A B
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=nasals -> 0dB A B
+            end
+            when after=X sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when after=m before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when stress!=none,primary after!=D,F,G,I,X,b,e,f,k,m,n,o,p,s,t -> 0dB A B
+          end
+          within after!=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,z
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+        end
+        within three-ahead!=a
+          within after=unlisted,pause,S,T,U,X,Z,d,g,i,r,v,w,y,?
+            when next-join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives stress!=none -> burst 0dB
+            otherwise -> 0dB A B
+          end
+          within next-onset=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when after=L sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            within previous-class=vowel,liquid,nasal after!=H sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+              when before!=fricatives -> 0dB A B
+            end
+            within previous-class!=vowel,liquid,nasal next-join=none before!=fricatives
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            within after!=L previous-class!=vowel,liquid,nasal next-join!=none
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+          end
+          within next-onset!=none
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when next-stress=none after!=edge -> 0dB A B
+          end
+        end
+      end
+      within after=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+        within two-back=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+          within after=S,T,U,d,i
+            within stress!=secondary
+              when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            within after!=postalveolars
+              within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+                when before=fricatives -> 0dB A B
+                when next-join!=none after!=U -> 0dB A B
+              end
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+          end
+          within after!=S,T,U,d,i
+            when join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            within next-join=none
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+              when join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            when next-join!=none before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          end
+        end
+        within two-back!=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+          within next-join!=none
+            when after=U sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            otherwise -> 0dB A B
+          end
+          within after=g,v,?
+            when after=? stress=primary sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when stress!=primary sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            within after!=?
+              when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+          end
+          within after!=g,v,?
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+        end
+      end
+    end
+    within two-ahead!=A,D,E,F,G,H,S,T,e,o,p,s,w,x,L
+      within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        when before=fricatives -> 0dB A B
+        when next-join!=none next-stress=none -> 0dB A B
+      end
+      when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+    end
+  end
+end
+otherwise -> burst 0dB
+
+frication A2F
+when sound=unlisted,L,edge -> 0dB A R
+within sound!=unlisted,F,T,b,d,f,g,k,p,t,L,edge
+  within sound=S
+    within formants=under-4
+      when before=r after=t next-join=none -> 60dB A R
+      otherwise -> 59dB A R
+    end
+    when before=r after=t next-join=none -> 60dB A R
+  end
+  otherwise -> 0dB A R
+end
+within sound!=F,T,b,d,p,t
+  when sound=fricatives -> 55dB A R
+  within join=syllable,word,pause
+    within before=e,i,y
+      when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 65dB
+      otherwise -> burst 0dB
+    end
+    when before=A,I sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 65dB
+    within before!=A,H,I,R,U,X,a,c,m,n,o,u,w,x,L
+      within before!=l
+        when before=liquids sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 62dB
+        when before!=liquids sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 70dB
+        otherwise -> burst 65dB
+      end
+      when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 61dB
+    end
+    otherwise -> burst 70dB
+  end
+  within before!=unlisted,pause,A,E,H,I,R,U,X,a,c,g,l,o,r,u,x,y,L,edge
+    within next-join!=none
+      within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        within next-onset=none
+          when before=D,F,G,S,T,Z,b,d,f,m,n,p,s,t,v,z,? -> burst 60dB
+          when before!=glides -> 0dB A B
+          when after=r -> burst 0dB
+        end
+        when after=r -> burst 0dB
+      end
+      within sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives
+        when before!=e,i,k -> burst 70dB
+        when before=oral-stops -> 0dB A R
+        when after!=unlisted,pause,H,R,X,a,r,x,edge -> burst 0dB
+      end
+      otherwise -> burst 65dB
+    end
+    within before=e,i,k
+      within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        when before=oral-stops -> 0dB A B
+        otherwise -> burst 65dB
+      end
+      when before=oral-stops -> 0dB A R
+      otherwise -> burst 0dB
+    end
+    within before!=e,i,k,w next-onset=none syllable-size=at-least-3
+      within before=nasals
+        within previous-stress=edge
+          within two-back=D,F,S,T,b,d,g,l,n,p,v,L
+            within after=F,G,S,Z,b,d,f,g,k,l,n,p,r,s,t,v,w,y,z,L
+              within segment-index=under-4 before!=velars
+                when two-ahead=i sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=fricatives -> burst 60dB
+                within two-ahead!=i
+                  when three-ahead=U after=fricatives -> burst 60dB
+                  within three-ahead!=U
+                    when two-ahead=c after!=alveolars -> burst 60dB
+                    within two-ahead!=c
+                      when three-ahead=X sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 60dB
+                      within three-ahead!=X
+                        when three-ahead=e after=nasals -> burst 60dB
+                        within three-ahead!=e
+                          when two-ahead=a stress!=primary -> burst 60dB
+                          when after=r sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge stress=none -> burst 60dB
+                          when after=v stress=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 60dB
+                        end
+                      end
+                    end
+                  end
+                end
+                otherwise -> burst 70dB
+              end
+              when segment-index=at-least-4 sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge stress=primary -> burst 70dB
+            end
+            when after=unlisted,pause,D,T,m,?,edge two-ahead=U,Z,f,r,x,L before!=velars -> burst 70dB
+          end
+          within two-back!=D,F,S,T,b,d,g,l,n,p,v,L
+            within two-back=t
+              when two-ahead=A,X,c,d,i,o,s,t,v,x,y,L after=D,G,S,Z,k,p,w before!=velars segment-index=under-6 -> burst 70dB
+              within two-ahead!=A,X,c,d,i,o,s,t,v,x,y,L
+                when after=oral-stops -> burst 70dB
+                when three-ahead=postalveolars two-ahead=oral-stops -> burst 70dB
+              end
+            end
+            within two-back!=t
+              within two-back=postalveolars
+                when after=D,F,G,T,Z,b,g,p,t,z -> burst 70dB
+                when stress=secondary after=nasals -> burst 70dB
+                within stress!=secondary after=labials sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+                  when before=F,d,l,n,r,s,t,z -> burst 70dB
+                end
+              end
+              within two-back!=postalveolars before!=velars
+                within two-back=w,? after=F,G,b,p,t,v,z,?
+                  within after=alveolars
+                    when stress=secondary -> burst 60dB
+                    when after=F stress=none -> burst 60dB
+                  end
+                  otherwise -> burst 70dB
+                end
+                within two-back!=w,?
+                  within after=L
+                    when three-ahead=n -> burst 70dB
+                    when two-ahead=a three-ahead=c -> burst 70dB
+                    when two-back!=oral-stops two-ahead=s sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 70dB
+                  end
+                  within after!=L
+                    within previous-class=vowel,glide,liquid,nasal
+                      within after=w
+                        when three-ahead!=G,k,l two-ahead!=w -> burst 60dB
+                        otherwise -> burst 70dB
+                      end
+                      when three-ahead=n after=liquids -> burst 70dB
+                      within three-ahead!=n
+                        when two-ahead=a three-ahead=c -> burst 70dB
+                        within two-ahead!=a
+                          when two-back=oral-stops after=r stress!=none -> burst 70dB
+                          within two-back!=oral-stops
+                            when two-ahead=s sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 70dB
+                            when two-ahead=w after=glides stress=primary -> burst 70dB
+                            when two-ahead!=s,w three-ahead=y after=velars -> burst 70dB
+                          end
+                        end
+                      end
+                    end
+                    within previous-class!=vowel,glide,liquid,nasal
+                      when two-back=G,f,k,s,y two-ahead=F,H,S,U,c,d,f,g,k,v,y -> burst 70dB
+                      within two-back!=G,f,k,s,y
+                        when three-ahead=t before=F,d,l,n,r,s,t,z after!=k -> burst 70dB
+                        within three-ahead!=t
+                          within after!=F,d,l,n,r,s,t,z
+                            when two-ahead=F,g,? three-ahead!=D,I,U,a,m,z -> burst 60dB
+                            within two-ahead=d,l,n,r,s,t,z three-ahead=A,D,H,d,k,s,v
+                              when two-ahead!=d,r,s,z -> burst 60dB
+                              when stress=secondary after!=oral-stops -> burst 60dB
+                            end
+                          end
+                          when two-ahead=n,r,t,z three-ahead!=A,D,H,d,k,s,v after=T,? -> burst 60dB
+                          within after!=F,d,l,n,r,s,t,z
+                            within two-ahead=F,d,l,n,r,s,t,z after!=p
+                              when three-ahead=w sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 70dB
+                              when three-ahead=velars two-ahead=fricatives -> burst 70dB
+                            end
+                            within two-ahead=d,l,n,r,s,t,z three-ahead!=A,D,H,d,k,s,v after!=T,? two-back!=fricatives
+                              when after!=p -> burst 60dB
+                              when before=F,d,l,n,r,s,t,z -> burst 60dB
+                            end
+                          end
+                          when two-back!=nasals three-ahead=U after=dentals -> burst 70dB
+                          within after!=F,d,l,n,r,s,t,z
+                            within two-back!=nasals
+                              when two-ahead=labials three-ahead=d,n,w -> burst 70dB
+                              within three-ahead!=U
+                                when two-ahead=labials stress=none next-stress=primary syllable-size=at-least-5 -> burst 70dB
+                                when two-ahead=v sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge stress=primary -> burst 70dB
+                              end
+                              within two-ahead!=b,m,p,v,w
+                                when three-ahead=y syllable-size=under-4 -> burst 70dB
+                                when three-ahead=s before=F,d,l,n,r,s,t,z stress!=none -> burst 70dB
+                              end
+                            end
+                            within two-ahead!=F,d,g,l,n,r,s,t,z,? three-ahead!=Z
+                              when two-back!=nasals -> burst 60dB
+                              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 60dB
+                            end
+                            otherwise -> burst 70dB
+                          end
+                          when two-ahead=D,G,S,T,c,m,r,x,y,L after=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 70dB
+                          when stress!=secondary after!=fricatives before=F,d,l,n,r,s,t,z -> burst 60dB
+                          within two-ahead=D,G,S,T,c,m,r,x,y,L after!=F sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+                            when stress!=secondary -> burst 70dB
+                            when after!=fricatives -> burst 70dB
+                          end
+                          when two-ahead!=D,G,S,T,c,m,r,x,y,L after=z stress=primary before=F,d,l,n,r,s,t,z -> burst 70dB
+                        end
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+        when previous-stress!=edge after=s segment-index=under-2 -> burst 70dB
+      end
+      otherwise -> burst 60dB
+    end
+  end
+  within before=unlisted,pause,A,E,H,I,R,U,X,a,c,g,l,o,r,u,x,y,L,edge
+    within next-join!=none
+      within before=oral-stops
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        otherwise -> 0dB A R
+      end
+      within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        when before=r -> burst 62dB
+        when after=r before!=pause -> burst 0dB
+      end
+      within sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        within after=H,R,X,a,x
+          when before=A,E,H,I,R,U,X,a,c,l,o,u,x,L -> burst 70dB
+          when after=X before=pause -> burst 0dB
+        end
+        within after!=H,R,X,a,x before=pause,y
+          within after=A,E,F,G,I,e,i,y
+            when two-back=H after=nasals -> burst 65dB
+            within two-back!=H
+              when after=F before!=glides -> burst 65dB
+              when after=nasals two-back!=A,I,U,e,w before!=glides -> burst 65dB
+            end
+            otherwise -> burst 0dB
+          end
+          when before=glides after!=r -> burst 0dB
+        end
+      end
+      otherwise -> burst 65dB
+    end
+    within before=after-d
+      when before=A,E sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 65dB
+      when before=I sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 65dB
+    end
+    within before!=after-d
+      within before!=l
+        within before=oral-stops
+          when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          otherwise -> 0dB A R
+        end
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=glides -> burst 62dB
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=glides -> burst 0dB
+        otherwise -> burst 65dB
+      end
+      when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 61dB
+    end
+  end
+  otherwise -> burst 70dB
+end
+within before=oral-stops
+  within sound!=d
+    within sound=t
+      when before=F,d,l,n,r,s,t,z -> 0dB A R
+      when before!=labials -> burst 50dB
+    end
+    when sound=b,d,g,k,p before=labials -> 0dB A B
+    otherwise -> burst 0dB
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within after=D,F,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,?,edge syllable-size=at-least-3
+      within after=n
+        within two-ahead!=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within two-back!=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            within segment-index=under-2
+              when syllable-size=at-least-4 stress!=none -> burst 60dB
+              otherwise -> 0dB A B
+            end
+            within two-back=nasals
+              when stress=secondary next-join!=none -> 0dB A B
+              when stress!=secondary next-join=none before!=labials -> 0dB A B
+            end
+            when two-back!=nasals three-ahead=A next-join=none -> 0dB A B
+          end
+          within two-back=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            within segment-index=under-4
+              when before=g stress=primary -> burst 60dB
+              otherwise -> 0dB A B
+            end
+            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          end
+        end
+        within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within segment-index=under-3 two-back!=E
+            within three-ahead!=a
+              when two-back=H before=g -> burst 60dB
+              otherwise -> 0dB A B
+            end
+            when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          end
+          when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
+        end
+      end
+      otherwise -> burst 60dB
+    end
+    within after=m
+      within segment-index=under-3
+        when two-ahead=E,I,S,X,a,e,v,? two-back=E,R,a,c,i,n,u,edge syllable-size=at-least-3 -> burst 60dB
+        within two-ahead!=E,I,S,X,a,e,v,?
+          within three-ahead=X,c,k
+            when stress!=none before!=k -> 0dB A B
+            otherwise -> burst 60dB
+          end
+          when two-ahead=R next-join=none before=labials -> burst 60dB
+          within two-ahead!=R
+            when three-ahead=z two-back!=vowels -> burst 60dB
+            within three-ahead!=z
+              when two-back=R before=labials next-join!=none -> burst 60dB
+              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 60dB
+            end
+          end
+        end
+      end
+      within segment-index=at-least-3
+        within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge two-ahead!=f
+          within three-ahead!=s
+            when two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            otherwise -> burst 60dB
+          end
+          when before!=labials -> burst 60dB
+        end
+        when two-back=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge before=labials stress=primary next-join=none -> burst 60dB
+      end
+    end
+  end
+  otherwise -> 0dB A B
+end
+within before=nasals
+  within sound=oral-stops
+    when before=labials sound!=d -> 0dB A B
+    within before!=labials sound=F,d,l,n,r,s,t,z
+      when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=F,d,l,n,r,s,t,z -> 0dB A B
+      when before=F,d,l,n,r,s,t,z -> 0dB A R
+    end
+  end
+  otherwise -> burst 0dB
+end
+within before!=unlisted,G,b,d,g,k,m,n,p,t,y,z,?,edge
+  within before=F,d,l,n,r,s,t,z
+    when sound=d before!=liquids -> 0dB A B
+    within sound=t
+      when before=l -> 0dB A B
+      when next-join!=none before=liquids -> 0dB A B
+    end
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within before=glides sound=d next-join!=none
+      when next-join=syllable next-stress!=none -> burst 0dB
+      otherwise -> 0dB A B
+    end
+    when before=R join=word same-word-ahead=no after!=o -> 0dB A R
+  end
+  otherwise -> burst 0dB
+end
+within sound!=F,T,b,p
+  within same-word-ahead=no
+    within before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+      when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+      otherwise -> burst 60dB
+    end
+    within before!=? after!=t
+      within stress!=secondary
+        when after=u before!=fricatives -> burst 0dB
+        within after!=u
+          when after=a before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          within after!=a
+            within after=fricatives
+              when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+              when before!=fricatives next-join=none -> burst 0dB
+            end
+            within after!=fricatives
+              when after=w before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+              within after!=w
+                when after=x before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+                within after!=x
+                  when after=o before!=fricatives next-join=none -> burst 0dB
+                  within after!=o
+                    within after=H
+                      when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+                      otherwise -> burst 0dB
+                    end
+                    within after=U next-join=none before!=fricatives
+                      when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+                    end
+                    within after!=U
+                      when after=R sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+                      when after=E stress=none -> burst 0dB
+                    end
+                  end
+                end
+              end
+            end
+          end
+        end
+        otherwise -> 0dB A B
+      end
+      within after!=E,x
+        when after=A sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        otherwise -> 0dB A B
+      end
+    end
+    otherwise -> burst 0dB
+  end
+  within before=?
+    when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    when after=D,F,G,S,T,Z,b,d,f,g,k,p,s,t,v,z,?,edge -> burst 60dB
+    within after=nasals
+      within two-ahead=A,E,T,e,f,g,i,o,w
+        within two-back=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge
+          within syllable-size=at-least-4
+            when next-join=none after=alveolars stress=primary -> 0dB A B
+            otherwise -> burst 60dB
+          end
+          when after!=alveolars stress!=primary -> burst 60dB
+        end
+        when two-back!=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge after=alveolars -> burst 60dB
+      end
+      within two-ahead!=A,E,T,e,f,g,i,o,w
+        when three-ahead=Z,f,l,v,z two-ahead=R,a,d,m -> burst 60dB
+        within three-ahead!=Z,f,l,v,z
+          when two-back=H,g after!=alveolars -> burst 60dB
+          when two-back=a two-ahead=a -> burst 60dB
+        end
+      end
+    end
+    otherwise -> 0dB A B
+  end
+  within two-ahead=A,D,E,F,G,H,S,T,e,o,p,s,w,x,L
+    within after!=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+      within two-back=unlisted,pause,D,H,T,d,l,m,r,L
+        within after=A,E,G,H,X,k,o,s,t,u,x,y
+          within join=none
+            within after=A,G,X,k,u
+              within stress=secondary next-join=none
+                within after!=X
+                  when after=A before=fricatives -> burst 0dB
+                  otherwise -> 0dB A B
+                end
+                when before=fricatives -> 0dB A B
+              end
+              within stress!=secondary
+                when next-join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+                when next-join!=none after!=nasals -> 0dB A B
+              end
+              otherwise -> burst 0dB
+            end
+            when stress=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            within stress!=none after=vowels
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+          end
+          when join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        end
+        within after!=A,E,G,H,X,k,l,o,r,s,t,u,x,y,L
+          within next-join=none
+            within after=I,R,f,m
+              within after!=fricatives
+                when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+                when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+              end
+              otherwise -> burst 0dB
+            end
+            within after=a,b,c
+              within after=a
+                when stress=none before!=fricatives -> 0dB A B
+                when stress!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+                otherwise -> burst 0dB
+              end
+              when stress=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            end
+            within after!=a,b,c
+              when stress!=secondary -> burst 0dB
+              within join=none
+                when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+              end
+            end
+          end
+          within next-join!=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=a before!=fricatives -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          end
+        end
+        otherwise -> 0dB A B
+      end
+      within three-ahead=unlisted,S,n,r,v,w,edge
+        within after=A,E,G,I,n,o,p,u,x,y,z
+          when after=velars before=fricatives -> burst 0dB
+          within after!=velars
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+        end
+        within after!=A,E,G,I,n,o,p,u,x,y,z join!=syllable
+          within stress=secondary
+            when after=R,k,edge sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when after=nasals before!=fricatives -> burst 0dB
+          end
+          within stress!=secondary
+            within after=R,c,e,l,t,L
+              within next-join!=none
+                when stress!=none after=l,r,L -> 0dB A B
+                otherwise -> burst 0dB
+              end
+              within after=c
+                when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+              end
+            end
+            within after!=R,c,e,l,t,L
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+          end
+        end
+        otherwise -> 0dB A B
+      end
+      within three-ahead=a
+        within after=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,z
+          within stress=none
+            within after!=R,m,t,z
+              when after=nasals before=fricatives -> burst 0dB
+              otherwise -> 0dB A B
+            end
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=nasals -> 0dB A B
+          end
+          within stress!=none
+            within after=D,F,G,I,X,b,e,f,k,m,n,o,p,s,t
+              when after=X sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when after=m before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            when after!=D,F,G,I,X,b,e,f,k,m,n,o,p,s,t stress!=primary -> 0dB A B
+          end
+        end
+        within after!=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,z
+          within after=a
+            within stress=none
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+            within stress!=none
+              when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+          end
+          within after!=a
+            when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          end
+        end
+      end
+      within three-ahead!=a
+        within after=unlisted,pause,S,T,U,X,Z,d,g,i,r,v,w,y,?
+          within next-join=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          end
+          within next-join!=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives stress!=none -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          end
+          otherwise -> 0dB A B
+        end
+        within next-onset=none
+          within after=L
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+          within after!=L
+            within previous-class=vowel,liquid,nasal
+              when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when after!=H sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+            within previous-class!=vowel,liquid,nasal
+              within next-join=none
+                when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+                when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              end
+              when next-join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+          end
+        end
+        within next-onset!=none
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          when next-stress=none after!=edge -> 0dB A B
+        end
+      end
+    end
+    within after=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+      within two-back=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+        within after=S,T,U,d,i
+          within after=postalveolars stress!=secondary
+            when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          end
+          within after!=postalveolars
+            within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+              when before=fricatives -> 0dB A B
+              when next-join!=none after!=U -> 0dB A B
+            end
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+        end
+        within after!=S,T,U,d,i
+          within next-join=none
+            within join=none
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+            when join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          end
+          when next-join!=none before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        end
+      end
+      within two-back!=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+        within next-join!=none
+          when after=U sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          otherwise -> 0dB A B
+        end
+        within after=g,v,?
+          within after=?
+            when stress=primary sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when stress!=primary sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+          end
+          within after!=?
+            when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          end
+        end
+        within after!=g,v,?
+          when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+        end
+      end
+    end
+  end
+  within two-ahead!=A,D,E,F,G,H,S,T,e,o,p,s,w,x,L
+    within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+      when before=fricatives -> 0dB A B
+      when next-join!=none next-stress=none -> 0dB A B
+    end
+    when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+  end
+end
+otherwise -> burst 0dB
+
+frication A3F
+when sound=unlisted,L,edge -> 0dB A R
+within sound!=unlisted,F,S,T,Z,b,d,g,k,p,t,L,edge
+  when formants=under-4 sound=unlisted,F,S,T,Z,b,d,g,k,p,s,t,z,L,edge -> 50dB A R
+  otherwise -> 0dB A R
+end
+when sound=postalveolars -> 62dB A R
+within before=S
+  within sound=t
+    when next-join=none -> burst 60dB
+    when formants=under-4 -> burst 50dB
+  end
+  within sound=F,d,l,n,r,s,z formants=under-4
+    when sound=F -> burst 50dB
+    otherwise -> burst 55dB
+  end
+  otherwise -> burst 0dB
+end
+within before=oral-stops
+  within sound!=d
+    within sound=t
+      when before=F,d,l,n,r,s,t,z -> 0dB A R
+      when before!=labials formants=at-least-4 -> burst 0dB
+      otherwise -> burst 50dB
+    end
+    when formants=under-4 sound=F -> burst 50dB
+    within before!=F,d,l,n,r,s,t,z sound=oral-stops
+      when sound=k before!=labials -> 0dB A R
+      within sound!=k
+        when before=labials sound=labials -> 0dB A B
+        when before!=labials sound!=labials -> 0dB A B
+      end
+    end
+    otherwise -> burst 0dB
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within after=D,F,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,?,edge syllable-size=at-least-3
+      within after=n
+        within two-ahead!=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within two-back!=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            within segment-index=under-2
+              when syllable-size=at-least-4 stress!=none -> burst 60dB
+              otherwise -> 0dB A B
+            end
+            within two-back=nasals
+              when stress=secondary next-join!=none -> 0dB A B
+              when stress!=secondary next-join=none before!=labials -> 0dB A B
+            end
+            when two-back!=nasals three-ahead=A next-join=none -> 0dB A B
+          end
+          when before=g stress=primary -> burst 60dB
+          within two-back=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            when segment-index=under-4 -> 0dB A B
+            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          end
+        end
+        within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within segment-index=under-3
+            when three-ahead!=a two-back=H before=g -> burst 60dB
+            within two-back!=E
+              when three-ahead!=a -> 0dB A B
+              when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            end
+          end
+          when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
+        end
+      end
+      otherwise -> burst 60dB
+    end
+    within after=m
+      within segment-index=under-3
+        when two-ahead=E,I,S,X,a,e,v,? two-back=E,R,a,c,i,n,u,edge syllable-size=at-least-3 -> burst 60dB
+        within two-ahead!=E,I,S,X,a,e,v,?
+          within three-ahead=X,c,k
+            when stress!=none before!=k -> 0dB A B
+            otherwise -> burst 60dB
+          end
+          when two-ahead=R next-join=none before=labials -> burst 60dB
+          within two-ahead!=R
+            when three-ahead=z two-back!=vowels -> burst 60dB
+            within three-ahead!=z
+              when two-back=R before=labials next-join!=none -> burst 60dB
+              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 60dB
+            end
+          end
+        end
+      end
+      within segment-index=at-least-3
+        within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge
+          when three-ahead!=s two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          within two-ahead!=f
+            when three-ahead!=s -> burst 60dB
+            when before!=labials -> burst 60dB
+          end
+        end
+        when two-back=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge before=labials stress=primary next-join=none -> burst 60dB
+      end
+    end
+  end
+  otherwise -> 0dB A B
+end
+within before=nasals
+  within sound=t
+    when before=labials -> 0dB A B
+    when before=F,d,l,n,r,s,t,z -> 0dB A R
+    when formants=under-4 -> burst 50dB
+  end
+  within sound!=t
+    when sound=labials before=labials -> 0dB A B
+    within sound!=labials
+      within sound=d
+        when before=F,d,l,n,r,s,t,z -> 0dB A B
+        when formants=under-4 -> burst 55dB
+      end
+      within sound!=d
+        within formants=under-4
+          when sound=F -> burst 50dB
+          within after=r
+            when stress=secondary sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 60dB
+            when next-join!=none before=F,d,l,n,r,s,t,z sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 60dB
+          end
+        end
+        within formants=at-least-4 after=r
+          when two-ahead=p next-join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 60dB
+          when two-ahead!=p two-back=i sound=g before=F,d,l,n,r,s,t,z -> burst 60dB
+          within two-back!=i
+            when two-ahead=U two-back!=S,a,c,u,y,edge -> burst 60dB
+            when two-ahead=postalveolars sound=g stress!=secondary -> burst 60dB
+          end
+          when two-ahead!=S,U,Z,p two-back!=i segment-index=under-6 three-ahead=w sound=g join=none -> burst 60dB
+          when segment-index=under-6 three-ahead!=w two-ahead=n two-back=a next-stress=none -> burst 60dB
+          when two-ahead!=S,U,Z,p two-back!=i segment-index=at-least-6 next-onset!=none sound!=fricatives -> burst 60dB
+        end
+      end
+    end
+  end
+  otherwise -> burst 0dB
+end
+within formants=under-4
+  within sound!=F,d,l,n,r,s,t,z
+    within sound=k
+      within before=unlisted,G,S,b,d,e,g,i,k,m,n,p,t,y,edge
+        within next-join!=none
+          when after=R,X,a -> burst 0dB
+          when before=glides -> burst 65dB
+        end
+        otherwise -> burst 60dB
+      end
+      within before=pause after!=H,R,U,a,b,c,f,g,l,m,o,r,s,w,L two-back!=H
+        when two-back=a after!=glides -> burst 0dB
+        otherwise -> burst 60dB
+      end
+    end
+    when sound!=k three-ahead=A after=X before=R stress=none -> 0dB A R
+    otherwise -> burst 0dB
+  end
+  within sound!=d
+    when before=y sound!=F -> 0dB A B
+    within before!=y
+      when before=l sound!=F -> 0dB A B
+      when before=liquids next-join!=none sound!=F -> 0dB A B
+    end
+    otherwise -> burst 50dB
+  end
+  within before=F,s,w,y,z,? join!=syllable
+    when after=d,g,k,t -> burst 60dB
+    within before!=glides
+      when after=edge before=? -> burst 60dB
+      when after=v before!=fricatives -> burst 60dB
+      otherwise -> 0dB A B
+    end
+    when next-join=word -> 0dB A B
+  end
+  otherwise -> burst 55dB
+end
+within before!=unlisted,G,S,b,d,g,k,m,n,p,t,y,z,?,edge
+  within before=F,d,l,n,r,s,t,z
+    within sound=F,d,l,n,r,s,t,z
+      within next-join=none
+        when sound=d before!=liquids -> 0dB A B
+        when sound!=short-release before=l -> 0dB A B
+      end
+      within next-join!=none sound!=F
+        when before=liquids sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        when before!=liquids sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+    end
+    when after=r sound=g before=l next-join!=none -> burst 60dB
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within sound=k
+      within before!=pause,A,D,E,H,I,R,T,U,X,Z,a,c,f,o,u,v,w,x,L
+        when next-join!=none after=H,R,X,a,r,x -> burst 0dB
+        otherwise -> burst 60dB
+      end
+      within before=pause after=unlisted,pause,A,E,G,I,X,e,i,y,edge
+        within two-back!=H
+          when after=nasals two-back=R,a,c,n,o,u -> burst 0dB
+          otherwise -> burst 60dB
+        end
+        when after!=nasals -> burst 60dB
+      end
+    end
+    within sound!=k
+      within before=glides
+        within sound=d next-join!=none
+          when next-join=syllable next-stress!=none -> burst 0dB
+          otherwise -> 0dB A B
+        end
+        when after=r next-join=syllable sound=velars -> burst 60dB
+      end
+      within before!=glides
+        when after=r sound=velars next-join!=none,pause before!=fricatives -> burst 60dB
+        when after!=o,r before=R join=word same-word-ahead=no -> 0dB A R
+      end
+    end
+  end
+  otherwise -> burst 0dB
+end
+within sound=F,T,b,g,k,p
+  within sound=k before=glides
+    when next-join=none -> burst 60dB
+    when after!=H,R,X,a,r,x -> burst 65dB
+  end
+  when sound=G,g after=r next-join!=none before=glides -> burst 60dB
+  otherwise -> burst 0dB
+end
+within same-word-ahead=no
+  within before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+    when after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+    otherwise -> burst 60dB
+  end
+  within before!=? after!=t
+    within stress!=secondary
+      when after=u before!=fricatives -> burst 0dB
+      within after!=u
+        when after=a before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        within after!=a
+          within after=fricatives
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when before!=fricatives next-join=none -> burst 0dB
+          end
+          when after=w before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=x before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=o before!=fricatives next-join=none -> burst 0dB
+          within after=A,E,H,I,R,U
+            when next-join=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when next-join!=none before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+        end
+      end
+      otherwise -> 0dB A B
+    end
+    within after!=E,x
+      when after=A sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      otherwise -> 0dB A B
+    end
+  end
+  otherwise -> burst 0dB
+end
+within before=?
+  when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+  when after=D,F,G,S,T,Z,b,d,f,g,k,p,s,t,v,z,?,edge -> burst 60dB
+  within after=nasals
+    within two-ahead=A,E,T,e,f,g,i,o,w
+      within two-back=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge
+        within syllable-size=at-least-4
+          when next-join=none after=alveolars stress=primary -> 0dB A B
+          otherwise -> burst 60dB
+        end
+        when after!=alveolars stress!=primary -> burst 60dB
+      end
+      when two-back!=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge after=alveolars -> burst 60dB
+    end
+    within two-ahead!=A,E,T,e,f,g,i,o,w
+      when three-ahead=Z,f,l,v,z two-ahead=R,a,d,m -> burst 60dB
+      within three-ahead!=Z,f,l,v,z
+        when two-back=H,g after!=alveolars -> burst 60dB
+        when two-back=a two-ahead=a -> burst 60dB
+      end
+    end
+  end
+  otherwise -> 0dB A B
+end
+within two-ahead!=A,D,E,F,G,H,S,T,e,o,p,s,w,x,L
+  within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+    when before=fricatives -> 0dB A B
+    when next-join!=none next-stress=none -> 0dB A B
+  end
+  when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+  otherwise -> burst 0dB
+end
+within after!=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+  within three-ahead=unlisted,D,G,S,n,r,v,w,x,L,edge
+    within after=A,E,G,b,k,n,o,p,y,z
+      within next-join=none
+        when stress=secondary after=b sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        within stress!=secondary after=A,n,o,p,y,z
+          within join=none
+            within after=vowels
+              when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            within after!=n,o,p
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+          end
+          otherwise -> burst 0dB
+        end
+      end
+      when next-join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    end
+    within after!=A,E,G,b,k,n,o,p,y,z
+      within stress=secondary
+        when after=x,edge sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        within after!=x,edge
+          when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+        end
+      end
+      within stress!=secondary
+        when after=l,r,L sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        within after!=l,r,L
+          within after=alveolars
+            when next-join!=none -> burst 0dB
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=F -> burst 0dB
+          end
+          within after!=alveolars
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when next-join=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+        end
+      end
+    end
+    otherwise -> 0dB A B
+  end
+  within two-back!=unlisted,pause,D,H,d,l,r,L
+    within three-ahead=a
+      within after=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,x,z
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+      end
+      within after!=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,x,z
+        within after=a
+          within stress=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+          within stress!=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when next-join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+        end
+        within after!=a
+          when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        end
+      end
+    end
+    within three-ahead!=a
+      within previous-class=vowel,glide
+        within two-ahead=after-d
+          within three-ahead=pause,A,E,F,R,T,U,b,d,e,f,g,k,l,m,p,t,u,y,z
+            within two-back!=unlisted,pause,D,E,G,H,b,c,d,e,f,g,l,r,t,L
+              when after=a sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+              when next-join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+              when after=X,u stress=none -> 0dB A B
+              within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+                within after=A,X,e,u before!=fricatives
+                  when after!=A -> burst 0dB
+                  when stress=none -> burst 0dB
+                end
+                when after=c before!=fricatives -> burst 0dB
+              end
+            end
+            when two-back=unlisted,pause,D,E,G,H,b,c,d,e,f,g,l,r,t,L after=H,a stress!=secondary -> burst 0dB
+            within after!=H,a next-join=none
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+            within two-back=unlisted,pause,D,E,G,H,b,c,d,e,f,g,l,r,t,L next-join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+              when after=u -> burst 0dB
+            end
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives after=e -> burst 0dB
+            within two-back=unlisted,pause,D,E,G,H,b,c,d,e,f,g,l,r,t,L next-join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+              when after=I -> burst 0dB
+            end
+          end
+          within three-ahead!=pause,A,E,F,R,T,U,b,d,e,f,g,k,l,m,p,t,u,y,z
+            when stress=primary after=H -> burst 0dB
+            within after=H,I,R,c,y stress!=primary
+              when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+              when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            end
+            when after=x before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            within after!=H,I,R,c,y
+              when after!=A,E,X,x sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+              when after!=A,E,X sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+          end
+        end
+        within two-ahead!=after-d
+          within after=glides
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+          within after!=glides
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          end
+        end
+        otherwise -> 0dB A B
+      end
+      within after=D,F,G,b,f,k,l,L
+        within next-join=none
+          when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        end
+        when next-join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=l,r,L -> 0dB A B
+      end
+      within after!=D,F,G,b,f,k,l,L
+        when join=syllable sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        within join!=syllable
+          within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+            when before=fricatives -> 0dB A B
+            when after=p stress!=none -> 0dB A B
+          end
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+        end
+      end
+    end
+  end
+  within two-back=unlisted,pause,D,H,d,l,r,L
+    within after!=E,G,H,X,c,e,k,m,o,s,t,u
+      within after!=l,r,L
+        within next-join=none
+          when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        end
+        within next-join!=none
+          when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=a -> burst 0dB
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+        end
+      end
+      otherwise -> 0dB A B
+    end
+    within next-join=none
+      within stress=secondary after!=H,s
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+        otherwise -> 0dB A B
+      end
+      within stress!=secondary join=none
+        when after=fricatives -> 0dB A B
+        when after=E sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        within after!=E
+          when after=o sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          when after=nasals before!=fricatives -> 0dB A B
+        end
+      end
+    end
+    within next-join!=none
+      when after!=G,H,c -> 0dB A B
+      when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=H -> 0dB A B
+    end
+  end
+end
+within after=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+  within two-back=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+    within after=S,T,U,d,i
+      within after=postalveolars stress!=secondary
+        when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      within after!=postalveolars
+        within next-join=none
+          when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        end
+        within next-join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+          when after=U before!=fricatives -> burst 0dB
+          otherwise -> 0dB A B
+        end
+      end
+    end
+    within after!=S,T,U,d,i
+      within next-join=none
+        within join=none
+          when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+        end
+        when join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      when next-join!=none before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+    end
+  end
+  within two-back!=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+    within next-join!=none
+      when after=U sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+      otherwise -> 0dB A B
+    end
+    within after=g,v,?
+      within after=?
+        when stress=primary sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        when stress!=primary sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+      end
+      within after!=?
+        when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+    end
+    within after!=g,v,?
+      when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+      when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+    end
+  end
+end
+otherwise -> burst 0dB
+
+frication A4F
+when sound=unlisted,L,edge -> 0dB A R
+within sound!=unlisted,F,S,T,Z,b,d,g,k,p,t,z,L,edge
+  when sound=s formants=4 -> 50dB A R
+  otherwise -> 0dB A R
+end
+within sound!=F,T,b,d,g,k,p,t
+  within sound=F,d,l,n,r,s,t,z
+    when formants=under-4 -> 0dB A R
+    otherwise -> 50dB A R
+  end
+  when before=r after=t next-join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A R
+  otherwise -> 59dB A R
+end
+within formants=under-5
+  within sound=F,d,l,n,r,s,t,z
+    within sound=d
+      within formants=at-least-4
+        within before=glides
+          when next-join=word -> 0dB A B
+          when next-join!=none after=A,E,R,i -> 0dB A B
+        end
+        when before!=F,b,d,g,k,n,p,s,t,z,? -> burst 55dB
+        within before!=F,d,l,n,r,s,t,z after!=A,E,H,I,R,U,X,a,c,e,i,l,o,r,u,w,x,y,L
+          when after!=nasals -> burst 55dB
+          when two-ahead=D,S,T,Z,b,d,g,k,p,s,t two-back=A stress!=primary -> burst 55dB
+        end
+        within two-ahead=D,S,T,Z,b,d,g,k,p,s,t
+          when two-back!=unlisted,pause,E,I,T,a,e,g,l,m,n,r,t,u,v,x,y,?,L after!=velars three-ahead!=? -> 0dB A B
+          when two-back=unlisted,pause,E,I,T,a,e,g,l,m,n,r,t,u,v,x,y,?,L two-ahead=labials -> 0dB A B
+        end
+        when before!=F,d,l,n,r,s,t,z after!=A,E,H,I,R,U,X,a,c,e,i,l,o,r,u,w,x,y,L two-ahead=D,S,T,Z,b,d,g,k,p,s,t -> burst 55dB
+        when two-back=nasals after=alveolars before!=labials -> 0dB A B
+        when two-back!=nasals after=labials stress=none before=labials next-join!=none -> 0dB A B
+        within before!=F,d,l,n,r,s,t,z after!=A,E,H,I,R,U,X,a,c,e,i,l,o,r,u,w,x,y,L syllable-size=at-least-3
+          when two-back!=F,S,d,p -> burst 55dB
+        end
+        when after=unlisted,pause,D,G,S,T,Z,b,f,g,k,m,p,v,?,edge syllable-size=at-least-3 before=? next-join!=none -> burst 55dB
+        otherwise -> 0dB A B
+      end
+      when before=F,d,n,s,t,z -> 0dB A B
+      when after=D,F,G,Z,b,d,f,g,k,n,o,p,s,t,v,z,edge before=w next-join!=none -> 0dB A B
+      when before=unlisted,F,b,d,g,k,n,p,s,t,z,?,edge after=o -> 0dB A B
+      when after=D,F,G,Z,b,d,f,g,k,n,p,s,t,v,z,edge before=glides next-join!=none -> 0dB A B
+      when before=y next-join!=word -> burst 0dB
+      when before!=glides after=nasals next-join=word -> burst 0dB
+      within before=unlisted,F,b,d,g,k,n,p,s,t,w,y,z,?,edge after!=D,F,G,Z,b,d,f,g,k,n,o,p,s,t,v,z,edge join=none
+        when before!=w -> 0dB A B
+        when next-join!=none -> 0dB A B
+      end
+    end
+    within sound!=d
+      when before=d,n,t sound!=F -> 0dB A R
+      when before=liquids next-join!=none sound!=F -> 0dB A B
+      when before=unlisted,d,l,m,n,t,y,edge sound!=F -> 0dB A B
+      when formants=at-least-4 -> burst 50dB
+    end
+  end
+  within sound!=F,d,l,n,r,s,t,z
+    when before=b,m,p sound=labials -> 0dB A B
+    within before!=labials
+      within before=g,k sound=velars
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        otherwise -> 0dB A R
+      end
+      when before!=velars after=r two-ahead=p next-join!=none sound!=labials -> burst 55dB
+      within after=r
+        when before=E next-join=syllable sound!=labials -> burst 55dB
+        when two-ahead!=p before=a next-join=syllable sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 55dB
+      end
+      within before=R
+        when two-ahead=k after=X sound=labials -> 0dB A R
+        when two-ahead=w after=z sound=labials -> 0dB A R
+      end
+    end
+  end
+  otherwise -> burst 0dB
+end
+within before=oral-stops
+  within sound!=d
+    when sound=t before=F,d,l,n,r,s,t,z -> 0dB A R
+    within sound!=t
+      when before!=F,b,d,l,m,n,p,r,s,t,w,z sound=k -> 0dB A R
+      when before=labials sound=labials -> 0dB A B
+      when before!=F,b,d,l,m,n,p,r,s,t,w,z sound=d,g,k,t -> 0dB A B
+    end
+    otherwise -> burst 0dB
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within after=D,F,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,?,edge
+      within after=n two-ahead!=unlisted,pause,D,F,G,S,Z,b,d,f,k,m,n,p,s,t,y,z,?,edge
+        within segment-index=under-2
+          when three-ahead!=F,I,Z,e,i,w -> 0dB A B
+          when before=b stress=primary -> 0dB A B
+        end
+        within two-back!=unlisted,pause,D,F,G,S,b,d,g,k,l,p,r,s,v,?,L segment-index=at-least-2
+          when two-back=nasals stress=secondary next-join!=none -> 0dB A B
+          when stress!=secondary next-join=none before!=labials -> 0dB A B
+          when two-back!=nasals next-join=none before!=labials -> 0dB A B
+        end
+        within two-back=unlisted,pause,D,F,G,S,b,d,g,k,l,p,r,s,v,?,L
+          when segment-index=under-4 -> 0dB A B
+          when before=p stress!=primary -> 0dB A B
+        end
+      end
+      when syllable-size=at-least-3 segment-index=under-3 two-back!=H three-ahead=a before=p -> burst 0dB
+      within after=n two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,m,n,p,s,t,y,z,?,edge
+        within segment-index=under-3 two-back!=E
+          when two-back!=H -> 0dB A B
+          when before!=g -> 0dB A B
+        end
+        when segment-index=at-least-3 two-back!=E,G,R,f,n,w,y next-join=none -> 0dB A B
+      end
+      when syllable-size=at-least-3 -> burst 0dB
+    end
+    within after!=D,F,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,?,edge
+      within after=nasals segment-index=under-3 two-ahead=I,S,X,a,e,v,?
+        when two-back=E,R,a,c,n,u,edge syllable-size=at-least-3 -> burst 0dB
+      end
+      when segment-index=under-3 three-ahead=D,X,c,k stress=secondary before!=k -> 0dB A B
+      within after=nasals segment-index=under-3 two-ahead!=I,S,X,a,e,v,?
+        when three-ahead=D,X,c,k -> burst 0dB
+        when same-syllable-ahead=no two-back=R before=labials next-join!=none -> burst 0dB
+        when same-syllable-ahead!=no three-ahead=T,Z,o,z -> burst 0dB
+      end
+      when two-back=f three-ahead!=s before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+      within after=nasals segment-index=at-least-3
+        within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge two-ahead!=f
+          when three-ahead!=s -> burst 0dB
+          when before!=labials -> burst 0dB
+        end
+        when two-back=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge before=labials stress=primary next-join=none -> burst 0dB
+      end
+    end
+  end
+  otherwise -> 0dB A B
+end
+within before=nasals
+  within sound=t
+    when before=labials -> 0dB A B
+    when before=F,d,l,n,r,s,t,z -> 0dB A R
+  end
+  within sound!=t
+    when sound=labials before=labials -> 0dB A B
+    within sound!=labials
+      when sound=d before=F,d,l,n,r,s,t,z -> 0dB A B
+      when sound!=unlisted,pause,S,T,d,f,k,p,s,t,?,L,edge after=r two-ahead=p next-join!=none -> burst 55dB
+      within after=r two-ahead!=p
+        when two-back=i sound=g before=F,d,l,n,r,s,t,z -> burst 55dB
+        when two-back=t next-join!=none before=F,d,l,n,r,s,t,z -> burst 55dB
+      end
+      within sound!=d after=r
+        when two-back!=i,t two-ahead=S sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 55dB
+        when segment-index=under-6 two-ahead=U two-back=U -> burst 55dB
+        when two-ahead!=S,U,p two-back!=i,t segment-index=under-6 three-ahead=w stress=secondary next-join!=none -> burst 55dB
+        when segment-index=under-6 three-ahead!=w two-ahead=n two-back=a next-stress=none -> burst 55dB
+        when two-ahead!=S,p two-back!=i,t segment-index=at-least-6 next-onset!=none sound!=fricatives -> burst 55dB
+      end
+    end
+  end
+  otherwise -> burst 0dB
+end
+within before!=unlisted,G,b,d,g,k,m,n,p,t,y,z,?,edge
+  within before=F,d,l,n,r,s,t,z
+    within sound=F,d,l,n,r,s,t,z
+      when sound=d before!=liquids -> 0dB A B
+      when sound!=short-release before=l -> 0dB A B
+      when next-join!=none before!=D,F,S,T,Z,f,s,v,z sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+    end
+    when after=r sound=g before=l next-join!=none -> burst 55dB
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within before=glides
+      within sound=d
+        when next-join=syllable next-stress!=none -> burst 0dB
+        when next-join!=none -> 0dB A B
+      end
+      when after=r sound=g next-join!=none -> burst 55dB
+    end
+    within before!=glides
+      when after=r sound=g next-join!=none,pause before!=fricatives -> burst 55dB
+      when after!=o,r before=R join=word same-word-ahead=no -> 0dB A R
+    end
+  end
+  otherwise -> burst 0dB
+end
+within sound=F,T,b,g,k,p
+  when after=r sound=g next-join!=none before=glides -> burst 55dB
+  otherwise -> burst 0dB
+end
+within same-word-ahead=no
+  when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+  within before!=? after!=t
+    when after=a before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    within stress=secondary
+      when after=E,x -> burst 0dB
+      when after=A sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    end
+    within stress!=secondary
+      within after=fricatives
+        when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        when before!=fricatives next-join=none -> burst 0dB
+      end
+      when after=w before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    end
+    when after=x before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    when stress!=secondary after=o before!=fricatives next-join=none -> burst 0dB
+    when after=H before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+    within stress!=secondary
+      when after=H -> burst 0dB
+      when after=U next-join=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    end
+    when after=E stress=none -> burst 0dB
+    when stress!=secondary after=R sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+    when after!=u -> 0dB A B
+    when before=fricatives -> 0dB A B
+  end
+  otherwise -> burst 0dB
+end
+within before=?
+  within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=D,F,G,S,T,Z,b,d,f,g,k,p,s,t,v,z,?,edge
+    when after!=nasals -> 0dB A B
+    within segment-index=under-3
+      when three-ahead=Z,f,? two-ahead=A,T,a,d -> burst 0dB
+      within three-ahead!=Z,f,?
+        when two-ahead=a,o two-back=vowels -> burst 0dB
+        when two-ahead=E after=alveolars -> burst 0dB
+      end
+      otherwise -> 0dB A B
+    end
+    when two-back=E,H,T,Z,a,d,g,n,s,u,w,x,z,? stress=none next-join=none -> 0dB A B
+    when two-back!=E,H,T,Z,a,d,g,n,s,u,w,x,z,? two-ahead!=A -> 0dB A B
+  end
+  otherwise -> burst 0dB
+end
+within two-back!=E,F,I,Z,i,k,n,o,t,u,z,?
+  within after=D,F,G,H,f,u,v,z,edge
+    within two-ahead!=unlisted,pause,I,U,Z,a,e,g,m,o,r,t,u,v,y,?,edge
+      within two-back!=unlisted,pause,E,F,G,I,Z,c,i,k,m,n,o,s,t,u,v,z,?,edge
+        when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge next-join=none -> burst 0dB
+        when after!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+        when after!=D,F,G sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+      end
+      within after=G,f,edge
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+      end
+      within next-join=none after!=dentals
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+      end
+      within two-back=unlisted,pause,E,F,G,I,Z,c,i,k,m,n,o,s,t,u,v,z,?,edge
+        when next-join!=none after=H sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        when after!=D,G,H,S,T,Z,f,s,v,z,edge next-join!=none stress=secondary -> burst 0dB
+      end
+      when after!=fricatives before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      otherwise -> 0dB A B
+    end
+    within three-ahead=pause,D,E,F,G,U,X,b,c,i,k,l,p,s,w,z
+      within two-back!=A,G,H,S,U,a,c,e,l,m,p,v,w,x,L,edge
+        within after=vowels
+          when before=fricatives -> burst 0dB
+          when join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        end
+        otherwise -> 0dB A B
+      end
+      within two-ahead!=nasals segment-index=under-3 after=D,u,z
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge next-stress=none stress=none -> 0dB A B
+      end
+      within segment-index=under-3
+        within after=D,u,z two-ahead!=u three-ahead!=b
+          when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when before=fricatives -> burst 0dB
+        end
+        when after!=D,u,z two-ahead=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 0dB
+      end
+      within two-ahead!=nasals segment-index=under-3
+        when after=unlisted,pause,S,T,f,k,p,s,t,?,edge before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        within stress!=none after=unlisted,pause,S,T,f,k,p,s,t,?,edge before!=fricatives
+          when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        end
+      end
+      when after!=D,u,z segment-index=under-2 next-stress=none,primary two-back=w,edge stress!=none -> burst 0dB
+      within two-ahead!=nasals segment-index=under-2 sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        when before=fricatives -> 0dB A B
+      end
+      within after!=D,u,z segment-index=under-2
+        when next-stress=none,primary two-back=w,edge after!=vowels -> burst 0dB
+        when next-stress!=none,primary sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      end
+      when segment-index=under-2 next-stress!=none,primary after=H,f,v before=fricatives -> burst 0dB
+      when segment-index=at-least-2 stress=primary after=F -> burst 0dB
+      within two-ahead!=nasals
+        when segment-index=under-3 -> 0dB A B
+        when next-join=none after=fricatives -> 0dB A B
+      end
+    end
+    within three-ahead!=pause,D,E,F,G,U,X,b,c,i,k,l,p,s,w,z
+      when next-stress=primary before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge next-onset=none two-ahead!=postalveolars before=fricatives -> 0dB A B
+      within next-stress!=primary join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge next-onset=none two-ahead!=postalveolars
+        when two-back!=S,b,w -> 0dB A B
+        when after=H stress=none -> 0dB A B
+      end
+      when join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+    end
+  end
+  within after!=D,F,G,H,f,u,v,z,edge
+    within two-ahead=D,G,H,S,T,e,o,p
+      within after=A,E,I,R,T,U,X,b,c,d,e,k,m,n,o,p,s,w,x
+        within join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+          when before=fricatives -> 0dB A B
+          when next-join!=none after!=e,w -> 0dB A B
+        end
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+        when join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      when next-join=none before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      when next-join!=none after=l,L -> burst 0dB
+      when after=l,r,L -> 0dB A B
+      when after=H,a,i,u before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      within stress=secondary after=vowels before!=fricatives
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      within after=unlisted,pause,D,F,G,H,S,Z,f,l,r,t,u,v,y,z,L,edge stress=secondary before=fricatives
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      when stress=secondary after!=a,g,i,? before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      within after!=A,E,I,R,T,U,X,b,c,d,e,k,m,n,o,p,s,w,x stress!=secondary next-join=none
+        when before=fricatives -> 0dB A B
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      when before!=fricatives after=a -> burst 0dB
+      within after=unlisted,pause,D,F,G,H,S,Z,a,f,g,i,l,r,u,v,z,?,L,edge stress!=secondary next-join!=none
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        when after!=vowels -> 0dB A B
+      end
+    end
+    within two-ahead!=D,G,H,S,T,e,o,p
+      within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        when before=fricatives -> 0dB A B
+        when next-join!=none next-stress=none -> 0dB A B
+      end
+      when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+    end
+  end
+  otherwise -> burst 0dB
+end
+within after!=unlisted,pause,E,H,I,S,T,U,X,Z,f,n,r,t,w,?,edge
+  within two-ahead!=unlisted,pause,G,R,Z,f,l,m,r,v,y,z,?,edge
+    within three-ahead!=unlisted,T,U,r,edge
+      within two-ahead=oral-stops
+        within after=A,D,F,G,a,b,c,e,l,m,o,p,u,v,x,y,L
+          when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        end
+        when stress=secondary before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        within stress!=secondary after=vowels sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+          when before!=fricatives -> burst 0dB
+        end
+        when after=vowels sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+      end
+      within two-back=E
+        when after=glides stress!=secondary -> 0dB A B
+        when after=m sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      within two-ahead!=oral-stops two-back=E
+        when after=A,G,b,e,i,m,o,p,s,u,y,z -> burst 0dB
+        when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        within before!=fricatives
+          when after=F -> burst 0dB
+          when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge stress=none -> burst 0dB
+        end
+      end
+      when next-onset=none after=F sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+      when after=F sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+      when after=labiodentals next-join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+      within next-onset=none
+        when after=labiodentals next-join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        when after=A,D,G,R,a,b,c,d,g,i before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      when after=A,D,G,R,a,b,c,d,g,i before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      when after=o stress=secondary join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      when next-onset=none after!=f,o,v before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      when after!=e,f,o,v before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      within two-ahead!=oral-stops two-back!=E
+        within next-onset=none
+          when after!=e -> burst 0dB
+          within next-join=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when before=fricatives -> burst 0dB
+          end
+          when next-join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        end
+        when next-onset!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge next-stress!=none -> burst 0dB
+      end
+    end
+    within three-ahead=unlisted,T,U,r,edge
+      when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=labials -> 0dB A B
+      when after=b,g,i,k stress!=primary -> burst 0dB
+      when after=a before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+    end
+  end
+  within two-ahead=unlisted,pause,G,R,Z,f,l,m,r,v,y,z,?,edge
+    within three-ahead=F,G,I,R,X,b,c,d,f,i,r,x,z,?,L
+      within segment-index=under-2 after!=c
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=A -> burst 0dB
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+      end
+      within after=A,D,F,a,b,c,e,m,p,s,v,x stress!=secondary
+        when after!=A,D,a,b,c,m,p,v,x -> 0dB A B
+        within after!=A,b,d,f,g,k,p,t,v
+          when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        end
+      end
+      within segment-index=at-least-2
+        when after=A,D,F,a,b,c,e,m,p,s,v,x -> burst 0dB
+        when stress=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        within stress!=none
+          when after=R stress!=primary -> burst 0dB
+          when after!=R before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        end
+      end
+    end
+    within three-ahead!=F,G,I,R,X,b,c,d,f,i,r,x,z,?,L
+      within after=F,a,g,p,u,y next-join=none
+        when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        when after!=F,p,u before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      end
+      when next-join!=none after=F sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      within after=F,a,g,p,u,y
+        when after!=F stress=primary sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+        when next-join!=none after!=F,a,g stress=none -> 0dB A B
+        when after!=F,a,g sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+        otherwise -> burst 0dB
+      end
+      when syllable-size=under-4 after=e,i,o stress!=primary -> 0dB A B
+      within three-ahead=pause,A,D,E,H,S,T,U,Z,a,s,u syllable-size=under-4 sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        when after=R,e,i,o -> burst 0dB
+        when after=nasals before!=fricatives -> burst 0dB
+      end
+      within after=m,o,s,v,x stress!=secondary
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+        when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+      end
+      within three-ahead=pause,A,D,E,H,S,T,U,Z,a,s,u syllable-size=at-least-4
+        within after=A,D,d,e,m,o,s,v,x
+          when stress!=secondary -> burst 0dB
+          when join!=none -> burst 0dB
+          when after=nasals sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        end
+        when after!=A,D,b,d,e,g,k,m,o,p,s,t,v,x next-join!=none -> burst 0dB
+      end
+      when after=A sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+      within three-ahead!=pause,A,D,E,H,S,T,U,Z,a,s,u
+        when after=A,D stress!=none -> burst 0dB
+        when after=m stress=secondary -> burst 0dB
+      end
+    end
+  end
+end
+within after=unlisted,pause,E,H,I,S,T,U,X,Z,f,n,r,t,w,?,edge
+  within two-ahead=E,F,G,H,S,T,b,d,e,i,l,m,p,r,s,t,u,w,?
+    within join=none
+      within stress=secondary after=S,T,X,Z,n,t,?
+        when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      end
+      within after=I,U,f,w stress=secondary
+        when next-join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=glides -> burst 0dB
+        when next-join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      end
+      within stress!=secondary
+        when after=glides -> burst 0dB
+        when after=Z before!=fricatives -> burst 0dB
+        when after!=Z before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge next-join=none -> burst 0dB
+      end
+      within after!=I,S,T,U,X,Z,f,n,t,w,?
+        when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        when before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+      end
+    end
+    when join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+  end
+  within two-ahead!=E,F,G,H,S,T,b,d,e,i,l,m,p,r,s,t,u,w,?
+    within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+      when next-stress=none next-join!=none -> 0dB A B
+      when before!=fricatives -> burst 0dB
+    end
+    when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+  end
+end
+otherwise -> 0dB A B
+
+frication A5F
+within sound=F,T,b,d,g,k,p,s,t,z
+  within sound!=F,d,l,n,r,s,t,z
+    when before=b,m,p sound=labials -> 0dB A B
+    within before!=labials
+      within before=g,k sound=velars
+        when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+        otherwise -> 0dB A R
+      end
+      when before=R join=word same-word-ahead=no after!=o -> 0dB A R
+    end
+    otherwise -> burst 0dB
+  end
+  within sound!=fricatives
+    within sound=d
+      within before=unlisted,F,b,d,g,k,n,p,s,t,z,?,edge
+        within before!=F,d,l,n,r,s,t,z
+          within after=D,F,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,?,edge
+            when after!=n -> burst 0dB
+            when segment-index=under-2 syllable-size=at-least-4 two-ahead=E,H,R,a,c,n,o,u -> burst 0dB
+            when two-back=m,n stress=secondary next-join!=none -> 0dB A B
+            within segment-index=at-least-2 two-back=m,n two-ahead!=unlisted,pause,G,S,b,k,p,s,t,z,?,edge
+              when before!=g -> burst 0dB
+              when next-join!=none stress=primary -> burst 0dB
+            end
+            when two-back=m,w two-ahead=fricatives -> 0dB A B
+            within segment-index=at-least-2
+              within two-back=A,E,H,I,R,T,U,X,Z,a,c,e,f,i,o,t,u,w,x,y two-ahead!=unlisted,pause,G,S,b,k,p,s,t,z,?,edge
+                when before!=? -> burst 0dB
+                when three-ahead=pause,Z,a,k,m,v,x,y,L two-back!=glides -> burst 0dB
+              end
+              when two-ahead=unlisted,pause,G,S,b,k,p,s,t,z,?,edge two-back=vowels -> burst 0dB
+              when segment-index=under-4 two-ahead=u before=labials -> burst 0dB
+            end
+            within two-back=unlisted,pause,D,F,G,S,b,d,g,k,l,p,r,s,v,z,?,L,edge segment-index=at-least-4
+              when stress=secondary before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 0dB
+              when stress!=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> burst 0dB
+            end
+          end
+          within segment-index=under-3 two-ahead=A,I,S,a,e,v three-ahead!=pause,D,T,a,e,f
+            when two-back!=c syllable-size=under-7 -> 0dB A B
+          end
+          within after=m segment-index=under-3
+            within two-ahead=A,I,S,a,e,v
+              when three-ahead!=pause,D,T,a,e,f -> burst 0dB
+              when two-back=A,R,U,a,n,u,edge syllable-size=at-least-3 -> burst 0dB
+            end
+            when two-ahead!=A,I,S,a,e,v three-ahead=D,k before!=? -> burst 0dB
+            when same-syllable-ahead=no three-ahead=X before=k -> burst 0dB
+            within two-ahead!=A,I,S,a,e,v same-syllable-ahead=no three-ahead!=X
+              when two-back=R before=labials next-join!=none -> burst 0dB
+            end
+            within same-syllable-ahead!=no
+              when two-ahead=R,X,d,u,x,?,L three-ahead=T,Z,c,n,o,z -> burst 0dB
+              when two-ahead!=R,X,d,u,x,?,L three-ahead=? before=? -> burst 0dB
+            end
+          end
+          within two-back!=unlisted,pause,F,S,U,b,k,t,v,edge
+            when same-syllable-ahead=no two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            within three-ahead!=a
+              when two-back!=labiodentals before=p next-join=syllable stress=primary -> 0dB A B
+              when same-syllable-ahead!=no before!=velars -> 0dB A B
+            end
+          end
+          within after=m segment-index=at-least-3
+            within two-back!=unlisted,pause,F,S,U,b,k,t,v,edge three-ahead!=unlisted,D,F,G,R,T,X,Z,g,k,o,r,v,w,x,?,L,edge
+              when three-ahead!=a -> burst 0dB
+              when two-back=vowels -> burst 0dB
+            end
+            when two-back=unlisted,pause,F,S,U,b,k,t,v,edge before=labials stress=primary -> burst 0dB
+          end
+        end
+        otherwise -> 0dB A B
+      end
+      within formants=at-least-5
+        within before=glides
+          when next-join=word -> 0dB A B
+          when next-join!=none next-stress=none -> 0dB A B
+        end
+        otherwise -> burst 57dB
+      end
+      within before=glides
+        when next-join=word -> 0dB A B
+        within next-join!=none
+          when after!=A,Z,a,k,r,w -> 0dB A B
+          when after=A before=labials -> 0dB A B
+        end
+      end
+    end
+    within sound!=d
+      within formants=at-least-5
+        when before=d,n,t sound!=F -> 0dB A R
+        within before!=d,n,t
+          when before=s next-join=word -> burst 58dB
+          when before=r next-join=word -> 0dB A B
+          when before=liquids next-join!=none sound!=F -> 0dB A B
+          within before=unlisted,d,g,k,l,m,n,t,y,edge sound!=F
+            when before=oral-stops -> burst 40dB
+            otherwise -> 0dB A B
+          end
+        end
+        otherwise -> burst 50dB
+      end
+      when before=d,n,t sound!=F -> 0dB A R
+      within before!=d,n,t
+        within before!=unlisted,d,g,k,l,m,n,t,y,edge
+          when before=s next-join=word -> burst 58dB
+          when before=liquids next-join!=none sound!=F -> 0dB A B
+        end
+        within before=unlisted,d,g,k,l,m,n,t,y,edge sound!=F
+          when before=oral-stops -> burst 40dB
+          otherwise -> 0dB A B
+        end
+      end
+    end
+    otherwise -> burst 0dB
+  end
+  when formants=at-least-5 -> 50dB A R
+end
+otherwise -> 0dB A R
+
+frication AB
+when sound=unlisted,L,edge -> 0dB A R
+when sound!=unlisted,D,F,T,b,d,f,g,k,p,t,v,L,edge -> 0dB A R
+within sound!=F,d,g,k,t
+  within sound!=fricatives
+    when before=unlisted,b,m,p,edge -> 0dB A B
+    when before=R join=word same-word-ahead=no after!=o -> 0dB A R
+    otherwise -> burst 70dB
+  end
+  when sound=D -> 70dB A R
+  when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 60dB A R
+  when sound=dentals -> 60dB A R R B
+  otherwise -> 65dB A R
+end
+within before=oral-stops
+  within sound!=d
+    when sound=t before=F,d,l,n,r,s,t,z -> 0dB A R
+    within sound!=t before=velars
+      when sound=g -> 0dB A B
+      when sound!=F -> 0dB A R
+    end
+    otherwise -> burst 0dB
+  end
+  within before!=F,d,l,n,r,s,t,z
+    within after=D,F,G,S,T,Z,b,d,f,g,k,n,p,s,t,v,z,?,edge syllable-size=at-least-3
+      within after=n
+        within two-ahead!=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within two-back!=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            within segment-index=under-2
+              when syllable-size=at-least-4 stress!=none -> burst 0dB
+              otherwise -> 0dB A B
+            end
+            within two-back=nasals
+              when stress=secondary next-join!=none -> 0dB A B
+              when stress!=secondary next-join=none before!=labials -> 0dB A B
+            end
+            when two-back!=nasals three-ahead=A next-join=none -> 0dB A B
+          end
+          when before=g stress=primary -> burst 0dB
+          within two-back=unlisted,pause,D,F,G,S,U,b,d,g,k,l,p,r,s,v,?,L
+            when segment-index=under-4 -> 0dB A B
+            when stress=secondary before=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          end
+        end
+        within two-ahead=unlisted,pause,D,F,G,S,Z,b,d,f,k,n,p,s,t,y,z,?,edge
+          within segment-index=under-3
+            when three-ahead!=a two-back=H before=g -> burst 0dB
+            within two-back!=E
+              when three-ahead!=a -> 0dB A B
+              when before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+            end
+          end
+          when segment-index=at-least-3 two-back!=E,G,R,f,n,y -> 0dB A B
+        end
+      end
+      otherwise -> burst 0dB
+    end
+    within after=m
+      within segment-index=under-3
+        when two-ahead=E,I,S,X,a,e,v,? two-back=E,R,a,c,i,n,u,edge syllable-size=at-least-3 -> burst 0dB
+        within two-ahead!=E,I,S,X,a,e,v,?
+          within three-ahead=X,c,k
+            when stress!=none before!=k -> 0dB A B
+            otherwise -> burst 0dB
+          end
+          when two-ahead=R next-join=none before=labials -> burst 0dB
+          within two-ahead!=R
+            when three-ahead=z two-back!=vowels -> burst 0dB
+            within three-ahead!=z
+              when two-back=R before=labials next-join!=none -> burst 0dB
+              when two-back!=R syllable-size=at-least-6 before=unlisted,pause,S,T,f,k,p,s,t,?,edge stress=primary -> burst 0dB
+            end
+          end
+        end
+      end
+      within segment-index=at-least-3
+        within two-back!=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge
+          when three-ahead!=s two-back=labiodentals before!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+          within two-ahead!=f
+            when three-ahead!=s -> burst 0dB
+            when before!=labials -> burst 0dB
+          end
+        end
+        when two-back=unlisted,pause,F,S,U,b,d,g,k,s,t,v,x,z,edge before=labials stress=primary next-join=none -> burst 0dB
+      end
+    end
+  end
+  otherwise -> 0dB A B
+end
+within before=n
+  when sound=d -> 0dB A B
+  when sound=t -> 0dB A R
+  otherwise -> burst 0dB
+end
+within before!=unlisted,b,d,g,k,n,p,t,y,z,?,edge
+  when before=m sound=t -> 0dB A B
+  within before!=m
+    within before=F,d,l,n,r,s,t,z
+      when sound=d before!=liquids -> 0dB A B
+      within sound=t
+        when before=l -> 0dB A B
+        when next-join!=none before=liquids -> 0dB A B
+      end
+    end
+    within before=glides sound=d next-join!=none
+      when next-join=syllable next-stress!=none -> burst 0dB
+      otherwise -> 0dB A B
+    end
+  end
+  otherwise -> burst 0dB
+end
+within sound!=F,g,k
+  within same-word-ahead=no
+    when before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> 0dB A B
+    within before!=? after!=t
+      within stress!=secondary
+        when after=u before!=fricatives -> burst 0dB
+        within after!=u
+          when after=a before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          within after=fricatives
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when before!=fricatives next-join=none -> burst 0dB
+          end
+          when after=w before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=x before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=o before!=fricatives next-join=none -> burst 0dB
+          within after=H
+            when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            otherwise -> burst 0dB
+          end
+          when after=U next-join=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          when after=R sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          when after=E stress=none -> burst 0dB
+        end
+        otherwise -> 0dB A B
+      end
+      within after!=E,x
+        when after=A sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+        otherwise -> 0dB A B
+      end
+    end
+    otherwise -> burst 0dB
+  end
+  within before=? sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after!=D,F,G,S,T,Z,b,d,f,g,k,p,s,t,v,z,?,edge
+    within after=nasals
+      within two-ahead=A,E,T,e,f,g,i,o,w
+        within two-back=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge
+          when next-join=none after=alveolars stress=primary -> 0dB A B
+          when syllable-size=at-least-4 -> burst 0dB
+          when after!=alveolars stress!=primary -> burst 0dB
+        end
+        when two-back!=A,T,U,Z,d,n,o,s,u,w,x,y,?,edge after=alveolars -> burst 0dB
+      end
+      within two-ahead!=A,E,T,e,f,g,i,o,w
+        when three-ahead=Z,f,l,v,z two-ahead=R,a,d,m -> burst 0dB
+        when three-ahead!=Z,f,l,v,z two-back=H,g after!=alveolars -> burst 0dB
+        when two-back=a two-ahead=a -> burst 0dB
+      end
+    end
+    otherwise -> 0dB A B
+  end
+  within before!=?
+    within two-ahead=A,D,E,F,G,H,S,T,e,o,p,s,w,x,L
+      within after!=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+        within two-back=unlisted,pause,D,H,T,d,l,m,r,L
+          within after=A,E,G,H,X,k,o,s,t,u,x,y
+            within join=none
+              when stress=secondary after=A before=fricatives -> burst 0dB
+              within after=A,G,X,k,u stress=secondary next-join=none
+                when after!=X -> 0dB A B
+                when before=fricatives -> 0dB A B
+              end
+            end
+            within stress!=secondary next-join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+              when before!=fricatives -> 0dB A B
+            end
+            within join=none after=A,G,X,k,u
+              when stress!=secondary next-join!=none after!=nasals -> 0dB A B
+              otherwise -> burst 0dB
+            end
+            when stress=none before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when after=vowels sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+            within join=none stress!=none after=vowels
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+            when join!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+          within after!=A,E,G,H,X,k,o,s,t,u,x,y
+            within after=I,R,m
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+            within next-join=none
+              when after=I,R,f,m -> burst 0dB
+              when after=a stress=none before!=fricatives -> 0dB A B
+            end
+            when after=a,b,c stress!=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when next-join=none after=a -> burst 0dB
+            within after!=l,r,L
+              within next-join=none
+                when stress=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+                within after!=a,b,c
+                  when stress!=secondary -> burst 0dB
+                  when join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                end
+              end
+              when after!=a,b,c join=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            end
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=a before!=fricatives -> burst 0dB
+            when after!=l,r,L next-join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+          end
+          otherwise -> 0dB A B
+        end
+        within three-ahead=unlisted,S,n,r,v,w,edge
+          within after=A,E,G,I,n,o,p,u,x,y,z
+            when after=velars before=fricatives -> burst 0dB
+            when before=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when after!=velars before!=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+          end
+          within after!=A,E,G,I,n,o,p,u,x,y,z
+            within join!=syllable stress=secondary
+              when after=R,k,edge sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+              when after=nasals before!=fricatives -> burst 0dB
+            end
+            when stress!=none after=l,r,L -> 0dB A B
+            within join!=syllable stress!=secondary
+              when after=R,c,e,l,t,L next-join!=none -> burst 0dB
+              within after=c
+                when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+              end
+              within after!=R,c,e,l,t,L
+                when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+                when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+              end
+            end
+          end
+          otherwise -> 0dB A B
+        end
+        within three-ahead=a
+          within after=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,z
+            when after=G,n before=fricatives -> burst 0dB
+            within stress=none
+              when after!=R,m,t,z -> 0dB A B
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge after=nasals -> 0dB A B
+            end
+            when after=X sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when after=m before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when stress!=none,primary after!=D,F,G,I,X,b,e,f,k,m,n,o,p,s,t -> 0dB A B
+          end
+          within after!=D,F,G,I,R,X,b,e,f,k,m,n,o,p,s,t,z
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+        end
+        within three-ahead!=a
+          within after=unlisted,pause,S,T,U,X,Z,d,g,i,r,v,w,y,?
+            when next-join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives stress!=none -> burst 0dB
+            otherwise -> 0dB A B
+          end
+          within next-onset=none
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when after=L sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            within previous-class=vowel,liquid,nasal after!=H sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+              when before!=fricatives -> 0dB A B
+            end
+            within previous-class!=vowel,liquid,nasal next-join=none before!=fricatives
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            within after!=L previous-class!=vowel,liquid,nasal next-join!=none
+              when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+          end
+          within next-onset!=none
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when next-stress=none after!=edge -> 0dB A B
+          end
+        end
+      end
+      within after=unlisted,pause,S,T,U,Z,d,g,i,r,v,w,?
+        within two-back=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+          within after=S,T,U,d,i
+            within stress!=secondary
+              when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            within after!=postalveolars
+              within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+                when before=fricatives -> 0dB A B
+                when next-join!=none after!=U -> 0dB A B
+              end
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+            end
+          end
+          within after!=S,T,U,d,i
+            when join=none sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            within next-join=none
+              when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+              when join!=none sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+            when next-join!=none before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+          end
+        end
+        within two-back!=A,D,F,R,Z,a,g,k,p,r,t,v,x,z
+          within next-join!=none
+            when after=U sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> burst 0dB
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> burst 0dB
+            otherwise -> 0dB A B
+          end
+          within after=g,v,?
+            when after=? stress=primary sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            when stress!=primary sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            within after!=?
+              when before=fricatives sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+              when before!=fricatives sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge -> 0dB A B
+            end
+          end
+          within after!=g,v,?
+            when sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before=fricatives -> 0dB A B
+            when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+          end
+        end
+      end
+    end
+    within two-ahead!=A,D,E,F,G,H,S,T,e,o,p,s,w,x,L
+      within sound!=unlisted,pause,S,T,f,k,p,s,t,?,L,edge
+        when before=fricatives -> 0dB A B
+        when next-join!=none next-stress=none -> 0dB A B
+      end
+      when sound=unlisted,pause,S,T,f,k,p,s,t,?,L,edge before!=fricatives -> 0dB A B
+    end
+  end
+end
+otherwise -> burst 0dB

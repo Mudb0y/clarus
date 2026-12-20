@@ -559,9 +559,9 @@ static bool check_cell(proof *q, unsigned j, unsigned span, const dc_reference *
             clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect point count", s->name);
             return false;
         }
-        if (s->glottal) {
+        if (s->timed) {
             if (npoints && memcmp(tf, a->points, (size_t)npoints * sizeof *tf)) {
-                clarus_datac_error(dc, s->file, s->lines[j], "%s has incorrect glottal times", s->name);
+                clarus_datac_error(dc, s->file, s->lines[j], "%s has incorrect level times", s->name);
                 return false;
             }
             return true;
@@ -674,7 +674,7 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
             clarus_datac_error(dc, s->file, s->lines[j], "unreachable %s for %s",
                                s->band ? (j < s->band->split ? "level" : "span") :
                                s->result == DC_HEIGHT ? "pitch height" : s->placement ? "pitch placement" :
-                               s->glottal ? "glottal rule" : s->result == DC_RECORD ? "adjustment" :
+                               s->timed ? "timed level" : s->result == DC_RECORD ? "adjustment" :
                                s->result == DC_OWNER || s->result == DC_COUNT ? "pitch rule" : "timing rule",
                                s->name);
             return false;

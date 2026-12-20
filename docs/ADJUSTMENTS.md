@@ -244,8 +244,9 @@ and 8 kHz.
 
 ## Adjusting frication levels
 
-The tracks A2F through A5F set the frication levels in four frequency
-bands. In [Mandarin](../lang/zhcn/data/targets.rules) and
+The [frication rules](FRICATION.md) set the base levels and timing
+for five frequency bands and the bypass. The voice can then adjust
+A2F through A5F. In [Mandarin](../lang/zhcn/data/targets.rules) and
 [Taiwan Mandarin](../lang/zhtw/data/targets.rules), speech sound
 `_s` has the same response across all four bands. This excerpt
 shows the start of the program.

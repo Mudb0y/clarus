@@ -1545,7 +1545,7 @@ static uint32_t write_blocks(uint8_t *end, const outdef *o, unsigned start, unsi
         unsigned shared = i > start + 1 ? shared_tests(row - 1, row) : 0;
         for (unsigned j = shared_tests(row, next); j < row->n; j++)
             stop[j] = size;
-        uint32_t result = (s->placement || s->glottal) ? 2u * (uint32_t)o->pool->rec[row->result].index :
+        uint32_t result = (s->placement || s->timed) ? 2u * (uint32_t)o->pool->rec[row->result].index :
                           s->result == DC_HEIGHT ? 2u * clm_zz_encode((int32_t)row->result) :
                           s->band ? 2u * row->result : row->result;
         size += uleb_len(result);
@@ -2163,7 +2163,7 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->select) {
                 dc_select *s = o->select;
                 uint32_t bytes = write_clauses(NULL, o);
-                eo->type = s->band ? CLM_O_BAND : (s->placement || s->glottal) ? CLM_O_PLACE :
+                eo->type = s->band ? CLM_O_BAND : (s->placement || s->timed) ? CLM_O_PLACE :
                            s->result == DC_RECORD ? CLM_O_SELECT :
                            s->result == DC_LENGTH ? CLM_O_LENGTH :
                            s->result == DC_COUNT ? CLM_O_COUNT : s->result == DC_HEIGHT ? CLM_O_HEIGHT : CLM_O_FLAG;
