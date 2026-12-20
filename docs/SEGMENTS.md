@@ -117,6 +117,17 @@ zig-out/host/clarus-datac --explain segments/seg \
   phone=eu previous=v next=t three-ahead=I
 ```
 
+When you supply source files, follow the locations in the output.
+`spelling` points to the inventory mapping for `eu`. Here `within` points
+to `within next t` and `action` points to the line that emits
+`eu t/linked s/linked`. The inspector lists enclosing conditions from
+outermost to innermost. A phone with no context program uses its base
+spelling at instruction zero and has no action line.
+
+The compiler holds these locations in memory while inspecting the
+sources. With `--pack` the inspector prints the instruction and resulting
+sounds and record. The pack carries no file paths or line numbers.
+
 ## Checking a change
 
 ```sh
@@ -139,7 +150,10 @@ remaining sets wherever a compiled guard can take both paths. In each
 resulting region the spelling, action and reference record are constant.
 It compares the complete records using the runtime evaluators and
 checks the selected instruction offset. A counterexample includes the
-phone and a concrete assignment. The real speech pipeline can impose
+phone and a concrete assignment. The diagnostic points to the selected
+action, or to the base spelling for instruction zero. If the action uses
+the base spelling, check both locations with `--explain`.
+The real speech pipeline can impose
 more constraints than this comparison.
 
 Counts of 63 and above are indistinguishable to the current instructions.

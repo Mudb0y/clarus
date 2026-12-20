@@ -36,7 +36,8 @@ pub fn main(init: std.process.Init) !void {
         var words = std.mem.tokenizeScalar(u8, input, ' ');
         while (words.next()) |arg| try args.append(t.arena, arg);
         const result = try t.run(args.items, .{});
-        if (result.status != 0 or std.mem.find(u8, result.stdout, expected) == null)
+        if (result.status != 0 or std.mem.find(u8, result.stdout, expected) == null or
+            std.mem.find(u8, result.stdout, "spelling ") != null)
             t.report("{s} {s} expected {s}, got {s} {s}", .{ lang, input, expected, result.stdout, result.stderr });
     }
 
@@ -44,6 +45,28 @@ pub fn main(init: std.process.Init) !void {
     const source = try t.read(dir ++ "realise.rules");
     const compile = [_][]const u8{ datac, "-o", pack, edit, dir ++ "phones.tsv", dir ++ "mouth.tsv" };
     const exception = "when phone a~ next L -> add M";
+    const pos = std.mem.find(u8, source, exception) orelse return error.MissingException;
+    const line = 1 + std.mem.countScalar(u8, source[0..pos], '\n');
+    const explain = [_][]const u8{ datac, "--explain", "segments/seg", edit, dir ++ "phones.tsv", dir ++ "mouth.tsv" };
+    const nested =
+        \\within phone a~ next L
+        \\  # Skip this comment and the first action.
+        \\  when stress primary -> plain
+        \\  within stress !primary
+        \\    otherwise add M
+        \\  end
+        \\end
+    ;
+    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, source, exception, nested));
+    const trace = try t.run(&(explain ++ [_][]const u8{ "phone=a~", "next=L" }), .{});
+    const scope = t.fmt("within {s}:{d}\nwithin {s}:{d}\naction {s}:{d}\n", .{ edit, line, edit, line + 3, edit, line + 4 });
+    if (trace.status != 0 or std.mem.find(u8, trace.stdout, scope) == null or std.mem.count(u8, trace.stdout, "within ") != 2)
+        t.report("lost nested source locations {s} {s}", .{ trace.stdout, trace.stderr });
+    const fallback = try t.run(&(explain ++ [_][]const u8{"phone=p"}), .{});
+    if (fallback.status != 0 or std.mem.find(u8, fallback.stdout, "spelling ") == null or
+        std.mem.find(u8, fallback.stdout, "action ") != null or std.mem.find(u8, fallback.stdout, "instruction 0  plain") == null)
+        t.report("implicit spelling has no explicit action {s} {s}", .{ fallback.stdout, fallback.stderr });
+
     try t.write(edit, try std.mem.replaceOwned(u8, t.arena, source, exception, "when phone a~ next L -> plain"));
     const build = try t.run(&compile, .{});
     if (build.status != 0) t.report("valid edit failed {s}", .{build.stderr});
@@ -51,7 +74,8 @@ pub fn main(init: std.process.Init) !void {
     if (changed.status != 0 or std.mem.find(u8, changed.stdout, "record 1 9 -1 0") == null)
         t.report("expected the edited spelling {s} {s}", .{ changed.stdout, changed.stderr });
     const diff = try t.run(&.{ datac, "--check", edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "realise.clm" }, .{});
-    if (diff.status != 1 or std.mem.find(u8, diff.stderr, "differs at phone a~") == null)
+    if (diff.status != 1 or std.mem.find(u8, diff.stderr, "differs at phone a~") == null or
+        std.mem.find(u8, diff.stderr, t.fmt("edit.rules:{d}:", .{line})) == null)
         t.report("missed the nasal exception {s}", .{diff.stderr});
 
     const bad = [_][]const u8{

@@ -120,6 +120,7 @@ struct clarus_datac {
     int              nfeat[CLARUS_FS_N];
 
     dc_dbg_model    *dbg;           /* one for each model compiled */
+    struct segment_debug *segment_lines;
 };
 
 /* ---- dc_util.c ------------------------------------------------------------------------------- */

@@ -455,13 +455,15 @@ zig-out/host/clarus-datac --explain segments/seg \
   phone=a previous=h
 ```
 
-The inspector prints the selected clause, the emitted sounds and the raw
-record. In this example the first guard for h fails because the current
+The inspector prints source locations for the base spelling and selected
+action, followed by the clause, emitted sounds and raw record. In this
+example the first guard for h fails because the current
 phone is a. Clause 2 supplies the aspirated onset. Swapping the two phones
 and asking for `phone=h next=a` selects clause 1, which emits nothing.
 To inspect a saved program, replace the three input filenames with
 `--pack FILE.pack`. Generate that file with `clarus-datac -o FILE.pack`
-and the same three inputs.
+and the same three inputs. Saved programs omit source locations.
+See [contextual spellings](SEGMENTS.md) for an example with nested conditions.
 
 For an English flap, run the following command twice, changing
 `stress=primary` to `stress=secondary` on the second run.

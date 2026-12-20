@@ -21,6 +21,13 @@ pub fn main(init: std.process.Init) !void {
     const explain = try t.run(&.{ datac, "--explain", "segments/seg", "--pack", pack, "phone=a", "previous=h" }, .{});
     if (explain.status != 0 or std.mem.find(u8, explain.stdout, "sound a  source none  onset aspirate") == null)
         t.report("unexpected explanation {s} {s}", .{ explain.stdout, explain.stderr });
+    const trace = try t.run(&.{ datac, "--explain", "segments/seg", phones, mouth, rules, "phone=a", "previous=h" }, .{});
+    const pos = std.mem.find(u8, original, "-> aspirate") orelse return error.MissingAspiration;
+    const line = 1 + std.mem.countScalar(u8, original[0..pos], '\n');
+    const action = t.fmt("action " ++ rules ++ ":{d}\n", .{line});
+    if (trace.status != 0 or !std.mem.startsWith(u8, trace.stdout, "spelling " ++ rules ++ ":") or
+        std.mem.find(u8, trace.stdout, action) == null or !std.mem.endsWith(u8, trace.stdout, explain.stdout))
+        t.report("missing source location {s} {s}", .{ trace.stdout, trace.stderr });
 
     const us = "lang/enus/data/";
     const english = try t.run(&.{ datac, "-o", pack, us ++ "phones.tsv", us ++ "mouth.tsv", us ++ "realise.rules" }, .{});

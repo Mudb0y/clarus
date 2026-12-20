@@ -49,6 +49,37 @@ static int category(int field, const char *word)
 }
 
 enum { GROUPS = 255, MASKS = 4096, WORDS = 80 };
+/* Host-only locations. Statements are emitted in source order. End
+   offsets may repeat for comments, groups and closing delimiters. */
+typedef struct segment_debug {
+    const clarus_datac_file *file;
+    int spelling[CLARUS_RULE_EDGE];
+    uint16_t *end;
+} segment_debug;
+
+static int segment_line(const segment_debug *debug, unsigned offset)
+{
+    int lo = 0, hi = debug->file->nline;
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        if (debug->end[mid] <= offset)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo < debug->file->nline ? debug->file->line[lo].no : 0;
+}
+
+static unsigned action_offset(const clarus_seg_vm *seg, unsigned clause)
+{
+    if (seg->offsets)
+        return clause;
+    const uint8_t *pc = seg->vm.code;
+    for (unsigned j = 0; j < clause; j++)
+        pc += 2u + 2u * pc[0];
+    return (unsigned)(pc - seg->vm.code);
+}
+
 typedef struct segment_compiler {
     clarus_datac *dc;
     const clarus_datac_file *file;
@@ -134,6 +165,7 @@ static void spell(segment_compiler *c, const char *name, const char *prefix, cha
         return;
     }
     c->mapped[ph] = true;
+    c->dc->segment_lines->spelling[ph] = c->line;
     for (int i = 0; i < n; i++) {
         char symbol[32];
         int len = snprintf(symbol, sizeof symbol, "%s%s", prefix, sounds[i]);
@@ -439,6 +471,10 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         ERROR(c, "expected one segments file and an inventory of 1 to 63 phonemes");
         return -1;
     }
+    segment_debug *debug = clarus_datac_alloc(dc, sizeof *debug);
+    debug->file = c->file;
+    debug->end = clarus_datac_alloc(dc, (size_t)c->file->nline * sizeof *debug->end);
+    dc->segment_lines = debug;
     for (int i = 0; i < c->file->nline; i++) {
         clarus_datac_line *line = c->file->line + i;
         char *w[WORDS];
@@ -447,6 +483,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         statement(c, w, clarus_datac_words(line->text, w, WORDS));
         if (dc->nerror)
             return -1;
+        debug->end[i] = (uint16_t)c->size;
     }
     c->line = 0;
     for (int i = 0; i < phones; i++)
@@ -557,7 +594,9 @@ static bool compare_region(segment_check *q, unsigned at)
                 return false;
             used += (size_t)n;
         }
-        clarus_datac_error(q->dc, NULL, 0, "%s: instruction %u differs at phone %.6s%s",
+        const segment_debug *debug = q->dc->segment_lines;
+        int line = clause ? segment_line(debug, clause) : debug->spelling[v[SEG_R_PH]];
+        clarus_datac_error(q->dc, debug->file, line, "%s: instruction %u differs at phone %.6s%s",
                            q->dc->tag, clause, q->dc->phoneme[v[SEG_R_PH]].sym, context);
         return false;
     }
@@ -742,7 +781,8 @@ int dc_check_segments(clarus_datac *dc, bool check)
         if (!matches(&model, flap, features, result, len)) {
             int a = ids[RULE_PREV], b = ids[RULE_NEXT], cls = ids[RULE_NEXT_CLASS];
 
-            clarus_datac_error(dc, NULL, 0,
+            const segment_debug *debug = dc->segment_lines;
+            clarus_datac_error(dc, debug->file, segment_line(debug, action_offset(&seg, clause)),
                 "%s: clause %u differs at phone %.6s, previous %.6s, next %.6s, boundary %s, stress %s, next-class %s",
                 dc->tag, clause + 1, dc->phoneme[ids[RULE_PH]].sym, a == n ? "edge" : dc->phoneme[a].sym,
                 b == n ? "edge" : dc->phoneme[b].sym, boundaries[ids[RULE_BEFORE]], stresses[ids[RULE_STRESS]],
@@ -761,6 +801,34 @@ int dc_check_segments(clarus_datac *dc, bool check)
     printf("%s: %u matching contexts, %zu model bytes to %zu program bytes\n",
            dc->tag, contexts, reference->size, program->size);
     return 0;
+}
+
+static void explain_location(const segment_debug *debug, const clarus_seg_vm *seg, unsigned ph, unsigned off)
+{
+    const char *path = debug->file->path;
+    printf("spelling %s:%d\n", path, debug->spelling[ph]);
+    if (seg->offsets && !off)
+        return; /* implicit plain spelling */
+    int action = segment_line(debug, off);
+    if (seg->offsets) {
+        /* In a validated program only enclosing guards can lead to this
+           action. Skip siblings and report each conjunction just once. */
+        unsigned at = clarus_rule_word(seg->offsets + 2 * ph);
+        int last = 0;
+        while (at < off) {
+            unsigned end = at + RULE_GUARD + clarus_rule_word(seg->vm.code + at + 3);
+            if (end <= off) {
+                at = end;
+                continue;
+            }
+            int line = segment_line(debug, at);
+            if (line != action && line != last)
+                printf("within %s:%d\n", path, line);
+            last = line;
+            at += RULE_GUARD;
+        }
+    }
+    printf("action %s:%d\n", path, action);
 }
 
 /* Explain the same instruction and spelling that live synthesis uses.
@@ -819,9 +887,12 @@ int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *
         return -1;
     }
     int width = clarus_seg_run(&seg, input, record, &clause);
-    const uint8_t *pc = seg.vm.code;
+    unsigned off = action_offset(&seg, clause);
+    const uint8_t *pc = seg.vm.code + off;
+    if (dc->segment_lines)
+        explain_location(dc->segment_lines, &seg, input[RULE_PH], off);
     if (seg.offsets) {
-        unsigned op = pc[clause];
+        unsigned op = *pc;
         printf("instruction %u  ", clause);
         if (op >= RULE_EMIT)
             puts("emit");
@@ -832,8 +903,6 @@ int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *
         else
             puts(actions[op]);
     } else {
-        for (unsigned j = 0; j < clause; j++)
-            pc += 2u + 2u * pc[0];
         if (pc[1] >= RULE_FROM)
             printf("clause %u  from %.6s\n", clause + 1, phones[pc[1] - RULE_FROM].sym);
         else
@@ -841,7 +910,8 @@ int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *
     }
     for (int j = 0; j < record[0]; j++) {
         int src = record[2 + j * 3], onset = record[3 + j * 3];
-        printf("sound %.5s  source %.8s  onset %s%s\n", sounds[record[1 + j * 3]].name,
+        printf("sound %.5s  source %.*s  onset %s%s\n", sounds[record[1 + j * 3]].name,
+               src < 0 ? 8 : (int)sizeof phones[src].sym,
                src == -2 ? "inserted" : src == -1 ? "none" : phones[src].sym,
                actions[onset & 3], onset & 4 ? "  linked" : "");
     }
