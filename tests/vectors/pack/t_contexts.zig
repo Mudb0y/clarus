@@ -78,11 +78,35 @@ pub fn main(init: std.process.Init) !void {
         std.mem.find(u8, diff.stderr, t.fmt("edit.rules:{d}:", .{line})) == null)
         t.report("missed the nasal exception {s}", .{diff.stderr});
 
+    // Keep the emitted link, instruction offset and test order of each
+    // literal case, including a comma list in a neighbouring condition.
+    const manual =
+        \\when previous p,b next m after word -> link m
+        \\when previous p,b next n after word -> link n
+    ;
+    const combined = "when previous p,b next m,n after word -> link-next";
+    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, source, exception, manual));
+    const explicit = try t.run(&compile, .{});
+    if (explicit.status != 0) t.report("cannot compile literal links {s}", .{explicit.stderr});
+    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, source, exception, combined));
+    for ([_][]const u8{ "next=m", "next=n", "next=t" }, 0..) |next, i| {
+        const input = [_][]const u8{ "phone=a~", "previous=b", next, "after=word" };
+        const before = try t.run(&([_][]const u8{ datac, "--explain", "segments/seg", "--pack", pack } ++ input), .{});
+        const after = try t.run(&(explain ++ input), .{});
+        const linked = std.mem.find(u8, after.stdout, "  linked\n") != null;
+        const winning = t.fmt("action {s}:{d}\n", .{ edit, line });
+        if (before.status != 0 or after.status != 0 or !std.mem.endsWith(u8, after.stdout, before.stdout) or
+            linked != (i < 2) or (i < 2 and std.mem.find(u8, after.stdout, winning) == null))
+            t.report("wrong link at {s} {s} {s}", .{ next, after.stdout, after.stderr });
+    }
+
     const bad = [_][]const u8{
-        "on i~",                               "within previous h\nend",         "when next $unknown -> plain",  "when next k next g -> plain",
-        "when next p,,b -> plain",             "when after edge -> emit t/mute", "when stress unknown -> plain", "when phone-index under-64 -> plain",
-        "when syllable-size under-0 -> plain", "when next L -> emit L=missing",  "when next L -> link missing",  "when next L -> emit t t t t",
-        "otherwise plain",                     "end",
+        "on i~",                               "within previous h\nend",             "when next $unknown -> plain",     "when next k next g -> plain",
+        "when next p,,b -> plain",             "when after edge -> emit t/mute",     "when stress unknown -> plain",    "when phone-index under-64 -> plain",
+        "when syllable-size under-0 -> plain", "when next L -> emit L=missing",      "when next L -> link missing",     "when next L -> emit t t t t",
+        "when next !p -> link-next",           "when next $nasal-coda -> link-next", "when next p,p -> link-next",      "when next edge -> link-next",
+        "when next k, -> link-next",           "when previous m -> link-next",       "when next k next g -> link-next", "when next p,,g -> link-next",
+        "otherwise link-next",                 "otherwise plain",                    "end",
     };
     for (bad) |replacement| {
         try t.write(edit, try std.mem.replaceOwned(u8, t.arena, source, exception, replacement));

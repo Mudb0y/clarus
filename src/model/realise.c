@@ -284,8 +284,17 @@ int clarus_realise_word(const clarus_langdata *L, clarus_stretch *s, uint32_t wo
 #ifdef CLARUS_RULE_VM
             if (L->segments.spelling) {
                 (void)answer(L, s, phone, watch, vec, NULL, NULL);
-                if (!clarus_run_segments(&L->segments, vec, result, NULL))
+                unsigned *selected = NULL;
+#ifdef CLARUS_TRACE_SEGMENTS
+                unsigned clause = 0;
+                selected = &clause;
+#endif
+                if (!clarus_run_segments(&L->segments, vec, result, selected))
                     return CLARUS_E_DATA;
+#ifdef CLARUS_TRACE_SEGMENTS
+                if (watch != NULL)
+                    clarus_trace_phone(s, phone, L->segments.offsets != NULL, clause, result, vec);
+#endif
                 rec = result;
             } else
 #endif

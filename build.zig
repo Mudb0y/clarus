@@ -398,7 +398,7 @@ fn coreModule(
     langs: []const []const u8,
     generated: []const LazyPath,
     eci: bool,
-    trace_heights: bool,
+    trace_stage: bool,
 ) *Build.Module {
     const arena = b.graph.arena;
     const module = createModule(b, config);
@@ -410,10 +410,13 @@ fn coreModule(
         for (cFiles(b, dir)) |source| {
             // src/base's own files are empty in a Windows build, which has port/win32's.
             if (config.os() == .uefi and isPlatformFile(source)) continue;
-            // Only the stage drivers pay for per-rank height tracing. All
+            // Only the stage drivers record individual decisions. All
             // other objects have identical flags and share the compiler cache.
-            if (trace_heights and std.mem.eql(u8, source, "src/model/pitch.c")) {
-                const flags = std.mem.concat(arena, []const u8, &.{ config.flags, &.{"-DCLARUS_TRACE_HEIGHTS"} }) catch
+            const pitch = std.mem.eql(u8, source, "src/model/pitch.c");
+            const phones = config.rule_vm and std.mem.eql(u8, source, "src/model/realise.c");
+            if (trace_stage and (pitch or phones)) {
+                const trace = if (pitch) "-DCLARUS_TRACE_HEIGHTS" else "-DCLARUS_TRACE_SEGMENTS";
+                const flags = std.mem.concat(arena, []const u8, &.{ config.flags, &.{trace} }) catch
                     @panic("OOM");
                 module.addCSourceFile(.{ .file = b.path(source), .flags = flags });
                 continue;
@@ -666,7 +669,10 @@ fn addPrograms(
             .lib = if (driver) stage_core else core,
             .levels = levels,
         });
-        if (driver) tool.root_module.addCMacro("CLARUS_TRACE_HEIGHTS", "1");
+        if (driver) {
+            tool.root_module.addCMacro("CLARUS_TRACE_HEIGHTS", "1");
+            if (config.rule_vm) tool.root_module.addCMacro("CLARUS_TRACE_SEGMENTS", "1");
+        }
         b.getInstallStep().dependOn(&b.addInstallArtifact(tool, .{
             .dest_dir = .{ .override = .{ .custom = "tools" } },
         }).step);

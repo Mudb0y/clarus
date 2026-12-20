@@ -29,6 +29,7 @@ spell oe~: oe~
 spell A: E~
 spell x: E~
 
+# link-next appends the sound named by the following phone. See docs/SEGMENTS.md.
 contexts
 
 # At a word join a consonant may be suppressed, retained, or linked.
@@ -311,7 +312,7 @@ on t
   end
   within boundary !phrase
     within two-ahead I
-      when after word next s -> link s
+      when after word next s -> link-next
       otherwise plain
     end
     within previous s
@@ -533,7 +534,7 @@ on d
   within boundary !phrase
     within next !w
       within next !u after word
-        when next z -> link z
+        when next z -> link-next
       end
       otherwise plain
     end
@@ -595,8 +596,8 @@ on k
     end
     within after word
       when two-ahead p,b,t,d,k,g,f,v,S,Z,C,J,m,n,nj,ng,R,?,x,T,D,i:,e:,a:,c:,E~:,oe~:,A:,x:,edge -> link s
-      when next z -> link z
-      when three-ahead v next t -> link t
+      when next z -> link-next
+      when three-ahead v next t -> link-next
       otherwise plain
     end
     when next o~: previous a~: syllable-size under-4 -> add o~
@@ -772,7 +773,7 @@ on s
       when two-back e syllable-size under-3 previous a~: -> add a~
       otherwise plain
     end
-    when next m previous I two-ahead !p,b,d,v,s,m,r,i,e,c,edge -> link m
+    when next m previous I two-ahead !p,b,d,v,s,m,r,i,e,c,edge -> link-next
     otherwise plain
   end
   within next p,t,k,f,C,J,l,o,oe~,I,T,D,A:,x:,edge
@@ -1142,7 +1143,7 @@ end
 on m
   within previous c
     when boundary word -> mute
-    when next z -> link z
+    when next z -> link-next
     otherwise plain
   end
   within boundary word
@@ -1261,7 +1262,7 @@ on m
     otherwise linked
   end
   when boundary phrase -> emit m/linked E/linked
-  when next z after word -> link z
+  when next z after word -> link-next
   otherwise plain
 end
 
@@ -1365,7 +1366,7 @@ on n
   end
   within boundary !phrase
     within previous !edge
-      when next z after word -> link z
+      when next z after word -> link-next
       otherwise plain
     end
     within three-ahead p,v,s,C,J,T,D,oe~:,A:,x:
@@ -1696,7 +1697,7 @@ on l
     end
     otherwise plain
   end
-  when two-back f next m previous I -> link m
+  when two-back f next m previous I -> link-next
   otherwise plain
 end
 
@@ -1814,8 +1815,7 @@ on r
     end
     within previous c
       when two-back k,l -> plain
-      when next t -> link t
-      when next s -> link s
+      when next t,s -> link-next
       otherwise link m
     end
     within two-back S
@@ -1825,15 +1825,13 @@ on r
     end
     within previous p,b,d,k,g,f,v,E,a
       within two-back !p,t,d,k,f,v,l,r,w,E,a,A,c,I,Y,U,o:,u:,oe:,E~:,o~:
-        when next d -> link d
+        when next d -> link-next
         when two-back g -> plain
         otherwise link k
       end
       within stress !none
         within two-back p,k,v
-          when next l -> link l
-          when next t -> link t
-          when next s -> link s
+          when next l,t,s -> link-next
           otherwise plain
         end
         within syllable-size under-4 next !p,t,d,k,f,v,s,n,l,r
@@ -1847,7 +1845,7 @@ on r
     when two-back a -> link t
     when three-ahead @E -> link s
     within three-ahead !oe~ previous U two-back !p,Z
-      when next s -> link s
+      when next s -> link-next
       otherwise link n
     end
     otherwise plain
@@ -1997,16 +1995,16 @@ on E
         end
         otherwise link t
       end
-      when next z -> link z
+      when next z -> link-next
       within next r
         when previous v two-back !a,oe,E:,o:,@E -> link r
         otherwise plain
       end
-      when next nj -> link nj
+      when next nj -> link-next
       otherwise link j
     end
     within previous !p,t,d,g,f,v,s,z,S,Z,C,m,n,nj,ng,l,r,j,w,i,e,E,a,A,u,y,o:,eu:,a~:,E~:,o~:,oe~:
-      when next l -> link l
+      when next l -> link-next
       otherwise plain
     end
     within previous v
@@ -2014,7 +2012,7 @@ on E
         when two-ahead r,i,a,c,u,o~,I,U,o~:,@E -> plain
         otherwise link k
       end
-      when two-back u next l -> link l
+      when two-back u next l -> link-next
       otherwise plain
     end
     within next n
@@ -2083,7 +2081,7 @@ on E
         otherwise link v
       end
       within three-ahead !u: two-ahead !o previous !w
-        when two-ahead E three-ahead p,b,t,d next k -> link k
+        when two-ahead E three-ahead p,b,t,d next k -> link-next
       end
     end
     otherwise plain
@@ -2114,32 +2112,26 @@ end
 on a
   within in-word last
     within next z,C,J,nj,ng,R,j,w,?,oe,x,U,T,D,i:,e:,a:,c:,u:,y:,oe:,A:,@E,x:
-      when next j -> link j
-      when next nj -> link nj
+      when next j,nj -> link-next
       otherwise link z
     end
     within previous p
-      when next r -> link r
+      when next r -> link-next
       otherwise plain
     end
     within stress primary
       within previous t,f,S,C,J,m,n,e,eu,T,D,a~:,E~:,o~:,oe~:,A:,@E,x:,edge
         when next edge -> plain
-        when next l -> link l
-        when next m -> link m
-        when next s -> link s
+        when next l,m,s -> link-next
         when next b -> emit a b/linked l/linked
-        when next k -> link k
-        when next t -> link t
-        when next d -> link d
+        when next k,t,d -> link-next
         when previous t,S -> link p
         otherwise link n
       end
       within two-back p,C,J,T,D,a~:,E~:,o~:,oe~:,A:,@E,x:,edge
-        when next s -> link s
+        when next s -> link-next
         when next d,I,edge -> plain
-        when next k -> link k
-        when next l -> link l
+        when next k,l -> link-next
         otherwise emit a t/linked r/linked
       end
       within next-class liquid
@@ -2150,8 +2142,7 @@ on a
       within previous b,d,k,g,v,s,z
         when next v,e,a,a~,Y,E:,o:,edge -> plain
         when two-ahead r -> emit a t/linked r/linked
-        when next t -> link t
-        when next k -> link k
+        when next t,k -> link-next
         otherwise link s
       end
       within two-back g
@@ -2178,14 +2169,14 @@ on a
         when two-ahead s,r,w,e,u,oe,o~,U,E:,@E -> plain
         otherwise link t
       end
-      when next v two-ahead !r,w,e,c,o,u,oe,i: -> link v
+      when next v two-ahead !r,w,e,c,o,u,oe,i: -> link-next
       otherwise plain
     end
     within previous f
       when two-back p,b,f,v,s,z,Z,m,n,ng,R,w,H,e,E,a,o,oe,I,Y,E:,a:,o:,eu:,oe: -> plain
       otherwise link s
     end
-    when previous k next r -> link r
+    when previous k next r -> link-next
     otherwise plain
   end
   within previous !@E
@@ -2266,7 +2257,7 @@ on A
     when previous d,C,J,nj,l,i,a,oe,I,T,D,e:,u:,a~:,E~:,o~:,oe~:,A:,@E,x: -> link Z
     otherwise plain
   end
-  when two-back b next t two-ahead !s,r,u,a~: -> link t
+  when two-back b next t two-ahead !s,r,u,a~: -> link-next
   otherwise plain
 end
 
@@ -2275,18 +2266,12 @@ on c
     when previous @E -> glottal
     otherwise plain
   end
-  when next m -> link m
-  when next r -> link r
-  when next n -> link n
+  when next m,r,n -> link-next
   when stress none -> emit c t/linked r/linked
-  when next l -> link l
+  when next l -> link-next
   when syllable-size !under-4 -> link f
   when two-back p -> emit c p/linked r/linked
-  when next t -> link t
-  when next s -> link s
-  when next p -> link p
-  when next b -> link b
-  when next k -> link k
+  when next t,s,p,b,k -> link-next
   otherwise link d
 end
 
@@ -2343,7 +2328,7 @@ on u
     otherwise plain
   end
   within after word
-    when next t previous !b,d,k,v,s,Z,n,i,E,y,o:,eu:,a~:,edge -> link t
+    when next t previous !b,d,k,v,s,Z,n,i,E,y,o:,eu:,a~:,edge -> link-next
     otherwise plain
   end
   within two-back o:
@@ -2376,15 +2361,15 @@ on y
   end
   within next !r
     when previous C,J,T,D,E~:,A:,@E,x: -> glottal
-    when previous f next t after word -> link t
+    when previous f next t after word -> link-next
   end
   otherwise plain
 end
 
 on eu eu:
   within two-ahead E
-    when next t -> link t
-    when next z previous !Z,r,x,c: -> link z
+    when next t -> link-next
+    when next z previous !Z,r,x,c: -> link-next
     otherwise plain
   end
   within next z
@@ -2403,12 +2388,12 @@ end
 
 on oe
   within after word
-    when next r -> link r
+    when next r -> link-next
     when next l -> emit oe l/linked a/linked
     when previous Z -> link n
-    when next f -> link f
+    when next f -> link-next
     within previous !s,n
-      when next j -> link j
+      when next j -> link-next
       when previous p,l,r -> link v
       otherwise emit v/linked r/linked E/linked
     end
@@ -2418,7 +2403,7 @@ end
 
 # Before z at a word join, carry a linked z after the vowel.
 on x
-  when next z after word -> link z
+  when next z after word -> link-next
   otherwise plain
 end
 
@@ -2456,9 +2441,9 @@ on a~
         when three-ahead b,k,z,e,c,a~: -> plain
         otherwise link s
       end
-      when next z -> link z
+      when next z -> link-next
       when three-ahead b,t,s,S,l,r -> plain
-      when next t -> link t
+      when next t -> link-next
       when previous l -> link g
       otherwise link Z
     end
@@ -2502,11 +2487,11 @@ on a~
         otherwise plain
       end
       within previous l
-        when next g -> link g
+        when next g -> link-next
         otherwise plain
       end
       within two-back g
-        when next d -> link d
+        when next d -> link-next
         otherwise plain
       end
       within three-ahead !a~
@@ -2592,14 +2577,14 @@ on o~
     end
     within previous !m
       within previous d
-        when after word next k -> link k
+        when after word next k -> link-next
         otherwise plain
       end
       when previous @E -> glottal
       within previous p
         within after word
           when next d -> emit N d/linked r/linked
-          when next s -> link s
+          when next s -> link-next
         end
         otherwise plain
       end
@@ -2673,8 +2658,7 @@ end
 
 on I
   within after word
-    when next l -> link l
-    when next k -> link k
+    when next l,k -> link-next
     within next t
       when three-ahead p,b,t,d,k,g,f,v,s,z,Z,m,n,l,r,j,e,E,a,oe~,o~: -> link t
       otherwise emit I t/linked s/linked
@@ -2683,16 +2667,9 @@ on I
       when two-ahead t -> emit I s/linked t/linked
       otherwise link s
     end
-    when next n -> link n
-    when next j -> link j
-    when next f -> link f
-    when next d -> link d
-    when next m -> link m
-    when next p -> link p
+    when next n,j,f,d,m,p -> link-next
     when two-ahead l -> emit I b/linked l/linked
-    when next r -> link r
-    when next S -> link S
-    when next ng -> link ng
+    when next r,S,ng -> link-next
     otherwise emit I b/linked r/linked
   end
   when three-ahead s next k previous !s,r,E,o: -> mute
@@ -2701,48 +2678,37 @@ end
 
 on Y
   when after !word -> plain
-  when next n -> link n
+  when next n -> link-next
   within stress none
     when two-ahead k -> emit Y s/linked k/linked
     otherwise link r
   end
   within previous Z
-    when next p -> link p
+    when next p -> link-next
     otherwise emit Y s/linked t/linked
   end
-  when next s -> link s
-  when next d -> link d
-  when next l -> link l
-  when next t -> link t
-  when next m -> link m
+  when next s,d,l,t,m -> link-next
   otherwise link k
 end
 
 on U
   when after !word -> plain
-  when next r -> link r
-  when next s -> link s
-  when next t -> link t
-  when next S -> link S
-  when next l -> link l
-  when next p -> link p
-  when next k -> link k
+  when next r,s,t,S,l,p,k -> link-next
   otherwise link n
 end
 
 # Long vowel spellings have their own measured linking contexts.
 on i:
   when after !word -> plain
-  when next r -> link r
-  when next z -> link z
+  when next r,z -> link-next
   when three-ahead i,e,E,a,o,u,a~,oe~,o: -> emit i v/linked r/linked
-  when next v -> link v
+  when next v -> link-next
   otherwise link Z
 end
 
 on e:
   within after word
-    when next z -> link z
+    when next z -> link-next
     otherwise link r
   end
   otherwise plain
@@ -2752,7 +2718,7 @@ on E:
   within after word
     within next t,z,C,nj,ng,r,R,j,?,eu,oe,x,U,T,D,i:,e:,a:,u:,y:,oe:,oe~:,A:,@E,x:,edge
       within next !t
-        when next z -> link z
+        when next z -> link-next
         otherwise link r
       end
       within two-ahead s,r,w,A,u,o~,U,E:,c:,o~:,@E
@@ -2798,7 +2764,7 @@ on E:
       otherwise link t
     end
     within previous !p,t,d,g,f,v,s,z,S,Z,C,m,n,nj,ng,l,r,j,w,i,e,E,a,A,u,y,o:,eu:,a~:,E~:,o~:,oe~:
-      when next l -> link l
+      when next l -> link-next
       otherwise plain
     end
     within previous v
@@ -2806,7 +2772,7 @@ on E:
         when two-ahead r,i,a,c,u,o~,I,U,o~:,@E -> plain
         otherwise link k
       end
-      when two-back u next l -> link l
+      when two-back u next l -> link-next
       otherwise plain
     end
     within next n
@@ -2858,7 +2824,7 @@ on E:
       when next p,b,d,k,v,m,i,e,E,a,u,a~,E~,o~,oe~,Y -> plain
       otherwise link Z
     end
-    when next d -> link d
+    when next d -> link-next
     when previous r -> link v
     otherwise link Z
   end
@@ -2892,18 +2858,12 @@ end
 
 on c:
   within after word
-    when next m -> link m
-    when next r -> link r
-    when next n -> link n
+    when next m,r,n -> link-next
     when stress none -> emit c t/linked r/linked
-    when next l -> link l
+    when next l -> link-next
     when syllable-size !under-4 -> link f
     when two-back p -> emit c p/linked r/linked
-    when next t -> link t
-    when next s -> link s
-    when next p -> link p
-    when next b -> link b
-    when next k -> link k
+    when next t,s,p,b,k -> link-next
     otherwise link d
   end
   when previous @E -> glottal
@@ -2964,8 +2924,7 @@ on u:
     otherwise plain
   end
   within after word
-    when next r -> link r
-    when next v -> link v
+    when next r,v -> link-next
     otherwise link Z
   end
   within two-back o:
@@ -3001,18 +2960,17 @@ on y:
     otherwise plain
   end
   when previous C,J,T,D,E~:,A:,@E,x: -> glottal
-  when previous f next t after word -> link t
+  when previous f next t after word -> link-next
   otherwise plain
 end
 
 on oe:
   within after word
-    when next r -> link r
-    when next l -> link l
+    when next r,l -> link-next
     when previous Z -> link n
-    when next f -> link f
+    when next f -> link-next
     within previous !s,n
-      when next j -> link j
+      when next j -> link-next
       when previous p,l,r -> link v
       otherwise emit v/linked r/linked E/linked
     end
@@ -3053,9 +3011,9 @@ on a~:
         when three-ahead b,k,z,e,c,a~: -> plain
         otherwise link s
       end
-      when next z -> link z
+      when next z -> link-next
       when three-ahead b,t,s,S,l,r -> plain
-      when next t -> link t
+      when next t -> link-next
       when previous l -> link g
       otherwise link Z
     end
@@ -3119,11 +3077,11 @@ on a~:
       otherwise plain
     end
     within previous l
-      when next g -> link g
+      when next g -> link-next
       otherwise plain
     end
     within two-back g
-      when next d -> link d
+      when next d -> link-next
       otherwise plain
     end
     within three-ahead !a~
@@ -3218,14 +3176,14 @@ on o~:
       otherwise link d
     end
     within previous d
-      when after word next k -> link k
+      when after word next k -> link-next
       otherwise plain
     end
     when previous @E -> glottal
     within previous p
       within after word
         when next d -> emit N d/linked r/linked
-        when next s -> link s
+        when next s -> link-next
       end
       otherwise plain
     end

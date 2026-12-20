@@ -14,6 +14,7 @@ sys.path.insert(0, str(ROOT / "tools/dev"))
 from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
                        level_edit, level_names, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
                        time_edit)
+from phone_view import edit, query, read_phones, show_source
 from spoken import read_pitch, read_segments, trace
 
 
@@ -102,6 +103,65 @@ class PitchViewer(unittest.TestCase):
             self.assertEqual(pitch_source((4 << 16) | code, set(), set()), ("first.1", label, None))
         with self.assertRaisesRegex(ValueError, "unknown pitch class"):
             pitch_source(28 << 16, set(), set())
+
+
+class PhoneViewer(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = Path(tmp.name)
+        (self.base / "phones.tsv").write_text(
+            "phoneme\th\ttypable\nphoneme\tC\ttypable\nsound\t_\tpause\nsound\tt\t-\nsound\tS\t-\n")
+        self.plan = self.base / "plan"
+        self.plan.write_text(
+            "utt\tstretch\tseg\tsound\tof\tonset\tsyll\tstart_ms\n"
+            "1\t0\t0\t_\t-\t-\t-\t0\n1\t0\t1\tt\tC\th\t0\t25\n1\t0\t2\tS\tinserted\t-\t0\t35\n")
+        self.features = self.base / "phones"
+        self.features.write_text(
+            "utt\tstretch\tphone\tfirst_seg\tkind\tdecision\trecord\tph\tph_prev\tph_next\tju_before\tstress\tcls_next\n"
+            "1\t0\t0\t1\tclause\t1\t0\t0\t65535\t1\t5\t0\t7\n"
+            "1\t0\t1\t1\tclause\t2\t2,1,1,1,2,-2,4\t1\t0\t65535\t0\t1\t65535\n")
+
+    def read(self):
+        return read_phones(self.plan, self.features, self.base)
+
+    def test_silent_and_split(self):
+        silent, split = self.read().values()
+        self.assertFalse(silent.segments)
+        self.assertIsNone(silent.start)
+        self.assertEqual(list(split.segments), [1, 2])
+        self.assertEqual(split.start, 25)
+        self.assertEqual(split.output, "t=C/aspirate S=inserted/linked")
+        self.assertEqual(split.inputs, ("phone=C", "previous=h", "next=edge", "boundary=none",
+                                        "stress=primary", "next-class=edge"))
+
+    def test_mismatch(self):
+        phone = self.read()[1]
+        answer = "spelling realise.rules:3\naction realise.rules:4\nclause 2  plain\nrecord 2 1 1 1 2 -2 4\n"
+        for wrong in (answer.replace("clause 2", "clause 1"), answer.replace("-2 4", "-2 0")):
+            with patch("phone_view.subprocess.check_output", return_value=wrong):
+                with self.assertRaisesRegex(ValueError, "disagrees with the source"):
+                    query(ROOT, self.base, self.base / "realise.rules", phone, verify=True)
+        self.plan.write_text(self.plan.read_text().replace("inserted", "-"))
+        with self.assertRaisesRegex(ValueError, "segment 2"):
+            self.read()
+
+    def test_group_and_edit(self):
+        phone = self.read()[1]
+        lines = ["prefix _ h C", "group first h", "group both $first C",
+                 "when phone $both -> plain", "otherwise plain"]
+        locations = {1: "spelling", 4: "action"}
+        with redirect_stdout(StringIO()) as output:
+            show_source("realise.rules", lines, locations)
+        self.assertIn("group first h", output.getvalue())
+        self.assertEqual(edit(lines, locations, phone, None, "t S"), (1, ["prefix _ h", "spell C t S"]))
+        self.assertEqual(edit(lines, locations, phone, "mute", None), (4, ["when phone $both -> mute"]))
+        self.assertEqual(edit(["trace C t S"], {1: "spelling"}, phone, None, "S"), (1, ["trace C S"]))
+        for bad in ("", "plain # a", "plain\nend", "mute\0"):
+            with self.assertRaises(ValueError):
+                edit(lines, locations, phone, bad, None)
+        with self.assertRaisesRegex(ValueError, "default spelling"):
+            edit(lines, {1: "spelling"}, phone, "plain", None)
 
 
 class SpokenViewer(unittest.TestCase):

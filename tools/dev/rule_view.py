@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Inspect a sound length, acoustic track or pitch height and preview edits in a temporary copy.
+"""Inspect a phoneme, sound length, acoustic track or pitch height and preview edits in a temporary copy.
 
     python3 tools/dev/rule_view.py fifi F1 snd=a onset=1 onset_next=1 interior=16
     python3 tools/dev/rule_view.py fifi F1 --entry 5433
@@ -17,6 +17,9 @@
     python3 tools/dev/rule_view.py enus B1 --entry 0
     python3 tools/dev/rule_view.py enus OQ --try modal=48
 
+    python3 tools/dev/rule_view.py enus phones --text 'A bottle of water.'
+    python3 tools/dev/rule_view.py enus phones --text 'A bottle of water.' --segment 3 --try-action 'from d'
+    python3 tools/dev/rule_view.py frca phones --text 'Un homme arrive avec une bonne idée.' --phone 2 --try-action 'link m'
     python3 tools/dev/rule_view.py kokr segments --text '통신합니다.' --wav korean.wav
     python3 tools/dev/rule_view.py kokr consonant --text '통신합니다.' --segment 3
     python3 tools/dev/rule_view.py kokr F2 --text '통신합니다.' --segment 3
@@ -801,17 +804,33 @@ def pitch_view(base, points, number):
 def spoken_context(parser, args, base):
     from spoken import trace
 
-    listing = args.track in ("segments", "pitch")
-    if listing and args.segment is not None:
+    listing = args.track in ("phones", "segments", "pitch")
+    if args.track in ("segments", "pitch") and args.segment is not None:
         parser.error("select a duration or acoustic track with --segment")
     if not listing and args.track not in DURATIONS and args.track.removesuffix(".voice") not in ACOUSTICS:
-        parser.error("--text requires segments, pitch, a duration or an acoustic track")
+        parser.error("--text requires phones, segments, pitch, a duration or an acoustic track")
     if not listing and args.segment is None:
         parser.error("select --segment N from the segments listing")
     try:
-        records = trace(args.prefix, args.language, args.text, args.wav, pitch=args.track == "pitch")
+        records = trace(args.prefix, args.language, args.text, args.wav,
+                        pitch=args.track == "pitch", phones=args.track == "phones")
         if args.language == "plpl":
             print("Polish inputs only. The default voice blends these with a US English rendering.")
+        if args.track == "phones":
+            from phone_view import explain_phone
+            number = args.phone
+            if args.segment is not None:
+                number = next((n for n, phone in records.items() if args.segment in phone.segments), None)
+                if number is None:
+                    raise ValueError(f"no phone produced segment {args.segment}, pauses have no input phone")
+            if number is not None and number not in records:
+                raise ValueError(f"no phone {number} in this text")
+            print("phone  input   segments      start_ms  sounds")
+            for phone in spoken_rows(records, number):
+                print(phone.summary())
+            if number is not None:
+                explain_phone(args.prefix, base, records, number, args.try_action, args.try_spelling)
+            return []
         if args.track == "pitch":
             args.track, args.entry = pitch_view(base, records, args.point)
             if args.track == "pitch":
@@ -833,7 +852,7 @@ def spoken_context(parser, args, base):
         stage = "timing" if args.track in DURATIONS else "targets"
         return segment.context(base / f"{stage}.layout", args.track)
     except subprocess.CalledProcessError:
-        parser.exit(1, f"{parser.prog} failed  clarus-stage reported an error\n")
+        parser.exit(1, f"{parser.prog} failed  a trace or compiler command reported an error\n")
     except (OSError, ValueError) as exc:
         parser.exit(1, f"{parser.prog} failed  {exc}\n")
 
@@ -847,6 +866,10 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--text", help="trace plain text with the installed clarus-stage")
     parser.add_argument("--wav", type=Path, help="save the same --text rendition to a new WAV file")
+    parser.add_argument("--phone", type=int, help="input number from the phones listing for --text")
+    pronunciation = parser.add_mutually_exclusive_group()
+    pronunciation.add_argument("--try-action", metavar="ACTION", help="preview a phoneme rule answer in this text")
+    pronunciation.add_argument("--try-spelling", metavar="SOUNDS", help="preview a base spelling or silent in this text")
     parser.add_argument("--segment", type=int, help="sound number from the segments listing for --text")
     parser.add_argument("--point", type=int, help="point number from the pitch listing for --text")
     parser.add_argument("--try-time", metavar="POINT=TIME",
@@ -863,6 +886,13 @@ def main():
     parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
     args = parser.parse_intermixed_args()
+    if args.phone is not None and args.segment is not None:
+        parser.error("select either --phone or --segment")
+    if args.phone is not None and args.track != "phones":
+        parser.error("--phone requires the phones listing")
+    if args.try_action is not None or args.try_spelling is not None:
+        if args.track != "phones" or (args.phone is None and args.segment is None):
+            parser.error("a pronunciation preview requires phones --text with --phone or --segment")
     if args.try_time is not None and (args.track not in ("AV", "AH") or
                                       any(x is not None for x in (args.change, args.try_group, args.uses, args.scope))):
         parser.error("--try-time requires AV or AH with an entry, spoken segment or feature context")
@@ -882,11 +912,11 @@ def main():
     if args.point is not None and args.track != "pitch":
         parser.error("--point requires the pitch listing")
     if args.text is None:
-        if args.track in ("segments", "pitch") or args.segment is not None or args.wav is not None:
-            parser.error("segments, pitch, --segment, --point and --wav require --text")
+        if args.track in ("phones", "segments", "pitch") or args.segment is not None or args.wav is not None:
+            parser.error("phones, segments, pitch, --phone, --segment, --point and --wav require --text")
     else:
         args.context = spoken_context(parser, args, base)
-        if args.track in ("segments", "pitch"):
+        if args.track in ("phones", "segments", "pitch"):
             return
     if args.track == "targets":
         if args.context or args.change is not None or args.try_group is not None or args.entry is not None or args.uses is not None:

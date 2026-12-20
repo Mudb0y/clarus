@@ -370,6 +370,46 @@ static bool context_statement(segment_compiler *c, char **w, int n)
 }
 
 
+/* Each positive next-phone alternative supplies the sound to append.
+   Preserve test order and instruction offsets by compiling the ordinary
+   clauses in list order. All of them still point at this source line. */
+static bool link_next(segment_compiler *c, char **w, int n)
+{
+    if (!c->in_phone || strcmp(w[0], "when") || n < 5 || strcmp(w[n - 2], "->"))
+        return false;
+    int slot = 0;
+    for (int i = 1; i + 1 < n - 2; i += 2)
+        if (!strcmp(w[i], "next"))
+            slot = i + 1;
+    if (!slot)
+        return false;
+
+    bool used[CLARUS_RULE_EDGE] = { false };
+    char *value = w[slot];
+    while (value) {
+        char *end = strchr(value, ',');
+        if (end)
+            *end++ = 0;
+        if (!*value || *value == '!' || *value == '$' || !strcmp(value, "edge"))
+            return false;
+        int id = phone(c, value);
+        if (id < 0 || used[id])
+            return false;
+        used[id] = true;
+
+        /* Parsing a comma list in another condition splits its text. */
+        char *expanded[WORDS + 1];
+        for (int i = 0; i < n - 1; i++)
+            expanded[i] = i == slot ? value : strchr(w[i], ',') ? clarus_datac_strdup(c->dc, w[i]) : w[i];
+        expanded[n - 1] = "link";
+        expanded[n] = value;
+        if (!context_statement(c, expanded, n + 1))
+            return false;
+        value = end;
+    }
+    return true;
+}
+
 static void statement(segment_compiler *c, char **w, int n)
 {
     if (n < 0) {
@@ -379,8 +419,12 @@ static void statement(segment_compiler *c, char **w, int n)
     if (n == 0 || w[0][0] == '#')
         return;
     if (c->scoped) {
-        if (!context_statement(c, w, n))
+        if (n >= 2 && !strcmp(w[n - 2], "->") && !strcmp(w[n - 1], "link-next")) {
+            if (!link_next(c, w, n))
+                ERROR(c, "link-next needs a when rule with distinct literal next phones and matching sounds");
+        } else if (!context_statement(c, w, n)) {
             ERROR(c, "invalid, misplaced or oversized segment context '%s'", w[0]);
+        }
         return;
     }
     if (n == 1 && !strcmp(w[0], "contexts") && !c->size) {

@@ -176,7 +176,7 @@ def read_pitch(path, heights=None):
     return points
 
 
-def trace(prefix, language, text, wav=None, *, pitch=False):
+def trace(prefix, language, text, wav=None, *, pitch=False, phones=False):
     # Session text takes the same native bytes as tests/corpus/*-plain.cls.
     # Escape every byte to keep whitespace and backslashes inside one item.
     if not text.strip() or "\0" in text or "`" in text:
@@ -188,7 +188,9 @@ def trace(prefix, language, text, wav=None, *, pitch=False):
         session.write_text(f"lang {language}\ntext {escaped}\nthen\n", encoding="ascii")
         audio = Path(tmp) / "speech.wav"
         command = [prefix / "tools/clarus-stage", "--session", session]
-        if pitch:
+        if phones:
+            command.extend(["--emit", f"L3={plan}", "--emit", f"phones={features}"])
+        elif pitch:
             command.extend(["--emit", f"L5={plan}", "--emit", f"heights={features}"])
         else:
             command.extend(["--emit", f"L3={plan}", "--emit", f"features={features}"])
@@ -196,7 +198,11 @@ def trace(prefix, language, text, wav=None, *, pitch=False):
             command.extend(["-w", audio])
         subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
         try:
-            records = read_pitch(plan, features) if pitch else read_segments(plan, features)
+            if phones:
+                from phone_view import read_phones
+                records = read_phones(plan, features, Path("lang") / language / "data")
+            else:
+                records = read_pitch(plan, features) if pitch else read_segments(plan, features)
         except (KeyError, IndexError) as exc:
             raise ValueError(f"incomplete trace from clarus-stage ({exc})") from exc
         if wav is not None:

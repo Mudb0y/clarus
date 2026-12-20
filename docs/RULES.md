@@ -6,7 +6,9 @@ to split an affricate, fold an h into the following vowel and keep the
 measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules)
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
-For a first edit to a pronunciation, try the [Spanish nasal rule](SEGMENTS.md).
+To trace a word from speech to the rule that produced its sounds, try the
+[phoneme viewer](SEGMENTS.md#from-speech-to-the-source). For a first
+pronunciation edit, try the [Spanish nasal rule](SEGMENTS.md#a-first-edit).
 All 15 languages also have [duration settings](#duration-settings),
 [pause rules](PAUSES.md), [transition decisions](#transition-decisions),
 [consonant releases](#consonant-releases), [sound lengths](RHYTHM.md),

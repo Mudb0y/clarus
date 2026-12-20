@@ -6,6 +6,64 @@ The `contexts` line introduces the exceptions. Every symbol is local to
 the language's `phones.tsv`. An uppercase letter can be a different
 phoneme, a different sound or both.
 
+## From speech to the source
+
+Build the default engine and its developer tools. Ask for the input
+phones and the sounds they produced in one rendition.
+
+```sh
+zig build -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py enus phones --text 'A bottle of water.' --wav water.wav
+python3 tools/dev/rule_view.py enus phones --text 'A bottle of water.' --segment 3 --try-action 'from d'
+```
+
+The first column numbers the input phones from zero. The segment
+column uses the same sound numbers as `rule_view.py enus segments`.
+Times restart at each stretch. You can select either `--phone N`
+or `--segment N`. Pauses have no input phone.
+
+The flaps in “bottle” and “water” are phones 3 and 9. Both read
+`F=t`. The sound is `F` and its recorded source is `t`. The preview
+changes both sources to `d` while retaining `F`. We rebuilt a copy
+with the winning `when phone F -> from t` changed to `from d` in
+[US English](../lang/enus/data/realise.rules). In this sentence
+only the segment plan changed. The point, frame, event and audio
+files matched byte for byte.
+
+Some phones contribute no segment of their own. In this Japanese
+example, phone 5 is silent. The following `a` has an aspirated onset
+and produces segment 5.
+
+```sh
+python3 tools/dev/rule_view.py jajp phones --text '今日は晴れです。' --phone 5 --try-action plain
+python3 tools/dev/rule_view.py jajp phones --text '今日は晴れです。' --segment 5
+```
+
+An action changes the result of a context test. A spelling changes
+the sounds available to every rule that uses that phone's base.
+For a split sound, selecting either segment leads to the same phone.
+Here segment 6 is the second half of phone 4, `j`. The preview
+replaces `_j _X` with `_X` on both occurrences.
+
+```sh
+python3 tools/dev/rule_view.py zhcn phones --text '你好，今天北京的天气很好。' --segment 6 --try-spelling _X
+```
+
+* `--try-action` accepts the whole answer, including `plain`, `mute`,
+  `from t` or `emit m=n`. An implicit plain spelling has no action
+  line to change.
+* `--try-spelling` accepts one or two sound names or `silent`. It
+  retains the source marks of a `trace` spelling. For a shared `copy`
+  or `prefix` declaration, it separates just the selected phoneme.
+* The viewer checks the recorded sounds, sources and onsets against
+  the segment plan. For an inspected phone it also requires the
+  compiler to reproduce the recorded clause or instruction and the
+  complete answer, including link flags. Rebuild after source edits.
+* Previews recompile a temporary copy and show the affected phone
+  decisions in the supplied text. Timing and later synthesis can
+  also change. `--wav` always records the installed voice. In Polish
+  the trace describes the Polish side of the blended voice.
+
 ## A first edit
 
 In [Spanish for the United States](../lang/esus/data/realise.rules),
@@ -41,6 +99,57 @@ queries. The first now emits `n`, while the pause still selects `ng`.
 Restore `b` for the reference pronunciation. The final `record` line gives
 a segment count and one triple per sound. Each triple contains the sound
 number, the source phoneme number and the onset and link flags.
+
+Try this edit in speech. The three instances of `un` change from
+`m=n` to `n` when the context action changes to `plain`. With the
+second command, all four `n` inputs keep their original results.
+Their winning actions specify the output explicitly.
+
+```sh
+python3 tools/dev/rule_view.py esus phones --text 'Un barco, un barco. En casa un vaso.' --phone 1 --try-action plain
+python3 tools/dev/rule_view.py esus phones --text 'Un barco, un barco. En casa un vaso.' --phone 1 --try-spelling m
+```
+
+## Linking the following consonant
+
+The two French programs share a pattern. At a word join, a vowel
+can append a linked consonant whose sound has the same name as
+the next input phone. Try both [Canadian French](../lang/frca/data/realise.rules)
+and [French from France](../lang/frfr/data/realise.rules).
+
+```sh
+python3 tools/dev/rule_view.py frca phones --text 'Un homme arrive avec une bonne idée.' --phone 2 --try-action 'link m'
+python3 tools/dev/rule_view.py frfr phones --text 'Un homme arrive avec une bonne idée.' --phone 15 --try-action 'link m'
+```
+
+Both vowels select the same line in the `on c` block of their language.
+
+```text
+when next m,r,n -> link-next
+```
+
+| Input | Original result | With `link m` |
+|---|---|---|
+| Phone 2 in homme | `c m/linked` | `c m/linked` |
+| Phone 15 in bonne | `c n/linked` | `c m/linked` |
+
+We tested the shared `link m` edit in separate builds of both voices.
+Of the input phone decisions in each sentence, only phone 15 gave a
+different sound record. The edit also changed later stages, including
+the event and audio files.
+
+The displayed sound `c` is a local sound symbol. The next input is
+still processed by its own rule. To give just `n` a special result,
+split the line in place. Keep `m,r` together and follow them with
+`when next n -> link m`. Earlier conditions and the word join
+still limit both answers.
+
+Use `link-next` only in a `when` with a positive `next` test. List
+distinct phonemes with matching sound names. The compiler expands
+the list in order, copying all other tests into each alternative.
+An edge, negation or group does not supply a literal spelling here.
+Use `link SOUND` for a fixed sound, including an exception to the
+following consonant's spelling.
 
 ## Writing a block
 
@@ -98,6 +207,7 @@ supply every relevant field, including the class of a named neighbour.
 | `from L` | Change the source of the first sound to `L`. |
 | `add M` | Append an ordinary `M` after the spelling. |
 | `link z` | Append a linked `z`. |
+| `link-next` | Append the sound named by the matched `next` phone. |
 | `linked` | Mark the first sound of the spelling as linked. |
 | `emit S=inserted U/aspirate` | Replace the spelling with an inserted `S` followed by an aspirated `U`. |
 | `emit eu t/linked s/linked` | Emit three sounds with the last two linked. |
@@ -191,6 +301,39 @@ explanation is unknown. A named set is local to its rule file.
 | [Italian](../lang/itit/data/realise.rules) | Stop closures in repeated affricates and n before velars | 469 |
 | [Polish](../lang/plpl/data/realise.rules) | Repeated affricates and the n versus G alternation | 530 |
 | [Brazilian Portuguese](../lang/ptbr/data/realise.rules) | Nasal M, inserted i and the source of w | 375 |
+
+### Evidence for linking
+
+At Clarus `a0f4620` we selected answers where a positive test of one
+next phone named exactly the sound in `link SOUND`. We combined
+adjacent answers only when all other tests and their order matched.
+The table counts written answers in each file. A `link-next` line
+can cover more than one of the original cases.
+
+| Language | Cases recovered | `link-next` lines | Fixed `link SOUND` | `linked` on the base | `emit` with one or more linked sounds |
+|---|---:|---:|---:|---:|---:|
+| Canadian French | 116 | 73 | 170 | 246 | 99 |
+| French from France | 68 | 55 | 147 | 243 | 42 |
+
+The remaining fixed links can depend on earlier tests or on other
+neighbours. They lack the same direct correspondence in their own
+condition. `linked` and explicit `emit` answers can mark a base sound
+or more than one sound and need separate analysis.
+
+The two `rules/seg` sections matched byte for byte, preserving the
+instruction offsets and guard order. Both programs also passed
+the region checks above. To test edits, we cycled all 184 listed
+phones through the names shared by each language's phoneme and sound
+inventories. Each revised program matched the result of explicitly
+changing both the condition and the linked sound in the old source.
+
+The linking rule expresses a pattern in the Clarus measurements.
+The earlier origin of those measurements remains unverified.
+
+Run `python3 -B tests/tools/check_phones.py` after a default build to
+replay spoken inputs from all 15 languages against the compiler and
+check the previews. The [developer trace](LEVELS.md#phoneme-decisions)
+provides the observed decision and complete record for each input.
 
 ## Packed program
 

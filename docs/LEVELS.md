@@ -139,6 +139,25 @@ In standard 5 ms languages, all nine working voice columns are integers. In `lat
 
 Readers reject wrong field counts, malformed numbers, unknown `onset`/`*_pos`/`pause` values, unknown sound or phoneme names, pauses carrying word/syllable/voice fields (or sounds carrying pause fields), `voice` pauses with a length (or other pauses without one), zero `w_accent2`, `lead_ms > dur_ms`, invalid `pieces`, non-monotonic unit numbers, or `pause_text` exceeding 23 bytes. `clarus_lv_segments_where` returns a human-readable line and reason.
 
+### Phoneme decisions
+
+In a default developer build, `clarus-stage --emit phones=FILE`
+writes a tab-separated trace of live segment VM decisions. Use it
+with `--emit L3=PLAN`. Forced plans skip these decisions. The
+[phoneme viewer](SEGMENTS.md#from-speech-to-the-source) reads both
+files automatically.
+
+Each row starts with `utt`, `stretch`, the stretch-local `phone`
+index and `first_seg`, the next global segment number before this
+answer. A silent phone consumes no segment. The `kind` and `decision`
+fields give the instruction offset or one-based clause number from
+`clarus-datac --explain segments/seg`. The comma-separated `record`
+contains the number of sounds, then one triple per sound giving
+its sound ID, source phoneme and onset with link bit. These are the
+VM results before any cross-word carry adjustment. The remaining
+columns are the named `realise` features at that moment. This trace
+adds no data to installed packs or to the library.
+
 ## 4. `L5`: the stream file
 
 One header row followed by one row per point appended to any of the 28 parameter tracks, in append order.
