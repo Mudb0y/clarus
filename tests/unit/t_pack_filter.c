@@ -250,6 +250,74 @@ static void test_clm2(uint32_t format)
 }
 
 #ifdef CLARUS_RULE_VM
+/* All 128 tests end at the same return. The inner 64 jumps fit
+   one byte and the outer 64 need two. The final result is 3. */
+static void test_nested_blocks(void)
+{
+    static const uint8_t directory[] = {
+        0, 6, 1, 1, 1, 1, 64, 2, 0, 0, 128, 1, 0, 0, 0, 0
+    };
+    static const uint8_t header[] = { 129, 1, 2, 1, 194, 2, 0, 2, 9, 0 };
+    enum { H = sizeof(clm_hdr), D = sizeof(clm_out), COL = 17 + H + 28 + D,
+           TAG = COL + sizeof directory + sizeof header, ID = TAG + 64 + 2 };
+    uint8_t raw[H + D + 332] = { 0 }, out[sizeof raw], cf[ID + 128] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 1);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, 83);
+    raw[H + 4] = CLM_O_PLACE;
+    put32(raw + H + 12, 83);
+    put32(raw + H + 16, 1);
+    uint8_t *p = raw + H + D;
+    memcpy(p, header, 4);
+    memcpy(p + 4, header + 6, 4);
+    memcpy(p + 8, header + 4, 2);
+    unsigned at = 10;
+    for (unsigned i = 0; i < 128; i++) {
+        p[at++] = (i & 1) ? 3 : 1;
+        unsigned span = 331 - at - (i < 64 ? 2 : 1);
+        p[at++] = (uint8_t)(span < 128 ? span : (span & 127) | 128);
+        if (span >= 128)
+            p[at++] = (uint8_t)(span >> 7);
+    }
+    CHECK_EQ(at, 330);
+    p[330] = 2;
+    p[331] = 6;
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, directory, sizeof directory);
+    memcpy(cf + COL + sizeof directory, header, sizeof header);
+    cf[TAG + 31] = 64;              /* 127 shared closes, then one return */
+    memset(cf + TAG + 32, 0xBB, 32); /* negated then positive in reverse */
+    cf[ID - 2] = 3;
+    cf[ID - 1] = 1;
+    memset(cf + ID + 1, 1, 127);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* No destination, empty body, excess depth, truncated block,
+       invalid predicate and a return which leaves a dangling close. */
+    const unsigned bad[][2] = {
+        { TAG, 2 }, { TAG + 31, 0 }, { TAG + 32, 0xB9 },
+        { COL + sizeof directory + 4, 193 }, { ID, 2 }, { TAG + 63, 0x7B }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+
 /* A compact three-column table and a two-column table. Each has
    independent level and span blocks. The last span tests predicate 0
    and the diagnostic stream refers to the same predicate. */
@@ -816,6 +884,7 @@ int main(void)
 #ifdef CLARUS_RULE_VM
     test_contours();
     test_band_columns();
+    test_nested_blocks();
 #endif
     test_leaf_steps();
     test_branch_predictions();

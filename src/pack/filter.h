@@ -23,6 +23,10 @@ enum {
     PC_SKIP, PC_TRACE, PC_DROP, PC_LONG_DROP, PC_COLUMNS
 };
 
+/* Two bits per marker. A closing marker either shares the preceding
+   return or carries its own. Opening markers include the polarity. */
+enum { PC_CLOSE, PC_RETURN, PC_OPEN, PC_OPEN_NEGATED };
+
 enum {
     CLARUS_PK_CODEC_RAW      = 0,
     CLARUS_PK_CODEC_CLM2     = 1,

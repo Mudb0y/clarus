@@ -353,8 +353,11 @@ On `TREE` and `TREE_SETS` the same bit enables the columns for a format
 Only the `INT` payload changes. The decoder reconstructs exactly the same
 bytes as a standalone pack. The engine runs the ordinary VM after loading.
 
-The payload starts with 14 unsigned LEB128 byte lengths followed by
-14 columns in the following order. A column can be empty. Read the
+The payload starts with a zero byte for the paired block layout.
+Then come 14 unsigned LEB128 byte lengths followed by 14 columns
+in the following order. Earlier bundles omit the zero byte and
+start with the length of the first column, which always contains
+at least one program header. Other columns can be empty. Read the
 output directory in order. For types 11, 12 and 13, plus type 14 when
 `BANDS` is set, `a` and `b` give the start and size in `INT` words.
 Write each distinct range once.
@@ -366,11 +369,11 @@ section must contain at least one band program.
 |---|---|
 | 1 | Literal gaps, program headers, block byte lengths, complete type 11 diagnostic tails with padding, and the final literal suffix |
 | 2–5 | One column per byte of each predicate, in storage order |
-| 6 | Instruction tags packed four per byte, low pair first. Zero returns, one tests and two negates a test |
+| 6 | Two-bit markers packed four per byte, low pair first |
 | 7 | Counts, placement record indices and band row and column indices as unsigned LEB128 |
 | 8–9 | Low and high bytes of each zigzag height, before adding the result tag |
 | 10 | Synthesis predicate IDs |
-| 11 | Skip lengths as unsigned LEB128, measured in the original block code |
+| 11 | Empty in the paired layout. Earlier bundles give skip lengths as unsigned LEB128 |
 | 12 | Diagnostic predicate IDs for the `c - 1` trace steps of each type 12, 13 or 14 program |
 | 13 | Number of clauses emitted at each trace step, two per byte, low nibble first |
 | 14 | One full byte per escape value 15 in column 13, giving a count from 15 through 128 |
@@ -379,6 +382,32 @@ For type 14, copy the complete level-by-span table into column 1
 after the program header. Store the level block first, then the span
 block. Each has its own byte length. Both share predicate IDs and
 one prediction history. A single diagnostic trace follows both blocks.
+
+In the paired layout each block program ends with an unconditional
+return. Store its value first, without a marker. Visit the rest of the
+program backwards. Column 6 describes matching pairs of opening and
+closing markers. The operand columns follow that same reverse order.
+
+| Marker | Action when rebuilding the program from the end |
+|---|---|
+| 0 | Save the current position. This block shares another block's return. |
+| 1 | Save the current position, then prepend a return with the next value. |
+| 2 | Take the most recently saved position and prepend a test of the next predicate. |
+| 3 | As for 2, with a negated test. |
+
+For either test, subtract the current write position from the saved
+position to obtain the original forward skip in bytes. Prepend the skip
+before prepending the test. Each skip must be positive. The stack may
+hold at most 128 positions and must be empty when the block's byte
+length is exhausted. This stack is local to loading. Synthesis still
+uses the original forward jumps.
+
+For example, two nested conditions with one shared return produce
+markers 0, 1, the inner test and the outer test. The two saved positions
+are equal. The outer skip also covers the inner test and its operand.
+In the earlier layout read instructions forwards. Marker 0 returns,
+1 tests, 2 negates a test and 3 is invalid. Each test consumes one
+length from column 11.
 
 Predict predicate ID zero at the start of each program, then one past
 the largest ID seen so far. The two ID columns have independent histories.

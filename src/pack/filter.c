@@ -564,7 +564,69 @@ static bool pc_id(pitch_column *c, unsigned tests, unsigned *next, uint32_t *id)
     return true;
 }
 
-static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned type, uint32_t entries)
+static bool pc_result(pitch_column *cols, unsigned type, uint32_t *value)
+{
+    if (type == CLM_O_HEIGHT) {
+        uint8_t lo, hi;
+        if (!pc_copy(&cols[PC_HEIGHT_LOW], &lo, 1) || !pc_copy(&cols[PC_HEIGHT_HIGH], &hi, 1))
+            return false;
+        *value = lo + 256u * hi;
+        if (*value > 2u * INT16_MAX)
+            return false;
+    } else if (!pc_number(&cols[PC_VALUE], value) ||
+               *value > (type == CLM_O_COUNT ? CLM_MAX_COUNT : UINT32_MAX / 2u)) {
+        return false;
+    }
+    if (clm_tagged_blocks(type))
+        *value *= 2;
+    return true;
+}
+
+static bool pc_prepend(uint8_t *p, uint32_t *pos, uint32_t value)
+{
+    uint32_t n = fl_uleb_len(value);
+    if (n > *pos)
+        return false;
+    *pos -= n;
+    fl_wr_uleb(p + *pos, value);
+    return true;
+}
+
+/* Rebuild from the unconditional return back to the first instruction.
+   A closing marker saves the destination of the matching test. Several
+   nested blocks may end at the same return. No jump lengths are stored. */
+CLARUS_NOINLINE static bool decode_block(pitch_column *cols, uint8_t *p, uint32_t pos,
+                                        unsigned type, unsigned tests, unsigned *next)
+{
+    uint32_t ends[CLM_STREAM], value;
+    unsigned depth = 0;
+    if (!pc_result(cols, type, &value) || !pc_prepend(p, &pos, value))
+        return false;
+    while (pos) {
+        uint8_t tag;
+        if (!pc_field(&cols[PC_OP], 2, &tag))
+            return false;
+        if (tag < PC_OPEN) {
+            if (depth == CLM_STREAM)
+                return false;
+            ends[depth++] = pos;
+            if (tag == PC_RETURN && (!pc_result(cols, type, &value) || !pc_prepend(p, &pos, value)))
+                return false;
+        } else {
+            uint32_t id;
+            if (!depth || !pc_id(&cols[PC_ID], tests, next, &id))
+                return false;
+            uint32_t span = ends[--depth] - pos;
+            uint32_t op = 2 * id + tag - PC_OPEN;
+            value = clm_tagged_blocks(type) ? 2 * op + 1 : CLM_MAX_COUNT + 1 + op;
+            if (!span || !pc_prepend(p, &pos, span) || !pc_prepend(p, &pos, value))
+                return false;
+        }
+    }
+    return depth == 0;
+}
+
+static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned type, uint32_t entries, bool paired)
 {
     uint32_t at = 4, bytes;
     unsigned next = 0;
@@ -597,6 +659,12 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
     for (unsigned block = 0; block < (type == CLM_O_BAND ? 2u : 1u); block++) {
         if (!pc_number(&cols[PC_META], &bytes) || !bytes || !pc_write(p, len, &at, bytes) || bytes > len - at)
             return false;
+        if (paired) {
+            if (!decode_block(cols, p + at, bytes, type, tests, &next))
+                return false;
+            at += bytes;
+            continue;
+        }
         uint32_t end = at + bytes;
         while (at < end) {
             uint8_t op;
@@ -613,18 +681,7 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
                     !pc_write(p, end, &at, span) || span > end - at)
                     return false;
             } else {
-                if (type == CLM_O_HEIGHT) {
-                    uint8_t lo, hi;
-                    if (!pc_copy(&cols[PC_HEIGHT_LOW], &lo, 1) || !pc_copy(&cols[PC_HEIGHT_HIGH], &hi, 1))
-                        return false;
-                    value = lo + 256u * hi;
-                    if (value > 2u * INT16_MAX)
-                        return false;
-                } else if (!pc_number(&cols[PC_VALUE], &value) ||
-                           value > (type == CLM_O_COUNT ? CLM_MAX_COUNT : UINT32_MAX / 2u)) {
-                    return false;
-                }
-                if (!pc_write(p, end, &at, clm_tagged_blocks(type) ? 2 * value : value))
+                if (!pc_result(cols, type, &value) || !pc_write(p, end, &at, value))
                     return false;
             }
         }
@@ -658,6 +715,9 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
 {
     pitch_column cols[PC_COLUMNS] = { 0 };
     bool found_band = false;
+    bool paired = *at < len && src[*at] == 0;
+    if (paired)
+        (*at)++;
     uint32_t used = 0;
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         if (!fl_rd_uleb(src, len, at, &cols[i].end))
@@ -682,7 +742,7 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
             continue;
         }
         if (!pc_copy(&cols[PC_META], ints + 4u * used, 4u * (start - used)) ||
-            !decode_point(cols, ints + 4u * start, 4u * size, dir[4], fl_rd32(dir + 16)))
+            !decode_point(cols, ints + 4u * start, 4u * size, dir[4], fl_rd32(dir + 16), paired))
             return false;
         found_band |= dir[4] == CLM_O_BAND;
         used = start + size;

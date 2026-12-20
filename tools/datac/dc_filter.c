@@ -160,6 +160,72 @@ static void encode_id(fbuf *dst, unsigned id, unsigned *next)
         *next = id + 1u;
 }
 
+/* Store a block as pairs of opening and closing markers. Each
+   test uses at least two bytes in the original (test and span),
+   so the block length bounds the number of markers. The final
+   unconditional result needs no marker. Reading in reverse lets
+   the decoder recover each span from its destination. */
+typedef struct block_marker {
+    uint32_t value;
+    uint8_t tag;
+} block_marker;
+
+static bool encode_block(fbuf *cols, const uint8_t *p, uint32_t bytes, unsigned type, unsigned tests, unsigned *next)
+{
+    uint32_t ends[CLM_STREAM + 1], at = 0, count = 0;
+    unsigned depth = 0;
+    bool ok = false;
+    if (!bytes || (uint64_t)bytes * sizeof(block_marker) > SIZE_MAX)
+        return false;
+    block_marker *marks = dc_grow(NULL, (size_t)bytes * sizeof *marks);
+    ends[0] = bytes;
+    while (at < bytes) {
+        uint32_t op;
+        if (!clm_read_uleb(p, ends[depth], &at, &op))
+            goto done;
+        if (!clm_block_result(type, &op)) {
+            uint32_t span;
+            if (op / 2 >= tests || depth == CLM_STREAM ||
+                !clm_read_uleb(p, ends[depth], &at, &span) || !span || span > ends[depth] - at)
+                goto done;
+            ends[++depth] = at + span;
+            marks[count++] = (block_marker){ op >> 1, (uint8_t)(PC_OPEN + (op & 1u)) };
+            continue;
+        }
+        if (at != ends[depth] || (type == CLM_O_HEIGHT && op > 2u * INT16_MAX))
+            goto done;
+        marks[count++] = (block_marker){ op, PC_RETURN };
+        if (!depth) {
+            /* The outer return must follow all conditional blocks. */
+            for (uint32_t i = count; i; i--) {
+                block_marker m = marks[i - 1];
+                if (i < count)
+                    fb_put(&cols[PC_OP], m.tag);
+                if (m.tag >= PC_OPEN) {
+                    encode_id(&cols[PC_ID], m.value, next);
+                } else if (m.tag == PC_RETURN) {
+                    if (type == CLM_O_HEIGHT) {
+                        fb_put(&cols[PC_HEIGHT_LOW], (uint8_t)m.value);
+                        fb_put(&cols[PC_HEIGHT_HIGH], (uint8_t)(m.value >> 8));
+                    } else {
+                        fb_put_uleb(&cols[PC_VALUE], m.value);
+                    }
+                }
+            }
+            ok = true;
+            break;
+        }
+        depth--;
+        while (depth && at == ends[depth]) {
+            marks[count++] = (block_marker){ 0, PC_CLOSE };
+            depth--;
+        }
+    }
+done:
+    free(marks);
+    return ok;
+}
+
 static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned type, uint32_t entries)
 {
     uint32_t at, bytes;
@@ -191,29 +257,9 @@ static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned ty
         if (!clm_read_uleb(p, len, &at, &bytes) || !bytes || bytes > len - at)
             return false;
         fb_put_uleb(&cols[PC_META], bytes);
-        uint32_t end = at + bytes;
-        while (at < end) {
-            uint32_t op, span;
-            if (!clm_read_uleb(p, end, &at, &op))
-                return false;
-            if (clm_block_result(type, &op)) {
-                fb_put(&cols[PC_OP], 0);
-                if (type == CLM_O_HEIGHT) {
-                    if (op > 2u * INT16_MAX)
-                        return false;
-                    fb_put(&cols[PC_HEIGHT_LOW], (uint8_t)op);
-                    fb_put(&cols[PC_HEIGHT_HIGH], (uint8_t)(op >> 8));
-                } else {
-                    fb_put_uleb(&cols[PC_VALUE], op);
-                }
-            } else {
-                if (op / 2 >= tests || !clm_read_uleb(p, end, &at, &span) || !span || span > end - at)
-                    return false;
-                fb_put(&cols[PC_OP], (uint8_t)(1 + (op & 1u)));
-                encode_id(&cols[PC_ID], op >> 1, &next);
-                fb_put_uleb(&cols[PC_SKIP], span);
-            }
-        }
+        if (!encode_block(cols, p + at, bytes, type, tests, &next))
+            return false;
+        at += bytes;
     }
     if (clm_tagged_blocks(type)) {
         next = 0;
@@ -283,6 +329,9 @@ static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *i
         *codec |= CLARUS_PK_BANDS;
     pack_column(&cols[PC_OP], 2);
     pack_column(&cols[PC_DROP], 4);
+    /* A literal META length cannot be zero. Prefixing the column
+       directory with zero distinguishes the paired block layout. */
+    fb_put(out, 0);
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         fb_put_uleb(out, (uint32_t)cols[i].len);
     for (unsigned i = 0; i < PC_COLUMNS; i++)
