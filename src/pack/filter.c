@@ -514,6 +514,7 @@ typedef struct pitch_column {
     const uint8_t *src;
     uint32_t pos, end;
     uint8_t bits, left;
+    bool reverse;
 } pitch_column;
 
 static bool pc_copy(pitch_column *c, uint8_t *dst, uint32_t size)
@@ -554,7 +555,17 @@ static bool pc_write(uint8_t *p, uint32_t len, uint32_t *at, uint32_t v)
 static bool pc_id(pitch_column *c, unsigned tests, unsigned *next, uint32_t *id)
 {
     uint32_t n;
-    if (!pc_number(c, &n))
+    if (c->reverse) {
+        /* Starting at the final byte, a preceding continuation bit
+           belongs to this number. IDs plus one fit in 16 bits. */
+        if (!c->end || (n = c->src[--c->end]) >= 128u)
+            return false;
+        while (c->end && (c->src[c->end - 1] & 128u)) {
+            if (!n || n > (UINT16_MAX >> 7))
+                return false;
+            n = (n << 7) | (c->src[--c->end] & 127u);
+        }
+    } else if (!pc_number(c, &n))
         return false;
     *id = n ? n - 1u : *next;
     if (*id >= tests)
@@ -656,6 +667,18 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
             return false;
         at += 4u * words;
     }
+    /* In the joined layout PC_ID is a bounded view of the next
+       synthesis run. Both band blocks share it. The trace starts
+       immediately after that run and is read in its usual order. */
+    if (cols[PC_ID].reverse) {
+        pitch_column *stream = &cols[PC_TRACE];
+        uint32_t size;
+        if (!pc_number(&cols[PC_SKIP], &size) || size > stream->end - stream->pos)
+            return false;
+        cols[PC_ID].src = stream->src + stream->pos;
+        cols[PC_ID].end = size;
+        stream->pos += size;
+    }
     for (unsigned block = 0; block < (type == CLM_O_BAND ? 2u : 1u); block++) {
         if (!pc_number(&cols[PC_META], &bytes) || !bytes || !pc_write(p, len, &at, bytes) || bytes > len - at)
             return false;
@@ -686,6 +709,8 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
             }
         }
     }
+    if (cols[PC_ID].reverse && cols[PC_ID].end)
+        return false;
     if (!clm_tagged_blocks(type))
         return pc_copy(&cols[PC_META], p + at, len - at);
 
@@ -718,6 +743,9 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
     bool paired = *at < len && src[*at] == 0;
     if (paired)
         (*at)++;
+    bool joined = paired && *at < len && src[*at] == 0;
+    if (joined)
+        (*at)++;
     uint32_t used = 0;
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         if (!fl_rd_uleb(src, len, at, &cols[i].end))
@@ -730,6 +758,9 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
         *at += cols[i].end;
     }
 
+    if (joined && cols[PC_ID].end)
+        return false;
+    cols[PC_ID].reverse = joined;
     for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
         if (!clm_blocks(dir[4]) || (!bands && dir[4] == CLM_O_BAND))
             continue;

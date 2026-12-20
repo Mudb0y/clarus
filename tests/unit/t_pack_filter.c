@@ -250,6 +250,60 @@ static void test_clm2(uint32_t format)
 }
 
 #ifdef CLARUS_RULE_VM
+/* The block tests IDs 127 and 0, then the trace tests 127. Rebuild
+   the block from ID 0 (predicted) back to ID 127 (two bytes).
+   The trace reads forwards with a fresh prediction history. */
+static void test_joined_ids(void)
+{
+    static const uint8_t directory[] = {
+        0, 0, 5, 128, 1, 128, 1, 128, 1, 128, 1, 1, 3, 0, 0, 0, 1, 5, 1, 0
+    };
+    static const uint8_t header[] = { 129, 128, 3, 2, 8 };
+    static const uint8_t code[] = { 253, 3, 1, 2, 1, 1, 4, 6, 253, 3, 0 };
+    static const uint8_t encoded[] = { 0x99, 3, 2, 1, 3, 128, 1, 0, 128, 1, 1 };
+    enum { H = sizeof(clm_hdr), D = sizeof(clm_out), COL = 17 + H + 28 + D,
+           TESTS = 128 * 4, DATA = COL + sizeof directory + sizeof header + TESTS };
+    uint8_t raw[H + D + TESTS + 16 + 4] = { 0 }, out[sizeof raw], cf[DATA + sizeof encoded] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 1);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, TESTS / 4 + 4);
+    raw[H + 4] = CLM_O_PLACE;
+    put32(raw + H + 12, TESTS / 4 + 4);
+    put32(raw + H + 16, 2);
+    memcpy(raw + H + D, header, 4);
+    raw[H + D + 4 + TESTS] = 8;
+    memcpy(raw + H + D + 5 + TESTS, code, sizeof code);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, directory, sizeof directory);
+    memcpy(cf + COL + sizeof directory, header, sizeof header);
+    memcpy(cf + DATA, encoded, sizeof encoded);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* No run can steal the next trace's bytes or leave its own unread.
+       Reject out-of-range IDs, missing terminators and overlong zeros. */
+    const unsigned bad[][2] = {
+        { DATA + 4, 0 }, { DATA + 4, 1 }, { DATA + 4, 2 }, { DATA + 4, 4 }, { DATA + 4, 6 },
+        { DATA + 5, 1 }, { DATA + 5, 129 }, { DATA + 6, 0 }, { DATA + 7, 128 }, { DATA + 8, 129 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+
 /* All 128 tests end at the same return. The inner 64 jumps fit
    one byte and the outer 64 need two. The final result is 3. */
 static void test_nested_blocks(void)
@@ -885,6 +939,7 @@ int main(void)
     test_contours();
     test_band_columns();
     test_nested_blocks();
+    test_joined_ids();
 #endif
     test_leaf_steps();
     test_branch_predictions();

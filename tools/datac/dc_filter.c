@@ -261,6 +261,19 @@ static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned ty
             return false;
         at += bytes;
     }
+    /* Blocks are rebuilt from the end, but the diagnostic trace runs
+       forwards. Put their predicates in matching order next to each
+       other so the compressor can reuse common runs. Reverse whole
+       numbers, preserving the byte order of each ULEB128. */
+    fbuf *ids = &cols[PC_ID];
+    fb_put_uleb(&cols[PC_SKIP], (uint32_t)ids->len);
+    while (ids->len) {
+        size_t start = ids->len - 1;
+        while (start && (ids->data[start - 1] & 128u))
+            start--;
+        fb_put_bytes(&cols[PC_TRACE], ids->data + start, ids->len - start);
+        ids->len = start;
+    }
     if (clm_tagged_blocks(type)) {
         next = 0;
         for (uint32_t j = 1; j < entries; j++) {
@@ -329,8 +342,9 @@ static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *i
         *codec |= CLARUS_PK_BANDS;
     pack_column(&cols[PC_OP], 2);
     pack_column(&cols[PC_DROP], 4);
-    /* A literal META length cannot be zero. Prefixing the column
-       directory with zero distinguishes the paired block layout. */
+    /* META is nonempty. One zero introduced paired markers, a
+       second puts synthesis and trace IDs together per program. */
+    fb_put(out, 0);
     fb_put(out, 0);
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         fb_put_uleb(out, (uint32_t)cols[i].len);
