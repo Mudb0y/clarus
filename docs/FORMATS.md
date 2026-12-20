@@ -671,12 +671,29 @@ The current writer sets the high bit of the first byte. Its low seven
 bits count the synthesis tests. Up to 128 tests can appear in all,
 with diagnostic-only tests last. Two lists of clauses follow.
 
-1. A synthesis clause has a byte count of conditions, that many test
-   bytes and an unsigned LEB128 record number. Each test byte names a
-   zero-based test in its low seven bits. The high bit negates it.
-2. A diagnostic clause has the same conditions and no record number.
+1. A synthesis clause has a length byte, a sequence of test bytes and
+   an unsigned LEB128 record number. Each test byte names a zero-based
+   test in its low seven bits. The high bit negates it.
+2. A diagnostic clause uses the same condition encoding and omits the record number.
    Its zero-based position in this list is the entry number. The list
    contains exactly `c` clauses.
+
+Length bytes 0 through 128 give the literal number of tests. For
+larger bytes the low four bits give the number of initial tests reused
+from the previous clause (1 through 15). Bits 4 through 6 count the
+new tests that follow (0 through 7). For example, after a clause
+testing A, B and C, the bytes `92 05` in hexadecimal test A, B and
+predicate 5. Reuse includes each test's polarity. The prefix must fit
+the preceding decoded clause and cannot cross a list boundary. The
+decoded length must fit the applicable test count. A length byte
+above 128 with a zero low nibble is invalid.
+
+The evaluator remembers how many consecutive initial tests passed.
+If the next clause reuses more tests than passed, it must fail too.
+Otherwise evaluation starts at the new tests. The inspector reconstructs
+the entire clause to display the inherited conditions. Readers predating
+this extension reject programs that use prefix lengths. Rebuild the
+compiler and runtime together when producing new packs.
 
 In each list the first clause whose conditions all hold wins.
 The last clause must be the only unconditional one. Zero bytes pad

@@ -92,6 +92,11 @@ pub fn main(init: std.process.Init) !void {
     const pauses = try t.run(&.{ datac, "--eval", "targets", ja ++ "phones.tsv", ja ++ "mouth.tsv", ja ++ "targets.clm", ja ++ "targets.rules" }, .{ .stdin = short ++ long });
     if (pauses.status != 0 or !std.mem.eql(u8, pauses.stdout, "= 18 0 0 18 0 0 @101\n= 18 0 0 @103\n"))
         t.report("pause threshold {s} {s}", .{ pauses.stdout, pauses.stderr });
+    const nested = try t.run(&.{ datac, "--explain", "targets/F4.voice", ja ++ "phones.tsv", ja ++ "mouth.tsv", ja ++ "targets.clm", ja ++ "targets.rules", "snd=a", "v_class=1", "interior=20", "dur=50", "snd_next=pause", "pause_ms=700" }, .{});
+    for ([_][]const u8{ "v_class = 1 == 1", "interior = 20 >= 4", "dur = 50 < 54" }) |predicate| {
+        if (nested.status != 0 or std.mem.find(u8, nested.stdout, predicate) == null)
+            t.report("missing shared condition {s} in {s} {s}", .{ predicate, nested.stdout, nested.stderr });
+    }
     const it = "lang/itit/data/";
     const underlying = try t.run(&.{ datac, "--eval", "targets", it ++ "phones.tsv", it ++ "mouth.tsv", it ++ "targets.clm", it ++ "targets.rules" }, .{ .stdin = "F4.voice snd=t of=C v_class=1\n" });
     if (underlying.status != 0 or !std.mem.eql(u8, underlying.stdout, "= 18 0 0 18 0 0 @17\n"))

@@ -587,16 +587,20 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t record
 {
     const uint8_t *code = clm_clauses(p);
     uint32_t size = (o->b - 1u - p->total) * 4u, at = 0;
-    unsigned terms = p->terms & CLM_TEST_ID;
+    unsigned terms = p->terms & CLM_TEST_ID, previous = 0;
 
     if (terms > p->total || p->traces != o->c)
         return false;
     for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
         if (at >= size)
             return false;
-        unsigned n = code[at++], count = i < p->rules ? terms : p->total;
+        unsigned tag = code[at++], count = i < p->rules ? terms : p->total;
+        unsigned prefix = clm_clause_prefix(tag), n = clm_clause_suffix(tag);
         bool last = i + 1 == p->rules || i + 1 == (unsigned)p->rules + p->traces;
-        if ((!n) != last || n > size - at || n > count)
+        if (prefix > previous || (!prefix && tag > CLM_STREAM) || n > size - at)
+            return false;
+        previous = prefix + n;
+        if ((!previous) != last || previous > count)
             return false;
         for (unsigned j = 0; j < n; j++)
             if ((code[at++] & CLM_TEST_ID) >= count)
@@ -1083,13 +1087,20 @@ static int32_t run_clauses(const clm_hdr *h, const clm_select *p, uint32_t size,
     const uint8_t *code = clm_clauses(p);
     const clm_guard *tests = clm_select_tests(p);
     uint32_t at = 0, answer = 0;
+    /* Only the length of the matching prefix matters. An earlier
+       mismatch remains decisive until a shorter prefix replaces it. */
+    unsigned matched = 0;
     bool chosen = false;
     for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
-        unsigned n = code[at++], end = at + n;
-        bool hit = !chosen || i >= p->rules;
+        unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
+        unsigned end = at + clm_clause_suffix(tag);
+        bool hit = prefix <= matched && (!chosen || i >= p->rules);
+        if (hit)
+            matched = prefix;
         while (hit && at < end) {
             unsigned op = code[at++];
             hit = guard_hit(h, tests + (op & CLM_TEST_ID), feat) != ((op & CLM_STREAM) != 0);
+            matched += hit;
         }
         at = end;
         if (i < p->rules) {

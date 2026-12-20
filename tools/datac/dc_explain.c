@@ -234,7 +234,8 @@ static bool set_test(const clm_hdr *h, unsigned set, int32_t v)
     return false;
 }
 
-static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, const clm_guard *t, bool diagnostic)
+static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, const clm_guard *t,
+                      bool diagnostic, bool negate)
 {
     const char *name = feature_name(a, o->set, t->feat);
     int32_t v = feat[t->feat], arg = (int16_t)t->arg;
@@ -246,7 +247,7 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
         hit = set_test(a->h, t->arg, v);
         const char *const *labels = dc_adjustment_labels(name);
         bool shown = false;
-        printf(" in");
+        printf("%s", negate ? " not in" : " in");
         if (labels) {
             for (int k = 0; labels[k]; k++)
                 if (set_test(a->h, t->arg, k)) {
@@ -266,8 +267,11 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
             printf(" set %u", t->arg);
     } else {
         hit = t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
-        printf(" %s %d", t->op == CLM_N_LT ? "<" : t->op == CLM_N_EQ ? "==" : "!=", (int)arg);
+        const char *op = t->op == CLM_N_LT ? (negate ? ">=" : "<") :
+                         ((t->op == CLM_N_EQ) != negate ? "==" : "!=");
+        printf(" %s %d", op, (int)arg);
     }
+    hit = hit != negate;
     printf(" (%s)\n", hit ? "yes" : "no");
     return hit;
 }
@@ -279,11 +283,15 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
 {
     const uint8_t *code = clm_clauses(p);
     uint32_t at = 0, size = (o->b - 1u - p->total) * 4u;
+    /* Rebuild the complete condition list to show the author every
+       predicate, even if the VM reused its earlier result. */
+    uint8_t ops[CLM_STREAM];
     bool chosen = false;
     for (unsigned j = 0; j < (unsigned)p->rules + p->traces; j++) {
-        unsigned n = code[at++];
-        const uint8_t *ops = code + at;
-        at += n;
+        unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
+        unsigned suffix = clm_clause_suffix(tag), n = prefix + suffix;
+        memcpy(ops + prefix, code + at, suffix);
+        at += suffix;
         uint32_t id = 0;
         if (j < p->rules && !clm_read_uleb(code, size, &at, &id))
             return false;
@@ -307,11 +315,9 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
         *result = id;
         *row = j;
         chosen = true;
-        for (k = 0; k < n; k++) {
-            if (ops[k] & CLM_STREAM)
-                printf("  requires false, ");
-            show_test(a, o, feat, clm_select_tests(p) + (ops[k] & CLM_TEST_ID), false);
-        }
+        for (k = 0; k < n; k++)
+            show_test(a, o, feat, clm_select_tests(p) + (ops[k] & CLM_TEST_ID),
+                      false, (ops[k] & CLM_STREAM) != 0);
     }
     return false;
 }
@@ -329,7 +335,7 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         const clm_case *rows = clm_cases(p), *diag = rows + p->rules;
         unsigned bits = 0;
         for (unsigned j = 0; j < p->total; j++)
-            if (show_test(a, o, feat, clm_select_tests(p) + j, j >= p->terms))
+            if (show_test(a, o, feat, clm_select_tests(p) + j, j >= p->terms, false))
                 bits |= 1u << j;
         row = clm_choose(rows, bits);
         result = rows[row].result;
@@ -389,7 +395,7 @@ static int explain_guard(const asked *a, const clm_out *o, const int32_t *feat, 
 
     for (unsigned j = 0; j < p->total; j++) {
         const clm_guard *t = clm_guards(p) + j;
-        bool hit = show_test(a, o, feat, t, j >= p->terms);
+        bool hit = show_test(a, o, feat, t, j >= p->terms, false);
         if (hit)
             bits |= 1u << j;
         else if (j < p->terms)

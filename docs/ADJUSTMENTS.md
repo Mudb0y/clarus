@@ -162,7 +162,9 @@ line in a block matches, reading continues after its `end`. The inner
 `otherwise` here covers the remaining regular female cases. The final
 one covers all other voices. Close each `within` with `end`, even when
 it has a local `otherwise`. Indentation is for the reader. The compiler
-adds the conditions to the rows, so the VM needs no block stack.
+adds the conditions to the rows and shares repeated prefixes between
+adjacent rows. The VM needs no block stack. The trace shows the entire
+matching row, including conditions from enclosing blocks.
 See [Japanese](../lang/jajp/data/targets.rules) for the full program,
 including the sound-specific exceptions.
 

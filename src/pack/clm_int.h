@@ -150,6 +150,19 @@ static inline const uint8_t *clm_clauses(const clm_select *p)
     return (const uint8_t *)(const void *)(clm_select_tests(p) + p->total);
 }
 
+/* A literal count is 0..128. Larger bytes copy the low nibble's
+   number of tests from the previous clause, followed by 0..7 new
+   tests. Always compare whole test bytes, including their polarity. */
+static inline unsigned clm_clause_prefix(unsigned tag)
+{
+    return tag > CLM_STREAM ? tag & 15u : 0;
+}
+
+static inline unsigned clm_clause_suffix(unsigned tag)
+{
+    return tag > CLM_STREAM ? (tag >> 4) & 7u : tag;
+}
+
 static inline const clm_case *clm_cases(const clm_select *p)
 {
     return (const clm_case *)(const void *)(clm_select_tests(p) + p->total);

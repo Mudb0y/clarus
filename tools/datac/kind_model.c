@@ -1504,6 +1504,37 @@ static uint32_t put_uleb(uint8_t *buf, uint32_t v)
     return n;
 }
 
+/* Size and emit the same clause stream. The final unconditional
+   synthesis clause naturally clears the prefix before diagnostics. */
+static uint32_t write_clauses(uint8_t *dst, const outdef *o)
+{
+    const dc_select *s = o->select;
+    const dc_clause *last = NULL;
+    uint32_t size = 0;
+    unsigned rules = s->header.rules;
+    for (unsigned i = 0; i < rules + s->header.traces; i++) {
+        const dc_clause *row = i < rules ? s->rules + i : s->traces + (i - rules);
+        unsigned prefix = 0;
+        while (last && prefix < 15 && prefix < row->n && prefix < last->n &&
+               last->ops[prefix] == row->ops[prefix])
+            prefix++;
+        if (row->n - prefix > 7)
+            prefix = 0;
+        unsigned n = row->n - prefix;
+        if (dst) {
+            dst[size] = (uint8_t)(prefix ? CLM_STREAM | (n << 4) | prefix : n);
+            memcpy(dst + size + 1, row->ops + prefix, n);
+        }
+        size += 1 + n;
+        if (i < rules) {
+            uint32_t index = (uint32_t)o->pool->rec[row->result].index;
+            size += dst ? put_uleb(dst + size, index) : uleb_len(index);
+        }
+        last = row;
+    }
+    return size;
+}
+
 static void blob_uleb(blob *b, int t, uint32_t v)
 {
     uint8_t buf[5];
@@ -1987,12 +2018,7 @@ static uint8_t *write_model(model *m, size_t *size)
             eo->unit = (uint8_t)o->unit;
             if (o->select) {
                 dc_select *s = o->select;
-                unsigned rules = s->header.rules, count = rules + s->header.traces;
-                uint32_t bytes = 0;
-                for (unsigned j = 0; j < rules; j++)
-                    bytes += 1u + s->rules[j].n + uleb_len((uint32_t)o->pool->rec[s->rules[j].result].index);
-                for (unsigned j = 0; j < s->header.traces; j++)
-                    bytes += 1u + s->traces[j].n;
+                uint32_t bytes = write_clauses(NULL, o);
                 eo->type = CLM_O_SELECT;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
@@ -2003,15 +2029,7 @@ static uint8_t *write_model(model *m, size_t *size)
                 p->terms |= CLM_STREAM;
                 clm_guard *t = (clm_guard *)(void *)(p + 1);
                 write_tests(m, o, t, s->tests, p->total, set_remap);
-                uint8_t *cursor = (uint8_t *)(void *)(t + p->total);
-                for (unsigned j = 0; j < count; j++) {
-                    const dc_clause *row = j < rules ? s->rules + j : s->traces + (j - rules);
-                    *cursor++ = row->n;
-                    memcpy(cursor, row->ops, row->n);
-                    cursor += row->n;
-                    if (j < rules)
-                        cursor += put_uleb(cursor, (uint32_t)o->pool->rec[row->result].index);
-                }
+                write_clauses((uint8_t *)(void *)(t + p->total), o);
                 /* A pole and zero often share both their values and
                    timing. Keep one program when even the traces agree. */
                 const clm_out *outs = (const clm_out *)(const void *)b.tab[CLM_T_OUT];

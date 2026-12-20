@@ -803,7 +803,36 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         CHECK_EQ(trace[0], match ? 1 : 9);
         CHECK_EQ(entry, j >= 4 ? 0u : (j & 1 ? 1u : 2u));
     }
-    for (int j = 0; j < 19; j++) {
+    /* Retain the literal stream above as a compatibility test. Reuse
+       alpha == 16 across two rules with opposite beta tests. The
+       second diagnostic consists solely of the preceding prefix. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        t[15] = t[17];
+        s->total = 17;
+        s->rules = 3;
+        const uint8_t rows[16] = {
+            2, 16, CLM_STREAM | 0, 0, 0x91, 0, 0, 0, 1,
+            2, 16, 15, 0x81, 0, 0, 0
+        };
+        memcpy(t + s->total, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (unsigned j = 0; j < 6; j++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j & 1 ? 16 : INT32_MAX;
+            v[F_B] = j < 2 ? 0 : j < 4 ? INT32_MIN : 8;
+            const int16_t *fast = clarus_clm_record(&m, 7, v, &width, NULL);
+            const int16_t *trace = clarus_clm_record(&m, 7, v, &width, &entry);
+            CHECK(fast && fast == trace);
+            CHECK_EQ(width, j & 1 ? 2 : 1);
+            CHECK_EQ(entry, j & 1 ? (j >= 4 ? 0u : 1u) : 2u);
+        }
+    }
+    for (int j = 0; j < 24; j++) {
         memcpy(copy, base, sz);
         clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
         clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
@@ -828,6 +857,11 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         case 16: b[10] = 1; break;
         case 17: b[11] = 1; break;
         case 18: memset(b + 5, 0x80, 3); o->b--; break;
+        case 19: b[0] = 0xa1; break; /* no prior rule */
+        case 20: b[6] = 0x91; break; /* no prior diagnostic */
+        case 21: b[8] = 0x92; break; /* previous clause too short */
+        case 22: b[8] = 0x90; break; /* reserved zero prefix */
+        case 23: b[10] = 0x81; break; /* conditional last clause */
         }
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
