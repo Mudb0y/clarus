@@ -24,7 +24,10 @@ enum {
 };
 
 /* Count of zero bytes preceding the nonempty META column length. */
-enum { PC_LAYOUT_EXPLICIT, PC_LAYOUT_PAIRED, PC_LAYOUT_JOINED, PC_LAYOUT_RELATIVE };
+enum {
+    PC_LAYOUT_EXPLICIT, PC_LAYOUT_PAIRED, PC_LAYOUT_JOINED, PC_LAYOUT_RELATIVE,
+    PC_LAYOUT_SHORT_DROPS
+};
 /* Smaller tokens are zigzag byte offsets into the current synthesis run. */
 enum { PC_REF_LITERAL = 32768 };
 

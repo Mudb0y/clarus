@@ -383,18 +383,19 @@ On `TREE` and `TREE_SETS` the same bit enables the columns for a format
 Only the `INT` payload changes. The decoder reconstructs exactly the same
 bytes as a standalone pack. The engine runs the ordinary VM after loading.
 
-The payload starts with three zero bytes. Count the leading zeros to
+The compiler starts the payload with four zero bytes. Count the leading zeros to
 select a layout. The first column always contains at least one program
 header, so its unsigned LEB128 length starts with a nonzero byte.
 
 | Leading zeros | Block encoding | Predicate IDs |
 |---|---|---|
-| 3 | Paired markers | Raw synthesis IDs, relative diagnostic references |
+| 4 | Paired markers | Raw synthesis IDs, relative diagnostic references, two-bit count groups |
+| 3 | Paired markers | Raw synthesis IDs, relative diagnostic references, four-bit counts |
 | 2 | Paired markers | Joined, predicted IDs |
 | 1 | Paired markers | Separate, predicted IDs |
 | 0 | Forward instructions | Separate, predicted IDs |
 
-Reject any longer prefix. The loader accepts all four layouts.
+Reject any longer prefix. The loader accepts all five layouts. Layouts 3 and 4 both use relative references.
 
 Next come 14 unsigned LEB128 byte lengths followed by the 14 columns
 in the following order. Columns after the first can be empty. Read the
@@ -412,11 +413,21 @@ section must contain at least one band program.
 | 6 | Two-bit markers packed four per byte, low pair first |
 | 7 | Counts, duration ticks, placement record indices and band row and column indices as unsigned LEB128 |
 | 8–9 | Low and high bytes of each zigzag height, before adding the result tag |
-| 10 | Diagnostic references in the relative layout. Empty with joined IDs. Synthesis predicate IDs with separate IDs |
+| 10 | Diagnostic references in the relative layouts. Empty with joined IDs. Synthesis predicate IDs with separate IDs |
 | 11 | One unsigned LEB128 synthesis byte length per distinct program in the relative and joined layouts. Empty with separate IDs and paired markers. Forward instructions use this column for skip lengths |
-| 12 | Raw synthesis IDs in the relative layout. Earlier layouts store diagnostic IDs here, preceded by the synthesis IDs of the same program in the joined layout |
-| 13 | Number of clauses emitted at each trace step, two per byte, low nibble first |
-| 14 | One full byte per escape value 15 in column 13, giving a count from 15 through 128 |
+| 12 | Raw synthesis IDs in the relative layouts. Earlier layouts store diagnostic IDs here, preceded by the synthesis IDs of the same program in the joined layout |
+| 13 | Number of clauses emitted at each trace step, low bits first |
+| 14 | Empty in layout 4. In older layouts, one full byte per escape value 15 in column 13 |
+
+In layout 4, read two bits at a time from column 13. Start the count
+at zero, add each pair's value, and stop at the first value below 3.
+Reject a missing terminator or a sum above 128. For example, 3 takes
+the pairs `3,0` and 8 takes `3,3,2`. A byte of `d5` followed by `00`
+in hex gives four counts of 1, 1, 1 and 3, with three unused pairs
+if the trace ends there. Counts 0, 1 and 2 each take one pair.
+
+Layouts 0 through 3 use four bits per count. A nibble of 15 takes
+the next byte from column 14, which must be in the range 15 to 128.
 
 For type 14, copy the complete level-by-span table into column 1
 after the program header. Store the level block first, then the span
@@ -457,7 +468,7 @@ preceding byte with its continuation bit set. Reject an unterminated
 or overlong number, a code above 65535, an ID outside the predicate
 table or any unconsumed bytes in the run.
 
-The relative layout stores the synthesis IDs directly. For types 12
+Both relative layouts store the synthesis IDs directly. For types 12
 through 15, restore `c - 1` diagnostic IDs by reading unsigned LEB128
 tokens forwards from column 10. Reset the cursor to byte zero of the
 current synthesis run for each program.
@@ -474,8 +485,12 @@ The loader consumes 0 then 128 when rebuilding the block. The trace
 tokens 4, 32895, 5, 0 read 0 from byte two, supply 127 literally, go
 back three bytes to read 128, then read 0. Long matching sequences
 therefore use successive zero tokens. The compiler looks ahead by up
-to two more IDs to choose between repeated occurrences. Decoding
-requires only the run and cursor, with no lookup table.
+to two more IDs to choose between repeated occurrences. A match at
+the cursor needs no search. Otherwise the compiler scores the zigzag
+offset plus one, multiplied by 64 for a single ID, 8 for a pair or 1
+for a triple. It picks the lowest score. This allows nearby matches
+to compete with longer sequences far from the cursor. These weights
+are an encoder choice. Decoding requires only the run and cursor.
 
 Earlier layouts predict ID zero at the start of each program, then
 one past the largest ID seen so far. Synthesis and diagnostics have
@@ -487,7 +502,7 @@ and `80 01` in hex. Column 11 gives length 3 and column 12 stores
 `80 01 00` followed by the trace. With separate IDs, read both
 columns forwards.
 
-Neither packed bit column restarts at a program boundary. Unused high
+The packed bit columns continue across program boundaries. Unused high
 bits of the final byte must be zero. Types 12 through 15 restore up to
 three zero padding bytes after their trace. All columns must end
 exactly at their declared lengths.

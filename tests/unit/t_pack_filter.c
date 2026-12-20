@@ -360,6 +360,38 @@ static void test_relative_ids(void)
         CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
         cf[pos] = v;
     }
+
+    /* Layout four keeps the same references. Four single drops
+       occupy one byte, making room for the extra prefix byte. */
+    enum { DROP_LEN = COL + sizeof directory - 1, DROPS = sizeof cf - 1 };
+    uint8_t compact[sizeof cf + 11] = { 0 };
+    memcpy(compact, cf, COL);
+    memcpy(compact + COL + 1, cf + COL, sizeof cf - COL - 2);
+    compact[DROP_LEN] = 1;
+    compact[DROPS] = 0x55;
+    fuzz_cf01(compact, sizeof cf, raw, sizeof raw, 2000);
+
+    /* A multiple of three needs a terminating zero, here in a
+       second byte. The original trace has one byte of padding. */
+    compact[DROPS] = 0xd5;
+    CHECK_EQ(clarus_pk_unfilter(compact, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    compact[DROP_LEN] = 2;
+    put32(compact + 13, sizeof cf + 1 - 17);
+    uint8_t *last = raw + H + D + TESTS + 5 + sizeof code - 2;
+    last[0] = 3;
+    fuzz_cf01(compact, sizeof cf + 1, raw, sizeof raw, 1000);
+    compact[DROPS + 1] = 4; /* Nonzero unused pair. */
+    CHECK_EQ(clarus_pk_unfilter(compact, sizeof cf + 1, out, sizeof out), CLARUS_E_DATA);
+
+    /* 42 continuations and a final 2 give the largest legal drop. */
+    compact[DROP_LEN] = 12;
+    put32(compact + 13, sizeof compact - 17);
+    memset(compact + DROPS + 1, 0xff, 10);
+    compact[DROPS + 11] = 0x0b;
+    last[1] = 125;
+    fuzz_cf01(compact, sizeof compact, raw, sizeof raw, 1000);
+    compact[DROPS + 11] = 0x0f;
+    CHECK_EQ(clarus_pk_unfilter(compact, sizeof compact, out, sizeof out), CLARUS_E_DATA);
 }
 
 /* All 128 tests end at the same return. The inner 64 jumps fit

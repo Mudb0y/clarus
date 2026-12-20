@@ -166,15 +166,16 @@ static int compare_match(const void *pa, const void *pb)
     return order ? order : (a->pos > b->pos) - (a->pos < b->pos);
 }
 
-/* Find the nearest occurrence on either side of the cursor. A zero
-   jump is ideal. Otherwise prefer the start of a matching sequence
-   since the following references then cost a single zero apiece. */
+/* Search both sides of the cursor. An exact continuation wins.
+   Each extra matching predicate saves a subsequent jump. Discount
+   its distance by three bits per extra match so an isolated nearby
+   reference can still beat a long jump to a repeated sequence. */
 static uint32_t trace_token(const pc_match *index, size_t count, const uint16_t *ids,
                             unsigned n, uint32_t *cursor)
 {
     pc_match key = { { UINT16_MAX, UINT16_MAX, UINT16_MAX }, 0, *cursor };
-    const uint64_t bonus = 1025;
-    uint64_t best = UINT64_MAX, weight = bonus * bonus;
+    /* At most three IDs, and each code is below PC_REF_LITERAL. */
+    uint32_t best = UINT32_MAX, weight = 64;
     uint32_t token = PC_REF_LITERAL + ids[0], after = *cursor;
     for (unsigned j = 0; j < n; j++) {
         key.key[j] = ids[j];
@@ -196,16 +197,16 @@ static uint32_t trace_token(const pc_match *index, size_t count, const uint16_t 
             if (delta < -PC_REF_LITERAL / 2 || delta >= PC_REF_LITERAL / 2)
                 continue;
             uint32_t code = clm_zz_encode((int32_t)delta);
-            uint64_t score = (code + 1u) * weight;
+            uint32_t score = (code + 1u) * weight;
             if (score < best) {
                 best = score;
                 token = code;
                 after = m->pos + m->bytes;
             }
         }
-        if (!found || best <= bonus * bonus)
+        if (!found || !token)
             break;
-        weight /= bonus;
+        weight >>= 3;
     }
     *cursor = after;
     return token;
@@ -214,9 +215,13 @@ static uint32_t trace_token(const pc_match *index, size_t count, const uint16_t 
 static bool encode_trace(fbuf *cols, const uint8_t *run, uint32_t size,
                          const uint8_t *p, uint32_t len, uint32_t *at, unsigned tests, uint32_t entries)
 {
-    if ((uint64_t)size * 3 * sizeof(pc_match) > SIZE_MAX)
+    /* Only the last byte of a ULEB128 contributes a starting point. */
+    size_t starts = 0;
+    for (uint32_t i = 0; i < size; i++)
+        starts += run[i] < 128u;
+    if (starts > SIZE_MAX / (3 * sizeof(pc_match)))
         return false;
-    pc_match *index = size ? dc_grow(NULL, (size_t)size * 3 * sizeof *index) : NULL;
+    pc_match *index = starts ? dc_grow(NULL, starts * 3 * sizeof *index) : NULL;
     size_t count = 0;
     bool ok = false;
     for (uint32_t pos = 0; pos < size;) {
@@ -246,13 +251,22 @@ static bool encode_trace(fbuf *cols, const uint8_t *run, uint32_t size,
                 goto done;
             if (!n) {
                 *at = look;
-                if (drop >= 15)
-                    fb_put(&cols[PC_LONG_DROP], (uint8_t)drop);
-                fb_put(&cols[PC_DROP], (uint8_t)(drop < 15 ? drop : 15));
+                for (; drop >= 3; drop -= 3)
+                    fb_put(&cols[PC_DROP], 3);
+                fb_put(&cols[PC_DROP], (uint8_t)drop);
+                /* A sequential reference needs neither lookahead nor
+                   a search. The complete run was validated above. */
+                uint32_t next = cursor, value;
+                if (cursor < size && clm_read_uleb(run, size, &next, &value) && value == id) {
+                    fb_put(&cols[PC_ID], 0);
+                    cursor = next;
+                    break;
+                }
             }
             ids[n++] = (uint16_t)id;
         }
-        fb_put_uleb(&cols[PC_ID], trace_token(index, count, ids, n, &cursor));
+        if (n)
+            fb_put_uleb(&cols[PC_ID], trace_token(index, count, ids, n, &cursor));
     }
     ok = true;
 done:
@@ -388,13 +402,13 @@ static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned ty
     return true;
 }
 
-/* Pack tags four per byte and diagnostic drops two per byte. */
-static void pack_column(fbuf *col, unsigned width)
+/* Pack markers and diagnostic counts four pairs per byte. */
+static void pack_column(fbuf *col)
 {
     size_t dst = 0;
     for (size_t i = 0; i < col->len;) {
         unsigned bits = 0;
-        for (unsigned shift = 0; shift < 8 && i < col->len; shift += width)
+        for (unsigned shift = 0; shift < 8 && i < col->len; shift += 2)
             bits |= (unsigned)col->data[i++] << shift;
         col->data[dst++] = (uint8_t)bits;
     }
@@ -432,10 +446,10 @@ static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *i
         *codec = CLARUS_PK_CODEC_CONTOURS;
     if (bands)
         *codec |= CLARUS_PK_BANDS;
-    pack_column(&cols[PC_OP], 2);
-    pack_column(&cols[PC_DROP], 4);
+    pack_column(&cols[PC_OP]);
+    pack_column(&cols[PC_DROP]);
     /* META is nonempty, so the zero prefix identifies the layout. */
-    for (unsigned i = 0; i < PC_LAYOUT_RELATIVE; i++)
+    for (unsigned i = 0; i < PC_LAYOUT_SHORT_DROPS; i++)
         fb_put(out, 0);
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         fb_put_uleb(out, (uint32_t)cols[i].len);

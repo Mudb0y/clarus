@@ -567,7 +567,7 @@ static bool pc_id(pitch_column *c, unsigned tests, unsigned *next, uint32_t *id)
         }
     } else if (!pc_number(c, &n))
         return false;
-    if (c->layout == PC_LAYOUT_RELATIVE) {
+    if (c->layout >= PC_LAYOUT_RELATIVE) {
         *id = n;
         return n < tests;
     }
@@ -597,6 +597,29 @@ static bool pc_reference(pitch_column *refs, const uint8_t *run, uint32_t size,
         return false;
     *cursor = (uint32_t)at;
     return clm_read_uleb(run, size, cursor, id) && *id < tests;
+}
+
+/* A pair of ones emits three clauses and continues. Bound the
+   sum before reading another pair, including on malformed input. */
+static bool pc_drop(pitch_column *cols, uint8_t layout, unsigned *drop)
+{
+    uint8_t value;
+    if (layout < PC_LAYOUT_SHORT_DROPS) {
+        if (!pc_field(&cols[PC_DROP], 4, &value) ||
+            (value == 15 && (!pc_copy(&cols[PC_LONG_DROP], &value, 1) || value < 15)))
+            return false;
+        *drop = value;
+        return value <= CLM_STREAM;
+    }
+    *drop = 0;
+    do {
+        if (!pc_field(&cols[PC_DROP], 2, &value))
+            return false;
+        *drop += value;
+        if (*drop > CLM_STREAM)
+            return false;
+    } while (value == 3);
+    return true;
 }
 
 static bool pc_result(pitch_column *cols, unsigned type, uint32_t *value)
@@ -744,13 +767,12 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
     uint32_t cursor = 0;
     for (uint32_t j = 1; j < entries; j++) {
         uint32_t id;
-        uint8_t drop;
-        bool ok = layout == PC_LAYOUT_RELATIVE
+        unsigned drop;
+        bool ok = layout >= PC_LAYOUT_RELATIVE
             ? pc_reference(&cols[PC_ID], run.src, size, &cursor, tests, &id)
             : pc_id(&cols[PC_TRACE], tests, &next, &id);
-        if (!ok || !pc_field(&cols[PC_DROP], 4, &drop) ||
-            (drop == 15 && (!pc_copy(&cols[PC_LONG_DROP], &drop, 1) || drop < 15)) ||
-            drop > CLM_STREAM || !pc_write(p, len, &at, 4 * id + (drop < 3 ? drop : 3)))
+        if (!ok || !pc_drop(cols, layout, &drop) ||
+            !pc_write(p, len, &at, 4 * id + (drop < 3 ? drop : 3)))
             return false;
         if (drop >= 3) {
             if (at == len)
@@ -772,7 +794,7 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
     bool found_band = false;
     uint8_t layout = PC_LAYOUT_EXPLICIT;
     while (*at < len && src[*at] == 0) {
-        if (layout == PC_LAYOUT_RELATIVE)
+        if (layout == PC_LAYOUT_SHORT_DROPS)
             return false;
         layout++;
         (*at)++;
