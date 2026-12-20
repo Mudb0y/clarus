@@ -148,3 +148,25 @@ when sound=d,s,t,z -> idle-capped*2
 when sound=H,S,Z,b,f,j,m,n,nj,p,r,u,v,w,y -> keep*2
 when voice=regular-female -> idle*2
 otherwise -> keep*2
+
+group rhotic-right a~ c eu f k l o oe oe~ o~ p r s t u w x y
+
+# Separate R and r from the four-point cases on other sounds with an onset.
+adjust DI
+within sound!=R,r
+    when onset=none -> idle*2
+    otherwise -> keep*2,idle*2
+end
+when before=S -> keep*2
+within before=l two-ahead!=H
+    when next-join=none -> idle*2
+    otherwise -> keep*2
+end
+within before=rhotic-right
+    when after=c -> keep*2
+    when two-ahead=H -> idle*2
+    otherwise -> keep*2
+end
+when after=b,d,f,g,k,n,nj,p,s,t,v,edge -> keep*2
+when before=E,E~,H,a after=m,z -> keep*2
+otherwise -> idle*2

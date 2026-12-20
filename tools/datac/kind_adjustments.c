@@ -16,7 +16,7 @@ typedef struct group {
 static int sound(const clarus_datac *dc, const char *name)
 {
     if (!strcmp(name, "pause"))
-        return dc->nsound ? CLARUS_SOUND_PAUSE : -1;
+        return dc->nsound ? (int)CLARUS_SOUND_PAUSE : -1;
     if (!strcmp(name, "edge"))
         return CLARUS_FEAT_EDGE;
     uint8_t bytes[64];
@@ -101,7 +101,7 @@ static const struct {
     { "syllable-size", "syl_nseg", false }, { "word-size", "w_nsyl", false },
     { "syllable-index", "syl_in_word", false }, { "syllable-from-end", "syl_from_end", false },
     { "formants", "v_nf", false }, { "duration", "dur", true },
-    { "interior", "interior", true }, { "next-transition", "next_lead", true },
+    { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
     { "pause-length", "pause_ms", true }
 };
 
@@ -290,44 +290,82 @@ static bool add_test(dc_select *s, dc_clause *row, dc_predicate t, bool yes)
     return true;
 }
 
-/* F4 and F5 can keep one point and reset the other. An empty
-   record leaves the track to the common voice adjustment. */
-static bool formant_action(char *token, dc_action *a)
+/* A fixed third uses the offset calibrated at the written idle value.
+   A plain third follows the chosen voice even at other idle values. */
+static bool quotient(char *token, int16_t *point)
 {
-    if (!strcmp(token, "shared")) {
+    if (!strcmp(token, "third")) {
+        point[0] = CLARUS_VC_THIRD;
+        return true;
+    }
+    bool third = !strncmp(token, "third(", 6);
+    size_t n = strlen(token);
+    long long value;
+    if (!n || (!third && strncmp(token, "tilt(", 5)) || token[n - 1] != ')')
+        return false;
+    token[n - 1] = 0;
+    if (!clarus_datac_int(token + (third ? 6 : 5), third ? 3 : 1, third ? 100 : INT16_MAX, &value))
+        return false;
+    if (third) {
+        point[0] = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+        point[1] = (int16_t)(value / 3 - value);
+    } else {
+        point[0] = CLARUS_VC_LIN;
+        point[2] = (int16_t)value;
+    }
+    return true;
+}
+
+/* Source tracks can carry a glottal onset followed by a vowel.
+   Upper formants have at most two endpoints and can also defer
+   the whole track to the common voice adjustment. */
+static bool sequence(char *token, bool upper, bool oq, dc_action *a)
+{
+    const int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+    if (upper && !strcmp(token, "shared")) {
         a->width = 0;
         return true;
     }
-    char *second = strchr(token, ',');
-    char *times = strchr(token, '*');
-    if (times) {
-        if (second || strcmp(times, "*2"))
+    int limit = upper ? 2 : 4;
+    a->width = 0;
+    do {
+        char *next = strchr(token, ',');
+        if (next)
+            *next++ = 0;
+        char *times = strchr(token, '*');
+        int repeat = 1;
+        if (times) {
+            if (times[1] < '2' || times[1] > '4' || times[2])
+                return false;
+            repeat = times[1] - '0';
+            *times = 0;
+        }
+        if (a->width / 3 + repeat > limit)
             return false;
-        *times = 0;
-        second = token;
-    } else if (second) {
-        *second++ = 0;
-    }
-    a->width = second ? 6 : 3;
-    for (int i = 0; i < a->width; i += 3) {
-        const char *point = i ? second : token;
-        int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
-        if (!strcmp(point, "keep"))
-            a->values[i] = CLARUS_VC_KEEP;
-        else if (!strcmp(point, "idle"))
-            a->values[i] = (int16_t)idle;
-        else if (!strcmp(point, "idle-capped"))
-            a->values[i] = (int16_t)(idle | (CLARUS_VC_UNMAPPED << 4));
-        else
+        int16_t point[3] = { 0 };
+        if (!strcmp(token, "keep"))
+            point[0] = CLARUS_VC_KEEP;
+        else if (!strcmp(token, "idle"))
+            point[0] = (int16_t)idle;
+        else if (upper && !strcmp(token, "idle-capped"))
+            point[0] = (int16_t)(idle | (CLARUS_VC_UNMAPPED << 4));
+        else if (!oq || !quotient(token, point))
             return false;
-    }
+        for (int i = 0; i < repeat; i++) {
+            memcpy(a->values + a->width, point, sizeof point);
+            a->width += 3;
+        }
+        token = next;
+    } while (token);
     return true;
 }
 
 static bool action(char *token, const char *name, dc_action *a)
 {
-    if (!strcmp(name, "F4.voice") || !strcmp(name, "F5.voice"))
-        return formant_action(token, a);
+    bool upper = !strcmp(name, "F4.voice") || !strcmp(name, "F5.voice");
+    bool oq = !strcmp(name, "OQ.voice");
+    if (upper || oq || !strcmp(name, "DI.voice"))
+        return sequence(token, upper, oq, a);
     char *times = strchr(token, '*');
     if (times && strcmp(times, "*2"))
         return false;

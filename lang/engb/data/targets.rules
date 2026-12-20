@@ -126,3 +126,64 @@ when sound=high-fifth formants=at-least-5 -> idle*2
 when sound=high-fifth -> keep*2
 when voice=regular-female -> idle*2
 otherwise -> keep*2
+
+group paired-onset-left @ A E H I R U X a c e i o u x
+group long-lookahead S T X d f g k l m n p s t v w
+group short-right b d f g k l m n p r s v
+group fricative-right D S T Z z
+
+# Glottal onsets use 47 ms of duration for DI and 51 ms of interior for OQ.
+adjust DI
+when onset!=glottal -> idle*2
+when sound=A,e,i duration=under-47ms -> keep*2
+when sound=A next-duration=at-least-118ms -> keep,idle*2
+within duration=under-47ms
+    when sound=a two-ahead=o -> keep*2
+    when two-ahead=@,A,D,E,R,a,c,u -> keep*2
+    when before=w,y stress=none -> keep,idle
+    when sound=I before=fricative-right -> keep,idle
+    when two-ahead!=o next-join!=none stress=none -> keep*2
+    when before=fricative-right two-ahead!=o -> keep*2
+    when before!=short-right stress=none -> keep,idle
+    when sound!=I two-ahead!=o -> keep*2
+    when before!=short-right -> keep,idle
+    otherwise -> keep*2
+end
+within next-duration=at-least-118ms
+    when two-ahead=long-lookahead stress!=none -> keep,idle*2
+    when before=t,y two-ahead=long-lookahead -> keep*3
+    when sound!=X -> keep,idle*2
+end
+when sound=x before=t after=pause interior=at-least-51ms -> keep,idle*2
+when two-ahead=long-lookahead next-duration=at-least-118ms -> keep,idle*2
+when next-duration=at-least-118ms -> keep*3
+when after=paired-onset-left -> keep*2,idle*2
+when interior=under-51ms -> keep*2
+when before=S,w -> keep*3
+when before!=t,z -> keep,idle*2
+within before=t
+    when sound=x,X -> keep*3
+    otherwise -> keep,idle*2
+end
+when sound=I -> keep*3
+otherwise -> keep,idle*2
+
+adjust OQ
+within voice!=female
+    when onset!=glottal -> keep*2
+    when after=paired-onset-left -> keep*4
+    when interior=under-51ms -> keep*2
+    otherwise -> keep*3
+end
+when onset!=glottal -> idle*2
+within interior=under-51ms
+    when sound!=i after!=pause interior=at-least-25ms -> third,idle
+    when stress=primary interior=under-25ms -> idle*2
+    when stress!=primary -> third,idle
+    when sound=i -> third*2,idle*2
+    when formants=at-least-5 -> third(100),idle
+    when voice=regular-female -> third(85),idle
+    otherwise -> third,idle
+end
+when after=paired-onset-left -> third*2,idle*2
+otherwise -> third,idle*2

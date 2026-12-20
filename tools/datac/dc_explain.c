@@ -358,6 +358,25 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             printf("  hold %s at %d%s from %s to %s\n", name, rec[1], !strcmp(name, "FL") ? "" : " Hz",
                    forms[0].a == CLARUS_AN_S ? "start" : "transition-end",
                    forms[1].a == CLARUS_AN_R ? "release" : "syllable-end");
+    } else if (!strcmp(name, "OQ.voice") || !strcmp(name, "DI.voice")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (!rec)
+            return -1;
+        for (int i = 0; i + 2 < width; i += 3) {
+            int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+            printf("  %.2s point %d, ", name, i / 3 + 1);
+            if (rec[i] == CLARUS_VC_KEEP)
+                puts("keep original value");
+            else if (rec[i] == CLARUS_VC_THIRD)
+                puts("use one third of idle");
+            else if (rec[i] == idle && !rec[i + 1])
+                puts("use idle value");
+            else if (rec[i] == idle)
+                printf("offset idle by %+d, clamped at zero\n", rec[i + 1]);
+            else
+                printf("add %d times tilt divided by 40 to the original value\n", rec[i + 2]);
+        }
     } else if (!strcmp(name, "F4.voice") || !strcmp(name, "F5.voice")) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);

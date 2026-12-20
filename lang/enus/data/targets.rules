@@ -193,3 +193,106 @@ when voice!=regular-female -> keep*2 keep*2
 when sound=fixed-upper -> keep*2 keep*2
 when sound=D,G -> idle*2 keep*2
 otherwise -> idle*2 idle*2
+
+group non-L except L
+group paired-onset-left A E H I R U X a c e i o u x
+group long-lookahead F S T d f g k l m n p s t v w
+group short-right D b d f g m n p r s v
+group short-lookahead A D R c
+group fricative-right S T Z z
+
+# Syllabic L and the other sounds use different timing tests after a glottal onset.
+adjust DI
+when onset!=glottal -> idle*2
+within sound=L,edge,unlisted
+    within duration=under-47ms
+        when two-ahead!=o stress!=none -> keep*2
+        when two-ahead=A,D,E,R,a,c,u -> keep*2
+        when before=w,y -> keep,idle
+        when two-ahead!=o next-join!=none -> keep*2
+        when before!=D,S,T,Z,b,d,f,g,k,l,m,n,p,r,s,v,z -> keep,idle
+        when two-ahead=o before=D,S,T,Z,z -> keep,idle
+        otherwise -> keep*2
+    end
+    within next-duration=at-least-118ms
+        when stress!=none -> keep,idle*2
+        when before!=t,y -> keep,idle*2
+        when two-ahead=S,T,X,d,f,g,k,l,m,n,p,s,t,v,w -> keep*3
+        otherwise -> keep,idle*2
+    end
+end
+within duration=at-least-47ms
+    when after=paired-onset-left -> keep*2,idle*2
+    when sound=A next-duration=at-least-118ms -> keep,idle*2
+    within next-duration=under-118ms
+        when interior=under-51ms -> keep*2
+        when before=S,w -> keep*3
+        when sound=X before=t -> keep*3
+        when sound!=x before=t -> keep,idle*2
+        when sound!=I before!=t -> keep,idle*2
+        when before=F,z -> keep*3
+        when sound=I -> keep,idle*2
+        when after=pause -> keep,idle*2
+        otherwise -> keep*3
+    end
+    when two-ahead=long-lookahead stress=none -> keep*3
+    when sound!=X -> keep,idle*2
+    when two-ahead=long-lookahead -> keep,idle*2
+    otherwise -> keep*3
+end
+when sound!=I before=fricative-right two-ahead!=A,D,R,c,o -> keep*2
+when sound=A,R,e,i before!=short-right -> keep*2
+when sound=a before!=short-right two-ahead=o -> keep*2
+within three-ahead!=z
+    when before=fricative-right two-ahead!=short-lookahead -> keep,idle
+    when before!=short-right two-ahead=o -> keep,idle
+    when after=paired-onset-left two-ahead!=short-lookahead -> keep*2,idle*2
+end
+within two-ahead!=short-lookahead
+    when before=k,t next-join!=none stress=none -> keep*2
+    when before!=short-right three-ahead!=z stress=none -> keep,idle
+    when sound!=I after!=paired-onset-left -> keep*2
+    when before!=short-right three-ahead!=z -> keep,idle
+    when before!=short-right -> keep*2
+end
+when sound=x before!=short-right -> keep*2,idle*2
+when before!=short-right -> keep*2
+when after=paired-onset-left -> keep*2,idle*2
+otherwise -> keep*2
+
+adjust OQ
+within voice!=female
+    when onset!=glottal -> keep*2
+    when after=paired-onset-left -> keep*4
+    when sound=non-L duration=under-52ms -> keep*2
+    when sound=non-L -> keep*3
+    when interior=under-51ms -> keep*2
+    otherwise -> keep*3
+end
+within onset!=glottal
+    when sound=? -> third*2
+    otherwise -> idle*2
+end
+within sound=non-L
+    within duration=under-51ms
+        when stress!=primary -> third,idle
+        when interior=under-35ms -> idle*2
+        when voice=small-or-whisper -> third,idle
+        when after!=pause -> third,idle
+        when formants=under-5 -> third(85),idle
+        otherwise -> third(100),idle
+    end
+    when after=paired-onset-left -> third*2,idle*2
+    otherwise -> third,idle*2
+end
+# Syllabic L and the fallback for an unknown sound use the interior.
+within interior=under-51ms
+    when after!=pause interior=at-least-25ms -> third,idle
+    when stress=primary interior=under-25ms -> idle*2
+    when voice=small-or-whisper formants=under-5 -> third,idle
+    when stress!=primary -> third,idle
+    when voice=regular-female formants=under-5 -> third(85),idle
+    otherwise -> third(100),idle
+end
+when after=paired-onset-left -> third*2,idle*2
+otherwise -> third,idle*2

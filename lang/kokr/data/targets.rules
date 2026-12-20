@@ -111,3 +111,32 @@ when sound=alveolars phoneme=edge formants=under-5 -> idle*2
 when sound=alveolars -> keep*2
 when sound=S,SS,Z,b,d,l,m,n,ng,p,ph,pp,r,w -> keep*2
 otherwise -> idle*2
+
+group stops-before-onset b d g k kh kk p ph pp t th tt
+group short-right _A _i _o _u b d g k kh m n ng ph ss tt w y
+group long-lookahead b l ss tt
+
+# A stop before a glottal onset adds two points. Elsewhere split at 51 ms of interior.
+adjust DI
+when onset!=glottal -> idle*2
+when after!=stops-before-onset two-back=_a interior=under-51ms -> keep*2
+when after=stops-before-onset -> keep*2,idle*2
+within interior=under-51ms
+    when stress!=none -> keep*2
+    when before=s after!=pause -> keep*2
+    when before!=short-right two-ahead!=S,_A,_U,k,p,t,y -> keep,idle
+    otherwise -> keep*2
+end
+when sound=_u before=l,r -> keep*3
+within two-ahead!=long-lookahead
+    when sound=_u -> keep,idle*2
+    when before=pp -> keep*3
+    when three-ahead=b,p -> keep*3
+    when before!=l,s -> keep,idle*2
+end
+when sound=_a two-ahead=long-lookahead -> keep,idle*2
+when two-ahead=long-lookahead -> keep*3
+when before=s after=pause -> keep*3
+when before=s -> keep,idle*2
+when three-ahead=Z,_a,_o -> keep*3
+otherwise -> keep,idle*2

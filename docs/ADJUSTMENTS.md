@@ -140,6 +140,55 @@ the shared adjustment in effect regardless of how many points it has.
 The [Mandarin rules](../lang/zhcn/data/targets.rules) use this option
 for F4 on _y after _i.
 
+## Adjusting the voice source
+
+The open quotient (OQ) describes the fraction of a cycle for which
+the glottis is open. DI controls the degree of irregularity. The rules
+adjust the targets of these tracks when the voice changes. A glottal
+onset can have its own points before the vowel's points. Write each
+track's actions in time order, using a comma between them. For OQ and
+DI, use up to four points in total. For example, `keep*2,idle*2`
+preserves the first two points and resets the last two to idle.
+
+The [British English program](../lang/engb/data/targets.rules) uses
+three different ways to lower the open quotient of a glottal onset.
+
+| Action | How Clarus changes the point |
+|---|---|
+| `third` | Divide the selected voice's idle OQ by three, discarding the remainder |
+| `third(85)` | Subtract 57 from idle, taking 85 to 28 |
+| `third(100)` | Subtract 67 from idle, taking 100 to 33 |
+
+With a written reference level N from 3 to 100, the compiler computes
+the fixed offset `floor(N / 3) - N`. The resulting level is clamped
+at zero. Changing the voice can make the distinction audible. With an
+idle level of 70, `third` gives 23 and `third(85)` gives 13.
+
+Trace the following short glottal onset twice. With four formants it
+uses the 85-point calibration. With five it uses the 100-point one.
+
+```sh
+for count in 4 5; do
+    zig-out/host/clarus-datac --explain targets/OQ.voice \
+        lang/engb/data/{phones.tsv,mouth.tsv,targets.clm,targets.rules} \
+        snd=a snd_prev=pause v_class=1 v_nf="$count" onset=2 stress=1 interior=35
+done
+```
+
+Changing `third(85)` to `third(90)` makes the first offset −60 and
+leaves the second at −67. Set `interior=51` in the same example and
+the onset takes one live third followed by two idle points. With
+`snd=i` at 35 ms, the rule instead gives two live thirds followed
+by two idle points.
+
+In [Mandarin](../lang/zhcn/data/targets.rules) the male OQ adjustment
+follows voice tilt. `tilt(51)` adds 51 times the voice tilt term
+divided by 40 to the original point. Division truncates toward zero.
+The final level cannot fall below zero. The coefficient can be 1
+through 32767. Compare the single point after _V before a pause
+with the two points in [Taiwanese Mandarin](../lang/zhtw/data/targets.rules).
+The tilt term is the intermediate T in [voice.c](../src/model/voice.c).
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -245,6 +294,7 @@ diagnostic entries can be retained.
 | `syllable-index=under-1`, `syllable-from-end=under-1` | First or last syllable in the word, counting from zero |
 | `word-accent=-1` | Exact signed 16-bit word accent value |
 | `duration=under-54ms` | Current segment lasts less than 54 ms |
+| `next-duration=at-least-118ms` | Following segment lasts at least 118 ms |
 | `interior=under-148ms` | Current duration minus its lead is below 148 ms |
 | `next-transition=under-43ms` | Following segment's lead is below 43 ms |
 | `pause-length=at-least-700ms` | Following pause lasts at least 700 ms |
@@ -289,12 +339,14 @@ takes precedence over either alias in a query.
 | `idle-capped` | Use the capped idle frequency on F4 or F5 |
 | `keep,idle` | Give F4 or F5 two separate point actions, separated by a comma |
 | `shared` | Emit an empty F4 or F5 adjustment and use the shared result |
+| `third`, `third(85)` | Use a live or calibrated third of idle on OQ |
+| `tilt(51)` | Adjust OQ by a multiple of the voice tilt term |
 | `idle+150Hz`, `idle-40Hz` | Add a signed, nonzero 16-bit offset to the voice's idle bandwidth and clamp at zero |
 | `narrow(30Hz)*2` | Reduce both B1 idle widths by 30 Hz or 20 Hz according to voice class |
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
 
-Append `*2` for two identical adjustments. OQ is the open quotient and
-DI is the degree of irregularity. The rules here describe the measured
+Append `*2` for two identical adjustments. OQ and DI also allow `*3`
+and `*4`. The rules here describe the measured
 choices of adjustment. The arithmetic for a particular voice lives in
 [voice.c](../src/model/voice.c).
 
@@ -321,8 +373,8 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 192 outputs across 15 languages. These include
-all 28 nasal voice outputs, 14 open quotient and irregularity outputs,
+The current files replace 203 outputs across 15 languages. These include
+all 28 nasal voice outputs, 25 open quotient and irregularity outputs,
 all 75 bandwidth voice outputs and all 30 upper formant voice outputs.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
@@ -345,6 +397,17 @@ organizing the exceptions by voice class keeps the two tracks easier to
 edit separately. These exceptions are empirical. The rules describe how
 to adjust existing targets and leave the underlying F4 and F5 target
 generation in the original acoustic model.
+
+On the source tracks we compared the number and order of actions
+across glottal onsets, voice classes and duration ranges. The offsets
+−57 and −67 produce the same levels as division by three at the two
+common female idle values. This observation motivated the calibrated
+third notation. We preserve the measured offsets even when the idle
+value differs. German also needs a word accent test. The two English
+programs distinguish short and long interiors at 51 ms in several
+contexts, with separate exceptions for syllabic L in US English.
+The remaining OQ and DI adjustments in Finnish and Brazilian Portuguese
+and OQ in Korean still use the original model.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

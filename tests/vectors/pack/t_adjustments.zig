@@ -109,7 +109,44 @@ pub fn main(init: std.process.Init) !void {
     const shared = try t.run(&.{ datac, "--explain", "targets/F4.voice", cn ++ "phones.tsv", cn ++ "mouth.tsv", cn ++ "targets.clm", cn ++ "targets.rules", "snd=_y", "snd_prev=_i" }, .{});
     if (shared.status != 0 or std.mem.find(u8, shared.stdout, "use shared voice adjustment for F4") == null)
         t.report("shared adjustment {s} {s}", .{ shared.stdout, shared.stderr });
+    // A calibrated third preserves a fixed offset. Change just the
+    // 85-point reference, leaving the 100-point and live thirds alone.
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, bands, "third(85)", "third(90)"));
+    const onset = try t.run(&.{ datac, "-o", pack, gb ++ "phones.tsv", gb ++ "mouth.tsv", gb ++ "targets.clm", file }, .{});
+    if (onset.status != 0) t.report("editing open quotient {s}", .{onset.stderr});
+    const glottal = " snd_prev=pause v_class=1 onset=2 stress=1 ";
+    const shape = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = "OQ.voice snd=a" ++ glottal ++ "interior=35 v_nf=4\n" ++
+            "OQ.voice snd=a" ++ glottal ++ "interior=35 v_nf=5\n" ++
+            "OQ.voice snd=a" ++ glottal ++ "interior=51 v_nf=4\n" ++
+            "OQ.voice snd=i" ++ glottal ++ "interior=35 v_nf=4\n",
+    });
+    const envelope = "= 18 -60 0 18 0 0 @7\n= 18 -67 0 18 0 0 @10\n" ++
+        "= 3 0 0 18 0 0 18 0 0 @14\n= 3 0 0 3 0 0 18 0 0 18 0 0 @6\n";
+    if (shape.status != 0 or !std.mem.eql(u8, shape.stdout, envelope))
+        t.report("edited glottal points {s} {s}", .{ shape.stdout, shape.stderr });
+    const irregular = try t.run(&.{ datac, "--explain", "targets/DI.voice", phones, mouth, model, rules, "snd=O", "snd_prev=g", "onset=2" }, .{});
+    if (irregular.status != 0 or std.mem.find(u8, irregular.stdout, "DI point 2, keep original value") == null or
+        std.mem.find(u8, irregular.stdout, "DI point 4, use idle value") == null)
+        t.report("glottal irregularity {s} {s}", .{ irregular.stdout, irregular.stderr });
+    const tilt = try t.run(&.{ datac, "--explain", "targets/OQ.voice", cn ++ "phones.tsv", cn ++ "mouth.tsv", cn ++ "targets.clm", cn ++ "targets.rules", "snd=_a", "snd_prev=_V", "snd_next=pause", "v_class=0" }, .{});
+    if (tilt.status != 0 or std.mem.find(u8, tilt.stdout, "record 2 0 51  (entry 1 of 5)") == null or
+        std.mem.find(u8, tilt.stdout, "OQ point 1, add 51 times tilt divided by 40") == null)
+        t.report("single tilt point {s} {s}", .{ tilt.stdout, tilt.stderr });
+
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "third(85)", .to = "third(2)" },
+        .{ .from = "third(85)", .to = "third(101)" },
+        .{ .from = "third(85)", .to = "third()" },
+        .{ .from = "third(85)", .to = "tilt(0)" },
+        .{ .from = "third(85)", .to = "tilt(32768)" },
+        .{ .from = "keep*2,idle*2", .to = "keep*3,idle*2" },
+        .{ .from = "keep*2,idle*2", .to = "keep*2,third*2" },
+        .{ .from = "keep*2,idle*2", .to = "keep*2,tilt(51)" },
+        .{ .from = "keep*2,idle*2", .to = "keep*2,idle," },
+        .{ .from = "keep*2,idle*2", .to = "keep*2,,idle" },
+        .{ .from = "keep*2,idle*2", .to = "keep*4*" },
+        .{ .from = "keep*2,idle*2", .to = "keep*5" },
         .{ .from = "idle,keep", .to = "keep,shared" },
         .{ .from = "idle,keep", .to = "idle,keep*2" },
         .{ .from = "idle,keep", .to = "keep,keep,keep" },

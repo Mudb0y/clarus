@@ -218,3 +218,101 @@ when sound=b -> idle*2 keep*2
 when sound=w after!=g -> keep*2 keep*2
 when sound=j after=A,O,X -> keep*2 keep*2
 otherwise -> idle*2 idle*2
+
+group closed-right except pause G b d g j k l m n p r t w
+group paired-onset-left except pause E E: E~ I O OE U Y Z b d g oe oe~ o~ r v z
+group following-vocalics @ A E E: E~ I O OE R U Y a a~ e i o oe oe~ o~ u y
+group two-point-vowels OE a i o y
+
+# A glottal onset following a sound usually contributes two points of its own.
+adjust DI
+within onset!=glottal
+    when join!=none -> idle*2
+    when sound=r -> keep*2
+    otherwise -> idle*2
+end
+when after!=pause,edge -> keep*2,idle*2
+when before=f,x duration=under-46ms -> keep*2
+when sound!=two-point-vowels two-ahead=p,y duration=under-46ms -> keep*2
+within duration=at-least-48ms
+    when sound=A,U two-back=nasals -> keep*3
+    when sound!=A,U before=v interior=at-least-57ms -> keep*3
+    when sound!=A,U three-ahead=a,l,o,r -> keep*3
+    when sound!=A,E,I,U,e,o two-ahead!=S,f,l,m,r -> keep,idle*2
+    when sound!=A,U stress!=primary interior=under-57ms -> keep*3
+    within two-ahead!=S,f,l,m,r
+        when sound=e -> keep,idle*2
+        when sound!=A,U interior=under-57ms -> keep*2
+        when sound!=A,U -> keep,idle*2
+    end
+    when sound!=A,U -> keep*3
+end
+when sound=two-point-vowels before=v -> keep,idle
+when sound=two-point-vowels -> keep*2
+when syllable-size=at-least-4 duration=under-46ms -> keep*2
+when before=S,Z,s,v,z,X stress=primary duration=under-46ms -> keep*2
+when three-ahead!=A,E,I,R,S,U,e,f,i,l,m,n,s,v,z duration=at-least-48ms -> keep,idle*2
+when duration=at-least-48ms -> keep*3
+when two-ahead=A,E,I,a,b,y,z duration=at-least-46ms -> keep*2
+when duration=at-least-46ms -> keep,idle
+when sound!=e before!=closed-right two-back=nasals -> keep,idle
+when before!=closed-right three-ahead=b,d,g,k,p,t stress=primary -> keep*2
+when sound!=e before!=following-vocalics -> keep,idle
+when sound!=E three-ahead=R,b,s -> keep*2
+when two-ahead=A three-ahead!=R,b,s -> keep*2
+when sound=E next-transition=at-least-51ms -> keep,idle
+when three-ahead=R,b,s -> idle*2
+when before=following-vocalics -> keep,idle
+otherwise -> keep*2
+
+adjust OQ
+when voice=female onset!=glottal -> idle*2
+when onset!=glottal -> keep*2
+within voice!=female
+    when after!=pause,edge -> keep*4
+    when interior=under-54ms -> keep*2
+    otherwise -> keep*3
+end
+when after=paired-onset-left -> third*2,idle*2
+when interior=at-least-51ms -> third,idle*2
+when before=j,w next-duration=at-least-80ms -> third,idle
+when three-ahead!=s voice!=regular-female -> third,idle
+when sound!=E,I,O,U before=j,w interior=under-5ms -> third,idle
+within next-duration=at-least-80ms
+    within voice=regular-female next-transition=under-25ms
+        when sound=O,U -> idle*2
+        when sound!=I -> third,idle
+        when formants=under-5 -> third(85),idle
+        otherwise -> third(100),idle
+    end
+    when three-ahead=I,u next-transition=under-40ms word-accent=1 -> idle*2
+    when three-ahead=I,u formants=at-least-5 word-accent=1 -> third(100),idle
+    within voice=regular-female word-accent!=1
+        when sound!=A stress=secondary -> third,idle
+        when sound=A before!=l,r -> third,idle
+        when formants=under-5 -> third(85),idle
+        otherwise -> third(100),idle
+    end
+    when three-ahead!=E,R,S,U,l,s next-transition=under-40ms formants=under-5 -> idle*2
+    when three-ahead!=E,R,S,U,l,s formants=under-5 -> third(85),idle
+    when before!=following-vocalics -> third,idle
+    when voice=regular-female formants=under-5 -> third(85),idle
+    when voice=regular-female -> third(100),idle
+end
+when sound!=E,I,O,U three-ahead=u interior=under-17ms -> idle*2
+when sound=I,O,U voice=regular-female next-transition=at-least-30ms -> third,idle
+when sound!=E voice=regular-female interior=under-5ms -> idle*2
+within sound!=E,I,O,U
+    when three-ahead=u formants=under-5 -> third(85),idle
+    when three-ahead=u -> third(100),idle
+    when voice=regular-female -> third,idle
+end
+within voice=regular-female
+    when interior=at-least-24ms -> third,idle
+    when next-transition=under-30ms -> idle*2
+    when two-ahead!=S,Z,f,s,v,x,z,X -> idle*2
+    when formants=under-5 -> third(85),idle
+    otherwise -> third(100),idle
+end
+when before=following-vocalics -> idle*2
+otherwise -> third,idle
