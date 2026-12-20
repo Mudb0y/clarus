@@ -158,3 +158,94 @@ when voice!=regular-female -> keep*2
 when sound=fixed-fifth -> keep*2
 when sound=B,D,L,N,R,b,m,n,r,y,ng -> keep*2
 otherwise -> idle*2
+
+# Overall frication
+
+group short-frication-right except B G L N S f k p r s t z ng v Z
+group short-frication except L S b d g j k p r s t v Z
+group plain-lookahead except pause S f j k p s t
+group stops b d g k p t
+
+# Check segment position and place when deciding the number of points.
+adjust AF
+when sound=S,j,s,v,Z before=pause two-back=d tail=under-3ms place!=labial,velar -> keep*3
+when sound=short-frication -> keep*2
+when sound!=r before=pause tail=at-least-16ms -> keep*4
+when sound!=r tail=at-least-16ms -> keep*6
+within tail=at-least-3ms
+    when sound=d,s,t before=pause -> keep*5
+    when sound!=r before!=N,m,n,ng -> keep*4
+    when sound=L,b,d,g,v,Z -> keep*2
+    when sound!=r -> keep*4
+end
+within place=labial,velar
+    when sound!=S,j,r,s,v,Z -> keep*2
+    within sound!=r
+        when voice!=female -> keep*2
+        when before=pause,a,o,u,w -> -5dB*2
+        otherwise -> -10dB*2
+    end
+end
+when sound=S,j,s,v,Z before=k,p,t two-back=p -> keep*3
+when sound=S,j,s,v,Z before=o after=e two-back=B,t -> keep*3
+when sound!=r before=B,G,R,b,d,g,l,z stress=none -> keep*2
+when sound!=r two-back=l segment-index=under-2 -> keep*3
+when sound=S,j,s,v,Z after=e two-back=N,m,n,ng three-ahead=a,e,i,o,u -> keep*3
+within sound!=r before=B,G,R,b,d,g,l,z
+    when after!=a -> keep*3
+    when two-back=r -> keep*2
+    otherwise -> keep*3
+end
+when sound!=S,j,r,s,v,Z two-back!=l -> keep*2
+within sound!=r
+    when two-back=l three-ahead=D,d,e,i,k,p,s,t syllable-size=at-least-4 -> keep*3
+    when after=i two-back=l three-ahead=D,d,e,i,k,p,s,t -> keep*3
+    when two-back!=l three-ahead!=u,w,y next-join!=word -> keep*3
+end
+within two-back=l
+    when before=a,e,i,o,u three-ahead=D,d,e,i,k,p,s,t next-stress=none -> keep*2
+    when sound!=r two-ahead!=stops -> keep*3
+    when sound!=r three-ahead=D,d,e,i,k,p,s,t -> keep*3
+    when before=a,e,i,o,u -> keep*2
+end
+within next-join!=word
+    when before=a two-ahead=m three-ahead!=u -> keep*2
+    within sound!=r
+        when three-ahead!=u -> keep*3
+        when next-stress!=none -> keep*3
+        when two-back=d -> keep*2
+        otherwise -> keep*3
+    end
+end
+when sound!=r two-back=s two-ahead=B,D -> keep*2
+when sound!=r two-back!=p two-ahead=B,D -> keep*3
+within two-ahead!=plain-lookahead
+    when before=e after=u -> keep*2
+    when sound!=r after=u -> keep*3
+    when before=o two-back=B,t -> keep*2
+end
+within two-ahead=plain-lookahead
+    within sound!=r
+        when two-back=p -> keep*2
+        when after=e three-ahead!=b -> keep*3
+        when after!=a two-back=y -> keep*3
+    end
+    when before=a two-back=y three-ahead!=b -> keep*2
+    when sound!=r two-back=y -> keep*3
+    when before=e three-ahead!=b previous-stress=edge -> keep*2
+    when sound!=r three-ahead!=b -> keep*3
+end
+within sound!=r
+    when two-back!=L,R,n,r three-ahead=a,e,i,o,u -> keep*3
+    when two-back!=L,R,r,w,y three-ahead=p -> keep*3
+    when after!=a two-back=L,R,r -> keep*3
+    when before!=o three-ahead=p -> keep*2
+    when before!=o three-ahead=e -> keep*2
+    when two-back!=L,R,r two-ahead!=plain-lookahead -> keep*3
+    when two-back=n -> keep*2
+    when two-ahead=plain-lookahead -> keep*3
+    otherwise -> keep*2
+end
+when before=short-frication-right -> keep*2
+when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+otherwise -> keep*2,tilt(-20)*2

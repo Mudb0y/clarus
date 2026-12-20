@@ -220,3 +220,135 @@ when sound=F,d,t before!=p,w -> keep*2
 when before!=p -> keep*4
 when after=I,L,R,S,U,c,i,k,p,u -> keep*4
 otherwise -> keep*2
+
+# Overall frication
+
+group ordinary-frication except Z ?
+
+# The regular female voice uses the tilt before 8 kHz scaling.
+# Small and whisper voices include a separate 18-unit calibration.
+pattern frication-tilt AF
+    when voice!=female -> tilt(-8)*2
+    when voice=regular-female -> full-tilt(-8)*2
+    when formants=under-4 -> tilt(-10@18)*2
+    otherwise -> tilt(-8@18)*2
+end
+
+# Check the closing pause before choosing the number of points.
+adjust AF
+when sound=s -> keep*3
+when sound=T,t before=g,k -> keep*4
+when sound=p before=D,I,X,f,w join=none -> keep*4
+when sound=p before=R after!=H join=none -> keep*4
+when sound=d before=s -> keep*2
+when sound=F,T,b,d,g,t before!=b,d,g,k,l,m,n,p,r,t,w,y,z -> keep*4
+when sound=F,T,b,d,g before=l,r -> keep*4
+when sound=t before=l,r -> keep*2
+when sound=k before=g,k -> keep*2
+when sound=S join!=none onset!=h -> keep*2
+when sound=S after=t onset!=h -> keep*3
+within sound!=ordinary-frication
+    when after!=stops -> keep*2
+    when before!=pause,r -> keep*3
+    otherwise -> keep*2
+end
+within onset!=h
+    when sound=D,f,v voice!=female -> keep*2
+    when sound=D,f,v next-closing!=no -> +3dB*2
+    when sound!=F,T,b,d,g,k,p,t,z -> keep*2
+    within sound=z
+        when after=L next-class=vowel,glide,liquid,pause -> keep*2
+        within next-join=word previous-class!=vowel,glide,liquid
+            apply frication-tilt
+        end
+        when next-class=vowel,glide,liquid,pause -> keep*2
+        within after=A
+            apply frication-tilt
+        end
+        when next-join!=word -> keep*2
+        apply frication-tilt
+    end
+end
+when sound!=F,T,b,d,g,k,p,t join=syllable -> keep*2
+when sound!=F,T,b,d,g,k,p,t -> keep*4
+within before=d,n,t,y,z
+    when sound=F,d,t -> keep*2
+    when voice!=female -> keep*4
+    within voice=regular-female
+        when two-back!=x -> keep*4
+        when sound=b,p -> keep*2,+5dB*2
+        otherwise -> keep*4
+    end
+end
+when sound!=k before=y after=b,m,p,w -> keep*2,+5dB*2
+when sound!=k before=d,n,t,y,z -> keep*4
+within sound=p
+    when voice=female stress!=primary -> keep*4
+    when voice=female join!=none -> keep*2,+5dB*2
+    when before=b,m,p -> keep*2
+    when voice!=female -> keep*4
+    when before!=l,r next-join=word -> keep*2,+5dB*2
+    when before=@,A,E,R,a,i,o,s -> keep*4
+    when before!=l,r -> keep*2,+5dB*2
+    when after=D,S,T,Z,f,s,v,z -> keep*2,+5dB*2
+    otherwise -> keep*4
+end
+within before=g,k
+    when after=G,m,n -> keep*4
+    when sound=d -> keep*2
+    when after=E,U,i,u,x -> keep*4
+    otherwise -> keep*2
+end
+when before!=b,m,p,w voice=small-or-whisper -> keep*2,-3dB*2
+when before!=b,m,p,w -> keep*4
+when sound!=k before!=G,m,n after=a -> keep*4
+when after=l,r two-ahead!=I three-ahead=t previous-class!=vowel,glide -> keep*4
+when sound!=k before=b after=k -> keep*4
+when sound=d before!=G,m,n previous-class=vowel,glide -> keep*2
+when sound=k three-ahead!=pause,g,r voice=small-or-whisper previous-class=vowel,glide -> keep*2,-3dB*2
+when sound=k after!=l,r two-ahead!=I three-ahead!=pause,X,g,r,t,z voice=small-or-whisper -> keep*2,-3dB*2
+when sound=b,d,t before=m after=a,k -> keep*2
+when after!=I,L,R,S,U,a,c,i,k,p,u three-ahead=z previous-class!=vowel,glide -> keep*2
+when after=D,T,Z,f,s,v,z two-ahead!=I three-ahead=X,t previous-class!=vowel,glide -> keep*2
+when sound=d three-ahead!=pause,g,r previous-class=vowel,glide -> keep*4
+when sound!=F,d,t after=l,r two-ahead!=I three-ahead!=pause,g,r voice!=small-or-whisper -> keep*4
+when sound=k after=I,L,R,S,U,a,c,i,k,p,u voice=small-or-whisper -> keep*2,-3dB*2
+when before!=G,m,n after!=I,L,R,S,U,c,i,k,p,u three-ahead!=pause,g,r previous-class=vowel,glide -> keep*4
+when sound!=b,d,t after=I,L,R,S,U,a,c,i,k,p,u -> keep*4
+when sound=F,t before=m previous-class=vowel,glide -> keep*2
+when before=b after=I,L,R,S,U,c,i,p,u -> keep*2
+when sound!=T,k,t before=w two-ahead!=I three-ahead=t -> keep*2
+within before!=G,m,n
+    when sound!=b,d two-ahead!=I three-ahead=t -> keep*4
+    when sound=T,k,t three-ahead=pause,g,r -> keep*4
+    when three-ahead=pause,g,r -> keep*2
+    within two-ahead!=I
+        when sound!=F,d,t after=l,r -> keep*2,-3dB*2
+        when after=l,r -> keep*2
+        when after!=I,L,R,S,U,c,i,k,p,u previous-stress!=edge -> keep*4
+    end
+end
+when after=l,r two-ahead!=I three-ahead!=pause,g,r previous-class!=vowel,glide -> keep*4
+when sound=T two-ahead!=I three-ahead!=pause,X,g,r,t voice=small-or-whisper previous-stress=edge -> keep*2,-3dB*2
+when after!=I,L,R,S,U,c,i,k,p,u two-back=A,R,x two-ahead=I previous-class!=vowel,glide -> keep*2
+when sound=t before!=G,m,n -> keep*4
+when after!=I,L,R,S,U,c,i,p,u three-ahead=pause,g,r -> keep*2
+within after!=I,L,R,S,U,c,i,k,p,u two-ahead=I
+    when voice!=small-or-whisper -> keep*4
+    when sound=F,d,t -> keep*4
+    otherwise -> keep*2,-3dB*2
+end
+when sound=T,k,t three-ahead=t previous-class!=vowel,glide -> keep*2
+when sound=t after!=I,L,R,S,U,c,i,p,u previous-stress=edge -> keep*4
+when sound=T,t three-ahead!=X previous-class!=vowel,glide previous-stress!=edge -> keep*2
+when sound=T,k,t after!=I,L,R,S,U,c,i,p,u voice!=small-or-whisper -> keep*4
+when sound!=d after=I,L,R,S,U,c,i,p,u -> keep*2
+within before=m
+    when previous-class!=vowel,glide previous-stress!=edge -> keep*4
+    when voice!=small-or-whisper previous-class=vowel,glide -> keep*4
+    when sound!=d previous-class=vowel,glide -> keep*2,-3dB*2
+end
+when after!=I,L,R,S,U,c,i,p,u three-ahead!=X,t -> keep*2
+when after!=I,L,R,S,U,c,i,k,p,u -> keep*4
+when before=m -> keep*4
+otherwise -> keep*2

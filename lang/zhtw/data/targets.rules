@@ -149,3 +149,33 @@ within sound=_s
 end
 when sound=long-frication -> keep*4 keep*4 keep*4 keep*4
 otherwise -> keep*2 keep*2 keep*2 keep*2
+
+# Overall frication
+
+group ordinary-frication except _D _S _T _X _b _d _g _j _k _p _q _t _x _z
+
+# Check the voice class before choosing the release level of p and j.
+adjust AF
+within class=affricate,stop
+    when voice!=female -> keep*4
+    when sound=_p -> keep*2,+10dB*2
+    when voice!=regular-female -> keep*4
+    when sound=_j -> keep*2,-5dB*2
+    otherwise -> keep*4
+end
+when sound=_x after=_D,_T,_j,_q -> keep*3
+when sound=_x voice=small-or-whisper -> +7dB*3
+when sound!=ordinary-frication -> keep*3
+when sound!=_f,_h,_s,_v -> keep*2
+when sound=_s voice!=female -> keep*3
+when voice!=female -> keep*2
+when sound=_f,_v -> +2dB*2
+when sound=_s after=stops -> +3dB*3
+when sound=_s -> +10dB*3
+within voice=regular-female
+    when before=_V -> +10dB*2
+    when before=_H,_w,_y -> +7dB*2
+    otherwise -> +5dB*2
+end
+when before=_H,_w,_y -> +3dB*2
+otherwise -> +1dB*2

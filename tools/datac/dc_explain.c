@@ -137,7 +137,8 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
         return false;
     if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "pause"))
         *out = CLARUS_SOUND_PAUSE;
-    else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME) && !strcmp(s, "edge"))
+    else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME || f.domain == CLARUS_FD_STRESS) &&
+             !strcmp(s, "edge"))
         *out = CLARUS_FEAT_EDGE;
     else
         return false;
@@ -249,6 +250,10 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
         bool shown = false;
         printf("%s", negate ? " not in" : " in");
         if (labels) {
+            if (set_test(a->h, t->arg, CLARUS_FEAT_EDGE)) {
+                printf(" edge");
+                shown = true;
+            }
             for (int k = 0; labels[k]; k++)
                 if (set_test(a->h, t->arg, k)) {
                     printf(" %s", labels[k]);
@@ -400,22 +405,28 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             if (how && !rec[i + 1] && !rec[i + 2])
                 printf("  %.2s point %d, %s\n", name, i / 3 + 1, how);
         }
-    } else if (name[0] == 'A' && name[1] >= '2' && name[1] <= '5' && !strcmp(name + 2, "F.voice")) {
+    } else if (!strcmp(name, "AF.voice") ||
+               (name[0] == 'A' && name[1] >= '2' && name[1] <= '5' && !strcmp(name + 2, "F.voice"))) {
+        int len = name[1] == 'F' ? 2 : 3;
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
         if (!rec)
             return -1;
         if (!width)
-            printf("  use shared voice adjustment for %.3s\n", name);
+            printf("  use shared voice adjustment for %.*s\n", len, name);
         for (int i = 0; i + 2 < width; i += 3) {
-            printf("  %.3s point %d, ", name, i / 3 + 1);
+            printf("  %.*s point %d, ", len, name, i / 3 + 1);
             if (rec[i] == CLARUS_VC_KEEP)
                 printf("keep original level\n");
             else if (rec[i] == CLARUS_VC_ABS)
                 printf("set level to %d dB\n", rec[i + 1]);
-            else if (rec[i + 2])
-                printf("add %d times tilt divided by 40 to the original level, floor at zero\n", rec[i + 2]);
-            else
+            else if (rec[i + 2]) {
+                const char *term = (rec[i] & (CLARUS_VC_TILT_11K << 4)) ? "full-rate tilt" : "tilt";
+                printf("add %d times %s divided by 40", rec[i + 2], term);
+                if (rec[i + 1])
+                    printf(" and %+d dB", rec[i + 1]);
+                printf(" to the original level, floor at zero\n");
+            } else
                 printf("adjust original level by %+d dB, floor at zero\n", rec[i + 1]);
         }
     } else if (name[0] == 'B' && name[1] >= '1' && name[1] <= '5' && !strcmp(name + 2, ".voice")) {

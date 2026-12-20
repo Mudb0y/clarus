@@ -334,3 +334,101 @@ when before=b,p,w after!=R,S,U,c,i,k,p,u -> keep*4
 when before=w -> keep*2
 when sound=F,d,t -> keep*2
 otherwise -> keep*4
+
+# Overall frication
+
+group plain-frication-right except pause S T f k p s t ?
+group stops b d g k p t
+
+# The regular female voice uses the tilt before 8 kHz scaling.
+# Small and whisper voices include a separate 18-unit calibration.
+pattern frication-tilt AF
+    when voice!=female -> tilt(-8)*2
+    when voice=regular-female -> full-tilt(-8)*2
+    when formants=under-4 -> tilt(-10@18)*2
+    otherwise -> tilt(-8@18)*2
+end
+
+# Keep the k reduction separate from the adjustments on z.
+adjust AF
+when sound=g,k before=b,m,p,w voice!=small-or-whisper -> keep*4
+when sound=k before!=g,k voice=small-or-whisper -> keep*2,-3dB*2
+within sound=z onset!=h
+    within after!=L next-join=word previous-class!=vowel,glide,liquid
+        apply frication-tilt
+    end
+    when before=L -> keep*2
+    when next-class=vowel,glide,liquid,pause -> keep*2
+end
+when sound=s -> keep*3
+when sound=F,T,b,g,t before=b,p,w after!=R,S,U,c,i,k,p,u -> keep*4
+when sound=T,t before=w -> keep*4
+when sound=T,t before=g,k -> keep*4
+within sound=z next-join=word onset!=h
+    apply frication-tilt
+end
+when sound=F,b,d,g before=l -> keep*4
+when sound=t before=l -> keep*2
+when sound=Z before=pause -> keep*2
+when sound=Z after=stops -> keep*3
+when sound=Z -> keep*2
+when sound=k before=g,k -> keep*2
+when sound=k -> keep*4
+when sound=S join!=none onset!=h -> keep*2
+when sound=S after=t onset!=h -> keep*3
+when sound=t before=F,r next-join=word -> keep*2
+within onset!=h
+    when sound=D,f,v voice!=female -> keep*2
+    when sound=D,f,v next-closing!=no -> +3dB*2
+    when sound!=F,T,b,d,g,p,t,z -> keep*2
+end
+when sound=F,T,b,d,t before=m after=U -> keep*4
+when sound=z before=plain-frication-right onset!=h -> keep*2
+within sound=z onset!=h
+    apply frication-tilt
+end
+when sound!=F,T,b,d,g,p,t join=syllable -> keep*2
+when sound!=F,T,b,d,g,p,t -> keep*4
+when sound!=T,p before=F,r next-join=word -> keep*4
+when sound=p before!=pause,b,d,l,m,n,p,r,t,y,z join=none -> keep*4
+when sound!=p before=g,k after=A -> keep*2
+when sound!=d,p before=g,k -> keep*4
+when sound=p before=pause voice=female stress=primary -> keep*2,+5dB*2
+when sound=F,d,t before=d,n,t,y,z -> keep*2
+when before=y after=G,m,n voice=small-or-whisper -> keep*2,+5dB*2
+within before=d,n,t,y,z
+    when two-back!=x -> keep*4
+    when voice!=regular-female -> keep*4
+    when sound=b,p -> keep*2,+5dB*2
+end
+when sound!=p before!=F,b,g,k,l,m,p,r,s,w -> keep*4
+within sound=p
+    when voice=female stress!=primary -> keep*4
+    when voice=female join!=none -> keep*2,+5dB*2
+    when before=b,m,p -> keep*2
+    when after!=D,S,T,Z,f,s,v,z -> keep*4
+    when voice=female -> keep*2,+5dB*2
+    otherwise -> keep*4
+end
+when before=l voice=small-or-whisper -> keep*2,-3dB*2
+when before=l -> keep*4
+when before=b,p,w after=L -> keep*2
+when before=F,r,s next-join=none -> keep*4
+when before=g,k after=E,U,X,i,r,u -> keep*2
+when before=g,k -> keep*4
+when before=F,r,s after=G,m,n next-join!=word -> keep*2
+when before=F,r,s next-join!=word -> keep*4
+when sound=T,t before=s -> keep*4
+when before=s -> keep*2
+when before=F,r after=E,R,U,X,l,n,p,r,u,L -> keep*2
+when before=F,r -> keep*4
+when sound=t after!=R,S,U,c,i,k,p,u -> keep*2
+when after=r previous-class=vowel,glide,liquid -> keep*4
+when before=m after!=R,S,U,c,i,k,p,u -> keep*4
+when sound=g -> keep*2,-3dB*2
+when after=R,S,U,c,i,k,p,u two-back!=D,E,S,T,Z,a,b,f,g,k,p,r,s,t,w,y -> keep*4
+when after=U -> keep*2
+when before=w -> keep*2
+when previous-class=vowel,glide,liquid -> keep*2
+when after=R,S,c,i,k,p,u -> keep*2
+otherwise -> keep*4

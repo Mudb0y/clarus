@@ -228,3 +228,39 @@ when sound=S voice=small-or-whisper -> +3dB*2
 when sound=S -> keep*2
 when before=f,k,p,s,t -> shared
 otherwise -> keep*2
+
+# Overall frication
+
+group plain-frication-right except G N R S Z f k p s t
+group short-frication except b d g k p r t
+
+# Female Z gains 3 dB. Some contexts leave the entire track to the shared adjustment.
+adjust AF
+when sound=S,s -> keep*3
+when sound=Z before=i -> keep*2
+when sound=Z voice=female -> +3dB*2
+when sound=short-frication -> keep*2
+within sound!=r
+    when before=pause -> keep*4
+    when after!=p tail=at-least-16ms -> keep*6
+    when after=w,y -> keep*4
+end
+when sound=d before!=b,d,e,g,i,k,n,p,t -> keep*4
+when before=i after=E join=syllable -> keep*2
+when sound!=r before!=b,d,e,g,k,n,p,t after=E -> keep*4
+when sound=b,d,g after=E join=syllable -> keep*2
+when sound!=r before=e tail=at-least-16ms -> keep*6
+when sound!=r tail=at-least-16ms -> keep*4
+when sound=d before=e,i stress!=none -> keep*4
+when sound!=r before=b,d,g,k,n,p,t -> keep*2
+when sound=d join!=syllable -> keep*4
+when sound=d after=a,c,e,i,o,u -> keep*2
+when sound=d -> keep*4
+within sound!=r
+    when after!=p -> keep*4
+    when before=i,y -> shared
+    otherwise -> keep*4
+end
+when before=plain-frication-right -> keep*2
+when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+otherwise -> keep*2,tilt(-20)*2

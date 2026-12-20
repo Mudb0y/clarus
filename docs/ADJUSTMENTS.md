@@ -282,6 +282,46 @@ The coefficient changes from −4 to −3. A stop can have a fifth
 point too. For example, on `snd=d v_class=2 of=s` German A4F uses
 `keep*2,-52dB*2,keep`. Only the middle pair changes.
 
+### Overall frication
+
+AF controls the overall level. It can have up to six points. In
+[Brazilian Portuguese](../lang/ptbr/data/targets.rules), for instance,
+the adjustment expects four points on `t` with a 16 ms tail and six
+with a 17 ms tail. On `r` before a pause the second pair follows
+tilt. Small and whisper voices get an additional 9 dB reduction.
+
+The following pattern appears in German, both English variants and
+both French variants. Each language chooses its own contexts for
+applying the pattern.
+
+```text
+pattern frication-tilt AF
+    when voice!=female -> tilt(-8)*2
+    when voice=regular-female -> full-tilt(-8)*2
+    when formants=under-4 -> tilt(-10@18)*2
+    otherwise -> tilt(-8@18)*2
+end
+```
+
+`full-tilt` uses the tilt before the 8 kHz adjustment. A number after
+`@` specifies a calibration used only by the compiler. For coefficient
+`c`, calibration `b` and voice tilt `T`, compute
+`max(0, original + trunc(c × b / 40) + trunc(c × T / 40))`.
+Truncate each product toward zero separately. With no calibration
+the first term added to the original is zero.
+
+Try `snd=z snd_prev=f v_class=2 v_nf=3` on German `AF.voice`.
+Changing `tilt(-10@18)` to `tilt(-10@22)` changes the fixed term from
+−4 to −5 dB. The live coefficient stays −10. At four formants
+the last row still gives −3 dB and a coefficient of −8.
+
+Stress at the edge needs special care. In British English try
+`snd=F snd_next=m snd_next3=edge`. With `stress_prev=edge` the
+adjustment keeps two points at entry 94. With `stress_prev=0`
+it keeps four at entry 100. In US Spanish compare the same two
+stress values with `snd=S snd_next=e snd_next2=G ju_after=2`.
+The change is from two points at entry 30 to three at entry 32.
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -424,9 +464,13 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `rate=8k`, `formants=under-4` | Sampling rate of 8000 Hz or fewer than four active formants, respectively |
 | `stress=primary`, `previous-stress=secondary`, `next-stress=none` | Current, preceding or following syllable, using none, primary, secondary or mandarin |
 | `class=nasal`, `next-class=vowel`, `previous-class=stop` | Manner class of this sound or a neighbor |
+| `previous-stress=edge` | Missing neighbor, distinct from `previous-stress=none` |
+| `place=labial,velar` | Place of articulation. Other names are none, labiodental, dental, alveolar, postalveolar, retroflex, palatal, uvular and glottal |
+| `next-closing=yes` | A closing pause follows before the next speech sound |
 | `nucleus=yes` | Current sound is the syllable nucleus |
 | `same-syllable-ahead=yes`, `same-word-ahead=no` | Compare the current sound and the sound two places ahead |
 | `syllable-size=under-5` | Syllable contains fewer than five segments |
+| `segment-index=under-2` | First or second segment in the syllable, counting from zero |
 | `word-size=at-least-3` | Word contains three or more syllables |
 | `syllable-index=under-1`, `syllable-from-end=under-1` | First or last syllable in the word, counting from zero |
 | `syllables-left=at-least-3` | At least three more syllables follow in the phrase |
@@ -481,10 +525,12 @@ takes precedence over either alias in a query.
 | `idle` | Start from the chosen voice's idle value for OQ, DI, B1 through B5, F4 or F5 |
 | `idle-capped` | Use the capped idle frequency on F4 or F5 |
 | `keep,idle` | Give F4 or F5 two separate point actions, separated by a comma |
-| `shared` | Emit an empty adjustment for F4, F5 or a frication band and use the shared result |
+| `shared` | Emit an empty adjustment for F4, F5, AF or a frication band and use the shared result |
 | `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a frication level, clamping the result at zero |
 | `set(50dB)` | Set a frication level to a value from 0 to 32767 dB |
 | `tilt(-4)` | Adjust a frication level by a tilt coefficient from −60 to 60, excluding zero |
+| `tilt(-20@18)` | Add a separately calculated fixed tilt adjustment. Calibration must be 1 through 32767 and the resulting offset must fit a signed 16-bit value |
+| `full-tilt(-8)` | Use tilt without sample rate scaling. Accepts the same optional calibration |
 | `third`, `third(85)` | Use a live or calibrated third of idle on OQ |
 | `tilt(51)` | Adjust OQ by a multiple of the voice tilt term |
 | `idle-34`, `idle+12` | Subtract or add percentage points to idle OQ |
@@ -493,7 +539,7 @@ takes precedence over either alias in a query.
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
 
 Append `*2` for two identical adjustments. OQ and DI allow up to four
-points. A2F through A5F allow up to five. Counts include all repetitions
+points. A2F through A5F allow up to five and AF allows six. Counts include all repetitions
 in a comma-separated sequence. The rules here describe the measured
 choices of adjustment. The arithmetic for a particular voice lives in
 [voice.c](../src/model/voice.c).
@@ -521,10 +567,10 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 231 outputs across 15 languages. These include
+The current files replace 245 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
-all 75 bandwidth voice outputs, all 30 upper formant voice outputs and
-all 23 frication band adjustments.
+all 75 bandwidth voice outputs, all 30 upper formant voice outputs,
+all 23 frication band adjustments and all 14 AF voice adjustments.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
 rule covers both and inspection preserves the separate entry numbers.
@@ -573,8 +619,15 @@ levels. This exposed the common four-band response to `_s`, the 3 dB
 increases on several languages' second bands and the German tilt
 coefficients. The model check covers the unchanged points, including
 fifth points on German stops. Some sound groups still describe
-empirical exceptions. Base levels and the separate AF track remain
-in the model.
+empirical exceptions. The original model still supplies the base levels.
+
+Comparing the AF records revealed that coefficients −8, −10 and
+−20 occur with offsets −3, −4 and −9 dB respectively. Calibration
+at 18 reproduces all three measurements under integer division.
+This is a way to edit the relationship without changing the existing
+records. The measurements alone cannot identify a unique historical
+formula. The comparison also found separate responses for missing
+stress and explicit zero stress in British English and US Spanish.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

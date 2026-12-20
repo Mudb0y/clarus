@@ -184,3 +184,75 @@ when before=E after=f,m,n,v,edge -> keep*2
 when before=E -> idle*2
 when after=n,nj,v -> keep*2
 otherwise -> idle*2
+
+# Overall frication
+
+group plain-frication-left context-except S f k p s t ?
+group ordinary-frication except R S b d g k ng p r s t z ?
+group short-before-u except R S b d g k ng p s t ?
+group short-before-n except R S b f g k ng nj oe p s t v x z N @E ?
+group plain-z-right except R S b g k ng p ?
+group plain-k-right except pause H R S Z f j l m n ng nj r s v w z N ?
+group fricatives S Z f s v z
+
+# The regular female voice uses the tilt before 8 kHz scaling.
+# Small and whisper voices include a separate 18-unit calibration.
+pattern frication-tilt AF
+    when voice!=female -> tilt(-8)*2
+    when voice=regular-female -> full-tilt(-8)*2
+    when formants=under-4 -> tilt(-10@18)*2
+    otherwise -> tilt(-8@18)*2
+end
+
+# The tail threshold is 16 ms. Apply tilt only after resolving point counts.
+adjust AF
+when sound=S,s tail=under-16ms -> keep*3
+when sound=b,p before=i two-ahead=s,t -> keep*4
+within sound!=short-before-u before=u
+    when three-ahead=o -> keep*4
+    when after=e two-ahead=t -> keep*4
+    when two-back!=E~,c two-ahead!=S,p,s tail=at-least-16ms -> keep*6
+    when after=u,@E -> keep*4
+    when two-back=E~,c -> keep*4
+    when two-ahead=s tail=at-least-16ms -> keep*6
+    otherwise -> keep*4
+end
+when sound=b,t before=d,t tail=under-16ms -> keep*2
+within tail=at-least-16ms
+    when sound!=plain-z-right before=n -> keep*6
+    when before=n after=E,a -> keep*2
+    when sound!=short-before-u before!=i,y -> keep*6
+end
+when sound=t before=stops -> keep*4
+when sound=b before=stops -> keep*2
+when sound=p before=p two-ahead!=k,r,s,u,z,@E -> keep*2
+when sound=p before=stops -> keep*4
+when sound=b,p before=m,n,ng,nj,N three-ahead!=y -> keep*2
+when sound!=r,z before=fricatives three-ahead=y -> keep*2
+when sound=R,d,g,ng before!=d,g,p,t tail=under-16ms -> keep*4
+when sound=ordinary-frication -> keep*2
+within sound!=r,z
+    when before=y two-ahead=p,t -> keep*4
+    when after!=a tail=at-least-16ms -> keep*6
+    when before=i two-ahead=s,t -> keep*4
+    when tail=at-least-16ms -> keep*6
+end
+when sound!=k,r,z before!=d,g,m,n,ng,nj,p,t,N -> keep*4
+when sound!=k,r,z before!=stops next-join=syllable -> keep*4
+when sound=k before!=d,g,p,t two-ahead!=stops -> keep*4
+when sound!=r,z before!=d,g,p,t three-ahead=y -> keep*4
+when before=pause after=plain-frication-left -> keep*2
+when sound=k before!=plain-k-right -> keep*2
+when sound=k before!=d,g,p,t -> keep*4
+within sound!=r,z before=stops
+    when three-ahead!=A,E,H,I,Y,g,k,l,r,v,y -> keep*4
+    when two-ahead=k,r,s,u,z,@E -> keep*2
+    otherwise -> keep*4
+end
+when sound!=z after=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y,@E -> keep*2
+when sound!=r,z -> keep*4
+when sound=r before=pause -> keep
+when sound=r after!=pause,l,r,edge -> keep*4
+when sound=r -> keep*2
+when before=short-before-n -> keep*2
+apply frication-tilt

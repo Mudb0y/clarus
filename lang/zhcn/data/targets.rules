@@ -154,3 +154,36 @@ within sound=short-frication
     otherwise -> keep*2 keep*2 keep*2 keep*2
 end
 otherwise -> keep*4 keep*4 keep*4 keep*4
+
+# Overall frication
+
+group ordinary-frication except _D _T _b _d _g _k _q _t
+
+# Female s gains 3 dB after a stop and 10 dB elsewhere.
+adjust AF
+when sound=_x after=_D,_T,_j,_q -> keep*3
+when sound=_x voice=small-or-whisper -> +7dB*3
+when sound=_S,_X,_x,_z -> keep*3
+when sound=_p voice=female -> keep*2,+10dB*2
+within sound=_s
+    when voice!=female -> keep*3
+    when after=stops -> +3dB*3
+    otherwise -> +10dB*3
+end
+when sound=_j voice=regular-female -> keep*2,-5dB*2
+when sound=_j,_p -> keep*4
+when sound=_f,_v voice=female -> +2dB*2
+when sound=_f,_h,_v voice!=female -> keep*2
+when sound!=ordinary-frication -> keep*4
+within sound!=_h
+    when before!=pause -> keep*2
+    when after=_V -> keep
+    otherwise -> keep*2
+end
+within voice=regular-female
+    when before=_V -> +10dB*2
+    when before=_H,_w,_y -> +7dB*2
+    otherwise -> +5dB*2
+end
+when before=_H,_w,_y -> +3dB*2
+otherwise -> +1dB*2

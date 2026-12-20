@@ -559,3 +559,49 @@ when sound=s before=s -> keep
 when sound=s after=fricatives -> keep
 when sound=S,Z voice=small-or-whisper -> +3dB*2
 otherwise -> keep*2
+
+# Overall frication
+
+group plain-frication-right except A G I R S U Y Z ao f j l w z
+group ordinary-frication except S Z ao b d g k p r s t v
+group plain-short-tail except ao b d g k p r t
+
+# Doubled s or s following a fricative can have just one point.
+# Tilt can affect either the first pair or the second.
+adjust AF
+within tail=under-3ms
+    when sound=S,Z -> keep*3
+    when sound=s before=s -> keep
+    when sound=s after=fricatives -> keep
+    when sound=s -> keep*3
+    when sound=v voice=female -> +10dB*2
+    when sound=v -> keep*2
+    when after=G,w join=syllable stress=none -> keep*2
+end
+when sound=ordinary-frication stress!=primary -> keep*2
+when sound=ordinary-frication onset=h -> keep*4
+within join!=syllable tail=under-3ms
+    when before=pause voice!=small-or-whisper -> keep*2
+    within sound!=plain-short-tail before=pause,k,p,s,t next-transition=at-least-7ms interior=under-69ms
+        when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+        otherwise -> keep*2,tilt(-20)*2
+    end
+    when before=plain-frication-right -> keep*2
+end
+when sound=ordinary-frication -> keep*2
+when tail=at-least-16ms -> keep*6
+when before=n tail=at-least-3ms -> keep*2
+when tail=at-least-3ms -> keep*4
+within after=u join!=syllable
+    when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+    otherwise -> keep*2,tilt(-20)*2
+end
+within stress=none
+    when voice=small-or-whisper -> tilt(-20@18)*2
+    otherwise -> tilt(-20)*2
+end
+within join!=syllable
+    when voice=small-or-whisper -> tilt(-20@18)*2
+    otherwise -> tilt(-20)*2
+end
+otherwise -> keep*2

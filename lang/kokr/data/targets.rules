@@ -216,3 +216,46 @@ when sound=stops before=ordinary-stop-right -> keep*4
 when sound!=Z -> keep*2
 when after=open-lookahead -> +4dB*2
 otherwise -> keep*2
+
+# Overall frication
+
+# Keep the changes to three-point frication separate from stop releases.
+adjust AF
+when sound=d,t,th,tt before=kk -> keep*4
+when sound=g,k,kh,kk before=l,r,th,tt -> keep*4
+when sound=S before=_i,y join!=none -> keep*2
+when sound=ss before!=_i,y voice=female -> -2dB*3
+when sound=ss before!=_i,y -> keep*3
+when sound=S after!=pause,_U,d,m,n,ng,t,edge -> keep*2
+when sound=b,g,k,p,ph,pp before=k -> keep*2
+when sound=b,p,ph,pp before=b,m,p,ph -> keep*2
+when sound=b,p,ph,pp -> keep*4
+when sound=S,SS,s before!=_i,y after=d,t voice!=female -> keep*3
+when sound=S,SS,s before!=_i,y after=d,t two-back=_E -> -2dB*3
+when sound=Z after=_U,d,m,n,ng voice=female -> -5dB*3
+when sound=Z after=pause,_U,d,m,n,ng,t,edge -> keep*3
+within sound=S,SS,s before!=_i,y
+    when after=pause,d,m,n,ng,t,edge -> keep*3
+    when after=_U voice=female -> -2dB*3
+    when after=_U -> keep*3
+end
+when sound=S,SS,s,ss after=pause,_U,d,m,n,ng,t,edge join=none -> keep*3
+when sound=SS,Z voice=female -> -5dB*2
+when sound=SS,Z -> keep*2
+within sound=s,ss
+    when after=pause,_U,d,m,n,ng,t,edge voice=female -> -5dB*2
+    when voice=female -> -2dB*3
+    when after=pause,_U,d,m,n,ng,t,edge -> keep*2
+    otherwise -> keep*3
+end
+within sound!=b,d,g,k,kh,kk,p,ph,pp,t,th,tt
+    when join!=phrase,pause,edge -> keep*2
+    when onset=h -> keep*4
+    otherwise -> keep*2
+end
+when before!=ordinary-velar-right stress=none -> keep*2
+when sound=kh,kk voice!=small-or-whisper -> keep*4
+when before=l,r,th,tt stress=none -> keep*2
+when sound!=kh,kk -> keep*4
+when before=ordinary-velar-right -> keep*2,-3dB*2
+otherwise -> keep*4

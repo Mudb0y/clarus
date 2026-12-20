@@ -571,3 +571,69 @@ within next-class!=glide,pause
 end
 when before!=following-vocalics -> keep*2,-60dB*2
 otherwise -> keep*2,-56dB*2
+
+# Overall frication
+
+# The regular female voice uses the tilt before 8 kHz scaling.
+# Small and whisper voices include a separate 18-unit calibration.
+pattern frication-tilt AF
+    when voice!=female -> tilt(-8)*2
+    when voice=regular-female -> full-tilt(-8)*2
+    when formants=under-4 -> tilt(-10@18)*2
+    otherwise -> tilt(-8@18)*2
+end
+
+# The same compensation follows several paths through s and z.
+# On r without an h onset, a short tail can use the stronger reduction.
+adjust AF
+when sound=r voice=small-or-whisper join=none onset!=h formants=at-least-4 tail=under-3ms -> -4dB*2
+within tail=at-least-3ms
+    when phoneme!=J,edge -> keep*5
+    when sound=k voice=small-or-whisper -> keep*2,-4dB*2
+    when before!=b,s -> keep*4
+    when sound=k -> keep*4
+    when sound=b,m,p,w before=s -> keep*4
+end
+when sound=s before=pause after=t -> keep*2
+within tail=at-least-3ms
+    within sound=coronals
+        when after=E -> keep*4
+        when before=s -> keep*5
+        otherwise -> keep*4
+    end
+    when before=b -> keep*2
+    when voice=small-or-whisper -> keep*2,-4dB*2
+    otherwise -> keep*4
+end
+when sound!=r,s,z onset!=h -> keep*2
+within sound=s
+    within after=t join=none
+        apply frication-tilt
+    end
+    when after!=t next-join=syllable -> keep*2
+    when before=@,R,p,t after=t -> keep*2
+    within next-join=syllable
+        apply frication-tilt
+    end
+end
+within sound=r onset!=h
+    when join!=none -> keep*2
+    when voice=small-or-whisper -> tilt(-10@18)*2
+    otherwise -> tilt(-10)*2
+end
+within sound=s
+    within before!=pause,@,R,p,t join=none
+        apply frication-tilt
+    end
+    when next-join!=word -> keep*2
+    within before=pause,@,R,p,t
+        apply frication-tilt
+    end
+    otherwise -> keep*2
+end
+when join=syllable onset=h -> keep*2
+when onset=h -> keep*4
+within after=S,Z,f,s,v,x,z,X
+    apply frication-tilt
+end
+otherwise -> keep*2

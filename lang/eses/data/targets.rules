@@ -179,3 +179,47 @@ within sound=coronals
     otherwise -> idle*2
 end
 otherwise -> keep*2
+
+# Overall frication
+
+group short-frication-right except L N S T Y f k p r s t z ng v Z J
+group short-frication except L b d g k p t J
+group plain-short-tail except S T j k p s t
+
+# Short tails distinguish labial and velar sounds by place of articulation.
+adjust AF
+when sound=S,T,j,s,v,Z tail=at-least-16ms -> keep*6
+within tail=under-3ms
+    when sound!=S,T,j,r,s,v,Z voice!=female -> keep*2
+    when before=e voice!=female place=labial,velar -> keep*2
+    when sound!=S,T,j,r,s,v,Z formants=under-5 -> keep*2
+    within voice!=female
+        within place=labial,velar
+            when before=i after!=u -> keep*2
+            when sound!=r after!=b,e,i,r -> tilt(-8)*2
+            when sound!=r -> keep*2
+        end
+        when sound!=r -> keep*3
+    end
+    within place!=labial,velar
+        when sound=s before!=pause formants=at-least-5 -> -5dB*3
+        when sound=S,T,j,s,v,Z -> keep*3
+        when sound!=r before!=pause -> keep*2
+    end
+    when sound=S,T,j,s,v,Z before!=pause,a,o,u,w -> -10dB*2
+    when sound=S,T,j,s,v,Z -> -5dB*2
+    when sound!=short-frication place!=labial,velar -> keep*3
+    when sound!=r -> keep*2
+end
+within tail=under-16ms
+    when sound=d,s,t before=pause -> keep*5
+    when sound!=plain-short-tail -> keep*4
+    when before=n -> keep*2
+end
+when sound!=short-frication before=pause -> keep*4
+when sound=L,b,d,g,v,Z,J tail=under-16ms -> keep*4
+when sound!=short-frication -> keep*6
+when sound!=r -> keep*2
+when before=short-frication-right -> keep*2
+when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+otherwise -> keep*2,tilt(-20)*2

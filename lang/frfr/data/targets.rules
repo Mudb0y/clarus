@@ -170,3 +170,60 @@ end
 when after=b,d,f,g,k,n,nj,p,s,t,v,edge -> keep*2
 when before=E,E~,H,a after=m,z -> keep*2
 otherwise -> idle*2
+
+# Overall frication
+
+group plain-z-right except H R S b eu f g k ng nj p s t v x z N ?
+group ordinary-frication except R b d g k ng p t z ?
+group short-after-e except R b d k ng p t ?
+group plain-short-tail except S k p s t ?
+group plain-stop-right except pause S f s t ?
+group stops b d g k p t
+
+# The regular female voice uses the tilt before 8 kHz scaling.
+# Small and whisper voices include a separate 18-unit calibration.
+pattern frication-tilt AF
+    when voice!=female -> tilt(-8)*2
+    when voice=regular-female -> full-tilt(-8)*2
+    when formants=under-4 -> tilt(-10@18)*2
+    otherwise -> tilt(-8@18)*2
+end
+
+# After the point counts are settled, z can take the tilt adjustment.
+adjust AF
+within tail=under-16ms
+    when sound=S,s -> keep*3
+    when sound!=short-after-e before=b,k,p after=E -> keep*4
+    when sound!=z before=g -> keep*2
+    when sound=g before=p,r -> keep*2
+    when sound=g -> keep*4
+end
+within tail=at-least-16ms
+    when sound!=plain-short-tail after!=E,a -> keep*6
+    when sound=s,t before=n -> keep*2
+    when sound!=plain-short-tail -> keep*6
+end
+when sound=p before!=b,d,k,p,t next-join=syllable -> keep*2
+when sound=ordinary-frication -> keep*2
+when sound!=z before=R,r tail=at-least-16ms -> keep*2
+when sound!=z tail=at-least-16ms -> keep*6
+when sound=d,t before=d -> keep*2
+within sound!=z
+    when before=d -> keep*4
+    when before=t after=E stress!=none -> keep*4
+    when before=b,k,p,t after!=g,k,ng two-ahead=k,r,s,u join=none -> keep*2
+    when before=b,k,p,t two-ahead=k,r,s,u -> keep*4
+end
+when sound=d,t before=n next-join!=syllable -> keep*2
+when sound!=z before=plain-stop-right next-join!=syllable -> keep*4
+when sound!=b,z before!=t next-join!=internal -> keep*4
+when sound!=b,k,ng,z before!=t next-join=none -> keep*4
+within sound!=z
+    when before!=b,k,p,t two-ahead=stops -> keep*2
+    when before!=t next-join=syllable -> keep*4
+    when before!=t -> keep*2
+    when after=S,Z,f,m,n,ng,nj,s,v,z,N -> keep*2
+    otherwise -> keep*4
+end
+when before=plain-z-right -> keep*2
+apply frication-tilt

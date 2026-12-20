@@ -231,7 +231,57 @@ pub fn main(init: std.process.Init) !void {
     if (german.status != 0 or !std.mem.eql(u8, german.stdout, burst_points))
         t.report("frication tail and tilt {s} {s}", .{ german.stdout, german.stderr });
 
+    // Missing previous stress and explicit "none" have different
+    // responses even with the remaining features held constant.
+    for ([_][]const u8{ gb, "lang/esus/data/" }, [_][]const u8{
+        "AF.voice snd=F snd_next=m snd_next3=edge ",
+        "AF.voice snd=S snd_next=e snd_next2=G ju_after=2 ",
+    }, [_][]const u8{
+        "= 0 0 0 0 0 0 @94\n= 0 0 0 0 0 0 0 0 0 0 0 0 @100\n",
+        "= 0 0 0 0 0 0 @30\n= 0 0 0 0 0 0 0 0 0 @32\n",
+    }) |dir, input, answers| {
+        const missing = try t.run(&.{
+            datac,                           "--eval",                          "targets", t.fmt("{s}phones.tsv", .{dir}), t.fmt("{s}mouth.tsv", .{dir}),
+            t.fmt("{s}targets.clm", .{dir}), t.fmt("{s}targets.rules", .{dir}),
+        }, .{ .stdin = t.fmt("{s}stress_prev=edge\n{s}stress_prev=0\n", .{ input, input }) });
+        if (missing.status != 0 or !std.mem.eql(u8, missing.stdout, answers))
+            t.report("stress edge {s} {s} {s}", .{ dir, missing.stdout, missing.stderr });
+    }
+
+    // Change the calibration without changing the live coefficient.
+    // Truncation toward zero gives -5 at 22 and -4 at 18.
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "tilt(-10@18)", "tilt(-10@22)"));
+    const af = try t.run(&.{ datac, "-o", pack, phones, mouth, file, model }, .{});
+    if (af.status != 0) t.report("editing AF calibration {s}", .{af.stderr});
+    const after_f = "AF.voice snd=z snd_prev=f ";
+    const calibrated = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = after_f ++ "v_class=0 v_nf=3\n" ++ after_f ++ "v_class=1 v_nf=3\n" ++
+            after_f ++ "v_class=2 v_nf=3\n" ++ after_f ++ "v_class=3 v_nf=4\n",
+    });
+    const af_points = "= 2 0 -8 2 0 -8 @367\n= 130 0 -8 130 0 -8 @368\n" ++
+        "= 2 -5 -10 2 -5 -10 @369\n= 2 -3 -8 2 -3 -8 @370\n";
+    if (calibrated.status != 0 or !std.mem.eql(u8, calibrated.stdout, af_points))
+        t.report("edited tilt compensation {s} {s}", .{ calibrated.stdout, calibrated.stderr });
+    const af_trace = try t.run(&.{ datac, "--explain", "targets/AF.voice", "--pack", pack, "--symbols", "snd=z", "snd_prev=f", "v_class=1" }, .{});
+    if (af_trace.status != 0 or std.mem.find(u8, af_trace.stdout, "AF point 2, add -8 times full-rate tilt") == null)
+        t.report("full-rate tilt {s} {s}", .{ af_trace.stdout, af_trace.stderr });
+    const release = try t.run(&.{ datac, "--eval", "targets", pt ++ "phones.tsv", pt ++ "mouth.tsv", pt ++ "targets.clm", pt ++ "targets.rules" }, .{
+        .stdin = "AF.voice snd=t tail=16\nAF.voice snd=t tail=17\nAF.voice snd=r snd_next=pause v_class=2\n",
+    });
+    const release_points = "= 0 0 0 0 0 0 0 0 0 0 0 0 @5\n= 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 @6\n= 0 0 0 0 0 0 2 -9 -20 2 -9 -20 @2\n";
+    if (release.status != 0 or !std.mem.eql(u8, release.stdout, release_points))
+        t.report("release points {s} {s}", .{ release.stdout, release.stderr });
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "tilt(-10@18)", .to = "tilt(-10@)" },
+        .{ .from = "tilt(-10@18)", .to = "tilt(-10@-5)" },
+        .{ .from = "tilt(-10@18)", .to = "tilt(-10@0)" },
+        .{ .from = "tilt(-10@18)", .to = "tilt(-10@18@8)" },
+        .{ .from = "tilt(-10@18)", .to = "tilt(-60@32767)" },
+        .{ .from = "full-tilt(-8)", .to = "full-tilt(61)" },
+        .{ .from = "full-tilt(-8)", .to = "full-tilt()" },
+        .{ .from = "adjust AF", .to = "adjust AF\nwhen place=missing -> keep*6" },
+        .{ .from = "adjust AF", .to = "adjust AF\nwhen segment-index=under-3ms -> keep*6" },
+        .{ .from = "adjust AF", .to = "adjust AF\nwhen sound=s -> keep*7" },
         .{ .from = "+46dB", .to = "46dB" },
         .{ .from = "+46dB", .to = "+46Hz" },
         .{ .from = "+46dB", .to = "+32768dB" },

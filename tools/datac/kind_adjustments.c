@@ -74,6 +74,10 @@ static const char *const classes[] = {
     "affricate", "stop", "flap", "glottal", "syllabic", "pause", NULL
 };
 static const char *const pauses[] = { "none", "boundary", "annotation", "voice", NULL };
+static const char *const places[] = {
+    "none", "labial", "labiodental", "dental", "alveolar", "postalveolar",
+    "retroflex", "palatal", "velar", "uvular", "glottal", NULL
+};
 static const char *const carries[] = { "before", "on", "after-one", "after-two", NULL };
 static const char *const boolean[] = { "no", "yes", NULL };
 static const struct {
@@ -92,7 +96,8 @@ static const struct {
     { "next-pause", "pause_after", pauses }, { "carry", "carry", carries },
     { "previous-class", "cls_prev", classes }, { "next-class", "cls_next", classes },
     { "nucleus", "nucleus", boolean }, { "same-syllable-ahead", "same_syl_next2", boolean },
-    { "same-word-ahead", "same_word_next2", boolean }
+    { "same-word-ahead", "same_word_next2", boolean }, { "place", "place", places },
+    { "next-closing", "closing_next", boolean }
 };
 
 static const struct {
@@ -104,7 +109,8 @@ static const struct {
     { "formants", "v_nf", false }, { "duration", "dur", true },
     { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
     { "pause-length", "pause_ms", true }, { "transition", "lead", true }, { "tail", "tail", true },
-    { "syllables-left", "syl_to_end", false }, { "words-left", "w_to_end", false }
+    { "syllables-left", "syl_to_end", false }, { "words-left", "w_to_end", false },
+    { "segment-index", "seg_in_syl", false }
 };
 
 const char *const *dc_adjustment_labels(const char *feature)
@@ -144,6 +150,8 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
             continue;
         }
         int k = labels ? dc_name_find(labels, arg) : phone ? phoneme(dc, arg) : sound(dc, arg);
+        if (labels == stresses && !strcmp(arg, "edge"))
+            k = CLARUS_FEAT_EDGE;
         if (!*arg || k < 0)
             return false;
         int j = t->n;
@@ -338,11 +346,25 @@ static bool amplitude(char *token, int16_t *point)
 {
     size_t n = strlen(token);
     long long value;
-    if (n > 6 && !strncmp(token, "tilt(", 5) && token[n - 1] == ')') {
+    bool full = !strncmp(token, "full-tilt(", 10);
+    if ((full || !strncmp(token, "tilt(", 5)) && token[n - 1] == ')') {
         token[n - 1] = 0;
-        if (!clarus_datac_int(token + 5, -60, 60, &value) || !value)
+        char *coefficient = token + (full ? 10 : 5);
+        char *base = strchr(coefficient, '@');
+        long long calibration = 0;
+        if (base) {
+            *base++ = 0;
+            if (!clarus_datac_int(base, 1, INT16_MAX, &calibration))
+                return false;
+        }
+        if (!clarus_datac_int(coefficient, -60, 60, &value) || !value)
             return false;
-        point[0] = CLARUS_VC_LIN;
+        point[0] = CLARUS_VC_LIN | (full ? CLARUS_VC_TILT_11K << 4 : 0);
+        /* Round this term independently of the live voice term. */
+        long long offset = calibration * value / 40;
+        if (offset < INT16_MIN || offset > INT16_MAX)
+            return false;
+        point[1] = (int16_t)offset;
         point[2] = (int16_t)value;
         return true;
     }
@@ -371,18 +393,19 @@ static bool amplitude(char *token, int16_t *point)
     return true;
 }
 
-enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION };
+enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION, TOTAL_FRICATION };
 
 /* Upper formants have two endpoints, glottal onsets can precede
-   a second pair, and a stop can have a fifth frication point. */
+   a second pair, and AF can have three pairs on a stop. */
 static bool sequence(char *token, enum point_kind kind, dc_action *a)
 {
     const int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
-    if ((kind == UPPER || kind == FRICATION) && !strcmp(token, "shared")) {
+    bool level = kind == FRICATION || kind == TOTAL_FRICATION;
+    if ((kind == UPPER || level) && !strcmp(token, "shared")) {
         a->width = 0;
         return true;
     }
-    int limit = kind == UPPER ? 2 : kind == FRICATION ? 5 : 4;
+    int limit = kind == UPPER ? 2 : kind == FRICATION ? 5 : kind == TOTAL_FRICATION ? 6 : 4;
     a->width = 0;
     do {
         char *next = strchr(token, ',');
@@ -401,7 +424,7 @@ static bool sequence(char *token, enum point_kind kind, dc_action *a)
         int16_t point[3] = { 0 };
         if (!strcmp(token, "keep"))
             point[0] = CLARUS_VC_KEEP;
-        else if (kind == FRICATION) {
+        else if (level) {
             if (!amplitude(token, point))
                 return false;
         } else if (!strcmp(token, "idle"))
@@ -427,6 +450,8 @@ static bool action(char *token, const char *name, dc_action *a)
         return sequence(token, OPEN_QUOTIENT, a);
     if (!strcmp(name, "DI.voice"))
         return sequence(token, IRREGULARITY, a);
+    if (!strcmp(name, "AF.voice"))
+        return sequence(token, TOTAL_FRICATION, a);
     if (name[0] == 'A')
         return sequence(token, FRICATION, a);
     char *times = strchr(token, '*');
@@ -530,7 +555,7 @@ static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, 
                         dc_select **list)
 {
     static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "F4", "F5", "B1", "B2", "B3", "B4", "B5",
-                                         "A2F", "A3F", "A4F", "A5F", NULL };
+                                         "A2F", "A3F", "A4F", "A5F", "AF", NULL };
     static const char *const held[] = { "FL", "FTP", "FTZ", NULL };
     char output[16];
     int16_t value = 0;

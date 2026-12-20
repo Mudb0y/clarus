@@ -1017,3 +1017,19 @@ when sound=s,z formants=under-4 -> set(50dB)*2 keep*2
 when sound=s -> set(50dB)*2 +15dB*2
 when sound=z -> set(50dB)*2 +5dB*2
 otherwise -> keep*2 keep*2
+
+# Overall frication
+
+group short-frication except b d g k p r t
+group plain-frication-right except pause N R S W Y f k p r s t y z M
+
+# Stops keep two or three pairs according to tail length.
+# The response on r depends on the following sound.
+adjust AF
+when sound=S,Z,s -> keep*3
+when sound=short-frication -> keep*2
+when sound!=r tail=under-17ms -> keep*4
+when sound!=r -> keep*6
+when before=plain-frication-right -> keep*2
+when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+otherwise -> keep*2,tilt(-20)*2

@@ -211,3 +211,40 @@ when before=b,k,p after=u -> keep*2
 when after!=a -> keep*4
 when before=b,k,p -> keep*4
 otherwise -> keep*2
+
+# Overall frication
+
+group plain-frication-right except G L S Z f k p s t A
+group plain-short-tail except L S s A
+group non-g except g
+
+# At the end of the program only the second pair follows tilt.
+adjust AF
+when before=pause tail=at-least-3ms -> keep*4
+when tail=at-least-16ms -> keep*6
+within tail=at-least-3ms
+    when before=e join!=syllable -> keep*4
+    when before!=non-g -> keep*2
+    when before=E after=G,N,m,n -> keep*4
+    when before=e stress!=none -> keep*4
+    when before=E stress!=none -> keep*4
+end
+when sound=d before=E join=syllable -> keep*2
+when before!=G,b,d,e,n tail=at-least-3ms -> keep*4
+when sound=Z before=i -> keep*2
+when sound=d before=e after=E,a,c,e,i,o,u,x -> keep*2
+when before=e tail=at-least-3ms -> keep*4
+within tail=under-3ms
+    when sound=Z voice=female -> +3dB*2
+    when sound!=plain-short-tail -> keep*3
+    when sound!=R,g,r -> keep*2
+    when sound!=r voice=female -> +3dB*2
+    when sound!=r -> keep*2
+end
+when before=b next-join=syllable -> keep*2
+when sound!=coronals -> keep*4
+when before=b tail=at-least-3ms -> keep*4
+when tail=at-least-3ms -> keep*2
+when before=plain-frication-right -> keep*2
+when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+otherwise -> keep*2,tilt(-20)*2
