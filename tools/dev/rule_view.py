@@ -6,6 +6,7 @@
     python3 tools/dev/rule_view.py fifi F1 --try a-high=740Hz
     python3 tools/dev/rule_view.py ptbr F5 --try 20=3651Hz
     python3 tools/dev/rule_view.py enus AV --scope primary-vowel-drop
+    python3 tools/dev/rule_view.py eses AH --entry 122 --try-time 2=A+12
     python3 tools/dev/rule_view.py eses nucleus --try 3340=+4ms
     python3 tools/dev/rule_view.py fifi F3 --try 2385.1=2550Hz
 
@@ -396,7 +397,57 @@ def source_view(lines, selected, base, track=None):
         print(f"{mark} {i:6}  {lines[i - 1]}")
 
 
-def explain(prefix, inputs, track, context, lines, entry, recorded=None):
+def time_edit(line, change):
+    """Replace one written point in a single-track excitation answer."""
+    number, _, value = change.partition("=")
+    if not re.fullmatch(r"[1-8]", number) or not re.fullmatch(
+            r"(?:[A-Z][A-Z0-9]*(?:>[A-Z][A-Z0-9]*@[0-9]+/[0-9]+)?(?:[+-][0-9]+)?|\+[0-9]+ms)", value):
+        raise ValueError("use POINT=TIME, for example 2=A+12 or 3=+1ms")
+    # Levels start with a digit or a lowercase name. Both holds and
+    # ordinary answers write one time token per emitted point.
+    code = line.partition("#")[0]
+    answer = code.partition("->")[2]
+    times = [m for m in re.finditer(r"\S+", answer)
+             if re.match(r"[A-Z+]|\battack\(", m.group())]
+    if int(number) > len(times):
+        raise ValueError(f"the winning answer has {len(times)} points")
+    i = int(number) - 1
+    if not i and value.startswith("+"):
+        raise ValueError("the first point needs an absolute time anchor")
+    token = times[i]
+    offset = len(code) - len(answer)
+    return line[:offset + token.start()] + value + line[offset + token.end():]
+
+
+def excitation_points(reply, track):
+    return re.findall(rf"^  {track} point (\d+), (\d+) at (\S+)$", reply, re.M)
+
+
+def preview_time(command, lines, selected, track, before, change):
+    if len(selected) != 1:
+        raise ValueError("expected one winning excitation answer")
+    number, = selected
+    revised = lines.copy()
+    revised[number - 1] = time_edit(lines[number - 1], change)
+    with tempfile.TemporaryDirectory() as tmp:
+        edited = Path(tmp) / command[-1].name
+        edited.write_text("\n".join(revised) + "\n", encoding="utf-8")
+        after = subprocess.run([*command[:-1], edited], check=True, text=True, stdout=subprocess.PIPE).stdout
+    old, new = excitation_points(before, track), excitation_points(after, track)
+    if (not old or [p[:2] for p in old] != [p[:2] for p in new] or
+            before.splitlines()[0].partition("(entry ")[2] != after.splitlines()[0].partition("(entry ")[2]):
+        raise ValueError("a time edit changed the levels or diagnostic entry")
+    print(f"\nPreview for this input, line {number}  {revised[number - 1].strip()}")
+    changes = 0
+    for (index, level, earlier), (_, _, later) in zip(old, new):
+        if earlier != later:
+            print(f"  {track} point {index}, {level} dB  {earlier} -> {later}")
+            changes += 1
+    if not changes:
+        print("  All point times are unchanged for this input")
+
+
+def explain(prefix, inputs, track, context, lines, entry, recorded=None, try_time=None):
     rules = inputs[-1]
     stage = inputs[-2].stem
     command = [prefix / "host/clarus-datac", "--explain", f"{stage}/{track}", *context, *inputs]
@@ -419,8 +470,13 @@ def explain(prefix, inputs, track, context, lines, entry, recorded=None):
             selected.update(matches)
     if not selected:
         raise ValueError("the compiler did not report source locations")
+    if track in ("AV", "AH"):
+        for index, level, time in excitation_points(reply, track):
+            print(f"  {track} point {index}, {level} dB at {time}")
     print("\nWinning lines (>) and their enclosing conditions")
     source_view(lines, selected, rules.parent, track)
+    if try_time is not None:
+        preview_time(command, lines, selected, track, reply, try_time)
 
 
 def timing_units(directory):
@@ -793,6 +849,8 @@ def main():
     parser.add_argument("--wav", type=Path, help="save the same --text rendition to a new WAV file")
     parser.add_argument("--segment", type=int, help="sound number from the segments listing for --text")
     parser.add_argument("--point", type=int, help="point number from the pitch listing for --text")
+    parser.add_argument("--try-time", metavar="POINT=TIME",
+                        help="preview a time on the winning AV or AH answer for this input")
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
                       help="preview a level, length, frequency by name or LINE[.1|.2]=NUMBERHz, "
@@ -805,6 +863,9 @@ def main():
     parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
     args = parser.parse_intermixed_args()
+    if args.try_time is not None and (args.track not in ("AV", "AH") or
+                                      any(x is not None for x in (args.change, args.try_group, args.uses, args.scope))):
+        parser.error("--try-time requires AV or AH with an entry, spoken segment or feature context")
     if args.members and args.track != "groups":
         parser.error("--members applies to groups")
     if args.scope is not None and args.track not in LEVELS and args.track not in DURATIONS:
@@ -905,7 +966,7 @@ def main():
                 raise ValueError(f"no reachable entry {args.entry} on {args.track}")
             args.context = [f"{k}={v}" for k, v in witness.items()]
             print("One matching input  " + (" ".join(args.context) or "default feature values"))
-        explain(args.prefix, inputs, args.track, args.context, lines, args.entry, args.recorded)
+        explain(args.prefix, inputs, args.track, args.context, lines, args.entry, args.recorded, args.try_time)
     except subprocess.CalledProcessError:
         parser.exit(1, f"{parser.prog} failed  clarus-datac reported an error\n")
     except (OSError, ValueError) as exc:

@@ -233,6 +233,44 @@ static bool tilt_intervals(dc_select *s, unsigned row, int line, const dc_timed_
     return true;
 }
 
+/* A relative time follows the previous written point, including across
+   a level change. A zero denominator marks it only in the compiler,
+   until timed_attack has made both versions of the first point. */
+static bool point_time(dc_select *s, int line, char *word, clarus_clm_tform *time)
+{
+    if (*word != '+' || !excitation(s))
+        return dc_time_form(s->dc, s->file, line, word, time);
+    char *unit = word + 1 + strspn(word + 1, "0123456789");
+    if (unit == word + 1 || strcmp(unit, "ms"))
+        return false;
+    *unit = 0;
+    long long delta;
+    if (!clarus_datac_int(word + 1, 0, INT32_MAX, &delta))
+        return false;
+    *time = (clarus_clm_tform){ .offset = (int32_t)delta };
+    return true;
+}
+
+static bool resolve_times(const dc_select *s, unsigned row)
+{
+    const dc_action *a = &s->actions[row];
+    for (int i = 0; i + 1 < a->width; i++) {
+        clarus_clm_tform *time = &a->points[i];
+        if (time->den)
+            continue;
+        int32_t delta = time->offset;
+        if (!i || time[-1].offset > INT32_MAX - delta) {
+            clarus_datac_error(s->dc, s->file, s->lines[row],
+                               i ? "relative time exceeds the signed offset limit" :
+                                   "the first point needs an absolute time anchor");
+            return false;
+        }
+        *time = time[-1];
+        time->offset += delta;
+    }
+    return true;
+}
+
 /* Three or four holds alternate between two levels. Each hold keeps
    both of its time anchors, including coincident boundaries. */
 static bool pulse(dc_select *s, unsigned row, int line, const dc_timed_level *levels, char **w, int n)
@@ -245,7 +283,7 @@ static bool pulse(dc_select *s, unsigned row, int line, const dc_timed_level *le
         return false;
     a->points = clarus_datac_alloc(s->dc, (size_t)points * sizeof *a->points);
     for (int i = 0; i < points; i++) {
-        if (!dc_time_form(s->dc, s->file, line, w[i + 3], &a->points[i]))
+        if (!point_time(s, line, w[i + 3], &a->points[i]))
             return false;
         a->values[i + 1] = value[(i / 2) % 2];
     }
@@ -300,7 +338,7 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
             continue;
         }
         clarus_clm_tform time;
-        if (!level || !dc_time_form(s->dc, s->file, line, w[i], &time))
+        if (!level || !point_time(s, line, w[i], &time))
             return false;
         needs_time = false;
         for (int j = 0; j < count; j++) {
@@ -326,12 +364,15 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
 bool dc_timed_finish(dc_select *s)
 {
     unsigned n = 0;
+    bool source = excitation(s);
     for (unsigned i = 0; i < s->header.rules; i++) {
         if (!s->actions[i].width) {
             if (i + 1 == s->header.rules)
                 return false;
             continue;
         }
+        if (source && !resolve_times(s, i))
+            return false;
         if (i != n) {
             s->actions[n] = s->actions[i];
             s->rules[n] = s->rules[i];

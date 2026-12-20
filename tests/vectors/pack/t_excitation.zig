@@ -122,6 +122,8 @@ pub fn main(init: std.process.Init) !void {
     const holds = [_][]const u8{
         "pulse base-3dB 0dB A A+15 A+16 M M R-10 R-9 R",
         "45dB A A+15 0dB A+16 M 45dB M R-10 0dB R-9 R",
+        "pulse base-3dB 0dB A A+15 +1ms M +0ms R-10 +1ms R",
+        "45dB A A+15 0dB +1ms M 45dB +0ms R-10 0dB +1ms R",
     };
     var pulse_trace: ?[]const u8 = null;
     for (holds) |answer| {
@@ -139,7 +141,33 @@ pub fn main(init: std.process.Init) !void {
         } else pulse_trace = result.stdout;
     }
 
+    // Chained intervals follow either branch of an attack, then restart
+    // at a fractional anchor. Keep the sign and direction of the fraction.
+    const linked = "base attack(transition,2ms) +2ms down 3dB +1ms R>A@1/3-2 0dB +1ms R";
+    try t.write(edit, t.fmt("{s}excitation " ++ start ++ linked ++ "\n", .{header}));
+    const linked_pack = try t.run(&compile, .{});
+    if (linked_pack.status != 0) t.report("cannot compile linked times {s}", .{linked_pack.stderr});
+    for ([_][]const u8{ "lead=1", "lead=2" }, 0..) |lead, i| {
+        const trace = try t.run(&.{ dc, "--explain", "targets/AV", lead, "--pack", pack }, .{});
+        const p2 = if (i == 0) "AV point 2, 48 at A+2\n" else "AV point 2, 48 at S+3\n";
+        const p3 = if (i == 0) "AV point 3, 45 at A+3\n" else "AV point 3, 45 at S+4\n";
+        if (trace.status != 0 or std.mem.find(u8, trace.stdout, p2) == null or std.mem.find(u8, trace.stdout, p3) == null or
+            std.mem.find(u8, trace.stdout, "AV point 5, 0 at R>A@1/3-1\n") == null)
+            t.report("wrong linked points at {s} {s} {s}", .{ lead, trace.stdout, trace.stderr });
+    }
+
     const bad = [_][]const u8{
+        start ++ "base +1ms R",
+        start ++ "pulse base 0dB +0ms A R R B NA",
+        start ++ "base A +ms",
+        start ++ "base A ++1ms",
+        start ++ "base A +-1ms",
+        start ++ "base A +0x1ms",
+        start ++ "base A +1",
+        start ++ "base A +1.5ms",
+        start ++ "base A +2147483648ms",
+        start ++ "base A+2147483647 +1ms",
+        start ++ "base attack(transition,2ms) +2147483647ms",
         start ++ "pulse base 0dB A R R B B",
         start ++ "pulse base 0dB A R R B B NA R",
         start ++ "pulse base 0dB A R R B B NA R bad",

@@ -3,6 +3,7 @@
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import tempfile
 import unittest
@@ -11,7 +12,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
 from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
-                       level_edit, level_names, pitch_source, pitch_view, scope_lines, source_view, spoken_rows)
+                       level_edit, level_names, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
+                       time_edit)
 from spoken import read_pitch, read_segments, trace
 
 
@@ -186,6 +188,36 @@ class SpokenViewer(unittest.TestCase):
 
 
 class AcousticViewer(unittest.TestCase):
+    def test_edit_time(self):
+        pulse = "  when before=n -> pulse high low A A+15 +1ms M +0ms R-10 +1ms R  # keep R"
+        self.assertEqual(time_edit(pulse, "2=A>R@1/3"), pulse.replace("A+15", "A>R@1/3"))
+        self.assertEqual(time_edit(pulse, "7=+3ms"), pulse.replace("R-10 +1ms", "R-10 +3ms"))
+        ordinary = "otherwise -> fall-base-2dB attack(duration,2ms) down vowel-drop +1ms R"
+        self.assertEqual(time_edit(ordinary, "2=M-3"), ordinary.replace("+1ms", "M-3"))
+        for change in ("1=+0ms", "0=A", "9=R", "4=S", "1=", "1=A +1ms", "2=+1", "3=20dB"):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                time_edit(ordinary, change)
+        with self.assertRaisesRegex(ValueError, "0 points"):
+            time_edit("otherwise -> omit", "1=A")
+
+    def test_preview_linked_times(self):
+        inputs = [Path("targets.layout"), Path("aspiration.rules")]
+        lines = ["excitation AH", "otherwise -> 25dB A A+15 45dB +1ms R"]
+        reply = ("model/targets AH: record 1 25 25 45 45  (entry 3 of 10)\n"
+                 "  rule 1 (aspiration.rules:2), record 1\n"
+                 "  AH point 1, 25 at A\n  AH point 2, 25 at A+15\n"
+                 "  AH point 3, 45 at A+16\n  AH point 4, 45 at R\n")
+        changed = reply.replace("A+15", "A+10").replace("A+16", "A+11")
+        with patch("rule_view.definitions", return_value={}), patch("rule_view.subprocess.run") as run:
+            run.side_effect = [SimpleNamespace(stdout=s) for s in (reply, changed)]
+            with redirect_stdout(StringIO()) as output:
+                explain(ROOT, inputs, "AH", [], lines, 3, try_time="2=A+10")
+            text = output.getvalue()
+            self.assertIn("AH point 2, 25 dB  A+15 -> A+10", text)
+            self.assertIn("AH point 3, 45 dB  A+16 -> A+11", text)
+            self.assertIn("25dB A A+15 45dB +1ms R", lines[1])
+            self.assertFalse(run.call_args.args[0][-1].exists())
+
     def test_inventory(self):
         layouts = list((ROOT / "lang").glob("*/data/targets.layout"))
         self.assertEqual(len(layouts), 15)

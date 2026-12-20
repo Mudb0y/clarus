@@ -79,6 +79,12 @@ For example, the OQ edit above changes the derived value from 18 to 16.
 Use `--uses NAME` for direct references to an acoustic level or a duration.
 Use `--entry` to follow the whole chain behind a particular result.
 
+To preview a time on AV or AH, use `--try-time POINT=TIME` with
+a spoken segment, an entry or a feature context. For example,
+`eses AH --entry 122 --try-time 2=A+12` also moves point 3 because
+it follows point 2 by one millisecond. See
+[Moving a level change](EXCITATION.md#moving-a-level-change).
+
 For the first two rows, `--scope` shows which sounds and stress values
 can select an answer. Give a level name to include answers that use it
 through other declarations, or a line number to isolate one answer.
@@ -86,7 +92,7 @@ through other declarations, or a line number to isolate one answer.
 ```sh
 python3 tools/dev/rule_view.py enus AV --scope primary-vowel-drop
 python3 tools/dev/rule_view.py zhcn AV --scope diphthong-drop
-python3 tools/dev/rule_view.py itit AV --scope 439
+python3 tools/dev/rule_view.py itit AV --scope 440
 ```
 
 In the Mandarin example 254 written answers cover 381 diagnostic

@@ -24,7 +24,7 @@ level rhotic-middle 50dB
 ```
 
 ```text
-when interior=under-65ms -> pulse rhotic-outer rhotic-middle A A+19 A+20 R-21 R-20 R
+when interior=under-65ms -> pulse rhotic-outer rhotic-middle A A+19 +1ms R-21 +1ms R
 ```
 
 A `pulse` holds the outer level for the first two points, the
@@ -70,7 +70,7 @@ level rhotic-low 0dB
 ```
 
 ```text
-when interior=under-73ms -> pulse rhotic-high rhotic-low A A+19 A+20 R-21 R-20 R
+when interior=under-73ms -> pulse rhotic-high rhotic-low A A+19 +1ms R-21 +1ms R
 ```
 
 Change the high declaration to `level rhotic-high 32dB` and rebuild.
@@ -85,7 +85,7 @@ python3 tools/dev/rule_view.py eses AH --entry 122
 ```
 
 ```text
-when after=fricatives -> pulse rhotic-low rhotic-high A A+15 A+16 M+3 A>R@1/2 R-10 R-9 R
+when after=fricatives -> pulse rhotic-low rhotic-high A A+15 +1ms M+3 A>R@1/2 R-10 +1ms R
 ```
 
 | Hold | Points | Original AH | With the shared edit |
@@ -112,10 +112,67 @@ these scopes and the existing Italian pair. The counts measure rule
 coverage. They give no estimate of how often the pulses occur in speech.
 Restore the high level to 20 dB to reproduce the original voice.
 
+## Moving a level change
+
+In “perro” the first fall takes one millisecond. The time `A+19`
+sets the end of the high hold. The next point, `+1ms`, follows
+that point even when the hold moves. Try shortening the first hold
+by seven milliseconds.
+
+```sh
+python3 tools/dev/rule_view.py eses AH --text 'El perro corre por la carretera.' --segment 4 --try-time 2=A+12
+```
+
+Point 2 moves from `A+19` to `A+12` and point 3 from `A+20` to
+`A+13`. Here `A` is 279 ms, so the fall moves from 298–299 ms to
+291–292 ms. Point 4 has its own anchor, `R-21`, and stays put.
+To keep the change, edit just `A+19` on the winning line and rebuild.
+Use `--scope` with that line number to check which other contexts
+share the edit. In these sources, `eses AH --scope 2273` reaches
+only `R` and one diagnostic entry. Other occurrences of `R` can
+still take the same branch.
+
+### Checking the result in speech
+
+With the default voice all three rr sounds in the sentence select
+the same line. We built a copy changing only `A+19` to `A+12` there.
+The [point trace](LEVELS.md#4-l5-the-stream-file) showed these changes.
+
+| Segment | Word | Original fall in ms | Edited fall in ms |
+|---:|---|---:|---:|
+| 4 | perro | 298–299 | 291–292 |
+| 8 | corre | 639–640 | 632–633 |
+| 17 | carretera | 1,188–1,189 | 1,181–1,182 |
+
+Only six of 1,344 points moved. All levels, rule IDs, segment timings
+and events stayed the same. At 11,025 Hz, AH fell from 20 dB to 0 dB
+in three of 405 frames. Every other frame parameter stayed the same.
+The waveform also differs later in the sentence. In
+[`cascade_block`](../src/synth/synth.c), a frame at AH zero skips
+the aspiration noise generator. Later frames draw different noise
+samples. Compare the point or frame traces to check the scope of
+an edit, even if the waveforms differ for longer.
+
+### Changing the interval
+
+Compare moving the rise and lengthening it in the four-hold case.
+
+```sh
+python3 tools/dev/rule_view.py eses AH --entry 122 --try-time 2=A+12
+python3 tools/dev/rule_view.py eses AH --entry 122 --try-time 3=+4ms
+```
+
+The first command moves points 2 and 3 together. The second keeps
+point 2 at `A+15` and moves only point 3, from `A+16` to `A+19`.
+To make point 3 independent again, give it an anchored time such as
+`A+16`. The preview recompiles a temporary copy and lists changed
+base times for this input. It leaves the source alone. If you also
+request `--wav`, the recording comes from the installed voice.
+
 ## Inspecting a choice
 
 From the checkout in Bash, build the compiler and inspect the
-unedited sources. The first example reproduces the records above.
+unedited sources. The first example reproduces the Italian rr.
 The inspector reports the selected file and line, diagnostic entry,
 ordered levels and time expressions.
 
@@ -246,6 +303,15 @@ building the program. There is no new runtime operation.
   [time expressions](GLOTTAL.md#anchors-and-fractions). A new level
   applies to the times following it. Preserve coincident points and
   their order. A track can have up to eight base points.
+* After the first point on AV or AH, `+Nms` adds a nonnegative
+  whole number of milliseconds to the preceding time in this answer.
+  It keeps the anchors and fraction, even across a level change.
+  For example, `R>A@1/3-2 +1ms` ends at `R>A@1/3-1`. Each interval
+  and the resulting signed offset must fit in 32 bits. Intervals can
+  follow each other or the first point of an `attack`. The compiler
+  resolves them separately for both attack choices. A fresh anchor
+  starts a new timing calculation. With `0dB R 40dB +0ms NA` the
+  two points at `R` remain distinct and in order.
 * Use `omit` for a record with no points. A zero level still places
   a point and can affect interpolation and later adjustments.
 * A level can be a literal from `0dB` to `100dB`, a previously
@@ -266,6 +332,56 @@ building the program. There is no new runtime operation.
   point records.
 
 ## Origin and limits
+
+At Clarus `61098cc` we linked adjacent points across level changes
+when they had the same anchors and fraction and their offsets were
+equal (19,141 pairs) or one millisecond apart (20,009 pairs). This
+covers 18,845 voicing and 20,305 aspiration changes in 33,300 answers
+across the 15 languages. Other intervals and ordinary holds retain
+their written times. These links are editing choices inferred from
+the measured shapes. They need no new VM instructions.
+
+We compared all 15 compiled target sections byte for byte with that
+revision. We also moved every linked pair by 3 ms, then separately
+widened every interval by 4 ms. In each experiment the compiled
+sections matched the result of making the corresponding edits to
+the explicit times at `61098cc`.
+
+### Where the timing links apply
+
+Count each boundary between written levels once, including changes
+inside a `pulse`. A three-hold pulse contributes two boundaries.
+The table excludes times within a hold. “Other” includes 812 AV
+boundaries after a conditional attack. Counts describe the sources
+at the time of conversion, independent of how often the rules win.
+
+| Language | AV +0ms | AV +1ms | AV other | AH +0ms | AH +1ms | AH other |
+|---|---:|---:|---:|---:|---:|---:|
+| dede | 790 | 559 | 6,876 | 4,093 | 790 | 857 |
+| engb | 1,494 | 525 | 11,954 | 1,189 | 336 | 0 |
+| enus | 1,675 | 563 | 12,083 | 1,163 | 342 | 0 |
+| eses | 204 | 1,045 | 3,394 | 21 | 1,379 | 2,773 |
+| esus | 203 | 965 | 2,921 | 29 | 1,236 | 2,517 |
+| fifi | 2,353 | 4,461 | 8,967 | 2,677 | 5,088 | 5,030 |
+| frca | 281 | 43 | 2,685 | 97 | 7 | 80 |
+| frfr | 313 | 73 | 2,911 | 52 | 0 | 0 |
+| itit | 317 | 968 | 1,772 | 34 | 941 | 1,395 |
+| jajp | 57 | 38 | 1,139 | 71 | 44 | 0 |
+| kokr | 516 | 87 | 1,705 | 490 | 46 | 0 |
+| plpl | 343 | 27 | 592 | 33 | 33 | 87 |
+| ptbr | 531 | 365 | 4,505 | 20 | 48 | 107 |
+| zhcn | 29 | 0 | 2,703 | 22 | 0 | 0 |
+| zhtw | 20 | 0 | 2,386 | 24 | 0 | 0 |
+| All | 9,126 | 9,719 | 66,593 | 10,015 | 10,290 | 12,846 |
+
+Of the other boundaries, 78,028 use different anchors or fractions
+and 599 have another offset difference. For instance, German AH
+uses `A>R@1/2` followed by `R>A@1/2+1`. When A and R are 60 ms
+apart those points differ by 1 ms. At 61 ms they differ by 2 ms
+because the signed distances round toward zero. We kept both forms
+and left the conditional attacks independent of later points.
+
+### Earlier controls and measurements
 
 We found the four-hold form in 768 explicit answers at Clarus
 `e1464bf`. The two levels alternated at every pair of points in 641
