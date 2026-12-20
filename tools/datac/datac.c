@@ -273,6 +273,10 @@ int dc_compile(clarus_datac *dc, char *const *path, int npath)
     if (dc->nerror != 0)
         return -1;
 
+    if (dc->duration && !dc_section_find(dc, "model/timing")) {
+        clarus_datac_error(dc, NULL, 0, "duration settings need a timing model");
+        return -1;
+    }
     /* The inventory is written once everything said of its sounds has been heard. */
     if (dc->has_inventory) {
         clarus_datac_emit(dc, "phonemes", dc->phoneme, (size_t)dc->nphoneme * sizeof *dc->phoneme,
@@ -469,6 +473,7 @@ int main(int argc, char **argv)
         }
     } else {
         /* A language with no data file has the empty pack, and that is what is written. */
+        dc.check = check;
         if (dc_compile(&dc, file, nfile) != 0 || dc_check_segments(&dc, check) != 0 ||
             (pack = dc_pack_build(&dc, &size)) == NULL) {
             fprintf(stderr, "clarus-datac: %d error%s; nothing written\n", dc.nerror, dc.nerror == 1 ? "" : "s");

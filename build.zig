@@ -889,15 +889,19 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         if (procedural) pack.addArg("--procedural");
         pack.addArg("-o");
         const pack_file = pack.addOutputFileArg(b.fmt("pack_{s}.pack", .{lang}));
-        // Each migrated stage can build entirely from its rule source.
-        // Only check-rules reads both the program and the reference.
+        // A segment program replaces a whole model. Duration settings
+        // replace only the fixed outputs of the timing model.
         const script = b.fmt("lang/{s}/data/realise.rules", .{lang});
         const migrated = i < langs.len and exists(b, script);
-        if (migrated) {
+        const timing = b.fmt("lang/{s}/data/timing.rules", .{lang});
+        const settings = exists(b, timing);
+        if (migrated or settings) {
             const compare = b.addRunArtifact(host.datac);
             compare.setCwd(b.path("."));
             compare.addArg("--check");
-            for ([_][]const u8{ "phones.tsv", "mouth.tsv", "realise.rules", "realise.clm" }) |base| {
+            for ([_][]const u8{ "phones.tsv", "mouth.tsv", "realise.rules", "realise.clm", "timing.rules", "timing.clm" }) |base| {
+                if (!migrated and std.mem.startsWith(u8, base, "realise.")) continue;
+                if (!settings and std.mem.startsWith(u8, base, "timing.")) continue;
                 const path = b.fmt("lang/{s}/data/{s}", .{ lang, base });
                 compare.addArg(path);
                 compare.addFileInput(b.path(path));
@@ -912,6 +916,10 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         if (config.rule_vm and migrated) {
             pack.addArg(script);
             pack.addFileInput(b.path(script));
+        }
+        if (config.rule_vm and settings) {
+            pack.addArg(timing);
+            pack.addFileInput(b.path(timing));
         }
         for (notices) |path| pack.addFileInput(b.path(path));
         bundle.addPrefixedFileArg(b.fmt("{s}=", .{lang}), pack_file);

@@ -490,7 +490,7 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
 
     /* strings & uses */
     {
-        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0";
+        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0";
         clm_use u[3];
 
         v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], s, (uint32_t)sizeof s - 1u);
@@ -573,6 +573,12 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
         o[1].name = 19; o[1].type = CLM_O_TREE_REC; o[1].set = SET; o[1].a = off_rec;  o[1].b = len_rec;  o[1].c = 2;
         o[2].name = 23; o[2].type = CLM_O_FORM;     o[2].set = CLM_NO_SET; o[2].a = 0; o[2].b = 1;        o[2].c = 1;
         v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], o, (uint32_t)sizeof o);
+#ifdef CLARUS_RULE_VM
+        if (format == CLARUS_CLM_FORMAT) {
+            clm_out fixed = { 28, CLM_O_FIXED, SET, CLM_U_MS, 0, 500, 0, 1 };
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &fixed, (uint32_t)sizeof fixed);
+        }
+#endif
     }
     /* 3 packed checks: tree (loose set hit + beta=-20 -> 7 @0), rec (alpha=1 -> rec 1 @1), form ($0=10 -> 15) */
     {
@@ -668,6 +674,28 @@ static void test_v2(uint32_t format)
         CHECK(row != NULL && width == 1 && row[0] == 9 && entry == 1u);
     }
 
+#ifdef CLARUS_RULE_VM
+    if (format == CLARUS_CLM_FORMAT) {
+        int out = clarus_clm_find(&m, "fixed");
+        CHECK_EQ(out, 3);
+        CHECK_EQ(clarus_clm_entries(&m, out), 1u);
+        CHECK_EQ(clarus_clm_int(&m, out, feat, &v, &entry), CLARUS_E_OK);
+        CHECK_EQ(v, 500);
+        CHECK_EQ(entry, 0u);
+        CHECK(clarus_clm_record(&m, out, feat, NULL, NULL) == NULL);
+        for (int i = 0; i < 5; i++) {
+            memcpy(copy, base, sz);
+            clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 3;
+            if (i == 0) o->set = CLM_NO_SET;
+            if (i == 1) o->unit = 2;
+            if (i == 2) o->a = 0x80000000u;
+            if (i == 3) o->b = 1;
+            if (i == 4) o->c = 0;
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        }
+    }
+#endif
+
     /* Targeted format 2 corruptions */
     memcpy(copy, base, sz);
     TB_TAB(copy, CLM_T_NODE, uint8_t)[0] |= 0x60u;                      /* reserved op 3 */
@@ -714,10 +742,14 @@ static void test_v2(uint32_t format)
         TB_HDR(copy)->tab[CLM_T_YES].off = 128;                         /* inside the header */
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
 
-        /* The same block read as format 2 (its header's last span is then padding) finds
-           every leaf's number by counting, and agrees. */
+        /* A format 2 reader must reject the new output. With just the
+           three original outputs it finds each leaf number by counting. */
         memcpy(copy, base, sz);
         TB_HDR(copy)->format = CLARUS_CLM_FORMAT_V2;
+#ifdef CLARUS_RULE_VM
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        TB_HDR(copy)->tab[CLM_T_OUT].n = 3;
+#endif
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
         feat[F_A] = 1; feat[F_HIGH] = 0; feat[F_B] = -1;
         CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);

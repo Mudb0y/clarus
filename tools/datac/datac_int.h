@@ -41,6 +41,7 @@ typedef struct dc_dbg_use {
 
 typedef struct dc_dbg_out {
     const char *name;
+    const char *source;             /* a separate rule file, if present */
     int        *entry_line;         /* the line of each entry (a leaf; a table's row) */
     int         nentry;
     int        *node_line;          /* a tree: the line of each node, in the tree's own order */
@@ -65,6 +66,13 @@ typedef struct dc_cite {
     const char     *key;
     int             status;         /* DC_CITE_* */
 } dc_cite;
+
+typedef struct dc_duration {
+    const clarus_datac_file *file;
+    const char *name;
+    int line, unit;
+    int32_t value;
+} dc_duration;
 
 struct clarus_datac {
     int              nerror;
@@ -97,6 +105,9 @@ struct clarus_datac {
     /* The feature lists of a --schema file, in place of the engine's own. */
     bool             schema_file;
     bool             procedural;
+    bool             check;
+    dc_duration     *duration;
+    int              nduration;
     dc_feat         *feat[CLARUS_FS_N];
     int              nfeat[CLARUS_FS_N];
 

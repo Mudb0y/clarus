@@ -1,4 +1,4 @@
-# Editing segment rules
+# Editing speech rules
 
 An optional build of Clarus reads small programs that turn phonemes into
 sounds. Start with [Japanese](../lang/jajp/data/realise.rules). It shows how
@@ -6,6 +6,7 @@ to split an affricate, fold an h into the following vowel and keep the
 measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules)
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
+All 15 languages also have [duration settings](#duration-settings).
 
 ## Build and listen
 
@@ -18,13 +19,14 @@ zig build check-rules
 ```
 
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
-in place of `data/realise.clm`. Rebuild after an edit. Other stages and
-languages keep using their standard inputs. A syntax error stops the build.
+in place of `data/realise.clm`. Fixed timing values come from
+`data/timing.rules`. The remaining timing decisions use `data/timing.clm`.
+Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
 can still enable the acoustic storage experiment. When both options are
 given, the explicit segment programs take priority.
 
-Use `check-rules` to test a migration. It compiles each program and the
+Use `check-rules` to test a migration. For segments it compiles each program and the
 reference in the same inventory and compares every possible combination of
 current phone, previous phone, next phone and boundary. It also varies
 stress and the next phone's class whenever either input reads them. The
@@ -35,7 +37,75 @@ alters a pronunciation, the standalone program still builds. The comparison
 prints a counterexample so you can inspect the difference before deciding
 whether to keep the edit.
 
-## Inspect one decision
+For an end-to-end comparison, use two installed builds with their own
+executables and libraries. Keep the unmodified reference in a separate
+directory, such as `work/baseline`. The candidate below is `zig-out`.
+
+```sh
+python3 tools/dev/compare_speech.py work/baseline zig-out
+python3 tools/dev/compare_speech.py work/baseline zig-out --language en-US
+```
+
+The full run checks 306 pairs of WAV files and event logs across all
+15 languages. It exercises eight voices, six rates, inline head-size
+changes, pauses and additional English pronunciation examples. It
+reports the first differing byte and the input to reproduce it. This
+sample complements the exhaustive checks for individual rules.
+
+## Duration settings
+
+Start with [US English](../lang/enus/data/timing.rules) and
+[Brazilian Portuguese](../lang/ptbr/data/timing.rules). Each line controls
+one output. The same key has the same meaning across languages. A missing
+key leaves the corresponding decision to the timing model. For example,
+the length of the German voice-change pause depends on context.
+
+| Key | Meaning |
+|---|---|
+| `minimum-transition 1 ms` | Floor for a transition after scaling for speech rate. |
+| `minimum-interior 3 ms` | Floor for an interior piece. Also used for the vowel squeeze allowance. |
+| `minimum-second-part 3 ms` | Minimum length of the second half of a split transition. |
+| `units-per-ms 10` | Number of ticks in one millisecond in this model's speed formula. |
+| `punctuation-transition 50 ms` | Closing transition when the ordinary pause lead is zero. |
+| `voice-change-pause 50 ms` | Unscaled silence on a change of voice head size. |
+| `stop-transition outside` | Whether the transition after a syllable-initial voiceless stop falls `inside` or `outside` the vowel nucleus. |
+| `following-glides-and-liquids inside` | Whether glides and liquids after the vowel in the same syllable are `inside` or `outside` the nucleus. |
+| `transition-target off` | Use `on` to allow for a pitch target 97 percent through an undivided vowel transition. |
+
+Use whole milliseconds for durations. Only the punctuation transition
+is converted to ticks here. In Brazilian Portuguese, 50 ms becomes 500
+ticks before speed scaling. The voice-change pause stays at 50 ms.
+Keep `units-per-ms` in sync with the model's speed formula and measured
+lengths. It describes the unit of the data and is independent of the
+user's speech rate.
+
+```sh
+zig build host
+zig-out/host/clarus-datac --explain timing/pause.mark \
+  lang/ptbr/data/phones.tsv lang/ptbr/data/mouth.tsv \
+  lang/ptbr/data/timing.rules lang/ptbr/data/timing.clm
+```
+
+The inspector prints 500 and the line in the settings file. Try changing
+the punctuation transition to 41 ms on a scratch branch. The inspector
+will print 410. Running `zig build check-rules` will flag the difference
+from the original 500. Restore 50 ms for identical speech.
+
+The compiler checks that the original output is an unconditional
+integer with the expected unit. It verifies the old check vectors
+against the original value before constructing new vectors for a
+deliberate edit. The comparison build also requires exact agreement
+with the old value. The compiled pack stores a direct result at the
+original output number and entry zero. The corresponding one-leaf tree
+is absent from the pack.
+
+The 93 fixed outputs were transcribed from the existing Clarus timing
+models at `3e41be0`. The measured values retain their `measured` origin
+and references to the original corpus descriptions. The setting names,
+unit conversion and direct execution are new. Document new measurements
+in the file header before distributing a changed setting.
+
+## Inspect one segment decision
 
 ```sh
 zig build host

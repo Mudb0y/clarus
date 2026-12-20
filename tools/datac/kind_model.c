@@ -107,6 +107,7 @@ typedef struct outdef {
     int         unit;
     pooldef    *pool;
     int         first, nnode, nleaf, nrecord;
+    const dc_duration *fixed;       /* replacement for an unconditional duration output */
     int         depth_style;        /* DS_*: how the nodes after the first give their depth; DS_UNSET
                                        until the second node says */
     /* table */
@@ -1898,7 +1899,7 @@ static uint8_t *write_model(model *m, size_t *size)
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = &m->out[i];
 
-            if (o->what != OUT_TREE)
+            if (o->what != OUT_TREE || o->fixed)
                 continue;
             for (int k = o->first; k < o->first + o->nnode; k++) {
                 if (m->node[k].op == CLM_N_IN)
@@ -1957,7 +1958,13 @@ static uint8_t *write_model(model *m, size_t *size)
 
             eo->name = blob_str(&b, o->name);
             eo->unit = (uint8_t)o->unit;
-            if (o->what == OUT_TREE) {
+            if (o->fixed) {
+                eo->type = CLM_O_FIXED;
+                eo->set = (uint8_t)o->set;
+                eo->a = (uint32_t)o->fixed->value;
+                eo->b = 0;
+                eo->c = 1;
+            } else if (o->what == OUT_TREE) {
                 eo->type = (uint8_t)o->type;
                 eo->set = (uint8_t)o->set;
                 eo->a = tree_off[i];
@@ -2104,7 +2111,12 @@ static void remember(model *m, const char *section)
         dc_dbg_out *x = &d->out[i];
 
         x->name = o->name;
-        if (o->what == OUT_TREE) {
+        if (o->fixed) {
+            x->source = o->fixed->file->path;
+            x->nentry = 1;
+            x->entry_line = clarus_datac_alloc(dc, sizeof *x->entry_line);
+            x->entry_line[0] = o->fixed->line;
+        } else if (o->what == OUT_TREE) {
             x->nnode = o->nnode;
             x->node_line = m->node_line + o->first;
             x->nentry = o->nleaf;
@@ -2134,6 +2146,45 @@ static void remember(model *m, const char *section)
 
 /* ---- the back end ---------------------------------------------------------------------------- */
 
+/* A fixed output has one entry for all inputs. Keep its original output
+   number and entry zero. Never replace a context-dependent decision. */
+static void apply_duration(model *m)
+{
+    clarus_datac *dc = m->dc;
+    int mark = nmap_get(&m->out_by_name, "pause.mark");
+    int speed = nmap_get(&m->out_by_name, "speed.unit");
+
+    for (int i = 0; i < dc->nduration; i++) {
+        const dc_duration *d = &dc->duration[i];
+        int k = nmap_get(&m->out_by_name, d->name);
+        outdef *o = k < 0 ? NULL : &m->out[k];
+
+        if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_INT || o->nnode != 1 || o->unit != d->unit) {
+            clarus_datac_error(dc, d->file, d->line, "expected a fixed timing output '%s' of the same unit", d->name);
+            continue;
+        }
+        int32_t original = m->node[o->first].arg;
+        o->fixed = d;
+        if (dc->check && d->value != original) {
+            clarus_datac_error(dc, d->file, d->line, "%s differs from timing model (%d instead of %d)",
+                               d->name, (int)d->value, (int)original);
+            continue;
+        }
+        /* Verify existing expectations before adjusting the in-memory
+           self-check vectors for a deliberately edited setting. */
+        for (int j = 0; j < m->ncheck; j++) {
+            checkdef *c = &m->check[j];
+            if (c->out != k)
+                continue;
+            if (c->want != original)
+                ERR(m, c->line, "check disagrees with reference setting '%s'", d->name);
+            c->want = d->value;
+        }
+    }
+    if (mark >= 0 && m->out[mark].fixed && speed >= 0 && !m->out[speed].fixed)
+        clarus_datac_error(dc, dc->duration->file, 0, "punctuation-transition needs the timing model's units-per-ms");
+}
+
 static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
 {
     model *m = clarus_datac_alloc(dc, sizeof *m);
@@ -2151,6 +2202,11 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
     whole_model(m);
     if (clarus_datac_errors(dc) != errors)
         return;
+    if (dc->duration && !strcmp(name, "timing")) {
+        apply_duration(m);
+        if (clarus_datac_errors(dc) != errors)
+            return;
+    }
     bytes = write_model(m, &size);
     if (clarus_datac_errors(dc) != errors)
         return;
@@ -2170,6 +2226,8 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         return;
     remember(m, section);
     clarus_datac_emit(dc, section, bytes, size, 0, e.bound);
+    if (dc->check && dc->duration && !strcmp(name, "timing"))
+        printf("%s: %d matching duration settings\n", dc->tag, dc->nduration);
 }
 
 /* A model's name: what its kind line says, or its file's name without the extension. */
@@ -2316,7 +2374,9 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
         const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
 
-        if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC) {
+        if (o->type == CLM_O_FIXED) {
+            printf("fixed %s %s %s %u\n", str + o->name, set != NULL ? set : "?", unit, (unsigned)o->a);
+        } else if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC) {
             printf("tree %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
                    o->type == CLM_O_TREE_REC ? "record" : unit, (unsigned)o->c);
             if (clm_is_code(h->format)) {

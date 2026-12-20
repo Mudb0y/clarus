@@ -480,6 +480,13 @@ static bool check_outputs(const checker *k)
         if (o->name >= COUNT(h, CLM_T_STR))
             return false;
         switch (o->type) {
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+        case CLM_O_FIXED:
+            if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS ||
+                o->unit > CLM_U_MS || o->a > INT32_MAX || o->b || o->c != 1)
+                return false;
+            break;
+#endif
         case CLM_O_TREE_INT:
         case CLM_O_TREE_REC:
             if (!check_tree(k, o, yes_base))
@@ -700,6 +707,10 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
 
     if (o == NULL)
         return 0;
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_FIXED)
+        return 1;
+#endif
     if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
         return o->c;
     if (o->type == CLM_O_TABLE) {
@@ -897,6 +908,14 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
 
     if (o == NULL || feat == NULL || value == NULL)
         return CLARUS_E_ARG;
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_FIXED) {
+        *value = (int32_t)o->a;
+        if (entry)
+            *entry = 0;
+        return CLARUS_E_OK;
+    }
+#endif
     if (o->type == CLM_O_TREE_INT) {
         walk_eval(h, o, feat, value, entry);
         return CLARUS_E_OK;

@@ -87,7 +87,7 @@ typedef struct clm_use {
     uint32_t name;          /* in CLM_T_STR                                                       */
 } clm_use;                  /* 12 bytes */
 
-enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM };
+enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED };
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
@@ -97,7 +97,7 @@ typedef struct clm_out {
     uint8_t  set;           /* the feature set a tree or a keyed table reads; else CLM_NO_SET     */
     uint8_t  unit;          /* CLM_U_*                                                            */
     uint8_t  reserved;
-    uint32_t a;             /* tree: first node.   table: the table.   form: first step           */
+    uint32_t a;             /* tree: first node. table: the table. form: first step. fixed: value */
     uint32_t b;             /* tree: node count.   table: 0.           form: step count           */
     uint32_t c;             /* tree: leaf count.   table: 0.           form: input count          */
 } clm_out;                  /* 20 bytes */

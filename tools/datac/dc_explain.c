@@ -167,7 +167,7 @@ static const char *where(const asked *a, int out, bool node, uint32_t index, cha
     if (x != NULL && !node && (int)index < x->nentry)
         line = x->entry_line[index];
     if (line > 0)
-        snprintf(buf, cap, "%s:%d", a->dbg->file->path, line);
+        snprintf(buf, cap, "%s:%d", x->source ? x->source : a->dbg->file->path, line);
     return buf;
 }
 
@@ -267,6 +267,10 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
+    if (o->type == CLM_O_FIXED) {
+        printf("  fixed value, independent of context\n");
+        return 0;
+    }
     if (clm_is_code(a.h->format)) {      /* counts by itself, so it checks format 3's CLM_T_YES */
         const uint8_t *code = TABP(a.h, CLM_T_NODE, uint8_t);
         uint32_t pos = o->a, end = o->a + o->b, nidx = 0, lidx = 0;

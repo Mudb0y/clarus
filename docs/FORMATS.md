@@ -18,6 +18,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
+| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs in `model/timing` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -70,12 +71,13 @@ Unknown `#:` keys are rejected.
 | `setup` | `readback` |
 | `codes` | `readback` |
 | `model` | `measured` |
+| `duration` | `measured` |
 | `segments` | `authored` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `mouth`, `presets`, `setup`, `codes`) may not use origin `authored` in real languages; `authored` is permitted for all kinds only in test-only locations.
+Sound-defining kinds (`model`, `duration`, `mouth`, `presets`, `setup`, `codes`) may not use origin `authored` in real languages; `authored` is permitted for all kinds only in test-only locations.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -623,6 +625,13 @@ Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, 
 | 1 | 128 bytes | 14 (0–13) | `NODE` holds 12-byte `clm_node`s; a leaf's `no` is its number among the tree's leaves |
 | 2 | 128 bytes | 14 (0–13) | `NODE` holds bytecode (`clm_v2_decode_node`): variable-length tests whose jump gives the size of the "yes" subtree, and leaves of 1–5 bytes. `SET` is `clm_set_v2` (loose values follow the bit words in `BITS`); `CHECK` is a byte stream. A leaf's number is found by counting the leaves of every subtree the walk passes over, so it costs the size of the tree |
 | 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
+
+The experimental rule build extends format 3 with output type 5
+(`CLM_O_FIXED`). Its `a` field holds a nonnegative signed 32-bit value,
+`b` is zero and `c` is one. The output retains its feature set and unit.
+It returns entry zero without reading a feature and occupies no space
+in `NODE` or `YES`. Host tools and rule-enabled engines read this type.
+Older readers reject it.
 
 | # | Table | Contents |
 |---|---|---|
