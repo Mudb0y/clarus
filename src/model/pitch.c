@@ -975,7 +975,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         vec[Y_H_NEXT] = next_first && r + 1 < k && hos[r + 1] >= 0 && tos[r + 1] >= 0 ? hs[r + 1]
                       : CLARUS_FEAT_NOTYET_INT;
         vec[Y_LAW_KIND] = nlaw == k ? CLARUS_LAW_FEAT(&law[r]) : 0;
-        if (clarus_clm_int(m, hos[r], vec, &hs[r], &entries[r]) != 0)
+        if (clarus_clm_int(m, hos[r], vec, &hs[r], s->omit_point_log ? NULL : &entries[r]) != 0)
             return CLARUS_E_DATA;
     }
     vec[Y_H_NEXT] = CLARUS_FEAT_NOTYET_INT;

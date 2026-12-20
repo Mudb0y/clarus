@@ -270,6 +270,8 @@ static int append_points(clarus_core *e, clarus_stretch *s, uint32_t seg, clarus
                 return rc;
             q.kind = rc == 0 ? CLARUS_PT_POINT : CLARUS_PT_REFUSED;
         }
+        if (s->omit_point_log)
+            continue;
         int rc = clarus_stretch_log_point(s, &q);
         if (rc < 0)
             return rc;
@@ -669,6 +671,9 @@ int clarus_eng_speak(clarus_core *e, clarus_stretch *s)
     e->frame0 = e->frame_no;
     s->segs_requested = 0;
     s->nlog = 0;
+    /* Any tap or forced stage can inspect the complete stretch, even
+       without a point callback. Playback only needs the track state. */
+    s->omit_point_log = e->tap == NULL && e->force == NULL;
 
     uint16_t cache[CLARUS_ENG_MARKS_MAX * 4];
     for (size_t k = 0; k < CLARUS_COUNT(cache); k++)

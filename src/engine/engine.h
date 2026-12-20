@@ -75,8 +75,9 @@
  * Pauses that meet are requested one after another, each with its own lead and mark.
  *
  * A point rejected by the track store (seam/track.h: earlier than the last explicitly written
- * point or out of 16-bit range) does not fail the unit: it is logged as CLARUS_PT_REFUSED and the
- * engine continues.
+ * point or out of 16-bit range) does not fail the unit. When any tap or force is installed the
+ * driver keeps the complete point log, including CLARUS_PT_REFUSED and diagnostic rule numbers.
+ * Private playback feeds the same tracks without retaining a second copy of their points.
  *
  * The same order applies in a forced run. A force hook supplies a stage's output while preserving
  * exact scheduling boundaries (engine/trace.h): words are counted as realised two ahead of the

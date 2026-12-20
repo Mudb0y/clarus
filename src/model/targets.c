@@ -449,7 +449,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
 
         if (o < 0)
             continue;
-        rec = clarus_clm_record(m, o, vec, &width, &entry);
+        rec = clarus_clm_record(m, o, vec, &width, s->omit_point_log ? NULL : &entry);
         if (rec == NULL || width < 1)
             return CLARUS_E_DATA;
         nf = clarus_clm_shape(m, rec[0], &forms);
