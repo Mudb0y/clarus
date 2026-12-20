@@ -434,6 +434,19 @@ Pre-order binary decision trees over one feature set:
 
 Three equivalent depth notations are accepted (all nodes after the root must agree on one style): `|` bar tokens per level, `|N` integer depth prefix (most compact for deep trees), or omitted depth. Leaf entries are numbered `0, 1, ...` in pre-order. `ms` trees forbid negative leaves; `track` trees must be named after one of the 28 driven frame parameters.
 
+#### Reading a tree in plain English
+
+The optional tree reader uses Python 3.10+ and its standard library. Run it from the checkout to print one leaf's conditions or export every tree.
+
+```sh
+python3 tools/dev/tree_text.py --leaf enus realise flap 2
+python3 tools/dev/tree_text.py --out work/tree-text
+```
+
+The first command explains when the US English flap tree returns the phoneme `d` at leaf 2. A path groups repeated tests of each feature. The second command writes `work/tree-text/INDEX.md` and one text file per tree. Follow the numbered steps for the original decision order. Each file names the source lines, expands categorical sets and includes the referenced records. Quoted symbols use the locale's Clarus alphabet.
+
+The reader checks the trees against their source `check` lines. It lists paths with mutually exclusive tests in `CONFLICTS.txt`. A path with consistent tests can still describe a combination that never occurs in speech. To make a change, edit the original `.clm` file and regenerate the text. The export is independent of the build.
+
 ### 5.4 Tables
 
 1D or 2D integer lookup tables (`cols` required for 2D). `by SET FEATURE [FEATURE]` exposes a table as a stage output keyed by feature vector; otherwise only `form` steps can look it up. Cell entry indices follow `r * ncol + c` in ascending numeric key order.
