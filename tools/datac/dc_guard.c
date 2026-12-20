@@ -152,7 +152,7 @@ static void witness(const clarus_datac *dc, const grid *r)
    rules combine overlapping sound sets. Retain one distinguishing
    predicate for diagnostics only if the authored conditions merge
    different entry IDs. Normal synthesis never executes this test. */
-bool dc_guard_prepare(clarus_datac *dc, const dc_duration *d)
+bool dc_guard_prepare(clarus_datac *dc, const dc_setting *d)
 {
     dc_guard *g = d->guard;
     grid r;
@@ -202,7 +202,7 @@ bool dc_guard_prepare(clarus_datac *dc, const dc_duration *d)
     return true;
 }
 
-void dc_guard_vector(clarus_datac *dc, const dc_duration *d, const int32_t *features,
+void dc_guard_vector(clarus_datac *dc, const dc_setting *d, const int32_t *features,
                      int32_t *want, uint32_t *entry)
 {
     const dc_guard *g = d->guard;
@@ -217,7 +217,7 @@ void dc_guard_vector(clarus_datac *dc, const dc_duration *d, const int32_t *feat
 
 /* Check the serialized program twice. The hot path short-circuits.
    Inspection uses all truth bits and must reproduce the leaf number. */
-void dc_guard_check(clarus_datac *dc, const dc_duration *d, const clarus_clm *model, int output)
+void dc_guard_check(clarus_datac *dc, const dc_setting *d, const clarus_clm *model, int output)
 {
     grid r;
     const dc_guard *g = d->guard;

@@ -67,13 +67,18 @@ typedef struct dc_cite {
     int             status;         /* DC_CITE_* */
 } dc_cite;
 
-typedef struct dc_duration {
+typedef struct dc_setting {
     const clarus_datac_file *file;
     const char *name;
     int line, unit;
     int32_t value;
     struct dc_guard *guard;
-} dc_duration;
+} dc_setting;
+
+typedef struct dc_settings {
+    dc_setting *items;
+    int count;
+} dc_settings;
 
 struct clarus_datac {
     int              nerror;
@@ -107,8 +112,7 @@ struct clarus_datac {
     bool             schema_file;
     bool             procedural;
     bool             check;
-    dc_duration     *duration;
-    int              nduration;
+    dc_settings      duration, pitch;
     dc_feat         *feat[CLARUS_FS_N];
     int              nfeat[CLARUS_FS_N];
 
@@ -118,6 +122,7 @@ struct clarus_datac {
 /* ---- dc_util.c ------------------------------------------------------------------------------- */
 
 int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *assign, int nassign);
+void dc_explain_pitch(const char *output, int32_t value);
 int dc_check_segments(clarus_datac *dc, bool check);
 bool dc_procedural_segments(clarus_datac *dc, const clarus_clm *model);
 void dc_init(clarus_datac *dc);

@@ -273,8 +273,12 @@ int dc_compile(clarus_datac *dc, char *const *path, int npath)
     if (dc->nerror != 0)
         return -1;
 
-    if (dc->duration && !dc_section_find(dc, "model/timing")) {
+    if (dc->duration.count && !dc_section_find(dc, "model/timing")) {
         clarus_datac_error(dc, NULL, 0, "duration settings need a timing model");
+        return -1;
+    }
+    if (dc->pitch.count && !dc_section_find(dc, "model/pitch")) {
+        clarus_datac_error(dc, NULL, 0, "pitch settings need a pitch model");
         return -1;
     }
     /* The inventory is written once everything said of its sounds has been heard. */

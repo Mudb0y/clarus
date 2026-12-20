@@ -513,8 +513,10 @@ static bool check_outputs(const checker *k)
                 return false;
             break;
         case CLM_O_FIXED:
+            /* A target can sit below the pitch floor. Only durations
+               require the sign bit of this integer to be clear. */
             if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS ||
-                o->unit > CLM_U_MS || o->a > INT32_MAX || o->b || o->c != 1)
+                o->unit > CLM_U_MS || (o->unit == CLM_U_MS && o->a > INT32_MAX) || o->b || o->c != 1)
                 return false;
             break;
 #endif

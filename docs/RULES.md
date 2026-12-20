@@ -6,7 +6,8 @@ to split an affricate, fold an h into the following vowel and keep the
 measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules)
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
-All 15 languages also have [duration settings](#duration-settings).
+All 15 languages also have [duration settings](#duration-settings) and
+[pitch settings](#pitch-settings).
 
 ## Build and listen
 
@@ -20,7 +21,8 @@ zig build check-rules
 
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
 in place of `data/realise.clm`. Fixed durations and [vowel reductions](#vowel-reductions)
-come from `data/timing.rules`. The remaining timing decisions use `data/timing.clm`.
+come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
+The other decisions in those two stages still use the paired `.clm` files.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
 can still enable the acoustic storage experiment. When both options are
@@ -166,6 +168,93 @@ One representative of each combination of intervals covers the full
 signed 32-bit feature domain. The original programs yield 354 regions
 in total across the 12 outputs. The checker verifies both the fast
 and diagnostic paths of the compiled bytecode.
+
+## Pitch settings
+
+[British English](../lang/engb/data/pitch.rules) gives a good starting
+point. Each accent can place several targets on a syllable. A target
+specifies where the voice should be in its pitch range at a given time.
+The first list below enables six kinds of targets. The second keeps four
+of those kinds on the syllable that generated them, even if a target
+falls outside its syllable. The other two use the syllable containing
+the target time.
+
+```text
+height-order backward
+locate-syllable target-time
+
+accent-targets opening stress-low stress-high optional-low-1 optional-stress-low ending
+assign-to-emitter opening stress-high optional-low-1 optional-stress-low
+count-from accent
+ordinary-third-height 50%
+```
+
+Ask the inspector to decode a target list.
+
+```sh
+zig-out/host/clarus-datac --explain pitch/law.kinds \
+  lang/engb/data/phones.tsv lang/engb/data/mouth.tsv \
+  lang/engb/data/pitch.rules lang/engb/data/pitch.clm
+```
+
+The inspector prints 21601, entry zero, the source line and the names of
+all six targets. With `--pack` it recovers the names from the stored
+integer alone. Try removing `stress-low` from the first list. The value
+changes to 21569. The second list stays at 5185. Restore the original
+list before running `zig build check-rules`.
+
+### Target names
+
+Use each name at most once in a list. Order in these lists is immaterial.
+The accent algorithm determines the order of targets in speech. Write
+`none` for an empty list. Keep the second list within the first.
+
+| Name | Where the accent algorithm can place the target |
+|---|---|
+| `opening`, `second-opening` | First syllable of a phrase starting with an unaccented word |
+| `conditional-opening` | Second opening with exclusions for initial stress and onset |
+| `prestress-opening` | Opening before the stress of an accented first word |
+| `early-low` | Opening low when at least two syllables precede the first word's stress |
+| `leading-low`, `stress-low` | Copy of the low before stress, or low on the stressed syllable itself |
+| `stress-high`, `delayed-high` | High on stress, or one or two syllables later when there is room in the word |
+| `fallback-low` | Low at a word boundary, according to stress, closure and the next onset |
+| `following-low` | Low one syllable after stress within the word |
+| `optional-low-1`, `optional-low-2` | Low one or two syllables after stress before the next accent |
+| `optional-stress-low`, `optional-word-low` | Low on stress, or on the following syllable if available in the word |
+| `ending` | Targets from the main stress to the phrase end |
+
+### Choosing and placing targets
+
+| Setting | Meaning |
+|---|---|
+| `height-order backward` | Compute the last target first so the next height is available. Use `forward` for rank order. Times always follow rank order. |
+| `locate-syllable target-time` | Locate a target by time. Use `span-start` to locate it by the start of its span. |
+| `count-from accent` | Use the accent rule's count where it applies. Use `model` to keep the count predictor. |
+| `empty-accent fallback` | Consult the general predictor when the accent rule places no targets. Use `silent` to keep the empty result. |
+| `first-count`, `last-count`, `pause-count` | Fixed target count from 0 to 8 for the indicated role. A nuclear or combined role has its own output. |
+| `ordinary-third-height`, `nuclear-third-height` | Third target height for that role in whole percentages of the pitch window above the floor. A negative percentage places the target below the floor, subject to the voice minimum. |
+
+### Pitch frame
+
+| Setting | Example and effect |
+|---|---|
+| `phrase-drop 25 tenths-hz` | [Finnish](../lang/fifi/data/pitch.rules) requests a 2.5 Hz drop over the phrase. Zero selects 0.3 Hz per syllable. The voice limits the drop. |
+| `frame-products wrap32` | [Korean](../lang/kokr/data/pitch.rules) wraps two intermediate products to signed 32 bits. Use `wide` to keep the full products. |
+| `flat-floor on` | [Canadian French](../lang/frca/data/pitch.rules) keeps the pitch floor level. |
+| `group-declination on` | [Japanese](../lang/jajp/data/pitch.rules) computes declination over a pause group. |
+| `tonal-frame on` | [Mandarin](../lang/zhcn/data/pitch.rules) uses the tonal frame. |
+
+Use `off` to disable any of the three switches. Each language can edit
+only the outputs present as fixed integers in its model. Deleting a
+setting restores the original output. Enabling a new target kind does
+not create a measured height or timing table for it. Inspect the
+available predictions and test edited speech before distributing a pack.
+
+The 69 settings come from the corresponding Clarus `pitch.clm` files at
+`3e41be0`. The names describe the operations in [pitch.c](../src/model/pitch.c)
+and [pitch_law.c](../src/model/pitch_law.c). The compiler uses the same
+direct results and independent reference checks as fixed durations.
+The learned tables of target heights and times remain in the models.
 
 ## Inspect one segment decision
 

@@ -26,9 +26,9 @@ typedef struct dc_guard {
     int nref;
 } dc_guard;
 
-bool dc_guard_prepare(clarus_datac *dc, const dc_duration *d);
-void dc_guard_check(clarus_datac *dc, const dc_duration *d, const clarus_clm *model, int output);
-void dc_guard_vector(clarus_datac *dc, const dc_duration *d, const int32_t *features,
+bool dc_guard_prepare(clarus_datac *dc, const dc_setting *d);
+void dc_guard_check(clarus_datac *dc, const dc_setting *d, const clarus_clm *model, int output);
+void dc_guard_vector(clarus_datac *dc, const dc_setting *d, const int32_t *features,
                      int32_t *want, uint32_t *entry);
 
 #endif

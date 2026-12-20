@@ -65,8 +65,8 @@ static void nucleus(clarus_datac *dc, const clarus_datac_file *f, int line, char
         return;
     }
     const char *output = stages[stage - 1];
-    for (int k = 0; k < dc->nduration; k++)
-        if (!strcmp(dc->duration[k].name, output)) {
+    for (int k = 0; k < dc->duration.count; k++)
+        if (!strcmp(dc->duration.items[k].name, output)) {
             clarus_datac_error(dc, f, line, "repeated nucleus stage %lld", stage);
             return;
         }
@@ -130,21 +130,21 @@ static void nucleus(clarus_datac *dc, const clarus_datac_file *f, int line, char
         }
         g->tests[g->result.terms++] = p;
     }
-    dc->duration[dc->nduration++] = (dc_duration){ f, output, line, CLM_U_INT, 0, g };
+    dc->duration.items[dc->duration.count++] = (dc_setting){ f, output, line, CLM_U_INT, 0, g };
 }
 
 static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
     const clarus_datac_file *f = file[0];
     int32_t unit = 1;
-    dc_duration *transition = NULL;
+    dc_setting *transition = NULL;
     bool seen[CLARUS_COUNT(settings)] = { false };
 
     if (nfile != 1 || f->kind_arg) {
         clarus_datac_error(dc, f, 0, "expected one duration settings file");
         return -1;
     }
-    dc->duration = clarus_datac_alloc(dc, (CLARUS_COUNT(settings) + CLARUS_COUNT(stages)) * sizeof *dc->duration);
+    dc->duration.items = clarus_datac_alloc(dc, (CLARUS_COUNT(settings) + CLARUS_COUNT(stages)) * sizeof *dc->duration.items);
     for (int i = 0; i < f->nline; i++) {
         char *w[80];
         int n = clarus_datac_words(f->line[i].text, w, CLARUS_COUNT(w));
@@ -173,15 +173,15 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             continue;
         }
         seen[k] = true;
-        dc_duration *d = &dc->duration[dc->nduration++];
+        dc_setting *d = &dc->duration.items[dc->duration.count++];
 
-        *d = (dc_duration){ f, settings[k].output, line, settings[k].unit, value, NULL };
+        *d = (dc_setting){ f, settings[k].output, line, settings[k].unit, value, NULL };
         if (settings[k].type == TRANSITION)
             transition = d;
         if (settings[k].type == RESOLUTION)
             unit = value;
     }
-    if (!dc->nduration)
+    if (!dc->duration.count)
         clarus_datac_error(dc, f, 0, "empty duration settings");
     /* Only the length passed through the model's speed form uses ticks. */
     if (transition) {

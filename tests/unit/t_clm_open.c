@@ -749,6 +749,17 @@ static void test_v2(uint32_t format)
         CHECK_EQ(v, 500);
         CHECK_EQ(entry, 0u);
         CHECK(clarus_clm_record(&m, out, feat, NULL, NULL) == NULL);
+        /* Signed heights and nonnegative durations share a direct output. */
+        memcpy(copy, base, sz);
+        clm_out *height = TB_TAB(copy, CLM_T_OUT, clm_out) + 3;
+        height->unit = CLM_U_INT;
+        height->a = (uint32_t)-5;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_int(&m, out, feat, &v, &entry), CLARUS_E_OK);
+        CHECK_EQ(v, -5);
+        CHECK_EQ(entry, 0u);
+        height->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
         for (int i = 0; i < 5; i++) {
             memcpy(copy, base, sz);
             clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 3;

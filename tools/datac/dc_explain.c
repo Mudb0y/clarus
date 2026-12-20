@@ -324,6 +324,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
         return explain_guard(&a, o, feat, value, entry);
     if (o->type == CLM_O_FIXED) {
         printf("  fixed value, independent of context\n");
+        if (!strcmp(a.section, "model/pitch"))
+            dc_explain_pitch(output, value);
         return 0;
     }
     if (clm_is_code(a.h->format)) {      /* counts by itself, so it checks format 3's CLM_T_YES */

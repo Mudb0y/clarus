@@ -106,7 +106,7 @@ typedef struct outdef {
     int         unit;
     pooldef    *pool;
     int         first, nnode, nleaf, nrecord;
-    const dc_duration *duration;    /* replacement from the duration rule file */
+    const dc_setting *setting;     /* replacement from a measured rule file */
     int         depth_style;        /* DS_*: how the nodes after the first give their depth; DS_UNSET
                                        until the second node says */
     /* table */
@@ -1898,7 +1898,7 @@ static uint8_t *write_model(model *m, size_t *size)
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = &m->out[i];
 
-            if (o->what != OUT_TREE || o->duration)
+            if (o->what != OUT_TREE || o->setting)
                 continue;
             for (int k = o->first; k < o->first + o->nnode; k++) {
                 if (m->node[k].op == CLM_N_IN)
@@ -1957,8 +1957,8 @@ static uint8_t *write_model(model *m, size_t *size)
 
             eo->name = blob_str(&b, o->name);
             eo->unit = (uint8_t)o->unit;
-            if (o->duration && o->duration->guard) {
-                const dc_guard *g = o->duration->guard;
+            if (o->setting && o->setting->guard) {
+                const dc_guard *g = o->setting->guard;
                 eo->type = CLM_O_GUARD;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
@@ -1976,10 +1976,10 @@ static uint8_t *write_model(model *m, size_t *size)
                     t[j].arg = pred->op == CLM_N_IN ? (uint16_t)set_remap[pred->arg] : (uint16_t)pred->arg;
                 }
                 memcpy(t + p->total, g->entries, 1u << p->total);
-            } else if (o->duration) {
+            } else if (o->setting) {
                 eo->type = CLM_O_FIXED;
                 eo->set = (uint8_t)o->set;
-                eo->a = (uint32_t)o->duration->value;
+                eo->a = (uint32_t)o->setting->value;
                 eo->b = 0;
                 eo->c = 1;
             } else if (o->what == OUT_TREE) {
@@ -2129,12 +2129,12 @@ static void remember(model *m, const char *section)
         dc_dbg_out *x = &d->out[i];
 
         x->name = o->name;
-        if (o->duration) {
-            x->source = o->duration->file->path;
-            x->nentry = o->duration->guard ? (int)o->duration->guard->nentry : 1;
+        if (o->setting) {
+            x->source = o->setting->file->path;
+            x->nentry = o->setting->guard ? (int)o->setting->guard->nentry : 1;
             x->entry_line = clarus_datac_alloc(dc, (size_t)x->nentry * sizeof *x->entry_line);
             for (int k = 0; k < x->nentry; k++)
-                x->entry_line[k] = o->duration->line;
+                x->entry_line[k] = o->setting->line;
         } else if (o->what == OUT_TREE) {
             x->nnode = o->nnode;
             x->node_line = m->node_line + o->first;
@@ -2167,7 +2167,7 @@ static void remember(model *m, const char *section)
 
 /* Bind only named features and sounds. Keep the original conditions
    on the host for proof and diagnostic numbering. */
-static void bind_guard(model *m, int output, const dc_duration *d)
+static void bind_guard(model *m, int output, const dc_setting *d)
 {
     clarus_datac *dc = m->dc;
     dc_guard *g = d->guard;
@@ -2220,7 +2220,7 @@ static void bind_guard(model *m, int output, const dc_duration *d)
     }
     if (!dc_guard_prepare(dc, d))
         return;
-    o->duration = d;
+    o->setting = d;
     for (int j = 0; j < m->ncheck; j++) {
         checkdef *c = &m->check[j];
         if (c->out != output)
@@ -2233,14 +2233,14 @@ static void bind_guard(model *m, int output, const dc_duration *d)
 }
 
 /* Preserve the output number and entry zero for fixed settings. */
-static void apply_duration(model *m)
+static void apply_settings(model *m, const dc_settings *settings)
 {
     clarus_datac *dc = m->dc;
     int mark = nmap_get(&m->out_by_name, "pause.mark");
     int speed = nmap_get(&m->out_by_name, "speed.unit");
 
-    for (int i = 0; i < dc->nduration; i++) {
-        const dc_duration *d = &dc->duration[i];
+    for (int i = 0; i < settings->count; i++) {
+        const dc_setting *d = &settings->items[i];
         int k = nmap_get(&m->out_by_name, d->name);
         outdef *o = k < 0 ? NULL : &m->out[k];
 
@@ -2249,14 +2249,14 @@ static void apply_duration(model *m)
             continue;
         }
         if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_INT || o->nnode != 1 || o->unit != d->unit) {
-            clarus_datac_error(dc, d->file, d->line, "expected a fixed timing output '%s' of the same unit", d->name);
+            clarus_datac_error(dc, d->file, d->line, "expected a fixed %s output '%s' of the same unit", m->name, d->name);
             continue;
         }
         int32_t original = m->node[o->first].arg;
-        o->duration = d;
+        o->setting = d;
         if (dc->check && d->value != original) {
-            clarus_datac_error(dc, d->file, d->line, "%s differs from timing model (%d instead of %d)",
-                               d->name, (int)d->value, (int)original);
+            clarus_datac_error(dc, d->file, d->line, "%s differs from %s model (%d instead of %d)",
+                               d->name, m->name, (int)d->value, (int)original);
             continue;
         }
         /* Verify existing expectations before adjusting the in-memory
@@ -2270,8 +2270,8 @@ static void apply_duration(model *m)
             c->want = d->value;
         }
     }
-    if (mark >= 0 && m->out[mark].duration && speed >= 0 && !m->out[speed].duration)
-        clarus_datac_error(dc, dc->duration->file, 0, "punctuation-transition needs the timing model's units-per-ms");
+    if (settings == &dc->duration && mark >= 0 && m->out[mark].setting && speed >= 0 && !m->out[speed].setting)
+        clarus_datac_error(dc, m->out[mark].setting->file, 0, "punctuation-transition needs the timing model's units-per-ms");
 }
 
 static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
@@ -2291,8 +2291,10 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
     whole_model(m);
     if (clarus_datac_errors(dc) != errors)
         return;
-    if (dc->duration && !strcmp(name, "timing")) {
-        apply_duration(m);
+    const dc_settings *settings = !strcmp(name, "timing") ? &dc->duration :
+                                  !strcmp(name, "pitch") ? &dc->pitch : NULL;
+    if (settings && settings->count) {
+        apply_settings(m, settings);
         if (clarus_datac_errors(dc) != errors)
             return;
     }
@@ -2305,10 +2307,10 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         ERR(m, 0, "internal error: the compiled model is refused by its own reader (%d)", rc);
         return;
     }
-    if (dc->check && dc->duration && !strcmp(name, "timing"))
+    if (dc->check && settings && settings->count)
         for (int i = 0; i < m->nout; i++)
-            if (m->out[i].duration && m->out[i].duration->guard)
-                dc_guard_check(dc, m->out[i].duration, &e, i);
+            if (m->out[i].setting && m->out[i].setting->guard)
+                dc_guard_check(dc, m->out[i].setting, &e, i);
     run_checks(m, &e);
     if (clarus_datac_errors(dc) == errors && clarus_clm_selfcheck(&e, NULL) != 0)
         ERR(m, 0, "internal error: the compiled check vectors disagree with the check lines");
@@ -2319,8 +2321,8 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         return;
     remember(m, section);
     clarus_datac_emit(dc, section, bytes, size, 0, e.bound);
-    if (dc->check && dc->duration && !strcmp(name, "timing"))
-        printf("%s: %d matching duration settings\n", dc->tag, dc->nduration);
+    if (dc->check && settings && settings->count)
+        printf("%s: %d matching %s settings\n", dc->tag, settings->count, settings->items[0].file->kind);
 }
 
 /* A model's name: what its kind line says, or its file's name without the extension. */
@@ -2468,7 +2470,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
 
         if (o->type == CLM_O_FIXED) {
-            printf("fixed %s %s %s %u\n", str + o->name, set != NULL ? set : "?", unit, (unsigned)o->a);
+            printf("fixed %s %s %s %d\n", str + o->name, set != NULL ? set : "?", unit, (int)(int32_t)o->a);
         } else if (o->type == CLM_O_GUARD) {
             const clm_result *prog = TABP(h, CLM_T_INT, clm_result) + o->a;
             printf("guard %s %s %s yes %u no %u entries %u\n", str + o->name,
