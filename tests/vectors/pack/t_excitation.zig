@@ -60,6 +60,40 @@ pub fn main(init: std.process.Init) !void {
     if (steps.status != 0 or std.mem.find(u8, steps.stdout, "50 47 47 0  (entry ") == null)
         t.report("bad chained level offsets {s} {s}", .{ steps.stdout, steps.stderr });
 
+    const attacks =
+        \\excitation AV
+        \\level base 48dB
+        \\level vowel-drop 2dB
+        \\within sound=a
+        \\  when stress=primary -> base+2dB attack(transition,2ms) down vowel-drop R
+        \\  otherwise -> base attack(interior,4ms) down vowel-drop+1dB NA
+        \\end
+        \\otherwise -> 37dB attack(duration,5ms) down vowel-drop B
+        \\
+    ;
+    try t.write(edit, t.fmt("{s}{s}", .{ header, attacks }));
+    const attack_pack = try t.run(&compile, .{});
+    if (attack_pack.status != 0) t.report("cannot compile attacks {s}", .{attack_pack.stderr});
+    const Probe = struct { sound: []const u8, stress: []const u8, length: []const u8, high: u8, low: u8, end: []const u8 };
+    for ([_]Probe{
+        .{ .sound = "snd=8", .stress = "stress=1", .length = "lead=1", .high = 50, .low = 48, .end = "R" },
+        .{ .sound = "snd=8", .stress = "stress=1", .length = "lead=2", .high = 50, .low = 48, .end = "R" },
+        .{ .sound = "snd=8", .stress = "stress=0", .length = "interior=3", .high = 48, .low = 45, .end = "NA" },
+        .{ .sound = "snd=8", .stress = "stress=0", .length = "interior=4", .high = 48, .low = 45, .end = "NA" },
+        .{ .sound = "snd=5", .stress = "stress=1", .length = "dur=4", .high = 37, .low = 35, .end = "B" },
+        .{ .sound = "snd=5", .stress = "stress=1", .length = "dur=5", .high = 37, .low = 35, .end = "B" },
+    }, 0..) |p, i| {
+        const args = [_][]const u8{ dc, "--explain", "targets/AV", p.sound, p.stress, p.length };
+        const src = try t.run(&(args ++ inputs), .{});
+        const packed_result = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
+        const first = t.fmt("AV point 1, {d} at {s}\n", .{ p.high, if (i % 2 == 0) "A" else "S+1" });
+        const last = t.fmt("AV point 2, {d} at {s}\n", .{ p.low, p.end });
+        for ([_]@TypeOf(src){ src, packed_result }) |r| {
+            if (r.status != 0 or std.mem.find(u8, r.stdout, first) == null or std.mem.find(u8, r.stdout, last) == null)
+                t.report("wrong attack at {s} {s} {s}", .{ p.length, r.stdout, r.stderr });
+        }
+    }
+
     const bad = [_][]const u8{
         start ++ "pulse base 0dB A R R B B",
         start ++ "pulse base 0dB A R R B B NA R",
@@ -75,6 +109,14 @@ pub fn main(init: std.process.Init) !void {
         start ++ "base A down 49dB R",
         start ++ "base A down 1dB down 2dB R",
         start ++ "base A down -1dB R",
+        start ++ "base A down missing R",
+        start ++ "base A down base+1dB R",
+        start ++ "base A down base-49dB R",
+        start ++ "base attack(lead,2ms) R",
+        start ++ "base attack(transition,0ms) R",
+        start ++ "base attack(duration,32768ms) R",
+        start ++ "base attack(interior,1) R",
+        start ++ "base A attack(transition,2ms)",
         start ++ "base A A A A A A A A A",
         start ++ "burst base",
         "AV AH\notherwise -> omit",

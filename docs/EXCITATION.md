@@ -82,21 +82,71 @@ In the same Italian AV program, `fall-base` is 53 dB. Read this
 answer from left to right.
 
 ```text
-fall-base-6dB A down 2dB NA
+fall-base-6dB A down vowel-drop NA
 ```
 
 The first level is 47 dB at the transition end. The second is 45 dB
 at the end of the next transition. Raising `fall-base` by 1 dB moves
-both points up by 1 dB. Replacing `down 2dB` with `down 3dB` changes
-only the second point. To keep the starting level independent of
-future edits to `fall-base`, use `47dB` in its place.
+both points up by 1 dB. Changing `level vowel-drop 2dB` to
+`level vowel-drop 3dB` lowers the second point to 44 dB everywhere
+this answer is used. Write `down vowel-drop+1dB` to make just this
+answer fall one extra dB as the control changes. Use `down 3dB`
+to keep its drop fixed through future edits.
 
 Each language has a local reference for common two-point falls.
 We used the most frequent starting level among the written falls in
 each file and linked starts within 6 dB of that reference. Larger
 differences stay explicit. In AH, `steady` links the 34 dB holds
 with two points. Other uses of 34 dB can have their own settings.
-To check the scope of an edit, search the file for uses of the name.
+Use the inspector to see where a name applies and to preview its
+effect on one sample per reachable reference entry.
+
+```sh
+python3 tools/dev/rule_view.py frfr AV --uses rhotic-drop --limit 3
+python3 tools/dev/rule_view.py frfr AV --try rhotic-drop=8dB --limit 3
+python3 tools/dev/rule_view.py itit AV --try vowel-drop=3dB --limit 3
+```
+
+In French (France), changing the drop on `r` from 10 to 8 dB
+raises the second point by 2 dB in 1,496 of 6,440 reference samples.
+The Italian edit affects 560 of 3,132 samples.
+
+## Choosing the first time
+
+The attack is the time of the first point. In Italian AV, this
+answer puts 53 dB at the attack and 51 dB at the start of release.
+
+```text
+otherwise -> fall-base attack(transition,2ms) down vowel-drop R
+```
+
+For a transition shorter than 2 ms the first time is `A`, the end
+of that transition. At 2 ms or longer it is `S+1`, one millisecond
+after the segment starts. Use the same Bash variables as above to
+probe both sides of the boundary. The two diagnostic entries 261
+and 262 point to the same source line.
+
+```sh
+for ms in 1 2
+do
+    "$dc" --explain targets/AV snd=i snd_prev=N stress=1 lead="$ms" "${it[@]}"
+done
+```
+
+Write `attack(measure,threshold)` in place of the first time after
+a level on AV, AH or [TL](TILT.md). The threshold ranges from
+`1ms` to `32767ms`. Each measure selects `A` strictly below the
+threshold and `S+1` otherwise. All later points stay in written order.
+
+| Measure | Diagnostic field | Time compared |
+|---|---|---|
+| `transition` | `lead` | Initial transition |
+| `interior` | `interior` | Segment duration less the transition |
+| `duration` | `dur` | Entire segment |
+
+Use separate answers when another point changes or the times use
+different anchors. The compiler expands the two choices before
+building the program. There is no new runtime operation.
 
 ## Writing a program
 
@@ -120,7 +170,9 @@ To check the scope of an edit, search the file for uses of the name.
   takes precedence. Start names with a lowercase letter and use only
   lowercase letters, digits and hyphens. Reserve `omit`, `burst`,
   `pulse` and `down`.
-* After a point, `down NdB` subtracts N from the current level.
+* After a point, `down` subtracts a literal, named or offset dB
+  amount from the current level. The amount must be between zero
+  and that level, inclusive.
   Supply at least one time after it. Drops can be chained. For
   example, `50dB A down 3dB R R down 47dB B` gives 50, 47, 47, 0.
   Every level must stay within the allowed range.
@@ -143,6 +195,33 @@ with the six-point return to the outer level. We found 44,943
 two-point AV entries with a drop of exactly 2 dB. Many other
 falls use different amounts. We kept each time expression and
 the local drop in the source.
+
+We derived the attacks from adjacent pairs in the Clarus rules at
+`274ca71`. The two answers had identical levels and later times,
+and only the first condition added a strict duration test. We found
+826 pairs on AV, 101 on AH and 104 on TL. Of these, 634 test
+transition length, 368 test interior length and 29 test duration.
+
+For the drop controls, we traced each two-point AV fall at that same
+revision to every reference entry it covered during `--check`.
+We collected the possible sounds and stresses on the paths to those
+entries and used each language's `phones-features.tsv` for sound
+classes. We linked a fall only when the entire set fit the stated
+class and the amount matched. The counts below are written answers
+after combining attacks. Each declaration belongs to one language.
+
+| Control | Where used | Drop | Answers |
+|---|---|---|---:|
+| `vowel-drop` | Vowels in all 15 languages | 4 dB in both English varieties, 2 dB elsewhere | 19,429 |
+| `primary-vowel-drop` | English vowels with primary stress | 2 dB | 4,030 |
+| `nasal-drop` | English nasals | 3 dB | 752 |
+| `rhotic-drop` | French (France) `r` | 10 dB | 1,036 |
+| `diphthong-drop` | Diphthongs in both Mandarin varieties | 2 dB | 514 |
+
+These settings describe subsets. Some primary English vowels fall
+by 4 dB and use `vowel-drop`. Mixed sound classes and other amounts
+keep their own drops. The compiler accepts an explicit amount in
+any of these positions.
 
 The named controls are authoring choices based on these measured
 patterns. Many context tests and time offsets remain empirical.

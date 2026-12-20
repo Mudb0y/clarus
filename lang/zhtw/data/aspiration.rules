@@ -9,6 +9,7 @@ group aspirated-stops _k _p _t
 group four-point-stops _D _T _b _d _g _j _q
 group vowels-or-pause pause _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
 
+# Attack times inferred from paired Clarus rules at 274ca71. See docs/EXCITATION.md.
 excitation AH
 level steady 34dB
 within class=nasal,fricative,pause
@@ -72,14 +73,12 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_s,_
   within before=vowels-or-pause
     within two-ahead=edge
       within after=_s two-back=fricatives,sonorants,_b,_d,_g
-        when transition=under-2ms -> 38dB A R 35dB R NA
-        otherwise -> 38dB S+1 R 35dB R NA
+        otherwise -> 38dB attack(transition,2ms) R 35dB R NA
       end
       otherwise -> 38dB A+1 R 35dB R NA
     end
     within after=_s two-back!=unlisted,_D,_T,_j,_k,_p,_q,_t
-      when transition=under-2ms -> 38dB A R
-      otherwise -> 38dB S+1 R
+      otherwise -> 38dB attack(transition,2ms) R
     end
     when before=pause after=_R -> omit
     otherwise -> 38dB A+1 R
@@ -158,8 +157,7 @@ within before=vowels-or-pause
         otherwise -> 38dB S+1 R
       end
       within after!=fricatives
-        when transition=under-2ms -> 38dB A R
-        otherwise -> 38dB S+1 R
+        otherwise -> 38dB attack(transition,2ms) R
       end
     end
     otherwise -> 38dB A+1 R
@@ -192,8 +190,7 @@ within before=vowels-or-pause
       within previous-duration=under-100ms
         within sound=vowels-or-pause
           when two-back=affricates -> 38dB A+1 R
-          when duration=under-5ms -> 38dB A R
-          otherwise -> 38dB S+1 R
+          otherwise -> 38dB attack(duration,5ms) R
         end
         when after=fricatives two-back!=_k,_p,_q,_t -> steady S R
       end

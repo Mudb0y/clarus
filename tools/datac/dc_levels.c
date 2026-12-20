@@ -281,7 +281,8 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
         /* One unambiguous column can use a dB value directly. */
         if (source && !strcmp(w[i], "down")) {
             int16_t amount;
-            if (!level || needs_time || ++i == n || !decibels(w[i], &amount) || amount > level->value[0])
+            if (!level || needs_time || ++i == n ||
+                !gain(levels, w[i], 0, &amount) || amount > level->value[0])
                 return false;
             literal.value[0] = (int16_t)(level->value[0] - amount);
             next = &literal;

@@ -10,6 +10,7 @@ group front-vowels e i
 
 # The steepest release has several reset intervals. Keep the
 # intermediate times even when all later values are zero.
+# Attack times inferred from paired Clarus rules at 274ca71. See docs/EXCITATION.md.
 tilt TL
 level neutral 0dB
 level steep 40dB
@@ -421,13 +422,11 @@ within before=vowels-or-pause
   within after=nasals
     within sound=A,O,a,ao,e,i,y
       when onset!=none -> neutral A+1 R
-      when transition=under-2ms -> neutral A R
-      otherwise -> neutral S+1 R
+      otherwise -> neutral attack(transition,2ms) R
     end
     within sound=o
       when onset!=none -> light A+1 R
-      when transition=under-2ms -> light A R
-      otherwise -> light S+1 R
+      otherwise -> light attack(transition,2ms) R
     end
     when transition=under-2ms -> 10dB A R
     when onset=none -> 10dB S+1 R
@@ -856,8 +855,7 @@ within next-onset!=none
         within after=nasals
           within sound!=A,O,a,ao,e,i,y
             when sound!=o -> 10dB S+1 R
-            when transition=under-2ms -> light A R
-            otherwise -> light S+1 R
+            otherwise -> light attack(transition,2ms) R
           end
           when transition=at-least-2ms -> neutral S+1 R
         end
@@ -958,8 +956,7 @@ within before=obstruents,liquids-and-nasals,j,w
         within sound!=A,O,a,ao,e,i,y
           within sound=o
             when onset!=none -> light A+1 NA
-            when transition=under-2ms -> light A NA
-            otherwise -> light S+1 NA
+            otherwise -> light attack(transition,2ms) NA
           end
           when transition=under-2ms -> 10dB A NA
           when onset=none -> 10dB S+1 NA

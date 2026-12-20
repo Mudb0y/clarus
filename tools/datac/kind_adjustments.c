@@ -1292,8 +1292,8 @@ static bool is_formant(const char *name)
     return name[0] == 'F' && name[1] >= '1' && name[1] <= '5' && !name[2];
 }
 
-/* Remove the trailing minimum from a glide, leaving an endpoint pair. */
-static int glide_minimum(char *token)
+/* Remove the final comma and positive millisecond threshold of a call. */
+static int take_minimum(char *token)
 {
     char *cut = strrchr(token, ',');
     if (!cut)
@@ -1305,6 +1305,46 @@ static int glide_minimum(char *token)
     cut[n - 3] = 0;
     long long ms;
     return clarus_datac_int(cut, 1, INT16_MAX, &ms) ? (int)ms : 0;
+}
+
+/* These measured envelopes change only their first time. For a duration
+   below the threshold start at A. Otherwise start 1 ms after S.
+   Retain the tested duration and both time forms for diagnostic probes. */
+static bool timed_attack(dc_select *s, unsigned r, int line, const dc_timed_level *levels,
+                         char **words, int n)
+{
+    char *part = words[1] + 7;
+    int ms = take_minimum(part);
+    if (!ms || r + 1 >= UINT16_MAX)
+        return false;
+    dc_predicate cut = { .op = CLM_N_LT, .arg = ms };
+    if (!strcmp(part, "transition"))
+        cut.name = "lead";
+    else if (!strcmp(part, "interior"))
+        cut.name = "interior";
+    else if (!strcmp(part, "duration"))
+        cut.name = "dur";
+    else
+        return false;
+
+    /* Parse the levels and all subsequent times only once. */
+    memcpy(words[1], "A", 2);
+    if (!dc_timed_action(&s, 1, r, line, levels, words, n, true))
+        return false;
+    dc_action *a = &s->actions[r];
+    if (a->width < 2)
+        return false;
+    s->rules[r + 1] = s->rules[r];
+    if (!add_test(s, &s->rules[r], cut, true))
+        return false;
+    a[1] = *a;
+    size_t bytes = (size_t)(a->width - 1) * sizeof *a->points;
+    a[1].points = clarus_datac_alloc(s->dc, bytes);
+    memcpy(a[1].points, a->points, bytes);
+    a[1].points[0] = (clarus_clm_tform){ CLARUS_AN_S, CLARUS_AN_S, 0, 1, 1 };
+    s->lines[r + 1] = line;
+    s->header.rules++;
+    return true;
 }
 
 static bool short_glide(dc_select *s, unsigned r, int ms)
@@ -1323,7 +1363,7 @@ static bool short_glide(dc_select *s, unsigned r, int ms)
    case, including an unconditional fallback at the end of the level. */
 static bool formant_glide(dc_select *s, unsigned r, char *token, const dc_frequency *frequencies)
 {
-    int ms = glide_minimum(token);
+    int ms = take_minimum(token);
     if (!ms || r + 1 >= UINT16_MAX || !dc_formant_level(s->actions + r, token, frequencies))
         return false;
     s->actions[r + 1] = s->actions[r];
@@ -1343,7 +1383,7 @@ static bool reduced_formants(dc_select *s, unsigned r, int line, char *token, bo
     if (alternate) {
         if (!strncmp(token, "glide(", 6)) {
             token += 6;
-            if (!(ms = glide_minimum(token)))
+            if (!(ms = take_minimum(token)))
                 return false;
         }
         if (!dc_formant_alternate(pair, token, frequencies, part, false))
@@ -1769,8 +1809,14 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             continue;
         }
         if (timed) {
-            if (!dc_timed_action(tracks, count, r, line, levels, w + arrow + 1, n - arrow - 1, db))
+            char **answer = w + arrow + 1;
+            int width = n - arrow - 1;
+            if ((excitation || tilt) && width >= 2 && !strncmp(answer[1], "attack(", 7)) {
+                if (count != 1 || !timed_attack(tracks[0], r, line, levels, answer, width))
+                    goto bad;
+            } else if (!dc_timed_action(tracks, count, r, line, levels, answer, width, db)) {
                 goto bad;
+            }
         } else if (tracks[0]->shaped && !hold(tracks, count, r, w + arrow + 1, n - arrow - 1)) {
             goto bad;
         }

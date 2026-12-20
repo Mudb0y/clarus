@@ -5,6 +5,7 @@
 #: source AH envelopes inferred from the Clarus dede targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
+# Attack times inferred from paired Clarus rules at 274ca71. See docs/EXCITATION.md.
 excitation AH
 level steady 34dB
 within class!=glide,liquid,nasal,fricative,pause
@@ -2229,8 +2230,7 @@ within class!=glide,liquid,nasal,fricative,pause
         within next-transition=at-least-3ms
           within before=l next-join=none
             within two-ahead=nasals,obstruents,j,r,w
-              when transition=under-3ms -> steady A N2A
-              otherwise -> steady S+1 N2A
+              otherwise -> steady attack(transition,3ms) N2A
             end
             within two-ahead=liquids
               when syllable-size=under-3 -> steady S+1 N2A
@@ -2365,8 +2365,7 @@ within class!=glide,liquid,nasal,fricative,pause
     within before=l
       within next-join!=none
         within after=r stress=none
-          when transition=under-10ms -> steady A NA
-          otherwise -> steady S+1 NA
+          otherwise -> steady attack(transition,10ms) NA
         end
         within after!=r
           when word-type=aside sound!=I -> 48dB S A 34dB A+1 NA
@@ -2381,8 +2380,7 @@ within class!=glide,liquid,nasal,fricative,pause
             within word!=first
               within after=liquids
                 within two-back=S,b,d,g,s,v stress=none
-                  when transition=under-10ms -> steady A NA
-                  otherwise -> steady S+1 NA
+                  otherwise -> steady attack(transition,10ms) NA
                 end
                 when two-back!=S,b,d,g,s,v three-ahead=s sound=oe -> steady S+1 NA
               end
@@ -2402,8 +2400,7 @@ within class!=glide,liquid,nasal,fricative,pause
       within two-ahead=vowels-or-pause
         within after=liquids
           within two-back=G,b,k,m,p,t,X stress=none
-            when transition=under-4ms -> steady A YB
-            otherwise -> steady S+1 YB
+            otherwise -> steady attack(transition,4ms) YB
           end
           when after!=l stress=none -> steady S+1 YB
         end
@@ -2466,8 +2463,7 @@ within class!=glide,liquid,nasal,fricative,pause
             end
             within two-back=unlisted,pause,G,OE,b,f,l,p,r,edge
               within stress=none
-                when transition=under-8ms -> steady A N2A
-                otherwise -> steady S+1 N2A
+                otherwise -> steady attack(transition,8ms) N2A
               end
               when sound=I -> steady A+1 YB
             end
@@ -2515,8 +2511,7 @@ within class!=glide,liquid,nasal,fricative,pause
     end
     within word-size=at-least-3
       within after=r onset=none
-        when transition=under-4ms -> steady A NA
-        otherwise -> steady S+1 NA
+        otherwise -> steady attack(transition,4ms) NA
       end
       within after!=r
         within after=vowels
@@ -2639,8 +2634,7 @@ within class!=glide,liquid,nasal,fricative,pause
         within before=glides
           within onset=none
             within after=G,S,Z,f,k,m,n,p,r,s,t,x,X
-              when transition=under-2ms -> steady A NA
-              otherwise -> steady S+1 NA
+              otherwise -> steady attack(transition,2ms) NA
             end
             within after=vowels
               when two-ahead=u after=R sound!=a -> steady S+1 NA
@@ -2676,8 +2670,7 @@ within class!=glide,liquid,nasal,fricative,pause
               when two-back!=R join!=syllable before=@ -> 48dB S A 34dB A+1 R
             end
             within two-back!=vowels onset=none
-              when transition=under-2ms -> steady A R
-              otherwise -> steady S+1 R
+              otherwise -> steady attack(transition,2ms) R
             end
           end
           within after!=glides
@@ -2796,12 +2789,10 @@ within class!=glide,liquid,nasal,fricative,pause
         end
         within previous-class!=vowel,glide onset=none
           within after!=l
-            when transition=under-2ms -> 34dB A R 47dB R NA
-            otherwise -> 34dB S+1 R 47dB R NA
+            otherwise -> 34dB attack(transition,2ms) R 47dB R NA
           end
           within two-back!=@,A,E,E:,E~,I,OE,R,U,Y,a,a~,e,i,j,o,oe~,u,w
-            when interior=under-40ms -> 34dB A R 47dB R NA
-            otherwise -> 34dB S+1 R 47dB R NA
+            otherwise -> 34dB attack(interior,40ms) R 47dB R NA
           end
         end
         otherwise -> 34dB A+1 R 47dB R NA
@@ -2809,15 +2800,13 @@ within class!=glide,liquid,nasal,fricative,pause
       within sound!=E,R,U,a,a~,o,o~,u
         within previous-class=vowel,glide after=glides
           within two-back=G,g,j,s onset=none
-            when interior=under-10ms -> 34dB A R 45dB R NA
-            otherwise -> 34dB S+1 R 45dB R NA
+            otherwise -> 34dB attack(interior,10ms) R 45dB R NA
           end
           when two-back!=vowels,G,g,j,s stress=none -> 34dB S+1 R 45dB R NA
         end
         within previous-class!=vowel,glide onset=none
           within after!=l
-            when transition=under-2ms -> 34dB A R 45dB R NA
-            otherwise -> 34dB S+1 R 45dB R NA
+            otherwise -> 34dB attack(transition,2ms) R 45dB R NA
           end
           when two-back=b,d,l,z,X -> 34dB S+1 R 45dB R NA
         end
@@ -2852,16 +2841,14 @@ within class!=glide,liquid,nasal,fricative,pause
                 when two-back=stops stress=none -> 34dB S+1 R 46dB R NA
               end
               within two-back=unlisted,pause,E:,G,S,Z,d,j,k,l,m,n,r,t,x,edge before!=I
-                when interior=under-25ms -> 34dB A R 46dB R NA
-                otherwise -> 34dB S+1 R 46dB R NA
+                otherwise -> 34dB attack(interior,25ms) R 46dB R NA
               end
             end
             when three-ahead=m before=i after=R -> 34dB S+1 R 46dB R NA
           end
         end
         within previous-class!=vowel,glide,liquid onset=none
-          when transition=under-3ms -> 34dB A R 46dB R NA
-          otherwise -> 34dB S+1 R 46dB R NA
+          otherwise -> 34dB attack(transition,3ms) R 46dB R NA
         end
       end
       within sound!=E,U,a~,o
@@ -2909,8 +2896,7 @@ within class!=glide,liquid,nasal,fricative,pause
             end
           end
           within previous-class!=vowel,glide,liquid onset=none
-            when transition=under-5ms -> 34dB A R 42dB R NA
-            otherwise -> 34dB S+1 R 42dB R NA
+            otherwise -> 34dB attack(transition,5ms) R 42dB R NA
           end
           otherwise -> 34dB A+1 R 42dB R NA
         end
@@ -3297,8 +3283,7 @@ within class!=glide,liquid,nasal,fricative,pause
           end
           within sound!=R
             within after=stops join!=none
-              when interior=under-12ms -> 34dB A R 35dB R NA
-              otherwise -> 34dB S+1 R 35dB R NA
+              otherwise -> 34dB attack(interior,12ms) R 35dB R NA
             end
             within after!=stops two-back=glides
               within after=R fold=under-27ms
@@ -3401,8 +3386,7 @@ within class!=glide,liquid,nasal,fricative,pause
           within syllable!=mid
             within after=S,Z,b,d,f,g,j,l,m,n,r,s,v,x,z,X
               within before!=glides
-                when transition=under-2ms -> steady A R
-                otherwise -> steady S+1 R
+                otherwise -> steady attack(transition,2ms) R
               end
               when transition=at-least-2ms -> steady S+1 NA
             end
@@ -3539,8 +3523,7 @@ within class!=glide,liquid,nasal,fricative,pause
       within previous-class!=vowel,glide,liquid
         within onset=none
           within syllable-size=at-least-3
-            when transition=under-2ms -> steady A N2A
-            otherwise -> steady S+1 N2A
+            otherwise -> steady attack(transition,2ms) N2A
           end
           when next-duration=at-least-8ms -> steady S+1 YB
           when next-join=none -> steady A YB
@@ -3583,8 +3566,7 @@ within class!=glide,liquid,nasal,fricative,pause
     within next-join!=none
       when onset=h join!=syllable -> 44dB S A 34dB A+1 R
       within onset!=h after=velars
-        when interior=under-16ms -> steady A R
-        otherwise -> steady S+1 R
+        otherwise -> steady attack(interior,16ms) R
       end
       otherwise -> steady A+1 R
     end

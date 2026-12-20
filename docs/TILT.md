@@ -82,6 +82,11 @@ at the preceding end and uses zero. The zero is fixed even if you
 rename or change `neutral`. A step takes the first level, its end,
 the second level and its start. The outer endpoints are A and R.
 Use explicit points for other changes, for example `10dB S A 5dB R B`.
+An ordinary sequence can use an [attack](EXCITATION.md#choosing-the-first-time)
+for its first time. For example, British English has
+`neutral attack(interior,5ms) R`. This holds the level from A
+to R when the interior is shorter than 5 ms, and from S+1 to R
+otherwise.
 
 ## Evidence and limits
 

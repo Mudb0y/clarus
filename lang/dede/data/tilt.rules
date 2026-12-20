@@ -8,6 +8,7 @@
 group tilt-glides R j w
 
 # The only nonzero starting tilt is 35 dB. Check z separately from the long releases.
+# Attack times inferred from paired Clarus rules at 274ca71. See docs/EXCITATION.md.
 tilt TL
 level neutral 0dB
 level steep 35dB
@@ -294,8 +295,7 @@ within before=vowels-or-pause
       within two-ahead=vowels-or-pause
         within onset=none
           within after=G,S,Z,f,k,m,n,p,r,s,t,x,X
-            when transition=under-3ms -> neutral A YB
-            otherwise -> neutral S+1 YB
+            otherwise -> neutral attack(transition,3ms) YB
           end
           within after!=vowels two-back!=vowels
             when after!=glides sound=a -> neutral A+1 YB
@@ -410,8 +410,7 @@ within before=vowels-or-pause
           end
         end
         within two-back!=vowels onset=none
-          when transition=under-2ms -> neutral A R
-          otherwise -> neutral S+1 R
+          otherwise -> neutral attack(transition,2ms) R
         end
       end
       within after=R two-back=glides onset=none
@@ -469,12 +468,10 @@ within before=vowels-or-pause
     end
     within previous-class!=vowel,glide onset=none
       within after!=l
-        when transition=under-2ms -> neutral A R
-        otherwise -> neutral S+1 R
+        otherwise -> neutral attack(transition,2ms) R
       end
       within two-back=nasals,obstruents
-        when transition=under-2ms -> neutral A R
-        otherwise -> neutral S+1 R
+        otherwise -> neutral attack(transition,2ms) R
       end
       when two-back=liquids before=O,OE,R,e,i,oe,oe~,o~ two-ahead!=G -> neutral S+1 R
       within two-back!=liquids
@@ -874,8 +871,7 @@ within join!=none,edge
         within before=l next-join=none
           within two-ahead!=vowels-or-pause
             within two-ahead!=l
-              when transition=under-3ms -> neutral A N2A
-              otherwise -> neutral S+1 N2A
+              otherwise -> neutral attack(transition,3ms) N2A
             end
             when syllable-size=under-3 -> neutral S+1 N2A
             when three-ahead!=vowels -> neutral S+1 YNA
@@ -891,8 +887,7 @@ within join!=none,edge
       within next-join=none
         within two-ahead=vowels-or-pause
           within after=liquids two-back=b,t,X
-            when transition=under-4ms -> neutral A YB
-            otherwise -> neutral S+1 YB
+            otherwise -> neutral attack(transition,4ms) YB
           end
           within after!=liquids
             when two-back=glides after=tilt-glides three-ahead=G,I,OE,R,g,o -> neutral S+1 YB
@@ -940,8 +935,7 @@ within join!=none,edge
         otherwise -> neutral A+1 N2A
       end
       within after=liquids two-back=S,Z,b,d,g,s,v
-        when transition=under-10ms -> neutral A NA
-        otherwise -> neutral S+1 NA
+        otherwise -> neutral attack(transition,10ms) NA
       end
       within after!=liquids
         when after=glides two-back!=vowels -> neutral S+1 NA
@@ -1056,8 +1050,7 @@ within join!=none,edge
       within next-onset!=none
         within onset=none
           within after=G,S,Z,f,k,m,n,p,r,s,t,x,X
-            when transition=under-2ms -> neutral A R
-            otherwise -> neutral S+1 R
+            otherwise -> neutral attack(transition,2ms) R
           end
           when after!=vowels two-back=G,R,g,l,w,X -> neutral S+1 R
         end
@@ -1065,8 +1058,7 @@ within join!=none,edge
       end
       within onset=none
         within after=G,S,Z,f,k,m,n,p,r,s,t,x,X
-          when transition=under-2ms -> neutral A NA
-          otherwise -> neutral S+1 NA
+          otherwise -> neutral attack(transition,2ms) NA
         end
         when two-ahead=u after=R sound!=a -> neutral S+1 NA
         within after!=vowels two-back!=vowels
@@ -1081,11 +1073,9 @@ within join!=none,edge
       within after=G,S,Z,f,k,m,n,p,r,s,t,x,X
         within onset=none
           within syllable-size=under-3
-            when transition=under-2ms -> neutral A YB
-            otherwise -> neutral S+1 YB
+            otherwise -> neutral attack(transition,2ms) YB
           end
-          when transition=under-2ms -> neutral A N2A
-          otherwise -> neutral S+1 N2A
+          otherwise -> neutral attack(transition,2ms) N2A
         end
         when syllable-size=at-least-3 -> neutral A+1 N2A
       end
@@ -1164,8 +1154,7 @@ within join!=none,edge
     end
     within previous-class!=vowel,glide onset=none
       within after!=l
-        when transition=under-2ms -> neutral A NA
-        otherwise -> neutral S+1 NA
+        otherwise -> neutral attack(transition,2ms) NA
       end
       when two-back=G,b,d,g,n,s,v,X -> neutral S+1 NA
     end
@@ -1645,8 +1634,7 @@ within before=nasals,obstruents,r
     within after!=fricatives,sonorant-consonants,b,d,g,edge
       when segment-index=under-2 sound!=stops -> neutral A+1 NA
       within segment-index=at-least-2 sound!=stops
-        when transition=under-2ms -> neutral A NA
-        otherwise -> neutral S+1 NA
+        otherwise -> neutral attack(transition,2ms) NA
       end
     end
   end

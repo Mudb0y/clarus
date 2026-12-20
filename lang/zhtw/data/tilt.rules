@@ -14,6 +14,7 @@ group tilt-pair _G _m
 
 # Vowel holds use 1, 2, 3, 5 or 8 dB. Stop and affricate
 # contexts can reset from the steep level.
+# Attack times inferred from paired Clarus rules at 274ca71. See docs/EXCITATION.md.
 tilt TL
 level neutral 0dB
 level slight 1dB
@@ -428,11 +429,9 @@ within before=vowels-or-pause
           within two-back=fricatives,sonorants,_b,_d,_g,edge
             within after!=velars
               within sound=_B
-                when transition=under-2ms -> neutral A R
-                otherwise -> neutral S+1 R
+                otherwise -> neutral attack(transition,2ms) R
               end
-              when transition=under-2ms -> light A R
-              otherwise -> light S+1 R
+              otherwise -> light attack(transition,2ms) R
             end
             when sound=_B -> neutral A+1 R
           end
@@ -444,8 +443,7 @@ within before=vowels-or-pause
       within transition=under-41ms
         within previous-duration=under-115ms
           within after=_s two-back=_B,_E,_G,_H,_X,_Y,_a,_b,_d,_g,_h,_m,_n,_r,_s,_v,_w,_y,edge
-            when transition=under-2ms -> slight A R
-            otherwise -> slight S+1 R
+            otherwise -> slight attack(transition,2ms) R
           end
           within after=retroflexes
             within two-back=_G,_I,_O,_S,_a,_b,_d,_f,_g,_h,_m,_n,_r,_s,_u,_x,_y,_z,edge
@@ -562,8 +560,7 @@ within before=vowels-or-pause
         within transition=under-41ms
           within two-back!=unlisted,pause,_B,_D,_G,_b,_d,_g,_h,_j,_m,_n,_y,edge
             within two-back=voiced after!=_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_u
-              when transition=under-2ms -> strong A R
-              otherwise -> strong S+1 R
+              otherwise -> strong attack(transition,2ms) R
             end
             within two-back=voiceless-fricatives after!=_@,_A,_B,_E,_I,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_u
               when three-ahead=_B,_S,_X,_Y,_Z,_a,_b,_f,_g,_i,_n,_o,_r,_s,_t,_u,_x,_z,edge -> strong S+1 R
@@ -571,8 +568,7 @@ within before=vowels-or-pause
             end
           end
           within two-back=unlisted,pause,_B,_D,_G,_b,_d,_g,_h,_j,_m,_n,_y,edge after!=vowel-nuclei,_h,_k,_p,_t
-            when transition=under-2ms -> strong A R
-            otherwise -> strong S+1 R
+            otherwise -> strong attack(transition,2ms) R
           end
         end
         within transition=at-least-41ms
@@ -588,8 +584,7 @@ within before=vowels-or-pause
     end
     within after=_y
       within sound=_u
-        when transition=under-3ms -> rounded A R
-        otherwise -> rounded S+1 R
+        otherwise -> rounded attack(transition,3ms) R
       end
       when transition=under-3ms -> strong A R
     end
@@ -651,8 +646,7 @@ within before=vowels-or-pause
               end
             end
             within two-back=unlisted,pause,_D,_G,_b,_d,_g,_h,_j,_m,_n,_y,edge after!=_@,_A,_B,_E,_I,_O,_R,_V,_W,_Y,_c,_e,_h,_i,_k,_o,_p,_t,_u
-              when transition=under-2ms -> medium A R
-              otherwise -> medium S+1 R
+              otherwise -> medium attack(transition,2ms) R
             end
           end
           when previous-duration=at-least-111ms after!=pause,_V,_h -> medium S+1 R
@@ -973,8 +967,7 @@ within sound=_Y,_u
   within two-back!=unlisted,_T,_p,_q,_t
     within after=_y
       within sound=_u
-        when transition=under-2ms -> rounded A NA
-        otherwise -> rounded S+1 NA
+        otherwise -> rounded attack(transition,2ms) NA
       end
       when transition=under-2ms -> strong A NA
     end
@@ -1170,8 +1163,7 @@ within before!=_G
       within sound!=_a
         within after=_H
           within sound=_A
-            when transition=under-3ms -> medium A NA
-            otherwise -> medium S+1 NA
+            otherwise -> medium attack(transition,3ms) NA
           end
           when two-ahead=_A next-join!=syllable -> light A NA
         end

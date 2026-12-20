@@ -10,6 +10,7 @@ group consonants _G _S _X _Z _b _d _f _g _h _k _m _n _p _r _s _t _v _x _z
 
 # The 1, 2, 3, 5 and 8 dB intervals are holds. Some include a pause.
 # A steep reset keeps both points at the release.
+# Attack times inferred from paired Clarus rules at 274ca71. See docs/EXCITATION.md.
 tilt TL
 level neutral 0dB
 level slight 1dB
@@ -228,8 +229,7 @@ within before=vowels-or-pause
               end
             end
             within two-back=unlisted,pause,_B,_D,_G,_b,_d,_g,_h,_j,_m,_n,_y,edge after!=_@,_A,_B,_E,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_u
-              when transition=under-2ms -> strong A R
-              otherwise -> strong S+1 R
+              otherwise -> strong attack(transition,2ms) R
             end
           end
           within transition=at-least-41ms
@@ -249,11 +249,9 @@ within before=vowels-or-pause
           within two-back=pause,_@,_A,_B,_E,_G,_H,_I,_O,_R,_S,_Y,_b,_c,_d,_g,_h,_m,_n,_r,_u,_y,edge
             within after!=velars
               within sound=_B
-                when interior=under-4ms -> neutral A R
-                otherwise -> neutral S+1 R
+                otherwise -> neutral attack(interior,4ms) R
               end
-              when transition=under-2ms -> light A R
-              otherwise -> light S+1 R
+              otherwise -> light attack(transition,2ms) R
             end
             when sound=_B -> neutral A+1 R
           end
@@ -292,8 +290,7 @@ within before=vowels-or-pause
     within sound=_Y,_u
       within after=_y
         within sound=_u
-          when transition=under-3ms -> rounded A R
-          otherwise -> rounded S+1 R
+          otherwise -> rounded attack(transition,3ms) R
         end
         when transition=under-3ms -> strong A R
       end
@@ -414,8 +411,7 @@ within before=vowels-or-pause
           within previous-duration=under-100ms
             within interior=under-29ms after=palatals
               within two-back!=_k,_p,_q,_r,_t
-                when transition=under-2ms -> neutral A R
-                otherwise -> neutral S+1 R
+                otherwise -> neutral attack(transition,2ms) R
               end
               within two-back=fricatives
                 when sound=_U -> neutral A R
@@ -667,8 +663,7 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_
     end
     within sound=diphthongs
       within after=glides
-        when transition=under-2ms -> medium A NA
-        otherwise -> medium S+1 NA
+        otherwise -> medium attack(transition,2ms) NA
       end
       within before=_l next-join=none
         when after=diphthongs -> medium A+1 N2A
@@ -678,16 +673,14 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_
     end
     within sound=_i
       within after=glides
-        when transition=under-2ms -> slight A NA
-        otherwise -> slight S+1 NA
+        otherwise -> slight attack(transition,2ms) NA
       end
       when two-ahead=pause before=_l -> slight A+1 YB
       when before=_l next-join=none -> slight A+1 N2A
       otherwise -> slight A+1 NA
     end
     within after=glides
-      when transition=under-2ms -> strong A NA
-      otherwise -> strong S+1 NA
+      otherwise -> strong attack(transition,2ms) NA
     end
     when two-ahead=pause before=_l -> strong A+1 YB
     within two-ahead!=pause before=_l next-join=none
@@ -698,13 +691,11 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_t,_
   end
   within after=glides
     within sound=_o
-      when transition=under-2ms -> rounded A NA
-      otherwise -> rounded S+1 NA
+      otherwise -> rounded attack(transition,2ms) NA
     end
     within before=_G
       within sound=_a
-        when transition=under-2ms -> medium A NA
-        otherwise -> medium S+1 NA
+        otherwise -> medium attack(transition,2ms) NA
       end
       when transition=under-2ms -> light A NA
     end
@@ -860,8 +851,7 @@ within sound!=_A,_B,_E,_I,_W,_a,_e
     within two-back!=unlisted,_T,_k,_q,_t
       within after=_y
         within sound=_u
-          when transition=under-2ms -> rounded A NA
-          otherwise -> rounded S+1 NA
+          otherwise -> rounded attack(transition,2ms) NA
         end
         when transition=under-2ms -> strong A NA
         when before=_l next-join=none -> strong S+1 YB
@@ -1016,8 +1006,7 @@ within next-transition=at-least-2ms
     end
     within sound!=_a
       within after=_H sound=_A
-        when transition=under-3ms -> medium A NA
-        otherwise -> medium S+1 NA
+        otherwise -> medium attack(transition,3ms) NA
       end
       within after!=_H
         within sound=_B
@@ -1031,8 +1020,7 @@ within next-transition=at-least-2ms
         within sound!=_B
           within syllable=first
             within sound=_A before=alveolars three-ahead!=pause
-              when duration=under-5ms -> neutral A NA
-              otherwise -> neutral S+1 NA
+              otherwise -> neutral attack(duration,5ms) NA
             end
             when sound!=_A next-stress=secondary -> light A NA
           end
