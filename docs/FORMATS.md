@@ -195,6 +195,10 @@ family and writes a comment with the byte counts above each generated C array. T
 encoding is private to the compiled library. The source data, standalone `.pack` files, model
 formats and public API are unchanged.
 
+Families with a segment VM program place source manifests last in the
+shared pool. This keeps changes to rule file hashes out of the compression
+history for the programs. The manifest still records every source in order.
+
 Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded decision
 trees. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
 A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `comp_size`

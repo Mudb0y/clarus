@@ -15,6 +15,7 @@
 #include "model/segment_rule.h"
 #include "pack/filter.h"
 #include "pack/lzma.h"
+#include "pack/rule_vm.h"
 
 typedef struct loaded_pack {
     char       *tag;
@@ -105,6 +106,17 @@ static int cmp_sec_ref(const void *pa, const void *pb)
     return a->lang_idx < b->lang_idx ? -1 : a->lang_idx > b->lang_idx ? 1 : 0;
 }
 
+/* A VM pack records every rule source in its manifest. Keep that changing
+   text after the programs so a source hash cannot disrupt their matches. */
+static int cmp_program_ref(const void *pa, const void *pb)
+{
+    const sec_ref *a = pa, *b = pb;
+    bool ma = !strcmp(a->name, "manifest"), mb = !strcmp(b->name, "manifest");
+    if (ma != mb)
+        return ma ? 1 : -1;
+    return cmp_sec_ref(pa, pb);
+}
+
 static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs, int npacks,
                               FILE *report, bool procedural)
 {
@@ -116,11 +128,14 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
     uint32_t nent = 0, cap_ent = 0;
     uint32_t *htab = NULL;
     uint32_t hcap = 0;
+    bool programs = false;
     int rc = 0;
 
     for (int i = 0; i < npacks; i++) {
         if (packs[i].fam_id != fam_id)
             continue;
+        if (clarus_pack_find(&packs[i].p, CLARUS_SEG_PROGRAM))
+            programs = true;
         for (uint32_t s = 0; s < packs[i].p.nsection; s++) {
             const clarus_pk_dirent *d = clarus_pack_at(&packs[i].p, s);
 
@@ -138,7 +153,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         }
     }
     if (nref > 1)
-        qsort(refs, nref, sizeof *refs, cmp_sec_ref);
+        qsort(refs, nref, sizeof *refs, programs ? cmp_program_ref : cmp_sec_ref);
 
     for (size_t r = 0; r < nref; r++) {
         loaded_pack *lp = &packs[refs[r].lang_idx];
