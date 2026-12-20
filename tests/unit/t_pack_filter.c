@@ -281,15 +281,8 @@ static void test_leaf_steps(void)
 
 }
 
-static void test_branch_predictions(void)
+static void check_branch_predictions(uint8_t *encoded, size_t size)
 {
-    /* Eight binary trees. Each set test has a threshold on the left,
-       an extended equality test on the right, and leaves rising by 1. */
-    uint8_t encoded[] = {
-        0x91, 0x01, 0x00, 0x00, 0xAD, 0x70, 0x06, 0x03, 0xF9, 0xEE, 0x0F, 0xA0,
-        0xF0, 0x07, 0xEE, 0x81, 0x81, 0xA5, 0x2C, 0xC9, 0xC0, 0xD5, 0x5B, 0x2A,
-        0xA1, 0x57, 0x1F, 0x46, 0x7A, 0xC1, 0x2A, 0x0E, 0x22, 0x22
-    };
     const uint8_t shape[] = { 0x36, 0x6C, 0xD9, 0xB3, 0x66, 0xCD, 0x9B };
     const uint8_t ops[] = { 128, 160, 223, 47 };
     uint8_t bits[7], op[32], in[8], lt[8], eq[8], leaf[32];
@@ -299,7 +292,7 @@ static void test_branch_predictions(void)
         .size = { sizeof bits, sizeof op, sizeof in, sizeof lt, sizeof eq, sizeof leaf }
     };
 
-    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_OK);
     CHECK(memcmp(bits, shape, sizeof bits) == 0);
     for (unsigned i = 0; i < 8; i++) {
         CHECK(memcmp(op + 4 * i, ops, sizeof ops) == 0);
@@ -307,13 +300,36 @@ static void test_branch_predictions(void)
     }
     for (unsigned i = 0; i < sizeof leaf; i++)
         CHECK_EQ(leaf[i], i + 1);
-    for (size_t i = 0; i < sizeof encoded; i++)
+    for (size_t i = 0; i < size; i++)
         CHECK_EQ(clarus_tree_decode(streams, encoded, i), CLARUS_E_DATA);
+    uint8_t header = encoded[0];
+
     encoded[0] |= 0x20;
-    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
-    encoded[0] = 0x91;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+    encoded[0] = 0xC1;  /* pooled prediction requires branch history */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+    encoded[0] = header;
     streams.size[TREE_OP]--;
-    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+}
+
+static void test_branch_predictions(void)
+{
+    /* Eight binary trees. Each set test has a threshold on the left,
+       an extended equality test on the right, and leaves rising by 1. */
+    uint8_t encoded[] = {
+        0x91, 0x01, 0x00, 0x00, 0xAD, 0x70, 0x06, 0x03, 0xF9, 0xEE, 0x0F, 0xA0,
+        0xF0, 0x07, 0xEE, 0x81, 0x81, 0xA5, 0x2C, 0xC9, 0xC0, 0xD5, 0x5B, 0x2A,
+        0xA1, 0x57, 0x1F, 0x46, 0x7A, 0xC1, 0x2A, 0x0E, 0x22, 0x22
+    };
+    uint8_t pooled[] = {
+        0xD1, 0x01, 0x00, 0x49, 0xC0, 0x04, 0x01, 0x05, 0x42, 0x1F, 0xBD, 0xE7,
+        0xB6, 0x7C, 0xA3, 0x47, 0x6A, 0x29, 0xEE, 0xF8, 0xA2, 0x25, 0x29, 0x92,
+        0x89, 0x81, 0x74, 0xDA
+    };
+
+    check_branch_predictions(encoded, sizeof encoded);
+    check_branch_predictions(pooled, sizeof pooled);
 }
 
 static void test_table_v2(void)

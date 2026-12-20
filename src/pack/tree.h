@@ -22,7 +22,7 @@ enum { TREE_STEPS = 15 };
 #ifdef CLARUS_HOST_TOOL
 typedef struct clarus_tree_rules {
     size_t original, before_branch;
-    bool branch;
+    bool branch, pooled;
     uint16_t step[TREE_STEPS];
     uint32_t hits[TREE_STEPS];
     unsigned count;

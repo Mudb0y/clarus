@@ -275,8 +275,8 @@ zero. A five-bit code of zero means a literal, otherwise the upper four bits are
 one-based step number and the low bit selects subtraction. With no step table, or after
 a longer leaf, misses are literal. A byte with bit 7 set before the rANS state gives
 the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
-branch prediction. Bits 5–6 must be zero. An ordinary rANS state always has bit 7
-of its first byte clear. The compiler compares all three encodings including the
+branch prediction. Bit 6 enables shared predictions and requires bit 4. Bit 5 must be zero. An ordinary rANS state always has bit 7
+of its first byte clear. The compiler compares all four encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
 
@@ -296,6 +296,23 @@ ordinary 12-bit prediction for zero, the adjusted split is
 four shape bits. The extra counters occupy 51 KiB of temporary decoder storage.
 They are released after a model is unpacked. This encoding affects model loading
 only. The uncompressed packs and the synthesis routines keep their existing formats.
+
+**Shared predictions.** The fourth encoding starts each context with observations
+from the same field elsewhere in the model. For opcodes the shared prediction has
+the weight of 64 observations. Recent-list ranks use 8. First argument bytes of the
+same test type and end decisions with the same four shape bits use 4. The decoder
+mixes these observations with the context counts before applying branch history.
+For a weight `w` and shared split `s` the integer prediction is
+
+`((w * s + 4096 * z) * floor(524288 / (w + z + o)) + 262144) >> 19`
+
+clamped to 2 through 4094. That leaves both rANS frequencies positive even after
+the branch update. The split for an individual count pair is
+`floor(4096 * (k * z + 1) / (k * (z + o) + 2))`. If both counts are positive,
+`k = 1`. Otherwise `k = 3 + floor((z + o) / 8)`. On the first exception to a run,
+the existing count is capped at eight before the usual update. The decoder builds
+the transition and reciprocal tables once per model. The tables and extra counts
+take less than 19 KiB and are freed with the other predictions.
 
 **Set membership.** `TREE_SETS` (6) also derives the masks used in categorical tests.
 The declared bit count implies the highest member. For masks of 1 to 64 bits, remove
