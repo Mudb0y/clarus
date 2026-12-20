@@ -78,7 +78,7 @@ Unknown `#:` keys are rejected.
 | `pitch` | `measured` |
 | `accents` | `measured` |
 | `adjustments` | `measured` |
-| `segments` | `authored` |
+| `segments` | `authored`, `measured` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
@@ -160,7 +160,7 @@ const size_t SYMBOL_size = N;
 | `setup` | `count` `clarus_pk_setup` structs (308 bytes each) |
 | `codes` | `count` `clarus_pk_code` structs (32 bytes each), sorted by `(column, name)` |
 | `table/<name>` | `clarus_pk_table` header, `nrow * ncol` `(offset, length)` cells, and NUL-terminated string pool; rows sorted bytewise by key (`count == nrow`) |
-| `rules/seg` | [Sound spellings and context program](RULES.md#bytecode-and-limits) |
+| `rules/seg` | [Shared onset rules](RULES.md#bytecode-and-limits) or [per-phone contexts](SEGMENTS.md#packed-program) |
 | `model/<name>` | Compiled `.clm` blob (section 5.9) |
 | `manifest` | Text manifest (below) |
 

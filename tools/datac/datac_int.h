@@ -210,6 +210,8 @@ int dc_dump(clarus_datac *dc, const char *path, const char *as);
 
 /* --explain MODEL/OUTPUT NAME=VALUE ...: which entry of the model answers, and by which tests.
    The model is section "model/MODEL" of p. 0 or -1 after a message. */
+struct clm_hdr;
+bool dc_set_test(const struct clm_hdr *h, unsigned set, int32_t v);
 int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *const *assign, int nassign);
 /* --eval MODEL: answers the queries on standard input, a line each, on standard output. */
 int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);

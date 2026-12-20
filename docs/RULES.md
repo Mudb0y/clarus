@@ -6,6 +6,7 @@ to split an affricate, fold an h into the following vowel and keep the
 measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules)
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
+For a first edit to a pronunciation, try the [Spanish nasal rule](SEGMENTS.md).
 All 15 languages also have [duration settings](#duration-settings),
 [pause rules](PAUSES.md), [transition decisions](#transition-decisions),
 [consonant releases](#consonant-releases) and
@@ -23,8 +24,8 @@ zig-out/bin/clarus -L ja-JP -o sample.wav '今日はいい天気ですね。'
 zig build check-rules
 ```
 
-With `-Drule-vm`, each language that has `data/realise.rules` uses that file
-in place of `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
+With `-Drule-vm`, all 15 languages use `data/realise.rules` in place of
+`data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
 [transition decisions](#transition-decisions), [consonant releases](#consonant-releases)
 and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
@@ -40,12 +41,15 @@ can still enable the acoustic storage experiment. When both options are
 given, the explicit segment programs take priority.
 
 Use `check-rules` to test a migration. For segments it compiles each program and the
-reference in the same inventory and compares every possible combination of
+reference in the same inventory. For shared onset programs it compares every combination of
 current phone, previous phone, next phone and boundary. It also varies
 stress and the next phone's class whenever either input reads them. The
 checker varies class independently of the phone, even for combinations
 that cannot occur in speech. It resolves the reference flap prediction
-and checks every record field, including source IDs and onset flags. If a change deliberately
+and checks every record field, including source IDs and onset flags.
+[Per-phone programs](SEGMENTS.md#checking-a-change) can read a larger context.
+The compiler checks these by intersecting the possible values of each feature.
+If a change deliberately
 alters a pronunciation, the standalone program still builds. The comparison
 prints a counterexample so you can inspect the difference before deciding
 whether to keep the edit.
@@ -475,8 +479,10 @@ record even when listening alone would miss it.
 ## Write a program
 
 Give the file the ordinary Clarus header. Use `#: kind segments`, the
-language tag, `#: origin authored` and a specific `#: source` identifying
-the evidence used to write the rules. Segment statements select existing
+language tag and a specific `#: source` identifying the evidence used to
+write the rules. Use `#: origin authored` for newly written rules.
+For rules derived from measurements, use `#: origin measured` with
+a `#: corpus` line identifying those measurements. Segment statements select existing
 sounds from the inventory. They contain no acoustic coefficients.
 Use one statement per line. Separate words with spaces or tabs. Begin
 comment lines with `#`. Names are case-sensitive.
@@ -494,6 +500,8 @@ Every phoneme must have exactly one spelling. Names are the symbols in
 | `group open a e o` | Name a set of phonemes. Refer to it later as `$open`. |
 
 A group may also contain earlier groups. Use `edge` for an absent neighbour.
+After the spellings and groups choose either [per-phone contexts](SEGMENTS.md)
+or the shared onset rules described below.
 For example, the following statements fold h into the onset of a vowel.
 
 ```text
@@ -525,7 +533,9 @@ if another clause suppresses the sound of one of them.
 
 ## Bytecode and limits
 
-The `rules/seg` section uses version 1. Its count is the phoneme count.
+The `rules/seg` section uses version 1 for shared onset rules and
+[version 2](SEGMENTS.md#packed-program) for per-phone contexts.
+Its count is the phoneme count. For version 1 the layout is as follows.
 The first two bytes per phoneme specify sound IDs in the low seven bits
 and the trace flag in bit 7. A zero byte marks a missing sound. The
 remaining bytes form a bounded first-match program.
@@ -543,12 +553,12 @@ remaining bytes form a bounded first-match program.
   two realisers. The interpreter needs no heap, recursion or backward jumps.
 - This format allows 63 phonemes, 127 non-pause sound IDs, 255 masks and
   4,096 program bytes excluding spellings. The compiler accepts up to 80
-  words on each line. A language needing longer spellings or more input
-  fields still uses its model.
+  words on each line. Version 2 supports longer spellings and additional
+  input fields.
 
 ## Provenance and migration status
 
-These five programs were written by examining the existing Clarus
+The five shared onset programs below were written by examining the existing Clarus
 inventories and the output of the corresponding Clarus models at
 `3e41be0`. The rule organization and interpreter are new. The spellings
 and exceptions are constrained by the reference behavior. This work does
@@ -562,6 +572,9 @@ not independently establish the origin or licensing of earlier data.
 | [kokr](../lang/kokr/data/realise.rules) | [seg](../lang/kokr/data/realise.clm) | Glide spellings, source marks and boundary-sensitive onset selection | 534,600 |
 | [enus](../lang/enus/data/realise.rules) | [seg and flap](../lang/enus/data/realise.clm) | Vowel and syllabic onsets, glide spellings and the source of a flap | 34,142,304 |
 
-The original reference files remain available for comparison and for
-looking up original leaf numbers. The new inspector reports clause numbers,
-which follow the edited program's order.
+The [other ten programs](SEGMENTS.md#language-notes) use per-phone
+contexts. Together these 15 programs cover all 16 segment trees, including
+the separate US English flap source. The original reference files remain
+available for comparison and for looking up original leaf numbers. The
+inspector reports clause numbers for shared onset programs and instruction
+offsets for per-phone programs. Both can change after an edit.

@@ -326,15 +326,15 @@ static void test_segment_program(void)
         1, RULE_H, RULE_PREV, 0, 0, RULE_PLAIN
     };
     clarus_seg_vm seg;
-    int16_t result[7];
+    int16_t result[RULE_RECORD];
     int32_t features[SEG_FEATURES] = { 0 };
     unsigned clause = 0;
 
     for (size_t size = 0; size < sizeof bytes; size++) {
-        CHECK_EQ(clarus_seg_open(&seg, bytes, size, 2, 4), CLARUS_E_DATA);
+        CHECK_EQ(clarus_seg_open(&seg, bytes, size, 2, 4, RULE_SEG_VERSION), CLARUS_E_DATA);
         CHECK(seg.spelling == NULL);
     }
-    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4), CLARUS_E_OK);
+    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4, RULE_SEG_VERSION), CLARUS_E_OK);
     features[SEG_R_PH] = 1;
     features[SEG_R_PH_PREV] = CLARUS_FEAT_EDGE;
     CHECK_EQ(clarus_run_segments(&seg, features, result, &clause), 7);
@@ -361,7 +361,7 @@ static void test_segment_program(void)
     bytes[18] = RULE_FROM;
     features[SEG_R_PH] = 1;
     features[SEG_R_CLS_NEXT] = CLARUS_FEAT_EDGE;
-    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4), CLARUS_E_OK);
+    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4, RULE_SEG_VERSION), CLARUS_E_OK);
     CHECK_EQ(clarus_run_segments(&seg, features, result, NULL), 7);
     CHECK_EQ(result[2], 0);
     CHECK_EQ(result[3], CLARUS_ONSET_NONE);
@@ -382,8 +382,80 @@ static void test_segment_program(void)
         uint8_t saved = bytes[offset];
 
         bytes[offset] = corrupt[i][1];
-        CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4), CLARUS_E_DATA);
+        CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4, RULE_SEG_VERSION), CLARUS_E_DATA);
         bytes[offset] = saved;
+    }
+}
+
+static void test_scoped_spellings(void)
+{
+    /* A nested test can fall through on either miss. The indexed phone
+       has two traced sounds, with a possible third at a word join. */
+    uint8_t bytes[] = {
+        1, 0, RULE_SOURCE | 2, RULE_SOURCE | 3,
+        1, 0, 5, 0, 0, 0, 0, 0, 0, 0,
+        0, 0, 1, 0,
+        RULE_PLAIN,
+        RULE_IF | RULE_PREV2, CLARUS_RULE_EDGE, 0, 15, 0,
+        RULE_IF | RULE_NOT | RULE_PH_INDEX, RULE_SINGLE, 0, 10, 0,
+        RULE_EMIT + 2, 1, 1, 2, 2, 3, 4, 3, 0, 1,
+        RULE_IF | RULE_AFTER, CLARUS_JU_WORD, 0, 2, 0,
+        RULE_LINK, 1, RULE_LINKED
+    };
+    clarus_seg_vm seg;
+    int32_t v[SEG_FEATURES] = { 0 };
+    int16_t out[RULE_RECORD];
+    unsigned at = 0;
+    for (size_t size = 0; size < sizeof bytes; size++) {
+        CHECK_EQ(clarus_seg_open(&seg, bytes, size, 2, 4, RULE_SCOPED), CLARUS_E_DATA);
+        CHECK(seg.spelling == NULL);
+    }
+    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4, 3), CLARUS_E_DATA);
+    CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4, RULE_SCOPED), CLARUS_E_OK);
+    CHECK_EQ(clarus_run_segments(&seg, v, out, &at), 4);
+    CHECK_EQ(at, 0);
+    v[SEG_R_PH] = 1;
+    CHECK_EQ(clarus_run_segments(&seg, v, out, &at), 7);
+    CHECK_EQ(out[3], 4);
+    v[SEG_R_PH_PREV2] = CLARUS_FEAT_EDGE;
+    v[SEG_R_PH_IN_SYL] = 2;
+    v[SEG_R_JU_AFTER] = CLARUS_JU_WORD;
+    CHECK_EQ(clarus_run_segments(&seg, v, out, &at), 10);
+    CHECK_EQ(out[2], 1);
+    CHECK_EQ(out[7], 1);
+    CHECK_EQ(out[8], -1);
+    CHECK_EQ(out[9], 4);
+    v[SEG_R_PH_IN_SYL] = INT32_MAX;
+    CHECK_EQ(clarus_run_segments(&seg, v, out, &at), 10);
+    CHECK_EQ(at, 11);
+    CHECK_EQ(out[2], -1);
+    CHECK_EQ(out[3], 2);
+    CHECK_EQ(out[5], 1);
+    CHECK_EQ(out[6], 4);
+    CHECK_EQ(out[8], -2);
+    CHECK_EQ(out[9], 1);
+    v[SEG_R_STRESS_PREV] = CLARUS_FEAT_EDGE;
+    CHECK_EQ(clarus_run_segments(&seg, v, out, NULL), 10);
+    v[SEG_R_STRESS_PREV] = 4;
+    CHECK_EQ(clarus_run_segments(&seg, v, out, NULL), 0);
+    v[SEG_R_STRESS_PREV] = 0;
+    v[SEG_R_PH_NEXT3] = 2;
+    CHECK_EQ(clarus_run_segments(&seg, v, out, NULL), 0);
+
+    /* A dispatch into a guard operand or into an inner scope is invalid,
+       even when its byte would be a perfectly valid return instruction. */
+    const uint8_t bad[][2] = {
+        { 4, 255 }, { 14, 2 }, { 16, 11 }, { 17, 1 }, { 19, RULE_IF | RULE_INPUTS },
+        { 20, RULE_SINGLE + 1 }, { 22, 0 }, { 22, 14 }, { 22, 16 }, { 27, 11 },
+        { 29, RULE_EMIT + 3 }, { 30, 0 }, { 33, 4 }, { 34, 4 }, { 38, 5 },
+        { 42, 3 }, { 45, 0 }, { 45, 4 }, { 46, RULE_FROM + 2 }, { 46, RULE_IF }
+    };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        unsigned off = bad[i][0];
+        uint8_t original = bytes[off];
+        bytes[off] = bad[i][1];
+        CHECK_EQ(clarus_seg_open(&seg, bytes, sizeof bytes, 2, 4, RULE_SCOPED), CLARUS_E_DATA);
+        bytes[off] = original;
     }
 }
 #endif
@@ -448,6 +520,7 @@ int main(int argc, char **argv)
     CHECK_EQ(rc, 0);
 #ifdef CLARUS_RULE_VM
     test_segment_program();
+    test_scoped_spellings();
 #endif
     test_segment_rules();
     check_two_words(&L);

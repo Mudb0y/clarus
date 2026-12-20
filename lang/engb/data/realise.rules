@@ -1,0 +1,268 @@
+#: clarus-data 1
+#: kind segments
+#: lang engb
+#: origin measured
+#: source Spellings and context exceptions inferred from the Clarus engb realise.clm model at 3e41be0
+#: corpus Existing segment and phoneme measurements documented in that model
+
+copy p b t d k g f v T D s z S Z m n G l r y w i I e E A a @ c o U u H x X R L
+silent h
+spell C t S
+spell J d Z
+spell Y a y
+spell W a w
+spell O c y
+spell N n
+spell M m
+
+contexts
+
+# After t or d a neighbouring segment can carry an inserted S or Z.
+# The stop itself may also carry that extra sound after its closure.
+# The measured placement exceptions extend to the glides below.
+on p
+  when previous t two-back I next !D,r,@,U,X,R -> emit S=inserted p
+  otherwise plain
+end
+
+on t
+  when two-back Z next !n -> plain
+  within two-back !Z
+    within next !T
+      within next !Z
+        within next b
+          when previous t,v,h,r,w,H two-back !b,w,c,u,X -> emit t S=inserted
+          otherwise plain
+        end
+        within next k
+          when previous c two-back l -> emit t S=inserted
+          otherwise plain
+        end
+        within two-back N
+          when previous d next !A,o,U,M -> emit Z=inserted t
+          otherwise plain
+        end
+        within previous t
+          when next H two-ahead !k,h,C,n,w,@,N -> emit S=inserted t
+          otherwise plain
+        end
+        within next !n next-class !affricate two-back !W
+          within next edge previous !H two-back y stress secondary
+            when previous E -> emit t S=inserted
+          end
+        end
+      end
+      otherwise plain
+    end
+    within two-ahead !U
+      when previous u two-back n -> emit t S=inserted
+      otherwise plain
+    end
+    when previous v,T,Z,n,x -> plain
+  end
+  otherwise emit t S=inserted
+end
+
+on d
+  within next r
+    when after !none -> plain
+    when previous edge two-ahead X,O,N,M -> plain
+    otherwise emit d Z=inserted
+  end
+  within in-syllable mid
+    within two-ahead h
+      within two-back M,edge
+        when next !p,b,t,k,v,T,m,l,y,I,@,c,o,u,H,x,N previous !A,a,@ -> emit d Z=inserted
+        otherwise plain
+      end
+      when next G previous !p,k,A,a,@,c,H,X,Y -> emit d Z=inserted
+      otherwise plain
+    end
+    within previous N
+      when two-back p,b,k,v,l,r,w,I,e,E,A,U,u,H,R,W,O,N,edge two-ahead !p,b,z -> emit d Z=inserted
+      otherwise plain
+    end
+    within phone-index under-5 two-back !s next !S previous !d
+      within next p,b,t,d,k,g,f,v,T,D,s two-back !T previous !f
+        when previous !i two-ahead G three-ahead !z,h,y,i,I,e,E,A,a,c,u,H,x,R,Y,O,M,L -> emit d Z=inserted
+      end
+    end
+    otherwise plain
+  end
+  within after syllable
+    within previous d
+      when two-back p,t,v,T,D,s,h,C,n,G,r,w,i,E,U,X,R,Y,edge three-ahead !i,E,edge -> emit Z=inserted d
+      otherwise plain
+    end
+    within next !h previous !M previous-class vowel,diphthong
+      within two-back x
+        when next t,T,D,S,J,n -> plain
+        otherwise emit d Z=inserted
+      end
+      within next G
+        when two-back t,g,f,S,h,J,y,E,@,c,o,O,N,L,edge -> plain
+        otherwise emit d Z=inserted
+      end
+      within two-ahead !E three-ahead !C two-back !S next s
+        when three-ahead !p,b,k,s,z,Z,h,G,l,a,c,o,u,H,X,R,Y,O,N,L,edge -> emit d Z=inserted
+      end
+    end
+    otherwise plain
+  end
+  when previous h,N,M,L,edge two-ahead e,E,A,a,@,c,o,U,u,H,x,X,R,Y,W,O,N,M,L,edge next p,f,n -> emit d Z=inserted
+  otherwise plain
+end
+
+on k
+  when previous d two-back M next !p,T,z,n,o,X -> emit Z=inserted k
+  otherwise plain
+end
+
+on g
+  within previous t
+    within two-back g
+      when next A,c,L -> plain
+      otherwise emit S=inserted g
+    end
+    when next h stress primary -> emit S=inserted g
+  end
+  otherwise plain
+end
+
+on f
+  when previous t two-back m three-ahead !T,s,h,G,A -> emit S=inserted f
+  otherwise plain
+end
+
+on T
+  when previous d two-back v,h,l,y,W,M two-ahead !p,z,m,l,a,c,Y,edge -> emit Z=inserted T
+  otherwise plain
+end
+
+on D
+  when previous t phone-index !under-4 two-back !b,g,f,T,S,J,G,A,x,R -> emit S=inserted D
+  otherwise plain
+end
+
+on s
+  within two-back H
+    when previous t next !d,k,T,h,J,w,i,I,e,E,A,a,@,c,edge -> emit S=inserted s
+    otherwise plain
+  end
+  when two-back u previous t stress none -> emit S=inserted s
+  otherwise plain
+end
+
+on z
+  within previous t
+    when next m,u,R -> emit S=inserted z
+    when two-back X next !d,T,G,i,I -> emit S=inserted z
+  end
+  otherwise plain
+end
+
+on S
+  when previous t boundary none -> emit S=inserted S
+  otherwise plain
+end
+
+on Z
+  when previous d boundary none -> emit Z=inserted Z
+  otherwise plain
+end
+
+on m
+  within two-back R
+    when previous d next !f,s,l,i,E,A,H,Y -> emit Z=inserted m
+    otherwise plain
+  end
+  when two-back m previous t -> emit S=inserted m
+  otherwise plain
+end
+
+on G
+  when previous t two-back H next !E,A,@ -> emit S=inserted G
+  otherwise plain
+end
+
+on l
+  within two-back W
+    when next I,c three-ahead !p,d,I,E,a,@ -> emit S=inserted l
+    otherwise plain
+  end
+  within previous d
+    when next h two-back !e,a,@,H,x,Y,L,edge -> emit Z=inserted l
+    otherwise plain
+  end
+  when previous t two-back O next !d,k,A,R -> emit S=inserted l
+  otherwise plain
+end
+
+on r
+  when previous !t -> plain
+  when boundary !none two-ahead p,b,t,d,k,g,f,v,D,s,z,S,C,J,m,n,G,l,I,a,H,x,X -> plain
+  otherwise emit S=inserted r
+end
+
+on y
+  when previous h -> aspirate
+  within previous d
+    when boundary !none -> plain
+    when next h three-ahead f,T,S,X,M,L -> plain
+    otherwise emit Z=inserted y
+  end
+  within previous t
+    within boundary none
+      when next p,b,t,d,k,g,f,v,T,D,s,z,S,Z,h,C,J,l two-ahead b,C,e,E,a,u,H,N two-back b,k,T,I,e,E,c,U,u,x,X,R,O -> plain
+      otherwise emit S=inserted y
+    end
+    when next !y,I,E,a,@,c,U,u,H,x -> emit S=inserted y
+  end
+  otherwise plain
+end
+
+on w
+  when previous h -> aspirate
+  within previous d
+    within two-back d,T,D,h,r,edge
+      when next p,f,s,m,X,W,O -> plain
+      otherwise emit Z=inserted w
+    end
+    when boundary syllable next !y,i,E,A,a,@,c,o,U,H,X,R,N,M,L -> emit Z=inserted w
+    otherwise plain
+  end
+  within previous t
+    when two-back y -> emit S=inserted w
+    when boundary syllable next !y,e,E,a,@,c,x,R,Y -> emit S=inserted w
+  end
+  otherwise plain
+end
+
+# R and the left edge trigger a glottal onset for most vowels and
+# syllabic consonants. Only some of them also react to a pause.
+on i I E a @ c H X e u R W O N M L U x
+  within previous h
+    when phone U two-back t next p,d,T,s,z,Z,C,J,r,y,w,i,e,E,@,U,H,R,Y,W,O,N,L -> emit S=inserted U/aspirate
+    when phone x two-back d next !d,v,T,z,S,J,n,l,w,i,I,a,@,U,x,Y,L,edge -> emit Z=inserted x/aspirate
+    otherwise aspirate
+  end
+  when previous R,edge -> glottal
+  when phone i previous i boundary !syllable -> glottal
+  when phone i,I,E,a,@,c,H,X,x boundary pause -> glottal
+  otherwise plain
+end
+
+# A and o use the boundary itself. A repeated o separates at any
+# join other than a syllable join. Y treats a phrase break like a pause.
+on A o
+  when previous h -> aspirate
+  when boundary pause,edge -> glottal
+  when phone o previous o boundary !syllable -> glottal
+  otherwise plain
+end
+
+on Y
+  when boundary phrase,pause,edge -> glottal
+  when previous h -> aspirate
+  otherwise plain
+end

@@ -279,7 +279,7 @@ int clarus_realise_word(const clarus_langdata *L, clarus_stretch *s, uint32_t wo
             if (phone >= s->nphone)
                 return CLARUS_E_INTERNAL;
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_RULE_VM)
-            int16_t result[7];
+            int16_t result[1 + 3 * MAX_SEGS_A_PHONE];
 #endif
 #ifdef CLARUS_RULE_VM
             if (L->segments.spelling) {

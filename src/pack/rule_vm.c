@@ -54,7 +54,77 @@ unsigned clarus_rule_run(const clarus_rule_vm *vm, const uint8_t *input, unsigne
     }
 }
 
-int clarus_seg_open(clarus_seg_vm *seg, const uint8_t *bytes, size_t size, uint32_t phones, uint32_t sounds)
+/* Verify a sequence of independently terminating programs. Offsets
+   must point at program starts, never at operands or inner guards.
+   The end of every conditional block is an instruction boundary. */
+static bool scopes(clarus_seg_vm *seg, const uint8_t *p, size_t size, uint32_t phones, uint32_t sounds)
+{
+    if (size < 2)
+        return false;
+    unsigned masks = clarus_rule_word(p);
+    size_t header = 2u + masks * CLARUS_RULE_MASK + phones * 2u;
+    if (header >= size || size - header > UINT16_MAX)
+        return false;
+    const uint8_t *code = p + header, *offsets = code - phones * 2u;
+    bool found[CLARUS_RULE_EDGE] = { false };
+    uint16_t limit[RULE_DEPTH + 1];
+    unsigned at = 0, depth = 0;
+    limit[0] = (uint16_t)(size - header);
+    bool start = true;
+    while (at < limit[0]) {
+        if (start) {
+            for (unsigned i = 0; i < phones; i++)
+                if (clarus_rule_word(offsets + 2 * i) == at)
+                    found[i] = true;
+            start = false;
+        }
+        unsigned end = limit[depth], op = code[at];
+        if (op & RULE_IF) {
+            if ((op & RULE_SLOT) >= RULE_INPUTS || depth == RULE_DEPTH || end - at < RULE_GUARD ||
+                clarus_rule_word(code + at + 1) >= RULE_SINGLE + masks)
+                return false;
+            unsigned span = clarus_rule_word(code + at + 3);
+            at += RULE_GUARD;
+            if (!span || span > end - at)
+                return false;
+            limit[++depth] = (uint16_t)(at + span);
+            continue;
+        }
+        at++;
+        if (op == RULE_ADD || op == RULE_LINK) {
+            if (at == end || !code[at] || code[at] >= sounds)
+                return false;
+            at++;
+        } else if (op >= RULE_EMIT) {
+            unsigned n = op - RULE_EMIT + 1;
+            if (n > RULE_SOUNDS || n * 3 > end - at)
+                return false;
+            for (unsigned i = 0; i < n; i++, at += 3)
+                if (!code[at] || code[at] >= sounds || code[at + 1] >= phones + 2 || code[at + 2] > 4)
+                    return false;
+        } else if (op != RULE_LINKED && op >= RULE_FROM + phones) {
+            return false;
+        }
+        if (!depth)
+            start = true;
+        else if (at != end)
+            return false;
+        while (depth && at == limit[depth])
+            depth--;
+    }
+    if (!start)
+        return false;
+    for (unsigned i = 0; i < phones; i++)
+        if (!found[i])
+            return false;
+    seg->offsets = offsets;
+    seg->vm.masks = p + 2;
+    seg->vm.code = code;
+    return true;
+}
+
+int clarus_seg_open(clarus_seg_vm *seg, const uint8_t *bytes, size_t size, uint32_t phones, uint32_t sounds,
+                    uint32_t schema)
 {
     if (!seg)
         return CLARUS_E_ARG;
@@ -68,22 +138,51 @@ int clarus_seg_open(clarus_seg_vm *seg, const uint8_t *bytes, size_t size, uint3
             (a & RULE_SOUND) >= sounds || (b & RULE_SOUND) >= sounds)
             return CLARUS_E_DATA;
     }
-    if (clarus_rule_open(&seg->vm, bytes + 2u * phones, size - 2u * phones,
-                         RULE_INPUTS, RULE_FROM + phones) != CLARUS_E_OK)
+    if (schema == RULE_SCOPED) {
+        if (!scopes(seg, bytes + 2u * phones, size - 2u * phones, phones, sounds))
+            return CLARUS_E_DATA;
+    } else if (schema != RULE_SEG_VERSION ||
+               clarus_rule_open(&seg->vm, bytes + 2u * phones, size - 2u * phones,
+                                RULE_PREV2, RULE_FROM + phones) != CLARUS_E_OK)
         return CLARUS_E_DATA;
     seg->spelling = bytes;
     seg->count = phones;
     return CLARUS_E_OK;
 }
 
-int clarus_seg_run(const clarus_seg_vm *seg, const uint8_t input[RULE_INPUTS], int16_t out[7], unsigned *clause)
+static const uint8_t *select_spelling(const clarus_seg_vm *seg, const uint8_t *input)
+{
+    const uint8_t *pc = seg->vm.code + clarus_rule_word(seg->offsets + 2 * input[RULE_PH]);
+    while (*pc & RULE_IF) {
+        unsigned v = input[*pc & RULE_SLOT], id = clarus_rule_word(pc + 1);
+        bool hit = id < RULE_SINGLE ? v == id :
+                   v < RULE_SINGLE && (seg->vm.masks[(id - RULE_SINGLE) * CLARUS_RULE_MASK + (v >> 3)]
+                                       & (1u << (v & 7)));
+        pc += RULE_GUARD + (hit == ((*pc & RULE_NOT) != 0) ? clarus_rule_word(pc + 3) : 0);
+    }
+    return pc;
+}
+
+int clarus_seg_run(const clarus_seg_vm *seg, const uint8_t input[RULE_INPUTS], int16_t *out, unsigned *clause)
 {
     unsigned ph = input[RULE_PH];
 
     if (ph >= seg->count)
         return 0;
     const uint8_t *row = seg->spelling + 2 * ph;
-    unsigned action = clarus_rule_run(&seg->vm, input, clause);
+    const uint8_t *pc = seg->offsets ? select_spelling(seg, input) : NULL;
+    unsigned action = pc ? *pc : clarus_rule_run(&seg->vm, input, clause);
+    if (pc && clause)
+        *clause = (unsigned)(pc - seg->vm.code);
+    if (action >= RULE_EMIT) {
+        out[0] = (int16_t)(action - RULE_EMIT + 1);
+        for (int i = 1; i <= 3 * out[0]; i += 3) {
+            out[i] = pc[i];
+            out[i + 1] = (int16_t)(pc[i + 1] - 2);
+            out[i + 2] = pc[i + 2];
+        }
+        return 1 + 3 * out[0];
+    }
 
     out[0] = action == RULE_MUTE || !row[0] ? 0 : row[1] ? 2 : 1;
     for (int i = 0; i < out[0]; i++) {
@@ -91,7 +190,14 @@ int clarus_seg_run(const clarus_seg_vm *seg, const uint8_t input[RULE_INPUTS], i
         out[2 + 3 * i] = (row[i] & RULE_SOURCE) ? (int16_t)ph : -1;
         out[3 + 3 * i] = i == 0 && action < RULE_FROM ? (int16_t)action : 0;
     }
-    if (out[0] && action >= RULE_FROM)
+    if (action == RULE_ADD || action == RULE_LINK) {
+        int at = 1 + 3 * out[0]++;
+        out[at] = pc[1];
+        out[at + 1] = -1;
+        out[at + 2] = action == RULE_LINK ? 4 : 0;
+    } else if (out[0] && action == RULE_LINKED)
+        out[3] = 4;
+    else if (out[0] && action >= RULE_FROM)
         out[2] = (int16_t)(action - RULE_FROM);
     return 1 + 3 * out[0];
 }

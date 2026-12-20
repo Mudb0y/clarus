@@ -227,7 +227,7 @@ static const char *where(const asked *a, int out, bool node, uint32_t index, cha
     return buf;
 }
 
-static bool set_test(const clm_hdr *h, unsigned set, int32_t v)
+bool dc_set_test(const clm_hdr *h, unsigned set, int32_t v)
 {
     const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + set;
     const uint32_t *words = TABP(h, CLM_T_BITS, uint32_t) + s->bits;
@@ -251,24 +251,24 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
     printf("  %s%s = %d", diagnostic ? "diagnostic only, " : "", name, (int)v);
     if (t->op == CLM_N_IN) {
         int use;
-        hit = set_test(a->h, t->arg, v);
+        hit = dc_set_test(a->h, t->arg, v);
         const char *const *labels = dc_adjustment_labels(name);
         bool shown = false;
         printf("%s", negate ? " not in" : " in");
         if (labels) {
-            if (set_test(a->h, t->arg, CLARUS_FEAT_EDGE)) {
+            if (dc_set_test(a->h, t->arg, CLARUS_FEAT_EDGE)) {
                 printf(" edge");
                 shown = true;
             }
             for (int k = 0; labels[k]; k++)
-                if (set_test(a->h, t->arg, k)) {
+                if (dc_set_test(a->h, t->arg, k)) {
                     printf(" %s", labels[k]);
                     shown = true;
                 }
         } else if (a->dbg && feature_pos(a, o->set, name, &use) >= 0 && a->dbg->use[use].nsym) {
             const dc_dbg_use *u = &a->dbg->use[use];
             for (int k = 0; k < u->nsym; k++)
-                if (set_test(a->h, t->arg, u->sym[k].value)) {
+                if (dc_set_test(a->h, t->arg, u->sym[k].value)) {
                     putchar(' ');
                     dc_print_escaped(stdout, u->sym[k].name, strlen(u->sym[k].name));
                     shown = true;
@@ -325,7 +325,7 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
         for (k = 0; k < n; k++) {
             const clm_guard *t = clm_select_tests(p) + (ops[k] & DC_TEST_ID);
             int32_t v = feat[t->feat], arg = (int16_t)t->arg;
-            bool hit = t->op == CLM_N_IN ? set_test(a->h, t->arg, v) :
+            bool hit = t->op == CLM_N_IN ? dc_set_test(a->h, t->arg, v) :
                        t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
             if (hit == ((ops[k] & DC_NEGATE) != 0))
                 break;
@@ -646,7 +646,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
             name = feature_name(&a, o->set, feat_pos);
             v = feat[feat_pos];
             if (op == CLM_N_IN) {
-                yes = set_test(a.h, (unsigned)arg, v);
+                yes = dc_set_test(a.h, (unsigned)arg, v);
                 printf("  ? %s in set %d", name, (int)arg);
             } else if (op == CLM_N_LT) {
                 yes = v < arg;

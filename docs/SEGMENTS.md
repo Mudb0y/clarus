@@ -1,0 +1,206 @@
+# Editing a phoneme in context
+
+The files below specify the sounds contributed by one phoneme at a time.
+Each file starts with [default spellings and groups](RULES.md#write-a-program).
+The `contexts` line introduces the exceptions. Every symbol is local to
+the language's `phones.tsv`. An uppercase letter can be a different
+phoneme, a different sound or both.
+
+## A first edit
+
+In [Spanish for the United States](../lang/esus/data/realise.rules),
+`n` before `b` sounds like `m`. It keeps `n` as its source. At a pause
+the same input yields `ng`. The group is declared before `contexts`.
+
+```text
+group labial-context p b f m v
+
+contexts
+
+on n
+  when after pause -> emit ng
+  when next k,g,j,edge -> emit ng
+  when next $labial-context -> emit m=n
+  otherwise plain
+end
+```
+
+From the checkout root, build the compiler and try both contexts.
+
+```sh
+zig build host -Drule-vm -Doptimize=ReleaseSmall
+dir=lang/esus/data
+zig-out/host/clarus-datac -o /tmp/esus.pack \
+  "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/realise.rules"
+zig-out/host/clarus-datac --explain segments/seg --pack /tmp/esus.pack phone=n next=b
+zig-out/host/clarus-datac --explain segments/seg --pack /tmp/esus.pack phone=n next=b after=pause
+```
+
+Remove `b` from `labial-context`, recompile the pack and repeat the two
+queries. The first now emits `n`, while the pause still selects `ng`.
+Restore `b` for the reference pronunciation. The final `record` line gives
+a segment count and one triple per sound. Each triple contains the sound
+number, the source phoneme number and the onset and link flags.
+
+## Writing a block
+
+Use `on` followed by one or more individual input phonemes. Each may
+appear in only one such heading. Phones omitted from all headings use
+their ordinary spelling. Finish every block with `otherwise ACTION`
+and `end`. The first matching action returns immediately.
+
+```text
+on i~ e~ a~ o~ u~ L
+  when next $nasal-coda -> add M
+  when phone a~ next L -> add M
+  when after pause phone i~,e~,a~,o~ -> add M
+  otherwise plain
+end
+```
+
+This [Brazilian Portuguese](../lang/ptbr/data/realise.rules) block shares
+the nasal ending across six inputs. The second line of conditions
+isolates the extra `M` before `L` to `a~`. A pause independently adds it
+to four vowels. An input matching more than one condition gets one `M`.
+
+* Put one or more field and value pairs after `when`. All must match.
+  A field may occur once on a line. Separate alternatives with commas
+  without spaces. A leading `!` excludes the entire list or named group.
+* Use `within` with the same conditions to share them across lines.
+  End the block with `end`. An inner `otherwise` is optional. When
+  nothing inside returns, execution continues after that block.
+* Use `$name` for a phoneme group, including in comma lists.
+  Group membership is a property of the original input. Suppression
+  and insertion do not change what neighbouring rules see.
+* Counts start at zero for `phone-index` and normally at one for
+  `syllable-size`. Write `under-4` for values below four or `!under-4`
+  for four and above. Thresholds range from 1 to 63.
+* Lines beginning with `#` are comments. The limit is 80 words per line.
+
+| Field | Values | Inspector default |
+|---|---|---|
+| `phone` | Input phoneme | Required |
+| `previous`, `next`, `two-back`, `two-ahead`, `three-ahead` | Input phoneme or `edge` | `edge` |
+| `boundary`, `after` | Join before or after this phone, one of `none syllable word phrase pause edge` | `none` |
+| `previous-class`, `next-class` | `none vowel diphthong glide liquid nasal fricative affricate stop flap glottal syllabic pause edge` | `edge` |
+| `stress` | `none primary secondary mandarin` | `none` |
+| `previous-stress`, `next-stress` | Adjacent syllable's stress or `edge` | `edge` |
+| `in-syllable`, `in-word`, `in-phrase` | Position of this phone, one of `only first mid last` | `only` |
+| `syllable-size`, `phone-index` | A threshold in a rule, a nonnegative integer for inspection | 1 and 0 respectively |
+
+Inspection treats the fields independently. For a particular utterance,
+supply every relevant field, including the class of a named neighbour.
+
+| Action | Effect |
+|---|---|
+| `plain`, `aspirate`, `glottal`, `double-h` | Use the spelling with the indicated onset on the first sound. |
+| `mute` | Emit nothing. |
+| `from L` | Change the source of the first sound to `L`. |
+| `add M` | Append an ordinary `M` after the spelling. |
+| `link z` | Append a linked `z`. |
+| `linked` | Mark the first sound of the spelling as linked. |
+| `emit S=inserted U/aspirate` | Replace the spelling with an inserted `S` followed by an aspirated `U`. |
+| `emit eu t/linked s/linked` | Emit three sounds with the last two linked. |
+
+An explicit `emit` accepts one to three sounds. Each sound can have an
+optional `=PHONEME` or `=inserted` source followed by an optional
+`/plain`, `/aspirate`, `/glottal`, `/double-h` or `/linked` flag. The
+defaults are no source and a plain onset. A linked sound keeps its
+connection to the source word when carried into another syllable.
+For example, the following Canadian French context produces the last
+record in the table.
+
+```sh
+dir=lang/frca/data
+zig-out/host/clarus-datac --explain segments/seg \
+  "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/realise.rules" \
+  phone=eu previous=v next=t three-ahead=I
+```
+
+## Checking a change
+
+```sh
+dir=lang/ptbr/data
+zig-out/host/clarus-datac --check "$dir/phones.tsv" "$dir/mouth.tsv" \
+  "$dir/realise.rules" "$dir/realise.clm"
+zig build check-rules -Drule-vm
+```
+
+The first command compares one program with its reference. The second
+checks all language programs. For synthesis use `zig build -Drule-vm`.
+It only needs the segment rules and inventories for this stage. The
+reference model is required for comparison. An intentional edit can
+build successfully and still produce a counterexample under `--check`.
+
+The compiler starts with all valid input values on each independent
+axis. It fixes the current phoneme, then intersects those sets with
+the tests of the reference. At each reachable answer it splits the
+remaining sets wherever a compiled guard can take both paths. In each
+resulting region the spelling, action and reference record are constant.
+It compares the complete records using the runtime evaluators and
+checks the selected instruction offset. A counterexample includes the
+phone and a concrete assignment. The real speech pipeline can impose
+more constraints than this comparison.
+
+Counts of 63 and above are indistinguishable to the current instructions.
+The checker refuses a reference that would require finer distinctions.
+It also refuses unsupported features and stops with an error after a
+million regions. The shared onset format uses a separate enumeration
+that also resolves the US English flap source.
+
+## Language notes
+
+The evidence for these ten programs is the Clarus inventory and
+`realise.clm` in each linked directory at `3e41be0`. The earlier
+training history has not been independently established. The new
+programs are marked `measured`. No external implementation material
+was used.
+
+For each phoneme, common outputs supplied a default spelling. We
+combined identical outcomes, shared the same program among phones
+with equivalent behaviour, and chose ordered exceptions where that
+shortened a decision. Rules for nasal assimilation, vowel onsets,
+affricate reduction and linking were then checked against the
+measurements. Many longer lists of neighbours are empirical exceptions.
+They preserve the reference even when an underlying linguistic
+explanation is unknown. A named set is local to its rule file.
+
+| Program | Starting point for an edit | Verified regions |
+|---|---|---:|
+| [German](../lang/dede/data/realise.rules) | Vocalic R, folding h and stressed vowel onsets | 362 |
+| [British English](../lang/engb/data/realise.rules) | Placement of inserted S or Z around t and d, glottal onsets | 251 |
+| [Spain Spanish](../lang/eses/data/realise.rules) | Weakening of b, d, g and the labial context of n | 212 |
+| [US Spanish](../lang/esus/data/realise.rules) | Nasal place and retained source marks on J spellings | 518 |
+| [Finnish](../lang/fifi/data/realise.rules) | Consonant aspiration, doubled h and long vowels | 2,792 |
+| [Canadian French](../lang/frca/data/realise.rules) | Linking, vowel length distinctions and three-sound outputs | 2,130 |
+| [French](../lang/frfr/data/realise.rules) | Muting, linking and nasal endings | 1,908 |
+| [Italian](../lang/itit/data/realise.rules) | Stop closures in repeated affricates and n before velars | 469 |
+| [Polish](../lang/plpl/data/realise.rules) | Repeated affricates and the n versus G alternation | 530 |
+| [Brazilian Portuguese](../lang/ptbr/data/realise.rules) | Nasal M, inserted i and the source of w | 375 |
+
+## Packed program
+
+Version 2 of `rules/seg` keeps the [two-byte spellings](RULES.md#bytecode-and-limits)
+and adds the following fields in order. All two-byte fields are little-endian.
+
+1. A two-byte mask count and eight bytes per membership mask. Bit 63
+   means an absent neighbour on edge-aware axes. The compiler emits up
+   to 4,096 masks. There can be up to 255 named groups.
+2. A two-byte instruction offset per input phoneme. Several phones may
+   share an offset. Offset zero in compiler output returns `plain`.
+3. Up to 65,535 bytes of code. A guard has bit 7 set, bit 6 for negation,
+   a six-bit field number, a two-byte operand and a two-byte forward
+   length. Operands below 64 match a single value. Subtract 64 from
+   larger operands to locate a membership mask. On a miss skip the
+   indicated number of bytes after the guard.
+4. A return has bit 7 clear. Values 0–4 are the shared onset and mute
+   actions. Values starting at 5 name a source phoneme. Values 68–70
+   mean `add`, `link` and `linked`. The first two take a sound byte.
+   Values 71–73 encode one to three explicit triples, each containing
+   a sound byte, source plus two and the flag byte. Source byte zero
+   means inserted, one means absent and two begins the phone inventory.
+
+The loader verifies all paths terminate, each dispatch offset starts a
+program, all guard spans end on instruction boundaries and all IDs are
+in range. It accepts up to 64 nested guards. Execution follows forward
+offsets directly, with no stack of saved conditions or heap allocation.

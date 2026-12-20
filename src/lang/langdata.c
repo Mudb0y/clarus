@@ -87,9 +87,10 @@ int clarus_langdata_open(clarus_langdata *d, const void *bytes, size_t n, clarus
 
 #ifdef CLARUS_RULE_VM
     const clarus_pk_dirent *program = clarus_pack_find(&d->pack, CLARUS_SEG_PROGRAM);
-    if (program && (program->schema != RULE_SEG_VERSION || program->count != nph ||
+    if (program && (program->count != nph ||
                     clarus_pack_find(&d->pack, "model/realise") || clarus_pack_find(&d->pack, "inv/seg") ||
-                    clarus_seg_open(&d->segments, clarus_pack_data(&d->pack, program), program->size, nph, nsnd))) {
+                    clarus_seg_open(&d->segments, clarus_pack_data(&d->pack, program), program->size, nph, nsnd,
+                                    program->schema))) {
         memset(d, 0, sizeof *d);
         return CLARUS_E_DATA;
     }

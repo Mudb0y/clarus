@@ -22,24 +22,42 @@ enum { SEG_OF_FLAP = -3 };
 #include "pack/rule_vm.h"
 #include "model/feat.h"
 
-/* The compiler's comparison and live synthesis must project edges identically. */
+static const uint8_t clarus_seg_feature[RULE_INPUTS] = {
+    SEG_R_PH, SEG_R_PH_PREV, SEG_R_PH_NEXT, SEG_R_JU_BEFORE, SEG_R_STRESS, SEG_R_CLS_NEXT,
+    SEG_R_PH_PREV2, SEG_R_PH_NEXT2, SEG_R_PH_NEXT3, SEG_R_CLS_PREV, SEG_R_JU_AFTER,
+    SEG_R_STRESS_PREV, SEG_R_STRESS_NEXT, SEG_R_POS_SYL, SEG_R_POS_WORD, SEG_R_POS_PHRASE,
+    SEG_R_SYL_NPH, SEG_R_PH_IN_SYL
+};
+
+/* The compiler and live synthesis must project edges identically.
+   All count tests are below 64. Larger counts share the last bin. */
 static inline int clarus_run_segments(const clarus_seg_vm *seg, const int32_t *v,
-                                      int16_t out[7], unsigned *clause)
+                                      int16_t *out, unsigned *clause)
 {
-    uint32_t ph = (uint32_t)v[SEG_R_PH], prev = (uint32_t)v[SEG_R_PH_PREV], next = (uint32_t)v[SEG_R_PH_NEXT];
-    uint32_t before = (uint32_t)v[SEG_R_JU_BEFORE];
-    uint32_t stress = (uint32_t)v[SEG_R_STRESS], cls = (uint32_t)v[SEG_R_CLS_NEXT];
-
-    if (ph >= seg->count || (prev != CLARUS_FEAT_EDGE && prev >= seg->count) ||
-        (next != CLARUS_FEAT_EDGE && next >= seg->count) || before > CLARUS_JU_EDGE ||
-        stress > 3 || (cls != CLARUS_FEAT_EDGE && cls > CLARUS_CL_PAUSE))
-        return 0;
-    uint8_t input[RULE_INPUTS] = {
-        (uint8_t)ph, (uint8_t)(prev == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : prev),
-        (uint8_t)(next == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : next), (uint8_t)before,
-        (uint8_t)stress, (uint8_t)(cls == CLARUS_FEAT_EDGE ? CLARUS_RULE_EDGE : cls)
-    };
-
+    uint8_t input[RULE_INPUTS];
+    unsigned slots = seg->offsets ? RULE_INPUTS : RULE_PREV2;
+    for (unsigned i = 0; i < slots; i++) {
+        uint32_t x = (uint32_t)v[clarus_seg_feature[i]];
+        unsigned limit = seg->count;
+        bool edge = false;
+        switch (i) {
+        case RULE_PH: break;
+        case RULE_BEFORE: case RULE_AFTER: limit = CLARUS_JU_EDGE + 1; break;
+        case RULE_PREV_CLASS: case RULE_NEXT_CLASS: limit = CLARUS_CL_PAUSE + 1; edge = true; break;
+        case RULE_PREV_STRESS: case RULE_NEXT_STRESS: limit = 4; edge = true; break;
+        case RULE_STRESS: case RULE_SYL_POS: case RULE_WORD_POS: case RULE_PHRASE_POS: limit = 4; break;
+        case RULE_SYL_SIZE: case RULE_PH_INDEX:
+            input[i] = x < RULE_SINGLE ? (uint8_t)x : RULE_SINGLE - 1;
+            continue;
+        default: edge = true; break;
+        }
+        if (edge && x == CLARUS_FEAT_EDGE)
+            input[i] = CLARUS_RULE_EDGE;
+        else if (x < limit)
+            input[i] = (uint8_t)x;
+        else
+            return 0;
+    }
     return clarus_seg_run(seg, input, out, clause);
 }
 #endif
