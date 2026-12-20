@@ -233,6 +233,12 @@ int clarus_clm_time(const clarus_clm_tform *f, const int32_t anchors[CLARUS_AN_N
  */
 int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs, int32_t *value);
 
+/* Optional read-only row-major view of a two-input form that just
+   indexes a dense table with its arguments in order. Returns NULL
+   for any other program or key ranges. Valid for the model lifetime. */
+const int32_t *clarus_clm_form_grid(const clarus_clm *m, int out, int32_t row0, uint32_t rows,
+                                    int32_t col0, uint32_t cols);
+
 /* Runs every "check" vector the model carries through the functions above and compares with the
    answers stored beside them. Returns the number of vectors that disagree (0 is a pass), or a
    negative error. *total, if not NULL, receives how many there were. */

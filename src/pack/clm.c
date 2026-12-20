@@ -1289,6 +1289,29 @@ static int64_t operand(const clm_opnd *o, const int32_t *args, int64_t x)
     return o->neg ? -v : v;
 }
 
+const int32_t *clarus_clm_form_grid(const clarus_clm *m, int out, int32_t row0, uint32_t rows,
+                                    int32_t col0, uint32_t cols)
+{
+    const clm_hdr *h = header(m);
+    const clm_out *o = output(h, out);
+    if (!o || o->type != CLM_O_FORM || o->b != 1 || o->c != 2 || !rows || !cols)
+        return NULL;
+    const clm_step *s = TAB(h, CLM_T_STEP, clm_step) + o->a;
+    if (s->op != CLM_F_LOOKUP || s->o[1].kind != CLM_A_ARG || s->o[1].neg || s->o[1].v != 0 ||
+        s->o[2].kind != CLM_A_ARG || s->o[2].neg || s->o[2].v != 1)
+        return NULL;
+    const clm_table *t = TAB(h, CLM_T_TABLE, clm_table) + s->o[0].v;
+    const int32_t *vals = TAB(h, CLM_T_INT, int32_t);
+    if (t->n1 != rows || t->n2 != cols)
+        return NULL;
+    /* Model opening already checked that each axis increases strictly.
+       Matching both ends and the length proves it contains no gaps. */
+    if (vals[t->k1] != row0 || vals[t->k1 + rows - 1] != (int64_t)row0 + rows - 1 ||
+        vals[t->k2] != col0 || vals[t->k2 + cols - 1] != (int64_t)col0 + cols - 1)
+        return NULL;
+    return vals + t->val;
+}
+
 int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs, int32_t *value)
 {
     const clm_hdr *h = header(m);
