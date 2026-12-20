@@ -462,7 +462,7 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         /* An inclusive count interval uses a pair of existing thresholds.
            This keeps the cut points available for diagnostic reuse. */
         if (upper && *yes && arg[0] >= '0' && arg[0] <= '9' &&
-            (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION ||
+            (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION || section == DC_TILT ||
              !strcmp(token, "phrase-syllables") || !strcmp(token, "phrase-words") || !strcmp(token, "phrase-index"))) {
             t->name = thresholds[i].feature;
             t->op = CLM_N_LT;
@@ -1301,7 +1301,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     dc_select *tracks[MAX_BANDS];
     dc_select *band_levels = NULL, *band_spans = NULL;
     bool band_span = false;
-    bool db = section == DC_FRICATION;
+    bool tilt = section == DC_TILT;
+    bool db = tilt || section == DC_FRICATION;
     bool timed = db || section == DC_GLOTTAL;
     dc_timed_level *levels = NULL;
     int count = 0;
@@ -1331,13 +1332,18 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         if (!count && timed) {
             static const char *const source[] = { "OQ", "DI", NULL };
             static const char *const noise[] = { "A1F", "A2F", "A3F", "A4F", "A5F", "AB", NULL };
-            if (strcmp(w[0], db ? "frication" : "glottal") || n < 2 || n > (db ? DC_LEVEL_COLUMNS : 2) + 1)
+            const char *keyword = tilt ? "tilt" : db ? "frication" : "glottal";
+            int columns = tilt ? 1 : db ? DC_LEVEL_COLUMNS : 2;
+            if (strcmp(w[0], keyword) || n < 2 || n > columns + 1)
                 goto bad;
             levels = NULL;
             count = n - 1;
             for (int j = 0; j < count; j++) {
                 const char *name = w[j + 1];
-                if (dc_name_find(db ? noise : source, name) < 0 && !(db && count == 1 && !strcmp(name, "AF")))
+                bool allowed = tilt ? !strcmp(name, "TL") :
+                               db ? dc_name_find(noise, name) >= 0 || (count == 1 && !strcmp(name, "AF")) :
+                               dc_name_find(source, name) >= 0;
+                if (!allowed)
                     goto bad;
                 dc_select *s = begin_track(dc, f, line, name, &dc->adjustments);
                 if (!s)
@@ -1627,7 +1633,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         }
         continue;
     bad:
-        clarus_datac_error(dc, f, line, "%s", db ? "invalid frication track, level, condition or time" :
+        clarus_datac_error(dc, f, line, "%s", tilt ? "invalid tilt track, level, condition or time" :
+                           db ? "invalid frication track, level, condition or time" :
                            section == DC_GLOTTAL ? "invalid glottal track, level, condition or time" :
                            section == DC_BANDS ? "invalid acoustic band, condition, span or frequency" :
                            section == DC_HEIGHTS ? "invalid pitch height, condition or units" :
@@ -1641,7 +1648,8 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
         return -1;
     }
     if (count || (scalar ? !started : !dc->adjustments))
-        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", db ? "a frication program" :
+        clarus_datac_error(dc, f, 0, "expected %s ending with otherwise", tilt ? "a tilt program" :
+                           db ? "a frication program" :
                            section == DC_GLOTTAL ? "a glottal program" :
                            section == DC_BANDS ? "a level and span" :
                            section == DC_HEIGHTS ? "a pitch height" :
@@ -1658,7 +1666,7 @@ int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int
     int rc = parse_programs(dc, f, first, unit, section);
     if (rc < 0 && (section == DC_OWNERSHIP || section == DC_COUNTS || section == DC_PLACEMENT || section == DC_HEIGHTS))
         dc->pitch_programs = NULL;
-    else if (rc < 0 && (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION))
+    else if (rc < 0 && (section == DC_BANDS || section == DC_GLOTTAL || section == DC_FRICATION || section == DC_TILT))
         dc->adjustments = NULL;
     else if (rc < 0)
         dc->timing_programs = NULL;

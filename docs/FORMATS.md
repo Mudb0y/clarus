@@ -731,6 +731,8 @@ gives a shape followed by zero to four levels in point order. A
 [frication band record](FRICATION.md) has the same layout with up to
 five levels. The [overall noise level](NOISE.md) allows up to six.
 A burst has four points including both sides of the release.
+A [spectral tilt record](TILT.md) allows up to eight levels.
+A reset preserves both points at each shared interval boundary.
 The shape has one time form per level. In the pitch feature set, the first
 value in a [pitch time record](PLACEMENT.md) identifies a shape
 with one time form. The second selects its reference

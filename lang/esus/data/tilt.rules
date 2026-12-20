@@ -1,0 +1,776 @@
+#: clarus-data 1
+#: kind tilt
+#: lang esus
+#: origin measured
+#: source Spectral tilt intervals inferred from the Clarus esus targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group alveolars R d l n r s t z
+group fricatives B D G S f j s z v Z
+group glides w y
+group labials B b m p w
+group liquids L R l r
+group nasals N m n ng
+group oral-stops b d g k p t
+group palatals L N y
+group vowels a e i o u
+
+# The strongest tilt also occurs outside B. The 50 dB resets
+# retain a separate interval for the next transition.
+tilt TL
+level neutral 0dB
+level deep 50dB
+level strongest 60dB
+level steep 35dB
+
+within sound=pause,G,R,S,f,j,l,m,n,r,s,z,ng,v,Z
+  within sound=l
+    when after=pause,a,e,i,o,u,edge -> neutral A R
+    when after=glides two-back=vowels -> neutral A R
+    within after=unlisted,pause,a,e,i,k,o,p,t,u,ng,edge
+      when interior=at-least-24ms -> neutral S+5 R
+      when interior=at-least-20ms -> neutral R-21 R
+    end
+    otherwise -> neutral S R
+  end
+  within before=d
+    within sound=s
+      when stress=none next-stress=primary next-join!=none -> 10dB A R
+      when stress!=none word-accent!=weak -> neutral A R
+      otherwise -> 20dB A R
+    end
+    when after=l sound=G -> 30dB A R
+  end
+  within before!=d
+    within before=l
+      when sound=G -> 30dB A R
+      within sound=s stress=none
+        when next-stress=primary next-join!=none -> 10dB A R
+        otherwise -> 20dB A R
+      end
+    end
+    within before!=l
+      within next-pause=annotation sound!=R,S,f,j,r,s,z,ng,v,Z
+        within next-transition=at-least-35ms
+          within next-transition=under-36ms
+            when after=l -> reset 30dB R NA-5 NA
+            otherwise -> reset neutral R NA-5 NA
+          end
+          when after=l -> reset 30dB R R+30 NA
+          otherwise -> reset neutral R R+30 NA
+        end
+        when next-transition=at-least-30ms -> reset neutral R R+15 NA
+        within interior=at-least-5ms next-transition=at-least-28ms
+          when after=liquids -> reset 30dB R NA-14 NA
+          otherwise -> reset neutral R NA-14 NA
+        end
+        when interior=11..14ms -> reset neutral R A+15 NA
+        within interior=at-least-5ms
+          within interior=under-15ms
+            within two-back=B,G,L,b,d,j,m,n,o,s,t,u,y,v,Z
+              when after=u sound=fricatives -> reset neutral R M+8 NA
+              when after=a stress!=none -> reset neutral R M+8 NA
+            end
+            when after=o stress!=none -> reset neutral R M+9 NA
+            within two-back=B,G,L,b,d,j,m,n,o,s,t,u,y,v,Z
+              when after=S,a,e,i,o,s,u,y -> reset neutral R M+7 NA
+              when after=S,Z sound=fricatives -> reset neutral R M+7 NA
+            end
+            when after=e,i -> reset neutral R M+8 NA
+            within two-back!=B,G,L,b,d,j,m,n,o,s,t,u,y,v,Z
+              within after!=B,N,R,S,d,f,g,j,s,ng,Z
+                when after=liquids -> reset 30dB R M+7 NA
+                otherwise -> reset neutral R M+9 NA
+              end
+              when after=B,N,j,Z stress!=none sound=fricatives -> reset neutral R M+7 NA
+            end
+            when after=B,N,j,Z stress!=none two-back=a -> reset neutral R M+10 NA
+            otherwise -> reset neutral R M+6 NA
+          end
+          within next-transition=under-15ms
+            when stress=none syllable-size=under-3 sound!=fricatives -> reset neutral R R+5 NA
+            when two-back=D,R,S,a,b,d,e,g,i,k,o,r,s,t,y,v,Z stress=none -> reset neutral R R+6 NA
+            when after=S sound!=fricatives -> reset neutral R R+5 NA
+            when after=s sound=fricatives -> reset neutral R A+19 NA
+            when after=a,e,i,u sound=fricatives two-back=fricatives -> reset neutral R A+19 NA
+            when sound=fricatives word-size=under-6 after=a -> reset neutral R A+19 NA
+            within two-back=D,R,S,a,d,i,t,y
+              when after=D,N,R,S,a,e,i,k,s,t,u,w -> reset neutral R R+6 NA
+              when after!=fricatives -> reset 30dB R R+6 NA
+            end
+            when two-back!=D,R,S,a,d,i,t,y sound!=fricatives -> reset neutral R R+5 NA
+            otherwise -> reset neutral R A+19 NA
+          end
+          within interior=under-27ms
+            when after=L,b,i,j,r,t,u,y two-back!=d syllable-size=under-6 -> reset neutral R A+33 NA
+            within after!=L,b,i,j,r,t,u,y
+              when after=liquids -> reset 30dB R A+33 NA
+              when two-back=alveolars after!=nasals -> reset neutral R A+33 NA
+            end
+            otherwise -> reset neutral R A+27 NA
+          end
+          within duration=under-50ms
+            when duration=at-least-49ms -> reset neutral R M+35 NA
+            within interior=under-33ms
+              within sound=fricatives
+                when after=i stress=none -> reset neutral R M+34 NA
+                when after=D,a,d,e,i,p -> reset neutral R M+27 NA
+                when after!=L,l,u,y -> reset neutral R M+21 NA
+                when after!=vowels stress!=none -> reset neutral R M+24 NA
+                when after=glides -> reset neutral R NA>PA@1/5+1 NA
+                when after=alveolars -> reset 30dB R M+34 NA
+                when after!=vowels -> reset neutral R M+31 NA
+              end
+              within sound!=fricatives
+                when after=vowels -> reset neutral R M+28 NA
+                when after!=glides -> reset neutral R M+22 NA
+              end
+              when after=labials -> reset neutral R M+25 NA
+            end
+          end
+        end
+        within duration=under-50ms interior=33..39ms
+          when sound!=fricatives -> reset neutral R R+10 NA
+          when after!=glides -> reset neutral R M+26 NA
+        end
+        within interior=at-least-5ms
+          within duration=under-50ms
+            when interior=under-40ms -> reset neutral R M+30 NA
+            when sound=fricatives -> reset neutral R M+32 NA
+          end
+          within sound=fricatives
+            when two-back=G,S,d,e,g,i,j,m,n,o,s,u,z after!=o -> reset neutral R R+11 NA
+            when two-back!=G,S,d,e,g,i,j,m,n,o,s,u,z stress!=none -> reset neutral R M+37 NA
+            otherwise -> reset neutral R M+39 NA
+          end
+          otherwise -> reset neutral R R+12 NA
+        end
+      end
+      when sound=B,D,G after=l -> 30dB A R
+      within next-pause!=annotation
+        when after=l before=r sound=s stress=none -> 20dB A R
+        within before=r sound=s stress=none
+          when next-join!=none next-stress!=none -> 10dB A R
+          otherwise -> 20dB A R
+        end
+        within after!=l before=pause sound!=S,f,j,r,s,ng
+          when interior=at-least-61ms -> reset neutral R R+30 NA
+          within previous-duration=at-least-131ms
+            when sound=fricatives -> reset neutral R NA-5 NA
+            when interior=under-50ms -> reset neutral R R+12 NA
+            otherwise -> reset neutral R R+15 NA
+          end
+          when interior=at-least-60ms -> reset neutral R NA-5 NA
+          within interior=at-least-7ms
+            when interior=under-12ms -> reset neutral R M+7 NA
+            when interior=under-15ms -> reset neutral R A+15 NA
+            within interior=under-22ms
+              when sound=fricatives -> reset neutral R A+19 NA
+              otherwise -> reset neutral R R+5 NA
+            end
+            when interior=under-27ms -> reset neutral R R+6 NA
+            when interior=under-33ms -> reset neutral R M+28 NA
+            when interior=under-41ms -> reset neutral R M+35 NA
+          end
+        end
+        when before=pause sound!=S,f,j,r,s,ng interior=at-least-7ms after=o -> reset neutral R R+12 NA
+        when after!=l before=pause sound!=S,f,j,r,s,ng interior=at-least-7ms -> reset neutral R R+15 NA
+      end
+    end
+  end
+  otherwise -> neutral A R
+end
+
+within sound=L,g,k,p,t
+  within before=oral-stops
+    when sound=k,p -> neutral A R
+    within sound=G,g,j,k,ng
+      when next-join!=none -> neutral A B
+      when after=edge -> reset steep R B
+    end
+  end
+  within before!=oral-stops
+    within next-join=none
+      within before=fricatives
+        when sound=k -> neutral A R
+        when after=edge sound=G,g,j,k,ng -> reset steep R B
+      end
+      when after=edge sound=g -> reset steep R B
+      when before!=fricatives sound=g after=pause -> reset steep R B
+      when sound=g after=vowels before=vowels -> reset steep R B
+    end
+    within next-join!=none
+      when sound=g -> neutral A B
+      when sound=G,g,j,k,ng before=fricatives -> neutral A R
+      when before=pause sound=labials -> neutral A R
+    end
+  end
+  otherwise -> reset neutral R B
+end
+
+within fold=at-least-1ms
+  within before=unlisted,pause,a,e,i,o,u,w,y,edge
+    within next-join=none
+      when two-ahead=pause,a,e,i,o,u -> neutral A+1 YB
+      otherwise -> neutral A+1 N2A
+    end
+    when before!=glides -> neutral A+1 R
+  end
+  otherwise -> neutral A+1 NA
+end
+
+within before!=unlisted,pause,a,e,i,o,u,w,y,Z,edge
+  within after!=unlisted,k,p,t,ng
+    within sound=vowels
+      within duration=under-5ms
+        when after=edge -> neutral S+1 NA
+        when join!=none after=glides -> neutral A+1 NA
+        when after!=pause,a,e,i,o,u,edge join!=syllable -> neutral A NA
+      end
+      within duration=at-least-5ms next-transition=under-2ms
+        when previous-class=glide,liquid,nasal before=ng after=glides -> neutral A NA
+        when after=y sound=e -> neutral A NA
+        when previous-class=glide,liquid,nasal before=z after=L sound!=a -> neutral A NA
+        when after=B,D,L,N,R,b,d,f,r,s,w,y,z,v,edge previous-class=glide,liquid,nasal -> neutral S+1 NA
+      end
+      when next-transition=under-2ms sound=a after=edge -> neutral S+1 NA
+      within duration=at-least-5ms
+        within next-transition=under-2ms
+          within sound=i
+            when after=B next-join!=none before!=fricatives -> neutral A NA
+            when after=B,b,f,v -> neutral S+1 NA
+          end
+          when sound=e after=B,f,v -> neutral S+1 NA
+          when after=B,D,L,N,R,d,r,s,w,y,z,edge sound!=a,e,i -> neutral S+1 NA
+        end
+        when after!=pause,a,e,i,o,u next-transition=under-2ms -> neutral A NA
+        within next-transition=under-3ms two-ahead=pause
+          within before=B,D,L,R,j,k,l,p,s,t,z,ng,v
+            when after=l -> neutral A NA
+            when after=j sound!=i -> neutral A NA
+          end
+          when before=R sound=e after=D -> neutral A NA
+          when before!=B,D,L,R,j,k,l,p,s,t,z,ng,v after=D,N,w,y sound=e -> neutral A NA
+        end
+        when after=B sound=e -> neutral S+1 NA
+        within after!=pause,D,N,a,e,i,o,u,w,y next-transition=under-3ms two-ahead=pause before!=B,D,L,R,j,k,l,p,s,t,z,ng,v sound!=u
+          when after!=s -> neutral A NA
+          when sound!=o -> neutral A NA
+        end
+        within next-transition=under-3ms two-ahead!=pause before=r
+          when after=G,g,j,k,ng -> neutral A NA
+          when after=y sound=i -> neutral A NA
+        end
+        when after!=pause,a,e,i,o,u -> neutral S+1 NA
+      end
+      otherwise -> neutral A+1 NA
+    end
+    when sound=B -> deep A R
+    within sound=glides
+      when after=vowels -> omit
+      when syllable=mid two-back!=vowels -> neutral S R
+      when after=w,y,edge two-back=a,e,i,o,u,edge -> neutral A R
+      otherwise -> neutral S R
+    end
+    when sound=nasals -> 15dB A R
+    within sound=fricatives
+      when next-join!=none next-stress!=none -> 10dB A R
+      when stress=none -> 20dB A R
+      when next-join!=none -> 20dB A R
+    end
+    within sound!=fricatives
+      within after=N,a,e,i,m,n,o,u,edge
+        when before=r sound=alveolars -> reset steep R B
+        when before=l sound=alveolars -> reset steep R B
+        otherwise -> steep A R
+      end
+      when sound!=alveolars -> 30dB A R
+      when after=l -> neutral A R
+      when before=r -> reset 10dB R B
+    end
+  end
+  within after=unlisted,k,p,t,ng
+    within transition=at-least-7ms
+      when sound!=glides -> neutral S+6 NA
+      within transition=under-15ms duration=at-least-25ms
+        when after=labials -> neutral R-20 R
+        otherwise -> neutral R-21 R
+      end
+      otherwise -> neutral S+5 R
+    end
+    within duration=under-5ms
+      when sound=vowels -> neutral A NA
+      when sound=glides -> neutral S R
+      when sound=B -> deep A R
+      when sound=labials -> 30dB A R
+      when sound=nasals -> 15dB A R
+      within sound=fricatives two-back=N,R,S,a,k,p,s,t,w
+        when before=b -> 20dB A R
+        when before=R after=alveolars -> 20dB A R
+      end
+      when stress=none before=b,k,n next-join!=none -> 10dB A R
+      within sound=fricatives two-back!=N,R,S,a,k,p,s,t,w
+        when stress=none -> 20dB A R
+        when next-join!=none after!=labials -> 20dB A R
+      end
+    end
+    within duration=at-least-5ms
+      within sound=vowels
+        when transition=2..5ms -> neutral S+1 NA
+        otherwise -> neutral A NA
+      end
+      when sound=B -> deep A R
+      when sound=nasals -> 15dB A R
+      within sound!=D,d
+        when sound!=glides -> 30dB A R
+        when three-ahead=oral-stops before=k -> neutral S+5 R
+      end
+      within three-ahead=oral-stops
+        when before=g sound=labials -> neutral S+5 R
+        when before=b next-join=none sound=labials -> neutral S+5 R
+      end
+      within sound!=D,d three-ahead!=oral-stops two-back=G,L,N,R,S
+        when before=l -> neutral S+5 R
+        when two-ahead=i three-ahead!=liquids -> neutral S+5 R
+      end
+      when three-ahead!=oral-stops two-back!=G,L,N,R,S two-ahead=S sound=labials before!=fricatives -> neutral S+5 R
+      when sound!=D,d -> neutral S R
+      when next-join=none stress!=none -> 10dB A R
+      within sound=fricatives
+        when next-stress=none -> 20dB A R
+        when next-join=none -> 20dB A R
+      end
+    end
+  end
+  otherwise -> 10dB A R
+end
+
+within next-join=none
+  within sound=glides
+    within after=pause,a,e,i,o,u,edge
+      when join=none -> omit
+      otherwise -> neutral A R
+    end
+    within after!=unlisted,pause,a,e,i,k,o,p,t,u,ng,edge
+      when join=none segment-index=under-2 -> neutral S R
+      when after=glides two-back=vowels -> neutral A R
+    end
+    within after=unlisted,pause,a,e,i,k,o,p,t,u,ng,edge
+      when interior=under-7ms transition=at-least-20ms after!=labials sound!=labials -> neutral R-21 R
+      within transition=at-least-6ms
+        when interior=at-least-7ms next-transition=under-7ms syllable-index=at-least-4 -> neutral R-20 R
+        when next-transition=under-7ms interior=at-least-13ms after!=labials -> neutral R-21 R
+        within interior=at-least-7ms next-transition=at-least-7ms transition=under-15ms
+          within two-ahead=o
+            when after=alveolars -> neutral R-21 R
+            otherwise -> neutral R-20 R
+          end
+          when two-back=w -> neutral R-21 R
+          when three-ahead=B two-back=fricatives -> neutral R-21 R
+        end
+        otherwise -> neutral S+5 R
+      end
+    end
+    otherwise -> neutral S R
+  end
+  within sound=D
+    when stress=none -> 20dB A R
+    otherwise -> 10dB A R
+  end
+  when sound=nasals -> 15dB A R
+  within phoneme=J
+    when after!=N,a,e,i,l,m,n,o,u,edge -> 10dB A R
+    when after=liquids -> neutral A R
+    otherwise -> steep A R
+  end
+  within tail=at-least-3ms
+    when after=pause,N,m,n,edge -> reset steep R B
+    when sound!=alveolars -> reset 30dB R B
+    when after=l -> reset neutral R B
+    otherwise -> reset 10dB R B
+  end
+  within sound!=vowels
+    within stress=none
+      when sound=fricatives after=u before!=e,i,w,y,Z -> 30dB A R
+      when after=o before!=e,i,w,y,Z -> 30dB A R
+      when after!=unlisted,B,a,ng sound=fricatives -> deep A R
+      when after=o before!=fricatives -> 30dB A R
+      when after=i before!=fricatives -> 30dB A R
+      when after=pause,N,e,i,m,n,o,u,edge -> steep A R
+      when sound=alveolars after=l -> neutral A R
+      when after!=unlisted,B,a,ng sound=alveolars -> 10dB A R
+      when before=e,i,w,y,Z sound=fricatives -> deep A R
+      when after=unlisted,a,ng before=fricatives -> steep A R
+      when before=fricatives sound=alveolars -> 10dB A R
+    end
+    within stress!=none
+      when after=a,o,u before=a,o,u -> 40dB A R
+      when before=vowels -> strongest A R
+      when sound=fricatives -> deep A R
+      within after=pause,N,a,e,i
+        when join=syllable after!=nasals -> 30dB A R
+        when before=labials after=vowels -> 30dB A R
+      end
+      when after=pause,N,a,e,i,m,n,o,u,edge -> steep A R
+      within sound=alveolars
+        when after=l -> neutral A R
+        otherwise -> 10dB A R
+      end
+    end
+    otherwise -> 30dB A R
+  end
+  within before=fricatives
+    within after!=unlisted,pause,a,e,i,k,o,p,t,u,ng
+      within next-transition=under-2ms
+        within two-back!=o
+          when next-stress=edge after=B,r,w sound=e,i -> neutral S+1 NA
+          when next-stress!=edge after=R sound=i -> neutral S+1 NA
+        end
+        within after!=edge
+          when two-back!=o -> neutral A NA
+          when sound!=e -> neutral A NA
+        end
+      end
+      when next-transition=at-least-2ms duration=under-5ms after!=edge -> neutral A NA
+    end
+    within after=unlisted,pause,a,e,i,k,o,p,t,u,ng
+      when transition=at-least-7ms -> neutral S+6 NA
+      when after!=oral-stops -> neutral A+1 NA
+      when after=labials sound=a,o -> neutral S+1 NA
+      when three-ahead!=f,i,k,m -> neutral A NA
+    end
+    otherwise -> neutral S+1 NA
+  end
+  within after=unlisted,k,p,t,ng
+    within two-ahead=pause,a,e,i,o,u
+      when transition=at-least-7ms -> neutral S+6 YB
+      when transition=2..5ms -> neutral S+1 YB
+      otherwise -> neutral A YB
+    end
+    when transition=at-least-7ms -> neutral S+6 N2A
+    when transition=2..5ms -> neutral S+1 N2A
+    otherwise -> neutral A N2A
+  end
+  within two-ahead=pause,a,e,i,o,u
+    within duration=under-5ms
+      when after!=unlisted,pause,N,R,a,e,i,k,o,p,t,u,ng,edge -> neutral A YB
+      when after!=pause,a,e,i,o,u -> neutral S+1 YB
+    end
+    when after!=pause,a,e,i,o,u -> neutral S+1 YB
+    otherwise -> neutral A+1 YB
+  end
+  within next-transition=under-4ms
+    within transition=under-2ms
+      when after=edge -> neutral S+1 N2A
+      when after!=pause,a,e,i,o,u,edge join!=syllable -> neutral A N2A
+    end
+    when transition=at-least-2ms after!=vowels -> neutral S+1 N2A
+  end
+  within next-transition=at-least-4ms after!=pause,a,e,i,o,u
+    within next-duration=under-8ms
+      within sound=a
+        when after!=N,R,s,edge -> neutral A N2A
+        when before=labials after=fricatives -> neutral A N2A
+      end
+      within sound!=a
+        when three-ahead=unlisted,pause,N,o,w,z,ng,edge -> neutral A N2A
+        when sound!=e,i after!=B,D,G,L,R,S,f,s,z,edge before!=labials -> neutral A N2A
+      end
+    end
+    when next-duration=8ms after=l sound=o -> neutral A N2A
+    otherwise -> neutral S+1 N2A
+  end
+  otherwise -> neutral A+1 N2A
+end
+
+within after=unlisted,pause,k,p,t,ng
+  within before=pause,a,e,i,o,u
+    within transition=at-least-7ms
+      when sound!=glides -> neutral S+6 R
+      when previous-duration=under-37ms two-back=u sound!=labials -> neutral R-20 R
+      otherwise -> neutral S+5 R
+    end
+    within transition=under-2ms
+      within previous-duration=under-9ms
+        when after=pause -> neutral A+1 R
+        when sound=vowels -> neutral A R
+        when sound=glides -> neutral S R
+        within sound=fricatives
+          when after=labials -> deep A R
+          otherwise -> reset deep R M+5 NA
+        end
+      end
+      when sound=vowels -> neutral A+1 R
+      when sound=D -> 30dB A R
+      within sound=fricatives
+        when interior=at-least-36ms -> reset deep R R+30 NA
+        when interior=at-least-30ms -> reset deep R NA-5 NA
+        when interior=under-7ms -> reset deep R M+5 NA
+        within two-back=e
+          when previous-stress=none -> reset deep R NA-14 NA
+          otherwise -> reset deep R M+22 NA
+        end
+        when after=alveolars -> reset deep R M+8 NA
+        otherwise -> reset deep R A+20 NA
+      end
+    end
+    within transition=at-least-2ms
+      when transition=at-least-6ms -> neutral A R
+      when after=pause -> neutral A+1 R
+      when sound=vowels -> neutral S+1 R
+      when sound=labials -> reset deep R R+30 NA
+      when sound=fricatives -> 30dB A R
+      when sound=glides -> neutral S R
+    end
+  end
+  within before!=pause,a,e,i,o,u
+    within sound=vowels
+      when transition=at-least-7ms -> neutral S+6 NA
+      when after=pause -> neutral A+1 NA
+      when three-ahead!=alveolars two-back=n sound=e -> neutral A NA
+      when transition=at-least-2ms three-ahead=B,D,G,S,f,j,v,Z two-back=o two-ahead=a -> neutral S+1 NA
+      when three-ahead!=alveolars two-back=o next-join=syllable sound!=o -> neutral A NA
+      when two-back!=n,o three-ahead=D stress=none -> neutral A NA
+      within transition=at-least-2ms
+        when three-ahead!=alveolars -> neutral S+1 NA
+        within after!=alveolars
+          when two-back!=edge -> neutral S+1 NA
+          when syllables-left=under-15 two-ahead!=a -> neutral S+1 NA
+        end
+      end
+      otherwise -> neutral A NA
+    end
+    within transition=at-least-6ms
+      within next-transition=under-8ms sound!=labials
+        when after!=labials -> neutral R-21 R
+        when stress=none -> neutral R-20 R
+      end
+      otherwise -> neutral S+5 R
+    end
+    when sound=B -> deep A R
+    within sound!=nasals
+      when sound=b -> 30dB A R
+      when before=fricatives sound=oral-stops -> 10dB A R
+      when next-stress=none sound=fricatives -> 20dB A R
+      when sound=fricatives -> 10dB A R
+      when sound=oral-stops -> reset 10dB R B
+      otherwise -> neutral S R
+    end
+  end
+  otherwise -> 15dB A R
+end
+
+within before!=pause,a,e,i,o,u
+  within sound!=vowels
+    within sound=glides
+      when after=vowels -> omit
+      when after=glides two-back=vowels -> neutral A R
+      otherwise -> neutral S R
+    end
+    when sound=B -> deep A R
+    when sound=nasals -> 15dB A R
+    within sound=labials
+      when after!=N,a,e,i,m,o,u -> 30dB A R
+      when after=a before!=fricatives -> 30dB A R
+    end
+    within sound!=labials
+      within sound!=fricatives
+        within before!=fricatives
+          when after!=N,l,m,n -> reset 10dB R B
+          when after=liquids -> reset neutral R B
+          otherwise -> reset steep R B
+        end
+        when after=l -> neutral A R
+      end
+      within next-stress!=none
+        when sound!=fricatives after=N,a,e,i,l,m,n,o,u -> steep A R
+        otherwise -> 10dB A R
+      end
+      when sound=fricatives -> 20dB A R
+      when after!=N,a,e,l,m,n,o,u -> 10dB A R
+    end
+    otherwise -> steep A R
+  end
+  within next-transition=under-4ms
+    within after=N,R,a,e,i,o,u,edge
+      when after=vowels -> neutral A+1 NA
+      within after!=unlisted,pause,S,f,j,k,p,s,t,edge
+        when three-ahead!=D,N,f,i,m,n,o,p,r,s,u,y,v -> neutral A NA
+        when two-ahead=a three-ahead!=unlisted,pause,S,f,j,k,p,s,t,edge -> neutral A NA
+        when three-ahead=nasals two-back!=o,s,u,z -> neutral A NA
+      end
+    end
+    within after!=N,R,a,e,i,o,u,edge
+      within after=r
+        when two-back!=B,S,a,b,o -> neutral A NA
+        when three-ahead=D,G,n,o,p,s,t stress=none sound=i two-ahead!=o -> neutral A NA
+        when three-ahead!=D,G,n,o,p,s,t join=none -> neutral A NA
+      end
+      when after!=r join=syllable -> neutral A+1 NA
+      when after=v two-ahead!=i,u -> neutral A NA
+      when carry!=after-two two-back=i two-ahead=e sound=e syllables-left=under-9 -> neutral A NA
+      when after!=B,v carry!=after-two two-back=i two-ahead!=e -> neutral A NA
+      when after!=r,v carry!=after-two two-back=b,j sound=o -> neutral A NA
+      within carry!=after-two
+        when after=palatals two-back=R,f,g before=palatals -> neutral A NA
+        when two-back!=R,b,f,g,i,j after=palatals three-ahead!=a -> neutral A NA
+      end
+      when three-ahead=S,Z sound=i,o before!=fricatives -> neutral S+1 NA
+      within three-ahead!=S,Z
+        when two-back=s sound=i two-ahead=a,e -> neutral S+1 NA
+        when two-back!=s after=f,v sound=i stress=none -> neutral S+1 NA
+      end
+      when sound!=a,e three-ahead!=S,Z two-back!=s after!=f,v next-join!=syllable before=labials -> neutral S+1 NA
+      when three-ahead!=S,Z two-back!=s after=unlisted,pause,S,j,k,p,s,t,edge next-join!=syllable sound=o -> neutral S+1 NA
+      when after!=L,N,r,y,v carry!=after-two two-back!=b,i,j sound!=e -> neutral A NA
+      when after=m next-stress=none two-back=vowels two-ahead=a -> neutral S+1 NA
+      within after!=L,N,r,y,v carry!=after-two two-back!=b,i,j three-ahead!=a,e,w
+        when after!=B -> neutral A NA
+        when two-back!=e -> neutral A NA
+      end
+    end
+  end
+  within next-transition=at-least-4ms
+    when after=vowels -> neutral A+1 NA
+    within next-transition=under-7ms
+      within sound=a
+        when after!=G,L,d,j,r,y,Z -> neutral A NA
+        when after=G before!=fricatives -> neutral A NA
+        when before=labials after=fricatives -> neutral A NA
+      end
+      within after=m
+        when join!=none -> neutral A NA
+        when sound=o before!=fricatives -> neutral A NA
+      end
+      when sound!=a after=j stress=none -> neutral A NA
+    end
+  end
+  otherwise -> neutral S+1 NA
+end
+
+within sound=vowels
+  within duration=under-5ms
+    within after!=unlisted,pause,a,e,i,k,o,p,t,u,ng,edge
+      when join!=none after=glides -> neutral A+1 R
+      when join!=syllable -> neutral A R
+    end
+    when after=unlisted,pause,k,p,t,ng,edge -> neutral S+1 R
+  end
+  within duration=at-least-5ms
+    within duration=under-7ms
+      within after=B,G,S,b,g,j,l,m,n,Z stress=none
+        when before!=pause -> neutral S+1 R
+        when after!=g,l,m,n sound!=o -> neutral S+1 R
+      end
+      when after=b sound=i -> neutral S+1 R
+      when after=B sound=e -> neutral S+1 R
+      when after=B,G,S,b,g,j,l,m,n,Z -> neutral A R
+      within stress=none
+        when after=y sound!=a -> neutral A R
+        when sound=a after=D,d -> neutral A R
+        when after=oral-stops before=pause sound=e -> neutral A R
+      end
+      when sound=e,i after=f,v -> neutral S+1 R
+      within after!=vowels
+        when sound!=a,e,i after!=f,v -> neutral S+1 R
+        when stress!=none previous-class=fricative,stop -> neutral A R
+      end
+      when stress!=none after=palatals sound=e,i -> neutral A R
+      when after!=vowels -> neutral S+1 R
+    end
+    within duration=at-least-7ms
+      within next-transition=under-4ms
+        when after=nasals before=pause -> neutral A R
+        when after=S before=pause -> neutral A R
+        when after=s sound=i before=pause -> neutral A R
+      end
+      when after!=vowels -> neutral S+1 R
+    end
+  end
+  otherwise -> neutral A+1 R
+end
+
+within sound=glides
+  when after=vowels -> omit
+  when after=glides two-back=vowels -> neutral A R
+  otherwise -> neutral S R
+end
+
+within sound=D before!=pause
+  when next-stress=none -> 20dB A R
+  otherwise -> 10dB A R
+end
+
+within sound!=D
+  when sound!=fricatives -> 15dB A R
+  within interior=under-36ms
+    within next-transition=at-least-35ms
+      when before=pause -> reset deep R NA-5 NA
+      when two-ahead=r,s -> strongest A R
+      otherwise -> deep A R
+    end
+    when next-transition=under-4ms before!=a -> deep A R
+    within next-transition=at-least-4ms
+      within next-transition=under-28ms
+        when duration=under-7ms -> reset deep R M+5 NA
+        within interior=under-13ms
+          when interior=at-least-11ms -> reset deep R R+6 NA
+          when transition=under-2ms -> reset deep R M+8 NA
+          when duration=under-9ms -> reset deep R M+6 NA
+          within after=a,o,u
+            when stress=none after!=o -> reset deep R M+10 NA
+            otherwise -> reset deep R M+11 NA
+          end
+          when after!=vowels -> reset deep R M+9 NA
+          when two-back=R,S,j,o,z -> reset deep R M+13 NA
+          otherwise -> reset deep R M+7 NA
+        end
+      end
+      when next-transition=under-18ms -> reset deep R A+20 NA
+      within next-transition=under-28ms
+        when after=G,S,g,Z -> reset deep R M+18 NA
+        within after=D,G,S,g,s,Z
+          when after!=alveolars stress!=none -> reset deep R M+18 NA
+          otherwise -> reset deep R M+22 NA
+        end
+        within syllable-size=at-least-4
+          within after=L,R,l,o,u,w,y
+            within after!=R,l,o,u
+              when two-back=nasals -> reset deep R M+26 NA
+              otherwise -> reset deep R M+21 NA
+            end
+            when before!=pause -> 30dB A R
+          end
+          when after=l stress=none -> reset deep R M+29 NA
+          when after!=L,R,l,o,u,w,y two-back!=e,i -> reset deep R M+20 NA
+          otherwise -> reset deep R M+24 NA
+        end
+        when syllables-left=at-least-9 -> deep A R
+        when after=u word-size=under-4 -> reset deep R M+24 NA
+        within after!=a
+          within after!=u
+            within after!=o
+              when two-back=D previous-stress!=none -> reset deep R M+34 NA
+              when two-back=B,D,u,y -> reset deep R M+28 NA
+              when stress!=none after!=e -> reset deep R M+28 NA
+              otherwise -> reset deep R M+34 NA
+            end
+            when before!=pause -> 40dB A R
+          end
+          otherwise -> reset deep R M+29 NA
+        end
+        within before=pause
+          when two-back=nasals -> reset deep R M+25 NA
+          otherwise -> reset deep R M+31 NA
+        end
+      end
+      when before=pause -> reset deep R NA-14 NA
+      when after=o -> deep A R
+    end
+  end
+  within interior=at-least-36ms
+    when before=pause -> reset deep R R+30 NA
+    when after=o -> strongest A R
+  end
+end
+otherwise -> 30dB A R

@@ -69,7 +69,7 @@ static inline bool dc_tagged(const dc_select *s)
 const char *const *dc_adjustment_labels(const char *feature);
 bool dc_formant_level(dc_action *a, char *token);
 bool dc_band_span(dc_action *a, char *name);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL, DC_FRICATION };
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS, DC_GLOTTAL, DC_FRICATION, DC_TILT };
 enum { DC_LEVEL_COLUMNS = 6 };
 typedef struct dc_timed_level dc_timed_level;
 bool dc_time_form(clarus_datac *dc, const clarus_datac_file *f, int line, char *text, clarus_clm_tform *tf);

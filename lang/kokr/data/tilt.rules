@@ -1,0 +1,525 @@
+#: clarus-data 1
+#: kind tilt
+#: lang kokr
+#: origin measured
+#: source Spectral tilt intervals inferred from the Clarus kokr targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group sibilants-or-y S SS Z y
+group coronals d l n r s ss t th tt
+group glides _W w y
+group labials b m p ph pp w
+group nasals m n ng
+group stops b d g k kh kk p ph pp t th tt
+group velars _W g k kh kk ng
+group vowels _A _E _U _a _e _i _o _u
+
+# For l, the next sound can select one, two or three 5 dB increments.
+# The glide before kk and the m onset are separate controls.
+tilt TL
+level neutral 0dB
+level before-kk 5dB
+level initial-m 15dB
+level lateral 5dB
+level lateral-mid lateral+5dB
+level lateral-high lateral-mid+5dB
+
+within sound=stops
+  within before=stops
+    within sound=t
+      when before=th,tt -> neutral A R
+      within before=coronals
+        when two-ahead!=unlisted,S,Z,edge -> neutral A R
+        when three-ahead=g after=_A two-back!=stops -> neutral A R
+        within three-ahead!=g
+          when two-back=k after=_u -> neutral A R
+          within two-back!=k
+            when three-ahead=ph after=ss -> neutral A R
+            within three-ahead!=ph
+              when two-back=l after=_U -> neutral A R
+              within two-back!=l
+                when two-back=s after=ng -> neutral A R
+                within two-back!=s
+                  when after=edge three-ahead=_o before!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral A R
+                  within three-ahead=_a after=_a syllable-size=under-3
+                    when two-ahead=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge next-stress=none -> neutral A R
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    within sound!=t
+      when sound=k before=velars -> neutral A R
+      when sound=p before=labials -> neutral A R
+    end
+  end
+  otherwise -> reset neutral R B
+end
+
+within sound=pause,S,SS,Z,_W,m,n,ng,s,ss,w,y
+  within sound=glides
+    within after!=unlisted,SS,Z,_W,b,d,g,l,m,n,ng,r,s,ss,w,y
+      within after=S,SS,Z,s,ss
+        within two-back=d,t
+          when segment-index=under-2 onset=none -> neutral S R
+          within segment-index=at-least-2
+            within previous-duration=under-78ms
+              within transition=under-11ms
+                within two-ahead!=kh
+                  when three-ahead=ph sound=labials -> neutral S R
+                  when three-ahead=pause previous-stress=secondary syllable-size=at-least-7 -> neutral S R
+                end
+                within previous-duration=under-45ms
+                  when two-ahead!=kh -> neutral A R
+                  when three-ahead!=g -> neutral A R
+                  when previous-stress!=none transition=at-least-2ms -> neutral A R
+                end
+                otherwise -> neutral S R
+              end
+              within next-transition=under-21ms
+                when two-ahead=kh two-back!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral S R
+                when two-ahead!=kh three-ahead=pp stress!=none -> neutral S R
+              end
+              within next-transition=at-least-21ms two-ahead=kh three-ahead=g
+                when sound!=labials previous-stress=none -> neutral S R
+              end
+            end
+            within previous-duration=at-least-78ms
+              within next-transition=under-55ms
+                within two-ahead=Z,_i,g,kk,ph,t
+                  when three-ahead!=pause,Z,_E,_e,d,kh,n -> neutral S R
+                  when sound=labials before!=_e -> neutral S R
+                end
+                within sound!=labials three-ahead=b,edge
+                  when previous-stress!=none -> neutral A R
+                  when two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge syllable-size=at-least-5 -> neutral A R
+                end
+                when two-ahead!=Z,_i,g,kk,ph,t three-ahead!=S before!=_A onset=none -> neutral S R
+              end
+              within next-transition=at-least-55ms
+                when two-ahead=kh three-ahead!=labials -> neutral S R
+                when two-ahead!=kh three-ahead=ph sound=labials -> neutral S R
+              end
+            end
+          end
+        end
+        when two-back!=d,t onset=none -> neutral S R
+      end
+      when after=kk sound=y -> before-kk A R
+    end
+    within after=unlisted,SS,Z,_W,b,d,g,l,m,n,ng,r,s,ss,w,y onset!=h
+      when onset!=none after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral A R
+      otherwise -> neutral S R
+    end
+  end
+  within sound!=glides
+    within previous-class=vowel,glide,liquid,nasal,fricative,stop
+      within pause-length=under-110ms next-closing!=no sound=n
+        within interior=at-least-80ms
+          when interior=under-98ms -> reset neutral R NA-20 NA
+          otherwise -> reset neutral R R+30 NA
+        end
+        when interior=at-least-54ms -> reset neutral R R+30 NA
+        within interior=at-least-36ms
+          when interior=under-44ms -> reset neutral R R+11 NA
+          otherwise -> reset neutral R R+14 NA
+        end
+        when interior=at-least-30ms -> reset neutral R R+9 NA
+        within interior=at-least-4ms
+          when interior=at-least-20ms -> reset neutral R R+6 NA
+          when interior=under-11ms -> reset neutral R S+7 NA
+          when after=_A -> reset neutral R S+17 NA
+          otherwise -> reset neutral R R+3 NA
+        end
+      end
+      within pause-length=at-least-110ms sound=coronals
+        within interior=under-80ms
+          within interior=under-30ms
+            within two-back=b,d,m,n,pp,r,y
+              when three-ahead=_E,_o,m,n,s,edge two-back!=b,m,n,r,y -> reset neutral R R+6 NA
+              when three-ahead=_E,m two-back!=glides -> neutral A R
+              when three-ahead=_o,n,s,edge two-back!=l,r -> reset neutral R S+7 NA
+              within three-ahead!=_E,_o,m,n,s,tt,edge two-ahead=n,s previous-stress=none
+                when after=_E -> neutral A R
+                otherwise -> reset neutral R S+7 NA
+              end
+              when two-ahead=velars after=_E -> reset neutral R R+3 NA
+              when two-ahead=_o previous-stress!=none -> reset neutral R R+3 NA
+              when three-ahead!=_E,_o,m,n,s,tt,edge -> reset neutral R R+6 NA
+            end
+            otherwise -> reset neutral R R+3 NA
+          end
+          within three-ahead=_U,_i,d,ng,w
+            within after=_a
+              when two-ahead=vowels two-back=labials -> reset neutral R R+9 NA
+              when two-ahead=velars carry=on -> reset neutral R R+14 NA
+            end
+            when after!=_a two-ahead!=vowels -> reset neutral R R+9 NA
+            otherwise -> reset neutral R R+11 NA
+          end
+          when two-ahead=s -> reset neutral R R+11 NA
+          within two-ahead!=d,k,s,y two-back!=vowels
+            when previous-stress!=none word-type=final,comma -> reset neutral R R+9 NA
+            otherwise -> reset neutral R R+14 NA
+          end
+        end
+        when interior=80..97ms -> reset neutral R NA-20 NA
+        otherwise -> reset neutral R R+30 NA
+      end
+    end
+    when previous-class!=vowel,glide,liquid,nasal,fricative,stop sound=m -> initial-m A R
+  end
+  otherwise -> neutral A R
+end
+
+within before=pause,_A,_E,_U,_a,_e,_i,_o,_u
+  within after=SS,Z,_W,b,d,g,l,m,n,ng,r,s,ss,w,y,edge onset!=h
+    within sound=l,r
+      within sound!=l
+        when two-back=t,edge after=Z,edge -> neutral A B
+        otherwise -> neutral S B
+      end
+      when after=l,edge -> neutral A R
+      when after=_W -> lateral S R
+      when two-back=t after=Z -> neutral A R
+      otherwise -> neutral S R
+    end
+    within two-back=t after!=Z
+      when transition=under-2ms -> neutral A R
+      otherwise -> neutral S+1 R
+    end
+    within two-back!=t
+      within next-transition=under-2ms
+        when join=none -> neutral A R
+        when after=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral S+1 R
+      end
+      within next-transition=at-least-2ms join!=phrase
+        within duration=under-8ms
+          when after=r sound=_o -> neutral A R
+          within after!=r
+            within after=nasals sound=_i
+              when two-back=_A,_E,_U,_a,_i,_o after!=velars -> neutral A R
+              when before=_E after=coronals -> neutral A R
+            end
+            when after=y sound=_U -> neutral A R
+            when after=l,r sound=_o -> neutral A R
+          end
+        end
+        when duration=8ms after=n sound=_i before=pause -> neutral A R
+        otherwise -> neutral S+1 R
+      end
+    end
+  end
+  within after!=SS,Z,_W,b,d,g,l,m,n,ng,r,s,ss,w,y,edge
+    within sound=l,r
+      within sound!=l
+        within after=S,SS,Z,s,ss
+          when two-back!=d,t -> neutral S B
+          when segment-index=under-2 -> neutral S B
+          when two-ahead=nasals before!=_A,_E,_U,_o -> neutral S B
+        end
+        otherwise -> neutral A B
+      end
+      when after=_i -> lateral-high A R
+      when after=_A,_e -> lateral-mid A R
+      when after!=S,_o,_u,k,kh,kk,p,ph,pp,t,th,tt -> lateral A R
+      when after!=S,SS,Z,s,ss -> neutral A R
+      within two-back=d,t syllable-size=at-least-4
+        within two-ahead!=n
+          when previous-duration=at-least-81ms before=pause two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral S R
+          otherwise -> neutral A R
+        end
+        when before=_o -> neutral A R
+      end
+      otherwise -> neutral S R
+    end
+    within after=S,SS,Z,s,ss
+      within two-back!=unlisted,d,t onset=none
+        when transition=under-2ms -> neutral A R
+        otherwise -> neutral S+1 R
+      end
+      within two-back=unlisted,d,t
+        within previous-duration=at-least-76ms
+          within transition=at-least-37ms
+            within previous-duration=under-182ms interior=at-least-55ms
+              when next-pause=annotation interior=under-216ms previous-duration=at-least-99ms syllable-size=under-7 -> neutral S+1 R
+              otherwise -> neutral A+1 R
+            end
+            when previous-duration=at-least-182ms sound!=_e,_i before!=pause -> neutral A+1 R
+          end
+          otherwise -> neutral S+1 R
+        end
+        within syllable-size=under-3
+          when before=_i sound=_a -> neutral A R
+          otherwise -> neutral S+1 R
+        end
+        within transition=under-18ms
+          within previous-duration=under-37ms
+            within next-pause=annotation
+              within syllable-size=under-5
+                when previous-duration=at-least-31ms -> neutral S+1 R
+                when interior=under-18ms previous-duration=at-least-5ms -> neutral S+1 R
+                when syllable-size=under-4 previous-stress!=none -> neutral A+1 R
+                when interior=under-18ms sound=_a two-back!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral A R
+              end
+              when syllable-size=at-least-5 interior=5ms -> neutral S+1 R
+            end
+            when next-pause!=annotation before=_A sound=_e -> neutral S+1 R
+          end
+          when previous-duration=at-least-37ms sound!=_U -> neutral S+1 R
+        end
+        within transition=at-least-18ms
+          when three-ahead=w two-ahead=l syllable-size=under-4 sound=_a onset=none -> neutral S+1 R
+          within three-ahead!=w
+            within three-ahead=S word-size=11 two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+              when syllable-size=at-least-5 two-ahead=d syllable-index=4 -> neutral S+1 R
+            end
+            within three-ahead!=S sound=_e previous-stress=primary
+              when two-ahead=edge syllable-size=under-5 two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral S+1 R
+            end
+          end
+        end
+      end
+    end
+  end
+  otherwise -> neutral A+1 R
+end
+
+within after=unlisted,SS,Z,_W,b,d,g,l,m,n,ng,r,s,ss,w,y,edge
+  when onset=h next-onset=none next-join!=phrase -> neutral A+1 NA
+  within onset!=h
+    within sound=l,r
+      within sound!=l
+        when after=edge -> neutral A B
+        when two-back=t after=Z -> neutral A B
+        otherwise -> neutral S B
+      end
+      when after=l,edge -> neutral A R
+      when after=_W -> lateral S R
+      when two-back=t after=Z -> neutral A R
+      otherwise -> neutral S R
+    end
+    within next-join!=phrase
+      within two-back=t
+        within after=Z
+          when next-onset=none -> neutral A+1 NA
+          otherwise -> neutral A+1 R
+        end
+        when transition=under-2ms -> neutral A NA
+        when next-onset!=none -> neutral S+1 R
+      end
+      within two-back!=t
+        within next-onset!=none
+          when next-transition=under-3ms after!=edge -> neutral A R
+          otherwise -> neutral S+1 R
+        end
+        within duration=under-5ms
+          when join=none -> neutral A NA
+          when after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral A+1 NA
+        end
+        within duration=at-least-5ms
+          when join=phrase -> neutral A+1 NA
+          when duration=under-7ms sound=_o after=l,r -> neutral A NA
+        end
+      end
+      otherwise -> neutral S+1 NA
+    end
+    within duration=under-5ms
+      when join=none -> neutral A R
+      when after!=nasals -> neutral S+1 R
+    end
+    within duration=at-least-5ms two-back!=t join!=phrase
+      when duration=under-6ms after=l,m,n -> neutral A R
+      otherwise -> neutral S+1 R
+    end
+  end
+  otherwise -> neutral A+1 R
+end
+
+within sound=l,r
+  within sound!=l
+    when after!=S,SS,Z,s,ss -> neutral A B
+    when two-back=d,t segment-index=at-least-2 -> neutral A B
+    otherwise -> neutral S B
+  end
+  when after=_i -> lateral-high A R
+  when after=_A,_e -> lateral-mid A R
+  when after!=S,_o,_u,k,kh,kk,p,ph,pp,t,th,tt -> lateral A R
+  within after=S,SS,Z,s,ss
+    when two-back!=d,t -> neutral S R
+    when segment-index=under-2 -> neutral S R
+    when three-ahead=pp before=nasals -> neutral S R
+  end
+  otherwise -> neutral A R
+end
+
+within next-onset!=none
+  within duration=under-86ms
+    within next-transition=under-50ms
+      when three-ahead!=Z -> neutral A+1 R
+      when interior=under-16ms -> neutral A R
+    end
+    otherwise -> neutral S+1 R
+  end
+  when stress=none two-back=kh sound=_e -> neutral S+1 R
+  when stress!=none sound=_i after=S,SS,Z,s,ss -> neutral S+1 R
+  otherwise -> neutral A+1 R
+end
+
+within after=S,SS,Z,s,ss
+  within two-back=d,t
+    within next-join=phrase
+      when syllable-size=under-3 -> neutral S+1 R
+      otherwise -> neutral A+1 R
+    end
+    when segment-index=under-2 onset=none -> neutral S+1 NA
+    within segment-index=at-least-2
+      within previous-duration=under-77ms
+        within before=kk two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+          when sound=_e three-ahead!=pause,_u,k,edge -> neutral S+1 NA
+          within sound!=_e
+            when three-ahead=w -> neutral S+1 NA
+            within two-ahead=pause,S,SS,_A,_E,_U,_W
+              when three-ahead=kk -> neutral S+1 NA
+              when three-ahead=_i sound!=_A -> neutral S+1 NA
+              when three-ahead!=_i previous-stress=primary sound!=_i -> neutral S+1 NA
+            end
+            when two-ahead=Z,y sound=_u -> neutral S+1 NA
+          end
+        end
+        within before!=kk
+          within three-ahead=s
+            when before=b sound=_E next-join=none -> neutral S+1 NA
+            within before!=b
+              when before=w sound=_a -> neutral S+1 NA
+              when before=t stress!=none -> neutral S+1 NA
+            end
+          end
+          within three-ahead!=s
+            when three-ahead=tt before=_W sound=_a -> neutral S+1 NA
+            within three-ahead!=tt
+              within three-ahead=t
+                when two-ahead=g before=d -> neutral S+1 NA
+                within two-ahead=S previous-stress=primary two-back=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+                  when sound=_e -> neutral S+1 NA
+                end
+              end
+              within three-ahead!=t
+                within before=ph
+                  when three-ahead=_u sound=_u -> neutral S+1 NA
+                  when three-ahead=k two-ahead=d -> neutral S+1 NA
+                end
+                within before=glides
+                  when three-ahead=_i sound=_o before!=labials -> neutral S+1 NA
+                  when three-ahead=_W sound=_e -> neutral A NA
+                  when three-ahead!=_W,_i two-ahead=_a sound=_a syllable-index=at-least-5 word-size=under-11 -> neutral S+1 NA
+                end
+                when before=th two-ahead=_i sound=_i -> neutral S+1 NA
+                when before=s three-ahead=_i two-ahead=d -> neutral A NA
+                when two-ahead=t before=n segment-index=at-least-4 sound=_a -> neutral S+1 NA
+              end
+            end
+          end
+        end
+      end
+      within previous-duration=at-least-77ms
+        within before=kk
+          within two-ahead=_U,_W,d,kh,n,ng,p,pp,w,y
+            within three-ahead=pause,_E,_W,_e,_i,_o,d,kh,kk,ph,th sound!=_e
+              when two-ahead=_U,_W sound=_u -> neutral S+1 NA
+              otherwise -> neutral A+1 NA
+            end
+            otherwise -> neutral S+1 NA
+          end
+          when sound!=_A,_a syllable-size=under-8 -> neutral S+1 NA
+        end
+        within before!=kk
+          within segment-index=under-3
+            within before=S,SS,_W,b,d,g,k,kh,l,m,n,ng,p,ph,r,s
+              when three-ahead=tt before!=glides -> neutral A+1 NA
+              within three-ahead!=tt
+                when two-ahead=SS before=glides -> neutral S+1 NA
+                when syllable-size=under-7 before=s two-ahead=d -> neutral S+1 NA
+                within two-ahead!=t
+                  when two-ahead!=SS syllable-size=at-least-7 sound=_A -> neutral S+1 NA
+                  otherwise -> neutral A+1 NA
+                end
+                when sound=_a three-ahead!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> neutral S+1 NA
+                when before!=ph sound!=_e -> neutral A+1 NA
+              end
+            end
+            within before!=S,SS,_W,b,d,g,k,kh,l,m,n,ng,p,ph,r,s three-ahead!=unlisted,SS,Z,kh,l,p,ph,pp,s,t,tt,w,edge
+              when sound=_A before=sibilants-or-y -> neutral A+1 NA
+              when two-ahead=_a three-ahead=_a -> neutral S+1 NA
+              when sound!=_A two-ahead!=ph -> neutral A+1 NA
+            end
+            otherwise -> neutral S+1 NA
+          end
+          within two-ahead!=unlisted,m,s,th,w,edge
+            when before=ph sound!=_A,_E,_a,_o two-ahead=stops -> neutral S+1 NA
+            within before!=ph
+              when three-ahead=Z sound!=_U,_e -> neutral S+1 NA
+              within three-ahead!=Z
+                within syllable-size=under-5
+                  within two-ahead!=S,Z,_U,_W,_a,_e,_u,b,d,kk,tt,y
+                    when sound=_o before!=stops -> neutral A+1 NA
+                    otherwise -> neutral S+1 NA
+                  end
+                  within previous-stress=none,secondary
+                    when sound=_i before!=S,SS,Z,s,ss -> neutral S+1 NA
+                    when sound=_a before=glides -> neutral S+1 NA
+                  end
+                  when previous-stress!=none,secondary three-ahead!=S,_U,_a,_u,d,k,kk -> neutral S+1 NA
+                end
+                when syllable-size=at-least-5 before=b sound=_E onset=none -> neutral S+1 NA
+                within two-ahead=nasals
+                  when sound=_o before=k -> neutral S+1 NA
+                  when before!=l,r sound!=_a -> neutral A+1 NA
+                end
+                when before!=b two-ahead=nasals -> neutral S+1 NA
+                when three-ahead=S sound=_E,_U,_e,_i,_o before!=tt -> neutral A+1 NA
+                within syllable-size=at-least-5
+                  when before!=b three-ahead=S -> neutral S+1 NA
+                  when three-ahead=ph before=th -> neutral S+1 NA
+                end
+                when before!=b two-ahead=g three-ahead=t -> neutral S+1 NA
+                within syllable-size=at-least-5
+                  when three-ahead!=ph two-ahead!=g before=SS sound=_e -> neutral S+1 NA
+                  within before!=b
+                    when two-ahead!=g before!=SS three-ahead=p sound=_A -> neutral S+1 NA
+                    when three-ahead!=p,ph before!=SS two-ahead=_e sound!=_A -> neutral S+1 NA
+                  end
+                  within three-ahead!=p,ph two-ahead!=g
+                    when before=l sound=_U -> neutral S+1 NA
+                    when before=ss sound=_o next-join!=none -> neutral S+1 NA
+                    when before=m sound=_e -> neutral S+1 NA
+                  end
+                end
+              end
+            end
+          end
+          within two-ahead=unlisted,m,s,th,w,edge
+            when before=d,g,k,kh,th sound=_i next-join!=none -> neutral S+1 NA
+            within before!=d,g,k,kh,th sound!=_E
+              when sound=_i before=glides -> neutral A+1 NA
+              otherwise -> neutral S+1 NA
+            end
+          end
+        end
+      end
+    end
+  end
+  within two-back!=d,t onset=none
+    within transition=under-2ms
+      when next-join=phrase -> neutral A R
+      otherwise -> neutral A NA
+    end
+    when next-join=phrase -> neutral S+1 R
+    otherwise -> neutral S+1 NA
+  end
+end
+when after!=S,SS,Z,s,ss next-join=phrase -> neutral A+1 R
+otherwise -> neutral A+1 NA

@@ -65,6 +65,7 @@ bool dc_timed_level_add(const dc_select *s, dc_timed_level **levels, char **w, i
 {
     if (n != 2 + count || *w[1] < 'a' || *w[1] > 'z' || !strcmp(w[1], "omit") ||
         (db && !strcmp(w[1], "burst")) ||
+        (!strcmp(s->name, "TL") && (!strcmp(w[1], "reset") || !strcmp(w[1], "step"))) ||
         (!strcmp(s->name, "AF") && (!strcmp(w[1], "peak") || !strcmp(w[1], "decay"))) ||
         w[1][strspn(w[1], "abcdefghijklmnopqrstuvwxyz0123456789-")] || lookup(*levels, w[1]))
         return false;
@@ -190,6 +191,42 @@ static bool envelope(dc_select *s, unsigned row, int line, const dc_timed_level 
     return true;
 }
 
+/* Spectral tilt is held over intervals. A reset returns to zero at
+   the first boundary, retaining two independently adjustable points
+   at every joint. A step has two separate transition times. */
+static bool tilt_intervals(dc_select *s, unsigned row, int line, const dc_timed_level *levels,
+                           char **w, int n)
+{
+    dc_action *a = &s->actions[row];
+    bool step = !strcmp(w[0], "step");
+    int16_t first;
+    if ((step ? n != 5 : n < 4 || n > 6) || !gain(levels, w[1], 0, &first))
+        return false;
+    int pairs = step ? 2 : n - 2;
+    a->points = clarus_datac_alloc(s->dc, (size_t)(2 * pairs) * sizeof *a->points);
+    a->width = 1 + 2 * pairs;
+    a->points[0] = (clarus_clm_tform){ CLARUS_AN_A, CLARUS_AN_A, 0, 1, 0 };
+    a->values[1] = a->values[2] = first;
+    if (step) {
+        if (!dc_time_form(s->dc, s->file, line, w[2], &a->points[1]) ||
+            !gain(levels, w[3], 0, &a->values[3]) ||
+            !dc_time_form(s->dc, s->file, line, w[4], &a->points[2]))
+            return false;
+        a->values[4] = a->values[3];
+        a->points[3] = (clarus_clm_tform){ CLARUS_AN_R, CLARUS_AN_R, 0, 1, 0 };
+        return true;
+    }
+    for (int i = 0; i < pairs; i++) {
+        if (i) {
+            a->points[2 * i] = a->points[2 * i - 1];
+            a->values[2 * i + 1] = a->values[2 * i + 2] = 0;
+        }
+        if (!dc_time_form(s->dc, s->file, line, w[i + 2], &a->points[2 * i + 1]))
+            return false;
+    }
+    return true;
+}
+
 /* A level applies until the next level name. A point need not
    advance time. Downstream voice rules address points by position. */
 bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
@@ -197,7 +234,10 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
 {
     dc_select *s = tracks[0];
     bool overall = db && !strcmp(s->name, "AF");
-    int limit = overall ? 6 : db ? 5 : 4;
+    bool tilt = db && !strcmp(s->name, "TL");
+    int limit = tilt ? 8 : overall ? 6 : db ? 5 : 4;
+    if (tilt && n && (!strcmp(w[0], "reset") || !strcmp(w[0], "step")))
+        return tilt_intervals(s, row, line, levels, w, n);
     if (overall && n && (!strcmp(w[0], "peak") || !strcmp(w[0], "decay")))
         return envelope(s, row, line, levels, w, n);
     dc_timed_level literal;
@@ -208,7 +248,7 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
             tracks[j]->actions[row].width = 1;   /* An explicit empty shape. */
         return true;
     }
-    bool release = db && n == 2 && !strcmp(w[0], "burst");
+    bool release = db && !tilt && n == 2 && !strcmp(w[0], "burst");
     for (int i = release ? 1 : 0; i < n; i++) {
         const dc_timed_level *next = lookup(levels, w[i]);
         /* One unambiguous column can use a dB value directly. */

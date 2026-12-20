@@ -382,6 +382,7 @@ distinction survives even when the sound itself is identical.
 
 ## Adjusting spectral tilt
 
+The [tilt rules](TILT.md) set the base intervals before these adjustments.
 TL describes the drop in dB at 3 kHz. A larger value means a steeper
 drop. The voice supplies a live tilt term `T` and an idle level `I`.
 The small female voice adds 18 to `T` to obtain `I`. For the other
