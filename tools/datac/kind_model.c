@@ -2259,6 +2259,7 @@ static uint8_t *write_model(model *m, size_t *size)
             eo->unit = (uint8_t)o->unit;
             if (o->select) {
                 dc_select *s = o->select;
+                dc_select_order(s, set_remap);
                 uint32_t bytes = write_clauses(NULL, o);
                 eo->type = s->band ? CLM_O_BAND : (s->placement || s->timed) ? CLM_O_PLACE :
                            s->result == DC_RECORD ? CLM_O_SELECT :

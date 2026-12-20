@@ -902,7 +902,8 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
 }
 
 typedef struct {
-    unsigned id, count;
+    unsigned id, count, emitted;
+    int32_t arg;
     dc_predicate test;
 } test_rank;
 
@@ -921,8 +922,8 @@ static int by_feature(const void *pa, const void *pb)
         return a->test.pos - b->test.pos;
     if (a->test.op != b->test.op)
         return a->test.op - b->test.op;
-    if (a->test.arg != b->test.arg)
-        return a->test.arg < b->test.arg ? -1 : 1;
+    if (a->arg != b->arg)
+        return a->arg < b->arg ? -1 : 1;
     return (int)a->id - (int)b->id;
 }
 
@@ -935,33 +936,46 @@ static void remap_clauses(dc_clause *rows, unsigned count, const uint16_t *map)
         }
 }
 
-/* Rank by emitted instructions. A shared prefix is encoded once per
-   block and each reference branch contributes one diagnostic step.
-   Only synthesis predicates move. Keep the diagnostic-only suffix,
-   clause order and entry numbers fixed. Run the proof on the result. */
-static void order_tests(dc_select *s)
+/* Only synthesis predicates move. Preserve the diagnostic-only suffix,
+   clause order and entry numbers. Wait for set interning so that tests
+   on the same feature can be sorted by their final operands. */
+void dc_select_order(dc_select *s, const uint32_t *set_remap)
 {
     unsigned n = s->header.terms;
     if (!dc_tagged(s) || n <= 32)
         return;
     test_rank *rank = dc_grow(NULL, (size_t)n * sizeof *rank);
-    for (unsigned i = 0; i < n; i++)
-        rank[i] = (test_rank){ i, 0, s->tests[i] };
+    for (unsigned i = 0; i < n; i++) {
+        const dc_predicate *t = s->tests + i;
+        int32_t arg = t->op == CLM_N_IN ? (int32_t)set_remap[t->arg] : t->arg;
+        rank[i] = (test_rank){ .id = i, .arg = arg, .test = *t };
+    }
     for (unsigned i = 0; i < s->header.rules; i++) {
         const dc_clause *row = &s->rules[i];
         unsigned first = !i || (s->band && i == s->band->split) ? 0 : dc_shared_tests(row - 1, row);
         for (unsigned j = first; j < row->n; j++)
-            rank[row->ops[j] & DC_TEST_ID].count++;
+            rank[row->ops[j] & DC_TEST_ID].emitted++;
     }
+    for (unsigned i = 0; i < n; i++)
+        rank[i].count = rank[i].emitted;
     for (int i = 0; i < s->nref; i++)
         if (s->ref[i].test.op != CLM_N_LEAF && s->ref_test[i] < n)
             rank[s->ref_test[i]].count++;
-    /* Each ID leaves two low bits for flags. The first 32 fit one byte
-       and the first 4096 fit two. Group by feature within each width
-       so the compressed columns see runs of similar tests. */
+    /* Two flag bits leave room for 32 IDs in one VM byte and 4096
+       in two. The bundle stores synthesis IDs without flags. Within
+       the two-byte tier, give IDs below 128 to the most frequently
+       emitted tests. Diagnostic references use a separate stream. */
     qsort(rank, n, sizeof *rank, most_used);
+    unsigned end = n < 4096 ? n : 4096;
+    if (end > 128) {
+        for (unsigned i = 32; i < end; i++)
+            rank[i].count = rank[i].emitted;
+        qsort(rank + 32, end - 32, sizeof *rank, most_used);
+        qsort(rank + 128, end - 128, sizeof *rank, by_feature);
+        end = 128;
+    }
     qsort(rank, 32, sizeof *rank, by_feature);
-    qsort(rank + 32, (n < 4096 ? n : 4096) - 32, sizeof *rank, by_feature);
+    qsort(rank + 32, end - 32, sizeof *rank, by_feature);
     if (n > 4096)
         qsort(rank + 4096, n - 4096, sizeof *rank, by_feature);
     uint16_t *map = dc_grow(NULL, s->header.total * sizeof *map);
@@ -986,7 +1000,6 @@ bool dc_select_prepare(clarus_datac *dc, dc_select *s)
         clarus_datac_error(dc, s->file, s->line, "diagnostics exceed selector limits for %s", s->name);
         return false;
     }
-    order_tests(s);
     if (s->contour) {
         /* Prove both selectors together. Only the resolved pairs go
            into the VM. Extra cuts here must not change its test IDs. */

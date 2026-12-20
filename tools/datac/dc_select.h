@@ -135,6 +135,7 @@ enum dc_section_kind dc_timing_section(const char *name);
 int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section);
 void dc_select_test_space(dc_select *s, unsigned id);
 bool dc_select_prepare(clarus_datac *dc, dc_select *s);
+void dc_select_order(dc_select *s, const uint32_t *set_remap);
 void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, int32_t *want, uint32_t *entry);
 void dc_select_check(clarus_datac *dc, const dc_select *s, const clarus_clm *model, int output);
 

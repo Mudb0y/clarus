@@ -970,10 +970,18 @@ without changing rule order or diagnostic entry numbers. In programs
 with more than 32 synthesis tests it counts references in the emitted
 blocks and diagnostics. A shared prefix contributes once per block.
 The 32 most frequent tests get one-byte operands and the next 4,064
-get two-byte operands. Original test order breaks ties. Within each
-width the compiler groups tests by feature, comparison and argument
-to help compression. It leaves the diagnostic-only suffix in place,
-rewrites both sets of references and checks the resulting program.
+get two-byte operands. The bundle stores synthesis indices without
+the two flag bits, so indices 32 through 127 still fit in one byte
+there. Within the two-byte VM group, the compiler gives those 96 slots
+to the tests used most often in synthesis alone. Original test order
+breaks frequency ties.
+
+Within each resulting range the compiler groups tests by feature,
+comparison and argument, using final set numbers for membership tests.
+Renumbering runs after rule validation and set interning. It leaves
+the diagnostic-only suffix in place and rewrites both sets of
+references. The reference check compares the emitted program, including
+diagnostic entries, with the original model.
 Readers need only the stored indices and do not assume any ranking.
 
 Types 12 through 15 encode diagnostic clauses as `c - 1` operations followed by
