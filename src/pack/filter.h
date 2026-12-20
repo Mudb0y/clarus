@@ -15,8 +15,8 @@
 
 #define CLARUS_PK_FILT_MAGIC "CF01"
 
-/* Columns of INT words for CLARUS_PK_CODEC_CONTOURS. META also
-   carries the literal bytes between consecutive pitch programs. */
+/* INT columns for pitch and band programs. META also carries the
+   literal bytes between consecutive programs. */
 enum {
     PC_META, PC_FEATURE, PC_TEST, PC_ARG_LOW, PC_ARG_HIGH,
     PC_OP, PC_VALUE, PC_HEIGHT_LOW, PC_HEIGHT_HIGH, PC_ID,
@@ -32,6 +32,7 @@ enum {
     CLARUS_PK_CODEC_LEX_RULES = 5,
     CLARUS_PK_CODEC_TREE_SETS = 6,
     CLARUS_PK_CODEC_CONTOURS = 7,
+    CLARUS_PK_BANDS = 64,         /* INT columns on TREE, TREE_SETS or CONTOURS */
     CLARUS_PK_TARGET_PAIRS = 128  /* optional flag on TREE and TREE_SETS */
 };
 

@@ -345,37 +345,47 @@ indicates whether to restore a single additional member 65535. Other sets can us
 width 255, which aligns to the next byte, copies the full original set and resets
 the reference. The decoder requires zero padding and checks the output length.
 
-**Pitch programs.** `CONTOURS` (7) uses the `CLM2` layout for a format
-3 model with an empty node stream. Only the `INT` payload changes. The
-decoder reconstructs exactly the same bytes as a standalone pack. The
-engine runs the ordinary VM after loading.
+**Pitch and band programs.** `CONTOURS` (7) uses the `CLM2` layout for
+a format 3 model with an empty node stream. It separates pitch programs
+into columns. Bit 6 (`BANDS`) adds band programs to those columns.
+On `TREE` and `TREE_SETS` the same bit enables the columns for a format
+3 model that also has trees. Bit 7 for calculated midpoints is independent.
+Only the `INT` payload changes. The decoder reconstructs exactly the same
+bytes as a standalone pack. The engine runs the ordinary VM after loading.
 
 The payload starts with 14 unsigned LEB128 byte lengths followed by
 14 columns in the following order. A column can be empty. Read the
-output directory in order. For types 11, 12 and 13, `a` and `b` give
-the start and size in `INT` words. Write each distinct range once.
+output directory in order. For types 11, 12 and 13, plus type 14 when
+`BANDS` is set, `a` and `b` give the start and size in `INT` words.
+Write each distinct range once.
 A reference to a range wholly within the reconstructed prefix costs
-no bytes. Reject ranges crossing the end of this prefix.
+no bytes. Reject ranges crossing the end of this prefix. A flagged
+section must contain at least one band program.
 
 | Column | Contents |
 |---|---|
 | 1 | Literal gaps, program headers, block byte lengths, complete type 11 diagnostic tails with padding, and the final literal suffix |
 | 2–5 | One column per byte of each predicate, in storage order |
 | 6 | Instruction tags packed four per byte, low pair first. Zero returns, one tests and two negates a test |
-| 7 | Counts and placement record indices as unsigned LEB128 |
+| 7 | Counts, placement record indices and band row and column indices as unsigned LEB128 |
 | 8–9 | Low and high bytes of each zigzag height, before adding the result tag |
 | 10 | Synthesis predicate IDs |
 | 11 | Skip lengths as unsigned LEB128, measured in the original block code |
-| 12 | Diagnostic predicate IDs for the `c - 1` trace steps of each type 12 or 13 program |
+| 12 | Diagnostic predicate IDs for the `c - 1` trace steps of each type 12, 13 or 14 program |
 | 13 | Number of clauses emitted at each trace step, two per byte, low nibble first |
 | 14 | One full byte per escape value 15 in column 13, giving a count from 15 through 128 |
+
+For type 14, copy the complete level-by-span table into column 1
+after the program header. Store the level block first, then the span
+block. Each has its own byte length. Both share predicate IDs and
+one prediction history. A single diagnostic trace follows both blocks.
 
 Predict predicate ID zero at the start of each program, then one past
 the largest ID seen so far. The two ID columns have independent histories.
 Each ID column uses unsigned LEB128 with zero for a correct prediction,
 or the literal ID plus one. Neither packed column restarts at a program
-boundary. Unused high bits of the final byte must be zero. Types 12
-and 13 restore up to three zero padding bytes after their trace. All
+boundary. Unused high bits of the final byte must be zero. Types 12,
+13 and 14 restore up to three zero padding bytes after their trace. All
 columns must end exactly at their declared lengths.
 
 *Tested by* `tests/unit/t_pack_filter.c` and the build-time bundle round trip.

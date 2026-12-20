@@ -190,6 +190,9 @@ static void test_clm2(uint32_t format)
     CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_OK);
     CHECK(memcmp(out, raw_pool, pool_len) == 0);
     CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, pool_len), CLARUS_E_DATA);
+    cf[17] |= CLARUS_PK_BANDS;  /* No band program in this model. */
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+    cf[17] = CLARUS_PK_CODEC_TREE;
     for (size_t cut = 0; cut < sizeof tree; cut++) {
         put32(cf + model, (uint32_t)cut);
         CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, cut, out, pool_len), CLARUS_E_DATA);
@@ -247,6 +250,65 @@ static void test_clm2(uint32_t format)
 }
 
 #ifdef CLARUS_RULE_VM
+/* A compact three-column table and a two-column table. Each has
+   independent level and span blocks. The last span tests predicate 0
+   and the diagnostic stream refers to the same predicate. */
+static void test_band_columns(void)
+{
+    static const uint8_t ints[] = {
+        128, 0, 2, 1, 1, 0, 1, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 1, 0, 1, 0,
+        128, 1, 3, 2, 0, 2, 9, 0, 1, 0, 0, 0, 1, 0, 2, 0, 7, 0, 0, 0, 8, 0, 0, 0,
+        1, 0, 4, 1, 1, 0, 2, 0
+    };
+    static const uint8_t columns[] = {
+        44, 1, 1, 1, 1, 2, 5, 0, 0, 1, 1, 1, 1, 0,
+        128, 0, 2, 1, 1, 0, 1, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 1, 1,
+        128, 1, 3, 2, 1, 0, 0, 0, 1, 0, 2, 0, 7, 0, 0, 0, 8, 0, 0, 0, 1, 4,
+        0, 2, 9, 0, 64, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0
+    };
+    enum { H = sizeof(clm_hdr), D = 2 * sizeof(clm_out), COL = 17 + H + 28 + D, META = COL + PC_COLUMNS };
+    uint8_t raw[H + D + sizeof ints] = { 0 }, out[sizeof raw], cf[COL + sizeof columns] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 2);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, sizeof ints / 4);
+    for (unsigned i = 0; i < 2; i++) {
+        uint8_t *o = raw + H + i * sizeof(clm_out);
+        o[4] = CLM_O_BAND;
+        put32(o + 8, i * 6);
+        put32(o + 12, 6 + 2 * i);
+        put32(o + 16, 1 + i);
+    }
+    memcpy(raw + H + D, ints, sizeof ints);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS | CLARUS_PK_BANDS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, columns, sizeof columns);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* A missing flag, invalid dimensions, a truncated second block,
+       a zero skip and an invalid diagnostic ID must all fail. */
+    const unsigned bad[][2] = {
+        { 8, CLARUS_PK_CODEC_CONTOURS }, { 8, CLARUS_PK_CODEC_CLM2 | CLARUS_PK_BANDS },
+        { META + 6, 255 }, { META + 30, 0 }, { META + 32, 0 }, { META + 33, 255 },
+        { META + 21, 0 }, { META + 43, 3 }, { META + 56, 0 }, { META + 57, 2 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+
 /* Two references to the same signed height, a placement and a
    count. The height negates its test, then diagnostics use the
    same predicate 15 times and drop the whole prefix in one step.
@@ -753,6 +815,7 @@ int main(void)
     test_clm2(CLARUS_CLM_FORMAT);
 #ifdef CLARUS_RULE_VM
     test_contours();
+    test_band_columns();
 #endif
     test_leaf_steps();
     test_branch_predictions();

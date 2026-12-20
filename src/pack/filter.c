@@ -582,37 +582,51 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
         for (unsigned j = PC_FEATURE; j <= PC_ARG_HIGH; j++)
             if (!pc_copy(&cols[j], p + at++, 1))
                 return false;
-    if (!pc_number(&cols[PC_META], &bytes) || !bytes || !pc_write(p, len, &at, bytes) || bytes > len - at)
-        return false;
-    uint32_t end = at + bytes;
-    while (at < end) {
-        uint8_t op;
-        uint32_t id, value;
-        if (!pc_field(&cols[PC_OP], 2, &op) || op > 2)
+    if (type == CLM_O_BAND) {
+        /* Read the dimensions before multiplying the table size by four.
+           A compact three-column table also has at least two words. */
+        if (len - at < 8 || !pc_copy(&cols[PC_META], p + at, 8))
             return false;
-        if (op) {
-            uint32_t span;
-            if (!pc_id(&cols[PC_ID], tests, &next, &id))
+        uint32_t table[] = { fl_rd32(p + at), fl_rd32(p + at + 4) };
+        uint32_t words = clm_band_words(table);
+        if (!clm_band_levels(table) || !clm_band_columns(table) || words > (len - at) / 4u ||
+            !pc_copy(&cols[PC_META], p + at + 8, 4u * words - 8))
+            return false;
+        at += 4u * words;
+    }
+    for (unsigned block = 0; block < (type == CLM_O_BAND ? 2u : 1u); block++) {
+        if (!pc_number(&cols[PC_META], &bytes) || !bytes || !pc_write(p, len, &at, bytes) || bytes > len - at)
+            return false;
+        uint32_t end = at + bytes;
+        while (at < end) {
+            uint8_t op;
+            uint32_t id, value;
+            if (!pc_field(&cols[PC_OP], 2, &op) || op > 2)
                 return false;
-            uint32_t arg = 2 * id + op - 1u;
-            value = clm_tagged_blocks(type) ? 2 * arg + 1 : CLM_MAX_COUNT + 1 + arg;
-            if (!pc_write(p, end, &at, value) || !pc_number(&cols[PC_SKIP], &span) || !span ||
-                !pc_write(p, end, &at, span) || span > end - at)
-                return false;
-        } else {
-            if (type == CLM_O_HEIGHT) {
-                uint8_t lo, hi;
-                if (!pc_copy(&cols[PC_HEIGHT_LOW], &lo, 1) || !pc_copy(&cols[PC_HEIGHT_HIGH], &hi, 1))
+            if (op) {
+                uint32_t span;
+                if (!pc_id(&cols[PC_ID], tests, &next, &id))
                     return false;
-                value = lo + 256u * hi;
-                if (value > 2u * INT16_MAX)
+                uint32_t arg = 2 * id + op - 1u;
+                value = clm_tagged_blocks(type) ? 2 * arg + 1 : CLM_MAX_COUNT + 1 + arg;
+                if (!pc_write(p, end, &at, value) || !pc_number(&cols[PC_SKIP], &span) || !span ||
+                    !pc_write(p, end, &at, span) || span > end - at)
                     return false;
-            } else if (!pc_number(&cols[PC_VALUE], &value) ||
-                       value > (type == CLM_O_COUNT ? CLM_MAX_COUNT : UINT32_MAX / 2u)) {
-                return false;
+            } else {
+                if (type == CLM_O_HEIGHT) {
+                    uint8_t lo, hi;
+                    if (!pc_copy(&cols[PC_HEIGHT_LOW], &lo, 1) || !pc_copy(&cols[PC_HEIGHT_HIGH], &hi, 1))
+                        return false;
+                    value = lo + 256u * hi;
+                    if (value > 2u * INT16_MAX)
+                        return false;
+                } else if (!pc_number(&cols[PC_VALUE], &value) ||
+                           value > (type == CLM_O_COUNT ? CLM_MAX_COUNT : UINT32_MAX / 2u)) {
+                    return false;
+                }
+                if (!pc_write(p, end, &at, clm_tagged_blocks(type) ? 2 * value : value))
+                    return false;
             }
-            if (!pc_write(p, end, &at, clm_tagged_blocks(type) ? 2 * value : value))
-                return false;
         }
     }
     if (!clm_tagged_blocks(type))
@@ -639,9 +653,11 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
 }
 
 CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size_t *at,
-                                           const uint8_t *dir, uint32_t count, uint8_t *ints, uint32_t words)
+                                           const uint8_t *dir, uint32_t count, uint8_t *ints, uint32_t words,
+                                           bool bands)
 {
     pitch_column cols[PC_COLUMNS] = { 0 };
+    bool found_band = false;
     uint32_t used = 0;
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         if (!fl_rd_uleb(src, len, at, &cols[i].end))
@@ -655,7 +671,7 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
     }
 
     for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
-        if (!clm_blocks(dir[4]) || dir[4] == CLM_O_BAND)
+        if (!clm_blocks(dir[4]) || (!bands && dir[4] == CLM_O_BAND))
             continue;
         uint32_t start = fl_rd32(dir + 8), size = fl_rd32(dir + 12);
         if (start > words || size > words - start)
@@ -668,9 +684,10 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
         if (!pc_copy(&cols[PC_META], ints + 4u * used, 4u * (start - used)) ||
             !decode_point(cols, ints + 4u * start, 4u * size, dir[4], fl_rd32(dir + 16)))
             return false;
+        found_band |= dir[4] == CLM_O_BAND;
         used = start + size;
     }
-    if (!used || !pc_copy(&cols[PC_META], ints + 4u * used, 4u * (words - used)))
+    if (bands != found_band || !used || !pc_copy(&cols[PC_META], ints + 4u * used, 4u * (words - used)))
         return false;
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         if (cols[i].pos != cols[i].end || cols[i].bits)
@@ -713,9 +730,12 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     }
 
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-    if (codec == CLARUS_PK_CODEC_CONTOURS &&
-        (format != CLARUS_CLM_FORMAT || tn[CLM_T_NODE] || !tn[CLM_T_INT] ||
-         toff[CLM_T_OUT] + tbytes[CLM_T_OUT] > toff[CLM_T_INT]))
+    bool bands = (codec & CLARUS_PK_BANDS) != 0;
+    codec &= (uint8_t)~CLARUS_PK_BANDS;
+    bool columns = bands || codec == CLARUS_PK_CODEC_CONTOURS;
+    if (columns && (format != CLARUS_CLM_FORMAT || !tn[CLM_T_INT] ||
+                    (codec == CLARUS_PK_CODEC_CONTOURS && tn[CLM_T_NODE]) ||
+                    toff[CLM_T_OUT] + tbytes[CLM_T_OUT] > toff[CLM_T_INT]))
         return CLARUS_E_DATA;
 #endif
     memset(dst, 0, raw_len);
@@ -859,9 +879,9 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             continue;
         }
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-        if (t == CLM_T_INT && codec == CLARUS_PK_CODEC_CONTOURS) {
+        if (t == CLM_T_INT && columns) {
             if (!decode_contours(src, enc_len, &pos, dst + toff[CLM_T_OUT], tn[CLM_T_OUT],
-                                 dst + toff[t], tn[t]))
+                                 dst + toff[t], tn[t], bands))
                 return CLARUS_E_DATA;
             continue;
         }
@@ -1816,6 +1836,17 @@ CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, u
 
 /* ---- CF01 container decoder ------------------------------------------------------------------ */
 
+static bool tree_codec(uint8_t codec)
+{
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
+    codec &= (uint8_t)~CLARUS_PK_TARGET_PAIRS;
+#endif
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    codec &= (uint8_t)~CLARUS_PK_BANDS;
+#endif
+    return codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS;
+}
+
 int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
                              size_t tree_len, uint8_t *dst, size_t dst_len)
 {
@@ -1856,16 +1887,11 @@ int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *
             rc = CLARUS_E_OK;
         } else if (codec == CLARUS_PK_CODEC_CLM2
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-                   || codec == CLARUS_PK_CODEC_CONTOURS
+                   || codec == CLARUS_PK_CODEC_CONTOURS || codec == (CLARUS_PK_CODEC_CONTOURS | CLARUS_PK_BANDS)
 #endif
                   ) {
             rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len, NULL, 0, codec);
-        } else if (codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS
-#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
-                   || codec == (CLARUS_PK_CODEC_TREE | CLARUS_PK_TARGET_PAIRS)
-                   || codec == (CLARUS_PK_CODEC_TREE_SETS | CLARUS_PK_TARGET_PAIRS)
-#endif
-                  ) {
+        } else if (tree_codec(codec)) {
             if (enc_len < 4u)
                 return CLARUS_E_DATA;
             uint32_t size = fl_rd32(src + pay_pos);

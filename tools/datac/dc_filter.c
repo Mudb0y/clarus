@@ -177,30 +177,42 @@ static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned ty
         for (unsigned j = PC_FEATURE; j <= PC_ARG_HIGH; j++)
             fb_put(&cols[j], p[at++]);
 
-    if (!clm_read_uleb(p, len, &at, &bytes) || !bytes || bytes > len - at)
-        return false;
-    fb_put_uleb(&cols[PC_META], bytes);
-    uint32_t end = at + bytes;
-    while (at < end) {
-        uint32_t op, span;
-        if (!clm_read_uleb(p, end, &at, &op))
+    if (type == CLM_O_BAND) {
+        if (len - at < 8)
             return false;
-        if (clm_block_result(type, &op)) {
-            fb_put(&cols[PC_OP], 0);
-            if (type == CLM_O_HEIGHT) {
-                if (op > 2u * INT16_MAX)
-                    return false;
-                fb_put(&cols[PC_HEIGHT_LOW], (uint8_t)op);
-                fb_put(&cols[PC_HEIGHT_HIGH], (uint8_t)(op >> 8));
-            } else {
-                fb_put_uleb(&cols[PC_VALUE], op);
-            }
-        } else {
-            if (op / 2 >= tests || !clm_read_uleb(p, end, &at, &span) || !span || span > end - at)
+        uint32_t table[] = { dcf_rd32(p + at), dcf_rd32(p + at + 4) };
+        uint32_t words = clm_band_words(table);
+        if (!clm_band_levels(table) || !clm_band_columns(table) || words > (len - at) / 4u)
+            return false;
+        fb_put_bytes(&cols[PC_META], p + at, 4u * words);
+        at += 4u * words;
+    }
+    for (unsigned block = 0; block < (type == CLM_O_BAND ? 2u : 1u); block++) {
+        if (!clm_read_uleb(p, len, &at, &bytes) || !bytes || bytes > len - at)
+            return false;
+        fb_put_uleb(&cols[PC_META], bytes);
+        uint32_t end = at + bytes;
+        while (at < end) {
+            uint32_t op, span;
+            if (!clm_read_uleb(p, end, &at, &op))
                 return false;
-            fb_put(&cols[PC_OP], (uint8_t)(1 + (op & 1u)));
-            encode_id(&cols[PC_ID], op >> 1, &next);
-            fb_put_uleb(&cols[PC_SKIP], span);
+            if (clm_block_result(type, &op)) {
+                fb_put(&cols[PC_OP], 0);
+                if (type == CLM_O_HEIGHT) {
+                    if (op > 2u * INT16_MAX)
+                        return false;
+                    fb_put(&cols[PC_HEIGHT_LOW], (uint8_t)op);
+                    fb_put(&cols[PC_HEIGHT_HIGH], (uint8_t)(op >> 8));
+                } else {
+                    fb_put_uleb(&cols[PC_VALUE], op);
+                }
+            } else {
+                if (op / 2 >= tests || !clm_read_uleb(p, end, &at, &span) || !span || span > end - at)
+                    return false;
+                fb_put(&cols[PC_OP], (uint8_t)(1 + (op & 1u)));
+                encode_id(&cols[PC_ID], op >> 1, &next);
+                fb_put_uleb(&cols[PC_SKIP], span);
+            }
         }
     }
     if (clm_tagged_blocks(type)) {
@@ -238,14 +250,15 @@ static void pack_column(fbuf *col, unsigned width)
     col->len = dst;
 }
 
-static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *ints, uint32_t words, fbuf *out)
+static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *ints, uint32_t words,
+                            fbuf *out, uint8_t *codec)
 {
     fbuf cols[PC_COLUMNS] = { 0 };
     uint32_t used = 0;
-    bool ok = false;
+    bool ok = false, bands = false;
 
     for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
-        if (!clm_blocks(dir[4]) || dir[4] == CLM_O_BAND)
+        if (!clm_blocks(dir[4]))
             continue;
         uint32_t start = dcf_rd32(dir + 8), size = dcf_rd32(dir + 12);
         if (start > words || size > words - start)
@@ -258,11 +271,16 @@ static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *i
         fb_put_bytes(&cols[PC_META], ints + 4u * used, 4u * (start - used));
         if (!encode_point(cols, ints + 4u * start, 4u * size, dir[4], dcf_rd32(dir + 16)))
             goto done;
+        bands |= dir[4] == CLM_O_BAND;
         used = start + size;
     }
-    if (!used)
+    if (!used || (!bands && *codec != CLARUS_PK_CODEC_CLM2))
         goto done;
     fb_put_bytes(&cols[PC_META], ints + 4u * used, 4u * (words - used));
+    if (*codec == CLARUS_PK_CODEC_CLM2)
+        *codec = CLARUS_PK_CODEC_CONTOURS;
+    if (bands)
+        *codec |= CLARUS_PK_BANDS;
     pack_column(&cols[PC_OP], 2);
     pack_column(&cols[PC_DROP], 4);
     for (unsigned i = 0; i < PC_COLUMNS; i++)
@@ -584,11 +602,9 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             *codec = CLARUS_PK_CODEC_TREE_SETS;
             continue;
         }
-        if (t == CLM_T_INT && format == CLARUS_CLM_FORMAT && !n_nodes &&
-            encode_contours(sec + toff[CLM_T_OUT], tn[CLM_T_OUT], sec + toff[t], tn[t], out)) {
-            *codec = CLARUS_PK_CODEC_CONTOURS;
+        if (t == CLM_T_INT && format == CLARUS_CLM_FORMAT && (!n_nodes || packed) &&
+            encode_contours(sec + toff[CLM_T_OUT], tn[CLM_T_OUT], sec + toff[t], tn[t], out, codec))
             continue;
-        }
         fb_put_bytes(out, sec + toff[t], (size_t)tbytes[t]);
     }
     if (stats->pair_saving)
@@ -1709,7 +1725,7 @@ static void print_symbols(FILE *fp, const uint8_t *v, size_t n)
 static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
                         const rule_summary *stats, size_t tree_len, const uint8_t *raw)
 {
-    codec &= (uint8_t)~CLARUS_PK_TARGET_PAIRS;
+    codec &= (uint8_t)~(CLARUS_PK_TARGET_PAIRS | CLARUS_PK_BANDS);
     if (codec == CLARUS_PK_CODEC_LEX_RULES) {
         size_t edits = 0;
 
