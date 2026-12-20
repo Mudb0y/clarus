@@ -150,7 +150,7 @@ pub fn build(b: *Build) void {
     }
 
     const config: Config = .{
-        .rule_vm = b.option(bool, "rule-vm", "Compile editable language programs where available") orelse false,
+        .rule_vm = b.option(bool, "rule-vm", "Compile language rules and diagnostic layouts without reference trees") orelse false,
         .procedural = b.option(bool, "procedural", "Try verified handwritten speech rules") orelse false,
         .target = target,
         .optimize = optimize,
@@ -889,8 +889,8 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         if (procedural) pack.addArg("--procedural");
         pack.addArg("-o");
         const pack_file = pack.addOutputFileArg(b.fmt("pack_{s}.pack", .{lang}));
-        // A segment program replaces the entire realisation model. Other
-        // rule files replace individual outputs within their paired model.
+        // The VM builds from rules and layouts. Keep reference predictions
+        // on the separate verification path.
         const compare = b.addRunArtifact(host.datac);
         compare.setCwd(b.path("."));
         compare.addArg("--check");
@@ -899,16 +899,20 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             compare.addArg(path);
             compare.addFileInput(b.path(path));
         }
-        var replace_realise = false;
+        var replaced: std.ArrayList([]const u8) = .empty;
         var scripts: std.ArrayList([]const u8) = .empty;
         for ([_][]const u8{ "realise", "timing", "pitch", "targets" }) |stage| {
             const realise = std.mem.eql(u8, stage, "realise");
             if (realise and i >= langs.len) continue;
             const script = b.fmt("lang/{s}/data/{s}.rules", .{ lang, stage });
-            if (!exists(b, script)) continue;
-            if (realise) replace_realise = true;
+            if (!config.rule_vm and !exists(b, script)) continue;
             scripts.append(arena, script) catch @panic("OOM");
             const reference = b.fmt("lang/{s}/data/{s}.clm", .{ lang, stage });
+            replaced.append(arena, reference) catch @panic("OOM");
+            if (!realise) {
+                const layout = b.fmt("lang/{s}/data/{s}.layout", .{ lang, stage });
+                scripts.append(arena, layout) catch @panic("OOM");
+            }
             for ([_][]const u8{ script, reference }) |path| {
                 compare.addArg(path);
                 compare.addFileInput(b.path(path));
@@ -948,8 +952,12 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             }
         }
         if (scripts.items.len != 0) verify.dependOn(&compare.step);
-        for (data) |path| {
-            if (config.rule_vm and replace_realise and std.mem.eql(u8, std.fs.path.basename(path), "realise.clm")) continue;
+        data_file: for (data) |path| {
+            if (config.rule_vm) {
+                for (replaced.items) |reference| {
+                    if (std.mem.eql(u8, path, reference)) continue :data_file;
+                }
+            }
             pack.addArg(path);
             pack.addFileInput(b.path(path));
         }
@@ -962,6 +970,8 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             audit.addArg("--audit-rules");
             audit.addFileArg(pack_file);
             verify.dependOn(&audit.step);
+            compare.addArg("--against");
+            compare.addFileArg(pack_file);
         }
         for (notices) |path| pack.addFileInput(b.path(path));
         bundle.addPrefixedFileArg(b.fmt("{s}=", .{lang}), pack_file);

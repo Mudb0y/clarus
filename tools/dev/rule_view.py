@@ -21,7 +21,7 @@ import re
 import subprocess
 import tempfile
 
-from compare_targets import entry_queries, evaluate
+from compare_targets import entry_queries, evaluate, stage_rules
 
 
 DURATIONS = {"transition": "lead", "consonant": "span", "nucleus": "nucleus"}
@@ -219,12 +219,14 @@ def main():
     base = Path("lang") / args.language / "data"
     inputs = [base / f for f in ("phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv")]
     if args.track in DURATIONS:
-        inputs.extend([base / "timing.rules", base / "timing.clm", base / f"{args.track}.rules"])
+        stage, source = "timing", base / f"{args.track}.rules"
         args.track = DURATIONS[args.track]
     else:
         if args.uses is not None:
             parser.error("--uses applies to sound lengths")
-        inputs.extend([base / "targets.clm", base / f"formant-{args.track[1]}.rules"])
+        stage, source = "targets", base / f"formant-{args.track[1]}.rules"
+    inputs.extend(path for path in stage_rules(base, stage) if path != source)
+    inputs.extend([base / f"{stage}.layout", source])
     try:
         lines = inputs[-1].read_text(encoding="utf-8").splitlines()
         if args.uses is not None:

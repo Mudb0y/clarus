@@ -128,6 +128,7 @@ struct clarus_datac {
 int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *assign, int nassign);
 void dc_explain_pitch(const char *output, int32_t value);
 int dc_check_segments(clarus_datac *dc, bool check);
+int dc_compile_models(clarus_datac *dc, clarus_datac_file *const *file, int nfile);
 bool dc_procedural_segments(clarus_datac *dc, const clarus_clm *model);
 void dc_init(clarus_datac *dc);
 void dc_free(clarus_datac *dc);
@@ -207,6 +208,7 @@ int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem);
    what the pack holds of one kind, by that kind's own listing. 0 or -1. */
 int dc_dump(clarus_datac *dc, const char *path, const char *as);
 int dc_audit_rules(const char *path);
+int dc_compare_rules(const clarus_datac *dc, const char *path);
 
 /* ---- dc_explain.c ---------------------------------------------------------------------------- */
 

@@ -12,6 +12,7 @@
 
 #include "datac_int.h"
 #include "pack/clm_int.h"
+#include "pack/rule_vm.h"
 
 int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
 {
@@ -80,6 +81,39 @@ int dc_audit_rules(const char *path)
     if (!rules && !trees)
         fprintf(stderr, "%s: no model rule outputs to audit\n", path);
     return rules && !trees ? 0 : -1;
+}
+
+/* The source manifests differ. Compare every byte of the verified
+   programs, including the diagnostic indices and self-check vectors. */
+int dc_compare_rules(const clarus_datac *dc, const char *path)
+{
+    static const char *const names[] = { CLARUS_SEG_PROGRAM, "model/timing", "model/pitch", "model/targets" };
+    clarus_pack p;
+    uint8_t *mem;
+    unsigned matched = 0;
+    if (dc_pack_load(path, &p, &mem) != 0)
+        return -1;
+    for (size_t i = 0; i < CLARUS_COUNT(names); i++) {
+        const dc_section *checked = dc_section_find(dc, names[i]);
+        if (!checked)
+            continue;
+        const clarus_pk_dirent *actual = clarus_pack_find(&p, names[i]);
+        if (!actual || actual->size != checked->size || actual->count != checked->count ||
+            actual->schema != checked->schema ||
+            memcmp(clarus_pack_data(&p, actual), checked->bytes, checked->size)) {
+            fprintf(stderr, "%s: %s differs from the verified program\n", path, names[i]);
+            free(mem);
+            return -1;
+        }
+        matched++;
+    }
+    free(mem);
+    if (!matched) {
+        fprintf(stderr, "%s: no verified program sections to compare\n", path);
+        return -1;
+    }
+    printf("%s: %u verified program section%s identical\n", dc->tag, matched, matched == 1 ? "" : "s");
+    return 0;
 }
 
 int dc_dump(clarus_datac *dc, const char *path, const char *as)

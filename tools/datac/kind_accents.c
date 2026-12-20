@@ -241,9 +241,9 @@ static dc_accent *find(dc_accent *table, int count, const char *name)
 
 static bool shape(const dc_accent *a, bool timed)
 {
-    if (a->width < 2 || a->ref[0] < 1 || a->ref[0] > CLARUS_MATCH_FIELDS)
+    if (!a->width || a->ref[0] < 1 || a->ref[0] > CLARUS_MATCH_FIELDS)
         return false;
-    return (a->width - 1) % (a->ref[0] + 1 + timed) == 0;
+    return a->signature_only ? a->width == 1 : a->width > 1 && (a->width - 1) % (a->ref[0] + 1 + timed) == 0;
 }
 
 /* One bounded emitter per file. Keep only the code and source offsets

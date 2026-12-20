@@ -61,9 +61,10 @@ and other voice adjustments.
 
 The all-language VM build replaces all 1,501 original tree outputs.
 These cover 16 segment choices, 231 timing decisions, 606 pitch outputs
-and 648 acoustic outputs. The compiler still reads paired `.clm` files
-for declarations, other model data, diagnostic entry numbers and
-comparison. Many measured exceptions remain in the rules. Recovering a
+and 648 acoustic outputs. The compiler takes declarations, shapes and
+diagnostic entry numbers from [layouts](LAYOUTS.md). A normal VM build
+can run without the 60 reference tree files. It still uses `voice.clm`
+for voice setup. Many measured exceptions remain in the rules. Recovering a
 shorter general rule requires checking every context it changes.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option
@@ -84,10 +85,11 @@ alters a pronunciation, the standalone program still builds. The comparison
 prints a counterexample so you can inspect the difference before deciding
 whether to keep the edit.
 
-With `-Drule-vm`, `check-rules` also audits the compiled packs. This
-catches a missing rule file even when every supplied rule matches.
-For example, omitting `nucleus.rules` leaves a tree at
-`model/timing/nucleus`. Across all languages the audit counts
+With `-Drule-vm`, `check-rules` also compares the compiled sections in the
+standalone packs with those built during verification. Each layout
+requires a rule for every mapped output. For example, omitting
+`nucleus.rules` stops compilation of `timing/nucleus`. The pack audit
+also looks for any remaining trees. Across all languages it counts
 1,485 model rule outputs. The independent segment comparisons cover
 the other 16 outputs. Use `clarus-datac --audit-rules FILE.pack`
 to check an individual compiled pack for remaining trees.

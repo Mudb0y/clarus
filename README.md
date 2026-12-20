@@ -60,7 +60,7 @@ Run `zig build --help` to list steps and options. The steps:
 - **`host`:** Builds only the host tools.
 - **`speechd`:** Builds the Speech Dispatcher module (`zig-out/libexec/speech-dispatcher-modules/sd_clarus`) against the Speech Dispatcher installation `-Dspeechd=PREFIX` names (Linux only).
 - **`test`:** Builds and runs all unit tests (`tests/unit/`), public API tests (`tests/api/`), CLI tests (`tests/cli/`), self-hash session checks (`tests/selfhash/`), vector tests (`tests/vectors/`), Speech Dispatcher protocol tests (`tests/speechd/`, skipped without `-Dspeechd`), the NVDA driver test (`tests/nvda/`, against the build's library), the tests of the Linux package (`packaging/`, when the build makes one), the tests of the Windows port (`port/win32/`, in a Windows build), and static architecture checks (`tools/dev/check-exports.zig`, `check-layers.zig`, `check-lexline.zig`). With `-Deci` it also runs the ECI tests (`tests/eci/`) and their checks. `tests/run.zig` runs them, in a build directory of its own.
-- **`check-rules`** compares the [editable language rules](docs/RULES.md) with the original models. This includes every ordered row of the [accent programs](docs/ACCENTS.md).
+- **`check-rules`** compares the [editable language rules](docs/RULES.md) with the original models. This includes every ordered row of the [accent programs](docs/ACCENTS.md). Add `-Drule-vm` to verify the compiled programs in the shipping packs as well.
 - **`rules`** writes the selected bundle's storage and reconstruction report to `zig-out/rules.txt`.
 - **`test-selfhash`:** Only the self-hash session checks: every session of `tests/corpus/` against its hashes in `tests/selfhash/`.
 - **`dist`:** The package of the target: `zig-out/dist/clarus-ARCH.zip` for Windows, `zig-out/dist/clarus-linux-ARCH.tar.gz` with its installer for Linux (which needs `-Dspeechd`); see [packaging/README](packaging/README).
@@ -74,7 +74,7 @@ Key options:
 - **`-Doptimize=`:** `Debug` (default), `ReleaseSafe`, `ReleaseFast` or `ReleaseSmall` (the release build). Zig compiles C in `Debug` and `ReleaseSafe` with UndefinedBehaviorSanitizer's checks. There is no AddressSanitizer or coverage build: Zig has neither.
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
-- **`-Drule-vm`** compiles editable sound, duration, pitch and [acoustic target rules](docs/ADJUSTMENTS.md) where available. Other outputs continue to use their original models. Omit the option for the reference model path.
+- **`-Drule-vm`** builds all 15 languages from editable sound, duration, pitch and [acoustic target rules](docs/ADJUSTMENTS.md) with [diagnostic layouts](docs/LAYOUTS.md). The 60 tree files are needed for reference comparisons and for the default build.
 - **`-Dprocedural`** enables experimental acoustic data reconstruction. It can be combined with `-Drule-vm`.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.

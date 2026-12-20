@@ -9,6 +9,7 @@ typedef struct dc_accent {
     const char *name;
     const int16_t *ref;
     int width;
+    bool signature_only;        /* A layout supplies the field count and sharing groups only. */
     uint8_t *code;
     unsigned size;
     int *line;

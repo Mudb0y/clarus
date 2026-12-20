@@ -122,6 +122,7 @@ class Model:
 
     def __init__(self, path):
         self.path = path
+        self.layout = path.suffix == ".layout"
         self.tag = path.parents[1].name
         self.inventory = defaultdict(list)
         self.pause = None
@@ -167,15 +168,23 @@ class Model:
                 pool = args[0]
             elif op == "rec":
                 self.records[pool, args[0]] = args[1:]
-            elif op == "tree":
+            elif op == ("map" if self.layout else "tree"):
                 self.trees[args[0]] = i
+            elif self.layout and op == "probe":
+                last = len(args) - int(args[-1].startswith("@"))
+                self.checks[args[0]].append((i + 1, args[1:last], args[last:]))
             elif op == "check":
                 arrow = args.index("->")
                 self.checks[args[0]].append((i + 1, args[1:arrow], args[arrow + 1:]))
         # src/model/dur.c scales these lengths in model units. Minimum
         # durations, nominal pauses and voice-change pauses are already in ms.
         self.unit = 1
-        if "speed.unit" in self.trees:
+        if self.layout and path.stem == "timing":
+            for line in path.with_suffix(".rules").read_text(encoding="utf-8").splitlines():
+                words = line.split()
+                if words[:1] == ["units-per-ms"]:
+                    self.unit = int(words[1])
+        elif "speed.unit" in self.trees:
             self.unit = int(self.lines[self.trees["speed.unit"] + 1].split()[-1])
 
     def number(self, voc, token):
@@ -225,6 +234,36 @@ class Test:
         return n < self.values[0] if self.operator == "<" else n in self.values
 
 
+def trace_steps(lines, accent):
+    """Expand numbered ranges to tests and ordinals for the witness generator."""
+    entry = 0
+    pending = 1
+    for line, tokens in lines:
+        if tokens == ["end"]:
+            if pending:
+                raise ValueError(f"incomplete diagnostic index at line {line}")
+            yield line, tokens
+            return
+        bounds = tokens[0].split("..")
+        first, last = int(bounds[0]), int(bounds[-1])
+        if not pending or len(bounds) > 2 or first != entry or last < first:
+            raise ValueError(f"invalid diagnostic range at line {line}")
+        for test in ([] if accent else tokens[1:]):
+            match = re.fullmatch(r"([^@=<]+)([@=<])(.+)", test)
+            if not match:
+                raise ValueError(f"invalid diagnostic test at line {line}")
+            op = {"@": "in", "=": "is", "<": "<"}[match[2]]
+            pending += 1
+            yield line, ["?", match[1], op, match[3]]
+        if last - first >= pending:
+            raise ValueError(f"excess diagnostic entries at line {line}")
+        while entry <= last:
+            yield line, ["=", f"@{entry}"]
+            pending -= 1
+            entry += 1
+    raise ValueError("unterminated diagnostic index")
+
+
 class Tree:
     def __init__(self, model, name):
         self.model = model
@@ -237,6 +276,9 @@ class Tree:
         self.conditions = {}
         lines = ((i + 1, model.lines[i].split()) for i in range(start + 1, len(model.lines))
                  if model.lines[i].strip() and not model.lines[i].lstrip().startswith("#"))
+
+        if model.layout:
+            lines = trace_steps(lines, self.pool == "law")
 
         def read(depth):
             line, tokens = next(lines)
@@ -278,7 +320,8 @@ class Tree:
             while isinstance(node, Test):
                 node = node.yes if node.matches(inputs.get(node.field, 0)) else node.no
             examples.add(node.index)
-            if expected not in ([node.value], [node.value, f"@{node.index}"]):
+            answer = [] if model.layout else [node.value]
+            if expected not in (answer, [*answer, f"@{node.index}"]):
                 raise ValueError(f"{model.path}:{line} expected {expected}, reached {node}")
         self.example = min(sorted(examples or {0}), key=lambda i: sum(map(len, self.path(i))))
 
@@ -304,6 +347,8 @@ class Tree:
     def outcome(self, node):
         if isinstance(node, Test):
             return f"go to step {node.step}"
+        if self.model.layout:
+            return f"diagnostic entry {node.index}"
         value = node.value
         if self.pool:
             result = f"use record {value}"

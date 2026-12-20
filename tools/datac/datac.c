@@ -354,7 +354,7 @@ static void usage(FILE *out)
 {
     fputs("usage: clarus-datac [--procedural | --schema FILE] [--root DIR] -o OUT [--embed SYMBOL] FILE...\n"
           "       clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]\n"
-          "       clarus-datac [--schema FILE] [--root DIR] --check FILE...\n"
+          "       clarus-datac [--schema FILE] [--root DIR] --check [--against PACK] FILE...\n"
           "       clarus-datac --audit-rules PACK\n"
           "       clarus-datac [--schema FILE] --dump PACK [--as KIND[:NAME]]\n"
           "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...\n"
@@ -367,7 +367,7 @@ int main(int argc, char **argv)
 {
     clarus_datac dc;
     const char *out = NULL, *embed = NULL, *dump = NULL, *as = NULL, *explain = NULL, *eval = NULL;
-    const char *pack_path = NULL, *schema = NULL, *audit = NULL;
+    const char *pack_path = NULL, *schema = NULL, *audit = NULL, *against = NULL;
     bool check = false, kinds = false, bundle = false, rules = false;
     char **file, **assign;
     int nfile = 0, nassign = 0, status = 0;
@@ -392,6 +392,7 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--embed") == 0)      value = &embed;
         else if (strcmp(a, "--dump") == 0)       value = &dump;
         else if (strcmp(a, "--audit-rules") == 0) value = &audit;
+        else if (strcmp(a, "--against") == 0)    value = &against;
         else if (strcmp(a, "--as") == 0)         value = &as;
         else if (strcmp(a, "--explain") == 0)    value = &explain;
         else if (strcmp(a, "--eval") == 0)       value = &eval;
@@ -446,7 +447,8 @@ int main(int argc, char **argv)
         }
         goto done;
     }
-    if ((dc.symbols && (!pack_path || (!explain && !eval) || kinds)) ||
+    if ((against && (!check || kinds)) ||
+        (dc.symbols && (!pack_path || (!explain && !eval) || kinds)) ||
         (rules && (!bundle || kinds)) || (dc.procedural && (!out || kinds || schema))) {
         usage(stderr);
         status = 2;
@@ -508,7 +510,9 @@ int main(int argc, char **argv)
             goto done;
         }
     }
-    if (explain != NULL)
+    if (against)
+        status = dc_compare_rules(&dc, against) == 0 ? 0 : 1;
+    else if (explain != NULL)
         status = dc_explain(&dc, &p, explain, assign, nassign) == 0 ? 0 : 1;
     else if (eval != NULL)
         status = dc_eval(&dc, &p, eval) == 0 ? 0 : 1;

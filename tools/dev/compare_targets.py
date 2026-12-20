@@ -68,6 +68,23 @@ def contexts(data: Path, model: str, samples: int, feature_set: str):
         yield " ".join(f"{name}={value(name, domain, i)}" for name, domain in features)
 
 
+def stage_rules(data: Path, stage: str) -> list[Path]:
+    """Collect all programs that supply results to one layout."""
+    sources = []
+    if stage == "timing":
+        sources.extend(data / f for f in ("transition.rules", "consonant.rules", "nucleus.rules")
+                       if (data / f).exists())
+    if stage == "pitch":
+        sources.extend(data / f for f in ("accents.rules", "counts.rules") if (data / f).exists())
+        sources.extend(sorted(data.glob("placement*.rules")))
+        sources.extend(sorted(data.glob("heights*.rules")))
+    if stage == "targets":
+        acoustic = ("bands.rules", *(f"formant-{i}.rules" for i in range(1, 6)),
+                    "glottal.rules", "frication.rules", "noise.rules", "tilt.rules", "aspiration.rules", "voicing.rules")
+        sources.extend(data / f for f in acoustic if (data / f).exists())
+    return [data / f"{stage}.rules", *sources]
+
+
 def evaluate(prefix: Path, pack: Path, sources: list[Path], stage: str, queries: bytes) -> list[bytes]:
     tool = prefix / "host/clarus-datac"
     subprocess.run([tool, "-o", pack, *sources], check=True)
@@ -116,19 +133,9 @@ def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
                 lines.extend(f"{name} {context}\n" for name in names)
     queries = "".join(lines).encode()
     original = evaluate(args.baseline, temp / "reference.pack", sources, stage, queries)
-    sources.extend((data / "codes-core.tsv", data / "codes.tsv"))
-    if args.stage == "timing":
-        sources.extend(data / f for f in ("transition.rules", "consonant.rules", "nucleus.rules")
-                       if (data / f).exists())
-    if stage == "pitch":
-        sources.extend(data / f for f in ("accents.rules", "counts.rules") if (data / f).exists())
-        sources.extend(sorted(data.glob("placement*.rules")))
-        sources.extend(sorted(data.glob("heights*.rules")))
-    if stage == "targets":
-        acoustic = ("bands.rules", *(f"formant-{i}.rules" for i in range(1, 6)),
-                    "glottal.rules", "frication.rules", "noise.rules", "tilt.rules", "aspiration.rules", "voicing.rules")
-        sources.extend(data / f for f in acoustic if (data / f).exists())
-    edited = evaluate(args.candidate, temp / "rules.pack", sources + [data / f"{stage}.rules"], stage, queries)
+    sources = sources[:2] + [data / "codes-core.tsv", data / "codes.tsv", data / f"{stage}.layout"]
+    sources.extend(stage_rules(data, stage))
+    edited = evaluate(args.candidate, temp / "rules.pack", sources, stage, queries)
     if len(original) != len(lines) or len(edited) != len(lines):
         raise ValueError(f"{data} expected {len(lines)} answers, got {len(original)} and {len(edited)}")
     for i, (line, old, new) in enumerate(zip(lines, original, edited)):

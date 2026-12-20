@@ -27,6 +27,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
 | [`bands.rules`, `formant-4.rules`, `formant-5.rules`](BANDS.md) with `-Drule-vm` | `bands` | Bandwidths, nasal frequencies and upper formants in `model/targets` |
+| [`*.layout`](LAYOUTS.md) with `-Drule-vm` | `layout` | Declarations and entry numbering in `model/timing`, `model/pitch` and `model/targets` |
 | `*.clm` | `model` | `model/<name>` |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -78,7 +79,7 @@ Unknown `#:` keys are rejected.
 | `presets` | `spec` |
 | `setup` | `readback` |
 | `codes` | `readback` |
-| `model` | `measured` |
+| `model`, `layout` | `measured` |
 | `duration` | `measured` |
 | `rhythm` | `measured` |
 | `pitch` | `measured` |
@@ -90,7 +91,7 @@ Unknown `#:` keys are rejected.
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `layout`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -978,7 +979,7 @@ end in its only zero mask.
 ```text
 clarus-datac [options] -o OUT FILE...
 clarus-datac [options] --embed SYMBOL -o OUT.c FILE...
-clarus-datac [options] --check FILE...
+clarus-datac [options] --check [--against PACK] FILE...
 clarus-datac --audit-rules PACK
 clarus-datac --bundle [--rules] -o OUT.c [TAG=PACK...]
 clarus-datac [options] --dump PACK [--as KIND[:NAME]]
@@ -986,6 +987,13 @@ clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...
 clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | FILE...)   < queries
 clarus-datac --kinds
 ```
+
+`--check` tests programs against the supplied reference models. A
+[layout](LAYOUTS.md) cannot serve as a reference. Add `--against PACK`
+to compare the verified program sections with a separate build. This
+compares schema, count, size and payload for each supplied `rules/seg`,
+`model/timing`, `model/pitch` and `model/targets` section. The pack may
+contain additional sections. Its source manifest may differ.
 
 `--audit-rules` verifies the pack and opens each `model/` section.
 It counts fixed and programmable outputs and names each remaining

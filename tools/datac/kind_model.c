@@ -131,6 +131,7 @@ typedef struct checkdef {
 typedef struct model {
     clarus_datac      *dc;
     clarus_datac_file *f;
+    bool          layout;      /* Source contains diagnostic indices and no tree predictions. */
     const char     *name;
     vocab          *voc;      int nvoc, capvoc;
     feature        *feat;     int nfeat, capfeat;
@@ -832,13 +833,25 @@ static void st_node(model *m, int line, outdef *o, char **w, int n, int **pendin
             depth, want);
         *broken = true;
     }
+    if (m->nnode >= m->capnode) {
+        int cap = m->capnode, cap2 = m->capnode;
+        m->node_line = more(m->dc, m->node_line, m->nnode, &cap, sizeof *m->node_line);
+        m->node_depth = more(m->dc, m->node_depth, m->nnode, &cap2, sizeof *m->node_depth);
+    }
     MORE(m, m->node, m->nnode, m->capnode);
     nd = &m->node[at];
     memset(nd, 0, sizeof *nd);
+    m->node_line[at] = line;
     m->node_depth[at] = want;
     m->nnode++;
     o->nnode++;
 
+    if (m->layout && !n) {
+        /* Ordinal only. There is no value to bind until the rule is compiled. */
+        nd->op = CLM_N_LEAF;
+        nd->no = (uint32_t)o->nleaf++;
+        return;
+    }
     if (n == 2 && strcmp(w[0], "=") == 0) {
         nd->op = CLM_N_LEAF;
         nd->no = (uint32_t)o->nleaf++;
@@ -901,6 +914,52 @@ static void st_node(model *m, int line, outdef *o, char **w, int n, int **pendin
     ERR(m, line, "a node is '? FEATURE in SET', '? FEATURE < NUMBER', '? FEATURE is VALUE' or '= VALUE'");
     nd->op = CLM_N_LEAF;
     nd->no = (uint32_t)o->nleaf++;
+}
+
+/* A map row adds tests to the active prefix, then numbers one or more
+   successive entries. Each entry closes one test, except the final
+   fallback. Reuse the host's predicate binding and branch accounting
+   so both representations produce identical trace paths. */
+static void map_row(model *m, int line, outdef *o, char **w, int n,
+                    int **pending, int *npending, int *cappending, bool *broken)
+{
+    char *end = strstr(w[0], "..");
+    if (end) {
+        *end = 0;
+        end += 2;
+    }
+    long long first, last;
+    if (!clarus_datac_int(w[0], 0, INT32_MAX, &first) || first != o->nleaf ||
+        !clarus_datac_int(end ? end : w[0], first, INT32_MAX - 1, &last) || last - first > CLM_STREAM) {
+        ERR(m, line, "expected an entry or inclusive range starting at %d", o->nleaf);
+        return;
+    }
+    if (o->pool && !strcmp(o->pool->name, "law")) {
+        if (n != 2 || last) {
+            ERR(m, line, "an accent map needs entry 0 and its field group");
+            return;
+        }
+        char *group[] = { "=", w[1] };
+        st_node(m, line, o, group, 2, pending, npending, cappending, broken);
+        return;
+    }
+    for (int i = 1; i < n; i++) {
+        char *sep = strpbrk(w[i], "@=<");
+        if (!sep || sep == w[i] || !sep[1]) {
+            ERR(m, line, "expected feature@set, feature=value or feature<limit");
+            return;
+        }
+        char *op = *sep == '@' ? "in" : *sep == '=' ? "is" : "<";
+        *sep++ = 0;
+        char *step[] = { "?", w[i], op, sep };
+        st_node(m, line, o, step, 4, pending, npending, cappending, broken);
+        if (*broken || *npending > CLM_STREAM) {
+            ERR(m, line, "invalid diagnostic prefix or too many nested tests");
+            return;
+        }
+    }
+    for (long long entry = first; entry <= last && !*broken; entry++)
+        st_node(m, line, o, w, 0, pending, npending, cappending, broken);
 }
 
 /* table NAME int|ms [by SET FEATURE [FEATURE]]     then `cols`, rows, `end` */
@@ -1153,14 +1212,25 @@ static void st_check(model *m, int line, char **w, int n)
     int32_t *in;
     long long entry = -1;
 
-    for (int i = 2; i < n; i++)
-        if (strcmp(w[i], "->") == 0)
-            arrow = i;
-    if (out < 0 || arrow < 0 || arrow + 1 >= n || n > arrow + 3 ||
-        (n == arrow + 3 && (w[arrow + 2][0] != '@' || !clarus_datac_int(w[arrow + 2] + 1, 0, 0x7FFFFFFF, &entry)))) {
-        ERR(m, line, "'check' is followed by an output defined above, NAME=VALUE for its inputs, '->', "
-            "the answer, and perhaps '@' and the entry it comes from");
-        return;
+    bool probe = !strcmp(w[0], "probe");
+    if (probe) {
+        arrow = n - (w[n - 1][0] == '@');
+        if (out < 0 || arrow < 2 || m->out[out].what != OUT_TREE || !m->out[out].nleaf ||
+            (arrow < n && !clarus_datac_int(w[arrow] + 1, 0, m->out[out].nleaf - 1, &entry))) {
+            ERR(m, line, "a probe needs a map, inputs and an optional @entry");
+            return;
+        }
+    } else {
+        for (int i = 2; i < n; i++)
+            if (strcmp(w[i], "->") == 0)
+                arrow = i;
+        if (out < 0 || (m->layout && m->out[out].what != OUT_FORM) ||
+            arrow < 0 || arrow + 1 >= n || n > arrow + 3 ||
+            (n == arrow + 3 && (w[arrow + 2][0] != '@' || !clarus_datac_int(w[arrow + 2] + 1, 0, 0x7FFFFFFF, &entry)))) {
+            ERR(m, line, "'check' is followed by an output defined above, NAME=VALUE for its inputs, '->', "
+                "the answer, and perhaps '@' and the entry it comes from");
+            return;
+        }
     }
     o = &m->out[out];
     in = clarus_datac_alloc(m->dc, (size_t)(2 * (arrow - 2) + 2) * sizeof *in);
@@ -1226,7 +1296,11 @@ static void st_check(model *m, int line, char **w, int n)
     c->in = in;
     c->n = nin;
     c->entry = entry >= 0 ? (uint32_t)entry : CLM_NO_ENTRY;
-    if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC) {
+    if (probe) {
+        /* Only the ordinal is known. Binding supplies the expected result
+           for the packed self-check, including deliberate rule edits. */
+        c->want = m->node[o->first].op == CLM_N_LEAF ? m->node[o->first].arg : 0;
+    } else if (o->what == OUT_TREE && o->type == CLM_O_TREE_REC) {
         int r = nmap_get(&o->pool->by_name, w[arrow + 1]);
 
         if (r < 0) {
@@ -1291,25 +1365,21 @@ static void parse(model *m)
         case IN_SKIP:
             continue;
         case IN_POOL:
-            if (strcmp(w[0], "rec") == 0)
+            if (m->layout) {
+                if (!strcmp(pool->name, "law") && !pool->shaped && n == 3 && !strcmp(w[0], "fields"))
+                    st_rec(m, l->no, pool, w, n);
+                else
+                    ERR(m, l->no, "only accent field counts are allowed in layout pools");
+            } else if (strcmp(w[0], "rec") == 0)
                 st_rec(m, l->no, pool, w, n);
             else
                 ERR(m, l->no, "a pool holds 'rec' lines and ends with 'end' (it began on line %d)", opened);
             continue;
         case IN_TREE:
-            if (m->nnode >= m->capnode) {           /* the nodes' two side arrays grow with them */
-                int cap = m->capnode, cap2 = m->capnode;
-
-                m->node_line = more(m->dc, m->node_line, m->nnode, &cap, sizeof *m->node_line);
-                m->node_depth = more(m->dc, m->node_depth, m->nnode, &cap2, sizeof *m->node_depth);
-            }
-            {
-                int at = m->nnode;
-
+            if (m->layout)
+                map_row(m, l->no, out, w, n, &pending, &npending, &cappending, &broken);
+            else
                 st_node(m, l->no, out, w, n, &pending, &npending, &cappending, &broken);
-                if (m->nnode > at)
-                    m->node_line[at] = l->no;
-            }
             continue;
         case IN_TABLE:
             st_table_line(m, l->no, out->table, w, n);
@@ -1331,17 +1401,17 @@ static void parse(model *m)
             st_set(m, l->no, w, n);
         } else if (strcmp(w[0], "shape") == 0) {
             st_shape(m, l->no, w, n);
-        } else if (strcmp(w[0], "check") == 0) {
+        } else if (strcmp(w[0], "check") == 0 || (m->layout && !strcmp(w[0], "probe"))) {
             st_check(m, l->no, w, n);
         } else if (strcmp(w[0], "pool") == 0) {
             pool = st_pool(m, l->no, w, n);
             where = pool != NULL ? IN_POOL : IN_SKIP;
-        } else if (strcmp(w[0], "tree") == 0) {
+        } else if (!strcmp(w[0], m->layout ? "map" : "tree")) {
             out = st_tree(m, l->no, w, n);
             where = out != NULL ? IN_TREE : IN_SKIP;
             npending = 0;
             broken = false;
-        } else if (strcmp(w[0], "table") == 0) {
+        } else if (!m->layout && strcmp(w[0], "table") == 0) {
             out = st_table(m, l->no, w, n);
             if (out != NULL)
                 out->table = &m->table[out->table_index];
@@ -1402,7 +1472,7 @@ static void whole_model(model *m)
         if (m->set[i].index < 0)
             ERR(m, m->set[i].line, "set '%s' is declared and no tree tests it", m->set[i].name);
     for (int i = 0; i < m->nshape; i++)
-        if (!m->shape[i].used)
+        if (!m->layout && !m->shape[i].used)
             ERR(m, m->shape[i].line, "shape '%s' is declared and no record has it", m->shape[i].name);
     for (int i = 0; i < m->npool; i++)
         for (int k = 0; k < m->pool[i].nrec; k++)
@@ -1447,7 +1517,7 @@ static void whole_model(model *m)
                 "that is a list of readings, not a model",
                 d->name, d->entries, d->contexts);
     }
-    if (f->origin == CLARUS_DO_MEASURED)
+    if (!m->layout && f->origin == CLARUS_DO_MEASURED)
         for (int i = 0; i < m->nout; i++)
             if (!m->out[i].described)
                 ERR(m, m->out[i].line, "output '%s' of a measured model has no '#: output' line: the "
@@ -1746,6 +1816,48 @@ static int by_value(const void *a, const void *b)
     return x < y ? -1 : x > y;
 }
 
+typedef struct ranked_record {
+    record *row;
+    uint32_t uses;
+} ranked_record;
+
+static int record_order(const void *pa, const void *pb)
+{
+    const ranked_record *a = pa, *b = pb;
+    if (a->uses != b->uses)
+        return a->uses > b->uses ? -1 : 1;
+    if (a->row->n != b->row->n)
+        return a->row->n < b->row->n ? -1 : 1;
+    for (int i = 0; i < a->row->n; i++)
+        if (a->row->val[i] != b->row->val[i])
+            return a->row->val[i] < b->row->val[i] ? -1 : 1;
+    return 0;
+}
+
+/* A reference and a layout can introduce the same records in different
+   orders. Assign short operands to the most frequent returns. A band's
+   record indices are fixed-width cells, so they don't vote on this order.
+   Keep the original order in pools still serving a reference output. */
+static ranked_record *rank_records(model *m, pooldef *p)
+{
+    if (p->nrec < 2)
+        return NULL;
+    for (int i = 0; i < m->nout; i++)
+        if (m->out[i].pool == p && !m->out[i].select)
+            return NULL;
+    ranked_record *order = clarus_datac_alloc(m->dc, (size_t)p->nrec * sizeof *order);
+    for (int i = 0; i < p->nrec; i++)
+        order[i].row = &p->rec[i];
+    for (int i = 0; i < m->nout; i++) {
+        const dc_select *s = m->out[i].select;
+        if (m->out[i].pool == p && !s->band)
+            for (unsigned j = 0; j < s->header.rules; j++)
+                order[s->rules[j].result].uses++;
+    }
+    qsort(order, (size_t)p->nrec, sizeof *order, record_order);
+    return order;
+}
+
 /* The rows of the pools that a leaf names, each stored once however many pools hold it. */
 static void write_records(model *m, blob *b)
 {
@@ -1763,9 +1875,10 @@ static void write_records(model *m, blob *b)
         pooldef *p = &m->pool[i];
         /* Within a pool a row is written once: a second record with the same row is refused. */
         record **mine = clarus_datac_alloc(m->dc, (size_t)cap * sizeof *mine);
+        ranked_record *order = rank_records(m, p);
 
         for (int k = 0; k < p->nrec; k++) {
-            record *r = &p->rec[k];
+            record *r = order ? order[k].row : &p->rec[k];
             uint32_t h = clarus_pack_hash(r->val, (size_t)r->n * sizeof *r->val, CLARUS_FNV_SEED + (uint32_t)r->n);
             uint32_t at;
 
@@ -2752,6 +2865,7 @@ static void apply_accents(model *m)
         table[i].name = o->name;
         table[i].ref = r->val;
         table[i].width = r->n;
+        table[i].signature_only = m->layout;
     }
     int errors = clarus_datac_errors(dc);
     dc_accents_compile(dc, table, m->nout);
@@ -2780,8 +2894,11 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
 
     m->dc = dc;
     m->f = f;
+    m->layout = !strcmp(f->kind, "layout");
     m->name = name;
     parse(m);
+    if (m->layout && clarus_datac_errors(dc) != errors)
+        return;
     whole_model(m);
     if (clarus_datac_errors(dc) != errors)
         return;
@@ -2803,6 +2920,15 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
     if (programs) {
         for (dc_select *s = programs; s; s = s->next)
             bind_select(m, s);
+        if (clarus_datac_errors(dc) != errors)
+            return;
+    }
+    if (m->layout) {
+        for (int i = 0; i < m->nout; i++) {
+            const outdef *o = m->out + i;
+            if (o->what == OUT_TREE && !o->setting && !o->accent && !o->select)
+                ERR(m, o->line, "missing rule program for %s/%s", name, o->name);
+        }
         if (clarus_datac_errors(dc) != errors)
             return;
     }
@@ -2863,7 +2989,7 @@ static const char *model_name(clarus_datac *dc, const clarus_datac_file *f)
     return name;
 }
 
-static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
+int dc_compile_models(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
     int errors = clarus_datac_errors(dc);
     const char **name = clarus_datac_alloc(dc, (size_t)nfile * sizeof *name);
@@ -3170,4 +3296,4 @@ static void dump(const clarus_pack *p, const char *arg)
     }
 }
 
-const clarus_datac_kind clarus_datac_kind_model = { "model", CLARUS_DP_MODELS, compile, dump };
+const clarus_datac_kind clarus_datac_kind_model = { "model", CLARUS_DP_MODELS, dc_compile_models, dump };

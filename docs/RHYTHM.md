@@ -29,9 +29,10 @@ matching line, the duration and a diagnostic entry number.
 ```bash
 zig build host -Drule-vm -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
-ko=(lang/kokr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,timing.clm,timing.rules,transition.rules,consonant.rules,nucleus.rules})
-"$dc" --explain timing/lead snd=8 onset=1 "${ko[@]}"
-"$dc" --check "${ko[@]}"
+ko=(lang/kokr/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
+"$dc" --explain timing/lead snd=8 onset=1 "${ko[@]}" lang/kokr/data/timing.layout
+# This optional comparison needs the reference.
+"$dc" --check "${ko[@]}" lang/kokr/data/timing.clm
 ```
 
 The unedited result is 360 ticks, or 36.0 ms, at entry 192 of 620.
@@ -147,6 +148,6 @@ The head-size boundary occurs throughout the duration data. Directly
 adjacent alternatives with identical other conditions yield 602
 `by-head` expressions. More complex interactions retain their explicit
 conditions. The measured timings do not establish a universal ratio.
-Many exceptions remain. The VM build still takes diagnostic numbering
-from the paired models. Use `zig build check-rules -Drule-vm` to compare
+Many exceptions remain. The VM build takes diagnostic numbering
+from [timing layouts](LAYOUTS.md). Use `zig build check-rules -Drule-vm` to compare
 the definitions and audit the resulting packs.
