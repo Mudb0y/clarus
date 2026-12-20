@@ -352,7 +352,77 @@ pub fn main(init: std.process.Init) !void {
     if (threshold.status != 0 or !std.mem.eql(u8, threshold.stdout, "= 18 -5 0 18 -5 0 @142\n= 274 -5 0 274 -5 0 @143\n"))
         t.report("idle threshold {s} {s}", .{ threshold.stdout, threshold.stderr });
 
+    const pl = "lang/plpl/data/";
+    const pl_source = try t.read(pl ++ "targets.rules");
+    // Both sides of a gap can supply points. Nesting inserts the
+    // inner sequence at the outer gap, keeping the original entry.
+    const surrounded = try std.mem.replaceOwned(u8, t.arena, pl_source, "when sound=coronal-stops before=m,p,pause,s,w -> keep*4",
+        \\within sound=coronal-stops -> keep,...
+        \\    within before=m,p,pause,s,w -> ...,idle
+        \\        otherwise -> +2dB*2
+        \\    end
+        \\end
+    );
+    const ah_edit = try std.mem.replaceOwned(u8, t.arena, surrounded, "apply aspirated-release -> keep*4,...", "apply aspirated-release -> -1dB,...,keep*3");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, ah_edit, "breath(-5dB+tenth(idle-1dB))", "breath(-4dB+tenth(idle-1dB))"));
+    const ah = try t.run(&.{ datac, "-o", pack, pl ++ "phones.tsv", pl ++ "mouth.tsv", pl ++ "targets.clm", file }, .{});
+    if (ah.status != 0) t.report("editing aspiration {s}", .{ah.stderr});
+    const pl_stop = "AH.voice snd=k v_rate8k=1 ";
+    const pl_vowel = "AH.voice snd=E snd_next2=edge ";
+    const aspiration = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = "AH.voice snd=t snd_next=s\n" ++ pl_stop ++ "v_class=0\n" ++ pl_stop ++ "v_class=1\n" ++
+            pl_stop ++ "v_class=2 v_nf=3\n" ++ pl_stop ++ "v_class=2 v_nf=4\n" ++ pl_vowel ++ "v_class=1\n" ++ pl_vowel ++ "v_class=2\n",
+    });
+    const final_three = " 0 0 0 0 0 0 0 0 0";
+    const ah_points = "= 0 0 0 2 2 0 2 2 0 18 0 0 @31\n" ++
+        "= 2 -1 0 2 0 -20 2 0 -20" ++ final_three ++ " @2\n" ++
+        "= 2 -1 0 2 0 -25 2 0 -25" ++ final_three ++ " @3\n" ++
+        "= 2 -1 0 2 -11 -25 2 -11 -25" ++ final_three ++ " @4\n" ++
+        "= 2 -1 0 2 -9 -20 2 -9 -20" ++ final_three ++ " @5\n" ++
+        "= 2066 -2 3 2066 -2 3 4 -4 -1 4 -4 -1 @133\n= 2066 -2 3 2066 -2 3 4 -5 0 4 -5 0 @135\n";
+    if (aspiration.status != 0 or !std.mem.eql(u8, aspiration.stdout, ah_points))
+        t.report("edited aspiration {s} {s}", .{ aspiration.stdout, aspiration.stderr });
+    const ah_trace = try t.run(&.{ datac, "--explain", "targets/AH.voice", "--pack", pack, "--symbols", "snd=E", "v_class=1", "snd_next2=edge" }, .{});
+    if (ah_trace.status != 0 or std.mem.find(u8, ah_trace.stdout, "AH point 3, keep the original level at zero full-rate tilt, otherwise add -4 dB and one tenth of (idle -1 dB)") == null)
+        t.report("breath response {s} {s}", .{ ah_trace.stdout, ah_trace.stderr });
+
+    // A neighbor that has yet to be produced differs from a known edge.
+    const ca_pack = try t.run(&.{ datac, "-o", pack, ca ++ "phones.tsv", ca ++ "mouth.tsv", ca ++ "targets.clm", ca ++ "targets.rules" }, .{});
+    if (ca_pack.status != 0) t.report("Canadian French pack {s}", .{ca_pack.stderr});
+    const ahead = "AH.voice snd=E snd_next=n snd_next2=A v_class=1 stress=1 snd_next3=";
+    const future = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = ahead ++ "notyet\n" ++ ahead ++ "edge\n",
+    });
+    if (future.status != 0 or !std.mem.eql(u8, future.stdout, "= 18 -5 0 18 -5 0 @1163\n= 18 -8 0 18 -8 0 @1164\n"))
+        t.report("unsettled context {s} {s}", .{ future.stdout, future.stderr });
+
+    const invalid_sequences = [_][]const u8{
+        "when sound=s -> breath(-5dB+tenth(idle)",
+        "when sound=s -> breath(-5dB+tenth(idle+3))",
+        "when sound=s -> breath(-5dB+tenth(idle+32768dB))",
+        "when sound=s -> breath(-32769dB+tenth(idle))",
+        "when sound=s -> idle*13",
+        "when before=notyet,unlisted -> idle*2",
+        "within sound=s -> ...\notherwise -> keep\nend",
+        "within sound=s -> ...,keep,...\notherwise -> keep\nend",
+        "within sound=s -> keep,...\notherwise -> shared\nend",
+        "within sound=s -> shared,...\notherwise -> idle\nend",
+        "within sound=s -> keep*12,...\notherwise -> idle\nend",
+        "within sound=s -> idle*6,...\nwithin before=p -> ...,idle*6\notherwise -> keep\nend\nend",
+        "within sound=s -> ...,idle\napply aspirated-release -> keep*10,...\nend",
+        "apply aspirated-release -> idle,keep",
+    };
+    for (invalid_sequences) |snippet| {
+        try t.write(file, try std.mem.replaceOwned(u8, t.arena, pl_source, "adjust AH\n", t.fmt("adjust AH\n{s}\n", .{snippet})));
+        const r = try t.run(&.{ datac, "-o", pack, pl ++ "phones.tsv", pl ++ "mouth.tsv", pl ++ "targets.clm", file }, .{});
+        if (r.status != 1 or std.mem.find(u8, r.stderr, "invalid voice adjustment") == null)
+            t.report("expected syntax error on '{s}', got {s} {s}", .{ snippet, r.stdout, r.stderr });
+    }
+
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> breath(-5dB+tenth(idle))" },
+        .{ .from = "adjust AH", .to = "group invalid notyet notyet\nadjust AH" },
+        .{ .from = "adjust AH", .to = "group invalid except notyet\nadjust AH" },
         .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle*9" },
         .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle+tilt(61)" },
         .{ .from = "adjust TL", .to = "adjust TL\nwhen sound=s -> idle+tilt(10)@floor(5dB)" },
@@ -484,5 +554,5 @@ pub fn main(init: std.process.Init) !void {
         if (r.status != 1 or r.stderr.len == 0)
             t.report("expected refusal of '{s}', got {s} {s}", .{ case.to, r.stdout, r.stderr });
     }
-    t.finish("checked voice adjustments, diagnostics, edits and {d} refusals", .{bad.len});
+    t.finish("checked voice adjustments, diagnostics, edits and {d} refusals", .{bad.len + invalid_sequences.len});
 }

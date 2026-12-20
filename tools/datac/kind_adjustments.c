@@ -18,6 +18,8 @@ static int sound(const clarus_datac *dc, const char *name)
 {
     if (!strcmp(name, "pause"))
         return dc->nsound ? (int)CLARUS_SOUND_PAUSE : -1;
+    if (!strcmp(name, "notyet"))
+        return CLARUS_FEAT_NOTYET;
     if (!strcmp(name, "edge"))
         return CLARUS_FEAT_EDGE;
     uint8_t bytes[64];
@@ -43,8 +45,15 @@ static bool define_group(clarus_datac *dc, group **groups, char **w, int n)
     if (n <= first)
         return false;
     bool *seen = clarus_datac_alloc(dc, ((size_t)dc->nsound + 1) * sizeof *seen);
+    bool notyet = false;
     for (int i = first; i < n; i++) {
         int k = sound(dc, w[i]);
+        if (k == CLARUS_FEAT_NOTYET) {
+            if (notyet || except)
+                return false;
+            notyet = true;
+            continue;
+        }
         if (k == CLARUS_FEAT_EDGE)
             k = dc->nsound;
         if (k < 0 || seen[k] || (except && k == dc->nsound))
@@ -54,10 +63,12 @@ static bool define_group(clarus_datac *dc, group **groups, char **w, int n)
     group *g = clarus_datac_alloc(dc, sizeof *g);
     g->name = w[1];
     g->next = *groups;
-    g->members = clarus_datac_alloc(dc, ((size_t)dc->nsound + 1) * sizeof *g->members);
+    g->members = clarus_datac_alloc(dc, ((size_t)dc->nsound + 2) * sizeof *g->members);
     for (int k = 0; k < dc->nsound; k++)
         if (seen[k] != except)
             g->members[g->n++] = k;
+    if (notyet)
+        g->members[g->n++] = CLARUS_FEAT_NOTYET;
     if (seen[dc->nsound] || context)
         g->members[g->n++] = CLARUS_FEAT_EDGE;
     *groups = g;
@@ -193,7 +204,8 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
             else
                 inverse[n++] = k;
         }
-        if (!n)
+        /* An explicit notyet would duplicate the unlisted set. */
+        if (!n || j != t->n)
             return false;
         t->members = inverse;
         t->n = n;
@@ -463,22 +475,67 @@ static bool idle_level(char *token, int16_t *point)
     return !*token || level_offset(token, point + 1);
 }
 
-enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION, TOTAL_FRICATION, VOICING, SPECTRAL_TILT };
+/* When full-rate tilt is positive, add the signed offset and a
+   truncated tenth of the adjusted idle aspiration. At zero keep
+   the measured point, even when the idle aspiration is nonzero. */
+static bool breath(char *token, int16_t *point)
+{
+    size_t n = strlen(token);
+    if (n < 10 || strcmp(token + n - 2, "))"))
+        return false;
+    token[n - 2] = 0;
+    char *offset = token + 7;
+    char *idle = strstr(offset, "+tenth(idle");
+    if (!idle)
+        return false;
+    *idle = 0;
+    idle += strlen("+tenth(idle");
+    point[0] = CLARUS_VC_BREATH;
+    return level_offset(offset, point + 1) && (!*idle || level_offset(idle, point + 2));
+}
 
-/* Point counts include repeats. AV can have six pairs on Finnish R. */
+enum point_kind {
+    NO_SEQUENCE, UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION, TOTAL_FRICATION, VOICING, SPECTRAL_TILT, ASPIRATION
+};
+
+static enum point_kind sequence_kind(const char *name)
+{
+    if (!strcmp(name, "F4.voice") || !strcmp(name, "F5.voice"))
+        return UPPER;
+    if (!strcmp(name, "OQ.voice"))
+        return OPEN_QUOTIENT;
+    if (!strcmp(name, "DI.voice"))
+        return IRREGULARITY;
+    if (!strcmp(name, "AF.voice"))
+        return TOTAL_FRICATION;
+    if (!strcmp(name, "AH.voice"))
+        return ASPIRATION;
+    if (!strcmp(name, "AV.voice"))
+        return VOICING;
+    if (!strcmp(name, "TL.voice"))
+        return SPECTRAL_TILT;
+    if (name[0] == 'A')
+        return FRICATION;
+    return NO_SEQUENCE;
+}
+
+/* Point counts include repeats and points inherited from outer scopes. */
+static const int point_limits[] = {
+    [UPPER] = 2, [OPEN_QUOTIENT] = 4, [IRREGULARITY] = 4,
+    [FRICATION] = 5, [TOTAL_FRICATION] = 6, [SPECTRAL_TILT] = 8,
+    [VOICING] = DC_MAX_POINTS, [ASPIRATION] = DC_MAX_POINTS
+};
+
 static bool sequence(char *token, enum point_kind kind, dc_action *a)
 {
     const int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
-    static const int limits[] = {
-        [UPPER] = 2, [OPEN_QUOTIENT] = 4, [IRREGULARITY] = 4,
-        [FRICATION] = 5, [TOTAL_FRICATION] = 6, [SPECTRAL_TILT] = 8, [VOICING] = CLARUS_COUNT(a->values) / 3
-    };
     bool level = kind == FRICATION || kind == TOTAL_FRICATION || kind == VOICING;
-    if ((kind == UPPER || level || kind == SPECTRAL_TILT) && !strcmp(token, "shared")) {
+    bool source = kind == SPECTRAL_TILT || kind == ASPIRATION;
+    if ((kind == UPPER || level || source) && !strcmp(token, "shared")) {
         a->width = 0;
         return true;
     }
-    int limit = limits[kind];
+    int limit = point_limits[kind];
     a->width = 0;
     do {
         char *next = strchr(token, ',');
@@ -498,7 +555,10 @@ static bool sequence(char *token, enum point_kind kind, dc_action *a)
         int16_t point[3] = { 0 };
         if (!strcmp(token, "keep"))
             point[0] = CLARUS_VC_KEEP;
-        else if (kind == SPECTRAL_TILT) {
+        else if (kind == ASPIRATION && !strncmp(token, "breath(", 7)) {
+            if (!breath(token, point))
+                return false;
+        } else if (source) {
             if (!idle_level(token, point))
                 return false;
         } else if (level) {
@@ -521,20 +581,9 @@ static bool sequence(char *token, enum point_kind kind, dc_action *a)
 
 static bool action(char *token, const char *name, dc_action *a)
 {
-    if (!strcmp(name, "F4.voice") || !strcmp(name, "F5.voice"))
-        return sequence(token, UPPER, a);
-    if (!strcmp(name, "OQ.voice"))
-        return sequence(token, OPEN_QUOTIENT, a);
-    if (!strcmp(name, "DI.voice"))
-        return sequence(token, IRREGULARITY, a);
-    if (!strcmp(name, "AF.voice"))
-        return sequence(token, TOTAL_FRICATION, a);
-    if (!strcmp(name, "AV.voice"))
-        return sequence(token, VOICING, a);
-    if (!strcmp(name, "TL.voice"))
-        return sequence(token, SPECTRAL_TILT, a);
-    if (name[0] == 'A')
-        return sequence(token, FRICATION, a);
+    enum point_kind kind = sequence_kind(name);
+    if (kind != NO_SEQUENCE)
+        return sequence(token, kind, a);
     char *times = strchr(token, '*');
     if (times && strcmp(times, "*2"))
         return false;
@@ -636,7 +685,7 @@ static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, 
                         dc_select **list)
 {
     static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "F4", "F5", "B1", "B2", "B3", "B4", "B5",
-                                         "A2F", "A3F", "A4F", "A5F", "AF", "AV", "TL", NULL };
+                                         "A2F", "A3F", "A4F", "A5F", "AF", "AV", "TL", "AH", NULL };
     static const char *const held[] = { "FL", "FTP", "FTZ", NULL };
     char output[16];
     int16_t value = 0;
@@ -703,8 +752,45 @@ typedef struct scope {
     struct scope *parent;
     dc_clause prefix[MAX_COLUMNS];
     unsigned first;
+    char *surround;
+    int line;
     bool closed;
 } scope;
+
+/* Resolve the gap in a sequence such as keep*4,...,idle*2 when
+   leaving the scope. This also covers nested scopes and patterns.
+   An empty action delegates the whole track and cannot fill a gap. */
+static bool surround_points(dc_select *s, unsigned first, char *token)
+{
+    enum point_kind kind = sequence_kind(s->name);
+    char *gap = strstr(token, "...");
+    dc_action left = { 0 }, right = { 0 };
+    if (kind == NO_SEQUENCE || !gap)
+        return false;
+    if (gap != token) {
+        if (gap[-1] != ',')
+            return false;
+        gap[-1] = 0;
+        if (!sequence(token, kind, &left) || !left.width)
+            return false;
+    }
+    if (gap[3] && (gap[3] != ',' || !sequence(gap + 4, kind, &right) || !right.width))
+        return false;
+    if (!left.width && !right.width)
+        return false;
+    for (unsigned j = first; j < s->header.rules; j++) {
+        dc_action *a = &s->actions[j];
+        int width = left.width + a->width + right.width;
+        if (!a->width || width > 3 * point_limits[kind])
+            return false;
+        size_t unit = sizeof *a->values;
+        memmove(a->values + left.width, a->values, unit * a->width);
+        memcpy(a->values, left.values, unit * left.width);
+        memcpy(a->values + left.width + a->width, right.values, unit * right.width);
+        a->width = width;
+    }
+    return true;
+}
 
 /* Expand a named decision at its point of use. Keep the original
    row locations so inspection still points to the actions. */
@@ -835,6 +921,10 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         if (!strcmp(w[0], "end")) {
             if (n != 1 || !current || current->first == r)
                 goto bad;
+            if (current->surround && !surround_points(tracks[0], current->first, current->surround)) {
+                line = current->line;
+                goto bad;
+            }
             if (!current->parent && defining) {
                 patterns->closed = current->closed;
                 defining = false;
@@ -847,7 +937,13 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             goto bad;
         if (!strcmp(w[0], "apply")) {
             long long shift = 0;
-            if (n != 2 && (n != 4 || strcmp(w[2], "at") || !clarus_datac_int(w[3], -2, 3, &shift)))
+            int end = n;
+            if (n >= 4 && !strcmp(w[n - 2], "->")) {
+                if (count != 1)
+                    goto bad;
+                end -= 2;
+            }
+            if (end != 2 && (end != 4 || strcmp(w[2], "at") || !clarus_datac_int(w[3], -2, 3, &shift)))
                 goto bad;
             pattern *p = find_pattern(patterns, w[1]);
             if (!p || defining || tracks[0]->shaped)
@@ -855,6 +951,8 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             for (int j = 0; j < count; j++)
                 if (!apply_pattern(p, tracks[j], current ? &current->prefix[j] : NULL, (int)shift))
                     goto bad;
+            if (end < n && !surround_points(tracks[0], r, w[n - 1]))
+                goto bad;
             /* An unconditional last row ends this scope. Otherwise
                a miss continues with the next row in the caller. */
             if (p->closed) {
@@ -871,7 +969,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
         while (arrow < n && strcmp(w[arrow], "->"))
             arrow++;
         if (within) {
-            if (arrow != n || n < 2)
+            if (arrow < 2 || (arrow != n && (arrow + 2 != n || count != 1 || tracks[0]->shaped)))
                 goto bad;
         } else if (arrow + 1 >= n || (last ? arrow != 1 : (strcmp(w[0], "when") || arrow < 2)) ||
                    (!tracks[0]->shaped && n - arrow - 1 != count)) {
@@ -896,6 +994,9 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
                     goto bad;
         }
         if (within) {
+            if (arrow != n)
+                child->surround = w[arrow + 1];
+            child->line = line;
             child->parent = current;
             child->first = r;
             current = child;

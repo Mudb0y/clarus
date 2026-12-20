@@ -4,8 +4,10 @@
 
 #include "dc_guard.h"
 
+enum { DC_MAX_POINTS = 12 };
+
 typedef struct dc_action {
-    int16_t values[36]; /* Twelve voice points, each a form and two operands. */
+    int16_t values[3 * DC_MAX_POINTS]; /* A form and two operands per point. */
     int width;
     uint8_t start, end;
 } dc_action;

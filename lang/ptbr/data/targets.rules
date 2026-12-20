@@ -1615,3 +1615,342 @@ when sound!=l after=vowels -> shared
 when sound!=l -> idle*2
 when before=pause,E,a,a~,c,e,e~,i,i~,n,o,o~ -> idle*2
 otherwise -> tilt(36)*2
+
+# Aspiration amplitude
+
+group front-vowels E e e~ i i~
+group plain-aspiration-right except pause N Y m n
+group aspiration-glides E c o u~ w
+group onset-context N Y m n w y z M
+group open-pair a a~
+group laterals l ly
+
+pattern breathy-release AH
+    when voice=regular-female -> breath(-5dB+tenth(idle-1dB))*2
+    otherwise -> breath(-5dB+tenth(idle))*2
+end
+
+pattern raised-breathy-release AH
+    when voice=regular-female -> breath(-6dB+tenth(idle+4dB))*2
+    otherwise -> breath(-6dB+tenth(idle+3dB))*2
+end
+
+# At low stress on small and whisper voices, separate the open
+# and front vowels before selecting an idle floor.
+adjust AH
+within voice=small-or-whisper stress=none
+    when sound=open-pair before=plain-aspiration-right two-ahead!=nasal-context -> idle-5dB@floor(3dB)*2
+    when sound=front-vowels before!=nasal-context two-ahead!=n,edge phrase-type=1 -> idle-2dB@floor(3dB)*2
+    when sound=front-vowels before!=nasal-context two-ahead!=n,edge words-left=at-least-10 -> idle-2dB@floor(3dB)*2
+end
+when sound=laterals stress!=primary -> idle*2
+when sound=open-pair before!=N,W,m,n,w,y two-ahead!=edge voice=small-or-whisper stress=none -> idle-5dB@floor(3dB)*2
+when sound=laterals voice!=female -> idle*2
+when sound=front-vowels before=nasal-context after!=pause,Z two-ahead!=E,c,o,u~,w,edge three-ahead!=onset-context voice=small-or-whisper next-join!=syllable stress=none -> idle-2dB@floor(3dB)*2
+when sound=stops -> keep*4
+when sound=laterals before!=E,N,a~,c,e,e~,i,i~,m,o,o~,u -> idle*2
+when sound=front-vowels before=W,b,p,w two-ahead=vowels voice=small-or-whisper stress=none -> idle-2dB@floor(3dB)*2
+when sound=nasal-and-glides two-ahead!=edge join!=none -> idle*2
+when sound=o before=n voice=female stress!=none -> idle*2
+when sound=pause,N,R,S,Z,f,m,n,s,v,z after!=c -> keep*2
+when sound=front-vowels before!=nasal-context two-ahead=stops three-ahead!=E voice=small-or-whisper stress=none -> idle-2dB@floor(3dB)*2
+when sound=r before!=ordinary-lookahead -> keep*4
+within voice=small-or-whisper
+    when sound=open-pair two-ahead=vowels stress=none next-stress!=primary -> idle-5dB@floor(3dB)*2
+    when sound=front-vowels before!=nasal-context two-ahead!=n,edge three-ahead!=vowels stress=none -> idle-2dB@floor(3dB)*2
+    when sound=r after!=ordinary-lookahead -> tilt(-20@18)*4
+end
+when sound=r after!=ordinary-lookahead -> tilt(-20)*4
+when sound=M after=o~ two-ahead=edge voice=female phrase-type!=0 -> breath(-5dB+tenth(idle+3dB))*2
+within sound=pause,N,R,S,Z,f,m,n,s,v,z
+    within three-ahead=b -> keep*2,...
+        when voice!=female -> idle+tilt(-43)+3dB*2
+        when voice=regular-female -> full-tilt(-20)*2
+        when formants=under-4 -> full-tilt(-20)-11dB*2
+        otherwise -> tilt(-20@18)*2
+    end
+    otherwise -> keep*2
+end
+when sound!=W,Y,r,w,y,M two-ahead!=edge voice!=female -> idle*2
+when sound!=W,Y,r,w,y,M after!=p voice!=female -> idle*2,tilt(4)-2dB*2
+within stress!=none
+    when sound=E,e,e~,i,i~,edge,unlisted before!=N,m,n,w two-ahead!=edge -> idle-5dB*2
+    when sound=open-pair before=glides after=pause -> idle-11dB*2
+    when sound=open-pair before!=pause,E,N,a~,c,i,m,n,o~,u~,edge,unlisted voice=female -> idle-8dB*2
+end
+within sound=open-pair
+    when before=W,w,y two-ahead=nasal-context next-stress=primary -> idle-8dB@floor(3dB)*2
+    when before=W,w,y two-ahead=nasal-context -> idle-5dB@floor(3dB)*2
+    when before=W,b,p,w three-ahead=b voice=regular-female -> idle-5dB@floor(3dB)*2
+    when voice=female next-join=syllable stress=primary -> idle-11dB*2
+    within stress!=none
+        when two-ahead=vowels -> idle-8dB*2
+        when voice=regular-female next-join!=syllable -> idle-12dB*2,breath(-6dB+tenth(idle-1dB))*2
+        when voice=female next-join!=syllable -> idle-12dB*2,breath(-6dB+tenth(idle))*2
+        when voice=female -> idle-8dB*2
+    end
+    when before=n voice=female next-stress!=primary -> idle-5dB@floor(3dB)*2
+    within two-ahead=nasal-context
+        when before!=voicing-nasals three-ahead!=e~,k -> idle-5dB@floor(3dB)*2
+        when before=plain-aspiration-right join=syllable -> idle-5dB*2
+        when before!=voicing-nasals three-ahead!=vowels -> idle-5dB@floor(3dB)*2
+        when before=plain-aspiration-right -> idle-5dB*2
+    end
+    when before=plain-aspiration-right after=m two-back!=k syllable-from-end=at-least-4 -> idle-5dB*2
+    when before=pause,N,Y,m,edge,unlisted two-ahead!=e~,edge next-stress!=primary -> idle-5dB@floor(3dB)*2
+    within two-back=w three-ahead!=b
+        when before=a after!=nasal-context voice=regular-female -> idle-5dB@floor(3dB)*2
+        when before=a voice=regular-female syllable-from-end=under-4 -> idle-5dB*2
+        when before!=voicing-nasals two-ahead=fricatives next-join!=word -> idle-5dB@floor(3dB)*2
+    end
+    within voice=regular-female
+        when before=p two-back=k two-ahead!=liquids -> idle-5dB@floor(3dB)*2
+        when before=p two-back=k -> idle-5dB*2
+        when before=plain-aspiration-right three-ahead!=b syllable-from-end=at-least-4 -> idle-5dB@floor(3dB)*2
+    end
+    when before=plain-aspiration-right after=Z two-back!=k,w two-ahead=o~ -> idle-5dB*2
+    when before=plain-aspiration-right two-back=w two-ahead=S,Z three-ahead!=b -> idle-5dB*2
+    when before!=pause,N,Y,i,m,n,edge,unlisted three-ahead!=b,y voice=regular-female previous-stress!=secondary -> idle-5dB@floor(3dB)*2
+    when before=plain-aspiration-right three-ahead!=b voice=regular-female phrase-type!=1 -> idle-5dB@floor(3dB)*2
+    within previous-stress!=secondary
+        when before!=pause,N,Y,i,m,n,edge,unlisted after=g,k two-back!=k,w -> idle-5dB*2
+        when before!=pause,N,Y,i,m,n,edge,unlisted three-ahead!=stops voice=regular-female -> idle-5dB@floor(3dB)*2
+        when before=i after!=nasal-context three-ahead!=b voice=regular-female -> idle-5dB@floor(3dB)*2
+    end
+    within three-ahead!=b
+        when before=plain-aspiration-right after=coronals two-back!=k,w -> idle-5dB*2
+        within voice=regular-female
+            when before=plain-aspiration-right previous-stress=secondary -> idle-5dB@floor(3dB)*2
+            when before=i two-back!=k,w -> idle-5dB*2
+            when before=i -> idle-5dB@floor(3dB)*2
+        end
+    end
+    when before=plain-aspiration-right after!=E,a,d,i,ly,n,p,s,t,u,v,w -> idle-5dB*2
+    when before=plain-aspiration-right voice=regular-female -> idle-5dB@floor(3dB)*2
+    within next-stress!=primary
+        when after=stops two-ahead=vowels -> idle-5dB*2
+        when two-ahead=vowels -> idle-5dB@floor(3dB)*2
+        when voice=female phrase-type=0 -> idle-9dB@floor(3dB)*2,breath(-6dB+tenth(idle))*2
+        when voice=female -> idle-5dB@floor(3dB)*2,breath(-5dB+tenth(idle-4dB))*2
+    end
+    when before=voicing-nasals voice=female -> idle-8dB@floor(3dB)*2
+    when voice=female -> idle-5dB@floor(3dB)*2
+end
+when sound!=nasal-and-glides after=p voice!=female stress=none -> idle*2,tilt(4)-2dB*2
+when sound!=nasal-and-glides after=p voice!=female -> idle*2,idle+tilt(-4)-5dB*2
+when sound!=W,Y,c,o,o~,r,u,u~,w,y,M before=voicing-nasals stress!=none,primary -> idle-5dB*2
+within sound!=E,W,Y,e,e~,i,i~,r,w,y,M stress=none
+    when two-ahead=edge phrase-type=0 -> idle+2dB@floor(3dB)*2,breath(-5dB+tenth(idle))*2
+    when two-ahead=edge -> idle+6dB@floor(3dB)*2,breath(-4dB+tenth(idle-4dB))*2
+    when before=u three-ahead!=u~ voice!=regular-female -> idle+6dB@floor(3dB)*2
+    when before=w two-back=W three-ahead!=u~ -> idle+6dB@floor(3dB)*2
+    when before!=N,W,Y,m,n,w,edge,unlisted after=u voice!=regular-female -> idle+6dB@floor(3dB)*2
+    when before=N,W,Y,m,n,edge,unlisted next-stress=primary -> idle+3dB*2
+    when before=N,W,Y,m,n,edge,unlisted -> idle+6dB@floor(3dB)*2
+end
+when sound=c,o~,u,u~ before=n after=Z,f,i,l,p,u -> idle*2
+when sound=c,o~,u,u~ before=n stress!=primary -> nonzero-idle+3dB*2
+within sound!=E,W,Y,e,e~,i,i~,r,w,y,M stress=none
+    when after=fricatives three-ahead=u~ -> idle+3dB*2
+    when three-ahead=u~ -> idle+6dB@floor(3dB)*2
+    when two-ahead=fricatives voice!=regular-female -> idle+6dB@floor(3dB)*2
+    when before!=w syllables-left=under-16 -> idle+6dB@floor(3dB)*2
+    when before!=w after=u -> idle+6dB*2
+    when before!=u,w two-ahead!=f -> idle+6dB@floor(3dB)*2
+    when before=u two-ahead=nasal-context -> idle+6dB@floor(3dB)*2
+    when before=u -> idle+6dB*2
+    when two-ahead=nasal-context -> idle+3dB*2
+    when three-ahead!=i -> idle+6dB@floor(3dB)*2
+    when before!=w -> idle+6dB*2
+    otherwise -> idle+6dB@floor(3dB)*2
+end
+when sound=o~,u~ before=E,N,a~,c,e,e~,i,i~,m,o,o~,u -> nonzero-idle+3dB*2
+when sound=o~ before!=pause,n two-ahead=m three-ahead!=g -> idle*2
+when sound=c,o,o~,u,u~ before!=pause,E,N,a~,c,e,e~,i,i~,m,n,o,o~,u voice!=regular-female -> nonzero-idle+3dB*2
+when sound=c,o,o~,u,u~ before!=pause after=Z two-back!=W -> nonzero-idle+3dB*2
+when sound=o before=b two-ahead!=i,m three-ahead!=g syllables-left=under-3 -> idle+3dB*2
+when sound=c,o,o~,u,u~ before!=pause,E,N,a~,c,e,e~,i,i~,m,n,o,o~,u after!=Z two-ahead!=i three-ahead!=g -> nonzero-idle+3dB*2
+within sound=c,o,o~,u,u~ before=pause
+    apply breathy-release -> idle-1dB*2,...
+end
+when sound=c,o~,u,u~ before=n after=vowels -> idle*2
+when sound=c,o~,u,u~ before=n -> nonzero-idle+3dB*2
+when sound=c,o,o~,u,u~ before!=E,N,a~,c,e,e~,i,i~,m,o,o~,u after!=Z,g,k three-ahead!=g syllables-left=under-10 -> nonzero-idle+3dB*2
+when sound=e before!=nasal-context two-ahead=t stress=none phrase-type!=1 words-left=at-least-10 -> idle-2dB*2
+within stress!=none
+    when sound!=W,Y,c,l,ly,o,r,u,w,y,M before=voicing-nasals next-join=word -> idle-5dB*2
+    when sound!=W,Y,c,l,ly,o,r,u,w,y,M before=voicing-nasals -> idle-8dB*2
+    within sound=E,e,e~,i,i~,edge,unlisted
+        when after=f two-ahead!=edge -> idle-8dB*2
+        when two-ahead!=edge -> idle-5dB*2
+        when phrase-type!=0 -> idle-5dB*2,breath(-5dB+tenth(idle-4dB))*2
+    end
+    when sound!=W,Y,c,l,ly,o,r,u,w,y,M voice!=regular-female -> idle-9dB*2,breath(-6dB+tenth(idle))*2
+    when sound=E,e,e~,i,i~,edge,unlisted after=W,b,m,p,w -> idle-9dB*2,tilt(3)-5dB*2
+    when sound=E,e,e~,i,i~,edge,unlisted -> idle-9dB*2,breath(-6dB+tenth(idle))*2
+end
+within before!=nasal-context
+    when sound=e two-ahead=n next-stress!=none -> idle-5dB@floor(3dB)*2
+    within sound=front-vowels
+        when two-ahead=n -> idle-2dB@floor(3dB)*2
+        when after=liquids two-ahead=c phrase-type=1 -> idle-2dB*2
+        when two-back!=c two-ahead=c phrase-type=1 -> idle-2dB@floor(3dB)*2
+    end
+end
+within sound=front-vowels
+    within two-ahead=edge phrase-type=0
+        apply raised-breathy-release -> idle-6dB@floor(3dB)*2,...
+    end
+    within two-ahead=edge
+        apply breathy-release -> idle-2dB@floor(3dB)*2,...
+    end
+    when before=fricatives two-back=m phrase-type=1 -> idle-2dB*2
+    when before!=nasal-context two-back=m phrase-type=1 -> idle-2dB@floor(3dB)*2
+end
+when sound=e~ three-ahead=onset-context voice!=regular-female next-stress=none -> idle-2dB@floor(3dB)*2
+when sound=front-vowels before=l two-back!=c three-ahead=r phrase-type=1 -> idle-2dB*2
+when sound=e~ before=nasal-context three-ahead=onset-context next-stress=none -> idle-2dB*2
+within sound=front-vowels
+    when before=M three-ahead=onset-context -> idle-2dB@floor(3dB)*2
+    within phrase-type!=1
+        when before=Y,ly,y three-ahead=E words-left=under-10 -> idle-5dB@floor(3dB)*2
+        when before!=N,W,b,m,n,p,w,M two-back=b words-left=under-10 -> idle-2dB@floor(3dB)*2
+        when before!=nasal-context after=d words-left=at-least-10 -> idle-2dB*2
+        when before=W,b,p,w two-back=b two-ahead!=i -> idle-2dB@floor(3dB)*2
+    end
+end
+within phrase-type!=1
+    within before!=nasal-context
+        when sound=E,e~,i,i~ two-ahead=t words-left=at-least-10 -> idle-2dB@floor(3dB)*2
+        within sound=front-vowels
+            when after!=fricatives words-left=at-least-10 -> idle-2dB@floor(3dB)*2
+            when after!=g,k two-ahead=p words-left=under-10 -> idle-2dB@floor(3dB)*2
+            when three-ahead=E words-left=under-10 -> idle-2dB@floor(3dB)*2
+        end
+    end
+    within sound=front-vowels words-left=under-10
+        when before=W,b,p,w two-back=b -> idle-2dB*2
+        when before!=pause,N,S,f,k,m,n,p,s,t,M,edge,unlisted two-ahead!=p -> idle-2dB@floor(3dB)*2
+        when before!=nasal-context two-ahead!=p three-ahead!=s -> idle-2dB@floor(3dB)*2
+    end
+end
+when sound=front-vowels before!=N,m,n,p,M two-back!=c three-ahead!=r phrase-type=1 -> idle-2dB@floor(3dB)*2
+when sound=E,e,i,i~ before=voicing-nasals three-ahead=onset-context next-stress=none -> idle-2dB@floor(3dB)*2
+within sound=front-vowels
+    when before=voicing-nasals three-ahead=onset-context -> idle-5dB@floor(3dB)*2
+    when before=N,n,M after=Z,b,i,m,n,r two-ahead=aspiration-glides -> idle-5dB@floor(3dB)*2
+    when after=Z voice!=regular-female next-join!=syllable next-stress!=primary -> idle-2dB@floor(3dB)*2
+    when before!=nasal-context two-ahead!=p syllable-index=under-3 phrase-type!=1 words-left=under-10 -> idle-2dB@floor(3dB)*2
+    when before!=nasal-context two-ahead!=p phrase-type!=1 words-left=under-10 -> idle-2dB*2
+end
+within phrase-type!=1
+    when sound=vowels before=liquids after=f stress=none -> idle-2dB*2
+    within sound=front-vowels before!=nasal-context
+        when two-back!=r words-left=at-least-10 -> idle-2dB@floor(3dB)*2
+        when after!=f words-left=at-least-10 -> idle-2dB*2
+        when two-back!=vowels -> idle-2dB@floor(3dB)*2
+        otherwise -> idle-2dB*2
+    end
+end
+when sound=front-vowels before!=nasal-context two-back=c two-ahead=Z,a,i,p,s -> idle-2dB@floor(3dB)*2
+when sound=vowels before=p after=S three-ahead!=r stress=none -> idle-2dB*2
+within sound=front-vowels before!=nasal-context
+    when two-back!=c two-ahead!=p -> idle-2dB@floor(3dB)*2
+    when after!=stops two-ahead=p -> idle-2dB@floor(3dB)*2
+    when three-ahead=r -> idle-2dB*2
+end
+when sound=vowels before=p two-back!=c stress=none -> idle-2dB@floor(3dB)*2
+when sound=front-vowels before!=nasal-context -> idle-2dB*2
+when sound=front-vowels two-ahead!=aspiration-glides next-join=syllable next-stress=none -> idle-2dB@floor(3dB)*2
+when sound=vowels after=pause two-ahead=a stress=none -> idle-5dB@floor(3dB)*2
+within two-ahead!=aspiration-glides
+    when sound=front-vowels after!=t next-join=syllable -> idle-5dB@floor(3dB)*2
+    when sound=front-vowels after=Z two-back!=z next-stress=primary -> idle-5dB@floor(3dB)*2
+    when sound=e~ voice!=regular-female next-join!=syllable -> idle-2dB@floor(3dB)*2
+end
+within sound=front-vowels
+    within after=Z two-back!=z
+        when previous-stress!=none -> idle-2dB@floor(3dB)*2
+        when two-ahead!=aspiration-glides three-ahead=t -> idle-2dB*2
+        otherwise -> idle-2dB@floor(3dB)*2
+    end
+    when after=a two-back!=p,z two-ahead!=aspiration-glides phrase-type=1 -> idle-2dB*2
+    when after!=pause two-back!=p,z two-ahead!=aspiration-glides next-join!=syllable -> idle-2dB@floor(3dB)*2
+end
+within after!=pause two-ahead!=aspiration-glides next-join!=syllable
+    when sound=e~ two-back!=stops -> idle-2dB*2
+    when sound=front-vowels words-left=under-6 -> idle-2dB@floor(3dB)*2
+    when sound=front-vowels two-back!=fricatives -> idle-2dB*2
+    when sound=E,e,i,i~ -> idle-2dB@floor(3dB)*2
+end
+when sound=front-vowels before=m after=S,Z,b,i,m,n,r,s -> idle-2dB@floor(3dB)*2
+when sound=front-vowels after=S,s next-join=syllable -> idle-5dB@floor(3dB)*2
+when sound=vowels after=S,s stress=none -> idle-2dB@floor(3dB)*2
+when sound=vowels before=n two-ahead=aspiration-glides -> idle-2dB@floor(3dB)*2
+when sound=front-vowels two-ahead=aspiration-glides -> idle-5dB@floor(3dB)*2
+within sound=vowels
+    within stress=none
+        when after!=t word-type!=3 -> idle-2dB@floor(3dB)*2
+        when after=t voice=regular-female -> idle-5dB*2
+        when after=t -> idle-5dB@floor(3dB)*2
+        when voice=regular-female -> idle-2dB*2
+        otherwise -> idle-2dB@floor(3dB)*2
+    end
+    within before!=E,N,a~,c,e,e~,i,i~,m,o,o~,u
+        when after=Z two-ahead!=m three-ahead!=g -> idle+3dB*2
+        when three-ahead!=g phrase-type!=1 -> nonzero-idle+3dB*2
+        when after=g,k -> idle+3dB*2
+        when two-back!=fricatives three-ahead!=g -> nonzero-idle+3dB*2
+        when three-ahead!=g -> idle+3dB*2
+        when after=fricatives -> nonzero-idle+3dB*2
+        otherwise -> idle+3dB*2
+    end
+    when stress!=primary -> nonzero-idle+3dB*2
+end
+when sound=c,l,ly,o,u after!=R,S,Y,Z,a~,c,d,i~,l,ly,m,o~,v,unlisted -> idle*2
+when sound=c,l,ly,o,u -> nonzero-idle+3dB*2
+when sound!=r after=vowels two-ahead!=edge -> shared
+within sound=M after=a~
+    when voice=female previous-stress=primary phrase-type=0 -> breath(-6dB+tenth(idle))*2
+    when voice=regular-female previous-stress!=primary word-type!=1 -> breath(-6dB+tenth(idle-1dB))*2
+    when voice=female previous-stress!=primary word-type!=1 -> breath(-6dB+tenth(idle))*2
+end
+when sound!=r after=vowels voice!=female -> tilt(4)-2dB*2
+within previous-stress=primary
+    when sound!=r,M after=a,e~ phrase-type!=0 -> breath(-5dB+tenth(idle))*2
+    when sound!=r after=e~ phrase-type=0 stress!=none -> breath(-6dB+tenth(idle))*2
+    within sound!=r after=e~ phrase-type=0
+        apply raised-breathy-release
+    end
+    when sound=M after=a,e~ stress!=none phrase-type!=0 -> breath(-5dB+tenth(idle-4dB))*2
+    when sound=M after=a,e~ voice=regular-female -> breath(-5dB+tenth(idle-1dB))*2
+end
+when sound=M after=E,a,c,e,e~,i,i~,o,u,u~ previous-stress!=primary word-type!=1 -> breath(-6dB+tenth(idle))*2
+when sound=M after=E,a,a~,c,e,e~,i,i~,o,u,u~ previous-stress!=primary -> breath(-5dB+tenth(idle-4dB))*2
+within sound=M after=vowels phrase-type=0
+    apply breathy-release
+end
+within phrase-type!=0
+    when sound!=r after=E,a~,c,e,i,i~,o,o~,u,u~ previous-stress=primary -> breath(-5dB+tenth(idle+3dB))*2
+    when sound=Y,y after=vowels -> breath(-5dB+tenth(idle-4dB))*2
+    when sound!=r after=vowels -> breath(-5dB+tenth(idle))*2
+end
+within after=vowels
+    when sound=y previous-stress!=primary -> breath(-6dB+tenth(idle))*2
+    within sound!=r
+        when stress!=none -> breath(-5dB+tenth(idle-4dB))*2
+        when previous-stress!=primary -> breath(-5dB+tenth(idle-4dB))*2
+        apply breathy-release
+    end
+end
+when sound!=r -> idle*2
+when before!=E,R,a,a~,c,e,e~,i,i~,o,o~,u,u~,w voice=small-or-whisper -> tilt(-20@18)*2,keep*2
+when before!=E,R,a,a~,c,e,e~,i,i~,o,o~,u,u~,w -> tilt(-20)*2,keep*2
+when before=R after=vowels -> keep*4
+when before!=E,R,e,e~,i,i~ after=E,a,c,e,i,o,u,w,y -> keep*2
+when before!=front-vowels voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+when before!=front-vowels -> keep*2,tilt(-20)*2
+when after=vowels voice=small-or-whisper -> tilt(-20@18)
+when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+when after=vowels -> tilt(-20)
+otherwise -> keep*2,tilt(-20)*2

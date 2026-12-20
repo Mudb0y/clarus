@@ -138,6 +138,8 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
         return false;
     if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "pause"))
         *out = CLARUS_SOUND_PAUSE;
+    else if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "notyet"))
+        *out = CLARUS_FEAT_NOTYET;
     else if (f.domain == CLARUS_FD_PHONEME && !strcmp(s, "inserted"))
         *out = CLARUS_OF_INSERTED;
     else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME ||
@@ -435,6 +437,7 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
                 printf("  %.2s point %d, %s\n", name, i / 3 + 1, how);
         }
     } else if (!strcmp(name, "AF.voice") || !strcmp(name, "AV.voice") || !strcmp(name, "TL.voice") ||
+               !strcmp(name, "AH.voice") ||
                (name[0] == 'A' && name[1] >= '2' && name[1] <= '5' && !strcmp(name + 2, "F.voice"))) {
         int len = name[2] == '.' ? 2 : 3;
         int width = 0;
@@ -449,7 +452,10 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
                 printf("keep original level\n");
             else if (rec[i] == CLARUS_VC_ABS)
                 printf("set level to %d dB\n", rec[i + 1]);
-            else if (rec[i] & (CLARUS_VC_IDLE_BASE << 4))
+            else if (rec[i] == CLARUS_VC_BREATH) {
+                printf("keep the original level at zero full-rate tilt, otherwise add %+d dB", rec[i + 1]);
+                printf(" and one tenth of (idle %+d dB), floor at zero\n", rec[i + 2]);
+            } else if (rec[i] & (CLARUS_VC_IDLE_BASE << 4))
                 explain_idle_level(rec + i);
             else if (rec[i + 2]) {
                 const char *term = (rec[i] & (CLARUS_VC_TILT_11K << 4)) ? "full-rate tilt" : "tilt";

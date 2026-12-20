@@ -381,3 +381,227 @@ end
 when after!=_@,_S,_X,_Z,_b,_f,_g,_h,_l,_m,_p,_r,_s,_w,_x,_y,_z,edge -> idle+2dB*2
 when before=_G -> idle+3dB*2
 otherwise -> idle*2
+
+# Aspiration amplitude
+
+group palatal-pair _X _x
+group aspiration-left context-except _H _S _T _X _Z _f _g _h _k _q _t _v _w _x _z
+group front-context _B _I _e _i _y
+group aspiration-vowels _@ _O
+group except-k except _k
+group nonaspirated-context except _k _p _t
+group other-initials except _k _p
+
+# Separate the paired fricatives and the four-point stops.
+# The following front context can change the release coefficient.
+adjust AH
+when sound=palatal-pair before!=_R,_U,_u,_w after!=aspiration-left voice=female formants=at-least-5 transition=at-least-2ms transition=under-3ms -> keep*2,idle+44dB*2
+when sound=palatal-pair before!=_R,_U,_u,_w after!=aspiration-left voice=female formants=at-least-4 rate=8k transition=at-least-2ms transition=under-3ms -> keep*2,idle+44dB*2
+when sound=_H,_w,_y after!=_y -> idle*2
+when sound=four-point-stops -> keep*4
+when sound=_i two-ahead!=edge voice=female formants=under-5 -> idle*2
+within voice!=female -> keep*4,...
+    when sound=_t before=_a -> idle+tilt(-35)+5dB*2
+    when sound=_p before=_a -> idle+tilt(-35)+10dB*2
+    when sound!=except-k before=_B -> idle+tilt(-47)+11dB*2
+end
+within two-ahead!=edge
+    within voice=female
+        when sound=_i transition=under-45ms -> idle*2
+        when sound=_i after=_H,_w,_y -> idle-10dB*2
+        when sound=_@,_A,_B,_E,_H,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_l,_o,_u,_v,_w,_y -> idle*2
+    end
+    when sound=_a before=_G after=_t -> idle-10dB*2
+    when sound=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u -> idle+4dB*2
+end
+when sound=_l,_v before=pause voice!=female -> tilt(4)-2dB*2
+when sound=_H,_l,_v,_w,_y voice!=female -> idle*2
+when sound=_m after=aspiration-left -> keep*2
+within sound!=other-initials
+    when before=_V voice!=female -> keep*4,idle+tilt(-35)+11dB*2
+    within before=_A -> keep*4,...
+        when voice!=female -> tilt(-25)-1dB*2
+        when formants=under-4 rate=8k -> full-tilt(-26)-15dB*2
+        when rate=8k -> tilt(-36)*2
+    end
+end
+within before=_A tail=under-15ms -> keep*4,...
+    when sound=_k formants=under-5 -> idle+34dB*2
+    when sound=_p,edge,unlisted formants=under-5 -> idle+33dB*2
+    when sound=_p interior=at-least-54ms -> idle+8dB*2
+    when sound!=other-initials -> tilt(-29)*2
+end
+when sound!=except-k before=_W,_a voice!=female -> keep*4,idle+tilt(-35)+11dB*2
+when sound=_t before=_U,_u,_w voice=female -> keep*4,-5dB*2
+when sound!=nonaspirated-context before=_U,_u,_w -> keep*6
+when sound!=except-k before!=_s voice!=female -> keep*4,idle+tilt(-43)+11dB*2
+within before=_a
+    when sound!=nonaspirated-context rate!=8k tail=at-least-15ms -> keep*4,idle+4dB*2
+    when sound!=nonaspirated-context formants=at-least-4 tail=at-least-15ms -> keep*4,tilt(-34)*2
+    when sound=_t formants=at-least-5 tail=at-least-9ms -> keep*4,idle+35dB*2
+    when sound=_t formants=at-least-5 rate!=8k -> keep*4,idle+10dB*2
+    within sound!=other-initials formants=at-least-4 rate=8k -> keep*4,...
+        when interior=under-46ms -> tilt(-18)*2
+        when tail=under-9ms -> idle+3dB*2
+        otherwise -> tilt(-18)*2
+    end
+end
+within sound!=nonaspirated-context before=_s
+    when two-ahead!=_c -> keep*4
+    when voice!=female -> keep*4,idle+tilt(-43)+13dB*2
+    when voice=regular-female -> keep*4,full-tilt(-20)-5dB*2
+    when formants=under-4 -> keep*4,full-tilt(-20)-16dB*2
+    otherwise -> keep*4,tilt(-20)-14dB*2
+end
+when sound=_t before=_B,_I,_i,_y voice!=female -> keep*4,idle+tilt(-47)+5dB*2
+when sound=_t before=_B,_I,_i,_y formants=under-4 rate=8k -> keep*4,tilt(-30)-19dB*2
+within sound=_p voice!=female -> keep*4,...
+    when before=_B,_I,_e,_y -> idle+tilt(-47)+10dB*2
+    when after=_c,edge -> idle+tilt(-47)+15dB*2
+    when before=_O,_W -> idle+tilt(-35)+10dB*2
+    otherwise -> idle+tilt(-43)+10dB*2
+end
+within sound!=other-initials
+    within rate!=8k
+        when before=_V,_W,_a formants=at-least-5 -> keep*4,tilt(-15)*2
+        within tail=at-least-15ms -> keep*4,...
+            when before=_B,_i -> tilt(-26)*2
+            when before=_V,_W -> tilt(-15)*2
+            when after=pause,_G,_u -> full-tilt(-20)*2
+            otherwise -> idle+9dB*2
+        end
+        within formants=under-5 -> keep*4,...
+            when before=_V,_W,_a,_o -> tilt(-13)-6dB*2
+            when before=front-context -> tilt(-25@18)*2
+            otherwise -> tilt(-20@18)*2
+        end
+        when before=front-context -> keep*4,tilt(-26)*2
+        otherwise -> keep*4,full-tilt(-20)*2
+    end
+    when before=aspiration-vowels formants=under-4 -> keep*4,full-tilt(-20)-11dB*2
+    when before=aspiration-vowels -> keep*4,full-tilt(-20)*2
+    when before=front-context formants=under-4 -> keep*4,tilt(-30)-14dB*2
+    when formants=under-4 -> keep*4,full-tilt(-13)-7dB*2
+    when before!=front-context tail=at-least-14ms -> keep*4,tilt(-18)*2
+    when before=front-context interior=under-46ms tail=under-9ms -> keep*4,tilt(-32)*2
+    when before=front-context tail=under-7ms -> keep*4,idle-6dB*2
+    when before!=front-context interior=at-least-46ms interior=under-69ms -> keep*4,idle+3dB*2
+    when before!=front-context -> keep*4,tilt(-18)*2
+end
+when sound!=except-k tail=at-least-10ms tail=under-15ms -> keep*4,idle-5dB*2
+when sound!=other-initials -> keep*4,tilt(-32)*2
+within sound=_t
+    within voice!=female -> keep*4,...
+        when before!=_A,_V,_W,_o -> idle+tilt(-43)+5dB*2
+        when after=_@,_G,_c,_u,edge -> idle+tilt(-35)+5dB*2
+        otherwise -> tilt(-25)-1dB*2
+    end
+    within before=_A
+        when rate!=8k tail=at-least-15ms -> keep*4,idle-2dB*2
+        when formants=under-5 rate!=8k -> keep*4,idle-10dB*2
+        when formants=under-4 -> keep*4,full-tilt(-26)-20dB*2
+        when rate!=8k tail=under-10ms -> keep*4,idle+5dB*2
+        within next-transition=under-89ms -> keep*4,...
+            when tail=under-10ms -> tilt(-51)*2
+            when interior=under-60ms rate=8k -> idle+35dB*2
+            when rate=8k -> tilt(-51)*2
+        end
+    end
+    within rate=8k
+        when before=_V,_W,_a,_o formants=under-4 -> keep*4,full-tilt(-13)-12dB*2
+        when formants=under-4 -> keep*4,full-tilt(-20)-16dB*2
+        when before=_a tail=under-9ms -> keep*4,tilt(-34)*2
+        when before=_a -> keep*4,idle+35dB*2
+        within before!=_@,_O,_V,_W,_o,_t -> keep*4,...
+            when tail=under-10ms -> tilt(-48)*2
+            when next-transition=under-89ms -> idle+35dB*2
+            otherwise -> tilt(-48)*2
+        end
+        when after=_E,_O,_V,_Y,_i -> keep*4,full-tilt(-20)-5dB*2
+        when tail=at-least-10ms tail=under-15ms -> keep*4,idle+35dB*2
+        otherwise -> keep*4,tilt(-34)*2
+    end
+    within tail=at-least-15ms -> keep*4,...
+        when before!=_@,_O,_V,_W,_o,_t -> idle-1dB*2
+        when after=_E,_O,_V,_Y,_i -> full-tilt(-20)-5dB*2
+        otherwise -> idle+4dB*2
+    end
+    within formants=under-5 -> keep*4,...
+        when before=_V,_W,_a,_o -> tilt(-13)-11dB*2
+        when before=front-context -> tilt(-25)-16dB*2
+        otherwise -> tilt(-20)-14dB*2
+    end
+    within tail=at-least-10ms -> keep*4,...
+        when next-transition=under-60ms -> idle+35dB*2
+        when before=_B,_I,_i,_y -> idle+35dB*2
+        otherwise -> full-tilt(-20)-5dB*2
+    end
+    when before!=_@,_O,_V,_W,_o,_t -> keep*4,idle+6dB*2
+    when after=_E,_O,_V,_Y,_i -> keep*4,full-tilt(-20)-5dB*2
+    otherwise -> keep*4,idle+10dB*2
+end
+within voice=female
+    within sound=_i after=_y
+        when formants=under-5 rate!=8k -> idle-10dB*2,breath(-5dB+tenth(idle-3dB))*2
+        when formants=under-4 transition=under-45ms -> idle-10dB*2,idle-1dB*2
+        when formants=under-5 transition=under-45ms -> idle*2,tilt(-16)*2
+        when formants=under-5 -> idle*2,idle+12dB*2
+        when transition=under-45ms -> idle*2,tilt(-11)*2
+        otherwise -> idle-10dB*2,tilt(-11)*2
+    end
+    when sound!=pause,_G,_S,_X,_Z,_f,_h,_m,_n,_r,_s,_x,_z -> idle*2,breath(-5dB+tenth(idle))*2
+end
+when sound!=pause,_G,_S,_X,_Z,_f,_h,_m,_n,_r,_s,_x,_z -> idle+4dB*2,tilt(4)-2dB*2
+when before!=pause after=aspiration-left -> keep*2
+when before=_R,_U,_u,_w -> keep*4
+within sound!=palatal-pair
+    when before=aspiration-vowels voice=female formants=at-least-5 -> keep*2,full-tilt(-20)*2
+    within before=_A -> keep*2,...
+        when voice!=female -> tilt(-25)-1dB*2
+        when formants=under-4 rate=8k -> full-tilt(-26)-15dB*2
+        when rate=8k -> tilt(-36)*2
+        when formants=under-5 transition=under-3ms -> idle+33dB*2
+        when transition=under-3ms -> tilt(-29)*2
+    end
+    within before=aspiration-vowels -> keep*2,...
+        when voice!=female -> idle+tilt(-43)+10dB*2
+        when rate!=8k transition=under-3ms -> tilt(-20@18)*2
+        when formants=at-least-4 -> full-tilt(-20)*2
+        when rate=8k -> full-tilt(-20)-11dB*2
+    end
+end
+when before=_B,_c voice=female rate!=8k transition=at-least-3ms -> keep*2,tilt(-26)*2
+when before=aspiration-vowels voice=female rate!=8k transition=at-least-3ms -> keep*2,full-tilt(-20)*2
+when sound!=palatal-pair before=_V,_W,_a voice!=female -> keep*2,idle+tilt(-35)+10dB*2
+within voice=female
+    within rate!=8k -> keep*2,...
+        when before=_V,_W,_a transition=at-least-3ms -> tilt(-15)*2
+        when sound!=palatal-pair before=_B,_c formants=under-5 -> tilt(-25@18)*2
+        when sound!=palatal-pair before=_B,_c -> tilt(-26)*2
+    end
+    within sound!=palatal-pair before=_B,_c -> keep*2,...
+        when formants=under-4 -> tilt(-30)-14dB*2
+        when interior=at-least-41ms interior=under-60ms -> idle-6dB*2
+        otherwise -> tilt(-32)*2
+    end
+end
+when after=aspiration-left voice=regular-female -> keep*2,full-tilt(-20)*2
+within voice=female
+    within formants=under-4 -> keep*2,...
+        when after=aspiration-left -> full-tilt(-20)-11dB*2
+        when sound=palatal-pair rate=8k -> tilt(-30)-20dB*2
+        when rate=8k -> full-tilt(-13)-7dB*2
+    end
+    when after=aspiration-left -> keep*2,tilt(-20@18)*2
+    when sound=palatal-pair rate=8k -> keep*2,tilt(-51)*2
+    when rate=8k -> keep*2,tilt(-18)*2
+    when transition=at-least-3ms -> keep*2,idle+8dB*2
+    when sound=palatal-pair formants=under-5 -> keep*2,tilt(-25)-17dB*2
+    when formants=under-5 -> keep*2,tilt(-13)-6dB*2
+    when sound=palatal-pair -> keep*2,idle+15dB*2
+    otherwise -> keep*2,tilt(-15)*2
+end
+when sound=palatal-pair after!=aspiration-left -> keep*2,idle+tilt(-47)+15dB*2
+when after!=aspiration-left -> keep*2,idle+tilt(-47)+10dB*2
+when sound=_r,_s -> keep*2
+otherwise -> keep*2,idle+tilt(-43)-5dB*2

@@ -435,6 +435,97 @@ floor or a live tilt term. Choose one since they share an operand.
 The last two rows use fixed thresholds. Their optional signed offset
 applies only when the threshold is met.
 
+## Adjusting aspiration
+
+AH gives the amplitude of aspiration noise in dB. It accepts a
+sequence of up to twelve points, including the idle and tilt
+expressions used on TL. Idle refers to the selected track. For AH
+this is the voice's idle aspiration level.
+
+### A stop release
+
+The [Polish program](../lang/plpl/data/targets.rules) uses the same
+release pattern after either two or four unchanged points. To hear
+a stronger or weaker release, edit the coefficient in the branch
+for the desired voice. Here is the full pattern.
+
+    pattern aspirated-release AH
+        when voice=regular-female rate=8k -> tilt(-25)*2
+        when voice!=small-or-whisper -> tilt(-20)*2
+        when formants=under-4 -> tilt(-25@18)*2
+        otherwise -> tilt(-20@18)*2
+    end
+
+For example, try a k followed by a pause.
+
+    zig-out/host/clarus-datac --explain targets/AH.voice \
+      lang/plpl/data/phones.tsv lang/plpl/data/mouth.tsv \
+      lang/plpl/data/targets.clm lang/plpl/data/targets.rules \
+      snd=k snd_next=pause v_rate8k=1 v_class=2 v_nf=3
+
+| Voice class | Formants | Entry | Final two points |
+|---|---|---|---|
+| 0 | Any | 2 | `tilt(-20)` |
+| 1 | Any | 3 | `tilt(-25)` |
+| 2 | 3 | 4 | `tilt(-25@18)` |
+| 2 | 4 | 5 | `tilt(-20@18)` |
+
+These are the 8 kHz cases. At the higher rate, class 1 takes the
+second branch. The calibration at 18 contributes −11 or −9 dB
+after truncation. It stays separate from the live tilt term.
+
+### Breath response
+
+Some aspiration points follow breathiness only after full-rate tilt
+becomes positive. The expression `breath(-5dB+tenth(idle-1dB))`
+keeps the measured level when full-rate tilt is zero. Otherwise it
+adds `-5 + trunc((I - 1) / 10)` dB to that level and clamps at zero.
+Here `I` is idle aspiration at the selected sampling rate. With
+`I = 20`, the result is 4 dB below the measured level. Omitting
+the inner offset gives `breath(-5dB+tenth(idle))`, a 3 dB reduction
+at the same setting. The two offsets use signed nonzero dB values.
+
+Compare Polish `snd=E snd_next2=edge v_class=1` with class 2.
+Both set the opening pair to idle minus 2 dB with a 3 dB floor.
+Only class 1 subtracts 1 dB inside the tenth on the final pair.
+The diagnostic entries are 133 and 135.
+
+### An unsettled sound
+
+In [Canadian French](../lang/frca/data/targets.rules), try
+`snd=E snd_next=n snd_next2=A v_class=1 stress=1`. Add
+`snd_next3=notyet` for a sound the engine has yet to produce.
+The adjustment is −5 dB relative to idle at entry 1163. With
+`snd_next3=edge` the stretch has ended. The adjustment becomes
+−8 dB at entry 1164. The three-sound lookahead in both French
+variants uses this distinction.
+
+## Sharing point sequences
+
+Write `...` where a nested answer should go. In the following
+example the first four points stay unchanged. The pattern supplies
+the fifth and sixth points.
+
+    within sound=g before=r
+        apply aspirated-release -> keep*4,...
+    end
+
+An enclosing condition can supply the opening or closing points
+for several different answers. The compiler fills gaps from the
+inside out. For example, this block gives `keep,+2dB,+2dB,idle`
+when the next sound is s and `keep,-1dB,idle` elsewhere on t.
+
+    within sound=t -> keep,...,idle
+        when before=s -> +2dB*2
+        otherwise -> -1dB
+    end
+
+Each such `within` or `apply` takes one sequence track, exactly one
+gap and at least one surrounding point. Multiple columns, held
+tracks, fixed-width frequency adjustments and `shared` cannot be
+combined with gaps. Repeat counts and the track's point limit
+apply to the complete sequence. Expansion happens during compilation.
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -570,6 +661,7 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `sound=m`, `after=d`, `before=p` | Current, preceding or following sound in the language inventory |
 | `two-back=m`, `two-ahead=n`, `three-ahead=Z` | Sound at the stated distance |
 | `sound=nasals` | Membership in a previously defined group |
+| `three-ahead=notyet` | A sound that has yet to be produced, represented by 65533 |
 | `phoneme=C,J` | Underlying phoneme from the phone inventory, before sound realization |
 | `phoneme=inserted` | Sound with no underlying phoneme, represented by 65534 |
 | `voice=female` | Voice class at least 1, including small female and female whisper |
@@ -626,12 +718,13 @@ equal. Only time thresholds take the mandatory `ms` suffix.
 
 Named sounds use the inventory's spellings
 and escapes, including `\xA4` for the pause in Chinese. A group can
-list `edge`, the missing-neighbor marker. `group other except m n`
+list `edge` and `notyet` explicitly. `group other except m n`
 includes every inventory sound except m and n. `group left context-except
 m n` also includes the edge. Negating membership in either group
 includes out-of-inventory values. This distinction preserves the original
 fallback for unusual inputs. In a sound list, `unlisted` matches any
-integer outside the inventory except the edge. For example,
+integer outside the inventory except the edge. This already includes
+`notyet`, so listing both in one set is an error. For example,
 `sound=G,edge,unlisted` handles G and any out-of-inventory value.
 In symbolic queries use `snd_next=pause` for the pause sound and
 `snd_prev=edge` for a missing neighbor. A literal inventory name
@@ -640,17 +733,18 @@ takes precedence over either alias in a query.
 | Answer | Effect on one point |
 |---|---|
 | `keep` | Keep the default voice's target before shared track transformations |
-| `idle` | Start from the chosen voice's idle value for OQ, DI, TL, B1 through B5, F4 or F5 |
+| `idle` | Start from the chosen voice's idle value for OQ, DI, TL, AH, B1 through B5, F4 or F5 |
 | `idle-capped` | Use the capped idle frequency on F4 or F5 |
 | `keep,idle` | Give F4 or F5 two separate point actions, separated by a comma |
-| `shared` | Emit an empty adjustment for F4, F5, AV, TL, AF or a frication band and use the shared result |
-| `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a voicing, tilt or frication level, clamping the result at zero |
-| `set(50dB)` | Set a voicing, tilt or frication level to a value from 0 to 32767 dB |
-| `tilt(-4)` | Adjust a voicing, tilt or frication level by a tilt coefficient from −60 to 60, excluding zero |
-| `idle+tilt(10)+4dB` | On TL, start from idle and add a live tilt term and optional signed offset |
-| `full-idle-1dB` | Use idle TL without 8 kHz scaling, then subtract 1 dB |
-| `idle+5dB@zero(15dB)`, `idle@floor(5dB)` | Supply an idle-zero replacement or floor on TL from 0 to 32767 dB |
-| `nonzero-idle`, `idle-from(10dB)` | On TL, return zero below 1 or 10 dB respectively. Otherwise use idle with an optional signed offset |
+| `shared` | Emit an empty adjustment for F4, F5, AV, TL, AH, AF or a frication band and use the shared result |
+| `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a voicing, tilt, aspiration or frication level, clamping the result at zero |
+| `set(50dB)` | Set one of these levels to a value from 0 to 32767 dB |
+| `tilt(-4)` | Adjust one of these levels by a tilt coefficient from −60 to 60, excluding zero |
+| `idle+tilt(10)+4dB` | On TL or AH, start from idle and add a live tilt term and optional signed offset |
+| `full-idle-1dB` | Use idle TL or AH without 8 kHz scaling, then subtract 1 dB |
+| `idle+5dB@zero(15dB)`, `idle@floor(5dB)` | Supply an idle-zero replacement or floor on TL or AH from 0 to 32767 dB |
+| `nonzero-idle`, `idle-from(10dB)` | On TL or AH, return zero below 1 or 10 dB respectively. Otherwise use idle with an optional signed offset |
+| `breath(-5dB+tenth(idle))` | On AH, add a fixed offset and a tenth of idle when full-rate tilt is positive |
 | `tilt(-2)-4dB` | Apply a nonzero signed 16-bit offset in addition to the live tilt term |
 | `tilt(-20@18)` | Add a separately calculated fixed tilt adjustment. Calibration must be 1 through 32767 and the resulting offset must fit a signed 16-bit value |
 | `full-tilt(-8)` | Use tilt without sample rate scaling. Accepts the same optional calibration |
@@ -662,8 +756,8 @@ takes precedence over either alias in a query.
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
 
 Append `*2` for two identical adjustments. OQ and DI allow up to four
-points. A2F through A5F allow up to five, AF allows six, TL allows eight and AV
-allows twelve. Counts include all repetitions
+points. A2F through A5F allow up to five, AF allows six, TL allows eight
+and AV and AH allow twelve. Counts include all repetitions
 in a comma-separated sequence. The rules here describe the measured
 choices of adjustment. The arithmetic for a particular voice lives in
 [voice.c](../src/model/voice.c).
@@ -691,11 +785,11 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 273 outputs across 15 languages. These include
+The current files replace 288 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
 all 75 bandwidth voice outputs, all 30 upper formant voice outputs,
 all 23 frication band adjustments, all 14 AF voice adjustments,
-all 13 AV voice adjustments and all 15 TL voice adjustments.
+all 13 AV voice adjustments and all 30 TL and AH voice adjustments.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
 rule covers both and inspection preserves the separate entry numbers.
@@ -770,6 +864,13 @@ were reachable and the two formulas covered the whole context.
 The pattern has 54 uses across the 15 languages. The special cases
 on German z and Spanish G illustrate why the pattern alone cannot
 describe all the adjustments.
+
+For AH we compared the points in time order, factored recurring
+opening and closing pairs, and identified the same calibrated
+release in nine languages. The two offsets in the breath response
+come from the local voice records and the arithmetic in
+[voice.c](../src/model/voice.c). Many language-specific conditions
+remain empirical, particularly on Finnish h onsets.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only
