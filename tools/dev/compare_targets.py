@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Compare target records or timing values and their diagnostic entries.
+"""Compare targets, timing or pitch outputs and their diagnostic entries.
 
     python3 tools/dev/compare_targets.py work/baseline zig-out
     python3 tools/dev/compare_targets.py work/baseline zig-out --language engb
     python3 tools/dev/compare_targets.py work/baseline zig-out --timing
+    python3 tools/dev/compare_targets.py work/baseline zig-out --timing --all-entries
+    python3 tools/dev/compare_targets.py work/baseline zig-out --pitch --all-entries
 
 Use an unmodified Clarus build as the first prefix. Both installations
 must contain host/clarus-datac. Run from the checkout being tested.
@@ -74,49 +76,88 @@ def evaluate(prefix: Path, pack: Path, sources: list[Path], stage: str, queries:
     return result.stdout.splitlines()
 
 
-def compare(data: Path, args, temp: Path) -> int:
-    stage = "timing" if args.timing else "targets"
+def entry_queries(path: Path, outputs):
+    """Cross-check the input generator against the independent path analysis."""
+    from tree_text import Model, Tree
+
+    model = Model(path)
+    lines, entries = [], []
+    skipped = 0
+    for name, _ in outputs:
+        tree = Tree(model, name)
+        impossible = {i for start, stop, _ in tree.conflicts for i in range(start, stop)}
+        expected = (leaf.index for leaf in tree.leaves if leaf.index not in impossible)
+        for leaf, inputs in tree.witnesses():
+            if leaf.index != next(expected, None):
+                raise ValueError(f"{path}:{leaf.line} unexpected witness for {name} @{leaf.index}")
+            context = "".join(f" {field}={value}" for field, value in inputs.items())
+            lines.append(f"{name}{context}\n")
+            entries.append(leaf.index)
+        if next(expected, None) is not None:
+            raise ValueError(f"{path} missing witnesses for {name}")
+        skipped += len(impossible)
+    return lines, entries, skipped
+
+
+def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
+    stage = args.stage
     sources = [data / name for name in ("phones.tsv", "mouth.tsv", f"{stage}.clm")]
     model = sources[-1].read_text()
-    kind = "(?:ms|int)" if args.timing else "record"
-    outputs = re.findall(rf"^tree (\S+) (\w+) {kind}\b", model, re.M)
+    outputs = re.findall(r"^tree (\S+) (\w+) (?:ms|int|record)\b", model, re.M)
     if not outputs:
         raise ValueError(f"no {stage} trees in {data}")
-    lines = []
-    for feature_set in sorted({group for _, group in outputs}):
-        names = [name for name, group in outputs if group == feature_set]
-        for context in contexts(data, model, args.samples, feature_set):
-            lines.extend(f"{name} {context}\n" for name in names)
+    lines, entries, skipped = [], None, 0
+    if args.all_entries:
+        lines, entries, skipped = entry_queries(sources[-1], outputs)
+    else:
+        for feature_set in sorted({group for _, group in outputs}):
+            names = [name for name, group in outputs if group == feature_set]
+            for context in contexts(data, model, args.samples, feature_set):
+                lines.extend(f"{name} {context}\n" for name in names)
     queries = "".join(lines).encode()
     original = evaluate(args.baseline, temp / "reference.pack", sources, stage, queries)
-    if args.timing:
+    if stage == "timing":
         sources.extend((data / "codes-core.tsv", data / "codes.tsv"))
+    if stage == "pitch" and (data / "accents.rules").exists():
+        sources.append(data / "accents.rules")
     edited = evaluate(args.candidate, temp / "rules.pack", sources + [data / f"{stage}.rules"], stage, queries)
     if len(original) != len(lines) or len(edited) != len(lines):
         raise ValueError(f"{data} expected {len(lines)} answers, got {len(original)} and {len(edited)}")
-    for line, old, new in zip(lines, original, edited):
+    for i, (line, old, new) in enumerate(zip(lines, original, edited)):
+        if entries is not None and not old.endswith(f" @{entries[i]}".encode()):
+            raise ValueError(f"{data} input {line}expected entry @{entries[i]}, reference {old!r}")
         if old != new or not old.startswith(b"=") or b"@" not in old:
             raise ValueError(f"{data} input {line}reference {old!r}\ncandidate {new!r}")
-    print(f"{data.parent.name}  {len(outputs)} outputs  {len(lines)} matches", flush=True)
-    return len(outputs)
+    suffix = f"  {skipped} unreachable" if args.all_entries else ""
+    print(f"{data.parent.name}  {len(outputs)} outputs  {len(lines)} matches{suffix}", flush=True)
+    return len(outputs), len(lines), skipped
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--samples", type=int, default=512, help="contexts per language")
+    coverage = parser.add_mutually_exclusive_group()
+    coverage.add_argument("--samples", type=int, default=512, help="contexts per output")
+    coverage.add_argument("--all-entries", action="store_true",
+                          help="one input per reachable reference entry (requires Python 3.10+)")
     parser.add_argument("--language", help="language directory name, e.g. engb")
-    parser.add_argument("--timing", action="store_true", help="compare scalar timing outputs")
+    stage = parser.add_mutually_exclusive_group()
+    stage.add_argument("--timing", dest="stage", action="store_const", const="timing",
+                       help="compare scalar timing outputs")
+    stage.add_argument("--pitch", dest="stage", action="store_const", const="pitch",
+                       help="compare pitch outputs, including expanded accent records")
+    parser.set_defaults(stage="targets")
     args = parser.parse_args()
-    kind = "timing" if args.timing else "targets"
-    paths = [p.parent for p in sorted(Path("lang").glob(f"*/data/{kind}.rules"))
+    paths = [p.parent for p in sorted(Path("lang").glob(f"*/data/{args.stage}.rules"))
              if not args.language or p.parents[1].name == args.language]
     if not paths or args.samples < 1:
         parser.error("select an existing language and at least one sample")
     with tempfile.TemporaryDirectory() as temp:
-        total = sum(compare(p, args, Path(temp)) for p in paths)
-    print(f"{len(paths)} languages, {total} outputs, {total * args.samples} matches")
+        results = [compare(p, args, Path(temp)) for p in paths]
+    total, matches, skipped = (sum(column) for column in zip(*results))
+    suffix = f", {skipped} unreachable" if args.all_entries else ""
+    print(f"{len(paths)} languages, {total} outputs, {matches} matches{suffix}")
 
 
 if __name__ == "__main__":

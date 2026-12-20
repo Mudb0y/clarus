@@ -69,6 +69,36 @@ Use `--input-file` for text outside the active Windows code page. Both
 clients then read the same UTF-8 bytes through `-f`. A separate run
 without that option also tests command-line character conversion.
 
+### Comparing every reachable entry
+
+Use Python 3.10 or later and two builds with `host/clarus-datac`.
+From the checkout under test, run each comparison separately.
+
+```sh
+python3 tools/dev/compare_targets.py work/baseline zig-out --all-entries
+python3 tools/dev/compare_targets.py work/baseline zig-out --all-entries --timing
+python3 tools/dev/compare_targets.py work/baseline zig-out --all-entries --pitch
+```
+
+Both compilers read the same reference models in this checkout. Only
+the candidate reads the paired rule files. The first command compares
+acoustic records. The next two cover timing and pitch, including the
+expanded accent records. Add `--language enus` to check a single locale.
+
+The checker finds one input for each reachable reference entry.
+For each signed feature it considers the intervals separated by
+thresholds, set members and the values immediately after those members.
+It follows both outcomes of each condition while retaining the possible
+values. It checks the resulting entry list against a separate analysis
+of contradictory paths. Even if two entries return the same answer,
+the original evaluator must reach the requested entry number and the
+candidate must match both the answer and the number.
+
+Features vary independently, so some inputs cannot arise in ordinary
+speech. One input per entry can miss a new condition that changes only
+part of that entry. Keep the compiler checks and speech comparisons.
+For additional samples, replace `--all-entries` with `--samples 4096`.
+
 ## Duration settings
 
 Start with [US English](../lang/enus/data/timing.rules) and

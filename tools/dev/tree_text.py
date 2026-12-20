@@ -347,6 +347,44 @@ class Tree:
                 else:
                     yield self.condition(field, "in", tuple(sorted(possible)), bool(include))
 
+    def witnesses(self):
+        """Yield one signed feature assignment for each reachable leaf.
+
+        A threshold changes its answer at the threshold. Membership can
+        change at a member and immediately after it. The left ends of
+        these intervals suffice, even for values outside the inventory.
+        Put zero first so unaffected inputs usually need no assignment.
+        """
+        cuts = defaultdict(lambda: {0, -(2**31)})
+        for test in self.tests:
+            axis = cuts[test.field]
+            axis.update(test.values)
+            if test.operator != "<":
+                axis.update(v + 1 for v in test.values if v < 2**31 - 1)
+        values = {k: sorted(axis, key=lambda x: (abs(x), x)) for k, axis in cuts.items()}
+        allowed = {k: (1 << len(axis)) - 1 for k, axis in values.items()}
+        masks = {}
+        for test in self.tests:
+            key = test.field, test.operator, test.values
+            if key not in masks:
+                masks[key] = sum(1 << i for i, x in enumerate(values[test.field]) if test.matches(x))
+
+        def visit(t):
+            if isinstance(t, Leaf):
+                # The lowest set bit gives one surviving value per axis.
+                yield t, {k: values[k][(m & -m).bit_length() - 1]
+                          for k, m in allowed.items() if not (m & 1)}
+                return
+            before = allowed[t.field]
+            hit = masks[t.field, t.operator, t.values]
+            for child, subset in ((t.yes, before & hit), (t.no, before & ~hit)):
+                if subset:
+                    allowed[t.field] = subset
+                    yield from visit(child)
+            allowed[t.field] = before
+
+        yield from visit(self.root)
+
     @cached_property
     def conflicts(self):
         """Find impossible branches using only repeated tests of the same feature.
