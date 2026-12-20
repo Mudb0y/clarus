@@ -333,7 +333,13 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
         unsigned id = 0;
         for (; id < s->header.total; id++) {
             const dc_predicate *p = s->tests + id;
-            if (p->pos != t->pos || p->op != t->op)
+            if (p->pos != t->pos)
+                continue;
+            /* Source names for individual sounds compile to equality.
+               Measurements can spell the same test as a singleton set. */
+            if (t->op == CLM_N_IN && t->n == 1 && p->op == CLM_N_EQ && p->arg == t->members[0])
+                break;
+            if (p->op != t->op)
                 continue;
             if (t->op == CLM_N_IN ? (p->n == t->n && !memcmp(p->members, t->members,
                                       (size_t)t->n * sizeof *t->members)) : p->arg == t->arg)
