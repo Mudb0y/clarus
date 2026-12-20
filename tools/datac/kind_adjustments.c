@@ -947,7 +947,7 @@ static bool narrow(dc_select *s, unsigned r, char *arg)
 /* A scope adds its conditions to each enclosed row. It costs no
    stack or control instructions at synthesis time. Each nested
    scope must add at least one new predicate. */
-enum { MAX_COLUMNS = 4, MAX_BANDS = 7 };
+enum { MAX_COLUMNS = 4, MAX_BANDS = 8 };
 
 typedef struct scope {
     struct scope *parent;
@@ -1204,7 +1204,7 @@ static const char *pause_feature(const char *name)
 static dc_select *begin_band(clarus_datac *dc, const clarus_datac_file *f, int line,
                              const char *name, dc_select **list)
 {
-    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", NULL };
+    static const char *const tracks[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", NULL };
     if (dc_name_find(tracks, name) < 0)
         return NULL;
     for (dc_select *p = *list; p; p = p->next)
@@ -1495,8 +1495,15 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                         if (!dc_band_span(&s->actions[r], at))
                             goto bad;
                     }
-                    if (!level(token, s->name, &s->actions[r].values[1]))
-                        goto bad;
+                    dc_action *a = &s->actions[r];
+                    if (!strcmp(s->name, "F5")) {
+                        if (!dc_formant_level(a, token))
+                            goto bad;
+                    } else {
+                        if (!level(token, s->name, a->values + 1))
+                            goto bad;
+                        a->values[2] = a->values[1];
+                    }
                 }
             } else if (section == DC_PLACEMENT) {
                 if (!dc_placement_action(&s->actions[r], spans, w + arrow + 1, n - arrow - 1))

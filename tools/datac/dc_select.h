@@ -66,6 +66,7 @@ static inline bool dc_tagged(const dc_select *s)
 }
 
 const char *const *dc_adjustment_labels(const char *feature);
+bool dc_formant_level(dc_action *a, char *token);
 bool dc_band_span(dc_action *a, char *name);
 enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT, DC_HEIGHTS, DC_BANDS };
 const char *dc_rank_output(clarus_datac *dc, const char *role, char kind);

@@ -462,6 +462,11 @@ static bool check_cell(proof *q, unsigned j, unsigned span, const dc_reference *
             q->used[span] = true;
         unsigned pair = s->band->columns * result + s->rules[span].result;
         a = s->band->pairs + pair;
+        if (a->width == 2 && a->values[1] != a->values[2]) {
+            clarus_datac_error(dc, s->file, s->lines[j], "%s needs two points for unequal endpoints", s->name);
+            witness(dc, &q->r);
+            return false;
+        }
         result = s->band->records[pair];
     }
     if (dc->check && result != (unsigned)n->test.arg) {

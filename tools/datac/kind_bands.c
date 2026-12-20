@@ -1,16 +1,43 @@
-/* Frequency and placement of constant acoustic levels. */
+/* Frequency and placement of acoustic targets. */
 #include <string.h>
 
 #include "dc_select.h"
 
-/* A pair holds its level from transition end to release or segment
-   end. A single target can also sit inside the segment. */
+/* For some voices the measured fifth track carries signed values even
+   when the resonator is absent. Preserve the target for diagnostics. */
+static bool formant_value(char *token, int16_t *value)
+{
+    size_t n = strlen(token);
+    bool raw = n >= 6 && !strncmp(token, "raw(", 4) && token[n - 1] == ')';
+    if (!raw && (n <= 2 || strcmp(token + n - 2, "Hz")))
+        return false;
+    token[n - (raw ? 1 : 2)] = 0;
+    long long v;
+    if (!clarus_datac_int(token + (raw ? 4 : 0), raw ? INT16_MIN : 0, INT16_MAX, &v))
+        return false;
+    *value = (int16_t)v;
+    return true;
+}
+
+bool dc_formant_level(dc_action *a, char *token)
+{
+    char *next = strchr(token, ',');
+    if (next)
+        *next++ = 0;
+    if (!formant_value(token, a->values + 1))
+        return false;
+    a->values[2] = a->values[1];
+    return !next || formant_value(next, a->values + 2);
+}
+
+/* Both points can coincide at the transition end. Keep their order. */
 bool dc_band_span(dc_action *a, char *name)
 {
-    if (!strcmp(name, "release") || !strcmp(name, "end")) {
+    if (!strcmp(name, "release") || !strcmp(name, "end") || !strcmp(name, "repeat")) {
         a->width = 3;
         a->start = CLARUS_AN_A;
-        a->end = *name == 'r' ? CLARUS_AN_R : CLARUS_AN_B;
+        a->end = !strcmp(name, "release") ? CLARUS_AN_R :
+                 !strcmp(name, "repeat") ? CLARUS_AN_A : CLARUS_AN_B;
         return true;
     }
     a->width = 2;

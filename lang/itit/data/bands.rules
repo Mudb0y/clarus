@@ -2,7 +2,7 @@
 #: kind bands
 #: lang itit
 #: origin measured
-#: source Bandwidths, nasal pole and nasal zero inferred from the Clarus itit targets.clm model at 3e41be0
+#: source Bandwidths, nasal frequencies and F5 inferred from the Clarus itit targets.clm model at 3e41be0
 #: corpus Existing acoustic measurements documented in that model
 
 group nasals G N m n
@@ -293,3 +293,848 @@ within tail=under-3ms sound=nasals
   when after!=N -> 450Hz
 end
 otherwise -> 200Hz
+
+# Fifth formant frequency and placement.
+level F5
+within place=none,postalveolar,palatal
+  when sound=L,R,l,r -> 4000Hz
+  otherwise -> 3900Hz
+end
+
+within sound!=G,R,d,f,g,k,l,m,r,t,v,w
+  when tail=at-least-3ms -> 3600Hz@end
+  when sound=stops -> 3600Hz
+  when before=r sound=fricatives rate!=8k next-join=none -> 4000Hz
+  within before!=r
+    within next-join=word before=b,f,g,k,p
+      within before=velars
+        when interior=under-18ms -> 4200Hz
+        when sound!=fricatives -> 4400Hz,4000Hz
+      end
+      when sound!=fricatives stress=none -> 3600Hz
+    end
+    when before=f,v stress=none sound!=fricatives -> 3600Hz
+    within next-join=word
+      when before=m after=u stress=none -> 3600Hz
+      within two-back=k three-ahead=i,z before=l
+        when interior=under-16ms two-ahead!=e -> 4200Hz
+        when two-ahead!=e -> 4400Hz,4000Hz
+      end
+      within before!=b,f,g,k,m,p,v two-back=k three-ahead=r next-stress!=none
+        when interior=under-16ms -> 4200Hz
+        otherwise -> 4400Hz,4000Hz
+      end
+      within two-back=k three-ahead!=i,z two-ahead=a next-stress!=none before=L,R,l,r
+        when interior=under-16ms -> 4200Hz
+        otherwise -> 4400Hz,4000Hz
+      end
+      within before!=b,f,g,k,m,p,v
+        within two-back=k two-ahead!=a three-ahead=G
+          when interior=under-30ms -> 4200Hz
+          otherwise -> 4400Hz,4000Hz
+        end
+        when two-back=t three-ahead=n two-ahead=a -> 4400Hz,4000Hz
+      end
+    end
+    within next-join!=word before=G sound!=fricatives
+      when interior=under-17ms -> 4200Hz
+      otherwise -> 4400Hz,4000Hz
+    end
+    when before=b sound!=fricatives stress=none -> 3600Hz
+    when before=p sound!=fricatives stress=none -> 3600Hz
+    when before=l after=o previous-duration=under-85ms next-join=none sound!=fricatives stress!=none -> 4400Hz,4000Hz
+    within next-join!=word before=l after=o
+      within previous-duration=under-85ms next-join!=none next-stress!=none
+        when interior=under-30ms -> 4200Hz
+        otherwise -> 4400Hz,4000Hz
+      end
+      when previous-duration=at-least-85ms sound!=fricatives two-ahead=pause,E,N,g,i,k,l,p,r,s,t,y,z -> 4400Hz,4000Hz
+    end
+  end
+  otherwise -> 4500Hz
+end
+
+within sound!=stops
+  when sound=R,f,m,r,v,w -> 3600Hz
+  when sound=L,R,l,r -> 4000Hz
+  when interior=under-17ms -> 4200Hz
+  otherwise -> 4400Hz,4000Hz
+end
+
+within sound!=R,d,l,n,r,s,t,z
+  when before=k,p,t sound=unlisted,pause,S,f,k,p,s,t,edge -> 4000Hz
+  otherwise -> 4000Hz@end
+end
+
+# The remaining stops are d and t. Keep the end and release choices with their levels.
+when phoneme!=T,D,edge -> 3900Hz@end
+within before!=unlisted,d,r,t,edge
+  within before=postalveolars
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz@end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz@end
+  end
+  otherwise -> 4500Hz@end
+end
+
+within before=L,R,l,r
+  when rate!=8k next-join=none -> 4000Hz@end
+  otherwise -> 4500Hz@end
+end
+
+within two-ahead!=postalveolars
+  within after=vowels
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    when next-join=syllable sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    when next-join=none before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    when next-join!=none,syllable sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+  end
+  within after!=vowels
+    within next-join!=word
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    within after=f,v
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    within after=palatals
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    within after=z
+      when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    within after=d
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    within after=r
+      when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    within after!=s stress!=none
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+  end
+  otherwise -> 4500Hz@end
+end
+
+within syllable-size=under-4
+  within after=vowels
+    within three-ahead=vowels next-join!=syllable
+      within two-back=a,e,o,edge
+        when previous-stress=primary sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when previous-stress!=primary three-ahead!=a,e -> 4500Hz
+        when stress=none next-stress=none sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+        within previous-stress!=primary stress=none
+          when next-stress=none -> 4500Hz@end
+          when sound=unlisted,pause,S,f,k,p,s,t,edge two-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+        end
+        otherwise -> 3900Hz
+      end
+      when two-back!=E,c,n after=a -> 4500Hz
+      otherwise -> 4500Hz@end
+    end
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when stress=none sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after!=i sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when three-ahead!=vowels sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  within after!=vowels
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after=G,L,f,l,t sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after=N,R,S,Z,b,d,g,k,m,n,p,r sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after=f,v before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after!=s,w before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when stress!=none sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  otherwise -> 3900Hz
+end
+
+within two-back=y
+  within next-join=none
+    when after=labials sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    within after=S,e,p,r,s,t
+      when after!=vowels -> 4500Hz@end
+      within stress=none
+        when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+    end
+    within after=a,c,i,o,u
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+  end
+  within next-join!=none
+    within after=G,L,N,R,S,e,i,s,v
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when after=c sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    within after=a,b,c,d,f,g stress=none sound=unlisted,pause,S,f,k,p,s,t,edge
+      when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when after!=a,b,c,d,f,g sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after=o sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after=k,p,t before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  otherwise -> 3900Hz
+end
+
+within two-back=r
+  within after=N,S,d,k,n,r,t,w,y
+    within stress=none
+      when after=L,R,l,r -> 3900Hz
+      when after=d sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    when stress!=none after!=r,t,w before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+  end
+  within after!=N,S,d,k,n,r,t,w,y
+    within next-join=none
+      within three-ahead=N,f,k,o,v after=a,e,i,o
+        when stress=none after!=a -> 4500Hz@end
+        when stress!=none sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within three-ahead!=N,f,k,o,v
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        within sound=unlisted,pause,S,f,k,p,s,t,edge
+          when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+          when two-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+        end
+      end
+      otherwise -> 3900Hz
+    end
+    when after=s before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when after=R sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after!=E,s -> 3900Hz
+  end
+  otherwise -> 4500Hz@end
+end
+
+within next-join!=none
+  within after=vowels
+    when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  within after!=vowels
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  otherwise -> 3900Hz
+end
+
+within same-syllable-ahead=no
+  within after!=unlisted,pause,L,N,a,b,d,f,g,l,m,n,t,edge
+    within three-ahead=E,L,R,a,c,i,l,o,r
+      when two-back!=unlisted,pause,N,b,c,d,l,r,y,edge syllable-size=under-8 after!=E,R,S,c,e,i,k,o,p,s,u,v,w -> 3900Hz
+      within syllable-size=under-8 two-back!=unlisted,pause,N,a,b,c,d,l,m,r,s,t,y,z,edge
+        within after=R,S,c,e,i,k,o,p
+          when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+          when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+        end
+        when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      end
+      within two-back=a,m,s,t,z syllable-size=under-8
+        when after=u -> 3900Hz
+        when after!=E,c -> 4500Hz
+      end
+      within two-back=unlisted,pause,N,b,c,d,l,r,y,edge
+        within after!=Z,e
+          within after!=fricatives
+            when stress!=none -> 3900Hz
+            when sound=unlisted,pause,S,f,k,p,s,t,edge after!=i -> 3900Hz
+          end
+          otherwise -> 4500Hz
+        end
+        when after=fricatives stress=none -> 3900Hz
+      end
+    end
+    when after!=E,G,S,Z,c,i,o,r,u,w,z sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    within three-ahead!=E,L,R,a,c,i,l,o,r
+      within after!=E,G,S,Z,c,i,o,r,u,w,z
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge after=fricatives -> 3900Hz
+        otherwise -> 4500Hz
+      end
+      when after=G,S,Z,o,u,z two-back!=N,Z,a,c,d,f,l,o,s,u -> 4500Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge after=o -> 3900Hz
+      when after=G,S,Z,o,u,z sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when three-ahead!=E,L,R,a,c,i,l,o,r after!=G,S,Z,o,u,z stress!=none -> 3900Hz
+  end
+  within after=unlisted,pause,L,N,a,b,d,f,g,l,m,n,t,edge
+    within two-back!=E,a,b,c,d,e,i,k,l,o,s,t,u,z
+      when after=L,R,l,r sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when after=vowels sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      otherwise -> 4500Hz
+    end
+    within two-back=E,i,k,l,s,t,z
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      within sound=unlisted,pause,S,f,k,p,s,t,edge
+        when stress=none -> 3900Hz
+        when after!=fricatives -> 4500Hz
+      end
+    end
+    within two-back!=E,i,k,l,s,t,z
+      when three-ahead=o sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      within three-ahead!=o
+        when after!=R,d,l,n,r,s,t,z -> 3900Hz
+        within three-ahead!=e
+          when after=l two-ahead=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+          when after!=n -> 3900Hz
+        end
+      end
+    end
+  end
+  otherwise -> 4500Hz@end
+end
+
+within two-back=u
+  within after=E,G,N,S,f,g,p,r,s,u,v,w,y
+    when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when after!=vowels sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+  end
+  within after!=E,G,N,S,f,g,p,r,s,u,v,w,y
+    within stress=none
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    within after=E,e,i,o,u
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when stress!=none after!=Z,k,z -> 3900Hz
+    within after!=R,d,l,n,r,s,t,z
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+  end
+  otherwise -> 4500Hz@end
+end
+
+within after=vowels
+  within two-back=E,o,p
+    when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    otherwise -> 3900Hz
+  end
+  within two-back=s
+    within three-ahead=G,L,N,S,f,l,m,n,r,s,t,v,w,y sound!=unlisted,pause,S,f,k,p,s,t,edge
+      when two-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    otherwise -> 4500Hz@end
+  end
+  within two-back=i
+    when stress=none before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when stress!=none after=i,u -> 4500Hz@end
+    otherwise -> 3900Hz
+  end
+  within three-ahead=l,r
+    within two-back=G,N,R,b,e,f,g,k,l,m,v,z
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when two-back!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when two-back=E,L,Z,a,c,d,i,n,o,r,u,w,y after=e stress=none -> 4500Hz@end
+    within two-back=unlisted,pause,S,f,k,p,s,t,edge after=o,u
+      when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when two-back=unlisted,pause,S,p,s,t,edge after=E -> 4500Hz
+    otherwise -> 3900Hz
+  end
+  within syllable-size=at-least-10
+    within stress=none
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    when after=c before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after!=c before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when stress!=none after!=a,o -> 3900Hz
+    when after!=o sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    otherwise -> 4500Hz@end
+  end
+  within two-back=b
+    within after=o
+      when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when after=E before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    within after=i
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when stress!=none before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    otherwise -> 3900Hz
+  end
+  within syllable-size=under-6
+    within two-back=S
+      when after=a before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when after=i before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within three-ahead=S,y
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when after!=i before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    when two-back!=S three-ahead=S,y -> 4500Hz@end
+    within two-back=G,L,N,R,Z,a,c,d,w
+      when after=E,a before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when after!=e before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when after=E,a,e two-back=N,R,d,w three-ahead=stops previous-stress=none -> 3900Hz
+    within two-back=G,L,N,R,Z,a,c,d,w three-ahead=stops sound!=unlisted,pause,S,f,k,p,s,t,edge
+      when before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    within after=E,a,e two-back=N,R,d,w three-ahead=stops
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    within two-back=G,L,N,R,Z,a,c,d,w
+      within stress!=none
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      end
+      within two-back!=N,R,d,w
+        when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+        when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      end
+      when after=E,a,e -> 4500Hz@end
+      when stress=none before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when after!=u sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within two-back!=S
+      within two-back!=G,L,N,R,Z,a,c,d,w three-ahead=m after!=E
+        when stress!=none -> 4500Hz@end
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      when after=a before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within three-ahead!=m
+      when after=a before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when previous-stress=none two-back=t after=e -> 4500Hz
+    end
+    within two-back!=S
+      when three-ahead!=m sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within two-back!=G,L,N,R,Z,a,c,d,w three-ahead!=m previous-stress=none
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      when after=c sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when three-ahead!=m after=E,a,e before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when three-ahead=G,Z,b,d,f,g before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when after!=u sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when two-back!=G,L,N,R,S,Z,a,c,d,w previous-stress!=none after!=E,a,c,e three-ahead=G,Z,b,d,f,g -> 4500Hz@end
+    within three-ahead!=m
+      when previous-stress!=none two-back=f sound=unlisted,pause,S,f,k,p,s,t,edge after=o -> 4500Hz
+      when two-back=f sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within two-back!=S
+      when three-ahead!=m stress=none before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when previous-stress!=none stress!=none before=unlisted,pause,S,f,k,p,s,t,edge after=o -> 4500Hz
+    end
+  end
+  within syllable-size=at-least-6
+    within two-back=edge
+      when after=e before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within stress=none
+        when after=o sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when after!=a,o before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+    end
+    within two-back!=edge after=a
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within two-back=G,a,c,d,n
+      when after=c,i,o,u sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when stress=none before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within two-back!=edge
+      within two-back!=G,a,c,d,n three-ahead=N sound!=unlisted,pause,S,f,k,p,s,t,edge
+        when before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      when three-ahead=N sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when three-ahead=postalveolars two-back=N,S,v after=e stress=none -> 4500Hz@end
+    when two-back=N,S,v stress=none sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after!=a,e three-ahead=postalveolars two-back=N,S,v stress!=none sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    within three-ahead=postalveolars syllable-size=under-9
+      when two-back=L,R,Z,f,l after=c,e,i segment-index=under-3 -> 4500Hz
+      within segment-index=under-5 two-back=L,R,Z,f,l after=c,e,i
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      when two-back=L,R,Z,f,l sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within two-back!=edge
+      within three-ahead=postalveolars two-back!=N,S,v syllable-size=under-9
+        within segment-index=under-5 two-back!=L,R,Z,f,l after!=E,c,e
+          when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        end
+        when after!=E,c,e sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within after!=a two-back!=G,N,S,a,c,d,n,v three-ahead=postalveolars
+        when syllable-size=under-9 segment-index=at-least-5 sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within two-back!=G,a,c,d,n three-ahead!=postalveolars syllable-size=under-7
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within three-ahead!=postalveolars syllable-size=under-7 sound=unlisted,pause,S,f,k,p,s,t,edge
+        when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within two-back!=G,a,c,d,n three-ahead=k,v,y sound!=unlisted,pause,S,f,k,p,s,t,edge
+        when before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      when three-ahead=k,v,y sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within three-ahead!=postalveolars segment-index=under-4
+        when after=u sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within two-back!=G,a,c,d,n three-ahead!=postalveolars segment-index=under-4
+        when after!=c sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+    end
+    within two-back=Z,l
+      when after!=i sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when after=E,e,o sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when after!=E,e,i,o stress!=none -> 3900Hz
+    end
+    when after!=a three-ahead!=N,S,Z,k,v,y syllable-size=at-least-7 segment-index=at-least-4 two-back=Z,l -> 4500Hz@end
+    within two-back!=edge
+      within three-ahead!=postalveolars
+        when stress=none before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        within segment-index=at-least-4 stress=none before=unlisted,pause,S,f,k,p,s,t,edge
+          when sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        end
+      end
+      within after!=a,i two-back!=G,a,c,d,n syllable-size=at-least-7
+        when segment-index=at-least-4 three-ahead=L,f,n,s stress!=none -> 4500Hz@end
+      end
+      when three-ahead!=L,S,Z,f,n,s before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within two-back!=G,a,c,d,n three-ahead!=L,S,Z,f,n,s segment-index=at-least-4
+        when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within after!=a two-back!=G,a,c,d,n three-ahead!=L,N,S,Z,d,f,k,n,s,v,y
+        within syllable-size=at-least-7 segment-index=at-least-4 previous-stress=edge
+          when sound!=unlisted,pause,S,f,k,p,s,t,edge two-ahead=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+        end
+      end
+    end
+  end
+  otherwise -> 3900Hz
+end
+
+within three-ahead=S
+  within after=G,L,S,Z,d,g,n,p,s,v,w,y,z
+    when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  within after!=G,L,S,Z,d,g,n,p,s,v,w,y,z
+    when after=l stress=none -> 4500Hz@end
+    within after!=N,f,k,l,m,r
+      within stress=none
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within after!=stops
+        when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+    end
+  end
+  otherwise -> 3900Hz
+end
+
+within after=edge
+  within three-ahead=E,e,o,u
+    within syllable-size=6..8 stress=none
+      when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    end
+    when syllable-size=at-least-6 sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    within syllable-size=under-9
+      when syllable-size=at-least-6 -> 4500Hz@end
+      within three-ahead=u
+        when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+        otherwise -> 4500Hz@end
+      end
+      when stress=none before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when next-stress=none stress!=none before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within next-stress!=none
+        within before!=unlisted,pause,S,f,k,p,s,t,edge
+          when sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+          when two-ahead=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+        end
+        when before=unlisted,pause,S,f,k,p,s,t,edge two-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      end
+    end
+  end
+  within three-ahead!=E,e,o,u
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when two-ahead!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when three-ahead=E,e,i,o,u two-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+    when sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    within three-ahead!=L,N,R,Z,a,b,c,d
+      when three-ahead!=vowels -> 3900Hz
+      otherwise -> 4500Hz@end
+    end
+    when next-stress=edge three-ahead=c,d -> 4500Hz
+  end
+  otherwise -> 3900Hz
+end
+
+within three-ahead=L,R,w
+  within after=G,L,S,Z,f,k,l,s,w,y,z
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  otherwise -> 3900Hz
+end
+
+within after=m
+  within stress=none
+    when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  within stress!=none
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  otherwise -> 3900Hz
+end
+
+within next-stress=edge
+  within after=L,N,g,l,p,v,y
+    within after=L
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    within stress!=none
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    otherwise -> 4500Hz@end
+  end
+  within after!=unlisted,pause,S,f,k,p,s,t,edge
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after!=d sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  within after=unlisted,pause,S,f,k,p,s,t,edge
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+  end
+  otherwise -> 3900Hz
+end
+
+within syllable-size=under-6
+  within after=N,t,z
+    when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+  end
+  within after!=N,t,z
+    within three-ahead=m,s
+      when after!=d,n,p,s,y -> 3900Hz
+      when after=nasals before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    within two-back=vowels
+      when after=S before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within after=L
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+        otherwise -> 4500Hz@end
+      end
+      when after=Z,f,s,v,z three-ahead=n -> 4500Hz
+      within three-ahead!=n
+        when after=r sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when after=n stress=none -> 4500Hz@end
+      end
+    end
+    when three-ahead!=n after=w before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    within three-ahead!=m,s
+      when two-back=vowels -> 3900Hz
+      when stress=none sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    when after=L stress=none sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when three-ahead!=m,s after=n sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    within after=R stress=none
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within after!=unlisted,pause,R,S,f,k,p,s,t,edge
+      when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within after=unlisted,pause,S,f,k,p,s,t,edge
+      within stress=none
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      when after=f,v before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when three-ahead!=m,s after!=L,n -> 3900Hz
+  end
+  otherwise -> 4500Hz@end
+end
+
+within two-back=i
+  within after=Z,b,d,k,l,n,p,r,s
+    when before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+  end
+  within after!=Z,b,d,g,k,l,n,p,r,s
+    when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+  end
+  otherwise -> 4500Hz@end
+end
+
+within two-back=n,v
+  within after=L,R,f,n,p,r,w,z
+    when after=stops before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when after!=R,b,d,g,k,p,t stress!=none sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    otherwise -> 4500Hz@end
+  end
+  when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+end
+
+within two-back!=n,v
+  within three-ahead=m
+    when stress=none after=S before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after=f before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    when after=L,d before!=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when stress!=none after=L,d,f,g,s,t -> 4500Hz@end
+  end
+  within three-ahead!=m
+    within after=G,L,N,R,S,Z,b,d
+      within two-back=b,l,m
+        when stress=none after!=L,R,l,r -> 3900Hz
+        when after=stops before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      end
+      when two-back=edge sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+      within two-back!=b,l,m
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+        when three-ahead=E,c,e,l,u sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+        within two-back!=edge three-ahead!=E,c,e,l,u sound!=unlisted,pause,S,f,k,p,s,t,edge
+          when two-ahead!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+        end
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz
+      end
+      otherwise -> 4500Hz@end
+    end
+    within three-ahead=p
+      when after=p,y before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within stress=none
+        when after=z -> 4500Hz@end
+        within after=s,w,z
+          when sound!=unlisted,pause,S,f,k,p,s,t,edge after=fricatives -> 4500Hz@end
+          when sound=unlisted,pause,S,f,k,p,s,t,edge after!=fricatives -> 4500Hz@end
+        end
+      end
+    end
+    within three-ahead!=p two-back=e
+      when after=stops sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when after=t sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      within stress=none
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+    end
+    when two-back=e sound=unlisted,pause,S,f,k,p,s,t,edge after=fricatives -> 3900Hz
+    within three-ahead!=p
+      within two-back=e
+        when after=r,y,z stress!=none -> 4500Hz@end
+        when after!=f,r,t,y,z sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      when two-back!=e after=nasals before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      when after=nasals before=unlisted,pause,S,f,k,p,s,t,edge sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when two-back=w,z stress=none after!=z -> 3900Hz
+    within three-ahead!=p
+      when after!=nasals two-back=w,z -> 4500Hz@end
+      within two-back=edge
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+    end
+    within two-back!=e segment-index=under-8 three-ahead=i
+      when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within three-ahead!=p
+      within three-ahead!=i two-back=E,G,L,N,R,S,Z,a,b after=s
+        when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within two-back=E,G,L,N,R,S,Z,a,b after=s sound=unlisted,pause,S,f,k,p,s,t,edge
+        when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+    end
+    within two-back=E,G,L,N,R,S,Z,a,b stress=none after=labials
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within three-ahead!=p
+      when segment-index=under-8 three-ahead!=i two-back=E,G,L,N,R,S,Z,a,b stress!=none after=k -> 4500Hz@end
+      within two-back=E,G,L,N,R,S,Z,a,b stress!=none after=velars
+        when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within segment-index=under-8
+        within three-ahead!=i two-back=E,G,L,N,R,S,Z,a,b
+          within stress!=none after!=velars sound!=unlisted,pause,S,f,k,p,s,t,edge
+            when before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+          end
+          when after!=f,g,k,l,p sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        end
+        within two-back=E,G,L,N,R,S,Z,a,b after!=f,g,k,l,p sound=unlisted,pause,S,f,k,p,s,t,edge
+          when before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        end
+      end
+    end
+    within two-back!=E,G,L,N,R,S,Z,a,b three-ahead=N after=g,s,y,z
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within two-back!=E,G,L,N,R,S,Z,a,b,e three-ahead=N after=g,s,y,z
+      when sound=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    when three-ahead!=N,i,p segment-index=under-8 two-back=s after=p -> 4500Hz@end
+    when segment-index=under-8 three-ahead=G,m,n after=L,R,l,r two-back=c,f,g -> 4500Hz
+    when after=L,R,l,r before=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    within segment-index=under-8 after=L,R,l,r two-back!=c,f,g
+      when sound!=unlisted,pause,S,f,k,p,s,t,edge before!=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    end
+    when three-ahead!=N,i,p two-back!=E,G,L,N,R,S,Z,a,b,e,s,edge segment-index=under-8 after=L,R,l,r -> 4500Hz@end
+    within two-back!=E,G,L,N,R,S,Z,a,b,e,s,edge segment-index=under-8 three-ahead=E,G
+      when after=s sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+    end
+    within three-ahead!=p two-back!=e
+      within two-back!=E,G,L,N,R,S,Z,a,b,s,edge segment-index=under-8 three-ahead!=E,G,N,i
+        when previous-stress=none after=f before=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within segment-index=under-8 two-back!=E,G,L,N,R,S,Z,a,b,s three-ahead!=E,G,N
+        when after!=f before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+      end
+      within two-back!=E,G,L,N,R,S,Z,a,b,s,edge segment-index=under-8 three-ahead!=E,G,N,i
+        within previous-stress=none stress=none before!=unlisted,pause,S,f,k,p,s,t,edge
+          when after=k -> 4500Hz
+        end
+      end
+      within segment-index=under-8
+        within three-ahead!=E,G,N,i two-back!=E,G,L,N,R,S,Z,a,b,s before=unlisted,pause,S,f,k,p,s,t,edge
+          when sound!=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        end
+        within two-back!=E,G,L,N,R,S,Z,a,b,s three-ahead!=E,G,N previous-stress!=none
+          when before!=unlisted,pause,S,f,k,p,s,t,edge sound=unlisted,pause,S,f,k,p,s,t,edge -> 4500Hz@end
+        end
+      end
+    end
+    when sound=unlisted,pause,S,f,k,p,s,t,edge before=unlisted,pause,S,f,k,p,s,t,edge -> 3900Hz
+    when three-ahead!=p two-back!=e,edge after!=G,N,m,n,v segment-index=at-least-8 -> 4500Hz@end
+  end
+end
+otherwise -> 3900Hz
+
+# Unless a context extends the target, stop at release.
+span F5
+otherwise -> release

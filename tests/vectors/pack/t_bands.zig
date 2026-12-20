@@ -14,7 +14,7 @@ pub fn main(init: std.process.Init) !void {
     const source = try t.read(dir ++ "bands.rules");
     try t.write(edit, source);
     const clean = try t.run(&check, .{});
-    if (clean.status != 0 or std.mem.count(u8, clean.stdout, "diagnostic entries") + std.mem.count(u8, clean.stderr, "diagnostic entries") != 7)
+    if (clean.status != 0 or std.mem.count(u8, clean.stdout, "diagnostic entries") + std.mem.count(u8, clean.stderr, "diagnostic entries") != 8)
         t.report("band comparison failed {s} {s}", .{ clean.stdout, clean.stderr });
 
     const paired = "when sound=m,unlisted,edge -> 60Hz 55Hz";
@@ -76,6 +76,51 @@ pub fn main(init: std.process.Init) !void {
                 t.report("expected {s} for {s} in {s} {s}", .{ expected, arg, result.stdout, result.stderr });
         }
     }
+
+    // The first endpoint alone cannot identify a frequency pair.
+    // The single point on short segments is valid only on the last row.
+    const fifth =
+        \\level F5
+        \\when formants=under-4 -> raw(-303),raw(596)@end
+        \\when interior=at-least-20ms -> 4000Hz,3500Hz
+        \\when interior=at-least-16ms -> 4000Hz,3600Hz
+        \\otherwise -> 4000Hz
+        \\
+        \\span F5
+        \\when interior=under-4ms -> point
+        \\when interior=under-16ms -> repeat
+        \\otherwise -> release
+    ;
+    try t.write(edit, t.fmt("{s}{s}\n", .{ header, fifth }));
+    const paired_levels = try t.run(&compile, .{});
+    if (paired_levels.status != 0) t.report("fifth formant failed {s}", .{paired_levels.stderr});
+    const cases = [_][4][]const u8{
+        .{ "v_nf=3", "interior=3", "raw(-303),raw(596)", "end" },
+        .{ "v_nf=5", "interior=20", "4000Hz,3500Hz", "release" },
+        .{ "v_nf=5", "interior=19", "4000Hz,3600Hz", "release" },
+        .{ "v_nf=5", "interior=4", "4000Hz", "repeat" },
+        .{ "v_nf=5", "interior=3", "4000Hz", "point" },
+    };
+    for (cases) |case| {
+        const args = [_][]const u8{ datac, "--explain", "targets/F5", case[0], case[1] };
+        const src = try t.run(&(args ++ inputs), .{});
+        const blob = try t.run(&(args ++ [_][]const u8{ "--pack", pack }), .{});
+        const value = t.fmt("level {s}", .{case[2]});
+        const where = t.fmt("span {s}", .{case[3]});
+        for ([_]@TypeOf(src){ src, blob }) |result| {
+            if (result.status != 0 or std.mem.find(u8, result.stdout, value) == null or std.mem.find(u8, result.stdout, where) == null)
+                t.report("expected {s} at {s} for {s} {s} {s}", .{ value, where, case[1], result.stdout, result.stderr });
+        }
+    }
+    for ([_][]const u8{ "-303Hz", "raw()", "raw(-32769)", "raw(32768)", "raw(-3)Hz", "3000Hz,", "3000Hz,4000Hz,5000Hz" }) |bad| {
+        try t.write(edit, t.fmt("{s}level F5\notherwise -> {s}\nspan F5\notherwise -> release\n", .{ header, bad }));
+        const result = try t.run(&compile, .{});
+        if (result.status != 1) t.report("accepted malformed F5 value {s}", .{bad});
+    }
+    try t.write(edit, t.fmt("{s}level F5\notherwise -> 3900Hz,4200Hz\nspan F5\nwhen sound=g -> point\notherwise -> release\n", .{header}));
+    const missing_point = try t.run(&compile, .{});
+    if (missing_point.status != 1 or std.mem.find(u8, missing_point.stderr, "needs two points") == null)
+        t.report("lost end of a pair {s}", .{missing_point.stderr});
 
     const span = "span B1\notherwise -> release\n";
     const level = "level B1\notherwise -> 100Hz\n";

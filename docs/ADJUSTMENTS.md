@@ -52,8 +52,8 @@ context. Restore the original frequency for an exact match.
 
 B1 through B5 control the widths of the five formants. A wider band
 gives a less sharply resonant peak. The rules here change the width
-when changing voices. Set the default voice's bandwidths and nasal
-pole and zero frequencies in [`bands.rules`](BANDS.md).
+when changing voices. Set the base bandwidths, nasal frequencies
+and fifth formant frequency in [`bands.rules`](BANDS.md).
 
 This [British English rule](../lang/engb/data/targets.rules) uses
 `group nasals G m n` from the same file.
@@ -809,8 +809,8 @@ conditions only where the remaining rows still chose the same records.
 German and US English share conditions between tracks. In Japanese,
 organizing the exceptions by voice class keeps the two tracks easier to
 edit separately. These exceptions are empirical. The rules describe how
-to adjust existing targets and leave the underlying F4 and F5 target
-generation in the original acoustic model.
+to adjust existing targets. [The F5 rules](BANDS.md) supply the initial
+frequencies and timing. F4 still uses the original acoustic model.
 
 On the source tracks we compared the number and order of actions
 across glottal onsets, voice classes and duration ranges. The offsets

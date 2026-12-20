@@ -2507,8 +2507,9 @@ static unsigned band_choices(dc_select *s, unsigned begin, unsigned stop, unsign
         unsigned i;
         for (i = 0; i < count; i++) {
             const dc_action *b = &s->actions[index[i]];
-            if (a->values[1] == b->values[1] && a->width == b->width && a->start == b->start &&
-                a->end == b->end && !memcmp(&a->time, &b->time, sizeof a->time))
+            if (a->values[1] == b->values[1] && a->values[2] == b->values[2] &&
+                a->width == b->width && a->start == b->start && a->end == b->end &&
+                !memcmp(&a->time, &b->time, sizeof a->time))
                 break;
         }
         if (i == count)
@@ -2540,7 +2541,8 @@ static bool bind_band(model *m, int output, dc_select *s)
         unsigned form = level->width ? row : spans[j % b->columns];
         dc_action *a = b->pairs + j;
         *a = s->actions[form];
-        a->values[1] = a->values[2] = level->values[1];
+        a->values[1] = level->values[1];
+        a->values[2] = level->values[2];
         if (!bind_span(m, s, form, a))
             return false;
         b->records[j] = (uint32_t)action_record(m, output, a, s->lines[row]);
