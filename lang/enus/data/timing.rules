@@ -2,7 +2,7 @@
 #: kind duration
 #: lang enus
 #: origin measured
-#: source Fixed outputs and nucleus reductions of the Clarus enus timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus enus timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -16,3 +16,443 @@ following-glides-and-liquids inside
 # Apply in stage order, rounding down to whole milliseconds at each step.
 scale-nucleus 1 90% accent unaccented carry before
 scale-nucleus 2 90% same-syllable index-below 2 after p t k
+
+# Sentence and semicolon breaks take precedence. Tune the short and
+# long internal pauses separately from the closing transition.
+pauses
+
+group voiceless S T f k p s t
+group oral-stops b d g k p t
+group fricatives D S T f s v z
+
+boundary
+  length short 50ms
+  length long 150ms
+  when break!=phrase -> 400ms
+  when phrase-type=semicolon -> 250ms
+  within boundary-tone=low before=p
+    within phrase-index=under-1
+      when after=S,f,s phrase-words=under-2 -> short
+      within previous-stress!=none
+        when after=s phrase-words=4 -> long
+        within after=S,f,g,i,k,l,m,o,p,r,s,t,u,w,L
+          when phrase-syllables=at-least-9 phrase-words=under-6 -> long
+          when phrase-words=2..9 mark=at-least-comma -> short
+        end
+      end
+      when after=s phrase-syllables=at-least-8 phrase-words=under-7 -> long
+      when after=S,f,g,k,l,m,o,p,r,s,t,u,w,L phrase-words=2..9 mark=at-least-comma -> short
+    end
+    when after=g,k,p,t phrase-index=at-least-1 previous-stress=none -> short
+    within previous-stress=primary phrase-words=under-4
+      when after=unlisted,pause,A,E,F,G,H,I,R,U,X,a,b,c,e,x,y,?,edge -> short
+      within after!=D,S,T,Z,f,g,i,k,l,m,o,p,r,s,t,u,v,w,z,L
+        when phrase-index=at-least-1 -> short
+        when phrase-words=at-least-3 phrase-syllables=under-4 -> short
+      end
+    end
+    when after=R phrase-words=under-2 -> short
+    within phrase-syllables=under-7
+      when after=G,n,x phrase-words=under-8 phrase-index=at-least-1 -> long
+      when previous-stress=primary phrase-words=under-5 phrase-syllables=at-least-6 -> long
+    end
+    when after=G,n,x phrase-words=under-8 phrase-syllables=at-least-7 phrase-index=under-1 -> long
+    within mark=at-least-comma
+      within phrase-words=at-least-4
+        when after=G,n,x -> short
+        within after!=D,S,T,Z,f,g,i,k,l,m,o,p,r,s,t,u,v,w,z,L
+          when phrase-syllables=under-6 -> short
+          when carry=after-one phrase-words=6 -> short
+          when carry=after-one phrase-words=at-least-9 -> short
+        end
+      end
+    end
+  end
+  within boundary-tone!=low before=p
+    when phrase-syllables=under-4 after!=voiceless -> short
+    when after=i phrase-syllables=under-6 -> short
+  end
+  when before=p -> long
+  when phrase-type=wh-question -> short
+  within before=s
+    when phrase-type=yes-no -> short
+    when after=b,y phrase-words=under-5 -> short
+    when after=b,y -> long
+    when after=s phrase-words=under-2 -> short
+    when after=s phrase-words=under-3 phrase-syllables=at-least-3 previous-stress!=none -> short
+    within phrase-words=under-5
+      when after!=s word-accent=weak carry!=after-one -> short
+      within word-accent!=weak
+        when after=t phrase-syllables=at-least-5 -> short
+        when after=i phrase-words=at-least-4 phrase-index=at-least-1 -> short
+        when after=z previous-stress=primary phrase-syllables=at-least-4 boundary-tone=low -> short
+      end
+    end
+    within phrase-words=at-least-6
+      when after=r phrase-syllables=under-7 -> long
+      when phrase-syllables=under-8 after=S,e,m,r -> short
+    end
+    within phrase-words=at-least-5
+      when after=r phrase-syllables=under-6 -> short
+      within phrase-syllables=under-8
+        when after!=S,e,m,r head-size=at-least-65 -> short
+        when after=d mark=at-least-comma phrase-words=6 -> short
+        when after!=G,R,d,i,k,l,n,o,p,L phrase-words=at-least-7 -> short
+        within phrase-words=under-6
+          when after!=G,R,S,d,e,i,k,l,m,n,o,p,r,L word-accent=weak -> short
+          within carry=on
+            when after=b,g,t -> short
+            when after=E,H,U,X,a,c,u,x phrase-syllables=under-6 -> short
+            when after=unlisted,pause,A,D,F,I,Z,b,g,v,w,y,z,?,edge phrase-syllables=at-least-6 -> short
+          end
+        end
+      end
+      when after=S,u boundary-tone=low phrase-words=at-least-8 -> short
+      within phrase-syllables=at-least-8
+        when after=v previous-stress=none -> short
+        when after=n phrase-words=10..12 -> short
+        when after=T,f,k,p,s,t word-accent=weak -> short
+        within phrase-syllables=9..14
+          within word-accent!=weak
+            within phrase-index=under-1
+              when after=R phrase-words=under-7 -> short
+              when after=d phrase-words=at-least-10 -> short
+              when after=z phrase-words=at-least-8 previous-stress=none -> short
+            end
+            within phrase-index=at-least-1
+              when after=oral-stops -> short
+              when after=T,f,k,p,s,t carry=on -> short
+            end
+          end
+        end
+      end
+    end
+    otherwise -> long
+  end
+  within before=m
+    when word-accent=reduced -> short
+    within carry=after-one
+      when after=d,f previous-stress!=none -> short
+      when after=d,e,f previous-stress!=none,primary -> short
+      within previous-stress=none
+        when after=b,m,p,w -> short
+        when after!=D,S,T,Z,d,e,f,s,v,z phrase-words=2 boundary-tone!=low phrase-syllables=under-4 -> short
+        within phrase-syllables=under-6 phrase-words=at-least-3
+          when after=E,H,R,U,X,a,c,i,o,u,x -> short
+          when after!=D,S,T,Z,d,e,f,k,p,s,t,v,z phrase-words=under-4 -> short
+        end
+        when after=k,p,t phrase-syllables=at-least-6 boundary-tone!=low phrase-words=at-least-8 -> short
+      end
+    end
+    within carry!=after-one
+      when after=n phrase-syllables=under-3 phrase-words=at-least-2 -> short
+      when after=t previous-stress=none boundary-tone=low -> short
+    end
+    otherwise -> long
+  end
+  within boundary-tone=low before=y
+    within phrase-syllables=at-least-4
+      when phrase-syllables=under-7 after=voiceless phrase-words=under-4 mark=at-least-comma -> short
+      when phrase-words=at-least-4 after=t phrase-syllables=under-6 -> short
+    end
+    when phrase-syllables=under-7 after=n carry=on mark=at-least-comma phrase-words=at-least-4 -> short
+    within phrase-syllables=at-least-7
+      when after=R,T,l,L phrase-syllables=under-9 -> short
+      when after=T,l,L mark=at-least-comma -> short
+      when after!=R,T,l,L word-accent=unaccented -> short
+      when after!=E,H,R,T,U,X,a,b,c,d,e,f,i,k,l,o,u,x,L phrase-syllables=9 previous-stress!=secondary -> short
+      when phrase-syllables=at-least-10 phrase-words=9..24 after=n,x -> short
+    end
+  end
+  when before=y -> long
+  within phrase-words=under-3 before=i boundary-tone=low
+    when after=n,s,t previous-stress=none -> short
+    when after=n -> short
+    when after=n,t mark=at-least-comma -> short
+    within phrase-index=at-least-1
+      when after=E,H,U,X,a,c,e,i,o,u,x -> short
+      when after=E,H,R,U,X,a,c,e,i,o,u,x previous-stress!=none -> short
+    end
+  end
+  within phrase-words=at-least-3 before=i
+    when after=Z previous-stress=none -> short
+    when after=u phrase-index=under-1 -> short
+    when after=f phrase-words=8 -> short
+    when after=k phrase-index=at-least-1 -> short
+    when after=r boundary-tone=low carry=after-two -> short
+  end
+  when before=i -> long
+  within before=r
+    when after=S previous-stress!=none -> short
+    when after!=S word-accent=reduced -> short
+    when after=m phrase-words=3..4 -> short
+    when after=n phrase-words=at-least-13 mark=at-least-comma -> short
+    when after=d phrase-index=at-least-1 phrase-syllables=at-least-6 -> short
+    otherwise -> long
+  end
+  when before=S,T,f,s after=D,T boundary-tone=low -> short
+  within before=fricatives
+    when after=w phrase-words=at-least-3 -> short
+    when phrase-type=yes-no after=x -> short
+    within phrase-type!=yes-no
+      within boundary-tone=low after=d
+        within phrase-syllables=under-11 mark=at-least-comma
+          when before=D,S previous-stress=none -> short
+          when before=D phrase-words=4 -> short
+        end
+        when head-size=at-least-65 -> short
+      end
+      when after=Z phrase-words=under-5 -> short
+      when before=S,T,f,s after=v phrase-words=under-4 -> short
+      when after=t phrase-words=under-2 boundary-tone=low phrase-index=under-2 -> short
+      when after=t phrase-words=at-least-2 before=S carry=after-two -> short
+      when before=D,v,z after=t phrase-words=at-least-5 phrase-syllables=6 boundary-tone=low -> short
+      within phrase-words=under-15
+        within phrase-syllables=under-5
+          when after=m phrase-words=at-least-4 phrase-index=under-3 -> short
+          when before=D,v,z after=l,L phrase-syllables=under-2 -> short
+          when after=z before=D,T boundary-tone=low previous-stress=primary -> short
+        end
+      end
+      when phrase-words=at-least-15 after=R boundary-tone=low -> short
+    end
+    otherwise -> long
+  end
+  within phrase-syllables=under-4
+    when after=Z before=a -> short
+    when after=e before=X phrase-words=at-least-3 -> short
+    when after=e before=b phrase-syllables=under-2 -> short
+    within before=d
+      when after=d phrase-words=at-least-3 -> short
+      when after=l,L mark=at-least-comma previous-stress=none -> short
+      when after=s boundary-tone=low word-accent!=weak -> short
+    end
+    within phrase-words=under-2
+      when after=w before=a boundary-tone!=low -> short
+      when after=m before=X -> short
+    end
+    within before=a
+      when after=m boundary-tone!=low phrase-words=2 -> short
+      within phrase-index=under-1 boundary-tone=low
+        when after=unlisted,pause,A,D,F,I,Z,r,s,t,v,y,z,?,edge previous-stress=none -> short
+        when after=s phrase-words=under-3 head-size=under-65 -> short
+      end
+    end
+    within phrase-index=under-1 boundary-tone=low
+      when before!=A,E,H,I,R,X,a,c,d,e,i,o,u,x,L after=u word-accent!=weak -> short
+      when after=t before=x,L previous-stress!=none -> short
+      when after=r before=A phrase-words=under-3 -> short
+    end
+  end
+  within phrase-syllables=at-least-4
+    within before=m,n
+      when word-accent=nuclear after=l,L phrase-index=at-least-2 -> short
+      within word-accent!=nuclear mark=under-question
+        when after=i -> short
+        when after=i,n previous-stress=none -> short
+      end
+    end
+    within before=t
+      when after=i word-accent=weak phrase-words=under-6 -> short
+      when after=i word-accent!=weak phrase-syllables=8 -> short
+      when after=l,L previous-stress=primary phrase-words=under-7 phrase-syllables=at-least-7 -> short
+      when after=G phrase-syllables=under-5 phrase-words=at-least-3 -> short
+      when word-accent=unaccented after=n phrase-words=at-least-8 -> short
+    end
+    when before!=m,n,t phrase-type=yes-no mark=under-period -> short
+    within phrase-type!=yes-no
+      within before=a
+        within phrase-syllables=at-least-7 after=d previous-stress=primary
+          when phrase-words=under-6 -> short
+          when phrase-words=7 -> short
+        end
+        within phrase-syllables=at-least-9 boundary-tone=low
+          within phrase-words=under-7
+            when after=l,n,r,s,t,z,L -> short
+            when after!=d previous-stress!=none phrase-syllables=under-10 -> short
+          end
+          when after=t previous-stress=none phrase-words=at-least-8 -> short
+        end
+      end
+      when after=y before=x,L phrase-words=under-5 -> short
+      when word-accent=reduced before=A after=voiceless phrase-words=under-7 -> short
+      within word-accent!=reduced
+        when after=z before=d phrase-words=under-5 phrase-syllables=at-least-6 -> short
+        when after=z before=X carry=on phrase-words=9..13 -> short
+        when phrase-syllables=at-least-22 before=x,L after=E,H,R,U,X,a,c,e,i,o,u,x -> short
+      end
+    end
+  end
+  otherwise -> long
+
+closing
+  length minimum 30ms
+  length short 40ms
+  length medium 50ms
+  length long 60ms
+  within sound!=unlisted,L,edge
+    when before=edge after=E,H,R,U,X,a,c,e,i,o,u,x -> long
+    within after=unlisted,pause,A,F,I,d,g,?,edge
+      when two-back=l,L -> short
+      otherwise -> 130ms
+    end
+    when after=T,p,w -> short
+    when after=r -> 45ms
+    when after=E,H,U -> long
+    when after=E,H,T,U,b,p,r,w -> 75ms
+    when after=E,H,T,U,b,m,p,r,w two-back!=unlisted,pause,S,T,f,k,p,s,t,?,edge -> medium
+    within after=unlisted,pause,A,F,I,d,g,k,n,t,?,edge
+      when two-back!=? -> 80ms
+      when before=edge -> long
+    end
+    otherwise -> minimum
+  end
+  when after=n -> 80ms
+  within after=unlisted,pause,A,E,F,U,X,a,d,g,n,r,?,edge
+    when two-back=l,r -> short
+    otherwise -> 130ms
+  end
+  when after=T,w -> short
+  when after=m,n two-back!=unlisted,pause,F,S,T,f,k,p,s,t,?,edge -> medium
+  when after=G,m,n -> minimum
+  when after=unlisted,pause,A,E,F,U,X,a,b,d,g,m,n,r,w,?,edge -> 75ms
+  within after=unlisted,pause,A,E,F,H,R,U,X,a,b,d,g,m,n,r,w,?,edge
+    when before=edge -> long
+    when before!=A,D,I,R,X,b,c,d,i,s,u,w,x,y -> minimum
+  end
+  within before!=A,D,I,R,X,b,c,d,i,s,u,w,x,y
+    when two-ahead=x after=G,g,k -> minimum
+    within after!=D,G,I,S,Z,c,e,f,i,l,o,s,t,u,v,x,y,z,L
+      when before=m,p two-ahead!=x three-ahead=w,y -> minimum
+      within after!=D,G,I,S,Z,c,e,f,g,i,k,l,o,s,t,u,v,x,y,z,L
+        when two-ahead!=x three-ahead=w,y before=m,n -> minimum
+        when three-ahead!=w,y two-ahead=u -> minimum
+      end
+      otherwise -> medium
+    end
+  end
+  within after!=D,G,I,S,Z,c,e,f,i,l,o,s,t,u,v,x,y,z,L
+    within before=d,l,n,r,s,t,z
+      within three-ahead=a,d,k,m,n,t,w,z
+        when two-back=D,S,T,Z,f,s,v,z two-ahead=o -> medium
+        within two-ahead!=unlisted,pause,A,D,F,G,R,S,T,X,Z,b,e,g,r,v,?,L,edge
+          when two-back!=H,a,w,y -> minimum
+          when two-back!=w,y three-ahead=z -> minimum
+        end
+      end
+    end
+    within before!=b,d,g,k,l,n,p,r,s,t,z two-ahead=E,a
+      when three-ahead!=unlisted,D,F,G,H,S,e,o,u,x,?,edge two-back!=i -> minimum
+      when after!=D,G,I,S,Z,c,e,f,g,i,k,l,o,s,t,u,v,x,y,z,L three-ahead!=x -> minimum
+    end
+    within three-ahead!=unlisted,D,F,G,H,S,e,o,u,?,edge
+      when two-ahead!=unlisted,pause,A,D,F,G,R,S,T,X,Z,b,e,g,r,v,?,L,edge before=u two-back=X -> medium
+      within three-ahead=m,n,p,r,s,t,v,w,x,y,z
+        when before!=u two-back=w,y phrase!=only -> medium
+        when two-ahead=H,I,U,c,d,f,i,k,l,m,n,o,p,s,t,u,w,x,y,z before!=d,l,n,r,s,t,z -> minimum
+      end
+      within before=A,D,R,X,i,w,x,y
+        when after=g,k two-ahead=m -> medium
+        within before=D,R,X,i,w,x,y
+          when after!=D,G,I,S,Z,c,e,f,g,i,k,l,o,s,t,u,v,x,y,z,L two-ahead=t -> medium
+          when two-ahead=H,U,c,d,f,i,k,l,m,n,o,p,s,t,u,w,x,y,z -> minimum
+        end
+        when two-ahead=H,U,c,d,f,i,k,l,m,n,o,p,s,t,u,w,x,y,z after!=voiceless -> minimum
+      end
+      when two-ahead=H,I,U,c,d,f,i,k,l,m,n,o,p,s,t,u,w,x,y,z before!=A,D,R,X,d,i,l,n,r,s,t,w,x,y,z two-back=U -> minimum
+    end
+    when after!=D,G,I,S,Z,c,e,f,g,i,k,l,o,s,t,u,v,x,y,z,L two-ahead!=unlisted,pause,A,D,F,G,R,S,T,X,Z,b,e,g,r,v,?,L,edge three-ahead=unlisted,D,F,G,H,S,e,o,u,?,edge -> minimum
+    within two-ahead=unlisted,pause,A,D,F,G,R,S,T,X,Z,b,e,g,r,v,?,L,edge two-back=G,H,I,X,e,f,k
+      when before!=oral-stops -> minimum
+      when after=unlisted,pause,A,E,F,H,R,U,X,a,b,d,g,m,n,r,w,?,edge -> minimum
+    end
+    otherwise -> medium
+  end
+  within before=edge
+    when after=T,k,p,t -> medium
+    when two-back=w,y after=x carry=on -> minimum
+    when two-back=w,y after=x carry=after-one head-size=under-65 -> punctuation
+    within after!=D,G,S,Z,f,l,s,v,y,z
+      when two-back!=E,I,U -> long
+      within head-size=under-65
+        when two-back=U carry=after-one -> long
+        when carry!=before,on -> punctuation
+      end
+    end
+    otherwise -> minimum
+  end
+  when after!=oral-stops -> minimum
+  when before!=A,D,I,S,X,b,c,d,g,i,k,s,u,w,x,y two-ahead=x -> minimum
+  when before!=A,D,I,S,X,b,c,d,i,s,u,w,x,y two-ahead=x two-back=o,x -> minimum
+  when before=T,f,k,p,s,t two-ahead=o -> minimum
+  when two-ahead!=o before=m three-ahead=D,I,b,w,y two-back!=A -> minimum
+  within before!=A,D,I,S,X,b,c,d,i,m,u,w,x,y
+    when two-ahead!=o,x two-back=U -> minimum
+    when two-ahead!=o,x three-ahead=X -> minimum
+    when three-ahead=n two-ahead=I -> minimum
+  end
+  when before=T,f,k,p,s,t three-ahead!=n two-ahead=U -> minimum
+  when two-ahead!=U,o three-ahead!=n two-back=G,g,k before=l,r -> minimum
+  when before!=A,D,I,S,X,b,c,d,i,u,w,x,y -> medium
+  within two-ahead=unlisted,pause,A,D,F,G,R,S,T,X,Z,c,l,?,L,edge
+    when three-ahead!=I,l,n,t -> medium
+    when two-ahead=unlisted,pause,A,D,F,G,R,S,T,X,Z,l,?,L,edge before!=D,w,x -> medium
+    otherwise -> minimum
+  end
+  within three-ahead=unlisted,pause,E,F,G,i,u,?,L,edge
+    when before=A,i,x two-back!=pause,S,T,f,k,p,s,t -> minimum
+    otherwise -> medium
+  end
+  within phrase!=only
+    when two-ahead=b,e,i,m,n,p,t,v,x,y,z three-ahead!=A,D,I,U,a,d,e,g,k,m,o,s,t,v,w,y,z -> medium
+    when two-ahead=G,m,n three-ahead!=D,a,t,w,y before!=X -> medium
+    when two-ahead!=G,m,n before=I two-back=s -> medium
+    when two-ahead=b,e,i,p,t,v,x,y,z before=oral-stops three-ahead=D,T -> medium
+    when next-onset=h before=A -> minimum
+    within two-ahead!=b,e,i,m,n,p,t,v,x,y,z
+      when before!=y two-back!=a,l -> medium
+      when before=b,m,p,w -> medium
+    end
+    otherwise -> minimum
+  end
+  when before=A two-ahead=t,v -> minimum
+  when before=A -> medium
+  within two-ahead=unlisted,pause,A,D,F,G,R,S,T,X,Z,c,l,p,v,?,L,edge
+    when three-ahead=T,e,k,l -> minimum
+    otherwise -> medium
+  end
+  within three-ahead=n
+    when two-back=A,R,X,a,f,l,n,u,w before=y -> medium
+    when two-back=pause,S,T,f,k,p,s,t two-ahead=E -> medium
+    when before=fricatives two-back=a -> punctuation
+    when two-back!=A,R,X,a,f,l,n,u,w two-ahead!=I -> medium
+  end
+  within three-ahead=A,D,H,I
+    within before!=D,I,X,c,d,i,w
+      when two-ahead=b,m,p,w two-back=d,l,n,r,s,t,z,L -> minimum
+      otherwise -> medium
+    end
+    when two-back!=A,I,X,k,l,n,o,s,x,L before!=X -> medium
+  end
+  when three-ahead=v before!=y -> medium
+  within two-back=A,X,a,c,e,i,k,n,p,s before=w
+    when three-ahead=d -> medium
+    when three-ahead=l -> medium
+  end
+  within three-ahead!=A,D,H,I,d,k,n,v before=w,y
+    when two-back!=A,X,a,c,e,i,k,n,p,s,y -> medium
+    when two-back!=A,X,a,c,e,i,k,n,p,s two-ahead=E -> medium
+  end
+  within three-ahead!=A,D,H,I,n
+    when before!=w,y two-ahead=a -> medium
+    when before!=A,E,H,I,R,X,a,c,e,i,o,u,w,x,y two-ahead=l,r -> medium
+    when before!=w,y two-ahead=u two-back=a -> medium
+  end
+  when two-ahead!=l,r,u three-ahead=X before=I -> medium
+  within three-ahead!=A,D,H,I,X,n
+    when before!=I,w,y two-ahead=f,v -> medium
+    when before!=w,y two-ahead=w two-back=d,l,n,r,s,t,z,L -> medium
+  end
+  when three-ahead=S,T,Z,f,s,v,z before!=w,y two-ahead=n -> medium
+  when three-ahead!=A,D,H,I,X two-ahead=n two-back=s before=X -> medium
+  otherwise -> minimum

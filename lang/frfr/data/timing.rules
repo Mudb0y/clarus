@@ -2,7 +2,7 @@
 #: kind duration
 #: lang frfr
 #: origin measured
-#: source Fixed timing outputs of the Clarus frfr timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus frfr timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -11,3 +11,78 @@ minimum-second-part 3 ms
 voice-change-pause 50 ms
 stop-transition inside
 following-glides-and-liquids outside
+
+# In a statement, shorten the 50 ms pause before S, b, m or t,
+# or after l when the phrase has fewer than three words.
+pauses
+
+boundary
+  when break!=phrase -> 400ms
+  within phrase-type=statement
+    when before=S,b,m,t -> 35ms
+    when phrase-words=under-3 after=l -> 35ms
+    otherwise -> 50ms
+  end
+  when phrase-type!=comma before=edge -> 250ms
+  otherwise -> 150ms
+
+punctuation
+  when phrase-type=statement -> 150ms
+  otherwise -> 60ms
+
+closing
+  length short 60ms
+  length long 150ms
+  when after=b,d,g -> 130ms
+  when after=unlisted,H,R,a~,b,c,d,f,g,oe~,o~,r,s,v,w,z,?,edge -> 100ms
+  when after!=pause,E,E~,S,Z,a,e,eu,i,j,l,m,ng,o,oe,p,u,x,y -> 80ms
+  when after=l,r -> 25ms
+  when after=m -> 50ms
+  when after=pause -> punctuation
+  when after!=E,E~,a,e,eu,i,o,oe,u,x,y -> 30ms
+  when after=E,E~,a,e,eu -> short
+  within two-ahead!=unlisted,pause,R,S,ng,nj,oe~,x,z,?,edge
+    when phrase-type=statement after!=o,oe,x -> long
+    within phrase-type!=statement
+      within three-ahead=E,E~,Z,a,b,d,f,g,i,l,m,n,oe,p,r,s,t,v,z,N before=m,n
+        when two-ahead=oe two-back=S,Z,f,s,v,z -> long
+        when two-ahead=oe two-back=H,j,w -> punctuation
+        when two-ahead!=unlisted,pause,R,S,ng,nj,oe,oe~,x,z,?,edge three-ahead=b,m,p two-back=n -> long
+      end
+      when before=m,n three-ahead!=E,E~,Z,a,b,d,f,g,i,l,m,n,oe,p,r,s,t,v,z,N after!=o,oe -> long
+      when two-ahead=c before=t two-back=S,f,s after!=u -> punctuation
+      when two-ahead=c before=t two-back=pause,S,f,k,p,s,t after!=u -> long
+      within two-ahead!=unlisted,pause,R,S,c,ng,nj,oe~,x,z,?,edge
+        when three-ahead=e before=a~ -> long
+        when three-ahead!=e before=S after=i two-back!=S,Z,f,s,v,z -> long
+      end
+      when before!=S,m,n three-ahead!=e two-ahead=d two-back=H,j,w -> long
+      when three-ahead!=e before=b two-ahead=oe -> long
+      when two-ahead!=unlisted,pause,R,S,c,d,ng,nj,oe~,x,z,?,edge three-ahead=t before=d two-back=S,Z,f,s,v,z -> long
+    end
+    otherwise -> short
+  end
+  when after=o,oe,x -> short
+  within before!=pause
+    when after!=i,y two-back=a -> long
+    within head-size=under-65 carry=on,after-two
+      when two-back=H,S,a,b,d,e,k,n,nj,r,t,v,w,z after!=y -> punctuation
+      when two-back=H,b,d,e,k,n,nj,r,t,v,w,z -> punctuation
+    end
+  end
+  within head-size=under-65
+    when two-back=H,S,a,b,d,e,i,k,n,nj,o~,r,t,v,w,y,z carry=on,after-two -> short
+    when two-back!=S,Z,b,f,l,m,p,r,s,v,w,z after=i -> long
+    when two-back=d,n,s,t,z after=u -> long
+    when after!=i,u two-back=S,Z,f,v -> long
+    within before!=pause,E,E~,a,a~,c,e,eu,i,o,oe,oe~,o~,u,y
+      when two-back=unlisted,R,Z,f,g,l,ng,s,x,?,edge -> punctuation
+      when two-back=unlisted,R,Z,f,g,l,m,ng,s,x,?,edge after=i -> punctuation
+    end
+  end
+  within head-size=at-least-65
+    when after!=u two-back=H,j,w -> punctuation
+    when after=i two-back=l,n,s,v -> punctuation
+    when after!=i,u two-back=d,r -> punctuation
+  end
+  otherwise -> long

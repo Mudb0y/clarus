@@ -11,7 +11,7 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/edit.pack", .{t.tmp});
     const original = try t.read(en ++ "pitch.rules");
     const korean = try t.read(ko ++ "pitch.rules");
-    const check = try t.run(&.{ datac, "--check", en ++ "timing.rules", en ++ "pitch.clm", en ++ "phones.tsv", en ++ "mouth.tsv", en ++ "pitch.rules", en ++ "timing.clm" }, .{});
+    const check = try t.run(&.{ datac, "--check", en ++ "codes-core.tsv", en ++ "codes.tsv", en ++ "timing.rules", en ++ "pitch.clm", en ++ "phones.tsv", en ++ "mouth.tsv", en ++ "pitch.rules", en ++ "timing.clm" }, .{});
     if (check.status != 0 or std.mem.find(u8, check.stdout, "6 matching pitch settings") == null or
         std.mem.find(u8, check.stdout, "8 matching duration settings") == null)
         t.report("comparison failed {s} {s}", .{ check.stdout, check.stderr });

@@ -6,7 +6,8 @@ to split an affricate, fold an h into the following vowel and keep the
 measured fallback for an unusual input. [Korean](../lang/kokr/data/realise.rules)
 shows how the boundary before a phone affects its onset. [US English](../lang/enus/data/realise.rules)
 shows how to give two occurrences of the same sound different sources.
-All 15 languages also have [duration settings](#duration-settings) and
+All 15 languages also have [duration settings](#duration-settings),
+[pause rules](PAUSES.md) and
 [pitch settings](#pitch-settings), together with
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
@@ -22,7 +23,7 @@ zig build check-rules
 ```
 
 With `-Drule-vm`, each language that has `data/realise.rules` uses that file
-in place of `data/realise.clm`. Fixed durations and [vowel reductions](#vowel-reductions)
+in place of `data/realise.clm`. Fixed durations, [pause rules](PAUSES.md) and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
 Where present, `data/accents.rules` supplies the accent tables.
 `data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
@@ -68,10 +69,11 @@ without that option also tests command-line character conversion.
 ## Duration settings
 
 Start with [US English](../lang/enus/data/timing.rules) and
-[Brazilian Portuguese](../lang/ptbr/data/timing.rules). Each line controls
-one output. The same key has the same meaning across languages. A missing
-key leaves the corresponding decision to the timing model. For example,
-the length of the German voice-change pause depends on context.
+[Brazilian Portuguese](../lang/ptbr/data/timing.rules). Each fixed setting
+controls one output. The same key has the same meaning across languages.
+Use the [pauses section](PAUSES.md) at the end of the file when the length
+depends on context, as it does for German voice changes. An omitted
+output falls back to the timing model.
 
 | Key | Meaning |
 |---|---|
@@ -85,7 +87,7 @@ the length of the German voice-change pause depends on context.
 | `following-glides-and-liquids inside` | Whether glides and liquids after the vowel in the same syllable are `inside` or `outside` the nucleus. |
 | `transition-target off` | Use `on` to allow for a pitch target 97 percent through an undivided vowel transition. |
 
-Use whole milliseconds for durations. Only the punctuation transition
+Use whole milliseconds for fixed durations. Only the punctuation transition
 is converted to ticks here. In Brazilian Portuguese, 50 ms becomes 500
 ticks before speed scaling. The voice-change pause stays at 50 ms.
 Keep `units-per-ms` in sync with the model's speed formula and measured
@@ -96,6 +98,7 @@ user's speech rate.
 zig build host
 zig-out/host/clarus-datac --explain timing/pause.mark \
   lang/ptbr/data/phones.tsv lang/ptbr/data/mouth.tsv \
+  lang/ptbr/data/codes-core.tsv lang/ptbr/data/codes.tsv \
   lang/ptbr/data/timing.rules lang/ptbr/data/timing.clm
 ```
 
@@ -158,6 +161,7 @@ choice of sounds, see [Taiwan Mandarin](../lang/zhtw/data/timing.rules).
 ```sh
 zig-out/host/clarus-datac --explain timing/nucleus.scale2 \
   lang/enus/data/phones.tsv lang/enus/data/mouth.tsv \
+  lang/enus/data/codes-core.tsv lang/enus/data/codes.tsv \
   lang/enus/data/timing.rules lang/enus/data/timing.clm \
   snd_prev=p same_syl_prev=1 seg_in_syl=1
 ```

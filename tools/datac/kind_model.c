@@ -108,7 +108,7 @@ typedef struct outdef {
     pooldef    *pool;
     int         first, nnode, nleaf, nrecord;
     const dc_setting *setting;     /* replacement from a measured rule file */
-    dc_select *select;             /* context-dependent voice adjustments */
+    dc_select *select;             /* ordered record or duration rules */
     const dc_accent *accent;       /* one ordered program for this target */
     int         depth_style;        /* DS_*: how the nodes after the first give their depth; DS_UNSET
                                        until the second node says */
@@ -1558,7 +1558,7 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
         }
         size += 1 + signs + (header.rules ? n : 2 * n);
         if (i < rules) {
-            uint32_t index = (uint32_t)o->pool->rec[row->result].index;
+            uint32_t index = s->units ? row->result : (uint32_t)o->pool->rec[row->result].index;
             size += dst ? put_uleb(dst + size, index) : uleb_len(index);
         }
         last = row;
@@ -2050,7 +2050,7 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->select) {
                 dc_select *s = o->select;
                 uint32_t bytes = write_clauses(NULL, o);
-                eo->type = CLM_O_SELECT;
+                eo->type = s->units ? CLM_O_LENGTH : CLM_O_SELECT;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
                 clm_select header = stream_header(s);
@@ -2072,7 +2072,7 @@ static uint8_t *write_model(model *m, size_t *size)
                    timing. Keep one program when even the traces agree. */
                 const clm_out *outs = (const clm_out *)(const void *)b.tab[CLM_T_OUT];
                 for (int j = 0; j < i; j++) {
-                    if (outs[j].type == CLM_O_SELECT && outs[j].b == eo->b &&
+                    if (outs[j].type == eo->type && outs[j].b == eo->b &&
                         !memcmp(b.tab[CLM_T_INT] + 4u * outs[j].a, p, 4u * eo->b)) {
                         b.n[CLM_T_INT] = eo->a;
                         eo->a = outs[j].a;
@@ -2385,7 +2385,21 @@ static void bind_select(model *m, dc_select *s)
     clarus_datac *dc = m->dc;
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
-    if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_REC || o->set != CLARUS_FS_LOCAL ||
+    if (s->units) {
+        int set = !strcmp(s->name, "pause.lead") ? CLARUS_FS_LOCAL : CLARUS_FS_PAUSE;
+        if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_INT || o->unit != CLM_U_MS ||
+            o->set != set || o->setting || o->nleaf > UINT16_MAX || dc->schema_file) {
+            clarus_datac_error(dc, s->file, s->line, "expected a distinct timing output '%s'", s->name);
+            return;
+        }
+        if (!strcmp(s->name, "pause.mark") || !strcmp(s->name, "pause.lead")) {
+            int speed = nmap_get(&m->out_by_name, "speed.unit");
+            if (speed >= 0 ? !m->out[speed].setting : s->units != 1) {
+                clarus_datac_error(dc, s->file, s->line, "%s needs the timing model's units-per-ms", s->name);
+                return;
+            }
+        }
+    } else if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_REC || o->set != CLARUS_FS_LOCAL ||
         o->unit != CLM_U_INT || o->pool->shaped != s->shaped ||
         strcmp(o->pool->name, s->shaped ? "rec" : "vrec") ||
         o->nleaf > UINT16_MAX || dc->schema_file) {
@@ -2396,7 +2410,7 @@ static void bind_select(model *m, dc_select *s)
         dc_predicate *t = s->tests + j;
         feature *ft = feature_find(m, o->set, t->name);
         if (!ft) {
-            clarus_datac_error(dc, s->file, s->line, "targets model lacks feature '%s'", t->name);
+            clarus_datac_error(dc, s->file, s->line, "%s model lacks feature '%s'", m->name, t->name);
             return;
         }
         t->pos = ft->pos;
@@ -2427,7 +2441,7 @@ static void bind_select(model *m, dc_select *s)
         m->set[m->nset++] = (setdef){ .name = t->name, .voc = ft->voc, .val = t->members,
                                       .n = t->n, .line = s->line, .index = t->arg };
     }
-    for (unsigned j = 0; j < s->header.rules; j++) {
+    for (unsigned j = 0; !s->units && j < s->header.rules; j++) {
         if (s->shaped && !bind_span(m, s, j))
             return;
         s->rules[j].result = (uint32_t)action_record(m, output, s->actions + j, s->lines[j]);
@@ -2597,8 +2611,10 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         if (clarus_datac_errors(dc) != errors)
             return;
     }
-    if (dc->adjustments && !strcmp(name, "targets")) {
-        for (dc_select *s = dc->adjustments; s; s = s->next)
+    dc_select *programs = !strcmp(name, "targets") ? dc->adjustments :
+                          !strcmp(name, "timing") ? dc->pauses : NULL;
+    if (programs) {
+        for (dc_select *s = programs; s; s = s->next)
             bind_select(m, s);
         if (clarus_datac_errors(dc) != errors)
             return;
@@ -2612,7 +2628,7 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         ERR(m, 0, "internal error: the compiled model is refused by its own reader (%d)", rc);
         return;
     }
-    if (dc->check && dc->adjustments && !strcmp(name, "targets"))
+    if (dc->check && programs)
         for (int i = 0; i < m->nout; i++)
             if (m->out[i].select)
                 dc_select_check(dc, m->out[i].select, &e, i);
@@ -2790,9 +2806,10 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
         const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
 
-        if (o->type == CLM_O_SELECT) {
+        if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH) {
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
-            printf("select %s %s tests %u rules %u entries %u\n", str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
+            printf("%s %s %s tests %u rules %u entries %u\n", o->type == CLM_O_LENGTH ? "length" : "select",
+                   str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);
         } else if (o->type == CLM_O_FIXED) {

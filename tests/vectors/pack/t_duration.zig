@@ -13,16 +13,16 @@ pub fn main(init: std.process.Init) !void {
     const edit = t.fmt("{s}/example.rules", .{t.tmp});
     const pack = t.fmt("{s}/language.pack", .{t.tmp});
     const original = try t.read(rules);
-    const check = try t.run(&.{ datac, "--check", rules, phones, model, mouth }, .{});
+    const check = try t.run(&.{ datac, "--check", rules, pt ++ "codes-core.tsv", pt ++ "codes.tsv", phones, model, mouth }, .{});
     if (check.status != 0 or std.mem.find(u8, check.stdout, "7 matching duration settings") == null)
         t.report("comparison failed {s}", .{check.stderr});
-    const explain = try t.run(&.{ datac, "--explain", "timing/pause.mark", phones, model, mouth, rules }, .{});
+    const explain = try t.run(&.{ datac, "--explain", "timing/pause.mark", pt ++ "codes-core.tsv", pt ++ "codes.tsv", phones, model, mouth, rules }, .{});
     if (explain.status != 0 or std.mem.find(u8, explain.stdout, "pause.mark: 500") == null or
         std.mem.find(u8, explain.stdout, "timing.rules:") == null)
         t.report("wrong unit or source {s} {s}", .{ explain.stdout, explain.stderr });
 
     try t.write(edit, try std.mem.replaceOwned(u8, t.arena, original, "50 ms", "41 ms"));
-    const build = try t.run(&.{ datac, "-o", pack, phones, mouth, edit, model }, .{});
+    const build = try t.run(&.{ datac, "-o", pack, pt ++ "codes-core.tsv", pt ++ "codes.tsv", phones, mouth, edit, model }, .{});
     if (build.status != 0) t.report("compiling an edit failed {s}", .{build.stderr});
     const outputs = [_]struct { name: []const u8, message: []const u8 }{
         .{ .name = "timing/pause.mark", .message = "pause.mark: 410" },
@@ -47,14 +47,14 @@ pub fn main(init: std.process.Init) !void {
     };
     for (bad) |case| {
         try t.write(edit, try std.mem.replaceOwned(u8, t.arena, original, case.from, case.to));
-        const r = try t.run(&.{ datac, "--check", edit, phones, model, mouth }, .{});
+        const r = try t.run(&.{ datac, "--check", edit, pt ++ "codes-core.tsv", pt ++ "codes.tsv", phones, model, mouth }, .{});
         if (r.status != 1 or std.mem.find(u8, r.stderr, case.message) == null)
             t.report("expected '{s}', got {s}", .{ case.message, r.stderr });
     }
     const de = "lang/dede/data/";
     const german = try t.read(de ++ "timing.rules");
-    try t.write(edit, t.fmt("{s}\nvoice-change-pause 50 ms\n", .{german}));
-    const branch = try t.run(&.{ datac, "-o", pack, edit, de ++ "phones.tsv", de ++ "mouth.tsv", de ++ "timing.clm" }, .{});
+    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, german, "\npauses\n", "\nvoice-change-pause 50 ms\npauses\n"));
+    const branch = try t.run(&.{ datac, "-o", pack, edit, de ++ "codes-core.tsv", de ++ "codes.tsv", de ++ "phones.tsv", de ++ "mouth.tsv", de ++ "timing.clm" }, .{});
     if (branch.status != 1 or std.mem.find(u8, branch.stderr, "expected a fixed timing output 'pause.voice'") == null)
         t.report("tried to replace a contextual output {s}", .{branch.stderr});
     t.finish("checked duration settings, edited units, references and {d} refusals", .{bad.len + 1});

@@ -583,7 +583,7 @@ static bool valid_guard(const checker *k, const clm_out *o, const clm_guard *g)
            (g->op != CLM_N_IN || g->arg < COUNT(k->h, CLM_T_SET));
 }
 
-static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t records)
+static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t limit)
 {
     unsigned rules = clm_rule_count(p), total = clm_test_count(p);
     bool extended = !p->rules;
@@ -626,7 +626,7 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t record
         }
         if (i < rules) {
             uint32_t id = 0;
-            if (!clm_read_uleb(code, size, &at, &id) || id >= records)
+            if (!clm_read_uleb(code, size, &at, &id) || id >= limit)
                 return false;
         }
     }
@@ -641,8 +641,9 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t record
 static bool check_select(const checker *k, const clm_out *o)
 {
     const clm_hdr *h = k->h;
+    bool length = o->type == CLM_O_LENGTH;
     if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS ||
-        o->unit != CLM_U_INT || !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
+        o->unit != (length ? CLM_U_MS : CLM_U_INT) || !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
     unsigned words = clm_header_words(p);
@@ -655,8 +656,8 @@ static bool check_select(const checker *k, const clm_out *o)
         if (!valid_guard(k, o, clm_select_tests(p) + i))
             return false;
     if (clm_streamed(p))
-        return check_clauses(p, o, record_count(h));
-    if (!p->traces || p->terms > p->total || p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
+        return check_clauses(p, o, length ? (uint32_t)INT32_MAX + 1u : record_count(h));
+    if (length || !p->traces || p->terms > p->total || p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
         return false;
     const clm_case *rows = clm_cases(p);
     for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
@@ -711,6 +712,7 @@ static bool check_outputs(const checker *k)
         switch (o->type) {
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
         case CLM_O_SELECT:
+        case CLM_O_LENGTH:
             if (!check_select(k, o))
                 return false;
             break;
@@ -956,7 +958,8 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
     if (o == NULL)
         return 0;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-    if (o->type == CLM_O_FIXED || o->type == CLM_O_GUARD || o->type == CLM_O_MATCH || o->type == CLM_O_SELECT)
+    if (o->type == CLM_O_FIXED || o->type == CLM_O_GUARD || o->type == CLM_O_MATCH ||
+        o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH)
         return o->c;
 #endif
     if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
@@ -1269,6 +1272,10 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
     if (o == NULL || feat == NULL || value == NULL)
         return CLARUS_E_ARG;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_LENGTH) {
+        *value = run_clauses(h, TAB(h, CLM_T_INT, clm_select) + o->a, o, feat, entry);
+        return CLARUS_E_OK;
+    }
     if (o->type == CLM_O_GUARD) {
         *value = guarded_result(h, o, feat, entry);
         return CLARUS_E_OK;

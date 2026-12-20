@@ -15,10 +15,10 @@ pub fn main(init: std.process.Init) !void {
     const edit = t.fmt("{s}/example.rules", .{t.tmp});
     const original = try t.read(rules);
 
-    const check = try t.run(&.{ datac, "--check", rules, phones, model, mouth }, .{});
+    const check = try t.run(&.{ datac, "--check", rules, en ++ "codes-core.tsv", en ++ "codes.tsv", phones, model, mouth }, .{});
     if (check.status != 0 or std.mem.find(u8, check.stdout, "120 regions, 5 diagnostic entries") == null)
         t.report("comparison failed {s} {s}", .{ check.stdout, check.stderr });
-    const trace = try t.run(&.{ datac, "--explain", scale, rules, phones, model, mouth, "snd_prev=p", "same_syl_prev=1", "seg_in_syl=1" }, .{});
+    const trace = try t.run(&.{ datac, "--explain", scale, rules, en ++ "codes-core.tsv", en ++ "codes.tsv", phones, model, mouth, "snd_prev=p", "same_syl_prev=1", "seg_in_syl=1" }, .{});
     for ([_][]const u8{ "90  (entry 1 of 5", "timing.rules:", "in k p t", "diagnostic only" }) |message| {
         if (trace.status != 0 or std.mem.find(u8, trace.stdout, message) == null)
             t.report("expected '{s}', got {s} {s}", .{ message, trace.stdout, trace.stderr });
@@ -26,7 +26,7 @@ pub fn main(init: std.process.Init) !void {
 
     // One audible condition covers p, t and k. Two different misses
     // must keep reporting the entry IDs from the original measurements.
-    const build = try t.run(&.{ datac, "-o", pack, phones, mouth, rules, model }, .{});
+    const build = try t.run(&.{ datac, "-o", pack, en ++ "codes-core.tsv", en ++ "codes.tsv", phones, mouth, rules, model }, .{});
     if (build.status != 0) t.report("compiling the program failed {s}", .{build.stderr});
     const probes = [_]struct { prev: u8, same: u8, index: u8, message: []const u8 }{
         .{ .prev = 27, .same = 0, .index = 1, .message = "100  (entry 0 of 5" },
@@ -53,10 +53,10 @@ pub fn main(init: std.process.Init) !void {
     };
     for (edits) |case| {
         try t.write(edit, try std.mem.replaceOwned(u8, t.arena, original, case.from, case.to));
-        const r = try t.run(&.{ datac, "--explain", scale, phones, mouth, edit, model, "snd_prev=k", "same_syl_prev=1", "seg_in_syl=1" }, .{});
+        const r = try t.run(&.{ datac, "--explain", scale, en ++ "codes-core.tsv", en ++ "codes.tsv", phones, mouth, edit, model, "snd_prev=k", "same_syl_prev=1", "seg_in_syl=1" }, .{});
         if (r.status != 0 or std.mem.find(u8, r.stdout, case.message) == null)
             t.report("edited rule failed {s} {s}", .{ r.stdout, r.stderr });
-        const diff = try t.run(&.{ datac, "--check", edit, phones, model, mouth }, .{});
+        const diff = try t.run(&.{ datac, "--check", edit, en ++ "codes-core.tsv", en ++ "codes.tsv", phones, model, mouth }, .{});
         if (diff.status != 1 or std.mem.find(u8, diff.stderr, "nucleus.scale2 differs") == null or
             std.mem.find(u8, diff.stderr, "snd_prev=") == null)
             t.report("missing counterexample {s}", .{diff.stderr});
@@ -75,7 +75,7 @@ pub fn main(init: std.process.Init) !void {
     };
     for (bad) |case| {
         try t.write(edit, try std.mem.replaceOwned(u8, t.arena, original, case.from, case.to));
-        const r = try t.run(&.{ datac, "--check", edit, phones, model, mouth }, .{});
+        const r = try t.run(&.{ datac, "--check", edit, en ++ "codes-core.tsv", en ++ "codes.tsv", phones, model, mouth }, .{});
         if (r.status != 1 or std.mem.find(u8, r.stderr, case.message) == null)
             t.report("expected '{s}', got {s}", .{ case.message, r.stderr });
     }

@@ -2,7 +2,7 @@
 #: kind duration
 #: lang itit
 #: origin measured
-#: source Fixed outputs and nucleus reductions of the Clarus itit timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus itit timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -15,3 +15,27 @@ following-glides-and-liquids outside
 
 # Apply in stage order, rounding down to whole milliseconds at each step.
 scale-nucleus 1 90% accent weak carry before
+
+# A final nuclear tone uses 250 ms at an edge and 50 ms elsewhere.
+# In other phrases a few neighboring sounds shorten the 150 ms pause.
+pauses
+
+boundary
+  when break!=phrase -> 400ms
+  within nuclear-tone=final
+    when before=edge -> 250ms
+    otherwise -> 50ms
+  end
+  within phrase-type=comma before=s
+    when after=E,c,e phrase-syllables=5 phrase-words=under-3 mark=at-least-comma phrase-index=under-1 -> 50ms
+    when after=E,c,e phrase-syllables=9 phrase-words=under-5 mark=at-least-comma -> 50ms
+    when after=E,a,c,e phrase-syllables=under-10 phrase-words=at-least-5 previous-stress!=none -> 50ms
+  end
+  when phrase-type!=comma before=g,k mark=under-question mark=at-least-quote -> 50ms
+  otherwise -> 150ms
+
+closing
+  when after!=E,S,Z,a,c,e,f,i,m,n,o,r,s,u,v -> 50ms
+  when after=N,m,n -> 25ms
+  when after=l,r -> 45ms
+  otherwise -> 30ms

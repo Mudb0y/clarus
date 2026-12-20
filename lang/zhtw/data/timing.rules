@@ -2,7 +2,7 @@
 #: kind duration
 #: lang zhtw
 #: origin measured
-#: source Fixed outputs and nucleus reductions of the Clarus zhtw timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus zhtw timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -14,3 +14,51 @@ voice-change-pause 50 ms
 # Apply in stage order, rounding down to whole milliseconds at each step.
 scale-nucleus 1 90% accent unaccented carry before
 scale-nucleus 2 90% after _@ _E _R _V _Y _a _c _i _o _u
+
+# Select the short-pause family by phrase type. The comma and
+# semicolon byte thresholds separate the three mark ranges.
+pauses
+
+boundary
+  when phrase-type!=comma,semicolon,pause-comma -> 500ms
+  when mark=under-comma -> 25ms
+  when mark=under-semicolon -> 300ms
+  when before=edge -> 250ms
+  otherwise -> 100ms
+
+punctuation
+  within after!=_O,_W,_a,_u
+    when phrase-syllables=under-2 -> 27ms
+    otherwise -> 25ms
+  end
+  when after=_W,_u phrase-words=at-least-2 -> 50ms
+  when after!=_W,_u phrase-words=under-3 -> 60ms
+  otherwise -> 55ms
+
+closing
+  within after=_G,_m,_n
+    within head-size=under-65 before=edge
+      when two-back=_A carry=before,on -> punctuation
+      when after=_G two-back=_@ carry=on -> punctuation
+    end
+    when before!=edge two-ahead=_Y three-ahead=_H,_w,_y two-back=_@ -> punctuation
+    when two-ahead!=_Y before=_T two-back=_U three-ahead=_a phrase=only -> punctuation
+    when two-ahead=_A carry=after-one before=_d,_l,_n,_s,_t two-back=_A -> punctuation
+    otherwise -> 25ms
+  end
+  when after=pause -> 1ms
+  when after=pause,_b -> 30ms
+  when after=pause,_b,_l,_r,_s two-back!=_S,_X,_b,_d,_f,_g,_h,_k,_p,_s,_t,_x -> 40ms
+  within after=pause,_@,_B,_E,_R,_V,_W,_Y,_b,_c,_d,_e,_g,_i,_l,_r,_s,_u,_y
+    when two-ahead=_U two-back=_l -> punctuation
+    when two-ahead!=_U two-back=_H,_w,_y before=edge carry=before after=_e -> 55ms
+    when two-ahead!=_U two-back=_H,_y before=edge after=_u carry=on head-size=under-65 -> punctuation
+    otherwise -> 50ms
+  end
+  when after=_G,_g,_k -> 70ms
+  when after=pause,_b,_d,_g,_k,_p,_s,_t -> 60ms
+  when before=_B,_O,_e after=_@,_E,_R,_V,_Y,_a,_c,_i,_o,_u -> 56ms
+  when before=_B,_O,_e -> punctuation
+  when two-back=edge before=edge -> 60ms
+  when before=edge two-back=_w after=_a carry=on head-size=under-65 -> punctuation
+  otherwise -> 55ms

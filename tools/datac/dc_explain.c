@@ -388,6 +388,12 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     printf("  %s %u", row + 1 == clm_rule_count(p) ? "otherwise" : "rule", row + 1);
     if (*where(a, out, true, row, at, sizeof at))
         printf(" (%s)", at);
+    if (o->type == CLM_O_LENGTH) {
+        int32_t value;
+        printf(", duration %u\n", result);
+        return trace == entry && clarus_clm_int(&a->e, out, feat, &value, NULL) == CLARUS_E_OK &&
+               (uint32_t)value == result ? 0 : -1;
+    }
     printf(", record %u\n", result);
     const char *name = clarus_clm_output_name(&a->e, out);
     if (!strcmp(name, "FL") || !strcmp(name, "FTP") || !strcmp(name, "FTZ")) {
@@ -596,7 +602,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
-    if (o->type == CLM_O_SELECT)
+    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH)
         return explain_select(&a, out, o, feat, entry);
     if (o->type == CLM_O_GUARD)
         return explain_guard(&a, o, feat, value, entry);

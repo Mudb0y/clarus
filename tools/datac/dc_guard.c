@@ -411,7 +411,6 @@ static bool check_cell(proof *q, unsigned j, const dc_reference *n)
 {
     const dc_select *s = q->s;
     clarus_datac *dc = q->dc;
-    const dc_action *a = &s->actions[j];
     for (unsigned k = 0; k < q->r.count; k++) {
         const axis *ax = q->r.axes + k;
         unsigned i = 0;
@@ -422,13 +421,26 @@ static bool check_cell(proof *q, unsigned j, const dc_reference *n)
     q->used[j] = true;
     q->cells++;
     if (dc->check && s->rules[j].result != (unsigned)n->test.arg) {
-        clarus_datac_error(dc, s->file, s->lines[j], "%s differs from targets model at entry %u", s->name, n->no);
+        clarus_datac_error(dc, s->file, s->lines[j], "%s differs from %s model at entry %u",
+                           s->name, s->units ? "timing" : "targets", n->no);
         witness(dc, &q->r);
         return false;
     }
     if (!q->model)
         return true;
     uint32_t entry = CLM_NO_ENTRY;
+    if (s->units) {
+        int32_t fast, trace;
+        if (clarus_clm_int(q->model, q->output, q->r.v, &fast, NULL) != CLARUS_E_OK ||
+            clarus_clm_int(q->model, q->output, q->r.v, &trace, &entry) != CLARUS_E_OK ||
+            fast != trace || (uint32_t)fast != s->rules[j].result || entry != n->no) {
+            clarus_datac_error(dc, s->file, s->lines[j], "%s serialized length differs at entry %u", s->name, n->no);
+            witness(dc, &q->r);
+            return false;
+        }
+        return true;
+    }
+    const dc_action *a = &s->actions[j];
     int w1 = 0, w2 = 0;
     const int16_t *fast = clarus_clm_record(q->model, q->output, q->r.v, &w1, NULL);
     const int16_t *trace = clarus_clm_record(q->model, q->output, q->r.v, &w2, &entry);
@@ -522,7 +534,8 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
         return false;
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (!q.used[j]) {
-            clarus_datac_error(dc, s->file, s->lines[j], "unreachable adjustment for %s", s->name);
+            clarus_datac_error(dc, s->file, s->lines[j], "unreachable %s for %s",
+                               s->units ? "pause rule" : "adjustment", s->name);
             return false;
         }
     }

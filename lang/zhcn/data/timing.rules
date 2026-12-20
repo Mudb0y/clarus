@@ -2,7 +2,7 @@
 #: kind duration
 #: lang zhcn
 #: origin measured
-#: source Fixed timing outputs of the Clarus zhcn timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus zhcn timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -10,3 +10,75 @@ minimum-interior 3 ms
 minimum-second-part 3 ms
 units-per-ms 10
 voice-change-pause 50 ms
+
+# Separate sentence and phrase breaks. Below the semicolon byte,
+# a following pause shortens the usual 300 ms to 25 ms.
+pauses
+
+group punctuation-vowels _@ _B _W _Y _a _i _u
+
+boundary
+  when break!=phrase -> 500ms
+  when mark=under-semicolon before=pause -> 25ms
+  when mark=under-semicolon -> 300ms
+  when before=edge -> 250ms
+  otherwise -> 100ms
+
+punctuation
+  within after!=punctuation-vowels
+    when before=edge phrase-words=under-2 -> 27ms
+    otherwise -> 25ms
+  end
+  when before=_S,_d,_q,_r,_w,_y -> 50ms
+  when mark=under-period phrase-index=at-least-1 -> 50ms
+  otherwise -> 55ms
+
+closing
+  within after=_G,_m,_n
+    within before=edge
+      when carry=before two-back=_@ -> 27ms
+      when after=_G carry=before -> punctuation
+      when after=_m,_n two-back=_@ carry=on head-size=under-65 -> punctuation
+    end
+    when two-ahead=_Y before=pause,_D,_S,_T,_b,_d,_f,_g,_h,_j,_k,_p,_q,_s,_t,_x -> punctuation
+    within before!=edge
+      when two-ahead=_i two-back=_a three-ahead=_S,_X,_Z,_f,_h,_r,_s,_v,_x,_z -> punctuation
+      when two-ahead=_i two-back=_a three-ahead!=pause,_D,_S,_T,_X,_b,_d,_f,_g,_h,_j,_k,_p,_q,_s,_t,_x phrase=only -> punctuation
+      within two-ahead!=_Y,_i
+        when after=_G three-ahead=_R two-back=_@ -> punctuation
+        when three-ahead=_y before=_w two-back!=_@ carry=on -> punctuation
+      end
+    end
+    otherwise -> 25ms
+  end
+  when after=_G,_k -> 70ms
+  when after=_k,_t -> 60ms
+  within after!=pause,_@,_B,_E,_R,_S,_V,_W,_Y,_b,_c,_d,_e,_g,_h,_i,_l,_r,_s,_u,_x,_y
+    when two-back=edge before=edge -> 60ms
+    when two-back!=edge two-ahead=_W carry=on after=_a three-ahead!=_d,_l,_n,_s,_t,_z -> punctuation
+    when after=_a,_o two-ahead!=_W two-back=_y before=edge carry=on -> punctuation
+    otherwise -> 55ms
+  end
+  when after=_S,_l,_r,_s,_x -> 40ms
+  when after=pause before=edge -> punctuation
+  when after=pause -> 1ms
+  when after=_h -> 10ms
+  when after=pause,_S,_b,_h,_l,_r,_s,_x -> 30ms
+  when two-ahead=_t -> 51ms
+  when three-ahead=_Y after=_@ -> punctuation
+  when three-ahead=_j two-ahead=_o two-back=_x -> punctuation
+  when three-ahead=_j two-ahead=_o after=_i two-back!=_G,_m,_n -> punctuation
+  when three-ahead=_e two-back=_t -> punctuation
+  within two-back!=_S,_T,_X,_b,_d,_f,_g,_h,_k,_p,_s,_t,_x
+    when three-ahead!=_e,_j before=_r after=_@ -> punctuation
+    when three-ahead!=_Y,_e,_j before!=_r two-ahead=_E after=_u -> punctuation
+  end
+  within three-ahead!=_Y,_e,_j
+    when before=_D,_S,_T two-ahead=_e -> punctuation
+    within two-ahead!=_E,_e before=edge
+      when two-back=_g after=_e -> 55ms
+      when two-back=_b after=_u carry=before -> punctuation
+    end
+  end
+  when two-ahead!=_E,_e two-back!=_b,_g three-ahead=_m carry=after-two before=_b,_m,_p,_w -> punctuation
+  otherwise -> 50ms

@@ -2,7 +2,7 @@
 #: kind duration
 #: lang jajp
 #: origin measured
-#: source Fixed timing outputs of the Clarus jajp timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus jajp timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -11,3 +11,71 @@ minimum-second-part 3 ms
 voice-change-pause 50 ms
 stop-transition outside
 transition-target off
+
+# Split the nominal pause at the period byte. Closing distinguishes
+# vowels, then checks for an edge and a preceding s.
+pauses
+
+group vowels a e i o u
+group voiceless S f k p s t
+
+boundary
+  when mark=under-period -> 300ms
+  otherwise -> 700ms
+
+punctuation
+  when phrase-syllables=under-4 before!=m,t -> 30ms
+  within phrase-syllables=at-least-4
+    when before=m -> 30ms
+    when before!=s,t,y phrase-syllables=under-6 -> 30ms
+  end
+  otherwise -> 5ms
+
+closing
+  length short 5ms
+  length long 30ms
+  when after!=vowels -> 80ms
+  when before=edge -> 60ms
+  when two-back!=s -> long
+  when carry=before three-ahead=s two-ahead=a -> punctuation
+  when carry=before -> long
+  when after!=u -> long
+  within three-ahead=pause,y
+    when two-ahead!=a before=a,i,m -> short
+    within two-ahead!=a,i
+      when before=n,p -> short
+      when before=p,t carry!=after-one -> short
+      when before=a,i,m,n,p,t,y -> punctuation
+    end
+    when before=b,f,w carry=after-one -> punctuation
+    otherwise -> long
+  end
+  when before=g,z two-ahead=u three-ahead=d,n,r,s,t,z -> long
+  when before=g,z -> short
+  when two-ahead=c -> short
+  within two-ahead=o
+    when three-ahead=N,d,s,u before!=N,m,n -> short
+    when three-ahead=r before=voiceless -> punctuation
+    when three-ahead=n,r before!=voiceless carry!=after-one -> short
+    when three-ahead=n before=y -> punctuation
+    when three-ahead=n before=N,m,n -> short
+    when three-ahead=r before!=N,S,m,n,y -> short
+  end
+  when two-ahead=w,y before=i,n -> short
+  within carry=after-one
+    when two-ahead=Z -> short
+    when two-ahead!=o,w,y before=w three-ahead=d,n,r,s,t,z -> punctuation
+    when three-ahead=o before=voiceless two-ahead=i -> short
+  end
+  within carry!=after-one
+    when two-ahead!=o,w,y three-ahead=d,n before=voiceless -> short
+    when before=S,a,d,e,f,i,k,m two-ahead=e three-ahead=m,r -> short
+    when three-ahead!=d,n before!=S,a,d,e,f,i,k,m two-ahead=d,n,r,s,t,z -> short
+    when before=p,s,t three-ahead=g,i two-ahead=a -> short
+    when two-ahead!=o,w,y before=p,s,t three-ahead=g,i -> punctuation
+    within three-ahead!=N,a,b,d,g,i,k,n,o,r
+      when two-ahead!=o before=n -> short
+      when two-ahead!=o,w,y before=n,w -> punctuation
+    end
+  end
+  otherwise -> long

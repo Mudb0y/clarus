@@ -2,7 +2,7 @@
 #: kind duration
 #: lang ptbr
 #: origin measured
-#: source Fixed timing outputs of the Clarus ptbr timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus ptbr timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -12,3 +12,35 @@ units-per-ms 10
 punctuation-transition 50 ms
 voice-change-pause 50 ms
 transition-target off
+
+# A statement nucleus and the measured code 0 share one pattern.
+# The model has no named nuclear tone for code 0.
+pauses
+
+boundary
+  when break!=phrase -> 400ms
+  within nuclear-tone=0,statement
+    when before=edge -> 250ms
+    when phrase-type=comma -> 50ms
+  end
+  within nuclear-tone!=0,statement
+    within phrase-type=yes-no,wh-question
+      when before=i~,n,p -> 50ms
+      when after=m,n,M before!=pause,E,a,a~,c,e,e~,i,i~,o,o~,u,u~ -> 50ms
+    end
+    when phrase-type=semicolon -> 250ms
+    when phrase-type!=comma,yes-no,wh-question before=e,g -> 50ms
+  end
+  otherwise -> 150ms
+
+closing
+  within after=E,a,c,e,i,o,u
+    when phrase=only -> 60ms
+    otherwise -> 30ms
+  end
+  when after!=pause,Y,l,r,y,M -> 50ms
+  when after=r -> 45ms
+  when after=Y,l,y -> 40ms
+  when phrase!=only -> 1ms
+  when after=pause -> punctuation
+  otherwise -> 20ms

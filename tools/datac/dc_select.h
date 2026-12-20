@@ -1,4 +1,4 @@
-/* Host representation of ordered rules selecting a vector of voice codes. */
+/* Host representation of ordered rules selecting a record or a duration. */
 #ifndef CLARUS_DC_SELECT_H
 #define CLARUS_DC_SELECT_H
 
@@ -27,6 +27,7 @@ typedef struct dc_select {
     const char *name;
     int line;
     bool shaped;
+    int32_t units;                  /* ticks per ms for a duration, zero for a record */
     int16_t level;
     clarus_datac *dc;
     struct {
@@ -44,6 +45,7 @@ typedef struct dc_select {
 } dc_select;
 
 const char *const *dc_adjustment_labels(const char *feature);
+int dc_parse_pauses(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit);
 void dc_select_test_space(dc_select *s, unsigned id);
 bool dc_select_prepare(clarus_datac *dc, dc_select *s);
 void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, int32_t *want, uint32_t *entry);

@@ -822,6 +822,47 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         CHECK_EQ(trace[0], match ? 1 : 9);
         CHECK_EQ(entry, j >= 4 ? 0u : (j & 1 ? 1u : 2u));
     }
+    /* A duration is a signed-range, nonnegative scalar. Its upper bound
+       is independent of the number of records in the same model. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        out->type = CLM_O_LENGTH;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out->unit = CLM_U_MS;
+        s->total = 17;
+        const uint8_t rows[16] = {
+            1, 16, 0xff, 0xff, 0xff, 0xff, 7, 0, 0,
+            1, 0, 1, 16, 0, 0, 0
+        };
+        uint8_t *code = (uint8_t *)(void *)(t + s->total);
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_entries(&m, 7), 3u);
+        v[F_A] = 16;
+        v[F_B] = 8;
+        uint32_t entry = CLM_NO_ENTRY;
+        int32_t result;
+        CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+        CHECK_EQ(result, INT32_MAX);
+        CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(result, INT32_MAX);
+        CHECK_EQ(entry, 1u);
+        CHECK(clarus_clm_record(&m, 7, v, NULL, NULL) == NULL);
+        v[F_A] = -1;
+        CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(result, 0);
+        CHECK_EQ(entry, 2u);
+        code[6] = 8;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out = TB_TAB(copy, CLM_T_OUT, clm_out) + 6;
+        code[6] = 7;
+        out->type = CLM_O_LENGTH;
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
     /* Retain the literal stream above as a compatibility test. Reuse
        alpha == 16 across two rules with opposite beta tests. The
        second diagnostic consists solely of the preceding prefix. */

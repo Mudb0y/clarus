@@ -894,7 +894,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         const compare = b.addRunArtifact(host.datac);
         compare.setCwd(b.path("."));
         compare.addArg("--check");
-        for ([_][]const u8{ "phones.tsv", "mouth.tsv" }) |base| {
+        for ([_][]const u8{ "phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv" }) |base| {
             const path = b.fmt("lang/{s}/data/{s}", .{ lang, base });
             compare.addArg(path);
             compare.addFileInput(b.path(path));

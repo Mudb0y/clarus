@@ -2,7 +2,7 @@
 #: kind duration
 #: lang frca
 #: origin measured
-#: source Fixed outputs and nucleus reductions of the Clarus frca timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus frca timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -14,3 +14,115 @@ following-glides-and-liquids outside
 
 # Apply in stage order, rounding down to whole milliseconds at each step.
 scale-nucleus 1 90% accent unaccented carry before
+
+# Under a low boundary tone an edge takes priority over the
+# 35 ms and 50 ms short pauses. Check the phrase tone next.
+pauses
+
+boundary
+  when break!=phrase -> 400ms
+  within boundary-tone=low
+    when before=edge -> 250ms
+    when phrase-tone=low -> 150ms
+    when before=S,b,m,t -> 35ms
+    when phrase-words=under-3 after=l,r -> 35ms
+    otherwise -> 50ms
+  end
+  within before=d
+    within phrase-words=under-9 after=a
+      when phrase-tone=low -> 50ms
+      when phrase-words=at-least-5 -> 50ms
+    end
+    when after=A phrase-words=at-least-16 -> 50ms
+    within phrase-syllables=under-3
+      when after=E -> 50ms
+      when after=r phrase-words=at-least-2 phrase-tone!=low -> 50ms
+    end
+    within phrase-syllables=at-least-6
+      within phrase-syllables=under-8
+        when after!=A,a phrase-words=under-3 -> 50ms
+        within phrase-words=at-least-5
+          when after=d,e,f,i,r phrase-syllables=under-7 -> 50ms
+          when after=d,e,f,i,r phrase-tone=low -> 50ms
+          when after=e phrase-words=at-least-6 -> 50ms
+        end
+      end
+    end
+  end
+  within after=S,Z,f,s,v,z
+    within before=p
+      when head-size=at-least-65 -> 50ms
+      when phrase-words=at-least-7 phrase-syllables=under-10 -> 50ms
+      when after=S,Z phrase-words=at-least-10 -> 50ms
+    end
+    within before=s
+      when phrase-tone=low after=S,Z -> 50ms
+      within phrase-words=at-least-5 phrase-tone!=low
+        when phrase-syllables=under-5 -> 50ms
+        when phrase-syllables=7 after=s phrase-words=under-7 -> 50ms
+      end
+    end
+  end
+  within phrase-index=under-4
+    when before!=d after=j phrase-words=12..13 -> 50ms
+    when before=a after=i phrase-index=at-least-1 phrase-words=under-4 -> 50ms
+    when before=a after=A,E,E~,a,a~,e,eu,o,u,x,y,@E phrase-words=at-least-10 phrase-syllables=under-11 -> 50ms
+    when before=l phrase-words=at-least-7 after=a phrase-index=under-1 -> 50ms
+    when phrase-syllables=under-3 after=E before=s mark=at-least-comma -> 50ms
+  end
+  when after!=A,E,E~,S,Z,a,a~,e,eu,f,i,o,s,u,v,x,y,z,@E phrase-index=at-least-4 before=s -> 50ms
+  otherwise -> 150ms
+
+punctuation
+  when phrase-type=statement -> 150ms
+  otherwise -> 60ms
+
+closing
+  when after=b,d,g -> 130ms
+  when after=unlisted,H,I,R,U,Y,b,c,d,f,g,oe,oe~,o~,r,s,v,w,z,?,edge -> 100ms
+  when after!=pause,A,E,E~,S,Z,a,a~,e,eu,i,j,l,m,ng,o,p,u,x,y,@E -> 80ms
+  when after=l,r -> 75ms
+  when after=m -> 50ms
+  when after=pause -> punctuation
+  when after!=A,E,E~,a,a~,e,eu,i,o,u,x,y,@E -> 30ms
+  when after=A,E,E~,a,a~,e,eu -> 60ms
+  within phrase-type=statement
+    when after=o,@E -> 60ms
+    otherwise -> 150ms
+  end
+  within before=edge
+    within head-size=at-least-65
+      when after=i two-back=H,l,n,s,v -> punctuation
+      when after!=i,o,u,x,@E two-back=r,z -> punctuation
+      when after!=o,x,@E -> 150ms
+    end
+    when after!=i,o,x,@E two-back=g -> punctuation
+    when two-back=m,N after=i -> punctuation
+    within after!=o,x,@E
+      when two-back!=H,S,Z,a,b,d,e,f,i,k,l,n,nj,o~,r,s,t,u,v,w,y,z -> 150ms
+      when two-back!=H,a,b,d,e,i,k,l,n,nj,o~,r,s,t,u,v,w,y,z carry=on after=y -> 150ms
+      when after!=i,o,x,y,@E two-back=s -> 150ms
+      within two-back!=H,a,b,d,e,i,k,l,n,nj,o~,r,t,u,v,w,y,z
+        when after!=o,x,y,@E carry!=on -> 150ms
+        otherwise -> punctuation
+      end
+      when two-back=a,e after=u -> 150ms
+      when two-back=a,e after=i -> punctuation
+      when two-back=unlisted,H,R,S,Z,b,f,g,j,k,m,ng,nj,p,r,v,w,x,?,edge carry=after-two -> 150ms
+      within two-back!=pause,A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,y,N,@E
+        when carry!=before -> punctuation
+        when after=y -> 150ms
+      end
+    end
+  end
+  within three-ahead=E,E~,I,Z,a,b,d,f,g,l,m,n,p,r,s,t,v,z,N before=m,n
+    when two-ahead=oe two-back!=w,z -> 150ms
+    when two-ahead=oe two-back=H,j,w -> punctuation
+    when three-ahead=b,m,p two-back=n -> 150ms
+  end
+  when before=m,n three-ahead!=E,E~,I,Z,a,b,d,f,g,l,m,n,p,r,s,t,v,z,N after!=o,@E -> 150ms
+  when before=a~ three-ahead=e -> 150ms
+  when two-ahead=c before=t two-back=pause,S,f,k,p,s,t after!=u carry=on -> 150ms
+  when two-ahead!=c before=S after=i two-back!=S,Z,f,s,v,z -> 150ms
+  when before=b two-ahead=oe -> 150ms
+  otherwise -> 60ms

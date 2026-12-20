@@ -2,7 +2,7 @@
 #: kind duration
 #: lang plpl
 #: origin measured
-#: source Fixed outputs and nucleus reductions of the Clarus plpl timing.clm model at 3e41be0
+#: source Timing settings and pause contexts from the Clarus plpl timing.clm model at 3e41be0
 #: corpus Existing Clarus timing measurements documented in that model
 
 minimum-transition 1 ms
@@ -16,3 +16,27 @@ following-glides-and-liquids outside
 # Apply in stage order, rounding down to whole milliseconds at each step.
 scale-nucleus 1 90% accent weak carry before
 scale-nucleus 2 90% after edge
+
+# Statement nuclei distinguish an edge from a continuing phrase.
+# Elsewhere check for short pauses before a non-comma continuation.
+pauses
+
+boundary
+  when break!=phrase -> 400ms
+  within nuclear-tone=statement
+    when before=edge -> 250ms
+    otherwise -> 50ms
+  end
+  within phrase-type!=comma mark=under-period
+    when before=R,c,k,p,z after=S,a,m,r,t,u,y -> 50ms
+    when before=R,c,z after=c -> 50ms
+    when before!=R,c,k,p,z after=L,S,f,k,p,s,t,A -> 50ms
+  end
+  otherwise -> 150ms
+
+closing
+  when after!=pause,E,S,a,c,e,f,i,m,n,o,r,s,u,v,A,x -> 50ms
+  when after=N,m,n -> 25ms
+  when after=l,r -> 45ms
+  when after=pause -> punctuation
+  otherwise -> 30ms

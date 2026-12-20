@@ -18,7 +18,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
 | [`realise.rules`](RULES.md) with `-Drule-vm` | `segments` | `rules/seg` |
-| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs and guarded reductions in `model/timing` |
+| [`timing.rules`](RULES.md#duration-settings) with `-Drule-vm` | `duration` | Fixed outputs, guarded reductions and [pause lengths](PAUSES.md) in `model/timing` |
 | [`pitch.rules`](RULES.md#pitch-settings) with `-Drule-vm` | `pitch` | Fixed outputs in `model/pitch` |
 | [`accents.rules`](ACCENTS.md) with `-Drule-vm` | `accents` | Ordered pitch target programs in `model/pitch` |
 | [`targets.rules`](ADJUSTMENTS.md) with `-Drule-vm` | `adjustments` | Shared spans and voice adjustments in `model/targets` |
@@ -662,6 +662,12 @@ The output references a pooled program by record number in `a`, with
 its byte count in `b` and a single diagnostic entry.
 
 Output type 8 (`CLM_O_SELECT`) selects a record for [held levels and voice adjustments](ADJUSTMENTS.md).
+Output type 9 (`CLM_O_LENGTH`) returns a [duration](PAUSES.md) directly.
+It requires the millisecond unit and the clause stream layout. For
+transitions, the returned integer already includes the model's
+`units-per-ms` factor. Earlier readers reject this type.
+
+Both use the same test and diagnostic representation.
 The start and length in `INT` words are `a` and `b`. Field `c` counts
 diagnostic entries. Four header bytes give the synthesis test count,
 total test count, rule count and diagnostic clause count. Test words
@@ -700,8 +706,9 @@ clauses fit and that the last is unconditional. Earlier readers reject
 the zero count.
 
 1. A synthesis clause has a length byte, its test operands and an
-   unsigned LEB128 record number.
-2. A diagnostic clause omits the record number. Its zero-based position
+   unsigned LEB128 result. For type 8 this must be an existing record
+   number. For type 9 the integer must fit in `0..INT32_MAX`.
+2. A diagnostic clause omits the result. Its zero-based position
    in this list is the entry number. The list contains exactly `c` clauses.
 
 Narrow operands use one byte per new test. The low seven bits give
@@ -760,7 +767,7 @@ end in its only zero mask.
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and record selectors |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record or duration programs |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
 | 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |
