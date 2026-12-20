@@ -1,0 +1,280 @@
+#: clarus-data 1
+#: kind counts
+#: lang esus
+#: origin measured
+#: source Target counts inferred from the Clarus esus pitch.clm model at 3e41be0
+#: corpus Existing pitch measurements documented in that model
+
+classes oral-sonorants vowel,glide,liquid
+classes sonorant-consonants-or-fricative glide,liquid,nasal,fricative
+classes consonants-without-affricates glide,liquid,nasal,fricative,stop
+levels low-levels weak,unaccented
+levels through-nuclear weak,unaccented,minor,nuclear
+
+first
+within syllable-from-end=under-2
+  within syllables-to-stress=under-2
+    within syllable-from-end=at-least-1
+      within accent-one-ahead=$low-levels
+        when word-accent=weak -> 2
+        when nucleus-duration=at-least-32ms syllable-duration=under-36ms words-left=at-least-2 -> 2
+      end
+      when accent-one-ahead!=$low-levels nuclear-tone=flat,final,exclamation -> 0
+      otherwise -> 1
+    end
+    within next-class=$oral-sonorants
+      within word-accent=$low-levels
+        within next-class!=vowel,glide
+          within nucleus-duration=under-50ms syllables-left=at-least-2
+            when coda-class!=$consonants-without-affricates -> 2
+            when syllable-duration=at-least-156ms -> 2
+            within syllable-size=under-3
+              within accent-three-ahead!=$through-nuclear
+                within phrase-syllables=at-least-12 words-left=under-9
+                  when words-left=under-7 phrase-syllables=at-least-14 -> 2
+                  otherwise -> 1
+                end
+                otherwise -> 2
+              end
+              within syllables-left=under-15
+                when syllables-left=at-least-12 -> 2
+                when accent-three-ahead=$low-levels syllables-left=at-least-8 -> 2
+              end
+            end
+          end
+          within nucleus-duration=at-least-50ms
+            when final-phrase=no -> 2
+            when nucleus-duration=at-least-54ms accent-three-ahead=$through-nuclear -> 2
+          end
+        end
+        otherwise -> 1
+      end
+      when next-class!=vowel coda-class=$consonants-without-affricates -> 3
+    end
+    within next-class!=$oral-sonorants
+      within syllable-duration=under-167ms
+        within nucleus-duration=under-88ms
+          when coda-class=glide onset-class!=$consonants-without-affricates -> 3
+          within coda-class!=glide
+            when syllable-duration=130..136ms onset-class!=$consonants-without-affricates word-accent!=$low-levels -> 3
+            within syllable-duration=at-least-137ms
+              when pre-nucleus=under-7ms word-accent!=$low-levels -> 3
+              when pre-nucleus=at-least-7ms onset-class!=$sonorant-consonants-or-fricative word-accent!=$low-levels -> 3
+            end
+          end
+        end
+        when nucleus-duration=at-least-88ms coda-class=$consonants-without-affricates -> 3
+      end
+      when syllable-duration=at-least-167ms word-accent!=$low-levels coda-class=$consonants-without-affricates -> 3
+    end
+  end
+  within syllables-to-stress=at-least-2
+    within coda-class=glide,liquid,nasal
+      within nucleus-duration=under-89ms
+        when word-accent=$low-levels nuclear-tone!=flat,final,exclamation -> 1
+        when word-accent!=$low-levels word-size=under-2 next-class!=vowel -> 3
+      end
+      when nucleus-duration=at-least-89ms syllable-from-end=under-1 next-class!=vowel -> 3
+    end
+    within coda-class!=glide,liquid,nasal
+      within coda-class=$consonants-without-affricates
+        within nucleus-duration=under-63ms word-accent!=$low-levels
+          when syllable-duration=under-149ms word-position=only next-class!=$oral-sonorants -> 3
+          within syllable-duration=at-least-149ms
+            when onset-class=$sonorant-consonants-or-fricative word-size=under-2 next-class!=vowel -> 3
+            within onset-class!=$sonorant-consonants-or-fricative
+              within nucleus-duration=under-57ms
+                when pre-nucleus=under-52ms syllable-duration=under-160ms word-size=under-2 -> 3
+                when pre-nucleus=at-least-52ms syllable-duration=under-197ms -> 3
+              end
+              when nucleus-duration=at-least-57ms next-class!=vowel -> 3
+            end
+          end
+        end
+        when nucleus-duration=at-least-63ms word-position=only next-class!=vowel -> 3
+      end
+      when coda-class!=$consonants-without-affricates nuclear-tone!=flat,final,exclamation last-class=at-least-17 -> 1
+    end
+  end
+end
+within syllable-from-end=at-least-2
+  within syllables-to-accent=under-2
+    within accent-two-ahead!=$through-nuclear
+      when syllable-from-end=under-4 nuclear-tone=flat,final,exclamation -> 0
+      when syllable-from-end=at-least-4 accent-three-ahead!=$through-nuclear next-class!=vowel -> 0
+    end
+    otherwise -> 1
+  end
+  within stress=none accent-two-ahead!=$low-levels
+    within word-accent=$low-levels
+      when syllable-from-end=at-least-3 -> 2
+      when phrase-syllables=17..18 -> 2
+    end
+    otherwise -> 1
+  end
+  within stress!=none
+    when syllable-duration=under-65ms -> 3
+    when word-size=at-least-5 coda-class=$sonorant-consonants-or-fricative -> 3
+  end
+end
+otherwise -> 2
+
+# Flat, final and exclamatory nuclear tones take two points.
+# Other contours add a third when the final syllable is long enough.
+final
+when nuclear-tone=flat,final,exclamation -> 2
+when syllable-duration=at-least-228ms -> 3
+otherwise -> 2
+
+nuclear-final
+within onset-class=$consonants-without-affricates
+  within next-stress=none target-gap=under-87ms
+    within syllable-in-phrase=under-6
+      when nucleus-duration=at-least-82ms pre-nucleus=under-147ms -> 4
+      otherwise -> 3
+    end
+    within word-position!=only,first
+      when target-gap=at-least-33ms pre-nucleus=at-least-62ms -> 4
+      otherwise -> 3
+    end
+  end
+  within next-stress!=none next-accent=$through-nuclear pre-nucleus=at-least-120ms
+    when target-gap=under-19ms phrase-syllables=at-least-6 -> 3
+  end
+end
+within onset-class!=$consonants-without-affricates
+  when syllable-in-word=under-1 word-type=plain,low -> 3
+  within syllable-in-word=at-least-1
+    when nucleus-duration=under-199ms last-high=at-least-126% target-gap=under-466ms -> 3
+    when nucleus-duration=at-least-199ms target-gap=under-131ms -> 3
+  end
+end
+otherwise -> 4
+
+nuclear
+within pre-nucleus=under-13ms
+  within syllable-in-word=at-least-1
+    within word-position=only,first,mid syllables-to-accent=under-1
+      when word-type!=plain,low -> 1
+      when final-phrase=no target-gap=under-40ms accents-so-far=at-least-1 -> 1
+      otherwise -> 2
+    end
+    otherwise -> 3
+  end
+  when word-position=only nucleus-duration=under-17ms -> 1
+  within word-position!=only word-type=plain,low
+    when syllable-from-end=under-3 -> 1
+    when phrase-syllables=under-8 -> 3
+  end
+end
+within pre-nucleus=at-least-13ms
+  within syllable-from-end=under-1
+    within coda-class=$consonants-without-affricates
+      when nucleus-duration=at-least-105ms syllable-in-word=under-2 -> 2
+      otherwise -> 3
+    end
+    when syllable-in-word=under-1 syllable-duration=at-least-95ms -> 3
+  end
+  within syllable-from-end=at-least-1
+    within syllables-to-accent=at-least-1
+      within target-gap=under-85ms
+        when syllable-size=under-4 final-phrase=no -> 2
+        when syllable-size=at-least-4 phrase-syllables=at-least-10 -> 2
+      end
+      otherwise -> 3
+    end
+    within last-class=under-8 final-phrase=no
+      within target-gap=under-87ms word-position!=only,first syllable-in-phrase=at-least-3
+        when target-gap=at-least-38ms previous-class=vowel -> 2
+        otherwise -> 1
+      end
+      when target-gap=87..141ms previous-class!=vowel,glide,liquid,nasal syllable-duration=at-least-208ms -> 1
+    end
+    when last-class=at-least-8 target-gap=under-65ms -> 1
+  end
+end
+otherwise -> 2
+
+ordinary
+within stress=none
+  within previous-accent=$low-levels
+    within last-class=under-8
+      when syllables-to-accent=under-1 word-position!=only,first,mid -> 1
+      when syllables-to-accent=at-least-1 nuclear-tone!=flat,final,exclamation previous-stress!=none -> 1
+    end
+    when last-class=at-least-8 syllables-to-accent=under-1 -> 1
+  end
+  within previous-accent!=$low-levels
+    within previous-stress=none
+      when syllable-in-word=under-1 last-height=at-least-81% -> 1
+      when syllable-in-word=at-least-1 syllables-to-accent=under-1 syllable-from-end=under-1 -> 1
+    end
+    within previous-stress!=none
+      when syllables-to-accent=under-1 -> 1
+      when nuclear-tone!=flat,final,exclamation word-position!=only,first,mid -> 1
+    end
+  end
+end
+within stress!=none
+  within word-accent!=$low-levels
+    within syllable-from-end=under-1
+      within next-class=vowel
+        within previous-stress=none nuclear-tone=flat,final,exclamation
+          within phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation,double-exclam,7,or-question syllable-in-phrase=under-2 syllable-size=at-least-4
+            when target-gap=2ms -> 1
+          end
+          within phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation,double-exclam,7,or-question syllable-size=at-least-4 accent-two-ahead=$low-levels
+            when previous-class!=vowel,glide pre-nucleus=at-least-99ms -> 1
+          end
+        end
+        when previous-stress!=none onset-size=at-least-2 previous-class!=$oral-sonorants -> 1
+      end
+      within next-class!=vowel
+        within coda-class=$consonants-without-affricates syllable-size=under-6
+          within previous-stress=none syllable-in-phrase=under-2
+            when phrase-type=statement,comma,semicolon,yes-no,double-question,exclamation,double-exclam,7,or-question onset-size=at-least-2 pre-nucleus=under-48ms -> 2
+            when phrase-type!=statement,comma,semicolon,yes-no,double-question,exclamation,double-exclam,7,or-question previous-class!=vowel,glide -> 2
+          end
+          when previous-stress!=none onset-size=at-least-2 previous-class!=$oral-sonorants target-gap=under-49ms -> 2
+          otherwise -> 3
+        end
+        within coda-class!=$consonants-without-affricates
+          within previous-stress=none previous-class!=vowel,glide,liquid,nasal onset-size=at-least-2
+            when target-gap=under-42ms word-position=only,first -> 1
+          end
+          when previous-stress!=none syllable-size=at-least-3 previous-class!=$oral-sonorants -> 1
+        end
+      end
+    end
+    within syllable-from-end=at-least-1
+      within previous-stress=none
+        within nuclear-tone!=flat,final,exclamation
+          when syllables-to-accent=under-4 -> 1
+          otherwise -> 0
+        end
+        within target-gap=under-4ms
+          when target-gap=1ms previous-class!=$oral-sonorants onset-size=at-least-2 -> 1
+          when target-gap=at-least-2ms onset-size=at-least-2 previous-class!=$oral-sonorants -> 1
+        end
+      end
+      within previous-stress!=none
+        within onset-size=under-2
+          when last-height=under-31% -> 1
+          when word-position!=only,first previous-class!=$oral-sonorants -> 1
+        end
+        when onset-size=at-least-2 previous-class!=$oral-sonorants target-gap=under-49ms -> 1
+      end
+    end
+    otherwise -> 2
+  end
+  within last-height=under-86%
+    when last-class=at-least-8 -> 1
+    when syllables-to-accent=under-1 syllable-from-end=under-1 -> 1
+    when syllables-to-accent=at-least-1 last-height=under-5% break=phrase -> 1
+  end
+  within last-height=at-least-86%
+    when previous-stress=none word-position=only,first previous-accent!=$low-levels -> 1
+    when previous-stress!=none last-class=at-least-8 -> 1
+  end
+end
+otherwise -> 0

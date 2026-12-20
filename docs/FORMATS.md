@@ -676,14 +676,20 @@ millisecond unit even though its result is a flag. All require the
 clause stream layout. Pitch outputs `d-o`, `d-n` and `d-nl` select the
 current syllable with zero and the preceding syllable with one.
 
-All three types use the same test and diagnostic representation.
+Output type 11 (`CLM_O_COUNT`) returns the [pitch target count](COUNTS.md)
+as an integer from 0 to 8. Only this type allows test opcode 5. It
+compares a signed 32-bit feature with an unsigned threshold from 32768
+through 65535 using strict less than. Earlier readers reject this type.
+
+Types 8 through 11 use the same test and diagnostic representation.
 The start and length in `INT` words are `a` and `b`. Field `c` counts
 diagnostic entries. Four header bytes give the synthesis test count,
 total test count, rule count and diagnostic clause count. Test words
 use the layout of type 6.
 
 The writer puts the synthesis tests first, then any additional tests
-needed for diagnostics. Two lists of clauses follow the test words.
+needed for diagnostics. A synthesis program and a list of diagnostic
+clauses follow the test words.
 When the rule count byte is nonzero, the first two header bytes
 select the operand layout.
 
@@ -713,6 +719,27 @@ For 1 through 255 diagnostic entries, the header count must equal
 and `c` supplies the count. The loader checks that exactly this many
 clauses fit and that the last is unconditional. Earlier readers reject
 the zero count.
+
+Type 11 has a block program in place of the synthesis clauses. The
+first unsigned LEB128 number gives its byte length, excluding the length
+itself. Read each instruction as an unsigned LEB128 number.
+
+- Values 0 through 8 return that many targets. Each return ends its
+  innermost block and counts as one rule in source order. The final
+  instruction must be an unconditional return outside all blocks.
+- For a value of 9 or more, subtract 9. Bit zero negates the predicate.
+  The remaining bits index the synthesis tests. The next unsigned LEB128
+  number gives the byte length of a nonempty block starting immediately
+  after this length. Enter the block on success or skip it on failure.
+  A block can fall through to the next test or return.
+
+The compiler emits one block per shared prefix of consecutive rules.
+The loader checks the rule count, instruction boundaries and nesting
+to a depth of 128. It reuses the tree validator's scratch storage.
+Execution only moves forward and uses no block stack. Diagnostic
+clauses begin immediately after the program with an empty prefix.
+
+For the other streamed outputs and for diagnostics, use these clauses.
 
 1. A synthesis clause has a length byte, its test operands and an
    unsigned LEB128 result. For type 8 this must be an existing record
@@ -777,7 +804,7 @@ end in its only zero mask.
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length or flag programs |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length, flag or pitch count programs |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
 | 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |

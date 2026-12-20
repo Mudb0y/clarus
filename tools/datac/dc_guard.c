@@ -20,6 +20,7 @@ typedef struct grid {
     axis axes[CLARUS_CLM_POS_MAX];
     unsigned count;
     int32_t v[CLARUS_CLM_POS_MAX];
+    bool ordered[CLARUS_CLM_POS_MAX];
 } grid;
 
 static int compare_i32(const void *left, const void *right)
@@ -46,8 +47,11 @@ static void make_grid(clarus_datac *dc, const dc_reference *ref, int nref, const
             if (j == r->count) {
                 a->pos = t->pos;
                 a->name = t->name;
+                r->ordered[t->pos] = true;
                 r->count++;
             }
+            if (t->op != CLM_N_LT)
+                r->ordered[t->pos] = false;
             int n = t->op == CLM_N_IN ? t->n : 1;
             if (pass == 0) {
                 a->n += 2u * (size_t)n;
@@ -252,6 +256,8 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
     make_grid(dc, s->ref, s->nref, s->tests, s->header.terms, r);
     for (unsigned j = 0; j < r->count; j++) {
         axis *a = r->axes + j;
+        if (r->ordered[a->pos])
+            continue;
         size_t used = 0;
         for (size_t i = 0; i < a->n; i++) {
             size_t k;
@@ -328,7 +334,8 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
             s->traces[entry++] = path;
             continue;
         }
-        if (t->op != CLM_N_IN && (t->arg < INT16_MIN || t->arg > INT16_MAX))
+        int upper = s->result == DC_COUNT && t->op == CLM_N_LT ? UINT16_MAX : INT16_MAX;
+        if (t->op != CLM_N_IN && (t->arg < INT16_MIN || t->arg > upper))
             return false;
         unsigned id = 0;
         for (; id < s->header.total; id++) {
@@ -367,12 +374,20 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
    region is the Cartesian product of its allowed classes. Split only
    on a predicate which can still change a reachable answer. This
    avoids enumerating millions of irrelevant neighbor combinations. */
+/* A sequence of threshold tests can only narrow an interval. Keep its
+   inclusive endpoints directly, irrespective of how many cuts the
+   program contains. Disjoint sets still use a mask of classes. */
+typedef struct interval {
+    int32_t lo, hi;
+} interval;
+
 typedef struct proof {
     clarus_datac *dc;
     const dc_select *s;
     const clarus_clm *model;
     int output;
     grid r;
+    interval range[CLARUS_CLM_POS_MAX];
     uint64_t allowed[CLARUS_CLM_POS_MAX], *matches;
     bool *used;
     unsigned cells;
@@ -381,7 +396,14 @@ typedef struct proof {
 static int truth(const proof *q, unsigned op)
 {
     unsigned id = op & DC_TEST_ID;
-    uint64_t allowed = q->allowed[q->s->tests[id].pos];
+    const dc_predicate *t = &q->s->tests[id];
+    if (q->r.ordered[t->pos]) {
+        interval a = q->range[t->pos];
+        if (a.lo < t->arg && a.hi >= t->arg)
+            return -1;
+        return (a.hi < t->arg) != ((op & DC_NEGATE) != 0);
+    }
+    uint64_t allowed = q->allowed[t->pos];
     uint64_t yes = allowed & q->matches[id];
     if (yes && yes != allowed)
         return -1;
@@ -419,6 +441,11 @@ static bool check_cell(proof *q, unsigned j, const dc_reference *n)
     clarus_datac *dc = q->dc;
     for (unsigned k = 0; k < q->r.count; k++) {
         const axis *ax = q->r.axes + k;
+        if (q->r.ordered[ax->pos]) {
+            interval a = q->range[ax->pos];
+            q->r.v[ax->pos] = a.lo > 1 ? a.lo : a.hi < 1 ? a.hi : 1;
+            continue;
+        }
         unsigned i = 0;
         while (!(q->allowed[ax->pos] & (UINT64_C(1) << i)))
             i++;
@@ -428,7 +455,8 @@ static bool check_cell(proof *q, unsigned j, const dc_reference *n)
     q->cells++;
     if (dc->check && s->rules[j].result != (unsigned)n->test.arg) {
         clarus_datac_error(dc, s->file, s->lines[j], "%s differs from %s model at entry %u",
-                           s->name, s->result == DC_RECORD ? "targets" : s->result == DC_OWNER ? "pitch" : "timing", n->no);
+                           s->name, s->result == DC_RECORD ? "targets" :
+                           s->result == DC_OWNER || s->result == DC_COUNT ? "pitch" : "timing", n->no);
         witness(dc, &q->r);
         return false;
     }
@@ -504,7 +532,21 @@ static bool prove_region(proof *q)
         clarus_datac_error(q->dc, s->file, s->line, "cannot prove the selector for %s", s->name);
         return false;
     }
-    uint64_t *a = q->allowed + s->tests[split].pos;
+    const dc_predicate *t = &s->tests[split];
+    if (q->r.ordered[t->pos]) {
+        interval *bounds = q->range + t->pos;
+        interval saved = *bounds;
+        /* An undecided cut has lo < arg <= hi, so arg - 1 fits. */
+        bounds->hi = t->arg - 1;
+        if (!prove_region(q))
+            return false;
+        *bounds = (interval){ t->arg, saved.hi };
+        if (!prove_region(q))
+            return false;
+        *bounds = saved;
+        return true;
+    }
+    uint64_t *a = q->allowed + t->pos;
     uint64_t saved = *a;
     *a = saved & q->matches[split];
     if (!prove_region(q))
@@ -525,6 +567,10 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
         return false;
     for (unsigned i = 0; i < q.r.count; i++) {
         const axis *ax = q.r.axes + i;
+        if (q.r.ordered[ax->pos]) {
+            q.range[ax->pos] = (interval){ INT32_MIN, INT32_MAX };
+            continue;
+        }
         q.allowed[ax->pos] = UINT64_MAX >> (64u - (unsigned)ax->n);
         for (unsigned j = 0; j < s->header.total; j++) {
             if (s->tests[j].pos != ax->pos)
@@ -541,7 +587,8 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (!q.used[j]) {
             clarus_datac_error(dc, s->file, s->lines[j], "unreachable %s for %s",
-                               s->result == DC_RECORD ? "adjustment" : s->result == DC_OWNER ? "pitch rule" : "timing rule",
+                               s->result == DC_RECORD ? "adjustment" :
+                               s->result == DC_OWNER || s->result == DC_COUNT ? "pitch rule" : "timing rule",
                                s->name);
             return false;
         }

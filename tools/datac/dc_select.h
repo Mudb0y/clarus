@@ -27,7 +27,7 @@ typedef struct dc_select {
     const char *name;
     int line;
     bool shaped;
-    enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER } result;
+    enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT } result;
     int32_t units;                  /* ticks per ms for durations */
     int16_t level;
     clarus_datac *dc;
@@ -46,7 +46,7 @@ typedef struct dc_select {
 } dc_select;
 
 const char *const *dc_adjustment_labels(const char *feature);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP };
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS };
 enum dc_section_kind dc_timing_section(const char *name);
 int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section);
 void dc_select_test_space(dc_select *s, unsigned id);

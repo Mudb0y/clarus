@@ -10,7 +10,7 @@ For a first edit to a pronunciation, try the [Spanish nasal rule](SEGMENTS.md).
 All 15 languages also have [duration settings](#duration-settings),
 [pause rules](PAUSES.md), [transition decisions](#transition-decisions),
 [consonant releases](#consonant-releases) and
-[pitch settings](#pitch-settings), together with
+[pitch settings](#pitch-settings), together with [pitch target counts](COUNTS.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
@@ -29,7 +29,8 @@ With `-Drule-vm`, all 15 languages use `data/realise.rules` in place of
 [transition decisions](#transition-decisions), [consonant releases](#consonant-releases)
 and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings and [target ownership](#pitch-ownership)
-come from `data/pitch.rules`.
+come from `data/pitch.rules`. Edit the number of pitch targets per
+syllable in [`data/counts.rules`](COUNTS.md).
 Where present, `data/accents.rules` supplies the accent tables.
 `data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),
@@ -447,6 +448,16 @@ and [pitch_law.c](../src/model/pitch_law.c). The compiler uses the same
 direct results and independent reference checks as fixed durations.
 See [Editing accent rules](ACCENTS.md) to change a target height or
 time in context and inspect which rule wins.
+
+## Pitch target counts
+
+The [count guide](COUNTS.md) explains how to change the number of
+points in a contour, follow a named rule and check the result against
+the original. For example, [Mandarin](../lang/zhcn/data/counts.rules)
+uses three points for tones two and three at the end of a phrase.
+Before another third tone it also takes word position into account.
+When `count-from accent` applies, the accent rules can override the
+count. The chosen value becomes `item_count` for height and timing.
 
 ## Pitch ownership
 

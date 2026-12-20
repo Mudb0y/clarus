@@ -579,11 +579,46 @@ int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint
 
 static bool valid_guard(const checker *k, const clm_out *o, const clm_guard *g)
 {
+    if (g->op == CLM_G_HIGH_LT)
+        return o->type == CLM_O_COUNT && g->arg > INT16_MAX && feature_used(k, o->set, g->feat);
     return feature_used(k, o->set, g->feat) && g->op >= CLM_N_IN && g->op <= CLM_G_NE &&
            (g->op != CLM_N_IN || g->arg < COUNT(k->h, CLM_T_SET));
 }
 
-static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t limit)
+/* Count instructions either return a value or test a predicate and
+   skip a whole block on failure. Prove that all skips end on instruction
+   boundaries, that blocks nest, and that every path reaches a return. */
+static bool check_counts(const clm_select *p, uint32_t size, uint32_t *at, uint32_t *ends)
+{
+    const uint8_t *code = clm_clauses(p);
+    unsigned depth = 0, rows = 0, terms = clm_terms(p);
+    uint32_t len;
+    if (!clm_read_uleb(code, size, at, &len) || len > size - *at)
+        return false;
+    ends[0] = *at + len;
+    while (*at < ends[0]) {
+        uint32_t op, span;
+        while (depth && *at == ends[depth])
+            depth--;
+        if (!clm_read_uleb(code, ends[depth], at, &op))
+            return false;
+        if (op <= CLM_MAX_COUNT) {
+            rows++;
+            if (*at != ends[depth])
+                return false;
+            if (!depth)
+                return rows == clm_rule_count(p);
+        } else {
+            if ((op - CLM_MAX_COUNT - 1) / 2 >= terms || depth == CLM_STREAM ||
+                !clm_read_uleb(code, ends[depth], at, &span) || !span || span > ends[depth] - *at)
+                return false;
+            ends[++depth] = *at + span;
+        }
+    }
+    return false;
+}
+
+static bool check_clauses(const checker *k, const clm_select *p, const clm_out *o, uint32_t limit)
 {
     unsigned rules = clm_rule_count(p), total = clm_test_count(p);
     bool extended = !p->rules;
@@ -596,7 +631,14 @@ static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t limit)
         (extended && rules <= UINT8_MAX && total <= UINT8_MAX) || o->c > UINT16_MAX ||
         p->traces != (o->c <= UINT8_MAX ? o->c : 0))
         return false;
-    for (unsigned i = 0; i < rules + o->c; i++) {
+    unsigned first = 0;
+    if (o->type == CLM_O_COUNT) {
+        _Static_assert(CHECK_DEPTH > (int)CLM_STREAM, "room for all count blocks and the program end");
+        if (!check_counts(p, size, &at, k->end_stack))
+            return false;
+        first = rules;
+    }
+    for (unsigned i = first; i < rules + o->c; i++) {
         if (at >= size)
             return false;
         unsigned tag = code[at++], count = i < rules ? terms : total;
@@ -642,7 +684,8 @@ static bool check_select(const checker *k, const clm_out *o)
 {
     const clm_hdr *h = k->h;
     if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS ||
-        (o->type == CLM_O_SELECT && o->unit != CLM_U_INT) || (o->type == CLM_O_LENGTH && o->unit != CLM_U_MS) ||
+        ((o->type == CLM_O_SELECT || o->type == CLM_O_COUNT) && o->unit != CLM_U_INT) ||
+        (o->type == CLM_O_LENGTH && o->unit != CLM_U_MS) ||
         !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
@@ -658,7 +701,7 @@ static bool check_select(const checker *k, const clm_out *o)
     if (clm_streamed(p)) {
         uint32_t limit = o->type == CLM_O_FLAG ? 2u :
                          o->type == CLM_O_LENGTH ? (uint32_t)INT32_MAX + 1u : record_count(h);
-        return check_clauses(p, o, limit);
+        return check_clauses(k, p, o, limit);
     }
     if (o->type != CLM_O_SELECT || !p->traces || p->terms > p->total ||
         p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
@@ -718,6 +761,7 @@ static bool check_outputs(const checker *k)
         case CLM_O_SELECT:
         case CLM_O_LENGTH:
         case CLM_O_FLAG:
+        case CLM_O_COUNT:
             if (!check_select(k, o))
                 return false;
             break;
@@ -964,7 +1008,7 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
         return 0;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
     if (o->type == CLM_O_FIXED || o->type == CLM_O_GUARD || o->type == CLM_O_MATCH ||
-        o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG)
+        o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT)
         return o->c;
 #endif
     if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
@@ -1104,9 +1148,41 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
 static bool guard_hit(const clm_hdr *h, const clm_guard *g, const int32_t *feat)
 {
-    int32_t v = feat[g->feat], arg = (int16_t)g->arg;
-    return g->op == CLM_N_IN ? set_has(h, g->arg, v) :
-           g->op == CLM_N_LT ? v < arg : g->op == CLM_N_EQ ? v == arg : v != arg;
+    int32_t v = feat[g->feat];
+    return g->op == CLM_N_IN ? set_has(h, g->arg, v) : clm_compare(g, v);
+}
+
+/* Used only after check_counts proved the operand fits in 32 bits
+   and ends within its block. Most operands occupy one byte. */
+static inline uint32_t count_operand(const uint8_t *code, uint32_t *at)
+{
+    uint32_t b = code[(*at)++], v = b & 127;
+    for (unsigned shift = 7; b & 128; shift += 7) {
+        b = code[(*at)++];
+        v |= (b & 127) << shift;
+    }
+    return v;
+}
+
+/* A failed test skips every rule sharing the same prefix. Opening
+   validated the forward jumps, so evaluation needs no block stack. */
+static uint32_t run_counts(const clm_hdr *h, const clm_select *p, const int32_t *feat,
+                           uint32_t size, uint32_t *trace)
+{
+    const uint8_t *code = clm_clauses(p);
+    const clm_guard *tests = clm_select_tests(p);
+    uint32_t at = 0, len = 0;
+    (void)clm_read_uleb(code, size, &at, &len);
+    *trace = at + len;
+    for (;;) {
+        uint32_t op = count_operand(code, &at);
+        if (op <= CLM_MAX_COUNT)
+            return op;
+        op -= CLM_MAX_COUNT + 1;
+        uint32_t span = count_operand(code, &at);
+        if (guard_hit(h, tests + (op >> 1), feat) == (bool)(op & 1))
+            at += span;
+    }
 }
 
 /* Opening the model proved every span, operand, record and final
@@ -1124,7 +1200,13 @@ static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out 
        mismatch remains decisive until a shorter prefix replaces it. */
     unsigned matched = 0;
     bool chosen = false, wide = clm_wide(p);
-    for (unsigned i = 0; i < rules + o->c; i++) {
+    if (o->type == CLM_O_COUNT) {
+        answer = run_counts(h, p, feat, size, &at);
+        if (!entry)
+            return (int32_t)answer;
+        chosen = true;
+    }
+    for (unsigned i = chosen ? rules : 0; i < rules + o->c; i++) {
         unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
         unsigned n = clm_clause_suffix(tag);
         const uint8_t *signs = code + at;
@@ -1277,7 +1359,7 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
     if (o == NULL || feat == NULL || value == NULL)
         return CLARUS_E_ARG;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG) {
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
         *value = run_clauses(h, TAB(h, CLM_T_INT, clm_select) + o->a, o, feat, entry);
         return CLARUS_E_OK;
     }

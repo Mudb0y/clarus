@@ -891,6 +891,54 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         out->unit = 2;
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
+    /* One outer pitch test, a negated inner test and two defaults.
+       Two diagnostic paths share the large unsigned cut. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        out->type = CLM_O_COUNT;
+        s->total = 17;
+        s->rules = 3;
+        t[0] = (clm_guard){ F_A, CLM_G_HIGH_LT, UINT16_MAX };
+        t[15] = t[17];
+        uint8_t *code = (uint8_t *)(void *)(t + s->total);
+        const uint8_t rows[16] = { 7, 9, 4, 40, 1, 8, 5, 0, 2, 0, 15, 0x81, 0, 0, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_entries(&m, 7), 3u);
+        for (int j = 0; j < 8; j++) {
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j < 2 ? INT32_MIN : j < 4 ? 65534 : j < 6 ? 65535 : INT32_MAX;
+            v[F_B] = j & 1 ? 8 : 0;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, j >= 4 ? 0 : j & 1 ? 5 : 8);
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, j >= 4 ? 0 : j & 1 ? 5 : 8);
+            CHECK_EQ(entry, j >= 4 ? 2u : j & 1 ? 0u : 1u);
+        }
+        /* Missing default, truncated or crossing spans, bad test,
+           unterminated operand, invalid return and trace corruption. */
+        const uint8_t bad[][2] = {
+            { 0, 6 }, { 0, 17 }, { 1, 43 }, { 2, 0 }, { 2, 1 }, { 2, 2 },
+            { 2, 6 }, { 4, 2 }, { 4, 3 }, { 5, 9 }, { 7, 128 }, { 10, 17 }, { 15, 1 }
+        };
+        for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            code[bad[j][0]] = bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, rows, sizeof rows);
+        }
+        s->rules = 4;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        s->rules = 3;
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out->unit = CLM_U_INT;
+        t[0].arg = INT16_MAX;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
     /* Retain the literal stream above as a compatibility test. Reuse
        alpha == 16 across two rules with opposite beta tests. The
        second diagnostic consists solely of the preceding prefix. */

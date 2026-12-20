@@ -1515,6 +1515,54 @@ static clm_select stream_header(const dc_select *s)
     return p;
 }
 
+static unsigned common_ops(const dc_clause *a, const dc_clause *b)
+{
+    unsigned n = 0;
+    while (a && b && n < a->n && n < b->n && a->ops[n] == b->ops[n])
+        n++;
+    return n;
+}
+
+/* An earlier row can shadow a longer one. Its return must still
+   close the innermost block, so repeat that last test in the next row. */
+static unsigned shared_tests(const dc_clause *a, const dc_clause *b)
+{
+    unsigned n = common_ops(a, b);
+    return n && n == a->n ? n - 1 : n;
+}
+
+/* Emit from the end so each forward skip is known before encoding it.
+   Consecutive rows with a shared prefix form one conditional block.
+   The last row in that block fixes its end, the first writes its test.
+   All offsets here are distances from the end of the program. */
+static uint32_t write_counts(uint8_t *end, const dc_select *s)
+{
+    uint32_t stop[CLM_STREAM], size = 0;
+    const dc_clause *next = NULL;
+    for (unsigned i = s->header.rules; i; i--) {
+        const dc_clause *row = s->rules + i - 1;
+        unsigned shared = i > 1 ? shared_tests(row - 1, row) : 0;
+        for (unsigned j = shared_tests(row, next); j < row->n; j++)
+            stop[j] = size;
+        size++;
+        if (end)
+            *(end - size) = (uint8_t)row->result;
+        for (unsigned j = row->n; j > shared; j--) {
+            unsigned op = row->ops[j - 1];
+            unsigned test = CLM_MAX_COUNT + 1 + 2 * (op & DC_TEST_ID) + !!(op & DC_NEGATE);
+            uint32_t span = size - stop[j - 1];
+            size += uleb_len(span);
+            if (end)
+                put_uleb(end - size, span);
+            size += uleb_len(test);
+            if (end)
+                put_uleb(end - size, test);
+        }
+        next = row;
+    }
+    return size;
+}
+
 /* Size and emit the same clause stream. The final unconditional
    synthesis clause naturally clears the prefix before diagnostics. */
 static uint32_t write_clauses(uint8_t *dst, const outdef *o)
@@ -1525,12 +1573,21 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
     bool wide = clm_wide(&header);
     uint32_t size = 0;
     unsigned rules = s->header.rules;
-    for (unsigned i = 0; i < rules + (unsigned)s->nentry; i++) {
+    unsigned first = 0;
+    if (s->result == DC_COUNT) {
+        uint32_t bytes = write_counts(NULL, s);
+        size = uleb_len(bytes) + bytes;
+        if (dst) {
+            put_uleb(dst, bytes);
+            write_counts(dst + size, s);
+        }
+        first = rules;
+    }
+    for (unsigned i = first; i < rules + (unsigned)s->nentry; i++) {
         const dc_clause *row = i < rules ? s->rules + i : s->traces + (i - rules);
-        unsigned prefix = 0;
-        while (last && prefix < 15 && prefix < row->n && prefix < last->n &&
-               last->ops[prefix] == row->ops[prefix])
-            prefix++;
+        unsigned prefix = common_ops(last, row);
+        if (prefix > 15)
+            prefix = 15;
         if (row->n - prefix > 7)
             prefix = 0;
         unsigned n = row->n - prefix;
@@ -1751,7 +1808,7 @@ static void write_tests(model *m, const outdef *o, clm_guard *t, const dc_predic
         if (pred->op == CLM_N_IN && set_remap[pred->arg] > UINT16_MAX)
             ERR(m, o->line, "set index exceeds the guard instruction range");
         t[j].feat = (uint8_t)pred->pos;
-        t[j].op = (uint8_t)pred->op;
+        t[j].op = pred->op == CLM_N_LT && pred->arg > INT16_MAX ? CLM_G_HIGH_LT : (uint8_t)pred->op;
         t[j].arg = pred->op == CLM_N_IN ? (uint16_t)set_remap[pred->arg] : (uint16_t)pred->arg;
     }
 }
@@ -2051,7 +2108,8 @@ static uint8_t *write_model(model *m, size_t *size)
                 dc_select *s = o->select;
                 uint32_t bytes = write_clauses(NULL, o);
                 eo->type = s->result == DC_RECORD ? CLM_O_SELECT :
-                           s->result == DC_LENGTH ? CLM_O_LENGTH : CLM_O_FLAG;
+                           s->result == DC_LENGTH ? CLM_O_LENGTH :
+                           s->result == DC_COUNT ? CLM_O_COUNT : CLM_O_FLAG;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
                 clm_select header = stream_header(s);
@@ -2387,7 +2445,7 @@ static void bind_select(model *m, dc_select *s)
     int output = nmap_get(&m->out_by_name, s->name);
     outdef *o = output < 0 ? NULL : m->out + output;
     if (s->result != DC_RECORD) {
-        bool pitch = s->result == DC_OWNER;
+        bool pitch = s->result == DC_OWNER || s->result == DC_COUNT;
         int set = pitch ? CLARUS_FS_PITCH : !strcmp(s->name, "tail") ? CLARUS_FS_DUR :
                   s->result == DC_LENGTH && strcmp(s->name, "pause.lead") ? CLARUS_FS_PAUSE : CLARUS_FS_LOCAL;
         /* lead.target is a flag even though the model declares the
@@ -2814,10 +2872,11 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
         const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
 
-        if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG) {
+        if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
             printf("%s %s %s tests %u rules %u entries %u\n",
-                   o->type == CLM_O_LENGTH ? "length" : o->type == CLM_O_FLAG ? "flag" : "select",
+                   o->type == CLM_O_LENGTH ? "length" : o->type == CLM_O_FLAG ? "flag" :
+                   o->type == CLM_O_COUNT ? "count" : "select",
                    str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);

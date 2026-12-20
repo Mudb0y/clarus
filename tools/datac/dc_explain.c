@@ -245,7 +245,7 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
                       bool diagnostic, bool negate)
 {
     const char *name = feature_name(a, o->set, t->feat);
-    int32_t v = feat[t->feat], arg = (int16_t)t->arg;
+    int32_t v = feat[t->feat], arg = t->op == CLM_G_HIGH_LT ? t->arg : (int16_t)t->arg;
     bool hit;
 
     printf("  %s%s = %d", diagnostic ? "diagnostic only, " : "", name, (int)v);
@@ -277,8 +277,8 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
         if (!shown)
             printf(" set %u", t->arg);
     } else {
-        hit = t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
-        const char *op = t->op == CLM_N_LT ? (negate ? ">=" : "<") :
+        hit = clm_compare(t, v);
+        const char *op = t->op == CLM_N_LT || t->op == CLM_G_HIGH_LT ? (negate ? ">=" : "<") :
                          ((t->op == CLM_N_EQ) != negate ? "==" : "!=");
         printf(" %s %d", op, (int)arg);
     }
@@ -299,34 +299,58 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
        predicate, even if the VM reused its earlier result. */
     uint16_t ops[CLM_STREAM];
     bool chosen = false, wide = clm_wide(p);
+    uint32_t ends[CLM_STREAM], length = 0;
+    unsigned depth = 0;
+    if (o->type == CLM_O_COUNT && !clm_read_uleb(code, size, &at, &length))
+        return false;
     for (unsigned j = 0; j < rules + o->c; j++) {
-        unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
-        unsigned suffix = clm_clause_suffix(tag), n = prefix + suffix;
-        const uint8_t *signs = code + at;
-        if (wide && j < rules)
-            at += (suffix + 7u) / 8u;
-        for (unsigned k = 0; k < suffix; k++) {
-            if (!p->rules) {
-                ops[prefix + k] = (uint16_t)(code[at + 2 * k] | ((unsigned)code[at + 2 * k + 1] << 8));
-                continue;
-            }
-            unsigned op = code[at + k];
-            bool neg = wide ? j < rules && (signs[k / 8] & (1u << (k & 7))) :
-                              (op & CLM_STREAM) != 0;
-            ops[prefix + k] = (uint16_t)((wide ? op : op & CLM_TEST_ID) | (neg ? DC_NEGATE : 0));
-        }
-        at += p->rules ? suffix : 2 * suffix;
+        unsigned n;
         uint32_t id = 0;
-        if (j < rules && !clm_read_uleb(code, size, &at, &id))
-            return false;
+        if (o->type == CLM_O_COUNT && j < rules) {
+            /* Walk even the skipped blocks to recover source row numbers. */
+            while (depth && at == ends[depth - 1])
+                depth--;
+            for (;;) {
+                uint32_t span;
+                if (!clm_read_uleb(code, size, &at, &id))
+                    return false;
+                if (id <= CLM_MAX_COUNT)
+                    break;
+                id -= CLM_MAX_COUNT + 1;
+                if (depth >= CLM_STREAM || !clm_read_uleb(code, size, &at, &span))
+                    return false;
+                ops[depth] = (uint16_t)((id >> 1) | ((id & 1) ? DC_NEGATE : 0));
+                ends[depth++] = at + span;
+            }
+            n = depth;
+        } else {
+            unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
+            unsigned suffix = clm_clause_suffix(tag);
+            n = prefix + suffix;
+            const uint8_t *signs = code + at;
+            if (wide && j < rules)
+                at += (suffix + 7u) / 8u;
+            for (unsigned k = 0; k < suffix; k++) {
+                if (!p->rules) {
+                    ops[prefix + k] = (uint16_t)(code[at + 2 * k] | ((unsigned)code[at + 2 * k + 1] << 8));
+                    continue;
+                }
+                unsigned op = code[at + k];
+                bool neg = wide ? j < rules && (signs[k / 8] & (1u << (k & 7))) :
+                                  (op & CLM_STREAM) != 0;
+                ops[prefix + k] = (uint16_t)((wide ? op : op & CLM_TEST_ID) | (neg ? DC_NEGATE : 0));
+            }
+            at += p->rules ? suffix : 2 * suffix;
+            if (j < rules && !clm_read_uleb(code, size, &at, &id))
+                return false;
+        }
         if (chosen && j < rules)
             continue;
         unsigned k;
         for (k = 0; k < n; k++) {
             const clm_guard *t = clm_select_tests(p) + (ops[k] & DC_TEST_ID);
-            int32_t v = feat[t->feat], arg = (int16_t)t->arg;
-            bool hit = t->op == CLM_N_IN ? dc_set_test(a->h, t->arg, v) :
-                       t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
+            int32_t v = feat[t->feat];
+            bool hit = t->op == CLM_N_IN ? dc_set_test(a->h, t->arg, v) : clm_compare(t, v);
             if (hit == ((ops[k] & DC_NEGATE) != 0))
                 break;
         }
@@ -388,10 +412,12 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     printf("  %s %u", row + 1 == clm_rule_count(p) ? "otherwise" : "rule", row + 1);
     if (*where(a, out, true, row, at, sizeof at))
         printf(" (%s)", at);
-    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG) {
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
         int32_t value;
         if (o->type == CLM_O_LENGTH)
             printf(", duration %u\n", result);
+        else if (o->type == CLM_O_COUNT)
+            printf(", %u pitch target%s\n", result, result == 1 ? "" : "s");
         else if (o->set == CLARUS_FS_PITCH)
             printf(", %s syllable\n", result ? "previous" : "current");
         else if (!strcmp(clarus_clm_output_name(&a->e, out), "split"))
@@ -609,7 +635,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
-    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG)
+    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT)
         return explain_select(&a, out, o, feat, entry);
     if (o->type == CLM_O_GUARD)
         return explain_guard(&a, o, feat, value, entry);

@@ -88,7 +88,8 @@ typedef struct clm_use {
 } clm_use;                  /* 12 bytes */
 
 enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
-       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG };
+       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT };
+enum { CLM_MAX_COUNT = 8 };
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
@@ -109,13 +110,21 @@ enum { CLM_N_LEAF = 0, CLM_N_IN, CLM_N_LT, CLM_N_EQ };
    c counts diagnostic entries. Only the first 'terms' tests affect
    the value. Optional extra tests distinguish equal-valued entries.
    The truth bits index a byte per diagnostic entry combination. */
-enum { CLM_G_NE = CLM_N_EQ + 1, CLM_G_MAX = 4 };
+enum { CLM_G_NE = CLM_N_EQ + 1, CLM_G_HIGH_LT, CLM_G_MAX = 4 };
 typedef struct clm_guard {
     uint8_t feat, op;
-    uint16_t arg;        /* unsigned set index, otherwise a signed 16-bit literal */
+    uint16_t arg;        /* unsigned for sets and HIGH_LT, otherwise a signed literal */
 } clm_guard;
 
-/* SELECT, LENGTH and FLAG use the same predicates as GUARD and choose
+/* The input stays signed even for a cut point above INT16_MAX. */
+static inline bool clm_compare(const clm_guard *g, int32_t value)
+{
+    int32_t arg = (int16_t)g->arg;
+    return g->op == CLM_N_LT ? value < arg : g->op == CLM_N_EQ ? value == arg :
+           g->op == CLM_G_HIGH_LT ? value < g->arg : value != arg;
+}
+
+/* SELECT, LENGTH, FLAG and COUNT use the same predicates as GUARD and choose
    the first matching result. A second list is consulted only
    for diagnostic entry numbers, including distinct equal-valued leaves. */
 enum { CLM_SELECT_MAX = 16, CLM_STREAM = 128, CLM_TEST_ID = 127 };

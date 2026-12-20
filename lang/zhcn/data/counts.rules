@@ -1,0 +1,60 @@
+#: clarus-data 1
+#: kind counts
+#: lang zhcn
+#: origin measured
+#: source Target counts inferred from the Clarus zhcn pitch.clm model at 3e41be0
+#: corpus Existing pitch measurements documented in that model
+
+# A glide, liquid or nasal next to the nucleus keeps the three-target
+# contour even in a long syllable. Check consecutive third tones first.
+first
+within tone=2..3
+  within onset-class=glide,liquid,nasal
+    when tone=at-least-3 next-tone=3 stress!=none,primary -> 2
+    otherwise -> 3
+  end
+  when syllable-duration=at-least-258ms -> 2
+  when tone=under-3 -> 3
+  when word-accent=0 -> 2
+  within next-tone=3
+    when word-size=at-least-2 -> 2
+    when break=phrase -> 2
+  end
+  otherwise -> 3
+end
+otherwise -> 2
+
+# Both phrase endings need a third target on tones 2 and 3.
+final nuclear-final
+when tone=2..3 -> 3
+otherwise -> 2
+
+# Inside the phrase only adjacent third tones need a timing decision.
+# This applies to both ordinary syllables and nonfinal nuclear stress.
+ordinary nuclear
+when tone=2 -> 3
+within tone=3
+  when next-tone=under-3 -> 3
+  when next-tone=at-least-4 -> 3
+  when syllable-from-end=at-least-1 -> 2
+
+  # At the word end, distinguish a consonant coda and an open nucleus.
+  within coda-class=glide,liquid,nasal,fricative,affricate,stop
+    within nucleus-duration=under-56ms
+      when previous-tone=under-edge -> 3
+      otherwise -> 2
+    end
+    when nucleus-duration=under-72ms syllable-size=under-5 -> 2
+    otherwise -> 3
+  end
+  when word-accent=0 -> 3
+  within word-position=only,first
+    when word-accent=minor -> 3
+    when nucleus-duration=at-least-80ms pre-nucleus=55..124ms -> 2
+    otherwise -> 3
+  end
+  when nucleus-duration=60..79ms pre-nucleus=at-least-120ms -> 2
+  when nucleus-duration=80..104ms -> 2
+  otherwise -> 3
+end
+otherwise -> 2
