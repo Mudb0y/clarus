@@ -4,11 +4,90 @@ from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 import sys
+import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
 from rule_view import ACOUSTICS, acoustic_sources, level_edit, level_names, source_view
+from spoken import read_segments, trace
+
+
+class SpokenViewer(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        base = Path(tmp.name)
+        self.layout = base / "timing.layout"
+        self.layout.write_text("uses local lead int\nuses dur cls cat class\n", encoding="ascii")
+        acoustic = base / "targets.layout"
+        acoustic.write_text("uses local lead int\n", encoding="ascii")
+        self.plan = base / "plan"
+        self.plan.write_text(
+            "utt\tstretch\tseg\tsound\tstart_ms\tdur_ms\tlead_ms\tsyll\n"
+            "1\t0\t0\ta\t0\t70\t0\t0\n"
+            "1\t0\t1\ti\t70\t50\t15\t0\n"
+            "1\t0\t2\t_\t120\t90\t10\t-\n"
+            "1\t1\t3\ta\t0\t50\t0\t0\n", encoding="ascii")
+        self.features = base / "features"
+        self.features.write_text(
+            "#\tlocal\tutt\tstretch\titem\tlead\tsnd\n"
+            "#\tdur\tutt\tstretch\titem\tcls\n"
+            "local\t1\t0\t1\t-1\t5\n"
+            "local\t1\t0\t1\t-2\t5\n"
+            "dur\t1\t0\t1\t1\n"
+            "dur\t1\t0\t0\t1\n"
+            "anchors\t1\t0\t1\t0\n"
+            "local\t1\t0\t1\t15\t5\n"
+            "anchors\t1\t0\t1\t0\n"
+            "local\t1\t0\t2\t10\t0\n"
+            "pause\t1\t0\t2\t0\n"
+            "dur\t1\t1\t3\t2\n", encoding="ascii")
+        self.sounds = read_segments(self.plan, self.features)
+
+    def test_feature_selection(self):
+        sound = self.sounds[1]
+        self.assertEqual(sound.context(self.layout, "transition"), ["lead=-2"])
+        self.assertEqual(sound.context(self.layout.with_name("targets.layout"), "F2"), ["lead=15"])
+        self.assertEqual(sound.context(self.layout, "consonant"), ["cls=1"])
+        self.assertEqual(sound.start, 70)
+        self.layout.write_text("uses dur absent int\n", encoding="ascii")
+        with self.assertRaisesRegex(ValueError, "missing dur features"):
+            sound.context(self.layout, "consonant")
+
+    def test_syllable_head_and_pause(self):
+        self.assertEqual([s.role for s in self.sounds.values()], ["nucleus", "consonant", "pause", "nucleus"])
+        for i, track in ((0, "transition"), (0, "consonant"), (1, "nucleus"), (2, "transition")):
+            with self.subTest(segment=i, track=track), self.assertRaises(ValueError):
+                self.sounds[i].context(self.layout, track)
+
+    def test_plain_text(self):
+        for text in ("", " ", "a\0b", "\x60l1", "你好"):
+            with self.subTest(text=text), self.assertRaises(ValueError):
+                trace(Path("unused"), "enus", text)
+
+    def test_recording_and_session(self):
+        def render(command, **options):
+            session = command[command.index("--session") + 1]
+            self.assertEqual(session.read_text(encoding="ascii"),
+                             "lang kokr\ntext \\xc5\\xeb\\x5c\\x0a\\x61\nthen\n")
+            for arg in command:
+                if str(arg).startswith("L3="):
+                    Path(arg[3:]).write_bytes(self.plan.read_bytes())
+                if str(arg).startswith("features="):
+                    Path(arg[9:]).write_bytes(self.features.read_bytes())
+            command[command.index("-w") + 1].write_bytes(b"recording")
+
+        path = self.plan.with_name("example.wav")
+        with patch("spoken.subprocess.run", side_effect=render):
+            segments = trace(Path("unused"), "kokr", "통\\\na", path)
+            self.assertEqual(segments, self.sounds)
+            self.assertEqual(path.read_bytes(), b"recording")
+            path.write_bytes(b"keep")
+            with self.assertRaises(FileExistsError):
+                trace(Path("unused"), "kokr", "통\\\na", path)
+            self.assertEqual(path.read_bytes(), b"keep")
 
 
 class AcousticViewer(unittest.TestCase):

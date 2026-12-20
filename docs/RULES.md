@@ -67,6 +67,10 @@ Set the overall frication level in
 [adjustments to the glottal source](ADJUSTMENTS.md#adjusting-the-voice-source)
 and other voice adjustments.
 
+To find a rule by ear, [list the sounds in a sentence](RHYTHM.md#finding-a-rule-by-ear)
+and select one by its start time. The same segment number works for
+its sound length and all its acoustic tracks.
+
 Duration and acoustic programs share [phonetic groups](GROUPS.md)
 derived from each language's sound inventory. Use `rule_view.py` to
 locate their uses and preview a change to a class.

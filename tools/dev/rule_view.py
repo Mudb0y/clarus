@@ -12,6 +12,9 @@
     python3 tools/dev/rule_view.py enus B1 --entry 0
     python3 tools/dev/rule_view.py enus OQ --try modal=48
 
+    python3 tools/dev/rule_view.py kokr segments --text '통신합니다.' --wav korean.wav
+    python3 tools/dev/rule_view.py kokr consonant --text '통신합니다.' --segment 3
+    python3 tools/dev/rule_view.py kokr F2 --text '통신합니다.' --segment 3
     python3 tools/dev/rule_view.py kokr transition --entry 192
     python3 tools/dev/rule_view.py kokr transition --try sound-_a=42ms
     python3 tools/dev/rule_view.py kokr transition --uses sound-_a
@@ -23,6 +26,7 @@
     python3 tools/dev/rule_view.py zhcn nuclear.3 --try rise=1487,900
 
 Run from the checkout with Python 3.10+ and a host build of clarus-datac.
+For --text, build clarus-stage from the same sources with zig build.
 The compiler resolves conditions. The source view shows the enclosing
 blocks of the winning lines. Earlier alternatives can affect the result.
 """
@@ -504,13 +508,49 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
         print(f"  {len(changes) - limit} more changes grouped by value")
 
 
+def spoken_context(parser, args, base):
+    from spoken import trace
+
+    listing = args.track == "segments"
+    if listing and args.segment is not None:
+        parser.error("select a duration or acoustic track with --segment")
+    if not listing and args.track not in DURATIONS and args.track.removesuffix(".voice") not in ACOUSTICS:
+        parser.error("--text requires segments, a duration or an acoustic track")
+    if not listing and args.segment is None:
+        parser.error("select --segment N from the segments listing")
+    try:
+        segments = trace(args.prefix, args.language, args.text, args.wav)
+        if args.language == "plpl":
+            print("Polish inputs only. The default voice blends these with a US English rendering.")
+        if args.segment is not None and args.segment not in segments:
+            raise ValueError(f"no segment {args.segment} in this text")
+        print("  seg  sound    start_ms  dur_ms lead_ms  duration   transition")
+        if listing:
+            for segment in segments.values():
+                print(segment.summary())
+            return []
+        segment = segments[args.segment]
+        print(segment.summary())
+        if args.track.endswith(".voice"):
+            print("Voice code for this input. The voice may use the shared adjustment instead.")
+        stage = "timing" if args.track in DURATIONS else "targets"
+        return segment.context(base / f"{stage}.layout", args.track)
+    except subprocess.CalledProcessError:
+        parser.exit(1, f"{parser.prog} failed  clarus-stage reported an error\n")
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"{parser.prog} failed  {exc}\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("language", help="language directory name, e.g. fifi")
     parser.add_argument("track", help="transition, consonant, nucleus, pitch role.rank, acoustic track, "
-                                     "track.voice, targets or groups")
+                                     "track.voice, targets, groups or segments")
     parser.add_argument("context", nargs="*", help="feature=value pairs for clarus-datac")
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--text", help="trace plain text with the installed clarus-stage")
+    parser.add_argument("--wav", type=Path, help="save the same --text rendition to a new WAV file")
+    parser.add_argument("--segment", type=int, help="sound number from the segments listing for --text")
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
                       help="preview a level, length, endpoint, contour LINE=H or decline NAME=START,END")
@@ -522,14 +562,21 @@ def main():
     args = parser.parse_intermixed_args()
     if args.members and args.track != "groups":
         parser.error("--members applies to groups")
-    if args.context and (args.entry is not None or args.change is not None or args.try_group is not None or args.uses is not None):
-        parser.error("a feature context cannot be combined with --entry, --try, --try-group or --uses")
+    if args.context and any(x is not None for x in (args.text, args.entry, args.change, args.try_group, args.uses)):
+        parser.error("a feature context cannot be combined with --text, --entry, --try, --try-group or --uses")
     if args.limit < 1 or not re.fullmatch(r"[a-z]{4}", args.language):
         parser.error("use a positive limit and a four-letter language directory name")
     if any(not re.fullmatch(r"\w+=\S+", s) for s in args.context):
         parser.error("expected feature=value")
     base = Path("lang") / args.language / "data"
     inputs = [base / f for f in ("phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv")]
+    if args.text is None:
+        if args.track == "segments" or args.segment is not None or args.wav is not None:
+            parser.error("segments, --segment and --wav require --text")
+    else:
+        args.context = spoken_context(parser, args, base)
+        if args.track == "segments":
+            return
     if args.track == "targets":
         if args.context or args.change is not None or args.try_group is not None or args.entry is not None or args.uses is not None:
             parser.error("targets lists the available tracks, select a track to inspect it")

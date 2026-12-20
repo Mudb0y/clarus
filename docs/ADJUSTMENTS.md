@@ -27,6 +27,13 @@ the shared adjustments bypasses these programs altogether.
 
 ## Finding a sound in the source
 
+If you know the phrase, [find the sound by ear](RHYTHM.md#finding-a-rule-by-ear).
+Build with `zig build -Doptimize=ReleaseSmall` for this option. For
+example, use `kokr F2 --text '통신합니다.' --segment 3` to inspect
+the second formant of the `S` after `ng`.
+
+### Looking up a feature or entry number
+
 Run `zig build host -Doptimize=ReleaseSmall` once. The [source viewer](../tools/dev/rule_view.py)
 uses Python 3.10 or later. List the tracks for a language with `targets`,
 then use a track name to inspect an input or a diagnostic entry.

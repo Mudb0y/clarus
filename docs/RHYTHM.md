@@ -14,6 +14,62 @@ For the decision to split a transition, consonant releases, minimum
 lengths or vowel reductions, see [timing.rules](RULES.md#duration-settings).
 For silence see [pause rules](PAUSES.md).
 
+## Finding a rule by ear
+
+Start with a short phrase in the language you want to edit. Run these
+commands from the checkout with Python 3.10 or later.
+
+```sh
+zig build -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py kokr segments --text '통신합니다.' --wav korean.wav
+```
+
+Listen to `korean.wav` and locate the sound in the table. The first
+four rows are shown here.
+
+```text
+  seg  sound    start_ms  dur_ms lead_ms  duration   transition
+    0  th             0      20       0  consonant  -
+    1  _o            20     101      45  nucleus    yes
+    2  ng           121      89      30  consonant  yes
+    3  S            210      97      20  consonant  yes
+```
+
+The `S` starts at 210 ms. Its total duration of 97 ms includes 20 ms of
+transition. Use `--segment 3` to inspect each part or look up a formant
+at the same sound. Keep the text, including punctuation, unchanged.
+
+```sh
+python3 tools/dev/rule_view.py kokr consonant --text '통신합니다.' --segment 3
+python3 tools/dev/rule_view.py kokr transition --text '통신합니다.' --segment 3
+python3 tools/dev/rule_view.py kokr F2 --text '통신합니다.' --segment 3
+```
+
+The first command leads to the [77 ms rule](#timing-a-korean-consonant-after-ng),
+the second to the 20 ms transition and the third to the 1750 and 1850 Hz
+levels and their release timing. A `>` marks each selected line. Use the
+duration column to choose `consonant` or `nucleus`. Only the first vowel
+or diphthong in a syllable takes the nucleus rule. A dash in the last
+column means there was no ordinary transition query for this sound.
+Silence has its own [pause rules](PAUSES.md).
+
+The inspector uses the installed `clarus-stage` to render the phrase
+and collect the inputs. It uses `clarus-datac` to evaluate the current
+source with those inputs. **Rebuild after editing** so the recording,
+inputs and source agree. Use `--prefix` on each command if the build
+is outside `zig-out`. The optional `--wav` writes a new file and refuses
+to overwrite an existing one.
+
+Use plain text without inline commands. The session uses the default
+voice and the language's native text encoding. A character outside
+that encoding causes an error. The viewer keeps the last transition
+estimate when the engine revisits a sound. Acoustic tracks use the
+later input paired with the sound's time anchors. The selected rule
+gives the model result before scheduling and voice adjustments.
+For a `.voice` track, the query shows the code for this input even
+when the voice uses a shared adjustment. The [default Polish voice](polish.md)
+also runs a US English model. The viewer shows its Polish inputs only.
+
 ## Lengthening a Korean transition
 
 In the [Korean transition program](../lang/kokr/data/transition.rules),
