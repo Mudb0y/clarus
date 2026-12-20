@@ -207,3 +207,24 @@ when two-ahead!=S,Z,f,v formants=at-least-5 -> keep*2
 when formants=under-5 -> idle-capped*2
 when before!=pause,E,a,c,e,i,m,o,u,v,w,y,z -> idle*2
 otherwise -> keep*2
+
+# Frication amplitudes
+
+# On a short tail, small and whisper voices lift S by 3 dB.
+adjust A2F
+when before!=e,g,i,n after!=p tail=at-least-3ms -> keep*4
+when before=e,i after!=p join!=syllable tail=at-least-3ms -> keep*4
+when sound=d after=E -> keep*2
+when sound=d after=a,c,e,i,o,u stress=none -> keep*2
+within tail=at-least-3ms
+    when before=e,i after!=p -> keep*4
+    when before!=g,i,n,y -> keep*4
+    when interior=at-least-52ms -> keep*2
+    when before=i,y -> shared
+    otherwise -> keep*2
+end
+when sound!=S,r -> keep*2
+when sound=S voice=small-or-whisper -> +3dB*2
+when sound=S -> keep*2
+when before=f,k,p,s,t -> shared
+otherwise -> keep*2

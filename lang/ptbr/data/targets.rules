@@ -996,3 +996,24 @@ when sound=u before=k -> tilt(48)*2
 when before=k -> tilt(51)*2
 when sound=glides -> tilt(48)*2
 otherwise -> tilt(51)*2
+
+# Frication amplitudes
+
+# Stops keep four points on every band. Small and whisper
+# voices change S and Z on band two, s and z on three and four.
+adjust A2F
+when sound=stops -> keep*4
+when sound=r before=pause,R,S,f,k,p,s,t -> shared
+within voice=small-or-whisper formants=at-least-4
+    when sound=Z -> +65dB*2
+    when sound=S -> +62dB*2
+end
+otherwise -> keep*2
+
+adjust A3F A4F
+when sound=stops -> keep*4 keep*4
+when voice!=small-or-whisper -> keep*2 keep*2
+when sound=s,z formants=under-4 -> set(50dB)*2 keep*2
+when sound=s -> set(50dB)*2 +15dB*2
+when sound=z -> set(50dB)*2 +5dB*2
+otherwise -> keep*2 keep*2

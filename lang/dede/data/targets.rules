@@ -316,3 +316,258 @@ within voice=regular-female
 end
 when before=following-vocalics -> idle*2
 otherwise -> third,idle
+
+# Frication amplitudes
+
+group ordinary-third-right except s t x
+group plain-right-of-t except pause j n w
+group plain-fifth-right except pause b j l m n p r t w
+group coronals d l n r s t z
+group short-tail-right pause A R S a b d f m n r s t v z
+group stops b d g k p t
+
+# Only the second pair follows tilt. Above four formants,
+# reduce the magnitude of the coefficient from four to three.
+pattern tilt-second-pair A2F A3F
+    when formants=under-5 -> keep*2,tilt(-4)*2 keep*2,tilt(-4)*2
+    otherwise -> keep*2,tilt(-3)*2 keep*2,tilt(-3)*2
+end
+
+# Short tails separate the two-point cases. A longer tail can carry a second pair and a final point.
+adjust A2F
+within tail=under-3ms
+    when voice!=small-or-whisper -> keep*2
+    when sound=S join=none -> +3dB*2
+    when sound=S before=t -> keep*2
+    when sound=S -> +3dB*2
+    when sound!=X -> keep*2
+    when after=I,j,y -> +7dB*2
+    otherwise -> +3dB*2
+end
+when sound=k after=E,Y,i interior=at-least-88ms phoneme=J,edge -> keep*4
+when sound!=d,k,l,n,r,s,t,z before!=b phoneme=J,edge -> keep*4
+when phoneme!=J,edge -> keep*5
+within sound=k
+    when voice!=female -> keep*4
+    when two-ahead!=edge interior=at-least-88ms -> keep*4
+    when before=m voice!=regular-female -> keep*2,-2dB*2
+    when voice!=regular-female interior=at-least-88ms -> keep*2,-2dB*2
+    when interior=at-least-180ms -> keep*4
+    when interior=at-least-88ms -> keep*2,-1dB*2
+end
+when before=E voice!=regular-female next-join=word -> keep*4
+when before=U voice=regular-female next-join!=syllable -> keep*4
+when sound=k before=l after=I voice!=regular-female -> keep*2,-2dB*2
+when sound!=k before!=G,b,g,k,s,x -> keep*4
+within voice!=regular-female
+    when before=l stress=secondary -> keep*2,-2dB*2
+    when before=@,I,Y,e,i,l,oe,y next-join!=syllable -> keep*4
+    when before=@,I,Y,e,i,l,oe,y -> keep*2,-2dB*2
+end
+when before=l join!=word next-transition=under-33ms -> keep*2,-1dB*2
+when before=@,I,Y,e,i,l,o,oe,u,y voice=regular-female next-join!=syllable -> keep*4
+when sound!=k before=s after=E -> keep*4
+when sound!=k before=s -> keep*5
+when sound=coronals before=b -> keep*4
+within sound!=k
+    when before=b -> keep*2
+    when voice=small-or-whisper -> keep*2,-50dB*2
+    otherwise -> keep*4
+end
+within voice!=regular-female
+    within before!=O,S,U,b,f,o,r,u,v
+        when after!=E,Y -> keep*2,-3dB*2
+        when next-join=word -> keep*4
+        otherwise -> keep*2,-3dB*2
+    end
+    when after=Y -> keep*4
+    otherwise -> keep*2,-2dB*2
+end
+when before=A after=E,Y next-class=vowel,liquid -> keep*4
+when before=short-tail-right next-class=vowel,liquid tail=under-17ms -> keep*2,-1dB*2
+when before=O tail=at-least-12ms tail=under-17ms -> keep*2,-1dB*2
+when before=O next-join!=syllable -> keep*4
+when before=@,I,O,U,Y,e,i,l,o,oe,u,y -> keep*2,-1dB*2
+when before=pause after=E,I,Y,e,i interior=at-least-60ms -> keep*4
+when before=short-tail-right tail=under-17ms -> keep*2,-1dB*2
+when next-transition=at-least-71ms -> keep*4
+when after=A next-transition=at-least-48ms -> keep*4
+when join=none next-transition=under-48ms -> keep*4
+when before=short-tail-right -> keep*4
+when next-transition=at-least-48ms -> keep*2,-2dB*2
+apply tilt-second-pair
+
+# The third band also uses the tail to separate the two-point cases.
+adjust A3F
+within tail=under-3ms
+    when voice!=small-or-whisper -> keep*2
+    when sound=z -> +50dB*2
+    when sound=s -> +46dB*2
+    otherwise -> keep*2
+end
+when voice!=small-or-whisper phoneme!=J,edge -> keep*5
+within voice=regular-female
+    when before=l interior=at-least-100ms -> keep*4
+    when before=pause interior=at-least-180ms -> keep*4
+    when before=i after=a -> keep*4
+    within before=I
+        when join=none -> keep*4
+        when tail=at-least-17ms -> keep*4
+        when sound=k -> keep*2,-2dB*2
+    end
+end
+within before=l
+    when voice!=small-or-whisper next-duration=under-33ms -> keep*4
+    within sound=k voice=regular-female
+        when after!=I -> keep*2,-1dB*2
+        when interior=at-least-68ms -> keep*2,-2dB*2
+        apply tilt-second-pair
+    end
+end
+within voice=regular-female
+    when before=@,Y,y interior=at-least-98ms -> keep*4
+    when sound=k before=@ -> keep*2,-1dB*2
+    when sound=k before=Y,y -> keep*2,-2dB*2
+end
+when sound=coronals phoneme!=J,edge -> keep*2,+54dB*2,keep
+when phoneme!=J,edge -> keep*5
+when sound=s,t before=b,p -> keep*4
+when sound!=k,s,t before=nasals -> keep*4
+when sound=d,l,n,r,z voice=small-or-whisper -> keep*2,+55dB*2
+when sound=d,l,n,r,z before=b -> keep*4
+when sound!=k before=b -> keep*2
+when sound!=k,s,t voice=small-or-whisper -> keep*4
+when before!=pause,e,i,s voice=regular-female interior=at-least-128ms -> keep*4
+when sound!=coronals voice!=female -> keep*4
+within sound=k before=pause
+    when after=G,R,a,l,o,u -> keep*4
+    when voice=regular-female -> keep*2,-1dB*2
+    otherwise -> keep*2,-3dB*2
+end
+when sound!=k before!=s voice!=small-or-whisper -> keep*4
+when before=i voice=regular-female tail=under-17ms -> keep*2,-2dB*2
+when before=i voice=regular-female -> keep*2,tilt(-3)*2
+when sound!=k before=E~,G,a~,d,n,oe~,o~,v,w -> keep*2,set(54dB)*2
+when sound!=k before=ordinary-third-right -> keep*2,+54dB*2
+within next-join=none
+    when before=i formants=under-4 -> keep*2,-2dB*2
+    when before=i -> keep*2,-4dB*2
+    when before=@,l two-ahead!=U -> keep*2,-2dB*2
+end
+when before=A after=E voice!=regular-female -> keep*2,-2dB*2
+when sound!=k after=E voice=small-or-whisper -> keep*2,+54dB*2
+when sound!=k voice=small-or-whisper -> keep*2,+54dB*2,keep
+when sound=coronals after=E -> keep*4
+when sound=coronals -> keep*5
+within voice!=regular-female
+    when before=S,b,d,f,m,n,r,t,v,z -> keep*4
+    when before=oe after=nasals -> keep*2,-3dB*2
+    when before=oe after!=Y -> keep*4
+end
+within next-onset!=glottal
+    when before!=e,oe,s voice=regular-female -> keep*4
+    within before=oe
+        when voice=regular-female interior=at-least-98ms -> keep*4
+        when next-duration=at-least-98ms -> keep*2,-2dB*2
+        when voice=regular-female -> keep*4
+    end
+end
+when before!=e,s after=E,Y voice=regular-female -> keep*2,-1dB*2
+when before=A,E,E:,O,OE,R,S,U,a,b,d,f,m,n,o,r,t,u,v,z after!=Y -> keep*4
+when before!=e,s voice=regular-female -> keep*4
+when before=A,E,E:,O,OE,R,U,a,o,oe,u -> keep*2,-2dB*2
+within voice!=regular-female
+    when next-join!=none -> keep*4
+    when two-ahead=U -> keep*2,-3dB*2
+    when before!=e -> keep*2,-3dB*2
+    when formants=under-4 -> keep*2,-2dB*2
+    otherwise -> keep*2,-4dB*2
+end
+when next-transition=at-least-10ms tail=under-10ms -> keep*2,-2dB*2
+when before=e tail=under-17ms -> keep*2,-2dB*2
+when before=e -> keep*2,tilt(-3)*2
+when tail=at-least-10ms -> keep*4
+within two-ahead=pause,@,A,I,f,i,t two-back=A,E,k,l,r,s,t,v
+    when sound=b,m,p,w three-ahead=d -> keep*4
+    when three-ahead=pause,@,E,b,f,j,l,m,n,s,t,y,z,edge -> keep*4
+end
+apply tilt-second-pair
+
+# On small and whisper voices, lower s by 48 dB and adjust the middle pair on some stops.
+adjust A4F
+when sound=b,g,k,p phoneme!=J,edge -> keep*5
+when sound!=b,d,g,k,p,s,t -> keep*2
+when sound=s voice=small-or-whisper -> -48dB*2
+when sound=s -> keep*2
+when voice=small-or-whisper phoneme!=J,edge -> keep*2,-52dB*2,keep
+when phoneme!=J,edge -> keep*5
+when sound=b,p before=b -> keep*2
+when sound!=d,t before!=G,g,k,x voice=small-or-whisper -> keep*4
+when sound=b,p before=p -> keep*2
+when sound=d before=nasals -> keep*4
+when sound=d voice=small-or-whisper -> keep*2,-55dB*2
+when sound=d,t before=d,t -> keep*2
+within voice=small-or-whisper
+    when sound=b,p -> keep*4
+    when sound!=t -> keep*2
+    when before=b,p -> keep*4
+    when after=E -> keep*2,-52dB*2
+end
+when before=s after=E -> keep*4
+when before=s voice=small-or-whisper -> keep*2,-52dB*2,keep
+when voice=small-or-whisper -> keep*2,-52dB*2
+when before!=b,g,k,p,s -> keep*4
+when sound=d,t before=s -> keep*5
+when before=s -> keep*4
+when after=Y -> keep*2
+when sound=d,t -> keep*4
+when after=a,o,u -> keep*2
+when next-join=syllable -> keep*4
+when before=g,k -> keep*2
+otherwise -> keep*4
+
+# Only stops can change here. A final point, when present, stays at its original level.
+adjust A5F
+when sound!=stops -> keep*2
+within voice!=small-or-whisper
+    when phoneme!=J,edge -> keep*5
+    when sound=b,p before=b,p -> keep*2
+    when before=s after=E -> keep*4
+end
+when before=coronals phoneme!=J,edge -> keep*2,-53dB*2,keep
+when sound!=d,t before=s,t -> keep*4
+when before=s voice!=small-or-whisper -> keep*5
+when before=t voice!=small-or-whisper -> keep*2
+when sound=d,t phoneme!=J,edge -> keep*2,-50dB*2,keep
+when phoneme!=J,edge -> keep*5
+when sound=b,p before=b -> keep*2
+when sound!=t before!=G,d,g,k,x voice=small-or-whisper -> keep*4
+when sound=b,p voice=small-or-whisper -> keep*4
+when sound=d,t before=d -> keep*2
+when before=d -> keep*4
+when sound!=t voice=small-or-whisper -> keep*2
+when before!=b,g,k,p voice!=small-or-whisper -> keep*4
+when before=l,r next-join!=none -> keep*2,-60dB*2
+within voice!=small-or-whisper
+    when after=Y -> keep*2
+    when sound=d,t -> keep*4
+    when after=a,o,u -> keep*2
+    when next-join=syllable -> keep*4
+end
+when sound!=t before=g,k -> keep*2
+when sound!=t -> keep*4
+within next-class!=glide,pause
+    when before=S,v,x -> keep*2,-50dB*2
+    when before=G,g,k -> keep*2,-40dB*2
+    within next-join!=none
+        when before=t -> keep*2
+        when before=m -> keep*2,-51dB*2
+        when before=b,p,X -> keep*4
+        when before=Z,f,s,z -> keep*2,-53dB*2
+    end
+    when before=Z,f,s,z,X -> keep*2,-53dB*2,keep
+    when before!=plain-right-of-t next-join!=none -> keep*2,-47dB*2
+    when before!=plain-fifth-right -> keep*2,-54dB*2
+end
+when before!=following-vocalics -> keep*2,-60dB*2
+otherwise -> keep*2,-56dB*2

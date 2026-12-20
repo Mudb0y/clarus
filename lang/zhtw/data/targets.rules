@@ -133,3 +133,19 @@ otherwise -> idle*2
 adjust OQ
 when voice=female -> idle*2
 otherwise -> tilt(51)*2
+
+# Frication amplitudes
+
+group stops _b _d _g _k _p _t
+group long-frication _D _T _b _d _g _j _k _p _q _t
+
+# Only female s changes the levels. After a stop it lifts the
+# fourth band alone. Elsewhere it also lowers the other three.
+adjust A2F A3F A4F A5F
+within sound=_s
+    when voice!=female -> keep*2 keep*2 keep*2 keep*2
+    when after=stops -> keep*2 keep*2 +8dB*2 keep*2
+    otherwise -> -55dB*2 -55dB*2 +3dB*2 -50dB*2
+end
+when sound=long-frication -> keep*4 keep*4 keep*4 keep*4
+otherwise -> keep*2 keep*2 keep*2 keep*2

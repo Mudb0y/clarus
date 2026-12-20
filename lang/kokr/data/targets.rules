@@ -193,3 +193,26 @@ when before=s,t -> idle+12*2
 when before!=l -> idle+12,tilt(51)
 when after=pause -> idle+12*2
 otherwise -> idle+12,tilt(51)
+
+# Frication amplitudes
+
+group ordinary-velar-right except b g kh kk m ng ph
+group ordinary-stop-right except b g kh l m ng ph r th tt
+group velar-stops g k kh kk
+group labial-stops b p ph pp
+
+# Female SS gains 4 dB. Z can gain the same amount after certain sounds.
+adjust A4F
+when sound=SS voice=female -> +4dB*2
+when sound!=stops voice!=female -> keep*2
+when sound=velar-stops before=l,r,th,tt -> keep*4
+when sound=d,t,th,tt before=k -> keep*4
+when sound!=Z before=k -> keep*2
+when sound=d,g,k,kh,kk,t,th,tt stress!=none -> keep*4
+when sound=velar-stops before!=ordinary-velar-right -> keep*2
+when sound=labial-stops before=b,m,p,ph -> keep*2
+when sound=labial-stops -> keep*4
+when sound=stops before=ordinary-stop-right -> keep*4
+when sound!=Z -> keep*2
+when after=open-lookahead -> +4dB*2
+otherwise -> keep*2

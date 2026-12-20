@@ -400,6 +400,24 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             if (how && !rec[i + 1] && !rec[i + 2])
                 printf("  %.2s point %d, %s\n", name, i / 3 + 1, how);
         }
+    } else if (name[0] == 'A' && name[1] >= '2' && name[1] <= '5' && !strcmp(name + 2, "F.voice")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (!rec)
+            return -1;
+        if (!width)
+            printf("  use shared voice adjustment for %.3s\n", name);
+        for (int i = 0; i + 2 < width; i += 3) {
+            printf("  %.3s point %d, ", name, i / 3 + 1);
+            if (rec[i] == CLARUS_VC_KEEP)
+                printf("keep original level\n");
+            else if (rec[i] == CLARUS_VC_ABS)
+                printf("set level to %d dB\n", rec[i + 1]);
+            else if (rec[i + 2])
+                printf("add %d times tilt divided by 40 to the original level, floor at zero\n", rec[i + 2]);
+            else
+                printf("adjust original level by %+d dB, floor at zero\n", rec[i + 1]);
+        }
     } else if (name[0] == 'B' && name[1] >= '1' && name[1] <= '5' && !strcmp(name + 2, ".voice")) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);

@@ -238,6 +238,50 @@ three-syllable context with `v_class=0 v_nf=4 v_rate8k=1`. Increasing
 at either rate. The diagnostic IDs are 551 and 730 at four formants
 and 8 kHz.
 
+## Adjusting frication levels
+
+The tracks A2F through A5F set the frication levels in four frequency
+bands. In [Mandarin](../lang/zhcn/data/targets.rules) and
+[Taiwan Mandarin](../lang/zhtw/data/targets.rules), speech sound
+`_s` has the same response across all four bands. This excerpt
+shows the start of the program.
+
+```text
+adjust A2F A3F A4F A5F
+within sound=_s
+    when voice!=female -> keep*2 keep*2 keep*2 keep*2
+    when after=stops -> keep*2 keep*2 +8dB*2 keep*2
+    otherwise -> -55dB*2 -55dB*2 +3dB*2 -50dB*2
+end
+```
+
+In the female classes, a preceding stop raises only the fourth
+band. Change `+8dB*2` to `+11dB*2` to raise it by another 3 dB.
+Trace `snd=_s snd_prev=_b v_class=1` before and after the edit.
+Use `snd_prev=_V` to hear the other response. The two languages
+have different point counts outside this block.
+
+An offset such as `+50dB` adds to the original level and clamps the
+result at zero. An absolute level such as `set(50dB)` replaces the
+original value. Compare German A3F on `snd=z v_class=2 tail=2` with
+Brazilian Portuguese A3F on `snd=s v_class=2 v_nf=3`. Both mention
+50 dB but perform different operations.
+
+In [German](../lang/dede/data/targets.rules), A2F and A3F share a
+tilt adjustment. The first pair stays unchanged. For points three
+and four the adjustment is the product of the tilt and a coefficient
+divided by 40, rounded toward zero. Add it to the original level
+and clamp at zero. Try this case with four and then five formants.
+
+    zig-out/host/clarus-datac --explain targets/A3F.voice \
+      lang/dede/data/phones.tsv lang/dede/data/mouth.tsv \
+      lang/dede/data/targets.clm lang/dede/data/targets.rules \
+      snd=k snd_next=l snd_prev=I of=J tail=3 next_dur=33 v_class=1 v_nf=4
+
+The coefficient changes from −4 to −3. A stop can have a fifth
+point too. For example, on `snd=d v_class=2 of=s` German A4F uses
+`keep*2,-52dB*2,keep`. Only the middle pair changes.
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -282,7 +326,7 @@ pattern around-s DI OQ
 end
 ```
 
-Declare a pattern before use with one or two track names. Close it
+Declare a pattern before use with one to four track names. Close it
 with `end`. Inside each applicable `adjust` block, write the following
 three lines in order.
 
@@ -359,7 +403,7 @@ the vocabulary. Source inspection also shows the line that won.
 ## Syntax
 
 Each file declares `kind adjustments` and `origin measured` with source
-and corpus headers. Use a single track or two tracks on the `adjust`
+and corpus headers. Use one to four tracks on the `adjust`
 line. Each subsequent voice rule supplies one answer per track in that order.
 All conditions on a line must hold. The first matching line wins.
 An `otherwise` outside any `within` ends the program. The compiler rejects
@@ -394,6 +438,7 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `next-duration=at-least-118ms` | Following segment lasts at least 118 ms |
 | `interior=under-148ms` | Current duration minus its lead is below 148 ms |
 | `transition=under-119ms` | Current segment's lead is below 119 ms |
+| `tail=under-3ms` | Current segment's tail is shorter than 3 ms |
 | `next-transition=under-43ms` | Following segment's lead is below 43 ms |
 | `pause-length=at-least-700ms` | Following pause lasts at least 700 ms |
 | `next-pause=boundary` | Following pause kind, using none, boundary, annotation or voice |
@@ -436,7 +481,10 @@ takes precedence over either alias in a query.
 | `idle` | Start from the chosen voice's idle value for OQ, DI, B1 through B5, F4 or F5 |
 | `idle-capped` | Use the capped idle frequency on F4 or F5 |
 | `keep,idle` | Give F4 or F5 two separate point actions, separated by a comma |
-| `shared` | Emit an empty F4 or F5 adjustment and use the shared result |
+| `shared` | Emit an empty adjustment for F4, F5 or a frication band and use the shared result |
+| `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a frication level, clamping the result at zero |
+| `set(50dB)` | Set a frication level to a value from 0 to 32767 dB |
+| `tilt(-4)` | Adjust a frication level by a tilt coefficient from −60 to 60, excluding zero |
 | `third`, `third(85)` | Use a live or calibrated third of idle on OQ |
 | `tilt(51)` | Adjust OQ by a multiple of the voice tilt term |
 | `idle-34`, `idle+12` | Subtract or add percentage points to idle OQ |
@@ -444,8 +492,9 @@ takes precedence over either alias in a query.
 | `narrow(30Hz)*2` | Reduce both B1 idle widths by 30 Hz or 20 Hz according to voice class |
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
 
-Append `*2` for two identical adjustments. OQ and DI also allow `*3`
-and `*4`. The rules here describe the measured
+Append `*2` for two identical adjustments. OQ and DI allow up to four
+points. A2F through A5F allow up to five. Counts include all repetitions
+in a comma-separated sequence. The rules here describe the measured
 choices of adjustment. The arithmetic for a particular voice lives in
 [voice.c](../src/model/voice.c).
 
@@ -472,9 +521,10 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 208 outputs across 15 languages. These include
+The current files replace 231 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
-all 75 bandwidth voice outputs and all 30 upper formant voice outputs.
+all 75 bandwidth voice outputs, all 30 upper formant voice outputs and
+all 23 frication band adjustments.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
 rule covers both and inspection preserves the separate entry numbers.
@@ -517,6 +567,14 @@ the common 15-row decision for long words in comma phrases and the
 moving test around s. Most phonetic exceptions in short words are
 still empirical. These programs replace voice adjustments only. The
 underlying OQ and DI targets still come from the acoustic model.
+
+For frication we compared point counts separately from the changed
+levels. This exposed the common four-band response to `_s`, the 3 dB
+increases on several languages' second bands and the German tilt
+coefficients. The model check covers the unchanged points, including
+fifth points on German stops. Some sound groups still describe
+empirical exceptions. Base levels and the separate AF track remain
+in the model.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

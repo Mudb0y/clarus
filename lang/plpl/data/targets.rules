@@ -178,3 +178,36 @@ end
 when sound!=pause,E,L,N,R,S,Z,a,e,i,y,edge,unlisted -> keep*2
 when voice=regular-female -> idle*2
 otherwise -> keep*2
+
+# Frication amplitudes
+
+group ordinary-stop-right except G b d e g k n p t
+
+# Small and whisper voices raise L and S. Resolve d and k before the other stops.
+adjust A2F
+when sound=d before=e join!=syllable -> keep*4
+when sound=d before=E after=nasals -> keep*4
+when sound=k before=nasals -> keep*4
+when sound=d before=e stress!=none -> keep*4
+when sound=d before=E stress!=none -> keep*4
+when sound=d before=E join=syllable -> keep*2
+when sound=stops before=ordinary-stop-right -> keep*4
+when sound=L,S voice=small-or-whisper -> +3dB*2
+when sound!=b,d,g,k,p,r,t -> keep*2
+within before=e
+    when sound!=d,r -> keep*4
+    when after=E,a,c,e,i,o,u,x -> keep*2
+    when sound=d -> keep*4
+end
+when sound!=d,r,t before=d -> keep*4
+when sound=b,k before=b,k,p -> keep*2
+when sound=d,k,t before!=b,k,p -> keep*2
+when sound=d,t after=u -> keep*4
+when sound=d after=L,R,S,Z,f,s,v,z,A -> keep*4
+when sound=d -> keep*2
+when sound=r before=L,S,f,k,p,s,t -> shared
+when sound=r -> keep*2
+when before=b,k,p after=u -> keep*2
+when after!=a -> keep*4
+when before=b,k,p -> keep*4
+otherwise -> keep*2

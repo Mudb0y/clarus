@@ -200,7 +200,54 @@ pub fn main(init: std.process.Init) !void {
     if (explain.status != 0 or std.mem.find(u8, explain.stdout, location) == null or std.mem.find(u8, explain.stdout, "snd_next2 =") == null)
         t.report("shifted pattern location {s} {s}", .{ explain.stdout, explain.stderr });
 
+    // The Mandarin stop condition applies to four bands at once.
+    // Changing A4F must leave its neighbors and the non-stop case alone.
+    const mandarin = try t.read(cn ++ "targets.rules");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, mandarin, "+8dB*2", "+11dB*2"));
+    const frication = try t.run(&.{ datac, "-o", pack, cn ++ "phones.tsv", cn ++ "mouth.tsv", cn ++ "targets.clm", file }, .{});
+    if (frication.status != 0) t.report("editing frication {s}", .{frication.stderr});
+    const stop = " snd=_s snd_prev=_b v_class=1\n";
+    const vowel = " snd=_s snd_prev=_V v_class=1\n";
+    const levels = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = "A2F.voice" ++ stop ++ "A3F.voice" ++ stop ++ "A4F.voice" ++ stop ++ "A5F.voice" ++ stop ++
+            "A2F.voice" ++ vowel ++ "A3F.voice" ++ vowel ++ "A4F.voice" ++ vowel ++ "A5F.voice" ++ vowel,
+    });
+    const quiet = "= 0 0 0 0 0 0 @1\n";
+    const frication_points = quiet ++ quiet ++ "= 2 11 0 2 11 0 @1\n" ++ quiet ++
+        "= 2 -55 0 2 -55 0 @2\n= 2 -55 0 2 -55 0 @2\n= 2 3 0 2 3 0 @2\n= 2 -50 0 2 -50 0 @2\n";
+    if (levels.status != 0 or !std.mem.eql(u8, levels.stdout, frication_points))
+        t.report("four frication bands {s} {s}", .{ levels.stdout, levels.stderr });
+    const absolute = try t.run(&.{ datac, "--explain", "targets/A3F.voice", pt ++ "phones.tsv", pt ++ "mouth.tsv", pt ++ "targets.clm", pt ++ "targets.rules", "snd=s", "v_class=2", "v_nf=3" }, .{});
+    if (absolute.status != 0 or std.mem.find(u8, absolute.stdout, "A3F point 2, set level to 50 dB") == null)
+        t.report("fixed level {s} {s}", .{ absolute.stdout, absolute.stderr });
+    const burst = "A3F.voice snd=k snd_next=l snd_prev=I v_class=1 tail=3 next_dur=33 of=J ";
+    const german = try t.run(&.{ datac, "--eval", "targets", phones, mouth, model, rules }, .{
+        .stdin = "A2F.voice snd=S v_class=2 tail=2\nA2F.voice snd=S v_class=2 tail=3 of=J\n" ++
+            burst ++ "v_nf=4\n" ++ burst ++ "v_nf=5\nA4F.voice snd=d v_class=2 of=s\nA5F.voice snd=d v_class=2 of=s\n",
+    });
+    const burst_points = "= 2 3 0 2 3 0 @6\n= 0 0 0 0 0 0 0 0 0 0 0 0 @438\n" ++
+        "= 0 0 0 0 0 0 2 0 -4 2 0 -4 @164\n= 0 0 0 0 0 0 2 0 -3 2 0 -3 @165\n" ++
+        "= 0 0 0 0 0 0 2 -52 0 2 -52 0 0 0 0 @31\n= 0 0 0 0 0 0 2 -50 0 2 -50 0 0 0 0 @38\n";
+    if (german.status != 0 or !std.mem.eql(u8, german.stdout, burst_points))
+        t.report("frication tail and tilt {s} {s}", .{ german.stdout, german.stderr });
+
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "+46dB", .to = "46dB" },
+        .{ .from = "+46dB", .to = "+46Hz" },
+        .{ .from = "+46dB", .to = "+32768dB" },
+        .{ .from = "+46dB", .to = "-32769dB" },
+        .{ .from = "+46dB", .to = "-0dB" },
+        .{ .from = "+46dB", .to = "+-2dB" },
+        .{ .from = "+46dB", .to = "idle" },
+        .{ .from = "+46dB", .to = "shared" },
+        .{ .from = "set(54dB)", .to = "set(-1dB)" },
+        .{ .from = "set(54dB)", .to = "set(54)" },
+        .{ .from = "set(54dB)", .to = "set(32768dB)" },
+        .{ .from = "tilt(-4)", .to = "tilt(-61)" },
+        .{ .from = "tilt(-4)", .to = "tilt(0)" },
+        .{ .from = "keep*5", .to = "keep*6" },
+        .{ .from = "keep*5", .to = "keep*4,keep*2" },
+        .{ .from = "tail=under-3ms", .to = "tail=under-3" },
         .{ .from = "adjust F4 F5", .to = "adjust F4 F5\napply missing" },
         .{ .from = "adjust F4 F5", .to = "pattern a F4\nend\nadjust F4 F5" },
         .{ .from = "adjust F4 F5", .to = "pattern a F4\napply a\nend\nadjust F4 F5" },

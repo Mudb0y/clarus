@@ -103,7 +103,7 @@ static const struct {
     { "syllable-index", "syl_in_word", false }, { "syllable-from-end", "syl_from_end", false },
     { "formants", "v_nf", false }, { "duration", "dur", true },
     { "interior", "interior", true }, { "next-transition", "next_lead", true }, { "next-duration", "next_dur", true },
-    { "pause-length", "pause_ms", true }, { "transition", "lead", true },
+    { "pause-length", "pause_ms", true }, { "transition", "lead", true }, { "tail", "tail", true },
     { "syllables-left", "syl_to_end", false }, { "words-left", "w_to_end", false }
 };
 
@@ -332,17 +332,57 @@ static bool quotient(char *token, int16_t *point)
     return true;
 }
 
-/* Source tracks can carry a glottal onset followed by a vowel.
-   Upper formants have at most two endpoints and can also defer
-   the whole track to the common voice adjustment. */
-static bool sequence(char *token, bool upper, bool oq, dc_action *a)
+/* A signed level adjusts the measured point. set(...) replaces it.
+   The tilt term uses the same integer scaling as open quotient. */
+static bool amplitude(char *token, int16_t *point)
+{
+    size_t n = strlen(token);
+    long long value;
+    if (n > 6 && !strncmp(token, "tilt(", 5) && token[n - 1] == ')') {
+        token[n - 1] = 0;
+        if (!clarus_datac_int(token + 5, -60, 60, &value) || !value)
+            return false;
+        point[0] = CLARUS_VC_LIN;
+        point[2] = (int16_t)value;
+        return true;
+    }
+    bool fixed = n > 7 && !strncmp(token, "set(", 4) && token[n - 1] == ')';
+    if (fixed) {
+        token[--n] = 0;
+        token += 4;
+        n -= 4;
+    }
+    if (n < 3 || strcmp(token + n - 2, "dB"))
+        return false;
+    token[n - 2] = 0;
+    if (fixed) {
+        if (!clarus_datac_int(token, 0, INT16_MAX, &value))
+            return false;
+        point[0] = CLARUS_VC_ABS;
+    } else {
+        if ((*token != '+' && *token != '-') || token[1] < '0' || token[1] > '9' ||
+            !clarus_datac_int(token + 1, 1, *token == '-' ? 32768 : INT16_MAX, &value))
+            return false;
+        if (*token == '-')
+            value = -value;
+        point[0] = CLARUS_VC_LIN;
+    }
+    point[1] = (int16_t)value;
+    return true;
+}
+
+enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION };
+
+/* Upper formants have two endpoints, glottal onsets can precede
+   a second pair, and a stop can have a fifth frication point. */
+static bool sequence(char *token, enum point_kind kind, dc_action *a)
 {
     const int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
-    if (upper && !strcmp(token, "shared")) {
+    if ((kind == UPPER || kind == FRICATION) && !strcmp(token, "shared")) {
         a->width = 0;
         return true;
     }
-    int limit = upper ? 2 : 4;
+    int limit = kind == UPPER ? 2 : kind == FRICATION ? 5 : 4;
     a->width = 0;
     do {
         char *next = strchr(token, ',');
@@ -351,7 +391,7 @@ static bool sequence(char *token, bool upper, bool oq, dc_action *a)
         char *times = strchr(token, '*');
         int repeat = 1;
         if (times) {
-            if (times[1] < '2' || times[1] > '4' || times[2])
+            if (times[1] < '2' || times[1] > '0' + limit || times[2])
                 return false;
             repeat = times[1] - '0';
             *times = 0;
@@ -361,11 +401,14 @@ static bool sequence(char *token, bool upper, bool oq, dc_action *a)
         int16_t point[3] = { 0 };
         if (!strcmp(token, "keep"))
             point[0] = CLARUS_VC_KEEP;
-        else if (!strcmp(token, "idle"))
+        else if (kind == FRICATION) {
+            if (!amplitude(token, point))
+                return false;
+        } else if (!strcmp(token, "idle"))
             point[0] = (int16_t)idle;
-        else if (upper && !strcmp(token, "idle-capped"))
+        else if (kind == UPPER && !strcmp(token, "idle-capped"))
             point[0] = (int16_t)(idle | (CLARUS_VC_UNMAPPED << 4));
-        else if (!oq || !quotient(token, point))
+        else if (kind != OPEN_QUOTIENT || !quotient(token, point))
             return false;
         for (int i = 0; i < repeat; i++) {
             memcpy(a->values + a->width, point, sizeof point);
@@ -378,10 +421,14 @@ static bool sequence(char *token, bool upper, bool oq, dc_action *a)
 
 static bool action(char *token, const char *name, dc_action *a)
 {
-    bool upper = !strcmp(name, "F4.voice") || !strcmp(name, "F5.voice");
-    bool oq = !strcmp(name, "OQ.voice");
-    if (upper || oq || !strcmp(name, "DI.voice"))
-        return sequence(token, upper, oq, a);
+    if (!strcmp(name, "F4.voice") || !strcmp(name, "F5.voice"))
+        return sequence(token, UPPER, a);
+    if (!strcmp(name, "OQ.voice"))
+        return sequence(token, OPEN_QUOTIENT, a);
+    if (!strcmp(name, "DI.voice"))
+        return sequence(token, IRREGULARITY, a);
+    if (name[0] == 'A')
+        return sequence(token, FRICATION, a);
     char *times = strchr(token, '*');
     if (times && strcmp(times, "*2"))
         return false;
@@ -482,7 +529,8 @@ static bool hold(dc_select **tracks, int count, unsigned row, char **w, int n)
 static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, char *name, bool shaped,
                         dc_select **list)
 {
-    static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "F4", "F5", "B1", "B2", "B3", "B4", "B5", NULL };
+    static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "F4", "F5", "B1", "B2", "B3", "B4", "B5",
+                                         "A2F", "A3F", "A4F", "A5F", NULL };
     static const char *const held[] = { "FL", "FTP", "FTZ", NULL };
     char output[16];
     int16_t value = 0;
@@ -542,9 +590,11 @@ static bool narrow(dc_select *s, unsigned r, char *arg)
 /* A scope adds its conditions to each enclosed row. It costs no
    stack or control instructions at synthesis time. Each nested
    scope must add at least one new predicate. */
+enum { MAX_COLUMNS = 4 };
+
 typedef struct scope {
     struct scope *parent;
-    dc_clause prefix[3];
+    dc_clause prefix[MAX_COLUMNS];
     unsigned first;
     bool closed;
 } scope;
@@ -608,7 +658,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
     scope *current = NULL;
     pattern *patterns = NULL;
     bool defining = false;
-    dc_select *tracks[3];
+    dc_select *tracks[MAX_COLUMNS];
     int count = 0;
     if (nfile != 1 || f->kind_arg) {
         clarus_datac_error(dc, f, 0, "expected one voice adjustments file");
@@ -628,7 +678,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             continue;
         }
         if (!count && !strcmp(w[0], "pattern")) {
-            if (n < 3 || n > 4 || find_pattern(patterns, w[1]))
+            if (n < 3 || n > MAX_COLUMNS + 2 || find_pattern(patterns, w[1]))
                 goto bad;
             pattern *p = clarus_datac_alloc(dc, sizeof *p);
             p->name = w[1];
@@ -643,7 +693,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             continue;
         }
         bool shaped = !strcmp(w[0], "hold");
-        if (!count && n >= 2 && (shaped ? n <= 4 : !strcmp(w[0], "adjust") && n <= 3)) {
+        if (!count && n >= 2 && (shaped ? n <= 4 : !strcmp(w[0], "adjust") && n <= MAX_COLUMNS + 1)) {
             count = n - 1;
             for (int j = 0; j < count; j++)
                 if (!(tracks[j] = begin(dc, f, line, w[j + 1], shaped, &dc->adjustments)))
@@ -699,7 +749,7 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             goto bad;
         }
         scope *child = within ? clarus_datac_alloc(dc, sizeof *child) : NULL;
-        dc_clause *row[3];
+        dc_clause *row[MAX_COLUMNS];
         for (int j = 0; j < count; j++) {
             row[j] = within ? &child->prefix[j] : &tracks[j]->rules[r];
             if (current)

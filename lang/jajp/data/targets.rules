@@ -410,3 +410,23 @@ when three-ahead=r word-size=under-6 -> idle
 when three-ahead!=y -> idle*2
 when sound=i -> idle*2
 otherwise -> idle
+
+# Frication amplitudes
+
+group short-frication except d g k p t
+
+# A third-band lift on female S becomes a two-band lift
+# for small and whisper voices with fewer than four formants.
+adjust A2F A3F
+within sound=S
+    when voice=small-or-whisper formants=under-4 -> +3dB*2 +3dB*2
+    when voice=female -> keep*2 +3dB*2
+    otherwise -> keep*2 keep*2
+end
+within sound=r before=i,y
+    when after=pause,edge -> keep*2 keep*4
+    when before=y -> keep*2 keep*4
+end
+when sound=short-frication -> keep*2 keep*2
+when before=stops -> keep*2 keep*2
+otherwise -> keep*4 keep*4

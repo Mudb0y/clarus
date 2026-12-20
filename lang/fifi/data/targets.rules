@@ -538,3 +538,24 @@ when sound=n before!=liquids -> tilt(51)*2
 when sound=n -> tilt(48)*2
 when before=n -> tilt(48)*2
 otherwise -> tilt(51)*2
+
+# Frication amplitudes
+
+group ordinary-right-of-r except S f k p s t
+
+# A longer tail usually adds a pair. With a short tail,
+# doubled s or s following a fricative has just one point.
+adjust A2F
+within tail=at-least-3ms
+    when before=n -> keep*2
+    otherwise -> keep*4
+end
+within sound=r
+    when before=ordinary-right-of-r -> keep*2
+    when interior=under-69ms -> shared
+    otherwise -> keep*2
+end
+when sound=s before=s -> keep
+when sound=s after=fricatives -> keep
+when sound=S,Z voice=small-or-whisper -> +3dB*2
+otherwise -> keep*2
