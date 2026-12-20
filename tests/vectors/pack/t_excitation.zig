@@ -117,9 +117,34 @@ pub fn main(init: std.process.Init) !void {
         }
     }
 
+    // Four alternating holds can meet at an anchor without merging.
+    // Compare every reported time and level with the explicit form.
+    const holds = [_][]const u8{
+        "pulse base-3dB 0dB A A+15 A+16 M M R-10 R-9 R",
+        "45dB A A+15 0dB A+16 M 45dB M R-10 0dB R-9 R",
+    };
+    var pulse_trace: ?[]const u8 = null;
+    for (holds) |answer| {
+        try t.write(edit, t.fmt("{s}excitation " ++ start ++ "{s}\n", .{ header, answer }));
+        const four = try t.run(&compile, .{});
+        if (four.status != 0) t.report("cannot compile four holds {s}", .{four.stderr});
+        const result = try t.run(&.{ dc, "--explain", "targets/AV", "--pack", pack }, .{});
+        if (result.status != 0 or std.mem.find(u8, result.stdout, "45 45 0 0 45 45 0 0  (entry ") == null or
+            std.mem.find(u8, result.stdout, "AV point 4, 0 at M\n  AV point 5, 45 at M\n") == null or
+            std.mem.find(u8, result.stdout, "AV point 8, 0 at R\n") == null)
+            t.report("wrong alternating holds {s} {s}", .{ result.stdout, result.stderr });
+        if (pulse_trace) |trace| {
+            if (!std.mem.eql(u8, trace, result.stdout))
+                t.report("pulse trace differs from explicit holds {s} {s}", .{ trace, result.stdout });
+        } else pulse_trace = result.stdout;
+    }
+
     const bad = [_][]const u8{
         start ++ "pulse base 0dB A R R B B",
         start ++ "pulse base 0dB A R R B B NA R",
+        start ++ "pulse base 0dB A R R B B NA R bad",
+        start ++ "pulse base 0dB A R R B B NA R R R",
+        start ++ "pulse base 0dB A R R B B NA R R R R",
         start ++ "pulse base 0dB A R R bad B NA",
         start ++ "pulse base 101dB A R R B B NA",
         start ++ "pulse missing 0dB A R R B B NA",

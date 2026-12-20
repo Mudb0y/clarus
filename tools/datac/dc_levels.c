@@ -233,21 +233,23 @@ static bool tilt_intervals(dc_select *s, unsigned row, int line, const dc_timed_
     return true;
 }
 
-/* Three held intervals, with the last returning to the first level.
-   Keep the six anchors independent, including repeated boundaries. */
+/* Three or four holds alternate between two levels. Each hold keeps
+   both of its time anchors, including coincident boundaries. */
 static bool pulse(dc_select *s, unsigned row, int line, const dc_timed_level *levels, char **w, int n)
 {
     dc_action *a = &s->actions[row];
-    int16_t outer, inner;
-    if (n != 9 || !gain(levels, w[1], 0, &outer) || !gain(levels, w[2], 0, &inner))
+    int16_t value[2];
+    int points = n - 3;
+    if ((points != 6 && points != 8) ||
+        !gain(levels, w[1], 0, &value[0]) || !gain(levels, w[2], 0, &value[1]))
         return false;
-    a->points = clarus_datac_alloc(s->dc, 6 * sizeof *a->points);
-    for (int i = 0; i < 6; i++) {
+    a->points = clarus_datac_alloc(s->dc, (size_t)points * sizeof *a->points);
+    for (int i = 0; i < points; i++) {
         if (!dc_time_form(s->dc, s->file, line, w[i + 3], &a->points[i]))
             return false;
-        a->values[i + 1] = (i == 2 || i == 3) ? inner : outer;
+        a->values[i + 1] = value[(i / 2) % 2];
     }
-    a->width = 7;
+    a->width = points + 1;
     return true;
 }
 

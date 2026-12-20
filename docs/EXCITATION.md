@@ -46,6 +46,72 @@ To change only this one branch, replace the middle name on the
 `pulse` line with `45dB`. Changing the declaration affects all uses,
 including 446 distinct six-point timings on Italian AV.
 
+## Changing the noise on Spanish rr
+
+The [Spanish program](../lang/eses/data/aspiration.rules) uses two
+levels for the alternating aspiration noise on the sound `R`. Find
+the first rr in “El perro corre por la carretera.” with these commands.
+
+```sh
+zig build -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py eses AH --text 'El perro corre por la carretera.' --segment 4
+python3 tools/dev/rule_view.py eses AH --scope rhotic-high
+python3 tools/dev/rule_view.py eses AH --try rhotic-high=32dB --limit 3
+```
+
+In the original voice, the first rr starts at 229 ms. Its transition
+lasts 50 ms. The winning answer at entry 2867 starts the noise at the
+end of that transition, holds it at 20 dB, falls to 0 dB in the middle,
+then returns to 20 dB.
+
+```text
+level rhotic-high 20dB
+level rhotic-low 0dB
+```
+
+```text
+when interior=under-73ms -> pulse rhotic-high rhotic-low A A+19 A+20 R-21 R-20 R
+```
+
+Change the high declaration to `level rhotic-high 32dB` and rebuild.
+Both outside holds rise to 32 dB. The two middle points stay at 0 dB.
+For a narrower change, replace the high name with `32dB` on this
+answer alone. Every context that selects this answer shares that edit.
+The low and high names refer to the levels, regardless of which comes
+first. Try an example with four holds.
+
+```sh
+python3 tools/dev/rule_view.py eses AH --entry 122
+```
+
+```text
+when after=fricatives -> pulse rhotic-low rhotic-high A A+15 A+16 M+3 A>R@1/2 R-10 R-9 R
+```
+
+| Hold | Points | Original AH | With the shared edit |
+|---|---|---:|---:|
+| First | `A`, `A+15` | 0 dB | 0 dB |
+| Second | `A+16`, `M+3` | 20 dB | 32 dB |
+| Third | `A>R@1/2`, `R-10` | 0 dB | 0 dB |
+| Fourth | `R-9`, `R` | 20 dB | 32 dB |
+
+The declarations are local to each file. We used the compiler's
+sound coverage to link alternating 0 and 20 dB answers only where
+every reachable sound is `R`. A pulse shared with the lateral `L`,
+for example, keeps literal levels. The two controls cover the same
+entries in each language, including both starting orders where present.
+
+| Aspiration file | Answers | Diagnostic entries |
+|---|---:|---:|
+| [Spanish, Spain](../lang/eses/data/aspiration.rules) | 1,446 | 1,861 |
+| [Spanish, US](../lang/esus/data/aspiration.rules) | 1,554 | 2,091 |
+| [Finnish](../lang/fifi/data/aspiration.rules) | 487 | 646 |
+
+Run `python3 tests/tools/check_voicing.py --aspiration` to recheck
+these scopes and the existing Italian pair. The counts measure rule
+coverage. They give no estimate of how often the pulses occur in speech.
+Restore the high level to 20 dB to reproduce the original voice.
+
 ## Inspecting a choice
 
 From the checkout in Bash, build the compiler and inspect the
@@ -193,11 +259,23 @@ building the program. There is no new runtime operation.
   Supply at least one time after it. Drops can be chained. For
   example, `50dB A down 3dB R R down 47dB B` gives 50, 47, 47, 0.
   Every level must stay within the allowed range.
-* A `pulse` is a complete answer. Write the outer and middle
-  levels followed by exactly six times. The compiler expands both
-  `pulse` and `down` into ordinary point records.
+* A `pulse` is a complete answer. Write two levels followed by six or
+  eight times. Each pair of times holds one level. Six points give the
+  sequence first, second, first. Eight add one more hold at the second
+  level. The compiler expands both `pulse` and `down` into ordinary
+  point records.
 
 ## Origin and limits
+
+We found the four-hold form in 768 explicit answers at Clarus
+`e1464bf`. The two levels alternated at every pair of points in 641
+aspiration answers and 127 voicing answers. We kept each time expression
+in order, including repeated times. The three new pairs of rhotic
+controls use the same snapshot. The acoustic programs compiled to the
+same bytes in all 15 languages. For each new pair we also compared an
+edit of each level separately against explicitly changing that level
+on each qualifying answer. The levels and timing come from Clarus
+measurements whose earlier provenance remains unverified.
 
 The programs were inferred from each local Clarus `targets.clm` at
 `3e41be0`. We compared the two decisions over 31,032,106 intersecting
