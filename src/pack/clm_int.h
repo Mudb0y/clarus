@@ -88,8 +88,30 @@ typedef struct clm_use {
 } clm_use;                  /* 12 bytes */
 
 enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
-       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT };
+       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE };
 enum { CLM_MAX_COUNT = 8 };
+
+static inline bool clm_blocks(unsigned type)
+{
+    return type == CLM_O_COUNT || type == CLM_O_PLACE;
+}
+
+/* Return true for a result and false for a signed predicate index.
+   Counts reserve the first nine opcodes for literals. Placement uses
+   the low bit as the tag so both records and tests can be large. */
+static inline bool clm_block_result(unsigned type, uint32_t *op)
+{
+    if (type == CLM_O_PLACE) {
+        bool result = !(*op & 1);
+        *op >>= 1;
+        return result;
+    }
+    if (*op <= CLM_MAX_COUNT)
+        return true;
+    *op -= CLM_MAX_COUNT + 1;
+    return false;
+}
+
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
@@ -124,7 +146,7 @@ static inline bool clm_compare(const clm_guard *g, int32_t value)
            g->op == CLM_G_HIGH_LT ? value < g->arg : value != arg;
 }
 
-/* SELECT, LENGTH, FLAG and COUNT use the same predicates as GUARD and choose
+/* SELECT, LENGTH, FLAG, COUNT and PLACE use the same predicates as GUARD and choose
    the first matching result. A second list is consulted only
    for diagnostic entry numbers, including distinct equal-valued leaves. */
 enum { CLM_SELECT_MAX = 16, CLM_STREAM = 128, CLM_TEST_ID = 127 };
@@ -427,6 +449,24 @@ static inline bool clm_read_uleb(const uint8_t *buf, uint32_t end, uint32_t *pos
         }
     }
     return false;
+}
+
+/* A placement trace appends a positive predicate, then emits zero
+   or more successive clauses, dropping one test after each clause. */
+static inline bool clm_trace_step(const uint8_t *code, uint32_t end, uint32_t *at,
+                                  unsigned *id, unsigned *drop)
+{
+    uint32_t op;
+    if (!clm_read_uleb(code, end, at, &op))
+        return false;
+    *id = op >> 2;
+    *drop = op & 3;
+    if (*drop == 3) {
+        if (*at >= end)
+            return false;
+        *drop += code[(*at)++];
+    }
+    return true;
 }
 
 /*

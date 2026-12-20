@@ -914,7 +914,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
                 compare.addFileInput(b.path(path));
             }
             if (std.mem.eql(u8, stage, "pitch")) {
-                for ([_][]const u8{ "accents", "counts" }) |kind| {
+                for ([_][]const u8{ "accents", "counts", "placement", "placement-ordinary", "placement-nuclear", "placement-final" }) |kind| {
                     const path = b.fmt("lang/{s}/data/{s}.rules", .{ lang, kind });
                     if (!exists(b, path)) continue;
                     scripts.append(arena, path) catch @panic("OOM");

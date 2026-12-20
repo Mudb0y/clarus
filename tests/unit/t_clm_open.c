@@ -891,6 +891,51 @@ static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
         out->unit = 2;
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
     }
+    /* Return record zero if alpha == 16 and beta != 0. The independent
+       trace tests alpha == 16, beta < 9 and beta == 0, then tries
+       successively shorter prefixes and finally the empty clause. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        out->type = CLM_O_PLACE;
+        out->c = s->traces = 4;
+        t[1] = (clm_guard){ F_B, CLM_N_LT, 9 };
+        uint8_t *code = (uint8_t *)(void *)(t + s->total);
+        const uint8_t rows[12] = { 6, 65, 3, 3, 1, 0, 2, 64, 4, 3, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_entries(&m, 7), 4u);
+        for (unsigned j = 0; j < 4; j++) {
+            int w1 = 0, w2 = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j == 3 ? 15 : 16;
+            v[F_B] = j == 0 ? 0 : j == 1 ? 8 : 9;
+            const int16_t *fast = clarus_clm_record(&m, 7, v, &w1, NULL);
+            const int16_t *trace = clarus_clm_record(&m, 7, v, &w2, &entry);
+            CHECK(fast && fast == trace);
+            CHECK_EQ(w1, w2);
+            CHECK_EQ(w1, j == 1 || j == 2 ? 2 : 1);
+            CHECK_EQ(entry, j);
+        }
+        /* Missing or out-of-range record, invalid predicate, prefix
+           underflow, unclosed prefix, truncated operand and padding. */
+        const uint8_t bad[][2] = {
+            { 5, 1 }, { 6, 126 }, { 1, 69 }, { 7, 72 }, { 7, 66 },
+            { 9, 2 }, { 10, 1 }, { 11, 1 }
+        };
+        for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            code[bad[j][0]] = bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, rows, sizeof rows);
+        }
+        memset(code + 9, 128, 3);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(code, rows, sizeof rows);
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
     /* One outer pitch test, a negated inner test and two defaults.
        Two diagnostic paths share the large unsigned cut. */
     memcpy(copy, base, sz);

@@ -10,6 +10,7 @@ typedef struct dc_action {
     int16_t values[3 * DC_MAX_POINTS]; /* A form and two operands per point. */
     int width;
     uint8_t start, end;
+    clarus_clm_tform time;          /* One pitch point, relative to values[1]. */
 } dc_action;
 
 /* Keep polarity separate from all fifteen bits of the predicate ID.
@@ -26,7 +27,7 @@ typedef struct dc_select {
     const clarus_datac_file *file;
     const char *name;
     int line;
-    bool shaped;
+    bool shaped, placement;
     enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT } result;
     int32_t units;                  /* ticks per ms for durations */
     int16_t level;
@@ -46,7 +47,12 @@ typedef struct dc_select {
 } dc_select;
 
 const char *const *dc_adjustment_labels(const char *feature);
-enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS };
+enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_OWNERSHIP, DC_COUNTS, DC_PLACEMENT };
+const char *dc_placement_output(clarus_datac *dc, const char *role);
+typedef struct dc_span dc_span;
+bool dc_define_span(clarus_datac *dc, dc_span **spans, char **words, int n);
+bool dc_placement_action(dc_action *a, const dc_span *spans, char **words, int n);
+void dc_explain_placement(int base, const clarus_clm_tform *form);
 enum dc_section_kind dc_timing_section(const char *name);
 int dc_parse_scalar(clarus_datac *dc, const clarus_datac_file *f, int first, int32_t unit, enum dc_section_kind section);
 void dc_select_test_space(dc_select *s, unsigned id);

@@ -9,8 +9,9 @@ shows how to give two occurrences of the same sound different sources.
 For a first edit to a pronunciation, try the [Spanish nasal rule](SEGMENTS.md).
 All 15 languages also have [duration settings](#duration-settings),
 [pause rules](PAUSES.md), [transition decisions](#transition-decisions),
-[consonant releases](#consonant-releases) and
-[pitch settings](#pitch-settings), together with [pitch target counts](COUNTS.md) and
+[consonant releases](#consonant-releases),
+[pitch settings](#pitch-settings), [pitch target counts](COUNTS.md),
+[pitch target placement](PLACEMENT.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
@@ -30,7 +31,8 @@ With `-Drule-vm`, all 15 languages use `data/realise.rules` in place of
 and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings and [target ownership](#pitch-ownership)
 come from `data/pitch.rules`. Edit the number of pitch targets per
-syllable in [`data/counts.rules`](COUNTS.md).
+syllable in [`data/counts.rules`](COUNTS.md). Move individual contour
+points in [`data/placement*.rules`](PLACEMENT.md).
 Where present, `data/accents.rules` supplies the accent tables.
 `data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),

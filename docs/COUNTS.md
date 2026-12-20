@@ -81,7 +81,8 @@ Use only the roles present in that language's model. Fixed counts stay
 in the fixed settings where applicable. A missing output starts at zero.
 With [`count-from accent`](RULES.md#pitch-settings), successful alignment
 of the accent targets can replace the predicted count. The engine puts
-the resolved count in `item_count` before choosing heights and times.
+the resolved count in `item_count` before choosing heights and
+[placing each point in time](PLACEMENT.md).
 Adding a target does not supply a new height or timing rule for it.
 
 ## Writing rules

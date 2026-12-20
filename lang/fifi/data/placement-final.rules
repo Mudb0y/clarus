@@ -1,0 +1,593 @@
+#: clarus-data 1
+#: kind placement
+#: lang fifi
+#: origin measured
+#: source Target placements inferred from the Clarus fifi pitch.clm model at 3e41be0
+#: corpus Existing pitch measurements documented in that model
+
+classes approximants glide,liquid
+classes sonorant-consonants glide,liquid,nasal
+classes oral-sonorants vowel,glide,liquid
+classes sonorant-consonants-or-fricative glide,liquid,nasal,fricative
+classes consonants-without-affricates glide,liquid,nasal,fricative,stop
+levels low-levels weak,unaccented
+
+span approach before previous-lead..start
+span rhyme nucleus-lead..syllable-end
+span nucleus-to-end start..syllable-end
+
+final.1
+within coda-class=$consonants-without-affricates
+  within word-accent=weak,unaccented,accented
+    within coda-class=glide
+      when syllable-duration=under-192ms -> 85% $rhyme
+      otherwise -> 85% split..syllable-end
+    end
+    within coda-class!=$sonorant-consonants
+      when nucleus-duration=at-least-95ms -> 55% nucleus-lead..next-lead
+      when nuclear-tone!=plain,1 last-height=under-44% -> 10% start..next-lead
+      otherwise -> 55% split..next-lead
+    end
+    when nucleus-duration=under-104ms phrase-type!=statement,comma,semicolon,question,double-question -> 10% start..next-lead
+    within nucleus-duration=at-least-104ms
+      when syllable-duration=under-241ms -> 85% nucleus-lead..next-lead
+      when phrase-type!=statement,comma,semicolon,question,double-question -> 10% start..next-lead
+    end
+    otherwise -> 85% split..next-lead
+  end
+  within coda-class!=glide
+    within syllable-size=under-3 nucleus-duration=at-least-115ms
+      within nucleus-duration=under-156ms
+        when syllable-duration=under-201ms previous-class!=vowel -> 75% nucleus-lead..next-lead
+        when syllable-duration=at-least-201ms coda-class!=$approximants -> 75% nucleus-lead..next-lead
+      end
+      when nucleus-duration=at-least-156ms syllable-duration=at-least-282ms -> 75% nucleus-lead..next-lead
+    end
+    within syllable-size=at-least-3 stress!=none,primary
+      when target-gap=at-least-52ms -> first 10% lead-end..end
+      when nucleus-duration=under-168ms -> 66% start..next-lead
+      otherwise -> 28% start..next-lead
+    end
+    otherwise -> 75% split..next-lead
+  end
+  within syllable-duration=at-least-319ms
+    within stress=none,primary
+      when pre-nucleus=under-26ms -> 75% nucleus-lead..second-lead
+      otherwise -> 75% start..second-lead
+    end
+    when last-height=under-71% -> 28% start..second-lead
+    otherwise -> first 58% previous-lead..end
+  end
+  within nucleus-duration=at-least-103ms
+    when syllable-duration=under-270ms -> 75% $rhyme
+    otherwise -> 75% split..second-lead
+  end
+  when nucleus-duration=under-91ms pre-nucleus=under-83ms -> 75% start..second-lead
+end
+within coda-class!=$consonants-without-affricates
+  within word-accent=weak,unaccented,accented
+    when phrase-type!=statement,comma,semicolon,question,double-question -> 10% split..syllable-end
+    when nucleus-duration=at-least-125ms syllable-duration=under-186ms -> 85% $rhyme
+    otherwise -> 85% split..syllable-end
+  end
+  within nucleus-duration=at-least-176ms
+    when stress=none,primary -> 75% $rhyme
+    when previous-accent=weak,unaccented,accented -> 28% $nucleus-to-end
+    otherwise -> 51% syllable-start..following-lead
+  end
+  within onset-size=under-1 nucleus-duration=at-least-129ms
+    within last-class=at-least-1
+      when target-gap=105..115ms -> 52% syllable-start..following-lead
+      otherwise -> 75% $rhyme
+    end
+    when syllable-duration=under-140ms -> 75% $rhyme
+  end
+  when onset-size=at-least-1 stress!=none,primary -> 90% $approach
+end
+otherwise -> 75% split..syllable-end
+
+final.2
+within coda-class!=$consonants-without-affricates
+  within nucleus-duration=at-least-172ms
+    when stress=none,primary -> 99% $rhyme
+    otherwise -> 75% $nucleus-to-end
+  end
+  within nucleus-duration=at-least-129ms
+    within syllable-duration=under-159ms
+      within word-size=at-least-3 nucleus-duration=at-least-140ms last-class=under-1
+        when target-gap=under-75ms -> 99% split..syllable-end
+        otherwise -> 72% nucleus-lead..following-lead
+      end
+      otherwise -> 99% $rhyme
+    end
+    when syllable-duration=under-166ms last-class=at-least-2 -> 99% $rhyme
+  end
+  otherwise -> 99% split..syllable-end
+end
+within syllable-size=under-4
+  within stress!=none,primary
+    when target-gap=under-52ms -> 75% start..next-lead
+    otherwise -> 56% start..next-lead
+  end
+  within nucleus-duration=under-192ms nuclear-tone=plain,1,lifted coda-class=$approximants
+    when nucleus-duration=under-68ms pre-nucleus=under-58ms -> syllable-end -1ms
+    when nucleus-duration=at-least-147ms last-high=under-85% -> syllable-end -1ms
+  end
+  when nucleus-duration=at-least-192ms coda-class=$approximants -> 99% second-lead..syllable-end
+  otherwise -> 99% next-lead..syllable-end
+end
+within onset-size=under-2
+  within stress!=none,primary
+    when nucleus-duration=under-92ms -> 75% start..next-lead
+    when target-gap=under-101ms -> 75% start..second-lead
+    otherwise -> 52% start..release
+  end
+  when target-gap=at-least-128ms last-high=at-least-71% -> syllable-end -1ms
+end
+when onset-size=at-least-2 syllable-size=under-5 -> 99% next-lead..syllable-end
+otherwise -> 99% second-lead..syllable-end
+
+nuclear-final.1
+within previous-class=vowel
+  within target-gap=under-24ms
+    when onset-class!=$consonants-without-affricates -> first 3% lead-end..end
+    when target-gap=under-8ms -> 2% start..following-lead
+    when last-class=at-least-1 -> first 90% previous-lead..lead-end
+  end
+  within target-gap=at-least-24ms
+    when target-gap=under-48ms last-height=under-67% -> before 90% split..next-lead
+    within target-gap=at-least-48ms pre-nucleus=under-151ms accents-so-far=under-6
+      within phrase-syllables=under-9
+        within target-gap=under-69ms
+          when syllable-duration=under-223ms -> 87% previous-lead..syllable-start
+          otherwise -> before 90% split..release
+        end
+        within word-in-phrase=under-3 syllable-in-phrase=under-7
+          when word-in-phrase=under-2 target-gap=at-least-106ms -> before 90% split..release
+          within word-in-phrase=at-least-2 nucleus-duration=117..209ms pause-length=under-76ms
+            when phrase-syllables=under-7 target-gap=at-least-225ms -> before 90% split..release
+          end
+        end
+        when word-in-phrase=at-least-3 phrase-syllables=under-6 syllable-duration=at-least-359ms -> first 90% previous-lead..lead-end
+      end
+      within phrase-syllables=at-least-9 last-high=at-least-133%
+        when pre-nucleus=at-least-114ms -> before 90% split..next-lead
+        when last-height=at-least-75% -> first 90% previous-lead..lead-end
+      end
+    end
+  end
+  otherwise -> before 90% start..release
+end
+within onset-class!=$consonants-without-affricates
+  when nucleus-duration=under-118ms previous-class!=vowel,glide,liquid,nasal,fricative,stop,pause -> 3% start..next-lead
+  within nucleus-duration=at-least-118ms
+    within syllable-duration=under-289ms
+      within previous-accent=weak,unaccented,accented
+        when target-gap=under-154ms previous-class=$oral-sonorants -> before 90% previous-lead..release
+        within target-gap=at-least-154ms next-accent!=weak,unaccented,accented,nuclear
+          within target-gap=under-197ms
+            when target-gap=under-164ms -> 66% $approach
+            when target-gap=under-179ms -> 85% $approach
+          end
+          within target-gap=at-least-197ms last-high=under-102%
+            within last-class=at-least-1 syllable-duration=under-231ms
+              when syllable-in-phrase=under-2 -> 87% $approach
+              otherwise -> 66% $approach
+            end
+            otherwise -> 86% $approach
+          end
+        end
+        otherwise -> before 90% previous-lead..lead-end
+      end
+      when coda-class!=$consonants-without-affricates -> first 3% lead-end..end
+      when nucleus-duration=at-least-133ms -> 3% $rhyme
+    end
+    within syllable-duration=at-least-289ms coda-class=$approximants
+      when nucleus-duration=at-least-220ms -> 3% $rhyme
+      when phrase-syllables=at-least-7 -> before 67% previous-lead..lead-end
+      when nucleus-duration=under-199ms -> 5% syllable-start..release
+      otherwise -> 3% start..next-lead
+    end
+  end
+  otherwise -> 3% nucleus-lead..next-lead
+end
+when first-word!=no -> first 3% lead-end..end
+within target-gap=under-150ms
+  within last-height=at-least-82%
+    when target-gap=at-least-109ms -> first 77% previous-lead..lead-end
+    when pre-nucleus=under-117ms -> 3% $nucleus-to-end
+    otherwise -> 3% start..next-lead
+  end
+  when previous-class=$oral-sonorants -> first 78% previous-lead..lead-end
+  within last-class=at-least-1
+    when nucleus-duration=under-89ms -> before 69% start..lead-end
+    otherwise -> before 90% previous-lead..lead-end
+  end
+  when previous-accent!=weak -> 84% $approach
+  when nucleus-duration=under-93ms -> before 18% start..next-lead
+  otherwise -> before 64% start..lead-end
+end
+within previous-stress!=none
+  within previous-class!=vowel,glide,liquid,nasal,fricative
+    when pause-length=under-76ms target-gap=at-least-225ms -> before 90% previous-lead..lead-end
+    otherwise -> 86% $approach
+  end
+  within previous-class=$oral-sonorants
+    when syllable-duration=at-least-347ms -> 79% $approach
+    when syllable-size=under-3 -> 59% syllable-start..previous-lead
+    otherwise -> before 90% previous-lead..next-lead
+  end
+  within accents-so-far=under-2
+    within word-in-phrase=under-2
+      within target-gap=at-least-251ms
+        when pre-nucleus=under-74ms -> 67% syllable-start..nucleus-lead
+        otherwise -> before 40% previous-lead..next-lead
+      end
+      when nucleus-duration=at-least-111ms -> 28% syllable-start..following-lead
+    end
+    within word-in-phrase=at-least-2 target-gap=under-513ms
+      within last-height=at-least-54%
+        when nucleus-duration=at-least-91ms syllable-in-phrase=at-least-3 -> before 90% previous-lead..lead-end
+        otherwise -> before 71% start..lead-end
+      end
+      when last-high=under-100% -> before 67% previous-lead..lead-end
+      when onset-class!=$sonorant-consonants-or-fricative -> before 64% start..lead-end
+      when target-gap=under-268ms -> before 83% previous-lead..lead-end
+      otherwise -> before 79% start..lead-end
+    end
+  end
+  within accents-so-far=at-least-2
+    when last-height=under-46% -> before 18% start..release
+    when target-gap=at-least-272ms nucleus-duration=under-91ms -> before 21% start..release
+  end
+  otherwise -> 66% $approach
+end
+within target-gap=under-304ms
+  within pre-nucleus=under-105ms
+    within last-high=at-least-134%
+      when last-height=under-69% nucleus-duration=at-least-107ms -> 9% $approach
+      within last-height=at-least-69%
+        when syllable-size=under-3 -> 87% $approach
+        when target-gap=under-249ms -> 76% $approach
+      end
+      otherwise -> 79% $approach
+    end
+    within last-high=under-53%
+      when target-gap=under-185ms -> 84% $approach
+      otherwise -> 10% syllable-start..syllable-end
+    end
+    within target-gap=under-228ms
+      within nucleus-duration=at-least-75ms
+        when syllable-duration=under-318ms -> 33% $approach
+        when previous-accent!=$low-levels -> 24% $approach
+      end
+      otherwise -> 49% $approach
+    end
+    within target-gap=under-266ms
+      when phrase-syllables=at-least-6 -> 72% $approach
+      when target-gap=under-245ms -> before 26% start..release
+      otherwise -> 88% $approach
+    end
+    when pre-nucleus=at-least-48ms -> 9% $approach
+  end
+  within pre-nucleus=at-least-105ms
+    within pre-nucleus=at-least-115ms
+      when target-gap=under-241ms -> 57% $approach
+      otherwise -> 74% $approach
+    end
+    within syllable-size=at-least-3
+      when target-gap=under-239ms syllable-duration=at-least-378ms -> 33% $approach
+      when target-gap=at-least-239ms coda-class!=$approximants -> 77% $approach
+    end
+  end
+  otherwise -> 76% $approach
+end
+within accents-so-far=under-2
+  within nucleus-duration=under-68ms
+    when last-high=under-93% -> 78% $approach
+    otherwise -> before 90% previous-lead..lead-end
+  end
+  within last-height=under-88%
+    when pre-nucleus=at-least-103ms -> 74% $approach
+    when phrase-syllables=under-4 -> 29% $approach
+  end
+  within last-height=at-least-88%
+    within syllable-duration=under-318ms
+      when nucleus-duration=under-93ms -> before 90% previous-lead..lead-end
+      when target-gap=under-416ms -> before 49% previous-lead..release
+      otherwise -> 84% $approach
+    end
+    when target-gap=under-444ms -> 33% $approach
+  end
+end
+within accents-so-far=at-least-2
+  within word-in-phrase=under-4
+    within syllable-in-phrase=under-7
+      when accents-so-far=under-3 -> 87% $approach
+      otherwise -> before 22% start..release
+    end
+    when pre-nucleus=under-74ms -> 84% $approach
+  end
+  within word-in-phrase=at-least-4 syllable-duration=at-least-216ms
+    within target-gap=under-411ms
+      within syllable-duration=at-least-295ms
+        when nucleus-duration=under-101ms -> 84% $approach
+        otherwise -> 85% $approach
+      end
+      when last-class=under-2 -> 66% $approach
+    end
+    within target-gap=at-least-411ms
+      when pre-nucleus=at-least-97ms -> 78% $approach
+      when target-gap=under-429ms -> 74% $approach
+    end
+    otherwise -> 87% $approach
+  end
+end
+otherwise -> 9% $approach
+
+nuclear-final.2
+within same-phrase=no
+  within nucleus-duration=under-204ms
+    within coda-class=$consonants-without-affricates
+      within nucleus-duration=at-least-117ms
+        when nucleus-duration=under-118ms previous-class!=vowel,glide,liquid,nasal,fricative,stop,pause syllable-size=at-least-3 -> first 3% lead-end..release
+        within nucleus-duration=at-least-118ms
+          within syllable-duration=under-274ms
+            within nucleus-duration=under-127ms
+              when syllable-duration=under-241ms -> 48% nucleus-lead..next-lead
+              otherwise -> 24% $nucleus-to-end
+            end
+            within syllable-duration=at-least-225ms pre-nucleus=under-56ms
+              when syllable-duration=under-229ms -> first 3% lead-end..release
+              otherwise -> 48% start..next-lead
+            end
+            otherwise -> 48% $nucleus-to-end
+          end
+          within coda-class=glide
+            when syllable-duration=under-323ms -> first 3% lead-end..release
+            otherwise -> 48% start..second-lead
+          end
+          when nucleus-duration=at-least-177ms -> 28% start..next-lead
+          when nucleus-duration=at-least-168ms -> 37% syllable-start..syllable-end
+          when coda-class=$approximants -> 43% start..next-lead
+        end
+        otherwise -> 48% start..next-lead
+      end
+      within coda-class!=glide
+        when pre-nucleus=under-9ms previous-stress=none,primary,secondary -> 48% nucleus-lead..next-lead
+        within pre-nucleus=at-least-9ms
+          when pre-nucleus=under-31ms previous-stress!=none,primary,secondary -> first 3% lead-end..release
+          when pre-nucleus=31..53ms syllable-size=at-least-4 -> 38% start..next-lead
+        end
+        otherwise -> 48% start..next-lead
+      end
+      when onset-class=$sonorant-consonants-or-fricative -> 48% start..second-lead
+    end
+    when coda-class!=$consonants-without-affricates pre-nucleus=at-least-35ms -> 48% $nucleus-to-end
+  end
+  within nucleus-duration=at-least-204ms
+    within coda-class=$sonorant-consonants
+      when syllable-duration=under-296ms -> 48% nucleus-lead..next-lead
+      when syllable-duration=under-307ms -> 48% $rhyme
+      when syllable-duration=at-least-324ms -> 28% start..next-lead
+    end
+    within coda-class!=$sonorant-consonants
+      when nucleus-duration=under-209ms -> 48% $rhyme
+      when pre-nucleus=at-least-41ms -> 28% $nucleus-to-end
+      when nucleus-duration=at-least-253ms -> 5% syllable-start..start
+    end
+  end
+  otherwise -> first 3% lead-end..release
+end
+within syllable-size=at-least-4
+  within coda-class=glide
+    when target-gap=at-least-66ms syllable-in-phrase=at-least-15 syllable-duration=under-352ms -> 2% start..following-lead
+    otherwise -> 3% start..second-lead
+  end
+  when target-gap=under-93ms -> 40% start..next-lead
+  otherwise -> 3% start..next-lead
+end
+within pre-nucleus=at-least-9ms
+  within coda-class=$consonants-without-affricates
+    within coda-class!=glide
+      when target-gap=at-least-63ms -> 3% start..next-lead
+      when nucleus-duration=under-124ms -> 40% start..next-lead
+      otherwise -> 24% start..next-lead
+    end
+    when target-gap=at-least-68ms -> 3% $nucleus-to-end
+    when nucleus-duration=at-least-99ms -> 48% start..next-lead
+  end
+  within coda-class!=$consonants-without-affricates
+    within target-gap=at-least-17ms
+      when syllable-duration=at-least-167ms nuclear-tone!=plain break!=phrase -> 30% $nucleus-to-end
+      otherwise -> 3% $nucleus-to-end
+    end
+    when nucleus-duration=at-least-95ms -> 24% $nucleus-to-end
+  end
+  otherwise -> 40% $nucleus-to-end
+end
+within coda-class=glide
+  when syllable-size=under-3 -> 3% $rhyme
+  otherwise -> 3% nucleus-lead..second-lead
+end
+within nucleus-duration=under-146ms
+  when coda-class=$sonorant-consonants-or-fricative previous-stress=none -> 62% syllable-start..following-lead
+  when coda-class!=$sonorant-consonants-or-fricative syllable-size=under-3 -> first 3% lead-end..release
+end
+within nucleus-duration=at-least-146ms
+  within nucleus-duration=under-150ms
+    when target-gap=under-212ms -> 28% $nucleus-to-end
+    otherwise -> 4% nucleus-lead..release
+  end
+  within target-gap=under-17ms
+    when syllable-size=at-least-2 -> 24% nucleus-lead..next-lead
+    when nucleus-duration=under-175ms -> 40% $rhyme
+    otherwise -> 24% $rhyme
+  end
+  within nucleus-duration=under-169ms
+    when target-gap=under-178ms -> 2% $rhyme
+    when pause-length=at-least-276ms -> 2% nucleus-lead..next-end
+  end
+  when nucleus-duration=at-least-169ms syllable-duration=under-285ms -> first 3% lead-end..release
+end
+otherwise -> 3% nucleus-lead..next-lead
+
+nuclear-final.3
+within same-phrase=no
+  within nucleus-duration=under-204ms
+    within coda-class!=$consonants-without-affricates
+      when pre-nucleus=at-least-35ms -> 75% $nucleus-to-end
+      when syllable-duration=under-138ms -> 55% syllable-start..syllable-end
+      otherwise -> 39% start..following-lead
+    end
+    within nucleus-duration=under-117ms
+      within coda-class=glide
+        when onset-class!=$sonorant-consonants-or-fricative -> 23% syllable-start..following-lead
+        when syllable-duration=at-least-366ms next-stress=none,primary,secondary -> 55% start..following-lead
+        otherwise -> 87% start..next-end
+      end
+      within pre-nucleus=9..30ms previous-stress!=none,primary,secondary
+        when nucleus-duration=under-108ms -> 48% start..next-lead
+        otherwise -> 58% start..release
+      end
+    end
+    within nucleus-duration=at-least-117ms
+      within coda-class=glide
+        within syllable-duration=under-274ms
+          when syllable-duration=221..227ms -> 39% syllable-start..following-lead
+          otherwise -> 75% $nucleus-to-end
+        end
+        when nucleus-duration=under-130ms -> 75% start..second-lead
+        when onset-size=under-1 -> 87% syllable-start..next-end
+        otherwise -> 81% syllable-start..release
+      end
+      within syllable-duration=under-220ms
+        when syllable-duration=under-209ms previous-accent=weak,unaccented,accented,nuclear -> 75% nucleus-lead..next-lead
+        when syllable-duration=at-least-209ms last-class=under-7 -> 30% start..following-lead
+      end
+      when syllable-duration=at-least-220ms onset-class=glide -> 50% syllable-start..syllable-end
+    end
+  end
+  within nucleus-duration=at-least-204ms
+    within coda-class!=$consonants-without-affricates
+      when nucleus-duration=under-218ms -> 75% $rhyme
+      when syllable-duration=under-280ms -> 28% $nucleus-to-end
+      otherwise -> 75% $nucleus-to-end
+    end
+    when syllable-duration=under-296ms -> 75% nucleus-lead..next-lead
+    when syllable-duration=under-307ms -> 75% $rhyme
+    when syllable-duration=under-324ms -> 25% syllable-start..following-lead
+    when coda-class!=$sonorant-consonants -> 19% start..following-lead
+  end
+end
+within same-phrase!=no
+  within pre-nucleus=under-9ms
+    within coda-class=glide
+      within previous-class!=$oral-sonorants
+        within nucleus-duration=at-least-162ms
+          when target-gap=under-907ms -> 89% syllable-start..release
+          otherwise -> 30% start..following-lead
+        end
+        when phrase-index=under-1 -> 40% start..second-lead
+      end
+      otherwise -> 40% $rhyme
+    end
+    within coda-class=$consonants-without-affricates
+      when previous-accent=$low-levels -> 40% nucleus-lead..next-lead
+      when target-gap=under-22ms -> 75% nucleus-lead..next-lead
+      otherwise -> 24% nucleus-lead..next-lead
+    end
+    when target-gap=under-22ms -> 75% $rhyme
+    when last-class=at-least-5 syllable-duration=under-211ms -> 40% $rhyme
+    otherwise -> 24% $rhyme
+  end
+  within syllable-size=under-4
+    within nucleus-duration=under-129ms
+      within nucleus-duration=under-89ms
+        when target-gap=under-63ms -> 75% start..next-lead
+        when coda-class=$consonants-without-affricates -> 40% start..next-lead
+      end
+      within nucleus-duration=at-least-89ms
+        when target-gap=under-68ms -> 75% $nucleus-to-end
+        within syllable-duration=under-272ms
+          when word-in-phrase=at-least-6 -> 20% $nucleus-to-end
+          when last-height=under-52% previous-stress!=none -> 20% $nucleus-to-end
+          when last-height=at-least-52% previous-accent!=$low-levels syllable-duration=under-188ms -> 75% $nucleus-to-end
+        end
+        within syllable-duration=at-least-272ms
+          within coda-class!=glide
+            when syllable-in-phrase=under-3 -> 27% $nucleus-to-end
+            otherwise -> 40% start..next-lead
+          end
+          when nucleus-duration=at-least-106ms -> 24% start..next-lead
+        end
+      end
+      otherwise -> 40% $nucleus-to-end
+    end
+    within syllable-size=under-3
+      when target-gap=under-11ms -> 75% $nucleus-to-end
+      otherwise -> 24% $nucleus-to-end
+    end
+    when target-gap=at-least-9ms -> 24% start..next-lead
+  end
+  within syllable-size=at-least-4
+    within coda-class=glide
+      when last-high=under-57% phrase-words=at-least-4 nucleus-duration=at-least-107ms -> 32% $nucleus-to-end
+      when last-high=at-least-57% target-gap=under-86ms last-height=at-least-109% -> 55% start..following-lead
+      otherwise -> 40% start..second-lead
+    end
+    when nucleus-duration=under-101ms -> 40% start..next-lead
+  end
+end
+otherwise -> 75% start..next-lead
+
+nuclear-final.4
+within coda-class!=$consonants-without-affricates
+  within pre-nucleus=under-6ms
+    within target-gap=at-least-22ms
+      within nucleus-duration=at-least-258ms
+        when last-class=under-4 -> 75% $rhyme
+        otherwise -> 99% $nucleus-to-end
+      end
+      when previous-accent=$low-levels -> 75% $rhyme
+    end
+    otherwise -> 99% $rhyme
+  end
+  within previous-accent=weak,unaccented,accented target-gap=at-least-10ms
+    within syllable-in-phrase=at-least-2
+      within syllable-size=under-3 previous-stress!=none
+        when nucleus-duration=under-203ms last-height=under-45% -> 99% $nucleus-to-end
+        when nucleus-duration=at-least-203ms last-high=under-120% -> 99% $nucleus-to-end
+      end
+      otherwise -> 75% $nucleus-to-end
+    end
+    when previous-accent=$low-levels -> 75% $nucleus-to-end
+  end
+  when previous-accent!=weak,unaccented,accented pre-nucleus=under-18ms -> 75% $nucleus-to-end
+  otherwise -> 99% $nucleus-to-end
+end
+within syllable-size=under-4
+  when syllable-size=under-3 phrase-syllables=at-least-2 coda-class=glide -> 75% $rhyme
+  within syllable-size=at-least-3
+    when coda-class=glide pre-nucleus=under-9ms -> 99% second-lead..syllable-end
+    when coda-class!=glide last-class=under-11 onset-class!=$approximants onset-size=under-1 -> 99% second-lead..syllable-end
+  end
+  otherwise -> 99% next-lead..syllable-end
+end
+when same-phrase=no syllable-duration=under-323ms coda-class=$approximants -> 75% start..second-lead
+within same-phrase!=no
+  within coda-class=glide
+    when target-gap=under-66ms phrase-syllables=at-least-4 -> 75% start..second-lead
+    within target-gap=at-least-66ms
+      when syllable-in-phrase=under-15 phrase-type=statement,comma,semicolon,question,double-question -> 75% start..second-lead
+      when syllable-in-phrase=at-least-15 phrase-syllables=at-least-18 -> 75% start..second-lead
+    end
+    otherwise -> 99% second-lead..syllable-end
+  end
+  within onset-size=under-2
+    when last-height=under-21% -> 99% second-lead..syllable-end
+    otherwise -> 75% start..next-lead
+  end
+  when syllable-duration=under-337ms -> 99% next-lead..syllable-end
+end
+otherwise -> syllable-end -1ms

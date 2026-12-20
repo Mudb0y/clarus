@@ -301,12 +301,13 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
     bool chosen = false, wide = clm_wide(p);
     uint32_t ends[CLM_STREAM], length = 0;
     unsigned depth = 0;
-    if (o->type == CLM_O_COUNT && !clm_read_uleb(code, size, &at, &length))
+    if (clm_blocks(o->type) && !clm_read_uleb(code, size, &at, &length))
         return false;
+    unsigned drop = 0;
     for (unsigned j = 0; j < rules + o->c; j++) {
         unsigned n;
         uint32_t id = 0;
-        if (o->type == CLM_O_COUNT && j < rules) {
+        if (clm_blocks(o->type) && j < rules) {
             /* Walk even the skipped blocks to recover source row numbers. */
             while (depth && at == ends[depth - 1])
                 depth--;
@@ -314,15 +315,27 @@ static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *
                 uint32_t span;
                 if (!clm_read_uleb(code, size, &at, &id))
                     return false;
-                if (id <= CLM_MAX_COUNT)
+                if (clm_block_result(o->type, &id))
                     break;
-                id -= CLM_MAX_COUNT + 1;
                 if (depth >= CLM_STREAM || !clm_read_uleb(code, size, &at, &span))
                     return false;
                 ops[depth] = (uint16_t)((id >> 1) | ((id & 1) ? DC_NEGATE : 0));
                 ends[depth++] = at + span;
             }
             n = depth;
+        } else if (o->type == CLM_O_PLACE) {
+            if (j + 1 == rules + o->c) {
+                n = 0;   /* implicit final clause */
+            } else {
+                while (!drop) {
+                    unsigned test;
+                    if (depth >= CLM_STREAM || !clm_trace_step(code, size, &at, &test, &drop))
+                        return false;
+                    ops[depth++] = (uint16_t)test;
+                }
+                n = depth--;
+                drop--;
+            }
         } else {
             unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
             unsigned suffix = clm_clause_suffix(tag);
@@ -429,7 +442,14 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
     }
     printf(", record %u\n", result);
     const char *name = clarus_clm_output_name(&a->e, out);
-    if (!strcmp(name, "FL") || !strcmp(name, "FTP") || !strcmp(name, "FTZ")) {
+    if (o->type == CLM_O_PLACE) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *tf = NULL;
+        if (!rec || width != 2 || clarus_clm_shape(&a->e, rec[0], &tf) != 1)
+            return -1;
+        dc_explain_placement(rec[1], tf);
+    } else if (!strcmp(name, "FL") || !strcmp(name, "FTP") || !strcmp(name, "FTZ")) {
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
         const clarus_clm_tform *forms = NULL;
@@ -613,7 +633,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     }
 
     /* A tree: the evaluator's answer first, then the way to it. */
-    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT) {
+    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE) {
         int width = 0;
         const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 
@@ -635,7 +655,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
-    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT)
+    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || clm_blocks(o->type))
         return explain_select(&a, out, o, feat, entry);
     if (o->type == CLM_O_GUARD)
         return explain_guard(&a, o, feat, value, entry);
@@ -869,7 +889,7 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 printf("! %s\n", clarus_err_name(rc));
         } else if (o->type == CLM_O_MATCH) {
             dc_accent_eval(&a.e, out);
-        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT) {
+        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE) {
             int width = 0;
             const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 

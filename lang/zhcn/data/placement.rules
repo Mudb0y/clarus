@@ -1,0 +1,2307 @@
+#: clarus-data 1
+#: kind placement
+#: lang zhcn
+#: origin measured
+#: source Target placements inferred from the Clarus zhcn pitch.clm model at 3e41be0
+#: corpus Existing pitch measurements documented in that model
+
+classes sonorant-consonants glide,liquid,nasal
+classes sonorant-consonants-or-fricative glide,liquid,nasal,fricative
+classes consonants-without-affricates glide,liquid,nasal,fricative,stop
+classes consonants glide,liquid,nasal,fricative,affricate,stop
+classes vowels vowel,diphthong
+classes obstruents fricative,affricate,stop
+
+span link syllable-end..following-lead
+span rhyme nucleus-lead..syllable-end
+span syllable syllable-start..syllable-end
+span nucleus-to-end start..syllable-end
+span rhyme-and-link nucleus-lead..following-lead
+
+first.1
+when onset-class=glide -> 1% previous-lead..start
+within nucleus-duration=under-90ms
+  within syllable-duration=under-206ms
+    within nucleus-duration=under-70ms pre-nucleus=at-least-48ms
+      when word-accent=0 targets=at-least-3 -> nucleus-lead
+      within word-accent!=0
+        within targets=under-3
+          when accent-two-ahead=0 tone=under-3 -> nucleus-lead
+          within accent-two-ahead!=0
+            within syllables-to-stress=under-2
+              when phrase-syllables=under-19 phrase-index=at-least-3 syllable-duration=at-least-194ms -> nucleus-lead
+              when phrase-syllables=at-least-19 last-class=at-least-16 -> 1% start..release
+            end
+            when syllables-to-stress=at-least-2 syllable-duration=under-120ms -> nucleus-lead
+          end
+        end
+        within targets=at-least-3 pre-nucleus=under-80ms
+          within tone=under-3 syllable-duration=at-least-106ms syllable-from-end=at-least-1
+            within syllable-duration=under-191ms
+              when nucleus-duration=under-47ms -> start
+              when syllable-size=at-least-3 pre-nucleus=under-67ms -> start
+            end
+            otherwise -> nucleus-lead
+          end
+          when tone=at-least-3 onset-size=under-2 pre-nucleus=under-56ms -> nucleus-lead
+        end
+      end
+    end
+    within nucleus-duration=at-least-70ms
+      when word-position=only syllables-left=at-least-16 -> nucleus-lead
+      within word-position!=only
+        within tone=under-3
+          within syllable-duration=under-150ms
+            when accent-one-ahead=0,minor nucleus-duration=under-84ms -> start
+            within accent-one-ahead!=0,minor
+              when next-class=vowel,diphthong,glide pre-nucleus=under-45ms -> start
+              when next-class!=vowel,diphthong,glide syllables-to-stress=under-2 -> start
+            end
+          end
+          when syllable-duration=at-least-150ms next-stress!=none,primary,secondary onset-size=under-2 -> start
+          otherwise -> nucleus-lead
+        end
+        within next-tone=under-4
+          when nucleus-duration=under-71ms next-class=vowel,diphthong,glide -> nucleus-lead
+          when nucleus-duration=at-least-83ms target-gap=under-346ms syllable-duration=at-least-108ms -> 1% start..release
+        end
+        when next-tone=at-least-4 onset-class!=$sonorant-consonants-or-fricative -> nucleus-lead
+      end
+    end
+  end
+  when syllable-duration=at-least-206ms pre-nucleus=under-72ms next-stress!=none -> nucleus-lead
+end
+within nucleus-duration=at-least-90ms onset-class!=$sonorant-consonants
+  when syllable-duration=under-107ms tone=at-least-4 -> nucleus-lead
+  within syllable-duration=at-least-107ms next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate,stop
+    within word-size=under-4 pre-nucleus=under-83ms
+      when next-class=vowel syllable-duration=under-147ms -> start
+      otherwise -> nucleus-lead
+    end
+    when word-size=at-least-4 syllable-size=at-least-3 -> nucleus-lead
+  end
+end
+otherwise -> start
+
+first.2
+within targets=under-3
+  within coda-class!=$sonorant-consonants
+    when next-class=$vowels -> 50% $link
+    when next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate,stop -> next-lead
+  end
+  otherwise -> syllable-end
+end
+within onset-class=glide
+  within tone=under-3
+    when coda-class=$consonants -> 40% previous-lead..syllable-end
+    otherwise -> 40% previous-lead..following-lead
+  end
+  within coda-class!=$consonants
+    when next-class=$vowels -> 2% $rhyme-and-link
+    when pause-length=under-21ms -> 70% previous-lead..following-lead
+  end
+  otherwise -> 70% previous-lead..syllable-end
+end
+within tone=at-least-3
+  within coda-class=$consonants
+    within syllable-duration=under-205ms nucleus-duration=under-40ms next-class!=vowel,diphthong,glide,liquid,nasal,fricative
+      when nucleus-duration=under-39ms -> 76% syllable-start..following-lead
+      when accents-left=under-4 -> 70% previous-lead..following-lead
+    end
+    within syllable-duration=at-least-205ms next-tone=at-least-1
+      within accents-left=under-8
+        when pre-nucleus=under-66ms syllable-duration=under-206ms -> 75% syllable-start..following-lead
+        when pre-nucleus=at-least-66ms word-position!=only -> 70% $nucleus-to-end
+      end
+      otherwise -> 70% $rhyme
+    end
+    otherwise -> 70% $nucleus-to-end
+  end
+  within stress=none,primary
+    when next-class=$vowels -> 92% $syllable
+    when previous-accent=0 accents-left=at-least-5 -> 70% $rhyme-and-link
+    when previous-accent!=0 onset-class!=$sonorant-consonants-or-fricative nucleus-duration=at-least-68ms -> 85% previous-lead..following-lead
+  end
+  within stress!=none,primary
+    when nucleus-duration=under-84ms syllable-duration=at-least-111ms pre-nucleus=under-56ms onset-size=under-2 -> 70% $rhyme-and-link
+    when nucleus-duration=at-least-84ms pre-nucleus=at-least-11ms -> 70% $rhyme-and-link
+  end
+  otherwise -> 70% start..following-lead
+end
+within coda-class=$sonorant-consonants
+  when syllable-duration=under-187ms pre-nucleus=at-least-20ms -> 40% $nucleus-to-end
+  when syllable-duration=at-least-187ms pre-nucleus=at-least-63ms onset-size=under-2 -> 40% $nucleus-to-end
+  otherwise -> 40% $rhyme
+end
+within syllable-duration=at-least-92ms
+  within pre-nucleus=under-55ms onset-class!=$sonorant-consonants
+    within pre-nucleus=under-46ms
+      within next-tone=under-2
+        within nucleus-duration=under-86ms
+          when previous-stress=none,primary,secondary previous-tone=at-least-3 -> 40% nucleus-lead..next-lead
+          otherwise -> 40% start..next-lead
+        end
+        within pre-nucleus=under-13ms
+          when syllable-duration=under-123ms -> 45% syllable-start..following-lead
+          otherwise -> 29% $rhyme-and-link
+        end
+      end
+      when next-tone=at-least-2 next-class=vowel,diphthong,glide,liquid,nasal syllable-duration=under-122ms -> 40% $rhyme-and-link
+    end
+    otherwise -> 40% nucleus-lead..next-lead
+  end
+  within pre-nucleus=at-least-55ms
+    within onset-size=under-2
+      when next-class=$vowels -> 61% syllable-start..following-lead
+      when pre-nucleus=under-60ms -> 40% nucleus-lead..next-lead
+      when next-class=vowel,diphthong,glide syllables-left=under-9 -> 40% start..following-lead
+    end
+    within onset-size=at-least-2 syllable-duration=at-least-121ms
+      within accent-one-ahead!=0,minor,nuclear syllables-left=under-6
+        when pre-nucleus=under-80ms -> 57% $rhyme
+        when next-accent=0,minor -> 40% $rhyme-and-link
+        otherwise -> syllable-end
+      end
+      otherwise -> 40% nucleus-lead..next-lead
+    end
+  end
+end
+otherwise -> 40% start..next-lead
+
+# For nonfinal third points, end on a sonorant coda. Otherwise
+# carry the contour halfway into a following vowel's transition.
+pattern link
+  when coda-class=$sonorant-consonants -> syllable-end
+  when next-class=$vowels -> 50% $link
+end
+
+first.3
+apply link
+when onset-class=glide nucleus-duration=at-least-97ms -> syllable-end
+otherwise -> next-lead
+
+ordinary.1
+when onset-class=glide -> 1% previous-lead..start
+within nucleus-duration=at-least-89ms
+  within onset-class!=$sonorant-consonants
+    within pre-nucleus=at-least-37ms
+      within nucleus-duration=under-98ms coda-class!=$consonants
+        within word-accent=0,minor
+          when syllable-duration=under-142ms pre-nucleus=at-least-44ms -> start
+          within syllable-duration=at-least-142ms
+            within tone=under-4
+              when next-class=$vowels -> start
+              within pre-nucleus=under-113ms
+                when pause-length=at-least-21ms -> 29% previous-lead..nucleus-lead
+                when nucleus-duration=under-91ms syllable-in-phrase=6..12 -> 49% syllable-start..following-lead
+                when nucleus-duration=at-least-96ms previous-class!=vowel,diphthong,glide syllable-duration=at-least-167ms -> start
+              end
+              when pre-nucleus=at-least-113ms last-class=at-least-6 -> start
+            end
+            when tone=at-least-4 previous-stress=none,primary,secondary -> start
+          end
+        end
+        within word-accent!=0,minor
+          within targets=under-3
+            within syllable-duration=under-189ms word-size=under-5
+              within nucleus-duration=under-94ms pre-nucleus=under-96ms
+                when next-tone=under-3 -> start
+                within nucleus-duration=under-91ms
+                  when pre-nucleus=under-84ms phrase-words=under-8 -> nucleus-lead
+                  otherwise -> start
+                end
+                when nucleus-duration=at-least-92ms word-size=under-3 -> start
+              end
+              within nucleus-duration=at-least-94ms
+                when next-tone=under-2 syllables-to-stress=at-least-2 -> start
+                when next-tone=at-least-2 nucleus-duration=at-least-95ms -> start
+              end
+            end
+            within syllable-duration=at-least-189ms
+              within syllable-from-end=under-2
+                when next-class=vowel,diphthong,glide syllable-size=under-3 -> start
+                within next-class!=vowel,diphthong,glide
+                  when nucleus-duration=under-91ms next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate -> start
+                  within nucleus-duration=at-least-91ms
+                    when word-size=at-least-4 -> start
+                    when next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate phrase-type!=statement,comma,semicolon -> start
+                  end
+                end
+              end
+              when syllable-from-end=at-least-2 pre-nucleus=under-131ms -> start
+            end
+          end
+          within targets=at-least-3
+            within pre-nucleus=at-least-93ms
+              within next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate
+                when syllable-size=under-3 pre-nucleus=under-107ms syllable-duration=at-least-192ms -> nucleus-lead
+                when syllable-size=at-least-3 syllable-in-phrase=at-least-5 -> nucleus-lead
+              end
+              when next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate syllable-duration=at-least-189ms -> nucleus-lead
+              otherwise -> start
+            end
+            within nucleus-duration=under-95ms
+              when onset-class!=$sonorant-consonants-or-fricative -> start
+              when nucleus-duration=under-90ms -> 46% syllable-start..nucleus-lead
+            end
+          end
+        end
+      end
+      within nucleus-duration=at-least-98ms
+        when tone=under-1 last-class=under-8 nucleus-duration=under-130ms -> start
+        within tone=at-least-1
+          within word-position=only,first,mid
+            within pre-nucleus=under-140ms word-accent!=0,minor nucleus-duration=under-106ms
+              within nucleus-duration=under-102ms
+                when next-stress=none -> start
+                when previous-accent=0 phrase-index=at-least-1 -> start
+                when previous-accent!=0 onset-size=at-least-2 syllable-duration=under-211ms -> 1% $nucleus-to-end
+              end
+              within nucleus-duration=at-least-102ms word-size=under-4
+                when next-tone=at-least-2 phrase-words=under-12 -> nucleus-lead
+                otherwise -> start
+              end
+            end
+            when pre-nucleus=at-least-140ms syllable-size=under-3 -> start
+          end
+          within word-position!=only,first,mid
+            when syllable-duration=under-157ms -> start
+            when syllable-duration=under-184ms pre-nucleus=at-least-67ms -> start
+          end
+        end
+      end
+      otherwise -> nucleus-lead
+    end
+    within previous-class=vowel,diphthong,glide
+      when previous-stress=none word-position=only,first -> start
+      when previous-stress!=none nucleus-duration=under-92ms last-class=at-least-5 -> 1% split..release
+      otherwise -> 1% split..nucleus-lead
+    end
+    when previous-tone=under-1 syllable-duration=at-least-118ms -> nucleus-lead
+  end
+  otherwise -> start
+end
+within syllable-duration=at-least-248ms
+  within pre-nucleus=under-110ms
+    within syllable-duration=under-258ms
+      within pre-nucleus=under-105ms
+        within previous-tone=under-4
+          within targets=at-least-3
+            when last-class=at-least-10 onset-size=at-least-2 -> start
+            otherwise -> nucleus-lead
+          end
+          within next-tone=at-least-2
+            within syllable-size=under-4
+              when phrase-words=under-3 -> 2% nucleus-lead..release
+              when nucleus-duration=under-52ms -> 1% start..release
+              otherwise -> nucleus-lead
+            end
+            when phrase-syllables=under-12 -> 1% nucleus-lead..release
+          end
+        end
+        within previous-tone=at-least-4
+          when pre-nucleus=under-92ms -> nucleus-lead
+          when phrase-syllables=at-least-8 targets=at-least-3 next-class!=vowel,diphthong,glide,liquid,nasal,fricative -> nucleus-lead
+        end
+      end
+      when pre-nucleus=at-least-105ms syllable-duration=at-least-257ms nucleus-duration=under-53ms -> nucleus-lead
+    end
+    within syllable-duration=at-least-258ms phrase-syllables=under-23
+      when target-gap=at-least-2ms -> 7% nucleus-lead..release
+      within next-class=vowel,diphthong,glide word-position=only phrase-words=at-least-6
+        when syllable-duration=under-267ms -> start
+      end
+      within next-class!=vowel,diphthong,glide
+        within syllable-duration=under-263ms
+          within last-class=under-10 next-accent!=0 phrase-syllables=under-6
+            when syllable-duration=under-261ms accent-one-ahead=0,minor,nuclear -> 1% start..release
+          end
+          when last-class=at-least-10 targets=under-3 -> start
+        end
+        within syllable-duration=at-least-263ms
+          when nucleus-duration=under-48ms syllable-in-phrase=under-3 -> 38% syllable-start..following-lead
+          when nucleus-duration=48..71ms word-size=under-4 onset-size=at-least-2 -> 1% start..release
+        end
+      end
+      otherwise -> nucleus-lead
+    end
+  end
+  within pre-nucleus=at-least-110ms syllable-size=at-least-4
+    when pre-nucleus=under-115ms syllable-duration=under-280ms syllable-in-phrase=at-least-2 -> start
+    within pre-nucleus=at-least-115ms
+      within pause-after=none,boundary pre-nucleus=under-124ms targets=under-3
+        when nucleus-duration=at-least-38ms syllable-duration=under-277ms -> start
+      end
+      when pause-after!=none,boundary words-left=at-least-3 -> start
+    end
+    otherwise -> nucleus-lead
+  end
+  otherwise -> start
+end
+within nucleus-duration=under-58ms
+  within targets=under-3
+    within pre-nucleus=under-141ms
+      within syllable-duration=under-140ms
+        within nucleus-duration=under-14ms
+          when syllable-duration=under-137ms -> nucleus-lead
+          otherwise -> 81% syllable-start..following-lead
+        end
+        within tone=at-least-1
+          when tone=under-3 pre-nucleus=under-65ms next-accent=0,minor -> nucleus-lead
+          within tone=at-least-3 word-accent=0 nucleus-duration=at-least-48ms
+            when onset-class!=$sonorant-consonants pre-nucleus=under-80ms -> nucleus-lead
+          end
+        end
+      end
+      within syllable-duration=at-least-140ms
+        within word-accent=0,minor last-class=under-2
+          within syllable-duration=under-211ms
+            within phrase-index=at-least-2
+              when syllable-duration=at-least-145ms words-left=under-8 -> start
+              otherwise -> nucleus-lead
+            end
+            when pre-nucleus=under-65ms tone=at-least-3 syllable-duration=at-least-198ms -> nucleus-lead
+            within pre-nucleus=at-least-65ms syllables-to-stress=at-least-2 words-left=under-6
+              when syllable-from-end=under-2 nucleus-duration=at-least-46ms -> 85% syllable-start..following-lead
+            end
+          end
+          within syllable-duration=at-least-211ms
+            when pre-nucleus=under-75ms -> nucleus-lead
+            when stress!=none,primary,secondary previous-stress!=none,primary -> nucleus-lead
+          end
+        end
+        within word-accent!=0,minor
+          within onset-size=under-2
+            within syllable-duration=under-143ms last-class=at-least-10 previous-class=vowel
+              when word-position!=only,first,mid -> nucleus-lead
+            end
+            within syllable-duration=at-least-143ms
+              when accents-so-far=at-least-16 -> 1% $nucleus-to-end
+              within nucleus-duration=at-least-48ms
+                within syllable-duration=under-208ms
+                  when syllables-to-stress=under-1 nucleus-duration=under-49ms -> nucleus-lead
+                  within syllables-to-stress=at-least-1
+                    within phrase-index=under-5 word-size=under-5 onset-class=$sonorant-consonants-or-fricative pre-nucleus=under-110ms
+                      within previous-class=vowel
+                        when phrase-syllables=under-6 next-accent=0,minor -> nucleus-lead
+                        within phrase-syllables=at-least-6 last-class=under-10 previous-accent=0,minor
+                          when syllable-duration=under-155ms -> 1% $nucleus-to-end
+                        end
+                      end
+                      when previous-class=diphthong,glide syllable-duration=at-least-162ms -> 20% start..release
+                    end
+                    when phrase-index=at-least-5 pre-nucleus=at-least-77ms -> nucleus-lead
+                  end
+                end
+                within syllable-duration=at-least-208ms
+                  when pre-nucleus=under-65ms -> nucleus-lead
+                  within tone=at-least-3
+                    when tone=under-4 onset-class=$sonorant-consonants-or-fricative -> nucleus-lead
+                    within tone=at-least-4
+                      when accents-so-far=under-1 -> nucleus-lead
+                      within nucleus-duration=under-52ms next-tone=at-least-3 onset-class=$sonorant-consonants-or-fricative
+                        when pre-nucleus=under-105ms -> nucleus-lead
+                      end
+                    end
+                  end
+                end
+              end
+            end
+          end
+          within onset-size=at-least-2
+            within pre-nucleus=at-least-115ms
+              when stress!=none,primary pre-nucleus=117..123ms -> start
+              otherwise -> nucleus-lead
+            end
+            when previous-class=vowel syllables-left=at-least-16 previous-stress!=none,primary,secondary -> nucleus-lead
+            within previous-class!=vowel
+              within syllable-size=under-4
+                when previous-class!=vowel,diphthong,glide -> nucleus-lead
+                when syllable-duration=at-least-160ms stress=none,primary,secondary -> nucleus-lead
+              end
+              within syllable-size=at-least-4
+                when nucleus-duration=under-31ms -> nucleus-lead
+                when syllable-duration=under-219ms pre-nucleus=80..81ms tone=at-least-1 -> 4% nucleus-lead..release
+                within syllable-duration=at-least-219ms
+                  when nucleus-duration=under-37ms -> nucleus-lead
+                  when pre-nucleus=under-92ms tone=at-least-4 -> nucleus-lead
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    within pre-nucleus=at-least-141ms onset-size=at-least-2
+      when pre-nucleus=at-least-154ms previous-tone=under-2 -> start
+      otherwise -> nucleus-lead
+    end
+  end
+  within targets=at-least-3
+    within word-size=under-2
+      within nucleus-duration=under-49ms onset-class=fricative onset-size=under-2
+        when nucleus-duration=under-44ms syllable-duration=at-least-134ms -> 2% $nucleus-to-end
+        when nucleus-duration=44..47ms boundary-tone!=low -> 1% start..following-lead
+        otherwise -> nucleus-lead
+      end
+      when nucleus-duration=at-least-49ms tone=under-3 word-accent=0 syllable-size=under-3 -> nucleus-lead
+    end
+    within word-size=at-least-2
+      within syllable-size=under-4
+        when accent-one-ahead=0 next-class=liquid -> nucleus-lead
+        within accent-one-ahead!=0
+          when pre-nucleus=at-least-141ms -> nucleus-lead
+          when nucleus-duration=under-32ms tone=at-least-3 onset-class=$sonorant-consonants-or-fricative -> nucleus-lead
+          within nucleus-duration=at-least-32ms
+            when pre-nucleus=under-12ms -> 1% split..nucleus-lead
+            within previous-class=vowel,diphthong,glide
+              within syllable-duration=under-247ms
+                within pre-nucleus=under-136ms onset-class!=$sonorant-consonants
+                  when nucleus-duration=under-33ms accent-one-ahead=0,minor -> nucleus-lead
+                  within nucleus-duration=at-least-33ms
+                    within syllable-duration=under-121ms
+                      when accent-two-ahead=0,minor previous-class=vowel -> nucleus-lead
+                      within accent-two-ahead!=0,minor
+                        when previous-tone=under-1 syllable-in-phrase=under-3 -> nucleus-lead
+                        when previous-tone=at-least-1 next-accent!=0,minor,nuclear next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate -> 1% $nucleus-to-end
+                      end
+                    end
+                    within syllable-duration=at-least-121ms
+                      within syllable-duration=under-240ms
+                        within nucleus-duration=under-48ms
+                          when previous-accent=0 syllable-duration=under-144ms pre-nucleus=at-least-94ms -> nucleus-lead
+                          within previous-accent!=0 syllable-duration=at-least-216ms pre-nucleus=under-80ms
+                            when next-class!=vowel,diphthong,glide,liquid,nasal,fricative -> nucleus-lead
+                          end
+                        end
+                        within nucleus-duration=at-least-48ms
+                          within syllables-left=under-2
+                            when nucleus-duration=under-49ms -> nucleus-lead
+                            within nucleus-duration=under-54ms
+                              when nucleus-duration=at-least-53ms -> nucleus-lead
+                              when next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate accents-so-far=at-least-4 -> 1% $nucleus-to-end
+                            end
+                          end
+                          within syllables-left=at-least-2
+                            when phrase-words=under-2 syllable-duration=under-153ms -> nucleus-lead
+                            within phrase-words=at-least-2 tone=under-3
+                              within nucleus-duration=under-57ms stress!=none syllable-duration=under-158ms
+                                when previous-tone=at-least-4 next-tone=at-least-4 word-size=under-4 -> nucleus-lead
+                              end
+                              when nucleus-duration=at-least-57ms pre-nucleus=at-least-91ms syllable-duration=under-169ms -> nucleus-lead
+                            end
+                          end
+                        end
+                      end
+                      within syllable-duration=at-least-240ms
+                        when next-class=affricate -> 7% start..following-lead
+                        within next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate previous-tone=under-2
+                          when accents-so-far=under-2 -> nucleus-lead
+                          otherwise -> 44% syllable-start..following-lead
+                        end
+                      end
+                    end
+                  end
+                end
+                when pre-nucleus=at-least-136ms syllable-size=at-least-3 -> nucleus-lead
+              end
+              when syllable-duration=at-least-247ms previous-accent!=0,minor -> nucleus-lead
+            end
+            within previous-class!=vowel,diphthong,glide
+              within previous-tone=under-4
+                when pre-nucleus=at-least-105ms -> nucleus-lead
+                when syllable-duration=under-104ms previous-class!=vowel,diphthong,glide,liquid,nasal,fricative,stop -> 51% syllable-start..nucleus-lead
+                when syllable-duration=at-least-207ms pre-nucleus=under-70ms -> nucleus-lead
+              end
+              within previous-tone=at-least-4
+                within syllable-duration=under-119ms
+                  when syllable-duration=under-102ms phrase-words=under-3 -> 2% $nucleus-to-end
+                  when syllable-duration=at-least-102ms tone=under-3 syllable-in-word=at-least-1 -> nucleus-lead
+                end
+                when syllable-duration=at-least-143ms onset-size=at-least-2 -> nucleus-lead
+              end
+            end
+          end
+        end
+      end
+      within syllable-size=at-least-4
+        when tone=under-3 -> nucleus-lead
+        when previous-accent=0,minor,nuclear previous-class!=vowel,diphthong,glide syllable-duration=at-least-230ms -> nucleus-lead
+        when previous-accent!=0,minor,nuclear syllable-duration=at-least-243ms -> nucleus-lead
+      end
+    end
+  end
+end
+within nucleus-duration=at-least-58ms
+  within word-position=only
+    within syllable-duration=under-209ms
+      within word-accent=0 onset-class!=$sonorant-consonants next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate
+        when syllable-size=under-3 -> nucleus-lead
+      end
+      within word-accent!=0
+        within pre-nucleus=under-121ms
+          when phrase-syllables=at-least-32 -> nucleus-lead
+          within next-class=vowel,diphthong,glide,liquid,nasal
+            within syllable-duration=at-least-179ms
+              when syllable-duration=under-182ms next-class!=vowel,diphthong,glide,liquid -> nucleus-lead
+              when syllable-duration=at-least-182ms phrase-syllables=under-15 -> start
+              otherwise -> 1% start..release
+            end
+            when pre-nucleus=109ms -> nucleus-lead
+          end
+          within next-class!=vowel,diphthong,glide,liquid,nasal
+            within nuclear-tone=plain,question nucleus-duration=77..83ms
+              when nucleus-duration=under-82ms targets=at-least-3 next-class=vowel,diphthong,glide,liquid,nasal,fricative -> nucleus-lead
+              when nucleus-duration=at-least-82ms tone=at-least-4 -> nucleus-lead
+            end
+            when nuclear-tone!=plain,question word-in-phrase=at-least-6 -> 1% $nucleus-to-end
+          end
+        end
+        when pre-nucleus=at-least-121ms onset-size=at-least-2 -> nucleus-lead
+      end
+    end
+    within syllable-duration=at-least-209ms
+      when syllable-size=3 tone=at-least-2 -> nucleus-lead
+      within syllable-size=at-least-4 previous-class!=vowel,diphthong,glide
+        when last-class=under-2 -> nucleus-lead
+        otherwise -> 1% start..release
+      end
+    end
+  end
+  within word-position!=only
+    within pre-nucleus=under-79ms
+      when word-accent=0 word-position=only,first,mid -> nucleus-lead
+      within word-accent!=0
+        within syllable-duration=under-226ms
+          within word-accent=0,minor
+            within stress=none,primary
+              when next-stress=none word-position=only,first -> nucleus-lead
+              within next-stress!=none
+                when accents-so-far=under-1 onset-class=$sonorant-consonants-or-fricative tone=at-least-4 -> nucleus-lead
+                within accents-so-far=at-least-1
+                  when nucleus-duration=under-61ms accents-so-far=at-least-4 -> nucleus-lead
+                  within nucleus-duration=at-least-61ms syllable-duration=at-least-141ms previous-class!=vowel,diphthong,glide
+                    when word-position!=only,first,mid -> 1% $rhyme
+                  end
+                end
+              end
+            end
+            within stress!=none,primary
+              within pre-nucleus=under-62ms
+                when syllable-in-phrase=under-2 onset-class=$sonorant-consonants-or-fricative -> start
+                otherwise -> nucleus-lead
+              end
+              when accents-left=at-least-3 accents-so-far=at-least-2 -> nucleus-lead
+            end
+          end
+          within word-accent!=0,minor
+            within syllable-duration=at-least-195ms
+              within nucleus-duration=under-76ms syllables-left=under-11
+                when syllable-duration=at-least-197ms -> start
+                when syllable-in-phrase=at-least-6 -> start
+                when syllable-in-phrase=under-5 -> 36% syllable-start..following-lead
+              end
+              when nucleus-duration=at-least-76ms pre-nucleus=at-least-53ms syllable-in-phrase=under-11 -> start
+              otherwise -> nucleus-lead
+            end
+            within onset-size=under-1 previous-class=vowel,diphthong,glide
+              when phrase-syllables=under-8 phrase-words=at-least-5 -> start
+              otherwise -> 1% split..nucleus-lead
+            end
+            within onset-size=at-least-1 onset-class!=$sonorant-consonants syllable-size=under-3
+              within onset-class=$sonorant-consonants-or-fricative
+                within previous-class=vowel,diphthong,glide
+                  when tone=under-2 -> nucleus-lead
+                  when next-class=vowel,diphthong,glide,liquid last-class=under-4 -> nucleus-lead
+                end
+                when previous-class!=vowel,diphthong,glide syllable-duration=at-least-119ms -> nucleus-lead
+              end
+              within onset-class!=$sonorant-consonants-or-fricative nucleus-duration=at-least-76ms
+                within next-accent!=0 syllable-duration=at-least-119ms next-tone=at-least-1
+                  when syllable-from-end=under-3 tone=at-least-4 next-tone=at-least-4 -> 1% $rhyme-and-link
+                  otherwise -> start
+                end
+                otherwise -> nucleus-lead
+              end
+            end
+          end
+        end
+        within syllable-duration=at-least-226ms word-position=only,first,mid
+          when pre-nucleus=at-least-73ms word-accent!=0,minor -> start
+          otherwise -> nucleus-lead
+        end
+      end
+    end
+    within pre-nucleus=at-least-79ms
+      within onset-size=under-2
+        within word-accent=0,minor
+          within next-stress=none
+            when pre-nucleus=under-105ms syllable-duration=at-least-182ms -> 64% syllable-start..release
+            otherwise -> nucleus-lead
+          end
+          within syllable-duration=under-189ms
+            within word-position=only,first,mid
+              when next-class=vowel,diphthong,glide,liquid,nasal,fricative next-stress=none,primary,secondary -> nucleus-lead
+              when next-class!=vowel,diphthong,glide,liquid,nasal,fricative tone=at-least-4 -> nucleus-lead
+            end
+            within word-position!=only,first,mid pre-nucleus=86..105ms previous-class=vowel,diphthong,glide next-tone=at-least-1
+              when nucleus-duration=under-59ms -> 65% syllable-start..nucleus-lead
+              otherwise -> nucleus-lead
+            end
+          end
+        end
+        within word-accent!=0,minor
+          within stress=none,primary
+            within pre-nucleus=under-92ms
+              within previous-tone=under-4
+                when nucleus-duration=at-least-82ms -> nucleus-lead
+                when syllables-to-accent=at-least-3 pre-nucleus=at-least-81ms -> 1% $rhyme-and-link
+              end
+              when previous-tone=at-least-4 targets=at-least-3 -> nucleus-lead
+            end
+            when pre-nucleus=92..104ms syllable-from-end=under-1 -> nucleus-lead
+          end
+          within stress!=none,primary
+            within nucleus-duration=under-70ms
+              within tone=2..3 phrase-words=at-least-2 nucleus-duration=at-least-59ms
+                when syllable-duration=at-least-223ms next-class=vowel,diphthong,glide,liquid -> nucleus-lead
+              end
+              within tone=at-least-4 syllable-duration=under-175ms
+                within pre-nucleus=at-least-104ms
+                  when pre-nucleus=at-least-109ms previous-tone=at-least-2 -> 55% syllable-start..following-lead
+                  otherwise -> nucleus-lead
+                end
+                when onset-class=$sonorant-consonants-or-fricative previous-class=vowel phrase-syllables=under-12 -> nucleus-lead
+              end
+            end
+            within nucleus-duration=at-least-70ms
+              within nucleus-duration=under-71ms
+                when targets=under-3 syllables-left=at-least-6 -> 66% $syllable
+                when targets=at-least-3 syllable-duration=under-185ms -> nucleus-lead
+              end
+              within nucleus-duration=at-least-71ms
+                within next-stress=none,primary,secondary nucleus-duration=at-least-74ms
+                  within nucleus-duration=at-least-79ms
+                    within next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate
+                      when nucleus-duration=under-87ms -> start
+                      when tone=at-least-4 -> 72% syllable-start..following-lead
+                    end
+                    within next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate previous-tone=at-least-1 accent-one-ahead=0,minor,nuclear
+                      when previous-stress=none,primary,secondary -> start
+                      otherwise -> 1% $nucleus-to-end
+                    end
+                    otherwise -> nucleus-lead
+                  end
+                  within previous-tone=at-least-3
+                    when previous-accent!=0,minor tone=at-least-2 -> start
+                    otherwise -> nucleus-lead
+                  end
+                  when accents-so-far=under-1 -> nucleus-lead
+                  when nucleus-duration=at-least-78ms next-tone=under-4 -> nucleus-lead
+                end
+                when next-stress!=none,primary,secondary onset-class=$sonorant-consonants-or-fricative syllable-duration=under-191ms -> nucleus-lead
+              end
+            end
+          end
+        end
+      end
+      within onset-size=at-least-2
+        within pre-nucleus=under-115ms
+          within previous-class=vowel
+            within syllable-duration=under-173ms
+              within syllable-duration=under-169ms next-tone=at-least-4
+                when pre-nucleus=under-95ms word-in-phrase=at-least-3 -> nucleus-lead
+                when pre-nucleus=at-least-95ms syllable-duration=at-least-168ms next-class!=vowel,diphthong,glide,liquid,nasal,fricative -> 59% $syllable
+              end
+              within syllable-duration=at-least-169ms nucleus-duration=under-70ms
+                within previous-tone=at-least-3
+                  when pre-nucleus=at-least-104ms accent-two-ahead!=0,minor,nuclear -> start
+                  otherwise -> nucleus-lead
+                end
+                when word-in-phrase=at-least-5 -> nucleus-lead
+              end
+            end
+            when syllable-duration=at-least-173ms word-size=at-least-4 next-tone=at-least-4 -> 1% nucleus-lead..release
+          end
+          within previous-class!=vowel
+            within previous-class=vowel,diphthong,glide
+              within pre-nucleus=under-108ms
+                within tone=under-3
+                  when nucleus-duration=under-81ms stress!=none,primary next-class!=vowel,diphthong,glide,liquid -> nucleus-lead
+                  when nucleus-duration=at-least-81ms pre-nucleus=at-least-96ms -> nucleus-lead
+                end
+                within tone=at-least-3 syllable-duration=under-167ms
+                  when nucleus-duration=under-63ms -> nucleus-lead
+                  when nucleus-duration=68..71ms -> nucleus-lead
+                end
+              end
+              when pre-nucleus=at-least-108ms previous-tone=at-least-4 accents-so-far=at-least-3 -> nucleus-lead
+            end
+            when previous-class!=vowel,diphthong,glide target-gap=under-3ms -> nucleus-lead
+          end
+        end
+        within pre-nucleus=at-least-115ms syllable-duration=under-238ms
+          within pre-nucleus=under-124ms
+            when pre-nucleus=under-122ms previous-class!=vowel tone=at-least-3 -> start
+            within pre-nucleus=at-least-122ms
+              when next-tone=at-least-2 -> start
+              when accent-two-ahead!=0,minor,nuclear -> 1% $nucleus-to-end
+            end
+          end
+          when pre-nucleus=at-least-124ms nucleus-duration=at-least-87ms -> 48% syllable-start..following-lead
+          otherwise -> nucleus-lead
+        end
+      end
+    end
+  end
+end
+otherwise -> start
+
+ordinary.2
+within coda-class=$sonorant-consonants
+  when targets=under-3 -> syllable-end
+  within tone=under-3
+    within onset-class=glide
+      when syllable-size=under-4 nucleus-duration=43..46ms -> 40% split..next-lead
+      otherwise -> 40% previous-lead..syllable-end
+    end
+    within onset-size=under-2
+      within onset-class=$sonorant-consonants-or-fricative
+        within nucleus-duration=under-59ms
+          when syllable-duration=199..239ms nucleus-duration=42ms -> 40% $rhyme
+          within syllable-duration=at-least-240ms
+            when syllable-duration=under-241ms -> 76% syllable-start..next-lead
+            when accents-so-far=under-2 syllable-in-phrase=at-least-4 -> 40% $rhyme
+          end
+        end
+        within nucleus-duration=at-least-59ms previous-stress=none,primary,secondary
+          within nucleus-duration=under-67ms next-stress=none,primary,secondary
+            when nucleus-duration=under-61ms -> 66% syllable-start..following-lead
+            otherwise -> 40% $rhyme
+          end
+          when nucleus-duration=at-least-67ms syllables-to-accent=at-least-2 -> 40% $rhyme
+        end
+        otherwise -> 40% split..syllable-end
+      end
+      when onset-class!=$consonants-without-affricates -> 40% split..syllable-end
+      when syllable-duration=at-least-243ms nucleus-duration=90ms -> 37% $rhyme-and-link
+    end
+    otherwise -> 40% $rhyme
+  end
+  within onset-class=glide
+    within syllable-duration=under-201ms nucleus-duration=under-43ms last-word=no
+      when nucleus-duration=under-38ms -> 82% $syllable
+      otherwise -> next-lead
+    end
+    otherwise -> 70% previous-lead..syllable-end
+  end
+  within word-size=under-2
+    when onset-class=$sonorant-consonants-or-fricative syllable-size=at-least-4 nucleus-duration=under-73ms -> 70% $nucleus-to-end
+    when onset-class!=$sonorant-consonants-or-fricative nucleus-duration=under-62ms -> 70% $nucleus-to-end
+  end
+  within word-size=at-least-2
+    within next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate nucleus-duration=under-76ms
+      within accent-one-ahead=0,minor nucleus-duration=under-42ms next-tone=under-3
+        when nucleus-duration=under-41ms pre-nucleus=under-45ms -> next-lead
+        when nucleus-duration=at-least-41ms syllable-in-phrase=under-5 accent-three-ahead!=0,minor,nuclear -> next-lead
+      end
+      within accent-one-ahead!=0,minor
+        within previous-accent=nuclear next-tone=at-least-2
+          when next-tone=under-3 pre-nucleus=80..86ms -> 70% $rhyme
+          within next-tone=at-least-3
+            when word-in-phrase=under-2 nucleus-duration=under-46ms -> 70% $rhyme
+            within word-in-phrase=at-least-2 syllable-duration=at-least-244ms onset-class=$sonorant-consonants-or-fricative
+              when previous-tone=under-4 -> 70% $rhyme
+            end
+          end
+        end
+        when previous-accent!=0,minor,nuclear pre-nucleus=at-least-103ms -> 70% $rhyme
+      end
+      otherwise -> 70% $nucleus-to-end
+    end
+    within next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate
+      within syllable-duration=under-251ms
+        within word-accent!=0,minor
+          within nucleus-duration=41..42ms
+            when phrase-syllables=under-13 -> 70% $rhyme
+            otherwise -> 72% $nucleus-to-end
+          end
+          otherwise -> 70% $nucleus-to-end
+        end
+        when stress=none,primary,secondary next-tone=under-4 -> 70% $nucleus-to-end
+      end
+      when syllable-duration=at-least-251ms pre-nucleus=at-least-113ms -> 70% $nucleus-to-end
+    end
+  end
+  otherwise -> 70% $rhyme
+end
+within targets=under-3
+  within next-class!=$vowels
+    within pause-after=none,boundary syllable-duration=under-239ms accents-left=at-least-8
+      when phrase-words=under-10 tone=under-1 -> following-lead
+    end
+    when pause-after!=none,boundary coda-class!=$consonants -> syllable-end
+    otherwise -> next-lead
+  end
+  when stress=none next-tone=at-least-1 -> syllable-end
+  within stress!=none nucleus-duration=under-47ms
+    when nucleus-duration=at-least-31ms -> 84% previous-lead..following-lead
+    when tone=under-3 -> 35% $link
+    otherwise -> 42% $link
+  end
+  otherwise -> 50% $link
+end
+within onset-class=glide
+  within tone=under-3
+    within next-class=$vowels
+      when pre-nucleus=under-78ms -> 45% $nucleus-to-end
+      otherwise -> 54% previous-lead..syllable-end
+    end
+    when syllables-to-stress=under-1 previous-tone=under-2 nucleus-duration=at-least-64ms next-tone=under-4 -> 40% split..syllable-end
+    otherwise -> 40% previous-lead..following-lead
+  end
+  within next-class=$vowels
+    when word-accent!=0 -> 2% $rhyme-and-link
+    when pre-nucleus=under-42ms -> 88% $nucleus-to-end
+    otherwise -> 92% start..nucleus-lead
+  end
+  when next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate,stop -> 70% previous-lead..syllable-end
+  within nucleus-duration=under-46ms word-accent!=0 onset-size=under-2
+    when words-left=under-2 -> 70% previous-lead..following-lead
+    when accents-so-far=under-2 pre-nucleus=under-82ms -> 70% previous-lead..following-lead
+  end
+  otherwise -> 70% previous-lead..next-lead
+end
+within tone=at-least-3
+  within syllable-duration=under-179ms
+    within onset-class=$sonorant-consonants
+      when pause-after!=none,boundary -> 70% $nucleus-to-end
+      when next-class=$vowels -> 56% start..following-lead
+    end
+    within onset-class!=$sonorant-consonants
+      within nucleus-duration=under-86ms
+        when accent-one-ahead=0 next-accent!=0 -> 70% $rhyme-and-link
+        within accent-one-ahead!=0
+          within nucleus-duration=under-62ms
+            when previous-class=vowel,diphthong,glide nuclear-tone!=plain,question last-class=at-least-8 -> 70% $rhyme-and-link
+            within previous-class!=vowel,diphthong,glide
+              when pre-nucleus=at-least-101ms -> 70% $rhyme-and-link
+              when accent-two-ahead=0 syllables-to-accent=at-least-4 -> 70% $rhyme-and-link
+              when accent-two-ahead!=0 pre-nucleus=at-least-98ms accents-so-far=at-least-3 -> 70% $rhyme-and-link
+            end
+          end
+          within nucleus-duration=at-least-62ms onset-class=$sonorant-consonants-or-fricative
+            within syllable-size=under-3
+              when previous-class=vowel,diphthong,glide pre-nucleus=under-106ms word-size=under-4 -> 70% $rhyme-and-link
+              when previous-class!=vowel,diphthong,glide pre-nucleus=under-77ms -> 70% $rhyme-and-link
+            end
+            within syllable-size=at-least-3
+              when next-accent=0 -> 70% $rhyme-and-link
+              when nucleus-duration=under-64ms stress!=none,primary,secondary -> 70% $rhyme-and-link
+            end
+          end
+        end
+      end
+      within nucleus-duration=at-least-86ms pre-nucleus=at-least-21ms
+        within pre-nucleus=under-73ms
+          when next-stress!=none,primary,secondary last-class=under-6 -> 70% split..next-lead
+          otherwise -> 70% $rhyme-and-link
+        end
+        when stress=none,primary -> 70% $rhyme-and-link
+        when nucleus-duration=at-least-93ms -> 58% start..following-lead
+      end
+    end
+  end
+  within syllable-duration=at-least-179ms
+    within nucleus-duration=under-86ms
+      within onset-size=at-least-2
+        when nucleus-duration=at-least-76ms previous-stress=none,primary -> 70% split..next-lead
+        otherwise -> 70% $rhyme-and-link
+      end
+      when pre-nucleus=under-110ms coda-class!=$consonants previous-class=vowel,diphthong,glide -> 70% $rhyme-and-link
+    end
+    within nucleus-duration=at-least-86ms onset-class!=$sonorant-consonants
+      within next-class=$vowels
+        when nucleus-duration=under-129ms -> 81% syllable-start..following-lead
+        otherwise -> syllable-end -1ms
+      end
+      when next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate,stop -> 70% $rhyme
+      within pre-nucleus=under-110ms syllables-left=under-17
+        within syllable-duration=under-191ms
+          when pre-nucleus=under-95ms syllable-duration=at-least-188ms -> 70% split..next-lead
+          when pre-nucleus=at-least-95ms word-accent!=0,minor onset-class!=$sonorant-consonants-or-fricative -> 70% split..next-lead
+        end
+        otherwise -> 70% $rhyme-and-link
+      end
+      when pre-nucleus=at-least-110ms onset-size=at-least-2 -> 70% $rhyme-and-link
+    end
+  end
+  otherwise -> 70% split..next-lead
+end
+within word-accent=0
+  within nucleus-duration=under-54ms word-position=only syllable-size=under-3
+    within syllable-duration=under-153ms
+      when boundary-tone!=low nucleus-duration=under-48ms -> 40% start..following-lead
+      otherwise -> 40% $rhyme-and-link
+    end
+    when nucleus-duration=at-least-53ms -> 40% $rhyme-and-link
+  end
+  within nucleus-duration=at-least-54ms
+    when pause-after!=none,boundary -> 40% $rhyme
+    when syllables-left=at-least-12 syllable-duration=at-least-123ms -> 31% $rhyme-and-link
+  end
+end
+within word-accent!=0
+  within syllable-duration=under-179ms onset-class!=$sonorant-consonants
+    within nucleus-duration=under-59ms onset-class=$sonorant-consonants-or-fricative
+      within pre-nucleus=under-65ms
+        when word-position=only,first next-class!=vowel,diphthong,glide,liquid,nasal syllable-duration=under-117ms -> 40% split..next-lead
+        otherwise -> 40% $rhyme-and-link
+      end
+      within stress!=none,primary,secondary
+        when next-class=$vowels -> 59% $nucleus-to-end
+        within nucleus-duration=under-58ms syllable-duration=at-least-116ms
+          when nucleus-duration=under-49ms previous-accent=0 next-tone=under-4 -> 40% start..following-lead
+          within nucleus-duration=at-least-49ms
+            within syllable-size=under-3 syllable-from-end=at-least-1 phrase-syllables=under-12
+              when previous-stress!=none syllable-duration=under-163ms -> 40% $rhyme-and-link
+            end
+            when syllable-size=at-least-3 nucleus-duration=at-least-57ms syllable-duration=at-least-164ms -> 40% $rhyme-and-link
+          end
+          otherwise -> 40% split..next-lead
+        end
+        otherwise -> 40% $rhyme-and-link
+      end
+      within nucleus-duration=39..47ms
+        within nucleus-duration=under-42ms accents-left=at-least-3
+          when previous-tone=at-least-4 -> 40% split..next-lead
+          when phrase-words=under-6 -> 40% start..following-lead
+        end
+        within nucleus-duration=at-least-42ms previous-accent=0,minor,nuclear phrase-type!=statement
+          when pre-nucleus=under-95ms -> 40% start..following-lead
+        end
+        otherwise -> 70% previous-lead..next-lead
+      end
+      when nucleus-duration=at-least-48ms onset-size=under-2 word-position!=only,first,mid -> 40% $rhyme-and-link
+    end
+    within nucleus-duration=at-least-59ms
+      within syllable-duration=under-146ms
+        within syllables-to-stress=under-2
+          when syllable-duration=under-133ms nucleus-duration=under-60ms word-accent=0,minor -> 40% $rhyme-and-link
+          within syllable-duration=at-least-133ms
+            within pre-nucleus=under-66ms nucleus-duration=under-99ms
+              when next-class=$vowels -> 58% syllable-start..following-lead
+              otherwise -> 40% $rhyme-and-link
+            end
+            when pre-nucleus=at-least-75ms onset-size=at-least-2 -> 40% $rhyme-and-link
+          end
+        end
+        when syllables-to-stress=at-least-2 next-class!=vowel,diphthong,glide,liquid,nasal -> 40% $rhyme-and-link
+      end
+      within syllable-duration=at-least-146ms
+        within word-size=under-2 onset-class=$sonorant-consonants-or-fricative
+          when nucleus-duration=under-84ms last-class=under-8 pre-nucleus=under-92ms -> 40% split..next-lead
+          otherwise -> 40% $rhyme-and-link
+        end
+        within word-size=at-least-2
+          within nucleus-duration=under-94ms
+            within onset-class=$sonorant-consonants-or-fricative
+              within syllable-duration=under-175ms
+                within word-size=under-4
+                  within next-class=vowel,diphthong,glide,liquid
+                    when next-stress=none -> syllable-end
+                    when last-class=under-2 -> 40% split..next-lead
+                  end
+                  within next-class!=vowel,diphthong,glide,liquid,nasal,fricative previous-class=vowel
+                    when syllable-duration=under-163ms phrase-words=at-least-6 -> 94% $syllable
+                    when syllable-duration=at-least-163ms phrase-type=statement,comma -> 40% split..next-lead
+                  end
+                end
+                when word-size=at-least-4 last-class=under-4 -> 40% split..next-lead
+                otherwise -> 40% $rhyme-and-link
+              end
+              when last-class=under-8 syllable-in-word=under-1 -> 40% $rhyme-and-link
+            end
+            within onset-class!=$sonorant-consonants-or-fricative
+              within next-class=$vowels
+                when phrase-words=under-5 -> 32% start..following-lead
+                otherwise -> 54% $nucleus-to-end
+              end
+              when phrase-syllables=at-least-12 -> 40% start..following-lead
+            end
+          end
+          when nucleus-duration=at-least-94ms coda-class!=$consonants -> 40% $rhyme-and-link
+        end
+      end
+    end
+  end
+  within syllable-duration=at-least-179ms
+    within syllable-size=at-least-3
+      when phrase-words=under-2 -> 61% start..following-lead
+      when syllable-duration=under-187ms next-class!=vowel,diphthong,glide,liquid,nasal,fricative -> 40% split..next-lead
+      otherwise -> 40% $rhyme-and-link
+    end
+    within pre-nucleus=under-110ms
+      within onset-class!=$sonorant-consonants
+        within last-class=under-2
+          when next-class=vowel,diphthong,glide -> 72% $nucleus-to-end
+          when next-tone=under-2 phrase-words=under-6 -> 40% split..next-lead
+        end
+        otherwise -> 40% $rhyme-and-link
+      end
+      when words-left=at-least-4 -> 10% $rhyme
+    end
+    when pre-nucleus=at-least-110ms next-class=$vowels -> 31% start..following-lead
+  end
+end
+otherwise -> 40% split..next-lead
+
+ordinary.3
+apply link
+when pause-after=none,boundary -> next-lead
+otherwise -> syllable-end
+
+nuclear.1
+when onset-class=glide -> previous-lead
+within nucleus-duration=at-least-112ms
+  within onset-class!=$sonorant-consonants
+    within pre-nucleus=under-11ms
+      when previous-class=vowel,diphthong,glide,liquid previous-stress!=none -> 1% split..nucleus-lead
+      when previous-class!=vowel,diphthong,glide,liquid target-gap=at-least-36ms -> nucleus-lead
+    end
+    within pre-nucleus=at-least-11ms
+      when coda-class=$sonorant-consonants -> nucleus-lead
+      within word-position=only
+        within nucleus-duration=under-131ms
+          within next-class=vowel,diphthong,glide,liquid,nasal,fricative
+            within accents-left=under-2 previous-tone=at-least-1 previous-stress=none,primary,secondary
+              when previous-class!=vowel nucleus-duration=under-122ms -> 1% start..nucleus-lead
+            end
+            within accents-left=at-least-2 next-class=vowel,diphthong,glide,liquid,nasal
+              when tone=under-3 last-class=at-least-10 -> start
+              within tone=at-least-3 final-phrase!=no
+                when words-left=at-least-4 last-class=under-6 -> nucleus-lead
+                otherwise -> start
+              end
+            end
+            otherwise -> nucleus-lead
+          end
+          within nucleus-duration=under-117ms pre-nucleus=under-111ms
+            when syllable-duration=under-185ms targets=at-least-3 -> start
+            otherwise -> nucleus-lead
+          end
+          within nucleus-duration=at-least-117ms
+            within onset-size=under-2
+              within syllables-to-stress=under-2
+                within phrase-words=under-5 next-stress!=none,primary,secondary
+                  when nucleus-duration=under-123ms -> nucleus-lead
+                  otherwise -> 1% start..nucleus-lead
+                end
+                within phrase-words=at-least-5
+                  when nucleus-duration=under-122ms previous-tone=at-least-4 -> nucleus-lead
+                  when nucleus-duration=at-least-126ms -> 1% $rhyme
+                end
+              end
+              when syllables-to-stress=at-least-2 next-accent!=0,minor -> nucleus-lead
+            end
+            when onset-size=at-least-2 syllable-duration=at-least-234ms -> nucleus-lead
+          end
+        end
+        within nucleus-duration=at-least-131ms
+          when onset-class=$sonorant-consonants-or-fricative onset-size=at-least-2 -> nucleus-lead
+          within onset-class!=$sonorant-consonants-or-fricative pre-nucleus=under-111ms
+            within next-class!=vowel,diphthong,glide
+              when syllable-duration=under-189ms pre-nucleus=at-least-46ms -> start
+              otherwise -> nucleus-lead
+            end
+            when accents-left=under-2 -> nucleus-lead
+            when nucleus-duration=at-least-134ms -> 1% $rhyme
+          end
+        end
+      end
+      within word-position!=only pre-nucleus=under-150ms
+        within onset-size=under-2
+          when next-class=$vowels nucleus-duration=under-143ms -> start
+          within next-class!=$vowels nucleus-duration=under-125ms
+            within syllable-duration=under-224ms
+              within accents-left=under-8
+                when next-tone=under-4 next-class=vowel,diphthong,glide previous-tone=under-3 -> 24% syllable-start..following-lead
+                within next-tone=at-least-4 previous-tone=at-least-4 syllable-from-end=under-1
+                  when syllables-left=at-least-5 -> start
+                end
+              end
+              when accents-left=at-least-8 syllable-duration=under-206ms -> start
+            end
+            when syllable-duration=at-least-224ms previous-class!=vowel,diphthong,glide -> start
+          end
+          otherwise -> nucleus-lead
+        end
+        within pre-nucleus=at-least-86ms pause-length=under-21ms
+          within phrase-words=at-least-4
+            when next-class=vowel,diphthong,glide accents-left=under-6 -> 2% start..nucleus-lead
+            otherwise -> nucleus-lead
+          end
+          when syllable-duration=at-least-229ms -> nucleus-lead
+        end
+      end
+    end
+  end
+  otherwise -> start
+end
+within nucleus-duration=under-81ms
+  within onset-size=at-least-2
+    within pre-nucleus=under-121ms
+      within previous-class=vowel
+        within pre-nucleus=under-117ms
+          within syllable-duration=at-least-280ms
+            within syllable-in-word=under-1
+              when next-class=vowel,diphthong,glide,liquid,nasal,fricative word-size=under-2 -> start
+              when next-class!=vowel,diphthong,glide,liquid,nasal,fricative pre-nucleus=under-116ms -> start
+            end
+            otherwise -> nucleus-lead
+          end
+          within syllable-duration=at-least-176ms
+            within targets=under-3
+              when syllable-duration=under-180ms syllables-left=at-least-8 last-class=under-4 -> nucleus-lead
+              within syllable-duration=at-least-180ms
+                when next-class=vowel,diphthong,glide next-tone=under-2 syllable-duration=at-least-228ms -> nucleus-lead
+                within next-class!=vowel,diphthong,glide syllable-duration=at-least-181ms syllable-in-word=under-2
+                  when pre-nucleus=at-least-116ms nucleus-duration=at-least-74ms -> 85% $syllable
+                end
+              end
+            end
+            within targets=at-least-3 nucleus-duration=under-54ms
+              when nucleus-duration=under-52ms -> 1% start..release
+              otherwise -> nucleus-lead
+            end
+          end
+        end
+        when pre-nucleus=117..119ms next-tone=under-3 -> nucleus-lead
+        otherwise -> start
+      end
+      within pre-nucleus=under-77ms next-class!=vowel
+        within syllable-duration=under-238ms
+          when nucleus-duration=under-43ms syllable-duration=at-least-226ms -> nucleus-lead
+          within nucleus-duration=at-least-43ms previous-class!=vowel,diphthong,glide,liquid,nasal,fricative,stop pre-nucleus=at-least-67ms
+            when accents-so-far=under-1 -> nucleus-lead
+            otherwise -> 1% $rhyme-and-link
+          end
+          otherwise -> start
+        end
+        when previous-class=vowel,diphthong,glide,liquid,nasal,fricative,stop -> start
+      end
+      within pre-nucleus=at-least-77ms
+        within previous-class=vowel,diphthong,glide,liquid
+          within word-position=only
+            within syllable-duration=at-least-173ms
+              within syllable-duration=under-192ms
+                when tone=under-4 nucleus-duration=under-72ms -> start
+                otherwise -> nucleus-lead
+              end
+              within previous-tone=at-least-4 syllable-duration=at-least-237ms nucleus-duration=under-71ms
+                when syllable-duration=under-257ms -> nucleus-lead
+                otherwise -> 1% start..release
+              end
+            end
+            otherwise -> start
+          end
+          within targets=under-3
+            within pre-nucleus=under-116ms
+              within syllables-left=under-11 pre-nucleus=at-least-105ms nucleus-duration=at-least-73ms
+                when syllable-duration=under-187ms -> nucleus-lead
+              end
+              when syllables-left=at-least-11 syllables-to-accent=under-2 -> nucleus-lead
+            end
+            when pre-nucleus=at-least-116ms syllable-duration=under-177ms -> nucleus-lead
+            otherwise -> start
+          end
+          when syllable-duration=under-256ms syllables-left=under-10 word-size=under-4 -> start
+          when syllable-duration=at-least-256ms tone=at-least-3 -> start
+        end
+        when previous-class=nasal,fricative,stop target-gap=at-least-3ms -> start
+      end
+    end
+    within pre-nucleus=at-least-121ms
+      within pre-nucleus=under-126ms
+        within syllable-duration=under-272ms
+          within pre-nucleus=at-least-124ms
+            when syllables-to-stress=under-1 last-class=under-4 -> nucleus-lead
+            when syllables-to-stress=at-least-1 nucleus-duration=at-least-67ms accent-two-ahead=0,minor,nuclear -> nucleus-lead
+            otherwise -> start
+          end
+          within pre-nucleus=under-122ms previous-tone=at-least-1
+            when word-size=under-2 -> 1% $rhyme-and-link
+            otherwise -> start
+          end
+        end
+        when syllable-duration=at-least-272ms targets=under-3 next-tone=at-least-4 -> start
+      end
+      when pre-nucleus=at-least-126ms previous-class!=vowel,diphthong,glide,liquid,nasal,fricative,stop -> start
+    end
+    otherwise -> nucleus-lead
+  end
+  within nucleus-duration=under-68ms
+    within nucleus-duration=under-58ms
+      when target-gap=under-83ms phrase-words=under-4 phrase-tone!=low next-stress!=none,primary,secondary -> 1% start..release
+      within target-gap=at-least-83ms
+        when previous-accent=0 -> nucleus-lead
+        when pre-nucleus=under-11ms -> 1% syllable-start..following-lead
+      end
+    end
+    within nucleus-duration=at-least-58ms
+      within syllable-duration=under-219ms
+        when pre-nucleus=under-5ms nucleus-duration=at-least-63ms -> nucleus-lead
+        within pre-nucleus=at-least-5ms nucleus-duration=under-61ms
+          when phrase-words=under-3 next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate -> nucleus-lead
+          within phrase-words=at-least-3 onset-class=$sonorant-consonants-or-fricative
+            when accent-three-ahead=0,minor syllable-duration=under-140ms -> nucleus-lead
+            when accent-three-ahead!=0,minor phrase-syllables=under-5 next-tone=at-least-4 -> 1% $nucleus-to-end
+          end
+        end
+      end
+      within syllable-duration=at-least-219ms
+        within pre-nucleus=under-71ms syllable-duration=at-least-230ms
+          when word-position=only,first,mid target-gap=under-7ms -> start
+          otherwise -> nucleus-lead
+        end
+        within pre-nucleus=at-least-71ms
+          within tone=under-4
+            when syllable-from-end=under-2 syllables-to-accent=at-least-4 accents-so-far=at-least-5 -> nucleus-lead
+            when syllable-from-end=at-least-2 next-tone=under-3 -> nucleus-lead
+          end
+          within tone=at-least-4
+            when nucleus-duration=under-65ms accent-one-ahead=0 previous-class=vowel -> nucleus-lead
+            when nucleus-duration=at-least-65ms word-position!=only -> nucleus-lead
+          end
+        end
+      end
+    end
+  end
+  within nucleus-duration=at-least-68ms onset-class!=$sonorant-consonants
+    within pre-nucleus=under-116ms
+      within onset-class=$sonorant-consonants-or-fricative
+        within pre-nucleus=59..70ms previous-class!=vowel syllables-to-accent=under-5 nuclear-tone=plain,question
+          when syllable-duration=under-143ms -> nucleus-lead
+          within nucleus-duration=at-least-77ms
+            when next-class=vowel,diphthong,glide,liquid -> 35% syllable-start..following-lead
+            otherwise -> nucleus-lead
+          end
+          within syllable-duration=under-217ms previous-class!=vowel,diphthong,glide
+            when previous-stress=none,primary -> nucleus-lead
+            otherwise -> 1% $nucleus-to-end
+          end
+        end
+        within pre-nucleus=at-least-71ms
+          within previous-class=vowel,diphthong,glide
+            within nucleus-duration=under-77ms syllable-duration=under-254ms
+              within tone=under-4
+                when syllable-duration=under-176ms pre-nucleus=at-least-92ms targets=at-least-3 -> nucleus-lead
+                within syllable-duration=at-least-176ms
+                  within next-stress=none
+                    when syllable-from-end=at-least-1 -> nucleus-lead
+                    when phrase-syllables=under-9 words-left=at-least-4 -> nucleus-lead
+                  end
+                  within next-stress!=none
+                    within syllable-duration=under-181ms
+                      within previous-tone=under-4 syllable-in-phrase=under-6 syllables-left=under-10 final-phrase!=no
+                        when words-left=under-3 previous-accent!=0,minor -> start
+                        otherwise -> nucleus-lead
+                      end
+                      within previous-tone=at-least-4 next-tone=at-least-2 syllable-duration=at-least-180ms
+                        when previous-class!=vowel -> nucleus-lead
+                      end
+                    end
+                    within syllable-duration=at-least-181ms
+                      when phrase-words=at-least-14 -> nucleus-lead
+                      within syllable-duration=under-186ms
+                        when next-class=vowel,diphthong,glide,liquid,nasal previous-tone=under-4 -> nucleus-lead
+                        when next-class!=vowel,diphthong,glide,liquid,nasal next-tone=at-least-3 pre-nucleus=at-least-111ms -> nucleus-lead
+                      end
+                    end
+                  end
+                end
+              end
+              within tone=at-least-4 pre-nucleus=at-least-82ms previous-accent!=0
+                when pre-nucleus=at-least-110ms next-tone=at-least-4 -> start
+                otherwise -> nucleus-lead
+              end
+            end
+            within nucleus-duration=at-least-77ms tone=at-least-2
+              when targets=under-3 previous-stress=none,primary,secondary -> start
+              otherwise -> nucleus-lead
+            end
+          end
+          within previous-class!=vowel,diphthong,glide syllable-duration=under-171ms
+            when next-accent=0,minor,nuclear previous-accent=0,minor phrase-syllables=under-7 -> nucleus-lead
+            within next-accent!=0,minor,nuclear previous-accent!=0,minor
+              when next-stress=none,primary,secondary -> 1% $nucleus-to-end
+              otherwise -> nucleus-lead
+            end
+          end
+        end
+      end
+      within onset-class!=$sonorant-consonants-or-fricative
+        when syllable-duration=at-least-288ms -> nucleus-lead
+        within onset-class=$consonants-without-affricates syllable-duration=at-least-249ms nucleus-duration=at-least-75ms
+          when tone=under-3 -> nucleus-lead
+        end
+        within onset-class!=$consonants-without-affricates
+          when target-gap=at-least-33ms -> nucleus-lead
+          when syllable-duration=at-least-143ms -> 1% split..nucleus-lead
+        end
+      end
+    end
+    when pre-nucleus=at-least-116ms nuclear-tone!=plain,question previous-tone=at-least-4 -> 1% start..release
+  end
+end
+within nucleus-duration=at-least-81ms onset-class!=$sonorant-consonants
+  within syllable-size=at-least-3
+    within tone=under-3
+      within onset-class=$sonorant-consonants-or-fricative
+        when onset-size=under-2 -> start
+        within nucleus-duration=under-94ms
+          within pre-nucleus=under-85ms
+            when syllable-in-phrase=under-1 pre-nucleus=at-least-62ms -> nucleus-lead
+            when syllable-in-phrase=at-least-1 pre-nucleus=at-least-76ms next-tone=under-2 -> 1% $rhyme-and-link
+            otherwise -> start
+          end
+          within previous-class=vowel
+            within pre-nucleus=under-121ms
+              when nucleus-duration=under-84ms syllable-from-end=at-least-1 -> start
+              within nucleus-duration=at-least-84ms
+                when nucleus-duration=under-86ms syllable-duration=under-283ms -> start
+                within nucleus-duration=at-least-89ms pre-nucleus=at-least-97ms syllable-duration=under-293ms
+                  when nucleus-duration=under-90ms pre-nucleus=under-109ms -> nucleus-lead
+                  otherwise -> start
+                end
+              end
+            end
+            within pre-nucleus=at-least-121ms
+              when accent-one-ahead=0 word-size=under-2 syllables-to-accent=at-least-2 -> start
+              when accent-one-ahead!=0 previous-accent=0 phrase-syllables=under-7 -> start
+            end
+          end
+          within previous-class!=vowel
+            when target-gap=at-least-3ms -> start
+            within previous-class=vowel,diphthong,glide
+              when accent-two-ahead=0,minor next-class!=vowel,diphthong,glide,liquid,nasal,fricative -> start
+              within accent-two-ahead!=0,minor
+                within syllable-in-word=under-2 pre-nucleus=under-122ms syllable-duration=at-least-183ms
+                  when phrase-syllables=at-least-9 phrase-words=under-9 -> start
+                end
+                when syllable-in-word=at-least-2 syllable-duration=at-least-207ms -> start
+              end
+            end
+          end
+        end
+        within nucleus-duration=at-least-94ms
+          within targets=under-3 syllable-duration=under-227ms target-gap=under-78ms
+            when syllable-in-phrase=at-least-13 syllables-to-accent=at-least-1 -> nucleus-lead
+            otherwise -> start
+          end
+          when targets=at-least-3 nucleus-duration=at-least-103ms next-class=vowel,diphthong,glide,liquid,nasal,fricative -> start
+        end
+      end
+      within onset-class!=$sonorant-consonants-or-fricative nucleus-duration=under-86ms targets=under-3
+        when previous-class=vowel,diphthong,glide,liquid,nasal,fricative,stop -> start
+      end
+    end
+    within tone=at-least-3
+      within nucleus-duration=under-99ms
+        within pre-nucleus=under-121ms
+          within previous-stress=none,primary
+            when pre-nucleus=under-58ms tone=at-least-4 -> nucleus-lead
+            within pre-nucleus=at-least-58ms
+              within syllable-duration=under-296ms
+                within previous-tone=under-4
+                  within syllables-left=under-11
+                    within nucleus-duration=under-91ms pre-nucleus=at-least-112ms syllable-duration=under-202ms
+                      when tone=under-4 -> nucleus-lead
+                    end
+                    when nucleus-duration=91ms syllable-duration=at-least-168ms -> nucleus-lead
+                  end
+                  when syllables-left=at-least-11 syllables-to-accent=under-2 -> nucleus-lead
+                end
+                within previous-tone=at-least-4
+                  within syllable-duration=under-267ms
+                    when next-tone=under-1 last-class=under-4 syllable-duration=under-188ms -> nucleus-lead
+                    when next-tone=at-least-1 accent-one-ahead=0 pre-nucleus=at-least-84ms -> 1% $nucleus-to-end
+                  end
+                  within syllable-duration=at-least-267ms last-class=at-least-4
+                    when targets=at-least-3 syllable-duration=at-least-273ms -> start
+                    otherwise -> nucleus-lead
+                  end
+                end
+              end
+              when syllable-duration=at-least-296ms next-accent=0,minor -> nucleus-lead
+            end
+            otherwise -> start
+          end
+          within syllable-size=under-4 syllable-duration=under-294ms
+            within pre-nucleus=under-111ms
+              within next-class=vowel,diphthong,glide,liquid,nasal
+                when accent-one-ahead=0,minor,nuclear tone=at-least-4 next-tone=under-4 -> nucleus-lead
+                when accent-one-ahead!=0,minor,nuclear nucleus-duration=at-least-91ms -> nucleus-lead
+              end
+              within next-class!=vowel,diphthong,glide,liquid,nasal
+                when syllable-in-phrase=under-8 pre-nucleus=under-63ms syllable-duration=at-least-208ms -> nucleus-lead
+                when syllable-in-phrase=at-least-8 accent-one-ahead=0,minor,nuclear syllable-duration=at-least-240ms -> nucleus-lead
+              end
+              otherwise -> start
+            end
+            when next-class!=vowel,diphthong,glide,liquid,nasal accent-one-ahead=0,minor,nuclear -> start
+          end
+          within syllable-size=at-least-4
+            when targets=under-3 -> start
+            when syllable-duration=under-241ms -> 42% syllable-start..release
+          end
+        end
+        within pre-nucleus=at-least-121ms
+          when onset-size=under-2 -> start
+          when syllable-duration=under-211ms targets=under-3 -> start
+        end
+      end
+      within nucleus-duration=at-least-99ms syllable-duration=under-220ms phrase-syllables=at-least-4
+        within previous-class=vowel,diphthong,glide
+          when nucleus-duration=under-103ms syllables-to-accent=under-2 -> nucleus-lead
+          otherwise -> start
+        end
+        when syllable-duration=under-184ms nucleus-duration=under-108ms -> start
+      end
+    end
+    otherwise -> nucleus-lead
+  end
+  within pre-nucleus=under-116ms
+    within onset-class=$sonorant-consonants-or-fricative
+      within targets=under-3
+        when syllable-duration=under-168ms nucleus-duration=90..96ms -> start
+        within syllable-duration=at-least-168ms
+          within previous-class!=vowel,diphthong,glide
+            within nucleus-duration=at-least-95ms previous-tone=under-2 accents-so-far=under-2
+              when next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate -> nucleus-lead
+            end
+            otherwise -> start
+          end
+          within syllable-in-phrase=under-3 nucleus-duration=at-least-83ms
+            when next-stress!=none,primary,secondary next-class=vowel,diphthong,glide,liquid,nasal,fricative -> nucleus-lead
+            otherwise -> start
+          end
+          within syllable-in-phrase=at-least-3 phrase-index=under-1
+            within words-left=under-2
+              when accents-so-far=at-least-6 -> start
+              when last-class=under-2 pre-nucleus=at-least-113ms -> start
+            end
+            within words-left=at-least-2
+              when syllables-left=under-4 next-tone=at-least-3 -> start
+              when syllables-left=at-least-4 pre-nucleus=under-107ms -> start
+            end
+          end
+        end
+      end
+      within targets=at-least-3
+        within nucleus-duration=under-89ms
+          when syllable-from-end=under-1 -> start
+          when syllables-to-accent=under-2 -> 1% $nucleus-to-end
+        end
+        within nucleus-duration=at-least-89ms
+          within previous-accent=0,minor,nuclear
+            when previous-class=vowel,diphthong,glide pre-nucleus=under-69ms -> start
+            when previous-class!=vowel,diphthong,glide pre-nucleus=at-least-86ms -> start
+          end
+          when previous-accent!=0,minor,nuclear pre-nucleus=at-least-80ms previous-class!=vowel,diphthong,glide -> start
+        end
+      end
+      otherwise -> nucleus-lead
+    end
+    within tone=under-4
+      within nucleus-duration=under-111ms
+        within syllable-from-end=under-1
+          when syllables-left=at-least-22 -> 1% split..nucleus-lead
+          when nucleus-duration=under-108ms break!=phrase word-size=at-least-3 -> 1% split..nucleus-lead
+          within nucleus-duration=at-least-108ms
+            when nucleus-duration=under-109ms -> nucleus-lead
+            when pre-nucleus=under-19ms -> 3% split..nucleus-lead
+            when next-class=vowel,diphthong,glide,liquid,nasal,fricative -> 71% syllable-start..nucleus-lead
+          end
+        end
+        within syllable-from-end=at-least-1
+          within next-tone=under-1 nucleus-duration=under-107ms
+            when nucleus-duration=under-99ms previous-tone=under-4 -> start
+            otherwise -> nucleus-lead
+          end
+          when next-tone=at-least-1 nucleus-duration=at-least-107ms target-gap=at-least-0ms -> 45% $syllable
+        end
+      end
+      within nucleus-duration=at-least-111ms
+        when next-class=vowel,diphthong,glide,liquid,nasal,fricative -> nucleus-lead
+        when word-size=at-least-2 syllable-duration=at-least-191ms -> nucleus-lead
+      end
+    end
+    within tone=at-least-4
+      within nucleus-duration=under-93ms
+        within onset-size=under-1
+          when last-class=at-least-4 -> 1% split..nucleus-lead
+          when nucleus-duration=at-least-86ms -> 1% split..syllable-end
+        end
+        within onset-size=at-least-1 syllable-duration=at-least-176ms
+          when word-in-phrase=under-2 -> nucleus-lead
+          when next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate pre-nucleus=under-103ms -> nucleus-lead
+        end
+      end
+      within nucleus-duration=at-least-93ms
+        when pre-nucleus=under-13ms previous-class=vowel,diphthong,glide previous-stress!=none -> 1% split..nucleus-lead
+        within pre-nucleus=at-least-13ms
+          within nucleus-duration=under-105ms
+            within nucleus-duration=96..99ms
+              when syllable-from-end=at-least-1 next-class=vowel,diphthong,glide,liquid,nasal,fricative,affricate -> nucleus-lead
+              otherwise -> start
+            end
+            within nucleus-duration=at-least-100ms word-position=only syllable-in-phrase=at-least-5
+              when pre-nucleus=at-least-78ms -> start
+            end
+            otherwise -> nucleus-lead
+          end
+          within previous-class=vowel,diphthong,glide
+            when previous-class!=vowel -> nucleus-lead
+            when syllable-in-word=under-1 next-tone=under-4 -> nucleus-lead
+          end
+        end
+      end
+    end
+  end
+  when pre-nucleus=at-least-116ms syllables-to-stress=under-1 last-class=at-least-6 phrase-words=at-least-6 -> nucleus-lead
+end
+otherwise -> start
+
+nuclear.2
+within coda-class=$sonorant-consonants
+  within targets=under-3
+    when syllable-duration=under-145ms target-gap=under-94ms -> second-lead
+    otherwise -> syllable-end
+  end
+  within tone=under-3
+    when onset-class=glide -> 40% previous-lead..syllable-end
+    within nucleus-duration=under-72ms
+      when onset-size=at-least-2 -> 40% $rhyme
+      when nucleus-duration=56..58ms next-class=vowel,diphthong,glide -> 64% $syllable
+      when nucleus-duration=59..60ms onset-class!=$sonorant-consonants -> 40% $rhyme
+    end
+    within nucleus-duration=at-least-72ms onset-class!=$sonorant-consonants pre-nucleus=under-145ms
+      when syllable-duration=under-221ms nucleus-duration=at-least-79ms -> 40% $rhyme
+      within syllable-duration=at-least-221ms target-gap=under-3ms
+        within pre-nucleus=under-110ms
+          when word-position!=only,first,mid syllable-duration=under-262ms pre-nucleus=at-least-90ms -> 40% split..syllable-end
+          otherwise -> 40% $rhyme
+        end
+        within previous-class=vowel,diphthong,glide
+          when syllable-size=under-4 nucleus-duration=at-least-83ms -> 40% split..syllable-end
+          otherwise -> 40% $rhyme
+        end
+      end
+    end
+    otherwise -> 40% split..syllable-end
+  end
+  within onset-class=glide
+    when syllable-duration=under-222ms next-class=vowel,diphthong,glide next-accent=0,minor -> 40% $rhyme
+    otherwise -> 70% previous-lead..syllable-end
+  end
+  within nucleus-duration=at-least-91ms
+    when phrase-syllables=under-12 pre-nucleus=at-least-95ms nucleus-duration=at-least-98ms -> 70% $nucleus-to-end
+    otherwise -> 70% $rhyme
+  end
+  within pre-nucleus=under-123ms
+    within onset-size=under-2
+      within target-gap=under-78ms accent-three-ahead=0,minor syllable-from-end=under-2
+        when phrase-index=at-least-1 previous-tone=at-least-4 -> 70% $rhyme
+      end
+      when target-gap=at-least-78ms syllable-duration=at-least-230ms -> 70% $rhyme
+    end
+    within onset-size=at-least-2
+      within word-position=only,first,mid
+        when nucleus-duration=72..80ms syllable-in-phrase=at-least-7 -> 70% $rhyme
+        when nucleus-duration=81..84ms -> 70% $rhyme
+      end
+      when word-position!=only,first,mid nucleus-duration=at-least-72ms next-accent!=0 -> 70% $rhyme
+    end
+  end
+  when pre-nucleus=at-least-123ms onset-size=at-least-2 -> 70% $rhyme
+  otherwise -> 70% $nucleus-to-end
+end
+within targets=under-3
+  within next-class!=$vowels
+    when pause-length=at-least-21ms coda-class!=$consonants -> syllable-end
+    otherwise -> next-lead
+  end
+  when next-tone=under-1 -> syllable-end
+  within nucleus-duration=under-38ms
+    when nucleus-duration=under-30ms -> 46% $link
+    otherwise -> 49% $link
+  end
+  when nucleus-duration=under-70ms -> 1% next-lead..syllable-end
+  otherwise -> 50% $link
+end
+within tone=under-3
+  within onset-class=glide
+    when nucleus-duration=at-least-132ms -> 40% previous-lead..syllable-end
+    within next-class=$vowels
+      when phrase-words=under-10 -> 48% previous-lead..syllable-end
+      otherwise -> 86% $syllable
+    end
+    within accents-so-far=at-least-4
+      when nucleus-duration=86..101ms next-tone=under-1 -> 40% previous-lead..next-lead
+      when nucleus-duration=at-least-102ms phrase-tone!=low -> 40% previous-lead..next-lead
+    end
+    otherwise -> 40% previous-lead..following-lead
+  end
+  within syllable-duration=under-189ms
+    within nucleus-duration=under-68ms
+      when next-class=$vowels -> 90% syllable-start..nucleus-lead
+      within previous-tone=at-least-32770 next-stress=none
+        when words-left=under-4 -> syllable-end -10ms
+        otherwise -> 40% nucleus-lead..next-lead
+      end
+    end
+    within nucleus-duration=at-least-68ms onset-class!=$sonorant-consonants
+      within onset-class=$sonorant-consonants-or-fricative
+        within nucleus-duration=at-least-86ms
+          when syllable-in-phrase=at-least-5 accents-so-far=under-4 next-class=vowel,diphthong,glide,liquid,nasal -> 40% split..next-lead
+          otherwise -> 40% nucleus-lead..next-lead
+        end
+        within onset-size=under-2
+          within next-class=vowel,diphthong,glide,liquid,nasal
+            when next-accent=0 accents-so-far=at-least-1 -> 40% nucleus-lead..next-lead
+            when next-accent!=0 syllable-in-phrase=at-least-6 accents-so-far=under-5 -> 40% nucleus-lead..next-lead
+          end
+          within next-class!=vowel,diphthong,glide,liquid,nasal
+            when nucleus-duration=under-71ms break!=phrase -> 40% nucleus-lead..next-lead
+            when nucleus-duration=at-least-71ms previous-tone=at-least-2 accent-two-ahead=0,minor,nuclear -> 40% nucleus-lead..next-lead
+          end
+        end
+        within onset-size=at-least-2
+          within nucleus-duration=under-81ms
+            when same-phrase=no syllable-duration=at-least-155ms -> 40% nucleus-lead..next-lead
+            within same-phrase!=no pre-nucleus=at-least-112ms
+              when accents-so-far=under-6 -> 40% nucleus-lead..next-lead
+              otherwise -> 97% $syllable
+            end
+          end
+          when nucleus-duration=at-least-81ms word-position!=only -> 40% nucleus-lead..next-lead
+        end
+      end
+      within onset-class!=$sonorant-consonants-or-fricative nucleus-duration=at-least-101ms pre-nucleus=13..68ms
+        when next-tone=at-least-4 words-left=at-least-3 -> 40% split..next-lead
+        otherwise -> 40% nucleus-lead..next-lead
+      end
+    end
+  end
+  within syllable-duration=at-least-189ms onset-class!=$sonorant-consonants
+    within nucleus-duration=under-86ms
+      when syllable-size=under-3 pre-nucleus=under-111ms -> 69% syllable-start..following-lead
+      within syllable-size=at-least-3
+        when pre-nucleus=under-122ms nucleus-duration=at-least-82ms accents-so-far=under-3 -> 40% nucleus-lead..next-lead
+        when pre-nucleus=at-least-122ms syllable-duration=at-least-194ms -> 40% nucleus-lead..next-lead
+      end
+    end
+    within nucleus-duration=at-least-86ms
+      within nucleus-duration=at-least-107ms
+        when pause-after!=none,boundary -> 40% $rhyme
+        when onset-size=under-2 word-size=under-2 previous-tone=under-1 phrase-syllables=under-13 -> 40% split..next-lead
+        within onset-size=at-least-2 pre-nucleus=under-123ms
+          when nucleus-duration=under-119ms -> 53% $rhyme
+          otherwise -> 40% split..next-lead
+        end
+        otherwise -> 40% nucleus-lead..next-lead
+      end
+      within accents-so-far=at-least-1
+        within word-position=only,first
+          within next-class!=vowel,diphthong,glide,liquid,nasal,fricative,affricate
+            when onset-size=under-2 accent-two-ahead!=0,minor -> 40% split..next-lead
+            otherwise -> 40% nucleus-lead..next-lead
+          end
+          when syllables-left=under-2 phrase-index=at-least-1 -> 40% split..next-lead
+          within syllables-left=at-least-2
+            when next-tone=at-least-3 -> 40% nucleus-lead..next-lead
+            when next-class=vowel,diphthong,glide,liquid,nasal,fricative phrase-words=at-least-6 -> 40% nucleus-lead..next-lead
+          end
+          otherwise -> 40% $rhyme-and-link
+        end
+        when phrase-index=under-2 -> 40% nucleus-lead..next-lead
+      end
+    end
+  end
+  otherwise -> 40% split..next-lead
+end
+within onset-class=glide
+  within next-class=$vowels
+    when pre-nucleus=under-46ms -> 84% previous-lead..syllable-end
+    when nucleus-duration=under-76ms -> 82% syllable-start..following-lead
+    when syllables-left=under-3 -> 78% $nucleus-to-end
+    otherwise -> 77% $nucleus-to-end
+  end
+  within nucleus-duration=under-15ms
+    when phrase-syllables=under-8 -> 40% split..next-lead
+    when syllable-duration=at-least-223ms -> 70% previous-lead..following-lead
+  end
+  within nucleus-duration=15..113ms pre-nucleus=under-31ms next-class=vowel,diphthong,glide,liquid,nasal
+    when syllable-duration=at-least-105ms -> 70% syllable-start..following-lead
+  end
+  otherwise -> 70% previous-lead..next-lead
+end
+within nucleus-duration=under-89ms
+  within next-accent=0,minor,nuclear
+    within onset-size=under-2
+      when syllable-duration=under-88ms -> 40% split..next-lead
+      within syllable-from-end=at-least-1
+        when next-class=vowel,diphthong,glide,liquid next-tone=under-2 -> 40% split..next-lead
+        when next-class!=vowel,diphthong,glide,liquid onset-class!=$sonorant-consonants-or-fricative pre-nucleus=at-least-113ms -> 40% split..next-lead
+      end
+    end
+    within onset-size=at-least-2
+      when syllable-duration=at-least-201ms -> 70% $rhyme-and-link
+      when previous-class=vowel syllable-duration=at-least-197ms next-tone=under-1 -> 70% $rhyme-and-link
+      within previous-class!=vowel pre-nucleus=at-least-80ms
+        when previous-class!=vowel,diphthong,glide -> 70% $rhyme-and-link
+        when syllable-in-word=under-1 pre-nucleus=at-least-121ms -> 70% $rhyme-and-link
+        when syllable-in-word=at-least-1 pre-nucleus=at-least-112ms -> 70% $rhyme-and-link
+      end
+    end
+  end
+  within next-accent!=0,minor,nuclear
+    within next-class=vowel,diphthong,glide,liquid
+      when nucleus-duration=under-73ms -> 40% split..next-lead
+      when pre-nucleus=at-least-112ms -> 70% $rhyme-and-link
+    end
+    within next-class!=vowel,diphthong,glide,liquid
+      within last-class=under-5
+        when onset-class=$sonorant-consonants-or-fricative word-in-phrase=at-least-6 syllable-duration=at-least-179ms -> 70% $rhyme-and-link
+        when onset-class!=$sonorant-consonants-or-fricative phrase-syllables=under-7 -> 40% split..next-lead
+      end
+      within last-class=at-least-5
+        within syllable-duration=at-least-185ms
+          when next-class=vowel,diphthong,glide,liquid,nasal,fricative previous-tone=at-least-3 -> 70% split..next-lead
+          otherwise -> 70% $rhyme-and-link
+        end
+        when syllable-in-phrase=at-least-8 syllables-to-stress=under-1 -> 70% $rhyme-and-link
+      end
+    end
+  end
+end
+within nucleus-duration=at-least-89ms
+  when onset-class=$sonorant-consonants next-class=$vowels -> 87% $nucleus-to-end
+  within onset-class!=$sonorant-consonants
+    within nucleus-duration=under-124ms
+      within onset-class=$sonorant-consonants-or-fricative
+        within syllable-from-end=under-1
+          within pre-nucleus=under-116ms
+            within onset-size=under-2
+              within previous-accent=0,minor,nuclear
+                when next-class=$vowels -> 88% $nucleus-to-end
+                when previous-class=vowel,diphthong,glide syllable-in-phrase=at-least-8 phrase-syllables=under-11 -> 70% split..next-lead
+                when previous-class!=vowel,diphthong,glide syllable-duration=at-least-191ms -> 70% split..next-lead
+              end
+              when previous-accent!=0,minor,nuclear syllable-duration=at-least-173ms previous-class!=vowel,diphthong,glide -> 70% split..next-lead
+            end
+            within onset-size=at-least-2 previous-accent=0,minor,nuclear
+              within pre-nucleus=at-least-72ms
+                when previous-class=vowel syllables-to-stress=under-1 -> 70% start..following-lead
+                when previous-class!=vowel word-size=under-4 next-tone=under-4 -> 70% $rhyme-and-link
+              end
+              otherwise -> 70% split..next-lead
+            end
+          end
+          within pre-nucleus=at-least-116ms
+            within syllable-size=under-3
+              when accents-so-far=under-1 -> 70% $nucleus-to-end
+              otherwise -> 70% split..next-lead
+            end
+            when next-class=$vowels -> 3% $link
+          end
+        end
+        within syllable-from-end=at-least-1
+          when next-class=vowel,diphthong,glide,liquid,nasal syllable-duration=under-222ms word-size=under-3 -> 70% split..next-lead
+          within next-class!=vowel,diphthong,glide,liquid,nasal syllable-duration=at-least-153ms
+            when syllables-left=under-2 syllable-duration=under-195ms last-class=under-2 -> 70% $rhyme-and-link
+            within syllables-left=at-least-2
+              when syllables-left=at-least-10 -> 70% start..following-lead
+              when nucleus-duration=at-least-100ms word-in-phrase=at-least-1 -> 70% $rhyme-and-link
+            end
+            otherwise -> 70% split..next-lead
+          end
+        end
+      end
+      within onset-class!=$sonorant-consonants-or-fricative
+        within nucleus-duration=under-111ms
+          when next-class=vowel,diphthong,glide -> 70% start..following-lead
+          when nucleus-duration=at-least-107ms syllable-in-word=at-least-1 phrase-words=under-7 -> 70% start..following-lead
+          otherwise -> 70% split..next-lead
+        end
+        within word-size=under-2
+          when next-class=$vowels -> 76% $rhyme
+          when nucleus-duration=at-least-122ms -> 70% split..next-lead
+          when phrase-syllables=under-15 phrase-type=statement -> 70% split..next-lead
+        end
+        within word-size=at-least-2
+          when previous-tone=under-2 syllable-duration=under-161ms -> 70% split..next-lead
+          when previous-tone=at-least-2 syllables-to-accent=at-least-3 nucleus-duration=at-least-115ms -> 70% split..next-lead
+        end
+      end
+      otherwise -> 70% $rhyme-and-link
+    end
+    within coda-class!=$consonants
+      when pause-after!=none,boundary -> 70% $nucleus-to-end
+      within pre-nucleus=under-113ms
+        within phrase-words=under-12
+          when last-class=at-least-10 accent-one-ahead=0,minor,nuclear -> 70% split..next-lead
+          otherwise -> 70% $rhyme-and-link
+        end
+        when nucleus-duration=at-least-134ms -> 70% $rhyme-and-link
+      end
+    end
+  end
+end
+otherwise -> 70% split..next-lead
+
+nuclear.3
+apply link
+when next-class=$consonants -> next-lead
+otherwise -> syllable-end
+
+final.1
+when onset-class=glide -> 1% previous-lead..start
+within nucleus-duration=under-146ms
+  within syllable-duration=under-245ms
+    within syllable-duration=under-188ms
+      when syllable-size=under-2 syllable-duration=at-least-116ms -> 50% syllable-start..nucleus-lead
+      within syllable-size=at-least-2
+        within pre-nucleus=under-117ms
+          within nucleus-duration=under-110ms
+            when nucleus-duration=42ms -> nucleus-lead
+            when nucleus-duration=at-least-43ms onset-class!=$consonants-without-affricates -> 1% split..nucleus-lead
+          end
+          within nucleus-duration=at-least-110ms pre-nucleus=at-least-58ms
+            when syllable-duration=at-least-175ms previous-accent=0,minor,nuclear -> start
+            otherwise -> nucleus-lead
+          end
+        end
+        when pre-nucleus=at-least-123ms nucleus-duration=at-least-41ms -> nucleus-lead
+      end
+    end
+    within syllable-duration=at-least-188ms
+      within tone=under-1 syllable-in-word=at-least-1
+        when nucleus-duration=54..61ms coda-class!=$consonants -> nucleus-lead
+        within nucleus-duration=at-least-62ms syllable-duration=under-230ms
+          within nucleus-duration=under-104ms
+            when previous-accent=0,minor previous-class=vowel nucleus-duration=under-99ms -> start
+            when previous-accent!=0,minor syllable-duration=195ms next-tone=at-least-4 -> 56% $syllable
+            otherwise -> nucleus-lead
+          end
+          when nucleus-duration=at-least-121ms -> nucleus-lead
+        end
+      end
+      within tone=at-least-1
+        within nucleus-duration=under-100ms
+          when pre-nucleus=under-71ms nucleus-duration=at-least-69ms last-class=under-6 -> nucleus-lead
+          when pre-nucleus=at-least-71ms previous-class!=vowel,diphthong,glide targets=at-least-3 -> nucleus-lead
+        end
+        within nucleus-duration=at-least-100ms
+          within tone=at-least-4
+            within nucleus-duration=under-109ms
+              when nucleus-duration=under-104ms phrase-syllables=under-5 syllable-size=at-least-3 -> start
+              when nucleus-duration=at-least-104ms onset-size=under-2 -> start
+            end
+            otherwise -> nucleus-lead
+          end
+          within pre-nucleus=under-94ms
+            when nucleus-duration=under-142ms syllable-duration=at-least-233ms -> 1% nucleus-lead..release
+            when nucleus-duration=at-least-142ms syllable-duration=under-207ms -> nucleus-lead
+          end
+          within pre-nucleus=at-least-94ms
+            within stress=none,primary,secondary tone=under-3
+              within pre-nucleus=under-105ms
+                when last-class=under-2 phrase-syllables=under-7 -> 9% $nucleus-to-end
+                when last-class=at-least-2 nucleus-duration=at-least-112ms -> nucleus-lead
+              end
+              within pre-nucleus=at-least-105ms
+                when previous-tone=under-2 nucleus-duration=at-least-121ms -> nucleus-lead
+                when previous-tone=at-least-2 pre-nucleus=at-least-124ms -> nucleus-lead
+              end
+            end
+            within stress!=none,primary,secondary
+              when previous-accent=0 nucleus-duration=at-least-115ms -> nucleus-lead
+              when previous-accent!=0 phrase-syllables=under-5 nucleus-duration=at-least-116ms targets=under-3 -> nucleus-lead
+            end
+          end
+        end
+      end
+    end
+  end
+  within syllable-duration=at-least-245ms
+    within nucleus-duration=at-least-69ms
+      when syllable-size=under-3 pre-nucleus=at-least-106ms -> start
+      within syllable-size=at-least-3
+        within nucleus-duration=70..85ms
+          when tone=under-3 onset-size=at-least-2 -> nucleus-lead
+          otherwise -> start
+        end
+        when nucleus-duration=86..90ms syllable-duration=under-311ms -> 1% start..release
+      end
+      otherwise -> nucleus-lead
+    end
+    when syllable-size=under-4 syllable-duration=at-least-275ms -> 1% start..release
+    when syllable-size=at-least-4 word-position!=only,first pre-nucleus=under-123ms -> nucleus-lead
+  end
+end
+within nucleus-duration=at-least-146ms onset-class!=$sonorant-consonants
+  when syllable-duration=under-180ms -> 50% syllable-start..nucleus-lead
+  otherwise -> nucleus-lead
+end
+otherwise -> start
+
+final.2
+within targets=under-3
+  when coda-class=$obstruents -> next-lead
+  otherwise -> syllable-end
+end
+within onset-class=glide
+  when tone=under-3 -> 40% previous-lead..syllable-end
+  when phrase-index=at-least-2 syllable-size=at-least-4 -> 91% syllable-start..release
+  otherwise -> 70% previous-lead..syllable-end
+end
+within tone=under-3
+  within syllable-duration=under-255ms
+    within nucleus-duration=under-149ms syllable-size=under-4
+      when pre-nucleus=47..93ms syllable-duration=under-174ms -> 40% $rhyme
+      within pre-nucleus=94..109ms
+        within syllable-size=under-3
+          within previous-tone=at-least-1
+            when previous-accent!=0,minor syllable-duration=under-227ms phrase-words=under-4 -> 40% $nucleus-to-end
+            otherwise -> 40% $rhyme
+          end
+          when accents-so-far=under-3 -> 32% start..following-lead
+        end
+        when syllable-size=at-least-3 nucleus-duration=at-least-124ms -> 54% syllable-start..following-lead
+      end
+      otherwise -> 40% $nucleus-to-end
+    end
+    when nucleus-duration=at-least-149ms syllable-duration=under-192ms -> 40% split..next-lead
+  end
+  when syllable-duration=at-least-255ms nucleus-duration=under-76ms onset-size=under-2 -> 40% $nucleus-to-end
+  otherwise -> 40% $rhyme
+end
+within syllable-duration=under-234ms
+  when coda-class=$consonants onset-class=$sonorant-consonants -> 70% start..next-lead
+  within coda-class!=$consonants nucleus-duration=at-least-142ms previous-tone=at-least-4
+    when onset-class!=$sonorant-consonants -> 70% $rhyme
+  end
+  otherwise -> 70% $nucleus-to-end
+end
+within nucleus-duration=under-147ms
+  within nucleus-duration=under-70ms
+    when onset-class!=$sonorant-consonants-or-fricative -> 70% $nucleus-to-end
+    when onset-size=at-least-2 pre-nucleus=under-105ms -> 70% $nucleus-to-end
+  end
+  within nucleus-duration=at-least-70ms pre-nucleus=under-142ms
+    within word-in-phrase=at-least-1
+      when pre-nucleus=under-90ms nucleus-duration=at-least-89ms -> 70% $rhyme
+      when pre-nucleus=at-least-90ms previous-class!=vowel onset-size=at-least-2 -> 70% $rhyme
+      otherwise -> 70% $nucleus-to-end
+    end
+    when nucleus-duration=under-142ms -> 70% $nucleus-to-end
+  end
+end
+otherwise -> 70% $rhyme
+
+# Without an onset the coda does not affect the time. In later
+# low phrases the word length takes priority over an obstruent coda.
+final.3
+when onset-size=under-1 -> 8% next-lead..syllable-end
+within phrase-tone=low phrase-index=at-least-2
+  when word-size=at-least-3 -> 1% $link
+  otherwise -> syllable-end
+end
+when coda-class=$obstruents -> 8% next-lead..syllable-end
+otherwise -> syllable-end
+
+nuclear-final.1
+when onset-class=glide -> previous-lead
+within nucleus-duration=under-122ms
+  within syllable-duration=under-297ms
+    within nucleus-duration=under-91ms
+      within syllable-duration=227..251ms
+        when syllable-duration=under-228ms phrase-syllables=under-5 -> nucleus-lead
+        within syllable-duration=at-least-228ms previous-class=vowel,diphthong,glide,liquid,nasal,fricative,stop next-tone=at-least-2
+          when tone=at-least-4 pre-nucleus=under-64ms -> 2% start..release
+        end
+      end
+      within syllable-duration=at-least-252ms
+        within previous-class=vowel,diphthong,glide
+          when syllable-duration=under-258ms nucleus-duration=61..68ms tone=at-least-3 -> nucleus-lead
+          when syllable-duration=at-least-292ms nucleus-duration=84ms -> nucleus-lead
+        end
+        within previous-class!=vowel,diphthong,glide
+          when onset-size=under-2 nucleus-duration=at-least-80ms pre-nucleus=under-76ms -> nucleus-lead
+          when onset-size=at-least-2 nucleus-duration=under-73ms -> nucleus-lead
+        end
+      end
+    end
+    within nucleus-duration=at-least-91ms
+      within syllable-duration=under-262ms
+        within pre-nucleus=under-25ms
+          when previous-class=vowel,diphthong,glide -> 1% split..nucleus-lead
+          when syllable-size=at-least-3 -> nucleus-lead
+        end
+        within pre-nucleus=at-least-25ms
+          within syllable-size=under-3 nucleus-duration=under-120ms phrase-words=at-least-9
+            when syllable-in-phrase=under-11 pre-nucleus=at-least-86ms -> nucleus-lead
+          end
+          within syllable-size=at-least-3 syllable-duration=at-least-224ms targets=under-3
+            when previous-class=vowel pre-nucleus=at-least-123ms -> nucleus-lead
+            within previous-class!=vowel syllable-in-word=under-3
+              when last-class=under-2 syllable-in-phrase=under-4 -> start
+              otherwise -> nucleus-lead
+            end
+          end
+        end
+      end
+      within syllable-duration=at-least-262ms
+        within onset-size=at-least-2
+          when syllable-duration=under-292ms -> nucleus-lead
+          otherwise -> 53% $syllable
+        end
+        within targets=under-3
+          when pre-nucleus=under-110ms -> nucleus-lead
+          when previous-stress=none,primary,secondary previous-tone=at-least-3 -> nucleus-lead
+        end
+        within targets=at-least-3
+          when pre-nucleus=under-70ms tone=under-3 -> nucleus-lead
+          when pre-nucleus=70..72ms phrase-index=under-2 previous-tone=under-4 -> nucleus-lead
+        end
+      end
+    end
+  end
+  within syllable-duration=at-least-297ms nucleus-duration=at-least-70ms
+    within tone=at-least-3
+      within tone=under-4
+        when onset-size=under-2 -> start
+        when pre-nucleus=under-119ms syllable-duration=under-300ms -> start
+      end
+      otherwise -> nucleus-lead
+    end
+    within previous-class=vowel,diphthong,glide,liquid,nasal,fricative,stop pre-nucleus=under-143ms
+      when pre-nucleus=at-least-102ms onset-size=under-2 -> start
+      otherwise -> nucleus-lead
+    end
+  end
+end
+within nucleus-duration=at-least-122ms onset-class!=$sonorant-consonants
+  within nucleus-duration=under-157ms
+    within syllable-size=under-3
+      within tone=under-4
+        when previous-stress!=none,primary,secondary,mandarin -> nucleus-lead
+        within pre-nucleus=under-71ms
+          when onset-class=$sonorant-consonants-or-fricative -> nucleus-lead
+          when onset-size=under-1 -> 1% split..nucleus-lead
+        end
+        within pre-nucleus=at-least-71ms
+          within last-class=under-10 syllable-duration=under-266ms previous-class=vowel onset-class=$sonorant-consonants-or-fricative previous-accent=0,minor
+            when previous-tone=under-2 nucleus-duration=under-140ms -> start
+            otherwise -> nucleus-lead
+          end
+          within last-class=at-least-10 accents-so-far=at-least-4
+            when phrase-index=at-least-1 -> nucleus-lead
+            when previous-tone=under-3 -> 1% start..nucleus-lead
+          end
+        end
+      end
+      within tone=at-least-4
+        when nucleus-duration=under-127ms syllable-duration=under-169ms -> 1% split..nucleus-lead
+        within nucleus-duration=at-least-127ms
+          within pre-nucleus=at-least-16ms
+            within word-position=only,first nucleus-duration=128..143ms
+              when onset-class=$sonorant-consonants-or-fricative syllable-duration=under-248ms -> nucleus-lead
+              otherwise -> start
+            end
+            otherwise -> nucleus-lead
+          end
+          when syllable-duration=at-least-145ms -> 1% split..nucleus-lead
+        end
+      end
+    end
+    within syllable-size=at-least-3
+      within syllable-duration=under-262ms
+        within nucleus-duration=under-144ms syllable-duration=at-least-213ms
+          within previous-class!=vowel
+            within previous-class=vowel,diphthong,glide
+              within nucleus-duration=125..132ms
+                when nucleus-duration=under-131ms -> start
+                otherwise -> 1% start..nucleus-lead
+              end
+              when nucleus-duration=at-least-133ms tone=at-least-3 -> start
+            end
+            otherwise -> nucleus-lead
+          end
+          within pre-nucleus=at-least-121ms
+            when nucleus-duration=under-130ms -> 1% start..nucleus-lead
+            otherwise -> nucleus-lead
+          end
+          when nucleus-duration=133..134ms -> nucleus-lead
+        end
+        within nucleus-duration=at-least-144ms
+          when last-class=at-least-15 -> nucleus-lead
+          when nucleus-duration=151..153ms -> nucleus-lead
+        end
+      end
+      within syllable-duration=at-least-262ms
+        within nucleus-duration=under-147ms
+          when syllable-duration=313..327ms tone=at-least-3 -> start
+          otherwise -> nucleus-lead
+        end
+        when nucleus-duration=151..153ms -> nucleus-lead
+      end
+    end
+  end
+  within nucleus-duration=at-least-157ms
+    within onset-class=$consonants-without-affricates
+      within nucleus-duration=at-least-172ms
+        when onset-size=under-2 nucleus-duration=184ms tone=at-least-2 -> start
+        when onset-size=at-least-2 pre-nucleus=under-82ms -> start
+        otherwise -> nucleus-lead
+      end
+      within nucleus-duration=under-167ms
+        within onset-class=$sonorant-consonants-or-fricative
+          when targets=under-3 pre-nucleus=under-124ms -> start
+          when targets=at-least-3 last-class=at-least-10 nucleus-duration=under-166ms -> start
+        end
+        when onset-class!=$sonorant-consonants-or-fricative targets=at-least-3 -> start
+        otherwise -> nucleus-lead
+      end
+      when targets=under-3 previous-accent=0,minor,nuclear -> nucleus-lead
+    end
+    when onset-class!=$consonants-without-affricates previous-class=vowel,diphthong,glide,liquid,nasal,fricative,stop,pause -> 1% split..nucleus-lead
+  end
+end
+otherwise -> start
+
+nuclear-final.2
+within targets=under-3
+  when syllable-duration=under-148ms coda-class=$consonants -> next-lead
+  within syllable-duration=at-least-148ms
+    within target-gap=under-36ms previous-tone=under-32770 nucleus-duration=at-least-146ms
+      when coda-class=$consonants -> next-lead
+    end
+    within target-gap=at-least-36ms
+      when syllable-size=at-least-5 -> next-lead
+      when pre-nucleus=under-30ms last-class=under-6 -> next-lead
+    end
+  end
+  otherwise -> syllable-end
+end
+within tone=at-least-3
+  within onset-class=glide
+    when syllable-size=at-least-4 nucleus-duration=115..129ms -> 70% previous-lead..next-lead
+    otherwise -> 70% previous-lead..syllable-end
+  end
+  within onset-class!=$sonorant-consonants
+    within nucleus-duration=under-163ms
+      within onset-size=under-2 syllable-duration=under-340ms
+        within phrase-index=under-4
+          when pre-nucleus=under-75ms syllable-duration=at-least-258ms nucleus-duration=at-least-114ms -> 70% $rhyme
+          when pre-nucleus=at-least-75ms phrase-index=at-least-2 accents-so-far=at-least-5 -> 47% release..syllable-end
+          otherwise -> 70% split..syllable-end
+        end
+        when syllable-duration=under-263ms -> 70% split..syllable-end
+      end
+      within onset-size=at-least-2
+        within syllable-duration=under-265ms last-class=under-16
+          when pre-nucleus=112..117ms -> 70% $rhyme
+          otherwise -> 70% split..syllable-end
+        end
+        within syllable-duration=at-least-265ms pre-nucleus=under-121ms previous-class=vowel,diphthong,glide
+          when word-in-phrase=under-7 -> 70% split..syllable-end
+        end
+      end
+      otherwise -> 70% $rhyme
+    end
+    within nucleus-duration=under-167ms onset-class=$sonorant-consonants-or-fricative
+      when nucleus-duration=under-166ms pre-nucleus=at-least-108ms -> 70% $nucleus-to-end
+      otherwise -> 70% $rhyme
+    end
+    within nucleus-duration=at-least-167ms
+      within nucleus-duration=172..177ms
+        when previous-stress=none,primary -> 70% $rhyme
+        otherwise -> 48% $rhyme-and-link
+      end
+      within nucleus-duration=at-least-178ms pre-nucleus=at-least-9ms
+        when previous-tone=at-least-1 onset-size=at-least-2 -> 70% split..syllable-end
+        otherwise -> 70% $rhyme
+      end
+    end
+  end
+  otherwise -> 70% split..syllable-end
+end
+within onset-class=glide
+  when phrase-syllables=16 -> 40% previous-lead..next-lead
+  otherwise -> 40% previous-lead..syllable-end
+end
+within syllable-size=under-4
+  within nucleus-duration=at-least-111ms
+    within syllable-duration=under-259ms
+      within previous-class=vowel,diphthong,glide
+        when syllable-duration=under-246ms word-in-phrase=at-least-1 onset-class=fricative onset-size=under-2 -> 40% $rhyme
+        within syllable-duration=at-least-246ms
+          within syllable-in-phrase=under-8
+            when syllable-duration=under-248ms -> 40% $rhyme
+            when accents-so-far=at-least-4 pause-after!=none,boundary -> 40% $rhyme
+          end
+          when syllable-in-phrase=at-least-8 word-size=at-least-2 -> 40% $rhyme
+        end
+      end
+      within previous-class!=vowel,diphthong,glide
+        within syllable-duration=at-least-232ms
+          within word-in-phrase=at-least-6 syllable-in-phrase=under-10 pause-length=at-least-401ms
+            when nucleus-duration=under-180ms -> 40% split..syllable-end
+          end
+          otherwise -> 40% $rhyme
+        end
+        within syllable-duration=at-least-211ms
+          when nucleus-duration=under-143ms syllable-duration=under-225ms -> 40% $rhyme
+          when nucleus-duration=at-least-143ms onset-class!=$sonorant-consonants-or-fricative -> 40% $rhyme
+        end
+      end
+    end
+    within syllable-duration=at-least-259ms
+      within pre-nucleus=under-99ms onset-class!=$sonorant-consonants
+        when onset-class=$sonorant-consonants-or-fricative coda-class=$consonants -> 40% split..syllable-end
+        otherwise -> 40% $rhyme
+      end
+      within pre-nucleus=at-least-99ms
+        when syllable-duration=under-275ms previous-class!=vowel syllable-size=at-least-3 -> 40% $rhyme
+        within syllable-duration=at-least-275ms
+          when nucleus-duration=under-160ms phrase-syllables=under-7 onset-size=at-least-2 -> 40% $rhyme
+          when nucleus-duration=at-least-160ms phrase-syllables=at-least-3 -> 40% $rhyme
+        end
+      end
+    end
+    otherwise -> 40% split..syllable-end
+  end
+  within syllable-duration=under-317ms
+    within nucleus-duration=at-least-84ms
+      when nucleus-duration=under-86ms -> 40% $rhyme
+      when syllable-duration=at-least-273ms nucleus-duration=at-least-102ms -> 40% $rhyme
+    end
+    otherwise -> 40% split..syllable-end
+  end
+end
+otherwise -> 40% $rhyme
+
+# With no onset, a long syllable reaches into the following lead.
+nuclear-final.3
+within onset-size=under-1
+  when syllable-size=under-2 -> syllable-end
+  when syllable-duration=at-least-188ms -> 11% release..following-lead
+  otherwise -> 7% next-lead..syllable-end
+end
+within onset-class=glide nucleus-duration=at-least-121ms
+  when coda-class=$obstruents -> 7% next-lead..syllable-end
+end
+otherwise -> syllable-end

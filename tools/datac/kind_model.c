@@ -1535,8 +1535,9 @@ static unsigned shared_tests(const dc_clause *a, const dc_clause *b)
    Consecutive rows with a shared prefix form one conditional block.
    The last row in that block fixes its end, the first writes its test.
    All offsets here are distances from the end of the program. */
-static uint32_t write_counts(uint8_t *end, const dc_select *s)
+static uint32_t write_blocks(uint8_t *end, const outdef *o)
 {
+    const dc_select *s = o->select;
     uint32_t stop[CLM_STREAM], size = 0;
     const dc_clause *next = NULL;
     for (unsigned i = s->header.rules; i; i--) {
@@ -1544,12 +1545,14 @@ static uint32_t write_counts(uint8_t *end, const dc_select *s)
         unsigned shared = i > 1 ? shared_tests(row - 1, row) : 0;
         for (unsigned j = shared_tests(row, next); j < row->n; j++)
             stop[j] = size;
-        size++;
+        uint32_t result = s->placement ? 2u * (uint32_t)o->pool->rec[row->result].index : row->result;
+        size += uleb_len(result);
         if (end)
-            *(end - size) = (uint8_t)row->result;
+            put_uleb(end - size, result);
         for (unsigned j = row->n; j > shared; j--) {
             unsigned op = row->ops[j - 1];
-            unsigned test = CLM_MAX_COUNT + 1 + 2 * (op & DC_TEST_ID) + !!(op & DC_NEGATE);
+            unsigned id = 2 * (op & DC_TEST_ID) + !!(op & DC_NEGATE);
+            unsigned test = s->placement ? 2 * id + 1 : CLM_MAX_COUNT + 1 + id;
             uint32_t span = size - stop[j - 1];
             size += uleb_len(span);
             if (end)
@@ -1559,6 +1562,35 @@ static uint32_t write_counts(uint8_t *end, const dc_select *s)
                 put_uleb(end - size, test);
         }
         next = row;
+    }
+    return size;
+}
+
+/* Each diagnostic clause retains all but the last condition of its
+   predecessor. Append the new conditions, then count how many clauses
+   finish without appending another condition. The last, empty clause
+   is implicit. This stream has no return values or jump offsets. */
+static uint32_t write_trace(uint8_t *dst, const dc_select *s)
+{
+    uint32_t size = 0;
+    unsigned prefix = 0;
+    for (int i = 0; i < s->nentry - 1;) {
+        const dc_clause *row = s->traces + i;
+        unsigned run = 1;
+        while (i + (int)run < s->nentry - 1 && s->traces[i + run].n + run == row->n)
+            run++;
+        for (unsigned j = prefix; j < row->n; j++) {
+            unsigned drop = j + 1 == row->n ? run : 0;
+            uint32_t op = 4u * row->ops[j] + (drop < 3 ? drop : 3);
+            size += dst ? put_uleb(dst + size, op) : uleb_len(op);
+            if (drop >= 3) {
+                if (dst)
+                    dst[size] = (uint8_t)(drop - 3);
+                size++;
+            }
+        }
+        prefix = row->n - run;
+        i += (int)run;
     }
     return size;
 }
@@ -1574,13 +1606,15 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
     uint32_t size = 0;
     unsigned rules = s->header.rules;
     unsigned first = 0;
-    if (s->result == DC_COUNT) {
-        uint32_t bytes = write_counts(NULL, s);
+    if (s->result == DC_COUNT || s->placement) {
+        uint32_t bytes = write_blocks(NULL, o);
         size = uleb_len(bytes) + bytes;
         if (dst) {
             put_uleb(dst, bytes);
-            write_counts(dst + size, s);
+            write_blocks(dst + size, o);
         }
+        if (s->placement)
+            return size + write_trace(dst ? dst + size : NULL, s);
         first = rules;
     }
     for (unsigned i = first; i < rules + (unsigned)s->nentry; i++) {
@@ -2107,7 +2141,7 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->select) {
                 dc_select *s = o->select;
                 uint32_t bytes = write_clauses(NULL, o);
-                eo->type = s->result == DC_RECORD ? CLM_O_SELECT :
+                eo->type = s->placement ? CLM_O_PLACE : s->result == DC_RECORD ? CLM_O_SELECT :
                            s->result == DC_LENGTH ? CLM_O_LENGTH :
                            s->result == DC_COUNT ? CLM_O_COUNT : CLM_O_FLAG;
                 eo->set = (uint8_t)o->set;
@@ -2399,12 +2433,14 @@ static bool bind_span(model *m, dc_select *s, unsigned row)
     dc_action *a = &s->actions[row];
     clarus_clm_tform ends[2] = { { a->start, a->start, 0, 1, 0 }, { a->end, a->end, 0, 1, 0 } };
     int n = a->width - 1;
+    if (s->placement)
+        ends[0] = a->time;
     size_t bytes = (size_t)n * sizeof *ends;
     int i = 0;
     while (i < m->nshape && (m->shape[i].n != n || memcmp(m->shape[i].tf, ends, bytes)))
         i++;
     if (i > INT16_MAX) {
-        clarus_datac_error(m->dc, s->file, s->lines[row], "too many shapes for a held span");
+        clarus_datac_error(m->dc, s->file, s->lines[row], "too many time shapes");
         return false;
     }
     if (i == m->nshape) {
@@ -2464,6 +2500,13 @@ static void bind_select(model *m, dc_select *s)
                 return;
             }
         }
+    } else if (s->placement) {
+        if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_REC || o->set != CLARUS_FS_PITCH ||
+            o->unit != CLM_U_INT || !o->pool->shaped || strcmp(o->pool->name, "tforms") ||
+            o->nleaf > UINT16_MAX || dc->schema_file) {
+            clarus_datac_error(dc, s->file, s->line, "expected a pitch time output '%s'", s->name);
+            return;
+        }
     } else if (!o || o->what != OUT_TREE || o->type != CLM_O_TREE_REC || o->set != CLARUS_FS_LOCAL ||
         o->unit != CLM_U_INT || o->pool->shaped != s->shaped ||
         strcmp(o->pool->name, s->shaped ? "rec" : "vrec") ||
@@ -2507,7 +2550,7 @@ static void bind_select(model *m, dc_select *s)
                                       .n = t->n, .line = s->line, .index = t->arg };
     }
     for (unsigned j = 0; s->result == DC_RECORD && j < s->header.rules; j++) {
-        if (s->shaped && !bind_span(m, s, j))
+        if ((s->shaped || s->placement) && !bind_span(m, s, j))
             return;
         s->rules[j].result = (uint32_t)action_record(m, output, s->actions + j, s->lines[j]);
     }
@@ -2872,11 +2915,11 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         const char *set = o->set != CLM_NO_SET ? clarus_featset_name(o->set) : "-";
         const char *unit = o->unit == CLM_U_MS ? "ms" : "int";
 
-        if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
+        if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || clm_blocks(o->type)) {
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
             printf("%s %s %s tests %u rules %u entries %u\n",
                    o->type == CLM_O_LENGTH ? "length" : o->type == CLM_O_FLAG ? "flag" :
-                   o->type == CLM_O_COUNT ? "count" : "select",
+                   o->type == CLM_O_COUNT ? "count" : o->type == CLM_O_PLACE ? "place" : "select",
                    str + o->name, set, clm_terms(prog), clm_rule_count(prog), o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);
