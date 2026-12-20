@@ -611,7 +611,8 @@ static uint32_t own_kinds;          /* law.own of the next model */
 static int i0_height = 40;          /* law-i0's one row: a height, or CLARUS_LAW_TREES */
 static int l_v1 = -1;               /* >= 0: law-l in the first layout, one row keyed on its
                                        first attribute being l_v1 */
-static int time_l = -1;             /* >= 0: a time table for the low, one row: span 0, this share */
+static int time_l = -1;             /* >= 0: a time table for the low, one row with this share */
+static int time_span;
 
 static uint8_t *model(int count, uint32_t kinds, int by_law, size_t *size)
 {
@@ -641,14 +642,14 @@ static uint8_t *model(int count, uint32_t kinds, int by_law, size_t *size)
         const_tree(&b, "law.kinds", (int)kinds);
         const_tree(&b, "law.count", by_law);
         const_tree(&b, "law.own", (int)own_kinds);
-        if (time_l >= 0) {                      /* time-l: [16, any x 16, span 0, share] */
+        if (time_l >= 0) {                      /* time-l: [16, any x 16, span, share] */
             int16_t rec[1 + 16 + 2];
             uint32_t id;
 
             rec[0] = 16;                        /* a time table's own layout, not a height table's */
             for (int q = 0; q < 16; q++)
                 rec[1 + q] = CLARUS_LAW_ANY;
-            rec[1 + 16] = 0;
+            rec[1 + 16] = (int16_t)time_span;
             rec[2 + 16] = (int16_t)time_l;
             id = tb_rec(&b, rec, 1 + 16 + 2);
             tb_out(&b, "time-l", CLM_O_TREE_REC, CLARUS_FS_PITCH, CLM_U_INT,
@@ -776,6 +777,31 @@ static void part2(void)
         CHECK_EQ(p3[0].t, sp[0][0] + (sp[0][1] - sp[0][0]) * 99 / 100);
         CHECK(p3[0].t != q3[0].t);
         CHECK_EQ(p3[1].t, q3[1].t);
+
+        /* Synthesis computes a single interval. For every possible index,
+           including both retired ones, compare it with full inspection.
+           A missing interval must leave the caller's timestamp untouched. */
+        clarus_clm saved = L.model[CLARUS_MODEL_PITCH];
+        time_l = 37;
+        for (int i = 0; i < CLARUS_LAW_SPANS; i++) {
+            size_t size;
+            clarus_ms ms = -1;
+            time_span = i;
+            uint8_t *bytes = model(2, kinds, 1, &size);
+            CHECK_EQ(clarus_clm_open(&L.model[CLARUS_MODEL_PITCH], bytes, size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
+            int rc = clarus_pitch_law_time(&L, S, &lt[0], &ms);
+            if (sp[i][0] < 0) {
+                CHECK_EQ(rc, CLARUS_E_DATA);
+                CHECK_EQ(ms, -1);
+            } else {
+                CHECK_EQ(rc, CLARUS_E_OK);
+                CHECK_EQ(ms, sp[i][0] + (sp[i][1] - sp[i][0]) * time_l / 100);
+            }
+            free(bytes);
+        }
+        time_l = -1;
+        time_span = 0;
+        L.model[CLARUS_MODEL_PITCH] = saved;
     }
 
     /* A row that gives way to the trees: syllable 2's first target takes the trees' height (entry
