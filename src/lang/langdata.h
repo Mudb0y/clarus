@@ -42,6 +42,10 @@ typedef struct clarus_langdata {
     const clarus_pk_char    *charset;              /* 256 entries, or NULL                            */
     clarus_clm               model[CLARUS_MODEL_N];   /* model[i].blob == NULL if the pack lacks it      */
     bool                  has_model[CLARUS_MODEL_N];
+    /* Optional binding by the target stage, valid only for this exact
+       model. A sparse mask identifies tracks with voice adjustments. */
+    uint32_t                 voice_tracks;
+    const uint8_t           *ordered_targets;
 #ifdef CLARUS_RULE_VM
     clarus_seg_vm            segments;
 #endif

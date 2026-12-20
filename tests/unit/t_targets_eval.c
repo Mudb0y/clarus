@@ -16,6 +16,8 @@
 #include <stdlib.h>
 
 #include "t_utt_fixture.h"
+#include "t_clm_blob.h"
+#include "model/voice.h"
 
 #include "lang/langdata.h"
 #include "model/feat.h"
@@ -84,6 +86,67 @@ static void watch(void *ctx, const clarus_stretch *s, int set, uint32_t item, co
     }
 }
 
+static void single_record(tb *b, const char *name, uint32_t record)
+{
+    uint32_t first = tb_node(b, CLM_N_LEAF, 0, (int32_t)record, 0);
+    tb_out(b, name, CLM_O_TREE_REC, CLARUS_FS_LOCAL, CLM_U_INT, first, 1, 1);
+}
+
+/* Some voice outputs have no points on this segment. FNZ has an
+   adjustment with the wrong point count. Neither must change the
+   index or value of the next track. */
+static void binding(clarus_langdata L, clarus_stretch *s)
+{
+    tb b = { 0 };
+    size_t size;
+    clarus_clm *m = &L.model[CLARUS_MODEL_TARGETS];
+    static const clarus_clm_tform ends[] = {
+        { CLARUS_AN_A, CLARUS_AN_A, 0, 1, 0 }, { CLARUS_AN_B, CLARUS_AN_B, 0, 1, 0 }
+    };
+    tb_shape(&b, NULL, 0);
+    tb_shape(&b, ends, 2);
+    const int16_t empty[] = { 0 }, full[] = { 1, 200, 300 };
+    const int16_t shift[] = { CLARUS_VC_LIN, 50, 0, CLARUS_VC_LIN, -50, 0 };
+    uint32_t skip = tb_rec(&b, empty, 1), pair = tb_rec(&b, full, 3);
+    for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
+        const char *name = clarus_frame_name[clarus_track_pos[tr]];
+        single_record(&b, name, tr == CLARUS_T_FNP || tr == CLARUS_T_FNZ || tr == CLARUS_T_AB ? pair : skip);
+    }
+    uint32_t one = tb_rec(&b, shift, 3), two = tb_rec(&b, shift, 6);
+    single_record(&b, "AV.voice", one);
+    single_record(&b, "FNP.voice", two);
+    single_record(&b, "FNZ.voice", one);
+    single_record(&b, "AB.voice", two);
+    uint8_t *bytes = tb_finish(&b, &size);
+    uint8_t *reordered = malloc(size);
+    memcpy(reordered, bytes, size);
+    clm_out *outs = TB_TAB(reordered, CLM_T_OUT, clm_out);
+    clm_out tmp = outs[CLARUS_TRACK_N];
+    outs[CLARUS_TRACK_N] = outs[CLARUS_TRACK_N + 1];
+    outs[CLARUS_TRACK_N + 1] = tmp;
+    clarus_voice_state *v = &s->voice[s->seg[0].voice];
+    int32_t saved = v->v[4];
+    v->v[4] = 15;
+    for (int pass = 0; pass < 4; pass++) {
+        /* Ordinary lookup, bound, different model, then rebind. */
+        if (!(pass & 1))
+            CHECK_EQ(clarus_clm_open(m, pass ? reordered : bytes, size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
+        else
+            clarus_targets_bind(&L);
+        CHECK_EQ(L.ordered_targets == m->blob, pass == 1);
+        CHECK_EQ(clarus_targets_ready(&L), CLARUS_E_OK);
+        clarus_point pts[6];
+        int n = clarus_targets_segment(&L, s, 0, pts, 6, NULL);
+        static const int expected[] = { 250, 250, 200, 300, 250, 250 };
+        CHECK_EQ(n, 6);
+        for (int i = 0; i < n && i < 6; i++)
+            CHECK_EQ(pts[i].v, expected[i]);
+    }
+    v->v[4] = saved;
+    free(reordered);
+    free(bytes);
+}
+
 int main(int argc, char **argv)
 {
     clarus_langdata L, empty;
@@ -97,7 +160,10 @@ int main(int argc, char **argv)
     }
     CHECK_EQ(clarus_arena_create(&a, 1 << 12, 1 << 26), 0);
     CHECK_EQ(fx_build(a, &s, CLARUS_CHK_TIMED), 0);
+    clarus_targets_bind(&L);
+    CHECK(L.ordered_targets == NULL);
     CHECK_EQ(clarus_targets_ready(&L), 0);
+    binding(L, s);
 
     /* segment 0, b: 0 to 60 ms, no lead, a tail of 15 (R = 45); the next lead ends at 90 */
     static const want w0[] = {

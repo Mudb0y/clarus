@@ -28,6 +28,10 @@ enum { CLARUS_TARGETS_MAX = 27 * 8 };
 /* An interior (E - L) shorter than this collapses F1..F3 endpoints to their mean. */
 enum { CLARUS_TARGETS_SHORT_INTERIOR = 16 };
 
+/* Optional, before publishing a language to the engine. Unbound and
+   noncanonical packs use ordinary name lookup. */
+void clarus_targets_bind(clarus_langdata *L);
+
 /* Can this stage run for the language? 0; CLARUS_E_NOSYS while unimplemented; CLARUS_E_DATA if the
    language's pack has no targets model. Asked once, when an engine is made. */
 int clarus_targets_ready(const clarus_langdata *L);
