@@ -25,6 +25,71 @@ matching counts each point uses the rule on its original value, followed
 by the shared track-specific transformations. A voice that only needs
 the shared adjustments bypasses these programs altogether.
 
+## Finding a sound in the source
+
+Run `zig build host -Doptimize=ReleaseSmall` once. The [source viewer](../tools/dev/rule_view.py)
+uses Python 3.10 or later. List the tracks for a language with `targets`,
+then use a track name to inspect an input or a diagnostic entry.
+
+```sh
+python3 tools/dev/rule_view.py jajp targets
+python3 tools/dev/rule_view.py jajp A2F --entry 6
+python3 tools/dev/rule_view.py enus B1 --entry 0
+python3 tools/dev/rule_view.py enus AV.voice --entry 0
+python3 tools/dev/rule_view.py dede FNZ.voice snd=m v_class=1
+```
+
+Every language has 27 acoustic tracks. Available voice adjustments vary by
+language. A name ending in `.voice` selects an adjustment. A plain name
+selects the initial targets. With `--entry`, the viewer constructs one input
+for that diagnostic number from `targets.layout` and asks the compiler which
+lines supplied the answer. A `>` marks each winning line. The display also
+includes the enclosing conditions, sound groups and named levels they use.
+Earlier alternatives can still take priority on other inputs.
+
+For Japanese A2F, entry 6 selects `k` before `a`. The heading gives four
+columns in order, `A1F A2F A5F AB`. The `open-velar` row supplies
+`0dB 70dB 0dB 0dB`. Preview a softer burst in just the second column.
+
+```sh
+python3 tools/dev/rule_view.py jajp A2F --try open-velar=35dB
+```
+
+One of 18 sampled entries changes. The four successive **points on A2F**
+go from `0 0 70 70` to `0 0 35 35`. The other three columns in the
+source stay untouched. To keep this edit, follow the
+[Japanese example](FRICATION.md#a-softer-japanese-k).
+
+| Setting | Tracks | Example |
+|---|---|---|
+| Level in dB | AV, AH, TL, AF, A1F through A5F, AB | `engb AF --try hiss=60dB` |
+| Open quotient and irregularity | OQ, DI | `enus OQ --try modal=48` |
+| Named frequency | F1 through F5 | `fifi F1 --try a-high=740Hz` |
+
+Use whole numbers from 0 to 100 for the first two rows. A dash omits a
+column. Edit a literal to keep formulas such as `third(modal)` intact.
+For example, the OQ edit above changes the derived value from 18 to 16.
+Use `--uses NAME` for direct references to an acoustic level or a duration.
+Use `--entry` to follow the whole chain behind a particular result.
+
+A preview edits a temporary copy and compares one sample per reachable
+diagnostic entry for the selected track. It cannot prove equivalence for
+other inputs. To compare all the programs with the original measurements,
+run `zig build check-rules`. The compiler also checks other tracks that
+share a [sound group](GROUPS.md). For example, try the following in a
+temporary preview.
+
+```sh
+python3 tools/dev/rule_view.py jajp AF --try-group 'stops=class=stop except g'
+python3 tools/dev/rule_view.py jajp AF --try-group 'stops=class=stop except k'
+```
+
+The first changes 3 of 200 AF samples and warns about unreachable rules
+elsewhere. A normal build rejects those rules. The second stops at
+`formant-3.rules`. For `k` after `N` and before `m` the modified F3 program
+needs two points for unequal endpoints. The compiler reports a concrete
+input. Both previews leave the source files untouched.
+
 ## Try an edit
 
 Trace a nasal in German with the following

@@ -1,9 +1,16 @@
 #!/usr/bin/env python3
-"""Inspect a sound length, formant or pitch height and preview edits in a temporary copy.
+"""Inspect a sound length, acoustic track or pitch height and preview edits in a temporary copy.
 
     python3 tools/dev/rule_view.py fifi F1 snd=a onset=1 onset_next=1 interior=16
     python3 tools/dev/rule_view.py fifi F1 --entry 5433
     python3 tools/dev/rule_view.py fifi F1 --try a-high=740Hz
+
+    python3 tools/dev/rule_view.py jajp targets
+    python3 tools/dev/rule_view.py jajp A2F --try open-velar=35dB
+    python3 tools/dev/rule_view.py engb AF --uses hiss
+    python3 tools/dev/rule_view.py enus AV.voice --entry 0
+    python3 tools/dev/rule_view.py enus B1 --entry 0
+    python3 tools/dev/rule_view.py enus OQ --try modal=48
 
     python3 tools/dev/rule_view.py kokr transition --entry 192
     python3 tools/dev/rule_view.py kokr transition --try sound-_a=42ms
@@ -32,6 +39,17 @@ from compare_targets import entry_queries, evaluate, stage_rules
 
 DURATIONS = {"transition": "lead", "consonant": "span", "nucleus": "nucleus"}
 FORMANTS = ("F1", "F2", "F3", "F4", "F5")
+LEVELS = {
+    "AV": "voicing", "AH": "aspiration", "TL": "tilt", "AF": "noise",
+    "OQ": "glottal", "DI": "glottal",
+    **dict.fromkeys(("A1F", "A2F", "A3F", "A4F", "A5F", "AB"), "frication"),
+}
+ACOUSTICS = {
+    **LEVELS,
+    **{f: f"formant-{f[1]}" for f in FORMANTS},
+    **dict.fromkeys(("B1", "B2", "B3", "B4", "B5", "FNP", "FNZ"), "bands"),
+    **dict.fromkeys(("FL", "FTP", "FTZ"), "targets"),
+}
 ROLES = {"ordinary": "o", "first": "f", "only": "fl", "nuclear": "n", "final": "l", "nuclear-final": "nl"}
 HEIGHTS = {f"{role}.{rank + 1}": f"h-{code}{rank}" for role, code in ROLES.items() for rank in range(4)}
 
@@ -124,6 +142,68 @@ def group_uses(base, name, limit, prefix=None):
         print(example)
 
 
+def acoustic_sources(base):
+    """List the tracks defined by this language, including the available voice adjustments."""
+    result = {}
+    with (base / "targets.layout").open(encoding="utf-8") as layout:
+        for i, line in enumerate(layout, 1):
+            words = line.split()
+            if words[:1] != ["map"]:
+                continue
+            if len(words) < 2 or words[1].removesuffix(".voice") not in ACOUSTICS:
+                raise ValueError(f"{base}/targets.layout:{i} unknown acoustic track")
+            track = words[1]
+            stem = "targets" if track.endswith(".voice") else ACOUSTICS[track]
+            result[track] = base / f"{stem}.rules"
+    return result
+
+
+def level_columns(lines, track):
+    """Match only the selected column, including files with several independent programs."""
+    column = None
+    for i, line in enumerate(lines, 1):
+        words = line.partition("#")[0].split()
+        if not words:
+            continue
+        if words[0] in ("glottal", "frication", "excitation", "tilt"):
+            column = words.index(track) + 1 if track in words[1:] else None
+        elif column is not None:
+            yield i, words, column
+
+
+def level_names(lines, track):
+    """Find a level's definition and direct dependencies, scoped to one track."""
+    levels = {}
+    references = {}
+    for i, words, column in level_columns(lines, track):
+        if words[0] == "level":
+            if column >= len(words):
+                raise ValueError(f"line {i} missing {track} level")
+            tokens = [words[column]]
+            levels[words[1]] = (i, column)
+        elif "->" in words:
+            tokens = words[words.index("->") + 1:]
+        else:
+            continue
+        for token in tokens:
+            if token.startswith("third(") and token.endswith(")"):
+                token = token[6:-1]
+            if token not in levels:
+                token = re.sub(r"[+-][0-9]+dB$", "", token)
+            if token in levels:
+                references.setdefault(i, set()).add(token)
+    return levels, references
+
+
+def level_uses(lines, track, name, limit, base):
+    levels, references = level_names(lines, track)
+    if name not in levels:
+        raise ValueError(f"unknown level {name!r} for {track}")
+    refs = [i for i, names in references.items() if name in names]
+    print(f"{len(refs)} source lines directly use {name} on {track}, showing {min(limit, len(refs))}")
+    source_view(lines, set(refs[:limit]), base, track)
+
+
 def uses(lines, name, limit, base):
     if not any(line.split()[:2] == ["length", name] for line in lines):
         raise ValueError(f"unknown length {name!r}")
@@ -135,6 +215,7 @@ def uses(lines, name, limit, base):
 
 def source_view(lines, selected, base, track=None):
     """Show the enclosing conditions and the definitions used by these lines."""
+    levels, dependencies = level_names(lines, track) if track in LEVELS else ({}, {})
     scopes = []
     shown = set()
     groups = {}
@@ -161,7 +242,9 @@ def source_view(lines, selected, base, track=None):
         elif words[0] == "pattern":
             scopes.append(i)
             section = None
-        elif words[0] in HEIGHTS or words[0] in ("contour", "span", "level", *DURATIONS):
+        elif words[0] in HEIGHTS or words[0] in (
+            "contour", "span", "hold", "adjust", "glottal", "frication", "excitation", "tilt", *DURATIONS
+        ) or (words[0] == "level" and track not in LEVELS):
             section = i
         elif words[0] == "within":
             scopes.append(i)
@@ -171,8 +254,11 @@ def source_view(lines, selected, base, track=None):
             top = lines[scopes[0] - 1].split()
             if top[0] == "pattern":
                 patterns.add(top[1])
-        caller = (words[0] == "apply" and words[1] in patterns and section is not None
-                  and any(HEIGHTS.get(name) == track for name in lines[section - 1].split()))
+        caller = False
+        if words[0] == "apply" and words[1] in patterns and section is not None:
+            heading = lines[section - 1].split()
+            caller = (any(HEIGHTS.get(name) == track for name in heading) or
+                      (heading[0] == "adjust" and track.removesuffix(".voice") in heading[1:]))
         if i in selected or caller:
             if section is not None:
                 shown.add(section)
@@ -180,7 +266,13 @@ def source_view(lines, selected, base, track=None):
             shown.add(i)
     pending = list(shown)
     while pending:
-        line = lines[pending.pop() - 1].strip()
+        i = pending.pop()
+        line = lines[i - 1].strip()
+        for name in dependencies.get(i, ()):
+            number, _ = levels[name]
+            if number not in shown:
+                shown.add(number)
+                pending.append(number)
         if track in HEIGHTS.values():
             shown.update(groups[key] for key in re.findall(r"=\s*(\$\S+)", line) if key in groups)
             continue
@@ -213,7 +305,7 @@ def source_view(lines, selected, base, track=None):
 
 def explain(prefix, inputs, track, context, lines, entry):
     rules = inputs[-1]
-    stage = "pitch" if track in HEIGHTS.values() else "targets" if track in FORMANTS else "timing"
+    stage = inputs[-2].stem
     command = [prefix / "host/clarus-datac", "--explain", f"{stage}/{track}", *context, *inputs]
     reply = subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE).stdout
     summary = reply.splitlines()[0]
@@ -295,6 +387,28 @@ def contour_edit(lines, track, change):
     raise ValueError(f"line {line} does not control this pitch target")
 
 
+def level_edit(lines, track, change):
+    """Edit a literal in one column. Leave linked values to the compiler."""
+    name, sep, value = change.partition("=")
+    unit = "" if track in ("OQ", "DI") else "dB"
+    literal = r"[0-9]{1,3}" + unit
+    if not sep or not re.fullmatch(literal, value) or int(value.removesuffix(unit)) > 100:
+        raise ValueError(f"use NAME=NUMBER{unit} with a level from 0 to 100")
+    levels, _ = level_names(lines, track)
+    if name not in levels:
+        raise ValueError(f"unknown level {name!r} for {track}")
+    number, column = levels[name]
+    line = lines[number - 1]
+    field = list(re.finditer(r"\S+", line))[column]
+    old = field.group()
+    if old == "-":
+        raise ValueError(f"{name} omits {track} on line {number}")
+    if not re.fullmatch(literal, old):
+        raise ValueError(f"change the source of {old} on {track} to keep its relationship intact")
+    lines[number - 1] = line[:field.start()] + value + line[field.end():]
+    return f"line {number}  {track} {name}  {old} -> {value}"
+
+
 def named_edit(source, lines, change, group, timing, units):
     name, sep, value = change.partition("=")
     kind = "length" if timing else "frequency"
@@ -332,12 +446,14 @@ def named_edit(source, lines, change, group, timing, units):
 def preview(prefix, inputs, track, lines, change, limit, group=False):
     height = track in HEIGHTS.values()
     timing = track in DURATIONS.values()
-    stage = "pitch" if height else "timing" if timing else "targets"
+    stage = inputs[-2].stem
     source = inputs[-1]
     units = timing_units(source.parent) if timing else 1
     decline = height and change[:1].isalpha()
     if height:
         note = decline_edit(lines, change) if decline else contour_edit(lines, track, change)
+    elif track in LEVELS and not group:
+        note = level_edit(lines, track, change)
     else:
         source, lines, note = named_edit(source, lines, change, group, timing, units)
     queries, entries, skipped = entry_queries(inputs[-2], [(track, None)])
@@ -391,14 +507,15 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("language", help="language directory name, e.g. fifi")
-    parser.add_argument("track", choices=[*DURATIONS, *FORMANTS, *HEIGHTS, "groups"])
+    parser.add_argument("track", help="transition, consonant, nucleus, pitch role.rank, acoustic track, "
+                                     "track.voice, targets or groups")
     parser.add_argument("context", nargs="*", help="feature=value pairs for clarus-datac")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
-                      help="preview a length, endpoint, contour LINE=H or decline NAME=START,END")
+                      help="preview a level, length, endpoint, contour LINE=H or decline NAME=START,END")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
-    mode.add_argument("--uses", metavar="NAME", help="show references to a named length or shared group")
+    mode.add_argument("--uses", metavar="NAME", help="show references to a named level, length or shared group")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
     parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
@@ -413,6 +530,18 @@ def main():
         parser.error("expected feature=value")
     base = Path("lang") / args.language / "data"
     inputs = [base / f for f in ("phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv")]
+    if args.track == "targets":
+        if args.context or args.change is not None or args.try_group is not None or args.entry is not None or args.uses is not None:
+            parser.error("targets lists the available tracks, select a track to inspect it")
+        try:
+            files = {}
+            for track, source in acoustic_sources(base).items():
+                files.setdefault(source.name, []).append(track)
+            for name, tracks in files.items():
+                print(f"{name:20} {' '.join(tracks)}")
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"{parser.prog} failed  {exc}\n")
+        return
     if args.track == "groups":
         if args.context or args.change is not None or args.try_group is not None or args.entry is not None:
             parser.error("groups accepts --uses NAME, --members and --limit")
@@ -433,15 +562,28 @@ def main():
             parser.exit(1, f"{parser.prog} failed  {exc}\n")
         args.track = HEIGHTS[args.track]
     else:
-        if args.uses is not None:
-            parser.error("--uses applies to sound lengths")
-        stage, source = "targets", base / f"formant-{args.track[1]}.rules"
+        if args.track.removesuffix(".voice") not in ACOUSTICS:
+            parser.error(f"unknown track {args.track!r}")
+        try:
+            source = acoustic_sources(base).get(args.track)
+        except (OSError, ValueError) as exc:
+            parser.exit(1, f"{parser.prog} failed  {exc}\n")
+        if source is None:
+            parser.error(f"{args.language} has no {args.track} program")
+        stage = "targets"
+        if args.uses is not None and args.track not in LEVELS:
+            parser.error("--uses applies to groups, sound lengths and named acoustic levels")
+        if args.change is not None and args.track not in LEVELS and args.track not in FORMANTS:
+            parser.error("--try requires a named level, frequency, duration or pitch setting")
     inputs.extend(path for path in stage_rules(base, stage) if path != source)
     inputs.extend([base / f"{stage}.layout", source])
     try:
         lines = inputs[-1].read_text(encoding="utf-8").splitlines()
         if args.uses is not None:
-            uses(lines, args.uses, args.limit, base)
+            if args.track in LEVELS:
+                level_uses(lines, args.track, args.uses, args.limit, base)
+            else:
+                uses(lines, args.uses, args.limit, base)
             return
         if args.try_group is not None:
             preview(args.prefix, inputs, args.track, lines, args.try_group, args.limit, group=True)
@@ -456,7 +598,7 @@ def main():
             if witness is None:
                 raise ValueError(f"no reachable entry {args.entry} on {args.track}")
             args.context = [f"{k}={v}" for k, v in witness.items()]
-            print("One matching input  " + " ".join(args.context))
+            print("One matching input  " + (" ".join(args.context) or "default feature values"))
         explain(args.prefix, inputs, args.track, args.context, lines, args.entry)
     except subprocess.CalledProcessError:
         parser.exit(1, f"{parser.prog} failed  clarus-datac reported an error\n")

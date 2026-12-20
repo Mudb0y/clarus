@@ -19,6 +19,11 @@ All 15 languages also have [duration settings](#duration-settings),
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
+For a list of the available acoustic tracks and voice adjustments, run
+`python3 tools/dev/rule_view.py jajp targets`. See the [source viewer
+examples](ADJUSTMENTS.md#finding-a-sound-in-the-source) to trace a decision
+and preview a change.
+
 ## Build and listen
 
 Run these commands from the top of the checkout.

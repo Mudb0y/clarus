@@ -39,6 +39,19 @@ zig-out/bin/clarus -L en-GB -o before.wav 'Six silver spoons.'
 | Before a pause, 6 ms interior | 57, 67, 57 | A + 1 ms | 5 |
 | After t before a pause, 7 ms interior | 55, 65, 55 | Halfway from A to R | 4 |
 
+To [preview the change](ADJUSTMENTS.md#finding-a-sound-in-the-source)
+before editing, use the same host build.
+
+```sh
+python3 tools/dev/rule_view.py engb AF --uses hiss
+python3 tools/dev/rule_view.py engb AF --entry 3
+python3 tools/dev/rule_view.py engb AF --try hiss=60dB
+```
+
+Entry 3 shows the chain from `hiss` through `final-hiss` to `after-t`.
+Seven of 744 sampled entries change. The three peaks drop from 70,
+67 and 65 dB to 60, 57 and 55 dB.
+
 Change `level hiss 70dB` to `level hiss 60dB` in the British English
 file. Repeat the three queries. Each level drops by 10 dB. The times
 and entry numbers stay the same. Rebuild to hear the change.
