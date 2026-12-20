@@ -14,7 +14,7 @@ All 15 languages also have [duration settings](#duration-settings),
 [pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md),
 [bandwidths, nasal frequencies, F4 and F5](BANDS.md),
 [glottal source levels and timing](GLOTTAL.md),
-[frication levels and stop bursts](FRICATION.md) and
+[frication envelopes](NOISE.md), [noise bands and stop bursts](FRICATION.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
 [editable accent rules](ACCENTS.md) for target heights and times.
 
@@ -44,7 +44,8 @@ frequencies have separate `data/formant-4.rules` and
 `data/formant-5.rules` files. See [setting a glide threshold](BANDS.md#short-glides-and-missing-targets).
 Set the open quotient and irregularity points in
 [`data/glottal.rules`](GLOTTAL.md).
-Set frication levels, release bursts and bypass in
+Set the overall frication level in
+[`data/noise.rules`](NOISE.md). Set the parallel bands, release bursts and bypass in
 [`data/frication.rules`](FRICATION.md).
 `data/targets.rules` supplies held levels, [voice adjustments to bandwidths](ADJUSTMENTS.md#adjusting-bandwidths),
 [F4 and F5 adjustments](ADJUSTMENTS.md#adjusting-the-upper-formants),

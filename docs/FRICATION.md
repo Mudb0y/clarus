@@ -1,6 +1,9 @@
 # Editing noise bands and stop releases
 
-Each language has a `data/frication.rules` file. A1F through A5F
+Each language has a `data/frication.rules` file. Edit the
+[overall frication level](NOISE.md) separately in `data/noise.rules`.
+Both files use the `frication` kind and have their own groups and level names.
+A1F through A5F
 control the frication levels in the first five parallel formant bands.
 AB controls the noise that bypasses those filters. The levels determine
 the spectrum of a hiss or a stop release. They are internal synthesizer
@@ -63,7 +66,10 @@ desired column order. Each track can appear once per file. Use the
 
 * Put named levels before the first condition. Supply an integer from
   0 to 100 with the suffix `dB` for each column, or use a dash to
-  skip a column. Names start with a lowercase letter and can also
+  skip a column. You can also use an earlier level in the same column,
+  optionally with a signed offset, such as `hiss-3dB`. Its value must
+  be present and the result must stay in range.
+  Names start with a lowercase letter and can also
   contain digits and hyphens. The words `omit` and `burst` are reserved.
 * With a single track, a literal such as `60dB` can replace a level
   name. For example, `burst 60dB` expands to `0dB A R 60dB R B`.

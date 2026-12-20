@@ -73,7 +73,7 @@ enum dc_section_kind { DC_ADJUSTMENTS, DC_PAUSES, DC_TRANSITIONS, DC_PIECES, DC_
 enum { DC_LEVEL_COLUMNS = 6 };
 typedef struct dc_timed_level dc_timed_level;
 bool dc_time_form(clarus_datac *dc, const clarus_datac_file *f, int line, char *text, clarus_clm_tform *tf);
-bool dc_timed_level_add(clarus_datac *dc, dc_timed_level **levels, char **w, int n, int count, bool db);
+bool dc_timed_level_add(const dc_select *s, dc_timed_level **levels, char **w, int n, int count, bool db);
 bool dc_timed_finish(dc_select *s);
 bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
                      const dc_timed_level *levels, char **w, int n, bool db);

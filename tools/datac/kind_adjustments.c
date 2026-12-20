@@ -1337,7 +1337,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             count = n - 1;
             for (int j = 0; j < count; j++) {
                 const char *name = w[j + 1];
-                if (dc_name_find(db ? noise : source, name) < 0)
+                if (dc_name_find(db ? noise : source, name) < 0 && !(db && count == 1 && !strcmp(name, "AF")))
                     goto bad;
                 dc_select *s = begin_track(dc, f, line, name, &dc->adjustments);
                 if (!s)
@@ -1420,7 +1420,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             goto bad;
         unsigned r = tracks[0]->header.rules;
         if (timed && !strcmp(w[0], "level")) {
-            if (r || current || !dc_timed_level_add(dc, &levels, w, n, count, db))
+            if (r || current || !dc_timed_level_add(tracks[0], &levels, w, n, count, db))
                 goto bad;
             continue;
         }

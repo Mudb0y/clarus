@@ -289,7 +289,8 @@ point too. For example, on `snd=d v_class=2 of=s` German A4F uses
 
 ### Overall frication
 
-AF controls the overall level. It can have up to six points. In
+AF controls the overall level. The [noise rules](NOISE.md) place
+up to six points before the voice adjustment. In
 [Brazilian Portuguese](../lang/ptbr/data/targets.rules), for instance,
 the adjustment expects four points on `t` with a 16 ms tail and six
 with a 17 ms tail. On `r` before a pause the second pair follows

@@ -31,13 +31,44 @@ static bool decibels(char *token, int16_t *value)
     return true;
 }
 
-bool dc_timed_level_add(clarus_datac *dc, dc_timed_level **levels, char **w, int n, int count, bool db)
+/* One named level and an optional signed offset. Look up whole names
+   first since a hyphen is also legal inside a name. */
+static bool gain(const dc_timed_level *levels, char *word, int column, int16_t *value)
+{
+    if (*word >= '0' && *word <= '9')
+        return decibels(word, value);
+    if (*word < 'a' || *word > 'z')
+        return false;
+    const dc_timed_level *level = lookup(levels, word);
+    int delta = 0;
+    if (!level) {
+        char *sign = strchr(word, '+');
+        if (!sign)
+            sign = strrchr(word, '-');
+        int16_t amount;
+        if (!sign || sign == word || !decibels(sign + 1, &amount))
+            return false;
+        delta = *sign == '-' ? -amount : amount;
+        *sign = 0;
+        level = lookup(levels, word);
+    }
+    if (!level || level->value[column] < 0)
+        return false;
+    int v = level->value[column] + delta;
+    if (v < 0 || v > 100)
+        return false;
+    *value = (int16_t)v;
+    return true;
+}
+
+bool dc_timed_level_add(const dc_select *s, dc_timed_level **levels, char **w, int n, int count, bool db)
 {
     if (n != 2 + count || *w[1] < 'a' || *w[1] > 'z' || !strcmp(w[1], "omit") ||
         (db && !strcmp(w[1], "burst")) ||
+        (!strcmp(s->name, "AF") && (!strcmp(w[1], "peak") || !strcmp(w[1], "decay"))) ||
         w[1][strspn(w[1], "abcdefghijklmnopqrstuvwxyz0123456789-")] || lookup(*levels, w[1]))
         return false;
-    dc_timed_level *l = clarus_datac_alloc(dc, sizeof *l);
+    dc_timed_level *l = clarus_datac_alloc(s->dc, sizeof *l);
     l->name = w[1];
     bool active = false;
     for (int j = 0; j < count; j++) {
@@ -50,7 +81,7 @@ bool dc_timed_level_add(clarus_datac *dc, dc_timed_level **levels, char **w, int
         }
         active = true;
         if (db) {
-            if (!decibels(token, &l->value[j]))
+            if (!gain(*levels, token, j, &l->value[j]))
                 return false;
             continue;
         }
@@ -95,13 +126,80 @@ static bool burst(dc_select **tracks, int count, unsigned row, const dc_timed_le
     return true;
 }
 
+/* The overall noise track has two recurring envelopes. Compute the
+   levels here so the VM can return ordinary records. Keep the times
+   symbolic, including a midpoint that coincides with another anchor. */
+static bool envelope(dc_select *s, unsigned row, int line, const dc_timed_level *levels,
+                     char **w, int n)
+{
+    dc_action *a = &s->actions[row];
+    bool peak = !strcmp(w[0], "peak");
+    int16_t high;
+    if (n < 2 || !gain(levels, w[1], 0, &high) || high < (peak ? 10 : 15))
+        return false;
+    const clarus_clm_tform start = { CLARUS_AN_A, CLARUS_AN_A, 0, 1, 0 };
+    const clarus_clm_tform release = { CLARUS_AN_R, CLARUS_AN_R, 0, 1, 0 };
+    const clarus_clm_tform end = { CLARUS_AN_B, CLARUS_AN_B, 0, 1, 0 };
+    if (peak) {
+        clarus_clm_tform top = { CLARUS_AN_A, CLARUS_AN_R, 1, 2, 0 };
+        if (n != 2 && (n != 4 || strcmp(w[2], "at") || !dc_time_form(s->dc, s->file, line, w[3], &top)))
+            return false;
+        a->points = clarus_datac_alloc(s->dc, 3 * sizeof *a->points);
+        a->points[0] = start;
+        a->points[1] = top;
+        a->points[2] = release;
+        a->values[1] = a->values[3] = (int16_t)(high - 10);
+        a->values[2] = high;
+        a->width = 4;
+        return true;
+    }
+
+    int i = 2;
+    int16_t initial = 0;
+    bool closure = true;
+    if (i < n && !strcmp(w[i], "release-only")) {
+        closure = false;
+        i++;
+    } else if (i < n && !strcmp(w[i], "from")) {
+        if (i + 1 == n || !gain(levels, w[i + 1], 0, &initial))
+            return false;
+        i += 2;
+    }
+    clarus_clm_tform hold = release, drop = release;
+    hold.offset = 5;
+    drop.offset = 6;
+    if (i != n && (i + 3 != n || strcmp(w[i], "at") ||
+                   !dc_time_form(s->dc, s->file, line, w[i + 1], &hold) ||
+                   !dc_time_form(s->dc, s->file, line, w[i + 2], &drop)))
+        return false;
+    int k = closure ? 2 : 0;
+    a->points = clarus_datac_alloc(s->dc, (size_t)(k + 4) * sizeof *a->points);
+    if (closure) {
+        a->points[0] = start;
+        a->points[1] = release;
+        a->values[1] = a->values[2] = initial;
+    }
+    a->points[k] = release;
+    a->points[k + 1] = hold;
+    a->points[k + 2] = drop;
+    a->points[k + 3] = end;
+    a->values[k + 1] = a->values[k + 2] = high;
+    a->values[k + 3] = (int16_t)(high - 5);
+    a->values[k + 4] = (int16_t)(high - 15);
+    a->width = k + 5;
+    return true;
+}
+
 /* A level applies until the next level name. A point need not
    advance time. Downstream voice rules address points by position. */
 bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
                      const dc_timed_level *levels, char **w, int n, bool db)
 {
     dc_select *s = tracks[0];
-    int limit = db ? 5 : 4;
+    bool overall = db && !strcmp(s->name, "AF");
+    int limit = overall ? 6 : db ? 5 : 4;
+    if (overall && n && (!strcmp(w[0], "peak") || !strcmp(w[0], "decay")))
+        return envelope(s, row, line, levels, w, n);
     dc_timed_level literal;
     const dc_timed_level *level = NULL;
     bool needs_time = false;
@@ -114,7 +212,7 @@ bool dc_timed_action(dc_select **tracks, int count, unsigned row, int line,
     for (int i = release ? 1 : 0; i < n; i++) {
         const dc_timed_level *next = lookup(levels, w[i]);
         /* One unambiguous column can use a dB value directly. */
-        if (!next && db && count == 1 && decibels(w[i], literal.value))
+        if (!next && db && count == 1 && gain(levels, w[i], 0, literal.value))
             next = &literal;
         if (release)
             return next && burst(tracks, count, row, next);
