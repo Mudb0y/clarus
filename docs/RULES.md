@@ -12,7 +12,7 @@ All 15 languages also have [duration settings](#duration-settings),
 [consonant releases](#consonant-releases),
 [pitch settings](#pitch-settings), [pitch target counts](COUNTS.md),
 [pitch heights](HEIGHTS.md), [pitch target placement](PLACEMENT.md),
-[bandwidths, nasal frequencies, F4 and F5](BANDS.md),
+[bandwidths, nasal frequencies, F1, F4 and F5](BANDS.md),
 [glottal source levels and timing](GLOTTAL.md), [spectral tilt](TILT.md),
 [frication envelopes](NOISE.md), [noise bands and stop bursts](FRICATION.md) and
 [shared target spans and voice adjustments](ADJUSTMENTS.md). Eleven languages also have
@@ -39,9 +39,10 @@ points in [`data/heights*.rules`](HEIGHTS.md). Move individual contour
 points in [`data/placement*.rules`](PLACEMENT.md).
 Where present, `data/accents.rules` supplies the accent tables.
 Set the five formant bandwidths, nasal pole and nasal zero in
-[`data/bands.rules`](BANDS.md). The fourth and fifth formant
-frequencies have separate `data/formant-4.rules` and
-`data/formant-5.rules` files. See [setting a glide threshold](BANDS.md#short-glides-and-missing-targets).
+[`data/bands.rules`](BANDS.md). The first, fourth and fifth formant
+frequencies have separate `data/formant-1.rules`, `data/formant-4.rules`
+and `data/formant-5.rules` files. See [editing F1](BANDS.md#moving-a-vowel-and-its-half-glides)
+and [setting a glide threshold](BANDS.md#short-glides-and-missing-targets).
 Set the open quotient and irregularity points in
 [`data/glottal.rules`](GLOTTAL.md) and the spectral tilt in
 [`data/tilt.rules`](TILT.md).

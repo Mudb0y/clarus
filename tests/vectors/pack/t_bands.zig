@@ -174,7 +174,7 @@ pub fn main(init: std.process.Init) !void {
     const level = "level B1\notherwise -> 100Hz\n";
     const invalid = [_][]const u8{
         level,                                         span,                                                                                span ++ span ++ level,                          level ++ level ++ span,
-        "span B1 B1\notherwise -> release\n" ++ level, "span B1\notherwise -> hold\n" ++ level,                                             "span B1\notherwise -> point end\n" ++ level,   "span F1\notherwise -> end\nlevel F1\notherwise -> 900Hz\n",
+        "span B1 B1\notherwise -> release\n" ++ level, "span B1\notherwise -> hold\n" ++ level,                                             "span B1\notherwise -> point end\n" ++ level,   "span F9\notherwise -> end\nlevel F9\notherwise -> 900Hz\n",
         span ++ "level B1\nwhen sound=m -> 50Hz\n",    span ++ "level B1\nwhen sound=m -> 50Hz\nwhen sound=m -> 70Hz\notherwise -> 30Hz\n", span ++ "level B1\notherwise -> 100Hz 120Hz\n", span ++ "level B1\notherwise -> 100\n",
         span ++ "level B1\notherwise -> -5Hz\n",       span ++ "level B1\notherwise -> 32768Hz\n",
     };

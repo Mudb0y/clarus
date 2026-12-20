@@ -1,0 +1,399 @@
+#: clarus-data 1
+#: kind bands
+#: lang kokr
+#: origin measured
+#: source First formant frequencies and spans inferred from the Clarus kokr targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group sibilants-or-y S SS Z y
+group coronals d l n r s ss t th tt
+group glides _W w y
+group labials b m p ph pp w
+group nasals m n ng
+group stops b d g k kh kk p ph pp t th tt
+group velars _W g k kh kk ng
+group vowels _A _E _U _a _e _i _o _u
+
+span F1
+when tail=under-3ms -> release
+otherwise -> end
+
+# The _A and _E fall has its own endpoints. A 3 ms tail extends the span to B.
+frequency vowel-high 550Hz
+frequency vowel-low 500Hz
+
+level F1
+within tail=at-least-3ms
+  when sound!=g,k,kh,kk,pp,r,t,th,tt -> 250Hz
+  when sound=labials -> 200Hz
+  within sound=l,r
+    within after=unlisted,_A,_E,_a,_e,_o
+      within after=_a
+        when before!=unlisted,Z,_A,_E,_a,_e,_o,edge -> glide(400Hz,300Hz,16ms)
+        when before=_a -> 400Hz
+        otherwise -> glide(400Hz,350Hz,16ms)
+      end
+      when before!=unlisted,Z,_A,_E,_a,_e,_o,edge -> glide(350Hz,300Hz,16ms)
+      when before=_a -> glide(350Hz,400Hz,16ms)
+      otherwise -> 350Hz
+    end
+    within before=unlisted,Z,_A,_E,_a,_e,_o,edge
+      when before=_a -> glide(300Hz,400Hz,16ms)
+      otherwise -> glide(300Hz,350Hz,16ms)
+    end
+  end
+  within sound!=l,r
+    within after=_a
+      when phoneme!=edge -> 350Hz
+      when before=_i sound=kk -> glide(300Hz,350Hz,17ms)
+      when before=y sound=kk -> glide(300Hz,350Hz,26ms)
+    end
+    within after!=_a
+      when before=_i sound=kk -> glide(300Hz,350Hz,17ms)
+      when before=y sound=kk -> glide(300Hz,350Hz,16ms)
+    end
+  end
+  otherwise -> 300Hz
+end
+when sound=_a -> 700Hz
+within sound=pause,SS,_A,_E,_e,_o,n,ng,p,ss,w
+  within sound!=pause,SS,ng,p,ss,w
+    when sound=nasals -> 200Hz
+    within sound!=_o
+      within sound!=_e
+        within after!=unlisted,_W,_i,_u,b,m,p,ph,pp,w,y
+          within before=unlisted,Z,_U,_i,_u,b,p,ph,pp,w,y,edge
+            when sound=_A before!=stops -> 550Hz
+            otherwise -> glide(vowel-high,vowel-low,16ms)
+          end
+          when before=glides sound!=_A -> glide(vowel-high,vowel-low,16ms)
+          when before=labials sound=_A -> glide(vowel-high,vowel-low,17ms)
+        end
+        within after=unlisted,_W,_i,_u,b,m,p,ph,pp,w,y
+          within sound=_A
+            when after!=_W,_i,_u,w,y -> 500Hz
+            when before=unlisted,Z,b,m,p,ph,pp,edge -> glide(vowel-high,vowel-low,16ms)
+          end
+          within sound!=_A
+            when after!=nasals -> 500Hz
+            when before=unlisted,Z,_U,_W,_i,_u,b,p,ph,pp,w,y,edge -> glide(vowel-high,vowel-low,16ms)
+          end
+        end
+        otherwise -> 550Hz
+      end
+      within before!=unlisted,Z,b,m,p,ph,pp,edge
+        when after!=unlisted,b,m,p,ph,pp -> 500Hz
+        otherwise -> glide(450Hz,500Hz,16ms)
+      end
+      when after!=b,m,p,ph,pp -> glide(500Hz,450Hz,16ms)
+    end
+    otherwise -> 450Hz
+  end
+  when sound=pause -> omit
+  within sound=glides
+    within after=unlisted,_A,_E,_a,_e,_o,d,r,s,ss,t,th,tt
+      within after=_a,d,r,s,ss,t,th,tt
+        within after=l,r
+          when before!=unlisted,Z,_E,_a,_o,edge -> 260Hz
+          when before=_a -> 310Hz
+          otherwise -> 285Hz
+        end
+        within before!=unlisted,Z,_a,_o,edge
+          within interior=at-least-16ms
+            when before=_E -> 350Hz,300Hz
+            otherwise -> 350Hz,250Hz
+          end
+          when before=_E after=vowels -> 325Hz
+        end
+        within before=unlisted,Z,_a,_o,edge
+          within after=vowels
+            when before=_a -> 350Hz
+            otherwise -> glide(350Hz,300Hz,24ms)
+          end
+          when before=_a -> 325Hz
+        end
+      end
+      within after!=_a,d,r,s,ss,t,th,tt
+        when before=_a -> glide(300Hz,350Hz,16ms)
+        when before!=_E,_o -> glide(300Hz,250Hz,16ms)
+      end
+      otherwise -> 300Hz
+    end
+    within before=unlisted,Z,_E,_a,_o,edge
+      when before=_a -> glide(250Hz,350Hz,16ms)
+      otherwise -> glide(250Hz,300Hz,16ms)
+    end
+  end
+  within sound!=glides
+    within after=_a
+      within sound=coronals
+        when before=_a -> 300Hz
+        otherwise -> glide(300Hz,250Hz,19ms)
+      end
+      when before=pause sound!=S,SS,Z,s,ss -> 300Hz
+    end
+    within after!=_a
+      when before=_a sound=coronals -> glide(250Hz,300Hz,16ms)
+      when before=pause sound!=S,SS,Z,s,ss -> 300Hz
+    end
+  end
+  otherwise -> 250Hz
+end
+
+within sound!=S,Z,_i,k,m,s,t
+  within sound=_W,_u
+    when sound=glides -> 360Hz
+    otherwise -> 320Hz
+  end
+  within sound=glides
+    within interior=at-least-16ms
+      within after=_a
+        when before=_a -> 330Hz,350Hz
+        otherwise -> 330Hz
+      end
+      when before!=unlisted,Z,_a,_o,_u,edge -> 280Hz,330Hz
+      when before=_o -> 280Hz,310Hz
+      when before=_a -> 280Hz,350Hz
+      otherwise -> 280Hz
+    end
+    within before!=unlisted,Z,_a,_o,_u,edge
+      when after=_a -> 330Hz
+      when after=r -> 340Hz
+      otherwise -> 305Hz
+    end
+    within before=_a
+      when after=_a -> 340Hz
+      when after!=r -> 315Hz
+    end
+    within before!=_a
+      within before=_o
+        when after!=_a,r -> 295Hz
+        when after!=l,r -> 330Hz
+      end
+      within before!=_o
+        when after!=_a,r -> 280Hz
+        when after!=l,r -> 330Hz
+      end
+    end
+  end
+  otherwise -> 350Hz
+end
+when phoneme=cc -> 390Hz
+within sound!=S
+  within before=_a
+    when sound=sibilants-or-y -> glide(350Hz,400Hz,20ms)
+    within sound!=nasals
+      when interior=under-16ms after!=_a -> 325Hz
+      when after!=_a -> 300Hz,350Hz
+      otherwise -> 350Hz
+    end
+  end
+  when after=_a sound!=k,m,t -> glide(350Hz,300Hz,16ms)
+  otherwise -> 300Hz
+end
+
+within after=unlisted,d,t
+  within before=_a
+    within interior=under-74ms
+      when join!=none -> 250Hz
+      within transition=under-2ms
+        within two-back=r,s
+          when after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge stress=none -> 350Hz
+          otherwise -> 250Hz
+        end
+        when two-ahead=_W after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 250Hz
+        within two-ahead!=_W
+          when two-ahead=glides two-back=kh,m -> 250Hz
+          within two-ahead!=glides
+            when two-back=b after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 250Hz
+            within two-back!=b
+              when two-back=w two-ahead=pause -> 250Hz
+              when two-back=l,r two-ahead=pause -> 250Hz
+            end
+          end
+        end
+      end
+    end
+    within interior=at-least-74ms
+      within two-ahead=pause,_E,_W,_a,_o,w phoneme!=ch
+        within two-back!=unlisted,pause,t,edge
+          when three-ahead=SS after=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 250Hz
+          within three-ahead!=SS syllable-size=under-8
+            when three-ahead=kk two-back!=S,SS,k,n,th after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 350Hz
+            within three-ahead!=kk
+              when two-back=pp three-ahead=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 350Hz
+              within three-ahead=unlisted,pause,SS,Z,_A,_E,_a,_i,_o,_u,kk,th,tt,w,y,edge
+                when two-back=S word-size=under-8 syllable-size=at-least-5 -> 350Hz
+                when two-back=g previous-stress!=none -> 350Hz
+              end
+            end
+            within two-back!=S,g three-ahead=th after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+              when join=none -> 350Hz
+            end
+            when three-ahead=unlisted,pause,SS,Z,_A,_E,_a,_i,_o,_u,tt,w,y,edge two-back=k syllable-size=at-least-4 -> 350Hz
+            otherwise -> 250Hz
+          end
+        end
+        when two-back=unlisted,pause,t,edge three-ahead=nasals -> 250Hz
+      end
+      within two-ahead!=pause,_E,_W,_a,_o,w
+        when two-back=SS,_A,_u,b,m,s phoneme!=ch -> 250Hz
+        within two-back!=SS,_A,_u,b,m,s
+          when three-ahead=t after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge stress=none -> 250Hz
+          within three-ahead!=t
+            when join!=none -> 250Hz
+            when phoneme!=ch after=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge -> 250Hz
+          end
+        end
+      end
+    end
+    otherwise -> 350Hz
+  end
+  within after!=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+    within before=_E,_o
+      within interior=under-76ms
+        within transition=under-2ms
+          when two-back=kh before!=_E -> 250Hz
+          within two-back!=kh
+            when two-back=S three-ahead=g,k -> 250Hz
+            when next-onset!=none two-back=l,r -> 250Hz
+          end
+        end
+        otherwise -> 330Hz
+      end
+      within two-back=S,_W,_e,_u,kh,pp,r,s,ss
+        within two-ahead=pause,_A,_U,_W,_a,_o,b,d,k,kk,n
+          when two-ahead=_a join=none -> 330Hz
+          when two-ahead!=_a three-ahead=b before=_E -> 330Hz
+        end
+        when two-ahead!=pause,_A,_U,_W,_a,_o,b,d,k,kk,n two-back!=s -> 330Hz
+      end
+      within two-back!=S,_W,_e,_u,kh,pp,r,s,ss join=none two-ahead!=pp,y
+        within two-ahead!=b
+          when two-back=ph before=_E -> 250Hz
+          within two-back!=ph
+            when two-ahead=kh three-ahead=_o -> 250Hz
+            when two-ahead!=kh three-ahead=_i two-back=l,r -> 250Hz
+          end
+          otherwise -> 330Hz
+        end
+        when two-back!=d -> 330Hz
+      end
+    end
+    within before!=_E,_o join=none
+      within interior=under-76ms
+        within before=y
+          when two-back=w two-ahead=_E word-size=at-least-6 -> 250Hz
+          within two-back!=w
+            within three-ahead!=unlisted,tt,w,y,edge
+              when two-ahead=_A two-back=s -> 250Hz
+              when two-back=r three-ahead=_E two-ahead=_a -> 250Hz
+            end
+            when three-ahead=unlisted,tt,w,y,edge two-back=pp,th -> 250Hz
+          end
+        end
+        within before!=y
+          when two-ahead=pp before=ph two-back=S,SS,_W,g,ng,ss,t -> 250Hz
+          within two-ahead!=pp
+            within two-ahead=_i
+              when two-back=l three-ahead=velars -> 250Hz
+              when three-ahead=s two-back=k -> 250Hz
+              when three-ahead=kk next-onset!=none before=glides -> 250Hz
+              when three-ahead=_W,g,k,kh,ng two-back=_U before=velars -> 250Hz
+            end
+            within two-ahead!=_i
+              within two-ahead=s
+                when two-back=g -> 250Hz
+                when syllable-size=at-least-11 before=p -> 250Hz
+              end
+              when two-ahead=ph two-back=Z before=_u -> 250Hz
+              when two-back=kk before=ss two-ahead=sibilants-or-y -> 250Hz
+              within two-ahead!=ph,s
+                when two-back=kk before!=ss three-ahead=_U syllable-size=at-least-9 -> 250Hz
+                when two-back!=kk three-ahead=_e before=S syllable-size=at-least-9 -> 250Hz
+              end
+              when three-ahead=_e before!=S two-ahead=_e two-back=k syllable-size=at-least-7 -> 250Hz
+              when three-ahead!=_e two-ahead=th two-back=y stress=none -> 250Hz
+            end
+          end
+        end
+        otherwise -> 300Hz
+      end
+      within formants=at-least-5
+        within two-ahead=_i,ph,pp
+          within three-ahead=_A,_W,d,kh,kk,p,s,th,tt,w
+            within before=_W,_u,ph,w
+              when two-back=ss before=glides -> 300Hz
+              otherwise -> 250Hz
+            end
+            when two-back=ph before!=nasals -> 250Hz
+          end
+          within three-ahead!=_A,_W,d,kh,kk,p,s,th,tt,w
+            when next-stress=edge two-back=Z,k -> 250Hz
+            when next-stress!=edge before=l,r two-back!=stops -> 250Hz
+          end
+          otherwise -> 300Hz
+        end
+        when three-ahead=SS,ss two-ahead!=_U,_W,_e,m -> 300Hz
+        within three-ahead!=SS,ss
+          within two-ahead!=unlisted,_i,p,ph,pp,r,s,ss,t,th,tt,w,y,edge
+            when two-back=kk,ss,y before=_A,d,m,ph,pp,ss,t,th,w three-ahead=pause,Z,_U,_W,_a,d,t,edge -> 250Hz
+            within two-back!=kk,ss,y
+              when two-back=pause,_A,_E,_U,_a,_e,_i,_o,_u before=ph -> 250Hz
+              within two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u,d,l,n,r,s,ss,t,th,tt word-size=under-6 three-ahead=Z,_A,kk,l
+                when before!=coronals -> 250Hz
+              end
+              within word-size=under-6
+                when previous-stress!=none next-stress!=none three-ahead=Z,_A,kk,l -> 300Hz
+                when before!=S,SS,_A,_U,_W,_e,_i,_u,b,d,k,kk,l,n,ng,p,ph,pp three-ahead=pause,_e,_u,g,n two-back=S,b,k,ph,edge -> 250Hz
+                when previous-stress!=none next-stress!=none before!=S,SS,_A,_U,_W,_e,_i,_u,b,d,k,kk,l,n,ng,p,ph,pp -> 300Hz
+              end
+              when two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u word-size=under-6 before=l,r stress=none -> 250Hz
+              within word-size=under-6
+                when before!=_A,l,r two-back=ng two-ahead=labials -> 250Hz
+                within previous-stress!=none next-stress!=none two-back!=pp
+                  when before!=_A -> 300Hz
+                  when two-back!=S,th -> 300Hz
+                end
+              end
+              within two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u
+                when word-size=under-6 -> 250Hz
+                when three-ahead=b before=_e,b -> 250Hz
+                within three-ahead!=b word-size=under-7
+                  when before=g stress=none -> 250Hz
+                  when before=k stress!=none -> 250Hz
+                end
+              end
+              when three-ahead!=b word-size=under-7 before=m two-back=S,SS,Z,s,ss -> 250Hz
+              when two-back!=pause,_A,_E,_U,_a,_e,_i,_o,_u word-size=under-7 three-ahead=n before=l,r -> 250Hz
+              when before=d stress!=none -> 300Hz
+              when three-ahead!=b word-size=at-least-7 two-back=Z,l,r before!=glides -> 250Hz
+            end
+            otherwise -> 300Hz
+          end
+          when before=S,n,p,ss,th two-back!=S,SS,Z,_A,_E,_W,_e,_i,_o,g,kk,ng,ph,r,s,y -> 300Hz
+          within before!=S,n,p,ss,th
+            within two-back=SS,_e,_o,kh,tt
+              when before!=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 300Hz
+              when previous-stress=primary before=pause -> 300Hz
+            end
+            within two-back!=SS,_e,_o,kh,tt
+              when two-back=b before=_i -> 250Hz
+              when two-back=m before=coronals -> 250Hz
+              when before=_A two-back=edge -> 250Hz
+              within three-ahead!=kk,l,m
+                when two-back!=y -> 300Hz
+                when before=l,r -> 300Hz
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  within after=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+    when before!=unlisted,Z,_A,_U,_a,_e,_i,_u,edge phoneme=ch -> 330Hz
+    when phoneme=ch -> 300Hz
+  end
+end
+otherwise -> 250Hz

@@ -19,15 +19,69 @@ static bool formant_value(char *token, int16_t *value)
     return true;
 }
 
-bool dc_formant_level(dc_action *a, char *token)
+struct dc_frequency {
+    const dc_frequency *next;
+    const char *name;
+    int16_t hz;
+};
+
+static const dc_frequency *frequency(const dc_frequency *list, const char *name)
+{
+    for (; list; list = list->next)
+        if (!strcmp(list->name, name))
+            return list;
+    return NULL;
+}
+
+static bool endpoint(const dc_frequency *list, char *token, int16_t *value)
+{
+    const dc_frequency *f = frequency(list, token);
+    if (!f)
+        return formant_value(token, value);
+    *value = f->hz;
+    return true;
+}
+
+/* Define a reusable point on a glide. References only go backwards,
+   so even a chain of successive halvings needs no recursion. */
+bool dc_frequency_add(clarus_datac *dc, dc_frequency **list, char **w, int n)
+{
+    if (n != 3 || *w[1] < 'a' || *w[1] > 'z' || !strcmp(w[1], "omit") ||
+        w[1][strspn(w[1], "abcdefghijklmnopqrstuvwxyz0123456789-")] || frequency(*list, w[1]))
+        return false;
+    char *arg = w[2];
+    int16_t hz;
+    if (!strncmp(arg, "mean(", 5)) {
+        size_t len = strlen(arg);
+        char *right = strchr(arg + 5, ',');
+        if (!right || arg[len - 1] != ')')
+            return false;
+        arg[len - 1] = 0;
+        *right++ = 0;
+        int16_t a, b;
+        if (!endpoint(*list, arg + 5, &a) || !endpoint(*list, right, &b))
+            return false;
+        hz = (int16_t)(((int32_t)a + b) / 2);
+    } else if (!formant_value(arg, &hz)) {
+        return false;
+    }
+    dc_frequency *f = clarus_datac_alloc(dc, sizeof *f);
+    f->name = w[1];
+    f->hz = hz;
+    f->next = *list;
+    *list = f;
+    return true;
+}
+
+bool dc_formant_level(dc_action *a, char *token, const dc_frequency *list)
 {
     char *next = strchr(token, ',');
     if (next)
         *next++ = 0;
-    if (!formant_value(token, a->values + 1))
+    if (!endpoint(list, token, a->values + 1))
         return false;
     a->values[2] = a->values[1];
-    return !next || formant_value(next, a->values + 2);
+    return !next || endpoint(list, next, a->values + 2);
 }
 
 /* Both points can coincide at the transition end. Keep their order. */
@@ -46,6 +100,8 @@ bool dc_band_span(dc_action *a, char *name)
         return true;
     if (!strcmp(name, "at-release")) {
         a->time.a = a->time.b = CLARUS_AN_R;
+    } else if (!strcmp(name, "at-end")) {
+        a->time.a = a->time.b = CLARUS_AN_B;
     } else if (!strcmp(name, "mid-interior") || !strcmp(name, "mid-rest")) {
         a->time.b = !strcmp(name, "mid-interior") ? CLARUS_AN_R : CLARUS_AN_B;
         a->time.num = 1;

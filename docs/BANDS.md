@@ -1,6 +1,6 @@
-# Editing formant bandwidths, nasal frequencies, F4 and F5
+# Editing formant bandwidths, nasal frequencies, F1, F4 and F5
 
-Each language has three files in `data/` for these acoustic tracks.
+Each language has four files in `data/` for these acoustic tracks.
 Each file has its own sound groups. Both decisions for one track
 belong in the same file. You can compile and inspect each file alone
 with its reference model, or check them together.
@@ -8,6 +8,7 @@ with its reference model, or check them together.
 | File | Tracks |
 |---|---|
 | `bands.rules` | Five bandwidths B1 through B5, nasal pole FNP and nasal zero FNZ |
+| [`formant-1.rules`](#moving-a-vowel-and-its-half-glides) | First formant frequency F1 |
 | `formant-4.rules` | Fourth formant frequency F4 |
 | `formant-5.rules` | Fifth formant frequency F5 |
 
@@ -126,6 +127,79 @@ and target files with `clarus-stage` to see exactly which points
 moved. Restore the original line before checking agreement with
 the reference.
 
+## Moving a vowel and its half glides
+
+The first formant, F1, helps distinguish vowels. In
+[Finnish](../lang/fifi/data/formant-1.rules) one family of glides on
+`a` starts at 625 Hz and rises to 700 Hz. A shorter excursion reaches
+662 Hz. The rules share these settings.
+
+```text
+frequency a-center 625Hz
+frequency a-high 700Hz
+frequency a-low 580Hz
+frequency a-up mean(a-center,a-high)
+frequency a-down mean(a-center,a-low)
+```
+
+The compiler adds the two frequencies, divides by two and truncates
+toward zero. The answer `a-center,a-up` means 625 Hz followed by
+662 Hz. The answer `a-down,a-up` uses the two means, 602 and 662 Hz.
+The separate `capital-a-center` setting belongs to the sound `A`.
+
+Try these commands from the repository root in Bash. The queries
+set individual inputs directly. Unspecified inputs default to zero.
+
+```sh
+zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=fifi
+dc=zig-out/host/clarus-datac
+fi_data=(lang/fifi/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
+"$dc" --check "${fi_data[@]}"
+for ms in 15 16 89; do
+    "$dc" --explain targets/F1 snd=a onset=1 onset_next=1 interior="$ms" "${fi_data[@]}"
+done
+"$dc" --explain targets/F1 snd=a interior=89 onset_next=1 "${fi_data[@]}"
+zig-out/bin/clarus -L fi-FI -o before.wav 'Kahvia ja maitoa.'
+```
+
+Change `frequency a-high 700Hz` to `frequency a-high 740Hz` and
+repeat the queries. The full endpoint moves 40 Hz, the midpoint
+moves 20 Hz and the lower endpoint stays fixed.
+
+| Entry | Original frequencies in Hz | After the edit |
+|---|---|---|
+| 5400 | 662, 662 | 682, 682 |
+| 5433 | 625, 700 | 625, 740 |
+| 5675 | 625, 662 | 625, 682 |
+| 5668 | 602, 662 | 602, 682 |
+
+```sh
+zig build -Drule-vm -Doptimize=ReleaseSmall -Dlangs=fifi
+zig-out/bin/clarus -L fi-FI -o after.wav 'Kahvia ja maitoa.'
+```
+
+In the default voice, the first `a` stays at 625 Hz at 75 ms and
+ends at 740 Hz at 136 ms. The edit changes only one F1 point in
+this sentence. Restore 700 Hz and rebuild to reproduce the reference.
+
+### One point at the segment end
+
+In [German](../lang/dede/data/formant-1.rules) a `p` after `m`
+with a 2 ms tail gets one point at the start of the release.
+At 3 ms that point moves to the segment end. Change the preceding
+sound to `n` and the 3 ms case gets two points, at A and B.
+
+```sh
+de=(lang/dede/data/{phones.tsv,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
+for ms in 2 3; do
+    "$dc" --explain targets/F1 snd=p snd_prev=m tail="$ms" "${de[@]}"
+done
+"$dc" --explain targets/F1 snd=p snd_prev=n tail=3 "${de[@]}"
+```
+
+The three entries are 43, 66 and 64. Each has a level of 300 Hz.
+Use `after=m` in the source to test `snd_prev=m` in the inspector.
+
 ## Short glides and missing targets
 
 In [Canadian French](../lang/frca/data/formant-4.rules), an `i` before
@@ -226,17 +300,24 @@ sample rate, gender and head size.
   spaces. Each span answer gives one choice for the entire group.
   At least one level per track must use the span decision. A span
   reached only in contexts with a fixed placement is unreachable.
-* On F4 or F5, write `4000Hz,3500Hz` for different starting and ending
+* Name a formant endpoint outside the decisions with `frequency`,
+  a name and a frequency or `mean(left,right)`. Names start with a
+  lowercase letter and may contain lowercase letters, digits and
+  hyphens. Reserve `omit`. Each name is local to the file. A mean
+  can use literals or earlier names, including earlier means.
+  Each step rounds toward zero before the next step.
+* On F1, F4 or F5, write `4000Hz,3500Hz` for different starting and ending
   frequencies. A single frequency sets both ends. The compiler rejects
   any reachable combination of different values and a one-point span.
   A suffix such as `@release` applies to the whole pair.
-* Use `glide(start,end,minimum)` on a single F4 or F5 track for
+* Use `glide(start,end,minimum)` on a single F1, F4 or F5 track for
   two different levels with a short-interior mean. The minimum
   is an integer from 1 through 32767 ms. You can append a fixed
   placement to the closing parenthesis.
-* On F4, `omit` replaces the whole answer and has no suffix.
-* On F4 and F5, `raw(n)` stores a signed 16-bit target value.
-  The inspector prints values below 1000 in this form. In the
+* On F1 or F4, `omit` replaces the whole answer and has no suffix.
+* On F1, F4 and F5, `raw(n)` stores a signed 16-bit target value.
+  The inspector prints negative F1 values and F4 or F5 values below
+  1000 in this form. In the
   current F5 rules these occur only with fewer than five active
   formants. F4 can have negative values even on an active track.
   Preserve these values through voice processing and interpolation.
@@ -255,6 +336,7 @@ sample rate, gender and head size.
 | `release` | Two, at A and the start of the release (R) |
 | `end` | Two, at A and the end of the segment (B) |
 | `at-release` | One at R |
+| `at-end` | One at B |
 | `mid-interior` | One halfway from A to R |
 | `mid-rest` | One halfway from A to B |
 | `start+6ms` | One 6 ms after the start of the segment |
@@ -277,6 +359,20 @@ B1 has its own sound contexts. B2 through B5 and FNP use R for a tail
 shorter than 3 ms and B otherwise.
 
 ## Origin and limits
+
+The F1 files were inferred from each local Clarus `targets.clm` at
+`3e41be0`. Of 52,385 reachable entries, 51,513 have two endpoints,
+743 have one and 129 omit the track. Two unreachable US English
+entries keep their diagnostic numbers. Of the pairs, 31,075 hold
+one frequency. The five repeated A points occur in Mandarin.
+Only German and Japanese have a single point at B.
+
+The names and links between edits are authoring choices. They express
+observed frequency relationships. Many context tests are still empirical,
+particularly in Finnish, Canadian French and Brazilian Portuguese.
+Some Finnish holds are 613 Hz. They remain separate from the
+612 Hz truncated mean of 625 and 600 Hz. Keep the 16 ms examples
+local to their contexts. Other glides have different thresholds.
 
 The measured source for each file is that language's Clarus
 `targets.clm` at `3e41be0`. We separated the time anchors from

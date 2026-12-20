@@ -464,7 +464,7 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
                 break;
             if (j == 2)
                 putchar(',');
-            if (formant && rec[j] < 1000)
+            if (rec[j] < 0 || (formant && rec[j] < 1000))
                 printf("raw(%d)", (int)rec[j]);
             else
                 printf("%dHz", (int)rec[j]);
@@ -481,7 +481,7 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
         else if (tf->offset)
             printf("%s+%dms", tf->a == CLARUS_AN_S ? "start" : "transition", (int)tf->offset);
         else
-            printf("%s", tf->a == CLARUS_AN_R ? "at-release" : "point");
+            printf("%s", tf->a == CLARUS_AN_R ? "at-release" : tf->a == CLARUS_AN_B ? "at-end" : "point");
         if (*where(a, out, true, span_row, at, sizeof at))
             printf(" (%s)", at);
         printf(", record %u\n", result);

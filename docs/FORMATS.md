@@ -88,7 +88,7 @@ Unknown `#:` keys are rejected.
 | `lts` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `duration`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -791,8 +791,8 @@ half gives the row count of a three-column table. A zero high half
 introduces a second word with the row count in its low 16 bits and
 the column count in its high 16 bits. Both dimensions are positive.
 One word per cell gives a record index, in row-major order. Each
-record holds a shape index and zero to two values. An omitted F4
-uses an empty shape. On F4 and F5, the two points can have different
+record holds a shape index and zero to two values. An omitted F1 or F4
+uses an empty shape. On F1, F4 and F5, the two points can have different
 values, and the two time anchors can coincide. The compiler
 limits the product of the dimensions to 98,304 cells.
 

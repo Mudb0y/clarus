@@ -110,6 +110,7 @@ static const struct {
     { "next-pause", "pause_after", pauses }, { "carry", "carry", carries },
     { "previous-class", "cls_prev", classes }, { "next-class", "cls_next", classes },
     { "nucleus", "nucleus", boolean }, { "same-syllable-ahead", "same_syl_next2", boolean },
+    { "same-word-before", "same_word_prev", boolean },
     { "same-word-ahead", "same_word_next2", boolean }, { "place", "place", places },
     { "next-closing", "closing_next", boolean }, { "first-word", "w_first", boolean },
     { "last-syllable", "syl_last", boolean }, { "pause-kind", "kind", pauses },
@@ -432,7 +433,7 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
         return members(dc, t, arg, NULL, yes);
     }
     static const struct { const char *word, *feature; } codes[] = {
-        { "word-accent", "w_accent" }, { "word-type", "w_type" },
+        { "word-accent", "w_accent" }, { "word-type", "w_type" }, { "word-step", "w_step" },
         { "phrase-tone", "p_phrase" }, { "phrase-type", "p_type" }, { "nuclear-tone", "p_nuclear" },
         { "boundary-tone", "p_boundary" }, { "break", "p_break" },
         { "previous-accent", "w_accent_prev" }, { "emphasis", "w_emph" }, { "word-break", "w_break" }
@@ -1205,7 +1206,7 @@ static const char *pause_feature(const char *name)
 /* Short interiors collapse a measured glide to its mean. Emit the
    threshold first so the original condition still supplies the long
    case, including an unconditional fallback at the end of the level. */
-static bool formant_glide(dc_select *s, unsigned r, char *token)
+static bool formant_glide(dc_select *s, unsigned r, char *token, const dc_frequency *frequencies)
 {
     char *cut = strrchr(token, ',');
     if (!cut || r + 1 >= UINT16_MAX)
@@ -1217,7 +1218,7 @@ static bool formant_glide(dc_select *s, unsigned r, char *token)
     cut[n - 3] = 0;
     long long ms;
     dc_action *a = &s->actions[r];
-    if (!clarus_datac_int(cut, 1, INT16_MAX, &ms) || !dc_formant_level(a, token) ||
+    if (!clarus_datac_int(cut, 1, INT16_MAX, &ms) || !dc_formant_level(a, token, frequencies) ||
         a->values[1] == a->values[2])
         return false;
     s->actions[r + 1] = *a;
@@ -1301,6 +1302,7 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
     dc_select *tracks[MAX_BANDS];
     dc_select *band_levels = NULL, *band_spans = NULL;
     bool band_span = false;
+    dc_frequency *frequencies = NULL;
     bool tilt = section == DC_TILT;
     bool db = tilt || section == DC_FRICATION;
     bool timed = db || section == DC_GLOTTAL;
@@ -1354,13 +1356,18 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
             started = true;
             continue;
         }
+        if (!count && section == DC_BANDS && !strcmp(w[0], "frequency")) {
+            if (!dc_frequency_add(dc, &frequencies, w, n))
+                goto bad;
+            continue;
+        }
         if (!count && section == DC_BANDS) {
             band_span = !strcmp(w[0], "span");
             if ((!band_span && strcmp(w[0], "level")) || n < 2 || n > MAX_BANDS + 1)
                 goto bad;
             count = n - 1;
             for (int j = 0; j < count; j++) {
-                static const char *const names[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", "F4", NULL };
+                static const char *const names[] = { "B1", "B2", "B3", "B4", "B5", "FNP", "FNZ", "F5", "F4", "F1", NULL };
                 if (dc_name_find(names, w[j + 1]) < 0)
                     goto bad;
                 tracks[j] = begin_track(dc, f, line, w[j + 1], band_span ? &band_spans : &band_levels);
@@ -1561,17 +1568,17 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                             goto bad;
                     }
                     dc_action *a = &s->actions[r];
-                    if (!strcmp(s->name, "F4") && !strcmp(token, "omit")) {
+                    if ((!strcmp(s->name, "F4") || !strcmp(s->name, "F1")) && !strcmp(token, "omit")) {
                         if (at)
                             goto bad;
                         a->width = 1;    /* Only the index of the empty shape. */
-                    } else if (!strcmp(s->name, "F4") || !strcmp(s->name, "F5")) {
+                    } else if (!strcmp(s->name, "F4") || !strcmp(s->name, "F5") || !strcmp(s->name, "F1")) {
                         if (!strncmp(token, "glide(", 6)) {
-                            if (count != 1 || !formant_glide(s, r, token + 6))
+                            if (count != 1 || !formant_glide(s, r, token + 6, frequencies))
                                 goto bad;
                             s->lines[r + 1] = line;
                             s->header.rules++;
-                        } else if (!dc_formant_level(a, token)) {
+                        } else if (!dc_formant_level(a, token, frequencies)) {
                             goto bad;
                         }
                     } else {
