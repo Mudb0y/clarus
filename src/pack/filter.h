@@ -23,6 +23,11 @@ enum {
     PC_SKIP, PC_TRACE, PC_DROP, PC_LONG_DROP, PC_COLUMNS
 };
 
+/* Count of zero bytes preceding the nonempty META column length. */
+enum { PC_LAYOUT_EXPLICIT, PC_LAYOUT_PAIRED, PC_LAYOUT_JOINED, PC_LAYOUT_RELATIVE };
+/* Smaller tokens are zigzag byte offsets into the current synthesis run. */
+enum { PC_REF_LITERAL = 32768 };
+
 /* Two bits per marker. A closing marker either shares the preceding
    return or carries its own. Opening markers include the polarity. */
 enum { PC_CLOSE, PC_RETURN, PC_OPEN, PC_OPEN_NEGATED };

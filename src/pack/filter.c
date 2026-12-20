@@ -514,7 +514,7 @@ typedef struct pitch_column {
     const uint8_t *src;
     uint32_t pos, end;
     uint8_t bits, left;
-    bool reverse;
+    uint8_t layout;
 } pitch_column;
 
 static bool pc_copy(pitch_column *c, uint8_t *dst, uint32_t size)
@@ -555,7 +555,7 @@ static bool pc_write(uint8_t *p, uint32_t len, uint32_t *at, uint32_t v)
 static bool pc_id(pitch_column *c, unsigned tests, unsigned *next, uint32_t *id)
 {
     uint32_t n;
-    if (c->reverse) {
+    if (c->layout >= PC_LAYOUT_JOINED) {
         /* Starting at the final byte, a preceding continuation bit
            belongs to this number. IDs plus one fit in 16 bits. */
         if (!c->end || (n = c->src[--c->end]) >= 128u)
@@ -567,12 +567,36 @@ static bool pc_id(pitch_column *c, unsigned tests, unsigned *next, uint32_t *id)
         }
     } else if (!pc_number(c, &n))
         return false;
+    if (c->layout == PC_LAYOUT_RELATIVE) {
+        *id = n;
+        return n < tests;
+    }
     *id = n ? n - 1u : *next;
     if (*id >= tests)
         return false;
     if (*id >= *next)
         *next = *id + 1u;
     return true;
+}
+
+/* A diagnostic either names a literal predicate or reuses one
+   from this program. The reverse pass has already checked every
+   integer in the run. Only accept offsets to integer boundaries. */
+static bool pc_reference(pitch_column *refs, const uint8_t *run, uint32_t size,
+                         uint32_t *cursor, unsigned tests, uint32_t *id)
+{
+    uint32_t token;
+    if (!pc_number(refs, &token))
+        return false;
+    if (token >= PC_REF_LITERAL) {
+        *id = token - PC_REF_LITERAL;
+        return *id < tests;
+    }
+    int64_t at = (int64_t)*cursor + clm_zz_decode(token);
+    if (at < 0 || at >= size || (at && (run[at - 1] & 128u)))
+        return false;
+    *cursor = (uint32_t)at;
+    return clm_read_uleb(run, size, cursor, id) && *id < tests;
 }
 
 static bool pc_result(pitch_column *cols, unsigned type, uint32_t *value)
@@ -606,7 +630,7 @@ static bool pc_prepend(uint8_t *p, uint32_t *pos, uint32_t value)
 /* Rebuild from the unconditional return back to the first instruction.
    A closing marker saves the destination of the matching test. Several
    nested blocks may end at the same return. No jump lengths are stored. */
-CLARUS_NOINLINE static bool decode_block(pitch_column *cols, uint8_t *p, uint32_t pos,
+CLARUS_NOINLINE static bool decode_block(pitch_column *cols, pitch_column *ids, uint8_t *p, uint32_t pos,
                                         unsigned type, unsigned tests, unsigned *next)
 {
     uint32_t ends[CLM_STREAM], value;
@@ -625,7 +649,7 @@ CLARUS_NOINLINE static bool decode_block(pitch_column *cols, uint8_t *p, uint32_
                 return false;
         } else {
             uint32_t id;
-            if (!depth || !pc_id(&cols[PC_ID], tests, next, &id))
+            if (!depth || !pc_id(ids, tests, next, &id))
                 return false;
             uint32_t span = ends[--depth] - pos;
             uint32_t op = 2 * id + tag - PC_OPEN;
@@ -637,7 +661,7 @@ CLARUS_NOINLINE static bool decode_block(pitch_column *cols, uint8_t *p, uint32_
     return depth == 0;
 }
 
-static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned type, uint32_t entries, bool paired)
+static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned type, uint32_t entries, uint8_t layout)
 {
     uint32_t at = 4, bytes;
     unsigned next = 0;
@@ -667,23 +691,25 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
             return false;
         at += 4u * words;
     }
-    /* In the joined layout PC_ID is a bounded view of the next
-       synthesis run. Both band blocks share it. The trace starts
-       immediately after that run and is read in its usual order. */
-    if (cols[PC_ID].reverse) {
+    /* Both band blocks share a bounded view. Keep the original
+       length so the diagnostic pass can reuse the same bytes. */
+    pitch_column run = { 0 };
+    uint32_t size = 0;
+    if (layout >= PC_LAYOUT_JOINED) {
         pitch_column *stream = &cols[PC_TRACE];
-        uint32_t size;
         if (!pc_number(&cols[PC_SKIP], &size) || size > stream->end - stream->pos)
             return false;
-        cols[PC_ID].src = stream->src + stream->pos;
-        cols[PC_ID].end = size;
+        run.src = stream->src + stream->pos;
+        run.end = size;
+        run.layout = layout;
         stream->pos += size;
     }
     for (unsigned block = 0; block < (type == CLM_O_BAND ? 2u : 1u); block++) {
         if (!pc_number(&cols[PC_META], &bytes) || !bytes || !pc_write(p, len, &at, bytes) || bytes > len - at)
             return false;
-        if (paired) {
-            if (!decode_block(cols, p + at, bytes, type, tests, &next))
+        if (layout >= PC_LAYOUT_PAIRED) {
+            pitch_column *ids = layout >= PC_LAYOUT_JOINED ? &run : &cols[PC_ID];
+            if (!decode_block(cols, ids, p + at, bytes, type, tests, &next))
                 return false;
             at += bytes;
             continue;
@@ -709,16 +735,20 @@ static bool decode_point(pitch_column *cols, uint8_t *p, uint32_t len, unsigned 
             }
         }
     }
-    if (cols[PC_ID].reverse && cols[PC_ID].end)
+    if (run.end)
         return false;
     if (!clm_tagged_blocks(type))
         return pc_copy(&cols[PC_META], p + at, len - at);
 
     next = 0;
+    uint32_t cursor = 0;
     for (uint32_t j = 1; j < entries; j++) {
         uint32_t id;
         uint8_t drop;
-        if (!pc_id(&cols[PC_TRACE], tests, &next, &id) || !pc_field(&cols[PC_DROP], 4, &drop) ||
+        bool ok = layout == PC_LAYOUT_RELATIVE
+            ? pc_reference(&cols[PC_ID], run.src, size, &cursor, tests, &id)
+            : pc_id(&cols[PC_TRACE], tests, &next, &id);
+        if (!ok || !pc_field(&cols[PC_DROP], 4, &drop) ||
             (drop == 15 && (!pc_copy(&cols[PC_LONG_DROP], &drop, 1) || drop < 15)) ||
             drop > CLM_STREAM || !pc_write(p, len, &at, 4 * id + (drop < 3 ? drop : 3)))
             return false;
@@ -740,12 +770,13 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
 {
     pitch_column cols[PC_COLUMNS] = { 0 };
     bool found_band = false;
-    bool paired = *at < len && src[*at] == 0;
-    if (paired)
+    uint8_t layout = PC_LAYOUT_EXPLICIT;
+    while (*at < len && src[*at] == 0) {
+        if (layout == PC_LAYOUT_RELATIVE)
+            return false;
+        layout++;
         (*at)++;
-    bool joined = paired && *at < len && src[*at] == 0;
-    if (joined)
-        (*at)++;
+    }
     uint32_t used = 0;
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         if (!fl_rd_uleb(src, len, at, &cols[i].end))
@@ -758,9 +789,8 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
         *at += cols[i].end;
     }
 
-    if (joined && cols[PC_ID].end)
+    if (layout == PC_LAYOUT_JOINED && cols[PC_ID].end)
         return false;
-    cols[PC_ID].reverse = joined;
     for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
         if (!clm_blocks(dir[4]) || (!bands && dir[4] == CLM_O_BAND))
             continue;
@@ -773,7 +803,7 @@ CLARUS_NOINLINE static bool decode_contours(const uint8_t *src, size_t len, size
             continue;
         }
         if (!pc_copy(&cols[PC_META], ints + 4u * used, 4u * (start - used)) ||
-            !decode_point(cols, ints + 4u * start, 4u * size, dir[4], fl_rd32(dir + 16), paired))
+            !decode_point(cols, ints + 4u * start, 4u * size, dir[4], fl_rd32(dir + 16), layout))
             return false;
         found_band |= dir[4] == CLM_O_BAND;
         used = start + size;

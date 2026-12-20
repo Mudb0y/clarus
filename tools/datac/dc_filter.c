@@ -151,13 +151,113 @@ static bool parse_canon_i16(const uint8_t *s, size_t n, int16_t *out)
 
 /* ---- CLM2 encoder ---------------------------------------------------------------------------- */
 
-/* Predict the next new predicate, using separate histories for
-   synthesis and diagnostics. Repeated IDs are sent literally. */
-static void encode_id(fbuf *dst, unsigned id, unsigned *next)
+/* Index the first one, two and three predicate IDs at every byte
+   boundary in the synthesis run. IDs are below the 16-bit test count,
+   leaving UINT16_MAX as a terminator. Only the host builds this index. */
+typedef struct pc_match {
+    uint16_t key[3], bytes;
+    uint32_t pos;
+} pc_match;
+
+static int compare_match(const void *pa, const void *pb)
 {
-    fb_put_uleb(dst, id == *next ? 0u : id + 1u);
-    if (id >= *next)
-        *next = id + 1u;
+    const pc_match *a = pa, *b = pb;
+    int order = memcmp(a->key, b->key, sizeof a->key);
+    return order ? order : (a->pos > b->pos) - (a->pos < b->pos);
+}
+
+/* Find the nearest occurrence on either side of the cursor. A zero
+   jump is ideal. Otherwise prefer the start of a matching sequence
+   since the following references then cost a single zero apiece. */
+static uint32_t trace_token(const pc_match *index, size_t count, const uint16_t *ids,
+                            unsigned n, uint32_t *cursor)
+{
+    pc_match key = { { UINT16_MAX, UINT16_MAX, UINT16_MAX }, 0, *cursor };
+    const uint64_t bonus = 1025;
+    uint64_t best = UINT64_MAX, weight = bonus * bonus;
+    uint32_t token = PC_REF_LITERAL + ids[0], after = *cursor;
+    for (unsigned j = 0; j < n; j++) {
+        key.key[j] = ids[j];
+        size_t lo = 0, hi = count;
+        while (lo < hi) {
+            size_t mid = lo + (hi - lo) / 2;
+            if (compare_match(index + mid, &key) < 0)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        bool found = false;
+        for (size_t i = lo ? lo - 1 : lo; i <= lo && i < count; i++) {
+            const pc_match *m = index + i;
+            if (memcmp(m->key, key.key, sizeof m->key))
+                continue;
+            found = true;
+            int64_t delta = (int64_t)m->pos - *cursor;
+            if (delta < -PC_REF_LITERAL / 2 || delta >= PC_REF_LITERAL / 2)
+                continue;
+            uint32_t code = clm_zz_encode((int32_t)delta);
+            uint64_t score = (code + 1u) * weight;
+            if (score < best) {
+                best = score;
+                token = code;
+                after = m->pos + m->bytes;
+            }
+        }
+        if (!found || best <= bonus * bonus)
+            break;
+        weight /= bonus;
+    }
+    *cursor = after;
+    return token;
+}
+
+static bool encode_trace(fbuf *cols, const uint8_t *run, uint32_t size,
+                         const uint8_t *p, uint32_t len, uint32_t *at, unsigned tests, uint32_t entries)
+{
+    if ((uint64_t)size * 3 * sizeof(pc_match) > SIZE_MAX)
+        return false;
+    pc_match *index = size ? dc_grow(NULL, (size_t)size * 3 * sizeof *index) : NULL;
+    size_t count = 0;
+    bool ok = false;
+    for (uint32_t pos = 0; pos < size;) {
+        pc_match m = { { UINT16_MAX, UINT16_MAX, UINT16_MAX }, 0, pos };
+        uint32_t look = pos;
+        for (unsigned j = 0; j < 3 && look < size; j++) {
+            uint32_t id;
+            if (!clm_read_uleb(run, size, &look, &id) || id >= tests)
+                goto done;
+            if (!j)
+                m.bytes = (uint16_t)(look - pos);
+            m.key[j] = (uint16_t)id;
+            index[count++] = m;
+        }
+        pos += m.bytes;
+    }
+    if (count)
+        qsort(index, count, sizeof *index, compare_match);
+    uint32_t cursor = 0;
+    for (uint32_t i = 1; i < entries; i++) {
+        uint16_t ids[3];
+        uint32_t look = *at;
+        unsigned n = 0;
+        while (n < 3 && n < entries - i) {
+            unsigned id, drop;
+            if (!clm_trace_step(p, len, &look, &id, &drop) || id >= tests || drop > CLM_STREAM)
+                goto done;
+            if (!n) {
+                *at = look;
+                if (drop >= 15)
+                    fb_put(&cols[PC_LONG_DROP], (uint8_t)drop);
+                fb_put(&cols[PC_DROP], (uint8_t)(drop < 15 ? drop : 15));
+            }
+            ids[n++] = (uint16_t)id;
+        }
+        fb_put_uleb(&cols[PC_ID], trace_token(index, count, ids, n, &cursor));
+    }
+    ok = true;
+done:
+    free(index);
+    return ok;
 }
 
 /* Store a block as pairs of opening and closing markers. Each
@@ -170,7 +270,7 @@ typedef struct block_marker {
     uint8_t tag;
 } block_marker;
 
-static bool encode_block(fbuf *cols, const uint8_t *p, uint32_t bytes, unsigned type, unsigned tests, unsigned *next)
+static bool encode_block(fbuf *cols, const uint8_t *p, uint32_t bytes, unsigned type, unsigned tests)
 {
     uint32_t ends[CLM_STREAM + 1], at = 0, count = 0;
     unsigned depth = 0;
@@ -202,7 +302,7 @@ static bool encode_block(fbuf *cols, const uint8_t *p, uint32_t bytes, unsigned 
                 if (i < count)
                     fb_put(&cols[PC_OP], m.tag);
                 if (m.tag >= PC_OPEN) {
-                    encode_id(&cols[PC_ID], m.value, next);
+                    fb_put_uleb(&cols[PC_ID], m.value);
                 } else if (m.tag == PC_RETURN) {
                     if (type == CLM_O_HEIGHT) {
                         fb_put(&cols[PC_HEIGHT_LOW], (uint8_t)m.value);
@@ -229,7 +329,7 @@ done:
 static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned type, uint32_t entries)
 {
     uint32_t at, bytes;
-    unsigned next = 0;
+    size_t base = cols[PC_ID].len;
     if (len < 4 || !clm_entry_count(type, entries, len))
         return false;
     at = p[2] ? 4u : 8u;
@@ -257,34 +357,26 @@ static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned ty
         if (!clm_read_uleb(p, len, &at, &bytes) || !bytes || bytes > len - at)
             return false;
         fb_put_uleb(&cols[PC_META], bytes);
-        if (!encode_block(cols, p + at, bytes, type, tests, &next))
+        if (!encode_block(cols, p + at, bytes, type, tests))
             return false;
         at += bytes;
     }
-    /* Blocks are rebuilt from the end, but the diagnostic trace runs
-       forwards. Put their predicates in matching order next to each
-       other so the compressor can reuse common runs. Reverse whole
-       numbers, preserving the byte order of each ULEB128. */
-    fbuf *ids = &cols[PC_ID];
-    fb_put_uleb(&cols[PC_SKIP], (uint32_t)ids->len);
-    while (ids->len) {
+    /* Use the tail of the references column as scratch. Reverse whole
+       ULEB128s into the synthesis stream, then refer to them by offset. */
+    fbuf *ids = &cols[PC_ID], *stream = &cols[PC_TRACE];
+    uint32_t size = (uint32_t)(ids->len - base);
+    fb_put_uleb(&cols[PC_SKIP], size);
+    while (ids->len > base) {
         size_t start = ids->len - 1;
-        while (start && (ids->data[start - 1] & 128u))
+        while (start > base && (ids->data[start - 1] & 128u))
             start--;
-        fb_put_bytes(&cols[PC_TRACE], ids->data + start, ids->len - start);
+        fb_put_bytes(stream, ids->data + start, ids->len - start);
         ids->len = start;
     }
     if (clm_tagged_blocks(type)) {
-        next = 0;
-        for (uint32_t j = 1; j < entries; j++) {
-            unsigned id, drop;
-            if (!clm_trace_step(p, len, &at, &id, &drop) || id >= tests || drop > CLM_STREAM)
-                return false;
-            encode_id(&cols[PC_TRACE], id, &next);
-            if (drop >= 15)
-                fb_put(&cols[PC_LONG_DROP], (uint8_t)drop);
-            fb_put(&cols[PC_DROP], (uint8_t)(drop < 15 ? drop : 15));
-        }
+        const uint8_t *run = size ? stream->data + stream->len - size : NULL;
+        if (!encode_trace(cols, run, size, p, len, &at, tests, entries))
+            return false;
         if (len - at > 3)
             return false;
         while (at < len)
@@ -342,10 +434,9 @@ static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *i
         *codec |= CLARUS_PK_BANDS;
     pack_column(&cols[PC_OP], 2);
     pack_column(&cols[PC_DROP], 4);
-    /* META is nonempty. One zero introduced paired markers, a
-       second puts synthesis and trace IDs together per program. */
-    fb_put(out, 0);
-    fb_put(out, 0);
+    /* META is nonempty, so the zero prefix identifies the layout. */
+    for (unsigned i = 0; i < PC_LAYOUT_RELATIVE; i++)
+        fb_put(out, 0);
     for (unsigned i = 0; i < PC_COLUMNS; i++)
         fb_put_uleb(out, (uint32_t)cols[i].len);
     for (unsigned i = 0; i < PC_COLUMNS; i++)

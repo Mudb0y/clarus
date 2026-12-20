@@ -304,6 +304,64 @@ static void test_joined_ids(void)
     }
 }
 
+/* Synthesis tests 128, 0. Diagnostics read 0 by jumping forward,
+   name 127 literally, jump back to 128, then reuse the next 0.
+   The literal must leave the cursor at the end of the run. */
+static void test_relative_ids(void)
+{
+    static const uint8_t directory[] = {
+        0, 0, 0, 5, 129, 1, 129, 1, 129, 1, 129, 1, 1, 3, 0, 0, 6, 1, 3, 2, 0
+    };
+    static const uint8_t header[] = { 129, 129, 3, 5, 8 };
+    static const uint8_t code[] = { 129, 4, 1, 2, 1, 1, 4, 6, 1, 253, 3, 129, 4, 1, 0 };
+    static const uint8_t encoded[] = {
+        0x99, 3, 2, 1, 4, 255, 128, 2, 5, 0, 3, 128, 1, 0, 0x11, 0x11
+    };
+    enum { H = sizeof(clm_hdr), D = sizeof(clm_out), COL = 17 + H + 28 + D,
+           TESTS = 129 * 4, DATA = COL + sizeof directory + sizeof header + TESTS };
+    uint8_t raw[H + D + TESTS + 20 + 4] = { 0 }, out[sizeof raw], cf[DATA + sizeof encoded] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 1);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, TESTS / 4 + 5);
+    raw[H + 4] = CLM_O_PLACE;
+    put32(raw + H + 12, TESTS / 4 + 5);
+    put32(raw + H + 16, 5);
+    memcpy(raw + H + D, header, 4);
+    raw[H + D + 4 + TESTS] = 8;
+    memcpy(raw + H + D + 5 + TESTS, code, sizeof code);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, directory, sizeof directory);
+    memcpy(cf + COL + sizeof directory, header, sizeof header);
+    memcpy(cf + DATA, encoded, sizeof encoded);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* Reject offsets before, inside an integer, or past the run.
+       Also check invalid literals, a truncated reference, bad run
+       boundaries, out-of-range synthesis IDs and unknown layouts. */
+    const unsigned bad[][2] = {
+        { DATA + 4, 1 }, { DATA + 4, 2 }, { DATA + 4, 6 }, { DATA + 8, 7 },
+        { DATA + 6, 129 }, { DATA + 9, 128 }, { DATA + 10, 2 }, { DATA + 10, 4 },
+        { DATA + 11, 129 }, { COL + 3, 0 }, { COL + 16, 5 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+
 /* All 128 tests end at the same return. The inner 64 jumps fit
    one byte and the outer 64 need two. The final result is 3. */
 static void test_nested_blocks(void)
@@ -940,6 +998,7 @@ int main(void)
     test_band_columns();
     test_nested_blocks();
     test_joined_ids();
+    test_relative_ids();
 #endif
     test_leaf_steps();
     test_branch_predictions();
