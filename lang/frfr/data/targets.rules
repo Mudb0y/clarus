@@ -227,3 +227,74 @@ within sound!=z
 end
 when before=plain-z-right -> keep*2
 apply frication-tilt
+
+# Voicing amplitude
+
+group rhotics R r
+group coronals d l n s t z
+group plain-female except R a~ ng ?
+group fricatives S Z f s v z
+
+# Female voices can reduce both points by 2 dB. A long release can have eight points.
+adjust AV
+when sound=b,d,k,t before!=pause,d,g,p,t after!=E,a two-ahead!=stops -> keep*4
+within sound=oe~
+    when two-ahead=b,m,p,w -> keep*2
+    when voice!=female -> keep*2
+    when after=coronals -> -2dB*2
+end
+when sound=j,nj before!=pause -> keep*2
+when sound=j after!=w -> keep*4
+when sound=nj after!=w -> keep*6
+when sound=Z before=pause -> keep*2
+when sound=Z,v,z before!=S,f,k,p,s,t,?,edge,unlisted -> keep
+when sound=w after=rhotics -> shared
+when sound=g before=p,r -> keep*2
+when sound=d,g before=pause -> keep*8
+when sound=g before!=g -> keep*4
+when sound=d,t before=n next-class!=vowel,glide,liquid -> keep*2
+when sound=d,t before=d,g,t -> keep*2
+within sound=stops
+    when before=g -> keep*2
+    when before=d -> keep*4
+    when before=pause -> keep*6
+end
+when sound=n before!=pause,S,f,k,p,s,t,?,edge,unlisted -> keep*2
+when sound!=plain-female voice=female -> -2dB*2
+when sound=a after=w voice=female -> -2dB*2
+when sound!=b,d,k,m,p,r,t,N after=w -> keep*2
+when sound=n before!=pause -> keep
+when sound=l before=rhotics -> keep*4
+when sound!=b,d,k,m,n,p,r,t,N -> keep*2
+when sound=n after=R,l,r -> keep*6
+when sound=n -> keep*5
+when sound!=r before=pause after=E,c -> keep*5
+within sound=stops
+    when before=t two-ahead=k,s -> keep*2
+    when before=t -> keep*4
+    when next-class=vowel,glide,liquid -> keep*4
+end
+when sound=p before!=fricatives -> keep*2
+when sound=p two-ahead!=stops -> keep*4
+within sound=stops
+    when after=R,l,r -> keep*2
+    when two-ahead!=stops -> keep*4
+    otherwise -> keep*2
+end
+within sound=r join=none,pause,edge
+    when before=pause -> keep*4
+    when before=rhotics -> shared
+    otherwise -> keep*2
+end
+when sound=r after=Z,b,d,k,l,m,n,nj,s,t,z -> keep*2
+when sound=r -> keep
+when before=stops after=a -> keep*2
+when before=E,a,a~,c,e,i,l,oe~,y after=c -> shared
+when before=H,R,m,n,ng,nj,oe~,r,N,?,edge,unlisted -> keep*2
+when before!=pause after=a -> shared
+when before=E,a,a~,c,e,i,j,l,oe,o~,w,y after=E -> shared
+when before!=pause after=E~,a~,e,eu,i,j,l,o,oe,oe~,o~,u,x,y -> shared
+when before!=pause -> keep*2
+when after!=E~,a,a~,e,eu,i,j,l,o,oe,oe~,o~,u,x,y -> keep*6
+when sound=N -> shared
+otherwise -> keep*5

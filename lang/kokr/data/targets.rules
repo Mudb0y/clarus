@@ -259,3 +259,55 @@ when before=l,r,th,tt stress=none -> keep*2
 when sound!=kh,kk -> keep*4
 when before=ordinary-velar-right -> keep*2,-3dB*2
 otherwise -> keep*4
+
+# Voicing amplitude
+
+group stops-without-t b d g k kh kk p ph pp th tt
+group ordinary-right-of-p except SS b d g kh l m n ng ph r ss th tt
+group plain-left except S Z
+
+# Only female p changes level. Its first pair drops by 10 dB and the last four points stay unchanged.
+adjust AV
+when sound=p before=_U -> keep*6
+when sound=Z after=d -> keep
+when sound=S,edge,unlisted after=d -> keep*3
+when sound!=plain-left phoneme=ch -> keep*4
+when sound!=plain-left -> keep*2
+when sound=k,kh,th before=p -> keep*4
+when sound=p,ph before=p,ph -> keep*2
+when sound=p,ph before=k,kh,kk -> keep*4
+when sound=_i next-join=internal next-onset=h -> keep*4
+when sound=k,kh,th before=k,kh,kk,ph -> keep*2
+within sound=n next-onset!=h
+    when before=_W,_e,b join=none -> shared
+    within before=pause
+        when two-back!=nasals -> keep
+        when after=_a -> keep*5
+        otherwise -> keep
+    end
+    when join!=none -> keep*2
+end
+when sound=t before=pause,S,Z,k,kk,p,pp,s,t -> keep*4
+within next-onset!=h
+    when sound=n two-ahead=S,SS,Z,_W,_i,b,g,k,kh,kk,ph,pp,th,w,edge,unlisted -> keep*2
+    when sound=n before=S,_E,_U,_a,_i,_u,d,w,y -> shared
+    within onset!=h
+        when sound=m before=pause -> keep
+        when sound=ng before=pause -> keep*3
+        when sound!=stops -> keep*2
+    end
+end
+when sound=t before=_A,_E,_U,_W,_a,_e,_i,_o,_u,w,y -> keep*6
+when sound!=stops-without-t join!=phrase,pause,edge next-onset!=h -> keep*2
+when sound!=stops next-onset!=h -> keep*4
+when sound!=stops-without-t next-join!=internal -> keep*2
+when sound!=stops after=l -> keep*6
+when sound!=stops -> keep*4
+within before!=pause,SS,d,n,pp,s,ss,t,th,tt
+    when sound=k,kh,ph,th -> keep*6
+    when sound=p voice=female -> -10dB*2,keep*4
+    when sound=p -> keep*6
+end
+when sound=k,kh,p,ph,th -> keep*4
+when before=ordinary-right-of-p -> keep*4
+otherwise -> keep*2

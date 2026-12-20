@@ -256,3 +256,167 @@ when sound=r after!=pause,l,r,edge -> keep*4
 when sound=r -> keep*2
 when before=short-before-n -> keep*2
 apply frication-tilt
+
+# Voicing amplitude
+
+group rhotics R r
+group labials b m p w
+group release-right k r s u z @E
+group plain-release except R d g k ng t ?
+group plain-next context-except I R U Y j ng oe r x N ?
+
+# The two endpoints can move by different amounts. Preserve their order, especially near r.
+adjust AV
+when sound=c voice!=female -> keep*2
+when sound=c three-ahead=pause,o,r -> keep*2
+when sound!=plain-release before=b,g,k,p after!=a two-ahead!=release-right -> keep*4
+when sound=p before=i two-ahead=t -> keep*6
+when sound=c before=rhotics after=m -> -2dB,-1dB
+when sound=H,j,w before!=pause,a -> keep*2
+when sound=g,k,ng before=u two-back=r -> keep*6
+when sound=R,b,d,g,ng before=y -> keep*4
+when sound=l before=rhotics -> keep*4
+when sound=H,j,w before!=a -> keep*4
+when sound=w after=rhotics -> shared
+when sound=a before=b,p,w after=w -> keep*2
+when sound=A,E~,a voice!=female -> keep*2
+when sound=A after=j,r -> -1dB,-2dB
+within sound=E~
+    when after=j,r,w -> -2dB,-4dB
+    when before=rhotics -> -4dB,-2dB
+    otherwise -> -4dB*2
+end
+when sound=A join=none next-join=word stress=none -> keep*2
+when sound=A before=t after=w join=none -> -1dB,-2dB
+when sound=a before=rhotics after=rhotics -> keep,-1dB
+when sound=p before=R,l,r three-ahead!=y -> keep*4
+within before=u
+    when sound!=plain-release three-ahead=o -> keep*6
+    when sound=R,b,d,g,k,ng,p,t,?,edge,unlisted two-back!=pause,E~,R,U,c,eu,g,j,ng,nj,o,oe,x,y,?,unlisted two-ahead=pause,E~,Z,a,b,d,j,k,l,m,oe~,r,s,t,v,z -> keep*4
+    when sound!=plain-release -> keep*6
+end
+when sound=a before=t after=w two-back!=b next-join=syllable stress=primary -> -1dB,-2dB
+when sound=a before!=b,m,n,p,w after=labials two-back!=b two-ahead!=Y three-ahead!=I syllable-size=under-5 -> keep*2
+when sound=a before=rhotics after!=labials two-back=a -> -1dB,keep
+when sound=R,b,d,g,ng before=pause -> keep*8
+within sound=a
+    when before=labials after=b,m,p -> -1dB*2
+    when before=rhotics after!=labials next-stress=edge -> -1dB*2
+    when before=rhotics after!=labials -> -1dB,keep
+    when before=m after=w stress=none -> keep*2
+    when before=m after=w -> -1dB,-2dB
+    when after=labials syllable-size=at-least-5 -> -1dB,-2dB
+    within two-back!=b
+        when after=w two-ahead=Y three-ahead!=I -> -1dB,-2dB
+        when after=b,m,p two-ahead=Y three-ahead!=I -> keep*2
+        when after=labials three-ahead=fricatives -> -1dB,-2dB
+    end
+    within after=labials
+        when before=fricatives three-ahead!=I -> -1dB,-2dB
+        when three-ahead!=I -> keep*2
+        when before=stops -> -1dB,-2dB
+        otherwise -> keep*2
+    end
+end
+within sound=A
+    when after=w join=none next-join=word -> -1dB,-2dB
+    when before!=Z,a,d,f,i,m,nj,p,r,s,t stress=none -> keep*2
+    when after=v join=none -> -2dB*2
+    when after=S,b,g,k,n join=none next-join=word -> -2dB*2
+    when before!=Z,a,d,f,i,m,nj,p,r,s,t after=w -> -1dB,-2dB
+end
+when sound=k,nj,p,t,?,edge,unlisted before=pause -> keep*6
+when sound=m before=pause after!=rhotics -> keep*5
+when sound=m,N before!=H,R,m,n,ng,nj,oe~,r,x,N,?,edge,unlisted after=E~,Y,a,a~,e,eu,i,j,l,o,oe,oe~,o~,u,x,y,@E -> shared
+when sound=d,t before=d two-ahead!=release-right -> keep*2
+within sound=A
+    when after!=S,b,g,k,n,v,w stress!=primary -> keep*2
+    when before=S after!=S,b,g,k,n,v -> -1dB*2
+    when before!=Z,a,d,f,i,m,nj,p,r,s,t -> -2dB*2
+    when after=S,b,g,k,n,w join=none -> keep*2
+    when after=S,b,g,k,n,v,w -> -1dB*2
+    when before=r -> -2dB,-1dB
+    otherwise -> -2dB*2
+end
+when sound=r before=H,u,w after=l -> keep
+when sound=d,t before=n after=E,a -> keep*2
+when sound=a after!=plain-next stress=none -> keep,-1dB
+when sound=r before=u after=g,r,edge -> keep*2
+when sound=m,N before=pause after=rhotics -> keep*6
+when sound=N before=pause -> keep*5
+within sound=m,N
+    when after=I,U -> shared
+    when before!=A,E,a,a~,c,e,i,j,l,oe,o~,w,y,@E after!=c -> keep*2
+    when after=A,E -> shared
+    when after!=c -> keep*2
+end
+within sound=n
+    when before=pause after=R,l,r -> keep*6
+    when before=pause -> keep*5
+    when before!=S,f,k,p,s,t,?,edge,unlisted -> keep*2
+    otherwise -> keep
+end
+when sound!=R,Z,a,b,d,g,k,m,ng,p,r,t,v,z,N,?,edge,unlisted -> keep*2
+when sound!=Z,a,m,r,v,z,N before=n -> keep*4
+when sound!=Z,a,d,r,t,v,z before=stops after=E stress!=none -> keep*4
+when sound=m,N before=A,E,Y,a,a~,c,e,i,l,oe,oe~,y -> shared
+when sound=m,N -> keep*2
+when sound=fricatives before=S,f,k,p,s,t,?,edge,unlisted -> keep*2
+when sound=Z before=pause -> keep*2
+when sound=fricatives -> keep
+within before=i
+    when sound!=a,b,r after=a two-ahead=t -> keep*6
+    when sound!=a,r after=A,E,a,c,d,e,eu,r,s,t,u,y,N,@E two-back=A,E,I,Z,a~,d,i,k,l,m,o~,p,r,s,t,u,w,z,N,@E -> keep*4
+    when sound=b,p -> keep*6
+end
+within sound=a
+    when before=fricatives two-back=A two-ahead!=A,E,a,c,d,e,f,i,k,l,n,o,s,u,v,y,z,@E -> -1dB*2
+    when after!=plain-next two-ahead!=A,E,a,c,d,e,f,i,k,l,n,o,s,u,v,y,z,@E word-type!=1 -> keep,-1dB
+    within two-back!=A
+        when after=j -> -1dB*2
+        when before=b next-join!=none -> -1dB*2
+        when before!=b after=I,R,U,Y,ng,oe,r,x,N,?,unlisted -> -1dB*2
+    end
+    when after!=plain-next two-ahead=A,E,a,c,d,e,f,i,k,l,n,o,s,u,v,y,z,@E -> keep,-1dB
+    when before!=j -> -1dB*2
+    when after!=plain-next -> -1dB*2
+    otherwise -> keep*2
+end
+when before=pause after!=plain-frication-left -> keep*2
+when before=p after=a two-ahead!=release-right -> keep*2
+when sound!=k,p,r before!=b,d,g,i,k,p,t,u,y three-ahead!=y -> keep*4
+when sound=k before!=i,y after=E stress=secondary segment-index=at-least-2 -> keep*2
+when sound=k before!=b,d,g,i,k,p,t,y three-ahead!=y next-join!=none -> keep*4
+when sound!=r before=i after=A,E,a,c,d,e,eu,r,s,t,u,y,N,@E -> keep*6
+when sound!=r before=i -> keep*4
+when sound=k before!=b,d,g,k,p,t,y three-ahead!=y segment-index=at-least-2 -> keep*2
+within two-ahead!=release-right
+    when sound=t before=t after!=a -> keep*2
+    when sound!=r before=stops after!=o,p,r,s -> keep*4
+    when sound!=r before=stops -> keep*2
+end
+within sound!=r
+    when before!=d,g,p,t,u,y after!=E three-ahead=y -> keep*4
+    when before!=b,d,g,k,p,t,u,y three-ahead=y -> keep*2
+    when before!=b,d,g,k,p,t,u,y segment-index=under-2 -> keep*4
+end
+when sound=p before!=b,d,g,k,p,t,u,y -> keep*2
+when before=A,E,E~,I,Y,a,a~,c,e,i,o,oe,oe~ after=pause,b,d,g,edge -> keep*2
+when sound=r before=H,u,w after=pause,E~,a~,b,d,o,oe~,x -> keep*2
+when sound=r before!=pause,H,S,Z,b,d,f,g,j,k,l,m,n,nj,p,s,t,v,w,z after=A,E,E~,I,U,Y,a,a~,c,e,eu,i,l,o,oe,oe~,o~,r,u,x,y,@E -> keep
+when before=y two-ahead=pause,a,b,d,e,l,m,n,oe~,r,s,v,z -> keep*4
+when sound!=r before=y -> keep*6
+when before=u two-ahead!=pause,E~,Z,a,b,d,j,k,l,m,oe~,r,s,t,v,z -> keep*4
+when sound!=r before=u -> keep*6
+when sound=b,p three-ahead=A,E,H,I,S,Y,Z,g,k,l,m,o,r,s,v,w,y -> keep*4
+when before!=pause,H,S,Z,b,d,f,g,j,k,m,n,nj,p,s,t,v,w after=pause,b,d,g,edge -> keep*4
+when sound!=r after=nasal-context three-ahead!=A,E,H,I,S,Y,Z,g,k,l,m,o,r,s,v,w,y -> keep*2
+when sound!=r before=b,k -> keep*4
+when sound!=d,t after=nasal-context -> keep*4
+when sound!=r three-ahead!=A,E,H,I,S,Y,Z,g,k,l,m,o,r,s,v,w,y -> keep*4
+when sound!=r -> keep*2
+when before!=l,z after=pause,E~,a~,b,d,l,o,oe~,x -> keep*4
+when after=H,R,S,Z,f,j,k,p,s,t,v,w,z,?,unlisted -> keep*4
+when next-join=none -> keep*2
+when before=l,z -> keep
+otherwise -> keep*2

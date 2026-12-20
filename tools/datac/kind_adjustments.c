@@ -89,7 +89,8 @@ static const struct {
     { "sound", "snd", NULL }, { "before", "snd_next", NULL }, { "two-ahead", "snd_next2", NULL },
     { "three-ahead", "snd_next3", NULL },
     { "join", "ju_before", joins }, { "next-join", "ju_after", joins },
-    { "syllable", "pos_syl", positions }, { "phrase", "pos_phrase", positions },
+    { "syllable", "pos_syl", positions }, { "word", "pos_word", positions },
+    { "phrase", "pos_phrase", positions },
     { "onset", "onset", onsets }, { "next-onset", "onset_next", onsets },
     { "stress", "stress", stresses }, { "next-stress", "stress_next", stresses },
     { "previous-stress", "stress_prev", stresses }, { "class", "cls", classes },
@@ -150,7 +151,7 @@ static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *co
             continue;
         }
         int k = labels ? dc_name_find(labels, arg) : phone ? phoneme(dc, arg) : sound(dc, arg);
-        if (labels == stresses && !strcmp(arg, "edge"))
+        if ((labels == stresses || labels == classes) && !strcmp(arg, "edge"))
             k = CLARUS_FEAT_EDGE;
         if (!*arg || k < 0)
             return false;
@@ -393,19 +394,22 @@ static bool amplitude(char *token, int16_t *point)
     return true;
 }
 
-enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION, TOTAL_FRICATION };
+enum point_kind { UPPER, OPEN_QUOTIENT, IRREGULARITY, FRICATION, TOTAL_FRICATION, VOICING };
 
-/* Upper formants have two endpoints, glottal onsets can precede
-   a second pair, and AF can have three pairs on a stop. */
+/* Point counts include repeats. AV can have six pairs on Finnish R. */
 static bool sequence(char *token, enum point_kind kind, dc_action *a)
 {
     const int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
-    bool level = kind == FRICATION || kind == TOTAL_FRICATION;
+    static const int limits[] = {
+        [UPPER] = 2, [OPEN_QUOTIENT] = 4, [IRREGULARITY] = 4,
+        [FRICATION] = 5, [TOTAL_FRICATION] = 6, [VOICING] = CLARUS_COUNT(a->values) / 3
+    };
+    bool level = kind == FRICATION || kind == TOTAL_FRICATION || kind == VOICING;
     if ((kind == UPPER || level) && !strcmp(token, "shared")) {
         a->width = 0;
         return true;
     }
-    int limit = kind == UPPER ? 2 : kind == FRICATION ? 5 : kind == TOTAL_FRICATION ? 6 : 4;
+    int limit = limits[kind];
     a->width = 0;
     do {
         char *next = strchr(token, ',');
@@ -414,9 +418,10 @@ static bool sequence(char *token, enum point_kind kind, dc_action *a)
         char *times = strchr(token, '*');
         int repeat = 1;
         if (times) {
-            if (times[1] < '2' || times[1] > '0' + limit || times[2])
+            long long count;
+            if (times[1] < '1' || times[1] > '9' || !clarus_datac_int(times + 1, 2, limit, &count))
                 return false;
-            repeat = times[1] - '0';
+            repeat = (int)count;
             *times = 0;
         }
         if (a->width / 3 + repeat > limit)
@@ -452,6 +457,8 @@ static bool action(char *token, const char *name, dc_action *a)
         return sequence(token, IRREGULARITY, a);
     if (!strcmp(name, "AF.voice"))
         return sequence(token, TOTAL_FRICATION, a);
+    if (!strcmp(name, "AV.voice"))
+        return sequence(token, VOICING, a);
     if (name[0] == 'A')
         return sequence(token, FRICATION, a);
     char *times = strchr(token, '*');
@@ -555,7 +562,7 @@ static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, 
                         dc_select **list)
 {
     static const char *const tracks[] = { "FNP", "FNZ", "OQ", "DI", "F4", "F5", "B1", "B2", "B3", "B4", "B5",
-                                         "A2F", "A3F", "A4F", "A5F", "AF", NULL };
+                                         "A2F", "A3F", "A4F", "A5F", "AF", "AV", NULL };
     static const char *const held[] = { "FL", "FTP", "FTZ", NULL };
     char output[16];
     int16_t value = 0;

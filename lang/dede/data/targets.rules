@@ -637,3 +637,142 @@ within after=S,Z,f,s,v,x,z,X
     apply frication-tilt
 end
 otherwise -> keep*2
+
+# Voicing amplitude
+
+group oral-vowels A E E: I O OE U Y a e i o oe u y
+group nonstop-base except k p t
+group nonvelar-base except k
+group nonlabial-velar-base except k p
+group short-liquid-right pause S b d f g k l m n p s t v z X
+group nasal-left @ A E E: I O OE R U Y a e i j l o oe u w
+group nasal-right @ A E E: I O R U Y e i j l o u y
+group nasal-right-with-stops @ A E E: I O R U Y b d e g i j l o u y
+
+# Both level changes subtract 9 dB. The other cases choose a span or defer to the shared adjustment.
+adjust AV
+when sound!=nonvelar-base before=t -> keep*6
+when sound=R,w before!=o after=p -> keep*2
+within before=pause
+    when sound=n -> keep*5
+    when sound=m -> keep*6
+    when sound=G -> keep*3
+end
+when sound!=nonlabial-velar-base before=d -> keep*4
+when sound!=nonvelar-base before=l next-join!=word -> keep*6
+when sound=G,m before=stops next-onset!=h -> keep*2
+when sound=p,t,edge,unlisted before=n,s,z -> keep*4
+when sound=E~,b,d,g,o~ before=r -> keep*6
+when sound=E~,b,d,g,o~ -> keep*4
+when sound=t before=t next-join=word -> keep*2
+when sound=p before=t next-join=word -> keep*4
+when sound=t before=d next-join=phrase -> keep*4
+when sound=t before=d -> keep*2
+when sound!=nonstop-base before=Z,f,v,X next-join!=word stress!=none -> keep*4
+when sound=k before=n,s,z join=none -> keep*4
+when sound=k before=n,s,z -> keep*6
+when sound=t before=pause,G,k,l,w,x,edge,unlisted next-join!=word -> keep*6
+when sound=p before=pause,G,l,r,w,x,edge,unlisted next-join!=word -> keep*6
+when sound=n before=stops two-ahead=r next-onset!=h -> keep*2
+when sound=r before=j,w onset!=h next-transition=under-31ms -> keep*2
+when sound=z after=S,Z,f,s,v,x,z,X -> keep*2
+when sound=v,z -> keep
+when sound=R,w before=o after=S,Z,f,s,v,x,z,X -> keep*2
+when sound=j before!=o after=p voice!=small-or-whisper -> keep*2
+when sound=l next-join!=internal onset!=h next-transition=under-31ms -> shared
+when sound=nasals before=E~,OE,a,a~,oe,oe~,o~ next-onset=h -> keep*2
+when sound=t before=t join=none next-join=syllable -> keep*2
+when sound=l after!=I next-join!=none onset!=h next-transition=under-31ms -> shared
+when sound=l before!=short-liquid-right onset!=h next-transition=under-31ms -> keep*2
+when sound!=nonstop-base before=A after=n join=none stress=none -> keep*4
+when sound!=nonstop-base before=@,A,E~,O,OE,R,U,Y,a,a~,o,oe~,o~,u,y after!=I,S,a,l,s next-join!=word -> keep*6
+when sound=p before=k,t join=none next-join!=word -> keep*4
+when sound=k,t,edge,unlisted before=r join=none next-join=syllable -> keep*4
+when sound!=nonstop-base before=liquids after=Y,a -> keep*6
+when sound=t before=pause,G,k,l,r,w,x,edge,unlisted after!=Y,a -> keep*6
+when sound=k,t,edge,unlisted before=pause,G,k,r,t,w,x,edge,unlisted next-join!=syllable,word -> keep*6
+when sound!=nonstop-base before=S,Z,f,v,X join!=none -> keep*4
+when sound!=nonstop-base join!=none next-join!=word -> keep*6
+when sound!=nonvelar-base before=pause,G,k,w,x,edge,unlisted next-join!=word -> keep*2
+when sound!=nonstop-base before=pause,G,k,w,x,edge,unlisted after=Y,a -> keep*2
+when sound!=nonstop-base after!=nasals join=none stress=none -> keep*4
+when sound=t before=Z,b,f,m,p,v,X next-join=word stress!=none -> keep*6
+when sound!=nonstop-base after=u join=none stress=primary -> keep*4
+when sound!=nonstop-base before!=g after=Y,e join=none -> keep*4
+when sound!=nonlabial-velar-base before=pause,G,k,l,r,w,x,edge,unlisted after=nasals -> keep*6
+when sound!=nonlabial-velar-base before=pause,G,k,l,r,w,x,edge,unlisted -> keep*4
+when sound!=nonstop-base join=none stress=none next-onset!=h -> keep*4
+when sound=t before=E,E:,I,S,e,g,i,j,oe after=a -> keep*6
+when sound=p before=Z,b,f,m,p,v,X after=A join=none -> keep*2
+when sound!=nonstop-base before!=@,A,E~,O,OE,R,U,Y,a,a~,o,oe~,o~,u,y stress=none -> keep*6
+within join=none
+    when sound!=nonlabial-velar-base before=Z,b,f,m,p,v,X next-join=word -> keep*4
+    within sound!=nonstop-base
+        when before=b,m,p after=A,o -> keep*2
+        when before=b,m,p -> keep*4
+        when after!=Y,e,u -> keep*4
+        when before=E,E:,I,S,e,g,i,j,oe -> keep*2
+    end
+end
+when sound!=nonstop-base before=E,E:,I,b,e,g,i,j,m,oe,p -> keep*6
+when sound!=nonstop-base -> keep*4
+when sound!=G,R,j,m,n,w join=syllable onset=h -> keep*2
+when sound!=G,R,j,m,n,w onset=h -> keep*4
+when sound!=R,j,l,r,w before=r next-join!=none -> keep*2
+when sound!=G,R,j,l,m,n,r,w before=r -> keep*4
+when sound=S,Z,a~,f,oe~ next-onset!=h phoneme=C -> keep*2
+when sound=S,Z,a~,f,oe~ before=l next-onset!=h -> keep*4
+when sound!=R,j,l,r,w next-join!=syllable next-onset=h -> keep*2
+when sound!=G,R,j,l,m,n,r,w next-onset=h -> keep*4
+when sound!=G,R,j,l,m,n,r,w after!=edge -> keep*2
+when sound=s,x,X before=l -> keep*4
+within join!=none
+    when sound=l before!=short-liquid-right -> keep*2
+    within sound=r interior=under-65ms
+        when before=U after=@,i -> keep*2
+        when before!=short-liquid-right next-transition=under-31ms -> keep*4
+        when before=U,e -> keep*2
+    end
+end
+when sound=liquids after=@,E,O,R,Y,a,i,j,o join=none next-transition=at-least-31ms interior=under-65ms -> shared
+when sound=l before!=short-liquid-right interior=at-least-65ms -> keep*2
+within voice!=small-or-whisper
+    when sound!=r before=o after=S,Z,f,s,v,x,z,X -> keep*2
+    within sound=R,j,w
+        when before!=S,a,b,f,g,k,l,m,n,s,t,v,z after!=oral-vowels next-join=syllable -> keep*4
+        when after!=oral-vowels -> keep*2
+        when join!=none -> keep*2
+    end
+end
+when sound=j after!=oral-vowels -> -9dB*2
+when sound=liquids before=short-liquid-right -> shared
+within sound=r
+    when join!=none interior=under-65ms -> keep*4
+    when join!=none -> keep*8
+    when next-transition=under-31ms -> keep*2
+    when interior=at-least-65ms -> keep*8
+end
+within sound=liquids
+    when next-join=syllable -> keep*2
+    when after=I -> shared
+    otherwise -> keep*2
+end
+when sound=nasals before=E~,OE,a,a~,oe,oe~,o~ previous-class=vowel,glide,liquid -> shared
+when sound=R after=oral-vowels join!=none -> keep*2
+when sound=R,w before=o after!=oral-vowels -> keep*4
+within sound!=nasals
+    when after!=oral-vowels next-join!=syllable -> keep*2
+    when join=none next-join!=syllable -> shared
+    within after=oral-vowels
+        when join!=none -> -9dB*2
+        when next-onset=h -> keep*2
+        otherwise -> shared
+    end
+    when before=S,a,b,f,g,k,l,m,n,s,t,v,z -> keep*2
+end
+when sound=R,w -> keep*4
+when after!=nasal-left -> keep*2
+when before=b,d,g next-onset!=h -> shared
+when before=nasal-right-with-stops next-onset=h -> keep*4
+when before=nasal-right -> shared
+otherwise -> keep*2

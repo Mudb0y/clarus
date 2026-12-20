@@ -5,7 +5,7 @@
 #include "dc_guard.h"
 
 typedef struct dc_action {
-    int16_t values[18]; /* Six voice points, each a form and two operands. */
+    int16_t values[36]; /* Twelve voice points, each a form and two operands. */
     int width;
     uint8_t start, end;
 } dc_action;

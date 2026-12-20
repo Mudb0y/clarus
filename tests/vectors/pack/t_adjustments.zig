@@ -271,7 +271,43 @@ pub fn main(init: std.process.Init) !void {
     const release_points = "= 0 0 0 0 0 0 0 0 0 0 0 0 @5\n= 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 @6\n= 0 0 0 0 0 0 2 -9 -20 2 -9 -20 @2\n";
     if (release.status != 0 or !std.mem.eql(u8, release.stdout, release_points))
         t.report("release points {s} {s}", .{ release.stdout, release.stderr });
+    // The eleventh and twelfth AV points begin at a 71 ms interior
+    // in this Finnish context. Change just that last pair.
+    const fi_source = try t.read(fi ++ "targets.rules");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, fi_source, "phrase=mid -> keep*12", "phrase=mid -> keep*10,-3dB*2"));
+    const av = try t.run(&.{ datac, "-o", pack, fi ++ "phones.tsv", fi ++ "mouth.tsv", fi ++ "targets.clm", file }, .{});
+    if (av.status != 0) t.report("editing twelve points {s}", .{av.stderr});
+    const liquid = "AV.voice snd=R v_class=1 ju_before=1 stress=0 pos_phrase=2 tail=2 ";
+    const neighbor = "AV.voice snd=u snd_next=s v_class=1 onset=1 snd_prev=i ";
+    const voicing = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = liquid ++ "interior=70\n" ++ liquid ++ "interior=71\n" ++
+            neighbor ++ "cls_prev=edge\n" ++ neighbor ++ "cls_prev=0\n",
+    });
+    const kept = " 0 0 0 0 0 0";
+    const av_points = "=" ++ kept ++ kept ++ kept ++ " @258\n=" ++ kept ++ kept ++ kept ++ kept ++ kept ++ " 2 -3 0 2 -3 0 @259\n" ++
+        "= 2 -10 0 2 -6 0 @24\n= 0 0 0 0 0 0 2 -10 0 2 -6 0 @34\n";
+    if (voicing.status != 0 or !std.mem.eql(u8, voicing.stdout, av_points))
+        t.report("edited voicing {s} {s}", .{ voicing.stdout, voicing.stderr });
+    const ca = "lang/frca/data/";
+    const next = "AV.voice snd=a snd_next=R v_class=1 ";
+    const following = try t.run(&.{ datac, "--eval", "targets", ca ++ "phones.tsv", ca ++ "mouth.tsv", ca ++ "targets.clm", ca ++ "targets.rules" }, .{
+        .stdin = next ++ "stress_next=edge\n" ++ next ++ "stress_next=0\n",
+    });
+    if (following.status != 0 or !std.mem.eql(u8, following.stdout, "= 2 -1 0 2 -1 0 @49\n= 2 -1 0 0 0 0 @50\n"))
+        t.report("Canadian French missing stress {s} {s}", .{ following.stdout, following.stderr });
+    const korean_p = try t.run(&.{ datac, "--explain", "targets/AV.voice", ko ++ "phones.tsv", ko ++ "mouth.tsv", ko ++ "targets.clm", ko ++ "targets.rules", "snd=p", "snd_next=_a", "v_class=1" }, .{});
+    if (korean_p.status != 0 or std.mem.find(u8, korean_p.stdout, "AV point 2, adjust original level by -10 dB") == null or
+        std.mem.find(u8, korean_p.stdout, "AV point 6, keep original level") == null)
+        t.report("Korean release {s} {s}", .{ korean_p.stdout, korean_p.stderr });
+
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*13" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*12,keep" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*02" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*+3" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen sound=s -> keep*10*2" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen word=missing -> keep*2" },
+        .{ .from = "adjust AV", .to = "adjust AV\nwhen previous-class=edge,edge -> keep*2" },
         .{ .from = "tilt(-10@18)", .to = "tilt(-10@)" },
         .{ .from = "tilt(-10@18)", .to = "tilt(-10@-5)" },
         .{ .from = "tilt(-10@18)", .to = "tilt(-10@0)" },

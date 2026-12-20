@@ -430,3 +430,124 @@ end
 when sound=short-frication -> keep*2 keep*2
 when before=stops -> keep*2 keep*2
 otherwise -> keep*4 keep*4
+
+# Voicing amplitude
+
+group ordinary-left context-except g k n c
+group left-with-n context-except g k c
+group plain-stops except k p t
+group vowel-context a e i o u c
+
+# Keep the two endpoint changes separate. After m, female i drops only at its first point.
+adjust AV
+when sound=u after!=m next-join!=syllable -> keep*2
+when sound=Z,z -> keep
+when sound=e,y after=m -> keep*2
+when sound=i after=m voice=female -> -1dB,keep
+when sound=a before=a after!=left-with-n voice=female -> -1dB*2
+within sound=u
+    when before=Z,m,n,edge,unlisted voice!=female -> keep*2
+    within after!=m
+        when before=Z,m,n,edge,unlisted -> keep,-4dB
+        when next-onset!=none -> keep*4
+        otherwise -> keep*2
+    end
+end
+when sound=d,g before!=stops -> keep*4
+within sound=m,o voice=female
+    within onset=none
+        when next-join!=syllable -> -1dB*2
+        when next-onset!=none -> -1dB*2,keep*2
+        otherwise -> -1dB*2
+    end
+    when join=syllable -> -1dB*2
+    when before=vowel-context -> keep*2,-1dB*2,keep*2
+    otherwise -> keep*2,-1dB*2
+end
+within onset=none
+    within sound=a,m,o voice!=female
+        when next-join!=syllable -> keep*2
+        when next-onset!=none -> keep*4
+        otherwise -> keep*2
+    end
+    when sound=a before!=N after=r,t,w -> -1dB*2
+end
+within sound=a,m,o voice!=female
+    when join=syllable -> keep*2
+    when before=a,o -> keep*6
+    otherwise -> keep*4
+end
+within sound=a
+    when before=N after=b,f,m,p -> -3dB*2
+    when before=N after=pause,N,e,u -> keep*2,-2dB*2
+    when before=a after=n two-ahead!=b,f,m,p,w -> -1dB*2
+    within before=N
+        when after=ordinary-left join=syllable -> -2dB*2
+        when after=ordinary-left onset!=none -> keep*2,-2dB*2
+        when two-back!=vowel-context -> -2dB*2
+        when syllable-index=under-1 -> -2dB*2
+        when after=ordinary-left -> -2dB*2
+    end
+    when after!=left-with-n two-back!=vowel-context -> -1dB*2
+    when before=d after!=ordinary-left stress=none syllable-index=at-least-1 -> -2dB*2
+    when after!=left-with-n syllable-index=under-1 -> -1dB*2
+    within next-onset=none
+        when before=d after!=ordinary-left two-ahead!=o -> -2dB*2
+        when after!=left-with-n two-ahead=w three-ahead!=N -> -2dB*2
+        when before=d after!=left-with-n three-ahead!=N -> -1dB*2
+    end
+    when before!=a,s after!=ordinary-left three-ahead=N -> -2dB*2
+    when before=s after!=ordinary-left two-back!=o next-onset=none -> -2dB*2
+    within after=n
+        within before=a
+            when two-back!=vowel-context -> -1dB*2
+            when syllable-index=at-least-1 -> -1dB*2,keep*2
+            otherwise -> -1dB*2
+        end
+        when two-back!=vowel-context -> -2dB*2
+        when syllable-index=under-1 -> -2dB*2
+        when before=pause two-ahead=w next-onset=none -> -1dB*2
+        when two-ahead=w three-ahead!=N next-onset=none -> -2dB*2
+    end
+    when before=a join!=syllable onset!=none -> keep*2,-1dB*2,keep*2
+    within after!=ordinary-left
+        when two-back=o three-ahead=N -> -1dB*2
+        when three-ahead=N -> -2dB*2
+        when stress=none next-onset!=none -> -2dB*2
+        when next-onset!=none -> -2dB*2,keep*2
+    end
+    when onset=none next-onset!=none -> -1dB*2,keep*2
+    when before!=o after!=ordinary-left two-ahead=m -> -2dB*2
+    when after!=ordinary-left two-back=o two-ahead=m -> -1dB*2
+    when before=s after=n three-ahead!=s -> -1dB*2
+    when before!=r after!=ordinary-left -> -2dB*2
+    when after=g,n,c three-ahead=s -> -1dB*2
+    when after!=ordinary-left -> -2dB*2
+    when onset=none -> -1dB*2
+    when join=syllable -> -1dB*2
+    otherwise -> keep*2,-1dB*2
+end
+when sound=plain-stops after=m voice!=female -> keep*2
+when sound=plain-stops before=m after=m -> -1dB,-4dB
+when sound=pause,N,S,b,f,n,r,s,u,w,c before!=n after=m -> -1dB,keep
+when sound=r before=y onset=none next-onset!=h -> keep*4
+when sound=N before=pause onset=none next-onset!=h -> keep*4
+when sound=plain-stops before=n after=m next-join=syllable -> -1dB,-4dB
+when sound=plain-stops before=n after=m -> -1dB,keep
+when sound=pause,b,e,i,n,c onset=none next-onset!=h -> keep*2
+when sound=plain-stops join=syllable onset!=none -> keep*2
+when sound=short-frication onset!=none -> keep*4
+within next-onset!=h
+    when sound=r before!=i -> keep*2
+    when sound=r after=pause,edge -> keep*4
+    when sound=S,d,f,g,r,s,w,y before!=y -> keep*2
+end
+when sound=nasals next-join=syllable next-onset=h -> keep*3
+when sound=nasals next-onset=h -> keep
+when sound=N before=Z,a,e,i,o,u,edge,unlisted -> keep
+when sound=N before!=y -> keep*2
+when sound=N,S,f,s,w,y next-onset!=h -> keep
+when sound=plain-stops next-join!=syllable -> keep*2
+when sound=pause,S,b,e,f,i,r,s,w,y,c -> keep*4
+when before=stops -> keep*2
+otherwise -> keep*6

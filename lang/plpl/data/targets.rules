@@ -248,3 +248,85 @@ when tail=at-least-3ms -> keep*2
 when before=plain-frication-right -> keep*2
 when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
 otherwise -> keep*2,tilt(-20)*2
+
+# Voicing amplitude
+
+group plain-sound except a
+group plain-left context-except b c f m p u v w
+
+# Start with the single points on v and z. A preceding stop changes the response on l.
+adjust AV
+when sound=v,z -> keep
+when sound=p before=k,A -> keep*4
+when sound=l after=stops -> keep*2
+when sound=d,t before=pause -> keep*4
+when sound=N previous-class=vowel,glide,liquid -> keep*2
+when sound!=plain-sound voice!=female -> keep*2
+when sound!=plain-sound after=G,g,k,A -> -2dB*2
+when sound=r after=p join=none,edge -> keep*4
+within sound!=plain-sound
+    when before=L,R after=o -> -2dB*2
+    when after=plain-left -> -1dB*2
+    when stress!=none -> -2dB*2
+    when after!=w -> -1dB*2
+    when before=L,N,S,Z,b,d,f,m,n,p,r,s,t,v,z -> -1dB*2
+    otherwise -> -2dB*2
+end
+when sound=l before=c join!=syllable,word -> shared
+when sound=l join!=syllable,word -> keep*2
+when sound=d,t before=G,g,n,edge,unlisted -> keep*2
+when sound=d stress!=none next-class=vowel,glide,liquid,nasal,fricative -> keep*4
+when sound=d join!=syllable next-class=vowel,glide,liquid,nasal,fricative -> keep*4
+when sound=d before=e after=vowels -> keep*2
+when sound=stops before!=E,g,r,s,edge,unlisted next-class=vowel,glide,liquid,nasal,fricative -> keep*4
+when sound=g,k before=k,A -> keep*2
+when sound=stops before=pause -> keep*6
+when sound=t before!=d,l,r,s,t,z -> keep*4
+when sound=d after=nasals next-class=vowel,glide,liquid,nasal,fricative -> keep*4
+when sound=d before=E next-class=vowel,glide,liquid,nasal,fricative -> keep*2
+when sound=stops before!=non-g -> keep*2
+when sound=stops before=G,n -> keep*4
+when sound=b next-class!=vowel,glide,liquid,nasal,fricative -> keep*2
+when sound=l after=E,a,c,e,i,o,u,w,y,x -> shared
+when sound!=G,N,b,d,g,k,m,n,p,r,t -> keep*2
+when sound=nasals before!=pause,b,d,g,n after=r -> keep*2
+when sound=n before=e,u,y after=n join!=none -> shared
+when sound=nasals before=E,i previous-class=vowel,glide,liquid -> shared
+within sound=r
+    when after=E,a next-class!=vowel,liquid,nasal,fricative,stop -> keep*2
+    when join=none,edge next-class!=vowel,liquid,nasal,fricative,stop -> keep*6
+    when join=none,edge -> keep*4
+    when after=L,N,S,m,r,t,A -> keep*4
+    otherwise -> keep*2
+end
+when before=pause previous-class=vowel,glide,liquid -> keep*5
+when sound=g,k,p after!=u next-class!=vowel,glide,liquid,nasal,fricative -> keep*4
+when before=stops after=n previous-class!=vowel,glide,liquid -> keep*2
+when sound=n before=m next-join!=syllable previous-class=vowel,glide,liquid -> keep*2
+when sound!=d,n before=e,u,y after=G,m,n join!=none -> shared
+within previous-class!=vowel,glide,liquid
+    when sound!=d before=e,u,y -> keep*2
+    when sound=n after=n -> shared
+    when sound!=stops after!=G,N,m -> keep*2
+    when sound=m -> shared
+    when sound!=stops -> keep*2
+end
+within sound!=stops
+    when before=m next-join!=syllable -> shared
+    when before=a,c,e,l,m,o,u,w,y,x after!=a -> shared
+    when before!=b,d,g,n next-join=syllable -> keep*2
+    when before=a,c,e,l,o,u,w,y,x -> shared
+end
+when sound=G,m -> keep*2
+when sound=n before!=b,d,g,n -> keep*2
+when sound=n two-ahead=E,a,c,e,l,o,u,y -> shared
+when sound=n -> keep*2
+when before=E next-class=vowel,glide,liquid,nasal,fricative -> keep*4
+when before!=d,l,r,s,t,z after=u -> keep*2
+when sound!=d,t next-class!=vowel,glide,liquid,nasal,fricative -> keep*4
+when sound=k before=s -> keep*6
+when sound=g before=r -> keep*6
+when next-class=vowel,glide,liquid,nasal,fricative -> keep*4
+when before=d,l,r,s,t,z -> keep*2
+when after=L,R,S,Z,f,s,v,z,A -> keep*4
+otherwise -> keep*2

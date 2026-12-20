@@ -322,6 +322,38 @@ it keeps four at entry 100. In US Spanish compare the same two
 stress values with `snd=S snd_next=e snd_next2=G ju_after=2`.
 The change is from two points at entry 30 to three at entry 32.
 
+## Adjusting voicing amplitude
+
+AV sets the level of the voiced source. Its rules can specify one
+to twelve points or use `shared`. In [Korean](../lang/kokr/data/targets.rules)
+try `snd=p snd_next=_a v_class=1`. The action `-10dB*2,keep*4`
+reduces the first pair and leaves four later points alone. Change
+the class to zero to keep all six. In both English variants,
+`snd=d snd_next=pause tail=3` selects eight unchanged points.
+
+The [Finnish program](../lang/fifi/data/targets.rules) handles tails
+of 3 ms and longer first. That block chooses two, four or six points.
+On shorter tails `R` can have twelve points. Compare the following
+query at 70 and 71 ms.
+
+    zig-out/host/clarus-datac --explain targets/AV.voice \
+      lang/fifi/data/phones.tsv lang/fifi/data/mouth.tsv \
+      lang/fifi/data/targets.clm lang/fifi/data/targets.rules \
+      snd=R v_class=1 ju_before=1 stress=0 pos_phrase=2 tail=2 interior=71
+
+At 70 ms the program keeps six points at entry 258. At 71 ms it
+keeps twelve at entry 259. To lower only the final pair, change
+`keep*12` to `keep*10,-3dB*2` on the line ending in
+`phrase=mid -> keep*12`. The 70 ms case stays unchanged.
+
+Missing class and stress values can matter independently of the
+neighboring sound. For Finnish `snd=u snd_next=s v_class=1 onset=1
+snd_prev=i`, `cls_prev=edge` applies −10 and −6 dB to two points.
+With `cls_prev=0` those adjustments follow two unchanged points.
+In [Canadian French](../lang/frca/data/targets.rules) compare
+`stress_next=edge` with `stress_next=0` on `snd=a snd_next=R v_class=1`.
+The former lowers both points by 1 dB and the latter only the first.
+
 ## Sharing conditions
 
 Write a condition once with `within` to apply it to several rows. This
@@ -464,7 +496,8 @@ to 128 tests. At most 65535 diagnostic entries can be retained.
 | `rate=8k`, `formants=under-4` | Sampling rate of 8000 Hz or fewer than four active formants, respectively |
 | `stress=primary`, `previous-stress=secondary`, `next-stress=none` | Current, preceding or following syllable, using none, primary, secondary or mandarin |
 | `class=nasal`, `next-class=vowel`, `previous-class=stop` | Manner class of this sound or a neighbor |
-| `previous-stress=edge` | Missing neighbor, distinct from `previous-stress=none` |
+| `previous-stress=edge`, `next-class=edge` | Missing stress or manner class, distinct from `none` |
+| `word=first` | First sound in a word with multiple sounds. Other positions are only, mid and last |
 | `place=labial,velar` | Place of articulation. Other names are none, labiodental, dental, alveolar, postalveolar, retroflex, palatal, uvular and glottal |
 | `next-closing=yes` | A closing pause follows before the next speech sound |
 | `nucleus=yes` | Current sound is the syllable nucleus |
@@ -525,10 +558,10 @@ takes precedence over either alias in a query.
 | `idle` | Start from the chosen voice's idle value for OQ, DI, B1 through B5, F4 or F5 |
 | `idle-capped` | Use the capped idle frequency on F4 or F5 |
 | `keep,idle` | Give F4 or F5 two separate point actions, separated by a comma |
-| `shared` | Emit an empty adjustment for F4, F5, AF or a frication band and use the shared result |
-| `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a frication level, clamping the result at zero |
-| `set(50dB)` | Set a frication level to a value from 0 to 32767 dB |
-| `tilt(-4)` | Adjust a frication level by a tilt coefficient from −60 to 60, excluding zero |
+| `shared` | Emit an empty adjustment for F4, F5, AV, AF or a frication band and use the shared result |
+| `+3dB`, `-55dB` | Add a nonzero signed 16-bit offset to a voicing or frication level, clamping the result at zero |
+| `set(50dB)` | Set a voicing or frication level to a value from 0 to 32767 dB |
+| `tilt(-4)` | Adjust a voicing or frication level by a tilt coefficient from −60 to 60, excluding zero |
 | `tilt(-20@18)` | Add a separately calculated fixed tilt adjustment. Calibration must be 1 through 32767 and the resulting offset must fit a signed 16-bit value |
 | `full-tilt(-8)` | Use tilt without sample rate scaling. Accepts the same optional calibration |
 | `third`, `third(85)` | Use a live or calibrated third of idle on OQ |
@@ -539,7 +572,8 @@ takes precedence over either alias in a query.
 | `+50Hz`, `-50Hz` | Add a signed, nonzero 16-bit offset to FNP, FNZ or a bandwidth, clamping the result at zero |
 
 Append `*2` for two identical adjustments. OQ and DI allow up to four
-points. A2F through A5F allow up to five and AF allows six. Counts include all repetitions
+points. A2F through A5F allow up to five, AF allows six and AV
+allows twelve. Counts include all repetitions
 in a comma-separated sequence. The rules here describe the measured
 choices of adjustment. The arithmetic for a particular voice lives in
 [voice.c](../src/model/voice.c).
@@ -567,10 +601,11 @@ verified. No external implementation material was consulted for this work.
 The original files still supply the reference outputs, feature bindings,
 pooled values and the other tracks. The compiler interns a new value when
 an edit needs one. A rule build omits the selected trees from the runtime.
-The current files replace 245 outputs across 15 languages. These include
+The current files replace 257 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
 all 75 bandwidth voice outputs, all 30 upper formant voice outputs,
-all 23 frication band adjustments and all 14 AF voice adjustments.
+all 23 frication band adjustments, all 14 AF voice adjustments and
+12 AV voice adjustments.
 The 15 shared spans account for the remaining 45. In US English the original
 two branches for syllabic L and other sounds agree. A single timing
 rule covers both and inspection preserves the separate entry numbers.
@@ -628,6 +663,13 @@ This is a way to edit the relationship without changing the existing
 records. The measurements alone cannot identify a unique historical
 formula. The comparison also found separate responses for missing
 stress and explicit zero stress in British English and US Spanish.
+
+For AV we compared sequences in time order, including unchanged
+points. Grouping by tail duration exposed the short and long cases
+in Finnish and Italian. The English variants share the eight-point
+release on F, b, d and g in some contexts. Much of the remaining
+sound context in these programs is still empirical. Brazilian
+Portuguese AV remains in the reference model.
 
 The compiler partitions each signed input at every threshold and on both
 sides of equality and membership values. It joins ranges on an axis only

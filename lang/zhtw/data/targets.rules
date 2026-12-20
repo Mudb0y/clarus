@@ -179,3 +179,68 @@ within voice=regular-female
 end
 when before=_H,_w,_y -> +3dB*2
 otherwise -> +1dB*2
+
+# Voicing amplitude
+
+group four-point-stops _D _T _b _d _g _j _q
+group vowels _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
+group plain-three-point except _D _T _Z _b _d _g _j _k _p _q _t _v _z
+
+# Stop releases take priority. On a small or whisper voice, _A after _h gains 1 dB while most vowels lose 1 dB.
+adjust AV
+within class=affricate,stop
+    when sound=four-point-stops -> keep*4
+    when before=fricatives two-ahead!=_c -> keep*4
+    otherwise -> keep*6
+end
+when sound=_m before=_b,_m,_p,_w after=_@ -> keep*2
+when sound=_A after=_h voice=small-or-whisper -> +1dB*2
+when sound=vowels voice=small-or-whisper -> -1dB*2
+when sound!=plain-three-point -> keep
+within voice!=small-or-whisper
+    when after=_T,_q -> keep*4
+    when sound=_G before=_A previous-class=vowel,diphthong -> shared
+    when after=_h two-back=_@,_O,_a,_i,_o,_u previous-class!=vowel,diphthong -> keep*2
+end
+within voice=small-or-whisper
+    when sound=_H,_y after=_T,_l,_q,_y -> shared
+    when sound=_y before=_H,_w -> keep*2
+    when sound=_H,_w,_y before=pause -> keep*2
+end
+when sound=_m,_y before=pause voice!=small-or-whisper previous-class=vowel,diphthong -> keep
+when sound=_m before!=pause after=_@ voice=small-or-whisper -> shared
+when sound=_l,_n,_s before=pause voice!=small-or-whisper previous-class=vowel,diphthong -> keep*5
+when before=pause voice!=small-or-whisper previous-class=vowel,diphthong -> keep*3
+when sound=_H after=fricatives -> keep*2
+within voice!=small-or-whisper
+    when sound=_H previous-class!=vowel,diphthong -> shared
+    when sound=_s after!=stops -> keep*2
+    when sound=_s previous-class!=vowel,diphthong -> keep*4
+end
+when after=_h two-ahead=_b voice=regular-female previous-class!=vowel,diphthong -> +2dB*2
+when after!=_l voice!=small-or-whisper previous-class!=vowel,diphthong -> keep*2
+within before=pause after!=_T,_l,_q,_y
+    when sound=_G,_h -> keep*3
+    when sound=_l,_n,_s -> keep*5
+    otherwise -> keep
+end
+when sound=_G,_n before=_A,_w after!=_T,_l,_q,_t,_y -> shared
+when sound=_n before!=_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_l,_o,_u,_w,_y -> keep*2
+within voice!=small-or-whisper
+    when sound=_n previous-class=vowel,diphthong -> shared
+    when sound=_X,_x,_y previous-class!=vowel,diphthong -> shared
+    when previous-class!=vowel,diphthong -> keep*2
+    when sound=_G before=_l,_w,_y -> shared
+    when sound!=_m,_y -> keep*2
+end
+when sound=fricatives before!=_l,_y after=_t -> keep*4
+when before=_@,_A,_B,_E,_I,_O,_U,_W,_Y,_a,_e,_i,_o,_u,_y voice!=small-or-whisper -> shared
+when voice!=small-or-whisper -> keep*2
+when sound=_m after=_B,_E,_R,_V,_W,_Y,_a,_c,_e,_i,_o,_u -> shared
+when sound!=_y before!=_l,_y after!=_T,_l,_q,_y -> keep*2
+when sound=nasals after!=_T,_l,_q,_y -> shared
+when sound=pause,_G,_l,_m,_n,_w -> keep*2
+when after=_T,_l,_q,_y -> keep*4
+when before=_l,_y -> keep*2
+when after=_@,_B,_E,_O,_R,_V,_W,_Y,_a,_c,_e,_i,_o,_u -> shared
+otherwise -> keep*2

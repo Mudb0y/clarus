@@ -137,7 +137,8 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
         return false;
     if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "pause"))
         *out = CLARUS_SOUND_PAUSE;
-    else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME || f.domain == CLARUS_FD_STRESS) &&
+    else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME ||
+              f.domain == CLARUS_FD_STRESS || f.domain == CLARUS_FD_CLASS) &&
              !strcmp(s, "edge"))
         *out = CLARUS_FEAT_EDGE;
     else
@@ -405,9 +406,9 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             if (how && !rec[i + 1] && !rec[i + 2])
                 printf("  %.2s point %d, %s\n", name, i / 3 + 1, how);
         }
-    } else if (!strcmp(name, "AF.voice") ||
+    } else if (!strcmp(name, "AF.voice") || !strcmp(name, "AV.voice") ||
                (name[0] == 'A' && name[1] >= '2' && name[1] <= '5' && !strcmp(name + 2, "F.voice"))) {
-        int len = name[1] == 'F' ? 2 : 3;
+        int len = name[2] == '.' ? 2 : 3;
         int width = 0;
         const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
         if (!rec)

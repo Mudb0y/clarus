@@ -264,3 +264,90 @@ end
 when before=plain-frication-right -> keep*2
 when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
 otherwise -> keep*2,tilt(-20)*2
+
+# Voicing amplitude
+
+group short-tail-base except a g
+group plain-right E L a d e i l n o u w y
+
+# Separate short and long tails at 3 ms. In the first block a boundary before R or L can add pairs.
+adjust AV
+within tail=under-3ms
+    when sound=v,z -> keep
+    when sound=n before=m after!=u -> keep*2
+    when sound=R join=syllable,word -> keep*6
+    when sound=L join=syllable,word -> keep*4
+    when sound!=L,R,l,m,n,r voice!=female -> keep*2
+    within sound!=short-tail-base
+        when after=g,k -> -2dB*2
+        when before=pause,a,i,k,y after=w -> -2dB*2
+        when after!=u stress=none -> -1dB*2
+        when after=b,f,m,o,p,v,w -> -2dB*2
+        when before!=pause,a,i,k -> -1dB*2
+        when after=u -> -2dB*2
+        otherwise -> -1dB*2
+    end
+    when sound!=L,R,l,m,n,r -> keep*2
+    within sound=l
+        when after!=E,a,c,e,i,o,u,w,y -> keep*2
+        when join=syllable,word -> shared
+        when before!=E,a -> keep*2
+        when after!=w,y -> shared
+        otherwise -> keep*2
+    end
+    within sound=nasals
+        when before=d two-back!=c,u two-ahead=liquids -> keep*2
+        when before=c after=E,a,c,e,i,o,u -> shared
+        when before!=pause,E,L,a,d,e,i,l,m,n,o,u,w,y join!=syllable,word -> keep*2
+    end
+    when sound=m before!=pause after=i two-ahead=c -> shared
+    when sound=nasals before=pause join!=syllable,word -> keep*5
+    when before=pause join!=syllable,word next-join!=internal -> keep*6
+    when sound=nasals after!=E,a,c,e,i,l,m,n,o,u,y -> keep*2
+    when sound=m before=m two-ahead!=Z -> shared
+    when sound=n before=plain-right two-ahead=c -> shared
+    when sound=nasals before=a,o two-back=c two-ahead!=Z -> shared
+    when sound=m before=E,L,a,e,i,l,n,o,u,w,y after=n -> keep*2
+    when sound=nasals before=E,L,a,e,i,l,n,o,u,w,y two-back!=c,u two-ahead!=Z,c syllable!=mid -> shared
+    within sound!=nasals join!=syllable,word
+        when before!=E,a,c,e,i,o,u -> keep*4
+        when next-join!=internal -> keep*2
+        otherwise -> keep*4
+    end
+    when sound=r after=E,a,c,e,i,l,o,u,w,y -> keep*2
+    when sound=r -> keep*4
+    when before=E,L,a,d,e,i,l,m,n,o,u,w,y two-ahead=Z -> keep*2
+    when sound=n before=d two-back!=u syllable!=mid -> shared
+    when before=plain-right two-back!=c,u -> keep*2
+    within before=E,L,d,e,i,l,n,u,w,y two-back=c
+        when sound=n -> shared
+        when after=l,n -> keep*2
+        otherwise -> shared
+    end
+    when before=plain-right two-ahead=c -> keep*2
+    when before=plain-right after=nasals -> keep*2
+    when after!=m,y -> shared
+    when before=plain-right -> shared
+    otherwise -> keep*2
+end
+
+when sound=d before!=pause,e,g,i,n -> keep*4
+when sound=d before=e,i join!=syllable -> keep*4
+when sound=g before=r -> keep*6
+within sound=d before=e,i
+    when after=E -> keep*2
+    when stress!=none -> keep*4
+    when after=a,c,e,i,o,u -> keep*2
+    otherwise -> keep*4
+end
+when sound=g before!=pause,g,n -> keep*4
+when before!=pause,g,n next-join=syllable -> keep*6
+when before!=pause,g,n,s next-duration=at-least-20ms -> keep*4
+when before=i,y after=p -> keep*2
+when before!=pause,g,n,s -> keep*4
+when sound=t after!=E,a,r -> keep*4
+when sound=g,k after!=E,a,r -> keep*6
+when sound=g,k,t before!=fricatives -> keep*2
+when before!=fricatives -> keep*8
+when sound=R,l,n,r,s,t,z -> keep*4
+otherwise -> keep*6

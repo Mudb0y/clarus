@@ -352,3 +352,187 @@ when after!=I,L,R,S,U,c,i,p,u three-ahead!=X,t -> keep*2
 when after!=I,L,R,S,U,c,i,k,p,u -> keep*4
 when before=m -> keep*4
 otherwise -> keep*2
+
+# Voicing amplitude
+
+group vowel-context E a c
+group lateral-or-nasal L l n
+group fricatives D S T Z f s v z
+group voiced-release F b d g
+group plain-h-context except D F T Z b d g k p t v z ?
+group plain-mid-syllable except D Z k p t v z ?
+
+# Before a pause the voiced release group can carry eight points.
+# Elsewhere an h onset can put the reduction on the second pair.
+adjust AV
+when sound=s onset!=h -> keep*2
+when sound=F,d before=d -> keep*2
+when sound=plain-h-context after!=vowel-context voice!=female join!=syllable onset=h -> keep*4
+when sound=F,d before=n,s,t,z -> keep*2
+when sound=p before=b,m,p -> keep*2
+when sound=S,f before=pause onset!=h -> keep*2
+when sound=r previous-class=vowel,glide,liquid onset!=h -> shared
+within tail=at-least-3ms
+    when sound=g before=r -> keep*6
+    within syllable=mid
+        when sound=p before=r -> keep*6
+        when sound!=plain-mid-syllable before!=l,m,w,y after=fricatives -> keep*4
+        when sound!=plain-mid-syllable before!=D,S,T,b,d,f,g,k,m,n,p,s,t,v,w,y -> keep*6
+    end
+end
+when sound=F,d before=w,y after!=a -> keep*2
+when sound=F,T,b,d,g before!=pause,b,g,k,p after!=R tail=at-least-3ms -> keep*4
+when sound=F,T,b,d,g before=G,m tail=at-least-3ms -> keep*2
+within before=pause
+    when sound=z tail=under-3ms -> keep*3
+    when sound=v tail=under-3ms -> keep*5
+    when sound=n after=vowel-context -> keep*5
+end
+when sound=i before=A after!=E,I,a,c onset!=h -> keep*2
+when sound=t,z before=m,y tail=at-least-3ms -> keep*2
+when sound=t,z before=l,r next-onset=none tail=at-least-3ms -> keep*2
+when sound=n before=pause previous-class=vowel,glide,liquid onset!=h -> keep*5
+when sound=A before=n voice=female join!=syllable onset=h -> keep*2,-2dB*2
+when sound=plain-h-context before!=y after!=vowel-context join!=syllable onset=h -> keep*4
+when sound=L,l,n,r,s after=d voice!=female previous-class!=vowel,glide,liquid -> keep*2
+when sound=A before!=pause,y after!=vowel-context voice!=female -> keep*2
+when sound=pause,G,L,S,f,m,s after=vowel-context -> keep*2
+within onset!=h
+    when sound=m before=pause -> keep*5
+    when sound=G before=pause -> keep*3
+    when sound=x before!=y after=U -> shared
+end
+within tail=at-least-3ms
+    when sound=voiced-release before=pause -> keep*8
+    when sound=T,b,g before!=g,p -> keep*4
+    when sound=F,T,b,d,g after=U,X,i,y -> keep*2
+    when sound=F,T,b,d,g before=g,p -> keep*4
+end
+when sound=F,d after=A,E,I,L,U,X,i,l,o,u,x,y -> keep*2
+when sound=F,d tail=at-least-3ms -> keep*4
+when sound=x after=w next-join!=syllable stress=none onset!=h -> keep*2
+when sound=F,b,d,g,k,p,t,?,edge,unlisted tail=under-3ms -> keep*2
+within onset!=h
+    when sound=x before=pause after=y -> shared
+    when sound!=D,L,T,Z,k,l,p,t,v,z,?,edge,unlisted before=pause after!=E,I,U,a,c -> keep*2
+    when sound=x after=y stress=none -> keep*2
+    when sound=x before!=y after=y -> shared
+    when sound=x before!=y after=w next-join!=syllable -> shared
+    when sound!=A,D,L,T,Z,k,l,n,p,r,t,v,z,?,edge,unlisted before!=pause,y after!=E,I,a,c next-join!=syllable -> keep*2
+    when sound=X before=e after!=E,I,U,a,c,y -> keep*4
+    when sound!=A,D,L,T,Z,k,l,n,p,r,t,v,z,?,edge,unlisted before!=@,A,E,G,H,I,L,R,U,a,c,i,u,?,edge,unlisted after!=E,I,U,a,c next-join!=none -> keep*2
+end
+when sound!=D,T,Z,k,p,t,v,z,?,edge,unlisted after!=vowel-context voice!=female onset=h -> keep*2
+when sound=L,l,n,r before=t after=d previous-class!=vowel,glide,liquid -> -2dB*2
+when sound=L,l,n,r after!=vowel-context previous-class!=vowel,glide,liquid onset!=h -> keep*2
+when sound=L,l before=pause after!=vowel-context onset!=h -> shared
+when sound=L,l before!=@,A,X,b,d,g,l,o,r,w,x,y join=none next-class=vowel,nasal -> shared
+within onset!=h
+    when sound=L,n after!=A,E,a,c next-join!=none next-onset!=none -> keep*2
+    when sound=i,u before!=A,I after!=E,I,U,a,c -> keep*2
+    when sound!=A,D,L,T,Z,k,l,n,p,t,v,z,?,edge,unlisted before!=I,y after!=E,I,U,a,c,y -> keep*4
+end
+when sound=D,Z,k,p,v,?,edge,unlisted before=l,r after!=X join=none tail=at-least-3ms -> keep*4
+when sound=D,Z,k,p,v,?,edge,unlisted before=l,r next-onset=none tail=at-least-3ms -> keep*6
+when sound=l,w,x,y after=vowel-context join!=none -> keep*2
+when sound=l,r,w,x,y after=vowel-context -> shared
+when sound=L,l before!=@,A,X,b,d,g,l,o,r,w,x,y next-class=vowel,nasal onset!=h -> keep*2
+when sound=l before!=@,A,X,b,d,g,l,o,r,w,x,y onset!=h -> shared
+when sound=D,T,Z,v,z before!=pause,b,d,g,k,p,t tail=under-3ms -> keep
+when sound=D,Z,k,v,?,edge,unlisted before=m -> keep*4
+when before=m after=vowel-context -> keep*2
+when sound=n before=E,H,I,R,a,c,e,i after!=vowel-context onset!=h next-onset!=none -> keep*2
+within after=vowel-context
+    when sound=n before=i next-join=word -> keep*2
+    when sound=@,A,E,H,I,R,U,X,a,c,e,i,o,u voice!=female -> keep*4
+    when sound=n before=@,H,I,X,a,g,i,l,r,w,x,y -> shared
+    when sound=n two-ahead!=I,X,l,x,y -> keep*2
+end
+when sound=n before=d after=E,a -> shared
+when sound=n after=vowel-context -> keep*2
+within onset!=h
+    when sound=n before=E,H,I,R,a,c,e,i next-class=vowel,nasal -> shared
+    within sound=L,n
+        when before!=@,A,X,b,d,g,l,o,r,w,x,y -> keep*2
+        when next-join!=none next-onset!=none -> keep*4
+        when two-ahead=S,Z next-join!=none -> keep*2
+    end
+    when sound=lateral-or-nasal next-join!=none -> shared
+    when sound=L,n after!=A,H,I,R,U,X,i,o,u,x,y two-ahead=E,l,x -> shared
+    within two-ahead=H,I,R,S,X,a,c,i,l,o,u,v,w,x,y
+        when sound=L,n three-ahead=u -> keep*2
+        when sound=lateral-or-nasal after=A,H,I,R,U,X,i,o,u,x,y two-back!=pause,@,A,E,F,G,H,I,R,T,U,X,c,e,g,o,x,?,unlisted -> shared
+        when sound=lateral-or-nasal -> keep*2
+    end
+    when sound=l after=A,H,I two-ahead!=pause,@,D,E -> keep*2
+    when sound=lateral-or-nasal two-back!=G,L,a,d,f,k,n,r,s,t,w,y,z two-ahead=pause,D,E -> keep*2
+    when sound=L,n after=x two-ahead=pause,@,D,E -> shared
+    when sound=l after=H,I,R,U,X,i,o,u,x,y two-ahead=pause,@,D,E -> shared
+    when sound=l after!=i,l,o,u two-back=Z,k,edge two-ahead!=@ -> keep*2
+    when sound=lateral-or-nasal before=o after=y two-back!=s next-stress!=none -> shared
+    when sound=lateral-or-nasal after!=A,H,I,i,l,o,u two-back!=Z,k,s,edge two-ahead!=pause,@,D,E three-ahead!=L,c,i next-stress!=none -> keep*2
+    when sound=l after!=i,l,o,u two-back=f,i two-ahead!=@ three-ahead!=L,c,i -> keep*2
+end
+when sound!=D,Z,k,p,v,?,edge,unlisted before=y join!=syllable onset=h -> keep*2,-2dB*2
+within onset!=h
+    when sound=l before=@,x after=i,l,o,u -> keep*2
+    when sound=lateral-or-nasal after=i,l,o,u two-ahead!=pause,@,D,E -> shared
+    when sound=L,n before=stops two-back=Z,k,edge two-ahead!=@ -> keep*2
+    within after!=A,H,I three-ahead!=L,c,i
+        when sound=L,n two-ahead=r next-stress=none -> shared
+        when sound=lateral-or-nasal two-ahead=b next-stress=none -> shared
+        when sound=lateral-or-nasal two-ahead=A,U,e next-stress!=none -> shared
+    end
+    when sound=L,n before=stops after=A,H,I two-ahead!=@ -> keep*2
+    when sound=L,n after=A,H,I two-ahead!=pause,@,D,E -> shared
+    within sound=lateral-or-nasal
+        when after=A two-back=G,L,a,d,f,k,n,r,s,t,w,y,z -> keep*2
+        within two-ahead!=pause,@,D,E
+            when two-back!=Z,f,i,k,edge three-ahead!=L,S,Z,c,i -> keep*2
+            when two-back=s three-ahead=S,Z next-stress!=none -> keep*2
+            when after=w,y -> shared
+            when previous-stress=none -> shared
+            when three-ahead=S,Z -> shared
+        end
+    end
+    when sound=L,n two-ahead!=pause,@,D,E three-ahead!=L,c,i -> shared
+    when sound=lateral-or-nasal two-back!=Z,k,edge two-ahead!=pause,@,D,E -> keep*2
+    when sound=L,n before=stops two-back=G,L,a,d,f,k,n,r,s,t,w,y,z -> keep*2
+    when sound=lateral-or-nasal after=A,H,I,R,U,X,i,o,u,x,y -> shared
+    when sound=L,n two-ahead!=pause,@,D -> shared
+    when sound=lateral-or-nasal -> keep*2
+end
+within before=y
+    when sound=a after!=vowel-context voice=female next-join=none -> -2dB*2
+    when sound!=D,Z,k,p,v,?,edge,unlisted after!=E,I,a,c onset!=h -> keep*2
+    when sound=paired-onset-left voice!=female -> shared
+    when sound=a after=I onset!=h -> keep*2
+end
+within onset!=h
+    when sound!=A,D,T,Z,k,p,t,v,z,?,edge,unlisted after=b,d,g,l,n,r,s -> keep*2
+    when sound!=A,D,T,Z,k,p,t,v,z,?,edge,unlisted after!=E,I,U,a,c,y -> keep*4
+    when sound=pause,G,S,f,m,w,y before!=pause -> keep*2
+    when sound!=A,D,T,Z,k,p,t,v,z,?,edge,unlisted after=I -> shared
+    when sound=A before=y after=I -> shared
+end
+when sound!=D,T,Z,k,p,t,v,z,?,edge,unlisted before!=d,l,p,v,x after!=vowel-context onset=h -> -2dB*2
+when before=y after=l,o -> keep*4
+when sound!=D,T,Z,k,p,t,v,z,?,edge,unlisted after!=vowel-context onset=h -> keep*2
+when sound=D,Z,k,p,v,?,edge,unlisted before=y -> keep*6
+within tail=at-least-3ms
+    when sound!=A before!=w after=f,s next-join=word -> keep*4
+    when sound!=plain-mid-syllable before!=D,S,T,b,d,f,g,k,n,p,s,t,v,w next-onset=none -> keep*6
+    when sound!=plain-mid-syllable before!=w -> keep*4
+end
+when sound!=D,T,Z before=pause after=I,U -> shared
+when sound=@,E,H,I,R,U,X,a,c,e,i,o,u after=U,y -> keep*2
+when sound=D,T,Z before=pause interior=under-100ms -> keep*3
+when sound=D,T,Z before=pause -> keep*2
+when sound=D,T,Z,v,z two-ahead=pause tail=under-3ms -> keep*3
+when sound=D,T,Z,v,z tail=under-3ms -> keep
+when sound!=@,A,E,H,I,R,U,X,a,c,e,i,o,u join!=none -> keep*6
+when sound!=A before=w -> keep*4
+when before!=G,X,d,l,t,v,w,z after=vowel-context -> keep*2,-2dB*2
+when after=vowel-context -> keep*4
+when before!=G,S,T,b,d,f,g,k,l,p,r,s,t,v,z -> -2dB*2
+otherwise -> keep*2
