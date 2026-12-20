@@ -30,3 +30,37 @@ when join=none,pause sound=_e before=stops -> start..release
 when join=none,pause sound!=vowels -> start..syllable-end
 when join=syllable sound=_e before=r onset!=none -> start..release
 otherwise -> transition-end..release
+
+group nonvowels except _A _E _U _a _e _i _o _u
+
+# Narrow ng. In front of a nasal the largest increases are on _o and _u.
+adjust B1
+when voice!=female -> keep*2
+when sound=ng -> narrow(30Hz)*2
+when sound=pause,k,l,m,n -> idle*2
+when before!=nasals voice=regular-female -> idle*2
+when sound!=_E,_U,_a,_i,_o,_u before=nasals -> idle+150Hz*2
+when voice=regular-female next-join=phrase -> idle*2
+when sound=nonvowels -> idle*2
+when next-join=phrase -> idle+100Hz*2
+when before!=nasals -> idle+100Hz*2
+when sound=_o,_u -> idle+250Hz*2
+otherwise -> idle+200Hz*2
+
+adjust B2
+when voice!=regular-female -> keep*2
+when sound=n -> idle+200Hz*2
+when sound=_W,w -> idle-40Hz*2
+when sound=m,ng,edge,unlisted -> idle+100Hz*2
+when sound=l before=y -> keep*2
+when sound=_E,_U,_a,_o,_u,r,y -> keep*2
+otherwise -> idle*2
+
+adjust B3
+when sound=n voice=small-or-whisper -> idle-140Hz*2
+when sound=m voice=small-or-whisper -> idle-105Hz*2
+when sound=ng,edge,unlisted voice=regular-female -> idle+90Hz*2
+when sound=_W,w voice=regular-female -> idle+950Hz*2
+when voice!=small-or-whisper -> keep*2
+when sound=_A,_E,_U,_W,_a,_e,_i,_o,_u,l,ng,r,w,y -> keep*2
+otherwise -> idle*2

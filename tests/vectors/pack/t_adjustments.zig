@@ -14,7 +14,7 @@ pub fn main(init: std.process.Init) !void {
     const file = t.fmt("{s}/example.rules", .{t.tmp});
     const pack = t.fmt("{s}/language.pack", .{t.tmp});
     const check = try t.run(&.{ datac, "--check", rules, model, phones, mouth }, .{});
-    if (check.status != 0 or std.mem.find(u8, check.stdout, "FNZ.voice matches in 4 contexts, 3 diagnostic entries") == null)
+    if (check.status != 0 or std.mem.find(u8, check.stdout, "FNZ.voice matches in 3 regions, 3 diagnostic entries") == null)
         t.report("paired rules {s} {s}", .{ check.stdout, check.stderr });
     const trace = try t.run(&.{ datac, "--explain", "targets/FNZ.voice", phones, model, mouth, rules, "snd=m", "v_class=1" }, .{});
     if (trace.status != 0 or std.mem.find(u8, trace.stdout, "record 2 100 0  (entry 1 of 3)") == null or
@@ -49,7 +49,35 @@ pub fn main(init: std.process.Init) !void {
     const span = try t.run(&.{ datac, "--explain", "targets/FTP", phones, mouth, file, model, "snd=0", "ju_before=2", "ju_after=2" }, .{});
     if (span.status != 0 or std.mem.find(u8, span.stdout, "500 Hz from start to release") == null)
         t.report("edited span {s} {s}", .{ span.stdout, span.stderr });
+    // In British English the same written reduction covers two classes.
+    // Edit its magnitude, then verify both emitted records and entry IDs.
+    const gb = "lang/engb/data/";
+    const bands = try t.read(gb ++ "targets.rules");
+    try t.write(file, try std.mem.replaceOwned(u8, t.arena, bands, "narrow(30Hz)", "narrow(27Hz)"));
+    const compile = try t.run(&.{ datac, "-o", pack, gb ++ "phones.tsv", gb ++ "mouth.tsv", gb ++ "targets.clm", file }, .{});
+    if (compile.status != 0) t.report("editing width {s}", .{compile.stderr});
+    const widths = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
+        .stdin = "B1.voice snd=G v_class=1\nB1.voice snd=G v_class=2\nB1.voice snd=G v_class=3\n",
+    });
+    if (widths.status != 0 or !std.mem.eql(u8, widths.stdout, "= 18 -27 0 18 -27 0 @6\n= 18 -18 0 18 -18 0 @7\n= 18 -18 0 18 -18 0 @7\n"))
+        t.report("edited bandwidths {s} {s}", .{ widths.stdout, widths.stderr });
+    const describe = try t.run(&.{ datac, "--explain", "targets/B1.voice", "--pack", pack, "--symbols", "snd=G", "v_class=2" }, .{});
+    if (describe.status != 0 or std.mem.find(u8, describe.stdout, "set B1 to idle -18 Hz at both endpoints") == null)
+        t.report("bandwidth explanation {s} {s}", .{ describe.stdout, describe.stderr });
+    const reject = try t.run(&.{ datac, "--check", gb ++ "phones.tsv", gb ++ "mouth.tsv", gb ++ "targets.clm", file }, .{});
+    if (reject.status != 1 or std.mem.find(u8, reject.stderr, "B1.voice differs from targets model") == null or
+        std.mem.find(u8, reject.stderr, "v_class=") == null)
+        t.report("undetected width edit {s} {s}", .{ reject.stdout, reject.stderr });
     const bad = [_]struct { from: []const u8, to: []const u8 }{
+        .{ .from = "narrow(30Hz)*2", .to = "narrow(29Hz)*2" },
+        .{ .from = "narrow(30Hz)*2", .to = "narrow(0Hz)*2" },
+        .{ .from = "narrow(30Hz)*2", .to = "narrow(32769Hz)*2" },
+        .{ .from = "narrow(30Hz)*2", .to = "idle-20Hz*2" },
+        .{ .from = "sound=nasals", .to = "sound=m,n,m" },
+        .{ .from = "sound=nasals", .to = "sound=n," },
+        .{ .from = "sound=nasals", .to = "sound=unlisted,unlisted" },
+        .{ .from = "sound=nasals", .to = "interior=under-3" },
+        .{ .from = "sound=nasals", .to = "next-class=vowel,missing" },
         .{ .from = "+50Hz*2", .to = "+49Hz*2" },
         .{ .from = "+100Hz", .to = "+100Hz*2" },
         .{ .from = "+50Hz*2", .to = "idle*2" },

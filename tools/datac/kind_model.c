@@ -1489,9 +1489,8 @@ static uint32_t uleb_len(uint32_t v)
     return n;
 }
 
-static void blob_uleb(blob *b, int t, uint32_t v)
+static uint32_t put_uleb(uint8_t *buf, uint32_t v)
 {
-    uint8_t buf[5];
     uint32_t n = 0;
 
     do {
@@ -1502,6 +1501,13 @@ static void blob_uleb(blob *b, int t, uint32_t v)
             byte |= 0x80u;
         buf[n++] = byte;
     } while (v != 0);
+    return n;
+}
+
+static void blob_uleb(blob *b, int t, uint32_t v)
+{
+    uint8_t buf[5];
+    uint32_t n = put_uleb(buf, v);
     memcpy(blob_add(b, t, n), buf, n);
 }
 
@@ -1980,22 +1986,32 @@ static uint8_t *write_model(model *m, size_t *size)
             eo->name = blob_str(&b, o->name);
             eo->unit = (uint8_t)o->unit;
             if (o->select) {
-                const dc_select *s = o->select;
+                dc_select *s = o->select;
+                unsigned rules = s->header.rules, count = rules + s->header.traces;
+                uint32_t bytes = 0;
+                for (unsigned j = 0; j < rules; j++)
+                    bytes += 1u + s->rules[j].n + uleb_len((uint32_t)o->pool->rec[s->rules[j].result].index);
+                for (unsigned j = 0; j < s->header.traces; j++)
+                    bytes += 1u + s->traces[j].n;
                 eo->type = CLM_O_SELECT;
                 eo->set = (uint8_t)o->set;
                 eo->a = b.n[CLM_T_INT];
-                eo->b = clm_select_words(&s->header);
+                eo->b = s->words = 1u + s->header.total + (bytes + 3u) / 4u;
                 eo->c = (uint32_t)s->nentry;
                 clm_select *p = blob_add(&b, CLM_T_INT, eo->b);
                 *p = s->header;
+                p->terms |= CLM_STREAM;
                 clm_guard *t = (clm_guard *)(void *)(p + 1);
                 write_tests(m, o, t, s->tests, p->total, set_remap);
-                clm_case *rows = (clm_case *)(void *)(t + p->total);
-                for (unsigned j = 0; j < p->rules; j++) {
-                    rows[j] = s->rules[j];
-                    rows[j].result = (uint32_t)o->pool->rec[rows[j].result].index;
+                uint8_t *cursor = (uint8_t *)(void *)(t + p->total);
+                for (unsigned j = 0; j < count; j++) {
+                    const dc_clause *row = j < rules ? s->rules + j : s->traces + (j - rules);
+                    *cursor++ = row->n;
+                    memcpy(cursor, row->ops, row->n);
+                    cursor += row->n;
+                    if (j < rules)
+                        cursor += put_uleb(cursor, (uint32_t)o->pool->rec[row->result].index);
                 }
-                memcpy(rows + p->rules, s->traces, p->traces * sizeof *rows);
                 /* A pole and zero often share both their values and
                    timing. Keep one program when even the traces agree. */
                 const clm_out *outs = (const clm_out *)(const void *)b.tab[CLM_T_OUT];
@@ -2328,21 +2344,38 @@ static void bind_select(model *m, dc_select *s)
             return;
         }
         t->pos = ft->pos;
-        if (t->op == CLM_N_IN) {
-            MORE(m, m->set, m->nset, m->capset);
-            t->arg = m->nsetused++;
-            m->set[m->nset++] = (setdef){ .name = t->name, .voc = ft->voc, .val = t->members,
-                                          .n = t->n, .line = s->line, .index = t->arg };
+    }
+    s->nentry = o->nleaf;
+    s->nref = o->nnode;
+    s->ref = read_reference(m, o);
+    for (int j = 0; j < s->nref + s->header.terms; j++) {
+        dc_predicate *t;
+        if (j < s->nref) {
+            /* The edge sentinel (65535) cannot be a signed literal.
+               Store wide equality tests as singleton sets. */
+            t = &s->ref[j].test;
+            if (t->op != CLM_N_EQ || (t->arg >= INT16_MIN && t->arg <= INT16_MAX))
+                continue;
+            t->members = clarus_datac_alloc(dc, sizeof *t->members);
+            t->members[0] = t->arg;
+            t->n = 1;
+            t->op = CLM_N_IN;
+        } else {
+            t = s->tests + (j - s->nref);
+            if (t->op != CLM_N_IN)
+                continue;
         }
+        feature *ft = feature_find(m, o->set, t->name);
+        MORE(m, m->set, m->nset, m->capset);
+        t->arg = m->nsetused++;
+        m->set[m->nset++] = (setdef){ .name = t->name, .voc = ft->voc, .val = t->members,
+                                      .n = t->n, .line = s->line, .index = t->arg };
     }
     for (unsigned j = 0; j < s->header.rules; j++) {
         if (s->shaped && !bind_span(m, s, j))
             return;
         s->rules[j].result = (uint32_t)action_record(m, output, s->actions + j, s->lines[j]);
     }
-    s->nentry = o->nleaf;
-    s->nref = o->nnode;
-    s->ref = read_reference(m, o);
     if (!dc_select_prepare(dc, s))
         return;
     o->select = s;
@@ -2703,7 +2736,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
 
         if (o->type == CLM_O_SELECT) {
             const clm_select *prog = TABP(h, CLM_T_INT, clm_select) + o->a;
-            printf("select %s %s tests %u rules %u entries %u\n", str + o->name, set, prog->terms, prog->rules, o->c);
+            printf("select %s %s tests %u rules %u entries %u\n", str + o->name, set, prog->terms & CLM_TEST_ID, prog->rules, o->c);
         } else if (o->type == CLM_O_MATCH) {
             printf("match %s record %u bytes %u\n", str + o->name, (unsigned)o->a, (unsigned)o->b);
         } else if (o->type == CLM_O_FIXED) {

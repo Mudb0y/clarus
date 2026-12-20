@@ -142,8 +142,11 @@ static void witness(const clarus_datac *dc, const grid *r)
         const char *name = r->axes[i].name;
         int32_t x = r->v[r->axes[i].pos];
         fprintf(stderr, "  %s=%d", name, (int)x);
-        if (!strcmp(name, "snd_prev") && x >= 0 && x < dc->nsound)
-            fprintf(stderr, " (%.5s)", dc->sound[x].name);
+        if ((!strcmp(name, "snd") || !strncmp(name, "snd_", 4)) && x >= 0 && x < dc->nsound) {
+            fprintf(stderr, " (");
+            dc_print_escaped(stderr, dc->sound[x].name, strlen(dc->sound[x].name));
+            fputc(')', stderr);
+        }
         fputc('\n', stderr);
     }
 }
@@ -247,7 +250,6 @@ void dc_guard_check(clarus_datac *dc, const dc_setting *d, const clarus_clm *mod
 static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
 {
     make_grid(dc, s->ref, s->nref, s->tests, s->header.terms, r);
-    unsigned cells = 1;
     for (unsigned j = 0; j < r->count; j++) {
         axis *a = r->axes + j;
         size_t used = 0;
@@ -273,108 +275,240 @@ static bool select_grid(clarus_datac *dc, const dc_select *s, grid *r)
         }
         a->n = used;
         r->v[a->pos] = a->cut[0];
-        if (used > 65536u / cells) {
-            clarus_datac_error(dc, s->file, s->line, "too many distinct contexts for '%s'", s->name);
+        if (used > 64) {
+            clarus_datac_error(dc, s->file, s->line, "more than 64 classes on feature '%s'", a->name);
             return false;
         }
-        cells *= (unsigned)used;
     }
     return true;
 }
 
-static unsigned select_key(const dc_select *s, const int32_t *v)
+/* Source predicates drive synthesis. Append distinct reference tests
+   only for diagnostics. A trace clause needs just the positive tests
+   on its path. Every earlier alternative already won if it matched,
+   including the entire left subtree at any negative branch. */
+static bool trace_program(clarus_datac *dc, dc_select *s)
 {
-    unsigned bits = 0;
-    for (unsigned j = 0; j < s->header.total; j++)
-        if (test(&s->tests[j], v))
-            bits |= 1u << j;
-    return bits;
+    s->header.total = s->header.terms;
+    s->ref_test = clarus_datac_alloc(dc, (size_t)s->nref);
+    for (int i = 0; i < s->nref; i++) {
+        const dc_reference *node = s->ref + i;
+        const dc_predicate *t = &node->test;
+        if (t->op == CLM_N_LEAF) {
+            if (node->no != s->header.traces || node->no >= UINT8_MAX)
+                return false;
+            dc_clause *clause = s->traces + s->header.traces++;
+            bool seen[CLM_STREAM] = { false };
+            for (int j = 0; j < i; j++) {
+                if (s->ref[j].test.op == CLM_N_LEAF || s->ref[j].no <= (unsigned)i)
+                    continue;
+                unsigned id = s->ref_test[j];
+                if (!seen[id])
+                    clause->ops[clause->n++] = (uint8_t)id;
+                seen[id] = true;
+            }
+            continue;
+        }
+        if (t->op != CLM_N_IN && (t->arg < INT16_MIN || t->arg > INT16_MAX))
+            return false;
+        unsigned id = 0;
+        for (; id < s->header.total; id++) {
+            const dc_predicate *p = s->tests + id;
+            if (p->pos != t->pos || p->op != t->op)
+                continue;
+            if (t->op == CLM_N_IN ? (p->n == t->n && !memcmp(p->members, t->members,
+                                      (size_t)t->n * sizeof *t->members)) : p->arg == t->arg)
+                break;
+        }
+        if (id == CLM_STREAM)
+            return false;
+        if (id == s->header.total)
+            s->tests[s->header.total++] = *t;
+        s->ref_test[i] = (uint8_t)id;
+    }
+    return s->header.traces == s->nentry;
 }
 
-/* Each attainable key knows its diagnostic entry. Starting from one
-   uncovered key, forget any bit that cannot change its entry among
-   the remaining keys. Earlier cases have already consumed the rest. */
-static bool trace_cases(dc_select *s, const dc_reference **seen, unsigned *keys, unsigned n)
+/* Every axis is partitioned into equivalence classes of values. A
+   region is the Cartesian product of its allowed classes. Split only
+   on a predicate which can still change a reachable answer. This
+   avoids enumerating millions of irrelevant neighbor combinations. */
+typedef struct proof {
+    clarus_datac *dc;
+    const dc_select *s;
+    const clarus_clm *model;
+    int output;
+    grid r;
+    uint64_t allowed[CLARUS_CLM_POS_MAX], matches[CLM_STREAM];
+    bool used[UINT8_MAX];
+    unsigned cells;
+} proof;
+
+static int truth(const proof *q, unsigned op)
 {
-    while (n) {
-        if (s->header.traces == UINT8_MAX)
-            return false;
-        unsigned bits = keys[0], entry = seen[bits]->no;
-        unsigned mask = (1u << s->header.total) - 1;
-        for (unsigned i = s->header.total; i > 0; i--) {
-            unsigned next = mask & ~(1u << (i - 1u));
-            unsigned j;
-            for (j = 1; j < n; j++)
-                if (seen[keys[j]]->no != entry && !((bits ^ keys[j]) & next))
-                    break;
-            if (j == n)
-                mask = next;
+    unsigned id = op & CLM_TEST_ID;
+    uint64_t allowed = q->allowed[q->s->tests[id].pos];
+    uint64_t yes = allowed & q->matches[id];
+    if (yes && yes != allowed)
+        return -1;
+    return (yes != 0) != ((op & CLM_STREAM) != 0);
+}
+
+/* Find the first rule whose answer is fixed over this region.
+   A known false condition can exclude a whole conjunction even
+   if an earlier test on that line is still undecided. */
+static int choose(const proof *q, const dc_clause *rows, unsigned count, int *split)
+{
+    for (unsigned j = 0; j < count; j++) {
+        int unknown = -1;
+        unsigned k;
+        for (k = 0; k < rows[j].n; k++) {
+            unsigned op = rows[j].ops[k];
+            int hit = truth(q, op);
+            if (!hit)
+                break;
+            if (hit < 0 && unknown < 0)
+                unknown = (int)(op & CLM_TEST_ID);
         }
-        s->traces[s->header.traces++] = (clm_case){ (uint16_t)mask, (uint16_t)(bits & mask), entry };
-        unsigned remain = 0;
-        for (unsigned j = 0; j < n; j++)
-            if ((bits ^ keys[j]) & mask)
-                keys[remain++] = keys[j];
-        n = remain;
+        if (k == rows[j].n) {
+            *split = unknown;
+            return unknown < 0 ? (int)j : -1;
+        }
     }
+    *split = -1;
+    return -1;
+}
+
+static bool check_cell(proof *q, unsigned j, const dc_reference *n)
+{
+    const dc_select *s = q->s;
+    clarus_datac *dc = q->dc;
+    const dc_action *a = &s->actions[j];
+    for (unsigned k = 0; k < q->r.count; k++) {
+        const axis *ax = q->r.axes + k;
+        unsigned i = 0;
+        while (!(q->allowed[ax->pos] & (UINT64_C(1) << i)))
+            i++;
+        q->r.v[ax->pos] = ax->cut[i];
+    }
+    q->used[j] = true;
+    q->cells++;
+    if (dc->check && s->rules[j].result != (unsigned)n->test.arg) {
+        clarus_datac_error(dc, s->file, s->lines[j], "%s differs from targets model at entry %u", s->name, n->no);
+        witness(dc, &q->r);
+        return false;
+    }
+    if (!q->model)
+        return true;
+    uint32_t entry = CLM_NO_ENTRY;
+    int w1 = 0, w2 = 0;
+    const int16_t *fast = clarus_clm_record(q->model, q->output, q->r.v, &w1, NULL);
+    const int16_t *trace = clarus_clm_record(q->model, q->output, q->r.v, &w2, &entry);
+    if (!fast || trace != fast || w1 != a->width || w1 != w2 ||
+        memcmp(fast, a->values, (size_t)w1 * sizeof *fast) || entry != n->no) {
+        clarus_datac_error(dc, s->file, s->lines[j], "%s serialized program differs at entry %u", s->name, n->no);
+        witness(dc, &q->r);
+        return false;
+    }
+    if (s->shaped) {
+        const clarus_clm_tform *tf = NULL;
+        int npoints = clarus_clm_shape(q->model, fast[0], &tf);
+        if (npoints != w1 - 1) {
+            clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect point count", s->name);
+            return false;
+        }
+        for (int i = 0; i < npoints; i++) {
+            int anchor = i ? a->end : a->start;
+            if (tf[i].a != anchor || tf[i].b != anchor || tf[i].num != 0 || tf[i].den != 1 || tf[i].offset) {
+                clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect time anchor", s->name);
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+/* Host only. Each split fixes one additional predicate, so depth
+   cannot exceed the number of tests in the bound program. */
+static bool prove_region(proof *q)
+{
+    const dc_select *s = q->s;
+    const dc_reference *n = s->ref;
+    int split = -1;
+    while (n->test.op != CLM_N_LEAF) {
+        unsigned id = s->ref_test[n - s->ref];
+        int hit = truth(q, id);
+        if (hit < 0) {
+            split = (int)id;
+            break;
+        }
+        n = hit ? n + 1 : s->ref + n->no;
+    }
+    if (split < 0) {
+        int j = choose(q, s->rules, s->header.rules, &split);
+        if (j >= 0) {
+            /* The ordered trace uses only tests on positive paths.
+               Negative branches are implied by earlier failures. */
+            int trace = choose(q, s->traces, s->header.traces, &split);
+            if (trace >= 0 && (unsigned)trace == n->no)
+                return check_cell(q, (unsigned)j, n);
+        }
+    }
+    if (split < 0 || q->cells >= 1000000u) {
+        clarus_datac_error(q->dc, s->file, s->line, "cannot prove the selector for %s", s->name);
+        return false;
+    }
+    uint64_t *a = q->allowed + s->tests[split].pos;
+    uint64_t saved = *a;
+    *a = saved & q->matches[split];
+    if (!prove_region(q))
+        return false;
+    *a = saved & ~q->matches[split];
+    if (!prove_region(q))
+        return false;
+    *a = saved;
+    return true;
+}
+
+static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model, int output)
+{
+    proof q = { .dc = dc, .s = s, .model = model, .output = output };
+    if (!select_grid(dc, s, &q.r))
+        return false;
+    for (unsigned i = 0; i < q.r.count; i++) {
+        const axis *ax = q.r.axes + i;
+        q.allowed[ax->pos] = UINT64_MAX >> (64u - (unsigned)ax->n);
+        for (unsigned j = 0; j < s->header.total; j++) {
+            if (s->tests[j].pos != ax->pos)
+                continue;
+            for (size_t k = 0; k < ax->n; k++) {
+                q.r.v[ax->pos] = ax->cut[k];
+                if (test(s->tests + j, q.r.v))
+                    q.matches[j] |= UINT64_C(1) << k;
+            }
+        }
+    }
+    if (!prove_region(&q))
+        return false;
+    for (unsigned j = 0; j < s->header.rules; j++) {
+        if (!q.used[j]) {
+            clarus_datac_error(dc, s->file, s->lines[j], "unreachable adjustment for %s", s->name);
+            return false;
+        }
+    }
+    if (model)
+        printf("%s: %s matches in %u regions, %d diagnostic entries, %u program bytes\n",
+               dc->tag, s->name, q.cells, s->nentry, 4u * s->words);
     return true;
 }
 
 bool dc_select_prepare(clarus_datac *dc, dc_select *s)
 {
-    grid r;
-    if (!select_grid(dc, s, &r))
+    if (!trace_program(dc, s)) {
+        clarus_datac_error(dc, s->file, s->line, "diagnostics exceed selector limits for %s", s->name);
         return false;
-    s->header.total = s->header.terms;
-    for (;;) {
-        unsigned capacity = 1u << s->header.total, count = 0;
-        const dc_reference **seen = clarus_datac_alloc(dc, capacity * sizeof *seen);
-        unsigned *keys = clarus_datac_alloc(dc, capacity * sizeof *keys);
-        const dc_reference *split = NULL;
-        bool used[UINT8_MAX] = { false };
-        do {
-            const dc_reference *n = reference(s->ref, r.v);
-            unsigned k = select_key(s, r.v), row = clm_choose(s->rules, k);
-            used[row] = true;
-            if (dc->check && s->rules[row].result != (unsigned)n->test.arg) {
-                clarus_datac_error(dc, s->file, s->lines[row], "%s differs from targets model at entry %u",
-                                   s->name, n->no);
-                witness(dc, &r);
-                return false;
-            }
-            if (!seen[k]) {
-                seen[k] = n;
-                keys[count++] = k;
-            } else if (seen[k] != n && !split) {
-                /* The first separating test depends only on the two
-                   leaves' positions in the host's preorder listing. */
-                split = s->ref;
-                while (split->test.op != CLM_N_LEAF) {
-                    const dc_reference *right = s->ref + split->no;
-                    if ((seen[k] < right) != (n < right))
-                        break;
-                    split = n < right ? split + 1 : right;
-                }
-            }
-        } while (advance(&r));
-        for (unsigned j = 0; j < s->header.rules; j++) {
-            if (!used[j]) {
-                clarus_datac_error(dc, s->file, s->lines[j], "unreachable adjustment for %s", s->name);
-                return false;
-            }
-        }
-        if (!split) {
-            if (trace_cases(s, seen, keys, count))
-                return true;
-            break;
-        }
-        if (s->header.total == CLM_SELECT_MAX || split->test.op == CLM_N_LEAF ||
-            (split->test.op != CLM_N_IN && (split->test.arg < INT16_MIN || split->test.arg > INT16_MAX)))
-            break;
-        s->tests[s->header.total++] = split->test;
     }
-    clarus_datac_error(dc, s->file, s->line, "diagnostics exceed selector limits for %s", s->name);
-    return false;
+    return prove(dc, s, NULL, 0);
 }
 
 void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, int32_t *want, uint32_t *entry)
@@ -382,47 +516,22 @@ void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, in
     const dc_reference *n = reference(s->ref, v);
     if (*want != n->test.arg || (*entry != CLM_NO_ENTRY && *entry != n->no))
         clarus_datac_error(dc, s->file, s->line, "check disagrees with reference '%s'", s->name);
-    *want = (int32_t)s->rules[clm_choose(s->rules, select_key(s, v))].result;
+    for (unsigned j = 0; j < s->header.rules; j++) {
+        const dc_clause *r = s->rules + j;
+        unsigned k;
+        for (k = 0; k < r->n; k++) {
+            unsigned op = r->ops[k];
+            if (test(&s->tests[op & CLM_TEST_ID], v) == ((op & CLM_STREAM) != 0))
+                break;
+        }
+        if (k == r->n) {
+            *want = (int32_t)r->result;
+            return;
+        }
+    }
 }
 
 void dc_select_check(clarus_datac *dc, const dc_select *s, const clarus_clm *model, int output)
 {
-    grid r;
-    unsigned cells = 0;
-    if (!select_grid(dc, s, &r))
-        return;
-    do {
-        const dc_reference *n = reference(s->ref, r.v);
-        unsigned k = select_key(s, r.v), j = clm_choose(s->rules, k);
-        const dc_action *a = &s->actions[j];
-        uint32_t entry = CLM_NO_ENTRY;
-        int w1 = 0, w2 = 0;
-        const int16_t *fast = clarus_clm_record(model, output, r.v, &w1, NULL);
-        const int16_t *trace = clarus_clm_record(model, output, r.v, &w2, &entry);
-        if (!fast || trace != fast || w1 != a->width || w1 != w2 ||
-            memcmp(fast, a->values, (size_t)w1 * sizeof *fast) || entry != n->no ||
-            s->rules[j].result != (unsigned)n->test.arg) {
-            clarus_datac_error(dc, s->file, s->lines[j], "%s serialized program differs at entry %u", s->name, n->no);
-            witness(dc, &r);
-            return;
-        }
-        if (s->shaped) {
-            const clarus_clm_tform *tf = NULL;
-            int npoints = clarus_clm_shape(model, fast[0], &tf);
-            if (npoints != w1 - 1) {
-                clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect point count", s->name);
-                return;
-            }
-            for (int i = 0; i < npoints; i++) {
-                int anchor = i ? a->end : a->start;
-                if (tf[i].a != anchor || tf[i].b != anchor || tf[i].num != 0 || tf[i].den != 1 || tf[i].offset) {
-                    clarus_datac_error(dc, s->file, s->lines[j], "%s has an incorrect time anchor", s->name);
-                    return;
-                }
-            }
-        }
-        cells++;
-    } while (advance(&r));
-    printf("%s: %s matches in %u contexts, %d diagnostic entries, %u program bytes\n",
-           dc->tag, s->name, cells, s->nentry, 4u * clm_select_words(&s->header));
+    (void)prove(dc, s, model, output);
 }

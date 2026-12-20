@@ -34,7 +34,7 @@ static group *lookup(group *groups, const char *name)
 
 static bool define_group(clarus_datac *dc, group **groups, char **w, int n)
 {
-    if (n < 3 || lookup(*groups, w[1]) || sound(dc, w[1]) >= 0)
+    if (n < 3 || lookup(*groups, w[1]) || sound(dc, w[1]) >= 0 || !strcmp(w[1], "unlisted") || strchr(w[1], ','))
         return false;
     bool context = !strcmp(w[2], "context-except");
     bool except = context || !strcmp(w[2], "except");
@@ -63,6 +63,101 @@ static bool define_group(clarus_datac *dc, group **groups, char **w, int n)
     return g->n > 0;
 }
 
+/* Enum names follow the feature order used in the utterance.
+   Use the same names when explaining set membership. */
+static const char *const joins[] = { "none", "syllable", "word", "phrase", "pause", "edge", NULL };
+static const char *const positions[] = { "only", "first", "mid", "last", NULL };
+static const char *const onsets[] = { "none", "h", "glottal", "hh", NULL };
+static const char *const stresses[] = { "none", "primary", "secondary", "mandarin", NULL };
+static const char *const classes[] = {
+    "none", "vowel", "diphthong", "glide", "liquid", "nasal", "fricative",
+    "affricate", "stop", "flap", "glottal", "syllabic", "pause", NULL
+};
+static const char *const boolean[] = { "no", "yes", NULL };
+static const struct {
+    const char *word, *feature;
+    const char *const *labels;
+} fields[] = {
+    { "sound", "snd", NULL }, { "after", "snd_prev", NULL }, { "before", "snd_next", NULL },
+    { "two-back", "snd_prev2", NULL }, { "two-ahead", "snd_next2", NULL },
+    { "three-ahead", "snd_next3", NULL },
+    { "join", "ju_before", joins }, { "next-join", "ju_after", joins },
+    { "syllable", "pos_syl", positions }, { "phrase", "pos_phrase", positions },
+    { "onset", "onset", onsets }, { "next-onset", "onset_next", onsets },
+    { "stress", "stress", stresses }, { "next-stress", "stress_next", stresses },
+    { "previous-class", "cls_prev", classes }, { "next-class", "cls_next", classes },
+    { "nucleus", "nucleus", boolean }, { "same-syllable-ahead", "same_syl_next2", boolean },
+    { "same-word-ahead", "same_word_next2", boolean }
+};
+
+const char *const *dc_adjustment_labels(const char *feature)
+{
+    for (size_t i = 0; i < CLARUS_COUNT(fields); i++)
+        if (!strcmp(fields[i].feature, feature))
+            return fields[i].labels;
+    return NULL;
+}
+
+static bool members(clarus_datac *dc, dc_predicate *t, char *arg, const char *const *labels, bool *yes)
+{
+    size_t count = 1;
+    for (char *p = arg; *p; p++)
+        count += *p == ',';
+    t->members = clarus_datac_alloc(dc, count * sizeof *t->members);
+    bool unlisted = false;
+    while (arg) {
+        char *next = strchr(arg, ',');
+        if (next)
+            *next++ = 0;
+        if (!labels && !strcmp(arg, "unlisted")) {
+            if (unlisted)
+                return false;
+            unlisted = true;
+            arg = next;
+            continue;
+        }
+        int k = labels ? dc_name_find(labels, arg) : sound(dc, arg);
+        if (!*arg || k < 0)
+            return false;
+        int j = t->n;
+        while (j && t->members[j - 1] > k) {
+            t->members[j] = t->members[j - 1];
+            j--;
+        }
+        if (j && t->members[j - 1] == k)
+            return false;
+        t->members[j] = k;
+        t->n++;
+        arg = next;
+    }
+    if (unlisted) {
+        /* Complement within the inventory plus the edge sentinel.
+           Flip the test to include every other int32_t value. */
+        int32_t *inverse = clarus_datac_alloc(dc, ((size_t)dc->nsound + 1) * sizeof *inverse);
+        int n = 0, j = 0;
+        for (int i = 0; i <= dc->nsound; i++) {
+            int k = i == dc->nsound ? CLARUS_FEAT_EDGE : i;
+            if (j < t->n && t->members[j] == k)
+                j++;
+            else
+                inverse[n++] = k;
+        }
+        if (!n)
+            return false;
+        t->members = inverse;
+        t->n = n;
+        *yes = !*yes;
+    }
+    if (t->n == 1 && t->members[0] <= INT16_MAX) {
+        t->arg = t->members[0];
+        t->n = 0;
+        t->members = NULL;
+    } else {
+        t->op = CLM_N_IN;
+    }
+    return true;
+}
+
 /* Return a positive predicate and its required polarity. */
 static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate *t, bool *yes)
 {
@@ -73,74 +168,55 @@ static bool condition(clarus_datac *dc, group *groups, char *token, dc_predicate
     if (!*yes)
         eq[-1] = 0;
     *eq = 0;
-    const char *arg = eq + 1;
+    char *arg = eq + 1;
     t->op = CLM_N_EQ;
     if (!strcmp(token, "voice")) {
         t->name = "v_class";
+        if (!strcmp(arg, "regular-female")) {
+            t->arg = 1;
+            return true;
+        }
         t->op = CLM_N_LT;
         t->arg = !strcmp(arg, "female") ? 1 : !strcmp(arg, "small-or-whisper") ? 2 : 0;
         *yes = !*yes;
         return t->arg != 0;
     }
-    if (!strcmp(token, "next-stress")) {
-        t->name = "stress_next";
-        t->arg = 0;
-        return !strcmp(arg, "none");
-    }
-    if (!strcmp(token, "syllable") || !strcmp(token, "phrase")) {
-        t->name = !strcmp(token, "syllable") ? "pos_syl" : "pos_phrase";
-        if (!strcmp(arg, "mid,last")) {
-            static int32_t tail[] = { CLARUS_POS_MID, CLARUS_POS_LAST };
-            t->op = CLM_N_IN;
-            t->members = tail;
-            t->n = 2;
-            return true;
-        }
-        t->arg = !strcmp(arg, "only") ? CLARUS_POS_ONLY : CLARUS_POS_FIRST;
-        return !strcmp(arg, "only") || !strcmp(arg, "first");
-    }
-    if (!strcmp(token, "onset")) {
-        t->name = "onset";
-        t->arg = CLARUS_ONSET_NONE;
-        return !strcmp(arg, "none");
-    }
-    if (!strcmp(token, "next-join")) {
-        t->name = "ju_after";
-        t->arg = CLARUS_JU_NONE;
-        return !strcmp(arg, "none");
-    }
-    if (!strcmp(token, "join")) {
-        t->name = "ju_before";
-        if (!strcmp(arg, "syllable")) {
-            t->arg = CLARUS_JU_SYLLABLE;
-            return true;
-        }
-        static int32_t internal[] = { CLARUS_JU_NONE, CLARUS_JU_SYLLABLE };
-        static int32_t same_or_pause[] = { CLARUS_JU_NONE, CLARUS_JU_PAUSE };
-        static int32_t with_word[] = { CLARUS_JU_NONE, CLARUS_JU_WORD, CLARUS_JU_PAUSE };
-        t->op = CLM_N_IN;
-        t->members = !strcmp(arg, "internal") ? internal :
-                     !strcmp(arg, "none,pause") ? same_or_pause :
-                     !strcmp(arg, "none,word,pause") ? with_word : NULL;
-        t->n = t->members == with_word ? 3 : 2;
-        return t->members != NULL;
-    }
-    t->name = !strcmp(token, "sound") ? "snd" : !strcmp(token, "after") ? "snd_prev" :
-              !strcmp(token, "before") ? "snd_next" : NULL;
-    if (!t->name)
-        return false;
-    group *g = lookup(groups, arg);
-    if (g) {
-        t->op = CLM_N_IN;
-        t->members = g->members;
-        t->n = g->n;
+    bool segments = !strcmp(token, "syllable-size");
+    if (segments || !strcmp(token, "interior") || !strcmp(token, "next-transition")) {
+        long long k;
+        size_t n = strlen(arg);
+        if (strncmp(arg, "under-", 6) || (!segments && (n < 9 || strcmp(arg + n - 2, "ms"))))
+            return false;
+        if (!segments)
+            arg[n - 2] = 0;
+        if (!clarus_datac_int(arg + 6, 0, INT16_MAX, &k))
+            return false;
+        t->name = segments ? "syl_nseg" : !strcmp(token, "interior") ? "interior" : "next_lead";
+        t->op = CLM_N_LT;
+        t->arg = (int)k;
         return true;
     }
-    t->arg = sound(dc, arg);
-    return t->arg >= 0 && t->arg <= INT16_MAX;
+    for (size_t i = 0; i < CLARUS_COUNT(fields); i++) {
+        if (strcmp(token, fields[i].word))
+            continue;
+        t->name = fields[i].feature;
+        const char *const *labels = fields[i].labels;
+        group *g = labels ? NULL : lookup(groups, arg);
+        if (g) {
+            t->op = CLM_N_IN;
+            t->members = g->members;
+            t->n = g->n;
+            return true;
+        }
+        char internal[] = "none,syllable";
+        if (labels == joins && !strcmp(arg, "internal"))
+            arg = internal;
+        return members(dc, t, arg, labels, yes);
+    }
+    return false;
 }
 
-static bool add_test(dc_select *s, clm_case *row, dc_predicate t, bool yes)
+static bool add_test(dc_select *s, dc_clause *row, dc_predicate t, bool yes)
 {
     unsigned i = 0;
     while (i < s->header.terms) {
@@ -150,13 +226,14 @@ static bool add_test(dc_select *s, clm_case *row, dc_predicate t, bool yes)
             break;
         i++;
     }
-    if (i == CLM_SELECT_MAX || (row->mask & (1u << i)))
+    if (i == CLM_TEST_ID)
         return false;
+    for (unsigned j = 0; j < row->n; j++)
+        if ((row->ops[j] & CLM_TEST_ID) == i)
+            return false;
     if (i == s->header.terms)
         s->tests[s->header.terms++] = t;
-    row->mask |= (uint16_t)(1u << i);
-    if (yes)
-        row->bits |= (uint16_t)(1u << i);
+    row->ops[row->n++] = (uint8_t)(i | (yes ? 0 : CLM_STREAM));
     return true;
 }
 
@@ -175,6 +252,9 @@ static bool action(char *token, const char *name, dc_action *a)
             return false;
         form = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
     } else {
+        bool idle = name[0] == 'B' && !strncmp(token, "idle", 4);
+        if (idle)
+            token += 4;
         long long hz;
         size_t n = strlen(token);
         if (n < 4 || (name[0] != 'F' && name[0] != 'B') ||
@@ -183,7 +263,7 @@ static bool action(char *token, const char *name, dc_action *a)
         token[n - 2] = 0;
         if (!clarus_datac_int(token + 1, 1, *token == '-' ? 32768 : 32767, &hz))
             return false;
-        form = CLARUS_VC_LIN;
+        form = CLARUS_VC_LIN | (idle ? CLARUS_VC_IDLE_BASE << 4 : 0);
         k = *token == '-' ? -(int)hz : (int)hz;
     }
     a->width = times ? 6 : 3;
@@ -289,6 +369,32 @@ static dc_select *begin(clarus_datac *dc, const clarus_datac_file *f, int line, 
     return s;
 }
 
+/* A recurring first-bandwidth calibration. The small and whisper
+   classes reduce the idle value by two thirds of the regular shift.
+   Compile both exact values so the runtime needs no arithmetic. */
+static bool narrow(dc_select *s, unsigned r, char *arg)
+{
+    size_t n = strlen(arg);
+    long long hz;
+    if (strcmp(s->name, "B1.voice") || r + 1 >= UINT8_MAX || n < 13 || strcmp(arg + n - 5, "Hz)*2"))
+        return false;
+    arg[n - 5] = 0;
+    if (!clarus_datac_int(arg + 7, 1, 32768, &hz) || hz % 3)
+        return false;
+    s->rules[r + 1] = s->rules[r];
+    dc_predicate regular = { .name = "v_class", .op = CLM_N_LT, .arg = 2 };
+    if (!add_test(s, &s->rules[r], regular, true) ||
+        (s->rules[r + 1].n && !add_test(s, &s->rules[r + 1], regular, false)))
+        return false;
+    for (unsigned j = 0; j < 2; j++) {
+        dc_action *a = &s->actions[r + j];
+        a->width = 6;
+        a->values[0] = a->values[3] = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+        a->values[1] = a->values[4] = (int16_t)(j ? -(hz / 3 * 2) : -hz);
+    }
+    return true;
+}
+
 static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
     const clarus_datac_file *f = file[0];
@@ -341,8 +447,14 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             goto bad;
         for (int j = 0; j < count; j++) {
             dc_select *s = tracks[j];
-            if (!s->shaped && !action(w[arrow + 1 + j], s->name, &s->actions[r]))
+            if (!s->shaped && !strncmp(w[arrow + 1 + j], "narrow(", 7)) {
+                if (count != 1 || !narrow(s, r, w[arrow + 1]))
+                    goto bad;
+                s->lines[r + 1] = line;
+                s->header.rules++;
+            } else if (!s->shaped && !action(w[arrow + 1 + j], s->name, &s->actions[r])) {
                 goto bad;
+            }
             s->lines[r] = line;
             s->header.rules++;
         }

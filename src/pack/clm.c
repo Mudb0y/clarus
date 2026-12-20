@@ -583,6 +583,38 @@ static bool valid_guard(const checker *k, const clm_out *o, const clm_guard *g)
            (g->op != CLM_N_IN || g->arg < COUNT(k->h, CLM_T_SET));
 }
 
+static bool check_clauses(const clm_select *p, const clm_out *o, uint32_t records)
+{
+    const uint8_t *code = clm_clauses(p);
+    uint32_t size = (o->b - 1u - p->total) * 4u, at = 0;
+    unsigned terms = p->terms & CLM_TEST_ID;
+
+    if (terms > p->total || p->traces != o->c)
+        return false;
+    for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
+        if (at >= size)
+            return false;
+        unsigned n = code[at++], count = i < p->rules ? terms : p->total;
+        bool last = i + 1 == p->rules || i + 1 == (unsigned)p->rules + p->traces;
+        if ((!n) != last || n > size - at || n > count)
+            return false;
+        for (unsigned j = 0; j < n; j++)
+            if ((code[at++] & CLM_TEST_ID) >= count)
+                return false;
+        if (i < p->rules) {
+            uint32_t id = 0;
+            if (!clm_read_uleb(code, size, &at, &id) || id >= records)
+                return false;
+        }
+    }
+    if (size - at >= 4u)
+        return false;
+    while (at < size)
+        if (code[at++] != 0)
+            return false;
+    return true;
+}
+
 static bool check_select(const checker *k, const clm_out *o)
 {
     const clm_hdr *h = k->h;
@@ -590,12 +622,15 @@ static bool check_select(const checker *k, const clm_out *o)
         o->unit != CLM_U_INT || !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
-    if (!p->rules || !p->traces || p->terms > p->total || p->total > CLM_SELECT_MAX ||
-        clm_select_words(p) != o->b)
+    if (!p->rules || !p->traces || p->total > CLM_STREAM || 1u + p->total > o->b)
         return false;
     for (unsigned i = 0; i < p->total; i++)
         if (!valid_guard(k, o, clm_select_tests(p) + i))
             return false;
+    if (p->terms & CLM_STREAM)
+        return check_clauses(p, o, record_count(h));
+    if (p->terms > p->total || p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
+        return false;
     const clm_case *rows = clm_cases(p);
     for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
         bool value = i < p->rules;
@@ -1039,9 +1074,46 @@ static bool guard_hit(const clm_hdr *h, const clm_guard *g, const int32_t *feat)
            g->op == CLM_N_LT ? v < arg : g->op == CLM_N_EQ ? v == arg : v != arg;
 }
 
+/* Opening the model proved every span, operand, record and final
+   unconditional case. A failed test skips directly to the result.
+   Ordinary synthesis returns before reading any trace clauses. */
+static int32_t run_clauses(const clm_hdr *h, const clm_select *p, uint32_t size,
+                           const int32_t *feat, uint32_t *entry)
+{
+    const uint8_t *code = clm_clauses(p);
+    const clm_guard *tests = clm_select_tests(p);
+    uint32_t at = 0, answer = 0;
+    bool chosen = false;
+    for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
+        unsigned n = code[at++], end = at + n;
+        bool hit = !chosen || i >= p->rules;
+        while (hit && at < end) {
+            unsigned op = code[at++];
+            hit = guard_hit(h, tests + (op & CLM_TEST_ID), feat) != ((op & CLM_STREAM) != 0);
+        }
+        at = end;
+        if (i < p->rules) {
+            uint32_t id = 0;
+            (void)clm_read_uleb(code, size, &at, &id);
+            if (hit) {
+                if (!entry)
+                    return (int32_t)id;
+                answer = id;
+                chosen = true;
+            }
+        } else if (hit) {
+            *entry = i - p->rules;
+            break;
+        }
+    }
+    return (int32_t)answer;
+}
+
 static int32_t select_record(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
 {
     const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
+    if (p->terms & CLM_STREAM)
+        return run_clauses(h, p, (o->b - 1u - p->total) * 4u, feat, entry);
     const clm_case *rows = clm_cases(p);
     unsigned bits = 0, count = entry ? p->total : p->terms;
     for (unsigned i = 0; i < count; i++)

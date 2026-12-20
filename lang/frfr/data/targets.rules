@@ -28,3 +28,105 @@ when syllable=first -> transition-end..syllable-end
 when join=none,word,pause syllable!=only -> omit
 when join=none,word,pause sound=pause -> omit
 otherwise -> transition-end..release
+
+group nasal-context m n ng nj N
+group plain-right except R i ng nj x y z N ?
+group front-left E~ a e eu i oe oe~ y
+
+# Keep l, widen N by 200 Hz and distinguish n from the other nasals.
+adjust B1
+when sound=l -> keep*2
+when voice!=female -> keep*2
+when sound=N -> idle+200Hz*2
+when sound=E~,R,oe~,?,edge,unlisted -> idle+150Hz*2
+when sound=S,Z,d,j,k,m,p,r,s,t,v,z -> idle*2
+when sound=ng,nj after=front-left -> narrow(120Hz)*2
+when sound=a~,o~ before=E,E~,a,e,i,oe,oe~,y -> idle+200Hz*2
+when sound=a~,o~ -> idle+250Hz*2
+when sound=n before=plain-right -> narrow(60Hz)*2
+when sound=nasals before=plain-right -> narrow(120Hz)*2
+when sound!=nasals voice=regular-female next-join=word,pause -> idle*2
+when sound=a,i before=nasal-context next-join!=word -> idle+200Hz*2
+when sound=c,o,u before=nasal-context next-join!=word -> idle+250Hz*2
+when sound=n before!=i,y voice!=regular-female -> idle-40Hz*2
+when sound=n after=front-left -> narrow(90Hz)*2
+when sound=nasals before=i,y voice!=regular-female -> idle-40Hz*2
+when sound=n after!=a~,c,k,l,t,v,edge -> idle-90Hz*2
+when sound=nasals voice!=regular-female -> idle-80Hz*2
+when sound=nasals after!=a~,c,k,l,t,v,edge -> idle-120Hz*2
+when sound=nasals -> idle-60Hz*2
+when before=nasal-context voice=regular-female -> idle+150Hz*2
+when voice=regular-female -> idle*2
+when sound=pause,H,b,f,g,w -> idle*2
+when next-join=word -> idle+100Hz*2
+when before=nasal-context -> idle+150Hz*2
+otherwise -> idle+100Hz*2
+
+adjust B2
+when voice!=regular-female -> keep*2
+when sound=m,ng -> idle+100Hz*2
+when sound=o after!=R,r -> idle*2
+when sound=o before=m -> idle+100Hz*2
+when sound=E~,H,l,o~,u,w -> keep*2
+when sound!=R,a~,c,n,?,edge,unlisted -> idle*2
+when sound!=c,n next-join!=word -> idle+100Hz*2
+when sound=c before=nasal-context -> idle+100Hz*2
+when sound=c -> idle*2
+when sound!=n before=E,E~,S,Z,a,e,oe,oe~,y -> idle*2
+when sound!=n -> idle+100Hz*2
+when before=w after=i -> idle+200Hz*2
+when before=p,u after=u -> idle*2
+when before=c,o~,u after=o~ -> idle*2
+when before!=i,w,y after!=a~,b,c,m,p,w -> idle+200Hz*2
+when after=E~,a,e,eu,i,o,oe,oe~,o~,y -> idle*2
+when before=a~,c -> idle*2
+when after!=a~,c -> idle+200Hz*2
+when before=o,o~ after!=c -> idle*2
+when after!=c -> idle+200Hz*2
+when before=b,m,o~,p -> idle*2
+otherwise -> idle+200Hz*2
+
+adjust B3
+when sound=E~,H,l,oe~,w -> keep*2
+when voice!=small-or-whisper -> keep*2
+when sound=m -> idle-105Hz*2
+when sound=i next-join=word -> idle*2
+when sound!=R,i,n,ng,nj,?,edge,unlisted -> idle*2
+when sound=i before=nasal-context -> idle+150Hz*2
+when sound=i -> idle*2
+when sound!=n after!=a~,c,k,l,t,v,edge -> idle+105Hz*2
+when sound=n before=plain-right -> idle-140Hz*2
+when before=plain-right -> idle+105Hz*2
+when after=a~,c,k,l,t,v,edge -> idle-140Hz*2
+otherwise -> idle-105Hz*2
+
+adjust B4
+when sound=l,o~ -> keep*2
+when voice!=female -> keep*2
+when sound!=a~,c,o,u -> idle*2
+when before=E,E~,a,e,oe,oe~,y -> idle*2
+when sound=a~ -> idle-50Hz*2
+when before!=nasal-context -> idle*2
+when sound=c -> idle-50Hz*2
+when before!=m -> idle*2
+when after=R,r -> idle-50Hz*2
+when sound=o -> idle*2
+when after=Z,k,n,t,v -> idle*2
+otherwise -> idle-50Hz*2
+
+adjust B5
+when voice!=female -> keep*2
+when sound=a,i,l,r -> idle*2
+when sound=E~,R,ng,oe~,?,edge,unlisted -> idle+50Hz*2
+when before=E,E~,a,e,i,oe,oe~,y -> idle*2
+when sound=a~,o~ -> idle-50Hz*2
+when before!=nasal-context -> idle*2
+when sound=c -> idle-50Hz*2
+when next-join=word -> idle*2
+when sound=E,H,b,f,w,y,N -> idle+50Hz*2
+when next-join!=none,syllable -> idle*2
+when sound=o next-join=none -> idle-50Hz*2
+when next-join=none -> idle+50Hz*2
+when sound=u -> idle-50Hz*2
+when sound=pause,e,eu,g,o,oe,x -> idle+50Hz*2
+otherwise -> idle*2

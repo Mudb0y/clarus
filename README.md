@@ -74,7 +74,7 @@ Key options:
 - **`-Doptimize=`:** `Debug` (default), `ReleaseSafe`, `ReleaseFast` or `ReleaseSmall` (the release build). Zig compiles C in `Debug` and `ReleaseSafe` with UndefinedBehaviorSanitizer's checks. There is no AddressSanitizer or coverage build: Zig has neither.
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
-- **`-Drule-vm`** compiles editable sound, duration and pitch rules where available. Other outputs continue to use their original models. Omit the option for the reference model path.
+- **`-Drule-vm`** compiles editable sound, duration, pitch and [acoustic target rules](docs/ADJUSTMENTS.md) where available. Other outputs continue to use their original models. Omit the option for the reference model path.
 - **`-Dprocedural`** enables experimental acoustic data reconstruction. It can be combined with `-Drule-vm`.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.

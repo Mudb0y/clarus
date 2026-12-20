@@ -16,6 +16,8 @@
 
 #include "datac_int.h"
 #include "dc_accent.h"
+#include "dc_select.h"
+#include "model/voice.h"
 #include "pack/clm_int.h"
 
 #define TABP(h, t, type) ((const type *)(const void *)((const uint8_t *)(h) + (h)->tab[t].off))
@@ -226,25 +228,26 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
     if (t->op == CLM_N_IN) {
         int use;
         hit = set_test(a->h, t->arg, v);
-        if (!strcmp(name, "ju_before") || !strcmp(name, "pos_syl")) {
-            static const char *const joins[] = { "none", "syllable", "word", "phrase", "pause", "edge", NULL };
-            static const char *const positions[] = { "only", "first", "mid", "last", NULL };
-            const char *const *labels = !strcmp(name, "ju_before") ? joins : positions;
-            printf(" in");
+        const char *const *labels = dc_adjustment_labels(name);
+        bool shown = false;
+        printf(" in");
+        if (labels) {
             for (int k = 0; labels[k]; k++)
-                if (set_test(a->h, t->arg, k))
+                if (set_test(a->h, t->arg, k)) {
                     printf(" %s", labels[k]);
+                    shown = true;
+                }
         } else if (a->dbg && feature_pos(a, o->set, name, &use) >= 0 && a->dbg->use[use].nsym) {
             const dc_dbg_use *u = &a->dbg->use[use];
-            printf(" in");
             for (int k = 0; k < u->nsym; k++)
                 if (set_test(a->h, t->arg, u->sym[k].value)) {
                     putchar(' ');
                     dc_print_escaped(stdout, u->sym[k].name, strlen(u->sym[k].name));
+                    shown = true;
                 }
-        } else {
-            printf(" in set %u", t->arg);
         }
+        if (!shown)
+            printf(" set %u", t->arg);
     } else {
         hit = t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
         printf(" %s %d", t->op == CLM_N_LT ? "<" : t->op == CLM_N_EQ ? "==" : "!=", (int)arg);
@@ -253,20 +256,73 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
     return hit;
 }
 
+/* Walk the same bytes independently. For a long program show only
+   the conditions that selected the winning source line. */
+static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *feat, const clm_out *o,
+                            unsigned *row, unsigned *trace, uint32_t *result)
+{
+    const uint8_t *code = clm_clauses(p);
+    uint32_t at = 0, size = (o->b - 1u - p->total) * 4u;
+    bool chosen = false;
+    for (unsigned j = 0; j < (unsigned)p->rules + p->traces; j++) {
+        unsigned n = code[at++];
+        const uint8_t *ops = code + at;
+        at += n;
+        uint32_t id = 0;
+        if (j < p->rules && !clm_read_uleb(code, size, &at, &id))
+            return false;
+        if (chosen && j < p->rules)
+            continue;
+        unsigned k;
+        for (k = 0; k < n; k++) {
+            const clm_guard *t = clm_select_tests(p) + (ops[k] & CLM_TEST_ID);
+            int32_t v = feat[t->feat], arg = (int16_t)t->arg;
+            bool hit = t->op == CLM_N_IN ? set_test(a->h, t->arg, v) :
+                       t->op == CLM_N_LT ? v < arg : t->op == CLM_N_EQ ? v == arg : v != arg;
+            if (hit == ((ops[k] & CLM_STREAM) != 0))
+                break;
+        }
+        if (k != n)
+            continue;
+        if (j >= p->rules) {
+            *trace = j - p->rules;
+            return chosen;
+        }
+        *result = id;
+        *row = j;
+        chosen = true;
+        for (k = 0; k < n; k++) {
+            if (ops[k] & CLM_STREAM)
+                printf("  requires false, ");
+            show_test(a, o, feat, clm_select_tests(p) + (ops[k] & CLM_TEST_ID), false);
+        }
+    }
+    return false;
+}
+
 static int explain_select(const asked *a, int out, const clm_out *o, const int32_t *feat, uint32_t entry)
 {
     const clm_select *p = TABP(a->h, CLM_T_INT, clm_select) + o->a;
-    const clm_case *rows = clm_cases(p), *trace = rows + p->rules;
     char at[1024];
-    unsigned bits = 0;
-    for (unsigned j = 0; j < p->total; j++)
-        if (show_test(a, o, feat, clm_select_tests(p) + j, j >= p->terms))
-            bits |= 1u << j;
-    unsigned row = clm_choose(rows, bits);
-    printf("  %s %u", rows[row].mask ? "rule" : "otherwise", row + 1);
+    unsigned row = 0, trace = 0;
+    uint32_t result = 0;
+    if (p->terms & CLM_STREAM) {
+        if (!explain_clauses(a, p, feat, o, &row, &trace, &result))
+            return -1;
+    } else {
+        const clm_case *rows = clm_cases(p), *diag = rows + p->rules;
+        unsigned bits = 0;
+        for (unsigned j = 0; j < p->total; j++)
+            if (show_test(a, o, feat, clm_select_tests(p) + j, j >= p->terms))
+                bits |= 1u << j;
+        row = clm_choose(rows, bits);
+        result = rows[row].result;
+        trace = diag[clm_choose(diag, bits)].result;
+    }
+    printf("  %s %u", row + 1 == p->rules ? "otherwise" : "rule", row + 1);
     if (*where(a, out, true, row, at, sizeof at))
         printf(" (%s)", at);
-    printf(", record %u\n", rows[row].result);
+    printf(", record %u\n", result);
     const char *name = clarus_clm_output_name(&a->e, out);
     if (!strcmp(name, "FL") || !strcmp(name, "FTP") || !strcmp(name, "FTZ")) {
         int width = 0;
@@ -280,8 +336,18 @@ static int explain_select(const asked *a, int out, const clm_out *o, const int32
             printf("  hold %s at %d%s from %s to %s\n", name, rec[1], !strcmp(name, "FL") ? "" : " Hz",
                    forms[0].a == CLARUS_AN_S ? "start" : "transition-end",
                    forms[1].a == CLARUS_AN_R ? "release" : "syllable-end");
+    } else if (name[0] == 'B' && name[1] >= '1' && name[1] <= '5' && !strcmp(name + 2, ".voice")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (rec && (width == 3 || (width == 6 && !memcmp(rec, rec + 3, 3 * sizeof *rec))) && !rec[2]) {
+            const char *points = width == 3 ? "one endpoint" : "both endpoints";
+            if (rec[0] == CLARUS_VC_KEEP)
+                printf("  keep %.2s at %s\n", name, points);
+            else if (rec[0] == (CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4)))
+                printf("  set %.2s to idle %+d Hz at %s\n", name, rec[1], points);
+        }
     }
-    return trace[clm_choose(trace, bits)].result == entry ? 0 : -1;
+    return trace == entry ? 0 : -1;
 }
 
 static int explain_guard(const asked *a, const clm_out *o, const int32_t *feat, int32_t value, uint32_t entry)

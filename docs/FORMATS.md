@@ -663,14 +663,32 @@ its byte count in `b` and a single diagnostic entry.
 
 Output type 8 (`CLM_O_SELECT`) selects a record for [held levels and voice adjustments](ADJUSTMENTS.md).
 The start and length in `INT` words are `a` and `b`. Field `c` counts
-diagnostic entries. Four bytes give the synthesis test count, total
-test count, rule count and diagnostic case count. Up to 16 tests follow
-in the same layout as type 6. The first test sets bit zero. Each rule
+diagnostic entries. Four header bytes give the synthesis test count,
+total test count, rule count and diagnostic clause count. Test words
+use the layout of type 6.
+
+The current writer sets the high bit of the first byte. Its low seven
+bits count the synthesis tests. Up to 128 tests can appear in all,
+with diagnostic-only tests last. Two lists of clauses follow.
+
+1. A synthesis clause has a byte count of conditions, that many test
+   bytes and an unsigned LEB128 record number. Each test byte names a
+   zero-based test in its low seven bits. The high bit negates it.
+2. A diagnostic clause has the same conditions and no record number.
+   Its zero-based position in this list is the entry number. The list
+   contains exactly `c` clauses.
+
+In each list the first clause whose conditions all hold wins.
+The last clause must be the only unconditional one. Zero bytes pad
+the complete program to a word boundary. The loader verifies all spans,
+features, operands, records, counts, final clauses and padding.
+
+When the high bit of the first byte is clear, the reader accepts the
+earlier layout with up to 16 tests. Test zero sets bit zero. Each row
 contains a 16-bit mask, 16-bit required bits and a 32-bit record number.
-The first row with `(key & mask) == bits` wins. Diagnostic cases follow
-the rules with the same layout and return entry numbers. Each list must
-end in its only zero mask. The loader verifies all spans, features,
-operands, masks, record numbers and diagnostic entries before use.
+The first row with `(key & mask) == bits` wins. Diagnostic rows follow
+with the same layout and return explicit entry numbers. Each list must
+end in its only zero mask.
 
 | # | Table | Contents |
 |---|---|---|

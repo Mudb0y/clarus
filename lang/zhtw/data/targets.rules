@@ -26,3 +26,38 @@ when join=none,pause after!=pause -> omit
 when next-join=none -> transition-end..syllable-end
 when sound=pause -> omit
 otherwise -> transition-end..release
+
+group fricatives _S _X _Z _f _h _r _s _v _x _z
+
+# Keep _W and _i. Narrow _G by 30 Hz or 20 Hz according to voice class.
+adjust B1
+when sound=_W,_i -> keep*2
+when voice!=female -> keep*2
+when sound=_G -> narrow(30Hz)*2
+otherwise -> idle*2
+
+adjust B2
+when sound=_I,_i -> keep*2
+when voice!=female -> keep*2
+when sound=_s -> idle*2
+when voice!=regular-female -> keep*2
+when sound=_n -> idle+400Hz*2
+when sound=nasals -> idle+100Hz*2
+otherwise -> idle*2
+
+adjust B3
+when voice!=female -> keep*2
+when sound=_s -> idle*2
+when voice=regular-female -> keep*2
+when sound=_n -> idle-175Hz*2
+when sound=_m -> idle-105Hz*2
+when sound=_E after=_x -> keep*2
+when sound!=_G,_R,_V,_a,_c,_i,_r -> idle*2
+otherwise -> keep*2
+
+adjust B4
+when voice!=female -> keep*2
+when sound=_m before=_a after!=_z -> keep*2
+when sound=_B after!=fricatives -> idle*2
+when sound=_B,_G,_R,_U,_V,_Y,_a,_c,_o,_u -> keep*2
+otherwise -> idle*2

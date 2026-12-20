@@ -38,3 +38,46 @@ hold FL=0 FTP=250Hz FTZ=250Hz
 when join=none,pause after!=pause -> omit
 when next-join=none -> transition-end..syllable-end
 otherwise -> transition-end..release
+
+group nonvowels except a e i o u
+group plain-right except pause Z y
+
+# For N and m check the following onset and the distance to the word boundary.
+adjust B1
+when sound=m next-onset=none same-word-ahead!=no -> keep*2
+when voice!=female -> keep*2
+when sound=N before=i -> narrow(30Hz)*2
+when sound=N three-ahead=Z same-word-ahead!=no -> narrow(30Hz)*2
+when sound=N two-ahead=N,b,g,m,r same-word-ahead!=no -> narrow(30Hz)*2
+when sound=m before!=plain-right -> keep*2
+when sound=N before!=plain-right -> narrow(30Hz)*2
+when sound=m next-join!=syllable same-word-ahead=no -> keep*2
+when sound=N,m next-onset!=none same-word-ahead!=no -> narrow(30Hz)*2
+when sound=N two-ahead!=t same-word-ahead!=no -> keep*2
+when sound=N before=a,e,o,u,c -> narrow(30Hz)*2
+when sound=N before=b,d,g,k,p,t same-word-ahead!=no -> keep*2
+when sound=N same-word-ahead!=no -> narrow(30Hz)*2
+when sound=N next-join!=syllable -> keep*2
+when sound=N,m -> narrow(30Hz)*2
+when sound=i before!=N after=m,n -> idle+250Hz*2
+when before!=N voice=regular-female -> idle*2
+when sound!=nonvowels before!=N -> idle+100Hz*2
+when voice=regular-female next-join=none -> idle+250Hz*2
+when voice=regular-female -> idle*2
+when sound=nonvowels -> idle*2
+when next-join=none -> idle+250Hz*2
+otherwise -> idle+100Hz*2
+
+adjust B2
+when sound=m,w,y -> keep*2
+when voice!=regular-female -> keep*2
+when sound=n -> idle+200Hz*2
+when sound=N -> idle+100Hz*2
+otherwise -> idle*2
+
+adjust B3
+when sound=N voice=regular-female -> idle+90Hz*2
+when voice!=small-or-whisper -> keep*2
+when sound=N,m,w,y -> keep*2
+when sound=n -> idle-140Hz*2
+otherwise -> idle*2

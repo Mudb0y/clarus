@@ -26,3 +26,121 @@ when syllable=first -> transition-end..syllable-end
 when join=none,pause after!=pause -> omit
 when join=none,pause next-join=none -> start..syllable-end
 otherwise -> transition-end..release
+
+group liquids L R l r
+group vowels a e i o u
+group plain-left except pause L N S Y m ng v Z J
+
+# Keep l. A b at the start of a word depends on its left context.
+adjust B1
+when sound=l -> keep*2
+when voice!=female -> keep*2
+when sound=b join!=word -> idle*2
+when sound=N before!=nasals -> narrow(120Hz)*2
+when sound=o before=w after=L,l,r -> idle+250Hz*2
+when sound!=B,a,b,ng,v,Z,J,edge,unlisted before=w after!=R -> idle*2
+when sound=pause,D,T,d,g,k,m,n,r,s,z before!=w,y -> idle*2
+when sound=ng,v,Z,J,edge,unlisted before!=nasals -> narrow(30Hz)*2
+when sound!=B,b before=w after=R -> idle+150Hz*2
+when sound=a before=w stress=none -> idle*2
+when sound!=B,b before=y after=a,l,o,edge -> idle*2
+when sound!=B,b before=y two-ahead=n -> idle+150Hz*2
+when before=y after=j two-back!=e -> idle*2
+when sound!=B,b before=y after=j -> idle+200Hz*2
+when sound!=B,b before!=N,m,n,w,ng -> idle*2
+when sound=e next-join!=word -> idle+150Hz*2
+when sound=y next-join!=word,pause -> idle+150Hz*2
+when sound=b after=B,D,G,T,b,f,g,k,l,n,p,r,s,w,y,z,edge -> keep*2
+when sound=b before=liquids -> idle*2
+when sound=b after=vowels -> keep*2
+when sound!=B before!=w next-join=word -> idle*2
+when sound=a after!=a,b,e,j,k,l,n,s,t -> idle+200Hz*2
+when sound=a before=w -> idle*2
+when sound!=B,b,o,u,y -> idle+200Hz*2
+when sound!=B next-join=word,pause -> idle*2
+when sound=o,u before=N -> idle+200Hz*2
+when sound=o,u -> idle+250Hz*2
+when after!=pause,L,N,R,S,Y,d,j,m,t,ng,v,Z,J,unlisted -> keep*2
+otherwise -> idle*2
+
+adjust B2
+when sound=l before=s -> keep*2
+when sound=l next-join=syllable -> keep*2
+when voice!=regular-female -> keep*2
+when sound=n -> idle+400Hz*2
+when sound=m -> idle+100Hz*2
+when sound!=B,Y,b,l,w,ng,v,Z,J,edge,unlisted before!=m,n,w,ng -> idle*2
+when sound=B,Y,b,w after=edge -> idle*2
+when sound=ng,v,Z,J,edge,unlisted -> idle+600Hz*2
+when before=s after=plain-left -> idle*2
+when sound=B,Y,l before!=r,ng next-join!=syllable -> keep*2
+when sound=pause,D,T,a,d,e,g,i,k,r,s,y,z -> idle*2
+when sound=B,Y before=r next-join!=syllable -> keep*2
+when before=r after=vowels -> idle*2
+when sound=b after=vowels next-class!=vowel,glide -> idle*2
+when sound!=B,Y,b,o,w before=w -> idle*2
+when sound=o before=w after=liquids -> idle+100Hz*2
+when sound=o before=w -> idle*2
+when sound!=B,Y,b,l,w next-join=word -> idle*2
+when sound!=B,Y,b,l,w -> idle+100Hz*2
+when before=ng after!=pause,L,N,S,Y,m,ng,v,Z,J,unlisted -> idle*2
+when after=plain-left next-join=syllable -> idle*2
+when sound=b after=plain-left -> keep*2
+when after=plain-left next-class=vowel,glide -> keep*2
+when before!=r after=plain-left -> idle*2
+when sound!=b -> keep*2
+otherwise -> idle*2
+
+adjust B3
+when sound=B,Y,l,w,ng voice!=regular-female -> keep*2
+when sound=ng -> idle+90Hz*2
+when voice!=small-or-whisper -> keep*2
+when sound=n -> idle-140Hz*2
+when sound=m -> idle-105Hz*2
+when sound=N -> idle+115Hz*2
+when sound!=b,i -> idle*2
+when sound=b join!=word -> idle*2
+when sound=i next-join=word -> idle*2
+when sound=i before=nasals -> idle+150Hz*2
+when sound=i -> idle*2
+when after!=pause,L,N,S,Y,a,e,i,m,o,u,ng,v,Z,J,unlisted -> keep*2
+when before=liquids -> idle*2
+when after=vowels -> keep*2
+otherwise -> idle*2
+
+adjust B4
+when sound!=B,R,b,l,r before!=m,n,w,ng voice=female -> idle*2
+when voice!=female -> keep*2
+when sound=b join!=word -> idle*2
+when sound=b after!=a,e,i,m,o,u -> keep*2
+when sound=b before=liquids -> idle*2
+when sound=b after!=m -> keep*2
+when sound=B,b after=m -> idle*2
+when sound=B,R,l,r -> keep*2
+when before=nasals next-join=word -> idle*2
+when sound=o after=liquids -> idle-50Hz*2
+when before=w -> idle*2
+when sound!=pause,D,T,a,d,e,g,i,k,m,n,s,w,y,z -> idle-50Hz*2
+otherwise -> idle*2
+
+adjust B5
+when voice!=female -> keep*2
+when sound!=e,y before=N -> idle*2
+when before=nasals next-join=word -> idle*2
+when sound=e,y before=nasals -> idle+50Hz*2
+when before!=m,n,w,y,ng after=R -> idle*2
+when sound=e after!=R syllable-size!=under-5 -> idle+50Hz*2
+when sound=B,b before!=a,e,i,l,o,r,u,w,y -> idle*2
+when sound=b after=T,l,r,s,y -> keep*2
+when sound=b before=l,r -> idle*2
+when sound=B,b after=T,a,e,i,l,o,r,s,u,y -> keep*2
+when sound=B,b -> idle*2
+when before!=nasals after=R two-back=liquids -> idle*2
+when before!=nasals after=R -> idle+50Hz*2
+when before=y two-back!=liquids syllable-size=under-5 -> idle*2
+when before=y after=b syllable-size=under-5 -> idle+50Hz*2
+when before!=nasals syllable-size=under-5 -> idle*2
+when sound=f,i,k,l,m,n,p,r,s,t,w,y,ng before!=nasals -> idle*2
+when before!=nasals -> idle-50Hz*2
+when sound!=pause,D,T,a,d,g,i,k,l,m,n,r,s,w,z -> idle-50Hz*2
+otherwise -> idle*2

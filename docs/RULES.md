@@ -25,7 +25,8 @@ With `-Drule-vm`, each language that has `data/realise.rules` uses that file
 in place of `data/realise.clm`. Fixed durations and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Pitch settings come from `data/pitch.rules`.
 Where present, `data/accents.rules` supplies the accent tables.
-`data/targets.rules` supplies held levels and named voice adjustments. Other
+`data/targets.rules` supplies held levels, [formant bandwidths](ADJUSTMENTS.md#adjusting-bandwidths)
+and other voice adjustments. Other
 decisions in these stages still use the paired `.clm` files.
 Rebuild after an edit. A syntax error stops the build.
 Omit the flag for the original models. The independent `-Dprocedural` option

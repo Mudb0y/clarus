@@ -115,10 +115,10 @@ typedef struct clm_guard {
     uint16_t arg;        /* unsigned set index, otherwise a signed 16-bit literal */
 } clm_guard;
 
-/* SELECT uses the same predicates as GUARD. Evaluate each once, then
-   choose the first matching record. A second list is consulted only
+/* SELECT uses the same predicates as GUARD and chooses the first
+   matching record. A second list is consulted only
    for diagnostic entry numbers, including distinct equal-valued leaves. */
-enum { CLM_SELECT_MAX = 16 };
+enum { CLM_SELECT_MAX = 16, CLM_STREAM = 128, CLM_TEST_ID = 127 };
 typedef struct clm_select {
     uint8_t terms, total, rules, traces;
 } clm_select;
@@ -138,6 +138,16 @@ static inline unsigned clm_select_words(const clm_select *p)
 static inline const clm_guard *clm_select_tests(const clm_select *p)
 {
     return (const clm_guard *)(const void *)(p + 1);
+}
+
+/* When terms has its high bit set, the tests are followed by two
+   lists of clauses. Each lists just the tests it needs. A test byte
+   names a predicate in bits 0..6 and negates it in bit 7. The record
+   number follows each synthesis clause. The second list is in entry
+   order, so its first matching clause supplies the diagnostic ID. */
+static inline const uint8_t *clm_clauses(const clm_select *p)
+{
+    return (const uint8_t *)(const void *)(clm_select_tests(p) + p->total);
 }
 
 static inline const clm_case *clm_cases(const clm_select *p)
