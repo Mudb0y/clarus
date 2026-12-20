@@ -160,6 +160,32 @@ One header row followed by one row per point appended to any of the 28 parameter
 
 `hold` rows record synthetic values inserted by the frame generator across a flush boundary; `refused` rows record points rejected by track ordering rules. `clarus_lv_streams_read` reads 9- or 10-column stream files and returns run-wide 32-bit `seg` and `seg_at` (`CLARUS_LV_NONE` for `-`).
 
+### Height inputs for a recorded F0 point
+
+The stage driver can write a second file alongside L5. Use
+`--emit heights=heights.tsv` during free pitch prediction. The
+[pitch inspector](HEIGHTS.md#finding-pitch-points-in-a-recording)
+reads both files. A forced pitch stream skips these decisions.
+
+The first six fields are `utt`, `stretch`, `seg`, `rank`, `height` and
+`source`. Use the first four as the key. The segment is the syllable's
+first segment or the pause itself. Rank starts at zero and follows
+target order even if the height queries run backwards. The height is
+the model's integer answer before the conversion to hertz.
+
+* For `ranked`, the remaining columns use the pitch names in the header.
+  They include the point count, next height and accent kind at the
+  instant the program ran. The ordinary `features` file records the
+  earlier syllable inputs.
+* A later row with the same key and a `law-` name replaces the ranked
+  answer. It carries the two accent input layouts, eight integers
+  followed by 32 integers. The compiler's `--explain` accepts this
+  comma-separated sequence as `trace=...` for a height table and reads
+  the layout declared by that table. Authored rules use named fields.
+
+The build enables this trace only in the stage drivers. It adds no
+fields to L5, the packed programs or the public interface.
+
 ## 5. `L6`: the frame file
 
 Records every synthesiser operation and frame in chronological order: a `#` head block, one column header row, and a body.

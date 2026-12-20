@@ -21,6 +21,22 @@ pub fn main(init: std.process.Init) !void {
     if (trace.status != 0 or std.mem.find(u8, trace.stdout, "60% (entry 0 of 1, rule 1,") == null or
         std.mem.find(u8, trace.stdout, "accents.rules:") == null or std.mem.find(u8, trace.stdout, "clash=yes") == null)
         t.report("missing source or outer condition {s} {s}", .{ trace.stdout, trace.stderr });
+    // Same pair of input vectors, two different layouts. The short form
+    // selects a clash in US Spanish. The long form selects a German low.
+    const raw = "trace=0,1,1,0,0,0,0,0,0,1,0,4,0,1,0,0" ++
+        ",0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0";
+    const short = try t.run(&.{ datac, "--explain", "pitch/law-l", phones, pitch, mouth, rules, raw }, .{});
+    if (short.status != 0 or !std.mem.eql(u8, short.stdout, trace.stdout))
+        t.report("short accent trace {s} {s}", .{ short.stdout, short.stderr });
+    const de = "lang/dede/data/";
+    const long = try t.run(&.{ datac, "--explain", "pitch/law-l", de ++ "phones.tsv", de ++ "pitch.clm", de ++ "mouth.tsv", de ++ "accents.rules", raw }, .{});
+    if (long.status != 0 or std.mem.find(u8, long.stdout, "50% (entry 0 of 1, rule 1,") == null)
+        t.report("long accent trace {s} {s}", .{ long.stdout, long.stderr });
+    for ([_][]const u8{ "trace=1", raw ++ ",0", raw ++ "x", raw ++ "32768" }) |bad| {
+        const r = try t.run(&.{ datac, "--explain", "pitch/law-l", phones, pitch, mouth, rules, bad }, .{});
+        if (r.status == 0 or std.mem.find(u8, r.stderr, "invalid accent height trace") == null)
+            t.report("invalid trace {s} {s}", .{ r.stdout, r.stderr });
+    }
     const queries = "law-l\nlaw-fb\nlaw-h\nlaw-i0\nlaw-i1\ntime-h\ntime-l\ntime-fb\ntime-end\n";
     const before = try t.run(&.{ datac, "--eval", "pitch", phones, mouth, pitch }, .{ .stdin = queries });
     const after = try t.run(&.{ datac, "--eval", "pitch", phones, mouth, pitch, rules }, .{ .stdin = queries });

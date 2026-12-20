@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
-from rule_view import (ACOUSTICS, acoustic_sources, level_edit, level_names, pitch_source, pitch_view,
+from rule_view import (ACOUSTICS, acoustic_sources, explain, level_edit, level_names, pitch_source, pitch_view,
                        source_view, spoken_rows)
 from spoken import read_pitch, read_segments, trace
 
@@ -51,6 +51,49 @@ class PitchViewer(unittest.TestCase):
         self.assertEqual(pitch_source(2 << 16, outputs, {"ordinary.3"}), ("ordinary.3", "pitch.rules", None))
         with self.assertRaisesRegex(ValueError, "no height and placement"):
             pitch_source(7, outputs, set())
+
+    def test_recorded_height_inputs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            plan = Path(tmp) / "points.tsv"
+            heights = Path(tmp) / "heights.tsv"
+            layout = Path(tmp) / "pitch.layout"
+            layout.write_text("uses pitch h_next int\nuses pitch item_count int\n", encoding="ascii")
+            plan.write_text(
+                "stretch\tpoint\ttime_ms\tparam\tvalue\tseg\tclarus_rule\n"
+                "1\t12\t20\tF0\t910\t7\t4\n"
+                "1\t13\t55\tF0\t1050\t7\t131070\n", encoding="ascii")
+            # Backward height prediction precedes the second target's accent override.
+            rows = ("utt\tstretch\tseg\trank\theight\tsource\titem_count\th_next\ttone\n"
+                    "1\t1\t7\t1\t60\tranked\t2\t-1\t3\n"
+                    "1\t1\t7\t0\t40\tranked\t2\t60\t3\n")
+            heights.write_text(rows, encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "inconsistent height"):
+                read_pitch(plan, heights)
+            override = "1\t1\t7\t1\t70\tlaw-i0" + "\t0" * 40 + "\n"
+            heights.write_text(rows + override, encoding="ascii")
+            points = read_pitch(plan, heights)
+            self.assertEqual(points[12].height.value, 40)
+            self.assertEqual(points[12].height.context(layout), ["h_next=60", "item_count=2"])
+            self.assertEqual(points[13].height.source, "law-i0")
+            self.assertEqual(points[13].height.context(layout), ["trace=" + ",".join(["0"] * 40)])
+            heights.write_text(rows + override * 2, encoding="ascii")
+            with self.assertRaisesRegex(ValueError, "duplicate height"):
+                read_pitch(plan, heights)
+
+    def test_check_rendered_height(self):
+        inputs = [Path("pitch.layout"), Path("accents.rules")]
+        lines = ["height opening", "  if clash=yes", "    otherwise -> 70%", "  end"]
+        with patch("rule_view.subprocess.run") as run:
+            run.return_value.stdout = "model/pitch law-i0: 70% (entry 0 of 1, rule 1, accents.rules:3)\n"
+            with self.assertRaisesRegex(ValueError, "recorded height 60%"):
+                explain(ROOT, inputs, "law-i0", [], lines, None, 60)
+            with redirect_stdout(StringIO()) as output:
+                explain(ROOT, inputs, "law-i0", [], lines, None, 70)
+            text = output.getvalue()
+            self.assertEqual(text.count("model/pitch law-i0"), 1)
+            self.assertIn("height opening", text)
+            self.assertIn("if clash=yes", text)
+            self.assertIn(">      3", text)
 
     def test_special_entries(self):
         for code, label in ((65534, "accents.rules"), (65535, "forced")):

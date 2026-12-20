@@ -351,6 +351,13 @@ typedef struct clarus_pitch_law_target {
     int16_t tattr[CLARUS_LAW_TATTRS];      /* the attributes its time is looked up by (below)   */
 } clarus_pitch_law_target;
 
+#ifdef CLARUS_TRACE_HEIGHTS
+/* Only the stage driver builds this hook. The ranked result carries vec[0..n).
+   A successful accent override follows with its own inputs in accent instead. */
+void clarus_trace_height(const clarus_stretch *s, uint32_t seg, int rank, int32_t h,
+                         const int32_t *vec, int n, const clarus_pitch_law_target *accent);
+#endif
+
 /*
  * TARGET TIMING: target timestamps use integer fractions A + floor((B - A) * share / 100) over
  * settled segment spans [A, B) at active speech speed. Relative to target syllable S and its word,

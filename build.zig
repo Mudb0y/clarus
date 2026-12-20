@@ -172,7 +172,7 @@ pub fn build(b: *Build) void {
 
     // Linking two archives does not combine their members. Compile the public
     // API and engine in one module so a consumer only needs the installed file.
-    const static_module = coreModule(b, config, langs, generated.sources, false);
+    const static_module = coreModule(b, config, langs, generated.sources, false, false);
     addApiSources(b, static_module, config, .static);
     const static = b.addLibrary(.{ .linkage = .static, .name = "clarus-static", .root_module = static_module });
     static.installHeader(b.path("include/clarus.h"), "clarus.h");
@@ -221,7 +221,12 @@ pub fn build(b: *Build) void {
     const eci_lib: ?*Build.Step.Compile = if (eci) addEci(b, core, config) else null;
     if (eci_lib) |lib| b.installArtifact(lib);
 
-    const programs = addPrograms(b, core, shared, eci_lib, config);
+    const stage_core = b.addLibrary(.{
+        .linkage = .static,
+        .name = "clarus-stage-core",
+        .root_module = coreModule(b, config, langs, generated.sources, eci, true),
+    });
+    const programs = addPrograms(b, core, stage_core, shared, eci_lib, config);
     const checkers = addCheckers(b);
 
     const speechd = addSpeechd(b, shared, config, speechd_prefix);
@@ -383,7 +388,7 @@ fn addCore(
     generated: []const LazyPath,
     eci: bool,
 ) *Build.Step.Compile {
-    const module = coreModule(b, config, langs, generated, eci);
+    const module = coreModule(b, config, langs, generated, eci, false);
     return b.addLibrary(.{ .linkage = .static, .name = "clarus-core", .root_module = module });
 }
 
@@ -393,6 +398,7 @@ fn coreModule(
     langs: []const []const u8,
     generated: []const LazyPath,
     eci: bool,
+    trace_heights: bool,
 ) *Build.Module {
     const arena = b.graph.arena;
     const module = createModule(b, config);
@@ -404,6 +410,14 @@ fn coreModule(
         for (cFiles(b, dir)) |source| {
             // src/base's own files are empty in a Windows build, which has port/win32's.
             if (config.os() == .uefi and isPlatformFile(source)) continue;
+            // Only the stage drivers pay for per-rank height tracing. All
+            // other objects have identical flags and share the compiler cache.
+            if (trace_heights and std.mem.eql(u8, source, "src/model/pitch.c")) {
+                const flags = std.mem.concat(arena, []const u8, &.{ config.flags, &.{"-DCLARUS_TRACE_HEIGHTS"} }) catch
+                    @panic("OOM");
+                module.addCSourceFile(.{ .file = b.path(source), .flags = flags });
+                continue;
+            }
             sources.append(arena, source) catch @panic("OOM");
         }
     }
@@ -611,6 +625,7 @@ const Programs = struct {
 fn addPrograms(
     b: *Build,
     core: *Build.Step.Compile,
+    stage_core: *Build.Step.Compile,
     shared: *Build.Step.Compile,
     eci_lib: ?*Build.Step.Compile,
     config: Config,
@@ -643,12 +658,15 @@ fn addPrograms(
     const levels = addLevels(b, config);
     var tools: std.ArrayList(*Build.Step.Compile) = .empty;
     for (cFiles(b, "tools/dev")) |source| {
+        const name = std.fs.path.stem(source);
+        const driver = std.mem.eql(u8, name, "clarus-stage") or std.mem.eql(u8, name, "clarus-feat");
         const tool = addProgram(b, config, .{
-            .name = std.fs.path.stem(source),
+            .name = name,
             .source = source,
-            .lib = core,
+            .lib = if (driver) stage_core else core,
             .levels = levels,
         });
+        if (driver) tool.root_module.addCMacro("CLARUS_TRACE_HEIGHTS", "1");
         b.getInstallStep().dependOn(&b.addInstallArtifact(tool, .{
             .dest_dir = .{ .override = .{ .custom = "tools" } },
         }).step);

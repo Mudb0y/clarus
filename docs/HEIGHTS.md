@@ -42,12 +42,11 @@ To follow the first target of 好 at 216 ms, use its point number.
 python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --point 103
 ```
 
-The recording identifies entry 254. The inspector constructs **one
-example input** that reaches that entry and shows the matching lines.
-The trace omits the original pitch features, so other inputs reaching
-that entry may take a different path. In this example you can follow
-the [shared curve](#changing-the-final-syllable) to hear how it affects
-both points 103 and 105.
+The inspector runs the current rules with the inputs used for that
+point. It checks the resulting height and entry against the recording.
+Here it follows entry 254 to the [shared curve](#changing-the-final-syllable)
+that affects both points 103 and 105. A standalone
+`--entry 254` query constructs one possible input for the entry.
 
 An entry of `-` means there is no numbered height entry to inspect.
 For example, try the first point in this German phrase.
@@ -56,12 +55,16 @@ For example, try the first point in this German phrase.
 python3 tools/dev/rule_view.py dede pitch --text 'Ein kleiner Test mit fünf Wörtern.' --point 0
 ```
 
-The 111.8 Hz target comes from [accent rules](ACCENTS.md). The trace
-identifies the file but omits the individual accent rule. For a fixed
-third height the inspector names the setting in `pitch.rules`.
+The 111.8 Hz target comes from [accent rules](ACCENTS.md). The selected
+line is `otherwise -> 70%` under `height opening`. This percentage of
+the pitch window replaces the result from the ranked program. For a
+fixed third height the inspector checks the value and shows the setting
+in `pitch.rules`.
 
 Use plain text in the language's native character repertoire and
-rebuild after editing. The viewer uses the default voice. For Polish
+rebuild after editing. A disagreement with the current source stops
+the lookup. An old build can still give the same answer for a single
+point. The viewer uses the default voice. For Polish
 it shows only the Polish part of the [blended voice](polish.md).
 Use a new filename each time you supply `--wav`. Use `--prefix DIR`
 if the build is installed outside `zig-out`.
@@ -334,6 +337,36 @@ the points at 216 and 372 ms rise from 86.3 to 94.5 Hz. The dip at
 325 ms stays at 78.2 Hz. Restore the original curve to recover the
 reference recording. Changing a curve affects all its uses in that
 file. The preview above lists 13 changed samples for the first target.
+
+### Changing just the first point on 好
+
+Start again with the original curve. Run the pitch inspector on
+point 103 of 你好。 and find the selected `otherwise -> by-role lift`
+line in `nuclear-final.1`. Insert one condition immediately above
+that line at the same indentation.
+
+```text
+      when word-accent!=0 -> base 960
+      otherwise -> by-role lift
+```
+
+Rebuild and compare the two lookups.
+
+```sh
+zig build -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --point 103 --wav accent.wav
+python3 tools/dev/rule_view.py zhcn nuclear-final.1 --entry 254
+```
+
+Both report entry 254. In the recording the word accent is 2. The new
+condition selects 960 and the first target falls from 86.3 to 78.7 Hz.
+The other four points keep their times and frequencies. The example
+input for the entry has a zero word accent and still selects the curve
+at 1064. An entry number alone cannot distinguish the two cases.
+
+This example applies wherever that part of the rule sees a nonzero
+word accent, including in other phrases. Remove the added line and
+rebuild to recover the reference speech.
 
 ### Writing a curve
 

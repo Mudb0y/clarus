@@ -97,6 +97,46 @@ def read_segments(plan, features):
 
 
 @dataclass
+class Height:
+    source: str
+    value: int
+    inputs: dict[str, str]
+
+    def context(self, layout):
+        if self.source != "ranked":
+            return ["trace=" + self.inputs["trace"]]
+        with layout.open(encoding="utf-8") as source:
+            names = [line.split()[2] for line in source if line.startswith("uses pitch ")]
+        missing = set(names).difference(self.inputs)
+        if missing:
+            raise ValueError(f"missing pitch features {sorted(missing)}, rebuild clarus-stage")
+        return [f"{name}={self.inputs[name]}" for name in names]
+
+
+def read_heights(path):
+    results = {}
+    with path.open(encoding="ascii", newline="") as source:
+        rows = csv.reader(source, delimiter="\t", quoting=csv.QUOTE_NONE)
+        header = next(rows, [])
+        if header[:6] != ["utt", "stretch", "seg", "rank", "height", "source"]:
+            raise ValueError("invalid heights trace, rebuild clarus-stage")
+        for row in rows:
+            # A --text session has one utterance and global segment numbers.
+            key = int(row[1]), int(row[2]), int(row[3])
+            kind = row[5]
+            if kind == "ranked":
+                inputs = dict(zip(header[6:], row[6:], strict=True))
+            elif kind.startswith("law-") and len(row[6:]) == 40:
+                inputs = {"trace": ",".join(row[6:])}
+            else:
+                raise ValueError(f"unknown height inputs for {key}")
+            if key in results and (kind == "ranked" or results[key].source != "ranked"):
+                raise ValueError(f"duplicate height decision for {key}")
+            results[key] = Height(kind, int(row[4]), inputs)
+    return results
+
+
+@dataclass
 class PitchPoint:
     number: int
     stretch: int
@@ -104,11 +144,14 @@ class PitchPoint:
     tenths: int
     segment: int
     rule: int
+    height: Height | None = None
 
 
-def read_pitch(path):
+def read_pitch(path, heights=None):
     """Keep the original point IDs, which also count non-pitch targets."""
     points = {}
+    decisions = read_heights(heights) if heights is not None else None
+    next_rank = {}
     with path.open(encoding="ascii", newline="") as source:
         for row in csv.DictReader(source, delimiter="\t", quoting=csv.QUOTE_NONE):
             if row["param"] != "F0":
@@ -118,6 +161,16 @@ def read_pitch(path):
                 raise ValueError(f"duplicate pitch point {number}")
             points[number] = PitchPoint(number, int(row["stretch"]), int(row["time_ms"]), int(row["value"]),
                                         int(row["seg"]), int(row["clarus_rule"]))
+            if decisions is not None:
+                pt = points[number]
+                key = pt.stretch, pt.segment
+                # The pitch class saturates at rank 3. Subsequent points on
+                # the same item keep their distinct inputs in emission order.
+                rank = max((pt.rule >> 16) % 4, next_rank.get(key, 0))
+                next_rank[key] = rank + 1
+                pt.height = decisions.get((*key, rank))
+                if pt.height is None or (pt.height.source != "ranked") != (pt.rule % 65536 == 65534):
+                    raise ValueError(f"inconsistent height trace at point {number}")
     if not points:
         raise ValueError("the text produced no pitch points")
     return points
@@ -136,14 +189,14 @@ def trace(prefix, language, text, wav=None, *, pitch=False):
         audio = Path(tmp) / "speech.wav"
         command = [prefix / "tools/clarus-stage", "--session", session]
         if pitch:
-            command.extend(["--emit", f"L5={plan}"])
+            command.extend(["--emit", f"L5={plan}", "--emit", f"heights={features}"])
         else:
             command.extend(["--emit", f"L3={plan}", "--emit", f"features={features}"])
         if wav is not None:
             command.extend(["-w", audio])
         subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
         try:
-            records = read_pitch(plan) if pitch else read_segments(plan, features)
+            records = read_pitch(plan, features) if pitch else read_segments(plan, features)
         except (KeyError, IndexError) as exc:
             raise ValueError(f"incomplete trace from clarus-stage ({exc})") from exc
         if wav is not None:

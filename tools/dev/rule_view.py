@@ -232,7 +232,8 @@ def source_view(lines, selected, base, track=None):
     scopes = []
     shown = set()
     groups = {}
-    shared = {} if track in HEIGHTS.values() else definitions(base)
+    accent = track is not None and track.startswith("law-")
+    shared = {} if accent or track in HEIGHTS.values() else definitions(base)
     referenced = set()
     frequencies = {}
     lengths = {}
@@ -255,11 +256,13 @@ def source_view(lines, selected, base, track=None):
         elif words[0] == "pattern":
             scopes.append(i)
             section = None
+        elif accent and words[0] in ("height", "time"):
+            section = i
         elif words[0] in HEIGHTS or words[0] in (
             "contour", "span", "hold", "adjust", "glottal", "frication", "excitation", "tilt", *DURATIONS
         ) or (words[0] == "level" and track not in LEVELS):
             section = i
-        elif words[0] == "within":
+        elif words[0] == "within" or (accent and words[0] == "if"):
             scopes.append(i)
         elif words[0] == "end":
             scopes.pop()
@@ -286,6 +289,8 @@ def source_view(lines, selected, base, track=None):
             if number not in shown:
                 shown.add(number)
                 pending.append(number)
+        if accent:
+            continue
         if track in HEIGHTS.values():
             shown.update(groups[key] for key in re.findall(r"=\s*(\$\S+)", line) if key in groups)
             continue
@@ -316,21 +321,26 @@ def source_view(lines, selected, base, track=None):
         print(f"{mark} {i:6}  {lines[i - 1]}")
 
 
-def explain(prefix, inputs, track, context, lines, entry):
+def explain(prefix, inputs, track, context, lines, entry, recorded=None):
     rules = inputs[-1]
     stage = inputs[-2].stem
     command = [prefix / "host/clarus-datac", "--explain", f"{stage}/{track}", *context, *inputs]
     reply = subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE).stdout
     summary = reply.splitlines()[0]
+    if recorded is not None:
+        unit = "%" if track.startswith("law-") else ""
+        if not summary.startswith(f"model/pitch {track}: {recorded}{unit} "):
+            raise ValueError(f"recorded height {recorded}{unit} disagrees with {summary}, rebuild clarus-stage")
     if entry is not None and f"(entry {entry} of " not in summary:
-        raise ValueError(f"witness for entry {entry} produced {summary}")
+        raise ValueError(f"expected entry {entry}, got {summary}")
     print(summary)
     selected = set()
     for line in reply.splitlines():
-        locations = re.findall(r" \(([^()]+):(\d+)\)", line)
-        matches = {int(number) for path, number in locations if Path(path) == rules}
+        locations = re.findall(r"(?: \(|, |; )" + re.escape(str(rules)) + r":(\d+)\)", line)
+        matches = {int(number) for number in locations}
         if matches:
-            print(line)
+            if line != summary:
+                print(line)
             selected.update(matches)
     if not selected:
         raise ValueError("the compiler did not report source locations")
@@ -572,12 +582,13 @@ def pitch_view(base, points, number):
         print(f"{pt.number:5}  {pt.time:7} {pt.tenths / 10:6.1f}  {pt.segment:5}  {target:16}  {file:23}  {label}")
         if number is not None:
             if entry is not None:
-                print("\nThe recording identifies the entry. The source below uses one example input for it.")
                 return source, entry
             if source == "accents.rules":
-                print(f"\n{base / source} supplies the height. The recording omits the individual accent rule.")
+                if pt.height is None:
+                    raise ValueError("missing accent inputs, rebuild clarus-stage")
+                return pt.height.source, None
             elif source == "pitch.rules":
-                print(f"\nSee {target.split('.')[0]}-third-height in {base / source}.")
+                return target.split(".")[0] + ".3", None
     return "pitch", None
 
 
@@ -597,7 +608,12 @@ def spoken_context(parser, args, base):
             print("Polish inputs only. The default voice blends these with a US English rendering.")
         if args.track == "pitch":
             args.track, args.entry = pitch_view(base, records, args.point)
-            return []
+            if args.track == "pitch":
+                return []
+            height = records[args.point].height
+            args.recorded = height.value
+            print("\nHeight selected with the inputs from this recording")
+            return height.context(base / "pitch.layout")
         if args.segment is not None and args.segment not in records:
             raise ValueError(f"no segment {args.segment} in this text")
         print("  seg  sound    start_ms  dur_ms lead_ms  duration   transition")
@@ -646,6 +662,7 @@ def main():
         parser.error("expected feature=value")
     base = Path("lang") / args.language / "data"
     inputs = [base / f for f in ("phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv")]
+    args.recorded = None
     if args.point is not None and args.track != "pitch":
         parser.error("--point requires the pitch listing")
     if args.text is None:
@@ -678,6 +695,12 @@ def main():
     if args.track in DURATIONS:
         stage, source = "timing", base / f"{args.track}.rules"
         args.track = DURATIONS[args.track]
+    elif args.recorded is not None and args.track.startswith("law-"):
+        stage, source = "pitch", base / "accents.rules"
+    elif args.recorded is not None and args.entry is None:
+        stage, source = "pitch", base / "pitch.rules"
+        args.track = HEIGHTS[args.track]
+        args.context = []
     elif args.track in HEIGHTS:
         if args.uses is not None or args.try_group is not None:
             parser.error("pitch heights accept --entry, --try LINE=H, --try NAME=START,END or a feature context")
@@ -716,7 +739,7 @@ def main():
         if args.change is not None:
             preview(args.prefix, inputs, args.track, lines, args.change, args.limit)
             return
-        if args.entry is not None:
+        if args.entry is not None and args.recorded is None:
             from tree_text import Model, Tree
             tree = Tree(Model(inputs[-2]), args.track)
             witness = next((v for leaf, v in tree.witnesses() if leaf.index == args.entry), None)
@@ -724,7 +747,7 @@ def main():
                 raise ValueError(f"no reachable entry {args.entry} on {args.track}")
             args.context = [f"{k}={v}" for k, v in witness.items()]
             print("One matching input  " + (" ".join(args.context) or "default feature values"))
-        explain(args.prefix, inputs, args.track, args.context, lines, args.entry)
+        explain(args.prefix, inputs, args.track, args.context, lines, args.entry, args.recorded)
     except subprocess.CalledProcessError:
         parser.exit(1, f"{parser.prog} failed  clarus-datac reported an error\n")
     except (OSError, ValueError) as exc:

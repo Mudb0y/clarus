@@ -977,6 +977,10 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         vec[Y_LAW_KIND] = nlaw == k ? CLARUS_LAW_FEAT(&law[r]) : 0;
         if (clarus_clm_int(m, hos[r], vec, &hs[r], s->omit_point_log ? NULL : &entries[r]) != 0)
             return CLARUS_E_DATA;
+#ifdef CLARUS_TRACE_HEIGHTS
+        if (watch != NULL)
+            clarus_trace_height(s, pause ? item : s->syl[item].seg0, r, hs[r], vec, Y_COUNT, NULL);
+#endif
     }
     vec[Y_H_NEXT] = CLARUS_FEAT_NOTYET_INT;
     if (nlaw == k)
@@ -986,6 +990,10 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
             if (clarus_pitch_law_height(L, &law[r], &h) == CLARUS_E_OK) {
                 hs[r] = h;
                 entries[r] = CLARUS_PITCH_ENTRY_LAW;
+#ifdef CLARUS_TRACE_HEIGHTS
+                if (watch != NULL)
+                    clarus_trace_height(s, s->syl[item].seg0, r, h, NULL, 0, &law[r]);
+#endif
             }
         }
     for (int r = 0; r < k; r++) {

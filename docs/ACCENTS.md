@@ -36,6 +36,11 @@ time accent-high
 
 ## Edit and listen
 
+To find an accent by listening, use the [pitch point
+inspector](HEIGHTS.md#finding-pitch-points-in-a-recording). With
+`--point` it replays the accent inputs from the selected syllable and
+shows the enclosing conditions of the matching line.
+
 Build from the checkout root. The following commands inspect the first
 example and render a sentence.
 

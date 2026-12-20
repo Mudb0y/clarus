@@ -511,6 +511,33 @@ void dc_accent_eval(const clarus_clm *m, int out)
     printf(" @0\n");
 }
 
+/* Only --explain accepts a raw trace. The rule syntax still requires named fields.
+   The same accent can have different layouts in different languages. Choose the
+   attributes exactly as clarus_pitch_law_height does. */
+static bool trace_attributes(char *p, int width, int16_t *v)
+{
+    const int first = width == CLARUS_LAW_ATTRS_V1 ? 0 : CLARUS_LAW_ATTRS_V1;
+    const int count = CLARUS_LAW_ATTRS_V1 + CLARUS_LAW_ATTRS;
+    for (int i = 0; i < count; i++) {
+        char *end = strchr(p, ',');
+        long long value;
+        if ((end != NULL) != (i + 1 < count))
+            return false;
+        if (end != NULL)
+            *end = '\0';
+        bool ok = clarus_datac_int(p, INT16_MIN, INT16_MAX, &value);
+        if (end != NULL) {
+            *end = ',';
+            p = end + 1;
+        }
+        if (!ok)
+            return false;
+        if (i >= first && i < first + width)
+            v[i - first] = (int16_t)value;
+    }
+    return true;
+}
+
 int dc_accent_explain(const clarus_clm *m, int out, const dc_dbg_out *debug, char *const *args, int n)
 {
     const char *name = clarus_clm_output_name(m, out);
@@ -525,6 +552,13 @@ int dc_accent_explain(const clarus_clm *m, int out, const dc_dbg_out *debug, cha
     if (!clarus_clm_program(m, out, timed, &program) || !(schema = fields(name, program.code[0]))) {
         fprintf(stderr, "clarus-datac: unknown accent layout '%s'\n", name);
         return -1;
+    }
+    if (!timed && n == 1 && !strncmp(args[0], "trace=", 6)) {
+        if (!trace_attributes(args[0] + 6, program.code[0], v)) {
+            fprintf(stderr, "clarus-datac: invalid accent height trace\n");
+            return -1;
+        }
+        n = 0;
     }
     for (int j = 0; j < n; j++) {
         int16_t x;
