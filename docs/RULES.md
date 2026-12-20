@@ -70,7 +70,9 @@ and other voice adjustments.
 
 To find a rule by ear, [list the sounds in a sentence](RHYTHM.md#finding-a-rule-by-ear)
 and select one by its start time. The same segment number works for
-its sound length and all its acoustic tracks.
+its sound length and all its acoustic tracks. To change the melody,
+[list the pitch points in a recording](HEIGHTS.md#finding-pitch-points-in-a-recording)
+and select one by its point number.
 
 Duration and acoustic programs share [phonetic groups](GROUPS.md)
 derived from each language's sound inventory. Use `rule_view.py` to

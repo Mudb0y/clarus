@@ -5,6 +5,67 @@ height of each point here and choose its [time](PLACEMENT.md). The
 synthesizer turns each height into a frequency using the current voice
 and phrase position.
 
+## Finding pitch points in a recording
+
+Start with a phrase you want to change. From the checkout, build the
+engine, save a recording and list the pitch targets from the same run.
+
+```sh
+zig build -Doptimize=ReleaseSmall
+python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --wav hello.wav
+```
+
+```text
+point  time_ms     Hz    seg  target            height source            entry
+    0       36  102.5      0  first.1           heights.rules            18
+    1      146  126.0      0  first.2           heights.rules            10
+  103      216   86.3      2  nuclear-final.1   heights-final.rules      254
+  104      325   78.2      2  nuclear-final.2   heights-final.rules      209
+  105      372   86.3      2  nuclear-final.3   heights-final.rules      66
+```
+
+These are the synthesizer's F0 targets in hertz. The pitch you measure
+in the WAV may differ. The point numbers also count other acoustic
+tracks, which explains the gap after 1. The `seg` column gives the
+start of the syllable or pause in the [sound list](RHYTHM.md#finding-a-rule-by-ear).
+Several points can belong to the same syllable. The target gives its
+role and the point's rank. When a rank borrows an earlier program, the
+program appears in parentheses beside the filename.
+
+In longer texts, each `# Stretch` heading marks a fresh clock.
+Times are relative to the start of that stretch. Point and segment
+numbers continue across stretches.
+
+To follow the first target of 好 at 216 ms, use its point number.
+
+```sh
+python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --point 103
+```
+
+The recording identifies entry 254. The inspector constructs **one
+example input** that reaches that entry and shows the matching lines.
+The trace omits the original pitch features, so other inputs reaching
+that entry may take a different path. In this example you can follow
+the [shared curve](#changing-the-final-syllable) to hear how it affects
+both points 103 and 105.
+
+An entry of `-` means there is no numbered height entry to inspect.
+For example, try the first point in this German phrase.
+
+```sh
+python3 tools/dev/rule_view.py dede pitch --text 'Ein kleiner Test mit fünf Wörtern.' --point 0
+```
+
+The 111.8 Hz target comes from [accent rules](ACCENTS.md). The trace
+identifies the file but omits the individual accent rule. For a fixed
+third height the inspector names the setting in `pitch.rules`.
+
+Use plain text in the language's native character repertoire and
+rebuild after editing. The viewer uses the default voice. For Polish
+it shows only the Polish part of the [blended voice](polish.md).
+Use a new filename each time you supply `--wav`. Use `--prefix DIR`
+if the build is installed outside `zig-out`.
+
 ## Edit a two-point ending
 
 In [Polish](../lang/plpl/data/heights.rules) a single decision sets

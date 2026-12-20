@@ -60,6 +60,10 @@ inputs and source agree. Use `--prefix` on each command if the build
 is outside `zig-out`. The optional `--wav` writes a new file and refuses
 to overwrite an existing one.
 
+If you see `# Stretch` headings, the start times below each heading
+count from the start of that stretch. Segment numbers continue across
+stretches.
+
 Use plain text without inline commands. The session uses the default
 voice and the language's native text encoding. A character outside
 that encoding causes an error. The viewer keeps the last transition
@@ -69,6 +73,9 @@ gives the model result before scheduling and voice adjustments.
 For a `.voice` track, the query shows the code for this input even
 when the voice uses a shared adjustment. The [default Polish voice](polish.md)
 also runs a US English model. The viewer shows its Polish inputs only.
+
+For pitch, [list the targets in the same phrase](HEIGHTS.md#finding-pitch-points-in-a-recording)
+and select one with `--point`. A single syllable can have several targets.
 
 ## Lengthening a Korean transition
 

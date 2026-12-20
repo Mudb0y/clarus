@@ -1,4 +1,4 @@
-"""Connect the two clarus-stage traces used by rule_view to inspect a spoken sound."""
+"""Read clarus-stage segment, feature and pitch traces for rule_view."""
 
 import csv
 from dataclasses import dataclass
@@ -16,6 +16,7 @@ VOWELS = {CATEGORIES["class"].index(name) for name in ("vowel", "diphthong")}
 @dataclass
 class Segment:
     number: int
+    stretch: int
     sound: str
     start: int
     duration: int
@@ -88,14 +89,41 @@ def read_segments(plan, features):
                     heads.add(syllable)
                     role = "nucleus"
                 inputs[role] = dur
-            segments[number] = Segment(number, row["sound"], int(row["start_ms"]), int(row["dur_ms"]),
-                                       int(row["lead_ms"]), role, inputs)
+            segments[number] = Segment(number, int(row["stretch"]), row["sound"], int(row["start_ms"]),
+                                       int(row["dur_ms"]), int(row["lead_ms"]), role, inputs)
     if not segments:
         raise ValueError("the text produced no speech segments")
     return segments
 
 
-def trace(prefix, language, text, wav=None):
+@dataclass
+class PitchPoint:
+    number: int
+    stretch: int
+    time: int
+    tenths: int
+    segment: int
+    rule: int
+
+
+def read_pitch(path):
+    """Keep the original point IDs, which also count non-pitch targets."""
+    points = {}
+    with path.open(encoding="ascii", newline="") as source:
+        for row in csv.DictReader(source, delimiter="\t", quoting=csv.QUOTE_NONE):
+            if row["param"] != "F0":
+                continue
+            number = int(row["point"])
+            if number in points:
+                raise ValueError(f"duplicate pitch point {number}")
+            points[number] = PitchPoint(number, int(row["stretch"]), int(row["time_ms"]), int(row["value"]),
+                                        int(row["seg"]), int(row["clarus_rule"]))
+    if not points:
+        raise ValueError("the text produced no pitch points")
+    return points
+
+
+def trace(prefix, language, text, wav=None, *, pitch=False):
     # Session text takes the same native bytes as tests/corpus/*-plain.cls.
     # Escape every byte to keep whitespace and backslashes inside one item.
     if not text.strip() or "\0" in text or "`" in text:
@@ -106,16 +134,19 @@ def trace(prefix, language, text, wav=None):
         session, plan, features = (Path(tmp) / s for s in ("input.cls", "plan.tsv", "features.tsv"))
         session.write_text(f"lang {language}\ntext {escaped}\nthen\n", encoding="ascii")
         audio = Path(tmp) / "speech.wav"
-        command = [prefix / "tools/clarus-stage", "--session", session, "--emit", f"L3={plan}",
-                   "--emit", f"features={features}"]
+        command = [prefix / "tools/clarus-stage", "--session", session]
+        if pitch:
+            command.extend(["--emit", f"L5={plan}"])
+        else:
+            command.extend(["--emit", f"L3={plan}", "--emit", f"features={features}"])
         if wav is not None:
             command.extend(["-w", audio])
         subprocess.run(command, stdout=subprocess.DEVNULL, check=True)
         try:
-            segments = read_segments(plan, features)
+            records = read_pitch(plan) if pitch else read_segments(plan, features)
         except (KeyError, IndexError) as exc:
             raise ValueError(f"incomplete trace from clarus-stage ({exc})") from exc
         if wav is not None:
             with audio.open("rb") as source, wav.open("xb") as dest:
                 shutil.copyfileobj(source, dest)
-        return segments
+        return records

@@ -24,6 +24,8 @@
     python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
     python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
     python3 tools/dev/rule_view.py zhcn nuclear.3 --try rise=1487,900
+    python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --wav hello.wav
+    python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --point 103
 
 Run from the checkout with Python 3.10+ and a host build of clarus-datac.
 For --text, build clarus-stage from the same sources with zig build.
@@ -58,13 +60,20 @@ ROLES = {"ordinary": "o", "first": "f", "only": "fl", "nuclear": "n", "final": "
 HEIGHTS = {f"{role}.{rank + 1}": f"h-{code}{rank}" for role, code in ROLES.items() for rank in range(4)}
 
 
-def height_source(base, heading):
+def height_files(base):
     for path in sorted(base.glob("heights*.rules")):
         with path.open(encoding="utf-8") as source:
             for line in source:
                 words = line.split()
-                if words and words[0] in HEIGHTS and heading in words:
-                    return path
+                if words and words[0] in HEIGHTS:
+                    for name in words:
+                        yield name, path
+
+
+def height_source(base, heading):
+    for name, path in height_files(base):
+        if name == heading:
+            return path
     raise ValueError(f"no editable height program for {heading} in {base}")
 
 
@@ -508,29 +517,95 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
         print(f"  {len(changes) - limit} more changes grouped by value")
 
 
+def pitch_source(rule, outputs, constants):
+    """Decode CLARUS_PITCH_RULE in model/pitch.h and the rank fallback in pitch.c."""
+    roles = ("ordinary", "first", "nuclear", "final", "nuclear-final", "only", "pause")
+    cls, entry = divmod(rule, 65536)
+    role, rank = divmod(cls, 4)
+    if not 0 <= role < len(roles):
+        raise ValueError(f"unknown pitch class {cls}")
+    target = f"{roles[role]}.{rank + 1}"
+    if entry == 65534:
+        return target, "accents.rules", None
+    if entry == 65535:
+        return target, "forced", None
+    for i in range(rank, -1, -1):
+        heading = f"{roles[role]}.{i + 1}"
+        key = HEIGHTS.get(heading)
+        if key and key in outputs and "t" + key[1:] in outputs:
+            if heading in constants:
+                return target, "pitch.rules", None
+            return target, heading, entry
+    raise ValueError(f"no height and placement for {target}, rebuild clarus-stage")
+
+
+def spoken_rows(records, number):
+    """Keep local times visibly attached to the stretch where the clock started."""
+    separate = len({record.stretch for record in records.values()}) > 1
+    previous = None
+    for record in records.values() if number is None else [records[number]]:
+        if separate and record.stretch != previous:
+            print(f"# Stretch {record.stretch} (times from the start of this stretch)")
+            previous = record.stretch
+        yield record
+
+
+def pitch_view(base, points, number):
+    if number is not None and number not in points:
+        raise ValueError(f"no pitch point {number} in this text")
+    with (base / "pitch.layout").open(encoding="utf-8") as layout:
+        outputs = {row.split()[1] for row in layout if row.startswith("map ")}
+    settings = (base / "pitch.rules").read_text(encoding="utf-8")
+    constants = {f"{role}.3" for role in re.findall(r"^(\w+)-third-height ", settings, re.M)}
+    files = dict(height_files(base))
+    print("point  time_ms     Hz    seg  target            height source            entry")
+    for pt in spoken_rows(points, number):
+        target, source, entry = pitch_source(pt.rule, outputs, constants)
+        label = "-" if entry is None else str(entry)
+        file = source
+        if entry is not None:
+            if source not in files:
+                raise ValueError(f"no editable height program for {source} in {base}")
+            file = files[source].name
+            if source != target:
+                file += f" ({source})"
+        print(f"{pt.number:5}  {pt.time:7} {pt.tenths / 10:6.1f}  {pt.segment:5}  {target:16}  {file:23}  {label}")
+        if number is not None:
+            if entry is not None:
+                print("\nThe recording identifies the entry. The source below uses one example input for it.")
+                return source, entry
+            if source == "accents.rules":
+                print(f"\n{base / source} supplies the height. The recording omits the individual accent rule.")
+            elif source == "pitch.rules":
+                print(f"\nSee {target.split('.')[0]}-third-height in {base / source}.")
+    return "pitch", None
+
+
 def spoken_context(parser, args, base):
     from spoken import trace
 
-    listing = args.track == "segments"
+    listing = args.track in ("segments", "pitch")
     if listing and args.segment is not None:
         parser.error("select a duration or acoustic track with --segment")
     if not listing and args.track not in DURATIONS and args.track.removesuffix(".voice") not in ACOUSTICS:
-        parser.error("--text requires segments, a duration or an acoustic track")
+        parser.error("--text requires segments, pitch, a duration or an acoustic track")
     if not listing and args.segment is None:
         parser.error("select --segment N from the segments listing")
     try:
-        segments = trace(args.prefix, args.language, args.text, args.wav)
+        records = trace(args.prefix, args.language, args.text, args.wav, pitch=args.track == "pitch")
         if args.language == "plpl":
             print("Polish inputs only. The default voice blends these with a US English rendering.")
-        if args.segment is not None and args.segment not in segments:
+        if args.track == "pitch":
+            args.track, args.entry = pitch_view(base, records, args.point)
+            return []
+        if args.segment is not None and args.segment not in records:
             raise ValueError(f"no segment {args.segment} in this text")
         print("  seg  sound    start_ms  dur_ms lead_ms  duration   transition")
+        for segment in spoken_rows(records, args.segment):
+            print(segment.summary())
         if listing:
-            for segment in segments.values():
-                print(segment.summary())
             return []
-        segment = segments[args.segment]
-        print(segment.summary())
+        segment = records[args.segment]
         if args.track.endswith(".voice"):
             print("Voice code for this input. The voice may use the shared adjustment instead.")
         stage = "timing" if args.track in DURATIONS else "targets"
@@ -545,12 +620,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("language", help="language directory name, e.g. fifi")
     parser.add_argument("track", help="transition, consonant, nucleus, pitch role.rank, acoustic track, "
-                                     "track.voice, targets, groups or segments")
+                                     "track.voice, targets, groups, pitch or segments")
     parser.add_argument("context", nargs="*", help="feature=value pairs for clarus-datac")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--text", help="trace plain text with the installed clarus-stage")
     parser.add_argument("--wav", type=Path, help="save the same --text rendition to a new WAV file")
     parser.add_argument("--segment", type=int, help="sound number from the segments listing for --text")
+    parser.add_argument("--point", type=int, help="point number from the pitch listing for --text")
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
                       help="preview a level, length, endpoint, contour LINE=H or decline NAME=START,END")
@@ -570,12 +646,14 @@ def main():
         parser.error("expected feature=value")
     base = Path("lang") / args.language / "data"
     inputs = [base / f for f in ("phones.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv")]
+    if args.point is not None and args.track != "pitch":
+        parser.error("--point requires the pitch listing")
     if args.text is None:
-        if args.track == "segments" or args.segment is not None or args.wav is not None:
-            parser.error("segments, --segment and --wav require --text")
+        if args.track in ("segments", "pitch") or args.segment is not None or args.wav is not None:
+            parser.error("segments, pitch, --segment, --point and --wav require --text")
     else:
         args.context = spoken_context(parser, args, base)
-        if args.track == "segments":
+        if args.track in ("segments", "pitch"):
             return
     if args.track == "targets":
         if args.context or args.change is not None or args.try_group is not None or args.entry is not None or args.uses is not None:

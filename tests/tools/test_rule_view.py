@@ -10,8 +10,53 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
-from rule_view import ACOUSTICS, acoustic_sources, level_edit, level_names, source_view
-from spoken import read_segments, trace
+from rule_view import (ACOUSTICS, acoustic_sources, level_edit, level_names, pitch_source, pitch_view,
+                       source_view, spoken_rows)
+from spoken import read_pitch, read_segments, trace
+
+
+class PitchViewer(unittest.TestCase):
+    def test_pitch_columns_and_source(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "points.tsv"
+            path.write_text(
+                "utt\tstretch\tpoint\ttime_ms\tparam\tvalue\tseg\tseg_at\tkind\tclarus_rule\n"
+                "1\t0\t0\t36\tF0\t1025\t0\t0\tpoint\t262162\n"
+                "1\t0\t2\t0\tAV\t48\t0\t0\tpoint\t16782554\n"
+                "1\t0\t103\t216\tF0\t863\t2\t3\tpoint\t1048830\n", encoding="ascii")
+            points = read_pitch(path)
+            with path.open("a", encoding="ascii") as output:
+                output.write("1\t1\t123\t36\tF0\t1025\t5\t5\tpoint\t262162\n")
+            more = read_pitch(path)
+        self.assertEqual(list(points), [0, 103])
+        output = StringIO()
+        data = ROOT / "lang/zhcn/data"
+        with redirect_stdout(output):
+            self.assertEqual(pitch_view(data, points, 103), ("nuclear-final.1", 254))
+        self.assertEqual(output.getvalue().splitlines()[1].split(),
+                         ["103", "216", "86.3", "2", "nuclear-final.1", "heights-final.rules", "254"])
+        with self.assertRaisesRegex(ValueError, "no pitch point"):
+            pitch_view(data, points, 2)
+        output = StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(pitch_view(data, more, 123), ("first.1", 18))
+        self.assertIn("# Stretch 1", output.getvalue())
+        self.assertNotIn("# Stretch 0", output.getvalue())
+
+    def test_rank_fallback_and_constants(self):
+        # A rank is eligible only when it has both a height and a time.
+        outputs = {"h-o2", "h-o1", "t-o1"}
+        self.assertEqual(pitch_source((2 << 16) | 7, outputs, set()), ("ordinary.3", "ordinary.2", 7))
+        outputs.add("t-o2")
+        self.assertEqual(pitch_source(2 << 16, outputs, {"ordinary.3"}), ("ordinary.3", "pitch.rules", None))
+        with self.assertRaisesRegex(ValueError, "no height and placement"):
+            pitch_source(7, outputs, set())
+
+    def test_special_entries(self):
+        for code, label in ((65534, "accents.rules"), (65535, "forced")):
+            self.assertEqual(pitch_source((4 << 16) | code, set(), set()), ("first.1", label, None))
+        with self.assertRaisesRegex(ValueError, "unknown pitch class"):
+            pitch_source(28 << 16, set(), set())
 
 
 class SpokenViewer(unittest.TestCase):
@@ -55,6 +100,13 @@ class SpokenViewer(unittest.TestCase):
         self.layout.write_text("uses dur absent int\n", encoding="ascii")
         with self.assertRaisesRegex(ValueError, "missing dur features"):
             sound.context(self.layout, "consonant")
+
+    def test_stretch_times(self):
+        output = StringIO()
+        with redirect_stdout(output):
+            starts = [sound.start for sound in spoken_rows(self.sounds, None)]
+        self.assertEqual(starts, [0, 70, 120, 0])
+        self.assertEqual(output.getvalue().count("# Stretch"), 2)
 
     def test_syllable_head_and_pause(self):
         self.assertEqual([s.role for s in self.sounds.values()], ["nucleus", "consonant", "pause", "nucleus"])
