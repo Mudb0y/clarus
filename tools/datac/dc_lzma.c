@@ -1,9 +1,9 @@
 /*
- * tools/datac/dc_lzma.c -- pure-C11 raw LZMA1 compressor (lc=3, lp=0, pb=2).
+ * tools/datac/dc_lzma.c -- pure-C11 raw LZMA1 compressor (lp=0).
  *
  * Host build-tool compressor for clarus-datac --bundle. Produces standard raw LZMA1 streams
  * decoded by src/pack/lzma.c (clarus_lzma_decode) with zero external dependencies.
- * Uses a bounded suffix tree per four-byte hash and a price-guided dynamic-programming optimal parser.
+ * Uses a bounded suffix tree per four-byte hash and a price-guided dynamic-programming parser.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -74,7 +74,7 @@ typedef struct opt_node {
     uint32_t price;
     uint32_t prev;
     uint32_t dist;     /* UINT32_MAX: literal; 0..3: rep0..rep3; >=4: normal match dist = dist - 4 */
-    uint16_t len;      /* 1 for literal or shortrep; 2..273 for match/rep */
+    uint16_t len;      /* Length of the first symbol on this path from prev. */
     uint8_t  state;
     uint32_t rep[4];
 } opt_node;
@@ -609,6 +609,67 @@ static void update_node_state(opt_node *opt, uint32_t cur)
         opt[cur].rep[0] = dist - 4u;
         opt[cur].state = (uint8_t)(st < 7u ? 7u : 10u);
     }
+    /* A longer edge appends one literal and a long rep0. The distance
+       list stays as above. The literal puts the state below 7, so the
+       repeat always ends in state 8. */
+    if (cur - prev > opt[cur].len)
+        opt[cur].state = 8;
+}
+
+/* The cheapest path to the mismatch can discard a distance that
+   becomes useful one byte later. Price the whole run as one edge
+   without replacing the best path to either intermediate position.
+   Only ordinary LZMA symbols reach the stream. */
+static void resume_match(lz_enc *e, const uint8_t *raw, size_t size, size_t pos, uint32_t cur,
+                         uint32_t len, uint32_t dist, uint32_t *end)
+{
+    /* Bound the entire edge like a single match. Leave room for the
+       literal and at least two more bytes at the same distance. */
+    if (len + 3u > ENC_MAX_LEN || size - pos < len + 3u)
+        return;
+    const opt_node *start = &e->opt[cur];
+    uint32_t offset = dist < 4u ? start->rep[dist] : dist - 4u;
+    size_t after = pos + len, from = after - offset;
+    if (raw[after + 1u] != raw[from] || raw[after + 2u] != raw[from + 1u])
+        return;
+    size_t cap = size - pos < ENC_MAX_LEN ? size - pos : ENC_MAX_LEN;
+    uint32_t extra = match_len_at(raw, after + 1u, from, cap - len - 1u);
+    uint32_t next = cur + len + 1u + extra;
+    uint32_t ps = (uint32_t)pos & e->pos_mask;
+    uint8_t state = start->state;
+    uint32_t price = start->price;
+    if (dist < 4u) {
+        price += p_rep_prefix(e, dist, state, ps) + p_len(e, &e->m.rep_len, len - 2u, ps);
+        state = (uint8_t)(state < 7u ? 8u : 11u);
+    } else {
+        price += p_match(e, len, offset, state, ps);
+        state = (uint8_t)(state < 7u ? 7u : 10u);
+    }
+    ps = (uint32_t)after & e->pos_mask;
+    price += p_bit(e, e->m.is_match[state][ps], 0) +
+             p_lit(e, state, raw[after - 1u], raw[after], raw[from - 1u]);
+    ps = (uint32_t)(after + 1u) & e->pos_mask;
+    price += p_rep_prefix(e, 0, next_lit_state(state), ps) +
+             p_len(e, &e->m.rep_len, extra - 2u, ps);
+    while (*end < next)
+        e->opt[++*end].price = ENC_INF_PRICE;
+    if (price < e->opt[next].price) {
+        e->opt[next].price = price;
+        e->opt[next].prev = cur;
+        e->opt[next].dist = dist;
+        e->opt[next].len = (uint16_t)len;
+    }
+}
+
+static void resume_matches(lz_enc *e, const uint8_t *raw, size_t size, size_t pos, uint32_t cur,
+                           const lz_match *matches, uint32_t count, const uint32_t rep_len[4],
+                           uint32_t *end)
+{
+    for (uint32_t i = 0; i < count; i++)
+        resume_match(e, raw, size, pos, cur, matches[i].len, matches[i].dist + 4u, end);
+    for (uint32_t i = 0; i < 4; i++)
+        if (rep_len[i] >= 2u)
+            resume_match(e, raw, size, pos, cur, rep_len[i], i, end);
 }
 
 int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsigned pos_bits,
@@ -784,6 +845,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
         }
 
         uint32_t cur = 0;
+        resume_matches(e, raw, raw_len, pos, cur, ms, nm, rep_lens, &len_end);
         size_t mf_pos = pos + 1u;
         for (;;) {
             cur++;
@@ -879,6 +941,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
                     }
                 }
             }
+            resume_matches(e, raw, raw_len, pcur, cur, ms, c_nm, c_rlens, &len_end);
             /* Normal matches */
             if (c_nm > 0) {
                 uint32_t l = 2u;
@@ -906,6 +969,15 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
             uint32_t steps = 0, x = cur;
 
             while (x > 0) {
+                uint32_t span = x - e->opt[x].prev;
+                if (span > e->opt[x].len) {
+                    /* Backwards order. Each symbol consumes at least
+                       one byte, so steps is bounded by the input span. */
+                    e->path_dist[steps] = 0;
+                    e->path_len[steps++] = (uint16_t)(span - e->opt[x].len - 1u);
+                    e->path_dist[steps] = UINT32_MAX;
+                    e->path_len[steps++] = 1;
+                }
                 e->path_dist[steps] = e->opt[x].dist;
                 e->path_len[steps] = e->opt[x].len;
                 steps++;

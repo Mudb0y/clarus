@@ -206,6 +206,15 @@ A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `c
 means that the pool is stored verbatim. On first use the runtime reconstructs the family
 once and keeps the original eight-byte-aligned sections in its cache.
 
+The [host compressor](../tools/datac/dc_lzma.c) can reuse a matching
+sequence interrupted by one different byte. For example, after storing
+`abcXdef` it can encode `abcYdef` as a three-byte match, a literal `Y`
+and a three-byte repeat at the same distance. The encoder considers
+the combined price when the cheapest prefix alone would discard that
+distance. It bounds the combined length by the existing 273-byte match
+limit. The decoder reads ordinary LZMA1 symbols. This optimization
+changes neither the pool contents nor the decoder's memory requirements.
+
 **CF01.** The magic is followed by a little-endian 32-bit section count, one nine-byte entry
 per section (one codec byte and two little-endian 32-bit lengths, original and encoded),
 then the encoded sections in directory order. The lengths exclude alignment padding and the

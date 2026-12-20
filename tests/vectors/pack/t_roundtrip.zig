@@ -183,6 +183,28 @@ pub fn main(init: std.process.Init) !void {
     // ---- the same bytes, however written --------------------------------------------------------
     _ = try r.datac(try withFiles(&t, &.{ "--schema", schema, "-o", t.tmpPath("model2.pack") }, g), null);
     r.sameFiles("compiling twice", model_pack, t.tmpPath("model2.pack"));
+    // The generated tables repeat keys and values with small differences.
+    // Bundling also exercises the host compressor and its full pool decode check.
+    const bundled = t.tmpPath("bundle.c");
+    const again = t.tmpPath("again.c");
+    const input = t.fmt("test={s}", .{gen_pack});
+    for ([_][]const u8{ bundled, again }) |path| {
+        const run = try r.datac(&.{ "--bundle", "-o", path, input }, null);
+        if (run.status != 0) {
+            r.t.report("FAIL compressing the generated family", .{});
+            indent(&t, run.err);
+        }
+    }
+    r.sameFiles("compressing the same family twice", bundled, again);
+    const bundle = t.read(bundled) catch "";
+    const marker = "(const uint8_t *)clarus_pack_chunk_0, ";
+    r.n += 1;
+    if (std.mem.find(u8, bundle, marker)) |at| {
+        const lengths = bundle[at + marker.len ..];
+        if (std.mem.startsWith(u8, lengths, "0u,"))
+            t.report("FAIL the repetitive family was stored uncompressed", .{});
+    } else t.report("FAIL missing the generated family", .{});
+
     const model_c = t.tmpPath("model.c");
     _ = try r.datac(try withFiles(&t, &.{ "--schema", schema, "--embed", "clarus_pack_test", "-o", model_c }, g), null);
     const pack_bytes = t.read(model_pack) catch "";
