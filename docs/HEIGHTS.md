@@ -131,5 +131,6 @@ The compiler checked all 109,113 reference regions in the 186
 nonconstant height outputs across 15 languages at migration. Each
 program preserves the original diagnostic entries separately from its
 editable answers. The [binary format](FORMATS.md) uses forward skips
-and signed returns. The editable build still needs `pitch.clm` for
-model declarations, checks and diagnostic partitions.
+and signed returns. The VM build uses [pitch layouts](LAYOUTS.md) for
+declarations, probes and diagnostic partitions. Reference comparisons
+use `pitch.clm`.

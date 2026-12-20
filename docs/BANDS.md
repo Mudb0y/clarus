@@ -553,6 +553,5 @@ column of its row. The compiler checks the selected record, including
 point count, anchors and values, against the reference over the
 combined input regions.
 The 135 outputs retain 92,582 diagnostic entries. Contradictory tests
-make 55 of those entries unreachable. The compiler still needs the
-reference model for diagnostics, comparison and the other acoustic
-tracks.
+make 55 of those entries unreachable. The [target layouts](LAYOUTS.md)
+supply diagnostic numbering. Reference comparisons use `targets.clm`.

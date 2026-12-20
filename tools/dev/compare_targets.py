@@ -16,6 +16,7 @@ import re
 import subprocess
 import sys
 import tempfile
+from contextlib import contextmanager
 from pathlib import Path
 
 
@@ -85,12 +86,67 @@ def stage_rules(data: Path, stage: str) -> list[Path]:
     return [data / f"{stage}.rules", *sources]
 
 
-def evaluate(prefix: Path, pack: Path, sources: list[Path], stage: str, queries: bytes) -> list[bytes]:
+def evaluator(prefix: Path, pack: Path, sources: list[Path], stage: str):
     tool = prefix / "host/clarus-datac"
     subprocess.run([tool, "-o", pack, *sources], check=True)
-    result = subprocess.run([tool, "--eval", stage, "--pack", pack],
-                            input=queries, stdout=subprocess.PIPE, check=True)
+    return [tool, "--eval", stage, "--pack", pack]
+
+
+def evaluate(prefix: Path, pack: Path, sources: list[Path], stage: str, queries: bytes) -> list[bytes]:
+    command = evaluator(prefix, pack, sources, stage)
+    result = subprocess.run(command, input=queries, stdout=subprocess.PIPE, check=True)
     return result.stdout.splitlines()
+
+
+@contextmanager
+def answers(command, queries):
+    # Each process has its own file position and can keep reading input
+    # while we drain its output. Expanded pitch records can span gigabytes.
+    with queries.open("rb") as source, subprocess.Popen(command, stdin=source, stdout=subprocess.PIPE) as process:
+        yield process.stdout
+    if process.returncode:
+        raise subprocess.CalledProcessError(process.returncode, command)
+
+
+def summary(answer):
+    if len(answer) <= 256:
+        return repr(answer)
+    return f"{answer[:100]!r} ... {answer[-60:]!r} ({len(answer)} bytes)"
+
+
+def difference(query, old, new):
+    # An expanded accent record begins with the number of input fields.
+    # Each row has those fields and one height or two placement values.
+    if query.startswith(("law-", "time-")) and old.startswith(b"= ") and new.startswith(b"= "):
+        a, b = old.split(), new.split()
+        if len(a) >= 3 and len(b) >= 3 and a[1] == b[1] and a[1].isdigit():
+            width = int(a[1]) + (2 if query.startswith("time-") else 1)
+            for i, (x, y) in enumerate(zip(a[2:-1], b[2:-1])):
+                if x != y:
+                    row, field = divmod(i, width)
+                    values = b"reference " + x + b", candidate " + y
+                    return f"accent row {row + 1}, field {field + 1}, " + values.decode("ascii", "replace")
+            if len(a) != len(b):
+                return f"accent record length differs, reference {len(a) - 2} values, candidate {len(b) - 2}"
+            if a[-1] != b[-1]:
+                return f"accent entry differs, reference {a[-1]!r}, candidate {b[-1]!r}"
+    return f"reference {summary(old)}\ncandidate {summary(new)}"
+
+
+def compare_answers(queries, reference, candidate, entries):
+    count = 0
+    with queries.open(encoding="utf-8") as lines, answers(reference, queries) as a, answers(candidate, queries) as b:
+        for line in lines:
+            old = a.readline().rstrip(b"\r\n")
+            new = b.readline().rstrip(b"\r\n")
+            if entries is not None and not old.endswith(f" @{entries[count]}".encode()):
+                raise ValueError(f"input {line}expected entry @{entries[count]}, reference {summary(old)}")
+            if old != new or not old.startswith(b"=") or b"@" not in old:
+                raise ValueError(f"input {line}{difference(line, old, new)}")
+            count += 1
+        if a.readline() or b.readline():
+            raise ValueError(f"extra answers after {count} queries")
+    return count
 
 
 def entry_queries(path: Path, outputs):
@@ -123,29 +179,29 @@ def compare(data: Path, args, temp: Path) -> tuple[int, int, int]:
     outputs = re.findall(r"^tree (\S+) (\w+) (?:ms|int|record)\b", model, re.M)
     if not outputs:
         raise ValueError(f"no {stage} trees in {data}")
-    lines, entries, skipped = [], None, 0
-    if args.all_entries:
-        lines, entries, skipped = entry_queries(sources[-1], outputs)
-    else:
-        for feature_set in sorted({group for _, group in outputs}):
-            names = [name for name, group in outputs if group == feature_set]
-            for context in contexts(data, model, args.samples, feature_set):
-                lines.extend(f"{name} {context}\n" for name in names)
-    queries = "".join(lines).encode()
-    original = evaluate(args.baseline, temp / "reference.pack", sources, stage, queries)
+    queries = temp / "queries.txt"
+    entries, skipped = None, 0
+    with queries.open("w", encoding="utf-8", newline="\n") as stream:
+        if args.all_entries:
+            lines, entries, skipped = entry_queries(sources[-1], outputs)
+            stream.writelines(lines)
+            del lines
+        else:
+            for feature_set in sorted({group for _, group in outputs}):
+                names = [name for name, group in outputs if group == feature_set]
+                for context in contexts(data, model, args.samples, feature_set):
+                    stream.writelines(f"{name} {context}\n" for name in names)
+    original = evaluator(args.baseline, temp / "reference.pack", sources, stage)
     sources = sources[:2] + [data / "codes-core.tsv", data / "codes.tsv", data / f"{stage}.layout"]
     sources.extend(stage_rules(data, stage))
-    edited = evaluate(args.candidate, temp / "rules.pack", sources, stage, queries)
-    if len(original) != len(lines) or len(edited) != len(lines):
-        raise ValueError(f"{data} expected {len(lines)} answers, got {len(original)} and {len(edited)}")
-    for i, (line, old, new) in enumerate(zip(lines, original, edited)):
-        if entries is not None and not old.endswith(f" @{entries[i]}".encode()):
-            raise ValueError(f"{data} input {line}expected entry @{entries[i]}, reference {old!r}")
-        if old != new or not old.startswith(b"=") or b"@" not in old:
-            raise ValueError(f"{data} input {line}reference {old!r}\ncandidate {new!r}")
+    edited = evaluator(args.candidate, temp / "rules.pack", sources, stage)
+    try:
+        matches = compare_answers(queries, original, edited, entries)
+    except ValueError as error:
+        raise ValueError(f"{data} {error}") from error
     suffix = f"  {skipped} unreachable" if args.all_entries else ""
-    print(f"{data.parent.name}  {len(outputs)} outputs  {len(lines)} matches{suffix}", flush=True)
-    return len(outputs), len(lines), skipped
+    print(f"{data.parent.name}  {len(outputs)} outputs  {matches} matches{suffix}", flush=True)
+    return len(outputs), matches, skipped
 
 
 def main():

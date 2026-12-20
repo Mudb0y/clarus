@@ -116,5 +116,5 @@ The original training procedure is unknown. The conditions for
 Portuguese stop strength, Finnish tap times and Korean Z still
 contain many empirical exceptions. The AF and AB tracks make
 independent decisions even when they share timing. The compiler
-uses the local model for diagnostics, comparison and the remaining
-acoustic tracks.
+uses [target layouts](LAYOUTS.md) for diagnostic entries and the
+original model for comparison.

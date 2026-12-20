@@ -130,9 +130,10 @@ contexts. For example, German retains many exceptions depending on
 the number of words and syllables. Their agreement with the model
 does not establish a general linguistic explanation.
 
-The compiler uses each reference tree to preserve diagnostic entry
-numbers. It partitions the inputs at thresholds and membership changes
-and checks every reachable region with and without tracing. A deliberate
+The [timing layouts](LAYOUTS.md) preserve diagnostic entry numbers.
+During reference checks the compiler partitions the inputs at thresholds
+and membership changes. It checks every reachable region with and
+without tracing. A deliberate
 edit can change the result in a normal build. The comparison build
 reports a counterexample for such a change. The VM runs the compiled
 clauses directly and skips diagnostic clauses during normal speech.

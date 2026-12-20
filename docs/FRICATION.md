@@ -122,5 +122,5 @@ Some choices remain empirical. In particular, the
 [Brazilian Portuguese bypass](../lang/ptbr/data/frication.rules)
 uses many contextual exceptions to choose between 50 and 60 dB for
 the release of b and p. The files preserve these decisions. The
-original training procedure is unknown. The compiler still uses
-the local models for comparison, diagnostics and the remaining tracks.
+original training procedure is unknown. The [target layouts](LAYOUTS.md)
+supply diagnostic entries. Use `targets.clm` for comparison.

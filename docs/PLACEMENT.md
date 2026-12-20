@@ -196,6 +196,7 @@ history and licensing of earlier measurements remain unverified.
 
 The editable build replaces 188 pitch time outputs across 15 languages.
 At migration the checker covered 96,110 input regions, preserving
-96,110 diagnostic entries. The reference models still supply the
-comparison, diagnostic partitions and model declarations. For the
-execution and diagnostic encodings see [the format reference](FORMATS.md).
+96,110 diagnostic entries. The [pitch layouts](LAYOUTS.md) supply
+diagnostic partitions and model declarations. The reference models
+serve as comparison inputs. For the execution and diagnostic encodings
+see [the format reference](FORMATS.md).

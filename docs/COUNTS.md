@@ -197,5 +197,5 @@ categorical values by which tests distinguish them. It checks each
 reachable region against the reference output and preserves the original
 diagnostic number even where neighboring regions give the same count.
 The 68 programs at migration covered 12,728 regions and 12,727 diagnostic
-entries. The original files remain inputs to the compiler for validation,
-diagnostics and the other pitch outputs.
+entries. The [pitch layouts](LAYOUTS.md) preserve these numbers.
+Use `pitch.clm` for comparisons with the original measurements.

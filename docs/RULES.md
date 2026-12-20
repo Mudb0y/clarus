@@ -124,10 +124,21 @@ python3 tools/dev/compare_targets.py work/baseline zig-out --all-entries --timin
 python3 tools/dev/compare_targets.py work/baseline zig-out --all-entries --pitch
 ```
 
-Both compilers read the same reference models in this checkout. Only
-the candidate reads the paired rule files. The first command compares
-acoustic records. The next two cover timing and pitch, including the
-expanded accent records. Add `--language enus` to check a single locale.
+The baseline compiler reads reference models from the checkout. The
+candidate reads [layouts](LAYOUTS.md) and rules from the same directory.
+The checker writes each language's queries to a temporary file. It
+compares answers as they arrive, so large expanded pitch records stay
+in memory for just one query at a time. The first command checks acoustic
+records. The next two cover timing and pitch, including the expanded
+accent records. Add `--language enus` to check a single locale.
+
+For an [accent program](ACCENTS.md), the first differing row and field
+are numbered from one in the expanded record. Count the conditions
+first, then the answer. A height has one answer field. A placement has
+a span and percentage. For example, changing the first `110%` answer
+in [French `height accent-high`](../lang/frfr/data/accents.rules) to
+`111%` reports `law-h` row 5, field 33. The 32 conditions agree and
+the height differs.
 
 The checker finds one input for each reachable reference entry.
 For each signed feature it considers the intervals separated by

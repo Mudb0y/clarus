@@ -168,7 +168,7 @@ choice consistent with the measured values. The original training
 procedure is unknown.
 
 Many individual timings still depend on empirical exceptions.
-The compiler uses the reference for comparison, diagnostic entries
-and the other acoustic tracks. The VM runs the new rules through
+The [target layout](LAYOUTS.md) preserves diagnostic entries.
+The VM runs the new rules through
 the [record placement instructions](FORMATS.md), with independent
 trace data for the two controls.

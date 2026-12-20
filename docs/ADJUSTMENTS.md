@@ -795,9 +795,10 @@ and measured records of the local Clarus `targets.clm` files at commit
 records. Their earlier training history has not been independently
 verified. No external implementation material was consulted for this work.
 
-The original files still supply the reference outputs, feature bindings,
-pooled values and the other tracks. The compiler interns a new value when
-an edit needs one. A rule build omits the selected trees from the runtime.
+The [target layouts](LAYOUTS.md) supply feature bindings, time shapes
+and diagnostic entry numbers. The compiler builds the record pools from
+the rules. It reads the original tree outputs for comparison when running
+`--check`.
 The current files replace 288 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
 all 75 bandwidth voice outputs, all 30 upper formant voice outputs,
@@ -844,14 +845,14 @@ from the phrase end. Comparing DI and OQ within each region revealed
 the common 15-row decision for long words in comma phrases and the
 moving test around s. Most phonetic exceptions in short words are
 still empirical. These programs replace voice adjustments only. The
-underlying OQ and DI targets still come from the acoustic model.
+underlying OQ and DI targets come from [glottal rules](GLOTTAL.md).
 
 For frication we compared point counts separately from the changed
 levels. This exposed the common four-band response to `_s`, the 3 dB
 increases on several languages' second bands and the German tilt
 coefficients. The model check covers the unchanged points, including
 fifth points on German stops. Some sound groups still describe
-empirical exceptions. The original model still supplies the base levels.
+empirical exceptions. Edit the base levels in the [frication rules](FRICATION.md).
 
 Comparing the AF records revealed that coefficients −8, −10 and
 −20 occur with offsets −3, −4 and −9 dB respectively. Calibration
