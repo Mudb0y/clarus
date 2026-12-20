@@ -686,12 +686,92 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
     return true;
 }
 
+typedef struct {
+    unsigned id, count;
+    dc_predicate test;
+} test_rank;
+
+static int most_used(const void *pa, const void *pb)
+{
+    const test_rank *a = pa, *b = pb;
+    if (a->count != b->count)
+        return a->count > b->count ? -1 : 1;
+    return (int)a->id - (int)b->id;
+}
+
+static int by_feature(const void *pa, const void *pb)
+{
+    const test_rank *a = pa, *b = pb;
+    if (a->test.pos != b->test.pos)
+        return a->test.pos - b->test.pos;
+    if (a->test.op != b->test.op)
+        return a->test.op - b->test.op;
+    if (a->test.arg != b->test.arg)
+        return a->test.arg < b->test.arg ? -1 : 1;
+    return (int)a->id - (int)b->id;
+}
+
+static void remap_clauses(dc_clause *rows, unsigned count, const uint16_t *map)
+{
+    for (unsigned i = 0; i < count; i++)
+        for (unsigned j = 0; j < rows[i].n; j++) {
+            uint16_t op = rows[i].ops[j];
+            rows[i].ops[j] = (uint16_t)((op & DC_NEGATE) | map[op & DC_TEST_ID]);
+        }
+}
+
+/* Rank by emitted instructions. A shared prefix is encoded once per
+   block and each reference branch contributes one diagnostic step.
+   Only synthesis predicates move. Keep the diagnostic-only suffix,
+   clause order and entry numbers fixed. Run the proof on the result. */
+static void order_tests(dc_select *s)
+{
+    unsigned n = s->header.terms;
+    if (!dc_tagged(s) || n <= 32)
+        return;
+    test_rank *rank = dc_grow(NULL, (size_t)n * sizeof *rank);
+    for (unsigned i = 0; i < n; i++)
+        rank[i] = (test_rank){ i, 0, s->tests[i] };
+    for (unsigned i = 0; i < s->header.rules; i++) {
+        const dc_clause *row = &s->rules[i];
+        unsigned first = !i || (s->band && i == s->band->split) ? 0 : dc_shared_tests(row - 1, row);
+        for (unsigned j = first; j < row->n; j++)
+            rank[row->ops[j] & DC_TEST_ID].count++;
+    }
+    for (int i = 0; i < s->nref; i++)
+        if (s->ref[i].test.op != CLM_N_LEAF && s->ref_test[i] < n)
+            rank[s->ref_test[i]].count++;
+    /* Each ID leaves two low bits for flags. The first 32 fit one byte
+       and the first 4096 fit two. Group by feature within each width
+       so the compressed columns see runs of similar tests. */
+    qsort(rank, n, sizeof *rank, most_used);
+    qsort(rank, 32, sizeof *rank, by_feature);
+    qsort(rank + 32, (n < 4096 ? n : 4096) - 32, sizeof *rank, by_feature);
+    if (n > 4096)
+        qsort(rank + 4096, n - 4096, sizeof *rank, by_feature);
+    uint16_t *map = dc_grow(NULL, s->header.total * sizeof *map);
+    for (unsigned i = 0; i < n; i++) {
+        s->tests[i] = rank[i].test;
+        map[rank[i].id] = (uint16_t)i;
+    }
+    for (unsigned i = n; i < s->header.total; i++)
+        map[i] = (uint16_t)i;
+    for (int i = 0; i < s->nref; i++)
+        if (s->ref[i].test.op != CLM_N_LEAF)
+            s->ref_test[i] = map[s->ref_test[i]];
+    remap_clauses(s->rules, s->header.rules, map);
+    remap_clauses(s->traces, (unsigned)s->nentry, map);
+    free(map);
+    free(rank);
+}
+
 bool dc_select_prepare(clarus_datac *dc, dc_select *s)
 {
     if (!trace_program(dc, s)) {
         clarus_datac_error(dc, s->file, s->line, "diagnostics exceed selector limits for %s", s->name);
         return false;
     }
+    order_tests(s);
     return prove(dc, s, NULL, 0);
 }
 

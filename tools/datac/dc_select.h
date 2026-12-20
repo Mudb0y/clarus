@@ -23,6 +23,22 @@ typedef struct dc_clause {
     uint32_t result;
 } dc_clause;
 
+static inline unsigned dc_common_ops(const dc_clause *a, const dc_clause *b)
+{
+    unsigned n = 0;
+    while (a && b && n < a->n && n < b->n && a->ops[n] == b->ops[n])
+        n++;
+    return n;
+}
+
+/* An earlier row can shadow a longer one. Its return must still
+   close the innermost block, so repeat that last test in the next row. */
+static inline unsigned dc_shared_tests(const dc_clause *a, const dc_clause *b)
+{
+    unsigned n = dc_common_ops(a, b);
+    return n && n == a->n ? n - 1 : n;
+}
+
 /* Paired acoustic programs share a predicate dictionary. The first
    split rows select a frequency, the rest its time span. */
 typedef struct dc_band {

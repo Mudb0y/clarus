@@ -834,6 +834,17 @@ to a depth of 128. It reuses the tree validator's scratch storage.
 Execution only moves forward and uses no block stack. Diagnostic
 clauses begin immediately after the program with an empty prefix.
 
+For types 12 through 14 the compiler can renumber synthesis tests
+without changing rule order or diagnostic entry numbers. In programs
+with more than 32 synthesis tests it counts references in the emitted
+blocks and diagnostics. A shared prefix contributes once per block.
+The 32 most frequent tests get one-byte operands and the next 4,064
+get two-byte operands. Original test order breaks ties. Within each
+width the compiler groups tests by feature, comparison and argument
+to help compression. It leaves the diagnostic-only suffix in place,
+rewrites both sets of references and checks the resulting program.
+Readers need only the stored indices and do not assume any ranking.
+
 Types 12 through 14 encode diagnostic clauses as `c - 1` operations followed by
 an implicit unconditional clause. Each operation appends one positive
 test to a prefix. Its unsigned LEB128 value shifted right by two gives

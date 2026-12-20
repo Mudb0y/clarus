@@ -1515,22 +1515,6 @@ static clm_select stream_header(const dc_select *s)
     return p;
 }
 
-static unsigned common_ops(const dc_clause *a, const dc_clause *b)
-{
-    unsigned n = 0;
-    while (a && b && n < a->n && n < b->n && a->ops[n] == b->ops[n])
-        n++;
-    return n;
-}
-
-/* An earlier row can shadow a longer one. Its return must still
-   close the innermost block, so repeat that last test in the next row. */
-static unsigned shared_tests(const dc_clause *a, const dc_clause *b)
-{
-    unsigned n = common_ops(a, b);
-    return n && n == a->n ? n - 1 : n;
-}
-
 /* Emit from the end so each forward skip is known before encoding it.
    Consecutive rows with a shared prefix form one conditional block.
    The last row in that block fixes its end, the first writes its test.
@@ -1542,8 +1526,8 @@ static uint32_t write_blocks(uint8_t *end, const outdef *o, unsigned start, unsi
     const dc_clause *next = NULL;
     for (unsigned i = stop_row; i > start; i--) {
         const dc_clause *row = s->rules + i - 1;
-        unsigned shared = i > start + 1 ? shared_tests(row - 1, row) : 0;
-        for (unsigned j = shared_tests(row, next); j < row->n; j++)
+        unsigned shared = i > start + 1 ? dc_shared_tests(row - 1, row) : 0;
+        for (unsigned j = dc_shared_tests(row, next); j < row->n; j++)
             stop[j] = size;
         uint32_t result = (s->placement || s->timed) ? 2u * (uint32_t)o->pool->rec[row->result].index :
                           s->result == DC_HEIGHT ? 2u * clm_zz_encode((int32_t)row->result) :
@@ -1641,7 +1625,7 @@ static uint32_t write_clauses(uint8_t *dst, const outdef *o)
     }
     for (unsigned i = first; i < rules + (unsigned)s->nentry; i++) {
         const dc_clause *row = i < rules ? s->rules + i : s->traces + (i - rules);
-        unsigned prefix = common_ops(last, row);
+        unsigned prefix = dc_common_ops(last, row);
         if (prefix > 15)
             prefix = 15;
         if (row->n - prefix > 7)
