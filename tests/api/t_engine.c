@@ -372,7 +372,7 @@ static void transcription(void)
     char *ph = NULL;
 
     CHECK_OK(clarus_engine_phonemize(e, "Hello there.", CLARUS_NUL_TERMINATED, 0, &ph));
-    CHECK(ph != NULL && strstr(ph, "`[.0hx.1lo]") != NULL && strstr(ph, "`[.1Der]") != NULL);
+    CHECK(ph != NULL && strstr(ph, "`[.2hE.1lo]") != NULL && strstr(ph, "`[.1Der]") != NULL);
     clarus_free(ph);
     CHECK(rec_count(&r, CLARUS_EVENT_AUDIO) == 0 && rec_count(&r, CLARUS_EVENT_END) == 0);
     /* speech afterwards is as ever */
@@ -380,7 +380,7 @@ static void transcription(void)
     CHECK(r.samples > 0 && r.ends == 1);
     rec_clear(&r);
     CHECK_OK(clarus_engine_phonemize(e, "<speak>Hello</speak>", CLARUS_NUL_TERMINATED, CLARUS_INPUT_SSML, &ph));
-    CHECK(ph != NULL && strstr(ph, "hx.1lo") != NULL);
+    CHECK(ph != NULL && strstr(ph, "hE.1lo") != NULL);
     clarus_free(ph);
     CHECK_OK(clarus_engine_phonemize(e, "", 0, 0, &ph));
     CHECK(ph != NULL && ph[0] == '\0');
