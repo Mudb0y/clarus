@@ -59,6 +59,7 @@ static const struct kind_rule {
     { "dict",      O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
     { "lexicon",   O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
     { "lts",       O(AUTHORED) | O(OPEN_DATA),                            false },
+    { "verbs",     O(AUTHORED) | O(OPEN_DATA),                            false },
     { "table",     O(AUTHORED) | O(LITERATURE) | O(OPEN_DATA) | O(SPEC),  false }
 };
 

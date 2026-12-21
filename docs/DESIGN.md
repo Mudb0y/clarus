@@ -451,7 +451,10 @@ Pronunciation-bearing lines (`authored` `dict` or `lexicon`) must carry `cite:<k
 | `lexicon.tsv`, `lts.tsv` | `lexicon`, `lts` | Pronouncing lexicon and letter-to-sound rewrite rules |
 | `ssml-ipa.tsv`, `text-*.tsv` | `table` | IPA-to-phone mapping and language-specific number/symbol/function tables |
 
-US and British English also share [word groups](RULES.md#english-word-groups)
+US and British English share [spelling families](VERBS.md) in
+`lang/en/verbs.rules`. The compiler expands the listed inflections
+into the usual `table/verbs` for word classification. Both dialects
+also share [word groups](RULES.md#english-word-groups)
 in `lang/en/data/cues.rules`. The build runs `gen_cues` separately from
 the pack compiler. Each group starts with its longest spelling length
 in one byte, followed by little-endian 16-bit offsets for lengths 1

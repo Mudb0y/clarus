@@ -117,7 +117,7 @@ bool en_func_lookup_pack(const void *ctx, const uint8_t *s, size_t n, uint8_t *c
 
 /* ---- the word's class (utt/utt.h clarus_word.wclass) ------------------------------------------- */
 
-/* Verb forms from pack table "table/verbs" (lang/enus/data/text-func-verbs.tsv, Open English
+/* Verb forms from pack table "table/verbs" (lang/en/verbs.rules, Open English
    WordNet): returns 0 if absent, 1 if present (*kind: 0 non-verb, 1 verb-only, 2 verb-noun). */
 static int verb_form(const clarus_langdata *d, const uint8_t *s, size_t n, int *kind)
 {

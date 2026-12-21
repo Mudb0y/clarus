@@ -201,6 +201,10 @@ For additional samples, replace `--all-entries` with `--samples 4096`.
 
 ## English word groups
 
+To change the class of an inflected verb, start with the shared
+[English verb families](VERBS.md). Use the word groups below for
+context clues such as the words that distinguish two readings of `bass`.
+
 The US and British readers use the same
 [word groups](../lang/en/data/cues.rules) to split compounds, tag
 parts of speech and choose between pronunciations. Each bracketed

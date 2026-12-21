@@ -3,7 +3,7 @@
  * (lang/en/src/phrase.c en_word_class; utt/utt.h clarus_word.wclass), held to its rule, with US
  * English's own pack.
  *
- * The rule: a verb form from the verb table (table/verbs, lang/enus/data/text-func-verbs.tsv,
+ * The rule: a verb form from the verb table (table/verbs, lang/en/verbs.rules,
  * from Open English WordNet) is a verb when syntax places it where a verb stands or the table
  * gives it no noun reading; a closed-class word that is not a verb is a function word; any other
  * word is a content word; a pack with no verb table classifies every word as unknown. Two verb

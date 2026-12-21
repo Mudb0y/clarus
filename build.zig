@@ -1007,6 +1007,13 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             }
         }
         if (scripts.items.len != 0) verify.dependOn(&compare.step);
+        // The two readers share the same spelling families. A Polish-only
+        // build needs US acoustic data but no English text processing.
+        if (i < langs.len and (std.mem.eql(u8, lang, "enus") or std.mem.eql(u8, lang, "engb"))) {
+            const verbs = "lang/en/verbs.rules";
+            pack.addArg(verbs);
+            pack.addFileInput(b.path(verbs));
+        }
         data_file: for (data) |path| {
             if (config.rule_vm) {
                 for (replaced.items) |reference| {

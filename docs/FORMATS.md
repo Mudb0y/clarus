@@ -17,6 +17,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `setup.tsv` (optional / fixtures) | `setup` | `setup` |
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
+| [`lang/en/verbs.rules`](VERBS.md) | `verbs` | `table/verbs` in both English dialects |
 | [`realise.rules`](RULES.md) | `segments` | `rules/seg` |
 | [`timing.rules`](RULES.md#duration-settings) | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
 | [`transition.rules`, `consonant.rules`, `nucleus.rules`](RHYTHM.md) | `rhythm` | Contextual sound lengths in `model/timing` |
@@ -91,10 +92,10 @@ Unknown `#:` keys are rejected.
 | `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt` | `measured` |
 | `segments` | `authored`, `measured` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
-| `lts` | `authored`, `open-data` |
+| `lts`, `verbs` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `layout`, `groups`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
+Sound-defining kinds (`model`, `layout`, `voice`, `groups`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
