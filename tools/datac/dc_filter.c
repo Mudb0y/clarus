@@ -794,8 +794,98 @@ done:
 
 /* ---- TABLE_V2 encoder ------------------------------------------------------------------------ */
 
+typedef struct suffix_row {
+    const char *text;
+    uint32_t index;
+} suffix_row;
+
+typedef struct suffix_group {
+    const char *text;
+    uint32_t start, count;
+} suffix_group;
+
+static int suffix_order(const void *pa, const void *pb)
+{
+    const suffix_row *a = pa, *b = pb;
+    return strcmp(a->text, b->text);
+}
+
+static int suffix_frequency(const void *pa, const void *pb)
+{
+    const suffix_group *a = pa, *b = pb;
+    if (a->count != b->count)
+        return a->count > b->count ? -1 : 1;
+    return strcmp(a->text, b->text);
+}
+
+/* Japanese dictionary entries repeat the same combinations of accent
+   fields. Give frequent combinations small indices and keep related
+   entries together in the cost and index streams. The two permutations
+   are implicit in the first field and the dictionary. */
+static bool group_suffix(fbuf *tail, const uint8_t *keys, uint32_t n, uint32_t *order)
+{
+    enum { LIMIT = 4096 };
+    suffix_row *rows = dc_grow(NULL, (size_t)n * sizeof *rows);
+    suffix_group *groups = dc_grow(NULL, LIMIT * sizeof *groups);
+    uint32_t *next = dc_grow(NULL, SEMIPIPE_CLASSES * sizeof *next);
+    uint16_t *ranks = dc_grow(NULL, (size_t)n * sizeof *ranks);
+    const char *p = (const char *)tail->data;
+    uint32_t distinct = 0, bytes = 0;
+    bool ok = false;
+
+    if (!clarus_field_starts(next, keys, n))
+        goto done;
+    for (uint32_t i = 0; i < n; i++) {
+        rows[i] = (suffix_row){ p, i };
+        p += strlen(p) + 1;
+        order[next[clarus_field_class(keys, i)]++] = i;
+    }
+    qsort(rows, n, sizeof *rows, suffix_order);
+    for (uint32_t i = 0; i < n; i++) {
+        if (!i || strcmp(rows[i].text, rows[i - 1].text)) {
+            size_t len = strlen(rows[i].text);
+            if (distinct == LIMIT || len > UINT16_MAX - bytes)
+                goto done;
+            groups[distinct++] = (suffix_group){ rows[i].text, i, 0 };
+            bytes += (uint32_t)len;
+        }
+        groups[distinct - 1].count++;
+    }
+    if (distinct > n / 8u || 4u + distinct * 2u + bytes + n * 2u >= tail->len)
+        goto done;
+    qsort(groups, distinct, sizeof *groups, suffix_frequency);
+    fbuf encoded = { 0 };
+    fb_put16(&encoded, (uint16_t)distinct);
+    fb_put16(&encoded, 0);
+    bytes = 0;
+    for (uint32_t i = 0; i < distinct; i++) {
+        const suffix_group *g = groups + i;
+        bytes += (uint32_t)strlen(g->text);
+        fb_put16(&encoded, (uint16_t)bytes);
+        for (uint32_t j = 0; j < g->count; j++)
+            ranks[rows[g->start + j].index] = (uint16_t)i;
+    }
+    for (uint32_t i = 0; i < distinct; i++)
+        fb_put_bytes(&encoded, (const uint8_t *)groups[i].text, strlen(groups[i].text));
+    for (unsigned shift = 0; shift <= 8; shift += 8)
+        for (uint32_t i = 0; i < n; i++)
+            fb_put(&encoded, (uint8_t)(ranks[order[i]] >> shift));
+    free(tail->data);
+    *tail = encoded;
+    ok = true;
+
+done:
+    free(ranks);
+    free(next);
+    free(groups);
+    free(rows);
+    return ok;
+}
+
 static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow, fbuf *out)
 {
+    uint32_t *order = NULL;
+    bool group = false;
     uint8_t *row_cnt = NULL;
     uint32_t nent = 0, K = 0;
     size_t pos = 0;
@@ -922,6 +1012,17 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
         prev_n[f] = 0;
     }
 
+    /* Leave the separators between the final literal fields intact.
+       If the dictionary does not fit, the joined text is still a valid
+       literal field. Bound the temporary sort space on the build host. */
+    if (nent >= 16384 && nent <= (1u << 22) && fmode[0] == FMODE_S16_LE &&
+        min_v[0] >= 0 && max_v[0] < SEMIPIPE_CLASSES) {
+        while (K > 2 && fmode[K - 1] == FMODE_STR_NUL && fmode[K - 2] == FMODE_STR_NUL) {
+            K--;
+            group = true;
+        }
+    }
+
     /* Pass 2: encode each field stream. */
     pos = 0;
     {
@@ -984,12 +1085,21 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
         }
     }
 
+    if (group) {
+        order = dc_grow(NULL, (size_t)nent * sizeof *order);
+        if (group_suffix(&fbufs[K - 1], fbufs[0].data, nent, order)) {
+            fmode[K - 1] = FMODE_GROUPED_TAIL;
+        } else {
+            free(order);
+            order = NULL;
+        }
+    }
     fb_put(out, (uint8_t)K);
     fb_put32(out, nent);
     fb_put_bytes(out, row_cnt, nrow);
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
-        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) {
+        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC || fmode[f] == FMODE_GROUPED_TAIL) {
             fb_put32(out, (uint32_t)fbufs[f].len);
             fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
         } else if (fmode[f] == FMODE_S16_LE) {
@@ -997,14 +1107,15 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
         } else if (fmode[f] == FMODE_S16_SPLIT) {
             fb_reserve(out, (size_t)nent * 2u);
             for (uint32_t i = 0; i < nent; i++)
-                out->data[out->len++] = (uint8_t)((uint16_t)s16_vals[f][i] & 0xFFu);
+                out->data[out->len++] = (uint8_t)((uint16_t)s16_vals[f][order ? order[i] : i] & 0xFFu);
             for (uint32_t i = 0; i < nent; i++)
-                out->data[out->len++] = (uint8_t)(((uint16_t)s16_vals[f][i] >> 8) & 0xFFu);
+                out->data[out->len++] = (uint8_t)(((uint16_t)s16_vals[f][order ? order[i] : i] >> 8) & 0xFFu);
         }
     }
     ok = true;
 
 done:
+    free(order);
     free(row_cnt);
     for (int f = 0; f < 16; f++) {
         free(fbufs[f].data);

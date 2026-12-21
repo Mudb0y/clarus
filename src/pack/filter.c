@@ -1114,6 +1114,9 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     size_t rowbuf_cap = 0;
     uint32_t out_pos = 0;
     uint64_t sum_ent = 0;
+    uint32_t *next = NULL;
+    const uint8_t *offsets = NULL, *text = NULL;
+    uint32_t distinct = 0;
     int rc = CLARUS_E_OK;
 
     if (shift > 6u)
@@ -1149,7 +1152,9 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     memset(t->fprev_len, 0, sizeof t->fprev_len);
 
     for (uint8_t f = 0; f < K; f++) {
-        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) {
+        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC || fmode[f] == FMODE_GROUPED_TAIL) {
+            if (fmode[f] == FMODE_GROUPED_TAIL && (f + 1u != K || fmode[0] != FMODE_S16_LE))
+                return CLARUS_E_DATA;
             uint32_t flen;
 
             if (enc_len - *pos < 4u)
@@ -1178,6 +1183,34 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
     }
 
+    if (fmode[K - 1] == FMODE_GROUPED_TAIL) {
+        const uint8_t *p = fp[K - 1];
+        size_t len = (size_t)(fend[K - 1] - p);
+
+        if (len < 4u)
+            return CLARUS_E_DATA;
+        distinct = fl_rd16(p);
+        offsets = p + 2;
+        uint32_t header = 4u + distinct * 2u;
+        if (!distinct || fl_rd16(offsets) || header + (uint64_t)nent * 2u > len)
+            return CLARUS_E_DATA;
+        for (uint32_t i = 0; i < distinct; i++)
+            if (fl_rd16(offsets + 2u * i) > fl_rd16(offsets + 2u * i + 2u))
+                return CLARUS_E_DATA;
+        uint32_t bytes = fl_rd16(offsets + 2u * distinct);
+        if (header + bytes + (uint64_t)nent * 2u != len)
+            return CLARUS_E_DATA;
+        text = p + header;
+        fp[K - 1] = text + bytes;
+        next = malloc(SEMIPIPE_CLASSES * sizeof *next);
+        if (!next)
+            return CLARUS_E_NOMEM;
+        if (!clarus_field_starts(next, fp[0], nent)) {
+            rc = CLARUS_E_DATA;
+            goto done;
+        }
+    }
+
     {
         const uint8_t **cur_p = t->cur_p;
         size_t *cur_n = t->cur_n;
@@ -1191,6 +1224,8 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
             if ((r & (bsize - 1u)) == 0)
                 fl_wr32(dst + cd->index_off + (size_t)(r >> shift) * 4u, out_pos);
             for (uint32_t e = 0; e < row_cnt[r]; e++, eidx++) {
+                uint32_t grouped = next ? next[clarus_field_class(fp[0], eidx)]++ : eidx;
+
                 if (e > 0) {
                     if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + 1u)) {
                         rc = CLARUS_E_NOMEM;
@@ -1254,12 +1289,21 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
 
                         sn = fl_fmt_i16(v, numbuf[f]);
                         sp = numbuf[f];
-                    } else if (fmode[f] == FMODE_S16_SPLIT) {
-                        int16_t v = (int16_t)((uint16_t)fp[f][eidx] |
-                                              ((uint16_t)fp[f][nent + eidx] << 8));
+                    } else if (fmode[f] == FMODE_S16_SPLIT || fmode[f] == FMODE_GROUPED_TAIL) {
+                        uint16_t v = (uint16_t)(fp[f][grouped] | ((unsigned)fp[f][(size_t)nent + grouped] << 8));
 
-                        sn = fl_fmt_i16(v, numbuf[f]);
-                        sp = numbuf[f];
+                        if (fmode[f] == FMODE_S16_SPLIT) {
+                            sn = fl_fmt_i16((int16_t)v, numbuf[f]);
+                            sp = numbuf[f];
+                        } else {
+                            if (v >= distinct) {
+                                rc = CLARUS_E_DATA;
+                                goto done;
+                            }
+                            uint32_t at = fl_rd16(offsets + 2u * v);
+                            sn = fl_rd16(offsets + 2u * v + 2u) - at;
+                            sp = text + at;
+                        }
                     } else {
                         sp = cur_p[f - 1u];
                         sn = cur_n[f - 1u];
@@ -1304,6 +1348,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
 
 done:
+    free(next);
     free(rowbuf);
     for (uint8_t f = 0; f < K; f++)
         free(fprev[f]);

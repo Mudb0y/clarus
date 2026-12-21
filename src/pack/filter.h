@@ -94,8 +94,38 @@ enum {
     FMODE_S16_LE    = 1,
     FMODE_COPY_PREV = 2,
     FMODE_STR_FC    = 3,
-    FMODE_S16_SPLIT = 4
+    FMODE_S16_SPLIT = 4,
+    FMODE_GROUPED_TAIL = 5
 };
+
+/* A grouped dictionary stores the final fields as one string. The first
+   field supplies a small nonnegative class number. All split integers
+   and suffix indices are stably grouped by this class. */
+enum { SEMIPIPE_CLASSES = 2048 };
+
+static inline unsigned clarus_field_class(const uint8_t *keys, uint32_t i)
+{
+    return keys[2u * i] | ((unsigned)keys[2u * i + 1u] << 8);
+}
+
+static inline bool clarus_field_starts(uint32_t *next, const uint8_t *keys, uint32_t n)
+{
+    for (unsigned j = 0; j < SEMIPIPE_CLASSES; j++)
+        next[j] = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        unsigned key = clarus_field_class(keys, i);
+        if (key >= SEMIPIPE_CLASSES)
+            return false;
+        next[key]++;
+    }
+    uint32_t pos = 0;
+    for (unsigned j = 0; j < SEMIPIPE_CLASSES; j++) {
+        uint32_t count = next[j];
+        next[j] = pos;
+        pos += count;
+    }
+    return true;
+}
 
 /* Matrix corrections with similar magnitudes share a stream. Each row
    and column has a class in 0..7. The number of cells in a class pair

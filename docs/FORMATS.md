@@ -249,6 +249,30 @@ little-endian alphabet and ULEB128 ranks starting at zero. Each word has at most
 byte. The compiled table retains its original bytes and block offsets. Other columns
 continue to use the ordinary byte-oriented filters.
 
+**Grouped dictionary entries.** In a table cell that lists analyses
+separated by `;`, each analysis can have several fields separated by
+`|`. The Japanese dictionary often repeats the same three accent
+fields together. When the last two or more fields are literal strings,
+the encoder can keep their separators and encode them as a single
+ending. A literal ending still works if the dictionary does not fit.
+
+The final field mode `FMODE_GROUPED_TAIL` requires a first field in
+`FMODE_S16_LE` with class numbers from 0 to 2047. The encoder groups
+the indices for the ending and all `FMODE_S16_SPLIT` values by ascending
+class. Within a class, the order is the original entry order. The
+reader counts classes and keeps one running position per class in
+8 KiB of temporary storage. The row counts, class numbers and
+front-coded pronunciations stay in their original order.
+
+The ending field has a 32-bit payload length followed by a 16-bit count
+of distinct endings, that count plus one 16-bit byte offsets, the
+concatenated strings and a 16-bit index per entry. The offsets start
+at zero, never decrease and end at the string byte count. Indices
+use a low byte plane followed by a high byte plane. Zero selects the
+most frequent ending. Ties use bytewise lexical order. The reader
+checks the field position, class range, lengths, offsets and indices.
+The compiler verifies that decoding reproduces the original table.
+
 **Cost matrices.** The table filter recognises dictionaries of equal-width rows of three-character
 CODE64 values, including the Japanese connection costs. It samples 96 adjacent differences
 along each axis and chooses an earlier row and column with similar differences. For row
