@@ -214,8 +214,10 @@ int main(void)
 
     build_tables(&w);
     same16("pow2_20", clarus_wide_pow2_20, w.pow2_20, 20);
-    same16("decay", clarus_wide_decay, w.decay, WIDE_DECAY_N);
-    same16("cos", clarus_wide_cos, w.cos_t, WIDE_COS_N);
+    for (int i = 0; i < WIDE_DECAY_N; i++)
+        CHECK_EQ(clarus_wide_decay(WIDE_DECAY_MIN + i), w.decay[i]);
+    for (int i = 0; i < WIDE_COS_N; i++)
+        CHECK_EQ(clarus_wide_cos(WIDE_COS_MIN + i), w.cos_t[i]);
     for (int tl = 1; tl <= WIDE_TILT_MAX; tl++)
         same16("tilt", clarus_wide_tilt[tl], w.tilt_k[tl], 3);
     same16("flutter_sine", clarus_wide_flutter_sine, w.flutter_sine, 51);

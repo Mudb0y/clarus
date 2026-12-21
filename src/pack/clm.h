@@ -39,7 +39,8 @@
 
 #define CLARUS_CLM_FORMAT_V1 1u     /* fixed 12-byte nodes; still read                              */
 #define CLARUS_CLM_FORMAT_V2 2u     /* tree bytecode; still read, leaf numbers found the slow way   */
-#define CLARUS_CLM_FORMAT    3u     /* format 2 and the YES table: what clarus-datac writes         */
+#define CLARUS_CLM_FORMAT    3u     /* default: format 2 and the YES table                          */
+#define CLARUS_CLM_FORMAT_INDEXED 4u /* fused rules with bytecode checkpoints                       */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {
@@ -118,11 +119,32 @@ int clarus_clm_find(const clarus_clm *m, const char *name);
  */
 const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *feat, int *width, uint32_t *entry);
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+/* A validated first-match program over up to 32 signed attributes. The
+   first byte selects the attribute layout. Answers are signed integers
+   or a pair of span and percentage bytes. A miss defers to the model. */
+#define CLARUS_MATCH_DEFER (-32767)
+#define CLARUS_MATCH_FIELDS 32
+typedef struct clarus_match {
+    const uint8_t *code;
+    uint32_t size;
+} clarus_match;
+
+bool clarus_clm_program(const clarus_clm *m, int out, bool timed, clarus_match *program);
+/* Pass a program from clarus_clm_program and at least code[0] attributes.
+   The optional offset identifies the successful instruction, or the end. */
+int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint32_t *offset);
+#endif
+
 /* Evaluates an output that yields one integer: a tree with integer leaves, or a table keyed by
    the one or two features its definition names. *entry, if not NULL, receives the number of the
    leaf, or of the table's cell (row * columns + column). 0 and *value; CLARUS_E_ARG if the output
    is neither; CLARUS_E_DATA if the table has no row or column for the value of its feature. */
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry);
+
+/* True for validated integer programs which cannot fail on any input.
+   Only these may be skipped when another rule supplies the answer. */
+bool clarus_clm_total_int(const clarus_clm *m, int out);
 
 /*
  * Time forms. A point's time is
@@ -215,6 +237,12 @@ int clarus_clm_time(const clarus_clm_tform *f, const int32_t anchors[CLARUS_AN_N
  * up a key its table lacks, or leaves 32 bits.
  */
 int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs, int32_t *value);
+
+/* Optional read-only row-major view of a two-input form that just
+   indexes a dense table with its arguments in order. Returns NULL
+   for any other program or key ranges. Valid for the model lifetime. */
+const int32_t *clarus_clm_form_grid(const clarus_clm *m, int out, int32_t row0, uint32_t rows,
+                                    int32_t col0, uint32_t cols);
 
 /* Runs every "check" vector the model carries through the functions above and compares with the
    answers stored beside them. Returns the number of vectors that disagree (0 is a pass), or a

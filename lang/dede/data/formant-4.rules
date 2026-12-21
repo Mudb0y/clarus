@@ -1,0 +1,115 @@
+#: clarus-data 1
+#: kind bands
+#: lang dede
+#: origin measured
+#: source F4 levels and placement inferred from the Clarus dede targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+level F4
+when formants=at-least-4 sound=Z after=d -> 3800Hz
+when formants=at-least-4 sound=S after=t join=none -> 3800Hz
+within sound!=unlisted,E~,G,b,d,g,j,k,l,n,p,s,t,w,z,X,edge
+  within phoneme=P,aj,aw,oj,edge formants=at-least-4
+    when sound!=postalveolars before=edge after=edge -> 4000Hz
+    otherwise -> 3600Hz
+  end
+  when formants=at-least-4 -> 3800Hz
+  otherwise -> 3900Hz
+end
+
+within sound=b,g,k,p,z
+  within sound!=fricatives
+    when formants=under-4 -> 3900Hz
+    otherwise -> 3600Hz
+  end
+  when formants=at-least-5 -> 3700Hz
+  when rate!=8k -> 4700Hz
+end
+
+within sound=n
+  when before!=unlisted,I,e,i,edge join=word -> 3350Hz
+  when after=I,S,e,i before!=unlisted,I,e,i,edge -> 3000Hz
+  when after!=I,S,e,i before!=I,e,i -> 3350Hz
+end
+
+within sound=j
+  when after=R two-back=E,E:,E~,a,i,o,oe,y segment-index=at-least-2 formants=under-4 -> 3900Hz
+  within join=none after=R
+    when two-back=E,E:,E~,a,i,o,oe,y segment-index=at-least-2 -> 3600Hz
+    when two-back=vowels segment-index=at-least-2 -> 3600Hz
+    within two-back=glides
+      when before=@,U,a~ -> 3600Hz
+      when two-ahead!=pause,A,E,E~,I,O,OE,S,U,Z,a~,d,f,i,j,o~,p,r,t before=a,p -> 3600Hz
+    end
+  end
+  when after=vowels join=none -> 3400Hz
+  within after!=unlisted,A,E~,O,U,a,oe,o~,u,y,X
+    when formants=at-least-4 -> 3600Hz
+    otherwise -> 3900Hz
+  end
+end
+when sound=glides join!=none after!=fricatives formants=under-4 -> 3900Hz
+when sound=j join!=none after!=fricatives -> 3600Hz
+within sound=G,d,j,l,n,s,w
+  when formants=under-5 rate!=8k sound=fricatives -> 4700Hz
+  when sound!=d,l,w -> 3400Hz
+  within sound!=stops
+    within sound!=glides
+      within after=i join=none
+        when formants=under-4 -> 3900Hz
+        otherwise -> 3600Hz
+      end
+      otherwise -> 3450Hz
+    end
+    within after=R
+      within two-back=A,O,Y,a,a~,i,oe,y segment-index=at-least-2
+        when formants=under-4 -> 3900Hz
+        otherwise -> 3600Hz
+      end
+      when two-back=vowels segment-index=at-least-2 -> 3600Hz
+    end
+    within after=vowels join=none segment-index=under-6
+      when two-ahead=p stress!=none before!=stops -> 3200Hz
+    end
+    within after=R
+      within two-back!=vowels segment-index=under-6
+        when two-ahead=p before=g,oe -> 3600Hz
+        when two-ahead=x before=Y,g -> 3600Hz
+      end
+      within segment-index=under-6 two-ahead!=p,x
+        when before=r two-back=glides -> 3600Hz
+        when three-ahead=r two-back=glides before!=fricatives -> 3600Hz
+      end
+      within two-back!=vowels segment-index=under-6 two-ahead!=p,x
+        when three-ahead=w before=I -> 3600Hz
+      end
+      when segment-index=at-least-6 before=A,E,G next-join!=none -> 3600Hz
+    end
+    when after=vowels join=none -> 3200Hz
+    within after!=unlisted,pause,A,E,E~,O,OE,a,o,oe,oe~,o~,u,y
+      when after=vowels -> 3600Hz
+      when formants=at-least-4 -> 3600Hz
+    end
+    within after=unlisted,pause,A,E,E~,O,OE,a,o,oe,oe~,o~,u,y
+      when join=none -> 3200Hz
+      otherwise -> 3600Hz
+    end
+    otherwise -> 3900Hz
+  end
+  when rate!=8k -> 4000Hz
+end
+
+within sound=S,Z,f,s,v,x,X before=i
+  when interior=under-22ms after!=edge -> 3550Hz
+  when interior=at-least-22ms formants=under-4 -> 3500Hz,3900Hz
+  when after!=edge -> 3500Hz,3600Hz
+  otherwise -> 3600Hz
+end
+otherwise -> 3500Hz
+
+# Stop releases. Treat unlisted and edge values separately for t.
+span F4
+when sound=k before=velar-stops -> release
+when sound=t before=unlisted,d,t,edge -> release
+when sound=stops -> end
+otherwise -> release

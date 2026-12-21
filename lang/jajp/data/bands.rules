@@ -1,0 +1,72 @@
+#: clarus-data 1
+#: kind bands
+#: lang jajp
+#: origin measured
+#: source Bandwidths and nasal frequencies inferred from the Clarus jajp targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+# Extend the last stop in a cluster through segment end.
+span B1 B2 B3 B4 B5 FNP
+when sound=stops before!=stops -> end
+otherwise -> release
+
+# B1 widens near a nasal. Check the right context first.
+level B1
+when sound=m -> 60Hz
+within sound=N,unlisted,edge
+  when before=N,S,b,d,f,g,k,m,n,p,r,s,t,w,z,c -> 300Hz
+  otherwise -> 108Hz
+end
+when sound=stops -> 120Hz
+within before=N
+  when next-join=none -> 370Hz
+  when sound=i after=labials -> 370Hz
+  otherwise -> 120Hz
+end
+when sound=i after=m,n -> 370Hz
+when sound=i after=N join=none -> 370Hz
+otherwise -> 120Hz
+
+# Bandwidths of the second and third formants, in Hz.
+level B2 B3
+when sound=m,unlisted,edge -> 60Hz 55Hz
+when sound=N -> 150Hz 120Hz
+when sound=n -> 200Hz 90Hz
+when sound=w -> 80Hz 400Hz
+when sound=y -> 250Hz 500Hz
+otherwise -> 100Hz 150Hz
+
+level B4
+within sound=r
+  when after!=voiced before=i -> 500Hz
+  otherwise -> 100Hz
+end
+otherwise -> 330Hz
+
+level B5
+otherwise -> 260Hz
+
+level FNP
+when sound=m -> 250Hz
+otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+# A long tail suppresses the nasal point. A weakly joined g
+# retains its higher frequency through the segment end.
+level FNZ
+within tail=at-least-3ms
+  when sound=g join=none,syllable -> 300Hz@end
+  otherwise -> 200Hz@end
+end
+when sound=N -> 400Hz
+when sound=m,n -> 350Hz
+within sound=g,unlisted,edge
+  when interior=under-4ms after=edge -> 350Hz
+  otherwise -> 300Hz@release
+end
+otherwise -> 200Hz@release
+
+span FNZ
+when interior=at-least-4ms -> mid-interior
+when after=edge -> start+1ms
+otherwise -> transition+1ms

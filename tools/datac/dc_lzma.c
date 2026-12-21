@@ -1,9 +1,9 @@
 /*
- * tools/datac/dc_lzma.c -- pure-C11 raw LZMA1 compressor (lc=3, lp=0, pb=2).
+ * tools/datac/dc_lzma.c -- pure-C11 raw LZMA1 compressor (lp=0).
  *
  * Host build-tool compressor for clarus-datac --bundle. Produces standard raw LZMA1 streams
  * decoded by src/pack/lzma.c (clarus_lzma_decode) with zero external dependencies.
- * Uses an 8 MiB HC4+H3 match finder and a price-guided dynamic-programming optimal parser.
+ * Uses a bounded suffix tree per four-byte hash and a price-guided dynamic-programming parser.
  */
 #include <math.h>
 #include <stdlib.h>
@@ -30,7 +30,7 @@ enum {
     ENC_H2_BITS        = 16,
     ENC_H3_BITS        = 16,
     ENC_H4_BITS        = 20,
-    ENC_CHAIN_MAX      = 96,
+    ENC_SEARCH_MAX      = 96,
     ENC_OPT_N          = 1024,
     ENC_FAST_LEN       = 256,
     ENC_PRICE_SHIFT    = 4,
@@ -74,7 +74,7 @@ typedef struct opt_node {
     uint32_t price;
     uint32_t prev;
     uint32_t dist;     /* UINT32_MAX: literal; 0..3: rep0..rep3; >=4: normal match dist = dist - 4 */
-    uint16_t len;      /* 1 for literal or shortrep; 2..273 for match/rep */
+    uint16_t len;      /* First symbol length, zero for a literal + rep0 pair. */
     uint8_t  state;
     uint32_t rep[4];
 } opt_node;
@@ -94,7 +94,7 @@ typedef struct lz_enc {
     uint32_t *h2;
     uint32_t *h3;
     uint32_t *h4;
-    uint32_t *prev;
+    uint32_t *children;
     opt_node  opt[ENC_OPT_N + ENC_MAX_LEN + 2];
     uint32_t  path_dist[ENC_OPT_N + ENC_MAX_LEN + 2];
     uint16_t  path_len[ENC_OPT_N + ENC_MAX_LEN + 2];
@@ -353,7 +353,9 @@ static uint32_t p_match(const lz_enc *e, uint32_t len, uint32_t dist, uint32_t s
         else
             pr += ((ndir - 4u) << ENC_PRICE_SHIFT) + p_rev_bittree(e, e->m.align, 4, dist & 15u);
     }
-    return pr;
+    /* A new distance evicts a repeat candidate. Charge half a bit
+       for this future cost, which the single path per position omits. */
+    return pr + (1u << (ENC_PRICE_SHIFT - 1));
 }
 
 static inline uint8_t next_lit_state(uint8_t st)
@@ -361,7 +363,7 @@ static inline uint8_t next_lit_state(uint8_t st)
     return (uint8_t)(st < 4u ? 0u : st < 10u ? st - 3u : st - 6u);
 }
 
-/* ---- HC4 + H3 + H2 match finder -------------------------------------------------------------- */
+/* ---- Binary tree + H3 + H2 match finder -------------------------------------------------------------- */
 
 static inline uint32_t hash2(const uint8_t *p)
 {
@@ -391,7 +393,56 @@ static inline uint32_t match_len_at(const uint8_t *src, size_t pos, size_t ref, 
     return l;
 }
 
-/* Inserts pos into the hash tables without searching (used when skipping through emitted matches). */
+/* Each four-byte hash has a tree ordered by the suffix and rooted at its
+   newest position. Split the old tree around the incoming suffix, making
+   it the new root. Each comparison gives a tighter bound on one side,
+   so the prefix shared with both bounds needs no further comparisons. */
+static uint32_t insert_suffix(lz_enc *e, const uint8_t *src, size_t pos, size_t limit,
+                              uint32_t best, lz_match *out)
+{
+    uint32_t h = hash4(src + pos), cur = e->h4[h], n = 0;
+    uint32_t *lower = e->children + 2u * (pos & ENC_DICT_MASK), *upper = lower + 1;
+    uint32_t lo = 0, hi = 0;
+
+    e->h4[h] = (uint32_t)(pos + 1u);
+    for (unsigned step = 0; cur && step < ENC_SEARCH_MAX; step++) {
+        size_t ref = (size_t)cur - 1u;
+
+        /* The oldest position aliases the slot being inserted. */
+        if (ref >= pos || pos - ref >= ENC_DICT_SIZE)
+            break;
+        uint32_t *child = e->children + 2u * (ref & ENC_DICT_MASK);
+        uint32_t len = lo < hi ? lo : hi;
+
+        len += match_len_at(src, pos + len, ref + len, limit - len);
+        if (out && len > best) {
+            best = len;
+            out[n].len = len;
+            out[n].dist = (uint32_t)(pos - ref - 1u);
+            n++;
+        }
+        if (len == limit) {
+            *lower = child[0];
+            *upper = child[1];
+            return n;
+        }
+        if (src[ref + len] < src[pos + len]) {
+            *lower = cur;
+            lower = child + 1;
+            cur = *lower;
+            lo = len;
+        } else {
+            *upper = cur;
+            upper = child;
+            cur = *upper;
+            hi = len;
+        }
+    }
+    *lower = *upper = 0;
+    return n;
+}
+
+/* Maintain the search trees for skipped positions without collecting matches. */
 static void mf_skip(lz_enc *e, const uint8_t *src, size_t src_len, size_t pos)
 {
     size_t rem = src_len - pos;
@@ -400,12 +451,8 @@ static void mf_skip(lz_enc *e, const uint8_t *src, size_t src_len, size_t pos)
         e->h2[hash2(src + pos)] = (uint32_t)(pos + 1u);
     if (rem >= 3)
         e->h3[hash3(src + pos)] = (uint32_t)(pos + 1u);
-    if (rem >= 4) {
-        uint32_t h = hash4(src + pos);
-
-        e->prev[pos & ENC_DICT_MASK] = e->h4[h];
-        e->h4[h] = (uint32_t)(pos + 1u);
-    }
+    if (rem >= 4)
+        (void)insert_suffix(e, src, pos, rem < ENC_MAX_LEN ? rem : ENC_MAX_LEN, 0, NULL);
 }
 
 /* Inserts pos and returns strictly-increasing-length matches in out[0..n). */
@@ -457,35 +504,8 @@ static uint32_t mf_find(lz_enc *e, const uint8_t *src, size_t src_len, size_t po
             }
         }
     }
-    if (max_len >= 4) {
-        uint32_t h4 = hash4(src + pos);
-        uint32_t cur = e->h4[h4];
-        uint32_t steps = ENC_CHAIN_MAX;
-
-        e->prev[pos & ENC_DICT_MASK] = cur;
-        e->h4[h4] = (uint32_t)(pos + 1u);
-        while (cur > 0 && steps-- > 0 && best_len < max_len) {
-            size_t ref = (size_t)cur - 1u;
-
-            if (ref < min_pos || ref >= pos)
-                break;
-            if (src[ref + best_len] == src[pos + best_len] &&
-                src[ref] == src[pos] && src[ref + 1] == src[pos + 1] &&
-                src[ref + 2] == src[pos + 2] && src[ref + 3] == src[pos + 3]) {
-                uint32_t l = 4u + match_len_at(src, pos + 4, ref + 4, max_len - 4);
-
-                if (l > best_len) {
-                    best_len = l;
-                    out[n].len = l;
-                    out[n].dist = (uint32_t)(pos - ref - 1u);
-                    n++;
-                    if (l == max_len)
-                        break;
-                }
-            }
-            cur = e->prev[ref & ENC_DICT_MASK];
-        }
-    }
+    if (max_len >= 4)
+        n += insert_suffix(e, src, pos, max_len, best_len, out + n);
     return n;
 }
 
@@ -591,6 +611,70 @@ static void update_node_state(opt_node *opt, uint32_t cur)
         opt[cur].rep[0] = dist - 4u;
         opt[cur].state = (uint8_t)(st < 7u ? 7u : 10u);
     }
+    /* A longer edge appends one literal and a long rep0. The distance
+       list stays as above. The literal puts the state below 7, so the
+       repeat always ends in state 8. */
+    if (cur - prev > opt[cur].len)
+        opt[cur].state = 8;
+}
+
+/* The cheapest path to the mismatch can discard a distance that
+   becomes useful one byte later. Price the whole run as one edge
+   without replacing the best path to either intermediate position.
+   With len zero, the literal preserves the existing first repeat
+   distance. Only ordinary LZMA symbols reach the stream. */
+static void resume_match(lz_enc *e, const uint8_t *raw, size_t size, size_t pos, uint32_t cur,
+                         uint32_t len, uint32_t dist, uint32_t *end)
+{
+    /* Bound the entire edge like a single match. Leave room for the
+       literal and at least two more bytes at the same distance. */
+    if (len + 3u > ENC_MAX_LEN || size - pos < len + 3u)
+        return;
+    const opt_node *start = &e->opt[cur];
+    uint32_t offset = len == 0 ? start->rep[0] : dist < 4u ? start->rep[dist] : dist - 4u;
+    if (offset >= pos)
+        return;
+    size_t after = pos + len, from = after - offset;
+    if (raw[after + 1u] != raw[from] || raw[after + 2u] != raw[from + 1u])
+        return;
+    size_t cap = size - pos < ENC_MAX_LEN ? size - pos : ENC_MAX_LEN;
+    uint32_t extra = match_len_at(raw, after + 1u, from, cap - len - 1u);
+    uint32_t next = cur + len + 1u + extra;
+    uint32_t ps = (uint32_t)pos & e->pos_mask;
+    uint8_t state = start->state;
+    uint32_t price = start->price;
+    if (len && dist < 4u) {
+        price += p_rep_prefix(e, dist, state, ps) + p_len(e, &e->m.rep_len, len - 2u, ps);
+        state = (uint8_t)(state < 7u ? 8u : 11u);
+    } else if (len) {
+        price += p_match(e, len, offset, state, ps);
+        state = (uint8_t)(state < 7u ? 7u : 10u);
+    }
+    ps = (uint32_t)after & e->pos_mask;
+    price += p_bit(e, e->m.is_match[state][ps], 0) +
+             p_lit(e, state, raw[after - 1u], raw[after], raw[from - 1u]);
+    ps = (uint32_t)(after + 1u) & e->pos_mask;
+    price += p_rep_prefix(e, 0, next_lit_state(state), ps) +
+             p_len(e, &e->m.rep_len, extra - 2u, ps);
+    while (*end < next)
+        e->opt[++*end].price = ENC_INF_PRICE;
+    if (price < e->opt[next].price) {
+        e->opt[next].price = price;
+        e->opt[next].prev = cur;
+        e->opt[next].dist = dist;
+        e->opt[next].len = (uint16_t)len;
+    }
+}
+
+static void resume_matches(lz_enc *e, const uint8_t *raw, size_t size, size_t pos, uint32_t cur,
+                           const lz_match *matches, uint32_t count, const uint32_t rep_len[4],
+                           uint32_t *end)
+{
+    for (uint32_t i = 0; i < count; i++)
+        resume_match(e, raw, size, pos, cur, matches[i].len, matches[i].dist + 4u, end);
+    for (uint32_t i = 0; i < 4; i++)
+        if (rep_len[i] >= 2u)
+            resume_match(e, raw, size, pos, cur, rep_len[i], i, end);
 }
 
 int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsigned pos_bits,
@@ -602,7 +686,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
     size_t pos = 0;
 
     if ((raw == NULL && raw_len != 0) || out == NULL || out_len == NULL ||
-        lit_ctx > ENC_LC || pos_bits > ENC_PB)
+        lit_ctx > ENC_LC || pos_bits > ENC_PB || raw_len > UINT32_MAX)
         return -1;
     *out = NULL;
     *out_len = 0;
@@ -632,11 +716,12 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
     e->h2 = dc_grow(NULL, (size_t)(1u << ENC_H2_BITS) * sizeof *e->h2);
     e->h3 = dc_grow(NULL, (size_t)(1u << ENC_H3_BITS) * sizeof *e->h3);
     e->h4 = dc_grow(NULL, (size_t)(1u << ENC_H4_BITS) * sizeof *e->h4);
-    e->prev = dc_grow(NULL, (size_t)ENC_DICT_SIZE * sizeof *e->prev);
+    size_t slots = raw_len < ENC_DICT_SIZE ? raw_len : ENC_DICT_SIZE;
+
+    e->children = dc_grow(NULL, 2u * slots * sizeof *e->children);
     memset(e->h2, 0, (size_t)(1u << ENC_H2_BITS) * sizeof *e->h2);
     memset(e->h3, 0, (size_t)(1u << ENC_H3_BITS) * sizeof *e->h3);
     memset(e->h4, 0, (size_t)(1u << ENC_H4_BITS) * sizeof *e->h4);
-    memset(e->prev, 0, (size_t)ENC_DICT_SIZE * sizeof *e->prev);
 
     while (pos < raw_len) {
         lz_match ms[ENC_MAX_LEN];
@@ -765,6 +850,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
         }
 
         uint32_t cur = 0;
+        resume_matches(e, raw, raw_len, pos, cur, ms, nm, rep_lens, &len_end);
         size_t mf_pos = pos + 1u;
         for (;;) {
             cur++;
@@ -825,6 +911,9 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
                     e->opt[cur + 1u].prev = cur;
                     e->opt[cur + 1u].dist = UINT32_MAX;
                     e->opt[cur + 1u].len = 1;
+                } else {
+                    /* A cheaper prefix may have lost our repeat distance. */
+                    resume_match(e, raw, raw_len, pcur, cur, 0, UINT32_MAX, &len_end);
                 }
             }
             /* Shortrep */
@@ -860,6 +949,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
                     }
                 }
             }
+            resume_matches(e, raw, raw_len, pcur, cur, ms, c_nm, c_rlens, &len_end);
             /* Normal matches */
             if (c_nm > 0) {
                 uint32_t l = 2u;
@@ -887,9 +977,19 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
             uint32_t steps = 0, x = cur;
 
             while (x > 0) {
-                e->path_dist[steps] = e->opt[x].dist;
-                e->path_len[steps] = e->opt[x].len;
-                steps++;
+                uint32_t span = x - e->opt[x].prev;
+                if (span > e->opt[x].len) {
+                    /* Backwards order. Each symbol consumes at least
+                       one byte, so steps is bounded by the input span. */
+                    e->path_dist[steps] = 0;
+                    e->path_len[steps++] = (uint16_t)(span - e->opt[x].len - 1u);
+                    e->path_dist[steps] = UINT32_MAX;
+                    e->path_len[steps++] = 1;
+                }
+                if (e->opt[x].len != 0) {
+                    e->path_dist[steps] = e->opt[x].dist;
+                    e->path_len[steps++] = e->opt[x].len;
+                }
                 x = e->opt[x].prev;
             }
             for (uint32_t s = steps; s-- > 0;) {
@@ -908,7 +1008,7 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lit_ctx, unsi
     free(e->h2);
     free(e->h3);
     free(e->h4);
-    free(e->prev);
+    free(e->children);
     free(e);
     return 0;
 }

@@ -7,11 +7,15 @@
  *
  *   clarus-datac [options] -o OUT FILE...                  compile; write the pack as a file
  *   clarus-datac [options] --embed SYMBOL -o OUT.c FILE... compile; write the pack as a C array
+ *   clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]  embed packs, optionally listing rules
  *   clarus-datac [options] --check FILE...                 compile and write nothing
+ *   clarus-datac [options] --coverage TRACK/FEATURE FILE... print line, entry and inclusive bounds
+ *   clarus-datac --list-groups FILE...                   show the sounds in each shared group
+ *   clarus-datac --audit-rules PACK                        find any remaining tree outputs
  *   clarus-datac [options] --dump PACK [--as KIND[:NAME]]  list a pack, or what it holds of a kind
- *   clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...
+ *   clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
  *                                                       which model entry answers, and why
- *   clarus-datac [options] --eval MODEL (--pack PACK | FILE...)
+ *   clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | [--preview] FILE...)
  *                                                       answer the queries on standard input
  *   clarus-datac --kinds                                   the back ends this compiler was built with
  * options:
@@ -133,7 +137,8 @@ uint8_t *dc_pack_build(clarus_datac *dc, size_t *size)
     size_t at, total;
     uint8_t *out;
 
-    qsort(dc->section, (size_t)dc->nsection, sizeof *dc->section, by_section_name);
+    if (dc->nsection > 1)
+        qsort(dc->section, (size_t)dc->nsection, sizeof *dc->section, by_section_name);
     at = sizeof h + (size_t)dc->nsection * sizeof(clarus_pk_dirent);
     for (int i = 0; i < dc->nsection; i++)
         at = align8(at + dc->section[i].size);
@@ -272,6 +277,18 @@ int dc_compile(clarus_datac *dc, char *const *path, int npath)
     if (dc->nerror != 0)
         return -1;
 
+    if ((dc->duration.count || dc->timing_programs) && !dc_section_find(dc, "model/timing")) {
+        clarus_datac_error(dc, NULL, 0, "duration settings need a timing model");
+        return -1;
+    }
+    if (dc->adjustments && !dc_section_find(dc, "model/targets")) {
+        clarus_datac_error(dc, NULL, 0, "voice adjustments need a targets model");
+        return -1;
+    }
+    if ((dc->pitch.count || dc->pitch_programs || dc->accents) && !dc_section_find(dc, "model/pitch")) {
+        clarus_datac_error(dc, NULL, 0, "pitch settings need a pitch model");
+        return -1;
+    }
     /* The inventory is written once everything said of its sounds has been heard. */
     if (dc->has_inventory) {
         clarus_datac_emit(dc, "phonemes", dc->phoneme, (size_t)dc->nphoneme * sizeof *dc->phoneme,
@@ -338,12 +355,15 @@ static int write_embed(const char *path, const char *symbol, const uint8_t *pack
 
 static void usage(FILE *out)
 {
-    fputs("usage: clarus-datac [--schema FILE] [--root DIR] -o OUT [--embed SYMBOL] FILE...\n"
-          "       clarus-datac --bundle -o OUT.c [TAG=PACK...]\n"
-          "       clarus-datac [--schema FILE] [--root DIR] --check FILE...\n"
+    fputs("usage: clarus-datac [--procedural | --schema FILE] [--root DIR] [--fuse-rules] -o OUT [--embed SYMBOL] FILE...\n"
+          "       clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]\n"
+          "       clarus-datac [--schema FILE] [--root DIR] [--fuse-rules] --check [--against PACK] FILE...\n"
+          "       clarus-datac --audit-rules PACK\n"
+          "       clarus-datac --list-groups FILE...\n"
+          "       clarus-datac [--schema FILE] --coverage TRACK/FEATURE FILE...\n"
           "       clarus-datac [--schema FILE] --dump PACK [--as KIND[:NAME]]\n"
-          "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...\n"
-          "       clarus-datac [--schema FILE] --eval MODEL (--pack PACK | FILE...)   < queries\n"
+          "       clarus-datac [--schema FILE] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...\n"
+          "       clarus-datac [--schema FILE] --eval MODEL (--pack PACK [--symbols] | [--preview] FILE...)   < queries\n"
           "       clarus-datac --kinds\n"
           "docs/FORMATS.md describes every kind of data file, the pack and these commands.\n", out);
 }
@@ -352,8 +372,8 @@ int main(int argc, char **argv)
 {
     clarus_datac dc;
     const char *out = NULL, *embed = NULL, *dump = NULL, *as = NULL, *explain = NULL, *eval = NULL;
-    const char *pack_path = NULL, *schema = NULL;
-    bool check = false, kinds = false, bundle = false;
+    const char *pack_path = NULL, *schema = NULL, *audit = NULL, *against = NULL;
+    bool check = false, kinds = false, bundle = false, rules = false, groups = false;
     char **file, **assign;
     int nfile = 0, nassign = 0, status = 0;
     uint8_t *pack = NULL, *loaded = NULL;
@@ -376,14 +396,23 @@ int main(int argc, char **argv)
         if (strcmp(a, "-o") == 0)                value = &out;
         else if (strcmp(a, "--embed") == 0)      value = &embed;
         else if (strcmp(a, "--dump") == 0)       value = &dump;
+        else if (strcmp(a, "--audit-rules") == 0) value = &audit;
+        else if (strcmp(a, "--against") == 0)    value = &against;
         else if (strcmp(a, "--as") == 0)         value = &as;
         else if (strcmp(a, "--explain") == 0)    value = &explain;
         else if (strcmp(a, "--eval") == 0)       value = &eval;
+        else if (strcmp(a, "--coverage") == 0)   value = &dc.coverage;
         else if (strcmp(a, "--pack") == 0)       value = &pack_path;
         else if (strcmp(a, "--schema") == 0)     value = &schema;
         else if (strcmp(a, "--root") == 0)       value = &dc.root;
+        else if (strcmp(a, "--symbols") == 0)    dc.symbols = true;
+        else if (strcmp(a, "--preview") == 0)    dc.preview = true;
         else if (strcmp(a, "--check") == 0)      check = true;
+        else if (strcmp(a, "--list-groups") == 0) groups = true;
         else if (strcmp(a, "--kinds") == 0)      kinds = true;
+        else if (strcmp(a, "--procedural") == 0) dc.procedural = true;
+        else if (strcmp(a, "--fuse-rules") == 0) dc.fuse_rules = true;
+        else if (strcmp(a, "--rules") == 0)      rules = true;
         else if (strcmp(a, "--bundle") == 0)     bundle = true;
         else if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
             usage(stdout);
@@ -418,6 +447,26 @@ int main(int argc, char **argv)
         nfile = keep;
     }
 
+    if (audit) {
+        if (argc != 3) {
+            usage(stderr);
+            status = 2;
+        } else {
+            status = dc_audit_rules(audit) == 0 ? 0 : 1;
+        }
+        goto done;
+    }
+    if ((groups && (kinds || bundle || !nfile)) ||
+        (dc.coverage && (kinds || bundle || !nfile || !strchr(dc.coverage, '/'))) ||
+        (dc.preview && (!eval || pack_path || kinds)) ||
+        (against && (!check || kinds)) ||
+        (dc.fuse_rules && (bundle || kinds || (!out && !check))) ||
+        (dc.symbols && (!pack_path || (!explain && !eval) || kinds)) ||
+        (rules && (!bundle || kinds)) || (dc.procedural && (!out || kinds || schema))) {
+        usage(stderr);
+        status = 2;
+        goto done;
+    }
     if (kinds) {
         for (int i = 0; i < dc_kind_count(); i++)
             printf("%s\n", dc_kind_at(i)->name);
@@ -430,14 +479,17 @@ int main(int argc, char **argv)
             status = 2;
             goto done;
         }
-        status = dc_bundle(out, file, nfile) == 0 ? 0 : 1;
+        status = dc_bundle(out, file, nfile, rules ? stdout : NULL, dc.procedural) == 0 ? 0 : 1;
+        if (rules && (fflush(stdout) != 0 || ferror(stdout)))
+            status = 1;
         goto done;
     }
     if (schema != NULL && dc_load_schema(&dc, schema) != 0) {
         status = 1;
         goto done;
     }
-    if ((dump != NULL) + (explain != NULL) + (eval != NULL) + check + (out != NULL) != 1 ||
+    if ((dump != NULL) + (explain != NULL) + (eval != NULL) + check + groups +
+            (dc.coverage != NULL) + (out != NULL) != 1 ||
         (embed != NULL && out == NULL) || (as != NULL && dump == NULL) ||
         (pack_path != NULL && explain == NULL && eval == NULL) ||
         (pack_path != NULL && nfile > 0) || (dump != NULL && nfile > 0) ||
@@ -459,7 +511,9 @@ int main(int argc, char **argv)
         }
     } else {
         /* A language with no data file has the empty pack, and that is what is written. */
-        if (dc_compile(&dc, file, nfile) != 0 || (pack = dc_pack_build(&dc, &size)) == NULL) {
+        dc.check = check;
+        if (dc_compile(&dc, file, nfile) != 0 || dc_check_segments(&dc, check) != 0 ||
+            (pack = dc_pack_build(&dc, &size)) == NULL) {
             fprintf(stderr, "clarus-datac: %d error%s; nothing written\n", dc.nerror, dc.nerror == 1 ? "" : "s");
             status = 1;
             goto done;
@@ -470,7 +524,18 @@ int main(int argc, char **argv)
             goto done;
         }
     }
-    if (explain != NULL)
+    if (dc.coverage) {
+        if (!dc.coverage_found) {
+            fprintf(stderr, "clarus-datac: unknown duration, timed track or feature for '%s'\n", dc.coverage);
+            status = 1;
+        } else if (fflush(stdout) != 0 || ferror(stdout)) {
+            status = 1;
+        }
+    } else if (against)
+        status = dc_compare_rules(&dc, against) == 0 ? 0 : 1;
+    else if (groups)
+        status = dc_list_groups(&dc) == 0 ? 0 : 1;
+    else if (explain != NULL)
         status = dc_explain(&dc, &p, explain, assign, nassign) == 0 ? 0 : 1;
     else if (eval != NULL)
         status = dc_eval(&dc, &p, eval) == 0 ? 0 : 1;

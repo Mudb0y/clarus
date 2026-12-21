@@ -66,6 +66,10 @@ static int open_data(const clarus_lang *lang, const clarus_core_cfg *cfg, clarus
         }
     }
     int rc = clarus_langdata_open(L, bytes, n, clarus_feat_schema_at, NULL);
+    if (rc == 0) {
+        clarus_targets_bind(L);
+        clarus_voice_bind(L);
+    }
     if (rc == 0 && slot >= 0) {
         int expected = 0;
 
@@ -404,8 +408,12 @@ static int core_renew(clarus_core *e, uint32_t language)
     memcpy(dict, e->dict, sizeof dict);
     memcpy(dict_lang, e->dict_lang, sizeof dict_lang);
     clarus_core_cfg cfg = e->cfg;
+    /* init clears the struct. The scratch stack belongs to the engine
+       for its entire lifetime, including a failed reinitialization. */
+    clarus_scratch *scratch = e->scratch;
     fini(e);
     rc = init(e, &cfg, language);
+    e->scratch = scratch;
     memcpy(e->dict, dict, sizeof dict);
     memcpy(e->dict_lang, dict_lang, sizeof dict_lang);
     return rc;

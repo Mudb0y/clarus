@@ -75,7 +75,8 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
     if (cid >= clarus_pack_bundle.nchunk || clarus_pack_bundle.chunk == NULL)
         return CLARUS_E_DATA;
     ch = &clarus_pack_bundle.chunk[cid];
-    if ((ch->raw_size & 7u) != 0)
+    if ((ch->raw_size & 7u) != 0 || ch->tree_size > ch->comp_size ||
+        (ch->tree_size && !ch->filt_size))
         return CLARUS_E_DATA;
     if (ch->comp_size == 0) {
         if (ch->raw_size > 0 && ch->data == NULL)
@@ -113,10 +114,12 @@ static int resolve_chunk(uint32_t cid, const uint8_t **out_data, uint32_t *out_s
                 clarus_mutex_unlock(&pk_cache_lock);
                 return CLARUS_E_NOMEM;
             }
-            drc = clarus_lzma_decode_ex(ch->data, ch->comp_size, tmp, ch->filt_size,
+            size_t prefix = ch->comp_size - ch->tree_size;
+            drc = clarus_lzma_decode_ex(ch->data, prefix, tmp, ch->filt_size,
                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4);
             if (drc == CLARUS_E_OK)
-                drc = clarus_pk_unfilter(tmp, ch->filt_size, buf, ch->raw_size);
+                drc = clarus_pk_unfilter_split(tmp, ch->filt_size, ch->data + prefix,
+                                               ch->tree_size, buf, ch->raw_size);
             free(tmp);
             if (drc != CLARUS_E_OK) {
                 free(buf);

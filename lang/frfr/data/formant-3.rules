@@ -1,0 +1,5180 @@
+#: clarus-data 1
+#: kind bands
+#: lang frfr
+#: origin measured
+#: source F3 frequencies and spans inferred from the Clarus frfr targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+span F3
+within sound=pause,R,w,x,N,?
+  within sound=glides
+    when after=H,R,S,Z,b,d,f,j,l,m,n,nj,p,s,t,v,z -> at-release
+    when before=pause,e,eu,i,oe,oe~,x -> release
+    when before=E,E~,a~,o~,u after!=pause,E,a,c,e,eu,g,i,k,ng,o,oe,r,u,w,x,y,N,?,edge -> at-release
+  end
+  within sound!=glides after=r
+    when before=back-vowels,pause,x -> at-release
+    when next-join!=syllable -> point
+  end
+  within before=vowels-and-N,pause sound!=glides after!=b,f,m,p,r,v,edge
+    when interior=under-112ms -> at-release
+  end
+  within before!=vowels-and-N,pause
+    when sound!=glides -> point
+    when after=unlisted,pause,b,f,m,p,v -> at-release
+  end
+end
+
+within sound=n,r
+  when after=pause,l,m sound=liquids before=l -> at-release
+  when sound=liquids before=b,f,l,m,p,v after=nasals -> at-release
+  when after!=liquids before=pause -> release
+  within after!=unlisted,S,Z,b,d,f,g,i,j,k,n,ng,nj,p,r,s,t,v,z,N
+    when sound=liquids after!=pause,E,E~,H,R,a,a~,c,e,eu,o,oe,oe~,o~,u,w,x,y,?,edge -> at-release
+    when before=w sound=liquids -> point
+    when before!=E~,nj,oe~,o~ -> release
+    when sound=liquids after=pause,l,m -> at-release
+  end
+  within sound=liquids
+    when transition=under-33ms after=obstruents,n,ng,nj -> at-release
+    when after=n,ng,nj -> at-release
+  end
+  when after!=liquids,vowels-and-glides,pause,m,?,edge sound=liquids before!=a~,c -> at-release
+  when sound=liquids before=w -> point
+end
+
+within sound=unlisted,b,d,f,g,j,k,l,nj,o,p,s,t,v,z,edge phoneme!=edge
+  when after=unlisted,E~,R,a~,d,n,oe~,o~,s,t,z formants=at-least-4 -> at-end
+  otherwise -> end
+end
+
+within sound=d,l,s,t,z class=glide,nasal,fricative,stop tail=at-least-3ms
+  when after=R,d,n,s,t,z formants=at-least-4 -> at-end
+  when before=R,n,s,z -> point
+  when before=unlisted,R,d,n,s,t,z,N,edge after=pause,a,b,f,g,k,l,m,ng,p,v,?,edge -> point
+end
+
+within sound!=eu,i,m,ng,oe,u,y class=glide,nasal,fricative,stop
+  when tail=at-least-3ms sound=labials after=H,R,S,Z,b,d,f,j,l,m,n,nj,p,s,t,v,z -> at-end
+  when sound=labials before=b,f,m,p,v -> point
+end
+when sound=unlisted,b,d,f,g,k,l,o,p,s,t,v,z,edge class=glide,nasal,fricative,stop tail=at-least-3ms -> end
+within sound=d,l,s,t,z class=glide,nasal,fricative,stop
+  when next-class=liquid,nasal,fricative,stop before=R,d,n,s,t,z -> point
+  when after=R,d,n,s,t,z formants=at-least-4 -> at-release
+  when after!=E~,a,b,f,g,k,m,ng,p,v,?,edge before=R,d,n,s,t,z -> point
+end
+when sound=unlisted,pause,R,b,f,g,k,o,p,r,v,w,x,N,?,edge class=glide,nasal,fricative,stop before=b,f,m,p,v -> point
+when class=glide,nasal,fricative,stop sound=vowels,sonorant-consonants,b,d,g before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? -> release
+when sound=unlisted,b,f,g,k,o,p,v,edge class=glide,nasal,fricative,stop after=H,R,S,Z,b,d,f,j,l,m,n,nj,p,s,t,v,z -> at-release
+when sound=R,l class!=glide,nasal,fricative,stop before=l -> point
+when sound=l,r class!=glide,nasal,fricative,stop after=l -> at-release
+otherwise -> release
+
+# Full and half glides on w.
+# Move the endpoints together with their midpoint. Holds stay independent.
+frequency w-low 1800Hz
+frequency w-high 2000Hz
+frequency w-mid mean(w-low,w-high)
+
+level F3
+within sound=pause,R,w,x,N,?
+  when class!=vowel,glide -> omit
+  within before!=vowels-and-N,pause
+    within after=unlisted,pause,b,f,m,p,v,edge
+      when sound!=glides -> 2300Hz
+      when before=S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z -> omit
+      when before!=glides -> 2000Hz
+      within before=j
+        when after=edge -> glide(2300Hz,2400Hz,22ms)
+        otherwise -> 2400Hz
+      end
+      within before=labials
+        when after=edge -> glide(w-high,w-low,18ms)
+        otherwise -> 1800Hz
+      end
+      when after=edge -> glide(2300Hz,1900Hz,22ms)
+      otherwise -> 1900Hz
+    end
+    within before=glides
+      within sound=glides
+        within before=labials
+          within after=k,ng
+            when two-back!=unlisted,pause,E~,a~,b,j,l,n,oe,oe~,o~,p,r,s,w,? -> glide(w-high,w-low,22ms)
+            otherwise -> 1950Hz
+          end
+          when after=k,ng,r,u,w two-back=unlisted,pause,E~,a~,g,j,k,oe~,o~,t -> glide(2100Hz,1800Hz,20ms)
+          when after=H,R,S,Z,d,j,k,l,n,ng,nj,r,s,t,u,w,z -> 1800Hz
+          when after=E,e,i,y,N -> glide(2100Hz,1800Hz,18ms)
+          within after=a,g,x,?
+            when interior=under-18ms -> 1900Hz
+            when two-back!=E~ -> w-high,w-low
+          end
+          when two-back!=E~,a~,o~ -> glide(w-mid,w-low,18ms)
+          when after!=a,g,x,? three-ahead!=E,S,c,e,eu,j,l,n,oe~,p,x,y,edge -> w-mid,w-low
+          otherwise -> 2100Hz,1800Hz
+        end
+        when after=c,eu,o,oe interior=under-18ms two-back!=a~,oe~ -> 2000Hz
+        when two-back=oe~ after=o -> 2100Hz
+        within after=c,eu,o,oe
+          when two-back=a~ after!=eu,oe -> 2100Hz
+          when interior=at-least-18ms two-back!=unlisted,pause,E~,o~,N -> 1900Hz,2100Hz
+        end
+        when interior=at-least-18ms after=eu stress=primary -> 1900Hz,2100Hz
+        within before=H
+          when after=coronals,R,S,Z,nj -> 1900Hz
+          when after=e,i,k,ng,y two-back=E~ -> 2000Hz
+          within after=H,R,S,Z,d,e,i,j,k,l,n,ng,nj,s,t,u,w,y,z
+            within transition=under-81ms
+              when two-back=a~,oe~,o~ after=nasals -> 2000Hz
+            end
+            when transition=at-least-81ms after=nasals stress=none -> 2100Hz,1900Hz
+          end
+          when after=k,ng transition=at-least-81ms -> 2300Hz,1900Hz
+          when after=R,S,Z,d,l,n,s,t,u,w,z two-back!=nasal-vowels -> glide(1800Hz,2100Hz,18ms)
+          when after=E,r,N -> glide(2100Hz,1900Hz,18ms)
+        end
+        within after=unlisted,pause,E,E~,a,a~,b,f,g,m,oe~,o~,p,r,v,x,N,?,edge before=H interior=at-least-18ms
+          when two-back=E~ -> 2100Hz,1900Hz
+          otherwise -> 2300Hz,1900Hz
+        end
+        when after=R,S,Z,d,n,nj,s,t,z -> 2400Hz
+        within after!=H,a,c,e,eu,g,i,j,k,ng,o,oe,u,w,x,y,? before!=H
+          when interior=under-18ms after!=coronals -> 2250Hz
+          when after!=coronals -> 2100Hz,2400Hz
+          otherwise -> 1900Hz
+        end
+        within before!=H
+          within after=a,g,x,?
+            when two-back=E~ -> glide(2100Hz,2400Hz,40ms)
+            otherwise -> glide(2300Hz,2400Hz,18ms)
+          end
+          within after=velars
+            when two-back=nasal-vowels -> glide(2100Hz,2400Hz,27ms)
+            otherwise -> glide(2300Hz,2400Hz,22ms)
+          end
+        end
+        when after!=H,c,e,eu,i,j,nj,o,oe,y before!=H two-back!=E~,a~ -> glide(1800Hz,2100Hz,22ms)
+        otherwise -> 2100Hz
+      end
+      when after=r before!=labials -> 2600Hz
+    end
+    within before!=glides
+      within after=r
+        within before=? sound=glides
+          when two-back=E,H,R,S,Z,a,b,c,e,k,n,o,oe,w,x,edge -> glide(w-low,w-high,20ms)
+          otherwise -> glide(2100Hz,2000Hz,20ms)
+        end
+        within before!=S,Z,b,f,g,k,m,ng,nj,p,r,v,?
+          when sound!=glides -> 2600Hz
+          within before!=coronals
+            when two-back=R,S,Z,a,b,c,d,eu,i,j,nj,o,s,t,u,x,y,edge -> glide(w-low,w-high,20ms)
+            otherwise -> 2100Hz,2000Hz
+          end
+        end
+      end
+      within after!=r
+        within before=? sound=glides
+          within after=E,e,i,u,w,y,N
+            when after!=u,w -> glide(2100Hz,2000Hz,18ms)
+            when two-back!=unlisted,pause,E~,a~,b,c,n,oe~,o~ -> glide(w-low,w-high,22ms)
+            otherwise -> glide(2100Hz,2000Hz,60ms)
+          end
+          within after!=H,R,S,Z,a,d,g,j,k,l,n,ng,nj,s,t,x,z,?
+            when interior=under-26ms -> 1950Hz
+            when two-back=E~,a~,o~ two-ahead=S,a~,d,r,t,v -> 2100Hz,2000Hz
+          end
+          when two-back=oe~ after=o -> 2100Hz,2000Hz
+          within after!=coronals,palatals,R,S,Z
+            when after!=velars,a,x,? -> w-mid,w-high
+            within two-back=E~
+              when after=nasals -> 2050Hz
+              otherwise -> 2100Hz,2000Hz
+            end
+            when two-back=oe~,o~ after=nasals -> 2050Hz
+            when two-ahead=r after=nasals stress!=none -> 2050Hz
+          end
+          otherwise -> 2000Hz
+        end
+        within before=R sound=glides
+          within after=E,e,i,u,w,y,N
+            when after!=u,w -> glide(2100Hz,2000Hz,18ms)
+            when two-back!=unlisted,pause,E~,a~,b,e,f,oe~,o~ -> glide(w-low,w-high,27ms)
+            otherwise -> glide(2100Hz,2000Hz,22ms)
+          end
+          within after!=H,R,S,Z,a,d,g,j,k,l,n,ng,nj,s,t,x,z,?
+            within two-back=E~,oe~,o~
+              when two-ahead!=S,b,g,k,n,nj,oe,p,s,t,z after!=o -> w-mid,w-high
+              otherwise -> 2100Hz,2000Hz
+            end
+            when interior=under-22ms -> 1950Hz
+          end
+          when two-back=a~ after=o -> 2100Hz,2000Hz
+          within after!=coronals,palatals,R,S,Z
+            when after!=velars,a,x,? -> w-mid,w-high
+            when two-back=E~,oe~ after=nasals -> 2050Hz
+            when two-back=E~ -> 2100Hz,2000Hz
+            when two-back=o~ after=nasals -> 2050Hz
+            when two-ahead=o after=nasals -> 2050Hz
+          end
+          otherwise -> 2000Hz
+        end
+      end
+    end
+    otherwise -> omit
+  end
+  within sound!=glides
+    when after=b,f,m,p,v,edge next-join!=word -> 2300Hz
+    within after!=b,f,m,p,v,edge
+      within after=r
+        within before!=back-vowels,pause,x
+          when next-join=syllable -> glide(2600Hz,2300Hz,16ms)
+          otherwise -> 2600Hz
+        end
+        when next-join!=word -> 2300Hz
+      end
+      when after!=r next-onset=none -> 2300Hz
+    end
+    otherwise -> omit
+  end
+  within before=a
+    within after=H,R,S,Z,b,d,f,j,k,l,m,n,ng,nj,p,s,t,v,z
+      when after!=velars -> 2200Hz
+      when interior=at-least-18ms -> 2000Hz,2200Hz
+      when two-back=E~,a~,oe~ -> 2150Hz
+      otherwise -> 2100Hz
+    end
+    within after=E,a,c,e,eu,g,i,o,oe,x,y,N,?,edge
+      within after!=a,g,x,?,edge
+        when after=E,e,i,y,N -> glide(2100Hz,2200Hz,18ms)
+        when interior=under-18ms -> 2050Hz
+        when after=eu two-back!=E~ -> 1900Hz,2200Hz
+        when two-back=E~,oe~,o~ three-ahead=pause,S,Z,d,f,l,m,o~,v,z,edge -> 2100Hz,2200Hz
+        when two-back=a~ after=o -> 2100Hz,2200Hz
+        otherwise -> 1900Hz,2200Hz
+      end
+      when interior=under-16ms -> 2100Hz
+      when two-back!=E~ -> 2000Hz,2200Hz
+    end
+    within after!=E,a,c,e,eu,g,i,o,oe,x,y,N,?,edge
+      within interior=under-16ms
+        when two-back=oe~ -> 2150Hz
+        otherwise -> 2000Hz
+      end
+      when two-back!=nasal-vowels -> 1800Hz,2200Hz
+    end
+    otherwise -> 2100Hz,2200Hz
+  end
+  within before=pause,e,eu,i,oe,oe~,x
+    within after=H,R,S,Z,b,d,f,j,l,m,n,nj,p,r,s,t,v,z
+      within before=e,i
+        when after=R,S,Z,b,d,f,m,n,nj,p,s,t,v,z -> 2400Hz
+        when after=glides -> 2100Hz
+        when after!=coronals -> glide(2100Hz,2400Hz,18ms)
+      end
+      within before!=e,i
+        when after!=r -> 2000Hz
+        within interior=at-least-18ms
+          when two-back=S,Z,a,c,eu,f,g,l,ng,nj,o,oe,p,r,t,u,x,y,? -> w-low,w-high
+          otherwise -> 2100Hz,2000Hz
+        end
+        when two-back=nasal-vowels -> 2050Hz
+      end
+    end
+    within after!=H,R,S,Z,b,d,f,j,l,m,n,nj,p,r,s,t,v,z
+      within after!=E,e,i,u,w,y,N
+        within after=a,g,k,ng,x,?,edge
+          within before=e,i
+            within interior=under-18ms
+              when two-back=nasal-vowels -> 2250Hz
+              otherwise -> 2350Hz
+            end
+            when two-back=E~ -> 2100Hz,2400Hz
+            otherwise -> 2300Hz,2400Hz
+          end
+          when two-back=E~ -> glide(2100Hz,2000Hz,40ms)
+        end
+        when two-back=a~,oe~,o~ after=nasals -> 2050Hz
+        when after!=a,c,eu,g,k,ng,oe,x,?,edge interior=under-18ms before=pause stress=none -> 2050Hz
+        when interior=under-18ms before=eu stress!=secondary after=c -> 2050Hz
+        within after!=a,g,k,ng,x,?,edge
+          within before!=e,i
+            when interior=under-18ms -> 1950Hz
+            when after!=c,o two-back!=E~ -> w-mid,w-high
+            when two-back=E~,a~,oe~,o~ -> 2100Hz,2000Hz
+            otherwise -> w-mid,w-high
+          end
+          within interior=at-least-18ms
+            when two-back=a~,oe~ after!=eu,oe -> 2100Hz
+            when two-back!=E~,o~ -> 1900Hz,2100Hz
+          end
+        end
+        when interior=at-least-18ms two-back!=E~ after=eu -> 1900Hz,2100Hz
+        when after!=a,g,k,ng,x,?,edge interior=at-least-18ms -> 2100Hz
+        when after=o before=e stress=none -> 2100Hz
+        otherwise -> 2000Hz
+      end
+      within before=e,i
+        when after!=e,i,u,w,y -> glide(2100Hz,2400Hz,18ms)
+        when after!=e,i,y two-back!=nasal-vowels -> glide(1800Hz,2100Hz,22ms)
+        otherwise -> 2100Hz
+      end
+      when after!=u,w -> glide(2100Hz,2000Hz,18ms)
+      within interior=at-least-18ms
+        when two-back!=unlisted,pause,E~,a~,oe~,o~ -> w-low,w-high
+        otherwise -> 2100Hz,2000Hz
+      end
+      when before=x stress=primary after!=glides -> 2050Hz
+    end
+    otherwise -> 1900Hz
+  end
+  within before!=E,E~,a~,o~,u
+    within after!=unlisted,pause,E,E~,a,a~,e,i,oe~,o~,r,u,w,x,y,N,?,edge
+      within after!=c,eu,g,k,ng,o,oe
+        when after=glides before=y -> 2100Hz
+        otherwise -> 1900Hz
+      end
+      within after=vowels
+        within before!=y
+          when two-back=a~ after!=eu,oe -> 2100Hz,1900Hz
+          when two-back=oe~ after=c -> 2100Hz,1900Hz
+          when two-back=unlisted,pause,E~,o~,N after!=eu -> 2100Hz,1900Hz
+          otherwise -> 1900Hz
+        end
+        within two-back=unlisted,pause,E~,a~,oe~,N
+          when two-ahead=g,r,v after!=o -> 1900Hz,2100Hz
+          otherwise -> 2100Hz
+        end
+        within interior=at-least-18ms
+          when two-back=o~ after!=eu,oe -> 2100Hz
+          otherwise -> 1900Hz,2100Hz
+        end
+      end
+      within after!=vowels
+        within before=y
+          when interior=at-least-18ms -> 2300Hz,1900Hz
+          when two-back!=unlisted,pause,E~,a~,oe~,o~,edge -> 2100Hz
+        end
+        within interior=at-least-18ms
+          when after=nasals before=c stress!=primary -> 2100Hz,1900Hz
+          otherwise -> w-high,w-mid
+        end
+        when before!=y two-back!=unlisted,pause,E~,a~,oe~,o~ -> 1950Hz
+      end
+    end
+    within after=unlisted,pause,E,E~,a,a~,e,i,oe~,o~,r,u,w,x,y,N,?,edge
+      within after=E,e,i,u,w,y,N
+        when before=y after=e,i,y -> 2100Hz
+        when after!=u,w -> glide(2100Hz,1900Hz,18ms)
+        within before!=y
+          when two-back!=unlisted,pause,E,E~,a~,oe~,o~ -> glide(w-low,w-mid,18ms)
+          otherwise -> glide(2100Hz,1900Hz,40ms)
+        end
+        when interior=under-18ms -> 1950Hz
+        when two-back=a~,oe~ -> 2100Hz
+        otherwise -> 1800Hz,2100Hz
+      end
+      within before=y
+        within interior=at-least-18ms
+          when after!=liquids two-back!=E~ -> 2300Hz,1900Hz
+          otherwise -> 2100Hz,1900Hz
+        end
+        when after!=liquids -> 2100Hz
+      end
+      within before!=y
+        within interior=at-least-18ms
+          when two-back=E~ -> 2100Hz,1900Hz
+          when after=liquids -> w-low,w-mid
+          otherwise -> w-high,w-mid
+        end
+        when after!=liquids -> 1950Hz
+        when two-back!=a~,oe~,o~ -> 1850Hz
+      end
+    end
+    otherwise -> 2000Hz
+  end
+  within after=pause,E,a,c,e,eu,g,i,k,ng,o,oe,u,w,x,y,N,?,edge
+    within after=a,c,eu,o,oe,x,?,edge
+      within after=c,eu,o,oe
+        within before=E
+          when interior=under-18ms -> 2050Hz
+          when two-back!=E~,o~ -> 1900Hz,2200Hz
+          when after=oe stress!=primary -> 1900Hz,2200Hz
+          otherwise -> 2100Hz,2200Hz
+        end
+        within before!=E~,a~,o~
+          within interior=under-18ms
+            when after=o stress!=none -> 1950Hz
+            otherwise -> 1850Hz
+          end
+          when two-back=a~ after=c -> 2100Hz,1800Hz
+          within two-back!=E~
+            when two-back!=o~ -> w-mid,w-low
+            when after!=c -> w-mid,w-low
+          end
+          otherwise -> 2100Hz,1800Hz
+        end
+        within interior=under-18ms
+          when two-back=oe~ after!=eu -> 2100Hz
+          otherwise -> 2000Hz
+        end
+        when two-back=a~,o~ after!=eu,oe -> 2100Hz
+        within two-back!=E~
+          when two-back!=oe~ -> 1900Hz,2100Hz
+          when after=eu,oe -> 1900Hz,2100Hz
+        end
+      end
+      within after!=c,eu,o,oe
+        within before=E~,a~,o~
+          when interior=under-18ms -> 2050Hz
+          when two-back!=E~ -> 2000Hz,2100Hz
+        end
+        when before!=E interior=under-18ms -> 1900Hz
+        within before!=E~,a~,o~
+          within before!=E
+            when two-back=E~ -> 2100Hz,1800Hz
+            otherwise -> w-high,w-low
+          end
+          within interior=at-least-18ms
+            when two-back=E~ -> 2100Hz,2200Hz
+            otherwise -> 2000Hz,2200Hz
+          end
+        end
+      end
+    end
+    within after!=a,c,eu,o,oe,x,?,edge
+      within before=u
+        when after!=velars,u,w -> glide(2100Hz,1800Hz,18ms)
+        within after=velars
+          when two-back!=unlisted,pause,E~,a~,oe~,o~,x -> glide(w-high,w-low,18ms)
+          otherwise -> 1950Hz
+        end
+        when two-back!=unlisted,pause,E~,a~,eu,oe,oe~,o~ -> 1800Hz
+        otherwise -> 2100Hz,1800Hz
+      end
+      within after=pause,E,e,g,i,k,ng,y,N
+        within join=none
+          within before=E
+            when interior=at-least-18ms -> 2000Hz,2200Hz
+            when two-back=E~,a~ -> 2150Hz
+          end
+          within before!=E
+            when interior=under-18ms two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2050Hz
+            when two-back!=unlisted,pause,E~,R,a~,ng,oe~,o~,edge -> 2000Hz,2100Hz
+          end
+        end
+        within before=E interior=at-least-18ms
+          when after=pause -> 2000Hz,2200Hz
+          otherwise -> 2100Hz,2200Hz
+        end
+        when join!=none before=E after!=stops -> 2150Hz
+      end
+      within after=u,w
+        within before=E
+          within interior=under-18ms
+            when after!=glides stress=primary -> 2150Hz
+            otherwise -> 2000Hz
+          end
+          when two-back=E~,oe~ -> 2100Hz,2200Hz
+          otherwise -> 1800Hz,2200Hz
+        end
+        when two-back!=E~,oe~,o~ -> glide(1800Hz,2100Hz,18ms)
+      end
+    end
+  end
+  within after!=pause,E,a,c,e,eu,g,i,k,ng,o,oe,u,w,x,y,N,?,edge
+    within before=E
+      when after!=r -> 2200Hz
+      when two-back=E~,a~,oe~ -> 2150Hz
+      otherwise -> glide(1800Hz,2200Hz,22ms)
+    end
+    within before=u
+      when after=r two-back=unlisted,pause,E~,a~,e,i,nj,oe~,o~,t,x,N -> 1950Hz
+      otherwise -> 1800Hz
+    end
+    within after=r
+      when interior=under-18ms two-back!=nasal-vowels -> 1950Hz
+      when interior=at-least-18ms two-back!=E~,oe~ -> 1800Hz,2100Hz
+    end
+  end
+  otherwise -> 2100Hz
+end
+
+within sound=a
+  within after!=unlisted,b,f,m,p,r,v,N
+    within before!=unlisted,b,f,g,k,ng,p,w,N,edge
+      when after=labials -> 2300Hz
+      when before=labiodentals two-ahead!=front-vowels,H,j -> glide(2400Hz,2300Hz,16ms)
+      when before=labials two-ahead!=front-vowels,H,j -> glide(2400Hz,2300Hz,16ms)
+    end
+    within before=unlisted,b,f,g,k,ng,p,w,N,edge
+      within before=b,f,p
+        when two-ahead=front-vowels,H,j after!=labials -> 2400Hz
+        when interior=under-16ms after!=labials -> 2350Hz
+        when after!=labials -> 2400Hz,2300Hz
+        otherwise -> 2300Hz
+      end
+      within interior=at-least-16ms
+        when after=labials -> 2300Hz,2500Hz
+        otherwise -> 2400Hz,2500Hz
+      end
+      when after!=labials -> 2450Hz
+    end
+    otherwise -> 2400Hz
+  end
+  within interior=at-least-16ms
+    within before=unlisted,g,k,ng,w,N,edge
+      when two-back=unlisted,pause,H,i,j,y after!=liquids -> 2400Hz,2500Hz
+      otherwise -> 2300Hz,2500Hz
+    end
+    within two-back=H,i,j,y
+      within after!=liquids
+        when before=f two-ahead!=E,E~,H,a,eu,i,j,y -> 2400Hz,2300Hz
+        when before=unlisted,b,g,k,m,ng,p,v,w,N,edge two-ahead!=front-vowels,H,j -> 2400Hz,2300Hz
+        otherwise -> 2400Hz
+      end
+      when before=b,f,m,p two-ahead!=unlisted,E,E~,H,R,a,e,eu,i,j,ng,o,oe,oe~,y,N,?,edge -> 2300Hz
+      when before=v two-ahead=a~,c,nj,o,v -> 2300Hz
+    end
+    when two-back!=H,i,j,y before=b,f,m,p,v two-ahead!=unlisted,E,E~,H,a,e,eu,i,j,oe,oe~,y,N,edge -> 2300Hz
+    otherwise -> 2300Hz,2400Hz
+  end
+  within before=velars,b,p,w
+    within before!=labial-stops
+      when two-back=unlisted,H,i,j,y after!=liquids -> 2450Hz
+      otherwise -> 2400Hz
+    end
+    within two-ahead!=unlisted,E,E~,H,a,e,eu,i,j,oe,oe~,y,N,edge
+      when two-back=unlisted,H,i,j,y after!=liquids -> 2350Hz
+      otherwise -> 2300Hz
+    end
+    when two-back=H,i,j,y after!=liquids -> 2400Hz
+  end
+  within before!=velars,b,p,w
+    within two-back=H,i,j,y
+      within after!=liquids
+        when before=labiodentals two-ahead!=E,E~,H,a,e,i,j,oe,oe~,y -> 2350Hz
+        when before=labials two-ahead!=E~,i,oe -> 2350Hz
+        otherwise -> 2400Hz
+      end
+      when two-ahead=S,Z,a~,c,k,l,o,o~,u,w before!=coronals -> 2300Hz
+      when two-ahead!=S,Z,a~,c,k,l,o,o~,u,w next-join=none before=nasals -> 2300Hz
+    end
+    within two-back!=H,i,j,y
+      when before=labiodentals two-ahead!=unlisted,E,E~,H,a,e,eu,i,j,oe,oe~,y,N,edge -> 2300Hz
+      when before=labials two-ahead!=unlisted,E,E~,H,a,e,eu,i,j,oe,oe~,y,N,edge -> 2300Hz
+    end
+  end
+  otherwise -> 2350Hz
+end
+
+within sound=postalveolars
+  within before!=unlisted,E,H,a~,c,e,i,j,o,oe~,o~,r,u,w,y,N,edge
+    within after=unlisted,E,E~,a~,e,i,j,oe~,o~,u,w,y
+      when after!=E,e,i,j,y -> glide(2200Hz,2400Hz,16ms)
+      when after!=i,j,y -> glide(2500Hz,2400Hz,17ms)
+      when after=y -> glide(2300Hz,2400Hz,17ms)
+      otherwise -> glide(2600Hz,2400Hz,16ms)
+    end
+    when two-back=unlisted,pause,oe~,o~ -> glide(2300Hz,2400Hz,16ms)
+    when after!=c,o,r -> glide(2450Hz,2400Hz,16ms)
+    within after=liquids
+      when two-back=a~ -> glide(2450Hz,2400Hz,17ms)
+      otherwise -> glide(2650Hz,2400Hz,17ms)
+    end
+    when two-back=a~ -> glide(2450Hz,2400Hz,22ms)
+    otherwise -> 2400Hz
+  end
+  within before=oe~,o~,u,w
+    within after!=unlisted,E,E~,a~,c,e,o,oe~,o~,r,u,w,y,N
+      within interior=under-16ms
+        when after=i,j before=oe~ -> 2375Hz
+        when after=oe join=none stress=none -> 2225Hz
+        when after=m join=none sound!=voiced -> 2225Hz
+        otherwise -> 2300Hz
+      end
+      within two-back!=unlisted,pause,oe~,o~
+        when after=i,j before=oe~ -> 2600Hz,2150Hz
+      end
+      within two-back=unlisted,pause,oe~,o~
+        when after!=i -> 2300Hz,2150Hz
+        when before=oe~ -> 2600Hz,2150Hz
+      end
+    end
+    within after=unlisted,E,E~,a~,c,e,o,oe~,o~,r,u,w,y,N
+      when after!=c,o,r,u,w,y,N -> glide(2500Hz,2150Hz,17ms)
+      within after=y,N
+        when two-back!=E~,a~ -> glide(2300Hz,2150Hz,16ms)
+        within interior=under-16ms
+          when after=nasals -> 2300Hz
+          otherwise -> 2225Hz
+        end
+        when after!=nasals -> 2300Hz,2150Hz
+      end
+      within after!=y,N
+        when after=u,w -> glide(2200Hz,2150Hz,17ms)
+        within after!=liquids
+          when two-back!=a~,oe~,o~ -> glide(2400Hz,2150Hz,17ms)
+          when two-back=a~ -> glide(2450Hz,2150Hz,49ms)
+          otherwise -> glide(2300Hz,2150Hz,17ms)
+        end
+        when two-back!=a~,oe~,o~ -> glide(2650Hz,2150Hz,17ms)
+        when two-back!=a~ -> 2300Hz,2150Hz
+      end
+    end
+    otherwise -> 2450Hz,2150Hz
+  end
+  within next-transition=at-least-31ms
+    within after!=unlisted,E,E~,a~,c,e,o,o~,r,u,w,y
+      within before!=a~,c,i,o
+        within before=H,y
+          when two-back=oe~,o~ after=nasals -> 2300Hz
+          when two-back!=oe~,o~ after!=unlisted,pause,E,E~,a~,c,e,i,j,o,oe~,o~,r,u,w,y -> 2450Hz,2300Hz
+          otherwise -> 2600Hz,2300Hz
+        end
+        within before=E
+          when after=unlisted,E,E~,a~,c,e,i,j,o,oe~,o~,r,u,w,y -> 2600Hz,2500Hz
+          when two-back!=unlisted,pause,oe~,o~ -> 2450Hz,2500Hz
+          otherwise -> 2300Hz,2500Hz
+        end
+        when after=j -> 2600Hz,2500Hz
+        within after=pause,H,i,j,N,edge
+          when two-back=a,a~,e,eu,n,ng,nj,t,v,N,edge -> 2450Hz,2500Hz
+          when after!=nasals -> 2600Hz,2500Hz
+          when two-back!=E~ -> 2300Hz,2500Hz
+        end
+        otherwise -> 2650Hz,2500Hz
+      end
+      within two-back!=unlisted,oe~,o~
+        within before=i
+          within after=unlisted,pause,E,E~,H,a~,c,e,i,j,o,oe~,o~,r,u,w,y,z,N,edge
+            when two-back!=E~,H,Z,d,g,nj,r,t,v -> 2450Hz,2750Hz
+            when after!=nasals -> 2600Hz,2750Hz
+          end
+          otherwise -> 2650Hz,2750Hz
+        end
+        when after=i,j before=a~ -> 2600Hz,2250Hz
+      end
+      within two-back=unlisted,oe~,o~
+        within after!=i
+          when before=i -> 2300Hz,2750Hz
+          otherwise -> 2300Hz,2250Hz
+        end
+        when before=a~ -> 2600Hz,2250Hz
+      end
+    end
+    within after=unlisted,E,E~,a~,c,e,o,o~,r,u,w,y
+      within after!=c,o,r,u,w,y
+        when before!=E,H,e,i,y -> 2500Hz,2250Hz
+        when before=E,e -> 2500Hz
+        when before=i -> 2500Hz,2750Hz
+        otherwise -> 2500Hz,2300Hz
+      end
+      within after=r,u,w,y
+        within after!=r,y
+          when before=H,y -> 2200Hz,2300Hz
+          when before=E,H,e,y -> 2200Hz,2500Hz
+          when before!=i -> 2200Hz,2250Hz
+        end
+        when after=glides -> 2200Hz,2750Hz
+        when after!=r,y -> 2200Hz,2650Hz
+        within after!=liquids
+          when before=H,y -> 2300Hz
+          when before=E,H,e,y -> 2300Hz,2500Hz
+          when before=i -> 2300Hz,2750Hz
+          otherwise -> 2300Hz,2250Hz
+        end
+        when before=E,e -> 2650Hz,2500Hz
+        within before!=a~,c,i,o
+          within join=syllable
+            when sound=voiced stress=secondary -> 2450Hz,2300Hz
+            when sound!=voiced stress=primary -> 2300Hz
+          end
+          otherwise -> 2650Hz,2300Hz
+        end
+        within two-back!=a~,oe~,o~
+          when before=i -> 2650Hz,2750Hz
+          otherwise -> 2650Hz,2250Hz
+        end
+        when two-back!=a~ -> 2300Hz,2250Hz
+        when before=i -> 2450Hz,2750Hz
+      end
+      within after!=r,u,w,y
+        when before=H,y -> 2400Hz,2300Hz
+        within before=E,H,e,y
+          when two-back!=a~,oe~ -> 2400Hz,2500Hz
+          when stress=none -> 2300Hz,2500Hz
+          otherwise -> 2450Hz,2500Hz
+        end
+        within two-back!=a~,oe~,o~
+          when before!=i -> 2400Hz,2250Hz
+          when after=c -> 2400Hz,2750Hz
+          otherwise -> 2400Hz,2650Hz
+        end
+        when two-back!=a~ -> 2300Hz,2250Hz
+        when before=i -> 2450Hz,2750Hz
+      end
+    end
+    otherwise -> 2450Hz,2250Hz
+  end
+  within before=H,a~,c,i,o,y
+    within before=H,y
+      within after!=unlisted,E,E~,a~,e,i,j,oe~,o~,r
+        within after=c,o,u,w,y
+          when after=u,w -> glide(2200Hz,2300Hz,16ms)
+          within after!=y
+            when interior=under-17ms -> 2350Hz
+            when two-back=a~ -> 2450Hz,2300Hz
+            when two-back!=oe~,o~ -> 2400Hz,2300Hz
+          end
+        end
+        when after!=c,o,u,w,y two-back!=oe~,o~ -> glide(2450Hz,2300Hz,16ms)
+      end
+      within after=unlisted,E,E~,a~,e,i,j,oe~,o~,r
+        when after=i,j -> glide(2600Hz,2300Hz,16ms)
+        when after!=liquids -> glide(2500Hz,2300Hz,17ms)
+        when two-back!=a~,oe~,o~ -> glide(2650Hz,2300Hz,17ms)
+        when two-back=a~ -> glide(2450Hz,2300Hz,49ms)
+      end
+      otherwise -> 2300Hz
+    end
+    within before!=i
+      within interior=at-least-16ms
+        when after!=unlisted,E,E~,a~,c,e,i,o,oe~,o~,r,u,w,y,N two-back=unlisted,oe~,o~ -> 2300Hz,2250Hz
+        when after=j before=a~ -> 2600Hz,2250Hz
+        within after=unlisted,E,E~,a~,c,e,i,o,oe~,o~,r,u,w,y,N
+          when after!=c,i,o,r,u,w,y,N -> 2500Hz,2250Hz
+          when after=liquids -> 2650Hz,2250Hz
+        end
+        when after=y,N two-back!=E~,a~ -> 2300Hz,2250Hz
+        when after=u,w -> 2200Hz,2250Hz
+        when after=i before=a~ -> 2600Hz,2250Hz
+        when after=unlisted,E,E~,a~,c,e,o,oe~,o~,r,u,w two-back!=a~ -> 2400Hz,2250Hz
+        otherwise -> 2450Hz,2250Hz
+      end
+      within after!=unlisted,E,E~,a~,c,e,i,o,oe~,o~,r,u,w,y,N
+        when two-back=oe~ -> 2275Hz
+        when after=j before=a~ -> 2425Hz
+      end
+      within after=unlisted,E,E~,a~,c,e,i,o,oe~,o~,r,u,w,y,N
+        when after=liquids -> 2450Hz
+        when after=c,o -> 2325Hz
+        when after=E,c,e,o -> 2375Hz
+        when after!=i,y,N -> 2225Hz
+        when after=y -> 2275Hz
+        when two-back=E~,H,a,a~,c,e,m,ng,t,z after!=nasals before=a~ -> 2425Hz
+        within two-back!=E~,H,a,a~,c,e,m,ng,t,z
+          when after!=i -> 2275Hz
+          when before=a~ -> 2425Hz
+        end
+      end
+      otherwise -> 2350Hz
+    end
+    within after!=unlisted,pause,E,E~,H,a~,c,e,i,j,o,oe~,o~,u,w,y,N,edge
+      within interior=under-16ms
+        when two-back=a~ -> 2600Hz
+        otherwise -> 2700Hz
+      end
+      when two-back!=unlisted,pause,a~,oe~,o~ -> 2650Hz,2750Hz
+      when two-back=a~ -> 2450Hz,2750Hz
+    end
+    within after=unlisted,pause,E,E~,H,a~,c,e,i,j,o,oe~,o~,u,w,y,N,edge
+      when after=i,j -> glide(2600Hz,2750Hz,17ms)
+      when after=pause,H,edge -> glide(2450Hz,2750Hz,16ms)
+      within after=E,e,o
+        when after!=o -> glide(2500Hz,2750Hz,17ms)
+        when two-back!=unlisted,pause,a~,k,oe~,o~,v,N -> glide(2400Hz,2650Hz,25ms)
+        when two-back=a~ -> 2450Hz,2650Hz
+        otherwise -> 2300Hz,2650Hz
+      end
+      within after!=c
+        when after=glides -> glide(2200Hz,2750Hz,17ms)
+        within two-back!=E~,a~
+          when after=u -> glide(2200Hz,2650Hz,25ms)
+          otherwise -> glide(2300Hz,2750Hz,17ms)
+        end
+        within two-back=E~
+          when interior=under-17ms -> 2700Hz
+          when after=nasals -> 2650Hz,2750Hz
+        end
+        when interior=under-16ms -> 2600Hz
+        when after=nasals -> 2450Hz,2750Hz
+        otherwise -> 2200Hz,2650Hz
+      end
+      within interior=under-17ms
+        when sound!=voiced stress!=none -> 2525Hz
+        otherwise -> 2575Hz
+      end
+      within two-back!=unlisted,pause,E~,oe~,o~,p,v,N
+        when two-back=a~ -> 2450Hz,2750Hz
+        otherwise -> 2400Hz,2750Hz
+      end
+    end
+  end
+  within before!=H,a~,c,i,o,y
+    within before=vowels
+      within before=E
+        when after=E,e -> 2500Hz
+        within after!=unlisted,E~,a~,c,i,j,o,oe~,o~,r,u,w,y
+          within interior=under-16ms
+            when two-back=oe~,o~ -> 2400Hz
+            otherwise -> 2475Hz
+          end
+          when two-back=unlisted,pause,oe~,o~ -> 2300Hz,2500Hz
+        end
+        when after=y -> glide(2300Hz,2500Hz,17ms)
+        within after=c,o,y
+          when interior=under-17ms -> 2450Hz
+          when two-back!=a~,oe~,o~ -> 2400Hz,2500Hz
+          when two-back!=a~ -> 2300Hz,2500Hz
+        end
+        when after=i,j -> glide(2600Hz,2500Hz,16ms)
+        within after=unlisted,E~,a~,c,i,j,o,oe~,o~,r,u,w,y
+          within after!=c,o,y
+            when after!=liquids -> glide(2200Hz,2500Hz,16ms)
+            when interior=under-22ms -> 2575Hz
+          end
+          when two-back!=a~,oe~ -> 2650Hz,2500Hz
+          when two-back!=a~ -> 2300Hz,2500Hz
+        end
+      end
+      within before!=E
+        when after=E,e -> 2500Hz
+        when after=i -> glide(2600Hz,2500Hz,17ms)
+        when after=y -> glide(2300Hz,2500Hz,17ms)
+        within after=E,c,e,i,o,y
+          when interior=under-22ms -> 2450Hz
+          when two-back!=a~,oe~,o~ -> 2400Hz,2500Hz
+          when two-back!=a~ -> 2300Hz,2500Hz
+        end
+        when two-back!=unlisted,pause,E~,H,R,S,b,c,d,f,g,nj,oe~,o~,p,s,u,w,y interior=under-16ms after=j -> 2550Hz
+        when after=pause,E,H,c,e,i,j,o,y,N,edge two-back!=unlisted,pause,E~,H,R,S,b,c,d,f,g,nj,oe~,o~,p,s,u,w,y interior=under-16ms -> 2475Hz
+        when two-back!=unlisted,pause,E~,H,R,S,b,c,d,f,g,nj,oe~,o~,p,s,u,w,y after=j -> 2600Hz,2500Hz
+        within after=pause,E,H,c,e,i,j,o,y,N,edge
+          when two-back=oe~,o~ -> glide(2300Hz,2500Hz,16ms)
+          when two-back=unlisted,pause,E~,H,R,S,b,c,d,f,g,nj,oe~,o~,p,s,u,w,y after=nasals -> glide(2650Hz,2500Hz,16ms)
+        end
+        when after=j -> glide(2600Hz,2500Hz,16ms)
+        when after=unlisted,E~,a~,oe~,o~,u,w -> glide(2200Hz,2500Hz,16ms)
+        when interior=under-16ms two-back=o~ -> 2400Hz
+        within after!=pause,E,H,c,e,i,j,o,y,N,edge
+          when interior=under-16ms -> 2575Hz
+          when two-back!=a~,oe~,o~ -> 2650Hz,2500Hz
+          when two-back!=a~ -> 2300Hz,2500Hz
+        end
+      end
+      otherwise -> 2450Hz,2500Hz
+    end
+    within before!=glides
+      within after!=E,c,e,i,j,o,r,y
+        within two-back!=oe~,o~
+          when after!=unlisted,pause,E,E~,a~,c,e,i,j,o,oe~,o~,r,u,w,y -> glide(2450Hz,2600Hz,16ms)
+          otherwise -> glide(2200Hz,2600Hz,17ms)
+        end
+        when interior=under-16ms -> 2450Hz
+        when after=u -> 2200Hz,2600Hz
+        otherwise -> 2300Hz,2600Hz
+      end
+      when after=i,j -> 2600Hz
+      within after=E,e,r
+        when after!=liquids -> glide(2500Hz,2600Hz,17ms)
+        when two-back!=unlisted,pause,H,R,a~,k,m,ng,oe~,o~,s,t,v,w,N -> glide(2650Hz,2600Hz,25ms)
+        when two-back!=a~ -> 2300Hz,2600Hz
+      end
+      within after!=E,e,r
+        when after=y -> glide(2300Hz,2600Hz,25ms)
+        when two-back!=unlisted,pause,a~,oe~,o~,N -> glide(2400Hz,2600Hz,17ms)
+        when two-back!=a~ -> glide(2300Hz,2600Hz,60ms)
+      end
+      otherwise -> 2450Hz,2600Hz
+    end
+    within after!=unlisted,pause,E,E~,a~,c,e,o,oe~,o~,u,w,y,N
+      within after=i,j,r
+        when after!=liquids -> glide(2600Hz,2750Hz,17ms)
+        when two-back!=unlisted,pause,R,Z,a~,d,n,oe~,o~,p,r,s,t,z,N,? -> glide(2650Hz,2750Hz,22ms)
+        when two-back=a~ -> 2450Hz,2750Hz
+      end
+      within after!=i,j,r
+        within interior=under-16ms
+          within after=nasals
+            when stress=primary -> 2525Hz
+            when join=none after=coronals -> 2525Hz
+            when join!=none after=velars stress!=none -> 2525Hz
+          end
+          otherwise -> 2600Hz
+        end
+        when two-back!=unlisted,pause,oe~,o~ -> 2450Hz,2750Hz
+      end
+    end
+    within after=unlisted,pause,E,E~,a~,c,e,o,oe~,o~,u,w,y,N
+      within after=E,e,o
+        when after!=o -> glide(2500Hz,2750Hz,17ms)
+        when two-back!=unlisted,pause,a~,oe~,o~,N -> glide(2400Hz,2650Hz,22ms)
+        when stress=none join!=none -> 2450Hz,2650Hz
+        otherwise -> 2300Hz,2650Hz
+      end
+      within two-back=E~,a~
+        within interior=under-16ms
+          when after=nasals -> 2600Hz
+          otherwise -> 2575Hz
+        end
+        within after=c,N
+          when after!=nasals stress!=none sound!=voiced -> 2400Hz,2750Hz
+          otherwise -> 2450Hz,2750Hz
+        end
+        when after=u -> 2200Hz,2650Hz
+      end
+      within two-back!=E~,a~
+        when after=glides -> glide(2200Hz,2750Hz,17ms)
+        when after!=c,u -> glide(2300Hz,2750Hz,16ms)
+        when after!=c -> glide(2200Hz,2650Hz,40ms)
+        when two-back!=unlisted,pause,E~,a~,g,oe,oe~,o~,u,N -> glide(2400Hz,2750Hz,27ms)
+      end
+    end
+  end
+  otherwise -> 2300Hz,2750Hz
+end
+
+within sound=E
+  when after!=r -> 2600Hz
+  when interior=under-16ms before!=r -> 2550Hz
+  when before!=r -> 2500Hz,2600Hz
+  otherwise -> 2500Hz
+end
+
+within sound=a~
+  when after=r -> glide(2500Hz,3000Hz,16ms)
+  otherwise -> 3000Hz
+end
+
+within sound=o~
+  when after=r -> 2600Hz
+  otherwise -> 2800Hz
+end
+when sound=E~ -> 2800Hz
+when sound=oe~ -> 2700Hz
+within sound=eu,i,m,ng,oe,u,y
+  within sound=i
+    within after!=unlisted,E,E~,H,b,e,eu,f,l,m,oe,oe~,p,v,w,N
+      when before!=unlisted,b,f,m,p,v,w,N,edge -> 2900Hz
+      within interior=under-16ms
+        when before=fricatives -> 2850Hz
+        otherwise -> 2750Hz
+      end
+      when before=fricatives -> 2900Hz,2800Hz
+      otherwise -> 2900Hz,2600Hz
+    end
+    within interior=under-16ms
+      within before=labials,f,v
+        within before=fricatives after=glides
+          when after=labials -> 2750Hz
+          otherwise -> 2700Hz
+        end
+        when before!=fricatives previous-class!=glide,liquid -> 2700Hz
+        when after=palatals -> 2600Hz
+        when after=glides -> 2650Hz
+        when before=glides -> 2850Hz
+      end
+      within before!=labials,f,v
+        when after!=glides -> 2850Hz
+        when after!=labials -> 2750Hz
+      end
+    end
+    within interior=at-least-16ms
+      within after=glides
+        within after=labials
+          when before=labials -> 2700Hz,2600Hz
+          when before=labiodentals -> 2700Hz,2800Hz
+          otherwise -> 2700Hz,2900Hz
+        end
+        when before=labials -> 2600Hz
+        when before=labiodentals -> 2600Hz,2800Hz
+        otherwise -> 2600Hz,2900Hz
+      end
+      when before!=labials,f,v -> 2800Hz,2900Hz
+      within before!=fricatives
+        when after!=liquids -> 2800Hz,2600Hz
+        when before=glides -> 2800Hz,2900Hz
+      end
+    end
+    otherwise -> 2800Hz
+  end
+  within sound=u,y
+    within sound=u
+      within after!=unlisted,E~,H,R,a~,d,j,l,n,nj,oe~,o~,s,t,z,N
+        when before!=unlisted,H,R,d,j,l,n,nj,s,t,z,N,edge -> 2200Hz
+        within interior=at-least-16ms
+          when before=palatals -> 2200Hz,2350Hz
+          when two-ahead!=unlisted,i,j,N,edge -> 2200Hz,2300Hz
+          otherwise -> 2200Hz,2400Hz
+        end
+        when before=palatals -> 2275Hz
+        when two-ahead=i,j -> 2300Hz
+      end
+      within after=unlisted,E~,H,R,a~,d,j,l,n,nj,oe~,o~,s,t,z,N
+        when after=vowels -> 3000Hz
+        within before=coronals,R
+          within after!=palatals
+            when two-ahead!=unlisted,i,j,N,edge -> 2300Hz
+            otherwise -> glide(2300Hz,2400Hz,16ms)
+          end
+          within interior=under-16ms
+            when two-ahead=i,j -> 2500Hz
+            otherwise -> 2450Hz
+          end
+          when two-ahead=i,j -> 2600Hz,2400Hz
+          otherwise -> 2600Hz,2300Hz
+        end
+        within interior=at-least-16ms
+          within after=palatals
+            when before=palatals -> 2600Hz,2350Hz
+            otherwise -> 2600Hz,2200Hz
+          end
+          when before=palatals -> 2300Hz,2350Hz
+          otherwise -> 2300Hz,2200Hz
+        end
+        within after=palatals
+          when before=palatals -> 2475Hz
+          otherwise -> 2400Hz
+        end
+        when before=palatals -> 2325Hz
+      end
+      otherwise -> 2250Hz
+    end
+    within same-syllable-before=no before!=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,?
+      within interior=under-16ms
+        when before=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z -> 2150Hz
+        otherwise -> 2325Hz
+      end
+      when before=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z -> 2200Hz,2100Hz
+      otherwise -> 2200Hz,2450Hz
+    end
+    within same-syllable-before!=no
+      within after=coronals
+        within interior=under-16ms
+          when before=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z after=liquids -> 2150Hz
+          when after!=liquids before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2250Hz
+          within before!=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z
+            when after!=liquids -> 2375Hz
+            when before!=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2325Hz
+          end
+        end
+        when after=liquids before=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z -> 2200Hz,2100Hz
+        when before!=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? after=liquids -> 2200Hz,2450Hz
+        within interior=at-least-16ms
+          when before=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z -> 2300Hz,2100Hz
+          when before!=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2300Hz,2450Hz
+          when after!=liquids -> 2300Hz,2200Hz
+        end
+      end
+      within after!=coronals
+        within before=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z
+          within interior=at-least-16ms
+            when after=labials,velars,S,Z,nj -> 2000Hz,2100Hz
+            when after=fricatives -> 2100Hz
+            when after!=R,j,? -> 2400Hz,2100Hz
+            when after=liquids -> 2300Hz,2100Hz
+            otherwise -> 2200Hz,2100Hz
+          end
+          when after=labiodentals -> 2100Hz
+          when after!=H,R,j,r,? -> 2050Hz
+          when after!=R,j,? -> 2250Hz
+          when after!=liquids -> 2150Hz
+        end
+        within interior=under-16ms
+          within after!=H,R,f,j,r,v,?
+            when before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2100Hz
+            otherwise -> 2225Hz
+          end
+          within after=H,r
+            when before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2300Hz
+            otherwise -> 2425Hz
+          end
+          within after=fricatives
+            when before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2150Hz
+            otherwise -> 2275Hz
+          end
+          when after!=j,? before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,r,u,x,y,? -> 2250Hz
+        end
+        within before!=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z interior=under-16ms
+          when after!=j,? -> 2375Hz
+          when before!=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2325Hz
+        end
+        within after!=R,S,Z,b,g,j,k,m,ng,nj,p,w,?
+          within after=fricatives
+            when before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2100Hz,2200Hz
+            otherwise -> 2100Hz,2450Hz
+          end
+          when before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2400Hz,2200Hz
+          otherwise -> 2400Hz,2450Hz
+        end
+        within after!=R,j,?
+          when before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2000Hz,2200Hz
+          otherwise -> 2000Hz,2450Hz
+        end
+        when after=liquids before=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2300Hz,2200Hz
+        within before!=R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,w,z
+          when after=liquids -> 2300Hz,2450Hz
+          when before!=pause,E,H,S,Z,c,e,eu,i,j,nj,o,oe,r,u,x,y,? -> 2200Hz,2450Hz
+        end
+      end
+    end
+    otherwise -> 2200Hz
+  end
+  within after=unlisted,H,S,Z,j,k,ng,nj,w,N
+    within sound=labials
+      within after=velars
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? two-back=unlisted,pause,E~,a~,oe~,o~ -> 2250Hz
+        when before=r two-ahead=a -> 2325Hz
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? -> 2200Hz
+        when before=c,o two-back=nasal-vowels -> 2200Hz
+        within before=E~,a~,o~
+          when two-back=nasal-vowels -> 2300Hz
+          otherwise -> 2250Hz
+        end
+        within before=back-vowels,E~,w
+          when before!=c,o two-back!=nasal-vowels -> 2100Hz
+          otherwise -> 2150Hz
+        end
+        within before!=E,H,S,Z,a,b,f,m,nj,p,v,y
+          within before!=liquids
+            when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2550Hz
+            otherwise -> 2450Hz
+          end
+          when two-ahead=H,i,j,y -> 2350Hz
+          when two-back!=unlisted,pause,E~,H,S,a~,f,i,k,m,o,oe~,o~,p,r,v,w -> 2375Hz
+          otherwise -> 2425Hz
+        end
+        when two-back=oe~ before!=b,f,m,p,v -> 2350Hz
+        within two-back=E~
+          when before!=H,m,p,v -> 2350Hz
+          when before=glides -> 2200Hz
+        end
+        within two-back=unlisted,pause,a~,o~
+          when before!=H,b,f,m,p,v,y -> 2350Hz
+          when before=H,y -> 2200Hz
+        end
+      end
+      within after=labials
+        when before=r two-ahead=a -> 2225Hz
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? -> 2100Hz
+        within before!=E,E~,H,S,Z,a,a~,b,c,e,f,i,j,m,nj,o,o~,p,v,y
+          when before!=liquids -> 2000Hz
+          when two-ahead=i,y -> 2250Hz
+          otherwise -> 2275Hz
+        end
+        when before=E,S,Z,a,nj -> 2200Hz
+        when before=E~,H,a~,e,i,j,o~,y -> 2150Hz
+        when before!=b,f,m,p,v -> 2050Hz
+      end
+      otherwise -> 2300Hz
+    end
+    within interior=under-16ms
+      within after!=H,S,Z,j,nj
+        within sound=oe
+          when before!=unlisted,b,m,p,N,edge -> 2250Hz
+          otherwise -> 2100Hz
+        end
+        when before=b,f,m,p,v sound=nasals after=glides -> 2150Hz
+        when sound=nasals stress=secondary before=v -> 2275Hz
+        when before=b,f,m,p,v -> 2300Hz
+        within sound=nasals
+          when before=pause,R,S,Z,d,g,k,n,ng,nj,s,t,x,? after=glides -> 2150Hz
+          when before=? stress=secondary -> 2400Hz
+          when before=pause,R,S,Z,d,g,k,n,ng,nj,s,t,x,? -> 2300Hz
+          when before=E,a,a~ after!=glides -> 2400Hz
+          when after=glides before=fricatives -> 2150Hz
+          when before=c,o,o~,z after=glides -> 2100Hz
+          when before=fricatives -> 2300Hz
+          when before=E,a,a~,c,o,o~,z -> 2250Hz
+          when after=glides before=u,w -> 2000Hz
+          within before!=E~,e,eu,i,j,l,oe,oe~,r
+            when after=glides -> 2175Hz
+            when before!=u,w -> 2325Hz
+            when two-back=o~ -> 2125Hz
+            otherwise -> 2150Hz
+          end
+          within before=e,i,j,r
+            when after=glides before=liquids -> 2050Hz
+            within after!=glides
+              when before!=liquids -> 2500Hz
+              when stress=none -> 2450Hz
+            end
+          end
+          when before!=e,i,j,r after=glides -> 2200Hz
+          when before=oe~ after=nasals join!=none stress!=none -> 2450Hz
+        end
+        otherwise -> 2350Hz
+      end
+      within before!=unlisted,b,m,p,N,edge
+        when before=f sound=eu -> 2150Hz
+        when before=labiodentals sound=eu -> 2150Hz
+        when sound!=nasals -> 2200Hz
+        within before=e,i,j
+          when after!=glides -> 2625Hz
+          when after=H -> 2575Hz
+          otherwise -> 2600Hz
+        end
+        within before=E,a,a~,r
+          when after!=glides before!=liquids -> 2525Hz
+          when after=Z stress!=primary -> 2575Hz
+          when after!=glides -> 2325Hz
+          when after!=H -> 2500Hz
+          when before!=liquids -> 2475Hz
+          when two-back=glides -> 2375Hz
+          otherwise -> 2275Hz
+        end
+        within before=E,E~,a,a~,e,eu,i,j,l,oe,oe~,r
+          when after!=glides -> 2475Hz
+          when after!=H -> 2450Hz
+        end
+        within before=E,E~,a,a~,c,e,eu,f,i,j,l,o,oe,oe~,o~,r,u,w
+          when before!=c,f,o,o~ after!=glides -> 2275Hz
+          within before=u,w
+            when after=H -> 2225Hz
+            otherwise -> 2250Hz
+          end
+          when after=j -> 2350Hz
+          when next-join=none after=glides before=fricatives -> 2375Hz
+          within before!=E,E~,a,a~,e,eu,i,j,l,oe,oe~,r next-join=none
+            when after=glides -> 2325Hz
+            when before!=fricatives -> 2375Hz
+          end
+        end
+        when before!=E,E~,a,a~,c,e,eu,f,i,j,l,o,oe,oe~,o~,r,u,w,y after=H -> 2375Hz
+        when after=j,w before!=R,S,Z,d,g,k,n,ng,s,t,v,x,z,? -> 2425Hz
+        within before!=E,E~,a,a~,c,e,eu,f,i,j,l,o,oe,oe~,o~,r,u,w
+          when after=glides -> 2400Hz
+          when before=H,y -> 2450Hz
+        end
+      end
+      within before=unlisted,b,m,p,N,edge
+        when sound=oe -> 2050Hz
+        when sound!=nasals -> 2150Hz
+        when after=H -> 2375Hz
+        when after=glides -> 2400Hz
+      end
+    end
+    within interior=at-least-16ms
+      within sound!=nasals
+        within after=H,S,Z,j,nj
+          when before=labiodentals sound=eu -> 2100Hz,2200Hz
+          within before=unlisted,b,f,m,p,N,edge
+            when sound=eu -> 2100Hz,2200Hz
+            when before!=fricatives -> 2100Hz,2000Hz
+          end
+          otherwise -> 2100Hz,2300Hz
+        end
+        within sound=eu
+          when before!=unlisted,b,f,m,p,v,N,edge -> 2400Hz,2300Hz
+          otherwise -> 2400Hz,2200Hz
+        end
+        when before!=unlisted,b,m,p,N,edge -> 2200Hz,2300Hz
+        otherwise -> 2200Hz,2000Hz
+      end
+      within after=j,k,ng,w
+        within after=labials before=r
+          when two-ahead=H,a~,b,c,d,eu,g,n,o,oe,oe~,o~,p,t,v,y,z -> 2050Hz
+          when two-ahead!=E,E~,a,e,i,j -> 2000Hz
+          within two-ahead=E~,e,i,j
+            when two-back=a,y,edge -> 2200Hz
+            otherwise -> 2300Hz
+          end
+        end
+        when before=pause,R,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,x,z,? after=labials -> 2150Hz
+        within after=glides
+          when before=pause -> 2550Hz
+          within before=r
+            when two-ahead=H,R,S,a~,d,eu,k,m,n,ng,oe,oe~,o~,p,r,t,x,y,? -> 2300Hz
+            when two-ahead=E~ -> 2450Hz
+            when two-ahead=u -> 2250Hz
+            when two-ahead!=E,a -> 2550Hz
+          end
+        end
+        within before=r
+          within two-ahead!=unlisted,pause,E,E~,R,a,e,i,j,ng,nj,t,u,w,z,N,?,edge
+            when two-back!=unlisted,pause,E~,H,Z,b,d,l,n,o~,s,t,v -> 2200Hz
+            when stress=primary next-join!=none -> 2300Hz
+            otherwise -> 2175Hz
+          end
+          when two-ahead!=E,E~,a,u -> 2450Hz
+          within two-ahead!=E,a
+            when two-back=g,m,? -> 2150Hz
+            otherwise -> 2350Hz
+          end
+        end
+        when after!=glides before=r two-back!=E~ -> 2300Hz
+        within before=pause,R,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,x,z,?
+          within after!=glides
+            when two-back!=unlisted,pause,E~,o~ -> 2300Hz
+            when two-back!=E~ -> 2275Hz
+          end
+          otherwise -> 2400Hz
+        end
+        within before=E,a,a~
+          when after=labials -> 2250Hz
+          within after!=glides
+            when two-back!=unlisted,pause,E~,o~ -> 2400Hz
+            when two-back!=E~ -> 2375Hz
+          end
+          otherwise -> 2500Hz
+        end
+        when after=labials before=c,o,o~ -> 2100Hz
+        within before=c,o,o~,u,w
+          when after=labials -> 2000Hz
+          when before!=u,w after!=glides two-back!=unlisted,pause,E~,o~ -> 2250Hz
+        end
+        when after!=glides before=c -> 2225Hz
+        within before=c,o,o~,u,w
+          when before!=u,w -> 2350Hz
+          within after!=glides
+            when two-back!=unlisted,pause,E~,o~ -> 2150Hz
+            when stress=primary -> 2125Hz
+            when before=glides stress!=none -> 2125Hz
+          end
+          otherwise -> 2250Hz
+        end
+        within after=palatals
+          when before!=H,e,i,j,y -> 2450Hz
+          when before=e,i,j -> 2600Hz
+        end
+        within before=e,i,j after!=glides
+          when two-back=E~ -> 2600Hz
+          when two-back=o~ -> 2475Hz
+          otherwise -> 2500Hz
+        end
+        within before=E~,e,eu,i,j,l,oe,oe~
+          within before!=e,i,j
+            when after=glides -> 2200Hz
+            when two-back=E~ -> 2450Hz
+            when two-back=unlisted,pause,E~,o~ -> 2325Hz
+          end
+          otherwise -> 2350Hz
+        end
+        within after!=palatals
+          when after=glides -> 2175Hz
+          when two-back=o~ -> 2300Hz
+          when two-back!=E~ -> 2325Hz
+        end
+      end
+      within after!=j,k,ng,w
+        within before=c,o,o~
+          when after=glides -> 2325Hz
+          otherwise -> 2375Hz
+        end
+        within before=c,o,o~,u,w
+          when after=glides -> 2225Hz
+          otherwise -> 2275Hz
+        end
+        within before=e,i,j,r
+          within after=glides
+            when before!=liquids -> 2575Hz
+            when two-ahead=E,a -> 2375Hz
+            when two-ahead=u -> 2225Hz
+            otherwise -> 2275Hz
+          end
+          when before!=liquids -> 2625Hz
+          when two-ahead!=unlisted,pause,E,E~,a,e,g,i,j,l,nj,u,v,w,N,edge -> 2325Hz
+          when two-ahead!=E,E~,a,u,w -> 2575Hz
+          when two-ahead!=E~,u,w -> 2425Hz
+          when two-ahead!=E~ -> 2275Hz
+        end
+        when before=E,a,a~ after!=glides -> 2525Hz
+        within before=E,E~,a,a~,c,e,eu,i,j,l,o,oe,oe~,o~,r,u,w
+          when before!=E,a,a~,e,i,j,r after=glides -> 2425Hz
+          otherwise -> 2475Hz
+        end
+        within after=glides
+          when before=H,y -> 2400Hz
+          when before!=pause -> 2375Hz
+        end
+        when before!=pause,R,S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,x,z,? -> 2450Hz
+      end
+    end
+    otherwise -> 2425Hz
+  end
+  within sound!=nasals
+    within before!=unlisted,b,m,p,N,edge
+      within after!=unlisted,H,S,Z,b,f,g,j,k,m,ng,nj,v,w,N
+        within after=labials
+          when sound!=eu -> glide(2100Hz,2300Hz,16ms)
+          when before=labiodentals -> glide(2300Hz,2200Hz,16ms)
+        end
+        when before=labiodentals sound=eu -> glide(2300Hz,2200Hz,16ms)
+      end
+      within after=unlisted,H,S,Z,b,f,g,j,k,m,ng,nj,v,w,N
+        within sound!=eu
+          when after=labials -> glide(2100Hz,2300Hz,16ms)
+          otherwise -> glide(2200Hz,2300Hz,16ms)
+        end
+        within after=velars
+          within interior=at-least-16ms
+            when before=labiodentals -> 2400Hz,2200Hz
+            otherwise -> 2400Hz,2300Hz
+          end
+          when before!=labiodentals -> 2350Hz
+        end
+        when after!=velars before=labiodentals -> glide(2300Hz,2200Hz,16ms)
+      end
+    end
+    within before=unlisted,b,m,p,N,edge
+      within interior=at-least-16ms
+        within sound=eu
+          when after=velars -> 2400Hz,2200Hz
+          otherwise -> 2300Hz,2200Hz
+        end
+        when after=labials -> 2100Hz,2000Hz
+        when after=coronals,vowels,R,r,?,edge -> 2300Hz,2000Hz
+        otherwise -> 2200Hz,2000Hz
+      end
+      within sound!=eu
+        when after=coronals,vowels,R,r,?,edge -> 2150Hz
+        when after=labials -> 2050Hz
+        otherwise -> 2100Hz
+      end
+      when after!=velars -> 2250Hz
+    end
+    otherwise -> 2300Hz
+  end
+  within after=coronals
+    within sound!=labials
+      within before!=pause,R,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,x,z,?
+        within before=E,a,a~
+          when two-back!=unlisted,pause,E~,o~ -> 2400Hz
+          when two-back!=E~ -> 2375Hz
+        end
+        within before=E~,eu,l,oe,oe~
+          when two-back!=unlisted,pause,E~,o~ -> 2350Hz
+          when two-back=E~ -> 2450Hz
+        end
+        when before!=E,a,a~,c,e,i,j,o,o~,u,w two-back=E~ -> 2425Hz
+        when before!=E~,c,e,eu,i,j,l,o,oe,oe~,o~,u,w two-back=o~ -> 2300Hz
+        when before!=E,a,a~,c,e,i,j,o,o~,u,w -> 2325Hz
+        within before=u,w
+          when two-back!=unlisted,pause,E~,o~ -> 2150Hz
+          when two-back!=E~ -> 2125Hz
+        end
+        within before=c,o,o~,u,w
+          within before!=u,w
+            when two-back=E~ -> 2350Hz
+            when two-back=unlisted,pause,E~,o~ -> 2225Hz
+          end
+          otherwise -> 2250Hz
+        end
+        when before!=E,a,a~ two-back=E~ -> 2600Hz
+        when two-back=o~ -> 2475Hz
+        otherwise -> 2500Hz
+      end
+      within before=r
+        within two-ahead!=unlisted,pause,E,E~,a,e,i,j,u,w,N,edge
+          when two-back!=unlisted,pause,E~,H,j,n,ng,o~,t,? -> 2200Hz
+          when stress=primary after=liquids -> 2175Hz
+        end
+        within two-ahead=unlisted,pause,E~,e,i,j,u,w,N,edge
+          within two-ahead!=E~,u,w
+            when two-back=o~ -> 2425Hz
+            otherwise -> 2450Hz
+          end
+          when two-ahead!=E~ -> 2150Hz
+          when after=nasals -> 2325Hz
+          otherwise -> 2350Hz
+        end
+      end
+      within before!=r
+        when two-back=E~ -> 2400Hz
+        when two-back=unlisted,pause,E~,o~ -> 2275Hz
+      end
+    end
+    otherwise -> 2300Hz
+  end
+  within sound!=labials
+    within after!=E,E~,R,a,a~,e,eu,g,i,oe,oe~,r,x,?,edge
+      within next-class=liquid,nasal,fricative,stop,glottal,pause
+        within after=u
+          within before!=l
+            when before!=r -> 2150Hz
+            when two-ahead=u -> 2000Hz
+            when two-ahead!=E,E~,a,e,j -> 2050Hz
+            when two-ahead!=E~,e,j -> 2150Hz
+            when two-ahead!=E~ -> 2300Hz
+          end
+          otherwise -> 2200Hz
+        end
+        within after=y
+          when before=R,S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z,? -> 2375Hz
+          within before=rhotics
+            when two-ahead=E -> 2375Hz
+            when two-ahead=E,e,i,j -> 2525Hz
+            when two-ahead!=unlisted,E,E~,S,Z,a,c,e,eu,i,j,oe~,o~,u,w,N,edge -> 2275Hz
+            when two-back=glides -> 2225Hz
+          end
+          otherwise -> 2425Hz
+        end
+        within before=l,r
+          within before=coronals
+            when two-back=a~,oe~ -> 2350Hz
+            within two-back=unlisted,pause,E~,a~,oe~,o~
+              when stress=none after=nasals -> 2450Hz
+              when next-join!=none after!=c -> 2450Hz
+              otherwise -> 2325Hz
+            end
+          end
+          when before!=coronals two-ahead=unlisted,u,w,N,edge -> 2100Hz
+          when two-ahead=unlisted,E,a,u,w,N,edge after=o~ stress=primary -> 2300Hz
+          within before!=coronals
+            when two-ahead=unlisted,E,a,u,w,N,edge -> 2250Hz
+            when two-ahead=e,i,j -> 2400Hz
+          end
+          when two-ahead!=E~,e,i,j two-back=o~ -> 2175Hz
+          within before!=coronals two-ahead!=E~,e,i,j
+            when two-back!=E~,a~,oe~ -> 2150Hz
+            when two-back!=E~ -> 2200Hz
+          end
+        end
+        within before!=l,r
+          when two-back=o~ -> 2275Hz
+          when two-back!=E~,a~,oe~ -> 2250Hz
+          when two-back=E~ -> 2400Hz
+        end
+        otherwise -> 2300Hz
+      end
+      within before=E~,c,eu,o,oe,oe~,o~
+        within before=c,o,o~
+          when after=u -> 2100Hz
+          when after!=b,c,f,m,o,o~,p,v -> 2325Hz
+          when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2200Hz
+          when two-back=a~,oe~ -> 2250Hz
+          when two-back!=E~ -> 2225Hz
+        end
+        when after=y -> 2425Hz
+        when after=u -> 2200Hz
+        when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2300Hz
+        within before!=c,o,o~
+          when two-back=E~ -> 2450Hz
+          when two-back!=a~,oe~ -> 2325Hz
+        end
+      end
+      within before!=E~,c,eu,o,oe,oe~,o~
+        within before=x
+          when after=u -> 2150Hz
+          when after=y -> 2375Hz
+          when two-back=E~ -> 2400Hz
+          when two-back=E~,a~,oe~ -> 2300Hz
+          when two-back=o~ -> 2275Hz
+        end
+        within before=u,w,x
+          when after=u -> 2000Hz
+          when before!=x after!=b,c,f,m,o,o~,p,v -> 2225Hz
+          when two-back=o~ -> 2125Hz
+          within before!=x
+            when two-back!=E~,a~,oe~ -> 2100Hz
+            when two-back!=E~ -> 2150Hz
+          end
+          otherwise -> 2250Hz
+        end
+        within before=E,H,a,a~,u,w,x,y
+          within before!=E,a,a~
+            when after=u -> 2175Hz
+            when after=y -> 2400Hz
+            when two-back=o~ -> 2300Hz
+            when two-back=a~,oe~,o~ -> 2325Hz
+            when two-back=E~ -> 2425Hz
+            otherwise -> 2275Hz
+          end
+          when after=y -> 2475Hz
+          when after=u -> 2250Hz
+          when two-back=E~ -> 2500Hz
+          when two-back=E~,a~,oe~ -> 2400Hz
+          when two-back=o~ -> 2375Hz
+        end
+        when after=y -> 2575Hz
+        when before!=E,H,a,a~,u,w,x,y after!=u two-back!=nasal-vowels -> 2450Hz
+        within after!=u
+          when two-back=o~ -> 2475Hz
+          when two-back=E~ -> 2600Hz
+        end
+        when before!=E,H,a,a~,u,w,x,y after!=u -> 2500Hz
+      end
+      otherwise -> 2350Hz
+    end
+    within before!=unlisted,pause,E~,H,c,e,eu,i,j,l,o,oe,oe~,o~,u,w,y,N,edge
+      within after=E~,R,a~,eu,g,oe,oe~,x,?
+        within before=r
+          within two-ahead!=unlisted,E,E~,a,e,i,j,u,w,N,edge
+            when two-back=E~ after!=oe,oe~ -> 2300Hz
+            when two-back=o~ after=a~ -> 2175Hz
+            otherwise -> 2200Hz
+          end
+          when two-ahead!=E,E~,a,u,w -> 2450Hz
+          when two-ahead=E~ -> 2350Hz
+          when two-ahead!=E,a -> 2150Hz
+        end
+        within before=R,S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,x,z,?
+          within before!=r
+            when two-back=E~ after!=E~,eu,oe,oe~ -> 2400Hz
+            when two-back=o~ after!=E~,eu,oe,oe~ -> 2275Hz
+          end
+          otherwise -> 2300Hz
+        end
+        when two-back=E~ after!=E~,eu,oe,oe~ -> 2500Hz
+        when two-back=o~ after!=E~,eu,oe,oe~ -> 2375Hz
+      end
+      within after!=E~,R,a~,eu,g,oe,oe~,x,?
+        within before=E,a,a~
+          when two-back=o~ after=liquids -> 2375Hz
+          when two-back=a~,oe~ after=liquids -> 2400Hz
+        end
+        when after!=voiced before=a~ -> 2400Hz
+        when before=E,a,a~ -> 2500Hz
+        within before=r
+          within segment-index=under-6
+            within two-ahead=a~
+              when after!=voiced -> 2200Hz
+              when two-back=oe~ after=liquids -> 2200Hz
+            end
+            when three-ahead=s two-ahead=o -> 2200Hz
+          end
+          within two-ahead!=unlisted,E,E~,a,e,i,j,u,w,N,edge
+            when segment-index=under-6 two-ahead!=a~ three-ahead!=s two-back=a~ after=liquids -> 2200Hz
+            within segment-index=at-least-6
+              when stress=none -> 2200Hz
+              when stress!=secondary -> 2175Hz
+            end
+            otherwise -> 2300Hz
+          end
+          within two-ahead=u,w
+            when after=voiced -> 2250Hz
+            otherwise -> 2000Hz
+          end
+          within two-ahead=E~
+            when after=liquids stress=primary -> 2325Hz
+            otherwise -> 2450Hz
+          end
+          within two-ahead!=E,a
+            when after=voiced -> 2550Hz
+            otherwise -> 2800Hz
+          end
+        end
+        within before!=r
+          when two-back=a~,oe~ after=liquids -> 2300Hz
+          when two-back=o~ after=liquids -> 2275Hz
+        end
+      end
+    end
+    within before=unlisted,pause,E~,H,c,e,eu,i,j,l,o,oe,oe~,o~,u,w,y,N,edge
+      within before=c,e,i,j,o,o~,u,w
+        within before=e,i,j
+          when two-back=oe~ after=liquids -> 2500Hz
+          when two-back=o~ after=liquids -> 2475Hz
+          when two-back=a~ after=liquids -> 2500Hz
+          when after=E,a,e,i,r -> 2600Hz
+        end
+        when after=edge before=e -> 2650Hz
+        within before=e,i,j
+          when after=edge -> 2850Hz
+          when two-back=E~ after=a~,x -> 2600Hz
+          when two-back=o~ after!=E~,eu,oe,oe~ -> 2475Hz
+          otherwise -> 2500Hz
+        end
+        when after=R,a~,g,oe~,x,? before=u,w two-back=o~ -> 2125Hz
+        when before=u,w two-back=E~ after=a~ -> 2250Hz
+        within after=E~,R,a~,eu,g,oe,oe~,x,?
+          when before=u,w -> 2150Hz
+          when two-back=o~ after!=E~,eu,oe,oe~ -> 2225Hz
+          when two-back=E~ after!=E~,eu,oe,oe~ -> 2350Hz
+        end
+        within before=u,w
+          when after!=voiced -> 2000Hz
+          when two-back=o~ after=liquids -> 2125Hz
+          when two-back=a~,oe~ after=liquids -> 2150Hz
+        end
+        when two-back=o~ after=liquids -> 2225Hz
+        when two-back=a~,oe~ after=liquids -> 2250Hz
+        within after!=E~,R,a~,eu,g,oe,oe~,x,? before!=u,w
+          when after=voiced -> 2350Hz
+          when before!=o -> 2200Hz
+        end
+        otherwise -> 2250Hz
+      end
+      within after=E~,R,a~,eu,g,oe,oe~,x,?
+        within before!=pause,E~,eu,l,oe,oe~
+          when two-back=E~ after!=eu,oe~ -> 2425Hz
+          when two-back=o~ after=a~,x -> 2300Hz
+          otherwise -> 2325Hz
+        end
+        within before=pause
+          within after=R,a~,g,x
+            when two-back!=unlisted,pause,E~,o~,?,edge -> 2300Hz
+            when two-back=E~ -> 2400Hz
+            otherwise -> 2275Hz
+          end
+          when after=E~ -> 2450Hz
+        end
+        within before!=pause
+          when two-back=o~ after!=E~,eu,oe,oe~ -> 2325Hz
+          when two-back=E~ after!=E~,eu,oe,oe~ -> 2450Hz
+        end
+        otherwise -> 2350Hz
+      end
+      within before!=pause,H,y
+        when two-back=a~,oe~ after=liquids -> 2350Hz
+        when two-back=o~ after=liquids -> 2325Hz
+        otherwise -> 2450Hz
+      end
+      within before!=pause
+        when two-back=o~ after=liquids -> 2300Hz
+        when two-back=a~,oe~ after=liquids -> 2325Hz
+        otherwise -> 2425Hz
+      end
+      when after!=liquids -> 2550Hz
+      when two-back=a~,oe~ -> 2300Hz
+    end
+    otherwise -> 2400Hz
+  end
+  within previous-class!=vowel,liquid,glottal
+    within after=edge
+      when before=R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? -> 2200Hz
+      within before!=E,H,S,Z,a,b,f,m,nj,p,v,y
+        when before=c,o -> 2150Hz
+        when before=E~,a~,c,o,o~ -> 2250Hz
+        when before=u,w -> 2100Hz
+        when before!=liquids -> 2550Hz
+        when two-ahead=H,i,j,y -> 2350Hz
+        otherwise -> 2375Hz
+      end
+    end
+    within after!=edge
+      within after=velars
+        when before=r two-ahead=a -> 2325Hz
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? -> 2200Hz
+        when before=c,o -> 2150Hz
+        when before=E~,a~,c,o,o~ -> 2250Hz
+        when before=u,w -> 2100Hz
+        within before!=E,H,S,Z,a,b,f,m,nj,p,v,y
+          when before!=liquids -> 2550Hz
+          when two-ahead=i,j,y -> 2350Hz
+          otherwise -> 2375Hz
+        end
+      end
+      within after=pause
+        when before=c -> 2150Hz
+        when before=E~,a~,c,o~ -> 2250Hz
+        when before=labials -> 2100Hz
+        when before!=E,a,oe,y -> 2550Hz
+        when before=oe -> 2200Hz
+      end
+    end
+    otherwise -> 2300Hz
+  end
+  within before=labials
+    within before=glides
+      within after!=E,R,c,e,eu,i,o,oe,o~,y
+        within after=E~,a,a~,oe~,x,?
+          when two-back!=E~,a~,o~ -> 2100Hz
+          when after!=E~,a~,oe~ two-back!=E~ -> 2100Hz
+        end
+        when two-back!=nasal-vowels -> 2000Hz
+        otherwise -> 2150Hz
+      end
+      within after!=E,R,e,i,y
+        when join=syllable stress=primary after=eu -> 2050Hz
+        when two-back=E~,a~,oe~ after!=oe -> 2150Hz
+        otherwise -> 2050Hz
+      end
+      when after!=liquids -> 2150Hz
+    end
+    otherwise -> 2300Hz
+  end
+  within before!=labiodentals
+    within after=E~,R,a,a~,oe,oe~,x,?
+      within before=pause,R,a~,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,?
+        when before=a~ after=a join=syllable -> 2250Hz
+        within after=E~,a,a~,oe~,x,? before=a~
+          when two-back=E~,o~ -> 2300Hz
+          when two-back=a~ after!=a -> 2300Hz
+        end
+        when before=a~ two-back=oe~ after=E~ -> 2300Hz
+        within after=E~,a,a~,oe~,x,?
+          when two-back=oe~,o~ after!=a,x -> 2250Hz
+          when two-back!=nasal-vowels two-ahead=a before=r -> 2325Hz
+          when before!=a~ two-back!=E~,a~ -> 2200Hz
+        end
+        within before!=a~ two-back!=E~ after=a,x
+          when two-ahead=a before!=? -> 2325Hz
+          otherwise -> 2200Hz
+        end
+        when after=E~,a,a~,oe~,x,? before!=a~ two-back!=E~ three-ahead=nj -> 2375Hz
+        when two-back!=E~ before=r after=oe~ next-join!=none -> 2375Hz
+        when after=E~,a,a~,oe~,x,? -> 2250Hz
+        within after!=liquids
+          when before!=a~ two-back=E~ -> 2250Hz
+          when two-ahead=a before=r -> 2275Hz
+          when before!=a~ -> 2150Hz
+          when two-back!=E~ -> 2200Hz
+        end
+      end
+      within before!=pause,R,a~,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,?
+        within before=E,H,S,Z,a,nj,y
+          when before!=H,y two-back=E~ -> 2350Hz
+          within after=oe
+            when before!=H,y -> 2250Hz
+            when two-back!=E~ -> 2200Hz
+          end
+          when after!=oe two-back=E~ -> 2200Hz
+        end
+        when after=oe~ before=E,S,Z,a,nj two-back=unlisted,pause,E~,a~,oe~,o~,N -> 2350Hz
+        when before=H,y after=oe~ two-back!=a~,oe~,o~ -> 2250Hz
+        when after!=a,oe~,x two-back=a~ before=H,y -> 2200Hz
+        when before=E,H,S,Z,a,nj,y after!=a,oe~,x two-back=a~ -> 2350Hz
+        when after!=a,oe~,x two-back=oe~ before=H,y -> 2200Hz
+        when before=E,H,S,Z,a,nj,y after!=a,oe~,x two-back=oe~ -> 2350Hz
+        when two-back=o~ after=a~ before=a -> 2350Hz
+        when before=E,H,S,Z,a,nj,y two-back=o~ after=a~ -> 2200Hz
+        when two-back=o~ after=E~ before=H,y -> 2200Hz
+        when before=E,H,S,Z,a,nj,y two-back=o~ after=E~ -> 2350Hz
+        within before=c,o
+          within after=oe
+            when two-back=E~ -> 2200Hz
+            otherwise -> 2100Hz
+          end
+          when after!=R,a,l,r two-back=E~,o~ two-ahead=pause,E~,H,R,S,a,b,c,d,j,k,l,m,n,ng,nj,t,w,x,z,? -> 2200Hz
+        end
+        within after!=liquids two-back=E~,o~ two-ahead=pause,E~,H,R,S,a,b,c,d,j,k,l,m,n,ng,nj,t,w,x,z,?
+          when before=c stress=none -> 2200Hz
+        end
+        within before=c,o
+          within after!=liquids two-back=E~,o~ two-ahead=pause,E~,H,R,S,a,b,c,d,j,k,l,m,n,ng,nj,t,w,x,z,?
+            when before=o stress!=none -> 2200Hz
+          end
+          when two-back=a~,oe~ after=E~,a~,oe~ -> 2200Hz
+          when after!=liquids -> 2150Hz
+        end
+        within before=u
+          when two-back=o~ after=oe~ -> 2150Hz
+          when two-back=a~ after=E~ -> 2150Hz
+          when after!=R,oe two-back!=E~,oe~ -> 2100Hz
+          when two-back!=E~ after=a -> 2100Hz
+          when after!=R,oe -> 2150Hz
+          when after!=liquids -> 2050Hz
+        end
+        within before=E~,c,o,o~,u
+          when after=oe two-back!=E~ -> 2200Hz
+          when two-back=o~ after=E~,a~,oe~ -> 2300Hz
+          when two-back=oe~ after=E~,a~ -> 2300Hz
+          when after!=R,oe two-back!=E~,a~ -> 2250Hz
+          when after=a two-back!=E~ -> 2250Hz
+        end
+        when after!=R,a,oe,oe~,x before!=liquids two-back=oe~ -> 2450Hz
+        when before!=liquids two-back=o~ after=a~ -> 2450Hz
+        within before!=E,H,S,Z,a,nj,y
+          when after!=R,oe,oe~ before!=liquids two-back!=E~,a~ -> 2550Hz
+          within before!=E~,c,o,o~,u after!=R,oe,oe~
+            within before!=liquids
+              when two-back!=E~ after!=a~ -> 2550Hz
+              otherwise -> 2450Hz
+            end
+            within two-ahead=H,i,j,y
+              when two-back=a~,o~ -> 2400Hz
+              otherwise -> 2350Hz
+            end
+          end
+        end
+        when two-back=o~ after=a~ -> 2425Hz
+        within before!=E,E~,H,S,Z,a,c,nj,o,o~,u,y
+          when after!=R,oe,oe~ two-back!=E~,oe~ -> 2375Hz
+          when two-back!=E~ after=a,x -> 2375Hz
+          when after!=R,oe,oe~ -> 2425Hz
+        end
+        within after=oe
+          when before=liquids two-ahead!=H,i,j,y -> 2325Hz
+          when before!=liquids two-back!=E~ -> 2200Hz
+        end
+        within after!=R,l,oe,r before=liquids
+          when two-ahead=H,i,j,y -> 2350Hz
+          when two-back=H,R,S,a,c,f,i,k,l,m,ng,nj,o,p,t,v,w,x,z,?,edge -> 2375Hz
+          otherwise -> 2425Hz
+        end
+        when before!=E,H,S,Z,a,nj,y after!=R,l,oe,r two-back!=nasal-vowels -> 2250Hz
+      end
+    end
+    within after!=E~,R,a,a~,oe,oe~,x,?
+      within before!=E~,H,a~,c,e,i,j,o,o~,y
+        within after=c,eu,o,o~
+          when two-back!=unlisted,pause,E~,a~,oe~,o~,N before=r two-ahead=a -> 2275Hz
+          when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? two-back!=unlisted,pause,E~,a~,oe~,o~,N -> 2150Hz
+        end
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? after=eu two-back!=E~ -> 2150Hz
+        within after=c,eu,o,o~ before!=pause,E,R,S,Z,a,d,eu,g,k,n,ng,nj,oe,oe~,r,s,t,x,z,?
+          within before!=liquids
+            when two-back=nasal-vowels after!=eu -> 2150Hz
+            otherwise -> 2050Hz
+          end
+          within two-ahead=H,i,j,y
+            when two-back=a~ -> 2400Hz
+            otherwise -> 2300Hz
+          end
+          when two-back=o~ after!=eu -> 2425Hz
+          when two-back=unlisted,pause,E~,a~,oe~,N after!=eu -> 2425Hz
+          otherwise -> 2325Hz
+        end
+        when after=eu two-back!=E~ -> 2250Hz
+        when after=c,eu,o,o~ before!=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? two-back=unlisted,E~,a~,oe~,o~,N -> 2350Hz
+        within before!=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,u,x,z,?
+          within after=r,u
+            within before=liquids
+              within two-back!=unlisted,pause,E~,a~,e,ng,oe~,o~,r,x,N
+                when two-ahead=H,i,j,y -> 2250Hz
+                otherwise -> 2275Hz
+              end
+              when two-ahead=j,y -> 2400Hz
+              otherwise -> 2425Hz
+            end
+            when two-back!=unlisted,pause,E~,a~,oe~,o~,N -> 2200Hz
+          end
+          within before=liquids
+            within after=E
+              when two-ahead=H,i,j,y -> 2400Hz
+              otherwise -> 2425Hz
+            end
+            when two-ahead!=H,i,j,y -> 2375Hz
+          end
+        end
+        when after!=c,eu,o,o~ before!=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,u,x,z,? -> 2350Hz
+        within after=E,e,i,y
+          when before=u -> 2150Hz
+          when two-ahead=a before=r -> 2375Hz
+        end
+        when two-back!=nasal-vowels before=u -> 2000Hz
+        within after!=c,eu,o,o~
+          when two-back!=nasal-vowels before=r two-ahead=a -> 2225Hz
+          when after!=E,e,i,y two-back!=nasal-vowels -> 2100Hz
+        end
+        when before=u -> 2150Hz
+        otherwise -> 2250Hz
+      end
+      within after=c,eu,o,o~
+        within before!=E~,H,a~,e,i,j,o~,y
+          when two-ahead=a after!=c -> 2100Hz
+          when two-back=nasal-vowels three-ahead!=S -> 2200Hz
+          otherwise -> 2100Hz
+        end
+        when two-back!=unlisted,E~,a~,oe~,o~,N -> 2200Hz
+        when after=eu two-back!=E~ -> 2200Hz
+      end
+      within after!=c,eu,o,o~
+        when after=E,e,i,y before=c,o -> 2200Hz
+        within after=E
+          when before!=E~,H,a~,o~,y -> 2450Hz
+          when before=H,y -> 2200Hz
+        end
+        when before=y after=liquids -> 2200Hz
+        when after!=E,e,i,y before=y two-back!=E~,a~,o~ -> 2150Hz
+        when before=H after=liquids -> 2200Hz
+        within after!=E,e,i,y before=E~,H,a~,o~,y
+          when before=glides two-back!=E~,a~,o~ -> 2150Hz
+          when two-back!=nasal-vowels -> 2150Hz
+        end
+        within before=c,o
+          when two-back=nasal-vowels -> 2200Hz
+          otherwise -> 2050Hz
+        end
+        when before!=E~,H,a~,o~,y after=liquids -> 2450Hz
+        when after!=E,e,i,y two-back!=nasal-vowels -> 2150Hz
+      end
+    end
+  end
+  otherwise -> 2300Hz
+end
+
+within sound=n,r
+  within after=unlisted,S,Z,b,d,f,g,i,j,k,n,ng,nj,p,r,s,t,v,z,N
+    within sound=liquids
+      within before=pause,E,a,a~,c,o,u,w
+        within before=a~,c
+          within after!=obstruents,n,ng,nj,r
+            when two-back=a,k,m,n,nj,x two-ahead=S,l,ng,w,N -> 2650Hz,2600Hz
+            within two-back!=a,k,m,n,nj,x three-ahead=o,t
+              when two-back!=glides -> 2650Hz,2600Hz
+              when join!=syllable syllables-left=at-least-4 -> 2650Hz,2600Hz
+            end
+          end
+          within transition=under-33ms after!=obstruents,n,ng,nj,r two-back=palatals
+            when word-type=plain syllables-left=under-6 -> 2625Hz
+          end
+          within after!=obstruents,n,ng,nj,r two-back!=a,k,m,n,nj,x
+            when three-ahead!=o,t two-back=palatals syllable-from-end=at-least-1 -> 2650Hz,2600Hz
+            when two-back!=palatals three-ahead=f after!=glides -> 2650Hz,2600Hz
+          end
+          within transition=under-33ms
+            when after!=obstruents,n,ng,nj,r -> 2625Hz
+            when after!=liquids -> 2400Hz
+          end
+          when after!=n,ng,nj,r -> 2650Hz,2600Hz
+          when after!=liquids -> 2400Hz
+        end
+        within before=o
+          when after!=i,j,r -> 2200Hz
+          when after!=liquids -> glide(2650Hz,2600Hz,40ms)
+        end
+        within after=i,j
+          when interior=under-36ms before!=glides -> 2625Hz
+          when before!=glides -> 2650Hz,2600Hz
+          otherwise -> 2650Hz
+        end
+        when after!=i,j,r before!=pause -> 2300Hz
+        when after=S,b,d,f,g,k,p,s,t -> omit
+        otherwise -> 2600Hz
+      end
+      within after=i,j,r
+        when after=liquids before!=unlisted,pause,E,a,a~,b,c,f,i,j,l,m,o,p,u,v,w,N,edge -> 2600Hz
+        when before!=b,f,l,m,p,v after=liquids -> 2650Hz
+        within interior=under-35ms
+          when before!=unlisted,pause,E,a,a~,b,c,f,i,j,l,m,o,p,u,v,w,N,edge -> 2625Hz
+          when before!=b,f,l,m,p,v -> 2675Hz
+          when before!=liquids -> omit
+        end
+        when after=liquids before!=liquids -> omit
+        when before=unlisted,pause,E,a,a~,c,i,j,o,u,w,N,edge -> 2650Hz,2700Hz
+        when before!=b,f,l,m,p,v -> 2650Hz,2600Hz
+        when before!=liquids -> omit
+        otherwise -> 2300Hz
+      end
+      when before!=o~ -> 2500Hz
+    end
+    within sound!=liquids
+      within after=b,d,f,g,i,j,k,n,ng,p,r,s,t,v,z
+        when before=H,c,eu,o,oe,u,w,x,y after=coronals -> 2400Hz
+        when after=coronals before=R,d,n,s,t,z -> omit
+        within before!=unlisted,E,E~,S,Z,a~,e,i,j,nj,oe~,o~,N,edge
+          when after=coronals -> 2600Hz
+          within after=b,d,f,g,k,n,ng,p,s,t,v,z
+            when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2600Hz
+            when two-back=o~ -> 2750Hz
+          end
+        end
+        when after=i,j before=c,l,o,u,w -> 2600Hz
+        when before=c,l,o,u,w two-back=o~ -> 2750Hz
+        when two-back=o~ after=liquids -> 2750Hz
+        when after=b,f,g,k,ng,p,r,v two-back=o~ -> 2750Hz
+        when before=E,e,i,j after=i,j -> 2850Hz
+        when after=glides before=E~ -> 2850Hz
+        when after=vowels before=E~ -> 2850Hz
+        when before=E~,a~ -> 2750Hz
+        when two-back=a~,oe~ after!=coronals -> 2700Hz
+        when before=unlisted,E~,S,Z,a~,nj,N,edge after!=i,j,r two-back!=E~,o~ -> 2650Hz
+        when before!=E,e,i,j,oe~,o~ after=coronals -> 2650Hz
+      end
+      within after!=b,d,f,g,i,j,k,n,ng,p,r,s,t,v,z
+        when before!=nasal-vowels,E,e,i,j -> 2650Hz
+        when before!=E,e,i,j,oe~,o~ -> 2750Hz
+      end
+    end
+    otherwise -> 2700Hz
+  end
+  within before!=unlisted,E~,i,j,nj,oe~,o~,w,N,edge
+    within sound=liquids
+      within before=b,f,l,m,p,v
+        when after=? -> omit
+        within before=liquids
+          when after=E,E~,H,R,a,a~,c,e,eu,o,oe,oe~,o~,u,w,x,y,?,edge -> 2300Hz
+          when after!=liquids -> 2500Hz
+        end
+        when before!=liquids after=E,E~,H,R,a,a~,c,e,eu,l,o,oe,oe~,o~,u,w,x,y,? -> omit
+        when after=nasals -> 2500Hz
+      end
+      within before!=b,f,l,m,p,v
+        when after=? -> omit
+        within after=unlisted,S,Z,b,d,f,g,i,j,k,m,n,ng,nj,p,s,t,v,z,N
+          when before!=pause,E,a,a~,c,o,u -> 2500Hz
+          when before=o -> 2200Hz
+          when before!=pause,a~,c -> 2300Hz
+          when before!=pause -> 2400Hz
+        end
+      end
+    end
+    within sound!=liquids
+      within before=unlisted,E,E~,S,Z,a~,e,i,j,nj,oe~,o~,w,N,edge
+        within before=E,e
+          when two-back=o~ after!=E,c,e,eu,oe,y -> 2750Hz
+          otherwise -> 2700Hz
+        end
+        within before=fricatives
+          when two-back!=nasal-vowels -> 2650Hz
+          when after!=E~,a,a~,l,m,o,oe~,o~,u -> 2650Hz
+          when two-back!=o~ -> 2700Hz
+        end
+        otherwise -> 2750Hz
+      end
+      within after=pause,E,E~,R,a,a~,c,l,m,o,oe~,u,y,?,edge
+        when after=c before!=pause,a,b,f,g,k,l,m,ng,p,r,v,? -> 2500Hz
+        when two-back!=unlisted,E~,a~,oe~,o~ after=u before!=pause,a,b,f,g,k,l,m,ng,p,r,v,? -> 2400Hz
+        when after=E,y before!=pause,a,b,f,g,k,l,m,ng,p,r,v,? -> 2500Hz
+        within two-back!=unlisted,E~,a~,oe~,o~
+          when after=o before!=pause,a,b,f,g,k,l,m,ng,p,r,v,? -> 2400Hz
+          within after=rhotics
+            when before!=pause,R,a,b,d,f,g,k,l,m,n,ng,p,r,s,t,v,z,? -> 2400Hz
+            when before=R,d,n,s,t,z -> omit
+          end
+        end
+        within two-back=o~
+          when after!=E,c,y -> 2750Hz
+        end
+        within two-back=unlisted,E~,a~,oe~,o~
+          when after!=E,c,y -> 2700Hz
+        end
+      end
+      within after!=pause,E,E~,R,a,a~,c,l,m,o,oe~,u,y,?,edge
+        when before!=pause,a,b,f,g,k,l,m,ng,p,r,v,? after!=eu,oe,o~,w,x -> 2500Hz
+        when two-back=o~ after=o~ -> 2750Hz
+        when two-back=E~,a~,oe~ after=o~ -> 2700Hz
+        when before!=pause,a,b,f,g,k,l,m,ng,p,r,v,? -> 2400Hz
+      end
+    end
+  end
+  within before=unlisted,E~,i,j,nj,oe~,o~,w,N,edge
+    within sound!=liquids
+      within before!=i,j,oe~,o~,w
+        when before!=nasals -> 2750Hz
+        when two-back=E~,a~,oe~ after=E~,a,a~,l,m,o,oe~,o~,u -> 2700Hz
+        when two-back=o~ after=E~,a,l,m,oe~,u -> 2750Hz
+        otherwise -> 2650Hz
+      end
+      within before=labials
+        when after!=E~,R,a,a~,eu,l,m,o,oe,oe~,o~,u,w,x,?,edge -> 2500Hz
+        when two-back=a~,oe~ after!=eu,oe,x -> 2700Hz
+        when two-back=o~ after!=eu,oe,x -> 2750Hz
+        when two-back=E~ after=o -> 2700Hz
+        when after!=E~,a,a~,l,m,oe~,?,edge -> 2400Hz
+        when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2600Hz
+      end
+      within before!=labials
+        when after=pause,H,R,a,a~,l,m,o,oe~,o~,u,w,?,edge two-back=o~ -> 2750Hz
+        when after!=pause,H,R,a,a~,c,eu,l,m,o,oe,oe~,o~,u,w,x,y,?,edge before!=oe~,o~ -> 2850Hz
+        when two-back=o~ after=E~ -> 2750Hz
+      end
+      otherwise -> 2700Hz
+    end
+    within before!=E~,nj,oe~,o~
+      within before=labials
+        when after!=l,m,? -> 2600Hz
+        when after=nasals -> 2300Hz
+      end
+      within before!=labials
+        when after=coronals -> 2700Hz
+        within interior=under-36ms
+          when after!=m,? -> 2650Hz
+          when after!=? -> 2500Hz
+        end
+        when after!=pause,E,E~,H,R,a,a~,c,e,eu,o,oe,oe~,o~,u,w,x,y,?,edge -> 2500Hz
+        when after!=? -> 2600Hz,2700Hz
+      end
+      otherwise -> omit
+    end
+    when after=? -> omit
+    within after!=E,E~,H,R,a,a~,c,e,eu,l,o,oe,oe~,o~,r,u,w,x,y,?,edge
+      when before=o~ -> 2700Hz
+      otherwise -> 2500Hz
+    end
+  end
+  otherwise -> 2600Hz
+end
+
+within sound=c
+  within after!=unlisted,H,S,Z,g,j,k,ng,nj,r,w,N
+    when before!=unlisted,g,k,l,ng,w,N,edge -> 2400Hz
+    otherwise -> glide(2400Hz,2300Hz,16ms)
+  end
+  within after!=velars,r,w
+    within interior=under-16ms
+      when before=velars,l,w -> 2325Hz
+      otherwise -> 2375Hz
+    end
+    when before!=unlisted,g,k,l,ng,w,N,edge -> 2350Hz,2400Hz
+    otherwise -> 2350Hz,2300Hz
+  end
+  within interior=under-16ms
+    within two-back=p
+      within before=S,Z,a,b,d,f,i,m,n,ng,p,r,s,t,v
+        when after=liquids -> 2400Hz
+        when before=velars -> 2300Hz
+      end
+      within before!=S,Z,a,b,d,f,i,m,n,ng,p,r,s,t,v next-join=none
+        when after=ng,w before!=palatals -> 2300Hz
+        when after!=voiced before=stops -> 2300Hz
+      end
+    end
+    within two-back!=p
+      within before=velars,l,w
+        when two-back=b after=liquids -> 2350Hz
+        otherwise -> 2300Hz
+      end
+      when two-back=b after=liquids -> 2400Hz
+    end
+    otherwise -> 2350Hz
+  end
+  within before=velars,l,w
+    when two-back=p after=liquids -> 2400Hz,2300Hz
+    within two-back!=p
+      when two-back=b after=liquids -> 2400Hz,2300Hz
+      when two-back=m after=liquids before=g -> 2400Hz,2300Hz
+    end
+    otherwise -> 2300Hz
+  end
+  when two-back=p after=liquids -> 2400Hz
+  within two-back!=p
+    when two-back=b after=liquids -> 2400Hz
+    within two-back=m
+      when previous-stress=edge after=liquids -> 2400Hz
+      when segment-index=at-least-3 after=liquids -> 2400Hz
+    end
+  end
+  otherwise -> 2300Hz,2400Hz
+end
+
+within sound=H
+  within after!=pause,R,S,Z,d,j,l,n,nj,s,t,z
+    within after=E,a,b,c,e,eu,f,i,m,o,oe,p,r,u,v,x,y,N,?,edge
+      when before=unlisted,E,e,N,edge -> glide(2100Hz,2200Hz,16ms)
+      when before!=i -> 2100Hz
+    end
+    within after!=E,a,b,c,e,eu,f,i,m,o,oe,p,r,u,v,x,y,N,?,edge
+      when after=palatals before!=E,e -> glide(2200Hz,2650Hz,16ms)
+      within after!=palatals
+        when before=unlisted,E,e,N,edge -> glide(1950Hz,2200Hz,16ms)
+        when before!=i -> 1950Hz
+      end
+    end
+  end
+  otherwise -> 2200Hz
+end
+
+within sound=e
+  within after!=unlisted,H,R,S,Z,d,g,j,k,l,n,ng,s,t,w,z,N
+    within before!=unlisted,g,k,ng,w,N,edge
+      when after!=palatals -> 2700Hz
+      when interior=under-16ms -> 2800Hz
+      when interior=under-25ms stress!=primary before!=vowels -> 2800Hz
+      otherwise -> 2900Hz,2700Hz
+    end
+    within interior=at-least-16ms
+      within interior=under-25ms
+        when stress!=primary after=palatals -> 2750Hz
+        when after=pause,b,f,m,nj,p,r,v,? stress!=primary -> 2650Hz
+        when after=palatals -> 2900Hz,2600Hz
+        when two-back=a after=fricatives -> 2650Hz
+      end
+      when after=palatals -> 2900Hz,2600Hz
+      otherwise -> 2700Hz,2600Hz
+    end
+    when after!=palatals -> 2650Hz
+  end
+  within after=unlisted,H,R,S,Z,d,g,j,k,l,n,ng,s,t,w,z,N
+    within interior=at-least-23ms
+      within after!=coronals,velars,H,R,w
+        when interior=under-25ms stress!=primary before=pause,b,d,f,l,m,n,nj,p,r,s,t,v,z after=fricatives -> 2800Hz
+        when before!=unlisted,g,k,ng,w,N,edge -> 2900Hz,2700Hz
+        when interior=under-25ms before=nasals -> 2750Hz
+        otherwise -> 2900Hz,2600Hz
+      end
+      within after=palatals
+        when before=velars,w -> 2600Hz
+        when interior=under-25ms before!=fricatives -> 2650Hz
+        otherwise -> 2600Hz,2700Hz
+      end
+      within before=velars,w
+        when interior=under-25ms stress!=primary -> 2700Hz
+        otherwise -> 2800Hz,2600Hz
+      end
+      within interior=under-25ms
+        when after=n before=vowels -> 2800Hz,2700Hz
+        when before=a after=fricatives -> 2800Hz,2700Hz
+        when before!=pause,H,R,S,Z,a,b,c,d,f,l,m,n,nj,oe,p,r,s,t,v,z after!=liquids -> 2800Hz,2700Hz
+        when stress!=primary -> 2750Hz
+        when next-stress=primary two-ahead=c -> 2800Hz,2700Hz
+        when before=d,n after=t -> 2750Hz
+      end
+      otherwise -> 2800Hz,2700Hz
+    end
+    within after=S,Z,j
+      within before=velars
+        when stress!=primary after=fricatives -> 2750Hz
+        when interior=at-least-16ms -> 2900Hz,2600Hz
+      end
+      within before!=velars
+        within stress!=primary
+          when before=R,S,Z,d,f,l,m,n,nj,p,r,s,t,v,z,? after=fricatives -> 2800Hz
+          when before=w after=fricatives -> 2750Hz
+        end
+        when interior=at-least-16ms stress!=primary before=w -> 2900Hz,2600Hz
+        within stress!=primary
+          when before=stops after=fricatives -> 2800Hz
+          when before=H after=fricatives -> 2800Hz
+        end
+        when interior=at-least-16ms -> 2900Hz,2700Hz
+        when before!=w -> 2800Hz
+      end
+    end
+    within after!=S,Z,j
+      within before=velars,w
+        when interior=under-16ms after!=palatals -> 2700Hz
+        when after!=fricatives,palatals before=g next-join=word -> 2700Hz
+        when stress=primary after!=palatals -> 2800Hz,2600Hz
+        when after!=palatals -> 2700Hz
+        otherwise -> 2600Hz
+      end
+      when interior=under-16ms after=palatals -> 2650Hz
+      within interior=at-least-16ms
+        when stress=primary after=palatals -> 2600Hz,2700Hz
+        when before=Z after=t -> 2750Hz
+        within stress=primary
+          when before!=Z two-ahead=i three-ahead=t after!=nasals -> 2750Hz
+          otherwise -> 2800Hz,2700Hz
+        end
+        when before=unlisted,E,E~,a,a~,e,eu,g,i,k,ng,oe,oe~,o~,x,y,N,edge after=liquids -> 2750Hz
+        when before!=glides after=labials -> 2750Hz
+        within before=unlisted,E,E~,a,a~,e,eu,g,i,j,k,ng,oe,oe~,o~,w,x,y,N,edge
+          when after=glides before!=glides -> 2650Hz
+          otherwise -> 2800Hz,2700Hz
+        end
+        when after=palatals -> 2650Hz
+        when before=vowels after!=l,w -> 2800Hz,2700Hz
+      end
+    end
+  end
+  otherwise -> 2750Hz
+end
+
+within phoneme!=edge
+  within after=pause,S,Z,a,b,f,g,k,l,m,ng,nj,p,v,?,edge
+    when after=S,Z,nj formants=at-least-4 -> 2650Hz
+    within after!=S,Z,nj
+      within interior=under-17ms
+        when formants=under-4 -> 3225Hz
+        when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2625Hz
+        when two-back=o~ -> 2700Hz
+        otherwise -> 2675Hz
+      end
+      when two-back!=unlisted,pause,E~,a~,oe~,o~ formants=at-least-4 -> 2600Hz,2650Hz
+      within two-back=unlisted,pause,E~,a~,oe~,o~
+        when two-back=o~ formants=at-least-4 -> 2750Hz,2650Hz
+        when formants=at-least-4 -> 2700Hz,2650Hz
+      end
+    end
+  end
+  within after!=pause,S,Z,a,b,f,g,k,l,m,ng,nj,p,v,?,edge
+    within after=E,H,c,e,eu,i,j,o,oe,r,u,w,x,y,N
+      within after=E,H,c,e,i,j,r,y,N
+        when after=E,H,c,e,y formants=at-least-4 -> glide(2500Hz,2650Hz,17ms)
+        within two-back=o~ formants=at-least-4
+          within interior=under-17ms
+            when after=vowels -> 2675Hz
+            otherwise -> 2700Hz
+          end
+          when after=vowels -> 2700Hz,2650Hz
+          otherwise -> 2750Hz,2650Hz
+        end
+        when formants=at-least-4 -> glide(2700Hz,2650Hz,17ms)
+      end
+      within after=eu,o,oe,u,w,x formants=at-least-4
+        within interior=under-17ms
+          when two-back=E~,a~ after=o,u -> 2675Hz
+          when two-back=o~ after=o -> 2700Hz
+          when two-back=oe~ after=o -> 2675Hz
+          otherwise -> 2525Hz
+        end
+        when two-back=o~ after!=eu,oe,x -> 2750Hz,2650Hz
+        when two-back=E~,a~,oe~ after=o,u -> 2700Hz,2650Hz
+        otherwise -> 2400Hz,2650Hz
+      end
+    end
+    when formants=at-least-4 -> 2650Hz
+  end
+  otherwise -> 3600Hz,2650Hz
+end
+
+within class!=glide,nasal,fricative,stop
+  within sound!=liquids
+    when after!=unlisted,R,b,d,g,k,l,m,n,ng,p,r,s,t,w,y,z,N before=unlisted,g,k,ng,w,N,edge -> glide(2550Hz,2700Hz,16ms)
+    within after=unlisted,R,b,d,g,k,l,m,n,ng,p,r,s,t,w,y,z,N
+      within after=R,d,l,s,t,z
+        within interior=under-16ms
+          when before=velars,w -> 2650Hz
+          otherwise -> 2575Hz
+        end
+        when before=velars,w -> 2600Hz,2700Hz
+        otherwise -> 2600Hz,2550Hz
+      end
+      within after!=velars,r,w
+        within after=labials
+          when before=velars,w -> glide(2500Hz,2700Hz,16ms)
+          otherwise -> glide(2500Hz,2550Hz,16ms)
+        end
+        within interior=under-16ms
+          when after=nasals before=velars,w -> 2650Hz
+          when after!=nasals before!=unlisted,c,eu,g,k,ng,oe,u,w,y,N,edge -> 2500Hz
+          otherwise -> 2575Hz
+        end
+        within after=nasals
+          when before=velars,w -> 2600Hz,2700Hz
+          otherwise -> 2600Hz,2550Hz
+        end
+        when before!=unlisted,g,k,ng,w,N,edge -> 2450Hz,2550Hz
+        otherwise -> 2450Hz,2700Hz
+      end
+      within interior=at-least-16ms
+        when before=velars,w -> 2400Hz,2700Hz
+        otherwise -> 2400Hz,2550Hz
+      end
+      when before!=velars,w -> 2475Hz
+    end
+    otherwise -> 2550Hz
+  end
+  within after=i,j,nj,r
+    within before!=unlisted,E,H,S,Z,e,eu,l,oe,oe~,r,y,N,edge
+      within after=liquids
+        when before=pause,R,a,d,g,i,j,k,n,ng,nj,s,t,x,z,? -> 2300Hz
+        when before=E~,a~ -> 2400Hz
+        when before=b,c,f,m,o,o~,p,v -> 2150Hz
+        otherwise -> 2125Hz
+      end
+      within before=E~,a~,o~
+        when after=nasals before=o~ -> 2550Hz
+        otherwise -> 2800Hz
+      end
+      within after=nasals
+        when before=b,c,f,m,o,p,v -> 2550Hz
+        when before!=pause,R,a,d,g,i,j,k,n,ng,nj,s,t,x,z,? -> 2525Hz
+      end
+      otherwise -> 2700Hz
+    end
+    within after=liquids
+      when before=eu,oe,oe~,y -> 2250Hz
+      when before=liquids -> 2100Hz
+      otherwise -> 2350Hz
+    end
+    within before!=E,H,S,Z,e,r
+      when before=liquids -> 2900Hz
+      otherwise -> 2650Hz
+    end
+    when before!=liquids -> 2750Hz
+  end
+  within after!=i,j,nj,r
+    within before=pause,E~,R,a,a~,d,g,i,j,k,n,ng,nj,r,s,t,x,z,?
+      within after=pause,E~,R,a,a~,d,eu,g,k,n,ng,oe,oe~,s,t,x,y,z,?,edge before=E~,a~,r
+        when before=liquids -> 2300Hz
+        otherwise -> 2600Hz
+      end
+      within after!=pause,E~,R,a,a~,d,eu,g,k,n,ng,oe,oe~,s,t,x,y,z,?,edge
+        within after=u,w
+          when before=E~,a~ -> 2450Hz
+          when before=r -> 2150Hz
+        end
+        within after=E,H,S,Z,e,u,w
+          when before=E~,a~ -> 2650Hz
+          when after!=u,w before!=r -> 2550Hz
+          otherwise -> 2350Hz
+        end
+        within after!=c,l,o,o~
+          when before=pause,R,a,d,g,i,j,k,n,ng,nj,s,t,x,z,? -> 2290Hz
+          when before=liquids -> 2090Hz
+          otherwise -> 2390Hz
+        end
+        within after!=liquids
+          when before=pause,R,a,d,g,i,j,k,n,ng,nj,s,t,x,z,? -> 2325Hz
+          when before=liquids -> 2125Hz
+          otherwise -> 2425Hz
+        end
+        within before=E~,a~,r
+          when before=liquids -> 2100Hz
+          otherwise -> 2700Hz
+        end
+      end
+    end
+    within before!=pause,E~,R,a,a~,d,g,i,j,k,n,ng,nj,r,s,t,x,z,?
+      within before=E,H,S,Z,b,c,e,f,l,m,o,o~,p,u,v,w
+        within before=b,c,f,m,o,o~,p,v
+          when after=pause,E~,R,a,a~,d,eu,g,k,n,ng,oe,oe~,s,t,x,y,z,? -> 2350Hz
+          within after!=E,H,S,Z,e,l,u,w,edge
+            when after=vowels -> 2175Hz
+            otherwise -> 2140Hz
+          end
+          when after=E,H,S,Z,e -> 2400Hz
+        end
+        when after!=R,l,r,u,w before=o~ -> 2600Hz
+        within before=b,c,f,m,o,o~,p,v
+          when after!=R,l,r,u,w -> 2500Hz
+          otherwise -> 2200Hz
+        end
+        within after=E,H,S,Z,e
+          when before!=E,H,R,S,Z,e,l,r -> 2375Hz
+          otherwise -> 2600Hz
+        end
+        within after=unlisted,E,H,S,Z,b,c,e,f,i,j,l,m,nj,o,o~,p,r,v,N
+          within after!=c,l,o,o~
+            when before=E,H,S,Z,e -> 2340Hz
+            when before=liquids -> 2080Hz
+            otherwise -> 2115Hz
+          end
+          within after=liquids
+            when before!=l,u,w -> 2600Hz
+            when before=liquids -> omit
+          end
+          when before!=R,l,r,u,w -> 2375Hz
+          otherwise -> 2150Hz
+        end
+        within before=E,H,S,Z,e
+          when after=u,w -> 2400Hz
+          otherwise -> 2550Hz
+        end
+        when before=liquids after!=E~,R,a,a~,d,eu,g,k,n,ng,oe,oe~,s,t,x,y,z,?,edge -> 2200Hz
+        within before!=liquids
+          when after=pause,E~,R,a,a~,d,eu,g,k,n,ng,oe,oe~,s,t,x,y,z,? -> 2325Hz
+          when after!=edge -> 2175Hz
+        end
+      end
+      within before!=E,H,S,Z,b,c,e,f,l,m,o,o~,p,u,v,w
+        when after=pause,E~,R,a,a~,d,eu,g,k,n,ng,oe,oe~,s,t,x,y,z,?,edge -> 2450Hz
+        when after!=E,H,S,Z,c,e,l,o,o~,u,w -> 2240Hz
+        when after!=E,H,S,Z,e,l,u,w -> 2275Hz
+        when after=liquids -> 2400Hz
+        when after=l,u,w -> 2300Hz
+      end
+    end
+  end
+  otherwise -> 2500Hz
+end
+
+within sound=palatals
+  within after!=unlisted,E,E~,H,a,b,c,e,eu,f,m,o,oe,oe~,o~,p,r,u,v,w
+    within before!=unlisted,b,c,f,i,j,m,nj,o,o~,p,u,v,w,y,N,edge
+      within after=i,j,nj,y
+        when before=unlisted,pause,E,b,c,e,f,i,j,m,nj,o,o~,p,u,v,w,y,N,edge -> 3000Hz
+        when sound=glides -> glide(3000Hz,2800Hz,16ms)
+      end
+      within after!=i,j,nj,y
+        when before!=E,e -> 2800Hz
+        when after=rhotics sound=glides -> glide(2800Hz,3000Hz,16ms)
+        when after!=coronals,velars,R,S,Z,a~ sound=glides -> glide(2800Hz,3000Hz,16ms)
+      end
+      otherwise -> 2900Hz
+    end
+    within before!=c,o,o~
+      within before=labials,f,u,v
+        when after=rhotics sound=glides -> glide(2800Hz,2550Hz,16ms)
+        within after!=coronals,velars,R,S,Z,a~ sound=glides
+          when after!=nj,x,N,?,edge -> glide(3000Hz,2550Hz,16ms)
+          when interior=at-least-16ms -> 2800Hz,2550Hz
+        end
+        when after=palatals -> 2775Hz
+        when after!=R,S,Z,a~,d,g,k,l,n,ng,s,t,x,z,?,edge sound!=glides -> 2775Hz
+        otherwise -> 2675Hz
+      end
+      within after!=R,S,Z,a~,d,g,k,l,n,ng,s,t,x,z,?,edge
+        when after=N -> glide(2800Hz,3050Hz,16ms)
+        when sound=glides -> glide(3000Hz,3050Hz,18ms)
+        otherwise -> 3025Hz
+      end
+      when previous-duration=under-41ms sound=glides -> glide(2800Hz,3050Hz,16ms)
+      within previous-duration=at-least-41ms
+        when after=x sound=glides -> 2800Hz,3050Hz
+        when after!=coronals,velars,S,Z,a~,x sound=glides -> 2800Hz,3050Hz
+      end
+      otherwise -> 2925Hz
+    end
+    within after=S,Z,a~,d,g,k,l,n,ng,s,t,x,z,?,edge
+      when after=x sound=glides -> glide(2800Hz,2700Hz,22ms)
+      when after!=coronals,velars,S,Z,a~,x sound=glides -> glide(2800Hz,2700Hz,18ms)
+    end
+    within after!=S,Z,a~,d,g,k,l,n,ng,s,t,x,z,?,edge
+      within after=i,j,nj,y
+        when sound=glides -> glide(3000Hz,2700Hz,16ms)
+        otherwise -> 2850Hz
+      end
+      when sound=glides -> glide(2800Hz,2700Hz,16ms)
+    end
+  end
+  within after=unlisted,E,E~,H,a,b,c,e,eu,f,m,o,oe,oe~,o~,p,r,u,v,w
+    within after!=b,c,f,m,o,o~,p,v
+      within sound!=glides
+        within before!=unlisted,E,b,e,f,i,j,m,nj,p,u,v,w,y,N,edge after=liquids
+          when before!=pause,c,o,o~ -> 2725Hz
+          when before!=pause -> 2675Hz
+        end
+        within after!=E,E~,H,R,a,e,eu,l,oe,oe~,r
+          when before=pause -> 2500Hz
+          when before=pause,c,o,o~ -> 2600Hz
+        end
+        when before!=unlisted,E,b,e,f,i,j,m,nj,p,u,v,w,y,N,edge after!=E,E~,H,a,e,eu,oe,oe~ -> 2650Hz
+        when before=pause -> 2900Hz
+        when before=pause,c,o,o~ -> 2800Hz
+        when before=unlisted,b,f,m,p,u,v,w,N,edge after!=r,u,w -> 2725Hz
+        when before!=E,e,i,j,nj,y after=liquids -> 2600Hz
+        when before=unlisted,b,f,m,p,u,v,w,N,edge -> 2525Hz
+        within before=E,e
+          when after=u,w -> 2750Hz
+          when after=liquids -> 2825Hz
+          otherwise -> 2950Hz
+        end
+        when after!=E,E~,H,a,e,eu,oe,oe~,r -> 2775Hz
+        when before=unlisted,E,b,e,f,i,j,m,nj,p,u,v,w,y,N,edge after!=liquids -> 2975Hz
+        otherwise -> 2850Hz
+      end
+      within before=pause,b,c,f,m,o,o~,p,u,v,w
+        within before!=labials,pause,f,u,v
+          when after=E,H,a,e,eu,oe -> glide(2900Hz,2700Hz,16ms)
+          when after=liquids -> 2675Hz
+          otherwise -> glide(2500Hz,2700Hz,16ms)
+        end
+        within after!=E,H,a,e,eu,oe,r
+          when before=pause -> 2500Hz
+          otherwise -> glide(2500Hz,2550Hz,16ms)
+        end
+        within before=pause
+          when after=liquids -> 2650Hz
+          otherwise -> 2900Hz
+        end
+        within interior=at-least-16ms
+          when after=liquids -> 2650Hz,2550Hz
+          otherwise -> 2900Hz,2550Hz
+        end
+        when after=liquids -> 2600Hz
+      end
+      within before!=pause,b,c,f,m,o,o~,p,u,v,w
+        within after=E,H,a,e,eu,oe
+          when before!=unlisted,pause,E,b,c,e,f,i,j,m,nj,o,o~,p,u,v,w,y,N,edge -> glide(2900Hz,2800Hz,16ms)
+          when before=E,e -> glide(2900Hz,3000Hz,16ms)
+          otherwise -> glide(2900Hz,3050Hz,16ms)
+        end
+        within interior=at-least-16ms
+          when before=E,e -> 2500Hz,3000Hz
+          within before=unlisted,pause,E~,b,c,f,i,j,m,nj,o,o~,p,u,v,w,y,N,edge
+            when before!=E~ -> 2500Hz,3050Hz
+            when after=liquids -> 2650Hz,2800Hz
+          end
+          otherwise -> 2500Hz,2800Hz
+        end
+        within before=E,e,N,edge,unlisted
+          when after=liquids -> 2825Hz
+          otherwise -> 2750Hz
+        end
+        within after!=liquids
+          when before!=unlisted,pause,E,b,c,e,f,i,j,m,nj,o,o~,p,u,v,w,y,N,edge -> 2650Hz
+          otherwise -> 2775Hz
+        end
+        when before=i,j,nj,y -> 2850Hz
+      end
+      otherwise -> 2725Hz
+    end
+    within before=pause,E~,b,c,f,m,o,o~,p,u,v,w
+      within before!=pause,E~,c,o,o~
+        within transition=under-56ms
+          when after=c sound=glides -> glide(2700Hz,2550Hz,16ms)
+          when two-back!=S,a,b,d,eu,g,j,l,w,edge before=glides stress=primary next-join!=none -> 2625Hz
+        end
+        within after=o sound=glides
+          when two-back!=S,a,b,d,eu,g,j,l,w,edge -> 2700Hz,2550Hz
+          when two-ahead!=pause,R,S,Z,a,d,f,j,n,nj,p,s,v,z -> 2700Hz,2550Hz
+          when before=b next-join!=none -> 2700Hz,2550Hz
+        end
+        when transition=at-least-56ms after!=b,f,m,o~,p,v sound=glides -> 2700Hz,2550Hz
+        otherwise -> 2625Hz
+      end
+      when before!=E~ -> 2700Hz
+      when interior=at-least-16ms sound=glides -> 2700Hz,2800Hz
+    end
+    within before!=pause,E~,b,c,f,m,o,o~,p,u,v,w
+      within before!=H,R,S,Z,a,a~,d,eu,g,k,l,n,ng,oe,oe~,r,s,t,x,z,?
+        within before=E,e
+          when after=vowels sound=glides -> glide(2700Hz,3000Hz,16ms)
+          otherwise -> 2850Hz
+        end
+        when transition=under-55ms after=c sound=glides -> glide(2700Hz,3050Hz,16ms)
+        within after=o sound=glides
+          when two-ahead!=pause,a,a~,d,e,j,o,oe,p,t,w -> 2700Hz,3050Hz
+          when stress=secondary before=i -> 2700Hz,3050Hz
+        end
+        when transition=at-least-55ms after!=b,f,m,o~,p,v sound=glides -> 2700Hz,3050Hz
+        otherwise -> 2875Hz
+      end
+      within transition=under-56ms
+        when after=c sound=glides -> glide(2700Hz,2800Hz,16ms)
+        within after=o sound=glides
+          when two-ahead=a,c,g,i,k,o~,N before=H,Z,a,a~,eu,g,k,n,ng,oe,oe~ -> 2700Hz,2800Hz
+          when two-ahead!=a,c,g,i,k,o~,N two-back=E,E~,c,d,eu,oe~,y before=H,a,g,l,ng,oe,s -> 2700Hz,2800Hz
+        end
+        when transition=under-52ms three-ahead=E,nj,s,w stress=none before!=vowels -> 2750Hz
+        within after=o sound=glides two-ahead!=a,c,g,i,k,o~,N
+          when two-back!=E,E~,c,d,eu,oe~,y three-ahead=E,nj,s,w before!=rhotics -> 2700Hz,2800Hz
+          when two-back=labials before=a,d two-ahead!=liquids -> 2700Hz,2800Hz
+          when two-back=? three-ahead=E~ -> 2700Hz,2800Hz
+        end
+        when transition=at-least-52ms after=o sound=glides -> 2700Hz,2800Hz
+      end
+      when transition=at-least-56ms after=c,o sound=glides -> 2700Hz,2800Hz
+    end
+  end
+  otherwise -> 2750Hz
+end
+
+within tail=under-3ms
+  within sound=coronals
+    within after=E~,a,b,f,g,k,m,ng,p,v,?,edge
+      within before=pause,a,b,f,g,k,l,m,ng,p,r,v,?
+        when formants=under-4 -> 3600Hz,2600Hz
+        when two-back!=unlisted,E~,a~,oe~,o~ -> 2600Hz
+        when two-back=o~ -> glide(2750Hz,2600Hz,18ms)
+        otherwise -> glide(2700Hz,2600Hz,18ms)
+      end
+      within next-class=liquid,nasal,fricative,stop
+        within before!=R,d,n,s,t,z
+          when formants=under-4 -> 3600Hz,2650Hz
+          within interior=under-17ms
+            when two-back!=unlisted,pause,E~,S,a~,n,oe~,o~,v,w -> 2625Hz
+            otherwise -> 2675Hz
+          end
+          when two-back=E~,a~,oe~ -> 2700Hz,2650Hz
+          when two-back=o~ -> 2750Hz,2650Hz
+          otherwise -> 2600Hz,2650Hz
+        end
+        when formants=under-4 -> 3600Hz
+        when two-back=E~,a~,oe~ -> 2700Hz
+        when two-back!=o~ -> 2600Hz
+      end
+      within next-class!=liquid,nasal,fricative,stop
+        within before!=nasal-vowels,E,e,i,j
+          when formants=under-4 -> 3600Hz,2400Hz
+          within interior=under-17ms
+            when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2500Hz
+            when two-back=o~ -> 2575Hz
+            otherwise -> 2550Hz
+          end
+          when two-back=E~,a~,oe~ -> 2700Hz,2400Hz
+          when two-back=o~ -> 2750Hz,2400Hz
+          otherwise -> 2600Hz,2400Hz
+        end
+        within before=E,e,i,j,oe~,o~
+          within interior=under-17ms
+            when two-back=o~ -> 2725Hz
+            when two-back!=E~,a~,oe~ -> 2650Hz
+          end
+          when interior=at-least-17ms formants=under-4 -> 3600Hz,2700Hz
+          when two-back=o~ -> 2750Hz,2700Hz
+          when two-back!=E~,a~,oe~ -> 2600Hz,2700Hz
+          otherwise -> 2700Hz
+        end
+        when formants=under-4 -> 3600Hz,2750Hz
+        within interior=under-17ms
+          when two-back!=unlisted,pause,E~,a~,k,oe~,o~ -> 2675Hz
+          otherwise -> 2725Hz
+        end
+        when two-back=unlisted,E~,a~,oe~ -> 2700Hz,2750Hz
+        when two-back!=o~ -> 2600Hz,2750Hz
+      end
+      otherwise -> 2750Hz
+    end
+    within before=H,c,eu,o,oe,u,w,x,y
+      within after=pause,R,S,Z,d,eu,i,j,l,n,nj,o,oe,r,s,t,u,w,x,z,N
+        when after=S,Z,nj formants=at-least-4 -> glide(2650Hz,2400Hz,17ms)
+        when after=R,S,Z,d,n,nj,s,t,z formants=at-least-4 -> 2400Hz
+        within after=eu,o,oe,u,w,x formants=at-least-4
+          when two-back=o~ after!=eu,oe,x -> glide(2750Hz,2400Hz,18ms)
+          when two-back=oe~ after!=eu,oe,x -> 2700Hz,2400Hz
+          when two-back=a~ after!=eu,oe,x -> glide(2700Hz,2400Hz,50ms)
+          when two-back=E~ after!=eu,oe,x -> glide(2700Hz,2400Hz,22ms)
+          otherwise -> 2400Hz
+        end
+        when two-back=o~ formants=at-least-4 interior=under-18ms after=nasals -> 2575Hz
+        within after=i,j,r,N two-back=o~ formants=at-least-4
+          within interior=under-18ms
+            when before=c -> 2500Hz
+            otherwise -> 2550Hz
+          end
+          when after!=vowels -> 2750Hz,2400Hz
+          when before=H,oe,x,y -> 2700Hz,2400Hz
+          otherwise -> 2600Hz,2400Hz
+        end
+        when formants=at-least-4 after=i,j before=c,o,u,w -> glide(2600Hz,2400Hz,17ms)
+        when after=i,j,r,N formants=at-least-4 -> glide(2700Hz,2400Hz,17ms)
+        within formants=at-least-4
+          when two-back=E~,a~,oe~ -> 2700Hz,2400Hz
+          when interior=under-17ms -> 2500Hz
+          when two-back=o~ -> 2750Hz,2400Hz
+          otherwise -> 2600Hz,2400Hz
+        end
+      end
+      within after!=pause,R,S,Z,d,eu,i,j,l,n,nj,o,oe,r,s,t,u,w,x,z,N
+        when interior=under-17ms -> 2450Hz
+        when formants=at-least-4 -> 2500Hz,2400Hz
+      end
+      otherwise -> 3600Hz,2400Hz
+    end
+    within after=unlisted,E~,a,b,f,g,i,j,k,m,ng,oe~,o~,p,r,v,N,?,edge
+      within before!=E,R,S,Z,d,e,i,j,n,nj,oe~,o~,s,t,z
+        within two-back=o~
+          within before=E~,a~
+            when formants=under-4 -> 3600Hz,2750Hz
+            when after!=vowels -> 2750Hz
+          end
+          when before=E~ -> 2850Hz,2750Hz
+          when before=E~,a~ -> 2700Hz,2750Hz
+          when formants=under-4 -> 3600Hz,2600Hz
+          when interior=under-17ms -> 2675Hz
+          when after!=vowels -> 2750Hz,2600Hz
+          when before=coronals -> 2500Hz,2600Hz
+        end
+        when interior=under-17ms before=E~ after=i,j -> 2800Hz
+        within before!=pause,a,b,f,g,k,l,m,ng,p,r,v,?
+          when interior=under-17ms -> 2725Hz
+          when formants=under-4 -> 3600Hz,2750Hz
+        end
+        when before=E~ after!=r,N -> 2850Hz,2750Hz
+        when two-back!=o~ before!=pause,a,b,f,g,k,l,m,ng,p,r,v,? -> 2700Hz,2750Hz
+        when formants=under-4 -> 3600Hz,2600Hz
+        within interior=under-17ms
+          when before=coronals after!=nasals -> 2550Hz
+          otherwise -> 2650Hz
+        end
+        when before=coronals after=i,j -> 2500Hz,2600Hz
+        otherwise -> 2700Hz,2600Hz
+      end
+      within before=coronals
+        when formants=under-4 -> 3600Hz
+        when two-back=o~ after!=vowels -> 2750Hz
+        otherwise -> 2700Hz
+      end
+      within before!=E,R,e,i,j,oe~,o~
+        within two-back=o~ formants=at-least-4
+          within interior=under-22ms
+            when after=nasals -> 2700Hz
+            otherwise -> 2675Hz
+          end
+          when after=vowels -> 2700Hz,2650Hz
+          otherwise -> 2750Hz,2650Hz
+        end
+        when formants=at-least-4 -> glide(2700Hz,2650Hz,17ms)
+        otherwise -> 3600Hz,2650Hz
+      end
+      within after=r,N
+        when before=liquids formants=under-4 -> 3600Hz
+        within two-back!=o~
+          when formants=under-4 -> 3600Hz,2700Hz
+          otherwise -> 2700Hz
+        end
+        when before=liquids -> 2750Hz
+        when interior=under-18ms -> 2725Hz
+        when formants=at-least-4 -> 2750Hz,2700Hz
+      end
+      within after!=r,N
+        within before=i,j
+          when formants=under-4 -> 3600Hz,2850Hz
+          otherwise -> 2850Hz
+        end
+        when before=liquids formants=under-4 -> 3600Hz
+        within before=R,i,j,oe~,o~
+          within before!=o~
+            when formants=under-4 -> 3600Hz,2700Hz
+            otherwise -> 2700Hz
+          end
+          when interior=under-17ms -> 2650Hz
+          when formants=at-least-4 -> 2600Hz,2700Hz
+        end
+        when interior=under-17ms -> 2775Hz
+        when formants=at-least-4 -> 2850Hz,2700Hz
+      end
+      otherwise -> 3600Hz,2700Hz
+    end
+    within after=pause,E,H,S,Z,c,e,l,nj,y
+      within before=R,d,n,s,t,z
+        when after=S,Z,nj formants=at-least-4 -> 2650Hz
+        when after=E,H,c,e,y formants=at-least-4 -> 2500Hz
+        when two-back=E~,a~,oe~ formants=at-least-4 -> 2700Hz
+        when two-back=o~ formants=at-least-4 -> 2750Hz
+        when formants=at-least-4 -> 2600Hz
+        otherwise -> 3600Hz
+      end
+      within before=pause,a,b,f,g,k,l,m,ng,p,r,v,?
+        within after=pause,l
+          when two-back!=unlisted,pause,E~,a~,oe~,o~ formants=at-least-4 -> 2600Hz
+          when two-back=o~ formants=at-least-4 -> glide(2750Hz,2600Hz,33ms)
+          when formants=at-least-4 -> glide(2700Hz,2600Hz,22ms)
+        end
+        when after=pause,S,Z,l,nj formants=at-least-4 -> glide(2650Hz,2600Hz,17ms)
+        when after!=pause,S,Z,l,nj interior=under-17ms -> 2550Hz
+        when formants=at-least-4 -> 2500Hz,2600Hz
+        otherwise -> 3600Hz,2600Hz
+      end
+      within after=pause,E,H,c,e,l,y
+        when after=pause,l interior=under-17ms stress=primary before=o~ sound=voiced -> 2700Hz
+        within before=E,e,j,oe~,o~ after=pause,l
+          when interior=under-17ms -> 2650Hz
+          within formants=at-least-4
+            when two-back=E~,a~,oe~ -> 2700Hz
+            when two-back=o~ -> 2750Hz,2700Hz
+            otherwise -> 2600Hz,2700Hz
+          end
+        end
+        when interior=under-17ms before=glides after!=H,c,y -> 2675Hz
+        when before=E,e,j,oe~,o~ interior=under-17ms -> 2600Hz
+        when formants=at-least-4 before=glides after!=H,c,y -> 2500Hz,2850Hz
+        when before=E,e,j,oe~,o~ formants=at-least-4 -> 2500Hz,2700Hz
+        when after=E,e before=glides -> 3600Hz,2850Hz
+        when before!=vowels after=liquids two-back=E~,a~,oe~ formants=at-least-4 -> 2700Hz,2650Hz
+        within before!=vowels,j after=liquids
+          when two-back!=E~,a~,oe~ interior=under-18ms -> 2625Hz
+          when two-back=o~ -> 2750Hz,2650Hz
+        end
+        within before!=vowels
+          when after=liquids formants=at-least-4 -> 2600Hz,2650Hz
+          when formants=at-least-4 -> glide(2500Hz,2650Hz,17ms)
+        end
+        when before!=vowels,j -> 3600Hz,2650Hz
+        within before!=i
+          within after=pause,l
+            when interior=under-17ms -> 2675Hz
+            within formants=at-least-4
+              when two-back=unlisted,pause,E~,a~,oe~ -> 2700Hz,2750Hz
+              when two-back=o~ -> 2750Hz
+              otherwise -> 2600Hz,2750Hz
+            end
+          end
+          when interior=under-17ms -> 2625Hz
+          when formants=at-least-4 -> 2500Hz,2750Hz
+        end
+        within before!=E,e,j,oe~,o~
+          when before!=i -> 3600Hz,2750Hz
+          within after=E,e
+            when interior=under-18ms -> 2675Hz
+            when formants=under-4 -> 3600Hz,2850Hz
+            otherwise -> 2500Hz,2850Hz
+          end
+        end
+        within after=pause,l
+          when interior=under-17ms -> 2650Hz
+          within formants=at-least-4
+            when two-back=E~,a~,oe~ -> 2700Hz
+            when two-back=o~ -> 2750Hz,2700Hz
+            otherwise -> 2600Hz,2700Hz
+          end
+        end
+        when formants=at-least-4 -> glide(2500Hz,2700Hz,17ms)
+      end
+      within after=S,Z,nj
+        within before=E~,S,Z,a~,nj
+          within before=vowels
+            when formants=under-4 -> 3600Hz,2750Hz
+            otherwise -> glide(2650Hz,2750Hz,17ms)
+          end
+          when formants=under-4 -> 3600Hz,2650Hz
+          otherwise -> 2650Hz
+        end
+        when formants=at-least-4 -> glide(2650Hz,2700Hz,17ms)
+      end
+    end
+    within after!=pause,E,H,S,Z,c,e,l,nj,y
+      within after=a~,eu,o,oe,u,w,x
+        within before=pause,a,b,f,g,k,l,m,ng,p,r,v,?
+          within interior=under-17ms
+            when two-back=oe~ after=u -> 2650Hz
+            within two-back=unlisted,pause,E~,a~,o~
+              when before!=pause,b,f,g,v -> 2650Hz
+              when after!=eu,oe,x -> 2675Hz
+            end
+            otherwise -> 2500Hz
+          end
+          when formants=under-4 -> 3600Hz,2600Hz
+          when two-back=o~ after!=eu,oe,x -> 2750Hz,2600Hz
+          when two-back=E~,a~,oe~ after!=eu,oe,x -> 2700Hz,2600Hz
+          otherwise -> 2400Hz,2600Hz
+        end
+        when before=E~,a,a~,c,eu,o,oe,u,x,y interior=under-17ms two-back!=a~,o~ -> 2575Hz
+        when interior=under-17ms before=E~ -> 2750Hz
+        within before!=E,R,d,e,i,j,n,oe~,o~,s,t,z
+          within before=vowels
+            when interior=under-17ms -> 2725Hz
+            when formants=under-4 -> 3600Hz,2750Hz
+            when two-back=a~ after=o,u -> 2700Hz,2750Hz
+            when two-back=o~ after=o,u -> 2750Hz
+            when two-back=E~,oe~ after=o,u -> 2700Hz,2750Hz
+            otherwise -> 2400Hz,2750Hz
+          end
+          when formants=under-4 -> 3600Hz,2650Hz
+          within interior=under-17ms
+            when two-back=oe~ -> 2675Hz
+            when after=o stress=none sound=voiced next-join=none -> 2675Hz
+            otherwise -> 2525Hz
+          end
+          when two-back=a~,oe~ after=o,u -> 2700Hz,2650Hz
+          when two-back=o~ after=o,u -> 2750Hz,2650Hz
+          when two-back=E~ after=o,u -> 2700Hz,2650Hz
+          otherwise -> 2400Hz,2650Hz
+        end
+        within before!=E,e,i,j,oe~,o~
+          when formants=under-4 -> 3600Hz
+          when two-back=oe~ after=o,u -> 2700Hz
+          when two-back=o~ after!=eu,oe,x -> 2750Hz
+          when two-back=E~,a~ after=o,u -> 2700Hz
+          when two-back!=E~,a~,oe~ after=a~ -> 2600Hz
+          otherwise -> 2400Hz
+        end
+        within interior=under-17ms
+          when two-back=o~ after=o -> 2725Hz
+          within two-back!=E~,a~
+            when two-back!=oe~ -> 2550Hz
+            when after=eu -> 2550Hz
+          end
+          otherwise -> 2700Hz
+        end
+        within formants=at-least-4
+          when two-back=o~ after!=eu,oe,x -> 2750Hz,2700Hz
+          when two-back=E~,a~,oe~ after=o,u -> 2700Hz
+          otherwise -> 2400Hz,2700Hz
+        end
+      end
+      within after!=a~,eu,o,oe,u,w,x
+        within before=R,d,n,s,t,z
+          when formants=under-4 -> 3600Hz
+          otherwise -> omit
+        end
+        within before=pause,a,b,f,g,k,l,m,ng,p,r,v,?
+          when formants=under-4 -> 3600Hz,2600Hz
+          otherwise -> 2600Hz
+        end
+        within before!=E,e,i,j,oe~,o~
+          within before=vowels
+            when formants=under-4 -> 3600Hz,2750Hz
+            otherwise -> 2750Hz
+          end
+          when formants=under-4 -> 3600Hz,2650Hz
+          otherwise -> 2650Hz
+        end
+        when formants=at-least-4 -> 2700Hz
+      end
+    end
+    otherwise -> 3600Hz,2700Hz
+  end
+  within before=b,f,m,p,v
+    when after=H,R,S,Z,b,d,f,j,l,m,n,nj,p,s,t,v,z -> omit
+    when after=E,e,i,y,N sound!=voiced -> 2400Hz
+    within after!=E,e,i,y,N
+      within sound=voiced
+        when two-back=o~ after=c,o -> 2300Hz
+        within after=c,eu,o,oe
+          when two-back!=E~,a~,oe~ -> 2100Hz
+          when after!=c,o two-back!=E~ -> 2100Hz
+        end
+        when two-back=oe~,o~ after=nasals -> 2300Hz
+        within after=a,g,k,ng,x,?,edge two-back!=E~
+          when two-back!=a~ -> 2200Hz
+          when after!=nasals -> 2200Hz
+        end
+        when two-back!=nasal-vowels -> 2000Hz
+      end
+      within sound!=voiced
+        when after=r,u,w two-back!=nasal-vowels -> 2100Hz
+        when two-back=oe~,o~ after=c,o -> 2400Hz
+        within after!=a,g,k,ng,x,?,edge
+          when after!=r,u,w two-back!=E~,a~ -> 2200Hz
+          when before=p,v stress!=secondary -> 2400Hz
+        end
+        when after=oe -> 2200Hz
+        when after!=a,g,k,ng,x,?,edge stress=none next-join=none -> 2400Hz
+        when after=eu before=nasals -> 2200Hz
+        when after!=a,g,k,ng,x,?,edge -> 2400Hz
+        when two-back=E~ -> 2400Hz
+        when after=nasals two-back=unlisted,pause,E~,a~,oe~,o~,N -> 2400Hz
+      end
+    end
+    otherwise -> 2300Hz
+  end
+  within after=E,a,e,g,i,k,ng,x,y,?,edge
+    within before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,?
+      within sound=v
+        when after=a,g,k,ng,x,?,edge two-back=E~ -> glide(2300Hz,2200Hz,26ms)
+        when two-back=o~ after=nasals -> 2300Hz,2200Hz
+        when two-back=oe~ after=nasals -> glide(2300Hz,2200Hz,22ms)
+        when two-back=a~ after=nasals -> 2300Hz,2200Hz
+        within after=a,g,k,ng,x,?,edge
+          when two-back=a~ two-ahead=a -> 2200Hz,2450Hz
+          when two-back!=oe~,o~ two-ahead=a before=r -> 2200Hz,2450Hz
+        end
+        when after=E,e,i,y before!=r -> glide(2300Hz,2200Hz,18ms)
+        within after=E
+          within interior=under-19ms
+            when two-ahead=a -> 2375Hz
+            otherwise -> 2250Hz
+          end
+          when two-ahead=a -> 2300Hz,2450Hz
+          otherwise -> 2300Hz,2200Hz
+        end
+        when after=E,e,i,y two-ahead=a -> glide(2200Hz,2450Hz,19ms)
+        otherwise -> 2200Hz
+      end
+      within after=a,g,k,ng,x,?,edge
+        within sound=fricatives
+          when two-back=E~ -> 2400Hz,2300Hz
+          when two-ahead=a before=r -> glide(2300Hz,2550Hz,33ms)
+          when two-back=o~ after=nasals -> 2400Hz,2300Hz
+          within two-ahead=a
+            when two-back=a~,oe~ after=nasals -> 2400Hz,2300Hz
+          end
+          when two-back=a~ after=nasals -> glide(2400Hz,2300Hz,18ms)
+          when two-back=oe~ after=nasals -> glide(2400Hz,2300Hz,31ms)
+        end
+        when sound!=fricatives after!=velars,x,? -> glide(2500Hz,2300Hz,18ms)
+        when two-back=E~ -> 2500Hz,2300Hz
+        when sound!=fricatives two-back=unlisted,pause,E~,o~ -> glide(2250Hz,2300Hz,40ms)
+      end
+      within after=E,e,i,y
+        within sound!=fricatives
+          when after=y -> glide(2450Hz,2300Hz,18ms)
+          otherwise -> glide(2500Hz,2300Hz,18ms)
+        end
+        when before!=r -> glide(2400Hz,2300Hz,18ms)
+        within after=E
+          when two-ahead=a -> glide(2400Hz,2550Hz,22ms)
+          otherwise -> glide(2400Hz,2300Hz,22ms)
+        end
+        when two-ahead=a -> glide(2300Hz,2550Hz,22ms)
+      end
+      otherwise -> 2300Hz
+    end
+    within sound!=voiced
+      within before=E~,a~,c,e,i,j,o,o~
+        when after=e,i,y before=c,o -> glide(2400Hz,2200Hz,20ms)
+        when before=e,i,j after=E -> glide(2400Hz,2700Hz,25ms)
+        when after!=e,i,y before=e,i,j interior=under-17ms -> 2650Hz
+        within before=e,i,j
+          when two-back=oe~,o~ after=nasals -> 2400Hz,2700Hz
+        end
+        within after!=e,i,y before=e,i,j
+          within two-back!=E~
+            when two-back!=a~ -> 2600Hz,2700Hz
+            when after!=nasals -> 2600Hz,2700Hz
+          end
+          otherwise -> 2400Hz,2700Hz
+        end
+        within before=c,o
+          when after=E -> glide(2400Hz,2200Hz,25ms)
+          when interior=under-17ms -> 2250Hz
+          when two-back=oe~,o~ after=nasals -> 2400Hz,2200Hz
+          within two-back!=E~
+            when two-back!=a~ -> 2300Hz,2200Hz
+            when after!=nasals -> 2300Hz,2200Hz
+          end
+          otherwise -> 2400Hz,2200Hz
+        end
+        when after!=E,e,i,y interior=under-17ms -> 2350Hz
+        when two-back=o~ after=nasals -> 2400Hz
+        within after!=E,e,i,y two-back!=E~
+          when two-back!=oe~ -> 2300Hz,2400Hz
+          when after!=nasals -> 2300Hz,2400Hz
+        end
+      end
+      within before!=E~,a~,c,e,i,j,o,o~
+        within before=E,S,Z,a,nj interior=at-least-17ms
+          when two-back=a~,oe~ after=nasals -> 2400Hz,2500Hz
+        end
+        within after=a,g,k,ng,x,?,edge before=E,S,Z,a,nj interior=at-least-17ms
+          within two-back!=E~
+            when two-back!=o~ -> 2300Hz,2500Hz
+            when after!=nasals -> 2300Hz,2500Hz
+          end
+          otherwise -> 2400Hz,2500Hz
+        end
+        when before=nj after=nasals -> 2450Hz
+        within after=a,g,k,ng,x,?,edge before=u,w
+          when interior=under-17ms -> 2200Hz
+          when two-ahead=f,o~,? after!=nasals two-back!=E~ -> 2300Hz,2100Hz
+          when two-back=unlisted,pause,E~,o~ -> 2400Hz,2100Hz
+        end
+        within before=u,w
+          when two-back=a~,oe~ after=nasals -> 2400Hz,2100Hz
+        end
+        within after=a,g,k,ng,x,?,edge
+          when before=u,w -> 2300Hz,2100Hz
+          within before=liquids
+            when two-ahead=H,i,j,y -> glide(2300Hz,2600Hz,22ms)
+            when interior=under-22ms -> 2475Hz
+          end
+        end
+        within before=liquids
+          when two-back=a~,oe~ after=nasals -> 2400Hz,2650Hz
+        end
+        within after=a,g,k,ng,x,?,edge before=liquids
+          within two-back!=E~
+            when two-back!=o~ -> 2300Hz,2650Hz
+            when after!=nasals -> 2300Hz,2650Hz
+          end
+          otherwise -> 2400Hz,2650Hz
+        end
+        within interior=at-least-17ms
+          when two-back=oe~,o~ after=nasals -> 2400Hz,2200Hz
+        end
+        within after=a,g,k,ng,x,?,edge interior=at-least-17ms
+          within two-back!=E~
+            when two-back!=a~ -> 2600Hz,2200Hz
+            when after!=nasals -> 2600Hz,2200Hz
+          end
+          otherwise -> 2400Hz,2200Hz
+        end
+        when after=E,e,i,y before!=E,H,R,S,Z,a,l,nj,r,y -> glide(2400Hz,2100Hz,20ms)
+        within before!=E,H,S,Z,a,nj,y after=E
+          when two-ahead=H,i,j,y -> 2400Hz,2600Hz
+          otherwise -> glide(2400Hz,2650Hz,22ms)
+        end
+        within after=E,e,i,y
+          within before!=E,H,S,Z,a,nj,y
+            when two-ahead=H,i,j,y -> glide(2300Hz,2600Hz,22ms)
+            otherwise -> glide(2300Hz,2650Hz,22ms)
+          end
+          when before!=H,y -> glide(2400Hz,2500Hz,20ms)
+        end
+        when after=E -> glide(2400Hz,2200Hz,22ms)
+      end
+      otherwise -> 2400Hz
+    end
+    within before=E~,H,a~,c,e,i,j,o,o~,y
+      when after=e,i,y before=c,o -> glide(2300Hz,2100Hz,18ms)
+      within after!=e,i,y
+        within before=c,o
+          when after=E -> glide(2300Hz,2100Hz,18ms)
+          within interior=under-18ms
+            when after=nasals before=o stress=primary -> 2200Hz
+            otherwise -> 2150Hz
+          end
+          when two-back=a~,oe~ after=nasals -> 2300Hz,2100Hz
+          within two-back!=E~
+            when two-back!=o~ -> 2200Hz,2100Hz
+            when after!=nasals -> 2200Hz,2100Hz
+          end
+          otherwise -> 2300Hz,2100Hz
+        end
+        within before=E~,a~,c,o,o~
+          when after!=E interior=under-18ms two-back!=E~ -> 2250Hz
+          when two-back=a~,oe~ after=nasals -> 2300Hz
+          within after!=E two-back!=E~
+            when two-back!=o~ -> 2200Hz,2300Hz
+            when after!=nasals -> 2200Hz,2300Hz
+          end
+        end
+        within before=e,i,j
+          when after=E -> glide(2300Hz,2600Hz,18ms)
+          within interior=under-18ms
+            when after=x before=glides stress!=none -> 2450Hz
+            otherwise -> 2550Hz
+          end
+          when two-back=a~,oe~ after=nasals -> 2300Hz,2600Hz
+          within two-back!=E~
+            when two-back!=o~ -> 2500Hz,2600Hz
+            when after!=nasals -> 2500Hz,2600Hz
+          end
+          otherwise -> 2300Hz,2600Hz
+        end
+        within before!=E~,a~,c,o,o~
+          when after=E -> glide(2300Hz,2100Hz,18ms)
+          within interior=at-least-18ms
+            when two-back=o~ after=nasals -> 2300Hz,2100Hz
+            within two-back!=E~
+              when two-back!=oe~ -> 2500Hz,2100Hz
+              when after!=nasals -> 2500Hz,2100Hz
+            end
+            otherwise -> 2300Hz,2100Hz
+          end
+        end
+      end
+    end
+    within before!=E~,H,a~,c,e,i,j,o,o~,y
+      within before!=E,S,Z,a,nj
+        within after=E,e,i,y
+          when before!=liquids -> glide(2300Hz,2000Hz,18ms)
+          within after!=E
+            when two-ahead=H,i,j,y -> glide(2200Hz,2500Hz,35ms)
+            otherwise -> glide(2200Hz,2550Hz,19ms)
+          end
+          when two-ahead!=H,i,j,y -> glide(2300Hz,2550Hz,28ms)
+        end
+        within before!=liquids
+          within interior=under-18ms
+            when two-back=E~ -> 2150Hz
+            otherwise -> 2100Hz
+          end
+          when two-back=oe~,o~ after=nasals -> 2300Hz,2000Hz
+          within two-back!=E~
+            when two-back!=a~ -> 2200Hz,2000Hz
+            when after!=nasals -> 2200Hz,2000Hz
+          end
+          otherwise -> 2300Hz,2000Hz
+        end
+        within two-ahead!=H,i,j,y
+          when interior=under-19ms -> 2375Hz
+          when two-back=a~,oe~ after=nasals -> 2300Hz,2550Hz
+          within two-back!=E~
+            when two-back!=o~ -> 2200Hz,2550Hz
+            when after!=nasals -> 2200Hz,2550Hz
+          end
+          otherwise -> 2300Hz,2550Hz
+        end
+        within after!=E,e,i,y
+          when interior=under-28ms -> 2350Hz
+          when two-back!=E~,a~ -> 2200Hz,2500Hz
+        end
+        otherwise -> 2300Hz,2500Hz
+      end
+      when after=E,e,i,y -> glide(2300Hz,2400Hz,18ms)
+      within interior=at-least-18ms
+        when two-back=a~,o~ after=nasals -> 2300Hz,2400Hz
+        within two-back!=E~
+          when two-back!=oe~ -> 2200Hz,2400Hz
+          when after!=nasals -> 2200Hz,2400Hz
+        end
+        otherwise -> 2300Hz,2400Hz
+      end
+      when two-back=E~ -> 2350Hz
+      when after=nasals before=E stress=none -> 2350Hz
+    end
+    otherwise -> 2300Hz
+  end
+  within after=H,R,S,Z,b,d,f,j,l,m,n,nj,p,s,t,v,z
+    within sound=voiced
+      when before=E,S,Z,a,nj -> 2400Hz
+      within before!=pause,E~,R,a~,d,eu,g,k,n,ng,oe,oe~,o~,r,s,t,u,w,x,z,?
+        when after=glides before=H,y -> 2300Hz
+        within before=liquids
+          when two-ahead=H,i,j,y -> 2500Hz
+          otherwise -> 2550Hz
+        end
+        within before!=H,c,o,y
+          when after!=H,j,l -> 2600Hz
+          when after=glides -> 2300Hz
+        end
+        otherwise -> 2100Hz
+      end
+      when before=u,w -> 2000Hz
+      within before!=E~,a~,o~,u,w
+        within sound=fricatives
+          when before=r two-ahead=a -> 2450Hz
+          otherwise -> 2200Hz
+        end
+        within after=coronals,R
+          when two-back=E~ -> glide(2500Hz,2300Hz,22ms)
+          when two-back=unlisted,pause,E~,o~ -> glide(2250Hz,2300Hz,40ms)
+        end
+        when after=S,Z,nj -> glide(2550Hz,2300Hz,18ms)
+        when after=H -> glide(2450Hz,2300Hz,18ms)
+        when after=glides -> glide(2500Hz,2300Hz,18ms)
+        when interior=under-18ms after=nasals before=voiced stress=none -> 2300Hz
+        within after!=coronals,R
+          within interior=under-18ms
+            when after=nasals before=voiced -> 2400Hz
+            otherwise -> 2250Hz
+          end
+          when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2200Hz,2300Hz
+        end
+        when two-back=E~ -> 2500Hz,2300Hz
+        when after!=coronals,R two-back!=a~,oe~ -> 2250Hz,2300Hz
+      end
+    end
+    within sound!=voiced
+      within before!=pause,E~,R,a~,d,eu,g,k,n,ng,oe,oe~,o~,r,s,t,x,z,?
+        when after=glides before=H,y -> 2400Hz
+        when before=E,S,Z,a,nj -> 2500Hz
+        when before=u,w -> 2100Hz
+        within before=liquids
+          when two-ahead=H,i,j,y -> 2600Hz
+          otherwise -> 2650Hz
+        end
+        within before!=H,c,o,y
+          when after!=H,j,l -> 2700Hz
+          when after=glides -> 2400Hz
+        end
+        otherwise -> 2200Hz
+      end
+      when before=E~,a~,o~ -> 2400Hz
+      when before=r two-ahead=a -> 2550Hz
+    end
+    otherwise -> 2300Hz
+  end
+  within after=nasals
+    within sound!=voiced
+      within before=pause,E~,R,a~,d,eu,g,k,n,ng,oe,oe~,o~,r,s,t,x,z,?
+        when before=E~,a~,o~ -> 2400Hz
+        within interior=under-18ms
+          when two-ahead=a before=liquids -> 2475Hz
+          otherwise -> 2350Hz
+        end
+        when two-ahead=a before=r -> 2400Hz,2550Hz
+        otherwise -> 2400Hz,2300Hz
+      end
+      within before=H,c,e,i,j,o,y
+        when before=e,i,j -> glide(2400Hz,2700Hz,20ms)
+        otherwise -> glide(2400Hz,2200Hz,20ms)
+      end
+      when before=E,S,Z,a,nj -> glide(2400Hz,2500Hz,20ms)
+      when before!=liquids -> glide(2400Hz,2100Hz,22ms)
+      when two-ahead=H,i,j,y -> glide(2400Hz,2600Hz,33ms)
+      otherwise -> glide(2400Hz,2650Hz,22ms)
+    end
+    within before!=pause,E~,R,a~,d,eu,g,k,n,ng,oe,oe~,o~,r,s,t,x,z,?
+      when before=E,S,Z,a,nj -> glide(2300Hz,2400Hz,18ms)
+      when before=e,i,j -> glide(2300Hz,2600Hz,18ms)
+      when before=u,w -> glide(2300Hz,2000Hz,18ms)
+      when before!=liquids -> glide(2300Hz,2100Hz,18ms)
+      when two-ahead=H,i,j,y -> glide(2300Hz,2500Hz,35ms)
+      otherwise -> glide(2300Hz,2550Hz,20ms)
+    end
+    within before!=E~,a~,o~
+      within interior=under-18ms
+        within sound=fricatives
+          when two-ahead=a before=liquids -> 2375Hz
+          otherwise -> 2250Hz
+        end
+        when two-back=E~ -> 2400Hz
+        when two-back!=a~,oe~ -> 2275Hz
+      end
+      within interior=at-least-18ms
+        within sound=fricatives
+          when two-ahead=a before=r -> 2300Hz,2450Hz
+          otherwise -> 2300Hz,2200Hz
+        end
+        when two-back=E~ -> 2500Hz,2300Hz
+        when two-back!=a~,oe~ -> 2250Hz,2300Hz
+      end
+    end
+    otherwise -> 2300Hz
+  end
+  within before=unlisted,E,S,Z,a,b,f,l,m,nj,p,v,N,edge
+    within sound!=voiced
+      within after=pause,r,u,w
+        within before=liquids
+          within two-ahead!=unlisted,H,i,j,r,y,N,edge
+            when two-back!=unlisted,pause,E~,a~,n,oe~,o~,p -> glide(2100Hz,2650Hz,22ms)
+            otherwise -> 2400Hz,2650Hz
+          end
+          when two-back=E~,a~,oe~ -> 2400Hz,2600Hz
+          otherwise -> 2100Hz,2600Hz
+        end
+        within transition=under-4ms
+          when after=pause -> glide(2300Hz,2500Hz,22ms)
+          when two-back=o~ -> 2450Hz
+        end
+        when two-back=n three-ahead=stops -> 2100Hz,2500Hz
+        when transition=under-4ms -> 2300Hz
+        when two-back!=nasal-vowels -> 2100Hz,2500Hz
+      end
+      within after!=pause,r,u,w
+        within before=liquids
+          within two-ahead=H,i,j,y
+            when two-back=E~,oe~ -> 2400Hz,2600Hz
+            otherwise -> 2200Hz,2600Hz
+          end
+          when interior=under-22ms -> 2425Hz
+          when two-back=E~,oe~ -> 2400Hz,2650Hz
+          when two-back=a~ after!=eu -> 2400Hz,2650Hz
+          otherwise -> 2200Hz,2650Hz
+        end
+        within interior=under-20ms
+          when two-back=oe~ after!=oe -> 2450Hz
+          otherwise -> 2350Hz
+        end
+        when two-back=a~ after=c,o -> 2400Hz,2500Hz
+        when two-back!=E~,oe~,o~ -> 2200Hz,2500Hz
+        when after!=c,o two-back!=E~ -> 2200Hz,2500Hz
+      end
+      otherwise -> 2400Hz,2500Hz
+    end
+    within after!=pause,c,eu,o,oe
+      within before!=liquids
+        within interior=under-18ms
+          when before=Z stress=secondary next-join=none -> 2350Hz
+          otherwise -> 2200Hz
+        end
+        when two-back=nasal-vowels -> 2300Hz,2400Hz
+        otherwise -> 2000Hz,2400Hz
+      end
+      within two-ahead!=unlisted,H,Z,f,i,j,p,y,N,edge
+        when interior=under-25ms two-back!=o~ -> 2275Hz
+        when two-back!=a~,oe~,o~ -> 2000Hz,2550Hz
+        otherwise -> 2300Hz,2550Hz
+      end
+      when two-back!=E~,a,o~ -> 2000Hz,2500Hz
+      when after=glides -> glide(2000Hz,2500Hz,35ms)
+      otherwise -> 2300Hz,2500Hz
+    end
+    within before=liquids
+      within two-ahead=H,i,j,y
+        when interior=under-23ms -> 2300Hz
+        when next-join=none after=c stress=none -> 2300Hz,2500Hz
+        otherwise -> 2100Hz,2500Hz
+      end
+      within two-back=E~,oe~,o~
+        when two-ahead=p -> glide(2100Hz,2550Hz,35ms)
+        when after!=eu -> 2300Hz,2550Hz
+      end
+      within two-back!=E~,oe~,o~
+        when interior=under-19ms -> 2325Hz
+        when two-back=a~ after=c -> 2300Hz,2550Hz
+      end
+      otherwise -> 2100Hz,2550Hz
+    end
+    within interior=under-18ms
+      when before=nasals after=o next-join=none -> 2350Hz
+      otherwise -> 2250Hz
+    end
+    within two-back=E~,oe~,N
+      within three-ahead!=unlisted,H,Z,a,b,c,e,eu,i,j,nj,oe,oe~,r,t,u,w,y,?
+        when after!=eu before=E stress=secondary -> 2100Hz,2400Hz
+        within two-ahead!=unlisted,a,b,c,d,e,g,i,ng,nj,o,oe~,o~,u,w,x,N,edge
+          when after!=eu -> 2300Hz,2400Hz
+          when two-back=E~ -> 2300Hz,2400Hz
+        end
+      end
+      within three-ahead=unlisted,H,Z,a,b,c,e,eu,i,j,nj,oe,oe~,r,t,u,w,y,?
+        when after=pause -> 2200Hz,2400Hz
+        when next-join!=none -> 2300Hz,2400Hz
+      end
+    end
+    within two-back!=E~,oe~,N
+      when after=pause -> 2200Hz,2400Hz
+      when two-back=a~,o~ after=c,o -> 2300Hz,2400Hz
+    end
+    otherwise -> 2100Hz,2400Hz
+  end
+  within sound!=v
+    within after=pause,r,u,w
+      within before!=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,u,w,x,z,?
+        within before=c,o
+          when interior=under-17ms -> 2150Hz
+          when two-back=unlisted,E~,a~,oe~,o~ -> 2400Hz,2200Hz
+          when after=pause -> 2300Hz,2200Hz
+          otherwise -> 2100Hz,2200Hz
+        end
+        when after=pause,r before=e,i,j transition=at-least-6ms -> 2400Hz,2700Hz
+        when before=e,i,j after=liquids -> 2550Hz
+        within after=pause,r
+          when before=e,i,j -> 2600Hz,2700Hz
+          when before=H,y transition=at-least-6ms -> 2400Hz,2200Hz
+        end
+        when before=H,y after=liquids -> 2300Hz
+        within after=pause,r
+          when before=H,y -> 2600Hz,2200Hz
+          when two-back!=nasal-vowels -> glide(2100Hz,2400Hz,17ms)
+        end
+        when after!=pause,r interior=under-20ms -> 2250Hz
+        when two-back!=nasal-vowels -> 2100Hz,2400Hz
+        otherwise -> 2400Hz
+      end
+      within before=u,w
+        when two-back=unlisted,pause,E~,a~,oe~,o~ -> 2400Hz,2100Hz
+        when after=pause -> 2300Hz,2100Hz
+        otherwise -> 2100Hz
+      end
+      within sound=fricatives
+        within two-back=unlisted,pause,E~,a~,oe~,o~
+          when interior=under-20ms -> 2350Hz
+          when before=r stress=secondary after!=liquids join!=none -> 2400Hz,2550Hz
+          otherwise -> 2400Hz,2300Hz
+        end
+        when interior=under-17ms after!=pause -> 2200Hz
+        within after!=pause
+          when two-ahead=a before=r -> 2100Hz,2550Hz
+          otherwise -> 2100Hz,2300Hz
+        end
+      end
+      within sound!=fricatives
+        when after!=liquids -> glide(2000Hz,2300Hz,18ms)
+        when two-back=o~ -> 2250Hz,2300Hz
+        when two-back!=a~,oe~ -> glide(2500Hz,2300Hz,22ms)
+      end
+    end
+    within after!=pause,r,u,w
+      within before!=pause,R,c,d,eu,g,k,n,ng,o,oe,oe~,r,s,t,u,w,x,z,?
+        when interior=under-20ms two-back!=unlisted,pause,E~,a~,g,o,oe~,o~,t,u,w,N -> 2300Hz
+        when two-back=o~ after=c,o -> 2400Hz
+        within interior=at-least-20ms
+          when two-back!=E~,a~,oe~ -> 2200Hz,2400Hz
+          when after!=c,o two-back!=E~ -> 2200Hz,2400Hz
+        end
+        otherwise -> 2400Hz
+      end
+      within before=c,o,u,w
+        within before=c,o
+          when two-back=a~ after!=eu,oe -> 2400Hz,2200Hz
+          when two-back!=unlisted,pause,E~,oe~,o~,N -> 2200Hz
+          when after=eu two-back!=E~ -> 2200Hz
+          when two-ahead=pause after=oe -> 2200Hz
+          otherwise -> 2400Hz,2200Hz
+        end
+        when interior=under-20ms -> 2150Hz
+        when two-back=oe~ after!=eu,oe -> 2400Hz,2100Hz
+        when two-ahead=y after=o before!=glides -> 2400Hz,2100Hz
+        within two-back!=E~
+          when two-back!=o~ -> 2200Hz,2100Hz
+          when after=eu,oe -> 2200Hz,2100Hz
+        end
+        otherwise -> 2400Hz,2100Hz
+      end
+      within interior=at-least-44ms
+        within two-back=E~,oe~,o~
+          within after!=c,o
+            when two-back!=E~ -> 2200Hz,2300Hz
+            when sound!=fricatives -> 2300Hz
+          end
+          otherwise -> 2400Hz,2300Hz
+        end
+        when two-back=a~ after=c,o -> 2400Hz,2300Hz
+        within two-back!=a~
+          when two-ahead=a before=r -> 2200Hz,2550Hz
+          when two-ahead!=a sound!=fricatives after=eu,oe -> 2300Hz
+        end
+        otherwise -> 2200Hz,2300Hz
+      end
+      within transition=under-33ms
+        within interior=under-18ms
+          within sound=fricatives
+            when two-back=unlisted,pause,E~,g,ng,oe~,o~,N -> 2350Hz
+            when two-ahead=a before=liquids -> 2375Hz
+          end
+          when sound!=fricatives after=eu,oe -> 2300Hz
+          otherwise -> 2250Hz
+        end
+        within two-back=o~
+          when sound=fricatives -> 2400Hz,2300Hz
+          otherwise -> 2250Hz,2300Hz
+        end
+        within two-back!=E~,a~,oe~
+          when after=eu sound!=fricatives -> 2300Hz
+          when after!=eu two-ahead=a sound=fricatives -> 2200Hz,2550Hz
+          when two-ahead!=a after=oe sound!=fricatives -> 2300Hz
+          otherwise -> 2200Hz,2300Hz
+        end
+        when sound=fricatives -> 2400Hz,2300Hz
+        when two-back=E~ -> 2500Hz,2300Hz
+      end
+    end
+    otherwise -> 2300Hz
+  end
+  within after=r,u,w
+    within before!=pause,R,c,d,eu,g,k,n,ng,o,oe,oe~,r,s,t,x,z,?
+      within before!=E~,H,a~,e,i,j,o~,y
+        when two-back=nasal-vowels -> glide(2300Hz,2000Hz,32ms)
+        otherwise -> 2000Hz
+      end
+      within transition=under-11ms
+        within before=e,i,j
+          within previous-duration=under-26ms
+            when after=liquids -> 2450Hz
+            within interior=under-18ms
+              when two-back=a~ -> 2300Hz
+              otherwise -> 2150Hz
+            end
+          end
+          when interior=under-18ms -> 2450Hz
+          when after=liquids -> 2300Hz,2600Hz
+        end
+        within before=H,y
+          when previous-duration=at-least-39ms -> 2300Hz,2100Hz
+          when after=liquids -> 2200Hz
+          within three-ahead=R,S,Z,d,m,oe~,p,s,x,z,N,?
+            when two-back=E~ -> 2300Hz
+            otherwise -> 2150Hz
+          end
+        end
+        when before!=H,y interior=under-18ms -> 2150Hz
+        when before!=H,e,i,j,y two-back=a~,oe~,o~ -> 2300Hz
+      end
+      within transition=at-least-11ms
+        when two-back=nasal-vowels -> 2300Hz
+        within after=liquids
+          when before=e,i,j -> 2300Hz,2600Hz
+          when before=H,y -> 2300Hz,2100Hz
+        end
+      end
+      otherwise -> 2000Hz,2300Hz
+    end
+    within before=c,o
+      when interior=under-18ms -> 2050Hz
+      when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2000Hz,2100Hz
+      otherwise -> 2300Hz,2100Hz
+    end
+    within two-back=nasal-vowels
+      when interior=under-18ms -> 2250Hz
+      when three-ahead=b before=liquids -> 2300Hz,2450Hz
+      otherwise -> 2300Hz,2200Hz
+    end
+    within interior=at-least-18ms
+      when two-ahead=a before=r -> 2000Hz,2450Hz
+      otherwise -> 2000Hz,2200Hz
+    end
+    when two-ahead=a before=liquids -> 2225Hz
+  end
+  within after!=r,u,w
+    within before!=back-vowels,glides,E~,e,i,y
+      within interior=under-18ms
+        when two-back=E~ -> 2250Hz
+        when after=pause -> 2200Hz
+        when two-ahead=a before=liquids -> 2275Hz
+        within two-ahead!=a before!=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t after=c
+          when stress!=none,primary before=fricatives -> 2250Hz
+          when before!=fricatives,? stress=none -> 2250Hz
+        end
+        otherwise -> 2150Hz
+      end
+      within two-back=E~,a~,N
+        within two-back!=E~
+          when after!=pause,c,o -> 2100Hz,2200Hz
+          when after=pause -> 2200Hz
+          when before=r stress=none -> 2300Hz,2450Hz
+        end
+        otherwise -> 2300Hz,2200Hz
+      end
+      within two-back=o~
+        when after=c,o -> 2300Hz,2200Hz
+        when before=r stress=primary -> 2100Hz,2450Hz
+      end
+      within two-back!=o~
+        when two-back=oe~ after=c,o -> 2300Hz,2200Hz
+        within two-back!=oe~
+          when two-ahead=a before=r -> 2100Hz,2450Hz
+          when two-ahead!=a after=pause -> 2200Hz
+        end
+      end
+      otherwise -> 2100Hz,2200Hz
+    end
+    within before!=E~,H,a~,c,e,i,j,o,o~,y
+      within transition=under-6ms
+        when after=pause -> glide(2200Hz,2000Hz,18ms)
+        otherwise -> 2050Hz
+      end
+      within two-back!=unlisted,pause,E~,a~,N
+        when interior=under-18ms -> 2050Hz
+        when two-back=o~ after!=oe -> 2300Hz,2000Hz
+        when two-back=oe~ after=o -> 2300Hz,2000Hz
+      end
+      when two-back=unlisted,pause,E~,a~,N three-ahead!=R,N -> 2300Hz,2000Hz
+      otherwise -> 2100Hz,2000Hz
+    end
+    within before!=c,o
+      within interior=under-18ms
+        when before=E~ after=o stress=none -> 2300Hz
+        when two-back!=unlisted,pause,E~,H,a~,u,v,y,N after!=pause -> 2200Hz
+        when after!=pause -> 2300Hz
+        otherwise -> 2550Hz
+      end
+      within two-back!=E~
+        within after=pause
+          when before=E~ -> 2200Hz,2300Hz
+          when before=y -> 2500Hz,2100Hz
+          otherwise -> 2500Hz,2600Hz
+        end
+        when two-back=oe~,o~ after=c,o -> 2300Hz
+        when two-back!=a~ -> 2100Hz,2300Hz
+        when after!=c,o -> 2100Hz,2300Hz
+      end
+      otherwise -> 2300Hz
+    end
+    within two-back!=unlisted,pause,E~,o~,N
+      when after=pause -> glide(2200Hz,2100Hz,50ms)
+      when two-back=a~ after!=eu,oe -> 2300Hz,2100Hz
+      when two-back=oe~ after!=oe -> 2300Hz,2100Hz
+    end
+    within two-back=unlisted,pause,E~,o~,N
+      when after!=pause,eu -> 2300Hz,2100Hz
+      when after=pause -> 2200Hz,2100Hz
+    end
+  end
+  otherwise -> 2100Hz
+end
+
+within sound=coronals
+  within before=S,Z,a,b,f,g,k,l,m,ng,nj,p,r,v,?
+    within after=pause,R,a,a~,b,d,f,g,k,l,m,n,ng,p,s,t,v,z,?,edge
+      within after=R,d,n,s,t,z
+        within before=a,b,f,g,k,l,m,ng,p,r,v,?
+          when formants=under-4 -> 3600Hz,2600Hz
+          otherwise -> 2600Hz
+        end
+        when formants=at-least-4 -> 2650Hz
+      end
+      within after!=R,d,n,s,t,z
+        within before!=S,Z,nj
+          within two-back!=unlisted,E~,a~,oe~,o~
+            when formants=at-least-4 -> 2600Hz
+            when after=edge sound!=voiced before!=a,l,m,r -> 3200Hz
+          end
+          when two-back=o~ formants=at-least-4 -> glide(2750Hz,2600Hz,17ms)
+          when formants=at-least-4 -> glide(2700Hz,2600Hz,16ms)
+          otherwise -> 3600Hz,2600Hz
+        end
+        within interior=under-17ms
+          when formants=under-4 -> 3225Hz
+          when two-back!=unlisted,pause,E~,H,a~,eu,f,oe~,o~ -> 2625Hz
+          when stress!=none before!=Z -> 2675Hz
+          otherwise -> 2700Hz
+        end
+        when two-back!=unlisted,pause,E~,a~,oe~,o~ formants=at-least-4 -> 2600Hz,2650Hz
+        when two-back=o~ formants=at-least-4 -> 2750Hz,2650Hz
+        when formants=at-least-4 -> 2700Hz,2650Hz
+      end
+    end
+    within after!=pause,R,a,a~,b,d,f,g,k,l,m,n,ng,p,s,t,v,z,?,edge
+      within after=E,H,c,e,y
+        within before=a,b,f,g,k,l,m,ng,p,r,v,?
+          when interior=under-16ms -> 2550Hz
+          when formants=under-4 -> 3600Hz,2600Hz
+          otherwise -> 2500Hz,2600Hz
+        end
+        when formants=at-least-4 -> glide(2500Hz,2650Hz,17ms)
+      end
+      within after!=E,H,c,e,y
+        within after=i,j,r,N
+          within two-back=o~
+            within before=a,b,f,g,k,l,m,ng,p,r,v,?
+              within interior=under-16ms
+                when after=nasals -> 2675Hz
+                otherwise -> 2650Hz
+              end
+              when formants=under-4 -> 3600Hz,2600Hz
+              when after!=vowels -> 2750Hz,2600Hz
+            end
+            when before=liquids -> 2500Hz,2600Hz
+            when before=a,b,f,g,k,l,m,ng,p,r,v,? -> 2700Hz,2600Hz
+            within formants=at-least-4
+              when interior=under-17ms -> 2700Hz
+              when after=vowels -> 2700Hz,2650Hz
+              otherwise -> 2750Hz,2650Hz
+            end
+          end
+          when interior=under-16ms before=coronals after!=r,N -> 2550Hz
+          within before=a,b,f,g,k,l,m,ng,p,r,v,?
+            when interior=under-16ms -> 2650Hz
+            when formants=under-4 -> 3600Hz,2600Hz
+          end
+        end
+        when before=coronals after=i,j -> 2500Hz,2600Hz
+        within after=i,j,r,N
+          when before=a,b,f,g,k,l,m,ng,p,r,v,? -> 2700Hz,2600Hz
+          when two-back!=o~ interior=under-17ms -> 2675Hz
+          when formants=at-least-4 -> 2700Hz,2650Hz
+        end
+        when after=eu,o,oe,u,w,x before!=S,Z,nj formants=under-4 -> 3600Hz,2600Hz
+        when before!=S,Z,nj interior=under-16ms two-back=a~,oe~ after=o,u -> 2650Hz
+        within interior=under-16ms
+          when before=p after=u stress!=none -> 2675Hz
+          within before=vowels stress=secondary after=u
+            when sound=voiced join=syllable -> 2675Hz
+          end
+        end
+        when after=eu,o,oe,u,w,x before!=S,Z,nj interior=under-16ms -> 2500Hz
+        when before!=S,Z,nj two-back=E~ after=o,u -> 2700Hz,2600Hz
+        when after=o,u,w before!=S,Z,nj two-back=o~ -> 2750Hz,2600Hz
+        within before!=S,Z,nj
+          when two-back=a~,oe~ after=o,u -> 2700Hz,2600Hz
+        end
+        when after=eu,o,oe,u,w,x before!=S,Z,nj -> 2400Hz,2600Hz
+        within formants=at-least-4 interior=under-17ms
+          within after=u
+            when stress!=secondary next-join!=none -> 2525Hz
+            when before!=voiced sound=voiced -> 2675Hz
+          end
+          when after=o stress=none before!=fricatives -> 2675Hz
+        end
+        when after=eu,o,oe,u,w,x formants=at-least-4 interior=under-17ms -> 2525Hz
+        within formants=at-least-4
+          when two-back=a~,oe~ after=o,u -> 2700Hz,2650Hz
+        end
+        when after=o,u,w formants=at-least-4 two-back=o~ -> 2750Hz,2650Hz
+        when formants=at-least-4 two-back=E~ after=o,u -> 2700Hz,2650Hz
+        when after=eu,o,oe,u,w,x formants=at-least-4 -> 2400Hz,2650Hz
+        within before!=S,Z,nj
+          when interior=under-16ms -> 2625Hz
+          when formants=under-4 -> 3600Hz,2600Hz
+          otherwise -> 2650Hz,2600Hz
+        end
+        when formants=at-least-4 -> 2650Hz
+      end
+    end
+    otherwise -> 3600Hz,2650Hz
+  end
+  within after=pause,R,a,b,d,f,g,k,l,m,n,ng,p,s,t,v,z,?,edge
+    within before=pause,E,e,i,j,oe~,o~
+      within after=pause,a,b,f,g,k,l,m,ng,p,v,?,edge
+        within next-duration=under-10ms
+          within before=pause
+            when two-back!=unlisted,pause,E~,a~,oe~,o~,edge formants=at-least-4 -> 2600Hz
+            when two-back=o~ formants=at-least-4 -> 2750Hz,2600Hz
+            when formants=at-least-4 -> glide(2700Hz,2600Hz,23ms)
+            otherwise -> 3600Hz,2600Hz
+          end
+          within interior=under-16ms
+            when two-back!=unlisted,E~,a~,oe~,o~ -> 2650Hz
+            when before=e -> 2725Hz
+          end
+          when two-back=E,a,b,e,i,k,l,m,nj,o,p,r,u,x,y,N,edge -> 2600Hz,2700Hz
+          when interior=at-least-16ms after!=liquids -> 2750Hz,2700Hz
+        end
+        within next-duration=at-least-10ms
+          when formants=under-4 -> 3600Hz,2700Hz
+          when two-back!=unlisted,E~,a~,oe~,o~ -> glide(2600Hz,2700Hz,16ms)
+          when two-back=o~ -> 2750Hz,2700Hz
+        end
+      end
+      within after=R,d,n,s,t,z
+        within before=pause
+          when formants=under-4 -> 3600Hz,2600Hz
+          otherwise -> 2600Hz
+        end
+        when formants=under-4 -> 3600Hz,2700Hz
+      end
+      otherwise -> 2700Hz
+    end
+    within after=R,d,n,s,t,z
+      within before=R,n,s,z
+        when formants=under-4 -> 3600Hz
+        otherwise -> omit
+      end
+      within before=H,c,eu,o,oe,u,w,x,y
+        when formants=under-4 -> 3600Hz,2400Hz
+        otherwise -> 2400Hz
+      end
+      when formants=under-4 -> 3600Hz,2750Hz
+    end
+    within after!=R,d,n,s,t,z
+      within before=H,c,eu,o,oe,u,w,x,y
+        within interior=at-least-16ms
+          when formants=under-4 -> 3600Hz,2400Hz
+          when two-back!=unlisted,E~,a~,oe~,o~ -> 2600Hz,2400Hz
+          when two-back=o~ -> 2750Hz,2400Hz
+          otherwise -> 2700Hz,2400Hz
+        end
+        when two-back!=unlisted,E~,a~,oe~,o~ -> 2500Hz
+        within after!=nasals
+          when stress=secondary before!=oe -> 2575Hz
+          otherwise -> 2550Hz
+        end
+        when before=o,oe,x stress!=primary -> 2550Hz
+        when before!=o,oe,x sound!=voiced after!=labials -> 2550Hz
+        otherwise -> 2575Hz
+      end
+      within before!=vowels
+        when two-back=E~,a~,oe~ formants=at-least-4 -> 2700Hz
+        within formants=at-least-4
+          when two-back=o~ -> 2750Hz
+          otherwise -> 2600Hz
+        end
+        otherwise -> 3600Hz
+      end
+      within interior=under-16ms
+        within stress=secondary after=vowels sound=voiced
+          when before=E~ join=syllable -> 2725Hz
+        end
+        otherwise -> 2675Hz
+      end
+      when formants=under-4 -> 3600Hz,2750Hz
+      when two-back!=unlisted,E~,a~,oe~,o~ -> 2600Hz,2750Hz
+      when two-back!=o~ -> 2700Hz,2750Hz
+    end
+    otherwise -> 2750Hz
+  end
+  within after=E,H,c,e,j,r,y,N
+    within after=j,r,N
+      within before!=pause,E~,H,R,a~,c,eu,n,o,oe,s,u,w,x,y,z
+        within two-back=o~
+          when interior=under-16ms -> 2725Hz
+          when formants=at-least-4 -> 2750Hz,2700Hz
+        end
+        within formants=at-least-4
+          within after=glides
+            when before!=i,j,oe~,o~ -> glide(2850Hz,2700Hz,21ms)
+            when before!=oe~,o~ -> 2850Hz
+            when before!=oe~ -> glide(2600Hz,2700Hz,21ms)
+          end
+          otherwise -> 2700Hz
+        end
+        when two-back!=o~ after=glides before!=E,e,oe~,o~ -> 3600Hz,2850Hz
+        otherwise -> 3600Hz,2700Hz
+      end
+      within before=pause,R,n,s,z
+        within before!=pause
+          when two-back=o~ formants=at-least-4 -> 2750Hz
+          when formants=at-least-4 -> 2700Hz
+          otherwise -> 3600Hz
+        end
+        within two-back=o~
+          when interior=under-23ms -> 2675Hz
+          when formants=at-least-4 -> 2750Hz,2600Hz
+        end
+        when interior=under-23ms -> 2650Hz
+        when formants=at-least-4 -> 2700Hz,2600Hz
+        otherwise -> 3600Hz,2600Hz
+      end
+      within before!=H,c,eu,o,oe,u,w,x,y
+        when two-back=o~ formants=at-least-4 -> 2750Hz
+        within two-back!=o~ interior=under-16ms
+          when after=glides before=E~ -> 2800Hz
+          otherwise -> 2725Hz
+        end
+        within formants=at-least-4
+          when after=glides before=E~ -> 2850Hz,2750Hz
+          otherwise -> 2700Hz,2750Hz
+        end
+        otherwise -> 3600Hz,2750Hz
+      end
+      within two-back=o~
+        when interior=under-16ms -> 2575Hz
+        when formants=at-least-4 -> 2750Hz,2400Hz
+      end
+      within two-back!=o~
+        within interior=under-16ms
+          when after=glides before=c,o,u,w -> 2500Hz
+          otherwise -> 2550Hz
+        end
+        within formants=at-least-4
+          when after=glides before=c,o,u,w -> 2600Hz,2400Hz
+          otherwise -> 2700Hz,2400Hz
+        end
+      end
+    end
+    within after!=j,r,N
+      within before!=pause,H,R,c,eu,n,o,oe,s,u,w,x,y,z
+        when interior=under-16ms before=glides after=E,e -> 2675Hz
+        when before=E,e,j,oe~,o~ interior=under-16ms -> 2600Hz
+        when formants=at-least-4 before=glides after=E,e -> 2500Hz,2850Hz
+        when before=E,e,j,oe~,o~ formants=at-least-4 -> 2500Hz,2700Hz
+        when before=glides after=E,e -> 3600Hz,2850Hz
+        within before!=E,e,j,oe~,o~
+          within before!=i
+            when interior=under-17ms -> 2625Hz
+            when formants=under-4 -> 3600Hz,2750Hz
+            otherwise -> 2500Hz,2750Hz
+          end
+          within after=E,e
+            when interior=under-17ms -> 2675Hz
+            when formants=under-4 -> 3600Hz,2850Hz
+            otherwise -> 2500Hz,2850Hz
+          end
+          when interior=under-17ms -> 2600Hz
+        end
+        when formants=at-least-4 -> 2500Hz,2700Hz
+        otherwise -> 3600Hz,2700Hz
+      end
+      within before=pause,R,n,s,z
+        within before=pause
+          when formants=under-4 -> 3600Hz,2600Hz
+          otherwise -> glide(2500Hz,2600Hz,23ms)
+        end
+        when formants=under-4 -> 3600Hz
+        otherwise -> 2500Hz
+      end
+      when interior=under-16ms -> 2450Hz
+      when formants=at-least-4 -> 2500Hz,2400Hz
+    end
+  end
+  within after!=E,H,c,e,j,r,y,N
+    within before!=pause,E~,H,R,a~,c,eu,n,o,oe,s,u,w,x,y,z
+      within after=a~,eu,o,oe,u,w,x
+        within interior=under-16ms
+          when two-back=E~,oe~ -> 2700Hz
+          when two-back=o~ sound!=voiced -> 2725Hz
+          otherwise -> 2550Hz
+        end
+        within formants=at-least-4
+          when two-back=a~ after!=eu,oe,x -> 2700Hz
+          when two-back=o~ after!=eu,oe,x -> 2750Hz,2700Hz
+          when two-back=E~,oe~ after!=eu,oe,x -> 2700Hz
+          when after=a~ -> 2600Hz,2700Hz
+          otherwise -> 2400Hz,2700Hz
+        end
+      end
+      within after!=a~,eu,o,oe,u,w,x
+        when after=vowels before=i,j formants=under-4 -> 3600Hz,2850Hz
+        when before=i,j after=E~ -> glide(2600Hz,2850Hz,19ms)
+        within after=vowels
+          when before=i,j -> 2850Hz
+          when before=oe~ formants=at-least-4 -> 2700Hz
+          when before=i,j,oe~,o~ formants=at-least-4 -> glide(2600Hz,2700Hz,25ms)
+          when before!=i,j,oe~,o~ interior=under-16ms -> 2775Hz
+          when formants=at-least-4 -> 2850Hz,2700Hz
+        end
+        when formants=at-least-4 -> glide(2650Hz,2700Hz,16ms)
+      end
+      otherwise -> 3600Hz,2700Hz
+    end
+    within after=E~,a~,eu,i,o,oe,u,w,x
+      within before=pause,R,n,s,z
+        within before!=pause
+          when after=i formants=at-least-4 -> 2700Hz
+          within formants=at-least-4
+            when after=E~,a~,i -> 2600Hz
+            when two-back=E~,a~,oe~ after=o,u -> 2700Hz
+            when two-back=o~ after!=eu,oe,x -> 2750Hz
+            otherwise -> 2400Hz
+          end
+          otherwise -> 3600Hz
+        end
+        within after=i
+          when interior=under-23ms -> 2650Hz
+          when formants=at-least-4 -> 2700Hz,2600Hz
+        end
+        within formants=at-least-4
+          when interior=under-23ms -> 2500Hz
+          when two-back=oe~ after=o,u -> 2700Hz,2600Hz
+          when two-back=o~ after!=eu,oe,x -> 2750Hz,2600Hz
+          when two-back=E~,a~ after=o,u -> 2700Hz,2600Hz
+          otherwise -> 2400Hz,2600Hz
+        end
+        otherwise -> 3600Hz,2600Hz
+      end
+      within after=E~,a~,i
+        when before=c,o,u,w formants=at-least-4 -> glide(2600Hz,2400Hz,16ms)
+        when before=E~ formants=at-least-4 -> glide(2850Hz,2750Hz,25ms)
+        when before!=E~,H,c,eu,o,oe,u,w,x,y interior=under-17ms -> 2725Hz
+        when before!=H,eu,oe,x,y formants=at-least-4 -> 2700Hz,2750Hz
+        within before!=c,o,u,w
+          when before!=H,eu,oe,x,y -> 3600Hz,2750Hz
+          within interior=under-16ms
+            when after=i -> 2550Hz
+            otherwise -> 2500Hz
+          end
+        end
+        within formants=at-least-4
+          when after=i -> 2700Hz,2400Hz
+          otherwise -> 2600Hz,2400Hz
+        end
+      end
+      within after!=E~,a~,i
+        within before!=H,c,eu,o,oe,u,w,x,y
+          within interior=under-17ms
+            when two-back=a~ after=o,u -> 2725Hz
+            otherwise -> 2575Hz
+          end
+          when formants=under-4 -> 3600Hz,2750Hz
+          when two-back=E~ after!=eu,oe,x -> 2700Hz,2750Hz
+          when two-back=o~ after!=eu,oe,x -> 2750Hz
+          when two-back=a~,oe~ after!=eu,oe,x -> 2700Hz,2750Hz
+          otherwise -> 2400Hz,2750Hz
+        end
+        within formants=at-least-4
+          when two-back=a~ after=o,u -> glide(2700Hz,2400Hz,32ms)
+          when two-back=oe~ after=o,u -> glide(2700Hz,2400Hz,50ms)
+          when two-back=o~ after!=eu,oe,x -> glide(2750Hz,2400Hz,31ms)
+          when two-back=E~ after=o,u -> glide(2700Hz,2400Hz,31ms)
+          otherwise -> 2400Hz
+        end
+      end
+    end
+    within after!=E~,a~,eu,i,o,oe,u,w,x
+      within before=R,n,s,z
+        when formants=under-4 -> 3600Hz
+        otherwise -> 2650Hz
+      end
+      within before!=H,c,eu,o,oe,u,w,x,y
+        within next-duration=at-least-9ms
+          when formants=under-4 -> 3600Hz,2750Hz
+          otherwise -> glide(2650Hz,2750Hz,17ms)
+        end
+        within interior=under-23ms
+          when before=pause -> 2625Hz
+          otherwise -> 2700Hz
+        end
+        when formants=under-4 -> 3600Hz,2600Hz
+        otherwise -> 2650Hz,2600Hz
+      end
+      when formants=at-least-4 -> glide(2650Hz,2400Hz,16ms)
+    end
+  end
+  otherwise -> 3600Hz,2400Hz
+end
+
+within sound=labials
+  within after=H,R,S,Z,b,d,f,j,l,m,n,nj,p,s,t,v,z
+    within before=E,S,Z,a,b,e,f,i,j,m,nj,p,v
+      when before=E,S,Z,a,nj -> 2400Hz
+      when before=b,f,m,p,v -> omit
+      when after=R,S,Z,b,d,f,m,n,nj,p,s,t,v,z -> 2600Hz
+      when after=glides -> 2300Hz
+    end
+    within before!=E,S,Z,a,b,e,f,i,j,m,nj,p,v
+      within before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,?
+        when before=r two-ahead=a -> 2450Hz
+        otherwise -> 2200Hz
+      end
+      when before=E~,a~,o~ -> 2300Hz
+      within before!=H,c,o,y
+        when before!=liquids -> 2000Hz
+        when two-ahead=H,i,j,y -> 2500Hz
+        otherwise -> 2550Hz
+      end
+      when after=glides before=H,y -> 2300Hz
+    end
+    otherwise -> 2100Hz
+  end
+  within after=E,e,i,y,N
+    within before=E,E~,S,Z,a,a~,b,f,i,m,nj,o~,p,u,v,w
+      within before!=E~,a~,b,f,i,m,o~,p,v
+        when before=E,S,Z,a,nj -> glide(2300Hz,2400Hz,17ms)
+        otherwise -> glide(2300Hz,2000Hz,16ms)
+      end
+      when before=i after=E,N -> glide(2300Hz,2600Hz,18ms)
+    end
+    within before!=E,E~,S,Z,a,a~,b,f,i,m,nj,o~,p,u,v,w
+      within before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,?
+        within interior=under-16ms
+          when two-ahead=a before=liquids -> 2375Hz
+          otherwise -> 2250Hz
+        end
+        when two-ahead=a before=r -> 2300Hz,2450Hz
+        otherwise -> 2300Hz,2200Hz
+      end
+      within before=H,c,o,y
+        when after!=nasals,E before=H,y -> 2300Hz
+        when interior=at-least-16ms -> 2300Hz,2100Hz
+        otherwise -> 2200Hz
+      end
+      within before=liquids
+        within after=E,N
+          when two-ahead=H,i,j,y -> glide(2300Hz,2500Hz,16ms)
+          otherwise -> glide(2300Hz,2550Hz,16ms)
+        end
+        when two-ahead!=unlisted,H,i,j,y,N,edge -> glide(2200Hz,2550Hz,17ms)
+        otherwise -> glide(2200Hz,2500Hz,17ms)
+      end
+      when after=E,N -> glide(2300Hz,2600Hz,17ms)
+    end
+    otherwise -> 2300Hz
+  end
+  within before=pause,R,d,e,eu,g,i,j,k,n,ng,oe,oe~,r,s,t,u,w,x,z,?
+    within after=pause,a,g,k,ng,x,?,edge
+      within before!=e,i,j,u,w
+        when two-back=E~ -> glide(2300Hz,2200Hz,25ms)
+        within two-back=oe~
+          when after=nasals -> glide(2300Hz,2200Hz,48ms)
+          when before=r stress=none join!=none sound!=voiced -> 2200Hz,2450Hz
+        end
+        when two-back=o~ after=nasals -> glide(2300Hz,2200Hz,26ms)
+        when two-back!=oe~,o~ two-ahead=a before=r -> glide(2200Hz,2450Hz,17ms)
+        when two-back=a~ after=nasals -> 2300Hz,2200Hz
+        otherwise -> 2200Hz
+      end
+      within before!=u,w
+        within interior=under-16ms
+          when two-back=o~ sound!=voiced -> 2450Hz
+          otherwise -> 2550Hz
+        end
+        when two-back=a~,o~ after=nasals -> 2300Hz,2600Hz
+        within two-back!=E~
+          when two-back!=oe~ -> 2500Hz,2600Hz
+          when after!=nasals -> 2500Hz,2600Hz
+        end
+        otherwise -> 2300Hz,2600Hz
+      end
+      within interior=under-16ms
+        when after=nasals before=glides stress=none -> 2150Hz
+        when join=syllable after=a before=glides stress!=none -> 2150Hz
+        otherwise -> 2100Hz
+      end
+      within two-back!=E~
+        when two-back=a~,o~ after=nasals -> 2300Hz,2000Hz
+        when two-back!=oe~ -> 2200Hz,2000Hz
+        when after!=nasals -> 2200Hz,2000Hz
+      end
+    end
+    within after!=pause,a,g,k,ng,x,?,edge
+      within after=c,eu,o,oe
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? interior=under-17ms two-back=o~ after!=oe -> 2250Hz
+        within interior=under-17ms two-back!=unlisted,pause,E~,a~,oe~,N after=eu
+          when before=r join=syllable sound!=voiced -> 2275Hz
+        end
+        within before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? interior=under-17ms
+          within two-back!=unlisted,pause,E~,a~,N
+            when two-back!=oe~ -> 2150Hz
+            when after=oe -> 2150Hz
+          end
+          otherwise -> 2250Hz
+        end
+        when two-back!=nasal-vowels two-ahead=a before=r -> 2100Hz,2450Hz
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? two-back!=nasal-vowels -> 2100Hz,2200Hz
+        when after!=c,o two-back!=E~ three-ahead=Z before=r -> 2100Hz,2450Hz
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? after!=c,o two-back!=E~ -> 2100Hz,2200Hz
+        when after=oe before=r -> 2300Hz,2450Hz
+        when before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,? -> 2300Hz,2200Hz
+        within before!=u,w
+          when two-back=o~ after=c -> 2300Hz
+          when interior=under-16ms -> 2200Hz
+          when after!=c,o two-back!=E~ -> 2100Hz,2300Hz
+          when two-back=E~,a~,oe~,o~ -> 2300Hz
+          otherwise -> 2100Hz,2300Hz
+        end
+        within interior=under-16ms
+          when after=o stress=primary join!=none -> 2150Hz
+          otherwise -> 2050Hz
+        end
+        when two-back=oe~,o~ after=c,o -> 2300Hz,2000Hz
+        when two-back!=E~,a~ -> 2100Hz,2000Hz
+        when before=glides stress!=none -> 2300Hz,2000Hz
+        when after=oe stress!=secondary -> 2100Hz,2000Hz
+      end
+      within after!=c,eu,o,oe
+        within before=pause,R,d,eu,g,k,n,ng,oe,oe~,r,s,t,x,z,?
+          when two-back=nasal-vowels -> glide(2300Hz,2200Hz,17ms)
+          when interior=under-16ms -> 2100Hz
+        end
+        when two-ahead=a before=r -> 2000Hz,2450Hz
+        within before=pause,R,d,e,eu,g,i,j,k,n,ng,oe,oe~,r,s,t,x,z,?
+          when before!=e,i,j -> 2000Hz,2200Hz
+          when after=liquids -> glide(2300Hz,2600Hz,16ms)
+        end
+        when interior=under-17ms before=i stress=primary after!=glides -> 2300Hz
+        within before=pause,R,d,e,eu,g,i,j,k,n,ng,oe,oe~,r,s,t,x,z,?
+          when interior=under-17ms -> 2150Hz
+          when two-back=nasal-vowels -> 2300Hz
+          otherwise -> 2000Hz,2300Hz
+        end
+        when two-back!=nasal-vowels -> 2000Hz
+      end
+    end
+    otherwise -> 2300Hz,2000Hz
+  end
+  within before=E~,a~,b,f,m,o~,p,v
+    within before=vowels
+      within after=a,g,k,ng,r,u,w,x,?,edge
+        when after=r,u,w two-back!=nasal-vowels -> glide(2000Hz,2300Hz,16ms)
+        within after!=r,u,w interior=under-16ms
+          when two-back!=E~,o~ -> 2250Hz
+          when sound=voiced after!=nasals before!=E~ -> 2250Hz
+        end
+        when two-back=a~,o~ after=nasals -> 2300Hz
+        within after!=r,u,w interior=at-least-16ms two-back!=E~
+          when two-back!=oe~ -> 2200Hz,2300Hz
+          when after!=nasals -> 2200Hz,2300Hz
+        end
+      end
+      within after!=a,g,k,ng,r,u,w,x,?,edge
+        within interior=under-17ms
+          when after=pause -> 2250Hz
+          when two-back!=E~,a~,o~ -> 2200Hz
+        end
+        when two-back!=E~,o~ after=pause -> 2200Hz,2300Hz
+        when two-back=a~,oe~ after=c,o -> 2300Hz
+        within interior=at-least-17ms
+          when two-back!=E~,o~ -> 2100Hz,2300Hz
+          when three-ahead!=pause,H,R,a,a~,d,f,g,j,k,n,ng,nj,o,oe,p,r,t,x,N,? -> 2100Hz,2300Hz
+          within after=oe
+            when before=a~ stress!=secondary -> 2100Hz,2300Hz
+            when before!=a~ stress=secondary sound!=voiced -> 2100Hz,2300Hz
+          end
+          when after=eu stress=secondary -> 2100Hz,2300Hz
+        end
+      end
+    end
+    within before!=vowels
+      within after=c,eu,o,oe
+        when two-back=a~ after=c,o -> 2300Hz
+        when two-back!=E~,oe~,o~ -> 2100Hz
+        when after!=c,o two-back!=E~ -> 2100Hz
+      end
+      within after!=c,eu,o,oe
+        when two-back=oe~,o~ after=nasals -> 2300Hz
+        within after=a,g,k,ng,x,?,edge two-back!=E~
+          when two-back!=a~ -> 2200Hz
+          when after!=nasals -> 2200Hz
+        end
+        when two-back!=nasal-vowels -> 2000Hz
+      end
+    end
+  end
+  within before!=E~,a~,b,f,m,o~,p,v
+    within before=E,S,Z,a,nj
+      within after=c,eu,o,oe
+        within interior=under-17ms
+          when two-back=unlisted,pause,E~,a~,nj,o,oe~,o~,N next-join=none -> 2350Hz
+          otherwise -> 2250Hz
+        end
+        when two-back!=nasal-vowels -> 2100Hz,2400Hz
+        when after!=c,o two-back!=E~ -> 2100Hz,2400Hz
+      end
+      within after!=c,eu,o,oe
+        within after!=pause,a,g,k,ng,x,?,edge
+          when two-back=nasal-vowels -> glide(2300Hz,2400Hz,19ms)
+          otherwise -> glide(2000Hz,2400Hz,16ms)
+        end
+        within interior=under-16ms
+          when two-back=E~ -> 2350Hz
+          within after=nasals stress=none
+            when join=none sound=voiced before!=voiced -> 2350Hz
+            when before!=E join!=none sound!=voiced -> 2350Hz
+          end
+          otherwise -> 2300Hz
+        end
+        when two-back=oe~,o~ after=nasals -> 2300Hz,2400Hz
+        within two-back!=E~
+          when two-back!=a~ -> 2200Hz,2400Hz
+          when after!=nasals -> 2200Hz,2400Hz
+        end
+      end
+      otherwise -> 2300Hz,2400Hz
+    end
+    within before=c,o
+      within after=c,eu,o,oe,r,u,w
+        within after!=r,u,w two-back=E~,a~ two-ahead=pause,Z,a~,b,c,e,eu,j,ng,nj,oe~,p,t,u,v,y,z,?
+          when previous-duration=under-54ms sound=voiced -> 2200Hz
+        end
+        within three-ahead=pause,E,H,R,S
+          when after=oe sound!=voiced -> 2100Hz
+          when after=eu stress!=none -> 2100Hz
+        end
+        within after!=r,u,w two-back=E~,a~ two-ahead=pause,Z,a~,b,c,e,eu,j,ng,nj,oe~,p,t,u,v,y,z,?
+          when previous-duration=at-least-54ms three-ahead!=eu -> 2300Hz,2100Hz
+        end
+        when two-back=oe~,o~ after=c,o -> 2300Hz,2100Hz
+        when after!=r,u,w -> 2100Hz
+        within interior=under-16ms
+          when after=liquids join=syllable before=o stress=none -> 2200Hz
+          otherwise -> 2050Hz
+        end
+        when two-back!=unlisted,pause,E~,a~,oe~,o~ -> 2000Hz,2100Hz
+      end
+      within after!=c,eu,o,oe,r,u,w
+        when interior=under-16ms -> 2150Hz
+        when two-back=a~,oe~ after=nasals -> 2300Hz,2100Hz
+        within two-back!=E~
+          when two-back!=o~ -> 2200Hz,2100Hz
+          when after!=nasals -> 2200Hz,2100Hz
+        end
+      end
+      otherwise -> 2300Hz,2100Hz
+    end
+    within before=liquids
+      within after=pause,a,g,k,ng,x,?,edge
+        when two-ahead=unlisted,H,i,j,y,N,edge -> glide(2200Hz,2500Hz,17ms)
+        within interior=under-16ms
+          when after=nasals stress!=primary -> 2425Hz
+          otherwise -> 2375Hz
+        end
+        when two-ahead!=pause,E~,a,d,f,n,nj,oe,o~,r,s,t,u,w,x after!=nasals -> 2200Hz,2550Hz
+        when two-back=E~,oe~ three-ahead=pause,E,Z,a,c,d,e,m,o,p,s,t,y,N,edge -> 2300Hz,2550Hz
+        when two-back=a~,o~ after=nasals -> 2300Hz,2550Hz
+        otherwise -> 2200Hz,2550Hz
+      end
+      within after!=c,eu,o,oe
+        within two-ahead=glides,i,k,y interior=under-17ms
+          when two-back=a~ -> 2400Hz
+          otherwise -> 2250Hz
+        end
+        when two-back!=E~,a~,o~ two-ahead=H,i,j,y -> 2000Hz,2500Hz
+        within two-ahead=glides,i,k,y
+          when two-back!=E~,a~,o~ -> 2000Hz,2550Hz
+          when join!=none -> 2300Hz,2500Hz
+        end
+        within interior=under-17ms
+          when join=none after=liquids -> 2425Hz
+          otherwise -> 2275Hz
+        end
+        when two-back!=nasal-vowels -> 2000Hz,2550Hz
+        otherwise -> 2300Hz,2550Hz
+      end
+      within two-ahead!=unlisted,H,i,j,y,N,edge
+        within interior=under-17ms
+          when two-back=a~ -> 2425Hz
+          otherwise -> 2325Hz
+        end
+        when two-back=E~,a~ after!=oe -> 2300Hz,2550Hz
+        when two-back=oe~ after=c -> 2300Hz,2550Hz
+        when two-back=o~ after=o -> 2300Hz,2550Hz
+        otherwise -> 2100Hz,2550Hz
+      end
+      within interior=at-least-17ms
+        when two-back=E~ -> 2300Hz,2500Hz
+        otherwise -> 2100Hz,2500Hz
+      end
+      when after=eu sound=voiced -> 2400Hz
+    end
+    within before!=liquids
+      within after=c,eu,o,oe,r,u,w
+        when after=liquids -> glide(2300Hz,2100Hz,17ms)
+        within after=r,u,w
+          within interior=under-16ms
+            when stress=none sound=voiced after!=glides join!=none -> 2300Hz
+            otherwise -> 2150Hz
+          end
+          when two-back!=nasal-vowels -> 2000Hz,2300Hz
+        end
+        when interior=under-16ms two-back!=a~,o~ -> 2200Hz
+        when two-back=a~,oe~ after=c,o -> 2300Hz
+        when after!=r,u,w interior=at-least-16ms two-back!=E~,o~ -> 2100Hz,2300Hz
+        within interior=at-least-16ms two-ahead=pause,E~,H,Z,a,b,c,g,i,k,m,o,p,r,t,v,x,z,? after=oe
+          when sound!=voiced before=glides -> 2100Hz,2300Hz
+        end
+        when after!=r,u,w interior=at-least-16ms two-ahead!=pause,E~,H,Z,a,b,c,g,i,k,m,o,p,r,t,v,x,z,? two-back!=E~ -> 2100Hz,2300Hz
+      end
+      within after!=c,eu,o,oe,r,u,w interior=at-least-16ms
+        when two-back=oe~,o~ after=nasals -> 2300Hz,2100Hz
+        within two-back!=E~
+          when two-back!=a~ -> 2500Hz,2100Hz
+          when after!=nasals -> 2500Hz,2100Hz
+        end
+        otherwise -> 2300Hz,2100Hz
+      end
+    end
+  end
+  otherwise -> 2300Hz
+end
+
+within before=pause,R,S,Z,b,d,f,g,k,m,n,ng,nj,p,t,v,x,z,?
+  within after=E~,R,d,eu,g,k,l,n,ng,oe,s,t,x,z,N,?
+    within two-back!=unlisted,pause,E~,o~
+      when next-pause=annotation after!=coronals,velars,R,x,N -> glide(2300Hz,2400Hz,18ms)
+      when after=E~ before=pause -> glide(2300Hz,2600Hz,100ms)
+    end
+    within two-back=unlisted,pause,E~,o~
+      within two-back=E~
+        when interior=under-16ms after!=eu,oe -> 2400Hz
+        when after!=eu,oe -> 2500Hz,2300Hz
+        when interior=at-least-16ms before=pause -> 2300Hz,2400Hz
+      end
+      within two-back!=E~
+        when interior=under-16ms after!=eu,oe -> 2275Hz
+        when after!=eu,oe -> 2250Hz,2300Hz
+        when interior=at-least-16ms before=pause -> 2300Hz,2400Hz
+      end
+    end
+  end
+  within after!=E~,R,d,eu,g,k,l,n,ng,oe,s,t,x,z,N,?
+    within after=E,a,e,i,j,r,edge
+      within interior=under-16ms
+        when before=pause after!=liquids -> 2550Hz
+        when before!=pause two-back=oe~ after=liquids -> 2300Hz
+        within after=liquids
+          when before=n sound=voiced -> 2300Hz
+          when before=t stress=secondary sound=voiced -> 2275Hz
+        end
+        otherwise -> 2400Hz
+      end
+      within before=pause
+        when after!=liquids -> 2500Hz,2600Hz
+        when two-back=a~,oe~ -> 2300Hz
+        when two-back=o~ -> 2250Hz,2300Hz
+      end
+      within before!=pause after=liquids
+        when two-back=a~,oe~ -> 2300Hz
+        when two-back=o~ -> 2250Hz,2300Hz
+      end
+      otherwise -> 2500Hz,2300Hz
+    end
+    when after!=H,b,c,f,m,o,p,u,v,w,y -> glide(2550Hz,2300Hz,17ms)
+    when after=u,w -> glide(2000Hz,2300Hz,17ms)
+    within after!=b,c,f,m,o,p,v
+      when before=pause -> glide(2450Hz,2400Hz,18ms)
+      otherwise -> glide(2450Hz,2300Hz,17ms)
+    end
+    within two-back!=E~,a~,oe~
+      within interior=under-16ms
+        when two-back=o~ -> 2275Hz
+        otherwise -> 2250Hz
+      end
+      when two-back=o~ -> 2250Hz,2300Hz
+      otherwise -> 2200Hz,2300Hz
+    end
+    when two-back=E~ -> glide(2500Hz,2300Hz,32ms)
+  end
+  otherwise -> 2300Hz
+end
+
+within before=E~,H,c,eu,l,o,oe,oe~,o~,s,u,w,y
+  within after=E~,R,d,eu,g,k,l,n,ng,oe,s,t,x,z,N,?
+    within before=c,o,o~
+      when two-back!=unlisted,pause,E~,o~ -> glide(2300Hz,2200Hz,16ms)
+      within two-back=E~
+        when interior=under-16ms -> 2350Hz
+        when after!=eu,oe -> 2500Hz,2200Hz
+      end
+      within two-back!=E~
+        when interior=under-16ms -> 2225Hz
+        when after!=eu,oe -> 2250Hz,2200Hz
+      end
+      otherwise -> 2300Hz,2200Hz
+    end
+    within before=c,o,o~,u,w
+      when two-back!=unlisted,pause,E~,o~ -> glide(2300Hz,2000Hz,16ms)
+      when two-back=E~ after!=eu,oe -> glide(2500Hz,2000Hz,16ms)
+      within two-back!=E~
+        when interior=under-16ms -> 2125Hz
+        when after!=eu,oe -> 2250Hz,2000Hz
+      end
+      otherwise -> 2300Hz,2000Hz
+    end
+    within before!=H,s,y
+      when two-back!=unlisted,E~,o~ -> glide(2300Hz,2400Hz,16ms)
+      within two-back=E~
+        when interior=under-16ms -> 2450Hz
+        when after!=eu,oe -> 2500Hz,2400Hz
+      end
+      within two-back!=E~
+        within interior=under-16ms
+          when after=vowels -> 2350Hz
+          otherwise -> 2325Hz
+        end
+        when after!=eu,oe -> 2250Hz,2400Hz
+      end
+      otherwise -> 2300Hz,2400Hz
+    end
+    within next-transition=at-least-7ms
+      when two-back!=unlisted,E~,o~ -> glide(2300Hz,2350Hz,16ms)
+      within two-back=E~
+        when interior=under-25ms -> 2425Hz
+        when after!=eu,oe -> 2500Hz,2350Hz
+      end
+      when after!=eu,oe -> glide(2250Hz,2350Hz,16ms)
+      otherwise -> 2300Hz,2350Hz
+    end
+    when two-back!=unlisted,pause,E~,o~ before!=fricatives -> 2325Hz
+    within two-back=unlisted,pause,E~,o~
+      within two-back=E~
+        within previous-duration=under-14ms
+          when before=fricatives -> 2400Hz
+          when stress=secondary sound!=voiced -> 2500Hz,2350Hz
+          otherwise -> 2425Hz
+        end
+        when after!=eu,oe -> 2500Hz,2300Hz
+      end
+      within two-back!=E~
+        when interior=under-16ms before=fricatives -> 2275Hz
+        when after!=vowels before=fricatives -> 2250Hz,2300Hz
+        when interior=at-least-16ms after!=vowels -> 2250Hz,2350Hz
+      end
+    end
+    otherwise -> 2300Hz
+  end
+  within before=E~,eu,l,oe,oe~,s
+    within after=pause,E,a,e,i,j,r,edge
+      within next-transition=under-6ms
+        within interior=under-16ms
+          when before=fricatives -> 2400Hz
+          when two-ahead=S -> 2350Hz
+          otherwise -> 2450Hz
+        end
+        within before=fricatives
+          when two-back=oe~ after=liquids -> 2300Hz
+          when two-back=o~ after=liquids -> 2250Hz,2300Hz
+          when two-back=a~ after=liquids -> 2300Hz
+          otherwise -> 2500Hz,2300Hz
+        end
+      end
+      within next-transition=at-least-6ms
+        when interior=under-16ms -> 2450Hz
+        when two-back=a~ after=liquids -> 2300Hz,2400Hz
+        when two-back=o~ after=liquids -> 2250Hz,2400Hz
+        when two-back=oe~ after=liquids -> 2300Hz,2400Hz
+      end
+    end
+    within after!=pause,E,a,e,i,j,r,edge
+      within after!=b,c,f,m,o,p,v
+        within after=S,Z,nj
+          when next-transition=at-least-6ms -> glide(2550Hz,2400Hz,17ms)
+          when interior=at-least-17ms -> 2550Hz,2300Hz
+          when before!=fricatives -> 2475Hz
+        end
+        within after!=H,y
+          when next-transition=at-least-6ms -> glide(2000Hz,2400Hz,17ms)
+          when interior=at-least-17ms -> 2000Hz,2300Hz
+        end
+        within after!=H,S,Z,nj,y
+          when before=fricatives -> 2150Hz
+          otherwise -> 2200Hz
+        end
+        when next-transition=at-least-6ms -> glide(2450Hz,2400Hz,17ms)
+        when interior=at-least-17ms -> 2450Hz,2300Hz
+        when after!=S,Z,nj before=fricatives -> 2375Hz
+        otherwise -> 2425Hz
+      end
+      within next-transition=under-8ms
+        within interior=under-17ms
+          when before=fricatives -> 2250Hz
+          within after=c before=oe~
+            when stress=none -> 2350Hz
+            when sound=voiced stress=primary -> 2325Hz
+          end
+        end
+        within interior=at-least-17ms
+          when two-back!=E~,a~,oe~ before!=fricatives -> 2200Hz,2400Hz
+          when two-back=o~ -> 2250Hz,2300Hz
+          when two-back!=E~,a~,oe~ -> 2200Hz,2300Hz
+          within stress=none
+            when after=c -> 2500Hz,2300Hz
+            when after=nasals sound!=voiced -> 2500Hz,2300Hz
+          end
+        end
+        when next-join=none stress=primary -> 2300Hz
+        when after=nasals stress=primary -> 2300Hz
+        within interior=at-least-17ms stress!=none
+          when sound=voiced -> 2500Hz,2300Hz
+          when after!=nasals next-join!=none -> 2500Hz,2300Hz
+        end
+        otherwise -> 2300Hz
+      end
+      within two-back!=E~,a~,oe~
+        when two-back=o~ -> 2250Hz,2400Hz
+        otherwise -> glide(2200Hz,2400Hz,17ms)
+      end
+      when two-back!=E~ -> 2300Hz,2400Hz
+    end
+    otherwise -> 2500Hz,2400Hz
+  end
+  within before!=H,u,w,y
+    within after=pause,H,S,Z,b,c,f,m,nj,o,p,u,v,w,y,edge
+      within after!=pause,b,c,f,m,o,p,v,edge
+        when after=S,Z,nj -> glide(2550Hz,2200Hz,17ms)
+        when after=H,y -> glide(2450Hz,2200Hz,17ms)
+        otherwise -> glide(2000Hz,2200Hz,17ms)
+      end
+      within two-back!=unlisted,E~,o~
+        when two-back=a~,oe~ -> glide(2300Hz,2200Hz,49ms)
+        when after=edge before=o -> glide(2300Hz,2200Hz,17ms)
+        when after=pause before=o -> 2300Hz,2200Hz
+        otherwise -> 2200Hz
+      end
+      when two-back!=E~ -> glide(2250Hz,2200Hz,18ms)
+    end
+    within after!=pause,H,S,Z,b,c,f,m,nj,o,p,u,v,w,y,edge
+      within interior=under-17ms
+        when after=liquids sound=voiced stress=none before!=c -> 2225Hz
+        otherwise -> 2350Hz
+      end
+      when two-back=a~ after=liquids -> 2300Hz,2200Hz
+      within two-back!=a~
+        when two-back=oe~ after=liquids -> 2300Hz,2200Hz
+        when two-back=o~ after=liquids -> 2250Hz,2200Hz
+      end
+    end
+    otherwise -> 2500Hz,2200Hz
+  end
+  within before!=u,w
+    within after=pause,E,a,e,i,j,r,edge
+      when interior=under-16ms -> 2425Hz
+      when two-back=oe~ after=liquids -> 2300Hz,2350Hz
+      within two-back!=oe~
+        when two-back=o~ after=liquids -> 2250Hz,2350Hz
+        when two-back=a~ after=liquids -> 2300Hz,2350Hz
+      end
+    end
+    within after!=pause,E,a,e,i,j,r,edge
+      within after!=b,c,f,m,o,p,v
+        when after=S,Z,nj -> glide(2550Hz,2350Hz,17ms)
+        when after=u,w -> glide(2000Hz,2350Hz,17ms)
+        otherwise -> glide(2450Hz,2350Hz,18ms)
+      end
+      within interior=under-17ms
+        when after=nasals before=glides stress!=none -> 2325Hz
+        otherwise -> 2275Hz
+      end
+      within two-back!=E~,a~,oe~
+        when two-back=o~ -> 2250Hz,2350Hz
+        otherwise -> 2200Hz,2350Hz
+      end
+      when two-back!=E~ -> 2300Hz,2350Hz
+    end
+    otherwise -> 2500Hz,2350Hz
+  end
+  within after=b,c,f,m,o,p,v
+    within interior=under-17ms
+      within after=c sound=voiced
+        when stress=secondary -> 2250Hz
+        when join=none -> 2150Hz
+      end
+      within after!=c
+        when after=nasals sound=voiced before=glides join!=none -> 2250Hz
+        within join=none after=vowels sound!=voiced
+          when stress=none -> 2150Hz
+        end
+      end
+      otherwise -> 2100Hz
+    end
+    when two-back!=unlisted,E~,a~,oe~,o~ -> 2200Hz,2000Hz
+    when two-back=a~,oe~ -> 2300Hz,2000Hz
+    when two-back!=E~ -> 2250Hz,2000Hz
+  end
+  within after!=b,c,f,m,o,p,v
+    within after!=pause,E,a,e,i,j,r,u,w,edge
+      when after=S,Z,nj -> glide(2550Hz,2000Hz,17ms)
+      otherwise -> glide(2450Hz,2000Hz,17ms)
+    end
+    when after=pause,u,w,edge -> 2000Hz
+    when interior=under-17ms -> 2250Hz
+    when two-back=oe~ after=liquids -> 2300Hz,2000Hz
+    within two-back!=oe~
+      when two-back=o~ after=liquids -> 2250Hz,2000Hz
+      when two-back=a~ after=liquids -> 2300Hz,2000Hz
+    end
+  end
+  otherwise -> 2500Hz,2000Hz
+end
+
+within after=E~,R,d,eu,g,k,l,n,ng,oe,s,t,x,z,N,?
+  within before=E,a,a~
+    when two-back!=unlisted,pause,E~,o~ -> glide(2300Hz,2500Hz,16ms)
+    when two-back=E~ after!=eu,oe -> 2500Hz
+    within two-back!=E~
+      within interior=under-16ms
+        when after=nasals -> 2375Hz
+        otherwise -> 2400Hz
+      end
+      when after!=eu,oe -> 2250Hz,2500Hz
+    end
+    otherwise -> 2300Hz,2500Hz
+  end
+  within before!=liquids
+    within two-back=E~
+      when interior=under-19ms -> 2600Hz
+      when after=k,l,n,ng,x,N -> 2500Hz,2700Hz
+    end
+    within two-back!=E~
+      when two-back!=o~ -> glide(2300Hz,2700Hz,16ms)
+      within interior=under-20ms
+        when after=eu -> 2500Hz
+        otherwise -> 2475Hz
+      end
+      when after!=eu,oe -> 2250Hz,2700Hz
+    end
+    otherwise -> 2300Hz,2700Hz
+  end
+  within two-ahead=E,E~,a,u,w,x
+    within two-ahead!=E,a,x
+      within two-ahead!=E~
+        when two-back!=unlisted,pause,E~,R,eu,f,o,o~,w,z -> glide(2300Hz,2000Hz,16ms)
+        when two-back=E~ -> glide(2500Hz,2000Hz,30ms)
+        otherwise -> glide(2250Hz,2000Hz,20ms)
+      end
+      when interior=under-27ms -> 2350Hz
+      within after=N
+        when stress=none -> 2250Hz,2400Hz
+        when join=syllable stress=primary -> 2250Hz,2400Hz
+      end
+      otherwise -> 2300Hz,2400Hz
+    end
+    when two-back!=unlisted,pause,E~,nj,o~,? two-ahead=x sound=voiced -> glide(2300Hz,2100Hz,19ms)
+    within two-back=unlisted,pause,E~,nj,o~,?
+      within two-back=o~
+        when interior=under-20ms -> 2275Hz
+        when two-ahead=x -> 2250Hz,2100Hz
+        otherwise -> 2250Hz,2300Hz
+      end
+      when interior=under-16ms -> 2400Hz
+      within after=nasals
+        when three-ahead=pause,E,Z,d,eu,l,m,n,nj,o,o~,s,t -> 2500Hz,2300Hz
+        otherwise -> 2500Hz,2100Hz
+      end
+      when sound=voiced -> 2300Hz,2100Hz
+    end
+    otherwise -> 2300Hz
+  end
+  within two-ahead=unlisted,E,E~,a,e,i,j,u,w,x,N,edge
+    when two-back=o~ after=nasals -> glide(2250Hz,2600Hz,20ms)
+    within two-back!=o~
+      within interior=under-17ms
+        when after=N stress=none sound=voiced -> 2550Hz
+        otherwise -> 2450Hz
+      end
+      when two-back=E~ -> 2500Hz,2600Hz
+    end
+    otherwise -> 2300Hz,2600Hz
+  end
+  within two-back!=unlisted,pause,E~,o~
+    within interior=under-16ms
+      within two-back!=unlisted,pause,E~,f,ng,o~,p,v,w,x,z
+        when after=oe stress=none sound!=voiced join=syllable -> 2225Hz
+        within three-ahead!=o
+          when two-back!=t -> 2200Hz
+          when sound=voiced -> 2200Hz
+        end
+      end
+      otherwise -> 2225Hz
+    end
+    when after=oe sound!=voiced two-ahead!=a~,o -> 2300Hz,2150Hz
+  end
+  within two-back=unlisted,pause,E~,o~
+    within two-back=E~
+      when interior=under-24ms -> 2300Hz
+      when after!=vowels -> 2500Hz,2100Hz
+      when sound!=voiced -> 2300Hz,2150Hz
+    end
+    within two-back!=E~
+      when interior=under-16ms -> 2175Hz
+      when after!=eu -> 2250Hz,2100Hz
+    end
+  end
+  otherwise -> 2300Hz,2100Hz
+end
+
+within after!=pause,E,H,S,Z,a,e,i,j,nj,r,u,w,y,edge
+  within before!=e,i,j,r
+    within interior=under-17ms
+      when two-back=o~ -> 2375Hz
+      when after=nasals stress=secondary before=a~ join!=none -> 2400Hz
+      otherwise -> 2350Hz
+    end
+    within two-back=E~,a~,oe~
+      when two-back=E~ -> 2500Hz
+      otherwise -> 2300Hz,2500Hz
+    end
+    when two-back=o~ -> 2250Hz,2500Hz
+    otherwise -> 2200Hz,2500Hz
+  end
+  within before!=liquids
+    within interior=at-least-18ms
+      within two-back!=unlisted,pause,a~,oe~,o~
+        when two-back=E~ -> 2500Hz,2700Hz
+        otherwise -> 2200Hz,2700Hz
+      end
+      when two-back=o~ -> 2250Hz,2700Hz
+      otherwise -> 2300Hz,2700Hz
+    end
+    within before=glides previous-class=vowel,nasal
+      within stress=secondary
+        when sound=voiced after!=nasals -> 2450Hz
+        otherwise -> 2500Hz
+      end
+      when after=o stress!=none -> 2500Hz
+    end
+    when before!=glides,e after=nasals sound=voiced join=syllable -> 2475Hz
+    otherwise -> 2450Hz
+  end
+  within two-ahead=E,a,u,w,x
+    when two-ahead=u,w -> glide(2200Hz,2000Hz,22ms)
+    when interior=under-19ms -> 2250Hz
+    within two-ahead=x sound=voiced
+      when after=nasals -> 2300Hz,2100Hz
+      otherwise -> 2200Hz,2100Hz
+    end
+    otherwise -> 2200Hz,2300Hz
+  end
+  within two-ahead!=unlisted,pause,E,R,a,e,i,j,u,w,x,N,edge
+    when two-ahead=E~ -> glide(2200Hz,2400Hz,24ms)
+    within after=vowels
+      within sound=voiced
+        when interior=under-19ms -> 2150Hz
+        when two-back=E~ -> 2500Hz,2100Hz
+        when two-back=unlisted,pause,E~,a~,oe,oe~,o~,t,N -> 2250Hz,2100Hz
+      end
+      within sound!=voiced
+        when two-back=E~ -> 2500Hz,2150Hz
+        when two-back=unlisted,pause,E~,a~,d,e,ng,oe~,N -> 2300Hz,2150Hz
+        within two-ahead!=a~,o
+          when two-back=o~ -> 2250Hz,2150Hz
+          otherwise -> glide(2200Hz,2150Hz,40ms)
+        end
+      end
+    end
+    within after!=vowels
+      when interior=under-17ms -> 2150Hz
+      when two-back=a~,oe~ -> 2300Hz,2100Hz
+      within two-back=unlisted,pause,E~,a~,oe~,o~
+        when two-back=E~ -> 2500Hz,2100Hz
+        otherwise -> 2250Hz,2100Hz
+      end
+    end
+  end
+  within two-ahead=unlisted,pause,E,R,a,e,i,j,u,w,x,N,edge
+    within two-ahead=e,i,j
+      when interior=under-17ms -> 2400Hz
+      when two-back=a~ -> 2300Hz,2600Hz
+      otherwise -> 2200Hz,2600Hz
+    end
+    within sound=voiced
+      when after=c -> 2250Hz,2100Hz
+      within after=vowels
+        when stress=secondary -> 2250Hz,2100Hz
+        when join!=none -> 2500Hz,2100Hz
+      end
+    end
+    when sound!=voiced after=vowels -> 2200Hz,2150Hz
+  end
+  otherwise -> 2200Hz,2100Hz
+end
+
+within before=e,i,j
+  within after=E,a,e,i,j,r
+    within interior=under-17ms
+      within join=none after=liquids
+        when stress=none -> 2500Hz
+        when before=glides sound!=voiced -> 2475Hz
+      end
+      otherwise -> 2600Hz
+    end
+    when two-back=a~ after=liquids -> 2300Hz,2700Hz
+    within two-back!=a~
+      when two-back=o~ after=liquids -> 2250Hz,2700Hz
+      when two-back=oe~ after=liquids -> 2300Hz,2700Hz
+    end
+    otherwise -> 2500Hz,2700Hz
+  end
+  when after=S,Z,nj -> glide(2550Hz,2700Hz,17ms)
+  when after=u,w -> glide(2000Hz,2700Hz,17ms)
+  when transition=at-least-6ms -> glide(2450Hz,2700Hz,18ms)
+  within before=e
+    when interior=at-least-25ms -> 2600Hz,2700Hz
+    when after!=voiced -> 2650Hz
+  end
+  within before!=e
+    when interior=at-least-16ms -> 3000Hz,2700Hz
+    when after!=voiced -> 2850Hz
+  end
+  otherwise -> 2575Hz
+end
+
+within after=S,Z,nj
+  when before!=liquids -> glide(2550Hz,2500Hz,17ms)
+  within two-ahead=E,E~,a,u,w
+    when two-ahead=E,a -> glide(2550Hz,2300Hz,19ms)
+    when two-ahead=E~ -> 2550Hz,2400Hz
+    otherwise -> 2550Hz,2000Hz
+  end
+  when two-ahead=unlisted,E,E~,a,e,i,j,u,w,N,edge -> glide(2550Hz,2600Hz,17ms)
+  when interior=under-17ms -> 2325Hz
+  when two-ahead=x sound!=voiced -> 2550Hz,2300Hz
+  otherwise -> 2550Hz,2100Hz
+end
+
+within after=pause,E,a,e,i,j,r,edge
+  within before!=liquids
+    within after=voiced
+      when two-back=a~ after=liquids -> glide(2300Hz,2500Hz,50ms)
+      within two-back!=a~
+        when two-back=oe~ after=liquids -> glide(2300Hz,2500Hz,50ms)
+        when two-back=o~ after=liquids -> 2250Hz,2500Hz
+      end
+    end
+    when after!=voiced before=a~ -> glide(2300Hz,2500Hz,16ms)
+    otherwise -> 2500Hz
+  end
+  within two-ahead!=E,E~,a,e,i,j,u,w
+    within interior=under-17ms
+      when two-back=unlisted,pause,E,E~,H,a~,e,eu,g,ng,nj,o,oe~,u,x,N,? -> 2325Hz
+      when two-ahead=x -> 2400Hz
+      when three-ahead=k sound!=voiced -> 2200Hz
+      when three-ahead!=k two-ahead=a~ after!=vowels -> 2200Hz
+      otherwise -> 2300Hz
+    end
+    within after=liquids sound!=voiced
+      within two-ahead!=a~,l,o,x
+        when two-back=oe~ -> 2300Hz,2150Hz
+        otherwise -> 2500Hz,2150Hz
+      end
+      when two-back=S,m -> 2500Hz,2300Hz
+      when two-back=a~ -> 2300Hz,2150Hz
+    end
+    within after!=liquids
+      when two-ahead=x sound!=voiced -> 2500Hz,2300Hz
+      when after!=voiced two-ahead=a~ -> 2300Hz,2100Hz
+    end
+    otherwise -> 2500Hz,2100Hz
+  end
+  within two-ahead=e,i,j
+    within transition=at-least-8ms
+      when two-back=oe~ -> 2300Hz,2600Hz
+      otherwise -> 2500Hz,2600Hz
+    end
+    when after=vowels -> 2550Hz
+    when interior=under-17ms two-back!=e,N -> 2800Hz
+    within interior=at-least-17ms
+      when three-ahead=vowels -> 3000Hz,2600Hz
+      when sound!=voiced -> 2500Hz,2600Hz
+    end
+    otherwise -> 2600Hz
+  end
+  when two-ahead=E,a -> glide(2500Hz,2300Hz,17ms)
+  when two-ahead=E~ -> glide(2500Hz,2400Hz,19ms)
+  within transition=at-least-9ms
+    when after=liquids join=syllable stress=none -> 2250Hz,2000Hz
+    otherwise -> 2500Hz,2000Hz
+  end
+  when after=voiced -> 2250Hz
+end
+
+within after!=pause,E,a,e,i,j,r,edge
+  within after=H,y
+    when before!=liquids -> glide(2450Hz,2500Hz,17ms)
+    within two-ahead=E,E~,a,u,w,x
+      within two-ahead!=E,a,x
+        when two-ahead=E~ -> 2450Hz,2400Hz
+        otherwise -> glide(2450Hz,2000Hz,22ms)
+      end
+      when interior=under-22ms -> 2375Hz
+      when two-back=x sound=voiced -> 2450Hz,2100Hz
+      otherwise -> 2450Hz,2300Hz
+    end
+    when two-ahead=unlisted,E,E~,a,e,i,j,u,w,x,N,edge -> glide(2450Hz,2600Hz,17ms)
+    within duration=at-least-76ms
+      when two-back=s two-ahead=oe -> 2450Hz,2150Hz
+      otherwise -> 2450Hz,2100Hz
+    end
+    within two-ahead=a~,oe~,o~ phrase-type=statement,yes-no two-back!=N
+      when next-stress!=none -> 2450Hz,2100Hz
+      when words-left=under-3 -> 2450Hz,2100Hz
+      when syllables-left=at-least-5 word-type!=unaccented -> 2450Hz,2100Hz
+    end
+    within two-ahead!=a~,oe~,o~
+      when previous-duration=at-least-30ms -> 2450Hz,2150Hz
+      within after!=glides
+        when sound!=voiced -> 2300Hz
+        when stress!=primary -> 2450Hz,2100Hz
+      end
+    end
+    otherwise -> 2275Hz
+  end
+  within next-transition=under-13ms
+    within two-ahead=E,a
+      when interior=at-least-50ms -> 2000Hz,2300Hz
+      when sound=voiced -> 2250Hz
+      when before=liquids -> 2150Hz
+      otherwise -> 2000Hz,2500Hz
+    end
+    within interior=under-55ms
+      within duration=under-71ms
+        when before=a sound=voiced -> 2250Hz
+        within before!=liquids
+          when two-back=E,S,Z,f,m,ng,o,s,N two-ahead=E~,H,S,a~,f,i,m,oe~,N -> 2000Hz,2500Hz
+          otherwise -> 2250Hz
+        end
+        when two-back=E,a,e,eu,k,m,o,oe,s,t,y,N,edge two-ahead=x -> 2000Hz,2300Hz
+        within two-ahead=H,R,S,a~,b,c,f,m,n,o,o~,s,x,y
+          within two-back!=E,a,e,eu,k,m,o,oe,s,t,y,N,edge
+            when stress=primary -> 2000Hz,2150Hz
+            when after!=glides -> 2075Hz
+          end
+          otherwise -> 2000Hz,2100Hz
+        end
+        within two-ahead=E~,eu,g,ng,nj,oe,oe~,r,v
+          when next-transition=under-4ms two-back!=a,ng -> 2050Hz
+          within next-transition=at-least-4ms
+            when after=glides -> 2000Hz,2100Hz
+            when two-back!=oe~ -> 2000Hz,2150Hz
+          end
+          otherwise -> 2000Hz,2400Hz
+        end
+        within two-ahead!=u,w
+          within sound=voiced
+            when stress!=primary after!=glides -> 2300Hz
+            otherwise -> 2050Hz
+          end
+          when join=none after!=glides -> 2075Hz
+          otherwise -> 2000Hz,2600Hz
+        end
+      end
+      when duration=at-least-71ms two-ahead!=w -> 2000Hz,2150Hz
+    end
+    within interior=at-least-55ms
+      when two-ahead!=unlisted,pause,E,E~,Z,a,b,e,g,i,j,n,s,u,w,N,edge -> 2000Hz,2100Hz
+      when two-ahead!=E~,u,w -> 2000Hz,2600Hz
+      when two-back!=E,j,l,n,nj,x,N -> 2000Hz,2400Hz
+    end
+  end
+  within next-transition=at-least-13ms
+    when before!=liquids -> 2000Hz,2500Hz
+    within after!=glides
+      when join=none -> 2000Hz,2150Hz
+      otherwise -> 2000Hz,2600Hz
+    end
+    when stress=none -> 2000Hz,2300Hz
+    when stress!=primary -> 2000Hz,2100Hz
+  end
+end
+otherwise -> 2000Hz

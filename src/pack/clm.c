@@ -311,8 +311,9 @@ static bool check_steps(const clm_hdr *h)
     return true;
 }
 
-/* A tree of format 2 or 3. In format 3 its tests are numbered from `base` in CLM_T_YES, and
-   each test's count there is held to the leaves its "yes" subtree turns out to have. */
+/* Validate the bytecode and the entries derived from it. Format 3 numbers
+   tests from `base` and checks each count at the end of its "yes" subtree.
+   Format 4 checks the checkpoint at every crossed byte boundary. */
 static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
 {
     const clm_hdr *h = k->h;
@@ -321,6 +322,7 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
     uint32_t nrec = record_count(h);
     bool is_rec = o->type == CLM_O_TREE_REC;
     bool counted = h->format == CLARUS_CLM_FORMAT;
+    bool indexed = h->format == CLARUS_CLM_FORMAT_INDEXED;
     const uint32_t *yes = counted ? TAB(h, CLM_T_YES, uint32_t) : NULL;
     uint32_t nyes = counted ? COUNT(h, CLM_T_YES) : 0, test = base;
     const uint32_t *used;
@@ -328,7 +330,7 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
     uint32_t *end_stack = k->end_stack, *yes_test = k->yes_test, *yes_from = k->yes_from;
 
     if (o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS || o->b == 0 || o->c == 0 ||
-        !in_table(o->a, o->b, COUNT(h, CLM_T_NODE)))
+        (indexed && o->c > (1u << 28)) || !in_table(o->a, o->b, COUNT(h, CLM_T_NODE)))
         return false;
     used = k->used[o->set];
     pos = o->a;
@@ -338,6 +340,7 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
     end_stack[sp++] = end;
     while (sp > 0) {
         uint32_t cur_end = end_stack[sp - 1];
+        uint32_t start = pos, before = leaves;
         uint8_t b0;
 
         if (pos >= cur_end)
@@ -419,6 +422,9 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
             }
             end_stack[sp++] = pos + j + 1u;
         }
+        if (indexed && clm_rank_boundary(start, pos) &&
+            TAB(h, CLM_T_YES, uint32_t)[clm_rank_words(start)] != clm_rank_word(start, before))
+            return false;
     }
     /* Every test has two branches, so a sound tree has c - 1 tests; and so the next tree's
        run in CLM_T_YES begins at base + c - 1. */
@@ -466,6 +472,316 @@ static bool check_tree(const checker *k, const clm_out *o, uint32_t yes_base)
     return true;
 }
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+/* A match output references one pooled record by number. Its exact byte
+   length excludes the zero pad byte of an odd-sized record. */
+static const uint8_t *match_bytes(const clm_hdr *h, const clm_out *o)
+{
+    uint32_t first = TAB(h, CLM_T_RECOFF, uint32_t)[o->a];
+    return (const uint8_t *)(TAB(h, CLM_T_RECVAL, int16_t) + first);
+}
+
+static unsigned match_word(const uint8_t *p)
+{
+    return (unsigned)p[0] | ((unsigned)p[1] << 8);
+}
+
+/* Each block tests at least one new field, bounding nesting by the
+   attribute count. Prove that skips land at instruction boundaries and
+   inner blocks stay inside their parents. Evaluation needs no stack. */
+static bool check_match(const clm_hdr *h, const clm_out *o)
+{
+    uint16_t limit[CLARUS_MATCH_FIELDS + 1];
+    uint32_t held[CLARUS_MATCH_FIELDS + 1];
+    unsigned depth = 0, pos = 2;
+    bool answer = false;
+
+    if (!clm_has_ranks(h->format) || o->set >= CLARUS_CLM_SETS ||
+        o->unit != CLM_U_INT || o->c != 1 || o->a >= record_count(h) ||
+        o->b < 5 || o->b > UINT16_MAX)
+        return false;
+    const uint32_t *off = TAB(h, CLM_T_RECOFF, uint32_t) + o->a;
+    if (off[1] - off[0] != (o->b + 1u) / 2u)
+        return false;
+    const uint8_t *code = match_bytes(h, o);
+    if (!code[0] || code[0] > CLARUS_MATCH_FIELDS || code[1] > 1 ||
+        ((o->b & 1u) && code[o->b]))
+        return false;
+    limit[0] = (uint16_t)o->b;
+    held[0] = 0;
+    while (pos < o->b) {
+        while (depth && pos == limit[depth])
+            depth--;
+        unsigned op = code[pos++], end = pos + (op & 127u);
+        uint32_t fields = held[depth];
+        if (end + 2 > limit[depth])
+            return false;
+        while (pos < end) {
+            unsigned test = code[pos++], k = test >> 3;
+            if (k >= code[0] || (fields & (1u << k)))
+                return false;
+            fields |= 1u << k;
+            if ((test & 7u) == 7u && ++pos > end)
+                return false;
+        }
+        unsigned arg = match_word(code + end);
+        pos = end + 2;
+        if (op & 128u) {
+            if (op == 128 || !arg || pos + arg > limit[depth] || depth == CLARUS_MATCH_FIELDS)
+                return false;
+            limit[++depth] = (uint16_t)(pos + arg);
+            held[depth] = fields;
+        } else {
+            if (code[1] && (int16_t)arg != CLARUS_MATCH_DEFER && (arg >> 8) > 100)
+                return false;
+            answer = true;
+        }
+    }
+    return answer;
+}
+
+bool clarus_clm_program(const clarus_clm *m, int out, bool timed, clarus_match *program)
+{
+    const clm_hdr *h = header(m);
+    const clm_out *o = output(h, out);
+
+    if (!o || o->type != CLM_O_MATCH || !program)
+        return false;
+    program->code = match_bytes(h, o);
+    program->size = o->b;
+    return program->code[1] == (unsigned)timed;
+}
+
+int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint32_t *offset)
+{
+    const uint8_t *code = program->code;
+    unsigned pos = 2;
+
+    while (pos < program->size) {
+        unsigned start = pos, op = code[pos++], end = pos + (op & 127u);
+        while (pos < end) {
+            unsigned test = code[pos++];
+            int v = (int)(test & 7u);
+            if (v == 7)
+                v = (int8_t)code[pos++];
+            if (attrs[test >> 3] != v) {
+                pos = end + 2 + ((op & 128u) ? match_word(code + end) : 0u);
+                break;
+            }
+        }
+        if (pos != end)
+            continue;
+        if (!(op & 128u)) {
+            if (offset)
+                *offset = start;
+            return (int16_t)match_word(code + end);
+        }
+        pos += 2;
+    }
+    if (offset)
+        *offset = program->size;
+    return CLARUS_MATCH_DEFER;
+}
+
+static bool valid_guard(const checker *k, const clm_out *o, const clm_guard *g)
+{
+    if (g->op == CLM_G_HIGH_LT)
+        return clm_blocks(o->type) && g->arg > INT16_MAX && feature_used(k, o->set, g->feat);
+    return feature_used(k, o->set, g->feat) && g->op >= CLM_N_IN && g->op <= CLM_G_NE &&
+           (g->op != CLM_N_IN || g->arg < COUNT(k->h, CLM_T_SET));
+}
+
+/* Block instructions either return a value or test a predicate and
+   skip a whole block on failure. Prove that all skips end on instruction
+   boundaries, that blocks nest, and that every path reaches a return. */
+static bool check_blocks(const clm_select *p, unsigned type, unsigned expected, uint32_t limit,
+                         uint32_t size, uint32_t *at, uint32_t *ends)
+{
+    const uint8_t *code = clm_clauses(p);
+    unsigned depth = 0, rows = 0, terms = clm_terms(p);
+    uint32_t len;
+    if (!clm_read_uleb(code, size, at, &len) || len > size - *at)
+        return false;
+    ends[0] = *at + len;
+    while (*at < ends[0]) {
+        uint32_t op, span;
+        while (depth && *at == ends[depth])
+            depth--;
+        if (!clm_read_uleb(code, ends[depth], at, &op))
+            return false;
+        if (clm_block_result(type, &op)) {
+            if (((type == CLM_O_PLACE || type == CLM_O_BAND) && op >= limit) ||
+                (type == CLM_O_HEIGHT && op > 2u * INT16_MAX))
+                return false;
+            rows++;
+            if (*at != ends[depth])
+                return false;
+            if (!depth)
+                return rows == expected;
+        } else {
+            if (op / 2 >= terms || depth == CLM_STREAM ||
+                !clm_read_uleb(code, ends[depth], at, &span) || !span || span > ends[depth] - *at)
+                return false;
+            ends[++depth] = *at + span;
+        }
+    }
+    return false;
+}
+
+static bool check_clauses(const checker *k, const clm_select *p, const clm_out *o, uint32_t limit)
+{
+    unsigned rules = clm_rule_count(p), total = clm_test_count(p);
+    bool extended = !p->rules;
+    const uint8_t *code = clm_clauses(p);
+    uint32_t size = (o->b - clm_header_words(p) - total) * 4u, at = 0;
+    unsigned terms = clm_terms(p), previous = 0;
+    bool wide = clm_wide(p);
+
+    if (!rules || terms > total || total > CLM_EXT_SIGN ||
+        (extended && rules <= UINT8_MAX && total <= UINT8_MAX) || !clm_entry_count(o->type, o->c, size) ||
+        p->traces != (o->c <= UINT8_MAX ? o->c : 0))
+        return false;
+    unsigned first = 0;
+    if (clm_blocks(o->type)) {
+        _Static_assert(CHECK_DEPTH > (int)CLM_STREAM, "room for all blocks and the program end");
+        if (o->type == CLM_O_BAND) {
+            const uint32_t *table = (const uint32_t *)(const void *)code;
+            if (size < 8 || !clm_band_levels(table) || !clm_band_columns(table) ||
+                clm_band_levels(table) > clm_band_rules(table) || clm_band_rules(table) >= rules ||
+                (clm_band_base(table) == 2 && clm_band_columns(table) > rules - clm_band_rules(table)) ||
+                clm_band_words(table) > size / 4u)
+                return false;
+            for (unsigned j = clm_band_base(table); j < clm_band_words(table); j++)
+                if (table[j] >= limit)
+                    return false;
+            at = clm_band_words(table) * 4u;
+            unsigned levels = clm_band_rules(table);
+            if (!check_blocks(p, o->type, levels, clm_band_levels(table), size, &at, k->end_stack) ||
+                !check_blocks(p, o->type, rules - levels, clm_band_columns(table), size, &at, k->end_stack))
+                return false;
+        } else if (!check_blocks(p, o->type, rules, limit, size, &at, k->end_stack))
+            return false;
+        first = rules;
+        if (clm_tagged_blocks(o->type)) {
+            unsigned depth = 0;
+            for (unsigned j = 1; j < o->c; j++) {
+                unsigned id, drop;
+                if (!clm_trace_step(code, size, &at, &id, &drop) || id >= total ||
+                    depth == CLM_STREAM || drop > depth + 1)
+                    return false;
+                depth += 1;
+                depth -= drop;
+            }
+            if (depth)
+                return false;
+            first += o->c;
+        }
+    }
+    for (unsigned i = first; i < rules + o->c; i++) {
+        if (at >= size)
+            return false;
+        unsigned tag = code[at++], count = i < rules ? terms : total;
+        unsigned prefix = clm_clause_prefix(tag), n = clm_clause_suffix(tag);
+        unsigned signs = wide && i < rules ? (n + 7u) / 8u : 0;
+        bool last = i + 1 == rules || i + 1 == rules + o->c;
+        if (prefix > previous || (!prefix && tag > CLM_STREAM) || signs + (extended ? 2 * n : n) > size - at)
+            return false;
+        at += signs;
+        if (signs && (n & 7) && (code[at - 1] >> (n & 7)))
+            return false;
+        previous = prefix + n;
+        if ((!previous) != last || previous > count)
+            return false;
+        for (unsigned j = 0; j < n; j++) {
+            unsigned op = code[at++];
+            if (extended) {
+                op |= (unsigned)code[at++] << 8;
+                if (i >= rules && (op & CLM_EXT_SIGN))
+                    return false;
+                op &= CLM_EXT_ID;
+            } else if (!wide) {
+                op &= CLM_TEST_ID;
+            }
+            if (op >= count)
+                return false;
+        }
+        if (i < rules) {
+            uint32_t id = 0;
+            if (!clm_read_uleb(code, size, &at, &id) || id >= limit)
+                return false;
+        }
+    }
+    if (size - at >= 4u)
+        return false;
+    while (at < size)
+        if (code[at++] != 0)
+            return false;
+    return true;
+}
+
+static bool check_select(const checker *k, const clm_out *o)
+{
+    const clm_hdr *h = k->h;
+    if (!clm_has_ranks(h->format) || o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS ||
+        ((o->type == CLM_O_SELECT || (clm_blocks(o->type) && o->type != CLM_O_DURATION)) && o->unit != CLM_U_INT) ||
+        ((o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION) && o->unit != CLM_U_MS) ||
+        !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
+        return false;
+    const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
+    unsigned words = clm_header_words(p);
+    if (words > o->b)
+        return false;
+    unsigned total = clm_test_count(p);
+    if (total > o->b - words)
+        return false;
+    for (unsigned i = 0; i < total; i++)
+        if (!valid_guard(k, o, clm_select_tests(p) + i))
+            return false;
+    if (clm_streamed(p)) {
+        uint32_t limit = o->type == CLM_O_FLAG ? 2u :
+                         o->type == CLM_O_LENGTH ? (uint32_t)INT32_MAX + 1u : record_count(h);
+        return check_clauses(k, p, o, limit);
+    }
+    if (o->type != CLM_O_SELECT || !p->traces || p->terms > p->total ||
+        p->total > CLM_SELECT_MAX || clm_select_words(p) != o->b)
+        return false;
+    const clm_case *rows = clm_cases(p);
+    for (unsigned i = 0; i < (unsigned)p->rules + p->traces; i++) {
+        bool value = i < p->rules;
+        if (rows[i].mask >= (1u << (value ? p->terms : p->total)) ||
+            (rows[i].bits & ~rows[i].mask) ||
+            rows[i].result >= (value ? record_count(h) : o->c) ||
+            (!rows[i].mask) != (i + 1u == p->rules || i + 1u == (unsigned)p->rules + p->traces))
+            return false;
+    }
+    return true;
+}
+
+static bool check_guards(const checker *k, const clm_out *o)
+{
+    const clm_hdr *h = k->h;
+
+    if (!clm_has_ranks(h->format) || o->unit > CLM_U_MS || !o->b ||
+        !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
+        return false;
+    const clm_result *p = TAB(h, CLM_T_INT, clm_result) + o->a;
+
+    if (!p->terms || p->terms > p->total || p->total > CLM_G_MAX ||
+        o->b != clm_guard_words(p->total) || !o->c || o->c > (1u << p->total))
+        return false;
+    for (unsigned i = 0; i < p->total; i++) {
+        const clm_guard *g = clm_guards(p) + i;
+
+        if (!valid_guard(k, o, g))
+            return false;
+    }
+    for (unsigned i = 0; i < (1u << p->total); i++)
+        if (clm_guard_entries(p)[i] >= o->c)
+            return false;
+    return true;
+}
+#endif
+
 static bool check_outputs(const checker *k)
 {
     const clm_hdr *h = k->h;
@@ -473,18 +789,53 @@ static bool check_outputs(const checker *k)
     const clm_table *tab = TAB(h, CLM_T_TABLE, clm_table);
     const clm_step *step = TAB(h, CLM_T_STEP, clm_step);
     uint32_t yes_base = 0;          /* format 3: where the next tree's run in CLM_T_YES begins */
+    bool indexed = h->format == CLARUS_CLM_FORMAT_INDEXED;
+    uint32_t code_end = 0;
 
+    if (indexed && COUNT(h, CLM_T_YES) != clm_rank_words(COUNT(h, CLM_T_NODE)))
+        return false;
     for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++) {
         const clm_out *o = &out[i];
 
         if (o->name >= COUNT(h, CLM_T_STR))
             return false;
         switch (o->type) {
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+        case CLM_O_SELECT:
+        case CLM_O_LENGTH:
+        case CLM_O_DURATION:
+        case CLM_O_FLAG:
+        case CLM_O_COUNT:
+        case CLM_O_PLACE:
+        case CLM_O_HEIGHT:
+        case CLM_O_BAND:
+            if (!check_select(k, o))
+                return false;
+            break;
+        case CLM_O_MATCH:
+            if (!check_match(h, o))
+                return false;
+            break;
+        case CLM_O_GUARD:
+            if (!check_guards(k, o))
+                return false;
+            break;
+        case CLM_O_FIXED:
+            /* A target can sit below the pitch floor. Only durations
+               require the sign bit of this integer to be clear. */
+            if (!clm_has_ranks(h->format) || o->set >= CLARUS_CLM_SETS ||
+                o->unit > CLM_U_MS || (o->unit == CLM_U_MS && o->a > INT32_MAX) || o->b || o->c != 1)
+                return false;
+            break;
+#endif
         case CLM_O_TREE_INT:
         case CLM_O_TREE_REC:
-            if (!check_tree(k, o, yes_base))
+            if ((indexed && o->a != code_end) || !check_tree(k, o, yes_base))
                 return false;
-            yes_base += o->c - 1u;  /* at most COUNT(h, CLM_T_YES): check_tree_v2 saw so */
+            if (indexed)
+                code_end += o->b;
+            else if (h->format == CLARUS_CLM_FORMAT)
+                yes_base += o->c - 1u;
             break;
         case CLM_O_TABLE: {
             const clm_table *t;
@@ -514,6 +865,9 @@ static bool check_outputs(const checker *k)
             return false;
         }
     }
+    /* Each indexed instruction and checkpoint must have been checked once. */
+    if (indexed)
+        return code_end == COUNT(h, CLM_T_NODE);
     /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
     return h->format != CLARUS_CLM_FORMAT || yes_base == COUNT(h, CLM_T_YES);
 }
@@ -558,6 +912,11 @@ static bool check_checks_v2(const clm_hdr *h)
         if (!clm_read_uleb(buf, len, &p, &u) || !clm_read_uleb(buf, len, &p, &entry_enc))
             return false;
         want = clm_zz_decode(u);
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+        if ((o->type == CLM_O_MATCH || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) &&
+            (want < 0 || (uint32_t)want >= record_count(h)))
+            return false;
+#endif
         if (o->type == CLM_O_TREE_REC && (want < 0 || (uint32_t)want >= record_count(h)))
             return false;
     }
@@ -687,9 +1046,11 @@ int clarus_clm_find(const clarus_clm *m, const char *name)
 
     if (h == NULL || name == NULL)
         return CLARUS_E_ARG;
-    for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++)
-        if (strcmp(TAB(h, CLM_T_STR, char) + TAB(h, CLM_T_OUT, clm_out)[i].name, name) == 0)
+    for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++) {
+        const char *key = TAB(h, CLM_T_STR, char) + TAB(h, CLM_T_OUT, clm_out)[i].name;
+        if (key[0] == name[0] && strcmp(key, name) == 0)
             return (int)i;
+    }
     return CLARUS_E_ARG;
 }
 
@@ -700,6 +1061,11 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
 
     if (o == NULL)
         return 0;
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_FIXED || o->type == CLM_O_GUARD || o->type == CLM_O_MATCH ||
+        o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || clm_blocks(o->type))
+        return o->c;
+#endif
     if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
         return o->c;
     if (o->type == CLM_O_TABLE) {
@@ -780,7 +1146,8 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
             if (op == CLM_N_LEAF) {
                 *arg_out = arg;
                 if (entry_out != NULL)
-                    *entry_out = leaf_rank;
+                    *entry_out = h->format == CLARUS_CLM_FORMAT_INDEXED ?
+                        clm_rank_at(code, TAB(h, CLM_T_YES, uint32_t), o->a, pos) : leaf_rank;
                 return;
             }
             v = feat[feat_pos];
@@ -797,7 +1164,7 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
                 if (yes_of != NULL) {
                     leaf_rank += yes_of[test];
                     test += yes_of[test];
-                } else if (entry_out != NULL) {     /* format 2: count the leaves passed over */
+                } else if (entry_out != NULL && h->format == CLARUS_CLM_FORMAT_V2) {
                     uint32_t skipped = 0;
 
                     clm_v2_count_subtree(code, next, no_pos, NULL, &skipped);
@@ -834,6 +1201,161 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     }
 }
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+static bool guard_hit(const clm_hdr *h, const clm_guard *g, const int32_t *feat)
+{
+    int32_t v = feat[g->feat];
+    return g->op == CLM_N_IN ? set_has(h, g->arg, v) : clm_compare(g, v);
+}
+
+/* Used only after check_blocks proved the operand fits in 32 bits
+   and ends within its block. Most operands occupy one byte. */
+static inline uint32_t block_operand(const uint8_t *code, uint32_t *at)
+{
+    uint32_t b = code[(*at)++], v = b & 127;
+    for (unsigned shift = 7; b & 128; shift += 7) {
+        b = code[(*at)++];
+        v |= (b & 127) << shift;
+    }
+    return v;
+}
+
+/* A failed test skips every rule sharing the same prefix. Opening
+   validated the forward jumps, so evaluation needs no block stack. */
+static uint32_t run_blocks(const clm_hdr *h, const clm_select *p, unsigned type,
+                           const int32_t *feat, uint32_t size, uint32_t *trace)
+{
+    const uint8_t *code = clm_clauses(p);
+    const clm_guard *tests = clm_select_tests(p);
+    uint32_t at = *trace, len = 0;
+    (void)clm_read_uleb(code, size, &at, &len);
+    *trace = at + len;
+    for (;;) {
+        uint32_t op = block_operand(code, &at);
+        if (clm_block_result(type, &op))
+            return op;
+        uint32_t span = block_operand(code, &at);
+        if (guard_hit(h, tests + (op >> 1), feat) == (bool)(op & 1))
+            at += span;
+    }
+}
+
+/* Once a condition fails, later tests cannot matter until the
+   failing suffix has been dropped. Count past that suffix to find
+   the first matching diagnostic number without rebuilding a stack. */
+static uint32_t trace_blocks(const clm_hdr *h, const clm_select *p, const int32_t *feat,
+                                uint32_t at, uint32_t entries)
+{
+    const uint8_t *code = clm_clauses(p);
+    const clm_guard *tests = clm_select_tests(p);
+    unsigned failed = 0, row = 0;
+    for (uint32_t j = 1; j < entries; j++) {
+        uint32_t op = block_operand(code, &at);
+        unsigned drop = op & 3;
+        if (drop == 3)
+            drop += code[at++];
+        if (failed || !guard_hit(h, tests + (op >> 2), feat))
+            failed++;
+        if (failed < drop)
+            return row + failed;
+        failed -= drop;
+        row += drop;
+    }
+    return row;
+}
+
+/* Opening the model proved every span, operand, record and final
+   unconditional case. A failed test skips directly to the result.
+   Ordinary synthesis returns before reading any trace clauses. */
+static int32_t run_clauses(const clm_hdr *h, const clm_select *p, const clm_out *o,
+                           const int32_t *feat, uint32_t *entry)
+{
+    unsigned rules = clm_rule_count(p), total = clm_test_count(p);
+    bool extended = !p->rules;
+    const uint8_t *code = clm_clauses(p);
+    const clm_guard *tests = clm_select_tests(p);
+    uint32_t at = 0, answer = 0, size = (o->b - clm_header_words(p) - total) * 4u;
+    /* Only the length of the matching prefix matters. An earlier
+       mismatch remains decisive until a shorter prefix replaces it. */
+    unsigned matched = 0;
+    bool chosen = false, wide = clm_wide(p);
+    if (clm_blocks(o->type)) {
+        if (o->type == CLM_O_BAND) {
+            const uint32_t *table = (const uint32_t *)(const void *)code;
+            at = clm_band_words(table) * 4u;
+            unsigned level = run_blocks(h, p, o->type, feat, size, &at);
+            unsigned span = run_blocks(h, p, o->type, feat, size, &at);
+            answer = clm_band_record(table, level, span);
+        } else {
+            answer = run_blocks(h, p, o->type, feat, size, &at);
+        }
+        if (entry && clm_tagged_blocks(o->type))
+            *entry = trace_blocks(h, p, feat, at, o->c);
+        if (!entry || clm_tagged_blocks(o->type))
+            return o->type == CLM_O_HEIGHT ? clm_zz_decode(answer) : (int32_t)answer;
+        chosen = true;
+    }
+    for (unsigned i = chosen ? rules : 0; i < rules + o->c; i++) {
+        unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
+        unsigned n = clm_clause_suffix(tag);
+        const uint8_t *signs = code + at;
+        if (wide && i < rules)
+            at += (n + 7u) / 8u;
+        bool hit = prefix <= matched && (!chosen || i >= rules);
+        if (hit)
+            matched = prefix;
+        for (unsigned j = 0; hit && j < n; j++) {
+            unsigned op;
+            bool negate;
+            if (extended) {
+                op = code[at + 2 * j] | ((unsigned)code[at + 2 * j + 1] << 8);
+                negate = (op & CLM_EXT_SIGN) != 0;
+                op &= CLM_EXT_ID;
+            } else {
+                op = code[at + j];
+                negate = wide ? i < rules && ((signs[j / 8] >> (j & 7)) & 1) : (op & CLM_STREAM) != 0;
+                if (!wide)
+                    op &= CLM_TEST_ID;
+            }
+            hit = guard_hit(h, tests + op, feat) != negate;
+            matched += hit;
+        }
+        at += extended ? 2 * n : n;
+        if (i < rules) {
+            uint32_t id = 0;
+            (void)clm_read_uleb(code, size, &at, &id);
+            if (hit) {
+                if (!entry)
+                    return (int32_t)id;
+                answer = id;
+                chosen = true;
+            }
+        } else if (hit) {
+            *entry = i - rules;
+            break;
+        }
+    }
+    return (int32_t)answer;
+}
+
+static int32_t select_record(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
+{
+    const clm_select *p = TAB(h, CLM_T_INT, clm_select) + o->a;
+    if (clm_streamed(p))
+        return run_clauses(h, p, o, feat, entry);
+    const clm_case *rows = clm_cases(p);
+    unsigned bits = 0, count = entry ? p->total : p->terms;
+    for (unsigned i = 0; i < count; i++)
+        if (guard_hit(h, clm_select_tests(p) + i, feat))
+            bits |= 1u << i;
+    if (entry) {
+        const clm_case *trace = rows + p->rules;
+        *entry = trace[clm_choose(trace, bits)].result;
+    }
+    return (int32_t)rows[clm_choose(rows, bits)].result;
+}
+#endif
+
 const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *feat, int *width, uint32_t *entry)
 {
     const clm_hdr *h = header(m);
@@ -841,9 +1363,17 @@ const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *fe
     int32_t rec_idx = 0;
     const uint32_t *off;
 
-    if (o == NULL || o->type != CLM_O_TREE_REC || feat == NULL)
+    if (o == NULL || feat == NULL)
         return NULL;
-    walk_eval(h, o, feat, &rec_idx, entry);
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND)
+        rec_idx = select_record(h, o, feat, entry);
+    else
+#endif
+    if (o->type == CLM_O_TREE_REC)
+        walk_eval(h, o, feat, &rec_idx, entry);
+    else
+        return NULL;
     off = TAB(h, CLM_T_RECOFF, uint32_t) + rec_idx;
     if (width != NULL)
         *width = (int)(off[1] - off[0]);
@@ -890,6 +1420,39 @@ static int table_at(const clm_hdr *h, const clm_table *t, int64_t k1, int64_t k2
     return CLARUS_E_OK;
 }
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+static int32_t guarded_result(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
+{
+    const clm_result *p = TAB(h, CLM_T_INT, clm_result) + o->a;
+    unsigned bits = 0, count = entry ? p->total : p->terms;
+
+    for (unsigned i = 0; i < count; i++) {
+        const clm_guard *g = clm_guards(p) + i;
+        if (guard_hit(h, g, feat))
+            bits |= 1u << i;
+        else if (!entry)
+            return p->no;
+    }
+    if (entry)
+        *entry = clm_guard_entries(p)[bits];
+    unsigned required = (1u << p->terms) - 1u;
+    return (bits & required) == required ? p->yes : p->no;
+}
+#endif
+
+bool clarus_clm_total_int(const clarus_clm *m, int out)
+{
+    const clm_out *o = output(header(m), out);
+    if (o == NULL)
+        return false;
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_FIXED || o->type == CLM_O_HEIGHT || o->type == CLM_O_COUNT ||
+        o->type == CLM_O_GUARD || o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG)
+        return true;
+#endif
+    return o->type == CLM_O_TREE_INT;
+}
+
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry)
 {
     const clm_hdr *h = header(m);
@@ -897,6 +1460,23 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
 
     if (o == NULL || feat == NULL || value == NULL)
         return CLARUS_E_ARG;
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG ||
+        o->type == CLM_O_COUNT || o->type == CLM_O_HEIGHT) {
+        *value = run_clauses(h, TAB(h, CLM_T_INT, clm_select) + o->a, o, feat, entry);
+        return CLARUS_E_OK;
+    }
+    if (o->type == CLM_O_GUARD) {
+        *value = guarded_result(h, o, feat, entry);
+        return CLARUS_E_OK;
+    }
+    if (o->type == CLM_O_FIXED) {
+        *value = (int32_t)o->a;
+        if (entry)
+            *entry = 0;
+        return CLARUS_E_OK;
+    }
+#endif
     if (o->type == CLM_O_TREE_INT) {
         walk_eval(h, o, feat, value, entry);
         return CLARUS_E_OK;
@@ -954,6 +1534,29 @@ static int64_t operand(const clm_opnd *o, const int32_t *args, int64_t x)
     int64_t v = o->kind == CLM_A_CONST ? o->v : o->kind == CLM_A_ARG ? args[o->v] : x;
 
     return o->neg ? -v : v;
+}
+
+const int32_t *clarus_clm_form_grid(const clarus_clm *m, int out, int32_t row0, uint32_t rows,
+                                    int32_t col0, uint32_t cols)
+{
+    const clm_hdr *h = header(m);
+    const clm_out *o = output(h, out);
+    if (!o || o->type != CLM_O_FORM || o->b != 1 || o->c != 2 || !rows || !cols)
+        return NULL;
+    const clm_step *s = TAB(h, CLM_T_STEP, clm_step) + o->a;
+    if (s->op != CLM_F_LOOKUP || s->o[1].kind != CLM_A_ARG || s->o[1].neg || s->o[1].v != 0 ||
+        s->o[2].kind != CLM_A_ARG || s->o[2].neg || s->o[2].v != 1)
+        return NULL;
+    const clm_table *t = TAB(h, CLM_T_TABLE, clm_table) + s->o[0].v;
+    const int32_t *vals = TAB(h, CLM_T_INT, int32_t);
+    if (t->n1 != rows || t->n2 != cols)
+        return NULL;
+    /* Model opening already checked that each axis increases strictly.
+       Matching both ends and the length proves it contains no gaps. */
+    if (vals[t->k1] != row0 || vals[t->k1 + rows - 1] != (int64_t)row0 + rows - 1 ||
+        vals[t->k2] != col0 || vals[t->k2 + cols - 1] != (int64_t)col0 + cols - 1)
+        return NULL;
+    return vals + t->val;
 }
 
 int clarus_clm_form(const clarus_clm *m, int out, const int32_t *args, int nargs, int32_t *value)
@@ -1026,6 +1629,12 @@ static bool check_eval(const clarus_clm *m, const clm_hdr *h, uint32_t oid,
     int32_t got = 0;
     uint32_t entry = CLM_NO_ENTRY;
 
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+    if (o->type == CLM_O_MATCH)
+        return (uint32_t)want == o->a && (want_entry == CLM_NO_ENTRY || want_entry == 0);
+    if (o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND)
+        return select_record(h, o, feat, &entry) == want && (want_entry == CLM_NO_ENTRY || want_entry == entry);
+#endif
     if (o->type == CLM_O_TREE_REC) {
         /* The record is compared by its number: two leaves that name different records never
            pass for each other, even where a row is empty and so begins where the next does. */

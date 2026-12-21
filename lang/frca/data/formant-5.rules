@@ -1,0 +1,40 @@
+#: clarus-data 1
+#: kind bands
+#: lang frca
+#: origin measured
+#: source F5 levels and placement inferred from the Clarus frca targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+level F5
+when sound=H,S,Z,j,nj -> 4000Hz
+when sound=ng -> 4400Hz
+when sound=a~ -> 4200Hz
+when sound=w before=unlisted,S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z,N,@E,edge -> 3900Hz
+when sound=labials,f,u,v,y -> 3600Hz
+
+# The n target drops to 3800 Hz between these neighbors.
+# The pause and edge cases are asymmetric.
+within sound=n
+  when before=E~,a~,c,o,o~,u after=pause,E~,U,a~,c,m,n,ng,nj,o,oe~,o~,u,w,edge -> 3800Hz
+  when before=nasals,U,oe~,w after=E~,U,a~,c,m,n,ng,nj,o,oe~,o~,u,w,edge -> 3800Hz
+  when before=pause after=E~,U,a~,c,m,n,ng,nj,o,oe~,o~,u,w -> 3800Hz
+end
+when sound=E~,d,n,s,t,z -> 4500Hz
+within tail=under-3ms interior=at-least-3ms
+  when sound=uvulars -> 3650Hz
+  within sound=unlisted,oe~,?,edge
+    otherwise -> glide(3600Hz,3400Hz,16ms)
+  end
+end
+otherwise -> 3900Hz
+
+span F5
+when sound=d before=d,n,t -> release
+when sound=t before=alveolar-stops -> release
+when sound=b before=b,m,p -> release
+when sound=b,d,p,t -> end
+within sound=unlisted,R,g,k,oe~,r,?,edge
+  when tail=at-least-3ms -> end
+  when interior=under-3ms -> repeat
+end
+otherwise -> release

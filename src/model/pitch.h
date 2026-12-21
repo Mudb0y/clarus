@@ -351,6 +351,13 @@ typedef struct clarus_pitch_law_target {
     int16_t tattr[CLARUS_LAW_TATTRS];      /* the attributes its time is looked up by (below)   */
 } clarus_pitch_law_target;
 
+#ifdef CLARUS_TRACE_HEIGHTS
+/* Only the stage driver builds this hook. The ranked result carries vec[0..n).
+   A successful accent override follows with its own inputs in accent instead. */
+void clarus_trace_height(const clarus_stretch *s, uint32_t seg, int rank, int32_t h,
+                         const int32_t *vec, int n, const clarus_pitch_law_target *accent);
+#endif
+
 /*
  * TARGET TIMING: target timestamps use integer fractions A + floor((B - A) * share / 100) over
  * settled segment spans [A, B) at active speech speed. Relative to target syllable S and its word,
@@ -420,7 +427,8 @@ int clarus_pitch_law_targets(const clarus_langdata *L, const clarus_stretch *s, 
    count is the number of all of them, dropped when it is the number of the others; an end
    target is made into `count` of them with their count and rank. Returns how many it put in out,
    or CLARUS_PITCH_LAW_SILENT when the count fits neither, n is negative, cap is too small, or the
-   syllable is an end syllable and `kinds` has no end. */
+   syllable is an end syllable and `kinds` has no end. The output may be the same buffer as
+   the input. On failure it is left unchanged, so the caller may retry with a known count. */
 int clarus_pitch_law_align(const clarus_pitch_law_target *all, int n, uint32_t kinds, int count,
                         clarus_pitch_law_target *out, int cap);
 

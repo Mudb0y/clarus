@@ -1,0 +1,206 @@
+#: clarus-data 1
+#: kind bands
+#: lang kokr
+#: origin measured
+#: source Bandwidths and nasal frequencies inferred from the Clarus kokr targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+span B1 B4 B5
+within sound=unlisted,b,d,g,k,kh,kk,p,ph,pp,r,t,th,tt,edge
+  within before=stops
+    within sound=t
+      when before=th,tt -> release
+      within before=coronals
+        when two-ahead!=unlisted,S,Z,edge -> release
+        when three-ahead=g after=_A two-back!=stops -> release
+        within three-ahead!=g
+          when three-ahead=k after=_U,_u before!=voiced -> release
+          within three-ahead!=k
+            when three-ahead=ph after=ss -> release
+            within three-ahead!=ph
+              when two-back=s after=ng -> release
+              within two-back!=s
+                when two-back=k after=_u -> release
+                within two-back!=k
+                  when after=edge three-ahead=_o before=voiced -> release
+                  within after=_a three-ahead=_a syllable-size=under-3
+                    when two-ahead!=voiced next-stress=none -> release
+                  end
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+    within sound!=t
+      when sound=k before=velars -> release
+      when sound=p before=labials -> release
+    end
+  end
+  otherwise -> end
+end
+otherwise -> release
+
+span B2 B3
+within sound!=stops
+  when sound=r -> end
+  otherwise -> release
+end
+within before=stops
+  within sound=t
+    when before=th,tt -> release
+    within before=coronals
+      when two-ahead!=unlisted,S,Z,edge -> release
+      when three-ahead=g after=_A two-back!=stops -> release
+      within three-ahead!=g
+        when three-ahead=k after=_U,_u before!=voiced -> release
+        within three-ahead!=k
+          when three-ahead=ph after=ss -> release
+          within three-ahead!=ph
+            when two-back=s after=ng -> release
+            within two-back!=s
+              when two-back=k after=_u -> release
+              within two-back!=k
+                when after=edge three-ahead=_o before=voiced -> release
+                within after=_a three-ahead=_a syllable-size=under-3
+                  when two-ahead!=voiced next-stress=none -> release
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  within sound!=t
+    when sound=k before=velars -> release
+    when sound=p before=labials -> release
+  end
+end
+otherwise -> end
+
+span FNP
+when sound!=unlisted,b,d,g,k,kh,kk,p,ph,pp,r,t,th,tt,edge -> release
+within before=stops
+  within sound=t
+    when before=th,tt -> release
+    within before=coronals
+      when two-ahead!=unlisted,S,Z,edge -> release
+      when three-ahead=g after=_A two-back!=stops -> release
+      within three-ahead!=g
+        when two-back=k after=_u -> release
+        within two-back!=k
+          when three-ahead=ph after=ss -> release
+          within three-ahead!=ph
+            when two-back=l after=_U -> release
+            within two-back!=l
+              when two-back=s after=ng -> release
+              within two-back!=s
+                when after=edge three-ahead=_o before=voiced -> release
+                within after=_a three-ahead=_a syllable-size=under-3
+                  when two-ahead!=voiced next-stress=none -> release
+                end
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+  within sound!=t
+    when sound=k before=velars -> release
+    when sound=p before=labials -> release
+  end
+end
+otherwise -> end
+
+level B1
+when sound=_i before=nasals next-join!=phrase -> 270Hz
+within sound!=pause,S,SS,Z,_W,_i,l,m,n,s,ss,w,y
+  within sound=vowels
+    within before=nasals
+      when sound=_o,_u next-join!=phrase -> 320Hz
+      within sound!=_o,_u
+        when sound=_E,_U,_a next-join!=phrase -> 270Hz
+        when sound!=_E,_U,_a next-join!=phrase -> 220Hz
+      end
+    end
+    otherwise -> 100Hz
+  end
+  when sound=nasals -> 108Hz
+end
+otherwise -> 120Hz
+
+level B2
+within sound=unlisted,_o,_u,edge
+  when before=nasals next-join!=phrase -> 185Hz
+  otherwise -> 85Hz
+end
+when sound=_E,_U,_a -> 85Hz
+when sound=_W,r,w -> 80Hz
+within sound=l
+  when before=y -> 200Hz
+  otherwise -> 100Hz
+end
+when sound=m,ng -> 150Hz
+when sound=n -> 200Hz
+when sound=y -> 250Hz
+otherwise -> 100Hz
+
+level B3
+when sound=back-vowels,_A,_a,_e -> 100Hz
+when sound=_W,w -> 550Hz
+within sound=_i
+  when before=nasals next-join!=phrase -> 250Hz
+  otherwise -> 100Hz
+end
+within sound=l
+  when before=y -> 400Hz
+  otherwise -> 350Hz
+end
+when sound=m -> 105Hz
+when sound=n -> 90Hz
+when sound=ng,r -> 120Hz
+when sound=y -> 500Hz
+otherwise -> 150Hz
+
+level B4
+when sound=_A,_e -> 150Hz
+when sound=_E,_U,_a -> 100Hz
+when sound=_i -> 200Hz
+within sound=_o,_u
+  when before=nasals next-join!=phrase -> 50Hz
+  otherwise -> 100Hz
+end
+otherwise -> 330Hz
+
+level B5
+within sound=_A,_e
+  when before=nasals next-join!=phrase -> 200Hz
+  otherwise -> 150Hz
+end
+when sound=_E,_U,_a -> 100Hz
+when sound=_i -> 200Hz
+within sound=_o,_u
+  when before=nasals next-join!=phrase -> 50Hz
+  otherwise -> 100Hz
+end
+when sound=l -> 1000Hz
+otherwise -> 260Hz
+
+level FNP
+otherwise -> 200Hz
+
+# Nasal zero frequency and placement.
+# Only short tails on the three nasals need a single point.
+level FNZ
+when tail=at-least-3ms -> 200Hz@end
+when sound=ng -> 400Hz
+when sound=m,n -> 350Hz
+otherwise -> 200Hz@release
+
+span FNZ
+when interior=at-least-4ms -> mid-interior
+when after=edge -> start+1ms
+otherwise -> transition+1ms

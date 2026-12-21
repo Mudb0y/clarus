@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_INDEXED + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -295,6 +295,15 @@ static uint32_t exercise(const clarus_clm *m)
             int width = 0;
             const int16_t *row = clarus_clm_record(m, out, feat, &width, &e);
 
+#ifdef CLARUS_RULE_VM
+            clarus_match program;
+            if (clarus_clm_program(m, out, false, &program) || clarus_clm_program(m, out, true, &program)) {
+                int16_t attrs[CLARUS_MATCH_FIELDS];
+                for (int i = 0; i < CLARUS_MATCH_FIELDS; i++)
+                    attrs[i] = (int16_t)feat[i];
+                sum += (uint32_t)clarus_match_run(&program, attrs, &e) + 1u;
+            }
+#endif
             sum += (uint32_t)strlen(clarus_clm_output_name(m, out)) + clarus_clm_entries(m, out);
             for (int i = 0; row != NULL && i < width; i++)
                 sum += (uint32_t)row[i];
@@ -490,7 +499,7 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
 
     /* strings & uses */
     {
-        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0";
+        static const char s[] = "alpha\0beta\0hi\0tree\0rec\0form\0fixed\0guard\0match\0select\0stream\0wide\0";
         clm_use u[3];
 
         v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], s, (uint32_t)sizeof s - 1u);
@@ -573,6 +582,88 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
         o[1].name = 19; o[1].type = CLM_O_TREE_REC; o[1].set = SET; o[1].a = off_rec;  o[1].b = len_rec;  o[1].c = 2;
         o[2].name = 23; o[2].type = CLM_O_FORM;     o[2].set = CLM_NO_SET; o[2].a = 0; o[2].b = 1;        o[2].c = 1;
         v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], o, (uint32_t)sizeof o);
+#ifdef CLARUS_RULE_VM
+        if (format == CLARUS_CLM_FORMAT) {
+            clm_out fixed = { 28, CLM_O_FIXED, SET, CLM_U_MS, 0, 500, 0, 1 };
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &fixed, (uint32_t)sizeof fixed);
+            /* Alpha in set, beta < -1, hi nonzero. An extra check of
+               alpha distinguishes two entries with the same value. */
+            static const uint8_t program[] = {
+                90, 100, 3, 4,
+                F_A, CLM_N_IN, 0, 0, F_B, CLM_N_LT, 255, 255,
+                F_HIGH, CLM_G_NE, 0, 0, F_A, CLM_N_EQ, 33, 0,
+                2, 2, 2, 2, 2, 2, 2, 0, 2, 2, 2, 2, 2, 2, 2, 1
+            };
+            clm_out guard = { 34, CLM_O_GUARD, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof program / 4, 3 };
+            v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], program, sizeof program);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &guard, sizeof guard);
+            /* If a0 == 1, check a31 == -1 and then a1 == 8 and
+               a2 == 2 for -5. Defer on the outer block's other paths. */
+            static const uint8_t bytes[] = {
+                32, 0,
+                129, 1, 14, 0,
+                    130, 255, 255, 6, 0,
+                        3, 15, 8, 18, 251, 255,
+                    0, 1, 128,
+                0, 100, 0, 0
+            };
+            uint32_t last = 3 + sizeof bytes / 2;
+            clm_out match = { 40, CLM_O_MATCH, SET, CLM_U_INT, 0, 2, sizeof bytes - 1, 1 };
+            v2_push(&tab[CLM_T_RECOFF], &n[CLM_T_RECOFF], &cap[CLM_T_RECOFF], &last, sizeof last);
+            v2_push(&tab[CLM_T_RECVAL], &n[CLM_T_RECVAL], &cap[CLM_T_RECVAL], bytes, sizeof bytes);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &match, sizeof match);
+            /* Choose record 0 for negative alpha, 1 otherwise. Beta
+               distinguishes two original entries for record 1. */
+            static const struct {
+                clm_select header;
+                clm_guard tests[2];
+                clm_case cases[5];
+            } selector = {
+                { 1, 2, 2, 3 },
+                { { F_A, CLM_N_LT, 0 }, { F_B, CLM_N_EQ, 8 } },
+                { { 1, 1, 0 }, { 0, 0, 1 }, { 1, 1, 2 }, { 2, 0, 0 }, { 0, 0, 1 } }
+            };
+            clm_out select_out = { 46, CLM_O_SELECT, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof selector / 4, 3 };
+            v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], &selector, sizeof selector);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &select_out, sizeof select_out);
+            /* Beyond 16 predicates, require alpha == 16 and beta != 0.
+               Diagnostic entry 0 additionally recognizes beta == 8. */
+            struct {
+                clm_select header;
+                clm_guard tests[18];
+                uint8_t bytes[12];
+            } stream = {
+                { CLM_STREAM | 17, 18, 2, 3 },
+                { { F_B, CLM_N_EQ, 0 } },
+                { 2, 16, CLM_STREAM | 0, 0, 0, 1, 1, 17, 1, 16, 0, 0 }
+            };
+            for (uint16_t i = 1; i <= 16; i++)
+                stream.tests[i] = (clm_guard){ F_A, CLM_N_EQ, i };
+            stream.tests[17] = (clm_guard){ F_B, CLM_N_EQ, 8 };
+            clm_out stream_out = { 53, CLM_O_SELECT, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof stream / 4, 3 };
+            v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], &stream, sizeof stream);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &stream_out, sizeof stream_out);
+            /* Eight common tests followed by opposite tests of beta.
+               Predicate 254 is reserved for the diagnostic. */
+            struct {
+                clm_select header;
+                clm_guard tests[255];
+                uint8_t bytes[24];
+            } wide = {
+                { 254, 255, 3, 3 },
+                { { 0 } },
+                { 9, 0xfe, 1, 253, 1, 2, 3, 4, 5, 6, 7, 128, 0,
+                  0x98, 0, 128, 1, 0, 0, 2, 253, 254, 0x81, 0 }
+            };
+            for (uint16_t i = 0; i < 254; i++)
+                wide.tests[i] = (clm_guard){ F_A, CLM_N_EQ, i };
+            wide.tests[128] = (clm_guard){ F_B, CLM_N_EQ, 8 };
+            wide.tests[254] = (clm_guard){ F_B, CLM_N_EQ, 9 };
+            clm_out wide_out = { 60, CLM_O_SELECT, SET, CLM_U_INT, 0, n[CLM_T_INT] / 4, sizeof wide / 4, 3 };
+            v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], &wide, sizeof wide);
+            v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &wide_out, sizeof wide_out);
+        }
+#endif
     }
     /* 3 packed checks: tree (loose set hit + beta=-20 -> 7 @0), rec (alpha=1 -> rec 1 @1), form ($0=10 -> 15) */
     {
@@ -610,6 +701,677 @@ static uint8_t *build_v2(size_t *size, uint32_t format)
     }
     return v2_finish(tab, n, format, size);
 }
+
+#ifdef CLARUS_RULE_VM
+static void test_match(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    clarus_match program;
+    int16_t a[CLARUS_MATCH_FIELDS] = { 1, 8, 2 };
+    uint32_t pc = 0;
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "match"), 5);
+    CHECK_EQ(clarus_clm_entries(&m, 5), 1u);
+    CHECK(!clarus_clm_program(&m, 4, false, &program));
+    CHECK(!clarus_clm_program(&m, 5, true, &program));
+    CHECK(clarus_clm_program(&m, 5, false, &program));
+    CHECK_EQ(clarus_match_run(&program, a, &pc), CLARUS_MATCH_DEFER);
+    CHECK_EQ(pc, 17u);
+    a[31] = -1;
+    CHECK_EQ(clarus_match_run(&program, a, &pc), -5);
+    CHECK_EQ(pc, 11u);
+    a[2] = INT16_MIN;
+    CHECK_EQ(clarus_match_run(&program, a, NULL), CLARUS_MATCH_DEFER);
+    a[0] = INT16_MAX;
+    CHECK_EQ(clarus_match_run(&program, a, &pc), 100);
+    CHECK_EQ(pc, 20u);
+    static const uint8_t bad[][2] = {
+        { 0, 0 }, { 0, 33 }, { 0, 31 }, { 1, 2 }, { 1, 1 }, { 2, 128 },
+        { 3, 7 }, { 4, 0 }, { 4, 13 }, { 4, 18 }, { 6, 129 },
+        { 7, 7 }, { 9, 7 }, { 9, 15 }, { 11, 4 }, { 14, 8 },
+        { 14, 23 }, { 20, 1 }, { 23, 1 }
+    };
+    for (size_t j = 0; j < CLARUS_COUNT(bad); j++) {
+        memcpy(copy, base, sz);
+        uint8_t *bytes = TB_TAB(copy, CLM_T_RECVAL, uint8_t) + 6;
+        bytes[bad[j][0]] = bad[j][1];
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    for (int j = 0; j < 6; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 5;
+        if (j == 0) o->set = CLM_NO_SET;
+        if (j == 1) o->unit = CLM_U_MS;
+        if (j == 2) o->a = 3;
+        if (j == 3) o->b = UINT32_MAX;
+        if (j == 4) o->c = 2;
+        if (j == 5) o->b = 22;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+
+static void test_select(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "select"), 6);
+    CHECK_EQ(clarus_clm_entries(&m, 6), 3u);
+    for (unsigned j = 0; j < 4; j++) {
+        int w1 = 0, w2 = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        v[F_A] = j & 1 ? INT32_MIN : 0;
+        v[F_B] = j & 2 ? 8 : INT32_MAX;
+        const int16_t *fast = clarus_clm_record(&m, 6, v, &w1, NULL);
+        const int16_t *trace = clarus_clm_record(&m, 6, v, &w2, &entry);
+        CHECK(fast && fast == trace);
+        CHECK_EQ(w1, w2);
+        CHECK_EQ(w1, j & 1 ? 2 : 1);
+        CHECK_EQ(trace[0], j & 1 ? 1 : 9);
+        CHECK_EQ(entry, j & 1 ? 2u : j >> 1);
+    }
+    for (int j = 0; j < 19; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 6;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        clm_guard *t = (clm_guard *)(void *)(p + 1);
+        clm_case *rows = (clm_case *)(void *)(t + p->total);
+        switch (j) {
+        case 0: o->a = UINT32_MAX; break;
+        case 1: o->b = 0; break;
+        case 2: o->b--; break;
+        case 3: o->c = 0; break;
+        case 4: o->unit = CLM_U_MS; break;
+        case 5: o->set = CLM_NO_SET; break;
+        case 6: p->total = 17; break;
+        case 7: p->terms = 3; break;
+        case 8: p->rules = 0; break;
+        case 9: p->traces = 0; break;
+        case 10: t[0].op = CLM_N_LEAF; break;
+        case 11: t[1].feat = 77; break;
+        case 12: rows[0].mask = 3; break;
+        case 13: rows[1].mask = 1; break;
+        case 14: rows[1].result = UINT32_MAX; break;
+        case 15: rows[2].bits = 2; break;
+        case 16: rows[3].result = 3; break;
+        case 17: rows[3].mask = 0; break;
+        case 18: rows[4].mask = 1; break;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+
+static void test_stream(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "stream"), 7);
+    CHECK_EQ(clarus_clm_entries(&m, 7), 3u);
+    for (unsigned j = 0; j < 6; j++) {
+        int w1 = 0, w2 = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        v[F_A] = j & 1 ? 16 : INT32_MAX;
+        v[F_B] = j < 2 ? 0 : j < 4 ? INT32_MIN : 8;
+        bool match = v[F_A] == 16 && v[F_B] != 0;
+        const int16_t *fast = clarus_clm_record(&m, 7, v, &w1, NULL);
+        const int16_t *trace = clarus_clm_record(&m, 7, v, &w2, &entry);
+        CHECK(fast && fast == trace);
+        CHECK_EQ(w1, w2);
+        CHECK_EQ(w1, match ? 2 : 1);
+        CHECK_EQ(trace[0], match ? 1 : 9);
+        CHECK_EQ(entry, j >= 4 ? 0u : (j & 1 ? 1u : 2u));
+    }
+    /* A duration is a signed-range, nonnegative scalar. Its upper bound
+       is independent of the number of records in the same model. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        out->type = CLM_O_LENGTH;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out->unit = CLM_U_MS;
+        s->total = 17;
+        const uint8_t rows[16] = {
+            1, 16, 0xff, 0xff, 0xff, 0xff, 7, 0, 0,
+            1, 0, 1, 16, 0, 0, 0
+        };
+        uint8_t *code = (uint8_t *)(void *)(t + s->total);
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_entries(&m, 7), 3u);
+        v[F_A] = 16;
+        v[F_B] = 8;
+        uint32_t entry = CLM_NO_ENTRY;
+        int32_t result;
+        CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+        CHECK_EQ(result, INT32_MAX);
+        CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(result, INT32_MAX);
+        CHECK_EQ(entry, 1u);
+        CHECK(clarus_clm_record(&m, 7, v, NULL, NULL) == NULL);
+        v[F_A] = -1;
+        CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(result, 0);
+        CHECK_EQ(entry, 2u);
+        code[6] = 8;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out = TB_TAB(copy, CLM_T_OUT, clm_out) + 6;
+        code[6] = 7;
+        out->type = CLM_O_LENGTH;
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    /* A split uses an integer unit, a pitch-target flag has the
+       historic millisecond unit. Both are exactly one bit. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        out->type = CLM_O_FLAG;
+        for (int unit = CLM_U_INT; unit <= CLM_U_MS; unit++) {
+            out->unit = (uint8_t)unit;
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = 16;
+            v[F_B] = 8;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, 0);
+            CHECK_EQ(entry, 0u);
+            v[F_A] = -1;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, 1);
+            code[5] = 2;
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            code[5] = 1;
+        }
+        out->unit = 2;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    /* Return record zero if alpha == 16 and beta != 0. The independent
+       trace tests alpha == 16, beta < 9 and beta == 0, then tries
+       successively shorter prefixes and finally the empty clause. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        out->type = CLM_O_PLACE;
+        out->c = s->traces = 4;
+        t[1] = (clm_guard){ F_B, CLM_N_LT, 9 };
+        uint8_t *code = (uint8_t *)(void *)(t + s->total);
+        const uint8_t rows[12] = { 6, 65, 3, 3, 1, 0, 2, 64, 4, 3, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_entries(&m, 7), 4u);
+        for (unsigned j = 0; j < 4; j++) {
+            int w1 = 0, w2 = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j == 3 ? 15 : 16;
+            v[F_B] = j == 0 ? 0 : j == 1 ? 8 : 9;
+            const int16_t *fast = clarus_clm_record(&m, 7, v, &w1, NULL);
+            const int16_t *trace = clarus_clm_record(&m, 7, v, &w2, &entry);
+            CHECK(fast && fast == trace);
+            CHECK_EQ(w1, w2);
+            CHECK_EQ(w1, j == 1 || j == 2 ? 2 : 1);
+            CHECK_EQ(entry, j);
+        }
+        /* Missing or out-of-range record, invalid predicate, prefix
+           underflow, unclosed prefix, truncated operand and padding. */
+        const uint8_t bad[][2] = {
+            { 5, 1 }, { 6, 126 }, { 1, 69 }, { 7, 72 }, { 7, 66 },
+            { 9, 2 }, { 10, 1 }, { 11, 1 }
+        };
+        for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            code[bad[j][0]] = bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, rows, sizeof rows);
+        }
+        memset(code + 9, 128, 3);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(code, rows, sizeof rows);
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    /* Two levels by three spans. Beta selects a level and alpha
+       selects a point or a hold. Only beta affects the trace. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        out->type = CLM_O_BAND;
+        out->c = s->traces = 2;
+        s->terms = CLM_STREAM | 2;
+        s->total = 11;
+        s->rules = 4;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        const uint8_t rows[40] = {
+            2, 0, 2, 0,
+            0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0,
+            1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            4, 1, 1, 0, 2, 4, 5, 1, 0, 4, 1, 0
+        };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 4; j++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j & 1;
+            v[F_B] = j >> 1;
+            const int16_t *rec = clarus_clm_record(&m, 7, v, &width, NULL);
+            CHECK(rec && rec == clarus_clm_record(&m, 7, v, NULL, &entry));
+            CHECK_EQ(width, j == 1 || j == 2 ? 2 : 1);
+            CHECK_EQ(entry, (unsigned)j >> 1);
+        }
+        /* Missing program, excess level count, bad record, wrong
+           split, invalid level or span, crossing the trace, padding. */
+        const uint8_t bad[][2] = {
+            { 0, 0 }, { 0, 4 }, { 2, 0 }, { 2, 3 }, { 24, 8 }, { 0, 1 },
+            { 31, 4 }, { 32, 4 }, { 36, 6 }, { 37, 6 }, { 33, 5 }, { 39, 1 }
+        };
+        for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            code[bad[j][0]] = bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, rows, sizeof rows);
+        }
+        /* Explicit two-column table. Its second word gives the two
+           dimensions and the span program now returns zero or one. */
+        s->total = 12;
+        memcpy(code, s + 1, sizeof(clm_guard));
+        code += 4;
+        const uint8_t compact[36] = {
+            2, 0, 0, 0, 2, 0, 2, 0,
+            0, 0, 0, 0, 1, 0, 0, 0,
+            1, 0, 0, 0, 0, 0, 0, 0,
+            4, 1, 1, 0, 2, 4, 5, 1, 0, 2, 1, 0
+        };
+        memcpy(code, compact, sizeof compact);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 4; j++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j & 1;
+            v[F_B] = j >> 1;
+            const int16_t *rec = clarus_clm_record(&m, 7, v, &width, NULL);
+            CHECK(rec && rec == clarus_clm_record(&m, 7, v, NULL, &entry));
+            CHECK_EQ(width, j == 1 || j == 2 ? 2 : 1);
+            CHECK_EQ(entry, (unsigned)j >> 1);
+        }
+        const uint8_t malformed[][2] = {
+            { 0, 0 }, { 0, 3 }, { 4, 0 }, { 4, 3 }, { 5, 255 }, { 6, 0 }, { 6, 3 },
+            { 7, 255 }, { 8, 8 }, { 20, 8 }, { 28, 4 }, { 33, 4 }, { 35, 1 }
+        };
+        for (unsigned j = 0; j < sizeof malformed / sizeof malformed[0]; j++) {
+            code[malformed[j][0]] = malformed[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, compact, sizeof compact);
+        }
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    /* A negative height and a positive fallback share an independent
+       trace. The two tag bits leave room for every signed height
+       except the sentinel for a missing measurement. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        out->type = CLM_O_HEIGHT;
+        out->c = s->traces = 2;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        const uint8_t rows[12] = { 8, 65, 3, 250, 255, 7, 252, 255, 7, 65, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 2; j++) {
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j == 0 ? 16 : 15;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? -INT16_MAX : INT16_MAX);
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? -INT16_MAX : INT16_MAX);
+            CHECK_EQ(entry, (unsigned)j);
+            CHECK(clarus_clm_record(&m, 7, v, NULL, NULL) == NULL);
+        }
+        code[3] = 254;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(code, rows, sizeof rows);
+        code[8] = 8;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        memcpy(code, rows, sizeof rows);
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    /* A duration is an unsigned number of ticks up to INT32_MAX.
+       Keep the diagnostic entry separate from the returned duration. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        out->type = CLM_O_DURATION;
+        out->unit = CLM_U_MS;
+        out->c = s->traces = 2;
+        uint8_t *code = (uint8_t *)(void *)(s + 1 + s->total);
+        const uint8_t rows[12] = { 8, 65, 5, 254, 255, 255, 255, 15, 0, 65, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (int j = 0; j < 2; j++) {
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j == 0 ? 16 : 15;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? INT32_MAX : 0);
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, j == 0 ? INT32_MAX : 0);
+            CHECK_EQ(entry, (unsigned)j);
+        }
+        code[7] = 16;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        code[7] = 15;
+        out->unit = CLM_U_INT;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out->unit = CLM_U_MS;
+        out->c = UINT32_MAX;
+        s->traces = 0;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    /* One outer pitch test, a negated inner test and two defaults.
+       Two diagnostic paths share the large unsigned cut. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        out->type = CLM_O_COUNT;
+        s->total = 17;
+        s->rules = 3;
+        t[0] = (clm_guard){ F_A, CLM_G_HIGH_LT, UINT16_MAX };
+        t[15] = t[17];
+        uint8_t *code = (uint8_t *)(void *)(t + s->total);
+        const uint8_t rows[16] = { 7, 9, 4, 40, 1, 8, 5, 0, 2, 0, 15, 0x81, 0, 0, 0, 0 };
+        memcpy(code, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_entries(&m, 7), 3u);
+        for (int j = 0; j < 8; j++) {
+            int32_t result;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j < 2 ? INT32_MIN : j < 4 ? 65534 : j < 6 ? 65535 : INT32_MAX;
+            v[F_B] = j & 1 ? 8 : 0;
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, NULL), CLARUS_E_OK);
+            CHECK_EQ(result, j >= 4 ? 0 : j & 1 ? 5 : 8);
+            CHECK_EQ(clarus_clm_int(&m, 7, v, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, j >= 4 ? 0 : j & 1 ? 5 : 8);
+            CHECK_EQ(entry, j >= 4 ? 2u : j & 1 ? 0u : 1u);
+        }
+        /* Missing default, truncated or crossing spans, bad test,
+           unterminated operand, invalid return and trace corruption. */
+        const uint8_t bad[][2] = {
+            { 0, 6 }, { 0, 17 }, { 1, 43 }, { 2, 0 }, { 2, 1 }, { 2, 2 },
+            { 2, 6 }, { 4, 2 }, { 4, 3 }, { 5, 9 }, { 7, 128 }, { 10, 17 }, { 15, 1 }
+        };
+        for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            code[bad[j][0]] = bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            memcpy(code, rows, sizeof rows);
+        }
+        s->rules = 4;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        s->rules = 3;
+        out->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        out->unit = CLM_U_INT;
+        t[0].arg = INT16_MAX;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+    /* Retain the literal stream above as a compatibility test. Reuse
+       alpha == 16 across two rules with opposite beta tests. The
+       second diagnostic consists solely of the preceding prefix. */
+    memcpy(copy, base, sz);
+    {
+        clm_out *out = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *s = TB_TAB(copy, CLM_T_INT, clm_select) + out->a;
+        clm_guard *t = (clm_guard *)(void *)(s + 1);
+        t[15] = t[17];
+        s->total = 17;
+        s->rules = 3;
+        const uint8_t rows[16] = {
+            2, 16, CLM_STREAM | 0, 0, 0x91, 0, 0, 0, 1,
+            2, 16, 15, 0x81, 0, 0, 0
+        };
+        memcpy(t + s->total, rows, sizeof rows);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        for (unsigned j = 0; j < 6; j++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = j & 1 ? 16 : INT32_MAX;
+            v[F_B] = j < 2 ? 0 : j < 4 ? INT32_MIN : 8;
+            const int16_t *fast = clarus_clm_record(&m, 7, v, &width, NULL);
+            const int16_t *trace = clarus_clm_record(&m, 7, v, &width, &entry);
+            CHECK(fast && fast == trace);
+            CHECK_EQ(width, j & 1 ? 2 : 1);
+            CHECK_EQ(entry, j & 1 ? (j >= 4 ? 0u : 1u) : 2u);
+        }
+    }
+    for (int j = 0; j < 28; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 7;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        uint8_t *b = (uint8_t *)(void *)(p + 1 + p->total);
+        switch (j) {
+        case 0: o->b--; break;
+        case 1: o->b = 18; break;
+        case 2: o->c = 4; break;
+        case 3: p->total = 129; break;
+        case 4: p->terms = CLM_STREAM | 19; break;
+        case 5: p->rules = 3; break;
+        case 6: p->traces = 0; break;
+        case 7: b[0] = 0; break;
+        case 8: b[0] = 17; break;
+        case 9: b[1] = 17; break; /* a trace-only predicate */
+        case 10: b[2] = CLM_STREAM | 18; break;
+        case 11: b[3] = 99; break;
+        case 12: memset(b + 3, 0xff, 5); break;
+        case 13: b[4] = 1; break;
+        case 14: b[6] = 0; break;
+        case 15: b[7] = 18; break;
+        case 16: b[10] = 1; break;
+        case 17: b[11] = 1; break;
+        case 18: memset(b + 5, 0x80, 3); o->b--; break;
+        case 19: b[0] = 0xa1; break; /* no prior rule */
+        case 20: b[6] = 0x91; break; /* no prior diagnostic */
+        case 21: b[8] = 0x92; break; /* previous clause too short */
+        case 22: b[8] = 0x90; break; /* reserved zero prefix */
+        case 23: b[10] = 0x81; break; /* conditional last clause */
+        case 24: o->c = 259; break; /* truncated nonzero trace count */
+        case 25: p->traces = 0; o->c = 256; break; /* insufficient clauses */
+        case 26: p->traces = 0; o->c = 65536; break;
+        case 27: p->traces = 0; o->c = UINT32_MAX; break;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+
+static void test_wide(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "wide"), 8);
+    for (unsigned j = 0; j < 6; j++) {
+        int width = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        v[F_A] = j & 1 ? 253 : -1;
+        v[F_B] = 7 + (int32_t)(j / 2);
+        const int16_t *fast = clarus_clm_record(&m, 8, v, &width, NULL);
+        const int16_t *trace = clarus_clm_record(&m, 8, v, &width, &entry);
+        CHECK(fast && fast == trace);
+        CHECK_EQ(width, j == 3 ? 1 : 2);
+        CHECK_EQ(entry, j & 1 ? (j == 5 ? 0u : 1u) : 2u);
+    }
+
+    /* With 128 predicates, narrow zero-term and wide 128-term
+       headers must remain distinguishable. */
+    for (int j = 0; j < 4; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 8;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        const uint8_t narrow[] = { 1, 126 | 128, 0, 0, 1, 1, 127, 0 };
+        const uint8_t empty[] = { 0, 0, 1, 127, 0, 0, 0, 0 };
+        const uint8_t wide[] = { 1, 1, 127, 0, 0, 1, 1, 127, 0, 0, 0, 0 };
+        *p = (clm_select){ j == 0 ? 255 : j == 1 ? 128 : j == 2 ? 0 : 128,
+                           j == 3 ? 129 : 128, j == 1 ? 1 : 2, 2 };
+        o->c = 2;
+        o->b = 1u + p->total + (j < 2 ? 2u : 3u);
+        memcpy((uint8_t *)(void *)(p + 1 + p->total), j == 0 ? narrow : j == 1 ? empty : wide,
+               j < 2 ? sizeof narrow : sizeof wide);
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        int width = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+        v[F_A] = 127;
+        CHECK(clarus_clm_record(&m, 8, v, &width, &entry) != NULL);
+        CHECK_EQ(width, j < 2 ? 2 : 1);
+        CHECK_EQ(entry, 0u);
+    }
+    for (int j = 0; j < 9; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 8;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        uint8_t *b = (uint8_t *)(void *)(p + 1 + p->total);
+        switch (j) {
+        case 0: p->terms = 253; break; /* a trace-only predicate */
+        case 1: b[2] = 2; break;       /* unused negation bits */
+        case 2: b[3] = 254; break;
+        case 3: b[13] = 0x9a; break;   /* exceeds the preceding row */
+        case 4: b[14] = 2; break;
+        case 5: b[21] = 255; break;
+        case 6: o->b--; break;
+        case 7: b[0] = 22; break;      /* IDs fit, signs do not */
+        case 8: p->total = 249; break;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+
+/* Reuse the wide fixture's 1048 bytes. Cross each byte-sized limit
+   independently and compare evaluation with and without diagnostics. */
+static void test_extended(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    for (int j = 0; j < 12; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 8;
+        clm_select *p = TB_TAB(copy, CLM_T_INT, clm_select) + o->a;
+        clm_select_ext *ext = (clm_select_ext *)(void *)p;
+        *ext = (clm_select_ext){ { 1, 1, 0, 2 }, 1, 1, 2 };
+        clm_guard *tests = (clm_guard *)(void *)(ext + 1);
+        for (uint16_t i = 0; i < 257; i++)
+            tests[i] = (clm_guard){ F_A, CLM_N_EQ, i };
+        o->c = 2;
+        uint8_t *b = (uint8_t *)(void *)(tests + 257);
+        const uint8_t code[] = { 1, 0, 129, 0, 0, 1, 1, 0, 1, 0, 0, 0 };
+        memcpy(b, code, sizeof code);
+        switch (j) {
+        case 0: break;   /* negate test 256, then reuse it positively for the trace */
+        case 1:
+            ext->terms_hi = ext->total_hi = 0;
+            ext->rules = 256;
+            tests[0].arg = 256;
+            b = (uint8_t *)(void *)(tests + 1);
+            memcpy(b, code, 4);
+            b[2] = 128;
+            for (int k = 0; k < 254; k++) {
+                b[4 + 2 * k] = 0x81; /* reuse the first test */
+                b[5 + 2 * k] = 0;
+            }
+            memcpy(b + 512, code + 4, 8);
+            b[516] = 0;
+            o->b = 3 + 520 / 4;
+            break;
+        case 2: o->b = 1; break;             /* missing extension */
+        case 3: ext->rules = 0; break;
+        case 4: ext->terms_hi = 2; break;    /* more terms than tests */
+        case 5: p->terms = 0; break;         /* trace-only predicate */
+        case 6: b[8] = 129; break;           /* negative trace operand */
+        case 7: b[7] = 1; break;             /* test 257 */
+        case 8: b[0] = 6; break;             /* truncated two-byte operands */
+        case 9: o->b--; break;
+        case 10: b[6] = 0x81; break;          /* prefix across the list boundary */
+        case 11: ext->terms_hi = ext->total_hi = 0; break;
+        }
+        if (j >= 2) {
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+            continue;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+        for (int k = 0; k < 2; k++) {
+            int width = 0;
+            uint32_t entry = CLM_NO_ENTRY;
+            v[F_A] = 256 + k;
+            const int16_t *fast = clarus_clm_record(&m, 8, v, &width, NULL);
+            const int16_t *trace = clarus_clm_record(&m, 8, v, &width, &entry);
+            CHECK(fast && fast == trace);
+            CHECK_EQ(width, k ? 2 : 1);
+            CHECK_EQ(entry, (uint32_t)k);
+        }
+    }
+}
+
+static void test_guard(const uint8_t *base, uint8_t *copy, size_t sz)
+{
+    clarus_clm m;
+    int32_t v[CLARUS_CLM_POS_MAX] = { 0 };
+    const int32_t cases[][5] = {
+        { 33, -2, 1, 90, 1 }, { -7, INT32_MIN, 1, 90, 0 }, { 0, -2, -1, 90, 0 },
+        { 33, -1, 1, 100, 2 }, { 0, -2, 0, 100, 2 }, { INT32_MAX, -2, 1, 100, 2 }
+    };
+
+    CHECK_EQ(clarus_clm_open(&m, base, sz, NULL, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_clm_find(&m, "guard"), 4);
+    CHECK_EQ(clarus_clm_entries(&m, 4), 3u);
+    for (size_t j = 0; j < CLARUS_COUNT(cases); j++) {
+        int32_t answer = 0;
+        uint32_t entry = CLM_NO_ENTRY;
+
+        v[F_A] = cases[j][0];
+        v[F_B] = cases[j][1];
+        v[42] = cases[j][2];
+        CHECK_EQ(clarus_clm_int(&m, 4, v, &answer, NULL), CLARUS_E_OK);
+        CHECK_EQ(answer, cases[j][3]);
+        CHECK_EQ(clarus_clm_int(&m, 4, v, &answer, &entry), CLARUS_E_OK);
+        CHECK_EQ(answer, cases[j][3]);
+        CHECK_EQ(entry, (uint32_t)cases[j][4]);
+    }
+
+    /* Reject corrupt bounds before reading instructions or indexing
+       the truth table, including operands used only for diagnostics. */
+    for (int j = 0; j < 14; j++) {
+        memcpy(copy, base, sz);
+        clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 4;
+        uint8_t *p = TB_TAB(copy, CLM_T_INT, uint8_t) + o->a * 4;
+        switch (j) {
+        case 0: o->a = UINT32_MAX; break;
+        case 1: o->b = 0; break;
+        case 2: o->b--; break;
+        case 3: o->c = 0; break;
+        case 4: o->c = 17; break;
+        case 5: p[2] = 0; break;
+        case 6: p[2] = 5; break;
+        case 7: p[3] = 255; break;
+        case 8: p[4] = 77; break;
+        case 9: p[5] = CLM_N_LEAF; break;
+        case 10: p[6] = 1; break;
+        case 11: p[17] = 5; break;
+        case 12: p[35] = 3; break;
+        case 13: o->set = CLM_NO_SET; break;
+        }
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+    }
+}
+#endif
 
 /* The hand-made model of format 2 or 3 (build_v2). */
 static void test_v2(uint32_t format)
@@ -668,6 +1430,45 @@ static void test_v2(uint32_t format)
         CHECK(row != NULL && width == 1 && row[0] == 9 && entry == 1u);
     }
 
+#ifdef CLARUS_RULE_VM
+    if (format == CLARUS_CLM_FORMAT) {
+        test_guard(base, copy, sz);
+        test_match(base, copy, sz);
+        test_select(base, copy, sz);
+        test_stream(base, copy, sz);
+        test_wide(base, copy, sz);
+        test_extended(base, copy, sz);
+        int out = clarus_clm_find(&m, "fixed");
+        CHECK_EQ(out, 3);
+        CHECK_EQ(clarus_clm_entries(&m, out), 1u);
+        CHECK_EQ(clarus_clm_int(&m, out, feat, &v, &entry), CLARUS_E_OK);
+        CHECK_EQ(v, 500);
+        CHECK_EQ(entry, 0u);
+        CHECK(clarus_clm_record(&m, out, feat, NULL, NULL) == NULL);
+        /* Signed heights and nonnegative durations share a direct output. */
+        memcpy(copy, base, sz);
+        clm_out *height = TB_TAB(copy, CLM_T_OUT, clm_out) + 3;
+        height->unit = CLM_U_INT;
+        height->a = (uint32_t)-5;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
+        CHECK_EQ(clarus_clm_int(&m, out, feat, &v, &entry), CLARUS_E_OK);
+        CHECK_EQ(v, -5);
+        CHECK_EQ(entry, 0u);
+        height->unit = CLM_U_MS;
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        for (int i = 0; i < 5; i++) {
+            memcpy(copy, base, sz);
+            clm_out *o = TB_TAB(copy, CLM_T_OUT, clm_out) + 3;
+            if (i == 0) o->set = CLM_NO_SET;
+            if (i == 1) o->unit = 2;
+            if (i == 2) o->a = 0x80000000u;
+            if (i == 3) o->b = 1;
+            if (i == 4) o->c = 0;
+            CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        }
+    }
+#endif
+
     /* Targeted format 2 corruptions */
     memcpy(copy, base, sz);
     TB_TAB(copy, CLM_T_NODE, uint8_t)[0] |= 0x60u;                      /* reserved op 3 */
@@ -714,10 +1515,14 @@ static void test_v2(uint32_t format)
         TB_HDR(copy)->tab[CLM_T_YES].off = 128;                         /* inside the header */
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
 
-        /* The same block read as format 2 (its header's last span is then padding) finds
-           every leaf's number by counting, and agrees. */
+        /* A format 2 reader must reject the new output. With just the
+           three original outputs it finds each leaf number by counting. */
         memcpy(copy, base, sz);
         TB_HDR(copy)->format = CLARUS_CLM_FORMAT_V2;
+#ifdef CLARUS_RULE_VM
+        CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_DATA);
+        TB_HDR(copy)->tab[CLM_T_OUT].n = 3;
+#endif
         CHECK_EQ(clarus_clm_open(&m, copy, sz, NULL, NULL), CLARUS_E_OK);
         feat[F_A] = 1; feat[F_HIGH] = 0; feat[F_B] = -1;
         CHECK_EQ(clarus_clm_int(&m, 0, feat, &v, &entry), CLARUS_E_OK);
@@ -915,7 +1720,9 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
         memset(&o, 0, sizeof o);
         o.name = name_tree; o.type = CLM_O_TREE_INT; o.set = SET; o.unit = CLM_U_INT;
         o.a = n[CLM_T_NODE]; o.b = t->len[0]; o.c = (uint32_t)t->leaves;
+        uint32_t leaves = 0;
         for (int k = 0; k < t->n; k++) {
+            uint32_t start = n[CLM_T_NODE];
             if (t->op[k] == CLM_N_LEAF) {
                 v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], t->arg[k]);
             } else {
@@ -924,6 +1731,13 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
                 if (format == CLARUS_CLM_FORMAT)
                     v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], &t->yes_leaves[k], 4);
             }
+            /* Independent construction from the next missing block number. */
+            uint32_t boundary = (n[CLM_T_YES] / 4u) * 64u;
+            if (format == CLARUS_CLM_FORMAT_INDEXED && boundary < n[CLM_T_NODE]) {
+                uint32_t word = leaves * 16u + (boundary - start);
+                v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], &word, 4);
+            }
+            leaves += t->op[k] == CLM_N_LEAF;
         }
         v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &o, (uint32_t)sizeof o);
         if (i == 0) {
@@ -960,31 +1774,33 @@ static void test_ranks(void)
     int bad_rank = 0, bad_damage = 0, leaves_seen = 0;
 
     for (int round = 0; round < 60; round++) {
-        size_t s2 = 0, s3 = 0;
-        uint8_t *b2, *b3;
-        clarus_clm m2, m3;
+        size_t s2 = 0, s3 = 0, s4 = 0;
+        uint8_t *b2, *b3, *b4;
+        clarus_clm m2, m3, m4;
         uint32_t ntest = 0;
 
         for (int i = 0; i < R_TREES; i++)
             r_grow(&tr[i], i == 1 && round % 4 == 0 ? 1 : 1 + (int)(rng() % R_NODES));
         b2 = r_build(tr, CLARUS_CLM_FORMAT_V2, &s2);
         b3 = r_build(tr, CLARUS_CLM_FORMAT, &s3);
+        b4 = r_build(tr, CLARUS_CLM_FORMAT_INDEXED, &s4);
         CHECK_EQ(clarus_clm_open(&m2, b2, s2, NULL, NULL), CLARUS_E_OK);
         CHECK_EQ(clarus_clm_open(&m3, b3, s3, NULL, NULL), CLARUS_E_OK);
-        if (m2.blob == NULL || m3.blob == NULL) {
+        CHECK_EQ(clarus_clm_open(&m4, b4, s4, NULL, NULL), CLARUS_E_OK);
+        if (m2.blob == NULL || m3.blob == NULL || m4.blob == NULL) {
             free(b2);
             free(b3);
+            free(b4);
             continue;
         }
-        /* Every leaf of every tree: its value, and its number by CLM_T_YES (format 3), by
-           counting (format 2), and as made, all agree. */
+        /* Verify counting, subtree sizes and checkpoints against each generated leaf. */
         for (int i = 0; i < R_TREES; i++) {
             const rtree *t = &tr[i];
 
             ntest += (uint32_t)(t->leaves - 1);
             for (int k = 0; k < t->n; k++) {
-                int32_t v2 = 0, v3 = 0, v0 = 0;
-                uint32_t e2 = 0, e3 = 0;
+                int32_t v2 = 0, v3 = 0, v4 = 0, v0 = 0;
+                uint32_t e2 = 0, e3 = 0, e4 = 0;
 
                 if (t->op[k] != CLM_N_LEAF)
                     continue;
@@ -993,22 +1809,42 @@ static void test_ranks(void)
                 if (clarus_clm_int(&m2, r_out(i), feat, &v2, &e2) != CLARUS_E_OK ||
                     clarus_clm_int(&m3, r_out(i), feat, &v3, &e3) != CLARUS_E_OK ||
                     clarus_clm_int(&m3, r_out(i), feat, &v0, NULL) != CLARUS_E_OK ||
-                    v2 != t->arg[k] || v3 != t->arg[k] || v0 != t->arg[k] ||
-                    e2 != t->rank[k] || e3 != t->rank[k])
+                    clarus_clm_int(&m4, r_out(i), feat, &v4, &e4) != CLARUS_E_OK ||
+                    v2 != t->arg[k] || v3 != t->arg[k] || v4 != t->arg[k] || v0 != t->arg[k] ||
+                    clarus_clm_int(&m4, r_out(i), feat, &v0, NULL) != CLARUS_E_OK || v0 != t->arg[k] ||
+                    e2 != t->rank[k] || e3 != t->rank[k] || e4 != t->rank[k])
                     bad_rank++;
             }
         }
-        /* Any feature vector at all: the two formats agree. */
+        /* Arbitrary feature vectors also agree. */
         for (int q = 0; q < 200; q++) {
             int i = (int)(rng() % R_TREES);
-            int32_t v2 = 0, v3 = 0;
-            uint32_t e2 = 0, e3 = 1;
+            int32_t v2 = 0, v3 = 0, v4 = 0;
+            uint32_t e2 = 0, e3 = 1, e4 = 1;
 
             for (int d = 0; d < R_DEPTH; d++)
                 feat[d] = rng() % 4 == 0 ? (int32_t)(rng() % 64) - 8 : (int32_t)(rng() % 2001) - 1000;
             if (clarus_clm_int(&m2, r_out(i), feat, &v2, &e2) != CLARUS_E_OK ||
-                clarus_clm_int(&m3, r_out(i), feat, &v3, &e3) != CLARUS_E_OK || v2 != v3 || e2 != e3)
+                clarus_clm_int(&m3, r_out(i), feat, &v3, &e3) != CLARUS_E_OK ||
+                clarus_clm_int(&m4, r_out(i), feat, &v4, &e4) != CLARUS_E_OK ||
+                v2 != v3 || e2 != e3 || v2 != v4 || e2 != e4)
                 bad_rank++;
+        }
+        /* Damage each part of a checkpoint independently, then the table size. */
+        {
+            uint32_t *words = TB_TAB(b4, CLM_T_YES, uint32_t);
+            uint32_t n = TB_HDR(b4)->tab[CLM_T_YES].n;
+            CHECK_EQ(n, (TB_HDR(b4)->tab[CLM_T_NODE].n + 63u) / 64u);
+            for (uint32_t mask = 1; mask <= 16; mask *= 16) {
+                words[round % n] ^= mask;
+                CHECK_EQ(clarus_clm_open(&m4, b4, s4, NULL, NULL), CLARUS_E_DATA);
+                words[round % n] ^= mask;
+            }
+            TB_HDR(b4)->tab[CLM_T_YES].n = n - 1;
+            CHECK_EQ(clarus_clm_open(&m4, b4, s4, NULL, NULL), CLARUS_E_DATA);
+            TB_HDR(b4)->tab[CLM_T_YES].n = n + 1;
+            CHECK_EQ(clarus_clm_open(&m4, b4, s4, NULL, NULL), CLARUS_E_DATA);
+            TB_HDR(b4)->tab[CLM_T_YES].n = n;
         }
         /* A count changed by any amount, anywhere, is refused. */
         CHECK_EQ(TB_HDR(b3)->tab[CLM_T_YES].n, ntest);
@@ -1034,12 +1870,16 @@ static void test_ranks(void)
 
             x = o2[0]; o2[0] = o2[3]; o2[3] = x;
             x = o3[0]; o3[0] = o3[3]; o3[3] = x;
+            clm_out *o4 = TB_TAB(b4, CLM_T_OUT, clm_out);
+            x = o4[0]; o4[0] = o4[3]; o4[3] = x;
+            CHECK_EQ(clarus_clm_open(&m4, b4, s4, NULL, NULL), CLARUS_E_DATA);
             CHECK_EQ(clarus_clm_open(&m2, b2, s2, NULL, NULL), CLARUS_E_OK);
             if (!same && clarus_clm_open(&m3, b3, s3, NULL, NULL) != CLARUS_E_DATA)
                 bad_damage++;
         }
         free(b2);
         free(b3);
+        free(b4);
     }
     CHECK_EQ(bad_rank, 0);
     CHECK_EQ(bad_damage, 0);

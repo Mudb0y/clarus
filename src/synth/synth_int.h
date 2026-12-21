@@ -10,6 +10,7 @@
 #define CLARUS_SYNTH_INT_H
 
 #include "base/base.h"
+#include "synth/coeff.h"
 
 /* ---- tables (generated at build time by tools/gen/gen_synth.c) ------------------------------- */
 
@@ -24,10 +25,6 @@ enum {
 
 /* 2^(i/20) in units of 2^-14. */
 extern const int16_t clarus_synth_pow2_20[CLARUS_SYNTH_POW2_N];
-/* [rate][bw - 10]: pole radius exp(-pi * bw / SR) in Q15. */
-extern const int16_t clarus_synth_decay[CLARUS_SYNTH_RATES][CLARUS_SYNTH_DECAY_N];
-/* [rate][f - 10]: cos(2 * pi * f / SR) in Q15. */
-extern const int16_t clarus_synth_cos[CLARUS_SYNTH_RATES][CLARUS_SYNTH_COS_N];
 /* [rate][tl]: effective (A, B, C) row of the tilt filter, tl = 1..35. */
 extern const int16_t clarus_synth_tilt[CLARUS_SYNTH_RATES][CLARUS_SYNTH_TILT_MAX + 1][3];
 /* Quarter-sine of amplitude 0.0002 in Q15, truncated. */

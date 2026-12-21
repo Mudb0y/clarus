@@ -4,15 +4,15 @@
  * Every table is generated in double precision from its analytical formula:
  *
  *   clarus_synth_pow2_20        round(2^14 * 2^(i/20)), i = 0..19
- *   clarus_synth_decay[rate]    round(2^15 * exp(-pi * bw / SR)), bw = 10..4000
- *   clarus_synth_cos[rate]      round(2^15 * cos(2 pi f / SR)), f = 10..5000
+ *   clarus_synth_decay          round(2^15 * exp(-pi * bw / SR)), bw = 10..4000
+ *   clarus_synth_cos            round(2^15 * cos(2 pi f / SR)), f = 10..5000
  *   clarus_synth_tilt[rate]     effective rows (A, B, C) of the tilt filter for tl = 1..35,
  *                            found by bisection between the four endpoints with three special-case
  *                            adjustments
  *   clarus_synth_flutter_sine   floor(6.5536 * sin(pi i / 100)), i = 0..49; [50] = 0
  *   clarus_synth_flutter_rate   round(2 pi f 2^15 / 1000), f = 12.7, 7.1, 4.7
  *
- * Only the two native rates (8000, 11025 Hz) and active tilt rows 1..35 are emitted.
+ * The 11025 Hz decay and cosine use the even entries emitted by gen_wide.
  *
  * Before printing, self-checks verify anchor values across all tables and tilt search steps.
  * tests/unit/t_synth_tables.c independently checks the compiled tables and their hashes.
@@ -22,6 +22,8 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+#include "ramp.h"
 
 #define PI 3.14159265358979323846
 
@@ -324,6 +326,7 @@ static void print_list(const long *v, int n, const char *indent)
 int main(void)
 {
     static long buf[COS_N];
+    static int16_t curve[COS_N];
     static row tilt[2][TILT_ROWS];
     static int steps[2][TILT_ROWS];
 
@@ -364,27 +367,12 @@ int main(void)
     puts("};");
     puts("");
 
-    puts("const int16_t clarus_synth_decay[CLARUS_SYNTH_RATES][CLARUS_SYNTH_DECAY_N] = {");
-    for (int ri = 0; ri < 2; ri++) {
-        printf("    {   /* %d Hz */\n", rate_hz[ri]);
-        for (int bw = 10; bw <= 4000; bw++)
-            buf[bw - 10] = decay(rate_hz[ri], bw);
-        print_list(buf, DECAY_N, "        ");
-        puts("    },");
-    }
-    puts("};");
-    puts("");
-
-    puts("const int16_t clarus_synth_cos[CLARUS_SYNTH_RATES][CLARUS_SYNTH_COS_N] = {");
-    for (int ri = 0; ri < 2; ri++) {
-        printf("    {   /* %d Hz */\n", rate_hz[ri]);
-        for (int f = 10; f <= 5000; f++)
-            buf[f - 10] = cosine(rate_hz[ri], f);
-        print_list(buf, COS_N, "        ");
-        puts("    },");
-    }
-    puts("};");
-    puts("");
+    for (int bw = 10; bw <= 4000; bw++)
+        curve[bw - 10] = (int16_t)decay(rate_hz[0], bw);
+    print_ramps("clarus_decay_8k", curve, DECAY_N, 32);
+    for (int f = 10; f <= 5000; f++)
+        curve[f - 10] = (int16_t)cosine(rate_hz[0], f);
+    print_ramps("clarus_cos_8k", curve, COS_N, 16);
 
     puts("/* The effective rows (A, B, C); row 0 is not a filter (tl = 0 switches the filter off). */");
     puts("const int16_t clarus_synth_tilt[CLARUS_SYNTH_RATES][CLARUS_SYNTH_TILT_MAX + 1][3] = {");

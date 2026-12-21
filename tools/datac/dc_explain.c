@@ -5,8 +5,8 @@
  * which tests it was reached. The answer comes from the engine's evaluator (src/pack/clm.c is
  * compiled into this program); the walk printed beside it is reconstructed from the model's tables
  * and verified against the evaluator. A model compiled in the same run from its text is explained
- * with source line numbers and accepts symbolic vocabulary names; a model read from a pack is
- * queried and answered in numbers.
+ * with source line numbers and symbolic vocabulary names. A compiled pack also knows
+ * the names of its inventory sounds and phonemes.
  *
  * --eval MODEL answers one query per line from standard input in machine-readable form
  * (see docs/FORMATS.md).
@@ -15,12 +15,39 @@
 #include <string.h>
 
 #include "datac_int.h"
+#include "dc_accent.h"
+#include "dc_select.h"
+#include "model/feat.h"
+#include "model/voice.h"
+#include "utt/utt.h"
 #include "pack/clm_int.h"
 
 #define TABP(h, t, type) ((const type *)(const void *)((const uint8_t *)(h) + (h)->tab[t].off))
 
+/* Group membership is resolved at compile time. The pack retains
+   the resulting predicates but no longer needs the source names. */
+int dc_list_groups(const clarus_datac *dc)
+{
+    if (!dc->sound_groups) {
+        fputs("clarus-datac: no shared sound groups defined\n", stderr);
+        return -1;
+    }
+    for (const dc_group *g = dc->sound_groups; g; g = g->next) {
+        fputs(g->name, stdout);
+        for (int j = 0; j < g->n; j++) {
+            int k = g->members[j];
+            const char *name = k == CLARUS_SOUND_PAUSE ? "pause" : dc->sound[k].name;
+            putchar('\t');
+            dc_print_escaped(stdout, name, strlen(name));
+        }
+        putchar('\n');
+    }
+    return fflush(stdout) == 0 && !ferror(stdout) ? 0 : -1;
+}
+
 typedef struct asked {
     clarus_datac          *dc;
+    const clarus_pack     *pack;
     clarus_clm             e;
     const clm_hdr      *h;
     const dc_dbg_model *dbg;            /* NULL for a model read from a pack */
@@ -34,6 +61,7 @@ static int open_model(clarus_datac *dc, const clarus_pack *p, const char *name, 
 
     memset(a, 0, sizeof *a);
     a->dc = dc;
+    a->pack = p;
     if (strlen(name) > CLARUS_PACK_NAME_N - 1 - 6) {
         fprintf(stderr, "clarus-datac: '%s' cannot name a model\n", name);
         return -1;
@@ -74,7 +102,35 @@ static int feature_pos(const asked *a, int set, const char *name, int *use)
     return -1;
 }
 
-/* A value: a whole number, or a symbol of the feature's vocabulary where the text is at hand. */
+/* A pack has no debug vocabulary. Its optional inventory still gives
+   the symbols in ID order. Bound every read by the fixed field width. */
+static bool inventory_value(const asked *a, int use, const char *s, int32_t *out)
+{
+    clarus_clm_feat f;
+    if (!clarus_clm_uses(&a->e, use, NULL, NULL, &f) ||
+        (f.domain != CLARUS_FD_SOUND && f.domain != CLARUS_FD_PHONEME))
+        return false;
+    bool sound = f.domain == CLARUS_FD_SOUND;
+    const clarus_pk_dirent *d = clarus_pack_find(a->pack, sound ? "sounds" : "phonemes");
+    size_t stride = sound ? sizeof(clarus_pk_sound) : sizeof(clarus_pk_phoneme);
+    uint8_t name[64];
+    int n = clarus_datac_unescape(s, name, sizeof name);
+    if (!d || d->count > 0xfffeu || d->size != d->count * stride || n <= 0 ||
+        (size_t)n >= (sound ? sizeof(((clarus_pk_sound *)0)->name) : sizeof(((clarus_pk_phoneme *)0)->sym)))
+        return false;
+    const uint8_t *base = clarus_pack_data(a->pack, d);
+    for (uint32_t i = 0; i < d->count; i++) {
+        const char *symbol = sound ? ((const clarus_pk_sound *)(const void *)base)[i].name :
+                                     ((const clarus_pk_phoneme *)(const void *)base)[i].sym;
+        if (!memcmp(name, symbol, (size_t)n + 1)) {
+            *out = (int32_t)i;
+            return true;
+        }
+    }
+    return false;
+}
+
+/* Preserve numeric IDs in pack queries, even if a symbol is a digit. */
 static bool value_of(const asked *a, int use, const char *s, int32_t *out)
 {
     long long v;
@@ -89,9 +145,30 @@ static bool value_of(const asked *a, int use, const char *s, int32_t *out)
                     return true;
                 }
     }
-    if (!clarus_datac_int(s, INT32_MIN, INT32_MAX, &v))
+    if (clarus_datac_int(s, INT32_MIN, INT32_MAX, &v)) {
+        *out = (int32_t)v;
+        return true;
+    }
+    if (use < 0 || (!a->dbg && !a->dc->symbols))
         return false;
-    *out = (int32_t)v;
+    if (!a->dbg && inventory_value(a, use, s, out))
+        return true;
+    /* Local names win over the portable spellings used in voice rules. */
+    clarus_clm_feat f;
+    if (!clarus_clm_uses(&a->e, use, NULL, NULL, &f))
+        return false;
+    if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "pause"))
+        *out = CLARUS_SOUND_PAUSE;
+    else if (f.domain == CLARUS_FD_SOUND && !strcmp(s, "notyet"))
+        *out = CLARUS_FEAT_NOTYET;
+    else if (f.domain == CLARUS_FD_PHONEME && !strcmp(s, "inserted"))
+        *out = CLARUS_OF_INSERTED;
+    else if ((f.domain == CLARUS_FD_SOUND || f.domain == CLARUS_FD_PHONEME ||
+              f.domain == CLARUS_FD_STRESS || f.domain == CLARUS_FD_CLASS) &&
+             !strcmp(s, "edge"))
+        *out = CLARUS_FEAT_EDGE;
+    else
+        return false;
     return true;
 }
 
@@ -167,8 +244,451 @@ static const char *where(const asked *a, int out, bool node, uint32_t index, cha
     if (x != NULL && !node && (int)index < x->nentry)
         line = x->entry_line[index];
     if (line > 0)
-        snprintf(buf, cap, "%s:%d", a->dbg->file->path, line);
+        snprintf(buf, cap, "%s:%d", x->source ? x->source : a->dbg->file->path, line);
     return buf;
+}
+
+bool dc_set_test(const clm_hdr *h, unsigned set, int32_t v)
+{
+    const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + set;
+    const uint32_t *words = TABP(h, CLM_T_BITS, uint32_t) + s->bits;
+
+    if (v >= 0 && (uint32_t)v < s->nbits)
+        return (words[(uint32_t)v / 32] >> ((uint32_t)v % 32)) & 1u;
+    words += (s->nbits + 31u) / 32u;
+    for (unsigned j = 0; j < s->nloose; j++)
+        if ((int32_t)words[j] == v)
+            return true;
+    return false;
+}
+
+static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, const clm_guard *t,
+                      bool diagnostic, bool negate)
+{
+    const char *name = feature_name(a, o->set, t->feat);
+    int32_t v = feat[t->feat], arg = t->op == CLM_G_HIGH_LT ? t->arg : (int16_t)t->arg;
+    bool hit;
+
+    printf("  %s%s = %d", diagnostic ? "diagnostic only, " : "", name, (int)v);
+    if (t->op == CLM_N_IN) {
+        int use;
+        hit = dc_set_test(a->h, t->arg, v);
+        const char *const *labels = dc_adjustment_labels(name);
+        bool shown = false;
+        printf("%s", negate ? " not in" : " in");
+        if (labels) {
+            if (dc_set_test(a->h, t->arg, CLARUS_FEAT_EDGE)) {
+                printf(" edge");
+                shown = true;
+            }
+            for (int k = 0; labels[k]; k++)
+                if (dc_set_test(a->h, t->arg, k)) {
+                    printf(" %s", labels[k]);
+                    shown = true;
+                }
+        } else if (a->dbg && feature_pos(a, o->set, name, &use) >= 0 && a->dbg->use[use].nsym) {
+            const dc_dbg_use *u = &a->dbg->use[use];
+            for (int k = 0; k < u->nsym; k++)
+                if (dc_set_test(a->h, t->arg, u->sym[k].value)) {
+                    putchar(' ');
+                    dc_print_escaped(stdout, u->sym[k].name, strlen(u->sym[k].name));
+                    shown = true;
+                }
+        }
+        if (!shown)
+            printf(" set %u", t->arg);
+    } else {
+        hit = clm_compare(t, v);
+        const char *op = t->op == CLM_N_LT || t->op == CLM_G_HIGH_LT ? (negate ? ">=" : "<") :
+                         ((t->op == CLM_N_EQ) != negate ? "==" : "!=");
+        printf(" %s %d", op, (int)arg);
+    }
+    hit = hit != negate;
+    printf(" (%s)\n", hit ? "yes" : "no");
+    return hit;
+}
+
+/* Walk the same bytes independently. For a long program show only
+   the conditions that selected the winning source line. */
+static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *feat, const clm_out *o,
+                            unsigned *row, unsigned *span_row, unsigned *trace, uint32_t *result)
+{
+    unsigned rules = clm_rule_count(p), total = clm_test_count(p);
+    const uint8_t *code = clm_clauses(p);
+    uint32_t at = 0, size = (o->b - clm_header_words(p) - total) * 4u;
+    /* Rebuild the complete condition list to show the author every
+       predicate, even if the VM reused its earlier result. */
+    uint16_t ops[CLM_STREAM];
+    bool chosen = false, wide = clm_wide(p);
+    uint32_t ends[CLM_STREAM], length = 0;
+    unsigned depth = 0;
+    const uint32_t *band = o->type == CLM_O_BAND ? (const uint32_t *)(const void *)code : NULL;
+    unsigned split = band ? clm_band_rules(band) : 0;
+    uint32_t level = 0;
+    if (band)
+        at = clm_band_words(band) * 4u;
+    if (clm_blocks(o->type) && !clm_read_uleb(code, size, &at, &length))
+        return false;
+    unsigned drop = 0;
+    for (unsigned j = 0; j < rules + o->c; j++) {
+        unsigned n;
+        uint32_t id = 0;
+        if (band && j == split) {
+            if (!chosen || !clm_read_uleb(code, size, &at, &length))
+                return false;
+            chosen = false;
+            depth = 0;
+            level = *result;
+        }
+        if (clm_blocks(o->type) && j < rules) {
+            /* Walk even the skipped blocks to recover source row numbers. */
+            while (depth && at == ends[depth - 1])
+                depth--;
+            for (;;) {
+                uint32_t span;
+                if (!clm_read_uleb(code, size, &at, &id))
+                    return false;
+                if (clm_block_result(o->type, &id))
+                    break;
+                if (depth >= CLM_STREAM || !clm_read_uleb(code, size, &at, &span))
+                    return false;
+                ops[depth] = (uint16_t)((id >> 1) | ((id & 1) ? DC_NEGATE : 0));
+                ends[depth++] = at + span;
+            }
+            n = depth;
+        } else if (clm_tagged_blocks(o->type)) {
+            if (j + 1 == rules + o->c) {
+                n = 0;   /* implicit final clause */
+            } else {
+                while (!drop) {
+                    unsigned test;
+                    if (depth >= CLM_STREAM || !clm_trace_step(code, size, &at, &test, &drop))
+                        return false;
+                    ops[depth++] = (uint16_t)test;
+                }
+                n = depth--;
+                drop--;
+            }
+        } else {
+            unsigned tag = code[at++], prefix = clm_clause_prefix(tag);
+            unsigned suffix = clm_clause_suffix(tag);
+            n = prefix + suffix;
+            const uint8_t *signs = code + at;
+            if (wide && j < rules)
+                at += (suffix + 7u) / 8u;
+            for (unsigned k = 0; k < suffix; k++) {
+                if (!p->rules) {
+                    ops[prefix + k] = (uint16_t)(code[at + 2 * k] | ((unsigned)code[at + 2 * k + 1] << 8));
+                    continue;
+                }
+                unsigned op = code[at + k];
+                bool neg = wide ? j < rules && (signs[k / 8] & (1u << (k & 7))) :
+                                  (op & CLM_STREAM) != 0;
+                ops[prefix + k] = (uint16_t)((wide ? op : op & CLM_TEST_ID) | (neg ? DC_NEGATE : 0));
+            }
+            at += p->rules ? suffix : 2 * suffix;
+            if (j < rules && !clm_read_uleb(code, size, &at, &id))
+                return false;
+        }
+        if (chosen && j < rules)
+            continue;
+        unsigned k;
+        for (k = 0; k < n; k++) {
+            const clm_guard *t = clm_select_tests(p) + (ops[k] & DC_TEST_ID);
+            int32_t v = feat[t->feat];
+            bool hit = t->op == CLM_N_IN ? dc_set_test(a->h, t->arg, v) : clm_compare(t, v);
+            if (hit == ((ops[k] & DC_NEGATE) != 0))
+                break;
+        }
+        if (k != n)
+            continue;
+        if (j >= rules) {
+            *trace = j - rules;
+            return chosen;
+        }
+        if (band && j >= split) {
+            *span_row = j;
+            *result = clm_band_record(band, level, id);
+            /* A fixed placement is authored with the level. It masks
+               the second decision, including its source predicates. */
+            for (const dc_select *s = a->dc->adjustments; s; s = s->next)
+                if (s->band && !strcmp(s->name, TABP(a->h, CLM_T_STR, char) + o->name) &&
+                    s->actions[*row].width) {
+                    *span_row = *row;
+                    n = 0;
+                    break;
+                }
+        } else {
+            *result = id;
+            *row = j;
+        }
+        chosen = true;
+        for (k = 0; k < n; k++)
+            show_test(a, o, feat, clm_select_tests(p) + (ops[k] & DC_TEST_ID),
+                      false, (ops[k] & DC_NEGATE) != 0);
+    }
+    return false;
+}
+
+static void explain_idle_level(const int16_t *point)
+{
+    unsigned flags = (unsigned)point[0] >> 4;
+    int offset = point[1], value = point[2];
+    if (flags & (CLARUS_VC_FLOOR | CLARUS_VC_IDLE_OWN))
+        printf("use %d dB at idle zero, otherwise ", value);
+    else if (flags & CLARUS_VC_IDLE_ZERO)
+        printf("keep zero at idle zero, otherwise ");
+    else if (flags & CLARUS_VC_IDLE_LOW)
+        printf("use zero below 10 dB, otherwise ");
+    printf("use %sidle level", flags & CLARUS_VC_IDLE_11K ? "full-rate " : "");
+    if (offset)
+        printf(" %+d dB", offset);
+    if (value && !(flags & (CLARUS_VC_FLOOR | CLARUS_VC_IDLE_OWN)))
+        printf(" plus %d times tilt divided by 40", value);
+    if ((flags & CLARUS_VC_FLOOR) || offset < 0 || value < 0)
+        printf(", floor at %d dB", flags & CLARUS_VC_FLOOR ? value : 0);
+    putchar('\n');
+}
+
+static int explain_select(const asked *a, int out, const clm_out *o, const int32_t *feat, uint32_t entry)
+{
+    const clm_select *p = TABP(a->h, CLM_T_INT, clm_select) + o->a;
+    char at[1024];
+    unsigned row = 0, span_row = 0, trace = 0;
+    uint32_t result = 0;
+    if (clm_streamed(p)) {
+        if (!explain_clauses(a, p, feat, o, &row, &span_row, &trace, &result))
+            return -1;
+    } else {
+        const clm_case *rows = clm_cases(p), *diag = rows + p->rules;
+        unsigned bits = 0;
+        for (unsigned j = 0; j < p->total; j++)
+            if (show_test(a, o, feat, clm_select_tests(p) + j, j >= p->terms, false))
+                bits |= 1u << j;
+        row = clm_choose(rows, bits);
+        result = rows[row].result;
+        trace = diag[clm_choose(diag, bits)].result;
+    }
+    if (o->type == CLM_O_BAND) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *tf = NULL;
+        if (!rec || width < 1 || width > 3 || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
+            return -1;
+        const char *name = TABP(a->h, CLM_T_STR, char) + o->name;
+        bool formant = !strcmp(name, "F4") || !strcmp(name, "F5");
+        printf("  level ");
+        if (width == 1)
+            printf("omit");
+        for (int j = 1; j < width; j++) {
+            if (j == 2 && rec[1] == rec[2])
+                break;
+            if (j == 2)
+                putchar(',');
+            if (rec[j] < 0 || (formant && rec[j] < 1000))
+                printf("raw(%d)", (int)rec[j]);
+            else
+                printf("%dHz", (int)rec[j]);
+        }
+        if (*where(a, out, true, row, at, sizeof at))
+            printf(" (%s)", at);
+        printf("\n  span ");
+        if (width == 1)
+            printf("none");
+        else if (width == 3)
+            printf("%s", tf[1].a == CLARUS_AN_A ? "repeat" : tf[1].a == CLARUS_AN_R ? "release" : "end");
+        else if (tf->num)
+            printf("%s", tf->b == CLARUS_AN_R ? "mid-interior" : "mid-rest");
+        else if (tf->offset)
+            printf("%s+%dms", tf->a == CLARUS_AN_S ? "start" : "transition", (int)tf->offset);
+        else
+            printf("%s", tf->a == CLARUS_AN_R ? "at-release" : tf->a == CLARUS_AN_B ? "at-end" : "point");
+        if (*where(a, out, true, span_row, at, sizeof at))
+            printf(" (%s)", at);
+        printf(", record %u\n", result);
+        return trace == entry ? 0 : -1;
+    }
+    printf("  %s %u", row + 1 == clm_rule_count(p) ? "otherwise" : "rule", row + 1);
+    if (*where(a, out, true, row, at, sizeof at))
+        printf(" (%s)", at);
+    if (o->type == CLM_O_HEIGHT) {
+        int32_t h = clm_zz_decode(result), value, tonal = 0;
+        int frame = clarus_clm_find(&a->e, "frame.tonal");
+        if (frame >= 0 && clarus_clm_int(&a->e, frame, feat, &tonal, NULL) != CLARUS_E_OK)
+            return -1;
+        if (tonal) {
+            const dc_dbg_out *x = a->dbg && out < a->dbg->nout ? &a->dbg->out[out] : NULL;
+            if (x && x->contour_line && row < (unsigned)x->nnode && x->contour_line[row])
+                printf(", contour (%s:%d)", x->source, x->contour_line[row]);
+            if (x && x->decline && row < (unsigned)x->nnode && x->decline[row].line) {
+                const dc_decline_point *pnt = x->decline + row;
+                printf(", decline (%s:%d) at %d/%d", x->source, pnt->line, (int)pnt->syllable, (int)pnt->length);
+                if (pnt->by_role)
+                    printf(" by role");
+            }
+            printf(", tone %d %d\n", (int)(h >> 7) * 8, (int)((h & 127) - 4) * 4);
+        } else
+            printf(", height %d%%\n", (int)h);
+        return trace == entry && clarus_clm_int(&a->e, out, feat, &value, NULL) == CLARUS_E_OK &&
+               value == h ? 0 : -1;
+    }
+    if (o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG || o->type == CLM_O_COUNT) {
+        int32_t value;
+        if (o->type == CLM_O_DURATION) {
+            int speed = clarus_clm_find(&a->e, "speed.unit");
+            int32_t units = 1;
+            if (speed >= 0 && clarus_clm_int(&a->e, speed, feat, &units, NULL) != CLARUS_E_OK)
+                return -1;
+            if (units == 10)
+                printf(", duration %u.%ums\n", result / 10u, result % 10u);
+            else if (units == 1)
+                printf(", duration %ums\n", result);
+            else
+                printf(", duration %u ticks at %d ticks/ms\n", result, units);
+        } else if (o->type == CLM_O_LENGTH)
+            printf(", duration %u\n", result);
+        else if (o->type == CLM_O_COUNT)
+            printf(", %u pitch target%s\n", result, result == 1 ? "" : "s");
+        else if (o->set == CLARUS_FS_PITCH)
+            printf(", %s syllable\n", result ? "previous" : "current");
+        else if (!strcmp(clarus_clm_output_name(&a->e, out), "split"))
+            printf(", %s transition\n", result ? "divided" : "single");
+        else
+            printf(", transition pitch target %s\n", result ? "on" : "off");
+        return trace == entry && clarus_clm_int(&a->e, out, feat, &value, NULL) == CLARUS_E_OK &&
+               (uint32_t)value == result ? 0 : -1;
+    }
+    printf(", record %u\n", result);
+    const char *name = clarus_clm_output_name(&a->e, out);
+    if (o->type == CLM_O_PLACE && o->set == CLARUS_FS_LOCAL) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *tf = NULL;
+        if (!rec || width < 1 || clarus_clm_shape(&a->e, rec[0], &tf) != width - 1)
+            return -1;
+        if (width == 1)
+            printf("  omit %s\n", name);
+        for (int i = 0; i < width - 1; i++) {
+            printf("  %s point %d, %d at %s", name, i + 1, rec[i + 1], clarus_clm_anchor_name(tf[i].a));
+            if (tf[i].num)
+                printf(">%s@%u/%u", clarus_clm_anchor_name(tf[i].b), (unsigned)tf[i].num, (unsigned)tf[i].den);
+            if (tf[i].offset)
+                printf("%+d", (int)tf[i].offset);
+            putchar('\n');
+        }
+    } else if (o->type == CLM_O_PLACE) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *tf = NULL;
+        if (!rec || width != 2 || clarus_clm_shape(&a->e, rec[0], &tf) != 1)
+            return -1;
+        dc_explain_placement(rec[1], tf);
+    } else if (!strcmp(name, "FL") || !strcmp(name, "FTP") || !strcmp(name, "FTZ")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        const clarus_clm_tform *forms = NULL;
+        if (!rec || (width != 1 && width != 3) || clarus_clm_shape(&a->e, rec[0], &forms) != width - 1)
+            return -1;
+        if (width == 1)
+            printf("  omit %s\n", name);
+        else
+            printf("  hold %s at %d%s from %s to %s\n", name, rec[1], !strcmp(name, "FL") ? "" : " Hz",
+                   forms[0].a == CLARUS_AN_S ? "start" : "transition-end",
+                   forms[1].a == CLARUS_AN_R ? "release" : "syllable-end");
+    } else if (!strcmp(name, "OQ.voice") || !strcmp(name, "DI.voice")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (!rec)
+            return -1;
+        for (int i = 0; i + 2 < width; i += 3) {
+            int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+            printf("  %.2s point %d, ", name, i / 3 + 1);
+            if (rec[i] == CLARUS_VC_KEEP)
+                puts("keep original value");
+            else if (rec[i] == CLARUS_VC_THIRD)
+                puts("use one third of idle");
+            else if (rec[i] == idle && !rec[i + 1])
+                puts("use idle value");
+            else if (rec[i] == idle)
+                printf("offset idle by %+d, clamped at zero\n", rec[i + 1]);
+            else
+                printf("add %d times tilt divided by 40 to the original value\n", rec[i + 2]);
+        }
+    } else if (!strcmp(name, "F4.voice") || !strcmp(name, "F5.voice")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (!rec)
+            return -1;
+        if (width == 0)
+            printf("  use shared voice adjustment for %.2s\n", name);
+        for (int i = 0; i + 2 < width; i += 3) {
+            int idle = CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4);
+            const char *how = rec[i] == CLARUS_VC_KEEP ? "keep original frequency" :
+                              rec[i] == idle ? "use idle frequency" :
+                              rec[i] == (idle | (CLARUS_VC_UNMAPPED << 4)) ? "use capped idle without remapping" : NULL;
+            if (how && !rec[i + 1] && !rec[i + 2])
+                printf("  %.2s point %d, %s\n", name, i / 3 + 1, how);
+        }
+    } else if (!strcmp(name, "AF.voice") || !strcmp(name, "AV.voice") || !strcmp(name, "TL.voice") ||
+               !strcmp(name, "AH.voice") ||
+               (name[0] == 'A' && name[1] >= '2' && name[1] <= '5' && !strcmp(name + 2, "F.voice"))) {
+        int len = name[2] == '.' ? 2 : 3;
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (!rec)
+            return -1;
+        if (!width)
+            printf("  use shared voice adjustment for %.*s\n", len, name);
+        for (int i = 0; i + 2 < width; i += 3) {
+            printf("  %.*s point %d, ", len, name, i / 3 + 1);
+            if (rec[i] == CLARUS_VC_KEEP)
+                printf("keep original level\n");
+            else if (rec[i] == CLARUS_VC_ABS)
+                printf("set level to %d dB\n", rec[i + 1]);
+            else if (rec[i] == CLARUS_VC_BREATH) {
+                printf("keep the original level at zero full-rate tilt, otherwise add %+d dB", rec[i + 1]);
+                printf(" and one tenth of (idle %+d dB), floor at zero\n", rec[i + 2]);
+            } else if (rec[i] & (CLARUS_VC_IDLE_BASE << 4))
+                explain_idle_level(rec + i);
+            else if (rec[i + 2]) {
+                const char *term = (rec[i] & (CLARUS_VC_TILT_11K << 4)) ? "full-rate tilt" : "tilt";
+                printf("add %d times %s divided by 40", rec[i + 2], term);
+                if (rec[i + 1])
+                    printf(" and %+d dB", rec[i + 1]);
+                printf(" to the original level, floor at zero\n");
+            } else
+                printf("adjust original level by %+d dB, floor at zero\n", rec[i + 1]);
+        }
+    } else if (name[0] == 'B' && name[1] >= '1' && name[1] <= '5' && !strcmp(name + 2, ".voice")) {
+        int width = 0;
+        const int16_t *rec = clarus_clm_record(&a->e, out, feat, &width, NULL);
+        if (rec && (width == 3 || (width == 6 && !memcmp(rec, rec + 3, 3 * sizeof *rec))) && !rec[2]) {
+            const char *points = width == 3 ? "one endpoint" : "both endpoints";
+            if (rec[0] == CLARUS_VC_KEEP)
+                printf("  keep %.2s at %s\n", name, points);
+            else if (rec[0] == (CLARUS_VC_LIN | (CLARUS_VC_IDLE_BASE << 4)))
+                printf("  set %.2s to idle %+d Hz at %s\n", name, rec[1], points);
+        }
+    }
+    return trace == entry ? 0 : -1;
+}
+
+static int explain_guard(const asked *a, const clm_out *o, const int32_t *feat, int32_t value, uint32_t entry)
+{
+    const clm_result *p = TABP(a->h, CLM_T_INT, clm_result) + o->a;
+    unsigned bits = 0;
+    bool matched = true;
+
+    for (unsigned j = 0; j < p->total; j++) {
+        const clm_guard *t = clm_guards(p) + j;
+        bool hit = show_test(a, o, feat, t, j >= p->terms, false);
+        if (hit)
+            bits |= 1u << j;
+        else if (j < p->terms)
+            matched = false;
+    }
+    printf("  %s, return %d\n", matched ? "matched" : "otherwise", (int)value);
+    return value == (matched ? p->yes : p->no) && clm_guard_entries(p)[bits] == entry ? 0 : -1;
 }
 
 int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *const *assign, int nassign)
@@ -181,6 +701,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     char why[160], at[512];
     int out, rc;
 
+    if (!strcmp(what, "segments/seg"))
+        return dc_explain_segments(dc, p, assign, nassign);
     if (output == NULL || output[1] == '\0') {
         fprintf(stderr, "clarus-datac: --explain takes MODEL/OUTPUT, as timing/lead\n");
         return -1;
@@ -197,6 +719,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
         return -1;
     }
     o = TABP(a.h, CLM_T_OUT, clm_out) + out;
+    if (o->type == CLM_O_MATCH)
+        return dc_accent_explain(&a.e, out, a.dbg ? a.dbg->out + out : NULL, assign, nassign);
     memset(feat, 0, sizeof feat);
     memset(args, 0, sizeof args);
     if (!read_inputs(&a, o, assign, nassign, feat, args, why, sizeof why)) {
@@ -213,6 +737,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
         }
         printf("%s %s: %d  (a form of %u step%s)\n", a.section, output, (int)value, (unsigned)o->b,
                o->b == 1 ? "" : "s");
+        if (a.dbg && !strcmp(a.section, "model/voice"))
+            dc_explain_voice(dc, output, args);
         return 0;
     }
     if (o->type == CLM_O_TABLE) {
@@ -243,7 +769,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     }
 
     /* A tree: the evaluator's answer first, then the way to it. */
-    if (o->type == CLM_O_TREE_REC) {
+    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
         int width = 0;
         const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 
@@ -265,6 +791,16 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
+    if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || clm_blocks(o->type))
+        return explain_select(&a, out, o, feat, entry);
+    if (o->type == CLM_O_GUARD)
+        return explain_guard(&a, o, feat, value, entry);
+    if (o->type == CLM_O_FIXED) {
+        printf("  fixed value, independent of context\n");
+        if (!strcmp(a.section, "model/pitch"))
+            dc_explain_pitch(output, value);
+        return 0;
+    }
     if (clm_is_code(a.h->format)) {      /* counts by itself, so it checks format 3's CLM_T_YES */
         const uint8_t *code = TABP(a.h, CLM_T_NODE, uint8_t);
         uint32_t pos = o->a, end = o->a + o->b, nidx = 0, lidx = 0;
@@ -294,18 +830,7 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
             name = feature_name(&a, o->set, feat_pos);
             v = feat[feat_pos];
             if (op == CLM_N_IN) {
-                const clm_set_v2 *s = TABP(a.h, CLM_T_SET, clm_set_v2) + arg;
-                const uint32_t *words = TABP(a.h, CLM_T_BITS, uint32_t) + s->bits;
-
-                yes = false;
-                if (v >= 0 && (uint32_t)v < s->nbits)
-                    yes = (words[(uint32_t)v / 32] >> ((uint32_t)v % 32)) & 1u;
-                else if (s->nloose > 0) {
-                    const uint32_t *loose = words + ((uint32_t)s->nbits + 31u) / 32u;
-
-                    for (uint32_t k = 0; k < s->nloose; k++)
-                        yes = yes || (int32_t)loose[k] == v;
-                }
+                yes = dc_set_test(a.h, (unsigned)arg, v);
                 printf("  ? %s in set %d", name, (int)arg);
             } else if (op == CLM_N_LT) {
                 yes = v < arg;
@@ -498,7 +1023,9 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 printf("= %d\n", (int)value);
             else
                 printf("! %s\n", clarus_err_name(rc));
-        } else if (o->type == CLM_O_TREE_REC) {
+        } else if (o->type == CLM_O_MATCH) {
+            dc_accent_eval(&a.e, out);
+        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
             int width = 0;
             const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 

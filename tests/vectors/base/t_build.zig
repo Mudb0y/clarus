@@ -490,6 +490,34 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     if (std.mem.find(u8, shared, "lang/en/src") != null)
         bad(t, "the shared directory's own sources: the command holds '-Ilang/en/src'", .{});
     if (std.mem.count(u8, got, "lang/en/src/word.c") != 1) bad(t, "a shared source is compiled more than once", .{});
+
+    // Keep both forms on disk. Check the actual inputs of the pack command in each mode.
+    const scripts = [_][]const u8{
+        "groups.rules",  "realise.rules", "timing.rules", "timing.layout", "nucleus.rules",
+        "pitch.rules",   "pitch.layout",  "counts.rules", "targets.rules", "targets.layout",
+        "voicing.rules", "voice.rules",
+    };
+    const trees = [_][]const u8{ "realise.clm", "timing.clm", "pitch.clm", "targets.clm", "voice.clm" };
+    try t.write(t.fmt("{s}/lang/voice.rules", .{dry}), "");
+    try t.write(t.fmt("{s}/lang/en/verbs.rules", .{dry}), "");
+    for (scripts ++ trees) |name|
+        try t.write(t.fmt("{s}/lang/enus/data/{s}", .{ dry, name }), "");
+    for ([_]bool{ true, false }) |vm| {
+        d = try build(t, zig, dry, if (vm) &.{ "install", linux } else &.{ "install", linux, "-Drule-vm=false" });
+        const mode = if (vm) "the default build" else "the reference build";
+        d.must(mode, &.{"pack_enus.pack"});
+        const pack = "pack_enus.pack";
+        if (!hasPackRun(d.out, pack, "lang/en/verbs.rules")) bad(t, "{s} omitted shared verb forms", .{mode});
+        if (hasPackRun(d.out, pack, "lang/voice.rules") != vm) bad(t, "{s} selected the wrong shared voice input", .{mode});
+        for (scripts) |name| {
+            if (hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})) != vm)
+                bad(t, "{s} selected the wrong input for {s}", .{ mode, name });
+        }
+        for (trees) |name| {
+            if (hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})) == vm)
+                bad(t, "{s} selected the wrong input for {s}", .{ mode, name });
+        }
+    }
 }
 
 /// Runs `zig build --verbose ARGS` in the tree of stand-ins, in its one cache.

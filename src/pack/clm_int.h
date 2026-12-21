@@ -10,14 +10,15 @@
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
  *
- * Three formats are read (pack/clm.h):
+ * Four formats are read (pack/clm.h):
  *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
  *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
  *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves
  *      of every subtree the walk passes over, so it costs the size of the tree.
  *   3  format 2 with a fifteenth table, CLM_T_YES, and so a 136-byte header. CLM_T_YES holds,
  *      for every test node, the leaves of the subtree its test leads to when it holds; with it
- *      a leaf's number costs the depth of the tree. clarus-datac writes format 3.
+ *      a leaf's number costs the depth of the tree.
+ *   4  the same tables, with a checkpoint per 64 NODE bytes in place of per-test counts.
  *
  * Layer 1.
  */
@@ -45,9 +46,8 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
                                               inputs of the check vectors                         */
     CLM_T_CHECK,            /* clm_check      check vectors                                       */
     CLM_T_STR,              /* char           names, each zero-terminated                         */
-    CLM_T_YES,              /* uint32_t       format 3 only: for each test node, the leaves of its
-                                              "yes" subtree. The tests of each tree in pre-order,
-                                              the trees in the order of CLM_T_OUT (see below)     */
+    CLM_T_YES,              /* uint32_t       format 3: leaves in each "yes" subtree
+                                              format 4: bytecode checkpoints (see below)          */
     CLM_T_N
 };
 
@@ -76,7 +76,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (format 3) */
+} clm_hdr;                  /* 136 bytes (formats 3 and 4) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -87,22 +87,256 @@ typedef struct clm_use {
     uint32_t name;          /* in CLM_T_STR                                                       */
 } clm_use;                  /* 12 bytes */
 
-enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM };
+enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
+       CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE, CLM_O_HEIGHT, CLM_O_BAND,
+       CLM_O_DURATION };
+enum { CLM_MAX_COUNT = 8 };
+
+static inline bool clm_tagged_blocks(unsigned type)
+{
+    return type == CLM_O_PLACE || type == CLM_O_HEIGHT || type == CLM_O_BAND || type == CLM_O_DURATION;
+}
+
+/* A duration program can have more than 65535 original diagnostic
+   entries. Each entry after the first needs at least one trace byte.
+   The length prefix and the final unconditional return cover the first. */
+static inline bool clm_entry_count(unsigned type, uint32_t entries, uint32_t bytes)
+{
+    return entries && (type == CLM_O_DURATION ? entries <= bytes && entries <= INT32_MAX : entries <= UINT16_MAX);
+}
+
+static inline bool clm_blocks(unsigned type)
+{
+    return type == CLM_O_COUNT || clm_tagged_blocks(type);
+}
+
+/* The first word counts frequency rules. A nonzero high half gives
+   the row count of a three-column table. Otherwise a second word
+   supplies the row and column counts. Each cell names one record. */
+enum { CLM_BAND_SPANS = 3 };
+
+static inline unsigned clm_band_rules(const uint32_t *table)
+{
+    return table[0] & UINT16_MAX;
+}
+
+static inline unsigned clm_band_levels(const uint32_t *table)
+{
+    return table[0] >> 16 ? table[0] >> 16 : table[1] & UINT16_MAX;
+}
+
+static inline unsigned clm_band_columns(const uint32_t *table)
+{
+    return table[0] >> 16 ? CLM_BAND_SPANS : table[1] >> 16;
+}
+
+static inline unsigned clm_band_base(const uint32_t *table)
+{
+    return table[0] >> 16 ? 1u : 2u;
+}
+
+static inline uint32_t clm_band_words(const uint32_t *table)
+{
+    return clm_band_base(table) + (uint32_t)clm_band_levels(table) * clm_band_columns(table);
+}
+
+static inline uint32_t clm_band_record(const uint32_t *table, unsigned level, unsigned span)
+{
+    return table[clm_band_base(table) + clm_band_columns(table) * level + span];
+}
+
+/* Return true for a result and false for a signed predicate index.
+   Counts reserve the first nine opcodes for literals. Ranked points use
+   the low bit to separate records, signed heights or durations from tests. */
+static inline bool clm_block_result(unsigned type, uint32_t *op)
+{
+    if (clm_tagged_blocks(type)) {
+        bool result = !(*op & 1);
+        *op >>= 1;
+        return result;
+    }
+    if (*op <= CLM_MAX_COUNT)
+        return true;
+    *op -= CLM_MAX_COUNT + 1;
+    return false;
+}
+
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
+
+/* Origin of a branch program, for the host's rule audit.
+   The evaluator uses the same bytecode in either case. */
+enum { CLM_SOURCE_FUSED = 1 };
 
 typedef struct clm_out {
     uint32_t name;          /* in CLM_T_STR                                                       */
     uint8_t  type;          /* CLM_O_*                                                            */
     uint8_t  set;           /* the feature set a tree or a keyed table reads; else CLM_NO_SET     */
     uint8_t  unit;          /* CLM_U_*                                                            */
-    uint8_t  reserved;
-    uint32_t a;             /* tree: first node.   table: the table.   form: first step           */
+    uint8_t  source;        /* CLM_SOURCE_FUSED for a proven rule map, otherwise zero             */
+    uint32_t a;             /* tree: first node. table: the table. form: first step. fixed: value */
     uint32_t b;             /* tree: node count.   table: 0.           form: step count           */
     uint32_t c;             /* tree: leaf count.   table: 0.           form: input count          */
 } clm_out;                  /* 20 bytes */
 
 enum { CLM_N_LEAF = 0, CLM_N_IN, CLM_N_LT, CLM_N_EQ };
+
+/* A guarded result in format 3. a and b locate a run of INT words,
+   c counts diagnostic entries. Only the first 'terms' tests affect
+   the value. Optional extra tests distinguish equal-valued entries.
+   The truth bits index a byte per diagnostic entry combination. */
+enum { CLM_G_NE = CLM_N_EQ + 1, CLM_G_HIGH_LT, CLM_G_MAX = 4 };
+typedef struct clm_guard {
+    uint8_t feat, op;
+    uint16_t arg;        /* unsigned for sets and HIGH_LT, otherwise a signed literal */
+} clm_guard;
+
+/* The input stays signed even for a cut point above INT16_MAX. */
+static inline bool clm_compare(const clm_guard *g, int32_t value)
+{
+    int32_t arg = (int16_t)g->arg;
+    return g->op == CLM_N_LT ? value < arg : g->op == CLM_N_EQ ? value == arg :
+           g->op == CLM_G_HIGH_LT ? value < g->arg : value != arg;
+}
+
+/* SELECT, LENGTH, FLAG, COUNT and PLACE use the same predicates as GUARD and choose
+   the first matching result. A second list is consulted only
+   for diagnostic entry numbers, including distinct equal-valued leaves. */
+enum { CLM_SELECT_MAX = 16, CLM_STREAM = 128, CLM_TEST_ID = 127 };
+typedef struct clm_select {
+    uint8_t terms, total, rules, traces;
+} clm_select;
+
+/* A zero rule byte introduces a second word. The first two bytes
+   of each word give the low and high parts of the two test counts.
+   Extended operands carry a 15-bit index and a high negation bit. */
+typedef struct clm_select_ext {
+    clm_select base;
+    uint8_t terms_hi, total_hi;
+    uint16_t rules;
+} clm_select_ext;
+
+_Static_assert(sizeof(clm_select_ext) == 8, "extended selector layout");
+enum { CLM_EXT_SIGN = 32768, CLM_EXT_ID = CLM_EXT_SIGN - 1 };
+
+static inline unsigned clm_header_words(const clm_select *p)
+{
+    return p->rules ? 1u : 2u;
+}
+
+static inline unsigned clm_rule_count(const clm_select *p)
+{
+    return p->rules ? p->rules : ((const clm_select_ext *)(const void *)p)->rules;
+}
+
+static inline unsigned clm_test_count(const clm_select *p)
+{
+    if (p->rules)
+        return p->total;
+    return p->total + 256u * ((const clm_select_ext *)(const void *)p)->total_hi;
+}
+
+typedef struct clm_case {
+    uint16_t mask, bits;
+    uint32_t result;
+} clm_case;
+
+_Static_assert(sizeof(clm_select) == 4 && sizeof(clm_case) == 8, "selector layout");
+
+static inline unsigned clm_select_words(const clm_select *p)
+{
+    return 1u + p->total + 2u * (p->rules + p->traces);
+}
+
+static inline const clm_guard *clm_select_tests(const clm_select *p)
+{
+    return (const clm_guard *)(const void *)(p + clm_header_words(p));
+}
+
+/* The old mask layout has at most 16 tests. Narrow clause streams
+   use bit 7 of terms as a marker. Wide streams store both counts
+   verbatim above 128 total tests. At exactly 128 synthesis and total
+   tests use (0,128), since (128,128) already means 0 synthesis tests. */
+static inline bool clm_wide(const clm_select *p)
+{
+    return p->rules && (p->total > CLM_STREAM || (p->total == CLM_STREAM && !p->terms));
+}
+
+static inline bool clm_streamed(const clm_select *p)
+{
+    return !p->rules || (p->terms & CLM_STREAM) || clm_wide(p);
+}
+
+static inline unsigned clm_terms(const clm_select *p)
+{
+    if (!p->rules)
+        return p->terms + 256u * ((const clm_select_ext *)(const void *)p)->terms_hi;
+    if (clm_wide(p))
+        return p->total == CLM_STREAM ? CLM_STREAM : p->terms;
+    return p->terms & CLM_TEST_ID;
+}
+
+/* Each clause lists just the tests it needs. Narrow streams give
+   each predicate seven bits and negate it in bit 7. Wide synthesis
+   clauses precede their byte IDs with one negation bit per new test.
+   Wide diagnostic clauses use only positive predicates. The record
+   number follows each synthesis clause. The second list is in entry
+   order, so its first matching clause supplies the diagnostic ID.
+   The output's c field counts these clauses. The redundant traces
+   byte is zero for counts above 255, up to 65535. */
+static inline const uint8_t *clm_clauses(const clm_select *p)
+{
+    return (const uint8_t *)(const void *)(clm_select_tests(p) + clm_test_count(p));
+}
+
+/* A literal count is 0..128. Larger bytes copy the low nibble's
+   number of tests from the previous clause, followed by 0..7 new
+   tests. Compare indices and polarity. */
+static inline unsigned clm_clause_prefix(unsigned tag)
+{
+    return tag > CLM_STREAM ? tag & 15u : 0;
+}
+
+static inline unsigned clm_clause_suffix(unsigned tag)
+{
+    return tag > CLM_STREAM ? (tag >> 4) & 7u : tag;
+}
+
+static inline const clm_case *clm_cases(const clm_select *p)
+{
+    return (const clm_case *)(const void *)(clm_select_tests(p) + clm_test_count(p));
+}
+
+/* Both lists end in an unconditional case, checked on load. */
+static inline unsigned clm_choose(const clm_case *rows, unsigned bits)
+{
+    unsigned i = 0;
+    while ((bits & rows[i].mask) != rows[i].bits)
+        i++;
+    return i;
+}
+
+typedef struct clm_result {
+    uint8_t yes, no, terms, total;
+} clm_result;
+
+_Static_assert(sizeof(clm_guard) == 4 && sizeof(clm_result) == 4, "one word per guard");
+
+/* Only for 1 <= total <= CLM_G_MAX. */
+static inline unsigned clm_guard_words(unsigned total)
+{
+    return 1u + total + ((1u << total) + 3u) / 4u;
+}
+
+static inline const clm_guard *clm_guards(const clm_result *p)
+{
+    return (const clm_guard *)(const void *)(p + 1);
+}
+
+static inline const uint8_t *clm_guard_entries(const clm_result *p)
+{
+    return (const uint8_t *)(clm_guards(p) + p->total);
+}
 
 /* A tree in pre-order: the node after a test is where the walk goes when the test holds, and
    `no` is where it goes when it does not. Both lie after the test, so a walk only goes forward. */
@@ -205,25 +439,30 @@ static const uint8_t clm_elem[CLM_T_N] = {
     sizeof(clm_table), sizeof(int32_t), sizeof(clm_check), 1, sizeof(uint32_t)
 };
 
-/* Formats 2 and 3 keep trees as bytecode, sets as clm_set_v2, and checks as a byte stream. */
+static inline bool clm_has_ranks(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT || format == CLARUS_CLM_FORMAT_INDEXED;
+}
+
+/* Formats 2 onwards keep trees as bytecode, sets as clm_set_v2, and checks as a byte stream. */
 static inline bool clm_is_code(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_V2 || format == CLARUS_CLM_FORMAT;
+    return format == CLARUS_CLM_FORMAT_V2 || clm_has_ranks(format);
 }
 
 /* The bytes of the header of a blob of this format, and the tables it has. */
 static inline uint32_t clm_hdr_size(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT ? (uint32_t)sizeof(clm_hdr)
-                                       : (uint32_t)(sizeof(clm_hdr) - sizeof(clm_span));
+    return clm_has_ranks(format) ? (uint32_t)sizeof(clm_hdr)
+                                 : (uint32_t)(sizeof(clm_hdr) - sizeof(clm_span));
 }
 
 static inline int clm_tables(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT ? CLM_T_N : CLM_T_N_V2;
+    return clm_has_ranks(format) ? CLM_T_N : CLM_T_N_V2;
 }
 
-/* Element size of table t in format 1, 2 or 3. */
+/* Element size of table t. */
 static inline uint8_t clm_elem_size(uint32_t format, int t)
 {
     if (clm_is_code(format)) {
@@ -268,6 +507,24 @@ static inline bool clm_read_uleb(const uint8_t *buf, uint32_t end, uint32_t *pos
         }
     }
     return false;
+}
+
+/* A tagged trace appends a positive predicate, then emits zero
+   or more successive clauses, dropping one test after each clause. */
+static inline bool clm_trace_step(const uint8_t *code, uint32_t end, uint32_t *at,
+                                  unsigned *id, unsigned *drop)
+{
+    uint32_t op;
+    if (!clm_read_uleb(code, end, at, &op))
+        return false;
+    *id = op >> 2;
+    *drop = op & 3;
+    if (*drop == 3) {
+        if (*at >= end)
+            return false;
+        *drop += code[(*at)++];
+    }
+    return true;
 }
 
 /*
@@ -353,8 +610,9 @@ static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_
     }
 }
 
-/* Counts total nodes and leaves inside a validated format 2 subtree code[start..end): the slow
-   way to a leaf's number, for format 2 and for tools; format 3 has CLM_T_YES. */
+/* Count instructions and leaves in validated code[start..end). Both
+   endpoints must be instruction boundaries. Format 2 scans whole
+   subtrees and format 4 scans a short run from a checkpoint. */
 static inline void clm_v2_count_subtree(const uint8_t *code, uint32_t start, uint32_t end,
                                         uint32_t *out_nodes, uint32_t *out_leaves)
 {
@@ -387,6 +645,45 @@ static inline void clm_v2_count_subtree(const uint8_t *code, uint32_t start, uin
         *out_nodes = nodes;
     if (out_leaves != NULL)
         *out_leaves = leaves;
+}
+
+/* Format 4 indexes the instruction covering each 64-byte boundary.
+   The low four bits are the distance back to its start (an instruction
+   occupies at most twelve bytes). The rest count preceding leaves in
+   this output. Different outputs can begin in the same block. */
+enum { CLM_RANK_STRIDE = 64 };
+
+static inline uint32_t clm_rank_words(uint32_t bytes)
+{
+    return bytes / CLM_RANK_STRIDE + (bytes % CLM_RANK_STRIDE != 0);
+}
+
+static inline bool clm_rank_boundary(uint32_t start, uint32_t end)
+{
+    return (0u - start) % CLM_RANK_STRIDE < end - start;
+}
+
+static inline uint32_t clm_rank_word(uint32_t start, uint32_t leaves)
+{
+    return (leaves << 4) | ((0u - start) % CLM_RANK_STRIDE);
+}
+
+/* For a validated model, count only the short run before pos. If this
+   output started after the boundary, count from its root instead. */
+static inline uint32_t clm_rank_at(const uint8_t *code, const uint32_t *index,
+                                   uint32_t root, uint32_t pos)
+{
+    uint32_t block = pos / CLM_RANK_STRIDE;
+    uint32_t start = block * CLM_RANK_STRIDE, rank = 0, tail;
+    if (start > root) {
+        uint32_t word = index[block];
+        start -= word & 15u;
+        rank = word >> 4;
+    } else {
+        start = root;
+    }
+    clm_v2_count_subtree(code, start, pos, NULL, &tail);
+    return rank + tail;
 }
 
 #endif /* CLARUS_CLM_INT_H */

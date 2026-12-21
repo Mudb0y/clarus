@@ -1,35 +1,19 @@
 /*
- * tools/datac/dc_filter.c -- invertible pre-LZMA1 section encoders for clarus-datac --bundle.
+ * tools/datac/dc_filter.c -- invertible section encoders for clarus-datac --bundle.
  *
- * Companion to src/pack/filter.c (CF01 container: RAW, CLM2, TABLE_V2, LEX_V2). Every encoded
- * section is roundtrip-checked byte-for-byte via clarus_pk_unfilter before acceptance, falling
+ * Companion to src/pack/filter.c (CF01 container: RAW, CLM2, TREE, TABLE_V2, LEX_V2). Every encoded
+ * section is roundtrip-checked byte-for-byte via the runtime decoder, falling
  * back to CLARUS_PK_CODEC_RAW if any section does not match.
  */
 #include <stdlib.h>
 #include <string.h>
 
+#include "base/utf8.h"
 #include "datac_int.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/schema.h"
-
-/* Must match src/pack/filter.c. */
-enum {
-    TCOL_RAW              = 0,
-    TCOL_BLOCKED_PLAIN    = 1,
-    TCOL_BLOCKED_FC       = 2,
-    TCOL_FIXED_B64_DELTA  = 3,
-    TCOL_DICT_COMPACT     = 4,
-    TCOL_BLOCKED_SEMIPIPE = 5
-};
-
-enum {
-    FMODE_STR_NUL   = 0,
-    FMODE_S16_LE    = 1,
-    FMODE_COPY_PREV = 2,
-    FMODE_STR_FC    = 3,
-    FMODE_S16_SPLIT = 4
-};
+#include "pack/tree.h"
 
 typedef struct fbuf {
     uint8_t *data;
@@ -167,10 +151,408 @@ static bool parse_canon_i16(const uint8_t *s, size_t n, int16_t *out)
 
 /* ---- CLM2 encoder ---------------------------------------------------------------------------- */
 
-/* A model of format 2 or 3 (src/pack/clm_int.h). Format 3's CLM_T_YES is left out: the decoder
-   makes it again from the trees, and the round trip the caller makes (verify_section_codec)
-   holds it to be the same table. */
-static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
+/* Index the first one, two and three predicate IDs at every byte
+   boundary in the synthesis run. IDs are below the 16-bit test count,
+   leaving UINT16_MAX as a terminator. Only the host builds this index. */
+typedef struct pc_match {
+    uint16_t key[3], bytes;
+    uint32_t pos;
+} pc_match;
+
+static int compare_match(const void *pa, const void *pb)
+{
+    const pc_match *a = pa, *b = pb;
+    int order = memcmp(a->key, b->key, sizeof a->key);
+    return order ? order : (a->pos > b->pos) - (a->pos < b->pos);
+}
+
+/* Search both sides of the cursor. An exact continuation wins.
+   Each extra matching predicate saves a subsequent jump. Discount
+   its distance by three bits per extra match so an isolated nearby
+   reference can still beat a long jump to a repeated sequence. */
+static uint32_t trace_token(const pc_match *index, size_t count, const uint16_t *ids,
+                            unsigned n, uint32_t *cursor)
+{
+    pc_match key = { { UINT16_MAX, UINT16_MAX, UINT16_MAX }, 0, *cursor };
+    /* At most three IDs, and each code is below PC_REF_LITERAL. */
+    uint32_t best = UINT32_MAX, weight = 64;
+    uint32_t token = PC_REF_LITERAL + ids[0], after = *cursor;
+    for (unsigned j = 0; j < n; j++) {
+        key.key[j] = ids[j];
+        size_t lo = 0, hi = count;
+        while (lo < hi) {
+            size_t mid = lo + (hi - lo) / 2;
+            if (compare_match(index + mid, &key) < 0)
+                lo = mid + 1;
+            else
+                hi = mid;
+        }
+        bool found = false;
+        for (size_t i = lo ? lo - 1 : lo; i <= lo && i < count; i++) {
+            const pc_match *m = index + i;
+            if (memcmp(m->key, key.key, sizeof m->key))
+                continue;
+            found = true;
+            int64_t delta = (int64_t)m->pos - *cursor;
+            if (delta < -PC_REF_LITERAL / 2 || delta >= PC_REF_LITERAL / 2)
+                continue;
+            uint32_t code = clm_zz_encode((int32_t)delta);
+            uint32_t score = (code + 1u) * weight;
+            if (score < best) {
+                best = score;
+                token = code;
+                after = m->pos + m->bytes;
+            }
+        }
+        if (!found || !token)
+            break;
+        weight >>= 3;
+    }
+    *cursor = after;
+    return token;
+}
+
+static bool encode_trace(fbuf *cols, const uint8_t *run, uint32_t size,
+                         const uint8_t *p, uint32_t len, uint32_t *at, unsigned tests, uint32_t entries)
+{
+    /* Only the last byte of a ULEB128 contributes a starting point. */
+    size_t starts = 0;
+    for (uint32_t i = 0; i < size; i++)
+        starts += run[i] < 128u;
+    if (starts > SIZE_MAX / (3 * sizeof(pc_match)))
+        return false;
+    pc_match *index = starts ? dc_grow(NULL, starts * 3 * sizeof *index) : NULL;
+    size_t count = 0;
+    bool ok = false;
+    for (uint32_t pos = 0; pos < size;) {
+        pc_match m = { { UINT16_MAX, UINT16_MAX, UINT16_MAX }, 0, pos };
+        uint32_t look = pos;
+        for (unsigned j = 0; j < 3 && look < size; j++) {
+            uint32_t id;
+            if (!clm_read_uleb(run, size, &look, &id) || id >= tests)
+                goto done;
+            if (!j)
+                m.bytes = (uint16_t)(look - pos);
+            m.key[j] = (uint16_t)id;
+            index[count++] = m;
+        }
+        pos += m.bytes;
+    }
+    if (count)
+        qsort(index, count, sizeof *index, compare_match);
+    uint32_t cursor = 0;
+    for (uint32_t i = 1; i < entries; i++) {
+        uint16_t ids[3];
+        uint32_t look = *at;
+        unsigned n = 0;
+        while (n < 3 && n < entries - i) {
+            unsigned id, drop;
+            if (!clm_trace_step(p, len, &look, &id, &drop) || id >= tests || drop > CLM_STREAM)
+                goto done;
+            if (!n) {
+                *at = look;
+                for (; drop >= 3; drop -= 3)
+                    fb_put(&cols[PC_DROP], 3);
+                fb_put(&cols[PC_DROP], (uint8_t)drop);
+                /* A sequential reference needs neither lookahead nor
+                   a search. The complete run was validated above. */
+                uint32_t next = cursor, value;
+                if (cursor < size && clm_read_uleb(run, size, &next, &value) && value == id) {
+                    fb_put(&cols[PC_ID], 0);
+                    cursor = next;
+                    break;
+                }
+            }
+            ids[n++] = (uint16_t)id;
+        }
+        if (n)
+            fb_put_uleb(&cols[PC_ID], trace_token(index, count, ids, n, &cursor));
+    }
+    ok = true;
+done:
+    free(index);
+    return ok;
+}
+
+/* Store a block as pairs of opening and closing markers. Each
+   test uses at least two bytes in the original (test and span),
+   so the block length bounds the number of markers. The final
+   unconditional result needs no marker. Reading in reverse lets
+   the decoder recover each span from its destination. */
+typedef struct block_marker {
+    uint32_t value;
+    uint8_t tag;
+} block_marker;
+
+static bool encode_block(fbuf *cols, const uint8_t *p, uint32_t bytes, unsigned type, unsigned tests)
+{
+    uint32_t ends[CLM_STREAM + 1], at = 0, count = 0;
+    unsigned depth = 0;
+    bool ok = false;
+    if (!bytes || (uint64_t)bytes * sizeof(block_marker) > SIZE_MAX)
+        return false;
+    block_marker *marks = dc_grow(NULL, (size_t)bytes * sizeof *marks);
+    ends[0] = bytes;
+    while (at < bytes) {
+        uint32_t op;
+        if (!clm_read_uleb(p, ends[depth], &at, &op))
+            goto done;
+        if (!clm_block_result(type, &op)) {
+            uint32_t span;
+            if (op / 2 >= tests || depth == CLM_STREAM ||
+                !clm_read_uleb(p, ends[depth], &at, &span) || !span || span > ends[depth] - at)
+                goto done;
+            ends[++depth] = at + span;
+            marks[count++] = (block_marker){ op >> 1, (uint8_t)(PC_OPEN + (op & 1u)) };
+            continue;
+        }
+        if (at != ends[depth] || (type == CLM_O_HEIGHT && op > 2u * INT16_MAX))
+            goto done;
+        marks[count++] = (block_marker){ op, PC_RETURN };
+        if (!depth) {
+            /* The outer return must follow all conditional blocks. */
+            for (uint32_t i = count; i; i--) {
+                block_marker m = marks[i - 1];
+                if (i < count)
+                    fb_put(&cols[PC_OP], m.tag);
+                if (m.tag >= PC_OPEN) {
+                    fb_put_uleb(&cols[PC_ID], m.value);
+                } else if (m.tag == PC_RETURN) {
+                    if (type == CLM_O_HEIGHT) {
+                        fb_put(&cols[PC_HEIGHT_LOW], (uint8_t)m.value);
+                        fb_put(&cols[PC_HEIGHT_HIGH], (uint8_t)(m.value >> 8));
+                    } else {
+                        fb_put_uleb(&cols[PC_VALUE], m.value);
+                    }
+                }
+            }
+            ok = true;
+            break;
+        }
+        depth--;
+        while (depth && at == ends[depth]) {
+            marks[count++] = (block_marker){ 0, PC_CLOSE };
+            depth--;
+        }
+    }
+done:
+    free(marks);
+    return ok;
+}
+
+static bool encode_point(fbuf *cols, const uint8_t *p, uint32_t len, unsigned type, uint32_t entries)
+{
+    uint32_t at, bytes;
+    size_t base = cols[PC_ID].len;
+    if (len < 4 || !clm_entry_count(type, entries, len))
+        return false;
+    at = p[2] ? 4u : 8u;
+    if (at > len)
+        return false;
+    unsigned tests = p[1] + (at == 8 ? 256u * p[5] : 0u);
+    if (tests > (len - at) / 4u)
+        return false;
+    fb_put_bytes(&cols[PC_META], p, at);
+    for (unsigned i = 0; i < tests; i++)
+        for (unsigned j = PC_FEATURE; j <= PC_ARG_HIGH; j++)
+            fb_put(&cols[j], p[at++]);
+
+    if (type == CLM_O_BAND) {
+        if (len - at < 8)
+            return false;
+        uint32_t table[] = { dcf_rd32(p + at), dcf_rd32(p + at + 4) };
+        uint32_t words = clm_band_words(table);
+        if (!clm_band_levels(table) || !clm_band_columns(table) || words > (len - at) / 4u)
+            return false;
+        fb_put_bytes(&cols[PC_META], p + at, 4u * words);
+        at += 4u * words;
+    }
+    for (unsigned block = 0; block < (type == CLM_O_BAND ? 2u : 1u); block++) {
+        if (!clm_read_uleb(p, len, &at, &bytes) || !bytes || bytes > len - at)
+            return false;
+        fb_put_uleb(&cols[PC_META], bytes);
+        if (!encode_block(cols, p + at, bytes, type, tests))
+            return false;
+        at += bytes;
+    }
+    /* Use the tail of the references column as scratch. Reverse whole
+       ULEB128s into the synthesis stream, then refer to them by offset. */
+    fbuf *ids = &cols[PC_ID], *stream = &cols[PC_TRACE];
+    uint32_t size = (uint32_t)(ids->len - base);
+    fb_put_uleb(&cols[PC_SKIP], size);
+    while (ids->len > base) {
+        size_t start = ids->len - 1;
+        while (start > base && (ids->data[start - 1] & 128u))
+            start--;
+        fb_put_bytes(stream, ids->data + start, ids->len - start);
+        ids->len = start;
+    }
+    if (clm_tagged_blocks(type)) {
+        const uint8_t *run = size ? stream->data + stream->len - size : NULL;
+        if (!encode_trace(cols, run, size, p, len, &at, tests, entries))
+            return false;
+        if (len - at > 3)
+            return false;
+        while (at < len)
+            if (p[at++])
+                return false;
+    } else {
+        fb_put_bytes(&cols[PC_META], p + at, len - at);
+    }
+    return true;
+}
+
+/* Pack markers and diagnostic counts four pairs per byte. */
+static void pack_column(fbuf *col)
+{
+    size_t dst = 0;
+    for (size_t i = 0; i < col->len;) {
+        unsigned bits = 0;
+        for (unsigned shift = 0; shift < 8 && i < col->len; shift += 2)
+            bits |= (unsigned)col->data[i++] << shift;
+        col->data[dst++] = (uint8_t)bits;
+    }
+    col->len = dst;
+}
+
+static bool encode_contours(const uint8_t *dir, uint32_t count, const uint8_t *ints, uint32_t words,
+                            fbuf *out, uint8_t *codec)
+{
+    fbuf cols[PC_COLUMNS] = { 0 };
+    uint32_t used = 0;
+    bool ok = false, bands = false;
+
+    for (uint32_t i = 0; i < count; i++, dir += sizeof(clm_out)) {
+        if (!clm_blocks(dir[4]))
+            continue;
+        uint32_t start = dcf_rd32(dir + 8), size = dcf_rd32(dir + 12);
+        if (start > words || size > words - start)
+            goto done;
+        if (start < used) {
+            if (size > used - start)
+                goto done;
+            continue;  /* Duplicate reference to an earlier program. */
+        }
+        fb_put_bytes(&cols[PC_META], ints + 4u * used, 4u * (start - used));
+        if (!encode_point(cols, ints + 4u * start, 4u * size, dir[4], dcf_rd32(dir + 16)))
+            goto done;
+        bands |= dir[4] == CLM_O_BAND;
+        used = start + size;
+    }
+    if (!used || (!bands && *codec != CLARUS_PK_CODEC_CLM2))
+        goto done;
+    fb_put_bytes(&cols[PC_META], ints + 4u * used, 4u * (words - used));
+    if (*codec == CLARUS_PK_CODEC_CLM2)
+        *codec = CLARUS_PK_CODEC_CONTOURS;
+    if (bands)
+        *codec |= CLARUS_PK_BANDS;
+    pack_column(&cols[PC_OP]);
+    pack_column(&cols[PC_DROP]);
+    /* META is nonempty, so the zero prefix identifies the layout. */
+    for (unsigned i = 0; i < PC_LAYOUT_SHORT_DROPS; i++)
+        fb_put(out, 0);
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        fb_put_uleb(out, (uint32_t)cols[i].len);
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        fb_put_bytes(out, cols[i].data, cols[i].len);
+    ok = true;
+done:
+    for (unsigned i = 0; i < PC_COLUMNS; i++)
+        free(cols[i].data);
+    return ok;
+}
+
+typedef struct lex_rule {
+    uint8_t cut, add, text[2 * LEX_EDIT_LIMIT];
+    uint32_t uses;
+} lex_rule;
+
+typedef struct rule_summary {
+    clarus_tree_rules leaf;
+    uint32_t midpoints;
+    size_t pair_saving;
+    uint32_t predicted, sets;
+    lex_rule edit[LEX_RULE_LIMIT];
+    size_t nrule, hits;
+} rule_summary;
+
+/* Each valid mask ends in a known one bit. Compare the remaining bits
+   in the same byte order that kind_model.c uses to sort the sets. */
+static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
+                        size_t size, fbuf *out, rule_summary *stats)
+{
+    size_t start = out->len, original = size;
+    uint32_t predicted = 0;
+    uint64_t prev = 0;
+    uint32_t prev_bits = 0;
+    unsigned byte = 0, used = 0;
+
+    /* encode_clm2 already checked all spans and consecutive offsets. */
+    fb_reserve(out, nset);
+    out->len += nset;
+    for (uint32_t i = 0; i < nset; i++, sets += 8) {
+        uint32_t nb = dcf_rd16(sets), nl = dcf_rd16(sets + 2);
+        unsigned bytes = ((nb + 31u) / 32u) * 4u;
+        uint64_t key = 0;
+        bool regular = nb && nb <= 64 && (nl == 0 || (nl == 1 && dcf_rd32(bits + bytes) == 65535u));
+
+        if (regular) {
+            unsigned tail = (nb - 1) / 8u, width = (nb - 1) % 8u;
+            for (unsigned j = 0; j < tail; j++)
+                key = (key << 8) | bits[j];
+            key = (key << width) | (bits[tail] & ((1u << width) - 1u));
+            regular = (bits[tail] >> width) == 1;
+            for (unsigned j = tail + 1; j < bytes; j++)
+                if (bits[j])
+                    regular = false;
+        }
+        bytes += nl * 4u;
+        if (!regular) {
+            out->data[start + i] = SET_LITERAL;
+            if (used)
+                fb_put(out, (uint8_t)byte);
+            byte = used = 0;
+            fb_put_bytes(out, bits, bytes);
+            prev_bits = 0;
+        } else {
+            uint64_t change = key ^ (nb == prev_bits ? prev : 0);
+            unsigned width = 0;
+
+            for (; change; change >>= 1)
+                width++;
+            out->data[start + i] = (uint8_t)width;
+            predicted++;
+            prev = key;
+            prev_bits = nb;
+            /* The highest difference is a flip. Store only lower bits. */
+            for (unsigned j = 1; j < width; j++) {
+                byte |= ((unsigned)key & 1u) << used;
+                key >>= 1;
+                if (++used == 8) {
+                    fb_put(out, (uint8_t)byte);
+                    byte = used = 0;
+                }
+            }
+        }
+        bits += bytes;
+        size -= bytes;
+    }
+    if (used)
+        fb_put(out, (uint8_t)byte);
+    if (size || out->len - start >= original) {
+        out->len = start;
+        return false;
+    }
+    stats->predicted = predicted;
+    stats->sets = nset;
+    return true;
+}
+
+/* Model formats 2 through 4 (src/pack/clm_int.h). The decoder rebuilds
+   CLM_T_YES from the trees for formats 3 and 4. verify_section_codec
+   checks that the reconstructed table is identical. */
+static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees,
+                        uint8_t *codec, rule_summary *stats, bool procedural)
 {
     uint32_t toff[CLM_T_N], tn[CLM_T_N];
     uint64_t tbytes[CLM_T_N];
@@ -290,6 +672,49 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
 
     if (format == CLARUS_CLM_FORMAT && tn[CLM_T_YES] != n_int)      /* a count for every test */
         goto done;
+    if (format == CLARUS_CLM_FORMAT_INDEXED && tn[CLM_T_YES] != clm_rank_words(tn[CLM_T_NODE]))
+        goto done;
+    /* Keep short trees in the common LZMA dictionary. The predictor
+       needs some training before its per-field distributions pay off. */
+    size_t packed = 0;
+    if (n_int >= 256u) {
+        clarus_tree_streams streams = {
+            .nodes = n_nodes,
+            .indexed = format == CLARUS_CLM_FORMAT_INDEXED,
+            .data = { bits.data, op.data, ain.data, alt.data, aeq.data, lf.data },
+            .size = { bits.len, op.len, ain.len, alt.len, aeq.len, lf.len }
+        };
+        size_t limit = bits.len + op.len + ain.len + alt.len + aeq.len + lf.len;
+
+        fb_reserve(trees, limit);
+        packed = clarus_tree_encode(streams, trees->data + trees->len, limit, &stats->leaf);
+        if (procedural && packed && lf.len) {
+            uint8_t *candidate = dc_grow(NULL, limit);
+            clarus_tree_rules trial;
+
+            /* Only the packed branch consumes these bytes now. Keep the
+               first encoding if the calculated leaf IDs cost more. */
+            if (clarus_target_pairs(lf.data, lf.len, sec + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF],
+                                    sec + toff[CLM_T_RECVAL], tn[CLM_T_RECVAL], &stats->midpoints) == CLARUS_E_OK &&
+                stats->midpoints) {
+                streams.target_pairs = true;
+                size_t size = clarus_tree_encode(streams, candidate, limit, &trial);
+
+                if (size && size < packed) {
+                    stats->pair_saving = packed - size;
+                    stats->leaf = trial;
+                    packed = size;
+                    memcpy(trees->data + trees->len, candidate, size);
+                }
+            }
+            free(candidate);
+        }
+    }
+    *codec = packed ? CLARUS_PK_CODEC_TREE : CLARUS_PK_CODEC_CLM2;
+    if (packed) {
+        fb_put32(out, (uint32_t)packed);
+        trees->len += packed;
+    }
     fb_put_bytes(out, sec, hsize);
     fb_put32(out, n_nodes);
     fb_put32(out, n_int);
@@ -298,12 +723,14 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
     fb_put32(out, (uint32_t)alt.len);
     fb_put32(out, (uint32_t)aeq.len);
     fb_put32(out, (uint32_t)lf.len);
-    fb_put_bytes(out, bits.data, bits.len);
-    fb_put_bytes(out, op.data, op.len);
-    fb_put_bytes(out, ain.data, ain.len);
-    fb_put_bytes(out, alt.data, alt.len);
-    fb_put_bytes(out, aeq.data, aeq.len);
-    fb_put_bytes(out, lf.data, lf.len);
+    if (!packed) {
+        fb_put_bytes(out, bits.data, bits.len);
+        fb_put_bytes(out, op.data, op.len);
+        fb_put_bytes(out, ain.data, ain.len);
+        fb_put_bytes(out, alt.data, alt.len);
+        fb_put_bytes(out, aeq.data, aeq.len);
+        fb_put_bytes(out, lf.data, lf.len);
+    }
 
     if (tn[CLM_T_SET] > 0) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
@@ -340,8 +767,19 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out)
             continue;
         if (tbytes[t] == 0)
             continue;
+        if (t == CLM_T_BITS && packed && tn[CLM_T_SET] >= 128 &&
+            encode_sets(sec + toff[CLM_T_SET], tn[CLM_T_SET], sec + toff[t],
+                        (size_t)tbytes[t], out, stats)) {
+            *codec = CLARUS_PK_CODEC_TREE_SETS;
+            continue;
+        }
+        if (t == CLM_T_INT && clm_has_ranks(format) && (!n_nodes || packed) &&
+            encode_contours(sec + toff[CLM_T_OUT], tn[CLM_T_OUT], sec + toff[t], tn[t], out, codec))
+            continue;
         fb_put_bytes(out, sec + toff[t], (size_t)tbytes[t]);
     }
+    if (stats->pair_saving)
+        *codec |= CLARUS_PK_TARGET_PAIRS;
     ok = true;
 
 done:
@@ -356,8 +794,98 @@ done:
 
 /* ---- TABLE_V2 encoder ------------------------------------------------------------------------ */
 
+typedef struct suffix_row {
+    const char *text;
+    uint32_t index;
+} suffix_row;
+
+typedef struct suffix_group {
+    const char *text;
+    uint32_t start, count;
+} suffix_group;
+
+static int suffix_order(const void *pa, const void *pb)
+{
+    const suffix_row *a = pa, *b = pb;
+    return strcmp(a->text, b->text);
+}
+
+static int suffix_frequency(const void *pa, const void *pb)
+{
+    const suffix_group *a = pa, *b = pb;
+    if (a->count != b->count)
+        return a->count > b->count ? -1 : 1;
+    return strcmp(a->text, b->text);
+}
+
+/* Japanese dictionary entries repeat the same combinations of accent
+   fields. Give frequent combinations small indices and keep related
+   entries together in the cost and index streams. The two permutations
+   are implicit in the first field and the dictionary. */
+static bool group_suffix(fbuf *tail, const uint8_t *keys, uint32_t n, uint32_t *order)
+{
+    enum { LIMIT = 4096 };
+    suffix_row *rows = dc_grow(NULL, (size_t)n * sizeof *rows);
+    suffix_group *groups = dc_grow(NULL, LIMIT * sizeof *groups);
+    uint32_t *next = dc_grow(NULL, SEMIPIPE_CLASSES * sizeof *next);
+    uint16_t *ranks = dc_grow(NULL, (size_t)n * sizeof *ranks);
+    const char *p = (const char *)tail->data;
+    uint32_t distinct = 0, bytes = 0;
+    bool ok = false;
+
+    if (!clarus_field_starts(next, keys, n))
+        goto done;
+    for (uint32_t i = 0; i < n; i++) {
+        rows[i] = (suffix_row){ p, i };
+        p += strlen(p) + 1;
+        order[next[clarus_field_class(keys, i)]++] = i;
+    }
+    qsort(rows, n, sizeof *rows, suffix_order);
+    for (uint32_t i = 0; i < n; i++) {
+        if (!i || strcmp(rows[i].text, rows[i - 1].text)) {
+            size_t len = strlen(rows[i].text);
+            if (distinct == LIMIT || len > UINT16_MAX - bytes)
+                goto done;
+            groups[distinct++] = (suffix_group){ rows[i].text, i, 0 };
+            bytes += (uint32_t)len;
+        }
+        groups[distinct - 1].count++;
+    }
+    if (distinct > n / 8u || 4u + distinct * 2u + bytes + n * 2u >= tail->len)
+        goto done;
+    qsort(groups, distinct, sizeof *groups, suffix_frequency);
+    fbuf encoded = { 0 };
+    fb_put16(&encoded, (uint16_t)distinct);
+    fb_put16(&encoded, 0);
+    bytes = 0;
+    for (uint32_t i = 0; i < distinct; i++) {
+        const suffix_group *g = groups + i;
+        bytes += (uint32_t)strlen(g->text);
+        fb_put16(&encoded, (uint16_t)bytes);
+        for (uint32_t j = 0; j < g->count; j++)
+            ranks[rows[g->start + j].index] = (uint16_t)i;
+    }
+    for (uint32_t i = 0; i < distinct; i++)
+        fb_put_bytes(&encoded, (const uint8_t *)groups[i].text, strlen(groups[i].text));
+    for (unsigned shift = 0; shift <= 8; shift += 8)
+        for (uint32_t i = 0; i < n; i++)
+            fb_put(&encoded, (uint8_t)(ranks[order[i]] >> shift));
+    free(tail->data);
+    *tail = encoded;
+    ok = true;
+
+done:
+    free(ranks);
+    free(next);
+    free(groups);
+    free(rows);
+    return ok;
+}
+
 static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow, fbuf *out)
 {
+    uint32_t *order = NULL;
+    bool group = false;
     uint8_t *row_cnt = NULL;
     uint32_t nent = 0, K = 0;
     size_t pos = 0;
@@ -484,6 +1012,17 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
         prev_n[f] = 0;
     }
 
+    /* Leave the separators between the final literal fields intact.
+       If the dictionary does not fit, the joined text is still a valid
+       literal field. Bound the temporary sort space on the build host. */
+    if (nent >= 16384 && nent <= (1u << 22) && fmode[0] == FMODE_S16_LE &&
+        min_v[0] >= 0 && max_v[0] < SEMIPIPE_CLASSES) {
+        while (K > 2 && fmode[K - 1] == FMODE_STR_NUL && fmode[K - 2] == FMODE_STR_NUL) {
+            K--;
+            group = true;
+        }
+    }
+
     /* Pass 2: encode each field stream. */
     pos = 0;
     {
@@ -546,12 +1085,21 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
         }
     }
 
+    if (group) {
+        order = dc_grow(NULL, (size_t)nent * sizeof *order);
+        if (group_suffix(&fbufs[K - 1], fbufs[0].data, nent, order)) {
+            fmode[K - 1] = FMODE_GROUPED_TAIL;
+        } else {
+            free(order);
+            order = NULL;
+        }
+    }
     fb_put(out, (uint8_t)K);
     fb_put32(out, nent);
     fb_put_bytes(out, row_cnt, nrow);
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
-        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC) {
+        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC || fmode[f] == FMODE_GROUPED_TAIL) {
             fb_put32(out, (uint32_t)fbufs[f].len);
             fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
         } else if (fmode[f] == FMODE_S16_LE) {
@@ -559,19 +1107,258 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
         } else if (fmode[f] == FMODE_S16_SPLIT) {
             fb_reserve(out, (size_t)nent * 2u);
             for (uint32_t i = 0; i < nent; i++)
-                out->data[out->len++] = (uint8_t)((uint16_t)s16_vals[f][i] & 0xFFu);
+                out->data[out->len++] = (uint8_t)((uint16_t)s16_vals[f][order ? order[i] : i] & 0xFFu);
             for (uint32_t i = 0; i < nent; i++)
-                out->data[out->len++] = (uint8_t)(((uint16_t)s16_vals[f][i] >> 8) & 0xFFu);
+                out->data[out->len++] = (uint8_t)(((uint16_t)s16_vals[f][order ? order[i] : i] >> 8) & 0xFFu);
         }
     }
     ok = true;
 
 done:
+    free(order);
     free(row_cnt);
     for (int f = 0; f < 16; f++) {
         free(fbufs[f].data);
         free(s16_vals[f]);
     }
+    return ok;
+}
+
+/* A dictionary of equal-length CODE64 vectors can be a cost matrix (Japanese
+   connection costs). Learn which earlier row has the most similar changes
+   across columns, and independently the same for columns. Sampling a fixed
+   number of slopes bounds the search and ignores constant row/column biases.
+   The score approximates the bit length of the signed residual. */
+static void matrix_parents(const uint16_t *v, uint32_t n, uint32_t width,
+                           uint32_t stride, uint32_t step, uint16_t *parents)
+{
+    enum { SAMPLES = 96 };
+    int32_t *slopes = dc_grow(NULL, (size_t)n * SAMPLES * sizeof *slopes);
+    /* Each slope lies in [-65535,65535]. */
+    uint8_t *cost = dc_grow(NULL, 2u * 65536u);
+
+    cost[0] = 0;
+    for (uint32_t i = 1; i < 2u * 65536u; i++)
+        cost[i] = (uint8_t)(1 + cost[i >> 1]);
+    for (uint32_t i = 0; i < n; i++) {
+        const uint16_t *row = v + i * stride;
+        int32_t *cur = slopes + i * SAMPLES;
+        uint32_t best = UINT32_MAX;
+
+        for (uint32_t k = 0; k < SAMPLES; k++) {
+            uint32_t j = (k * (width - 1u) / SAMPLES) * step;
+
+            cur[k] = row[j + step] - row[j];
+        }
+        parents[i] = 0;
+        for (uint32_t p = 0; p < i; p++) {
+            const int32_t *ref = slopes + p * SAMPLES;
+            uint32_t score = 0;
+
+            for (uint32_t k = 0; k < SAMPLES; k++)
+                score += cost[abs(cur[k] - ref[k])];
+            if (score < best) {
+                best = score;
+                parents[i] = (uint16_t)p;
+            }
+        }
+    }
+    free(cost);
+    free(slopes);
+}
+
+/* Emit parent lists and the exact second differences, folded about zero
+   and split into byte planes. A bad prediction only costs more bytes. */
+static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
+                          uint32_t rows, uint32_t len, fbuf *out)
+{
+    uint32_t bytes = dcf_rd32(offsets + 4u), cols = bytes / 3u;
+    uint16_t *v, *rp, *cp;
+    size_t cells = (size_t)rows * cols;
+
+    /* Bound the quadratic host search even for unrelated large dictionaries. */
+    if (rows < 32 || rows > 4096 || cols < 32 || cols > 4096 ||
+        bytes % 3u != 0 || cells * 3u != len)
+        return false;
+    for (uint32_t i = 0; i < rows; i++)
+        if (dcf_rd32(offsets + 4u * i) != i * bytes)
+            return false;
+    v = dc_grow(NULL, (cells + rows + cols) * sizeof *v);
+    rp = v + cells;
+    cp = rp + rows;
+    for (size_t k = 0; k < cells; k++, pool += 3) {
+        int a = b64_val(pool[0]), b = b64_val(pool[1]), c = b64_val(pool[2]);
+
+        if (a < 0 || a >= 16 || b < 0 || c < 0) {
+            free(v);
+            return false;
+        }
+        v[k] = (uint16_t)((a << 12) | (b << 6) | c);
+    }
+    matrix_parents(v, rows, cols, cols, 1, rp);
+    matrix_parents(v, cols, rows, 1, cols, cp);
+    fb_put16(out, (uint16_t)cols);
+    for (uint32_t i = 1; i < rows; i++)
+        fb_put16(out, rp[i]);
+    for (uint32_t j = 1; j < cols; j++)
+        fb_put16(out, cp[j]);
+    /* Compute corrections backwards so every parent is still intact.
+       Classify each axis by the mean number of bits in a correction. */
+    uint32_t *cost = dc_grow(NULL, (rows + cols) * sizeof *cost);
+    memset(cost, 0, (rows + cols) * sizeof *cost);
+    for (uint32_t i = rows; i-- > 0;) {
+        for (uint32_t j = cols; j-- > 0;) {
+            size_t k = (size_t)i * cols + j;
+            int d = v[k];
+
+            if (i)
+                d -= v[rp[i] * cols + j];
+            if (j)
+                d -= v[i * cols + cp[j]];
+            if (i && j)
+                d += v[rp[i] * cols + cp[j]];
+            v[k] = (uint16_t)clm_zz_encode(clarus_wrap16(d));
+            for (unsigned u = v[k]; u; u >>= 1) {
+                cost[i]++;
+                cost[rows + j]++;
+            }
+        }
+    }
+    fb_reserve(out, rows + cols + cells * 2u);
+    uint8_t *rc = out->data + out->len, *cc = rc + rows;
+    uint8_t *lo = cc + cols, *hi = lo + cells;
+    uint32_t next[MATRIX_GROUPS];
+
+    for (uint32_t k = 0; k < rows + cols; k++) {
+        uint32_t n = k < rows ? cols : rows;
+        uint32_t mean = (cost[k] + n / 2u) / n;
+
+        uint8_t group = (uint8_t)(mean < MATRIX_CLASSES ? mean : MATRIX_CLASSES - 1);
+
+        if (k < rows)
+            rc[k] = group;
+        else
+            cc[k - rows] = group;
+    }
+    free(cost);
+    (void)clarus_matrix_starts(next, rc, rows, cc, cols);
+    for (uint32_t i = 0; i < rows; i++) {
+        for (uint32_t j = 0; j < cols; j++) {
+            uint32_t k = next[rc[i] * MATRIX_CLASSES + cc[j]]++;
+            uint16_t code = v[i * cols + j];
+
+            lo[k] = (uint8_t)code;
+            hi[k] = (uint8_t)(code >> 8);
+        }
+    }
+    out->len += rows + cols + cells * 2u;
+    free(v);
+    return true;
+}
+
+typedef struct letter_frequency {
+    uint32_t count;
+    uint16_t code;
+} letter_frequency;
+
+static int by_frequency(const void *a, const void *b)
+{
+    const letter_frequency *x = a, *y = b;
+
+    if (x->count != y->count)
+        return x->count > y->count ? -1 : 1;
+    return (int)x->code - (int)y->code;
+}
+
+/* Neighbours in a sorted UTF-8 column often share only *part* of a
+   multibyte character. At the first differing scalar we can predict the
+   direction of the change, then code the remaining letters by frequency.
+   Keep the byte-based front coding for other columns. */
+static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t limit, fbuf *out)
+{
+    uint16_t prev[SORTED_MAX], word[SORTED_MAX];
+    unsigned last = 0, distinct = 0;
+    fbuf spans = { 0 }, gaps = { 0 }, tail = { 0 }, ranks = { 0 };
+    size_t pos = 0, scalars = 0;
+    bool ok = false;
+    letter_frequency *hist = calloc(65536, sizeof *hist);
+
+    if (!hist)
+        return false;
+    for (uint32_t r = 0; r < rows; r++) {
+        unsigned n = 0, i = 0;
+        uint32_t bytes;
+
+        if (!dcf_rd_uleb(src, size, &pos, &bytes) || bytes > size - pos)
+            goto done;
+        size_t end = pos + bytes;
+
+        while (pos < end) {
+            uint32_t cp;
+
+            pos += clarus_utf8_next(src + pos, end - pos, &cp);
+            if (n == SORTED_MAX || cp > UINT16_MAX || cp == 0xFFFD)
+                goto done;
+            word[n++] = (uint16_t)cp;
+        }
+        scalars += n;
+        while (i < last && i < n && prev[i] == word[i])
+            i++;
+        if (i == n)
+            goto done;
+        if (i < 15 && n < 16) {
+            fb_put(&spans, (uint8_t)(i * 16u + n));
+        } else {
+            fb_put(&spans, 255);
+            fb_put(&spans, (uint8_t)i);
+            fb_put(&spans, (uint8_t)n);
+        }
+        if (i < last) {
+            if (word[i] <= prev[i])
+                goto done;
+            fb_put_uleb(&gaps, (uint32_t)(word[i] - prev[i]));
+            i++;
+        }
+        for (; i < n; i++) {
+            hist[word[i]].count++;
+            fb_put16(&tail, word[i]);
+        }
+        memcpy(prev, word, n * sizeof *word);
+        last = n;
+    }
+    /* Short byte suffixes compress better as their original text. */
+    if (pos != size || scalars > (size - rows) / 2u)
+        goto done;
+    for (unsigned i = 0; i <= UINT16_MAX; i++) {
+        if (hist[i].count) {
+            hist[distinct].count = hist[i].count;
+            hist[distinct++].code = (uint16_t)i;
+        }
+    }
+    qsort(hist, distinct, sizeof *hist, by_frequency);
+    /* Reuse the count field for the inverse map. The sorted codes stay intact. */
+    for (unsigned i = 0; i < distinct; i++)
+        hist[hist[i].code].count = i;
+    for (size_t i = 0; i < tail.len; i += 2)
+        fb_put_uleb(&ranks, hist[dcf_rd16(tail.data + i)].count);
+    if (10u + spans.len + gaps.len + 2u * distinct + ranks.len >= limit)
+        goto done;
+
+    fb_put32(out, (uint32_t)spans.len);
+    fb_put32(out, (uint32_t)gaps.len);
+    fb_put16(out, (uint16_t)distinct);
+    fb_put_bytes(out, spans.data, spans.len);
+    fb_put_bytes(out, gaps.data, gaps.len);
+    for (unsigned i = 0; i < distinct; i++)
+        fb_put16(out, hist[i].code);
+    fb_put_bytes(out, ranks.data, ranks.len);
+    ok = true;
+done:
+    free(hist);
+    free(spans.data);
+    free(gaps.data);
+    free(tail.data);
+    free(ranks.data);
     return ok;
 }
 
@@ -694,15 +1481,19 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                     prev = cur;
                 }
                 if (mono) {
-                    cmodes[c] = TCOL_DICT_COMPACT;
-                    prev = 0;
-                    for (uint32_t u = 1; u <= nuniq; u++) {
-                        uint32_t cur = dcf_rd32(sec + cd.data_off + (size_t)u * 4u);
+                    if (encode_matrix(sec + cd.data_off, sec + cd.pool_off, nuniq, pool_len, &pay)) {
+                        cmodes[c] = TCOL_DICT_MATRIX;
+                    } else {
+                        cmodes[c] = TCOL_DICT_COMPACT;
+                        prev = 0;
+                        for (uint32_t u = 1; u <= nuniq; u++) {
+                            uint32_t cur = dcf_rd32(sec + cd.data_off + (size_t)u * 4u);
 
-                        fb_put_uleb(&pay, cur - prev);
-                        prev = cur;
+                            fb_put_uleb(&pay, cur - prev);
+                            prev = cur;
+                        }
+                        fb_put_bytes(&pay, sec + cd.pool_off, pool_len);
                     }
-                    fb_put_bytes(&pay, sec + cd.pool_off, pool_len);
                     if (bits == 16) {
                         const uint8_t *ip = sec + cd.index_off;
 
@@ -794,9 +1585,13 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                         prev_n = sl;
                         spos += sl;
                     }
-                    cmodes[c] = TCOL_BLOCKED_FC;
-                    fb_put32(&pay, (uint32_t)fc.len);
-                    fb_put_bytes(&pay, fc.data, fc.len);
+                    if (nrow >= 4096 && encode_sorted(stream, cd.pool_off, nrow, fc.len, &pay)) {
+                        cmodes[c] = TCOL_BLOCKED_SORTED;
+                    } else {
+                        cmodes[c] = TCOL_BLOCKED_FC;
+                        fb_put32(&pay, (uint32_t)fc.len);
+                        fb_put_bytes(&pay, fc.data, fc.len);
+                    }
                     free(fc.data);
                 } else {
                     cmodes[c] = TCOL_BLOCKED_PLAIN;
@@ -963,40 +1758,312 @@ done:
     return ok;
 }
 
+/* ---- Pronunciation rules between sibling lexicons -------------------------------------------- */
+
+/* Both inputs are the LEX_V2 streams produced above. Walk the two sorted
+   word lists in order, pairing variants of a word in their original order. */
+typedef struct lex_cursor {
+    clarus_lex_pron pron;
+    const uint8_t *words, *counts;
+    uint32_t remaining, variants;
+    uint8_t word[256];
+    unsigned len;
+    size_t start;
+} lex_cursor;
+
+static void lex_begin(lex_cursor *c, const uint8_t *src)
+{
+    memset(c, 0, sizeof *c);
+    c->remaining = dcf_rd32(src + 12);
+    c->words = src + 44;
+    c->counts = c->words + dcf_rd32(src + 32);
+    c->pron.src = c->counts + c->remaining + dcf_rd32(src + 36);
+    c->pron.size = dcf_rd32(src + 40);
+}
+
+static bool lex_advance(lex_cursor *c)
+{
+    if (!c->variants) {
+        if (!c->remaining)
+            return false;
+        unsigned prefix = c->words[0], suffix = c->words[1];
+
+        memcpy(c->word + prefix, c->words + 2, suffix);
+        c->len = prefix + suffix;
+        c->words += 2 + suffix;
+        c->variants = *c->counts++;
+        c->remaining--;
+    }
+    c->variants--;
+    c->start = c->pron.pos;
+    return clarus_lex_read(&c->pron);
+}
+
+static int lex_compare(const lex_cursor *a, const lex_cursor *b)
+{
+    int cmp = memcmp(a->word, b->word, a->len < b->len ? a->len : b->len);
+
+    return cmp ? cmp : (int)a->len - (int)b->len;
+}
+
+/* A rule replaces the first occurrence of a short string. For insertions,
+   include a neighbouring character to anchor the match. Other changes, or
+   a match in the wrong position, keep the target's literal pronunciation. */
+static int rule_text(const void *pa, const void *pb)
+{
+    const lex_rule *a = pa, *b = pb;
+
+    if (a->cut != b->cut)
+        return a->cut - b->cut;
+    if (a->add != b->add)
+        return a->add - b->add;
+    return memcmp(a->text, b->text, a->cut + a->add);
+}
+
+static int rule_frequency(const void *pa, const void *pb)
+{
+    const lex_rule *a = pa, *b = pb;
+
+    if (a->uses != b->uses)
+        return a->uses > b->uses ? -1 : 1;
+    return rule_text(a, b);
+}
+
+static unsigned lex_difference(const clarus_lex_pron *a, const clarus_lex_pron *b, lex_rule *r)
+{
+    unsigned first = 0, cut = a->len, add = b->len;
+
+    while (first < cut && first < add && a->value[first] == b->value[first])
+        first++;
+    if (first == cut && first == add)
+        return LEX_COPY;
+    while (first < cut && first < add && a->value[cut - 1] == b->value[add - 1]) {
+        cut--;
+        add--;
+    }
+    if (first == cut) {
+        if (first) {
+            first--;
+        } else {
+            cut++;
+            add++;
+        }
+    }
+    cut -= first;
+    add -= first;
+    if (cut > LEX_EDIT_LIMIT || add > LEX_EDIT_LIMIT)
+        return LEX_LITERAL;
+    for (unsigned i = 0; i < first; i++)
+        if (!memcmp(a->value + i, a->value + first, cut))
+            return LEX_LITERAL;
+    r->cut = (uint8_t)cut;
+    r->add = (uint8_t)add;
+    memcpy(r->text, a->value + first, cut);
+    memcpy(r->text + cut, b->value + first, add);
+    return LEX_RULE;
+}
+
+/* First collect edits, then emit the selected rules and literal exceptions. */
+static size_t lex_align(const uint8_t *base, const uint8_t *src,
+                        lex_rule *rules, size_t count, fbuf *out)
+{
+    lex_cursor a, b;
+    size_t used = 0;
+
+    lex_begin(&a, base);
+    lex_begin(&b, src);
+    bool have = lex_advance(&a);
+
+    while (lex_advance(&b)) {
+        lex_rule edit = { 0 };
+        unsigned op = LEX_INSERT;
+
+        while (have && lex_compare(&a, &b) < 0) {
+            if (out)
+                fb_put(out, LEX_SKIP);
+            have = lex_advance(&a);
+        }
+        if (have && lex_compare(&a, &b) == 0) {
+            op = lex_difference(&a.pron, &b.pron, &edit);
+            have = lex_advance(&a);
+        }
+        if (!out) {
+            if (op == LEX_RULE)
+                rules[used++] = edit;
+            continue;
+        }
+        if (op == LEX_RULE) {
+            op = LEX_LITERAL;
+            for (size_t i = 0; i < count; i++) {
+                if (rule_text(rules + i, &edit) == 0) {
+                    op = LEX_RULE + (unsigned)i;
+                    break;
+                }
+            }
+        }
+        fb_put(out, (uint8_t)op);
+        if (op == LEX_INSERT || op == LEX_LITERAL)
+            fb_put_bytes(out, b.pron.src + b.start, b.pron.pos - b.start);
+        else
+            used++;
+    }
+    return used;
+}
+
+static bool encode_lex_rules(const uint8_t *base, const fbuf *lex, fbuf *out, rule_summary *stats)
+{
+    const uint8_t *src = lex->data;
+    uint32_t n = dcf_rd32(src + 16), size = dcf_rd32(src + 40);
+    size_t nr = 0;
+
+    if (n < 256 || (uint64_t)n * sizeof(lex_rule) > SIZE_MAX)
+        return false;
+    lex_rule *rules = dc_grow(NULL, (size_t)n * sizeof *rules);
+    size_t edits = lex_align(base, src, rules, 0, NULL);
+
+    qsort(rules, edits, sizeof *rules, rule_text);
+    for (size_t i = 0; i < edits; i++) {
+        if (!nr || rule_text(&rules[nr - 1], &rules[i]) != 0)
+            rules[nr++] = rules[i];
+        rules[nr - 1].uses++;
+    }
+    qsort(rules, nr, sizeof *rules, rule_frequency);
+    if (nr > LEX_RULE_LIMIT)
+        nr = LEX_RULE_LIMIT;
+    while (nr && rules[nr - 1].uses < 8)
+        nr--;
+
+    /* Spelling, variant counts and tags are independent of these rules. */
+    size_t header = lex->len - size;
+    fb_put_bytes(out, src, header);
+    fb_put(out, (uint8_t)nr);
+    for (size_t i = 0; i < nr; i++) {
+        fb_put(out, rules[i].cut);
+        fb_put(out, rules[i].add);
+        fb_put_bytes(out, rules[i].text, rules[i].cut + rules[i].add);
+    }
+    size_t hits = lex_align(base, src, rules, nr, out);
+    stats->hits = hits;
+    stats->nrule = nr;
+    memcpy(stats->edit, rules, nr * sizeof *rules);
+    free(rules);
+    if (hits < n / 2 || out->len - header >= size / 2)
+        return false;
+    size_t len = out->len - header;
+    for (unsigned i = 0; i < 4; i++)
+        out->data[40 + i] = (uint8_t)(len >> (8u * i));
+    return true;
+}
+
 /* ---- CF01 chunk encoder ---------------------------------------------------------------------- */
 
 static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t slen,
-                                 const uint8_t *enc, size_t enc_len)
+                                 const uint8_t *enc, size_t enc_len,
+                                 const uint8_t *tree, size_t tree_len,
+                                 const uint8_t *base, size_t base_len)
 {
+    size_t prefix = base ? ((size_t)dcf_rd32(base + 8) + 7u) & ~(size_t)7u : 0;
     size_t padded = ((size_t)slen + 7u) & ~(size_t)7u;
     fbuf one = { 0 };
     uint8_t *check;
     bool ok;
 
     fb_put_bytes(&one, (const uint8_t *)CLARUS_PK_FILT_MAGIC, 4u);
-    fb_put32(&one, 1u);
+    fb_put32(&one, base ? 2u : 1u);
+    if (base) {
+        fb_put(&one, CLARUS_PK_CODEC_LEX_V2);
+        fb_put32(&one, dcf_rd32(base + 8));
+        fb_put32(&one, (uint32_t)base_len);
+    }
     fb_put(&one, codec);
     fb_put32(&one, slen);
     fb_put32(&one, (uint32_t)enc_len);
+    fb_put_bytes(&one, base, base_len);
     fb_put_bytes(&one, enc, enc_len);
-    check = dc_grow(NULL, padded);
-    ok = clarus_pk_unfilter(one.data, one.len, check, padded) == CLARUS_E_OK &&
-         memcmp(check, sec, slen) == 0;
+    check = dc_grow(NULL, prefix + padded);
+    ok = clarus_pk_unfilter_split(one.data, one.len, tree, tree_len, check, prefix + padded) == CLARUS_E_OK &&
+         memcmp(check + prefix, sec, slen) == 0;
     free(check);
     free(one.data);
     return ok;
 }
 
-int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
-                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len)
+static void print_symbols(FILE *fp, const uint8_t *v, size_t n)
 {
-    fbuf dir = { 0 }, pay = { 0 };
+    fputc('"', fp);
+    for (size_t i = 0; i < n; i++) {
+        unsigned c = v[i];
+
+        if (c >= 32 && c < 127 && c != '"' && c != '\\')
+            fputc((int)c, fp);
+        else
+            fprintf(fp, "\\x%02X", c);
+    }
+    fputc('"', fp);
+}
+
+/* Print only rules that passed the byte comparison. Their counts describe
+   storage in the bundle, not how often speech uses a branch. */
+static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
+                        const rule_summary *stats, size_t tree_len, const uint8_t *raw)
+{
+    codec &= (uint8_t)~(CLARUS_PK_TARGET_PAIRS | CLARUS_PK_BANDS);
+    if (codec == CLARUS_PK_CODEC_LEX_RULES) {
+        size_t edits = 0;
+
+        for (size_t i = 0; i < stats->nrule; i++)
+            edits += stats->edit[i].uses;
+        fprintf(fp, "%s %s from %s\n", section->tag, section->name, section[-1].tag);
+        fprintf(fp, "  %zu copies, %zu rewrites, %zu literals\n",
+                stats->hits - edits, edits, dcf_rd32(raw + 16) - stats->hits);
+        for (size_t i = 0; i < stats->nrule; i++) {
+            const lex_rule *r = stats->edit + i;
+            fputs("  replace first ", fp);
+            print_symbols(fp, r->text, r->cut);
+            fputs(" with ", fp);
+            print_symbols(fp, r->text + r->cut, r->add);
+            fprintf(fp, " (%u entries)\n", (unsigned)r->uses);
+        }
+    } else if (codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS) {
+        const clarus_tree_rules *r = &stats->leaf;
+
+        fprintf(fp, "%s %s\n", section->tag, section->name);
+        if (stats->pair_saving)
+            fprintf(fp, "  %u calculated midpoints saved %zu tree bytes\n",
+                    (unsigned)stats->midpoints, stats->pair_saving);
+        if (stats->sets)
+            fprintf(fp, "  %u of %u sets use the shared prefix and implied high bit\n",
+                    (unsigned)stats->predicted, (unsigned)stats->sets);
+        fprintf(fp, "  tree stream %zu -> %zu bytes\n", r->original, tree_len);
+        if (r->feature_tail)
+            fprintf(fp, "  predicting argument continuations by feature saved %zu bytes\n",
+                    r->before_branch - tree_len);
+        else if (r->pooled)
+            fprintf(fp, "  sharing predictions across features saved %zu bytes\n",
+                    r->before_branch - tree_len);
+        else if (r->branch)
+            fprintf(fp, "  parent feature and branch predictions saved %zu bytes\n",
+                    r->before_branch - tree_len);
+        for (unsigned i = 0; i < r->count; i++)
+            fprintf(fp, "  leaf = previous +/- %u (%u uses)\n",
+                    (unsigned)r->step[i], (unsigned)r->hits[i]);
+    }
+}
+
+int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
+                    uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
+                    FILE *report, bool procedural)
+{
+    fbuf dir = { 0 }, pay = { 0 }, trees = { 0 };
     uint8_t *res = NULL, *check = NULL;
     size_t tot;
     bool any_filtered = false;
+    size_t base_len = 0;
 
     *out = NULL;
     *out_len = 0;
+    *tree_out = NULL;
+    *tree_len = 0;
     if (pool_len == 0 || nsec == 0)
         return 0;
 
@@ -1004,15 +2071,18 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
     fb_put32(&dir, nsec);
 
     for (uint32_t i = 0; i < nsec; i++) {
-        const uint8_t *sec = pool + sec_off[i];
-        uint32_t slen = sec_len[i];
+        const uint8_t *sec = pool + sections[i].offset;
+        uint32_t slen = sections[i].size;
         uint8_t codec = CLARUS_PK_CODEC_RAW;
         uint8_t cand = CLARUS_PK_CODEC_RAW;
         fbuf tmp = { 0 };
+        size_t start = trees.len;
+        rule_summary stats = { 0 };
 
-        if (slen >= clm_hdr_size(CLARUS_CLM_FORMAT_V1) && memcmp(sec, CLM_MAGIC, 4) == 0 &&
-            encode_clm2(sec, slen, &tmp)) {
-            cand = CLARUS_PK_CODEC_CLM2;
+        if (slen >= clm_hdr_size(CLARUS_CLM_FORMAT_V1) && memcmp(sec, CLM_MAGIC, 4) == 0) {
+            if (!encode_clm2(sec, slen, &tmp, &trees, &cand, &stats,
+                             procedural && strcmp(sections[i].name, "model/targets") == 0))
+                cand = CLARUS_PK_CODEC_RAW;
         } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
                    encode_lex_v2(sec, slen, &tmp)) {
             cand = CLARUS_PK_CODEC_LEX_V2;
@@ -1022,12 +2092,34 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
             cand = CLARUS_PK_CODEC_TABLE_V2;
         }
 
-        if (cand != CLARUS_PK_CODEC_RAW &&
-            verify_section_codec(cand, sec, slen, tmp.data, tmp.len)) {
+        if (base_len && cand == CLARUS_PK_CODEC_LEX_V2) {
+            const uint8_t *base = pay.data + pay.len - base_len;
+            fbuf rules = { 0 };
+
+            if (encode_lex_rules(base, &tmp, &rules, &stats) &&
+                verify_section_codec(CLARUS_PK_CODEC_LEX_RULES, sec, slen, rules.data, rules.len,
+                                     NULL, 0, base, base_len)) {
+                free(tmp.data);
+                tmp = rules;
+                codec = CLARUS_PK_CODEC_LEX_RULES;
+            } else {
+                free(rules.data);
+            }
+        }
+        if (codec == CLARUS_PK_CODEC_RAW && cand != CLARUS_PK_CODEC_RAW &&
+            verify_section_codec(cand, sec, slen, tmp.data, tmp.len,
+                                 trees.len > start ? trees.data + start : NULL,
+                                 trees.len - start, NULL, 0))
             codec = cand;
+        if (codec == CLARUS_PK_CODEC_RAW) {
+            trees.len = start;
+        } else {
             any_filtered = true;
+            if (report)
+                print_rules(report, &sections[i], codec, &stats, trees.len - start, sec);
         }
 
+        base_len = codec == CLARUS_PK_CODEC_LEX_V2 ? tmp.len : 0;
         fb_put(&dir, codec);
         fb_put32(&dir, slen);
         if (codec != CLARUS_PK_CODEC_RAW) {
@@ -1043,6 +2135,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
     if (!any_filtered) {
         free(dir.data);
         free(pay.data);
+        free(trees.data);
         return 0;
     }
 
@@ -1055,14 +2148,17 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_of
     free(pay.data);
 
     check = dc_grow(NULL, pool_len);
-    if (clarus_pk_unfilter(res, tot, check, pool_len) != CLARUS_E_OK ||
+    if (clarus_pk_unfilter_split(res, tot, trees.data, trees.len, check, pool_len) != CLARUS_E_OK ||
         memcmp(check, pool, pool_len) != 0) {
         free(check);
         free(res);
+        free(trees.data);
         return -1;
     }
     free(check);
 
+    *tree_out = trees.data;
+    *tree_len = trees.len;
     *out = res;
     *out_len = tot;
     return 1;

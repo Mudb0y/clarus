@@ -33,15 +33,33 @@ static const struct kind_rule {
     { "language",  O(AUTHORED) | O(SPEC),                                 false },
     { "charset",   O(AUTHORED) | O(SPEC),                                 false },
     { "inventory", O(SPEC) | O(AUTHORED),                                 false },
+    { "segments",  O(AUTHORED) | O(MEASURED),                             false },
+    { "rhythm",    O(MEASURED),                                           true  },
+    { "pitch",     O(MEASURED),                                           true  },
+    { "counts",    O(MEASURED),                                           true  },
+    { "frication", O(MEASURED),                                           true  },
+    { "excitation", O(MEASURED),                                          true  },
+    { "tilt", O(MEASURED),                                                true  },
+    { "glottal", O(MEASURED),                                             true  },
+    { "bands", O(MEASURED),                                               true  },
+    { "heights", O(MEASURED),                                             true  },
+    { "placement", O(MEASURED),                                           true  },
+    { "adjustments", O(MEASURED),                                         true  },
+    { "accents",   O(MEASURED),                                           true  },
+    { "duration",  O(MEASURED),                                           true  },
+    { "groups",    O(MEASURED),                                           true  },
     { "features",  O(AUTHORED) | O(LITERATURE),                           false },
     { "mouth",     O(READBACK),                                           true  },
     { "presets",   O(SPEC),                                               true  },
     { "setup",     O(READBACK),                                           true  },
     { "codes",     O(READBACK),                                           true  },
     { "model",     O(MEASURED),                                           true  },
+    { "voice",     O(MEASURED),                                           true  },
+    { "layout",    O(MEASURED),                                           true  },
     { "dict",      O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
     { "lexicon",   O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
     { "lts",       O(AUTHORED) | O(OPEN_DATA),                            false },
+    { "verbs",     O(AUTHORED) | O(OPEN_DATA),                            false },
     { "table",     O(AUTHORED) | O(LITERATURE) | O(OPEN_DATA) | O(SPEC),  false }
 };
 
@@ -576,7 +594,7 @@ static int parse_header(clarus_datac *dc, clarus_datac_file *f, clarus_datac_lin
         for (int k = 0; k < nnote; k++)
             scan_note_datasets(dc, f, notes[k].line, notes[k].text);
     }
-    if (noutput > 0 && strcmp(kind, "model") != 0)
+    if (noutput > 0 && strcmp(kind, "model") != 0 && strcmp(kind, "voice") != 0)
         clarus_datac_error(dc, f, 0, "'#: output' lines belong to a model; this file is of kind '%s'", kind);
     /* A hand-written file of pronunciations says by which committed rule its entries were taken
        from its source, so that it can be made again and compared. */

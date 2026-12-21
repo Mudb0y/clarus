@@ -1,0 +1,38 @@
+/*
+ * pack/tree.h -- lossless prediction of the six CLM2 node streams.
+ * The caller supplies sizes from the CLM2 header. The host writes at most
+ * capacity bytes and returns zero if this representation doesn't fit.
+ * Layer 1.
+ */
+#ifndef CLARUS_PACK_TREE_H
+#define CLARUS_PACK_TREE_H
+
+#include "base/base.h"
+
+enum { TREE_SHAPE, TREE_OP, TREE_IN, TREE_LT, TREE_EQ, TREE_LEAF, TREE_STREAMS };
+
+typedef struct clarus_tree_streams {
+    uint32_t nodes;
+    uint8_t *data[TREE_STREAMS];
+    size_t   size[TREE_STREAMS];
+    bool target_pairs;
+    bool indexed;           /* format 4 permits feature-specific continuation bytes */
+} clarus_tree_streams;
+
+enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };
+
+#ifdef CLARUS_HOST_TOOL
+typedef struct clarus_tree_rules {
+    size_t original, before_branch;
+    bool branch, pooled, feature_tail;
+    uint16_t step[TREE_STEPS];
+    uint32_t hits[TREE_STEPS];
+    unsigned count;
+} clarus_tree_rules;
+
+size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
+                          clarus_tree_rules *rules);
+#endif
+int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t length);
+
+#endif

@@ -1,0 +1,2959 @@
+#: clarus-data 1
+#: kind segments
+#: lang frca
+#: origin measured
+#: source Spellings and context exceptions inferred from the Clarus frca realise.clm model at 3e41be0
+#: corpus Existing segment and phoneme measurements documented in that model
+
+copy p b t d k g f v s z S Z m n nj ng l r R j w H ? i e E a A c o u y eu oe x E~ oe~ I Y U @E
+trace C t S
+spell J E~
+spell a~ a~ N
+spell o~ o~ N
+spell T E~
+spell D E~
+spell i: i
+spell e: e
+spell E: E
+spell a: a
+spell c: c
+spell o: o
+spell u: u
+spell y: y
+spell eu: eu
+spell oe: oe
+spell a~: a~ N
+spell E~: E~
+spell o~: o~ N
+spell oe~: oe~
+spell A: E~
+spell x: E~
+
+# link-next appends the sound named by the following phone. See docs/SEGMENTS.md.
+contexts
+
+# Shared decisions inferred from Clarus 1da6ec7. See docs/SEGMENTS.md.
+# The z decision applies to several spellings. The following patterns
+# pair short and long vowels at the same point in their decisions.
+# See each on block for the conditions specific to one length.
+pattern z-at-word-join
+  within next z
+    when after word -> link z
+    otherwise plain
+  end
+end
+
+pattern E-word-links
+  within previous !p,t,d,g,f,v,s,z,S,Z,C,m,n,nj,ng,l,r,j,w,i,e,E,a,A,u,y,o:,eu:,a~:,E~:,o~:,oe~:
+    when next l -> link-next
+    otherwise plain
+  end
+  within previous v
+    within next k
+      when two-ahead r,i,a,c,u,o~,I,U,o~:,@E -> plain
+      otherwise link k
+    end
+    when two-back u next l -> link-next
+    otherwise plain
+  end
+  within next n
+    within two-ahead !w,H,i,e,E,A,c,u,y,o~,oe:,E~:,o~:,@E
+      when two-back g,c,o:,a~: -> plain
+      otherwise link n
+    end
+    when previous p,t,g,z,C,nj,ng,j,w,E,eu:,a~:,oe~: -> link n
+    when two-back !p,b,t,k,g,v,s,m,n,l,r,j,w,i,e,E,a,A,c,u,x,I,E:,o:,eu:,a~:,@E,edge previous !r -> link n
+    otherwise plain
+  end
+  within next s
+    within two-ahead p,k,w,H,i,e,E,a,A,c,u,y,oe,a~,E~,o~,I,Y,U,a:,o:,y:,oe:,a~:,E~:,o~:,@E
+      within two-ahead p
+        when previous-stress none -> link s
+        otherwise plain
+      end
+      within two-ahead a
+        when previous t,d,s,m,nj,l,E,a,u,a~: -> plain
+        otherwise link s
+      end
+      within two-back !z,C,J,nj,ng,R,H,?,o,eu,x,E~,oe~,U,T,D,e:,u:,A:,x:
+        within previous !j three-ahead p,b,t,d,k,g,f,v,s,z,S,Z,m,n,nj,l,r,i,e,E,a,y,E~,o~,i:,eu:,@E,edge
+          when three-ahead !t -> plain
+          when two-ahead i,E,A,u,a~,@E -> plain
+        end
+      end
+      otherwise link s
+    end
+    when three-ahead p,d,k,g,z,m,r,e,E,c,u,oe,o~,I,a~:,o~:,@E previous t,d,s,m,n,l,r,j,i -> link s
+    otherwise emit E s/linked t/linked
+  end
+  within next l
+    within two-ahead j,w,H,i,e,a,A,c,y,oe,E~,I,U,i:,E:,o:,u:,oe:,a~:,o~:,oe~:,@E
+      within boundary none,word
+        within previous-class !stop
+          when previous j two-back !f,z,E,a,I -> link l
+          otherwise plain
+        end
+        when two-back s,S,r,i,e,A,u,y,a~,I,Y,E:,a~:,E~:,o~:,edge -> plain
+      end
+      otherwise link l
+    end
+    when three-ahead b,s,e,edge two-back v,s,e,E,u,a~,a:,a~:,edge -> plain
+    otherwise link l
+  end
+end
+
+pattern E-retention
+  within previous !@E
+    within three-ahead y
+      within boundary !word previous !f
+        when previous r next !v,m,n,eu,a: -> mute
+        otherwise plain
+      end
+      otherwise linked
+    end
+    within boundary !word
+      within next Z
+        when previous r -> mute
+        otherwise plain
+      end
+      within three-ahead s
+        when next l previous k -> mute
+        otherwise plain
+      end
+      when two-back !o: previous edge next s two-ahead !p,d,k,f,z,nj,r,H,e,a,u,eu,x,a:,c:,o: -> linked
+    end
+  end
+  otherwise plain
+end
+
+pattern E-before-t-clusters
+  within two-ahead s
+    when previous t,k,f,v,s,n,l,r,a,edge -> emit E t/linked s/linked
+    otherwise emit t/linked s/linked
+  end
+  within three-ahead v,z,j,c,oe,I,U
+    when three-ahead I -> plain
+    otherwise link t
+  end
+  within two-back p,t,v,s,z,m,n,l,r,w,i,e,E,a,c,o,u,oe,a~,oe~,o:,a~:,@E,edge
+    when previous-class !fricative,edge -> emit E t/linked r/linked
+    when two-back t,i,u,a~,o:,a~:,edge -> link t
+  end
+  otherwise emit t/linked r/linked
+end
+
+pattern E-before-t-stress
+  within next-stress primary
+    when two-ahead c,a~: -> plain
+    otherwise link t
+  end
+  within two-ahead E
+    when three-ahead l previous t,d,f,s,m,l,i -> plain
+    otherwise link t
+  end
+  within two-ahead !c
+    when syllable-size !under-4 -> mute
+    when stress !none two-back v,m,u -> plain
+  end
+  otherwise link t
+end
+
+pattern E-before-tr
+  within previous !p,t,k,f,v,s,z,Z,m,n,l,r,j,H,i,e,a,A,u,y,o:,a~:,E~:,o~:,edge
+    when two-back s,Z,a,a~:,o~: -> plain
+    otherwise emit E t/linked r/linked
+  end
+end
+
+pattern c-word-links
+  when next m,r,n -> link-next
+  when stress none -> emit c t/linked r/linked
+  when next l -> link-next
+  when syllable-size !under-4 -> link f
+  when two-back p -> emit c p/linked r/linked
+  when next t,s,p,b,k -> link-next
+  otherwise link d
+end
+
+pattern o-word-links
+  within after word
+    within next t
+      within previous !t,f,v,s,z,m,r,j,i,e,E,A,u,y,E~,o~,o:,a~:,E~:,o~:,edge
+        within previous n
+          when two-back E,y,@E -> plain
+          otherwise emit t/linked r/linked
+        end
+        when three-ahead !p,t,k,j,w,e,u,oe,Y -> emit o t/linked r/linked
+        when two-back !b,Y,oe~: -> link t
+      end
+      otherwise plain
+    end
+    when two-back g two-ahead !f,m,l,r,j,i,e,A,c,I,U,o:,u:,eu:,E~: -> link s
+    otherwise plain
+  end
+end
+
+pattern o-before-z-or-after-b
+  within next z
+    when after word -> link z
+    when two-ahead z previous S -> add z
+    otherwise plain
+  end
+  within previous b
+    within after word
+      when stress none -> emit o k/linked u/linked
+      when two-back !l,r,e,E,a,c,o,y,o~,oe~,o:,E~:,@E -> link l
+    end
+    otherwise plain
+  end
+end
+
+pattern o-link-position
+  within boundary !word
+    when three-ahead y next d previous !nj,l,oe,o:,edge -> linked
+    otherwise plain
+  end
+  when two-ahead m,r,i,e,a,A,o,u,Y,u:,a~:,oe~: -> plain
+end
+
+pattern u-retention
+  within two-back o:
+    when next d previous k -> mute
+    otherwise plain
+  end
+  within three-ahead a~:
+    when next l previous t -> linked
+    otherwise plain
+  end
+  within three-ahead y
+    when boundary word -> linked
+    otherwise plain
+  end
+  when three-ahead H next d previous t -> linked
+  otherwise plain
+end
+
+pattern u-before-n-or-nasal
+  within three-ahead o~:
+    when next p,b,t,d,g,v,r,a,o,oe~ -> plain
+    otherwise linked
+  end
+  within next n
+    when after none previous v,C,J,m,n,nj,a,c,u,eu,o~,I,U,T,D,a:,o:,a~:,E~:,o~:,oe~:,A:,@E,x: stress none -> linked
+    otherwise plain
+  end
+end
+
+pattern y-before-n
+  within next n
+    within syllable-size !under-4 two-back t
+      when previous-stress none,secondary -> mute
+      otherwise linked
+    end
+    otherwise plain
+  end
+end
+
+pattern oe-word-links
+  when previous Z -> link n
+  when next f -> link-next
+  within previous !s,n
+    when next j -> link-next
+    when previous p,l,r -> link v
+    otherwise emit v/linked r/linked E/linked
+  end
+end
+
+pattern nasal-a-clusters
+  within three-ahead C,ng,R,H,?,o,eu,x,oe~,Y,U,T,D,e:,eu:,oe:,A:,@E,x:
+    when next d -> emit N d/linked r/linked
+    when previous t,z,m,E,a~:,edge -> plain
+    when previous-class stop -> emit N t/linked r/linked
+    otherwise emit N b/linked l/linked
+  end
+  within three-ahead a
+    within next !p,t,k,f,v,Z
+      within two-ahead r
+        when previous S -> emit N b/linked r/linked
+        otherwise emit N d/linked r/linked
+      end
+      when previous s -> emit N b/linked l/linked
+    end
+    otherwise plain
+  end
+  within next t
+    within two-ahead s,r,A,c,u,o~,U,E:,o:,a~:,o~:,@E
+      within previous !k
+        when three-ahead a~: -> emit a~
+        otherwise plain
+      end
+      when two-ahead o~ -> link t
+      when three-ahead m,l,y -> plain
+      otherwise emit N t/linked s/linked
+    end
+    when two-back p,t,Z,m,n,l,E,y,oe,o~ previous d,k,s,m,r,i -> plain
+    otherwise link t
+  end
+  within previous s
+    when two-ahead l -> emit N b/linked l/linked
+    when two-ahead w,i,a,a:,E~: next p,k,f,v -> emit a~
+    otherwise plain
+  end
+  within previous l
+    when next g -> link-next
+    otherwise plain
+  end
+  within two-back g
+    when next d -> link-next
+    otherwise plain
+  end
+  within three-ahead !a~
+    within three-ahead !e
+      within previous S
+        when three-ahead p,b,k,z,n,l,r,A,E~: -> plain
+        otherwise emit N b/linked r/linked
+      end
+      when two-ahead !a previous j two-back v -> link d
+    end
+  end
+end
+
+pattern nasal-a-before-vowel-liquid-nasal
+  within next-class vowel,liquid,nasal
+    within next !p,b,t,d,k,g,f,v,s,z,S,Z,C,J,n,R,j,w,H,?,T,D,A:,@E,x:,edge
+      when after none,syllable,word -> emit a~
+      otherwise plain
+    end
+    within two-ahead C,J,i,e,E,a,o,a~,E~,oe~,T,D,c:,o:,eu:,a~:,E~:,oe~:,A:,x:
+      within stress !none
+        when next n -> emit a~
+        otherwise plain
+      end
+      when after !syllable -> emit a~ n/linked
+      when previous d,z,S,e,o~,Y,eu: -> emit a~
+      otherwise plain
+    end
+    within next n
+      within in-word only
+        when two-ahead w,u,E: -> emit a~
+        otherwise emit a~ n/linked
+      end
+      within after !pause
+        when stress none three-ahead !b,t,f,s,z,S,m,nj,l,w,?,i,E,a,A,o,x,E~,Y,i:,E:,a:,c:,u:,eu:,oe:,E~:,edge -> emit a~ n/linked
+        otherwise emit a~
+      end
+    end
+    otherwise plain
+  end
+end
+
+pattern nasal-a-word-links
+  within two-ahead p,b,t,d,k,g,f,v,S,Z,C,J,m,n,nj,ng,R,?,o,x,oe~,Y,T,D,e:,oe~:,A:,x:,edge
+    within two-ahead p,t,k,f,o
+      when three-ahead b,k,z,e,c,a~: -> plain
+      otherwise link s
+    end
+    when next z -> link-next
+    when three-ahead b,t,s,S,l,r -> plain
+    when next t -> link-next
+    when previous l -> link g
+    otherwise link Z
+  end
+  within next z
+    when previous d,k,e -> plain
+    otherwise link z
+  end
+end
+
+pattern nasal-a-retention
+  when previous @E -> glottal
+  within previous k
+    when three-ahead y -> emit a~/linked N/linked
+    otherwise plain
+  end
+  when two-back t next t two-ahead p,b,d,Z,m,e,edge -> emit a~
+  otherwise plain
+end
+
+pattern nasal-E-after-s
+  within previous s
+    within next k
+      when after word -> link k
+      when two-ahead p,b,d,k,g,f,s,Z,m,a~:,edge -> plain
+    end
+    otherwise add N
+  end
+end
+
+pattern nasal-E-before-n
+  when after !none,syllable,word -> add N
+  within next n
+    when two-back b -> link n
+    when two-back r next-stress secondary -> link n
+  end
+  otherwise plain
+end
+
+pattern nasal-E-after-v
+  within previous v
+    when three-ahead H,i,A,o: -> plain
+    when two-ahead a~: -> link t
+  end
+  otherwise add N
+end
+
+pattern nasal-o-ending
+  when after pause -> plain
+  when three-ahead k previous !k,v,j,c,a:,edge -> emit o~ n/linked
+  otherwise emit o~
+end
+
+pattern nasal-o-retention
+  within next !z,C,n,T,D,o~:,oe~:,A:,@E,x:
+    when after pause -> plain
+    otherwise emit o~
+  end
+  within two-ahead C,J,m,i,e,E,a,A,c,a~,E~,T,D,E:,o:,u:,a~:,oe~:,A:,x:
+    within stress none
+      within after syllable
+        when previous p,Z,w,?,a~ -> plain
+        otherwise emit o~
+      end
+      within previous v,z,n,r
+        when two-back l,i,E,A,c:,a~: -> emit o~
+        otherwise emit o~ n/linked
+      end
+      when three-ahead p,e,edge two-back g,z,m,E,a~ -> emit o~
+      within three-ahead !p,e,edge previous edge
+        when three-ahead k,Z,E -> emit o~
+      end
+      otherwise emit o~ n/linked
+    end
+    within next z
+      when in-word last -> link z
+      otherwise plain
+    end
+    otherwise emit o~
+  end
+end
+
+pattern nasal-o-before-t
+  within next t
+    within after !word
+      when boundary word previous !a~,a~:,E~: -> glottal
+      otherwise plain
+    end
+    within two-ahead r,w,A,c,u,oe,U,c:,u:,a~:,o~:,@E
+      when three-ahead p,b,t,d,s,Z,m,n,l,r,w,i,E,a,o,u,a~,E:,o:,u:,a~:,E~:,o~:,edge -> plain
+      when two-ahead r -> emit N t/linked r/linked
+      otherwise link t
+    end
+    within previous b,d,k,g,f,v,s,m,n,l,j,i,e,E,a,u,o:,eu:,a~:,E~:,o~:,edge
+      within previous b,f,m,j
+        when two-back s,r,e,E,a,a~,E~:,@E,edge -> plain
+        otherwise link t
+      end
+      when two-ahead s -> emit N t/linked s/linked
+      when two-back p,b,C,J,nj,ng,R,?,E,c,o,y,eu,x,a~,E~,I,Y,U,T,D,i:,e:,E:,a:,c:,u:,y:,oe:,A:,x: -> emit N t/linked
+      when two-ahead i,e,E,E: two-back l,r,i,a,A,u,a~: three-ahead d,k,z,S,l,r -> plain
+      otherwise link t
+    end
+    within stress none
+      when next-stress primary -> plain
+      otherwise emit N t/linked
+    end
+    when three-ahead p,b,v,i: -> plain
+    otherwise link t
+  end
+end
+
+pattern nasal-o-clusters
+  within previous d
+    when after word next k -> link-next
+    otherwise plain
+  end
+  when previous @E -> glottal
+  within previous p
+    within after word
+      when next d -> emit N d/linked r/linked
+      when next s -> link-next
+    end
+    otherwise plain
+  end
+  within three-ahead !@E next !g
+    within three-ahead !E~ two-ahead !t after word
+      within previous k
+        when three-ahead k,f,v,s,z,m,n,l,r,i,E,a,I,oe: -> plain
+        otherwise link k
+      end
+      when two-ahead k -> link s
+      within two-back !o~ next b
+        when three-ahead !p,b,d,k,v,s,z,S,Z,n,l,r,j,i,e,E,A,c,y,oe~,eu:,a~:,E~:,edge -> emit N b/linked r/linked
+        when previous b,t two-ahead !r,w,u,y,oe,Y,o: -> link b
+      end
+    end
+  end
+end
+
+# At a word join a consonant may be suppressed, retained, or linked.
+# Linking keeps the sound with its source word. Some contexts also
+# supply a second linked sound. The exceptions below are empirical.
+on p
+  within two-ahead d
+    within three-ahead p,k,f,v,s,S,C,J,n,nj,l,?,T,D,E~:,oe~:,A:,x:
+      when boundary none,syllable -> plain
+      otherwise linked
+    end
+    within next o~:
+      when next-stress primary,edge -> plain
+      otherwise add o~
+    end
+    when three-ahead m next A -> linked
+    otherwise plain
+  end
+  within two-ahead l
+    within three-ahead p,b,t,d,k,g,f,v,s,z,Z,m
+      when next A -> linked
+      otherwise plain
+    end
+    when three-ahead S -> linked
+    otherwise plain
+  end
+  when boundary phrase -> linked
+  within three-ahead Z
+    when next H syllable-size !under-4 -> linked
+    otherwise plain
+  end
+  within after word
+    when next p,b,d,k,v,S,Z,m -> plain
+    otherwise link t
+  end
+  within two-ahead !@E
+    within previous c
+      when boundary word -> mute
+      otherwise plain
+    end
+    within previous U
+      when boundary word -> mute
+      otherwise plain
+    end
+    within previous I
+      when boundary word -> mute
+      otherwise plain
+    end
+    within previous !Y
+      when previous !o: two-ahead I next l boundary word -> mute
+      otherwise plain
+    end
+    when boundary !word -> plain
+  end
+  otherwise mute
+end
+
+on b
+  within boundary word
+    within next l
+      within previous b,t,z,Z,m,n,l,r,i,e,E,A,u,y,o~,oe~,o:,eu:,E~:,o~:,oe~:,@E
+        when two-ahead e,E,a,A,c,oe,Y,u:,eu:,a~:,o~: -> plain
+        otherwise mute
+      end
+      when three-ahead g,S,edge -> plain
+      otherwise mute
+    end
+    within previous b,J,R,w,H,?,c,oe,x,I,Y,U,T,D,i:,e:,a:,c:,u:,y:,oe:,o~:,A:,x:,edge
+      when next j,w,i,u,o:,u: -> plain
+      otherwise mute
+    end
+    when two-back S previous a~: -> mute
+  end
+  otherwise plain
+end
+
+on t
+  within boundary word
+    within previous p,C,J,ng,R,w,H,?,E,c,oe,o~,I,Y,U,T,D,i:,e:,E:,a:,c:,o:,u:,y:,oe:,A:,x:,edge
+      within next s,r,w,A,u,o~,U,c:,u:,o~:,@E
+        within two-ahead p,b,t,d,k,g,f,s,S,Z,m,n,l,r,w,H,E,o,u,y,o:,u:,E~:,o~:,edge
+          within previous p,E,o~,o: stress !secondary
+            within two-back !p,t,k,f,v,s,z,Z,m,n,l,r,j,i,e,E,a,A,u,y,I,o:,a~:,E~:,o~:,edge
+              when three-ahead b,t,k,f,v,a,u: -> plain
+              otherwise mute
+            end
+            within two-ahead o
+              when two-back t,v,s,l,r,y,o: -> plain
+              otherwise mute
+            end
+            within three-ahead m
+              when stress none -> mute
+              otherwise plain
+            end
+            within syllable-size under-4
+              when three-ahead t next u -> linked
+              otherwise plain
+            end
+            when three-ahead t,v,e,a,A -> plain
+          end
+          otherwise mute
+        end
+        within three-ahead v,S,a,a~,oe:,edge
+          when two-ahead j,a,a~: -> plain
+          otherwise mute
+        end
+        within next !w
+          within syllable-size under-5
+            when two-ahead i next s -> plain
+            otherwise mute
+          end
+          when previous !E -> mute
+        end
+        otherwise plain
+      end
+      within stress primary
+        when next !e,c,E:,a~: -> mute
+        when two-back s three-ahead !k,l,oe -> mute
+        otherwise plain
+      end
+      within three-ahead m
+        when next E -> plain
+        otherwise mute
+      end
+      within next c
+        when three-ahead t,s,a,A two-ahead t,k,m,r -> plain
+        otherwise mute
+      end
+      within next E:
+        when stress none -> mute
+        otherwise plain
+      end
+      within next e
+        when two-ahead z,l three-ahead e,c,E~ -> plain
+        otherwise mute
+      end
+      within previous o:
+        when three-ahead b,t,i -> plain
+        otherwise mute
+      end
+      when next !j,i,E,a,o,y,eu,a~,E~,oe~,Y,o:,eu: three-ahead z,e -> plain
+      otherwise mute
+    end
+    within next s,r,w,e,E,a,A,c,u,oe,E~,o~,U,E:,c:,o:,u:,a~:,E~:,o~:,@E
+      within next a
+        within previous t,g,S,Z,m,n,r,e,a,A,o,a~,oe~,eu:,@E
+          within two-back p,t,d,k,v,s,z,S,m,l,r,j,i,e,E,a,A,y,eu,I,Y,U,E:,c:,o:,oe:,a~:,E~:,o~:,@E,edge
+            within three-ahead !b,t,d,k,g,s,z,m,n,l,w,i,e,E,a,A,c,u,oe,a~,o~,I,U,E:,a:,c:,o:,oe:,a~:,o~:,edge
+              when two-back r,e,E -> plain
+              otherwise linked
+            end
+            within three-ahead !w previous a~
+              when three-ahead !b,s,e,o~,E:,a~:,edge -> mute
+            end
+            otherwise plain
+          end
+          within previous t,r,e,a,A
+            when two-back Z,n -> plain
+            otherwise mute
+          end
+          otherwise linked
+        end
+        within two-back p,t,g,f,v,s,z,S,Z,m,n,nj,l,r,j,H,E,a,A,Y,edge
+          within two-back v,z,H,E,A,Y
+            when three-ahead b,s,l,w,i,E,a,A,c,u,E:,a~: -> plain
+            when two-ahead p,s,a -> mute
+            otherwise linked
+          end
+          within three-ahead b,t,s,z,n,l,r,i,e,E,a,A,c,o,u,y,oe,u:,oe:,a~:,E~:,o~:,@E
+            when three-ahead A,o,E~: -> plain
+            when two-back s two-ahead f,v,S -> plain
+            otherwise mute
+          end
+        end
+        otherwise linked
+      end
+      within next E
+        within two-ahead k,s,l,r
+          when previous b,g,f,s,z,S,nj,u,eu,a~,E~,a~:,E~:,oe~: two-back !v,s,m,r,i -> mute
+          otherwise plain
+        end
+        when previous !k,r,i,a,u,eu,eu:,a~:,E~: -> linked
+        when syllable-size under-3 previous-stress none -> emit E
+        otherwise mute
+      end
+      within two-ahead !C,nj,ng,R,?,eu,oe,x,T,D,e:,a:,c:,eu:,oe:,oe~:,A:,@E,x:
+        within three-ahead m
+          when two-ahead l -> linked
+          otherwise plain
+        end
+        within next e
+          within two-back p,b,t,d,k,v,s,z,m,l,r,j,H,i,e,E,a,A,u,y,oe,I,Y,U,i:,a:,c:,o:,y:,oe:,a~:,E~:,o~:
+            within previous b,g,f,s,z,nj,j,u,eu,x,E~,eu:,a~:,oe~:
+              when two-ahead v,z,l,r -> plain
+              otherwise mute
+            end
+            when three-ahead !b,t,k,s,z,l,r,j,w,i,e,E,a,c,y,oe,a~,E~,o~,I,Y,U,i:,E:,o:,a~:,E~:,o~:,@E,edge -> linked
+            when two-ahead p,b,t,d,k,g,f,v two-back !p,t,d,k,s,z,l,r,j,u,Y,U,i:,a:,c:,o~: -> mute
+            otherwise plain
+          end
+          when previous @E -> linked
+          when two-ahead p,f,v,z,l,Y -> plain
+          otherwise mute
+        end
+        within three-ahead !C,nj,ng,R,?,eu,T,D,e:,a:,c:,oe~:,A:,x:
+          within two-back !k
+            within next E~
+              when two-back t,z,E -> plain
+              when two-back w,c -> mute
+              otherwise linked
+            end
+            within two-ahead I
+              when previous t,k,m,n,nj,l,r,i,e,a,A,y,x,oe~,eu:,a~:,@E -> plain
+              otherwise mute
+            end
+            within three-ahead t
+              when two-ahead b,t,k,s,z,m,r,i,e,E,a,A,c,o,u,y,E~,o~,E:,o:,a~: -> plain
+              otherwise linked
+            end
+            within next o:
+              when three-ahead k,v,s,Z,l,j,a,A,c,u,E~,U,@E,edge -> plain
+              otherwise mute
+            end
+            within two-ahead d
+              when three-ahead z,Z,r,w,e,E,a,c,oe,a~,oe~,o:,eu:,a~:,@E next !E: -> plain
+              otherwise linked
+            end
+            within previous a~:
+              when next a~: -> mute
+              otherwise plain
+            end
+            within next !E~:
+              within three-ahead a~:
+                within next a~:
+                  when two-back t,s,l,w,a -> mute
+                  otherwise linked
+                end
+                otherwise plain
+              end
+              within two-ahead !e three-ahead !Y
+                within previous E~:
+                  when two-back v -> mute
+                  otherwise plain
+                end
+                within next o~
+                  when previous eu -> mute
+                  otherwise plain
+                end
+                within two-back c
+                  when two-ahead b,t,k,s,S,Z,m,l,r,j,i,E,a,o,u,y,a~,o:,a~: -> plain
+                  otherwise mute
+                end
+                within three-ahead n
+                  when syllable-size !under-4 two-ahead !r,E:,o:,a~: -> mute
+                  otherwise plain
+                end
+                within three-ahead !y two-ahead !oe~
+                  within two-ahead i
+                    when previous m,n,l,r,i,e,a,o,a~,oe~,o~:,oe~:,@E -> plain
+                    otherwise linked
+                  end
+                  when previous u two-back t -> mute
+                end
+              end
+            end
+            otherwise plain
+          end
+          within previous t,s,l,r,i,e,a,A,u,y,x,oe~,oe~:,@E
+            when three-ahead n syllable-size !under-4 -> mute
+            otherwise plain
+          end
+          when two-ahead m,y -> plain
+        end
+      end
+      otherwise mute
+    end
+    when two-back !t,k,f,v,s,z,m,l,r,j,w,H,E,a,A,c,oe,E~:,edge -> linked
+    when two-back s,l,edge previous i,e,a,oe~,@E -> plain
+    otherwise mute
+  end
+  within boundary !phrase
+    within two-ahead I
+      when after word next s -> link-next
+      otherwise plain
+    end
+    within previous s
+      within previous-stress primary
+        within next g,C,J,l,i,e,E,a,o,eu,a~,oe~,Y,T,D,E~:,o~:,oe~:,A:,x:
+          when two-back b,t,d,k,nj,r,e,a,u,U,E:,a~: -> plain
+          otherwise mute
+        end
+        when in-syllable mid two-back !t,d,s,z,m,n,l,r,w,H,i,e,E,a,A,c,o,u,y,E~,o~,U,o:,y:,oe:,a~: next !u,x,U -> mute
+      end
+      otherwise plain
+    end
+    within next u
+      when three-ahead m -> linked
+      otherwise plain
+    end
+    within three-ahead n
+      when two-ahead y syllable-size !under-4 previous edge -> linked
+      otherwise plain
+    end
+    within previous !edge
+      apply z-at-word-join
+      when next a~: three-ahead r syllable-size under-4 two-back !d,k,s,z,Z,n,l,E,c,y,eu,edge -> add a~
+      otherwise plain
+    end
+    within next !E
+      when next !a -> plain
+      when three-ahead p,b,f,z,r,R,i,a,oe,a~,o~,Y,E:,oe: two-ahead b,t,k,g,f,s,S,Z,m,n,ng,r,R,? -> plain
+    end
+  end
+  otherwise linked
+end
+
+on d
+  within next C,J,a,oe~,T,D,A:,x:
+    within boundary !none,syllable
+      within previous g,j,a,c,o,eu,x,o~,oe~,I,Y,E:,@E
+        within previous !c,I,Y,E:
+          when two-back !p,d,f,m,n,l,r,E,o~:,edge -> linked
+          when three-ahead p,d,k,l,w,i,e,a,a~:,o~:,edge -> plain
+        end
+        otherwise mute
+      end
+      within three-ahead p,d,f,z,ng,o~,I,U,@E,edge
+        when two-ahead t,v,u,eu: -> plain
+        when two-back m,a -> mute
+        otherwise linked
+      end
+      within three-ahead a~:
+        when stress none -> linked
+        otherwise plain
+      end
+      within two-back m
+        when three-ahead t,r,E,a,c,u,oe: -> mute
+        otherwise linked
+      end
+      within two-back i,a,y,U
+        when previous r -> mute
+        otherwise linked
+      end
+      within two-ahead !u,a~
+        when previous-stress !primary three-ahead s,m,n,l,j,Y -> plain
+        otherwise linked
+      end
+    end
+    otherwise plain
+  end
+  within next Y
+    when boundary none,syllable,edge -> plain
+    otherwise linked
+  end
+  within next E
+    within three-ahead p,s,C,J,r,R,w,?,x,T,D,E:,c:,eu:,oe:,E~:,oe~:,A:,x:
+      when boundary !word -> plain
+      when previous a~: stress !primary -> mute
+      otherwise linked
+    end
+    within previous b,C,J,H,eu,Y,T,D,E~:,o~:,oe~:,A:,x:
+      when two-back p,g,S,r,R,j,A -> plain
+      otherwise mute
+    end
+    within two-ahead l
+      when boundary word three-ahead !o:,a~:,@E -> linked
+      otherwise plain
+    end
+    when three-ahead oe,a~: -> mute
+    within previous !l previous-stress primary
+      when previous t,g,f,nj,R,?,c,o,E~,o~,oe~,i:,E:,y:,a~:,@E,edge -> mute
+    end
+    otherwise plain
+  end
+  within next o:
+    when boundary !word -> plain
+    when previous y,o~,oe~,E:,@E two-ahead d,f,r,a~,edge -> plain
+    otherwise linked
+  end
+  within next i
+    when boundary !word -> plain
+    when previous a~:,o~: two-back f,m,r -> mute
+    otherwise linked
+  end
+  within boundary word
+    within next !z,r,w,e,c,u,eu,oe,a~,o~,U,c:,u:,eu:,a~:,E~:,o~:,@E
+      when previous a,a~,E:,a~:,o~: next o,y,E~,I -> mute
+      otherwise linked
+    end
+    within next r
+      within previous t,s,m,n,l,r,e,E,a,o,u,y,a~,o~,oe~,oe~:,@E
+        when three-ahead p,k,g,s,Z,m,n,l,a -> plain
+        otherwise mute
+      end
+      within previous A
+        when two-ahead E,o: -> plain
+        otherwise linked
+      end
+      when stress primary -> plain
+      otherwise mute
+    end
+    within next a~:
+      within three-ahead p,t,d,v,s,z,w,i,e,E,a,c,y,o~,U,E:,eu:,oe:,@E,edge
+        when two-back m -> mute
+        otherwise plain
+      end
+      otherwise linked
+    end
+    within previous !J,R,w,H,?,c,oe,I,Y,U,T,D,i:,e:,a:,c:,u:,y:,oe:,A:,x:,edge
+      within next E~:
+        when previous i,e,E,a,a~:,@E -> plain
+        otherwise linked
+      end
+      within stress secondary
+        within previous-stress !none
+          within next z,e,u,oe
+            within previous p,b,d,f,S,C,nj,ng,o,eu,x,a~,E~,oe~,E:,eu:,E~:,oe~:
+              when next e -> linked
+              otherwise plain
+            end
+            within two-ahead p,b,t,k,g,f,v,s,z,S,Z,m,l,r,i
+              within two-ahead !p,b,t,k,g
+                when three-ahead E two-back !k,g,v,m,r -> linked
+                otherwise plain
+              end
+              when two-back p,b,t,d,v,z,m,l,r,j,w,E,a,A,c,I,U,i:,oe: -> plain
+            end
+            otherwise linked
+          end
+          when two-ahead !d,Z,m -> linked
+        end
+        otherwise plain
+      end
+      within next u
+        when two-ahead b,t,d,s,z,S,l,e,edge -> plain
+        otherwise linked
+      end
+      within next c:
+        when two-back t,k,S,Z,n,j,E,y,I,@E -> plain
+        otherwise linked
+      end
+      within previous oe~:
+        when next z,e,o~,U,@E -> plain
+        otherwise linked
+      end
+      within next @E
+        when syllable-size under-3 -> plain
+        otherwise linked
+      end
+      within two-ahead t
+        within syllable-size under-4
+          within three-ahead d,k,s,Z,n,l,r,w,e,E,a,A,c,u,o~,oe~,U,E:,u:,a~:,E~:,edge
+            within two-back p,t,d,k,g,f,v,s,z,Z,m,n,l,r,j,w,H,i,e,E,a,A,c,u,I,Y,i:,E:,a:,o:,oe:,a~:,E~:
+              when previous o~: two-back m -> mute
+              otherwise plain
+            end
+          end
+        end
+        otherwise linked
+      end
+      within two-ahead !p,b,d,k,g,f,v,s,z,S,Z,m,n,l,r,j,i,e,E,a,A,o,u,y,a~,o~,I,Y,i:,E:,c:,y:,eu:
+        when two-back t,d,v,n,l,r,w,e,Y,eu:,o~: -> plain
+        otherwise linked
+      end
+      within two-ahead k
+        within previous !b,g,f,S,C,nj,ng,o,x,a~,E~,oe~,E:,o:,E~:
+          within two-back p,t,d,k,f,v,s,z,S,Z,m,n,l,r,j,w,H,i,e,E,a,A,c,oe,I,Y,U,i:,E:,a:,c:,o:,a~:,o~:
+            when three-ahead !r -> plain
+            when two-back v,s,Z,l,r,H,i,e,E,a,c,oe,U -> plain
+          end
+        end
+        otherwise linked
+      end
+      within three-ahead Z
+        when syllable-size under-4 -> plain
+        otherwise linked
+      end
+      within two-ahead !o
+        within next !eu
+          within three-ahead !oe:
+            within two-ahead !S
+              within two-ahead !a~
+                within two-ahead j
+                  when previous n,l,r,i,e,E,a,A,y,x,a~,o~,oe~,o:,a~:,o~:,@E -> plain
+                  otherwise linked
+                end
+                when next !o~: two-ahead !r previous o~: two-back !b,t,d,k,f,v,s,z,n,nj,l,r,j -> mute
+              end
+            end
+            otherwise plain
+          end
+          when next !c -> plain
+        end
+        otherwise linked
+      end
+    end
+    otherwise mute
+  end
+  within boundary !phrase
+    within next !w
+      within next !u after word
+        when next z -> link-next
+      end
+      otherwise plain
+    end
+    when three-ahead !Z -> plain
+  end
+  otherwise linked
+end
+
+on k
+  within next I
+    within two-ahead l stress none
+      when previous o~,I -> mute
+      when two-back r previous s three-ahead f,s,z,m,r,a -> mute
+      otherwise linked
+    end
+    otherwise plain
+  end
+  within three-ahead s
+    within next @E
+      within syllable-size under-3
+        when previous eu:,a~:,o~:,@E -> plain
+        otherwise emit k/linked @E/linked
+      end
+      when two-back E syllable-size under-4 previous s -> plain
+      otherwise linked
+    end
+    within next E
+      when boundary !syllable,edge -> linked
+      when stress none previous edge -> linked
+      otherwise plain
+    end
+    within boundary !none,syllable
+      within next !ng,l,r,R,j,w,H,i,A,c,u,eu,a~,o~,U,c:,oe:,a~:,o~:
+        within previous l,r,e,E,a,c,a~,o~,I,eu:,o~:
+          when previous e,a~,eu: -> plain
+          otherwise mute
+        end
+        otherwise linked
+      end
+      when two-ahead !t,k,z,m,l,r,H,i,e,E,a,A,c,y,a~,E~,o~,I,E~: -> mute
+      within next !a~:
+        when next a~ two-back !p,b,t,v,Z,m,l,r,j,H,e,E,A,c,i:,E:,c:,oe:,a~: -> linked
+      end
+    end
+    otherwise plain
+  end
+  within boundary none,syllable
+    within two-back Y
+      when next !p,v,C,J,ng,r,H,a,A,c,o,u,y,oe~,T,D,E:,o:,oe:,a~:,E~:,o~:,oe~:,A:,x: -> plain
+      when previous-stress none -> mute
+      otherwise linked
+    end
+    within previous s
+      within next C,J,E,o~,T,D,oe~:,A:,x: stress none
+        when two-back t,r three-ahead z,m,e,a,c:,o:,@E -> mute
+        otherwise linked
+      end
+      otherwise plain
+    end
+    within after word
+      when two-ahead p,b,t,d,k,g,f,v,S,Z,C,J,m,n,nj,ng,R,?,x,T,D,i:,e:,a:,c:,E~:,oe~:,A:,x:,edge -> link s
+      when next z -> link-next
+      when three-ahead v next t -> link-next
+      otherwise plain
+    end
+    when next o~: previous a~: syllable-size under-4 -> add o~
+    otherwise plain
+  end
+  within next C,J,e,E~,oe~,Y,T,D,eu:,oe~:,A:,x:,edge
+    within two-back d,k,v,s,z,S,m,l,r,w,E,a,c,I,Y,a~:,edge
+      when previous d,m,a,o,u,y,edge -> plain
+      when previous l,r,E,o~,I,a~:,E~:,o~: -> mute
+    end
+    otherwise linked
+  end
+  within previous !C,J,R,w,H,?,c,oe,I,Y,U,T,D,i:,e:,a:,c:,u:,y:,oe:,A:,x:
+    within two-ahead H,T,D,o~:,oe~:,A:,@E,x:
+      when previous edge -> plain
+      otherwise mute
+    end
+    within next E
+      within three-ahead p,b,t,d,k,g,f,S,Z,m,r,j,w,H,i,E,A,c,y,a~,o:,oe:,a~:
+        within syllable-size under-3
+          when three-ahead !p,b,t,d,k,f,S,Z,m,r previous t,m,e,a,a~,@E,edge -> plain
+          otherwise linked
+        end
+        within three-ahead m
+          when previous t,d,a,@E,edge -> plain
+          otherwise linked
+        end
+        within two-back !g,C,J,ng,R,?,o,eu,oe,x,a~,E~,o~,oe~,T,D,e:,o:,y:,eu:,oe:,o~:,oe~:,A:,@E,x:
+          when three-ahead k -> plain
+          within two-back !b,f,v,s,z,nj,j,H,i,c,u,I,i:,a:,c:,u:,E~: previous t,d,n,l,r,e,E,a,A,o,x,a~,@E,edge
+            when two-back l stress !none -> mute
+            otherwise plain
+          end
+        end
+        otherwise linked
+      end
+      within two-back d,v,l,r,j,a,edge
+        when two-back v,l,a -> mute
+        otherwise plain
+      end
+      otherwise linked
+    end
+    within two-back b
+      when previous l,r,e,A,y,o~: -> plain
+      otherwise mute
+    end
+    within next !l
+      within next o~
+        when stress none three-ahead !r,e,o~: -> linked
+        otherwise plain
+      end
+      within two-back S
+        when previous a -> mute
+        otherwise plain
+      end
+      within next o
+        when previous m,y,@E,edge -> plain
+        when previous r,E,E~:,o~: -> mute
+        otherwise linked
+      end
+      within next a
+        within two-ahead p,b,t,d,k,f,s,z,S,Z,m,n,l,r,j,w,c,u,x,o:
+          when three-ahead p,b,t,d,k,g,v,z,Z,C,m,n,l,r,j,H,i,e,E,a,A,c,u,y,eu,a~,I,U,o:,a~:,o~:,edge -> plain
+          when previous E,a -> mute
+        end
+        otherwise linked
+      end
+      within next a~
+        when two-ahead b,t,d,k,v,s,Z,m,nj,l,e,a,y: -> plain
+        otherwise linked
+      end
+      within two-back u
+        when previous r -> mute
+        otherwise plain
+      end
+      within previous E~:
+        when next r,i,c,U,o~:,@E -> plain
+        otherwise mute
+      end
+      when two-ahead a syllable-size !under-4 next !r -> linked
+      otherwise plain
+    end
+    within two-back p,t,d,k,f,s,z,m,n,l,r,w,i,e,E,a,A,u,oe,Y,o:,oe:,a~:,edge
+      when previous !p,b,g,f,v,s,S,Z,m,nj,ng,j,eu,x,E~,eu:,E~:,o~: -> plain
+    end
+  end
+  otherwise mute
+end
+
+on g
+  within previous a~:
+    within next p,t,d,k,f,v,s,m,l,r,j,w,a,A,I,U,a:,oe:,E~:,o~:,edge
+      when stress none two-ahead !t,f,S,nj,r,j,oe -> mute
+      otherwise plain
+    end
+    when stress primary -> link z
+    otherwise mute
+  end
+  when previous o~: next !p,b,t,d,k,v,s,m,l,r,i,A,c,u,oe:,edge -> mute
+  otherwise plain
+end
+
+on f
+  within previous c
+    when boundary word -> mute
+    otherwise plain
+  end
+  within previous I
+    when boundary word -> mute
+    otherwise plain
+  end
+  when previous oe: boundary word -> mute
+  otherwise plain
+end
+
+on v
+  within previous i:
+    when boundary word -> mute
+    otherwise plain
+  end
+  within two-ahead n
+    when three-ahead p,d,k,f,v,s,z,S,C,J,ng,l,R,oe,oe~,T,D,E:,o:,u:,oe~:,A:,x: next u -> linked
+    otherwise plain
+  end
+  within previous u:
+    when boundary word -> mute
+    otherwise plain
+  end
+  within two-back !w
+    within previous E
+      when next o~ -> emit o~
+      when three-ahead f -> mute
+      within three-ahead !Z
+        when three-ahead !b two-back l two-ahead !t,d,k,z,l,r,w,e,E,a,A,u,oe,x,o~,E:,o:,a~:,o~:,@E,edge -> mute
+      end
+      otherwise plain
+    end
+    within two-back p
+      when previous oe boundary word -> mute
+      otherwise plain
+    end
+    within previous E:
+      when boundary word -> mute
+      otherwise plain
+    end
+    within previous oe:
+      when boundary word -> mute
+      otherwise plain
+    end
+    when three-ahead Z previous oe next r -> mute
+  end
+  otherwise plain
+end
+
+on s
+  within boundary none,syllable
+    within two-ahead l
+      when next I two-back !p,b,t,d,k,f,s,z,S,m,n,nj,l,r,j,i,a,A,y,x,Y,eu: -> mute
+      otherwise plain
+    end
+    within two-ahead n
+      within syllable-size !under-4 next y
+        when previous-stress none -> mute
+        otherwise linked
+      end
+      otherwise plain
+    end
+    within next a~:
+      within previous oe
+        when next-stress none syllable-size under-4 -> add a~
+        otherwise plain
+      end
+      when two-back e syllable-size under-3 previous a~: -> add a~
+      otherwise plain
+    end
+    when next m previous I two-ahead !p,b,d,v,s,m,r,i,e,c,edge -> link-next
+    otherwise plain
+  end
+  within next p,t,k,f,C,J,l,o,oe~,I,T,D,A:,x:,edge
+    within two-back k,g,C,J,n,nj,ng,R,w,?,i,A,u,y,E~,oe~,T,D,i:,e:,E:,a:,c:,y:,A:,x:,edge
+      within two-ahead Z,C,J,ng,l,w,i,a,A,x,a~,E~,o~,I,Y,T,D,a:,c:,o:,y:,a~:,E~:,oe~:,A:,@E,x:,edge
+        when previous t,A,oe~,I,Y,a~:,o~: -> mute
+        otherwise linked
+      end
+      when previous s,r,i,e,a,x,oe~,oe~:,@E,edge -> plain
+      when two-back k,n,w,A -> mute
+      otherwise linked
+    end
+    within previous b,g,s,z,S,n,e,o,y,a~,o~,oe~,o~:,@E
+      when two-ahead l -> linked
+      when previous o~: two-back !b,j -> mute
+      otherwise plain
+    end
+    within previous !t,k,r,E,a,A,c,I,Y,U,E:,o:,a~:
+      when two-ahead nj,r,e,a,E: -> plain
+      otherwise linked
+    end
+    within boundary word
+      when two-ahead b,t,f,v,nj,a: -> plain
+      within previous !E
+        within two-ahead r
+          when three-ahead i,a,y,I,E~: -> plain
+          otherwise mute
+        end
+        when two-back eu,Y,oe: -> plain
+        within two-ahead !c
+          when three-ahead o~ -> emit l/linked o~ N
+          when previous A next I -> linked
+        end
+        otherwise mute
+      end
+      when next p,t,f,l,o,oe~ -> mute
+    end
+    otherwise linked
+  end
+  within next E
+    within three-ahead p,b,t,d,k,g,f,v,s,S,Z,m,n,l,i,A,I,E:,oe:,a~:,@E,edge
+      within two-ahead p,t,k,f,S,m,n,nj,r,H,e,a,c,u
+        within two-back b,k,g,J,nj,ng,R,?,o,u,eu,oe,x,a~,E~,o~,oe~,I,T,D,e:,y:,eu:,oe~:,A:,x:
+          when three-ahead p,b,t,k,f,v,s,n,l,E:,edge -> plain
+          otherwise linked
+        end
+        within boundary !phrase
+          within previous !t,d,k,s,z,S,Z,m,n,nj,r,i,e,E,a,A,o,u,y,eu,a~,o~,oe~,E:,eu:,a~:,E~:,o~:,@E,edge
+            when three-ahead p,k,f,E: -> plain
+            otherwise linked
+          end
+          when three-ahead p,b,t,d,k,g,f,v -> plain
+          when stress secondary -> mute
+          within previous !d,z,S,u,eu,E:
+            within two-ahead p,t,k,S
+              when two-ahead p previous !n,@E -> linked
+              otherwise plain
+            end
+            when two-back t,s,Z,n,l,r,@E -> plain
+          end
+        end
+        otherwise linked
+      end
+      within stress primary
+        when two-back p,t,d,v,s,z,Z,n,l,r,w,H,E,c,I,U,oe:,o~:,edge -> plain
+        otherwise linked
+      end
+      within previous d,E,a,A,y,oe~,I,Y,a~:
+        when three-ahead f,s,l,A -> plain
+        otherwise mute
+      end
+      when syllable-size under-3 -> linked
+      otherwise plain
+    end
+    within two-back p,b,t,d,v,s,S,Z,l,A,y,U,@E
+      within boundary !phrase
+        within previous !n,l,r,e,E,a,A,y,a~,o:,@E
+          when previous I,Y,a~:,o~: -> mute
+          otherwise linked
+        end
+        within two-ahead p,t,d,k,v,s,m,nj,l,r
+          when previous-stress none -> plain
+          when two-ahead t,k,nj -> plain
+        end
+      end
+      otherwise linked
+    end
+    within previous k,S,a,y,a~,I,E:,a~:
+      within boundary word
+        when previous S,a,y,a~ -> plain
+        otherwise mute
+      end
+      otherwise linked
+    end
+    within three-ahead z,r,j,w,H,e,E,a,c,o,u,y,oe,a~,E~
+      within two-ahead t
+        within three-ahead r,j,e,y
+          when two-back k,z,m,r,c:,edge -> plain
+          otherwise linked
+        end
+        when previous d,z,e,A,eu:,@E three-ahead w,a,c,u -> plain
+        otherwise linked
+      end
+      when stress !none -> plain
+      when two-back c two-ahead p,b,m -> plain
+    end
+    otherwise linked
+  end
+  within previous !C,J,ng,R,w,H,?,c,I,Y,U,T,D,i:,e:,c:,u:,y:,oe:,A:,x:
+    within previous !a~:
+      within boundary !phrase
+        within two-ahead t
+          within next v,m,ng,r,?,i,a,A,c,u,oe,x,a~,o~,o:,y:,a~:,E~:,o~:,oe~:,@E
+            within next v,m,ng,r,?,i,a
+              within two-back !p,b,t,d,k,v,s,z,m,nj,l,r,H,i,e,E,A,I,Y,i:,a~:,edge
+                when previous i,y,o~: -> plain
+                otherwise linked
+              end
+              when previous-stress primary stress none next-stress none -> linked
+            end
+            otherwise plain
+          end
+          when three-ahead s,r,w,a,c,u,c:,u:,a~: -> plain
+          when previous k,E,u -> mute
+          otherwise linked
+        end
+        within next a
+          within two-back b,f,C,J,ng,R,H,?,c,o,eu,oe,x,a~,E~,o~,oe~,I,T,D,e:,y:,oe:,A:,x:
+            within three-ahead p,d,n,l,e,E,a,o:,edge
+              when previous !m,l -> mute
+              when two-ahead v -> plain
+            end
+            otherwise linked
+          end
+          within previous-stress primary
+            within previous t,d,k,f,v,s,z,m,nj,l,r,j,i,e,E,A,y,o~,o:,eu:
+              within three-ahead !d,g,m,l,r,j,w,i,e,E,a,A,c,u,y,oe,a~,I,U,E:,c:,eu:,oe:,a~:,E~:
+                when three-ahead t,s,o~ -> mute
+                otherwise linked
+              end
+              within previous E
+                when three-ahead r,w,i,c,y,oe,U,E:,c: -> plain
+                otherwise mute
+              end
+              within two-ahead p,b,d two-back !p,t,d,k,v,z,Z,n,nj,r,j,i:,E:,c:
+                when two-back l,U -> mute
+                otherwise linked
+              end
+              otherwise plain
+            end
+            within two-ahead p,d,k,f,v,l,j,E,a,y,Y
+              when two-back t,j,w -> plain
+              otherwise mute
+            end
+            otherwise linked
+          end
+          within stress secondary
+            when two-back k,s,z,m,l,r,edge -> plain
+            otherwise linked
+          end
+          within previous !i three-ahead !b,g,f,v,Z,C,J,n,nj,ng,R,?,o,eu,x,E~,T,D,e:,a:,y:,eu:,oe~:,A:,@E,x:
+            when two-back !n -> plain
+            when two-ahead k,v,S -> plain
+          end
+          otherwise linked
+        end
+        within next a~
+          within two-ahead p,b,d,k,g,f,s,z,m,nj,l,r,a,o,o~:
+            when previous-stress !none -> plain
+            when three-ahead s,l,j,i,E,A,y,oe,E~,a:,o:,oe: -> plain
+          end
+          otherwise linked
+        end
+        within two-ahead n
+          when three-ahead d,z,l,r,w,i,e,E,a,A,c,o,u,y,a~,E~,I,U,i:,E:,c:,o:,eu:,oe:,a~:,o~:,@E,edge -> plain
+          when previous t,e,a,A,o~: -> mute
+          otherwise linked
+        end
+        within three-ahead Y
+          when next c -> linked
+          otherwise plain
+        end
+        within stress !secondary
+          within two-back y
+            when next A -> mute
+            otherwise plain
+          end
+          within three-ahead H
+            when next a~: -> linked
+            otherwise plain
+          end
+          when two-back r next E: -> mute
+          otherwise plain
+        end
+        within two-ahead !S three-ahead !b,g,C,J,ng,R,w,H,?,E~,o~,T,D,e:,y:,E~:,o~:,oe~:,A:,@E,x:,edge previous !o:
+          when two-ahead !k -> plain
+          when next !c three-ahead s,r,a,u,y,x,a~: -> plain
+        end
+      end
+      otherwise linked
+    end
+    when next j,w,i,A,c,u,y,oe,E~,o~,Y,U,a:,y:,oe:,E~:,@E -> plain
+    when two-ahead b,d,g,v,z,S two-back d,f,v,m,n -> plain
+  end
+  otherwise mute
+end
+
+on z
+  within boundary !word
+    when next z after word -> linked
+    otherwise plain
+  end
+  within next o~
+    when two-ahead t three-ahead e,E,a,c,y,a~,E~,o~,Y,E:,a~: -> emit o~
+    otherwise mute
+  end
+  within three-ahead o:
+    when two-ahead r -> plain
+    otherwise mute
+  end
+  within previous !oe~,oe~:,@E two-ahead !o:
+    within two-back !e next !oe three-ahead r
+      when next E syllable-size under-3 previous E,A,y -> emit E
+    end
+    otherwise mute
+  end
+  otherwise plain
+end
+
+on S
+  when boundary !word -> plain
+  within previous !b,g,C,J,nj,ng,R,w,H,?,c,oe,E~,I,Y,U,T,D,i:,e:,E:,a:,c:,u:,y:,oe:,oe~:,A:,x:,edge
+    within next j,w,i,e,E,a,A,c,u,y,oe,a~,E~,I,i:,E:,o:,oe:,a~:
+      within previous !a~:
+        within next a~
+          when previous d,e,@E -> plain
+          otherwise mute
+        end
+        within two-ahead b
+          when syllable-size under-4 -> add a~
+          otherwise plain
+        end
+        when two-back E previous r -> mute
+        otherwise plain
+      end
+      when three-ahead p,s,S,Z,m,r,j,w,H,e,a,A,a~,oe:,@E,edge -> plain
+    end
+  end
+  otherwise mute
+end
+
+on Z
+  within boundary phrase,edge
+    within next C,J,i,e,E,a,c,a~,T,D,E~:,o~:,oe~:,A:,x:,edge
+      within two-ahead z,H,i,x,E~,I,U,i:,a:,c:,eu:
+        when three-ahead t,d,n,nj,r,j,H,a,y,eu: -> plain
+        otherwise linked
+      end
+      within next a
+        when two-ahead k,m,n,a~ three-ahead g,v,s,n,r,?,e,E,a,o: -> plain
+        otherwise linked
+      end
+      within three-ahead !o,oe~,u: syllable-size under-4
+        when stress !none two-ahead v,n,r,a,c,y,oe~ -> plain
+        otherwise linked
+      end
+      otherwise plain
+    end
+    within three-ahead p,b,d,k,f,v,s,S,C,J,m,l,T,D,oe~:,A:,x:,edge
+      when two-ahead p,t,d,f,s,z,S,Z,nj,l,r,j,H,i,e,E,a,A,y,eu,a~,oe~,I,U,a:,c:,o:,u:,eu:,oe: -> plain
+      otherwise linked
+    end
+    within three-ahead t,g
+      when next @E -> linked
+      otherwise plain
+    end
+    within next a~:
+      when stress none -> linked
+      otherwise plain
+    end
+    within previous edge
+      within next !E:
+        when three-ahead r two-ahead !p,b,t,k,g,e,oe~,o: -> linked
+        otherwise plain
+      end
+      when two-ahead !d -> plain
+    end
+    otherwise linked
+  end
+  within boundary word
+    when previous b,C,J,R,w,H,?,c,oe,I,Y,U,T,D,i:,e:,E:,a:,c:,u:,y:,oe:,A:,x:,edge -> mute
+    within next w,H,i,E,a,c,u,y,eu,oe,E~,I,Y,U,E:,o:,u:,y:,eu:,oe:,a~:,E~:,o~:,oe~:,@E
+      within two-ahead n
+        within three-ahead !t,k,f,z,Z,n,i,e,E,a,A,c,u,y,a~,o~,I,E:,a~:,@E,edge
+          when next @E -> linked
+          otherwise plain
+        end
+        when next Y -> mute
+        when two-back w -> linked
+        when three-ahead t,k,f next @E -> linked
+        otherwise plain
+      end
+      within next w,H,i,E,a,c
+        within two-ahead !p,t,d,k,g,f,s,z,m,l,r,i,e,E,a,A,I,i:,oe:,a~:,E~:,oe~:
+          when three-ahead k,r,i,e,A -> plain
+          otherwise linked
+        end
+        within two-back k,g,C,J,nj,ng,R,?,o,eu,x,a~,E~,o~,oe~,T,D,e:,a:,u:,eu:,oe~:,A:,@E,x:
+          when previous l,r,i,x,a~: -> plain
+          when three-ahead E two-ahead m -> plain
+          otherwise linked
+        end
+        within three-ahead !p,b,t,d,k,f,v,s,z,Z,m,n,nj,l,r,j,i,E,a,c,o,u,oe~,o:,u:,a~:,o~:,edge
+          when previous d,r,E,A,a~:,o~: -> mute
+          otherwise linked
+        end
+        when two-ahead t previous !n,e,@E -> mute
+      end
+      otherwise plain
+    end
+    within three-ahead p,d,f,s,m,l,j,H,i,e,i:,E:,o:,a~:,edge
+      when two-back b,t,d,g,v,s,m,l,r,j,w,i,e,E,a,oe,I,Y,E:,edge -> plain
+      otherwise linked
+    end
+    when two-back !p,S,l,r,E,A -> linked
+    when next !e -> mute
+  end
+  otherwise plain
+end
+
+on C
+  within next !p,b,t,d,k,g,f,v,s,z,S,Z,C,J,R,j,w,H,?,T,D,E~:,o~:,A:,@E,x:,edge
+    when after !none,syllable,word -> emit E~ N
+    when stress none -> mute
+  end
+  otherwise plain
+end
+
+on J T D A: x:
+  within next !p,b,t,d,k,g,f,v,s,z,S,Z,C,J,R,j,w,H,?,T,D,E~:,o~:,A:,@E,x:,edge
+    when after none,syllable,word -> emit d=J Z=J
+    otherwise add N
+  end
+  within previous s
+    within next k
+      when after word -> link k
+      when two-ahead p,b,d,k,g,f,s,Z,m,a~:,edge -> plain
+    end
+    otherwise add N
+  end
+  within next z
+    within two-back t,g,s,C,J,m,nj,l,r,R,w,i,E,A,c,o,oe,E~,o~,T,D,o~:,oe~:,A:,@E,x:
+      when two-back s,m,r,i -> emit E~ N z/linked
+      otherwise link z
+    end
+    when previous k -> plain
+    when previous w -> add N
+    otherwise emit E~ N z/linked
+  end
+  within previous v
+    when three-ahead H,i,A,o: -> plain
+    when two-ahead a~: -> link t
+  end
+  otherwise add N
+end
+
+on m
+  within previous c
+    when boundary word -> mute
+    when next z -> link-next
+    otherwise plain
+  end
+  within boundary word
+    within next j,w,i,e,E,a,A,c,u,y,oe,o~,I,Y,U,i:,E:,c:,o:,y:,eu:,oe:,a~:,E~:,o~:,@E
+      within previous !C,J,ng,R,w,H,?,oe,I,Y,U,T,D,i:,e:,E:,a:,c:,u:,y:,oe:,A:,x:,edge
+        within next a
+          within two-back C,J,n,ng,R,?,c,o,x,a~,E~,oe~,I,T,D,e:,y:,oe:,oe~:,A:,x:,edge
+            within three-ahead t,g,s,S,m,n,l,j,w,i,y,I,oe:,E~:,o~:
+              when two-ahead p,t,k,v,s,n,nj,l,r -> plain
+              otherwise linked
+            end
+            within previous !s,z,e,E,A,a~ two-ahead !g,o~:
+              when previous-stress !none previous l -> mute
+              otherwise linked
+            end
+            otherwise mute
+          end
+          within two-ahead p,b,t,k,g,f,v,s,z,S,Z,C,m,n,nj,l,r,j,c,I
+            within previous p,f,nj,l,E~,oe~:
+              when three-ahead k,s,S,j,i,e,a,I,oe: -> plain
+              otherwise linked
+            end
+            within two-ahead p,b,t,k,g,f,v,s,z,S
+              within two-back g,f,v,Z,w,oe,o~,i:,a:,o:,eu:
+                when previous r,e,E,A,o,y,a~,a~: -> plain
+                when two-back f -> mute
+                otherwise linked
+              end
+              within three-ahead d,k,s,Z,l,r,j,w,i,e,E,a,A,c,o,u,y,oe,a~,I,U,i:,E:,a:,o:,eu:,oe:,a~:,E~:,o~:,edge
+                within previous-stress !none
+                  within two-back !S,l,i,e,u,y,eu,E~:,o~:,@E previous !a three-ahead !d,Z,j,o,u,y,a~,U,eu:,edge
+                    when previous r three-ahead !s,r,w,i,e,a,c,I,E~: -> mute
+                    otherwise plain
+                  end
+                  otherwise mute
+                end
+                within previous t,n,r,e,E,a,o,u,y,a~,o~,oe~,@E
+                  when three-ahead !w -> plain
+                  when next-stress none -> plain
+                end
+              end
+              otherwise linked
+            end
+            within three-ahead !z,C,J,n,nj,ng,R,H,?,u,eu,x,o~,oe~,U,T,D,i:,e:,a:,c:,u:,y:,eu:,oe~:,A:,@E,x:
+              within two-back j
+                when previous e,A,a~,o~: -> plain
+                otherwise mute
+              end
+              within three-ahead !E:
+                when next-stress secondary two-back !p,d,v,l,r,E,a,Y -> linked
+                otherwise plain
+              end
+              when two-back t,d,k,v,s,S,m,l,r,i -> plain
+            end
+            otherwise linked
+          end
+          when two-back !t,d,f,l,H,i,Y,E:,u: -> linked
+          when previous v,n,r,i,e,@E -> plain
+          otherwise mute
+        end
+        within next E
+          within two-ahead p,b,t,k,g,v,s,z,S,Z,n,l,r,j,a,c,o,a~,o:
+            within three-ahead p,b,t,d,k,f,v,s,m,n,l,r,j,i,e,E,a,A,c,o,u,y,oe,I,Y,U,o:,eu:,oe:,@E,edge
+              within stress !primary three-ahead !b,k,v,r,j,u,o:,oe:
+                when previous !s,r,i,E,a,A,o,o~,o: -> linked
+                when previous !r,i,o,o~ -> mute
+              end
+              otherwise plain
+            end
+            within previous t,s,e,E,a,a~:,@E
+              when previous s,E,a -> mute
+              otherwise plain
+            end
+          end
+          otherwise linked
+        end
+        within two-ahead !p,b,t,d,k
+          within two-ahead g,f,v,s,z,S,Z,m,n,nj,l,r,j,E,a,A,o,u,eu,a~,E~,o~,oe~,I,Y,eu:,a~:,E~:,edge next !o~:
+            when three-ahead c: -> linked
+            within next !e
+              within next !Y three-ahead !i two-ahead g,f,v,s
+                when next A -> linked
+                when next a~: two-back !t,d,s,l,r,e,y,I -> mute
+              end
+            end
+          end
+          otherwise plain
+        end
+        within next E:
+          when two-ahead t -> plain
+          otherwise linked
+        end
+        within three-ahead !a:
+          within three-ahead y
+            when next c -> linked
+            otherwise plain
+          end
+          within two-back I
+            when next e,c,a~:,E~:,o~:,@E -> plain
+            otherwise linked
+          end
+          within previous !E
+            when two-back f previous a -> mute
+            otherwise plain
+          end
+          when two-back p,d,f,v,s,S,m,n,l,r,A,u,y -> plain
+        end
+      end
+      otherwise mute
+    end
+    within two-back t,f,z,m,l,r,E,a,A,c
+      when stress none -> mute
+      otherwise plain
+    end
+    when three-ahead s,z,j,y,i: -> plain
+    otherwise linked
+  end
+  when boundary phrase -> emit m/linked E/linked
+  when next z after word -> link-next
+  otherwise plain
+end
+
+on n
+  within boundary word
+    within next j,w,H,A,c,o,u,y,eu,oe,I,Y,E:,a:,c:,o~:,@E
+      within previous p,g,C,J,ng,R,w,H,?,c,oe,a~,oe~,I,Y,U,T,D,i:,e:,E:,a:,c:,u:,y:,oe:,A:,x:,edge
+        when three-ahead r,E,o:,a~:,@E two-back d,k,s,z,m,r,i,e,E,a,A,y,o: -> plain
+        otherwise mute
+      end
+      within previous o~
+        within next j,o,u,y,Y,o~:,@E
+          when three-ahead !g,f,C,J,m,nj,ng,l,R,j,?,o,x,E~,o~,oe~,U,T,D,i:,e:,a:,u:,y:,oe:,E~:,oe~:,A:,x: -> plain
+        end
+        otherwise mute
+      end
+      within two-ahead r
+        when next !u,E:,c:,@E three-ahead !b,t,d,v,m,oe -> linked
+        otherwise plain
+      end
+      within stress secondary
+        when two-back p,b,t,d,s,S,m,l,r,E,c,i:,E:,a~: -> plain
+        when previous n,E~,E~: -> mute
+        otherwise linked
+      end
+      within previous !E
+        when next A two-ahead !v,Z -> linked
+        otherwise plain
+      end
+      when three-ahead z,r,j,i,e,E,a,A,a~,o~,I,E:,o:,a~:,o~:,@E,edge -> plain
+      when next o,Y -> mute
+      otherwise linked
+    end
+    within previous b,d,k,S,e,E,a,c,o,eu,a~,E~,o~,oe~,I,Y,U,E:,o:,eu:,oe:,a~:,oe~:
+      within previous b,d,k,S,e,E,a,o,eu,o:,eu:,a~:
+        within previous-stress !none
+          within previous E
+            when three-ahead v,s,n,w,edge -> plain
+            when two-ahead p next !e,a~,o~ -> linked
+            otherwise mute
+          end
+          within two-ahead b,d,k,f,s,z,m,l,r,E,a,o:
+            when two-back p,t,v,s,S,m,r,j,e,E,a,A,I -> plain
+            when three-ahead t,z,S,n,l,w,E,c,y,oe,E:,E~: -> mute
+            otherwise linked
+          end
+          when three-ahead !l,r,w,oe~,i:,o: -> linked
+        end
+        otherwise plain
+      end
+      within stress primary
+        when next i,e -> plain
+        when syllable-size under-3 two-ahead t,v -> emit o
+        otherwise mute
+      end
+      within three-ahead A
+        when previous o~ next !i,e -> linked
+        otherwise mute
+      end
+      within three-ahead !i: two-back !v
+        when two-back edge two-ahead !p,b,t,d,k,g,f,v,s,m,n,l,r,a,y,a~,Y -> linked
+        otherwise mute
+      end
+      otherwise plain
+    end
+    within two-back p,d,f,C,m,l,j,H,e,oe,Y,U,a:,c:,E~:
+      within two-back !j,U
+        when two-ahead t,k,g,f,v,s,z,n,r,e,E,a,a~,oe~,I,i:,o:,E~:,edge -> plain
+        otherwise linked
+      end
+      within three-ahead v,s,z,r,w,i,e,c,y,oe,a~,E:,o:,a~:,edge
+        when three-ahead s,w,edge -> plain
+        otherwise mute
+      end
+      otherwise linked
+    end
+    within three-ahead f,w,o,oe:,oe~:,edge
+      when two-ahead t,f,l,I,edge -> plain
+      otherwise linked
+    end
+    within two-ahead !o,E~,oe~,i:
+      within two-ahead s
+        when previous t,s,m,n,i -> plain
+        otherwise linked
+      end
+      within three-ahead s
+        when previous s,m,r,A -> plain
+        otherwise linked
+      end
+      within two-ahead d
+        when next i,o~ -> plain
+        otherwise linked
+      end
+      when previous-stress none -> linked
+      within next !i three-ahead !v,m
+        when next o~ previous m,n,r,y -> plain
+        otherwise linked
+      end
+    end
+    otherwise plain
+  end
+  within boundary !phrase
+    within previous !edge
+      when next z after word -> link-next
+      otherwise plain
+    end
+    within three-ahead p,v,s,C,J,T,D,oe~:,A:,x:
+      when next k,Z,m,l,j,w,H,?,e,oe~,I,Y,U,c:,eu:,o~: -> plain
+      otherwise linked
+    end
+    within next !C,J,e,E,a,y,T,D,E~:,oe~:,A:,x:,edge
+      within two-ahead b
+        when three-ahead b,g,a,u,y,eu,x,E:,y: -> plain
+        otherwise linked
+      end
+      within three-ahead b,t,d,k,g,f
+        when next t,d,s,m,nj,ng,l,?,x,a~,E~,I,Y,U,i:,E:,a:,c:,o:,u:,oe:,@E -> plain
+        otherwise linked
+      end
+      within next a~
+        when two-ahead t,g,S,ng,u,y,eu -> plain
+        otherwise linked
+      end
+      within next !i
+        within next !E~
+          within three-ahead z,S,Z,m,n,nj,ng,l,r
+            when two-ahead !p,t,d,k,g,f,s,z,S,Z,m,nj,ng,l,r,j,H,?,e,E,o,eu,a~,E~,I,Y,U,i:,e:,a:,oe: -> linked
+          end
+        end
+      end
+      otherwise plain
+    end
+    when two-ahead t,k,g,f,Z,r,a,o,E:,y:,oe: three-ahead t,ng,w,H,?,E,A,eu,a~,I,e:,o: -> plain
+  end
+  otherwise linked
+end
+
+# The two nasal spellings are silent at a word join.
+on nj ng
+  when boundary word -> mute
+  otherwise plain
+end
+
+on l
+  within boundary word
+    within previous p,b,k,g,f,C,J,ng,R,w,H,?,E,c,oe,I,Y,U,T,D,i:,e:,a:,c:,u:,y:,oe:,A:,x:,edge
+      within next j,w,H,A,oe,U,i:,u:,o~:,@E
+        when two-back p,t,d,g,f,v,s,z,S,m,n,nj,l,r,j,w,i,e,a,A,u,y,o:,a~:,E~:,o~:,oe~: previous E -> plain
+        otherwise mute
+      end
+      within previous E
+        within two-back !d,g,f,s,z,S,Z,m,nj,l,r,i,E,A,u,y,o:,eu:,a~:,o~:
+          within next i,e,E,a,c,o,u,y,a~,E~,o~,oe~,I,Y,o:,oe:,a~:
+            within two-back t
+              when previous-stress !none three-ahead p,b,l,r,H,i,e,E,a,A,c,y,oe,I,E:,o:,o~: -> plain
+              otherwise mute
+            end
+            within two-back !v
+              when two-back n three-ahead w,e,oe,I -> plain
+              otherwise mute
+            end
+            within three-ahead b,f,r,j,i,e,E,a,oe,E:,c:,u:,oe:,o~:,edge
+              when next e -> plain
+              otherwise mute
+            end
+          end
+          otherwise linked
+        end
+        within next !i,e,a,u,I
+          within next E,o,a~,a~:
+            when three-ahead b,m,e,edge -> plain
+            when three-ahead d,z,w,E,a,c,u,oe,a~,E~,Y,E:,a~:,o~: -> mute
+          end
+          otherwise linked
+        end
+        within stress secondary
+          when two-ahead s,Z,m -> plain
+          otherwise linked
+        end
+        when three-ahead t,s,z,l,r,j,w,H,i,e,E,a,A,c,u,y,oe,I,Y,U,i:,E:,c:,o:,eu:,oe:,a~:,E~:,o~:,edge -> plain
+      end
+      otherwise mute
+    end
+    within next k,f,j,w,H,i,e,E,a,A,u,y,eu,oe,oe~,I,Y,U,i:,a:,c:,u:,a~:,o~:,oe~:,@E
+      within stress secondary
+        within next w,i,u,eu,oe
+          when three-ahead d,s,l,r,j,i,e,E,u,a~: two-ahead b,t,k,v,s,m,r,i,a -> plain
+          otherwise linked
+        end
+        within two-ahead !Z,i,c two-back !b,c,oe,y:,oe: three-ahead !Z
+          within two-back !s
+            when previous o -> plain
+            within two-back !l previous a
+              when two-back d,m,n,j -> mute
+            end
+          end
+          otherwise linked
+        end
+        otherwise plain
+      end
+      within next-stress primary
+        within next k,f,eu,Y,a:,u:,a~:
+          when three-ahead p,t,d,s,m,e,A,U,a:,oe: -> plain
+          when two-back i,a -> mute
+          otherwise linked
+        end
+        within three-ahead Z,C,J,n,nj,ng,R,?,o,eu,x,a~,E~,o~,oe~,T,D,A:,@E,x:
+          when next w,i,E,u,oe -> plain
+          otherwise linked
+        end
+        within next j,w,H,i,e,E,a,A,u,y
+          within three-ahead !p,t,f,s,m,oe
+            within two-ahead k
+              within three-ahead !l,r,w,H,E,a,u,I,Y,U,E:,o:,u:,eu:,oe:,o~:
+                when two-back m,l,Y -> plain
+                otherwise linked
+              end
+              within two-back p,t,d,k,v,s,z,Z,m,nj,l,r,j,w,i,e,E,a,A,c,u,Y,U,i:,E:,oe:,a~: next i,e,a,A
+                when three-ahead !I -> plain
+                when next i -> plain
+              end
+              otherwise linked
+            end
+            within two-ahead v
+              within three-ahead S,r,w,i,e,a,c,I,i:,a:,o:,E~:,o~:
+                when previous d,v,s,z,S,Z,n,nj,l,j,u,eu,E~,o:,E~:,oe~: -> linked
+                otherwise plain
+              end
+              within two-back p,b,d,f,v,s,z,m,l,j,i,e,a,Y
+                when two-back b,m,a -> mute
+                when previous r,i,e,a,A,u,a~:,@E -> plain
+              end
+              otherwise linked
+            end
+            within previous s,nj,E:,a~:,E~:,o~:,oe~:,@E
+              within three-ahead k,g,S,A,e:,a:,u:,y:,eu:,oe~:,edge
+                when next E,A -> plain
+                when two-back t,d,s three-ahead A -> plain
+                otherwise linked
+              end
+              within three-ahead b,d,v,z,l,r,j,w,H,i,e,E,a two-ahead !s
+                when three-ahead e -> linked
+                within two-back d,k,v,z,m,n,l,r,j
+                  when next i,E,A,u -> linked
+                  otherwise plain
+                end
+                when next !H,i,u -> linked
+              end
+              otherwise plain
+            end
+            within previous l
+              when two-ahead p,t,g,s,z,n,r,i -> plain
+              otherwise linked
+            end
+            within three-ahead e
+              when two-ahead p,g,s,z,S,Z,o: -> plain
+              otherwise linked
+            end
+            within three-ahead !b,v
+              within previous !a
+                within three-ahead u:
+                  when next e -> plain
+                  otherwise linked
+                end
+                when three-ahead E two-ahead !p,b,g,s,z,m,n,l,r,j two-back !t,d,s,r,w -> linked
+                otherwise plain
+              end
+              within next e
+                when three-ahead l,j,i,u,U,i:,E:,o:,a~:,E~: -> plain
+                otherwise linked
+              end
+              within previous-stress !none
+                when two-back d,l,r,w -> plain
+                otherwise mute
+              end
+              within next !i two-back t,k,g,v,s,z,S,Z,m,n,l,r,w,i,e,E,a,A,y,o:,eu:,a~:,E~:,o~:,edge three-ahead !k
+                when three-ahead !r -> plain
+                when two-back s,m,l,e,a,y -> plain
+              end
+            end
+            otherwise linked
+          end
+          within two-ahead !p,t,k,v,i,E,a,A,o:,eu:,E~:,o~:
+            when two-back t,m,n,l,@E next e,E -> plain
+            otherwise linked
+          end
+          when next !j,w,H,E two-back !t,k,v,s,n,l,r,w,a,A,@E,edge -> linked
+        end
+        otherwise plain
+      end
+      within two-back Z
+        when next !H,i,a,A,y,oe,I,c:,@E three-ahead !i,e,c,oe,E~,E: -> linked
+        otherwise plain
+      end
+      within three-ahead b,S,C,J,nj,ng,R,?,x,T,D,i:,e:,c:,u:,y:,eu:,oe:,A:,x:
+        when next w,H,y,oe,@E -> plain
+        otherwise linked
+      end
+      within next !k,f,eu,oe~,c:,oe~: two-ahead !C,J,ng,R,j,H,?,A,eu,oe,x,E~,I,U,T,D,i:,e:,a:,c:,u:,y:,oe:,oe~:,A:,@E,x:
+        within next !E
+          within three-ahead p,t,d,k,g,f,v,s
+            when next a,A,y two-ahead !p,s,m,E,u,oe~,o: -> linked
+            otherwise plain
+          end
+          within previous l
+            when next a previous-stress none three-ahead !H,c,u,a~,E: -> linked
+            otherwise plain
+          end
+          within previous a
+            when previous-stress !none two-back !l,r,w -> mute
+            otherwise plain
+          end
+          within two-back n
+            when two-ahead Z -> linked
+            otherwise plain
+          end
+          within next !Y two-ahead !c
+            when next A two-ahead !p,d,k,v,s,S,n,l,E,u,oe~,Y,edge -> linked
+          end
+          otherwise plain
+        end
+        within two-ahead t,d,k,v,s,n,e,a,a~,edge
+          when previous-stress !none three-ahead !s,r,a,edge -> mute
+          otherwise plain
+        end
+        when previous a,A -> mute
+      end
+      otherwise linked
+    end
+    within three-ahead s,m,j,H,u,y,oe~,I,Y,a:,c:
+      when two-back !t,k,s,m,n,l,r,j,w,E,a,A,I,U,i:,E:,c:,u:,y: three-ahead !u,y,oe~,I,a: -> linked
+      otherwise plain
+    end
+    within two-ahead k,Z
+      when two-back t,f,v,s,z,m,l,r,H,E,A,y -> plain
+      otherwise linked
+    end
+    within previous !Z,o,o:
+      within previous-stress !none
+        when previous !a two-back !a -> linked
+        otherwise mute
+      end
+      within previous !n,i
+        when next E~: two-ahead d,edge -> plain
+        otherwise linked
+      end
+    end
+    otherwise plain
+  end
+  apply z-at-word-join
+  when two-ahead oe~: -> link k
+  within boundary phrase,edge
+    within stress none
+      within next k,s,C,J,nj,i,y,T,D,a:,o:,y:,a~:,A:,x:,edge
+        when three-ahead s,m,?,i,A,E~,Y -> plain
+        otherwise linked
+      end
+      within three-ahead p,b,t,d,k,g,f,v,s,z,m,n
+        within two-ahead !b,d,g,s,z,nj,r,R,j,H,i,c,u,y,oe~,Y,e:,E:,o:,eu:
+          when next l,a~,@E -> plain
+          otherwise linked
+        end
+        when next-stress primary next !t,f,r,H,E,oe,x,a~,c:,oe~:,@E -> linked
+        otherwise plain
+      end
+      within previous edge
+        within three-ahead u:
+          when two-ahead m -> linked
+          otherwise plain
+        end
+        within three-ahead !Z next !f,c,o,e:,eu:,oe~:
+          within next-stress primary next !t,g,S,m,j,H,u,x,a~,o~,I,Y,c:,u:,oe:,E~:,o~:,@E
+            within two-ahead k
+              when three-ahead l,r,E,u,U,o: -> plain
+              otherwise linked
+            end
+            when three-ahead E two-ahead !p,t,s,S,Z,m,l,r,j,u -> linked
+          end
+          otherwise plain
+        end
+      end
+      otherwise linked
+    end
+    within next !C,J,r,e,E,a,A,c,u,y,a~,E~,o~,U,T,D,o:,eu:,oe:,E~:,o~:,oe~:,A:,@E,x:,edge
+      when previous edge -> plain
+      otherwise linked
+    end
+    within two-ahead z,S,nj,r,R,w,i,A,u,oe,x,oe~,I,c:,o:,u:
+      when next e,E,A,c,y,a~,E~ three-ahead b,k,v,s,l,i,a,c,u,a~,Y,e:,E:,y: -> plain
+      otherwise linked
+    end
+    when three-ahead m,u,c:,u: -> plain
+    when next-stress !none two-ahead d,k,s,l,e -> plain
+    otherwise linked
+  end
+  within previous b
+    within next C,J,R,a,o,a~,T,D,oe:,E~:,oe~:,A:,x:
+      when stress none two-back !r,oe~,eu:,@E -> mute
+      otherwise plain
+    end
+    within previous-stress primary
+      when next g,v,Z,m,ng,r,j,i,e,c,u,y,E~,oe~,I,c:,o:,u: -> mute
+      otherwise plain
+    end
+    when two-back a~ three-ahead !p,t,d,k,f,v,m,n,l,r,E,a,A,u,a~:,edge -> mute
+    otherwise plain
+  end
+  within in-syllable mid
+    within previous E
+      when two-back t,d,g,f,z,n,ng,l,r,w,eu,x,Y,U,i:,E:,u:,oe:,edge -> plain
+      otherwise mute
+    end
+    within previous-stress primary
+      within two-back C,J,T,D,E~:,o~:,oe~:,A:,@E,x:,edge
+        when next E,a,A,y,x,oe:,a~:,@E -> plain
+        otherwise mute
+      end
+      within two-back U
+        when next p,t,k,v,S,n,l,E,a,c,x,a~: -> plain
+        otherwise mute
+      end
+      within next E
+        when two-ahead s,z,S,n,a,E~,edge -> plain
+        otherwise mute
+      end
+      within next !o~
+        when next e three-ahead !p,b,k,f,r,w,H,e,a,A,u,y,oe,x,a~,Y,i:,E:,o:,y:,a~:,E~:,oe~:,edge -> mute
+      end
+    end
+    otherwise plain
+  end
+  when two-back f next m previous I -> link-next
+  otherwise plain
+end
+
+on r
+  within boundary word
+    within previous s,z,S,Z,m,n,nj,l,r,j,i,e,E,a,o,u,y,eu,x,a~,o~,oe~,o:,eu:,a~:,E~:,o~:,oe~:,@E
+      within two-back p,g,S,J,ng,R,?,o,eu,x,a~,E~,o~,oe~,T,D,e:,oe~:,A:,x:
+        when previous i,y,eu -> plain
+        otherwise mute
+      end
+      within next j,w,H,i,e,E,a,A,c,u,y,oe,a~,o~,I,Y,U,i:,E:,a:,o:,u:,y:,eu:,a~:,E~:,o~:
+        within two-back !w
+          within two-back v
+            when previous E next !j,H,e,oe,a~,E: -> mute
+            otherwise plain
+          end
+          within two-ahead d
+            when three-ahead r syllable-size under-4 stress !none -> add a~
+            otherwise plain
+          end
+          when two-back k previous a -> mute
+          otherwise plain
+        end
+        when next j,e,E,u,oe,a~,E:,a~: -> plain
+      end
+      otherwise mute
+    end
+    when next oe,i: -> plain
+    within previous A
+      when two-back p,k,v,s,Z,l next j,i,e,E,a,a~,I,E:,eu:,a~: -> plain
+      otherwise mute
+    end
+    within next o~
+      when two-ahead t -> emit o~
+      otherwise mute
+    end
+    when stress primary three-ahead r previous U,c: -> emit E
+    otherwise mute
+  end
+  within previous t
+    within next z,C,J,a~,E~,oe~,Y,T,D,y:,eu:,oe~:,A:,@E,x:
+      when two-back b,t,d,g,f,m,nj,l,r,H,i,e,a,A,u,y,eu,o~,oe~,o:,u:,a~:,@E,edge -> plain
+      otherwise mute
+    end
+    within stress primary
+      when two-back c -> mute
+      otherwise plain
+    end
+    within next e,eu,i:,E~:
+      when two-back s,r,i,a,o,y,E~,oe~,I,@E -> plain
+      when two-ahead b,Z,e three-ahead k,j,y -> plain
+      otherwise mute
+    end
+    within two-back o:
+      when three-ahead p,k,w,a,A,c,oe,I,a~:,@E -> plain
+      otherwise mute
+    end
+    within two-back E
+      within next !p,b,t,d,k,g,f,v,s,S,Z,m,E,o,u,oe,x,E:,a~:,o~:
+        when three-ahead z,j,oe: -> plain
+        otherwise mute
+      end
+      within next o
+        when two-ahead p,d,g,f,v -> plain
+        otherwise mute
+      end
+      when two-ahead g,f,Z,C,J,n,nj,ng,R,j,H,?,o,eu,x,E~,oe~,I,Y,T,D,e:,a:,u:,eu:,E~:,oe~:,A:,x:,edge -> mute
+      otherwise plain
+    end
+    within two-back c
+      when next p,b,t,d,k,g,f,v,s,S,Z,m,n,x,I -> plain
+      otherwise mute
+    end
+    within three-ahead !C,J,nj,R,?,eu,x,a~,o~,U,T,D,e:,y:,oe~:,A:,x:
+      when previous-stress !primary -> plain
+      within three-ahead !g,ng,o,oe,E~,oe~,Y,i:,E:,a:,eu:,E~:,o~:
+        when three-ahead t -> plain
+        within next !o~
+          within two-back !E:
+            when next a two-ahead !t,d,v,s,Z,r,i -> mute
+            otherwise plain
+          end
+          when next oe,x -> plain
+        end
+      end
+    end
+    otherwise mute
+  end
+  apply z-at-word-join
+  within two-back a~:
+    within next f,S,C,J,nj,ng,r,R,j,H,?,a,o,eu,a~,E~,o~,oe~,I,Y,T,D,e:,c:,u:,y:,oe~:,A:,@E,x:
+      when stress none -> mute
+      otherwise plain
+    end
+    within stress !primary
+      within next !w,i,e,c,y,oe,x,E:
+        when previous k,f,v,a -> plain
+        otherwise mute
+      end
+      when next e previous !p,k -> mute
+    end
+    otherwise plain
+  end
+  within two-back i:
+    when next Z,C,J,ng,R,i,e,E,a,c,eu,a~,T,D,i:,o:,y:,a~:,E~:,o~:,oe~:,A:,@E,x: previous v -> mute
+    otherwise plain
+  end
+  within after word
+    within two-ahead b,d,k,g,f,v,S,Z,C,J,m,n,nj,ng,R,?,x,T,D,e:,a:,A:,x:,edge
+      when previous c,oe: -> emit r s/linked k/linked
+      otherwise link s
+    end
+    within previous c
+      when two-back k,l -> plain
+      when next t,s -> link-next
+      otherwise link m
+    end
+    within two-back S
+      when previous A,i:,E:,oe: -> plain
+      when previous E -> link S
+      otherwise link l
+    end
+    within previous p,b,d,k,g,f,v,E,a
+      within two-back !p,t,d,k,f,v,l,r,w,E,a,A,c,I,Y,U,o:,u:,oe:,E~:,o~:
+        when next d -> link-next
+        when two-back g -> plain
+        otherwise link k
+      end
+      within stress !none
+        within two-back p,k,v
+          when next l,t,s -> link-next
+          otherwise plain
+        end
+        within syllable-size under-4 next !p,t,d,k,f,v,s,n,l,r
+          when two-ahead r -> linked
+          otherwise link m
+        end
+      end
+      otherwise plain
+    end
+    when previous u -> emit k/linked w/linked a/linked
+    when two-back a -> link t
+    when three-ahead @E -> link s
+    within three-ahead !oe~ previous U two-back !p,Z
+      when next s -> link-next
+      otherwise link n
+    end
+    otherwise plain
+  end
+  within two-back o~:
+    when next !s,w,i,e,E,A,c,oe,x,o~,I,i:,eu:,a~:,E~:,o~:,edge previous !g,f -> mute
+    otherwise plain
+  end
+  within three-ahead r
+    when two-ahead d syllable-size under-4 stress !none two-back !t,r,e,A,o,u,eu,o~ -> add a~
+    otherwise plain
+  end
+  within two-back c
+    when two-ahead b,k,S,C,J,n,nj,o~,T,D,e:,c:,o:,a~:,o~:,oe~:,A:,@E,x: -> mute
+    otherwise plain
+  end
+  within two-back E~:
+    when next g,s,Z,w,i,e,E,A,c,x,a~,i:,E:,o:,eu:,o~:,edge -> plain
+    otherwise mute
+  end
+  within previous v
+    when two-ahead Z two-back !n,i,A,u -> mute
+    otherwise plain
+  end
+  within two-back !I previous !d
+    when previous b two-back r next !H,i,c,y,Y,o:,edge -> mute
+  end
+  otherwise plain
+end
+
+on j
+  within boundary word previous !e,u,y,x,o:,eu:,a~:,E~:,@E
+    when previous-stress none next E,a,c,u -> plain
+    otherwise mute
+  end
+  otherwise plain
+end
+
+on w
+  when two-ahead Z previous d three-ahead !w,a,y,u: -> linked
+  otherwise plain
+end
+
+on H
+  within two-ahead Z
+    within three-ahead p,v,s,C,J,m,nj,l,j,H,?,U,T,D,eu:,oe:,a~:,E~:,o~:,oe~:,A:,x:
+      when previous g,z,?,i,e:,c: -> plain
+      otherwise linked
+    end
+    when previous p three-ahead !e,a,a~,a:,@E,edge -> linked
+  end
+  otherwise plain
+end
+
+# Vowel linking. An appended sound carries the link flag separately
+# from the vowel. Keep both flags in a three-sound spelling.
+on i
+  apply z-at-word-join
+  within in-syllable mid
+    within previous H
+      when next Z -> linked
+      otherwise plain
+    end
+    within three-ahead y
+      when previous-stress primary stress none -> linked
+      otherwise plain
+    end
+    when stress primary three-ahead C,J,w,i,e,oe,oe~,I,Y,T,D,a~:,E~:,o~:,oe~:,A:,@E,x: -> mute
+    otherwise plain
+  end
+  when previous @E -> glottal
+  within next t
+    within two-back t
+      when two-ahead !s,r,e,oe,x,o~,U,i:,o:,u: previous s -> link t
+      otherwise plain
+    end
+    when two-ahead oe: previous H -> link t
+  end
+  otherwise plain
+end
+
+on e
+  apply z-at-word-join
+  when boundary phrase -> linked
+  within previous !@E after none
+    within next Z
+      when two-back p,b,t,d,g,f,v,s,z,S,Z,m,n,nj,ng,l,r,R,j,H,?,E,c,y,a~,E~,U,i:,e:,u:,eu: -> plain
+      otherwise linked
+    end
+    when three-ahead y stress none next t -> linked
+  end
+  otherwise plain
+end
+
+on E
+  within after word
+    within next t,z,C,nj,ng,r,R,j,?,eu,oe,x,U,T,D,i:,e:,a:,u:,y:,oe:,oe~:,A:,@E,x:,edge
+      within next t
+        within two-ahead s,r,w,A,u,o~,U,E:,c:,o~:,@E
+          within three-ahead p,b,t,d,k,g,f,s,S,Z,m,n,l,r,w,H,i,E,a,o,u,y,E:,o:,a~:,o~:,edge
+            apply E-before-tr
+            within two-back !eu
+              when two-ahead !r -> plain
+              within three-ahead w,E,o,u,E:,o:,a~:,o~:
+                when next-stress !primary previous !t,f,v,s,m,l,r,o: -> emit E t/linked r/linked
+                otherwise plain
+              end
+              when previous s -> link t
+              when previous k,f,Z,m,l,r,e,a,A,edge -> emit E t/linked r/linked
+            end
+            otherwise emit t/linked r/linked
+          end
+          apply E-before-t-clusters
+        end
+        apply E-before-t-stress
+      end
+      when next z -> link-next
+      within next r
+        when previous v two-back !a,oe,E:,o:,@E -> link r
+        otherwise plain
+      end
+      when next nj -> link-next
+      otherwise link j
+    end
+    apply E-word-links
+    within next m
+      within two-back b,z,C,J,ng,R,w,?,o,eu,x,a~,E~,o~,oe~,Y,U,T,D,i:,e:,c:,y:,oe~:,A:,x:
+        when previous i,A,o:,a~: -> plain
+        otherwise link m
+      end
+      within previous g,Z,C,nj,ng,j,w,a,eu:,oe~:
+        when two-back f,i,c,I,a:,u:,a~: -> plain
+        otherwise link m
+      end
+      within two-ahead j,w,i,e,E,a,A,c,u,y,oe,o~,i:,E:,c:,o:,a~:,E~:,o~:,@E
+        when two-back !@E -> plain
+        when previous p,f,s -> plain
+      end
+      otherwise link m
+    end
+    when previous-stress secondary -> emit v/linked r/linked e/linked
+    within two-back !g next !g previous !S
+      within next v
+        when three-ahead p,t,d,k,g,f,v,s,z,S,Z,m,n,l,r,E,a,c,oe~,Y,E:,eu:,edge -> plain
+        otherwise link v
+      end
+      within three-ahead !u: two-ahead !o previous !w
+        when two-ahead E three-ahead p,b,t,d next k -> link-next
+      end
+    end
+    otherwise plain
+  end
+  apply E-retention
+end
+
+on a
+  within in-word last
+    within next z,C,J,nj,ng,R,j,w,?,oe,x,U,T,D,i:,e:,a:,c:,u:,y:,oe:,A:,@E,x:
+      when next j,nj -> link-next
+      otherwise link z
+    end
+    within previous p
+      when next r -> link-next
+      otherwise plain
+    end
+    within stress primary
+      within previous t,f,S,C,J,m,n,e,eu,T,D,a~:,E~:,o~:,oe~:,A:,@E,x:,edge
+        when next edge -> plain
+        when next l,m,s -> link-next
+        when next b -> emit a b/linked l/linked
+        when next k,t,d -> link-next
+        when previous t,S -> link p
+        otherwise link n
+      end
+      within two-back p,C,J,T,D,a~:,E~:,o~:,oe~:,A:,@E,x:,edge
+        when next s -> link-next
+        when next d,I,edge -> plain
+        when next k,l -> link-next
+        otherwise emit a t/linked r/linked
+      end
+      within next-class liquid
+        when previous d,Z,l,r,w -> plain
+        when previous g -> link r
+        otherwise link l
+      end
+      within previous b,d,k,g,v,s,z
+        when next v,e,a,a~,Y,E:,o:,edge -> plain
+        when two-ahead r -> emit a t/linked r/linked
+        when next t,k -> link-next
+        otherwise link s
+      end
+      within two-back g
+        when previous R,?,a,oe~,I,c:,y: -> plain
+        otherwise link s
+      end
+      within previous j
+        when next edge -> plain
+        otherwise link m
+      end
+      within two-back a
+        when two-ahead b,t,s,Z,n,j,i,A,c,u,U,eu:,@E,edge -> plain
+        otherwise link d
+      end
+      when next b three-ahead !k,s,z,E,A,a~:,E~:,edge -> emit a b/linked l/linked
+      otherwise plain
+    end
+    within previous w
+      within next r
+        when two-back v two-ahead !j -> link r
+        otherwise plain
+      end
+      within next t
+        when two-ahead s,r,w,e,u,oe,o~,U,E:,@E -> plain
+        otherwise link t
+      end
+      when next v two-ahead !r,w,e,c,o,u,oe,i: -> link-next
+      otherwise plain
+    end
+    within previous f
+      when two-back p,b,f,v,s,z,Z,m,n,ng,R,w,H,e,E,a,o,oe,I,Y,E:,a:,o:,eu:,oe: -> plain
+      otherwise link s
+    end
+    when previous k next r -> link-next
+    otherwise plain
+  end
+  within previous !@E
+    within three-ahead y
+      when previous w -> mute
+      within previous l
+        when next t -> linked
+        otherwise plain
+      end
+      within previous a~:
+        when after none -> linked
+        otherwise plain
+      end
+      when boundary phrase -> linked
+      when next t previous !b,t,s,m,n,ng,r,j,?,i,a,u,y,oe,Y,i:,e:,y:,eu:,E~:,edge -> linked
+      otherwise plain
+    end
+    within three-ahead I
+      when in-word first previous !e,edge -> linked
+      otherwise plain
+    end
+    within two-back d
+      when next Z previous w -> linked
+      otherwise plain
+    end
+    within two-back oe
+      when next n previous l -> mute
+      otherwise plain
+    end
+    when boundary word two-ahead z after none -> linked
+  end
+  otherwise plain
+end
+
+on A
+  within next z
+    when after word -> link z
+    when two-ahead z -> add z
+    otherwise plain
+  end
+  within next r
+    within two-ahead !C,J,ng,i,E,a,c,o,u,y,a~,E~,oe~,Y,U,T,D,u:,oe:,E~:,o~:,oe~:,A:,@E,x:
+      when after word previous !p,t,d,k,v,s,S,Z,m,r -> link r
+      otherwise plain
+    end
+    when previous p,k,v,s,S,Z,nj,l,H,a,c,y,oe,oe~,Y,c:,edge two-ahead i,E,a,c,y,a~,E~,oe~ -> plain
+    otherwise link r
+  end
+  within in-syllable mid
+    within next p,b,t,k,g,f,v,s,S,Z,m,n,nj,ng,R,j,w,H
+      within next n
+        when previous s two-back !t,s,S,n -> linked
+        otherwise plain
+      end
+      when three-ahead y next t -> linked
+      otherwise plain
+    end
+    when previous !b,t,d,k,g,f,v,s,z,S,Z,m,n,nj,ng,r,R,j,w,H,? three-ahead !d,S,H,edge -> linked
+    otherwise plain
+  end
+  within boundary word
+    when next t -> glottal
+    otherwise plain
+  end
+  within next s
+    within two-ahead p,b,t,k,z,S,C,J,nj,l,H,o,T,D,c:,E~:,oe~:,A:,x:
+      when after word -> link s
+      otherwise plain
+    end
+    within two-back g
+      when previous r -> link s
+      otherwise plain
+    end
+    when two-back k after word -> link s
+    otherwise plain
+  end
+  within next Z
+    when previous d,C,J,nj,l,i,a,oe,I,T,D,e:,u:,a~:,E~:,o~:,oe~:,A:,@E,x: -> link Z
+    otherwise plain
+  end
+  when two-back b next t two-ahead !s,r,u,a~: -> link-next
+  otherwise plain
+end
+
+on c
+  within after !word
+    when previous @E -> glottal
+    otherwise plain
+  end
+  apply c-word-links
+end
+
+on o
+  apply o-before-z-or-after-b
+  when previous @E -> glottal
+  apply o-word-links
+  within three-ahead !E~:
+    apply o-link-position
+  end
+  otherwise linked
+end
+
+on u
+  apply z-at-word-join
+  apply u-before-n-or-nasal
+  within after word
+    when next t previous !b,d,k,v,s,Z,n,i,E,y,o:,eu:,a~:,edge -> link-next
+    otherwise plain
+  end
+  apply u-retention
+end
+
+on y
+  apply z-at-word-join
+  apply y-before-n
+  within next !r
+    when previous C,J,T,D,E~:,A:,@E,x: -> glottal
+    when previous f next t after word -> link-next
+  end
+  otherwise plain
+end
+
+on eu eu:
+  within two-ahead E
+    when next t -> link-next
+    when next z previous !Z,r,x,c: -> link-next
+    otherwise plain
+  end
+  apply z-at-word-join
+  within next t
+    within two-ahead C,J,R,o~,T,D,E~:,o~:,oe~:,A:,x:
+      when two-back eu,oe,oe~,i: -> plain
+      otherwise link t
+    end
+    when three-ahead I previous v -> emit eu t/linked s/linked
+  end
+  otherwise plain
+end
+
+on oe
+  within after word
+    when next r -> link-next
+    when next l -> emit oe l/linked a/linked
+    apply oe-word-links
+  end
+  otherwise plain
+end
+
+# Before z at a word join, carry a linked z after the vowel.
+on x
+  when next z after word -> link-next
+  otherwise plain
+end
+
+# Nasal endings may lose N, keep N, or add another linked consonant.
+on a~
+  apply nasal-a-before-vowel-liquid-nasal
+  within after word
+    apply nasal-a-word-links
+    within next !s
+      apply nasal-a-clusters
+    end
+    otherwise plain
+  end
+  apply nasal-a-retention
+end
+
+on E~
+  within next p,b,t,d,k,g,f,v,s,z,S,Z,C,J,R,j,w,H,?,T,D,E~:,o~:,A:,@E,x:,edge
+    apply nasal-E-after-s
+    within next z
+      within two-back !t,g,s,C,J,m,nj,l,r,R,w,i,E,A,c,o,oe,E~,o~,T,D,o~:,oe~:,A:,@E,x:
+        when previous k -> plain
+        otherwise add N
+      end
+      when two-back s,m,r,i -> emit E~ N z/linked
+      otherwise link z
+    end
+    apply nasal-E-after-v
+  end
+  apply nasal-E-before-n
+end
+
+on o~
+  within next p,b,t,d,k,g,f,v,s,S,Z,J,R,j,w,H,?,edge
+    apply nasal-o-before-t
+    within previous !m
+      apply nasal-o-clusters
+    end
+    otherwise plain
+  end
+  apply nasal-o-retention
+  apply z-at-word-join
+  apply nasal-o-ending
+end
+
+on oe~ oe~:
+  within next !p,b,t,d,k,g,f,v,s,z,S,Z,J,R,j,w,H,?,edge
+    within next n
+      within after word
+        within two-ahead !u,o~:
+          when two-ahead i previous z,l,a -> plain
+          otherwise link n
+        end
+        when three-ahead !p,b,v,z,a,edge -> link n
+      end
+      otherwise plain
+    end
+    when after !pause -> plain
+  end
+  otherwise add N
+end
+
+on I
+  within after word
+    when next l,k -> link-next
+    within next t
+      when three-ahead p,b,t,d,k,g,f,v,s,z,Z,m,n,l,r,j,e,E,a,oe~,o~: -> link t
+      otherwise emit I t/linked s/linked
+    end
+    within next s
+      when two-ahead t -> emit I s/linked t/linked
+      otherwise link s
+    end
+    when next n,j,f,d,m,p -> link-next
+    when two-ahead l -> emit I b/linked l/linked
+    when next r,S,ng -> link-next
+    otherwise emit I b/linked r/linked
+  end
+  when three-ahead s next k previous !s,r,E,o: -> mute
+  otherwise plain
+end
+
+on Y
+  when after !word -> plain
+  when next n -> link-next
+  within stress none
+    when two-ahead k -> emit Y s/linked k/linked
+    otherwise link r
+  end
+  within previous Z
+    when next p -> link-next
+    otherwise emit Y s/linked t/linked
+  end
+  when next s,d,l,t,m -> link-next
+  otherwise link k
+end
+
+on U
+  when after !word -> plain
+  when next r,s,t,S,l,p,k -> link-next
+  otherwise link n
+end
+
+# Long vowel spellings have their own measured linking contexts.
+on i:
+  when after !word -> plain
+  when next r,z -> link-next
+  when three-ahead i,e,E,a,o,u,a~,oe~,o: -> emit i v/linked r/linked
+  when next v -> link-next
+  otherwise link Z
+end
+
+on e:
+  within after word
+    when next z -> link-next
+    otherwise link r
+  end
+  otherwise plain
+end
+
+on E:
+  within after word
+    within next t,z,C,nj,ng,r,R,j,?,eu,oe,x,U,T,D,i:,e:,a:,u:,y:,oe:,oe~:,A:,@E,x:,edge
+      within next !t
+        when next z -> link-next
+        otherwise link r
+      end
+      within two-ahead s,r,w,A,u,o~,U,E:,c:,o~:,@E
+        within three-ahead p,b,t,d,k,g,f,s,S,Z,m,n,l,r,w,H,i,E,a,o,u,y,E:,o:,a~:,o~:,edge
+          apply E-before-tr
+          when two-back eu -> emit t/linked r/linked
+          when two-ahead !r -> plain
+          within three-ahead !w,E,o,u,E:,o:,a~:,o~:
+            when previous s -> link t
+            when previous !k,f,Z,m,l,r,e,a,A,edge -> emit t/linked r/linked
+          end
+          otherwise emit E t/linked r/linked
+        end
+        apply E-before-t-clusters
+      end
+      apply E-before-t-stress
+    end
+    apply E-word-links
+    when previous m -> link m
+    within two-back p,e,a,c
+      when next p,b,d,k,v,m,i,e,E,a,u,a~,E~,o~,oe~,Y -> plain
+      otherwise link Z
+    end
+    when next d -> link-next
+    when previous r -> link v
+    otherwise link Z
+  end
+  apply E-retention
+end
+
+on a:
+  when after word -> link Z
+  otherwise plain
+end
+
+on c:
+  within after word
+    apply c-word-links
+  end
+  when previous @E -> glottal
+  when boundary word previous !oe~,eu:,a~:,E~:,o~: -> glottal
+  otherwise plain
+end
+
+on o:
+  apply o-before-z-or-after-b
+  within previous !@E
+    apply o-word-links
+    when three-ahead E~: -> linked
+    apply o-link-position
+  end
+  otherwise glottal
+end
+
+on u:
+  apply z-at-word-join
+  apply u-before-n-or-nasal
+  within after word
+    when next r,v -> link-next
+    otherwise link Z
+  end
+  apply u-retention
+end
+
+on y:
+  apply z-at-word-join
+  apply y-before-n
+  within next r
+    when after word -> link r
+    otherwise plain
+  end
+  when previous C,J,T,D,E~:,A:,@E,x: -> glottal
+  when previous f next t after word -> link-next
+  otherwise plain
+end
+
+on oe:
+  within after word
+    when next r,l -> link-next
+    apply oe-word-links
+  end
+  otherwise plain
+end
+
+on a~:
+  apply nasal-a-before-vowel-liquid-nasal
+  within after word
+    apply nasal-a-word-links
+    within next s
+      within two-ahead s,z,l,r,a,eu,a~,i:,u:,eu:,o~:
+        within three-ahead p,b,d,k,v,z,S
+          when two-back p,i,a,c,u,y,oe,a~:,edge -> plain
+          otherwise link s
+        end
+        when two-back t,l,E previous t,m,n -> plain
+        otherwise link s
+      end
+      within previous p,b,t,d,k,f,v,Z,m,n,nj,r
+        within two-ahead e,E:,c:,o:
+          when previous v,m -> plain
+          otherwise link s
+        end
+        when two-ahead E two-back !p,t,g,S,l,r,a,c,u,a~:,@E,edge -> link s
+        otherwise plain
+      end
+      when two-back A,oe,eu: -> emit a~
+      when two-ahead w,i,o~,I,@E -> plain
+      otherwise link s
+    end
+    apply nasal-a-clusters
+    otherwise plain
+  end
+  apply nasal-a-retention
+end
+
+on E~:
+  within next p,b,t,d,k,g,f,v,s,z,S,Z,C,J,R,j,w,H,?,T,D,E~:,o~:,A:,@E,x:,edge
+    apply nasal-E-after-s
+    within next z
+      within two-back t,g,s,C,J,m,nj,l,r,R,w,i,E,A,c,o,oe,E~,o~,T,D,o~:,oe~:,A:,@E,x:
+        when two-back s,m,r,i -> emit E~ N z/linked
+        otherwise link z
+      end
+      when previous k -> plain
+      when previous w -> add N
+      otherwise emit E~ N z/linked
+    end
+    apply nasal-E-after-v
+  end
+  apply nasal-E-before-n
+end
+
+on o~:
+  within next p,b,t,d,k,g,f,v,s,S,Z,J,R,j,w,H,?,edge
+    apply nasal-o-before-t
+    within previous m
+      within two-ahead !g,C,J,nj,ng,H,?,E,o,eu,E~,oe~,T,D,i:,a:,y:,a~:,oe~:,A:,@E,x:
+        within two-back l
+          when after word -> link d
+          otherwise plain
+        end
+        when two-ahead p,b,t,d,s,z,m,n,l,a,A,c,y,I,eu:,E~:,edge -> plain
+      end
+      otherwise link d
+    end
+    apply nasal-o-clusters
+    otherwise plain
+  end
+  apply nasal-o-retention
+  apply z-at-word-join
+  apply nasal-o-ending
+end
+
+on @E
+  when after none -> linked
+  when two-ahead s previous-stress primary previous k two-back !s,eu:,a~:,o~: -> emit t s/linked y/linked
+  otherwise plain
+end

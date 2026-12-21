@@ -52,10 +52,10 @@ Each stage maps cleanly from its input level to its output level without reading
 |---|---|---|---|---|
 | **A** (`input`) | L0 → L1 | Recoding, byte tidying, inline annotation parsing, chunking, stopping on language changes | `src/text/input.c` | Charset tables, script decoding |
 | **B** (`text`) | L1 → L2 + L3 words/phrases | Sentence/stretch boundary detection, normalisation, lexicon/LTS/dict lookup, phrasing, accent/code assignment, `chars` accounting | `lang/<tag>/src` on `src/text/front.c` (11 langs) or custom `clarus_lang_ops` (CJK) | Lexicons, LTS, dicts, text tables, `codes*.tsv` |
-| **C** (`realise`) | L2 → L3 segments | Phoneme-to-segment expansion (multi-segment affricates/diphthongs, context allophones, `of`, `onset`, `link`) | `src/model/realise.c` | `realise.clm` |
-| **D** (`timing`) | L3 → L4 | Lead durations and two-piece lead splits (`fold`), stop release tails (`tail`), boundary nominal pause durations, speed scaling, floors | `src/model/dur.c` | `timing.clm` |
-| **E** (`pitch`) | L4 → L5 (F0) | Sparse pitch event selection, time anchors, and F0 target values (including baseline and fluctuation voice effects) | `src/model/pitch.c`, `pitch_law.c` | `pitch.clm` |
-| **F** (`targets`) | L4 → L5 (27 tracks) + set-up | Time-anchored track trajectories across the remaining 27 formant/amplitude/nasal/tracheal tracks; voice-to-setup and target adaptation | `src/model/targets.c`, `voice.c` | `targets.clm`, `voice.clm` |
+| **C** (`realise`) | L2 → L3 segments | Phoneme-to-segment expansion (multi-segment affricates/diphthongs, context allophones, `of`, `onset`, `link`) | `src/model/realise.c` | [`realise.rules`](SEGMENTS.md) |
+| **D** (`timing`) | L3 → L4 | Lead durations and two-piece lead splits (`fold`), stop release tails (`tail`), boundary nominal pause durations, speed scaling, floors | `src/model/dur.c` | `timing.rules` and [rhythm programs](RHYTHM.md) |
+| **E** (`pitch`) | L4 → L5 (F0) | Sparse pitch event selection, time anchors, and F0 target values (including baseline and fluctuation voice effects) | `src/model/pitch.c`, `pitch_law.c` | `pitch.rules` and [pitch programs](ACCENTS.md) |
+| **F** (`targets`) | L4 → L5 (27 tracks) + set-up | Time-anchored track trajectories across the remaining 27 formant/amplitude/nasal/tracheal tracks; voice-to-setup and target adaptation | `src/model/targets.c`, `voice.c` | [acoustic programs](ADJUSTMENTS.md), [voice settings](VOICE.md) |
 | **G** (`frames`) | L5 + schedule + set-up → L6 | Track interpolation over segments, set-up flush handling, frame grid emission | `src/seam/{track,framegen}.c` | — |
 | **H** (`synth`) | L6 → L7 | Fixed-point parallel/cascade formant synthesiser and narrowband Kaiser-sinc sample-rate conversion (> 11,025 Hz) | `src/synth/synth.c`, `src/resample/resample.c` | Generated tables (`tools/gen/`) |
 | **I** (`delivery`) | Schedule + L7 → LE | Mark sample offset scheduling (`clarus_marks`), 16-bit packing, callback/report emission | `src/seam/marks.c`, `src/engine/out.c`, `src/eci/` | `mouth.tsv` |
@@ -66,7 +66,7 @@ Each stage maps cleanly from its input level to its output level without reading
 1. **Levels act as stage contracts.** Each stage reads only fields settled in its input level under the driver's schedule at that instant. One exception is Stage E (`pitch`), which maintains a sequence state over previously written F0 events within the stretch (`clarus_pitch_observe`).
 2. **Real pipeline instrumentation.** Printing (`clarus_tap`) and stage substitution (`clarus_force`) execute inside the real driver (`src/engine/trace.h`) rather than a parallel code path, preserving identical schedule timing and feature state.
 3. **Single feature extractor.** `src/model/feat.c` is the sole place feature vectors (`clarus_feat_vec`) and time anchors (`clarus_feat_anchors`) are computed. Stages query models through named feature schemas (`src/model/feat_schema.c`).
-4. **Unified `.clm` container.** All data-driven acoustic rules (`realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm`, `voice.clm`) compile into binary sections evaluated by `src/pack/clm.c`.
+4. **Compiled speech rules.** The host compiler binds sound names and features to each language's inventory. The runtime reads the resulting programs from the pack. [Diagnostic layouts](LAYOUTS.md) preserve entry numbers across the migration.
 5. **Exact schedule preservation.** The driver resolves words and segments in fixed incremental order (realising two words ahead, settling durations per syllable including the following lead) so mark offsets and frame horizons remain identical regardless of caller text chunking.
 6. **Session-scoped behavior.** Utterance boundaries interact only through explicit carried state: the synthesiser's noise generators (until reconfigure) and the 4-state prosodic `carry` (`clarus_word.carry`), both reset deterministically by defined control calls (`src/engine/engine.h`).
 
@@ -91,7 +91,7 @@ src/
   seam/                     62-column frame layout, 28 tracks, frame generator, mark scheduler
   synth/                    Fixed-point Klatt-style formant synthesiser
   resample/                 Kaiser-sinc rate converter (11026..48000 Hz) and wideband companion
-  pack/                     Compiled `.pack` container, section schemas, `.clm` evaluator
+  pack/                     Compiled `.pack` container, section schemas, speech rule interpreters
   units/                    Numeric mappings (Hz, WPM, speed %, sample rate codes)
   utt/                      `clarus_stretch`, typed control items (`clarus_ctl`), structural checker
   lang/                     `clarus_lang` / `clarus_lang_ops`, opened pack view (`clarus_langdata`), registry
@@ -160,6 +160,25 @@ Active languages in `lang_order` (`build.zig`, 15 total): `enus`, `engb`, `dede`
 | Instance | `clarus_engine` (or `ECIHand`) record, `clarus_core`, synthesiser state, tracks, queues, dictionary sets | Allocated on creation / API actions; freed on destroy |
 | Unit | Active `clarus_stretch` and working arrays (`phrases`, `words`, `segs`, etc.) | Single `clarus_arena` per engine reset between stretches; bounded by `CLARUS_E_LIMIT` |
 
+**Temporary storage.** Each engine owns a 256 KiB [scratch stack](../src/base/scratch.h)
+for large local arrays. Entry points install it for the duration of a call
+and restore the previous stack on return. `clarus_core_renew` preserves
+the allocation across language changes and resets. The engine frees it
+on destruction.
+
+Pitch prediction allocates an accent candidate array only for syllables
+in languages with accent rules. It checks which targets fit before
+compacting that array in place. If optional accents need the predicted
+count, the first attempt leaves the candidates intact. A single ending
+template expands from the last rank backwards so it survives until
+all ranks have their own copy.
+
+**Point history.** During ordinary playback the driver sends points
+directly to the tracks and skips diagnostic entry lookup for pitch heights
+and acoustic targets. Installing any tap or force enables the complete
+L5 log, including rule numbers, holds and refused points. A segment
+observer can read that log even without a point callback.
+
 Strings inside the core are passed as explicit `(pointer, length)` slices; functions below `src/engine/engine.h` never require NUL termination.
 
 **Stack budget.** Everything below `engine.h` fits in a 256 KiB stack: in `libclarus` it runs on the caller's thread (the header asks callers for that much), in the ECI layer on an instance worker thread with a 256 KiB stack (`src/base/thread.h`, scaled up under sanitisers). Functions are enforced to `< 8 KiB` stack frame size via `-Wframe-larger-than=8192` (in `ReleaseFast` and `ReleaseSmall` builds), with `-Wvla` disallowing VLAs and `alloca`, and bounded recursion (`<= 32` depth).
@@ -216,7 +235,7 @@ Consequently, `src/synth` and `src/seam` have zero knowledge of phonemes, langua
 | `seam` | 62-column frames, 28 track stores, frame generator with flush/rider hold, mark timing | `frame.h`, `track.h`, `framegen.h`, `marks.h` |
 | `synth` | Fixed-point cascade/parallel formant synthesiser | `synth.h` |
 | `resample` | Kaiser-sinc rate converter (> 11,025 Hz) and 22,050 Hz wideband companion + mixer | `resample.h`, `wide.h` |
-| `pack` | `.pack` container parser, standard section layouts, `.clm` model evaluator | `pack.h`, `schema.h`, `clm.h` |
+| `pack` | `.pack` container parser, standard section layouts, speech rule interpreters | `pack.h`, `schema.h`, `rule_vm.h`, `clm.h` |
 | `units` | Unit conversions: Hz, WPM, speed percentage, sample-rate codes | `units.h` |
 | `utt` | Stretch data structures, invariant checker (`clarus_stretch_check`), typed control items | `utt.h`, `ctl.h` |
 | `lang` | `clarus_lang` / `clarus_lang_ops`, opened pack view (`clarus_langdata`), language registry | `lang.h`, `langdata.h` |
@@ -298,7 +317,7 @@ Of the 62 positions, 28 are driven by interpolated track breakpoints (`CLARUS_TR
   - `clarus_synth_open`: clears filter ramps/memories/timers/glottal period accumulators across all 21 filter sections; **preserves both noise generators** so consecutive stretches/utterances naturally differ in noise sequence until the next `configure`.
   - `clarus_synth_frame`: synthesises $\lfloor \text{UI} \cdot \text{time\_scale} \cdot \text{SR} / 100000 \rfloor$ 32-bit samples while clamping out-of-range frame inputs safely so no frame sequence can fault or overflow.
   - `clarus_synth_close`: marks synthesiser closed until next `open`.
-- **Tables:** `tools/gen/gen_synth.c` generates `POW2_20`, `DECAY`, `COS`, tilt filter coefficients `(A, B, C)` for `TL = 1..35` at 8,000 and 11,025 Hz, plus `FLUTTER_SINE` and `FLUTTER_RATE`.
+- `tools/gen/gen_synth.c` generates `POW2_20`, the 8,000 Hz decay and cosine curves, tilt filter coefficients `(A, B, C)` for `TL = 1..35` at 8,000 and 11,025 Hz, plus `FLUTTER_SINE` and `FLUTTER_RATE`. The 11,025 Hz curves use the even frequencies emitted by `tools/gen/gen_wide.c`. Both generators use [exact integer ramps](../tools/gen/README).
 
 ### 5.6 Synthesiser call driver
 
@@ -355,7 +374,8 @@ Only changes that modify `configure`'s 9 parameters (`SR`, `NF`, `RS`, gains, `O
 |---|---|---|
 | Text analysis hooks | `lang/<family>/src/*.c`, `lang/<tag>/src/lang_<tag>.c` | Sentence breaking, token expansion, fallback, phrasing, word pronunciation, sandhi, `char_name`, `say_as`, `ready` |
 | Lexical & orthographic data | `lang/<tag>/data/*.{tsv,dict}` | `language.tsv`, `charset.tsv`, `charset-tidy.tsv`, `phones.tsv`, `phones-features.tsv`, `presets.tsv`, `mouth.tsv`, `codes-core.tsv`, `codes.tsv`, `lexicon.tsv`, `lts.tsv`, `ssml-ipa.tsv`, `*.dict`, `text-*.tsv` |
-| Stage models | `lang/<tag>/data/*.clm` | `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm`, `voice.clm` |
+| Stage programs | `lang/<tag>/data/*.rules` and `*.layout` | [Speech rules](RULES.md) and diagnostic layouts |
+| Reference data | `lang/<tag>/data/*.clm` | Original models for segments, timing, pitch, targets and voice setup |
 | Regression cases | `lang/<tag>/cases/*.tsv` | Word-level (`words:`) and phoneme-report test cases |
 
 Language C modules never compute durations, F0 curves, or formant values; phrasing hooks pass symbolic category names resolved from `codes.tsv`.
@@ -403,10 +423,12 @@ Each file carries metadata fields (`kind`, `lang`, `origin`, `source`, plus opti
 | `literature` | `cite <key>` matching `notices/cite/<key>.txt` | `features`, `dict`, `lexicon`, `table` |
 | `open-data` | Dataset name matching `notices/<name>.txt` whose license is listed in `notices/LICENCES` | `dict`, `lexicon`, `lts`, `table`, `text`, `session` |
 | `spec` | Specification or schema section reference | `language`, `charset`, `inventory`, `presets`, `table`, `cases`, `vector` |
-| `authored` | Handwritten description or `cite <key>` (`dict`/`lexicon` entries carry per-line `cite:<key>` and `#: rule`) | `language`, `charset`, `inventory`, `features`, `dict`, `lexicon`, `lts`, `table`, `cases`, `vector`, `session`, `text`, `mask` (or acoustic kinds inside test fixtures) |
-| `measured` | Measurement `source`, optional `corpus`/`tool`/`result`, and model `output` statistics (with `unseen_exact` / `unseen_n` and `entries <= contexts / 4` bounds for trees/tables) | `model`, `baseline` |
+| `authored` | Handwritten description or `cite <key>` (`dict`/`lexicon` entries carry per-line `cite:<key>` and `#: rule`) | `language`, `charset`, `inventory`, `features`, `dict`, `lexicon`, `lts`, `table`, `cases`, `vector`, `session`, `text`, `mask`, `segments` (other acoustic kinds only inside test fixtures) |
+| `measured` | Measurement `source` and `corpus`, optional `tool` and `result`, plus `output` statistics for models | `model`, `baseline`, [speech programs, groups and layouts](FORMATS.md) |
 | `readback` | Capture `source` command, strictly bounded to finite rows (sound replies for `mouth`, native presets for `setup`, discrete code columns for `codes`) | `mouth`, `setup`, `codes` |
 | `own-output` | `clarus*` generator command | `selfhash`, `cases`, `vector` |
+
+An authored segment program can describe a decision inferred from an existing Clarus model. Read the file's `#: source` and `#: corpus` to distinguish these recoveries from new linguistic observations. The model comparisons establish behavioral agreement. They cannot establish how earlier training data was collected.
 
 Pronunciation-bearing lines (`authored` `dict` or `lexicon`) must carry `cite:<key>` pointing to a non-copyrighted source (`public-domain` or `open-licence` with notice) in `notices/cite/`. Detailed file grammar rules live in [FORMATS.md](FORMATS.md).
 
@@ -421,21 +443,43 @@ Pronunciation-bearing lines (`authored` `dict` or `lexicon`) must carry `cite:<k
 | `presets.tsv` | `presets` | Voice parameter presets (8 presets plus `fresh` state for `later-lineage`) |
 | `mouth.tsv` | `mouth` | 22-byte `ECIMouthData` shape records keyed by reply sound name |
 | `codes-core.tsv`, `codes.tsv` | `codes` | Symbolic-to-integer plan code maps (`codes-core.tsv` holds shared runtime keys like `w_accent.nuclear`) |
-| `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm`, `voice.clm` | `model` | Compiled `.clm` models for Stages C–F and voice set-up/transfer |
+| `*.rules`, `*.layout` | [program and layout kinds](FORMATS.md) | Segments, duration, pitch, acoustic targets and diagnostic entries |
+| `voice.rules` | [`voice`](VOICE.md) | Shared and local voice setup and transfer |
+| `voice.clm` | `model` | Reference voice setup and transfer |
+| `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm` | `model` | Reference predictions for stages C–F |
 | `*.dict` | `dict` | Carried word/abbreviation dictionaries compiled per source/volume |
 | `lexicon.tsv`, `lts.tsv` | `lexicon`, `lts` | Pronouncing lexicon and letter-to-sound rewrite rules |
 | `ssml-ipa.tsv`, `text-*.tsv` | `table` | IPA-to-phone mapping and language-specific number/symbol/function tables |
 
+US and British English share [spelling families](VERBS.md) in
+`lang/en/verbs.rules`. The compiler expands the listed inflections
+into the usual `table/verbs` for word classification. Both dialects
+also share [word groups](RULES.md#english-word-groups)
+in `lang/en/data/cues.rules`. The build runs `gen_cues` separately from
+the pack compiler. Each group starts with its longest spelling length
+in one byte, followed by little-endian 16-bit offsets for lengths 1
+through that maximum and one end offset. Offsets count from the start
+of the group. Equal consecutive offsets indicate an empty bucket.
+
+Within a bucket, each letter uses five bits, most significant bit first.
+The apostrophe has value zero and a through z have values 1 through 26.
+Each word ends with enough zero bits to reach a byte boundary. The
+bucket length distinguishes final apostrophes from padding. The reader
+packs a query into at most 40 stack bytes and binary-searches the
+sorted fixed-width keys. It reads the generated data in place.
+
 ### 8.3 Model container (`*.clm`, `src/pack/clm.h`)
 
-The `.clm` format unifies decision trees (`tree` testing categorical `feature in set` or numeric `feature < threshold`), pooled parameter trajectories (`shape` + `pool`), closed-form integer/decimal arithmetic (`form` including `dscale`), lookup tables (`table`), and embedded unit verification vectors (`check`).
+By default `clarus-datac` compiles `realise.rules` to `rules/seg`. The ordered guards in `src/pack/rule_vm.c` use small categorical masks. The timing, pitch and acoustic programs share the model evaluator in `src/pack/clm.c`. The compiler checks their declarations and assembles their program sections from the rules and layouts. This separates speech edits from stable diagnostic numbering. See [Editing speech rules](RULES.md) for a worked edit and comparison commands.
+
+The reference build (`-Drule-vm=false`) and the verification step (`zig build check-rules`) read the original trees and `voice.clm`. The default build reads [voice settings](VOICE.md) alongside the other speech rules. The `.clm` format unifies decision trees (`tree` testing categorical `feature in set` or numeric `feature < threshold`), pooled parameter trajectories (`shape` + `pool`), closed-form integer/decimal arithmetic (`form` including `dscale`), lookup tables (`table`), and embedded unit verification vectors (`check`).
 
 - **Named feature binding.** Each `.clm` model lists required feature inputs in `uses` blocks (`src/model/feat_schema.c`). `clarus-datac` binds names to indices and stores a schema hash over names, kinds, and vocabularies so `clarus_langdata_open` detects schema drift immediately—even when `--pack` overrides are loaded at runtime via `clarus_core_cfg.pack_override`.
 - **Time forms.** Trajectory breakpoints use `anchor + trunc(num * (anchor2 - anchor) / den) + offset` over schedule-safe segment/syllable boundaries computed in one place (`clarus_feat_anchors`). Unsettled lookahead anchors evaluate to `CLARUS_ANCHOR_UNSET`, causing invalid out-of-horizon shapes to fail deterministically.
 
 ### 8.4 The data compiler (`tools/datac`, `clarus-datac`)
 
-`clarus-datac` links `src/base/`, `src/seam/frame.c`, `src/pack/{pack,clm}.c`, and `src/model/feat_schema.c` on the build host so validation uses the exact same schemas and evaluator as the libraries. Modular back ends (`tools/datac/kind_*.c`, listed for the compiler's dispatch table by `build.zig`) validate headers, citation licenses, symbol totality, feature bindings, parameter ranges, embedded `check` rows, and pack a `manifest` section listing source headers and referenced `notices/<name>.txt` files. Flags include `--embed NAME` (emit C byte arrays), `-o FILE` (emit binary `.pack` for test fixtures or runtime override), `--check` (validate without generating output), and `--explain` (trace model rule selection).
+`clarus-datac` links `src/base/`, `src/seam/frame.c`, `src/pack/{pack,clm,rule_vm}.c`, and `src/model/feat_schema.c` on the build host so validation uses the exact same schemas and evaluator as the libraries. Modular back ends (`tools/datac/kind_*.c`, listed for the compiler's dispatch table by `build.zig`) validate headers, citation licenses, symbol totality, feature bindings, parameter ranges, embedded `check` rows, and pack a `manifest` section listing source headers and referenced `notices/<name>.txt` files. Flags include `--embed NAME` (emit C byte arrays), `-o FILE` (emit binary `.pack` for test fixtures or runtime override), `--check` (validate without generating output), and `--explain` (trace model rule selection).
 
 ---
 
@@ -480,7 +524,7 @@ Alphabetic front ends (`src/text/front.c`) and CJK script converters (`lang/{ja,
 
 ### 10.2 Stage C: realisation (`realise.c`)
 
-Per-phoneme decision trees (`realise.clm`) over local phoneme, syllable, and word context emit segment sound IDs, `of` and `onset` provenance, and word-final linking marks (`clarus_seg.link`) for French/Canadian French liaison and enchaînement.
+Segment rules (`realise.rules`) over local phoneme, syllable, and word context emit segment sound IDs, `of` and `onset` provenance, and word-final linking marks (`clarus_seg.link`) for French/Canadian French liaison and enchaînement.
 
 ### 10.3 Stage D: timing and prosodic carry (`dur.c`)
 
@@ -488,17 +532,17 @@ Computes syllable timings in strict order: transitions (`lead`, including option
 
 ### 10.4 Stage E: intonation (`pitch.c`, `pitch_law.c`)
 
-Evaluates sparse F0 target events per syllable (`pitch.clm`) using event-presence decision trees, anchored time forms, and integer value forms/trees that read the working pitch baseline and pitch fluctuation numbers. Maintains sequence state over prior events within the stretch via `clarus_pitch_observe`.
+Selects sparse F0 events per syllable using pitch count, placement and height programs. Anchored time forms set the event positions. Integer calculations use the working pitch baseline and pitch fluctuation. Maintains sequence state over prior events within the stretch via `clarus_pitch_observe`.
 
 ### 10.5 Stage F: parameter targets and lookahead anchors (`targets.c`)
 
-One tree per non-F0 track (`targets.clm`) maps segment context, piece spans (including `CLARUS_TARGETS_SHORT_INTERIOR` collapsing and stop release transitions), voice regime flags, and `clarus_word.carry` (for `AV`) to pooled shape records (capped at `CLARUS_TARGETS_MAX = 216` points per segment).
+Acoustic rules for each non-F0 track map segment context, piece spans (including `CLARUS_TARGETS_SHORT_INTERIOR` collapsing and stop release transitions), voice regime flags, and `clarus_word.carry` (for `AV`) to pooled shape records (capped at `CLARUS_TARGETS_MAX = 216` points per segment).
 
 Target point timestamps use `clarus_feat_anchors` (`src/model/feat.c`), reaching at most across settled pieces of the current syllable and the lead of the first segment immediately after it (including the closing pause lead for the stretch's final syllable), while treating unfinalised `/h/`-folded word-initial leads as `CLARUS_ANCHOR_UNSET` until settled.
 
 ### 10.6 Voice state and adaptation (`vstate.c`, `voice.c`)
 
-`vstate.c` tracks the 8 ECI voice parameters across presets (`reported`, `intext`, and `later-lineage` `fresh`), API parameter setters, inline backtick annotations, and dialect switches (`clarus_vstate_relang`). `voice.c` evaluates `voice.clm` closed forms to compute per-request 62-column synthesiser `clarus_setup` blocks and voice-dependent track adjustments.
+`vstate.c` tracks the 8 ECI voice parameters across presets (`reported`, `intext`, and `later-lineage` `fresh`), API parameter setters, inline backtick annotations, and dialect switches (`clarus_vstate_relang`). `voice.c` evaluates the `model/voice` closed forms to compute per-request 62-column synthesiser `clarus_setup` blocks and voice-dependent track adjustments.
 
 The [Polish default voice](polish.md) has a stretch-level model pass before normal delivery. It predicts durations and source controls using the Polish and US English models, fits intonation and articulation in double precision and rounds to integer frame controls. L5 remains the underlying Polish point stream. L6 records the prepared frames actually sent to Stage H. The integer frame generator, mark scheduler and synthesisers are shared with the other voices.
 

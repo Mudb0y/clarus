@@ -1,0 +1,806 @@
+#: clarus-data 1
+#: kind segments
+#: lang plpl
+#: origin measured
+#: source Spellings and context exceptions inferred from the Clarus plpl realise.clm model at 3e41be0
+#: corpus Existing segment and phoneme measurements documented in that model
+
+copy p b t d k g f v s z L R S Z m n N l r w y i e E a c u o A x
+trace T t s
+trace D d z
+trace C t S
+trace J d Z
+spell G x
+
+contexts
+
+# A repeated affricate often contributes just its stop closure first.
+# The full pair carries source marks. The isolated stop has none.
+on T
+  within next T after !word,pause
+    within two-ahead !R,T,J
+      when three-ahead l -> plain
+      when three-ahead !f,G,y,i,e,E,a,c,u,o,A,x,edge two-ahead p,g,f,s,L,Z,C,l,r,y two-back p,f,s,R,T,D,C,n,E,a,c,o -> plain
+      otherwise emit t
+    end
+    when two-back !s,Z,l,o,edge -> emit t
+  end
+  otherwise plain
+end
+
+on D
+  within next D two-ahead !D
+    when three-ahead G,l,r,w,y,i,e,E,a,c,u,o,A,x,edge -> emit d
+    when two-ahead t,d,g,v,R,T,C,n,N,w,y,i,e,E,a,c,u,o -> emit d
+  end
+  otherwise plain
+end
+
+on C
+  within next C after !word three-ahead !S,Z,T two-back !v,R,A two-ahead !C,r
+    within two-ahead !E
+      when previous E three-ahead g,C,n,i -> plain
+      otherwise emit t
+    end
+    when previous !y,i,x -> emit t
+  end
+  otherwise plain
+end
+
+on J
+  within next J
+    within three-ahead g,S,T,C,G,A,x
+      when two-ahead g,f,Z,C,w,e,a,u -> emit d
+      otherwise plain
+    end
+    within after !word two-ahead !J,G,l,A,x
+      within three-ahead !R two-back !a
+        when three-ahead !l,r,w,y,i,e,E,a,c,u,o,edge two-ahead !p,t,k,s,R,C,r,y,i,e,E,a,c,u,o -> plain
+      end
+      otherwise emit d
+    end
+  end
+  otherwise plain
+end
+
+# The main nasal alternation is n versus G. Short syllables have a
+# separate response before k and g. Preserve the measured exceptions.
+on n
+  within syllable-size under-4
+    within next k,g,Z,w
+      when after !none,syllable -> plain
+      when next !k,g two-ahead !p,v,s,z,R,S,Z,T,n,l,w,y,i,c,u,o previous !p,k,o -> plain
+      otherwise emit G
+    end
+    within in-word mid
+      within next p,b,L,D,r,y
+        within two-back d,k,f,v,s,R,S,Z,J,n,N,G,r,w,y,i,A,x
+          when previous p,k,S,n,N,w,e -> emit G
+          otherwise plain
+        end
+        within three-ahead p,g,f,v,S,Z,D,C,J,m,n,r,y,i,E,a,c,u,o
+          when previous !t,k,g,z,S,Z,D,J,G,A,x,edge two-ahead !g,L,n,G,A,x,edge -> emit G
+          otherwise plain
+        end
+        when previous k,g,f,v,s,L,T,m,l,E,c,u two-ahead S,J,n,l,i,e,E,a,c,o,edge -> emit G
+        otherwise plain
+      end
+      within previous-class affricate
+        within two-back p,f,v,D,m,G,l,y,i,e,E,c,o,A,x,edge
+          when three-ahead d,v,Z,D,l,e previous !T -> emit G
+          otherwise plain
+        end
+        within three-ahead !b,t,k,L,m,N,G,w,i,a,A,x next t,v,s,R,S,l,i,e,E,a,c,u,o
+          when stress !none two-back t,z,T,C,N,r -> plain
+          otherwise emit G
+        end
+        otherwise plain
+      end
+      within next i
+        within previous b,d,k,s,L,S,m,l,i,E,c,u
+          when two-ahead t,d,f,z,Z,T,D,C,m,n,N,G,l,y,i,o,A,x -> plain
+          when three-ahead !p,b,k,f,v,s,z,C,J,m,N,l,w,E two-back !p,b,t,d,k,f,z,L,R,S,Z,l -> plain
+          otherwise emit G
+        end
+        within two-back p,b,d,k,f,v,L,S,J,w,i,E,u
+          when two-ahead n,e,E,edge -> emit G
+          otherwise plain
+        end
+        when two-ahead t,r,e,a,c three-ahead t,d,R,n,w,y,u -> emit G
+        otherwise plain
+      end
+      within two-ahead a
+        within previous T,D,C,J,G,w,i,e,E,a,c,u,o,A,x,edge
+          when three-ahead v,D,a -> emit G
+          when two-back g,Z,D,C,w,c next S,N,a -> emit G
+          otherwise plain
+        end
+        within next t,d,s,z,C,J,n,N,u
+          when previous t,f,v,N,l -> plain
+          otherwise emit G
+        end
+        within two-back p,b,k,v,z,L,D,C,J,m,r,w,edge
+          when three-ahead p,b,d,s,z,L,D,C,n,l,w,y,a,edge -> emit G
+          otherwise plain
+        end
+        when three-ahead k,g,f,N -> emit G
+        otherwise plain
+      end
+      within stress none
+        within next G,e,E,a,c,u,o,A,x,edge
+          within previous-stress none
+            within three-ahead !p,b,d,g,S,Z,T,D,J,N,w
+              within three-ahead edge
+                when two-back b,k,g,s,S,Z,T,D,y,i,e,a,c -> emit G
+                otherwise plain
+              end
+              within previous !p,b,t,k,f,Z,N
+                when previous-class nasal two-back d,f,z,D,u -> emit G
+                otherwise plain
+              end
+              when two-ahead !t,g,L,J,n,N,l,i -> plain
+            end
+            otherwise emit G
+          end
+          within previous !N
+            within two-back !Z
+              within previous !f
+                within two-back !f
+                  within two-ahead !D
+                    within two-back !g
+                      within two-ahead !E
+                        within two-ahead !o previous !S
+                          within next u
+                            when previous t,d,v,s,y -> emit G
+                            otherwise plain
+                          end
+                          within two-ahead !e three-ahead !D two-back !G,l,r,w,y,i,e,E,a,c,u,o,A,x,edge previous d,v,s,Z,m,n,w
+                            when two-back t,k,v,s,S,D,m,n,N -> emit G
+                          end
+                        end
+                      end
+                      otherwise plain
+                    end
+                    when previous !t,d,z,R,S,Z -> plain
+                  end
+                  otherwise emit G
+                end
+                when previous v,L,n,l,e -> emit G
+              end
+              otherwise plain
+            end
+            when previous !b,g,L,n,E,o -> plain
+          end
+          otherwise emit G
+        end
+        within two-ahead d,g,f,z,L,Z,C,J,m,n,edge
+          when two-back !p,R,m,i,e,E,a,c,u,o,edge -> plain
+          when three-ahead !i,e,E next t,d,m,N -> plain
+          otherwise emit G
+        end
+        within previous p,b,k,s,z,L,S,Z,n,l,r,w,e
+          when three-ahead t,d,g,f,s,Z,m,n,r,u,o,edge -> emit G
+          otherwise plain
+        end
+        within three-ahead Z,G,i,e,E,a,c,u,o,A,x,edge
+          within two-back b,g,R,S,Z,J,m,N,e,u
+            when previous R,y,E,a,c,u,o -> emit G
+            otherwise plain
+          end
+          when two-ahead b,s,e -> emit G
+          otherwise plain
+        end
+        when two-ahead k,v -> emit G
+        when two-ahead !p,t,s,S,w,i,e,E,c two-back z,L,Z,J,edge -> emit G
+        otherwise plain
+      end
+      within next-stress none
+        within previous-stress primary
+          within previous b,t,d,v,R,S,n,l,w,e,o
+            when two-ahead b,t,f,s,z,L,D,C,n,l,r,i,e,E,o -> emit G
+            otherwise plain
+          end
+          within two-ahead !p,d,s,z,S,D,C next !z,R,C,E
+            when previous g,f,s,z,L,Z,r,i,E -> plain
+            when next !v,l,c -> plain
+          end
+          otherwise emit G
+        end
+        within next !v,m two-ahead !Z three-ahead !D
+          when two-ahead o previous t,L,y,e -> emit G
+          otherwise plain
+        end
+        otherwise emit G
+      end
+      within two-back L,S,Z,T,N,G,w,i,E,a,c,u,A,x,edge
+        within two-ahead v,z,L,Z,D,w,i,e,E
+          when next d,f,v,C,J,m,n,l,e,E,a,u -> emit G
+          otherwise plain
+        end
+        when previous b,n,r,i,E -> emit G
+        otherwise plain
+      end
+      within three-ahead !d,g,f,s,z,Z,C,m,n,N,r,w,E,a,u,o,edge
+        when two-back f,D,C -> emit G
+        otherwise plain
+      end
+      within two-ahead b,v,s,z,J,G,l,r,w,c,A,x,edge
+        within previous b,d,k,g,f,v,s,z,R,S,n,N,r,w,i,e,c
+          within two-back d,k,g,f,e,o
+            when previous g,S,N,r,w,e,c -> emit G
+            otherwise plain
+          end
+          within next e,E,a
+            when previous g,N,r,e,c -> plain
+            otherwise emit G
+          end
+          within previous !S,i,e,c
+            within two-back !s,r,y
+              when two-back b previous !d,k,g,R -> plain
+              otherwise emit G
+            end
+            when previous b,z,N,r -> emit G
+          end
+          otherwise plain
+        end
+        within two-back !b,g,f,l,r,y,o
+          when previous p,t,L,Z,m,l next e,c two-back p,d,k,s,C -> emit G
+          otherwise plain
+        end
+      end
+      otherwise emit G
+    end
+    within next edge
+      within two-back b,v,D,C,n,r,e,u
+        when previous p,C,n,e,c,u -> emit G
+        otherwise plain
+      end
+      when previous-stress none two-back t,d,f,L,J,l -> emit G
+      otherwise plain
+    end
+    when next e,o -> emit G
+    when previous edge next b,v,R,J,i -> emit G
+    otherwise plain
+  end
+  within next !k,g
+    within syllable-size under-5
+      within previous p,b,g,S,Z,D,C,J,N,w,o
+        within two-back p,b,t,k,v,S,T,C,J,n,G,a,A,x
+          within two-ahead p,b,t,k,f,S,Z,T,C,J,N,l,r,w,u
+            when three-ahead t,d,g,v,s,S,Z,m,N,l,r,w,y,i,e,E,a,u -> emit G
+            otherwise plain
+          end
+          within three-ahead !b,f,z,Z,D,C,l
+            within previous Z,D
+              when next t,N,i,E,a,c,u -> emit G
+              otherwise plain
+            end
+            within three-ahead edge
+              when next p,n,i -> emit G
+              otherwise plain
+            end
+            within next !f,z,S
+              when two-ahead R previous p,w,o -> emit G
+              otherwise plain
+            end
+          end
+          otherwise emit G
+        end
+        within next p,v,z,G,l,a,c,u,o,A,x,edge
+          within two-ahead g,v,s,z,L,R,T,m,G,l,i,e,a,u,o,A,x
+            within three-ahead k,f,z,R,S,l,e,o
+              when two-ahead g,L,R,m,i,a,u,o -> emit G
+              otherwise plain
+            end
+            when next-stress !none previous p,S,Z,D,C two-back f,m,N,r,e,edge -> emit G
+            otherwise plain
+          end
+          within three-ahead b,v,s,z,T,m,G,w,i,u,A,x,edge
+            when previous g,C,w,o -> plain
+            when two-back f,s,L,m,r,e,E,u -> plain
+          end
+          otherwise emit G
+        end
+        within three-ahead !v,S,G,e,A,x
+          within three-ahead !a,c,u,o,edge
+            when two-ahead f,v,R,D,N,G,A,x,edge -> plain
+            otherwise emit G
+          end
+          within two-back f,N,w,c
+            when next t,L,T,J,m,n,w -> emit G
+            otherwise plain
+          end
+          within two-ahead !b,g,z,L,S,Z,T,D,C,N,G,l,w,y,A,x
+            when two-ahead !E,a,c,u,o,edge -> emit G
+            when previous !p,Z next !t,f,S,n,i -> emit G
+          end
+        end
+        otherwise plain
+      end
+      within three-ahead G,l,r,w,y,i,e,E,a,c,u,o,A,x,edge
+        within next t
+          when previous t,z,i,e,edge -> emit G
+          otherwise plain
+        end
+        within two-back p,b,z,R,T,J,m,n,N,e,o
+          within previous t,z,L,G,y,A,x,edge
+            when next p,v,s,Z,T,n,i,u,edge -> emit G
+            otherwise plain
+          end
+          within next p,d,s,R,Z,G,a,c,u,A,x
+            when two-ahead k,v,s,z,Z,T,C,N,i,e,edge -> emit G
+            otherwise plain
+          end
+          within two-ahead s,z,m,G,l,u,A,x
+            when next b,z,L,C,m,n,N -> emit G
+            otherwise plain
+          end
+          within next !b,f,v
+            within previous R,c,u
+              when two-ahead b,k,g,f,R,S,D,J,n,N,r,w,o -> emit G
+              otherwise plain
+            end
+            when next L,T -> plain
+            when two-ahead b,L,N,edge two-back b,z,T,N -> plain
+          end
+          otherwise emit G
+        end
+        within after !none,syllable
+          when previous d,v,s,z,L,n -> emit G
+          otherwise plain
+        end
+        within next p,f,L,R,C,y,o
+          within two-ahead b,t,g,s,T,J,n,N,G,l,c,u,A,x
+            when previous t,d,v,z,n,e -> emit G
+            when in-syllable !mid three-ahead i,E,a two-ahead t,g,n,N,u -> emit G
+            otherwise plain
+          end
+          within two-back !k,S,G,r,w,y,A,x three-ahead !G,y,u,A,x
+            within previous G,r,i,e,A,x,edge
+              when two-ahead p,d,k,f,z,R,S,Z,D,w,y,i -> emit G
+              otherwise plain
+            end
+            within two-back !a
+              when previous t,d,k,f,v,s,z next-stress primary -> plain
+              otherwise emit G
+            end
+            when after none -> emit G
+          end
+          otherwise plain
+        end
+        within two-ahead b,J,o
+          when next !d,z,G,l,r,c,u,A,x,edge previous !k,m,G,y,i,e,A,x -> emit G
+          otherwise plain
+        end
+        within previous-class vowel,glide,liquid,nasal,fricative,affricate
+          within next !a
+            within two-back t,y,i
+              when two-ahead t,d,k,f,s,S,m,n,r,w,i,e,a,c,edge next !b,m,G,w,E,c,u,A,x,edge -> emit G
+              otherwise plain
+            end
+            within next Z,r
+              when two-ahead p,f,S,T,r,y,i,e,a,c,edge -> emit G
+              otherwise plain
+            end
+            within previous f,v,s,z,L,R,T,m,n,l,r,y,i
+              within two-ahead g,v,z,L,R,S,T,D,n,w
+                when two-back d,k,g,C,l,w,a -> emit G
+                otherwise plain
+              end
+              within two-ahead G,i,e,E,a,c,u,A,x,edge
+                when next s,z,T -> emit G
+                within two-back s,S,Z,w,u
+                  when previous f,v,T,r,y,i -> plain
+                  otherwise emit G
+                end
+                within next b,d,v,S,D,J,m,n
+                  within previous v,s,z,L
+                    when two-ahead e,E,a -> emit G
+                    otherwise plain
+                  end
+                  when two-ahead i -> emit G
+                end
+              end
+              otherwise plain
+            end
+            within two-ahead p,t,Z,m,N,l,w
+              when next v,T,J,n,N,w,c -> emit G
+              otherwise plain
+            end
+            when previous-stress primary next T,D,J,N,c -> emit G
+          end
+          otherwise plain
+        end
+        within two-ahead d,k,R,T,D,C,m,n,r,w,E,c,edge
+          within two-back !f,v,s,L,S,C,a
+            when in-syllable mid -> plain
+            when next !b,d,s,z,Z,T,D,m,N,l,r,w,i,a -> plain
+            when two-ahead !d,R,T,D next d,D,m,r,w,a -> plain
+          end
+          otherwise emit G
+        end
+        within next d,v,D,m,i,e
+          when two-ahead g,s,z,L,S,Z,y,e,a -> emit G
+          otherwise plain
+        end
+        within three-ahead r,w,u
+          when two-ahead t,f,z,l,y,e -> emit G
+          otherwise plain
+        end
+        within three-ahead !i,e
+          when next s,r -> emit G
+          when two-ahead N,l next b,z,T,l -> emit G
+        end
+        otherwise plain
+      end
+      within next b,v,L,Z,D,C,J,i
+        when two-ahead t,k,v,s,z,L,S,T,D,n,N,l,y,i,e,a,c,o two-back !v,s,S,Z,T,D,C,J,n,G,r,c,u,A,x -> emit G
+        otherwise plain
+      end
+      within two-ahead p,b,g,T,D,l
+        when two-back p,d,g,L,R,S,T,D,C,N,w,i,E,a,c,u,o previous !t,f,s,z,m,G,l,E,A,x,edge -> emit G
+        otherwise plain
+      end
+      within boundary syllable
+        within two-back k,v,z,R,Z,D,C,m,n,r,y
+          when previous d,k,f,T,m,n,l,r,i,e,E,a -> emit G
+          otherwise plain
+        end
+        within two-ahead k,C,m,r
+          when previous d,m,n,e,E,a -> emit G
+          otherwise plain
+        end
+        when three-ahead k,g,Z -> emit G
+        otherwise plain
+      end
+      within previous d,f,R,u
+        when next d,s,T,m,n,l,e -> emit G
+        otherwise plain
+      end
+      within previous-class nasal
+        when two-back m,e,a,edge -> emit G
+        otherwise plain
+      end
+      within two-back !p,D,J
+        within three-ahead Z
+          when next t,n,r -> emit G
+          otherwise plain
+        end
+        within next !S
+          when two-ahead !z previous-class vowel,glide,liquid,fricative two-back i previous L,y,E,c -> emit G
+          otherwise plain
+        end
+        when previous !y,E -> plain
+      end
+      otherwise emit G
+    end
+    within three-ahead p,k,g,f,v,s,z,S,Z,T,D,J,n,r,i,e,E
+      within two-back t,v,s,S,T,J,G,r,w,y,i,A,x
+        within two-ahead t,d,f,s,S,D,J,m,n,w,i
+          within previous p,b,v,z,Z,T,n,N,G,l,w,A,x,edge
+            when next p,L,S,T,m,e,u -> emit G
+            otherwise plain
+          end
+          within next !b,v,R,Z,T,C,G,y,A,x,edge three-ahead !i
+            within three-ahead p,k
+              when previous t,g,C,m -> emit G
+              otherwise plain
+            end
+            within syllable-size under-9 next !e
+              within two-back !t previous !c three-ahead z,E
+                when previous !R,D,y,a -> plain
+              end
+              otherwise emit G
+            end
+          end
+          otherwise plain
+        end
+        within previous f,z,R,J,m,r,w
+          when two-ahead !p,k,g,v,L,G,u,A,x,edge next !d,z,L,Z,m,n,G,r,w,e,o,A,x,edge -> emit G
+          otherwise plain
+        end
+        within next S,y,E,a,c
+          when previous p,v,s,L,C,G,y,i,e,E,A,x,edge -> plain
+          otherwise emit G
+        end
+        within three-ahead E
+          when next d,s,z,R,Z,D,J,r -> emit G
+          otherwise plain
+        end
+        within two-back S
+          when next b,L,N,l,r,i,e,u -> emit G
+          otherwise plain
+        end
+        within previous !p,s,y syllable-size under-9
+          within previous T
+            when next z,L,n,w -> emit G
+            otherwise plain
+          end
+          within three-ahead z
+            when previous t,d,N,a -> emit G
+            otherwise plain
+          end
+          within previous !u
+            when two-ahead !p,l previous-class fricative next p,Z,C,n,e -> emit G
+            otherwise plain
+          end
+          when next !f,L,T -> plain
+        end
+        otherwise emit G
+      end
+      within next b,t,f,s,L,G,y,o,A,x,edge
+        within two-ahead p,d,v,s,z,S,T,m,n,w,y,e,E,o
+          within previous p,d,L,Z,C,n,N,G,i,e,A,x
+            when three-ahead v,Z,T,J,r,i,e two-back b,z,D,m,c,o,edge -> emit G
+            otherwise plain
+          end
+          within three-ahead Z,T,i,e,E
+            when previous t,k,g,f,s,R,S,J,m,y,c,u -> plain
+            when two-ahead !p,d,v,s,z two-back !d,f,z,n,e,a,u -> plain
+          end
+          otherwise emit G
+        end
+        within two-back d,z,L,Z,n,N,u
+          when previous b,t,k,g,s,z,L,R,T,N,y,i,E,a,o -> emit G
+          otherwise plain
+        end
+        within three-ahead T,J,r
+          when previous p,k,s,S,T,J,l,y -> emit G
+          otherwise plain
+        end
+        when boundary !none two-ahead b,t,L,R,D,J,r,a -> emit G
+        otherwise plain
+      end
+      within previous f,L,D,J,G,l,A,x
+        within two-ahead p,b,t,d,v,s,z,Z,C,J,m,n,N,E,u,o
+          when next p,z,Z,N,r,c,u -> plain
+          otherwise emit G
+        end
+        when three-ahead !Z,T,D,J,n,i,E next z,R,Z,T,m,n,r,w,e -> emit G
+        otherwise plain
+      end
+      within three-ahead J,n,r,i,e,E
+        within previous p,t,g,v,w,c
+          when two-back p,k,f,m,n,l,a,c,u,edge two-ahead p,b,t,d,s,L,S,Z,C,m,n,N,l,w,i,e -> emit G
+          otherwise plain
+        end
+        within two-ahead f,C,n,N,G,r,A,x,edge
+          within next z,D,C,J,n,N,l,i,e,c
+            when three-ahead !n,r,e previous !C,n,e,E -> plain
+            otherwise emit G
+          end
+          when two-back d,k,R,n -> emit G
+          otherwise plain
+        end
+        within next d,C,i,e
+          when previous s,r,y,edge -> emit G
+          otherwise plain
+        end
+        within two-back !p,f
+          within next-stress none
+            within next v,N,l,w,c
+              when two-ahead d,k,g,R,T,J,w,a,o -> emit G
+              otherwise plain
+            end
+            within two-back k,m,a,c,u,o,edge
+              when two-ahead p,t,v,z,L,D,m,l,w,y,e,o -> plain
+              when three-ahead e,E next !z,S,T,m,n -> plain
+            end
+            otherwise emit G
+          end
+          within two-ahead !T,J two-back !R,C
+            within two-ahead !R
+              when previous R -> plain
+              within previous !b,d,k,s,z,S,Z,T,C
+                when two-ahead S,y,a -> plain
+                when three-ahead J previous !m,e,u -> plain
+              end
+              otherwise emit G
+            end
+            when previous R,Z,n,y,o -> emit G
+          end
+        end
+        otherwise plain
+      end
+      within two-ahead L,S,m,G,A,x,edge
+        when previous b,k,v,Z,T,C,N,w,y -> emit G
+        otherwise plain
+      end
+      within syllable-size under-6
+        within next R,S,n,N,c
+          when two-back p,k,f,Z,C,o -> emit G
+          otherwise plain
+        end
+        when previous d,Z,n,e -> plain
+        when two-ahead N,w,a previous !s,S,m,r -> plain
+        otherwise emit G
+      end
+      within previous !p,b,t,d,k
+        within two-ahead T,l,o
+          when next !d,z,R,S,n,N,l,w,i,a,u two-back d,k,f,z,C,N,e,E,a,edge -> emit G
+          otherwise plain
+        end
+        when next a -> plain
+        within phone-index under-5 two-back Z,C,o,edge
+          when previous s,R,Z,w,e,a,c,u -> plain
+          when next z,m,e,E,c,u -> plain
+          when previous g,v,z next !R,Z,J,l,r,w,i -> plain
+        end
+      end
+      otherwise emit G
+    end
+    within previous p,d,D,C,n,l,r,w,i,u
+      within two-back d,k,s,z,L,R,C,G,w,u,A,x
+        within two-ahead t,f,v,R,Z,T,J,m,l,y,e,c,u,edge
+          when next p,b,t,f,Z,C,J,m,n,N,l,r,w,a,u -> emit G
+          otherwise plain
+        end
+        within next !p,f,R,S,T,C,m,E previous !p
+          when three-ahead b,t,L,R,C next t,v,z,Z,J,N,o -> emit G
+          otherwise plain
+        end
+        otherwise emit G
+      end
+      within next L,S,D,N,G,a,A,x,edge
+        within two-ahead p,b,d,k,v,z,L,J,l,r,i,E,u,edge three-ahead !b,t,d,R,G,c,u,A,x
+          when next-stress primary -> emit G
+          when two-back g,J,n,N,l,e,edge -> emit G
+        end
+        otherwise plain
+      end
+      within three-ahead L
+        when next v,Z,r,w,u,o -> emit G
+        otherwise plain
+      end
+      within two-ahead g,v,T,G,l,A,x,edge
+        when previous p,d,n,w,u -> emit G
+        otherwise plain
+      end
+      within two-ahead i
+        when next p,b,d,f,v,s,z,m,n -> emit G
+        otherwise plain
+      end
+      within three-ahead C
+        when next v,z,Z,T,n,w,E,u -> emit G
+        otherwise plain
+      end
+      within two-ahead !p,b,t,d
+        within three-ahead N
+          when next f,v,s,C,J,y,i -> emit G
+          otherwise plain
+        end
+        within previous-stress primary
+          when next p,s,R,J,m,l,i,e -> plain
+          otherwise emit G
+        end
+        within previous !w
+          when two-back c -> plain
+          within previous-class !affricate two-ahead !a
+            within two-back o,edge
+              when next b,f,s,R,C,r,E -> emit G
+              otherwise plain
+            end
+            within two-ahead e,o
+              when next t,v,s,R,C -> emit G
+              otherwise plain
+            end
+            when next t,C,u -> plain
+            when boundary none phone-index !under-6 next !d,s -> plain
+          end
+        end
+      end
+      otherwise emit G
+    end
+    within two-ahead p,b,R,C,J,N,l,E,c
+      within next p,d,z,L,R,Z,N,G,l,w,y,e,A,x,edge
+        within two-back b,t,k,g,f,v,s,L,Z,C,J,m,n,N,l,E,a
+          when previous t,k,f,L,S,T,J,m,N,y,e,E,a,o -> emit G
+          otherwise plain
+        end
+        when two-ahead R,J next p,z,L,Z,w,e -> emit G
+        otherwise plain
+      end
+      within two-back t,g,z,D,n,G,y,a,c,u,A,x
+        when previous v,s,R,S,Z,N,y,c three-ahead b,R,m,N,w,c,u,o,edge -> emit G
+        otherwise plain
+      end
+      within previous f,L,G,e,A,x,edge
+        when two-back p,k,s,L,w,e,edge two-ahead !l,E,c -> emit G
+        otherwise plain
+      end
+      within two-ahead p
+        when previous v,R,J,y -> emit G
+        otherwise plain
+      end
+      within two-back !s three-ahead !N
+        within phone-index !under-2
+          when previous k,S -> plain
+          when next b,t,f,v,s two-back !d,v,R,S,N,l,e,E,o -> plain
+        end
+        otherwise emit G
+      end
+      otherwise plain
+    end
+    within two-back k,f,S,C,w
+      when next L,S,C,m,N,G,r,e,E,c,o,A,x,edge -> plain
+      otherwise emit G
+    end
+    within syllable-size under-6
+      within next p,b,R,w
+        when two-back p,g,z,R,Z,n,e,E,o,edge -> emit G
+        otherwise plain
+      end
+      within next G,a,c,u,o,A,x,edge
+        when previous t,Z,T,J,e,edge -> emit G
+        otherwise plain
+      end
+      within two-back p,b,J,m,i
+        when previous g,v,s,L,R,Z,J,y,c,o -> emit G
+        otherwise plain
+      end
+      within two-ahead s,T
+        when next s,S,Z,n -> emit G
+        otherwise plain
+      end
+      within two-ahead !e
+        when previous b -> emit G
+        within next-class nasal
+          when two-ahead v,z,Z,D,r,w,i,u -> emit G
+          otherwise plain
+        end
+        within previous !t,k,g,f,v,s,z,L,E
+          when two-ahead w,o -> emit G
+          when two-back v -> emit G
+          when stress none two-back d,T,y next T,J,y,E -> emit G
+        end
+      end
+      otherwise plain
+    end
+    within next d,z,R,S,l,a,o
+      within two-ahead d,g,f,v,s,z,Z,T,r,w,a,u
+        when previous b,t,k,L,m,G,A,x,edge three-ahead !a,o -> plain
+        otherwise emit G
+      end
+      when previous t,f,v,T,m,N,E,c -> emit G
+      otherwise plain
+    end
+    within in-syllable mid
+      within two-back t,d,v,N,e,E
+        when next p,b,t,f,v,T,C,J,m,n,w,i,c,u -> emit G
+        otherwise plain
+      end
+      within previous b,t,k,g,f,v,s,z,T,c
+        when three-ahead b,t,L,C,l,a,o two-ahead k,f,s,z,Z,T,D,n,y,i,e,a,u,o -> emit G
+        otherwise plain
+      end
+      when two-back p,b,z,u next D,J,m,w,c -> emit G
+      otherwise plain
+    end
+    within next !L,D,C,m,N,r,y,e
+      within two-ahead t,g,v,s,S,m
+        when next p,b,f,v,s,T,J,w,i -> emit G
+        otherwise plain
+      end
+      within previous g,S,T,J,m
+        when two-back p,D,J,l,r,y,i,E,a -> emit G
+        otherwise plain
+      end
+      within two-back d,L,e,u
+        when next p,t,f,Z -> emit G
+        otherwise plain
+      end
+      within two-back z,Z,N,G,l,o,A,x,edge
+        when two-ahead y,a,u -> emit G
+        when next T,n two-ahead d,f,L,w -> emit G
+      end
+      otherwise plain
+    end
+    within two-ahead g,v,S,D,m,G,y,i,e,A,x,edge
+      when two-back R,a,c -> emit G
+      otherwise plain
+    end
+    when two-back !b,t,T,m,n,r,e,E,c,u,edge -> plain
+    when next L two-ahead !s,z,L,a,u,o -> plain
+  end
+  otherwise emit G
+end

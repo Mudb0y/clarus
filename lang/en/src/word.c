@@ -20,6 +20,7 @@
 #include "word.h"
 #include "phrase.h"
 #include "pos.h"
+#include "cues.h"
 
 enum { KEY_MAX = 64 };
 
@@ -228,30 +229,6 @@ static void shift_stress_pre(en_wp *w, en_dialect dia, const uint8_t *stem, size
             }
         }
     }
-}
-
-static int cmp_key(const uint8_t *k, size_t m, const char *w)
-{
-    size_t n = strlen(w), l = m < n ? m : n;
-    int c = memcmp(k, w, l);
-
-    return c != 0 ? c : (m > n) - (m < n);
-}
-
-/* Binary-search sorted ASCII string table `tbl` of length `n` for `k[0..m)`. */
-static int find_sorted(const uint8_t *k, size_t m, const char *const *tbl, size_t n)
-{
-    size_t lo = 0, hi = n;
-
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        int c = cmp_key(k, m, tbl[mid]);
-
-        if (c == 0) return (int)mid;
-        if (c < 0) hi = mid;
-        else lo = mid + 1;
-    }
-    return -1;
 }
 
 /* Suffix -s / -'s: Xz after sibilants, s after voiceless stops/fricatives, z otherwise. */
@@ -967,49 +944,10 @@ CLARUS_NOINLINE static int by_prefix(const clarus_langdata *L, en_dialect dia, c
     return rc;
 }
 
-/* Productive 3-letter closed-compound roots (avoids fragment splits like bro+gue or cor+relational). */
-static const char *const roots3[] = {
-    "ace", "act", "add", "age", "aid", "aim", "air", "ale", "all", "amp", "ant", "any", "ape", "app",
-    "arc", "arm", "art", "ash", "ass", "ate", "awe", "axe", "bad", "bag", "ban", "bar", "bat", "bay",
-    "bed", "bee", "beg", "bet", "bib", "bid", "big", "bin", "bio", "bit", "boa", "bob", "bog", "boo",
-    "bot", "bow", "box", "boy", "bud", "bug", "bum", "bun", "bus", "but", "buy", "cab", "cad", "cam",
-    "can", "cap", "car", "cat", "cob", "cod", "cog", "con", "cop", "cot", "cow", "cox", "coy", "cry",
-    "cub", "cud", "cue", "cup", "cur", "cut", "dab", "dad", "dam", "day", "den", "dew", "did", "die",
-    "dig", "dim", "din", "dip", "doc", "doe", "dog", "don", "dot", "dry", "dub", "dud", "due", "dug",
-    "dun", "duo", "dye", "ear", "eat", "ebb", "eco", "eel", "egg", "ego", "elf", "elk", "elm", "end",
-    "era", "eve", "eye", "fab", "fad", "fan", "far", "fat", "fax", "fed", "fee", "fen", "few", "fib",
-    "fig", "fin", "fir", "fit", "fix", "flu", "fly", "foe", "fog", "for", "fox", "fry", "fun", "fur",
-    "gab", "gag", "gal", "gap", "gas", "gay", "gel", "gem", "get", "gig", "gin", "git", "gob", "god",
-    "got", "gum", "gun", "gut", "guy", "gym", "had", "hag", "ham", "has", "hat", "hay", "hem", "hen",
-    "her", "hex", "hey", "hid", "him", "hip", "his", "hit", "hob", "hod", "hoe", "hog", "hop", "hot", "how",
-    "hub", "hue", "hug", "huh", "hum", "hut", "ice", "icy", "ill", "imp", "ink", "inn", "ion", "ire",
-    "irk", "ism", "ivy", "jab", "jag", "jam", "jar", "jaw", "jay", "jet", "jig", "job", "jog", "jot",
-    "joy", "jug", "jut", "keg", "ken", "key", "kid", "kin", "kit", "lab", "lac", "lad", "lag", "lap",
-    "law", "lax", "lay", "lea", "led", "leg", "let", "lid", "lie", "lip", "lit", "log", "loo", "lop",
-    "lot", "low", "lug", "lye", "mad", "mag", "man", "map", "mar", "mat", "maw", "max", "may", "men",
-    "met", "mid", "mix", "mob", "mod", "mom", "mop", "mow", "mud", "mug", "mum", "nab", "nag", "nap",
-    "nay", "net", "new", "nib", "nil", "nip", "nit", "nod", "nor", "not", "now", "nub", "nun", "nut",
-    "oaf", "oak", "oar", "oat", "odd", "ode", "off", "oft", "oil", "old", "one", "opt", "orb", "ore",
-    "our", "out", "ova", "owe", "owl", "own", "pad", "pal", "pan", "pap", "par", "pat", "paw", "pay",
-    "pea", "peg", "pen", "pep", "per", "pet", "pew", "pie", "pig", "pin", "pit", "ply", "pod", "pop",
-    "pot", "pow", "pro", "pry", "pub", "pug", "pun", "pup", "put", "rad", "rag", "ram", "ran", "rap",
-    "rat", "raw", "ray", "red", "ref", "rep", "rib", "rid", "rig", "rim", "rip", "rob", "rod", "roe",
-    "rot", "row", "rub", "rue", "rug", "rum", "run", "rut", "rye", "sac", "sad", "sag", "sap", "sat",
-    "saw", "say", "sea", "see", "set", "sew", "she", "shy", "sin", "sip", "sir", "sit", "six", "ski",
-    "sky", "sly", "sob", "sod", "son", "sop", "sot", "sow", "soy", "spa", "spy", "sty", "sub", "sud",
-    "sue", "sum", "sun", "sup", "tab", "tad", "tag", "tan", "tap", "tar", "tat", "tax", "tea", "ten",
-    "the", "thy", "tie", "tin", "tip", "toe", "tog", "tom", "ton", "too", "top", "tor", "tot",
-    "tow", "toy", "try", "tub", "tug", "tun", "two", "urn", "use", "van", "vat", "vet", "vex", "via",
-    "vie", "vow", "wad", "wag", "wan", "war", "was", "wax", "way", "web", "wed", "wee", "wet", "who",
-    "why", "wig", "win", "wit", "woe", "wok", "won", "woo", "wow", "wry", "yak", "yam", "yap", "yaw",
-    "yea", "yen", "yes", "yet", "yew", "yin", "you", "yow", "zag", "zap", "zed", "zen", "zig", "zip",
-    "zit", "zoo",
-};
-
 static bool compound_half_ok(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off,
                              bool rhs, en_wp *w)
 {
-    if (n == 3 && find_sorted(k, n, roots3, sizeof roots3 / sizeof roots3[0]) < 0)
+    if (n == 3 && !clarus_cue_has(k, n, en_cue_roots3))
         return false;
     /* Never split Greek -otics words as <stem> + tics (biotics, probiotics, microbiotics). */
     if (rhs && n == 4 && memcmp(k, "tics", 4) == 0)

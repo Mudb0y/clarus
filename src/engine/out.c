@@ -340,7 +340,7 @@ int clarus_eng_fg_sink(void *ctx, const clarus_fg_event *ev)
         }
         break;
     case CLARUS_FG_HOLD:
-        if (e->s != NULL) {
+        if (e->s != NULL && !e->s->omit_point_log) {
             clarus_point p = { .t = ev->t, .v = ev->value, .track = (uint8_t)ev->track, .kind = CLARUS_PT_HOLD,
                             .seg = (uint16_t)e->s->segs_requested };
             if ((rc = clarus_stretch_log_point(e->s, &p)) < 0)

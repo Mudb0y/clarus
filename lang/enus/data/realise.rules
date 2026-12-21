@@ -1,0 +1,76 @@
+#: clarus-data 1
+#: kind segments
+#: lang enus
+#: origin authored
+#: source Spellings, onset and flap decisions inferred from the Clarus enus realise.clm model at 3e41be0
+
+copy p b t d k g F ? f v T D s z S Z m n G l r y w
+copy i I e E A a c o U u H x X R L
+silent h
+spell C t S
+spell J d Z
+spell Y a y
+spell W a w
+spell O c y
+spell N n
+spell M m
+
+# The flap reports the stop it stands for. Recover this before the
+# onset rules since F never carries a marked onset.
+when phone F previous U -> from d
+when phone F previous i stress primary -> from t
+when phone F previous i -> from d
+when phone F -> from t
+
+group vowels i I e E A a c o U u H x X R Y W O
+group syllabic N M L
+group takes-h $vowels $syllabic m y w
+group strong i I e E A a c o H x X R Y
+
+# Y takes a glottal onset at a strong boundary, even after h.
+when phone Y boundary pause -> glottal
+when phone Y boundary phrase -> glottal
+when phone Y boundary edge -> glottal
+when phone $takes-h previous h -> aspirate
+when phone Y -> plain
+
+# Other vowels and syllabic consonants start with a glottal onset
+# at the left edge, except E which depends on the boundary.
+when phone E boundary phrase -> glottal
+when phone E boundary edge -> glottal
+when phone $strong boundary pause -> glottal
+when phone E previous edge -> plain
+when phone $vowels previous edge -> glottal
+when phone $syllabic previous edge -> glottal
+when phone L previous R -> glottal
+
+# The high vowel i and three other vowels have different word-join
+# exceptions. Keep the four observed sets separate.
+group smooth-i p t d k F f v T s z S m n G l r e c o u R Y W L
+group smooth-e t d k F f v T s z S C m n G l r i o u R Y L
+group smooth-R p t d k g F f v T s z S J m n G l r i e o u x Y W O L
+group smooth-o p t d k F f v T s z C J m n G l r i e u R Y W N L
+when phone i boundary word previous $smooth-i -> plain
+when phone i boundary word -> glottal
+when phone i boundary phrase -> glottal
+when phone i boundary edge -> glottal
+when phone e boundary word previous $smooth-e -> plain
+when phone e boundary word -> glottal
+when phone R boundary word previous $smooth-R -> plain
+when phone R boundary word -> glottal
+when phone o boundary word previous $smooth-o -> plain
+when phone o boundary word stress primary -> glottal
+
+# Internal joins after x and X. Syllable joins stay smooth here.
+group after-x A c x
+group after-X E X
+group smooth-A b n l
+when boundary syllable -> plain
+when phone $after-x previous x -> glottal
+when phone $after-X previous X -> glottal
+when phone I previous X stress primary -> glottal
+when phone E previous x stress primary -> glottal
+when phone A previous X next $smooth-A -> plain
+when phone A previous X -> glottal
+when phone c previous X next-class liquid -> glottal
+otherwise plain

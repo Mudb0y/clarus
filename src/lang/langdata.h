@@ -5,7 +5,7 @@
  * inventory, the character table, the voices and the fitted models. It is a plain value made of
  * pointers into const data; opening one is cheap, it holds no resources, and any number of
  * instances may share one. Everything that defines how a language sounds is reached through it,
- * and nothing in it is code.
+ * including any verified rule bytecode.
  *
  * Layer 3.
  */
@@ -16,6 +16,9 @@
 #include "pack/clm.h"
 #include "pack/pack.h"
 #include "pack/schema.h"
+#ifdef CLARUS_RULE_VM
+#include "pack/rule_vm.h"
+#endif
 
 /* The fitted models of a language, by the stage that evaluates them. */
 typedef enum clarus_model_id {
@@ -39,6 +42,17 @@ typedef struct clarus_langdata {
     const clarus_pk_char    *charset;              /* 256 entries, or NULL                            */
     clarus_clm               model[CLARUS_MODEL_N];   /* model[i].blob == NULL if the pack lacks it      */
     bool                  has_model[CLARUS_MODEL_N];
+    /* Optional binding by the target stage, valid only for this exact
+       model. A sparse mask identifies tracks with voice adjustments. */
+    uint32_t                 voice_tracks;
+    const uint8_t           *ordered_targets;
+    /* Optional binding of the voice model's idle grid and remap forms. */
+    const uint8_t           *bound_voice;
+    const int32_t           *voice_idle;
+    uint8_t                  voice_remap[5];
+#ifdef CLARUS_RULE_VM
+    clarus_seg_vm            segments;
+#endif
 } clarus_langdata;
 
 /*

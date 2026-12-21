@@ -1,5 +1,5 @@
 /*
- * base/utf8.h -- reading UTF-8 one scalar at a time.
+ * base/utf8.h -- reading and writing UTF-8 one scalar at a time.
  *
  * Layer 0. No state; header only.
  */
@@ -58,6 +58,31 @@ static inline size_t clarus_utf8_next(const uint8_t *s, size_t n, uint32_t *cp)
     }
     *cp = c;
     return len;
+}
+
+/* Encode a valid Unicode scalar into a buffer with space for four bytes. */
+static inline size_t clarus_utf8_put(uint32_t cp, uint8_t *out)
+{
+    if (cp < 0x80) {
+        out[0] = (uint8_t)cp;
+        return 1;
+    }
+    if (cp < 0x800) {
+        out[0] = (uint8_t)(0xC0 | (cp >> 6));
+        out[1] = (uint8_t)(0x80 | (cp & 0x3F));
+        return 2;
+    }
+    if (cp < 0x10000) {
+        out[0] = (uint8_t)(0xE0 | (cp >> 12));
+        out[1] = (uint8_t)(0x80 | ((cp >> 6) & 0x3F));
+        out[2] = (uint8_t)(0x80 | (cp & 0x3F));
+        return 3;
+    }
+    out[0] = (uint8_t)(0xF0 | (cp >> 18));
+    out[1] = (uint8_t)(0x80 | ((cp >> 12) & 0x3F));
+    out[2] = (uint8_t)(0x80 | ((cp >> 6) & 0x3F));
+    out[3] = (uint8_t)(0x80 | (cp & 0x3F));
+    return 4;
 }
 
 #endif /* CLARUS_UTF8_H */

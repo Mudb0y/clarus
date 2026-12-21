@@ -11,6 +11,7 @@
 
 #include "base/scratch.h"
 #include "pos.h"
+#include "cues.h"
 #include "text/lex.h"
 
 enum {
@@ -38,15 +39,6 @@ const char *en_pos_tag_name(en_pos_tag tag)
 
 /* ---- small string utilities (no ctype.h / locale) ------------------------------------------- */
 
-static int cmp_key(const uint8_t *k, size_t m, const char *w)
-{
-    size_t n = strlen(w);
-    size_t l = m < n ? m : n;
-    int c = memcmp(k, w, l);
-
-    return c != 0 ? c : (m > n) - (m < n);
-}
-
 static bool key_is(const uint8_t *k, size_t m, const char *w)
 {
     return strlen(w) == m && memcmp(k, w, m) == 0;
@@ -58,257 +50,6 @@ static bool key_ends(const uint8_t *k, size_t m, const char *suf)
 
     return m >= n && memcmp(k + m - n, suf, n) == 0;
 }
-
-static int find_sorted(const uint8_t *k, size_t m, const char *const *tbl, size_t n)
-{
-    size_t lo = 0, hi = n;
-
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        int c = cmp_key(k, m, tbl[mid]);
-
-        if (c == 0) return (int)mid;
-        if (c < 0) hi = mid;
-        else lo = mid + 1;
-    }
-    return -1;
-}
-
-#define IN_TBL(k, m, tbl) (find_sorted((k), (m), (tbl), sizeof(tbl) / sizeof((tbl)[0])) >= 0)
-
-/* ---- curated closed-class and morphological word tables (strictly ASCII-sorted) ------------- */
-/* Authored from standard English grammar (quirk-1985 chs. 3, 5, 6, 8, 9, 13, 14, 16, app. I).   */
-
-static const char *const tbl_indef_sg[] = {
-    "anybody", "anyone", "anything", "everybody", "everyone", "everything",
-    "nobody", "noone", "nothing", "somebody", "someone", "something"
-};
-
-static const char *const tbl_num_pl[] = {
-    "billion", "dozen", "eight", "eighteen", "eighty", "eleven", "fifteen", "fifty",
-    "five", "forty", "four", "fourteen", "hundred", "million", "nine", "nineteen",
-    "ninety", "seven", "seventeen", "seventy", "six", "sixteen", "sixty", "ten",
-    "thirteen", "thirty", "thousand", "three", "twelve", "twenty", "two", "zero"
-};
-
-static const char *const tbl_ordinal[] = {
-    "eighth", "fifth", "first", "fourth", "last", "next", "ninth",
-    "second", "seventh", "single", "sixth", "tenth", "third"
-};
-
-static const char *const tbl_quant_pl[] = {
-    "all", "any", "both", "few", "fewer", "many", "more", "most", "no", "none", "several", "some"
-};
-
-static const char *const tbl_deg_adv[] = {
-    "completely", "deeply", "exceedingly", "extremely", "fairly", "highly",
-    "less", "more", "most", "perfectly", "pretty", "quite", "rather",
-    "really", "remarkably", "so", "still", "too", "totally", "truly",
-    "very", "wholly"
-};
-
-static const char *const tbl_adv_common[] = {
-    "abroad", "again", "ago", "ahead", "almost", "already", "also", "always",
-    "away", "earlier", "else", "enough", "even", "ever", "forever", "frequently",
-    "here", "however", "instead", "just", "later", "maybe", "nearby", "nearly",
-    "never", "now", "often", "once", "only", "perhaps", "please", "previously",
-    "rarely", "really", "seldom", "sometimes", "soon", "still", "then", "there",
-    "therefore", "today", "together", "tomorrow", "tonight", "too", "twice",
-    "usually", "very", "well", "yesterday", "yet"
-};
-
-static const char *const tbl_ly_non_adv[] = {
-    "alley", "ally", "apply", "belly", "billy", "bully", "burly", "chilly",
-    "comply", "costly", "curly", "daily", "deadly", "dolly", "early", "elderly",
-    "emily", "family", "fly", "folly", "friendly", "galley", "ghastly", "gully",
-    "holly", "holy", "hourly", "imply", "italy", "jelly", "jolly", "july",
-    "kelly", "likely", "lily", "lively", "lonely", "lovely", "manly", "molly",
-    "monthly", "multiply", "nightly", "oily", "only", "orderly", "polly", "rally",
-    "rely", "reply", "sally", "scaly", "scholarly", "silly", "supply", "surly",
-    "tally", "timely", "trolley", "ugly", "unlikely", "valley", "wally", "weekly",
-    "worldly", "yearly"
-};
-
-static const char *const tbl_ly_adj[] = {
-    "chilly", "costly", "curly", "daily", "deadly", "early", "elderly", "friendly",
-    "ghastly", "holy", "hourly", "jolly", "likely", "lively", "lonely", "lovely",
-    "manly", "monthly", "nightly", "oily", "orderly", "scaly", "scholarly", "silly",
-    "timely", "ugly", "unlikely", "weekly", "worldly", "yearly"
-};
-
-static const char *const tbl_irreg_pl[] = {
-    "alumni", "cattle", "children", "clergy", "criteria", "deer",
-    "feet", "folk", "folks", "geese", "men", "mice", "oxen",
-    "people", "phenomena", "police", "sheep", "staff", "teeth", "women"
-};
-
-/* Common singular proper names and uncountable/singular nouns ending in -s (beyond -ss/-us/-is/-as/-os/-ics). */
-static const char *const tbl_sg_s_word[] = {
-    "adams", "algiers", "athens", "banks", "barbados", "barnes", "belarus", "brussels",
-    "burns", "cannes", "chambers", "charles", "collins", "crossroads", "cyprus", "diabetes",
-    "edwards", "evans", "flanders", "giles", "hayes", "headquarters", "honduras", "hughes",
-    "james", "jenkins", "jones", "jules", "laos", "lens", "lourdes", "lyons", "mars",
-    "marseilles", "mauritius", "means", "measles", "miles", "molasses", "mumps", "myers",
-    "nantes", "naples", "news", "niles", "peters", "rabies", "reims", "richards", "roberts",
-    "rogers", "sanders", "series", "shingles", "simmons", "species", "stevens", "summers",
-    "tunis", "uranus", "venus", "versailles", "wales", "walters", "williams", "winters", "yves"
-};
-
-/* Common irregular past-tense finite verbs (also participles where marked in tbl_irreg_part). */
-static const char *const tbl_irreg_past[] = {
-    "ate", "became", "began", "bent", "blew", "bought", "broke", "brought", "built",
-    "came", "caught", "chose", "crept", "dealt", "drank", "drove", "fed", "fell", "felt",
-    "fled", "flew", "forgave", "forgot", "fought", "found", "froze", "gave", "got", "grew",
-    "heard", "held", "hid", "kept", "knew", "laid", "led", "left", "lent", "lost", "made",
-    "meant", "met", "paid", "ran", "rode", "rose", "said", "sang", "sank", "sat", "saw",
-    "sent", "shook", "slept", "sold", "sought", "spent", "spoke", "stole", "stood", "swam",
-    "swept", "taught", "thought", "threw", "told", "took", "understood", "went", "wept",
-    "won", "wore", "wrote"
-};
-
-static const char *const tbl_irreg_part[] = {
-    "beaten", "become", "begun", "bent", "bitten", "blown", "bought", "broken", "brought",
-    "built", "caught", "chosen", "come", "crept", "dealt", "done", "drawn", "driven", "drunk",
-    "eaten", "fallen", "fed", "felt", "fled", "flown", "forgiven", "forgotten", "fought",
-    "found", "frozen", "given", "gone", "got", "gotten", "grown", "heard", "held", "hidden",
-    "kept", "known", "laid", "led", "left", "lent", "lost", "made", "meant", "met", "paid",
-    "ridden", "risen", "run", "said", "sat", "seen", "sent", "shaken", "shown", "slept",
-    "sold", "sought", "spent", "spoken", "stolen", "stood", "sung", "sunk", "swept", "swum",
-    "taken", "taught", "thought", "thrown", "told", "understood", "wept", "won", "worn", "written"
-};
-
-/* Invariable verbs whose base, past, and past participle share one spelling. */
-static const char *const tbl_invar_verb[] = {
-    "beat", "bet", "bid", "broadcast", "burst", "cast", "cost", "cut", "fit", "hit",
-    "hurt", "knit", "let", "misread", "put", "quit", "read", "reread", "rid", "set",
-    "shed", "shut", "split", "spread", "thrust", "upset", "wed", "wet"
-};
-
-/* High-frequency adjectives (helps NP boundaries and predicative complements). */
-static const char *const tbl_adj_common[] = {
-    "able", "acoustic", "ancient", "angry", "bad", "best", "better", "big", "bigger",
-    "bitter", "black", "blazing", "blue", "brief", "bright", "brown", "calm", "cheap",
-    "chief", "civil", "clean", "clear", "cold", "common", "cool", "dark", "dead", "deep",
-    "deeper", "dirty", "domestic", "double", "dry", "early", "electric", "empty", "entire",
-    "equal", "fair", "false", "fast", "fatal", "fierce", "final", "fine", "flat", "formal",
-    "free", "fresh", "freshwater", "full", "furious", "global", "golden", "good", "gray",
-    "great", "greater", "green", "grey", "hard", "harsh", "heated", "heavy", "high", "higher",
-    "hot", "huge", "human", "junior", "large", "larger", "late", "legal", "light", "little",
-    "local", "long", "longer", "loud", "low", "lower", "loyal", "main", "major", "massive",
-    "medical", "metallic", "mild", "minor", "modern", "molten", "moral", "narrow", "nasty",
-    "new", "newer", "nice", "noisy", "old", "older", "open", "orange", "other", "own",
-    "pale", "pink", "plain", "polite", "poor", "prime", "private", "public", "pure", "purple",
-    "quick", "quiet", "rare", "raw", "ready", "real", "recent", "red", "rich", "right",
-    "rough", "round", "royal", "rural", "safe", "salty", "same", "senior", "sharp", "short",
-    "shorter", "silver", "simple", "skilled", "slight", "slow", "small", "smaller", "smooth",
-    "social", "soft", "solid", "sour", "square", "strange", "striped", "strong", "stronger",
-    "sudden", "sure", "sweet", "tall", "terrible", "thick", "thin", "tiny", "total", "true",
-    "ugly", "upright", "urban", "vast", "vertical", "violent", "viral", "vital", "warm",
-    "weak", "weaker", "weird", "wet", "white", "whole", "wide", "wild", "worse", "worst",
-    "wrong", "yellow", "young"
-};
-
-/* Heteronyms that can serve as adjectives (must stay ADJ-eligible even if table/verbs says "verb"). */
-static const char *const tbl_adj_heteronym[] = {
-    "abstract", "agape", "aged", "agglomerate", "alternate", "animate", "appropriate",
-    "approximate", "articulate", "associate", "beloved", "blessed", "bowed", "close",
-    "compact", "complex", "confederate", "conglomerate", "consummate", "content",
-    "coordinate", "crooked", "cursed", "degenerate", "deliberate", "desiccate", "desolate",
-    "diffuse", "dogged", "duplicate", "elaborate", "frequent", "gallant", "graduate",
-    "intimate", "invalid", "jagged", "learned", "legged", "live", "minute", "moderate",
-    "naked", "number", "pasty", "perfect", "precipitate", "present", "ragged", "rugged",
-    "sacred", "separate", "subject", "subordinate", "triplicate", "upset", "wicked", "wretched"
-};
-
-/* Words where sentence-initial bare-NP imperative should NOT override ADJ/NOUN modifier reading. */
-static const char *const tbl_adj_first[] = {
-    "abstract", "aged", "alternate", "animate", "appropriate", "approximate", "articulate",
-    "beloved", "blessed", "bowed", "close", "compact", "complex", "consummate", "content",
-    "crooked", "cursed", "degenerate", "deliberate", "desolate", "diffuse", "dogged",
-    "duplicate", "elaborate", "frequent", "gallant", "intimate", "invalid", "jagged",
-    "learned", "legged", "live", "minute", "moderate", "naked", "pasty", "perfect",
-    "polish", "present", "ragged", "rugged", "sacred", "separate", "subordinate",
-    "triplicate", "upset", "wicked", "wretched"
-};
-
-/* -ed words that are overwhelmingly adjectives (2-syllable -Xd) unless explicitly verbal. */
-static const char *const tbl_ed_always_adj[] = {
-    "beloved", "jagged", "naked", "ragged", "rugged", "sacred", "wicked", "wretched"
-};
-
-/* -ed words that genuinely alternate between 2-syl adjective and 1-syl past/participle verb. */
-static const char *const tbl_ed_alternating[] = {
-    "aged", "blessed", "bowed", "crooked", "cursed", "dogged", "learned", "legged"
-};
-
-/* Copular / linking verbs (may take predicative ADJ across adverbs, quirk-1985 ch. 16). */
-static const char *const tbl_copula[] = {
-    "appear", "appeared", "appears", "became", "become", "becomes",
-    "feel", "feels", "felt", "get", "gets", "got", "gotten",
-    "grew", "grow", "grows", "look", "looked", "looks",
-    "remain", "remained", "remains", "seem", "seemed", "seems",
-    "smell", "smelled", "smells", "smelt", "sound", "sounded", "sounds",
-    "stay", "stayed", "stays", "taste", "tasted", "tastes",
-    "turn", "turned", "turns", "went"
-};
-
-/* Causative and perception verbs taking NP + bare infinitive (quirk-1985 ch. 16). */
-static const char *const tbl_causative[] = {
-    "feel", "felt", "had", "has", "have", "hear", "heard",
-    "help", "helped", "helps", "let", "lets", "made", "make", "makes",
-    "saw", "see", "sees", "watch", "watched", "watches"
-};
-
-/* -ing words frequently used as concrete singular nouns ("the building houses a museum"). */
-static const char *const tbl_ing_noun[] = {
-    "banking", "building", "ceiling", "clothing", "darling", "ending", "evening",
-    "feeling", "finding", "fishing", "funding", "gaming", "heating", "housing",
-    "lighting", "meaning", "meeting", "morning", "opening", "painting", "parking",
-    "pudding", "setting", "shilling", "shipping", "sibling", "spending", "sterling",
-    "training", "viking", "warning", "wedding"
-};
-
-/* Non-gerund words ending in -ing. */
-static const char *const tbl_not_ing[] = {
-    "anything", "bring", "cling", "during", "everything", "fling", "king",
-    "nothing", "ring", "sing", "sling", "something", "spring", "sting",
-    "string", "swing", "thing", "wing", "wring"
-};
-
-/* Non-past words ending in -ed. */
-static const char *const tbl_not_ed[] = {
-    "bed", "biped", "bled", "bread", "bred", "breed", "creed", "dead", "deed",
-    "dread", "exceed", "fed", "feed", "fled", "freed", "greed", "hatred", "head",
-    "heed", "hundred", "indeed", "kindred", "lead", "led", "meed", "moped", "need",
-    "proceed", "read", "red", "reed", "seed", "shed", "shred", "sled", "sped",
-    "speed", "spread", "stead", "steed", "succeed", "thread", "tread", "wed", "weed"
-};
-
-/* Past-time discourse markers (quirk-1985 ch. 8). */
-static const char *const tbl_past_cues[] = {
-    "ago", "already", "earlier", "once", "previously", "recently", "yesterday"
-};
-
-static const char *const tbl_time_units[] = {
-    "april", "august", "autumn", "december", "fall", "february", "friday", "january",
-    "july", "june", "march", "may", "monday", "month", "night", "november", "october",
-    "saturday", "september", "spring", "summer", "sunday", "thursday", "time",
-    "tuesday", "wednesday", "week", "weekend", "winter", "year"
-};
-
-static const char *const tbl_habitual[] = {
-    "always", "daily", "each", "every", "monthly", "often", "regularly", "usually", "weekly"
-};
-
-/* Directional prepositions/particles commonly following intransitive "dove". */
-static const char *const tbl_dove_dir[] = {
-    "back", "deep", "down", "for", "headfirst", "in", "into", "off", "out", "over", "through", "under"
-};
-
-/* Intransitive-friendly heteronym bases (for 2-word title guard). */
-static const char *const tbl_intrans_s[] = {
-    "conflicts", "graduates", "lives", "objects", "protests", "rebels"
-};
 
 /* ---- pack verb table query ------------------------------------------------------------------ */
 
@@ -340,7 +81,7 @@ static bool is_singular_s_ending(const uint8_t *s, size_t n)
 {
     if (n < 2 || s[n - 1] != 's')
         return false;
-    if (IN_TBL(s, n, tbl_sg_s_word))
+    if (clarus_cue_has(s, n, en_cue_sg_s_word))
         return true;
     if (key_ends(s, n, "ss") || key_ends(s, n, "us") || key_ends(s, n, "is") ||
         key_ends(s, n, "as") || key_ends(s, n, "os") || key_ends(s, n, "ics"))
@@ -350,7 +91,7 @@ static bool is_singular_s_ending(const uint8_t *s, size_t n)
 
 static bool looks_plural_s(const uint8_t *s, size_t n)
 {
-    if (IN_TBL(s, n, tbl_irreg_pl))
+    if (clarus_cue_has(s, n, en_cue_irreg_pl))
         return true;
     if (n < 3 || s[n - 1] != 's' || is_singular_s_ending(s, n))
         return false;
@@ -382,18 +123,6 @@ static bool is_noun_pl_suffix(const uint8_t *s, size_t n)
             key_ends(s, n, "ences") || key_ends(s, n, "ships") ||
             key_ends(s, n, "isms") || key_ends(s, n, "ists"));
 }
-
-/* Common nouns ending in -ic/-al/-ial/-ive/-ary that should not lose NOUN_SG to ADJ suffix scoring. */
-static const char *const tbl_adj_suf_noun[] = {
-    "animal", "arrival", "boundary", "burial", "canal", "canary", "capital", "cemetery",
-    "clinic", "critic", "crystal", "detective", "diary", "dictionary", "directive", "editorial",
-    "executive", "fabric", "festival", "graphic", "hospital", "journal", "library", "logic",
-    "magic", "mammal", "manual", "material", "medal", "metal", "military", "mineral", "music",
-    "narrative", "objective", "official", "panic", "pedal", "petal", "picnic", "pistol",
-    "plastic", "principal", "public", "relative", "representative", "rival", "salary", "sandal",
-    "scandal", "secretary", "signal", "summary", "survival", "terminal", "topic", "traffic",
-    "trial", "tunic"
-};
 
 static bool is_strong_adj_suffix(const uint8_t *s, size_t n)
 {
@@ -483,13 +212,6 @@ static void raise_score(int16_t *slot, int16_t v)
 /* Score a contraction token containing '\''. */
 static void emit_contraction(const uint8_t *s, size_t n, int16_t e[EN_POS_N])
 {
-    static const char *const be_nt[] = { "ain't", "aren't", "isn't", "wasn't", "weren't" };
-    static const char *const have_nt[] = { "hadn't", "hasn't", "haven't" };
-    static const char *const do_nt[] = { "didn't", "doesn't", "don't" };
-    static const char *const s_pron[] = {
-        "he's", "how's", "it's", "she's", "that's", "there's", "what's", "when's", "where's", "who's"
-    };
-
     set_all(e, -1800);
     if (key_is(s, n, "'em")) {
         e[EN_POS_PRON_OBJ] = 1000;
@@ -508,11 +230,11 @@ static void emit_contraction(const uint8_t *s, size_t n, int16_t e[EN_POS_N])
         return;
     }
     if (key_ends(s, n, "n't")) {
-        if (IN_TBL(s, n, be_nt))
+        if (clarus_cue_has(s, n, en_cue_be_nt))
             e[EN_POS_AUX_BE] = 1000;
-        else if (IN_TBL(s, n, have_nt))
+        else if (clarus_cue_has(s, n, en_cue_have_nt))
             e[EN_POS_AUX_HAVE] = 1000;
-        else if (IN_TBL(s, n, do_nt))
+        else if (clarus_cue_has(s, n, en_cue_do_nt))
             e[EN_POS_AUX_DO] = 1000;
         else
             e[EN_POS_MODAL] = 1000;
@@ -531,7 +253,7 @@ static void emit_contraction(const uint8_t *s, size_t n, int16_t e[EN_POS_N])
         e[EN_POS_AUX_BE] = 1000;
         return;
     }
-    if (IN_TBL(s, n, s_pron)) {
+    if (clarus_cue_has(s, n, en_cue_s_pron)) {
         e[EN_POS_AUX_HAVE] = 850;
         e[EN_POS_AUX_BE] = 850;
         return;
@@ -554,13 +276,6 @@ static void emit_contraction(const uint8_t *s, size_t n, int16_t e[EN_POS_N])
 /* Score a light/saying verb from table/func (`EN_C_LIGHT`). */
 static void emit_light(const uint8_t *s, size_t n, int16_t e[EN_POS_N])
 {
-    static const char *const noun_ok[] = {
-        "answer", "answers", "fall", "falls", "feel", "feels", "go", "goes",
-        "keep", "look", "looks", "make", "makes", "remains", "replies", "reply",
-        "say", "smell", "smells", "sound", "sounds", "stay", "stays", "take",
-        "takes", "taste", "tastes", "turn", "turns"
-    };
-
     set_all(e, -1400);
     if (key_ends(s, n, "ing")) {
         e[EN_POS_VERB_ING] = 900;
@@ -568,24 +283,24 @@ static void emit_light(const uint8_t *s, size_t n, int16_t e[EN_POS_N])
         e[EN_POS_NOUN_SG] = 400;
         return;
     }
-    if (IN_TBL(s, n, tbl_irreg_past) || key_ends(s, n, "ed") || key_is(s, n, "smelt")) {
+    if (clarus_cue_has(s, n, en_cue_irreg_past) || key_ends(s, n, "ed") || key_is(s, n, "smelt")) {
         e[EN_POS_VERB_PAST] = 950;
-        if (IN_TBL(s, n, tbl_irreg_part) || key_ends(s, n, "ed") || key_is(s, n, "smelt"))
+        if (clarus_cue_has(s, n, en_cue_irreg_part) || key_ends(s, n, "ed") || key_is(s, n, "smelt"))
             e[EN_POS_VERB_PART] = 880;
         return;
     }
-    if (IN_TBL(s, n, tbl_irreg_part)) {
+    if (clarus_cue_has(s, n, en_cue_irreg_part)) {
         e[EN_POS_VERB_PART] = 950;
         return;
     }
     if (n >= 3 && s[n - 1] == 's') {
         e[EN_POS_VERB_3SG] = 920;
-        if (IN_TBL(s, n, noun_ok))
+        if (clarus_cue_has(s, n, en_cue_noun_ok))
             e[EN_POS_NOUN_PL] = 520;
         return;
     }
     e[EN_POS_VERB_BASE] = 920;
-    if (IN_TBL(s, n, noun_ok))
+    if (clarus_cue_has(s, n, en_cue_noun_ok))
         e[EN_POS_NOUN_SG] = 520;
 }
 
@@ -740,7 +455,7 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
             }
             return;
         case EN_C_QUANT:
-            if (IN_TBL(s, n, tbl_quant_pl)) {
+            if (clarus_cue_has(s, n, en_cue_quant_pl)) {
                 e[EN_POS_QUANT_PL] = 840;
                 e[EN_POS_DET] = 680;
                 e[EN_POS_PRON_SUBJ_PL] = 560;
@@ -773,7 +488,7 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     }
 
     /* Indefinite singular pronouns, numerals, and core adverbs. */
-    if (IN_TBL(s, n, tbl_indef_sg)) {
+    if (clarus_cue_has(s, n, en_cue_indef_sg)) {
         set_all(e, -1600);
         e[EN_POS_PRON_SUBJ_SG] = 960;
         e[EN_POS_PRON_OBJ] = 820;
@@ -787,13 +502,13 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
         e[EN_POS_PRON_OBJ] = 520;
         return;
     }
-    if (IN_TBL(s, n, tbl_num_pl)) {
+    if (clarus_cue_has(s, n, en_cue_num_pl)) {
         set_all(e, -1600);
         e[EN_POS_NUM] = 920;
         e[EN_POS_QUANT_PL] = 840;
         return;
     }
-    if (IN_TBL(s, n, tbl_ordinal)) {
+    if (clarus_cue_has(s, n, en_cue_ordinal)) {
         set_all(e, -1400);
         e[EN_POS_ADJ] = 860;
         e[EN_POS_NUM] = 780;
@@ -809,13 +524,13 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     vkind = lookup_verb_table(d, s, n, &has_vt);
 
     /* Explicit adverbs and -ly adverbs. */
-    if (IN_TBL(s, n, tbl_deg_adv))
+    if (clarus_cue_has(s, n, en_cue_deg_adv))
         raise_score(&e[EN_POS_ADV], 940);
-    if (IN_TBL(s, n, tbl_adv_common))
+    if (clarus_cue_has(s, n, en_cue_adv_common))
         raise_score(&e[EN_POS_ADV], 900);
-    if (n >= 5 && key_ends(s, n, "ly") && !IN_TBL(s, n, tbl_ly_non_adv))
+    if (n >= 5 && key_ends(s, n, "ly") && !clarus_cue_has(s, n, en_cue_ly_non_adv))
         raise_score(&e[EN_POS_ADV], 880);
-    if (IN_TBL(s, n, tbl_ly_adj))
+    if (clarus_cue_has(s, n, en_cue_ly_adj))
         raise_score(&e[EN_POS_ADJ], 820);
     if (key_is(s, n, "home")) {
         raise_score(&e[EN_POS_NOUN_SG], 760);
@@ -872,11 +587,11 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
         e[EN_POS_PROPER_SG] = w->cap ? 800 : -1200;
         return;
     }
-    if (IN_TBL(s, n, tbl_ed_always_adj)) {
+    if (clarus_cue_has(s, n, en_cue_ed_always_adj)) {
         e[EN_POS_ADJ] = 880;
         return;
     }
-    if (IN_TBL(s, n, tbl_ed_alternating)) {
+    if (clarus_cue_has(s, n, en_cue_ed_alternating)) {
         e[EN_POS_ADJ] = 720;
         e[EN_POS_VERB_PAST] = 720;
         e[EN_POS_VERB_PART] = 720;
@@ -884,16 +599,16 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     }
 
     /* Irregular past / participle / invariable verbs and irregular plurals. */
-    if (IN_TBL(s, n, tbl_irreg_past))
+    if (clarus_cue_has(s, n, en_cue_irreg_past))
         raise_score(&e[EN_POS_VERB_PAST], 940);
-    if (IN_TBL(s, n, tbl_irreg_part))
+    if (clarus_cue_has(s, n, en_cue_irreg_part))
         raise_score(&e[EN_POS_VERB_PART], 880);
-    if (IN_TBL(s, n, tbl_invar_verb)) {
+    if (clarus_cue_has(s, n, en_cue_invar_verb)) {
         raise_score(&e[EN_POS_VERB_BASE], 740);
         raise_score(&e[EN_POS_VERB_PAST], 720);
         raise_score(&e[EN_POS_VERB_PART], 720);
     }
-    if (IN_TBL(s, n, tbl_irreg_pl))
+    if (clarus_cue_has(s, n, en_cue_irreg_pl))
         raise_score(&e[EN_POS_NOUN_PL], 940);
     if (key_is(s, n, "data") || key_is(s, n, "media")) {
         raise_score(&e[EN_POS_NOUN_SG], 880);
@@ -901,21 +616,21 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     }
 
     /* Common adjectives and adjective heteronyms. */
-    if (IN_TBL(s, n, tbl_adj_common))
+    if (clarus_cue_has(s, n, en_cue_adj_common))
         raise_score(&e[EN_POS_ADJ], 840);
-    if (IN_TBL(s, n, tbl_adj_heteronym))
+    if (clarus_cue_has(s, n, en_cue_adj_heteronym))
         raise_score(&e[EN_POS_ADJ], 720);
     if (is_strong_adj_suffix(s, n))
         raise_score(&e[EN_POS_ADJ], 840);
     else if (is_adj_suffix(s, n))
-        raise_score(&e[EN_POS_ADJ], IN_TBL(s, n, tbl_adj_suf_noun) ? 620 : 820);
+        raise_score(&e[EN_POS_ADJ], clarus_cue_has(s, n, en_cue_adj_suf_noun) ? 620 : 820);
 
     /* Inflectional morphology: -ing, -ed, -s. */
-    if (n >= 5 && key_ends(s, n, "ing") && !IN_TBL(s, n, tbl_not_ing)) {
+    if (n >= 5 && key_ends(s, n, "ing") && !clarus_cue_has(s, n, en_cue_not_ing)) {
         raise_score(&e[EN_POS_VERB_ING], 800);
         raise_score(&e[EN_POS_ADJ], 620);
-        raise_score(&e[EN_POS_NOUN_SG], IN_TBL(s, n, tbl_ing_noun) ? 760 : 540);
-    } else if (n >= 4 && key_ends(s, n, "ed") && !IN_TBL(s, n, tbl_not_ed)) {
+        raise_score(&e[EN_POS_NOUN_SG], clarus_cue_has(s, n, en_cue_ing_noun) ? 760 : 540);
+    } else if (n >= 4 && key_ends(s, n, "ed") && !clarus_cue_has(s, n, en_cue_not_ed)) {
         raise_score(&e[EN_POS_VERB_PAST], 820);
         raise_score(&e[EN_POS_VERB_PART], 800);
         raise_score(&e[EN_POS_ADJ], 520);
@@ -930,11 +645,11 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     /* Combine OEWN table/verbs signal with singular/plural -s and capitalization. */
     if (vkind == 1) {
         /* Pure verb in OEWN (note: table/verbs does not record adjectives, so ADJ stays open). */
-        if (n >= 4 && key_ends(s, n, "ed") && !IN_TBL(s, n, tbl_not_ed)) {
+        if (n >= 4 && key_ends(s, n, "ed") && !clarus_cue_has(s, n, en_cue_not_ed)) {
             raise_score(&e[EN_POS_VERB_PAST], 860);
             raise_score(&e[EN_POS_VERB_PART], 840);
             raise_score(&e[EN_POS_ADJ], 600);
-        } else if (n >= 5 && key_ends(s, n, "ing") && !IN_TBL(s, n, tbl_not_ing)) {
+        } else if (n >= 5 && key_ends(s, n, "ing") && !clarus_cue_has(s, n, en_cue_not_ing)) {
             raise_score(&e[EN_POS_VERB_ING], 860);
             raise_score(&e[EN_POS_ADJ], 560);
             raise_score(&e[EN_POS_NOUN_SG], 460);
@@ -953,12 +668,12 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
             raise_score(&e[EN_POS_NOUN_PL], 700);
             if (w->cap)
                 raise_score(&e[EN_POS_PROPER_SG], idx > 0 ? 740 : 420);
-        } else if (n >= 4 && key_ends(s, n, "ed") && !IN_TBL(s, n, tbl_not_ed)) {
+        } else if (n >= 4 && key_ends(s, n, "ed") && !clarus_cue_has(s, n, en_cue_not_ed)) {
             raise_score(&e[EN_POS_VERB_PAST], 760);
             raise_score(&e[EN_POS_VERB_PART], 760);
             raise_score(&e[EN_POS_ADJ], 620);
             raise_score(&e[EN_POS_NOUN_SG], 420);
-        } else if (n >= 5 && key_ends(s, n, "ing") && !IN_TBL(s, n, tbl_not_ing)) {
+        } else if (n >= 5 && key_ends(s, n, "ing") && !clarus_cue_has(s, n, en_cue_not_ing)) {
             raise_score(&e[EN_POS_VERB_ING], 760);
             raise_score(&e[EN_POS_NOUN_SG], 680);
             raise_score(&e[EN_POS_ADJ], 600);
@@ -990,7 +705,7 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
                 if (is_strong_adj_suffix(s, n) && !is_noun_suffix(s, n))
                     n_sc = 520;
                 else if (is_adj_suffix(s, n) && !is_noun_suffix(s, n) &&
-                         !IN_TBL(s, n, tbl_adj_suf_noun))
+                         !clarus_cue_has(s, n, en_cue_adj_suf_noun))
                     n_sc = 640;
                 raise_score(&e[EN_POS_NOUN_SG], n_sc);
                 if (w->cap)
@@ -1004,7 +719,7 @@ static void emit_token(const clarus_langdata *d, const en_pos_word *w, uint32_t 
     }
 
     /* Singular proper names ending in -s (e.g. Charles, James, Wales, Athens): prefer PROPER_SG. */
-    if (w->cap && IN_TBL(s, n, tbl_sg_s_word)) {
+    if (w->cap && clarus_cue_has(s, n, en_cue_sg_s_word)) {
         e[EN_POS_PROPER_SG] = 920;
         if (e[EN_POS_NOUN_PL] > 200)
             e[EN_POS_NOUN_PL] = 200;
@@ -1545,13 +1260,13 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
                 emit[j][EN_POS_VERB_BASE] -= 450;
             }
         }
-        if (emit[i][EN_POS_AUX_BE] > 700 || IN_TBL(w[i].s, w[i].n, tbl_copula)) {
+        if (emit[i][EN_POS_AUX_BE] > 700 || clarus_cue_has(w[i].s, w[i].n, en_cue_copula)) {
             uint32_t j = i + 1;
             uint32_t skipped = 0;
             bool saw_deg = false;
             while (j < nw && w[j].pbreak == 0 && skipped < 2 &&
                    (emit[j][EN_POS_NEG] > 700 || emit[j][EN_POS_ADV] > 700)) {
-                if (IN_TBL(w[j].s, w[j].n, tbl_deg_adv))
+                if (clarus_cue_has(w[j].s, w[j].n, en_cue_deg_adv))
                     saw_deg = true;
                 j++;
                 skipped++;
@@ -1568,7 +1283,7 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
         }
 
         /* Degree adverb before an adjective ("very complex", "quite appropriate", "deeply upset"). */
-        if (IN_TBL(w[i].s, w[i].n, tbl_deg_adv) && i + 1 < nw && w[i + 1].pbreak == 0 &&
+        if (clarus_cue_has(w[i].s, w[i].n, en_cue_deg_adv) && i + 1 < nw && w[i + 1].pbreak == 0 &&
             emit[i + 1][EN_POS_ADJ] > 500 && emit[i + 1][EN_POS_DET] < 0) {
             emit[i + 1][EN_POS_ADJ] += 600;
             emit[i + 1][EN_POS_NOUN_SG] -= 450;
@@ -1622,7 +1337,7 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
             bool imp_pos = is_clause_start(w, i) ||
                            (i > 0 && is_clause_start(w, i - 1) &&
                             (emit[i - 1][EN_POS_CONJ_COORD] > 700 || emit[i - 1][EN_POS_ADV] > 750) &&
-                            !IN_TBL(w[i - 1].s, w[i - 1].n, tbl_deg_adv));
+                            !clarus_cue_has(w[i - 1].s, w[i - 1].n, en_cue_deg_adv));
             if (imp_pos && can_be_base_verb(emit[i]) && i + 1 < nw && w[i + 1].pbreak == 0 &&
                 emit[i][EN_POS_DET] < 0 && emit[i][EN_POS_PREP] < 0 &&
                 emit[i][EN_POS_AUX_BE] < 0 && emit[i][EN_POS_AUX_HAVE] < 0 &&
@@ -1639,7 +1354,7 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
                 bool nx_bare_np = !nx_obj && !nx_cand_3sg &&
                                   (w[i + 1].letter != 0 || nx[EN_POS_PROPER_SG] > 700 ||
                                    nx[EN_POS_NOUN_SG] > 600 || nx[EN_POS_NOUN_PL] > 600) &&
-                                  !IN_TBL(w[i].s, w[i].n, tbl_adj_first) &&
+                                  !clarus_cue_has(w[i].s, w[i].n, en_cue_adj_first) &&
                                   !is_clear_verb_later(w, emit, i + 1, nw);
                 if (nx_obj || nx_prep_non_of) {
                     emit[i][EN_POS_VERB_BASE] += 1150;
@@ -1654,7 +1369,7 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
         }
 
         /* S5. Causative / perception bare infinitive ("Nora had the machine present her with..."). */
-        if (IN_TBL(w[i].s, w[i].n, tbl_causative) && i + 2 < nw) {
+        if (clarus_cue_has(w[i].s, w[i].n, en_cue_causative) && i + 2 < nw) {
             bool is_have_caus = key_is(w[i].s, w[i].n, "have") ||
                                 key_is(w[i].s, w[i].n, "has") || key_is(w[i].s, w[i].n, "had");
             /* Do not mistake inverted perfect questions ("Have you read...?", "Has John read...?")
@@ -1706,7 +1421,7 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
         emit[0][EN_POS_PRON_SUBJ_SG] < 0 && emit[0][EN_POS_PRON_SUBJ_PL] < 0 &&
         emit[0][EN_POS_DET] < 0 && emit[0][EN_POS_AUX_DO] < 0 && emit[0][EN_POS_MODAL] < 0 &&
         emit[1][EN_POS_NOUN_PL] > 500 && emit[1][EN_POS_VERB_3SG] > 500 &&
-        !IN_TBL(w[1].s, w[1].n, tbl_intrans_s)) {
+        !clarus_cue_has(w[1].s, w[1].n, en_cue_intrans_s)) {
         emit[1][EN_POS_NOUN_PL] += 420;
     }
 }
@@ -1716,10 +1431,10 @@ static void apply_structural_signals(const en_pos_word *w, uint32_t nw, int16_t 
 static bool has_past_time_cue(const en_pos_word *w, uint32_t nw)
 {
     for (uint32_t i = 0; i < nw; i++) {
-        if (IN_TBL(w[i].s, w[i].n, tbl_past_cues))
+        if (clarus_cue_has(w[i].s, w[i].n, en_cue_past_cues))
             return true;
         if (key_is(w[i].s, w[i].n, "last") && i + 1 < nw &&
-            IN_TBL(w[i + 1].s, w[i + 1].n, tbl_time_units))
+            clarus_cue_has(w[i + 1].s, w[i + 1].n, en_cue_time_units))
             return true;
     }
     return false;
@@ -1728,7 +1443,7 @@ static bool has_past_time_cue(const en_pos_word *w, uint32_t nw)
 static bool has_habitual_cue(const en_pos_word *w, uint32_t nw)
 {
     for (uint32_t i = 0; i < nw; i++)
-        if (IN_TBL(w[i].s, w[i].n, tbl_habitual))
+        if (clarus_cue_has(w[i].s, w[i].n, en_cue_habitual))
             return true;
     return false;
 }
@@ -1829,7 +1544,7 @@ static void refine_window(const en_pos_word *w, uint32_t nw, int16_t emit[][EN_P
                         tags[j - 1] != EN_POS_PRON_SUBJ_PL)
                         continue;
                     if (key_is(w[j].s, w[j].n, "dove") &&
-                        IN_TBL(w[j + 1].s, w[j + 1].n, tbl_dove_dir)) {
+                        clarus_cue_has(w[j + 1].s, w[j + 1].n, en_cue_dove_dir)) {
                         tags[j] = EN_POS_VERB_PAST;
                         break;
                     }

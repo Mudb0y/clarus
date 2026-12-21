@@ -1,0 +1,48 @@
+#: clarus-data 1
+#: kind segments
+#: lang kokr
+#: origin authored
+#: source Inventory spellings and context rules inferred from the Clarus kokr realise.clm model at 3e41be0
+
+prefix _ a A e E i o u U W
+copy y w k t p g d b kh th ph kk tt pp ss SS s S n m ng r l
+silent h
+spell c d S
+spell J d Z
+trace ch t S
+trace cc t Z
+spell I _W _i
+
+# These symbols share the measured fallback for a glide.
+spell O _W
+spell C _W
+spell Z _W
+spell j _W
+spell tS _W
+spell dZ _W
+
+group vowels a A e E i o u U
+group glides I O W y w C Z j tS dZ
+group marked O C Z j tS dZ kk tt pp
+group before-glides $marked ss SS cc
+group before-vowels $marked edge
+
+# Glides including the first sound of I take h or a glottal onset.
+when phone $glides previous h -> aspirate
+when phone $glides previous $before-glides -> glottal
+
+# At strong boundaries the high front vowel takes a glottal onset
+# even after h. Other vowels retain h across these boundaries.
+when phone i boundary word -> glottal
+when phone i boundary edge -> glottal
+when phone i boundary pause -> glottal
+when phone $vowels previous h -> aspirate
+when phone $vowels boundary pause -> glottal
+when phone i previous W -> glottal
+
+# The low vowel keeps a plain onset at syllable and phrase joins.
+when phone a boundary syllable -> plain
+when phone a boundary phrase -> plain
+when phone a previous i -> glottal
+when phone $vowels previous $before-vowels -> glottal
+otherwise plain

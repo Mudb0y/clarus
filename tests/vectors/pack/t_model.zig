@@ -513,6 +513,8 @@ pub fn main(init: std.process.Init) !void {
     c.has("--explain refuses a feature the model does not read", "the model reads no feature 'bogus' for this output");
     try c.run(&.{&.{ "--explain", "m/lead", "--pack", a_pack, "ph=a" }});
     c.has("--explain of a pack knows no symbols", "'a' is not a value of feature 'ph'");
+    try c.run(&.{&.{ "--explain", "m/lead", "--pack", a_pack, "--symbols", "ph=a" }});
+    c.has("--symbols uses the pack inventory", "model/m lead: 10  (entry 0 of 5)");
     try c.run(&.{&.{ "--explain", "other/lead", "--pack", a_pack }});
     c.has("--explain of a model the pack lacks", "the pack has no section 'model/other'");
 

@@ -28,6 +28,13 @@
 #include "model/feat.h"
 #include "utt/utt.h"
 
+#ifdef CLARUS_TRACE_SEGMENTS
+/* Stage drivers only. Before appending this phone, s->nseg is its first
+   output index, even when the answer is empty. */
+void clarus_trace_phone(const clarus_stretch *s, uint32_t phone, bool scoped, unsigned clause,
+                        const int16_t *record, const int32_t *vec);
+#endif
+
 /* Can this stage run for the language? 0; CLARUS_E_NOSYS while the module is a stub; CLARUS_E_DATA if
    the language's pack has no inventory or no realise model. Asked once, when an engine is made. */
 int clarus_realise_ready(const clarus_langdata *L);

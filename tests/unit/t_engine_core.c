@@ -24,7 +24,7 @@
 #include "test.h"
 #include "t_utt_fixture.h"
 
-#include "engine/engine.h"
+#include "engine/engine_int.h"
 #include "engine/trace.h"
 #include "lang/lang.h"
 #include "model/feat.h"
@@ -472,8 +472,13 @@ static int test_carried(void)
     clarus_core_destroy(y);
 
     clarus_core *z = make(&b, 2);
+    clarus_scratch *scratch = z->scratch;
+    CHECK(scratch != NULL);
     CHECK_EQ(clarus_core_commit(z, 0), 0);
     CHECK_EQ(clarus_core_renew(z, 0), 0);         /* a new instance's first utterance again */
+    CHECK(z->scratch == scratch);
+    CHECK_EQ(clarus_core_renew(z, 0), 0);
+    CHECK(z->scratch == scratch);
     b.hash = 0;
     CHECK_EQ(clarus_core_commit(z, 0), 0);
     CHECK_EQ(b.hash, first);

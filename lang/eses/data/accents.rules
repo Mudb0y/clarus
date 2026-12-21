@@ -1,0 +1,532 @@
+#: clarus-data 1
+#: kind accents
+#: lang eses
+#: origin measured
+#: source Ordered height and time rules recovered from the Clarus eses pitch.clm model at 3e41be0
+#: corpus Existing Clarus pitch measurements documented in that model
+
+# First matching answer wins. See docs/RULES.md for fields and spans.
+
+height accent-high
+  if first-accent=no phrase-type=5
+    when words-left=1 first-phrase=no clash=no -> 150%
+    when words-left=1 first-phrase=yes clash=no -> 150%
+    when words-left=1 first-phrase=yes clash=yes -> 150%
+    when words-left=2 first-phrase=no clash=no -> 180%
+    when words-left=2 first-phrase=yes clash=no -> 180%
+    when words-left=2 first-phrase=yes clash=yes -> 180%
+  end
+  if first-accent=yes clash=no phrase-type=5
+    when words-left=1 first-phrase=no -> 160%
+    when words-left=1 first-phrase=yes -> 160%
+    when words-left=2 first-phrase=no -> 220%
+    when words-left=2 first-phrase=yes -> 220%
+  end
+  when first-accent=no words-left=1 -> 110%
+  when first-accent=yes words-left=1 -> 120%
+  when first-accent=yes -> 180%
+  otherwise -> 140%
+
+height opening
+  if first-phrase=no
+    when phrase-type=0 sole-accent=yes start-length=1 -> 70%
+    when phrase-type=1 -> 50%
+    when phrase-type=2 -> 50%
+    when phrase-type=3 -> 50%
+    when phrase-type=5 -> 50%
+    when phrase-type=8 -> 50%
+    when phrase-type=9 -> 50%
+    otherwise -> 30%
+  end
+  otherwise -> 50%
+
+height second-opening
+  if first-phrase=yes start-length=2 phrase-type=3 sole-accent=no initial-stress=yes
+    when accent-onset=0 -> 100%
+    when accent-onset=5 -> 100%
+  end
+  if first-phrase=no start-length=1
+    when accent-onset=0 phrase-type=1 -> 80%
+    when accent-onset=0 phrase-type=5 -> 80%
+    if accent-onset=4
+      when phrase-type=1 -> 100%
+      when phrase-type=3 -> 100%
+      when phrase-type=5 -> 100%
+      when phrase-type=9 -> 100%
+    end
+    if accent-onset=5
+      when phrase-type=1 -> 80%
+      when phrase-type=2 -> 80%
+      when phrase-type=5 -> 80%
+      when phrase-type=8 -> 80%
+    end
+  end
+  if first-phrase=no start-length=2
+    when accent-onset=0 phrase-type=1 -> 80%
+    when accent-onset=0 phrase-type=3 -> 80%
+    when accent-onset=0 phrase-type=5 -> 80%
+    when accent-onset=4 phrase-type=1 -> 80%
+    when accent-onset=4 phrase-type=3 -> 80%
+    if accent-onset=5
+      when phrase-type=1 -> 80%
+      when phrase-type=2 -> 80%
+      when phrase-type=3 -> 80%
+      when phrase-type=5 -> 80%
+    end
+  end
+  when first-phrase=yes start-length=2 accent-onset=2 phrase-type=3 -> 100%
+  when first-phrase=yes start-length=1 accent-onset=3 -> 100%
+  when first-phrase=yes start-length=1 accent-onset=4 -> 100%
+  when first-phrase=no -> 50%
+  otherwise -> 80%
+
+height stress-low
+  if clash=yes
+    when first-accent=no words-left=1 -> 60%
+    when first-accent=no words-left=2 -> 90%
+    when first-accent=yes words-left=1 -> 70%
+    when first-accent=yes words-left=2 -> 130%
+  end
+  when first-accent=no words-left=1 -> 10%
+  when first-accent=yes words-left=1 -> 20%
+  when first-accent=yes -> 80%
+  otherwise -> 40%
+
+height leading-low
+  when first-accent=no words-left=1 -> 10%
+  when first-accent=yes words-left=1 -> 20%
+  when first-accent=yes -> 80%
+  otherwise -> 40%
+
+time ending
+  if phrase-type=0
+    if rank=0 slot=final nuclear=1 before=0 previous-onset=6 end-closed=yes previous-glide=no main-position=3
+      when onset-size=1 onset-flag=yes next-onset=3 -> model
+      when onset-size=2 onset-flag=yes next-onset=3 -> 85% of next2.vowel
+      when onset-size=1 next-onset=1 -> model
+      when onset-size=2 next-onset=3 -> 55% of phrase-end.vowel
+    end
+    if rank=0 nuclear=1 onset-size=1 previous-glide=yes main-position=0
+      if slot=main end-closed=no
+        when before=1 previous-onset=4 -> 98% of previous.before-vowel
+        when before=1 previous-onset=5 -> 98% of previous.before-vowel
+        when before=2 previous-onset=4 -> 98% of previous.before-vowel
+        when before=2 previous-onset=5 -> 98% of previous.before-vowel
+      end
+      if slot=main-final previous-onset=4 end-closed=yes
+        when before=1 -> 98% of previous.before-vowel
+        when before=2 -> 98% of previous.before-vowel
+      end
+    end
+    when rank=0 slot=main-final nuclear=1 before=2 onset-size=2 previous-onset=4 end-closed=yes previous-glide=yes main-position=0 -> 98% of previous.before-vowel
+    when rank=0 slot=main nuclear=0 before=0 onset-size=0 previous-onset=6 end-closed=yes main-position=3 -> 60% of here.vowel
+    if rank=0 slot=main nuclear=0 before=1 onset-size=1 end-closed=no main-position=1
+      when previous-onset=4 -> 10% of previous.vowel
+      when previous-onset=5 -> 10% of previous.vowel
+    end
+    if rank=0 nuclear=1 end-closed=yes main-position=3
+      when slot=next before=1 onset-size=1 previous-onset=5 -> model
+      when slot=final before=0 onset-size=2 previous-onset=6 -> 85% of phrase-end.vowel
+    end
+    if rank=1 slot=main nuclear=0
+      when before=0 onset-size=1 previous-onset=4 end-closed=no main-position=1 -> 35% of here.vowel
+      if before=0 previous-onset=6 main-position=3
+        when onset-size=1 end-closed=no -> 60% of here.vowel
+        when onset-size=1 end-closed=yes -> 60% of here.vowel
+        when onset-size=2 end-closed=yes -> 60% of here.vowel
+      end
+      if before=1 onset-size=1 end-closed=no main-position=1
+        when previous-onset=4 -> 35% of here.vowel
+        when previous-onset=5 -> 35% of here.vowel
+      end
+    end
+    if rank=0
+      when slot=main before=1 onset-size=1 previous-onset=2 end-closed=no main-position=0 -> 98% of previous.first-interior
+      if slot=main before=1 previous-onset=0 main-position=2
+        when onset-size=1 end-closed=no -> 98% of previous.vowel
+        when onset-size=1 end-closed=yes -> 98% of previous.vowel
+        when onset-size=2 end-closed=no -> 98% of previous.vowel
+      end
+      if slot=main before=2 previous-onset=2 main-position=0
+        when onset-size=1 end-closed=no -> 98% of previous.first-interior
+        when onset-size=1 end-closed=yes -> 98% of previous.before-vowel
+        when onset-size=2 end-closed=no -> 98% of previous.first-interior
+      end
+      when slot=next before=1 onset-size=1 previous-onset=5 end-closed=yes main-position=3 -> 29% of next.final-consonant
+      if slot=final end-closed=yes
+        when before=0 onset-size=1 previous-onset=5 main-position=1 -> 85% of phrase-end.vowel
+        when before=1 onset-size=2 previous-onset=4 main-position=1 -> 85% of phrase-end.vowel
+        if onset-size=1 previous-onset=5
+          when before=1 main-position=3 -> model
+          when before=2 main-position=1 -> model
+          when before=2 main-position=3 -> 55% of phrase-end.vowel
+        end
+      end
+      if slot=main-final before=1 onset-size=1
+        when previous-onset=2 end-closed=yes main-position=0 -> 98% of previous.first-interior
+        when previous-onset=0 end-closed=no main-position=2 -> 98% of previous.vowel
+        when previous-onset=4 end-closed=yes main-position=2 -> 10% of previous.vowel
+        when previous-onset=5 end-closed=yes main-position=2 -> 10% of previous.vowel
+      end
+      when slot=main-final before=2 onset-size=1 previous-onset=2 end-closed=yes main-position=0 -> 98% of previous.first-interior
+    end
+  end
+  if rank=0 slot=main-final before=2 previous-onset=2 end-closed=yes main-position=0
+    when phrase-type=1 onset-size=1 -> 98% of previous.first-interior
+    when phrase-type=0 onset-size=2 -> 98% of previous.first-interior
+  end
+  if rank=0 slot=final phrase-type=0 end-closed=yes
+    if before=0
+      when onset-size=1 main-position=1 -> model
+      when onset-size=2 main-position=1 -> model
+      when onset-size=1 main-position=3 -> model
+      when onset-size=2 main-position=3 -> 55% of phrase-end.vowel
+    end
+    when before=1 onset-size=1 main-position=1 -> model
+    when before=2 onset-size=1 main-position=1 -> model
+  end
+  when rank=0 slot=main-final phrase-type=0 before=1 onset-size=1 end-closed=no main-position=2 -> 10% of previous.vowel
+  if rank=1 slot=final
+    if before=0 end-closed=yes main-position=0
+      when phrase-type=1 onset-size=0 -> 99% of phrase-end.final-consonant
+      when phrase-type=3 onset-size=0 -> 99% of phrase-end.final-consonant
+      when phrase-type=1 onset-size=1 -> 99% of phrase-end.final-consonant
+      when phrase-type=3 onset-size=1 -> 99% of phrase-end.final-consonant
+      when phrase-type=9 onset-size=1 -> 99% of phrase-end.final-consonant
+      when phrase-type=1 onset-size=2 -> 99% of phrase-end.final-consonant
+      when phrase-type=3 onset-size=2 -> 99% of next.final-consonant
+      when phrase-type=9 onset-size=2 -> 99% of phrase-end.final-consonant
+    end
+    if phrase-type=0 before=0 end-closed=no
+      when onset-size=0 main-position=1 -> 99% of phrase-end.vowel
+      when onset-size=1 main-position=1 -> 99% of phrase-end.vowel
+      when onset-size=2 main-position=1 -> 99% of phrase-end.vowel
+      when onset-size=0 main-position=3 -> 99% of phrase-end.vowel
+      when onset-size=1 main-position=3 -> 99% of phrase-end.vowel
+      when onset-size=2 main-position=3 -> 99% of phrase-end.vowel
+    end
+    if before=1 onset-size=1 end-closed=yes main-position=0
+      when phrase-type=1 -> 99% of phrase-end.final-consonant
+      when phrase-type=3 -> 99% of phrase-end.final-consonant
+      when phrase-type=9 -> 99% of phrase-end.final-consonant
+    end
+    if phrase-type=0 before=1 end-closed=no
+      when onset-size=1 main-position=1 -> 99% of phrase-end.vowel
+      when onset-size=2 main-position=1 -> 99% of phrase-end.vowel
+      when onset-size=1 main-position=3 -> 99% of phrase-end.vowel
+      when onset-size=2 main-position=3 -> 99% of phrase-end.vowel
+    end
+    if before=2 onset-size=1 end-closed=yes main-position=0
+      when phrase-type=1 -> 99% of next.final-consonant
+      when phrase-type=3 -> 99% of next.final-consonant
+    end
+    if phrase-type=0 before=2 end-closed=no
+      when onset-size=1 main-position=1 -> 99% of phrase-end.vowel
+      when onset-size=2 main-position=1 -> 99% of phrase-end.vowel
+      when onset-size=1 main-position=3 -> 99% of phrase-end.vowel
+    end
+  end
+  when rank=2 slot=main-final phrase-type=0 before=0 onset-size=0 end-closed=no main-position=0 -> 99% of here.vowel
+  if rank=3 slot=main-final
+    if before=0 end-closed=no main-position=0
+      when phrase-type=0 onset-size=1 -> 99% of here.vowel
+      when phrase-type=1 onset-size=1 -> 99% of here.vowel
+      when phrase-type=3 onset-size=1 -> 99% of here.vowel
+      when phrase-type=0 onset-size=2 -> 99% of here.vowel
+    end
+    if phrase-type=0 before=0 main-position=2
+      when onset-size=1 end-closed=yes -> 99% of here.final-consonant
+      when onset-size=2 end-closed=no -> 99% of here.vowel
+    end
+    if before=1 onset-size=1 end-closed=no main-position=0
+      when phrase-type=0 -> 99% of here.vowel
+      when phrase-type=1 -> 99% of here.vowel
+      when phrase-type=3 -> 99% of here.vowel
+      when phrase-type=9 -> 99% of here.vowel
+    end
+    if phrase-type=0 end-closed=no
+      when before=1 onset-size=2 main-position=0 -> 99% of here.vowel
+      when before=1 onset-size=1 main-position=2 -> 99% of here.vowel
+      when before=1 onset-size=2 main-position=2 -> 99% of here.vowel
+      when before=2 onset-size=1 main-position=0 -> 99% of here.vowel
+      when before=2 onset-size=2 main-position=0 -> 99% of here.vowel
+    end
+    when phrase-type=0 before=2 onset-size=1 end-closed=yes main-position=2 -> 99% of here.final-consonant
+  end
+  if rank=0 slot=main
+    if phrase-type=5 before=0 main-position=0
+      when onset-size=0 -> 2% of here.vowel
+      when onset-size=1 -> 0% of here.vowel
+      when onset-size=2 -> 0% of here.vowel
+    end
+    when phrase-type=1 before=0 onset-size=0 main-position=2 -> 15% of here.vowel
+    if before=1 onset-size=1
+      when phrase-type=5 main-position=0 -> 50% of here.first-interior
+      when phrase-type=1 main-position=2 -> 50% of previous.vowel
+      when phrase-type=5 main-position=2 -> 50% of here.first-interior
+    end
+    when phrase-type=5 before=2 onset-size=1 main-position=0 -> 50% of here.first-interior
+    when phrase-type=1 before=2 onset-size=1 main-position=2 -> 50% of previous.vowel
+  end
+  if rank=0 slot=next phrase-type=1 onset-size=1
+    when before=0 main-position=0 -> model
+    when before=0 main-position=1 -> model
+    when before=1 main-position=0 -> model
+    when before=1 main-position=1 -> 7% of next.following-lead
+  end
+  if rank=0 slot=final
+    if before=0 main-position=0
+      if onset-size=0
+        when phrase-type=1 -> 70% of phrase-end.vowel
+        when phrase-type=3 -> 70% of phrase-end.vowel
+        when phrase-type=5 -> 70% of next.vowel
+        when phrase-type=9 -> 70% of phrase-end.vowel
+      end
+      if onset-size=1
+        when phrase-type=1 -> 70% of phrase-end.vowel
+        when phrase-type=3 -> 70% of phrase-end.vowel
+        when phrase-type=5 -> 70% of phrase-end.vowel
+        when phrase-type=9 -> 70% of phrase-end.vowel
+      end
+      if onset-size=2
+        when phrase-type=1 -> 70% of phrase-end.vowel
+        when phrase-type=3 -> 70% of phrase-end.vowel
+        when phrase-type=5 -> 70% of next.vowel
+        when phrase-type=9 -> 70% of phrase-end.vowel
+      end
+    end
+    if phrase-type=1 before=0 main-position=2
+      when onset-size=0 -> 70% of phrase-end.vowel
+      when onset-size=1 -> 70% of phrase-end.vowel
+      when onset-size=2 -> 70% of phrase-end.vowel
+    end
+    if before=1 main-position=0
+      if onset-size=1
+        when phrase-type=1 -> 70% of phrase-end.vowel
+        when phrase-type=3 -> 70% of phrase-end.vowel
+        when phrase-type=5 -> 70% of phrase-end.vowel
+        when phrase-type=9 -> 70% of phrase-end.vowel
+      end
+      when phrase-type=1 onset-size=2 -> 70% of phrase-end.vowel
+      when phrase-type=3 onset-size=2 -> 70% of next.vowel
+      when phrase-type=9 onset-size=2 -> 70% of next.vowel
+    end
+    if before=1 onset-size=1 main-position=2
+      when phrase-type=1 -> 70% of next.vowel
+      when phrase-type=5 -> 70% of phrase-end.vowel
+    end
+    if before=2 onset-size=1 main-position=0
+      when phrase-type=1 -> 70% of next.vowel
+      when phrase-type=3 -> 70% of next.vowel
+      when phrase-type=5 -> 70% of phrase-end.vowel
+      when phrase-type=9 -> 70% of phrase-end.vowel
+    end
+    when phrase-type=1 before=2 onset-size=2 main-position=0 -> 70% of phrase-end.vowel
+    when phrase-type=1 before=2 onset-size=1 main-position=2 -> 70% of next.vowel
+  end
+  when rank=0 slot=main-final phrase-type=1 before=0 onset-size=0 main-position=2 -> 15% of here.vowel
+  if rank=0 slot=main-final before=1 onset-size=1
+    when phrase-type=5 main-position=0 -> 50% of here.first-interior
+    when phrase-type=1 main-position=2 -> 50% of previous.vowel
+    when phrase-type=3 main-position=2 -> 50% of previous.vowel
+  end
+  if rank=1 slot=main
+    if phrase-type=5 before=0 main-position=0
+      when onset-size=1 -> 25% of here.vowel
+      when onset-size=2 -> 25% of here.vowel
+    end
+    if phrase-type=1 before=0 main-position=2
+      when onset-size=1 -> model
+      when onset-size=2 -> 15% of here.vowel
+    end
+    if onset-size=1
+      when phrase-type=5 before=1 main-position=0 -> 25% of here.vowel
+      when phrase-type=1 before=1 main-position=2 -> 15% of here.vowel
+      when phrase-type=5 before=2 main-position=0 -> 25% of here.vowel
+      when phrase-type=1 before=2 main-position=2 -> 15% of here.vowel
+    end
+  end
+  if rank=1 slot=final
+    if before=0 main-position=0
+      when phrase-type=1 onset-size=0 -> 99% of phrase-end.vowel
+      when phrase-type=3 onset-size=0 -> 99% of next.vowel
+      when phrase-type=9 onset-size=0 -> model
+      when phrase-type=1 onset-size=1 -> 99% of phrase-end.vowel
+      when phrase-type=3 onset-size=1 -> 99% of phrase-end.vowel
+      when phrase-type=9 onset-size=1 -> 99% of phrase-end.vowel
+      when phrase-type=1 onset-size=2 -> 99% of phrase-end.vowel
+      when phrase-type=3 onset-size=2 -> 99% of phrase-end.vowel
+      when phrase-type=9 onset-size=2 -> 99% of next.vowel
+    end
+    if phrase-type=1 before=0
+      when onset-size=1 main-position=1 -> model
+      when onset-size=0 main-position=2 -> 99% of phrase-end.vowel
+      when onset-size=1 main-position=2 -> model
+      when onset-size=2 main-position=2 -> 99% of phrase-end.vowel
+    end
+    if before=1 main-position=0
+      when phrase-type=0 onset-size=0 -> 99% of final-interior
+      when phrase-type=1 onset-size=1 -> 99% of phrase-end.vowel
+      when phrase-type=3 onset-size=1 -> 99% of phrase-end.vowel
+      when phrase-type=9 onset-size=1 -> 99% of phrase-end.vowel
+      when phrase-type=1 onset-size=2 -> model
+      when phrase-type=3 onset-size=2 -> model
+      when phrase-type=9 onset-size=2 -> model
+    end
+    if phrase-type=1 before=1 onset-size=1
+      when main-position=1 -> 99% of phrase-end.vowel
+      when main-position=2 -> model
+    end
+    if before=2 onset-size=1 main-position=0
+      when phrase-type=1 -> 99% of next.vowel
+      when phrase-type=3 -> 99% of next.vowel
+      when phrase-type=9 -> model
+    end
+    when phrase-type=1 before=2 onset-size=2 main-position=0 -> model
+    when phrase-type=1 before=2 onset-size=1 main-position=2 -> model
+  end
+  if rank=1 slot=main-final onset-size=1
+    when phrase-type=1 before=0 main-position=2 -> 15% of here.vowel
+    when phrase-type=3 before=0 main-position=2 -> 15% of here.vowel
+    when phrase-type=5 before=1 main-position=0 -> 35% of here.vowel
+    when phrase-type=1 before=1 main-position=2 -> 15% of here.vowel
+    when phrase-type=3 before=1 main-position=2 -> 15% of here.vowel
+  end
+  if rank=0 slot=main before=0 onset-size=0
+    when main-position=0 -> 15% of here.vowel
+    when main-position=1 -> model
+    when main-position=2 -> 35% of here.vowel
+    when main-position=3 -> 15% of here.vowel
+  end
+  when rank=0 slot=main before=1 onset-size=0 main-position=2 -> 24% of here.first-total
+  if rank=0 before=0
+    when slot=later onset-size=1 main-position=3 -> model
+    when slot=later onset-size=2 main-position=3 -> model
+    when slot=main-final onset-size=0 main-position=0 -> 15% of here.vowel
+    when slot=main-final onset-size=0 main-position=2 -> 35% of here.vowel
+  end
+  when rank=0 slot=main-final before=1 onset-size=2 main-position=2 -> 10% of previous.vowel
+  if rank=1 onset-size=0
+    if slot=main before=0
+      when main-position=0 -> 25% of here.vowel
+      when main-position=1 -> 0% of here.final-consonant
+      when main-position=3 -> 0% of here.final-consonant
+    end
+    when slot=final before=1 main-position=0 -> 99% of phrase-end.vowel
+    when slot=main-final before=0 main-position=0 -> 70% of here.vowel
+    when slot=main-final before=0 main-position=2 -> 70% of here.vowel
+  end
+  if rank=2 slot=main-final before=0 onset-size=0
+    when main-position=0 -> 99% of final-interior
+    when main-position=2 -> 99% of final-interior
+  end
+  when rank=3 slot=main-final before=0 onset-size=2 main-position=2 -> 99% of here.final-consonant
+  if rank=0
+    when slot=main before=1 main-position=2 -> 10% of previous.vowel
+    when slot=main before=2 main-position=2 -> 10% of previous.vowel
+    when slot=later before=1 main-position=1 -> model
+    when slot=later before=2 main-position=1 -> model
+    if slot=final
+      when before=0 main-position=1 -> model
+      when before=0 main-position=3 -> model
+      when before=1 main-position=1 -> model
+      when before=1 main-position=3 -> model
+      when before=2 main-position=1 -> model
+      when before=2 main-position=3 -> model
+    end
+    when slot=main-final before=1 main-position=2 -> model
+    when slot=main-final before=2 main-position=2 -> 10% of previous.vowel
+  end
+  if rank=1 slot=main main-position=2
+    when before=0 -> 35% of here.vowel
+    when before=1 -> 35% of here.vowel
+    when before=2 -> 35% of here.vowel
+  end
+  if rank=1 slot=main-final
+    when before=0 main-position=0 -> model
+    when before=1 main-position=2 -> 35% of here.vowel
+    when before=2 main-position=2 -> 35% of here.vowel
+  end
+  when rank=3 slot=main-final before=0 main-position=0 -> model
+  when rank=3 slot=main-final before=2 main-position=2 -> model
+  if rank=0
+    when slot=main before=0 -> model
+    when slot=later before=1 -> model
+    when slot=main-final before=1 -> 50% of previous.vowel
+    when slot=main-final before=2 -> 50% of previous.vowel
+  end
+  when rank=1 slot=main-final before=0 -> model
+  when rank=3 slot=main-final before=0 -> model
+  if rank=0
+    when slot=main -> 50% of previous.vowel
+    when slot=next -> model
+    when slot=later -> model
+    when slot=main-final -> model
+  end
+  when rank=1 slot=final -> model
+  when rank=2 slot=main -> 0% of here.final-consonant
+  when rank=0 -> model
+  when rank=1 -> model
+  when rank=2 -> 70% of here.vowel
+  otherwise -> 99% of final-interior
+
+time accent-high
+  when word-final=yes end-closed=no -> 100% of here.vowel-total
+  when end-closed=yes -> 0% of word-end.final-consonant
+  otherwise -> 50% of word-end.vowel
+
+time opening
+  otherwise -> 0% of here.first-interior
+
+time second-opening
+  when closed=no word-final=no -> 97% of here.following-lead
+  when closed=yes word-final=no -> 96% of here.following-lead
+  when closed=yes -> 97% of here.final-consonant
+  otherwise -> 97% of here.vowel
+
+time stress-low
+  if rank=0 count=0 slot=main nuclear=1 phrase-type=0 before=1 previous-glide=no
+    when closed=yes word-final=yes after=0 onset-size=2 previous-onset=4 phrase-final=no end-closed=yes start-closed=no onset-flag=yes main-position=0 coda=1 next-onset=1 glide-two-ahead=no de-low=0 us-low=0 opening-vowel=0 clash=no word-tail=0 intervening=2 -> 0% of here.first-interior
+    if closed=yes word-final=no after=1 onset-size=1 phrase-final=no start-closed=no onset-flag=no
+      when previous-onset=4 end-closed=no -> 0% of word.first-skip-nlg
+      when previous-onset=0 end-closed=yes -> 0% of here.first-interior
+      when previous-onset=4 end-closed=yes -> 0% of word.first-skip-nlg
+    end
+    if previous-onset=4
+      when closed=no word-final=no after=1 onset-size=2 phrase-final=no end-closed=no start-closed=yes onset-flag=no -> model
+      if closed=yes word-final=yes onset-size=2 end-closed=yes
+        when after=0 phrase-final=no start-closed=yes onset-flag=yes -> model
+        when onset-flag=no -> 0% of here.first-interior
+      end
+      when closed=yes onset-size=1 end-closed=no onset-flag=no -> model
+      if closed=no onset-size=2 end-closed=no
+        when onset-flag=no -> 0% of here.first-interior
+        when onset-flag=yes -> 0% of here.first-interior
+      end
+    end
+  end
+  if rank=0 count=0 slot=main nuclear=1
+    when phrase-type=3 before=0 onset-size=0 end-closed=yes onset-flag=yes previous-glide=no -> 50% of here.first-lead
+    if before=1 onset-size=1 onset-flag=no previous-glide=yes
+      when end-closed=no -> 0% of word.first-skip-nlg
+      otherwise -> 0% of here.first-interior
+    end
+  end
+  when before=1 onset-size=0 -> 0% of here.vowel
+  when before=2 onset-size=0 -> 0% of here.vowel
+  when before=1 -> 0% of word.first-skip-nlg-reset
+  when before=2 -> 0% of word.first-skip-nlg-reset
+  otherwise -> model
+
+time leading-low
+  if rank=0 count=0 slot=main nuclear=1 phrase-type=0 previous-glide=yes previous-target=yes
+    if onset-size=1 previous-onset=2
+      when closed=no word-final=no post-low-offset=1 -> model
+      when closed=yes word-final=yes post-low-offset=2 -> 0% of previous.vowel
+      when closed=no word-final=no -> model
+    end
+    when closed=no word-final=yes onset-size=2 previous-onset=2 -> 0% of previous.first-interior
+    when closed=no word-final=yes -> 0% of previous.vowel
+  end
+  when previous-glide=yes -> 0% of previous.before-vowel
+  otherwise -> 0% of previous.vowel

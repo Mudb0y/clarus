@@ -44,6 +44,9 @@
 
 #include "base/scratch.h"
 #include "model/dur.h"
+#ifdef CLARUS_STYLE
+#include "model/style.h"
+#endif
 #include "model/dur_int.h"
 
 /* ---- arithmetic ------------------------------------------------------------------------------- */
@@ -118,11 +121,11 @@ int32_t clarus_dur_head(const clarus_langdata *L, const clarus_stretch *s, uint3
 static int32_t model_const(const clarus_langdata *L, const char *name, int32_t dflt)
 {
     const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
-    int32_t zero[CLARUS_FEAT_MAX] = { 0 }, v = dflt;
+    int32_t v = dflt;
     int o;
 
     if (!L->has_model[CLARUS_MODEL_TIMING] || (o = clarus_clm_find(m, name)) < 0 ||
-        clarus_clm_int(m, o, zero, &v, NULL) != 0)
+        clarus_clm_int(m, o, clarus_feat_zero, &v, NULL) != 0)
         return dflt;
     return v;
 }
@@ -250,12 +253,11 @@ typedef struct floors { int32_t lead, piece, part2; } floors;
 
 static int get_floors(const clarus_langdata *L, floors *f)
 {
-    int32_t zero[CLARUS_FEAT_MAX] = { 0 };
     int rc;
 
-    if ((rc = ask(L, "floor.lead", zero, &f->lead)) != 0 ||
-        (rc = ask(L, "floor.piece", zero, &f->piece)) != 0 ||
-        (rc = ask(L, "floor.part2", zero, &f->part2)) != 0)
+    if ((rc = ask(L, "floor.lead", clarus_feat_zero, &f->lead)) != 0 ||
+        (rc = ask(L, "floor.piece", clarus_feat_zero, &f->piece)) != 0 ||
+        (rc = ask(L, "floor.part2", clarus_feat_zero, &f->part2)) != 0)
         return rc;
     return 0;
 }
@@ -342,6 +344,17 @@ static int32_t target_raise(ctx *c, uint32_t i, const int32_t *loc, int32_t d)
     return a + no_less_than(d - a, c->fl.part2) - d;
 }
 
+#ifdef CLARUS_STYLE
+/* Apply the same adjustment when the nucleus recomputes a lead to
+   distinguish the raw length from a minimum or a target raise. */
+static int32_t style_lead(const ctx *c, const clarus_seg *g, int32_t d)
+{
+    if (g->syl < c->s->nsyl)
+        return clarus_style_eval(clarus_style_program, CLARUS_STYLE_LEAD, c->s->syl[g->syl].stress, d);
+    return d;
+}
+#endif
+
 /* lead_of's feature vectors, on the scratch stack (base/scratch.h). */
 struct lead_tmp {
     int32_t vec[CLARUS_FEAT_MAX];
@@ -397,6 +410,9 @@ static int lead_of_with(ctx *c, uint32_t i, bool final, struct lead_tmp *t)
             int32_t d, two;
             if ((rc = ask(c->L, "lead", vec, &d)) != 0 || (rc = ask(c->L, "split", vec, &two)) != 0)
                 return rc;
+#ifdef CLARUS_STYLE
+            d = style_lead(c, g, d);
+#endif
             d = scale(c, d, speed_of(c->s, g));
             /* a transition scaled to 1 ms or less is kept as a single piece */
             if (two && d > 1) {
@@ -550,6 +566,10 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
             /* Evaluate percentage factors at whole-millisecond granularity before unit scaling. */
             N = c->unit * clarus_dur_scale(N / c->unit, pct);
         }
+#ifdef CLARUS_STYLE
+        if (g->syl < s->nsyl)
+            N = clarus_style_eval(clarus_style_program, CLARUS_STYLE_NUCLEUS, s->syl[g->syl].stress, N);
+#endif
         int32_t np = scale(c, N, speed_of(s, g)), t = 0, inner;
         int n = clarus_dur_nucleus(c->L, s, a, b, h, pc);
         for (int k = 0; k < n; k++) {
@@ -566,6 +586,9 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
                 int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
                 if (ask(c->L, "lead", lv, &d) == 0) {
+#ifdef CLARUS_STYLE
+                    d = style_lead(c, &s->seg[pc[k].seg], d);
+#endif
                     d = scale(c, d, speed_of(s, &s->seg[pc[k].seg]));
                     if (d - d / 2 < len[k])
                         traw -= len[k] - no_less_than(d - d / 2, c->fl.lead);
@@ -576,6 +599,9 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
                 int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
                 if (ask(c->L, "lead", lv, &d) == 0) {
+#ifdef CLARUS_STYLE
+                    d = style_lead(c, &s->seg[pc[k].seg], d);
+#endif
                     d = no_less_than(scale(c, d, speed_of(s, &s->seg[pc[k].seg])), c->fl.lead);
                     int32_t r = target_raise(c, pc[k].seg, lv, d);
                     if (r > 0 && len[k] == d + r)
@@ -704,11 +730,11 @@ static int open_ctx(ctx *c, const clarus_langdata *L, clarus_stretch *s, clarus_
         return 0;
     {
         const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
-        int32_t zero[CLARUS_FEAT_MAX] = { 0 }, u = 0;
+        int32_t u = 0;
         int o = clarus_clm_find(m, "speed.unit");
 
         c->speed = clarus_clm_find(m, "speed");
-        if (c->speed >= 0 && (o < 0 || clarus_clm_int(m, o, zero, &u, NULL) != 0 || u < 1))
+        if (c->speed >= 0 && (o < 0 || clarus_clm_int(m, o, clarus_feat_zero, &u, NULL) != 0 || u < 1))
             return CLARUS_E_DATA;          /* a form of the speed needs the unit of the lengths */
         if (c->speed >= 0)
             c->unit = u;

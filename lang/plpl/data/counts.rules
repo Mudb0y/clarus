@@ -1,0 +1,51 @@
+#: clarus-data 1
+#: kind counts
+#: lang plpl
+#: origin measured
+#: source Target counts inferred from the Clarus plpl pitch.clm model at 3e41be0
+#: corpus Existing pitch measurements documented in that model
+
+levels low-levels weak,unaccented
+
+first
+when syllable-from-end=under-2 phrase-syllables=under-3 syllable-duration=at-least-315ms last-class=at-least-7 -> 3
+within syllable-from-end=at-least-2
+  within syllables-to-accent=under-2
+    when previous-stress=none target-gap=under-176ms last-word!=no -> 1
+    otherwise -> 0
+  end
+  when word-accent!=$low-levels -> 1
+end
+otherwise -> 2
+
+# A final contour normally has four points. Three suffice for
+# these codas or for a late vowel without an onset.
+nuclear-final
+within nuclear-tone=none,comma
+  when coda-class=glide,liquid,nasal,fricative,stop -> 3
+  otherwise -> 4
+end
+when target-gap=at-least-203ms onset-size=under-1 -> 3
+otherwise -> 4
+
+# In a question following a weak word, allow a third point unless
+# the syllable begins the word with very little before the nucleus.
+nuclear
+when phrase-type=statement,comma,semicolon -> 2
+within previous-accent=$low-levels
+  within phrase-type=question,double-question
+    when pre-nucleus=under-8ms syllable-in-word=under-2 -> 2
+    otherwise -> 3
+  end
+  otherwise -> 2
+end
+when accents-so-far=at-least-6 -> 3
+otherwise -> 2
+
+# Suppress weak and unaccented words. Stress gives two points.
+# An unstressed word ending can still receive one.
+ordinary
+when word-accent=$low-levels -> 0
+when stress!=none -> 2
+when word-position=only,first,mid -> 0
+otherwise -> 1

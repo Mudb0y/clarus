@@ -101,6 +101,9 @@ jobs:
         run: |
           curl -sSfL "https://ziglang.org/download/$ZIG_VERSION/zig-${{ matrix.arch }}-linux-$ZIG_VERSION.tar.xz" | tar -xJ
           echo "$PWD/zig-${{ matrix.arch }}-linux-$ZIG_VERSION" >> "$GITHUB_PATH"
+      - name: Compare all editable programs and their compiled packs with the reference models
+        if: matrix.arch == 'x86_64'
+        run: zig build check-rules -Doptimize=ReleaseSmall -Dwerror
       # Every test, none of them allowed to skip, with the ECI layer and the module too. The
       # package is built for glibc 2.28 and later, and checked and installed by its own tests.
       - name: Library, programs, package and every test

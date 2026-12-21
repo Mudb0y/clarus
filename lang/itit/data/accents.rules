@@ -1,0 +1,230 @@
+#: clarus-data 1
+#: kind accents
+#: lang itit
+#: origin measured
+#: source Ordered height and time rules recovered from the Clarus itit pitch.clm model at 3e41be0
+#: corpus Existing Clarus pitch measurements documented in that model
+
+# First matching answer wins. See docs/RULES.md for fields and spans.
+
+height accent-high
+  if phrase-type=5
+    if first-accent=no
+      when words-left=1 first-phrase=no clash=no -> 150%
+      when words-left=1 first-phrase=yes clash=no -> 150%
+      when words-left=1 first-phrase=yes clash=yes -> 150%
+      when words-left=2 first-phrase=no clash=no -> 150%
+      when words-left=2 first-phrase=yes clash=no -> 150%
+      when words-left=2 first-phrase=yes clash=yes -> 150%
+    end
+    if first-accent=yes
+      when words-left=1 first-phrase=no clash=no -> 150%
+      when words-left=1 first-phrase=yes clash=no -> 210%
+      when words-left=1 first-phrase=yes clash=yes -> 210%
+      when words-left=2 first-phrase=no clash=no -> 150%
+      when words-left=2 first-phrase=yes clash=no -> 210%
+      when words-left=2 first-phrase=yes clash=yes -> 210%
+    end
+  end
+  when first-accent=yes words-left=1 first-phrase=no -> 120%
+  when first-accent=yes words-left=2 first-phrase=no -> 120%
+  when first-accent=yes -> 180%
+  otherwise -> 120%
+
+height opening
+  otherwise -> 50%
+
+height second-opening
+  otherwise -> 80%
+
+height stress-low
+  if first-accent=yes clash=yes
+    when words-left=1 first-phrase=no -> 70%
+    when words-left=2 first-phrase=no -> 70%
+    when words-left=1 -> 80%
+    when words-left=2 -> 80%
+  end
+  otherwise -> 70%
+
+height following-low
+  if first-accent=yes
+    when words-left=1 first-phrase=yes clash=yes -> 70%
+    when words-left=2 first-phrase=yes clash=yes -> 70%
+    when words-left=1 first-phrase=no -> 50%
+    when words-left=2 first-phrase=no -> 50%
+    otherwise -> 60%
+  end
+  otherwise -> 50%
+
+time ending
+  if rank=1 count=2 slot=final word-final=no after=1 phrase-final=no end-closed=yes
+    when nuclear=2 phrase-type=3 closed=no before=0 onset-size=1 previous-onset=0 -> 99% of next.final-consonant
+    if nuclear=5 phrase-type=0
+      when closed=no before=0 onset-size=1 previous-onset=0 -> 99% of next.final-consonant
+      when closed=no before=1 onset-size=2 previous-onset=4 -> 99% of next.final-consonant
+      if closed=yes before=0 previous-onset=0
+        when onset-size=1 -> 99% of next.final-consonant
+        when onset-size=2 -> 99% of next.final-consonant
+      end
+    end
+  end
+  if count=2 closed=no word-final=no
+    when rank=0 slot=main nuclear=5 phrase-type=0 after=1 before=1 onset-size=0 previous-onset=4 -> model
+    when rank=1 slot=final nuclear=2 phrase-type=3 after=2 before=0 onset-size=1 previous-onset=0 -> model
+  end
+  if rank=0 count=2 slot=main word-final=no
+    if nuclear=1 phrase-type=1 after=1 before=0 onset-size=0
+      when closed=no -> 10% of here.vowel
+      when closed=yes -> 10% of here.vowel
+    end
+    when nuclear=3 phrase-type=5 closed=no after=1 before=0 onset-size=2 -> 0% of here.before-vowel
+    if nuclear=5 phrase-type=0
+      when closed=no after=1 before=0 onset-size=2 -> 90% of here.before-vowel
+      when closed=no after=1 before=1 onset-size=0 -> 0% of here.vowel
+      if before=0 onset-size=2
+        when closed=no after=2 -> 90% of here.before-vowel
+        when closed=yes after=1 -> 90% of here.before-vowel
+        when closed=yes after=2 -> 90% of here.before-vowel
+      end
+    end
+  end
+  if rank=0 count=4 slot=main-final nuclear=5 phrase-type=0 word-final=yes after=0 before=0 onset-size=2
+    when closed=no -> 90% of here.before-vowel
+    when closed=yes -> 90% of here.before-vowel
+  end
+  if rank=0 count=2 slot=main word-final=no
+    if nuclear=3 phrase-type=5 after=1
+      when closed=no before=0 -> 0% of here.vowel
+      when closed=no before=2 -> 0% of previous.first-total
+      when closed=yes before=1 -> 0% of here.before-vowel
+    end
+    if nuclear=5 phrase-type=0 before=0
+      when closed=no after=1 -> 0% of here.vowel
+      when closed=no after=2 -> 0% of here.vowel
+      when closed=yes after=1 -> 0% of here.vowel
+    end
+    when nuclear=5 phrase-type=0 closed=yes after=2 before=1 -> 90% of here.before-vowel
+  end
+  if rank=0 count=3 slot=main nuclear=2 phrase-type=3 word-final=no after=1 before=2
+    when closed=no -> 10% of previous.first-total
+    when closed=yes -> 10% of previous.first-total
+  end
+  if rank=0 count=4 slot=main-final word-final=yes after=0
+    if nuclear=2 phrase-type=3 before=2
+      when closed=no -> 10% of previous.first-total
+      when closed=yes -> 10% of previous.first-total
+    end
+    when nuclear=5 phrase-type=0 closed=no before=0 -> 0% of here.vowel
+    when nuclear=5 phrase-type=0 closed=yes before=1 -> model
+  end
+  if rank=0 count=2 nuclear=5 phrase-type=0 word-final=no
+    when slot=main closed=yes after=2 -> 0% of here.vowel
+    when slot=final closed=no after=3 -> 85% of phrase-end.vowel
+    when slot=final closed=yes after=3 -> 85% of phrase-end.vowel
+  end
+  if rank=0 count=2 slot=main closed=yes
+    when nuclear=2 phrase-type=3 -> model
+    when nuclear=3 phrase-type=5 -> model
+  end
+  when rank=0 count=4 slot=main-final nuclear=5 phrase-type=0 closed=no -> 90% of here.before-vowel
+  if nuclear=2 phrase-type=3 closed=yes
+    when rank=1 count=2 slot=main -> model
+    when rank=1 count=4 slot=main-final -> 70% of here.vowel
+    when rank=3 count=4 slot=main-final -> 99% of here.final-consonant
+  end
+  if slot=main-final nuclear=5 phrase-type=0 closed=yes
+    when rank=3 count=4 -> 99% of here.final-consonant
+    when rank=4 count=5 -> 99% of here.final-consonant
+  end
+  if rank=0
+    if count=1 slot=next
+      when nuclear=1 -> model
+      when nuclear=2 -> model
+      when nuclear=3 -> 90% of next.following-lead
+    end
+    if count=2 slot=main
+      when nuclear=1 -> model
+      when nuclear=2 -> model
+      when nuclear=3 -> 0% of here.before-vowel
+    end
+    when count=3 slot=main nuclear=5 -> 90% of previous.first-total
+    if count=4 slot=main-final
+      when nuclear=0 -> 10% of here.first-interior
+      when nuclear=1 -> 10% of here.first-interior
+      when nuclear=2 -> 10% of here.before-vowel
+    end
+  end
+  if rank=1 count=2 slot=main
+    when nuclear=1 -> model
+    when nuclear=2 -> model
+    when nuclear=3 -> 25% of here.vowel
+  end
+  when rank=1 count=3 slot=main nuclear=5 -> model
+  if rank=1 count=4 slot=main-final
+    when nuclear=1 -> 30% of here.vowel
+    when nuclear=2 -> 30% of here.vowel
+    when nuclear=3 -> 30% of here.vowel
+  end
+  when rank=2 count=3 slot=main nuclear=5 -> 40% of here.vowel
+  when rank=0 count=2 slot=main -> model
+  when rank=0 count=2 slot=later -> model
+  when rank=0 count=3 slot=main-final -> 10% of here.first-interior
+  when rank=1 count=2 slot=main -> model
+  when rank=1 count=2 slot=later -> 0% of phrase-end.first-lead
+  when rank=1 count=3 slot=main-final -> 90% of here.vowel
+  when rank=2 count=3 slot=main-final -> 99% of here.final-consonant
+  if rank=0
+    when count=1 -> model
+    when count=3 -> 10% of here.before-vowel
+    when count=4 -> model
+    when count=5 -> 90% of previous.first-total
+  end
+  when rank=1 count=3 -> 70% of here.vowel
+  when rank=1 count=4 -> 35% of here.vowel
+  when rank=1 count=5 -> 0% of here.vowel
+  when rank=2 count=4 -> 75% of here.vowel
+  when rank=2 count=5 -> 35% of here.vowel
+  when rank=3 count=5 -> 75% of here.vowel
+  when rank=1 -> model
+  when rank=2 -> 99% of here.vowel
+  when rank=3 -> 99% of here.vowel
+  when rank=4 -> 99% of here.vowel
+  otherwise -> model
+
+time accent-high
+  if rank=0 count=0 slot=main word-final=yes
+    when nuclear=1 phrase-type=1 closed=no -> 99% of here.vowel
+    when nuclear=1 phrase-type=1 closed=yes -> 99% of here.final-consonant
+    when nuclear=2 phrase-type=3 closed=no -> 99% of here.vowel
+    when nuclear=2 phrase-type=3 closed=yes -> 99% of here.final-consonant
+    when nuclear=3 phrase-type=5 closed=no -> 99% of here.vowel
+    when nuclear=5 phrase-type=0 closed=no -> 99% of here.vowel
+    when nuclear=5 phrase-type=0 closed=yes -> 99% of here.final-consonant
+  end
+  otherwise -> 99% of here.following-lead
+
+time opening
+  otherwise -> 0% of here.first-interior
+
+time second-opening
+  if rank=0 count=0 slot=main closed=yes
+    when nuclear=1 phrase-type=1 -> 97% of here.final-consonant
+    when nuclear=2 phrase-type=3 -> 97% of here.final-consonant
+    when nuclear=3 phrase-type=5 -> 97% of here.final-consonant
+    when nuclear=5 phrase-type=0 -> 97% of here.final-consonant
+  end
+  otherwise -> 97% of here.following-lead
+
+time following-low
+  when rank=0 count=0 slot=main nuclear=5 phrase-type=0 closed=no word-final=no after=1 before=0 onset-size=1 previous-onset=0 phrase-final=no end-closed=yes -> 99% of next.final-consonant
+  if rank=0 count=0 slot=main word-final=no after=2
+    when nuclear=1 phrase-type=1 closed=no -> 99% of next.following-lead
+    when nuclear=1 phrase-type=1 closed=yes -> 99% of next.following-lead
+    when nuclear=2 phrase-type=3 closed=no -> 99% of next.following-lead
+    when nuclear=2 phrase-type=3 closed=yes -> 99% of next.following-lead
+    when nuclear=3 phrase-type=5 closed=no -> 99% of next.following-lead
+    when nuclear=3 phrase-type=5 closed=yes -> 99% of next.following-lead
+    when nuclear=5 phrase-type=0 closed=no -> 99% of next.following-lead
+    when nuclear=5 phrase-type=0 closed=yes -> 99% of next.following-lead
+  end
+  otherwise -> 99% of next.vowel

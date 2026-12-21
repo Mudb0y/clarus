@@ -56,6 +56,7 @@ typedef struct clarus_pk_chunk {
     uint32_t       raw_size;        /* uncompressed pool byte length (multiple of 8)           */
     uint32_t       filt_size;       /* CF01 pre-filtered length; 0 means direct raw LZMA1      */
     uint8_t        lzma_prop;       /* packed (pb << 4) | lc for clarus_lzma_decode_ex         */
+    uint32_t       tree_size;       /* last tree_size of comp_size bytes bypass LZMA1         */
 } clarus_pk_chunk;
 
 typedef struct clarus_pk_bundle {

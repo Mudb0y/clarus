@@ -1,0 +1,86 @@
+#: clarus-data 1
+#: kind frication
+#: lang zhcn
+#: origin measured
+#: source Overall frication envelopes inferred from the Clarus zhcn targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+group before-l pause _@ _A _B _E _I _O _R _U _V _W _Y _a _c _e _i _o _u
+group consonants _G _S _X _Z _b _d _f _g _h _k _m _n _p _r _s _t _v _x _z
+
+group sibilants _S _s _x _z
+group front _A _B _E _H _I _Y _c _e _i _y
+
+frication AF
+level hiss 55dB
+level rounded hiss-5dB
+level bright hiss+5dB
+level after-t hiss+7dB
+
+# Stops and affricates. A following _s changes several releases.
+when sound=_d -> burst 51dB
+when sound=_g -> burst 62dB
+when sound=_k -> burst 58dB
+when sound=_j,_p -> burst 50dB
+within sound=_D,_T,_q,_t
+  when before=_s -> burst 48dB
+  when before=_a two-ahead=_G -> burst 50dB
+  otherwise -> burst 55dB
+end
+within sound=unlisted,_b,edge
+  when before=front -> burst 55dB
+  otherwise -> burst 56dB
+end
+
+# Sustained noise and the palatal peak.
+when sound=_f -> 45dB A R
+when sound=_v before=pause -> 57dB A R
+when sound=_v -> 60dB A R
+when sound=_h before=_w -> 48dB A R
+when sound=_h,_Z -> 50dB A R
+when sound=_r next-join=none -> 55dB A R
+when sound=_r -> 0dB A R
+when sound=_X interior=under-4ms -> peak 58dB at A+1
+when sound=_X -> peak 58dB
+
+# A short hiss peaks 1 ms after the transition, or after the
+# segment start at an edge. Longer ones peak midway to R.
+within sound=_s after=_t
+  within next-duration=at-least-10ms
+    when interior=under-4ms -> peak after-t at A+1
+    otherwise -> peak after-t
+  end
+  when before!=pause -> peak after-t at A+1
+  when interior=under-5ms -> peak hiss at A+1
+end
+within sound=sibilants
+  within interior=under-4ms
+    when after=_t -> peak hiss at A+1
+    when after=edge before=_u -> peak rounded at S+1
+    when after=edge -> peak hiss at S+1
+    when before=_I after=_q -> peak bright at A+1
+    within before=_u
+      when after=_n sound=_S -> peak rounded at A+1
+      when after!=pause,_H,_S,_T,_W,_X,_a,_b,_d,_f,_h,_m,_n,_p,_q,_w,_z sound=_S,_x -> peak rounded at A+1
+    end
+    otherwise -> peak hiss at A+1
+  end
+  when before=_I after=_q -> peak bright
+  when before=_I after=_k,_p,_t sound=_x -> peak bright
+  when sound=_S after!=_t before=_u join!=none -> peak rounded
+  otherwise -> peak hiss
+end
+
+# Silent points at boundaries. Keep the second point unless a
+# specific context needs only the end of the transition.
+within sound=_l
+  when next-class!=vowel,diphthong,glide after=before-l join=none -> 0dB A
+  when next-join!=none after!=consonants -> 0dB A
+end
+within after=_R
+  when next-join=word before=_t -> 0dB A
+  when sound!=nasals,_l next-join!=word join=none -> 0dB A
+end
+when after=_@,_A,_E,_I,_U,_V,_Y,_a,_c,_i,_o,_u sound=_y next-join!=none -> 0dB A
+when after=_c before=_n sound=_A join=none -> 0dB A
+otherwise -> 0dB A R

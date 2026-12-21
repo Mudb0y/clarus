@@ -1,0 +1,73 @@
+#: clarus-data 1
+#: kind counts
+#: lang itit
+#: origin measured
+#: source Target counts inferred from the Clarus itit pitch.clm model at 3e41be0
+#: corpus Existing pitch measurements documented in that model
+
+classes consonants-without-affricates glide,liquid,nasal,fricative,stop
+
+first
+within syllable-from-end=under-2
+  when nucleus-duration=under-24ms word-accent=reduced,unaccented -> 2
+  within nucleus-duration=at-least-24ms word-type=plain
+    within accent-one-ahead!=unaccented,accented
+      when nuclear-tone!=answer,comma,question,exclamation,final last-class=under-17 -> 3
+      otherwise -> 2
+    end
+    when word-position=only -> 2
+  end
+end
+within syllable-from-end=at-least-2
+  within syllables-to-accent=at-least-2
+    when stress=none word-accent!=reduced,unaccented -> 1
+    otherwise -> 2
+  end
+  when nuclear-tone!=answer,comma,question,exclamation,final -> 1
+end
+otherwise -> 0
+
+# A long nucleus can always take a third pitch point. A short one
+# needs both a supporting coda and an eligible nuclear tone.
+final
+when nucleus-duration=at-least-170ms -> 3
+when nuclear-tone=answer,comma,question,exclamation,final -> 2
+when coda-class=$consonants-without-affricates -> 3
+otherwise -> 2
+
+nuclear-final
+within word-size=under-3
+  when word-type=plain,low coda-class=$consonants-without-affricates -> 3
+  within word-type!=plain,low
+    when target-gap=under-654ms nuclear-tone=answer,comma,question syllable-size=under-2 -> 3
+    when target-gap=at-least-654ms nucleus-duration=at-least-188ms -> 3
+  end
+end
+within word-size=at-least-3
+  when phrase-type=statement -> 5
+  when phrase-index=under-1 last-height=at-least-151% nucleus-duration=under-147ms -> 3
+  when phrase-index=at-least-1 syllable-size=at-least-3 -> 3
+end
+otherwise -> 4
+
+nuclear
+within syllable-in-word=under-2 phrase-type!=statement,comma,semicolon
+  when previous-accent=reduced,unaccented phrase-type=statement,comma,semicolon,question,double-question onset-class=$consonants-without-affricates -> 3
+  when previous-accent!=reduced,unaccented syllable-duration=under-116ms -> 1
+end
+when syllable-in-word=at-least-2 word-type!=plain,low phrase-type=statement,comma,semicolon,question,double-question -> 3
+otherwise -> 2
+
+# An unstressed syllable can carry a point immediately after stress.
+ordinary
+within stress=none previous-stress!=none
+  when syllable-in-word=under-1 last-high=under-76% -> 1
+  within syllable-in-word=at-least-1 word-accent!=reduced,unaccented nuclear-tone=answer,comma,question,exclamation,final
+    when last-height=at-least-8% -> 1
+  end
+end
+within stress!=none word-accent!=reduced,unaccented
+  when next-accent!=reduced,unaccented,accented,nuclear previous-stress!=none -> 1
+  otherwise -> 2
+end
+otherwise -> 0

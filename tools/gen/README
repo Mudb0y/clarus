@@ -1,9 +1,13 @@
 tools/gen -- host programs that write tables at build time (C library and libm only).
 
-Every file named gen_<name>.c here is one program. Run with no arguments it prints one C source
-file on standard output; the build runs it and compiles what it printed into the core as
-gen_<name>.c. Nothing is edited to add one: build.zig takes every gen_*.c it finds. The generated file defines const tables that a header of the owning module declares.
+Every file named gen_<name>.c here is one program. The build runs it and compiles its standard
+output into the core as gen_<name>.c. Each program generates constant tables declared by its
+owning module. Most take no arguments. For readers using the shared English front end,
+build.zig passes lang/en/data/cues.rules to gen_cues. Only a build with
+-Dstyle=FILE runs gen_style on the given performance program.
 
+  gen_cues.c        English compound roots, grammar and pronunciation cues (see docs/RULES.md)
+  gen_style.c       optional stress-dependent timing, pitch and vowel settings (see docs/STYLE.md)
   gen_units*.c      the speed percentages, the hertz map and the working pitch level
   gen_synth*.c      the synthesiser's tables (pow2, decay, cosine, tilt filter, flutter)
   gen_wide*.c       the wideband synthesiser's 22,050 Hz tables (pow2, decay, cosine, tilt filter,
@@ -13,7 +17,20 @@ gen_<name>.c. Nothing is edited to add one: build.zig takes every gen_*.c it fin
                     on the output rate and are computed when a converter is made, without libm
                     (src/resample/resample.h).
 
-A generator is the only place where a libm function decides an integer that the engine holds, so
-each must give the same integers on every host: each evaluates in double precision, verifies
+Generators that use libm must give the same integers on every host.
+Each evaluates in double precision, verifies
 that every entry lies clear of a rounding boundary, and checks against known anchor values
 and a unit test. The build compiles generators, like everything else, with -ffp-contract=off.
+
+The resonator curves share an exact integer representation. gen_synth emits the 8 kHz curves
+and gen_wide emits the 22,050 Hz curves. The 11,025 Hz lookup doubles the requested bandwidth
+or frequency and reads the wide curve. The whole-table tests still hold the original values
+for every rate. At 10 through 19 Hz the wide cosine rounds to 32768. Its original signed
+16-bit value is -32768 and is handled explicitly.
+
+ramp.h finds an integer step in units of 1/256 per Hz for each block of 32 entries. The
+8 kHz cosine needs 16-entry blocks because it curves more sharply. For each candidate step
+the smallest value of sample[i] - floor(i * step / 256) supplies the base. Every residual
+must be zero or one and fits a single bit. The generator reconstructs each value with
+src/synth/coeff.h and rejects any mismatch. The same constant-time lookup runs in the
+engine without unpacking a table or making an allocation.

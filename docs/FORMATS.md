@@ -4,7 +4,7 @@ This document specifies Clarus's per-language text data files, their provenance 
 
 ## 1. Data files and pack sections
 
-Language source data lives in text files under `lang/<tag>/data/`. At build time, `clarus-datac` validates every file of a language and compiles them into a single binary *pack* embedded into the library as a `const` byte array (`clarus_pack_<tag>`), so the runtime opens data in memory without reading files from disk.
+Language source data lives in text files under `lang/<tag>/data/`. At build time, `clarus-datac` validates the selected sources and compiles each language into a binary *pack*. The library embeds the packs in a shared pool and opens data in memory. The default build takes the speech programs from `.rules` files. Use `-Drule-vm=false` for the reference models or `zig build check-rules` to compare the two representations.
 
 | File | Kind | Section in pack |
 |---|---|---|
@@ -14,10 +14,25 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `phones-features.tsv` | `features` | merged into `phonemes`, `sounds` |
 | `mouth.tsv` | `mouth` | merged into `sounds` |
 | `presets.tsv` | `presets` | `presets` |
-| `setup.tsv` (optional / fixtures; active languages use `voice.clm`) | `setup` | `setup` |
+| `setup.tsv` (optional / fixtures) | `setup` | `setup` |
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
-| `*.clm` | `model` | `model/<name>` |
+| [`lang/en/verbs.rules`](VERBS.md) | `verbs` | `table/verbs` in both English dialects |
+| [`realise.rules`](RULES.md) | `segments` | `rules/seg` |
+| [`timing.rules`](RULES.md#duration-settings) | `duration` | Fixed outputs, guarded reductions, [pause lengths](PAUSES.md), [transition decisions](RULES.md#transition-decisions) and [releases](RULES.md#consonant-releases) in `model/timing` |
+| [`transition.rules`, `consonant.rules`, `nucleus.rules`](RHYTHM.md) | `rhythm` | Contextual sound lengths in `model/timing` |
+| [`pitch.rules`](RULES.md#pitch-settings) | `pitch` | Fixed settings and conditional target ownership in `model/pitch` |
+| [`counts.rules`](COUNTS.md) | `counts` | Number of pitch targets per syllable in `model/pitch` |
+| [`heights*.rules`](HEIGHTS.md) | `heights` | Pitch window percentages or tonal pairs in `model/pitch` |
+| [`placement*.rules`](PLACEMENT.md) | `placement` | Pitch target times in `model/pitch` |
+| [`accents.rules`](ACCENTS.md) | `accents` | Ordered pitch target programs in `model/pitch` |
+| [`targets.rules`](ADJUSTMENTS.md) | `adjustments` | Shared spans and voice adjustments in `model/targets` |
+| [`bands.rules`, `formant-4.rules`, `formant-5.rules`](BANDS.md) | `bands` | Bandwidths, nasal frequencies and upper formants in `model/targets` |
+| [`groups.rules`](GROUPS.md) | `groups` | Sound sets in timing and acoustic programs |
+| [`*.layout`](LAYOUTS.md) | `layout` | Declarations and entry numbering in `model/timing`, `model/pitch` and `model/targets` |
+| [`lang/voice.rules` and local `voice.rules`](VOICE.md) | `voice` | `model/voice` |
+| `voice.clm` | `model` | Reference `model/voice` |
+| `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm` | `model` | `model/<name>` in the reference build |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
 | `lts*.tsv` | `lts` | `lts` |
@@ -68,12 +83,19 @@ Unknown `#:` keys are rejected.
 | `presets` | `spec` |
 | `setup` | `readback` |
 | `codes` | `readback` |
-| `model` | `measured` |
+| `model`, `layout`, `groups`, `voice` | `measured` |
+| `duration` | `measured` |
+| `rhythm` | `measured` |
+| `pitch` | `measured` |
+| `counts`, `heights`, `placement` | `measured` |
+| `accents` | `measured` |
+| `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt` | `measured` |
+| `segments` | `authored`, `measured` |
 | `dict`, `lexicon` | `open-data`, `authored`, `literature` |
-| `lts` | `authored`, `open-data` |
+| `lts`, `verbs` | `authored`, `open-data` |
 | `table` | `authored`, `literature`, `open-data`, `spec` |
 
-Sound-defining kinds (`model`, `mouth`, `presets`, `setup`, `codes`) may not use origin `authored` in real languages; `authored` is permitted for all kinds only in test-only locations.
+Sound-defining kinds (`model`, `layout`, `voice`, `groups`, `duration`, `rhythm`, `pitch`, `counts`, `heights`, `placement`, `accents`, `adjustments`, `bands`, `excitation`, `glottal`, `frication`, `tilt`, `mouth`, `presets`, `setup`, `codes`) require a documented source in real languages. Only test locations allow `authored` for all kinds.
 
 **File location rules.** Whether a file is test-only is determined from its filesystem path rather than its header:
 
@@ -150,6 +172,7 @@ const size_t SYMBOL_size = N;
 | `setup` | `count` `clarus_pk_setup` structs (308 bytes each) |
 | `codes` | `count` `clarus_pk_code` structs (32 bytes each), sorted by `(column, name)` |
 | `table/<name>` | `clarus_pk_table` header, `nrow * ncol` `(offset, length)` cells, and NUL-terminated string pool; rows sorted bytewise by key (`count == nrow`) |
+| `rules/seg` | [Shared onset rules](RULES.md#bytecode-and-limits) or [per-phone contexts](SEGMENTS.md#packed-program) |
 | `model/<name>` | Compiled `.clm` blob (section 5.9) |
 | `manifest` | Text manifest (below) |
 
@@ -167,6 +190,421 @@ notice NAME
 `file` entries preserve input file order with their SHA-256 digests and verbatim `#:` headers. `notice` lines list every referenced `notices/<name>.txt` (from `open-data` sources, `open-licence` citations, and non-`measured` notes) in sorted unique order.
 
 *Tested by* `tests/unit/t_pack_open.c`, `t_pack_table.c`, `t_pack_tablegen.c`, `t_pack_fixture.c`, and `tests/vectors/pack/t_roundtrip.zig`.
+
+### 3.1 Embedded language families
+
+`clarus-datac --bundle` groups packs by language family, shares identical sections within the
+family and writes a comment with the byte counts above each generated C array. The following
+encoding is private to the compiled library. The source data, standalone `.pack` files, model
+formats and public API are unchanged.
+
+Families with a segment VM program place source manifests last in the
+shared pool. This keeps changes to rule file hashes out of the compression
+history for the programs. The manifest still records every source in order.
+
+Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded decision
+trees. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
+A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `comp_size`
+means that the pool is stored verbatim. On first use the runtime reconstructs the family
+once and keeps the original eight-byte-aligned sections in its cache.
+
+The [host compressor](../tools/datac/dc_lzma.c) can reuse a matching
+sequence interrupted by one different byte. For example, after storing
+`abcXdef` it can encode `abcYdef` as a three-byte match, a literal `Y`
+and a three-byte repeat at the same distance. The encoder considers
+the combined price when the cheapest prefix alone would discard that
+distance. It bounds the combined length by the existing 273-byte match
+limit. The decoder reads ordinary LZMA1 symbols. This optimization
+changes neither the pool contents nor the decoder's memory requirements.
+
+If the distance is already the most recent one, the encoder can also
+start at `Y` and price just the literal and the repeat of `def` together.
+It tries this when the literal alone would lose to another path. A zero
+first length marks this pair in the encoder's temporary path. Both
+symbols written to the stream have positive lengths.
+
+The parser keeps one path at each byte position. Introducing a new
+distance pushes out the oldest of four saved distances. The parser
+charges half a bit for that possible future loss. This estimate was
+chosen on the 11 local Clarus language families. It only influences
+path selection. The range coder still uses the actual probabilities.
+
+**CF01.** The magic is followed by a little-endian 32-bit section count, one nine-byte entry
+per section (one codec byte and two little-endian 32-bit lengths, original and encoded),
+then the encoded sections in directory order. The lengths exclude alignment padding and the
+separate tree streams. The compiler tests each section with the runtime decoder and can fall
+back to raw bytes. It also decodes the completed family and compares the entire pool including
+padding before emitting the bundle.
+
+**Sorted spelling lists.** In large, strictly increasing UTF-8 columns the compiler
+can use `TCOL_BLOCKED_SORTED` (7). It retains whole Unicode scalars from the previous
+spelling. The first changed scalar is stored as a positive difference. A word extending
+its predecessor has no difference to store. Remaining letters are ranked by decreasing
+frequency in the suffixes, breaking ties by scalar value.
+
+The header holds two little-endian 32-bit byte lengths for spans and differences and a
+16-bit alphabet size. Spans come first. The high nibble is the common prefix length
+and the low nibble is the word length, both in scalars. A byte of 255 introduces two
+separate length bytes in that order. Next come ULEB128 differences, the 16-bit
+little-endian alphabet and ULEB128 ranks starting at zero. Each word has at most
+42 basic multilingual plane scalars so its UTF-8 byte length fits a single ULEB128
+byte. The compiled table retains its original bytes and block offsets. Other columns
+continue to use the ordinary byte-oriented filters.
+
+**Grouped dictionary entries.** In a table cell that lists analyses
+separated by `;`, each analysis can have several fields separated by
+`|`. The Japanese dictionary often repeats the same three accent
+fields together. When the last two or more fields are literal strings,
+the encoder can keep their separators and encode them as a single
+ending. A literal ending still works if the dictionary does not fit.
+
+The final field mode `FMODE_GROUPED_TAIL` requires a first field in
+`FMODE_S16_LE` with class numbers from 0 to 2047. The encoder groups
+the indices for the ending and all `FMODE_S16_SPLIT` values by ascending
+class. Within a class, the order is the original entry order. The
+reader counts classes and keeps one running position per class in
+8 KiB of temporary storage. The row counts, class numbers and
+front-coded pronunciations stay in their original order.
+
+The ending field has a 32-bit payload length followed by a 16-bit count
+of distinct endings, that count plus one 16-bit byte offsets, the
+concatenated strings and a 16-bit index per entry. The offsets start
+at zero, never decrease and end at the string byte count. Indices
+use a low byte plane followed by a high byte plane. Zero selects the
+most frequent ending. Ties use bytewise lexical order. The reader
+checks the field position, class range, lengths, offsets and indices.
+The compiler verifies that decoding reproduces the original table.
+
+**Cost matrices.** The table filter recognises dictionaries of equal-width rows of three-character
+CODE64 values, including the Japanese connection costs. It samples 96 adjacent differences
+along each axis and chooses an earlier row and column with similar differences. For row
+`i` and column `j` with parents `p` and `q`, the prediction is
+
+```text
+M[p,j] + M[i,q] - M[p,q]
+```
+
+Terms involving a missing parent at either edge are zero. Each cell stores the exact difference
+from the prediction modulo 65536. The compiler folds signed differences with zigzag encoding,
+then assigns each row and column a class from 0 to 7 based on the mean bit length. Column
+mode `TCOL_DICT_MATRIX` stores a 16-bit column count, 16-bit parent lists (rows then columns,
+omitting the first of each), one class byte per row and column, then the low and high byte
+planes of the differences. Within each plane cells are grouped by class pair in row-major
+order, preserving row-major order within a group. Dictionary indices follow as in
+`TCOL_DICT_COMPACT`. Backward references allow one forward pass through the output matrix.
+The decoder then expands the original CODE64 text in place from the end.
+
+**Decision trees.** Section codec `TREE` (4) prefixes the usual `CLM2` payload with a little-endian
+32-bit byte count for its separate tree stream. It keeps the model header and seven counts,
+moving the six node streams (shape, opcode, membership, threshold, equality and leaf) to the
+family suffix in section order. Models with fewer than 256 tests keep their inline streams.
+The decoder reconstructs jumps and any `YES` counts or checkpoints as for `CLM2`.
+
+The compiler walks nodes in pre-order, predicting shape from the last eight shape bits,
+opcodes from the parent test and arguments from the feature. A move-to-front list holds the
+last 16 leaf records. On a miss the stream includes the literal record. The compiler encodes
+these binary decisions in reverse with rANS (12-bit frequencies, four-byte big-endian initial
+state, byte renormalisation). The decoder reads them forward, updating the same integer
+counts after each bit. Each model starts with fresh counts. Both paths use the same traversal
+in `src/pack/tree.c`. No external model or training corpus is needed.
+
+### 3.2 Inspecting the reconstruction rules
+
+Run `zig build rules` to write `zig-out/rules.txt` for the languages selected by the build.
+For example, `zig build rules -Dlangs="enus engb"` shows which pronunciation edits the two
+English lexicons share and which tree encodings the compiler chose. The report comes from the
+same verified pass that produces the bundle. Rebuild after editing the original `.tsv` or
+`.clm` files. The engine never reads the report.
+
+**Pronunciation rewrites.** When two sibling lexicons are adjacent, the compiler aligns their
+spellings and pairs variants in order. It finds a short substitution between the common prefix
+and suffix of each pair. A pure insertion includes a neighbouring character to anchor it.
+A rule replaces the first occurrence of its search string. For example, the rule
+`replace first "R" with "x"` can derive `.1a.0kx` from `.1a.0kR`. The compiler applies this
+only where the complete target pronunciation matches. Ambiguous changes can remain literal.
+The report counts pronunciation entries, so a word with multiple readings can contribute
+more than once.
+
+Section codec `LEX_RULES` (5) keeps the target's `LEX_V2` spelling, variant-count and tag streams.
+The pronunciation section starts with a byte counting the rules. Each rule has two byte
+lengths, then the search and replacement bytes. Each side is at most eight bytes and the
+search string must have at least one byte. Up to 64 rules used at least eight times each
+are chosen by frequency. Instructions copy a base pronunciation (0), skip one (1), insert
+a target literal (2), consume a base entry and emit a literal (3), or consume a base entry
+and apply rule `opcode - 4`. Literals use the previous target as the prefix reference.
+Only the immediately preceding, validated `LEX_V2` section can supply the base.
+
+**Leaf steps.** The compiler counts differences between consecutive compact leaf values
+in pre-order when the new value is absent from the recent list. The most common absolute
+differences become candidate rules such as `leaf = previous +/- 3`. Both values must have
+the canonical one- or two-byte encoding. For record-valued outputs the arithmetic is on
+record indices. The counts measure how the compiler reconstructs the model. They do
+not represent the frequency of sounds in speech.
+
+A second encoding uses the last three shape bits to predict the rank in the recent list.
+It tries up to 15 step sizes, each seen at least eight times. The initial reference is
+zero. A five-bit code of zero means a literal, otherwise the upper four bits are a
+one-based step number and the low bit selects subtraction. With no step table, or after
+a longer leaf, misses are literal. A byte with bit 7 set before the rANS state gives
+the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
+branch prediction. Bit 6 enables shared predictions and requires bit 4.
+Bit 5 enables feature-specific argument continuations and requires both
+bits 4 and 6 and a format 4 model. An ordinary rANS state always has bit 7
+of its first byte clear. The compiler compares all applicable encodings including the
+headers and keeps the smallest. Each stream decodes to the original six byte
+sequences, retaining the exact order of tests and the identity of every leaf.
+
+**Branch prediction.** Repeated decisions about the same feature can have similar
+outcomes. For example, an interior-length test often selects a flat pair of formant
+targets on its yes branch and two different targets on its no branch. The third
+encoding adds counts specific to the parent opcode and branch for the next test
+opcode, the decision to end here and the signed step code. Recent-list ranks share
+counts across both branches of a parent opcode. The parent opcode uses its original
+low seven bits, including the escape for extended feature IDs. A root uses parent
+zero and the no side. The high bit of a test opcode is always set, so this mode
+only codes the low seven bits.
+
+Each local count pair `z,o` uses the normal six-bit count update. With `s` the
+ordinary 12-bit prediction for zero, the adjusted split is
+`(s * (128 - z - o) + 4096 * z + 64) >> 7`. Local end counts also use the last
+four shape bits. The extra counters occupy 51 KiB of temporary decoder storage.
+They are released after a model is unpacked. This encoding affects model loading
+only. The uncompressed packs and the synthesis routines keep their existing formats.
+
+**Shared predictions.** The fourth encoding starts each context with observations
+from the same field elsewhere in the model. For opcodes the shared prediction has
+the weight of 64 observations. Recent-list ranks use 8. First argument bytes of the
+same test type and end decisions with the same four shape bits use 4. The decoder
+mixes these observations with the context counts before applying branch history.
+For a weight `w` and shared split `s` the integer prediction is
+
+`((w * s + 4096 * z) * floor(524288 / (w + z + o)) + 262144) >> 19`
+
+clamped to 2 through 4094. That leaves both rANS frequencies positive even after
+the branch update. The split for an individual count pair is
+`floor(4096 * (k * z + 1) / (k * (z + o) + 2))`. If both counts are positive,
+`k = 1`. Otherwise `k = 3 + floor((z + o) / 8)`. On the first exception to a run,
+the existing count is capped at eight before the usual update. The decoder builds
+the transition and reciprocal tables once per model. The tables and extra counts
+take less than 19 KiB and are freed with the other predictions.
+
+**Feature-specific argument continuations.** The fifth encoding uses
+the feature number to predict the higher bits of long test arguments.
+For each of the three test types it divides the same 128 byte contexts
+into two groups. Given feature number `f`, the first LEB128 byte uses
+context `f % 96`. Every later byte uses `96 + (f % 32)`. Only the
+first byte borrows observations from other features. The shared
+weights are 32 for opcodes, 2 for first argument bytes, 8 for recent
+leaf ranks and 4 for shape. Count pairs halve both counts, rounding
+down, when their sum reaches 36 before an increment. Older encodings
+retain a threshold of 63. The rule for the first exception to a run
+still applies before halving. The header records the choice for each
+model and the decoder uses the same amount of predictor storage.
+
+**Set membership.** `TREE_SETS` (6) also derives the masks used in categorical tests.
+The declared bit count implies the highest member. For masks of 1 to 64 bits, remove
+that member and read the rest in byte order, most significant byte first, with the
+partial byte last. Adjacent sets often have the same prefix because the model compiler
+sorts most sets by their bytes. Given a previous key of the same width, retain the
+common prefix, flip the first differing bit, and take only the remaining low bits
+from the stream. The rule works for changes in either direction.
+
+The `BITS` payload starts with one width byte per set. Zero repeats the key. A positive
+width `w` flips bit `w - 1` and consumes `w - 1` literal bits, least significant first.
+The reference is zero at the start and after a size change. The descriptor also
+indicates whether to restore a single additional member 65535. Other sets can use
+width 255, which aligns to the next byte, copies the full original set and resets
+the reference. The decoder requires zero padding and checks the output length.
+
+**Pitch, band and duration programs.** `CONTOURS` (7) uses the `CLM2` layout for
+a format 3 model with an empty node stream. It separates pitch and duration programs
+into columns. Bit 6 (`BANDS`) adds band programs to those columns.
+On `TREE` and `TREE_SETS` the same bit enables the columns for a format
+3 or 4 model that also has trees. Bit 7 for calculated midpoints is independent.
+Only the `INT` payload changes. The decoder reconstructs exactly the same
+bytes as a standalone pack. The engine runs the ordinary VM after loading.
+
+The compiler starts the payload with four zero bytes. Count the leading zeros to
+select a layout. The first column always contains at least one program
+header, so its unsigned LEB128 length starts with a nonzero byte.
+
+| Leading zeros | Block encoding | Predicate IDs |
+|---|---|---|
+| 4 | Paired markers | Raw synthesis IDs, relative diagnostic references, two-bit count groups |
+| 3 | Paired markers | Raw synthesis IDs, relative diagnostic references, four-bit counts |
+| 2 | Paired markers | Joined, predicted IDs |
+| 1 | Paired markers | Separate, predicted IDs |
+| 0 | Forward instructions | Separate, predicted IDs |
+
+Reject any longer prefix. The loader accepts all five layouts. Layouts 3 and 4 both use relative references.
+
+Next come 14 unsigned LEB128 byte lengths followed by the 14 columns
+in the following order. Columns after the first can be empty. Read the
+output directory in order. For types 11, 12, 13 and 15, plus type 14 when
+`BANDS` is set, `a` and `b` give the start and size in `INT` words.
+Write each distinct range once.
+A reference to a range wholly within the reconstructed prefix costs
+no bytes. Reject ranges crossing the end of this prefix. A flagged
+section must contain at least one band program.
+
+| Column | Contents |
+|---|---|
+| 1 | Literal gaps, program headers, block byte lengths, complete type 11 diagnostic tails with padding, and the final literal suffix |
+| 2–5 | One column per byte of each predicate, in storage order |
+| 6 | Two-bit markers packed four per byte, low pair first |
+| 7 | Counts, duration ticks, placement record indices and band row and column indices as unsigned LEB128 |
+| 8–9 | Low and high bytes of each zigzag height, before adding the result tag |
+| 10 | Diagnostic references in the relative layouts. Empty with joined IDs. Synthesis predicate IDs with separate IDs |
+| 11 | One unsigned LEB128 synthesis byte length per distinct program in the relative and joined layouts. Empty with separate IDs and paired markers. Forward instructions use this column for skip lengths |
+| 12 | Raw synthesis IDs in the relative layouts. Earlier layouts store diagnostic IDs here, preceded by the synthesis IDs of the same program in the joined layout |
+| 13 | Number of clauses emitted at each trace step, low bits first |
+| 14 | Empty in layout 4. In older layouts, one full byte per escape value 15 in column 13 |
+
+In layout 4, read two bits at a time from column 13. Start the count
+at zero, add each pair's value, and stop at the first value below 3.
+Reject a missing terminator or a sum above 128. For example, 3 takes
+the pairs `3,0` and 8 takes `3,3,2`. A byte of `d5` followed by `00`
+in hex gives four counts of 1, 1, 1 and 3, with three unused pairs
+if the trace ends there. Counts 0, 1 and 2 each take one pair.
+
+Layouts 0 through 3 use four bits per count. A nibble of 15 takes
+the next byte from column 14, which must be in the range 15 to 128.
+
+For type 14, copy the complete level-by-span table into column 1
+after the program header. Store the level block first, then the span
+block. Each has its own byte length. Both share predicate IDs and
+one prediction history. A single diagnostic trace follows both blocks.
+
+In the paired layout each block program ends with an unconditional
+return. Store its value first, without a marker. Visit the rest of the
+program backwards. Column 6 describes matching pairs of opening and
+closing markers. The return values follow that same reverse order.
+
+| Marker | Action when rebuilding the program from the end |
+|---|---|
+| 0 | Save the current position. This block shares another block's return. |
+| 1 | Save the current position, then prepend a return with the next value. |
+| 2 | Take the most recently saved position and prepend a test of the next predicate. |
+| 3 | As for 2, with a negated test. |
+
+For either test, subtract the current write position from the saved
+position to obtain the original forward skip in bytes. Prepend the skip
+before prepending the test. Each skip must be positive. The stack may
+hold at most 128 positions and must be empty when the block's byte
+length is exhausted. This stack is local to loading. Synthesis still
+uses the original forward jumps.
+
+For example, two nested conditions with one shared return produce
+markers 0, 1, the inner test and the outer test. The two saved positions
+are equal. The outer skip also covers the inner test and its operand.
+In the earlier layout read instructions forwards. Marker 0 returns,
+1 tests, 2 negates a test and 3 is invalid. Each test consumes one
+length from column 11.
+
+In the relative and joined layouts reverse the order of the synthesis
+numbers across the whole program, preserving the bytes inside each
+unsigned LEB128. Column 11 bounds the run in column 12. Consume each
+number from the end, starting at a byte below 128 and taking every
+preceding byte with its continuation bit set. Reject an unterminated
+or overlong number, a code above 65535, an ID outside the predicate
+table or any unconsumed bytes in the run.
+
+Both relative layouts store the synthesis IDs directly. For types 12
+through 15, restore `c - 1` diagnostic IDs by reading unsigned LEB128
+tokens forwards from column 10. Reset the cursor to byte zero of the
+current synthesis run for each program.
+
+* For a token below 32768, decode it as a zigzag signed byte offset.
+  Add it to the cursor. Require a position inside this run at byte
+  zero or immediately after a byte below 128. Read one unsigned
+  LEB128 ID forwards there and move the cursor just past that ID.
+* For a token of 32768 or more, subtract 32768 to obtain a literal ID.
+  Keep the cursor unchanged. All IDs must index this program's table.
+
+For example, the synthesis run `80 01 00` in hex contains 128 then 0.
+The loader consumes 0 then 128 when rebuilding the block. The trace
+tokens 4, 32895, 5, 0 read 0 from byte two, supply 127 literally, go
+back three bytes to read 128, then read 0. Long matching sequences
+therefore use successive zero tokens. The compiler looks ahead by up
+to two more IDs to choose between repeated occurrences. A match at
+the cursor needs no search. Otherwise the compiler scores the zigzag
+offset plus one, multiplied by 64 for a single ID, 8 for a pair or 1
+for a triple. It picks the lowest score. This allows nearby matches
+to compete with longer sequences far from the cursor. These weights
+are an encoder choice. Decoding requires only the run and cursor.
+
+Earlier layouts predict ID zero at the start of each program, then
+one past the largest ID seen so far. Synthesis and diagnostics have
+independent histories. Zero means the prediction was correct, otherwise
+subtract one to get the ID. With joined IDs the `c - 1` diagnostic IDs
+of types 12 through 15 follow the synthesis run in column 12. For
+example, synthesis IDs 0 then 127 in consumption order become `00`
+and `80 01` in hex. Column 11 gives length 3 and column 12 stores
+`80 01 00` followed by the trace. With separate IDs, read both
+columns forwards.
+
+The packed bit columns continue across program boundaries. Unused high
+bits of the final byte must be zero. Types 12 through 15 restore up to
+three zero padding bytes after their trace. All columns must end
+exactly at their declared lengths.
+
+*Tested by* `tests/unit/t_pack_filter.c` and the build-time bundle round trip.
+
+### 3.3 Experimental speech rules
+
+To reproduce the reconstruction experiment on the reference trees, run
+`zig build install rules -Drule-vm=false -Dprocedural -Doptimize=ReleaseSmall`.
+This passes `--procedural` to `clarus-datac` for individual packs and the
+bundle. The default build already has explicit segment programs. To inspect
+original segment leaves with `--eval` and `--explain`, compile a reference
+pack with `-Drule-vm=false` and leave `-Dprocedural` off.
+
+**Segments.** The compiler first checks the original `realise` model normally.
+For `zhcn`, `zhtw` and `jajp`, it also tries to spell each phoneme in the
+language's sound inventory using `tools/datac/dc_procedural.c`. For example,
+Mandarin `q` yields `_q` and `_x`. Japanese `h` before an `a`, `e` or `o`
+in either case contributes an onset to that vowel and has no separate segment.
+Other Japanese `h` phones produce `c`. These spellings refer to the symbols
+in the Clarus inventories.
+
+A candidate must have just the `seg` output and use only `ph`, `ph_prev`
+and `ph_next`. For an inventory of N phonemes the compiler compares all
+N × (N + 1)² records, including the absent neighbour on each side.
+It compares the length and every field, including source and onset flags.
+An unknown spelling, unsupported input or single disagreement retains
+`model/realise`. The inventory limit of 64 bounds the cost of this check.
+
+On success the pack substitutes `inv/seg` for `model/realise`. Its layout
+version is `CLARUS_PK_LAYOUT`, its count is N and it holds two bytes per
+phoneme, indexed in inventory order. The low seven bits of each byte give
+the first and optional second sound IDs. Zero in the second means a single
+sound. The high bit of the first byte marks a vowel accepting the onset and
+the high bit of the second marks the phone supplying it. The compiler and
+engine use the same evaluator in `src/model/segment_rule.h`.
+
+**Acoustic targets.** A glide with endpoints 501 and 600 can predict a
+steady record of 550 and 550 on the same time anchors. The compiler tries
+this identity on adjacent leaf references in the target model. It checks
+the exact record ID, retains exceptions and avoids replacing recent repeats.
+This is a storage rule. It makes no claim that adjacent leaves always refer
+to the same kind of acoustic event.
+
+Bit 7 of the CF01 section codec enables the rule for `TREE` or `TREE_SETS`.
+In the rank stream, 17 stands for a midpoint and leaves the recent list
+unchanged. It expands to the temporary two-byte placeholder `7c 00`. The
+compiler excludes pools larger than 19,504 records and streams that would
+conflict with this tag. The following literal reference gives a record
+`(shape, x, y)`. During unpacking, the decoder finds the row
+`(shape, floor((x + y) / 2), floor((x + y) / 2))` in the same pool.
+It requires a two-byte index and rejects missing rows, malformed references
+and dangling instructions. The temporary index costs 32 KiB. Collisions
+can prevent a substitution but cannot change a record. The original CLM
+bytecode, checks, entry numbers and target values are restored before use.
+
+The compiler compares tree stream sizes and verifies reconstruction byte
+for byte. The counts in `rules.txt` cover only selected encodings. The final
+library size also includes the C code, alignment and changes in family
+compression.
 
 ## 4. Data file formats by kind
 
@@ -322,6 +760,43 @@ Pre-order binary decision trees over one feature set:
 
 Three equivalent depth notations are accepted (all nodes after the root must agree on one style): `|` bar tokens per level, `|N` integer depth prefix (most compact for deep trees), or omitted depth. Leaf entries are numbered `0, 1, ...` in pre-order. `ms` trees forbid negative leaves; `track` trees must be named after one of the 28 driven frame parameters.
 
+#### Reading a tree in plain English
+
+The optional tree reader uses Python 3.10+ and its standard library. Run it from the checkout to print one leaf's conditions or export every tree.
+
+```sh
+python3 tools/dev/tree_text.py --leaf enus realise flap 2
+python3 tools/dev/tree_text.py --out work/tree-text
+```
+
+The first command explains when the US English flap tree returns the phoneme `d` at leaf 2. A path groups repeated tests of each feature. The second command writes `work/tree-text/INDEX.md` and one text file per tree. Follow the numbered steps for the original decision order. Each file names the source lines, expands categorical sets and includes the referenced records. Quoted symbols use the locale's Clarus alphabet.
+
+The reader checks the trees against their source `check` lines. It lists paths with mutually exclusive tests in `CONFLICTS.txt`. A path with consistent tests can still describe a combination that never occurs in speech. To make a change, edit the original `.clm` file and regenerate the text. The export is independent of the build.
+
+#### Factoring shared rules
+
+The optional `tree_rules.py` experiment writes an editable version of each model and a report of repeated decisions. It reads only the local language data. Run the following commands from the checkout.
+
+```sh
+python3 tools/dev/tree_rules.py --out work/shared-rules
+python3 tools/dev/tree_rules.py --expand work/shared-rules/enus/targets.clm.rules > work/targets.clm
+cmp lang/enus/data/targets.clm work/targets.clm
+```
+
+Each `.clm.rules` file contains its own record pools. A line starting with `!` after any depth bars replaces a small subtree. All ancestor tests still apply. The exporter expands every candidate before accepting it and compares each complete expansion with its original bytes. A missing record or an unmatched pattern leaves the original subtree in place. The build continues to consume ordinary CLM.
+
+| Shorthand | Expansion |
+|---|---|
+| `!short LIMIT R` | Test `interior < LIMIT`. On yes, use a record with the same shape as R and both values set to the floor of their mean. On no, use R. |
+| `!shift TEST R D` | Use R on yes. On no, add D to both formant targets, keeping the shape. |
+| `!offset TEST R` | Use R on yes. On no, add 3903 to each negative stored endpoint, keeping the other values. |
+| `!fold-h TEST R`, `!link TEST R` | Use R on yes. On no, set the h onset or link bit in the single segment. |
+| `!tonal TEST V D` | Return V on yes and V + 128 × D on no. The low seven bits are unchanged. |
+| `!same TEST V` | Return V on both branches, preserving the two leaf numbers. |
+| `!reduce TEST1 TEST2` | Test in the given order. Return 90 if both succeed and 100 at each other leaf. |
+
+`TEST` stands for the original three tokens following `?`. For example, `!short 16 r2595` in US English F2 keeps the 1600 and 1300 targets at 16 ms and above. Below 16 ms the two values become 1450. The threshold belongs to this particular branch. Other contexts can use different thresholds or entirely different targets. The report counts stored occurrences, including branches that may never occur in speech.
+
 ### 5.4 Tables
 
 1D or 2D integer lookup tables (`cols` required for 2D). `by SET FEATURE [FEATURE]` exposes a table as a stage output keyed by feature vector; otherwise only `form` steps can look it up. Cell entry indices follow `r * ncol + c` in ascending numeric key order.
@@ -357,13 +832,275 @@ check OUTPUT $0=NUMBER ... -> ANSWER
 
 ### 5.9 Compiled `.clm` layout
 
-Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, `bound` feature hash, and one `(offset, count)` pair per table) followed by 4-byte-aligned tables. `clarus-datac` writes format 3; `clarus_clm_open` also reads formats 1 and 2:
+The header in `src/pack/clm_int.h` contains `magic` (`"CLMB"`), `format`,
+`size`, the `bound` feature hash and one `(offset, count)` pair per
+table. The tables follow on four-byte boundaries. `clarus-datac`
+writes format 3 by default and format 4 for models with fused outputs.
+`clarus_clm_open` also reads formats 1 and 2.
 
 | Format | Header | Tables | Trees |
 |---|---|---|---|
 | 1 | 128 bytes | 14 (0–13) | `NODE` holds 12-byte `clm_node`s; a leaf's `no` is its number among the tree's leaves |
 | 2 | 128 bytes | 14 (0–13) | `NODE` holds bytecode (`clm_v2_decode_node`): variable-length tests whose jump gives the size of the "yes" subtree, and leaves of 1–5 bytes. `SET` is `clm_set_v2` (loose values follow the bit words in `BITS`); `CHECK` is a byte stream. A leaf's number is found by counting the leaves of every subtree the walk passes over, so it costs the size of the tree |
 | 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
+| 4 | 136 bytes | 15 (0–14) | Format 3 with bytecode checkpoints in `YES` |
+
+For format 3 and 4 branch programs (integer type 1 and record type 2),
+byte 7 of the 20-byte output descriptor records whether the compiler
+[fused a rule program with its diagnostic map](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps).
+The compiler writes 1 for a fused output and zero otherwise. The
+marker is for auditing. It changes neither the instruction format
+nor the evaluator. The diagnostic map supplies the tests and ordinal
+positions. The rules supply the results.
+
+The rule build extends formats 3 and 4 with output type 5
+(`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
+`b` is zero and `c` is one. The output retains its feature set and unit. Durations must be nonnegative.
+It returns entry zero without reading a feature and occupies no space
+in `NODE` or `YES`. Host tools and rule-enabled engines read this type.
+Older readers reject it.
+
+Output type 6 (`CLM_O_GUARD`) selects one of two unsigned byte values.
+Fields `a` and `b` select the starting word and length in `INT`, and
+`c` counts diagnostic entries. The first word contains four bytes in
+order, the matching result, fallback result, condition count and total
+test count. Each count is in 1..4 and the total covers all conditions.
+Each test occupies a word with an 8-bit feature index, an 8-bit opcode
+and a little-endian 16-bit operand. Opcode 1 tests membership in an
+unsigned set index. Opcodes 2, 3 and 4 compare against a signed integer
+using less than, equality and inequality respectively.
+
+Speech returns the fallback at the first failed condition and the
+matching result when all conditions pass. Inspection evaluates all
+tests, including any additional diagnostic tests. Test zero supplies
+the low bit of a truth mask. That mask indexes the byte table following
+the tests, one entry number per combination, padded to a whole word.
+The loader checks the span, operands, feature bindings and all entry
+numbers. The [vowel rules](RULES.md#vowel-reductions) use this layout.
+
+Output type 7 (`CLM_O_MATCH`) runs [ordered accent programs](ACCENTS.md).
+The output references a pooled program by record number in `a`, with
+its byte count in `b` and a single diagnostic entry.
+
+Output type 8 (`CLM_O_SELECT`) selects a record for [held levels and voice adjustments](ADJUSTMENTS.md).
+Output type 9 (`CLM_O_LENGTH`) returns a [pause length](PAUSES.md)
+or [consonant release](RULES.md#consonant-releases) directly.
+It requires the millisecond unit and the clause stream layout. For
+transitions and releases, the returned integer includes the model's
+`units-per-ms` factor. Earlier readers reject this type.
+
+Output type 10 (`CLM_O_FLAG`) returns zero or one for
+[transition decisions](RULES.md#transition-decisions) and
+[pitch ownership](RULES.md#pitch-ownership). The `split` and pitch outputs
+retain their integer unit. The `lead.target` output retains its historical
+millisecond unit even though its result is a flag. All require the
+clause stream layout. Pitch outputs `d-o`, `d-n` and `d-nl` select the
+current syllable with zero and the preceding syllable with one.
+
+Output type 11 (`CLM_O_COUNT`) returns the [pitch target count](COUNTS.md)
+as an integer from 0 to 8. Output type 12 (`CLM_O_PLACE`) selects a
+record. In the local feature set, a [glottal source record](GLOTTAL.md)
+gives a shape followed by zero to four levels in point order. A
+[frication band record](FRICATION.md) has the same layout with up to
+five levels. The [overall noise level](NOISE.md) allows up to six.
+A burst has four points including both sides of the release.
+A [spectral tilt record](TILT.md) allows up to eight levels.
+A reset preserves both points at each shared interval boundary.
+[Voicing and aspiration records](EXCITATION.md) have up to eight
+levels each. Relative drops and pulses are expanded at compile time.
+The shape has one time form per level. In the pitch feature set, the first
+value in a [pitch time record](PLACEMENT.md) identifies a shape
+with one time form. The second selects its reference
+segment, with zero for the nucleus anchor, one for the syllable's first
+segment and two for the preceding segment. Output type 13 (`CLM_O_HEIGHT`)
+returns a [signed pitch height](HEIGHTS.md). Output type 14 (`CLM_O_BAND`)
+combines two choices to select a [frequency record](BANDS.md).
+Output type 15 (`CLM_O_DURATION`) returns a [duration](RHYTHM.md)
+in integer ticks, with `MS` as its declared unit.
+Types 11 through 15 allow
+test opcode 5. It compares a signed 32-bit feature with an unsigned threshold from
+32768 through 65535 using strict less than. Earlier readers reject
+these types.
+
+Types 8 through 15 share a header and test representation.
+The start and length in `INT` words are `a` and `b`. Field `c` counts
+diagnostic entries. Four header bytes give the synthesis test count,
+total test count, rule count and diagnostic clause count. Test words
+use the layout of type 6.
+
+The writer puts the synthesis tests first, then any additional tests
+needed for diagnostics. A synthesis program and a list of diagnostic
+clauses follow the test words.
+When the rule count byte is nonzero, the first two header bytes
+select the operand layout.
+
+| First byte | Total tests | Synthesis tests | Layout |
+|---|---|---|---|
+| 128–255 | 0–128 | Low seven bits | Narrow |
+| 0 | 128 | 128 | Wide |
+| 0–255 | 129–255 | First byte | Wide |
+| 0–16 | 0–16 | First byte | Legacy mask |
+
+The synthesis count cannot exceed the total. The special pair
+`(0,128)` leaves the earlier encoding `(128,128)` available for
+zero synthesis tests and 128 diagnostic tests. Earlier readers reject
+wide programs.
+
+A zero rule count byte introduces an extended program. A second
+header word supplies the high byte of the synthesis test count,
+the high byte of the total test count, then the 16-bit rule count.
+The first word's first two bytes hold the corresponding low bytes.
+Both counts are plain integers here. There are 1 to 65535 rules
+and at most 32768 tests. At least one of the rule count and total
+test count must exceed 255. Readers that only support one header
+word reject the zero rule count.
+
+For 1 through 255 diagnostic entries, the header count must equal
+`c`. For 256 through 65535 entries, the header count must be zero
+and `c` supplies the count. Type 15 also uses this convention for
+larger counts up to the smaller of the byte length of the program and
+2,147,483,647. Each diagnostic step consumes at least one byte.
+The loader checks that exactly this many
+clauses fit and that the last is unconditional. Earlier readers reject
+the zero count.
+
+Types 11 through 13 and 15 use one block program in place of synthesis clauses.
+Type 14 starts with a table after the test words. The low 16 bits of
+the first word give the number of frequency rules. A nonzero high
+half gives the row count of a three-column table. A zero high half
+introduces a second word with the row count in its low 16 bits and
+the column count in its high 16 bits. Both dimensions are positive.
+One word per cell gives a record index, in row-major order. Each
+record holds a shape index and zero to two values. Omissions on F1 through F4
+use an empty shape. On F1 through F5, the two points can have different
+values, and the two time anchors can coincide. The compiler
+limits the product of the dimensions to 98,304 cells.
+
+Two block programs follow. The first returns a zero-based row,
+the second a zero-based column. Both use the type 12 instruction tags.
+The compiler numbers distinct frequency choices and distinct placements
+in order of appearance. A fixed placement on a frequency yields the
+same record in every column of that row. The original three-column
+encoding used columns for `point`, `release` and `end` in that order.
+The record itself determines the shape in both encodings. The rule
+count in the header is the sum of their return counts. The programs
+share the predicate dictionary and have a single diagnostic stream.
+
+Each block program has its own length prefix. The
+first unsigned LEB128 number gives its byte length, excluding the length
+itself. Read each instruction as an unsigned LEB128 number.
+
+- In type 11, values 0 through 8 return that many targets. For a value
+  of 9 or more, subtract 9 to get the test operand.
+- In type 12, an even value returns a record and an odd value introduces
+  a test. Shift right by one to get the record number or test operand.
+- Type 13 uses the same tag. For a return, shift right by one and
+  decode the result with zigzag. Zero gives 0, odd numbers give
+  −1, −2 and so on, and positive even numbers give 1, 2 and so on.
+  The shifted value must be at most 65534. A tonal frame interprets
+  the resulting integer as a pair of pitch inputs. The compiler resolves
+  [Mandarin contour defaults and local steps](HEIGHTS.md#writing-a-contour)
+  and [pitch curves](HEIGHTS.md#writing-a-curve) into the same pair
+  as a literal `tone` rule.
+- Type 15 uses the same tag. For a return, shift right by one to get
+  a duration in ticks from 0 to 2,147,483,647.
+- Bit zero of the test operand negates the predicate. The remaining
+  bits index the synthesis tests. The next unsigned LEB128 number gives
+  the byte length of a nonempty block starting immediately after this
+  length. Enter the block on success or skip it on failure. A block can
+  fall through to the next test or return.
+- Each return ends its innermost block and counts as one rule in source
+  order. The final instruction must be an unconditional return outside
+  all blocks.
+
+The compiler emits one block per shared prefix of consecutive rules.
+The loader checks the rule count, instruction boundaries and nesting
+to a depth of 128. It reuses the tree validator's scratch storage.
+Execution only moves forward and uses no block stack. Diagnostic
+clauses begin immediately after the program with an empty prefix.
+
+For types 12 through 15 the compiler can renumber synthesis tests
+without changing rule order or diagnostic entry numbers. In programs
+with more than 32 synthesis tests it counts references in the emitted
+blocks and diagnostics. A shared prefix contributes once per block.
+The 32 most frequent tests get one-byte operands and the next 4,064
+get two-byte operands. The bundle stores synthesis indices without
+the two flag bits, so indices 32 through 127 still fit in one byte
+there. Within the two-byte VM group, the compiler gives those 96 slots
+to the tests used most often in synthesis alone. Original test order
+breaks frequency ties.
+
+Within each resulting range the compiler groups tests by feature,
+comparison and argument, using final set numbers for membership tests.
+Renumbering runs after rule validation and set interning. It leaves
+the diagnostic-only suffix in place and rewrites both sets of
+references. The reference check compares the emitted program, including
+diagnostic entries, with the original model.
+Readers need only the stored indices and do not assume any ranking.
+
+Types 12 through 15 encode diagnostic clauses as `c - 1` operations followed by
+an implicit unconditional clause. Each operation appends one positive
+test to a prefix. Its unsigned LEB128 value shifted right by two gives
+the test index. The low two bits give the number of clauses to emit.
+When those bits are 3, add the following unsigned byte to 3. Emit the
+current prefix and remove its final test once per emitted clause.
+For example, starting with the empty prefix, appending A, B and C with
+counts 0, 0 and 3 produces the clauses ABC, AB and A before the implicit
+default. Depth must stay in 0 through 128 and end at zero.
+The evaluator needs only the length of the mismatched suffix and the
+number of clauses passed. Synthesis skips this stream entirely.
+
+The other streamed outputs and diagnostics use the following clauses.
+
+1. A synthesis clause has a length byte, its test operands and an
+   unsigned LEB128 result. For type 8 this must be an existing record
+   number. For type 9 the integer must fit in `0..INT32_MAX`. Type 10
+   rejects any result above one.
+2. A diagnostic clause omits the result. Its zero-based position
+   in this list is the entry number. The list contains exactly `c` clauses.
+
+Narrow operands use one byte per new test. The low seven bits give
+the zero-based test index and the high bit negates it. Wide operands
+use a full byte for each index. In a wide synthesis clause with `n`
+new tests, `ceil(n / 8)` bytes immediately before the indices give
+their negation bits, least significant bit first. Unused high bits
+must be zero. Wide diagnostic clauses use only positive predicates
+and omit these bytes.
+
+Extended operands occupy two bytes each, low byte first. Bits 0 to
+14 give the test index. Bit 15 negates a synthesis test and must
+be zero in a diagnostic clause. The prefix length counts tests in
+every layout, independent of the number of bytes each takes.
+
+Length bytes 0 through 128 give the literal number of tests. For
+larger bytes the low four bits give the number of initial tests reused
+from the previous clause (1 through 15). Bits 4 through 6 count the
+new tests that follow (0 through 7). For example, after a clause
+testing A, B and C, the narrow bytes `92 05` in hexadecimal test A, B
+and predicate 5. A wide synthesis clause uses `92 00 05` for the
+same conditions or `92 01 05` to negate the last one. Reuse includes
+each test's polarity. The prefix must fit
+the preceding decoded clause and cannot cross a list boundary. The
+decoded length must fit the applicable test count. A length byte
+above 128 with a zero low nibble is invalid.
+
+The evaluator remembers how many consecutive initial tests passed.
+If the next clause reuses more tests than passed, it must fail too.
+Otherwise evaluation starts at the new tests. The inspector reconstructs
+the entire clause to display the inherited conditions. Readers predating
+this extension reject programs that use prefix lengths. Rebuild the
+compiler and runtime together when producing new packs.
+
+In each list the first clause whose conditions all hold wins.
+The last clause must be the only unconditional one. Zero bytes pad
+the complete program to a word boundary. The loader verifies all spans,
+features, operands, records, counts, final clauses and padding.
+
+In the earlier mask layout, test zero sets bit zero. Each row
+contains a 16-bit mask, 16-bit required bits and a 32-bit record number.
+The first row with `(key & mask) == bits` wins. Diagnostic rows follow
+with the same layout and return explicit entry numbers. Each list must
+end in its only zero mask.
 
 | # | Table | Contents |
 |---|---|---|
@@ -378,10 +1115,29 @@ Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, 
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, and check inputs |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length, flag, pitch count, height or placement programs |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
-| 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |
+| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4 |
+
+**`YES` (format 4).** Branch programs fill `NODE` in output order with
+no gaps. For every byte position `b = 0, 64, 128, ...` less than the
+length of `NODE`, take the instruction that contains byte `b`. Let `p`
+be its starting offset and `r` the number of leaves before that
+instruction in its own output. The word at index `b / 64` is
+`(r << 4) | (b - p)`. A test occupies at most twelve bytes. The
+compiler falls back to format 3 for a model if any output has more
+than 2²⁸ leaves. Older readers reject format 4.
+
+The evaluator walks to a leaf without consulting the index. When a
+caller requests the entry number it starts at the checkpoint for
+the leaf's block, or at the root with rank zero if that root lies
+in the same block as the leaf. Counting leaves up to the selected
+instruction takes a scan of at most 74 bytes. It never crosses into
+another output. The bundle filter omits the index. Its decoder
+tracks pending children to recognise each new root and rebuilds the
+words as it emits instructions. The model reader checks every word
+and requires exactly `ceil(NODE.n / 64)` words.
 
 **`YES` (format 3).** Every test has two branches, so a tree of `L` leaves has `L - 1` tests. Numbered `0..L-2` in pre-order, the tests of the "yes" subtree of test `k` are `k+1 .. k+y[k]-1` and its "no" subtree begins at test `k + y[k]`. A walk that keeps the test number `k` and the number `r` of the first leaf below it (0 at the root) goes to `k + 1` on yes and to `k + y[k]`, with `r += y[k]`, on no; at the leaf, `r` is the leaf's number, in time proportional to the depth. The runs of the trees follow each other in the order of their outputs in `OUT`, so the run of a tree output starts at the sum of `c - 1` (`c`, the leaf count) over the tree outputs before it, and `YES` holds exactly the sum over all of them. `clarus_clm_open` checks every count against its tree. The bundle's `CLM2` pre-filter does not store `YES`: the decoder rebuilds it from the node stream, and the encoder keeps the filter only where the round trip gives the same bytes.
 
@@ -394,20 +1150,73 @@ Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, 
 ```text
 clarus-datac [options] -o OUT FILE...
 clarus-datac [options] --embed SYMBOL -o OUT.c FILE...
-clarus-datac [options] --check FILE...
+clarus-datac [options] --check [--against PACK] FILE...
+clarus-datac --audit-rules PACK
+clarus-datac --list-groups FILE...
+clarus-datac --bundle [--rules] -o OUT.c [TAG=PACK...]
 clarus-datac [options] --dump PACK [--as KIND[:NAME]]
-clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK | FILE...) NAME=VALUE...
-clarus-datac [options] --eval MODEL (--pack PACK | FILE...)   < queries
+clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
+clarus-datac [options] --eval MODEL (--pack PACK [--symbols] | [--preview] FILE...)   < queries
 clarus-datac --kinds
 ```
+
+`--list-groups` compiles the given source files and writes a tab-separated
+row for each [shared sound group](GROUPS.md). The first field is the
+group name. The remaining fields are the inventory sounds in ID order,
+using `pause` for silence. Supply the inventory, mouth shapes, features
+and groups. Local lists belong to individual files and are omitted.
+For example, the following lists the French groups.
+
+```sh
+cd lang/frfr/data
+../../../zig-out/host/clarus-datac --root ../../.. --list-groups phones.tsv mouth.tsv phones-features.tsv groups.rules
+```
+
+`--preview` works only with `--eval` on source files. It reports
+unreachable selector clauses as warnings so that [group edits](GROUPS.md)
+can be inspected before resolving them. Syntax, binding and diagnostic
+checks still apply. The option cannot write a pack or verify a migration.
+
+`--check` tests programs against the supplied reference models. A
+[layout](LAYOUTS.md) cannot serve as a reference. Add `--against PACK`
+to compare the verified program sections with a separate build. This
+compares schema, count, size and payload for each supplied `rules/seg`,
+`model/timing`, `model/pitch`, `model/targets` and `model/voice` section. The pack may
+contain additional sections. Its source manifest may differ.
+
+`--fuse-rules` applies to `-o` and `--check`. Use the same switch on
+both sides of a comparison with `--against`. The output path uses
+layouts. The check path verifies rule answers against the reference
+before comparing compiled sections. A plain reference model passed
+to `-o` cannot acquire the fused marker by enabling this option.
+
+`--audit-rules` verifies the pack and opens each `model/` section.
+It counts fixed and programmable outputs, reports fused maps separately
+and names each remaining unmarked integer or record tree. It fails on
+an unmarked tree, an invalid
+model or a pack without any model rule outputs. It excludes tables,
+formulas and the separate segment VM from the count. The audit
+examines only the sections present. Use `--check` with the sources
+to compare their behavior with the reference.
+
+When querying a compiled pack with `--symbols`, `--eval` and `--explain` accept inventory
+sound and phoneme names on features of those domains. Numeric IDs take
+priority in pack queries. Supplying the source files also enables source
+locations and the complete feature vocabularies.
 
 Options:
 - `--schema FILE` — Substitute a custom feature list (`SET NAME int` or `SET NAME cat DOMAIN`, one per line, `#` comments) in place of the compiled-in schema.
 - `--root DIR` — Base directory for resolving `notices/` (default `.`).
+- `--rules` — With `--bundle`, print the reconstruction rules and exception counts to standard output.
 
 Exit status: `0` success, `1` validation/pack error (`clarus-datac: PATH:LINE: message`), `2` CLI usage error, `3` out of memory.
 
-Compilation runs in phase order (`language`, `charset`, `inventory`, `features`+`mouth`, `presets`+`codes`+`table`, `setup`, `dict`+`lexicon`+`lts`, `model`), writes sections in sorted name order, and appends `manifest`. `clarus-datac` compiles `src/model/feat_schema.c`, `src/pack/pack.c`, and `src/pack/clm.c` directly so schema binding and model evaluation match the runtime library identically.
+Compilation starts with `language`, `charset` and `inventory`, then reads
+`features` and `mouth`. The table phase includes `presets`, `codes`, `table`
+and `groups`. Timing, pitch and acoustic rules compile in the `setup`
+phase, before `dict`, `lexicon` and `lts`. The final phase handles
+`segments`, `layout` and `model`. The compiler writes sections in sorted
+name order and appends `manifest`. `clarus-datac` compiles `src/model/feat_schema.c`, `src/pack/pack.c`, and `src/pack/clm.c` directly so schema binding and model evaluation match the runtime library identically.
 
 ## 7. Adding a data back end
 

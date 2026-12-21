@@ -1,0 +1,59 @@
+#: clarus-data 1
+#: kind pitch
+#: lang engb
+#: origin measured
+#: source Settings and target ownership inferred from the Clarus engb pitch.clm model at 3e41be0
+#: corpus Existing Clarus pitch measurements documented in that model
+
+height-order backward
+locate-syllable target-time
+
+accent-targets opening stress-low stress-high optional-low-1 optional-stress-low ending
+assign-to-emitter opening stress-high optional-low-1 optional-stress-low
+count-from accent
+ordinary-third-height 50%
+
+ownership
+
+nuclear-final
+# Long syllables can borrow the preceding floor only after these
+# six segment classes. Require at least 162 ms of nucleus.
+within syllable-duration=at-least-363ms
+  when previous-class!=vowel,glide,liquid,nasal,fricative,stop -> current
+  when nucleus-duration=under-162ms -> current
+  within nucleus-duration=at-least-241ms
+    when phrase-syllables=under-26 -> previous
+    otherwise -> current
+  end
+  within syllable-duration=under-405ms
+    when word-class=at-least-verb target-gap=at-least-116ms -> previous
+    otherwise -> current
+  end
+  when coda-class=nasal last-class=under-1 -> current
+  when coda-class!=glide,liquid,nasal,fricative syllable-duration=under-428ms -> current
+  otherwise -> previous
+end
+# Shorter syllables in either of the first two positions distinguish
+# function words from content words and verbs.
+within syllable-in-phrase=under-2
+  within word-class=at-least-content
+    when syllable-duration=at-least-277ms previous-class=vowel,glide,liquid,nasal,fricative,stop nucleus-duration=at-least-174ms -> previous
+    otherwise -> current
+  end
+  when boundary-tone!=low -> previous
+  within target-gap=under-197ms
+    when target-gap=at-least-163ms nucleus-duration=at-least-271ms phrase-index=under-1 -> previous
+    otherwise -> current
+  end
+  when nucleus-duration=under-261ms target-gap=at-least-203ms -> current
+  otherwise -> previous
+end
+# Later in the phrase a long nucleus suffices. For intermediate
+# lengths require a short segment sequence and check the preceding gap.
+when nucleus-duration=at-least-262ms -> previous
+when nucleus-duration=under-176ms -> current
+when word-class=under-content -> current
+when syllable-size=at-least-3 -> current
+when syllable-duration=under-270ms -> current
+when target-gap=at-least-380ms previous-class=vowel -> current
+otherwise -> previous

@@ -1,0 +1,699 @@
+#: clarus-data 1
+#: kind adjustments
+#: lang esus
+#: origin measured
+#: source Target spans and voice adjustments of the Clarus esus targets.clm model at 36d248a
+#: corpus Existing Clarus target measurements documented in that model
+
+# Raise the pole at both endpoints and the zero at its single target.
+adjust FNP FNZ
+when sound=nasals voice=female -> +50Hz*2 +100Hz
+when sound=nasals -> keep*2 keep
+otherwise -> keep*2 keep*2
+
+adjust DI
+otherwise -> idle*2
+
+adjust OQ
+when voice=female -> idle*2
+otherwise -> keep*2
+
+# Hold flutter and the tracheal pole and zero over the same span.
+hold FL=0 FTP=250Hz FTZ=250Hz
+when syllable=first -> transition-end..syllable-end
+when join=none,pause after!=pause -> omit
+when join=none,pause next-join=none -> start..syllable-end
+otherwise -> transition-end..release
+
+group plain-b l r s y
+
+# Keep B and l. The sound before b decides whether to use its resting width.
+adjust B1
+when sound=B,l -> keep*2
+when voice!=female -> keep*2
+when sound=b after=plain-b -> keep*2
+when sound=b -> idle*2
+when before=nasals next-join=word -> idle*2
+when sound=e before=nasals -> idle+150Hz*2
+when sound=N before!=nasals -> narrow(120Hz)*2
+when sound=ng,v,Z,edge,unlisted before!=nasals -> narrow(30Hz)*2
+when before=w after=R -> idle+150Hz*2
+when sound!=a,o before=w -> idle*2
+when sound=a before=w stress=none -> idle*2
+when sound=e after!=R syllable-size!=under-5 -> idle+150Hz*2
+when before!=nasals,y after=b,j -> idle*2
+when before=y after=j two-back!=e -> idle*2
+when sound=e after=b next-join=none -> idle+150Hz*2
+when before=y after=j syllable-size=under-5 -> idle+200Hz*2
+when before=y two-ahead!=nasals -> idle*2
+when before=y after=R -> idle+150Hz*2
+when before!=nasals,w -> idle*2
+when sound=pause,D,d,g,k,m,n,r,s,z -> idle*2
+when sound=y next-join!=pause -> idle+150Hz*2
+when before=N next-join!=pause -> idle+200Hz*2
+when sound=a after!=a,e,k,l,n,s,t -> idle+200Hz*2
+when sound=a before=w -> idle*2
+when before=w after=L,l,r -> idle+250Hz*2
+when before=w -> idle*2
+when sound!=o,u,y -> idle+200Hz*2
+when next-join=pause -> idle*2
+otherwise -> idle+250Hz*2
+
+adjust B2
+when sound=B,l before!=ng -> keep*2
+when sound!=b,m,n,w,ng,v,Z,edge,unlisted before!=m,n,w,ng voice=regular-female -> idle*2
+when voice!=regular-female -> keep*2
+when sound=n -> idle+400Hz*2
+when sound=m -> idle+100Hz*2
+when sound=ng,v,Z,edge,unlisted -> idle+600Hz*2
+when sound=w next-join=syllable -> idle*2
+when sound=pause,D,a,d,e,g,i,k,r,s,y,z -> idle*2
+when sound=B,l,w before=ng -> idle*2
+when sound=b after=plain-b -> keep*2
+when sound=b -> idle*2
+when before!=voiced -> idle*2
+when sound=w -> keep*2
+when before=nasals next-join=word -> idle*2
+when before=nasals -> idle+100Hz*2
+when sound!=o -> idle*2
+when after=liquids -> idle+100Hz*2
+otherwise -> idle*2
+
+adjust B3
+when sound=B,l,w,ng voice!=regular-female -> keep*2
+when sound=ng -> idle+90Hz*2
+when voice!=small-or-whisper -> keep*2
+when sound=n -> idle-140Hz*2
+when sound=m -> idle-105Hz*2
+when sound=N -> idle+115Hz*2
+when sound!=b,i -> idle*2
+when sound=i next-join=word -> idle*2
+when sound=i before=nasals -> idle+150Hz*2
+when sound=i -> idle*2
+when after=plain-b -> keep*2
+otherwise -> idle*2
+
+adjust B4
+when sound!=B,R,b,l,r before!=m,n,w,ng voice=female -> idle*2
+when sound=B,R,l,r -> keep*2
+when voice!=female -> keep*2
+when sound!=b,o before=w -> idle*2
+when sound=b after=plain-b -> keep*2
+when sound=pause,D,a,b,d,e,g,i,k,m,n,s,w,y,z -> idle*2
+when before=nasals next-join=word -> idle*2
+when before=nasals -> idle-50Hz*2
+when after=liquids -> idle-50Hz*2
+otherwise -> idle*2
+
+adjust B5
+when voice!=female -> keep*2
+when sound!=B,e,y before=N -> idle*2
+when sound=e before=L,y after=b next-join=none -> idle+50Hz*2
+when sound!=B,b before!=nasals after!=R syllable-size=under-5 -> idle*2
+when sound=e before!=nasals after!=R -> idle+50Hz*2
+when sound=b after!=vowels,l,r,s,y -> idle*2
+when sound=B,b before=a,e,i,l,o,r,u,w,y -> keep*2
+when sound=B,b after=vowels,l,r,s,y -> idle*2
+when sound=B -> keep*2
+when before=nasals next-join=word -> idle*2
+when sound=e,y before=nasals -> idle+50Hz*2
+when before!=m,n,w,y,ng after=R -> idle*2
+when before!=nasals after=R two-ahead=nasals -> idle+50Hz*2
+when before!=nasals after=R -> idle*2
+when sound=f,i,k,l,m,n,p,r,s,t,w,y,ng before!=nasals -> idle*2
+when before!=nasals -> idle-50Hz*2
+when sound!=pause,D,a,d,g,i,k,l,m,n,r,s,w,z -> idle-50Hz*2
+otherwise -> idle*2
+
+group fixed-fifth S d f p s t z
+
+# At the start of a syllable r keeps both points. Check the right context elsewhere.
+adjust F4
+when sound=r join!=none -> keep*2
+when sound=r before!=vowels-or-pause,y -> keep
+when sound=postalveolars before=o -> keep
+when sound!=pause,G,R,a,e,g,i,k,o,r,u,w,ng -> keep*2
+when sound!=rhotics voice=regular-female -> idle*2
+when sound!=rhotics -> keep*2
+when before=pause,u after=vowels -> keep*2
+when sound=r next-join!=word -> keep
+when sound=r before=pause,u -> keep
+when sound=r -> keep*2
+when after=alveolars -> keep
+otherwise -> keep*2
+
+adjust F5
+when voice!=female -> keep*2
+within sound=s,t
+    when before=S -> keep*2
+    when before=d,l two-back=liquids -> keep*2
+    when before=d,l stress=none -> keep*2
+end
+when sound=d,s,t,z formants=at-least-4 rate=8k -> idle-capped*2
+when voice!=regular-female -> keep*2
+when sound=fixed-fifth -> keep*2
+when sound=B,D,L,N,R,b,m,n,r,y,ng -> keep*2
+otherwise -> idle*2
+
+# Overall frication
+
+group short-frication-right except B G L N S f k p r s t z ng v Z
+group short-frication except L S b d g j k p r s t v Z
+group plain-lookahead except pause S f j k p s t
+
+# Check segment position and place when deciding the number of points.
+adjust AF
+when sound=S,j,s,v,Z before=pause two-back=d tail=under-3ms place!=labial,velar -> keep*3
+when sound=short-frication -> keep*2
+when sound!=r before=pause tail=at-least-16ms -> keep*4
+when sound!=r tail=at-least-16ms -> keep*6
+within tail=at-least-3ms
+    when sound=d,s,t before=pause -> keep*5
+    when sound!=r before!=nasals -> keep*4
+    when sound=L,b,d,g,v,Z -> keep*2
+    when sound!=r -> keep*4
+end
+within place=labial,velar
+    when sound!=S,j,r,s,v,Z -> keep*2
+    within sound!=r
+        when voice!=female -> keep*2
+        when before=pause,a,o,u,w -> -5dB*2
+        otherwise -> -10dB*2
+    end
+end
+when sound=S,j,s,v,Z before=voiceless-stops two-back=p -> keep*3
+when sound=S,j,s,v,Z before=o after=e two-back=B,t -> keep*3
+when sound!=r before=B,G,R,b,d,g,l,z stress=none -> keep*2
+when sound!=r two-back=l segment-index=under-2 -> keep*3
+when sound=S,j,s,v,Z after=e two-back=nasals three-ahead=vowels -> keep*3
+within sound!=r before=B,G,R,b,d,g,l,z
+    when after!=a -> keep*3
+    when two-back=r -> keep*2
+    otherwise -> keep*3
+end
+when sound!=S,j,r,s,v,Z two-back!=l -> keep*2
+within sound!=r
+    when two-back=l three-ahead=D,d,e,i,k,p,s,t syllable-size=at-least-4 -> keep*3
+    when after=i two-back=l three-ahead=D,d,e,i,k,p,s,t -> keep*3
+    when two-back!=l three-ahead!=u,w,y next-join!=word -> keep*3
+end
+within two-back=l
+    when before=vowels three-ahead=D,d,e,i,k,p,s,t next-stress=none -> keep*2
+    when sound!=r two-ahead!=stops -> keep*3
+    when sound!=r three-ahead=D,d,e,i,k,p,s,t -> keep*3
+    when before=vowels -> keep*2
+end
+within next-join!=word
+    when before=a two-ahead=m three-ahead!=u -> keep*2
+    within sound!=r
+        when three-ahead!=u -> keep*3
+        when next-stress!=none -> keep*3
+        when two-back=d -> keep*2
+        otherwise -> keep*3
+    end
+end
+when sound!=r two-back=s two-ahead=B,D -> keep*2
+when sound!=r two-back!=p two-ahead=B,D -> keep*3
+within two-ahead!=plain-lookahead
+    when before=e after=u -> keep*2
+    when sound!=r after=u -> keep*3
+    when before=o two-back=B,t -> keep*2
+end
+within two-ahead=plain-lookahead
+    within sound!=r
+        when two-back=p -> keep*2
+        when after=e three-ahead!=b -> keep*3
+        when after!=a two-back=y -> keep*3
+    end
+    when before=a two-back=y three-ahead!=b -> keep*2
+    when sound!=r two-back=y -> keep*3
+    when before=e three-ahead!=b previous-stress=edge -> keep*2
+    when sound!=r three-ahead!=b -> keep*3
+end
+within sound!=r
+    when two-back!=L,R,n,r three-ahead=vowels -> keep*3
+    when two-back!=L,R,r,w,y three-ahead=p -> keep*3
+    when after!=a two-back=L,R,r -> keep*3
+    when before!=o three-ahead=p -> keep*2
+    when before!=o three-ahead=e -> keep*2
+    when two-back!=L,R,r two-ahead!=plain-lookahead -> keep*3
+    when two-back=n -> keep*2
+    when two-ahead=plain-lookahead -> keep*3
+    otherwise -> keep*2
+end
+when before=short-frication-right -> keep*2
+when voice=small-or-whisper -> keep*2,tilt(-20@18)*2
+otherwise -> keep*2,tilt(-20)*2
+
+# Spectral tilt
+
+group tilt-fricatives D v Z
+group rate-sensitive G z
+group tilt-two-ahead G a e i j l o p r t u w y
+group short-tilt-left B S f j s
+group extended-tilt-left pause B S b d f j k p s
+group plain-tilt context-except B D G N R S b g z ng v Z
+
+# With fewer than four formants, add a quarter of live tilt and 4 dB
+# to idle. Otherwise add five quarters of live tilt to the
+# measured level. Both points receive the same adjustment.
+pattern formant-tilt TL
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> tilt(50)*2
+end
+
+# Check the narrow duration windows first. G and z can depend
+# on the rate, stress and where the next syllable starts.
+adjust TL
+when sound=d voice=regular-female interior=at-least-40ms interior=under-59ms formants=under-5 tail=at-least-3ms -> keep*4
+within tail=under-3ms
+    when sound=tilt-fricatives before!=pause voice=regular-female stress!=none interior=at-least-35ms interior=under-74ms formants=under-5 transition=under-41ms -> keep*2
+    when sound=y next-join!=none -> shared
+    when sound=rate-sensitive before!=pause rate!=8k -> idle*2
+end
+when sound!=plain-lookahead tail=at-least-3ms -> keep*4
+within tail=under-3ms
+    when sound=y before!=vowels stress!=none -> shared
+    when sound=y stress!=none -> idle*2
+    within voice=female
+        within sound=z stress=none rate=8k
+            apply formant-tilt
+        end
+        when sound=m before!=pause -> idle-5dB*2
+        when sound=m stress!=none -> idle-5dB*2,idle*2,keep*2
+        when sound=m -> idle-5dB*2
+    end
+    when sound=m before=pause -> keep*2,idle*2,keep*2
+    when sound=nasals voice!=female -> keep*2
+    when sound=R,l,n,r,ng before!=r,ng -> idle*2
+    when sound=L,N,g,t,edge,unlisted voice=regular-female interior=at-least-35ms -> idle+5dB@zero(15dB)*2
+    when sound=R,l,n,o,r,u,ng stress=none -> idle*2
+    when sound=back-vowels voice=female -> idle-1dB*2
+    when sound!=w before=o voice!=female word-accent=0 segment-index=at-least-2 -> idle*2
+    within sound=w
+        when before!=vowels stress=none -> shared
+        within voice=female
+            when stress=none -> idle*2
+            when after=vowels -> shared
+            when before!=r,ng -> idle*2
+        end
+    end
+    when sound=R,l,n,r,w,ng voice=female -> shared
+    when sound=w next-join!=none -> shared
+end
+when sound!=d before=nasals tail=at-least-3ms -> keep*2
+when sound!=liquids,d tail=at-least-3ms -> keep*4
+when sound=glides before=vowels voice!=female -> idle*2
+when sound=glides voice!=female -> shared
+when sound=y before!=G,R,b,d,f,i,k,l,m,p,s,t,z -> idle*2
+when sound=y -> shared
+within tail=at-least-3ms
+    when sound!=d voice=female -> idle*2,keep*2
+    when sound!=d -> keep*4
+    when after=pause,l,m,n,edge -> keep*4
+    when voice!=female -> idle*2,keep*2
+    when formants=at-least-5 -> idle@floor(10dB)*2,keep*2
+    when voice=regular-female interior=under-59ms -> idle+2dB*2,keep*2
+    when voice=regular-female -> idle+3dB*2,keep*2
+    when formants=under-4 -> idle+tilt(10)+4dB*2,keep*2
+    otherwise -> idle*2,keep*2
+end
+when sound=G,g before=pause voice!=female -> idle*4,keep*2
+when sound!=extended-tilt-left voice!=female -> idle*2
+when sound=vowels stress=none -> idle+2dB*2
+when sound=vowels -> idle+1dB*2
+when before=l voice!=female stress!=none -> keep*2
+when sound=rate-sensitive stress!=none rate!=8k -> idle*4,keep*2
+when sound=rate-sensitive rate!=8k -> idle*2
+when sound=z join=none formants=at-least-4 -> tilt(50)*2
+within sound=rate-sensitive before=a,d,e,i,m,o,r,u,w,y
+    apply formant-tilt
+end
+within sound=G before!=l stress=none
+    apply formant-tilt
+end
+within formants=at-least-4
+    when sound=rate-sensitive join!=none -> idle+tilt(10)*2
+    when sound=G stress!=none -> tilt(50)*2,idle*2,keep*2
+    when sound=G -> idle+tilt(10)*2
+end
+when sound=rate-sensitive before!=pause -> idle+tilt(10)+4dB*2
+when sound=rate-sensitive -> idle+tilt(10)+4dB*2,idle*2,keep*2
+when before=l voice!=female segment-index=at-least-2 -> idle*2
+within sound=L,N,g,t,edge,unlisted
+    when formants=at-least-5 -> idle+5dB@zero(15dB)*2
+    when voice!=regular-female -> idle+5dB*2
+    when stress=none interior=at-least-30ms -> idle+5dB@zero(15dB)*2
+end
+within formants=at-least-5
+    within stress!=none
+        when sound=tilt-fricatives join!=none -> idle@floor(10dB)*2
+        when sound=tilt-fricatives next-stress=none -> idle@zero(20dB)*2
+        when before=l next-stress=none -> keep*2
+        when sound=tilt-fricatives before=pause -> idle@zero(30dB)*2
+        when sound=tilt-fricatives -> idle@floor(10dB)*2
+    end
+    when sound=tilt-fricatives after=liquids -> idle@zero(30dB)*2
+    when sound=tilt-fricatives -> idle@zero(20dB)*2
+    when before=l next-stress=none segment-index=at-least-2 -> idle@zero(20dB)*2
+    when before=l segment-index=at-least-2 -> idle@floor(10dB)*2
+end
+when sound!=tilt-fricatives before=l voice!=regular-female stress!=none -> keep*2
+when before=l voice!=regular-female formants=under-4 segment-index=at-least-2 -> idle+tilt(10)+4dB*2
+when sound!=extended-tilt-left voice=regular-female interior=under-30ms -> idle+2dB*2
+within before=l
+    when voice=regular-female interior=under-30ms segment-index=at-least-2 -> idle+2dB*2
+    when voice!=regular-female segment-index=at-least-2 -> idle*2
+    when sound!=tilt-fricatives stress=none next-transition=under-44ms -> keep*2
+    when sound!=tilt-fricatives stress=none segment-index=at-least-2 -> idle+3dB*2
+    when sound=extended-tilt-left -> keep*2
+end
+within sound=tilt-fricatives
+    when voice!=regular-female formants=under-4 -> idle+tilt(10)+4dB*2
+    when voice!=regular-female -> idle*2
+    when before!=pause stress!=none interior=at-least-35ms -> idle+3dB*2
+    when stress!=none interior=under-74ms transition=under-41ms -> idle+2dB*2
+    when duration=at-least-81ms transition=under-14ms -> keep*2
+    within stress=none
+        when duration=at-least-80ms -> idle+3dB*2
+        when after=liquids -> idle+2dB*2
+        when interior=under-44ms -> keep*2
+        otherwise -> idle+3dB*2
+    end
+    when transition=under-41ms -> keep*2
+    when interior=at-least-35ms -> idle+3dB*2
+end
+when sound!=extended-tilt-left -> idle+2dB*2
+when before=o rate!=8k word-accent=0 segment-index=at-least-2 -> idle*2
+when before=e three-ahead=postalveolars word-accent!=-1 -> keep*2
+within before=d
+    within stress!=none
+        when two-back!=liquids -> keep*2
+        when voice!=female -> idle*2
+        when formants=at-least-5 -> idle@zero(20dB)*2
+        within voice=regular-female
+            when interior=under-35ms -> idle+2dB*2
+            when interior=under-52ms -> keep*2
+            otherwise -> idle+3dB*2
+        end
+        when formants=under-4 -> idle+tilt(10)+4dB*2
+        otherwise -> idle*2
+    end
+    when voice=female next-stress=none formants=at-least-5 -> idle@zero(20dB)*2
+    when sound!=short-tilt-left voice!=regular-female -> keep*2
+    when voice!=female -> idle*2
+    when sound=short-tilt-left formants=at-least-5 -> idle@floor(10dB)*2
+    when formants=at-least-5 -> keep*2
+    when voice=regular-female interior=under-30ms -> idle+2dB*2
+    when sound!=short-tilt-left -> keep*2
+    within voice=regular-female
+        when interior=at-least-44ms -> idle+3dB*2
+        when transition=under-31ms -> keep*2
+        otherwise -> idle+3dB*2
+    end
+    when formants=under-4 -> idle+tilt(10)+4dB*2
+    otherwise -> idle*2
+end
+within before=o word-accent=0 segment-index=at-least-2
+    apply formant-tilt
+end
+when before!=plain-tilt stress!=none -> keep*2
+when before=plain-tilt two-back=p voice!=female word-accent=0 segment-index=at-least-2 -> idle*2
+within sound=short-tilt-left before!=plain-tilt
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when next-join!=word word-accent=-1 -> keep*2
+when three-ahead!=postalveolars word-accent!=-1,0 -> keep*2
+when before!=plain-tilt -> keep*2
+within three-ahead=postalveolars word-accent!=-1
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+within word-accent=0
+    when two-back!=d,k segment-index=under-2 -> keep*2
+    when two-back=p rate!=8k -> idle*2
+    within two-back=p
+        apply formant-tilt
+    end
+    within segment-index=under-2
+        within two-back=d
+            when after!=e -> keep*2
+            when voice!=female -> idle*2
+            within rate=8k
+                apply formant-tilt
+            end
+            otherwise -> idle*2
+        end
+        when three-ahead!=glides -> keep*2
+        when voice!=female -> idle*2
+        within rate=8k
+            apply formant-tilt
+        end
+        otherwise -> idle*2
+    end
+    when two-ahead=B,G,N,a,e,i,k,n,o,r,u,w,y -> keep*2
+    when voice!=female -> idle*2
+    within rate=8k
+        apply formant-tilt
+    end
+    otherwise -> idle*2
+end
+when two-ahead!=tilt-two-ahead next-stress!=none -> keep*2
+when three-ahead=d voice!=female -> idle*2
+when three-ahead=d rate!=8k -> idle*2
+when before=e two-back=liquids voice!=female -> idle*2
+within three-ahead=d
+    apply formant-tilt
+end
+when before=e two-back=liquids rate!=8k -> idle*2
+when two-ahead!=tilt-two-ahead voice!=female -> idle*2
+within before=e two-back=liquids
+    apply formant-tilt
+end
+within two-ahead!=tilt-two-ahead rate=8k
+    apply formant-tilt
+end
+when two-ahead!=tilt-two-ahead -> idle*2
+when before=e -> keep*2
+when three-ahead!=D -> keep*2
+when before=stops -> keep*2
+when voice!=female -> idle*2
+within rate=8k
+    apply formant-tilt
+end
+otherwise -> idle*2
+
+# Aspiration amplitude
+
+group friction-left S f j s z v Z
+group stop-context B D G b g k p t edge
+group unvoiced-context f k p s t
+group short-aspiration D j s
+
+pattern aspirated-release AH
+    when voice=regular-female rate=8k -> tilt(-25)*2
+    when voice!=small-or-whisper -> tilt(-20)*2
+    when formants=under-4 -> tilt(-25@18)*2
+    otherwise -> tilt(-20@18)*2
+end
+
+pattern breathy-release AH
+    when voice=regular-female -> breath(-5dB+tenth(idle-1dB))*2
+    otherwise -> breath(-5dB+tenth(idle))*2
+end
+
+pattern low-breathy-release AH
+    when voice=regular-female -> breath(-6dB+tenth(idle-1dB))*2
+    otherwise -> breath(-6dB+tenth(idle))*2
+end
+
+# For b, a following vowel takes four points. A following n
+# and the other short contexts take two.
+adjust AH
+when sound=short-aspiration -> keep*2
+when sound=l segment-index=at-least-2 -> idle*2
+when sound=voiced-stops before=n -> keep*2
+when sound=p,t before=m,n,t -> keep*2
+when sound=b before=vowels -> keep*4
+when sound=b -> keep*2
+when sound=d,g,k before=j,m,s,t -> keep*2
+when sound=stops before!=pause -> keep*4
+within sound=d,g,k,t
+    apply aspirated-release -> keep*4,...
+end
+within sound=glides
+    within voice!=female
+        when two-ahead=edge -> tilt(4)-2dB*2
+        when before!=vowels -> shared
+        when next-join=none -> idle*2
+        otherwise -> shared
+    end
+    within segment-index=at-least-2
+        when after=liquids -> idle*2
+        when before=pause -> breath(-6dB+tenth(idle))*2
+        otherwise -> shared
+    end
+    when two-back!=r next-class!=vowel,glide,liquid -> shared
+    when next-join=word next-class=vowel,glide,liquid -> shared
+    when before!=r,z,ng next-class!=vowel,glide,liquid -> breath(-5dB+tenth(idle-4dB))*2
+end
+when sound=l,w,y before!=r,z,ng -> idle*2
+when sound=l,w,y voice=female -> shared
+when sound=vowels two-ahead=edge voice!=female -> idle*2,tilt(4)-2dB*2
+when sound=vowels,l voice!=female -> idle*2
+when sound=a before=y after=j two-back!=a stress!=none -> idle-11dB*2
+when sound=a before!=pause,L,N,S,b,d,g,m,n,ng,v,Z,edge,unlisted two-ahead!=ng stress!=none -> idle-8dB*2
+within sound=back-vowels
+    within before=nasals
+        within stress=none
+            when next-stress!=none -> idle+3dB*2
+            when next-join!=none -> idle+6dB@floor(3dB)*2
+            otherwise -> idle+3dB*2
+        end
+        when next-join=word -> nonzero-idle+3dB*2
+        otherwise -> idle*2
+    end
+    within stress=none
+        when two-ahead!=nasals,edge -> idle+6dB@floor(3dB)*2
+        when two-ahead!=nasals phrase-type=0 -> idle+2dB@floor(3dB)*2,breath(-5dB+tenth(idle))*2
+        when two-ahead!=nasals -> idle+6dB@floor(3dB)*2,breath(-4dB+tenth(idle-4dB))*2
+    end
+    when two-ahead=edge phrase-type!=0 -> nonzero-idle+3dB*2,breath(-5dB+tenth(idle+3dB))*2
+    within two-ahead=edge
+        apply breathy-release -> idle-1dB*2,...
+    end
+    within stress!=none
+        when after!=liquids -> nonzero-idle+3dB*2
+        when before=w -> idle*2
+        otherwise -> nonzero-idle+3dB*2
+    end
+    when before=glides -> idle+3dB*2
+    otherwise -> idle+6dB@floor(3dB)*2
+end
+within sound=a two-ahead!=edge stress=none
+    when next-join!=none next-stress=none -> idle-5dB@floor(3dB)*2
+    when before=nasals -> idle-8dB@floor(3dB)*2
+    when next-stress!=none -> idle-5dB@floor(3dB)*2
+    when before=pause,L,S,g,z,v,Z,edge,unlisted -> idle-8dB@floor(3dB)*2
+end
+when sound=a before=nasals stress!=none word=last -> idle-8dB*2
+when sound=pause,B,G,N,S,f,m,n,z,ng before!=pause -> keep*2
+within sound=pause,B,G,N,S,f,m,n,p,z,ng
+    apply aspirated-release -> keep*2,...
+end
+when sound!=rhotics before!=D,R,b,d,g,j,l,m,n voice!=female -> keep*4
+within stress=none
+    when sound!=L,R,r before=w after=liquids -> idle-5dB@floor(3dB)*2
+    within sound!=L,R,a,r
+        within voice=female
+            when before!=nasals,pause -> idle-2dB@floor(3dB)*2
+            when next-stress!=none word!=last -> idle-5dB@floor(3dB)*2
+            when next-join!=none word!=last -> idle-2dB@floor(3dB)*2
+            when word!=last -> idle-5dB@floor(3dB)*2
+            when next-stress=none -> idle-2dB@floor(3dB)*2
+            when before=nasals -> idle-5dB@floor(3dB)*2
+        end
+        when voice=regular-female phrase-type=0 -> idle-6dB@floor(3dB)*2,breath(-6dB+tenth(idle+4dB))*2
+        when two-ahead=edge voice=regular-female -> idle-2dB@floor(3dB)*2,breath(-5dB+tenth(idle-1dB))*2
+        when voice=female phrase-type=0 -> idle-6dB@floor(3dB)*2,breath(-6dB+tenth(idle+3dB))*2
+        when two-ahead=edge voice=female -> idle-2dB@floor(3dB)*2,breath(-5dB+tenth(idle))*2
+    end
+    when sound!=L,R,r before=pause two-ahead!=edge -> idle-2dB@floor(3dB)*2
+    when sound=a before=pause,L,N,S,g,m,n,z,ng,v,Z,edge,unlisted phrase-type=0 -> idle-9dB@floor(3dB)*2,breath(-6dB+tenth(idle))*2
+    when sound=a before=pause,L,N,S,g,m,n,z,ng,v,Z,edge,unlisted -> idle-5dB@floor(3dB)*2,breath(-5dB+tenth(idle-4dB))*2
+    when sound=a -> idle-5dB@floor(3dB)*2
+end
+when sound!=L,R,r before=glides after=l two-ahead=n -> idle-5dB*2
+within sound=a
+    when before!=pause,L,S,b,d,g,v,Z,edge,unlisted after!=stops -> idle-11dB*2
+    when before!=pause,L,N,S,b,d,g,m,n,ng,v,Z,edge,unlisted -> idle-8dB*2
+    when word!=last -> idle-11dB*2
+    when phrase-type!=0 -> idle-8dB*2,breath(-6dB+tenth(idle))*2
+    apply low-breathy-release -> idle-12dB*2,...
+end
+within sound!=L,R,r
+    when before=glides two-ahead=n -> idle-8dB*2
+    within voice=female
+        within before!=nasals
+            when two-ahead!=edge -> idle-5dB*2
+            when phrase-type=0 -> idle-9dB*2,breath(-6dB+tenth(idle))*2
+            otherwise -> idle-5dB*2,breath(-5dB+tenth(idle-4dB))*2
+        end
+        when next-join=word -> idle-5dB*2
+        otherwise -> idle-8dB*2
+    end
+end
+within stress!=none
+    when before=unvoiced-context voice=female -> keep*4
+    when before=nasals voice=regular-female -> tilt(-20)*2,keep*2
+    when before=nasals voice=female -> tilt(-20@18)*2,keep*2
+end
+when before=unvoiced-context voice=female join!=syllable syllable!=mid -> keep*4
+within voice=regular-female
+    within stress=none
+        when sound=R join=syllable -> tilt(-20)*2,keep*2,tilt(-20)*2
+        when join=syllable -> tilt(-20)*2
+        within syllable=mid
+            when after=friction-left -> tilt(-20)*4
+            when after=B,D,G,d,g,k,p,t -> keep*2,tilt(-20)*2
+            otherwise -> tilt(-20)*2,keep*2
+        end
+        when before=R,b,d,g,j,l,m,n -> tilt(-20)*2,keep*2
+        when sound=R after=plain-lookahead -> tilt(-20)*2,keep*2,tilt(-20)*2
+        when after=plain-lookahead -> tilt(-20)*2
+        when sound!=L -> keep*2,tilt(-20)*2,keep*2,tilt(-20)*2
+    end
+    when sound!=L after=stop-context -> keep*2,tilt(-20)*2
+    when before=R,b,d,g,l after!=stop-context -> tilt(-20)*2,keep*2
+    when sound=R after=friction-left -> keep*2,tilt(-20)*2,keep*2,tilt(-20)*2
+    when sound=R -> tilt(-20)*2,keep*2,tilt(-20)*2
+    when sound=r before!=pause after=f,n -> tilt(-20)*4
+end
+within voice=female stress=none
+    when sound=R join=syllable -> tilt(-20@18)*2,keep*2,tilt(-20@18)*2
+    when join=syllable -> tilt(-20@18)*2
+    within syllable=mid
+        when after=friction-left -> tilt(-20@18)*4
+        when after=B,D,G,d,g,k,p,t -> keep*2,tilt(-20@18)*2
+        otherwise -> tilt(-20@18)*2,keep*2
+    end
+    when before=R,b,d,g,j,l,m,n -> tilt(-20@18)*2,keep*2
+end
+when before=unvoiced-context after!=stops,pause,B,D,G -> keep*4
+within voice=female
+    within stress=none
+        when sound=R after=plain-lookahead -> tilt(-20@18)*2,keep*2,tilt(-20@18)*2
+        when after=plain-lookahead -> tilt(-20@18)*2
+        when sound=L -> keep*4
+        otherwise -> keep*2,tilt(-20@18)*2,keep*2,tilt(-20@18)*2
+    end
+    when sound=L after=stop-context -> keep*4
+end
+when before=pause voice=regular-female -> tilt(-20)*6
+when after!=f,n voice=regular-female -> tilt(-20)*2
+within voice=female
+    when after=stop-context -> keep*2,tilt(-20@18)*2
+    when before=R,b,d,g,l -> tilt(-20@18)*2,keep*2
+    when sound!=R before=pause -> tilt(-20@18)*6
+    when sound=r after=f,n -> tilt(-20@18)*4
+    when sound=L after=f,n -> keep*4
+    when sound!=R -> tilt(-20@18)*2
+    when after=friction-left -> keep*2,tilt(-20@18)*2,keep*2,tilt(-20@18)*2
+    otherwise -> tilt(-20@18)*2,keep*2,tilt(-20@18)*2
+end
+when sound=r after=stops,pause,B,D,G -> keep*2,tilt(-20)*2
+when sound=r before=pause -> tilt(-20)*6
+when sound=R after=stops,pause,B,D,G -> keep*2,tilt(-20)*2,keep*2,tilt(-20)*2
+when after=stops,pause,B,D,G -> keep*4
+when before=D,R,b,d,g,j,l,m,n -> tilt(-20)*2,keep*2
+when sound=R after!=S,f,j,s,edge,unlisted -> tilt(-20)*2,keep*2,tilt(-20)*2
+when sound=R -> keep*2,tilt(-20)*2,keep*2,tilt(-20)*2
+when after=friction-left -> tilt(-20)*4
+otherwise -> tilt(-20)*2

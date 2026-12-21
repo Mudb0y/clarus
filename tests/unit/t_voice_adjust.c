@@ -356,6 +356,40 @@ static void real(void)
     }
 }
 
+static void binding(void)
+{
+    const clarus_clm *m = &T.model[CLARUS_MODEL_VOICE];
+    int idle = clarus_clm_find(m, "idle");
+    CHECK(clarus_clm_form_grid(m, idle, 0, 4, 1, 7) != NULL);
+    CHECK(clarus_clm_form_grid(m, idle, 0, 4, 0, 7) == NULL);
+    CHECK(clarus_clm_form_grid(m, idle, 1, 4, 1, 7) == NULL);
+    CHECK(clarus_clm_form_grid(m, idle, 0, 4, 1, 6) == NULL);
+    CHECK(clarus_clm_form_grid(m, idle, 0, 0, 1, 7) == NULL);
+    CHECK(clarus_clm_form_grid(m, -1, 0, 4, 1, 7) == NULL);
+    CHECK(clarus_clm_form_grid(m, clarus_clm_find(m, "remap1"), 0, 4, 1, 7) == NULL);
+    clarus_voice_bind(&T);
+    clarus_voice_bind(&LT);
+    CHECK(T.bound_voice == m->blob && T.voice_idle != NULL);
+    for (int i = 0; i < 28; i++) {
+        int32_t args[2] = { i / 7, 1 + i % 7 }, expected = 0;
+        CHECK_EQ(clarus_clm_form(m, idle, args, 2, &expected), 0);
+        CHECK_EQ(T.voice_idle[i], expected);
+    }
+    /* A replacement model must never read the previous binding.
+       Make any accidental reuse visible even for identical fixtures. */
+    clarus_langdata copy = T;
+    static const int32_t wrong[28] = { 0 };
+    copy.voice_idle = wrong;
+    copy.voice_remap[0] = UINT8_MAX;
+    copy.model[CLARUS_MODEL_VOICE] = LT.model[CLARUS_MODEL_VOICE];
+    CHECK_EQ(adj(&copy, 1, 50, 0, 0, 11025, CLARUS_T_B2, 100), 200);
+    CHECK_EQ(adj(&copy, 1, 50, 0, 0, 11025, CLARUS_T_F1, 500),
+             adj(&LT, 1, 50, 0, 0, 11025, CLARUS_T_F1, 500));
+    copy.has_model[CLARUS_MODEL_VOICE] = false;
+    clarus_voice_bind(&copy);
+    CHECK(!copy.bound_voice && !copy.voice_idle);
+}
+
 int main(int argc, char **argv)
 {
 
@@ -368,6 +402,10 @@ int main(int argc, char **argv)
     bandwidths();
     source();
     other_tracks_and_errors();
+    codes();
+    binding();
+    female_and_caps();
+    bandwidths();
     codes();
     real();
     return clarus_test_end();

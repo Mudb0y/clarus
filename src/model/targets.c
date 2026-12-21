@@ -14,6 +14,9 @@
  * Everything here uses integer arithmetic; time forms are evaluated by pack/clm.h (`clarus_clm_time`).
  */
 #include "model/targets.h"
+#ifdef CLARUS_STYLE
+#include "model/style.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -29,13 +32,63 @@ static const clarus_clm *model_of(const clarus_langdata *L)
     return &L->model[CLARUS_MODEL_TARGETS];
 }
 
+/* Bundled models put the ordinary outputs in track order followed
+   by a subset of voice outputs, also in track order. Prove the layout
+   once on open. Arbitrary output orders remain valid. */
+_Static_assert(CLARUS_TRACK_N <= 32, "one voice bit per driven track");
+
+static const char *track_name(int tr)
+{
+    return clarus_frame_name[clarus_track_pos[tr]];
+}
+
+static void voice_name(char name[16], int tr)
+{
+    snprintf(name, 16, "%s.voice", track_name(tr));
+}
+
+void clarus_targets_bind(clarus_langdata *L)
+{
+    const clarus_clm *m = model_of(L);
+    uint32_t mask = 0;
+    int o = 0;
+
+    L->ordered_targets = NULL;
+    L->voice_tracks = 0;
+    if (!m || clarus_clm_outputs(m) < CLARUS_TRACK_N - 1)
+        return;
+    for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++)
+        if (strcmp(clarus_clm_output_name(m, o++), track_name(tr)))
+            return;
+    int n = clarus_clm_outputs(m);
+    for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB && o < n; tr++) {
+        char name[16];
+        voice_name(name, tr);
+        if (!strcmp(clarus_clm_output_name(m, o), name)) {
+            mask |= 1u << tr;
+            o++;
+        }
+    }
+    if (o == n) {
+        L->ordered_targets = m->blob;
+        L->voice_tracks = mask;
+    }
+}
+
+static int track_output(const clarus_langdata *L, const clarus_clm *m, int tr)
+{
+    return L->ordered_targets == m->blob ? tr - CLARUS_T_AV : clarus_clm_find(m, track_name(tr));
+}
+
 int clarus_targets_ready(const clarus_langdata *L)
 {
     const clarus_clm *m = model_of(L);
 
     if (m == NULL)
         return CLARUS_E_DATA;
-    /* every output is a track's, and a track's output is a tree of records */
+    if (L->ordered_targets == m->blob)
+        return 0;
+    /* Every output is a track's or a track's voice adjustment. */
     for (int o = 0; o < clarus_clm_outputs(m); o++) {
         const char *name = clarus_clm_output_name(m, o);
         char base[16];
@@ -223,9 +276,9 @@ static clarus_ms shift_after_vless_stop(clarus_ms t, const int32_t *an)
     return t;
 }
 
-static bool ah_has_asp_lead(const clarus_clm *m, const int32_t *vec, const int32_t *an)
+static bool ah_has_asp_lead(const clarus_langdata *L, const clarus_clm *m, const int32_t *vec, const int32_t *an)
 {
-    int o = clarus_clm_find(m, clarus_frame_name[clarus_track_pos[CLARUS_T_AH]]);
+    int o = track_output(L, m, CLARUS_T_AH);
     const clarus_clm_tform *forms;
     const int16_t *rec;
     int width = 0, nf;
@@ -263,7 +316,7 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
                                 const clarus_stretch *s, uint32_t seg, int tr,
                                 const int32_t *cur_an, struct cap_tmp *ct)
 {
-    int o = clarus_clm_find(m, clarus_frame_name[clarus_track_pos[tr]]);
+    int o = track_output(L, m, tr);
 
     if (o < 0)
         return INT32_MAX;
@@ -326,7 +379,7 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
         }
         if (tr == CLARUS_T_AV && j_vow && an_j[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
             an_j[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an_j[CLARUS_AN_A] > an_j[CLARUS_AN_S] &&
-            ah_has_asp_lead(m, vec_j, an_j))
+            ah_has_asp_lead(L, m, vec_j, an_j))
             return an_j[CLARUS_AN_S];
         if ((tr == CLARUS_T_AV || tr == CLARUS_T_AH) && is_stop_devoiced_w(L, s, j) &&
             an_j[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an_j[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET &&
@@ -393,13 +446,13 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         const clarus_clm_tform *forms;
         const int16_t *rec;
         uint32_t entry = 0;
-        int o = clarus_clm_find(m, clarus_frame_name[clarus_track_pos[tr]]), width = 0, nf;
+        int o = track_output(L, m, tr), width = 0, nf;
         clarus_ms cap_t = INT32_MAX;
         bool is_env_tr = (tr == CLARUS_T_AV || tr == CLARUS_T_AH || tr == CLARUS_T_TL);
 
         if (o < 0)
             continue;
-        rec = clarus_clm_record(m, o, vec, &width, &entry);
+        rec = clarus_clm_record(m, o, vec, &width, s->omit_point_log ? NULL : &entry);
         if (rec == NULL || width < 1)
             return CLARUS_E_DATA;
         nf = clarus_clm_shape(m, rec[0], &forms);
@@ -637,27 +690,33 @@ static int segment_with(const clarus_langdata *L, const clarus_stretch *s, uint3
         orig[i] = out[i].v;
     if ((k = clarus_voice_adjust(L, v, out, n, cap)) != n)
         return k < 0 ? k : CLARUS_E_DATA;
+    /* Points are emitted by track. Insertions stay within the same
+       track, and shared voice adjustments only change values. Walk
+       the runs once, even when the model uses arbitrary output order. */
+    int next = 0, voice = CLARUS_TRACK_N - 1;
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
-        char name[16];
-        const int16_t *rec;
-        int o, width = 0, count = 0, j = 0;
-
-        snprintf(name, sizeof name, "%s.voice", clarus_frame_name[clarus_track_pos[tr]]);
-        if ((o = clarus_clm_find(m, name)) < 0)
-            continue;
-        for (int i = 0; i < n; i++)
-            count += out[i].track == tr;
-        rec = clarus_clm_record(m, o, vec, &width, NULL);
-        if (rec == NULL || width != 3 * count)
-            continue;
-        for (int i = 0; i < n; i++) {
-            int rc;
-            if (out[i].track != tr)
+        int begin = next, o, width = 0;
+        while (next < n && out[next].track == tr)
+            next++;
+        if (L->ordered_targets == m->blob) {
+            if (!(L->voice_tracks & (1u << tr)))
                 continue;
-            rc = clarus_voice_code(L, v, tr, rec[3 * j], rec[3 * j + 1], rec[3 * j + 2], orig[i], &out[i].v);
+            o = voice++;
+        } else {
+            char name[16];
+            voice_name(name, tr);
+            if ((o = clarus_clm_find(m, name)) < 0)
+                continue;
+        }
+        if (begin == next)
+            continue;
+        const int16_t *rec = clarus_clm_record(m, o, vec, &width, NULL);
+        if (!rec || width != 3 * (next - begin))
+            continue;
+        for (int i = begin; i < next; i++, rec += 3) {
+            int rc = clarus_voice_code(L, v, tr, rec[0], rec[1], rec[2], orig[i], &out[i].v);
             if (rc != 0)
                 return rc;
-            j++;
         }
     }
     return n;
@@ -669,6 +728,21 @@ int clarus_targets_segment(const clarus_langdata *L, const clarus_stretch *s, ui
     size_t mark = clarus_scratch_mark();
     struct segment_tmp *t = CLARUS_SCRATCH_NEW(struct segment_tmp, 1);
     int rc = t != NULL ? segment_with(L, s, seg, out, cap, watch, t) : CLARUS_E_NOMEM;
+#ifdef CLARUS_STYLE
+    /* Shape the actual vowel targets after preset and head-size changes. */
+    if (rc > 0) {
+        const clarus_seg *g = &s->seg[seg];
+        if (g->kind == CLARUS_SEG_PHONE && g->syl < s->nsyl &&
+            L->inv.sound != NULL && g->sound < L->inv.nsound) {
+            unsigned cls = L->inv.sound[g->sound].klass;
+            if (cls == CLARUS_CL_VOWEL || cls == CLARUS_CL_DIPHTHONG)
+                for (int i = 0; i < rc; i++)
+                    if (out[i].kind == CLARUS_PT_POINT && out[i].track >= CLARUS_T_F1 && out[i].track <= CLARUS_T_F3)
+                        out[i].v = clarus_style_eval(clarus_style_program, CLARUS_STYLE_F1 + out[i].track - CLARUS_T_F1,
+                                                     s->syl[g->syl].stress, out[i].v);
+        }
+    }
+#endif
 
     clarus_scratch_release(mark);
     return rc;

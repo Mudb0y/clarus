@@ -54,6 +54,37 @@ static int run_form(const clarus_langdata *L, const char *name, const int32_t *a
     return rc == CLARUS_E_ARG ? CLARUS_E_DATA : rc;
 }
 
+/* The four voice classes use the same seven columns on every
+   segment. Keep a view into the checked pack, with no copied cells. */
+void clarus_voice_bind(clarus_langdata *L)
+{
+    const clarus_clm *m = &L->model[CLARUS_MODEL_VOICE];
+    L->bound_voice = NULL;
+    L->voice_idle = NULL;
+    if (!L->has_model[CLARUS_MODEL_VOICE])
+        return;
+    for (int i = 0; i < 5; i++) {
+        int id = clarus_clm_find(m, remap_name[i]);
+        if (id < 0 || id > UINT8_MAX)
+            return;
+        L->voice_remap[i] = (uint8_t)id;
+    }
+    L->voice_idle = clarus_clm_form_grid(m, clarus_clm_find(m, "idle"), 0, 4, 1, 7);
+    L->bound_voice = m->blob;
+}
+
+/* Called with a validated class and a bandwidth or upper formant. */
+static int idle_at(const clarus_langdata *L, int cls, int column, int32_t *out)
+{
+    if (L->voice_idle && L->has_model[CLARUS_MODEL_VOICE] &&
+        L->bound_voice == L->model[CLARUS_MODEL_VOICE].blob) {
+        *out = L->voice_idle[7 * cls + column - 1];
+        return 0;
+    }
+    int32_t args[2] = { cls, column };
+    return run_form(L, "idle", args, 2, out);
+}
+
 int clarus_voice_ready(const clarus_langdata *L)
 {
     int32_t value, pos = CLARUS_P_F6, cls[2] = { 0, 1 };
@@ -214,20 +245,35 @@ static int32_t head_size(const vc *c, int32_t F)
     return tdiv((int64_t)F * (125 - c->H / 2), 100);
 }
 
-/* 7.1 + 7.2 for one of B1..B5 (n = 1..5): the class's idle in place of the male one, then the rows. */
-static int bandwidth(const clarus_langdata *L, const vc *c, int n, int32_t B, int32_t *out)
+/* 6.1 to 6.3 with no idle value put in place of the point. */
+static int formant_law(const clarus_langdata *L, const vc *c, int n, int32_t F, int32_t *out)
 {
-    int32_t args[2] = { CLS_MALE, n }, male, idle;
     int rc;
 
-    if ((rc = run_form(L, "idle", args, 2, &male)) != 0)
-        return rc;
-    if (B == male && c->cls != CLS_MALE) {
-        args[0] = c->cls;
-        if ((rc = run_form(L, "idle", args, 2, &idle)) != 0)
-            return rc;
-        B = idle;
+    F = head_size(c, F);
+    if (c->g == 1) {
+        const clarus_clm *m = &L->model[CLARUS_MODEL_VOICE];
+        int32_t in = F;
+        if (L->bound_voice && L->bound_voice == m->blob && L->has_model[CLARUS_MODEL_VOICE])
+            rc = clarus_clm_form(m, L->voice_remap[n - 1], &in, 1, &F);
+        else
+            rc = run_form(L, remap_name[n - 1], &in, 1, &F);
+        if (rc != 0)
+            return rc == CLARUS_E_ARG ? CLARUS_E_DATA : rc;
     }
+    if (c->SR == 8000) {
+        if (n == 3)
+            F = imin(F, 3600);
+        if (n == 4)
+            F = imin(F, 3900);
+    }
+    *out = F;
+    return 0;
+}
+
+/* The rows of 7.2 alone. */
+static int32_t bandwidth_rows(const vc *c, int n, int32_t B)
+{
     if (n == 5 && c->g == 0 && c->H <= 40)
         B = 8 * B;
     if (n == 4 && c->g == 1 && c->H <= 40)
@@ -244,40 +290,36 @@ static int bandwidth(const clarus_langdata *L, const vc *c, int n, int32_t B, in
                 B = imin(3000, 8 * B);
         }
     }
-    *out = B;
+    return B;
+}
+
+/* Apply the idle substitution before the shared bandwidth rows. */
+static int bandwidth(const clarus_langdata *L, const vc *c, int n, int32_t B, int32_t *out)
+{
+    int32_t male;
+    int rc = idle_at(L, CLS_MALE, n, &male);
+    if (rc != 0)
+        return rc;
+    if (B == male && c->cls != CLS_MALE) {
+        if ((rc = idle_at(L, c->cls, n, &B)) != 0)
+            return rc;
+    }
+    *out = bandwidth_rows(c, n, B);
     return 0;
 }
 
-/* 6.1 to 6.3 for one of F1..F5 (n = 1..5). */
+/* Substitute the female idle frequency before the usual mapping. */
 static int formant(const clarus_langdata *L, const vc *c, int n, int32_t F, int32_t *out)
 {
-    int rc;
-
-    if (c->g == 1 && n >= 4) {          /* 6.2: a point at the male idle value is idle, and the female voice's is higher */
-        int32_t args[2] = { CLS_MALE, n + 2 }, male, fem;     /* columns 6 and 7 of the table */
-        if ((rc = run_form(L, "idle", args, 2, &male)) != 0)
+    if (c->g == 1 && n >= 4) {
+        int32_t male;
+        int rc = idle_at(L, CLS_MALE, n + 2, &male);
+        if (rc != 0)
             return rc;
-        if (F == male) {
-            args[0] = CLS_FEMALE;
-            if ((rc = run_form(L, "idle", args, 2, &fem)) != 0)
-                return rc;
-            F = fem;
-        }
-    }
-    F = head_size(c, F);
-    if (c->g == 1) {
-        int32_t in = F;
-        if ((rc = run_form(L, remap_name[n - 1], &in, 1, &F)) != 0)
+        if (F == male && (rc = idle_at(L, CLS_FEMALE, n + 2, &F)) != 0)
             return rc;
     }
-    if (c->SR == 8000) {                /* 6.3 */
-        if (n == 3)
-            F = imin(F, 3600);
-        if (n == 4)
-            F = imin(F, 3900);
-    }
-    *out = F;
-    return 0;
+    return formant_law(L, c, n, F, out);
 }
 
 /* 8.1, 8.2 and 8.4: the idle value of the source tracks under this voice. */
@@ -370,66 +412,17 @@ bool clarus_voice_coded(const clarus_voice_state *st)
     return st->v[0] != 0 || st->v[4] != 0 || st->v[5] != 0;
 }
 
-/* 6.1 to 6.3 with no idle value put in place of the point. */
-static int formant_law(const clarus_langdata *L, const vc *c, int n, int32_t F, int32_t *out)
-{
-    int rc;
-
-    F = head_size(c, F);
-    if (c->g == 1) {
-        int32_t in = F;
-        if ((rc = run_form(L, remap_name[n - 1], &in, 1, &F)) != 0)
-            return rc;
-    }
-    if (c->SR == 8000) {
-        if (n == 3)
-            F = imin(F, 3600);
-        if (n == 4)
-            F = imin(F, 3900);
-    }
-    *out = F;
-    return 0;
-}
-
-/* The rows of 7.2 alone. */
-static int32_t bandwidth_rows(const vc *c, int n, int32_t B)
-{
-    if (n == 5 && c->g == 0 && c->H <= 40)
-        B = 8 * B;
-    if (n == 4 && c->g == 1 && c->H <= 40)
-        B = tdiv(16 * (int64_t)B, 10);
-    if (c->SR == 8000) {
-        if (n == 4)
-            B = c->g ? 1000 : tdiv(15 * (int64_t)B, 10);
-        if (n == 3 && c->g == 1) {
-            if (c->H > 40)
-                B = imin(500, 2 * B);
-            else if (c->H >= 30)
-                B = imin(1000, 4 * B);
-            else
-                B = imin(3000, 8 * B);
-        }
-    }
-    return B;
-}
-
 static int idle_of(const clarus_langdata *L, const vc *c, int track, int32_t *out)
 {
-    int32_t args[2];
-
     switch (track) {
     case CLARUS_T_OQ: *out = idle_oq(c); return 0;
     case CLARUS_T_TL: *out = idle_tl(c); return 0;
     case CLARUS_T_AH: *out = idle_ah(c); return 0;
     case CLARUS_T_DI: *out = tdiv(2 * c->r, 5); return 0;
     case CLARUS_T_B1: case CLARUS_T_B2: case CLARUS_T_B3: case CLARUS_T_B4: case CLARUS_T_B5:
-        args[0] = c->cls;
-        args[1] = track - CLARUS_T_B1 + 1;
-        return run_form(L, "idle", args, 2, out);
+        return idle_at(L, c->cls, track - CLARUS_T_B1 + 1, out);
     case CLARUS_T_F4: case CLARUS_T_F5:
-        args[0] = c->g ? CLS_FEMALE : CLS_MALE;
-        args[1] = track - CLARUS_T_F4 + 6;
-        return run_form(L, "idle", args, 2, out);
+        return idle_at(L, c->g ? CLS_FEMALE : CLS_MALE, track - CLARUS_T_F4 + 6, out);
     default:
         return CLARUS_E_ARG;
     }

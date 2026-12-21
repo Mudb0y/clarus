@@ -1,8 +1,8 @@
 /*
- * tests/unit/t_pack_filter.c -- unit tests for CF01 pre-LZMA1 section decoding (pack/filter.h).
+ * tests/unit/t_pack_filter.c -- unit tests for CF01 section decoding (pack/filter.h).
  *
- * Tests RAW, CLM2 (models of format 2 and of format 3), TABLE_V2 (all column sub-codecs including base64-delta, front-coded,
- * compact-dict, and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
+ * Tests RAW, CLM2 and TREE (models of format 2 and of format 3), TABLE_V2 (including matrix,
+ * compact-dict and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
  * padding, truncation at every offset, invalid codec/magic handling, and bit-flip damage fuzzing.
  */
 #include <stdint.h>
@@ -12,6 +12,7 @@
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/schema.h"
+#include "pack/tree.h"
 #include "test.h"
 
 static void put16(uint8_t *p, uint16_t v)
@@ -60,13 +61,13 @@ static void fuzz_cf01(const uint8_t *cf, size_t cflen, const uint8_t *want, size
     free(out);
 }
 
-/* A model of format 2, or of format 3: then the header is 8 bytes longer, every table lies 8
-   bytes later, and CLM_T_YES follows, which the CLM2 stream leaves out and the decoder makes
-   again from the trees. */
+/* Formats 3 and 4 extend the format 2 header by eight bytes and add
+   CLM_T_YES. The filter leaves that table out and the decoder restores it. */
 static void test_clm2(uint32_t format)
 {
     const size_t D = clm_hdr_size(format) - 128u;         /* how much later the tables lie */
-    const size_t clm_len = 200u + D + (format == CLARUS_CLM_FORMAT ? 8u : 0u);
+    const uint32_t ranks = format == CLARUS_CLM_FORMAT ? 2u : format == CLARUS_CLM_FORMAT_INDEXED ? 1u : 0u;
+    const size_t clm_len = 200u + D + 4u * ranks;
     const size_t pool_len = 8u + ((clm_len + 7u) & ~(size_t)7u);
     static const uint8_t want_node[13] = {
         0x82, 0x00, 0x06,
@@ -100,9 +101,11 @@ static void test_clm2(uint32_t format)
         for (int i = 0; i < 5; i++)
             put16(clm + D + 188 + (size_t)i * 2u, (uint16_t)rv[i]);
     }
+    if (ranks) {
+        put32(clm + 16 + CLM_T_YES * 8, (uint32_t)(200 + D)); put32(clm + 20 + CLM_T_YES * 8, ranks);
+    }
     if (format == CLARUS_CLM_FORMAT) {
         /* The root's "yes" subtree holds two leaves, the test in it one. */
-        put32(clm + 16 + CLM_T_YES * 8, (uint32_t)(200 + D)); put32(clm + 20 + CLM_T_YES * 8, 2);
         put32(clm + D + 200, 2); put32(clm + D + 204, 1);
     }
 
@@ -157,19 +160,574 @@ static void test_clm2(uint32_t format)
         memcpy(bad, cf, cflen);
         bad[8] = 99;
         CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
-        if (format == CLARUS_CLM_FORMAT) {
-            /* The header promises a count for each test: one short, or one more, is refused. */
+        if (ranks) {
+            /* The unfilter must reject any mismatch before reconstructing ranks. */
             size_t hdr = 8u + 2u * 9u + 5u;         /* where the model's header begins in cf */
 
             memcpy(bad, cf, cflen);
-            put32(bad + hdr + 20 + CLM_T_YES * 8, 1);
+            put32(bad + hdr + 20 + CLM_T_YES * 8, ranks - 1);
             CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
             memcpy(bad, cf, cflen);
-            put32(bad + hdr + 20 + CLM_T_YES * 8, 3);
+            put32(bad + hdr + 20 + CLM_T_YES * 8, ranks + 1);
             CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
         }
     }
     fuzz_cf01(cf, cflen, raw_pool, pool_len, 600);
+
+    /* Same two tests and three leaves using the predictive representation.
+       Replace the twelve node bytes with a length and a separate rANS stream. */
+    static const uint8_t tree[] = {
+        0x01, 0x9F, 0x91, 0x00, 0x03, 0x23, 0x14, 0x46, 0x0E,
+        0x84, 0x0D, 0xCF, 0x2F, 0x5A, 0xFF, 0x04, 0xF8
+    };
+    size_t model = 8 + 2 * 9 + 5, header = clm_hdr_size(format) + 28u;
+    uint8_t damaged[sizeof tree + 1];
+
+    cf[17] = CLARUS_PK_CODEC_TREE;
+    memmove(cf + model + 4, cf + model, header);
+    memmove(cf + model + 4 + header, cf + model + header + 12, cflen - model - header - 12);
+    cflen -= 8;
+    put32(cf + 22, (uint32_t)(cflen - model));
+    put32(cf + model, sizeof tree);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_OK);
+    CHECK(memcmp(out, raw_pool, pool_len) == 0);
+    CHECK_EQ(clarus_pk_unfilter(cf, cflen, out, pool_len), CLARUS_E_DATA);
+    cf[17] |= CLARUS_PK_BANDS;  /* No band program in this model. */
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+    cf[17] = CLARUS_PK_CODEC_TREE;
+    for (size_t cut = 0; cut < sizeof tree; cut++) {
+        put32(cf + model, (uint32_t)cut);
+        CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, cut, out, pool_len), CLARUS_E_DATA);
+    }
+    put32(cf + model, sizeof tree);
+    memcpy(damaged, tree, sizeof tree);
+    damaged[sizeof tree] = 0;
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, damaged, sizeof damaged, out, pool_len), CLARUS_E_DATA);
+    for (size_t k = 0; k < sizeof tree * 8; k++) {
+        memcpy(damaged, tree, sizeof tree);
+        damaged[k / 8] ^= (uint8_t)(1u << (k % 8));
+        int rc = clarus_pk_unfilter_split(cf, cflen, damaged, sizeof tree, out, pool_len);
+        CHECK(rc == CLARUS_E_OK || rc == CLARUS_E_DATA);
+    }
+
+    /* A literal 10-bit set and a 33-bit mask with high bit and 65535
+       implied. The lower 31 bits of the key 0xAA000000 are 0x2A000000. */
+    size_t masks = cflen - 16;
+    cf[17] = CLARUS_PK_CODEC_TREE_SETS;
+    cf[masks] = SET_LITERAL;
+    cf[masks + 1] = 32;
+    put32(cf + masks + 2, 0x55);
+    put32(cf + masks + 6, 0x2A000000u);
+    put32(raw_pool + 8 + D + 172, 65535);
+    cflen = masks + 10;
+    put32(cf + 22, (uint32_t)(cflen - model));
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_OK);
+    CHECK(memcmp(out, raw_pool, pool_len) == 0);
+    cf[masks + 1] = 33;
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+    cf[masks + 1] = 32;
+    cf[masks + 9] |= 128;  /* nonzero padding */
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+
+    /* Two 33-bit sets. The next mask inherits the prefix, flips bit 1
+       and takes the last bit of the same stream as its low bit. */
+    cf[model + 4 + header] = 33;
+    cf[model + 4 + header + 3] = 0;
+    put16(raw_pool + 8 + D + 144, 33);
+    put16(raw_pool + 8 + D + 154, 0);
+    put32(raw_pool + 8 + D + 156, 2);
+    put32(raw_pool + 8 + D + 160, 0xAA);
+    put32(raw_pool + 8 + D + 164, 1);
+    put32(raw_pool + 8 + D + 168, 0x030000AA);
+    put32(raw_pool + 8 + D + 172, 1);
+    cf[masks] = 32;
+    cf[masks + 1] = 2;
+    put32(cf + masks + 2, 0xAA000000u);
+    cflen = masks + 6;
+    put32(cf + 22, (uint32_t)(cflen - model));
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen, tree, sizeof tree, out, pool_len), CLARUS_E_OK);
+    CHECK(memcmp(out, raw_pool, pool_len) == 0);
+    put32(cf + 22, (uint32_t)(cflen - model - 1));
+    CHECK_EQ(clarus_pk_unfilter_split(cf, cflen - 1, tree, sizeof tree, out, pool_len), CLARUS_E_DATA);
+}
+
+#ifdef CLARUS_RULE_VM
+/* The block tests IDs 127 and 0, then the trace tests 127. Rebuild
+   the block from ID 0 (predicted) back to ID 127 (two bytes).
+   The trace reads forwards with a fresh prediction history. */
+static void test_joined_ids(void)
+{
+    static const uint8_t directory[] = {
+        0, 0, 5, 128, 1, 128, 1, 128, 1, 128, 1, 1, 3, 0, 0, 0, 1, 5, 1, 0
+    };
+    static const uint8_t header[] = { 129, 128, 3, 2, 8 };
+    static const uint8_t code[] = { 253, 3, 1, 2, 1, 1, 4, 6, 253, 3, 0 };
+    static const uint8_t encoded[] = { 0x99, 3, 2, 1, 3, 128, 1, 0, 128, 1, 1 };
+    enum { H = sizeof(clm_hdr), D = sizeof(clm_out), COL = 17 + H + 28 + D,
+           TESTS = 128 * 4, DATA = COL + sizeof directory + sizeof header + TESTS };
+    uint8_t raw[H + D + TESTS + 16 + 4] = { 0 }, out[sizeof raw], cf[DATA + sizeof encoded] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 1);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, TESTS / 4 + 4);
+    raw[H + 4] = CLM_O_PLACE;
+    put32(raw + H + 12, TESTS / 4 + 4);
+    put32(raw + H + 16, 2);
+    memcpy(raw + H + D, header, 4);
+    raw[H + D + 4 + TESTS] = 8;
+    memcpy(raw + H + D + 5 + TESTS, code, sizeof code);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, directory, sizeof directory);
+    memcpy(cf + COL + sizeof directory, header, sizeof header);
+    memcpy(cf + DATA, encoded, sizeof encoded);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* No run can steal the next trace's bytes or leave its own unread.
+       Reject out-of-range IDs, missing terminators and overlong zeros. */
+    const unsigned bad[][2] = {
+        { DATA + 4, 0 }, { DATA + 4, 1 }, { DATA + 4, 2 }, { DATA + 4, 4 }, { DATA + 4, 6 },
+        { DATA + 5, 1 }, { DATA + 5, 129 }, { DATA + 6, 0 }, { DATA + 7, 128 }, { DATA + 8, 129 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+
+/* Synthesis tests 128, 0. Diagnostics read 0 by jumping forward,
+   name 127 literally, jump back to 128, then reuse the next 0.
+   The literal must leave the cursor at the end of the run. */
+static void test_relative_ids(void)
+{
+    static const uint8_t directory[] = {
+        0, 0, 0, 5, 129, 1, 129, 1, 129, 1, 129, 1, 1, 3, 0, 0, 6, 1, 3, 2, 0
+    };
+    static const uint8_t header[] = { 129, 129, 3, 5, 8 };
+    static const uint8_t code[] = { 129, 4, 1, 2, 1, 1, 4, 6, 1, 253, 3, 129, 4, 1, 0 };
+    static const uint8_t encoded[] = {
+        0x99, 3, 2, 1, 4, 255, 128, 2, 5, 0, 3, 128, 1, 0, 0x11, 0x11
+    };
+    enum { H = sizeof(clm_hdr), D = sizeof(clm_out), COL = 17 + H + 28 + D,
+           TESTS = 129 * 4, DATA = COL + sizeof directory + sizeof header + TESTS };
+    uint8_t raw[H + D + TESTS + 20 + 4] = { 0 }, out[sizeof raw], cf[DATA + sizeof encoded] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 1);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, TESTS / 4 + 5);
+    raw[H + 4] = CLM_O_PLACE;
+    put32(raw + H + 12, TESTS / 4 + 5);
+    put32(raw + H + 16, 5);
+    memcpy(raw + H + D, header, 4);
+    raw[H + D + 4 + TESTS] = 8;
+    memcpy(raw + H + D + 5 + TESTS, code, sizeof code);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, directory, sizeof directory);
+    memcpy(cf + COL + sizeof directory, header, sizeof header);
+    memcpy(cf + DATA, encoded, sizeof encoded);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* Reject offsets before, inside an integer, or past the run.
+       Also check invalid literals, a truncated reference, bad run
+       boundaries, out-of-range synthesis IDs and unknown layouts. */
+    const unsigned bad[][2] = {
+        { DATA + 4, 1 }, { DATA + 4, 2 }, { DATA + 4, 6 }, { DATA + 8, 7 },
+        { DATA + 6, 129 }, { DATA + 9, 128 }, { DATA + 10, 2 }, { DATA + 10, 4 },
+        { DATA + 11, 129 }, { COL + 3, 0 }, { COL + 16, 5 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+
+    /* Layout four keeps the same references. Four single drops
+       occupy one byte, making room for the extra prefix byte. */
+    enum { DROP_LEN = COL + sizeof directory - 1, DROPS = sizeof cf - 1 };
+    uint8_t compact[sizeof cf + 11] = { 0 };
+    memcpy(compact, cf, COL);
+    memcpy(compact + COL + 1, cf + COL, sizeof cf - COL - 2);
+    compact[DROP_LEN] = 1;
+    compact[DROPS] = 0x55;
+    fuzz_cf01(compact, sizeof cf, raw, sizeof raw, 2000);
+
+    /* A multiple of three needs a terminating zero, here in a
+       second byte. The original trace has one byte of padding. */
+    compact[DROPS] = 0xd5;
+    CHECK_EQ(clarus_pk_unfilter(compact, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    compact[DROP_LEN] = 2;
+    put32(compact + 13, sizeof cf + 1 - 17);
+    uint8_t *last = raw + H + D + TESTS + 5 + sizeof code - 2;
+    last[0] = 3;
+    fuzz_cf01(compact, sizeof cf + 1, raw, sizeof raw, 1000);
+    compact[DROPS + 1] = 4; /* Nonzero unused pair. */
+    CHECK_EQ(clarus_pk_unfilter(compact, sizeof cf + 1, out, sizeof out), CLARUS_E_DATA);
+
+    /* 42 continuations and a final 2 give the largest legal drop. */
+    compact[DROP_LEN] = 12;
+    put32(compact + 13, sizeof compact - 17);
+    memset(compact + DROPS + 1, 0xff, 10);
+    compact[DROPS + 11] = 0x0b;
+    last[1] = 125;
+    fuzz_cf01(compact, sizeof compact, raw, sizeof raw, 1000);
+    compact[DROPS + 11] = 0x0f;
+    CHECK_EQ(clarus_pk_unfilter(compact, sizeof compact, out, sizeof out), CLARUS_E_DATA);
+}
+
+/* All 128 tests end at the same return. The inner 64 jumps fit
+   one byte and the outer 64 need two. The final result is 3. */
+static void test_nested_blocks(void)
+{
+    static const uint8_t directory[] = {
+        0, 6, 1, 1, 1, 1, 64, 2, 0, 0, 128, 1, 0, 0, 0, 0
+    };
+    static const uint8_t header[] = { 129, 1, 2, 1, 194, 2, 0, 2, 9, 0 };
+    enum { H = sizeof(clm_hdr), D = sizeof(clm_out), COL = 17 + H + 28 + D,
+           TAG = COL + sizeof directory + sizeof header, ID = TAG + 64 + 2 };
+    uint8_t raw[H + D + 332] = { 0 }, out[sizeof raw], cf[ID + 128] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 1);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, 83);
+    raw[H + 4] = CLM_O_PLACE;
+    put32(raw + H + 12, 83);
+    put32(raw + H + 16, 1);
+    uint8_t *p = raw + H + D;
+    memcpy(p, header, 4);
+    memcpy(p + 4, header + 6, 4);
+    memcpy(p + 8, header + 4, 2);
+    unsigned at = 10;
+    for (unsigned i = 0; i < 128; i++) {
+        p[at++] = (i & 1) ? 3 : 1;
+        unsigned span = 331 - at - (i < 64 ? 2 : 1);
+        p[at++] = (uint8_t)(span < 128 ? span : (span & 127) | 128);
+        if (span >= 128)
+            p[at++] = (uint8_t)(span >> 7);
+    }
+    CHECK_EQ(at, 330);
+    p[330] = 2;
+    p[331] = 6;
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, directory, sizeof directory);
+    memcpy(cf + COL + sizeof directory, header, sizeof header);
+    cf[TAG + 31] = 64;              /* 127 shared closes, then one return */
+    memset(cf + TAG + 32, 0xBB, 32); /* negated then positive in reverse */
+    cf[ID - 2] = 3;
+    cf[ID - 1] = 1;
+    memset(cf + ID + 1, 1, 127);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* No destination, empty body, excess depth, truncated block,
+       invalid predicate and a return which leaves a dangling close. */
+    const unsigned bad[][2] = {
+        { TAG, 2 }, { TAG + 31, 0 }, { TAG + 32, 0xB9 },
+        { COL + sizeof directory + 4, 193 }, { ID, 2 }, { TAG + 63, 0x7B }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+
+/* A compact three-column table and a two-column table. Each has
+   independent level and span blocks. The last span tests predicate 0
+   and the diagnostic stream refers to the same predicate. */
+static void test_band_columns(void)
+{
+    static const uint8_t ints[] = {
+        128, 0, 2, 1, 1, 0, 1, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 1, 0, 1, 0,
+        128, 1, 3, 2, 0, 2, 9, 0, 1, 0, 0, 0, 1, 0, 2, 0, 7, 0, 0, 0, 8, 0, 0, 0,
+        1, 0, 4, 1, 1, 0, 2, 0
+    };
+    static const uint8_t columns[] = {
+        44, 1, 1, 1, 1, 2, 5, 0, 0, 1, 1, 1, 1, 0,
+        128, 0, 2, 1, 1, 0, 1, 0, 4, 0, 0, 0, 5, 0, 0, 0, 6, 0, 0, 0, 1, 1,
+        128, 1, 3, 2, 1, 0, 0, 0, 1, 0, 2, 0, 7, 0, 0, 0, 8, 0, 0, 0, 1, 4,
+        0, 2, 9, 0, 64, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0
+    };
+    enum { H = sizeof(clm_hdr), D = 2 * sizeof(clm_out), COL = 17 + H + 28 + D, META = COL + PC_COLUMNS };
+    uint8_t raw[H + D + sizeof ints] = { 0 }, out[sizeof raw], cf[COL + sizeof columns] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 2);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, sizeof ints / 4);
+    for (unsigned i = 0; i < 2; i++) {
+        uint8_t *o = raw + H + i * sizeof(clm_out);
+        o[4] = CLM_O_BAND;
+        put32(o + 8, i * 6);
+        put32(o + 12, 6 + 2 * i);
+        put32(o + 16, 1 + i);
+    }
+    memcpy(raw + H + D, ints, sizeof ints);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS | CLARUS_PK_BANDS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, columns, sizeof columns);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* A missing flag, invalid dimensions, a truncated second block,
+       a zero skip and an invalid diagnostic ID must all fail. */
+    const unsigned bad[][2] = {
+        { 8, CLARUS_PK_CODEC_CONTOURS }, { 8, CLARUS_PK_CODEC_CLM2 | CLARUS_PK_BANDS },
+        { META + 6, 255 }, { META + 30, 0 }, { META + 32, 0 }, { META + 33, 255 },
+        { META + 21, 0 }, { META + 43, 3 }, { META + 56, 0 }, { META + 57, 2 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+
+/* Two references to the same signed height, a placement and a
+   count. The height negates its test, then diagnostics use the
+   same predicate 15 times and drop the whole prefix in one step.
+   The first and last INT words belong to other outputs. */
+static void test_contours(void)
+{
+    static const uint8_t ints[] = {
+        11, 12, 13, 14,
+        129, 1, 2, 16, 0, 2, 9, 0, 6, 3, 2, 138, 1, 216, 4,
+        0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 12, 0,
+        128, 0, 1, 1, 1, 2, 0, 0,
+        128, 0, 1, 1, 1, 4, 0, 0,
+        15, 16, 17, 18
+    };
+    static const uint8_t columns[] = {
+        25, 1, 1, 1, 1, 2, 2, 2, 2, 1, 1, 15, 8, 1,
+        11, 12, 13, 14, 129, 1, 2, 16, 6,
+        128, 0, 1, 1, 1, 128, 0, 1, 1, 1, 0, 0, 15, 16, 17, 18,
+        0, 2, 9, 0, 2, 0, 1, 4, 69, 44, 0, 1, 0, 2,
+        0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+        0, 0, 0, 0, 0, 0, 0, 15, 15
+    };
+    static const unsigned programs[][4] = {
+        { CLM_O_HEIGHT, 1, 8, 16 }, { CLM_O_HEIGHT, 1, 8, 16 },
+        { CLM_O_PLACE, 9, 2, 1 }, { CLM_O_COUNT, 11, 2, 1 }
+    };
+    enum { H = sizeof(clm_hdr), D = 4 * sizeof(clm_out), COL = 17 + H + 28 + D };
+    uint8_t raw[H + D + sizeof ints] = { 0 }, out[sizeof raw], cf[COL + sizeof columns] = { 0 };
+    memcpy(raw, CLM_MAGIC, 4);
+    put32(raw + 4, CLARUS_CLM_FORMAT);
+    put32(raw + 8, sizeof raw);
+    put32(raw + 16 + 8 * CLM_T_OUT, H);
+    put32(raw + 20 + 8 * CLM_T_OUT, 4);
+    put32(raw + 16 + 8 * CLM_T_INT, H + D);
+    put32(raw + 20 + 8 * CLM_T_INT, sizeof ints / 4);
+    for (unsigned i = 0; i < 4; i++) {
+        uint8_t *o = raw + H + i * sizeof(clm_out);
+        o[4] = (uint8_t)programs[i][0];
+        for (unsigned j = 1; j < 4; j++)
+            put32(o + 4 + 4 * j, programs[i][j]);
+    }
+    memcpy(raw + H + D, ints, sizeof ints);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_CONTOURS;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, H);
+    memcpy(cf + 17 + H + 28, raw + H, D);
+    memcpy(cf + COL, columns, sizeof columns);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 4000);
+
+    /* A short column cannot borrow bytes from the next. Check the
+       descriptor bounds, block length, op tags, IDs and spans too. */
+    const unsigned bad[][2] = {
+        { 17 + 16 + 8 * CLM_T_INT, H }, { 17 + H + 28 + 8, 15 },
+        { 17 + H + 28 + 12, 1 }, { 17 + H + 28 + 16, 0 },
+        { 17 + H + 28 + sizeof(clm_out) + 12, 9 },
+        { COL, 24 }, { COL + 1, 0 }, { COL + 22, 100 }, { COL + 43, 3 },
+        { COL + 44, 4 }, { COL + 46, 9 }, { COL + 51, 2 }, { COL + 52, 6 },
+        { COL + 53, 2 }, { COL + 68, 15 }, { COL + 75, 255 },
+        { COL + 76, 14 }, { COL + 76, 129 }
+    };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        unsigned pos = bad[j][0];
+        uint8_t v = cf[pos];
+        cf[pos] = (uint8_t)bad[j][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[pos] = v;
+    }
+}
+#endif
+
+static void test_leaf_steps(void)
+{
+    /* Four runs of 32 constant roots (6, 9, ..., 99), crossing the change
+       from a one-byte to a two-byte leaf. A single learned step of three. */
+    uint8_t encoded[] = {
+        0x81, 0x03, 0x00, 0x00, 0x91, 0x28, 0x0C, 0x00, 0x68, 0xAC,
+        0x15, 0x68, 0xAA, 0xB3, 0x3E, 0x6A, 0x86, 0xB1, 0x7A, 0x0F
+    };
+    uint8_t shape[16], leaves[200], expected[200];
+    size_t pos = 0;
+    clarus_tree_streams streams = {
+        .nodes = 128,
+        .data = { shape, NULL, NULL, NULL, NULL, leaves },
+        .size = { sizeof shape, 0, 0, 0, 0, sizeof leaves }
+    };
+
+    for (unsigned i = 0; i < 128; i++) {
+        unsigned y = 6 + (i % 32) * 3;
+        if (y >= 48)
+            expected[pos++] = 48;
+        expected[pos++] = (uint8_t)(y < 48 ? y : y - 48);
+    }
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK(memcmp(leaves, expected, sizeof expected) == 0);
+    for (size_t i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], 255);
+    for (size_t i = 0; i < sizeof encoded; i++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, i), CLARUS_E_DATA);
+    encoded[1] = 0;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[0] = 0xFF;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+
+}
+
+static void check_branch_predictions(uint8_t *encoded, size_t size)
+{
+    const uint8_t shape[] = { 0x36, 0x6C, 0xD9, 0xB3, 0x66, 0xCD, 0x9B };
+    const uint8_t ops[] = { 128, 160, 223, 47 };
+    uint8_t bits[7], op[32], in[8], lt[8], eq[8], leaf[32];
+    clarus_tree_streams streams = {
+        .nodes = 56,
+        .data = { bits, op, in, lt, eq, leaf },
+        .size = { sizeof bits, sizeof op, sizeof in, sizeof lt, sizeof eq, sizeof leaf }
+    };
+
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_OK);
+    CHECK(memcmp(bits, shape, sizeof bits) == 0);
+    for (unsigned i = 0; i < 8; i++) {
+        CHECK(memcmp(op + 4 * i, ops, sizeof ops) == 0);
+        CHECK(in[i] == 1 && lt[i] == 16 && eq[i] == 2);
+    }
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], i + 1);
+    for (size_t i = 0; i < size; i++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, i), CLARUS_E_DATA);
+    uint8_t header = encoded[0];
+
+    encoded[0] |= 0x20;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+    encoded[0] = 0xC1;  /* pooled prediction requires branch history */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+    encoded[0] = header;
+    streams.size[TREE_OP]--;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, size), CLARUS_E_DATA);
+}
+
+static void test_branch_predictions(void)
+{
+    /* Eight binary trees. Each set test has a threshold on the left,
+       an extended equality test on the right, and leaves rising by 1. */
+    uint8_t encoded[] = {
+        0x91, 0x01, 0x00, 0x00, 0xAD, 0x70, 0x06, 0x03, 0xF9, 0xEE, 0x0F, 0xA0,
+        0xF0, 0x07, 0xEE, 0x81, 0x81, 0xA5, 0x2C, 0xC9, 0xC0, 0xD5, 0x5B, 0x2A,
+        0xA1, 0x57, 0x1F, 0x46, 0x7A, 0xC1, 0x2A, 0x0E, 0x22, 0x22
+    };
+    uint8_t pooled[] = {
+        0xD1, 0x01, 0x00, 0x49, 0xC0, 0x04, 0x01, 0x05, 0x42, 0x1F, 0xBD, 0xE7,
+        0xB6, 0x7C, 0xA3, 0x47, 0x6A, 0x29, 0xEE, 0xF8, 0xA2, 0x25, 0x29, 0x92,
+        0x89, 0x81, 0x74, 0xDA
+    };
+
+    check_branch_predictions(encoded, sizeof encoded);
+    check_branch_predictions(pooled, sizeof pooled);
+}
+
+/* 48 trees. The argument streams have 2, 3 and 5 bytes per test.
+   Feature 251 uses an extended opcode and the counts cross the
+   adaptation threshold several times. */
+static void test_feature_tail(void)
+{
+    uint8_t encoded[] = {
+        0xF0, 0x04, 0xF6, 0x02, 0x80, 0x55, 0x43, 0xBD, 0x86, 0x1B, 0x05, 0x2C,
+        0x03, 0x82, 0x1C, 0xFF, 0xFF, 0xFA, 0xCF, 0xE0, 0x52, 0xE0, 0x56, 0x54,
+        0x88, 0x7C, 0x1A, 0x12, 0xDA, 0xC5, 0xBD, 0xD9, 0x3E, 0x8D, 0x39, 0xBB,
+        0x63, 0x7F, 0x12, 0x63, 0x88, 0x9E, 0x90, 0xBD, 0x96, 0x63, 0x31, 0xEB,
+        0x68, 0x2D, 0x7A, 0x64, 0x07, 0xBD, 0xA1, 0xA8, 0x12, 0x6E, 0xFB, 0x55,
+        0x4E, 0x7A, 0xFA, 0xC7, 0x51, 0xF0, 0x42, 0xD5, 0xA7, 0x67, 0x6A, 0xF9,
+        0xB8, 0x7C, 0x58, 0x97, 0x83, 0x56, 0xFC, 0x28, 0x6A, 0x46, 0x67, 0x69,
+        0x01, 0xBC, 0xBC, 0x21, 0x84, 0xA3, 0xB0, 0x40, 0x4D, 0xE7, 0x95, 0x70,
+        0x8C, 0x80, 0xCD, 0x10
+    };
+    const uint8_t shape[] = { 0x36, 0x6C, 0xD9, 0xB3, 0x66, 0xCD, 0x9B };
+    const uint8_t ops[] = { 128, 160, 223, 251 }, answers[] = { 1, 2, 3, 4 };
+    const uint8_t set[] = { 165, 1 }, threshold[] = { 128, 172, 1 }, value[] = { 255, 255, 255, 255, 15 };
+    uint8_t bits[42], op[192], in[96], lt[144], eq[240], leaf[192];
+    clarus_tree_streams streams = {
+        .nodes = 336,
+        .data = { bits, op, in, lt, eq, leaf },
+        .size = { sizeof bits, sizeof op, sizeof in, sizeof lt, sizeof eq, sizeof leaf },
+        .indexed = true
+    };
+
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < 6; i++)
+        CHECK(memcmp(bits + 7 * i, shape, sizeof shape) == 0);
+    for (unsigned i = 0; i < 48; i++) {
+        CHECK(memcmp(op + 4 * i, ops, sizeof ops) == 0);
+        CHECK(memcmp(in + 2 * i, set, sizeof set) == 0);
+        CHECK(memcmp(lt + 3 * i, threshold, sizeof threshold) == 0);
+        CHECK(memcmp(eq + 5 * i, value, sizeof value) == 0);
+        CHECK(memcmp(leaf + 4 * i, answers, sizeof answers) == 0);
+    }
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    encoded[0] = 0xB0;  /* missing shared predictions */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[0] = 0xE0;  /* missing branch history */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[0] = 0xF0;
+    streams.indexed = false;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
 static void test_table_v2(void)
@@ -285,6 +843,161 @@ static void test_table_v2(void)
     fuzz_cf01(cf, cflen, raw_pool, padded, 600);
 }
 
+/* The first and third entries share a class and an accent. Grouping
+   visits entries 1, 0, 2. Keep the two rows in their original order. */
+static void test_grouped_tail(void)
+{
+    static const uint8_t words[] = "\0102|-5|x|a" "\0210|3000|y|;2|0|x|a";
+    static const uint8_t payload[] = {
+        3, 3, 0, 0, 0, 1, 2,
+        FMODE_S16_LE, FMODE_S16_SPLIT, FMODE_GROUPED_TAIL,
+        2, 0, 0, 0, 2, 0,               /* classes */
+        0xb8, 0xfb, 0, 0x0b, 0xff, 0,   /* costs in class order */
+        19, 0, 0, 0, 2, 0,              /* payload bytes, distinct endings */
+        0, 0, 3, 0, 5, 0,
+        'x', '|', 'a', 'y', '|',
+        1, 0, 0, 0, 0, 0                /* indices in class order */
+    };
+    uint8_t raw[64] = { 0 }, out[64], cf[50 + sizeof payload] = { 0 };
+
+    put32(raw, 2);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_BLOCKED;
+    raw[17] = 1;
+    put32(raw + 20, 32);
+    put32(raw + 24, 36);
+    put32(raw + 28, sizeof words - 1);
+    memcpy(raw + 36, words, sizeof words - 1);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 36 + sizeof words - 1);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_BLOCKED_SEMIPIPE;
+    memcpy(cf + 50, payload, sizeof payload);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+
+    /* Group without a class, wrong field position, class out of range,
+       short header, invalid directory and out-of-range indices. */
+    static const uint8_t invalid[][2] = {
+        { 7, FMODE_S16_SPLIT }, { 8, FMODE_GROUPED_TAIL }, { 11, 8 },
+        { 22, 3 }, { 26, 0 }, { 26, 255 }, { 28, 1 }, { 30, 6 }, { 32, 4 },
+        { 39, 2 }, { 43, 1 }
+    };
+    for (unsigned i = 0; i < CLARUS_COUNT(invalid); i++) {
+        unsigned offset = invalid[i][0];
+
+        cf[50 + offset] = invalid[i][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[50 + offset] = payload[offset];
+    }
+}
+
+/* Four sorted words. Exercise a shared prefix, an extension, a new block,
+   a two-byte character and a three-byte delta in scalar space. */
+static void test_sorted(void)
+{
+    static const uint8_t words[] =
+        "\004a\xe4\xb8\x80" "\004a\xe4\xb8\x81" "\006a\xe4\xb8\x81\xc3\xa1" "\003\xe4\xb8\x80";
+    static const uint8_t payload[] = {
+        6, 0, 0, 0, 4, 0, 0, 0, 3, 0,    /* spans, gaps, letters */
+        2, 0x12, 255, 2, 3, 1,            /* include extended lengths */
+        1, 0x9f, 0x9b, 1,                 /* +1 and U+4E00 minus 'a' */
+        'a', 0, 0, 0x4e, 0xe1, 0,         /* alphabet */
+        0, 1, 2
+    };
+    uint8_t raw[64] = { 0 }, out[64], cf[50 + sizeof payload] = { 0 };
+
+    put32(raw, 4);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_BLOCKED;
+    raw[17] = 1;
+    put32(raw + 20, 32);
+    put32(raw + 24, 40);
+    put32(raw + 28, sizeof words - 1);
+    put32(raw + 36, 10);
+    memcpy(raw + 40, words, sizeof words - 1);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 40 + sizeof words - 1);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_BLOCKED_SORTED;
+    memcpy(cf + 50, payload, sizeof payload);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+
+    /* Malformed lengths, prefix past the last word, oversized word,
+       non-increasing gap, overflow, surrogate and missing letter. */
+    static const uint8_t invalid[][2] = {
+        { 0, 255 }, { 4, 255 }, { 11, 0x34 }, { 14, SORTED_MAX + 1 },
+        { 16, 0 }, { 19, 4 }, { 23, 0xd8 }, { 28, 3 }
+    };
+    for (unsigned i = 0; i < sizeof invalid / sizeof invalid[0]; i++) {
+        unsigned offset = invalid[i][0];
+
+        cf[50 + offset] = invalid[i][1];
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[50 + offset] = payload[offset];
+    }
+}
+
+/* Three rows of CODE64 costs. The last row refers to row zero, the last
+   column to column one. Include negative residuals and wrap in both directions. */
+static void test_matrix(void)
+{
+    uint8_t raw[80] = { 0 }, cf[17 + 32 + 1 + 10 + 6 + 18 + 3] = { 0 }, out[80];
+    uint8_t *m = cf + 17 + 32 + 1;
+
+    put32(raw, 3);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_DICT;
+    raw[17] = 8;
+    put16(raw + 18, 3);
+    put32(raw + 20, 32);
+    put32(raw + 24, 35);
+    put32(raw + 28, 51);
+    raw[33] = 1;
+    raw[34] = 2;
+    for (unsigned i = 0; i <= 3; i++)
+        put32(raw + 35 + 4 * i, 9 * i);
+    memcpy(raw + 51, "001002F//" "003005000" "F//000800", 27);
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 78);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_DICT_MATRIX;
+    put16(m, 3);
+    put16(m + 8, 1);
+    /* Rows and columns both use classes 1, 0, 1. */
+    static const uint8_t classes[] = { 1, 0, 1, 1, 0, 1 };
+    static const uint8_t lo[] = { 2, 4, 3, 2, 0, 2, 5, 3, 249 };
+    memcpy(m + 10, classes, sizeof classes);
+    memcpy(m + 16, lo, sizeof lo);
+    m[33] = 255;
+    memcpy(m + 34, raw + 32, 3);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 400);
+
+    m[10] = MATRIX_CLASSES;
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    m[10] = 1;
+    put16(m + 4, 2);  /* self-reference */
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    put16(m + 4, 0);
+    put16(m + 6, 2);  /* forward reference */
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+}
+
 static void test_lex_v2(void)
 {
     /* 2 words ("cat" -> ["k ae t" tag=0, "k ae t2" tag=5]; "cats" -> ["k ae t s" tag=0]) */
@@ -337,13 +1050,99 @@ static void test_lex_v2(void)
     memcpy(cf + cflen, enc, ep);     cflen += ep;
 
     fuzz_cf01(cf, cflen, raw_pool, padded, 400);
+
+    /* A neighbouring lexicon changes only the first pronunciation. The
+       following two must copy the original lowercase k from the base. */
+    uint8_t both[256], pair[256], decoded[256];
+    const uint8_t script[] = { 1, 1, 1, 'k', 'K', LEX_RULE, LEX_COPY, LEX_COPY };
+    size_t second = 26 + ep, ops = second + ep - 15, len = ops + sizeof script;
+
+    memcpy(both, raw_pool, padded);
+    memcpy(both + padded, raw_pool, padded);
+    both[padded + 41] = 'K';
+    memcpy(pair, cf, 17);
+    put32(pair + 4, 2);
+    pair[17] = CLARUS_PK_CODEC_LEX_RULES;
+    put32(pair + 18, (uint32_t)at);
+    put32(pair + 22, (uint32_t)(len - second));
+    memcpy(pair + 26, enc, ep);
+    memcpy(pair + second, enc, ep - 15);
+    put32(pair + second + 40, sizeof script);
+    memcpy(pair + ops, script, sizeof script);
+    fuzz_cf01(pair, len, both, 2 * padded, 400);
+
+    pair[ops + 5] = LEX_RULE + 1;
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[ops + 5] = LEX_RULE;
+    pair[ops + 3] = 'z';  /* no match */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[ops + 1] = 0;    /* empty search string */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[8] = CLARUS_PK_CODEC_LEX_RULES; /* no preceding lexicon */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+
 }
+
+#ifdef CLARUS_PROCEDURAL
+/* Record 48 is the midpoint of 49, including the negative odd sum.
+   Record 50 has the same value at a different pair of anchors. */
+static void test_midpoint(void)
+{
+    uint8_t offsets[52 * 4] = { 0 }, values[18];
+    const int16_t rows[] = { 7, -2, -2, 7, -5, 2, 8, -2, -2 };
+    const uint8_t raw[] = { 48, 0, 48, 1, 48, 2, 48, 1 };
+    uint8_t ids[sizeof raw];
+    uint32_t hits = 0;
+
+    for (unsigned i = 0; i < 9; i++)
+        put16(values + i * 2, (uint16_t)rows[i]);
+    for (unsigned i = 1; i <= 3; i++)
+        put32(offsets + (48 + i) * 4, i * 3);
+    memcpy(ids, raw, sizeof ids);
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, values, 9, &hits), CLARUS_E_OK);
+    CHECK_EQ(hits, 1);
+    CHECK_EQ(ids[0], TREE_MIDPOINT);
+    CHECK_EQ(ids[4], 48);
+    CHECK_EQ(clarus_target_pairs(ids, 1, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 2, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 5, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, values, 9, NULL), CLARUS_E_OK);
+    CHECK(memcmp(ids, raw, sizeof ids) == 0);
+
+    ids[0] = TREE_MIDPOINT;
+    ids[1] = 1;
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    ids[1] = 0;
+    ids[3] = 10;
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    ids[3] = 1;
+    put32(offsets + 49 * 4, UINT32_MAX);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+}
+#endif
 
 int main(void)
 {
+#ifdef CLARUS_PROCEDURAL
+    test_midpoint();
+#endif
     test_clm2(CLARUS_CLM_FORMAT_V2);
     test_clm2(CLARUS_CLM_FORMAT);
+    test_clm2(CLARUS_CLM_FORMAT_INDEXED);
+#ifdef CLARUS_RULE_VM
+    test_contours();
+    test_band_columns();
+    test_nested_blocks();
+    test_joined_ids();
+    test_relative_ids();
+#endif
+    test_leaf_steps();
+    test_branch_predictions();
+    test_feature_tail();
     test_table_v2();
+    test_grouped_tail();
+    test_sorted();
+    test_matrix();
     test_lex_v2();
     return clarus_test_end();
 }

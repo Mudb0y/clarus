@@ -8,6 +8,7 @@
 #define CLARUS_WIDE_TAB_H
 
 #include <stdint.h>
+#include "synth/coeff.h"
 
 /* The tables' extents; tools/gen/gen_wide.c holds the same values, and the generated definitions
    are checked against these declarations when they are compiled. */
@@ -22,8 +23,6 @@ enum {
 };
 
 extern const int16_t clarus_wide_pow2_20[20];
-extern const int16_t clarus_wide_decay[CLARUS_WIDE_DECAY_N];
-extern const int16_t clarus_wide_cos[CLARUS_WIDE_COS_N];
 extern const int16_t clarus_wide_tilt[CLARUS_WIDE_TILT_MAX + 1][3];
 extern const int16_t clarus_wide_flutter_sine[51];
 extern const int16_t clarus_wide_flutter_rate[3];

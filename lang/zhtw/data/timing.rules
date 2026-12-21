@@ -1,0 +1,110 @@
+#: clarus-data 1
+#: kind duration
+#: lang zhtw
+#: origin measured
+#: source Timing settings, pauses, transitions and releases from the Clarus zhtw timing.clm model at 3e41be0
+#: corpus Existing Clarus timing measurements documented in that model
+
+minimum-transition 1 ms
+minimum-interior 3 ms
+minimum-second-part 3 ms
+units-per-ms 10
+voice-change-pause 50 ms
+
+# Apply in stage order, rounding down to whole milliseconds at each step.
+scale-nucleus 1 90% accent unaccented carry before
+scale-nucleus 2 90% after _@ _E _R _V _Y _a _c _i _o _u
+
+# Select the short-pause family by phrase type. The comma and
+# semicolon byte thresholds separate the three mark ranges.
+pauses
+
+boundary
+  when phrase-type!=comma,semicolon,pause-comma -> 500ms
+  when mark=under-comma -> 25ms
+  when mark=under-semicolon -> 300ms
+  when before=edge -> 250ms
+  otherwise -> 100ms
+
+punctuation
+  within after!=_O,_W,_a,_u
+    when phrase-syllables=under-2 -> 27ms
+    otherwise -> 25ms
+  end
+  when after=_W,_u phrase-words=at-least-2 -> 50ms
+  when after!=_W,_u phrase-words=under-3 -> 60ms
+  otherwise -> 55ms
+
+closing
+  within after=_G,_m,_n
+    within head-size=under-65 before=edge
+      when two-back=_A carry=before,on -> punctuation
+      when after=_G two-back=_@ carry=on -> punctuation
+    end
+    when before!=edge two-ahead=_Y three-ahead=_H,_w,_y two-back=_@ -> punctuation
+    when two-ahead!=_Y before=_T two-back=_U three-ahead=_a phrase=only -> punctuation
+    when two-ahead=_A carry=after-one before=_d,_l,_n,_s,_t two-back=_A -> punctuation
+    otherwise -> 25ms
+  end
+  when after=pause -> 1ms
+  when after=pause,_b -> 30ms
+  when after=pause,_b,_l,_r,_s two-back!=_S,_X,_b,_d,_f,_g,_h,_k,_p,_s,_t,_x -> 40ms
+  within after=pause,_@,_B,_E,_R,_V,_W,_Y,_b,_c,_d,_e,_g,_i,_l,_r,_s,_u,_y
+    when two-ahead=_U two-back=_l -> punctuation
+    when two-ahead!=_U two-back=_H,_w,_y before=edge carry=before after=_e -> 55ms
+    when two-ahead!=_U two-back=_H,_y before=edge after=_u carry=on head-size=under-65 -> punctuation
+    otherwise -> 50ms
+  end
+  when after=_G,_g,_k -> 70ms
+  when after=pause,_b,_d,_g,_k,_p,_s,_t -> 60ms
+  when before=_B,_O,_e after=_@,_E,_R,_V,_Y,_a,_c,_i,_o,_u -> 56ms
+  when before=_B,_O,_e -> punctuation
+  when two-back=edge before=edge -> 60ms
+  when before=edge two-back=_w after=_a carry=on head-size=under-65 -> punctuation
+  otherwise -> 55ms
+
+# The pitch target after the measured s context can apply at any
+# head size. The other context needs a setting of at least 65.
+transitions
+
+transition-parts
+  within syllable=only
+    when after=_u before!=pause,_n,_t -> divided
+    when stress!=none after=_o sound=_W -> single
+    within after!=pause,_@,_G,_S,_n,_r,_s,_u sound!=_I,_i,_o,_u
+      when stress!=none -> divided
+      when before!=pause -> divided
+    end
+  end
+  within syllable!=only
+    when before=_r after=_a two-ahead!=_@,_A,_R,_U,_V,_a,_o,_u,_x three-ahead!=_i -> divided
+    when before=_r after=unlisted,_B,_D,_E,_O,_R,_V,_W,_Y,_c,_e,_i,_j,_o,_q,_u,_v,edge previous-stress!=none -> divided
+    within before!=_r
+      when two-back=_v -> divided
+      when sound=_A after!=pause,_@,_G,_H,_S,_X,_Z,_b,_d,_f,_g,_h,_k,_l,_m,_n,_p,_r,_s,_t,_w,_x,_y,_z previous-stress!=none -> divided
+      when sound=_e after!=pause,_G,_S,_X,_b,_d,_f,_g,_h,_k,_l,_m,_n,_p,_s,_w,_z -> divided
+      when sound!=_A before=_k after=_o -> divided
+      when sound!=_A,_e before=_n join=word after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u -> divided
+      when before!=_k,_n,_r sound=_@,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_i,_o,_u after=_V -> divided
+    end
+  end
+  otherwise -> single
+
+transition-target
+  when two-back=_s before=_l three-ahead=pause previous-stress!=primary -> on
+  when two-back!=_s three-ahead=_t head-size=at-least-65 after=_Z -> on
+  otherwise -> off
+
+# Use the same stop release lengths as Mainland Mandarin. The
+# local inventory has a different group with no separate release.
+pieces
+
+release
+  when sound=_E,_G,_H,_S,_X,_Z,_a,_f,_h,_l,_m,_n,_r,_s,_v,_w,_x,_y,_z -> none
+  when sound=_b -> 5ms
+  when sound=_g -> 15ms
+  when sound=_k -> 14ms
+  when before=_z -> 20ms
+  when sound=_p before!=_i -> 6ms
+  when sound=_j phrase=first -> 20ms
+  otherwise -> 10ms

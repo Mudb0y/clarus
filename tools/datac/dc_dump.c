@@ -11,6 +11,8 @@
 #include <string.h>
 
 #include "datac_int.h"
+#include "pack/clm_int.h"
+#include "pack/rule_vm.h"
 
 int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
 {
@@ -37,6 +39,88 @@ int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
         return -1;
     }
     *mem = raw;
+    return 0;
+}
+
+/* --check evaluates the supplied rules. A missing file can leave an
+   original tree in the installed model without failing that comparison.
+   Audit the actual pack so omissions in the build are visible too. */
+int dc_audit_rules(const char *path)
+{
+    clarus_pack p;
+    uint8_t *mem;
+    unsigned rules = 0, trees = 0, fused = 0;
+    if (dc_pack_load(path, &p, &mem) != 0)
+        return -1;
+    for (uint32_t i = 0; i < p.nsection; i++) {
+        const clarus_pk_dirent *d = clarus_pack_at(&p, i);
+        if (strncmp(d->name, "model/", 6))
+            continue;
+        clarus_clm e;
+        if (clarus_clm_open(&e, clarus_pack_data(&p, d), d->size, NULL, NULL) != CLARUS_E_OK ||
+            e.bound != d->schema) {
+            fprintf(stderr, "%s: invalid model %s\n", path, d->name);
+            free(mem);
+            return -1;
+        }
+        const clm_hdr *h = (const clm_hdr *)(const void *)e.blob;
+        const clm_out *out = (const clm_out *)(const void *)(e.blob + h->tab[CLM_T_OUT].off);
+        for (int j = 0; j < clarus_clm_outputs(&e); j++) {
+            unsigned type = out[j].type;
+            if (type == CLM_O_TREE_INT || type == CLM_O_TREE_REC) {
+                if (clm_has_ranks(h->format) && out[j].source == CLM_SOURCE_FUSED) {
+                    fused++;
+                    continue;
+                }
+                fprintf(stderr, "%s: %s/%s still uses a tree\n", path, d->name, clarus_clm_output_name(&e, j));
+                trees++;
+            } else if (type != CLM_O_TABLE && type != CLM_O_FORM) {
+                rules++;
+            }
+        }
+    }
+    free(mem);
+    if (fused)
+        printf("%s: %u fused rule maps using branch bytecode\n", path, fused);
+    printf("%s: %u rule output%s, %u tree output%s\n", path, rules, rules == 1 ? "" : "s",
+           trees, trees == 1 ? "" : "s");
+    if (!rules && !fused && !trees)
+        fprintf(stderr, "%s: no model rule outputs to audit\n", path);
+    return (rules || fused) && !trees ? 0 : -1;
+}
+
+/* The source manifests differ. Compare every byte of the verified
+   programs, including the diagnostic indices and self-check vectors. */
+int dc_compare_rules(const clarus_datac *dc, const char *path)
+{
+    static const char *const names[] = {
+        CLARUS_SEG_PROGRAM, "model/timing", "model/pitch", "model/targets", "model/voice"
+    };
+    clarus_pack p;
+    uint8_t *mem;
+    unsigned matched = 0;
+    if (dc_pack_load(path, &p, &mem) != 0)
+        return -1;
+    for (size_t i = 0; i < CLARUS_COUNT(names); i++) {
+        const dc_section *checked = dc_section_find(dc, names[i]);
+        if (!checked)
+            continue;
+        const clarus_pk_dirent *actual = clarus_pack_find(&p, names[i]);
+        if (!actual || actual->size != checked->size || actual->count != checked->count ||
+            actual->schema != checked->schema ||
+            memcmp(clarus_pack_data(&p, actual), checked->bytes, checked->size)) {
+            fprintf(stderr, "%s: %s differs from the verified program\n", path, names[i]);
+            free(mem);
+            return -1;
+        }
+        matched++;
+    }
+    free(mem);
+    if (!matched) {
+        fprintf(stderr, "%s: no verified program sections to compare\n", path);
+        return -1;
+    }
+    printf("%s: %u verified program section%s identical\n", dc->tag, matched, matched == 1 ? "" : "s");
     return 0;
 }
 

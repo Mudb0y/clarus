@@ -33,7 +33,7 @@
  *   realisation (model/realise.h)          seg: sound, of, onset, kind, stress, positions; syl.seg0
  *   realisation (closing pause)            seg.final: plan's last segment (clarus_realise_close)
  *   timing (model/dur.h)                   seg: start, dur, lead, fold, tail; boundary brk.ms
- *   intonation, targets (model/)           point log via engine driver
+ *   intonation, targets (model/)           point log via engine driver on observed or forced runs
  *   engine driver during execution         setup[], seg.setup, seg.flush, first_seg, progress
  *
  * Layer 2.
@@ -374,6 +374,7 @@ typedef struct clarus_stretch {
     uint8_t  carry_in;                  /* [d] clarus_carry: what the last syllable spoken before this
                                            stretch left (model/feat.h)                              */
     uint8_t  carry_out;                 /* [d] what its own last syllable leaves                    */
+    uint8_t  omit_point_log;            /* private playback can omit the L5 log and rule numbers    */
     uint32_t utt;                       /* utterance number, from 1 (the level files' `utt`)        */
     uint32_t index;                     /* stretch number over the run, from 0 (`stretch`)          */
     uint32_t first_seg;                 /* the number over the run of its segment 0 (`seg`): how many

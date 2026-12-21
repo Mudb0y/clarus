@@ -86,7 +86,7 @@ static uint32_t enus(void)
     return 0;
 }
 
-static clarus_core *make_as(rec *r, clarus_out_kind kind)
+static clarus_core *make_as(rec *r, clarus_out_kind kind, const clarus_tap *tap)
 {
     memset(r, 0, sizeof *r);
     r->hash = 1469598103934665603ull;
@@ -95,6 +95,7 @@ static clarus_core *make_as(rec *r, clarus_out_kind kind)
     cfg.language = enus();
     cfg.sink = sink;
     cfg.sink_ctx = r;
+    cfg.tap = tap;
     clarus_core *e = NULL;
     CHECK_EQ(clarus_core_create(&cfg, &e), 0);
     CHECK_EQ(clarus_core_begin(e, kind), 0);
@@ -106,7 +107,27 @@ static clarus_core *make_as(rec *r, clarus_out_kind kind)
     return e;
 }
 
-static clarus_core *make(rec *r) { return make_as(r, CLARUS_OUT_SPEECH); }
+static clarus_core *make(rec *r) { return make_as(r, CLARUS_OUT_SPEECH, NULL); }
+
+/* A segment observer also sees the point log, without a point callback. */
+static void check_log(void *ctx, const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                      bool after, uint32_t first_frame, uint32_t nframes)
+{
+    unsigned *entries = ctx;
+    const clarus_seg *g = &s->seg[seg];
+    (void)L;
+    (void)first_frame;
+    (void)nframes;
+    if (after)
+        return;
+    CHECK(!s->omit_point_log);
+    CHECK(g->point0 + g->npoint <= s->nlog);
+    for (uint32_t i = 0; i < g->npoint; i++) {
+        const clarus_point *p = &s->log[g->point0 + i];
+        if (p->track >= CLARUS_T_B1 && p->track <= CLARUS_T_B5 && (p->rule & 0xFFFFFFu))
+            (*entries)++;
+    }
+}
 
 static void text(clarus_core *e, const char *t)
 {
@@ -203,6 +224,19 @@ int main(void)
     CHECK(b.hash == a.hash);
     clarus_core_destroy(f);
 
+    unsigned entries = 0;
+    const clarus_tap tap = { .ctx = &entries, .segment = check_log };
+    f = make_as(&b, CLARUS_OUT_SPEECH, &tap);
+    text(f, ONE);
+    mark(f, 7);
+    text(f, " ");
+    text(f, TWO);
+    CHECK_EQ(clarus_core_commit(f, 0), 0);
+    CHECK(entries > 0);
+    CHECK_EQ(b.samples, a.samples);
+    CHECK(b.hash == a.hash);
+    clarus_core_destroy(f);
+
     /* History: the second utterance is not the first; another instance with the same history
        gives the same second utterance; a renewed engine gives the first again. */
     static rec a2;
@@ -290,7 +324,7 @@ int main(void)
 
     /* The phoneme report: both sentences, the mark, no samples. */
     static rec r;
-    clarus_core *h = make_as(&r, CLARUS_OUT_PHONEMES);
+    clarus_core *h = make_as(&r, CLARUS_OUT_PHONEMES, NULL);
     text(h, ONE);
     mark(h, 9);
     text(h, " ");

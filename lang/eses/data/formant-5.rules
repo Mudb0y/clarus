@@ -1,0 +1,33 @@
+#: clarus-data 1
+#: kind bands
+#: lang eses
+#: origin measured
+#: source F5 levels and placement inferred from the Clarus eses targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+# The fall before r needs 20 ms of interior with a long tail,
+# or 16 ms for D with a short tail. Shorter interiors use its mean.
+level F5
+when sound=B,R,b,f,m,p,r,v -> 3600Hz
+when sound=pause,G,a,e,i,j,l,n,o,s,u,w,z -> 3900Hz
+within tail=at-least-3ms
+  when sound=d,g,k,t phoneme!=C -> 3900Hz
+  within before=r sound=D,S,T,Y,Z
+    otherwise -> glide(4000Hz,3500Hz,20ms)
+  end
+  otherwise -> 4000Hz
+end
+
+within sound=D before=r after!=L,N,S,Y,i,u,y,Z,J
+  otherwise -> glide(4000Hz,3500Hz,16ms)
+end
+when sound=D,N,S,Y,y -> 4000Hz
+when sound=T,Z -> 4300Hz
+when sound=d,k,J -> 3900Hz
+otherwise -> 4400Hz
+
+span F5
+when sound=b before=vowels -> end
+when sound=unlisted,D,L,N,S,T,Y,d,g,k,p,t,y,ng,Z,J,edge tail=at-least-3ms -> end
+when sound=J -> repeat
+otherwise -> release

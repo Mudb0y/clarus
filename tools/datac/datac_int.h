@@ -39,11 +39,20 @@ typedef struct dc_dbg_use {
     int           nsym;
 } dc_dbg_use;
 
+typedef struct dc_decline_point {
+    int line;
+    int32_t syllable, length;
+    bool by_role;
+} dc_decline_point;
+
 typedef struct dc_dbg_out {
     const char *name;
+    const char *source;             /* a separate rule file, if present */
     int        *entry_line;         /* the line of each entry (a leaf; a table's row) */
     int         nentry;
     int        *node_line;          /* a tree: the line of each node, in the tree's own order */
+    int        *contour_line;       /* an optional second source line for a tonal height */
+    dc_decline_point *decline;      /* source and phrase position for an interpolated base */
     int         nnode;
 } dc_dbg_out;
 
@@ -65,6 +74,19 @@ typedef struct dc_cite {
     const char     *key;
     int             status;         /* DC_CITE_* */
 } dc_cite;
+
+typedef struct dc_setting {
+    const clarus_datac_file *file;
+    const char *name;
+    int line, unit;
+    int32_t value;
+    struct dc_guard *guard;
+} dc_setting;
+
+typedef struct dc_settings {
+    dc_setting *items;
+    int count;
+} dc_settings;
 
 struct clarus_datac {
     int              nerror;
@@ -88,7 +110,8 @@ struct clarus_datac {
     int              nphoneme;
     clarus_pk_sound    *sound;
     int              nsound;
-    bool             has_inventory;
+    bool             has_inventory, has_features;
+    struct dc_group *sound_groups;
     clarus_pk_code     *code;
     int              ncode;
     clarus_pk_presets   presets;
@@ -96,14 +119,32 @@ struct clarus_datac {
 
     /* The feature lists of a --schema file, in place of the engine's own. */
     bool             schema_file;
+    bool             procedural;
+    bool             fuse_rules;
+    bool             check;
+    bool             preview;      /* Source evaluation only. Report shadowed clauses as warnings. */
+    const char      *coverage;     /* Track and input feature for the proof report. */
+    bool             coverage_found;
+    bool             symbols;
+    dc_settings      duration, pitch;
+    const clarus_datac_file *accents;
+    struct dc_select *adjustments, *timing_programs, *pitch_programs;
     dc_feat         *feat[CLARUS_FS_N];
     int              nfeat[CLARUS_FS_N];
 
     dc_dbg_model    *dbg;           /* one for each model compiled */
+    struct segment_debug *segment_lines;
+    struct voice_rules *voice;
 };
 
 /* ---- dc_util.c ------------------------------------------------------------------------------- */
 
+int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *assign, int nassign);
+void dc_explain_pitch(const char *output, int32_t value);
+void dc_explain_voice(const clarus_datac *dc, const char *output, const int32_t *args);
+int dc_check_segments(clarus_datac *dc, bool check);
+int dc_compile_models(clarus_datac *dc, clarus_datac_file *const *file, int nfile);
+bool dc_procedural_segments(clarus_datac *dc, const clarus_clm *model);
 void dc_init(clarus_datac *dc);
 void dc_free(clarus_datac *dc);
 void *dc_grow(void *p, size_t n);                   /* realloc that exits when memory runs out */
@@ -140,6 +181,7 @@ int dc_domain_find(const char *name);
 
 /* Names of the enumerations of pack/schema.h, as the data files write them; each list ends in
    NULL, and dc_name_find answers the place of a name in one, or -1. */
+bool dc_sound_filter(const char *token, uint32_t *mask, uint32_t *value);
 extern const char *const dc_class_name[];           /* clarus_ph_class */
 extern const char *const dc_place_name[];           /* clarus_ph_place */
 extern const char *const dc_charclass_name[];       /* clarus_char_class */
@@ -181,11 +223,18 @@ int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem);
 /* --dump PACK [--as KIND[:NAME]]: the directory, the manifest and the state of every model; or
    what the pack holds of one kind, by that kind's own listing. 0 or -1. */
 int dc_dump(clarus_datac *dc, const char *path, const char *as);
+int dc_audit_rules(const char *path);
+int dc_compare_rules(const clarus_datac *dc, const char *path);
 
 /* ---- dc_explain.c ---------------------------------------------------------------------------- */
 
+/* --list-groups: print the resolved inventory names before source metadata is discarded. */
+int dc_list_groups(const clarus_datac *dc);
+
 /* --explain MODEL/OUTPUT NAME=VALUE ...: which entry of the model answers, and by which tests.
    The model is section "model/MODEL" of p. 0 or -1 after a message. */
+struct clm_hdr;
+bool dc_set_test(const struct clm_hdr *h, unsigned set, int32_t v);
 int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *const *assign, int nassign);
 /* --eval MODEL: answers the queries on standard input, a line each, on standard output. */
 int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model);
@@ -200,16 +249,25 @@ int dc_lzma_encode_ex(const uint8_t *raw, size_t raw_len, unsigned lc, unsigned 
 
 /* ---- dc_filter.c ----------------------------------------------------------------------------- */
 
-/* Applies invertible pre-LZMA1 codecs to a family pool's sections and roundtrip-verifies the
-   CF01 output via clarus_pk_unfilter. Returns 1 if filtered (*out allocated), 0 if nothing was
-   filtered, or -1 on internal error. */
-int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const uint32_t *sec_off,
-                    const uint32_t *sec_len, uint32_t nsec, uint8_t **out, size_t *out_len);
+typedef struct dc_pool_ent {
+    uint32_t offset;
+    uint32_t size;
+    uint32_t hash;
+    char     sha[65];
+    const char *tag, *name;
+} dc_pool_ent;
+
+/* Encodes a family pool as CF01 and optional tree streams. Verifies both with the runtime
+   decoder. Returns 1 if filtered (free *out and *tree_out), 0 if nothing was filtered,
+   or -1 on internal error. */
+int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
+                    uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
+                    FILE *report, bool procedural);
 
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 
 /* --bundle -o OUT.c [TAG=PACK.pack ...]: deduplicates identical sections across packs into one
    shared embedded pool and emits clarus_pack_<TAG> stubs plus clarus_pack_bundle. 0 or -1. */
-int dc_bundle(const char *out_path, char *const *spec, int nspec);
+int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, bool procedural);
 
 #endif /* CLARUS_DATAC_INT_H */

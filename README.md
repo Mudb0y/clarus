@@ -5,6 +5,7 @@ Clarus is a self-contained, MIT-licensed C11 formant text-to-speech engine. It h
 ## Overview
 
 - **Self-contained C11 runtime.** Written in C11 (`libc` and POSIX threads on Linux, and no `libm`; Win32 threads/synchronization in `port/win32/` for Windows builds: x86, x64 and ARM64; spin locks and no threads in `port/uefi/` for UEFI firmware; the kernel's own functions in `port/linux-kernel/`). Language lexicons, rules, inventories, and acoustic models are compiled into embedded C data packs at build time by the host compiler `clarus-datac`, so the library opens no external data files at run time and requires no Python runtime.
+- **Editable speech rules.** The default build compiles [pronunciation, timing, pitch and acoustic rules](docs/RULES.md) for all 15 languages. Try a [US English timing edit](docs/GROUPS.md), rebuild with `zig build` and check the change against the reference with `zig build check-rules`.
 - **A modern C API (`include/clarus.h`).** UTF-8 in and out for every language, BCP 47 language tags, synchronous push-based synthesis with audio, marks (sample-exact), phonemes and mouth shapes delivered to a handler on the caller's thread, streaming input, SSML, user dictionaries, a thread-safe cancel, explicit status codes, and versioned symbols. `libclarus.so.1` exports 39 functions. See [docs/api.md](docs/api.md).
 - **Legacy ECI interface (deprecated, opt-in).** `zig build -Deci` also builds `libeci.so.1` (`include/eci.h`, the 72 ECI entry points) for programs written against ECI. It produces bit-identical audio to the new API and will be removed in a future release.
 - **Integer arithmetic throughout, and a small stack.** There is no floating point anywhere in the engine: the pitch model's logarithms and exponentials, the resampler's window and the tables generated at build time are all exact or correctly rounded fixed point (`src/base/fixed.h`), so every system gives the same samples bit for bit. No function's frame reaches 1 KiB: large temporaries come from a scratch stack each engine allocates once (`src/base/scratch.h`), and no recursion deepens with its input. Acoustic track generation (`src/seam/`), frame generation, and cascade/parallel formant synthesis (`src/synth/`) run with bounded per-utterance arena memory. Native synthesis runs at 8,000 Hz or 11,025 Hz; higher output rates (`11026`–`48000` Hz) are produced by a deterministic fixed-point Kaiser-windowed sinc resampler (`src/resample/`), optionally with a wideband companion synthesiser for the band the 11,025 Hz synthesiser does not make.
@@ -60,6 +61,8 @@ Run `zig build --help` to list steps and options. The steps:
 - **`host`:** Builds only the host tools.
 - **`speechd`:** Builds the Speech Dispatcher module (`zig-out/libexec/speech-dispatcher-modules/sd_clarus`) against the Speech Dispatcher installation `-Dspeechd=PREFIX` names (Linux only).
 - **`test`:** Builds and runs all unit tests (`tests/unit/`), public API tests (`tests/api/`), CLI tests (`tests/cli/`), self-hash session checks (`tests/selfhash/`), vector tests (`tests/vectors/`), Speech Dispatcher protocol tests (`tests/speechd/`, skipped without `-Dspeechd`), the NVDA driver test (`tests/nvda/`, against the build's library), the tests of the Linux package (`packaging/`, when the build makes one), the tests of the Windows port (`port/win32/`, in a Windows build), and static architecture checks (`tools/dev/check-exports.zig`, `check-layers.zig`, `check-lexline.zig`). With `-Deci` it also runs the ECI tests (`tests/eci/`) and their checks. `tests/run.zig` runs them, in a build directory of its own.
+- **`check-rules`** compares the [editable language rules](docs/RULES.md) with the original models. This includes every ordered row of the [accent programs](docs/ACCENTS.md). By default it also audits the compiled packs and checks their program sections against the verified versions. This step requires the reference files.
+- **`rules`** writes the selected bundle's storage and reconstruction report to `zig-out/rules.txt`.
 - **`test-selfhash`:** Only the self-hash session checks: every session of `tests/corpus/` against its hashes in `tests/selfhash/`.
 - **`dist`:** The package of the target: `zig-out/dist/clarus-ARCH.zip` for Windows, `zig-out/dist/clarus-linux-ARCH.tar.gz` with its installer for Linux (which needs `-Dspeechd`); see [packaging/README](packaging/README).
 - **`nvda-addon`, `test-nvda`:** The NVDA add-on with `clarus.dll` for all three Windows architectures (`zig-out/nvda/clarus-VERSION.nvda-addon`), and its driver run from the add-on in Windows Python; see [docs/nvda.md](docs/nvda.md).
@@ -72,6 +75,10 @@ Key options:
 - **`-Doptimize=`:** `Debug` (default), `ReleaseSafe`, `ReleaseFast` or `ReleaseSmall` (the release build). Zig compiles C in `Debug` and `ReleaseSafe` with UndefinedBehaviorSanitizer's checks. There is no AddressSanitizer or coverage build: Zig has neither.
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
+- **`-Drule-vm=false`** selects the reference models for comparison. The default build uses `.rules` and [diagnostic layouts](docs/LAYOUTS.md) for all 1,501 tree outputs, plus shared and local [voice settings](docs/VOICE.md). It can build without any of the 75 `.clm` files. Many rules still encode measured exceptions.
+- **`-Dstyle=docs/examples/linden.style`** applies an [original voice variation](docs/STYLE.md) to all presets in this build. Edit the timing, pitch and vowel settings in a copy of the example. Omit the option for ordinary speech.
+- **`-Dfuse-rules`** [combines compatible rule answers with their diagnostic maps](docs/LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps). Editable `ReleaseSmall` builds enable this by default. Opening a language can take longer. Use `-Dfuse-rules=false` for separate programs, or `-Dfuse-rules` to enable fusion in other modes. Use the same options with `zig build check-rules`.
+- **`-Dprocedural`** enables experimental acoustic data reconstruction. Use `-Drule-vm=false -Dprocedural` to run the experiment on the reference trees.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.
 - **`-Dtarget=x86_64-windows-gnu` / `x86-windows-gnu` / `aarch64-windows-gnu`:** Builds Windows `clarus.dll`, its import library `clarus.lib` and `clarus.exe` for x64, x86 or ARM64 (and with `-Deci`, `eci.dll` and `eci.ini`); see [packaging/WINDOWS.md](packaging/WINDOWS.md).
@@ -103,7 +110,7 @@ The target names the firmware's architecture: `x86_64-uefi`, `x86-uefi` (32-bit)
 | What | Functions | Notes |
 |---|---|---|
 | Memory | `malloc`, `calloc`, `realloc`, `free` | From the firmware's pool allocator, for example. |
-| Strings and memory | `memcpy`, `memmove`, `memset`, `memcmp`, `memchr`, `strlen`, `strnlen`, `strcmp`, `strncmp`, `strcpy`, `strncpy`, `strcat`, `strncat`, `strchr`, `strstr`, `strtol` | |
+| Strings and memory | `memcpy`, `memmove`, `memset`, `memcmp`, `memchr`, `strlen`, `strnlen`, `strcmp`, `strncmp`, `strcpy`, `strncpy`, `strcat`, `strncat`, `strchr`, `strpbrk`, `strstr`, `strtol` | |
 | Formatting | `snprintf`, `vsnprintf` | `%d`, `%u`, `%x`, `%X`, `%c`, `%s` and `%%`, with the `l`, `ll` and `z` sizes (`inttypes.h`'s 64-bit forms are `ll` here), flags, widths and precisions. |
 | Files | `fopen`, `fread`, `fwrite`, `fputc`, `fclose`, `ferror` | For dictionary files only. They may always fail: dictionaries can also be given from memory. |
 | Diagnostics | `fprintf`, `stderr`, `getenv` | A language's debugging output. `getenv` may always return `NULL`. |
@@ -314,7 +321,7 @@ On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon
 
 - **`include/`:** The public C header (`clarus.h`) and the deprecated ECI header (`eci.h`).
 - **`src/`:** Engine core modules (`base`, `seam`, `synth`, `resample`, `pack`, `units`, `utt`, `lang`, `text`, `model`, `ssml`, `engine`, `levels`), the public API (`api`) and the legacy ECI layer (`eci`).
-- **`lang/`:** Per-language text analysis (`lang/<tag>/src/`, shared family code such as `lang/en/src/`), data tables and `.clm` models (`lang/<tag>/data/`), test cases (`lang/<tag>/cases/`), and build metadata (`lang/<tag>/module.zon`).
+- **`lang/`:** Per-language text analysis (`lang/<tag>/src/`, shared family code such as `lang/en/src/`), data tables, `.rules` programs, `.layout` files, voice setup and reference models (`lang/<tag>/data/`), test cases (`lang/<tag>/cases/`), and build metadata (`lang/<tag>/module.zon`).
 - **`cli/`:** The command-line tool (`clarus.c`), using only `include/clarus.h`; `cli/eci/` holds the ECI programs (`clarus-events.c`, `claruscommon.h`) built with `-Deci`.
 - **`speechd/`:** Speech Dispatcher output module (`sd_clarus.c`) and a commented sample of its settings (`clarus.conf`).
 - **`nvda/`:** The NVDA add-on: its synthesizer driver (`addon/synthDrivers/clarus/`), and its manifest (`manifest.ini.in`).
@@ -329,6 +336,10 @@ On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon
 
 ## Documentation
 
+- [Editing speech rules](docs/RULES.md) covers pronunciation, timing, pitch, acoustic targets, [English word groups](docs/RULES.md#english-word-groups) and [verb families](docs/VERBS.md).
+- [Build a voice](docs/STYLE.md) and hear how stress affects pitch, vowel reduction and transitions.
+- [Compatibility checks and measurements](docs/COMPATIBILITY.md) cover the default speech programs and the optional Linden voice.
+- [Building without reference trees](docs/LAYOUTS.md) explains the smaller compiler option, its [measured costs](docs/LAYOUTS.md#choosing-the-release-build) and the equivalence checks.
 - [docs/api.md](docs/api.md) — The C API: engines, languages and voices, parameters, speaking and streaming, events, cancelling, dictionaries, and moving from ECI.
 - [docs/using.md](docs/using.md) — Building, `clarus` CLI options, and annotations.
 - [docs/speech-dispatcher.md](docs/speech-dispatcher.md) — Building, installing, and configuring `sd_clarus`.

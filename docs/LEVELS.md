@@ -139,6 +139,25 @@ In standard 5 ms languages, all nine working voice columns are integers. In `lat
 
 Readers reject wrong field counts, malformed numbers, unknown `onset`/`*_pos`/`pause` values, unknown sound or phoneme names, pauses carrying word/syllable/voice fields (or sounds carrying pause fields), `voice` pauses with a length (or other pauses without one), zero `w_accent2`, `lead_ms > dur_ms`, invalid `pieces`, non-monotonic unit numbers, or `pause_text` exceeding 23 bytes. `clarus_lv_segments_where` returns a human-readable line and reason.
 
+### Phoneme decisions
+
+In a default developer build, `clarus-stage --emit phones=FILE`
+writes a tab-separated trace of live segment VM decisions. Use it
+with `--emit L3=PLAN`. Forced plans skip these decisions. The
+[phoneme viewer](SEGMENTS.md#from-speech-to-the-source) reads both
+files automatically.
+
+Each row starts with `utt`, `stretch`, the stretch-local `phone`
+index and `first_seg`, the next global segment number before this
+answer. A silent phone consumes no segment. The `kind` and `decision`
+fields give the instruction offset or one-based clause number from
+`clarus-datac --explain segments/seg`. The comma-separated `record`
+contains the number of sounds, then one triple per sound giving
+its sound ID, source phoneme and onset with link bit. These are the
+VM results before any cross-word carry adjustment. The remaining
+columns are the named `realise` features at that moment. This trace
+adds no data to installed packs or to the library.
+
 ## 4. `L5`: the stream file
 
 One header row followed by one row per point appended to any of the 28 parameter tracks, in append order.
@@ -159,6 +178,37 @@ One header row followed by one row per point appended to any of the 28 parameter
 `param` must be one of the 28 driven frame parameters: `F0 AV OQ TL FL DI AH AF`, `F1`–`F5`, `B1`–`B5`, `FNP FNZ FTP FTZ`, `A1F`–`A5F`, and `AB`. `seg_at` assigns boundary time `t` to the segment satisfying `start_ms < t <= start_ms + dur_ms` (and `t == 0` to the first segment via `clarus_lv_seg_at`).
 
 `hold` rows record synthetic values inserted by the frame generator across a flush boundary; `refused` rows record points rejected by track ordering rules. `clarus_lv_streams_read` reads 9- or 10-column stream files and returns run-wide 32-bit `seg` and `seg_at` (`CLARUS_LV_NONE` for `-`).
+
+### Height inputs for a recorded F0 point
+
+The stage driver can write a second file alongside L5. Use
+`--emit heights=heights.tsv` during free pitch prediction. The
+[pitch inspector](HEIGHTS.md#finding-pitch-points-in-a-recording)
+reads both files. A forced pitch stream skips these decisions.
+
+The first six fields are `utt`, `stretch`, `seg`, `rank`, `height` and
+`source`. Use the first four as the key. The segment is the syllable's
+first segment or the pause itself. Rank starts at zero and follows
+target order even if the height queries run backwards. The height is
+the model's integer answer before the conversion to hertz.
+
+* For `ranked`, the remaining columns use the pitch names in the header.
+  They include the point count, next height and accent kind at the
+  instant the program ran. The ordinary `features` file records the
+  earlier syllable inputs.
+* A later row with the same key and a `law-` name replaces the ranked
+  answer. It carries the two accent input layouts, eight integers
+  followed by 32 integers. The compiler's `--explain` accepts this
+  comma-separated sequence as `trace=...` for a height table and reads
+  the layout declared by that table. Authored rules use named fields.
+
+Requesting this trace runs every available ranked prediction, including
+ones that playback can skip. A ranked row's `h_next` comes from the
+next ranked answer even if an [accent](ACCENTS.md#when-a-ranked-height-still-matters)
+later takes its place.
+
+The build enables this trace only in the stage drivers. It adds no
+fields to L5, the packed programs or the public interface.
 
 ## 5. `L6`: the frame file
 

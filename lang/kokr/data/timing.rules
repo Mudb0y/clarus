@@ -1,0 +1,494 @@
+#: clarus-data 1
+#: kind duration
+#: lang kokr
+#: origin measured
+#: source Timing settings, pauses, transitions and releases from the Clarus kokr timing.clm model at 3e41be0
+#: corpus Existing Clarus timing measurements documented in that model
+
+minimum-transition 1 ms
+minimum-interior 3 ms
+minimum-second-part 3 ms
+units-per-ms 10
+voice-change-pause 50 ms
+transition-target off
+
+# A missing or low-valued mark wins even in a comma phrase.
+# Punctuation after a nasal depends on its place of articulation.
+pauses
+
+group stops-and-sibilants S SS k kh kk p ph pp s ss t th tt
+group labials m p ph pp w
+group sibilants S SS Z s ss
+group velars _W g k kh kk ng
+
+boundary
+  when mark=under-exclamation -> 30ms
+  when phrase-type=comma -> 110ms
+  otherwise -> 600ms
+
+punctuation
+  when after=ng -> 30ms
+  when after=m -> 40ms
+  when after=n mark=under-close-parenthesis -> 45ms
+  within phrase-index=under-2
+    when after=k -> 60ms
+    when after!=n mark=at-least-comma -> 60ms
+  end
+  otherwise -> 50ms
+
+closing
+  length minimum 35ms
+  length short 45ms
+  length medium 50ms
+  length long 60ms
+  length extended 90ms
+  within after=n
+    when before=edge -> medium
+    within two-back!=_U
+      within two-ahead=unlisted,pause,SS,_W,b,kh,kk,p,ph,pp,th,y,edge
+        when before=_E -> short
+        otherwise -> medium
+      end
+      when before=p three-ahead!=g,kk,l,r -> medium
+      when before=p two-back=_a three-ahead!=pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt -> medium
+      when before=pp two-ahead!=_A -> medium
+      within two-ahead=S,Z,_A,_E,_U,_a,_e,_i,_o
+        within three-ahead=_E
+          when two-back!=_E,_U before!=pp -> medium
+          when before!=stops-and-sibilants carry!=on -> short
+          when before!=pp -> punctuation
+        end
+        when two-back!=_E,_U before!=pp three-ahead=_a -> medium
+        when before=d,k,kh,kk,p,ph,t,th,tt three-ahead=_a -> punctuation
+        when before!=p three-ahead!=_a two-ahead=Z -> punctuation
+        when three-ahead=k before=d,n,r,s,ss,t,th,tt -> medium
+        within three-ahead!=k
+          when two-back!=_E,_U before=ph -> medium
+          when two-back=_A before!=stops-and-sibilants -> medium
+          when before!=S,SS,p,pp,y two-back=_u -> medium
+          when three-ahead!=_a,k before=y two-back=_E two-ahead=_E -> medium
+          when before!=ph,pp,y three-ahead=S two-back=_E -> punctuation
+          when two-back!=_A,_U three-ahead=l,r before=_W,k,kh,kk -> medium
+          within two-back!=_A,_U,_u
+            when before!=p,ph,y three-ahead=l,r two-ahead=_o -> punctuation
+            when before!=ph,pp,y three-ahead=_e carry=after-one -> punctuation
+          end
+          when three-ahead!=S,_e,k,l,r before!=S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,y two-ahead=_A two-back=_a -> medium
+        end
+      end
+      when before!=p two-ahead=n carry=after-one two-back=_E -> punctuation
+      otherwise -> short
+    end
+    within two-ahead=S
+      within three-ahead=_i
+        when head-size=at-least-65 -> medium
+        within before!=stops-and-sibilants
+          when carry=on -> punctuation
+          when carry=after-one -> punctuation
+        end
+      end
+      when three-ahead=_o carry!=on,after-one before=stops-and-sibilants -> punctuation
+      when three-ahead=_o before!=stops-and-sibilants carry=after-one -> punctuation
+      when three-ahead=_E carry=after-two -> punctuation
+      when three-ahead=_a carry=after-one before!=stops-and-sibilants -> punctuation
+      when three-ahead!=pause,_A,_E,_U,_a,_e,_i,_o,_u before=stops-and-sibilants -> punctuation
+    end
+    when two-ahead=ph carry=after-one -> punctuation
+    within two-ahead=_a
+      when three-ahead=t before!=S,SS,y -> punctuation
+      within carry=after-one
+        when three-ahead=w -> punctuation
+        when before=m,p three-ahead=d,l,r -> punctuation
+        when three-ahead=s,ss,t,th,tt before=kh -> punctuation
+      end
+      when carry!=on,after-one three-ahead=S -> punctuation
+    end
+    within carry!=on
+      when two-ahead=p three-ahead=sibilants -> punctuation
+      when two-ahead=t before=_E -> punctuation
+      when two-ahead!=S,_a,p,ph,t three-ahead=_i before=_i -> punctuation
+    end
+    when two-ahead!=_a,p,ph,t three-ahead=_i before=_u carry=on -> punctuation
+    within carry=after-two
+      when two-ahead!=S,_a,p,ph,t three-ahead=pause,_A,_E,_U,_a,_e,_o,_u before=_W -> punctuation
+      when two-ahead!=S,_a,_i,p,ph,t three-ahead!=_i before=th -> punctuation
+      when two-ahead!=_a,p,ph,t three-ahead=y before=S,SS,s,ss -> punctuation
+      when three-ahead!=pause,S,SS,_i,b,k,kh,kk,m,p,ph,pp,s,ss,t,th,tt,w,y before=k,kh,kk two-ahead=_E -> punctuation
+    end
+    within two-ahead!=S,_a,p,ph,t before=S,SS,y
+      when carry!=after-two three-ahead=_E -> punctuation
+      when carry!=on,after-two three-ahead=n -> punctuation
+    end
+    when three-ahead=pause,_A,_E,_U,_a,_e,_o,_u before=_E two-ahead=n carry=on -> medium
+    otherwise -> short
+  end
+  within before=edge
+    when after=ng -> minimum
+    when after=_A,_E,_a,_e,_i,_o,_u,ng,p -> 40ms
+    when after=l -> extended
+    when after=k,p,t -> medium
+    otherwise -> short
+  end
+  within after=m,p
+    when two-ahead=p -> short
+    when three-ahead!=pp two-ahead=d before!=_E -> short
+    when three-ahead=_A before=_W,k,kh,kk -> punctuation
+    when three-ahead=w before=stops-and-sibilants -> punctuation
+    when two-ahead!=d,ss three-ahead=n two-back=_o -> short
+    when two-ahead!=ss three-ahead!=pp -> 40ms
+  end
+  within after=l
+    when two-back=_u before!=_E -> extended
+    when before=d two-back=_U three-ahead!=_e -> 70ms
+    when before=d -> extended
+    when three-ahead=b,m,p,ph,pp,w before!=_E,t,tt -> extended
+    when two-back!=_u three-ahead!=b,m,p,ph,pp,w two-ahead=_e before!=stops-and-sibilants -> extended
+    when three-ahead=ng before=t two-ahead=_o -> extended
+    otherwise -> 70ms
+  end
+  when after=k three-ahead=_W,w,y before=stops-and-sibilants two-back!=_A -> punctuation
+  when after=k two-ahead!=w,y -> long
+  when after!=_A,_E,_U,_a,_e,_i,_o,_u,k,m,p,t three-ahead=b two-back!=_a -> minimum
+  when after!=_A,_E,_U,_a,_e,_i,_o,_u,k,p,t three-ahead=b head-size=under-65 -> punctuation
+  within after!=_A,_E,_U,_a,_e,_i,_o,_u,k,m,p,t
+    when two-back=_U -> minimum
+    when before=t two-back!=_a -> minimum
+  end
+  within after!=_A,_E,_U,_a,_e,_i,_o,_u,k,p,t three-ahead!=b
+    when before=r -> punctuation
+    when two-ahead=_o before=_W,k,kh,kk -> punctuation
+  end
+  when after!=_A,_E,_U,_a,_e,_i,_o,_u,k,m,p,t -> 30ms
+  within after!=_A,_E,_U,_a,_e,_i,_o,_u,k,m,p
+    when three-ahead!=ng before!=t -> medium
+    when three-ahead!=l,ng,r -> medium
+  end
+  when after!=_A,_E,_U,_a,_e,_i,_o,_u -> punctuation
+  within two-back=unlisted,p,pp,y,edge
+    when before=p -> long
+    within three-ahead=S,Z,_A,_E,_a,_u,d,l,n,p,tt,w,y,edge
+      when after=_o before!=k,n,th -> long
+      when before=d after!=_E -> long
+    end
+    when three-ahead!=S,Z,_A,_E,_a,_u,d,l,n,p,tt,w,y,edge before!=d,n -> long
+    otherwise -> medium
+  end
+  within two-ahead=_U
+    within before=labials
+      when two-back=l,r -> long
+      when two-back=th -> punctuation
+    end
+    when before!=k,m,p,ph,pp,w two-back=ng after=_A -> long
+    when before!=k -> medium
+    within two-back=ng,r,s,th,w
+      when three-ahead=n carry!=after-one -> long
+      when three-ahead=_W,_o,g,k,l,m,n,ph,r,y -> medium
+    end
+    within carry=on
+      when three-ahead=_W,_o,g,l,m,n,ph,r,y two-back=_a,_i,_u,b,d,g,kh,kk,m,ng,r,th,w -> medium
+      within two-back=Z,_a,_i,_u,b,d,g,kh,kk,m,ng,r,s,th,w after!=_o
+        when three-ahead=_W,g -> punctuation
+        when three-ahead=_W,_o,g,l,m,n,ph,r,y -> medium
+      end
+    end
+    when three-ahead=m,n two-back=b,d,g,kh,th after=_e -> long
+    within three-ahead=_W,_o,g,l,m,n,ph,r,y carry!=on
+      when two-back=Z,_a,_i,_u,b,d,g,kh,m,n,ng,r,s,th,w after=_e,_o -> medium
+      when two-back=Z,_a,_i,_u,b,d,g,kh,kk,m,n,ng,r,s,th,w after=_e -> medium
+    end
+    when two-back!=S,SS,Z,_a,_i,_u,b,d,g,kh,kk,m,n,ng,r,s,ss,th,w three-ahead=n -> medium
+    when three-ahead!=_W,_o,g,k,l,m,n,ph,r,y two-back=g,w -> medium
+    otherwise -> long
+  end
+  when two-back=ph after=_e -> medium
+  when two-back=ph -> long
+  within after=_o
+    when before=unlisted,pause,SS,Z,_e,b,g,kh,l,ng,pp,r,ss,edge -> long
+    within two-back=d,l,n,r,s,ss,t,th,tt
+      when before=tt -> punctuation
+      when three-ahead=y before=_i -> punctuation
+      within before=S,SS,s,ss
+        when two-back=l,n,r,s,ss three-ahead=y -> punctuation
+        when three-ahead=b -> long
+      end
+      within three-ahead!=b,y
+        when before=_o carry=after-one -> punctuation
+        when before=y two-ahead=_a carry!=after-one -> punctuation
+      end
+      when three-ahead=_a before=d carry=after-two -> punctuation
+      when two-ahead=_o three-ahead=r carry=after-two before=stops-and-sibilants head-size=under-65 -> punctuation
+      otherwise -> medium
+    end
+    within two-ahead=pause,S,_A,_E,_a,_e,_i,_o,_u,k,m,n,p,ph,r,s,ss,t,y
+      within before=S,_A,_U,_a,_i,_o
+        when three-ahead=m -> punctuation
+        when two-ahead=t carry!=on,after-one three-ahead=t -> punctuation
+        when two-ahead=t three-ahead!=t carry=after-one head-size=under-65 -> punctuation
+        otherwise -> medium
+      end
+      when before!=m three-ahead=_u two-back=pause,S,SS,k,kh,kk,ph,pp,s,ss,t,th,tt -> long
+      within three-ahead=S,_E,_a,_i
+        when before!=m two-ahead=_a -> long
+        when two-back=kk before=stops-and-sibilants -> long
+      end
+      when three-ahead=r before=S,SS,s,ss -> long
+      when before!=_A,_E,_U,_a,_e,_i,_o,_u,m three-ahead=r carry=after-two head-size=under-65 -> punctuation
+      when three-ahead=velars carry=on before=stops-and-sibilants -> long
+      when before!=_A,_E,_U,_a,_e,_i,_o,_u,m three-ahead!=_A -> medium
+      when before!=_A,_E,_U,_a,_e,_i,_o,_u three-ahead!=pause,S,SS,_A,k,kh,kk,p,ph,pp,s,ss,t,th,tt two-ahead=_a,y -> medium
+    end
+    when two-ahead!=pause,S,_A,_E,_a,_e,_i,_o,_u,k,m,n,p,ph,r,s,ss,t,y before=labials two-back=velars -> medium
+    otherwise -> long
+  end
+  within before=S,SS,y
+    when three-ahead=pause,_A,_E,_U,_a,_e,_i,_o,_u two-back!=_e,k -> long
+    when before=y two-back=_i after=_A -> long
+    when two-back=_i after!=_A two-ahead=_E -> punctuation
+    when three-ahead=S,SS,Z,y two-back=sibilants -> punctuation
+    when three-ahead!=S,SS,Z,b,d,g,k,kh,kk,p,ph,pp,t,th,tt,y two-back=n after=_e next-onset=none -> long
+    when three-ahead!=S,SS,Z,y two-back=d,l,r,s,ss,t,th,tt after=_a -> long
+    otherwise -> medium
+  end
+  when before=_W after=_e -> medium
+  when before=_W -> long
+  within after=_a
+    when two-back!=S,Z,_i,b,d,g,k,kk,n,r,s,ss,t,tt,w -> long
+    when two-ahead=Z -> punctuation
+    when two-ahead=ph -> punctuation
+    when three-ahead=S -> punctuation
+    when three-ahead=Z before=_a -> long
+    within carry!=after-one
+      within three-ahead!=Z
+        within before=_W,k,kh,kk
+          when two-ahead!=_A,_a,_e,_i,w,y -> long
+          when two-ahead=_i two-back!=pause,S,SS,k,kh,kk,ph,pp,s,ss,t,th,tt -> long
+          when two-back=m,n,ng -> punctuation
+          when before=_W,kh,kk two-ahead!=_i carry=on -> punctuation
+        end
+        when two-ahead=_u before!=labials -> long
+        when two-ahead=n three-ahead=_i -> long
+        when two-ahead=n two-back=_W,w,y before!=_U -> long
+        when two-ahead!=n three-ahead=n before=t -> long
+        when two-ahead!=_u,n three-ahead=n before=_W,w,y head-size=under-65 -> punctuation
+        when three-ahead!=Z,n two-ahead!=n before=_E two-back=sibilants -> punctuation
+        when before!=_E,_W,k,kh,kk two-ahead!=_u,n three-ahead=pause two-back=b,d,g,k,kh,kk,ph,pp,t,th,tt -> punctuation
+        when three-ahead!=pause,Z,n two-ahead!=_u,n before=m two-back=sibilants -> long
+      end
+    end
+    otherwise -> medium
+  end
+  within three-ahead=unlisted,pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt,edge
+    when before=_o after=_E -> punctuation
+    when before=th two-back=S,SS,Z,y -> punctuation
+    when after=_u before=m,n -> punctuation
+    when before!=_o,th two-back=r after=_i -> punctuation
+    otherwise -> medium
+  end
+  within three-ahead=Z,_A,_E,_U,_W,_a,_e,_i,_o,_u,b,d
+    when two-back=kh next-onset=h two-ahead=l,r -> punctuation
+    when two-back=kh next-onset=h three-ahead=pause,_A,_E,_U,_a,_e,_i,_o,_u -> punctuation
+    within three-ahead=_i
+      within two-ahead=S
+        when two-back=_W,w,y -> long
+        when two-back!=kh,m,n,ng carry=after-one after!=_i -> punctuation
+        when two-back=Z after=_e -> punctuation
+      end
+      when two-ahead!=S two-back=n before!=stops-and-sibilants -> punctuation
+    end
+    within three-ahead=Z,_A,_E,_U,_W,_a,_e,_o,_u,b,d
+      when two-back!=kh two-ahead=_e after=_u -> punctuation
+      within two-back=pause,S,Z,_A,_U,_W,_a,_e,_i,_o,_u,b,d,g,k,kk,l,m
+        when two-ahead!=_e before=_u after=_e -> punctuation
+        when two-back=m before!=_u two-ahead=_a -> punctuation
+        when two-ahead=_a two-back=_e before=_W,k,kh,kk -> punctuation
+        when two-ahead=_u before=labials after=_e -> punctuation
+        when two-ahead!=_a,_e,_u after=_E before=_A -> punctuation
+      end
+    end
+    within two-ahead!=_a,_e,_u
+      when two-back=pause,S,Z,_A,_U,_W,_a,_e,_i,_o,_u,b,d,g,k,kk,l,m before!=S,SS,_u,k,kh,kk,p,ph,pp,s,ss,t,th,tt after=_E three-ahead=_o -> punctuation
+      when after!=_E two-back=Z before=_i three-ahead=_E -> punctuation
+    end
+    when two-ahead!=_a,_e,_u,l,r before!=_i,_u after!=_E two-back=Z carry=after-two three-ahead=_a head-size=under-65 -> punctuation
+    when two-ahead!=_a,_e,_u two-back=pause,S,_A,_W,_a,_e,_i,_o,_u,b,d,g,k,kk,l,m before!=_u after!=_E three-ahead=_A carry=on -> punctuation
+    within two-back!=pause,S,Z,_A,_U,_W,_a,_e,_i,_o,_u,b,d,g,k,kh,kk,l,m
+      when three-ahead=_A two-ahead=_A carry=on -> punctuation
+      when two-ahead=r carry=after-one three-ahead=_U -> punctuation
+    end
+    otherwise -> medium
+  end
+  within two-back=tt
+    when before=d,k,kh,kk,p,ph,pp,t,th,tt -> long
+    when before=stops-and-sibilants -> medium
+    otherwise -> punctuation
+  end
+  within two-back=unlisted,p,ph,pp,th,tt,w,y,edge
+    within two-ahead!=_E,_a,_e,_i
+      when before=p -> punctuation
+      when before=_a three-ahead!=m,n,ng -> punctuation
+      when before=t after=_A -> punctuation
+    end
+    otherwise -> medium
+  end
+  when before=pp after=_e -> long
+  when before=pp -> medium
+  when two-back=SS before=stops-and-sibilants -> long
+  when two-back=SS -> medium
+  within two-ahead=S,_A,_E,_a
+    when before=kh -> long
+    when two-ahead=S,_A,_a before=th -> long
+    within next-onset=none
+      within before=k
+        when three-ahead!=velars two-back=_u -> punctuation
+        when two-ahead=S,_A,_a two-back=_i three-ahead=l,r -> punctuation
+        within two-back!=_A,_U,_i,_o,b,d,g,kh
+          when after=_E two-ahead=_E three-ahead=b,m,p,ph,pp,w -> punctuation
+          within three-ahead!=_W,g,k,kh,kk,n,ng after!=_E
+            when two-back=ng -> long
+            otherwise -> punctuation
+          end
+        end
+      end
+      within two-ahead=_E
+        when before!=k,th two-back=Z after=_E -> long
+        when before=n two-back=velars -> long
+        when two-back=s before=S,SS,s,ss -> long
+        when before!=k,m,n,p,ph,pp,th,w two-back=_i -> punctuation
+      end
+      within two-ahead=S,_A,_a
+        when before=d,kh,kk,p,ph,pp,t,th,tt two-back=b -> punctuation
+        when two-back=s before=n three-ahead!=m,n,ng carry!=after-one -> punctuation
+        within after=_e
+          when two-back=m,n,ng before=t -> long
+          when before!=k two-back=m,n,ng three-ahead=b,d,g,k,kh,kk,p,ph,pp,t,th,tt -> long
+          when two-back=Z three-ahead=r before=labials -> punctuation
+        end
+      end
+    end
+    when before!=th next-onset!=none after!=_E,_e -> punctuation
+  end
+  within two-ahead!=S,_A,_E,_a
+    when two-back=d before=labials -> long
+    within three-ahead=b,d,g,k,kh,kk,p,ph,pp,t,th,tt after!=_A,_E,_e
+      when two-back=b -> long
+      when two-back=g before!=stops-and-sibilants -> long
+      when before=d,n,r,s,ss,t,th,tt two-back=sibilants -> long
+    end
+    within three-ahead!=b,d,g,k,kh,kk,p,ph,pp,t,th,tt
+      when two-back=r after=_A -> long
+      when two-back=kh three-ahead=m,n,ng -> punctuation
+      when before=ph two-back=g after!=_E -> punctuation
+      when before=m two-back=n after!=_A -> punctuation
+    end
+  end
+  otherwise -> medium
+
+# Only syllable joins can divide the transition. The
+# onset test and the neighboring releases refine that decision.
+transitions
+
+transition-parts
+  within join=syllable
+    when sound=_a onset=none -> divided
+    when before=g onset=none sound=_A,_E,_U,_a,_e,_i,_o,_u -> divided
+    within sound!=unlisted,pause,Z,_E,_U,_a,_e,_i,_o,_u,k,p,edge after=_a
+      when before=m,d -> divided
+    end
+    when sound=unlisted,pause,Z,_E,_U,_e,_i,_o,_u,k,p,edge onset=none -> divided
+  end
+  otherwise -> single
+
+# Check each place of articulation and its different stop series.
+# Test the following dental closure early.
+pieces
+
+release
+  length minimum 5ms
+  length short 10ms
+  length medium 15ms
+  length long 30ms
+  when sound=S,SS,Z,_W,l,m,n,ng,s,ss,w,y -> none
+  when sound=d,pp,r,t,tt before=th,tt -> none
+  when before=pause,_A,_E,_U,_a,_e,_i,_o,_u sound=d -> medium
+  when before=_E,_U,_e,_i,_o sound=t -> short
+  within sound=pp,t,tt
+    when after=n before=_i -> short
+    within after=pause,S,k,kh,kk,p,ph,pp,s,ss,t,th,tt
+      when before=_i -> short
+      when before=_e -> short
+    end
+  end
+  when sound=d,pp,r,t,tt before=_E,_U,_a,_e,_i,_o -> minimum
+  within next-join!=phrase
+    when sound=d,t,tt before=y -> medium
+    when sound=d,r,t,tt before=S,Z,_E,_U,_W,_a,_e,_i,_o,kk,pp,y -> minimum
+  end
+  within before!=S,Z,_E,_U,_W,_a,_e,_i,_o,kk,pp,y
+    when sound=d -> medium
+    when sound=d,r -> minimum
+    within sound=t
+      when two-ahead=_o before=t -> none
+      when two-ahead=edge -> long
+      when two-ahead!=S,_A,_a,_o,d,g,s two-back=s -> long
+      when two-ahead!=_o two-back!=s after=_e before=pause -> long
+    end
+    when sound=d,pp,r,tt before!=S,Z,_A,_E,_U,_W,_a,_e,_i,_o,kk,pp,y -> minimum
+  end
+  when sound=d,pp,r,t,tt -> short
+  within join=none,syllable
+    within before=unlisted,Z,_e,b,g,l,ng,r,y,edge
+      when sound=b after!=_u -> short
+      when sound=b,kk,p -> medium
+    end
+    within sound=b,kk,p
+      when before=p,ph,pp -> none
+      when sound=b after=_u -> medium
+      when after=_u before=_W,w,y -> minimum
+      when sound=kk,p before=w -> minimum
+      within after!=_u
+        when sound=kk before=_i -> medium
+        when before!=_i,w two-ahead=edge -> long
+        when before=pause two-ahead!=S,_U,_i,k,kh,m,p,s,t -> long
+        when sound=kk,p before=_A -> medium
+        when before=_E,_U,_a,_e,_o,_u next-join=phrase -> 25ms
+      end
+    end
+  end
+  within join!=none,syllable
+    when sound=kk before=_A,_e,_i,y -> medium
+    when sound=b,p before!=_A,_E,_U,_a,_e,_i,y -> 25ms
+    when sound=b,kk,p before!=pause,_A,_E,_U,_a,_e,_i,_o,_u,y -> minimum
+  end
+  when sound=b,kk,p -> short
+  within after!=pause,_A,_E,_U,_a,_e,_i,_o,_u,k,l,n,p,t,edge
+    when sound!=S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt -> 20ms
+    when after!=pause,_A,_E,_U,_a,_e,_i,_o,_u,g,k,kh,kk,l,n,ng,p,t,edge sound=_W,g,kh,kk,ng -> 16ms
+    when sound=_W,g,k,kh,kk,ng -> medium
+    when after=g,kh,kk,ng -> 11ms
+    otherwise -> 12ms
+  end
+  when before=k,kh,kk -> none
+  when sound=g after=l,r -> 20ms
+  when sound=g before=w -> short
+  when sound=g,k after!=l,r before=pause two-back=_W,w,y two-ahead!=S,_i,t -> 35ms
+  within previous-class=liquid,nasal,edge
+    when sound!=g,k after!=Z,_A,_E,_U,_a,_e,_i,_o,_u,b,d,g,l,m,n,ng,r -> short
+    when sound=_W,kh,kk,ng -> 16ms
+    when sound!=g,k -> 12ms
+  end
+  within sound=_W,kh,kk,ng
+    when before=_A after=pause two-ahead!=pause,S,SS,k,kh,kk,p,ph,pp,s,ss,t,th,tt -> short
+    when after=pause,_A,_E,_U,_a,_e,_i,_o,_u before=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 20ms
+    when after=pause -> short
+  end
+  within sound!=_W,g,k,kh,kk,ng
+    when after!=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 11ms
+    when before!=pause,_A,_E,_U,_a,_e,_i,_o,_u -> 11ms
+    when sound!=b,g,k,m,p,ph,pp,w three-ahead=pause after=pause -> short
+    when three-ahead=ph two-back=_i -> short
+    within syllable-from-end=at-least-4 three-ahead!=pause,ph
+      when two-back=_a carry=after-one -> short
+      when two-back!=_a before=_a two-ahead=r -> short
+    end
+  end
+  otherwise -> medium

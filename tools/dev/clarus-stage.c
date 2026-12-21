@@ -26,6 +26,7 @@
  * Emitted files match standard trace formats (--emit L6/LE, plus holds/segs/cuts TSV columns:
  * holds records stretch, time, parameter, value; segs records segment index, first frame, frame
  * count, flush flag; cuts records utterance and sample offsets at mark cuts).
+ * --emit phones=FILE records each input and VM answer before segment timing.
  *
  * Development tool only; not part of the library.
  */
@@ -43,6 +44,8 @@
 #include "levels/levels.h"
 #include "levels/unit.h"
 #include "model/feat.h"
+#include "model/pitch.h"
+#include "model/realise.h"
 #include "model/feat_schema.h"
 #include "text/annot.h"
 #include "text/dict.h"
@@ -633,7 +636,7 @@ typedef struct run {
     clarus_setup head;
     frames_utt *futt;               /* the frame file's utterances, the last the one in hand    */
     size_t    nfutt, cap_futt;
-    FILE     *events, *holds, *segrep, *cuts, *segfile, *streams, *feats, *wave;
+    FILE     *events, *holds, *segrep, *cuts, *segfile, *streams, *feats, *heights, *phones, *wave;
     const char *wave_path;
     uint32_t  point_no;
     bool      open;                 /* an utterance's files are open                              */
@@ -887,6 +890,60 @@ static void feature_header(FILE *f)
         fputc('\n', f);
     }
     fprintf(f, "#\tanchors\tutt\tstretch\tseg\t(%d anchors, model/feat.h)\n", CLARUS_AN_N);
+}
+
+#ifdef CLARUS_TRACE_SEGMENTS
+/* Keep the rule's source and link flags, before any word carry adjustment.
+   Use the same one-based clause or byte offset as --explain segments/seg. */
+void clarus_trace_phone(const clarus_stretch *s, uint32_t phone, bool scoped, unsigned clause,
+                        const int16_t *record, const int32_t *vec)
+{
+    FILE *f = R.phones;
+    if (f == NULL)
+        return;
+    int n = 0;
+    (void)clarus_feat_schema(CLARUS_FS_REALISE, &n);
+    fprintf(f, "%u\t%u\t%u\t%u\t%s\t%u\t%d", s->utt, s->index, phone, s->first_seg + s->nseg,
+            scoped ? "instruction" : "clause", scoped ? clause : clause + 1, record[0]);
+    for (int i = 1; i <= 3 * record[0]; i++)
+        fprintf(f, ",%d", record[i]);
+    for (int i = 0; i < n; i++)
+        fprintf(f, "\t%d", vec[i]);
+    fputc('\n', f);
+}
+#endif
+
+/* The old features file keeps the common syllable inputs. This optional stream adds the
+   inputs seen by each height program, including any later accent override. The compiler
+   selects the matching layout of the two attribute arrays for each accent table. */
+static void height_header(FILE *f)
+{
+    int n = 0;
+    const clarus_featdef *d = clarus_feat_schema(CLARUS_FS_PITCH, &n);
+    fprintf(f, "utt\tstretch\tseg\trank\theight\tsource");
+    for (int k = 0; k < n; k++)
+        fprintf(f, "\t%s", d[k].name);
+    fputc('\n', f);
+}
+
+void clarus_trace_height(const clarus_stretch *s, uint32_t seg, int rank, int32_t h,
+                         const int32_t *vec, int n, const clarus_pitch_law_target *accent)
+{
+    FILE *f = R.heights;
+    if (f == NULL)
+        return;
+    fprintf(f, "%u\t%u\t%u\t%d\t%d\t%s", s->utt, s->index, s->first_seg + seg, rank, h,
+            accent == NULL ? "ranked" : clarus_pitch_law_table(accent->kind));
+    if (accent != NULL) {
+        for (int i = 0; i < CLARUS_LAW_ATTRS_V1; i++)
+            fprintf(f, "\t%d", accent->v1[i]);
+        for (int i = 0; i < CLARUS_LAW_ATTRS; i++)
+            fprintf(f, "\t%d", accent->attr[i]);
+    } else {
+        for (int i = 0; i < n; i++)
+            fprintf(f, "\t%d", vec[i]);
+    }
+    fputc('\n', f);
 }
 
 static char *wave_name(uint32_t utt)
@@ -1700,7 +1757,7 @@ static void usage(void)
             "       [--force L2=REPORT] [--force L3=SEGMENTS] [--free D]     forced stage inputs\n"
             "       [--force L5=STREAMS | --force E=STREAMS | --force F=STREAMS]\n"
             "       [--force L6=FRAMES] [--force LE=EVENTS] [--classes FILE]\n"
-            "       [-o EVENTS] [-w WAVE] [--emit L3|L5|L6|LE|features|holds|segs|cuts=FILE]\n"
+            "       [-o EVENTS] [-w WAVE] [--emit L3|L5|L6|LE|features|phones|heights|holds|segs|cuts=FILE]\n"
             "  --session FILE   replay a session file (e.g. from tests/corpus/) in free-run mode\n"
             "  SESSION OPTIONS  session controls: -D -A -r -v -g -H -p -P\n"
             "                   --roughness --breathiness -s -V --vparam -B -R -W, and in order -t -i\n"
@@ -1888,7 +1945,7 @@ int main(int argc, char **argv)
 {
     const char *tag = NULL, *f_seg = NULL, *f_pts = NULL, *f_frm = NULL, *f_ev = NULL, *f_rep = NULL;
     const char *o_frm = NULL, *o_ev = NULL, *o_hold = NULL, *o_seg = NULL, *o_cut = NULL;
-    const char *o_l3 = NULL, *o_l5 = NULL, *o_feat = NULL, *o_wave = NULL, *session = NULL;
+    const char *o_l3 = NULL, *o_l5 = NULL, *o_feat = NULL, *o_height = NULL, *o_phones = NULL, *o_wave = NULL, *session = NULL;
     const char *f_cls = NULL;
     int phonemes = 1, which_pts = 0;    /* 0 both, 1 F0 alone, 2 the others alone */
     bool free_d = false;
@@ -1952,6 +2009,8 @@ int main(int argc, char **argv)
         else if (!force && IS("L6")) dst = &o_frm;
         else if (!force && IS("LE")) dst = &o_ev;
         else if (!force && IS("features")) dst = &o_feat;
+        else if (!force && IS("phones")) dst = &o_phones;
+        else if (!force && IS("heights")) dst = &o_height;
         else if (!force && IS("holds")) dst = &o_hold;
         else if (!force && IS("segs")) dst = &o_seg;
         else if (!force && IS("cuts")) dst = &o_cut;
@@ -1962,6 +2021,12 @@ int main(int argc, char **argv)
         i++;
     }
     bool forced = f_seg != NULL;
+    if (o_phones != NULL && forced)
+        die("--emit phones requires a live segment plan");
+#ifndef CLARUS_TRACE_SEGMENTS
+    if (o_phones != NULL)
+        die("--emit phones requires a rule VM stage build");
+#endif
     if (CLARUS_STAGE_FEATURES) {
         if (f_seg == NULL || f_pts == NULL)
             die("the features are made from a forced run: --force L3=SEGMENTS --force L5=STREAMS");
@@ -2053,7 +2118,7 @@ int main(int argc, char **argv)
     tap.synth = t_synth;
     tap.point = t_point;
     tap.segment = t_segment;
-    if (o_feat != NULL)
+    if (o_feat != NULL || o_height != NULL || o_phones != NULL)
         tap.features = t_features;
 
     R.events = o_ev != NULL ? xopen(o_ev, "wb") : NULL;
@@ -2063,6 +2128,16 @@ int main(int argc, char **argv)
     R.segfile = o_l3 != NULL ? xopen(o_l3, "wb") : NULL;
     R.streams = o_l5 != NULL ? xopen(o_l5, "wb") : NULL;
     R.feats = o_feat == NULL ? NULL : strcmp(o_feat, "-") == 0 ? stdout : xopen(o_feat, "wb");
+    if (o_phones != NULL) {
+        int n = 0;
+        const clarus_featdef *d = clarus_feat_schema(CLARUS_FS_REALISE, &n);
+        R.phones = xopen(o_phones, "wb");
+        fputs("utt\tstretch\tphone\tfirst_seg\tkind\tdecision\trecord", R.phones);
+        for (int k = 0; k < n; k++)
+            fprintf(R.phones, "\t%s", d[k].name);
+        fputc('\n', R.phones);
+    }
+    R.heights = o_height == NULL ? NULL : xopen(o_height, "wb");
 #ifdef _WIN32
     if (R.feats == stdout)
         _setmode(_fileno(stdout), _O_BINARY); /* as the files are written: byte for byte */
@@ -2074,6 +2149,8 @@ int main(int argc, char **argv)
         clarus_lv_streams_header(R.streams);
     if (R.feats != NULL)
         feature_header(R.feats);
+    if (R.heights != NULL)
+        height_header(R.heights);
 
     clarus_core_cfg cfg;
     memset(&cfg, 0, sizeof cfg);
@@ -2121,6 +2198,8 @@ int main(int argc, char **argv)
     if (R.segfile != NULL) fclose(R.segfile);
     if (R.streams != NULL) fclose(R.streams);
     if (R.feats != NULL && R.feats != stdout) fclose(R.feats);
+    if (R.phones != NULL) fclose(R.phones);
+    if (R.heights != NULL) fclose(R.heights);
     if (R.feats == stdout) fflush(stdout);
     clarus_arena_destroy(a);
     return 0;

@@ -285,6 +285,24 @@ static void part1(void)
         CHECK_EQ(o[0].kind, CLARUS_LAW_HSAME);
         CHECK_EQ(clarus_pitch_law_align(t, 3, some, 3, o, 16), CLARUS_PITCH_LAW_SILENT);
         CHECK_EQ(clarus_pitch_law_align(t, 3, some, -1, o, 16), CLARUS_PITCH_LAW_SILENT);
+        /* An uncertain count must leave the candidates intact for a retry.
+           Dropping the optional low then moves the high down into its slot. */
+        memcpy(o, t, 3 * sizeof *t);
+        CHECK_EQ(clarus_pitch_law_align(t, 3, some, -1, t, 16), CLARUS_PITCH_LAW_SILENT);
+        CHECK(memcmp(o, t, 3 * sizeof *t) == 0);
+        CHECK_EQ(clarus_pitch_law_align(t, 3, some, 1, t, 16), 1);
+        CHECK_EQ(t[0].kind, CLARUS_LAW_HSAME);
+        CHECK(memcmp(t[0].attr, o[1].attr, sizeof t[0].attr) == 0);
+        /* With no optional targets, capacity alone can prevent alignment.
+           Even a failure after filtering out the first candidate is atomic. */
+        o[2].optional = false;
+        memcpy(t, o, 3 * sizeof *o);
+        uint32_t high_post = (1u << CLARUS_LAW_HSAME) | (1u << CLARUS_LAW_PLS);
+        CHECK_EQ(clarus_pitch_law_align(t, 3, high_post, -1, t, 1), CLARUS_PITCH_LAW_SILENT);
+        CHECK(memcmp(o, t, 3 * sizeof *t) == 0);
+        CHECK_EQ(clarus_pitch_law_align(t, 3, high_post, -1, t, 2), 2);
+        CHECK_EQ(t[0].kind, CLARUS_LAW_HSAME);
+        CHECK_EQ(t[1].kind, CLARUS_LAW_PLS);
         s = plan(a, "'ka:3 'sa.ta:5", 0);
         CHECK_EQ(clarus_pitch_law_targets(&L, s, 1, t, 16), 1);
         CHECK_EQ(clarus_pitch_law_align(t, 1, all, 3, o, 16), 3);
@@ -294,6 +312,16 @@ static void part1(void)
            (it does not say "no target") */
         CHECK_EQ(clarus_pitch_law_align(t, 1, all & ~(1u << CLARUS_LAW_END), 0, o, 16), CLARUS_PITCH_LAW_SILENT);
         CHECK_EQ(clarus_pitch_law_align(t, 1, all & ~(1u << CLARUS_LAW_END), -1, o, 16), CLARUS_PITCH_LAW_SILENT);
+        CHECK_EQ(clarus_pitch_law_align(t, 1, all, 3, t, 16), 3);
+        for (int r = 0; r < 3; r++) {
+            CHECK_EQ(t[r].kind, CLARUS_LAW_END);
+            CHECK_EQ(t[r].attr[CLARUS_LAW_END_RANK], r);
+            CHECK_EQ(t[r].attr[CLARUS_LAW_END_COUNT], 3);
+            CHECK_EQ(t[r].tattr[0], r);
+            CHECK_EQ(t[r].tattr[1], 3);
+            CHECK(memcmp(t[r].attr, o[r].attr, sizeof t[r].attr) == 0);
+            CHECK(memcmp(t[r].tattr, o[r].tattr, sizeof t[r].tattr) == 0);
+        }
     }
 
     /* How our word class reads as a verb, by place (the fifth attribute of a high): not a verb
@@ -611,7 +639,9 @@ static uint32_t own_kinds;          /* law.own of the next model */
 static int i0_height = 40;          /* law-i0's one row: a height, or CLARUS_LAW_TREES */
 static int l_v1 = -1;               /* >= 0: law-l in the first layout, one row keyed on its
                                        first attribute being l_v1 */
-static int time_l = -1;             /* >= 0: a time table for the low, one row: span 0, this share */
+static int time_l = -1;             /* >= 0: a time table for the low, one row with this share */
+static int time_span;
+static bool linked_heights;
 
 static uint8_t *model(int count, uint32_t kinds, int by_law, size_t *size)
 {
@@ -619,8 +649,16 @@ static uint8_t *model(int count, uint32_t kinds, int by_law, size_t *size)
     static const char *const tables[] = { "law-i0", "law-i1", "law-l", "law-h" };
     tb b;
     char name[32];
+    int next = clarus_feat_index(CLARUS_FS_PITCH, "h_next");
 
     memset(&b, 0, sizeof b);
+    if (linked_heights) {
+        clarus_clm_feat f;
+        CHECK(next >= 0);
+        CHECK(clarus_feat_schema_at(NULL, CLARUS_FS_PITCH, next, &f));
+        tb_use(&b, CLARUS_FS_PITCH, f.kind, f.domain, (uint32_t)next, "h_next");
+        const_tree(&b, "h.next", 1);
+    }
     for (int r = 0; r < 2; r++) {
         snprintf(name, sizeof name, "count-%s", roles[r]);
         const_tree(&b, name, count);
@@ -630,7 +668,16 @@ static uint8_t *model(int count, uint32_t kinds, int by_law, size_t *size)
             uint32_t id;
 
             snprintf(name, sizeof name, "h-%s%d", roles[r], k);
-            const_tree(&b, name, 11 + k);
+            if (linked_heights && k < r + 1) {
+                /* The earlier rank needs exactly the next ranked answer.
+                   Both an absent value and an accent override take entry 1. */
+                uint32_t first = tb_node(&b, CLM_N_EQ, next, 12 + k, b.n[CLM_T_NODE] + 2);
+                tb_node(&b, CLM_N_LEAF, 0, 11 + k, 0);
+                tb_node(&b, CLM_N_LEAF, 0, 95, 1);
+                tb_out(&b, name, CLM_O_TREE_INT, CLARUS_FS_PITCH, CLM_U_INT, first, 3, 2);
+            } else {
+                const_tree(&b, name, 11 + k);
+            }
             rec[0] = (int16_t)tb_shape(&b, &tf, 1);
             id = tb_rec(&b, rec, 1);
             snprintf(name, sizeof name, "t-%s%d", roles[r], k);
@@ -641,14 +688,14 @@ static uint8_t *model(int count, uint32_t kinds, int by_law, size_t *size)
         const_tree(&b, "law.kinds", (int)kinds);
         const_tree(&b, "law.count", by_law);
         const_tree(&b, "law.own", (int)own_kinds);
-        if (time_l >= 0) {                      /* time-l: [16, any x 16, span 0, share] */
+        if (time_l >= 0) {                      /* time-l: [16, any x 16, span, share] */
             int16_t rec[1 + 16 + 2];
             uint32_t id;
 
             rec[0] = 16;                        /* a time table's own layout, not a height table's */
             for (int q = 0; q < 16; q++)
                 rec[1 + q] = CLARUS_LAW_ANY;
-            rec[1 + 16] = 0;
+            rec[1 + 16] = (int16_t)time_span;
             rec[2 + 16] = (int16_t)time_l;
             id = tb_rec(&b, rec, 1 + 16 + 2);
             tb_out(&b, "time-l", CLM_O_TREE_REC, CLARUS_FS_PITCH, CLM_U_INT,
@@ -668,7 +715,10 @@ static uint8_t *model(int count, uint32_t kinds, int by_law, size_t *size)
                 tb_out(&b, tables[k], CLM_O_TREE_REC, CLARUS_FS_PITCH, CLM_U_INT,
                        tb_node(&b, CLM_N_LEAF, 0, (int32_t)id, 0), 1, 1);
             } else {
-                law_table(&b, tables[k], k == 0 ? i0_height : 40 + 10 * k);
+                int height = k == 0 ? i0_height : 40 + 10 * k;
+                if (linked_heights && k == 2)
+                    height = CLARUS_LAW_TREES;
+                law_table(&b, tables[k], height);
             }
     }
     return tb_finish(&b, size);
@@ -776,6 +826,31 @@ static void part2(void)
         CHECK_EQ(p3[0].t, sp[0][0] + (sp[0][1] - sp[0][0]) * 99 / 100);
         CHECK(p3[0].t != q3[0].t);
         CHECK_EQ(p3[1].t, q3[1].t);
+
+        /* Synthesis computes a single interval. For every possible index,
+           including both retired ones, compare it with full inspection.
+           A missing interval must leave the caller's timestamp untouched. */
+        clarus_clm saved = L.model[CLARUS_MODEL_PITCH];
+        time_l = 37;
+        for (int i = 0; i < CLARUS_LAW_SPANS; i++) {
+            size_t size;
+            clarus_ms ms = -1;
+            time_span = i;
+            uint8_t *bytes = model(2, kinds, 1, &size);
+            CHECK_EQ(clarus_clm_open(&L.model[CLARUS_MODEL_PITCH], bytes, size, clarus_feat_schema_at, NULL), CLARUS_E_OK);
+            int rc = clarus_pitch_law_time(&L, S, &lt[0], &ms);
+            if (sp[i][0] < 0) {
+                CHECK_EQ(rc, CLARUS_E_DATA);
+                CHECK_EQ(ms, -1);
+            } else {
+                CHECK_EQ(rc, CLARUS_E_OK);
+                CHECK_EQ(ms, sp[i][0] + (sp[i][1] - sp[i][0]) * time_l / 100);
+            }
+            free(bytes);
+        }
+        time_l = -1;
+        time_span = 0;
+        L.model[CLARUS_MODEL_PITCH] = saved;
     }
 
     /* A row that gives way to the trees: syllable 2's first target takes the trees' height (entry
@@ -787,6 +862,24 @@ static void part2(void)
     CHECK_EQ(p2[0].rule & 0xFFFFu, 0u);
     CHECK_EQ(p2[0].v, q2[0].v);
     CHECK_EQ(p2[1].rule & 0xFFFFu, CLARUS_PITCH_ENTRY_LAW);
+
+    /* Each first target defers to the ranked model. In the second syllable
+       the next value is 12 before the 50% override. In the third syllable
+       two 70% overrides hide the 13 -> 12 -> 11 chain. */
+    linked_heights = true;
+    i0_height = CLARUS_LAW_TREES;
+    run(2, kinds, 1, p2, &n2, p3, &n3);
+    linked_heights = false;
+    i0_height = 40;
+    CHECK_EQ(n2, 2);
+    CHECK_EQ(n3, 3);
+    CHECK_EQ(p2[0].rule & 0xFFFFu, 0u);
+    CHECK_EQ(p2[0].v, q2[0].v);
+    CHECK_EQ(p2[1].rule & 0xFFFFu, CLARUS_PITCH_ENTRY_LAW);
+    CHECK_EQ(p3[0].rule & 0xFFFFu, 0u);
+    CHECK_EQ(p3[0].v, q3[0].v);
+    CHECK_EQ(p3[1].rule & 0xFFFFu, CLARUS_PITCH_ENTRY_LAW);
+    CHECK_EQ(p3[2].rule & 0xFFFFu, CLARUS_PITCH_ENTRY_LAW);
 
     /* Without the high written by the stressed syllable among its kinds, syllable 3 has two law
        targets (l hnext) and the trees' count agrees: the law's heights. */

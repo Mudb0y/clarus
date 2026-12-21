@@ -38,6 +38,10 @@
 #include "seam/frame.h"
 #include "utt/utt.h"
 
+/* Optional. Resolve repeated voice operations before publishing a
+   language. Other layouts keep the general form interpreter. */
+void clarus_voice_bind(clarus_langdata *L);
+
 /* Can this module run for the language at all? 0, or CLARUS_E_DATA if the language's pack has no
    model "voice" or one that lacks an output named above. Asked when an engine is made. */
 int clarus_voice_ready(const clarus_langdata *L);

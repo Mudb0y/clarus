@@ -1,0 +1,530 @@
+#: clarus-data 1
+#: kind bands
+#: lang frfr
+#: origin measured
+#: source First formant frequencies and spans inferred from the Clarus frfr targets.clm model at 3e41be0
+#: corpus Existing acoustic measurements documented in that model
+
+span F1
+within sound!=pause,R,S,Z,l,m,n,nj,s,v,y,z,?
+  when tail=at-least-3ms -> end
+  within sound=r after!=S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z,?
+    when after=E,E~,a~,c,oe~ before=S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z -> at-release
+    within after!=E,E~,a~,c,oe~ syllable!=first
+      within after=R,e,eu,l,o,oe,o~,r,x
+        when after=liquids next-class=liquid,nasal,fricative,stop,glottal,pause before!=pause,R,l,? -> at-release
+        when after!=liquids before=S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z -> at-release
+      end
+      within after!=R,e,eu,l,o,oe,o~,r,x
+        within after=a
+          when before!=pause,H,R,j,l,w -> at-release
+        end
+        when before!=glides,vowels-or-pause,R,l,? -> at-release
+      end
+    end
+  end
+end
+otherwise -> release
+
+# The glides on r meet at 480 Hz. The lower one can run in either direction.
+frequency r-center 480Hz
+frequency r-low 430Hz
+frequency r-high 550Hz
+
+level F1
+within sound=pause,R,S,Z,l,m,n,nj,s,v,y,z,?
+  within sound=pause,R,y,?
+    when sound=vowels -> 320Hz
+    otherwise -> omit
+  end
+  within sound!=liquids
+    when sound=labiodentals before=H,i,j,u,w,y -> 200Hz
+    within sound!=labiodentals
+      within sound=palatals
+        within before=unlisted,i,j,nj,y,N,edge
+          when after=i,j,nj,y -> 270Hz
+          otherwise -> glide(300Hz,270Hz,17ms)
+        end
+        when after=i,j,nj,y -> glide(270Hz,300Hz,17ms)
+      end
+      when before=i,j sound=labials -> 250Hz
+    end
+    otherwise -> 300Hz
+  end
+  within before!=unlisted,R,a,d,n,s,t,z,N,edge
+    within after!=unlisted,R,a,d,n,r,s,t,z,N
+      when before!=vowels-and-N,pause,? after!=pause,E,E~,a~,c,e,eu,o,oe,oe~,o~,x,?,edge -> 250Hz
+      when before!=pause,E,E~,H,a~,c,e,eu,k,o,oe,oe~,o~,x,? after!=pause,E,E~,a~,c,e,eu,o,oe,oe~,o~,x,?,edge -> 250Hz
+      otherwise -> 300Hz
+    end
+    when after!=R,a before!=pause,E,E~,a~,c,e,eu,o,oe,oe~,o~,x,? -> 275Hz
+  end
+  within before=unlisted,R,a,d,n,s,t,z,N,edge
+    within after!=unlisted,H,R,S,Z,a,f,g,i,j,m,ng,nj,r,s,u,v,w,y,N
+      within after=d,n,t,z
+        when before=coronals -> 300Hz
+        otherwise -> 350Hz
+      end
+      when after=stops before=coronals -> 275Hz
+      when after=liquids before=coronals -> 275Hz
+    end
+    within after=unlisted,H,R,S,Z,a,f,g,i,j,m,ng,nj,r,s,u,v,w,y,N
+      within after=R,a,r,s
+        when after!=R,a before=coronals -> 300Hz
+        otherwise -> 350Hz
+      end
+      when before=coronals -> 275Hz
+    end
+  end
+  otherwise -> 325Hz
+end
+
+within tail=at-least-3ms
+  when sound=voiced -> 200Hz
+  otherwise -> 300Hz
+end
+
+within sound=a
+  within stress=primary
+    within interior=under-19ms
+      when word-accent=weak after=coronals before=rhotics -> 720Hz
+      when after!=unlisted,i,p,y,N word-accent=weak before!=vowels -> 680Hz
+      when after=coronals before=unlisted,R,b,d,f,l,m,n,p,s,t,v,z,N,edge -> 680Hz
+      when word-accent!=weak after=u before=unlisted,pause,H,a~,i,j,m,ng,o,u,w,y,N,edge -> 680Hz
+      when after=labiodentals before=unlisted,R,b,d,f,l,m,n,p,s,t,v,z,N,edge -> 680Hz
+      when word-accent!=weak after=glides before=unlisted,H,i,j,u,w,y,N,edge -> 680Hz
+      when after=b,m word-accent!=weak before=unlisted,R,b,d,f,l,m,n,oe~,p,s,t,v,z,N,edge -> 680Hz
+      when word-accent!=weak after=R before=unlisted,R,a~,b,d,f,l,m,n,o,o~,p,s,t,u,v,z,N,edge -> 680Hz
+      within after=unlisted,i,p,y,N
+        when after=stops before=R -> 680Hz
+        when before=H,a~,i,k,ng,o,u,w,y after!=stops -> 680Hz
+        when before=glides after!=stops -> 680Hz
+        when before=unlisted,b,d,f,l,m,n,p,s,t,v,z,N,edge after=stops -> 680Hz
+      end
+    end
+    within interior=at-least-19ms
+      when before=glides after=unlisted,pause,H,i,j,u,w,y,N -> 680Hz
+      when before=i,u,y after=unlisted,pause,H,i,j,nj,u,w,y,N -> 680Hz
+      within before!=glides
+        when before!=close-vowels word-accent=weak after=l,t interior=under-21ms -> 680Hz
+        when word-accent=weak after!=l,t before!=vowels -> 680Hz
+        within before!=close-vowels word-accent!=weak duration=under-33ms
+          when three-ahead=n after=coronals -> 680Hz
+          when two-back!=unlisted,pause,f,p three-ahead!=n two-ahead=u before!=Z,n,t -> 680Hz
+          when two-ahead!=unlisted,pause,S,f,k,p,s,t,u,?,edge after=s -> 680Hz
+          when three-ahead!=n two-ahead!=u after!=R,l,r,s two-back=k -> 680Hz
+          when two-back!=unlisted,pause,f,k,p three-ahead!=n two-ahead=j after!=fricatives -> 680Hz
+        end
+      end
+      within word-accent!=weak duration=under-33ms
+        when two-back!=unlisted,pause,f,k,p two-ahead!=j,u after!=s three-ahead=r before=coronals -> 680Hz
+        when three-ahead!=n,r before=b after=stops -> 680Hz
+      end
+      when duration=under-33ms three-ahead!=n,r before=b after=nasals two-back=liquids -> 680Hz
+      within before!=H,i,j,u,w,y word-accent!=weak duration=under-33ms
+        when two-ahead!=u three-ahead=p after=stops -> 680Hz
+        when two-back=unlisted,pause,f,p after!=vowels -> 680Hz
+      end
+      when duration=at-least-33ms interior=under-20ms before=s after!=voiced -> 680Hz
+      within before!=glides
+        when before!=a,i,nj,oe,r,u,y word-accent!=weak duration=at-least-33ms interior=under-20ms after=p -> 680Hz
+        when duration=at-least-33ms interior=under-20ms before!=vowels,s after=d -> 680Hz
+      end
+    end
+  end
+  within stress!=primary
+    within after=E,E~,R,a,a~,c,e,eu,l,o,oe,oe~,o~,x,edge
+      within duration=under-31ms
+        when before=l,t,z after=liquids interior=under-21ms -> 680Hz
+        when before=R after=liquids three-ahead!=v -> 680Hz
+        within two-ahead!=m
+          when two-back=s before=coronals next-join=syllable -> 720Hz
+          when three-ahead=f before=d next-join=syllable -> 720Hz
+        end
+        within before=unlisted,b,d,f,m,n,p,s,v,N,edge after=liquids
+          when two-ahead!=m -> 680Hz
+          when three-ahead!=i -> 680Hz
+        end
+      end
+      within duration=31..37ms after=liquids
+        when before=s stress!=none join!=none -> 680Hz
+        when before=t next-join=syllable two-back!=liquids -> 680Hz
+      end
+      within duration=under-38ms
+        within before=liquids
+          when two-ahead=Z,e,m,oe,r two-back=H,a,e,i,edge -> 720Hz
+          when two-ahead!=Z,e,m,oe,r three-ahead=b,k next-stress!=primary -> 720Hz
+          within three-ahead!=b,k
+            when two-ahead=a join!=none next-join!=syllable -> 720Hz
+            when two-ahead=o~ two-back=e -> 720Hz
+          end
+        end
+        when two-ahead=E~ before=p -> 720Hz
+        when before!=fricatives,liquids two-ahead!=E~ three-ahead=r stress=none next-join=syllable -> 720Hz
+        when two-ahead!=E~ before=b stress=none next-join=syllable -> 720Hz
+      end
+      when duration=31..37ms after=liquids before=unlisted,b,c,eu,f,l,m,oe,p,v,z,N,?,edge syllables-left=at-least-2 -> 680Hz
+      within duration=at-least-38ms next-transition=under-72ms
+        when word-accent=unaccented duration=under-40ms after=liquids before!=n,r -> 680Hz
+        within word-accent!=unaccented duration=under-46ms before=v after=liquids two-ahead=a,i,j,n
+          when two-back!=a,e,f,oe,x,edge -> 680Hz
+          when two-back=x two-ahead!=glides -> 680Hz
+        end
+      end
+      when next-transition=under-72ms duration=under-46ms before=v three-ahead=rhotics join!=none -> 720Hz
+      within duration=at-least-38ms
+        within next-transition=under-72ms word-accent!=unaccented duration=under-46ms
+          within before=v after=liquids two-ahead!=a,i,j,n
+            when next-join!=word three-ahead!=d -> 680Hz
+          end
+        end
+        within word-accent!=unaccented duration=under-46ms before=m
+          when after=liquids two-back=a~,b,s,edge three-ahead=fricatives -> 680Hz
+        end
+        within next-transition=under-72ms word-accent!=unaccented duration=under-46ms
+          when before=m after=liquids two-back!=a~,b,s,edge two-ahead!=palatals -> 680Hz
+          when before=unlisted,E~,R,S,b,f,l,n,oe~,o~,p,r,s,w,x,N,edge after=rhotics -> 680Hz
+          when after=rhotics before=t stress!=none -> 680Hz
+        end
+      end
+      when next-transition=under-72ms duration=under-46ms before=b three-ahead=a,i,l stress=none -> 720Hz
+      within duration=at-least-38ms next-transition=under-72ms word-accent!=unaccented
+        within duration=under-46ms
+          when before=b after=liquids -> 680Hz
+          within before!=v after!=rhotics syllable=mid
+            when two-back=o~,v before=fricatives -> 680Hz
+          end
+          when syllable=mid two-back!=o~,v two-ahead=n before=liquids -> 680Hz
+        end
+        when syllable-size=under-6 before=p after=rhotics two-back=b -> 680Hz
+      end
+      within next-transition=under-72ms word-accent!=unaccented duration=at-least-46ms
+        within syllable-size=under-6
+          when before=p after!=rhotics three-ahead=c two-back=a join=word -> 680Hz
+          when two-back=o before=v after=rhotics -> 680Hz
+        end
+        within syllable-size=at-least-6
+          when two-back=a before=labials after!=coronals -> 680Hz
+          when before=m after=rhotics stress!=none -> 680Hz
+        end
+      end
+      within next-join!=word
+        when three-ahead=t,u,N -> 720Hz
+        when before=v stress!=none -> 720Hz
+      end
+      when duration=38..66ms next-transition=at-least-72ms before!=E,E~,a,e,eu,i,j,l,o,oe,r,u,w,y after=liquids -> 680Hz
+    end
+    within after!=E,E~,R,a,a~,c,e,eu,l,o,oe,oe~,o~,x,edge
+      when before!=E,E~,R,a,a~,c,e,eu,l,o,oe,oe~,o~,x -> 680Hz
+      within word-accent=unaccented
+        when after=S,n,v,w duration=under-43ms -> 680Hz
+        when duration=under-43ms after=labiodentals two-back=liquids -> 680Hz
+        when after!=pause,S,Z,f,g,i,j,k,n,r,u,v,w,y interior=under-20ms -> 680Hz
+      end
+      within word-accent!=unaccented duration=under-37ms before=liquids after=f
+        when three-ahead!=Z,b,d,f,n,nj,o,r,t,? -> 680Hz
+        when before!=coronals stress!=none -> 680Hz
+      end
+      when duration=under-37ms before=liquids after!=pause,H,S,Z,f,g,i,j,k,ng,nj,r,u,w,y,? interior=under-20ms -> 680Hz
+      when duration=under-47ms before=coronals three-ahead=a two-ahead=E~,e -> 720Hz
+      within word-accent!=unaccented duration=37..46ms after!=pause,S,Z,f,g,i,j,k,n,ng,r,v,w,y,?
+        within syllables-left=at-least-2 two-ahead!=c,i,oe before=coronals
+          when next-stress=none word-type=plain -> 680Hz
+        end
+      end
+      within duration=under-47ms two-ahead!=c,i
+        within before=coronals three-ahead!=a
+          when next-stress=none two-ahead=vowels two-back=E,a,e,eu,i,o,N -> 720Hz
+          when next-stress!=none two-back=o stress=none -> 720Hz
+        end
+        when before!=coronals after!=s -> 720Hz
+      end
+      within word-accent!=unaccented
+        within duration=37..46ms before=liquids after!=pause,S,Z,f,g,i,j,k,n,ng,r,v,w,y,? syllables-left=at-least-2
+          when two-ahead!=c,i -> 680Hz
+          when three-ahead!=b,d,g,m,r,w -> 680Hz
+        end
+        within before=liquids
+          within duration=47..54ms after=b,m,p
+            when two-ahead=E,H,a,c,e,i,k,oe~,o~,u,z three-ahead!=pause,Z,d,oe~,o~,s,t,z,N -> 680Hz
+            when stress=none two-ahead!=E,H,a,c,e,i,k,oe~,o~,u,z two-back!=oe,s -> 680Hz
+            when stress!=none three-ahead!=pause -> 680Hz
+          end
+          within after=labials duration=at-least-55ms
+            when two-ahead=g three-ahead=r -> 680Hz
+            within next-join=word two-ahead=E~,H,a,a~,c,e,i,o,oe,o~
+              when two-back=edge -> 680Hz
+              when three-ahead=v after!=glides -> 680Hz
+            end
+            when two-ahead!=E~,H,a,a~,c,e,g,i,o,oe,o~ next-join=word three-ahead!=fricatives -> 680Hz
+          end
+        end
+        when after=m duration=at-least-55ms two-ahead!=g next-join!=word three-ahead=c before=coronals -> 680Hz
+        within before=liquids
+          within after=labials duration=at-least-55ms next-join!=word three-ahead!=c
+            when two-ahead=nj two-back=palatals -> 680Hz
+            when two-ahead=oe~ two-back=coronals -> 680Hz
+          end
+          when duration=at-least-47ms word=last two-back=nasals two-ahead=a~ after=fricatives -> 680Hz
+        end
+      end
+      when word=last two-back=voiced two-ahead!=o~ -> 720Hz
+      within word-accent!=unaccented
+        when before=liquids duration=at-least-47ms after!=labials word=last -> 680Hz
+        within duration=at-least-47ms
+          when two-ahead=p after=z before=coronals stress!=none -> 680Hz
+          when two-ahead=b after=s stress!=none before=coronals -> 680Hz
+        end
+        within before=liquids duration=at-least-47ms
+          when two-ahead!=labial-stops three-ahead=r two-back=a after=z -> 680Hz
+          within after=coronals
+            when three-ahead=r two-back=u two-ahead=E -> 680Hz
+            when two-ahead!=labial-stops three-ahead!=r two-back=oe next-join=word -> 680Hz
+          end
+        end
+      end
+    end
+  end
+  otherwise -> 720Hz
+end
+when sound=N -> 250Hz
+within sound=b,d,g,i,j,oe,t,u
+  within sound!=b,d,g,oe,t
+    within sound=glides
+      when after=stops join=none -> 200Hz
+      within after!=stops
+        within after=unlisted,E~,a~,b,d,g,i,j,k,nj,oe~,o~,p,t,y
+          when interior=under-16ms before!=i,j,nj,y -> 265Hz
+          when before!=i,j,nj,y -> 250Hz,280Hz
+          otherwise -> 250Hz
+        end
+        when before=unlisted,i,j,nj,y,N,edge -> glide(280Hz,250Hz,16ms)
+      end
+    end
+    otherwise -> 280Hz
+  end
+  within word-accent=weak
+    within before!=rhotics
+      within next-join=syllable
+        when after=liquids -> 515Hz
+        otherwise -> 520Hz
+      end
+      when sound!=stops -> 460Hz
+      when sound=voiced -> 200Hz
+      otherwise -> 300Hz
+    end
+    when next-join=word -> glide(460Hz,500Hz,16ms)
+    within interior=at-least-16ms
+      when same-word-ahead=no -> 560Hz,600Hz
+      otherwise -> 520Hz,560Hz
+    end
+    when same-word-ahead!=no -> 540Hz
+  end
+  within word-accent!=weak
+    within sound=stops
+      when sound=voiced -> 200Hz
+      otherwise -> 300Hz
+    end
+    within after!=unlisted,pause,r,N
+      when before=pause stress=none -> 460Hz
+      when before!=r -> 520Hz
+      when same-word-ahead!=no -> glide(520Hz,560Hz,16ms)
+      when interior=at-least-16ms -> 560Hz,600Hz
+      when next-join=word -> 540Hz
+    end
+    within after=unlisted,pause,r,N
+      within interior=at-least-16ms
+        when before=pause stress=none -> 450Hz,460Hz
+        when before!=r -> 510Hz,520Hz
+        when same-word-ahead=no -> 560Hz,600Hz
+        when after=liquids -> 510Hz,560Hz
+        otherwise -> 520Hz,560Hz
+      end
+      when before=pause stress=none -> 455Hz
+      when before!=r -> 515Hz
+      when stress!=primary -> 535Hz
+    end
+  end
+  otherwise -> 580Hz
+end
+
+within sound!=E,E~,c,r,x
+  within sound!=H,e,eu,f,oe~,w
+    when sound=o,o~ -> 425Hz
+    when sound=nasals -> glide(250Hz,300Hz,16ms)
+    within after=r
+      within interior=under-16ms join!=none stress=primary
+        when two-back!=vowels two-ahead!=pause -> 700Hz
+      end
+      when stress!=none interior=under-16ms -> 675Hz
+      when join!=none three-ahead=rhotics two-back!=oe -> 700Hz
+      when stress!=none -> 650Hz,700Hz
+    end
+    otherwise -> 700Hz
+  end
+  when sound=labials -> 350Hz
+  when sound=oe~ -> 610Hz
+  within sound!=e,f
+    within sound=glides
+      when before=H,e,eu,i,j,o,u,w,y after!=r -> 250Hz
+      when after!=r -> 240Hz
+      otherwise -> 300Hz
+    end
+    within after!=r
+      when before=r -> glide(380Hz,440Hz,16ms)
+      otherwise -> 380Hz
+    end
+    when interior=under-16ms before!=rhotics -> 410Hz
+    when interior=at-least-16ms before!=r -> 440Hz,380Hz
+    otherwise -> 440Hz
+  end
+  within interior=under-16ms
+    within stress=primary
+      when word-accent=weak after!=glides -> 425Hz
+      when after=close-vowels sound=fricatives -> 280Hz
+      within word-accent!=weak
+        when after=H,w sound=fricatives -> 280Hz
+      end
+      within after=edge
+        when before=H,e,j,u,y sound=fricatives -> 280Hz
+      end
+      when word-accent!=weak sound=fricatives after=glides -> 280Hz
+    end
+    within stress!=primary
+      when sound=fricatives after=glides -> 280Hz
+      within after=j,N,edge sound=fricatives
+        when before=glides after!=nasals -> 280Hz
+        when before=e,i,y after!=nasals -> 280Hz
+      end
+      when sound=fricatives after=H,i,u,w,y -> 280Hz
+      when after!=j,N,edge sound!=fricatives before!=j -> 425Hz
+    end
+  end
+  within interior=at-least-16ms
+    within sound=fricatives
+      when after=H,i,j,u,w,y -> 280Hz
+      when previous-class!=vowel,liquid,nasal,fricative,stop,glottal before=H,e,i,j,u,w,y -> 280Hz
+    end
+    within sound!=fricatives
+      when stress=primary word-accent=weak after!=glides -> 450Hz,400Hz
+      when stress!=primary after!=j,edge before!=j -> 450Hz,400Hz
+    end
+  end
+  otherwise -> 400Hz
+end
+
+within sound!=E~,r,x
+  within after=r sound!=E
+    when two-back=m segment-index=at-least-2 -> 550Hz
+    when two-back!=unlisted,pause,b,p,N -> 600Hz
+  end
+  otherwise -> 550Hz
+end
+when sound=E~ -> 600Hz
+when sound!=liquids -> 450Hz
+within after=S,Z,b,d,f,g,k,m,n,ng,nj,p,s,t,v,z,?
+  within before!=unlisted,H,i,j,u,w,y,N,edge after!=?
+    when before!=pause -> 450Hz
+    when after!=S,b,d,f,g,k,p,s,t -> 480Hz
+  end
+  within before=unlisted,H,i,j,u,w,y,N,edge
+    when before=u,w after!=? -> 400Hz
+    when after!=? -> 325Hz
+  end
+  otherwise -> omit
+end
+
+within after=E,E~,a~,c,oe~
+  when before=S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z -> 600Hz
+  within before!=S,Z,b,d,f,g,k,l,m,n,ng,nj,p,r,s,t,v,z
+    within before!=pause,H,R,i,j,u,w,y,?
+      when before=E,E~,a~,c,oe~ -> 560Hz
+      when before=a -> glide(560Hz,580Hz,36ms)
+      otherwise -> glide(560Hz,550Hz,36ms)
+    end
+    when before!=pause,R,? -> glide(560Hz,430Hz,36ms)
+  end
+  otherwise -> glide(560Hz,480Hz,36ms)
+end
+
+within syllable=first
+  within before!=e,eu,o,oe,o~,x
+    within next-class=liquid,nasal,fricative,stop,glottal
+      when after!=H,e,eu,i,j,o,oe,o~,u,w,x,y -> 480Hz
+      when after=e,eu,o,oe,o~,x -> glide(r-high,r-center,38ms)
+      otherwise -> glide(r-low,r-center,40ms)
+    end
+    within after!=H,e,eu,i,j,l,o,oe,o~,r,u,w,x,y
+      when before=E,E~,a~,c,oe~ -> glide(480Hz,560Hz,36ms)
+      when before=a -> glide(480Hz,580Hz,36ms)
+      otherwise -> glide(r-center,r-low,36ms)
+    end
+    within after!=H,i,j,l,r,u,w,y
+      when before!=E,E~,a,a~,c,oe~ -> glide(550Hz,430Hz,36ms)
+      when before=a -> glide(550Hz,580Hz,36ms)
+      otherwise -> glide(550Hz,560Hz,36ms)
+    end
+    within before=E,E~,a~,c,oe~
+      when after=liquids -> 520Hz
+      otherwise -> glide(430Hz,560Hz,36ms)
+    end
+    within before!=a
+      when after=liquids -> 455Hz
+      otherwise -> 430Hz
+    end
+    when after!=liquids -> glide(430Hz,580Hz,36ms)
+    otherwise -> 530Hz
+  end
+  when after=e,eu,o,oe,o~,x -> 550Hz
+  when after=H,i,j,u,w,y -> glide(430Hz,550Hz,36ms)
+  when after=pause,R,a,edge -> glide(480Hz,550Hz,36ms)
+end
+
+within syllable!=first
+  within after!=R,e,eu,l,o,oe,o~,r,x
+    within after=a
+      when before=pause,R,l -> 480Hz
+      when before=pause,R,S,Z,f,k,l,m,n,ng,p,r,s,t,v,z -> 680Hz
+      when before=glides -> glide(r-center,r-low,38ms)
+      otherwise -> 580Hz
+    end
+    within before!=l
+      within before!=pause,E,E~,H,R,a~,c,e,eu,i,j,o,oe,oe~,o~,u,w,x,y,?
+        when before=vowels -> glide(430Hz,580Hz,40ms)
+        otherwise -> 430Hz
+      end
+      within next-class!=liquid,glottal,pause
+        when before!=E,E~,H,a~,c,i,j,oe~,u,w,y -> glide(430Hz,550Hz,40ms)
+        when before=E,E~,a~,c,oe~ -> glide(430Hz,560Hz,40ms)
+        otherwise -> 430Hz
+      end
+    end
+    otherwise -> glide(r-low,r-center,36ms)
+  end
+  within after=liquids
+    when next-class=liquid,nasal,fricative,stop,glottal,pause -> 480Hz
+    within before!=E,E~,a,a~,c,e,eu,o,oe,oe~,o~,x
+      when after=R -> glide(r-center,r-low,40ms)
+      otherwise -> 455Hz
+    end
+    within before=E,E~,a~,c,oe~
+      when after=R -> glide(480Hz,560Hz,40ms)
+      otherwise -> 520Hz
+    end
+    within after=R
+      when before=a -> glide(480Hz,580Hz,40ms)
+      otherwise -> glide(480Hz,550Hz,40ms)
+    end
+    when before=a -> 530Hz
+  end
+  within after!=liquids
+    when before=pause,R -> glide(r-high,r-center,36ms)
+    when before=S,Z,b,d,f,g,k,m,n,ng,nj,p,r,s,t,v,z -> 540Hz
+    within interior=at-least-36ms
+      when before=glides -> 550Hz,430Hz
+      otherwise -> r-high,r-center
+    end
+    when before=glides -> 490Hz
+  end
+end
+otherwise -> 515Hz

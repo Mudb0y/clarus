@@ -34,8 +34,23 @@
 #include <string.h>
 
 #include "model/feat_schema.h"
+#include "model/segment_rule.h"
+#ifdef CLARUS_PROCEDURAL
 
-enum { OF_NONE = -1, OF_INSERTED = -2, OF_FLAP = -3 };
+static const uint8_t *direct_map(const clarus_langdata *L)
+{
+    if (L->has_model[CLARUS_MODEL_REALISE])
+        return NULL;
+    const clarus_pk_dirent *d = clarus_pack_find(&L->pack, SEG_RULE_SECTION);
+
+    if (!d || d->schema != CLARUS_PK_LAYOUT || d->count != L->inv.nphoneme ||
+        d->count > 64 || d->size != d->count * 2u)
+        return NULL;
+    return clarus_pack_data(&L->pack, d);
+}
+#endif
+
+enum { OF_NONE = -1, OF_INSERTED = -2 };
 enum { MAX_SEGS_A_PHONE = 4 };
 
 static const clarus_clm *model_of(const clarus_langdata *L)
@@ -49,6 +64,14 @@ int clarus_realise_ready(const clarus_langdata *L)
         return CLARUS_E_ARG;
     if (L->inv.phoneme == NULL || L->inv.sound == NULL || L->inv.nphoneme == 0 || L->inv.nsound < 2)
         return CLARUS_E_DATA;
+#ifdef CLARUS_RULE_VM
+    if (L->segments.spelling)
+        return 0;
+#endif
+#ifdef CLARUS_PROCEDURAL
+    if (direct_map(L))
+        return 0;
+#endif
     if (!L->has_model[CLARUS_MODEL_REALISE] || clarus_clm_find(model_of(L), "seg") < 0)
         return CLARUS_E_DATA;
     return 0;
@@ -175,7 +198,7 @@ static int append_segments(const clarus_langdata *L, clarus_stretch *s, uint32_t
 
         if (sound <= 0 || (uint32_t)sound >= L->inv.nsound || (onset & 3) > CLARUS_ONSET_HH)
             return CLARUS_E_DATA;
-        if (of == OF_FLAP) {
+        if (of == SEG_OF_FLAP) {
             int32_t v = OF_NONE;
             int out = clarus_clm_find(model_of(L), "flap");
 
@@ -229,6 +252,9 @@ int clarus_realise_word(const clarus_langdata *L, clarus_stretch *s, uint32_t wo
         return rc;
     if (word != s->words_realised || word >= s->nword)
         return CLARUS_E_STATE;
+#ifdef CLARUS_PROCEDURAL
+    const uint8_t *map = direct_map(L);
+#endif
     first = s->nseg;
     for (uint32_t k = 0; k < s->word[word].nbrk_before; k++) {
         uint32_t b = s->word[word].brk_before + k;
@@ -252,6 +278,34 @@ int clarus_realise_word(const clarus_langdata *L, clarus_stretch *s, uint32_t wo
 
             if (phone >= s->nphone)
                 return CLARUS_E_INTERNAL;
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_RULE_VM)
+            int16_t result[1 + 3 * MAX_SEGS_A_PHONE];
+#endif
+#ifdef CLARUS_RULE_VM
+            if (L->segments.spelling) {
+                (void)answer(L, s, phone, watch, vec, NULL, NULL);
+                unsigned *selected = NULL;
+#ifdef CLARUS_TRACE_SEGMENTS
+                unsigned clause = 0;
+                selected = &clause;
+#endif
+                if (!clarus_run_segments(&L->segments, vec, result, selected))
+                    return CLARUS_E_DATA;
+#ifdef CLARUS_TRACE_SEGMENTS
+                if (watch != NULL)
+                    clarus_trace_phone(s, phone, L->segments.offsets != NULL, clause, result, vec);
+#endif
+                rec = result;
+            } else
+#endif
+#ifdef CLARUS_PROCEDURAL
+            if (map) {
+                (void)answer(L, s, phone, watch, vec, NULL, NULL);
+                if (!clarus_segment_rule(map, L->inv.nphoneme, vec, result))
+                    return CLARUS_E_DATA;
+                rec = result;
+            } else
+#endif
             if ((rc = answer(L, s, phone, watch, vec, &rec, &width)) != 0)
                 return rc;
             if ((rc = append_segments(L, s, word, phone, rec, vec)) != 0)

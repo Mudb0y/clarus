@@ -1,8 +1,8 @@
 /*
- * pack/filter.h -- invertible pre-LZMA1 section codecs for bundled embedded language packs.
+ * pack/filter.h -- invertible section codecs for bundled embedded language packs.
  *
  * The build tool (tools/datac/dc_filter.c) transforms structured pack sections into more
- * compressible byte streams before LZMA1 compression; the runtime (src/pack/filter.c) reverses
+ * compressible streams for LZMA1 and a separate tree coder. The runtime (src/pack/filter.c) reverses
  * the transform once per language family when decompressing its chunk, reconstructing the exact
  * byte-for-byte original section pool so runtime readers stay unchanged and zero-overhead.
  *
@@ -15,18 +15,159 @@
 
 #define CLARUS_PK_FILT_MAGIC "CF01"
 
+/* INT columns for pitch and band programs. META also carries the
+   literal bytes between consecutive programs. */
+enum {
+    PC_META, PC_FEATURE, PC_TEST, PC_ARG_LOW, PC_ARG_HIGH,
+    PC_OP, PC_VALUE, PC_HEIGHT_LOW, PC_HEIGHT_HIGH, PC_ID,
+    PC_SKIP, PC_TRACE, PC_DROP, PC_LONG_DROP, PC_COLUMNS
+};
+
+/* Count of zero bytes preceding the nonempty META column length. */
+enum {
+    PC_LAYOUT_EXPLICIT, PC_LAYOUT_PAIRED, PC_LAYOUT_JOINED, PC_LAYOUT_RELATIVE,
+    PC_LAYOUT_SHORT_DROPS
+};
+/* Smaller tokens are zigzag byte offsets into the current synthesis run. */
+enum { PC_REF_LITERAL = 32768 };
+
+/* Two bits per marker. A closing marker either shares the preceding
+   return or carries its own. Opening markers include the polarity. */
+enum { PC_CLOSE, PC_RETURN, PC_OPEN, PC_OPEN_NEGATED };
+
 enum {
     CLARUS_PK_CODEC_RAW      = 0,
     CLARUS_PK_CODEC_CLM2     = 1,
     CLARUS_PK_CODEC_TABLE_V2 = 2,
-    CLARUS_PK_CODEC_LEX_V2   = 3
+    CLARUS_PK_CODEC_LEX_V2   = 3,
+    CLARUS_PK_CODEC_TREE     = 4,
+    CLARUS_PK_CODEC_LEX_RULES = 5,
+    CLARUS_PK_CODEC_TREE_SETS = 6,
+    CLARUS_PK_CODEC_CONTOURS = 7,
+    CLARUS_PK_BANDS = 64,         /* INT columns on TREE, TREE_SETS or CONTOURS */
+    CLARUS_PK_TARGET_PAIRS = 128  /* optional flag on TREE and TREE_SETS */
 };
+
+#if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
+/* With a stats pointer, propose in-place replacements on a private copy.
+   With NULL, restore the original leaf IDs from the target pool. */
+int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t offsets,
+                        const uint8_t *val, uint32_t length, uint32_t *encoded);
+#endif
+
+enum { SET_LITERAL = 255 };
+
+/* A second lexicon can reuse the preceding LEX_V2 pronunciation stream.
+   Pairing is by spelling and variant number at build time. */
+enum {
+    LEX_COPY, LEX_SKIP, LEX_INSERT, LEX_LITERAL, LEX_RULE,
+    LEX_RULE_LIMIT = 64, LEX_EDIT_LIMIT = 8, LEX_PRON_LIMIT = 1023
+};
+
+typedef struct clarus_lex_pron {
+    const uint8_t *src;
+    size_t size, pos;
+    uint32_t len;
+    uint8_t value[LEX_PRON_LIMIT];
+} clarus_lex_pron;
+
+bool clarus_lex_read(clarus_lex_pron *p);
+
+/* Sub-codecs inside CLARUS_PK_CODEC_TABLE_V2. */
+enum {
+    TCOL_RAW              = 0,
+    TCOL_BLOCKED_PLAIN    = 1,
+    TCOL_BLOCKED_FC       = 2,
+    TCOL_FIXED_B64_DELTA  = 3,
+    TCOL_DICT_COMPACT     = 4,
+    TCOL_BLOCKED_SEMIPIPE = 5,
+    TCOL_DICT_MATRIX      = 6,
+    TCOL_BLOCKED_SORTED   = 7
+};
+
+/* A row of BMP scalars always fits a single-byte ULEB length. */
+enum { SORTED_MAX = 127 / 3 };
+
+/* Per-field modes inside TCOL_BLOCKED_SEMIPIPE. */
+enum {
+    FMODE_STR_NUL   = 0,
+    FMODE_S16_LE    = 1,
+    FMODE_COPY_PREV = 2,
+    FMODE_STR_FC    = 3,
+    FMODE_S16_SPLIT = 4,
+    FMODE_GROUPED_TAIL = 5
+};
+
+/* A grouped dictionary stores the final fields as one string. The first
+   field supplies a small nonnegative class number. All split integers
+   and suffix indices are stably grouped by this class. */
+enum { SEMIPIPE_CLASSES = 2048 };
+
+static inline unsigned clarus_field_class(const uint8_t *keys, uint32_t i)
+{
+    return keys[2u * i] | ((unsigned)keys[2u * i + 1u] << 8);
+}
+
+static inline bool clarus_field_starts(uint32_t *next, const uint8_t *keys, uint32_t n)
+{
+    for (unsigned j = 0; j < SEMIPIPE_CLASSES; j++)
+        next[j] = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        unsigned key = clarus_field_class(keys, i);
+        if (key >= SEMIPIPE_CLASSES)
+            return false;
+        next[key]++;
+    }
+    uint32_t pos = 0;
+    for (unsigned j = 0; j < SEMIPIPE_CLASSES; j++) {
+        uint32_t count = next[j];
+        next[j] = pos;
+        pos += count;
+    }
+    return true;
+}
+
+/* Matrix corrections with similar magnitudes share a stream. Each row
+   and column has a class in 0..7. The number of cells in a class pair
+   is the product of its row and column counts, so no offsets are stored. */
+enum { MATRIX_CLASSES = 8, MATRIX_GROUPS = MATRIX_CLASSES * MATRIX_CLASSES };
+
+static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
+                                        const uint8_t *r, uint32_t rows,
+                                        const uint8_t *c, uint32_t cols)
+{
+    uint32_t nr[MATRIX_CLASSES] = { 0 }, nc[MATRIX_CLASSES] = { 0 };
+    uint32_t at = 0;
+
+    for (uint32_t i = 0; i < rows; i++) {
+        if (r[i] >= MATRIX_CLASSES)
+            return false;
+        nr[r[i]]++;
+    }
+    for (uint32_t j = 0; j < cols; j++) {
+        if (c[j] >= MATRIX_CLASSES)
+            return false;
+        nc[c[j]]++;
+    }
+    for (unsigned i = 0; i < MATRIX_CLASSES; i++)
+        for (unsigned j = 0; j < MATRIX_CLASSES; j++) {
+            next[i * MATRIX_CLASSES + j] = at;
+            at += nr[i] * nc[j];
+        }
+    return true;
+}
 
 /*
  * Reconstructs the exact uncompressed 8-byte-aligned section pool dst[0..dst_len) from a CF01
- * pre-filtered stream src[0..src_len). Returns CLARUS_E_OK, CLARUS_E_ARG, CLARUS_E_NOMEM, or
+ * stream src[0..src_len) and its optional suffix trees[0..tree_len). Returns CLARUS_E_OK, CLARUS_E_ARG, CLARUS_E_NOMEM, or
  * CLARUS_E_DATA.
  */
-int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len);
+int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
+                             size_t tree_len, uint8_t *dst, size_t dst_len);
+
+static inline int clarus_pk_unfilter(const uint8_t *src, size_t src_len, uint8_t *dst, size_t dst_len)
+{
+    return clarus_pk_unfilter_split(src, src_len, NULL, 0, dst, dst_len);
+}
 
 #endif /* CLARUS_PACK_FILTER_H */

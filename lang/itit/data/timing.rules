@@ -1,0 +1,199 @@
+#: clarus-data 1
+#: kind duration
+#: lang itit
+#: origin measured
+#: source Timing settings, pauses, transitions and releases from the Clarus itit timing.clm model at 3e41be0
+#: corpus Existing Clarus timing measurements documented in that model
+
+minimum-transition 1 ms
+minimum-interior 3 ms
+minimum-second-part 3 ms
+punctuation-transition 30 ms
+voice-change-pause 50 ms
+stop-transition inside
+following-glides-and-liquids outside
+
+# Apply in stage order, rounding down to whole milliseconds at each step.
+scale-nucleus 1 90% accent weak carry before
+
+# A final nuclear tone uses 250 ms at an edge and 50 ms elsewhere.
+# In other phrases a few neighboring sounds shorten the 150 ms pause.
+pauses
+
+boundary
+  when break!=phrase -> 400ms
+  within nuclear-tone=final
+    when before=edge -> 250ms
+    otherwise -> 50ms
+  end
+  within phrase-type=comma before=s
+    when after=E,c,e phrase-syllables=5 phrase-words=under-3 mark=at-least-comma phrase-index=under-1 -> 50ms
+    when after=E,c,e phrase-syllables=9 phrase-words=under-5 mark=at-least-comma -> 50ms
+    when after=E,a,c,e phrase-syllables=under-10 phrase-words=at-least-5 previous-stress!=none -> 50ms
+  end
+  when phrase-type!=comma before=g,k mark=under-question mark=at-least-quote -> 50ms
+  otherwise -> 150ms
+
+closing
+  when after!=E,S,Z,a,c,e,f,i,m,n,o,r,s,u,v -> 50ms
+  when after=N,m,n -> 25ms
+  when after=l,r -> 45ms
+  otherwise -> 30ms
+
+# Use one vowel inventory for the split rules. The pitch target
+# requires a head setting of at least 65.
+transitions
+
+group vowels E a c e i o u
+
+transition-parts
+  within syllable=only
+    when after!=vowels -> single
+    within word-accent=accented,nuclear stress!=none
+      when word-type=plain,fall -> single
+      within word-type=plain,rise,fall
+        when join!=syllable -> single
+        when sound=a,c,e,u before!=b -> single
+      end
+    end
+    otherwise -> divided
+  end
+  within after=pause,E,a,c,e,i,o,u join=word
+    within sound=vowels
+      when word-type!=plain,rise,fall -> divided
+      when word-accent!=accented,nuclear -> divided
+      when sound=E,c carry!=before -> divided
+    end
+    when stress!=none word-accent=accented,nuclear word-type=plain,rise,fall -> single
+    when sound=unlisted,pause,G,N,Z,a,e,i,o,u,edge -> divided
+  end
+  when join=word -> single
+  within two-back=r
+    within three-ahead=u
+      when before=k sound=o after!=pause,S,f,k,p,s,t -> divided
+      when before=k sound=E,a,c,e,i,u phrase-tone!=low word-accent!=accented -> divided
+      when before=s sound=a -> divided
+      when before=n after=e -> divided
+    end
+    within three-ahead!=u
+      when before=l after=e sound=vowels -> divided
+      when before=l after=i sound=a -> divided
+      within syllable-from-end=under-5
+        within before=G,N,m,n
+          when three-ahead!=pause,E,S,n,o,s,t,y,edge stress!=none word-type=plain,fall -> single
+          when three-ahead!=pause,E,S,n,o,s,t,u,y,edge join!=none -> divided
+          when join!=none sound=E -> divided
+        end
+        within before=r
+          when after=a sound=vowels -> divided
+          when after=i sound=o -> divided
+          when after=o sound=vowels -> divided
+        end
+        when before=v join!=none sound=vowels -> divided
+        when before=g join!=none -> divided
+        when before!=G,N,g,l,m,n,r,v sound=a after=pause,E,a,c,e,i,o,u -> divided
+      end
+      when before!=l syllable-from-end=at-least-5 sound=o after!=pause,S,f,k,p,s,t -> divided
+    end
+  end
+  within sound=unlisted,pause,E,Z,c,i,o,u,edge two-back!=r after=o
+    when stress=none -> divided
+    when nuclear-tone!=exclamation,final -> divided
+  end
+  within after!=o
+    when two-back=Z sound=unlisted,pause,E,e,o,u,w,edge -> divided
+    within sound=vowels
+      when two-back=Z word-type!=plain,fall -> divided
+      when after=e word-type=plain,fall stress!=none word-accent!=unaccented -> single
+      when two-back!=Z,r after=e -> divided
+    end
+    when two-back=L sound=E -> divided
+    within join=syllable
+      when two-back!=L,r sound=e stress=none -> divided
+      when two-back!=b,f,r sound=E -> divided
+      within sound=unlisted,pause,G,Z,a,i,o,u,edge after!=e,o two-ahead!=E,a,k,v syllables-left=under-29
+        when two-back!=L,Z,p,r -> divided
+        when two-back!=L,Z,r word-type!=plain -> divided
+      end
+    end
+  end
+  otherwise -> single
+
+transition-target
+  within head-size=at-least-65
+    when sound=c three-ahead=S -> on
+    when sound=c after=r three-ahead=o word-type!=plain -> on
+    when sound!=c after=y three-ahead=s next-join=none -> on
+    when after=y three-ahead!=s two-back=n sound=E word-type=fall -> on
+    when before=s after=r next-join=syllable sound=e stress!=none -> on
+  end
+  otherwise -> off
+
+# Only oral stops can have a release. Check k separately for
+# longer releases near r or before i.
+pieces
+
+group oral-stops b d g k p t
+
+release
+  length minimum 5ms
+  length short 10ms
+  length medium 20ms
+  length long 40ms
+  when sound!=oral-stops -> none
+  within sound=k
+    when after=r before=i stress!=none join!=none -> long
+    when before=unlisted,E,G,L,N,R,S,Z,e,g,z,edge after=r stress!=none join!=none -> long
+    when after!=G,r before=E next-join=none -> long
+    when before=i after=k -> 55ms
+    when after!=r before=i stress!=none next-join=none -> long
+    when after!=r stress!=none before=e next-join=none -> long
+    when before!=a,b,d,f,k,m,n,p,s,t,v,w,y -> 30ms
+    when before=w,y -> 25ms
+    when before=pause,E,a,c,e,i,o,u -> medium
+    when before!=k,p,t -> 6ms
+  end
+  within sound!=b,d,g,t
+    when before=unlisted,G,L,N,R,Z,b,g,i,m,y,z,edge after=p -> 25ms
+    when before!=pause,S,a,c,d,f,k,l,n,o,p,r,s,t,u,v,w -> 15ms
+    when before!=pause,S,c,d,f,k,l,n,o,p,r,s,t,u,v -> short
+    when sound!=G,b,d,g,k,t before!=b,m,p,w -> 6ms
+    otherwise -> none
+  end
+  when before=S,s sound=b,t -> minimum
+  within next-join=word
+    when sound=d before=d -> none
+    when sound=d -> short
+    when before=b,d,t sound=b,d -> minimum
+    when before=S,s,t sound=S,f,k,p,s,t -> none
+  end
+  when before=S,b sound=R,d,l,n,r,s,t,z -> short
+  within join=none
+    when before=b,d,t next-join!=word sound!=G,g,k after=o -> none
+    when before=t sound!=G,g,k next-join=none -> none
+    within next-join!=none
+      when before=d sound=d -> none
+      when sound!=G,S,f,g,k,p,s,t before=d -> minimum
+      when before=S,s,t sound!=G,d,g,k -> none
+      when before=S,b,d,s,t sound!=G,S,d,f,g,k,p,s,t -> none
+    end
+  end
+  when before!=S,b,d,s,t after!=unlisted,L,N,R,b,f,t sound=b,m,p,w -> minimum
+  within sound=S,f,k,p,s,t
+    when after!=unlisted,L,N,R,f,t before=L,N,y -> medium
+    when before=w -> medium
+  end
+  within after=unlisted,L,N,R,f,t
+    when sound!=d before=y -> 30ms
+    within sound=S,f,k,p,s,t
+      when before=pause after!=R,d,l,n,r,s,t,z -> short
+      when before=pause,a,c,f,g,k,l,m,n,o,p,u,v,w,y -> medium
+    end
+    when sound!=G,d,g,k before=pause,a,c,f,g,k,l,m,n,o,p,u,v,w,y -> minimum
+  end
+  within sound=S,f,k,p,s,t
+    when after=t before=i -> 30ms
+    when before=unlisted,E,G,L,N,R,Z,e,i,r,z,edge -> medium
+  end
+  when before=unlisted,E,G,L,N,R,Z,e,i,r,z,edge sound!=G,d,g,k after!=b -> minimum
+  otherwise -> short
