@@ -570,7 +570,9 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
    too, and after a fricative or an affricate as well (level .1lE.0vL, pencil, special, angel), where
    American English says it as much (British keeps x l there) and the British trees time it as after a
    stop. Not after a nasal, where those trees, which never met one before L, cut it to a third (channel
-   keeps .0nxl), nor after r (moral). Runs after the flap, which needs the vowel (little .1lI.0FL). */
+   keeps .0nxl), nor after the flap, which they never met before L either and release like a t: the L
+   would start with a burst of noise and no voicing (bottle keeps .1ba.0Fxl), nor after r (moral).
+   Runs after the flap, which needs the vowel. */
 static void rules_us_dark_l(en_wp *w, unsigned off)
 {
     if (off & EN_CV_US_DARK_L)
@@ -579,7 +581,7 @@ static void rules_us_dark_l(en_wp *w, unsigned off)
         int after = i + 2;                      /* the first sound after the l */
 
         if (w->ph[i] != 'x' || w->st[i] != 0 || w->syl[i] || w->part[i] ||
-            strchr("pbtdkgFfvTDszSZCJ", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
+            strchr("pbtdkgfvTDszSZCJ", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
             continue;
         if (after < w->n && !w->syl[after] && (w->ph[after] == 'z' || w->ph[after] == 'd'))
             after++;
