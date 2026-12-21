@@ -1262,6 +1262,44 @@ static bool duration_value(const dc_select *s, length_name *names, char *word, u
     return true;
 }
 
+/* One percentage point is 1/100 of a pitch window. Resolve the
+   difference before emitting the two ordinary ranked-height answers.
+   The condition is last so the two branches retain their entry order. */
+static bool height_step(dc_select *s, const clarus_datac_file *f, unsigned r, int line,
+                        char **answer, dc_group *groups)
+{
+    char *op = answer[1];
+    size_t n = strlen(op);
+    if (r + 1 >= UINT16_MAX || strcmp(f->kind_arg, "percent") ||
+        n < 4 || (*op != '+' && *op != '-') || strcmp(op + n - 2, "pp") ||
+        strspn(op + 1, "0123456789") != n - 3)
+        return false;
+    op[n - 2] = 0;
+    long long delta;
+    dc_clause *row = s->rules + r;
+    row[1] = *row;
+    if (!clarus_datac_int(op + 1, 1, 2 * INT16_MAX, &delta) ||
+        !dc_height_action(f, answer, 1, 1, 0, false, NULL, &row[1].result))
+        return false;
+    long long selected = (int32_t)row[1].result + (*op == '-' ? -delta : delta);
+    if (selected < -INT16_MAX || selected > INT16_MAX)
+        return false;
+    row->result = (uint32_t)selected;
+    dc_predicate t = { 0 };
+    bool yes;
+    int upper = INT32_MIN;
+    if (!condition(s->dc, groups, answer[3], &t, &yes, &upper, DC_HEIGHTS) || !add_test(s, row, t, yes))
+        return false;
+    if (upper != INT32_MIN) {
+        t.arg = upper;
+        if (!add_test(s, row, t, true))
+            return false;
+    }
+    s->lines[r + 1] = line;
+    s->header.rules++;
+    return true;
+}
+
 /* A contextual adjustment supplies both outcomes. Keep the unmodified
    duration in the second row, which wins if the extra test fails. */
 static bool duration_action(dc_select *s, length_name *names, unsigned r, int line,
@@ -1921,8 +1959,12 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 else if (strcmp(value, split ? "single" : "off"))
                     goto bad;
             } else if (section == DC_HEIGHTS) {
-                if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, profile, curves, &row[j]->result))
+                if (count == 1 && n == arrow + 5 && !strcmp(w[arrow + 3], "if")) {
+                    if (!height_step(s, f, r, line, w + arrow + 1, groups))
+                        goto bad;
+                } else if (!dc_height_action(f, w + arrow + 1, n - arrow - 1, count, j, profile, curves, &row[j]->result)) {
                     goto bad;
+                }
             } else if (section == DC_RHYTHM) {
                 if (!duration_action(s, lengths, r, line, w + arrow + 1, adjusted, groups))
                     goto bad;

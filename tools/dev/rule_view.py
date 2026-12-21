@@ -543,6 +543,30 @@ def decline_edit(lines, change):
     raise ValueError(f"unknown decline curve {name!r} in this file")
 
 
+def percent_edit(lines, change):
+    """Edit a one-column pitch window level or one conditional change."""
+    number, _, value = change.partition("=")
+    if not re.fullmatch(r"[1-9][0-9]*", number) or int(number) > len(lines):
+        raise ValueError("use LINE=HEIGHT% or LINE=+SHIFTpp")
+    i = int(number) - 1
+    match = re.fullmatch(r"(\s*(?:when .+|otherwise) -> )(-?[0-9]+%)(?: ([+-][0-9]+pp) if (\S+))?", lines[i])
+    if not match:
+        raise ValueError("choose a single pitch percentage on a result line")
+    prefix, base, step, test = match.groups()
+    if re.fullmatch(r"-?[0-9]+%", value):
+        old, base = base, value
+    elif step and re.fullmatch(r"[+-][0-9]+pp", value):
+        old, step = step, value
+    else:
+        raise ValueError("use a whole percentage or a signed shift on a conditional height")
+    level = int(base[:-1])
+    delta = int(step[:-2]) if step else 0
+    if (step and not delta) or max(abs(level), abs(level + delta)) > 32767:
+        raise ValueError("use a nonzero shift and two heights between -32767% and 32767%")
+    lines[i] = prefix + base + (f" {step} if {test}" if step else "")
+    return f"line {number}  {old} -> {value}"
+
+
 def contour_edit(lines, track, change):
     """Select the H column belonging to this pitch target on the given line."""
     line, _, value = change.partition("=")
@@ -678,7 +702,10 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
     source = inputs[-1]
     units = timing_units(source.parent) if timing else 1
     decline = height and change[:1].isalpha()
-    if height:
+    percent = height and "#: kind heights percent" in lines
+    if percent:
+        note = percent_edit(lines, change)
+    elif height:
         note = decline_edit(lines, change) if decline else contour_edit(lines, track, change)
     elif timing and not group and change[:1].isdigit():
         note = duration_edit(lines, change, units)
@@ -713,6 +740,8 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
         if x != y:
             if timing:
                 pair = (duration_text(x[1], units), duration_text(y[1], units))
+            elif percent:
+                pair = (f"{x[1]}%", f"{y[1]}%")
             elif decline:
                 old, new = int(x[1]), int(y[1])
                 if (old & 127) != (new & 127):
@@ -881,7 +910,8 @@ def main():
     mode.add_argument("--entry", type=int, help="inspect one feasible input for a diagnostic entry")
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
                       help="preview a level, length, frequency by name or LINE[.1|.2]=NUMBERHz, "
-                           "duration LINE=[+|-]NUMBERms, contour LINE=H or decline NAME=START,END")
+                           "duration LINE=[+|-]NUMBERms, pitch LINE=NUMBER%% or LINE=+SHIFTpp, "
+                           "contour LINE=H or decline NAME=START,END")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named level, length or shared group")
     mode.add_argument("--scope", metavar="NAME_OR_LINE",
@@ -953,7 +983,7 @@ def main():
         args.context = []
     elif args.track in HEIGHTS:
         if args.uses is not None or args.try_group is not None:
-            parser.error("pitch heights accept --entry, --try LINE=H, --try NAME=START,END or a feature context")
+            parser.error("pitch heights accept --entry, --try with a height or curve, or a feature context")
         try:
             stage, source = "pitch", height_source(base, args.track)
         except (OSError, ValueError) as exc:

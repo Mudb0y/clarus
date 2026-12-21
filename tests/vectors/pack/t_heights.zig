@@ -57,6 +57,22 @@ pub fn main(init: std.process.Init) !void {
         if (r.status != 0 or std.mem.find(u8, r.stdout, t.fmt("height {d}%", .{value})) == null)
             t.report("signed interval at {d} {s} {s}", .{ next, r.stdout, r.stderr });
     }
+    try t.write(edit, t.fmt("{s}final.1\notherwise -> -5% +12pp if next-height=-12..-1%\n", .{de_header}));
+    for ([_]i32{ -13, -12, -1, 0 }, [_]i32{ -5, 7, 7, -5 }) |next, value| {
+        const probe = [_][]const u8{ datac, "--explain", "pitch/h-l0", edit, t.fmt("h_next={d}", .{next}) } ++ inputs("dede");
+        const r = try t.run(&probe, .{});
+        if (!r.ok() or std.mem.find(u8, r.stdout, t.fmt("height {d}%", .{value})) == null)
+            t.report("bad pitch change at {d} {s} {s}", .{ next, r.stdout, r.stderr });
+    }
+    for ([_][]const u8{
+        "0% +0pp", "0% 1pp", "0% +2%", "32767% +1pp", "-32767% -1pp", "10% -7p", "10% +2.5pp",
+    }) |value| {
+        try t.write(edit, t.fmt("{s}final.1\notherwise -> {s} if next-height>=1%\n", .{ de_header, value }));
+        const probe = [_][]const u8{ datac, "-o", pack, edit } ++ inputs("dede");
+        const r = try t.run(&probe, .{});
+        if (r.status != 1 or std.mem.find(u8, r.stderr, edit) == null)
+            t.report("accepted invalid height adjustment {s} {s}", .{ value, r.stderr });
+    }
     const zh = inputs("zhcn");
     const tones = try t.read("lang/zhcn/data/heights.rules");
     const tonal = tones[0 .. std.mem.find(u8, tones, "\n\n").? + 2];

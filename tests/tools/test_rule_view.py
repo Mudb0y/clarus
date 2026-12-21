@@ -12,7 +12,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
 from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
-                       level_edit, level_names, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
+                       level_edit, level_names, percent_edit, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
                        time_edit)
 from phone_view import edit, local_action, query, read_phones, show_source
 from spoken import read_pitch, read_segments, trace
@@ -54,6 +54,16 @@ class PitchViewer(unittest.TestCase):
         self.assertEqual(pitch_source(2 << 16, outputs, {"ordinary.3"}), ("ordinary.3", "pitch.rules", None))
         with self.assertRaisesRegex(ValueError, "no height and placement"):
             pitch_source(7, outputs, set())
+
+    def test_pitch_percentages(self):
+        lines = ["when stress=none -> -10%", "  otherwise -> 70% -15pp if next-height<-25%"]
+        percent_edit(lines, "2=+5pp")
+        percent_edit(lines, "2=-5%")
+        percent_edit(lines, "1=6%")
+        self.assertEqual(lines, ["when stress=none -> 6%", "  otherwise -> -5% +5pp if next-height<-25%"])
+        for bad in ("0=5%", "3=1%", "1=+5pp", "2=0pp", "2=+0pp", "2=32765%", "2=6", "1=-32768%"):
+            with self.assertRaises(ValueError):
+                percent_edit(lines, bad)
 
     def test_recorded_height_inputs(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -159,6 +159,64 @@ the second final point consults the following height for high and low
 nuclear tones. The fourth nuclear-final point uses nuclear tone alone.
 British English uses the boundary tone for that fourth point.
 
+## Conditional pitch changes
+
+A small change to a height can be written relative to the surrounding
+pitch window. In the [US English program](../lang/enus/data/heights.rules)
+a point in `ordinary.1` moves down when there are no words left.
+
+```text
+otherwise -> 35% -25pp if words-left=under-1
+```
+
+Read `pp` as percentage points. The base is 35% of the pitch window
+above the floor. When the test succeeds, subtract 25 percentage points
+to get 10%. When it fails, keep 35%. This is an additive change before
+the pitch law converts height to Hz. A different voice or phrase
+position can give the same change in height a different size in Hz.
+
+Write one signed nonzero whole adjustment and one test. Both results
+must lie in −32767% through 32767%. Use this on a single percentage
+column, with `when` or `otherwise`. Put shared conditions before the
+arrow or in enclosing `within` blocks. The adjustment supplies both
+answers once that line is reached. Tonal programs and multiple columns
+keep their existing syntax.
+
+```sh
+python3 tools/dev/rule_view.py enus ordinary.1 --entry 42
+python3 tools/dev/rule_view.py enus ordinary.1 --try 336=-20pp
+python3 tools/dev/rule_view.py enus ordinary.1 --try 336=40%
+```
+
+Use the current line number from the first command if the file has
+changed. The second command alters the shift alone. On the migrated
+file one of 913 sampled entries changes, entry 42 from 10% to 15%.
+The third command edits the base and moves both answers. The preview
+checks one representative input per reachable diagnostic entry.
+Use `zig build check-rules` for full comparisons with the original
+models.
+
+[The migration tool](../tools/dev/height_steps.py) considers only
+adjacent single-test `when` and `otherwise` rows with the same indentation.
+It combines changes up to a quarter of a pitch window in either direction.
+This cutoff is an editing choice. It does not imply a perceptual threshold.
+The other contrasts remain explicit. Use `--expand` to recover the two
+rows for such an adjustment. Both modes report proposed changes unless
+given `--write`. The tool checks the original rows can be recovered
+exactly before combining them.
+
+```sh
+python3 tools/dev/height_steps.py --expand lang/*/data/heights*.rules
+```
+
+At `74a9578`, 3,106 pairs in 24 files met the criteria. They include
+358 changes with the gap between targets, 339 with syllable duration,
+306 with nucleus duration and 288 with stress or accent conditions.
+The compiler resolves the offsets to the same heights, ordered tests
+and entry numbers. The 15 packed pitch programs compared byte for byte
+with the originals. No additional interpreter operation is needed for
+these shifts.
+
 ## Mandarin tonal frames
 
 Use `#: kind heights tonal` when `tonal-frame` is on. The compiler
