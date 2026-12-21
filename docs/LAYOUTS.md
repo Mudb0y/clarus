@@ -46,16 +46,18 @@ build with `-Drule-vm=false` uses the original models.
 
 ## Fusing rule answers with diagnostic maps
 
-The usual compiler emits one program to select a result and another
-to identify its diagnostic entry. With `-Dfuse-rules`, the compiler
-can make one decision supply both. The installed library still needs
+The compiler can emit one program to select a result and another
+to identify its diagnostic entry. With `-Dfuse-rules`, it can make
+one decision supply both. Editable `ReleaseSmall` builds enable fusion
+by default. Other optimisation modes keep separate programs by default.
+The installed library still needs
 only the rules, layouts and usual supporting data to build. The
 separate check uses the references.
 
 ```sh
-zig build -Doptimize=ReleaseSmall --prefix zig-out/ordinary -j1
-zig build -Doptimize=ReleaseSmall -Dfuse-rules --prefix zig-out/fused -j1
-zig build check-rules -Dfuse-rules -j1
+zig build -Doptimize=ReleaseSmall -Dfuse-rules=false --prefix zig-out/ordinary -j1
+zig build -Doptimize=ReleaseSmall --prefix zig-out/fused -j1
+zig build check-rules -Doptimize=ReleaseSmall -j1
 python3 -B tools/dev/compare_speech.py zig-out/ordinary zig-out/fused --voice-sweep --jobs 1
 python3 -B tools/dev/bench_speech.py zig-out/ordinary zig-out/fused --language fi-FI
 ```
@@ -84,8 +86,8 @@ both programs for that output. Other outputs can still fuse. The
 [regression test](../tests/vectors/pack/t_fuse.zig) also changes an
 answer without splitting an entry and checks that fusion still works.
 
-The compiler tries selectors with at least 16 diagnostic
-entries. This cutoff is a heuristic. Small selectors, fixed settings,
+The compiler tries selectors with at least two diagnostic
+entries. Constant selectors, fixed settings,
 accent tables and the phoneme VM keep their existing representations.
 The branch representation saves space on disk. It can cost more to
 open a language. At load time each 64-byte block of branch instructions
@@ -248,8 +250,9 @@ keeps a reference only if it is shorter than the literal subtree.
 The offset can act on numeric record IDs during reconstruction.
 An offset in IDs implies no acoustic relationship between records.
 Across models the decoder always restores the destination model's
-operands and bindings. Every variant verified all 8,587,474 bytes
-of reconstructed instructions, including the jumps.
+operands and bindings. In the first run at `f3b8161`, every variant
+verified all 8,587,474 bytes of reconstructed instructions, including
+the jumps.
 
 | Scope of shared dictionary | Literal bytes after LZMA | Exact bytes after LZMA | With offsets after LZMA |
 |---|---:|---:|---:|
@@ -267,6 +270,20 @@ to 6,364,479 and 6,240,838 respectively. After compression both
 graphs cost more than the literal programs. The branch stream at
 `99c466f` used 2,932,713 bytes with its specialised predictors.
 A different encoding of graph references could change the result.
+
+We repeated the comparison after lowering the cutoff to two entries.
+Each variant reconstructed 8,597,210 bytes across the 45 sections.
+Sharing identical subtrees within families removed 166,602 literal
+tests but added 95,514 bytes after LZMA. A single global dictionary
+saved just 5,659 bytes over family dictionaries on literal programs.
+The release keeps independent family loading and uses 2,917,994
+bytes for the specialised branch streams.
+
+| Scope with two-entry cutoff | Literal bytes after LZMA | Exact bytes after LZMA | With offsets after LZMA |
+|---|---:|---:|---:|
+| Each model | 3,602,484 | 3,692,986 | 3,865,623 |
+| Each language family | 3,587,809 | 3,683,323 | 3,871,785 |
+| All languages at once | 3,582,150 | 3,692,094 | 3,927,369 |
 
 ### Predicting longer arguments
 
@@ -406,6 +423,148 @@ all 15 languages under QEMU. In a separate build, adding one
 [instrument to the cues](RULES.md#english-word-groups) changed the
 reading of *bass clarinet* in both dialects. The fish sentence and
 *bass player* retained their original audio.
+
+### Sharing Japanese accent fields
+
+The compiled Japanese dictionary has 325,144 spellings and 425,189
+analyses. Just 648 distinct endings cover the final three accent
+fields. The [grouped dictionary format](FORMATS.md#31-embedded-language-families)
+stores each ending once. The leading class number of each analysis
+also predicts its cost and accent. Grouping by class preserves the
+sequence of similar spellings within each group. The encoder checks
+the entire 16,935,032-byte table after reconstruction.
+
+For comparison, compressing just the three original accent streams
+together took 205,394 bytes. Grouping each stream by class took
+171,046. Joining the fields into a dictionary and grouping its indices
+took 128,505 with variable-length indices. We used two byte planes
+for direct indexing. Including the trial directory and string lengths,
+frequency order took 132,292 bytes against 135,422 for encounter
+order and 176,142 for lexical order. Using byte offsets directly
+took at least 163,703 bytes across those orders.
+
+The original cost stream compressed to 502,234 bytes on its own.
+Grouping by class took 483,056. Keeping adjacent bytes of each
+cost together took 487,854. Further grouping by ending took 485,097.
+The selected approach uses one shared ordering for costs and indices.
+
+Across the whole Japanese family the filtered input shrank by
+1,960,723 bytes. The stored family shrank from 2,486,222 bytes to
+2,395,060. At the original 16-entry fusion cutoff the all-language
+library measured 9,594,968 bytes. The decoder and alignment cost
+538 bytes, leaving a net saving of 90,624. This benefits both the
+reference and editable builds.
+
+### Choosing the release build
+
+We varied the minimum number of entries eligible for fusion in
+`fuse_rules` in [the model compiler](../tools/datac/kind_model.c).
+Each trial used an otherwise identical source copy without any of
+the 60 stage references. This table counts every language. Library
+bytes include the loader, reader, synthesiser and data.
+
+| Minimum entries | Library bytes | Stored data bytes | Expanded family bytes |
+|---:|---:|---:|---:|
+| 16 | 9,594,968 | 8,566,568 | 50,646,512 |
+| 8 | 9,591,800 | 8,563,412 | 50,641,104 |
+| 4 | 9,591,240 | 8,562,828 | 50,638,872 |
+| 2 | 9,589,880 | 8,561,459 | 50,638,200 |
+| 1 | 9,590,520 | 8,562,104 | 50,638,144 |
+
+Two entries gave the smallest library. Fusing constant selectors
+reduced the expanded size slightly and cost 640 bytes on disk.
+The [French timing test](../tests/vectors/pack/t_fuse.zig) now
+checks nine fused outputs and eight after an edit splits one entry.
+
+We also tested `-Dprocedural` independently on the English cue build
+at `b6ff9ba`. Calculating 8,705 acoustic midpoints saved 3,690 bytes
+in the streams and 1,584 in the library. With the new dictionary
+layout and cutoff the same 8,705 midpoints saved 3,688 stream bytes
+and 2,416 library bytes, producing a 9,587,464-byte library.
+The option remains off by default because the small saving requires
+a further 32 KiB temporary index and extra work when opening a language.
+In a separate six-round comparison against the release, the median
+paired differences were +0.36 ms at first use, +0.028 ms per warm
+utterance and 0 KiB after speaking. Both builds matched the original
+576 WAV and event pairs.
+
+The default `ReleaseSmall` build and the two-entry trial without
+the reference files had byte-identical bundles. The compiler fused
+126 of 231 timing outputs, 445 of 606 pitch outputs and 641 of 648
+acoustic outputs. Their 1,630,497 diagnostic entries use 537,428
+bytes of expanded checkpoints. The original source programs and the
+fused answers agreed in 2,547,870 comparison regions. The four stages
+of each language matched the separate reference check.
+
+The following [six-round run](#measurements-for-the-first-fused-build)
+used the same native Linux target and benchmark as before. Opening
+and speaking times are sums of the 15 per-language medians. Memory
+columns measure anonymous resident pages after speaking.
+
+| All-language library | File bytes | First engine ms | Warm speech ms | Median KiB | Largest KiB |
+|---|---:|---:|---:|---:|---:|
+| Ordinary at `1ef04e1` | 12,017,464 | 1,729.7 | 66.38 | 5,340 | 23,260 |
+| Reference at `1da6ec7` | 9,750,312 | 2,089.5 | 64.33 | 6,528 | 24,160 |
+| Fused at `b6ff9ba` | 9,685,592 | 2,080.0 | 65.77 | 5,648 | 23,480 |
+| Current `-Dfuse-rules=false` | 11,782,968 | 1,717.9 | 67.13 | 5,336 | 23,256 |
+| Current `-Drule-vm=false` | 9,515,560 | 2,077.8 | 67.15 | 6,528 | 24,156 |
+| Current release | 9,589,880 | 2,056.8 | 64.37 | 5,644 | 23,484 |
+
+Use the median of paired differences to compare like languages.
+Against the same compiler with fusion off, the release saves
+2,193,088 bytes on disk and adds 24.7 ms at first use and 228 KiB
+after speech. Warm utterances took 0.148 ms less CPU time in this
+run. Against the current reference it used 672 KiB less after speech,
+1.43 ms less at first use and 0.175 ms less per warm utterance.
+Small timing differences can reflect variation between runs.
+
+The editable release beats the earlier reference by 160,432 bytes.
+Compared with the current reference, it needs 74,320 more bytes,
+including 59,394 in language data. The original Clarus library at
+`36d248a` measured 11,961,688 bytes. The release saves 2,371,808
+bytes against that build.
+
+The release contains 8,561,459 bytes of compressed language data,
+including 2,917,994 bytes of branch streams. The other 1,028,421 bytes
+include code, constant tables, ELF metadata and alignment. Holding
+that part fixed, reaching 7,000,000 bytes would require saving another
+2,589,880 bytes of language data. Reaching 5,000,000 would require
+saving 4,589,880. Even removing all branch streams would leave
+6,671,886 bytes and lose the corresponding speech decisions.
+These figures describe the current design and give no lower bound
+on other lossless representations.
+
+### Release checks
+
+The Linux distribution passed all 200 tests with ECI and Speech
+Dispatcher enabled. The source viewer passed its 26 tests. A
+reference-free edit changed the musical reading in both English
+dialects while preserving the two controls. The 576 voice cases
+matched all 47,866,670 WAV bytes and 847,161 event bytes from
+original Clarus. The release retained all 39 original public symbol
+names and versions. Both kernel modules built with warnings treated
+as errors. The five audio hashes matched in a Linux 7.3.9 x86-64
+guest under QEMU.
+
+Each runtime comparison below used one sample per language and
+compared the segment file (L3), parameter track points (L5),
+frames (L6), events and WAV output with `36d248a`. The
+32-bit x86 build omitted the 60 stage reference files. Its generated
+bundle and the cue and coefficient tables matched the native build.
+
+| Target | Library bytes | Check |
+|---|---:|---|
+| x86-64 Linux | 9,589,880 | Native, 15 matches |
+| x86-64 Linux with `-Dprocedural` | 9,587,464 | Native, 15 matches |
+| x86 Linux musl | 9,500,372 | QEMU, 15 matches |
+| ARM64 Linux musl | 9,551,280 | QEMU, 15 matches |
+| Windows x64 with ECI | 9,652,224 | Cross-compiled `clarus.dll` |
+
+The separate Windows `eci.dll` occupied 9,659,904 bytes. Neither
+Windows DLL was exercised on Windows in this run. Only x86-64 kernel
+build headers were available. The 32-bit tests cover user space.
+The x86 filter, cue and branch decoder objects had no unresolved
+64-bit division or remainder helpers.
 
 ## Reading a layout
 

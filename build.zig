@@ -150,9 +150,11 @@ pub fn build(b: *Build) void {
         fatal("a {t} build has no C library: name its headers with -Dlibc-include", .{os});
     }
 
+    const rule_vm = b.option(bool, "rule-vm", "Use editable speech rules and layouts (default on, false selects the reference trees)") orelse true;
+    const fuse_rules = b.option(bool, "fuse-rules", "Combine compatible answers and diagnostic maps (default on for ReleaseSmall rules)");
     const config: Config = .{
-        .rule_vm = b.option(bool, "rule-vm", "Use editable speech rules and layouts (default on, false selects the reference trees)") orelse true,
-        .fuse_rules = b.option(bool, "fuse-rules", "Compile compatible rule answers into their diagnostic maps") orelse false,
+        .rule_vm = rule_vm,
+        .fuse_rules = fuse_rules orelse (rule_vm and optimize == .small),
         .procedural = b.option(bool, "procedural", "Try verified handwritten speech rules") orelse false,
         .target = target,
         .optimize = optimize,

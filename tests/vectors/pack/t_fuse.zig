@@ -23,11 +23,11 @@ pub fn main(init: std.process.Init) !void {
     const trigger = "when after=w phrase-type=wh-question before=pause -> on";
     const threshold = "transition-target\n  within head-size=at-least-65";
     const cases = [_]struct { []const u8, []const u8, []const u8 }{
-        .{ original, "8 fused rule maps", "= 0 @6\n= 0 @6\n= 1 @8\n" },
+        .{ original, "9 fused rule maps", "= 0 @6\n= 0 @6\n= 1 @8\n" },
         // A changed but uniform answer still fuses.
-        .{ try std.mem.replaceOwned(u8, t.arena, original, trigger, "when after=w phrase-type=wh-question before=pause -> off"), "8 fused rule maps", "= 0 @6\n= 0 @6\n= 0 @8\n" },
+        .{ try std.mem.replaceOwned(u8, t.arena, original, trigger, "when after=w phrase-type=wh-question before=pause -> off"), "9 fused rule maps", "= 0 @6\n= 0 @6\n= 0 @8\n" },
         // Lowering the threshold splits entry 6. Only this output falls back.
-        .{ try std.mem.replaceOwned(u8, t.arena, original, threshold, "transition-target\n  within head-size=at-least-64"), "7 fused rule maps", "= 0 @6\n= 1 @6\n= 1 @8\n" },
+        .{ try std.mem.replaceOwned(u8, t.arena, original, threshold, "transition-target\n  within head-size=at-least-64"), "8 fused rule maps", "= 0 @6\n= 1 @6\n= 1 @8\n" },
     };
     for (cases, 0..) |case, i| {
         const source, const maps, const expected = case;

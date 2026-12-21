@@ -1968,12 +1968,12 @@ static void write_tests(model *m, const outdef *o, clm_guard *t, const dc_predic
 
 /* The layout already selects the exact diagnostic entry. When the proof
    found one answer per reachable entry, emit that decision only once.
-   Leave a split entry to the two-program VM. Small outputs stay there
-   too, so the common short adjustment programs can still share code. */
+   Leave a split entry to the two-program VM. A constant selector
+   has no branch to share and can reuse an existing short program. */
 static void fuse_rules(model *m, outdef *o)
 {
     dc_select *s = o->select;
-    if (!s || s->nentry < 16)
+    if (!s || s->nentry < 2)
         return;
     int first = -1;
     for (int i = 0; i < s->nentry; i++) {

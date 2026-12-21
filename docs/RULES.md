@@ -98,9 +98,10 @@ python3 tools/dev/compare_speech.py zig-out/reference zig-out/editable --voice-s
 ```
 
 The reference build reads the original trees. It is smaller on x86-64 Linux.
-The default prioritizes direct editing and keeps diagnostic entry numbers.
-For a smaller editable build try [`-Dfuse-rules`](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps).
-It keeps the same rule sources and entry numbers. Fused models use
+Editable `ReleaseSmall` builds enable [rule fusion](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps)
+by default. Use `-Dfuse-rules=false` to keep separate programs or
+`-Dfuse-rules` to try fusion in another build mode. Both forms use
+the same rule sources and entry numbers. Fused models use
 [checkpoints](LAYOUTS.md#compact-diagnostic-entries) to find an entry
 number after selecting a result. Compare memory and first-use time as
 well as file size before choosing it.

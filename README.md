@@ -76,7 +76,7 @@ Key options:
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
 - **`-Drule-vm=false`** selects the reference trees for comparison. The default build uses `.rules` and [diagnostic layouts](docs/LAYOUTS.md) for all 1,501 outputs. It needs `voice.clm` for voice setup and can build without any of the 60 tree files. Many rules still encode measured exceptions.
-- **`-Dfuse-rules`** [combines compatible rule answers with their diagnostic maps](docs/LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps). It reduces the editable library's file size and uses a compact index for entry numbers. Opening a language can take longer. Use the same switch with `zig build check-rules`.
+- **`-Dfuse-rules`** [combines compatible rule answers with their diagnostic maps](docs/LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps). Editable `ReleaseSmall` builds enable this by default. Opening a language can take longer. Use `-Dfuse-rules=false` for separate programs, or `-Dfuse-rules` to enable fusion in other modes. Use the same options with `zig build check-rules`.
 - **`-Dprocedural`** enables experimental acoustic data reconstruction. Use `-Drule-vm=false -Dprocedural` to run the experiment on the reference trees.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.
@@ -336,7 +336,7 @@ On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon
 ## Documentation
 
 - [Editing speech rules](docs/RULES.md) covers pronunciation, timing, pitch, acoustic targets and [English word groups](docs/RULES.md#english-word-groups).
-- [Building without reference trees](docs/LAYOUTS.md) explains the smaller compiler option, its [measured costs](docs/LAYOUTS.md#english-spelling-cues) and the equivalence checks.
+- [Building without reference trees](docs/LAYOUTS.md) explains the smaller compiler option, its [measured costs](docs/LAYOUTS.md#choosing-the-release-build) and the equivalence checks.
 - [docs/api.md](docs/api.md) — The C API: engines, languages and voices, parameters, speaking and streaming, events, cancelling, dictionaries, and moving from ECI.
 - [docs/using.md](docs/using.md) — Building, `clarus` CLI options, and annotations.
 - [docs/speech-dispatcher.md](docs/speech-dispatcher.md) — Building, installing, and configuring `sd_clarus`.
