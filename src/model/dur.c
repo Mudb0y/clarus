@@ -344,16 +344,16 @@ static int32_t target_raise(ctx *c, uint32_t i, const int32_t *loc, int32_t d)
     return a + no_less_than(d - a, c->fl.part2) - d;
 }
 
+#ifdef CLARUS_STYLE
 /* Apply the same adjustment when the nucleus recomputes a lead to
    distinguish the raw length from a minimum or a target raise. */
-static int32_t phone_lead(const ctx *c, const clarus_seg *g, int32_t d)
+static int32_t style_lead(const ctx *c, const clarus_seg *g, int32_t d)
 {
-#ifdef CLARUS_STYLE
     if (g->syl < c->s->nsyl)
-        d = clarus_style_eval(clarus_style_program, CLARUS_STYLE_LEAD, c->s->syl[g->syl].stress, d);
-#endif
-    return scale(c, d, speed_of(c->s, g));
+        return clarus_style_eval(clarus_style_program, CLARUS_STYLE_LEAD, c->s->syl[g->syl].stress, d);
+    return d;
 }
+#endif
 
 /* lead_of's feature vectors, on the scratch stack (base/scratch.h). */
 struct lead_tmp {
@@ -410,7 +410,10 @@ static int lead_of_with(ctx *c, uint32_t i, bool final, struct lead_tmp *t)
             int32_t d, two;
             if ((rc = ask(c->L, "lead", vec, &d)) != 0 || (rc = ask(c->L, "split", vec, &two)) != 0)
                 return rc;
-            d = phone_lead(c, g, d);
+#ifdef CLARUS_STYLE
+            d = style_lead(c, g, d);
+#endif
+            d = scale(c, d, speed_of(c->s, g));
             /* a transition scaled to 1 ms or less is kept as a single piece */
             if (two && d > 1) {
                 g->fold = no_less_than(d / 2, c->fl.lead);
@@ -583,7 +586,10 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
                 int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
                 if (ask(c->L, "lead", lv, &d) == 0) {
-                    d = phone_lead(c, &s->seg[pc[k].seg], d);
+#ifdef CLARUS_STYLE
+                    d = style_lead(c, &s->seg[pc[k].seg], d);
+#endif
+                    d = scale(c, d, speed_of(s, &s->seg[pc[k].seg]));
                     if (d - d / 2 < len[k])
                         traw -= len[k] - no_less_than(d - d / 2, c->fl.lead);
                 }
@@ -593,7 +599,10 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
                 int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
                 if (ask(c->L, "lead", lv, &d) == 0) {
-                    d = no_less_than(phone_lead(c, &s->seg[pc[k].seg], d), c->fl.lead);
+#ifdef CLARUS_STYLE
+                    d = style_lead(c, &s->seg[pc[k].seg], d);
+#endif
+                    d = no_less_than(scale(c, d, speed_of(s, &s->seg[pc[k].seg])), c->fl.lead);
                     int32_t r = target_raise(c, pc[k].seg, lv, d);
                     if (r > 0 && len[k] == d + r)
                         traw -= r;
