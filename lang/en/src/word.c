@@ -1839,7 +1839,9 @@ static int function_word_with(clarus_front *fe, const clarus_stretch *u, uint32_
         w->syl[0] = 1;
         w->join[0] = 0;
     }
-    if (u->word[word].accent == reduced)
+    /* US English should keeps its U when reduced: after S an x sounds like I ("shid") */
+    if (u->word[word].accent == reduced &&
+        !(en_dialect_of(fe) == EN_US && w->n >= 2 && w->ph[0] == 'S' && w->ph[1] == 'U'))
         (void)en_wp_weaken(w);
     else if (w->n >= 3 && w->ph[w->n - 1] == 'd' && w->ph[w->n - 2] == 'n' &&
              en_is_nucleus(w->ph[w->n - 3]) &&
