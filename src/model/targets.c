@@ -113,6 +113,32 @@ static int form_time(const clarus_clm_tform *f, const int32_t an[CLARUS_AN_N], c
     return clarus_clm_time(f, clamped, t);
 }
 
+/* Whether segment seg of a US English stretch is the sound named `name`. */
+static bool enus_sound_is(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                          const char *name)
+{
+    const clarus_seg *g = &s->seg[seg];
+
+    return g->kind == CLARUS_SEG_PHONE && L->inv.sound != NULL && g->sound < L->inv.nsound &&
+           strcmp(L->inv.sound[g->sound].name, name) == 0;
+}
+
+/* The US English syllabic R after S (sure, shirt): the voicing starts at the bright, palatal
+   formants of the S and took the R's whole lead (about 40 ms) to fall to its own, which made the
+   R lighter than in work. Its formants reach their targets 10 ms after the S. The A anchor that
+   the formant tracks read is moved; the S and the R's voicing are left as they were. */
+static bool enus_r_after_s(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                           const int32_t *an, int32_t *an_f)
+{
+    if (seg == 0 || !enus_sound_is(L, s, seg, "R") || !enus_sound_is(L, s, seg - 1, "S") ||
+        an[CLARUS_AN_S] == CLARUS_ANCHOR_UNSET || an[CLARUS_AN_A] == CLARUS_ANCHOR_UNSET ||
+        an[CLARUS_AN_A] <= an[CLARUS_AN_S] + 10)
+        return false;
+    memcpy(an_f, an, CLARUS_AN_N * sizeof *an_f);
+    an_f[CLARUS_AN_A] = an[CLARUS_AN_S] + 10;
+    return true;
+}
+
 /* Apply US English reduced-vowel lead halving and return segment context flags. */
 static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
                            int32_t *an, bool *is_vow_out, bool *is_red_out, bool *is_schwa_out,
@@ -370,7 +396,9 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     const clarus_clm *m = model_of(L);
     const clarus_seg *g;
     bool is_enus, short_na = false, is_vow = false, is_red = false, is_schwa = false;
-    bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false;
+    bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false,
+         fast_r = false;
+    int32_t an_f[CLARUS_AN_N];
     clarus_ms av_cap = INT32_MAX, ah_cap = INT32_MAX;
     int rc = timed(s, seg), n = 0;
 
@@ -388,6 +416,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         enus_vowel_ctx(L, s, seg, an, &is_vow, &is_red, &is_schwa,
                        &after_vless_stop, &before_nasal);
         stop_devoiced_w = is_stop_devoiced_w(L, s, seg);
+        fast_r = enus_r_after_s(L, s, seg, an, an_f);
     }
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
         const clarus_clm_tform *forms;
@@ -460,7 +489,8 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 clarus_ms t;
                 int32_t v = rec[1 + k];
 
-                rc = form_time(&forms[k], an, &t);
+                rc = form_time(&forms[k],
+                               fast_r && tr >= CLARUS_T_F1 && tr <= CLARUS_T_B5 ? an_f : an, &t);
                 if (rc != 0)
                     return rc;
                 if (short_na && is_env_tr && t > an[CLARUS_AN_NA])
