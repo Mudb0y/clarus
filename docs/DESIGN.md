@@ -450,6 +450,20 @@ Pronunciation-bearing lines (`authored` `dict` or `lexicon`) must carry `cite:<k
 | `lexicon.tsv`, `lts.tsv` | `lexicon`, `lts` | Pronouncing lexicon and letter-to-sound rewrite rules |
 | `ssml-ipa.tsv`, `text-*.tsv` | `table` | IPA-to-phone mapping and language-specific number/symbol/function tables |
 
+US and British English also share [word groups](RULES.md#english-word-groups)
+in `lang/en/data/cues.rules`. The build runs `gen_cues` separately from
+the pack compiler. Each group starts with its longest spelling length
+in one byte, followed by little-endian 16-bit offsets for lengths 1
+through that maximum and one end offset. Offsets count from the start
+of the group. Equal consecutive offsets indicate an empty bucket.
+
+Within a bucket, each letter uses five bits, most significant bit first.
+The apostrophe has value zero and a through z have values 1 through 26.
+Each word ends with enough zero bits to reach a byte boundary. The
+bucket length distinguishes final apostrophes from padding. The reader
+packs a query into at most 40 stack bytes and binary-searches the
+sorted fixed-width keys. It reads the generated data in place.
+
 ### 8.3 Model container (`*.clm`, `src/pack/clm.h`)
 
 By default `clarus-datac` compiles `realise.rules` to `rules/seg`. The ordered guards in `src/pack/rule_vm.c` use small categorical masks. The timing, pitch and acoustic programs share the model evaluator in `src/pack/clm.c`. The compiler checks their declarations and assembles their program sections from the rules and layouts. This separates speech edits from stable diagnostic numbering. See [Editing speech rules](RULES.md) for a worked edit and comparison commands.

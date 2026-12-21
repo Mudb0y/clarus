@@ -190,6 +190,37 @@ speech. One input per entry can miss a new condition that changes only
 part of that entry. Keep the compiler checks and speech comparisons.
 For additional samples, replace `--all-entries` with `--samples 4096`.
 
+## English word groups
+
+The US and British readers use the same
+[word groups](../lang/en/data/cues.rules) to split compounds, tag
+parts of speech and choose between pronunciations. Each bracketed
+heading starts a group. Use lowercase ASCII letters and straight
+apostrophes, separate spellings with whitespace and start comments
+with `#`. Order within a group is immaterial. The compiler rejects
+duplicate spellings within one group, empty groups, duplicate headings
+and words longer than 64 characters. A spelling may appear in several
+groups. Keep the existing headings when editing words. The reader
+refers to those groups by name.
+
+Try `The bass clarinet.` before and after putting `clarinet` on a
+new line immediately below `[bass_music]`. Run these commands for
+each build and keep the first WAV under a different name.
+
+```sh
+zig build install -Dlangs="enus engb" -Doptimize=ReleaseSmall -Dfuse-rules -j1
+zig-out/bin/clarus -L en-US -o bass.wav 'The bass clarinet.'
+```
+
+The edit changes the vowel of `bass` from `A` to `e` in the L3
+segment trace for both dialects. In the [homograph resolver](../lang/en/src/homograph.c), a nearby
+instrument counts toward the musical reading. An adjacent fish cue
+takes priority. Compare with `The bass swam in the river.` and
+`The bass player.` in both dialects. Rebuild after removing the
+extra spelling to restore the previous behaviour. The word groups
+are compiled separately from the four stages that `check-rules`
+compares, so test these edits with speech.
+
 ## Duration settings
 
 Start with [US English](../lang/enus/data/timing.rules) and

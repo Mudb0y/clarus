@@ -353,6 +353,60 @@ The integer lookup costs a multiply, shifts and additions in the
 resonator setup. The tables stay read-only and require no new
 runtime allocation.
 
+### English spelling cues
+
+The shared English reader used 2,563 string pointers in 68 membership
+lists. The [editable word groups](RULES.md#english-word-groups)
+occupy 10,930 bytes as [five-bit keys](DESIGN.md#82-files-of-a-language).
+The list whose positions identify the different homographs stays in
+its original order in the reader. A migration check compared each
+list with its source and matched 149,139 lookups, including misses.
+
+Storing each word in ASCII with a 16-bit offset and one end offset
+per group would take 18,742 bytes. An estimate for front coding
+stores a one-byte prefix and suffix length pair, a five-bit packed
+suffix rounded up to bytes, and a 16-bit offset per block plus a final
+offset per group. With blocks of eight it takes 11,033 bytes. With
+blocks of sixteen it takes 10,565 bytes, saving 365 bytes at the cost
+of reading up to fifteen preceding spellings. The chosen length index
+allows a binary search directly in the read-only array.
+
+On native x86-64 Linux, eliminating 2,563 relocations saved 61,512
+bytes in `.rela.dyn`. The library shrank by 81,440 bytes in total.
+
+The [six-round benchmark](#measurements-for-the-first-fused-build)
+rotated all six builds on one CPU. Initialisation and warm speech are
+sums of the 15 per-language medians. Memory columns report the median
+and largest increase in anonymous resident pages after speaking.
+
+| All-language library | File bytes | First engine ms | Warm speech ms | Median KiB | Largest KiB |
+|---|---:|---:|---:|---:|---:|
+| Ordinary at `1ef04e1` | 12,017,464 | 1,751.0 | 67.29 | 5,340 | 23,260 |
+| Reference at `1da6ec7` | 9,750,312 | 2,108.8 | 65.25 | 6,528 | 24,160 |
+| Fused at `12a9cf4` | 9,767,032 | 2,113.0 | 66.81 | 5,644 | 23,480 |
+| Ordinary with cues | 11,873,576 | 1,725.7 | 67.61 | 5,332 | 23,256 |
+| Reference with cues | 9,606,184 | 2,077.0 | 66.25 | 6,524 | 24,156 |
+| Fused with cues | 9,685,592 | 2,095.2 | 66.34 | 5,648 | 23,480 |
+
+The fused library is 64,720 bytes smaller than the earlier reference.
+The coefficient and cue changes also benefit the reference compiler.
+With the same reader and synthesiser, the editable version still costs
+79,408 bytes on disk. Of these, 64,524 belong to the compressed language
+data. The median paired difference against the current reference is
++0.95 ms at first use, −0.004 ms per warm utterance and −676 KiB after
+speech. Against ordinary rules built from the same source, fusion
+saves 2,187,984 bytes, adds 28.1 ms at first use and adds 224 KiB
+after speech. These timing differences describe one machine.
+
+The compiled packs still matched `76eb586`. All 200 Linux tests ran
+and passed. All 576 voice and event comparisons and five kernel
+audio hashes matched. The reference-free x86 Linux build produced
+the same embedded data and matched the original speech samples for
+all 15 languages under QEMU. In a separate build, adding one
+[instrument to the cues](RULES.md#english-word-groups) changed the
+reading of *bass clarinet* in both dialects. The fish sentence and
+*bass player* retained their original audio.
+
 ## Reading a layout
 
 Each file starts with the [data header](FORMATS.md) and `#: kind layout`

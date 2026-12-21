@@ -870,6 +870,16 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
 
     for (host.generators) |generator| {
         const run = b.addRunArtifact(generator);
+        if (std.mem.eql(u8, generator.name, "gen_cues")) {
+            // Only readers using the shared English front end need these lists.
+            const english = outer: for (langs) |lang| {
+                for (sharedDirs(b, lang)) |dir| {
+                    if (std.mem.eql(u8, dir, "en")) break :outer true;
+                }
+            } else false;
+            if (!english) continue;
+            run.addFileArg(b.path("lang/en/data/cues.rules"));
+        }
         const name = b.fmt("{s}.c", .{generator.name});
         files.append(arena, run.captureStdOut(.{ .basename = name })) catch @panic("OOM");
         names.append(arena, name) catch @panic("OOM");
@@ -1194,7 +1204,7 @@ const posix_port_tests: []const []const u8 = &.{
 };
 
 /// tests/run.zig with a build directory laid out where the tests look: the libraries and programs
-/// at its top, the developer tools and the structure checks in tools/, host/clarus-datac, the
+/// at its top, the developer tools and the structure checks in tools/, both compilers in host/, the
 /// runner itself in tests/, and the fixture packs of tests/vectors in tests/packs. The caller adds
 /// the tests after it.
 fn addTestRun(
@@ -1254,6 +1264,10 @@ fn addTestRun(
         put(b, run, b.fmt("dist/clarus-linux-{s}.tar.gz", .{archName(config)}), package);
     }
     put(b, run, b.fmt("host/clarus-datac{s}", .{host_exe}), host.datac.getEmittedBin());
+    for (host.generators) |generator| {
+        if (std.mem.eql(u8, generator.name, "gen_cues"))
+            put(b, run, b.fmt("host/gen_cues{s}", .{host_exe}), generator.getEmittedBin());
+    }
     for (checkers) |checker| {
         put(b, run, b.fmt("tools/{s}{s}", .{ checker.name, host_exe }), checker.getEmittedBin());
     }

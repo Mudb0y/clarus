@@ -335,6 +335,8 @@ On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon
 
 ## Documentation
 
+- [Editing speech rules](docs/RULES.md) covers pronunciation, timing, pitch, acoustic targets and [English word groups](docs/RULES.md#english-word-groups).
+- [Building without reference trees](docs/LAYOUTS.md) explains the smaller compiler option, its [measured costs](docs/LAYOUTS.md#english-spelling-cues) and the equivalence checks.
 - [docs/api.md](docs/api.md) — The C API: engines, languages and voices, parameters, speaking and streaming, events, cancelling, dictionaries, and moving from ECI.
 - [docs/using.md](docs/using.md) — Building, `clarus` CLI options, and annotations.
 - [docs/speech-dispatcher.md](docs/speech-dispatcher.md) — Building, installing, and configuring `sd_clarus`.

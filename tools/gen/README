@@ -1,9 +1,11 @@
 tools/gen -- host programs that write tables at build time (C library and libm only).
 
-Every file named gen_<name>.c here is one program. Run with no arguments it prints one C source
-file on standard output; the build runs it and compiles what it printed into the core as
-gen_<name>.c. Nothing is edited to add one: build.zig takes every gen_*.c it finds. The generated file defines const tables that a header of the owning module declares.
+Every file named gen_<name>.c here is one program. The build runs it and compiles its standard
+output into the core as gen_<name>.c. Each program generates constant tables declared by its
+owning module. Most take no arguments. For readers using the shared English front end,
+build.zig passes lang/en/data/cues.rules to gen_cues.
 
+  gen_cues.c        English compound roots, grammar and pronunciation cues (see docs/RULES.md)
   gen_units*.c      the speed percentages, the hertz map and the working pitch level
   gen_synth*.c      the synthesiser's tables (pow2, decay, cosine, tilt filter, flutter)
   gen_wide*.c       the wideband synthesiser's 22,050 Hz tables (pow2, decay, cosine, tilt filter,
@@ -13,8 +15,8 @@ gen_<name>.c. Nothing is edited to add one: build.zig takes every gen_*.c it fin
                     on the output rate and are computed when a converter is made, without libm
                     (src/resample/resample.h).
 
-A generator is the only place where a libm function decides an integer that the engine holds, so
-each must give the same integers on every host: each evaluates in double precision, verifies
+Generators that use libm must give the same integers on every host.
+Each evaluates in double precision, verifies
 that every entry lies clear of a rounding boundary, and checks against known anchor values
 and a unit test. The build compiles generators, like everything else, with -ffp-contract=off.
 
