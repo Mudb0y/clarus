@@ -84,8 +84,9 @@ The all-language VM build replaces all 1,501 original tree outputs.
 These cover 16 segment choices, 231 timing decisions, 606 pitch outputs
 and 648 acoustic outputs. The compiler takes declarations, shapes and
 diagnostic entry numbers from [layouts](LAYOUTS.md). A normal VM build
-can run without the 60 reference tree files. It still uses `voice.clm`
-for voice setup. Many measured exceptions remain in the rules. Recovering a
+can run without the 60 reference tree files and the 15 voice models.
+[Voice rules](VOICE.md) set resting frequencies, bandwidths and formant
+shifts. Many measured exceptions remain in the rules. Recovering a
 shorter general rule requires checking every context it changes.
 Rebuild after an edit. A syntax error stops the build.
 
@@ -149,6 +150,13 @@ sample complements the exhaustive checks for individual rules.
 Use `--input-file` for text outside the active Windows code page. Both
 clients then read the same UTF-8 bytes through `-f`. A separate run
 without that option also tests command-line character conversion.
+
+For a second comparison of two editable installations, run
+`python3 tools/dev/compare_stages.py BEFORE AFTER`. The tool uses
+one sample per language and compares WAV, segments, targets, frames,
+events, features, phones, pitch heights, holds, segment spans and cuts.
+Use `--language en-US` for one sample or `--emulator qemu-i386`
+to run a 32-bit Linux candidate from an x86-64 host.
 
 ### Comparing every reachable entry
 
@@ -219,7 +227,7 @@ instrument counts toward the musical reading. An adjacent fish cue
 takes priority. Compare with `The bass swam in the river.` and
 `The bass player.` in both dialects. Rebuild after removing the
 extra spelling to restore the previous behaviour. The word groups
-are compiled separately from the four stages that `check-rules`
+are compiled separately from the five program sections that `check-rules`
 compares, so test these edits with speech.
 
 ## Duration settings

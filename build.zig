@@ -948,6 +948,14 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         scripts.append(arena, groups) catch @panic("OOM");
         compare.addArg(groups);
         compare.addFileInput(b.path(groups));
+        // Voice settings compile to the same arithmetic and tables as
+        // the reference. The comparison builds the original independently.
+        const voice = b.fmt("lang/{s}/data/voice.clm", .{lang});
+        replaced.append(arena, voice) catch @panic("OOM");
+        scripts.append(arena, "lang/voice.rules") catch @panic("OOM");
+        scripts.append(arena, b.fmt("lang/{s}/data/voice.rules", .{lang})) catch @panic("OOM");
+        compare.addArg(voice);
+        compare.addFileInput(b.path(voice));
         for ([_][]const u8{ "realise", "timing", "pitch", "targets" }) |stage| {
             const realise = std.mem.eql(u8, stage, "realise");
             if (realise and i >= langs.len) continue;

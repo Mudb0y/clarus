@@ -495,17 +495,18 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     const scripts = [_][]const u8{
         "groups.rules",  "realise.rules", "timing.rules", "timing.layout", "nucleus.rules",
         "pitch.rules",   "pitch.layout",  "counts.rules", "targets.rules", "targets.layout",
-        "voicing.rules",
+        "voicing.rules", "voice.rules",
     };
-    const trees = [_][]const u8{ "realise.clm", "timing.clm", "pitch.clm", "targets.clm" };
-    for (scripts ++ trees ++ [_][]const u8{"voice.clm"}) |name|
+    const trees = [_][]const u8{ "realise.clm", "timing.clm", "pitch.clm", "targets.clm", "voice.clm" };
+    try t.write(t.fmt("{s}/lang/voice.rules", .{dry}), "");
+    for (scripts ++ trees) |name|
         try t.write(t.fmt("{s}/lang/enus/data/{s}", .{ dry, name }), "");
     for ([_]bool{ true, false }) |vm| {
         d = try build(t, zig, dry, if (vm) &.{ "install", linux } else &.{ "install", linux, "-Drule-vm=false" });
         const mode = if (vm) "the default build" else "the reference build";
         d.must(mode, &.{"pack_enus.pack"});
         const pack = "pack_enus.pack";
-        if (!hasPackRun(d.out, pack, "lang/enus/data/voice.clm")) bad(t, "{s} lost the voice data", .{mode});
+        if (hasPackRun(d.out, pack, "lang/voice.rules") != vm) bad(t, "{s} selected the wrong shared voice input", .{mode});
         for (scripts) |name| {
             if (hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})) != vm)
                 bad(t, "{s} selected the wrong input for {s}", .{ mode, name });

@@ -1,11 +1,11 @@
 # Building speech rules without reference trees
 
 To change a sound, edit the [speech rules](RULES.md) and rebuild with
-`zig build install`. This works without `realise.clm`,
-`timing.clm`, `pitch.clm` and `targets.clm` in every language. Leave
-`voice.clm` and the other inventory, vocabulary and dictionary files in
-place. The segment program declares its own interface. The other three
-stages each have a `.layout` file alongside their rules.
+`zig build install`. This works without any `.clm` files. Leave the
+inventories, vocabulary, dictionaries and other language data in place.
+The segment program declares its own interface. Timing, pitch and targets
+each have a `.layout` file alongside their rules. [Voice setup](VOICE.md)
+compiles directly from shared and local settings.
 
 A layout tells the compiler which features an output reads, how to
 interpret its result and which diagnostic entry to report. For example,

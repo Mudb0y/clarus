@@ -93,7 +93,9 @@ int dc_audit_rules(const char *path)
    programs, including the diagnostic indices and self-check vectors. */
 int dc_compare_rules(const clarus_datac *dc, const char *path)
 {
-    static const char *const names[] = { CLARUS_SEG_PROGRAM, "model/timing", "model/pitch", "model/targets" };
+    static const char *const names[] = {
+        CLARUS_SEG_PROGRAM, "model/timing", "model/pitch", "model/targets", "model/voice"
+    };
     clarus_pack p;
     uint8_t *mem;
     unsigned matched = 0;

@@ -75,7 +75,7 @@ Key options:
 - **`-Doptimize=`:** `Debug` (default), `ReleaseSafe`, `ReleaseFast` or `ReleaseSmall` (the release build). Zig compiles C in `Debug` and `ReleaseSafe` with UndefinedBehaviorSanitizer's checks. There is no AddressSanitizer or coverage build: Zig has neither.
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
-- **`-Drule-vm=false`** selects the reference trees for comparison. The default build uses `.rules` and [diagnostic layouts](docs/LAYOUTS.md) for all 1,501 outputs. It needs `voice.clm` for voice setup and can build without any of the 60 tree files. Many rules still encode measured exceptions.
+- **`-Drule-vm=false`** selects the reference models for comparison. The default build uses `.rules` and [diagnostic layouts](docs/LAYOUTS.md) for all 1,501 tree outputs, plus shared and local [voice settings](docs/VOICE.md). It can build without any of the 75 `.clm` files. Many rules still encode measured exceptions.
 - **`-Dfuse-rules`** [combines compatible rule answers with their diagnostic maps](docs/LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps). Editable `ReleaseSmall` builds enable this by default. Opening a language can take longer. Use `-Dfuse-rules=false` for separate programs, or `-Dfuse-rules` to enable fusion in other modes. Use the same options with `zig build check-rules`.
 - **`-Dprocedural`** enables experimental acoustic data reconstruction. Use `-Drule-vm=false -Dprocedural` to run the experiment on the reference trees.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.

@@ -134,12 +134,14 @@ struct clarus_datac {
 
     dc_dbg_model    *dbg;           /* one for each model compiled */
     struct segment_debug *segment_lines;
+    struct voice_rules *voice;
 };
 
 /* ---- dc_util.c ------------------------------------------------------------------------------- */
 
 int dc_explain_segments(clarus_datac *dc, const clarus_pack *pack, char *const *assign, int nassign);
 void dc_explain_pitch(const char *output, int32_t value);
+void dc_explain_voice(const clarus_datac *dc, const char *output, const int32_t *args);
 int dc_check_segments(clarus_datac *dc, bool check);
 int dc_compile_models(clarus_datac *dc, clarus_datac_file *const *file, int nfile);
 bool dc_procedural_segments(clarus_datac *dc, const clarus_clm *model);

@@ -54,6 +54,7 @@ static const struct kind_rule {
     { "setup",     O(READBACK),                                           true  },
     { "codes",     O(READBACK),                                           true  },
     { "model",     O(MEASURED),                                           true  },
+    { "voice",     O(MEASURED),                                           true  },
     { "layout",    O(MEASURED),                                           true  },
     { "dict",      O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
     { "lexicon",   O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
@@ -592,7 +593,7 @@ static int parse_header(clarus_datac *dc, clarus_datac_file *f, clarus_datac_lin
         for (int k = 0; k < nnote; k++)
             scan_note_datasets(dc, f, notes[k].line, notes[k].text);
     }
-    if (noutput > 0 && strcmp(kind, "model") != 0)
+    if (noutput > 0 && strcmp(kind, "model") != 0 && strcmp(kind, "voice") != 0)
         clarus_datac_error(dc, f, 0, "'#: output' lines belong to a model; this file is of kind '%s'", kind);
     /* A hand-written file of pronunciations says by which committed rule its entries were taken
        from its source, so that it can be made again and compared. */

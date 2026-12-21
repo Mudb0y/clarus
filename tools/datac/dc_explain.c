@@ -737,6 +737,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
         }
         printf("%s %s: %d  (a form of %u step%s)\n", a.section, output, (int)value, (unsigned)o->b,
                o->b == 1 ? "" : "s");
+        if (a.dbg && !strcmp(a.section, "model/voice"))
+            dc_explain_voice(dc, output, args);
         return 0;
     }
     if (o->type == CLM_O_TABLE) {

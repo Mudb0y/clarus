@@ -14,7 +14,7 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | `phones-features.tsv` | `features` | merged into `phonemes`, `sounds` |
 | `mouth.tsv` | `mouth` | merged into `sounds` |
 | `presets.tsv` | `presets` | `presets` |
-| `setup.tsv` (optional / fixtures; active languages use `voice.clm`) | `setup` | `setup` |
+| `setup.tsv` (optional / fixtures) | `setup` | `setup` |
 | `codes-core.tsv`, `codes.tsv` | `codes` | `codes` |
 | `text-*.tsv`, `ssml-ipa.tsv` | `table` | `table/<name>` |
 | [`realise.rules`](RULES.md) | `segments` | `rules/seg` |
@@ -29,7 +29,8 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`bands.rules`, `formant-4.rules`, `formant-5.rules`](BANDS.md) | `bands` | Bandwidths, nasal frequencies and upper formants in `model/targets` |
 | [`groups.rules`](GROUPS.md) | `groups` | Sound sets in timing and acoustic programs |
 | [`*.layout`](LAYOUTS.md) | `layout` | Declarations and entry numbering in `model/timing`, `model/pitch` and `model/targets` |
-| `voice.clm` | `model` | `model/voice` in both builds |
+| [`lang/voice.rules` and local `voice.rules`](VOICE.md) | `voice` | `model/voice` |
+| `voice.clm` | `model` | Reference `model/voice` |
 | `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm` | `model` | `model/<name>` in the reference build |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
@@ -81,7 +82,7 @@ Unknown `#:` keys are rejected.
 | `presets` | `spec` |
 | `setup` | `readback` |
 | `codes` | `readback` |
-| `model`, `layout`, `groups` | `measured` |
+| `model`, `layout`, `groups`, `voice` | `measured` |
 | `duration` | `measured` |
 | `rhythm` | `measured` |
 | `pitch` | `measured` |
@@ -1179,7 +1180,7 @@ checks still apply. The option cannot write a pack or verify a migration.
 [layout](LAYOUTS.md) cannot serve as a reference. Add `--against PACK`
 to compare the verified program sections with a separate build. This
 compares schema, count, size and payload for each supplied `rules/seg`,
-`model/timing`, `model/pitch` and `model/targets` section. The pack may
+`model/timing`, `model/pitch`, `model/targets` and `model/voice` section. The pack may
 contain additional sections. Its source manifest may differ.
 
 `--fuse-rules` applies to `-o` and `--check`. Use the same switch on
