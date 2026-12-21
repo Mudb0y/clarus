@@ -113,6 +113,54 @@ static int form_time(const clarus_clm_tform *f, const int32_t an[CLARUS_AN_N], c
     return clarus_clm_time(f, clamped, t);
 }
 
+/* Whether segment seg of a US English stretch is the sound named `name`. */
+static bool enus_sound_is(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                          const char *name)
+{
+    const clarus_seg *g = &s->seg[seg];
+
+    return g->kind == CLARUS_SEG_PHONE && L->inv.sound != NULL && g->sound < L->inv.nsound &&
+           strcmp(L->inv.sound[g->sound].name, name) == 0;
+}
+
+/* A voiceless stop that opens the syllable of a US English syllabic L (people, simple, purple)
+   is released straight into it. American English gives that stop next to no aspiration, but the
+   British models the L comes from time it like a vowel's onset and give the stop a full one. Here
+   the stop's breath ends, and the L's voicing starts, 15 ms after the release: on the stop, by
+   moving its NA anchor (as enus_short_na does before a reduced vowel); on the L, by moving A. */
+static bool enus_vless_stop_l(const clarus_langdata *L, const clarus_stretch *s, uint32_t stop)
+{
+    const clarus_seg *g = &s->seg[stop];
+    const clarus_pk_sound *snd;
+
+    if (stop + 1 >= s->nseg || L->inv.sound == NULL || g->kind != CLARUS_SEG_PHONE ||
+        g->sound >= L->inv.nsound || !enus_sound_is(L, s, stop + 1, "L") ||
+        s->seg[stop + 1].syl != g->syl || s->seg[stop + 1].lead <= 15)
+        return false;
+    snd = &L->inv.sound[g->sound];
+    return snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED);
+}
+
+static bool enus_short_na_before_l(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                                   int32_t *an)
+{
+    int32_t old_na = an[CLARUS_AN_NA];
+
+    if (old_na == CLARUS_ANCHOR_UNSET || !enus_vless_stop_l(L, s, seg))
+        return false;
+    an[CLARUS_AN_NA] -= s->seg[seg + 1].lead - 15;
+    if (an[CLARUS_AN_NUA] == old_na)
+        an[CLARUS_AN_NUA] = an[CLARUS_AN_NA];
+    return true;
+}
+
+static void enus_l_after_vless_stop(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                                    int32_t *an)
+{
+    if (seg > 0 && an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && enus_vless_stop_l(L, s, seg - 1))
+        an[CLARUS_AN_A] -= s->seg[seg].lead - 15;
+}
+
 /* Apply US English reduced-vowel lead halving and return segment context flags. */
 static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
                            int32_t *an, bool *is_vow_out, bool *is_red_out, bool *is_schwa_out,
@@ -384,7 +432,8 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     g = &s->seg[seg];
     is_enus = L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010000u;
     if (is_enus) {
-        short_na = enus_short_na(L, s, seg, an);
+        short_na = enus_short_na(L, s, seg, an) || enus_short_na_before_l(L, s, seg, an);
+        enus_l_after_vless_stop(L, s, seg, an);
         enus_vowel_ctx(L, s, seg, an, &is_vow, &is_red, &is_schwa,
                        &after_vless_stop, &before_nasal);
         stop_devoiced_w = is_stop_devoiced_w(L, s, seg);
