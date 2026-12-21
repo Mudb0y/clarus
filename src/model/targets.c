@@ -113,6 +113,11 @@ static int form_time(const clarus_clm_tform *f, const int32_t an[CLARUS_AN_N], c
     return clarus_clm_time(f, clamped, t);
 }
 
+/* The stronger US English reduced vowels (voicing earlier after a voiceless stop, no breath,
+   4 dB louder, F1 at least 540 Hz, a fixed F2 and a narrow F1) made a schwa a full "uh":
+   computer sounded like "cumputer". Off: reduced vowels keep the models' lighter shape. */
+enum { ENUS_STRONG_REDUCED = 0 };
+
 /* Apply US English reduced-vowel lead halving and return segment context flags. */
 static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
                            int32_t *an, bool *is_vow_out, bool *is_red_out, bool *is_schwa_out,
@@ -124,7 +129,7 @@ static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, ui
                                      ? &L->inv.sound[g->sound]
                                      : NULL;
     bool is_vow = snd != NULL && (snd->klass == CLARUS_CL_VOWEL || snd->klass == CLARUS_CL_DIPHTHONG);
-    bool is_red = is_vow && (snd->feat & CLARUS_FT_REDUCED) != 0;
+    bool is_red = ENUS_STRONG_REDUCED && is_vow && (snd->feat & CLARUS_FT_REDUCED) != 0;
     bool is_schwa = is_red && CLARUS_FT_HEIGHT(snd->feat) == 3;
     bool after_vless_stop = false;
     bool after_vless_fric = false;
@@ -171,7 +176,8 @@ static bool enus_short_na(const clarus_langdata *L, const clarus_stretch *s, uin
                                      ? &L->inv.sound[g->sound]
                                      : NULL;
 
-    if (snd != NULL && snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED) &&
+    if (ENUS_STRONG_REDUCED && snd != NULL && snd->klass == CLARUS_CL_STOP &&
+        !(snd->feat & CLARUS_FT_VOICED) &&
         g->syl < s->nsyl && s->syl[g->syl].seg0 == seg && seg + 1 < s->nseg &&
         an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET) {
         const clarus_seg *nx = &s->seg[seg + 1];
