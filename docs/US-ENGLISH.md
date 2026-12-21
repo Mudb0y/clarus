@@ -19,12 +19,11 @@ The `S` is the sh sound. The `R` is the syllabic sound in *shirt*.
 This line brings the formants to their targets within 10 ms after the
 start of `R`. The base prediction takes 40 ms here. The voicing track
 keeps its own timing. Try changing `10ms` to `25ms`, rebuilding and
-listening to *shirt* and *sure*. A shorter lead already below the
-limit stays short.
+listening to *shirt*. A shorter lead already below the limit stays short.
 
 ```sh
 zig build install -Dlangs=enus -Doptimize=ReleaseSmall -j1 --prefix zig-out/us
-zig-out/us/bin/clarus -L en-US -v 1 -o shirt.wav 'Shirt. Are you sure?'
+zig-out/us/bin/clarus -L en-US -v 1 -o shirt.wav 'Shirt. A blue shirt.'
 zig-out/us/tools/clarus-stage -L enus --emit L3=plan.tsv --emit L5=points.tsv \
   -w trace.wav -- 'Shirt.'
 ```
@@ -66,7 +65,12 @@ base US models with delivery adjustments disabled.
 
 The delivery settings cover PRs 17, 18, 25, 26 and 27. The US
 [lexicon](../lang/enus/data/lexicon.tsv) incorporates the preferences
-in PRs 15, 19–22 and 27 on top of the existing CMUdict-derived entries.
+in PRs 15 and 19–22 on top of the existing CMUdict-derived entries.
+The preferred US reading of *sure* (`.1Sur`) rhymes with *poor*
+(`.1pur`) in Clarus. The vowel differs from those in *shore* (`.1Scr`)
+and *shirt* (`.1SRt`). The `S` to `R` rule from PR 27 still applies to
+*shirt*. The alternate `.1SUr` reading of *sure* remains available.
+
 There are 125,651 spellings and 134,580 entries. PRs 14, 16, 23 and 24
 change English word and phrase processing. The US reader now distinguishes
 the flap plus vowel in *little* from the syllabic lateral in *table*.
@@ -75,15 +79,13 @@ in weak *should* and use the reduced pronunciation of *your*. These
 word changes stay active when delivery lines are omitted.
 
 For a comparison, set `BEFORE` to an installation of `0b1eaa6` and
-`AFTER` to the current installation. The optional `DIRECT` prefix is
-an installation of `b0ccd48`, the combined PRs before the delivery
-settings were extracted. Use the same release options on each checkout.
-Keep these builds free of optional styles.
+`AFTER` to the current installation. Use the same release options
+on each checkout and keep these builds free of optional styles.
 
 ```sh
 python3 -B tests/tools/check_delivery.py "$BEFORE" "$AFTER"
 python3 -B tools/dev/compare_english.py "$BEFORE" "$AFTER" \
-  --reference "$DIRECT" --out zig-out/listening
+  --out zig-out/listening
 ```
 
 The [listening tool](../tools/dev/compare_english.py) writes individual
@@ -91,7 +93,7 @@ files and `pairs.wav`. Each example plays the original first, waits
 0.4 seconds, then plays the combined result. A further second separates
 examples. `index.tsv` gives the start times in seconds. Each number
 identifies the PR that prompted the text. A text can exercise several
-changes. Omit `--reference "$DIRECT"` to generate pairs from two builds.
+changes. Pair 27 plays the current *sure* preference.
 
 The [delivery check](../tests/tools/check_delivery.py) isolates the five
 operations using words that kept the same pronunciation and segment
@@ -109,8 +111,10 @@ the engine. Listening is still needed to judge the preferences.
 
 ## Integration results
 
-The direct integration at `b0ccd48` and the compiled delivery rules at
-`22fe658` agreed on the following checks.
+To reproduce the original comparison, use `b0ccd48` for `DIRECT` and
+`22fe658` for `AFTER`, then add `--reference "$DIRECT"` to the listening
+command. Those builds predate the change to *sure*. They agreed on the
+following checks.
 
 * For the 14 listening examples and one sample per language, WAV and
   all ten diagnostic traces matched byte for byte.
