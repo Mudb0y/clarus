@@ -50,6 +50,8 @@ static int english(clarus_langdata *us)
         return 0;
     }
     int rc = clarus_langdata_open(us, clarus_pack_enus, clarus_pack_enus_size, clarus_feat_schema_at, NULL);
+    if (rc == 0)
+        us->acoustic_donor = true;
     int expected = 0;
     if (rc == 0 && atomic_compare_exchange_strong_explicit(&english_state, &expected, 1, memory_order_acq_rel,
                                                            memory_order_acquire)) {

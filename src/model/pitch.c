@@ -13,6 +13,7 @@
 
 #include "base/fixed.h"
 #include "base/scratch.h"
+#include "model/delivery.h"
 #include "model/feat_list.h"
 #include "model/pitch.h"
 #ifdef CLARUS_STYLE
@@ -944,6 +945,20 @@ struct run_tmp {
     int                     hos[CLARUS_PITCH_MAX], tos[CLARUS_PITCH_MAX];
 };
 
+/* An ordinary syllable can have a dialect-specific target count. Apply
+   this before accent alignment, leaving the measured count query intact. */
+static int delivery_count(const clarus_langdata *L, const char *role, const int32_t *vec, int count)
+{
+    const clarus_delivery *d = &clarus_us_delivery;
+    int32_t comma;
+    if (d->count && !L->acoustic_donor && L->inv.facts && L->inv.facts->id == 0x00010000u &&
+        role && !strcmp(role, "o") && vec[Y_STRESS] == d->stress && vec[Y_LAST_DT] < d->gap &&
+        vec[Y_PRE_DUR] >= d->pre &&
+        clarus_langdata_code(L, "p_type", "comma", &comma) == CLARUS_E_OK && vec[Y_P_TYPE] == comma)
+        return d->count;
+    return count;
+}
+
 static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint32_t item, bool pause,
                          clarus_pitch_state *st, clarus_point *out, int cap, const clarus_feat_watch *watch,
                          struct run_tmp *tmp)
@@ -968,6 +983,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
     rn = clarus_pitch_role_name(it->role);
     if ((o = find_out(m, "count", rn, -1)) >= 0 && clarus_clm_int(m, o, vec, &k, NULL) != 0)
         return CLARUS_E_DATA;
+    k = delivery_count(L, rn, vec, k);
     if (k > CLARUS_PITCH_MAX)
         k = CLARUS_PITCH_MAX;
     clarus_pitch_law_target *law = NULL;

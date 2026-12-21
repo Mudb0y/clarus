@@ -560,6 +560,16 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
             if (flappable)
                 w->ph[i] = 'F';
         }
+        /* t or d that ends the first part of a compound flaps before the vowel that begins the
+           next part, stressed or not (setup .1sE.2FHp, startup, cutoff, readout), as it does
+           before a word that begins with a vowel (en_sandhi). The flap opens that vowel's
+           syllable: closing the one before, it is released like a t, with a gap before the
+           voicing of a stressed vowel. */
+        if (!(off & EN_CV_US_FLAP) && !w->syl[i] && w->syl[i + 1] && en_is_nucleus(w->ph[i + 1])) {
+            w->ph[i] = 'F';
+            w->part[i] = 1;             /* en_wp_syllabify, after this, starts the syllable there */
+            w->part[i + 1] = 0;
+        }
     }
 }
 
@@ -570,7 +580,9 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
    too, and after a fricative or an affricate as well (level .1lE.0vL, pencil, special, angel), where
    American English says it as much (British keeps x l there) and the British trees time it as after a
    stop. Not after a nasal, where those trees, which never met one before L, cut it to a third (channel
-   keeps .0nxl), nor after r (moral). Runs after the flap, which needs the vowel (little .1lI.0FL). */
+   keeps .0nxl), nor after the flap, which they never met before L either and release like a t: the L
+   would start with a burst of noise and no voicing (bottle keeps .1ba.0Fxl), nor after r (moral).
+   Runs after the flap, which needs the vowel. */
 static void rules_us_dark_l(en_wp *w, unsigned off)
 {
     if (off & EN_CV_US_DARK_L)
@@ -579,7 +591,7 @@ static void rules_us_dark_l(en_wp *w, unsigned off)
         int after = i + 2;                      /* the first sound after the l */
 
         if (w->ph[i] != 'x' || w->st[i] != 0 || w->syl[i] || w->part[i] ||
-            strchr("pbtdkgFfvTDszSZCJ", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
+            strchr("pbtdkgfvTDszSZCJ", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
             continue;
         if (after < w->n && !w->syl[after] && (w->ph[after] == 'z' || w->ph[after] == 'd'))
             after++;

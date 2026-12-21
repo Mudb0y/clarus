@@ -201,6 +201,9 @@ For additional samples, replace `--all-entries` with `--samples 4096`.
 
 ## English word groups
 
+For the US pronunciation changes and the five adjustments applied to
+the acoustic and pitch predictions, see [US English delivery](US-ENGLISH.md).
+
 To change the class of an inflected verb, start with the shared
 [English verb families](VERBS.md). Use the word groups below for
 context clues such as the words that distinguish two readings of `bass`.

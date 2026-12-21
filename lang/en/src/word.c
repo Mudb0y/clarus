@@ -1712,6 +1712,9 @@ static bool after_flap(const clarus_langdata *L, const clarus_stretch *u, uint32
         return false;
     a = (uint8_t)L->inv.phoneme[u->phone[p1 - 2].ph].sym[0];
     b = (uint8_t)L->inv.phoneme[u->phone[p1 - 1].ph].sym[0];
+    if (a == 'r' && p1 >= p0 + 3 && u->phone[p1 - 3].ph < L->inv.nphoneme &&      /* start her */
+        en_is_nucleus((uint8_t)L->inv.phoneme[u->phone[p1 - 3].ph].sym[0]))
+        a = (uint8_t)L->inv.phoneme[u->phone[p1 - 3].ph].sym[0];
     return en_is_nucleus(a) && strchr("NML", a) == NULL && (b == 't' || b == 'd');
 }
 
@@ -1777,8 +1780,14 @@ static int function_word_with(clarus_front *fe, const clarus_stretch *u, uint32_
         w->syl[0] = 1;
         w->join[0] = 0;
     }
-    if (u->word[word].accent == reduced)
+    /* US English should keeps its U when reduced: after S an x sounds like I ("shid") */
+    if (u->word[word].accent == reduced &&
+        !(en_dialect_of(fe) == EN_US && w->n >= 2 && w->ph[0] == 'S' && w->ph[1] == 'U'))
         (void)en_wp_weaken(w);
+    else if (en_dialect_of(fe) == EN_US && w->n >= 2 && w->ph[w->n - 1] == 'r' &&
+             en_is_nucleus(w->ph[w->n - 2]) && en_func_lookup_pack(L, k, m, &cls, &attr, NULL) &&
+             cls == EN_C_POSS && (attr & EN_A_WEAK) != 0)
+        (void)en_wp_weaken(w);  /* unstressed your is yer (.0yR) in American English */
     else if (w->n >= 3 && w->ph[w->n - 1] == 'd' && w->ph[w->n - 2] == 'n' &&
              en_is_nucleus(w->ph[w->n - 3]) &&
              (word == 0 || u->word[word - 1].phrase != u->word[word].phrase))

@@ -14,6 +14,7 @@
  * Everything here uses integer arithmetic; time forms are evaluated by pack/clm.h (`clarus_clm_time`).
  */
 #include "model/targets.h"
+#include "model/delivery.h"
 #ifdef CLARUS_STYLE
 #include "model/style.h"
 #endif
@@ -166,6 +167,61 @@ static int form_time(const clarus_clm_tform *f, const int32_t an[CLARUS_AN_N], c
     return clarus_clm_time(f, clamped, t);
 }
 
+static bool enus_sound_is(const clarus_langdata *L, const clarus_seg *g, uint8_t symbol)
+{
+    if (!symbol || g->kind != CLARUS_SEG_PHONE || !L->inv.sound || g->sound >= L->inv.nsound)
+        return false;
+    const clarus_pk_sound *sound = &L->inv.sound[g->sound];
+    return sound->name[0] == symbol && sound->name[1] == 0;
+}
+
+/* Return the time to remove from both the stop's next anchor and
+   the following sound's attack. Never lengthen an already short lead. */
+static int32_t release_advance(const clarus_langdata *L, const clarus_stretch *s, uint32_t stop)
+{
+    const clarus_delivery *d = &clarus_us_delivery;
+    const clarus_seg *g = &s->seg[stop];
+    if (!d->release || stop + 1 >= s->nseg || g->kind != CLARUS_SEG_PHONE || g->sound >= L->inv.nsound)
+        return 0;
+    const clarus_seg *next = g + 1;
+    if (next->syl != g->syl || next->lead <= d->release || !enus_sound_is(L, next, d->follower))
+        return 0;
+    const clarus_pk_sound *snd = &L->inv.sound[g->sound];
+    return snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED) ? next->lead - d->release : 0;
+}
+
+static bool delivery_anchors(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                             int32_t *an, bool short_na)
+{
+    if (!short_na && an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET) {
+        int32_t advance = release_advance(L, s, seg);
+        if (advance) {
+            if (an[CLARUS_AN_NUA] == an[CLARUS_AN_NA])
+                an[CLARUS_AN_NUA] -= advance;
+            an[CLARUS_AN_NA] -= advance;
+            short_na = true;
+        }
+    }
+    if (seg && an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET)
+        an[CLARUS_AN_A] -= release_advance(L, s, seg - 1);
+    return short_na;
+}
+
+/* The formant tracks can have a shorter approach than the voicing tracks. */
+static bool formant_anchors(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                            const int32_t *an, int32_t *an_f)
+{
+    const clarus_delivery *d = &clarus_us_delivery;
+    if (!seg || !d->lead || !enus_sound_is(L, &s->seg[seg], d->to) ||
+        !enus_sound_is(L, &s->seg[seg - 1], d->from) ||
+        an[CLARUS_AN_S] == CLARUS_ANCHOR_UNSET || an[CLARUS_AN_A] == CLARUS_ANCHOR_UNSET ||
+        an[CLARUS_AN_S] > INT32_MAX - d->lead || an[CLARUS_AN_A] <= an[CLARUS_AN_S] + d->lead)
+        return false;
+    memcpy(an_f, an, CLARUS_AN_N * sizeof *an_f);
+    an_f[CLARUS_AN_A] = an[CLARUS_AN_S] + d->lead;
+    return true;
+}
+
 /* Apply US English reduced-vowel lead halving and return segment context flags. */
 static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
                            int32_t *an, bool *is_vow_out, bool *is_red_out, bool *is_schwa_out,
@@ -177,7 +233,7 @@ static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, ui
                                      ? &L->inv.sound[g->sound]
                                      : NULL;
     bool is_vow = snd != NULL && (snd->klass == CLARUS_CL_VOWEL || snd->klass == CLARUS_CL_DIPHTHONG);
-    bool is_red = is_vow && (snd->feat & CLARUS_FT_REDUCED) != 0;
+    bool is_red = is_vow && (L->acoustic_donor || !clarus_us_delivery.light) && (snd->feat & CLARUS_FT_REDUCED) != 0;
     bool is_schwa = is_red && CLARUS_FT_HEIGHT(snd->feat) == 3;
     bool after_vless_stop = false;
     bool after_vless_fric = false;
@@ -224,7 +280,8 @@ static bool enus_short_na(const clarus_langdata *L, const clarus_stretch *s, uin
                                      ? &L->inv.sound[g->sound]
                                      : NULL;
 
-    if (snd != NULL && snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED) &&
+    if (snd != NULL && (L->acoustic_donor || !clarus_us_delivery.light) && snd->klass == CLARUS_CL_STOP &&
+        !(snd->feat & CLARUS_FT_VOICED) &&
         g->syl < s->nsyl && s->syl[g->syl].seg0 == seg && seg + 1 < s->nseg &&
         an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET) {
         const clarus_seg *nx = &s->seg[seg + 1];
@@ -424,6 +481,9 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     const clarus_seg *g;
     bool is_enus, short_na = false, is_vow = false, is_red = false, is_schwa = false;
     bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false;
+    const clarus_delivery *delivery = &clarus_us_delivery;
+    bool shaped = false, fast_formants = false;
+    int32_t an_f[CLARUS_AN_N];
     clarus_ms av_cap = INT32_MAX, ah_cap = INT32_MAX;
     int rc = timed(s, seg), n = 0;
 
@@ -438,9 +498,15 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     is_enus = L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010000u;
     if (is_enus) {
         short_na = enus_short_na(L, s, seg, an);
+        if (!L->acoustic_donor)
+            short_na = delivery_anchors(L, s, seg, an, short_na);
         enus_vowel_ctx(L, s, seg, an, &is_vow, &is_red, &is_schwa,
                        &after_vless_stop, &before_nasal);
         stop_devoiced_w = is_stop_devoiced_w(L, s, seg);
+        if (!L->acoustic_donor) {
+            shaped = enus_sound_is(L, g, delivery->sound);
+            fast_formants = formant_anchors(L, s, seg, an, an_f);
+        }
     }
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
         const clarus_clm_tform *forms;
@@ -513,7 +579,8 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 clarus_ms t;
                 int32_t v = rec[1 + k];
 
-                rc = form_time(&forms[k], an, &t);
+                rc = form_time(&forms[k],
+                               fast_formants && tr >= CLARUS_T_F1 && tr <= CLARUS_T_B5 ? an_f : an, &t);
                 if (rc != 0)
                     return rc;
                 if (short_na && is_env_tr && t > an[CLARUS_AN_NA])
@@ -538,6 +605,14 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 else if (tr == CLARUS_T_AH && is_red && after_vless_stop &&
                          an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && t >= an[CLARUS_AN_A])
                     v = 0;
+                else if (shaped && tr == CLARUS_T_F1)
+                    v += delivery->f1_add;
+                else if (shaped && tr == CLARUS_T_B2)
+                    v += delivery->b2_add;
+                else if (shaped && tr == CLARUS_T_B3)
+                    v = delivery->b3;
+                else if (shaped && tr == CLARUS_T_AV && v > delivery->av_sub)
+                    v -= delivery->av_sub;
                 if (n == cap)
                     return CLARUS_E_LIMIT;
                 out[n].t = t;

@@ -91,7 +91,7 @@ is toward zero even for negative differences. The weight ranges from
 zig build host
 gen=zig-out/host/gen_style
 "$gen" --explain docs/examples/linden.style F1 unstressed 550
-"$gen" --explain docs/examples/linden.style F2 unstressed 1472
+"$gen" --explain docs/examples/linden.style F2 unstressed 1177
 "$gen" --explain docs/examples/linden.style pitch primary 1977
 "$gen" docs/examples/linden.style
 ```
@@ -109,8 +109,12 @@ ordinary and styled readings, then renders both again with identical
 forced timing. In the first pair the vowel in `take` changes from 153
 to 162 ms and `a` from 48 to 44 ms. In the second pair the first
 pitch target goes from 197.7 to 207.5 Hz. The weak vowel's F1 moves
-from 550 to 541 Hz and its F2 from 1472 to 1476 Hz. The check compares
-every target, its time and diagnostic entry, and the event files.
+from 550 to 541 Hz. With the [light vowel setting](US-ENGLISH.md),
+this vowel after the stop has no explicit F2 or F3 target. An additional
+fixed reading of *Call a friend* tests those channels. On the weak
+vowel the first F2 target moves from 1177 to 1225 Hz and the first F3
+target moves from 3094 to 3047 Hz. The check compares every target,
+its time and diagnostic entry, and the event files.
 Forcing a plan can omit context from the original text analysis.
 Compare the two forced runs with one another.
 

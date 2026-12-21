@@ -42,6 +42,7 @@ typedef struct clarus_langdata {
     const clarus_pk_char    *charset;              /* 256 entries, or NULL                            */
     clarus_clm               model[CLARUS_MODEL_N];   /* model[i].blob == NULL if the pack lacks it      */
     bool                  has_model[CLARUS_MODEL_N];
+    bool                  acoustic_donor; /* Borrow the base models without the dialect's delivery rules. */
     /* Optional binding by the target stage, valid only for this exact
        model. A sparse mask identifies tracks with voice adjustments. */
     uint32_t                 voice_tracks;

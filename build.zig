@@ -876,6 +876,15 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
 
     for (host.generators) |generator| {
         const run = b.addRunArtifact(generator);
+        if (std.mem.eql(u8, generator.name, "gen_delivery")) {
+            for (langs) |lang| {
+                if (std.mem.eql(u8, lang, "enus")) {
+                    run.addFileArg(b.path("lang/enus/data/phones.tsv"));
+                    run.addFileArg(b.path("lang/enus/delivery.rules"));
+                    break;
+                }
+            }
+        }
         if (std.mem.eql(u8, generator.name, "gen_style")) {
             const path = config.style orelse continue;
             run.addFileArg(path);
@@ -1290,7 +1299,8 @@ fn addTestRun(
     }
     put(b, run, b.fmt("host/clarus-datac{s}", .{host_exe}), host.datac.getEmittedBin());
     for (host.generators) |generator| {
-        if (std.mem.eql(u8, generator.name, "gen_cues") or std.mem.eql(u8, generator.name, "gen_style"))
+        if (std.mem.eql(u8, generator.name, "gen_cues") or std.mem.eql(u8, generator.name, "gen_style") or
+            std.mem.eql(u8, generator.name, "gen_delivery"))
             put(b, run, b.fmt("host/{s}{s}", .{ generator.name, host_exe }), generator.getEmittedBin());
     }
     for (checkers) |checker| {
