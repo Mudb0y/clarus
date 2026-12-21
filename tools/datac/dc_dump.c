@@ -68,7 +68,7 @@ int dc_audit_rules(const char *path)
         for (int j = 0; j < clarus_clm_outputs(&e); j++) {
             unsigned type = out[j].type;
             if (type == CLM_O_TREE_INT || type == CLM_O_TREE_REC) {
-                if (h->format == CLARUS_CLM_FORMAT && out[j].source == CLM_SOURCE_FUSED) {
+                if (clm_has_ranks(h->format) && out[j].source == CLM_SOURCE_FUSED) {
                     fused++;
                     continue;
                 }

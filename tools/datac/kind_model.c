@@ -2007,7 +2007,19 @@ static uint8_t *write_model(model *m, size_t *size)
     uint8_t *out;
     size_t at = sizeof *h;
     uint32_t bound = CLARUS_FNV_SEED;
+    bool indexed = false;
 
+    /* Checkpoints hold a 28-bit local entry number. Keep the existing
+       layout for ordinary builds and any larger program. */
+    for (int i = 0; i < m->nout; i++) {
+        const outdef *o = &m->out[i];
+        if (o->nleaf > (1 << 28)) {
+            indexed = false;
+            break;
+        }
+        if (o->select && o->select->fused)
+            indexed = true;
+    }
     memset(&b, 0, sizeof b);
     write_records(m, &b);
 
@@ -2242,14 +2254,16 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->nnode > sub_cap) {
                 sub_cap = o->nnode;
                 sub_len = dc_grow(sub_len, (size_t)sub_cap * sizeof *sub_len);
-                sub_leaves = dc_grow(sub_leaves, (size_t)sub_cap * sizeof *sub_leaves);
+                if (!indexed)
+                    sub_leaves = dc_grow(sub_leaves, (size_t)sub_cap * sizeof *sub_leaves);
             }
             for (int k = o->nnode - 1; k >= 0; k--) {
                 const clm_node *nd = &m->node[o->first + k];
 
                 if (nd->op == CLM_N_LEAF) {
                     sub_len[k] = leaf_len_v2(nd->arg);
-                    sub_leaves[k] = 1;
+                    if (!indexed)
+                        sub_leaves[k] = 1;
                 } else {
                     uint32_t yes_bytes = sub_len[k + 1];
                     uint32_t no_bytes = sub_len[nd->no - (uint32_t)o->first];
@@ -2257,12 +2271,15 @@ static uint8_t *write_model(model *m, size_t *size)
                     uint32_t hdr_bytes = (nd->feat < 31 ? 1u : 2u) + uleb_len(arg_enc) + uleb_len(yes_bytes - 1u);
 
                     sub_len[k] = hdr_bytes + yes_bytes + no_bytes;
-                    sub_leaves[k] = sub_leaves[k + 1] + sub_leaves[nd->no - (uint32_t)o->first];
+                    if (!indexed)
+                        sub_leaves[k] = sub_leaves[k + 1] + sub_leaves[nd->no - (uint32_t)o->first];
                 }
             }
             tree_off[i] = b.n[CLM_T_NODE];
+            uint32_t leaves = 0;
             for (int k = 0; k < o->nnode; k++) {
                 const clm_node *nd = &m->node[o->first + k];
+                uint32_t start = b.n[CLM_T_NODE];
 
                 if (nd->op == CLM_N_LEAF) {
                     blob_leaf_v2(&b, nd->arg);
@@ -2276,8 +2293,12 @@ static uint8_t *write_model(model *m, size_t *size)
                         *(uint8_t *)blob_add(&b, CLM_T_NODE, 1) = (uint8_t)nd->feat;
                     blob_uleb(&b, CLM_T_NODE, arg_enc);
                     blob_uleb(&b, CLM_T_NODE, yes_bytes - 1u);
-                    *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = sub_leaves[k + 1];
+                    if (!indexed)
+                        *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = sub_leaves[k + 1];
                 }
+                if (indexed && clm_rank_boundary(start, b.n[CLM_T_NODE]))
+                    *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = clm_rank_word(start, leaves);
+                leaves += nd->op == CLM_N_LEAF;
             }
             tree_len[i] = b.n[CLM_T_NODE] - tree_off[i];
         }
@@ -2359,7 +2380,8 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->c = (uint32_t)o->nleaf;
                 if (o->select) {
                     eo->source = CLM_SOURCE_FUSED;
-                    o->select->program_bytes = eo->b + 4u * (eo->c - 1u);
+                    o->select->program_bytes = eo->b + 4u * (indexed ?
+                        clm_rank_words(eo->a + eo->b) - clm_rank_words(eo->a) : eo->c - 1u);
                 }
             } else if (o->what == OUT_TABLE) {
                 eo->type = CLM_O_TABLE;
@@ -2408,7 +2430,7 @@ static uint8_t *write_model(model *m, size_t *size)
     out = clarus_datac_alloc(dc, at);
     h = (clm_hdr *)(void *)out;
     memcpy(h->magic, CLM_MAGIC, 4);
-    h->format = CLARUS_CLM_FORMAT;
+    h->format = indexed ? CLARUS_CLM_FORMAT_INDEXED : CLARUS_CLM_FORMAT;
     h->size = (uint32_t)at;
     h->bound = bound;
     at = sizeof *h;
@@ -3233,7 +3255,10 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                         /* A subtree of y leaves has 2y - 1 nodes. */
                         if (yes != NULL)
                             skip_nodes = 2u * yes[test++] - 1u;
-                        else
+                        else if (h->format == CLARUS_CLM_FORMAT_INDEXED) {
+                            const uint32_t *index = TABP(h, CLM_T_YES, uint32_t);
+                            skip_nodes = 2u * (clm_rank_at(code, index, o->a, no_pos) - lidx) - 1u;
+                        } else
                             clm_v2_count_subtree(code, next, no_pos, &skip_nodes, NULL);
                         printf("? %u %s %d else %u\n", (unsigned)feat,
                                op == CLM_N_IN ? "in" : op == CLM_N_LT ? "<" : "is", (int)arg,

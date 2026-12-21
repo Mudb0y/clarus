@@ -39,7 +39,8 @@
 
 #define CLARUS_CLM_FORMAT_V1 1u     /* fixed 12-byte nodes; still read                              */
 #define CLARUS_CLM_FORMAT_V2 2u     /* tree bytecode; still read, leaf numbers found the slow way   */
-#define CLARUS_CLM_FORMAT    3u     /* format 2 and the YES table: what clarus-datac writes         */
+#define CLARUS_CLM_FORMAT    3u     /* default: format 2 and the YES table                          */
+#define CLARUS_CLM_FORMAT_INDEXED 4u /* fused rules with bytecode checkpoints                       */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {

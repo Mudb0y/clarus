@@ -311,8 +311,9 @@ static bool check_steps(const clm_hdr *h)
     return true;
 }
 
-/* A tree of format 2 or 3. In format 3 its tests are numbered from `base` in CLM_T_YES, and
-   each test's count there is held to the leaves its "yes" subtree turns out to have. */
+/* Validate the bytecode and the entries derived from it. Format 3 numbers
+   tests from `base` and checks each count at the end of its "yes" subtree.
+   Format 4 checks the checkpoint at every crossed byte boundary. */
 static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
 {
     const clm_hdr *h = k->h;
@@ -321,6 +322,7 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
     uint32_t nrec = record_count(h);
     bool is_rec = o->type == CLM_O_TREE_REC;
     bool counted = h->format == CLARUS_CLM_FORMAT;
+    bool indexed = h->format == CLARUS_CLM_FORMAT_INDEXED;
     const uint32_t *yes = counted ? TAB(h, CLM_T_YES, uint32_t) : NULL;
     uint32_t nyes = counted ? COUNT(h, CLM_T_YES) : 0, test = base;
     const uint32_t *used;
@@ -328,7 +330,7 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
     uint32_t *end_stack = k->end_stack, *yes_test = k->yes_test, *yes_from = k->yes_from;
 
     if (o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS || o->b == 0 || o->c == 0 ||
-        !in_table(o->a, o->b, COUNT(h, CLM_T_NODE)))
+        (indexed && o->c > (1u << 28)) || !in_table(o->a, o->b, COUNT(h, CLM_T_NODE)))
         return false;
     used = k->used[o->set];
     pos = o->a;
@@ -338,6 +340,7 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
     end_stack[sp++] = end;
     while (sp > 0) {
         uint32_t cur_end = end_stack[sp - 1];
+        uint32_t start = pos, before = leaves;
         uint8_t b0;
 
         if (pos >= cur_end)
@@ -419,6 +422,9 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
             }
             end_stack[sp++] = pos + j + 1u;
         }
+        if (indexed && clm_rank_boundary(start, pos) &&
+            TAB(h, CLM_T_YES, uint32_t)[clm_rank_words(start)] != clm_rank_word(start, before))
+            return false;
     }
     /* Every test has two branches, so a sound tree has c - 1 tests; and so the next tree's
        run in CLM_T_YES begins at base + c - 1. */
@@ -490,7 +496,7 @@ static bool check_match(const clm_hdr *h, const clm_out *o)
     unsigned depth = 0, pos = 2;
     bool answer = false;
 
-    if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS ||
+    if (!clm_has_ranks(h->format) || o->set >= CLARUS_CLM_SETS ||
         o->unit != CLM_U_INT || o->c != 1 || o->a >= record_count(h) ||
         o->b < 5 || o->b > UINT16_MAX)
         return false;
@@ -716,7 +722,7 @@ static bool check_clauses(const checker *k, const clm_select *p, const clm_out *
 static bool check_select(const checker *k, const clm_out *o)
 {
     const clm_hdr *h = k->h;
-    if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS ||
+    if (!clm_has_ranks(h->format) || o->set >= CLARUS_CLM_SETS || o->unit > CLM_U_MS ||
         ((o->type == CLM_O_SELECT || (clm_blocks(o->type) && o->type != CLM_O_DURATION)) && o->unit != CLM_U_INT) ||
         ((o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION) && o->unit != CLM_U_MS) ||
         !o->b || !o->c || !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
@@ -755,7 +761,7 @@ static bool check_guards(const checker *k, const clm_out *o)
 {
     const clm_hdr *h = k->h;
 
-    if (h->format != CLARUS_CLM_FORMAT || o->unit > CLM_U_MS || !o->b ||
+    if (!clm_has_ranks(h->format) || o->unit > CLM_U_MS || !o->b ||
         !in_table(o->a, o->b, COUNT(h, CLM_T_INT)))
         return false;
     const clm_result *p = TAB(h, CLM_T_INT, clm_result) + o->a;
@@ -783,7 +789,11 @@ static bool check_outputs(const checker *k)
     const clm_table *tab = TAB(h, CLM_T_TABLE, clm_table);
     const clm_step *step = TAB(h, CLM_T_STEP, clm_step);
     uint32_t yes_base = 0;          /* format 3: where the next tree's run in CLM_T_YES begins */
+    bool indexed = h->format == CLARUS_CLM_FORMAT_INDEXED;
+    uint32_t code_end = 0;
 
+    if (indexed && COUNT(h, CLM_T_YES) != clm_rank_words(COUNT(h, CLM_T_NODE)))
+        return false;
     for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++) {
         const clm_out *o = &out[i];
 
@@ -813,16 +823,19 @@ static bool check_outputs(const checker *k)
         case CLM_O_FIXED:
             /* A target can sit below the pitch floor. Only durations
                require the sign bit of this integer to be clear. */
-            if (h->format != CLARUS_CLM_FORMAT || o->set >= CLARUS_CLM_SETS ||
+            if (!clm_has_ranks(h->format) || o->set >= CLARUS_CLM_SETS ||
                 o->unit > CLM_U_MS || (o->unit == CLM_U_MS && o->a > INT32_MAX) || o->b || o->c != 1)
                 return false;
             break;
 #endif
         case CLM_O_TREE_INT:
         case CLM_O_TREE_REC:
-            if (!check_tree(k, o, yes_base))
+            if ((indexed && o->a != code_end) || !check_tree(k, o, yes_base))
                 return false;
-            yes_base += o->c - 1u;  /* at most COUNT(h, CLM_T_YES): check_tree_v2 saw so */
+            if (indexed)
+                code_end += o->b;
+            else if (h->format == CLARUS_CLM_FORMAT)
+                yes_base += o->c - 1u;
             break;
         case CLM_O_TABLE: {
             const clm_table *t;
@@ -852,6 +865,9 @@ static bool check_outputs(const checker *k)
             return false;
         }
     }
+    /* Each indexed instruction and checkpoint must have been checked once. */
+    if (indexed)
+        return code_end == COUNT(h, CLM_T_NODE);
     /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
     return h->format != CLARUS_CLM_FORMAT || yes_base == COUNT(h, CLM_T_YES);
 }
@@ -1130,7 +1146,8 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
             if (op == CLM_N_LEAF) {
                 *arg_out = arg;
                 if (entry_out != NULL)
-                    *entry_out = leaf_rank;
+                    *entry_out = h->format == CLARUS_CLM_FORMAT_INDEXED ?
+                        clm_rank_at(code, TAB(h, CLM_T_YES, uint32_t), o->a, pos) : leaf_rank;
                 return;
             }
             v = feat[feat_pos];
@@ -1147,7 +1164,7 @@ static void walk_eval(const clm_hdr *h, const clm_out *o, const int32_t *feat,
                 if (yes_of != NULL) {
                     leaf_rank += yes_of[test];
                     test += yes_of[test];
-                } else if (entry_out != NULL) {     /* format 2: count the leaves passed over */
+                } else if (entry_out != NULL && h->format == CLARUS_CLM_FORMAT_V2) {
                     uint32_t skipped = 0;
 
                     clm_v2_count_subtree(code, next, no_pos, NULL, &skipped);

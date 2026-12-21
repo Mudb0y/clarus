@@ -272,7 +272,7 @@ The decoder then expands the original CODE64 text in place from the end.
 32-bit byte count for its separate tree stream. It keeps the model header and seven counts,
 moving the six node streams (shape, opcode, membership, threshold, equality and leaf) to the
 family suffix in section order. Models with fewer than 256 tests keep their inline streams.
-The decoder reconstructs jumps and format 3's `YES` counts as for `CLM2`.
+The decoder reconstructs jumps and any `YES` counts or checkpoints as for `CLM2`.
 
 The compiler walks nodes in pre-order, predicting shape from the last eight shape bits,
 opcodes from the parent test and arguments from the feature. A move-to-front list holds the
@@ -379,7 +379,7 @@ the reference. The decoder requires zero padding and checks the output length.
 a format 3 model with an empty node stream. It separates pitch and duration programs
 into columns. Bit 6 (`BANDS`) adds band programs to those columns.
 On `TREE` and `TREE_SETS` the same bit enables the columns for a format
-3 model that also has trees. Bit 7 for calculated midpoints is independent.
+3 or 4 model that also has trees. Bit 7 for calculated midpoints is independent.
 Only the `INT` payload changes. The decoder reconstructs exactly the same
 bytes as a standalone pack. The engine runs the ordinary VM after loading.
 
@@ -791,15 +791,20 @@ check OUTPUT $0=NUMBER ... -> ANSWER
 
 ### 5.9 Compiled `.clm` layout
 
-Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, `bound` feature hash, and one `(offset, count)` pair per table) followed by 4-byte-aligned tables. `clarus-datac` writes format 3; `clarus_clm_open` also reads formats 1 and 2:
+The header in `src/pack/clm_int.h` contains `magic` (`"CLMB"`), `format`,
+`size`, the `bound` feature hash and one `(offset, count)` pair per
+table. The tables follow on four-byte boundaries. `clarus-datac`
+writes format 3 by default and format 4 for models with fused outputs.
+`clarus_clm_open` also reads formats 1 and 2.
 
 | Format | Header | Tables | Trees |
 |---|---|---|---|
 | 1 | 128 bytes | 14 (0–13) | `NODE` holds 12-byte `clm_node`s; a leaf's `no` is its number among the tree's leaves |
 | 2 | 128 bytes | 14 (0–13) | `NODE` holds bytecode (`clm_v2_decode_node`): variable-length tests whose jump gives the size of the "yes" subtree, and leaves of 1–5 bytes. `SET` is `clm_set_v2` (loose values follow the bit words in `BITS`); `CHECK` is a byte stream. A leaf's number is found by counting the leaves of every subtree the walk passes over, so it costs the size of the tree |
 | 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
+| 4 | 136 bytes | 15 (0–14) | Format 3 with bytecode checkpoints in `YES` |
 
-For format 3 branch programs (integer type 1 and record type 2),
+For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
 [fused a rule program with its diagnostic map](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps).
 The compiler writes 1 for a fused output and zero otherwise. The
@@ -807,7 +812,7 @@ marker is for auditing. It changes neither the instruction format
 nor the evaluator. The diagnostic map supplies the tests and ordinal
 positions. The rules supply the results.
 
-The experimental rule build extends format 3 with output type 5
+The rule build extends formats 3 and 4 with output type 5
 (`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
 `b` is zero and `c` is one. The output retains its feature set and unit. Durations must be nonnegative.
 It returns entry zero without reading a feature and occupies no space
@@ -1072,7 +1077,26 @@ end in its only zero mask.
 | 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length, flag, pitch count, height or placement programs |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
-| 14 | `YES` | Format 3 only: `uint32_t` per test node, the leaves of its "yes" subtree |
+| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4 |
+
+**`YES` (format 4).** Branch programs fill `NODE` in output order with
+no gaps. For every byte position `b = 0, 64, 128, ...` less than the
+length of `NODE`, take the instruction that contains byte `b`. Let `p`
+be its starting offset and `r` the number of leaves before that
+instruction in its own output. The word at index `b / 64` is
+`(r << 4) | (b - p)`. A test occupies at most twelve bytes. The
+compiler falls back to format 3 for a model if any output has more
+than 2²⁸ leaves. Older readers reject format 4.
+
+The evaluator walks to a leaf without consulting the index. When a
+caller requests the entry number it starts at the checkpoint for
+the leaf's block, or at the root with rank zero if that root lies
+in the same block as the leaf. Counting leaves up to the selected
+instruction takes a scan of at most 74 bytes. It never crosses into
+another output. The bundle filter omits the index. Its decoder
+tracks pending children to recognise each new root and rebuilds the
+words as it emits instructions. The model reader checks every word
+and requires exactly `ceil(NODE.n / 64)` words.
 
 **`YES` (format 3).** Every test has two branches, so a tree of `L` leaves has `L - 1` tests. Numbered `0..L-2` in pre-order, the tests of the "yes" subtree of test `k` are `k+1 .. k+y[k]-1` and its "no" subtree begins at test `k + y[k]`. A walk that keeps the test number `k` and the number `r` of the first leaf below it (0 at the root) goes to `k + 1` on yes and to `k + y[k]`, with `r += y[k]`, on no; at the leaf, `r` is the leaf's number, in time proportional to the depth. The runs of the trees follow each other in the order of their outputs in `OUT`, so the run of a tree output starts at the sum of `c - 1` (`c`, the leaf count) over the tree outputs before it, and `YES` holds exactly the sum over all of them. `clarus_clm_open` checks every count against its tree. The bundle's `CLM2` pre-filter does not store `YES`: the decoder rebuilds it from the node stream, and the encoder keeps the filter only where the round trip gives the same bytes.
 

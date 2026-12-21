@@ -117,12 +117,14 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
                                const uint8_t *lt_p, uint32_t len_lt,
                                const uint8_t *eq_p, uint32_t len_eq,
                                const uint8_t *lf_p, uint32_t len_lf,
-                               uint8_t *out, uint32_t out_len, uint8_t *yes_out)
+                               uint8_t *out, uint32_t out_len, uint8_t *yes_out,
+                               uint8_t *checkpoints)
 {
     uint8_t *nlen = NULL;
     uint32_t *jumps = NULL, *stack = NULL, *leaves = NULL;
     size_t opos = 0, ipos = 0, lpos = 0, epos = 0, fpos = 0;
     uint32_t seen_int = 0, sp = 0, ji = 0, out_pos = 0;
+    uint32_t pending = 0, rank = 0;
     int rc = CLARUS_E_OK;
 
     if (n_nodes == 0) {
@@ -287,7 +289,9 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
     opos = ipos = lpos = epos = fpos = 0;
     ji = 0;
     for (uint32_t k = 0; k < n_nodes; k++) {
-        if ((nlen[k] & 0x80u) != 0) {
+        uint32_t start = out_pos;
+        bool leaf = (nlen[k] & 0x80u) != 0;
+        if (leaf) {
             uint32_t ll = nlen[k] & 0x7Fu;
 
             memcpy(out + out_pos, lf_p + fpos, ll);
@@ -316,8 +320,27 @@ static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t
             out_pos += al;
             out_pos += (uint32_t)fl_wr_uleb(out + out_pos, jumps[ji++]);
         }
+        if (checkpoints) {
+            /* A test replaces one pending child with two. Each leaf
+               consumes one. A new root resets the local entry number. */
+            if (!pending) {
+                pending = 1;
+                rank = 0;
+            }
+            if (clm_rank_boundary(start, out_pos))
+                fl_wr32(checkpoints + (size_t)clm_rank_words(start) * 4u, clm_rank_word(start, rank));
+            if (leaf) {
+                pending--;
+                if (++rank > (1u << 28)) {
+                    rc = CLARUS_E_DATA;
+                    goto done;
+                }
+            } else {
+                pending++;
+            }
+        }
     }
-    if (out_pos != out_len)
+    if (out_pos != out_len || pending)
         rc = CLARUS_E_DATA;
 
 done:
@@ -505,8 +528,8 @@ done:
 }
 #endif
 
-/* A model of format 2 or 3 (clm_int.h). The header comes through as it is; format 3's CLM_T_YES
-   is not in the stream, and is made again from the trees (unfilter_clm2_nodes). */
+/* Model formats 2 through 4 carry the original header. For formats 3
+   and 4 unfilter_clm2_nodes rebuilds CLM_T_YES from the bytecode. */
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
 /* Each column has a private end. The output directory supplies the
    destination range of each program in INT, in words. */
@@ -876,7 +899,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     bool bands = (codec & CLARUS_PK_BANDS) != 0;
     codec &= (uint8_t)~CLARUS_PK_BANDS;
     bool columns = bands || codec == CLARUS_PK_CODEC_CONTOURS;
-    if (columns && (format != CLARUS_CLM_FORMAT || !tn[CLM_T_INT] ||
+    if (columns && (!clm_has_ranks(format) || !tn[CLM_T_INT] ||
                     (codec == CLARUS_PK_CODEC_CONTOURS && tn[CLM_T_NODE]) ||
                     toff[CLM_T_OUT] + tbytes[CLM_T_OUT] > toff[CLM_T_INT]))
         return CLARUS_E_DATA;
@@ -895,6 +918,8 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
 
     len_bits = n_nodes == 0 ? 0u : (uint32_t)(((uint64_t)n_nodes + 7u) / 8u);
     if (format == CLARUS_CLM_FORMAT && tn[CLM_T_YES] != n_int)
+        return CLARUS_E_DATA;
+    if (format == CLARUS_CLM_FORMAT_INDEXED && tn[CLM_T_YES] != clm_rank_words(tn[CLM_T_NODE]))
         return CLARUS_E_DATA;
     /* All fields except the shape bits come from NODE. Each test also
        has at least one jump byte in NODE. Bound expansion before allocation. */
@@ -1004,7 +1029,8 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     rc = unfilter_clm2_nodes(data, n_nodes, n_int, op_p, len_op, in_p, len_in,
                              lt_p, len_lt, eq_p, len_eq, eq_p + len_eq, len_lf,
                              dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
-                             format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL);
+                             format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL,
+                             format == CLARUS_CLM_FORMAT_INDEXED ? dst + toff[CLM_T_YES] : NULL);
     free(expanded);
     if (rc != CLARUS_E_OK)
         return rc;

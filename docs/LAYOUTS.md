@@ -70,9 +70,9 @@ The compiler partitions the inputs wherever a rule or layout test
 changes truth value. During this check it records the answer at
 each reached entry, after resolving contours, record numbers and
 span choices. If every region reaching a given entry yields the
-same result, the compiler can store that result there. The branch
-bytecode and its diagnostic counts use the existing
-[format 3 encoding](FORMATS.md). An impossible path keeps its
+same result, the compiler can store that result there. A
+[format 4 index](FORMATS.md#59-compiled-clm-layout) tracks diagnostic
+entry numbers in the branch bytecode. An impossible path keeps its
 ordinal and reuses a valid neighbouring operand. No input selects it.
 
 An edit can introduce a new distinction. In Canadian French
@@ -84,13 +84,13 @@ both programs for that output. Other outputs can still fuse. The
 [regression test](../tests/vectors/pack/t_fuse.zig) also changes an
 answer without splitting an entry and checks that fusion still works.
 
-The first implementation tries selectors with at least 16 diagnostic
+The compiler tries selectors with at least 16 diagnostic
 entries. This cutoff is a heuristic. Small selectors, fixed settings,
 accent tables and the phoneme VM keep their existing representations.
 The branch representation saves space on disk. It can cost more to
-open a language and keep it resident, since each test gets a four-byte
-count when the language family is unpacked. These counts add no bytes
-to the compressed branch stream.
+open a language. At load time each 64-byte block of branch instructions
+gets a four-byte checkpoint. The compressed branch stream carries
+neither the checkpoints nor the original per-test counts.
 
 ### Measurements for the first fused build
 
@@ -138,9 +138,8 @@ All eleven compressed language families got smaller. Together they
 fell from 10,845,716 to 8,678,612 bytes. Their expanded pools grew
 from 52,843,792 to 56,619,536 bytes. The engine loads families as
 needed. The median per-language increase after speaking was 868 KiB.
-The branch counts alone occupy 6,509,840 bytes across all 45 model
-sections. Of 1,627,460 counts, 5,655 exceed 255. Keeping small counts
-in a single byte is a possible memory saving.
+The original branch counts alone occupied 6,509,840 bytes across all
+45 model sections. Of 1,627,460 counts, 5,655 exceeded 255.
 
 An earlier prototype assigned record numbers in encounter order and
 produced a 9,843,784-byte library. A layout and a reference can
@@ -148,6 +147,74 @@ introduce equivalent records in different orders. The integrated
 compiler keeps the deterministic assignment used in the ordinary
 build, so the complete sections remain comparable byte for byte.
 The prototype also lacked the origin marker for the pack audit.
+
+### Compact diagnostic entries
+
+The next experiment kept the entire 8,587,474-byte instruction stream
+unchanged. One option was to group 128 subtree counts, using byte
+tags for small values and a local overflow table. That would have
+taken 1,727,900 bytes including group offsets. A bitmap of leaf
+positions with one cumulative count per 128 bytes took 1,342,280
+bytes and two bit counts per lookup. Its prototype averaged about
+21 ns per lookup.
+
+The chosen index stores a local entry number and a short distance
+back to an instruction boundary. Each lookup counts leaves from
+there or from the start of the current output, whichever is later.
+The table below gives the total index bytes across 45 sections.
+Times are from a single-core GCC 16.2 `-O2` microbenchmark using
+all 1,628,382 leaf positions once each in shuffled order. The
+starting position was known. These times exclude the decision walk
+and apply only to calls requesting entry numbers.
+
+| Bytes between checkpoints | Index bytes | Mean lookup time in ns |
+|---:|---:|---:|
+| 16 | 2,146,968 | 53 |
+| 32 | 1,073,540 | 73 |
+| 64 | 536,820 | 104 |
+| 128 | 268,456 | 186 |
+| 256 | 134,284 | 338 |
+
+We chose 64 bytes to keep the scan under 75 bytes while removing
+over 91% of the original index. The reconstructed model dumps
+matched the first fused build (`7446942`) in all 45 sections.
+Across the eleven families, the expanded pools fell from 56,619,536
+to 50,646,512 bytes. The compressed branch stream stayed at
+2,932,713 bytes. With other bundle data included the language
+payload fell by 1,785 bytes. Reader code and alignment consumed
+1,081 of those bytes, leaving a 704-byte reduction in the library.
+
+We repeated the six-round benchmark above with all four builds
+rotating on the same core. The first three builds use the same
+commits as above. The fourth uses the 64-byte checkpoints.
+Adding the reader also grew the current ordinary library by 1,104
+bytes to 12,018,568. The table keeps the previous ordinary build
+as the baseline.
+
+| Measurement | Ordinary rules | Reference | First fusion | Indexed fusion |
+|---|---:|---:|---:|---:|
+| Shared library bytes on disk | 12,017,464 | 9,750,312 | 9,850,376 | 9,849,672 |
+| First engine CPU time, sum in ms | 1,729.3 | 2,092.0 | 2,099.9 | 2,117.9 |
+| Warm utterance CPU time, sum in ms | 66.83 | 64.85 | 65.25 | 65.23 |
+| Median warm anonymous memory increase, KiB | 5,340 | 6,528 | 6,364 | 5,648 |
+| Largest warm anonymous memory increase, KiB | 23,260 | 24,160 | 24,128 | 23,480 |
+
+Comparing like languages before taking the median, the new index
+saved 648 KiB after speech against the first fusion. Compared with
+ordinary rules, it cost 220 KiB after speech and 28.5 ms to open
+a language. Warm speech times were close. The largest measured
+memory increase with respect to the ordinary build was 548 KiB for
+Finnish. The engine can keep temporary allocation pages resident
+even after a smaller language pool has been reconstructed.
+
+For the indexed build we left all 60 reference files out of a
+source copy. The complete generated language bundle matched byte
+for byte. A build from that copy for `x86-linux-musl` also matched
+the original 64-bit Clarus on one sample per language under
+`qemu-i386` at L3, L5, L6, events and WAV output. On native x86-64
+the 576 voice cases matched all 47,866,670 WAV bytes and 847,161
+event bytes. The kernel test in QEMU matched the five expected
+audio hashes on Linux 7.3.9 x86-64.
 
 ## Reading a layout
 

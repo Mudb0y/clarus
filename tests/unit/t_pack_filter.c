@@ -61,13 +61,13 @@ static void fuzz_cf01(const uint8_t *cf, size_t cflen, const uint8_t *want, size
     free(out);
 }
 
-/* A model of format 2, or of format 3: then the header is 8 bytes longer, every table lies 8
-   bytes later, and CLM_T_YES follows, which the CLM2 stream leaves out and the decoder makes
-   again from the trees. */
+/* Formats 3 and 4 extend the format 2 header by eight bytes and add
+   CLM_T_YES. The filter leaves that table out and the decoder restores it. */
 static void test_clm2(uint32_t format)
 {
     const size_t D = clm_hdr_size(format) - 128u;         /* how much later the tables lie */
-    const size_t clm_len = 200u + D + (format == CLARUS_CLM_FORMAT ? 8u : 0u);
+    const uint32_t ranks = format == CLARUS_CLM_FORMAT ? 2u : format == CLARUS_CLM_FORMAT_INDEXED ? 1u : 0u;
+    const size_t clm_len = 200u + D + 4u * ranks;
     const size_t pool_len = 8u + ((clm_len + 7u) & ~(size_t)7u);
     static const uint8_t want_node[13] = {
         0x82, 0x00, 0x06,
@@ -101,9 +101,11 @@ static void test_clm2(uint32_t format)
         for (int i = 0; i < 5; i++)
             put16(clm + D + 188 + (size_t)i * 2u, (uint16_t)rv[i]);
     }
+    if (ranks) {
+        put32(clm + 16 + CLM_T_YES * 8, (uint32_t)(200 + D)); put32(clm + 20 + CLM_T_YES * 8, ranks);
+    }
     if (format == CLARUS_CLM_FORMAT) {
         /* The root's "yes" subtree holds two leaves, the test in it one. */
-        put32(clm + 16 + CLM_T_YES * 8, (uint32_t)(200 + D)); put32(clm + 20 + CLM_T_YES * 8, 2);
         put32(clm + D + 200, 2); put32(clm + D + 204, 1);
     }
 
@@ -158,15 +160,15 @@ static void test_clm2(uint32_t format)
         memcpy(bad, cf, cflen);
         bad[8] = 99;
         CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
-        if (format == CLARUS_CLM_FORMAT) {
-            /* The header promises a count for each test: one short, or one more, is refused. */
+        if (ranks) {
+            /* The unfilter must reject any mismatch before reconstructing ranks. */
             size_t hdr = 8u + 2u * 9u + 5u;         /* where the model's header begins in cf */
 
             memcpy(bad, cf, cflen);
-            put32(bad + hdr + 20 + CLM_T_YES * 8, 1);
+            put32(bad + hdr + 20 + CLM_T_YES * 8, ranks - 1);
             CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
             memcpy(bad, cf, cflen);
-            put32(bad + hdr + 20 + CLM_T_YES * 8, 3);
+            put32(bad + hdr + 20 + CLM_T_YES * 8, ranks + 1);
             CHECK_EQ(clarus_pk_unfilter(bad, cflen, out, pool_len), CLARUS_E_DATA);
         }
     }
@@ -1025,6 +1027,7 @@ int main(void)
 #endif
     test_clm2(CLARUS_CLM_FORMAT_V2);
     test_clm2(CLARUS_CLM_FORMAT);
+    test_clm2(CLARUS_CLM_FORMAT_INDEXED);
 #ifdef CLARUS_RULE_VM
     test_contours();
     test_band_columns();
