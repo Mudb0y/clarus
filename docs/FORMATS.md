@@ -321,8 +321,10 @@ zero. A five-bit code of zero means a literal, otherwise the upper four bits are
 one-based step number and the low bit selects subtraction. With no step table, or after
 a longer leaf, misses are literal. A byte with bit 7 set before the rANS state gives
 the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
-branch prediction. Bit 6 enables shared predictions and requires bit 4. Bit 5 must be zero. An ordinary rANS state always has bit 7
-of its first byte clear. The compiler compares all four encodings including the
+branch prediction. Bit 6 enables shared predictions and requires bit 4.
+Bit 5 enables feature-specific argument continuations and requires both
+bits 4 and 6 and a format 4 model. An ordinary rANS state always has bit 7
+of its first byte clear. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
 
@@ -359,6 +361,19 @@ the branch update. The split for an individual count pair is
 the existing count is capped at eight before the usual update. The decoder builds
 the transition and reciprocal tables once per model. The tables and extra counts
 take less than 19 KiB and are freed with the other predictions.
+
+**Feature-specific argument continuations.** The fifth encoding uses
+the feature number to predict the higher bits of long test arguments.
+For each of the three test types it divides the same 128 byte contexts
+into two groups. Given feature number `f`, the first LEB128 byte uses
+context `f % 96`. Every later byte uses `96 + (f % 32)`. Only the
+first byte borrows observations from other features. The shared
+weights are 32 for opcodes, 2 for first argument bytes, 8 for recent
+leaf ranks and 4 for shape. Count pairs halve both counts, rounding
+down, when their sum reaches 36 before an increment. Older encodings
+retain a threshold of 63. The rule for the first exception to a run
+still applies before halving. The header records the choice for each
+model and the decoder uses the same amount of predictor storage.
 
 **Set membership.** `TREE_SETS` (6) also derives the masks used in categorical tests.
 The declared bit count implies the highest member. For masks of 1 to 64 bits, remove

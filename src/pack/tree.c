@@ -14,7 +14,7 @@
 #include "pack/tree.h"
 
 enum {
-    DEPTH = 256, RECENT = 16, BRANCH = 0x10, POOLED = 0x40,
+    DEPTH = 256, RECENT = 16, BRANCH = 0x10, FEATURE_TAIL = 0x20, POOLED = 0x40,
     /* One binary decision tree per byte context. High features share a
        predictor with low ones. The actual feature byte is always retained. */
     OP = 0, EXT = OP + 96, ARG = EXT + 3, MORE = ARG + 3 * 128,
@@ -56,7 +56,7 @@ typedef struct coder {
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled;
+    bool use_rules, branch, pooled, feature_tail;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -65,7 +65,7 @@ typedef struct coder {
 #endif
 } coder;
 
-static counts updated(unsigned v, unsigned value, bool pooled)
+static counts updated(unsigned v, unsigned value, bool pooled, unsigned limit)
 {
     /* On the first exception to a run, let the new outcome matter. */
     if (pooled) {
@@ -74,8 +74,8 @@ static counts updated(unsigned v, unsigned value, bool pooled)
         if (!value && !(v & 63u) && v > 8u * 64u)
             v = 8u * 64u;
     }
-    /* Halve before incrementing so neither six-bit count overflows. */
-    if ((v & 63u) + (v >> 6) == 63)
+    /* A shorter history follows local changes in the feature mix. */
+    if ((v & 63u) + (v >> 6) >= limit)
         v = (v >> 1) & 0x7dfu;
     return (uint16_t)(v + (value ? 64u : 1u));
 }
@@ -93,8 +93,9 @@ static prediction *new_model(coder *c)
             uint32_t a = z * weight + 1u, b = o * weight + 1u;
 
             p->split[i] = (uint16_t)(a * SCALE / (a + b));
-            p->next[0][i] = updated(i, 0, c->pooled);
-            p->next[1][i] = updated(i, 1, c->pooled);
+            unsigned limit = c->feature_tail ? 36u : 63u;
+            p->next[0][i] = updated(i, 0, c->pooled, limit);
+            p->next[1][i] = updated(i, 1, c->pooled, limit);
         }
         for (unsigned i = 1; i < 128; i++)
             p->reciprocal[i] = (1u << 19) / i;
@@ -174,6 +175,8 @@ static uint8_t symbol(coder *c, counts *p, counts *local, counts *prior,
     /* Opcode (7 bits), rank (5) or first argument byte (8). */
     unsigned weight = width == 7 ? 64u : width == 5 ? 8u : 4u;
 
+    if (c->feature_tail && width != 5)
+        weight >>= 1;
     for (unsigned i = width; i-- > 0;)
         prefix = prefix * 2u + bit(c, &p[prefix], local ? &local[prefix] : NULL,
                                    prior ? &prior[prefix] : NULL, weight, (value >> i) & 1u);
@@ -392,6 +395,15 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             if (feat == 31 && !field(c, p->byte[EXT + type], NULL, s, TREE_OP, &feat))
                 return false;
             unsigned context = ARG + type * 128u + (feat & 127u);
+            unsigned tail = MORE + type;
+
+            /* Split the same 128 contexts between the initial and later
+               bytes of a test argument. The continuation of a set index
+               depends on the feature, even after the first seven bits. */
+            if (c->feature_tail) {
+                context = ARG + type * 128u + feat % 96u;
+                tail = ARG + type * 128u + 96u + (feat & 31u);
+            }
 
             for (unsigned j = 0; ; j++) {
                 counts *shared = c->pooled && !j ? p->argument[type] : NULL;
@@ -401,7 +413,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
                     return false;
                 if (arg < 128)
                     break;
-                context = MORE + type;
+                context = tail;
             }
         }
     }
@@ -430,6 +442,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.use_rules = true;
         c.branch = rules->branch;
         c.pooled = rules->pooled;
+        c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
         memcpy(c.step, rules->step, sizeof c.step);
     }
@@ -475,7 +488,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     memmove(dst + header, dst + pos, capacity - pos);
     if (rules) {
         dst[0] = (uint8_t)(128u | (c.branch ? BRANCH : 0u) |
-                           (c.pooled ? POOLED : 0u) | c.nstep);
+                           (c.pooled ? POOLED : 0u) | (c.feature_tail ? FEATURE_TAIL : 0u) | c.nstep);
         for (unsigned i = 0; i < c.nstep; i++) {
             dst[1 + i * 2] = (uint8_t)c.step[i];
             dst[2 + i * 2] = (uint8_t)(c.step[i] >> 8);
@@ -516,12 +529,13 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
     unsigned learned = rules->count;
 
     rules->count = 0;
-    for (unsigned mode = 0; candidate && mode < 3; mode++) {
+    for (unsigned mode = 0; candidate && mode < (streams.indexed ? 4u : 3u); mode++) {
         clarus_tree_rules trial = *rules;
 
         trial.count = learned;
         trial.branch = mode != 0;
-        trial.pooled = mode == 2;
+        trial.pooled = mode >= 2;
+        trial.feature_tail = mode == 3;
         trial.before_branch = size;
         size_t n = encode(streams, candidate, size, NULL, &trial);
 
@@ -546,9 +560,10 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.use_rules = true;
         c.branch = (src[0] & BRANCH) != 0;
         c.pooled = (src[0] & POOLED) != 0;
-        if (c.pooled && !c.branch)
+        c.feature_tail = (src[0] & FEATURE_TAIL) != 0;
+        if ((c.pooled && !c.branch) || (c.feature_tail && (!streams.indexed || !c.pooled)))
             return CLARUS_E_DATA;
-        c.nstep = src[0] & (127u ^ BRANCH ^ POOLED);
+        c.nstep = src[0] & 15u;
         if (c.nstep > TREE_STEPS || length < 5u + c.nstep * 2u)
             return CLARUS_E_DATA;
         c.pos = 1;

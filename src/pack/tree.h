@@ -16,6 +16,7 @@ typedef struct clarus_tree_streams {
     uint8_t *data[TREE_STREAMS];
     size_t   size[TREE_STREAMS];
     bool target_pairs;
+    bool indexed;           /* format 4 permits feature-specific continuation bytes */
 } clarus_tree_streams;
 
 enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };
@@ -23,7 +24,7 @@ enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };
 #ifdef CLARUS_HOST_TOOL
 typedef struct clarus_tree_rules {
     size_t original, before_branch;
-    bool branch, pooled;
+    bool branch, pooled, feature_tail;
     uint16_t step[TREE_STEPS];
     uint32_t hits[TREE_STEPS];
     unsigned count;

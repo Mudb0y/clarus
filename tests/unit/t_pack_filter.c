@@ -682,6 +682,54 @@ static void test_branch_predictions(void)
     check_branch_predictions(pooled, sizeof pooled);
 }
 
+/* 48 trees. The argument streams have 2, 3 and 5 bytes per test.
+   Feature 251 uses an extended opcode and the counts cross the
+   adaptation threshold several times. */
+static void test_feature_tail(void)
+{
+    uint8_t encoded[] = {
+        0xF0, 0x04, 0xF6, 0x02, 0x80, 0x55, 0x43, 0xBD, 0x86, 0x1B, 0x05, 0x2C,
+        0x03, 0x82, 0x1C, 0xFF, 0xFF, 0xFA, 0xCF, 0xE0, 0x52, 0xE0, 0x56, 0x54,
+        0x88, 0x7C, 0x1A, 0x12, 0xDA, 0xC5, 0xBD, 0xD9, 0x3E, 0x8D, 0x39, 0xBB,
+        0x63, 0x7F, 0x12, 0x63, 0x88, 0x9E, 0x90, 0xBD, 0x96, 0x63, 0x31, 0xEB,
+        0x68, 0x2D, 0x7A, 0x64, 0x07, 0xBD, 0xA1, 0xA8, 0x12, 0x6E, 0xFB, 0x55,
+        0x4E, 0x7A, 0xFA, 0xC7, 0x51, 0xF0, 0x42, 0xD5, 0xA7, 0x67, 0x6A, 0xF9,
+        0xB8, 0x7C, 0x58, 0x97, 0x83, 0x56, 0xFC, 0x28, 0x6A, 0x46, 0x67, 0x69,
+        0x01, 0xBC, 0xBC, 0x21, 0x84, 0xA3, 0xB0, 0x40, 0x4D, 0xE7, 0x95, 0x70,
+        0x8C, 0x80, 0xCD, 0x10
+    };
+    const uint8_t shape[] = { 0x36, 0x6C, 0xD9, 0xB3, 0x66, 0xCD, 0x9B };
+    const uint8_t ops[] = { 128, 160, 223, 251 }, answers[] = { 1, 2, 3, 4 };
+    const uint8_t set[] = { 165, 1 }, threshold[] = { 128, 172, 1 }, value[] = { 255, 255, 255, 255, 15 };
+    uint8_t bits[42], op[192], in[96], lt[144], eq[240], leaf[192];
+    clarus_tree_streams streams = {
+        .nodes = 336,
+        .data = { bits, op, in, lt, eq, leaf },
+        .size = { sizeof bits, sizeof op, sizeof in, sizeof lt, sizeof eq, sizeof leaf },
+        .indexed = true
+    };
+
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < 6; i++)
+        CHECK(memcmp(bits + 7 * i, shape, sizeof shape) == 0);
+    for (unsigned i = 0; i < 48; i++) {
+        CHECK(memcmp(op + 4 * i, ops, sizeof ops) == 0);
+        CHECK(memcmp(in + 2 * i, set, sizeof set) == 0);
+        CHECK(memcmp(lt + 3 * i, threshold, sizeof threshold) == 0);
+        CHECK(memcmp(eq + 5 * i, value, sizeof value) == 0);
+        CHECK(memcmp(leaf + 4 * i, answers, sizeof answers) == 0);
+    }
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    encoded[0] = 0xB0;  /* missing shared predictions */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[0] = 0xE0;  /* missing branch history */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[0] = 0xF0;
+    streams.indexed = false;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 static void test_table_v2(void)
 {
     /* 2 rows, 4 cols testing:
@@ -1037,6 +1085,7 @@ int main(void)
 #endif
     test_leaf_steps();
     test_branch_predictions();
+    test_feature_tail();
     test_table_v2();
     test_sorted();
     test_matrix();

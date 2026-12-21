@@ -1005,6 +1005,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         clarus_tree_streams streams = {
             .nodes = n_nodes,
             .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
+            .indexed = format == CLARUS_CLM_FORMAT_INDEXED,
             .size = { len_bits, len_op, len_in, len_lt, len_eq, len_lf }
         };
         streams.data[0] = expanded;

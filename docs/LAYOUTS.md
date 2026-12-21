@@ -264,10 +264,74 @@ loading by family. With family dictionaries the exact graph cut
 the number of literal tests from 1,627,460 to 1,461,110 and the
 offset graph to 1,358,908. Uncompressed bytes dropped from 6,899,349
 to 6,364,479 and 6,240,838 respectively. After compression both
-graphs cost more than the literal programs. The production branch
-stream uses 2,932,713 bytes with its specialised predictors. The
-compiler keeps those predictors. A different encoding of graph
-references could change the result.
+graphs cost more than the literal programs. The branch stream at
+`99c466f` used 2,932,713 bytes with its specialised predictors.
+A different encoding of graph references could change the result.
+
+### Predicting longer arguments
+
+The compiler emits 1,627,460 tests in the 45 fused sections. Of these,
+272,035 use a multi-byte argument. The older compressor let every
+set test share the same prediction for each byte after the first.
+The [new encoding](FORMATS.md#32-inspecting-the-reconstruction-rules)
+uses the feature to select that prediction. The highest feature
+number in this sample was 74. Reusing the top 32 of 128 contexts for
+each test type left room for all of these features. Larger feature
+numbers still work and share some prediction counts. The bytecode
+retains the original feature numbers.
+
+We extracted the six input streams from each compiled model and
+reproduced the exact starting size with the production encoder.
+Each successful trial passed a full encode and decode comparison.
+Except for the last row, the following experiments vary just one
+part of the existing encoder. Sizes include the predictor headers.
+
+| Experiment | Branch stream bytes |
+|---|---:|
+| Existing four encodings | 2,932,713 |
+| Use the same context for the first and all later argument bytes | 2,991,642 |
+| Predict later bytes from the low four bits of the preceding byte | 2,937,984 |
+| Give each test type eight additional contexts for later bytes | 2,927,949 |
+| Give each test type 32 or 64 additional contexts | 2,927,100 |
+| Halve the history counts at 15 observations | 2,970,715 |
+| Halve at 40 observations | 2,924,464 |
+| Share 128 contexts, halve at 36 and reduce the shared opcode and argument weights | 2,914,085 |
+
+The compiler tries the last combination as a fifth option in format
+4. All 45 models selected it. It adds no predictor arrays and saves
+18,628 bytes of compressed instructions. The compiler measures the
+cost for each edited model and keeps the previous encoding on a tie.
+
+We repeated the same native Linux benchmark with six rounds of
+twelve warm utterances per language. The fourth column is the
+checkpoint implementation at `99c466f`. The last column includes
+feature-specific argument coding.
+
+| Measurement | Ordinary rules | Reference | Checkpoints | New compressor |
+|---|---:|---:|---:|---:|
+| Shared library bytes on disk | 12,017,464 | 9,750,312 | 9,849,672 | 9,830,776 |
+| First engine CPU time, sum in ms | 1,748.1 | 2,099.4 | 2,112.0 | 2,103.4 |
+| Warm utterance CPU time, sum in ms | 67.10 | 64.76 | 64.89 | 65.29 |
+| Median warm anonymous memory increase, KiB | 5,340 | 6,528 | 5,648 | 5,652 |
+| Largest warm anonymous memory increase, KiB | 23,260 | 24,160 | 23,480 | 23,484 |
+
+Relative to the checkpoint build the median paired difference was
+−0.73 ms to open a language, +0.009 ms per warm utterance and +4 KiB
+after speech. These small differences do not establish a speed change.
+Compared with the ordinary rules baseline, the new compressor and
+fusion together saved 2,186,688 bytes on disk. Median paired costs
+were 26.6 ms at first use and 224 KiB after speech. The library was
+still 80,464 bytes larger than the same-platform reference.
+
+With the new reader the ordinary build measured 12,018,760 bytes.
+The benchmark uses the original ordinary build as its fixed baseline.
+Every standalone language pack matched `99c466f` byte for byte.
+The 576 voice and event comparisons and all five Linux kernel
+audio hashes matched. The 32-bit Linux build, made with the 60
+reference files absent, produced the same bundle as the native
+build. The stage and WAV comparison passed for all 15 languages
+under `qemu-i386`. Its library measured 9,688,868 bytes, which is
+specific to that target.
 
 ## Reading a layout
 
