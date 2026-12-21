@@ -14,6 +14,7 @@
  * Everything here uses integer arithmetic; time forms are evaluated by pack/clm.h (`clarus_clm_time`).
  */
 #include "model/targets.h"
+#include "model/delivery.h"
 #ifdef CLARUS_STYLE
 #include "model/style.h"
 #endif
@@ -166,72 +167,58 @@ static int form_time(const clarus_clm_tform *f, const int32_t an[CLARUS_AN_N], c
     return clarus_clm_time(f, clamped, t);
 }
 
-/* The stronger US English reduced vowels (voicing earlier after a voiceless stop, no breath,
-   4 dB louder, F1 at least 540 Hz, a fixed F2 and a narrow F1) made a schwa a full "uh":
-   computer sounded like "cumputer". Off: reduced vowels keep the models' lighter shape. */
-enum { ENUS_STRONG_REDUCED = 0 };
-
-/* Whether segment seg of a US English stretch is the sound named `name`. */
-static bool enus_sound_is(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
-                          const char *name)
+static bool enus_sound_is(const clarus_langdata *L, const clarus_seg *g, uint8_t symbol)
 {
-    const clarus_seg *g = &s->seg[seg];
-
-    return g->kind == CLARUS_SEG_PHONE && L->inv.sound != NULL && g->sound < L->inv.nsound &&
-           strcmp(L->inv.sound[g->sound].name, name) == 0;
+    if (!symbol || g->kind != CLARUS_SEG_PHONE || !L->inv.sound || g->sound >= L->inv.nsound)
+        return false;
+    const clarus_pk_sound *sound = &L->inv.sound[g->sound];
+    return sound->name[0] == symbol && sound->name[1] == 0;
 }
 
-/* A voiceless stop that opens the syllable of a US English syllabic L (people, simple, purple)
-   is released straight into it. American English gives that stop next to no aspiration, but the
-   British models the L comes from time it like a vowel's onset and give the stop a full one. Here
-   the stop's breath ends, and the L's voicing starts, 15 ms after the release: on the stop, by
-   moving its NA anchor (as enus_short_na does before a reduced vowel); on the L, by moving A. */
-static bool enus_vless_stop_l(const clarus_langdata *L, const clarus_stretch *s, uint32_t stop)
+/* Return the time to remove from both the stop's next anchor and
+   the following sound's attack. Never lengthen an already short lead. */
+static int32_t release_advance(const clarus_langdata *L, const clarus_stretch *s, uint32_t stop)
 {
+    const clarus_delivery *d = &clarus_us_delivery;
     const clarus_seg *g = &s->seg[stop];
-    const clarus_pk_sound *snd;
-
-    if (stop + 1 >= s->nseg || L->inv.sound == NULL || g->kind != CLARUS_SEG_PHONE ||
-        g->sound >= L->inv.nsound || !enus_sound_is(L, s, stop + 1, "L") ||
-        s->seg[stop + 1].syl != g->syl || s->seg[stop + 1].lead <= 15)
-        return false;
-    snd = &L->inv.sound[g->sound];
-    return snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED);
+    if (!d->release || stop + 1 >= s->nseg || g->kind != CLARUS_SEG_PHONE || g->sound >= L->inv.nsound)
+        return 0;
+    const clarus_seg *next = g + 1;
+    if (next->syl != g->syl || next->lead <= d->release || !enus_sound_is(L, next, d->follower))
+        return 0;
+    const clarus_pk_sound *snd = &L->inv.sound[g->sound];
+    return snd->klass == CLARUS_CL_STOP && !(snd->feat & CLARUS_FT_VOICED) ? next->lead - d->release : 0;
 }
 
-static bool enus_short_na_before_l(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
-                                   int32_t *an)
+static bool delivery_anchors(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                             int32_t *an, bool short_na)
 {
-    int32_t old_na = an[CLARUS_AN_NA];
-
-    if (old_na == CLARUS_ANCHOR_UNSET || !enus_vless_stop_l(L, s, seg))
-        return false;
-    an[CLARUS_AN_NA] -= s->seg[seg + 1].lead - 15;
-    if (an[CLARUS_AN_NUA] == old_na)
-        an[CLARUS_AN_NUA] = an[CLARUS_AN_NA];
-    return true;
+    if (!short_na && an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET) {
+        int32_t advance = release_advance(L, s, seg);
+        if (advance) {
+            if (an[CLARUS_AN_NUA] == an[CLARUS_AN_NA])
+                an[CLARUS_AN_NUA] -= advance;
+            an[CLARUS_AN_NA] -= advance;
+            short_na = true;
+        }
+    }
+    if (seg && an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET)
+        an[CLARUS_AN_A] -= release_advance(L, s, seg - 1);
+    return short_na;
 }
 
-static void enus_l_after_vless_stop(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
-                                    int32_t *an)
+/* The formant tracks can have a shorter approach than the voicing tracks. */
+static bool formant_anchors(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                            const int32_t *an, int32_t *an_f)
 {
-    if (seg > 0 && an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && enus_vless_stop_l(L, s, seg - 1))
-        an[CLARUS_AN_A] -= s->seg[seg].lead - 15;
-}
-
-/* The US English syllabic R after S (sure, shirt): the voicing starts at the bright, palatal
-   formants of the S and took the R's whole lead (about 40 ms) to fall to its own, which made the
-   R lighter than in work. Its formants reach their targets 10 ms after the S. The A anchor that
-   the formant tracks read is moved; the S and the R's voicing are left as they were. */
-static bool enus_r_after_s(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
-                           const int32_t *an, int32_t *an_f)
-{
-    if (seg == 0 || !enus_sound_is(L, s, seg, "R") || !enus_sound_is(L, s, seg - 1, "S") ||
+    const clarus_delivery *d = &clarus_us_delivery;
+    if (!seg || !d->lead || !enus_sound_is(L, &s->seg[seg], d->to) ||
+        !enus_sound_is(L, &s->seg[seg - 1], d->from) ||
         an[CLARUS_AN_S] == CLARUS_ANCHOR_UNSET || an[CLARUS_AN_A] == CLARUS_ANCHOR_UNSET ||
-        an[CLARUS_AN_A] <= an[CLARUS_AN_S] + 10)
+        an[CLARUS_AN_S] > INT32_MAX - d->lead || an[CLARUS_AN_A] <= an[CLARUS_AN_S] + d->lead)
         return false;
     memcpy(an_f, an, CLARUS_AN_N * sizeof *an_f);
-    an_f[CLARUS_AN_A] = an[CLARUS_AN_S] + 10;
+    an_f[CLARUS_AN_A] = an[CLARUS_AN_S] + d->lead;
     return true;
 }
 
@@ -246,7 +233,7 @@ static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, ui
                                      ? &L->inv.sound[g->sound]
                                      : NULL;
     bool is_vow = snd != NULL && (snd->klass == CLARUS_CL_VOWEL || snd->klass == CLARUS_CL_DIPHTHONG);
-    bool is_red = ENUS_STRONG_REDUCED && is_vow && (snd->feat & CLARUS_FT_REDUCED) != 0;
+    bool is_red = is_vow && (L->acoustic_donor || !clarus_us_delivery.light) && (snd->feat & CLARUS_FT_REDUCED) != 0;
     bool is_schwa = is_red && CLARUS_FT_HEIGHT(snd->feat) == 3;
     bool after_vless_stop = false;
     bool after_vless_fric = false;
@@ -293,7 +280,7 @@ static bool enus_short_na(const clarus_langdata *L, const clarus_stretch *s, uin
                                      ? &L->inv.sound[g->sound]
                                      : NULL;
 
-    if (ENUS_STRONG_REDUCED && snd != NULL && snd->klass == CLARUS_CL_STOP &&
+    if (snd != NULL && (L->acoustic_donor || !clarus_us_delivery.light) && snd->klass == CLARUS_CL_STOP &&
         !(snd->feat & CLARUS_FT_VOICED) &&
         g->syl < s->nsyl && s->syl[g->syl].seg0 == seg && seg + 1 < s->nseg &&
         an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET) {
@@ -493,9 +480,9 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     const clarus_clm *m = model_of(L);
     const clarus_seg *g;
     bool is_enus, short_na = false, is_vow = false, is_red = false, is_schwa = false;
-    bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false,
-         syl_l = false,
-         fast_r = false;
+    bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false;
+    const clarus_delivery *delivery = &clarus_us_delivery;
+    bool shaped = false, fast_formants = false;
     int32_t an_f[CLARUS_AN_N];
     clarus_ms av_cap = INT32_MAX, ah_cap = INT32_MAX;
     int rc = timed(s, seg), n = 0;
@@ -510,13 +497,16 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     g = &s->seg[seg];
     is_enus = L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010000u;
     if (is_enus) {
-        short_na = enus_short_na(L, s, seg, an) || enus_short_na_before_l(L, s, seg, an);
-        enus_l_after_vless_stop(L, s, seg, an);
+        short_na = enus_short_na(L, s, seg, an);
+        if (!L->acoustic_donor)
+            short_na = delivery_anchors(L, s, seg, an, short_na);
         enus_vowel_ctx(L, s, seg, an, &is_vow, &is_red, &is_schwa,
                        &after_vless_stop, &before_nasal);
         stop_devoiced_w = is_stop_devoiced_w(L, s, seg);
-        syl_l = enus_sound_is(L, s, seg, "L");
-        fast_r = enus_r_after_s(L, s, seg, an, an_f);
+        if (!L->acoustic_donor) {
+            shaped = enus_sound_is(L, g, delivery->sound);
+            fast_formants = formant_anchors(L, s, seg, an, an_f);
+        }
     }
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
         const clarus_clm_tform *forms;
@@ -590,7 +580,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 int32_t v = rec[1 + k];
 
                 rc = form_time(&forms[k],
-                               fast_r && tr >= CLARUS_T_F1 && tr <= CLARUS_T_B5 ? an_f : an, &t);
+                               fast_formants && tr >= CLARUS_T_F1 && tr <= CLARUS_T_B5 ? an_f : an, &t);
                 if (rc != 0)
                     return rc;
                 if (short_na && is_env_tr && t > an[CLARUS_AN_NA])
@@ -615,17 +605,14 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 else if (tr == CLARUS_T_AH && is_red && after_vless_stop &&
                          an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && t >= an[CLARUS_AN_A])
                     v = 0;
-                /* The syllabic L (table, simple, people), which the British models lend, is
-                   narrow and as loud as a vowel there: it sounds like "oo" (tabool). A higher F1,
-                   wider F2 and F3 and 5 dB less voicing make it a lateral again. */
-                else if (syl_l && tr == CLARUS_T_F1)
-                    v += 50;
-                else if (syl_l && tr == CLARUS_T_B2)
-                    v += 100;
-                else if (syl_l && tr == CLARUS_T_B3)
-                    v = 400;
-                else if (syl_l && tr == CLARUS_T_AV && v > 5)
-                    v -= 5;
+                else if (shaped && tr == CLARUS_T_F1)
+                    v += delivery->f1_add;
+                else if (shaped && tr == CLARUS_T_B2)
+                    v += delivery->b2_add;
+                else if (shaped && tr == CLARUS_T_B3)
+                    v = delivery->b3;
+                else if (shaped && tr == CLARUS_T_AV && v > delivery->av_sub)
+                    v -= delivery->av_sub;
                 if (n == cap)
                     return CLARUS_E_LIMIT;
                 out[n].t = t;
