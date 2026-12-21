@@ -87,3 +87,42 @@ marked `verb-noun`. It encodes 32,160 forms as 8,040 families and
 lists 1,710 individually. Those changes reduce the checked-in source
 from 1,064,234 to 223,303 bytes. They preserve the packed table in
 each dialect.
+
+## Where spelling families stop
+
+The [US lexicon](../lang/enus/data/lexicon.tsv) and the
+[British lexicon](../lang/engb/data/lexicon.tsv) share 125,605 spellings
+at `74a9578`. Only 72,472 have identical ordered pronunciation lists.
+For 1,236 spellings even the number of readings differs. The comparison
+is of written phone codes. Their acoustic realization depends on the
+language.
+
+For example, US `walk` has two readings, `.1wck` and `.1wak`. British
+`walk` has one, `.1wck`. Both dialects list only `.1wckt` for `walked`.
+Adding a final `t` to every base reading would add an unattested reading
+to the US table. Keep pronunciation variants in their own dialect,
+even when the spelling pattern and noun tags agree. This also keeps
+the separate lexicon source notices with their data.
+
+To count exact matches, preserve the order of variants within a word.
+
+```sh
+python3 -B - <<'END'
+from collections import defaultdict
+from pathlib import Path
+
+def lexicon(tag):
+    rows = defaultdict(list)
+    for line in Path(f"lang/{tag}/data/lexicon.tsv").read_text().splitlines():
+        if line.startswith("#"):
+            continue
+        word, phones = line.split("\t")
+        rows[word].append(phones)
+    return rows
+
+us, gb = lexicon("enus"), lexicon("engb")
+both = us.keys() & gb.keys()
+print(len(both), sum(us[w] == gb[w] for w in both),
+      sum(len(us[w]) != len(gb[w]) for w in both))
+END
+```

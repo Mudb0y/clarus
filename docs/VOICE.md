@@ -85,6 +85,13 @@ The independent reference supplies the expected program, including
 the original checks. `zig build check-rules` compares all five program
 sections in each language.
 
+For an audible test, build `-Dlangs=enus` in a disposable copy with
+the 109% edit. Use `clarus-stage -L enus -v 2 --emit L5=points.tsv
+-w voice.wav -- 'Take a walk.'` in each build. The edit changes eight
+F1 targets, including 321 to 327 Hz and 374 to 381 Hz. Target times,
+entry numbers, the L3 plan and the LE events stay identical.
+Preset 1 gives the original samples and traces in both builds.
+
 The measurements and output statistics describe the Clarus models at
 `74a9578`. Their earlier provenance has not been independently verified.
 The shared settings, curve notation and compiler were derived here from

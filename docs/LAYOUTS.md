@@ -46,6 +46,9 @@ build with `-Drule-vm=false` uses the original models.
 
 ## Fusing rule answers with diagnostic maps
 
+For the later migration of voice setup, pitch adjustments and English
+verb families, see the [comparison with `74a9578`](COMPATIBILITY.md).
+
 The compiler can emit one program to select a result and another
 to identify its diagnostic entry. With `-Dfuse-rules`, it can make
 one decision supply both. Editable `ReleaseSmall` builds enable fusion

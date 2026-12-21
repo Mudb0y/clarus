@@ -338,6 +338,7 @@ On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon
 
 - [Editing speech rules](docs/RULES.md) covers pronunciation, timing, pitch, acoustic targets, [English word groups](docs/RULES.md#english-word-groups) and [verb families](docs/VERBS.md).
 - [Build a voice](docs/STYLE.md) and hear how stress affects pitch, vowel reduction and transitions.
+- [Compatibility checks and measurements](docs/COMPATIBILITY.md) cover the default speech programs and the optional Linden voice.
 - [Building without reference trees](docs/LAYOUTS.md) explains the smaller compiler option, its [measured costs](docs/LAYOUTS.md#choosing-the-release-build) and the equivalence checks.
 - [docs/api.md](docs/api.md) — The C API: engines, languages and voices, parameters, speaking and streaming, events, cancelling, dictionaries, and moving from ECI.
 - [docs/using.md](docs/using.md) — Building, `clarus` CLI options, and annotations.
