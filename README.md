@@ -76,6 +76,7 @@ Key options:
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
 - **`-Drule-vm=false`** selects the reference trees for comparison. The default build uses `.rules` and [diagnostic layouts](docs/LAYOUTS.md) for all 1,501 outputs. It needs `voice.clm` for voice setup and can build without any of the 60 tree files. Many rules still encode measured exceptions.
+- **`-Dfuse-rules`** [combines compatible rule answers with their diagnostic maps](docs/LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps). It makes the editable library smaller on disk at a cost in startup time and memory. Use the same switch with `zig build check-rules`.
 - **`-Dprocedural`** enables experimental acoustic data reconstruction. Use `-Drule-vm=false -Dprocedural` to run the experiment on the reference trees.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
 - **`-Dlangs="..."`:** Space-separated subset of language tags (first is the default language). Defaults to every language in `lang_order` (`build.zig`) that has `lang/<tag>/module.zon`.

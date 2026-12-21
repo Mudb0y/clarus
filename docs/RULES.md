@@ -99,6 +99,9 @@ python3 tools/dev/compare_speech.py zig-out/reference zig-out/editable --voice-s
 
 The reference build reads the original trees. It is smaller on x86-64 Linux.
 The default prioritizes direct editing and keeps diagnostic entry numbers.
+For a smaller editable build try [`-Dfuse-rules`](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps).
+It keeps the same rule sources and entry numbers. Compare memory and
+first-use time as well as file size before choosing it.
 The independent `-Dprocedural` option enables the acoustic storage experiment.
 Explicit segment programs take priority when present.
 

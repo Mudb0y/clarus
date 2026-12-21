@@ -120,6 +120,7 @@ struct clarus_datac {
     /* The feature lists of a --schema file, in place of the engine's own. */
     bool             schema_file;
     bool             procedural;
+    bool             fuse_rules;
     bool             check;
     bool             preview;      /* Source evaluation only. Report shadowed clauses as warnings. */
     const char      *coverage;     /* Track and input feature for the proof report. */

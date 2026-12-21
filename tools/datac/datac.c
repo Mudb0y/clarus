@@ -355,9 +355,9 @@ static int write_embed(const char *path, const char *symbol, const uint8_t *pack
 
 static void usage(FILE *out)
 {
-    fputs("usage: clarus-datac [--procedural | --schema FILE] [--root DIR] -o OUT [--embed SYMBOL] FILE...\n"
+    fputs("usage: clarus-datac [--procedural | --schema FILE] [--root DIR] [--fuse-rules] -o OUT [--embed SYMBOL] FILE...\n"
           "       clarus-datac --bundle [--procedural] [--rules] -o OUT.c [TAG=PACK...]\n"
-          "       clarus-datac [--schema FILE] [--root DIR] --check [--against PACK] FILE...\n"
+          "       clarus-datac [--schema FILE] [--root DIR] [--fuse-rules] --check [--against PACK] FILE...\n"
           "       clarus-datac --audit-rules PACK\n"
           "       clarus-datac --list-groups FILE...\n"
           "       clarus-datac [--schema FILE] --coverage TRACK/FEATURE FILE...\n"
@@ -411,6 +411,7 @@ int main(int argc, char **argv)
         else if (strcmp(a, "--list-groups") == 0) groups = true;
         else if (strcmp(a, "--kinds") == 0)      kinds = true;
         else if (strcmp(a, "--procedural") == 0) dc.procedural = true;
+        else if (strcmp(a, "--fuse-rules") == 0) dc.fuse_rules = true;
         else if (strcmp(a, "--rules") == 0)      rules = true;
         else if (strcmp(a, "--bundle") == 0)     bundle = true;
         else if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
@@ -459,6 +460,7 @@ int main(int argc, char **argv)
         (dc.coverage && (kinds || bundle || !nfile || !strchr(dc.coverage, '/'))) ||
         (dc.preview && (!eval || pack_path || kinds)) ||
         (against && (!check || kinds)) ||
+        (dc.fuse_rules && (bundle || kinds || (!out && !check))) ||
         (dc.symbols && (!pack_path || (!explain && !eval) || kinds)) ||
         (rules && (!bundle || kinds)) || (dc.procedural && (!out || kinds || schema))) {
         usage(stderr);

@@ -799,6 +799,14 @@ Declared in `src/pack/clm_int.h`: a header (`magic` `"CLMB"`, `format`, `size`, 
 | 2 | 128 bytes | 14 (0–13) | `NODE` holds bytecode (`clm_v2_decode_node`): variable-length tests whose jump gives the size of the "yes" subtree, and leaves of 1–5 bytes. `SET` is `clm_set_v2` (loose values follow the bit words in `BITS`); `CHECK` is a byte stream. A leaf's number is found by counting the leaves of every subtree the walk passes over, so it costs the size of the tree |
 | 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
 
+For format 3 branch programs (integer type 1 and record type 2),
+byte 7 of the 20-byte output descriptor records whether the compiler
+[fused a rule program with its diagnostic map](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps).
+The compiler writes 1 for a fused output and zero otherwise. The
+marker is for auditing. It changes neither the instruction format
+nor the evaluator. The diagnostic map supplies the tests and ordinal
+positions. The rules supply the results.
+
 The experimental rule build extends format 3 with output type 5
 (`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
 `b` is zero and `c` is one. The output retains its feature set and unit. Durations must be nonnegative.
@@ -1111,9 +1119,16 @@ compares schema, count, size and payload for each supplied `rules/seg`,
 `model/timing`, `model/pitch` and `model/targets` section. The pack may
 contain additional sections. Its source manifest may differ.
 
+`--fuse-rules` applies to `-o` and `--check`. Use the same switch on
+both sides of a comparison with `--against`. The output path uses
+layouts. The check path verifies rule answers against the reference
+before comparing compiled sections. A plain reference model passed
+to `-o` cannot acquire the fused marker by enabling this option.
+
 `--audit-rules` verifies the pack and opens each `model/` section.
-It counts fixed and programmable outputs and names each remaining
-integer or record tree. It fails on a remaining tree, an invalid
+It counts fixed and programmable outputs, reports fused maps separately
+and names each remaining unmarked integer or record tree. It fails on
+an unmarked tree, an invalid
 model or a pack without any model rule outputs. It excludes tables,
 formulas and the separate segment VM from the count. The audit
 examines only the sections present. Use `--check` with the sources

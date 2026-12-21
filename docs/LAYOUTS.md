@@ -44,6 +44,111 @@ It includes diagnostic entries and self-tests. Source manifests differ
 because each compiler invocation reads different files. The reference
 build with `-Drule-vm=false` uses the original models.
 
+## Fusing rule answers with diagnostic maps
+
+The usual compiler emits one program to select a result and another
+to identify its diagnostic entry. With `-Dfuse-rules`, the compiler
+can make one decision supply both. The installed library still needs
+only the rules, layouts and usual supporting data to build. The
+separate check uses the references.
+
+```sh
+zig build -Doptimize=ReleaseSmall --prefix zig-out/ordinary -j1
+zig build -Doptimize=ReleaseSmall -Dfuse-rules --prefix zig-out/fused -j1
+zig build check-rules -Dfuse-rules -j1
+python3 -B tools/dev/compare_speech.py zig-out/ordinary zig-out/fused --voice-sweep --jobs 1
+python3 -B tools/dev/bench_speech.py zig-out/ordinary zig-out/fused --language fi-FI
+```
+
+For a single stage add `--fuse-rules` to both the `-o` and `--check`
+commands above. Keep using the source viewer to find a rule by
+line number. The viewer compiles its inputs in source order and
+checks the answer and entry. A query against a fused pack shows
+the compiled branch path.
+
+The compiler partitions the inputs wherever a rule or layout test
+changes truth value. During this check it records the answer at
+each reached entry, after resolving contours, record numbers and
+span choices. If every region reaching a given entry yields the
+same result, the compiler can store that result there. The branch
+bytecode and its diagnostic counts use the existing
+[format 3 encoding](FORMATS.md). An impossible path keeps its
+ordinal and reuses a valid neighbouring operand. No input selects it.
+
+An edit can introduce a new distinction. In Canadian French
+[`transition-target`](../lang/frca/data/timing.rules), change the
+head-size threshold from 65 to 64. With `snd_prev=38 p_type=8
+snd_next=0`, sizes 63 and 64 still reach entry 6 of `lead.target`.
+Now 63 turns the target off and 64 turns it on. The compiler retains
+both programs for that output. Other outputs can still fuse. The
+[regression test](../tests/vectors/pack/t_fuse.zig) also changes an
+answer without splitting an entry and checks that fusion still works.
+
+The first implementation tries selectors with at least 16 diagnostic
+entries. This cutoff is a heuristic. Small selectors, fixed settings,
+accent tables and the phoneme VM keep their existing representations.
+The branch representation saves space on disk. It can cost more to
+open a language and keep it resident, since each test gets a four-byte
+count when the language family is unpacked. These counts add no bytes
+to the compressed branch stream.
+
+### Measurements for the first fused build
+
+The comparison used all languages on native x86-64 Linux, Zig 0.17.1,
+`-Doptimize=ReleaseSmall -Dwerror`. The ordinary build used Clarus
+`1ef04e1`. The reference build used `-Drule-vm=false` at `1da6ec7`.
+The change between these two commits affects only editable phone
+programs, their tools, tests and guides. The reference build reads
+the same original measurements. Historical training provenance
+remains unverified.
+
+| Measurement | Ordinary rules | Fused rules | Reference |
+|---|---:|---:|---:|
+| Shared library bytes on disk | 12,017,464 | 9,850,376 | 9,750,312 |
+| First engine CPU time, sum in ms | 1,744.9 | 2,107.0 | 2,090.3 |
+| Warm utterance CPU time, sum in ms | 67.13 | 65.33 | 65.67 |
+| Largest warm anonymous memory increase, KiB | 23,260 | 24,128 | 24,160 |
+
+Run [the Linux benchmark](../tools/dev/bench_speech.py) with the
+three prefixes, `--rounds 6 --repeats 12`. We pinned it to one CPU.
+It rotates the builds and uses a fresh process for each language
+and round. Timing starts after loading the library. Each process
+speaks one warm-up sentence, then repeats the same sentence 12
+times with audio discarded. Each sum uses a single median per
+language. Memory is the change in anonymous resident pages since
+loading the library, measured after speaking. These short samples
+do not estimate peak memory or predict speed on every machine.
+
+| Stage | Outputs | Fused | Diagnostic entries in fused outputs |
+|---|---:|---:|---:|
+| Timing | 231 | 101 | 580,779 |
+| Pitch | 606 | 349 | 217,287 |
+| Acoustic targets | 648 | 472 | 830,316 |
+
+The selector checks compared 2,547,870 regions. All 15 languages
+passed the comparison of the four program sections against a build
+with reference checks enabled. In particular, 378 unreachable
+entries in the selector maps retain their positions. The compiled
+values for such entries carry no claim about historical predictions.
+The voice sweep matched original Clarus `36d248a` on all 576 WAV
+and event pairs. All five Linux 7.3.9 x86-64 kernel self-test hashes
+matched in QEMU.
+
+All eleven compressed language families got smaller. Together they
+fell from 10,845,716 to 8,678,612 bytes. Their expanded pools grew
+from 52,843,792 to 56,619,536 bytes. The engine loads families as
+needed. The median per-language increase after speaking was 868 KiB.
+The branch counts alone occupy 6,509,840 bytes across all 45 model
+sections. Of 1,627,460 counts, 5,655 exceed 255. Keeping small counts
+in a single byte is a possible memory saving.
+
+An earlier prototype assigned record numbers in encounter order and
+produced a 9,843,784-byte library. A layout and a reference can
+introduce equivalent records in different orders. The integrated
+compiler keeps the deterministic assignment used in the ordinary
+build, so the complete sections remain comparable byte for byte.
+The prototype also lacked the origin marker for the pack audit.
+
 ## Reading a layout
 
 Each file starts with the [data header](FORMATS.md) and `#: kind layout`

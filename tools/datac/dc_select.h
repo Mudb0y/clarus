@@ -27,8 +27,10 @@ typedef struct dc_action {
 /* Keep polarity separate from all fifteen bits of the predicate ID.
    The writer chooses an encoding once diagnostics are known. */
 enum { DC_TEST_ID = CLM_EXT_ID, DC_NEGATE = CLM_EXT_SIGN };
+enum { DC_UNSEEN, DC_UNIFORM, DC_MIXED };
 typedef struct dc_clause {
     uint8_t n;
+    uint8_t binding;              /* For a trace row, is its result constant across all regions? */
     uint16_t ops[CLM_STREAM];
     uint32_t result;
 } dc_clause;
@@ -74,7 +76,7 @@ typedef struct dc_select {
     const clarus_datac_file *file;
     const char *name;
     int line;
-    bool shaped, placement, timed;
+    bool shaped, placement, timed, fused;
     dc_band *band;
     enum { DC_RECORD, DC_LENGTH, DC_SPLIT, DC_TARGET, DC_OWNER, DC_COUNT, DC_HEIGHT, DC_DURATION } result;
     int32_t units;                  /* ticks per ms for durations */
@@ -84,7 +86,7 @@ typedef struct dc_select {
         uint16_t terms, total, rules;
         uint8_t traces;
     } header;
-    unsigned test_cap, rule_cap, words;
+    unsigned test_cap, rule_cap, program_bytes;
     dc_predicate *tests;
     dc_clause *rules, *traces;
     uint16_t *ref_test;

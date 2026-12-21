@@ -671,6 +671,18 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
         }
         result = s->band->records[pair];
     }
+    /* A rule edit can split one diagnostic entry into several answers.
+       Collect the final value after resolving spans and contours. The
+       trace is shared with the temporary view used to prove contours. */
+    if (dc->fuse_rules && !q->model) {
+        dc_clause *row = s->traces + n->no;
+        if (row->binding == DC_UNSEEN) {
+            row->binding = DC_UNIFORM;
+            row->result = result;
+        } else if (row->result != result) {
+            row->binding = DC_MIXED;
+        }
+    }
     if (dc->check && result != (unsigned)n->test.arg) {
         if (s->band && !s->actions[j].width)
             clarus_datac_error(dc, s->file, s->lines[span], "%s selected this span with %dHz at line %d",
@@ -897,7 +909,7 @@ static bool prove(clarus_datac *dc, const dc_select *s, const clarus_clm *model,
                 s->file->path, s->lines[first], s->name, shadowed, shadowed == 1 ? "" : "s");
     if (model)
         printf("%s: %s matches in %u regions, %d diagnostic entries, %u program bytes\n",
-               dc->tag, s->name, q.cells, s->nentry, 4u * s->words);
+               dc->tag, s->name, q.cells, s->nentry, s->program_bytes);
     return true;
 }
 

@@ -75,6 +75,7 @@ const Config = struct {
     werror: bool,
     procedural: bool = false,
     rule_vm: bool = false,
+    fuse_rules: bool = false,
     /// The C library's headers, for a target without a C library (UEFI).
     libc_include: ?LazyPath = null,
     /// The flags of every C file of the target build.
@@ -151,6 +152,7 @@ pub fn build(b: *Build) void {
 
     const config: Config = .{
         .rule_vm = b.option(bool, "rule-vm", "Use editable speech rules and layouts (default on, false selects the reference trees)") orelse true,
+        .fuse_rules = b.option(bool, "fuse-rules", "Compile compatible rule answers into their diagnostic maps") orelse false,
         .procedural = b.option(bool, "procedural", "Try verified handwritten speech rules") orelse false,
         .target = target,
         .optimize = optimize,
@@ -159,6 +161,7 @@ pub fn build(b: *Build) void {
         .libc_include = libc_include,
         .flags = coreFlags(b, target.result, optimize, sanitize, werror),
     };
+    if (config.fuse_rules and !config.rule_vm) fatal("-Dfuse-rules requires -Drule-vm", .{});
     const version = libraryVersion(b);
 
     const host = Host.create(b, werror);
@@ -918,6 +921,10 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         const compare = b.addRunArtifact(host.datac);
         compare.setCwd(b.path("."));
         compare.addArg("--check");
+        if (config.fuse_rules) {
+            pack.addArg("--fuse-rules");
+            compare.addArg("--fuse-rules");
+        }
         for ([_][]const u8{ "phones.tsv", "phones-features.tsv", "mouth.tsv", "codes-core.tsv", "codes.tsv" }) |base| {
             const path = b.fmt("lang/{s}/data/{s}", .{ lang, base });
             compare.addArg(path);

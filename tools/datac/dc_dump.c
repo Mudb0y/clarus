@@ -49,7 +49,7 @@ int dc_audit_rules(const char *path)
 {
     clarus_pack p;
     uint8_t *mem;
-    unsigned rules = 0, trees = 0;
+    unsigned rules = 0, trees = 0, fused = 0;
     if (dc_pack_load(path, &p, &mem) != 0)
         return -1;
     for (uint32_t i = 0; i < p.nsection; i++) {
@@ -68,6 +68,10 @@ int dc_audit_rules(const char *path)
         for (int j = 0; j < clarus_clm_outputs(&e); j++) {
             unsigned type = out[j].type;
             if (type == CLM_O_TREE_INT || type == CLM_O_TREE_REC) {
+                if (h->format == CLARUS_CLM_FORMAT && out[j].source == CLM_SOURCE_FUSED) {
+                    fused++;
+                    continue;
+                }
                 fprintf(stderr, "%s: %s/%s still uses a tree\n", path, d->name, clarus_clm_output_name(&e, j));
                 trees++;
             } else if (type != CLM_O_TABLE && type != CLM_O_FORM) {
@@ -76,11 +80,13 @@ int dc_audit_rules(const char *path)
         }
     }
     free(mem);
+    if (fused)
+        printf("%s: %u fused rule maps using branch bytecode\n", path, fused);
     printf("%s: %u rule output%s, %u tree output%s\n", path, rules, rules == 1 ? "" : "s",
            trees, trees == 1 ? "" : "s");
-    if (!rules && !trees)
+    if (!rules && !fused && !trees)
         fprintf(stderr, "%s: no model rule outputs to audit\n", path);
-    return rules && !trees ? 0 : -1;
+    return (rules || fused) && !trees ? 0 : -1;
 }
 
 /* The source manifests differ. Compare every byte of the verified

@@ -1966,6 +1966,39 @@ static void write_tests(model *m, const outdef *o, clm_guard *t, const dc_predic
     }
 }
 
+/* The layout already selects the exact diagnostic entry. When the proof
+   found one answer per reachable entry, emit that decision only once.
+   Leave a split entry to the two-program VM. Small outputs stay there
+   too, so the common short adjustment programs can still share code. */
+static void fuse_rules(model *m, outdef *o)
+{
+    dc_select *s = o->select;
+    if (!s || s->nentry < 16)
+        return;
+    int first = -1;
+    for (int i = 0; i < s->nentry; i++) {
+        if (s->traces[i].binding == DC_MIXED)
+            return;
+        if (first < 0 && s->traces[i].binding == DC_UNIFORM)
+            first = i;
+    }
+    if (first < 0)
+        return;
+    /* Contradictory paths keep their ordinal and a valid operand. Even
+       for --check, never copy a leaf value from the reference file. */
+    uint32_t result = s->traces[first].result;
+    for (int i = 0; i < o->nnode; i++) {
+        clm_node *p = m->node + o->first + i;
+        if (p->op == CLM_N_LEAF) {
+            const dc_clause *row = s->traces + p->no;
+            if (row->binding == DC_UNIFORM)
+                result = row->result;
+            p->arg = (int32_t)result;
+        }
+    }
+    s->fused = true;
+}
+
 static uint8_t *write_model(model *m, size_t *size)
 {
     clarus_datac *dc = m->dc;
@@ -2198,7 +2231,7 @@ static uint8_t *write_model(model *m, size_t *size)
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = &m->out[i];
 
-            if (o->what != OUT_TREE || o->setting || o->accent || o->select)
+            if (o->what != OUT_TREE || o->setting || o->accent || (o->select && !o->select->fused))
                 continue;
             for (int k = o->first; k < o->first + o->nnode; k++) {
                 if (m->node[k].op == CLM_N_IN)
@@ -2257,7 +2290,7 @@ static uint8_t *write_model(model *m, size_t *size)
 
             eo->name = blob_str(&b, o->name);
             eo->unit = (uint8_t)o->unit;
-            if (o->select) {
+            if (o->select && !o->select->fused) {
                 dc_select *s = o->select;
                 dc_select_order(s, set_remap);
                 uint32_t bytes = write_clauses(NULL, o);
@@ -2269,7 +2302,8 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->a = b.n[CLM_T_INT];
                 clm_select header = stream_header(s);
                 unsigned words = clm_header_words(&header);
-                eo->b = s->words = words + s->header.total + (bytes + 3u) / 4u;
+                eo->b = words + s->header.total + (bytes + 3u) / 4u;
+                s->program_bytes = 4u * eo->b;
                 eo->c = (uint32_t)s->nentry;
                 clm_select *p = blob_add(&b, CLM_T_INT, eo->b);
                 *p = header;
@@ -2323,6 +2357,10 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->a = tree_off[i];
                 eo->b = tree_len[i];
                 eo->c = (uint32_t)o->nleaf;
+                if (o->select) {
+                    eo->source = CLM_SOURCE_FUSED;
+                    o->select->program_bytes = eo->b + 4u * (eo->c - 1u);
+                }
             } else if (o->what == OUT_TABLE) {
                 eo->type = CLM_O_TABLE;
                 eo->set = o->table->set >= 0 ? (uint8_t)o->table->set : CLM_NO_SET;
@@ -2954,6 +2992,9 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         if (clarus_datac_errors(dc) != errors)
             return;
     }
+    if (dc->fuse_rules && (m->layout || dc->check))
+        for (int i = 0; i < m->nout; i++)
+            fuse_rules(m, m->out + i);
     bytes = write_model(m, &size);
     if (clarus_datac_errors(dc) != errors)
         return;

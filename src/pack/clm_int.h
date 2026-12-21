@@ -164,12 +164,16 @@ static inline bool clm_block_result(unsigned type, uint32_t *op)
 enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler held the values to */
 #define CLM_NO_SET 0xFFu
 
+/* Origin of a format 3 branch program, for the host's rule audit.
+   The evaluator uses the same bytecode in either case. */
+enum { CLM_SOURCE_FUSED = 1 };
+
 typedef struct clm_out {
     uint32_t name;          /* in CLM_T_STR                                                       */
     uint8_t  type;          /* CLM_O_*                                                            */
     uint8_t  set;           /* the feature set a tree or a keyed table reads; else CLM_NO_SET     */
     uint8_t  unit;          /* CLM_U_*                                                            */
-    uint8_t  reserved;
+    uint8_t  source;        /* CLM_SOURCE_FUSED for a proven rule map, otherwise zero             */
     uint32_t a;             /* tree: first node. table: the table. form: first step. fixed: value */
     uint32_t b;             /* tree: node count.   table: 0.           form: step count           */
     uint32_t c;             /* tree: leaf count.   table: 0.           form: input count          */
