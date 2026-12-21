@@ -1712,6 +1712,9 @@ static bool after_flap(const clarus_langdata *L, const clarus_stretch *u, uint32
         return false;
     a = (uint8_t)L->inv.phoneme[u->phone[p1 - 2].ph].sym[0];
     b = (uint8_t)L->inv.phoneme[u->phone[p1 - 1].ph].sym[0];
+    if (a == 'r' && p1 >= p0 + 3 && u->phone[p1 - 3].ph < L->inv.nphoneme &&      /* start her */
+        en_is_nucleus((uint8_t)L->inv.phoneme[u->phone[p1 - 3].ph].sym[0]))
+        a = (uint8_t)L->inv.phoneme[u->phone[p1 - 3].ph].sym[0];
     return en_is_nucleus(a) && strchr("NML", a) == NULL && (b == 't' || b == 'd');
 }
 

@@ -8,8 +8,8 @@
        i/u (roach-2009 ch. 12; for `to`, before unstressed vowels only) or preconsonantal x/X;
      - semi-auxiliaries before `to` (quirk-1985 ch. 3: `have`/`has`/`had`, `used`, `supposed`)
        undergo regressive coda devoicing (roach-2009 ch. 13: -> f/s/t/st);
-     - US English only: intervocalic word-final t/d flaps to F before a vowel-initial word in the
-       same phrase.
+     - US English only: word-final t/d after a vowel, or a vowel and r, flaps to F before a
+       vowel-initial word in the same phrase.
    Words marked `reduced` that lack a weak form (e.g. non-lexicon or annotated words) revert to
    `weak`. */
 #include "phrase.h"
@@ -99,7 +99,7 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     clarus_word *x = &u->word[w];
     bool last = w + 1 >= u->nword || u->word[w + 1].phrase != x->phrase;
     bool fn = (x->accent == reduced || x->accent == weak) && !(x->flags & CLARUS_W_PRON);
-    uint32_t p0, p1, q0, q1;
+    uint32_t p0, p1, q0, q1, v;
 
     phones_of(u, w, &p0, &p1);
     if (fn && !last && x->nsyl == 1 && (uint32_t)x->syl0 < u->nsyl)
@@ -164,8 +164,13 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     /* guard against double flapping across a single reduced vowel (e.g. needed it, accredit a) */
     if (p1 - p0 >= 3 && u->phone[p1 - 3].ph == (uint16_t)flap)
         return;
+    /* after a vowel and its r as well (start of, part of, hard of hearing), as inside a word
+       (party) */
+    v = p1 - 2;
+    if (v > p0 && ph_is(d, u->phone[v].ph, "r") && is_nucleus(d, u->phone[v - 1].ph))
+        v--;
     if ((u->phone[p1 - 1].ph == (uint16_t)t || u->phone[p1 - 1].ph == (uint16_t)dd) &&
-        is_nucleus(d, u->phone[p1 - 2].ph) && !ph_is(d, u->phone[p1 - 2].ph, "NML") &&
+        is_nucleus(d, u->phone[v].ph) && !ph_is(d, u->phone[v].ph, "NML") &&
         is_nucleus(d, u->phone[q0].ph))
         u->phone[p1 - 1].ph = (uint16_t)flap;
 }
