@@ -16,7 +16,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 import compare_stages
 
 
-def render(prefix, path, plan=None):
+def render(prefix, path, plan=None, text="Take a walk."):
     path.mkdir()
     cmd = [prefix / "tools/clarus-stage", "-L", "enus", "-v", "2",
            "-w", path / "voice.wav"]
@@ -25,7 +25,7 @@ def render(prefix, path, plan=None):
     if plan:
         cmd.extend(["--force", f"L3={plan}"])
     else:
-        cmd.extend(["--", "Take a walk."])
+        cmd.extend(["--", text])
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
     return path
 
@@ -60,6 +60,20 @@ def verify(base, styled, output):
     for artifact in ("voice.wav", "L6.tsv", "LE.tsv"):
         check((old / artifact).read_bytes() != (new / artifact).read_bytes(), f"unchanged {artifact}")
 
+    verify_fixed(base, styled, output, old, {"F0", "F1"})
+
+    # A light schwa after /k/ has no explicit F2 or F3 targets. After /l/
+    # the same weak vowel has all three, and is again segment 3.
+    example = output / "friend"
+    example.mkdir()
+    other = render(base, example / "base", text="Call a friend.")
+    verify_fixed(base, styled, example, other, {"F0", "F1", "F2", "F3"})
+
+
+def verify_fixed(base, styled, output, old, expected):
+    before = rows(old, "L3")
+    check(before[3]["sound"] == "x" and before[3]["syll_stress"] == "0",
+          "expected a weak vowel at segment 3")
     # Reuse the same plan on BOTH sides. This isolates operations on pitch
     # and formants from the effects of timing on target selection.
     fixed = [render(p, output / name, old / "L3.tsv")
@@ -89,7 +103,7 @@ def verify(base, styled, output):
         if value != got and target not in seen:
             print(f"Fixed timing, segment {seg} {target} {value} -> {got}")
             seen.add(target)
-    check({"F0", "F1", "F2"} <= seen, "missing pitch or vowel edits")
+    check(expected <= seen, f"missing pitch or vowel edits {expected - seen}")
 
 
 def check_languages(base, styled):
@@ -119,7 +133,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("base", type=Path)
     parser.add_argument("styled", type=Path)
-    parser.add_argument("--out", type=Path, help="keep the four renders in a new directory")
+    parser.add_argument("--out", type=Path, help="keep the renders in a new directory")
     parser.add_argument("--all-languages", action="store_true", help="also check all 15 language samples")
     args = parser.parse_args()
     if args.out:
