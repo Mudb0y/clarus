@@ -499,6 +499,7 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     };
     const trees = [_][]const u8{ "realise.clm", "timing.clm", "pitch.clm", "targets.clm", "voice.clm" };
     try t.write(t.fmt("{s}/lang/voice.rules", .{dry}), "");
+    try t.write(t.fmt("{s}/lang/en/verbs.rules", .{dry}), "");
     for (scripts ++ trees) |name|
         try t.write(t.fmt("{s}/lang/enus/data/{s}", .{ dry, name }), "");
     for ([_]bool{ true, false }) |vm| {
@@ -506,6 +507,7 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
         const mode = if (vm) "the default build" else "the reference build";
         d.must(mode, &.{"pack_enus.pack"});
         const pack = "pack_enus.pack";
+        if (!hasPackRun(d.out, pack, "lang/en/verbs.rules")) bad(t, "{s} omitted shared verb forms", .{mode});
         if (hasPackRun(d.out, pack, "lang/voice.rules") != vm) bad(t, "{s} selected the wrong shared voice input", .{mode});
         for (scripts) |name| {
             if (hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})) != vm)
