@@ -15,6 +15,14 @@ spell o~ o~ N
 # link-next appends the sound named by the following phone. See docs/SEGMENTS.md.
 contexts
 
+# Shared decisions inferred from Clarus 1da6ec7. See docs/SEGMENTS.md.
+pattern z-at-word-join
+  within next z
+    when after word -> link z
+    otherwise plain
+  end
+end
+
 # At a word join a consonant may be suppressed, retained, or linked.
 # Linking keeps the sound with its source word. Some contexts also
 # supply a second linked sound. The exceptions below are empirical.
@@ -1590,10 +1598,7 @@ on l
     when two-back !p,t,d,k,g,v,z,r,j,i,E,c,u previous !Z,e,y,a~,o~ -> mute
     otherwise linked
   end
-  within next z
-    when after word -> link z
-    otherwise plain
-  end
+  apply z-at-word-join
   within boundary phrase,edge
     within next i,A,c,o,y,a~,E~,oe~,edge
       within two-ahead b,k,S,nj,ng,l,r,j,w,H,?,i,a,o,y,x,a~,E~
@@ -2081,10 +2086,7 @@ on i
 end
 
 on e
-  within next z
-    when after word -> link z
-    otherwise plain
-  end
+  apply z-at-word-join
   within two-back m
     when next r three-ahead !p,d,g,a,c,edge -> link-next
     otherwise plain
@@ -2538,10 +2540,7 @@ on o
 end
 
 on u
-  within next z
-    when after word -> link z
-    otherwise plain
-  end
+  apply z-at-word-join
   within three-ahead o~
     within next s,S,n,l,j,?,A,a~,E~,edge
       when two-ahead p,g,s,r,j,E,o,y -> plain
@@ -2889,10 +2888,7 @@ on o~
       end
       otherwise plain
     end
-    within next z
-      when after word -> link z
-      otherwise plain
-    end
+    apply z-at-word-join
     within previous m
       when stress primary after word next d -> link-next
       otherwise plain

@@ -20,6 +20,7 @@
     python3 tools/dev/rule_view.py enus phones --text 'A bottle of water.'
     python3 tools/dev/rule_view.py enus phones --text 'A bottle of water.' --segment 3 --try-action 'from d'
     python3 tools/dev/rule_view.py frca phones --text 'Un homme arrive avec une bonne idée.' --phone 2 --try-action 'link m'
+    python3 tools/dev/rule_view.py fifi phones --text 'Hän haluaa huomenna hyvää kahvia.' --phone 1 --try-local-action plain
     python3 tools/dev/rule_view.py kokr segments --text '통신합니다.' --wav korean.wav
     python3 tools/dev/rule_view.py kokr consonant --text '통신합니다.' --segment 3
     python3 tools/dev/rule_view.py kokr F2 --text '통신합니다.' --segment 3
@@ -829,7 +830,9 @@ def spoken_context(parser, args, base):
             for phone in spoken_rows(records, number):
                 print(phone.summary())
             if number is not None:
-                explain_phone(args.prefix, base, records, number, args.try_action, args.try_spelling)
+                local = args.try_local_action is not None
+                explain_phone(args.prefix, base, records, number,
+                              args.try_local_action if local else args.try_action, args.try_spelling, local=local)
             return []
         if args.track == "pitch":
             args.track, args.entry = pitch_view(base, records, args.point)
@@ -869,6 +872,7 @@ def main():
     parser.add_argument("--phone", type=int, help="input number from the phones listing for --text")
     pronunciation = parser.add_mutually_exclusive_group()
     pronunciation.add_argument("--try-action", metavar="ACTION", help="preview a phoneme rule answer in this text")
+    pronunciation.add_argument("--try-local-action", metavar="ACTION", help="preview a change at just this apply site")
     pronunciation.add_argument("--try-spelling", metavar="SOUNDS", help="preview a base spelling or silent in this text")
     parser.add_argument("--segment", type=int, help="sound number from the segments listing for --text")
     parser.add_argument("--point", type=int, help="point number from the pitch listing for --text")
@@ -890,7 +894,7 @@ def main():
         parser.error("select either --phone or --segment")
     if args.phone is not None and args.track != "phones":
         parser.error("--phone requires the phones listing")
-    if args.try_action is not None or args.try_spelling is not None:
+    if any(v is not None for v in (args.try_action, args.try_local_action, args.try_spelling)):
         if args.track != "phones" or (args.phone is None and args.segment is None):
             parser.error("a pronunciation preview requires phones --text with --phone or --segment")
     if args.try_time is not None and (args.track not in ("AV", "AH") or

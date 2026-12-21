@@ -49,25 +49,31 @@ static int category(int field, const char *word)
 }
 
 enum { GROUPS = 255, MASKS = 4096, WORDS = 80 };
-/* Host-only locations. Statements are emitted in source order. End
-   offsets may repeat for comments, groups and closing delimiters. */
+/* Keep source locations in emission order. An applied pattern can put
+   the same source line at several offsets under different outer guards. */
+typedef struct segment_location {
+    unsigned end;
+    int line, apply;
+} segment_location;
+
 typedef struct segment_debug {
     const clarus_datac_file *file;
     int spelling[CLARUS_RULE_EDGE];
-    uint16_t *end;
+    segment_location *locations;
+    unsigned count, capacity;
 } segment_debug;
 
-static int segment_line(const segment_debug *debug, unsigned offset)
+static segment_location location(const segment_debug *debug, unsigned offset)
 {
-    int lo = 0, hi = debug->file->nline;
+    unsigned lo = 0, hi = debug->count;
     while (lo < hi) {
-        int mid = lo + (hi - lo) / 2;
-        if (debug->end[mid] <= offset)
+        unsigned mid = lo + (hi - lo) / 2;
+        if (debug->locations[mid].end <= offset)
             lo = mid + 1;
         else
             hi = mid;
     }
-    return lo < debug->file->nline ? debug->file->line[lo].no : 0;
+    return lo < debug->count ? debug->locations[lo] : (segment_location){ 0 };
 }
 
 static unsigned action_offset(const clarus_seg_vm *seg, unsigned clause)
@@ -92,6 +98,8 @@ typedef struct segment_compiler {
     bool scoped, in_phone;
     unsigned offset[CLARUS_RULE_EDGE], depth, guards[RULE_DEPTH];
     unsigned blocks, outer[RULE_DEPTH];
+    char *scratch;
+    size_t scratch_size;
 } segment_compiler;
 
 #define ERROR(c, ...) clarus_datac_error((c)->dc, (c)->file, (c)->line, __VA_ARGS__)
@@ -503,6 +511,104 @@ static void statement(segment_compiler *c, char **w, int n)
     }
 }
 
+static void note_source(segment_compiler *c, int apply)
+{
+    segment_debug *d = c->dc->segment_lines;
+    if (c->size == (d->count ? d->locations[d->count - 1].end : 0))
+        return;
+    if (d->count == d->capacity) {
+        /* At most one location for each byte in the bounded program. */
+        d->capacity = d->capacity ? 2 * d->capacity : 32;
+        segment_location *rows = clarus_datac_alloc(c->dc, d->capacity * sizeof *rows);
+        if (d->count)
+            memcpy(rows, d->locations, d->count * sizeof *rows);
+        d->locations = rows;
+    }
+    d->locations[d->count++] = (segment_location){ c->size, c->line, apply };
+}
+
+typedef struct segment_pattern {
+    struct segment_pattern *next;
+    const char *name;
+    int first;
+} segment_pattern;
+
+/* A pattern contains ordinary tests and actions, no on blocks or calls.
+   Parse at its definition, then again at each application so the mask
+   numbering, guard depth and offsets match a handwritten expansion. */
+static int pattern_body(segment_compiler *c, int first, int apply)
+{
+    unsigned blocks = c->blocks, start = c->size;
+    for (int i = first; i < c->file->nline; i++) {
+        const clarus_datac_line *line = c->file->line + i;
+        char *w[WORDS];
+        /* Tokenization and comma lists modify the line. Reuse one buffer
+           so repeated applications don't retain copies of the body. */
+        size_t len = strlen(line->text) + 1;
+        if (len > c->scratch_size) {
+            c->scratch_size = len + len / 2;
+            c->scratch = clarus_datac_alloc(c->dc, c->scratch_size);
+        }
+        memcpy(c->scratch, line->text, len);
+        int n = clarus_datac_words(c->scratch, w, WORDS);
+        c->line = line->no;
+        if (n == 1 && !strcmp(w[0], "end") && c->blocks == blocks) {
+            if (start == c->size)
+                ERROR(c, "empty segment pattern");
+            return i;
+        }
+        statement(c, w, n);
+        if (c->dc->nerror)
+            return i;
+        if (apply)
+            note_source(c, apply);
+    }
+    ERROR(c, "segment pattern needs a closing end");
+    return c->file->nline;
+}
+
+static void program(segment_compiler *c)
+{
+    segment_pattern *patterns = NULL;
+    for (int i = 0; i < c->file->nline && !c->dc->nerror; i++) {
+        const clarus_datac_line *line = c->file->line + i;
+        char *w[WORDS];
+        int n = clarus_datac_words(line->text, w, WORDS);
+        c->line = line->no;
+        bool define = c->scoped && n == 2 && !strcmp(w[0], "pattern");
+        bool apply = c->scoped && n == 2 && !strcmp(w[0], "apply");
+        if (!define && !apply) {
+            statement(c, w, n);
+            note_source(c, 0);
+            continue;
+        }
+        segment_pattern *p = patterns;
+        while (p && strcmp(p->name, w[1]))
+            p = p->next;
+        if (define) {
+            if (p || c->in_phone) {
+                ERROR(c, "duplicate or misplaced segment pattern '%s'", w[1]);
+                return;
+            }
+            p = clarus_datac_alloc(c->dc, sizeof *p);
+            *p = (segment_pattern){ patterns, w[1], i + 1 };
+            patterns = p;
+            /* Check unused patterns too, leaving no instructions or masks. */
+            unsigned size = c->size, masks = c->masks;
+            c->in_phone = true;
+            i = pattern_body(c, p->first, 0);
+            c->size = size;
+            c->masks = masks;
+            c->in_phone = c->ended = false;
+        } else if (!p || !c->in_phone || c->ended) {
+            ERROR(c, "unknown or misplaced segment pattern '%s'", w[1]);
+            return;
+        } else {
+            (void)pattern_body(c, p->first, c->line);
+        }
+    }
+}
+
 static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
 {
     segment_compiler *c = clarus_datac_alloc(dc, sizeof *c);
@@ -517,18 +623,10 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
     }
     segment_debug *debug = clarus_datac_alloc(dc, sizeof *debug);
     debug->file = c->file;
-    debug->end = clarus_datac_alloc(dc, (size_t)c->file->nline * sizeof *debug->end);
     dc->segment_lines = debug;
-    for (int i = 0; i < c->file->nline; i++) {
-        clarus_datac_line *line = c->file->line + i;
-        char *w[WORDS];
-
-        c->line = line->no;
-        statement(c, w, clarus_datac_words(line->text, w, WORDS));
-        if (dc->nerror)
-            return -1;
-        debug->end[i] = (uint16_t)c->size;
-    }
+    program(c);
+    if (dc->nerror)
+        return -1;
     c->line = 0;
     for (int i = 0; i < phones; i++)
         if (!c->mapped[i])
@@ -639,7 +737,7 @@ static bool compare_region(segment_check *q, unsigned at)
             used += (size_t)n;
         }
         const segment_debug *debug = q->dc->segment_lines;
-        int line = clause ? segment_line(debug, clause) : debug->spelling[v[SEG_R_PH]];
+        int line = clause ? location(debug, clause).line : debug->spelling[v[SEG_R_PH]];
         clarus_datac_error(q->dc, debug->file, line, "%s: instruction %u differs at phone %.6s%s",
                            q->dc->tag, clause, q->dc->phoneme[v[SEG_R_PH]].sym, context);
         return false;
@@ -826,7 +924,7 @@ int dc_check_segments(clarus_datac *dc, bool check)
             int a = ids[RULE_PREV], b = ids[RULE_NEXT], cls = ids[RULE_NEXT_CLASS];
 
             const segment_debug *debug = dc->segment_lines;
-            clarus_datac_error(dc, debug->file, segment_line(debug, action_offset(&seg, clause)),
+            clarus_datac_error(dc, debug->file, location(debug, action_offset(&seg, clause)).line,
                 "%s: clause %u differs at phone %.6s, previous %.6s, next %.6s, boundary %s, stress %s, next-class %s",
                 dc->tag, clause + 1, dc->phoneme[ids[RULE_PH]].sym, a == n ? "edge" : dc->phoneme[a].sym,
                 b == n ? "edge" : dc->phoneme[b].sym, boundaries[ids[RULE_BEFORE]], stresses[ids[RULE_STRESS]],
@@ -853,7 +951,10 @@ static void explain_location(const segment_debug *debug, const clarus_seg_vm *se
     printf("spelling %s:%d\n", path, debug->spelling[ph]);
     if (seg->offsets && !off)
         return; /* implicit plain spelling */
-    int action = segment_line(debug, off);
+    segment_location selected = location(debug, off);
+    int action = selected.line;
+    if (selected.apply)
+        printf("apply %s:%d\n", path, selected.apply);
     if (seg->offsets) {
         /* In a validated program only enclosing guards can lead to this
            action. Skip siblings and report each conjunction just once. */
@@ -865,7 +966,7 @@ static void explain_location(const segment_debug *debug, const clarus_seg_vm *se
                 at = end;
                 continue;
             }
-            int line = segment_line(debug, at);
+            int line = location(debug, at).line;
             if (line != action && line != last)
                 printf("within %s:%d\n", path, line);
             last = line;

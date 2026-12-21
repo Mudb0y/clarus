@@ -17,6 +17,11 @@ trace oj O j
 
 contexts
 
+# Shared decisions inferred from Clarus 1da6ec7. See docs/SEGMENTS.md.
+pattern after-h
+  when previous h -> aspirate
+end
+
 # Keep consonantal r or use vocalic R. Internal joins and closing
 # positions have separate sets of measured exceptions.
 on r
@@ -260,7 +265,7 @@ on r
 end
 
 on j w
-  when previous h -> aspirate
+  apply after-h
   otherwise plain
 end
 
@@ -288,14 +293,14 @@ end
 
 # These vowels stay smooth when unstressed away from the left edge.
 on E: OE R a~ E~ o~ oe~
-  when previous h -> aspirate
+  apply after-h
   when boundary none -> plain
   when stress none previous !edge -> plain
   otherwise glottal
 end
 
 on @
-  when previous h -> aspirate
+  apply after-h
   when previous I,E,E:,a,A,o,O,U,y,Y,oe,OE,@,R,a~,E~,o~,oe~,edge stress !none -> glottal
   when previous edge -> glottal
   when stress !none boundary !none -> glottal

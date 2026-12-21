@@ -51,7 +51,9 @@ python3 tools/dev/rule_view.py zhcn phones --text '你好，今天北京的天�
 
 * `--try-action` accepts the whole answer, including `plain`, `mute`,
   `from t` or `emit m=n`. An implicit plain spelling has no action
-  line to change.
+  line to change. Editing a pattern affects every place it is applied.
+* `--try-local-action` shows how to replace just the selected `apply`
+  with an edited copy. It requires an action in a pattern.
 * `--try-spelling` accepts one or two sound names or `silent`. It
   retains the source marks of a `trace` spelling. For a shared `copy`
   or `prefix` declaration, it separates just the selected phoneme.
@@ -110,6 +112,62 @@ python3 tools/dev/rule_view.py esus phones --text 'Un barco, un barco. En casa u
 python3 tools/dev/rule_view.py esus phones --text 'Un barco, un barco. En casa un vaso.' --phone 1 --try-spelling m
 ```
 
+## Sharing a decision
+
+[Finnish](../lang/fifi/data/realise.rules) folds an immediately
+preceding `h` into the onset of several vowels. A second `h` gives
+the stronger onset. The shared test is written once.
+
+```text
+pattern vowel-after-h
+  within previous h
+    when two-back h -> double-h
+    otherwise aspirate
+  end
+end
+```
+
+In the `on A` block, `within previous h,U,edge` encloses
+`apply vowel-after-h`. When the previous input is `U` or `edge`,
+the pattern falls through and the next line in the caller decides.
+Other vowels use the same test under different conditions.
+
+```sh
+python3 tools/dev/rule_view.py fifi phones --text 'Hän haluaa huomenna hyvää kahvia.' --phone 1 --try-action plain
+python3 tools/dev/rule_view.py fifi phones --text 'Hän haluaa huomenna hyvää kahvia.' --phone 1 --try-local-action plain
+```
+
+| Input in this sentence | Installed | Change the definition | Change the use in `on A` |
+|---|---|---|---|
+| 1 in Hän | `A/aspirate` | `A` | `A` |
+| 9 in huomenna | `u/aspirate` | `u` | `u/aspirate` |
+| 17 in hyvää | `y/aspirate` | `y` | `y/aspirate` |
+
+For the shared change, replace the selected `otherwise aspirate`
+in the definition. For the local change, replace just the indicated
+`apply` line with the complete block shown under “Preview”. Both
+keep the double-h answer. A local change affects **all** inputs
+reaching that action through that use. For instance, `on y y:`
+shares a single use between two phones. The counts cover only
+the supplied text.
+
+Define a pattern after `contexts`, outside any `on` block and before
+its first use. Give it a unique name in this file. Put ordinary
+`when`, `within` and `otherwise` lines inside it, closing the pattern
+with its own `end`. The body must contain a decision. It cannot
+define or apply another pattern. Use `apply NAME` inside `on` or
+`within` at the position where those tests belong. An unconditional
+`otherwise` at the top of a pattern finishes the caller's current
+block. Otherwise the next test can still run.
+
+The compiler checks even unused definitions. It inserts the tests
+at each use, retaining the caller's guard order and precedence.
+The limits on depth and program size apply to the expanded program.
+There is no runtime call or extra VM state. With source files,
+`--explain` reports the `apply` line, enclosing conditions and winning
+`action` in the definition. With a pack, the instruction offset
+still identifies the particular use.
+
 ## Linking the following consonant
 
 The two French programs share a pattern. At a word join, a vowel
@@ -122,7 +180,8 @@ python3 tools/dev/rule_view.py frca phones --text 'Un homme arrive avec une bonn
 python3 tools/dev/rule_view.py frfr phones --text 'Un homme arrive avec une bonne idée.' --phone 15 --try-action 'link m'
 ```
 
-Both vowels select the same line in the `on c` block of their language.
+Both vowels select the same line through `on c`. In Canadian French
+that line belongs to `c-word-links`, also used by `on c:`.
 
 ```text
 when next m,r,n -> link-next
@@ -132,6 +191,17 @@ when next m,r,n -> link-next
 |---|---|---|
 | Phone 2 in homme | `c m/linked` | `c m/linked` |
 | Phone 15 in bonne | `c n/linked` | `c m/linked` |
+
+Try a sentence that uses both lengths in Canadian French.
+
+```sh
+python3 tools/dev/rule_view.py frca phones --text 'Il sort avec une bonne amie.' --phone 3 --try-action plain
+python3 tools/dev/rule_view.py frca phones --text 'Il sort avec une bonne amie.' --phone 3 --try-local-action plain
+```
+
+The shared edit drops the links to `r` at phone 3 (`c:`) and `n` at
+phone 12 (`c`). The local edit drops only the first link. The other
+answers in the copied block still cover both fixed and varying links.
 
 We tested the shared `link m` edit in separate builds of both voices.
 Of the input phone decisions in each sentence, only phone 15 gave a
@@ -302,13 +372,59 @@ explanation is unknown. A named set is local to its rule file.
 | [Polish](../lang/plpl/data/realise.rules) | Repeated affricates and the n versus G alternation | 530 |
 | [Brazilian Portuguese](../lang/ptbr/data/realise.rules) | Nasal M, inserted i and the source of w | 375 |
 
+### Evidence for shared decisions
+
+We compared ordered tests and answers in the ten context programs at
+`1da6ec7`. We required identical fields, phone lists, actions and
+nesting within each shared part. The conditions leading to it can
+differ. Each definition belongs to a single language.
+
+| Program | Shared decisions | Definitions | Uses |
+|---|---|---:|---:|
+| German | Aspirate after h in three blocks, including the glides | 1 | 3 |
+| British English | Aspirate after h, keeping the earlier boundary test for Y | 1 | 4 |
+| Finnish | Single h on consonants, single or doubled h on vowels | 2 | 32 |
+| Canadian French | A z at a word join and decisions common to short and long vowels | 25 | 60 |
+| French from France | A z at a word join | 1 | 4 |
+
+In Finnish, the consonant pattern has 20 uses. The vowel pattern
+has 12 uses covering 14 phonemes. The glides `j` and `w` can read
+other neighbours. The vowels `a`, `i:`, `Y` and `ao` keep their
+individual tests or spellings. In German, the main stressed vowel
+block still has its own onset decisions.
+
+In Canadian French the nine pairs are `E c o u y oe a~ E~ o~`
+and their long forms ending in `:`. We compared complete sequences
+of sibling tests, including their closing delimiters. For these
+pairs, 23 matching spans of at least three lines supplied 24
+decisions after separating the common z test from the surrounding
+tests. The z test itself has 12 uses in Canadian French. It links
+only at a word join and returns the ordinary spelling for other
+joins before z. Earlier tests may already have returned. Length
+specific exceptions remain in the individual blocks. Long lists of
+neighbours inside the shared definitions are still measurements.
+
+In both Spanish programs, Italian, Polish and Brazilian Portuguese
+we retained the existing groups and multi-phone blocks. This pass
+found no corresponding repeated onset, z or vowel-length decision
+to extract there. The other five languages use the
+[shared onset format](RULES.md#write-a-program) and already express
+their decisions across phones.
+
+The five compiled `rules/seg` sections matched all 68,568 bytes
+from `1da6ec7`. We changed one answer in each of the 30 definitions
+and compared the result with making the same edit explicitly at every
+use in the previous source. We then detached each of the 103 uses
+in turn and compared with changing just that use. All 133 edited
+programs matched, including instruction offsets.
+
 ### Evidence for linking
 
 At Clarus `a0f4620` we selected answers where a positive test of one
 next phone named exactly the sound in `link SOUND`. We combined
 adjacent answers only when all other tests and their order matched.
-The table counts written answers in each file. A `link-next` line
-can cover more than one of the original cases.
+The table counts answers at `1da6ec7`, before extracting shared
+patterns. A `link-next` line can cover more than one original case.
 
 | Language | Cases recovered | `link-next` lines | Fixed `link SOUND` | `linked` on the base | `emit` with one or more linked sounds |
 |---|---:|---:|---:|---:|---:|

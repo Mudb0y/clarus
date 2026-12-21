@@ -713,6 +713,10 @@ Every phoneme must have exactly one spelling. Names are the symbols in
 A group may also contain earlier groups. Use `edge` for an absent neighbour.
 After the spellings and groups choose either [per-phone contexts](SEGMENTS.md)
 or the shared onset rules described below.
+In per-phone contexts, use [patterns](SEGMENTS.md#sharing-a-decision)
+to share part of an ordered decision between several phone blocks.
+The viewer can preview an edit across every use or just one of them.
+
 For example, the following statements fold h into the onset of a vowel.
 
 ```text

@@ -46,6 +46,18 @@ def main():
         preview(prefix, lang, "Un homme arrive avec une bonne idée.", 2,
                 ["when next m,r,n -> link-next", "phone 15 (c)  c n/linked -> c m/linked", "1 of 2 uses"],
                 action="link m")
+    # One answer can be reached from two phone blocks and different
+    # link-next alternatives. A detached edit must select both lines.
+    text = "Il sort avec une bonne amie."
+    preview(prefix, "frca", text, 3, ["pattern c-word-links", "apply c-word-links", "phone 3 (c:)",
+                                     "phone 12 (c)", "2 of 2 uses"], action="plain")
+    preview(prefix, "frca", text, 3, ["when next m,r,n -> plain", "otherwise link d", "phone 3 (c:)",
+                                     "1 of 1 uses"], action="plain", local=True)
+    text = "Hän haluaa huomenna hyvää kahvia."
+    preview(prefix, "fifi", text, 1, ["apply vowel-after-h", "phone 1 (A)", "phone 9 (u)",
+                                     "phone 17 (y)", "3 of 3 uses"], action="plain")
+    preview(prefix, "fifi", text, 1, ["when two-back h -> double-h", "otherwise plain", "phone 1 (A)",
+                                     "1 of 1 uses"], action="plain", local=True)
     preview(prefix, "jajp", "今日は晴れです。", 5, ["silent -> c", "1 of 1 uses"], action="plain")
     preview(prefix, "enus", "A bottle of water.", 3, ["F=t -> F=d", "2 of 2 uses"], action="from d")
     preview(prefix, "zhcn", SAMPLES["zh-CN"], 4, ["_j _X -> _X", "2 of 2 uses"], replacement="_X")

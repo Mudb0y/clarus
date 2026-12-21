@@ -127,7 +127,7 @@ def query(prefix, base, path, phone, *, verify):
     locations = {}
     for line in lines:
         kind, _, location = line.partition(" ")
-        if kind in ("spelling", "within", "action"):
+        if kind in ("spelling", "apply", "within", "action"):
             locations[int(location.rsplit(":", 1)[1])] = kind
     if "spelling" not in locations.values():
         raise ValueError("the compiler did not report a spelling")
@@ -143,10 +143,10 @@ def show_source(path, lines, locations):
         words = line.split()
         if words[:1] == ["group"]:
             groups[words[1]] = i
-        if words[:1] == ["on"]:
-            block = i
+        if words and words[0] in ("on", "pattern"):
+            block = i, words[0]
         if i in locations and block is not None:
-            selected[block] = "on"
+            selected[block[0]] = block[1]
     pending = list(selected)
     while pending:
         code = lines[pending.pop() - 1].partition("#")[0]
@@ -193,7 +193,35 @@ def edit(lines, locations, phone, action, replacement):
     return number, changed
 
 
-def explain_phone(prefix, base, records, number, action=None, replacement=None):
+def local_action(lines, locations, action_line, changed):
+    """Replace one apply statement with an edited copy of its pattern body."""
+    site = next((i for i, role in locations.items() if role == "apply"), None)
+    if site is None:
+        raise ValueError("this action is not in an applied pattern, use --try-action")
+    call = lines[site - 1]
+    name = call.split()[1]
+    indent = call[:len(call) - len(call.lstrip())]
+    first = None
+    depth = 0
+    for i, row in enumerate(lines, 1):
+        words = row.partition("#")[0].split()
+        if first is None:
+            if words == ["pattern", name]:
+                first = i
+        elif words[:1] == ["within"]:
+            depth += 1
+        elif words == ["end"]:
+            if depth:
+                depth -= 1
+            elif first < action_line < i:
+                body = lines[first:action_line - 1] + changed + lines[action_line:i - 1]
+                return site, textwrap.indent(textwrap.dedent("\n".join(body)), indent).splitlines()
+            else:
+                break
+    raise ValueError(f"cannot locate action {action_line} in pattern {name}")
+
+
+def explain_phone(prefix, base, records, number, action=None, replacement=None, *, local=False):
     """Check the selected spelling and preview edits in the recorded input contexts."""
     selected = records[number]
     path = base / "realise.rules"
@@ -205,6 +233,9 @@ def explain_phone(prefix, base, records, number, action=None, replacement=None):
     if action is None and replacement is None:
         return
     line, changed = edit(lines, locations, selected, action, replacement)
+    winner = line
+    if local:
+        line, changed = local_action(lines, locations, winner, changed)
     print(f"\nPreview of line {line}")
     for row in changed:
         print(row)
@@ -213,8 +244,9 @@ def explain_phone(prefix, base, records, number, action=None, replacement=None):
     with tempfile.TemporaryDirectory() as tmp:
         revised = Path(tmp) / path.name
         revised.write_text("\n".join(lines[:line - 1] + changed + lines[line:]) + "\n", encoding="utf-8")
-        # A link-next list can expand into several different instructions on one line.
-        multiple = lines[line - 1].partition("#")[0].rstrip().endswith("link-next")
+        # A pattern or link-next list can put one action at several offsets.
+        multiple = ("apply" in locations.values() or
+                    lines[winner - 1].partition("#")[0].rstrip().endswith("link-next"))
         for phone in records.values():
             if replacement is not None and phone.name != selected.name:
                 continue
@@ -222,7 +254,9 @@ def explain_phone(prefix, base, records, number, action=None, replacement=None):
                 continue
             if phone is not selected:
                 other, _ = query(prefix, base, path, phone, verify=True)
-                if action is not None and other.get(line) != "action":
+                if action is not None and other.get(winner) != "action":
+                    continue
+                if local and other.get(line) != "apply":
                     continue
             _, record = query(prefix, base, revised, phone, verify=False)
             count += 1

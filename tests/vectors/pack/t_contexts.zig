@@ -100,18 +100,67 @@ pub fn main(init: std.process.Init) !void {
             t.report("wrong link at {s} {s} {s}", .{ next, after.stdout, after.stderr });
     }
 
+    // Applying a pattern inside a guard must leave the following clauses
+    // reachable. Check the outer and inner locations and the exact offset.
+    const body =
+        \\contexts
+        \\pattern nasal
+        \\  within next L
+        \\    otherwise add M
+        \\  end
+        \\end
+    ;
+    const context = std.mem.find(u8, source, "contexts\n") orelse return error.MissingContexts;
+    const start = 1 + std.mem.countScalar(u8, source[0..context], '\n');
+    const with_pattern = try std.mem.replaceOwned(u8, t.arena, source, "contexts\n", body ++ "\n");
+    const guarded = "within phone a~\n  apply nasal\nend";
+    const expanded = "within phone a~\n  within next L\n    otherwise add M\n  end\nend";
+    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, source, exception, expanded));
+    const written = try t.run(&compile, .{});
+    if (written.status != 0) t.report("literal nested rule failed {s}", .{written.stderr});
+    try t.write(edit, try std.mem.replaceOwned(u8, t.arena, with_pattern, exception, guarded));
+    for ([_][]const u8{ "next=L", "next=i" }, 0..) |next, i| {
+        const input = [_][]const u8{ "phone=a~", next, "after=pause" };
+        const before = try t.run(&([_][]const u8{ datac, "--explain", "segments/seg", "--pack", pack } ++ input), .{});
+        const after = try t.run(&(explain ++ input), .{});
+        const selected = t.fmt("apply {s}:{d}\nwithin {s}:{d}\nwithin {s}:{d}\naction {s}:{d}\n", .{
+            edit, line + 6, edit, line + 5, edit, start + 2, edit, start + 3,
+        });
+        if (before.status != 0 or after.status != 0 or !std.mem.endsWith(u8, after.stdout, before.stdout) or
+            (if (i == 0) std.mem.find(u8, after.stdout, selected) == null else std.mem.find(u8, after.stdout, "apply ") != null))
+            t.report("wrong pattern trace {s} {s} {s}", .{ next, after.stdout, after.stderr });
+    }
+
+    const bad_patterns = [_][]const u8{
+        "apply nasal",
+        "pattern nasal\notherwise plain\nend",
+        "pattern empty\nend",
+        "pattern open\notherwise plain",
+        "pattern recursive\napply recursive\nend",
+        "pattern outer\napply nasal\nend",
+        "pattern invalid\nwhen next $missing -> plain\nend",
+        "pattern invalid\non p\notherwise plain\nend\nend",
+    };
+    for (bad_patterns) |replacement| {
+        try t.write(edit, try std.mem.replaceOwned(u8, t.arena, with_pattern, "on i~", t.fmt("{s}\non i~", .{replacement})));
+        const result = try t.run(&compile, .{});
+        if (result.status != 1) t.report("accepted {s}", .{replacement});
+    }
+    var deep: []const u8 = "apply nasal";
+    for (0..64) |_| deep = t.fmt("within next L\n{s}\nend", .{deep});
     const bad = [_][]const u8{
         "on i~",                               "within previous h\nend",             "when next $unknown -> plain",     "when next k next g -> plain",
         "when next p,,b -> plain",             "when after edge -> emit t/mute",     "when stress unknown -> plain",    "when phone-index under-64 -> plain",
         "when syllable-size under-0 -> plain", "when next L -> emit L=missing",      "when next L -> link missing",     "when next L -> emit t t t t",
         "when next !p -> link-next",           "when next $nasal-coda -> link-next", "when next p,p -> link-next",      "when next edge -> link-next",
         "when next k, -> link-next",           "when previous m -> link-next",       "when next k next g -> link-next", "when next p,,g -> link-next",
-        "otherwise link-next",                 "otherwise plain",                    "end",
+        "otherwise link-next",                 "otherwise plain",                    "end",                             "pattern misplaced\notherwise plain\nend",
+        "apply missing",                       "otherwise plain\napply nasal",       deep,
     };
     for (bad) |replacement| {
-        try t.write(edit, try std.mem.replaceOwned(u8, t.arena, source, exception, replacement));
+        try t.write(edit, try std.mem.replaceOwned(u8, t.arena, with_pattern, exception, replacement));
         const result = try t.run(&compile, .{});
         if (result.status != 1) t.report("accepted {s}", .{replacement});
     }
-    t.finish("checked {d} segment contexts, one spelling edit and {d} refusals", .{ probes.len, bad.len });
+    t.finish("checked {d} segment contexts, one spelling edit and {d} refusals", .{ probes.len, bad.len + bad_patterns.len });
 }

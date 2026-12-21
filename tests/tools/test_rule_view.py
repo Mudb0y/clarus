@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "tools/dev"))
 from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
                        level_edit, level_names, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
                        time_edit)
-from phone_view import edit, query, read_phones, show_source
+from phone_view import edit, local_action, query, read_phones, show_source
 from spoken import read_pitch, read_segments, trace
 
 
@@ -145,6 +145,22 @@ class PhoneViewer(unittest.TestCase):
         self.plan.write_text(self.plan.read_text().replace("inserted", "-"))
         with self.assertRaisesRegex(ValueError, "segment 2"):
             self.read()
+
+    def test_pattern_and_site(self):
+        lines = ["copy C", "contexts", "pattern onset", "  within previous h",
+                 "    when two-back h -> double-h", "    otherwise aspirate", "  end", "end",
+                 "on C", "  within after word", "    apply onset", "  end", "  apply onset", "  otherwise plain", "end"]
+        locations = {1: "spelling", 11: "apply", 10: "within", 4: "within", 6: "action"}
+        with redirect_stdout(StringIO()) as output:
+            show_source("realise.rules", lines, locations)
+        self.assertIn("pattern onset", output.getvalue())
+        self.assertIn("on C", output.getvalue())
+        self.assertEqual(output.getvalue().count("apply onset"), 1)
+        change = edit(lines, locations, self.read()[1], "plain", None)
+        self.assertEqual(local_action(lines, locations, *change), (11, [
+            "    within previous h", "      when two-back h -> double-h", "      otherwise plain", "    end"]))
+        with self.assertRaisesRegex(ValueError, "use --try-action"):
+            local_action(lines, {14: "action"}, 14, ["  otherwise mute"])
 
     def test_group_and_edit(self):
         phone = self.read()[1]

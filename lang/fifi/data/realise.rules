@@ -20,11 +20,25 @@ spell O: O
 
 contexts
 
+# Shared decisions inferred from Clarus 1da6ec7. See docs/SEGMENTS.md.
+# The consonants below take a single h. Vowels also distinguish hh.
+# The glides and exceptional vowel contexts keep their own tests.
+pattern consonant-after-h
+  when previous h -> aspirate
+end
+
+pattern vowel-after-h
+  within previous h
+    when two-back h -> double-h
+    otherwise aspirate
+  end
+end
+
 # The silent h moves its aspiration onto the next consonant.
 # Elsewhere, especially at syllable joins, the measured onset can
 # still be aspirated. The following blocks preserve those exceptions.
 on p
-  when previous h -> aspirate
+  apply consonant-after-h
   within after syllable
     within next !p
       within previous-class vowel
@@ -232,7 +246,7 @@ on p
 end
 
 on t
-  when previous h -> aspirate
+  apply consonant-after-h
   within after syllable
     within next p,t,k,b,d,g,f,v,s
       within two-ahead p,t,k,b,d,g,f,v,s,z,S,Z,h,C,J,m,n,G,l,r,R,j,w
@@ -432,7 +446,7 @@ on t
 end
 
 on k
-  when previous h -> aspirate
+  apply consonant-after-h
   within after none
     within next p,t,k,b,d,g,f,v,s,z,S,Z,h,C,J,m,n,G,l,r,R,j,w
       within previous A
@@ -640,7 +654,7 @@ on k
 end
 
 on b
-  when previous h -> aspirate
+  apply consonant-after-h
   within after none
     within two-ahead S
       when three-ahead t -> aspirate
@@ -807,7 +821,7 @@ on b
 end
 
 on d
-  when previous h -> aspirate
+  apply consonant-after-h
   within after !syllable
     within next edge
       within previous C,A,O,a:,e:,i:,o:,u:,y:,A:,O:,I,U,Y,ao,edge
@@ -994,7 +1008,7 @@ on d
 end
 
 on g
-  when previous h -> aspirate
+  apply consonant-after-h
   within after !syllable
     within next edge
       within two-back R
@@ -1185,7 +1199,7 @@ on g
 end
 
 on f
-  when previous h -> aspirate
+  apply consonant-after-h
   within after syllable
     within previous p,t,k,b,d,g,f,v,s,z,S,Z,C,J,m,n,G,l,r,R,j,w
       within two-back y
@@ -1382,7 +1396,7 @@ on f
 end
 
 on v
-  when previous h -> aspirate
+  apply consonant-after-h
   within after syllable
     within previous !p,t,k,b,d,g,f,v,s,z,S,Z,C,J,m,n,G,l,r,R,j,w
       within two-back k,s,z,I,U,Y,edge
@@ -1548,7 +1562,7 @@ on v
 end
 
 on s
-  when previous h -> aspirate
+  apply consonant-after-h
   within two-back z
     within after none
       when next h stress none previous !f,s,y,A -> aspirate
@@ -1715,7 +1729,7 @@ on s
 end
 
 on z
-  when previous h -> aspirate
+  apply consonant-after-h
   within after none
     within two-back b
       when previous y: -> aspirate
@@ -1924,7 +1938,7 @@ on z
 end
 
 on S
-  when previous h -> aspirate
+  apply consonant-after-h
   within after !syllable
     within next edge
       within two-back g,G,I,U,Y,edge
@@ -2086,7 +2100,7 @@ on S
 end
 
 on Z
-  when previous h -> aspirate
+  apply consonant-after-h
   within after syllable
     within previous p,t,k,b,d,g,f,v,s,z,S,Z,C,J,m,n,G,l,r,R,j,w
       when two-ahead J previous !p,k,b,d,S,J,m,R,w -> aspirate
@@ -2272,7 +2286,7 @@ on Z
 end
 
 on C
-  when previous h -> aspirate
+  apply consonant-after-h
   within after !syllable
     within previous o
       when two-ahead v -> aspirate
@@ -2347,7 +2361,7 @@ on C
 end
 
 on J
-  when previous h -> aspirate
+  apply consonant-after-h
   when after none -> plain
   within syllable-size !under-3
     within next o
@@ -2426,7 +2440,7 @@ on J
 end
 
 on m
-  when previous h -> aspirate
+  apply consonant-after-h
   within after syllable
     within two-back z,m,Y
       within previous C,R,a,e,i,o,y,A,a:,e:,i:,o:,u:,y:,A:,O:
@@ -2596,7 +2610,7 @@ on m
 end
 
 on n
-  when previous h -> aspirate
+  apply consonant-after-h
   within after !syllable
     within two-ahead w
       when next h two-back !p,g,f,n,G,i,u,A,a:,A:,O:,edge -> aspirate
@@ -2767,7 +2781,7 @@ on n
 end
 
 on G
-  when previous h -> aspirate
+  apply consonant-after-h
   within after !syllable
     within next edge
       within two-back C
@@ -2980,7 +2994,7 @@ on G
 end
 
 on l
-  when previous h -> aspirate
+  apply consonant-after-h
   within after none
     within previous e:
       when next R stress primary -> aspirate
@@ -3221,7 +3235,7 @@ on l
 end
 
 on r
-  when previous h -> aspirate
+  apply consonant-after-h
   within after none
     within phone-index under-3
       within previous y:
@@ -3402,7 +3416,7 @@ on r
 end
 
 on R
-  when previous h -> aspirate
+  apply consonant-after-h
   within after !syllable
     within next edge
       within two-back p
@@ -4286,10 +4300,7 @@ end
 
 on e
   when boundary !none,syllable -> glottal
-  within previous h
-    when two-back h -> double-h
-    otherwise aspirate
-  end
+  apply vowel-after-h
   within previous o
     when three-ahead o next h -> glottal
     otherwise plain
@@ -4300,10 +4311,7 @@ end
 
 on i
   within previous h,I,edge
-    within previous h
-      when two-back h -> double-h
-      otherwise aspirate
-    end
+    apply vowel-after-h
     otherwise glottal
   end
   within boundary none,syllable
@@ -4332,10 +4340,7 @@ on o
     when next n next-stress !none,secondary three-ahead !f,C,J,R,O:,ao -> plain
     otherwise glottal
   end
-  within previous h
-    when two-back h -> double-h
-    otherwise aspirate
-  end
+  apply vowel-after-h
   within stress secondary
     within previous i
       when two-back t,k,s,l,r -> glottal
@@ -4373,19 +4378,13 @@ on u
     when boundary none,syllable -> plain
     otherwise glottal
   end
-  within previous h
-    when two-back h -> double-h
-    otherwise aspirate
-  end
+  apply vowel-after-h
   otherwise glottal
 end
 
 on y y:
   within previous h,I,U,Y,edge
-    within previous h
-      when two-back h -> double-h
-      otherwise aspirate
-    end
+    apply vowel-after-h
     otherwise glottal
   end
   within boundary none,syllable
@@ -4411,10 +4410,7 @@ end
 
 on A
   within previous h,U,edge
-    within previous h
-      when two-back h -> double-h
-      otherwise aspirate
-    end
+    apply vowel-after-h
     otherwise glottal
   end
   within boundary none,syllable
@@ -4428,20 +4424,14 @@ on A
 end
 
 on O O:
-  within previous h
-    when two-back h -> double-h
-    otherwise aspirate
-  end
+  apply vowel-after-h
   when boundary word,edge -> glottal
   otherwise plain
 end
 
 on a:
   within previous h,I,Y,edge
-    within previous h
-      when two-back h -> double-h
-      otherwise aspirate
-    end
+    apply vowel-after-h
     otherwise glottal
   end
   when boundary !none,syllable -> glottal
@@ -4454,10 +4444,7 @@ on e:
     when boundary none,syllable -> plain
     otherwise glottal
   end
-  within previous h
-    when two-back h -> double-h
-    otherwise aspirate
-  end
+  apply vowel-after-h
   when boundary syllable -> plain
   otherwise glottal
 end
@@ -4474,20 +4461,14 @@ on i:
 end
 
 on o:
-  within previous h
-    when two-back h -> double-h
-    otherwise aspirate
-  end
+  apply vowel-after-h
   when boundary word,pause,edge -> glottal
   otherwise plain
 end
 
 on u:
   within previous h,I,U,Y,edge
-    within previous h
-      when two-back h -> double-h
-      otherwise aspirate
-    end
+    apply vowel-after-h
     otherwise glottal
   end
   when boundary word -> glottal
@@ -4500,10 +4481,7 @@ on A:
     when boundary word -> glottal
     otherwise plain
   end
-  within previous h
-    when two-back h -> double-h
-    otherwise aspirate
-  end
+  apply vowel-after-h
   otherwise glottal
 end
 
