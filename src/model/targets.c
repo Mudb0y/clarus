@@ -113,6 +113,16 @@ static int form_time(const clarus_clm_tform *f, const int32_t an[CLARUS_AN_N], c
     return clarus_clm_time(f, clamped, t);
 }
 
+/* Whether segment seg of a US English stretch is the sound named `name`. */
+static bool enus_sound_is(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                          const char *name)
+{
+    const clarus_seg *g = &s->seg[seg];
+
+    return g->kind == CLARUS_SEG_PHONE && L->inv.sound != NULL && g->sound < L->inv.nsound &&
+           strcmp(L->inv.sound[g->sound].name, name) == 0;
+}
+
 /* Apply US English reduced-vowel lead halving and return segment context flags. */
 static void enus_vowel_ctx(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
                            int32_t *an, bool *is_vow_out, bool *is_red_out, bool *is_schwa_out,
@@ -370,7 +380,8 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
     const clarus_clm *m = model_of(L);
     const clarus_seg *g;
     bool is_enus, short_na = false, is_vow = false, is_red = false, is_schwa = false;
-    bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false;
+    bool after_vless_stop = false, before_nasal = false, stop_devoiced_w = false,
+         syl_l = false;
     clarus_ms av_cap = INT32_MAX, ah_cap = INT32_MAX;
     int rc = timed(s, seg), n = 0;
 
@@ -388,6 +399,7 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
         enus_vowel_ctx(L, s, seg, an, &is_vow, &is_red, &is_schwa,
                        &after_vless_stop, &before_nasal);
         stop_devoiced_w = is_stop_devoiced_w(L, s, seg);
+        syl_l = enus_sound_is(L, s, seg, "L");
     }
     for (int tr = CLARUS_T_AV; tr <= CLARUS_T_AB; tr++) {
         const clarus_clm_tform *forms;
@@ -485,6 +497,17 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
                 else if (tr == CLARUS_T_AH && is_red && after_vless_stop &&
                          an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && t >= an[CLARUS_AN_A])
                     v = 0;
+                /* The syllabic L (table, simple, people), which the British models lend, is
+                   narrow and as loud as a vowel there: it sounds like "oo" (tabool). A higher F1,
+                   wider F2 and F3 and 5 dB less voicing make it a lateral again. */
+                else if (syl_l && tr == CLARUS_T_F1)
+                    v += 50;
+                else if (syl_l && tr == CLARUS_T_B2)
+                    v += 100;
+                else if (syl_l && tr == CLARUS_T_B3)
+                    v = 400;
+                else if (syl_l && tr == CLARUS_T_AV && v > 5)
+                    v -= 5;
                 if (n == cap)
                     return CLARUS_E_LIMIT;
                 out[n].t = t;
