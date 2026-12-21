@@ -216,6 +216,59 @@ the 576 voice cases matched all 47,866,670 WAV bytes and 847,161
 event bytes. The kernel test in QEMU matched the five expected
 audio hashes on Linux 7.3.9 x86-64.
 
+### Sharing repeated decisions
+
+[The branch benchmark](../tools/dev/bench_branches.py) tries common
+subexpression elimination on complete ordered subtrees. It reads
+trusted local compiler output. To reproduce the experiment, run
+these commands from the repository root in Bash. The output should
+list 45 sections.
+
+```bash
+mkdir -p zig-out
+zig build check-rules -Doptimize=ReleaseSmall -Dfuse-rules -j1 >zig-out/branches.log 2>&1
+mapfile -t packs < <(sed -n 's/: [0-9][0-9]* fused rule maps.*//p' zig-out/branches.log)
+python3 -B tools/dev/bench_branches.py "${packs[@]}" --scope family model global
+```
+
+All variants write the original predicates and answers in preorder
+and omit jumps. The decoder recovers each jump from the byte
+length of its first child after expansion. A subtree has a key made
+of its predicate, its child keys and the difference between the
+first answers of the two children. Equal keys mean that all answers
+differ by one constant. Equal first answers also imply identical
+subtrees. Keys retain the order of the children and every leaf
+position, even where sibling answers agree.
+
+The exact variant can replace a subtree with byte 224 and a
+variable-length distance to a completed test in postorder. The
+offset variant also allows byte 225, a distance and a signed
+difference encoded with zigzag and unsigned LEB128. The encoder
+keeps a reference only if it is shorter than the literal subtree.
+The offset can act on numeric record IDs during reconstruction.
+An offset in IDs implies no acoustic relationship between records.
+Across models the decoder always restores the destination model's
+operands and bindings. Every variant verified all 8,587,474 bytes
+of reconstructed instructions, including the jumps.
+
+| Scope of shared dictionary | Literal bytes after LZMA | Exact bytes after LZMA | With offsets after LZMA |
+|---|---:|---:|---:|
+| Each model | 3,598,498 | 3,688,875 | 3,861,272 |
+| Each language family | 3,583,917 | 3,679,378 | 3,867,261 |
+| All languages at once | 3,577,965 | 3,687,916 | 3,922,976 |
+
+The experiment uses raw LZMA1 at preset 6 on each group of branch
+programs in isolation. It omits container headers, index space and
+decoder code. A single global dictionary also loses independent
+loading by family. With family dictionaries the exact graph cut
+the number of literal tests from 1,627,460 to 1,461,110 and the
+offset graph to 1,358,908. Uncompressed bytes dropped from 6,899,349
+to 6,364,479 and 6,240,838 respectively. After compression both
+graphs cost more than the literal programs. The production branch
+stream uses 2,932,713 bytes with its specialised predictors. The
+compiler keeps those predictors. A different encoding of graph
+references could change the result.
+
 ## Reading a layout
 
 Each file starts with the [data header](FORMATS.md) and `#: kind layout`
