@@ -560,6 +560,16 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
             if (flappable)
                 w->ph[i] = 'F';
         }
+        /* t or d that ends the first part of a compound flaps before the vowel that begins the
+           next part, stressed or not (setup .1sE.2FHp, startup, cutoff, readout), as it does
+           before a word that begins with a vowel (en_sandhi). The flap opens that vowel's
+           syllable: closing the one before, it is released like a t, with a gap before the
+           voicing of a stressed vowel. */
+        if (!(off & EN_CV_US_FLAP) && !w->syl[i] && w->syl[i + 1] && en_is_nucleus(w->ph[i + 1])) {
+            w->ph[i] = 'F';
+            w->part[i] = 1;             /* en_wp_syllabify, after this, starts the syllable there */
+            w->part[i + 1] = 0;
+        }
     }
 }
 

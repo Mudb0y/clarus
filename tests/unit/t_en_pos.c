@@ -1036,7 +1036,7 @@ static void test_front_e2e(void)
     check_e2e_substr(&g_fx, "Nora had the machine present her with a medal.", "[.0prX.1zEnt]", "[.1prE.0zXnt]");
     check_e2e_substr(&g_fx, "She's read every novel he wrote.", "[.1rEF]", "[.1riF]");
     check_e2e_substr(&g_fx, "He's wound up.", "[.1wWnd]", "[.1wund]");
-    check_e2e_substr(&g_fx, "Quickly record it.", "[.0rX.1kcrd]", "[.1rE.0kRd]");
+    check_e2e_substr(&g_fx, "Quickly record it.", "[.0rX.1kcrF]", "[.1rE.0kRd]");
     check_e2e_substr(&g_fx, "And excuse her.", "[.0Xk.1skyuz]", "[.0Xk.1skyus]");
     check_e2e_substr(&g_fx, "He stays live.", "[.1lYv]", "[.1lIv]");
     check_e2e_substr(&g_fx, "They seem separate.", "[.1sE.0pR.0Xt]", "[.1sE.0pR.2et]");
