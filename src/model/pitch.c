@@ -944,6 +944,21 @@ struct run_tmp {
     int                     hos[CLARUS_PITCH_MAX], tos[CLARUS_PITCH_MAX];
 };
 
+/* US English: the first accent of a comma phrase that opens the text, on a syllable with a
+   long onset before it ("Computer setup, thread"), gets a single low point from the count-o
+   tree, which sounds like the low, flat tail of "..., said the person". It gets two, the rise
+   of a statement. */
+static bool enus_opening_comma_rise(const clarus_langdata *L, const char *rn, const int32_t *vec)
+{
+    int32_t comma = 0;
+
+    return L->inv.facts != NULL && L->inv.facts->id == 0x00010000u && rn != NULL &&
+           strcmp(rn, "o") == 0 &&
+           clarus_langdata_code(L, "p_type", "comma", &comma) == CLARUS_E_OK &&
+           vec[Y_P_TYPE] == comma && vec[Y_LAST_DT] < 10 && vec[Y_STRESS] == 1 &&
+           vec[Y_PRE_DUR] >= 99;
+}
+
 static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint32_t item, bool pause,
                          clarus_pitch_state *st, clarus_point *out, int cap, const clarus_feat_watch *watch,
                          struct run_tmp *tmp)
@@ -968,6 +983,8 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
     rn = clarus_pitch_role_name(it->role);
     if ((o = find_out(m, "count", rn, -1)) >= 0 && clarus_clm_int(m, o, vec, &k, NULL) != 0)
         return CLARUS_E_DATA;
+    if (enus_opening_comma_rise(L, rn, vec))
+        k = 2;
     if (k > CLARUS_PITCH_MAX)
         k = CLARUS_PITCH_MAX;
     clarus_pitch_law_target *law = NULL;
