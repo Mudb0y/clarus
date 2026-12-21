@@ -17,3 +17,16 @@ A generator is the only place where a libm function decides an integer that the 
 each must give the same integers on every host: each evaluates in double precision, verifies
 that every entry lies clear of a rounding boundary, and checks against known anchor values
 and a unit test. The build compiles generators, like everything else, with -ffp-contract=off.
+
+The resonator curves share an exact integer representation. gen_synth emits the 8 kHz curves
+and gen_wide emits the 22,050 Hz curves. The 11,025 Hz lookup doubles the requested bandwidth
+or frequency and reads the wide curve. The whole-table tests still hold the original values
+for every rate. At 10 through 19 Hz the wide cosine rounds to 32768. Its original signed
+16-bit value is -32768 and is handled explicitly.
+
+ramp.h finds an integer step in units of 1/256 per Hz for each block of 32 entries. The
+8 kHz cosine needs 16-entry blocks because it curves more sharply. For each candidate step
+the smallest value of sample[i] - floor(i * step / 256) supplies the base. Every residual
+must be zero or one and fits a single bit. The generator reconstructs each value with
+src/synth/coeff.h and rejects any mismatch. The same constant-time lookup runs in the
+engine without unpacking a table or making an allocation.

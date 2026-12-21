@@ -266,8 +266,8 @@ static void sect_lookup(wide_sect *x)
 {
     x->f = clampi(x->f, WIDE_COS_MIN, WIDE_COS_MAX);
     x->bw = clampi(x->bw, WIDE_DECAY_MIN, WIDE_DECAY_MAX);
-    x->r = clarus_wide_decay[x->bw - WIDE_DECAY_MIN];
-    x->c = clarus_wide_cos[x->f - WIDE_COS_MIN];
+    x->r = clarus_wide_decay(x->bw);
+    x->c = clarus_wide_cos(x->f);
 }
 
 static void pair_setup(const clarus_wide *w, wide_sect *pole, wide_sect *zero)
@@ -358,7 +358,7 @@ static void filters_setup(clarus_wide *w, const wide_frame_in *fr)
                 x->alive = w->KP;
             x->c = w->cas[k].c;
             x->bw = clampi(x->bw, WIDE_DECAY_MIN, WIDE_DECAY_MAX);
-            x->r = clarus_wide_decay[x->bw - WIDE_DECAY_MIN];
+            x->r = clarus_wide_decay(x->bw);
         } else {
             x->alive = 0;
         }

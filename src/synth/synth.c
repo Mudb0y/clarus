@@ -394,8 +394,8 @@ static void sect_lookup(const clarus_synth *s, sect *x)
 {
     x->f = clampi(x->f, 10, 5000);
     x->bw = clampi(x->bw, 10, 4000);
-    x->r = clarus_synth_decay[s->rate][x->bw - 10];
-    x->c = clarus_synth_cos[s->rate][x->f - 10];
+    x->r = clarus_synth_decay(s->rate, x->bw);
+    x->c = clarus_synth_cos(s->rate, x->f);
 }
 
 /* Step 2: a pole and its zero. */
@@ -489,7 +489,7 @@ static void filters_setup(clarus_synth *s, const frame_in *fr)
                 x->alive = s->KP;
             x->c = s->cas[k].c;
             x->bw = clampi(x->bw, 10, 4000);
-            x->r = clarus_synth_decay[s->rate][x->bw - 10];
+            x->r = clarus_synth_decay(s->rate, x->bw);
         } else {
             x->alive = 0;
         }

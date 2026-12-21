@@ -24,6 +24,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "ramp.h"
+
 /* resample/wide_tab.h holds the same values; the compiled file's definitions are checked against
    its declarations. */
 #define WIDE_PI 3.14159265358979323846
@@ -213,9 +215,12 @@ int main(void)
     for (int bw = WIDE_DECAY_MIN; bw <= WIDE_DECAY_MAX; bw++)
         decay[bw - WIDE_DECAY_MIN] = (int16_t)nearest("decay", bw,
                                                       32768.0 * wdexp(-WIDE_PI * (double)bw / (double)WIDE_SR));
-    for (int f = WIDE_COS_MIN; f <= WIDE_COS_MAX; f++)
-        cos_t[f - WIDE_COS_MIN] = (int16_t)nearest("cos", f,
-                                                   32768.0 * wdcos(2.0 * WIDE_PI * (double)f / (double)WIDE_SR));
+    for (int f = WIDE_COS_MIN; f <= WIDE_COS_MAX; f++) {
+        int32_t x = nearest("cos", f, 32768.0 * wdcos(2.0 * WIDE_PI * (double)f / (double)WIDE_SR));
+        if (f < 20)
+            expect("first cosine entries", x, 32768);
+        cos_t[f - WIDE_COS_MIN] = x == 32768 ? INT16_MIN : (int16_t)x;
+    }
     for (int i = 0; i < 50; i++)
         flutter_sine[i] = (int16_t)floored("flutter_sine", i, 6.5536 * wdsin(WIDE_PI * (double)i / 100.0));
     flutter_sine[50] = 0;
@@ -278,12 +283,8 @@ int main(void)
     printf("const int16_t clarus_wide_pow2_20[20] = {\n");
     list16(pow2_20, 20);
     puts("};\n");
-    printf("const int16_t clarus_wide_decay[%d] = {\n", WIDE_DECAY_N);
-    list16(decay, WIDE_DECAY_N);
-    puts("};\n");
-    printf("const int16_t clarus_wide_cos[%d] = {\n", WIDE_COS_N);
-    list16(cos_t, WIDE_COS_N);
-    puts("};\n");
+    print_ramps("clarus_decay_22k", decay, WIDE_DECAY_N, 32);
+    print_ramps("clarus_cos_22k", cos_t + (20 - WIDE_COS_MIN), WIDE_COS_MAX - 20 + 1, 32);
     printf("const int16_t clarus_wide_tilt[%d][3] = {\n", WIDE_TILT_MAX + 1);
     for (int tl = 0; tl <= WIDE_TILT_MAX; tl++)
         printf("    { %d, %d, %d }%s\n", tilt[tl][0], tilt[tl][1], tilt[tl][2],

@@ -317,7 +317,7 @@ Of the 62 positions, 28 are driven by interpolated track breakpoints (`CLARUS_TR
   - `clarus_synth_open`: clears filter ramps/memories/timers/glottal period accumulators across all 21 filter sections; **preserves both noise generators** so consecutive stretches/utterances naturally differ in noise sequence until the next `configure`.
   - `clarus_synth_frame`: synthesises $\lfloor \text{UI} \cdot \text{time\_scale} \cdot \text{SR} / 100000 \rfloor$ 32-bit samples while clamping out-of-range frame inputs safely so no frame sequence can fault or overflow.
   - `clarus_synth_close`: marks synthesiser closed until next `open`.
-- **Tables:** `tools/gen/gen_synth.c` generates `POW2_20`, `DECAY`, `COS`, tilt filter coefficients `(A, B, C)` for `TL = 1..35` at 8,000 and 11,025 Hz, plus `FLUTTER_SINE` and `FLUTTER_RATE`.
+- `tools/gen/gen_synth.c` generates `POW2_20`, the 8,000 Hz decay and cosine curves, tilt filter coefficients `(A, B, C)` for `TL = 1..35` at 8,000 and 11,025 Hz, plus `FLUTTER_SINE` and `FLUTTER_RATE`. The 11,025 Hz curves use the even frequencies emitted by `tools/gen/gen_wide.c`. Both generators use [exact integer ramps](../tools/gen/README).
 
 ### 5.6 Synthesiser call driver
 

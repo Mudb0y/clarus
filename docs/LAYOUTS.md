@@ -333,6 +333,26 @@ build. The stage and WAV comparison passed for all 15 languages
 under `qemu-i386`. Its library measured 9,688,868 bytes, which is
 specific to that target.
 
+### Sharing resonator coefficients
+
+The six decay and cosine tables originally occupied 71,892 bytes.
+All 8,982 entries at 11,025 Hz matched the even frequencies of the
+corresponding wideband curves. We retained one copy of those values.
+Storing each block as a [slope with a one-bit correction per entry](../tools/gen/README)
+reduced the four remaining arrays to 7,992 bytes. A 32-entry block
+failed to fit the 8 kHz cosine with one correction bit. Shortening
+that block to 16 worked. Reconstructing the six arrays reproduced
+every one of the original 35,946 signed values, including the first
+ten wideband cosine entries.
+
+The unarchived native fused library shrank from 9,830,776 bytes
+at `76eb586` to 9,767,032 bytes. In the same six-round test, paired
+medians rose by 1.20 ms at first use and 0.107 ms per warm utterance.
+The sum of warm utterance medians rose from 64.73 to 66.27 ms.
+The integer lookup costs a multiply, shifts and additions in the
+resonator setup. The tables stay read-only and require no new
+runtime allocation.
+
 ## Reading a layout
 
 Each file starts with the [data header](FORMATS.md) and `#: kind layout`

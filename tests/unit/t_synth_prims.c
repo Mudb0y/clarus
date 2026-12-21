@@ -163,7 +163,7 @@ int main(void)
         for (int ri = 0; ri < CLARUS_SYNTH_RATES; ri++)
             for (int b = 0; b < CLARUS_SYNTH_DECAY_N; b++)
                 for (int f = 0; f < CLARUS_SYNTH_COS_N; f++) {
-                    int32_t A = clarus_synth_res(clarus_synth_decay[ri][b], clarus_synth_cos[ri][f]).A;
+                    int32_t A = clarus_synth_res(clarus_synth_decay(ri, b + 10), clarus_synth_cos(ri, f + 10)).A;
                     if (A < lo) lo = A;
                     if (A > hi) hi = A;
                 }

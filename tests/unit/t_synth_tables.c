@@ -43,6 +43,16 @@ static void check_row(int rate, int tl, int32_t A, int32_t B, int32_t C)
 int main(void)
 {
     enum { R8K = 0, R11K = 1 };
+    static int16_t decay[CLARUS_SYNTH_RATES][CLARUS_SYNTH_DECAY_N];
+    static int16_t cosine[CLARUS_SYNTH_RATES][CLARUS_SYNTH_COS_N];
+
+    /* Exercise every runtime lookup against the original whole-table hashes. */
+    for (int r = 0; r < CLARUS_SYNTH_RATES; r++) {
+        for (int i = 0; i < CLARUS_SYNTH_DECAY_N; i++)
+            decay[r][i] = clarus_synth_decay(r, i + 10);
+        for (int i = 0; i < CLARUS_SYNTH_COS_N; i++)
+            cosine[r][i] = clarus_synth_cos(r, i + 10);
+    }
 
     /* ---- POW2_20 -------------------------------------------------------------------------------- */
     CHECK_EQ(clarus_synth_pow2_20[0], 16384);
@@ -53,41 +63,41 @@ int main(void)
         CHECK(clarus_synth_pow2_20[i] > clarus_synth_pow2_20[i - 1]);
 
     /* ---- DECAY ---------------------------------------------------------------------------------- */
-    CHECK_EQ(clarus_synth_decay[R8K][10 - 10], 32640);
-    CHECK_EQ(clarus_synth_decay[R8K][716 - 10], 24737);        /* 24736.50003 */
-    CHECK_EQ(clarus_synth_decay[R8K][4000 - 10], 6812);
-    CHECK_EQ(clarus_synth_decay[R11K][10 - 10], 32675);
-    CHECK_EQ(clarus_synth_decay[R11K][2554 - 10], 15827);      /* 15826.5000005 */
-    CHECK_EQ(clarus_synth_decay[R11K][4000 - 10], 10482);
+    CHECK_EQ(decay[R8K][10 - 10], 32640);
+    CHECK_EQ(decay[R8K][716 - 10], 24737);        /* 24736.50003 */
+    CHECK_EQ(decay[R8K][4000 - 10], 6812);
+    CHECK_EQ(decay[R11K][10 - 10], 32675);
+    CHECK_EQ(decay[R11K][2554 - 10], 15827);      /* 15826.5000005 */
+    CHECK_EQ(decay[R11K][4000 - 10], 10482);
     for (int r = 0; r < CLARUS_SYNTH_RATES; r++) {
         long out_of_order = 0;
         for (int i = 1; i < CLARUS_SYNTH_DECAY_N; i++)
-            if (clarus_synth_decay[r][i] > clarus_synth_decay[r][i - 1] || clarus_synth_decay[r][i] <= 0)
+            if (decay[r][i] > decay[r][i - 1] || decay[r][i] <= 0)
                 out_of_order++;
         CHECK_EQ(out_of_order, 0);                          /* positive, decreasing with bandwidth */
     }
 
     /* ---- COS ------------------------------------------------------------------------------------ */
-    CHECK_EQ(clarus_synth_cos[R8K][10 - 10], 32767);
-    CHECK_EQ(clarus_synth_cos[R8K][1434 - 10], 14091);         /* 14091.49977 */
-    CHECK_EQ(clarus_synth_cos[R8K][2000 - 10], 0);
-    CHECK_EQ(clarus_synth_cos[R8K][4000 - 10], -32768);
-    CHECK_EQ(clarus_synth_cos[R8K][5000 - 10], -23170);
-    CHECK_EQ(clarus_synth_cos[R11K][10 - 10], 32767);
-    CHECK_EQ(clarus_synth_cos[R11K][540 - 10], 31229);         /* 31228.50009 */
-    CHECK_EQ(clarus_synth_cos[R11K][2000 - 10], 13689);
-    CHECK_EQ(clarus_synth_cos[R11K][5000 - 10], -31380);
+    CHECK_EQ(cosine[R8K][10 - 10], 32767);
+    CHECK_EQ(cosine[R8K][1434 - 10], 14091);         /* 14091.49977 */
+    CHECK_EQ(cosine[R8K][2000 - 10], 0);
+    CHECK_EQ(cosine[R8K][4000 - 10], -32768);
+    CHECK_EQ(cosine[R8K][5000 - 10], -23170);
+    CHECK_EQ(cosine[R11K][10 - 10], 32767);
+    CHECK_EQ(cosine[R11K][540 - 10], 31229);         /* 31228.50009 */
+    CHECK_EQ(cosine[R11K][2000 - 10], 13689);
+    CHECK_EQ(cosine[R11K][5000 - 10], -31380);
     /* -32768 for entries 3993 to 4007 Hz at 8,000 Hz, and -32767 at 3992 and 4008; the loop below
        confirms -32767 and -32768 produce identical shifted resonator products anyway. */
     for (int f = 3993; f <= 4007; f++)
-        CHECK_EQ(clarus_synth_cos[R8K][f - 10], -32768);
-    CHECK_EQ(clarus_synth_cos[R8K][3992 - 10], -32767);
-    CHECK_EQ(clarus_synth_cos[R8K][4008 - 10], -32767);
+        CHECK_EQ(cosine[R8K][f - 10], -32768);
+    CHECK_EQ(cosine[R8K][3992 - 10], -32767);
+    CHECK_EQ(cosine[R8K][4008 - 10], -32767);
     /* ... and that no sample can show it: floor(r * c / 2^15) is -r for either value. */
     {
         long differ = 0;
         for (int i = 0; i < CLARUS_SYNTH_DECAY_N; i++) {
-            int32_t r = clarus_synth_decay[R8K][i];
+            int32_t r = decay[R8K][i];
             int32_t a = -(r * 32767), b = -(r * 32768);
             int32_t fa = a >= 0 ? a >> 15 : ~((~a) >> 15), fb = b >= 0 ? b >> 15 : ~((~b) >> 15);
             if (fa != fb || fa != -r)
@@ -132,10 +142,10 @@ int main(void)
 
     /* ---- every table whole ---------------------------------------------------------------------- */
     check_hash("POW2_20", clarus_synth_pow2_20, CLARUS_SYNTH_POW2_N, UINT64_C(0xf5bd344a53b5f6f6));
-    check_hash("DECAY_8K", clarus_synth_decay[R8K], CLARUS_SYNTH_DECAY_N, UINT64_C(0x79cc4cb501acaa15));
-    check_hash("DECAY_11K", clarus_synth_decay[R11K], CLARUS_SYNTH_DECAY_N, UINT64_C(0x097e1d3a0039869c));
-    check_hash("COS_8K", clarus_synth_cos[R8K], CLARUS_SYNTH_COS_N, UINT64_C(0x43acbe5c50602f81));
-    check_hash("COS_11K", clarus_synth_cos[R11K], CLARUS_SYNTH_COS_N, UINT64_C(0x1824579160a59689));
+    check_hash("DECAY_8K", decay[R8K], CLARUS_SYNTH_DECAY_N, UINT64_C(0x79cc4cb501acaa15));
+    check_hash("DECAY_11K", decay[R11K], CLARUS_SYNTH_DECAY_N, UINT64_C(0x097e1d3a0039869c));
+    check_hash("COS_8K", cosine[R8K], CLARUS_SYNTH_COS_N, UINT64_C(0x43acbe5c50602f81));
+    check_hash("COS_11K", cosine[R11K], CLARUS_SYNTH_COS_N, UINT64_C(0x1824579160a59689));
     {
         static const uint64_t recorded[CLARUS_SYNTH_RATES] = {
             UINT64_C(0x71dc704bec6f60fa), UINT64_C(0x7eec7c757990c38d)
