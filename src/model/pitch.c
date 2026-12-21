@@ -15,6 +15,9 @@
 #include "base/scratch.h"
 #include "model/feat_list.h"
 #include "model/pitch.h"
+#ifdef CLARUS_STYLE
+#include "model/style.h"
+#endif
 #include "pack/schema.h"
 
 #define FC(id, name, dom, tier) id,
@@ -1100,6 +1103,12 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
         out[nout].seg = (uint16_t)(pause ? item : s->syl[item].seg0);
         out[nout].rule = CLARUS_PITCH_RULE(cls, entry);
         state_point(s, it, st, t, out[nout].v, cls, h);
+#ifdef CLARUS_STYLE
+        /* Keep the predictor's history in its original pitch space. */
+        if (!pause)
+            out[nout].v = clarus_style_eval(clarus_style_program, CLARUS_STYLE_PITCH,
+                                             s->syl[item].stress, out[nout].v);
+#endif
         nout++;
     }
     state_item(s, it, pause, nout, st);

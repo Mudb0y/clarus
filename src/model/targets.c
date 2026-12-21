@@ -14,6 +14,9 @@
  * Everything here uses integer arithmetic; time forms are evaluated by pack/clm.h (`clarus_clm_time`).
  */
 #include "model/targets.h"
+#ifdef CLARUS_STYLE
+#include "model/style.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -725,6 +728,21 @@ int clarus_targets_segment(const clarus_langdata *L, const clarus_stretch *s, ui
     size_t mark = clarus_scratch_mark();
     struct segment_tmp *t = CLARUS_SCRATCH_NEW(struct segment_tmp, 1);
     int rc = t != NULL ? segment_with(L, s, seg, out, cap, watch, t) : CLARUS_E_NOMEM;
+#ifdef CLARUS_STYLE
+    /* Shape the actual vowel targets after preset and head-size changes. */
+    if (rc > 0) {
+        const clarus_seg *g = &s->seg[seg];
+        if (g->kind == CLARUS_SEG_PHONE && g->syl < s->nsyl &&
+            L->inv.sound != NULL && g->sound < L->inv.nsound) {
+            unsigned cls = L->inv.sound[g->sound].klass;
+            if (cls == CLARUS_CL_VOWEL || cls == CLARUS_CL_DIPHTHONG)
+                for (int i = 0; i < rc; i++)
+                    if (out[i].kind == CLARUS_PT_POINT && out[i].track >= CLARUS_T_F1 && out[i].track <= CLARUS_T_F3)
+                        out[i].v = clarus_style_eval(clarus_style_program, CLARUS_STYLE_F1 + out[i].track - CLARUS_T_F1,
+                                                     s->syl[g->syl].stress, out[i].v);
+        }
+    }
+#endif
 
     clarus_scratch_release(mark);
     return rc;

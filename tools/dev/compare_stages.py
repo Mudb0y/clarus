@@ -27,12 +27,17 @@ def render(prefix, path, session, emulator=None):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
-def compare(args, path, tag):
+def sample_session(path, tag):
     lang = "esus" if tag == "es-MX" else tag.replace("-", "").lower()
     text = SAMPLES[tag].encode(ENCODINGS.get(lang, "cp1252"))
     escaped = "".join(f"\\x{b:02x}" for b in text)
     session = path / "say.cls"
     session.write_text(f"lang {lang}\ntext {escaped}\nthen\n", encoding="ascii")
+    return session
+
+
+def compare(args, path, tag):
+    session = sample_session(path, tag)
     a, b = path / "reference", path / "candidate"
     render(args.reference, a, session)
     render(args.candidate, b, session, args.emulator)

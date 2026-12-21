@@ -1,5 +1,9 @@
 # Editing voice settings
 
+For an original variation on a preset, start with the
+[Linden example](STYLE.md). This guide covers the underlying settings
+that reproduce the existing languages.
+
 The [shared file](../lang/voice.rules) supplies settings common to all
 15 languages. Each language adds four lines of its own, for example
 [US English](../lang/enus/data/voice.rules). A setting has exactly one

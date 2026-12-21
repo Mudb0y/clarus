@@ -76,6 +76,7 @@ Key options:
 - **`-Dsanitize=thread` / `-Dsanitize=undefined`:** ThreadSanitizer, or UndefinedBehaviorSanitizer in full whatever the mode.
 - **`-Dwerror`:** Turns all compiler warnings into errors (`-Werror`).
 - **`-Drule-vm=false`** selects the reference models for comparison. The default build uses `.rules` and [diagnostic layouts](docs/LAYOUTS.md) for all 1,501 tree outputs, plus shared and local [voice settings](docs/VOICE.md). It can build without any of the 75 `.clm` files. Many rules still encode measured exceptions.
+- **`-Dstyle=docs/examples/linden.style`** applies an [original voice variation](docs/STYLE.md) to all presets in this build. Edit the timing, pitch and vowel settings in a copy of the example. Omit the option for ordinary speech.
 - **`-Dfuse-rules`** [combines compatible rule answers with their diagnostic maps](docs/LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps). Editable `ReleaseSmall` builds enable this by default. Opening a language can take longer. Use `-Dfuse-rules=false` for separate programs, or `-Dfuse-rules` to enable fusion in other modes. Use the same options with `zig build check-rules`.
 - **`-Dprocedural`** enables experimental acoustic data reconstruction. Use `-Drule-vm=false -Dprocedural` to run the experiment on the reference trees.
 - **`-Deci`:** Also builds the deprecated ECI library (`libeci.so.1`), its programs and its tests.
@@ -335,7 +336,8 @@ On Linux, run `python3 addon/linda/build.py` to package the [Linda driver](addon
 
 ## Documentation
 
-- [Editing speech rules](docs/RULES.md) covers pronunciation, timing, pitch, acoustic targets and [English word groups](docs/RULES.md#english-word-groups).
+- [Editing speech rules](docs/RULES.md) covers pronunciation, timing, pitch, acoustic targets, [English word groups](docs/RULES.md#english-word-groups) and [verb families](docs/VERBS.md).
+- [Build a voice](docs/STYLE.md) and hear how stress affects pitch, vowel reduction and transitions.
 - [Building without reference trees](docs/LAYOUTS.md) explains the smaller compiler option, its [measured costs](docs/LAYOUTS.md#choosing-the-release-build) and the equivalence checks.
 - [docs/api.md](docs/api.md) — The C API: engines, languages and voices, parameters, speaking and streaming, events, cancelling, dictionaries, and moving from ECI.
 - [docs/using.md](docs/using.md) — Building, `clarus` CLI options, and annotations.
