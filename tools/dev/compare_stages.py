@@ -27,8 +27,12 @@ def render(prefix, path, session, emulator=None):
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
 
 
+def language_code(tag):
+    return "esus" if tag == "es-MX" else tag.replace("-", "").lower()
+
+
 def sample_session(path, tag):
-    lang = "esus" if tag == "es-MX" else tag.replace("-", "").lower()
+    lang = language_code(tag)
     text = SAMPLES[tag].encode(ENCODINGS.get(lang, "cp1252"))
     escaped = "".join(f"\\x{b:02x}" for b in text)
     session = path / "say.cls"
