@@ -5,7 +5,8 @@
      - monosyllabic function words at `reduced` or `weak` lose stress unless phrase-final;
        polysyllabic words preserve lexical stress;
      - weak forms ending in an open vowel (`the`, `to`, `a`, `into`, `onto`) select prevocalic
-       i/u (roach-2009 ch. 12) or preconsonantal x/X;
+       i/u (roach-2009 ch. 12; for `to` in US English, before unstressed vowels only) or
+       preconsonantal x/X;
      - semi-auxiliaries before `to` (quirk-1985 ch. 3: `have`/`has`/`had`, `used`, `supposed`)
        undergo regressive coda devoicing (roach-2009 ch. 13: -> f/s/t/st);
      - US English only: word-final t/d after a vowel, or a vowel and r, flaps to F before a
@@ -50,17 +51,20 @@ static bool ph_is(const clarus_langdata *d, uint16_t id, const char *set)
     return false;
 }
 
-/* The vowel of an open weak syllable after consonant c, before a word that begins with phone q; -1 to
-   leave it as it is. */
-static int open_vowel(const clarus_langdata *d, uint16_t c, uint16_t q, bool us)
+/* The vowel of an open weak syllable after consonant c, before a word that begins with phone q
+   whose first syllable has stress st; -1 to leave it as it is. */
+static int open_vowel(const clarus_langdata *d, uint16_t c, uint16_t q, int st, bool us)
 {
     bool after_t = ph_is(d, c, "tF"), after_dh = ph_is(d, c, "D");
 
     if (!after_t && !after_dh)
         return -1;
-    /* the end, to open: the vowel is close before any other, stressed or not */
-    if (is_nucleus(d, q))
-        return ph(d, after_dh ? 'i' : 'u');
+    if (is_nucleus(d, q)) {
+        if (after_dh)
+            return ph(d, 'i');
+        /* to open: "too" in British English, a short "ih" before a stressed vowel in US */
+        return !us || st == 0 ? ph(d, 'u') : ph(d, 'X');
+    }
     /* British English keeps schwa (`x`) before every consonant after both /D/ and /t/. */
     if (!us)
         return ph(d, 'x');
@@ -129,8 +133,15 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     if (fn && p1 - p0 >= 2 && u->syl[x->syl0 + x->nsyl - 1].stress == 0 &&
         (ph_is(d, u->phone[p1 - 1].ph, "xX") ||
          (ph_is(d, u->phone[p1 - 1].ph, "u") && ph_is(d, u->phone[p1 - 2].ph, "t")))) {
-        int nv = open_vowel(d, u->phone[p1 - 2].ph, u->phone[q0].ph, us);
+        const clarus_word *y = &u->word[w + 1];
+        bool ylast = w + 2 >= u->nword || u->word[w + 2].phrase != y->phrase;
+        int st = y->nsyl != 0 && (uint32_t)y->syl0 < u->nsyl ? u->syl[y->syl0].stress : 0;
+        int nv;
 
+        if (y->nsyl == 1 && !ylast && !(y->flags & CLARUS_W_PRON) &&
+            (y->accent == reduced || y->accent == weak))
+            st = 0;                     /* it loses its stress when its turn comes, above */
+        nv = open_vowel(d, u->phone[p1 - 2].ph, u->phone[q0].ph, st, us);
         if (nv >= 0)
             u->phone[p1 - 1].ph = (uint16_t)nv;
     }
