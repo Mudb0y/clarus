@@ -313,22 +313,22 @@ sounds and record. The pack carries no file paths or line numbers.
 ```sh
 dir=lang/ptbr/data
 zig-out/host/clarus-datac --check "$dir/phones.tsv" "$dir/mouth.tsv" \
-  "$dir/realise.rules" "$dir/realise.clm"
+  "$dir/realise.rules" tests/expected/ptbr/realise.expected
 zig build check-rules
 ```
 
 The first command compares one program with its reference. The second
 checks all language programs. For synthesis use `zig build`.
-It only needs the segment rules and inventories for this stage. The
-reference model is required for comparison. An intentional edit can
+It only needs the segment rules and inventories for this stage. Comparison also reads the expected records. An intentional edit can
 build successfully and still produce a counterexample under `--check`.
 
-The compiler starts with all valid input values on each independent
-axis. It fixes the current phoneme, then intersects those sets with
-the tests of the reference. At each reachable answer it splits the
-remaining sets wherever a compiled guard can take both paths. In each
+The 15 [sets of cases](../tests/expected) fix one phone per row and
+list independent input sets as hexadecimal masks. Omitted axes are
+unrestricted. Bit 63 represents an edge on phone and class axes and
+the last bin on count axes. The compiler splits each case wherever
+a compiled guard can take both paths. In each
 resulting region the spelling, action and reference record are constant.
-It compares the complete records using the runtime evaluators and
+It compares the complete records using the runtime evaluator and
 checks the selected instruction offset. A counterexample includes the
 phone and a concrete assignment. The diagnostic points to the selected
 action, or to the base spelling for instruction zero. If the action uses
@@ -337,8 +337,7 @@ The real speech pipeline can impose
 more constraints than this comparison.
 
 Counts of 63 and above are indistinguishable to the current instructions.
-The checker refuses a reference that would require finer distinctions.
-It also refuses unsupported features and stops with an error after a
+The checker refuses unsupported features and stops with an error after a
 million regions. The shared onset format uses a separate enumeration
 that also resolves the US English flap source.
 

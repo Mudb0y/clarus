@@ -36,8 +36,7 @@ zig-out/bin/clarus -L ja-JP -o sample.wav '今日はいい天気ですね。'
 zig build check-rules
 ```
 
-By default all 15 languages use `data/realise.rules` in place of
-`data/realise.clm`. Fixed durations, [pause rules](PAUSES.md),
+All 15 languages use `data/realise.rules`. Fixed durations, [pause rules](PAUSES.md),
 [transition decisions](#transition-decisions), [consonant releases](#consonant-releases)
 and [vowel reductions](#vowel-reductions)
 come from `data/timing.rules`. Edit [transition, consonant and nucleus
@@ -109,13 +108,13 @@ time alongside file size.
 The independent `-Dprocedural` option enables the acoustic storage experiment.
 Explicit segment programs take priority when present.
 
-Use `check-rules` to test a migration. For segments it compiles each program and the
-reference in the same inventory. For shared onset programs it compares every combination of
+Use `check-rules` to test a migration. For segments it compares each program with
+[expected records](../tests/expected) in the same inventory. For shared onset programs it compares every combination of
 current phone, previous phone, next phone and boundary. It also varies
 stress and the next phone's class whenever either input reads them. The
 checker varies class independently of the phone, even for combinations
-that cannot occur in speech. It resolves the reference flap prediction
-and checks every record field, including source IDs and onset flags.
+that cannot occur in speech. The expected records include the resolved flap
+source. The comparison covers every field, including source IDs and onset flags.
 [Per-phone programs](SEGMENTS.md#checking-a-change) can read a larger context.
 The compiler checks these by intersecting the possible values of each feature.
 If a change deliberately
@@ -834,11 +833,11 @@ not independently establish the origin or licensing of earlier data.
 
 | Locale | Reference | What the rules express | Contexts checked |
 |---|---|---|---:|
-| [zhcn](../lang/zhcn/data/realise.rules) | [seg](../lang/zhcn/data/realise.clm) | Prefixed sounds and six split affricates | 571,320 |
-| [zhtw](../lang/zhtw/data/realise.rules) | [seg](../lang/zhtw/data/realise.clm) | The same spellings in this locale's inventory | 571,320 |
-| [jajp](../lang/jajp/data/realise.rules) | [seg](../lang/jajp/data/realise.clm) | Case variants, affricates, h folding and the Q fallback | 190,464 |
-| [kokr](../lang/kokr/data/realise.rules) | [seg](../lang/kokr/data/realise.clm) | Glide spellings, source marks and boundary-sensitive onset selection | 534,600 |
-| [enus](../lang/enus/data/realise.rules) | [seg and flap](../lang/enus/data/realise.clm) | Vowel and syllabic onsets, glide spellings and the source of a flap | 34,142,304 |
+| [zhcn](../lang/zhcn/data/realise.rules) | [seg](../tests/expected/zhcn/realise.expected) | Prefixed sounds and six split affricates | 571,320 |
+| [zhtw](../lang/zhtw/data/realise.rules) | [seg](../tests/expected/zhtw/realise.expected) | The same spellings in this locale's inventory | 571,320 |
+| [jajp](../lang/jajp/data/realise.rules) | [seg](../tests/expected/jajp/realise.expected) | Case variants, affricates, h folding and the Q fallback | 190,464 |
+| [kokr](../lang/kokr/data/realise.rules) | [seg](../tests/expected/kokr/realise.expected) | Glide spellings, source marks and boundary-sensitive onset selection | 534,600 |
+| [enus](../lang/enus/data/realise.rules) | [seg and flap](../tests/expected/enus/realise.expected) | Vowel and syllabic onsets, glide spellings and the source of a flap | 34,142,304 |
 
 The [other ten programs](SEGMENTS.md#language-notes) use per-phone
 contexts. Together these 15 programs cover all 16 segment trees, including

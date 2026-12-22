@@ -8,11 +8,11 @@ pub fn main(init: std.process.Init) !void {
     const phones = "lang/jajp/data/phones.tsv";
     const mouth = "lang/jajp/data/mouth.tsv";
     const rules = "lang/jajp/data/realise.rules";
-    const model = "lang/jajp/data/realise.clm";
+    const cases = "tests/expected/jajp/realise.expected";
     const pack = t.fmt("{s}/language.pack", .{t.tmp});
     const edit = t.fmt("{s}/example.rules", .{t.tmp});
     const original = try t.read(rules);
-    const check = try t.run(&.{ datac, "--check", rules, phones, model, mouth }, .{});
+    const check = try t.run(&.{ datac, "--check", rules, phones, cases, mouth }, .{});
     if (check.status != 0 or std.mem.find(u8, check.stdout, "matching contexts") == null)
         t.report("comparison failed {s}", .{check.stderr});
 
@@ -61,7 +61,7 @@ pub fn main(init: std.process.Init) !void {
     };
     for (bad) |case| {
         try t.write(edit, try std.mem.replaceOwned(u8, t.arena, original, case.from, case.to));
-        const r = try t.run(&.{ datac, "--check", edit, phones, model, mouth }, .{});
+        const r = try t.run(&.{ datac, "--check", edit, phones, cases, mouth }, .{});
         if (r.status != 1 or std.mem.find(u8, r.stderr, case.message) == null)
             t.report("expected '{s}', got {s}", .{ case.message, r.stderr });
     }

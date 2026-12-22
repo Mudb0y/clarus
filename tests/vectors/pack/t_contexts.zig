@@ -26,7 +26,7 @@ pub fn main(init: std.process.Init) !void {
         const inputs = [_][]const u8{
             t.fmt("{s}/phones.tsv", .{dir}), t.fmt("{s}/mouth.tsv", .{dir}), t.fmt("{s}/realise.rules", .{dir}),
         };
-        const check = try t.run(&([_][]const u8{ datac, "--check", t.fmt("{s}/realise.clm", .{dir}) } ++ inputs), .{});
+        const check = try t.run(&([_][]const u8{ datac, "--check", t.fmt("tests/expected/{s}/realise.expected", .{lang}) } ++ inputs), .{});
         if (check.status != 0 or std.mem.find(u8, check.stdout, "matching segment regions") == null)
             t.report("{s} comparison failed {s}", .{ lang, check.stderr });
         const build = try t.run(&([_][]const u8{ datac, "-o", pack } ++ inputs), .{});
@@ -73,7 +73,7 @@ pub fn main(init: std.process.Init) !void {
     const changed = try t.run(&.{ datac, "--explain", "segments/seg", "--pack", pack, "phone=a~", "next=L" }, .{});
     if (changed.status != 0 or std.mem.find(u8, changed.stdout, "record 1 9 -1 0") == null)
         t.report("expected the edited spelling {s} {s}", .{ changed.stdout, changed.stderr });
-    const diff = try t.run(&.{ datac, "--check", edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "realise.clm" }, .{});
+    const diff = try t.run(&.{ datac, "--check", edit, dir ++ "phones.tsv", dir ++ "mouth.tsv", "tests/expected/ptbr/realise.expected" }, .{});
     if (diff.status != 1 or std.mem.find(u8, diff.stderr, "differs at phone a~") == null or
         std.mem.find(u8, diff.stderr, t.fmt("edit.rules:{d}:", .{line})) == null)
         t.report("missed the nasal exception {s}", .{diff.stderr});

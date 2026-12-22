@@ -56,6 +56,7 @@ static const struct kind_rule {
     { "model",     O(MEASURED),                                           true  },
     { "voice",     O(MEASURED),                                           true  },
     { "layout",    O(MEASURED),                                           true  },
+    { "expected",  O(MEASURED),                                           true  },
     { "dict",      O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
     { "lexicon",   O(OPEN_DATA) | O(AUTHORED) | O(LITERATURE),            false },
     { "lts",       O(AUTHORED) | O(OPEN_DATA),                            false },
