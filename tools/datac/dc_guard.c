@@ -135,10 +135,20 @@ static bool test(const dc_predicate *p, const int32_t *v)
 
 static const dc_reference *reference(const dc_reference *root, const int32_t *v)
 {
-    const dc_reference *n = root;
-    while (n->test.op != CLM_N_LEAF)
-        n = test(&n->test, v) ? n + 1 : root + n->no;
-    return n;
+    /* Each result consumes one guard. After a failed test, no
+       deeper row can match until that guard has been consumed. */
+    unsigned depth = 0, matched = 0;
+    for (const dc_reference *n = root;; n++) {
+        if (n->test.op == CLM_N_LEAF) {
+            if (matched == depth)
+                return n;
+            depth--;
+        } else {
+            if (matched == depth && test(&n->test, v))
+                matched++;
+            depth++;
+        }
+    }
 }
 
 static unsigned key(const dc_guard *g, const int32_t *v)
@@ -203,9 +213,9 @@ bool dc_guard_prepare(clarus_datac *dc, const dc_setting *d)
                 witness(dc, &r);
                 return false;
             }
-            if ((seen & (1u << k)) && g->entries[k] != n->no)
+            if ((seen & (1u << k)) && g->entries[k] != n->entry)
                 conflict = true;
-            g->entries[k] = (uint8_t)n->no;
+            g->entries[k] = (uint8_t)n->entry;
             seen |= 1u << k;
         } while (advance(&r));
         if (!conflict)
@@ -230,7 +240,7 @@ void dc_guard_vector(clarus_datac *dc, const dc_setting *d, const int32_t *featu
 {
     const dc_guard *g = d->guard;
     const dc_reference *n = reference(g->ref, features);
-    if (*want != n->test.arg || (*entry != CLM_NO_ENTRY && *entry != n->no))
+    if (*want != n->test.arg || (*entry != CLM_NO_ENTRY && *entry != n->entry))
         clarus_datac_error(dc, d->file, d->line, "check disagrees with reference '%s'", d->name);
     unsigned bits = key(g, features);
     *want = predict(g, bits);
@@ -252,10 +262,10 @@ void dc_guard_check(clarus_datac *dc, const dc_setting *d, const clarus_clm *mod
         int32_t fast = 0, traced = 0;
         if (clarus_clm_int(model, output, r.v, &fast, NULL) ||
             clarus_clm_int(model, output, r.v, &traced, &entry) ||
-            fast != n->test.arg || traced != fast || entry != n->no) {
+            fast != n->test.arg || traced != fast || entry != n->entry) {
             clarus_datac_error(dc, d->file, d->line,
                 "%s differs from timing model (fast %d, traced %d @%u, expected %d @%u)",
-                d->name, (int)fast, (int)traced, entry, n->test.arg, n->no);
+                d->name, (int)fast, (int)traced, entry, n->test.arg, n->entry);
             witness(dc, &r);
             return;
         }
@@ -332,24 +342,28 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
     if (limit > CLM_EXT_SIGN)
         limit = CLM_EXT_SIGN;
     bool *active = clarus_datac_alloc(dc, limit * sizeof *active);
-    uint32_t until[CLM_STREAM];
+    bool added[CLM_STREAM];
+    unsigned depth = 0;
     unsigned entry = 0;
     s->header.total = s->header.terms;
     s->header.traces = s->nentry <= UINT8_MAX ? (uint8_t)s->nentry : 0;
     s->traces = clarus_datac_alloc(dc, (size_t)s->nentry * sizeof *s->traces);
+    if (dc->check)
+        s->expected = clarus_datac_alloc(dc, (size_t)s->nentry * sizeof *s->expected);
     s->ref_test = clarus_datac_alloc(dc, (size_t)s->nref * sizeof *s->ref_test);
     for (int i = 0; i < s->nref; i++) {
         const dc_reference *node = s->ref + i;
         const dc_predicate *t = &node->test;
-        /* Preorder puts a test's positive branch immediately after it.
-           Drop the prefix at the start of its negative branch. A repeated
-           test inside that span expires no later than its first use. */
-        while (path.n && until[path.n - 1] <= (uint32_t)i)
-            active[path.ops[--path.n]] = false;
         if (t->op == CLM_N_LEAF) {
-            if (node->no != entry || entry >= (unsigned)s->nentry)
+            if (node->entry != entry || entry >= (unsigned)s->nentry)
                 return false;
+            if (dc->check)
+                s->expected[entry] = t->arg;
             s->traces[entry++] = path;
+            if (!depth)
+                return i + 1 == s->nref && entry == (unsigned)s->nentry;
+            if (added[--depth])
+                active[path.ops[--path.n]] = false;
             continue;
         }
         int upper = (s->result == DC_COUNT || s->result == DC_DURATION || dc_ranked(s)) && t->op == CLM_N_LT ? UINT16_MAX : INT16_MAX;
@@ -379,15 +393,15 @@ static bool trace_program(clarus_datac *dc, dc_select *s)
         s->ref_test[i] = (uint16_t)id;
         /* Tagged traces drop exactly one condition per entry. Keep
            repeated conditions there so every drop remains implicit. */
-        if (dc_tagged(s) || !active[id]) {
-            if (path.n == CLM_STREAM)
-                return false;
+        if (depth == CLM_STREAM)
+            return false;
+        added[depth] = dc_tagged(s) || !active[id];
+        if (added[depth++]) {
             active[id] = true;
-            until[path.n] = node->no;
             path.ops[path.n++] = (uint16_t)id;
         }
     }
-    return entry == (unsigned)s->nentry;
+    return false;
 }
 
 /* Every axis is partitioned into equivalence classes of values. A
@@ -612,7 +626,7 @@ static void report_cell(const proof *q, int line, unsigned entry)
     }
 }
 
-static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, const dc_reference *n)
+static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, unsigned ordinal)
 {
     const dc_select *s = q->s;
     clarus_datac *dc = q->dc;
@@ -657,7 +671,7 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
     q->used[j] = true;
     q->cells++;
     if (q->report.pos >= 0)
-        report_cell(q, s->lines[j], n->no);
+        report_cell(q, s->lines[j], ordinal);
     const dc_action *a = s->actions ? s->actions + j : NULL;
     if (s->band) {
         if (!a->width)
@@ -675,7 +689,7 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
        Collect the final value after resolving spans and contours. The
        trace is shared with the temporary view used to prove contours. */
     if (dc->fuse_rules && !q->model) {
-        dc_clause *row = s->traces + n->no;
+        dc_clause *row = s->traces + ordinal;
         if (row->binding == DC_UNSEEN) {
             row->binding = DC_UNIFORM;
             row->result = result;
@@ -683,13 +697,13 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
             row->binding = DC_MIXED;
         }
     }
-    if (dc->check && result != (unsigned)n->test.arg) {
+    if (dc->check && result != (unsigned)s->expected[ordinal]) {
         if (s->band && !s->actions[j].width)
             clarus_datac_error(dc, s->file, s->lines[span], "%s selected this span with %dHz at line %d",
                                s->name, a->values[1], s->lines[j]);
         clarus_datac_error(dc, s->file, s->lines[j], "%s differs from %s model at entry %u",
                            s->name, dc_ranked(s) ? "pitch" : s->result == DC_RECORD ? "targets" :
-                           s->result == DC_OWNER || s->result == DC_COUNT ? "pitch" : "timing", n->no);
+                           s->result == DC_OWNER || s->result == DC_COUNT ? "pitch" : "timing", ordinal);
         witness(dc, &q->r);
         return false;
     }
@@ -700,8 +714,8 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
         int32_t fast, trace;
         if (clarus_clm_int(q->model, q->output, q->r.v, &fast, NULL) != CLARUS_E_OK ||
             clarus_clm_int(q->model, q->output, q->r.v, &trace, &entry) != CLARUS_E_OK ||
-            fast != trace || (uint32_t)fast != s->rules[j].result || entry != n->no) {
-            clarus_datac_error(dc, s->file, s->lines[j], "%s serialized scalar result differs at entry %u", s->name, n->no);
+            fast != trace || (uint32_t)fast != s->rules[j].result || entry != ordinal) {
+            clarus_datac_error(dc, s->file, s->lines[j], "%s serialized scalar result differs at entry %u", s->name, ordinal);
             witness(dc, &q->r);
             return false;
         }
@@ -711,8 +725,8 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
     const int16_t *fast = clarus_clm_record(q->model, q->output, q->r.v, &w1, NULL);
     const int16_t *trace = clarus_clm_record(q->model, q->output, q->r.v, &w2, &entry);
     if (!fast || trace != fast || w1 != a->width || w1 != w2 ||
-        memcmp(fast, a->values, (size_t)w1 * sizeof *fast) || entry != n->no) {
-        clarus_datac_error(dc, s->file, s->lines[j], "%s serialized program differs at entry %u", s->name, n->no);
+        memcmp(fast, a->values, (size_t)w1 * sizeof *fast) || entry != ordinal) {
+        clarus_datac_error(dc, s->file, s->lines[j], "%s serialized program differs at entry %u", s->name, ordinal);
         witness(dc, &q->r);
         return false;
     }
@@ -752,34 +766,20 @@ static bool check_cell(proof *q, unsigned j, unsigned span, unsigned point, cons
 static bool prove_region(proof *q)
 {
     const dc_select *s = q->s;
-    const dc_reference *n = s->ref;
     int split = -1;
-    while (n->test.op != CLM_N_LEAF) {
-        unsigned id = s->ref_test[n - s->ref];
-        int hit = truth(q, id);
-        if (hit < 0) {
-            split = (int)id;
-            break;
-        }
-        n = hit ? n + 1 : s->ref + n->no;
-    }
-    if (split < 0) {
+    int trace = choose(q, &q->traces, &split);
+    if (trace >= 0) {
         int j = choose(q, &q->rules, &split), span = 0, point = 0;
         if (j >= 0 && s->band)
             span = choose(q, &q->spans, &split);
         if (j >= 0 && q->contour.count && (s->rules[j].result & DC_FROM_CONTOUR))
             point = choose(q, &q->contour, &split);
         if (j >= 0 && span >= 0 && point >= 0) {
-            /* The ordered trace uses only tests on positive paths.
-               Negative branches are implied by earlier failures. */
-            int trace = choose(q, &q->traces, &split);
-            if (trace >= 0 && (unsigned)trace == n->no) {
-                if (q->collect_positions) {
-                    q->cells++;
-                    return collect_position(q, (unsigned)j);
-                }
-                return check_cell(q, (unsigned)j, q->rules.count + (unsigned)span, (unsigned)point, n);
+            if (q->collect_positions) {
+                q->cells++;
+                return collect_position(q, (unsigned)j);
             }
+            return check_cell(q, (unsigned)j, q->rules.count + (unsigned)span, (unsigned)point, (unsigned)trace);
         }
     }
     if (split < 0 || q->cells >= 1000000u) {
@@ -1051,7 +1051,7 @@ bool dc_select_prepare(clarus_datac *dc, dc_select *s)
 void dc_select_vector(clarus_datac *dc, const dc_select *s, const int32_t *v, int32_t *want, uint32_t *entry)
 {
     const dc_reference *n = reference(s->ref, v);
-    if (*want != n->test.arg || (*entry != CLM_NO_ENTRY && *entry != n->no))
+    if (*want != n->test.arg || (*entry != CLM_NO_ENTRY && *entry != n->entry))
         clarus_datac_error(dc, s->file, s->line, "check disagrees with reference '%s'", s->name);
     unsigned level = 0;
     for (unsigned j = 0; j < s->header.rules; j++) {

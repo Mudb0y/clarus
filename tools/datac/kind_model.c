@@ -784,6 +784,97 @@ static int depth_marker(char **w, int n, int *style, int *depth, bool *bad)
     return bars;
 }
 
+/* Layouts append predicates and numbered results in row order. Only
+   legacy model inputs carry branch targets or explicit source depths. */
+static clm_node *append_token(model *m, int line, outdef *o)
+{
+    int at = m->nnode;
+    if (m->nnode >= m->capnode) {
+        int cap = m->capnode, cap2 = m->capnode;
+        m->node_line = more(m->dc, m->node_line, m->nnode, &cap, sizeof *m->node_line);
+        if (!m->layout)
+            m->node_depth = more(m->dc, m->node_depth, m->nnode, &cap2, sizeof *m->node_depth);
+    }
+    MORE(m, m->node, m->nnode, m->capnode);
+    clm_node *nd = &m->node[at];
+    memset(nd, 0, sizeof *nd);
+    m->node_line[at] = line;
+    m->nnode++;
+    o->nnode++;
+
+    return nd;
+}
+
+static void bind_token(model *m, int line, outdef *o, clm_node *nd, char **w, int n)
+{
+    if (m->layout && !n) {
+        /* Ordinal only. There is no value to bind until the rule is compiled. */
+        nd->op = CLM_N_LEAF;
+        nd->no = (uint32_t)o->nleaf++;
+        return;
+    }
+    if (n == 2 && strcmp(w[0], "=") == 0) {
+        nd->op = CLM_N_LEAF;
+        nd->no = (uint32_t)o->nleaf++;
+        if (o->type == CLM_O_TREE_REC) {
+            int r = nmap_get(&o->pool->by_name, w[1]);
+
+            if (r < 0) {
+                ERR(m, line, "record '%s' is not in pool '%s'", w[1], o->pool->name);
+                return;
+            }
+            nd->arg = r;                            /* its place in the pool, for now */
+            if (o->pool->rec[r].tree != (int)(o - m->out)) {
+                o->pool->rec[r].tree = (int)(o - m->out);
+                o->nrecord++;
+            }
+        } else if (!int32_of(w[1], &nd->arg)) {
+            ERR(m, line, "'%s' is not a whole number", w[1]);
+        } else if (o->unit == CLM_U_MS && nd->arg < 0) {
+            ERR(m, line, "a duration is not negative, and this leaf is %d", (int)nd->arg);
+        }
+        return;
+    }
+    if (n == 4 && strcmp(w[0], "?") == 0) {
+        feature *ft = feature_read(m, line, o->set, w[1]);
+
+        nd->op = CLM_N_EQ;                          /* a test, whatever else is wrong with it */
+        if (ft == NULL)
+            return;
+        nd->feat = (uint16_t)ft->pos;
+        if (strcmp(w[2], "in") == 0) {
+            int s = nmap_get(&m->set_by_name, w[3]);
+
+            nd->op = CLM_N_IN;
+            if (s < 0) {
+                ERR(m, line, "set '%s' is not declared", w[3]);
+            } else if (ft->kind != CLARUS_FK_CAT || m->set[s].voc != ft->voc) {
+                ERR(m, line, "set '%s' is over vocabulary '%s', and feature '%s' %s", w[3],
+                    m->set[s].voc->name, w[1], ft->kind == CLARUS_FK_CAT ? "has another" : "is an integer");
+            } else {
+                if (m->set[s].index < 0)
+                    m->set[s].index = m->nsetused++;
+                nd->arg = m->set[s].index;
+            }
+        } else if (strcmp(w[2], "<") == 0) {
+            nd->op = CLM_N_LT;
+            if (ft->kind != CLARUS_FK_INT)
+                ERR(m, line, "feature '%s' is a category: it is tested with 'in' or 'is', not '<'", w[1]);
+            else if (!int32_of(w[3], &nd->arg))
+                ERR(m, line, "'%s' is not a whole number", w[3]);
+        } else if (strcmp(w[2], "is") == 0) {
+            if (!value_of(ft->voc, w[3], &nd->arg))
+                ERR(m, line, "'%s' is neither a symbol of the feature's vocabulary nor a number", w[3]);
+        } else {
+            ERR(m, line, "a test is 'in SET', '< NUMBER' or 'is VALUE'");
+        }
+        return;
+    }
+    ERR(m, line, "a node is '? FEATURE in SET', '? FEATURE < NUMBER', '? FEATURE is VALUE' or '= VALUE'");
+    nd->op = CLM_N_LEAF;
+    nd->no = (uint32_t)o->nleaf++;
+}
+
 /* One node of a tree in pre-order:  [DEPTH] ? FEATURE in SET  |  ? FEATURE < N  |  ? FEATURE is V
    |  = VALUE.  The depth, where the tree gives it, is held to where the order puts it; where it
    does not, the order is all there is, and it is enough: a test has both its branches, so the
@@ -792,7 +883,6 @@ static int depth_marker(char **w, int n, int *style, int *depth, bool *bad)
 static void st_node(model *m, int line, outdef *o, char **w, int n, int **pending, int *npending,
                     int *cappending, bool *broken)
 {
-    clm_node *nd;
     int depth, style, want = 0, at = m->nnode;
     bool malformed;
     int words = depth_marker(w, n, &style, &depth, &malformed);
@@ -833,96 +923,23 @@ static void st_node(model *m, int line, outdef *o, char **w, int n, int **pendin
             depth, want);
         *broken = true;
     }
-    if (m->nnode >= m->capnode) {
-        int cap = m->capnode, cap2 = m->capnode;
-        m->node_line = more(m->dc, m->node_line, m->nnode, &cap, sizeof *m->node_line);
-        m->node_depth = more(m->dc, m->node_depth, m->nnode, &cap2, sizeof *m->node_depth);
-    }
-    MORE(m, m->node, m->nnode, m->capnode);
-    nd = &m->node[at];
-    memset(nd, 0, sizeof *nd);
-    m->node_line[at] = line;
+    clm_node *nd = append_token(m, line, o);
     m->node_depth[at] = want;
-    m->nnode++;
-    o->nnode++;
-
-    if (m->layout && !n) {
-        /* Ordinal only. There is no value to bind until the rule is compiled. */
-        nd->op = CLM_N_LEAF;
-        nd->no = (uint32_t)o->nleaf++;
-        return;
-    }
-    if (n == 2 && strcmp(w[0], "=") == 0) {
-        nd->op = CLM_N_LEAF;
-        nd->no = (uint32_t)o->nleaf++;
-        if (o->type == CLM_O_TREE_REC) {
-            int r = nmap_get(&o->pool->by_name, w[1]);
-
-            if (r < 0) {
-                ERR(m, line, "record '%s' is not in pool '%s'", w[1], o->pool->name);
-                return;
-            }
-            nd->arg = r;                            /* its place in the pool, for now */
-            if (o->pool->rec[r].tree != (int)(o - m->out)) {
-                o->pool->rec[r].tree = (int)(o - m->out);
-                o->nrecord++;
-            }
-        } else if (!int32_of(w[1], &nd->arg)) {
-            ERR(m, line, "'%s' is not a whole number", w[1]);
-        } else if (o->unit == CLM_U_MS && nd->arg < 0) {
-            ERR(m, line, "a duration is not negative, and this leaf is %d", (int)nd->arg);
-        }
-        return;
-    }
-    if (n == 4 && strcmp(w[0], "?") == 0) {
-        feature *ft = feature_read(m, line, o->set, w[1]);
-
+    if (n == 4 && !strcmp(w[0], "?")) {
         MORE(m, *pending, *npending, *cappending);
         (*pending)[(*npending)++] = at;
-        nd->op = CLM_N_EQ;                          /* a test, whatever else is wrong with it */
-        if (ft == NULL)
-            return;
-        nd->feat = (uint16_t)ft->pos;
-        if (strcmp(w[2], "in") == 0) {
-            int s = nmap_get(&m->set_by_name, w[3]);
-
-            nd->op = CLM_N_IN;
-            if (s < 0) {
-                ERR(m, line, "set '%s' is not declared", w[3]);
-            } else if (ft->kind != CLARUS_FK_CAT || m->set[s].voc != ft->voc) {
-                ERR(m, line, "set '%s' is over vocabulary '%s', and feature '%s' %s", w[3],
-                    m->set[s].voc->name, w[1], ft->kind == CLARUS_FK_CAT ? "has another" : "is an integer");
-            } else {
-                if (m->set[s].index < 0)
-                    m->set[s].index = m->nsetused++;
-                nd->arg = m->set[s].index;
-            }
-        } else if (strcmp(w[2], "<") == 0) {
-            nd->op = CLM_N_LT;
-            if (ft->kind != CLARUS_FK_INT)
-                ERR(m, line, "feature '%s' is a category: it is tested with 'in' or 'is', not '<'", w[1]);
-            else if (!int32_of(w[3], &nd->arg))
-                ERR(m, line, "'%s' is not a whole number", w[3]);
-        } else if (strcmp(w[2], "is") == 0) {
-            if (!value_of(ft->voc, w[3], &nd->arg))
-                ERR(m, line, "'%s' is neither a symbol of the feature's vocabulary nor a number", w[3]);
-        } else {
-            ERR(m, line, "a test is 'in SET', '< NUMBER' or 'is VALUE'");
-        }
-        return;
     }
-    ERR(m, line, "a node is '? FEATURE in SET', '? FEATURE < NUMBER', '? FEATURE is VALUE' or '= VALUE'");
-    nd->op = CLM_N_LEAF;
-    nd->no = (uint32_t)o->nleaf++;
+    bind_token(m, line, o, nd, w, n);
 }
 
-/* A map row adds tests to the active prefix, then numbers one or more
-   successive entries. Each entry closes one test, except the final
-   fallback. Reuse the host's predicate binding and branch accounting
-   so both representations produce identical trace paths. */
-static void map_row(model *m, int line, outdef *o, char **w, int n,
-                    int **pending, int *npending, int *cappending, bool *broken)
+/* There is one fallback after all the prefix guards have been consumed.
+   A depth of -1 means that the fallback has already been numbered. */
+static void map_row(model *m, int line, outdef *o, char **w, int n, int *depth)
 {
+    if (*depth < 0) {
+        ERR(m, line, "entry after diagnostic fallback");
+        return;
+    }
     char *end = strstr(w[0], "..");
     if (end) {
         *end = 0;
@@ -940,7 +957,8 @@ static void map_row(model *m, int line, outdef *o, char **w, int n,
             return;
         }
         char *group[] = { "=", w[1] };
-        st_node(m, line, o, group, 2, pending, npending, cappending, broken);
+        bind_token(m, line, o, append_token(m, line, o), group, 2);
+        *depth = -1;
         return;
     }
     for (int i = 1; i < n; i++) {
@@ -952,14 +970,20 @@ static void map_row(model *m, int line, outdef *o, char **w, int n,
         char *op = *sep == '@' ? "in" : *sep == '=' ? "is" : "<";
         *sep++ = 0;
         char *step[] = { "?", w[i], op, sep };
-        st_node(m, line, o, step, 4, pending, npending, cappending, broken);
-        if (*broken || *npending > CLM_STREAM) {
+        bind_token(m, line, o, append_token(m, line, o), step, 4);
+        if (++*depth > CLM_STREAM) {
             ERR(m, line, "invalid diagnostic prefix or too many nested tests");
             return;
         }
     }
-    for (long long entry = first; entry <= last && !*broken; entry++)
-        st_node(m, line, o, w, 0, pending, npending, cappending, broken);
+    if (last - first > *depth) {
+        ERR(m, line, "diagnostic range runs past the fallback");
+        return;
+    }
+    for (long long entry = first; entry <= last; entry++) {
+        bind_token(m, line, o, append_token(m, line, o), w, 0);
+        --*depth;
+    }
 }
 
 /* table NAME int|ms [by SET FEATURE [FEATURE]]     then `cols`, rows, `end` */
@@ -1343,7 +1367,10 @@ static void parse(model *m)
         if (n < 1)
             continue;
         if (where != TOP && strcmp(w[0], "end") == 0 && n == 1) {
-            if (where == IN_TREE) {
+            if (where == IN_TREE && m->layout) {
+                if (npending != -1)
+                    ERR(m, l->no, "map '%s' lacks a fallback", out->name);
+            } else if (where == IN_TREE) {
                 if (out->nnode == 0 || npending > 0 || m->node[m->nnode - 1].op != CLM_N_LEAF)
                     ERR(m, l->no, "tree '%s' is not complete: %d of its tests %s no second branch, so it "
                         "would have no answer there", out->name, npending + (out->nnode == 0),
@@ -1377,7 +1404,7 @@ static void parse(model *m)
             continue;
         case IN_TREE:
             if (m->layout)
-                map_row(m, l->no, out, w, n, &pending, &npending, &cappending, &broken);
+                map_row(m, l->no, out, w, n, &npending);
             else
                 st_node(m, l->no, out, w, n, &pending, &npending, &cappending, &broken);
             continue;
@@ -2681,10 +2708,10 @@ static dc_reference *read_reference(model *m, const outdef *o)
         dc_reference *n = ref + j;
         n->test.op = src->op;
         n->test.arg = src->arg;
-        n->no = src->no;
-        if (src->op == CLM_N_LEAF)
+        if (src->op == CLM_N_LEAF) {
+            n->entry = src->no;
             continue;
-        n->no -= (unsigned)o->first;
+        }
         n->test.pos = src->feat;
         for (int k = 0; k < m->nfeat; k++)
             if (m->feat[k].set == o->set && m->feat[k].pos == src->feat)

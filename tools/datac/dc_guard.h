@@ -14,7 +14,7 @@ typedef struct dc_predicate {
 
 typedef struct dc_reference {
     dc_predicate test;                 /* CLM_N_LEAF stores its value in arg */
-    unsigned no;                       /* leaf entry, or relative index of the no branch */
+    unsigned entry;                    /* ordinal of a result, unused for a guard */
 } dc_reference;
 
 typedef struct dc_guard {

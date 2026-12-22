@@ -90,6 +90,7 @@ typedef struct dc_select {
     dc_predicate *tests;
     dc_clause *rules, *traces;
     uint16_t *ref_test;
+    int32_t *expected;                 /* indexed by diagnostic entry during verification */
     dc_action *actions;
     int *lines;
     dc_reference *ref;
