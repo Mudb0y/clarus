@@ -144,7 +144,7 @@ int main(int argc, char **argv)
         CHECK(nw > 0);
         if (nw <= 0)
             continue;
-        CHECK(en_pros_plan(en_func_lookup_pack, &d, W, (uint32_t)nw, P, np) == 0);
+        CHECK(en_pros_plan(en_func_lookup_pack, &d, W, (uint32_t)nw, P, np, true) == 0);
         ncase++;
         npend += pending;
         {

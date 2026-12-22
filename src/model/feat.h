@@ -44,6 +44,14 @@ enum { CLARUS_JU_NONE = 0, CLARUS_JU_SYLLABLE, CLARUS_JU_WORD, CLARUS_JU_PHRASE,
 /* Read-only input for constant settings and legacy accent tables. */
 extern const int32_t clarus_feat_zero[CLARUS_FEAT_MAX];
 
+/* US reporting clauses carry the tag contour but have no nuclear accent. */
+static inline bool clarus_us_tag(const clarus_langdata *L, int32_t nuclear)
+{
+    int32_t tag;
+    return L->inv.facts && L->inv.facts->id == 0x00010000u && !L->acoustic_donor &&
+           clarus_langdata_code(L, "p_nuclear", "tag", &tag) == CLARUS_E_OK && nuclear == tag;
+}
+
 /* The value a categorical feature takes beyond either end of the stretch, and, on a pause or
    anywhere else the question has no answer, where the word or phrase asked about is not there.
    For a phoneme it is CLARUS_NONE, "none". */
