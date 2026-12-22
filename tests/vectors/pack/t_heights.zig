@@ -2,9 +2,9 @@
 const std = @import("std");
 const harness = @import("harness");
 
-fn inputs(comptime tag: []const u8) [5][]const u8 {
+fn inputs(comptime tag: []const u8) [6][]const u8 {
     const dir = "lang/" ++ tag ++ "/data/";
-    return .{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "pitch.clm" };
+    return .{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "pitch.layout", "tests/expected/" ++ tag ++ "/pitch.expected" };
 }
 
 pub fn main(init: std.process.Init) !void {

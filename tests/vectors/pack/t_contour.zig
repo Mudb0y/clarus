@@ -6,7 +6,7 @@ pub fn main(init: std.process.Init) !void {
     var t = try harness.Test.init(init, "t_contour");
     const dc = t.program("host/clarus-datac");
     const dir = "lang/zhcn/data/";
-    const data = [_][]const u8{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "pitch.clm" };
+    const data = [_][]const u8{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "pitch.layout", "tests/expected/zhcn/pitch.expected" };
     const pack = t.fmt("{s}/tones.pack", .{t.tmp});
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const src = try t.read(dir ++ "heights-nuclear.rules");

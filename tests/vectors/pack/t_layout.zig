@@ -12,7 +12,7 @@ pub fn main(init: std.process.Init) !void {
     const inventory = [_][]const u8{ dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv" };
     const durations = [_][]const u8{ dir ++ "timing.rules", dir ++ "consonant.rules", dir ++ "nucleus.rules" };
     const build = [_][]const u8{ dc, "-o", pack } ++ inventory ++ durations ++ [_][]const u8{ layout, rule };
-    const proof = [_][]const u8{ dc, "--check", "--against", pack } ++ inventory ++ durations ++ [_][]const u8{ dir ++ "timing.clm", dir ++ "transition.rules" };
+    const proof = [_][]const u8{ dc, "--check", "--against", pack } ++ inventory ++ durations ++ [_][]const u8{ dir ++ "timing.layout", "tests/expected/kokr/timing.expected", dir ++ "transition.rules" };
     const source = try t.read(dir ++ "timing.layout");
     const original = try t.read(dir ++ "transition.rules");
     try t.write(layout, source);
@@ -36,8 +36,22 @@ pub fn main(init: std.process.Init) !void {
     if (missing.status != 1 or std.mem.find(u8, missing.stderr, "missing rule program for timing/lead") == null)
         t.report("accepted missing result {s}", .{missing.stderr});
     const no_ref = try t.run(&([_][]const u8{ dc, "--check" } ++ build[3..].*), .{});
-    if (no_ref.status != 1 or std.mem.find(u8, no_ref.stderr, "use the reference .clm") == null)
+    if (no_ref.status != 1 or std.mem.find(u8, no_ref.stderr, "use the matching .expected") == null)
         t.report("used layout as reference {s}", .{no_ref.stderr});
+
+    const sheet = t.fmt("{s}/timing.expected", .{t.tmp});
+    const answers = try t.read("tests/expected/kokr/timing.expected");
+    const verify = [_][]const u8{ dc, "--check" } ++ inventory ++ durations ++ [_][]const u8{ layout, sheet, dir ++ "transition.rules" };
+    for ([_][2][]const u8{
+        .{ "layout ", "layout 0" },
+        .{ "answers lead\n0 ", "answers lead\n1 " },
+        .{ "answers lead\n0 50 ", "answers lead\n0 51 " },
+        .{ "answers lead\n", "answers unknown\n" },
+    }) |pair| {
+        try t.write(sheet, try std.mem.replaceOwned(u8, t.arena, answers, pair[0], pair[1]));
+        const result = try t.run(&verify, .{});
+        if (result.status != 1) t.report("accepted invalid test data {s}", .{pair[1]});
+    }
 
     const bad = [_][2][]const u8{
         .{ "map lead local ms", "tree lead local ms" },

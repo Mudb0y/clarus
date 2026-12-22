@@ -73,6 +73,7 @@ typedef enum clarus_datac_place {
 } clarus_datac_place;
 
 typedef struct clarus_datac_file {
+    struct clarus_datac_file *expected;  /* optional verification answers for this layout */
     const char *path;       /* as it was named to the compiler                                    */
     const char *base;       /* the path's last component                                          */
     const char *kind;       /* the first word of "#: kind"                                        */

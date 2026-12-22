@@ -10,26 +10,27 @@ pub fn main(init: std.process.Init) !void {
     const features = prefix ++ "phones-features.tsv";
     const groups = prefix ++ "groups.rules";
     const mouth = prefix ++ "mouth.tsv";
-    const model = prefix ++ "targets.clm";
+    const layout = prefix ++ "targets.layout";
+    const sheet = "tests/expected/dede/targets.expected";
     const rules = prefix ++ "targets.rules";
     const source = try t.read(rules);
     const file = t.fmt("{s}/example.rules", .{t.tmp});
     const pack = t.fmt("{s}/language.pack", .{t.tmp});
-    const check = try t.run(&.{ datac, "--check", rules, model, phones, features, groups, mouth }, .{});
+    const check = try t.run(&.{ datac, "--check", rules, layout, sheet, phones, features, groups, mouth }, .{});
     if (check.status != 0 or std.mem.find(u8, check.stdout, "FNZ.voice matches in 3 regions, 3 diagnostic entries") == null)
         t.report("paired rules {s} {s}", .{ check.stdout, check.stderr });
-    const trace = try t.run(&.{ datac, "--explain", "targets/FNZ.voice", phones, features, groups, model, mouth, rules, "snd=m", "v_class=1" }, .{});
+    const trace = try t.run(&.{ datac, "--explain", "targets/FNZ.voice", phones, features, groups, layout, sheet, mouth, rules, "snd=m", "v_class=1" }, .{});
     if (trace.status != 0 or std.mem.find(u8, trace.stdout, "record 2 100 0  (entry 1 of 3)") == null or
         std.mem.find(u8, trace.stdout, "targets.rules:") == null or std.mem.find(u8, trace.stdout, "rule 1") == null)
         t.report("missing source line or diagnostic {s} {s}", .{ trace.stdout, trace.stderr });
     const inputs = "FNP.voice snd=m v_class=1\nFNZ.voice snd=m v_class=1\nFNZ.voice snd=n v_class=0\nFNZ.voice snd=p v_class=3\n";
-    const before = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, model }, .{ .stdin = inputs });
-    const after = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, model, rules }, .{ .stdin = inputs });
+    const before = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, layout, sheet }, .{ .stdin = inputs });
+    const after = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, layout, sheet, rules }, .{ .stdin = inputs });
     if (before.status != 0 or after.status != 0 or before.stdout.len == 0 or !std.mem.eql(u8, before.stdout, after.stdout))
         t.report("voice records changed {s} {s}", .{ before.stderr, after.stderr });
 
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "+50Hz*2", "-37Hz*2"));
-    const edit = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, model }, .{});
+    const edit = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, layout, sheet }, .{});
     if (edit.status != 0) t.report("editing program {s}", .{edit.stderr});
     const changed = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{ .stdin = inputs });
     const want = "= 2 -37 0 2 -37 0 @1\n= 2 100 0 @1\n= 0 0 0 @0\n= 0 0 0 0 0 0 @2\n";
@@ -38,7 +39,7 @@ pub fn main(init: std.process.Init) !void {
     // The tracheal pair normally shares one program. Changing just the
     // pole must keep both the zero's original value and the timing.
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "FTP=500Hz", "FTP=425Hz"));
-    const split = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, model }, .{});
+    const split = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, layout, sheet }, .{});
     if (split.status != 0) t.report("editing held level {s}", .{split.stderr});
     for ([_][]const u8{ "FTP", "FTZ" }, [_][]const u8{ "425", "500" }) |track, level| {
         const name = t.fmt("targets/{s}", .{track});
@@ -48,7 +49,7 @@ pub fn main(init: std.process.Init) !void {
             t.report("held level {s} {s}", .{ held.stdout, held.stderr });
     }
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "transition-end..release FTP=", "start..release FTP="));
-    const span = try t.run(&.{ datac, "--explain", "targets/FTP", phones, features, groups, mouth, file, model, "snd=0", "ju_before=2", "ju_after=2" }, .{});
+    const span = try t.run(&.{ datac, "--explain", "targets/FTP", phones, features, groups, mouth, file, layout, sheet, "snd=0", "ju_before=2", "ju_after=2" }, .{});
     if (span.status != 0 or std.mem.find(u8, span.stdout, "500 Hz from start to release") == null)
         t.report("edited span {s} {s}", .{ span.stdout, span.stderr });
     // In British English the same written reduction covers two classes.
@@ -56,7 +57,7 @@ pub fn main(init: std.process.Init) !void {
     const gb = "lang/engb/data/";
     const bands = try t.read(gb ++ "targets.rules");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, bands, "narrow(30Hz)", "narrow(27Hz)"));
-    const compile = try t.run(&.{ datac, "-o", pack, gb ++ "phones.tsv", gb ++ "phones-features.tsv", gb ++ "groups.rules", gb ++ "mouth.tsv", gb ++ "targets.clm", file }, .{});
+    const compile = try t.run(&.{ datac, "-o", pack, gb ++ "phones.tsv", gb ++ "phones-features.tsv", gb ++ "groups.rules", gb ++ "mouth.tsv", gb ++ "targets.layout", "tests/expected/engb/targets.expected", file }, .{});
     if (compile.status != 0) t.report("editing width {s}", .{compile.stderr});
     const widths = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
         .stdin = "B1.voice snd=G v_class=1\nB1.voice snd=G v_class=2\nB1.voice snd=G v_class=3\n",
@@ -66,14 +67,14 @@ pub fn main(init: std.process.Init) !void {
     const describe = try t.run(&.{ datac, "--explain", "targets/B1.voice", "--pack", pack, "--symbols", "snd=G", "v_class=2" }, .{});
     if (describe.status != 0 or std.mem.find(u8, describe.stdout, "set B1 to idle -18 Hz at both endpoints") == null)
         t.report("bandwidth explanation {s} {s}", .{ describe.stdout, describe.stderr });
-    const reject = try t.run(&.{ datac, "--check", gb ++ "phones.tsv", gb ++ "phones-features.tsv", gb ++ "groups.rules", gb ++ "mouth.tsv", gb ++ "targets.clm", file }, .{});
+    const reject = try t.run(&.{ datac, "--check", gb ++ "phones.tsv", gb ++ "phones-features.tsv", gb ++ "groups.rules", gb ++ "mouth.tsv", gb ++ "targets.layout", "tests/expected/engb/targets.expected", file }, .{});
     if (reject.status != 1 or std.mem.find(u8, reject.stderr, "B1.voice differs from targets model") == null or
         std.mem.find(u8, reject.stderr, "v_class=") == null)
         t.report("undetected width edit {s} {s}", .{ reject.stdout, reject.stderr });
     // Swap just the F5 endpoints on German s. F4 shares the conditions
     // and must retain both resets and its own diagnostic number.
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "idle*2 idle,keep", "idle*2 keep,idle"));
-    const upper = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, model }, .{});
+    const upper = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, layout, sheet }, .{});
     if (upper.status != 0) t.report("editing F5 {s}", .{upper.stderr});
     const context = " snd=s snd_next=o snd_prev=edge v_class=1 v_rate8k=1 v_nf=4\n";
     const points = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
@@ -91,30 +92,30 @@ pub fn main(init: std.process.Init) !void {
     const ja = "lang/jajp/data/";
     const short = "F4.voice snd=a v_class=1 interior=20 dur=50 snd_next=pause pause_ms=699\n";
     const long = "F4.voice snd=a v_class=1 interior=20 dur=50 snd_next=pause pause_ms=700\n";
-    const pauses = try t.run(&.{ datac, "--eval", "targets", ja ++ "phones.tsv", ja ++ "phones-features.tsv", ja ++ "groups.rules", ja ++ "mouth.tsv", ja ++ "targets.clm", ja ++ "targets.rules" }, .{ .stdin = short ++ long });
+    const pauses = try t.run(&.{ datac, "--eval", "targets", ja ++ "phones.tsv", ja ++ "phones-features.tsv", ja ++ "groups.rules", ja ++ "mouth.tsv", ja ++ "targets.layout", "tests/expected/jajp/targets.expected", ja ++ "targets.rules" }, .{ .stdin = short ++ long });
     if (pauses.status != 0 or !std.mem.eql(u8, pauses.stdout, "= 18 0 0 18 0 0 @101\n= 18 0 0 @103\n"))
         t.report("pause threshold {s} {s}", .{ pauses.stdout, pauses.stderr });
-    const nested = try t.run(&.{ datac, "--explain", "targets/F4.voice", ja ++ "phones.tsv", ja ++ "phones-features.tsv", ja ++ "groups.rules", ja ++ "mouth.tsv", ja ++ "targets.clm", ja ++ "targets.rules", "snd=a", "v_class=1", "interior=20", "dur=50", "snd_next=pause", "pause_ms=700" }, .{});
+    const nested = try t.run(&.{ datac, "--explain", "targets/F4.voice", ja ++ "phones.tsv", ja ++ "phones-features.tsv", ja ++ "groups.rules", ja ++ "mouth.tsv", ja ++ "targets.layout", "tests/expected/jajp/targets.expected", ja ++ "targets.rules", "snd=a", "v_class=1", "interior=20", "dur=50", "snd_next=pause", "pause_ms=700" }, .{});
     for ([_][]const u8{ "v_class = 1 == 1", "interior = 20 >= 4", "dur = 50 < 54" }) |predicate| {
         if (nested.status != 0 or std.mem.find(u8, nested.stdout, predicate) == null)
             t.report("missing shared condition {s} in {s} {s}", .{ predicate, nested.stdout, nested.stderr });
     }
     const it = "lang/itit/data/";
-    const underlying = try t.run(&.{ datac, "--eval", "targets", it ++ "phones.tsv", it ++ "phones-features.tsv", it ++ "groups.rules", it ++ "mouth.tsv", it ++ "targets.clm", it ++ "targets.rules" }, .{ .stdin = "F4.voice snd=t of=C v_class=1\n" });
+    const underlying = try t.run(&.{ datac, "--eval", "targets", it ++ "phones.tsv", it ++ "phones-features.tsv", it ++ "groups.rules", it ++ "mouth.tsv", it ++ "targets.layout", "tests/expected/itit/targets.expected", it ++ "targets.rules" }, .{ .stdin = "F4.voice snd=t of=C v_class=1\n" });
     if (underlying.status != 0 or !std.mem.eql(u8, underlying.stdout, "= 18 0 0 18 0 0 @17\n"))
         t.report("underlying phoneme {s} {s}", .{ underlying.stdout, underlying.stderr });
     const us = "lang/enus/data/";
-    const capped = try t.run(&.{ datac, "--explain", "targets/F5.voice", us ++ "phones.tsv", us ++ "phones-features.tsv", us ++ "groups.rules", us ++ "mouth.tsv", us ++ "targets.clm", us ++ "targets.rules", "snd=t", "v_class=1", "v_rate8k=1", "v_nf=4" }, .{});
+    const capped = try t.run(&.{ datac, "--explain", "targets/F5.voice", us ++ "phones.tsv", us ++ "phones-features.tsv", us ++ "groups.rules", us ++ "mouth.tsv", us ++ "targets.layout", "tests/expected/enus/targets.expected", us ++ "targets.rules", "snd=t", "v_class=1", "v_rate8k=1", "v_nf=4" }, .{});
     if (capped.status != 0 or std.mem.find(u8, capped.stdout, "F5 point 2, use capped idle without remapping") == null)
         t.report("capped idle {s} {s}", .{ capped.stdout, capped.stderr });
     const cn = "lang/zhcn/data/";
-    const shared = try t.run(&.{ datac, "--explain", "targets/F4.voice", cn ++ "phones.tsv", cn ++ "phones-features.tsv", cn ++ "groups.rules", cn ++ "mouth.tsv", cn ++ "targets.clm", cn ++ "targets.rules", "snd=_y", "snd_prev=_i" }, .{});
+    const shared = try t.run(&.{ datac, "--explain", "targets/F4.voice", cn ++ "phones.tsv", cn ++ "phones-features.tsv", cn ++ "groups.rules", cn ++ "mouth.tsv", cn ++ "targets.layout", "tests/expected/zhcn/targets.expected", cn ++ "targets.rules", "snd=_y", "snd_prev=_i" }, .{});
     if (shared.status != 0 or std.mem.find(u8, shared.stdout, "use shared voice adjustment for F4") == null)
         t.report("shared adjustment {s} {s}", .{ shared.stdout, shared.stderr });
     // A calibrated third preserves a fixed offset. Change just the
     // 85-point reference, leaving the 100-point and live thirds alone.
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, bands, "third(85)", "third(90)"));
-    const onset = try t.run(&.{ datac, "-o", pack, gb ++ "phones.tsv", gb ++ "phones-features.tsv", gb ++ "groups.rules", gb ++ "mouth.tsv", gb ++ "targets.clm", file }, .{});
+    const onset = try t.run(&.{ datac, "-o", pack, gb ++ "phones.tsv", gb ++ "phones-features.tsv", gb ++ "groups.rules", gb ++ "mouth.tsv", gb ++ "targets.layout", "tests/expected/engb/targets.expected", file }, .{});
     if (onset.status != 0) t.report("editing open quotient {s}", .{onset.stderr});
     const glottal = " snd_prev=pause v_class=1 onset=2 stress=1 ";
     const shape = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
@@ -127,11 +128,11 @@ pub fn main(init: std.process.Init) !void {
         "= 3 0 0 18 0 0 18 0 0 @14\n= 3 0 0 3 0 0 18 0 0 18 0 0 @6\n";
     if (shape.status != 0 or !std.mem.eql(u8, shape.stdout, envelope))
         t.report("edited glottal points {s} {s}", .{ shape.stdout, shape.stderr });
-    const irregular = try t.run(&.{ datac, "--explain", "targets/DI.voice", phones, features, groups, mouth, model, rules, "snd=O", "snd_prev=g", "onset=2" }, .{});
+    const irregular = try t.run(&.{ datac, "--explain", "targets/DI.voice", phones, features, groups, mouth, layout, sheet, rules, "snd=O", "snd_prev=g", "onset=2" }, .{});
     if (irregular.status != 0 or std.mem.find(u8, irregular.stdout, "DI point 2, keep original value") == null or
         std.mem.find(u8, irregular.stdout, "DI point 4, use idle value") == null)
         t.report("glottal irregularity {s} {s}", .{ irregular.stdout, irregular.stderr });
-    const tilt = try t.run(&.{ datac, "--explain", "targets/OQ.voice", cn ++ "phones.tsv", cn ++ "phones-features.tsv", cn ++ "groups.rules", cn ++ "mouth.tsv", cn ++ "targets.clm", cn ++ "targets.rules", "snd=_a", "snd_prev=_V", "snd_next=pause", "v_class=0" }, .{});
+    const tilt = try t.run(&.{ datac, "--explain", "targets/OQ.voice", cn ++ "phones.tsv", cn ++ "phones-features.tsv", cn ++ "groups.rules", cn ++ "mouth.tsv", cn ++ "targets.layout", "tests/expected/zhcn/targets.expected", cn ++ "targets.rules", "snd=_a", "snd_prev=_V", "snd_next=pause", "v_class=0" }, .{});
     if (tilt.status != 0 or std.mem.find(u8, tilt.stdout, "record 2 0 51  (entry 1 of 5)") == null or
         std.mem.find(u8, tilt.stdout, "OQ point 1, add 51 times tilt divided by 40") == null)
         t.report("single tilt point {s} {s}", .{ tilt.stdout, tilt.stderr });
@@ -141,7 +142,7 @@ pub fn main(init: std.process.Init) !void {
     const ko = "lang/kokr/data/";
     const korean = try t.read(ko ++ "targets.rules");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, korean, "idle-34,idle+12", "idle-34,idle+7"));
-    const offsets = try t.run(&.{ datac, "-o", pack, ko ++ "phones.tsv", ko ++ "phones-features.tsv", ko ++ "groups.rules", ko ++ "mouth.tsv", ko ++ "targets.clm", file }, .{});
+    const offsets = try t.run(&.{ datac, "-o", pack, ko ++ "phones.tsv", ko ++ "phones-features.tsv", ko ++ "groups.rules", ko ++ "mouth.tsv", ko ++ "targets.layout", "tests/expected/kokr/targets.expected", file }, .{});
     if (offsets.status != 0) t.report("editing Korean OQ {s}", .{offsets.stderr});
     const queries = "OQ.voice snd=_a onset=2 snd_prev=kk v_class=0\n" ++
         "OQ.voice snd=_a onset=2 snd_prev=pause v_class=0 interior=51\n" ++
@@ -159,7 +160,7 @@ pub fn main(init: std.process.Init) !void {
     const fi = "lang/fifi/data/";
     const left = "DI.voice snd=a snd_prev=e snd_prev2=s snd_next3=t v_class=1 onset=2 ";
     const edge = "DI.voice snd=a snd_prev=pause v_class=1 onset=2 ";
-    const finnish = try t.run(&.{ datac, "--eval", "targets", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.clm", fi ++ "targets.rules" }, .{
+    const finnish = try t.run(&.{ datac, "--eval", "targets", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.layout", "tests/expected/fifi/targets.expected", fi ++ "targets.rules" }, .{
         .stdin = left ++ "syl_to_end=2\n" ++ left ++ "syl_to_end=3\n" ++ edge ++ "interior=50\n" ++ edge ++ "interior=51\n",
     });
     const distribution = "= 0 0 0 0 0 0 18 0 0 18 0 0 @67\n= 0 0 0 0 0 0 0 0 0 0 0 0 @69\n" ++
@@ -167,7 +168,7 @@ pub fn main(init: std.process.Init) !void {
     if (finnish.status != 0 or !std.mem.eql(u8, finnish.stdout, distribution))
         t.report("Finnish threshold cases {s} {s}", .{ finnish.stdout, finnish.stderr });
     const fi_glottal = "OQ.voice snd=a snd_prev=e snd_prev2=s snd_next3=t onset=2 syl_to_end=3 v_nf=4 v_rate8k=1 ";
-    const fi_onset = try t.run(&.{ datac, "--eval", "targets", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.clm", fi ++ "targets.rules" }, .{
+    const fi_onset = try t.run(&.{ datac, "--eval", "targets", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.layout", "tests/expected/fifi/targets.expected", fi ++ "targets.rules" }, .{
         .stdin = fi_glottal ++ "lead=49\n" ++ fi_glottal ++ "lead=50\n" ++
             "OQ.voice snd=a snd_prev=pause snd_next=e snd_next3=l\nOQ.voice snd=e snd_prev2=pause snd_prev=k snd_next2=l\n",
     });
@@ -182,7 +183,7 @@ pub fn main(init: std.process.Init) !void {
     const portuguese = try t.read(pt ++ "targets.rules");
     const edited = try std.mem.replaceOwned(u8, t.arena, portuguese, "when sound=c syllables-left=under-10", "when sound=c syllables-left=under-9");
     try t.write(file, edited);
-    const pair = try t.run(&.{ datac, "-o", pack, pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.clm", file }, .{});
+    const pair = try t.run(&.{ datac, "-o", pack, pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.layout", "tests/expected/ptbr/targets.expected", file }, .{});
     if (pair.status != 0) t.report("editing shared pattern {s}", .{pair.stderr});
     const comma = " snd=c syl_to_end=9 p_type=1 w_nsyl=4 w_to_end=2 ";
     const scan = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
@@ -196,7 +197,7 @@ pub fn main(init: std.process.Init) !void {
         "= 2 0 48 2 0 48 @240\n= 2 0 48 2 0 48 @243\n= 18 0 0 18 0 0 @351\n";
     if (scan.status != 0 or !std.mem.eql(u8, scan.stdout, expected))
         t.report("Portuguese patterns {s} {s}", .{ scan.stdout, scan.stderr });
-    const explain = try t.run(&.{ datac, "--explain", "targets/OQ.voice", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.clm", file, "snd_prev=s", "snd_next2=s", "w_to_end=10" }, .{});
+    const explain = try t.run(&.{ datac, "--explain", "targets/OQ.voice", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.layout", "tests/expected/ptbr/targets.expected", file, "snd_prev=s", "snd_next2=s", "w_to_end=10" }, .{});
     const pos = std.mem.find(u8, edited, "when sound=s three-ahead=s -> keep*2 tilt(48)*2") orelse return error.MissingPattern;
     const location = t.fmt("{s}:{d})", .{ file, 1 + std.mem.countScalar(u8, edited[0..pos], '\n') });
     if (explain.status != 0 or std.mem.find(u8, explain.stdout, location) == null or std.mem.find(u8, explain.stdout, "snd_next2 =") == null)
@@ -206,7 +207,7 @@ pub fn main(init: std.process.Init) !void {
     // Changing A4F must leave its neighbors and the non-stop case alone.
     const mandarin = try t.read(cn ++ "targets.rules");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, mandarin, "+8dB*2", "+11dB*2"));
-    const frication = try t.run(&.{ datac, "-o", pack, cn ++ "phones.tsv", cn ++ "phones-features.tsv", cn ++ "groups.rules", cn ++ "mouth.tsv", cn ++ "targets.clm", file }, .{});
+    const frication = try t.run(&.{ datac, "-o", pack, cn ++ "phones.tsv", cn ++ "phones-features.tsv", cn ++ "groups.rules", cn ++ "mouth.tsv", cn ++ "targets.layout", "tests/expected/zhcn/targets.expected", file }, .{});
     if (frication.status != 0) t.report("editing frication {s}", .{frication.stderr});
     const stop = " snd=_s snd_prev=_b v_class=1\n";
     const vowel = " snd=_s snd_prev=_V v_class=1\n";
@@ -219,11 +220,11 @@ pub fn main(init: std.process.Init) !void {
         "= 2 -55 0 2 -55 0 @2\n= 2 -55 0 2 -55 0 @2\n= 2 3 0 2 3 0 @2\n= 2 -50 0 2 -50 0 @2\n";
     if (levels.status != 0 or !std.mem.eql(u8, levels.stdout, frication_points))
         t.report("four frication bands {s} {s}", .{ levels.stdout, levels.stderr });
-    const absolute = try t.run(&.{ datac, "--explain", "targets/A3F.voice", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.clm", pt ++ "targets.rules", "snd=s", "v_class=2", "v_nf=3" }, .{});
+    const absolute = try t.run(&.{ datac, "--explain", "targets/A3F.voice", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.layout", "tests/expected/ptbr/targets.expected", pt ++ "targets.rules", "snd=s", "v_class=2", "v_nf=3" }, .{});
     if (absolute.status != 0 or std.mem.find(u8, absolute.stdout, "A3F point 2, set level to 50 dB") == null)
         t.report("fixed level {s} {s}", .{ absolute.stdout, absolute.stderr });
     const burst = "A3F.voice snd=k snd_next=l snd_prev=I v_class=1 tail=3 next_dur=33 of=J ";
-    const german = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, model, rules }, .{
+    const german = try t.run(&.{ datac, "--eval", "targets", phones, features, groups, mouth, layout, sheet, rules }, .{
         .stdin = "A2F.voice snd=S v_class=2 tail=2\nA2F.voice snd=S v_class=2 tail=3 of=J\n" ++
             burst ++ "v_nf=4\n" ++ burst ++ "v_nf=5\nA4F.voice snd=d v_class=2 of=s\nA5F.voice snd=d v_class=2 of=s\n",
     });
@@ -243,8 +244,8 @@ pub fn main(init: std.process.Init) !void {
         "= 0 0 0 0 0 0 @30\n= 0 0 0 0 0 0 0 0 0 @32\n",
     }) |dir, input, answers| {
         const missing = try t.run(&.{
-            datac,                           "--eval",                          "targets", t.fmt("{s}phones.tsv", .{dir}), t.fmt("{s}phones-features.tsv", .{dir}), t.fmt("{s}groups.rules", .{dir}), t.fmt("{s}mouth.tsv", .{dir}),
-            t.fmt("{s}targets.clm", .{dir}), t.fmt("{s}targets.rules", .{dir}),
+            datac,                              "--eval",                                                   "targets",                         t.fmt("{s}phones.tsv", .{dir}), t.fmt("{s}phones-features.tsv", .{dir}), t.fmt("{s}groups.rules", .{dir}), t.fmt("{s}mouth.tsv", .{dir}),
+            t.fmt("{s}targets.layout", .{dir}), t.fmt("tests/expected/{s}/targets.expected", .{dir[5..9]}), t.fmt("{s}targets.rules", .{dir}),
         }, .{ .stdin = t.fmt("{s}stress_prev=edge\n{s}stress_prev=0\n", .{ input, input }) });
         if (missing.status != 0 or !std.mem.eql(u8, missing.stdout, answers))
             t.report("stress edge {s} {s} {s}", .{ dir, missing.stdout, missing.stderr });
@@ -253,7 +254,7 @@ pub fn main(init: std.process.Init) !void {
     // Change the calibration without changing the live coefficient.
     // Truncation toward zero gives -5 at 22 and -4 at 18.
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, "tilt(-10@18)", "tilt(-10@22)"));
-    const af = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, model }, .{});
+    const af = try t.run(&.{ datac, "-o", pack, phones, features, groups, mouth, file, layout, sheet }, .{});
     if (af.status != 0) t.report("editing AF calibration {s}", .{af.stderr});
     const after_f = "AF.voice snd=z snd_prev=f ";
     const calibrated = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
@@ -267,7 +268,7 @@ pub fn main(init: std.process.Init) !void {
     const af_trace = try t.run(&.{ datac, "--explain", "targets/AF.voice", "--pack", pack, "--symbols", "snd=z", "snd_prev=f", "v_class=1" }, .{});
     if (af_trace.status != 0 or std.mem.find(u8, af_trace.stdout, "AF point 2, add -8 times full-rate tilt") == null)
         t.report("full-rate tilt {s} {s}", .{ af_trace.stdout, af_trace.stderr });
-    const release = try t.run(&.{ datac, "--eval", "targets", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.clm", pt ++ "targets.rules" }, .{
+    const release = try t.run(&.{ datac, "--eval", "targets", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.layout", "tests/expected/ptbr/targets.expected", pt ++ "targets.rules" }, .{
         .stdin = "AF.voice snd=t tail=16\nAF.voice snd=t tail=17\nAF.voice snd=r snd_next=pause v_class=2\n",
     });
     const release_points = "= 0 0 0 0 0 0 0 0 0 0 0 0 @5\n= 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 @6\n= 0 0 0 0 0 0 2 -9 -20 2 -9 -20 @2\n";
@@ -277,7 +278,7 @@ pub fn main(init: std.process.Init) !void {
     // in this Finnish context. Change just that last pair.
     const fi_source = try t.read(fi ++ "targets.rules");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, fi_source, "phrase=mid -> keep*12", "phrase=mid -> keep*10,-3dB*2"));
-    const av = try t.run(&.{ datac, "-o", pack, fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.clm", file }, .{});
+    const av = try t.run(&.{ datac, "-o", pack, fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.layout", "tests/expected/fifi/targets.expected", file }, .{});
     if (av.status != 0) t.report("editing twelve points {s}", .{av.stderr});
     const liquid = "AV.voice snd=R v_class=1 ju_before=1 stress=0 pos_phrase=2 tail=2 ";
     const neighbor = "AV.voice snd=u snd_next=s v_class=1 onset=1 snd_prev=i ";
@@ -292,12 +293,12 @@ pub fn main(init: std.process.Init) !void {
         t.report("edited voicing {s} {s}", .{ voicing.stdout, voicing.stderr });
     const ca = "lang/frca/data/";
     const next = "AV.voice snd=a snd_next=R v_class=1 ";
-    const following = try t.run(&.{ datac, "--eval", "targets", ca ++ "phones.tsv", ca ++ "phones-features.tsv", ca ++ "groups.rules", ca ++ "mouth.tsv", ca ++ "targets.clm", ca ++ "targets.rules" }, .{
+    const following = try t.run(&.{ datac, "--eval", "targets", ca ++ "phones.tsv", ca ++ "phones-features.tsv", ca ++ "groups.rules", ca ++ "mouth.tsv", ca ++ "targets.layout", "tests/expected/frca/targets.expected", ca ++ "targets.rules" }, .{
         .stdin = next ++ "stress_next=edge\n" ++ next ++ "stress_next=0\n",
     });
     if (following.status != 0 or !std.mem.eql(u8, following.stdout, "= 2 -1 0 2 -1 0 @49\n= 2 -1 0 0 0 0 @50\n"))
         t.report("Canadian French missing stress {s} {s}", .{ following.stdout, following.stderr });
-    const korean_p = try t.run(&.{ datac, "--explain", "targets/AV.voice", ko ++ "phones.tsv", ko ++ "phones-features.tsv", ko ++ "groups.rules", ko ++ "mouth.tsv", ko ++ "targets.clm", ko ++ "targets.rules", "snd=p", "snd_next=_a", "v_class=1" }, .{});
+    const korean_p = try t.run(&.{ datac, "--explain", "targets/AV.voice", ko ++ "phones.tsv", ko ++ "phones-features.tsv", ko ++ "groups.rules", ko ++ "mouth.tsv", ko ++ "targets.layout", "tests/expected/kokr/targets.expected", ko ++ "targets.rules", "snd=p", "snd_next=_a", "v_class=1" }, .{});
     if (korean_p.status != 0 or std.mem.find(u8, korean_p.stdout, "AV point 2, adjust original level by -10 dB") == null or
         std.mem.find(u8, korean_p.stdout, "AV point 6, keep original level") == null)
         t.report("Korean release {s} {s}", .{ korean_p.stdout, korean_p.stderr });
@@ -306,7 +307,7 @@ pub fn main(init: std.process.Init) !void {
     // a late row, question codes, and the marker for an inserted sound.
     const pt_source = try t.read(pt ++ "targets.rules");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, pt_source, "tilt(-2)-4dB", "tilt(-2)+3dB"));
-    const pt_edit = try t.run(&.{ datac, "-o", pack, pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.clm", file }, .{});
+    const pt_edit = try t.run(&.{ datac, "-o", pack, pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.layout", "tests/expected/ptbr/targets.expected", file }, .{});
     if (pt_edit.status != 0) t.report("editing Portuguese voicing {s}", .{pt_edit.stderr});
     const question = "AV.voice snd=i snd_prev=S snd_next2=l w_accent=-1 snd_prev2=E snd_next3=i dur=36 ";
     const inserted = "AV.voice snd=e snd_next2=S syl_from_end=1 ";
@@ -327,7 +328,7 @@ pub fn main(init: std.process.Init) !void {
     // measured level. At full rate neither branch applies to Japanese Z.
     const ja_source = try t.read(ja ++ "targets.rules");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, ja_source, "idle+tilt(10)+4dB*2", "idle+tilt(12)+3dB*2"));
-    const tl_edit = try t.run(&.{ datac, "-o", pack, ja ++ "phones.tsv", ja ++ "phones-features.tsv", ja ++ "groups.rules", ja ++ "mouth.tsv", ja ++ "targets.clm", file }, .{});
+    const tl_edit = try t.run(&.{ datac, "-o", pack, ja ++ "phones.tsv", ja ++ "phones-features.tsv", ja ++ "groups.rules", ja ++ "mouth.tsv", ja ++ "targets.layout", "tests/expected/jajp/targets.expected", file }, .{});
     if (tl_edit.status != 0) t.report("editing spectral tilt {s}", .{tl_edit.stderr});
     const sibilant = "TL.voice snd=Z v_class=1 ";
     const tl_levels = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
@@ -341,14 +342,14 @@ pub fn main(init: std.process.Init) !void {
         t.report("tilt expression {s} {s}", .{ tl_trace.stdout, tl_trace.stderr });
 
     // A replacement at zero is distinct from a floor at all levels.
-    const zero = try t.run(&.{ datac, "--explain", "targets/TL.voice", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.clm", pt ++ "targets.rules", "snd=N", "v_class=1" }, .{});
+    const zero = try t.run(&.{ datac, "--explain", "targets/TL.voice", pt ++ "phones.tsv", pt ++ "phones-features.tsv", pt ++ "groups.rules", pt ++ "mouth.tsv", pt ++ "targets.layout", "tests/expected/ptbr/targets.expected", pt ++ "targets.rules", "snd=N", "v_class=1" }, .{});
     if (zero.status != 0 or std.mem.find(u8, zero.stdout, "use 15 dB at idle zero, otherwise use idle level +5 dB\n") == null)
         t.report("idle zero {s} {s}", .{ zero.stdout, zero.stderr });
-    const floor = try t.run(&.{ datac, "--explain", "targets/TL.voice", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.clm", fi ++ "targets.rules", "snd=o", "snd_prev=n", "stress=1", "v_class=1" }, .{});
+    const floor = try t.run(&.{ datac, "--explain", "targets/TL.voice", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "targets.layout", "tests/expected/fifi/targets.expected", fi ++ "targets.rules", "snd=o", "snd_prev=n", "stress=1", "v_class=1" }, .{});
     if (floor.status != 0 or std.mem.find(u8, floor.stdout, "use 5 dB at idle zero, otherwise use idle level -1 dB, floor at 5 dB") == null)
         t.report("idle floor {s} {s}", .{ floor.stdout, floor.stderr });
     const tw = "lang/zhtw/data/";
-    const threshold = try t.run(&.{ datac, "--eval", "targets", tw ++ "phones.tsv", tw ++ "phones-features.tsv", tw ++ "groups.rules", tw ++ "mouth.tsv", tw ++ "targets.clm", tw ++ "targets.rules" }, .{
+    const threshold = try t.run(&.{ datac, "--eval", "targets", tw ++ "phones.tsv", tw ++ "phones-features.tsv", tw ++ "groups.rules", tw ++ "mouth.tsv", tw ++ "targets.layout", "tests/expected/zhtw/targets.expected", tw ++ "targets.rules" }, .{
         .stdin = "TL.voice snd=_m v_class=1 v_rate8k=1 v_nf=3\nTL.voice snd=_m v_class=1 v_rate8k=1 v_nf=4\n",
     });
     if (threshold.status != 0 or !std.mem.eql(u8, threshold.stdout, "= 18 -5 0 18 -5 0 @142\n= 274 -5 0 274 -5 0 @143\n"))
@@ -367,7 +368,7 @@ pub fn main(init: std.process.Init) !void {
     );
     const ah_edit = try std.mem.replaceOwned(u8, t.arena, surrounded, "apply aspirated-release -> keep*4,...", "apply aspirated-release -> -1dB,...,keep*3");
     try t.write(file, try std.mem.replaceOwned(u8, t.arena, ah_edit, "breath(-5dB+tenth(idle-1dB))", "breath(-4dB+tenth(idle-1dB))"));
-    const ah = try t.run(&.{ datac, "-o", pack, pl ++ "phones.tsv", pl ++ "phones-features.tsv", pl ++ "groups.rules", pl ++ "mouth.tsv", pl ++ "targets.clm", file }, .{});
+    const ah = try t.run(&.{ datac, "-o", pack, pl ++ "phones.tsv", pl ++ "phones-features.tsv", pl ++ "groups.rules", pl ++ "mouth.tsv", pl ++ "targets.layout", "tests/expected/plpl/targets.expected", file }, .{});
     if (ah.status != 0) t.report("editing aspiration {s}", .{ah.stderr});
     const pl_stop = "AH.voice snd=k v_rate8k=1 ";
     const pl_vowel = "AH.voice snd=E snd_next2=edge ";
@@ -389,7 +390,7 @@ pub fn main(init: std.process.Init) !void {
         t.report("breath response {s} {s}", .{ ah_trace.stdout, ah_trace.stderr });
 
     // A neighbor that has yet to be produced differs from a known edge.
-    const ca_pack = try t.run(&.{ datac, "-o", pack, ca ++ "phones.tsv", ca ++ "phones-features.tsv", ca ++ "groups.rules", ca ++ "mouth.tsv", ca ++ "targets.clm", ca ++ "targets.rules" }, .{});
+    const ca_pack = try t.run(&.{ datac, "-o", pack, ca ++ "phones.tsv", ca ++ "phones-features.tsv", ca ++ "groups.rules", ca ++ "mouth.tsv", ca ++ "targets.layout", "tests/expected/frca/targets.expected", ca ++ "targets.rules" }, .{});
     if (ca_pack.status != 0) t.report("Canadian French pack {s}", .{ca_pack.stderr});
     const ahead = "AH.voice snd=E snd_next=n snd_next2=A v_class=1 stress=1 snd_next3=";
     const future = try t.run(&.{ datac, "--eval", "targets", "--pack", pack, "--symbols" }, .{
@@ -416,7 +417,7 @@ pub fn main(init: std.process.Init) !void {
     };
     for (invalid_sequences) |snippet| {
         try t.write(file, try std.mem.replaceOwned(u8, t.arena, pl_source, "adjust AH\n", t.fmt("adjust AH\n{s}\n", .{snippet})));
-        const r = try t.run(&.{ datac, "-o", pack, pl ++ "phones.tsv", pl ++ "phones-features.tsv", pl ++ "groups.rules", pl ++ "mouth.tsv", pl ++ "targets.clm", file }, .{});
+        const r = try t.run(&.{ datac, "-o", pack, pl ++ "phones.tsv", pl ++ "phones-features.tsv", pl ++ "groups.rules", pl ++ "mouth.tsv", pl ++ "targets.layout", "tests/expected/plpl/targets.expected", file }, .{});
         if (r.status != 1 or std.mem.find(u8, r.stderr, "invalid voice adjustment") == null)
             t.report("expected syntax error on '{s}', got {s} {s}", .{ snippet, r.stdout, r.stderr });
     }
@@ -552,7 +553,7 @@ pub fn main(init: std.process.Init) !void {
     };
     for (bad) |case| {
         try t.write(file, try std.mem.replaceOwned(u8, t.arena, source, case.from, case.to));
-        const r = try t.run(&.{ datac, "--check", phones, features, groups, mouth, model, file }, .{});
+        const r = try t.run(&.{ datac, "--check", phones, features, groups, mouth, layout, sheet, file }, .{});
         if (r.status != 1 or r.stderr.len == 0)
             t.report("expected refusal of '{s}', got {s} {s}", .{ case.to, r.stdout, r.stderr });
     }

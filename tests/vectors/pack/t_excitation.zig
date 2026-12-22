@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/source.pack", .{t.tmp});
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const dir = "lang/itit/data/";
-    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.clm" };
+    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.layout", "tests/expected/itit/targets.expected" };
     const compile = [_][]const u8{ dc, "-o", pack } ++ inputs;
     const aspiration = [_][]const u8{dir ++ "aspiration.rules"};
     const original = try t.read(dir ++ "voicing.rules");
@@ -68,7 +68,7 @@ pub fn main(init: std.process.Init) !void {
     }
 
     const fi = "lang/fifi/data/";
-    const fi_inputs = [_][]const u8{ fi ++ "voicing.rules", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "codes-core.tsv", fi ++ "codes.tsv", fi ++ "targets.clm" };
+    const fi_inputs = [_][]const u8{ fi ++ "voicing.rules", fi ++ "phones.tsv", fi ++ "phones-features.tsv", fi ++ "groups.rules", fi ++ "mouth.tsv", fi ++ "codes-core.tsv", fi ++ "codes.tsv", fi ++ "targets.layout", "tests/expected/fifi/targets.expected" };
     const built = try t.run(&([_][]const u8{ dc, "-o", pack } ++ fi_inputs), .{});
     if (built.status != 0) t.report("cannot compile Finnish voicing {s}", .{built.stderr});
     for ([_][]const u8{ "1", "65535" }, 0..) |onset, i| {

@@ -6,9 +6,10 @@ pub fn main(init: std.process.Init) !void {
     var t = try harness.Test.init(init, "t_pauses");
     const datac = t.program("host/clarus-datac");
     const dir = "lang/zhcn/data/";
-    const model = dir ++ "timing.clm";
+    const layout = dir ++ "timing.layout";
+    const sheet = "tests/expected/zhcn/timing.expected";
     const source = dir ++ "timing.rules";
-    const inputs = [_][]const u8{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", model };
+    const inputs = [_][]const u8{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", layout, sheet };
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const pack = t.fmt("{s}/pause.pack", .{t.tmp});
     const rules = try t.read(source);

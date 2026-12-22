@@ -49,16 +49,16 @@ pub fn main(init: std.process.Init) !void {
             if (explain.status != 0 or std.mem.find(u8, explain.stdout, if (i == 0) "row 8 = 1" else "row 8 = 0") == null)
                 t.report("lost winning row for case {d} {s} {s}", .{ i, explain.stdout, explain.stderr });
         }
-        const check = try t.run(&([_][]const u8{ dc, "--fuse-rules", "--check", "--against", pack, dir ++ "timing.clm" } ++ inputs), .{});
+        const check = try t.run(&([_][]const u8{ dc, "--fuse-rules", "--check", "--against", pack, dir ++ "timing.layout", "tests/expected/frca/timing.expected" } ++ inputs), .{});
         if ((i == 0 and check.status != 0) or (i != 0 and (check.status != 1 or
             std.mem.find(u8, check.stderr, "differs from timing model") == null)))
             t.report("incorrect reference result for case {d} {s}", .{ i, check.stderr });
     }
 
-    const raw = try t.run(&.{ dc, "--fuse-rules", "-o", pack, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "timing.clm" }, .{});
+    const raw = try t.run(&.{ dc, "--fuse-rules", "-o", pack, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "timing.layout", "tests/expected/frca/timing.expected" }, .{});
     if (raw.status != 0) t.report("cannot compile reference {s}", .{raw.stderr});
     const audit = try t.run(&.{ dc, "--audit-rules", pack }, .{});
-    if (audit.status != 1 or std.mem.find(u8, audit.stderr, "model/timing/lead.target still uses a tree") == null)
+    if (audit.status != 1 or std.mem.find(u8, audit.stderr, "model/timing/lead.target uses test answers") == null)
         t.report("unbound reference passed the audit {s} {s}", .{ audit.stdout, audit.stderr });
     t.finish("checked fusion, a uniform edit, a split entry and the reference audit", .{});
 }

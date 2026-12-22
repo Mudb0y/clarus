@@ -6,9 +6,10 @@ pub fn main(init: std.process.Init) !void {
     var t = try harness.Test.init(init, "t_transitions");
     const datac = t.program("host/clarus-datac");
     const dir = "lang/frca/data/";
-    const model = dir ++ "timing.clm";
+    const layout = dir ++ "timing.layout";
+    const sheet = "tests/expected/frca/timing.expected";
     const source = dir ++ "timing.rules";
-    const inputs = [_][]const u8{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", model };
+    const inputs = [_][]const u8{ dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", layout, sheet };
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const pack = t.fmt("{s}/transition.pack", .{t.tmp});
     const rules = try t.read(source);
@@ -52,8 +53,8 @@ pub fn main(init: std.process.Init) !void {
     }) |case| {
         const d = t.fmt("lang/{s}/data/", .{case[0]});
         const r = try t.run(&.{
-            datac,                            "--eval",                    "timing",                       t.fmt("{s}phones.tsv", .{d}), t.fmt("{s}mouth.tsv", .{d}),
-            t.fmt("{s}codes-core.tsv", .{d}), t.fmt("{s}codes.tsv", .{d}), t.fmt("{s}timing.rules", .{d}), t.fmt("{s}timing.clm", .{d}),
+            datac,                            "--eval",                    "timing",                       t.fmt("{s}phones.tsv", .{d}),    t.fmt("{s}mouth.tsv", .{d}),
+            t.fmt("{s}codes-core.tsv", .{d}), t.fmt("{s}codes.tsv", .{d}), t.fmt("{s}timing.rules", .{d}), t.fmt("{s}timing.layout", .{d}), t.fmt("tests/expected/{s}/timing.expected", .{d[5..9]}),
         }, .{ .stdin = case[1] });
         if (r.status != 0 or !std.mem.eql(u8, r.stdout, case[2]))
             t.report("unexpected transition results for {s} {s} {s}", .{ case[0], r.stdout, r.stderr });

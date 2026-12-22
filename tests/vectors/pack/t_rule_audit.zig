@@ -1,4 +1,4 @@
-//! Auditing the actual model sections catches silent fallback to a reference tree.
+//! Auditing the actual model sections catches use of verification fixtures in place of speech rules.
 const std = @import("std");
 const harness = @import("harness");
 
@@ -8,8 +8,8 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/test.pack", .{t.tmp});
     const ko = "lang/kokr/data/";
     const args = [_][]const u8{
-        dc,                 "-o",                 pack,                     ko ++ "phones.tsv",      ko ++ "phones-features.tsv", ko ++ "groups.rules", ko ++ "mouth.tsv", ko ++ "codes-core.tsv", ko ++ "codes.tsv",
-        ko ++ "timing.clm", ko ++ "timing.rules", ko ++ "transition.rules", ko ++ "consonant.rules", ko ++ "nucleus.rules",
+        dc,                    "-o",                                  pack,                 ko ++ "phones.tsv",       ko ++ "phones-features.tsv", ko ++ "groups.rules",  ko ++ "mouth.tsv", ko ++ "codes-core.tsv", ko ++ "codes.tsv",
+        ko ++ "timing.layout", "tests/expected/kokr/timing.expected", ko ++ "timing.rules", ko ++ "transition.rules", ko ++ "consonant.rules",     ko ++ "nucleus.rules",
     };
     for (0..2) |missing| {
         const built = try t.run(args[0 .. args.len - missing], .{});
@@ -18,18 +18,18 @@ pub fn main(init: std.process.Init) !void {
         if (missing == 0) {
             if (r.status != 0 or std.mem.find(u8, r.stdout, "14 rule outputs, 0 reference tree outputs") == null)
                 t.report("complete timing refused {s} {s}", .{ r.stdout, r.stderr });
-        } else if (r.status != 1 or std.mem.find(u8, r.stderr, "model/timing/nucleus still uses a tree") == null or
-            std.mem.find(u8, r.stdout, "13 rule outputs, 1 reference tree output") == null)
+        } else if (r.status != 1 or std.mem.find(u8, r.stderr, "model/timing/nucleus uses test answers") == null or
+            std.mem.find(u8, r.stdout, "13 rule outputs, 0 reference tree outputs") == null)
         {
             t.report("missing nucleus not identified {s} {s}", .{ r.stdout, r.stderr });
         }
     }
 
-    const record = try t.run(&.{ dc, "-o", pack, ko ++ "phones.tsv", ko ++ "mouth.tsv", ko ++ "targets.clm" }, .{});
+    const record = try t.run(&.{ dc, "-o", pack, ko ++ "phones.tsv", ko ++ "mouth.tsv", ko ++ "targets.layout", "tests/expected/kokr/targets.expected" }, .{});
     if (record.status != 0) t.report("could not compile targets {s}", .{record.stderr});
     const raw = try t.run(&.{ dc, "--audit-rules", pack }, .{});
-    if (raw.status != 1 or std.mem.find(u8, raw.stderr, "model/targets/F1 still uses a tree") == null)
-        t.report("missed record tree {s} {s}", .{ raw.stdout, raw.stderr });
+    if (raw.status != 1 or std.mem.find(u8, raw.stderr, "model/targets/F1 uses test answers") == null)
+        t.report("missed test answers {s} {s}", .{ raw.stdout, raw.stderr });
 
     const empty = try t.run(&.{ dc, "-o", pack, ko ++ "phones.tsv" }, .{});
     if (empty.status != 0) t.report("could not compile inventory {s}", .{empty.stderr});

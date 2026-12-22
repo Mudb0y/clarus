@@ -12,8 +12,8 @@ static int compile(clarus_datac *dc, clarus_datac_file *const *file, int nfile)
             clarus_datac_error(dc, file[i], 0, "a layout needs timing, pitch or targets");
             return -1;
         }
-        if (dc->check) {
-            clarus_datac_error(dc, file[i], 0, "use the reference .clm in place of its layout with --check");
+        if (dc->check && !file[i]->expected) {
+            clarus_datac_error(dc, file[i], 0, "use the matching .expected file with --check");
             return -1;
         }
     }

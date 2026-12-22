@@ -1455,6 +1455,113 @@ static void parse(model *m)
         ERR(m, opened, "the block that begins here has no 'end'");
 }
 
+/* Verification has one answer per ordinal, with no executable conditions.
+   Bind the answer sheet only to the exact layout used to number it. A
+   change to the input partition must not silently move the expectations. */
+typedef struct answer_sheet {
+    clarus_datac_file *file;
+    char **word;
+    int capacity, next, line;
+} answer_sheet;
+
+static int next_values(answer_sheet *a)
+{
+    while (a->next < a->file->nline) {
+        clarus_datac_line *l = a->file->line + a->next++;
+        if (clarus_datac_skip(l))
+            continue;
+        a->line = l->no;
+        return clarus_datac_words(l->text, a->word, a->capacity);
+    }
+    return 0;
+}
+
+static bool read_answers(model *m, answer_sheet *a)
+{
+    char **w = a->word;
+    if (next_values(a) != 2 || strcmp(w[0], "layout") || strcmp(w[1], m->f->sha256)) {
+        clarus_datac_error(m->dc, a->file, a->line, "expected results belong to a different layout");
+        return false;
+    }
+    for (int i = 0; i < m->npool; i++) {
+        pooldef *p = m->pool + i;
+        if (next_values(a) != 2 || strcmp(w[0], "pool") || strcmp(w[1], p->name))
+            return false;
+        /* Accent field groups are part of the layout. Their contents
+           live only in this test file and the editable accent rules. */
+        pooldef records = { .name = p->name, .shaped = p->shaped, .voc = p->voc, .line = p->line };
+        int n;
+        while ((n = next_values(a)) > 1 && !strcmp(w[0], "rec")) {
+            int before = records.nrec;
+            st_rec(m, a->line, &records, w, n);
+            if (records.nrec == before)
+                return false;
+        }
+        if (n != 1 || strcmp(w[0], "end") || (p->nrec && p->nrec != records.nrec))
+            return false;
+        for (int j = 0; j < p->nrec; j++)
+            if (!records.rec[j].n || strcmp(p->rec[j].name, records.rec[j].name) ||
+                p->rec[j].val[0] != records.rec[j].val[0])
+                return false;
+        *p = records;
+    }
+    for (int i = 0; i < m->nout; i++) {
+        outdef *o = m->out + i;
+        if (o->what != OUT_TREE)
+            continue;
+        if (next_values(a) != 2 || strcmp(w[0], "answers") || strcmp(w[1], o->name))
+            return false;
+        int n, at = o->first, count = 0;
+        int32_t *values = clarus_datac_alloc(m->dc, (size_t)o->nleaf * sizeof *values);
+        while ((n = next_values(a)) > 1) {
+            long long first;
+            if (!clarus_datac_int(w[0], count, count, &first) || n - 1 > o->nleaf - count)
+                return false;
+            for (int k = 1; k < n; k++) {
+                while (m->node[at].op != CLM_N_LEAF)
+                    at++;
+                clm_node *result = m->node + at++;
+                if (o->pool) {
+                    int r = nmap_get(&o->pool->by_name, w[k]);
+                    if (r < 0 || (!strcmp(o->pool->name, "law") && result->arg != r))
+                        return false;
+                    o->pool->rec[r].tree = i;
+                    result->arg = r;
+                } else if (!int32_of(w[k], &result->arg) || (o->unit == CLM_U_MS && result->arg < 0)) {
+                    return false;
+                }
+                values[count++] = result->arg;
+            }
+        }
+        if (n != 1 || strcmp(w[0], "end") || count != o->nleaf)
+            return false;
+        for (int k = 0; k < m->ncheck; k++) {
+            checkdef *c = m->check + k;
+            if (c->out != i)
+                continue;
+            if (c->entry >= (uint32_t)count)
+                return false;
+            c->want = values[c->entry];
+        }
+    }
+    return !next_values(a);
+}
+
+static bool load_answers(model *m, clarus_datac_file *file)
+{
+    size_t longest = 0;
+    for (int j = 0; j < file->nline; j++)
+        if (file->line[j].len > longest)
+            longest = file->line[j].len;
+    answer_sheet a = { .file = file, .capacity = (int)(longest / 2 + 2) };
+    a.word = clarus_datac_alloc(m->dc, (size_t)a.capacity * sizeof *a.word);
+    if (!read_answers(m, &a)) {
+        clarus_datac_error(m->dc, file, a.line, "invalid or incomplete expectations for %s", m->name);
+        return false;
+    }
+    return true;
+}
+
 /* ---- what the whole model must satisfy ------------------------------------------------------- */
 
 static long long entries_of(const outdef *o)
@@ -1499,7 +1606,7 @@ static void whole_model(model *m)
         if (m->set[i].index < 0)
             ERR(m, m->set[i].line, "set '%s' is declared and no tree tests it", m->set[i].name);
     for (int i = 0; i < m->nshape; i++)
-        if (!m->layout && !m->shape[i].used)
+        if ((!m->layout || f->expected) && !m->shape[i].used)
             ERR(m, m->shape[i].line, "shape '%s' is declared and no record has it", m->shape[i].name);
     for (int i = 0; i < m->npool; i++)
         for (int k = 0; k < m->pool[i].nrec; k++)
@@ -2049,19 +2156,41 @@ static void fuse_rules(dc_select *s)
     s->fused = true;
 }
 
-static void write_rows(blob *b, const outdef *o, const uint32_t *set_remap)
+static void row_test(blob *b, unsigned op, unsigned pos, int32_t arg, const uint32_t *set_remap)
+{
+    uint8_t tag = (uint8_t)(128u | ((op - 1) << 5) | (pos < 31 ? pos : 31));
+    *(uint8_t *)blob_add(b, CLM_T_NODE, 1) = tag;
+    if (pos >= 31)
+        *(uint8_t *)blob_add(b, CLM_T_NODE, 1) = (uint8_t)pos;
+    blob_uleb(b, CLM_T_NODE, op == CLM_N_IN ? set_remap[arg] : clm_zz_encode(arg));
+}
+
+static bool unbound(const outdef *o)
+{
+    return o->what == OUT_TREE && !o->accent && !o->setting && !o->select;
+}
+
+static void write_rows(blob *b, const model *m, const outdef *o, const uint32_t *set_remap)
 {
     const dc_select *s = o->select;
+    if (!s) {
+        /* Isolated rule tests can supply expectations for the other
+           outputs. Mark them in the pack so audits reject this input. */
+        for (int i = 0; i < o->nnode; i++) {
+            const clm_node *t = m->node + o->first + i;
+            if (t->op == CLM_N_LEAF)
+                blob_leaf_v2(b, o->pool ? o->pool->rec[t->arg].index : t->arg);
+            else
+                row_test(b, t->op, t->feat, t->arg, set_remap);
+        }
+        return;
+    }
     unsigned prefix = 0;
     for (int i = 0; i < s->nentry; i++) {
         const dc_clause *row = s->traces + i;
         for (unsigned j = prefix; j < row->n; j++) {
             const dc_predicate *t = s->tests + row->ops[j];
-            uint8_t tag = (uint8_t)(128u | ((unsigned)(t->op - 1) << 5) | (t->pos < 31 ? t->pos : 31));
-            *(uint8_t *)blob_add(b, CLM_T_NODE, 1) = tag;
-            if (t->pos >= 31)
-                *(uint8_t *)blob_add(b, CLM_T_NODE, 1) = (uint8_t)t->pos;
-            blob_uleb(b, CLM_T_NODE, t->op == CLM_N_IN ? set_remap[t->arg] : clm_zz_encode(t->arg));
+            row_test(b, (unsigned)t->op, (unsigned)t->pos, t->arg, set_remap);
         }
         int32_t value = s->result == DC_RECORD ? o->pool->rec[row->result].index : (int32_t)row->result;
         blob_leaf_v2(b, value);
@@ -2080,7 +2209,13 @@ static uint32_t *program_sets(const model *m, uint32_t *first)
         const outdef *o = m->out + i;
         const dc_select *s = o->select;
         const dc_guard *g = o->setting ? o->setting->guard : NULL;
-        if (s && s->fused) {
+        if (unbound(o)) {
+            for (int j = 0; j < o->nnode; j++) {
+                const clm_node *t = m->node + o->first + j;
+                if (t->op == CLM_N_IN)
+                    uses[t->arg]++;
+            }
+        } else if (s && s->fused) {
             unsigned prefix = 0;
             for (int k = 0; k < s->nentry; k++) {
                 const dc_clause *row = s->traces + k;
@@ -2116,7 +2251,7 @@ static uint8_t *write_model(model *m, size_t *size)
     bool rows = false;
 
     for (int i = 0; i < m->nout; i++)
-        if (m->out[i].select && m->out[i].select->fused)
+        if ((m->out[i].select && m->out[i].select->fused) || (m->f->expected && unbound(m->out + i)))
             rows = true;
     memset(&b, 0, sizeof b);
     write_records(m, &b);
@@ -2364,10 +2499,11 @@ static uint8_t *write_model(model *m, size_t *size)
             if (rows) {
                 tree_off[i] = b.n[CLM_T_NODE];
                 tree_len[i] = ordinal;
-                write_rows(&b, o, set_remap);
+                write_rows(&b, m, o, set_remap);
                 uint32_t before = clm_row_words(ordinal);
                 ordinal += 2u * (uint32_t)o->nleaf - 1u;
-                o->select->program_bytes = b.n[CLM_T_NODE] - tree_off[i] + 4u * (clm_row_words(ordinal) - before);
+                if (o->select)
+                    o->select->program_bytes = b.n[CLM_T_NODE] - tree_off[i] + 4u * (clm_row_words(ordinal) - before);
                 continue;
             }
             for (int k = o->first; k < o->first + o->nnode; k++) {
@@ -2500,8 +2636,11 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->a = tree_off[i];
                 eo->b = tree_len[i];
                 eo->c = (uint32_t)o->nleaf;
-                if (rows)
+                if (rows) {
                     eo->type = o->type == CLM_O_TREE_REC ? CLM_O_ROWS_REC : CLM_O_ROWS_INT;
+                    if (!o->select)
+                        eo->source = CLM_SOURCE_EXPECTED;
+                }
             } else if (o->what == OUT_TABLE) {
                 eo->type = CLM_O_TABLE;
                 eo->set = o->table->set >= 0 ? (uint8_t)o->table->set : CLM_NO_SET;
@@ -3066,7 +3205,7 @@ static void apply_accents(model *m)
         table[i].name = o->name;
         table[i].ref = r->val;
         table[i].width = r->n;
-        table[i].signature_only = m->layout;
+        table[i].signature_only = m->layout && !m->f->expected;
     }
     int errors = clarus_datac_errors(dc);
     dc_accents_compile(dc, table, m->nout);
@@ -3100,6 +3239,8 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
     parse(m);
     if (m->layout && clarus_datac_errors(dc) != errors)
         return;
+    if (f->expected && !load_answers(m, f->expected))
+        return;
     whole_model(m);
     if (clarus_datac_errors(dc) != errors)
         return;
@@ -3124,20 +3265,20 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         if (clarus_datac_errors(dc) != errors)
             return;
     }
-    if (m->layout) {
+    if (m->layout && !f->expected) {
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = m->out + i;
-            if (o->what == OUT_TREE && !o->setting && !o->accent && !o->select)
+            if (unbound(o))
                 ERR(m, o->line, "missing rule program for %s/%s", name, o->name);
         }
         if (clarus_datac_errors(dc) != errors)
             return;
     }
-    /* Keep partial reference comparisons in the old mixed format. */
+    /* Partially bound test inputs keep expected rows separate from authored programs. */
     bool complete = m->layout || dc->check;
     for (int i = 0; complete && i < m->nout; i++) {
         const outdef *o = m->out + i;
-        if (o->what == OUT_TREE && !o->setting && !o->accent && !o->select)
+        if (unbound(o))
             complete = false;
     }
     if (dc->fuse_rules && complete)

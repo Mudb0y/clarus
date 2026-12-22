@@ -20,7 +20,7 @@ pub fn main(init: std.process.Init) !void {
         "group open where class=vowel height=5 back=front except _A\n" ++
         "group rest where class=nasal plus pause\n", .{header}));
     const body = "transition\nwhen sound=hiss -> 11ms\nwhen sound=open -> 12ms\nwhen sound=rest -> 13ms\notherwise -> 14ms\n";
-    const inputs = [_][]const u8{ groups, program, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "timing.clm", dir ++ "timing.rules", features };
+    const inputs = [_][]const u8{ groups, program, dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "timing.layout", "tests/expected/kokr/timing.expected", dir ++ "timing.rules", features };
     const queries = "lead snd=1 cls=0\nlead snd=2\nlead snd=3\nlead snd=4\nlead snd=8\nlead snd=0\nlead snd=65535\nlead snd=-1\n";
     const changed = try std.mem.replaceOwned(u8, t.arena, original, "sound\tS\tfricative\tplace=palatal sibilant", "sound\tS\tfricative\tplace=palatal sibilant voiced");
     for ([_][]const u8{ original, changed, original }, 0..) |inventory, i| {

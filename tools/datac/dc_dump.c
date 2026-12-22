@@ -50,7 +50,7 @@ int dc_audit_rules(const char *path)
 {
     clarus_pack p;
     uint8_t *mem;
-    unsigned rules = 0, trees = 0, fused = 0, ordered = 0;
+    unsigned rules = 0, trees = 0, fixtures = 0, fused = 0, ordered = 0;
     if (dc_pack_load(path, &p, &mem) != 0)
         return -1;
     for (uint32_t i = 0; i < p.nsection; i++) {
@@ -71,7 +71,10 @@ int dc_audit_rules(const char *path)
         for (int j = 0; j < clarus_clm_outputs(&e); j++) {
             unsigned type = out[j].type;
             bool tree = type == CLM_O_TREE_INT || type == CLM_O_TREE_REC;
-            if (clm_rows(type) || (tree && clm_has_ranks(h->format) && out[j].source == CLM_SOURCE_FUSED)) {
+            if (clm_rows(type) && out[j].source == CLM_SOURCE_EXPECTED) {
+                fprintf(stderr, "%s: %s/%s uses test answers\n", path, d->name, clarus_clm_output_name(&e, j));
+                fixtures++;
+            } else if (clm_rows(type) || (tree && clm_has_ranks(h->format) && out[j].source == CLM_SOURCE_FUSED)) {
                 unsigned length = out[j].b;
                 if (clm_rows(type)) {
                     int next = j + 1;
@@ -112,9 +115,11 @@ int dc_audit_rules(const char *path)
     rules += fused + ordered;
     printf("%s: %u rule output%s, %u reference tree output%s\n", path, rules, rules == 1 ? "" : "s",
            trees, trees == 1 ? "" : "s");
-    if (!rules && !trees)
+    if (fixtures)
+        printf("%s: %u outputs using test answers\n", path, fixtures);
+    if (!rules && !trees && !fixtures)
         fprintf(stderr, "%s: no model rule outputs to audit\n", path);
-    return rules && !trees ? 0 : -1;
+    return rules && !trees && !fixtures ? 0 : -1;
 }
 
 /* The source manifests differ. Compare every byte of the verified

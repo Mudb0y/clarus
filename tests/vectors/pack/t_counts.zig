@@ -9,7 +9,7 @@ pub fn main(init: std.process.Init) !void {
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const dir = "lang/zhcn/data/";
     const model = [_][]const u8{
-        dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "pitch.clm",
+        dir ++ "phones.tsv", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "pitch.layout", "tests/expected/zhcn/pitch.expected",
     };
     const source = try t.read(dir ++ "counts.rules");
     try t.write(edit, source);

@@ -8,7 +8,7 @@ pub fn main(init: std.process.Init) !void {
     const pack = t.fmt("{s}/f1.pack", .{t.tmp});
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const dir = "lang/fifi/data/";
-    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.clm" };
+    const inputs = [_][]const u8{ edit, dir ++ "phones.tsv", dir ++ "phones-features.tsv", dir ++ "groups.rules", dir ++ "mouth.tsv", dir ++ "codes-core.tsv", dir ++ "codes.tsv", dir ++ "targets.layout", "tests/expected/fifi/targets.expected" };
     const check = [_][]const u8{ dc, "--check" } ++ inputs;
     const compile = [_][]const u8{ dc, "-o", pack } ++ inputs;
     const source = try t.read(dir ++ "formant-1.rules");

@@ -969,10 +969,12 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             if (realise and i >= langs.len) continue;
             const script = b.fmt("lang/{s}/data/{s}.rules", .{ lang, stage });
             scripts.append(arena, script) catch @panic("OOM");
-            const reference = if (realise) b.fmt("tests/expected/{s}/realise.expected", .{lang}) else b.fmt("lang/{s}/data/{s}.clm", .{ lang, stage });
+            const reference = b.fmt("tests/expected/{s}/{s}.expected", .{ lang, stage });
             if (!realise) {
                 const layout = b.fmt("lang/{s}/data/{s}.layout", .{ lang, stage });
                 scripts.append(arena, layout) catch @panic("OOM");
+                compare.addArg(layout);
+                compare.addFileInput(b.path(layout));
             }
             for ([_][]const u8{ script, reference }) |path| {
                 compare.addArg(path);

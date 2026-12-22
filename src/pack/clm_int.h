@@ -196,14 +196,14 @@ enum { CLM_U_INT = 0, CLM_U_MS = 1 };       /* clm_out.unit: what the compiler h
 
 /* Origin of a branch program, for the host's rule audit.
    The evaluator uses the same bytecode in either case. */
-enum { CLM_SOURCE_FUSED = 1 };
+enum { CLM_SOURCE_FUSED = 1, CLM_SOURCE_EXPECTED = 2 };
 
 typedef struct clm_out {
     uint32_t name;          /* in CLM_T_STR                                                       */
     uint8_t  type;          /* CLM_O_*                                                            */
     uint8_t  set;           /* the feature set a tree or a keyed table reads; else CLM_NO_SET     */
     uint8_t  unit;          /* CLM_U_*                                                            */
-    uint8_t  source;        /* legacy branch provenance, zero for ordered rows                   */
+    uint8_t  source;        /* zero for authored rows, EXPECTED for test answers                   */
     uint32_t a;             /* tree: first node. table: the table. form: first step. fixed: value */
     uint32_t b;             /* tree: node count.   table: 0.           form: step count           */
     uint32_t c;             /* tree: leaf count.   table: 0.           form: input count          */
