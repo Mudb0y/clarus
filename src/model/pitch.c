@@ -956,6 +956,12 @@ static int delivery_count(const clarus_langdata *L, const char *role, const int3
         vec[Y_PRE_DUR] >= d->pre &&
         clarus_langdata_code(L, "p_type", "comma", &comma) == CLARUS_E_OK && vec[Y_P_TYPE] == comma)
         return d->count;
+    /* British English measures three targets where a phrase of one accent opens with a vowel of 123 to
+       129 ms (the letters s and x, "up"), and loses the peak every other such phrase rises to. */
+    if (L->inv.facts && L->inv.facts->id == 0x00010001u && role && !strcmp(role, "nl") && count == 3 &&
+        vec[Y_PRE_DUR] < 6 && vec[Y_LAST_H] < 86 && vec[Y_P_INDEX] < 3 && vec[Y_LAST_DT] < 81 &&
+        vec[Y_NUC_DUR] >= 123 && vec[Y_NUC_DUR] < 130)
+        return 4;
     return count;
 }
 
