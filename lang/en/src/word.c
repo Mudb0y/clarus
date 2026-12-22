@@ -9,8 +9,8 @@
  *     orthographic e-drop, consonant doubling, y -> i);
  *  4. prefixed lexicon stem (un-, re-, dis-, ... with secondary stress);
  *  5. two-word closed compound split from lexicon entries (second stress demoted to secondary);
- *  6. letter-to-sound decision trees (`lts.tsv`), falling back to `nucleus` vowel assignment or
- *     letter-by-letter spelling so every word receives at least one syllable.
+ *  6. letter-to-sound fallback (`lts.tsv`). Both English packs use the fixed-point BiGRU and CRF
+ *     for pronunciation and stress. Only older rewrite programs use the `nucleus` ruleset.
  * Syllabification and dialect rules are then applied in word_rules.c.
  */
 #include <string.h>

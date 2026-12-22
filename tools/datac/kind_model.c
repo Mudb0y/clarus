@@ -1819,6 +1819,7 @@ static int by_value(const void *a, const void *b)
 typedef struct ranked_record {
     record *row;
     uint32_t uses;
+    bool live;
 } ranked_record;
 
 static int record_order(const void *pa, const void *pb)
@@ -1850,9 +1851,26 @@ static ranked_record *rank_records(model *m, pooldef *p)
         order[i].row = &p->rec[i];
     for (int i = 0; i < m->nout; i++) {
         const dc_select *s = m->out[i].select;
-        if (m->out[i].pool == p && !s->band)
-            for (unsigned j = 0; j < s->header.rules; j++)
-                order[s->rules[j].result].uses++;
+        if (m->out[i].pool != p)
+            continue;
+        /* A frequency by span table can describe combinations that no
+           context selects. Only a separate program needs the whole grid. */
+        if (s->fused) {
+            for (int j = 0; j < s->nentry; j++)
+                order[s->traces[j].result].live = true;
+        } else if (s->band) {
+            unsigned count = s->band->columns * (unsigned)s->band->levels;
+            for (unsigned j = 0; j < count; j++)
+                order[s->band->records[j]].live = true;
+        }
+        if (!s->band) {
+            for (unsigned j = 0; j < s->header.rules; j++) {
+                ranked_record *r = order + s->rules[j].result;
+                r->uses++;
+                if (!s->fused)
+                    r->live = true;
+            }
+        }
     }
     qsort(order, (size_t)p->nrec, sizeof *order, record_order);
     return order;
@@ -1897,7 +1915,7 @@ static void write_records(model *m, blob *b)
                 continue;
             }
             mine[at] = r;
-            if (r->tree < 0)
+            if (r->tree < 0 || (order && !order[k].live))
                 continue;
             for (at = h & (uint32_t)(cap - 1); slot[at] != NULL; at = (at + 1) & (uint32_t)(cap - 1))
                 if (slot[at]->n == r->n && memcmp(slot[at]->val, r->val, (size_t)r->n * sizeof *r->val) == 0)
@@ -1917,7 +1935,7 @@ static void write_records(model *m, blob *b)
 
 typedef struct set_sort_ent {
     uint32_t        uid;
-    uint32_t        freq;
+    uint32_t        freq, first;
     uint16_t        nbits;
     uint16_t        nloose;
     uint32_t        words;
@@ -1948,6 +1966,14 @@ static int cmp_set_by_freq(const void *pa, const void *pb)
     return cmp_set_payload(a, b);
 }
 
+static int cmp_set_by_first(const void *pa, const void *pb)
+{
+    const set_sort_ent *a = pa, *b = pb;
+    if (a->first != b->first)
+        return a->first < b->first ? -1 : 1;
+    return cmp_set_payload(a, b);
+}
+
 static int cmp_set_by_bits(const void *pa, const void *pb)
 {
     return cmp_set_payload(pa, pb);
@@ -1966,37 +1992,90 @@ static void write_tests(model *m, const outdef *o, clm_guard *t, const dc_predic
     }
 }
 
-/* The layout already selects the exact diagnostic entry. When the proof
-   found one answer per reachable entry, emit that decision only once.
-   Leave a split entry to the two-program VM. A constant selector
-   has no branch to share and can reuse an existing short program. */
-static void fuse_rules(model *m, outdef *o)
+/* Join an ordered diagnostic clause to its proven answer. An edit
+   can split one diagnostic entry across answers. Keep both programs in that
+   case, or when the next clause cannot reuse the required prefix. */
+static void fuse_rules(dc_select *s)
 {
-    dc_select *s = o->select;
     if (!s || s->nentry < 2)
         return;
     int first = -1;
     for (int i = 0; i < s->nentry; i++) {
-        if (s->traces[i].binding == DC_MIXED)
+        const dc_clause *row = s->traces + i;
+        if (row->binding == DC_MIXED || (!row->n != (i == s->nentry - 1)) ||
+            (i && dc_common_ops(row - 1, row) + 1u < (row - 1)->n))
             return;
-        if (first < 0 && s->traces[i].binding == DC_UNIFORM)
+        if (first < 0 && row->binding == DC_UNIFORM)
             first = i;
     }
     if (first < 0)
         return;
-    /* Contradictory paths keep their ordinal and a valid operand. Even
-       for --check, never copy a leaf value from the reference file. */
+    /* Unreachable clauses keep their ordinal and a valid operand. */
     uint32_t result = s->traces[first].result;
-    for (int i = 0; i < o->nnode; i++) {
-        clm_node *p = m->node + o->first + i;
-        if (p->op == CLM_N_LEAF) {
-            const dc_clause *row = s->traces + p->no;
-            if (row->binding == DC_UNIFORM)
-                result = row->result;
-            p->arg = (int32_t)result;
-        }
+    for (int i = 0; i < s->nentry; i++) {
+        dc_clause *row = s->traces + i;
+        if (row->binding == DC_UNIFORM)
+            result = row->result;
+        else
+            row->result = result;
     }
     s->fused = true;
+}
+
+static void write_rows(blob *b, const outdef *o, const uint32_t *set_remap)
+{
+    const dc_select *s = o->select;
+    unsigned prefix = 0;
+    for (int i = 0; i < s->nentry; i++) {
+        const dc_clause *row = s->traces + i;
+        for (unsigned j = prefix; j < row->n; j++) {
+            const dc_predicate *t = s->tests + row->ops[j];
+            uint8_t tag = (uint8_t)(128u | ((unsigned)(t->op - 1) << 5) | (t->pos < 31 ? t->pos : 31));
+            *(uint8_t *)blob_add(b, CLM_T_NODE, 1) = tag;
+            if (t->pos >= 31)
+                *(uint8_t *)blob_add(b, CLM_T_NODE, 1) = (uint8_t)t->pos;
+            blob_uleb(b, CLM_T_NODE, t->op == CLM_N_IN ? set_remap[t->arg] : clm_zz_encode(t->arg));
+        }
+        int32_t value = s->result == DC_RECORD ? o->pool->rec[row->result].index : (int32_t)row->result;
+        blob_leaf_v2(b, value);
+        prefix = row->n ? row->n - 1u : 0;
+    }
+}
+
+/* During proof both the spelling of a condition in the source and the
+   diagnostic map can introduce sets. Only retain masks actually read by
+   the chosen program, including any separate diagnostic clauses. */
+static uint32_t *program_sets(const model *m, uint32_t *first)
+{
+    uint32_t pos = 0;
+    uint32_t *uses = clarus_datac_alloc(m->dc, (size_t)m->nsetused * sizeof *uses);
+    for (int i = 0; i < m->nout; i++) {
+        const outdef *o = m->out + i;
+        const dc_select *s = o->select;
+        const dc_guard *g = o->setting ? o->setting->guard : NULL;
+        if (s && s->fused) {
+            unsigned prefix = 0;
+            for (int k = 0; k < s->nentry; k++) {
+                const dc_clause *row = s->traces + k;
+                for (unsigned j = prefix; j < row->n; j++) {
+                    const dc_predicate *t = s->tests + row->ops[j];
+                    if (t->op == CLM_N_IN) {
+                        if (!first[t->arg])
+                            first[t->arg] = ++pos;
+                        uses[t->arg]++;
+                    }
+                }
+                prefix = row->n ? row->n - 1u : 0;
+            }
+        } else if (s || g) {
+            const dc_predicate *tests = s ? s->tests : g->tests;
+            unsigned count = s ? s->header.total : g->result.total;
+            for (unsigned j = 0; j < count; j++)
+                if (tests[j].op == CLM_N_IN)
+                    uses[tests[j].arg]++;
+        }
+    }
+    return uses;
 }
 
 static uint8_t *write_model(model *m, size_t *size)
@@ -2007,19 +2086,11 @@ static uint8_t *write_model(model *m, size_t *size)
     uint8_t *out;
     size_t at = sizeof *h;
     uint32_t bound = CLARUS_FNV_SEED;
-    bool indexed = false;
+    bool rows = false;
 
-    /* Checkpoints hold a 28-bit local entry number. Keep the existing
-       layout for ordinary builds and any larger program. */
-    for (int i = 0; i < m->nout; i++) {
-        const outdef *o = &m->out[i];
-        if (o->nleaf > (1 << 28)) {
-            indexed = false;
-            break;
-        }
-        if (o->select && o->select->fused)
-            indexed = true;
-    }
+    for (int i = 0; i < m->nout; i++)
+        if (m->out[i].select && m->out[i].select->fused)
+            rows = true;
     memset(&b, 0, sizeof b);
     write_records(m, &b);
 
@@ -2039,9 +2110,11 @@ static uint8_t *write_model(model *m, size_t *size)
         bound = clarus_clm_feat_hash(bound, ft->set, ft->pos, &as);
     }
 
-    /* The sets, deduplicated in the order the trees first tested them (format 2). */
+    /* Deduplicate active masks before assigning operand numbers. */
     uint32_t *set_remap = clarus_datac_alloc(dc, (size_t)(m->nsetused + 1) * sizeof *set_remap);
     if (m->nsetused > 0) {
+        uint32_t *first = rows ? clarus_datac_alloc(dc, (size_t)m->nsetused * sizeof *first) : NULL;
+        const uint32_t *live = rows ? program_sets(m, first) : NULL;
         const setdef **by_idx = clarus_datac_alloc(dc, (size_t)m->nsetused * sizeof *by_idx);
         uint32_t cap = 64, nuniq = 0;
         uint32_t *htab;
@@ -2055,6 +2128,10 @@ static uint8_t *write_model(model *m, size_t *size)
             cap *= 2u;
         htab = clarus_datac_alloc(dc, (size_t)cap * sizeof *htab);
         for (int old = 0; old < m->nsetused; old++) {
+            if (live && !live[old]) {
+                set_remap[old] = UINT32_MAX;
+                continue;
+            }
             const setdef *s = by_idx[old];
             uint32_t nbits = 0, nwords, nloose = 0, tot, sh, slot;
 
@@ -2121,8 +2198,9 @@ static uint8_t *write_model(model *m, size_t *size)
         }
         free(tmp);
 
-        /* Order the top 64 most-used sets first (for 1-byte uleb128 IDs) and sort the rest by
-           (nbits, nloose, bitmask words) so similar bitsets sit adjacent in CLM_T_BITS. */
+        /* Give frequent masks short IDs. Ordered rows number the remaining masks
+           by first use so the filter can signal the next one with a single byte.
+           Earlier formats group similar masks to compress the mask table. */
         if (nuniq > 1) {
             set_sort_ent *ord = dc_grow(NULL, (size_t)nuniq * sizeof *ord);
             const clm_set_v2 *old_sets = (const clm_set_v2 *)(const void *)b.tab[CLM_T_SET];
@@ -2130,7 +2208,9 @@ static uint8_t *write_model(model *m, size_t *size)
             uint32_t *inv = dc_grow(NULL, (size_t)nuniq * sizeof *inv);
             clm_set_v2 *new_sets = dc_grow(NULL, (size_t)nuniq * sizeof *new_sets);
             uint32_t *new_bits = b.n[CLM_T_BITS] > 0 ? dc_grow(NULL, (size_t)b.n[CLM_T_BITS] * sizeof *new_bits) : NULL;
-            uint32_t nhot = nuniq < 64u ? nuniq : 64u;
+            uint32_t nhot = rows ? CLM_HOT_SETS : 64u;
+            if (nhot > nuniq)
+                nhot = nuniq;
             uint32_t wpos = 0;
 
             for (uint32_t u = 0; u < nuniq; u++) {
@@ -2138,24 +2218,33 @@ static uint8_t *write_model(model *m, size_t *size)
 
                 ord[u].uid = u;
                 ord[u].freq = 0;
+                ord[u].first = UINT32_MAX;
                 ord[u].nbits = old_sets[u].nbits;
                 ord[u].nloose = old_sets[u].nloose;
                 ord[u].words = nw;
                 ord[u].wptr = nw > 0 ? old_bits + old_sets[u].bits : NULL;
             }
-            for (int i = 0; i < m->nout; i++) {
-                const outdef *o = &m->out[i];
-
-                if (o->what != OUT_TREE)
-                    continue;
-                for (int k = o->first; k < o->first + o->nnode; k++) {
-                    if (m->node[k].op == CLM_N_IN && m->node[k].arg >= 0 && m->node[k].arg < m->nsetused)
-                        ord[set_remap[m->node[k].arg]].freq++;
+            if (live) {
+                for (int old = 0; old < m->nsetused; old++)
+                    if (live[old]) {
+                        set_sort_ent *e = ord + set_remap[old];
+                        e->freq += live[old];
+                        if (first[old] && first[old] < e->first)
+                            e->first = first[old];
+                    }
+            } else {
+                for (int i = 0; i < m->nout; i++) {
+                    const outdef *o = &m->out[i];
+                    if (o->what != OUT_TREE)
+                        continue;
+                    for (int k = o->first; k < o->first + o->nnode; k++)
+                        if (m->node[k].op == CLM_N_IN)
+                            ord[set_remap[m->node[k].arg]].freq++;
                 }
             }
             qsort(ord, (size_t)nuniq, sizeof *ord, cmp_set_by_freq);
             if (nuniq > nhot)
-                qsort(ord + nhot, (size_t)(nuniq - nhot), sizeof *ord, cmp_set_by_bits);
+                qsort(ord + nhot, (size_t)(nuniq - nhot), sizeof *ord, rows ? cmp_set_by_first : cmp_set_by_bits);
             for (uint32_t ni = 0; ni < nuniq; ni++) {
                 inv[ord[ni].uid] = ni;
                 new_sets[ni].nbits = ord[ni].nbits;
@@ -2170,7 +2259,8 @@ static uint8_t *write_model(model *m, size_t *size)
             if (wpos > 0)
                 memcpy(b.tab[CLM_T_BITS], new_bits, (size_t)wpos * sizeof *new_bits);
             for (int old = 0; old < m->nsetused; old++)
-                set_remap[old] = inv[set_remap[old]];
+                if (set_remap[old] != UINT32_MAX)
+                    set_remap[old] = inv[set_remap[old]];
             free(new_bits);
             free(new_sets);
             free(inv);
@@ -2230,21 +2320,29 @@ static uint8_t *write_model(model *m, size_t *size)
     if (m->nstep > 0)
         memcpy(blob_add(&b, CLM_T_STEP, (uint32_t)m->nstep), m->step, (size_t)m->nstep * sizeof *m->step);
 
-    /* The nodes: remap deduplicated set indices and pool record indices, then encode trees to
-       bytecode, and give each test the leaves of its "yes" subtree in CLM_T_YES. The trees go
-       out in the order of the outputs, which is the order the reader expects their runs of
-       CLM_T_YES in (clm_int.h). */
+    /* Emit programs in output order. Ordered rows store their starting ordinal in
+       the field that holds a tree's byte count in the reference format. */
     {
         uint32_t *tree_off = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_off);
         uint32_t *tree_len = clarus_datac_alloc(dc, (size_t)(m->nout + 1) * sizeof *tree_len);
         uint32_t *sub_len = NULL, *sub_leaves = NULL;
         int sub_cap = 0;
+        uint32_t ordinal = 0;
 
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = &m->out[i];
 
             if (o->what != OUT_TREE || o->setting || o->accent || (o->select && !o->select->fused))
                 continue;
+            if (rows) {
+                tree_off[i] = b.n[CLM_T_NODE];
+                tree_len[i] = ordinal;
+                write_rows(&b, o, set_remap);
+                uint32_t before = clm_row_words(ordinal);
+                ordinal += 2u * (uint32_t)o->nleaf - 1u;
+                o->select->program_bytes = b.n[CLM_T_NODE] - tree_off[i] + 4u * (clm_row_words(ordinal) - before);
+                continue;
+            }
             for (int k = o->first; k < o->first + o->nnode; k++) {
                 if (m->node[k].op == CLM_N_IN)
                     m->node[k].arg = (int32_t)set_remap[m->node[k].arg];
@@ -2254,16 +2352,14 @@ static uint8_t *write_model(model *m, size_t *size)
             if (o->nnode > sub_cap) {
                 sub_cap = o->nnode;
                 sub_len = dc_grow(sub_len, (size_t)sub_cap * sizeof *sub_len);
-                if (!indexed)
-                    sub_leaves = dc_grow(sub_leaves, (size_t)sub_cap * sizeof *sub_leaves);
+                sub_leaves = dc_grow(sub_leaves, (size_t)sub_cap * sizeof *sub_leaves);
             }
             for (int k = o->nnode - 1; k >= 0; k--) {
                 const clm_node *nd = &m->node[o->first + k];
 
                 if (nd->op == CLM_N_LEAF) {
                     sub_len[k] = leaf_len_v2(nd->arg);
-                    if (!indexed)
-                        sub_leaves[k] = 1;
+                    sub_leaves[k] = 1;
                 } else {
                     uint32_t yes_bytes = sub_len[k + 1];
                     uint32_t no_bytes = sub_len[nd->no - (uint32_t)o->first];
@@ -2271,15 +2367,12 @@ static uint8_t *write_model(model *m, size_t *size)
                     uint32_t hdr_bytes = (nd->feat < 31 ? 1u : 2u) + uleb_len(arg_enc) + uleb_len(yes_bytes - 1u);
 
                     sub_len[k] = hdr_bytes + yes_bytes + no_bytes;
-                    if (!indexed)
-                        sub_leaves[k] = sub_leaves[k + 1] + sub_leaves[nd->no - (uint32_t)o->first];
+                    sub_leaves[k] = sub_leaves[k + 1] + sub_leaves[nd->no - (uint32_t)o->first];
                 }
             }
             tree_off[i] = b.n[CLM_T_NODE];
-            uint32_t leaves = 0;
             for (int k = 0; k < o->nnode; k++) {
                 const clm_node *nd = &m->node[o->first + k];
-                uint32_t start = b.n[CLM_T_NODE];
 
                 if (nd->op == CLM_N_LEAF) {
                     blob_leaf_v2(&b, nd->arg);
@@ -2293,17 +2386,19 @@ static uint8_t *write_model(model *m, size_t *size)
                         *(uint8_t *)blob_add(&b, CLM_T_NODE, 1) = (uint8_t)nd->feat;
                     blob_uleb(&b, CLM_T_NODE, arg_enc);
                     blob_uleb(&b, CLM_T_NODE, yes_bytes - 1u);
-                    if (!indexed)
-                        *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = sub_leaves[k + 1];
+                    *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = sub_leaves[k + 1];
                 }
-                if (indexed && clm_rank_boundary(start, b.n[CLM_T_NODE]))
-                    *(uint32_t *)blob_add(&b, CLM_T_YES, 1) = clm_rank_word(start, leaves);
-                leaves += nd->op == CLM_N_LEAF;
             }
             tree_len[i] = b.n[CLM_T_NODE] - tree_off[i];
         }
         free(sub_len);
         free(sub_leaves);
+        if (rows) {
+            uint32_t words = clm_row_words(ordinal);
+            uint8_t *index = blob_add(&b, CLM_T_YES, words);
+            if (!clarus_clm_row_index(b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, words))
+                ERR(m, 0, "could not index ordered rules");
+        }
 
         for (int i = 0; i < m->nout; i++) {
             const outdef *o = &m->out[i];
@@ -2378,11 +2473,8 @@ static uint8_t *write_model(model *m, size_t *size)
                 eo->a = tree_off[i];
                 eo->b = tree_len[i];
                 eo->c = (uint32_t)o->nleaf;
-                if (o->select) {
-                    eo->source = CLM_SOURCE_FUSED;
-                    o->select->program_bytes = eo->b + 4u * (indexed ?
-                        clm_rank_words(eo->a + eo->b) - clm_rank_words(eo->a) : eo->c - 1u);
-                }
+                if (rows)
+                    eo->type = o->type == CLM_O_TREE_REC ? CLM_O_ROWS_REC : CLM_O_ROWS_INT;
             } else if (o->what == OUT_TABLE) {
                 eo->type = CLM_O_TABLE;
                 eo->set = o->table->set >= 0 ? (uint8_t)o->table->set : CLM_NO_SET;
@@ -2430,7 +2522,7 @@ static uint8_t *write_model(model *m, size_t *size)
     out = clarus_datac_alloc(dc, at);
     h = (clm_hdr *)(void *)out;
     memcpy(h->magic, CLM_MAGIC, 4);
-    h->format = indexed ? CLARUS_CLM_FORMAT_INDEXED : CLARUS_CLM_FORMAT;
+    h->format = rows ? CLARUS_CLM_FORMAT_ROWS : CLARUS_CLM_FORMAT;
     h->size = (uint32_t)at;
     h->bound = bound;
     at = sizeof *h;
@@ -3014,9 +3106,16 @@ static void one_model(clarus_datac *dc, clarus_datac_file *f, const char *name)
         if (clarus_datac_errors(dc) != errors)
             return;
     }
-    if (dc->fuse_rules && (m->layout || dc->check))
+    /* Keep partial reference comparisons in the old mixed format. */
+    bool complete = m->layout || dc->check;
+    for (int i = 0; complete && i < m->nout; i++) {
+        const outdef *o = m->out + i;
+        if (o->what == OUT_TREE && !o->setting && !o->accent && !o->select)
+            complete = false;
+    }
+    if (dc->fuse_rules && complete)
         for (int i = 0; i < m->nout; i++)
-            fuse_rules(m, m->out + i);
+            fuse_rules(m->out[i].select);
     bytes = write_model(m, &size);
     if (clarus_datac_errors(dc) != errors)
         return;
@@ -3229,6 +3328,26 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             for (unsigned j = 0; j < (1u << prog->total); j++)
                 printf(" %u", clm_guard_entries(prog)[j]);
             printf("\n");
+        } else if (clm_rows(o->type)) {
+            const uint8_t *code = TABP(h, CLM_T_NODE, uint8_t);
+            uint32_t pos = o->a;
+            printf("rows %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
+                   o->type == CLM_O_ROWS_REC ? "record" : unit, (unsigned)o->c);
+            for (uint32_t row = 0; row < o->c; row++) {
+                printf("  %u", row);
+                for (;;) {
+                    uint8_t op;
+                    uint16_t f;
+                    int32_t arg;
+                    if (!clm_read_row(code, h->tab[CLM_T_NODE].n, &pos, &op, &f, &arg))
+                        return;
+                    if (op == CLM_N_LEAF) {
+                        printf(" -> %d\n", (int)arg);
+                        break;
+                    }
+                    printf(" %u%s%d", (unsigned)f, op == CLM_N_IN ? "@" : op == CLM_N_LT ? "<" : "=", (int)arg);
+                }
+            }
         } else if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC) {
             printf("tree %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
                    o->type == CLM_O_TREE_REC ? "record" : unit, (unsigned)o->c);

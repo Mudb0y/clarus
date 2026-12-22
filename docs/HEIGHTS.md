@@ -166,7 +166,7 @@ pitch window. In the [US English program](../lang/enus/data/heights.rules)
 a point in `ordinary.1` moves down when there are no words left.
 
 ```text
-otherwise -> 35% -25pp if words-left=under-1
+when word-size=at-least-3 -> 35% -25pp if words-left=under-1
 ```
 
 Read `pp` as percentage points. The base is 35% of the pitch window
@@ -184,8 +184,8 @@ keep their existing syntax.
 
 ```sh
 python3 tools/dev/rule_view.py enus ordinary.1 --entry 42
-python3 tools/dev/rule_view.py enus ordinary.1 --try 336=-20pp
-python3 tools/dev/rule_view.py enus ordinary.1 --try 336=40%
+python3 tools/dev/rule_view.py enus ordinary.1 --try 335=-20pp
+python3 tools/dev/rule_view.py enus ordinary.1 --try 335=40%
 ```
 
 Use the current line number from the first command if the file has
@@ -277,13 +277,13 @@ Run the following from the checkout with Python 3.10 or later.
 ```sh
 zig build host -Doptimize=ReleaseSmall
 python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
-python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
+python3 tools/dev/rule_view.py zhcn nuclear.3 --try 44=72
 ```
 
 The first query shows the contour line and a local answer
 `otherwise -> base 1168 +4`. Together they give `tone 1168 248`.
 Use the current contour line number in the second command if it has
-moved from line 43. The viewer compiles a temporary copy and checks
+moved from line 44. The viewer compiles a temporary copy and checks
 one input per reachable diagnostic entry. With H changed to 72,
 541 samples move from 244 to 72 and 325 from 248 to 76. The other
 1,207 samples keep their values. All retain their diagnostic numbers

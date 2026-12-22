@@ -8,7 +8,7 @@
  *   num.c      cardinals, grouping marks, decimal comma, ordinals, times, dates, and currency
  *   abbrev.c   Roman numerals, email addresses, and CLDR day abbreviations
  *   spell.c    phonotactic acronym pronounceability and letter-by-letter spelling
- *   conv_tab.c / conv_tree.c  suffix stress/voicing tables and stressed mid-vowel decision trees
+ *   conv_tab.c spelling rules for stress, z voicing and stressed mid-vowel quality
  */
 #ifndef CLARUS_LANG_IT_H
 #define CLARUS_LANG_IT_H
@@ -61,22 +61,17 @@ int it_phrase(clarus_front *fe, clarus_stretch *u);
 int it_sandhi(clarus_front *fe, clarus_stretch *u);
 int it_char_name(clarus_front *fe, uint8_t ch, int mode, clarus_buf *out);
 
-/* Ordered suffix-matching rule tables (conv_tab.c), terminated by a NULL pattern. */
+/* Ordered spelling tables. Inline patterns need no pointers or relocations.
+   A zero label ends the list. An empty pattern matches any prefix or suffix. */
 typedef struct it_rule {
-    const char *pat;                    /* a suffix of the key                                            */
-    uint8_t     label;                  /* what the rule decides                                          */
+    char    pat[10];
+    uint8_t label;
 } it_rule;
-extern const it_rule it_tab_stress[];   /* key: the letters of the word; label: the stressed syllable counted from the end */
-/* Binary orthographic decision trees (conv_tree.c) for stressed e/o height; leaf has yes < 0 and label in s[0]. */
-typedef struct it_node {
-    char    kind;
-    uint8_t n;                          /* the length of s                                                */
-    char    s[5];
-    int16_t yes, no;
-} it_node;
-extern const it_node it_tree_e[];       /* label 'E' or 'e' */
-extern const it_node it_tree_o[];       /* label 'c' or 'o' */
-extern const it_rule it_tab_z[];        /* key: the letters from a z to the end of the word, a rule's pattern a prefix of it; label 'T' or 'D' */
+extern const it_rule it_tab_stress[];   /* suffix -> stressed syllable from the end */
+extern const it_rule it_tab_z[];        /* prefix starting at z -> 'T' or 'D' */
+
+/* Fallback for an unmarked stressed e or o. The tail starts at the vowel. */
+uint8_t it_mid_quality(const uint8_t *vowel, int tail, uint8_t before, int syllables, int stress, bool function);
 
 /* ---- word.c: the reading of one word ------------------------------------------------------------ */
 

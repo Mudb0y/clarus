@@ -334,7 +334,7 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
     uint32_t nfam = 0;
     int rc = 0;
     FILE *fp = NULL;
-    size_t tot_raw = 0, tot_stored = 0;
+    size_t tot_raw = 0, tot_stored = 0, tot_tree = 0;
 
     if (nspec > 0) {
         packs = dc_grow(NULL, (size_t)nspec * sizeof *packs);
@@ -390,7 +390,11 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
         }
         tot_raw += fams[f].raw_size;
         tot_stored += fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
+        tot_tree += fams[f].tree_size;
     }
+    if (report)
+        fprintf(report, "%zu stored family bytes, including %zu bytes in separate instruction streams\n",
+                tot_stored, tot_tree);
 
     for (int i = 0; i < nspec; i++) {
         clarus_pk_header h;
@@ -423,7 +427,7 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
 
             if (clen == 0)
                 continue;
-            fprintf(fp, "/* %.2s family, %zu raw bytes, %zu stored including %zu tree bytes */\n",
+            fprintf(fp, "/* %.2s family, %zu raw bytes, %zu stored including %zu instruction bytes */\n",
                     fams[f].fam, fams[f].raw_size, clen, fams[f].tree_size);
             snprintf(cname, sizeof cname, "clarus_pack_chunk_%u", (unsigned)f);
             if (write_u64_array(fp, cname, cdata, clen) != 0) {

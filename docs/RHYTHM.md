@@ -174,7 +174,7 @@ preview is a sample. Use `check-rules` to compare whole regions.
 ## Adjusting a vowel in a short word
 
 The [Spanish nucleus program](../lang/eses/data/nucleus.rules) has
-this answer on line 3340.
+this answer on line 3298.
 
 ```text
 otherwise -> 99ms +6ms if word-size=under-6
@@ -186,11 +186,11 @@ A word with six or more syllables gets 99 ms. Try both inputs and
 preview a change to each part of the answer.
 
 ```sh
-python3 tools/dev/rule_view.py eses nucleus --scope 3340
+python3 tools/dev/rule_view.py eses nucleus --scope 3298
 python3 tools/dev/rule_view.py eses nucleus --entry 11577
 python3 tools/dev/rule_view.py eses nucleus --entry 11578
-python3 tools/dev/rule_view.py eses nucleus --try 3340=95ms
-python3 tools/dev/rule_view.py eses nucleus --try 3340=+4ms
+python3 tools/dev/rule_view.py eses nucleus --try 3298=95ms
+python3 tools/dev/rule_view.py eses nucleus --try 3298=+4ms
 ```
 
 | Edit | Five syllables, entry 11577 | Six syllables, entry 11578 |
@@ -214,11 +214,11 @@ is segment 8.
 ```sh
 zig build -Dlangs=eses -Doptimize=ReleaseSmall
 python3 tools/dev/rule_view.py eses nucleus --text 'Es informático de profesión.' --segment 8
-python3 tools/dev/rule_view.py eses nucleus --try 3682=+45ms
+python3 tools/dev/rule_view.py eses nucleus --try 3627=+45ms
 ```
 
 The winning line for entry 11092 is
-`otherwise -> long-a-1ms +5ms if word-size=under-6`.
+`when two-ahead=vowels-or-pause -> long-a-1ms +5ms if word-size=under-6`.
 The shared length is 82 ms. Subtracting 1 ms gives the base, and the
 five-syllable word qualifies for 5 ms more. The raw timing result is
 86 ms. After scheduling, the vowel starts at 541 ms and lasts 56 ms.

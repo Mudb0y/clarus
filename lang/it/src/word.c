@@ -3,8 +3,8 @@
  *
  * Implements standard Italian orthography and phonology (Kramer 2009; Rogers and d'Arcangeli 2004;
  * Canepari 1999; Serianni 1989): letter and digraph rules, palatal `i`, glides, syllabification,
- * stress by written accent or suffix table (conv_tab.c), mid-vowel height via decision trees
- * (conv_tree.c), and z voicing. Optional rule groups can be disabled via the `off` bitmask.
+ * stress by written accent or suffix, mid-vowel height and z voicing (conv_tab.c).
+ * Optional rule groups can be disabled via the `off` bitmask.
  */
 #include <string.h>
 
@@ -102,7 +102,21 @@ uint8_t it_base_letter(uint8_t c)
 
 /* ---- letters to sounds ------------------------------------------------------------------------ */
 
-static int tab_prefix(const it_rule *t, const uint8_t *key, size_t n, int dflt);
+enum match_kind { PREFIX, SUFFIX, WHOLE };
+
+static int tab_find(const it_rule *t, const uint8_t *key, size_t n, enum match_kind kind, int dflt)
+{
+    for (; t->label; t++) {
+        size_t k = 0;
+        while (k < sizeof t->pat && t->pat[k])
+            k++;
+        if (k > n || (kind == WHOLE && k != n))
+            continue;
+        if (!memcmp(t->pat, kind == SUFFIX ? key + n - k : key, k))
+            return t->label;
+    }
+    return dflt;
+}
 
 static bool voiced_cons(uint8_t c) { return c != 0 && strchr("bdglmnrv", c) != NULL; }
 
@@ -285,13 +299,13 @@ static void g2p(const uint8_t *L, const uint8_t *A, int n, int cs, unsigned off,
             bool tt = false;
 
             if (x1 == 'z') {
-                uint8_t z = (off & CV_Z_VOICE) ? 'T' : (uint8_t)tab_prefix(it_tab_z, L + i, (size_t)(n - i), 'T');
+                uint8_t z = (off & CV_Z_VOICE) ? 'T' : (uint8_t)tab_find(it_tab_z, L + i, (size_t)(n - i), PREFIX, 'T');
 
                 emit(w, z, K_C, 0, 0, 0);
                 emit(w, z, K_C, 0, 0, 0);
                 step = 2;
             } else {
-                tt = (off & CV_Z_VOICE) ? false : tab_prefix(it_tab_z, L + i, (size_t)(n - i), 'D') == 'T';
+                tt = (off & CV_Z_VOICE) ? false : tab_find(it_tab_z, L + i, (size_t)(n - i), PREFIX, 'D') == 'T';
                 emit(w, tt ? 'T' : 'D', K_C, 0, 0, 0);
             }
             break;
@@ -423,36 +437,12 @@ static int syllabify(const wp *w, int *sylstart, int *nucleus)
 
 /* ---- stress ------------------------------------------------------------------------------------ */
 
-/* Suffix rule lookup (conv_tab.c): first matching suffix determines the outcome. */
-static int tab_find(const it_rule *t, const uint8_t *key, size_t n, int dflt)
-{
-    for (; t->pat != NULL; t++) {
-        size_t k = strlen(t->pat);
-
-        if (k <= n && memcmp(t->pat, key + n - k, k) == 0)
-            return t->label;
-    }
-    return dflt;
-}
-
-/* The same for a table whose patterns are prefixes of the key. */
-static int tab_prefix(const it_rule *t, const uint8_t *key, size_t n, int dflt)
-{
-    for (; t->pat != NULL; t++) {
-        size_t k = strlen(t->pat);
-
-        if (k <= n && memcmp(t->pat, key, k) == 0)
-            return t->label;
-    }
-    return dflt;
-}
-
 /* The syllable that bears the stress, counted from the end (1 is the last), for a word of at least
    two syllables that has no written accent: the penultimate (Serianni 1989), but for the endings
    the table of convention 0 names. */
 static int stress_pos(const uint8_t *s, int n, int nsyl, unsigned off)
 {
-    int pos = (off & CV_STRESS_ENDING) ? 2 : tab_find(it_tab_stress, s, (size_t)n, 2);
+    int pos = (off & CV_STRESS_ENDING) ? 2 : tab_find(it_tab_stress, s, (size_t)n, SUFFIX, 2);
 
     if (!(off & CV_STRESS_ENDING)) {
         static const it_rule lexical[] = {
@@ -462,11 +452,12 @@ static int stress_pos(const uint8_t *s, int n, int nsyl, unsigned off)
             { "elimina", 3 }, { "eliminano", 4 }, { "paragrafo", 3 }, { "paragrafi", 3 },
             { "numero", 3 }, { "numeri", 3 }, { "verifica", 3 }, { "notifica", 3 },
             { "notifiche", 3 }, { "codice", 3 }, { "codici", 3 }, { "musica", 3 },
-            { "ultimo", 3 }, { "ultima", 3 }, { "pubblico", 3 }, { "pubblica", 3 }
+            { "ultimo", 3 }, { "ultima", 3 }, { "pubblico", 3 }, { "pubblica", 3 },
+            { "", 0 }
         };
-        for (size_t j = 0; j < sizeof lexical / sizeof lexical[0]; j++)
-            if (spelling(s, n, lexical[j].pat))
-                return lexical[j].label > nsyl ? nsyl : lexical[j].label;
+        int found = tab_find(lexical, s, (size_t)n, WHOLE, 0);
+        if (found)
+            return found > nsyl ? nsyl : found;
         if ((n >= 2 && s[n - 2] == 'i' && hiatus_i(s, n, n - 2)) ||
             (n >= 5 && (!memcmp(s + n - 5, "edere", 5) || !memcmp(s + n - 5, "apere", 5))))
             pos = 2;
@@ -474,41 +465,13 @@ static int stress_pos(const uint8_t *s, int n, int nsyl, unsigned off)
     return pos > nsyl ? nsyl : pos;
 }
 
-/* Context passed to the stressed mid-vowel decision trees (conv_tree.c): lowercase letters L[0..nl),
-   post-apostrophe offset `cs`, vowel position `lp`, syllable count `ns`, and stress index from end `fe`. */
+/* Word and vowel offsets in the lowercase spelling, plus syllable counts
+   and the position of stress relative to the last apostrophe. */
 typedef struct mid_ctx {
     const uint8_t *L;
     int            cs, lp, nl, ns, fe;
     bool           func;
 } mid_ctx;
-
-static bool tree_asks(const it_node *q, const mid_ctx *c)
-{
-    const uint8_t *rest = c->L + c->lp, *pre = c->L + c->cs;
-    int nrest = c->nl - c->lp, npre = c->lp - c->cs, k = q->n;
-
-    switch (q->kind) {
-    case 'n': return k == 0 ? nrest == 1 : nrest >= 1 + k && memcmp(rest + 1, q->s, (size_t)k) == 0;
-    case 'f': return nrest >= k && memcmp(rest + nrest - k, q->s, (size_t)k) == 0;
-    case 'p': return npre >= k && memcmp(pre + npre - k, q->s, (size_t)k) == 0;
-    case 's': return (c->ns > 5 ? 5 : c->ns) == q->s[0] - '0';
-    case 'e': return (c->fe > 4 ? 4 : c->fe) == q->s[0] - '0';
-    case 'l': return (nrest > 6 ? 6 : nrest) == q->s[0] - '0';
-    case 'v': return (vl(rest[nrest - 1]) ? 1 : 0) == q->s[0] - '0';
-    case 'i': return (npre == 0 ? 1 : 0) == q->s[0] - '0';
-    case 'u': return (c->func ? 1 : 0) == q->s[0] - '0';
-    default:  return false;
-    }
-}
-
-static uint8_t tree_label(const it_node *t, const mid_ctx *c)
-{
-    int k = 0;
-
-    while (t[k].yes >= 0)
-        k = tree_asks(&t[k], c) ? t[k].yes : t[k].no;
-    return (uint8_t)t[k].s[0];
-}
 
 static uint8_t mid_vowel(uint8_t v, const mid_ctx *c, unsigned off)
 {
@@ -523,12 +486,14 @@ static uint8_t mid_vowel(uint8_t v, const mid_ctx *c, unsigned off)
         { "volta", 'c' }, { "volte", 'c' }, { "parola", 'c' }, { "parole", 'c' }, { "uomini", 'c' },
         { "era", 'E' }, { "sei", 'E' }, { "lei", 'E' }, { "certo", 'E' }, { "treno", 'E' },
         { "premi", 'E' }, { "leggi", 'E' }, { "mele", 'E' }, { "problema", 'E' },
-        { "ricerca", 'e' }, { "ricerche", 'e' }, { "vedere", 'e' }, { "sapere", 'e' }
+        { "ricerca", 'e' }, { "ricerche", 'e' }, { "vedere", 'e' }, { "sapere", 'e' },
+        { "", 0 }
     };
-    for (size_t j = 0; j < sizeof quality / sizeof quality[0]; j++)
-        if (spelling(c->L + c->cs, c->nl - c->cs, quality[j].pat))
-            return (uint8_t)quality[j].label;
-    return tree_label(v == 'e' ? it_tree_e : it_tree_o, c);
+    int found = tab_find(quality, c->L + c->cs, (size_t)(c->nl - c->cs), WHOLE, 0);
+    if (found)
+        return (uint8_t)found;
+    uint8_t before = c->lp > c->cs ? c->L[c->lp - 1] : 0;
+    return it_mid_quality(c->L + c->lp, c->nl - c->lp, before, c->ns, c->fe, c->func);
 }
 
 /* ---- the word ------------------------------------------------------------------------------------ */

@@ -1,16 +1,15 @@
 /*
  * pack/clm.h -- the model container and its evaluator.
  *
- * Every fitted number in the engine lives in a compiled model: one container format and one
- * evaluator for every fitted quantity in every language. Model source files (*.clm, under
- * lang/<tag>/data/) are compiled by clarus-datac into a pack section "model/<name>"; docs/FORMATS.md
- * specifies the grammar. A model holds:
+ * The compiler binds editable rules to layouts and writes model/<name> sections.
+ * The reference path also accepts .clm sources. See docs/FORMATS.md for both.
  *
  *   uses    the features the model reads, by set and by NAME. The compiler binds each name to
  *           its position in the engine's list of that set (model/feat_schema.h) and refuses a
  *           name the list lacks; nothing else in a model refers to a feature by number
  *   vocab   the value domain of a categorical feature (sounds, positions, accent values ...)
- *   set     a named subset of a vocabulary: the unit of a tree test
+ *   set     a named subset of a vocabulary for membership tests
+ *   rows    ordered, prefix-sharing conditions with integer or record answers
  *   tree    a decision tree over one feature set, grown to purity. A node tests
  *           "feature in set", "feature < threshold" or "feature is value"; a leaf is an integer
  *           or a record.
@@ -41,6 +40,7 @@
 #define CLARUS_CLM_FORMAT_V2 2u     /* tree bytecode; still read, leaf numbers found the slow way   */
 #define CLARUS_CLM_FORMAT    3u     /* default: format 2 and the YES table                          */
 #define CLARUS_CLM_FORMAT_INDEXED 4u /* fused rules with bytecode checkpoints                       */
+#define CLARUS_CLM_FORMAT_ROWS 5u    /* ordered guard and answer lists with a sparse block index     */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {
@@ -112,9 +112,9 @@ const char *clarus_clm_output_name(const clarus_clm *m, int out);
 int clarus_clm_find(const clarus_clm *m, const char *name);
 
 /*
- * Evaluates a tree whose leaves are records. Returns the record (width values, valid as long as
- * the blob) or NULL if the output is not such a tree. *entry, if not NULL, receives the number of
- * the leaf: the "which model entry produced this" that diagnostics print and coverage counts.
+ * Returns the selected record (width values, valid as long as the blob), or NULL for
+ * an output of a different kind. If requested, *entry receives the diagnostic number
+ * of the input context. Multiple entries may have the same record.
  * feat is the feature vector of the model's feature set (model/feat.h).
  */
 const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *feat, int *width, uint32_t *entry);
@@ -136,10 +136,9 @@ bool clarus_clm_program(const clarus_clm *m, int out, bool timed, clarus_match *
 int32_t clarus_match_run(const clarus_match *program, const int16_t *attrs, uint32_t *offset);
 #endif
 
-/* Evaluates an output that yields one integer: a tree with integer leaves, or a table keyed by
-   the one or two features its definition names. *entry, if not NULL, receives the number of the
-   leaf, or of the table's cell (row * columns + column). 0 and *value; CLARUS_E_ARG if the output
-   is neither; CLARUS_E_DATA if the table has no row or column for the value of its feature. */
+/* Evaluates one integer from a rule, tree or keyed table. The optional entry receives
+   the diagnostic number or table cell (row * columns + column). Returns CLARUS_E_ARG for
+   other output types and CLARUS_E_DATA if a table lacks the requested row or column. */
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry);
 
 /* True for validated integer programs which cannot fail on any input.

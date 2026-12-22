@@ -70,6 +70,27 @@ int main(void)
     pron_is("lucy", ".1lu.0ki");
     pron_is("hey", ".1ey");
 
+    /* A more specific spelling can override the next letter or the tail length. */
+    pron_is("mente", ".1men.0te");
+    pron_is("m'ente", ".1mEn.0te"); /* elided m is outside the spelling context */
+    pron_is("dente", ".1dEn.0te");
+    pron_is("metro", ".1mE.0tro");
+    pron_is("ricchezza", ".0rik.1keT.0Ta");
+    pron_is("forte", ".1fcr.0te");
+    pron_is("borsa", ".1bor.0sa");
+    pron_is("oro", ".1o.0ro");
+    pron_is("dote", ".1dc.0te");
+    /* Lexical and written choices take precedence over spelling context. */
+    pron_is("treno", ".1trE.0no");
+    pron_is("m\xE8nte", ".1mEn.0te");
+    pron_is("eliminano", ".0e.1li.0mi.0na.0no");
+    pron_is("pazzo", ".1paT.0To");
+    pron_is("razzare", ".0raD.1Da.0re");
+    /* A function word keeps closed e here, except after i. */
+    CHECK_EQ(it_mid_quality((const uint8_t *)"esta", 4, 'f', 2, 2, false), 'E');
+    CHECK_EQ(it_mid_quality((const uint8_t *)"esta", 4, 'f', 2, 2, true), 'e');
+    CHECK_EQ(it_mid_quality((const uint8_t *)"esta", 4, 'i', 2, 2, true), 'E');
+
     /* the words of the numbers (the CLDR spell-out rules) and the ordinals (the same set of rules) */
     number_is(0, "zero");
     number_is(21, "ventuno");

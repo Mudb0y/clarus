@@ -1,7 +1,7 @@
 /*
  * tests/unit/t_pack_filter.c -- unit tests for CF01 section decoding (pack/filter.h).
  *
- * Tests RAW, CLM2 and TREE (models of format 2 and of format 3), TABLE_V2 (including matrix,
+ * Tests RAW, CLM2 and TREE (models of formats 2 through 5), TABLE_V2 (including matrix,
  * compact-dict and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
  * padding, truncation at every offset, invalid codec/magic handling, and bit-flip damage fuzzing.
  */
@@ -61,12 +61,13 @@ static void fuzz_cf01(const uint8_t *cf, size_t cflen, const uint8_t *want, size
     free(out);
 }
 
-/* Formats 3 and 4 extend the format 2 header by eight bytes and add
+/* Formats 3 through 5 extend the format 2 header by eight bytes and add
    CLM_T_YES. The filter leaves that table out and the decoder restores it. */
 static void test_clm2(uint32_t format)
 {
     const size_t D = clm_hdr_size(format) - 128u;         /* how much later the tables lie */
-    const uint32_t ranks = format == CLARUS_CLM_FORMAT ? 2u : format == CLARUS_CLM_FORMAT_INDEXED ? 1u : 0u;
+    const bool rows = format == CLARUS_CLM_FORMAT_ROWS;
+    const uint32_t ranks = rows ? 3u : format == CLARUS_CLM_FORMAT ? 2u : format == CLARUS_CLM_FORMAT_INDEXED ? 1u : 0u;
     const size_t clm_len = 200u + D + 4u * ranks;
     const size_t pool_len = 8u + ((clm_len + 7u) & ~(size_t)7u);
     static const uint8_t want_node[13] = {
@@ -76,7 +77,10 @@ static void test_clm2(uint32_t format)
         0x30, 52,
         0x7D, 0xF6, 0xFF,
     };
-    uint8_t clm[216], raw_pool[224], cf[512], out[224];
+    static const uint8_t want_rows[] = {
+        0x82, 0x00, 0xBF, 35, 0x08, 0x05, 0x30, 52, 0x7D, 0xF6, 0xFF,
+    };
+    uint8_t clm[224], raw_pool[232], cf[512], out[232];
     size_t cflen = 0;
 
     memset(clm, 0, sizeof clm);
@@ -84,13 +88,19 @@ static void test_clm2(uint32_t format)
     put32(clm + 4, format);
     put32(clm + 8, (uint32_t)clm_len);
     put32(clm + 12, 0x12345678u);
-    put32(clm + 16 + CLM_T_NODE * 8, (uint32_t)(128 + D)); put32(clm + 20 + CLM_T_NODE * 8, 13);
+    put32(clm + 16 + CLM_T_NODE * 8, (uint32_t)(128 + D)); put32(clm + 20 + CLM_T_NODE * 8, rows ? 11 : 13);
     put32(clm + 16 + CLM_T_SET * 8, (uint32_t)(144 + D)); put32(clm + 20 + CLM_T_SET * 8, 2);
     put32(clm + 16 + CLM_T_BITS * 8, (uint32_t)(160 + D)); put32(clm + 20 + CLM_T_BITS * 8, 4);
     put32(clm + 16 + CLM_T_RECOFF * 8, (uint32_t)(176 + D)); put32(clm + 20 + CLM_T_RECOFF * 8, 3);
     put32(clm + 16 + CLM_T_RECVAL * 8, (uint32_t)(188 + D)); put32(clm + 20 + CLM_T_RECVAL * 8, 5);
 
-    memcpy(clm + D + 128, want_node, sizeof want_node);
+    if (rows) {
+        memcpy(clm + D + 128, want_rows, sizeof want_rows);
+        /* The two guards end in this block. Only the skip distance is nonzero. */
+        put16(clm + D + 210, 1);
+    } else {
+        memcpy(clm + D + 128, want_node, sizeof want_node);
+    }
     put16(clm + D + 144, 10); put16(clm + D + 146, 0); put32(clm + D + 148, 0);
     put16(clm + D + 152, 33); put16(clm + D + 154, 1); put32(clm + D + 156, 1);
     put32(clm + D + 160, 0x55u); put32(clm + D + 164, 0xAAu); put32(clm + D + 168, 0x01u); put32(clm + D + 172, 9999u);
@@ -1129,6 +1139,7 @@ int main(void)
     test_clm2(CLARUS_CLM_FORMAT_V2);
     test_clm2(CLARUS_CLM_FORMAT);
     test_clm2(CLARUS_CLM_FORMAT_INDEXED);
+    test_clm2(CLARUS_CLM_FORMAT_ROWS);
 #ifdef CLARUS_RULE_VM
     test_contours();
     test_band_columns();

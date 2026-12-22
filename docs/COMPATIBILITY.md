@@ -51,7 +51,8 @@ The compiler reported 2,548,224 comparison regions for 1,233 outputs,
 1,630,543 diagnostic entries and 6,455 ordered accent rows. The
 segment checks covered 9,547 regions and 36,010,008 enumerated contexts.
 The default packs contain 1,212 fused maps, 273 other rule outputs and
-16 segment decisions, with zero tree outputs. All 302 non-manifest
+16 segment decisions, with zero unmarked reference tree outputs.
+At that revision the fused maps ran as binary trees. See the [current format and measurements](LAYOUTS.md#where-trees-still-run) for the later migration. All 302 non-manifest
 sections also matched the baseline packs byte for byte. The
 [pack comparison](../tools/dev/compare_packs.py) takes paths from the
 two local compiler logs and checks the contents, counts and schemas.

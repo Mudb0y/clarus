@@ -68,16 +68,12 @@ within after!=_G,_H,_S,_X,_Z,_b,_d,_f,_g,_l,_m,_n,_r,_v,_w,_x,_y,_z,edge
   end
   within before=vowels-or-pause
     within two-ahead=edge
-      within after=_s two-back!=_k,_p,_t
-        otherwise -> 38dB attack(transition,2ms) R 35dB +0ms NA
-      end
+      when after=_s two-back!=_k,_p,_t -> 38dB attack(transition,2ms) R 35dB +0ms NA
       when after=_R join=none -> 35dB A NA
       otherwise -> 38dB A+1 R 35dB +0ms NA
     end
     within after=_s
-      within two-back!=_k,_p,_t
-        otherwise -> 38dB attack(transition,2ms) R
-      end
+      when two-back!=_k,_p,_t -> 38dB attack(transition,2ms) R
       when next-join=none -> 38dB A+1 N2A
     end
     when before=pause after=_R sound!=diphthongs -> omit
@@ -285,9 +281,7 @@ within before!=vowels-or-pause
   end
   within after!=glides,_S,_x,edge
     when two-back=_p after=fricatives -> steady A R
-    within two-back!=_p
-      when two-back=_k,_t after=fricatives -> steady A R
-    end
+    when two-back!=_p two-back=_k,_t after=fricatives -> steady A R
     otherwise -> steady S R
   end
   when after=fricatives two-back!=_T,_k,_p,_q,_t -> steady S R

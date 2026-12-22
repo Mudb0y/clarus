@@ -1,7 +1,8 @@
 /*
- * lang/it/src/conv_tab.c -- orthographic suffix tables for Italian stress position (it_tab_stress)
- * and intervocalic/initial z voicing (it_tab_z), ordered most-specific first (see it.h).
+ * lang/it/src/conv_tab.c -- Italian spelling rules for stress, z voicing and stressed e and o.
  */
+#include <string.h>
+
 #include "it.h"
 
 /* the stressed syllable counted from the end, by the end of the word */
@@ -37,7 +38,7 @@ const it_rule it_tab_stress[] = {
     { "l", 1 },    /* support 42, gain 29, held 1: 1 of 1, default 0 */
     { "n", 1 },    /* support 87, gain 90, held 13: 12 of 13, default 0 */
     { "", 2 },    /* support 16865, gain 0, held 2004: 1848 of 2004, default 1848 */
-    { NULL, 0 }
+    { "", 0 }
 };
 
 /* 'T' or 'D' for a z or zz, by the letters from it to the end (the prefix of the key) */
@@ -45,5 +46,119 @@ const it_rule it_tab_z[] = {
     { "zzar", 'D' },    /* support 40, gain 13, held 9: 6 of 9, default 6 */
     { "zzat", 'D' },    /* support 63, gain 13, held 15: 11 of 15, default 11 */
     { "", 'T' },    /* support 1281, gain 0, held 203: 175 of 203, default 28 */
-    { NULL, 0 }
+    { "", 0 }
 };
+
+/* Stressed e and o without a written accent. First matching row wins.
+   A blank field accepts any value. 'tail' counts letters from the vowel
+   through the end, 'stress' counts syllables from the end. The ending
+   must lie entirely within the tail. Before never crosses an apostrophe.
+   Reduced from the Italian spelling predictions at 1dd9802. */
+typedef struct mid_rule {
+    uint8_t phone, before;
+    char    after[3], ending[5];
+    uint8_t tail, syllables, stress;
+    bool    function;
+} mid_rule;
+
+/* Closed e and open E. */
+static const mid_rule e_quality[] = {
+    { 'e', .before = 'm', .after = "nt" },
+    { 'e', .before = 'm', .after = "tt" },
+    { 'E', .before = 'm', .tail = 4 },
+    { 'e', .before = 'm' },
+    { 'E', .before = 'i' },
+    { 'E', .after = "n", .tail = 4 },
+    { 'E', .after = "n", .stress = 3 },
+    { 'e', .after = "n" },
+    { 'e', .tail = 3 },
+    { 'e', .function = true },
+
+    { 'e', .after = "t", .tail = 4 },
+    { 'E', .after = "t" },
+    { 'E', .after = "st" },
+    { 'e', .tail = 5, .after = "v" },
+    { 'e', .tail = 5, .ending = "o" },
+    { 'e', .tail = 5, .stress = 2 },
+    { 'E', .tail = 5 },
+
+    { 'e', .ending = "sse" },
+    { 'e', .after = "g" },
+    { 'e', .ending = "ezza" },
+    { 'e', .stress = 1 },
+    { 'e', .ending = "mo" },
+    { 'e', .after = "rl" },
+    { 'e', .syllables = 2, .after = "l" },
+    { 'E', .syllables = 2 },
+    { 'E', .tail = 2 },
+    { 'E', .after = "ll" },
+    { 'E', .after = "bb" },
+    { 'E', .ending = "so" },
+    { 'E', .before = 'r' },
+    { 'E', .after = "rn" },
+    { 'E', .after = "rt" },
+    { 'E', .after = "ss" },
+    { 'E', .before = 't' },
+    { 'e', .syllables = 3 }
+};
+
+/* Closed o and open c. */
+static const mid_rule o_quality[] = {
+    { 'o', .tail = 3, .syllables = 2, .after = "r" },
+    { 'c', .tail = 3, .syllables = 2 },
+    { 'o', .tail = 3, .after = "s" },
+    { 'c', .tail = 3, .ending = "a" },
+    { 'o', .tail = 3, .after = "n" },
+    { 'o', .tail = 3, .after = "re" },
+    { 'o', .tail = 3, .after = "ri" },
+    { 'c', .tail = 3 },
+
+    { 'o', .after = "nt" },
+    { 'o', .after = "nd" },
+    { 'o', .after = "rs" },
+    { 'o', .after = "l", .before = 'c' },
+    { 'o', .after = "lt" },
+    { 'c', .after = "l", .ending = "o" },
+    { 'o', .after = "l" },
+    { 'o', .ending = "no", .after = "r" },
+    { 'c', .ending = "no" },
+    { 'c', .after = "t" },
+    { 'c', .ending = "io" },
+    { 'c', .ending = "ia" },
+    { 'c', .tail = 5 },
+
+    { 'c', .after = "r", .before = 'p' },
+    { 'c', .after = "r", .before = 'c' },
+    { 'c', .after = "r", .syllables = 2 },
+    { 'o', .after = "r" },
+    { 'o', .stress = 3 },
+    { 'c', .after = "ss" },
+    { 'c', .syllables = 1 },
+    { 'c', .after = "st" },
+    { 'c', .syllables = 2 }
+};
+
+uint8_t it_mid_quality(const uint8_t *vowel, int tail, uint8_t before, int syllables, int stress, bool function)
+{
+    const mid_rule *rules = *vowel == 'e' ? e_quality : o_quality;
+    size_t count = *vowel == 'e' ? CLARUS_COUNT(e_quality) : CLARUS_COUNT(o_quality);
+    for (size_t i = 0; i < count; i++) {
+        const mid_rule *r = rules + i;
+        if ((r->before && r->before != before) || (r->tail && r->tail != tail) ||
+            (r->syllables && r->syllables != syllables) || (r->stress && r->stress != stress) ||
+            (r->function && !function))
+            continue;
+        if ((r->after[0] && (tail < 2 || vowel[1] != r->after[0])) ||
+            (r->after[1] && (tail < 3 || vowel[2] != r->after[1])))
+            continue;
+        if (r->ending[0]) {
+            int k = 1;
+            while (k < (int)sizeof r->ending && r->ending[k])
+                k++;
+            if (k > tail || memcmp(vowel + tail - k, r->ending, (size_t)k))
+                continue;
+        }
+        return r->phone;
+    }
+    return *vowel == 'e' ? 'E' : 'o';
+}

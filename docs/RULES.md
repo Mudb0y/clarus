@@ -80,7 +80,7 @@ Duration and acoustic programs share [phonetic groups](GROUPS.md)
 derived from each language's sound inventory. Use `rule_view.py` to
 locate their uses and preview a change to a class.
 
-The all-language VM build replaces all 1,501 original tree outputs.
+Editable rules supply the answers for all 1,501 original tree outputs.
 These cover 16 segment choices, 231 timing decisions, 606 pitch outputs
 and 648 acoustic outputs. The compiler takes declarations, shapes and
 diagnostic entry numbers from [layouts](LAYOUTS.md). A normal VM build
@@ -98,14 +98,14 @@ zig build -Doptimize=ReleaseSmall -Drule-vm=false --prefix zig-out/reference
 python3 tools/dev/compare_speech.py zig-out/reference zig-out/editable --voice-sweep
 ```
 
-The reference build reads the original trees. It is smaller on x86-64 Linux.
+The reference build reads the original trees. See the [size comparison](LAYOUTS.md#where-trees-still-run).
 Editable `ReleaseSmall` builds enable [rule fusion](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps)
 by default. Use `-Dfuse-rules=false` to keep separate programs or
 `-Dfuse-rules` to try fusion in another build mode. Both forms use
-the same rule sources and entry numbers. Fused models use
-[checkpoints](LAYOUTS.md#compact-diagnostic-entries) to find an entry
-number after selecting a result. Compare memory and first-use time as
-well as file size before choosing it.
+the same rule sources and entry numbers. Fused programs return the first matching
+[ordered row](FORMATS.md#59-compiled-clm-layout). Its position gives
+the diagnostic entry. Compare memory, first-use time and synthesis
+time alongside file size.
 The independent `-Dprocedural` option enables the acoustic storage experiment.
 Explicit segment programs take priority when present.
 
@@ -127,10 +127,11 @@ By default `check-rules` also compares the compiled sections in the
 standalone packs with those built during verification. Each layout
 requires a rule for every mapped output. For example, omitting
 `nucleus.rules` stops compilation of `timing/nucleus`. The pack audit
-also looks for any remaining trees. Across all languages it counts
-1,485 model rule outputs. The independent segment comparisons cover
-the other 16 outputs. Use `clarus-datac --audit-rules FILE.pack`
-to check an individual compiled pack for remaining trees.
+also looks for remaining reference trees. Across all languages it counts
+1,485 model rule outputs, including the [1,212 compiled as ordered rows
+in ReleaseSmall](LAYOUTS.md#where-trees-still-run). The independent segment
+comparisons cover the other 16 outputs. Use `clarus-datac --audit-rules FILE.pack`
+to check an individual pack and see how many conditions each stage stores.
 
 For an end-to-end comparison, use two installed builds with their own
 executables and libraries. Keep the unmodified reference in a separate

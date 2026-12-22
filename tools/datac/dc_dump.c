@@ -44,12 +44,13 @@ int dc_pack_load(const char *path, clarus_pack *p, uint8_t **mem)
 
 /* --check evaluates the supplied rules. A missing file can leave an
    original tree in the installed model without failing that comparison.
-   Audit the actual pack so omissions in the build are visible too. */
+   Count the origin of the answers separately from their representation.
+   Earlier fused rules ran binary trees. Format 5 uses ordered rows. */
 int dc_audit_rules(const char *path)
 {
     clarus_pack p;
     uint8_t *mem;
-    unsigned rules = 0, trees = 0, fused = 0;
+    unsigned rules = 0, trees = 0, fused = 0, ordered = 0;
     if (dc_pack_load(path, &p, &mem) != 0)
         return -1;
     for (uint32_t i = 0; i < p.nsection; i++) {
@@ -65,28 +66,55 @@ int dc_audit_rules(const char *path)
         }
         const clm_hdr *h = (const clm_hdr *)(const void *)e.blob;
         const clm_out *out = (const clm_out *)(const void *)(e.blob + h->tab[CLM_T_OUT].off);
+        unsigned maps = 0, tests = 0, bytes = 0, biggest = 0;
+        int largest = -1;
         for (int j = 0; j < clarus_clm_outputs(&e); j++) {
             unsigned type = out[j].type;
-            if (type == CLM_O_TREE_INT || type == CLM_O_TREE_REC) {
-                if (clm_has_ranks(h->format) && out[j].source == CLM_SOURCE_FUSED) {
-                    fused++;
-                    continue;
+            bool tree = type == CLM_O_TREE_INT || type == CLM_O_TREE_REC;
+            if (clm_rows(type) || (tree && clm_has_ranks(h->format) && out[j].source == CLM_SOURCE_FUSED)) {
+                unsigned length = out[j].b;
+                if (clm_rows(type)) {
+                    int next = j + 1;
+                    while (next < clarus_clm_outputs(&e) && !clm_rows(out[next].type))
+                        next++;
+                    length = (next < clarus_clm_outputs(&e) ? out[next].a : h->tab[CLM_T_NODE].n) - out[j].a;
                 }
+                maps++;
+                tests += out[j].c - 1;
+                bytes += length;
+                if (length > biggest) {
+                    largest = j;
+                    biggest = length;
+                }
+            } else if (tree) {
                 fprintf(stderr, "%s: %s/%s still uses a tree\n", path, d->name, clarus_clm_output_name(&e, j));
                 trees++;
             } else if (type != CLM_O_TABLE && type != CLM_O_FORM) {
                 rules++;
             }
         }
+        if (maps) {
+            bool rows = h->format == CLARUS_CLM_FORMAT_ROWS;
+            printf("%s: %s has %u fused outputs, %u %s, %u instruction bytes"
+                   " (largest %s, %u bytes)\n", path, d->name, maps, tests, rows ? "row guards" : "binary tests",
+                   bytes, clarus_clm_output_name(&e, largest), biggest);
+            if (rows)
+                ordered += maps;
+            else
+                fused += maps;
+        }
     }
     free(mem);
     if (fused)
         printf("%s: %u fused rule maps using branch bytecode\n", path, fused);
-    printf("%s: %u rule output%s, %u tree output%s\n", path, rules, rules == 1 ? "" : "s",
+    if (ordered)
+        printf("%s: %u fused rule maps using ordered rows\n", path, ordered);
+    rules += fused + ordered;
+    printf("%s: %u rule output%s, %u reference tree output%s\n", path, rules, rules == 1 ? "" : "s",
            trees, trees == 1 ? "" : "s");
-    if (!rules && !fused && !trees)
+    if (!rules && !trees)
         fprintf(stderr, "%s: no model rule outputs to audit\n", path);
-    return (rules || fused) && !trees ? 0 : -1;
+    return rules && !trees ? 0 : -1;
 }
 
 /* The source manifests differ. Compare every byte of the verified

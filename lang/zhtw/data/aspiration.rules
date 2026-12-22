@@ -73,14 +73,10 @@ within after=pause,_@,_A,_B,_E,_I,_O,_R,_U,_V,_W,_Y,_a,_c,_e,_h,_i,_k,_o,_p,_s,_
   end
   within before=vowels-or-pause
     within two-ahead=edge
-      within after=_s two-back=fricatives,sonorants,_b,_d,_g
-        otherwise -> 38dB attack(transition,2ms) R 35dB +0ms NA
-      end
+      when after=_s two-back=fricatives,sonorants,_b,_d,_g -> 38dB attack(transition,2ms) R 35dB +0ms NA
       otherwise -> 38dB A+1 R 35dB +0ms NA
     end
-    within after=_s two-back!=unlisted,_D,_T,_j,_k,_p,_q,_t
-      otherwise -> 38dB attack(transition,2ms) R
-    end
+    when after=_s two-back!=unlisted,_D,_T,_j,_k,_p,_q,_t -> 38dB attack(transition,2ms) R
     when before=pause after=_R -> omit
     otherwise -> 38dB A+1 R
   end
@@ -129,9 +125,7 @@ within before=vowels-or-pause
     within two-back!=unlisted,_T,_q
       within duration=under-5ms
         when two-back=_p after=fricatives -> 38dB A+1 R
-        within two-back!=_p
-          when two-back=_k,_t after=fricatives -> 38dB A+1 R
-        end
+        when two-back!=_p two-back=_k,_t after=fricatives -> 38dB A+1 R
         otherwise -> 38dB A R
       end
       within two-back!=_k
@@ -157,9 +151,7 @@ within before=vowels-or-pause
         end
         otherwise -> 38dB S+1 R
       end
-      within after!=fricatives
-        otherwise -> 38dB attack(transition,2ms) R
-      end
+      when after!=fricatives -> 38dB attack(transition,2ms) R
     end
     otherwise -> 38dB A+1 R
   end
@@ -167,9 +159,7 @@ within before=vowels-or-pause
     within two-back!=unlisted,_T,_q
       within transition=under-2ms after!=edge
         when two-back=_t after=fricatives -> 38dB A+1 R 35dB +0ms NA
-        within two-back!=_t
-          when two-back=_k,_p after=fricatives -> 38dB A+1 R 35dB +0ms NA
-        end
+        when two-back!=_t two-back=_k,_p after=fricatives -> 38dB A+1 R 35dB +0ms NA
         otherwise -> 38dB A R 35dB +0ms NA
       end
       within transition=at-least-2ms
@@ -324,9 +314,7 @@ within before!=vowels-or-pause
   end
   within after!=glides,_S,_x,edge
     when two-back=_t after=fricatives -> steady A R
-    within two-back!=_t
-      when two-back=_k,_p after=fricatives -> steady A R
-    end
+    when two-back!=_t two-back=_k,_p after=fricatives -> steady A R
     otherwise -> steady S R
   end
   when after=fricatives two-back!=_T,_k,_p,_q,_t -> steady S R

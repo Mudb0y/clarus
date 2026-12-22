@@ -232,7 +232,7 @@ path selection. The range coder still uses the actual probabilities.
 **CF01.** The magic is followed by a little-endian 32-bit section count, one nine-byte entry
 per section (one codec byte and two little-endian 32-bit lengths, original and encoded),
 then the encoded sections in directory order. The lengths exclude alignment padding and the
-separate tree streams. The compiler tests each section with the runtime decoder and can fall
+separate instruction streams. The compiler tests each section with the runtime decoder and can fall
 back to raw bytes. It also decodes the completed family and compares the entire pool including
 padding before emitting the bundle.
 
@@ -294,11 +294,22 @@ order, preserving row-major order within a group. Dictionary indices follow as i
 `TCOL_DICT_COMPACT`. Backward references allow one forward pass through the output matrix.
 The decoder then expands the original CODE64 text in place from the end.
 
-**Decision trees.** Section codec `TREE` (4) prefixes the usual `CLM2` payload with a little-endian
-32-bit byte count for its separate tree stream. It keeps the model header and seven counts,
+**Ordered rules and legacy trees.** Section codec `TREE` (4) prefixes the usual `CLM2` payload with a little-endian
+32-bit byte count for its separate instruction stream. It keeps the model header and seven counts,
 moving the six node streams (shape, opcode, membership, threshold, equality and leaf) to the
 family suffix in section order. Models with fewer than 256 tests keep their inline streams.
-The decoder reconstructs jumps and any `YES` counts or checkpoints as for `CLM2`.
+For formats 2–4 the decoder reconstructs jumps and any `YES` counts or
+checkpoints as for `CLM2`. For [format 5](#59-compiled-clm-layout) the six
+columns describe guards and answers. The decoder interleaves them directly
+and builds the block index. Both forms share the entropy coder. It can use
+the nested prefixes as prediction contexts during compression and expansion.
+
+Format 5 reserves the first 127 set IDs for frequently used masks. The
+compiler orders the remaining masks by first use. In the filtered membership
+column, 0 through 126 are literal, 127 introduces the next mask (starting
+at ID 127) and higher values denote the ID plus one. Only the marker
+advances the counter. This encoding also applies to the inline columns.
+The expanded program always contains ordinary set IDs.
 
 The compiler walks nodes in pre-order, predicting shape from the last eight shape bits,
 opcodes from the parent test and arguments from the feature. A move-to-front list holds the
@@ -312,9 +323,10 @@ in `src/pack/tree.c`. No external model or training corpus is needed.
 
 Run `zig build rules` to write `zig-out/rules.txt` for the languages selected by the build.
 For example, `zig build rules -Dlangs="enus engb"` shows which pronunciation edits the two
-English lexicons share and which tree encodings the compiler chose. The report comes from the
-same verified pass that produces the bundle. Rebuild after editing the original `.tsv` or
-`.clm` files. The engine never reads the report.
+English lexicons share and which instruction encodings the compiler chose. The report comes from the
+same verified pass that produces the bundle. The last line gives total stored family bytes
+and the portion used by separate instruction streams. Small inline streams stay in the main
+payload. Rebuild after editing the inputs. The engine never reads the report.
 
 **Pronunciation rewrites.** When two sibling lexicons are adjacent, the compiler aligns their
 spellings and pairs variants in order. It finds a short substitution between the common prefix
@@ -336,7 +348,7 @@ Only the immediately preceding, validated `LEX_V2` section can supply the base.
 
 **Leaf steps.** The compiler counts differences between consecutive compact leaf values
 in pre-order when the new value is absent from the recent list. The most common absolute
-differences become candidate rules such as `leaf = previous +/- 3`. Both values must have
+differences become candidate rules such as `answer = previous +/- 3`. Both values must have
 the canonical one- or two-byte encoding. For record-valued outputs the arithmetic is on
 record indices. The counts measure how the compiler reconstructs the model. They do
 not represent the frequency of sounds in speech.
@@ -349,7 +361,7 @@ a longer leaf, misses are literal. A byte with bit 7 set before the rANS state g
 the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
 branch prediction. Bit 6 enables shared predictions and requires bit 4.
 Bit 5 enables feature-specific argument continuations and requires both
-bits 4 and 6 and a format 4 model. An ordinary rANS state always has bit 7
+bits 4 and 6 and a format 4 or 5 model. An ordinary rANS state always has bit 7
 of its first byte clear. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
@@ -696,6 +708,10 @@ Uniformly wide rows of tab-separated escaped text, compiled into `table/<name>`,
 
 Compiled by `tools/datac/kind_dict.c`, `kind_lexicon.c`, and `kind_lts.c` (`src/text/dict_format.h`, `src/text/lexdata.h`). Non-test `dict` and `lexicon` files of origin `authored` require a `#: rule` header and a trailing `cite:<key>` field on every pronunciation entry, where `<key>` is registered in `notices/cite/` and is not `in-copyright`.
 
+Versions 1 and 2 of `lts` store spelling programs. Both English packs use version 3.
+Their `g2p` headers, output chunks and weights supply a [fixed-point neural network
+and CRF](../src/text/g2p.c) for pronunciation and stress when earlier lookups fail.
+
 *Tested by* `tests/vectors/pack/t_kinds.zig`, `t_roundtrip.zig`, and `t_backend.zig`.
 
 ## 5. Models (`*.clm`)
@@ -835,25 +851,52 @@ check OUTPUT $0=NUMBER ... -> ANSWER
 The header in `src/pack/clm_int.h` contains `magic` (`"CLMB"`), `format`,
 `size`, the `bound` feature hash and one `(offset, count)` pair per
 table. The tables follow on four-byte boundaries. `clarus-datac`
-writes format 3 by default and format 4 for models with fused outputs.
-`clarus_clm_open` also reads formats 1 and 2.
+writes format 5 for stages containing fused rule outputs and format 3 for
+other stages. `clarus_clm_open` reads all five formats.
 
-| Format | Header | Tables | Trees |
+| Format | Header | Tables | Instructions |
 |---|---|---|---|
 | 1 | 128 bytes | 14 (0–13) | `NODE` holds 12-byte `clm_node`s; a leaf's `no` is its number among the tree's leaves |
 | 2 | 128 bytes | 14 (0–13) | `NODE` holds bytecode (`clm_v2_decode_node`): variable-length tests whose jump gives the size of the "yes" subtree, and leaves of 1–5 bytes. `SET` is `clm_set_v2` (loose values follow the bit words in `BITS`); `CHECK` is a byte stream. A leaf's number is found by counting the leaves of every subtree the walk passes over, so it costs the size of the tree |
 | 3 | 136 bytes | 15 (0–14) | Format 2, plus table 14, `YES` |
 | 4 | 136 bytes | 15 (0–14) | Format 3 with bytecode checkpoints in `YES` |
+| 5 | 136 bytes | 15 (0–14) | Ordered conditions and results in `NODE`, with a block index in `YES` |
 
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
 [fused a rule program with its diagnostic map](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps).
-The compiler writes 1 for a fused output and zero otherwise. The
+The old compiler wrote 1 for a fused output and zero otherwise. The
 marker is for auditing. It changes neither the instruction format
 nor the evaluator. The diagnostic map supplies the tests and ordinal
 positions. The rules supply the results.
 
-The rule build extends formats 3 and 4 with output type 5
+**Ordered rows (format 5).** Output types 16 and 17 return an integer and
+a pooled record respectively. For either type `a` gives the byte offset,
+`b` the starting instruction number and `c` the number of rows. These
+outputs occupy `NODE` consecutively in output order. Each starts with an
+empty list of conditions. Read zero or more guards and an answer. The first
+answer whose conditions all hold wins. Each non-final answer removes the
+last condition before the next row extends the list. Only the last row
+can have no conditions. There are exactly `2*c - 1` instructions.
+
+For example, the stream `A B 90 C 80 70 60` means these four rows.
+
+| Entry | Required conditions | Answer |
+|---:|---|---:|
+| 0 | A and B | 90 |
+| 1 | A and C | 80 |
+| 2 | A | 70 |
+| 3 | always | 60 |
+
+A guard starts with `1kkfffff`. Values 0, 1 and 2 of `kk` test membership,
+strict upper bound and equality. Feature 31 introduces a full feature byte.
+The unsigned LEB128 operand is a set ID or a zigzag-encoded signed integer.
+An answer uses the format 2 literal encoding. There are no jump operands.
+Before reading a winning answer, subtract the active condition count from
+the number of instructions already consumed in this output and divide by
+two to obtain the entry number.
+
+The rule build extends formats 3 through 5 with output type 5
 (`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
 `b` is zero and `c` is one. The output retains its feature set and unit. Durations must be nonnegative.
 It returns entry zero without reading a feature and occupies no space
@@ -1106,7 +1149,7 @@ end in its only zero mask.
 |---|---|---|
 | 0 | `USE` | Bound features (`set`, `kind`, `domain`, `pos`, `name`) |
 | 1 | `OUT` | Outputs (`name`, `type`, `set`, `unit`, index spans `a/b/c`) |
-| 2 | `NODE` | Pre-order tree nodes (`op`: leaf/in/</is, `feat`, `arg`, `no` jump/entry) |
+| 2 | `NODE` | Ordered guards and answers in format 5, pre-order tree nodes in earlier formats |
 | 3 | `SET` | Bitset + loose-list categorical set descriptors |
 | 4 | `BITS` | `uint32_t` bitsets for values `0..4095` |
 | 5 | `RECOFF` | Record offsets into `RECVAL` |
@@ -1118,7 +1161,19 @@ end in its only zero mask.
 | 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results and ordered record, length, flag, pitch count, height or placement programs |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
-| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4 |
+| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4, three words per 32 instructions in format 5 |
+
+**`YES` (format 5).** Blocks span 32 instructions and can cross output
+boundaries. Each holds a 32-bit start byte, a 32-bit mask of guards that
+remain active at block end (first instruction in bit 31), an initial
+prefix length and a minimum prefix length after a drop (one byte each,
+255 for no drops), then a 16-bit distance to the next block with a
+strictly lower minimum or to the end, capped at 65,535 blocks. A failed
+guard that remains active at the end of its block rules out the rest
+of that block. Skip subsequent blocks while their minimum exceeds the
+matched prefix length, then scan within the destination block. A guard
+that expires locally requires only a local scan. The loader checks the
+entire index against the instructions. The filtered payload omits it.
 
 **`YES` (format 4).** Branch programs fill `NODE` in output order with
 no gaps. For every byte position `b = 0, 64, 128, ...` less than the
@@ -1126,7 +1181,7 @@ length of `NODE`, take the instruction that contains byte `b`. Let `p`
 be its starting offset and `r` the number of leaves before that
 instruction in its own output. The word at index `b / 64` is
 `(r << 4) | (b - p)`. A test occupies at most twelve bytes. The
-compiler falls back to format 3 for a model if any output has more
+old compiler fell back to format 3 for a model if any output has more
 than 2²⁸ leaves. Older readers reject format 4.
 
 The evaluator walks to a leaf without consulting the index. When a
@@ -1191,9 +1246,13 @@ before comparing compiled sections. A plain reference model passed
 to `-o` cannot acquire the fused marker by enabling this option.
 
 `--audit-rules` verifies the pack and opens each `model/` section.
-It counts fixed and programmable outputs, reports fused maps separately
-and names each remaining unmarked integer or record tree. It fails on
-an unmarked tree, an invalid
+The rule total includes fixed settings, programmable outputs and fused
+maps. For each stage with [fused maps](LAYOUTS.md#where-trees-still-run)
+it reports their count, row guards or legacy binary tests, uncompressed
+instruction bytes and largest output. These bytes exclude indexes, sets
+and pooled records.
+The reference tree count covers unmarked integer and record trees.
+It names each one and fails on an unmarked tree, an invalid
 model or a pack without any model rule outputs. It excludes tables,
 formulas and the separate segment VM from the count. The audit
 examines only the sections present. Use `--check` with the sources
@@ -1224,4 +1283,8 @@ Each data kind is implemented in `tools/datac/kind_<name>.c`, defining `const cl
 
 ## 8. Format versions
 
-`#: clarus-data 1` versions text headers; `CLARUS_PACK_FORMAT` (`1`) versions `.pack` headers; `CLARUS_PK_LAYOUT` (`1`) versions core section structs in `src/pack/schema.h`; `CLARUS_CLM_FORMAT` (`3`; formats `1` and `2` are still read) versions `.clm` blobs. Packs are always compiled from source text files at build time.
+Text headers use `#: clarus-data 1`. Pack headers use `CLARUS_PACK_FORMAT`
+(1) and core section structs in `src/pack/schema.h` use `CLARUS_PK_LAYOUT`
+(1). Compiled models use `CLARUS_CLM_FORMAT` (3) or `CLARUS_CLM_FORMAT_ROWS`
+(5). The loader also reads formats 1, 2 and 4. Packs are compiled from
+source text at build time.

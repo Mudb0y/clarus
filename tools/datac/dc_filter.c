@@ -548,8 +548,8 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
     return true;
 }
 
-/* Model formats 2 through 4 (src/pack/clm_int.h). The decoder rebuilds
-   CLM_T_YES from the trees for formats 3 and 4. verify_section_codec
+/* Model formats 2 through 5 (src/pack/clm_int.h). The decoder rebuilds
+   CLM_T_YES from the instruction columns. verify_section_codec
    checks that the reconstructed table is identical. */
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees,
                         uint8_t *codec, rule_summary *stats, bool procedural)
@@ -620,6 +620,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     if (tn[CLM_T_NODE] > 0) {
         const uint8_t *np = sec + toff[CLM_T_NODE];
         size_t nlen = tn[CLM_T_NODE], p = 0;
+        uint32_t next_set = CLM_HOT_SETS;
 
         while (p < nlen) {
             uint8_t b0 = np[p++];
@@ -651,13 +652,22 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
                 a0 = p;
                 if (!dcf_rd_uleb(np, nlen, &p, &dummy))
                     goto done;
-                if (opc == 0u)
+                if (opc == 0u && format == CLARUS_CLM_FORMAT_ROWS && dummy >= CLM_HOT_SETS) {
+                    if (dummy >= tn[CLM_T_SET])
+                        goto done;
+                    if (dummy == next_set) {
+                        fb_put(&ain, CLM_HOT_SETS);
+                        next_set++;
+                    } else {
+                        fb_put_uleb(&ain, dummy + 1u);
+                    }
+                } else if (opc == 0u)
                     fb_put_bytes(&ain, np + a0, p - a0);
                 else if (opc == 1u)
                     fb_put_bytes(&alt, np + a0, p - a0);
                 else
                     fb_put_bytes(&aeq, np + a0, p - a0);
-                if (!dcf_rd_uleb(np, nlen, &p, &dummy))
+                if (format != CLARUS_CLM_FORMAT_ROWS && !dcf_rd_uleb(np, nlen, &p, &dummy))
                     goto done;
             }
             if (++bit_cnt == 8u) {
@@ -674,13 +684,15 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         goto done;
     if (format == CLARUS_CLM_FORMAT_INDEXED && tn[CLM_T_YES] != clm_rank_words(tn[CLM_T_NODE]))
         goto done;
+    if (format == CLARUS_CLM_FORMAT_ROWS && tn[CLM_T_YES] != clm_row_words(n_nodes))
+        goto done;
     /* Keep short trees in the common LZMA dictionary. The predictor
        needs some training before its per-field distributions pay off. */
     size_t packed = 0;
     if (n_int >= 256u) {
         clarus_tree_streams streams = {
             .nodes = n_nodes,
-            .indexed = format == CLARUS_CLM_FORMAT_INDEXED,
+            .indexed = format == CLARUS_CLM_FORMAT_INDEXED || format == CLARUS_CLM_FORMAT_ROWS,
             .data = { bits.data, op.data, ain.data, alt.data, aeq.data, lf.data },
             .size = { bits.len, op.len, ain.len, alt.len, aeq.len, lf.len }
         };
@@ -2029,12 +2041,12 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
 
         fprintf(fp, "%s %s\n", section->tag, section->name);
         if (stats->pair_saving)
-            fprintf(fp, "  %u calculated midpoints saved %zu tree bytes\n",
+            fprintf(fp, "  %u calculated midpoints saved %zu instruction bytes\n",
                     (unsigned)stats->midpoints, stats->pair_saving);
         if (stats->sets)
             fprintf(fp, "  %u of %u sets use the shared prefix and implied high bit\n",
                     (unsigned)stats->predicted, (unsigned)stats->sets);
-        fprintf(fp, "  tree stream %zu -> %zu bytes\n", r->original, tree_len);
+        fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
         if (r->feature_tail)
             fprintf(fp, "  predicting argument continuations by feature saved %zu bytes\n",
                     r->before_branch - tree_len);
@@ -2045,7 +2057,7 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
             fprintf(fp, "  parent feature and branch predictions saved %zu bytes\n",
                     r->before_branch - tree_len);
         for (unsigned i = 0; i < r->count; i++)
-            fprintf(fp, "  leaf = previous +/- %u (%u uses)\n",
+            fprintf(fp, "  answer = previous +/- %u (%u uses)\n",
                     (unsigned)r->step[i], (unsigned)r->hits[i]);
     }
 }

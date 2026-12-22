@@ -16,10 +16,10 @@ pub fn main(init: std.process.Init) !void {
         if (built.status != 0) t.report("could not compile timing {s}", .{built.stderr});
         const r = try t.run(&.{ dc, "--audit-rules", pack }, .{});
         if (missing == 0) {
-            if (r.status != 0 or std.mem.find(u8, r.stdout, "14 rule outputs, 0 tree outputs") == null)
+            if (r.status != 0 or std.mem.find(u8, r.stdout, "14 rule outputs, 0 reference tree outputs") == null)
                 t.report("complete timing refused {s} {s}", .{ r.stdout, r.stderr });
         } else if (r.status != 1 or std.mem.find(u8, r.stderr, "model/timing/nucleus still uses a tree") == null or
-            std.mem.find(u8, r.stdout, "13 rule outputs, 1 tree output") == null)
+            std.mem.find(u8, r.stdout, "13 rule outputs, 1 reference tree output") == null)
         {
             t.report("missing nucleus not identified {s} {s}", .{ r.stdout, r.stderr });
         }

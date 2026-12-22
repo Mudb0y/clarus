@@ -257,7 +257,7 @@ The attack is the time of the first point. In Italian AV, this
 answer puts 53 dB at the attack and 51 dB at the start of release.
 
 ```text
-otherwise -> fall-base attack(transition,2ms) down vowel-drop R
+when after=nasals -> fall-base attack(transition,2ms) down vowel-drop R
 ```
 
 For a transition shorter than 2 ms the first time is `A`, the end

@@ -10,7 +10,7 @@
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
  *
- * Four formats are read (pack/clm.h):
+ * Five formats are read (pack/clm.h):
  *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
  *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
  *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves
@@ -19,6 +19,7 @@
  *      for every test node, the leaves of the subtree its test leads to when it holds; with it
  *      a leaf's number costs the depth of the tree.
  *   4  the same tables, with a checkpoint per 64 NODE bytes in place of per-test counts.
+ *   5  NODE holds ordered rows with no jump operands. YES indexes groups of instructions.
  *
  * Layer 1.
  */
@@ -32,7 +33,7 @@
 enum {                      /* the tables, in the order of clm_hdr.tab                            */
     CLM_T_USE = 0,          /* clm_use        the features read, in the order the text lists them */
     CLM_T_OUT,              /* clm_out        the outputs, in the order the text defines them     */
-    CLM_T_NODE,             /* clm_node       tree nodes; a tree is a run of them in pre-order    */
+    CLM_T_NODE,             /* ordered guards and answers in format 5, earlier trees in pre-order */
     CLM_T_SET,              /* clm_set        the sets a node may test                            */
     CLM_T_BITS,             /* uint32_t       the bit masks of the sets                           */
     CLM_T_RECOFF,           /* uint32_t       where each record starts in CLM_T_RECVAL, and the
@@ -47,7 +48,8 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_CHECK,            /* clm_check      check vectors                                       */
     CLM_T_STR,              /* char           names, each zero-terminated                         */
     CLM_T_YES,              /* uint32_t       format 3: leaves in each "yes" subtree
-                                              format 4: bytecode checkpoints (see below)          */
+                                              format 4: bytecode checkpoints
+                                              format 5: ordered row block index                  */
     CLM_T_N
 };
 
@@ -76,7 +78,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 and 4) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 5) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -89,7 +91,35 @@ typedef struct clm_use {
 
 enum { CLM_O_TREE_INT = 1, CLM_O_TREE_REC, CLM_O_TABLE, CLM_O_FORM, CLM_O_FIXED, CLM_O_GUARD,
        CLM_O_MATCH, CLM_O_SELECT, CLM_O_LENGTH, CLM_O_FLAG, CLM_O_COUNT, CLM_O_PLACE, CLM_O_HEIGHT, CLM_O_BAND,
-       CLM_O_DURATION };
+       CLM_O_DURATION, CLM_O_ROWS_INT, CLM_O_ROWS_REC };
+
+static inline bool clm_rows(unsigned type)
+{
+    return type == CLM_O_ROWS_INT || type == CLM_O_ROWS_REC;
+}
+
+/* A row extends the conditions of the preceding row minus its last
+   condition. The final row has no conditions. For these outputs a is
+   the start byte, b the first instruction ordinal in NODE, c the row
+   count. Each non-final answer drops one guard, so there are 2c-1
+   instructions. Each guard or answer uses its format 2 operand with
+   no following jump. See docs/FORMATS.md. */
+enum { CLM_ROW_STRIDE = 32, CLM_HOT_SETS = 127 };
+
+typedef struct clm_row_block {
+    uint32_t start;             /* byte offset of the first instruction */
+    uint32_t open;              /* guards whose conditions carry into the next block */
+    uint8_t  depth, minimum;    /* initial prefix length and shortest prefix after a drop */
+    uint16_t skip;              /* distance to the next block with a shorter prefix */
+} clm_row_block;
+_Static_assert(sizeof(clm_row_block) == 12, "row block index");
+
+static inline uint32_t clm_row_words(uint32_t instructions)
+{
+    return 3u * (instructions / CLM_ROW_STRIDE + (instructions % CLM_ROW_STRIDE != 0));
+}
+
+bool clarus_clm_row_index(const uint8_t *code, uint32_t len, uint8_t *dst, uint32_t words);
 enum { CLM_MAX_COUNT = 8 };
 
 static inline bool clm_tagged_blocks(unsigned type)
@@ -173,7 +203,7 @@ typedef struct clm_out {
     uint8_t  type;          /* CLM_O_*                                                            */
     uint8_t  set;           /* the feature set a tree or a keyed table reads; else CLM_NO_SET     */
     uint8_t  unit;          /* CLM_U_*                                                            */
-    uint8_t  source;        /* CLM_SOURCE_FUSED for a proven rule map, otherwise zero             */
+    uint8_t  source;        /* legacy branch provenance, zero for ordered rows                   */
     uint32_t a;             /* tree: first node. table: the table. form: first step. fixed: value */
     uint32_t b;             /* tree: node count.   table: 0.           form: step count           */
     uint32_t c;             /* tree: leaf count.   table: 0.           form: input count          */
@@ -441,10 +471,10 @@ static const uint8_t clm_elem[CLM_T_N] = {
 
 static inline bool clm_has_ranks(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT || format == CLARUS_CLM_FORMAT_INDEXED;
+    return format == CLARUS_CLM_FORMAT || format == CLARUS_CLM_FORMAT_INDEXED || format == CLARUS_CLM_FORMAT_ROWS;
 }
 
-/* Formats 2 onwards keep trees as bytecode, sets as clm_set_v2, and checks as a byte stream. */
+/* Formats 2 onwards use bytecode, clm_set_v2 and a byte stream of checks. */
 static inline bool clm_is_code(uint32_t format)
 {
     return format == CLARUS_CLM_FORMAT_V2 || clm_has_ranks(format);
@@ -608,6 +638,35 @@ static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_
         *no_pos = p + j + 1u;
         return true;
     }
+}
+
+/* Read one ordered condition or answer. Literals share the format 2
+   decoder. A condition ends immediately after its argument. */
+static inline bool clm_read_row(const uint8_t *code, uint32_t end, uint32_t *pos,
+                                uint8_t *op, uint16_t *feat, int32_t *arg)
+{
+    if (*pos >= end)
+        return false;
+    uint8_t tag = code[*pos];
+    if (tag < 128) {
+        uint32_t unused;
+        return clm_v2_decode_node(code, end, *pos, op, feat, arg, pos, &unused);
+    }
+    if (tag >= 224)
+        return false;
+    (*pos)++;
+    *op = (uint8_t)(1u + ((tag >> 5) & 3u));
+    *feat = tag & 31;
+    if (*feat == 31) {
+        if (*pos >= end)
+            return false;
+        *feat = code[(*pos)++];
+    }
+    uint32_t value;
+    if (!clm_read_uleb(code, end, pos, &value))
+        return false;
+    *arg = *op == CLM_N_IN ? (int32_t)value : clm_zz_decode(value);
+    return true;
 }
 
 /* Count instructions and leaves in validated code[start..end). Both

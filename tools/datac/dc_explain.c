@@ -308,6 +308,39 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
     return hit;
 }
 
+/* Independently scan the ordered rows, with no block index. Only
+   the active conditions can affect a particular answer. */
+static int explain_rows(const asked *a, const clm_out *o, const int32_t *feat, uint32_t entry)
+{
+    const uint8_t *code = TABP(a->h, CLM_T_NODE, uint8_t);
+    uint32_t pos = o->a, end = a->h->tab[CLM_T_NODE].n;
+    unsigned depth = 0, matched = 0;
+    for (uint32_t row = 0; row < o->c;) {
+        uint8_t op;
+        uint16_t f;
+        int32_t arg;
+        if (!clm_read_row(code, end, &pos, &op, &f, &arg))
+            return -1;
+        if (op == CLM_N_LEAF) {
+            if (matched == depth) {
+                printf("  row %u = %s%d\n", row, o->type == CLM_O_ROWS_REC ? "record " : "", (int)arg);
+                return row == entry ? 0 : -1;
+            }
+            row++;
+            depth--;
+            continue;
+        }
+        if (depth++ != matched)
+            continue;
+        int32_t v = feat[f];
+        bool hit = op == CLM_N_IN ? dc_set_test(a->h, (unsigned)arg, v) : op == CLM_N_LT ? v < arg : v == arg;
+        printf("  %s = %d %s %d (%s)\n", feature_name(a, o->set, f), (int)v,
+               op == CLM_N_IN ? "in set" : op == CLM_N_LT ? "<" : "==", (int)arg, hit ? "yes" : "no");
+        matched += hit;
+    }
+    return -1;
+}
+
 /* Walk the same bytes independently. For a long program show only
    the conditions that selected the winning source line. */
 static bool explain_clauses(const asked *a, const clm_select *p, const int32_t *feat, const clm_out *o,
@@ -768,8 +801,9 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
         return 0;
     }
 
-    /* A tree: the evaluator's answer first, then the way to it. */
-    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
+    /* The evaluator's answer first, then the way to it. */
+    if (o->type == CLM_O_TREE_REC || o->type == CLM_O_ROWS_REC || o->type == CLM_O_SELECT ||
+        o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
         int width = 0;
         const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 
@@ -791,6 +825,8 @@ int dc_explain(clarus_datac *dc, const clarus_pack *p, const char *what, char *c
     if (where(&a, out, false, entry, at, sizeof at)[0] != '\0')
         printf("; %s", at);
     printf(")\n");
+    if (clm_rows(o->type))
+        return explain_rows(&a, o, feat, entry);
     if (o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || clm_blocks(o->type))
         return explain_select(&a, out, o, feat, entry);
     if (o->type == CLM_O_GUARD)
@@ -1025,7 +1061,8 @@ int dc_eval(clarus_datac *dc, const clarus_pack *p, const char *model)
                 printf("! %s\n", clarus_err_name(rc));
         } else if (o->type == CLM_O_MATCH) {
             dc_accent_eval(&a.e, out);
-        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
+        } else if (o->type == CLM_O_TREE_REC || o->type == CLM_O_ROWS_REC || o->type == CLM_O_SELECT ||
+                   o->type == CLM_O_PLACE || o->type == CLM_O_BAND) {
             int width = 0;
             const int16_t *row = clarus_clm_record(&a.e, out, feat, &width, &entry);
 

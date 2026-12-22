@@ -15,6 +15,180 @@ An entry identifies an input context. Several entries can use one
 shared length. Edit the length in `transition.rules`. Changing a number
 in a map could break traces for other users of that length.
 
+## Where trees still run
+
+The default release packs have **zero binary tree outputs**. They also
+still have **1,629,285 measured conditions** in 1,212 programs. The
+[ordered bytecode](FORMATS.md#59-compiled-clm-layout) runs first-match
+rows with shared prefixes. It preserves the input partitions of the
+diagnostic maps. You can reconstruct their original binary splits from
+the order of guards and answers. The change removes jump operands and
+the walk through branch nodes. It does not infer a new phonetic law
+for every measured distinction.
+
+The remaining 273 model outputs use fixed values, tables or separate rule
+programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
+16 decisions. That covers all 1,501 original speech decisions. The
+reference build and verifier can still read the old trees. The family
+compressor also uses nesting to predict the next instruction while
+packing and unpacking data.
+
+### Release measurements
+
+These are all-language x86-64 Linux builds using Zig 0.17.1 and
+`-Doptimize=ReleaseSmall -Dwerror`. The baseline is the format 4 build
+after replacing the two Italian spelling trees. The current build
+uses [fusion](#fusing-rule-answers-with-diagnostic-maps) with ordered rows.
+
+| Stage | Outputs | Trees before | Trees now | Row programs now | Guards | Instruction bytes before → now | Compressed stream before → now |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Timing | 231 | 126 | 0 | 126 | 580,854 | 3,055,216 → 2,443,972 | 1,022,146 → 957,500 |
+| Pitch | 606 | 445 | 0 | 445 | 217,626 | 1,256,539 → 1,029,575 | 424,427 → 424,881 |
+| Acoustic targets | 648 | 641 | 0 | 641 | 830,805 | 4,285,455 → 3,399,866 | 1,471,421 → 1,307,999 |
+| Total | 1,485 | 1,212 | 0 | 1,212 | 1,629,285 | 8,597,210 → 6,873,413 | 2,917,994 → 2,690,380 |
+
+| Measurement | Format 4 | Ordered rows |
+|---|---:|---:|
+| Shared library bytes | 9,601,944 | 9,525,560 |
+| Stored bytes across 11 families | 8,561,088 | 8,481,247 |
+| Expanded bytes in 45 timing, pitch and target sections | 13,512,344 | 11,951,924 |
+| Index bytes included in those sections | 537,428 | 1,222,692 |
+| Sound sets | 168,626 | 142,780 |
+| Pooled records | 71,709 | 55,093 |
+| Sum of first engine CPU times, ms | 2,267.80 | 2,315.72 |
+| Sum of warm utterance CPU times, ms | 69.87 | 76.79 |
+| Largest warm anonymous memory increase, KiB | 23,484 | 23,160 |
+
+The compiler drops masks used only for verification and frequency/span
+combinations that no output needs. The filter can signal the next new
+mask with one byte. Keeping rarely used masks in first-use order reduces
+the instruction stream but makes the mask table harder to compress.
+The old compressor already omitted jumps. Measure the whole library
+when assessing savings. With the same sources the explicit reference
+build was 9,532,168 bytes. Splitting all answers from their diagnostics
+with `-Dfuse-rules=false` took 11,800,424 bytes in the current build.
+
+The [Linux benchmark](../tools/dev/bench_speech.py) used one CPU,
+six rounds and twelve repeats per language. The figures sum per-language
+medians. Warm synthesis cost about 10% more CPU time on those sentences.
+The evaluator can skip entire blocks when a guard fails but still scans
+part of a block to find the next eligible row. The 32-bit mask in each
+block lets it skip directly to the next block if a guard remains active.
+
+The voice sweep matched all 576 WAV and event pairs against the previous
+release format, the separate programs and the reference build. All 39
+exported symbols retained their names and types. For one sentence
+in each language, all ten traces and WAV matched the previous format and
+the 32-bit x86 build under QEMU. The reference stage tool supports nine
+of those traces and all nine matched. All 75 program sections passed
+`check-rules`. An independent comparison decoded each old and new
+instruction in order, expanded set and record IDs and treated a
+single-member set as equality. The same 1,289,999 membership or
+equality tests, 339,286 strict bounds and 1,630,497 answers appeared
+in all 1,212 programs. This also covers unreachable diagnostic slots.
+All 205 tests passed with ECI and Speech Dispatcher enabled. Windows
+x86-64 and UEFI x86-64 were cross-compiled. The [kernel self-test](../port/linux-kernel/tests/expected-selftest.txt)
+matched the five expected hashes under QEMU on Linux 7.3.9 x86-64.
+
+### How much is still measured
+
+Of 419 `.rules` files in the language data directories, 414 declare
+a measured origin. The five authored segment programs describe
+decisions inferred from earlier models. All 45 layouts preserve
+measured paths. The current revision folded 9,283 single-result blocks
+into direct conditions across 15 languages. For example, the Spanish
+rule for entry 11092 now puts the following sound and the word-size
+adjustment on [one line](RHYTHM.md#adjusting-a-vowel-in-a-short-word).
+The British aspiration and Finnish frication programs also lost
+redundant choices whose two alternatives had the same rules.
+
+On the [sample sentences](../tools/dev/compare_speech.py), one per
+language, 16,842 of 18,732 calls to `clarus_clm_int` and
+`clarus_clm_record` went to the formerly fused trees. This counts
+calls from outside the evaluator after opening the engine. A call
+can involve one comparison or a long path, so the percentage does
+not measure CPU time.
+
+To compare pack sizes, instructions and speech, run the following
+commands from the checkout. The compiler audit
+names the largest fused output of each stage in each pack. The last
+line of each `rules.txt` reports the stored family and separate instruction stream sizes.
+
+```sh
+zig build install check-rules rules -Doptimize=ReleaseSmall --prefix zig-out/fused >fused.log 2>&1
+python3 -B tools/dev/audit_branches.py fused.log
+zig build install check-rules rules -Doptimize=ReleaseSmall -Dfuse-rules=false --prefix zig-out/separate
+python3 -B tools/dev/compare_stages.py zig-out/fused zig-out/separate
+python3 -B tools/dev/compare_speech.py zig-out/fused zig-out/separate --voice-sweep
+```
+
+### Reducing the data
+
+The [branch audit](../tools/dev/audit_branches.py) reads both formats.
+It reconstructs the diagnostic splits from the row prefixes. Its
+`uniform` column counts a split if **every** answer on both sides
+is the same integer or record index. Across 15 packs, 79,666 such
+splits still distinguish diagnostic entries. The
+[aspiration adjustment](ADJUSTMENTS.md#adjusting-aspiration) accounts
+for 16,097 of these in 21,185 guards. Both the
+[voice adjustment loop](../src/model/targets.c) and the
+[duration lookup](../src/model/dur.c) can request an answer without
+an entry number.
+
+| Output | Entries | Uniform splits | Instruction bytes before compression |
+|---|---:|---:|---:|
+| [Nucleus duration](RHYTHM.md) | 326,612 | 28,658 | 1,410,870 |
+| [Transition duration](RHYTHM.md) | 140,498 | 5,613 | 584,007 |
+| [Consonant duration](RHYTHM.md) | 99,556 | 6,669 | 395,628 |
+| [F2](BANDS.md) | 190,017 | 447 | 812,353 |
+| [F3](BANDS.md) | 140,958 | 162 | 605,498 |
+| [Voicing](EXCITATION.md) | 139,574 | 853 | 554,615 |
+
+Only one entire program has a uniform answer across all its entries.
+It occupies eight instruction bytes. A fast path for parts of programs
+could retain one answer for a uniform region and
+read the remaining conditions only when an entry is requested. That
+requires an offset or a second program for those regions. Deleting
+the distinctions would change the trace. F2 and F3 have relatively
+few uniform splits, so shared frequency and span data matter more
+there. The [repeated decision experiment](#sharing-repeated-decisions)
+on the current programs grew the family LZMA payload from 3,525,824
+literal bytes to 3,626,997 bytes for exact sharing or 3,824,035 with
+offsets. Those figures isolate the instructions from the rest of the
+bundle and use a different compressor from the release.
+
+### Text analysis
+
+The pack audit covers the stages after pronunciation. The text readers
+have their own rules and data.
+
+* The [Italian reader](../lang/it/src/conv_tab.c) uses ordered rows for
+  stressed, unmarked e and o. A written accent or an explicit word
+  reading wins first. For example, the `nt` after the e of *mente*
+  keeps it closed after m. The e of *dente* follows the four-letter
+  tail rule and opens. These 65 rows and two defaults preserve the
+  predictions of the two former trees. The reader stores spellings
+  inline, avoiding a pointer and a relocation per pattern.
+* Both English readers use [a fixed-point BiGRU and CRF](../src/text/g2p.c)
+  as a [spelling fallback](../lang/en/src/word.c) for pronunciation and
+  stress. The two version 3 `lts` sections occupy 291,814 bytes (US)
+  and 299,378 bytes (British) before family compression. Fusion does
+  not affect them. We counted calls to `clarus_g2p_exec` while
+  phonemizing distinct lowercase single spellings from the `pron:`
+  tests, allowing one internal apostrophe. The fallback ran for
+  73 of 803 US and 64 of 699 British spellings. These tests include
+  unusual words and cannot estimate everyday use. In a separate
+  run a link wrapper returned `CLARUS_E_LIMIT` at that call so the
+  normal spelling fallback ran. All 73 US and 64 British readings
+  changed. For example, *anthrocon* became a sequence of letter names
+  in both packs. A replacement needs pronunciation and stress for
+  unseen spellings as well as the tested words. An exception list
+  covering the tests alone cannot establish that equivalence.
+* English [part-of-speech scoring](../lang/en/src/pos.c),
+  [German compound splitting](../lang/de/src/morph.c) and
+  [Japanese segmentation](../lang/ja/src/lattice.c) also use scores
+  to choose a sequence. None of these requires a binary decision tree.
+
 ## Compile and verify a single stage
 
 Run these commands in Bash from the checkout. The first build, query
@@ -33,7 +207,7 @@ dc=zig-out/host/clarus-datac
 ```
 
 The query prints 360 ticks at entry 192. The audit checks the pack for
-remaining trees. The last command checks the rules against the reference
+reference trees. The last command checks the rules against the reference
 and compares the resulting timing section byte for byte with the one in
 `timing.pack`. An intentional change can still build, and the comparison
 will identify the disagreement. Passing a layout to `--check` is an error.
@@ -69,15 +243,16 @@ For a single stage add `--fuse-rules` to both the `-o` and `--check`
 commands above. Keep using the source viewer to find a rule by
 line number. The viewer compiles its inputs in source order and
 checks the answer and entry. A query against a fused pack shows
-the compiled branch path.
+the tested conditions and winning row.
 
 The compiler partitions the inputs wherever a rule or layout test
 changes truth value. During this check it records the answer at
 each reached entry, after resolving contours, record numbers and
 span choices. If every region reaching a given entry yields the
 same result, the compiler can store that result there. A
-[format 4 index](FORMATS.md#59-compiled-clm-layout) tracks diagnostic
-entry numbers in the branch bytecode. An impossible path keeps its
+[format 5 index](FORMATS.md#59-compiled-clm-layout) skips groups of
+rows whose shared conditions have failed. The position of the winning
+row supplies the diagnostic number. An impossible path keeps its
 ordinal and reuses a valid neighbouring operand. No input selects it.
 
 An edit can introduce a new distinction. In Canadian French
@@ -92,10 +267,10 @@ answer without splitting an entry and checks that fusion still works.
 The compiler tries selectors with at least two diagnostic
 entries. Constant selectors, fixed settings,
 accent tables and the phoneme VM keep their existing representations.
-The branch representation saves space on disk. It can cost more to
-open a language. At load time each 64-byte block of branch instructions
-gets a four-byte checkpoint. The compressed branch stream carries
-neither the checkpoints nor the original per-test counts.
+An output also keeps separate answers and diagnostics if its clauses
+cannot share prefixes in the required order. The loader rebuilds one
+12-byte index entry per 32 instructions. The following experiments
+record earlier versions of the compiler and release choices.
 
 ### Measurements for the first fused build
 
@@ -237,7 +412,7 @@ python3 -B tools/dev/bench_branches.py "${packs[@]}" --scope family model global
 ```
 
 All variants write the original predicates and answers in preorder
-and omit jumps. The decoder recovers each jump from the byte
+and omit jumps. For older packs the decoder recovers each jump from the byte
 length of its first child after expansion. A subtree has a key made
 of its predicate, its child keys and the difference between the
 first answers of the two children. Equal keys mean that all answers

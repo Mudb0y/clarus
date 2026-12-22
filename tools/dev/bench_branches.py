@@ -24,10 +24,11 @@ def sections(path):
         if name not in ('model/timing', 'model/pitch', 'model/targets'):
             continue
         model = memoryview(pack)[start:start + length]
-        assert model[:4] == b'CLMB' and struct.unpack_from('<I', model, 4)[0] in (3, 4)
+        version, = struct.unpack_from('<I', model, 4)
+        assert model[:4] == b'CLMB' and version in (3, 4, 5)
         offset, size = struct.unpack_from('<II', model, 32)
         if size:
-            yield path.stem.removeprefix('pack_'), name, bytes(model[offset:offset + size])
+            yield path.stem.removeprefix('pack_'), name, version == 5, bytes(model[offset:offset + size])
 
 
 def varint(x):
@@ -79,16 +80,18 @@ class Reader:
         return self.data[start:self.pos]
 
 
-def parse(r, ids):
+def parse(r, ids, ordered):
     """Intern the shape, predicates and relative answers, excluding jumps."""
     pred = r.operand()
     if isinstance(pred, int):
         return 0, pred, len(leaf(pred)), None
-    length = r.uint() + 1
-    start = r.pos
-    yes = parse(r, ids)
-    assert r.pos == start + length
-    no = parse(r, ids)
+    if not ordered:
+        length = r.uint() + 1
+        start = r.pos
+    yes = parse(r, ids, ordered)
+    if not ordered:
+        assert r.pos == start + length
+    no = parse(r, ids, ordered)
     key = pred, yes[0], no[0], no[1] - yes[1]
     ident = ids.setdefault(key, len(ids) + 1)
     return ident, yes[1], len(pred) + yes[2] + no[2], (pred, yes, no)
@@ -150,24 +153,28 @@ def decode(r, done):
     return op
 
 
-def expand(node, bias=0):
+def expand(node, ordered, bias=0):
     if isinstance(node, int):
         return leaf(node + bias)
     pred, yes, no = node
     if pred is None:
-        return expand(yes, bias + no)
-    left = expand(yes, bias)
-    return pred + varint(len(left) - 1) + left + expand(no, bias)
+        return expand(yes, ordered, bias + no)
+    left = expand(yes, ordered, bias)
+    jump = b'' if ordered else varint(len(left) - 1)
+    return pred + jump + left + expand(no, ordered, bias)
 
 
 def trial(group, mode):
     ids = {}
     out = Encoder(mode)
     expected = bytearray()
-    for _, _, data in group:
+    ordered = None
+    for _, _, rows, data in group:
+        assert ordered is None or rows == ordered, 'use one instruction format per trial'
+        ordered = rows
         r = Reader(data)
         while r.pos < len(data):
-            out.write(parse(r, ids))
+            out.write(parse(r, ids, ordered))
         expected.extend(data)
     del ids
     out.last.clear()
@@ -179,7 +186,7 @@ def trial(group, mode):
     got = bytearray()
     r = Reader(plain)
     while r.pos < len(plain):
-        got.extend(expand(decode(r, done)))
+        got.extend(expand(decode(r, done), ordered))
     assert got == expected
     return Counter(code=len(got), literal_tests=len(done), exact=out.stats[EXACT],
                    translated=out.stats[OFFSET], raw=len(plain), lzma=len(packed))

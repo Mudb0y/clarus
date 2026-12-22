@@ -111,6 +111,55 @@ static size_t fl_fmt_i16(int16_t v, uint8_t out[8])
 
 /* ---- CLM2 decoder ---------------------------------------------------------------------------- */
 
+/* Ordered rows have no per-condition jumps. Interleave the six
+   columns in one pass. Set number 127 signals the next new mask.
+   Higher numbers name a previously numbered mask plus one. */
+static int unfilter_rows(const uint8_t *bits, uint32_t count, uint32_t guards,
+                         const uint8_t *ops, uint32_t nops, const uint8_t *args[3], const uint32_t sizes[3],
+                         const uint8_t *values, uint32_t nvalues, uint8_t *code, uint32_t len,
+                         uint8_t *index, uint32_t words)
+{
+    uint32_t pos = 0, op = 0, v = 0, next_set = CLM_HOT_SETS;
+    size_t at[3] = { 0 };
+    if ((count & 7u) && (bits[count / 8] & (255u >> (count & 7u))))
+        return CLARUS_E_DATA;
+    for (uint32_t i = 0; i < count; i++) {
+        if (bits[i / 8] & (128u >> (i & 7u))) {
+            if (v == nvalues || values[v] >= 128)
+                return CLARUS_E_DATA;
+            unsigned n = values[v] < 48 ? 1u : values[v] < 125 ? 2u : values[v] < 127 ? 3u : 5u;
+            if (n > nvalues - v || n > len - pos)
+                return CLARUS_E_DATA;
+            memcpy(code + pos, values + v, n);
+            v += n;
+            pos += n;
+        } else {
+            if (!guards || pos == len || op == nops || ops[op] < 128 || ops[op] >= 224)
+                return CLARUS_E_DATA;
+            guards--;
+            uint8_t tag = ops[op++];
+            code[pos++] = tag;
+            if ((tag & 31u) == 31u) {
+                if (pos == len || op == nops)
+                    return CLARUS_E_DATA;
+                code[pos++] = ops[op++];
+            }
+            unsigned k = (tag >> 5) & 3u;
+            uint32_t arg;
+            if (!fl_rd_uleb(args[k], sizes[k], &at[k], &arg))
+                return CLARUS_E_DATA;
+            if (k == 0 && arg >= CLM_HOT_SETS)
+                arg = arg == CLM_HOT_SETS ? next_set++ : arg - 1;
+            if (fl_uleb_len(arg) > len - pos)
+                return CLARUS_E_DATA;
+            pos += (uint32_t)fl_wr_uleb(code + pos, arg);
+        }
+    }
+    if (guards || op != nops || v != nvalues || at[0] != sizes[0] || at[1] != sizes[1] || at[2] != sizes[2])
+        return CLARUS_E_DATA;
+    return pos == len && clarus_clm_row_index(code, len, index, words) ? CLARUS_E_OK : CLARUS_E_DATA;
+}
+
 static int unfilter_clm2_nodes(const uint8_t *bits_p, uint32_t n_nodes, uint32_t n_int,
                                const uint8_t *op_p, uint32_t len_op,
                                const uint8_t *in_p, uint32_t len_in,
@@ -921,11 +970,13 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         return CLARUS_E_DATA;
     if (format == CLARUS_CLM_FORMAT_INDEXED && tn[CLM_T_YES] != clm_rank_words(tn[CLM_T_NODE]))
         return CLARUS_E_DATA;
-    /* All fields except the shape bits come from NODE. Each test also
-       has at least one jump byte in NODE. Bound expansion before allocation. */
+    /* All fields except the shape bits come from NODE. Tree tests
+       include jumps while ordered rows store just the operands. */
+    bool rows = format == CLARUS_CLM_FORMAT_ROWS;
     uint64_t payload = (uint64_t)len_op + len_in + len_lt + len_eq + len_lf;
     if (n_nodes > tn[CLM_T_NODE] || n_int > n_nodes ||
-        payload + n_int > tn[CLM_T_NODE] || payload + len_bits > SIZE_MAX)
+        (rows ? payload > tn[CLM_T_NODE] || tn[CLM_T_YES] != clm_row_words(n_nodes)
+              : payload + n_int > tn[CLM_T_NODE]) || payload + len_bits > SIZE_MAX)
         return CLARUS_E_DATA;
     size_t bytes = (size_t)payload + len_bits;
     const uint8_t *data = src + pos;
@@ -1005,7 +1056,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         clarus_tree_streams streams = {
             .nodes = n_nodes,
             .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
-            .indexed = format == CLARUS_CLM_FORMAT_INDEXED,
+            .indexed = format == CLARUS_CLM_FORMAT_INDEXED || rows,
             .size = { len_bits, len_op, len_in, len_lt, len_eq, len_lf }
         };
         streams.data[0] = expanded;
@@ -1027,11 +1078,18 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     const uint8_t *op_p = data + len_bits, *in_p = op_p + len_op;
     const uint8_t *lt_p = in_p + len_in, *eq_p = lt_p + len_lt;
 
-    rc = unfilter_clm2_nodes(data, n_nodes, n_int, op_p, len_op, in_p, len_in,
-                             lt_p, len_lt, eq_p, len_eq, eq_p + len_eq, len_lf,
-                             dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
-                             format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL,
-                             format == CLARUS_CLM_FORMAT_INDEXED ? dst + toff[CLM_T_YES] : NULL);
+    if (rows) {
+        const uint8_t *args[3] = { in_p, lt_p, eq_p };
+        const uint32_t sizes[3] = { len_in, len_lt, len_eq };
+        rc = unfilter_rows(data, n_nodes, n_int, op_p, len_op, args, sizes, eq_p + len_eq, len_lf,
+                           dst + toff[CLM_T_NODE], tn[CLM_T_NODE], dst + toff[CLM_T_YES], tn[CLM_T_YES]);
+    } else {
+        rc = unfilter_clm2_nodes(data, n_nodes, n_int, op_p, len_op, in_p, len_in,
+                                 lt_p, len_lt, eq_p, len_eq, eq_p + len_eq, len_lf,
+                                 dst + toff[CLM_T_NODE], tn[CLM_T_NODE],
+                                 format == CLARUS_CLM_FORMAT ? dst + toff[CLM_T_YES] : NULL,
+                                 format == CLARUS_CLM_FORMAT_INDEXED ? dst + toff[CLM_T_YES] : NULL);
+    }
     free(expanded);
     if (rc != CLARUS_E_OK)
         return rc;

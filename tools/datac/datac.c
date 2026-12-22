@@ -11,7 +11,7 @@
  *   clarus-datac [options] --check FILE...                 compile and write nothing
  *   clarus-datac [options] --coverage TRACK/FEATURE FILE... print line, entry and inclusive bounds
  *   clarus-datac --list-groups FILE...                   show the sounds in each shared group
- *   clarus-datac --audit-rules PACK                        find any remaining tree outputs
+ *   clarus-datac --audit-rules PACK                        find reference trees and measure fused rules
  *   clarus-datac [options] --dump PACK [--as KIND[:NAME]]  list a pack, or what it holds of a kind
  *   clarus-datac [options] --explain MODEL/OUTPUT (--pack PACK [--symbols] | FILE...) NAME=VALUE...
  *                                                       which model entry answers, and why

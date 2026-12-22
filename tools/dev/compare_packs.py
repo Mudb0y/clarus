@@ -17,7 +17,8 @@ from compare_stages import language_code
 def packs(log, root):
     found = {}
     for line in log.read_text().splitlines():
-        match = re.fullmatch(r"(.+pack_(\w+)\.pack): \d+ rule outputs?, 0 tree outputs", line)
+        # Older audits called unmarked reference outputs simply "tree outputs".
+        match = re.fullmatch(r"(.+pack_(\w+)\.pack): \d+ rule outputs?, 0 (?:reference )?tree outputs", line)
         if match:
             path, tag = match.groups()
             if tag in found:

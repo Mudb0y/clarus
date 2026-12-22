@@ -782,6 +782,105 @@ static bool check_guards(const checker *k, const clm_out *o)
 }
 #endif
 
+/* Construct the index after decompression, or check an incoming one
+   without writing to it. A block can span the end of one output and
+   the start of the next. Every program ends with an empty prefix. */
+static bool row_index(const uint8_t *code, uint32_t len, const uint8_t *index, uint8_t *dst, uint32_t words)
+{
+    uint32_t pos = 0, depth = 0, n = 0;
+    if (words % 3)
+        return false;
+    while (pos < len) {
+        clm_row_block b = { pos, 0, (uint8_t)depth, UINT8_MAX, 0 };
+        if (n >= words / 3)
+            return false;
+        for (unsigned j = 0; j < CLM_ROW_STRIDE && pos < len; j++) {
+            uint8_t op;
+            uint16_t feat;
+            int32_t arg;
+            if (!clm_read_row(code, len, &pos, &op, &feat, &arg))
+                return false;
+            if (op != CLM_N_LEAF) {
+                b.open |= UINT32_C(1) << (31u - j);
+                if (++depth > CLM_STREAM)
+                    return false;
+            } else {
+                /* Remove the most recent guard in this block. */
+                b.open &= b.open - 1u;
+                if (depth)
+                    depth--;
+                if (depth < b.minimum)
+                    b.minimum = (uint8_t)depth;
+            }
+        }
+        size_t off = (size_t)n++ * sizeof b;
+        if (dst)
+            memcpy(dst + off, &b, sizeof b);
+        else if (memcmp(index + off, &b, offsetof(clm_row_block, skip)))
+            return false;
+    }
+    if (n != words / 3 || depth)
+        return false;
+
+    /* Each later skip has already been checked when we use it. Saturate
+       long distances so even a very large program fits the same index. */
+    for (uint32_t i = n; i-- > 0;) {
+        clm_row_block b;
+        size_t off = (size_t)i * sizeof b;
+        memcpy(&b, index + off, sizeof b);
+        uint32_t j = i + 1;
+        while (j < n && j - i < UINT16_MAX) {
+            clm_row_block next;
+            memcpy(&next, index + (size_t)j * sizeof next, sizeof next);
+            if (next.minimum < b.minimum)
+                break;
+            j += next.skip;
+        }
+        uint16_t skip = (uint16_t)(j - i < UINT16_MAX ? j - i : UINT16_MAX);
+        if (dst)
+            memcpy(dst + off + offsetof(clm_row_block, skip), &skip, sizeof skip);
+        else if (b.skip != skip)
+            return false;
+    }
+    return true;
+}
+
+bool clarus_clm_row_index(const uint8_t *code, uint32_t len, uint8_t *dst, uint32_t words)
+{
+    return row_index(code, len, dst, dst, words);
+}
+
+static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32_t *ordinal)
+{
+    const clm_hdr *h = k->h;
+    uint32_t len = COUNT(h, CLM_T_NODE);
+    if (h->format != CLARUS_CLM_FORMAT_ROWS || o->set >= CLARUS_CLM_SETS ||
+        o->unit > CLM_U_MS || o->a != *pos || o->b != *ordinal || !o->c || o->c > len - *pos)
+        return false;
+    uint32_t depth = 0, rows = 0;
+    do {
+        uint8_t op;
+        uint16_t feat;
+        int32_t arg;
+        if (!clm_read_row(TAB(h, CLM_T_NODE, uint8_t), len, pos, &op, &feat, &arg))
+            return false;
+        (*ordinal)++;
+        if (op == CLM_N_LEAF) {
+            if (o->type == CLM_O_ROWS_REC && (uint32_t)arg >= record_count(h))
+                return false;
+            if (++rows == o->c)
+                return depth == 0;
+            if (!depth)
+                return false;
+            depth--;
+        } else if (++depth > CLM_STREAM || !feature_used(k, o->set, feat) ||
+                   (op == CLM_N_IN && (uint32_t)arg >= COUNT(h, CLM_T_SET))) {
+            return false;
+        }
+    } while (*pos < len);
+    return false;
+}
+
 static bool check_outputs(const checker *k)
 {
     const clm_hdr *h = k->h;
@@ -790,7 +889,7 @@ static bool check_outputs(const checker *k)
     const clm_step *step = TAB(h, CLM_T_STEP, clm_step);
     uint32_t yes_base = 0;          /* format 3: where the next tree's run in CLM_T_YES begins */
     bool indexed = h->format == CLARUS_CLM_FORMAT_INDEXED;
-    uint32_t code_end = 0;
+    uint32_t code_end = 0, ordinal = 0;
 
     if (indexed && COUNT(h, CLM_T_YES) != clm_rank_words(COUNT(h, CLM_T_NODE)))
         return false;
@@ -800,6 +899,11 @@ static bool check_outputs(const checker *k)
         if (o->name >= COUNT(h, CLM_T_STR))
             return false;
         switch (o->type) {
+        case CLM_O_ROWS_INT:
+        case CLM_O_ROWS_REC:
+            if (!check_rows(k, o, &code_end, &ordinal))
+                return false;
+            break;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
         case CLM_O_SELECT:
         case CLM_O_LENGTH:
@@ -830,7 +934,7 @@ static bool check_outputs(const checker *k)
 #endif
         case CLM_O_TREE_INT:
         case CLM_O_TREE_REC:
-            if ((indexed && o->a != code_end) || !check_tree(k, o, yes_base))
+            if (h->format == CLARUS_CLM_FORMAT_ROWS || (indexed && o->a != code_end) || !check_tree(k, o, yes_base))
                 return false;
             if (indexed)
                 code_end += o->b;
@@ -868,6 +972,9 @@ static bool check_outputs(const checker *k)
     /* Each indexed instruction and checkpoint must have been checked once. */
     if (indexed)
         return code_end == COUNT(h, CLM_T_NODE);
+    if (h->format == CLARUS_CLM_FORMAT_ROWS)
+        return ordinal && code_end == COUNT(h, CLM_T_NODE) &&
+               row_index(TAB(h, CLM_T_NODE, uint8_t), code_end, TAB(h, CLM_T_YES, uint8_t), NULL, COUNT(h, CLM_T_YES));
     /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
     return h->format != CLARUS_CLM_FORMAT || yes_base == COUNT(h, CLM_T_YES);
 }
@@ -917,7 +1024,7 @@ static bool check_checks_v2(const clm_hdr *h)
             (want < 0 || (uint32_t)want >= record_count(h)))
             return false;
 #endif
-        if (o->type == CLM_O_TREE_REC && (want < 0 || (uint32_t)want >= record_count(h)))
+        if ((o->type == CLM_O_TREE_REC || o->type == CLM_O_ROWS_REC) && (want < 0 || (uint32_t)want >= record_count(h)))
             return false;
     }
     return p == len;
@@ -1066,7 +1173,7 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
         o->type == CLM_O_SELECT || o->type == CLM_O_LENGTH || o->type == CLM_O_FLAG || clm_blocks(o->type))
         return o->c;
 #endif
-    if (o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
+    if (clm_rows(o->type) || o->type == CLM_O_TREE_INT || o->type == CLM_O_TREE_REC)
         return o->c;
     if (o->type == CLM_O_TABLE) {
         const clm_table *t = TAB(h, CLM_T_TABLE, clm_table) + o->a;
@@ -1105,6 +1212,61 @@ static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
             if (loose[i] == v)
                 return true;
         return false;
+    }
+}
+
+/* Return the first row whose conditions all hold. A mismatch rules
+   out every row sharing that prefix. No condition has a jump operand.
+   The sparse index can skip whole blocks of disqualified rows without
+   testing their features or reading their answers. */
+static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat, uint32_t *entry)
+{
+    const uint8_t *code = TAB(h, CLM_T_NODE, uint8_t);
+    const clm_row_block *blocks = TAB(h, CLM_T_YES, clm_row_block);
+    uint32_t pos = o->a, ordinal = o->b, depth = 0;
+    for (;;) {
+        uint8_t op = 0;
+        uint16_t f = 0;
+        int32_t arg = 0;
+        (void)clm_read_row(code, COUNT(h, CLM_T_NODE), &pos, &op, &f, &arg);
+        if (op == CLM_N_LEAF) {
+            /* Consumed instructions = guards + answers, and the active
+               prefix length = guards - answers. */
+            if (entry)
+                *entry = (ordinal - o->b - depth) / 2;
+            return arg;
+        }
+        ordinal++;
+        int32_t v = feat[f];
+        bool hit = op == CLM_N_IN ? set_has(h, (uint32_t)arg, v) : op == CLM_N_LT ? v < arg : v == arg;
+        unsigned matched = depth++;
+        if (hit)
+            continue;
+        /* A guard either expires in this block, or its entire
+           remaining block shares the failed prefix. */
+        uint32_t at = ordinal - 1u;
+        uint32_t i = at / CLM_ROW_STRIDE;
+        if ((blocks[i].open >> (31u - at % CLM_ROW_STRIDE)) & 1u) {
+            i++;
+            while (blocks[i].minimum > matched)
+                i += blocks[i].skip;
+            ordinal = i * CLM_ROW_STRIDE;
+            pos = blocks[i].start;
+            depth = blocks[i].depth;
+        }
+        do {
+            uint8_t tag = code[pos++];
+            if (tag < 128) {
+                pos += tag < 48 ? 0u : tag < 125 ? 1u : tag < 127 ? 2u : 4u;
+                depth--;
+            } else {
+                pos += (tag & 31u) == 31u;
+                while (code[pos++] & 128u)
+                    ;
+                depth++;
+            }
+            ordinal++;
+        } while (depth > matched);
     }
 }
 
@@ -1370,7 +1532,9 @@ const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *fe
         rec_idx = select_record(h, o, feat, entry);
     else
 #endif
-    if (o->type == CLM_O_TREE_REC)
+    if (o->type == CLM_O_ROWS_REC)
+        rec_idx = run_rows(h, o, feat, entry);
+    else if (o->type == CLM_O_TREE_REC)
         walk_eval(h, o, feat, &rec_idx, entry);
     else
         return NULL;
@@ -1450,7 +1614,7 @@ bool clarus_clm_total_int(const clarus_clm *m, int out)
         o->type == CLM_O_GUARD || o->type == CLM_O_LENGTH || o->type == CLM_O_DURATION || o->type == CLM_O_FLAG)
         return true;
 #endif
-    return o->type == CLM_O_TREE_INT;
+    return o->type == CLM_O_TREE_INT || o->type == CLM_O_ROWS_INT;
 }
 
 int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *value, uint32_t *entry)
@@ -1477,6 +1641,10 @@ int clarus_clm_int(const clarus_clm *m, int out, const int32_t *feat, int32_t *v
         return CLARUS_E_OK;
     }
 #endif
+    if (o->type == CLM_O_ROWS_INT) {
+        *value = run_rows(h, o, feat, entry);
+        return CLARUS_E_OK;
+    }
     if (o->type == CLM_O_TREE_INT) {
         walk_eval(h, o, feat, value, entry);
         return CLARUS_E_OK;
@@ -1635,6 +1803,8 @@ static bool check_eval(const clarus_clm *m, const clm_hdr *h, uint32_t oid,
     if (o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND)
         return select_record(h, o, feat, &entry) == want && (want_entry == CLM_NO_ENTRY || want_entry == entry);
 #endif
+    if (o->type == CLM_O_ROWS_REC)
+        return run_rows(h, o, feat, &entry) == want && (want_entry == CLM_NO_ENTRY || want_entry == entry);
     if (o->type == CLM_O_TREE_REC) {
         /* The record is compared by its number: two leaves that name different records never
            pass for each other, even where a row is empty and so begins where the next does. */

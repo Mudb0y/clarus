@@ -46,8 +46,9 @@ pub fn main(init: std.process.Init) !void {
     // Both sides of the attack select the same written answer. Preserve
     // disjoint sounds and the full signed range, including the zero cut.
     try t.write(edit, original);
-    const marker = "otherwise -> fall-base attack(transition,2ms) down vowel-drop R";
-    const line = 1 + std.mem.count(u8, original[0..std.mem.find(u8, original, marker).?], "\n");
+    const marker = "-> fall-base attack(transition,2ms) down vowel-drop R";
+    const at = std.mem.find(u8, original, marker) orelse return error.MissingVowelFall;
+    const line = 1 + std.mem.count(u8, original[0..at], "\n");
     for ([_][3][]const u8{
         .{ "AV/snd", "261 15 15", "261 25 25" },
         .{ "AV/stress", "261 -2147483648 -1", "261 1 2147483647" },

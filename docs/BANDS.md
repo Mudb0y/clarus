@@ -448,7 +448,7 @@ stays at 2400 Hz or its alternate.
 
 ```sh
 python3 tools/dev/formant.py fifi F3 --entry 4
-python3 tools/dev/formant.py fifi F3 --try 2385.1=2550Hz
+python3 tools/dev/formant.py fifi F3 --try 2379.1=2550Hz
 ```
 
 Line numbers can move with edits. Use the current number printed by
