@@ -223,8 +223,8 @@ static void check_cp949_and_utf16(const clarus_lang *lg, const clarus_langdata *
     clarus_buf rep_bom = CLARUS_BUF_INIT, rep_nobom = CLARUS_BUF_INIT;
     CHECK_EQ(run_u16_words(lg, L, u_cps, sizeof u_cps / sizeof u_cps[0], true, &rep_bom, NULL, NULL, NULL, NULL), 1);
     CHECK_EQ(run_u16_words(lg, L, u_cps, sizeof u_cps / sizeof u_cps[0], false, &rep_nobom, NULL, NULL, NULL, NULL), 1);
-    CHECK_STR((const char *)rep_bom.p, " `[.mo.rA] `[.pa.ram].");
-    CHECK_STR((const char *)rep_nobom.p, " `[.mo.rA] `[.pa.ram].");
+    CHECK_STR((const char *)rep_bom.p, " `[.mo.rA.ba.ram].");
+    CHECK_STR((const char *)rep_nobom.p, " `[.mo.rA.ba.ram].");
     clarus_buf_free(&rep_bom);
     clarus_buf_free(&rep_nobom);
 
@@ -243,6 +243,18 @@ static void check_phonology_classes(const clarus_lang *lg, const clarus_langdata
         size_t        len;
         const char   *want;
     } cases[] = {
+        /* 설정 */
+        { { 0xBC, 0xB3, 0xC1, 0xA4 }, 4, " `[.sEl.'cc'E'ng']" },
+        /* 필요 */
+        { { 0xC7, 0xCA, 0xBF, 0xE4 }, 4, " `[.'ph'il.lyo]" },
+        /* 문자 메시지 */
+        { { 0xB9, 0xAE, 0xC0, 0xDA, 0x20, 0xB8, 0xDE, 0xBD, 0xC3, 0xC1, 0xF6 }, 11, " `[.mun.'cc'a.me.Si.Ji]" },
+        /* 파일 열기 */
+        { { 0xC6, 0xC4, 0xC0, 0xCF, 0x20, 0xBF, 0xAD, 0xB1, 0xE2 }, 9, " `[.'ph'a.il.lyEl.gi]" },
+        /* 파일  열기 */
+        { { 0xC6, 0xC4, 0xC0, 0xCF, 0x20, 0x20, 0xBF, 0xAD, 0xB1, 0xE2 }, 10, " `[.'ph'a.il] `[.yEl.gi]" },
+        /* 새 메시지 */
+        { { 0xBB, 0xF5, 0x20, 0xB8, 0xDE, 0xBD, 0xC3, 0xC1, 0xF6 }, 9, " `[.sA.me.Si.Ji]" },
         /* 7-coda neutralization: 밭 -> [.pat] */
         { { 0xB9, 0xE7 }, 2, " `[.pat]" },
         /* Liaison + intervocalic voicing + palatalization: 밭이 -> [.pa.'ch'i] */
@@ -398,14 +410,26 @@ static void check_latin_stress_prosody_dicts_forced(const clarus_lang *lg, const
     CHECK_EQ(run_bytes(lg, L, 0, s4, 8, 0, NULL, NULL, st, &nst, NULL, NULL), 1);
     CHECK_EQ(nst, 4u); CHECK_EQ(st[0], 2); CHECK_EQ(st[1], 1); CHECK_EQ(st[2], 0); CHECK_EQ(st[3], 1);
 
-    /* Object -를 sets w_type=4; -에 triggers 30ms CLARUS_BK_PREDICTED before next word */
-    static const uint8_t obj[] = { 0xB1, 0xB8, 0xB8, 0xA7, 0xC0, 0xBB, 0x20, 0xBA, 0xB8, 0xB4, 0xD9 }; /* 구름을 보다 */
+    /* A single space joins the words. A wider separator retains
+       object and location boundaries and their predicted pauses. */
+    static const uint8_t joined[] = { 0xB9, 0xD9, 0xB4, 0xD9, 0xBF, 0xA1, 0x20, 0xB0, 0xA1, 0xB4, 0xD9 }; /* 바다에 가다 */
     int wt = -1, p30 = 0;
+    CHECK_EQ(run_bytes(lg, L, 0, joined, sizeof joined, 0, NULL, NULL, st, &nst, &wt, &p30), 1);
+    CHECK_EQ(wt, 1);
+    CHECK_EQ(nst, 5u);
+    CHECK_EQ(st[0], 2);
+    CHECK_EQ(st[2], 0);
+    CHECK_EQ(st[4], 1);
+    CHECK_EQ(p30, 0);
+
+    /* Object -를 sets w_type=4; -에 triggers 30ms CLARUS_BK_PREDICTED before next word */
+    static const uint8_t obj[] = { 0xB1, 0xB8, 0xB8, 0xA7, 0xC0, 0xBB, 0x20, 0x20, 0xBA, 0xB8, 0xB4, 0xD9 }; /* 구름을  보다 */
+    wt = -1; p30 = 0;
     CHECK_EQ(run_bytes(lg, L, 0, obj, sizeof obj, 0, NULL, NULL, NULL, NULL, &wt, &p30), 1);
     CHECK_EQ(wt, 4);
     CHECK_EQ(p30, 0);
 
-    static const uint8_t loc[] = { 0xB9, 0xD9, 0xB4, 0xD9, 0xBF, 0xA1, 0x20, 0xB0, 0xA1, 0xB4, 0xD9 }; /* 바다에 가다 */
+    static const uint8_t loc[] = { 0xB9, 0xD9, 0xB4, 0xD9, 0xBF, 0xA1, 0x20, 0x20, 0xB0, 0xA1, 0xB4, 0xD9 }; /* 바다에  가다 */
     wt = -1; p30 = 0;
     CHECK_EQ(run_bytes(lg, L, 0, loc, sizeof loc, 0, NULL, NULL, NULL, NULL, &wt, &p30), 1);
     CHECK_EQ(wt, 0);

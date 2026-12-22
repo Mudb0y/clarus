@@ -63,7 +63,7 @@ typedef struct ko_text {
 
 enum {
     KO_SYL_HANJA      = 1u << 0, /* originated from a Hanja character (Sino-Korean rules) */
-    KO_SYL_VERBAL     = 1u << 1, /* followed by verbal suffix morphology */
+    KO_SYL_TOKEN      = 1u << 1, /* first syllable after a space inside a prosodic group */
     KO_SYL_NATIVE_NUM = 1u << 2, /* part of native Korean numeral */
     KO_SYL_WORD_SPLIT = 1u << 3, /* begins a new surface word `[...]` without intervening space */
     KO_SYL_NUM        = 1u << 4  /* word is a numeral or numeric counter (w_type=comma) */

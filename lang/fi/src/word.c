@@ -484,6 +484,29 @@ static uint64_t compound_bounds_with(const uint8_t *letters, size_t n, struct bo
     for (int i = 0; i < m; i++)
         if (strchr("bcfqwxz$@", l[i]) != NULL || (l[i] == 'g' && (i == 0 || l[i - 1] != 'n')))
             return 0;
+    /* Vowel harmony alone cannot find a boundary when both parts
+       share the same vowels. Match stems so case endings and consonant
+       gradation on the second part do not change its secondary stress. */
+    static const struct { const char *stem; uint8_t cut; } compounds[] = {
+        { "salasan", 4 }, { "hakutulo", 4 }, { "tyOpOyt", 3 },
+        { "nAppAimistOasetu", 11 }, { "verkkosiv", 6 },
+        { "sAhkOpost", 5 }, { "vierityspalk", 8 }, { "valintaruu", 7 },
+        { "tiedostonim", 8 }, { "vAlileh", 4 }, { "osoiteriv", 6 },
+        { "ilmoitusalue", 8 }, { "aloitusvalik", 7 }, { "pAAsiv", 3 }, { "kotisiv", 4 },
+        { "kuukau", 3 }, { "elokuv", 3 }, { "esimerk", 3 }, { "viikonlop", 6 },
+        { "vaihtoeh", 6 }, { "yhteisty", 6 }, { "lopputulo", 5 }, { "jalkapall", 5 },
+        { "puheenjoht", 6 }, { "pAAminist", 3 }, { "toimitusjoht", 8 },
+        { "kansanedust", 6 }, { "asiantunt", 5 }, { "mielenkiint", 6 },
+        { "ulkopuol", 4 }, { "ulkomai", 4 }, { "kilometr", 4 }, { "mielipid", 5 },
+        { "tammikuu", 5 }, { "helmikuu", 5 }, { "maaliskuu", 6 }, { "huhtikuu", 5 },
+        { "toukokuu", 5 }, { "kesAkuu", 4 }, { "heinAkuu", 5 }, { "elokuu", 3 },
+        { "syyskuu", 4 }, { "lokakuu", 4 }, { "marraskuu", 6 }, { "joulukuu", 5 }
+    };
+    for (size_t j = 0; j < sizeof compounds / sizeof compounds[0]; j++) {
+        size_t len = strlen(compounds[j].stem);
+        if (len <= n && memcmp(l, compounds[j].stem, len) == 0)
+            return (uint64_t)1 << compounds[j].cut;
+    }
     np = nuclei(l, m, nu);
     for (;;) {
         char first = 0;

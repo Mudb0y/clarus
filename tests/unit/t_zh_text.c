@@ -190,6 +190,47 @@ static void run_case_file(const clarus_lang *lg, const clarus_langdata *L, const
     CHECK(ran >= 25);
 }
 
+/* A screen reader can queue many cursor marks at the same word. Check
+   both ends of a stretch, including more than eight at one position. */
+static void check_cursor_marks(const clarus_lang *lg, const clarus_langdata *L)
+{
+    clarus_lang_state *st = NULL;
+    clarus_input *in = NULL;
+    clarus_arena *a = NULL;
+    clarus_unit_in ui = {0};
+    clarus_unit_out uo = {0};
+    clarus_ctl mark = { .kind = CLARUS_C_MARK_INDEX };
+    size_t used = 0;
+
+    CHECK_EQ(lg->ops->open(lg, L, NULL, &st), 0);
+    CHECK_EQ(clarus_input_create(&in), 0);
+    CHECK_EQ(clarus_arena_create(&a, 1u << 16, 1u << 26), 0);
+    if (st && in && a) {
+        for (int i = 0; i < 24; i++) {
+            if (i == 12)
+                CHECK_EQ(clarus_input_text(in, L, 0, (const uint8_t *)"TV", 2, 0, 0, &used), 0);
+            mark.value = i + 1;
+            CHECK_EQ(clarus_input_ctl(in, &mark), 0);
+        }
+        ui.item = clarus_input_items(in, &ui.nitem, &ui.text, &ui.first_byte);
+        ui.complete = true;
+        ui.utt = 1;
+        CHECK_EQ(lg->ops->next_unit(st, &ui, a, &uo), 1);
+        CHECK(uo.stretch != NULL);
+        if (uo.stretch) {
+            CHECK_EQ(uo.stretch->nctl, 24);
+            CHECK_EQ(uo.stretch->ntail_ctl, 12);
+            for (uint32_t i = 0; i < uo.stretch->nctl; i++) {
+                CHECK_EQ(uo.stretch->ctl[i].kind, CLARUS_C_MARK_INDEX);
+                CHECK_EQ(uo.stretch->ctl[i].value, (int)i + 1);
+            }
+        }
+    }
+    if (a) clarus_arena_destroy(a);
+    if (in) clarus_input_destroy(in);
+    if (st) lg->ops->close(st);
+}
+
 static void test_zhcn_and_zhtw(void)
 {
     const clarus_lang *cn = clarus_lang_find(0x00060000u);
@@ -202,6 +243,8 @@ static void test_zhcn_and_zhtw(void)
 
     CHECK_EQ(clarus_langdata_open(&Lcn, cn->pack, *cn->pack_size, NULL, NULL), CLARUS_E_OK);
     CHECK_EQ(clarus_langdata_open(&Ltw, tw->pack, *tw->pack_size, NULL, NULL), CLARUS_E_OK);
+    check_cursor_marks(cn, &Lcn);
+    check_cursor_marks(tw, &Ltw);
 
     /* 1. Code-set acceptance & rejection */
     {

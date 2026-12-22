@@ -179,8 +179,41 @@ static bool is_past_tense_verb_stem_coda(const ko_syl *prev, const ko_syl *next,
         return false;
     if (prev->T == 4) /* ㄴ */
         return next->L == 0; /* 안고/신고, not -는지/-은지/단지 */
-    if (prev->T == 16) /* ㅁ */
+    if (prev->T == 16 && prev->raw_cp != 0xAE08u) /* ㅁ, except 금 in 금지 */
         return next->L == 0 || next->L == 3 || next->L == 12; /* 감다/남고/삶다/젊고 */
+    return false;
+}
+
+/* Hangul does not mark the Sino-Korean origin of a stem. Limit lexical
+   tensification to the start of the written word, before any particles. */
+static bool tense_stem(uint16_t first, uint16_t second)
+{
+    static const uint16_t stems[][2] = {
+        { 0xC124, 0xC815 }, /* 설정 */
+        { 0xACB0, 0xC815 }, /* 결정 */
+        { 0xC77C, 0xC815 }, /* 일정 */
+        { 0xC5F4, 0xC815 }, /* 열정 */
+        { 0xC2E4, 0xC815 }, /* 실정 */
+        { 0xACB0, 0xC81C }, /* 결제 */
+        { 0xC2E4, 0xC81C }, /* 실제 */
+        { 0xC131, 0xC801 }, /* 성적 */
+        { 0xBB38, 0xC790 }, /* 문자 */
+        { 0xD55C, 0xC790 }, /* 한자 */
+        { 0xB0A8, 0xC790 }, /* 남자 */
+        { 0xC2E4, 0xC2DC }, /* 실시 */
+        { 0xC2E4, 0xC218 }, /* 실수 */
+        { 0xC77C, 0xC0C1 }, /* 일상 */
+        { 0xC77C, 0xC885 }, /* 일종 */
+        { 0xD544, 0xC218 }, /* 필수 */
+        { 0xBC1C, 0xC0DD }, /* 발생 */
+        { 0xBC1C, 0xB2EC }, /* 발달 */
+        { 0xAC08, 0xB4F1 }, /* 갈등 */
+        { 0xCD9C, 0xC804 }, /* 출전 */
+        { 0xAE00, 0xC790 }, /* 글자 */
+    };
+    for (size_t j = 0; j < sizeof stems / sizeof stems[0]; j++)
+        if (stems[j][0] == first && stems[j][1] == second)
+            return true;
     return false;
 }
 
@@ -203,6 +236,15 @@ void ko_phon_apply(ko_syl *s, size_t n)
 
         if (T == 0)
             continue;
+
+        /* Insert ㄴ before a y-glide at a word boundary (파일 열기)
+           and in 필요. The liquid assimilation pass turns ㄹ + ㄴ into ㄹㄹ. */
+        if (!split && T == 8 && L == 11 &&
+            (((s[i + 1].flags & KO_SYL_TOKEN) && (V2 == 2 || V2 == 6 || V2 == 12 || V2 == 17)) ||
+             (s[i].raw_cp == 0xD544 && s[i + 1].raw_cp == 0xC694))) {
+            s[i + 1].L = 2;
+            continue;
+        }
 
         /* 1a. Palatalization ㄷ/ㅌ/ㄾ + 이/히 -> ㅈ/ㅊ (same word only). */
         if (!split && V2 == 20 && (L == 11 || L == 18)) {
@@ -390,7 +432,7 @@ void ko_phon_apply(ko_syl *s, size_t n)
         uint8_t L = s[i + 1].L;
         bool split = (s[i + 1].flags & KO_SYL_WORD_SPLIT) != 0;
         bool both_hanja = !split && ((s[i].flags & KO_SYL_HANJA) != 0) && ((s[i + 1].flags & KO_SYL_HANJA) != 0);
-        bool next_at_end = (i + 2 == n) || ((s[i + 2].flags & KO_SYL_WORD_SPLIT) != 0);
+        bool next_at_end = (i + 2 == n) || (s[i + 2].flags & (KO_SYL_WORD_SPLIT | KO_SYL_TOKEN));
 
         if (T == 0)
             continue;
@@ -402,6 +444,9 @@ void ko_phon_apply(ko_syl *s, size_t n)
                 do_tensify = true;
             else if (split && (s[i].flags & PH_F_TENSIFY_SRC) != 0 && s[i].T == 8)
                 do_tensify = true; /* ㄼ -> ㄹ across WORD_SPLIT (여덟개) */
+            else if (!split && (i == 0 || (s[i].flags & KO_SYL_TOKEN)) &&
+                     !(s[i + 1].flags & KO_SYL_TOKEN) && tense_stem(s[i].raw_cp, s[i + 1].raw_cp))
+                do_tensify = true;
             else if (both_hanja && T == 8 && (L == 3 || L == 9 || L == 12))
                 do_tensify = true;
             else if (!split && T == 8 && next_at_end &&
@@ -409,7 +454,8 @@ void ko_phon_apply(ko_syl *s, size_t n)
                       s[i + 1].raw_cp == 0xAC78u /* 걸 */ ||
                       s[i + 1].raw_cp == 0xAC8Cu /* 게 */))
                 do_tensify = true; /* adnominal -ㄹ지 / -ㄹ걸 / -ㄹ게 */
-            else if (!split && is_past_tense_verb_stem_coda(&s[i], &s[i + 1], next_at_end))
+            else if (!split && !(s[i + 1].flags & KO_SYL_TOKEN) &&
+                     is_past_tense_verb_stem_coda(&s[i], &s[i + 1], next_at_end))
                 do_tensify = true;
 
             if (do_tensify) {

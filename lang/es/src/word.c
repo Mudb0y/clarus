@@ -270,11 +270,13 @@ static int coda_count(const seg *c, int k)
 {
     if (k <= 1)
         return 0;
-    if (k == 2)
-        return onset_pair(c[0].ph, c[1].ph) ? 0 : 1;
-    if (k == 3)
-        return onset_pair(c[1].ph, c[2].ph) ? 1 : 2;
-    return onset_pair(c[k - 2].ph, c[k - 1].ph) ? k - 2 : k - 1;
+    /* The timing model treats /s/ plus a voiceless stop as one
+       onset, including the liquid in words such as nuestro. */
+    int start = onset_pair(c[k - 2].ph, c[k - 1].ph) ? k - 2 : k - 1;
+    if (start > 0 && c[start - 1].ph == 's' &&
+        (c[start].ph == 'p' || c[start].ph == 't' || c[start].ph == 'k'))
+        start--;
+    return start;
 }
 
 /* vowels into nuclei */

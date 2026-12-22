@@ -341,6 +341,9 @@ static void vowel(dword *w, int *pi)
     int i = *pi, c = at(w, i), d = at(w, i + 1);
     bool h = false;
     bool same = !mstart(w, i + 1);
+    /* beide and its inflections start with ei, not a be- prefix. */
+    if (i == 1 && eq(w, 0, 4, "beid"))
+        same = true;
     int len, end = i + 1;
     const char *lo = NULL, *sh = NULL;
 
@@ -588,7 +591,7 @@ static void g2p(dword *w)
             break;
         }
         case 's':
-            if (d == 'c' && e == 'h' && d_in) {
+            if (d == 'c' && e == 'h' && (d_in || (i == 2 && at(w, 0) == 'l' && at(w, 1) == O_UML))) {
                 put(w, "S", i, i + 3, 0, 0, 0);
                 i += 3;
                 break;
@@ -711,7 +714,7 @@ static bool onset2(const unit *a, const unit *b)
         return true;
     if (a->s[0] == 'k' && b->s[0] == 'v')
         return true;
-    if (a->s[0] == 'l' && b->s[0] == 'j')           /* Million: the glide after an l */
+    if ((a->s[0] == 'l' || a->s[0] == 'T') && b->s[0] == 'j')           /* Million, Optionen */
         return true;
     return false;
 }
@@ -761,6 +764,9 @@ static void syllabify(dword *w)
                     onset = cl - j;
                 break;
             }
+        /* Intervocalic ng closes the first syllable (Einstellungen). */
+        if (cl == 1 && strcmp(w->u[idx[0]].s, "G") == 0)
+            onset = 0;
         while (onset < cl && onset > 0 && w->u[idx[cl - onset - 1]].ons)
             onset++;
         for (k = 0; k < cl - onset; k++)
@@ -947,6 +953,27 @@ static void stress(dword *w)
                 digit[first] = 2;
         }
     }
+    /* Lexical stress overrides apparent prefixes and productive endings.
+       The entry is a stem so its inflections inherit the same stress. */
+    static const struct { const char *stem; uint8_t primary; } stems[] = {
+        { "arbeit", 0 }, { "beid", 0 }, { "zur\xFC""ck", 1 }, { "kalender", 1 },
+        { "nat\xFCrlich", 1 }, { "minut", 1 }, { "berlin", 1 }, { "computer", 1 },
+        { "men\xFC", 1 }, { "internet", 0 }, { "familie", 1 }, { "direkt", 1 },
+        { "zusammen", 1 }, { "vorbei", 1 }, { "nachdem", 1 }
+    };
+    for (size_t j = 0; j < sizeof stems / sizeof stems[0]; j++) {
+        int len = (int)strlen(stems[j].stem);
+        if (stems[j].primary >= w->nsyl || !eq(w, 0, len, stems[j].stem))
+            continue;
+        for (int s = 0; s < w->nsyl; s++)
+            if (digit[s] == 1 || s < 2)
+                digit[s] = 0;
+        digit[stems[j].primary] = 1;
+        break;
+    }
+    if (w->nsyl >= 2 && (eq(w, w->n - 3, w->n, "mal") || eq(w, w->n - 4, w->n, "mals")) &&
+        digit[0] == 1 && !eq(w, 0, w->n, "normal"))
+        digit[w->nsyl - 1] = 2;
     for (int s = 0; s < w->nsyl; s++)
         w->u[w->syl_nuc[s]].stress = (uint8_t)digit[s];
 }
@@ -980,6 +1007,31 @@ static void finish_vowels(dword *w, unsigned flags)
 
         if (!u->nuc || u->letter == 0 || u->len == LEN_FIXED)
             continue;
+        /* Length belongs to the stem, even before an inflection or
+           inside a compound. The spelling alone is ambiguous here. */
+        int j = u->src;
+        if (u->letter == 'a') {
+            if (eq(w, j - 1, j + 3, "nach") || eq(w, j - 1, j + 2, "mal") ||
+                eq(w, j - 3, j + 3, "sprach") || eq(w, j - 1, j + 2, "sag") ||
+                (j == 1 && eq(w, 0, 2, "da") && pronominal_prefix(w, 0, w->n) > 0)) {
+                strcpy(u->s, "a");
+                continue;
+            }
+            if (eq(w, j - 1, j + 4, "datei") || eq(w, j - 2, j + 3, "stadt") ||
+                eq(w, j - 3, j + 2, "monat") || eq(w, j - 1, j + 4, "kalen") ||
+                eq(w, j - 1, j + 3, "nat\xFC") || eq(w, 0, w->n, "aber") || eq(w, 0, w->n, "etwas")) {
+                strcpy(u->s, "A");
+                continue;
+            }
+        }
+        if (u->letter == 'e' && (eq(w, j - 2, j + 3, "brech") || eq(w, j - 3, j + 3, "sprech"))) {
+            strcpy(u->s, "E");
+            continue;
+        }
+        if (u->letter == 'o' && eq(w, j - 3, j + 2, "schon")) {
+            strcpy(u->s, "o");
+            continue;
+        }
         kind = w->pk[u->src];
         if (ON(DE_C_IG_SHORT) && u->stress == 0 && u->letter == 'i' && k + 2 < w->nu && strcmp(w->u[k + 1].s, "g") == 0 &&
             w->u[k + 2].nuc) {

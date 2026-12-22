@@ -4,12 +4,67 @@
  * truncation, unimplemented voice registration stub behavior, language switch preservation, and
  * voice parameter completeness (explicitly setting all 8 parameters matches copying a preset).
  */
+#include <stdbool.h>
 #include "api.h"
 
 static const char *const preset_name[8] = {
     "Adult Male 1", "Adult Female 1", "Child 1", "Adult Male 2",
     "Adult Male 3", "Adult Female 2", "Elderly Female 1", "Elderly Male 1"
 };
+
+/* Exercise the reader and the generated waveform. Reading the parameter
+   back alone cannot detect voice commands lost by a language front end. */
+static void check_word_navigation(ECILanguageDialect lang)
+{
+    const char *phrase = NULL;
+    const char *words[2];
+    static const int rates[] = { 35, 50, 80, 110 };
+    size_t previous = 0;
+    rec r;
+
+    switch (lang) {
+    case eciMandarinChinese:
+        phrase = "\xB1\xA3\xB4\xE6\xCE\xC4\xBC\xFE\xA1\xA3"; /* 保存文件。 */
+        words[0] = "\xC4\xE3"; words[1] = "\xCE\xD2"; /* 你, 我 */
+        break;
+    case eciTaiwaneseMandarin:
+        phrase = "\xAB\x4F\xA6\x73\xA4\xE5\xA5\xF3\xA1\x43";
+        words[0] = "\xA7\x41"; words[1] = "\xA7\xDA";
+        break;
+    case eciStandardFrench: words[0] = "vous"; words[1] = "quatre"; break;
+    case eciCanadianFrench: words[0] = "vous"; words[1] = "quelques"; break;
+    case eciStandardJapanese:
+        words[0] = "\x82\xF1"; words[1] = "\x82\xBB\x82\xA4"; /* ん, そう */
+        break;
+    default: return;
+    }
+    ECIHand h = eciNewEx(lang);
+    CHECK(h != NULL);
+    if (h == NULL)
+        return;
+    rec_init(&r, h, 1024);
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; i++) {
+        size_t active = 0;
+        rec_clear(&r);
+        say(h, words[i]);
+        /* Unvoiced consonants alone can clear the silence threshold. */
+        for (size_t j = 0; j < r.n; j++)
+            if (r.pcm[j] > 1200 || r.pcm[j] < -1200)
+                active++;
+        CHECK(active > 400);
+    }
+    for (size_t i = 0; phrase && i < sizeof rates / sizeof rates[0]; i++) {
+        rec_clear(&r);
+        CHECK(eciSetVoiceParam(h, 0, eciSpeed, rates[i]) >= 0);
+        say(h, phrase);
+        CHECK(r.n > 0);
+        if (i > 0)
+            CHECK(r.n < previous);
+        previous = r.n;
+    }
+    eciDelete(h);
+    rec_free(&r);
+}
 
 int main(void)
 {
@@ -194,5 +249,7 @@ int main(void)
         rec_free(&ra);
         rec_free(&rb);
     }
+    for (int i = 0; i < nl; i++)
+        check_word_navigation(langs[i]);
     return finish("voices and parameters ok");
 }

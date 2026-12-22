@@ -361,7 +361,20 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
     int case_start = 0;
     for (size_t i = 0; i < n; i++) {
         const ja_morph *w = &m[i];
-        if (tag_starts(w, 'Y') && !(w->flags & (JA_DIGITS | JA_LATIN)))
+        if (*np > first && prev && (prev->flags & JA_DIGITS) && (is_char(t, w, '%') || is_char(t, w, 0xFF05))) {
+            static const uint8_t percent[] = "パーセント";
+            ja_phrase *number = &out[*np - 1];
+            int len = number->nmora;
+            int extra = ja_kana_morae_utf8(ids, percent, sizeof percent - 1, number->mora + len, JA_MAX_MORA - len);
+            if (extra < 0)
+                return extra;
+            number->nmora += extra;
+            number->nucleus = len + 3;
+            number->text_end = w->e;
+            prev = w;
+            continue;
+        }
+        if (tag_starts(w, 'Y') && !(w->flags & (JA_DIGITS | JA_LATIN)) && !ja_is_kana(t->cp[w->b]))
             continue;                       /* a symbol: no sound of its own */
         if (w->flags & JA_DIGITS) {
             size_t used = 0;
@@ -382,7 +395,15 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
             head = prev = w;
             continue;
         }
-        int k = morae_of(ids, d, t, w, tmp->mo, JA_MAX_MORA);
+        int k;
+        if (w->e - w->b == 2 && t->cp[w->b] == 0x4F55 && t->cp[w->b + 1] == 0x6642 &&
+            ((prev && is_char(t, prev, 0x4ECA)) || (w->e < t->n && t->cp[w->e] == 0x3067))) {
+            /* 何時 in a clock question is nanji, as opposed to itsu (when). */
+            static const uint8_t nanji[] = "ナンジ";
+            k = ja_kana_morae_utf8(ids, nanji, sizeof nanji - 1, tmp->mo, JA_MAX_MORA);
+        } else {
+            k = morae_of(ids, d, t, w, tmp->mo, JA_MAX_MORA);
+        }
         if (k < 0)
             return k;
         ja_phrase *ph = *np > first ? &out[*np - 1] : NULL;
@@ -424,6 +445,10 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
                     dependent = true;
             }
         }
+        /* A moraic nasal or geminate belongs to the preceding mora,
+           even if the lattice found a separate symbol. */
+        if (ph && k > 0 && tmp->mo[0].kind != JA_MORA_PLAIN && ja_is_kana(t->cp[w->b]))
+            join = true;
         if (k == 0 && join)
             continue;
         int own = w->atype > 0 ? w->atype : 0;
@@ -451,7 +476,15 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
                 label(ph->jtag[ph->njoin], sizeof ph->jtag[0], t, prev, w);
                 ph->njoin++;
             }
-            if (sahen)
+            /* The polite auxiliary carries the accent even after a flat
+               verbal noun + suru or an attached te-iru. */
+            if (tag_is(w, "X") && w->e - w->b == 2 && t->cp[w->b] == 0x307E &&
+                (t->cp[w->b + 1] == 0x3059 || t->cp[w->b + 1] == 0x3057 || t->cp[w->b + 1] == 0x305B))
+                nuc = L + (t->cp[w->b + 1] == 0x305B ? 2 : 1); /* masu, mashi-, mase- */
+            else if (w->e - w->b == 4 && t->cp[w->b] == 0x304F && t->cp[w->b + 1] == 0x3060 &&
+                     t->cp[w->b + 2] == 0x3055 && t->cp[w->b + 3] == 0x3044)
+                nuc = L + 3;                /* kudasai */
+            else if (sahen)
                 ;                           /* the noun keeps its accent */
             else if (after_te)
                 nuc = L + 1;                /* on the first mora of the auxiliary verb */
@@ -471,6 +504,9 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
                 nuc = case_start;           /* ni-wa, de-wa, ni-mo: on the case particle */
             else
                 nuc = combine(head, w, L, k, nuc);
+            if (w->e >= 3 && t->cp[w->e - 3] == 0x307E && t->cp[w->e - 2] == 0x305B &&
+                t->cp[w->e - 1] == 0x3093 && L + k >= 3)
+                nuc = L + k - 1;            /* mase + n */
             ph->nucleus = nuc;
         }
         if (tag_is(w, "Pc"))
@@ -490,6 +526,14 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
     }
     /* the small tsu, now that each phrase is whole; an accent beyond the phrase is none */
     for (size_t p = first; p < *np; p++) {
+        /* Character navigation must also speak an isolated ん or っ. */
+        if (n == 1 && out[p].nmora == 1 && out[p].mora[0].kind != JA_MORA_PLAIN) {
+            uint32_t kana = out[p].mora[0].kind == JA_MORA_N ? 0x30A6 : 0x30C4;
+            int k = ja_kana_morae(ids, &kana, 1, out[p].mora, JA_MAX_MORA);
+            if (k < 0)
+                return k;
+            out[p].nmora = k;
+        }
         while (out[p].nmora > 0 && out[p].mora[0].kind != JA_MORA_PLAIN) {
             /* a phrase does not begin with a small tsu, a long mark or n */
             memmove(out[p].mora, out[p].mora + 1, (size_t)(out[p].nmora - 1) * sizeof out[p].mora[0]);

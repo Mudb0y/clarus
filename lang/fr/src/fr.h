@@ -73,7 +73,7 @@ unsigned fl_func_info(const clarus_langdata *d, const uint8_t *w, size_t n, char
 
 /* Optional rule-toggle bitmask (FL_CONV_OFF=0 enables all standard rules in normal builds). */
 enum {
-    FL_C_RHY = 0x1, FL_C_AI = 0x4, FL_C_CARRY = 0x8, FL_C_CA = 0x10, FL_C_CA_LEN = 0x20,
+    FL_C_RHY = 0x1, FL_C_AI = 0x4, FL_C_CARRY = 0x8, FL_C_CA = 0x10,
     FL_C_CA_A = 0x40, FL_C_CA_E = 0x80, FL_C_MODAL = 0x100, FL_C_STRESS = 0x200, FL_C_NUMJOIN = 0x400,
     /* word-class assignment rules (class.c) */
     FL_C_CAP = 0x800, FL_C_INF = 0x8000, FL_C_PART = 0x10000, FL_C_ADV = 0x80000

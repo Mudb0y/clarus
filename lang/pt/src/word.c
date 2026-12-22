@@ -175,9 +175,22 @@ static void scan(wrk *w)
             int adv = 1;
             item *v;
 
-            /* a u that begins ui or uo after a consonant is the glide of the syllable */
+            /* The nasal diphthong in muito and its inflections has
+               no spelling mark. Keep the following t in the next syllable. */
+            if (c == 'u' && i == 1 && ch_at(w, 0) == 'm' && nx == 'i' && nn == 't' &&
+                (ch_at(w, 4) == 'o' || ch_at(w, 4) == 'a') &&
+                (w->n == 5 || (w->n == 6 && ch_at(w, 5) == 's'))) {
+                if (!put_v(w, c, mk, true, i))
+                    return;
+                put(w, "Y", K_G, i + 1);
+                i += 2;
+                continue;
+            }
+            /* Preserve hiatus in infinitives in -uir (excluir).
+               Before a stressed a, u often begins the onset (atual). */
             if (c == 'u' && (mk == MK_NONE || mk == MK_DIAER) && i > 0 && !isv(w, i - 1) &&
-                (nx == 'i' || nx == 'o') && w->l[i + 1].mk == MK_NONE) {
+                ((nx == 'i' && !(nn == 'r' && i + 3 == w->n)) || nx == 'o' ||
+                 (nx == 'a' && (nn == 'l' || nn == 'r' || nn == 'c' || nn == 'd'))) && w->l[i + 1].mk == MK_NONE) {
                 put(w, "w", K_C, i);
                 w->it[w->ni - 1].onglide = 1;
                 i++;
@@ -331,7 +344,9 @@ static void scan(wrk *w)
         case 'v': put(w, "v", K_C, i); break;
         case 'w': put(w, "w", K_C, i); break;
         case 'x':
-            if (i == 1 && ch_at(w, 0) == 'e' && w->l[0].mk == MK_NONE) {
+            if (i == 3 && nx == 'i' && nn == 'm' && ch_at(w, 0) == 'p' && ch_at(w, 1) == 'r' && ch_at(w, 2) == 'o') {
+                put(w, "s", K_C, i);                    /* próximo */
+            } else if (i == 1 && ch_at(w, 0) == 'e' && w->l[0].mk == MK_NONE) {
                 put(w, isv(w, i + 1) ? "z" : "s", K_C, i);
             } else if (nx == 'c' && (nn == 'e' || nn == 'i')) {
                 put(w, "s", K_C, i);
@@ -516,6 +531,23 @@ static const char *mid_stressed(const wrk *w, const item *x, bool last_syl, bool
 {
     int p = x->pos, nx = ch_at(w, p + 1), nn = ch_at(w, p + 2);
 
+    if (x->ltr == 'o') {
+        if (ends_with(w, "sobre") || ends_with(w, "hoje") || ends_with(w, "foram") ||
+            ends_with(w, "todo") || ends_with(w, "toda") || ends_with(w, "todos") || ends_with(w, "todas") ||
+            ends_with(w, "novo") || ends_with(w, "novos") || ends_with(w, "corpo") || ends_with(w, "flores"))
+            return "o";
+        if (ends_with(w, "ione") || ends_with(w, "nome") || ends_with(w, "nomes"))
+            return "c";
+    } else {
+        if (ends_with(w, "oeste"))
+            return "E";
+        if (ends_with(w, "este") || ends_with(w, "estes") || ends_with(w, "esse") || ends_with(w, "esses") ||
+            ends_with(w, "teve") || ends_with(w, "internet"))
+            return "e";
+        if (ends_with(w, "pelo") || ends_with(w, "pelos") || ends_with(w, "deseja") ||
+            ends_with(w, "velho") || ends_with(w, "dez"))
+            return "E";
+    }
     if (diph)
         return x->ltr == 'e' ? "e" : "o";
     if (x->ltr == 'e') {
@@ -751,7 +783,22 @@ static int pron_with(const uint8_t *letters, size_t n, unsigned flags, clarus_bu
         for (int j = 0; j < st; j++)
             if (w->it[j].kind == K_V)
                 before++;
-        if (before >= 3)
+        /* Adverbs in -mente retain the accent of the adjective as
+           secondary stress. Epenthetic vowels do not count as nuclei. */
+        if (ends_with(w, "mente") && nn >= 4) {
+            int stem = -1, prev = -1;
+            for (int j = 0; j < st; j++)
+                if (w->it[j].kind == K_V && !w->it[j].epen) {
+                    prev = stem;
+                    stem = j;
+                }
+            int end = ch_at(w, w->n - 6);
+            int secondary = (end == 'l' || end == 'z' || end == 'r') ? stem : prev;
+            if (ends_with(w, "rapidamente"))
+                secondary = first_nuc;
+            if (secondary >= 0)
+                stress_of[secondary] = 2;
+        } else if (before >= 3)
             stress_of[first_nuc] = 2;
     }
     {
