@@ -87,11 +87,12 @@ Text may carry backquote annotations that control pronunciation (`` `[.1hE.0lo] 
 
 ### Comparing two pronunciations
 
-US English uses a syllabic `L` in the last syllable of *samples*. To try a separate vowel as in *pulls*, keep the voice, pitch, speed and output rate the same for both readings.
+US English uses a schwa followed by `l` in the last syllable of *samples* (`.1sAm.0pxlz`). To try the vowel in *pulls* or a syllabic `L`, keep the voice, pitch, speed and output rate the same for all three readings.
 
 ```sh
 zig-out/bin/clarus -L en-US -p 65 -s 100 -R 11025 -o default.wav 'Here are some samples'
 zig-out/bin/clarus -L en-US -p 65 -s 100 -R 11025 -o fuller.wav -A 'Here are some `[.1sAm.0pUlz]'
+zig-out/bin/clarus -L en-US -p 65 -s 100 -R 11025 -o syllabic.wav -A 'Here are some `[.1sAm.0pLz]'
 ```
 
 The annotation changes just that occurrence. To apply the reading to a word throughout an application, set `samples` to `` `[.1sAm.0pUlz] `` in the US English [word dictionary](api.md#dictionaries).

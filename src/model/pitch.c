@@ -1041,6 +1041,19 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
             hs[r] = raw;
     }
     vec[Y_H_NEXT] = CLARUS_FEAT_NOTYET_INT;
+    bool tag_rise = !pause && it->role == CLARUS_PR_LAST && k == 2 && vec[Y_STRESS] == 1 &&
+                    hs[1] > hs[0] && clarus_us_tag(L, vec[Y_P_NUCLEAR]);
+    if (tag_rise) {
+        int32_t exclam, twice;
+        /* The ranked model groups exclamations with questions. A reporting
+           exclamation dips below the floor and returns to the statement
+           endpoint. Heights are percentages of the voice's pitch window. */
+        if ((clarus_langdata_code(L, "p_type", "exclamation", &exclam) == CLARUS_E_OK && vec[Y_P_TYPE] == exclam) ||
+            (clarus_langdata_code(L, "p_type", "double-exclam", &twice) == CLARUS_E_OK && vec[Y_P_TYPE] == twice)) {
+            hs[0] = -10;
+            hs[1] = 47;
+        }
+    }
     for (int r = 0; r < k; r++) {
         int cls = rank_class(it->role, r), width = 0;
         int32_t h = hs[r], dn;
@@ -1086,6 +1099,10 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
             t = tl;
         else if (clarus_clm_time(&forms[0], anb, &t) != 0 || t < 0)
             continue;                   /* an anchor not settled: the target is not made */
+        /* Start the rise on the final stressed vowel of a tag. A later
+           low point can squeeze the whole rise into the /n/ of "man". */
+        if (tag_rise && r == 0 && an[CLARUS_AN_NUA] != CLARUS_ANCHOR_UNSET && t > an[CLARUS_AN_NUA])
+            t = an[CLARUS_AN_NUA];
         if (it->frame.tonal && !pause &&
             an[CLARUS_AN_YB] != CLARUS_ANCHOR_UNSET &&
             an[CLARUS_AN_NA] != CLARUS_ANCHOR_UNSET &&

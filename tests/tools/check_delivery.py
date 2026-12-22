@@ -4,7 +4,7 @@
     python3 -B tests/tools/check_delivery.py control candidate
 
 These five texts have identical words and segment plans on both sides.
-They also work with the control installation at 0b1eaa6.
+Request syllabic L explicitly since ordinary US speech now uses xl.
 """
 
 import argparse
@@ -16,7 +16,7 @@ import tempfile
 
 def render(prefix, path, text):
     path.mkdir()
-    cmd = [prefix / "tools/clarus-stage", "-L", "enus", "-w", path / "audio.wav"]
+    cmd = [prefix / "tools/clarus-stage", "-L", "enus", "-A", "-w", path / "audio.wav"]
     for stage in ("L3", "L5", "LE"):
         cmd.extend(["--emit", f"{stage}={path}/{stage}"])
     subprocess.run([*cmd, "--", text], check=True, stdout=subprocess.DEVNULL)
@@ -71,13 +71,13 @@ def main():
     check(a, b, "Computer hardware, thread.", {
         ("p", "F0"): ([(19, 901)], [(19, 1044), (245, 1222)]),
     })
-    check(a, b, "Table.", {
+    check(a, b, "`[.1te.0bL].", {
         ("L", "F1"): ([(30, 400), (154, 400)], [(30, 450), (154, 450)]),
         ("L", "B2"): ([(30, 100), (154, 100)], [(30, 200), (154, 200)]),
         ("L", "B3"): ([(30, 150), (154, 150)], [(30, 400), (154, 400)]),
         ("L", "AV"): ([(1, 54), (154, 50)], [(1, 49), (154, 45)]),
     })
-    check(a, b, "Simple people.", {
+    check(a, b, "`[.1sIm.0pL] `[.1pi.0pL].", {
         ("L", "AV"): ([(51, 54), (134, 50), (51, 52), (188, 49)],
                       [(16, 49), (134, 45), (16, 47), (188, 44)]),
     })

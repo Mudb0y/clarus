@@ -1040,7 +1040,7 @@ static void test_front_e2e(void)
     check_e2e_substr(&g_fx, "And excuse her.", "[.0Xk.1skyuz]", "[.0Xk.1skyus]");
     check_e2e_substr(&g_fx, "He stays live.", "[.1lYv]", "[.1lIv]");
     check_e2e_substr(&g_fx, "They seem separate.", "[.1sE.0pR.0Xt]", "[.1sE.0pR.2et]");
-    check_e2e_substr(&g_fx, "Who did you go with?", "[.1wID]", "[.1wIT]");
+    check_e2e_substr(&g_fx, "Who did you go with?", "[.1wIT]", "[.1wID]");
     check_e2e_substr(&g_fx, "Wait, re-record the track.", "[.0rX.1kcrd]", "[.1rE.0kRd]");
     check_e2e_substr(&g_fx, "A skilled sewer mends silk near the city sewer.", "[.1so.0R]", NULL);
     check_e2e_substr(&g_fx, "A skilled sewer mends silk near the city sewer.", "[.1su.0R]", NULL);

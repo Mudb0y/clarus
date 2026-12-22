@@ -102,7 +102,11 @@ static void one_word(const clarus_langdata *d, clarus_stretch *u, const en_pw *p
     uint32_t p0, p1, q0, q1, v;
 
     phones_of(u, w, &p0, &p1);
-    if (fn && !last && x->nsyl == 1 && (uint32_t)x->syl0 < u->nsyl)
+    /* A reduced object pronoun still has an unstressed vowel at the end of
+       a US phrase ("see it", "tell them"). Full pronouns keep final stress. */
+    if (fn && x->nsyl == 1 && (uint32_t)x->syl0 < u->nsyl &&
+        (!last || (us && x->accent == reduced && pw != NULL &&
+                   (pw[w].cls == EN_C_PRO_IT || pw[w].cls == EN_C_PRO_OBJ))))
         u->syl[x->syl0].stress = 0;
     /* US English: flap initial /t/ of unstressed "to" after a stressed vowel in the same phrase,
        provided no explicit pause separates the two words and clarity mode is off. */
