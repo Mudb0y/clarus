@@ -339,8 +339,10 @@ int zh_decode_input(const zh_state *st, const clarus_unit_in *in, clarus_arena *
                 rc = push_cp(a, out, 0u, k, k + 1u, it->off, it->off, (int32_t)k, false);
                 if (rc != 0)
                     return rc;
-                if (it->ctl.kind == CLARUS_C_LANGUAGE)
+                if (clarus_ctl_closes(it->ctl.kind)) {
+                    out->complete = true;
                     break;
+                }
             }
         }
     }

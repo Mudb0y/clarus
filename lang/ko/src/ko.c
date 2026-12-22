@@ -201,6 +201,7 @@ typedef struct ko_build_ctx {
     ko_surf_syl        *surf;
     uint32_t            pending_ctl0, pending_nctl;
     uint16_t            pending_brk0, pending_nbrk;
+    uint32_t            tokens; /* count before grouping for forced stretch breaks */
     int16_t             next_accent;
     int8_t              next_level;
 } ko_build_ctx;
@@ -404,6 +405,20 @@ static size_t split_unit_particle(const uint32_t *cps, size_t n)
     return 0;
 }
 
+/* A short stretch of ordinary Hangul shares one stress pattern. Run
+   sandhi on its syllables together, including at a space. Keep explicit
+   readings, numbers, symbols and punctuation outside the group. */
+enum { KO_GROUP_SYLS = 18 };
+
+static int flush_group(ko_build_ctx *ctx, ko_syl_vec *group)
+{
+    if (!group->n)
+        return 0;
+    int rc = emit_syl_vec(ctx, group, NULL, 0, false, false);
+    group->n = 0;
+    return rc;
+}
+
 static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const clarus_text_state *ts,
                                 const ko_text *dec, unsigned code_set, const uint8_t *raw_item,
                                 size_t raw_start, size_t *pos_out, bool *ended_out,
@@ -412,6 +427,7 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
     size_t p = 0;
     size_t n = dec->n;
     const uint32_t *cps = dec->cp;
+    ko_syl_vec group = { NULL, 0, 0, ctx->a };
 
     while (p < n && !*ended_out) {
         uint8_t bk = 0;
@@ -422,6 +438,11 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
         if (st->env.cancelled != NULL && st->env.cancelled(st->env.ctx))
             return CLARUS_E_CANCELLED;
 
+        if (group.n && (cps[p] != ' ' || p + 1 >= n || !ko_is_hangul(cps[p + 1]))) {
+            int rc = flush_group(ctx, &group);
+            if (rc != 0)
+                return rc;
+        }
         while (p < n && (ko_is_ws(cps[p]) || is_decorative_punct(cps[p])))
             p++;
         if (p >= n)
@@ -469,8 +490,8 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
         }
 
         /* Check forced break before emitting next token if stretch already exceeds limits. */
-        if (ctx->s->nword >= KO_FORCED_WORDS - 4 ||
-            ctx->s->nsyl >= KO_FORCED_SYLS - 16 ||
+        if (ctx->tokens >= KO_FORCED_WORDS - 4 || ctx->s->nword >= KO_FORCED_WORDS - 4 ||
+            ctx->s->nsyl + group.n >= KO_FORCED_SYLS - 16 ||
             (p > 0 && dec->src[p - 1] - raw_start >= KO_FORCED_BYTES)) {
             *ended_out = true;
             *close_bk = CLARUS_BK_FORCED;
@@ -520,17 +541,12 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
             continue;
         }
 
-        /* Add 30 ms boundary pause before this token if previous word triggers it and no punct pause sits there. */
-        if (ctx->s->nword > 0 && ctx->wb[ctx->s->nword - 1].adv_pause && ctx->pending_nbrk == 0) {
-            int rc = append_30ms_break(ctx);
-            if (rc != 0)
-                return rc;
-        }
-        (void)ts;
+        ctx->tokens++;
 
         /* Check user dictionaries (ext then main) when the text is CP949 or UTF-8 (whose keys are in
            the same form) and raw byte range available. */
         bool dict_hit = false;
+        clarus_pron pr;
         if (st->env.dict != NULL && (code_set == 0 || code_set == CLARUS_CS_UTF8) && t1 > t0) {
             size_t boff0 = (t0 == 0) ? raw_start : dec->src[t0 - 1];
             size_t boff1 = dec->src[t1 - 1];
@@ -542,26 +558,49 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
                     drc = st->env.dict(st->env.ctx, 0 /* CLARUS_DICT_MAIN */, raw_item + boff0,
                                        boff1 - boff0, &tr);
                 if (drc > 0 && tr.len > 0) {
-                    clarus_pron pr;
                     const uint8_t *inner = tr.p;
                     size_t ilen = tr.len;
                     if (ilen >= 3 && inner[0] == '`' && inner[1] == '[' && inner[ilen - 1] == ']') {
                         inner += 2;
                         ilen -= 3;
                     }
-                    if (clarus_pron_parse(ctx->L, inner, ilen, &pr, ctx->a) == 1 && pr.nsyl > 0) {
-                        if (emit_pron(ctx, &pr, false) < 0) {
-                            clarus_buf_free(&tr);
-                            return CLARUS_E_NOMEM;
-                        }
-                        dict_hit = true;
-                    }
+                    dict_hit = clarus_pron_parse(ctx->L, inner, ilen, &pr, ctx->a) == 1 && pr.nsyl > 0;
                 }
                 clarus_buf_free(&tr);
             }
         }
 
-        if (!dict_hit) {
+        bool plain = !dict_hit && t1 - t0 <= KO_GROUP_SYLS && !ctx->pending_nctl &&
+                     ctx->next_level == 1 && ctx->next_accent == ctx->tb->wa_nuclear;
+        for (size_t j = t0; plain && j < t1; j++)
+            plain = ko_is_hangul(cps[j]);
+        if (group.n && (!plain || group.n + t1 - t0 > KO_GROUP_SYLS)) {
+            int rc = flush_group(ctx, &group);
+            if (rc != 0)
+                return rc;
+        }
+        /* Add 30 ms boundary pause before this token if previous word triggers it and no punct pause sits there. */
+        if (!group.n && ctx->s->nword > 0 && ctx->wb[ctx->s->nword - 1].adv_pause && !ctx->pending_nbrk) {
+            int rc = append_30ms_break(ctx);
+            if (rc != 0)
+                return rc;
+        }
+        (void)ts;
+
+        if (plain) {
+            for (size_t j = t0; j < t1; j++) {
+                int rc = ko_syl_push_cp(&group, cps[j], j == t0 && group.n ? KO_SYL_TOKEN : 0);
+                if (rc != 0)
+                    return rc;
+            }
+            p = t1;
+            continue;
+        }
+        if (dict_hit) {
+            int rc = emit_pron(ctx, &pr, false);
+            if (rc < 0)
+                return rc;
+        } else {
             /* Decompose token cps[t0..t1) into Hangul syllable vec / Latin direct runs. */
             ko_syl_vec hg = { NULL, 0, 0, ctx->a };
             size_t j = t0;
@@ -696,7 +735,7 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
     }
 
     *pos_out = p;
-    return 0;
+    return flush_group(ctx, &group);
 }
 
 static int ko_next_unit(clarus_lang_state *st, const clarus_unit_in *in, clarus_arena *a, clarus_unit_out *out)

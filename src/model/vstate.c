@@ -32,8 +32,8 @@ int clarus_vstate_ready(const clarus_langdata *L)
 
 /* ---- the working numbers --------------------------------------------------------------------- */
 
-/* Later-lineage fresh instance pitch (tenths of Hz * CLARUS_VW_FRAC): a newly opened later-lineage
-   instance starts at 1189.15 tenths of a hertz until pitch baseline or an in-text preset is
+/* Later-lineage fresh instance pitch (tenths of Hz * CLARUS_VW_FRAC): a newly opened instance
+   with default baseline 65 starts at 1189.15 tenths of a hertz until pitch baseline or an in-text preset is
    explicitly set (other settings leave it unchanged). Once baseline 65 is explicitly applied, it
    switches to the table entry (~1190.4891 tenths of a hertz). */
 #define LATER_START_PITCH 11891500
@@ -67,7 +67,8 @@ static void work_fill(const clarus_langdata *L, clarus_voice_state *s)
     s->work[CLARUS_VW_RANGE] = s->v[CLARUS_VP_FLUCT];
     s->work[CLARUS_VW_BREATH] = s->v[CLARUS_VP_BREATH];
     s->work[CLARUS_VW_ROUGH] = (s->v[CLARUS_VP_ROUGH] * 2) / 5;                 /* floor(0.4 r) */
-    s->work[CLARUS_VW_PITCH] = later && s->fresh ? LATER_START_PITCH
+    /* Mandarin opens at baseline 69, including before the first pitch command. */
+    s->work[CLARUS_VW_PITCH] = later && s->fresh && s->v[CLARUS_VP_PITCH] == 65 ? LATER_START_PITCH
                           : later ? clarus_vs_ref_pitch_later[s->v[CLARUS_VP_PITCH]]
                                   : clarus_vs_ref_pitch[s->v[CLARUS_VP_PITCH]];
     s->work[CLARUS_VW_SPEED] = speed_percent(later, s->v[CLARUS_VP_SPEED] * 100);

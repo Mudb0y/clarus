@@ -12,8 +12,8 @@
  *     the clause drop to minor accent (light verbs unaccented), and a following negative contraction
  *     deaccents both itself and the preceding verb;
  *   - the nuclear accent falls on the last accentable word in each phrase, excluding trailing
- *     deictic adverbs and phrase-final auxiliaries/copulas, with pre-nuclear flattening in rising
- *     questions (single-word phrases take no nuclear mark);
+ *     deictic adverbs and some phrase-final auxiliaries/copulas. Rising questions flatten the
+ *     preceding accent, in US English only if no weak word intervenes;
  *   - phrase types and tones follow boundary punctuation, wh-openers, `or`, opening subordinate
  *     clauses, and reporting clauses;
  *   - explicit annotations control word emphasis, accent shape, and phrase-final tone.
@@ -62,8 +62,9 @@ enum {
     EN_A_THAT    = 1u << 7,             /* a demonstrative the rules made of that (settle)      */
     EN_A_SEMI    = 1u << 8,             /* the participle of a semi-auxiliary that takes to
                                            (used, supposed: quirk-1985 ch. 3)                   */
-    EN_A_OBJ     = 1u << 9              /* a subjective pronoun whose objective form is the same
+    EN_A_OBJ     = 1u << 9,             /* a subjective pronoun whose objective form is the same
                                            word (quirk-1985 ch. 6): it is also an object        */
+    EN_A_FULL    = 1u << 10             /* unstress without changing the vowel (even with a weak variant) */
 };
 
 /* Our categories of the code columns; codes.tsv names each and gives its number. */
@@ -130,6 +131,6 @@ int en_class_of_name(const uint8_t *name, size_t n);
 
 /* Applies the rules to one stretch: nw words, np phrases covering them in order. Fills the out
    members. 0, or CLARUS-style negative on bad arguments (-1). Bounded by nw and np. */
-int en_pros_plan(en_func_lookup look, const void *ctx, en_pw *w, uint32_t nw, en_pp *p, uint32_t np);
+int en_pros_plan(en_func_lookup look, const void *ctx, en_pw *w, uint32_t nw, en_pp *p, uint32_t np, bool us);
 
 #endif /* CLARUS_LANG_EN_ACCENT_H */

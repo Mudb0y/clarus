@@ -24,40 +24,21 @@ enum {
     P_p, P_b, P_t, P_d, P_k, P_g, P_f, P_v, P_s, P_z, P_S, P_Z, P_m, P_n, P_nj, P_ng, P_l, P_r,
     P_j, P_w, P_H, P_T, P_D,
     V_i, V_e, V_E, V_a, V_c, V_o, V_u, V_y, V_eu, V_oe, V_x, V_an, V_En, V_on, V_oen,
-    V_I, V_Y, V_U, V_A, V_AE,
-    V_long,                         /* the long vowels follow, in the order of LONG_OF               */
-    P_COUNT = V_long + 14
+    V_I, V_Y, V_U, V_A, P_COUNT
 };
 
 static const char *const pname[P_COUNT] = {
     "p", "b", "t", "d", "k", "g", "f", "v", "s", "z", "S", "Z", "m", "n", "nj", "ng", "l", "r",
     "j", "w", "H", "T", "D",
     "i", "e", "E", "a", "c", "o", "u", "y", "eu", "oe", "x", "a~", "E~", "o~", "oe~",
-    "I", "Y", "U", "A", "@E",
-    "i:", "e:", "E:", "a:", "c:", "o:", "u:", "y:", "eu:", "oe:", "a~:", "E~:", "o~:", "oe~:"
+    "I", "Y", "U", "A"
 };
 
-/* Long counterpart of a short Canadian French vowel, or -1. */
-static int long_of(int s)
-{
-    switch (s) {
-    case V_i: return V_long + 0;   case V_e: return V_long + 1;   case V_E: return V_long + 2;
-    case V_a: return V_long + 3;   case V_c: return V_long + 4;   case V_o: return V_long + 5;
-    case V_u: return V_long + 6;   case V_y: return V_long + 7;   case V_eu: return V_long + 8;
-    case V_oe: return V_long + 9;  case V_an: return V_long + 10; case V_En: return V_long + 11;
-    case V_on: return V_long + 12; case V_oen: return V_long + 13;
-    default: return -1;
-    }
-}
+/* Phone flags: weak e, final mute e, liaison consonant, and Canadian French vowel
+   orthography markers (doubled consonant, letter a, -ss-, circumflex â). */
+enum { PF_WEAK = 1, PF_FINALE = 2, PF_LATENT = 4, PF_DBL = 8, PF_LTRA = 32, PF_ASS = 64, PF_CIRC = 128 };
 
-/* Phone flags: weak e, final mute e, liaison consonant, held schwa, and Canadian French vowel
-   orthography markers (long e spelling, letter a, -ss-, circumflex â). */
-enum { PF_WEAK = 1, PF_FINALE = 2, PF_LATENT = 4, PF_HOLD = 8, PF_LONGSP = 16, PF_LTRA = 32, PF_ASS = 64, PF_CIRC = 128 };
-
-typedef struct fl_ph { uint8_t s, f, g; } fl_ph;
-
-/* g: more of the spelling's flags */
-enum { PG_DBL = 1, PG_ATION = 2 };
+typedef struct fl_ph { uint8_t s, f; } fl_ph;
 
 enum { MAXPH = 96, MAXW = 80 };
 
@@ -104,16 +85,8 @@ static void put(wctx *x, int s, int f)
     if (x->np < MAXPH) {
         x->ph[x->np].s = (uint8_t)s;
         x->ph[x->np].f = (uint8_t)f;
-        x->ph[x->np].g = 0;
         x->np++;
     }
-}
-
-static void put_g(wctx *x, int s, int f, int g)
-{
-    put(x, s, f);
-    if (x->np > 0 && x->ph[x->np - 1].s == s)
-        x->ph[x->np - 1].g = (uint8_t)g;
 }
 
 /* ---- normalising -------------------------------------------------------------------------- */
@@ -284,6 +257,8 @@ static int final_consonant(wctx *x, int i)
         x->lat = P_p;
         return 1;
     case 't':
+        if (x->n == 8 && memcmp(x->w, "internet", 8) == 0)
+            return 0;
         if (p == 'c' || p == 'f' || p == 'l' || p == 'p' || p == 'q' || p == 'x')
             return 0;
         if (p == 's')                                              /* -st: both said                   */
@@ -382,8 +357,7 @@ static void scan(wctx *x)
                     i += L(3) == 'l' ? 4 : 3;
                     break;
                 }
-                put(x, (at_end(x, i, 2) && FL_CONV(FL_C_AI)) ? V_e : V_E,          /* a final -ai: C-AI */
-                    (!at_end(x, i, 2) && iscons(L(2)) && L(2) != 'm' && L(2) != 'n' && isv(L(3))) ? PF_LONGSP : 0);   /* maison, aider */
+                put(x, (at_end(x, i, 2) && FL_CONV(FL_C_AI)) ? V_e : V_E, 0);  /* a final -ai */
                 i += 2;
                 break;
             }
@@ -393,7 +367,7 @@ static void scan(wctx *x)
                 break;
             }
             if (c == 'a' && L(1) == 0xEE) {                          /* aî: plaît                     */
-                put(x, V_E, PF_LONGSP);
+                put(x, V_E, 0);
                 i += 2;
                 break;
             }
@@ -408,8 +382,7 @@ static void scan(wctx *x)
                 i += 2;
                 break;
             }
-            put_g(x, V_a, c == 0xE2 ? PF_CIRC : (c == 'a' && L(1) == 's' && L(2) == 's') ? PF_ASS : PF_LTRA,
-                  (c == 'a' && L(1) == 't' && L(2) == 'i' && isv(L(3))) ? PG_ATION : 0);
+            put(x, V_a, c == 0xE2 ? PF_CIRC : (c == 'a' && L(1) == 's' && L(2) == 's') ? PF_ASS : PF_LTRA);
             i++;
             break;
 
@@ -418,12 +391,17 @@ static void scan(wctx *x)
             i++;
             break;
         case 0xE8: case 0xEA: case 0xEB:
-            put(x, V_E, c == 0xEA ? PF_LONGSP : 0);
+            put(x, V_E, 0);
             i++;
             break;
         case 'e': {
             int nxt = L(1);
 
+            if (i == 0 && n == 2 && nxt == 't') {
+                put(x, V_e, 0);                                     /* et */
+                i += 2;
+                break;
+            }
             if (nxt == 'a' && L(2) == 'u') {
                 put(x, V_o, 0);
                 i += 3;
@@ -513,8 +491,8 @@ static void scan(wctx *x)
                 break;
             }
             if (e_closed(x, i)) {
-                put_g(x, V_E, (nxt == 'r' && L(2) == 'r') ? PF_LONGSP : 0,
-                      (iscons(nxt) && nxt == L(2) && nxt != 'r' && nxt != 'm' && nxt != 'n' && nxt != 'l' && i <= 1) ? PG_DBL : 0);   /* closed syllable */
+                put(x, V_E, (iscons(nxt) && nxt == L(2) && nxt != 'r' && nxt != 'm' &&
+                             nxt != 'n' && nxt != 'l' && i <= 1) ? PF_DBL : 0);
                 i++;
                 break;
             }
@@ -655,14 +633,14 @@ static void scan(wctx *x)
                 break;
             }
             if (c == 'u' && nasal_next(x, i, 1)) {
-                put(x, V_oen, 0);
+                put(x, x->ca ? V_oen : V_En, 0);
                 i += 2;
                 break;
             }
-            if (c == 'u' && isv(L(1)) && L(1) != 'u') {
+            if (c == 'u' && isv(L(1)) && L(1) != 'u' && !(L(1) == 'e' && mute_ending(x, i + 1))) {
                 if (L(1) == 'i' && nasal_next(x, i, 2)) {
                     put(x, P_H, 0);
-                    put(x, V_En, 0);
+                    put(x, x->ca ? V_oen : V_En, 0);
                     i += 3;
                     break;
                 }
@@ -913,7 +891,7 @@ static void mute_e(wctx *x)
 
             if (nv == 0) {
                 p->s = V_oe;                                        /* le, de, que: the schwa kept  */
-                p->f = PF_HOLD;
+                p->f = 0;
                 drop = false;
             } else if (x->ca) {
                 drop = true;                                        /* Canadian French says no final schwa ... */
@@ -970,6 +948,8 @@ static bool onset2(int a, int b)
 
 static bool onset3(int a, int b, int c)
 {
+    if (a == P_p && b == P_s && c == P_j)
+        return true;                                                /* option, adoption */
     if (a == P_s && (b == P_p || b == P_t || b == P_k) && is_liq(c))
         return true;
     if (onset2(a, b) && is_glide(c) && is_liq(b))
@@ -1049,11 +1029,9 @@ static void ca_affricates(wctx *x)
             x->ph[k].s = x->ph[k].s == P_t ? P_T : P_D;
 }
 
-/* Canadian French vowel lengthening, laxing, and /a/ backing rules (Walker 1984; Dumas 1987):
-   vowels lengthen before single coda /r, z, Z, v/ (or /vr/) with high vowels tense; other stressed
-   closed syllables (and unaccented closed monosyllables) lax high vowels; /o/, nasals, and stressed
-   /eu, oe/ lengthen outside secondary stress/weak position; /a/ backs before -ss-/-z-, in final
-   stressed -r/silent codas, and in â; long /E:/ follows orthographic markers. */
+/* Canadian French laxing and /a/ backing (Walker 1984, Dumas 1987). The lengthening
+   environment blocks high vowel laxing. Use the plain vowel for the duration
+   model, reserving explicit long phones for supplied pronunciations. */
 static void ca_vowels(wctx *x, const int *syl, const int *stress, int nsyl, bool weak)
 {
     for (int k = 0; k < x->np; k++) {
@@ -1094,42 +1072,14 @@ static void ca_vowels(wctx *x, const int *syl, const int *stress, int nsyl, bool
                 dark = true;                    /* la, par, chat, retard: the last syllable */
             if (!dark && FL_CONV(FL_C_CA_A) && stressed && last_syl && ncoda == 1 && c1 == P_r && k > 0 && x->ph[k - 1].s == P_w)
                 dark = true;                    /* voir, avoir, espoir: oi before r in the last syllable */
-            if (dark) {
+            if (dark)
                 x->ph[k].s = V_A;
-                continue;
-            }
-            if (FL_CONV(FL_C_CA_LEN) && ((stressed && ncoda == 1 && (c1 == P_Z || c1 == P_v)) || (x->ph[k].g & PG_ATION) != 0))
-                x->ph[k].s = V_long + 3;        /* a long a: courage, boive, the a of -ation */
-            continue;
+        } else if (s == V_E && FL_CONV(FL_C_CA_E) && (x->ph[k].f & PF_DBL) && !stressed && !weak) {
+            x->ph[k].s = V_e;
+        } else if ((s == V_i || s == V_y || s == V_u) && FL_CONV(FL_C_CA) && closed &&
+                   ((stressed && !lengthen) || (weak && nsyl == 1))) {
+            x->ph[k].s = s == V_i ? V_I : s == V_y ? V_Y : V_U;
         }
-        if (s == V_E) {
-            if ((FL_CONV(FL_C_CA_E) && (x->ph[k].f & PF_LONGSP) != 0 && !weak) ||
-                (FL_CONV(FL_C_CA_LEN) && stressed && lengthen && (c1 == P_r || c1 == P_z || c1 == P_Z)))
-                x->ph[k].s = (uint8_t)long_of(V_E);
-            else if (FL_CONV(FL_C_CA_E) && (x->ph[k].g & PG_DBL) != 0 && !stressed && !weak)
-                x->ph[k].s = V_e;               /* e before a doubled consonant, not in the accented syllable */
-            continue;
-        }
-        if (s == V_i || s == V_y || s == V_u) {
-            if (lengthen && stressed && FL_CONV(FL_C_CA_LEN)) {
-                x->ph[k].s = (uint8_t)long_of(s);
-            } else if (closed && ((stressed && !lengthen) || (weak && nsyl == 1)) && FL_CONV(FL_C_CA)) {
-                x->ph[k].s = s == V_i ? V_I : s == V_y ? V_Y : V_U;
-            }
-            continue;
-        }
-        if (s == V_c) {
-            if (stressed && lengthen && c1 == P_r && FL_CONV(FL_C_CA_LEN))
-                x->ph[k].s = (uint8_t)long_of(V_c);
-            continue;
-        }
-        if (s == V_o || s == V_an || s == V_En || s == V_on || s == V_oen) {
-            if (stress[syl[k]] != 2 && !weak && FL_CONV(FL_C_CA_LEN))
-                x->ph[k].s = (uint8_t)long_of(s);
-            continue;
-        }
-        if ((s == V_eu || s == V_oe) && stressed && !weak && FL_CONV(FL_C_CA_LEN))
-            x->ph[k].s = (uint8_t)long_of(s);
     }
 }
 
@@ -1156,7 +1106,6 @@ static int clitic(const uint8_t *w, int n, fl_ph *out)
             while (t[k].ph[np] != 255) {
                 out[np].s = t[k].ph[np];
                 out[np].f = 0;
-                out[np].g = 0;
                 np++;
             }
             return np;
@@ -1243,9 +1192,11 @@ static int word_pron_with(const clarus_langdata *d, const uint8_t *w0, size_t n0
         unsigned fi = x->n > 0 ? fl_func_info(d, x->w, (size_t)x->n, cls) : 0;
 
         function_word = (fi & FI_WEAK) != 0 || (npre > 0 && x->n == 0);      /* an elided clitic is one */
-        pausal = (fi & FI_PAUSAL) != 0;
+        pausal = (fi & FI_PAUSAL) != 0 && !(x->n == 4 && memcmp(x->w, "cinq", 4) == 0);
         x->vend = (fi & FI_VEND) != 0;
-        liaison_class = (fi & FI_LIA) != 0;
+        liaison_class = (fi & FI_LIA) != 0 ||
+                        (x->n == 7 && memcmp(x->w, "comment", 7) == 0 && c && c->next && c->nnext == 5 &&
+                         memcmp(c->next, "allez", 5) == 0);
         if (fi == 0 && x->n > 3) {
             /* the feminine and plural of a prenominal adjective make the liaison as it does */
             static const int cutn[] = { 2, 1 };
@@ -1279,7 +1230,13 @@ static int word_pron_with(const clarus_langdata *d, const uint8_t *w0, size_t n0
     }
     x->ca = c != NULL && c->dialect == FL_CA;
     x->weak = function_word;
-    scan(x);
+    if (x->n == 2 && memcmp(x->w, "eu", 2) == 0)
+        put(x, V_y, 0);                                             /* past participle of avoir */
+    else if (x->n == 2 && memcmp(x->w, "qu", 2) == 0 && !hyph && !npre) {
+        put(x, P_k, 0);
+        put(x, V_y, 0);
+    } else
+        scan(x);
     mute_e(x);
     if (x->ca && FL_CONV(FL_C_CA))
         ca_affricates(x);                                          /* C-CA */
@@ -1407,8 +1364,11 @@ static int word_pron_with(const clarus_langdata *d, const uint8_t *w0, size_t n0
         }
         for (int s = 0; s < nsyl; s++)
             stress[s] = 0;
-        /* in Canada the stress digit of a monosyllable follows its level once the plan has one (C-STRESS) */
-        if (!(nsyl == 1 && (c != NULL && c->have_level && x->ca && FL_CONV(FL_C_STRESS) ? c->level == -1 : function_word)))
+        /* Isolated function words need a voiced nucleus, including when
+           reading one word at a time. In a phrase retain the weak forms. */
+        bool isolated = c && c->have_level && !c->prev && !c->next;
+        bool weak = c && c->have_level && x->ca && FL_CONV(FL_C_STRESS) ? c->level == -1 : function_word;
+        if (isolated || (c && c->have_level && c->level == 2) || nsyl != 1 || !weak)
             stress[last] = 1;
         if (nsylc >= 3 && last > 0)
             stress[0] = 2;
@@ -1430,7 +1390,7 @@ static int word_pron_with(const clarus_langdata *d, const uint8_t *w0, size_t n0
                     if (clarus_buf_putc(out, (char)('0' + stress[syl[k]])) != 0)
                         return CLARUS_E_NOMEM;
                 }
-                if (print_sym(out, x->ca && x->ph[k].s == V_oe && (x->ph[k].f & PF_HOLD) ? V_AE : x->ph[k].s) != 0)
+                if (print_sym(out, x->ph[k].s) != 0)
                     return CLARUS_E_NOMEM;
             }
         }

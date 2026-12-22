@@ -355,6 +355,19 @@ static int32_t style_lead(const ctx *c, const clarus_seg *g, int32_t d)
 }
 #endif
 
+/* Use a short comma before a reporting clause, before speed scaling.
+   Explicit and supplied pauses bypass the model. */
+static int nominal_pause(const ctx *c, uint32_t i, const clarus_break *b, const int32_t *vec, int32_t *ms)
+{
+    int rc = ask(c->L, "pause.nominal", vec, ms);
+    if (!rc && *ms > 50 && !b->in_phrase && b->text[0] == ',' && i > 0) {
+        uint32_t next = (uint32_t)c->s->seg[i - 1].phrase + 1;
+        if (next < c->s->nphrase && clarus_us_tag(c->L, c->s->phrase[next].nuclear))
+            *ms = 50;
+    }
+    return rc;
+}
+
 /* lead_of's feature vectors, on the scratch stack (base/scratch.h). */
 struct lead_tmp {
     int32_t vec[CLARUS_FEAT_MAX];
@@ -381,7 +394,7 @@ static int lead_of_with(ctx *c, uint32_t i, bool final, struct lead_tmp *t)
             if (c->given != NULL && c->given->nominal != NULL)
                 rc = c->given->nominal(c->given->ctx, c->s, i, &ms);
             else
-                rc = ask(c->L, "pause.nominal", vec, &ms);
+                rc = nominal_pause(c, i, b, vec, &ms);
             if (rc < 0)
                 return rc;
             b->ms = ms < 0 ? 0 : ms;
@@ -776,6 +789,17 @@ int clarus_dur_syllable(const clarus_langdata *L, clarus_stretch *s, uint32_t sy
             return rc;
     if (h >= 0 && (rc = nucleus_of(&c, a, b, (uint32_t)h)) != 0)
         return rc;
+    /* The l of unstressed US "xl" belongs to the nucleus. Its span can
+       shrink again in step 3. As for syllabic L, keep it and its coda
+       (the z in "samples") on the frame clock even at the fastest rates. */
+    if (given == NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010000u &&
+        y->stress == 0 && h >= 0 && (uint32_t)h + 1 < b &&
+        (feats(L, &s->seg[h]) & CLARUS_FT_REDUCED) && (feats(L, &s->seg[h + 1]) & CLARUS_FT_LATERAL)) {
+        uint32_t l = (uint32_t)h + 1;
+        s->seg[l].dur = no_less_than(s->seg[l].dur, L->inv.facts->period_ms);
+        if (l + 1 < b)
+            s->seg[l + 1].dur = no_less_than(s->seg[l + 1].dur, L->inv.facts->period_ms);
+    }
     for (uint32_t i = a; i < b; i++) {
         s->seg[i].start = st->clock;
         st->clock += s->seg[i].dur;
@@ -804,7 +828,7 @@ int clarus_dur_pause(const clarus_langdata *L, clarus_stretch *s, uint32_t seg, 
     if (b != NULL && b->pause == CLARUS_PAUSE_BOUNDARY && b->ms == CLARUS_MS_MODEL) {
         int32_t ms = 0;
         clarus_feat_pause(L, s, seg, st, vec);
-        if ((rc = ask(L, "pause.nominal", vec, &ms)) != 0)
+        if ((rc = nominal_pause(&c, seg, b, vec, &ms)) != 0)
             return rc;
         b->ms = ms < 0 ? 0 : ms;
     }

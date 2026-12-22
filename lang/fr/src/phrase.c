@@ -343,12 +343,14 @@ int fl_phrase(clarus_front *fe, clarus_stretch *u)
             bool last = i + 1 == nw;
             int lvl;
 
-            if (wd->clitic) {
+            if (u->nword == 1) {
+                lvl = 2;
+            } else if (wd->clitic) {
                 lvl = -1;
             } else if ((wd->fi & FI_WEAK) != 0) {
-                lvl = -1;
-                if (last && !cls_is(wd, "pron-subj") && !cls_is(wd, "pron-obj") && !cls_is(wd, "neg"))
-                    lvl = 2;
+                /* A phrase-final pronoun carries stress in inversion
+                   and after a preposition (allez-vous, pour vous). */
+                lvl = last && !cls_is(wd, "neg") ? 2 : -1;
             } else if (last) {
                 lvl = 2;
             } else if (cls_is(wd, "semiaux") && FL_CONV(FL_C_MODAL)) {

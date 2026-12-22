@@ -3,8 +3,8 @@
  *
  * Syllables divide by maximal onset (Kahn 1976; Giegerich 1992 ch. 6), respecting prefix and
  * compound boundaries and EN_CV_* adjustments. US English applies intervocalic/post-r t/d flapping
- * to F, syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/, and the
- * syllabic lateral for the schwa and l of a final stop + l (simple -> .1sIm.0pL).
+ * to F and syllabic /n/ coalescence (didn't -> .1dI.0dNt) with glottalization of preceding /t/.
+ * Final schwa + l stays two phones (simple -> .1sIm.0pxl).
  */
 #include <string.h>
 
@@ -531,20 +531,22 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
         unstressed_prev = w->st[p] == 0 && seen_prim && !(p >= 1 && w->ph[p - 1] == 'F');
         if (!stressed_prev && !unstressed_prev)
             continue;
-        /* the syllabic n: stressed vowel + t or d, schwa, n, then the end or a consonant.
-           When EN_CV_US_GLOTTAL is masked (clarity >= 1), keep crisp tXn/dXn and do not fall
-           through into flapping. */
-        if (stressed_prev &&
-            i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
+        /* Syllabic n after t or in a negative contraction (didn't, shouldn't've).
+           Elsewhere d flaps before the vowel (garden, sudden). Clarity modes keep
+           crisp tXn/dXn in both cases. */
+        if (stressed_prev && i + 2 < w->n && (w->ph[i + 1] == 'x' || w->ph[i + 1] == 'X') && w->st[i + 1] == 0 &&
             w->ph[i + 2] == 'n' && (i + 3 == w->n || !en_is_nucleus(w->ph[i + 3])) &&
             !w->part[i + 1] && !w->part[i + 2] &&
             !(i + 3 == w->n && ends(letters, n, "in'"))) {
-            if (!(off & EN_CV_US_GLOTTAL)) {
+            if (off & EN_CV_US_GLOTTAL)
+                continue;
+            if (c == 't' || ends(letters, n, "dn't") || ends(letters, n, "dn't've") ||
+                ends(letters, n, "dnt")) {
                 w->ph[i + 1] = 'N';
                 del(w, i + 2);
                 if (c == 't') w->ph[i] = '?';
+                continue;
             }
-            continue;
         }
         /* the flap: t or d alone between the vowel (or its r) and an unstressed flappable nucleus
            (reduced x/X/R, -ing / open I, or open/inflected i/o — never full vowels like -tel/-tEk/-tUrd
@@ -569,35 +571,6 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
             w->ph[i] = 'F';
             w->part[i] = 1;             /* en_wp_syllabify, after this, starts the syllable there */
             w->part[i + 1] = 0;
-        }
-    }
-}
-
-/* The syllabic lateral: where British English says L after a stop at the end of a word (simple
-   .1sIm.0pL, little .1lI.0tL, tables .1te.0bLz, handled .1hAn.0dLd; never inside a word, as in
-   settlement or middleman), the lexicon and the rules give US English x l, whose x is an open "uh"
-   before the dark l. The US models take their L from the British ones, so the US rules say L there
-   too, and after a fricative or an affricate as well (level .1lE.0vL, pencil, special, angel), where
-   American English says it as much (British keeps x l there) and the British trees time it as after a
-   stop. Not after a nasal, where those trees, which never met one before L, cut it to a third (channel
-   keeps .0nxl), nor after the flap, which they never met before L either and release like a t: the L
-   would start with a burst of noise and no voicing (bottle keeps .1ba.0Fxl), nor after r (moral).
-   Runs after the flap, which needs the vowel. */
-static void rules_us_dark_l(en_wp *w, unsigned off)
-{
-    if (off & EN_CV_US_DARK_L)
-        return;
-    for (int i = 1; i + 1 < w->n; i++) {
-        int after = i + 2;                      /* the first sound after the l */
-
-        if (w->ph[i] != 'x' || w->st[i] != 0 || w->syl[i] || w->part[i] ||
-            strchr("pbtdkgfvTDszSZCJ", w->ph[i - 1]) == NULL || w->ph[i + 1] != 'l' || w->syl[i + 1])
-            continue;
-        if (after < w->n && !w->syl[after] && (w->ph[after] == 'z' || w->ph[after] == 'd'))
-            after++;
-        if (after == w->n) {
-            w->ph[i] = 'L';
-            del(w, i + 1);
         }
     }
 }
@@ -631,6 +604,22 @@ static void rules_gb(en_wp *w, const uint8_t *letters, size_t n)
         if (w->ph[i] == 'c' && i + 2 < w->n && w->ph[i + 1] == 'l' &&
             ((alt && w->ph[i + 2] == 't') || (fals && w->ph[i + 2] == 's')))
             w->ph[i] = '@';
+        if (i == 0 || w->st[i] != 0)
+            continue;
+        /* One centring diphthong in fire, require, tired and their
+           inflections. Keep hiatus in words such as via and science. */
+        if (w->ph[i] == 'x' && w->ph[i - 1] == 'Y' &&
+            (ends(letters, n, "ire") || ends(letters, n, "ires") || ends(letters, n, "ired") ||
+             ends(letters, n, "irely") || ends(letters, n, "ireless")))
+            w->join[i] = 1;
+        if (w->ph[i] == 'X' && w->ph[i - 1] == 'v' && i + 2 == w->n &&
+            w->ph[i + 1] == 'n' && ends(letters, n, "ven"))
+            w->ph[i] = 'x';
+        /* Inflected sibilants: images, changes, messages. */
+        if (w->ph[i] == 'x' && i + 2 == w->n && w->ph[i + 1] == 'z' &&
+            (w->ph[i - 1] == 'J' || w->ph[i - 1] == 'C' || w->ph[i - 1] == 'S') &&
+            ends(letters, n, "es"))
+            w->ph[i] = 'X';
     }
 }
 
@@ -646,9 +635,20 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
     en_wp_syllabify(w, off);
     rules_vowels(w, letters, n, off);
     if (dia == EN_US) {
+        /* Mc- has the higher reduced vowel even when there is no written vowel.
+           In a consonant + -son ending, the schwa stays low despite the final n
+           (Jackson, Anderson, persons, but not lesson or bison). */
+        if (w->n >= 2 && starts(letters, n, "mc") && w->ph[0] == 'm' &&
+            w->ph[1] == 'x' && w->st[1] == 0)
+            w->ph[1] = 'X';
+        size_t stem = n - (ends(letters, n, "sons") ? 1u : ends(letters, n, "son's") ? 2u : 0u);
+        int end = w->n - (w->n && w->ph[w->n - 1] == 'z');
+        if (stem > 3 && ends(letters, stem, "son") && !vowel_letter(letters[stem - 4]) &&
+            letters[stem - 4] != 's' && end >= 3 && w->ph[end - 3] == 's' &&
+            w->ph[end - 2] == 'X' && w->st[end - 2] == 0 && w->ph[end - 1] == 'n')
+            w->ph[end - 2] = 'x';
         rules_us_stops(w, letters, n, off);
         en_wp_syllabify(w, off);
-        rules_us_dark_l(w, off);
     }
 }
 

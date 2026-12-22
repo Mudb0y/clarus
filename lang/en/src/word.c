@@ -1460,7 +1460,6 @@ static int vowel_preferred(const clarus_langdata *L, const uint8_t *k, size_t n,
     (void)L;
     *ra = *a;
     *rb = *b;
-    off |= EN_CV_US_DARK_L;                     /* the pairs compare the schwa, not the L it makes with l */
     en_wp_stress(ra);
     en_wp_rules(ra, EN_US, k, n, off);
     en_wp_stress(rb);
@@ -1780,17 +1779,16 @@ static int function_word_with(clarus_front *fe, const clarus_stretch *u, uint32_
         w->syl[0] = 1;
         w->join[0] = 0;
     }
-    /* US English should keeps its U when reduced: after S an x sounds like I ("shid") */
-    if (u->word[word].accent == reduced &&
-        !(en_dialect_of(fe) == EN_US && w->n >= 2 && w->ph[0] == 'S' && w->ph[1] == 'U'))
+    if (u->word[word].accent == reduced)
         (void)en_wp_weaken(w);
     else if (en_dialect_of(fe) == EN_US && w->n >= 2 && w->ph[w->n - 1] == 'r' &&
-             en_is_nucleus(w->ph[w->n - 2]) && en_func_lookup_pack(L, k, m, &cls, &attr, NULL) &&
-             cls == EN_C_POSS && (attr & EN_A_WEAK) != 0)
-        (void)en_wp_weaken(w);  /* unstressed your is yer (.0yR) in American English */
+             en_is_nucleus(w->ph[w->n - 2]) &&
+             ((m == 6 && memcmp(k, "you're", 6) == 0) ||
+              (en_func_lookup_pack(L, k, m, &cls, &attr, NULL) && cls == EN_C_POSS && (attr & EN_A_WEAK))))
+        (void)en_wp_weaken(w);  /* unstressed your and you're are both yer (.0yR) */
     else if (w->n >= 3 && w->ph[w->n - 1] == 'd' && w->ph[w->n - 2] == 'n' &&
              en_is_nucleus(w->ph[w->n - 3]) &&
-             (word == 0 || u->word[word - 1].phrase != u->word[word].phrase))
+             (word == 0 ? en_dialect_of(fe) != EN_US : u->word[word - 1].phrase != u->word[word].phrase))
         w->n--;      /* drop final /d/ on phrase-initial `and` (weak form, roach-2009 ch. 12) */
     return en_wp_print(w, out) == 0 ? 1 : CLARUS_E_NOMEM;
 }

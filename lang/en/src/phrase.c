@@ -71,7 +71,7 @@ bool en_func_lookup_pack(const void *ctx, const uint8_t *s, size_t n, uint8_t *c
     static const struct { const char *name; uint16_t bit; } A[] = {
         { "sub", EN_A_OPENER }, { "particle", EN_A_PARTICLE }, { "deictic", EN_A_STEP },
         { "weak", EN_A_WEAK }, { "nonpers", EN_A_NONPERS }, { "semi", EN_A_SEMI },
-        { "obj", EN_A_OBJ } };
+        { "obj", EN_A_OBJ }, { "full", EN_A_FULL } };
     size_t size = 0, len = 0;
     const clarus_pk_table *t = func_table((const clarus_langdata *)ctx, &size);
     int row, c;
@@ -248,7 +248,7 @@ static int gather(clarus_front *fe, clarus_stretch *u, en_pw **wp, en_pp **pp)
         memcpy(p[k].mark, u->word[last].after, sizeof u->word[last].after);
         p[k].tone = tone_after(u, last);
     }
-    if (en_pros_plan(en_func_lookup_pack, d, w, u->nword, p, u->nphrase) != 0)
+    if (en_pros_plan(en_func_lookup_pack, d, w, u->nword, p, u->nphrase, en_dialect_of(fe) == EN_US) != 0)
         return CLARUS_E_INTERNAL;
     *wp = w, *pp = p;
     return 0;

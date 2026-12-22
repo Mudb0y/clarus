@@ -46,7 +46,7 @@ int main(void)
     say(ES_CASTILIAN, "tapra", ".1ta.0pra");
     say(ES_CASTILIAN, "tapta", ".1tap.0ta");
     say(ES_CASTILIAN, "atlo", ".1at.0lo");
-    say(ES_CASTILIAN, "contrasto", ".0kon.1tras.0to");
+    say(ES_CASTILIAN, "contrasto", ".0kon.1tra.0sto");
     /* the two dialects */
     say(ES_CASTILIAN, "cepo", ".1Te.0po");
     say(ES_LATAM, "cepo", ".1se.0po");

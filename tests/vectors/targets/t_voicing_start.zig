@@ -1,8 +1,9 @@
 //! A vowel after a consonant that holds the voicing off is voiced from the end
 //! of that silence. In US "with only" and British "that air" the vowel asked
 //! for its voicing too early, the track refused it, and the vowel was silent.
-//! US "with only" runs on without a silence between the two words.
-//! US "with many" once lost its voicing between the w and the i of with.
+//! US "with only" with the voiced th runs on without a silence between the two
+//! words, and "with many" keeps its voicing from the w to the i. The lexicon
+//! now gives US with the voiceless th, so the phrases spell the voiced one.
 const std = @import("std");
 const harness = @import("harness");
 
@@ -20,8 +21,8 @@ pub fn main(init: std.process.Init) !void {
     for ([_][]const u8{ "enus", "engb" }) |lang| {
         for ([_][]const u8{ "50", "100" }) |speed| {
             for ([_][]const u8{
-                "with only one left", "Go with old ones",  "with early birds", "with each one",
-                "smooth only once",   "that air is clean", "at any time",      "not even it",
+                "smooth only one left", "Go with old ones",  "with early birds", "with each one",
+                "smooth only once",     "that air is clean", "at any time",      "not even it",
             }) |text| {
                 const r = try t.run(&.{ stage, "-L", lang, "-s", speed, "--emit", l5, "--", text }, .{});
                 if (!r.ok()) t.fatal("clarus-stage failed: {s}", .{r.firstErr()});
@@ -36,8 +37,12 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     const l6 = t.fmt("L6={s}", .{path});
-    for ([_][]const u8{ "with only one", "with early rain", "with own rum", "with even more", "with aim", "a mirage over rome", "with many men", "with love", "with no rain", "with you" }) |text| {
-        const r = try t.run(&.{ stage, "-L", "enus", "--emit", l6, "--", text }, .{});
+    for ([_][]const u8{
+        "`00 `[.0wXD] only one", "`00 `[.0wXD] early rain", "`00 `[.0wXD] own rum",  "loathe even more",
+        "loathe aim",            "a mirage over rome",      "`00 `[.0wXD] many men", "`00 `[.0wXD] love",
+        "`00 `[.0wXD] no rain",  "`00 `[.0wXD] you",
+    }) |text| {
+        const r = try t.run(&.{ stage, "-L", "enus", "-A", "--emit", l6, "--", text }, .{});
         if (!r.ok()) t.fatal("clarus-stage failed: {s}", .{r.firstErr()});
         var silent_at: ?[]const u8 = null;
         var rows = harness.lines(try t.read(path));

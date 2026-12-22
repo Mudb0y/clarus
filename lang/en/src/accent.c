@@ -19,8 +19,8 @@ int en_class_of_name(const uint8_t *name, size_t n)
 
 /* Base accent level of a function word. A word gets `reduced` when spoken in its weak form, and
    `weak` (full vowel) otherwise. Weak-form eligibility comes from roach-2009 ch. 12 (`EN_A_WEAK`)
-   or a lexicon entry with a reduced vowel (`EN_A_LEXWEAK`); mid-phrase reduction defaults are set
-   per grammatical class. */
+   or a lexicon entry with a reduced vowel (`EN_A_LEXWEAK`). EN_A_FULL keeps the full vowel
+   even when the lexicon has a reduced variant. */
 static uint8_t base_level(int c, uint16_t attr)
 {
     static const struct { uint8_t cls, need; } R[] = {
@@ -38,7 +38,7 @@ static uint8_t base_level(int c, uint16_t attr)
         { EN_C_QUANT,    0 },
     };
 
-    if (!(attr & (EN_A_WEAK | EN_A_LEXWEAK)))
+    if ((attr & EN_A_FULL) || !(attr & (EN_A_WEAK | EN_A_LEXWEAK)))
         return EN_ACC_WEAK;
     for (unsigned i = 0; i < sizeof R / sizeof R[0]; i++)
         if (R[i].cls == c && (attr & R[i].need) == R[i].need)
@@ -369,7 +369,7 @@ static bool like_verb_subject(const en_pw *w, uint32_t w0, uint32_t k)
 /* Context inside the phrase: do, that, there, light nouns, and content words standing where a verb
    stands. In order, so that a word looks at the word before as already settled and at the word
    after as the table has it. */
-static void settle(en_pw *w, uint32_t w0, uint32_t n)
+static void settle(en_pw *w, uint32_t w0, uint32_t n, bool us)
 {
     for (uint32_t k = 0; k < n; k++) {
         en_pw *x = &w[w0 + k];
@@ -470,7 +470,11 @@ static void settle(en_pw *w, uint32_t w0, uint32_t n)
             /* no preposition follows a subject, a modal or a negative: a verb spelt as one (like);
                but a word with a weak form is a function word. One that can be a particle is one
                when no noun phrase follows it */
-            if (pv != NULL && !(x->attr & EN_A_WEAK) &&
+            if (us && (eq(x, "down") || eq(x, "out") || eq(x, "off")))
+                x->cls = EN_C_PARTICLE;
+            else if (us && (eq(x, "in") || eq(x, "on")) && nx != NULL && np_start(x, nx))
+                break;                       /* she is in the garden, you're on the list */
+            else if (pv != NULL && !(x->attr & (EN_A_WEAK | EN_A_FULL)) &&
                 (pv->cls == EN_C_MODAL || pv->cls == EN_C_NEG || pv->cls == EN_C_CONTR ||
                  (pv->cls == EN_C_PRO_SUBJ && (k == 1 || !object_before(w[w0 + k - 2].cls))) ||
                  (eq(x, "like") && nx != NULL && like_verb_subject(w, w0, k))))
@@ -506,6 +510,59 @@ static int64_t first_open(const en_pw *w, uint32_t a, uint32_t b)
         if (w[i].cls != EN_C_PREP && w[i].cls != EN_C_PREP_LONG && w[i].cls != EN_C_COORD)
             return i;
     return -1;
+}
+
+/* Short noun phrases in a reporting clause: a pronoun, a name or a
+   determiner and up to three words. Stop at a verb or a preposition,
+   so "she said she was tired" retains its own pitch movement. */
+static bool report_np(const en_pw *s, uint32_t n)
+{
+    if (n == 0 || n > 4)
+        return false;
+    if (n == 1)
+        return s->cls == EN_C_PRO_SUBJ || s->cls == EN_C_PRO_IT || s->cls == EN_C_PRO_OBJ ||
+               s->cls == EN_C_REFL || s->cls == EN_C_HER || s->cls == EN_C_CONTENT;
+    if (s->cls == EN_C_ART || s->cls == EN_C_POSS || s->cls == EN_C_HER) {
+        /* Only allow light modifiers. Keep a full accent on descriptive
+           groups such as "the white rabbit" or "the king of England". */
+        static const char *const modifiers[] = { "old", "little", "small", "big", "tall", "very", NULL };
+        for (uint32_t j = 1; j + 1 < n; j++)
+            if (!in_list(&s[j], modifiers))
+                return false;
+        return s[n - 1].cls == EN_C_CONTENT;
+    }
+    return n == 2 && s->cap && s->cls == EN_C_CONTENT && s[1].cap && s[1].cls == EN_C_CONTENT;
+}
+
+/* US dialogue can end in "said the old man", "Anna said quietly" or
+   "she said to him". An intervening comma starts a new accent group. */
+static bool us_report(const en_pw *s, uint32_t n)
+{
+    if (n < 2 || n > 5)
+        return false;
+    /* A name can also end in -ly ("said Emily"). */
+    if (n > 2 && ((!s[n - 1].cap && ends_in(&s[n - 1], "ly")) || eq(&s[n - 1], "again"))) {
+        n--;
+        if (n > 1 && eq(&s[n - 1], "very"))
+            n--;
+    }
+    if (n < 2)
+        return false;
+    if ((s->attr & EN_A_REPORT) && (eq(s, "said") || ends_in(s, "ed"))) {
+        if (n >= 4 && eq(&s[2], "to"))
+            return report_np(s + 1, 1) && report_np(s + 3, n - 3);
+        return report_np(s + 1, n - 1);
+    }
+    for (uint32_t j = 1; j < n; j++) {
+        if (!eq(&s[j], "said") && !eq(&s[j], "asked") && !eq(&s[j], "say"))
+            continue;
+        if (!report_np(s, j))
+            return false;
+        if (j + 1 == n)
+            return true;
+        return eq(&s[j + 1], "to") && report_np(s + j + 2, n - j - 2);
+    }
+    return false;
 }
 
 /* True if `ph` is a short reporting clause ("she said", "said John", "she told him", "she said
@@ -557,7 +614,7 @@ static bool is_report_phrase(const en_pw *w, const en_pp *ph, bool after_qx)
 
 /* The phrase codes of the phrases p[a .. b), one sentence. Returns the word that is a question's
    question word, or -1. */
-static int64_t sentence_codes(const en_pw *w, en_pp *p, uint32_t a, uint32_t b)
+static int64_t sentence_codes(const en_pw *w, en_pp *p, uint32_t a, uint32_t b, bool us)
 {
     const en_pp *qph = NULL;
     bool whq = false, orq = false;
@@ -617,7 +674,9 @@ static int64_t sentence_codes(const en_pw *w, en_pp *p, uint32_t a, uint32_t b)
             bool after_comma = mark_has(&p[k - 1], ',') && p[k - 1].nuc != EN_PN_TAG;
             bool after_qx = mark_has(&p[k - 1], '?') || mark_has(&p[k - 1], '!');
 
-            if ((after_comma || after_qx) && is_report_phrase(w, ph, after_qx))
+            bool report = us && after_comma ? last && us_report(fw, ph->n) :
+                          (after_comma || after_qx) && is_report_phrase(w, ph, after_qx);
+            if (report)
                 ph->nuc = EN_PN_TAG, ph->bnd = 1;
         }
         ph->brk = ((last || mark_has(ph, '.') || mark_has(ph, ':')) &&
@@ -687,13 +746,13 @@ static void break_marks(en_pw *w, uint32_t a, uint32_t b)
     }
 }
 
-static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
+static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens, bool us)
 {
     const uint32_t a = ph->w0, b = ph->w0 + ph->n;
     bool full = false;                  /* the last accent earlier in the clause was a full one */
     int64_t cand_last = -1, cand_prev = -1, nuc = -1, forced = -1;
 
-    settle(w, a, ph->n);
+    settle(w, a, ph->n, us);
     for (uint32_t i = a; i < b; i++) {
         en_pw *x = &w[i];
         int c = x->cls;
@@ -725,11 +784,21 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
         } else if (c == EN_C_CONTR && (x->attr & EN_A_STEP)) {
             x->acc = EN_ACC_UNACCENTED;     /* the contraction of existential there */
         } else if (c == EN_C_DEM && i == a && opens && !(x->attr & EN_A_THAT)) {
-            x->acc = EN_ACC_ACCENTED;       /* a demonstrative of the table that opens its sentence */
+            /* A subject before be ("this is") has less prominence than a
+               determiner ("this computer"). */
+            x->acc = us && i + 1 < b && (w[i + 1].cls == EN_C_BE_SG || w[i + 1].cls == EN_C_BE)
+                     ? EN_ACC_UNACCENTED : EN_ACC_ACCENTED;
             full = true;
         } else if ((c == EN_C_SUB || c == EN_C_BE) && x->vowel == 0 && x->n > 0) {
             x->acc = EN_ACC_UNACCENTED;     /* a subordinator or a form of be of more than one
                                                syllable (because, whether, unless; being) */
+        } else if (us && eq(x, "just") && i + 1 < b && (i == a || w[i - 1].cls != EN_C_ART)) {
+            x->acc = EN_ACC_WEAK;         /* just a moment, I just saw it */
+        } else if (us && (eq(x, "might") || eq(x, "about"))) {
+            x->acc = EN_ACC_UNACCENTED;
+        } else if (us && eq(x, "then") && i + 1 < b) {
+            x->acc = EN_ACC_ACCENTED;
+            full = true;
         } else if (content_like(x) && (x->attr & EN_A_STEP) && i + 1 < b) {
             x->acc = EN_ACC_UNACCENTED;     /* a deictic adverb inside its phrase */
         } else if (content_like(x)) {
@@ -737,6 +806,11 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
             full = true;
         } else {
             x->acc = base_level(c, x->attr);
+            /* Keep the preposition's full vowel at a phrase opening (as, at)
+               or after an unstressed function word (it in, was in). */
+            if (us && c == EN_C_PREP && ((i == a && (eq(x, "as") || eq(x, "at"))) ||
+                (i > a && eq(x, "in") && w[i - 1].acc <= EN_ACC_WEAK)))
+                x->acc = EN_ACC_WEAK;
             /* stranded phrase-final preposition stays unaccented in its full form */
             if (i == b - 1 && b - a > 1 && (c == EN_C_PREP || c == EN_C_PREP_LONG))
                 x->acc = EN_ACC_UNACCENTED;
@@ -751,8 +825,15 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
                 x->acc = EN_ACC_WEAK;
         }
     }
-    if (qword >= a && qword < b)
-        w[qword].acc = EN_ACC_ACCENTED;             /* the question word of a question */
+    /* How usually leads into the next accent. Keep its question contour
+       even when the word itself is weak. What also opens exclamations. */
+    if (qword >= a && qword < b) {
+        if (!eq(&w[qword], "how") || (qword + 1 < b &&
+            (eq(&w[qword + 1], "many") || eq(&w[qword + 1], "much"))))
+            w[qword].acc = EN_ACC_ACCENTED;
+    } else if (us && opens && eq(&w[a], "what")) {
+        w[a].acc = EN_ACC_ACCENTED;
+    }
     /* explicit emphasis annotations override default word accent levels */
     for (uint32_t i = a; i < b; i++) {
         en_pw *x = &w[i];
@@ -780,6 +861,13 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
         for (uint32_t i = a; i < b; i++)
             if (verbal_fn(w[i].cls))
                 t = i;
+        /* In a wh-question a content word before the final copula
+           carries the fall: "what TIME is it?", but "what IS it?". */
+        if (ph->type == EN_PT_WH_QUESTION && t > cand_last && cand_last > qword &&
+            w[t].emph == EN_EMPH_NONE &&
+            (w[t].cls == EN_C_BE_SG || w[t].cls == EN_C_BE) && t + 2 == b &&
+            leaning(w[t + 1].cls) && !eq(&w[cand_last], "one") && !eq(&w[cand_last], "much"))
+            t = -1;
         if (t >= 0 && t > cand_last) {
             bool lean = true;
             for (uint32_t j = (uint32_t)t + 1; j < b; j++)
@@ -788,6 +876,13 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
                 cand_prev = cand_last, cand_last = t;
         }
     }
+    /* Direct questions ending in a demonstrative focus it ("what is
+       THAT?"). A preceding noun keeps that role in "what COLOR is that?". */
+    if (qword >= a && qword < b && ph->type == EN_PT_WH_QUESTION &&
+        b == qword + 3 && (w[b - 2].cls == EN_C_BE_SG || w[b - 2].cls == EN_C_BE) &&
+        (w[b - 1].cls == EN_C_DEM || (eq(&w[qword], "how") && eq(&w[b - 1], "you"))) &&
+        w[b - 1].emph == EN_EMPH_NONE)
+        cand_last = b - 1;
     /* standalone question tag (quirk-1985 ch. 11): after a negative operator or do, accent falls on
        the pronoun and the operator stays weak */
     if (b - a == 2 && w[a].emph == EN_EMPH_NONE && w[a + 1].emph == EN_EMPH_NONE &&
@@ -814,7 +909,14 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
         nuc = forced;
     } else if (cand_last >= 0) {
         nuc = cand_last;
-        if ((w[nuc].attr & EN_A_STEP) && cand_prev >= 0) {
+        /* Again trails a content word ("start again") but carries the
+           accent after a pronoun or try ("try again", "play it again"). */
+        bool trailing = us && cand_prev >= 0 &&
+                        cand_prev == nuc - 1 &&
+                        ((eq(&w[nuc], "about") && w[cand_prev].cls != EN_C_WH) ||
+                         (eq(&w[nuc], "again") &&
+                          !eq(&w[cand_prev], "try") && !eq(&w[cand_prev], "tried")));
+        if (((w[nuc].attr & EN_A_STEP) || trailing) && cand_prev >= 0) {
             w[nuc].acc = EN_ACC_UNACCENTED;
             nuc = cand_prev;
         }
@@ -832,11 +934,16 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
     }
     /* rising questions deaccent the accented word immediately preceding the nucleus */
     if ((ph->type == EN_PT_YES_NO || ph->type == EN_PT_DOUBLE_QUESTION) && nuc >= 0) {
-        for (int64_t j = nuc - 1; j >= a; j--)
+        for (int64_t j = nuc - 1; j >= a; j--) {
+            /* In US questions only an adjacent accent competes with the
+               rise. Keep "see" prominent in "did you see the dog?". */
+            if (us && w[j].acc <= EN_ACC_WEAK)
+                break;
             if (w[j].acc >= EN_ACC_MINOR) {
                 w[j].acc = EN_ACC_UNACCENTED;
                 break;
             }
+        }
     }
     /* single-word phrases retain nuclear w_accent internally without emitting a nuclear accent mark */
     bool bare = ph->n == 1 && w[a].acc == EN_ACC_NUCLEAR && w[a].emph == EN_EMPH_NONE;
@@ -877,7 +984,7 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens)
     break_marks(w, a, b);
 }
 
-int en_pros_plan(en_func_lookup look, const void *ctx, en_pw *w, uint32_t nw, en_pp *p, uint32_t np)
+int en_pros_plan(en_func_lookup look, const void *ctx, en_pw *w, uint32_t nw, en_pp *p, uint32_t np, bool us)
 {
     uint32_t next = 0, s0 = 0;
 
@@ -899,10 +1006,10 @@ int en_pros_plan(en_func_lookup look, const void *ctx, en_pw *w, uint32_t nw, en
                          k + 1 < np && is_report_phrase(w, &p[k + 1], true);
 
         if ((sentence_mark(&p[k]) && !qx_report) || k == np - 1) {
-            int64_t qword = sentence_codes(w, p, s0, k + 1);
+            int64_t qword = sentence_codes(w, p, s0, k + 1, us);
 
             for (uint32_t j = s0; j <= k; j++)
-                word_levels(w, &p[j], qword, j == s0);
+                word_levels(w, &p[j], qword, j == s0, us);
             s0 = k + 1;
         }
     }

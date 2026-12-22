@@ -178,6 +178,9 @@ static int number_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, co
     size_t ci = *used;
     if (ci < n && m[ci].tag[0] == 'S' && ja_feat_is(&m[ci], 2, "助数詞"))
         counter = &m[ci];
+    bool minutes = ci < n && m[ci].e == m[ci].b + 1 && t->cp[m[ci].b] == 0x5206 && !frac_e;
+    if (minutes)
+        counter = &m[ci];
     if (nd > 1 && tmp->digits[0] == 0) {
         /* a digit string: two digits a phrase, two and five long */
         for (int i = 0; i < nd; i += 2) {
@@ -248,7 +251,7 @@ static int number_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, co
     /* a numeral and counter that the dictionary has as one word (the native series hitotsu,
        the days futsuka, the persons hitori ...): that word whole, from the dictionary */
     const ja_morph *after = *used < n && m[*used].tag[0] == 'S' ? &m[*used] : NULL;
-    if (after != NULL && !frac_e && nd <= 2 && rest == 0) {
+    if (after != NULL && !frac_e && !minutes && nd <= 2 && rest == 0) {
         const ja_morph *counter1 = after;
         int v = nd == 2 ? tmp->digits[0] * 10 + tmp->digits[1] : tmp->digits[0];
         uint32_t key[8];
@@ -272,8 +275,24 @@ static int number_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, co
             }
         }
     }
-    /* the counter */
-    if (counter != NULL) {
+    /* 分 alternates fun / pun. One, six, eight and multiples of ten
+       shorten the preceding numeral and geminate p, including in clocks. */
+    if (minutes) {
+        piece *p = &tmp->merged[nm - 1];
+        int last = tmp->digits[nd - 1];
+        bool cut = last == 1 || last == 6 || last == 8 || (last == 0 && nd >= 2 && tmp->digits[nd - 2]);
+        if (cut && p->k.n > 0)
+            p->k.c[p->k.n - 1] = 0x30C3;
+        int len = kmorae(ids, &p->k, tmp->mo, JA_MAX_MORA);
+        if (len < 0)
+            return len;
+        p->nucleus = len;
+        while (p->nucleus && tmp->mo[p->nucleus - 1].kind != JA_MORA_PLAIN)
+            p->nucleus--;
+        kput(&p->k, cut || last == 3 || last == 4 || last == 0 ? "プン" : "フン");
+        e = counter->e;
+        (*used)++;
+    } else if (counter != NULL) {
         piece *p = &tmp->merged[nm - 1];
         int L = 0;
         {

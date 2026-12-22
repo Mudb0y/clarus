@@ -779,14 +779,26 @@ int zh_process_stream(const zh_state *st, const zh_dec_stream *ds, const clarus_
 {
     uint32_t i = 0;
     bool pend_p40 = false;
-    int32_t pending_ctl[8];
-    uint8_t n_pend_ctl = 0;
+    int32_t *pending_ctl = NULL;
+    uint32_t n_pend_ctl = 0, count = 0;
 
     *out_items = 0;
     *out_bytes = (uint32_t)in->first_byte;
 
     if (!ds->complete && !has_pending_end_punct(ds, 0) && ds->n < 200)
         return 0; /* wait for complete utterance or sentence boundary */
+
+    /* One ordered slice per word, including explicit readings. The voice
+       setup preceding the first word alone can exceed eight controls.
+       The stretch builder enforces the total control limit. */
+    for (uint32_t j = 0; j < ds->n; j++)
+        if (ds->v[j].ctl_idx >= 0)
+            count++;
+    if (count) {
+        pending_ctl = clarus_arena_alloc(wl->arena, (size_t)count * sizeof *pending_ctl, _Alignof(int32_t));
+        if (!pending_ctl)
+            return CLARUS_E_NOMEM;
+    }
 
     while (i < ds->n) {
         if (st->env.cancelled != NULL && st->env.cancelled(st->env.ctx))
@@ -798,7 +810,7 @@ int zh_process_stream(const zh_state *st, const zh_dec_stream *ds, const clarus_
         /* Control items */
         if (cur->ctl_idx >= 0) {
             const clarus_ctl *c = &in->item[cur->ctl_idx].ctl;
-            if (c->kind == CLARUS_C_LANGUAGE) {
+            if (clarus_ctl_closes(c->kind)) {
                 *out_items = cur->item_idx;
                 *out_bytes = in->item[cur->ctl_idx].off;
                 break;
@@ -813,16 +825,7 @@ int zh_process_stream(const zh_state *st, const zh_dec_stream *ds, const clarus_
                 w->chars = cur->byte_end + c->src_len;
                 w->chars_src = 0u;
                 if (pend_p40) { w->pause_before_40 = true; pend_p40 = false; }
-                for (uint8_t pk = 0; pk < n_pend_ctl && w->nctl < 8; pk++) {
-                    const clarus_ctl *pc = &in->item[pending_ctl[pk]].ctl;
-                    if (pc->kind == CLARUS_C_EMPHASIS) {
-                        w->emph = 1u; w->accent = 4u; w->level = 4;
-                    }
-                    w->ctl_idx[w->nctl++] = pending_ctl[pk];
-                }
-                n_pend_ctl = 0;
-                if (w->nctl < 8)
-                    w->ctl_idx[w->nctl++] = cur->ctl_idx;
+                pending_ctl[n_pend_ctl++] = cur->ctl_idx;
                 if (prc == 1 && pr.nsyl > 0) {
                     for (uint32_t y = 0; y < pr.nsyl; y++) {
                         zh_syl sy;
@@ -842,12 +845,10 @@ int zh_process_stream(const zh_state *st, const zh_dec_stream *ds, const clarus_
                     zh_pinyin_to_syl("a", 1, 1, false, &sy);
                     if (!zh_word_add_syl(wl, w, &sy)) return CLARUS_E_NOMEM;
                 }
-                set_consumed(ds, in, i, out_items, out_bytes);
                 i++;
-                continue;
+                goto attach_ctls;
             }
-            if (n_pend_ctl < 8)
-                pending_ctl[n_pend_ctl++] = cur->ctl_idx;
+            pending_ctl[n_pend_ctl++] = cur->ctl_idx;
             set_consumed(ds, in, i, out_items, out_bytes);
             i++;
             continue;
@@ -1198,22 +1199,23 @@ int zh_process_stream(const zh_state *st, const zh_dec_stream *ds, const clarus_
         set_consumed(ds, in, i - 1u, out_items, out_bytes);
         if (n_pend_ctl > 0 && wl->n > wl_before) {
             zh_word *fw = &wl->w[wl_before];
-            for (uint8_t k = 0; k < n_pend_ctl && fw->nctl < 8; k++) {
+            for (uint32_t k = 0; k < n_pend_ctl; k++) {
                 const clarus_ctl *c = &in->item[pending_ctl[k]].ctl;
                 if (c->kind == CLARUS_C_EMPHASIS) {
                     fw->emph = 1u;
                     fw->accent = 4u;
                     fw->level = 4;
                 }
-                fw->ctl_idx[fw->nctl++] = pending_ctl[k];
             }
+            fw->ctl_idx = pending_ctl;
+            fw->nctl = n_pend_ctl;
+            pending_ctl += n_pend_ctl;
             n_pend_ctl = 0;
         }
     }
 
-    while (n_pend_ctl > 0 && wl->ntail_ctl < 8) {
-        wl->tail_ctl[wl->ntail_ctl++] = pending_ctl[--n_pend_ctl];
-    }
+    wl->tail_ctl = pending_ctl;
+    wl->ntail_ctl = n_pend_ctl;
     zh_postprocess_words(st, wl, NULL, 0, NULL);
     return 0;
 }

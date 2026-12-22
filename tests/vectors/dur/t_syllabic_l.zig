@@ -8,14 +8,21 @@ pub fn main(init: std.process.Init) !void {
     const stage = t.program("tools/clarus-stage");
     const path = t.tmpPath("segments");
     const emit = t.fmt("L3={s}", .{path});
+    const cases = [_]struct { text: []const u8, ending: []const u8 }{
+        .{ .text = "Samples", .ending = "xlz" },
+        .{ .text = "Here are some samples", .ending = "xlz" },
+        .{ .text = "`[.1sAm.0pLz]", .ending = "Lz" },
+        .{ .text = "Here are some `[.1sAm.0pLz]", .ending = "Lz" },
+    };
     for ([_][]const u8{ "100", "225", "250" }) |speed| {
-        for ([_][]const u8{ "Samples", "Here are some samples" }) |text| {
-            const r = try t.run(&.{ stage, "-L", "enus", "-p", "65", "-s", speed, "--emit", emit, "--", text }, .{});
+        for (cases) |case| {
+            const text = case.text;
+            const ending = case.ending;
+            const r = try t.run(&.{ stage, "-L", "enus", "-A", "-p", "65", "-s", speed, "--emit", emit, "--", text }, .{});
             if (!r.ok()) t.fatal("clarus-stage failed: {s}", .{r.firstErr()});
             var rows = harness.lines(try t.read(path));
             _ = rows.next(); // header
-            var previous_l = false;
-            var found_lz = false;
+            var matched: usize = 0;
             while (rows.next()) |row| {
                 // L3 columns 4 and 9 are the sound and its frame count.
                 var fields = std.mem.splitScalar(u8, row, '\t');
@@ -24,11 +31,13 @@ pub fn main(init: std.process.Init) !void {
                 for (0..4) |_| _ = fields.next();
                 const frames = fields.next() orelse continue;
                 const has_frames = try std.fmt.parseInt(u32, frames, 10) > 0;
-                if (previous_l and has_frames and std.mem.eql(u8, sound, "z")) found_lz = true;
-                previous_l = has_frames and std.mem.eql(u8, sound, "L");
+                if (has_frames and sound.len == 1 and sound[0] == ending[matched]) {
+                    matched += 1;
+                    if (matched == ending.len) break;
+                } else matched = 0;
             }
-            if (!found_lz) t.fail("'{s}' at speed {s}: expected frames for both L and z", .{ text, speed });
+            if (matched != ending.len) t.fail("'{s}' at speed {s}: expected frames for each sound in {s}", .{ text, speed, ending });
         }
     }
-    t.finish("t_syllabic_l: both L and z have frames at speeds 100, 225 and 250", .{});
+    t.finish("t_syllabic_l: xlz and Lz have frames at speeds 100, 225 and 250", .{});
 }

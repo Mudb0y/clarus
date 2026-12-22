@@ -777,7 +777,20 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
             if (out[i].v == 0 && out[i].t >= an[CLARUS_AN_A])
                 av_has_zero_a = true;
         }
-        if (has_ah_asp && !av_has_zero_a && av0 >= 0) {
+        /* Preserve voicing across plain vowel links such as "the old" in a
+           tag. Drop the silent lead so AV interpolates from the last vowel. */
+        if (!has_ah_asp && g->onset == CLARUS_ONSET_NONE && seg > 0 &&
+            av0 >= 0 && av1 - av0 >= 3 && out[av0].v == 0 && out[av0 + 1].v == 0 &&
+            out[av0].t == an[CLARUS_AN_S] && out[av0 + 1].t == an[CLARUS_AN_A] &&
+            out[av0 + 2].v > 0 && g->phrase < s->nphrase && clarus_us_tag(L, s->phrase[g->phrase].nuclear)) {
+            const clarus_seg *prev = g - 1;
+            if (prev->kind == CLARUS_SEG_PHONE && prev->word != g->word && prev->sound < L->inv.nsound &&
+                (L->inv.sound[prev->sound].klass == CLARUS_CL_VOWEL ||
+                 L->inv.sound[prev->sound].klass == CLARUS_CL_DIPHTHONG)) {
+                memmove(out + av0, out + av0 + 2, (size_t)(n - av0 - 2) * sizeof *out);
+                n -= 2;
+            }
+        } else if (has_ah_asp && !av_has_zero_a && av0 >= 0) {
             clarus_ms t_voice = an[CLARUS_AN_A] + 1 <= av_cap ? an[CLARUS_AN_A] + 1 : av_cap;
 
             if (out[av0].v > 0) {
