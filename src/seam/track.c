@@ -27,6 +27,7 @@ typedef struct clarus_tlist {
     size_t      n, cap;
     bool        written;    /* the front half has appended a point                              */
     clarus_ms      wrote;      /* the time of the last point it appended                           */
+    int32_t        wrote_value;    /* and its value                                                */
     clarus_ms      reach;      /* the greatest time among the entries                              */
     bool        unordered;  /* an entry is earlier than the one before it                       */
 } clarus_tlist;
@@ -114,7 +115,17 @@ int clarus_track_append(clarus_tracks *t, int track, clarus_ms ms, int32_t value
         return rc;
     l->written = true;
     l->wrote = ms;
+    l->wrote_value = value;
     return 0;
+}
+
+bool clarus_track_wrote(const clarus_tracks *t, int track, clarus_ms *ms, int32_t *value)
+{
+    if (t == NULL || !track_ok(track) || !t->tr[track].written)
+        return false;
+    *ms = t->tr[track].wrote;
+    *value = t->tr[track].wrote_value;
+    return true;
 }
 
 int clarus_track_hold(clarus_tracks *t, int track, clarus_ms ms, int32_t value)

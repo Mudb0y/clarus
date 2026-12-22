@@ -306,6 +306,29 @@ static int pitch_points(clarus_core *e, clarus_stretch *s, uint32_t item, bool p
     return append_points(e, s, seg, e->pts, n);
 }
 
+/* An English consonant can hold the voicing off past its own end: the th of with until the glottal
+   lead of only is over, a breathy t until the vowel after it. The leaf of some vowels starts their
+   voicing before that. The track would refuse the point, and the vowel would rise from silence to
+   its last point, all but unvoiced; it starts where the silence ends instead. */
+static void voice_after_silence(const clarus_core *e, clarus_point *p, int n)
+{
+    const struct clarus_pk_lang *facts = e->L.inv.facts;
+    clarus_ms end;
+    int32_t level;
+    int k = 0;
+
+    if (facts == NULL || facts->id >> 16 != 1 || !clarus_track_wrote(e->tracks, CLARUS_T_AV, &end, &level) ||
+        level != 0)
+        return;
+    while (k < n && p[k].track != CLARUS_T_AV)
+        k++;
+    if (k == n || p[k].kind != CLARUS_PT_POINT || p[k].v <= 0 || p[k].t >= end)
+        return;
+    for (; k < n && p[k].track == CLARUS_T_AV; k++)
+        if (p[k].t <= end)
+            p[k].t = end + 1;
+}
+
 static int seg_points(clarus_core *e, clarus_stretch *s, uint32_t seg)
 {
     int n = 0, rc;
@@ -327,6 +350,8 @@ static int seg_points(clarus_core *e, clarus_stretch *s, uint32_t seg)
             return rc;
     } else if ((n = clarus_targets_segment(&e->L, s, seg, e->pts, CLARUS_TARGETS_MAX, watch_of(e))) < 0) {
         return n;
+    } else {
+        voice_after_silence(e, e->pts, n);
     }
     rc = append_points(e, s, seg, e->pts, n);
     s->seg[seg].npoint = s->nlog - s->seg[seg].point0;
