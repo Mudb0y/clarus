@@ -186,6 +186,30 @@ static int answer(const clarus_langdata *L, const clarus_stretch *s, uint32_t ph
     return 0;
 }
 
+static bool seg_is(const clarus_langdata *L, const clarus_seg *g, char symbol)
+{
+    const char *name = g->kind == CLARUS_SEG_PHONE && g->sound < L->inv.nsound ? L->inv.sound[g->sound].name : "";
+
+    return name[0] == symbol && name[1] == '\0';
+}
+
+/* US English starts "only", "each", "early" and "eight" afresh, with a glottal onset, after the few
+   sounds not measured to run into them. The voiced th of with and the zh of garage are among those,
+   though v and z run on, and the onset leaves 65 ms of silence that sounds like the end of a phrase.
+   Returns whether segment i, a vowel that begins a word, runs on from one of the two. */
+static bool enus_runs_on(const clarus_langdata *L, const clarus_stretch *s, uint32_t i)
+{
+    const clarus_seg *g = &s->seg[i], *pv;
+
+    if (L->inv.facts == NULL || L->inv.facts->id != 0x00010000u || i == 0)
+        return false;
+    pv = g - 1;
+    if (pv->word == g->word || pv->phrase != g->phrase)
+        return false;
+    /* not the affricate of edge, whose zh follows a d */
+    return seg_is(L, pv, 'D') || (seg_is(L, pv, 'Z') && !(i > 1 && seg_is(L, pv - 1, 'd')));
+}
+
 static int append_segments(const clarus_langdata *L, clarus_stretch *s, uint32_t word, uint32_t phone,
                            const int16_t *rec, const int32_t *vec)
 {
@@ -233,6 +257,8 @@ static int append_segments(const clarus_langdata *L, clarus_stretch *s, uint32_t
         g->phrase = s->word[word].phrase;
         g->brk = CLARUS_NONE;
         g->voice = s->word[word].voice;
+        if (g->onset == CLARUS_ONSET_GLOTTAL && enus_runs_on(L, s, (uint32_t)i))
+            g->onset = CLARUS_ONSET_NONE;
         if (s->syl[y].nseg == 0)
             s->syl[y].seg0 = (uint16_t)i;
         s->syl[y].nseg++;

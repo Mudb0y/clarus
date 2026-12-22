@@ -1,6 +1,7 @@
 //! A vowel after a consonant that holds the voicing off is voiced from the end
 //! of that silence. In US "with only" and British "that air" the vowel asked
 //! for its voicing too early, the track refused it, and the vowel was silent.
+//! US "with only" runs on without a silence between the two words.
 const std = @import("std");
 const harness = @import("harness");
 
@@ -30,6 +31,23 @@ pub fn main(init: std.process.Init) !void {
                     if (level > 0 and std.mem.eql(u8, field(row, 8), "refused"))
                         t.fail("{s} \"{s}\" at speed {s}: voicing at {s} ms refused", .{ lang, text, speed, field(row, 3) });
                 }
+            }
+        }
+    }
+    const l6 = t.fmt("L6={s}", .{path});
+    for ([_][]const u8{ "with only one", "with early rain", "with own rum", "with even more", "with aim", "a mirage over rome" }) |text| {
+        const r = try t.run(&.{ stage, "-L", "enus", "--emit", l6, "--", text }, .{});
+        if (!r.ok()) t.fatal("clarus-stage failed: {s}", .{r.firstErr()});
+        var silent_at: ?[]const u8 = null;
+        var rows = harness.lines(try t.read(path));
+        while (rows.next()) |row| {
+            if (row.len == 0 or !std.ascii.isDigit(row[0])) continue;
+            const level = try std.fmt.parseInt(i32, field(row, 5), 10);
+            if (level == 0) {
+                if (silent_at == null) silent_at = field(row, 0);
+            } else if (silent_at) |frame| {
+                t.fail("enus \"{s}\": no voicing from frame {s}", .{ text, frame });
+                break;
             }
         }
     }
