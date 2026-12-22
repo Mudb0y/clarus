@@ -470,7 +470,7 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
     return INT32_MAX;
 }
 
-/* Insert two points of `tr` with value v before out[at], at the start and the end of the lead. */
+/* Insert two points with value v before out[at], at the start and the end of the lead. */
 static int hold_lead(clarus_point *out, int n, int cap, int at, const int32_t *an, int32_t v)
 {
     if (n + 2 > cap)
@@ -482,6 +482,41 @@ static int hold_lead(clarus_point *out, int n, int cap, int at, const int32_t *a
     out[at + 1] = out[at];
     out[at + 1].t = an[CLARUS_AN_A];
     return n + 2;
+}
+
+/* Where the first stop or fricative after seg ends its transition and sets its own voicing, within
+   the sounds already timed, or INT32_MAX. */
+static clarus_ms engb_voicing_end(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg)
+{
+    clarus_ms start = s->seg[seg].start + s->seg[seg].dur;
+
+    for (uint32_t j = seg + 1; j < s->nseg; j++) {
+        const clarus_seg *g = &s->seg[j];
+
+        if (g->kind != CLARUS_SEG_PHONE || L->inv.sound == NULL || g->sound >= L->inv.nsound ||
+            !(g->timed & CLARUS_SEG_LEAD_SET))
+            break;
+        uint32_t k = L->inv.sound[g->sound].klass;
+        if (k == CLARUS_CL_STOP || k == CLARUS_CL_FRICATIVE)
+            return start + g->lead;
+        if (!(g->timed & CLARUS_SEG_DUR_SET))
+            break;
+        start = g->start + g->dur;
+    }
+    return INT32_MAX;
+}
+
+/* Some British English leaves end the voicing of a vowel before an l up to 200 ms late (salt, belt,
+   self). The t could then not stop it, its own points being refused for coming earlier, and the l
+   droned on through it. The voicing ends where the stop or fricative sets its own. */
+static void engb_end_voicing(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
+                             clarus_point *out, int n)
+{
+    clarus_ms end = engb_voicing_end(L, s, seg);
+
+    for (int i = 0; i < n; i++)
+        if (out[i].track == CLARUS_T_AV && out[i].v > 0 && out[i].t > end)
+            out[i].t = end;
 }
 
 /* British English /h/ is the lead of the vowel after it. Some leaves voice that lead from its start
@@ -768,10 +803,13 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
             }
         }
     }
-    if (L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010001u && g->onset == CLARUS_ONSET_H &&
-        an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET &&
-        an[CLARUS_AN_A] > an[CLARUS_AN_S])
-        return engb_h_lead(out, n, cap, an);
+    if (L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010001u) {
+        if (g->kind == CLARUS_SEG_PHONE)
+            engb_end_voicing(L, s, seg, out, n);
+        if (g->onset == CLARUS_ONSET_H && an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET &&
+            an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_A] > an[CLARUS_AN_S])
+            return engb_h_lead(out, n, cap, an);
+    }
     return n;
 }
 
