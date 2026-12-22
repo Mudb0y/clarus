@@ -602,13 +602,34 @@ static void rules_us_dark_l(en_wp *w, unsigned off)
     }
 }
 
-/* British English has no r-coloured vowel but the stressed one of "bird": the r-coloured vowel of
-   an ending or a prefix (-er, under-) is the schwa. */
-static void rules_gb(en_wp *w)
+/* The word is written with alt or ault (salt, fault, Walter). The all- of alltime and smalltalk has two
+   l's, and altogether is all and together. */
+static bool spelt_alt(const uint8_t *letters, size_t n)
 {
-    for (int i = 0; i < w->n; i++)
+    if (starts(letters, n, "altogether"))
+        return false;
+    for (size_t i = 0; i + 2 < n; i++) {
+        size_t l = letters[i + 1] == 'u' ? i + 2 : i + 1;
+
+        if (letters[i] == 'a' && l + 1 < n && letters[l] == 'l' && letters[l + 1] == 't')
+            return true;
+    }
+    return false;
+}
+
+/* British English has no r-coloured vowel but the stressed one of "bird": the r-coloured vowel of
+   an ending or a prefix (-er, under-) is the schwa. Before l and t the vowel written a or au is the
+   one of "bot" (fault, salted, alter), not the one of "fall". */
+static void rules_gb(en_wp *w, const uint8_t *letters, size_t n)
+{
+    bool alt = spelt_alt(letters, n);
+
+    for (int i = 0; i < w->n; i++) {
         if (w->ph[i] == 'R' && w->st[i] == 0)
             w->ph[i] = 'x';
+        if (alt && w->ph[i] == 'c' && i + 2 < w->n && w->ph[i + 1] == 'l' && w->ph[i + 2] == 't')
+            w->ph[i] = '@';
+    }
 }
 
 void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, unsigned off)
@@ -616,7 +637,7 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
     if (dia == EN_GB && !(off & EN_CV_GB_RAW))      /* every caller, the weak forms of the phrase stage too */
         off |= EN_CV_GB_OFF;
     if (dia == EN_GB)
-        rules_gb(w);
+        rules_gb(w, letters, n);
     if (dia == EN_US)                           /* US English has no centring diphthongs: two */
         memset(w->join, 0, sizeof w->join);     /* vowels the rules put together are two syllables */
     rules_structure(w, letters, n, off);
