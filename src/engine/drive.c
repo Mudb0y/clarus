@@ -306,23 +306,54 @@ static int pitch_points(clarus_core *e, clarus_stretch *s, uint32_t item, bool p
     return append_points(e, s, seg, e->pts, n);
 }
 
+static bool is_resonant(const clarus_langdata *L, const clarus_seg *g)
+{
+    if (g->kind != CLARUS_SEG_PHONE || g->sound >= L->inv.nsound)
+        return false;
+    switch (L->inv.sound[g->sound].klass) {
+    case CLARUS_CL_VOWEL: case CLARUS_CL_DIPHTHONG: case CLARUS_CL_GLIDE: case CLARUS_CL_LIQUID:
+    case CLARUS_CL_NASAL: case CLARUS_CL_SYLLABIC:
+        return true;
+    default:
+        return false;
+    }
+}
+
 /* An English consonant can hold the voicing off past its own end: the th of with until the glottal
    lead of only is over, a breathy t until the vowel after it. The leaf of some vowels starts their
    voicing before that. The track would refuse the point, and the vowel would rise from silence to
-   its last point, all but unvoiced; it starts where the silence ends instead. */
-static void voice_after_silence(const clarus_core *e, clarus_point *p, int n)
+   its last point, all but unvoiced; it starts where the silence ends instead.
+   The other way round, a few leaves switch the voicing off in the transition from one resonant to
+   the next (the i of US with before a consonant), which leaves a hole in the word. Voicing that is
+   on stays on there, at the level the leaf goes on with. */
+static void english_voicing(const clarus_core *e, const clarus_stretch *s, uint32_t seg, clarus_point *p, int n)
 {
+    const clarus_seg *g = &s->seg[seg];
     const struct clarus_pk_lang *facts = e->L.inv.facts;
     clarus_ms end;
     int32_t level;
     int k = 0;
 
-    if (facts == NULL || facts->id >> 16 != 1 || !clarus_track_wrote(e->tracks, CLARUS_T_AV, &end, &level) ||
-        level != 0)
+    if (facts == NULL || facts->id >> 16 != 1 || !clarus_track_wrote(e->tracks, CLARUS_T_AV, &end, &level))
         return;
     while (k < n && p[k].track != CLARUS_T_AV)
         k++;
-    if (k == n || p[k].kind != CLARUS_PT_POINT || p[k].v <= 0 || p[k].t >= end)
+    if (k == n || p[k].kind != CLARUS_PT_POINT)
+        return;
+    if (level > 0) {
+        int on = k;
+
+        if (g->onset != CLARUS_ONSET_NONE || seg == 0 || !is_resonant(&e->L, g) || !is_resonant(&e->L, g - 1))
+            return;
+        while (on < n && p[on].track == CLARUS_T_AV && p[on].v == 0 && p[on].t <= g->start + g->lead)
+            on++;
+        if (on == n || p[on].track != CLARUS_T_AV || p[on].v == 0)
+            return;
+        for (; k < on; k++)
+            p[k].v = p[on].v;
+        return;
+    }
+    if (p[k].v <= 0 || p[k].t >= end)
         return;
     for (; k < n && p[k].track == CLARUS_T_AV; k++)
         if (p[k].t <= end)
@@ -351,7 +382,7 @@ static int seg_points(clarus_core *e, clarus_stretch *s, uint32_t seg)
     } else if ((n = clarus_targets_segment(&e->L, s, seg, e->pts, CLARUS_TARGETS_MAX, watch_of(e))) < 0) {
         return n;
     } else {
-        voice_after_silence(e, e->pts, n);
+        english_voicing(e, s, seg, e->pts, n);
     }
     rc = append_points(e, s, seg, e->pts, n);
     s->seg[seg].npoint = s->nlog - s->seg[seg].point0;

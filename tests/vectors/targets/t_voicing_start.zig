@@ -2,6 +2,7 @@
 //! of that silence. In US "with only" and British "that air" the vowel asked
 //! for its voicing too early, the track refused it, and the vowel was silent.
 //! US "with only" runs on without a silence between the two words.
+//! US "with many" once lost its voicing between the w and the i of with.
 const std = @import("std");
 const harness = @import("harness");
 
@@ -35,7 +36,7 @@ pub fn main(init: std.process.Init) !void {
         }
     }
     const l6 = t.fmt("L6={s}", .{path});
-    for ([_][]const u8{ "with only one", "with early rain", "with own rum", "with even more", "with aim", "a mirage over rome" }) |text| {
+    for ([_][]const u8{ "with only one", "with early rain", "with own rum", "with even more", "with aim", "a mirage over rome", "with many men", "with love", "with no rain", "with you" }) |text| {
         const r = try t.run(&.{ stage, "-L", "enus", "--emit", l6, "--", text }, .{});
         if (!r.ok()) t.fatal("clarus-stage failed: {s}", .{r.firstErr()});
         var silent_at: ?[]const u8 = null;
