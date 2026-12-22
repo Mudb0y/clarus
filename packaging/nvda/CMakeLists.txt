@@ -30,19 +30,26 @@ file(CONFIGURE OUTPUT "${gen}/datac_kinds.inc" CONTENT "${kind_list}")
 file(GLOB pack_sources CONFIGURE_DEPENDS "${root}/src/pack/*.c")
 add_executable(clarus-datac ${datac_sources} ${pack_sources}
     "${root}/src/model/feat_schema.c" "${root}/src/seam/frame.c"
-    "${root}/src/base/base.c" "${root}/src/base/arena.c")
+    "${root}/src/base/base.c" "${root}/src/base/arena.c"
+    "${root}/src/base/fixed.c" "${root}/src/base/fxmath.c" "${root}/src/base/scratch.c")
 
 target_compile_definitions(clarus-datac PRIVATE CLARUS_HOST_TOOL)
 
 set(generated)
-foreach(name IN ITEMS pitch synth units)
+foreach(name IN ITEMS pitch synth units wide cues delivery)
+    set(inputs)
+    if(name STREQUAL "cues")
+        set(inputs "${root}/lang/en/data/cues.rules")
+    elseif(name STREQUAL "delivery")
+        set(inputs "${root}/lang/enus/data/phones.tsv" "${root}/lang/enus/delivery.rules")
+    endif()
     add_executable(gen_${name} "${root}/tools/gen/gen_${name}.c")
     target_compile_definitions(gen_${name} PRIVATE CLARUS_HOST_TOOL)
     set(output "${gen}/gen_${name}.c")
     add_custom_command(OUTPUT "${output}"
         COMMAND Python3::Interpreter "${CMAKE_CURRENT_SOURCE_DIR}/package.py"
-            capture "${output}" "$<TARGET_FILE:gen_${name}>"
-        DEPENDS gen_${name} package.py VERBATIM)
+            capture "${output}" "$<TARGET_FILE:gen_${name}>" ${inputs}
+        DEPENDS gen_${name} package.py ${inputs} VERBATIM)
     list(APPEND generated "${output}")
 endforeach()
 
@@ -61,9 +68,15 @@ foreach(language IN LISTS languages)
     endif()
     list(APPEND source_dirs "${root}/lang/${language}/src" "${root}/lang/${CMAKE_MATCH_1}/src")
     file(GLOB data CONFIGURE_DEPENDS "${root}/lang/${language}/data/*.tsv"
-        "${root}/lang/${language}/data/*.clm" "${root}/lang/${language}/data/*.dict")
+        "${root}/lang/${language}/data/*.dict" "${root}/lang/${language}/data/*.rules"
+        "${root}/lang/${language}/data/*.layout")
+    list(PREPEND data "${root}/lang/voice.rules")
+    if(language STREQUAL "enus" OR language STREQUAL "engb")
+        list(APPEND data "${root}/lang/en/verbs.rules")
+    endif()
     set(pack "${gen}/${language}.pack")
-    add_custom_command(OUTPUT "${pack}" COMMAND clarus-datac --root "${root}" -o "${pack}" ${data}
+    add_custom_command(OUTPUT "${pack}" COMMAND clarus-datac --root "${root}" --fuse-rules -o "${pack}" ${data}
+        COMMAND clarus-datac --audit-rules "${pack}"
         DEPENDS clarus-datac ${data} ${notice_sources} VERBATIM)
     list(APPEND packs "${pack}")
     list(APPEND bundle_args "${language}=${pack}")
@@ -81,6 +94,7 @@ add_custom_command(OUTPUT "${gen}/packs_bundle.c"
 foreach(dir IN ITEMS base seam synth resample pack units utt lang text model ssml engine eci)
     list(APPEND source_dirs "${root}/src/${dir}")
 endforeach()
+list(APPEND source_dirs "${root}/lang/plpl/model")
 list(REMOVE_DUPLICATES source_dirs)
 foreach(dir IN LISTS source_dirs)
     file(GLOB sources CONFIGURE_DEPENDS "${dir}/*.c")
@@ -90,7 +104,7 @@ add_library(eci SHARED ${library_sources} ${generated}
     "${gen}/lang_registry.c" "${gen}/packs_bundle.c"
     "${root}/port/win32/thread_win32.c" "${root}/port/win32/low32_win32.c"
     "${root}/port/win32/eci.rc")
-target_compile_definitions(eci PRIVATE ECI_BUILDING_LIBRARY)
+target_compile_definitions(eci PRIVATE ECI_BUILDING_LIBRARY CLARUS_RULE_VM CLARUS_POLISH)
 foreach(dir IN LISTS source_dirs)
     if(dir MATCHES "/lang/.*/src$")
         target_include_directories(eci PRIVATE "${dir}")
