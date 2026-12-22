@@ -619,15 +619,17 @@ static bool spelt_alt(const uint8_t *letters, size_t n)
 
 /* British English has no r-coloured vowel but the stressed one of "bird": the r-coloured vowel of
    an ending or a prefix (-er, under-) is the schwa. Before l and t the vowel written a or au is the
-   one of "bot" (fault, salted, alter), not the one of "fall". */
+   one of "bot" (fault, salted, alter), not the one of "fall", and so is the one of false and its
+   family (falsify, falsetto). */
 static void rules_gb(en_wp *w, const uint8_t *letters, size_t n)
 {
-    bool alt = spelt_alt(letters, n);
+    bool alt = spelt_alt(letters, n), fals = spelt(letters, n, "fals");
 
     for (int i = 0; i < w->n; i++) {
         if (w->ph[i] == 'R' && w->st[i] == 0)
             w->ph[i] = 'x';
-        if (alt && w->ph[i] == 'c' && i + 2 < w->n && w->ph[i + 1] == 'l' && w->ph[i + 2] == 't')
+        if (w->ph[i] == 'c' && i + 2 < w->n && w->ph[i + 1] == 'l' &&
+            ((alt && w->ph[i + 2] == 't') || (fals && w->ph[i + 2] == 's')))
             w->ph[i] = '@';
     }
 }
