@@ -71,7 +71,7 @@ The preferred US reading of *sure* (`.1Sur`) rhymes with *poor*
 and *shirt* (`.1SRt`). The `S` to `R` rule from PR 27 still applies to
 *shirt*. The alternate `.1SUr` reading of *sure* remains available.
 
-There are 125,651 spellings and 134,580 entries. PRs 14, 16, 23 and 24
+There are 125,652 spellings and 134,581 entries. PRs 14, 16, 23 and 24
 change English word and phrase processing. The US reader now distinguishes
 the flap plus vowel in *little* from the syllabic lateral in *table*.
 It can also flap the final consonant of a compound part, keep the vowel
