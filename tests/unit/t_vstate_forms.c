@@ -366,6 +366,18 @@ int main(void)
         CHECK_EQ(t.fresh, 0);
         CHECK_EQ(t.work[CLARUS_VW_PITCH] / 10000, 1190);
     }
+    /* The later Mandarin voices start at 69. An explicit request for
+       the same pitch must agree with the initial working pitch. */
+    {
+        clarus_voice_state t;
+        fi_presets.fresh.v[CLARUS_VP_PITCH] = 69;
+        CHECK_EQ(clarus_vstate_init(&fi, 11025, &t), 0);
+        int32_t initial = t.work[CLARUS_VW_PITCH];
+        CHECK(initial > s.work[CLARUS_VW_PITCH]);
+        app(&fi, &t, CLARUS_C_PITCH, CLARUS_F_ABS, 69);
+        CHECK_EQ(initial, t.work[CLARUS_VW_PITCH]);
+        fi_presets.fresh.v[CLARUS_VP_PITCH] = 65;
+    }
     /* stating the baseline, even as the 65 in force, ends it, and it does not come back */
     CHECK_EQ(app(&fi, &s, CLARUS_C_PITCH, CLARUS_F_ABS, 65), 1);
     CHECK_EQ(s.fresh, 0);

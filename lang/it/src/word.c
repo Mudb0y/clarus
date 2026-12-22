@@ -106,6 +106,33 @@ static int tab_prefix(const it_rule *t, const uint8_t *key, size_t n, int dflt);
 
 static bool voiced_cons(uint8_t c) { return c != 0 && strchr("bdglmnrv", c) != NULL; }
 
+static bool spelling(const uint8_t *s, int n, const char *word)
+{
+    return (size_t)n == strlen(word) && memcmp(s, word, (size_t)n) == 0;
+}
+
+/* A stressed i in hiatus is often unwritten. Productive -logia,
+   -nomia and -grafia and common -ia stems retain a separate syllable. */
+static bool hiatus_i(const uint8_t *s, int n, int i)
+{
+    if (i + 2 != n)
+        return false;
+    if (s[i + 1] == 'o')
+        return spelling(s, n, "invio") || spelling(s, n, "rinvio") || spelling(s, n, "avvio");
+    if (s[i + 1] != 'a' && s[i + 1] != 'e')
+        return false;
+    static const char *const stems[] = {
+        "log", "nom", "graf", "metr", "batter", "librer", "poliz", "teor", "categor",
+        "compagn", "energ", "democraz", "malatt", "garanz", "agenz", "farmac"
+    };
+    for (size_t j = 0; j < sizeof stems / sizeof stems[0]; j++) {
+        size_t k = strlen(stems[j]);
+        if (k <= (size_t)i && !memcmp(s + i - k, stems[j], k))
+            return true;
+    }
+    return spelling(s, n, "maria");
+}
+
 static void g2p(const uint8_t *L, const uint8_t *A, int n, int cs, unsigned off, wp *w)
 {
     bool pal = false;                   /* the grapheme before was a palatal: an i after it is silent */
@@ -157,6 +184,9 @@ static void g2p(const uint8_t *L, const uint8_t *A, int n, int cs, unsigned off,
         case 'i':
             if (A[i] != 0) {
                 emit(w, 'i', K_V, 1, 0, 0);
+            } else if ((i >= cs && hiatus_i(L + cs, n - cs, i - cs)) ||
+                       (i - cs == 1 && n - cs > 3 && L[cs] == 'b' && x1 == 'o')) {
+                emit(w, 'i', K_V, 0, 0, 0);
             } else if (pal && vl(x1)) {
                 /* silent: the i of ci, gi, sci, gli before a vowel only shows the palatal */
             } else if (hiatus) {
@@ -170,6 +200,8 @@ static void g2p(const uint8_t *L, const uint8_t *A, int n, int cs, unsigned off,
             }
             break;
         case 'u':
+            if (i - cs == 4 && spelling(L + cs, n - cs, "computer"))
+                emit(w, 'y', K_G, 0, 0, 0);
             if (A[i] != 0) {
                 emit(w, 'u', K_V, 1, 0, 0);
             } else if (hiatus) {
@@ -301,7 +333,10 @@ static void g2p(const uint8_t *L, const uint8_t *A, int n, int cs, unsigned off,
             emit(w, 'k', K_C, 0, 0, 0);
             break;
         case 'w':
-            emit(w, 'v', K_C, 0, 0, 0);
+            if (spelling(L + cs, n - cs, "password"))
+                emit(w, 'w', K_G, 0, 0, 0);
+            else
+                emit(w, 'v', K_C, 0, 0, 0);
             break;
         case 'x':
             emit(w, 'k', K_C, 0, 0, 0);
@@ -419,6 +454,23 @@ static int stress_pos(const uint8_t *s, int n, int nsyl, unsigned off)
 {
     int pos = (off & CV_STRESS_ENDING) ? 2 : tab_find(it_tab_stress, s, (size_t)n, 2);
 
+    if (!(off & CV_STRESS_ENDING)) {
+        static const it_rule lexical[] = {
+            { "menu", 1 }, { "password", 2 }, { "ricerca", 2 }, { "ricerche", 2 }, { "parola", 2 }, { "parole", 2 },
+            { "uomini", 3 }, { "subito", 3 }, { "abito", 3 }, { "internet", 3 },
+            { "pagina", 3 }, { "pagine", 3 }, { "modifica", 3 }, { "modifiche", 3 },
+            { "elimina", 3 }, { "eliminano", 4 }, { "paragrafo", 3 }, { "paragrafi", 3 },
+            { "numero", 3 }, { "numeri", 3 }, { "verifica", 3 }, { "notifica", 3 },
+            { "notifiche", 3 }, { "codice", 3 }, { "codici", 3 }, { "musica", 3 },
+            { "ultimo", 3 }, { "ultima", 3 }, { "pubblico", 3 }, { "pubblica", 3 }
+        };
+        for (size_t j = 0; j < sizeof lexical / sizeof lexical[0]; j++)
+            if (spelling(s, n, lexical[j].pat))
+                return lexical[j].label > nsyl ? nsyl : lexical[j].label;
+        if ((n >= 2 && s[n - 2] == 'i' && hiatus_i(s, n, n - 2)) ||
+            (n >= 5 && (!memcmp(s + n - 5, "edere", 5) || !memcmp(s + n - 5, "apere", 5))))
+            pos = 2;
+    }
     return pos > nsyl ? nsyl : pos;
 }
 
@@ -462,6 +514,20 @@ static uint8_t mid_vowel(uint8_t v, const mid_ctx *c, unsigned off)
 {
     if (off & CV_MID_VOWEL)
         return v == 'e' ? 'E' : 'c';
+    /* Lexical vowel quality before falling back to spelling. */
+    static const it_rule quality[] = {
+        { "con", 'o' }, { "sono", 'o' }, { "come", 'o' }, { "lo", 'o' }, { "solo", 'o' },
+        { "sola", 'o' }, { "soli", 'o' }, { "sole", 'o' }, { "ancora", 'o' }, { "lavoro", 'o' },
+        { "noi", 'o' }, { "voi", 'o' }, { "nome", 'o' }, { "nomi", 'o' }, { "dove", 'o' },
+        { "voce", 'o' }, { "voci", 'o' }, { "roma", 'o' }, { "dodici", 'o' }, { "allora", 'o' },
+        { "volta", 'c' }, { "volte", 'c' }, { "parola", 'c' }, { "parole", 'c' }, { "uomini", 'c' },
+        { "era", 'E' }, { "sei", 'E' }, { "lei", 'E' }, { "certo", 'E' }, { "treno", 'E' },
+        { "premi", 'E' }, { "leggi", 'E' }, { "mele", 'E' }, { "problema", 'E' },
+        { "ricerca", 'e' }, { "ricerche", 'e' }, { "vedere", 'e' }, { "sapere", 'e' }
+    };
+    for (size_t j = 0; j < sizeof quality / sizeof quality[0]; j++)
+        if (spelling(c->L + c->cs, c->nl - c->cs, quality[j].pat))
+            return (uint8_t)quality[j].label;
     return tree_label(v == 'e' ? it_tree_e : it_tree_o, c);
 }
 

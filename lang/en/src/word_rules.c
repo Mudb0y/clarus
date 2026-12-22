@@ -577,11 +577,28 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
 
 /* British English has no r-coloured vowel but the stressed one of "bird": the r-coloured vowel of
    an ending or a prefix (-er, under-) is the schwa. */
-static void rules_gb(en_wp *w)
+static void rules_gb(en_wp *w, const uint8_t *letters, size_t n)
 {
-    for (int i = 0; i < w->n; i++)
+    for (int i = 0; i < w->n; i++) {
         if (w->ph[i] == 'R' && w->st[i] == 0)
             w->ph[i] = 'x';
+        if (i == 0 || w->st[i] != 0)
+            continue;
+        /* One centring diphthong in fire, require, tired and their
+           inflections. Keep hiatus in words such as via and science. */
+        if (w->ph[i] == 'x' && w->ph[i - 1] == 'Y' &&
+            (ends(letters, n, "ire") || ends(letters, n, "ires") || ends(letters, n, "ired") ||
+             ends(letters, n, "irely") || ends(letters, n, "ireless")))
+            w->join[i] = 1;
+        if (w->ph[i] == 'X' && w->ph[i - 1] == 'v' && i + 2 == w->n &&
+            w->ph[i + 1] == 'n' && ends(letters, n, "ven"))
+            w->ph[i] = 'x';
+        /* Inflected sibilants: images, changes, messages. */
+        if (w->ph[i] == 'x' && i + 2 == w->n && w->ph[i + 1] == 'z' &&
+            (w->ph[i - 1] == 'J' || w->ph[i - 1] == 'C' || w->ph[i - 1] == 'S') &&
+            ends(letters, n, "es"))
+            w->ph[i] = 'X';
+    }
 }
 
 void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, unsigned off)
@@ -589,7 +606,7 @@ void en_wp_rules(en_wp *w, en_dialect dia, const uint8_t *letters, size_t n, uns
     if (dia == EN_GB && !(off & EN_CV_GB_RAW))      /* every caller, the weak forms of the phrase stage too */
         off |= EN_CV_GB_OFF;
     if (dia == EN_GB)
-        rules_gb(w);
+        rules_gb(w, letters, n);
     if (dia == EN_US)                           /* US English has no centring diphthongs: two */
         memset(w->join, 0, sizeof w->join);     /* vowels the rules put together are two syllables */
     rules_structure(w, letters, n, off);

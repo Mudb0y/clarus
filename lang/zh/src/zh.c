@@ -126,7 +126,7 @@ static int build_stretch(const zh_state *st, const clarus_unit_in *in, const zh_
         uint16_t brk0 = (uint16_t)s->nbrk;
         uint16_t nbrk_before = 0;
 
-        for (uint8_t k = 0; k < zw->nctl; k++) {
+        for (uint32_t k = 0; k < zw->nctl; k++) {
             int ci = add_ctl(s, &in->item[zw->ctl_idx[k]].ctl);
             if (ci < 0) return ci;
             wd->nctl++;
@@ -237,7 +237,7 @@ static int build_stretch(const zh_state *st, const clarus_unit_in *in, const zh_
 
     if (wl->ntail_ctl > 0) {
         s->tail_ctl0 = (uint16_t)s->nctl;
-        for (uint8_t k = 0; k < wl->ntail_ctl; k++) {
+        for (uint32_t k = 0; k < wl->ntail_ctl; k++) {
             int ci = add_ctl(s, &in->item[wl->tail_ctl[k]].ctl);
             if (ci < 0) return ci;
             s->ntail_ctl++;
@@ -291,13 +291,10 @@ static bool blank(const uint8_t *s, size_t n)
     return true;
 }
 
-/*
- * A change of language with no text before it: the unit is the control items up to and including
- * it, handed back as pending (lang/lang.h), so that the engine switches language. The stream reader
- * stops at a change of language and leaves it for the next unit, which would otherwise wait at it
- * for ever. Returns 1 when handed back, 0 when text comes first, or an error.
- */
-static int lead_language_change(const clarus_unit_in *in, clarus_arena *a, clarus_unit_out *out)
+/* Preset, speed, pitch, volume, rate and language changes close the
+   current stretch. Deliver leading settings to the engine before the
+   first word. Only in-stream controls can take effect inside a word list. */
+static int lead_setting(const clarus_unit_in *in, clarus_arena *a, clarus_unit_out *out)
 {
     size_t k;
 
@@ -308,7 +305,7 @@ static int lead_language_change(const clarus_unit_in *in, clarus_arena *a, claru
             /* An explicit pronunciation is speech, even with no text. */
             if (it->ctl.kind == CLARUS_C_PRON)
                 return 0;
-            if (it->ctl.kind == CLARUS_C_LANGUAGE)
+            if (clarus_ctl_closes(it->ctl.kind))
                 break;
             continue;
         }
@@ -338,7 +335,7 @@ static int zh_next_unit(clarus_lang_state *state, const clarus_unit_in *in, clar
         return CLARUS_E_CANCELLED;
     if (in->nitem == 0)
         return 0;
-    if ((rc = lead_language_change(in, arena, out)) != 0)
+    if ((rc = lead_setting(in, arena, out)) != 0)
         return rc;
 
     rc = zh_decode_input(st, in, arena, &ds);

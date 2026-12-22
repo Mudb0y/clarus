@@ -92,16 +92,25 @@ int clarus_pitch_frame_group(int32_t R, int32_t f, int32_t S, clarus_pitch_frame
     return CLARUS_E_OK;
 }
 
+static int64_t scaled_exp(int64_t x, int64_t scale);
+
+/* The short exponential table covers only the first six percent of
+   the fall. Japanese uses the rest of the curve across the group. */
+static int32_t group_exp(int64_t m)
+{
+    if (m <= 127)
+        return clarus_pitch_exp[m > 0 ? m : 0];
+    if (m >= 11 * 2048)
+        return 0;
+    return (int32_t)scaled_exp(-(m << (CLARUS_FX_LN_FRAC - 11)), 16384);
+}
+
 /* The window on syllable n of a pause-group frame: falls with syllable index alongside the floor. */
 static int32_t group_window(const clarus_pitch_frame *fr, int32_t n)
 {
     int64_t m = (int64_t)fr->xw * (n > 0 ? n : 0);
 
-    if (m > 127)
-        m = 127;
-    if (m < 0)
-        m = 0;
-    return (int32_t)(((int64_t)fr->W * clarus_pitch_exp[m]) / 16384);
+    return (int32_t)(((int64_t)fr->W * group_exp(m)) / 16384);
 }
 
 /* ---- later-lineage frame (pitch.h clarus_pitch_frame_later) ------------------------------------ */
@@ -336,6 +345,8 @@ int32_t clarus_pitch_floor(const clarus_pitch_frame *fr, int32_t n)
     }
     int64_t m = (int64_t)fr->x * (n > 0 ? n : 0);
 
+    if (fr->group)
+        return (int32_t)(((int64_t)fr->B0 * group_exp(m)) / 16384);
     if (m > 127)
         m = 127;
     if (m < 0)
@@ -519,6 +530,19 @@ static int syl_role(const clarus_langdata *L, const clarus_stretch *s, uint32_t 
     nuclear = sy->stress == 1 && s->word[sy->word].accent >= nuc;
     f = (int32_t)y == first;
     l = (int32_t)y == last;
+    /* Word navigation has no adjoining pitch targets to interpolate.
+       Use the available single-word contour in each model. Mandarin
+       lacks an "only" contour, Japanese lacks a nuclear-final one,
+       and a French final schwa leaves the preceding vowel nuclear. */
+    if (!L->acoustic_donor && L->inv.facts && s->nword == 1 && f) {
+        uint32_t id = L->inv.facts->id;
+        if (l && (id == 0x00060000u || id == 0x00060001u))
+            return CLARUS_PR_NUCLAST;
+        if (l && id == 0x00080000u)
+            return CLARUS_PR_FIRSTLAST;
+        if (nuclear && last == 1 && (id == 0x00030000u || id == 0x00030001u))
+            return CLARUS_PR_NUCLAST;
+    }
     if (nuclear)
         return l ? CLARUS_PR_NUCLAST : CLARUS_PR_NUCLEAR;
     if (f && l)
@@ -1041,6 +1065,16 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
             hs[r] = raw;
     }
     vec[Y_H_NEXT] = CLARUS_FEAT_NOTYET_INT;
+    /* Canadian French declaratives fall from a single target. The
+       extra peak before the fall exaggerates the last stressed vowel,
+       especially when navigating by word. Keep question rises intact. */
+    bool ca_statement = !pause && !L->acoustic_donor && L->inv.facts &&
+                        L->inv.facts->id == 0x00030001u && vec[Y_P_TYPE] == 0;
+    bool ca_fall = ca_statement && k == 3 && hs[0] == 80 && hs[1] == 120 && hs[2] == -15;
+    if (ca_fall)
+        hs[0] = 100;
+    if (ca_statement && k == 2 && hs[1] == 155)
+        hs[1] = 105;
     bool tag_rise = !pause && it->role == CLARUS_PR_LAST && k == 2 && vec[Y_STRESS] == 1 &&
                     hs[1] > hs[0] && clarus_us_tag(L, vec[Y_P_NUCLEAR]);
     if (tag_rise) {
@@ -1074,7 +1108,7 @@ static int run_item_with(const clarus_langdata *L, const clarus_stretch *s, uint
                 clarus_trace_height(s, s->syl[item].seg0, r, h, NULL, 0, &law[r]);
 #endif
         }
-        if (tos[r] < 0)
+        if (tos[r] < 0 || (ca_fall && r == 1))
             continue;
         /* the time by the law where its time table speaks (pitch.h, TIMES), else the tree's */
         if (law && clarus_pitch_law_time(L, s, &law[r], &tl) == CLARUS_E_OK && tl >= 0)

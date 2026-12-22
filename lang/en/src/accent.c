@@ -828,7 +828,7 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens, bool us)
     /* How usually leads into the next accent. Keep its question contour
        even when the word itself is weak. What also opens exclamations. */
     if (qword >= a && qword < b) {
-        if (!us || !eq(&w[qword], "how") || (qword + 1 < b &&
+        if (!eq(&w[qword], "how") || (qword + 1 < b &&
             (eq(&w[qword + 1], "many") || eq(&w[qword + 1], "much"))))
             w[qword].acc = EN_ACC_ACCENTED;
     } else if (us && opens && eq(&w[a], "what")) {
@@ -863,7 +863,7 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens, bool us)
                 t = i;
         /* In a wh-question a content word before the final copula
            carries the fall: "what TIME is it?", but "what IS it?". */
-        if (us && ph->type == EN_PT_WH_QUESTION && t > cand_last && cand_last > qword &&
+        if (ph->type == EN_PT_WH_QUESTION && t > cand_last && cand_last > qword &&
             w[t].emph == EN_EMPH_NONE &&
             (w[t].cls == EN_C_BE_SG || w[t].cls == EN_C_BE) && t + 2 == b &&
             leaning(w[t + 1].cls) && !eq(&w[cand_last], "one") && !eq(&w[cand_last], "much"))
@@ -878,7 +878,7 @@ static void word_levels(en_pw *w, en_pp *ph, int64_t qword, bool opens, bool us)
     }
     /* Direct questions ending in a demonstrative focus it ("what is
        THAT?"). A preceding noun keeps that role in "what COLOR is that?". */
-    if (us && qword >= a && qword < b && ph->type == EN_PT_WH_QUESTION &&
+    if (qword >= a && qword < b && ph->type == EN_PT_WH_QUESTION &&
         b == qword + 3 && (w[b - 2].cls == EN_C_BE_SG || w[b - 2].cls == EN_C_BE) &&
         (w[b - 1].cls == EN_C_DEM || (eq(&w[qword], "how") && eq(&w[b - 1], "you"))) &&
         w[b - 1].emph == EN_EMPH_NONE)

@@ -429,7 +429,18 @@ static void disambiguate_char(const zh_state *st, const uint32_t *w, size_t wlen
         strcpy(py, "zhe"); *tone = 0; *lex_tone_out = 0; return;
     }
 
-    /* 是: standalone copula `01SR` and 不是 `[23bu.01SR]` */
+    /* Keep citation tones in isolation. Neutralize the copula and
+       classifier only in connected speech. */
+    if (wlen == 1 && !prev_cp && !prev_was_digit && !zh_is_han(next_cp) &&
+        (cp == 0x662Fu || cp == 0x4E2Au)) {
+        strcpy(py, cp == 0x662Fu ? "shi" : "ge");
+        *tone = *lex_tone_out = 4;
+        return;
+    }
+    if (cp == 0x66F4u && idx == 0 && (n0 == 0x6539u || n0 == 0x65B0u || n0 == 0x6362u)) {
+        strcpy(py, "geng"); *tone = *lex_tone_out = 1; return; /* 更改, 更新, 更换 */
+    }
+    /* 是: unstressed copula and 不是 */
     if (cp == 0x662Fu) {
         if (wlen == 1 || (wlen == 2 && p0 == 0x4E0Du && idx == 1)) {
             strcpy(py, "shi"); *lex_tone_out = 4; *tone = 0; return;
@@ -614,6 +625,8 @@ static void disambiguate_char(const zh_state *st, const uint32_t *w, size_t wlen
     /* Open-data Unihan kHanyuPinlu neutral-tone rule on second syllable of 2-char lexical words */
     if (wlen == 2 && idx == 1 && *tone != 0 &&
         pos != ZH_POS_IDIOM && pos != ZH_POS_M && pos != ZH_POS_NR && pos != ZH_POS_NS &&
+        /* Full lexical tones in 设置, 音量, 用户, 服务 and 感谢. */
+        cp != 0x7F6Eu && cp != 0x91CFu && cp != 0x6237u && cp != 0x52A1u && cp != 0x8C22u &&
         raw_cp != 0x8457u &&
         cp != 0x5730u && cp != 0x4E86u && cp != 0x5F97u && cp != 0x8FC7u && cp != 0x513Fu &&
         cp != 0x5F1Fu && cp != 0x4E4Eu && cp != 0x6668u && cp != 0x65B9u && cp != 0x66FEu &&
@@ -697,7 +710,34 @@ static bool is_literary_er(const zh_state *st, const uint32_t *w, size_t n)
            p0 == 0x5065u || p0 == 0x9A84u || p0 == 0x5B59u;
 }
 
-static void assign_word_stress(zh_word *w, zh_pos_cat pos)
+/* Lexical exceptions to the normal right-strong pattern. Compare
+   simplified scalars so the two scripts receive the same accents. */
+static bool initial_stress(uint32_t a, uint32_t b)
+{
+    static const uint16_t words[][2] = {
+        { 0x4E2D, 0x56FD }, /* 中国 */
+        { 0x53EF, 0x4EE5 }, /* 可以 */
+        { 0x8BBE, 0x7F6E }, /* 设置 */
+        { 0x5E2E, 0x52A9 }, /* 帮助 */
+        { 0x7535, 0x8111 }, /* 电脑 */
+        { 0x7CFB, 0x7EDF }, /* 系统 */
+        { 0x4F60, 0x597D }, /* 你好 */
+        { 0x5DE5, 0x4F5C }, /* 工作 */
+        { 0x65F6, 0x95F4 }, /* 时间 */
+        { 0x6B22, 0x8FCE }, /* 欢迎 */
+        { 0x7ED3, 0x679C }, /* 结果 */
+        { 0x56DE, 0x8F66 }, /* 回车 */
+        { 0x7EE7, 0x7EED }, /* 继续 */
+        { 0x8001, 0x4EBA }, /* 老人 */
+        { 0x611F, 0x8C22 }, /* 感谢 */
+    };
+    for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
+        if (words[i][0] == a && words[i][1] == b)
+            return true;
+    return false;
+}
+
+static void assign_word_stress(zh_word *w, zh_pos_cat pos, bool initial)
 {
     uint16_t non_zero[16];
     uint16_t nz = 0;
@@ -716,7 +756,7 @@ static void assign_word_stress(zh_word *w, zh_pos_cat pos)
         return;
     }
     if (nz == 2) {
-        bool left_strong = (pos == ZH_POS_P || pos == ZH_POS_T || pos == ZH_POS_R || pos == ZH_POS_D);
+        bool left_strong = initial || (pos == ZH_POS_P || pos == ZH_POS_T || pos == ZH_POS_R || pos == ZH_POS_D);
         w->syl[non_zero[0]].stress = left_strong ? 1u : 3u;
         w->syl[non_zero[1]].stress = left_strong ? 3u : 1u;
         return;
@@ -762,7 +802,7 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
                             if (*pend_p40) { w->pause_before_40 = true; *pend_p40 = false; }
                             for (uint16_t y = 0; y + 1 < w->nsyl; y++)
                                 zh_apply_coda_assim(&w->syl[y], &w->syl[y + 1]);
-                            assign_word_stress(w, ZH_POS_N);
+                            assign_word_stress(w, ZH_POS_N, false);
                             i += L;
                             used_ext = true;
                             break;
@@ -919,7 +959,7 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
 
         for (uint16_t y = 0; y + 1 < w->nsyl; y++)
             zh_apply_coda_assim(&w->syl[y], &w->syl[y + 1]);
-        assign_word_stress(w, pos);
+        assign_word_stress(w, pos, wlen == 2 && initial_stress(c0, zh_hanzi_simp(st, w_cps[1])));
 
         /* Neutral copula 是 keeps syllable stress 1; 不是 gets 23bu.01SR; standalone & post-verbal pronouns */
         for (uint16_t s = 0; s < w->nsyl && s < emit_len; s++) {

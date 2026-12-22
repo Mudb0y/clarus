@@ -371,8 +371,6 @@ static void check_presets(const lang_view *v, const lang_view *first)
     for (int i = 0; i < 7; i++) {
         if (i >= 1 && i <= 3)
             continue;                   /* 2, 3 and 4 are the common ones, below */
-        if (i == 0 && strcmp(tag, "jajp") == 0)
-            continue;                   /* Japanese voice 1 differs */
         if (!same_voice(&P->intext[i], &P->reported[i]))
             FAIL("%s: voice %d: the annotation and the interface differ", tag, i + 1);
     }

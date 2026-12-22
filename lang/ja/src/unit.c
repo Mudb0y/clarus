@@ -103,6 +103,7 @@ static int kind(const ja_text *t, size_t i)
     case 0x3002: case 0xFF0E: return CH_END;
     case 0xFF1F: return CH_QUESTION;
     case 0xFF01: return CH_EXCLAIM;
+    case '%': case 0xFF05: return digit(p) ? CH_TEXT : CH_COMMA;
     case '.':
         if (digit(p) && digit(n)) return CH_TEXT;               /* a decimal point */
         if (latin(p) && latin(n)) return CH_COMMA;

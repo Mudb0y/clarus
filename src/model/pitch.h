@@ -104,7 +104,7 @@ int clarus_pitch_frame_later_wrap(int32_t R4, int32_t f, int32_t S, int32_t drop
  * clarus_pitch_frame_make, except declination resets at pauses rather than phrases (S is the pause
  * group syllable count, n counts from group start), the floor aims min(250, fmin) lower (clamped
  * to 20 when non-positive), the window drops 250 when W > 250 (clamped to 20), and both drops
- * clamp at exponential table limit 127. Returns 0 or CLARUS_E_ARG.
+ * continue exponentially beyond the short table. Returns 0 or CLARUS_E_ARG.
  * max(fmin, B_n + trunc(h W_n / 100)), and R itself at f = 0. Which language has it is the pitch
  * model's (output `frame.group`: clarus_pitch_model_group). 0 or CLARUS_E_ARG.
  */

@@ -122,8 +122,8 @@ typedef struct zh_word {
     char     after[16];
     uint32_t chars;
     uint32_t chars_src;
-    int32_t  ctl_idx[8];
-    uint8_t  nctl;
+    const int32_t *ctl_idx;
+    uint32_t nctl;
     bool     pause_before_40;
     uint8_t  brk_pause_kind;
     int16_t  brk_ms;
@@ -142,8 +142,8 @@ typedef struct zh_word_list {
     zh_word *w;
     uint32_t n;
     uint32_t cap;
-    int32_t  tail_ctl[8];
-    uint8_t  ntail_ctl;
+    const int32_t *tail_ctl;
+    uint32_t ntail_ctl;
     clarus_arena *arena;
 } zh_word_list;
 

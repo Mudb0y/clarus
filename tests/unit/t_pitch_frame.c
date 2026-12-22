@@ -156,11 +156,9 @@ int main(void)
        xw = (11800 - 8631) / 16 = 3169 / 16 = 198.
        Floors: n = 1: 1307 * E(27) / 16384 = 1307 * 16169 / 16384 = 1289.8 -> 1289;
        n = 2: 1307 * E(54) = 1307 * 15958 / 16384 = 1273.0 -> 1273; n = 4: E(108) = 15542,
-       1239.8 -> 1239; n = 5: 27 * 5 = 135 is held at 127, E(127) = 15399, 1228.4 -> 1228, and
-       there it stays. The window: n = 0: 318; n = 1: 198 is held at 127,
-       318 * 15399 / 16384 = 298.9 -> 298, and there it stays.
-       Values: n = 0, h = 100: 1307 + 318 = 1625; n = 1, h = 100: 1289 + 298 = 1587;
-       n = 1, h = -20: 1289 + trunc(-59.6) = 1289 - 59 = 1230; n = 9, h = 50: 1228 + 149 = 1377. */
+       1239.8 -> 1239. Beyond the table use E(m) = round(16384 exp(-m / 2048)).
+       n = 5 and 12 exercise exponents 135 and 324. The window needs this
+       extension already at n = 1 (198). At n = 9 it has fallen to 133. */
     CHECK_EQ(clarus_pitch_frame_group(1593, 20, 16, &fr), 0);
     CHECK_EQ(fr.group, 1);
     CHECK_EQ(fr.W, 318);
@@ -170,24 +168,23 @@ int main(void)
     CHECK_EQ(fr.xw, 198);
     {
         static const int32_t nn[6] = { 0, 1, 2, 4, 5, 12 };
-        static const int32_t bb[6] = { 1307, 1289, 1273, 1239, 1228, 1228 };
+        static const int32_t bb[6] = { 1307, 1289, 1273, 1239, 1223, 1115 };
         for (int k = 0; k < 6; k++)
             CHECK_EQ(clarus_pitch_floor(&fr, nn[k]), bb[k]);
     }
     CHECK_EQ(clarus_pitch_value(&fr, 0, 100), 1625);
-    CHECK_EQ(clarus_pitch_value(&fr, 1, 100), 1587);
-    CHECK_EQ(clarus_pitch_value(&fr, 1, -20), 1230);
-    CHECK_EQ(clarus_pitch_value(&fr, 9, 50), 1377);
-    CHECK_EQ(clarus_pitch_height(&fr, 1, 1587, &h), 0);
+    CHECK_EQ(clarus_pitch_value(&fr, 1, 100), 1577);
+    CHECK_EQ(clarus_pitch_value(&fr, 1, -20), 1232);
+    CHECK_EQ(clarus_pitch_value(&fr, 9, 50), 1226);
+    CHECK_EQ(clarus_pitch_height(&fr, 1, 1577, &h), 0);
     CHECK_EQ(h, 100);
     /* Frame J2: the same voice over a group of S = 4: x = 435 / 4 = 108, xw = 3169 / 4 = 792.
-       n = 1: 1307 * E(108) / 16384 = 1239; n = 2: 216 is held at 127, 1228. The fall is the
-       same 250 whatever the length: a short group reaches the limit sooner. */
+       n = 1: 1307 * E(108) / 16384 = 1239. At n = 2 use E(216). */
     CHECK_EQ(clarus_pitch_frame_group(1593, 20, 4, &fr), 0);
     CHECK_EQ(fr.x, 108);
     CHECK_EQ(fr.xw, 792);
     CHECK_EQ(clarus_pitch_floor(&fr, 1), 1239);
-    CHECK_EQ(clarus_pitch_floor(&fr, 2), 1228);
+    CHECK_EQ(clarus_pitch_floor(&fr, 2), 1176);
     /* Frame J3: R = 4221, f = 2, S = 16: W = 8442 / 100 = 84, B0 = 4221 - 756 / 10 = 4146,
        fmin = 2110, D = 250, the floor aims at 3896. lambda(4146): 4146 = 16 * 259 + 2,
        L(259) = 17059, L(260) = 17067, 17059 + 16 / 16 = 17060; lambda(3896): 3896 = 16 * 243 + 8,
@@ -197,15 +194,14 @@ int main(void)
        lambda(20) = 6033 (frame E); xw = (9067 - 6033) / 16 = 3034 / 16 = 189.
        Floors: 4146 * E(8) / 16384 = 4146 * 16320 / 16384 = 4129.8 -> 4129; E(16) = 16256:
        4113.6 -> 4113; E(24) = 16193: 4097.6 -> 4097. About 16 a syllable: 250 / 16.
-       The window on n = 1: 84 * E(127) / 16384 = 84 * 15399 / 16384 = 78.9 -> 78; a height of
-       100 there: 4129 + 78 = 4207. */
+       The window on n = 1 is 84 * E(189) / 16384 truncated to 76. */
     CHECK_EQ(clarus_pitch_frame_group(4221, 2, 16, &fr), 0);
     CHECK_EQ(fr.x, 8);
     CHECK_EQ(fr.xw, 189);
     CHECK_EQ(clarus_pitch_floor(&fr, 1), 4129);
     CHECK_EQ(clarus_pitch_floor(&fr, 2), 4113);
     CHECK_EQ(clarus_pitch_floor(&fr, 3), 4097);
-    CHECK_EQ(clarus_pitch_value(&fr, 1, 100), 4207);
+    CHECK_EQ(clarus_pitch_value(&fr, 1, 100), 4205);
     /* The floor's fall is capped at fmin: R = 400, f = 20, S = 8: W = 80, B0 = 400 - 72 = 328,
        fmin = 200, D = min(250, 200) = 200, the floor aims at 128. lambda(328): 328 = 16 * 20 + 8,
        L(20) = 11814, L(21) = 11913, 11814 + (99 * 8) / 16 = 11814 + 49 = 11863; lambda(128) =
@@ -219,13 +215,12 @@ int main(void)
        533 = 16 * 33 + 5, L(33) = 12839, L(34) = 12900, 12839 + (61 * 5) / 16 = 12839 + 19 = 12858;
        lambda(283): 283 = 16 * 17 + 11, L(17) = 11481, L(18) = 11598, 11481 + (117 * 11) / 16 =
        11481 + 80 = 11561; xw = (12858 - 11561) / 5 = 1297 / 5 = 259.
-       On n = 1 both are held at 127: floor 54 * 15399 / 16384 = 50.7 -> 50, window
-       533 * 15399 / 16384 = 500.9 -> 500; h = 50: 50 + 250 = 300; h = -30: 50 - 150 = -100,
-       under fmin: 266. */
+       At n = 1 the floor is 43 and the window is 469. A height of 50
+       gives 43 + 234 = 277. A height of -30 reaches the lower limit. */
     CHECK_EQ(clarus_pitch_frame_group(533, 100, 5, &fr), 0);
     CHECK_EQ(fr.x, 423);
     CHECK_EQ(fr.xw, 259);
-    CHECK_EQ(clarus_pitch_value(&fr, 1, 50), 300);
+    CHECK_EQ(clarus_pitch_value(&fr, 1, 50), 277);
     CHECK_EQ(clarus_pitch_value(&fr, 1, -30), 266);
     /* f = 0: the monotone, R for every target, the frame's falls notwithstanding. */
     CHECK_EQ(clarus_pitch_frame_group(1593, 0, 16, &fr), 0);
