@@ -470,6 +470,63 @@ static clarus_ms enus_track_cap(const clarus_langdata *L, const clarus_clm *m,
     return INT32_MAX;
 }
 
+/* Insert two points of `tr` with value v before out[at], at the start and the end of the lead. */
+static int hold_lead(clarus_point *out, int n, int cap, int at, const int32_t *an, int32_t v)
+{
+    if (n + 2 > cap)
+        return CLARUS_E_LIMIT;
+    memmove(&out[at + 2], &out[at], (size_t)(n - at) * sizeof *out);
+    out[at] = out[at + 2];
+    out[at].t = an[CLARUS_AN_S];
+    out[at].v = v;
+    out[at + 1] = out[at];
+    out[at + 1].t = an[CLARUS_AN_A];
+    return n + 2;
+}
+
+/* British English /h/ is the lead of the vowel after it. Some leaves voice that lead from its start
+   (how, house, hide, hair), and some leave it to the pause or the sound before, so that the h is not
+   heard. Breath without voicing fills the whole lead, and the vowel's own points wait for its end.
+   Returns the new number of points. */
+static int engb_h_lead(clarus_point *out, int n, int cap, const int32_t *an)
+{
+    static const uint8_t tracks[2] = { CLARUS_T_AH, CLARUS_T_AV };
+    enum { IDLE = 34, BREATH = 42 };
+
+    for (int k = 0; k < 2; k++) {
+        clarus_ms t_vowel = an[CLARUS_AN_A] + 1;
+        bool held = false;
+        int p0 = -1, p1 = -1;
+
+        if (an[CLARUS_AN_B] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_B] < t_vowel)
+            t_vowel = an[CLARUS_AN_A];
+        for (int i = 0; i < n; i++)
+            if (out[i].track == tracks[k]) {
+                if (p0 < 0) p0 = i;
+                p1 = i + 1;
+            }
+        if (p0 < 0)
+            continue;
+        /* held: the leaf has breath in the lead, or no voicing up to its end */
+        for (int i = p0; i < p1; i++)
+            if (k == 0 ? out[i].t <= an[CLARUS_AN_A] && out[i].v > IDLE
+                       : out[i].t >= an[CLARUS_AN_A] && out[i].v == 0 && out[p0].v == 0)
+                held = true;
+        if (held)
+            continue;
+        for (int i = p0; i < p1; i++) {
+            if (out[i].t < t_vowel)
+                out[i].t = t_vowel;
+            if (i > p0 && out[i].t < out[i - 1].t)
+                out[i].t = out[i - 1].t;
+        }
+        n = hold_lead(out, n, cap, p0, an, k == 0 ? BREATH : 0);
+        if (n < 0)
+            return n;
+    }
+    return n;
+}
+
 /* clarus_targets_default, leaving the segment's feature vector in vec; ct is room for
    enus_track_cap. */
 static int default_points(const clarus_langdata *L, const clarus_stretch *s, uint32_t seg,
@@ -711,6 +768,10 @@ static int default_points(const clarus_langdata *L, const clarus_stretch *s, uin
             }
         }
     }
+    if (L != NULL && L->inv.facts != NULL && L->inv.facts->id == 0x00010001u && g->onset == CLARUS_ONSET_H &&
+        an[CLARUS_AN_S] != CLARUS_ANCHOR_UNSET && an[CLARUS_AN_A] != CLARUS_ANCHOR_UNSET &&
+        an[CLARUS_AN_A] > an[CLARUS_AN_S])
+        return engb_h_lead(out, n, cap, an);
     return n;
 }
 
