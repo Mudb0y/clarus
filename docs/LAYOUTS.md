@@ -215,8 +215,7 @@ will identify the disagreement. Passing a layout to `--check` is an error.
 For all languages, run `zig build check-rules`. This verifies
 the reference comparisons, pack audits and section comparisons together.
 It includes diagnostic entries and self-tests. Source manifests differ
-because each compiler invocation reads different files. The reference
-build with `-Drule-vm=false` uses the original models.
+because each compiler invocation reads different files.
 
 ## Fusing rule answers with diagnostic maps
 
@@ -685,7 +684,7 @@ columns measure anonymous resident pages after speaking.
 | Reference at `1da6ec7` | 9,750,312 | 2,089.5 | 64.33 | 6,528 | 24,160 |
 | Fused at `b6ff9ba` | 9,685,592 | 2,080.0 | 65.77 | 5,648 | 23,480 |
 | Current `-Dfuse-rules=false` | 11,782,968 | 1,717.9 | 67.13 | 5,336 | 23,256 |
-| Current `-Drule-vm=false` | 9,515,560 | 2,077.8 | 67.15 | 6,528 | 24,156 |
+| Historical `-Drule-vm=false` | 9,515,560 | 2,077.8 | 67.15 | 6,528 | 24,156 |
 | Current release | 9,589,880 | 2,056.8 | 64.37 | 5,644 | 23,484 |
 
 Use the median of paired differences to compare like languages.

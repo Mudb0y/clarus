@@ -4,7 +4,7 @@ This document specifies Clarus's per-language text data files, their provenance 
 
 ## 1. Data files and pack sections
 
-Language source data lives in text files under `lang/<tag>/data/`. At build time, `clarus-datac` validates the selected sources and compiles each language into a binary *pack*. The library embeds the packs in a shared pool and opens data in memory. The default build takes the speech programs from `.rules` files. Use `-Drule-vm=false` for the reference models or `zig build check-rules` to compare the two representations.
+Language source data lives in text files under `lang/<tag>/data/`. At build time, `clarus-datac` validates the selected sources and compiles each language into a binary *pack*. The library embeds the packs in a shared pool and opens data in memory. The default build takes the speech programs from `.rules` files. Use `zig build check-rules` to compare the compiled programs with their reference results.
 
 | File | Kind | Section in pack |
 |---|---|---|
@@ -564,14 +564,11 @@ exactly at their declared lengths.
 
 ### 3.3 Experimental speech rules
 
-To reproduce the reconstruction experiment on the reference trees, run
-`zig build install rules -Drule-vm=false -Dprocedural -Doptimize=ReleaseSmall`.
-This passes `--procedural` to `clarus-datac` for individual packs and the
-bundle. The default build already has explicit segment programs. To inspect
-original segment leaves with `--eval` and `--explain`, compile a reference
-pack with `-Drule-vm=false` and leave `-Dprocedural` off.
+Run `zig build install rules -Dprocedural -Doptimize=ReleaseSmall` to try
+additional reconstruction rules when bundling packs. All builds use
+explicit segment programs.
 
-**Segments.** The compiler first checks the original `realise` model normally.
+**Historical segment experiment.** The compiler first checks the original `realise` model normally.
 For `zhcn`, `zhtw` and `jajp`, it also tries to spell each phoneme in the
 language's sound inventory using `tools/datac/dc_procedural.c`. For example,
 Mandarin `q` yields `_q` and `_x`. Japanese `h` before an `a`, `e` or `o`

@@ -502,19 +502,19 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
     try t.write(t.fmt("{s}/lang/en/verbs.rules", .{dry}), "");
     for (scripts ++ trees) |name|
         try t.write(t.fmt("{s}/lang/enus/data/{s}", .{ dry, name }), "");
-    for ([_]bool{ true, false }) |vm| {
-        d = try build(t, zig, dry, if (vm) &.{ "install", linux } else &.{ "install", linux, "-Drule-vm=false" });
-        const mode = if (vm) "the default build" else "the reference build";
+    for ([_]bool{ true, false }) |fuse| {
+        d = try build(t, zig, dry, &.{ "install", linux, if (fuse) "-Dfuse-rules" else "-Dfuse-rules=false" });
+        const mode = if (fuse) "the fused build" else "the separate build";
         d.must(mode, &.{"pack_enus.pack"});
         const pack = "pack_enus.pack";
         if (!hasPackRun(d.out, pack, "lang/en/verbs.rules")) bad(t, "{s} omitted shared verb forms", .{mode});
-        if (hasPackRun(d.out, pack, "lang/voice.rules") != vm) bad(t, "{s} selected the wrong shared voice input", .{mode});
+        if (!hasPackRun(d.out, pack, "lang/voice.rules")) bad(t, "{s} selected the wrong shared voice input", .{mode});
         for (scripts) |name| {
-            if (hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})) != vm)
+            if (!hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})))
                 bad(t, "{s} selected the wrong input for {s}", .{ mode, name });
         }
         for (trees) |name| {
-            if (hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})) == vm)
+            if (hasPackRun(d.out, pack, t.fmt("lang/enus/data/{s}", .{name})))
                 bad(t, "{s} selected the wrong input for {s}", .{ mode, name });
         }
     }

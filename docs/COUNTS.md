@@ -45,7 +45,7 @@ in a local copy. Run the same check with the copy in place of
 including the rule line and a concrete input. A normal build accepts
 intentional changes. Restore the original to pass the fidelity check.
 Use `zig build` to hear a change and `zig build check-rules`
-to compare all the language programs. Use `zig build -Drule-vm=false` to hear the original models.
+to compare all the language programs.
 
 For a listening test, build before and after the edit. Use a different
 file name for each run.

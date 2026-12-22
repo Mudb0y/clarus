@@ -75,7 +75,6 @@ const Config = struct {
     werror: bool,
     procedural: bool = false,
     style: ?LazyPath = null,
-    rule_vm: bool = false,
     fuse_rules: bool = false,
     /// The C library's headers, for a target without a C library (UEFI).
     libc_include: ?LazyPath = null,
@@ -151,12 +150,10 @@ pub fn build(b: *Build) void {
         fatal("a {t} build has no C library: name its headers with -Dlibc-include", .{os});
     }
 
-    const rule_vm = b.option(bool, "rule-vm", "Use editable speech rules and layouts (default on, false selects the reference trees)") orelse true;
     const fuse_rules = b.option(bool, "fuse-rules", "Combine compatible answers and diagnostic maps (default on for ReleaseSmall rules)");
     const config: Config = .{
-        .rule_vm = rule_vm,
         .style = b.option(LazyPath, "style", "Compile an optional performance program for all selected languages"),
-        .fuse_rules = fuse_rules orelse (rule_vm and optimize == .small),
+        .fuse_rules = fuse_rules orelse (optimize == .small),
         .procedural = b.option(bool, "procedural", "Try verified handwritten speech rules") orelse false,
         .target = target,
         .optimize = optimize,
@@ -165,7 +162,6 @@ pub fn build(b: *Build) void {
         .libc_include = libc_include,
         .flags = coreFlags(b, target.result, optimize, sanitize, werror),
     };
-    if (config.fuse_rules and !config.rule_vm) fatal("-Dfuse-rules requires -Drule-vm", .{});
     const version = libraryVersion(b);
 
     const host = Host.create(b, werror);
@@ -354,7 +350,7 @@ fn coreFlags(
 fn createModule(b: *Build, config: Config) *Build.Module {
     const module = createPublicModule(b, config);
     if (config.style != null) module.addCMacro("CLARUS_STYLE", "1");
-    if (config.rule_vm) module.addCMacro("CLARUS_RULE_VM", "1");
+    module.addCMacro("CLARUS_RULE_VM", "1");
     if (config.procedural) module.addCMacro("CLARUS_PROCEDURAL", "1");
     module.addIncludePath(b.path("src"));
     // The platform's half of base/thread.h.
@@ -421,7 +417,7 @@ fn coreModule(
             // Only the stage drivers record individual decisions. All
             // other objects have identical flags and share the compiler cache.
             const pitch = std.mem.eql(u8, source, "src/model/pitch.c");
-            const phones = config.rule_vm and std.mem.eql(u8, source, "src/model/realise.c");
+            const phones = std.mem.eql(u8, source, "src/model/realise.c");
             if (trace_stage and (pitch or phones)) {
                 const trace = if (pitch) "-DCLARUS_TRACE_HEIGHTS" else "-DCLARUS_TRACE_SEGMENTS";
                 const flags = std.mem.concat(arena, []const u8, &.{ config.flags, &.{trace} }) catch
@@ -679,7 +675,7 @@ fn addPrograms(
         });
         if (driver) {
             tool.root_module.addCMacro("CLARUS_TRACE_HEIGHTS", "1");
-            if (config.rule_vm) tool.root_module.addCMacro("CLARUS_TRACE_SEGMENTS", "1");
+            tool.root_module.addCMacro("CLARUS_TRACE_SEGMENTS", "1");
         }
         b.getInstallStep().dependOn(&b.addInstallArtifact(tool, .{
             .dest_dir = .{ .override = .{ .custom = "tools" } },
@@ -846,7 +842,6 @@ const Host = struct {
 const Generated = struct {
     procedural: bool,
     style: ?LazyPath,
-    rule_vm: bool,
     /// The C files: the tables the generators print, the language registry, and the languages'
     /// packs bundled as C (or the empty pack of a language with no data files yet).
     sources: []const LazyPath,
@@ -865,9 +860,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         "lang/enus/data/codes-core.tsv",      "lang/enus/data/codes.tsv",
         "lang/enus/data/language.tsv",        "lang/enus/data/mouth.tsv",
         "lang/enus/data/phones-features.tsv", "lang/enus/data/phones.tsv",
-        "lang/enus/data/pitch.clm",           "lang/enus/data/presets.tsv",
-        "lang/enus/data/targets.clm",         "lang/enus/data/timing.clm",
-        "lang/enus/data/voice.clm",
+        "lang/enus/data/presets.tsv",
     };
     const arena = b.graph.arena;
     var files: std.ArrayList(LazyPath) = .empty;
@@ -959,7 +952,6 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             compare.addArg(path);
             compare.addFileInput(b.path(path));
         }
-        var replaced: std.ArrayList([]const u8) = .empty;
         var scripts: std.ArrayList([]const u8) = .empty;
         const groups = b.fmt("lang/{s}/data/groups.rules", .{lang});
         scripts.append(arena, groups) catch @panic("OOM");
@@ -968,7 +960,6 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         // Voice settings compile to the same arithmetic and tables as
         // the reference. The comparison builds the original independently.
         const voice = b.fmt("lang/{s}/data/voice.clm", .{lang});
-        replaced.append(arena, voice) catch @panic("OOM");
         scripts.append(arena, "lang/voice.rules") catch @panic("OOM");
         scripts.append(arena, b.fmt("lang/{s}/data/voice.rules", .{lang})) catch @panic("OOM");
         compare.addArg(voice);
@@ -977,10 +968,8 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             const realise = std.mem.eql(u8, stage, "realise");
             if (realise and i >= langs.len) continue;
             const script = b.fmt("lang/{s}/data/{s}.rules", .{ lang, stage });
-            if (!config.rule_vm and !exists(b, script)) continue;
             scripts.append(arena, script) catch @panic("OOM");
             const reference = b.fmt("lang/{s}/data/{s}.clm", .{ lang, stage });
-            replaced.append(arena, reference) catch @panic("OOM");
             if (!realise) {
                 const layout = b.fmt("lang/{s}/data/{s}.layout", .{ lang, stage });
                 scripts.append(arena, layout) catch @panic("OOM");
@@ -1031,27 +1020,20 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             pack.addArg(verbs);
             pack.addFileInput(b.path(verbs));
         }
-        data_file: for (data) |path| {
-            if (config.rule_vm) {
-                for (replaced.items) |reference| {
-                    if (std.mem.eql(u8, path, reference)) continue :data_file;
-                }
-            }
+        for (data) |path| {
             pack.addArg(path);
             pack.addFileInput(b.path(path));
         }
-        if (config.rule_vm) {
-            for (scripts.items) |path| {
-                pack.addArg(path);
-                pack.addFileInput(b.path(path));
-            }
-            const audit = b.addRunArtifact(host.datac);
-            audit.addArg("--audit-rules");
-            audit.addFileArg(pack_file);
-            verify.dependOn(&audit.step);
-            compare.addArg("--against");
-            compare.addFileArg(pack_file);
+        for (scripts.items) |path| {
+            pack.addArg(path);
+            pack.addFileInput(b.path(path));
         }
+        const audit = b.addRunArtifact(host.datac);
+        audit.addArg("--audit-rules");
+        audit.addFileArg(pack_file);
+        verify.dependOn(&audit.step);
+        compare.addArg("--against");
+        compare.addFileArg(pack_file);
         for (notices) |path| pack.addFileInput(b.path(path));
         bundle.addPrefixedFileArg(b.fmt("{s}=", .{lang}), pack_file);
         packs.append(arena, pack_file) catch @panic("OOM");
@@ -1060,7 +1042,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         files.append(arena, bundle_c) catch @panic("OOM");
         names.append(arena, "packs_bundle.c") catch @panic("OOM");
     }
-    return .{ .sources = files.items, .names = names.items, .packs = packs.items, .procedural = procedural, .rule_vm = config.rule_vm, .style = config.style };
+    return .{ .sources = files.items, .names = names.items, .packs = packs.items, .procedural = procedural, .style = config.style };
 }
 
 /// The engine as a tree of sources for the Linux kernel's build system (port/linux-kernel/README):
@@ -1167,7 +1149,7 @@ fn addKernelSource(b: *Build, step: *Build.Step, langs: []const []const u8, gene
         \\    -Wframe-larger-than=$(CLARUS_FRAME_LIMIT) -Wno-declaration-after-statement{s}{s}{s}{s}
         \\
         \\{s}
-    , .{ objects.items, if (polish) " -DCLARUS_POLISH" else "", if (generated.procedural) " -DCLARUS_PROCEDURAL" else "", if (generated.rule_vm) " -DCLARUS_RULE_VM" else "", if (generated.style != null) " -DCLARUS_STYLE" else "", lang_flags.items });
+    , .{ objects.items, if (polish) " -DCLARUS_POLISH" else "", if (generated.procedural) " -DCLARUS_PROCEDURAL" else "", " -DCLARUS_RULE_VM", if (generated.style != null) " -DCLARUS_STYLE" else "", lang_flags.items });
     Put.file(b, step, written.add("Kbuild.clarus", fragment), "Kbuild.clarus");
     Put.file(b, step, written.add("Kbuild",
         \\# Kbuild -- generated by build.zig (zig build kernel-src); do not edit. Builds the Speakup
@@ -1311,7 +1293,7 @@ fn addTestRun(
     // tests/packs/<module>-<name>.pack in the build directory.
     for (dirsIn(b, "tests/vectors")) |module_dir| {
         for (dirsIn(b, treePath(b, &.{ module_dir, "packs" }))) |dir| {
-            const data = dataIn(b, dir);
+            const data = dataIn(b, dir, true);
             if (data.len == 0) continue;
             const name = b.fmt("{s}-{s}.pack", .{ std.fs.path.basename(module_dir), std.fs.path.basename(dir) });
             const pack = b.addRunArtifact(host.datac);
@@ -1760,7 +1742,6 @@ fn nvdaAddon(
         const target = b.resolveTargetQuery(arch.query);
         const config: Config = .{
             .procedural = generated.procedural,
-            .rule_vm = generated.rule_vm,
             .style = generated.style,
             .target = target,
             .optimize = .small,
@@ -1900,14 +1881,15 @@ fn sharedDirs(b: *Build, lang: []const u8) []const []const u8 {
 
 /// A language's data files, in name order.
 fn dataFiles(b: *Build, lang: []const u8) []const []const u8 {
-    return dataIn(b, treePath(b, &.{ "lang", lang, "data" }));
+    return dataIn(b, treePath(b, &.{ "lang", lang, "data" }), false);
 }
 
-/// The data files of a directory (.tsv, .clm, .dict), in name order.
-fn dataIn(b: *Build, dir: []const u8) []const []const u8 {
+/// The data files of a directory (.tsv, .dict), in name order.
+fn dataIn(b: *Build, dir: []const u8, fixture: bool) []const []const u8 {
     const arena = b.graph.arena;
     var files: std.ArrayList([]const u8) = .empty;
-    for ([_][]const u8{ ".tsv", ".clm", ".dict" }) |ext| {
+    for ([_][]const u8{ ".tsv", ".dict", ".clm" }) |ext| {
+        if (!fixture and std.mem.eql(u8, ext, ".clm")) continue;
         files.appendSlice(arena, filesEndingWith(b, dir, ext)) catch @panic("OOM");
     }
     std.mem.sort([]const u8, files.items, {}, stringLessThan);

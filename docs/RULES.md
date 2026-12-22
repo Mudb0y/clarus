@@ -94,11 +94,11 @@ To compare two builds side by side, use separate output directories.
 
 ```sh
 zig build -Doptimize=ReleaseSmall --prefix zig-out/editable
-zig build -Doptimize=ReleaseSmall -Drule-vm=false --prefix zig-out/reference
+zig build -Doptimize=ReleaseSmall -Dfuse-rules=false --prefix zig-out/reference
 python3 tools/dev/compare_speech.py zig-out/reference zig-out/editable --voice-sweep
 ```
 
-The reference build reads the original trees. See the [size comparison](LAYOUTS.md#where-trees-still-run).
+The second build keeps the answers and diagnostic maps separate. See the [size comparison](LAYOUTS.md#where-trees-still-run).
 Editable `ReleaseSmall` builds enable [rule fusion](LAYOUTS.md#fusing-rule-answers-with-diagnostic-maps)
 by default. Use `-Dfuse-rules=false` to keep separate programs or
 `-Dfuse-rules` to try fusion in another build mode. Both forms use
