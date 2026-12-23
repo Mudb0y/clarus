@@ -16,8 +16,10 @@
 #include <string.h>
 
 #include "base/scratch.h"
+#include "cues.h"
 #include "pack/schema.h"
 #include "text/lex.h"
+#include "text/roman.h"
 #include "utt/ctl.h"
 #include "utt/utt.h"
 #include "word.h"
@@ -940,101 +942,36 @@ static int try_colon(nr *r, const uint8_t *s, size_t n)
 
 static const clarus_tok *lk(nr *r, int i);
 
-static int roman_digit(int c)
-{
-    switch (c) {
-    case 'I': return 1;
-    case 'V': return 5;
-    case 'X': return 10;
-    case 'L': return 50;
-    case 'C': return 100;
-    case 'D': return 500;
-    case 'M': return 1000;
-    default:  return 0;
-    }
-}
-
-static bool roman_struct_trigger(const clarus_tok *p)
-{
-    static const char *const W[] = {
-        "part", "book", "chapter", "section", "volume", "act", "scene",
-        "phase", "century", "psalm", "psalms", "episode", "canto", "war", "bowl"
-    };
-
-    if (p == NULL || p->body == 0 || p->len != p->body || !(p->s[0] >= 'A' && p->s[0] <= 'Z'))
-        return false;
-    for (size_t i = 0; i < sizeof W / sizeof W[0]; i++)
-        if (ieq(p->s, p->body, W[i])) return true;
-    return false;
-}
-
-static bool roman_title_trigger(const clarus_tok *p)
-{
-    static const char *const T[] = {
-        "pope", "paul", "pius", "henry", "louis", "louise", "elizabeth", "charles",
-        "george", "edward", "richard", "james", "william", "philip", "leo", "benedict",
-        "francis", "alexander", "frederick", "nicholas", "peter", "catherine", "mary",
-        "victoria", "albert", "ferdinand", "alfonso", "gregory", "innocent", "urban",
-        "clement", "hadrian", "king", "queen", "prince", "emperor", "czar", "tsar",
-        "duke", "apollo", "rocky", "apple"
-    };
-
-    if (p == NULL || p->body == 0 || p->len != p->body || !(p->s[0] >= 'A' && p->s[0] <= 'Z'))
-        return false;
-    for (size_t i = 0; i < sizeof T / sizeof T[0]; i++)
-        if (ieq(p->s, p->body, T[i])) return true;
-    return false;
-}
-
 /* Roman numerals 1..3999 in standard additive/subtractive notation (I..M, optional possessive 's)
-   following an unpunctuated capitalized word. Single I/L, 2-char L/C/D/M numerals (avoiding
-   CD/DC/XL/MD), and !r->abbrev invocations require an explicit structural or title trigger. */
+   following an unpunctuated capitalized word. Single I or L requires a structural label.
+   At XL and above every numeral contains L, C, D or M and needs a label or title, as does a
+   multi-letter numeral when abbreviation expansion is off. */
 static int try_roman(nr *r, const uint8_t *s, size_t n)
 {
-    static const struct { int v; const char *w; } D[] = {
-        { 1000, "M" }, { 900, "CM" }, { 500, "D" }, { 400, "CD" },
-        { 100, "C" },  { 90, "XC" },  { 50, "L" },  { 40, "XL" },
-        { 10, "X" },   { 9, "IX" },   { 5, "V" },   { 4, "IV" }, { 1, "I" }
-    };
     const clarus_tok *p;
-    char back[24];
-    size_t rn = n, m = 0;
-    bool poss = false, has_lcdm = false, struct_trig, any_trig;
-    int v = 0, x;
+    uint8_t label[CLARUS_CUE_LIMIT];
+    size_t rn = n;
+    bool poss = false, struct_trig = false, any_trig = false;
+    unsigned v;
 
     if (n >= 3 && lw(s[n - 1]) == 's' && (s[n - 2] == '\'' || s[n - 2] == 0x92)) {
         poss = true;
         rn = n - 2;
     }
-    if (rn == 0 || rn > 15) return 0;
-    for (size_t i = 0; i < rn; i++) {
-        int a = roman_digit(s[i]), b = i + 1 < rn ? roman_digit(s[i + 1]) : 0;
-
-        if (a == 0) return 0;
-        if (a >= 50) has_lcdm = true;
-        v += a < b ? -a : a;
-    }
-    if (v < 1 || v > 3999) return 0;
-    x = v;
-    for (size_t q = 0; q < sizeof D / sizeof D[0]; q++)
-        while (x >= D[q].v && m + 2 < sizeof back) {
-            size_t l = strlen(D[q].w);
-
-            memcpy(back + m, D[q].w, l);
-            m += l;
-            x -= D[q].v;
-        }
-    if (m != rn || memcmp(back, s, rn) != 0) return 0;
+    v = clarus_roman(s, rn);
+    if (!v) return 0;
     if ((p = lk(r, -1)) == NULL || p->body == 0 || p->len != p->body || !(p->s[0] >= 'A' && p->s[0] <= 'Z')) return 0;
     for (size_t i = 1; i < p->body; i++)
         if (!isl(p->s[i])) return 0;
-    struct_trig = roman_struct_trigger(p);
-    any_trig = struct_trig || roman_title_trigger(p);
+    if (p->body <= sizeof label) {
+        for (size_t i = 0; i < p->body; i++)
+            label[i] = (uint8_t)lw(p->s[i]);
+        struct_trig = clarus_cue_has(label, p->body, en_cue_roman_structure);
+        any_trig = struct_trig || clarus_cue_has(label, p->body, en_cue_roman_title);
+    }
     if (rn == 1) {
         if (!((s[0] == 'I' || s[0] == 'L') && struct_trig)) return 0;
-    } else if (has_lcdm && !any_trig) {
-        return 0;
-    } else if (!r->abbrev && !any_trig) {
+    } else if ((v >= 40 || !r->abbrev) && !any_trig) {
         return 0;
     }
     if (say_cardinal(r, (uint64_t)v, 0) != 0) return 0;

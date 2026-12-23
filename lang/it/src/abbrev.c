@@ -12,28 +12,9 @@
 #include "lang/langdata.h"
 #include "pack/schema.h"
 #include "text/dict.h"
+#include "text/roman.h"
 
 enum { SKIP_ALL = (1u << CLARUS_DICT_MAIN) | (1u << CLARUS_DICT_ROOT) | (1u << CLARUS_DICT_ABBV) };
-
-/* The value of a Roman numeral of I, V and X, 0 if s is not a valid one up to 39. */
-static int roman_value(const uint8_t *s, size_t n)
-{
-    static const struct { const char *t; int v; } T[] = {
-        { "I", 1 }, { "II", 2 }, { "III", 3 }, { "IV", 4 }, { "V", 5 }, { "VI", 6 }, { "VII", 7 }, { "VIII", 8 }, { "IX", 9 } };
-    size_t k = 0;
-    int v = 0;
-
-    while (k < n && s[k] == 'X' && k < 3) {
-        v += 10;
-        k++;
-    }
-    if (k == n)
-        return v;
-    for (size_t t = 0; t < sizeof T / sizeof T[0]; t++)
-        if (strlen(T[t].t) == n - k && memcmp(T[t].t, s + k, n - k) == 0)
-            return v + T[t].v;
-    return 0;
-}
 
 static bool has_cap(const clarus_langdata *d, uint8_t b)
 {
@@ -63,10 +44,8 @@ static int try_roman(clarus_front *fe, const clarus_tok *tok)
 
     if (n == 0 || n > 6)
         return 0;
-    for (size_t k = 0; k < n; k++)
-        if (s[k] != 'I' && s[k] != 'V' && s[k] != 'X')
-            return 0;
-    if ((v = roman_value(s, n)) == 0)
+    v = (int)clarus_roman(s, n);
+    if (v == 0 || v > 39)
         return 0;
     if (clarus_front_peek(fe, -1, &pt) == 1 && pt.len > 0) {
         uint32_t k = 0;

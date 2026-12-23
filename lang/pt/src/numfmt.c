@@ -14,6 +14,7 @@
 #include "pack/schema.h"
 #include "pt.h"
 #include "pt_int.h"
+#include "text/roman.h"
 
 /* ---- helpers --------------------------------------------------------------------------------------- */
 
@@ -469,60 +470,6 @@ static int try_spaced(clarus_front *fe, const clarus_tok *tok, uint32_t a, uint3
 
 /* ---- Roman numerals --------------------------------------------------------------------------------- */
 
-static int roman_digit(uint8_t c)
-{
-    switch (c) {
-    case 'I': return 1; case 'V': return 5; case 'X': return 10; case 'L': return 50;
-    case 'C': return 100; case 'D': return 500; case 'M': return 1000;
-    default: return 0;
-    }
-}
-
-/* The value of s[a..b) if it is a Roman numeral written in the canonical way, else 0. */
-static unsigned roman_value(const uint8_t *s, uint32_t a, uint32_t b)
-{
-    unsigned v = 0, last_run = 0;
-    uint32_t i = a;
-    char rebuilt[32];
-    size_t rn = 0;
-
-    (void)last_run;
-    while (i < b) {
-        int x = roman_digit(s[i]), y;
-
-        if (x == 0)
-            return 0;
-        y = i + 1 < b ? roman_digit(s[i + 1]) : 0;
-        if (y > x) {
-            v += (unsigned)(y - x);
-            i += 2;
-        } else {
-            v += (unsigned)x;
-            i++;
-        }
-    }
-    /* canonical: write the value back and compare */
-    {
-        static const struct { unsigned v; const char *r; } T[] = {
-            { 1000, "M" }, { 900, "CM" }, { 500, "D" }, { 400, "CD" }, { 100, "C" }, { 90, "XC" }, { 50, "L" },
-            { 40, "XL" }, { 10, "X" }, { 9, "IX" }, { 5, "V" }, { 4, "IV" }, { 1, "I" }
-        };
-        unsigned t = v;
-
-        for (unsigned k = 0; k < sizeof T / sizeof T[0] && t != 0; k++)
-            while (t >= T[k].v && rn + 4 < sizeof rebuilt) {
-                size_t l = strlen(T[k].r);
-
-                memcpy(rebuilt + rn, T[k].r, l);
-                rn += l;
-                t -= T[k].v;
-            }
-    }
-    if (rn != b - a || memcmp(rebuilt, s + a, rn) != 0)
-        return 0;
-    return v;
-}
-
 /* A letter token that is a Roman numeral in its context. */
 int pt_roman(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, bool whole)
 {
@@ -540,7 +487,7 @@ int pt_roman(clarus_front *fe, const uint8_t *s, uint32_t a, uint32_t b, bool wh
     for (uint32_t i = a; i < b; i++)
         if (!pt_is_upper(d, s[i]))
             return 0;
-    v = roman_value(s, a, b);
+    v = clarus_roman(s + a, b - a);
     if (v == 0 || v > 39)
         return 0;
     pt_next_word(fe, 1, w, sizeof w, &nw, &cap);

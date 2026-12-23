@@ -8,6 +8,7 @@
 #include <string.h>
 
 #include "de.h"
+#include "text/roman.h"
 
 static bool vowel_letter(int c)
 {
@@ -25,60 +26,20 @@ static bool all_upper(const uint8_t *s, size_t n)
 
 /* ---- Roman numerals ----------------------------------------------------------------------------- */
 
-static int roman_value(int c)
-{
-    switch (c) {
-    case 'i': return 1;
-    case 'v': return 5;
-    case 'x': return 10;
-    case 'l': return 50;
-    case 'c': return 100;
-    case 'd': return 500;
-    case 'm': return 1000;
-    default: return 0;
-    }
-}
-
-/* The value of a Roman numeral written in capitals or in small letters (not in both), of two letters or more;
-   0 if the token is not one in its strict form. */
+/* Accept either case, consistently throughout the numeral. */
 static int roman_of(const uint8_t *s, size_t n)
 {
-    int total = 0;
-    bool up = de_is_upper(s[0]);
-    char canon[24];
-    size_t k = 0;
+    uint8_t upper[12];
 
-    if (n < 2 || n > 12)
+    if (n < 2 || n > sizeof upper)
         return 0;
+    bool caps = de_is_upper(s[0]);
     for (size_t i = 0; i < n; i++) {
-        int v = roman_value(de_lower(s[i])), nx = i + 1 < n ? roman_value(de_lower(s[i + 1])) : 0;
-
-        if (v == 0 || de_is_upper(s[i]) != up)
+        if (de_is_upper(s[i]) != caps)
             return 0;
-        total += nx > v ? -v : v;
+        upper[i] = (uint8_t)(de_lower(s[i]) - 'a' + 'A');
     }
-    /* the strict form: written again from its value it is the token */
-    {
-        static const struct { int v; const char *r; } t[] = { { 1000, "m" }, { 900, "cm" }, { 500, "d" }, { 400, "cd" },
-                                                              { 100, "c" }, { 90, "xc" }, { 50, "l" }, { 40, "xl" },
-                                                              { 10, "x" }, { 9, "ix" }, { 5, "v" }, { 4, "iv" }, { 1, "i" } };
-        int v = total;
-
-        if (v <= 0 || v >= 4000)
-            return 0;
-        for (size_t i = 0; i < sizeof t / sizeof *t; i++)
-            while (v >= t[i].v && k + 3 < sizeof canon) {
-                for (const char *p = t[i].r; *p != 0; p++)
-                    canon[k++] = *p;
-                v -= t[i].v;
-            }
-        if (k != n)
-            return 0;
-        for (size_t i = 0; i < n; i++)
-            if (de_lower(s[i]) != (uint8_t)canon[i])
-                return 0;
-    }
-    return total;
+    return (int)clarus_roman(upper, n);
 }
 
 /* Roman numerals read as cardinals: 1..20 and multiples of 10 up to 100. */
@@ -185,7 +146,7 @@ static bool caps_unsayable(const uint8_t *s, size_t n)
 static bool all_roman_letters(const uint8_t *s, size_t n)
 {
     for (size_t i = 0; i < n; i++)
-        if (roman_value(de_lower(s[i])) == 0)
+        if (!memchr("IVXLCDM", s[i], 7))
             return false;
     return n >= 2;
 }

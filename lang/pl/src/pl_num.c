@@ -28,6 +28,7 @@
 #include "lang/langdata.h"
 #include "pl.h"
 #include "text/dict.h"
+#include "text/roman.h"
 
 enum { SKIP_ALL_NUM = (1u << CLARUS_DICT_MAIN) | (1u << CLARUS_DICT_ROOT) | (1u << CLARUS_DICT_ABBV) };
 
@@ -761,7 +762,7 @@ static bool try_hyphen_ordinal(nr *r, const uint8_t *s, size_t n)
    capitalised word stands before it. */
 static bool try_roman(nr *r, const uint8_t *s, size_t n)
 {
-    unsigned v = 0, prev = 0;
+    unsigned v;
     char code[3];
     ctx c;
     clarus_tok nt, pt;
@@ -770,28 +771,9 @@ static bool try_roman(nr *r, const uint8_t *s, size_t n)
 
     if (n < 2 || n > 6)
         return false;
-    for (size_t i = n; i > 0; i--) {
-        unsigned x = s[i - 1] == 'I' ? 1 : s[i - 1] == 'V' ? 5 : s[i - 1] == 'X' ? 10 : 0;
-
-        if (x == 0)
-            return false;
-        v = x < prev ? v - x : v + x;
-        if (x >= prev)
-            prev = x;
-    }
-    {   /* the canonical spelling of the value, or it is no numeral (IIII, VX, IC) */
-        char canon[12];
-        size_t m = 0;
-        unsigned t = v;
-
-        while (t >= 10 && m < 4) { canon[m++] = 'X'; t -= 10; }
-        if (t == 9) { canon[m++] = 'I'; canon[m++] = 'X'; t = 0; }
-        if (t >= 5) { canon[m++] = 'V'; t -= 5; }
-        if (t == 4) { canon[m++] = 'I'; canon[m++] = 'V'; t = 0; }
-        while (t > 0 && t < 4) { canon[m++] = 'I'; t--; }
-        if (v < 2 || v > 39 || m != n || memcmp(canon, s, n) != 0)
-            return false;
-    }
+    v = clarus_roman(s, n);
+    if (v < 2 || v > 39)
+        return false;
     if (r->tok->len == r->tok->body && clarus_front_peek(r->fe, 1, &nt) == 1 && core_of(&nt, &a, &b) &&
         letterb(r->d, nt.s[a]) && lowb(r->d, nt.s[a]) == nt.s[a])
         by_next = true;

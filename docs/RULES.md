@@ -276,6 +276,16 @@ of a word ending in `s`. The other `accent_` groups match whole words.
 letter, as in "A equals B". List exceptions to the `-ward` boundary
 in `[unsplit_ward]`. A single entry for `steward` covers `stewards` too.
 
+For Roman numerals, put section labels such as `chapter` in
+`[roman_structure]` and personal names or titles in `[roman_title]`.
+The preceding word must start with a capital. A structural label
+can introduce a single I or L. Either group permits multi-letter
+numerals from XL upward or when abbreviation expansion is off.
+The [shared reader](../src/text/roman.c) recognizes standard
+spellings up to 3,999. German, English, Spanish, Italian, Polish
+and Portuguese each decide which of these to read as numbers.
+French also accepts some other spellings and keeps its own groups.
+
 Try `The bass clarinet.` before and after putting `clarinet` on a
 new line immediately below `[bass_music]`. Run these commands for
 each build and keep the first WAV under a different name.

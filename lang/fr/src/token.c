@@ -186,10 +186,12 @@ static bool sayable(const uint8_t *s, size_t n)
 
 /* ---- Roman numerals ---------------------------------------------------------------------------- */
 
-/* The value of a canonical Roman numeral of capitals, or 0. */
+/* The French reader also accepts repeated fives and spellings
+   such as IVI. Keep its bounded, ordered groups distinct from the
+   strict grammar used by the other languages. */
 unsigned fl_roman_value(const uint8_t *s, size_t n)
 {
-    static const struct { const char *r; unsigned v; } T[] = {
+    static const struct { char r[3]; uint16_t v; } T[] = {
         { "M", 1000 }, { "CM", 900 }, { "D", 500 }, { "CD", 400 }, { "C", 100 }, { "XC", 90 }, { "L", 50 },
         { "XL", 40 }, { "X", 10 }, { "IX", 9 }, { "V", 5 }, { "IV", 4 }, { "I", 1 }
     };

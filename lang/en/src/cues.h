@@ -23,6 +23,10 @@ extern const uint8_t en_cue_accent_report_modifiers[];
 extern const uint8_t en_cue_after_letter_a[];
 extern const uint8_t en_cue_unsplit_ward[];
 
+/* Number reading */
+extern const uint8_t en_cue_roman_structure[];
+extern const uint8_t en_cue_roman_title[];
+
 /* Part of speech */
 extern const uint8_t en_cue_indef_sg[];
 extern const uint8_t en_cue_num_pl[];

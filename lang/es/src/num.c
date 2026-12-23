@@ -16,6 +16,7 @@
 #include "lang/langdata.h"
 #include "pack/schema.h"
 #include "text/dict.h"
+#include "text/roman.h"
 
 enum { SKIP_ALL = (1u << CLARUS_DICT_MAIN) | (1u << CLARUS_DICT_ROOT) | (1u << CLARUS_DICT_ABBV), MAXDIG = 40 };
 
@@ -1124,22 +1125,6 @@ int es_try_number(clarus_front *fe, const uint8_t *s, size_t n, bool more, size_
 
 /* ---- Roman numerals ------------------------------------------------------------------------------ */
 
-/* the value of a well-formed Roman numeral from I to XXXIX written in capitals, else 0 */
-static unsigned roman_value(const uint8_t *s, size_t n)
-{
-    static const char *const ONES[10] = { "", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX" };
-    size_t x = 0;
-
-    while (x < n && s[x] == 'X')
-        x++;
-    if (x > 3)
-        return 0;
-    for (unsigned o = 0; o < 10; o++)
-        if (strlen(ONES[o]) == n - x && memcmp(ONES[o], s + x, n - x) == 0 && (x != 0 || o != 0))
-            return (unsigned)x * 10 + o;
-    return 0;
-}
-
 /* A Roman numeral in capitals: from II to IV and VII to IX an ordinal, from XI to XXXIX a cardinal; I, V,
    X and VI, which are also letters and a word, an ordinal only after a word of two letters or more written
    with a capital (convention I1: a word of one letter is a preposition or a conjunction that begins a
@@ -1148,7 +1133,7 @@ static unsigned roman_value(const uint8_t *s, size_t n)
 int es_try_roman(clarus_front *fe, const uint8_t *s, size_t n)
 {
     const clarus_langdata *d = clarus_front_data(fe);
-    unsigned v = roman_value(s, n);
+    unsigned v = clarus_roman(s, n);
     const uint8_t *pw = NULL;
     size_t pn = 0;
     clarus_tok pt;
@@ -1156,7 +1141,7 @@ int es_try_roman(clarus_front *fe, const uint8_t *s, size_t n)
     say sy = { CLARUS_BUF_INIT };
     int rc;
 
-    if (v == 0)
+    if (v == 0 || v > 39)
         return 0;
     if (clarus_front_prev_word(fe, &pw, &pn) == 0 && pw != NULL && pn != 0) {
         if (clarus_front_peek(fe, -1, &pt) == 1 && pt.len != 0) {

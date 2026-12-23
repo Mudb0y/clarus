@@ -144,5 +144,9 @@ int main(int argc, char **argv)
     CHECK_EQ(got[2], FL_WC_PART);
     CHECK_EQ(got[3], FL_WC_ADV);
     CHECK_EQ(got[4], FL_WC_NOUN);
+    /* French permits these ordered groups in addition to strict numerals. */
+    CHECK_EQ(fl_roman_value((const uint8_t *)"VV", 2), 10);
+    CHECK_EQ(fl_roman_value((const uint8_t *)"IVI", 3), 5);
+    CHECK_EQ(fl_roman_value((const uint8_t *)"IIII", 4), 0);
     return clarus_test_end();
 }
