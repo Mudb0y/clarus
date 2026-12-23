@@ -53,7 +53,7 @@ def affixed():
 
 def build(prefix, output):
     cc = shlex.split(os.environ.get("CC", "cc"))
-    subprocess.run([*cc, "-std=c11", "-I", ROOT / "include", "-I", ROOT / "src",
+    subprocess.run([*cc, "-std=c11", "-DCLARUS_RULE_VM", "-I", ROOT / "include", "-I", ROOT / "src",
                     "-Wl,--wrap=clarus_g2p_exec", ROOT / "tools/dev/probes/spellings.c",
                     prefix / "lib/libclarus-static.a", "-pthread", "-o", output], check=True)
     return output

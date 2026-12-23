@@ -986,6 +986,32 @@ have their own rules and data.
   1,600 generated strings per locale, 963 US and 912 British inputs
   reached it. Together these groups give 15,106 comparisons.
 
+  To score pronunciation independently of dictionary lookup, run
+  `python3 -B tools/dev/bench_spelling.py zig-out` on a native Linux
+  install. The [benchmark](../tools/dev/bench_spelling.py) forces one
+  spelling call per word, keeps syllabification and stress repair and
+  skips later adjustments such as US flapping. It accepts any listed
+  reading. The dictionaries and model share source material, so these
+  scores measure compatibility. They cannot establish accuracy on new
+  vocabulary.
+
+  The sample includes lowercase ASCII words of 3 to 18 letters with
+  at least one of `aeiouy`. The top four bits of the spelling's CRC32
+  select development (0) or evaluation (1 to 4), keeping the same word
+  on the same side in both dialects. The default development run on
+  `594ede6` gave the following percentages.
+
+  | Locale | Words | Exact | Phones | Phones and boundaries | Stress pattern | Phone error |
+  | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+  | en-US | 7,390 | 72.81 | 84.02 | 75.02 | 90.30 | 3.74 |
+  | en-GB | 7,408 | 79.85 | 83.48 | 82.19 | 90.11 | 3.86 |
+
+  Exact matches include phones, boundaries and stress. Phone error
+  divides total single-phone edits by total reference phones, using
+  the closest variant for each word and dictionary order to break ties.
+  Neither locale resorted to letter names on this sample. CPU time per
+  word includes the shared word routine and excludes setup and file I/O.
+
 * English [part-of-speech scoring](../lang/en/src/pos.c),
   [German compound splitting](../lang/de/src/morph.c) and
   [Japanese segmentation](../lang/ja/src/lattice.c) also use scores
