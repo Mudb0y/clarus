@@ -1470,7 +1470,7 @@ static void test_kana_endings(void)
     enum { FIELDS = 67 + sizeof sorted, MAP = FIELDS + sizeof modes, COST = MAP + 8 + 2 * SEMIPIPE_CODES,
            PAGE = COST + 8 + 2 * SEMIPIPE_CLASSES, TAIL = PAGE + 4 + sizeof kana,
            FIRST = TAIL + 20, SECOND = FIRST - sizeof kana + sizeof parts };
-    uint8_t cf[SECOND] = { 0 }, raw[120] = { 0 }, out[120];
+    uint8_t cf[SECOND + 4] = { 0 }, raw[120] = { 0 }, out[120];
 
     put32(raw, 4);
     put32(raw + 4, 2);
@@ -1542,6 +1542,29 @@ static void test_kana_endings(void)
         CHECK_EQ(clarus_pk_unfilter(cf, SECOND, out, sizeof out), CLARUS_E_DATA);
         cf[at] = parts[invalid[i][0]];
     }
+
+    /* A small vowel in the third reading moves it into the first
+       length group. Its second accent ID now precedes the second row. */
+    enum { ACCENTS = SECOND - 20, THIRD = 68 + 9 + 10, POOL = 68 + sizeof words - 6 };
+    static const uint8_t accents[] = { 0, 0, 2, 0, 4, 0, '|', '|', '1', '|' };
+    cf[PAGE + 4 + 29] = raw[THIRD + 9] = 33; /* ァ */
+    cf[FIELDS + 9] = FMODE_MORA_TAIL;
+    put16(cf + 17 + 34, 2);
+    put16(raw + 34, 2);
+    raw[THIRD + 5] = 1;
+    memcpy(raw + POOL, accents, sizeof accents);
+    put32(cf + 9, POOL + sizeof accents);
+    put32(cf + 13, sizeof cf - 17);
+    put32(cf + ACCENTS, 20);
+    put16(cf + ACCENTS + 4, 2);
+    memcpy(cf + ACCENTS + 6, accents, sizeof accents);
+    cf[ACCENTS + 17] = 1;
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 800);
+    cf[ACCENTS + 17] = 2;
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    cf[ACCENTS + 17] = 1;
+    cf[FIELDS + 8] = FMODE_UTF8_PAGE;
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
 }
 
 static void test_grouped_tail(void)

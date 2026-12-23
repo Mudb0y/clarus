@@ -280,7 +280,8 @@ enum {
     FMODE_COST_DELTA = 7,
     FMODE_KANA_ENDING = 8,
     FMODE_COST_PAIRS = 9,
-    FMODE_KANA_PARTS = 10
+    FMODE_KANA_PARTS = 10,
+    FMODE_MORA_TAIL = 11
 };
 
 /* A high bit starts a field and 255 is reserved for an empty field. */
@@ -354,6 +355,26 @@ enum {
     SEMIPIPE_CODES = 240         /* remaining 16 lead bytes carry 12-bit literals */
 };
 
+/* Group accent IDs within each class by approximate mora count. Small
+   vowels and small ya/yu/yo/wa usually join the preceding kana. The
+   estimate only changes storage order, never the choice of accent.
+   Fold the class IDs into 512 buckets to bound the counters at 32 KiB. */
+enum { MORA_BINS = 16, ACCENT_CLASSES = 512, ACCENT_GROUPS = ACCENT_CLASSES * MORA_BINS };
+
+static inline unsigned clarus_accent_group(unsigned key, const uint16_t *word, unsigned letters,
+                                            const uint8_t *reading, size_t n)
+{
+    unsigned beats = 0;
+    for (size_t i = 0; i < (n ? n : letters); i++) {
+        unsigned c = n ? 0x3080u + reading[i] : clarus_kana_key(word[i]);
+        if ((c & 1u) && ((c >= 0x30a1 && c <= 0x30a9) || (c >= 0x30e3 && c <= 0x30e7)))
+            continue;
+        if (c != 0x30ee && ++beats == MORA_BINS - 1)
+            break;
+    }
+    return (key % ACCENT_CLASSES) * MORA_BINS + beats;
+}
+
 /* Costs can follow the difference between adjacent grammatical classes.
    Use one bounded table for both transitions between spellings and
    alternatives within a spelling. The previous class is one-based, or
@@ -376,10 +397,10 @@ static inline unsigned clarus_field_class(const uint8_t *keys, uint32_t i)
     return keys[2u * i] | ((unsigned)keys[2u * i + 1u] << 8);
 }
 
-static inline void clarus_field_offsets(uint32_t *next)
+static inline void clarus_field_offsets(uint32_t *next, unsigned groups)
 {
     uint32_t pos = 0;
-    for (unsigned j = 0; j < SEMIPIPE_CLASSES; j++) {
+    for (unsigned j = 0; j < groups; j++) {
         uint32_t count = next[j];
         next[j] = pos;
         pos += count;
@@ -396,7 +417,7 @@ static inline bool clarus_field_starts(uint32_t *next, const uint8_t *keys, uint
             return false;
         next[key]++;
     }
-    clarus_field_offsets(next);
+    clarus_field_offsets(next, SEMIPIPE_CLASSES);
     return true;
 }
 

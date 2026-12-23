@@ -1407,8 +1407,38 @@ static bool packed_starts(uint32_t *next, const uint8_t *map, const uint8_t *end
             rows--;
         }
     }
-    clarus_field_offsets(next);
+    clarus_field_offsets(next, SEMIPIPE_CLASSES);
     return !rows && cursor == end;
+}
+
+/* The rows just written hold their group numbers in the accent slots.
+   Fill the slots in row order once all group counts are known. */
+static bool restore_accents(uint8_t *rows, size_t size, uint32_t *next, const uint8_t *ids,
+                            uint32_t entries, unsigned distinct)
+{
+    clarus_field_offsets(next, ACCENT_GROUPS);
+    size_t pos = 0;
+    while (pos < size) {
+        uint32_t len;
+        if (!fl_rd_uleb(rows, size, &pos, &len) || len > size - pos)
+            return false;
+        size_t end = pos + len;
+        while (pos < end) {
+            if (end - pos < CLARUS_PK_ANALYSIS)
+                return false;
+            unsigned group = fl_rd16(rows + pos + 4);
+            unsigned n = fl_rd16(rows + pos) >> CLARUS_PK_CLASS_BITS;
+            if (group >= ACCENT_GROUPS || next[group] >= entries || n > end - pos - CLARUS_PK_ANALYSIS)
+                return false;
+            size_t i = next[group]++;
+            unsigned accent = ids[i] | ((unsigned)ids[entries + i] << 8);
+            if (accent >= distinct)
+                return false;
+            fl_wr16(rows + pos + 4, (uint16_t)accent);
+            pos += CLARUS_PK_ANALYSIS + n;
+        }
+    }
+    return true;
 }
 
 /* A temporary mask and rank index maps a spelling character to
@@ -1703,6 +1733,14 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     memcpy(fmode, src + *pos, K);
     *pos += K;
 
+    bool compact = cd->mode == CLARUS_PK_COL_ANALYSES;
+    bool mora = fmode[K - 1] == FMODE_MORA_TAIL;
+    if (mora) {
+        if (!compact || K != 5 || (fmode[3] != FMODE_KANA_ENDING && fmode[3] != FMODE_KANA_PARTS) ||
+            cd->index_off + nblocks * 4u > cd->data_off)
+            return CLARUS_E_DATA;
+        fmode[4] = FMODE_GROUPED_TAIL;
+    }
     if (packed) {
         if (fmode[0] != FMODE_S16_LE || fmode[K - 1] != FMODE_GROUPED_TAIL)
             return CLARUS_E_DATA;
@@ -1774,7 +1812,6 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
     }
 
-    bool compact = cd->mode == CLARUS_PK_COL_ANALYSES;
     if (compact && (!packed || K != 5 || fmode[1] != FMODE_COPY_PREV ||
                     !clarus_cost_mode(fmode[2]) ||
                     (fmode[3] != FMODE_KANA_ENDING && fmode[3] != FMODE_KANA_PARTS &&
@@ -1805,7 +1842,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
         text = p + header;
         fp[K - 1] = text + bytes;
-        next = malloc(SEMIPIPE_CLASSES * sizeof *next);
+        next = CLARUS_SCRATCH_NEW(uint32_t, mora ? ACCENT_GROUPS : SEMIPIPE_CLASSES);
         if (!next)
             return CLARUS_E_NOMEM;
         bool valid = packed ? packed_starts(next, fp[0], fend[0], nent, nrow) :
@@ -1814,15 +1851,18 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
             rc = CLARUS_E_DATA;
             goto done;
         }
+        if (mora)
+            memset(next, 0, ACCENT_GROUPS * sizeof *next);
     }
 
     bool parts = compact && fmode[3] == FMODE_KANA_PARTS;
     if (parts || (compact && fmode[3] == FMODE_KANA_ENDING)) {
-        kana = calloc(1, sizeof *kana);
+        kana = CLARUS_SCRATCH_NEW(struct kana_reader, 1);
         if (!kana) {
             rc = CLARUS_E_NOMEM;
             goto done;
         }
+        memset(kana, 0, sizeof *kana);
         if (!kana_start(kana, src, enc_len, dst, raw_len) ||
             (parts && !kana_parts_open(&kana->parts, &fp[3], fend[3], nent))) {
             rc = CLARUS_E_DATA;
@@ -1857,7 +1897,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                 } else if (next) {
                     key = clarus_field_class(fp[0], eidx);
                 }
-                uint32_t grouped = next ? next[key]++ : eidx;
+                uint32_t grouped = next && !mora ? next[key]++ : eidx;
                 unsigned pair = clarus_cost_pair(e ? last_class : first_class, key, !e);
                 if (!e)
                     first_class = key + 1;
@@ -1867,7 +1907,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                     const uint8_t *reading = NULL;
                     size_t n = 0;
                     uint16_t cost;
-                    unsigned accent = fp[4][grouped] | ((unsigned)fp[4][(size_t)nent + grouped] << 8);
+                    unsigned accent = mora ? 0 : fp[4][grouped] | ((unsigned)fp[4][(size_t)nent + grouped] << 8);
                     if (accent >= distinct || !read_cost_delta(t, 2, key, pair, e, &cost)) {
                         rc = CLARUS_E_DATA;
                         goto done;
@@ -1880,6 +1920,10 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                         rc = read_page_field(t, 3, true, &reading, &n);
                     if (rc != CLARUS_E_OK)
                         goto done;
+                    if (mora) {
+                        accent = clarus_accent_group(key, kana->word, kana->letters, reading, n);
+                        next[accent]++;
+                    }
                     if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + CLARUS_PK_ANALYSIS + n)) {
                         rc = CLARUS_E_NOMEM;
                         goto done;
@@ -2021,6 +2065,10 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         rc = CLARUS_E_DATA;
         goto done;
     }
+    if (mora && !restore_accents(dst + cd->data_off, out_pos, next, fp[4], nent, distinct)) {
+        rc = CLARUS_E_DATA;
+        goto done;
+    }
     for (uint8_t f = 0; f < K; f++)
         if ((fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
              fmode[f] == FMODE_KANA_ENDING || fmode[f] == FMODE_KANA_PARTS || fmode[f] == FMODE_UTF8_PAGE ||
@@ -2031,8 +2079,6 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
 
 done:
-    free(kana);
-    free(next);
     free(rowbuf);
     for (uint8_t f = 0; f < K; f++)
         free(fprev[f]);

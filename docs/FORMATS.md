@@ -541,6 +541,16 @@ The compiler compares the original, ending and fragment encodings
 with the family LZMA settings and checks the chosen result against
 the complete compact table.
 
+With either kana encoding, a compact analysis column can also use
+`FMODE_MORA_TAIL` (11) in place of `FMODE_GROUPED_TAIL`. The string pool
+and split ID bytes are unchanged. Stably order each byte stream by
+`16 * (class % 512) + min(15, length)`. Count the characters of the
+reading, or the kana-normalized spelling if the reading is absent,
+excluding ァィゥェォャュョヮ. This approximates the number of morae for
+compression only. During expansion the decoder writes each group number
+in the accent slot and counts the groups. A second pass replaces those
+numbers with the exact IDs in group order. No counts are stored.
+
 **Spelling weights.** Codec `WEIGHTS` (8) applies to version 3 `lts`
 sections when the first ten matrices all use weights in −32…31. The
 transition matrix, scales, biases, vocabulary and section header remain

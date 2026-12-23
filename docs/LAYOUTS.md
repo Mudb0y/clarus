@@ -2225,6 +2225,27 @@ library measured 9,594,968 bytes. The decoder and alignment cost
 538 bytes, leaving a net saving of 90,624. This benefits both the
 reference and editable builds.
 
+#### Grouping accent IDs by reading length
+
+The same word class often has different accent patterns at different
+lengths. Counting kana other than small vowels and small ya, yu, yo and
+wa works well enough for grouping. The [accent filter](FORMATS.md#31-embedded-language-families)
+still stores every original accent. It selects the new order only if
+it compresses better and the result reproduces the compact table.
+
+The accent column alone took 132,141 compressed bytes in class order.
+Giving all 2,048 classes eight length groups each took 104,410. Using
+512 class buckets and 16 lengths took 104,597, halved the counter
+space to 32 KiB and saved another 800 bytes in the linked build. The
+counters and kana reader now use the existing temporary scratch space.
+
+Against `977af95`, the Japanese family fell from 2,027,795 to 2,000,145
+bytes and the library from 8,298,280 to 8,271,672. In 21 paired rounds
+on one core, the extra pass over the analyses brought median first use
+from 348.9 to 366.1 ms. Warm speech took 5.23 and 5.30 ms. Anonymous
+memory after opening rose by 4 KiB. All 425,189 analyses, 1,144,569
+kana and 1,297,321 connection costs matched the standalone tables.
+
 ### Sharing Japanese readings across spellings
 
 The [character reading lists](FORMATS.md#31-embedded-language-families)

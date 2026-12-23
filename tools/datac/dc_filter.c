@@ -1341,6 +1341,7 @@ done:
 typedef struct dictionary_fields {
     size_t mode, length; /* reading mode byte and payload length */
     size_t values;       /* filtered offset after the spelling column */
+    uint32_t entries;    /* number of compact analyses */
 } dictionary_fields;
 
 static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow,
@@ -1588,8 +1589,10 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
     fb_put32(out, nent);
     if (!order)
         fb_put_bytes(out, row_cnt, nrow);
-    if (reading && order && K == 5 && fmode[3] == FMODE_UTF8_PAGE)
+    if (reading && order && K == 5 && fmode[3] == FMODE_UTF8_PAGE) {
         reading->mode = out->len + 3;
+        reading->entries = nent;
+    }
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
         if (f == 3 && reading && reading->mode)
@@ -3710,6 +3713,63 @@ done:
     free(parts.data);
 }
 
+/* The last column ends with split accent IDs. Try a finer stable
+   partition based on reading length, retaining the original ID pool. */
+static void choose_accents(const uint8_t *source, size_t source_size, const uint8_t *small,
+                           size_t size, fbuf *filtered, const dictionary_fields *field)
+{
+    const clarus_pk_table *table = (const clarus_pk_table *)small;
+    struct accent_entry { uint16_t group, id; };
+    size_t entries = field->entries;
+    if (!entries || entries > filtered->len / 2 || entries > SIZE_MAX / sizeof(struct accent_entry) ||
+        (filtered->data[field->mode] != FMODE_KANA_ENDING && filtered->data[field->mode] != FMODE_KANA_PARTS))
+        return;
+    size_t start = filtered->len - 2 * entries;
+    struct accent_entry *list = dc_grow(NULL, entries * sizeof *list);
+    uint32_t *next = calloc(ACCENT_GROUPS, sizeof *next);
+    fbuf trial = { 0 };
+    size_t i = 0;
+    if (!next)
+        goto done;
+    for (uint32_t r = 0; r < table->nrow; r++) {
+        kana_input in;
+        if (!kana_begin(&in, (const clarus_pk_table *)source, source_size, table, size, r))
+            goto done;
+        while (in.left) {
+            const uint8_t *row = in.next;
+            unsigned n;
+            const uint8_t *reading = kana_next(&in, &n);
+            if (!reading || i >= entries)
+                goto done;
+            unsigned key = dcf_rd16(row) & (SEMIPIPE_CLASSES - 1);
+            unsigned group = clarus_accent_group(key, in.word, in.count, reading, n);
+            next[group]++;
+            list[i++] = (struct accent_entry){ (uint16_t)group, (uint16_t)dcf_rd16(row + 4) };
+        }
+    }
+    if (i != entries)
+        goto done;
+    clarus_field_offsets(next, ACCENT_GROUPS);
+    fb_put_bytes(&trial, filtered->data, filtered->len);
+    trial.data[field->mode + 1] = FMODE_MORA_TAIL;
+    for (i = 0; i < entries; i++) {
+        size_t at = start + next[list[i].group]++;
+        trial.data[at] = (uint8_t)list[i].id;
+        trial.data[at + entries] = (uint8_t)(list[i].id >> 8);
+    }
+    if (stored_size(trial.data + start, 2 * entries) < stored_size(filtered->data + start, 2 * entries) &&
+        verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, small, (uint32_t)size,
+                             trial.data, trial.len, NULL, 0, NULL, 0)) {
+        free(filtered->data);
+        *filtered = trial;
+        trial.data = NULL;
+    }
+done:
+    free(list);
+    free(next);
+    free(trial.data);
+}
+
 /* Rank each dictionary separately. Assigning small numbers to the
    common scores leaves the low bit of most high bytes clear. */
 static bool rank_dictionary(const uint8_t *data, uint32_t rows, const clarus_pk_col *col,
@@ -3898,6 +3958,7 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
         goto fail;
     if (readings) {
         choose_kana(data, *bytes, small, size, &filtered, &field);
+        choose_accents(data, *bytes, small, size, &filtered, &field);
     } else {
         uint8_t *paired = pair_dictionaries(small, &size, &filtered, field.values);
         if (paired) {
