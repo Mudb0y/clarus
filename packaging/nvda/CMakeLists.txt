@@ -36,10 +36,10 @@ add_executable(clarus-datac ${datac_sources} ${pack_sources}
 target_compile_definitions(clarus-datac PRIVATE CLARUS_HOST_TOOL)
 
 set(generated)
-foreach(name IN ITEMS pitch synth units wide cues delivery)
+foreach(name IN ITEMS pitch synth units wide cues affixes delivery)
     set(inputs)
-    if(name STREQUAL "cues")
-        set(inputs "${root}/lang/en/data/cues.rules")
+    if(name STREQUAL "cues" OR name STREQUAL "affixes")
+        set(inputs "${root}/lang/en/data/${name}.rules")
     elseif(name STREQUAL "delivery")
         set(inputs "${root}/lang/enus/data/phones.tsv" "${root}/lang/enus/delivery.rules")
     endif()
