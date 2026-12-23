@@ -44,6 +44,9 @@ void clarus_tracks_reset(clarus_tracks *t);
  */
 int clarus_track_append(clarus_tracks *t, int track, clarus_ms ms, int32_t value);
 
+/* The last point clarus_track_append took (hold points apart); false if the track has none. */
+bool clarus_track_wrote(const clarus_tracks *t, int track, clarus_ms *ms, int32_t *value);
+
 /* The entries of a track in list order, hold points among them where the generator put them, and
    how many there are. The pointer is valid until the next append to that track, the next request
    to the frame generator or the next reset. */

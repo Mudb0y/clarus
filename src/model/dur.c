@@ -580,6 +580,21 @@ static int span_of(ctx *c, uint32_t i)
     return 0;
 }
 
+/* A stressed British English vowel with an l after it in the syllable. The l and the transitions take
+   the whole nucleus in some contexts and leave the vowel 3 ms of its own ("fault on", "belt on"). The
+   nucleus, from the vowel through the l and the transition into the sound after it, is given at least
+   the length it has in salted and Walter, 180 ms. The rest shrinks if it leaves the vowel under 25. */
+enum { ENGB_L_NUCLEUS = 180, ENGB_L_VOWEL = 25 };
+
+static bool engb_before_l(const ctx *c, uint32_t h)
+{
+    const clarus_stretch *s = c->s;
+    const clarus_seg *g = &s->seg[h];
+
+    return c->L->inv.facts != NULL && c->L->inv.facts->id == 0x00010001u && g->stress > 0 &&
+           h + 1 < s->nseg && s->seg[h + 1].syl == g->syl && (feats(c->L, &s->seg[h + 1]) & CLARUS_FT_LATERAL) != 0;
+}
+
 /* nucleus_of's feature vectors, on the scratch stack (base/scratch.h). */
 struct nucleus_tmp {
     int32_t vec[CLARUS_FEAT_MAX];
@@ -661,11 +676,19 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
         bool shrunk = false;
         int32_t lead_trim = 0;
 
+        bool before_l = engb_before_l(c, h);
+
         if (!enus) {
-            if (traw <= np)
+            int32_t least = c->fl.piece;        /* the vowel's own part */
+
+            if (before_l) {
+                np = no_less_than(np, scale(c, ENGB_L_NUCLEUS, speed_of(s, g)));
+                least = no_less_than(scale(c, ENGB_L_VOWEL, speed_of(s, g)), least);
+            }
+            if (traw <= np - (before_l ? least : 0))
                 inner = no_less_than(np - traw, c->fl.piece);
             else {
-                clarus_dur_squeeze(len, n, np, c->fl.piece);
+                clarus_dur_squeeze(len, n, np, least);
                 shrunk = true;
             }
         } else {
@@ -740,7 +763,7 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
                     x->dur = x->lead + span[k];
             }
             if (!enus) {
-                inner = c->fl.piece;
+                inner = before_l ? no_less_than(np - used, c->fl.piece) : c->fl.piece;
             } else {
                 int32_t rem = np > used ? np - used : c->fl.piece;
                 inner = no_less_than(rem + lead_trim, 6);

@@ -565,13 +565,35 @@ static void rules_us_stops(en_wp *w, const uint8_t *letters, size_t n, unsigned 
     }
 }
 
+/* The word is written with alt or ault (salt, fault, Walter). The all- of alltime and smalltalk has two
+   l's, and altogether is all and together. */
+static bool spelt_alt(const uint8_t *letters, size_t n)
+{
+    if (starts(letters, n, "altogether"))
+        return false;
+    for (size_t i = 0; i + 2 < n; i++) {
+        size_t l = letters[i + 1] == 'u' ? i + 2 : i + 1;
+
+        if (letters[i] == 'a' && l + 1 < n && letters[l] == 'l' && letters[l + 1] == 't')
+            return true;
+    }
+    return false;
+}
+
 /* British English has no r-coloured vowel but the stressed one of "bird": the r-coloured vowel of
-   an ending or a prefix (-er, under-) is the schwa. */
+   an ending or a prefix (-er, under-) is the schwa. Before l and t the vowel written a or au is the
+   one of "bot" (fault, salted, alter), not the one of "fall", and so is the one of false and its
+   family (falsify, falsetto). */
 static void rules_gb(en_wp *w, const uint8_t *letters, size_t n)
 {
+    bool alt = spelt_alt(letters, n), fals = spelt(letters, n, "fals");
+
     for (int i = 0; i < w->n; i++) {
         if (w->ph[i] == 'R' && w->st[i] == 0)
             w->ph[i] = 'x';
+        if (w->ph[i] == 'c' && i + 2 < w->n && w->ph[i + 1] == 'l' &&
+            ((alt && w->ph[i + 2] == 't') || (fals && w->ph[i + 2] == 's')))
+            w->ph[i] = '@';
         if (i == 0 || w->st[i] != 0)
             continue;
         /* One centring diphthong in fire, require, tired and their

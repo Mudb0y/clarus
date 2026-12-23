@@ -5,7 +5,8 @@
      - monosyllabic function words at `reduced` or `weak` lose stress unless phrase-final;
        polysyllabic words preserve lexical stress;
      - weak forms ending in an open vowel (`the`, `to`, `a`, `into`, `onto`) select prevocalic
-       i/u (roach-2009 ch. 12; for `to`, before unstressed vowels only) or preconsonantal x/X;
+       i/u (roach-2009 ch. 12; for `to` in US English, before unstressed vowels only) or
+       preconsonantal x/X;
      - semi-auxiliaries before `to` (quirk-1985 ch. 3: `have`/`has`/`had`, `used`, `supposed`)
        undergo regressive coda devoicing (roach-2009 ch. 13: -> f/s/t/st);
      - US English only: word-final t/d after a vowel, or a vowel and r, flaps to F before a
@@ -61,7 +62,8 @@ static int open_vowel(const clarus_langdata *d, uint16_t c, uint16_t q, int st, 
     if (is_nucleus(d, q)) {
         if (after_dh)
             return ph(d, 'i');
-        return st == 0 ? ph(d, 'u') : ph(d, 'X');
+        /* to open: "too" in British English, a short "ih" before a stressed vowel in US */
+        return !us || st == 0 ? ph(d, 'u') : ph(d, 'X');
     }
     /* British English keeps schwa (`x`) before every consonant after both /D/ and /t/. */
     if (!us)

@@ -187,6 +187,59 @@ static int answer(const clarus_langdata *L, const clarus_stretch *s, uint32_t ph
     return 0;
 }
 
+static bool seg_is(const clarus_langdata *L, const clarus_seg *g, char symbol)
+{
+    const char *name = g->kind == CLARUS_SEG_PHONE && g->sound < L->inv.nsound ? L->inv.sound[g->sound].name : "";
+
+    return name[0] == symbol && name[1] == '\0';
+}
+
+/* US English starts "only", "each", "early" and "eight" afresh, with a glottal onset, after the few
+   sounds not measured to run into them. The voiced th of with and the zh of garage are among those,
+   though v and z run on, and the onset leaves 65 ms of silence that sounds like the end of a phrase.
+   Returns whether segment i, a vowel that begins a word, runs on from one of the two. */
+static bool enus_runs_on(const clarus_langdata *L, const clarus_stretch *s, uint32_t i)
+{
+    const clarus_seg *g = &s->seg[i], *pv;
+
+    if (L->inv.facts == NULL || L->inv.facts->id != 0x00010000u || i == 0)
+        return false;
+    pv = g - 1;
+    if (pv->word == g->word || pv->phrase != g->phrase)
+        return false;
+    /* not the affricate of edge, whose zh follows a d */
+    return seg_is(L, pv, 'D') || (seg_is(L, pv, 'Z') && !(i > 1 && seg_is(L, pv - 1, 'd')));
+}
+
+/* British English puts an sh or zh between a t or d and the r or y after it in the same word (train,
+   dry, tune, duty). Some leaves put one before other sounds too, as after a syllabic l and a d
+   before p, f or n: "untitled Notepad" ended like edge. Returns whether element k of the record of
+   `phone` is such an sh or zh with neither r nor y after it, or with the t or d in the word before. */
+static bool engb_stray_sibilant(const clarus_langdata *L, const clarus_stretch *s, uint32_t word,
+                                uint32_t phone, const int16_t *rec, int k)
+{
+    const clarus_word *w = &s->word[word];
+    const char *name = L->inv.sound[rec[1 + 3 * k]].name, *next;
+
+    if (L->inv.facts == NULL || L->inv.facts->id != 0x00010001u || rec[2 + 3 * k] != OF_INSERTED ||
+        (name[0] != 'S' && name[0] != 'Z') || name[1] != '\0' || w->nsyl == 0)
+        return false;
+    if (k + 1 < rec[0]) {
+        int sound = rec[1 + 3 * (k + 1)];
+
+        if (sound <= 0 || (uint32_t)sound >= L->inv.nsound || (k == 0 && phone == s->syl[w->syl0].phone0))
+            return true;
+        next = L->inv.sound[sound].name;
+    } else {
+        const clarus_syl *last = &s->syl[w->syl0 + w->nsyl - 1];
+
+        if (phone + 1 >= (uint32_t)last->phone0 + last->nphone || s->phone[phone + 1].ph >= L->inv.nphoneme)
+            return true;
+        next = L->inv.phoneme[s->phone[phone + 1].ph].sym;
+    }
+    return (next[0] != 'r' && next[0] != 'y') || next[1] != '\0';
+}
+
 static int append_segments(const clarus_langdata *L, clarus_stretch *s, uint32_t word, uint32_t phone,
                            const int16_t *rec, const int32_t *vec)
 {
@@ -199,6 +252,8 @@ static int append_segments(const clarus_langdata *L, clarus_stretch *s, uint32_t
 
         if (sound <= 0 || (uint32_t)sound >= L->inv.nsound || (onset & 3) > CLARUS_ONSET_HH)
             return CLARUS_E_DATA;
+        if (engb_stray_sibilant(L, s, word, phone, rec, k))
+            continue;
         if (of == SEG_OF_FLAP) {
             int32_t v = OF_NONE;
             int out = clarus_clm_find(model_of(L), "flap");
@@ -234,6 +289,8 @@ static int append_segments(const clarus_langdata *L, clarus_stretch *s, uint32_t
         g->phrase = s->word[word].phrase;
         g->brk = CLARUS_NONE;
         g->voice = s->word[word].voice;
+        if (g->onset == CLARUS_ONSET_GLOTTAL && enus_runs_on(L, s, (uint32_t)i))
+            g->onset = CLARUS_ONSET_NONE;
         if (s->syl[y].nseg == 0)
             s->syl[y].seg0 = (uint16_t)i;
         s->syl[y].nseg++;

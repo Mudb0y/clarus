@@ -71,7 +71,7 @@ The preferred US reading of *sure* (`.1Sur`) rhymes with *poor*
 and *shirt* (`.1SRt`). The `S` to `R` rule from PR 27 still applies to
 *shirt*. The alternate `.1SUr` reading of *sure* remains available.
 
-The lexicon has 125,651 spellings and 134,582 entries. The US reader
+The lexicon has 125,652 spellings and 134,583 entries. The US reader
 uses a vowel followed by `l` in *table* (`.1te.0bxl`) and *people*
 (`.1pi.0pxl`). A [pronunciation annotation](using.md#comparing-two-pronunciations)
 can still request syllabic `L`. The reader flaps the `d` in *garden*
