@@ -488,6 +488,28 @@ CPU went from 1,967 to 1,989 ms and warm CPU from 76.28 to
 74.76 ms. All expanded sections and diagnostic dumps matched,
 as did all voice, trace and kernel speech comparisons.
 
+#### Answer history
+
+Of the 1,630,497 answers in instruction order, 424,399 matched
+the most recent answer, 560,049 matched the one before it and
+288,142 missed the 16-entry list. Changing the code lengths for
+those ranks saved only about 1,300 bytes in a replay. Using two
+ranks of history and [keeping the evictions](FORMATS.md#59-compiled-clm-layout)
+proved more useful. A 64-entry second list came within 300 bytes
+of a 128-entry list in the replay, with half the maximum copy on
+a miss. It fits in the existing decoder workspace.
+
+Of 45 sections, 19 chose the longer history and original step
+table, 23 chose the longer history with just one step, and three
+kept the original history. Against `cd7adb7`, the compressed
+instructions fell from 2,998,861 to 2,984,293 bytes. Family data
+fell from 7,430,546 to 7,415,445 and the Linux library from
+8,437,768 to 8,425,608. Six paired rounds on one CPU with 16
+repeats gave 2,012 to 2,003 ms summed first-use CPU and 74.80 to
+74.48 ms warm CPU under concurrent load.
+All 302 sections, 15 diagnostic dumps, 576 voice cases, 150 stage
+traces and five kernel speech hashes matched.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

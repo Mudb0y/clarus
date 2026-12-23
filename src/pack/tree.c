@@ -14,7 +14,7 @@
 #include "pack/tree.h"
 
 enum {
-    DEPTH = 256, RECENT = 16, BRANCH = 0x10, FEATURE_TAIL = 0x20, POOLED = 0x40,
+    DEPTH = 256, RECENT = 16, OLDER = 64, BRANCH = 0x10, FEATURE_TAIL = 0x20, POOLED = 0x40,
     /* One bit predictor per byte prefix. High features share a
        predictor with low ones. The actual feature byte is always retained. */
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
@@ -52,6 +52,13 @@ typedef struct mask_history {
     unsigned width, index;
 } mask_history;
 
+typedef struct answer_history {
+    uint32_t start[DEPTH];
+    unsigned prior, last;
+    counts reuse[40][16], miss, extra[16], position[OLDER], bin[16][OLDER];
+    uint8_t old[OLDER][5];
+} answer_history;
+
 typedef struct prediction {
     uint16_t split[64 * 64];
     counts next[2][64 * 64];
@@ -76,7 +83,10 @@ typedef struct prediction {
         } short_op;
     } extra;
     counts end[256][16];
-    counts reuse[128][32];
+    union {
+        counts reuse[128][32];
+        answer_history longer;
+    } answers;
     counts delta[256][32];
     counts change[32];              /* literal or signed step number */
     uint8_t parent[DEPTH];
@@ -86,13 +96,16 @@ typedef struct prediction {
 _Static_assert(sizeof(((prediction *)0)->extra.short_op) <= sizeof(((prediction *)0)->extra.right),
                "short guard counts must fit in the existing decoder workspace");
 
+_Static_assert(sizeof(answer_history) <= sizeof(((prediction *)0)->answers.reuse),
+               "both answer lists must fit in the existing decoder workspace");
+
 typedef struct coder {
     uint32_t state;
     const uint8_t *src;
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount, scoped;
+    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount, scoped, longer;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -483,8 +496,73 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
     return true;
 }
 
+/* A repeated pair often alternates ranks zero and one. Remember the
+   last two ranks and whether the preceding condition was short. One
+   bit selects the older list. A hit in the first list takes four more
+   bits, so each context needs only 16 counters. */
+static unsigned recent_rank(coder *c, prediction *p, unsigned last, unsigned history,
+                            unsigned span, unsigned rank)
+{
+    answer_history *a = &p->answers.longer;
+    unsigned prior = a->prior;
+    unsigned group = prior < 2 ? prior : prior == RECENT ? 2 : 3;
+    unsigned pos = (prior < 4 ? prior : 4) * 8 + (span < 7 ? span : 7);
+    counts *local = a->reuse[pos];
+    counts *base = p->rank[(history & 3u) + 4 * (group >> 1)][last] + 16 * (group & 1u);
+
+    a->prior = last;
+    if (bit(c, base, local, p->list, 8, 48, rank == RECENT))
+        return RECENT;
+    unsigned prefix = 1;
+    for (unsigned j = 4; j-- > 0;)
+        prefix = 2 * prefix + bit(c, base + prefix, local + prefix, p->list + prefix,
+                                  8, 48, (rank >> j) & 1u);
+    return prefix - RECENT;
+}
+
+/* The second list holds the most recent evictions from the first.
+   It moves only on a miss in the first list. A miss in both still
+   uses the same literal and signed step rules. */
+static bool older_answer(coder *c, prediction *p, clarus_tree_streams *s,
+                         unsigned history, unsigned parent)
+{
+    answer_history *a = &p->answers.longer;
+    unsigned slot = 0, group = a->last + 4 * (history & 3u);
+#ifdef CLARUS_HOST_TOOL
+    if (!c->src) {
+        const uint8_t *v = s->data[TREE_LEAF];
+        unsigned n = leaf_size(*v);
+        while (slot < OLDER && memcmp(a->old[slot], v, n) != 0)
+            slot++;
+    }
+#endif
+    if (bit(c, &a->miss, &a->extra[group], NULL, 0, 16, slot == OLDER)) {
+        if (!new_leaf(c, p, s, parent))
+            return false;
+        a->last = 0;
+        slot = OLDER - 1;
+    } else {
+        unsigned prefix = 1;
+        for (unsigned i = 6; i-- > 0;)
+            prefix = 2 * prefix + bit(c, a->position + prefix, a->bin[group] + prefix,
+                                      NULL, 0, 32, (slot >> i) & 1u);
+        slot = prefix - OLDER;
+        unsigned n = leaf_size(a->old[slot][0]);
+        if (c->failed || n > s->size[TREE_LEAF])
+            return false;
+        if (c->src)
+            memcpy(s->data[TREE_LEAF], a->old[slot], n);
+        s->data[TREE_LEAF] += n;
+        s->size[TREE_LEAF] -= n;
+        a->last = slot < 16 ? 1 : 2;
+    }
+    memmove(a->old + 1, a->old, slot * sizeof a->old[0]);
+    memcpy(a->old[0], p->recent[RECENT - 1], sizeof a->old[0]);
+    return !c->failed;
+}
+
 static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last,
-                 unsigned history, unsigned parent, unsigned run)
+                 unsigned history, unsigned parent, unsigned run, unsigned span)
 {
     uint8_t *v = s->data[TREE_LEAF];
     size_t left = s->size[TREE_LEAF];
@@ -504,9 +582,12 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
             rank++;
     }
 #endif
-    rank = symbol(c, p->rank[c->compact ? history & 3u : c->use_rules ? history & 7u : 0][*last],
-                  c->branch ? p->reuse[(c->by_depth ? run : parent) & 127u] : NULL,
-                  c->pooled ? p->list : NULL, 5, rank);
+    if (c->longer)
+        rank = recent_rank(c, p, *last, history, span, rank);
+    else
+        rank = symbol(c, p->rank[c->compact ? history & 3u : c->use_rules ? history & 7u : 0][*last],
+                      c->branch ? p->answers.reuse[(c->by_depth ? run : parent) & 127u] : NULL,
+                      c->pooled ? p->list : NULL, 5, rank);
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
     /* The midpoint instruction has its own rank. Keep it out of the
        recent list so ordinary leaf predictions retain their context. */
@@ -522,7 +603,7 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
         return false;
     *last = c->compact || rank < 5 ? rank : 5;
     if (rank == RECENT) {
-        if (!new_leaf(c, p, s, parent))
+        if (!(c->longer ? older_answer(c, p, s, history, parent) : new_leaf(c, p, s, parent)))
             return false;
         rank--;
     } else {
@@ -719,7 +800,8 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
         if (end) {
             /* The first answer after a guard has a different reuse
                pattern from the answers that follow it. */
-            if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent, run++))
+            unsigned span = c->longer && depth ? (i - p->answers.longer.start[depth - 1]) / 2u : 0;
+            if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent, run++, span))
                 return false;
             while (depth && !(p->parent[depth - 1] & 128u)) {
                 depth--;
@@ -736,6 +818,8 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             run = 0;
             if (c->discount)
                 open_guard(&p->extra.short_op.history, op);
+            if (c->longer)
+                p->answers.longer.start[depth] = i;
             p->parent[depth++] = op;
             unsigned shift_op = s->dense ? 3u : 5u;
             unsigned type = (op - 128u) >> shift_op;
@@ -795,8 +879,9 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
 static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
                      uint32_t *frequency, const clarus_tree_rules *rules)
 {
-    /* At most eight decisions per input byte plus a five-bit rank
-       and optionally a five-bit step per leaf. */
+    /* At most eight decisions per input byte plus ten per answer
+       (five-bit rank and step, or two misses and a step, or two list
+       flags and six position bits). A mask can add an exception bit. */
     uint64_t decisions = (rules ? 10u : 5u) * (uint64_t)streams.nodes;
     if (streams.mask_count)
         decisions += 65u * ((uint64_t)streams.mask_count + 1u);
@@ -812,6 +897,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.by_depth = rules->by_depth;
         c.discount = rules->discount;
         c.scoped = rules->scoped;
+        c.longer = rules->longer;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -869,8 +955,19 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
             dst[1 + i * 2] = (uint8_t)c.step[i];
             dst[2 + i * 2] = (uint8_t)(c.step[i] >> 8);
         }
+        if (c.longer)
+            dst[2] |= 128u;
     }
     return capacity - pos + header;
+}
+
+static unsigned most_common_step(const uint32_t *frequency)
+{
+    unsigned best = 1;
+    for (unsigned i = 2; i < SMALL_LIMIT; i++)
+        if (frequency[i] > frequency[best])
+            best = i;
+    return best;
 }
 
 /* Learn the most frequent changes between compact leaves that miss the
@@ -888,18 +985,13 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
         return size;
     }
     while (rules->count < TREE_STEPS) {
-        unsigned best = 1;
-
-        for (unsigned j = 2; j < SMALL_LIMIT; j++)
-            if (freq[j] > freq[best])
-                best = j;
+        unsigned best = most_common_step(freq);
         if (freq[best] < 8)
             break;
         rules->step[rules->count] = (uint16_t)best;
         rules->hits[rules->count++] = freq[best];
         freq[best] = 0;
     }
-    free(freq);
 
     uint8_t *candidate = malloc(size);
     unsigned learned = rules->count;
@@ -928,6 +1020,35 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
             *rules = trial;
         }
     }
+    /* The guard bits are independent of answer history. Reuse the
+       winning guard mode. The second list catches some changes that
+       used to need steps, so count actual misses again and compare
+       the original step table with the single most useful step. */
+    if (candidate && rules->count && rules->by_depth && streams.compact && !streams.target_pairs) {
+        size_t before = size;
+        clarus_tree_rules trial = *rules;
+        trial.longer = true;
+        memset(freq, 0, SMALL_LIMIT * sizeof *freq);
+        for (unsigned pass = 0; pass < 2; pass++) {
+            size_t n = encode(streams, candidate, size, pass ? NULL : freq, &trial);
+            if (n && n < size) {
+                trial.history_saving = before - n;
+                for (unsigned i = 0; i < trial.count; i++)
+                    trial.hits[i] = freq[trial.step[i]];
+                memcpy(dst, candidate, n);
+                size = n;
+                *rules = trial;
+            }
+            if (pass)
+                break;
+            unsigned best = most_common_step(freq);
+            if (freq[best] < 8 || (trial.count == 1 && trial.step[0] == best))
+                break;
+            trial.count = 1;
+            trial.step[0] = (uint16_t)best;
+        }
+    }
+    free(freq);
     free(candidate);
     return size;
 }
@@ -964,6 +1085,13 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.pos = 1;
         for (unsigned i = 0; i < c.nstep; i++, c.pos += 2) {
             c.step[i] = (uint16_t)(src[c.pos] | ((unsigned)src[c.pos + 1] << 8));
+            /* A step fits in 15 bits. Only the first can select a
+               second answer list, and only on depth-grouped streams. */
+            if (i == 0 && c.by_depth && streams.compact && !streams.target_pairs &&
+                (c.step[i] & 0x8000u)) {
+                c.longer = true;
+                c.step[i] &= 0x7fffu;
+            }
             if (!c.step[i] || c.step[i] >= SMALL_LIMIT)
                 return CLARUS_E_DATA;
         }

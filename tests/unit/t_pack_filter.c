@@ -1088,6 +1088,46 @@ static void test_masks_in_scope(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+static void test_older_answers(void)
+{
+    /* Four passes over 24 distinct answers, eight with two bytes.
+       The first list alone misses every time. On the second pass
+       the older list recovers both lengths. */
+    static const uint8_t encoded[] = {
+        0xC1, 0x01, 0x80, 0x06, 0x7D, 0x3C, 0xA3, 0x4B, 0xBC, 0x18, 0x10, 0xDE,
+        0x0F, 0x2A, 0x4D, 0xE2, 0x59
+    };
+    uint8_t shape[12], leaf[128];
+    clarus_tree_streams streams = {
+        .nodes = 96, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, NULL, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, 0, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], 255);
+    unsigned pos = 0;
+    for (unsigned i = 0; i < streams.nodes; i++) {
+        unsigned x = i % 24;
+        CHECK_EQ(leaf[pos], x < 16 ? x + 1 : 48);
+        pos++;
+        if (x >= 16) {
+            CHECK_EQ(leaf[pos], x);
+            pos++;
+        }
+    }
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    streams.size[TREE_LEAF]--;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.size[TREE_LEAF]++;
+    streams.target_pairs = true;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.target_pairs = false;
+    streams.compact = false;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 /* 48 trees. The argument streams have 2, 3 and 5 bytes per test.
    Feature 251 uses an extended opcode and the counts cross the
    adaptation threshold several times. */
@@ -2483,6 +2523,7 @@ int main(void)
     test_short_guards();
     test_guard_discount();
     test_masks_in_scope();
+    test_older_answers();
     test_packed_categories();
     test_feature_tail();
     test_table_v2();

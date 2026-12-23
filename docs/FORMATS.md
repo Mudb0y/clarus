@@ -853,6 +853,36 @@ by the number of immediately preceding consecutive answers modulo
 cross output boundaries. Either choice of argument continuation
 remains available.
 
+**Longer answer history.** For depth groups with compact guards and
+no procedural midpoints, the high bit of the first step selects a
+second list. Clear it before validating the step. The usual 16-entry
+list and the 64-entry older list start with zero answers.
+
+* A zero bit selects the recent list followed by a four-bit position.
+  A one selects the older list. A second zero and six position bits
+  retrieve an older answer. A second one selects the usual step or
+  literal. Position bits run from most to least significant.
+* Move the answer to the front of the recent list. When it came from
+  outside that list, remove it from the older list if present, or
+  drop the oldest entry on a miss. Put the evicted recent answer at
+  the front of the older list.
+* For the first list, use position 16 for a miss. Mix global counts
+  with counts for the last two shape bits, the previous position
+  and a group for the position before that (0, 1, miss or other).
+  The local context uses the earlier position clipped to four and
+  the number of answers since the nearest open guard, clipped to
+  seven. Use zero at a root. The weights are 8 and 48.
+* For probes of the second list, group its last result as a miss,
+  a hit below 16 or another hit. Combine that group with the last
+  two shape bits. Blend the global and group counts with weight 16
+  for the miss indicator and 32 for position bits.
+
+The writer tries this variant on the winning depth-group mode. It
+counts the step distances again after both lists miss, then compares
+the original step list with just the most common remaining step
+when it occurs at least eight times. The report counts actual uses
+of the selected steps.
+
 **Open-guard discounts.** Start with the depth groups. Change only
 the seven bits of each opcode. The low 24 tags have explicit
 operands. The other 104 represent whole conditions. Once one of
