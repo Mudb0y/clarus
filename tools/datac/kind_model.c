@@ -2770,10 +2770,13 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
     memcpy(outs, original, m->nout * sizeof *outs);
     clm_bit_writer *w = clarus_datac_alloc(m->dc, sizeof *w);
     clm_bit_header layout = { .count = count };
-    uint32_t len = 0;
+    clm_values *v = clm_values_format(format) ? clarus_datac_alloc(m->dc, sizeof *v) : NULL;
+    uint8_t *pool = NULL;
+    uint32_t len = 0, pool_words = b->n[CLM_T_BITS];
     const uint8_t *code = b->tab[CLM_T_NODE];
     for (unsigned pass = 0; pass < 2; pass++) {
-        if (!clarus_clm_bit_begin(w, pass ? packed : NULL, len, layout))
+        if (!clarus_clm_bit_begin(w, pass ? packed : NULL, len, layout) ||
+            (v && !clarus_clm_values_begin(w, v, pool, pool_words)))
             return false;
         uint32_t pos = 0, rows = 0;
         int output = 0;
@@ -2794,6 +2797,11 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
             if (!clm_row_token(format, code, size, &pos, &op, &feat, &arg))
                 return false;
             uint32_t value = op == CLM_N_LEAF || op == CLM_N_IN ? (uint32_t)arg : clm_zz_encode(arg);
+            if (v && op == CLM_N_LEAF) {
+                if (!clarus_clm_answer(b->tab[CLM_T_BITS], b->n[CLM_T_BITS], i, &arg))
+                    return false;
+                value = (uint16_t)arg;
+            }
             if (!clarus_clm_bit_put(w, op == CLM_N_LEAF ? 0 : code[start], feat, value))
                 return false;
         }
@@ -2805,9 +2813,19 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
             len = clarus_clm_bit_size(&layout);
             if (len > size)
                 return false;
+            if (v) {
+                /* Compare both streams together. Moving bits between
+                   the local ID and the exception list can grow either. */
+                clm_bit_header plain = layout;
+                plain.answer_bits = v->plain;
+                pool_words = (v->used + 3u) / 4u + 1u;
+                if (len + 4ull * pool_words >= clarus_clm_bit_size(&plain) + 4ull * b->n[CLM_T_BITS])
+                    return false;
+                pool = clarus_datac_alloc(m->dc, 4u * pool_words);
+            }
         }
     }
-    if (!len || (len == size && words == b->n[CLM_T_YES]) ||
+    if (!len || len + 4ull * (pool_words + words) >= size + 4ull * (b->n[CLM_T_BITS] + b->n[CLM_T_YES]) ||
         !clarus_clm_row_index(format, packed, len, index, words))
         return false;
 
@@ -2823,6 +2841,10 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
         old_end = original[i].a;
         end = start;
         original[i].a = outs[i].a;
+    }
+    if (v) {
+        b->n[CLM_T_BITS] = 0;
+        memcpy(blob_add(b, CLM_T_BITS, pool_words), pool, pool_words * 4u);
     }
     memcpy(b->tab[CLM_T_NODE], packed, len);
     memcpy(b->tab[CLM_T_YES], index, words * sizeof(uint32_t));
@@ -3317,8 +3339,13 @@ static uint8_t *write_model(model *m, size_t *size)
                     memcpy(b.tab[CLM_T_YES], index, words * sizeof(uint32_t));
                     b.n[CLM_T_YES] = words;
                     format = candidate;
-                    if (clm_dense_format(format) && pack_bit_rows(m, &b, format | CLARUS_CLM_BIT_ROWS, tokens))
-                        format |= CLARUS_CLM_BIT_ROWS;
+                    if (clm_dense_format(format)) {
+                        uint32_t bits = format | CLARUS_CLM_BIT_ROWS;
+                        if (pack_bit_rows(m, &b, bits | CLARUS_CLM_VALUES, tokens))
+                            format = bits | CLARUS_CLM_VALUES;
+                        else if (pack_bit_rows(m, &b, bits, tokens))
+                            format = bits;
+                    }
                 }
             }
         }

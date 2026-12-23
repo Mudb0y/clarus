@@ -1075,7 +1075,8 @@ Only formats 13, 14 and 15 admit additional flags in the format
 word. Bit 8 (`0x100`) indexes guards using instruction number plus
 prefix length. Bit 9 (`0x200`) selects compact time forms and shape ends
 independently. Bit 10 (`0x400`) packs ordered rows into bit streams.
-It requires bit 8 and format 13 or 15. No other flags are defined.
+It requires bit 8 and format 13 or 15. Bit 11 (`0x800`) selects
+adaptive answer tables. It requires bit 10. No other flags are defined.
 
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
@@ -1250,8 +1251,8 @@ and membership operands in the group.
 |---|---:|---|
 | bias | 4 | First answer bit position minus the group's starting global answer rank times the width, modulo 2³² |
 | first_set | 2 | Next new mask ID at the group's start, initially 127 |
-| width | 1 | Bit length of the highest local ID, zero for a single answer value |
-| reserved | 1 | Zero |
+| width | 1 | Low bits per answer. Without bit 11 this is the bit length of the highest local ID |
+| extra | 1 | High bits per exceptional answer with bit 11 set, zero otherwise |
 
 The streams follow in order. Each starts on a byte boundary, with low
 bits first and zero high padding. Four final zero bytes allow a word
@@ -1261,8 +1262,8 @@ load at the last bit. All four bytes count towards the length of `NODE`.
 2. One seven-bit tag per guard (the original byte less 128), followed by
    its operand where needed. A literal feature follows the operand in
    seven bits if this is an ordinary guard with feature slot 7.
-3. One local ID per answer using the group's width. The list in `BITS`
-   stays the same as for bytecode.
+3. One code per answer using the group's width. Without bit 11 this
+   is a local ID and `BITS` keeps the same lists as for bytecode.
 
 | Original tag | Operand, first bit to last |
 |---|---|
@@ -1278,6 +1279,47 @@ answer, so the global answer rank is `(i - d + (a >> 24)) / 2`.
 Read the ID at `bias + rank * width` modulo 2³². A lookup needs only
 the winning answer's ID. The compiler retains bytecode if any field
 or index overflows or if packing fails to reduce the combined size.
+
+**Adaptive answer tables (bit 11).** The compiler and family decoder
+choose a layout for each group of 1,024 instructions. The family
+filter still sends the actual signed values in order. With `g` groups,
+`BITS` starts with `g + 1` little-endian 32-bit byte offsets. The first
+is `4 * (g + 1)`. The last is the end of the last group, before four
+zero bytes and zero padding to a word boundary. Groups are consecutive
+and can begin at any byte. Each starts with the following fields.
+
+| Field | Bytes | Meaning |
+|---|---:|---|
+| base | 2 | Smallest signed answer in the group |
+| rank | 2 | Number of preceding answers modulo 65,536 |
+| count | 2 | Number of table entries, zero for direct deltas |
+| bits | 1 | Bit length of the largest answer minus the base |
+| blocks | 1 | Number of exception masks, zero for uniform widths |
+
+Read the low bits from `NODE` at the position given by the group's
+bias and width. A table of `count` deltas follows the header in `BITS`,
+each using `bits` low bits first. Tables list values by descending
+frequency, breaking ties by first use. With no masks, the low bits
+either index this table or give the delta directly if the table is
+empty. Add the base to the delta to recover the signed answer.
+
+For groups with exceptions, the first `2^width` table entries need
+only the low bits. The table ends on a byte boundary. One ten-byte
+block per 64 answers follows. Each contains the number of earlier
+exceptions as a 16-bit integer, then a 64-bit mask with bit zero
+for the first answer. A set bit marks an exception. Its position in
+the final stream equals the block's exception count plus the number
+of earlier set bits in this mask. Read `extra` high bits at that
+position and append them above the low bits. If the table has
+exactly `2^width` entries, the resulting number is a literal delta.
+Otherwise add `2^width` to it and look up that table entry. Unused
+bits at the end of each stream and mask are zero.
+
+The writer compares the exact cost of direct deltas, a complete
+table and every viable common width for exceptions with table indices
+or literal deltas. Ties keep the earlier choice. Selection includes
+the directory, masks, table, high bits, padding and primary stream.
+If the section would grow, it retains the uniform local IDs.
 
 The rule build extends formats 3 through 15 with output type 5
 (`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,

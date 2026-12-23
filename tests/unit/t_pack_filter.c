@@ -816,31 +816,40 @@ static void test_packed_categories(void)
 
 /* One short guard, then two different answers. The three streams
    each take one byte and require four trailing zeros for word loads. */
-static void test_bit_rows(void)
+static void test_bit_rows(bool values)
 {
-    enum { H = sizeof(clm_hdr), LENGTHS = 17 + H, NODE = H + 12, YES = NODE + 28 };
+    enum { H = sizeof(clm_hdr), LENGTHS = 17 + H, NODE = H + 20, YES = NODE + 28 };
     uint8_t raw[YES + 8] = { 0 }, out[sizeof raw], cf[LENGTHS + 36 + 4] = { 0 };
     memcpy(raw, CLM_MAGIC, 4);
-    put32(raw + 4, CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
+    put32(raw + 4, CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS |
+                   (values ? CLARUS_CLM_VALUES : 0));
     put32(raw + 8, sizeof raw);
     put32(raw + 16 + 8 * CLM_T_BITS, H);
-    put32(raw + 20 + 8 * CLM_T_BITS, 3);
+    put32(raw + 20 + 8 * CLM_T_BITS, values ? 5 : 3);
     put32(raw + 16 + 8 * CLM_T_NODE, NODE);
     put32(raw + 20 + 8 * CLM_T_NODE, 27);
     put32(raw + 16 + 8 * CLM_T_YES, YES);
     put32(raw + 20 + 8 * CLM_T_YES, 2);
-    put32(raw + H, 4);
-    put32(raw + H + 4, 6);
-    put16(raw + H + 8, 7);
-    put16(raw + H + 10, 9);
+    if (values) {
+        /* Two literals make direct deltas cheaper than a list. */
+        put32(raw + H, 8);
+        put32(raw + H + 4, 16);
+        put16(raw + H + 8, 7);
+        raw[H + 14] = 2;
+    } else {
+        put32(raw + H, 4);
+        put32(raw + H + 4, 6);
+        put16(raw + H + 8, 7);
+        put16(raw + H + 10, 9);
+    }
     put32(raw + NODE, 3);
     put32(raw + NODE + 4, 7);
-    put32(raw + NODE + 8, 2);
+    put32(raw + NODE + 8, values ? 4 : 2);
     raw[NODE + 16] = 127;
-    raw[NODE + 18] = 1;
+    raw[NODE + 18] = values ? 2 : 1;
     raw[NODE + 20] = 1;
     raw[NODE + 21] = 24;
-    raw[NODE + 22] = 2;
+    raw[NODE + 22] = values ? 8 : 2;
     put32(raw + YES, 1u << CLM_SKIP_SHIFT);
     memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
     put32(cf + 4, 1);
@@ -848,7 +857,7 @@ static void test_bit_rows(void)
     put32(cf + 9, sizeof raw);
     put32(cf + 13, sizeof cf - 17);
     memcpy(cf + 17, raw, H);
-    const uint32_t sizes[] = { 3, 1, 1, 0, 0, 0, 2, 7, 2 };
+    const uint32_t sizes[] = { 3, 1, 1, 0, 0, 0, 2, 7, values ? 4 : 2 };
     memcpy(cf + LENGTHS, sizes, sizeof sizes);
     const uint8_t payload[] = { 0x60, 152, 7, 9 };
     memcpy(cf + LENGTHS + sizeof sizes, payload, sizeof payload);
@@ -1802,7 +1811,8 @@ int main(void)
     test_leaf_steps();
     test_branch_predictions();
     test_shape_lengths();
-    test_bit_rows();
+    test_bit_rows(false);
+    test_bit_rows(true);
     test_short_guards();
     test_packed_categories();
     test_feature_tail();

@@ -202,6 +202,19 @@ bool clarus_clm_answers_begin(clm_answers *a, uint32_t count, uint8_t *data, uin
     return true;
 }
 
+static unsigned answer_slot(const uint16_t *slots, const uint8_t *data, int16_t value)
+{
+    unsigned slot = (uint16_t)value % CLM_ANSWER_SLOTS;
+    while (slots[slot]) {
+        int16_t old;
+        memcpy(&old, data + 2u * (slots[slot] - 1u), 2);
+        if (old == value)
+            break;
+        slot = (slot + 1u) % CLM_ANSWER_SLOTS;
+    }
+    return slot;
+}
+
 unsigned clarus_clm_intern(clm_answers *a, uint32_t ordinal, int32_t value, uint8_t *dst, uint32_t space)
 {
     uint32_t group = ordinal / CLM_ANSWER_GROUP;
@@ -215,16 +228,8 @@ unsigned clarus_clm_intern(clm_answers *a, uint32_t ordinal, int32_t value, uint
         return 0;
     }
 
-    unsigned slot = (uint16_t)value % CLM_ANSWER_SLOTS;
-    unsigned id = 0;
-    while (a->slots[slot]) {
-        id = a->slots[slot] - 1u;
-        int16_t old;
-        memcpy(&old, a->data + 2u * (a->first + id), 2);
-        if (old == value)
-            break;
-        slot = (slot + 1u) % CLM_ANSWER_SLOTS;
-    }
+    unsigned slot = answer_slot(a->slots, a->data + 2u * a->first, (int16_t)value);
+    unsigned id = a->slots[slot] - 1u;
     if (!a->slots[slot]) {
         int16_t v = (int16_t)value;
         if (a->used >= a->limit || a->used - a->first >= CLM_ANSWER_GROUP)
@@ -1058,6 +1063,285 @@ static unsigned answer_width(uint32_t count)
     return width;
 }
 
+/* Each answer holds its low bits at a fixed stride. A group can use
+   deltas alone, a table of deltas, or the most frequent entries of
+   that table with extra bits for exceptions. A block stores the count
+   of preceding exceptions followed by one flag per answer. */
+enum { VALUE_BLOCK = 64, VALUE_STRIDE = 2 + VALUE_BLOCK / 8 };
+
+typedef struct value_header {
+    int16_t base;
+    uint16_t rank, count;   /* first answer rank modulo 65536, table length */
+    uint8_t bits, blocks;   /* delta width, number of exception masks */
+} value_header;
+_Static_assert(sizeof(value_header) == 8, "answer group header");
+
+bool clarus_clm_values_begin(clm_bit_writer *w, clm_values *v, uint8_t *pool, uint32_t words)
+{
+    uint32_t header = (clm_answer_groups(w->header.count) + 1u) * 4u;
+    if (pool && (words > UINT32_MAX / 4u || words * 4u < header + BIT_PAD))
+        return false;
+    v->pool = pool;
+    v->used = header;
+    v->plain = 0;
+    v->end = pool ? words * 4u - BIT_PAD : UINT32_MAX - BIT_PAD - 3u;
+    if (pool) {
+        memset(pool, 0, words * 4u);
+        memcpy(pool, &header, 4);
+    }
+    w->values = v;
+    return true;
+}
+
+/* Rank equal frequencies in first-use order. The hash slots can be
+   reused as counting-sort offsets once we have seen the whole group. */
+static void order_values(clm_values *v, uint32_t n)
+{
+    unsigned most = 0;
+    for (unsigned j = 0; j < n; j++)
+        if (v->freq[j] > most)
+            most = v->freq[j];
+    memset(v->slots, 0, (most + 1u) * sizeof v->slots[0]);
+    for (unsigned j = 0; j < n; j++)
+        v->slots[v->freq[j]]++;
+    for (unsigned i = most; i > 0; i--)
+        v->slots[i - 1] += v->slots[i];
+    for (unsigned j = n; j-- > 0;) {
+        uint16_t rank = --v->slots[v->freq[j]];
+        v->order[rank] = (uint16_t)j;
+        v->rank[j] = rank;
+    }
+}
+
+typedef struct value_plan {
+    value_header header;
+    unsigned width, extra;
+    uint32_t size, cost;
+} value_plan;
+
+static void try_values(value_plan *p, uint32_t total, uint32_t count,
+                       unsigned width, uint32_t rare, unsigned extra)
+{
+    unsigned blocks = extra ? (total + VALUE_BLOCK - 1u) / VALUE_BLOCK : 0;
+    uint32_t size = sizeof(value_header) + bit_bytes(count * p->header.bits) +
+                    blocks * VALUE_STRIDE + bit_bytes(rare * extra);
+    uint32_t cost = size * 8u + total * width;
+    if (cost < p->cost) {
+        p->cost = cost;
+        p->size = size;
+        p->width = width;
+        p->extra = extra;
+        p->header.count = (uint16_t)count;
+        p->header.blocks = (uint8_t)blocks;
+    }
+}
+
+static bool pack_values(clm_bit_writer *w, uint32_t group, unsigned *width, unsigned *extra)
+{
+    clm_values *v = w->values;
+    uint32_t n = w->distinct;
+    int32_t lo = v->value[0], hi = lo;
+    for (unsigned j = 1; j < n; j++) {
+        if (v->value[j] < lo)
+            lo = v->value[j];
+        if (v->value[j] > hi)
+            hi = v->value[j];
+    }
+    unsigned bits = answer_width((uint32_t)(hi - lo) + 1u);
+    value_plan plan = {
+        .cost = UINT32_MAX,
+        .header = { .base = (int16_t)lo, .rank = (uint16_t)w->rank, .bits = (uint8_t)bits }
+    };
+    try_values(&plan, w->used, 0, bits, 0, 0);
+    try_values(&plan, w->used, n, answer_width(n), 0, 0);
+    unsigned plain = w->used * answer_width(n);
+    if (plain > UINT32_MAX - v->plain)
+        return false;
+    v->plain += plain;
+    order_values(v, n);
+    uint32_t rare = w->used;
+    for (unsigned k = 0, j = 0; (1u << k) < n; k++) {
+        unsigned common = 1u << k;
+        while (j < common)
+            rare -= v->freq[v->order[j++]];
+        unsigned rest = answer_width(n - common);
+        if (rest > k)
+            try_values(&plan, w->used, n, k, rare, rest - k);
+        if (bits > k)
+            try_values(&plan, w->used, common, k, rare, bits - k);
+    }
+    if (plan.size > v->end - v->used)
+        return false;
+    uint32_t start = v->used;
+    v->used += plan.size;
+    *width = plan.width;
+    *extra = plan.extra;
+    if (!v->pool)
+        return true;
+    memcpy(v->pool + 4u * (group + 1u), &v->used, 4);
+    memcpy(v->pool + start, &plan.header, sizeof plan.header);
+    uint8_t *table = v->pool + start + sizeof plan.header;
+    unsigned count = plan.header.count;
+    for (unsigned i = 0; i < count; i++)
+        write_bits(table, i * bits, (uint32_t)(v->value[v->order[i]] - lo));
+    uint8_t *masks = table + bit_bytes(count * bits);
+    uint8_t *high = masks + plan.header.blocks * VALUE_STRIDE;
+    unsigned common = 1u << plan.width;
+    uint16_t exceptions = 0;
+    for (unsigned i = 0; i < w->used; i++) {
+        unsigned j = w->ids[i];
+        unsigned id = count ? v->rank[j] : (uint32_t)(v->value[j] - lo);
+        if (plan.extra) {
+            uint8_t *block = masks + (i / VALUE_BLOCK) * VALUE_STRIDE;
+            if (!(i % VALUE_BLOCK))
+                memcpy(block, &exceptions, 2);
+            if (id >= common) {
+                block[2 + i % VALUE_BLOCK / 8] |= (uint8_t)(1u << (i % 8));
+                id = count == common ? (uint32_t)(v->value[j] - lo) : id - common;
+                write_bits(high, exceptions * plan.extra, id >> plan.width);
+                exceptions++;
+            }
+        }
+        w->ids[i] = (uint16_t)(id & (common - 1u));
+    }
+    return w->ordinal < w->header.count || v->end - v->used < 4u;
+}
+
+/* Avoid a CPU-specific popcount instruction or a runtime helper in
+   freestanding builds. */
+static inline unsigned count_ones(uint32_t x)
+{
+    x -= (x >> 1) & 0x55555555u;
+    x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
+    x = (x + (x >> 4)) & 0x0f0f0f0fu;
+    return (x * 0x01010101u) >> 24;
+}
+
+static uint32_t mask_word(const uint8_t *p)
+{
+    uint32_t word;
+    memcpy(&word, p, 4);
+    return word;
+}
+
+/* Return the number of earlier exceptions, or -1 for a common ID. */
+static inline int value_exception(const uint8_t *masks, unsigned i)
+{
+    const uint8_t *p = masks + i / VALUE_BLOCK * VALUE_STRIDE;
+    uint32_t word = mask_word(p + 2 + (i % VALUE_BLOCK) / 32u * 4u);
+    uint32_t bit = 1u << (i % 32u);
+    if (!(word & bit))
+        return -1;
+    uint16_t prev;
+    memcpy(&prev, p, 2);
+    unsigned offset = prev + count_ones(word & (bit - 1u));
+    if (i & 32u)
+        offset += count_ones(mask_word(p + 2));
+    return (int)offset;
+}
+
+static bool value_span(const uint8_t *pool, uint32_t words, uint32_t group,
+                       uint32_t *start, uint32_t *size, value_header *h)
+{
+    if (words > UINT32_MAX / 4u || group + 1u >= words)
+        return false;
+    uint32_t end = mask_word(pool + 4u * (group + 1u));
+    *start = mask_word(pool + 4u * group);
+    if (end > words * 4u - BIT_PAD || end < *start || end - *start < sizeof *h)
+        return false;
+    *size = end - *start - sizeof *h;
+    memcpy(h, pool + *start, sizeof *h);
+    return h->count <= CLM_ANSWER_GROUP && h->bits <= 16;
+}
+
+/* In a split group the first 2^width values are direct table
+   references. The others take the next table slot or a delta from
+   the same base if the table contains only common values. */
+static inline int32_t read_value(const uint8_t *table, uint32_t size, value_header h,
+                                 uint32_t rank, uint32_t id, unsigned width, unsigned extra)
+{
+    uint32_t prefix = 1u << width;
+    uint32_t header = bit_bytes(h.count * h.bits);
+    uint32_t data = header + h.blocks * VALUE_STRIDE;
+    if (data > size)
+        return INT32_MAX;
+    if (extra) {
+        unsigned i = (uint16_t)(rank - h.rank);
+        if (i >= h.blocks * VALUE_BLOCK)
+            return INT32_MAX;
+        int offset = value_exception(table + header, i);
+        if (offset >= 0) {
+            uint32_t pos = (uint32_t)offset * extra;
+            if (bit_bytes(pos + extra) > size - data)
+                return INT32_MAX;
+            id |= (bit_field(table + data, pos) & ((1u << extra) - 1u)) << width;
+            if (h.count == prefix)
+                return (int32_t)h.base + (int32_t)id;
+            id += prefix;
+        }
+    }
+    if (h.count) {
+        if (id >= h.count)
+            return INT32_MAX;
+        id = bit_field(table, id * h.bits) & ((1u << h.bits) - 1u);
+    }
+    return (int32_t)h.base + (int32_t)id;
+}
+
+bool clarus_clm_value(const uint8_t *code, const uint8_t *pool, uint32_t words,
+                      uint32_t ordinal, uint32_t rank, int32_t *id)
+{
+    uint32_t g = ordinal / CLM_ANSWER_GROUP;
+    clm_bit_group group;
+    memcpy(&group, code + sizeof(clm_bit_header) + g * sizeof group, sizeof group);
+    uint32_t start, size;
+    value_header h;
+    if (group.width + group.extra > 16 || !value_span(pool, words, g, &start, &size, &h))
+        return false;
+    *id = read_value(pool + start + sizeof h, size, h, rank, (uint32_t)*id, group.width, group.extra);
+    return *id <= INT16_MAX;
+}
+
+static bool check_value_group(const uint8_t *pool, uint32_t words, uint32_t g, const clm_bit_group *b,
+                              uint32_t rank, uint32_t total)
+{
+    uint32_t start, size;
+    value_header h;
+    if (!total || !value_span(pool, words, g, &start, &size, &h) || (uint16_t)rank != h.rank ||
+        b->width + b->extra > 16 || h.count > total)
+        return false;
+    const uint8_t *table = pool + start + sizeof h;
+    uint32_t bits = h.count * h.bits;
+    uint32_t header = bit_bytes(bits);
+    uint32_t data = header + h.blocks * VALUE_STRIDE;
+    if (data > size || (bits % 8 && table[bits / 8u] >> (bits % 8)))
+        return false;
+    if (!b->extra)
+        return !h.blocks && size == header && b->width == (h.count ? answer_width(h.count) : h.bits);
+
+    uint32_t common = 1u << b->width;
+    if (h.blocks != (total + VALUE_BLOCK - 1u) / VALUE_BLOCK || common > h.count ||
+        b->width + b->extra != (h.count == common ? h.bits : answer_width(h.count - common)))
+        return false;
+    unsigned exceptions = 0;
+    for (unsigned j = 0; j < h.blocks; j++) {
+        const uint8_t *p = table + header + j * VALUE_STRIDE;
+        uint16_t prior;
+        memcpy(&prior, p, 2);
+        if (prior != exceptions)
+            return false;
+        for (unsigned i = 0; i < VALUE_BLOCK; i += 32) {
+            uint32_t mask = mask_word(p + 2 + i / 8);
+            unsigned k = j * VALUE_BLOCK + i;
+            if (k >= total ? mask != 0 : total - k < 32u && mask >> (total - k))
+                return false;
+            exceptions += count_ones(mask);
+        }
+    }
+    bits = exceptions * b->extra;
+    return data + bit_bytes(bits) == size && (!(bits % 8) || !(table[data + bits / 8u] >> (bits % 8)));
+}
+
 /* The compiler calls this once without a destination to determine
    the sizes. The family reader knows them and writes in a single pass.
    The family may begin at an odd address. */
@@ -1080,7 +1364,8 @@ bool clarus_clm_bit_begin(clm_bit_writer *w, uint8_t *dst, uint32_t size, clm_bi
     return true;
 }
 
-/* Tag zero denotes a local answer ID. Guard arguments are set IDs or
+/* Tag zero denotes a local answer ID, or a signed halfword when
+   selecting a value layout. Guard arguments are set IDs or
    unsigned zigzag values, exactly as they appear in the bundle columns. */
 bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value)
 {
@@ -1090,6 +1375,21 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
     if (!(i % CLM_ANSWER_GROUP))
         w->first_set = w->next_set;
     if (!tag) {
+        if (w->values) {
+            clm_values *v = w->values;
+            if (value > UINT16_MAX)
+                return false;
+            if (!w->used)
+                memset(v->slots, 0, sizeof v->slots);
+            unsigned k = answer_slot(v->slots, (const uint8_t *)v->value, (int16_t)value);
+            if (!v->slots[k]) {
+                v->slots[k] = (uint16_t)(w->distinct + 1u);
+                v->freq[w->distinct] = 0;
+                v->value[w->distinct] = (int16_t)value;
+            }
+            value = v->slots[k] - 1u;
+            v->freq[value]++;
+        }
         if (value >= CLM_ANSWER_GROUP)
             return false;
         w->ids[w->used++] = (uint16_t)value;
@@ -1117,7 +1417,9 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
         return true;
     if (!w->used)
         return false;
-    unsigned width = answer_width(w->distinct);
+    unsigned width = answer_width(w->distinct), extra = 0;
+    if (w->values && !pack_values(w, i / CLM_ANSWER_GROUP, &width, &extra))
+        return false;
     uint32_t bits = width * w->used;
     if (bits > UINT32_MAX - w->ap)
         return false;
@@ -1126,7 +1428,7 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
             return false;
         clm_bit_group group = {
             .bias = w->ap - w->rank * width,
-            .first_set = (uint16_t)w->first_set, .width = (uint8_t)width
+            .first_set = (uint16_t)w->first_set, .width = (uint8_t)width, .extra = (uint8_t)extra
         };
         memcpy(w->groups + (i / CLM_ANSWER_GROUP) * sizeof group, &group, sizeof group);
         if (width)
@@ -1140,16 +1442,10 @@ bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t 
            (w->gp == w->header.guard_bits && w->ap == w->header.answer_bits);
 }
 
-/* The sequential reader also works on an unaligned bundle section.
-   Callers pass the global answer rank even when reading a guard. */
-bool clarus_clm_bit_token(const uint8_t *code, uint32_t size, uint32_t ordinal, uint32_t rank,
-                          uint32_t *pos, uint8_t *tag, uint16_t *feat, int32_t *arg)
+static bool read_bit_token(const uint8_t *code, clm_bit_header header, uint32_t ordinal, uint32_t rank,
+                           uint32_t *pos, uint8_t *tag, uint16_t *feat, int32_t *arg)
 {
-    clm_bit_header header;
-    if (size < sizeof header)
-        return false;
-    memcpy(&header, code, sizeof header);
-    if (ordinal >= header.count || header.guard_bits > CLM_BIT_OFFSET || size != clarus_clm_bit_size(&header))
+    if (ordinal >= header.count)
         return false;
     const uint8_t *shape = code + sizeof header + clm_answer_groups(header.count) * sizeof(clm_bit_group);
     const uint8_t *guards = shape + bit_bytes(header.count);
@@ -1158,7 +1454,7 @@ bool clarus_clm_bit_token(const uint8_t *code, uint32_t size, uint32_t ordinal, 
     *feat = 0;
     if (!bit_guard(shape, ordinal)) {
         uint32_t ap = group.bias + rank * group.width;
-        if (group.width > 10 || ap > header.answer_bits || group.width > header.answer_bits - ap)
+        if (group.width > 16 || ap > header.answer_bits || group.width > header.answer_bits - ap)
             return false;
         *tag = 0;
         *arg = (int32_t)(bit_field(guards + bit_bytes(header.guard_bits), ap) & ((1u << group.width) - 1u));
@@ -1178,6 +1474,49 @@ bool clarus_clm_bit_token(const uint8_t *code, uint32_t size, uint32_t ordinal, 
     }
     *pos += width;
     return true;
+}
+
+/* The sequential reader also works on an unaligned bundle section.
+   Callers pass the global answer rank even when reading a guard. */
+bool clarus_clm_bit_token(const uint8_t *code, uint32_t size, uint32_t ordinal, uint32_t rank,
+                          uint32_t *pos, uint8_t *tag, uint16_t *feat, int32_t *arg)
+{
+    clm_bit_header header;
+    if (size < sizeof header)
+        return false;
+    memcpy(&header, code, sizeof header);
+    if (header.guard_bits > CLM_BIT_OFFSET || size != clarus_clm_bit_size(&header))
+        return false;
+    return read_bit_token(code, header, ordinal, rank, pos, tag, feat, arg);
+}
+
+/* check_bit_layout verifies the spans and mask ranks once for the
+   section. The row reader still checks each guard and answer ID. */
+static inline int32_t local_value(const clm_hdr *h, uint32_t g, uint32_t rank,
+                                  uint32_t id, const clm_bit_group *group)
+{
+    uint32_t first = TAB(h, CLM_T_BITS, uint32_t)[g];
+    const uint8_t *data = TAB(h, CLM_T_BITS, uint8_t) + first;
+    value_header field;
+    memcpy(&field, data, sizeof field);
+    uint32_t end = TAB(h, CLM_T_BITS, uint32_t)[g + 1u];
+    return read_value(data + sizeof field, end - first - sizeof field, field, rank, id, group->width, group->extra);
+}
+
+bool clarus_clm_bit_row(const clm_hdr *h, uint32_t ordinal, uint32_t rank, uint32_t *pos,
+                        uint8_t *tag, uint16_t *feat, int32_t *arg)
+{
+    const clm_bit_header *p = TAB(h, CLM_T_NODE, clm_bit_header);
+    if (!read_bit_token((const uint8_t *)p, *p, ordinal, rank, pos, tag, feat, arg))
+        return false;
+    if (*tag)
+        return true;
+    if (!clm_values_format(h->format))
+        return clarus_clm_answer(TAB(h, CLM_T_BITS, uint8_t), COUNT(h, CLM_T_BITS), ordinal, arg);
+    const clm_bit_group *groups = (const clm_bit_group *)(const void *)(p + 1);
+    uint32_t g = ordinal / CLM_ANSWER_GROUP;
+    *arg = local_value(h, g, rank, (uint32_t)*arg, groups + g);
+    return *arg <= INT16_MAX;
 }
 
 static clm_row_block row_block(const uint8_t *index, uint32_t i, unsigned stride)
@@ -1234,7 +1573,8 @@ static bool row_index(uint32_t format, const uint8_t *code, uint32_t len,
         if (len < sizeof header)
             return false;
         memcpy(&header, code, sizeof header);
-        if (!header.count || header.count > UINT32_MAX - CLM_STREAM || len != clarus_clm_bit_size(&header))
+        if (!header.count || header.count > UINT32_MAX - CLM_STREAM ||
+            header.guard_bits > CLM_BIT_OFFSET || len != clarus_clm_bit_size(&header))
             return false;
         shape = code + sizeof header + clm_answer_groups(header.count) * sizeof(clm_bit_group);
         stream = shape + bit_bytes(header.count);
@@ -1357,11 +1697,24 @@ static bool check_bit_layout(const clm_hdr *h)
 {
     const clm_bit_header *p = TAB(h, CLM_T_NODE, clm_bit_header);
     uint32_t len = COUNT(h, CLM_T_NODE);
+    bool values = clm_values_format(h->format);
     if (len < sizeof *p || !p->count || p->count > UINT32_MAX - CLM_STREAM ||
-        p->guard_bits > CLM_BIT_OFFSET || clarus_clm_bit_size(p) != len || !check_answers(h, p->count))
+        p->guard_bits > CLM_BIT_OFFSET || clarus_clm_bit_size(p) != len ||
+        (!values && !check_answers(h, p->count)))
         return false;
     const clm_bit_group *groups = (const clm_bit_group *)(const void *)(p + 1);
     const uint32_t *offset = TAB(h, CLM_T_BITS, uint32_t);
+    const uint8_t *pool = (const uint8_t *)offset;
+    uint32_t words = COUNT(h, CLM_T_BITS);
+    if (values) {
+        uint32_t n = clm_answer_groups(p->count);
+        if (words > UINT32_MAX / 4u || n + 1u >= words || offset[0] != (n + 1u) * 4u ||
+            offset[n] > words * 4u - BIT_PAD || words * 4u - offset[n] >= BIT_PAD + 4u)
+            return false;
+        for (uint32_t i = offset[n]; i < words * 4u; i++)
+            if (pool[i])
+                return false;
+    }
     const uint8_t *shape = bit_shape(p);
     const uint8_t *guards = shape + bit_bytes(p->count);
     const uint8_t *answers = guards + bit_bytes(p->guard_bits);
@@ -1373,13 +1726,16 @@ static bool check_bit_layout(const clm_hdr *h)
     for (uint32_t i = 0; i < p->count;) {
         uint32_t j = i / CLM_ANSWER_GROUP;
         const clm_bit_group *group = groups + j;
-        unsigned width = answer_width(offset[j + 1u] - offset[j]);
-        if (group->width != width || group->zero || group->bias != ap - rank * width)
+        unsigned width = group->width;
+        if (group->bias != ap - rank * width ||
+            (!values && (group->extra || width != answer_width(offset[j + 1u] - offset[j]))))
             return false;
         uint32_t start = rank;
         do {
             rank += !bit_guard(shape, i++);
         } while (i < p->count && i % CLM_ANSWER_GROUP);
+        if (values && !check_value_group(pool, words, j, group, start, rank - start))
+            return false;
         uint32_t bits = width * (rank - start);
         if (bits > p->answer_bits - ap)
             return false;
@@ -1972,9 +2328,11 @@ static int32_t run_bit_rows(const clm_hdr *h, const clm_out *o, const int32_t *f
     const clm_bit_group *group = groups + g;
     uint32_t ap = group->bias + rank * group->width;
     uint32_t id = bit_field(guards + bit_bytes(p->guard_bits), ap) & ((1u << group->width) - 1u);
-    uint32_t first = TAB(h, CLM_T_BITS, uint32_t)[g];
     if (entry)
         *entry = (ordinal - depth - o->b) / 2u;
+    if (clm_values_format(h->format))
+        return local_value(h, g, rank, id, group);
+    uint32_t first = TAB(h, CLM_T_BITS, uint32_t)[g];
     return TAB(h, CLM_T_BITS, int16_t)[first + id];
 }
 

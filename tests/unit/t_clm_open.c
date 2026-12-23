@@ -2400,6 +2400,108 @@ static void test_bit_groups(void)
     CHECK(!clarus_clm_bit_put(&w, 151, 128, 1));
 }
 
+/* One common value needs zero primary bits. Place exceptions on both
+   sides of a word and a block boundary, including the final default.
+   The same six exceptions can use literal deltas or a small table. */
+static void test_sparse_answers(bool literal)
+{
+    enum { PAIRS = 128, COUNT = 2 * PAIRS + 1 };
+    const uint32_t format = CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX |
+                            CLARUS_CLM_BIT_ROWS | CLARUS_CLM_VALUES;
+    uint8_t *tab[CLM_T_N] = { NULL };
+    uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
+    clm_use use = { .set = SET, .kind = 1 };
+    clm_out out = { .type = CLM_O_ROWS_INT, .set = SET, .unit = CLM_U_INT, .c = PAIRS + 1 };
+    uint8_t map[32 + 24] = { 0 };
+    memset(map, 255, 32);
+    clm_guard dict[104];
+    for (unsigned i = 0; i < 104; i++)
+        dict[i] = (clm_guard){ 0, CLM_N_EQ, (uint16_t)(i < 6 ? i : 0) };
+    v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], &use, sizeof use);
+    v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x", 2);
+    v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &out, sizeof out);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], map, sizeof map);
+    v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
+    const unsigned entries[] = { 0, 31, 32, 63, 64, 127, 128 };
+    const uint16_t delta[] = { 0, 1, 32768, 65535, 1, 32768, 65535 };
+    uint8_t code[20 + 33 + 112 + 4] = { 0 };
+    code[0] = 1;
+    code[1] = 1;
+    code[4] = 128;
+    code[5] = 3;
+    code[16] = 127;
+    code[19] = literal ? 16 : 2;
+    memset(code + 20, 0x55, 32);
+    for (unsigned i = 0; i < PAIRS; i++) {
+        unsigned tag = 24;
+        for (unsigned j = 1; j <= 5; j++)
+            if (i == entries[j])
+                tag += j;
+        unsigned at = 53 + i * 7 / 8;
+        unsigned bits = tag << (i * 7 % 8);
+        code[at] |= (uint8_t)bits;
+        code[at + 1] |= (uint8_t)(bits >> 8);
+    }
+    uint8_t pool[64] = { 8,0,0,0, 0,0,0,0, 0,128,0,0, 1,0,16,3 };
+    unsigned length = literal ? 64 : 60;
+    pool[4] = (uint8_t)(length - 4);
+    pool[12] = literal ? 1 : 4;
+    unsigned masks = literal ? 18 : 24;
+    if (!literal)
+        memcpy(pool + 16, delta, 8);
+    pool[masks + 5] = 128;
+    pool[masks + 6] = 1;
+    pool[masks + 9] = 128;
+    pool[masks + 10] = 3;
+    pool[masks + 12] = 1;
+    pool[masks + 19] = 128;
+    pool[masks + 20] = 5;
+    pool[masks + 22] = 1;
+    if (literal)
+        memcpy(pool + masks + 30, delta + 1, 12);
+    else {
+        pool[masks + 30] = 0x24;
+        pool[masks + 31] = 0x09;
+    }
+    v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], pool, length);
+    v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, sizeof code);
+    uint32_t words = clm_row_words(format, COUNT);
+    n[CLM_T_YES] = words * 4;
+    tab[CLM_T_YES] = calloc(words, 4);
+    CHECK(clarus_clm_row_index(format, code, sizeof code, tab[CLM_T_YES], words));
+    size_t size;
+    clarus_clm m;
+    uint8_t *b = v2_finish(tab, n, format, &size);
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    for (unsigned i = 0; i <= 6; i++) {
+        int32_t feat[CLARUS_CLM_POS_MAX] = { (int32_t)i }, result = -1;
+        uint32_t entry = UINT32_MAX;
+        CHECK_EQ(clarus_clm_int(&m, 0, feat, &result, &entry), CLARUS_E_OK);
+        CHECK_EQ(entry, entries[i]);
+        CHECK_EQ(result, INT16_MIN + (int32_t)delta[i]);
+    }
+    uint8_t *values = TB_TAB(b, CLM_T_BITS, uint8_t);
+    const unsigned bad[] = { 0, 4, 10, 12, 14, 15, masks, masks + 10, masks + 20, masks + 23, length - 1 };
+    for (unsigned i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        values[bad[i]] ^= 128;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        values[bad[i]] ^= 128;
+    }
+    if (!literal) {
+        values[masks + 30] |= 3; /* beyond the last table index */
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        values[masks + 30] = 0x24;
+        values[masks + 31] |= 128;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        values[masks + 31] = 0x09;
+    }
+    TB_HDR(b)->format = format ^ CLARUS_CLM_BIT_ROWS;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+    TB_HDR(b)->format = format;
+    CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    free(b);
+}
+
 static void test_ranks(void)
 {
     static rtree tr[R_TREES];
@@ -2714,6 +2816,8 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_dense(CLARUS_CLM_FORMAT_SOUNDS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_bit_groups();
+    test_sparse_answers(false);
+    test_sparse_answers(true);
     test_ranks();
     return clarus_test_end();
 }

@@ -550,7 +550,8 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
 
 /* Recover the canonical tag and argument bytes before splitting into
    columns. The entropy codec is independent of the runtime bit layout. */
-static bool dense_rows(fbuf *dense, const uint8_t *code, uint32_t size)
+static bool dense_rows(fbuf *dense, const uint8_t *code, uint32_t size,
+                       const uint8_t *values, uint32_t words)
 {
     if (size < sizeof(clm_bit_header))
         return false;
@@ -561,7 +562,13 @@ static bool dense_rows(fbuf *dense, const uint8_t *code, uint32_t size)
         int32_t arg;
         if (!clarus_clm_bit_token(code, size, i, rank, &pos, &tag, &feat, &arg))
             return false;
-        if (!tag) {
+        if (!tag && values) {
+            uint8_t literal[5];
+            if (!clarus_clm_value(code, values, words, i, rank, &arg))
+                return false;
+            fb_put_bytes(dense, literal, dc_row_result(literal, arg));
+            rank++;
+        } else if (!tag) {
             uint32_t id = (uint32_t)arg;
             if (id >= CLM_DIRECT_ANSWERS) {
                 id -= CLM_DIRECT_ANSWERS;
@@ -672,7 +679,8 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         uint32_t next_set = CLM_HOT_SETS;
 
         if (clm_bit_rows(format)) {
-            if (!dense_rows(&dense, np, tn[CLM_T_NODE]))
+            const uint8_t *values = clm_values_format(format) ? sec + toff[CLM_T_BITS] : NULL;
+            if (!dense_rows(&dense, np, tn[CLM_T_NODE], values, tn[CLM_T_BITS]))
                 goto done;
             np = dense.data;
             nlen = dense.len;
@@ -685,7 +693,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
                 uint32_t ll = b0 < 0x30u ? 1u : b0 < 0x7Du ? 2u : b0 < 0x7Fu ? 3u : 5u;
 
                 bit_acc = (uint8_t)((bit_acc << 1) | 1u);
-                if (pooled) {
+                if (pooled && !clm_values_format(format)) {
                     /* Preserve the distribution of values across groups.
                        The loader interns them in the same order. */
                     ll = 1u + (b0 >= CLM_DIRECT_ANSWERS);

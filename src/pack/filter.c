@@ -130,11 +130,17 @@ static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, u
         if (bits[i / 8] & (128u >> (i & 7u))) {
             if (v == nvalues || values[v] >= 128)
                 return CLARUS_E_DATA;
-            if (answers) {
+            if (answers || writer) {
                 uint8_t tag = values[v++];
                 int32_t arg;
                 if (!clm_literal(values, nvalues, &v, tag, &arg))
                     return CLARUS_E_DATA;
+                if (writer && writer->values) {
+                    if (arg < INT16_MIN || arg > INT16_MAX ||
+                        !clarus_clm_bit_put(writer, 0, 0, (uint16_t)arg))
+                        return CLARUS_E_DATA;
+                    continue;
+                }
                 uint8_t id[2];
                 unsigned width = clarus_clm_intern(answers, i, arg, writer ? id : code + pos,
                                                    writer ? sizeof id : len - pos);
@@ -1187,18 +1193,22 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     if (rows) {
         const uint8_t *args[3] = { in_p, lt_p, eq_p };
         const uint32_t sizes[3] = { len_in, len_lt, len_eq };
-        clm_answers *a = pooled ? malloc(sizeof *a) : NULL;
+        bool values = clm_values_format(format);
+        clm_answers *a = pooled && !values ? malloc(sizeof *a) : NULL;
+        clm_values *v = values ? malloc(sizeof *v) : NULL;
         uint8_t *code = dst + toff[CLM_T_NODE];
         clm_bit_writer *writer = split ? malloc(sizeof *writer) : NULL;
-        if ((pooled && !a) || (split && !writer))
+        if ((pooled && !a && !v) || (split && !writer))
             rc = CLARUS_E_NOMEM;
         else if ((a && !clarus_clm_answers_begin(a, n_nodes, dst + toff[CLM_T_BITS], tn[CLM_T_BITS])) ||
-                 (writer && !clarus_clm_bit_begin(writer, code, tn[CLM_T_NODE], layout)))
+                 (writer && !clarus_clm_bit_begin(writer, code, tn[CLM_T_NODE], layout)) ||
+                 (v && (!writer || !clarus_clm_values_begin(writer, v, dst + toff[CLM_T_BITS], tn[CLM_T_BITS]))))
             rc = CLARUS_E_DATA;
         else
             rc = unfilter_rows(format, data, n_nodes, n_int, op_p, len_op, args, sizes, eq_p + len_eq, len_lf,
                                code, tn[CLM_T_NODE], dst + toff[CLM_T_YES], tn[CLM_T_YES], a, writer);
         free(writer);
+        free(v);
         free(a);
 #ifdef CLARUS_LEGACY_TREES
     } else {

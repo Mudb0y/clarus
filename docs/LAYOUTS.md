@@ -506,6 +506,50 @@ independently recovers the dense bytecode, original output offsets
 and six-byte index. All 302 sections, 15 diagnostic dumps, 576 voice
 cases, 150 stage traces and five kernel self-test hashes matched.
 
+#### Choosing between answer tables and arithmetic
+
+For each group of 1,024 instructions the compiler tries four ways to
+store the answers. Each starts at the smallest signed value, so a group
+spanning a narrow range can store small unsigned differences. The
+compiler prices every eligible width for the common answers. A single
+common value can take zero primary bits. Only exceptions need an
+extra lookup, located by counting set bits earlier in a 64-answer mask.
+
+| Selected layout | Groups | Answers |
+|---|---:|---:|
+| Add a delta to the minimum | 42 | 21,525 |
+| Index a complete table of deltas | 299 | 152,283 |
+| Use short indices for common answers and longer indices for exceptions | 1,769 | 901,554 |
+| Look up common answers and store exceptions as literal deltas | 1,074 | 546,006 |
+
+These counts cover the 43 sections with packed rows. Storing exceptions
+in 32-answer blocks cost 39,404 more bytes in a prototype. Replaying
+155,039 recorded calls gave the same answers with both block sizes.
+The filtered streams still carry signed values. Each reader uses the
+same frequency counts and first-use tie break as the compiler.
+
+| Linux ReleaseSmall build | Instructions | Answer tables | Expanded ordered sections | Stored families | Library |
+|---|---:|---:|---:|---:|---:|
+| `57e69d3` | 3,783,868 | 396,432 | 6,381,808 | 7,968,475 | 8,953,928 |
+| Adaptive answer tables | 3,227,479 | 657,252 | 6,086,232 | 7,968,962 | 8,956,488 |
+
+The 556,389 fewer instruction bytes include work moved to the answer
+tables. The new tables contain 257,904 bytes of high bits, 237,810
+bytes of masks and counts, 122,921 bytes of deltas and 38,617 bytes
+of headers, offsets and padding. Including table growth and section
+alignment, expanded data shrank by 295,576 bytes.
+
+Opening checks the value table spans and exception masks once,
+then validates every ID. On five interleaved rounds per locale with
+15 repeats, summed first use went from 2,212 to 2,218 ms and warm CPU
+from 84.53 to 85.04 ms. Summed warm anonymous memory across independent
+processes went from 65,840 to 65,428 KiB. Timings vary with CPU load.
+
+`tools/dev/compare_packs.py --expand-values OLD.log NEW.log` rebuilds
+the earlier IDs in first-use order independently of the C code.
+`--expand-bit-rows` also recovers the dense bytecode and skip masks.
+Both comparisons matched all 302 sections.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership

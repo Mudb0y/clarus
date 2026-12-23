@@ -48,6 +48,7 @@
 #define CLARUS_CLM_FORMAT_PAGE_CHECKS 14u /* shared checks with literal answers                    */
 #define CLARUS_CLM_FORMAT_SOUNDS 15u      /* variable-width category masks                           */
 #define CLARUS_CLM_BIT_ROWS 0x400u      /* separate guard and answer bits in dense indexed rows     */
+#define CLARUS_CLM_VALUES 0x800u        /* local answer deltas with optional sparse exceptions      */
 #define CLARUS_CLM_TIME16 0x200u         /* two-byte time forms and shape ends in formats 13 to 15  */
 #define CLARUS_CLM_GUARD_INDEX 0x100u    /* index by guard position in formats 13 to 15             */
 

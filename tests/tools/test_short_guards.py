@@ -10,7 +10,7 @@ from compare_packs import check_vectors, ordered_rows, other_output
 from bench_branches import (expand_answers, expand_bit_rows, expand_checks, expand_dense,
                             expand_guard_index, expand_guards,
                             expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, expand_times,
-                            varint)
+                            expand_values, varint)
 
 
 def section(short):
@@ -149,6 +149,34 @@ class ShortGuards(unittest.TestCase):
                     compact([], [128]), compact([], version=0x208)):
             with self.assertRaises(ValueError):
                 expand_times(bad)
+
+    def test_sparse_values(self):
+        # With one common value, a single literal exception suffices
+        # for the second of three answers. No primary bits are needed.
+        def model(version, code, pool):
+            first = struct.pack('<IB3xIII', 0, 16, 0, 0, 2)
+            second = struct.pack('<IB3xIII', 0, 16, (1 << 24) | 7, 3, 1)
+            index = struct.pack('<II', 1 << 22, 0)
+            return assemble({1: (first + second, 2), 2: (code, len(code)),
+                             4: (pool, len(pool) // 4), 14: (index, 2)}, version)
+
+        packed = struct.pack('<IIIIHBB', 4, 7, 3, 0, 127, 1, 0) + bytes([1, 24, 2]) + bytes(4)
+        plain = model(0x50d, packed, struct.pack('<IIhh', 4, 6, 7, 9))
+        code = struct.pack('<IIIIHBB', 4, 7, 0, 0, 127, 0, 2) + bytes([1, 24]) + bytes(4)
+        header = struct.pack('<IIhHHBB', 8, 28, 7, 0, 1, 2, 1)
+        pool = header + bytes(1) + struct.pack('<HQB', 0, 2, 2) + bytes(4)
+        data = model(0xd0d, code, pool)
+        self.assertEqual(expand_values(data), plain)
+        charges = {}
+        self.assertEqual(expand_bit_rows(data, charges), expand_bit_rows(plain))
+        self.assertEqual(charges, {0: 22, 1: 4})
+        for i in (0, 4, 10, 12, 14, 15, 16, 17, 19, 27, 31):
+            damaged = bytearray(pool)
+            damaged[i] ^= 128
+            with self.assertRaises(ValueError):
+                expand_values(model(0xd0d, code, damaged))
+        with self.assertRaisesRegex(ValueError, 'unsupported'):
+            expand_values(model(0x90d, code, pool))
 
     def test_bit_rows(self):
         def model(version, code, index, offset):

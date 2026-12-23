@@ -52,10 +52,15 @@ def leaf(x):
 GUARD_INDEX = 0x100
 TIME16 = 0x200
 BIT_ROWS = 0x400
+VALUES = 0x800
 
 
 def layout(model):
     version, = struct.unpack_from('<I', model, 4)
+    if version & VALUES:
+        if not version & BIT_ROWS:
+            raise ValueError('unsupported value layout')
+        version ^= VALUES
     if version & BIT_ROWS:
         if not version & GUARD_INDEX or version & ~(GUARD_INDEX | TIME16 | BIT_ROWS) not in (13, 15):
             raise ValueError('unsupported bitcode layout')
@@ -146,9 +151,139 @@ def page_index(blocks, guards, split=False):
     return result + struct.pack(f'<{len(bases)}I', *bases)
 
 
+def expand_values(model, positions=None):
+    """Recover the original local IDs from base deltas and sparse exceptions."""
+    version, = struct.unpack_from('<I', model, 4)
+    if not version & VALUES:
+        return model
+    layout(model)
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    (nodes, size), (sets, _), (pool, words), (records, _) = spans[2:6]
+    if sets != nodes + ((size + 3) & ~3) or records != pool + 4*words or records > len(model):
+        raise ValueError('invalid value pool extent')
+    count, guard_bits, answer_bits = struct.unpack_from('<III', model, nodes)
+    groups = (count + 1023) // 1024
+    shape = nodes + 12 + groups*8
+    answers = shape + (count + 7)//8 + (guard_bits + 7)//8
+    end = answers + (answer_bits + 7)//8
+    if not count or end + 4 != nodes + size or any(model[end:sets]) or groups + 1 >= words:
+        raise ValueError('invalid value pool size')
+    if answer_bits % 8 and model[end - 1] >> (answer_bits % 8):
+        raise ValueError('invalid value padding')
+    offsets = struct.unpack_from(f'<{groups+1}I', model, pool)
+    if (offsets[0] != 4*(groups+1) or not 4 <= 4*words - offsets[-1] <= 7
+            or any(model[pool + offsets[-1]:records])):
+        raise ValueError('invalid value offsets or tail')
+    result = bytearray(model[:answers])
+    directory = bytearray(offsets[0])
+    struct.pack_into('<I', directory, 0, len(directory)//2)
+    ap = rank = old_ap = pending = 0
+
+    def field(p, i, width):
+        bit = i*width
+        x, = struct.unpack_from('<I', model, p + bit//8)
+        return (x >> (bit % 8)) & ((1 << width) - 1)
+
+    for g, (start, stop) in enumerate(zip(offsets, offsets[1:])):
+        p = pool + start
+        if start + 8 > stop or stop > offsets[-1]:
+            raise ValueError('invalid value group span')
+        base, first, n, bits, blocks = struct.unpack_from('<hHHBB', model, p)
+        at = nodes + 12 + g*8
+        bias, first_set, width, extra = struct.unpack_from('<IHBB', model, at)
+        length = min(count - g*1024, 1024)
+        flags = model[shape + 128*g:shape + 128*g + (length + 7)//8]
+        total = length - int.from_bytes(flags, 'little').bit_count()
+        common = 1 << width
+        if (total <= 0 or n > total or first != rank % 65536 or bits > 16 or width + extra > 16
+                or bias != (ap - rank*width) & 0xffffffff or ap + total*width > answer_bits):
+            raise ValueError('invalid value group header')
+        if extra:
+            if (blocks != (total+63)//64 or common > n
+                    or width + extra != (bits if n == common else (n-common-1).bit_length())):
+                raise ValueError('invalid exception width')
+        elif blocks or width != ((n-1).bit_length() if n else bits):
+            raise ValueError('invalid direct width')
+        table = p + 8
+        masks = table + (n*bits+7)//8
+        high = masks + 10*blocks
+        if high > pool + stop or (n*bits % 8 and model[masks-1] >> (n*bits % 8)):
+            raise ValueError('invalid value table')
+        if positions is not None:
+            positions[g] = (ap, rank, width)
+        ids = {}
+        selected = []
+        rare = 0
+        for i in range(total):
+            raw, = struct.unpack_from('<I', model, answers + ap//8)
+            code = (raw >> (ap % 8)) & (common-1)
+            ap += width
+            literal = not n
+            if extra:
+                if i % 64 == 0:
+                    prev, mask = struct.unpack_from('<HQ', model, masks + 10*(i//64))
+                    if prev != rare or mask >> min(64, total - i):
+                        raise ValueError('invalid exception mask')
+                if mask & (1 << (i % 64)):
+                    if (rare+1)*extra > (pool+stop-high)*8:
+                        raise ValueError('missing exception')
+                    code |= field(high, rare, extra) << width
+                    rare += 1
+                    literal = n == common
+                    if not literal:
+                        code += common
+            if not literal:
+                if code >= n:
+                    raise ValueError('invalid exception ID')
+                code = field(table, code, bits)
+            value = base + code
+            if value > 32767:
+                raise ValueError('value outside the signed range')
+            selected.append(ids.setdefault(value, len(ids)))
+        if (high + (rare*extra+7)//8 != pool + stop or
+                (rare*extra % 8 and model[pool+stop-1] >> (rare*extra % 8))):
+            raise ValueError('invalid exception extent')
+        directory.extend(struct.pack(f'<{len(ids)}h', *ids))
+        struct.pack_into('<I', directory, 4*(g+1), len(directory)//2)
+        old_width = (len(ids)-1).bit_length()
+        struct.pack_into('<IHBB', result, at, (old_ap-rank*old_width) & 0xffffffff, first_set, old_width, 0)
+        for i in selected:
+            pending |= i << (old_ap % 8)
+            complete = (old_ap % 8 + old_width)//8
+            for _ in range(complete):
+                result.append(pending & 255)
+                pending >>= 8
+            old_ap += old_width
+        rank += total
+    if ap != answer_bits:
+        raise ValueError('incorrect low bit length')
+    if old_ap % 8:
+        result.append(pending)
+    result.extend(bytes(4))
+    struct.pack_into('<I', result, nodes + 8, old_ap)
+    struct.pack_into('<I', result, 20 + 8*2, len(result)-nodes)
+    result.extend(bytes(-len(result) % 4))
+    added = len(result) - sets
+    result.extend(model[sets:pool])
+    directory.extend(bytes(-len(directory) % 4))
+    result.extend(directory)
+    struct.pack_into('<I', result, 20 + 8*4, len(directory)//4)
+    for i in range(3, 15):
+        change = added if i <= 4 else len(result)-records
+        struct.pack_into('<I', result, 16 + 8*i, spans[i][0]+change)
+    result.extend(model[records:])
+    struct.pack_into('<II', result, 4, version ^ VALUES, len(result))
+    return bytes(result)
+
+
 def expand_bit_rows(model, charges=None):
     """Check all three streams and reconstruct the dense bytecode and skip masks."""
     version, = struct.unpack_from('<I', model, 4)
+    positions = {}
+    original_size, = struct.unpack_from('<I', model, 36)
+    if version & VALUES:
+        model = expand_values(model, positions)
+        version ^= VALUES
     if not version & BIT_ROWS:
         return model
     layout(model)
@@ -183,7 +318,11 @@ def expand_bit_rows(model, charges=None):
         a, b, entries = struct.unpack_from('<III', model, o + 8)
         if (a, b) != (gp | (rows << 24), ordinal) or not entries or ordinal + 2*entries - 1 > count:
             raise ValueError('incorrect packed output start')
-        start = 12 + 8*(ordinal//1024 + 1) + (ordinal + 7)//8 + (gp + 7)//8 + (ap + 7)//8
+        low = ap
+        if positions:
+            first, before, stride = positions[ordinal//1024]
+            low = first + (rank - before)*stride
+        start = 12 + 8*(ordinal//1024 + 1) + (ordinal + 7)//8 + (gp + 7)//8 + (low + 7)//8
         starts.append((i, start if ordinal else 0))
         struct.pack_into('<I', result, o + 8, len(result) - nodes)
         rows += 1
@@ -250,7 +389,7 @@ def expand_bit_rows(model, charges=None):
     if (ordinal, gp, ap) != (count, guard_bits, answer_bits) or model[index:] != page_index(blocks, True, True):
         raise ValueError('incorrect bitcode index or length')
     if charges is not None:
-        starts.append((nout, size))
+        starts.append((nout, original_size))
         charges.update({i: after - start for (i, start), (_, after) in zip(starts, starts[1:])})
     struct.pack_into('<I', result, 20 + 8*2, len(result) - nodes)
     result.extend(bytes(-len(result) % 4))

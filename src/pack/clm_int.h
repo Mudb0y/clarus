@@ -124,20 +124,22 @@ enum {
     CLM_DENSE_BASE = 128 + CLM_MAP_BYTES, CLM_DENSE_COUNT = 256 - CLM_DENSE_BASE
 };
 
-/* Only the three shared-check layouts admit independent flags.
-   Leave all other format checks exact, including unknown flag bits. */
+/* Validate flag combinations once at each input boundary in clm_is_code.
+   After that, a layout test only needs to mask the known flags. */
 static inline bool clm_bit_rows(uint32_t format)
 {
     return (format & CLARUS_CLM_BIT_ROWS) != 0;
 }
 
+static inline bool clm_values_format(uint32_t format)
+{
+    return (format & CLARUS_CLM_VALUES) != 0;
+}
+
 static inline uint32_t clm_layout(uint32_t format)
 {
-    uint32_t layout = format & ~(CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_TIME16 | CLARUS_CLM_BIT_ROWS);
-    if (clm_bit_rows(format) && (!(format & CLARUS_CLM_GUARD_INDEX) ||
-        (layout != CLARUS_CLM_FORMAT_CHECKS && layout != CLARUS_CLM_FORMAT_SOUNDS)))
-        return 0;
-    return layout;
+    return format & ~(CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_TIME16 |
+                      CLARUS_CLM_BIT_ROWS | CLARUS_CLM_VALUES);
 }
 
 static inline bool clm_time16(uint32_t format)
@@ -163,14 +165,15 @@ static inline bool clm_shared_checks(uint32_t format)
 
 static inline bool clm_offset16(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_OFF16 || clm_sound_format(format) ||
-           clm_layout(format) == CLARUS_CLM_FORMAT_CHECKS;
+    uint32_t layout = clm_layout(format);
+    return layout == CLARUS_CLM_FORMAT_OFF16 || layout == CLARUS_CLM_FORMAT_CHECKS ||
+           layout == CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_slim_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_SLIM || format == CLARUS_CLM_FORMAT_OFF16 ||
-           clm_layout(format) == CLARUS_CLM_FORMAT_CHECKS;
+    uint32_t layout = clm_layout(format);
+    return layout >= CLARUS_CLM_FORMAT_SLIM && layout <= CLARUS_CLM_FORMAT_CHECKS;
 }
 
 static inline uint32_t clm_record_offset(const clm_hdr *h, uint32_t i)
@@ -181,7 +184,9 @@ static inline uint32_t clm_record_offset(const clm_hdr *h, uint32_t i)
 
 static inline bool clm_dense_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_DENSE || clm_slim_format(format) || clm_sound_format(format);
+    uint32_t layout = clm_layout(format);
+    return (layout >= CLARUS_CLM_FORMAT_DENSE && layout <= CLARUS_CLM_FORMAT_CHECKS) ||
+           layout == CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline unsigned clm_feature_shift(uint32_t format)
@@ -201,28 +206,33 @@ static inline unsigned clm_dictionary_words(uint32_t format)
 
 static inline bool clm_answer_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_ANSWERS || clm_dense_format(format);
+    uint32_t layout = clm_layout(format);
+    return (layout >= CLARUS_CLM_FORMAT_ANSWERS && layout <= CLARUS_CLM_FORMAT_CHECKS) ||
+           layout == CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_paged_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_PAGES || clm_answer_format(format) ||
-           clm_layout(format) == CLARUS_CLM_FORMAT_PAGE_CHECKS;
+    uint32_t layout = clm_layout(format);
+    return layout >= CLARUS_CLM_FORMAT_PAGES && layout <= CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_mask_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_MASKS || clm_paged_format(format);
+    uint32_t layout = clm_layout(format);
+    return layout >= CLARUS_CLM_FORMAT_MASKS && layout <= CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_short_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_SHORT || clm_mask_format(format);
+    uint32_t layout = clm_layout(format);
+    return layout >= CLARUS_CLM_FORMAT_SHORT && layout <= CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 static inline bool clm_row_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_ROWS || clm_short_format(format);
+    uint32_t layout = clm_layout(format);
+    return layout >= CLARUS_CLM_FORMAT_ROWS && layout <= CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 /* The five high bits represent the two negative categories and three
@@ -770,13 +780,20 @@ static const uint8_t clm_elem[CLM_T_N] = {
 
 static inline bool clm_has_ranks(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT || format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format);
+    uint32_t layout = clm_layout(format);
+    return layout >= CLARUS_CLM_FORMAT && layout <= CLARUS_CLM_FORMAT_SOUNDS;
 }
 
 /* Formats 2 onwards use bytecode, clm_set_v2 and a byte stream of checks. */
 static inline bool clm_is_code(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_V2 || clm_has_ranks(format);
+    if (format >= CLARUS_CLM_FORMAT_V2 && format <= CLARUS_CLM_FORMAT_SOUNDS)
+        return true;
+    if (!clm_shared_checks(format))
+        return false;
+    if (clm_bit_rows(format))
+        return clm_guard_index(format) && clm_dense_format(format);
+    return !clm_values_format(format);
 }
 
 /* The bytes of the header of a blob of this format, and the tables it has. */
@@ -1058,22 +1075,36 @@ typedef struct clm_bit_header {
 typedef struct clm_bit_group {
     uint32_t bias;         /* answer bit position minus width times its global rank */
     uint16_t first_set;    /* first new mask expected in this group */
-    uint8_t width, zero;
+    uint8_t width, extra;
 } clm_bit_group;
 _Static_assert(sizeof(clm_bit_header) == 12 && sizeof(clm_bit_group) == 8, "bit-packed rows");
 
 enum { CLM_BIT_OFFSET = 0xffffffu };
 /* Only the current group's answer IDs need buffering. The exact widths
    are known once all its values have been interned. */
+typedef struct clm_values {
+    uint8_t *pool;
+    uint32_t used, end, plain;
+    uint16_t slots[CLM_ANSWER_SLOTS];
+    int16_t value[CLM_ANSWER_GROUP];
+    uint16_t freq[CLM_ANSWER_GROUP], order[CLM_ANSWER_GROUP], rank[CLM_ANSWER_GROUP];
+} clm_values;
+
 typedef struct clm_bit_writer {
     clm_bit_header header;
+    clm_values *values;
     uint8_t *groups, *shape, *guards, *answers;
     uint32_t ordinal, gp, ap, rank, first_set, next_set, used, distinct;
     uint16_t ids[CLM_ANSWER_GROUP];
 } clm_bit_writer;
+bool clarus_clm_values_begin(clm_bit_writer *w, clm_values *v, uint8_t *pool, uint32_t words);
+bool clarus_clm_value(const uint8_t *code, const uint8_t *pool, uint32_t words,
+                      uint32_t ordinal, uint32_t rank, int32_t *id);
 uint32_t clarus_clm_bit_size(const clm_bit_header *header);
 bool clarus_clm_bit_begin(clm_bit_writer *w, uint8_t *dst, uint32_t size, clm_bit_header header);
 bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value);
+bool clarus_clm_bit_row(const clm_hdr *h, uint32_t ordinal, uint32_t rank, uint32_t *pos,
+                        uint8_t *tag, uint16_t *feat, int32_t *arg);
 bool clarus_clm_bit_token(const uint8_t *code, uint32_t size, uint32_t ordinal, uint32_t rank,
                           uint32_t *pos, uint8_t *tag, uint16_t *feat, int32_t *arg);
 
@@ -1101,21 +1132,28 @@ static inline bool clm_read_row(const clm_hdr *h, uint32_t ordinal, uint32_t ran
     uint32_t start = *pos;
     uint8_t tag;
     if (clm_bit_rows(h->format)) {
-        if (!clarus_clm_bit_token(code, h->tab[CLM_T_NODE].n, ordinal, rank, pos, &tag, feat, arg))
+        if (!clarus_clm_bit_row(h, ordinal, rank, pos, &tag, feat, arg))
             return false;
+        if (!tag) {
+            *op = CLM_N_LEAF;
+            return true;
+        }
         if (tag >= CLM_DENSE_BASE) {
             *op = CLM_N_SHORT;
             *feat = tag - CLM_DENSE_BASE;
         } else {
-            *op = tag ? 1u + ((tag - 128u) >> 3) : CLM_N_LEAF;
+            *op = 1u + ((tag - 128u) >> 3);
         }
     } else {
         if (!clm_row_token(h->format, code, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
             return false;
         tag = code[start];
     }
-    if (clm_answer_format(h->format) && *op == CLM_N_LEAF)
-        return clarus_clm_answer(base + h->tab[CLM_T_BITS].off, h->tab[CLM_T_BITS].n, ordinal, arg);
+    if (clm_answer_format(h->format) && *op == CLM_N_LEAF) {
+        const uint8_t *pool = base + h->tab[CLM_T_BITS].off;
+        uint32_t words = h->tab[CLM_T_BITS].n;
+        return clarus_clm_answer(pool, words, ordinal, arg);
+    }
     const clm_span *ints = &h->tab[CLM_T_INT];
     if (*op == CLM_N_SHORT) {
         if (!clm_short_format(h->format) || ints->n < clm_dictionary_words(h->format))
