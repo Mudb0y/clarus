@@ -432,6 +432,14 @@ compile, including proofs and packing, before family compression.
 | Japanese | 1.99 | 1.19 | 0.73 |
 | Brazilian Portuguese | 4.46 | 2.02 | 1.27 |
 
+A later profile of the Finnish build attributed 19% of user CPU
+to looking up records and time shapes. The compiler now indexes both
+by their complete bytes and length. If several names give the same
+value it keeps the first declaration. Against `e4351d6`, mean user
+CPU over two runs fell from 2.46 to 1.84 seconds for Finnish, 0.75
+to 0.72 for Japanese and 1.26 to 1.21 for Brazilian Portuguese.
+All 302 sections and the full release library stayed identical.
+
 Run the host compiler from the build you want to measure. In Bash,
 substitute `jajp` or `ptbr` for `fifi` to time the other two.
 

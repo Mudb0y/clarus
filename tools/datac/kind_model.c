@@ -25,10 +25,15 @@
 
 /* ---- what a model's text declares ------------------------------------------------------------ */
 
-typedef struct nmap {               /* names to numbers; open addressing */
-    const char **key;
-    int         *val;
-    int          cap, n;
+typedef struct entry {
+    const void *key;
+    size_t      bytes;
+    int         id;
+} entry;
+
+typedef struct nmap {               /* names or binary values to numbers, open addressing */
+    entry      *slots;
+    unsigned    cap, n;
 } nmap;
 
 typedef struct vocab {
@@ -78,7 +83,7 @@ typedef struct pooldef {
     vocab      *voc;
     record     *rec;
     int         nrec, cap, line;
-    nmap        by_name;
+    nmap        by_name, by_value;
 } pooldef;
 
 typedef struct tabledef {
@@ -137,7 +142,7 @@ typedef struct model {
     vocab          *voc;      int nvoc, capvoc;
     feature        *feat;     int nfeat, capfeat;
     setdef         *set;      int nset, capset;      nmap set_by_name;
-    shapedef       *shape;    int nshape, capshape;  nmap shape_by_name;
+    shapedef       *shape;    int nshape, capshape;  nmap shape_by_name, shape_by_value;
     pooldef        *pool;     int npool, cappool;
     tabledef       *table;    int ntable, captable;
     outdef         *out;      int nout, capout;      nmap out_by_name;
@@ -168,43 +173,53 @@ static void *more(clarus_datac *dc, void *old, int n, int *cap, size_t elem)
 }
 #define MORE(m, arr, n, cap) ((arr) = more((m)->dc, (arr), (n), &(cap), sizeof *(arr)))
 
-static uint32_t str_hash(const char *s)
+/* Both names and binary keys live in the run's arena. Shapes can
+   move as the array grows but the original coordinates stay intact. */
+static entry *map_slot(const nmap *map, const void *key, size_t bytes)
 {
-    return clarus_pack_hash(s, strlen(s), CLARUS_FNV_SEED);
+    uint32_t hash = clarus_pack_hash(key, bytes, CLARUS_FNV_SEED);
+    for (unsigned i = hash & (map->cap - 1);; i = (i + 1) & (map->cap - 1)) {
+        entry *e = &map->slots[i];
+        if (!e->key || (e->bytes == bytes && !memcmp(e->key, key, bytes)))
+            return e;
+    }
+}
+
+static int map_get(const nmap *map, const void *key, size_t bytes)
+{
+    if (!map->cap)
+        return -1;
+    const entry *e = map_slot(map, key, bytes);
+    return e->key ? e->id : -1;
+}
+
+static void map_put(clarus_datac *dc, nmap *map, const void *key, size_t bytes, int id)
+{
+    if ((map->n + 1) * 2 > map->cap) {
+        nmap old = *map;
+        map->cap = old.cap ? old.cap * 2 : 64;
+        map->slots = clarus_datac_alloc(dc, (size_t)map->cap * sizeof *map->slots);
+        for (unsigned i = 0; i < old.cap; i++) {
+            const entry *e = &old.slots[i];
+            if (e->key)
+                *map_slot(map, e->key, e->bytes) = *e;
+        }
+    }
+    entry *e = map_slot(map, key, bytes);
+    if (!e->key) {
+        *e = (entry){ key, bytes, id };
+        map->n++;
+    }
 }
 
 static int nmap_get(const nmap *map, const char *key)
 {
-    if (map->cap == 0)
-        return -1;
-    for (uint32_t i = str_hash(key) & (uint32_t)(map->cap - 1);; i = (i + 1) & (uint32_t)(map->cap - 1)) {
-        if (map->key[i] == NULL)
-            return -1;
-        if (strcmp(map->key[i], key) == 0)
-            return map->val[i];
-    }
+    return map_get(map, key, strlen(key));
 }
 
 static void nmap_put(clarus_datac *dc, nmap *map, const char *key, int val)
 {
-    if ((map->n + 1) * 2 > map->cap) {
-        nmap old = *map;
-
-        map->cap = old.cap > 0 ? old.cap * 2 : 64;
-        map->key = clarus_datac_alloc(dc, (size_t)map->cap * sizeof *map->key);
-        map->val = clarus_datac_alloc(dc, (size_t)map->cap * sizeof *map->val);
-        map->n = 0;
-        for (int i = 0; i < old.cap; i++)
-            if (old.key[i] != NULL)
-                nmap_put(dc, map, old.key[i], old.val[i]);
-    }
-    for (uint32_t i = str_hash(key) & (uint32_t)(map->cap - 1);; i = (i + 1) & (uint32_t)(map->cap - 1))
-        if (map->key[i] == NULL) {
-            map->key[i] = key;
-            map->val[i] = val;
-            map->n++;
-            return;
-        }
+    map_put(dc, map, key, strlen(key), val);
 }
 
 /* ---- symbols and numbers --------------------------------------------------------------------- */
@@ -3142,9 +3157,14 @@ static bool bind_span(model *m, dc_select *s, unsigned row, dc_action *a)
         ends[0] = a->time;
     const clarus_clm_tform *points = a->points ? a->points : ends;
     size_t bytes = (size_t)n * sizeof *points;
-    int i = 0;
-    while (i < m->nshape && (m->shape[i].n != n || (n && memcmp(m->shape[i].tf, points, bytes))))
-        i++;
+    if (!m->shape_by_value.cap)
+        for (int j = 0; j < m->nshape; j++) {
+            const shapedef *shape = &m->shape[j];
+            map_put(m->dc, &m->shape_by_value, shape->tf, (size_t)shape->n * sizeof *points, j);
+        }
+    int i = map_get(&m->shape_by_value, points, bytes);
+    if (i < 0)
+        i = m->nshape;
     if (i > INT16_MAX) {
         clarus_datac_error(m->dc, s->file, s->lines[row], "too many time shapes");
         return false;
@@ -3154,6 +3174,7 @@ static bool bind_span(model *m, dc_select *s, unsigned row, dc_action *a)
         shapedef *shape = &m->shape[m->nshape++];
         *shape = (shapedef){ .name = s->name, .n = n, .line = s->lines[row], .used = true };
         memcpy(shape->tf, points, bytes);
+        map_put(m->dc, &m->shape_by_value, shape->tf, bytes, i);
     }
     a->values[0] = (int16_t)i;
     return true;
@@ -3165,19 +3186,26 @@ static int action_record(model *m, int output, const dc_action *a, int line)
 {
     outdef *o = &m->out[output];
     pooldef *p = o->pool;
-    for (int k = 0; k < p->nrec; k++) {
-        record *r = p->rec + k;
-        if (r->n == a->width && !memcmp(r->val, a->values, (size_t)r->n * sizeof *r->val)) {
-            if (r->tree < 0)
-                r->tree = output;
-            return k;
+    /* Several named records can have the same value. Match the first,
+       including records already present before binding the rules. */
+    if (!p->by_value.cap)
+        for (int j = 0; j < p->nrec; j++) {
+            const record *r = p->rec + j;
+            map_put(m->dc, &p->by_value, r->val, (size_t)r->n * sizeof *r->val, j);
         }
+    size_t bytes = (size_t)a->width * sizeof *a->values;
+    int k = map_get(&p->by_value, a->values, bytes);
+    if (k >= 0) {
+        if (p->rec[k].tree < 0)
+            p->rec[k].tree = output;
+        return k;
     }
     MORE(m, p->rec, p->nrec, p->cap);
     record *r = &p->rec[p->nrec];
     *r = (record){ .name = o->name, .n = a->width, .line = line, .tree = output, .index = -1 };
-    r->val = clarus_datac_alloc(m->dc, (size_t)r->n * sizeof *r->val);
-    memcpy(r->val, a->values, (size_t)r->n * sizeof *r->val);
+    r->val = clarus_datac_alloc(m->dc, bytes);
+    memcpy(r->val, a->values, bytes);
+    map_put(m->dc, &p->by_value, r->val, bytes, p->nrec);
     return p->nrec++;
 }
 
