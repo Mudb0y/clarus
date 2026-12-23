@@ -86,18 +86,15 @@ static int32_t parse_dec_i32(const char *s, size_t n)
 
 int zh_lex_lookup(const zh_state *st, const uint32_t *cps, size_t ncp, int32_t *score_out, zh_pos_cat *pos_out)
 {
-    char u8[80];
+    char u8[4 * ZH_MAX_LEX_CHARS] = { 0 };
     size_t ulen = 0;
     int row;
 
     if (st->tab.lex == NULL || ncp == 0 || ncp > ZH_MAX_LEX_CHARS)
         return 0;
 
-    for (size_t i = 0; i < ncp; i++) {
-        if (ulen + 4 >= sizeof u8)
-            return 0;
+    for (size_t i = 0; i < ncp; i++)
         ulen += zh_utf8_encode(cps[i], u8 + ulen);
-    }
     row = clarus_pk_table_find(st->tab.lex, st->tab.lex_sz, (const uint8_t *)u8, ulen);
     if (row < 0) {
         /* Try simplified variant form (Traditional -> Simplified) */
@@ -107,8 +104,6 @@ int zh_lex_lookup(const zh_state *st, const uint32_t *cps, size_t ncp, int32_t *
             uint32_t sc = zh_hanzi_simp(st, cps[i]);
             if (sc != cps[i])
                 changed = true;
-            if (ulen + 4 >= sizeof u8)
-                return 0;
             ulen += zh_utf8_encode(sc, u8 + ulen);
         }
         if (!changed)
@@ -187,28 +182,24 @@ bool zh_char_has_reading(const zh_state *st, uint32_t cp, const char *py_prefix,
     return false;
 }
 
+/* All cues here are single BMP characters. Match the full input
+   code point so a supplementary character cannot alias a cue. */
+static bool in_group(uint32_t cp, const uint16_t *group)
+{
+    while (*group)
+        if (cp == *group++)
+            return true;
+    return false;
+}
+
 static bool is_num_han_cp(uint32_t cp)
 {
-    switch (cp) {
-    case 0x4E00u: case 0x4E24u: case 0x4E8Cu: case 0x4E09u: case 0x56DBu:
-    case 0x4E94u: case 0x516Du: case 0x4E03u: case 0x516Bu: case 0x4E5Du:
-    case 0x5341u: case 0x767Eu: case 0x5343u: case 0x4E07u: case 0x4EBFu:
-    case 0x96F6u: case 0x3007u:
-        return true;
-    default:
-        return false;
-    }
+    return in_group(cp, u"一两二三四五六七八九十百千万亿零〇");
 }
 
 static bool is_num_unit_cp(uint32_t cp)
 {
-    switch (cp) {
-    case 0x5341u: case 0x767Eu: case 0x5343u: case 0x4E07u: case 0x4EBFu:
-    case 0x534Au: case 0x4E9Bu: case 0x5206u: case 0x6210u: case 0x500Du:
-        return true;
-    default:
-        return false;
-    }
+    return in_group(cp, u"十百千万亿半些分成倍");
 }
 
 /* Open-data Unihan kHanyuPinlu neutral-tone percentage (col 5), verified against `<py>0` in col 2. */
@@ -268,9 +259,9 @@ static bool lex_match_ok(const zh_state *st, const zh_cp *cps, uint32_t i, uint3
         uint32_t c0 = zh_hanzi_simp(st, cps[i].cp);
         uint32_t c1 = zh_hanzi_simp(st, cps[i + 1u].cp);
         uint32_t c2 = zh_hanzi_simp(st, cps[i + 2u].cp);
-        if (c0 == 0x662Fu && c1 == 0x4E0Du && c2 == 0x662Fu) /* 是不是 -> 是 + 不是 */
+        if (c0 == u'是' && c1 == u'不' && c2 == u'是') /* 是不是 -> 是 + 不是 */
             return false;
-        if (c0 == 0x662Fu && c1 == 0x56E0u && c2 == 0x4E3Au) /* 是因为 -> 是 + 因为 */
+        if (c0 == u'是' && c1 == u'因' && c2 == u'为') /* 是因为 -> 是 + 因为 */
             return false;
     }
 
@@ -279,26 +270,22 @@ static bool lex_match_ok(const zh_state *st, const zh_cp *cps, uint32_t i, uint3
         uint32_t c0 = zh_hanzi_simp(st, cps[i].cp);
         uint32_t c1 = zh_hanzi_simp(st, raw1);
 
-        if (pos == ZH_POS_M && (is_num_han_cp(c0) || c0 == 0x51E0u || c0 == 0x534Au) && !is_num_unit_cp(c1))
+        if (pos == ZH_POS_M && (is_num_han_cp(c0) || in_group(c0, u"几半")) && !is_num_unit_cp(c1))
             return false;
 
-        if (c1 == 0x4E86u && c0 != 0x4E3Au && c0 != 0x9664u && c0 != 0x4E0Du &&
-            c0 != 0x5F97u && c0 != 0x7F62u && c0 != 0x7B97u && c0 != 0x5B8Cu && c0 != 0x660Eu)
+        if (c1 == u'了' && !in_group(c0, u"为除不得罢算完明"))
             return false;
 
-        if ((raw1 == 0x7740u || raw1 == 0x8457u) && pos == ZH_POS_V &&
-            c0 != 0x7761u && c0 != 0x6267u && c0 != 0x6C89u && c0 != 0x663Eu &&
-            c0 != 0x540Du && c0 != 0x571Fu && c0 != 0x539Fu && c0 != 0x4F5Cu)
+        if (in_group(raw1, u"着著") && pos == ZH_POS_V &&
+            !in_group(c0, u"睡执沉显名土原作"))
             return false;
 
-        if (c1 == 0x7684u && c0 != 0x76EEu && c0 != 0x786Eu && c0 != 0x771Fu &&
+        if (c1 == u'的' && !in_group(c0, u"目确真") &&
             pos != ZH_POS_N && pos != ZH_POS_A && pos != ZH_POS_D)
             return false;
 
-        if (c0 == 0x4E0Du && pos == ZH_POS_V &&
-            c1 != 0x662Fu && c1 != 0x80FDu && c1 != 0x4F1Au && c1 != 0x8981u &&
-            c1 != 0x5FC5u && c1 != 0x5F97u && c1 != 0x4E86u && c1 != 0x7528u &&
-            c1 != 0x884Cu && c1 != 0x9519u)
+        if (c0 == u'不' && pos == ZH_POS_V &&
+            !in_group(c1, u"是能会要必得了用行错"))
             return false;
 
         /* Lookahead masking: low-score bigram overridden by stronger word starting at i + 1 */
@@ -321,15 +308,216 @@ static bool lex_match_ok(const zh_state *st, const zh_cp *cps, uint32_t i, uint3
     return true;
 }
 
-static bool has_simp_cp(const zh_state *st, const uint32_t *w, size_t n, uint32_t simp_cp)
+static bool word_contains(const zh_state *st, const uint32_t *w, size_t n, const uint16_t *group)
 {
     for (size_t i = 0; i < n; i++)
-        if (zh_hanzi_simp(st, w[i]) == simp_cp)
+        if (in_group(zh_hanzi_simp(st, w[i]), group))
             return true;
     return false;
 }
 
-/* Structural & compound polyphone resolution (chao-1968 + Unihan simplified canonical forms). */
+/* A compound can change a reading through an adjacent character or
+   through another character anywhere in the word. Word boundaries do
+   not hide a preceding or following character. */
+static const char *compound_reading(const zh_state *st, const uint32_t *w, size_t n, size_t i,
+                                    uint32_t cp, uint32_t before, uint32_t after, bool *soft)
+{
+    enum cue_position {
+        IN_WORD, AFTER, BEFORE, INITIAL_BEFORE, FINAL_AFTER, SOFT_AFTER, ORIGINAL, ORIGINAL_IN_WORD
+    };
+    static const struct {
+        uint16_t cp;
+        uint8_t where;
+        char reading[7];
+        uint16_t group[11];
+    } rules[] = {
+        { u'行', AFTER,            "hang2",  u"同外内" },
+        { u'行', IN_WORD,          "hang2",  u"银业列排" },
+        { u'都', AFTER,            "du1",    u"成" },
+        { u'都', IN_WORD,          "du1",    u"首市古京城" },
+        { u'乐', IN_WORD,          "yue4",   u"音器队团章声奏" },
+        { u'重', INITIAL_BEFORE,   "chong2", u"复新叠逢申温现演整" },
+        { u'觉', AFTER,            "jiao4",  u"睡午懒一" },
+        /* Historical match U+9ACF (髏). The old comment referred to U+9AEE (髮). */
+        { u'髏', ORIGINAL,         "fa4",    u"" },
+        { u'发', FINAL_AFTER,      "fa4",    u"头理毛白黑短" },
+        { u'好', AFTER,            "hao4",   u"爱喜嗜" },
+        { u'好', BEFORE,           "hao4",   u"奇学胜客" },
+        { u'为', SOFT_AFTER,       "wei2",   u"因" },
+        { u'为', IN_WORD,          "wei2",   u"成作认以行止难" },
+        { u'还', AFTER,            "huan2",  u"归退偿返" },
+        { u'还', BEFORE,           "huan2",  u"钱书手击原" },
+        { u'只', ORIGINAL_IN_WORD, "zhi1",   u"船身" },
+        { u'看', INITIAL_BEFORE,   "kan1",   u"守门护管家" },
+        { u'调', INITIAL_BEFORE,   "tiao2",  u"整节剂味和解大小高低" }
+    };
+    for (size_t j = 0; j < sizeof rules / sizeof rules[0]; j++) {
+        unsigned where = rules[j].where;
+        bool original = where == ORIGINAL || where == ORIGINAL_IN_WORD;
+        if (rules[j].cp != (original ? w[i] : cp))
+            continue;
+        const uint16_t *group = rules[j].group;
+        if (where == ORIGINAL)
+            return rules[j].reading;
+        if (where == IN_WORD || where == ORIGINAL_IN_WORD) {
+            if (word_contains(st, w, n, group))
+                return rules[j].reading;
+            continue;
+        }
+        if ((where == INITIAL_BEFORE && i) || (where == FINAL_AFTER && i != n - 1))
+            continue;
+        bool follows = where == AFTER || where == FINAL_AFTER || where == SOFT_AFTER;
+        uint32_t other = follows ? before : after;
+        if (in_group(other, group)) {
+            *soft = where == SOFT_AFTER;
+            return rules[j].reading;
+        }
+    }
+    return NULL;
+}
+
+/* A context can select a spelling in dictionary notation (e.g. di4),
+   protect the primary reading, or leave neutralization to the ordinary
+   two-syllable rule. Soft syllables keep their lexical tone for sandhi. */
+static const char keep_primary[] = "";
+
+static const char *context_reading(const zh_state *st, const uint32_t *w, size_t wlen, size_t idx,
+                                   uint32_t cp, zh_pos_cat pos, zh_pos_cat prev_pos, bool prev_was_digit,
+                                   uint32_t prev_cp, uint32_t next_cp, bool *soft)
+{
+    uint32_t raw = w[idx];
+    uint32_t before = zh_hanzi_simp(st, idx ? w[idx - 1] : prev_cp);
+    uint32_t after = zh_hanzi_simp(st, idx + 1 < wlen ? w[idx + 1] : next_cp);
+    bool compound = wlen >= 2;
+    bool final = compound && idx == wlen - 1;
+
+    /* Some traditional spellings have a different primary reading. */
+    if (raw == u'妳')
+        return "ni3";
+    if (raw == u'徵' && compound)
+        return "zheng1";
+    if (raw == u'著') {
+        if (!compound)
+            return prev_cp && !zh_is_ascii_digit(prev_cp) ? "zhe0" : keep_primary;
+        if (word_contains(st, w, wlen, u"急火凉迷睡"))
+            return "zhao2";
+        if (word_contains(st, w, wlen, u"重手想"))
+            return "zhuo2";
+        return keep_primary;
+    }
+
+    /* Particles and their lexical readings in compounds. */
+    if (cp == u'的') {
+        if (compound && word_contains(st, w, wlen, u"目"))
+            return "di4";
+        if (compound && word_contains(st, w, wlen, u"确"))
+            return "di2";
+        return "de0";
+    }
+    if (cp == u'地') {
+        bool place = compound ? pos != ZH_POS_UV && pos != ZH_POS_D : in_group(after, u"上下里方点区球面");
+        return place ? "di4" : "de0";
+    }
+    if (cp == u'得')
+        return compound && (!idx || in_group(before, u"获取赢可")) ? "de2" : "de0";
+    if (cp == u'了')
+        return compound && !in_group(before, u"为除") ? "liao3" : "le0";
+    if (raw == u'着') {
+        if (compound && word_contains(st, w, wlen, u"急火凉迷睡找点"))
+            return "zhao2";
+        if (compound && word_contains(st, w, wlen, u"重手想装沉执穿显"))
+            return "zhuo2";
+        return "zhe0";
+    }
+
+    /* Keep citation tones in isolation. Neutralize the copula and
+       classifier only in connected speech. */
+    if (!compound && !prev_cp && !prev_was_digit && !zh_is_han(next_cp) && in_group(cp, u"是个"))
+        return cp == u'是' ? "shi4" : "ge4";
+    if (cp == u'更' && !idx && in_group(after, u"改新换"))
+        return "geng1";
+    if (cp == u'是' && (!compound || (wlen == 2 && idx == 1 && before == u'不'))) {
+        *soft = true;
+        return "shi4";
+    }
+
+    /* Locative suffixes 上 and 里 attach to similar nominal phrases. */
+    if (cp == u'上' || cp == u'里') {
+        bool nominal = prev_pos == ZH_POS_N || prev_pos == ZH_POS_NR || prev_pos == ZH_POS_NS ||
+                       prev_pos == ZH_POS_F || prev_pos == ZH_POS_R;
+        if (cp == u'上') {
+            if ((!compound && (nominal || prev_pos == ZH_POS_Q)) ||
+                (final && !in_group(before, u"以马无") &&
+                 (pos == ZH_POS_F || pos == ZH_POS_T || in_group(before, u"地树街晚早桌床脸身头心楼墙纸网实际论本")))) {
+                *soft = true;
+                return "shang4";
+            }
+        } else {
+            if (final && before == u'这')
+                return keep_primary;
+            if ((!compound && nominal) ||
+                (final && (pos == ZH_POS_F || pos == ZH_POS_N || pos == ZH_POS_R) &&
+                 !in_group(before, u"公英华海卡"))) {
+                *soft = true;
+                return "li3";
+            }
+        }
+    }
+    if (cp == u'个') {
+        if (final && before == u'这')
+            return keep_primary;
+        if ((!compound && prev_pos != ZH_POS_M && !prev_was_digit &&
+             !is_num_han_cp(before) && !zh_is_ascii_digit(prev_cp)) ||
+            (final && pos != ZH_POS_M && in_group(before, u"那哪几半整毟"))) {
+            *soft = true;
+            return "ge4";
+        }
+    }
+    if (cp == u'甚' && after == u'么')
+        return "shen2";
+    if (cp == u'谁')
+        return "shei2";
+
+    /* Neutral suffixes and their full-tone exceptions. */
+    if (final) {
+        if (cp == u'么')
+            return "me0";
+        if (cp == u'们')
+            return "men0";
+        if (cp == u'头' && !in_group(before, u"火年白") &&
+            (pos == ZH_POS_N || pos == ZH_POS_F || in_group(before, u"里外前后上下石木骨开")))
+            return "tou0";
+        if (cp == u'边' && (pos == ZH_POS_F || in_group(before, u"左右前后里外旁上下这那")))
+            return "bian0";
+        if (cp == u'子' && (pos == ZH_POS_N || pos == ZH_POS_F || pos == ZH_POS_R) &&
+            !in_group(before, u"电原分光离量粒棋王君老孔"))
+            return "zi0";
+    }
+
+    /* High-frequency compound polyphones. Cues can be adjacent or
+       anywhere in the same word. */
+    if (cp == u'长') {
+        if (compound && (in_group(before, u"成生增") || word_contains(st, w, wlen, u"大校部市局家年兄")))
+            return "zhang3";
+        if (compound || pos == ZH_POS_A || pos == ZH_POS_D || in_group(before, u"很不太伸延擅"))
+            return "chang2";
+    }
+    if (compound) {
+        const char *match = compound_reading(st, w, wlen, idx, cp, before, after, soft);
+        if (match)
+            return match;
+        if (cp == u'弹' && (!idx ? !in_group(after, u"药丸头") : in_group(before, u"反动")))
+            return "tan2";
+    } else if (raw == u'髏') {
+        return "fa4";
+    }
+    if (cp == u'咳' && (compound || after == u'嗽'))
+        return "ke2";
+    if (cp == u'大' && wlen == 2 && !idx && after == u'夫')
+        return "dai4";
+    return NULL;
+}
+
 static void disambiguate_char(const zh_state *st, const uint32_t *w, size_t wlen, size_t idx,
                               zh_pos_cat pos, zh_pos_cat prev_pos, bool prev_was_digit,
                               uint32_t prev_cp, uint32_t next_cp,
@@ -337,304 +525,32 @@ static void disambiguate_char(const zh_state *st, const uint32_t *w, size_t wlen
 {
     uint32_t raw_cp = w[idx];
     uint32_t cp = zh_hanzi_simp(st, raw_cp);
-    uint32_t p0 = idx > 0 ? zh_hanzi_simp(st, w[idx - 1]) : zh_hanzi_simp(st, prev_cp);
-    uint32_t n0 = idx + 1 < wlen ? zh_hanzi_simp(st, w[idx + 1]) : zh_hanzi_simp(st, next_cp);
-
+    bool soft = false;
+    const char *reading = context_reading(st, w, wlen, idx, cp, pos, prev_pos, prev_was_digit,
+                                          prev_cp, next_cp, &soft);
     *lex_tone_out = *tone;
-
-    /* 妳 (U+59B3) -> ni3 (Unihan lists archaic nai3 first) */
-    if (raw_cp == 0x59B3u) {
-        strcpy(py, "ni"); *tone = 3; *lex_tone_out = 3; return;
-    }
-
-    /* 徵 (U+5FB5) -> zheng1 in multi-char words (Unihan lists musical note zhi3 first) */
-    if (raw_cp == 0x5FB5u && wlen >= 2) {
-        strcpy(py, "zheng"); *tone = 1; *lex_tone_out = 1; return;
-    }
-
-    /* 著 (U+8457): keep primary zhu4 in multi-char compounds except 着急/着火/睡着/着重; wlen==1 post-verbal -> zhe0 */
-    if (raw_cp == 0x8457u) {
-        if (wlen == 1) {
-            if (prev_cp != 0 && !zh_is_ascii_digit(prev_cp)) {
-                strcpy(py, "zhe"); *tone = 0; *lex_tone_out = 0; return;
-            }
-            return;
-        }
-        if (has_simp_cp(st, w, wlen, 0x6025u) || has_simp_cp(st, w, wlen, 0x706Bu) ||
-            has_simp_cp(st, w, wlen, 0x51C9u) || has_simp_cp(st, w, wlen, 0x8FF7u) ||
-            has_simp_cp(st, w, wlen, 0x7761u)) {
-            strcpy(py, "zhao"); *tone = 2; *lex_tone_out = 2; return;
-        }
-        if (has_simp_cp(st, w, wlen, 0x91CDu) || has_simp_cp(st, w, wlen, 0x624Bu) ||
-            has_simp_cp(st, w, wlen, 0x60F3u)) {
-            strcpy(py, "zhuo"); *tone = 2; *lex_tone_out = 2; return;
+    if (reading == keep_primary)
+        return;
+    if (reading) {
+        size_t len = strlen(reading) - 1;
+        if (len < py_cap) {
+            memcpy(py, reading, len);
+            py[len] = '\0';
+            *lex_tone_out = reading[len] - '0';
+            *tone = soft ? 0 : *lex_tone_out;
         }
         return;
-    }
-
-    /* 的: neutral de0 except 目的 (di4), 的确 (di2) */
-    if (cp == 0x7684u) {
-        if (wlen >= 2 && has_simp_cp(st, w, wlen, 0x76EEu)) { strcpy(py, "di"); *tone = 4; *lex_tone_out = 4; return; }
-        if (wlen >= 2 && has_simp_cp(st, w, wlen, 0x786Eu)) { strcpy(py, "di"); *tone = 2; *lex_tone_out = 2; return; }
-        strcpy(py, "de"); *tone = 0; *lex_tone_out = 0; return;
-    }
-
-    /* 地: di4 in multi-char nominal/locative compounds, else de0 */
-    if (cp == 0x5730u) {
-        if (wlen >= 2 && pos != ZH_POS_UV && pos != ZH_POS_D) {
-            strcpy(py, "di"); *tone = 4; *lex_tone_out = 4; return;
-        }
-        if (wlen == 1 && (n0 == 0x4E0Au || n0 == 0x4E0Bu || n0 == 0x91CCu || n0 == 0x65B9u ||
-                          n0 == 0x70B9u || n0 == 0x533Au || n0 == 0x7403u || n0 == 0x9762u)) {
-            strcpy(py, "di"); *tone = 4; *lex_tone_out = 4; return;
-        }
-        strcpy(py, "de"); *tone = 0; *lex_tone_out = 0; return;
-    }
-
-    /* 得: de2 initial in 得到/获得/取得/得意/德国, de0 after verbs/adj or standalone complement */
-    if (cp == 0x5F97u) {
-        if (wlen >= 2 && idx == 0) {
-            strcpy(py, "de"); *tone = 2; *lex_tone_out = 2; return;
-        }
-        if (wlen >= 2 && (p0 == 0x83B7u || p0 == 0x53D6u || p0 == 0x8D62u || p0 == 0x53EFu)) {
-            strcpy(py, "de"); *tone = 2; *lex_tone_out = 2; return;
-        }
-        strcpy(py, "de"); *tone = 0; *lex_tone_out = 0; return;
-    }
-
-    /* 了: liao3 inside compounds like 了解/不了/明了/得了 (unless 为了/除了), else le0 */
-    if (cp == 0x4E86u) {
-        if (wlen >= 2 && p0 != 0x4E3Au && p0 != 0x9664u) {
-            strcpy(py, "liao"); *tone = 3; *lex_tone_out = 3; return;
-        }
-        strcpy(py, "le"); *tone = 0; *lex_tone_out = 0; return;
-    }
-
-    /* 着 (U+7740): zhao2 in 着急/着火/着凉/着迷/睡着, zhuo2 in 着重/着手/着想/着装/沉着/显著, else zhe0 */
-    if (raw_cp == 0x7740u) {
-        if (wlen >= 2) {
-            if (has_simp_cp(st, w, wlen, 0x6025u) || has_simp_cp(st, w, wlen, 0x706Bu) ||
-                has_simp_cp(st, w, wlen, 0x51C9u) || has_simp_cp(st, w, wlen, 0x8FF7u) ||
-                has_simp_cp(st, w, wlen, 0x7761u) || has_simp_cp(st, w, wlen, 0x627Eu) ||
-                has_simp_cp(st, w, wlen, 0x70B9u)) {
-                strcpy(py, "zhao"); *tone = 2; *lex_tone_out = 2; return;
-            }
-            if (has_simp_cp(st, w, wlen, 0x91CDu) || has_simp_cp(st, w, wlen, 0x624Bu) ||
-                has_simp_cp(st, w, wlen, 0x60F3u) || has_simp_cp(st, w, wlen, 0x88C5u) ||
-                has_simp_cp(st, w, wlen, 0x6C89u) || has_simp_cp(st, w, wlen, 0x6267u) ||
-                has_simp_cp(st, w, wlen, 0x7A7Fu) || has_simp_cp(st, w, wlen, 0x663Eu)) {
-                strcpy(py, "zhuo"); *tone = 2; *lex_tone_out = 2; return;
-            }
-        }
-        strcpy(py, "zhe"); *tone = 0; *lex_tone_out = 0; return;
-    }
-
-    /* Keep citation tones in isolation. Neutralize the copula and
-       classifier only in connected speech. */
-    if (wlen == 1 && !prev_cp && !prev_was_digit && !zh_is_han(next_cp) &&
-        (cp == 0x662Fu || cp == 0x4E2Au)) {
-        strcpy(py, cp == 0x662Fu ? "shi" : "ge");
-        *tone = *lex_tone_out = 4;
-        return;
-    }
-    if (cp == 0x66F4u && idx == 0 && (n0 == 0x6539u || n0 == 0x65B0u || n0 == 0x6362u)) {
-        strcpy(py, "geng"); *tone = *lex_tone_out = 1; return; /* 更改, 更新, 更换 */
-    }
-    /* 是: unstressed copula and 不是 */
-    if (cp == 0x662Fu) {
-        if (wlen == 1 || (wlen == 2 && p0 == 0x4E0Du && idx == 1)) {
-            strcpy(py, "shi"); *lex_tone_out = 4; *tone = 0; return;
-        }
-    }
-
-    /* 上: locative/temporal suffix `00SaG` */
-    if (cp == 0x4E0Au) {
-        if (wlen == 1 && (prev_pos == ZH_POS_N || prev_pos == ZH_POS_NR || prev_pos == ZH_POS_NS ||
-                          prev_pos == ZH_POS_F || prev_pos == ZH_POS_R || prev_pos == ZH_POS_Q)) {
-            strcpy(py, "shang"); *lex_tone_out = 4; *tone = 0; return;
-        }
-        if (wlen >= 2 && idx == wlen - 1 && p0 != 0x4EE5u && p0 != 0x9A6Cu && p0 != 0x65E0u &&
-            (pos == ZH_POS_F || pos == ZH_POS_T ||
-             p0 == 0x5730u || p0 == 0x6811u || p0 == 0x8857u || p0 == 0x665Au || p0 == 0x65E9u ||
-             p0 == 0x684Cu || p0 == 0x5E8Au || p0 == 0x8138u || p0 == 0x8EABu || p0 == 0x5934u ||
-             p0 == 0x5FC3u || p0 == 0x697Cu || p0 == 0x5899u || p0 == 0x7EB8u || p0 == 0x7F51u ||
-             p0 == 0x5B9Eu || p0 == 0x9645u || p0 == 0x8BBAu || p0 == 0x672Cu)) {
-            strcpy(py, "shang"); *lex_tone_out = 4; *tone = 0; return;
-        }
-    }
-
-    /* 里/裡/裏: locative suffix `00li` (not 这里 or 公里/英里/海里/里面/里头) */
-    if (cp == 0x91CCu) {
-        if (wlen == 1 && (prev_pos == ZH_POS_N || prev_pos == ZH_POS_NR || prev_pos == ZH_POS_NS ||
-                          prev_pos == ZH_POS_F || prev_pos == ZH_POS_R)) {
-            strcpy(py, "li"); *lex_tone_out = 3; *tone = 0; return;
-        }
-        if (wlen >= 2 && idx == wlen - 1 && p0 == 0x8FD9u)
-            return;
-        if (wlen >= 2 && idx == wlen - 1 && (pos == ZH_POS_F || pos == ZH_POS_N || pos == ZH_POS_R) &&
-            p0 != 0x516Cu && p0 != 0x82F1u && p0 != 0x534Eu && p0 != 0x6D77u && p0 != 0x5361u) {
-            strcpy(py, "li"); *lex_tone_out = 3; *tone = 0; return;
-        }
-    }
-
-    /* 个/個: `00g@` after non-numeral (except 这个 `41ZV.43gV`); `41gV` after numeral */
-    if (cp == 0x4E2Au) {
-        if (wlen == 1 && prev_pos != ZH_POS_M && !prev_was_digit &&
-            !is_num_han_cp(zh_hanzi_simp(st, prev_cp)) && !zh_is_ascii_digit(prev_cp)) {
-            strcpy(py, "ge"); *lex_tone_out = 4; *tone = 0; return;
-        }
-        if (wlen >= 2 && idx == wlen - 1 && p0 == 0x8FD9u)
-            return;
-        if (wlen >= 2 && idx == wlen - 1 && pos != ZH_POS_M &&
-            (p0 == 0x90A3u || p0 == 0x54EAu || p0 == 0x51E0u ||
-             p0 == 0x534Au || p0 == 0x6574u || p0 == 0x6BDFu)) {
-            strcpy(py, "ge"); *lex_tone_out = 4; *tone = 0; return;
-        }
-    }
-
-    /* 什么 / 甚麼 -> shen2me0 */
-    if (cp == 0x751Au && n0 == 0x4E48u) {
-        strcpy(py, "shen"); *tone = 2; *lex_tone_out = 2; return;
-    }
-
-    /* 谁 -> shei2 */
-    if (cp == 0x8C01u) {
-        strcpy(py, "shei"); *tone = 2; *lex_tone_out = 2; return;
-    }
-
-    /* 子, 头, 们, 么, 边 as unstressed suffix */
-    if (wlen >= 2 && idx == wlen - 1) {
-        if (cp == 0x4E48u) { strcpy(py, "me"); *tone = 0; *lex_tone_out = 0; return; }
-        if (cp == 0x4EECu) { strcpy(py, "men"); *tone = 0; *lex_tone_out = 0; return; }
-        if (cp == 0x5934u && (pos == ZH_POS_N || pos == ZH_POS_F ||
-                              p0 == 0x91CCu || p0 == 0x5916u || p0 == 0x524Du || p0 == 0x540Eu ||
-                              p0 == 0x4E0Au || p0 == 0x4E0Bu || p0 == 0x77F3u || p0 == 0x6728u ||
-                              p0 == 0x9AA8u || p0 == 0x5F00u)) {
-            if (p0 != 0x706Bu && p0 != 0x5E74u && p0 != 0x767Du) {
-                strcpy(py, "tou"); *tone = 0; *lex_tone_out = 0; return;
-            }
-        }
-        if (cp == 0x8FB9u && (pos == ZH_POS_F || p0 == 0x5DE6u || p0 == 0x53F3u || p0 == 0x524Du ||
-                              p0 == 0x540Eu || p0 == 0x91CCu || p0 == 0x5916u || p0 == 0x65C1u ||
-                              p0 == 0x4E0Au || p0 == 0x4E0Bu || p0 == 0x8FD9u || p0 == 0x90A3u)) {
-            strcpy(py, "bian"); *tone = 0; *lex_tone_out = 0; return;
-        }
-        if (cp == 0x5B50u && (pos == ZH_POS_N || pos == ZH_POS_F || pos == ZH_POS_R)) {
-            if (p0 != 0x7535u && p0 != 0x539Fu && p0 != 0x5206u && p0 != 0x5149u &&
-                p0 != 0x79BBu && p0 != 0x91CFu && p0 != 0x7C92u && p0 != 0x68CBu &&
-                p0 != 0x738Bu && p0 != 0x541Bu && p0 != 0x8001u && p0 != 0x5B54u) {
-                strcpy(py, "zi"); *tone = 0; *lex_tone_out = 0; return;
-            }
-        }
-    }
-
-    /* High-frequency compound polyphones */
-    if (cp == 0x957Fu) { /* 长 */
-        if (wlen >= 2 && (has_simp_cp(st, w, wlen, 0x5927u) || has_simp_cp(st, w, wlen, 0x6821u) ||
-                          has_simp_cp(st, w, wlen, 0x90E8u) || has_simp_cp(st, w, wlen, 0x5E02u) ||
-                          has_simp_cp(st, w, wlen, 0x5C40u) || has_simp_cp(st, w, wlen, 0x5BB6u) ||
-                          has_simp_cp(st, w, wlen, 0x5E74u) || has_simp_cp(st, w, wlen, 0x5144u) ||
-                          p0 == 0x6210u || p0 == 0x751Fu || p0 == 0x589Eu)) {
-            strcpy(py, "zhang"); *tone = 3; *lex_tone_out = 3; return;
-        }
-        if (pos == ZH_POS_A || pos == ZH_POS_D || p0 == 0x5F88u || p0 == 0x4E0Du || p0 == 0x592Au ||
-            p0 == 0x4F38u || p0 == 0x5EF6u || p0 == 0x64C5u || wlen >= 2) {
-            strcpy(py, "chang"); *tone = 2; *lex_tone_out = 2; return;
-        }
-    }
-    if (cp == 0x884Cu && wlen >= 2) { /* 行 */
-        if (has_simp_cp(st, w, wlen, 0x94F6u) || has_simp_cp(st, w, wlen, 0x4E1Au) ||
-            has_simp_cp(st, w, wlen, 0x5217u) || has_simp_cp(st, w, wlen, 0x6392u) ||
-            p0 == 0x540Cu || p0 == 0x5916u || p0 == 0x5185u) {
-            strcpy(py, "hang"); *tone = 2; *lex_tone_out = 2; return;
-        }
-    }
-    if (cp == 0x90FDu && wlen >= 2) { /* 都 */
-        if (has_simp_cp(st, w, wlen, 0x9996u) || has_simp_cp(st, w, wlen, 0x5E02u) ||
-            has_simp_cp(st, w, wlen, 0x53E4u) || has_simp_cp(st, w, wlen, 0x4EACu) ||
-            has_simp_cp(st, w, wlen, 0x57CEu) || p0 == 0x6210u) {
-            strcpy(py, "du"); *tone = 1; *lex_tone_out = 1; return;
-        }
-    }
-    if (cp == 0x4E50u && wlen >= 2) { /* 乐 */
-        if (has_simp_cp(st, w, wlen, 0x97F3u) || has_simp_cp(st, w, wlen, 0x5668u) ||
-            has_simp_cp(st, w, wlen, 0x961Fu) || has_simp_cp(st, w, wlen, 0x56E2u) ||
-            has_simp_cp(st, w, wlen, 0x7AE0u) || has_simp_cp(st, w, wlen, 0x58F0u) ||
-            has_simp_cp(st, w, wlen, 0x594Fu)) {
-            strcpy(py, "yue"); *tone = 4; *lex_tone_out = 4; return;
-        }
-    }
-    if (cp == 0x91CDu && wlen >= 2 && idx == 0) { /* 重 */
-        if (n0 == 0x590Du || n0 == 0x65B0u || n0 == 0x53E0u || n0 == 0x9022u ||
-            n0 == 0x7533u || n0 == 0x6E29u || n0 == 0x73B0u || n0 == 0x6F14u || n0 == 0x6574u) {
-            strcpy(py, "chong"); *tone = 2; *lex_tone_out = 2; return;
-        }
-    }
-    if (cp == 0x89C9u && wlen >= 2 && (p0 == 0x7761u || p0 == 0x5348u || p0 == 0x61D2u || p0 == 0x4E00u)) {
-        strcpy(py, "jiao"); *tone = 4; *lex_tone_out = 4; return;
-    }
-    if (raw_cp == 0x9ACFu) { /* 髮 (Traditional hair) -> fa4 */
-        strcpy(py, "fa"); *tone = 4; *lex_tone_out = 4; return;
-    }
-    if (cp == 0x53D1u && wlen >= 2 && idx == wlen - 1 &&
-        (p0 == 0x5934u || p0 == 0x7406u || p0 == 0x6BDBu || p0 == 0x767Du || p0 == 0x9ED1u || p0 == 0x77EDu)) {
-        strcpy(py, "fa"); *tone = 4; *lex_tone_out = 4; return;
-    }
-    if (cp == 0x597Du && wlen >= 2 &&
-        (p0 == 0x7231u || p0 == 0x559Cu || p0 == 0x55DCu || n0 == 0x5947u ||
-         n0 == 0x5B66u || n0 == 0x80DCu || n0 == 0x5BA2u)) {
-        strcpy(py, "hao"); *tone = 4; *lex_tone_out = 4; return;
-    }
-    if (cp == 0x4E3Au && wlen >= 2) { /* 为 */
-        if (p0 == 0x56E0u) { strcpy(py, "wei"); *lex_tone_out = 2; *tone = 0; return; }
-        if (has_simp_cp(st, w, wlen, 0x6210u) || has_simp_cp(st, w, wlen, 0x4F5Cu) ||
-            has_simp_cp(st, w, wlen, 0x8BA4u) || has_simp_cp(st, w, wlen, 0x4EE5u) ||
-            has_simp_cp(st, w, wlen, 0x884Cu) || has_simp_cp(st, w, wlen, 0x6B62u) ||
-            has_simp_cp(st, w, wlen, 0x96BEu)) {
-            strcpy(py, "wei"); *tone = 2; *lex_tone_out = 2; return;
-        }
-    }
-    if (cp == 0x8FD8u && wlen >= 2 &&
-        (p0 == 0x5F52u || p0 == 0x9000u || p0 == 0x507Fu || p0 == 0x8FD4u ||
-         n0 == 0x94B1u || n0 == 0x4E66u || n0 == 0x624Bu || n0 == 0x51FBu || n0 == 0x539Fu)) {
-        strcpy(py, "huan"); *tone = 2; *lex_tone_out = 2; return;
-    }
-    if (raw_cp == 0x53EAu && wlen >= 2 && (has_simp_cp(st, w, wlen, 0x8239u) || has_simp_cp(st, w, wlen, 0x8EABu))) {
-        strcpy(py, "zhi"); *tone = 1; *lex_tone_out = 1; return;
-    }
-    if (cp == 0x770Bu && wlen >= 2 && idx == 0 &&
-        (n0 == 0x5B88u || n0 == 0x95E8u || n0 == 0x62A4u || n0 == 0x7BA1u || n0 == 0x5BB6u)) {
-        strcpy(py, "kan"); *tone = 1; *lex_tone_out = 1; return;
-    }
-    if (cp == 0x5F39u && wlen >= 2 && (idx == 0 ? (n0 != 0x836Fu && n0 != 0x4E38u && n0 != 0x5934u)
-                                                : (p0 == 0x53CDu || p0 == 0x52A8u))) {
-        strcpy(py, "tan"); *tone = 2; *lex_tone_out = 2; return;
-    }
-    if (cp == 0x8C03u && wlen >= 2 && idx == 0 &&
-        (n0 == 0x6574u || n0 == 0x8282u || n0 == 0x5242u || n0 == 0x5473u || n0 == 0x548Cu ||
-         n0 == 0x89E3u || n0 == 0x5927u || n0 == 0x5C0Fu || n0 == 0x9AD8u || n0 == 0x4F4Eu)) {
-        strcpy(py, "tiao"); *tone = 2; *lex_tone_out = 2; return;
-    }
-    if (cp == 0x54B3u && (n0 == 0x55FDu || wlen >= 2)) {
-        strcpy(py, "ke"); *tone = 2; *lex_tone_out = 2; return;
-    }
-    if (cp == 0x5927u && wlen == 2 && n0 == 0x592Bu && idx == 0) {
-        strcpy(py, "dai"); *tone = 4; *lex_tone_out = 4; return;
     }
 
     /* Open-data Unihan kHanyuPinlu neutral-tone rule on second syllable of 2-char lexical words */
     if (wlen == 2 && idx == 1 && *tone != 0 &&
         pos != ZH_POS_IDIOM && pos != ZH_POS_M && pos != ZH_POS_NR && pos != ZH_POS_NS &&
         /* Full lexical tones in 设置, 音量, 用户, 服务 and 感谢. */
-        cp != 0x7F6Eu && cp != 0x91CFu && cp != 0x6237u && cp != 0x52A1u && cp != 0x8C22u &&
-        raw_cp != 0x8457u &&
-        cp != 0x5730u && cp != 0x4E86u && cp != 0x5F97u && cp != 0x8FC7u && cp != 0x513Fu &&
-        cp != 0x5F1Fu && cp != 0x4E4Eu && cp != 0x6668u && cp != 0x65B9u && cp != 0x66FEu &&
-        !(cp == 0x4EAEu && pos == ZH_POS_V)) {
+        raw_cp != u'著' && !in_group(cp, u"置量户务谢地了得过儿弟乎晨方曾") &&
+        !(cp == u'亮' && pos == ZH_POS_V)) {
         if (lookup_hanzi_t0_pct(st, raw_cp, py) >= 20)
             *tone = 0;
     }
-    (void)py_cap;
 }
 
 static uint8_t accent_for_word(const zh_state *st, const uint32_t *w, size_t wlen, zh_pos_cat pos)
@@ -655,32 +571,31 @@ static uint8_t accent_for_word(const zh_state *st, const uint32_t *w, size_t wle
         case ZH_POS_UD:
             return 1u;
         case ZH_POS_Q:
-            return (c0 == 0x4E2Au || c0 == 0x4E9Bu) ? 0u : 1u;
+            return in_group(c0, u"个些") ? 0u : 1u;
         case ZH_POS_UJ:
         case ZH_POS_Y:
             return 2u;
         case ZH_POS_V:
             /* Copula 是, locative/prepositional verbs, and 没 */
-            if (c0 == 0x662Fu || c0 == 0x5728u || c0 == 0x628Au ||
-                c0 == 0x88ABu || c0 == 0x7ED9u || c0 == 0x5BF9u || c0 == 0x6CA1u)
+            if (in_group(c0, u"是在把被给对没"))
                 return 1u;
             return 2u;
         default:
             /* 1-char localizers/classifiers fallback */
-            if (c0 == 0x4E0Au || c0 == 0x4E0Bu || c0 == 0x91CCu || c0 == 0x4E2Du || c0 == 0x5916u)
+            if (in_group(c0, u"上下里中外"))
                 return 0u;
-            if (c0 == 0x4E0Du || c0 == 0x6CA1u || c0 == 0x5F88u || c0 == 0x90FDu || c0 == 0x4E5Fu || c0 == 0x5C31u)
+            if (in_group(c0, u"不没很都也就"))
                 return 1u;
             return 2u;
         }
     }
 
     if (wlen == 2) {
-        if (c0 == 0x4EC0u && c1 == 0x4E48u) /* 什么 -> 0 */
+        if (c0 == u'什' && c1 == u'么') /* 什么 -> 0 */
             return 0u;
-        if (c0 == 0x56E0u && c1 == 0x4E3Au) /* 因为 -> 0 */
+        if (c0 == u'因' && c1 == u'为') /* 因为 -> 0 */
             return 0u;
-        if (c0 == 0x4E0Du && c1 == 0x662Fu) /* 不是 -> 1 */
+        if (c0 == u'不' && c1 == u'是') /* 不是 -> 1 */
             return 1u;
     }
 
@@ -692,7 +607,7 @@ static uint8_t accent_for_word(const zh_state *st, const uint32_t *w, size_t wle
     case ZH_POS_P:
         return 1u;
     case ZH_POS_V:
-        if (wlen == 2 && c0 == 0x53EFu && c1 == 0x4EE5u)
+        if (wlen == 2 && c0 == u'可' && c1 == u'以')
             return 0u;
         return 2u;
     default:
@@ -703,33 +618,19 @@ static uint8_t accent_for_word(const zh_state *st, const uint32_t *w, size_t wle
 static bool is_literary_er(const zh_state *st, const uint32_t *w, size_t n)
 {
     uint32_t p0 = n >= 2 ? zh_hanzi_simp(st, w[n - 2]) : 0;
-    if (n >= 2 && zh_hanzi_simp(st, w[0]) == 0x513Fu)
+    if (n >= 2 && zh_hanzi_simp(st, w[0]) == u'儿')
         return true;
-    return p0 == 0x5973u || p0 == 0x5A74u || p0 == 0x5E7Cu || p0 == 0x5B64u ||
-           p0 == 0x5C11u || p0 == 0x80CEu || p0 == 0x4EA7u || p0 == 0x7537u ||
-           p0 == 0x5065u || p0 == 0x9A84u || p0 == 0x5B59u;
+    return in_group(p0, u"女婴幼孤少胎产男健骄孙");
 }
 
 /* Lexical exceptions to the normal right-strong pattern. Compare
    simplified scalars so the two scripts receive the same accents. */
 static bool initial_stress(uint32_t a, uint32_t b)
 {
-    static const uint16_t words[][2] = {
-        { 0x4E2D, 0x56FD }, /* 中国 */
-        { 0x53EF, 0x4EE5 }, /* 可以 */
-        { 0x8BBE, 0x7F6E }, /* 设置 */
-        { 0x5E2E, 0x52A9 }, /* 帮助 */
-        { 0x7535, 0x8111 }, /* 电脑 */
-        { 0x7CFB, 0x7EDF }, /* 系统 */
-        { 0x4F60, 0x597D }, /* 你好 */
-        { 0x5DE5, 0x4F5C }, /* 工作 */
-        { 0x65F6, 0x95F4 }, /* 时间 */
-        { 0x6B22, 0x8FCE }, /* 欢迎 */
-        { 0x7ED3, 0x679C }, /* 结果 */
-        { 0x56DE, 0x8F66 }, /* 回车 */
-        { 0x7EE7, 0x7EED }, /* 继续 */
-        { 0x8001, 0x4EBA }, /* 老人 */
-        { 0x611F, 0x8C22 }, /* 感谢 */
+    static const uint16_t words[][3] = {
+        u"中国", u"可以", u"设置", u"帮助", u"电脑",
+        u"系统", u"你好", u"工作", u"时间", u"欢迎",
+        u"结果", u"回车", u"继续", u"老人", u"感谢"
     };
     for (size_t i = 0; i < sizeof words / sizeof words[0]; i++)
         if (words[i][0] == a && words[i][1] == b)
@@ -824,10 +725,10 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
         bool morph_aabb = false;
         bool morph_redup = false;
 
-        if (i + 2 < ncp && c0 == zh_hanzi_simp(st, cps[i + 2].cp) && c0 != 0x662Fu) {
+        if (i + 2 < ncp && c0 == zh_hanzi_simp(st, cps[i + 2].cp) && c0 != u'是') {
             uint32_t mid = zh_hanzi_simp(st, cps[i + 1].cp);
-            if (mid == 0x4E0Du) { wlen = 3; morph_a_not_a = true; pos = ZH_POS_V; }
-            else if (mid == 0x4E00u) { wlen = 3; morph_v_one_v = true; pos = ZH_POS_V; }
+            if (mid == u'不') { wlen = 3; morph_a_not_a = true; pos = ZH_POS_V; }
+            else if (mid == u'一') { wlen = 3; morph_v_one_v = true; pos = ZH_POS_V; }
         }
         if (wlen == 1 && i + 3 < ncp &&
             c0 == zh_hanzi_simp(st, cps[i + 1].cp) &&
@@ -871,9 +772,9 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
 
         /* Check if trailing 儿/兒 fuses via erhua */
         bool has_erhua = false;
-        if (wlen >= 2 && zh_hanzi_simp(st, w_cps[wlen - 1]) == 0x513Fu && !is_literary_er(st, w_cps, wlen)) {
+        if (wlen >= 2 && zh_hanzi_simp(st, w_cps[wlen - 1]) == u'儿' && !is_literary_er(st, w_cps, wlen)) {
             has_erhua = true;
-        } else if (i + wlen < ncp && zh_hanzi_simp(st, cps[i + wlen].cp) == 0x513Fu) {
+        } else if (i + wlen < ncp && zh_hanzi_simp(st, cps[i + wlen].cp) == u'儿') {
             /* Standalone suffix 儿 after noun/word unless forming 儿X compound */
             uint32_t er_pair[2] = { cps[i + wlen].cp, (i + wlen + 1 < ncp) ? cps[i + wlen + 1].cp : 0 };
             zh_pos_cat er_pos = ZH_POS_UNK;
@@ -920,22 +821,22 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
                 tone = 0;
             if (wlen == 2 && k == 1 && zh_hanzi_simp(st, w_cps[0]) == zh_hanzi_simp(st, w_cps[1]) &&
                 (morph_redup || pos == ZH_POS_V || pos == ZH_POS_A || pos == ZH_POS_N ||
-                 (pos == ZH_POS_NR && zh_hanzi_simp(st, w_cps[0]) == 0x8C22u)))
+                 (pos == ZH_POS_NR && zh_hanzi_simp(st, w_cps[0]) == u'谢')))
                 tone = 0;
 
             zh_syl sy;
             if (!zh_pinyin_to_syl_ex(py, strlen(py), tone, lex_tone, false, &sy)) {
                 zh_pinyin_to_syl_ex("a", 1, tone, lex_tone, false, &sy);
             }
-            sy.is_yi = (w_cps[k] == 0x4E00u) ? 1u : 0u;
-            sy.is_bu = (w_cps[k] == 0x4E0Du) ? 1u : 0u;
+            sy.is_yi = (w_cps[k] == u'一') ? 1u : 0u;
+            sy.is_bu = (w_cps[k] == u'不') ? 1u : 0u;
             /* Keep T1 on calendar 一月 and ordinal/compound 第/初/十 + 一 */
             if (sy.is_yi && wlen == 2 && k == 0 && pos == ZH_POS_T &&
-                zh_hanzi_simp(st, w_cps[1]) == 0x6708u)
+                zh_hanzi_simp(st, w_cps[1]) == u'月')
                 sy.lock_tone = 1u;
             if (sy.is_yi && k > 0) {
                 uint32_t pk = zh_hanzi_simp(st, w_cps[k - 1u]);
-                if (pk == 0x7B2Cu || pk == 0x521Du || pk == 0x5341u)
+                if (in_group(pk, u"第初十"))
                     sy.lock_tone = 1u;
             }
             if (zh_word_add_syl(wl, w, &sy) == NULL) { clarus_buf_free(&dict_tr); return CLARUS_E_NOMEM; }
@@ -948,7 +849,7 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
             w->syl[2].stress = 1u; w->syl[3].stress = 1u;
         }
         /* Post-verbal 过 (40gwo) when 1-char particle after verb/adj word */
-        if (wlen == 1 && (zh_hanzi_simp(st, w_cps[0]) == 0x8FC7u) && wl->n >= 2) {
+        if (wlen == 1 && (zh_hanzi_simp(st, w_cps[0]) == u'过') && wl->n >= 2) {
             if (prev_pos == ZH_POS_V || prev_pos == ZH_POS_A) {
                 w->syl[0].tone = 4u;
                 w->syl[0].stress = 0u;
@@ -963,19 +864,19 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
 
         /* Neutral copula 是 keeps syllable stress 1; 不是 gets 23bu.01SR; standalone & post-verbal pronouns */
         for (uint16_t s = 0; s < w->nsyl && s < emit_len; s++) {
-            if (zh_hanzi_simp(st, w_cps[s]) == 0x662Fu && w->syl[s].tone == 0u)
+            if (zh_hanzi_simp(st, w_cps[s]) == u'是' && w->syl[s].tone == 0u)
                 w->syl[s].stress = 1u;
         }
         if (wlen == 2 && w->nsyl == 2 &&
-            zh_hanzi_simp(st, w_cps[0]) == 0x4E0Du && zh_hanzi_simp(st, w_cps[1]) == 0x662Fu) {
+            zh_hanzi_simp(st, w_cps[0]) == u'不' && zh_hanzi_simp(st, w_cps[1]) == u'是') {
             w->syl[0].stress = 3u;
             w->syl[1].stress = 1u;
         }
         if ((prev_pos == ZH_POS_V || prev_pos == ZH_POS_UL) && wl->n > nw_start + 1u &&
-            zh_hanzi_simp(st, next_cp) != 0x7684u) {
+            zh_hanzi_simp(st, next_cp) != u'的') {
             uint32_t sc0 = zh_hanzi_simp(st, w_cps[0]);
-            bool is_pers_pro = (sc0 == 0x6211u || sc0 == 0x4F60u || sc0 == 0x4ED6u || sc0 == 0x5979u || sc0 == 0x5B83u) &&
-                               (wlen == 1 || (wlen == 2 && zh_hanzi_simp(st, w_cps[1]) == 0x4EECu));
+            bool is_pers_pro = in_group(sc0, u"我你他她它") &&
+                               (wlen == 1 || (wlen == 2 && zh_hanzi_simp(st, w_cps[1]) == u'们'));
             if (is_pers_pro) {
                 w->accent = 0u;
                 w->level = 0;
@@ -983,10 +884,10 @@ int zh_emit_han_run(const zh_state *st, const zh_cp *cps, uint32_t ncp,
         }
         if (wlen == 1 && w->nsyl == 1) {
             uint32_t sc = zh_hanzi_simp(st, w_cps[0]);
-            if (sc == 0x662Fu || sc == 0x4E2Au) {
-                w->accent = (w->syl[0].tone == 0u && sc == 0x4E2Au) ? 0u : 1u;
+            if (in_group(sc, u"是个")) {
+                w->accent = (w->syl[0].tone == 0u && sc == u'个') ? 0u : 1u;
                 w->level = (int8_t)w->accent;
-            } else if (sc == 0x4E0Au || sc == 0x91CCu) {
+            } else if (in_group(sc, u"上里")) {
                 w->accent = (w->syl[0].tone == 0u) ? 0u : 2u;
                 w->level = (int8_t)w->accent;
             }

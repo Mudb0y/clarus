@@ -329,6 +329,30 @@ relocations. All 15,106 English spelling comparisons matched,
 as did 76,437 heteronym key probes and 16,908,288 checks of
 operator lengths and spoken names.
 
+#### Mandarin reading cues
+
+The [Mandarin reader](../lang/zh/src/lex.c) now groups actual characters
+by their role in segmentation, compound pronunciation and accent.
+The cue for 行 in 银行 can occur anywhere in the word. The cue for
+重 in 重复 must immediately follow it at the start of the word.
+The rows use the dictionary's numbered Pinyin. In 因为 the second
+syllable is spoken with a neutral tone but keeps lexical tone 2.
+In 行为 it keeps both. The existing original-script match for
+U+9ACF (髏) is preserved. Its former comment named U+9AEE (髮),
+a discrepancy for a separate pronunciation review.
+
+In a comparison with `fcd8d81`, both locales agreed on 10,283,842
+character readings, including every position of the 348,974 dictionary
+words per locale and combinations of surrounding characters and word
+classes. Segmentation, word accents and stress exceptions matched.
+The two number groups agreed on all Unicode code points. Twenty
+[mainland](../lang/zhcn/cases/report.tsv) and
+[Taiwan](../lang/zhtw/cases/report.tsv) regression cases capture the
+old output. The native library fell from 8,143,592 to 8,138,888 bytes.
+In 13 paired rounds on one core, first use went from 212.1 to 212.4 ms
+for zh-CN and 206.2 to 205.5 ms for zh-TW. Warm medians were 7.81 to
+7.68 and 7.60 to 7.54 ms. Resident memory was unchanged.
+
 #### Resolving timing names once
 
 The [duration stage](../src/model/dur.c) looks up 21 names when
