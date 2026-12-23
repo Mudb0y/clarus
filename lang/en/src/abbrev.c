@@ -9,6 +9,7 @@
 #include <stdio.h>
 
 #include "abbrev_int.h"
+#include "cues.h"
 
 /* ---- tables and characters ------------------------------------------------------------------ */
 
@@ -133,17 +134,6 @@ int ab_say_part(clarus_front *fe, const uint8_t *s, size_t n)
    is a sentence opener or courtesy title ("The", "Mr.") rather than a person/saint/doctor name. */
 static bool is_non_name_next(const uint8_t *s, size_t n)
 {
-    static const char *const W[] = {
-        "the", "a", "an", "this", "that", "these", "those", "there", "here",
-        "it", "he", "she", "they", "we", "you", "and", "or", "but", "nor",
-        "if", "when", "while", "after", "before", "since", "because", "although",
-        "in", "on", "at", "by", "for", "from", "with", "to", "of", "as", "into",
-        "is", "are", "was", "were", "has", "have", "had", "do", "does", "did",
-        "all", "some", "many", "most", "each", "every", "both",
-        "then", "now", "however", "meanwhile", "also",
-        "mr", "mrs", "ms", "messrs", "mlle", "mme", "dr", "prof", "rev", "hon",
-        "pres", "gov", "sen", "rep", "gen", "col", "maj", "capt", "lt", "sgt"
-    };
     size_t bn = n;
 
     while (bn > 0 && (s[bn - 1] == '.' || s[bn - 1] == ',' || s[bn - 1] == ':' ||
@@ -151,23 +141,14 @@ static bool is_non_name_next(const uint8_t *s, size_t n)
         bn--;
     if (bn == 0)
         return true;
-    for (size_t i = 0; i < sizeof W / sizeof W[0]; i++) {
-        size_t l = strlen(W[i]);
-
-        if (bn == l) {
-            bool eq = true;
-
-            for (size_t j = 0; j < l && eq; j++) {
-                uint8_t ch = s[j];
-
-                if (ch >= 'A' && ch <= 'Z') ch += 32;
-                if (ch != (uint8_t)W[i][j]) eq = false;
-            }
-            if (eq)
-                return true;
-        }
+    uint8_t folded[CLARUS_CUE_LIMIT];
+    if (bn > sizeof folded)
+        return false;
+    for (size_t j = 0; j < bn; j++) {
+        uint8_t ch = s[j];
+        folded[j] = ch >= 'A' && ch <= 'Z' ? (uint8_t)(ch + 32) : ch;
     }
-    return false;
+    return clarus_cue_has(folded, bn, en_cue_non_name_next);
 }
 
 /* Context-sensitive positional abbreviations: before a name pick the title (saint, doctor);

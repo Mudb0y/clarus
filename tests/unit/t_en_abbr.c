@@ -240,6 +240,10 @@ int main(int argc, char **argv)
     CHECK(strict(&f.L, "phrase") && strict(&f.L, "knight") && strict(&f.L, "yes") && strict(&f.L, "john"));
     CHECK(!strict(&f.L, "xplof") && !strict(&f.L, "KDO") && !strict(&f.L, "zqkplof"));
     CHECK(strict(&f.L, "rhythm") && strict(&f.L, "strengths"));
+    CHECK(strict(&f.L, "Szczecin") && !strict(&f.L, "SZCZECIN"));
+    CHECK(strict(&f.L, "Vlan") && !strict(&f.L, "VLAN"));
+    CHECK(strict(&f.L, "SCHWA") && strict(&f.L, "LENGTH"));
+    CHECK(!strict(&f.L, "SCHWX") && !strict(&f.L, "LENGQ"));
 
     /* Context disambiguates St, Dr, and months */
     {
@@ -248,6 +252,10 @@ int main(int argc, char **argv)
         CHECK_EQ(ab_pick_pos(&c), 1);                       /* St. Paul: saint */
         c.next = NULL; c.nnext = 0; c.prev = (const uint8_t *)"paul"; c.nprev = 4;
         CHECK_EQ(ab_pick_pos(&c), 0);                       /* Paul St.: street */
+        c.next = (const uint8_t *)"MR.,"; c.nnext = 4;
+        CHECK_EQ(ab_pick_pos(&c), 0);                       /* Paul St. MR., ... */
+        c.next = (const uint8_t *)"Murray"; c.nnext = 6;
+        CHECK_EQ(ab_pick_pos(&c), 1);
         CHECK(!ab_number_follows(&c));
         c.next = (const uint8_t *)"5"; c.nnext = 1;
         CHECK(ab_number_follows(&c));

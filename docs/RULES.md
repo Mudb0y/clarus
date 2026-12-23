@@ -255,7 +255,8 @@ context clues such as the words that distinguish two readings of `bass`.
 
 The US and British readers use the same
 [word groups](../lang/en/data/cues.rules) to split compounds, tag
-parts of speech and choose between pronunciations. Each bracketed
+parts of speech, check syllables, place accents and choose between
+pronunciations. Each bracketed
 heading starts a group. Use lowercase ASCII letters and straight
 apostrophes, separate spellings with whitespace and start comments
 with `#`. Order within a group is immaterial. The compiler rejects
@@ -263,6 +264,14 @@ duplicate spellings within one group, empty groups, duplicate headings
 and words longer than 64 characters. A spelling may appear in several
 groups. Keep the existing headings when editing words. The reader
 refers to those groups by name.
+
+For example, `[onsets]` lists ordinary initial consonant clusters.
+`[name_onsets]` adds clusters like `szcz` for names like Szczecin.
+All-caps words use only the ordinary list, so adding `vl` to the name
+list leaves the spelling of VLAN alone. Use `[codas]` for final clusters.
+The `[non_name_next]` group helps distinguish street names from titles.
+In `[accent_singular_endings]` each entry matches the last two letters
+of a word ending in `s`. The other `accent_` groups match whole words.
 
 Try `The bass clarinet.` before and after putting `clarinet` on a
 new line immediately below `[bass_music]`. Run these commands for

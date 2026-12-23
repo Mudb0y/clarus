@@ -6,60 +6,13 @@
    forming plausible syllables pass to word pronunciation or lexicon lookup). Orthographic onset
    and coda cluster tables follow standard English phonotactics. */
 #include "abbrev_int.h"
+#include "cues.h"
 #include "pack/schema.h"
 #include "text/lex.h"
 
 /* ---- the letters of clusters ---------------------------------------------------------------- */
 
-/* Permitted orthographic onset and coda consonant clusters for pronouncing uppercase tokens as words. */
-static const char *const ONSET2[] = {
-    "bh", "bl", "br", "ch", "cl", "cr", "cz", "dh", "dj", "dr", "dw", "fl", "fr", "gh", "gl", "gn", "gr", "gw",
-    "kh", "kl", "kn", "kr", "kv", "ll", "mc", "mn", "ph", "pl", "pn", "pr", "ps", "pt", "qw", "rh", "sc", "sh",
-    "sk", "sl", "sm", "sn", "sp", "sq", "sr", "st", "sv", "sw", "th", "tr", "ts", "tw", "tz", "vr", "wh", "wr",
-    "zh", NULL
-};
-static const char *const ONSET3[] = {
-    "chl", "chr", "phl", "phr", "psp", "sch", "scl", "scr", "shl", "shm", "shr", "shw", "skr", "sph", "spl",
-    "spr", "str", "thr", "thw", NULL
-};
-static const char *const ONSET4[] = {
-    "schl", "schn", "schw", NULL
-};
-/* Additional Slavic, Germanic, and loanword onsets permitted for non-all-caps words so foreign
-   names (e.g. szczecin, dzerzhinsky, szechuan, pfennig) are not split into spelled letters while
-   keeping all-caps acronym classification strict (e.g. VLAN, ZLIB). */
-static const char *const ONSET2_EXT[] = {
-    "cs", "dz", "gd", "kw", "pf", "rz", "sz", "vl", "zb", "zd", "zl", "zn", "zs", "zv", NULL
-};
-static const char *const ONSET3_EXT[] = {
-    "chm", "dzw", "krz", "pfl", "pfr", "prz", "szk", "szl", "szm", "szn", "szp", "szt", "szw",
-    "trz", "zdr", NULL
-};
-static const char *const ONSET4_EXT[] = {
-    "schm", "schp", "schr", "scht", "szcz", "tsch", NULL
-};
-static const char *const CODA2[] = {
-    "bb", "bs", "cc", "ch", "ck", "cs", "ct", "dd", "dr", "ds", "ff", "fs", "ft", "gg", "gh", "gn", "gs", "hh",
-    "hl", "hm", "hn", "hr", "hs", "ht", "kk", "ks", "ld", "lf", "lk", "ll", "lm", "lp", "ls", "lt", "lz", "mb",
-    "mm", "mn", "mp", "ms", "nc", "nd", "ng", "nh", "nk", "nn", "ns", "nt", "nx", "ph", "pp", "ps", "pt", "rb",
-    "rc", "rd", "rf", "rg", "rk", "rl", "rm", "rn", "rp", "rr", "rs", "rt", "rz", "sc", "sh", "sk", "sm", "sp",
-    "ss", "st", "th", "ts", "tt", "tz", "vs", "vv", "wd", "wk", "wl", "wn", "ws", "ww", "xt", "xx", "zs", "zz",
-    NULL
-};
-static const char *const CODA3[] = {
-    "tch", "nch", "dge", "ngs", "ght", "nth", "rth", "lth", "mph", "lch", "rch", "rsh", "lsh", "thm", "cts",
-    "xts", "ths", "ngth", "nths", "ghts", "rtz", NULL
-};
-
 static bool all_upper(const clarus_langdata *d, const uint8_t *s, size_t n);
-
-static bool in_list(const char *const *list, const uint8_t *s, size_t n)
-{
-    for (; *list != NULL; list++)
-        if (strlen(*list) == n && memcmp(*list, s, n) == 0)
-            return true;
-    return false;
-}
 
 /* Letters are looked at as small unaccented letters. */
 static size_t fold(const clarus_langdata *d, const uint8_t *s, size_t n, uint8_t *out, size_t cap)
@@ -79,20 +32,18 @@ static bool onset_ok(const uint8_t *c, size_t n, const uint8_t *after, bool stri
         return true;
     if (n == 1)
         return c[0] != 'q' || (after != NULL && after[0] == 'u');
-    if (n == 2)
-        return in_list(ONSET2, c, 2) || (!strict_caps && in_list(ONSET2_EXT, c, 2)) ||
-               (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
-    if (n == 3)
-        return in_list(ONSET3, c, 3) || (!strict_caps && in_list(ONSET3_EXT, c, 3)) ||
-               (c[0] == 'm' && c[1] == 'c') ||
-               (c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u');
-    if (n == 4)
-        return in_list(ONSET4, c, 4) || (!strict_caps && in_list(ONSET4_EXT, c, 4));
-    return false;
+    if (n > 4)
+        return false;
+    /* The wider set covers borrowed names, never all-caps acronyms. */
+    if (clarus_cue_has(c, n, en_cue_onsets) || (!strict_caps && clarus_cue_has(c, n, en_cue_name_onsets)))
+        return true;
+    if (n == 3 && c[0] == 'm' && c[1] == 'c')
+        return true;
+    return (n == 2 || n == 3) && c[0] == 's' && c[1] == 'q' && after != NULL && after[0] == 'u';
 }
 
 /* Whether a consonant stretch is a legal syllable coda. Outside-lexicon checks use the strict
-   CODA2/CODA3 lists; general words allow any plausible English ending without q or j (so real
+   coda list; general words allow any plausible English ending without q or j (so real
    lexicon words like "doubt" or "debts" are not mistakenly spelled out). */
 static bool coda_ok(const uint8_t *c, size_t n, bool measured)
 {
@@ -101,9 +52,9 @@ static bool coda_ok(const uint8_t *c, size_t n, bool measured)
     if (n == 1)
         return c[0] != 'q' && c[0] != 'j';
     if (n == 2)
-        return measured ? in_list(CODA2, c, 2)
+        return measured ? clarus_cue_has(c, 2, en_cue_codas)
                         : (memchr(c, 'q', 2) == NULL && memchr(c, 'j', 2) == NULL && (c[1] != 'x' || c[0] == 'n' || c[0] == 'l'));
-    if (measured && in_list(CODA3, c, n))
+    if (measured && clarus_cue_has(c, n, en_cue_codas))
         return true;
     if (n >= 3 && n <= 5 && strchr("stdh", c[n - 1]) != NULL)
         return coda_ok(c, n - 1, measured);

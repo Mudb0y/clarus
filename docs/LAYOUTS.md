@@ -853,6 +853,14 @@ allows a binary search directly in the read-only array.
 On native x86-64 Linux, eliminating 2,563 relocations saved 61,512
 bytes in `.rela.dyn`. The library shrank by 81,440 bytes in total.
 
+A later pass moved 419 more spellings in 12 groups to the same format.
+The new groups occupy 1,244 bytes. These include the consonant clusters
+checked when deciding whether to read an acronym as a word. The count
+of relative relocations (`readelf -r` on x86-64 Linux) fell from 3,781
+to 3,362. At `d61432a` plus this change the library went from 9,086,440
+to 9,072,680 bytes. US and British pronunciations matched for all 1,502
+single-word cases and 3,200 additional synthetic spellings.
+
 The [six-round benchmark](#measurements-for-the-first-fused-build)
 rotated all six builds on one CPU. Initialisation and warm speech are
 sums of the 15 per-language medians. Memory columns report the median

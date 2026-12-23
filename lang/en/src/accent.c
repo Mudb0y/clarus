@@ -1,5 +1,6 @@
 /* lang/en/src/accent.c -- English word-accent and prosodic phrase rules. Contract: accent.h. */
 #include "accent.h"
+#include "cues.h"
 
 #include <string.h>
 
@@ -160,14 +161,6 @@ static bool object_before(int c)
            c == EN_C_PREP_LONG || c == EN_C_PARTICLE;
 }
 
-static bool in_list(const en_pw *w, const char *const *list)
-{
-    for (size_t i = 0; list[i] != NULL; i++)
-        if (eq(w, list[i]))
-            return true;
-    return false;
-}
-
 static bool is_aux_op(int c)
 {
     return c == EN_C_BE_SG || c == EN_C_BE || c == EN_C_BE_NEG || c == EN_C_MODAL ||
@@ -182,27 +175,16 @@ static bool is_deictic_adv(const en_pw *w)
 
 static bool is_plural_noun_word(const en_pw *w)
 {
-    static const char *const irreg[] = { "people", "children", "men", "women", "police", NULL };
-    static const char *const excl[] = { "news", "always", "perhaps", "yes", NULL };
-    static const char *const bad_suf[] = { "ss", "us", "is", "as", "os", NULL };
-
-    if (in_list(w, irreg))
+    if (clarus_cue_has(w->s, w->n, en_cue_accent_plural_nouns))
         return true;
-    if (w->n < 2 || w->s[w->n - 1] != 's' || in_list(w, excl))
+    if (w->n < 2 || w->s[w->n - 1] != 's' || clarus_cue_has(w->s, w->n, en_cue_accent_singular_s))
         return false;
-    for (size_t i = 0; bad_suf[i] != NULL; i++)
-        if (ends_in(w, bad_suf[i]))
-            return false;
-    return true;
+    return !clarus_cue_has(w->s + w->n - 2, 2, en_cue_accent_singular_endings);
 }
 
 static bool is_plural_quant(const en_pw *w)
 {
-    static const char *const pq[] = {
-        "all", "both", "many", "few", "several", "most", "some", "any", NULL
-    };
-
-    return in_list(w, pq);
+    return clarus_cue_has(w->s, w->n, en_cue_accent_plural_quantifiers);
 }
 
 /* What may begin a noun phrase (the complement a preposition takes). */
@@ -221,17 +203,7 @@ static bool np_start(const en_pw *prep, const en_pw *nx)
 
 static bool is_irreg_past(const en_pw *w)
 {
-    static const char *const irreg_past[] = {
-        "ate", "began", "blew", "bought", "broke", "brought", "built", "caught",
-        "chose", "drank", "drove", "fell", "flew", "forgot", "fought", "found", "froze",
-        "hid", "knew", "laid", "led", "left", "lost", "meant", "met", "paid",
-        "ran", "rode", "rose", "sang", "sank", "sat", "saw", "sent", "shook",
-        "slept", "sold", "sought", "spent", "spoke", "stole", "stood", "swam",
-        "swept", "taught", "thought", "threw", "understood", "won", "wore", "wrote",
-        NULL
-    };
-
-    return in_list(w, irreg_past);
+    return clarus_cue_has(w->s, w->n, en_cue_accent_past_verbs);
 }
 
 /* True if a clause-internal verb follows `nx` within `[from .. end)` (for `do`). */
@@ -288,25 +260,15 @@ static bool that_has_finite_verb(const en_pw *w, uint32_t from, uint32_t end, bo
 
 static bool is_sg_det(const en_pw *w)
 {
-    static const char *const sg_quant[] = {
-        "no", "any", "every", "each", "either", "neither", NULL
-    };
-
     return w->cls == EN_C_ART || w->cls == EN_C_POSS || w->cls == EN_C_HER ||
            (w->cls == EN_C_DEM && (eq(w, "this") || eq(w, "that"))) ||
-           (w->cls == EN_C_QUANT && in_list(w, sg_quant));
+           (w->cls == EN_C_QUANT && clarus_cue_has(w->s, w->n, en_cue_accent_singular_quantifiers));
 }
 
 static bool can_be_light_noun(const en_pw *w)
 {
-    static const char *const non_noun[] = {
-        "appear", "appears", "became", "become", "becomes", "came", "come", "comes",
-        "fell", "felt", "gave", "get", "gets", "give", "gives", "got", "gotten", "grew",
-        "grow", "grows", "kept", "made", "remain", "remains", "said", "seem", "seems",
-        "smelt", "told", "took", "went", NULL
-    };
-
-    return !ends_in(w, "ed") && !ends_in(w, "en") && !ends_in(w, "ing") && !in_list(w, non_noun);
+    return !ends_in(w, "ed") && !ends_in(w, "en") && !ends_in(w, "ing") &&
+           !clarus_cue_has(w->s, w->n, en_cue_accent_non_nouns);
 }
 
 /* True if a light-table word at `w[w0 + k]` acts as a noun ("a loud sound", "the right answer",
@@ -525,9 +487,8 @@ static bool report_np(const en_pw *s, uint32_t n)
     if (s->cls == EN_C_ART || s->cls == EN_C_POSS || s->cls == EN_C_HER) {
         /* Only allow light modifiers. Keep a full accent on descriptive
            groups such as "the white rabbit" or "the king of England". */
-        static const char *const modifiers[] = { "old", "little", "small", "big", "tall", "very", NULL };
         for (uint32_t j = 1; j + 1 < n; j++)
-            if (!in_list(&s[j], modifiers))
+            if (!clarus_cue_has(s[j].s, s[j].n, en_cue_accent_report_modifiers))
                 return false;
         return s[n - 1].cls == EN_C_CONTENT;
     }

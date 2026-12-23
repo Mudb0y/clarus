@@ -7,6 +7,20 @@
 /* Compound splitting */
 extern const uint8_t en_cue_roots3[];
 
+/* Syllable spelling, titles and sentence accents */
+extern const uint8_t en_cue_onsets[];
+extern const uint8_t en_cue_name_onsets[];
+extern const uint8_t en_cue_codas[];
+extern const uint8_t en_cue_non_name_next[];
+extern const uint8_t en_cue_accent_plural_nouns[];
+extern const uint8_t en_cue_accent_singular_s[];
+extern const uint8_t en_cue_accent_singular_endings[];
+extern const uint8_t en_cue_accent_plural_quantifiers[];
+extern const uint8_t en_cue_accent_past_verbs[];
+extern const uint8_t en_cue_accent_singular_quantifiers[];
+extern const uint8_t en_cue_accent_non_nouns[];
+extern const uint8_t en_cue_accent_report_modifiers[];
+
 /* Part of speech */
 extern const uint8_t en_cue_indef_sg[];
 extern const uint8_t en_cue_num_pl[];
