@@ -50,8 +50,10 @@ typedef struct clarus_tree_rules {
 size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
                           clarus_tree_rules *rules);
 size_t clarus_tags_encode(const clarus_tag_keys *keys, const uint8_t *indices, uint8_t *dst, size_t capacity);
+size_t clarus_words_encode(const uint8_t *words, size_t bytes, uint8_t *dst, size_t capacity);
 #endif
 int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t length);
 int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint8_t *src, size_t length);
+int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t length);
 
 #endif

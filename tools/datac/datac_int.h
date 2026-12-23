@@ -285,6 +285,7 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
                     uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
                     size_t *weight_len, FILE *report, bool procedural);
+size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t *comp_len);
 
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 

@@ -3532,6 +3532,47 @@ done:
 
 /* ---- CF01 container decoder ------------------------------------------------------------------ */
 
+/* Both dictionaries need the original spelling columns before either
+   can be deferred. Decode the first into its reserved space. The second
+   now has no more users of the compressed data and can be rebuilt in
+   place from runs of common bytes, deletions and literal insertions. */
+int clarus_pk_restore_words(uint8_t *src, size_t *length)
+{
+    if (*length < 4 || memcmp(src, CLARUS_PK_WORD_MAGIC, 4))
+        return CLARUS_E_OK;
+    if (*length < 8u + WORD_TRAILER)
+        return CLARUS_E_DATA;
+    size_t end = *length - WORD_TRAILER;
+    const uint8_t *t = src + end;
+    size_t size = fl_rd32(t), a = fl_rd32(t + 4), n = fl_rd32(t + 8);
+    size_t b = fl_rd32(t + 12), m = fl_rd32(t + 16), coded = fl_rd32(t + 20);
+    if (size > end || a < 8 || a > b || n > b - a || b > size || m > size - b || coded > m)
+        return CLARUS_E_DATA;
+    int rc = clarus_words_decode(src + a, n, src + b, coded);
+    if (rc != CLARUS_E_OK)
+        return rc;
+    for (size_t pos = size; pos < end;) {
+        uint32_t keep, drop, add;
+        if (!fl_rd_uleb(src, end, &pos, &keep) || keep > n || keep > m ||
+            !fl_rd_uleb(src, end, &pos, &drop) || drop > n - keep ||
+            !fl_rd_uleb(src, end, &pos, &add) || add > end - pos || add > m - keep)
+            return CLARUS_E_DATA;
+        memcpy(src + b, src + a, keep);
+        memcpy(src + b + keep, src + pos, add);
+        a += keep + drop;
+        b += keep + add;
+        n -= keep + drop;
+        m -= keep + add;
+        pos += add;
+    }
+    if (n != m)
+        return CLARUS_E_DATA;
+    memcpy(src + b, src + a, n);
+    memcpy(src, CLARUS_PK_FILT_MAGIC, 4);
+    *length = size;
+    return CLARUS_E_OK;
+}
+
 /* One static rANS distribution for a run of signed six-bit values.
    No dependence on matrix shape, row scale or vocabulary. */
 static int unfilter_weights(const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,

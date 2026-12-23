@@ -118,8 +118,11 @@ static int resolve_chunk(uint32_t cid, const clarus_pack *wanted, const uint8_t 
             size_t prefix = ch->comp_size - ch->tree_size;
             drc = clarus_lzma_decode_ex(ch->data, prefix, tmp, ch->filt_size,
                                         ch->lzma_prop & 0x0Fu, ch->lzma_prop >> 4);
+            size_t length = ch->filt_size;
             if (drc == CLARUS_E_OK)
-                drc = clarus_pk_unfilter_family(tmp, ch->filt_size, ch->data + prefix,
+                drc = clarus_pk_restore_words(tmp, &length);
+            if (drc == CLARUS_E_OK)
+                drc = clarus_pk_unfilter_family(tmp, length, ch->data + prefix,
                                                 ch->tree_size, buf, ch->raw_size, wanted, &pk_cache[cid].pending);
             free(tmp);
             if (drc != CLARUS_E_OK) {

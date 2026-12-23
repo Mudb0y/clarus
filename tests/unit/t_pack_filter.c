@@ -1,5 +1,5 @@
 /*
- * tests/unit/t_pack_filter.c -- unit tests for CF01 section decoding (pack/filter.h).
+ * tests/unit/t_pack_filter.c -- unit tests for CF01 and CF02 decoding (pack/filter.h).
  *
  * Tests RAW, CLM2 and TREE (models of formats 2 through 7), TABLE_V2 (including matrix,
  * compact-dict and semipipe), and LEX_V2 reconstruction, exact byte-for-byte fidelity, alignment
@@ -2120,6 +2120,62 @@ static void test_ranked(void)
     free(cf);
 }
 
+static void test_shared_words(void)
+{
+    /* cat, cats, dog, dog's. The second list deletes cats and
+       changes the drop count for dog, keeping the final suffix. */
+    static const uint8_t words[] = { 160, 'c','a','t', 128,'s', 132,'d','o','g', 128,'\'','s' };
+    static const uint8_t other[] = { 160, 'c','a','t', 131,'d','o','g', 128,'\'','s' };
+    static const uint8_t coded[] = { 86, 121, 194, 229, 153, 127, 247, 119, 81, 17, 241 };
+    uint8_t out[sizeof words];
+    for (size_t i = 0; i < sizeof coded; i++)
+        CHECK_EQ(clarus_words_decode(out, sizeof out, coded, i), CLARUS_E_DATA);
+    CHECK_EQ(clarus_words_decode(out, sizeof out, coded, sizeof coded), CLARUS_E_OK);
+    CHECK(memcmp(out, words, sizeof out) == 0);
+
+    /* Insert one more word at the end of the second list. */
+    enum { A = 12, B = A + sizeof words, END = B + sizeof other + 2 };
+    uint8_t cf[END + 9 + WORD_TRAILER] = { 0 }, tmp[sizeof cf];
+    memcpy(cf, CLARUS_PK_WORD_MAGIC, 4);
+    memcpy(cf + B, coded, sizeof coded);
+    memcpy(cf + END, (uint8_t[]){ 4, 3, 1, 131, 6, 0, 2, 133, 'x' }, 9);
+    uint8_t *t = cf + END + 9;
+    put32(t, END);
+    put32(t + 4, A);
+    put32(t + 8, sizeof words);
+    put32(t + 12, B);
+    put32(t + 16, sizeof other + 2);
+    put32(t + 20, sizeof coded);
+    size_t size = sizeof cf;
+    memcpy(tmp, cf, size);
+    CHECK_EQ(clarus_pk_restore_words(tmp, &size), CLARUS_E_OK);
+    CHECK_EQ(size, END);
+    CHECK(memcmp(tmp, CLARUS_PK_FILT_MAGIC, 4) == 0);
+    CHECK(memcmp(tmp + A, words, sizeof words) == 0);
+    CHECK(memcmp(tmp + B, other, sizeof other) == 0);
+    CHECK_EQ(tmp[END - 2], 133);
+    CHECK_EQ(tmp[END - 1], 'x');
+    CHECK_EQ(clarus_pk_restore_words(tmp, &size), CLARUS_E_OK);
+    CHECK_EQ(size, END);
+    for (size_t i = 4; i < sizeof cf; i++) {
+        size = i;
+        memcpy(tmp, cf, size);
+        CHECK_EQ(clarus_pk_restore_words(tmp, &size), CLARUS_E_DATA);
+    }
+    /* Overlapping columns, out-of-bounds lengths and bad edit counts. */
+    memcpy(tmp, cf, sizeof tmp);
+    size = sizeof tmp;
+    put32(tmp + END + 9 + 12, B - 1);
+    CHECK_EQ(clarus_pk_restore_words(tmp, &size), CLARUS_E_DATA);
+    const unsigned off[] = { 0, 1, 2, 4, 5, 6, 9, 13, 17, 21, 25, 29 };
+    for (unsigned i = 0; i < sizeof off / sizeof off[0]; i++) {
+        size = sizeof cf;
+        memcpy(tmp, cf, size);
+        tmp[END + off[i]] = 127;
+        CHECK_EQ(clarus_pk_restore_words(tmp, &size), CLARUS_E_DATA);
+    }
+}
+
 static void test_suffix(void)
 {
     /* Each word changes its initial letter. The a in the last word
@@ -2852,6 +2908,7 @@ int main(void)
     test_length_columns();
     test_ranked();
     test_suffix();
+    test_shared_words();
     test_matrix();
     test_lex_v2();
     test_nonrhotic();

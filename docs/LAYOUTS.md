@@ -1978,6 +1978,44 @@ to defer the full US dictionary. The combined resident totals for
 the two orders stayed unchanged. All 268,588 readings, their tags
 and their variants matched the originals in both orders.
 
+#### Shared English spellings
+
+The [spelling filter](FORMATS.md#31-embedded-language-families)
+stores the US column and byte edits to recover the British column.
+It uses the fact that the words are sorted. When the dictionary goes
+from *cats* to *dog*, four letters are dropped and the first new letter
+must sort above c. No space is needed to choose between two ranges of
+letters if only one is possible. Counts of recent letter combinations
+help compress the remaining choices. They are discarded before
+pronunciation lookup.
+
+| Trial on the two spelling columns | Bytes |
+|---|---:|
+| Original columns together under LZMA1 | 202,004 |
+| US column alone under LZMA1 | 198,032 |
+| US column with whole-letter frequencies | 169,291 |
+| US column with bit counts shared across fields by hashing | 162,260 |
+| US column with separate counts for each field | 160,681 |
+| British edits alone under LZMA1 | 4,714 |
+
+The whole-letter decoder took 125 ms and the shared bit counts 116 ms
+in isolated trials on one core. Keeping rows of counts together and
+using fixed coefficients took 59 ms. The coefficients in `word_bits`
+approximate the observed odds of a zero bit for each field in
+quarter-unit steps. They only affect coding cost. Restoring a spelling
+column uses 433,728 bytes of temporary space.
+
+Against `056b531`, the complete English family saved 34,218 bytes.
+The native library fell from 8,092,952 to 8,061,752 bytes. In 15 paired
+rounds on one core, first use rose from 251.1 to 301.0 ms for US English
+and 263.5 to 309.7 ms for British English. Warm medians rose by 0.08
+and 0.10 ms. Anonymous memory rose by 144 and 156 KiB respectively
+when opening just one locale. In nine paired rounds, opening the
+second locale took 141.1 and 143.2 ms for British English after US
+English and 201.9 and 201.8 ms in reverse. The combined memory totals
+were unchanged. All 268,588 readings, including variants and tags,
+matched in both orders.
+
 ### British dictionary defaults
 
 The [non-rhotic defaults](FORMATS.md#31-embedded-language-families)

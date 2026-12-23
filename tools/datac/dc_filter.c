@@ -4430,3 +4430,108 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
     *out_len = tot;
     return 1;
 }
+
+/* Search for another common spelling fragment within 32 bytes of
+   either cursor. If there is none, emit a bounded literal change. */
+static void spelling_edits(fbuf *out, const uint8_t *a, size_t n, const uint8_t *b, size_t m)
+{
+    while (n || m) {
+        size_t keep = 0;
+        while (keep < n && keep < m && a[keep] == b[keep])
+            keep++;
+        n -= keep;
+        m -= keep;
+        a += keep;
+        b += keep;
+        if (!n && !m)
+            break;
+        size_t drop = n < 32 ? n : 32, add = m < 32 ? m : 32;
+        for (size_t i = 0; i <= 32; i++) {
+            for (size_t j = 0; j <= i; j++) {
+                if (j + 4 <= n && i + 4 <= m && !memcmp(a + j, b + i, 4)) {
+                    drop = j;
+                    add = i;
+                    goto emit;
+                }
+                if (i + 4 <= n && j + 4 <= m && !memcmp(a + i, b + j, 4)) {
+                    drop = i;
+                    add = j;
+                    goto emit;
+                }
+            }
+        }
+emit:
+        fb_put_uleb(out, (uint32_t)keep);
+        fb_put_uleb(out, (uint32_t)drop);
+        fb_put_uleb(out, (uint32_t)add);
+        fb_put_bytes(out, b, add);
+        n -= drop;
+        m -= add;
+        a += drop;
+        b += add;
+    }
+}
+
+/* The verified CF01 directory locates the two compact word columns.
+   Their slots stay in place, so the decoder needs no extra word pool.
+   Measure both complete LZMA streams and check the winning bytes. */
+size_t dc_try_spellings(const uint8_t *data, size_t len, uint8_t **comp, size_t *comp_len)
+{
+    if (len < 8 || len > UINT32_MAX || memcmp(data, CLARUS_PK_FILT_MAGIC, 4))
+        return len;
+    uint32_t count = dcf_rd32(data + 4);
+    if (count > (len - 8) / 9)
+        return len;
+    size_t off = 8u + 9u * count, a = 0, n = 0, b = 0, m = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        const uint8_t *d = data + 8u + i * 9u;
+        uint32_t enc = dcf_rd32(d + 5);
+        if (enc > len - off)
+            return len;
+        if (enc >= 44 && *d == CLARUS_PK_CODEC_LEX_LETTERS) {
+            a = off + 44;
+            n = dcf_rd32(data + off + 32);
+            if (n > enc - 44)
+                return len;
+        } else if (a && enc >= 44 && *d == CLARUS_PK_CODEC_LEX_SHORT_RULES) {
+            b = off + 44;
+            m = dcf_rd32(data + off + 32);
+            if (m > enc - 44)
+                return len;
+            break;
+        }
+        off += enc;
+    }
+    if (!n || !m)
+        return len;
+    fbuf trial = { 0 };
+    fb_put_bytes(&trial, data, len);
+    size_t coded = clarus_words_encode(data + a, n, trial.data + b, m);
+    if (!coded)
+        goto done;
+    memcpy(trial.data, CLARUS_PK_WORD_MAGIC, 4);
+    memset(trial.data + a, 0, n);
+    memset(trial.data + b + coded, 0, m - coded);
+    spelling_edits(&trial, data + a, n, data + b, m);
+    fb_put32(&trial, (uint32_t)len);
+    fb_put32(&trial, (uint32_t)a);
+    fb_put32(&trial, (uint32_t)n);
+    fb_put32(&trial, (uint32_t)b);
+    fb_put32(&trial, (uint32_t)m);
+    fb_put32(&trial, (uint32_t)coded);
+    uint8_t *packed = NULL;
+    size_t size, restored = trial.len;
+    if (trial.len <= UINT32_MAX && !dc_lzma_encode_ex(trial.data, trial.len, 2, 0, &packed, &size) &&
+        size < *comp_len && clarus_pk_restore_words(trial.data, &restored) == CLARUS_E_OK &&
+        restored == len && !memcmp(trial.data, data, len)) {
+        free(*comp);
+        *comp = packed;
+        *comp_len = size;
+        len = trial.len;
+    } else {
+        free(packed);
+    }
+done:
+    free(trial.data);
+    return len;
+}

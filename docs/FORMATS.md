@@ -203,7 +203,8 @@ shared pool. This keeps changes to rule file hashes out of the compression
 history for the programs. The manifest still records every source in order.
 
 Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded
-instructions, masks and optional spelling weights. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
+instructions, masks and optional spelling weights. Both count towards `comp_size`.
+The LZMA1 stream expands to `filt_size` bytes of `CF01` or `CF02`.
 A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `comp_size`
 means that the pool is stored verbatim.
 
@@ -249,6 +250,35 @@ distance pushes out the oldest of four saved distances. The parser
 charges half a bit for that possible future loss. This estimate was
 chosen on the 11 local Clarus language families. It only influences
 path selection. The range coder still uses the actual probabilities.
+
+**CF02.** Two adjacent compact dictionaries can share their spelling
+columns. The compiler compares complete LZMA1 streams with and without
+sharing. It requires exact recovery of the original CF01 bytes and
+checks the decoded family against the full pool.
+
+The temporary buffer begins with CF01 data with the magic replaced
+by `CF02`. The first spelling column is zero-filled. The second holds
+the rANS stream of the first column with zero padding to its original
+length. An edit list and six u32le fields follow the original pool.
+In order, the fields give the CF01 length, first column offset and
+length, second column offset and length, and rANS byte count. Both
+offsets are from byte zero. The columns must be disjoint and in order.
+
+The [word decoder](../src/pack/tree.c) reads a five-bit drop count
+bounded by the previous word length, one or more suffix letters and a
+two-bit variant count. An apostrophe sorts before a through z. A
+changed letter sorts strictly above the first discarded one. There is
+one continuation bit after each letter. The maximum length is 31.
+The decoder restores the compact headers and ASCII suffixes in the
+first slot. It uses field frequencies and three local counts per bit.
+Only the stored symbols determine the spellings.
+
+Each edit gives three ULEB128 lengths for common bytes to copy, bytes
+to skip in the first column and literal bytes to append from the
+edit list. The literals immediately follow those lengths. Apply edits
+until the trailer, then copy the remaining common tail, which must
+have the same length in both columns. Restore the CF01 magic and
+original pool length before loading or deferring either dictionary.
 
 **CF01.** The magic is followed by a little-endian 32-bit section count, one nine-byte entry
 per section (one codec byte and two little-endian 32-bit lengths, original and encoded),

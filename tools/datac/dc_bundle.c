@@ -299,11 +299,14 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             goto done;
         }
         if (filt != NULL) {
+            filt_len = dc_try_spellings(filt, filt_len, &comp, &comp_len);
             uint8_t *dtmp = dc_grow(NULL, filt_len);
+            size_t restored = filt_len;
 
             check = dc_grow(NULL, fc->raw_size);
             if (clarus_lzma_decode_ex(comp, comp_len, dtmp, filt_len, lc, pb) != CLARUS_E_OK ||
-                clarus_pk_unfilter_split(dtmp, filt_len, trees, tree_len, check, fc->raw_size) != CLARUS_E_OK ||
+                clarus_pk_restore_words(dtmp, &restored) != CLARUS_E_OK ||
+                clarus_pk_unfilter_split(dtmp, restored, trees, tree_len, check, fc->raw_size) != CLARUS_E_OK ||
                 memcmp(check, fc->raw, fc->raw_size) != 0) {
                 fprintf(stderr, "clarus-datac: internal error: filter+LZMA1 roundtrip mismatch for family '%s'\n", fc->fam);
                 free(dtmp);

@@ -15,6 +15,12 @@
 #include "pack/pack.h"
 
 #define CLARUS_PK_FILT_MAGIC "CF01"
+#define CLARUS_PK_WORD_MAGIC "CF02"
+enum { WORD_TRAILER = 24 };
+
+/* Restore shared spelling columns in the temporary LZMA output.
+   The remaining CF01 pool is then safe to read or defer as usual. */
+int clarus_pk_restore_words(uint8_t *src, size_t *length);
 
 /* INT columns for pitch and band programs. META also carries the
    literal bytes between consecutive programs. */
