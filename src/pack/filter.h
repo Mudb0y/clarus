@@ -96,8 +96,26 @@ enum {
     TCOL_DICT_MATRIX      = 6,
     TCOL_BLOCKED_SORTED   = 7,
     TCOL_BLOCKED_RANKED   = 8,
-    TCOL_DICT_LENGTH      = 9
+    TCOL_DICT_LENGTH      = 9,
+    TCOL_HEX_KEYS         = 10
 };
+
+/* Only canonical uppercase text can be represented as a number
+   without losing bytewise key and prefix matching. */
+static inline int clarus_hex_key(const uint8_t *p, size_t n)
+{
+    unsigned v = 0;
+    for (size_t i = 0; i < n; i++) {
+        unsigned c = p[i];
+        if (c >= '0' && c <= '9')
+            v = v * 16u + c - '0';
+        else if (c >= 'A' && c <= 'F')
+            v = v * 16u + c - 'A' + 10;
+        else
+            return -1;
+    }
+    return (int)v;
+}
 
 /* Group later dictionary indices by the length of the first column's
    spelling. Both callers use the spans from a checked sorted column.

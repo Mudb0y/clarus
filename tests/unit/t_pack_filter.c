@@ -1495,6 +1495,39 @@ static void test_length_columns(void)
 
 /* Four sorted words. Exercise a shared prefix, an extension, a new block,
    a two-byte character and a three-byte delta in scalar space. */
+static void test_hex_keys(void)
+{
+    uint8_t raw[56] = { 0 }, out[56], cf[62] = { 0 };
+    put32(raw, 4);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_HEX;
+    raw[17] = 5;
+    put16(raw + 18, 3);
+    put32(raw + 20, 32);
+    put32(raw + 24, 38);
+    put16(raw + 34, 3);
+    put16(raw + 36, 3);
+    put32(raw + 38, 0x80000005u);
+    put32(raw + 46, 1u << 10);
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 50);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_HEX_KEYS;
+    memcpy(cf + 50, raw + 38, 12);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 500);
+    static const unsigned bad[] = { 17, 33, 34, 35, 37, 41, 50, 61 };
+    for (unsigned j = 0; j < CLARUS_COUNT(bad); j++) {
+        cf[bad[j]] ^= 128;
+        CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+        cf[bad[j]] ^= 128;
+    }
+}
+
 static void test_sorted(void)
 {
     static const uint8_t words[] =
@@ -2043,6 +2076,7 @@ int main(void)
     test_kana_endings();
     test_utf8_page();
     test_sorted();
+    test_hex_keys();
     test_length_columns();
     test_ranked();
     test_matrix();

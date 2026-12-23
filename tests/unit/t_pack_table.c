@@ -211,6 +211,50 @@ static void test_front(void)
     CHECK_EQ(clarus_pk_table_find(t, sz, "z", 1), -1);
 }
 
+static void test_hex(void)
+{
+    /* Includes the top bit, an entire empty group, and a final gap. */
+    union { uint32_t align; uint8_t b[50]; } table = { .b = { 0 } };
+    const clarus_pk_table *t = (const clarus_pk_table *)(const void *)table.b;
+    uint8_t *b = table.b;
+    size_t sz = sizeof table.b;
+    put32(b, 4);
+    put32(b + 4, 1);
+    put32(b + 8, CLARUS_PK_TABLE_V2);
+    put32(b + 12, 16);
+    b[16] = CLARUS_PK_COL_HEX;
+    b[17] = 4;
+    put16(b + 18, 3);
+    put32(b + 20, 32);
+    put32(b + 24, 38);
+    put16(b + 34, 3);
+    put16(b + 36, 3);
+    put32(b + 38, 0x80000005u);
+    put32(b + 46, 1u << 10);
+    bool prefix;
+    CHECK_EQ(clarus_pk_table_find(t, sz, "0000", 4), 0);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "0002", 4), 1);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "001F", 4), 2);
+    CHECK_EQ(clarus_pk_table_prefix(t, sz, "004A", 4, &prefix), 3);
+    CHECK(prefix);
+    CHECK_EQ(clarus_pk_table_prefix(t, sz, "004", 3, &prefix), -1);
+    CHECK(prefix);
+    CHECK_EQ(clarus_pk_table_prefix(t, sz, NULL, 0, &prefix), -1);
+    CHECK(prefix);
+    static const char *const miss[] = { "0001", "002", "004a", "004A0", "005", "FFFF", "GGGG" };
+    for (unsigned j = 0; j < CLARUS_COUNT(miss); j++) {
+        CHECK_EQ(clarus_pk_table_prefix(t, sz, miss[j], strlen(miss[j]), &prefix), -1);
+        CHECK(!prefix);
+    }
+    for (size_t cut = 0; cut < sz; cut++)
+        CHECK_EQ(clarus_pk_table_find(t, cut, "004A", 4), -1);
+    CHECK(clarus_pk_table_cell(t, sz, 0, 0, NULL) == NULL);
+    put16(b + 36, 4);
+    CHECK_EQ(clarus_pk_table_find(t, sz, "004A", 4), -1);
+    b[17] = 255;
+    CHECK_EQ(clarus_pk_table_find(t, sz, "0000", 4), -1);
+}
+
 int main(void)
 {
     const clarus_pk_table *t = (const clarus_pk_table *)(const void *)buf.b;
@@ -254,5 +298,6 @@ int main(void)
     }
     test_v2();
     test_front();
+    test_hex();
     return clarus_test_end();
 }

@@ -296,7 +296,11 @@ enum {
        little-endian 16-bit offsets and the shared accent strings. */
     CLARUS_PK_COL_ANALYSES = 4,
     /* Embedded sorted keys only. Access by exact or prefix lookup. */
-    CLARUS_PK_COL_FRONT    = 5
+    CLARUS_PK_COL_FRONT    = 5,
+    /* Embedded hexadecimal keys. param is the text width, nuniq is
+       the number of 32-key groups. index_off holds 16-bit row bases,
+       data_off the corresponding 32-bit presence masks. */
+    CLARUS_PK_COL_HEX      = 6
 };
 
 /* An analysis has three little-endian words: the class with the
@@ -327,7 +331,7 @@ int clarus_pk_table_prefix(const clarus_pk_table *t, size_t size, const void *ke
                            bool *prefix);
 
 /* Field `col` of row `row`: its bytes and, in *len, how many. NULL for a
-   missing cell or a FRONT key, which has no contiguous representation. */
+   missing cell or a FRONT or HEX key, which has no contiguous representation. */
 const uint8_t *clarus_pk_table_cell(const clarus_pk_table *t, size_t size, uint32_t row,
                                     uint32_t col, size_t *len);
 

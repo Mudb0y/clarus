@@ -1486,6 +1486,24 @@ to one CPU with 16 warm utterances per process gave these medians.
 | zh-CN | 208.5 → 204.6 | 9.10 → 9.04 | 6,192 → 4,248 |
 | zh-TW | 181.0 → 176.2 | 7.99 → 7.81 | 6,180 → 4,236 |
 
+### Mandarin character lookup
+
+The [hexadecimal key index](FORMATS.md#31-embedded-language-families)
+covers 41,860 Han characters, 18,590 Big5 keys and 8,178 GB 2312
+keys. In the Han character table, the original keys took 17,806 bytes
+compressed on their own. Gaps between code points took 6,025 bytes.
+Presence masks took 5,988 and also support direct row lookup.
+The sparse symbol tables retain their text keys because storing a mask
+for every group of 32 would increase their loaded size.
+
+The shared family saved 253,654 decoded bytes and 13,586 stored bytes.
+Against `23a997d`, the library fell from 8,867,336 to 8,854,136 bytes.
+All 2,446,677 hexadecimal keys and prefixes tested across the two
+locales, including misses, and all 463,958 value cells matched the
+standalone packs. In 11 paired rounds on one core, anonymous memory
+after opening fell by 252 KiB for each locale. First use went from
+173.6 to 175.4 ms for zh-CN and 172.5 to 168.4 ms for zh-TW.
+
 ### Japanese connection costs
 
 The [connection cost matrix](FORMATS.md#31-embedded-language-families)

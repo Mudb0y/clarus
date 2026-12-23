@@ -500,6 +500,46 @@ static int pk_front_block(const uint8_t *s, size_t size, const uint8_t *key, siz
     return -1;
 }
 
+/* Count keys strictly before this value. One rank and one mask cover
+   32 consecutive code points, even across a gap in the character set. */
+static unsigned hex_before(const uint8_t *base, const clarus_pk_col *c, unsigned rows, unsigned value)
+{
+    unsigned group = value >> 5;
+    if (group >= c->nuniq)
+        return rows;
+    uint32_t mask = pk_rd32(base + c->data_off + 4u * group);
+    uint32_t bit = 1u << (value & 31u);
+    return pk_rd16(base + c->index_off + 2u * group) + clarus_count_ones(mask & (bit - 1));
+}
+
+static int hex_find(const uint8_t *base, size_t size, const clarus_pk_col *c, uint32_t rows,
+                    const uint8_t *key, size_t n, bool *prefix)
+{
+    if ((c->param != 4 && c->param != 5) || n > c->param || rows > UINT16_MAX ||
+        c->index_off > size || 2u * c->nuniq > size - c->index_off ||
+        c->data_off > size || 4u * c->nuniq > size - c->data_off)
+        return -1;
+    int v = clarus_hex_key(key, n);
+    if (v < 0)
+        return -1;
+    unsigned shift = 4u * (c->param - (unsigned)n);
+    unsigned start = (unsigned)v << shift;
+    unsigned row = hex_before(base, c, rows, start);
+    if (row >= rows)
+        return -1;
+    if (shift) {
+        if (prefix)
+            *prefix = row < hex_before(base, c, rows, start + (1u << shift));
+        return -1;
+    }
+    uint32_t mask = pk_rd32(base + c->data_off + 4u * (start >> 5));
+    if (!(mask & (1u << (start & 31u))))
+        return -1;
+    if (prefix)
+        *prefix = true;
+    return (int)row;
+}
+
 int clarus_pk_table_find(const clarus_pk_table *t, size_t size, const void *key, size_t n)
 {
     return clarus_pk_table_prefix(t, size, key, n, NULL);
@@ -521,6 +561,8 @@ int clarus_pk_table_prefix(const clarus_pk_table *t, size_t size, const void *ke
         if (t->pool > size || (size - t->pool) / sizeof(clarus_pk_col) < t->ncol)
             return -1;
         pk_read_col(base + t->pool, &cd);
+        if (cd.mode == CLARUS_PK_COL_HEX)
+            return hex_find(base, size, &cd, t->nrow, k, n, prefix);
         bool front = cd.mode == CLARUS_PK_COL_FRONT;
         if (cd.mode == CLARUS_PK_COL_BLOCKED || front) {
             uint8_t query[2 * SORTED_MAX];

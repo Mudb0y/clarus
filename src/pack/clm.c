@@ -1386,16 +1386,6 @@ static bool pack_values(clm_bit_writer *w, uint32_t group, unsigned *width, unsi
     return w->ordinal < w->header.count || v->end - v->used < 4u;
 }
 
-/* Avoid a CPU-specific popcount instruction or a runtime helper in
-   freestanding builds. */
-static inline unsigned count_ones(uint32_t x)
-{
-    x -= (x >> 1) & 0x55555555u;
-    x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
-    x = (x + (x >> 4)) & 0x0f0f0f0fu;
-    return (x * 0x01010101u) >> 24;
-}
-
 static uint32_t mask_word(const uint8_t *p)
 {
     uint32_t word;
@@ -1413,9 +1403,9 @@ static inline int value_exception(const uint8_t *masks, unsigned i)
         return -1;
     uint16_t prev;
     memcpy(&prev, p, 2);
-    unsigned offset = prev + count_ones(word & (bit - 1u));
+    unsigned offset = prev + clarus_count_ones(word & (bit - 1u));
     if (i & 32u)
-        offset += count_ones(mask_word(p + 2));
+        offset += clarus_count_ones(mask_word(p + 2));
     return (int)offset;
 }
 
@@ -1514,7 +1504,7 @@ static bool check_value_group(const uint8_t *pool, uint32_t words, uint32_t g, c
             unsigned k = j * VALUE_BLOCK + i;
             if (k >= total ? mask != 0 : total - k < 32u && mask >> (total - k))
                 return false;
-            exceptions += count_ones(mask);
+            exceptions += clarus_count_ones(mask);
         }
     }
     bits = exceptions * b->extra;

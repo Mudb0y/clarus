@@ -169,6 +169,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         size_t encoded_size = 0;
         if (readings || (!strcmp(fc->fam, "zh") && !strcmp(src->name, "table/lex")))
             compact = dc_compact_dictionary(sdata, &dst.size, readings, &encoded, &encoded_size);
+        else if (!strcmp(fc->fam, "zh") && (!strcmp(src->name, "table/hanzi") ||
+                 !strcmp(src->name, "table/big5") || !strcmp(src->name, "table/gb2312")))
+            compact = dc_compact_hex(sdata, &dst.size);
         else if (!strcmp(fc->fam, "ja") && !strcmp(src->name, "table/conn"))
             compact = dc_compact_table(sdata, &dst.size);
         if (compact) {

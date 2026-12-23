@@ -2237,6 +2237,25 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             } else {
                 return CLARUS_E_DATA;
             }
+        } else if (cm == TCOL_HEX_KEYS) {
+            uint32_t groups = cd.nuniq, rows = 0;
+            if (c || cd.mode != CLARUS_PK_COL_HEX || (cd.param != 4 && cd.param != 5) ||
+                !groups || groups > (1u << (4 * cd.param - 5)) || nrow > UINT16_MAX ||
+                cd.index_off > raw_len || 2u * groups > raw_len - cd.index_off ||
+                cd.data_off > raw_len || 4u * groups > raw_len - cd.data_off ||
+                4u * groups > enc_len - pos)
+                return CLARUS_E_DATA;
+            for (unsigned j = 0; j < groups; j++) {
+                uint32_t mask = fl_rd32(src + pos);
+                if (rows > nrow)
+                    return CLARUS_E_DATA;
+                fl_wr16(dst + cd.index_off + 2u * j, (uint16_t)rows);
+                fl_wr32(dst + cd.data_off + 4u * j, mask);
+                rows += clarus_count_ones(mask);
+                pos += 4;
+            }
+            if (rows != nrow)
+                return CLARUS_E_DATA;
         } else if (cm == TCOL_BLOCKED_PLAIN) {
             uint32_t shift = cd.param, bsize;
             uint64_t nblocks;

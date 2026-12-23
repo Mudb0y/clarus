@@ -325,6 +325,22 @@ that order. For sixteen-bit indices write the complete low byte
 plane first, followed by the high byte plane. The spelling spans
 supply the group sizes. No extra directory is needed.
 
+**Hexadecimal character keys.** The embedded Han character, Big5
+and GB 2312 tables can use `CLARUS_PK_COL_HEX` (6) for the first
+column. The standalone keys must be increasing uppercase hexadecimal
+strings of four or five digits. The column parameter gives this width.
+The unique count gives the number of groups of 32 consecutive
+numbers, starting with group zero. A little-endian 32-bit mask in
+each group marks present keys, lowest bit first. The index stores
+the number of present keys in all earlier groups in 16 bits.
+
+`TCOL_HEX_KEYS` (10) stores only the masks. The loader reconstructs
+the index and checks the total against the row count. The row of a
+present key is its group's index plus the count of earlier set bits
+in its mask. For a shorter prefix, compare the counts before and
+after its numeric range. The compiler checks every full key with the
+runtime reader. As with FRONT, lookup replaces direct key cell access.
+
 **Grouped dictionary entries.** In a table cell that lists analyses
 separated by `;`, each analysis can have several fields separated by
 `|`. The Japanese dictionary often repeats the same three accent

@@ -2065,7 +2065,14 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, readi
         cd.data_off  = dcf_rd32(cp + 8u);
         cd.pool_off  = dcf_rd32(cp + 12u);
 
-        if (cd.mode == CLARUS_PK_COL_FIXED) {
+        if (cd.mode == CLARUS_PK_COL_HEX) {
+            size_t bytes = 4u * cd.nuniq;
+            if (c || cd.data_off > raw_len || bytes > raw_len - cd.data_off)
+                goto done;
+            cmodes[c] = TCOL_HEX_KEYS;
+            fb_put_bytes(&pay, sec + cd.data_off, bytes);
+            any_opt = true;
+        } else if (cd.mode == CLARUS_PK_COL_FIXED) {
             uint64_t tot = (uint64_t)nrow * cd.nuniq;
             bool is_b64 = false;
 
@@ -2826,6 +2833,92 @@ static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t sle
     return ok;
 }
 
+/* Value columns stay byte-identical when a key column shrinks.
+   The pool offset in BLOCKED columns is a length, not an address. */
+static bool move_values(clarus_pk_col *cols, unsigned count, size_t rest, uint32_t saved)
+{
+    for (unsigned i = 1; i < count; i++) {
+        clarus_pk_col *col = cols + i;
+        if (col->data_off < rest)
+            return false;
+        col->data_off -= saved;
+        if (col->mode == CLARUS_PK_COL_FIXED)
+            continue;
+        if (col->index_off < rest)
+            return false;
+        col->index_off -= saved;
+        if (col->mode == CLARUS_PK_COL_DICT && col->pool_off >= rest)
+            col->pool_off -= saved;
+        else if (col->mode != CLARUS_PK_COL_ANALYSES && col->mode != CLARUS_PK_COL_BLOCKED)
+            return false;
+    }
+    return true;
+}
+
+/* The Han character and legacy encoding tables are dense enough to
+   index by the number of earlier set bits. Verify every original key
+   against the runtime lookup before accepting the new representation. */
+uint8_t *dc_compact_hex(const uint8_t *data, uint32_t *bytes)
+{
+    const clarus_pk_table *t = (const clarus_pk_table *)data;
+    if (*bytes < sizeof *t || t->cells != CLARUS_PK_TABLE_V2 || t->pool != sizeof *t ||
+        t->ncol < 2 || t->ncol > (*bytes - t->pool) / sizeof(clarus_pk_col) ||
+        !t->nrow || t->nrow > UINT16_MAX)
+        return NULL;
+    const clarus_pk_col *key = (const clarus_pk_col *)(data + t->pool);
+    uint32_t header = (uint32_t)(t->pool + t->ncol * sizeof *key);
+    unsigned width = key->nuniq;
+    if (key->mode != CLARUS_PK_COL_FIXED || key->data_off != header ||
+        (width != 4 && width != 5) || width * t->nrow > *bytes - header)
+        return NULL;
+    uint32_t rest = header + width * t->nrow;
+    int high = clarus_hex_key(data + rest - width, width);
+    if (high < 0)
+        return NULL;
+    unsigned groups = ((unsigned)high >> 5) + 1;
+    if (6u * groups >= width * t->nrow)
+        return NULL;
+    uint32_t saved = width * t->nrow - 6u * groups;
+    uint32_t size = *bytes - saved;
+    uint8_t *out = calloc(1, size);
+    if (!out)
+        return NULL;
+    memcpy(out, data, header);
+    clarus_pk_col *cols = (clarus_pk_col *)(out + t->pool);
+    cols[0].mode = CLARUS_PK_COL_HEX;
+    cols[0].param = (uint8_t)width;
+    cols[0].nuniq = (uint16_t)groups;
+    cols[0].index_off = header;
+    cols[0].data_off = header + 2u * groups;
+    if (!move_values(cols, t->ncol, rest, saved))
+        goto fail;
+    memcpy(out + rest - saved, data + rest, *bytes - rest);
+    uint8_t *masks = out + cols[0].data_off;
+    int prev = -1;
+    for (unsigned i = 0; i < t->nrow; i++) {
+        int value = clarus_hex_key(data + header + width * i, width);
+        if (value <= prev || value > high)
+            goto fail;
+        masks[value >> 3] |= (uint8_t)(1u << (value & 7));
+        prev = value;
+    }
+    unsigned rank = 0;
+    for (unsigned i = 0; i < groups; i++) {
+        out[header + 2 * i] = (uint8_t)rank;
+        out[header + 2 * i + 1] = (uint8_t)(rank >> 8);
+        rank += clarus_count_ones(dcf_rd32(masks + 4 * i));
+    }
+    for (unsigned i = 0; i < t->nrow; i++)
+        if (clarus_pk_table_find((const clarus_pk_table *)out, size, data + header + width * i, width) != (int)i)
+            goto fail;
+    *bytes = size;
+    return out;
+
+fail:
+    free(out);
+    return NULL;
+}
+
 /* Each block begins with a complete key. Subsequent keys retain a
    prefix of the previous spelling. Big-endian BMP values keep UTF-8
    sort order and need two bytes per remaining character. */
@@ -2903,17 +2996,8 @@ static uint8_t *compact_keys(const uint8_t *data, uint32_t *bytes)
     clarus_pk_col *cols = (clarus_pk_col *)(out.data + t->pool);
     cols[0].mode = CLARUS_PK_COL_FRONT;
     cols[0].pool_off -= saved;
-    for (uint32_t i = 1; i < t->ncol; i++) {
-        clarus_pk_col *col = cols + i;
-        if (col->index_off < rest || col->data_off < rest)
-            goto fail;
-        col->index_off -= saved;
-        col->data_off -= saved;
-        if (col->mode == CLARUS_PK_COL_DICT && col->pool_off >= rest)
-            col->pool_off -= saved;
-        else if (col->mode != CLARUS_PK_COL_ANALYSES && col->mode != CLARUS_PK_COL_BLOCKED)
-            goto fail;
-    }
+    if (!move_values(cols, t->ncol, rest, saved))
+        goto fail;
     fb_put_bytes(&out, data + rest, *bytes - rest);
     *bytes = (uint32_t)out.len;
     return out.data;

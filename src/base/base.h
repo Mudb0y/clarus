@@ -117,6 +117,16 @@ static inline int32_t clarus_scale_pct(int32_t x, int32_t pct)
     return (int32_t)clarus_sdiv64((int64_t)x * (int64_t)pct, 100);
 }
 
+/* Avoid a CPU-specific popcount instruction or a runtime helper in
+   freestanding builds. */
+static inline unsigned clarus_count_ones(uint32_t x)
+{
+    x -= (x >> 1) & 0x55555555u;
+    x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
+    x = (x + (x >> 4)) & 0x0f0f0f0fu;
+    return (x * 0x01010101u) >> 24;
+}
+
 /* ASCII-only character tests; the core never calls a locale-dependent function. */
 static inline bool clarus_is_digit(int c) { return c >= '0' && c <= '9'; }
 static inline bool clarus_is_upper(int c) { return c >= 'A' && c <= 'Z'; }
