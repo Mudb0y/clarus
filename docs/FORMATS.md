@@ -409,8 +409,8 @@ to state `2^23`. The loader can defer an unused locale's stream.
 
 **Cost matrices.** The table filter recognises dictionaries of equal-width rows of three-character
 CODE64 values, including the Japanese connection costs. The compiler samples up to
-96 adjacent differences to choose an earlier column with similar differences.
-It then chooses earlier rows using those column pairs and refines the column
+96 adjacent differences to choose a column with similar differences.
+It then chooses rows using those column pairs and refines the column
 choices using the selected row pairs. The score sums the bit lengths of
 absolute residuals after wrapping to signed 16 bits. Each pass samples at
 most `floor(96 * 4096² / n²)` differences per candidate on an axis of length
@@ -426,10 +426,21 @@ from the prediction modulo 65536. The compiler folds signed differences with zig
 then assigns each row and column a class from 0 to 7 based on the mean bit length. Column
 mode `TCOL_DICT_MATRIX` stores a 16-bit column count, 16-bit parent lists (rows then columns,
 omitting the first of each), one class byte per row and column, then the low and high byte
-planes of the differences. Within each plane cells are grouped by class pair in row-major
-order, preserving row-major order within a group. Dictionary indices follow as in
-`TCOL_DICT_COMPACT`. Backward references allow one forward pass through the output matrix.
-For text columns the decoder then expands the original CODE64 text in place from the end.
+planes of the differences. Within each plane, group cells by class pair in row-major order.
+The mean bit lengths separating the eight classes are ¼, ½, 1, 1½, 2½,
+4 and 7. Dictionary indices follow as in `TCOL_DICT_COMPACT`.
+
+Text columns require backward references. Within each class pair
+visit cells in ordinary row-major order, then expand the original
+CODE64 text in place from the end. Numeric columns can reference later
+rows or columns too. On each axis the compiler starts at index zero
+and adds the cheapest remaining pair with exactly one endpoint
+already covered. To derive the visit order, start with zero and
+consider each index in ascending order. Follow references to a
+previously visited index, appending the new indices in reverse.
+Reject cycles and out-of-range references. Use these row and column
+orders within each class pair. The decoder writes every cost at its
+original position, restoring both differences in one pass.
 
 For Japanese `table/conn` the bundler verifies that the keys are the
 five-digit row numbers starting at zero, the values are canonical

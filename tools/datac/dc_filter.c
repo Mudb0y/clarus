@@ -1540,7 +1540,7 @@ done:
    length. On the Japanese table the refinement visits every slope. */
 static void matrix_parents(const uint16_t *v, uint32_t n, uint32_t width,
                            uint32_t stride, uint32_t step, uint16_t *parents,
-                           const uint16_t *other)
+                           const uint16_t *other, bool paired)
 {
     uint32_t samples = other ? (96u * 4096u * 4096u) / (n * n) : 96u;
     if (samples >= width)
@@ -1551,29 +1551,44 @@ static void matrix_parents(const uint16_t *v, uint32_t n, uint32_t width,
     cost[0] = 0;
     for (uint32_t i = 1; i <= 32768; i++)
         cost[i] = (uint8_t)(1 + cost[i >> 1]);
+    uint32_t *best = dc_grow(NULL, (size_t)n * sizeof *best);
     for (uint32_t i = 0; i < n; i++) {
         const uint16_t *row = v + i * stride;
         int16_t *cur = slopes + i * samples;
-        uint32_t best = UINT32_MAX;
-
+        best[i] = UINT32_MAX;
+        parents[i] = 0;
         for (uint32_t k = 0; k < samples; k++) {
             uint32_t j = 1u + k * (width - 1u) / samples;
             uint32_t q = other ? other[j] : j - 1u;
             cur[k] = clarus_wrap16(row[j * step] - row[q * step]);
         }
-        parents[i] = 0;
-        for (uint32_t p = 0; p < i; p++) {
-            const int16_t *ref = slopes + p * samples;
-            uint32_t score = 0;
+    }
 
-            for (uint32_t k = 0; k < samples && score < best; k++)
+    /* Prim's algorithm, with bit lengths as edge costs. Attach the
+       cheapest remaining row or column to the connected set. Each
+       pair is scored at most once, without an n-by-n distance table. */
+    uint32_t p = 0;
+    for (uint32_t linked = 1; linked < n; linked++) {
+        const int16_t *ref = slopes + p * samples;
+        uint32_t next = 0;
+        best[p] = 0;
+        for (uint32_t i = 1; i < n; i++) {
+            if (!best[i])
+                continue;
+            const int16_t *cur = slopes + i * samples;
+            uint32_t score = 1; /* reserve zero for rows already linked */
+            for (uint32_t k = 0; k < samples && score < best[i]; k++)
                 score += cost[abs(clarus_wrap16(cur[k] - ref[k]))];
-            if (score < best) {
-                best = score;
+            if (score < best[i]) {
+                best[i] = score;
                 parents[i] = (uint16_t)p;
             }
+            if (!next || (paired && best[i] < best[next]))
+                next = i;
         }
+        p = next;
     }
+    free(best);
     free(cost);
     free(slopes);
 }
@@ -1654,7 +1669,7 @@ static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
     for (uint32_t i = 0; i < rows; i++)
         if (dcf_rd32(offsets + 4u * i) != i * bytes)
             return false;
-    v = dc_grow(NULL, (cells + rows + cols) * sizeof *v);
+    v = dc_grow(NULL, (cells + 3u * (rows + cols)) * sizeof *v);
     rp = v + cells;
     cp = rp + rows;
     for (size_t k = 0; k < cells; k++, pool += width) {
@@ -1666,20 +1681,31 @@ static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
         }
         v[k] = (uint16_t)value;
     }
-    matrix_parents(v, cols, rows, 1, cols, cp, NULL);
-    matrix_parents(v, rows, cols, cols, 1, rp, cp);
-    matrix_parents(v, cols, rows, 1, cols, cp, rp);
+    matrix_parents(v, cols, rows, 1, cols, cp, NULL, binary);
+    matrix_parents(v, rows, cols, cols, 1, rp, cp, binary);
+    matrix_parents(v, cols, rows, 1, cols, cp, rp, binary);
+    size_t start = out->len;
     fb_put16(out, (uint16_t)cols);
     for (uint32_t i = 1; i < rows; i++)
         fb_put16(out, rp[i]);
     for (uint32_t j = 1; j < cols; j++)
         fb_put16(out, cp[j]);
+    uint16_t *ri = cp + cols, *ci = ri + rows, *seen = ci + cols;
+    if (!clarus_matrix_order(out->data + start + 2, rows, binary, ri, seen) ||
+        !clarus_matrix_order(out->data + start + 2u * rows, cols, binary, ci, seen)) {
+        out->len = start;
+        free(v);
+        return false;
+    }
+
     /* Compute corrections backwards so every parent is still intact.
        Classify each axis by the mean number of bits in a correction. */
     uint32_t *cost = dc_grow(NULL, (rows + cols) * sizeof *cost);
     memset(cost, 0, (rows + cols) * sizeof *cost);
-    for (uint32_t i = rows; i-- > 0;) {
-        for (uint32_t j = cols; j-- > 0;) {
+    for (uint32_t a = rows; a-- > 0;) {
+        uint32_t i = ri[a];
+        for (uint32_t b = cols; b-- > 0;) {
+            uint32_t j = ci[b];
             size_t k = (size_t)i * cols + j;
             int d = v[k];
 
@@ -1703,9 +1729,13 @@ static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
 
     for (uint32_t k = 0; k < rows + cols; k++) {
         uint32_t n = k < rows ? cols : rows;
-        uint32_t mean = (cost[k] + n / 2u) / n;
-
-        uint8_t group = (uint8_t)(mean < MATRIX_CLASSES ? mean : MATRIX_CLASSES - 1);
+        /* Most paired differences are zero or one. Split the first
+           two bits more finely and let the sparse upper bands span
+           several bits. Boundaries are in quarter bits per cell. */
+        static const uint8_t band[MATRIX_CLASSES - 1] = { 1, 2, 4, 6, 10, 16, 28 };
+        uint8_t group = 0;
+        while (group < MATRIX_CLASSES - 1 && cost[k] * 4u >= band[group] * n)
+            group++;
 
         if (k < rows)
             rc[k] = group;
@@ -1714,8 +1744,10 @@ static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
     }
     free(cost);
     (void)clarus_matrix_starts(next, rc, rows, cc, cols);
-    for (uint32_t i = 0; i < rows; i++) {
-        for (uint32_t j = 0; j < cols; j++) {
+    for (uint32_t a = 0; a < rows; a++) {
+        uint32_t i = ri[a];
+        for (uint32_t b = 0; b < cols; b++) {
+            uint32_t j = ci[b];
             uint32_t k = next[rc[i] * MATRIX_CLASSES + cc[j]]++;
             uint16_t code = v[i * cols + j];
 

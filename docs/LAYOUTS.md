@@ -1486,6 +1486,24 @@ interleaved rounds with 14 warm utterances each, Japanese median first
 use fell from 381.3 to 365.9 ms and warm speech from 5.76 to 5.14 ms.
 Anonymous memory after opening fell from 21,052 to 19,796 KiB.
 
+Allowing [references to later entries](FORMATS.md#31-embedded-language-families)
+in the numeric table reduced the isolated compressed differences and
+their reference lists from 553,786 to 541,663 bytes for rows alone,
+and to 532,950 for both axes in the first trial. In a separate
+experiment, narrowing the bands for small differences saved another
+2,609 bytes on the class and difference streams. Iteratively adjusting
+the bands by measured frequencies was more complex for similar gains.
+Against `ee1d4fe` the complete family saved 22,940 bytes and the library
+fell from 8,962,984 to 8,940,568 bytes.
+
+The decoder uses 9,068 temporary bytes for the orders and visited
+indices. All 1,297,321 class pairs matched. First-use CPU varied from
++6.7 ms over nine rounds to −11.4 ms over 15. Pinning both builds to
+one CPU and reversing the starting order gave 410.1 to 419.0 ms over
+15 rounds with 40 warm utterances each. Warm speech rose from 6.91 to
+7.15 ms in that run, though the new ordering code runs only at load
+time. Memory after opening stayed at 11,544 KiB.
+
 ### Sharing Japanese accent fields
 
 For each dictionary cost, subtract the most common cost of its class.

@@ -202,6 +202,43 @@ static inline bool clarus_field_starts(uint32_t *next, const uint8_t *keys, uint
    is the product of its row and column counts, so no offsets are stored. */
 enum { MATRIX_CLASSES = 8, MATRIX_GROUPS = MATRIX_CLASSES * MATRIX_CLASSES };
 
+/* Visit parents before their dependents, even when the best match
+   comes later in the dictionary. Start with zero, then append each
+   unseen chain in reverse. A second visit within a chain is a cycle.
+   Both ends derive this order from the same little-endian references.
+   Text tables keep the original backward-reference restriction. */
+static inline bool clarus_matrix_order(const uint8_t *refs, unsigned n, bool paired,
+                                       uint16_t *order, uint16_t *seen)
+{
+    if (!n || n > UINT16_MAX)
+        return false;
+    for (unsigned i = 0; i < n; i++)
+        seen[i] = 0;
+    unsigned count = 1;
+    order[0] = 0;
+    seen[0] = 1;
+    for (unsigned i = 1; i < n; i++) {
+        unsigned start = count, x = i;
+        while (!seen[x]) {
+            order[count++] = (uint16_t)x;
+            seen[x] = (uint16_t)count;
+            const uint8_t *p = refs + 2u * (x - 1u);
+            unsigned parent = p[0] | ((unsigned)p[1] << 8);
+            if (parent >= n || (!paired && parent >= x))
+                return false;
+            x = parent;
+        }
+        if (seen[x] > start)
+            return false;
+        for (unsigned end = count; start < end; start++) {
+            uint16_t last = order[--end];
+            order[end] = order[start];
+            order[start] = last;
+        }
+    }
+    return true;
+}
+
 static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
                                         const uint8_t *r, uint32_t rows,
                                         const uint8_t *c, uint32_t cols)

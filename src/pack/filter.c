@@ -1759,9 +1759,8 @@ static int unfilter_table_semipipe(const uint8_t *src, size_t enc_len, size_t *p
     return rc;
 }
 
-/* TCOL_DICT_MATRIX. The first row and column have no parent. Every
-   reference points backwards, so we can undo both differences in one pass
-   using the destination as workspace. Only text tables need CODE64. */
+/* TCOL_DICT_MATRIX. Restore both differences in a single pass in
+   dependency order. Only text tables need the CODE64 expansion. */
 CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_t *pos,
                            uint32_t rows, uint8_t *offsets, uint8_t *pool, size_t cap, bool binary)
 {
@@ -1782,17 +1781,22 @@ CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_
 
     if (!clarus_matrix_starts(next, rc, rows, cc, cols))
         return CLARUS_E_DATA;
-    for (uint32_t j = 1; j < cols; j++)
-        if (fl_rd16(cp + 2u * j) >= j)
-            return CLARUS_E_DATA;
-    for (uint32_t i = 0; i < rows; i++) {
+    uint16_t *ri = malloc(2u * (rows + cols) * sizeof *ri);
+    if (!ri)
+        return CLARUS_E_NOMEM;
+    uint16_t *ci = ri + rows, *seen = ci + cols;
+    if (!clarus_matrix_order(rp + 2, rows, binary, ri, seen) ||
+        !clarus_matrix_order(cp + 2, cols, binary, ci, seen)) {
+        free(ri);
+        return CLARUS_E_DATA;
+    }
+    for (uint32_t a = 0; a < rows; a++) {
+        uint32_t i = ri[a];
         uint32_t p = i ? fl_rd16(rp + 2u * i) : 0;
         uint8_t *row = pool + 2u * i * cols;
-
-        if (i && p >= i)
-            return CLARUS_E_DATA;
         const uint8_t *ref = pool + 2u * p * cols;
-        for (uint32_t j = 0; j < cols; j++) {
+        for (uint32_t b = 0; b < cols; b++) {
+            uint32_t j = ci[b];
             uint32_t k = next[rc[i] * MATRIX_CLASSES + cc[j]]++;
             int v = clm_zz_decode(lo[k] | ((uint32_t)hi[k] << 8));
 
@@ -1808,6 +1812,7 @@ CLARUS_NOINLINE static int unfilter_matrix(const uint8_t *src, size_t len, size_
             fl_wr16(row + 2u * j, (uint16_t)v);
         }
     }
+    free(ri);
     for (size_t k = binary ? 0 : (size_t)cells; k-- > 0;) {
         uint16_t v = fl_rd16(pool + k * 2u);
 
@@ -2223,11 +2228,13 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                 cd.pool_off > raw_len)
                 return CLARUS_E_DATA;
             if (cm == TCOL_DICT_MATRIX) {
-                if (idx_bytes > enc_len - pos ||
-                    unfilter_matrix(src, enc_len - (size_t)idx_bytes, &pos, nuniq,
-                                    dst + cd.data_off, dst + cd.pool_off,
-                                    raw_len - cd.pool_off, binary) != CLARUS_E_OK)
+                if (idx_bytes > enc_len - pos)
                     return CLARUS_E_DATA;
+                int rc = unfilter_matrix(src, enc_len - (size_t)idx_bytes, &pos, nuniq,
+                                         dst + cd.data_off, dst + cd.pool_off,
+                                         raw_len - cd.pool_off, binary);
+                if (rc != CLARUS_E_OK)
+                    return rc;
             } else {
                 fl_wr32(dst + cd.data_off, 0);
                 for (uint32_t u = 0; u < nuniq; u++) {

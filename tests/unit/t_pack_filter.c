@@ -1569,6 +1569,27 @@ static void test_matrix(void)
     fuzz_cf01(cf, sizeof cf, raw, 72, 400);
     put32(cf + 9, 68);
     CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, 72), CLARUS_E_DATA);
+
+    /* Each axis now visits 0, 2, 1. The source order of the costs
+       must survive a reference to a later row and a later column. */
+    put32(cf + 9, 69);
+    put16(m + 2, 2);
+    put16(m + 6, 2);
+    put16(m + 8, 0);
+    static const uint8_t paired[] = {
+        245, 8, 248, 6, 250, 2, 3, 3, 249,
+        255, 0, 255, 0, 255, 0, 0, 0, 255
+    };
+    memcpy(m + 16, paired, sizeof paired);
+    fuzz_cf01(cf, sizeof cf, raw, 72, 400);
+    for (unsigned axis = 0; axis < 2; axis++) {
+        uint8_t *parent = m + 4 + 4 * axis;
+        for (unsigned bad = 1; bad <= 3; bad++) {
+            put16(parent, bad);  /* cycle, self-reference, outside the axis */
+            CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, 72), CLARUS_E_DATA);
+        }
+        put16(parent, 0);
+    }
 }
 
 static void test_lex_v2(void)
