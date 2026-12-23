@@ -120,6 +120,13 @@ int main(int argc, char **argv)
         return 0;
     }
     CHECK(clarus_langdata_open(&d, lg->pack, *lg->pack_size, NULL, NULL) == 0);
+    /* A clitic before an apostrophe must have a reading of its own.
+       Match the entire spelling, including the final qu. */
+    CHECK(fl_is_clitic((const uint8_t *)"l", 1));
+    CHECK(fl_is_clitic((const uint8_t *)"qu", 2));
+    CHECK(fl_is_clitic((const uint8_t *)"quelqu", 6));
+    CHECK(!fl_is_clitic((const uint8_t *)"quelqu", 4));
+    CHECK(!fl_is_clitic((const uint8_t *)"quand", 5));
     CHECK(first_row(&d, "table/kind", "de", de, sizeof de));
     CHECK(first_row(&d, "table/lex", "ni", ni, sizeof ni));
     CHECK(first_row(&d, "table/lex", "np", np, sizeof np));

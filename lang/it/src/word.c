@@ -135,7 +135,7 @@ static bool hiatus_i(const uint8_t *s, int n, int i)
         return spelling(s, n, "invio") || spelling(s, n, "rinvio") || spelling(s, n, "avvio");
     if (s[i + 1] != 'a' && s[i + 1] != 'e')
         return false;
-    static const char *const stems[] = {
+    static const char stems[][9] = {
         "log", "nom", "graf", "metr", "batter", "librer", "poliz", "teor", "categor",
         "compagn", "energ", "democraz", "malatt", "garanz", "agenz", "farmac"
     };

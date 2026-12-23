@@ -17,7 +17,7 @@
 
 /* ---- the table of the closed classes ---------------------------------------------------------- */
 
-static const struct { const char *name; int cls; } CLASS_NAME[] = {
+static const struct { char name[11]; int cls; } CLASS_NAME[] = {
     { "art", PT_C_ART }, { "prep", PT_C_PREP }, { "prep-contr", PT_C_PREP_CONTR },
     { "conj-coord", PT_C_CONJ_COORD }, { "conj-sub", PT_C_CONJ_SUB }, { "pron-subj", PT_C_PRON_SUBJ },
     { "pron-clit", PT_C_PRON_CLIT }, { "pron-tonic", PT_C_PRON_TONIC }, { "poss", PT_C_POSS },

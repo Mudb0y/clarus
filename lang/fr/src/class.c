@@ -54,12 +54,12 @@ static bool is(const uint8_t *c, size_t n, const char *s)
 /* The closed kind of w, or 0: text-kind.tsv first, then the class of text-func.tsv. */
 static uint8_t closed_kind(const clarus_langdata *d, const uint8_t *w, size_t n)
 {
-    static const struct { const char *name; uint8_t kind; } KIND[] = {
+    static const struct { char name[7]; uint8_t kind; } KIND[] = {
         { "de", FL_WC_DE }, { "de-art", FL_WC_DE_ART }, { "a", FL_WC_A }, { "a-art", FL_WC_A_ART },
         { "art", FL_WC_ART }, { "det", FL_WC_DET }, { "pron", FL_WC_PRON }, { "prep", FL_WC_PREP },
         { "conj", FL_WC_CONJ }, { "neg", FL_WC_NEG },
     };
-    static const struct { const char *name; uint8_t kind; } FUNC[] = {
+    static const struct { char name[10]; uint8_t kind; } FUNC[] = {
         { "art", FL_WC_ART }, { "poss", FL_WC_DET }, { "dem", FL_WC_DET }, { "pron-subj", FL_WC_PRON },
         { "pron-obj", FL_WC_PRON }, { "pron-rel", FL_WC_PRON }, { "prep", FL_WC_PREP },
         { "prep-long", FL_WC_PREP }, { "conj", FL_WC_CONJ }, { "conj-lia", FL_WC_CONJ }, { "aux", FL_WC_AUX },

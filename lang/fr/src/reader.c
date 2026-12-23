@@ -325,18 +325,6 @@ static int emit_name(clarus_front *fe, uint8_t ch)
     return rc < 0 ? rc : 0;
 }
 
-/* Elided clitics (monosyllabic articles/pronouns/conjunctions and qu- compounds including quelqu'
-   before un/une, Riegel et al. 2016): a pure-consonant clitic attaches to the following word's onset. */
-static bool is_clitic(const uint8_t *s, size_t n)
-{
-    static const char *const t[] = { "l", "d", "j", "m", "t", "s", "n", "c", "qu", "jusqu", "lorsqu", "puisqu", "quoiqu", "quelqu" };
-
-    for (size_t k = 0; k < sizeof t / sizeof t[0]; k++)
-        if (strlen(t[k]) == n && memcmp(t[k], s, n) == 0)
-            return true;
-    return false;
-}
-
 /* One written word: letters, apostrophes inside it kept as one apostrophe; an elided clitic and the
    word it is written with are two words. */
 static int emit_piece(clarus_front *fe, const uint8_t *s, uint32_t n, bool hyphen_after)
@@ -357,7 +345,7 @@ static int emit_piece(clarus_front *fe, const uint8_t *s, uint32_t n, bool hyphe
         m--;
     for (uint32_t i = 0; i < m; i++)
         if (buf[i] == '\'') {
-            if (i > 0 && i + 1 < m && is_clitic(buf, i))
+            if (i > 0 && i + 1 < m && fl_is_clitic(buf, i))
                 cut = i + 1;
             break;
         }

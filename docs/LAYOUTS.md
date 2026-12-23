@@ -306,6 +306,21 @@ covered longer invalid inputs and 10,701,840 cases of a following
 word, including ordinals and abbreviations. The [Finnish tests](../tests/unit/t_fi_word.c)
 include both vowel harmonies and invalid endings.
 
+#### Sharing spellings across readers
+
+The [French clitic spellings](../lang/fr/src/word.c) now serve both
+tokenization and pronunciation. The [Spanish number reader](../lang/es/src/num.c)
+uses one list of arithmetic operators to continue a number and read
+a sum. Short class names and endings in both readers, Italian and
+Brazilian Portuguese now sit in their rows. The library fell from
+8,306,840 to 8,302,216 bytes with 156 fewer relative relocations.
+
+The old and new code agreed on 35,466 clitic probes and 7,296
+pronunciations including liaison, across both French locales.
+The Spanish comparison covered 524,288 tokens and 1,310,720
+operator positions across both locales, including spaces around
+an operator and mismatched case in time markers.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline

@@ -1085,10 +1085,12 @@ static void ca_vowels(wctx *x, const int *syl, const int *stress, int nsyl, bool
 
 /* ---- the elided clitics ---------------------------------------------------------------------- */
 
-/* Phonemes for elided French clitics (monosyllabic clitics and qu- compounds including quelqu' before un/une). */
-static int clitic(const uint8_t *w, int n, fl_ph *out)
+/* Monosyllabic articles, pronouns and conjunctions, plus qu- compounds
+   including quelqu' before un/une (Riegel et al. 2016). Both word
+   boundaries and pronunciation depend on this list. */
+static const uint8_t *clitic_sounds(const uint8_t *w, size_t n)
 {
-    static const struct { const char *s; uint8_t ph[6]; } t[] = {
+    static const struct { char s[7]; uint8_t ph[6]; } t[] = {
         { "l", { P_l, 255 } }, { "d", { P_d, 255 } }, { "j", { P_Z, 255 } }, { "m", { P_m, 255 } },
         { "t", { P_t, 255 } }, { "s", { P_s, 255 } }, { "n", { P_n, 255 } }, { "c", { P_s, 255 } },
         { "qu", { P_k, 255 } },
@@ -1097,21 +1099,30 @@ static int clitic(const uint8_t *w, int n, fl_ph *out)
         { "quelqu", { P_k, V_E, P_l, P_k, 255 } },
     };
 
-    for (size_t k = 0; k < sizeof t / sizeof t[0]; k++) {
-        size_t m = strlen(t[k].s);
+    for (size_t i = 0; i < CLARUS_COUNT(t); i++)
+        if (strlen(t[i].s) == n && memcmp(w, t[i].s, n) == 0)
+            return t[i].ph;
+    return NULL;
+}
 
-        if ((size_t)n == m && memcmp(w, t[k].s, m) == 0) {
-            int np = 0;
+bool fl_is_clitic(const uint8_t *s, size_t n)
+{
+    return clitic_sounds(s, n) != NULL;
+}
 
-            while (t[k].ph[np] != 255) {
-                out[np].s = t[k].ph[np];
-                out[np].f = 0;
-                np++;
-            }
-            return np;
-        }
+static int clitic(const uint8_t *w, size_t n, fl_ph *out)
+{
+    const uint8_t *ph = clitic_sounds(w, n);
+    if (!ph)
+        return -1;
+
+    int np = 0;
+    while (ph[np] != 255) {
+        out[np].s = ph[np];
+        out[np].f = 0;
+        np++;
     }
-    return -1;
+    return np;
 }
 
 /* ---- printing ---------------------------------------------------------------------------------- */
@@ -1163,7 +1174,7 @@ static int word_pron_with(const clarus_langdata *d, const uint8_t *w0, size_t n0
         uint8_t f[2];
 
         if (is_apos(w0[i])) {
-            int k = clitic(norm, (int)nn, pre);
+            int k = clitic(norm, nn, pre);
 
             if (cut == 0 && k > 0) {
                 npre = k;
@@ -1219,7 +1230,7 @@ static int word_pron_with(const clarus_langdata *d, const uint8_t *w0, size_t n0
         else if (x->n >= 6 && x->w[x->n - 4] == x->w[x->n - 5] && x->w[x->n - 4] != 'm' && iscons(x->w[x->n - 4]))
             x->verb_ent = true;                                     /* prennent, mettent             */
         else if (c->prev != NULL) {
-            static const char *const subj[] = { "ils", "elles", "qui", "ne", "n", "les", "se", "s", "y" };
+            static const char subj[][6] = { "ils", "elles", "qui", "ne", "n", "les", "se", "s", "y" };
 
             for (size_t k = 0; k < sizeof subj / sizeof subj[0]; k++)
                 if (strlen(subj[k]) == c->nprev && memcmp(subj[k], c->prev, c->nprev) == 0)

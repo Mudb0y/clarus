@@ -625,7 +625,7 @@ int fl_digits(clarus_front *fe, const clarus_tok *tok, const uint8_t *c, uint32_
             }
         }
         if (i < n) {
-            static const char *const endings[] = { "er", "re", "\xE8re", "e", "\xE8me", "es", "ers" };
+            static const char endings[][4] = { "er", "re", "\xE8re", "e", "\xE8me", "es", "ers" };
 
             /* an ordinal: er, re, ere, e, eme, es, ers after the digits */
             for (size_t k = 0; k < sizeof endings / sizeof endings[0]; k++) {

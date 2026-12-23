@@ -17,7 +17,7 @@ enum {                                  /* the classes of table/func, as bits */
     CL_PPRON = 1u << 10, CL_NEG = 1u << 11, CL_DEG = 1u << 12, CL_COP = 1u << 13
 };
 
-static const struct { const char *name; unsigned bit; } CLASS_NAME[] = {
+static const struct { char name[7]; unsigned bit; } CLASS_NAME[] = {
     { "art", CL_ART }, { "prep", CL_PREP }, { "conj", CL_CONJ }, { "sub", CL_SUB }, { "clitic", CL_CLITIC },
     { "poss", CL_POSS }, { "dem", CL_DEM }, { "pron", CL_PRON }, { "wh", CL_WH }, { "aux", CL_AUX },
     { "ppron", CL_PPRON }, { "cop", CL_COP }, { "neg", CL_NEG }, { "deg", CL_DEG }

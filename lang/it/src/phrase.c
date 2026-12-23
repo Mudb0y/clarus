@@ -16,7 +16,7 @@
 typedef enum { C_CONTENT = 0, C_ART, C_PREP, C_APREP, C_CONJ, C_DISJ, C_CLIT, C_POSS, C_DEM, C_INDEF, C_INTERR,
                C_SUBJ, C_AUX, C_NEG, C_N } cls_t;
 
-static const char *const cls_name[C_N] = {
+static const char cls_name[C_N][8] = {
     "content", "art", "prep", "aprep", "conj", "disj", "clit", "poss", "dem", "indef", "interr", "subj", "aux", "neg" };
 
 unsigned it_phrase_off;

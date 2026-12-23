@@ -290,23 +290,31 @@ typedef struct nview {
 
 static bool isdig(const clarus_langdata *d, uint8_t c) { return es_is_digit(d, c); }
 
-/* a token that may continue a number: it begins with a digit, or it is one of the small words a number
-   takes (a sign, a percent sign, a currency sign, the hour or the half of the day) */
+/* The token reader and the sum reader accept the same operators. */
+static const char *operator_name(uint8_t c)
+{
+    static const char operators[][2] = { "+", "=", "\xd7", "\xf7", "<", ">" };
+
+    for (size_t i = 0; i < CLARUS_COUNT(operators); i++)
+        if ((uint8_t)operators[i][0] == c)
+            return operators[i];
+    return NULL;
+}
+
+/* A digit, sign, currency, ordinal, degree with optional scale,
+   hour or half of the day can continue a number. */
 static bool continues_number(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
-    static const char *const WORDS[] = { "%", "\x80", "$", "\xa3", "\xa5", "\xa2", "-", "\x96", "h", "AM", "PM", "am", "pm",
-                                         "\xba", "\xaa", "\xb0", "+", "=", "\xd7", "\xf7", "<", ">" };
+    static const uint8_t marks[] = { '%', 0x80, '$', 0xA3, 0xA5, 0xA2, '-', 0x96, 'h', 0xBA, 0xAA };
 
-    if (n == 0)
+    if (!n)
         return false;
-    if (isdig(d, s[0]))
+    if (isdig(d, s[0]) || (s[0] == 0xB0 && n <= 2))
         return true;
-    if (s[0] == 0xB0 && n <= 2)                 /* the degree sign, and the letter of a scale after it */
-        return true;
-    for (size_t i = 0; i < sizeof WORDS / sizeof WORDS[0]; i++)
-        if (strlen(WORDS[i]) == n && memcmp(WORDS[i], s, n) == 0)
-            return true;
-    return false;
+    if (n == 1)
+        return memchr(marks, s[0], sizeof marks) != NULL || operator_name(s[0]) != NULL;
+    return n == 2 && (((s[0] == 'A' || s[0] == 'P') && s[1] == 'M') ||
+                      ((s[0] == 'a' || s[0] == 'p') && s[1] == 'm'));
 }
 
 static void view_build(clarus_front *fe, const uint8_t *s, size_t n, bool more, nview *v)
@@ -834,21 +842,15 @@ static bool is_year4(const clarus_langdata *d, const nview *v, size_t p)
    the sign itself, said by its name in table/sym (the CLDR's) */
 static bool operator_at(const nview *v, size_t e, size_t *after, const char **name)
 {
-    static const char *const OPS[] = { "+", "=", "\xd7", "\xf7", "<", ">" };
     size_t q = e;
     bool before, behind;
-    uint8_t c;
 
     before = q < v->n && v->b[q] == ' ';
     if (before)
         q++;
     if (q >= v->n)
         return false;
-    c = v->b[q];
-    *name = NULL;
-    for (size_t i = 0; i < sizeof OPS / sizeof OPS[0]; i++)
-        if ((uint8_t)OPS[i][0] == c)
-            *name = OPS[i];
+    *name = operator_name(v->b[q]);
     if (*name == NULL)
         return false;
     q++;

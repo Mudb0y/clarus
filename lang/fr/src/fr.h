@@ -110,6 +110,7 @@ int fl_word_classes(clarus_front *fe, clarus_stretch *u);
 
 /* Is c a vowel letter of French (a e i o u y and the accented ones, the ligature oe)? */
 bool fl_vowel_letter(uint8_t c);
+bool fl_is_clitic(const uint8_t *s, size_t n);
 
 /* Word context for pronunciation and sandhi. `prev`/`next` hold adjacent word letters (or NULL);
    `brk_after` indicates a break after the word. A liaison consonant is carried into the following
