@@ -91,9 +91,11 @@ static bool vowel_letter(int c)
    German syllable (Wiese 1996, the syllable's onset); a prefix is not taken before anything else. */
 static bool stem_may_begin(const uint8_t *w, size_t n, size_t at)
 {
-    static const char *const two[] = { "bl", "br", "dr", "fl", "fr", "gl", "gr", "kl", "kn", "kr", "pl", "pr", "ps",
-                                       "sp", "st", "sc", "tr", "qu", "zw", "pf", "ph", "th", "gn", "sk", "sl", "sm",
-                                       "sn", "sw", "rh", "ch", "tw", "kw", "sz", "wr" };
+    static const char two[][3] = {
+        "bl", "br", "dr", "fl", "fr", "gl", "gn", "gr", "kl", "kn", "kr", "kw",
+        "pf", "ph", "pl", "pr", "ps", "qu", "rh", "ch",
+        "sc", "sk", "sl", "sm", "sn", "sp", "st", "sw", "sz", "th", "tr", "tw", "wr", "zw"
+    };
 
     if (at >= n)
         return false;
@@ -111,11 +113,13 @@ static bool stem_may_begin(const uint8_t *w, size_t n, size_t at)
 
 /* The prefixes of the verb that are never separable and never bear the stress (Eisenberg 2020): taken more
    readily than the others, which are also first parts of words. */
-static bool inseparable(const uint8_t *w, size_t n)
+bool de_inseparable_prefix(const uint8_t *w, size_t n)
 {
-    static const char *const list[] = { "be", "ge", "er", "ver", "zer", "ent", "emp" };
+    static const char list[][4] = { "be", "ge", "er", "ver", "zer", "ent", "emp" };
 
-    for (size_t i = 0; i < sizeof list / sizeof *list; i++)
+    if (n != 2 && n != 3)
+        return false;
+    for (size_t i = 0; i < CLARUS_COUNT(list); i++)
         if (strlen(list[i]) == n && memcmp(list[i], w, n) == 0)
             return true;
     return false;
@@ -178,7 +182,7 @@ static int split_with(de_lookup_fn lookup, const void *ctx, const de_morph_param
                 if (k.pre >= 2 && k.init != 0 && (int)(100u * k.first / k.init) >= par->min_prefix_share &&
                     stem_may_begin(w, n, i + l) && !(st == ST_PRE && i >= l && memcmp(w + i - l, w + i, l) == 0)) {
                     int c = base + par->piece + par->per_letter * len - par->frequency * ln10(k.pre) / 10 +
-                            (new_part ? par->piece / 2 : 0) - (inseparable(w + i, l) ? par->piece / 4 : 0);
+                            (new_part ? par->piece / 2 : 0) - (de_inseparable_prefix(w + i, l) ? par->piece / 4 : 0);
 
                     relax(&best[i + l][ST_PRE], c, i, st, DE_P_PRE);
                 }

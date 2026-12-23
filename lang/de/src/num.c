@@ -243,9 +243,9 @@ static int digits_singly(nb *b, const uint8_t *d, size_t n, bool ein_last)
    contracted preposition requiring weak -en on a following ordinal (Eisenberg 2013). */
 bool de_en_before(clarus_front *fe)
 {
-    static const char *const list[] = { "dem", "den", "des", "am", "im", "zum", "vom", "beim", "ans", "ins" };
-    static const char *const det[] = { "ein", "kein", "dies", "jed", "jen", "mein", "dein", "sein", "ihr", "unser",
-                                       "euer", "manch", "welch", "solch", "all" };
+    static const char list[][5] = { "dem", "den", "des", "am", "im", "zum", "vom", "beim", "ans", "ins" };
+    static const char det[][6] = { "ein", "kein", "dies", "jed", "jen", "mein", "dein", "sein", "ihr", "unser",
+                                   "euer", "manch", "welch", "solch", "all" };
     const uint8_t *s;
     size_t n;
 
@@ -687,7 +687,7 @@ static int say_date(nb *b, int day, int month, const uint8_t *y, size_t yn)
 /* Speaks a one-digit fraction over denominator 2..9 (numerator + ordinal stem + -l). */
 static int say_fraction(nb *b, int num_d, int den)
 {
-    static const char *const ord[] = { "", "", "halb", "dritte", "vierte", "f\xFCnfte", "sechste", "siebte", "achte", "neunte" };
+    static const char ord[][8] = { "", "", "halb", "dritte", "vierte", "f\xFCnfte", "sechste", "siebte", "achte", "neunte" };
     int rc;
 
     if (den == 2 && num_d != 1) {
@@ -1145,7 +1145,7 @@ int de_say_cardinal(clarus_front *fe, const uint8_t *d, size_t n)
 
 /* ---- ordinal inflection -------------------------------------------------------------------------- */
 
-static bool noun_ends(const clarus_tok *t, const char *const *list, size_t k)
+static bool noun_ends(const clarus_tok *t, const char list[][7], size_t k)
 {
     for (size_t i = 0; i < k; i++) {
         size_t m = strlen(list[i]);
@@ -1163,8 +1163,8 @@ static bool noun_ends(const clarus_tok *t, const char *const *list, size_t k)
    feminine; -n, -en, -er and -s end plurals. */
 const char *de_ordinal_end(clarus_front *fe, const clarus_tok *next)
 {
-    static const char *const fem[] = { "e", "ung", "heit", "keit", "schaft", "ion", "ik", "ur", "in", "t\xE4t" };
-    static const char *const pl[] = { "n", "en", "er", "s" };
+    static const char fem[][7] = { "e", "ung", "heit", "keit", "schaft", "ion", "ik", "ur", "in", "t\xE4t" };
+    static const char pl[][7] = { "n", "en", "er", "s" };
     const uint8_t *p;
     size_t pn;
 

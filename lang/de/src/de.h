@@ -68,6 +68,9 @@ typedef struct de_morph_params {
 
 extern const de_morph_params de_morph_default;
 
+/* The unstressed verbal prefixes shared by division and stress assignment. */
+bool de_inseparable_prefix(const uint8_t *w, size_t n);
+
 /* Divides w[0..n) (small letters) into pieces by the cheapest division. The division is a
    sequence of parts, a part being any number of prefixes, a stem and any number of suffixes; letters
    no piece covers are a stem of unknown form, which is a piece of kind DE_P_STEM too. Returns the

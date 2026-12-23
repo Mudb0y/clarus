@@ -134,10 +134,13 @@ static bool eq(const dword *w, int from, int to, const char *s)
    prepositional prefixes (wider-, unter-, wieder-), and non-noun über- and hinter- (Eisenberg 2020). */
 static bool prefix_weak(const dword *w, int from, int to)
 {
-    static const char *const list[] = { "be", "ge", "er", "ver", "zer", "ent", "emp", "pro", "kon", "kom",
-                                        "re", "de", "dis", "wider", "unter", "wieder" };
-    static const char *const verbal[] = { "\xFC" "ber", "hinter" };
+    static const char list[][7] = { "pro", "kon", "kom", "re", "de", "dis", "wider", "unter", "wieder" };
+    static const char verbal[][7] = { "\xFC" "ber", "hinter" };
 
+    if (from < 0 || from >= to || to > w->n)
+        return false;
+    if (de_inseparable_prefix(w->Lt + from, (size_t)(to - from)))
+        return true;
     for (size_t i = 0; i < sizeof list / sizeof *list; i++)
         if (eq(w, from, to, list[i]))
             return true;
@@ -155,22 +158,16 @@ static bool prefix_weak(const dword *w, int from, int to)
    2020 on the structure of the word). Such a piece is a part of the stem. */
 static void fix_prefixes(dword *w)
 {
-    static const char *const weak[] = { "ge", "be", "er", "ver", "zer", "ent", "emp" };
-    static const char *const ending[] = { "ten", "en", "es", "em", "er", "st", "te", "e", "t", "n", "s" };
+    static const char ending[][4] = { "ten", "en", "es", "em", "er", "st", "te", "e", "t", "n", "s" };
 
     if (!ON(DE_C_PREFIX_STEM))
         return;
     for (int k = 0; k < w->m.n; k++) {
         de_piece *p = &w->m.piece[k];
         int e = w->n, r_end, best = 0;
-        bool is_weak = false, vowel = false;
+        bool vowel = false;
 
-        if (p->kind != DE_P_PRE)
-            continue;
-        for (size_t i = 0; i < sizeof weak / sizeof *weak; i++)
-            if (eq(w, p->from, p->to, weak[i]))
-                is_weak = true;
-        if (!is_weak)
+        if (p->kind != DE_P_PRE || !de_inseparable_prefix(w->Lt + p->from, p->to - p->from))
             continue;
         for (int j = k + 1; j < w->m.n; j++)
             if (w->m.piece[j].first) {
@@ -809,7 +806,7 @@ static int syl_count_in(const dword *w, int from, int to)
    (Eisenberg 2013, the pronominal adverbs). The length of the prefix, or 0. */
 static int pronominal_prefix(const dword *w, int from, int to)
 {
-    static const char *const pre[] = { "dar", "da", "wor", "wo", "war" };
+    static const char pre[][4] = { "dar", "da", "wor", "wo", "war" };
 
     for (size_t i = 0; i < sizeof pre / sizeof *pre; i++) {
         int pl = (int)strlen(pre[i]);
@@ -827,12 +824,12 @@ static int pronominal_prefix(const dword *w, int from, int to)
    syllable before it. */
 static int loan_suffix_syl(const dword *w, int from, int to)
 {
-    static const struct { const char *s; int shift; int before; } suf[] = {
+    static const struct { char s[6]; int8_t shift; uint8_t before; } suf[] = {
         { "ion", 0, 1 }, { "ität", 0, 1 }, { "ier", 0, 1 }, { "ik", 0, 1 }, { "ur", 0, 1 }, { "ei", 0, 1 },
         { "ist", 0, 1 }, { "ant", 0, 1 }, { "ent", 0, 1 }, { "ie", 0, 1 }, { "ia", 0, 1 }, { "isch", -1, 2 }
     };
     size_t nsuf = sizeof suf / sizeof *suf - (ON(DE_C_ISCH) ? 0 : 1);
-    static const char *const infl[] = { "", "e", "en", "er", "es", "s", "n", "em", "t", "te", "ten" };
+    static const char infl[][4] = { "", "e", "en", "er", "es", "s", "n", "em", "t", "te", "ten" };
 
     for (size_t a = 0; a < sizeof infl / sizeof *infl; a++) {
         int il = (int)strlen(infl[a]);
@@ -955,7 +952,7 @@ static void stress(dword *w)
     }
     /* Lexical stress overrides apparent prefixes and productive endings.
        The entry is a stem so its inflections inherit the same stress. */
-    static const struct { const char *stem; uint8_t primary; } stems[] = {
+    static const struct { char stem[10]; uint8_t primary; } stems[] = {
         { "arbeit", 0 }, { "beid", 0 }, { "zur\xFC""ck", 1 }, { "kalender", 1 },
         { "nat\xFCrlich", 1 }, { "minut", 1 }, { "berlin", 1 }, { "computer", 1 },
         { "men\xFC", 1 }, { "internet", 0 }, { "familie", 1 }, { "direkt", 1 },

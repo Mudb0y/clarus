@@ -34,8 +34,8 @@ static int look(const clarus_langdata *d, const char *col, const char *name, int
 
 static int get_codes(const clarus_langdata *d, codes *c)
 {
-    static const char *const pt[9] = { "statement", "comma", "semicolon", "yes-no", "double-question",
-                                       "exclamation", "double-exclam", "or-question", "wh-question" };
+    static const char pt[9][16] = { "statement", "comma", "semicolon", "yes-no", "double-question",
+                                    "exclamation", "double-exclam", "or-question", "wh-question" };
     int rc = 0;
 
     rc |= look(d, "w_accent", "weak", &c->weak);
@@ -71,15 +71,16 @@ enum {
 
 static int class_of_name(const uint8_t *s, size_t n)
 {
-    static const struct { const char *name; int k; } map[] = {
-        { "art", K_ART }, { "pers", K_PERS }, { "refl", K_REFL }, { "poss", K_POSS }, { "dem", K_DEM },
-        { "prep", K_PREP }, { "prepart", K_PREPART }, { "conj", K_CONJ }, { "sub", K_SUB }, { "aux", K_AUX },
-        { "modal", K_MODAL }, { "part", K_PART }, { "wh", K_WH }, { "indef", K_INDEF }, { "time", K_TIME }, { "qty", K_QTY }
+    static const char name[][8] = {
+        [K_ART] = "art", [K_PERS] = "pers", [K_REFL] = "refl", [K_POSS] = "poss", [K_DEM] = "dem",
+        [K_PREP] = "prep", [K_PREPART] = "prepart", [K_CONJ] = "conj", [K_SUB] = "sub", [K_AUX] = "aux",
+        [K_MODAL] = "modal", [K_PART] = "part", [K_WH] = "wh", [K_INDEF] = "indef", [K_TIME] = "time",
+        [K_QTY] = "qty"
     };
 
-    for (size_t i = 0; i < sizeof map / sizeof *map; i++)
-        if (strlen(map[i].name) == n && memcmp(map[i].name, s, n) == 0)
-            return map[i].k;
+    for (size_t i = 1; i < CLARUS_COUNT(name); i++)
+        if (strlen(name[i]) == n && memcmp(name[i], s, n) == 0)
+            return (int)i;
     return K_NONE;
 }
 
@@ -152,8 +153,8 @@ int de_ready(const clarus_langdata *d)
 
     if (facts == NULL || (facts->id >> 16) != 4u)
         return CLARUS_E_DATA;
-    static const char *const tables[] = { "table/func", "table/word-morph", "table/num", "table/letters",
-                                          "table/abbr", "table/cldr-annot", "table/cldr-currency", "table/cldr-units" };
+    static const char tables[][20] = { "table/func", "table/word-morph", "table/num", "table/letters",
+                                       "table/abbr", "table/cldr-annot", "table/cldr-currency", "table/cldr-units" };
 
     for (size_t i = 0; i < sizeof tables / sizeof *tables; i++)
         if (clarus_pack_find(&d->pack, tables[i]) == NULL)
@@ -292,7 +293,7 @@ static bool is_wh(const pw *x)
    and (with DE_C_COMMA_MORE) prepositions, reflexives, demonstratives, and oblique personal pronouns. */
 static bool comma_rises(const clarus_langdata *d, const pw *x)
 {
-    static const char *const oblique[] = { "mich", "dich", "ihn", "ihm", "uns", "euch", "mir", "dir", "ihnen" };
+    static const char oblique[][6] = { "mich", "dich", "ihn", "ihm", "uns", "euch", "mir", "dir", "ihnen" };
     bool more = (de_conv_off & DE_C_COMMA_MORE) == 0;
 
     if (is_wh(x) || x->k == K_SUB)

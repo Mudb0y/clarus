@@ -272,6 +272,23 @@ The shared library fell from 8,317,624 to 8,313,768 bytes with
 including syllable flags and consumed lengths. The [Korean tests](../tests/unit/t_ko_text.c)
 check the group boundaries, short forms and both particle contexts.
 
+#### German prefixes and stress
+
+The [word divider](../lang/de/src/morph.c) and the [stress rules](../lang/de/src/word.c)
+share the seven inseparable prefixes. The stress rules still require
+a vowel in the stem once the ending is removed. In *entgehen* the
+first syllable is unstressed, while *gehen* keeps the stress on *ge*.
+Short spellings of onsets, inflections, stems and word classes are
+stored inline. The library fell from 8,313,768 to 8,308,840 bytes
+with 169 fewer relative relocations.
+
+The word reports and syllable traces matched for all 49,899 pieces
+in the German morphology table, each in four contexts, and for
+77,028 additional prefix and onset probes. The latter include all
+65,536 pairs of bytes after *be* and all pairs of lowercase ASCII
+letters after 17 other prefixes. The [word tests](../tests/unit/t_de_word.c)
+include both genuine and apparent prefixes.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline

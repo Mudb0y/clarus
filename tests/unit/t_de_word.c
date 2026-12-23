@@ -41,6 +41,10 @@ int main(void)
     group("tuch", ".1tux");                     /* the ach-sound after a back vowel */
     group("maus", ".1m'aw's");                  /* a diphthong */
     group("beruf", ".0b@.1ruf");                /* an unstressed prefix: the stress is on the stem */
+    group("verglasen", ".0fEr.1gla.0z@n");      /* the stem begins with the cluster gl */
+    group("entgehen", ".0Ent.1ge.0@n");         /* ent- is a prefix here, ge belongs to the stem */
+    group("gehen", ".1ge.0@n");                 /* stripping the ending leaves no vowel after ge */
+    group("ente", ".1En.0t@");                  /* the apparent ent- takes the stress */
     group("hausbau", ".1h'aw's.2b'aw'");        /* a compound: primary on the first part, secondary on the next */
     return clarus_test_end();
 }
