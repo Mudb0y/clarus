@@ -289,6 +289,23 @@ in the German morphology table, each in four contexts, and for
 letters after 17 other prefixes. The [word tests](../tests/unit/t_de_word.c)
 include both genuine and apparent prefixes.
 
+#### Finnish number endings
+
+Seven [case endings](../lang/fi/src/num.c) now cover the text
+following a number, a bare ending after a colon and the inflection
+of *osa* in a fraction. The same row matches final *a* and *ä*.
+An illative after a colon takes a doubled vowel or *h* followed
+by a vowel before *n*. A following noun uses the doubled vowel
+test. Bare endings always select the cardinal form.
+
+The shared library fell from 8,308,840 to 8,306,840 bytes, including
+inline word classes and letter names. With and without the Finnish
+character table, the previous and new readers agreed on every byte
+string through length three as a bare ending. The comparisons also
+covered longer invalid inputs and 10,701,840 cases of a following
+word, including ordinals and abbreviations. The [Finnish tests](../tests/unit/t_fi_word.c)
+include both vowel harmonies and invalid endings.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline

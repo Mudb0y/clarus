@@ -60,7 +60,17 @@ int main(void)
     CHECK_EQ(fi_nsyl((const uint8_t *)"pk", 2, 0), 0);
     /* an ending of a case, as one writes it after a colon */
     CHECK(fi_case_ending(NULL, (const uint8_t *)"ssa", 3));
+    CHECK(fi_case_ending(NULL, (const uint8_t *)"ss\xE4", 3));
+    CHECK(fi_case_ending(NULL, (const uint8_t *)"STA", 3));
     CHECK(fi_case_ending(NULL, (const uint8_t *)"n", 1));
+    CHECK(fi_case_ending(NULL, (const uint8_t *)"\xF6\xF6n", 3));
+    CHECK(fi_case_ending(NULL, (const uint8_t *)"h\xE4n", 3));
+    CHECK(fi_case_ending(NULL, (const uint8_t *)"tta", 3));
+    CHECK(fi_case_ending(NULL, (const uint8_t *)"i\xE4", 2));
+    CHECK(!fi_case_ending(NULL, (const uint8_t *)"aen", 3));
+    CHECK(!fi_case_ending(NULL, (const uint8_t *)"h\0n", 3));
+    CHECK(!fi_case_ending(NULL, (const uint8_t *)"ossa", 4));
+    CHECK(!fi_case_ending(NULL, (const uint8_t *)"la", 2));
     CHECK(!fi_case_ending(NULL, (const uint8_t *)"xyz", 3));
     return clarus_test_end();
 }

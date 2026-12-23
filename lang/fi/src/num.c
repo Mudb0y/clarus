@@ -326,6 +326,35 @@ static int say_unit(clarus_front *fe, const char *key)
 
 /* ---- the case of a number, from the word after it --------------------------------------------------- */
 
+/* Back-vowel endings, also used to inflect osa in a fraction. The
+   front-vowel variants replace only the final a by ä. */
+static const struct { char ending[4], name[12]; } cases[] = {
+    { "ssa", "inessive" }, { "sta", "elative" }, { "lla", "adessive" }, { "lta", "ablative" },
+    { "lle", "allative" }, { "ksi", "translative" }, { "na", "essive" }
+};
+
+static const char *case_suffix(const uint8_t *w, size_t n, bool bare)
+{
+    uint8_t last = w[n - 1] == 0xE4 ? 'a' : w[n - 1];
+    for (size_t i = 0; i < CLARUS_COUNT(cases); i++) {
+        const char *suffix = cases[i].ending;
+        size_t k = strlen(suffix);
+
+        /* After a colon the whole input must match. In a word some
+           letters of the stem must precede the ending. */
+        if (bare ? n != k : n <= k)
+            continue;
+        if (last == (uint8_t)suffix[k - 1] && memcmp(w + n - k, suffix, k - 1) == 0)
+            return cases[i].name;
+    }
+    return NULL;
+}
+
+static bool case_vowel(uint8_t v)
+{
+    return v == 0xE4 || v == 0xF6 || (v && strchr("aeiouy", v) != NULL);
+}
+
 /* Infers grammatical case from a word's final letters (Karlsson 2018): inessive, elative,
    adessive, ablative, allative, translative, essive; final -n gives genitive (or illative after a
    doubled vowel); for ordinals, final -a/-ä after vowel/j/t gives partitive. */
@@ -333,11 +362,6 @@ static const char *case_of(const clarus_langdata *d, const uint8_t *s, size_t n,
 {
     uint8_t w[40];
     size_t m = 0, k = 0;
-    static const struct { const char *end; const char *suffix; } ends[] = {
-        { "ssa", "inessive" }, { "ss" "\344", "inessive" }, { "sta", "elative" }, { "st" "\344", "elative" },
-        { "lla", "adessive" }, { "ll" "\344", "adessive" }, { "lta", "ablative" }, { "lt" "\344", "ablative" },
-        { "lle", "allative" }, { "ksi", "translative" }, { "na", "essive" }, { "n" "\344", "essive" }
-    };
 
     while (k < n && !fi_is_letter(d, s[k]) && (s[k] == '(' || s[k] == '"' || s[k] == '\'' ||
                                                   s[k] == FI_B_LDQUO || s[k] == FI_B_LAQUO))
@@ -347,75 +371,52 @@ static const char *case_of(const clarus_langdata *d, const uint8_t *s, size_t n,
             w[m++] = fi_lower(d, s[k]);
     if (m < 3)
         return NULL;
-    for (unsigned i = 0; i < sizeof ends / sizeof ends[0]; i++) {
-        size_t e = strlen(ends[i].end);
-
-        if (m > e && memcmp(w + m - e, ends[i].end, e) == 0)
-            return ends[i].suffix;
-    }
+    const char *cs = case_suffix(w, m, false);
+    if (cs)
+        return cs;
     if (w[m - 1] == 'n') {
         uint8_t v = w[m - 2];
-        bool vowel = strchr("aeiouy", v) != NULL || v == 0xE4 || v == 0xF6;
 
-        if (vowel && m > 3 && w[m - 3] == v)
+        if (case_vowel(v) && m > 3 && w[m - 3] == v)
             return "illative";                      /* -aan, -een, -iin, ... */
         return "genitive";
     }
     if (ordinal && (w[m - 1] == 'a' || w[m - 1] == 0xE4)) {
         uint8_t v = w[m - 2];
 
-        if (strchr("aeiouyj", v) != NULL || v == 't' || v == 0xE4 || v == 0xF6)
+        if (case_vowel(v) || v == 'j' || v == 't')
             return "partitive";
     }
     return NULL;
 }
 
-/* The case a bare ending names (what follows the colon in `3:ssa`), or NULL if it is no case ending. The
-   endings are the case endings of the singular as the grammar lists them (Karlsson 2018, the cases of the
-   noun): the inessive, elative, adessive, ablative, allative, translative and essive in both harmonies, the
-   genitive n, the illative as a long vowel or h and a vowel with n, the partitive a, ta and tta in both
-   harmonies, and the partitive of the plural, ia. *ordinal is always false: no ending makes the number
-   an ordinal by itself. */
-static const char *ending_case_o(const clarus_langdata *d, const uint8_t *s, size_t n, bool *ordinal)
+/* An ending after a colon, as in 3:ssa, names the case of a cardinal.
+   Short endings are unambiguous here. The illative takes a doubled
+   vowel or h plus a vowel before n. */
+static const char *ending_case(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
-    static const struct { char end[4], cs[12]; } list[] = {
-        { "ssa", "inessive" }, { "ss" "\344", "inessive" }, { "sta", "elative" }, { "st" "\344", "elative" },
-        { "lla", "adessive" }, { "ll" "\344", "adessive" }, { "lta", "ablative" }, { "lt" "\344", "ablative" },
-        { "lle", "allative" }, { "ksi", "translative" }, { "na", "essive" }, { "n" "\344", "essive" },
-        { "n", "genitive" },
-        { "aan", "illative" }, { "een", "illative" }, { "iin", "illative" }, { "oon", "illative" },
-        { "uun", "illative" }, { "yyn", "illative" }, { "\xE4\xE4n", "illative" }, { "\xF6\xF6n", "illative" },
-        { "han", "illative" }, { "hen", "illative" }, { "hin", "illative" }, { "hon", "illative" },
-        { "hun", "illative" }, { "hyn", "illative" }, { "h" "\344n", "illative" }, { "h" "\366n", "illative" },
-        { "a", "partitive" }, { "\xE4", "partitive" }, { "ta", "partitive" }, { "t" "\344", "partitive" },
-        { "tta", "partitive" }, { "tt" "\344", "partitive" }, { "ia", "partitive" }, { "i" "\344", "partitive" }
-    };
-    uint8_t w[8];
-
-    *ordinal = false;
-    if (n == 0 || n > sizeof w)
+    uint8_t w[3];
+    if (!n || n > sizeof w)
         return NULL;
     for (size_t i = 0; i < n; i++)
         w[i] = fi_lower(d, s[i]);
-    for (unsigned i = 0; i < sizeof list / sizeof list[0]; i++)
-        if (strlen(list[i].end) == n && memcmp(list[i].end, w, n) == 0)
-            return list[i].cs;
-    return NULL;
+
+    if (n == 1 && w[0] == 'n')
+        return "genitive";
+    if (n == 3 && w[2] == 'n' && case_vowel(w[1]) && (w[0] == w[1] || w[0] == 'h'))
+        return "illative";
+    if (w[n - 1] == 'a' || w[n - 1] == 0xE4) {
+        /* Partitive -a, -ta, -tta or plural -ia in either harmony. */
+        if (n == 1 || (n == 2 && (w[0] == 't' || w[0] == 'i')) ||
+            (n == 3 && w[0] == 't' && w[1] == 't'))
+            return "partitive";
+    }
+    return case_suffix(w, n, true);
 }
 
 bool fi_case_ending(const clarus_langdata *d, const uint8_t *s, size_t n)
 {
-    bool o;
-
-    return ending_case_o(d, s, n, &o) != NULL;
-}
-
-static const char *ending_case(const clarus_langdata *d, const uint8_t *s, size_t n)
-{
-    bool o;
-    const char *c = ending_case_o(d, s, n, &o);
-
-    return o ? NULL : c;
+    return ending_case(d, s, n) != NULL;
 }
 
 static void next_word(clarus_front *fe, const uint8_t **s, size_t *n)
@@ -865,19 +866,16 @@ static int say_after(clarus_front *fe, const follow *jf, const follow *nf, bool 
 
 /* Compound fraction expression: numerator cardinal + denominator ordinal + inflected `osa`
    (Karlsson 2018), joined into one word at component boundaries. */
-static void part_word(const char *cs, char out[16])
+static const char *part_ending(const char *cs)
 {
-    static const struct { const char *cs, *end; } ends[] = {
-        { "genitive", "n" }, { "inessive", "ssa" }, { "elative", "sta" }, { "illative", "an" },
-        { "adessive", "lla" }, { "ablative", "lta" }, { "allative", "lle" }, { "essive", "na" },
-        { "translative", "ksi" }
-    };
-    const char *e = "a";                        /* the partitive after a number other than one */
-
-    for (unsigned i = 0; i < sizeof ends / sizeof ends[0]; i++)
-        if (strcmp(ends[i].cs, cs) == 0)
-            e = ends[i].end;
-    snprintf(out, 16, "osa%s", e);
+    if (strcmp(cs, "genitive") == 0)
+        return "n";
+    if (strcmp(cs, "illative") == 0)
+        return "an";
+    for (size_t i = 0; i < CLARUS_COUNT(cases); i++)
+        if (strcmp(cases[i].name, cs) == 0)
+            return cases[i].ending;
+    return "a";                              /* the partitive after a number other than one */
 }
 
 static int say_fraction_word_with(clarus_front *fe, uint64_t a, uint64_t b, const char *cs, nb *o)
@@ -896,13 +894,11 @@ static int say_fraction_word_with(clarus_front *fe, uint64_t a, uint64_t b, cons
     if ((rc = spell(d, (const uint8_t *)"ordinal", 7, b, o, 0)) != 0)
         return rc;
     put(o, JOIN);
-    {
-        char pw[16];
-
-        part_word(cs, pw);
-        for (const char *p = pw; *p != 0; p++)
-            put(o, (uint8_t)*p);
-    }
+    put(o, 'o');
+    put(o, 's');
+    put(o, 'a');
+    for (const char *p = part_ending(cs); *p; p++)
+        put(o, (uint8_t)*p);
     return say_text(fe, o);
 }
 
@@ -1340,11 +1336,10 @@ static int try_number(clarus_front *fe, const clarus_tok *tok)
 
         /* a case ending: the number in that case, whole */
         if (!fi_is_digit(d, s[k + 1])) {
-            bool ord = false;
-            const char *cs = ending_case_o(d, s + k + 1, m, &ord);
+            const char *cs = ending_case(d, s + k + 1, m);
 
             if (cs != NULL && all_digits(d, s, k) && !(s[0] == '0' && k > 1) && sign == 0) {
-                snprintf(set, sizeof set, "%s-%s", ord ? "ordinal" : "cardinal", cs);
+                snprintf(set, sizeof set, "cardinal-%s", cs);
                 rc = say_set(fe, set, value_of(s, k));
                 return rc != 0 ? rc : 1;
             }

@@ -418,7 +418,7 @@ static int say_name(clarus_front *fe, const char *name, unsigned flags)
    Finnish alphabet as Karlsson 2018 gives them, notices/cite/karlsson-2018.txt), by the letter's base. */
 static const char *letter_name(uint8_t c)
 {
-    static const char *const names[26] = {
+    static const char names[26][11] = {
         "aa", "bee", "see", "dee", "ee", "\344f", "gee", "hoo", "ii", "jii", "koo", "\344l", "\344m",
         "\344n", "oo", "pee", "kuu", "\344r", "\344s", "tee", "uu", "vee", "kaksoisvee", "\344ks", "yy", "tset"
     };

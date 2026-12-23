@@ -26,7 +26,7 @@ typedef enum {
 /* Closed-class accent properties for table/func tags (default level and nuclear eligibility). */
 enum { LV_WEAK = 0, LV_ZERO, LV_ONE, LV_NUC };
 
-static const struct { const char *name; fi_class cls; uint8_t level; bool nuclear; } class_names[] = {
+static const struct { char name[11]; fi_class cls; uint8_t level; bool nuclear; } class_names[] = {
     { "pers", FC_PERS, LV_WEAK, false }, { "pers-gen", FC_PERS_GEN, LV_ZERO, true },
     { "dem-near", FC_DEM_NEAR, LV_WEAK, false }, { "dem-far", FC_DEM_FAR, LV_ZERO, false },
     { "dem-se", FC_DEM_SE, LV_WEAK, false }, { "olla", FC_OLLA, LV_ZERO, false },
@@ -64,7 +64,7 @@ static unsigned class_index(fi_class c)
    clitics are treated as focused content words. */
 static fi_class class_of(const clarus_langdata *d, const uint8_t *w, size_t n)
 {
-    static const char *const clitics[] = { "ko", "k\xF6", "pa", "p\xE4" };
+    static const char clitics[][3] = { "ko", "k\xF6", "pa", "p\xE4" };
     fi_class c;
 
     if (!fi_conv(3))
