@@ -37,6 +37,18 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+#### Decoding the instruction streams
+
+The rANS decoder limits both bit frequencies to at least two. A
+single unsigned range check keeps the corrections off the usual
+path. Replaying all 45 sections with the size-optimized decoder
+took 640 ms versus 703 ms before this change. A branchless refill
+and extra inlining of the symbol loop were slower. In five
+interleaved rounds with 15 warm repeats, first-use CPU summed over
+the languages fell from 1,833 to 1,762 ms. Warm CPU went from
+74.91 to 74.63 ms. The library grew by 64 bytes. All packed bytes
+were unchanged.
+
 #### Common comparisons and feature slots
 
 In 43 of 45 sections, [format 10](FORMATS.md#59-compiled-clm-layout)

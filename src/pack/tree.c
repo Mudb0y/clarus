@@ -121,9 +121,16 @@ static inline uint32_t mix(const prediction *m, uint32_t split, counts v, unsign
     unsigned zeros = v & 63u, total = weight + (v >> 6);
     uint32_t sum = weight * split + SCALE * zeros;
     split = (sum * m->reciprocal[total] + (1u << 18)) >> 19;
-    if (split < 2)
-        return 2;
-    return split > SCALE - 2 ? SCALE - 2 : split;
+    /* Both tails need a minimum frequency of two. Almost every blend
+       is already in range. Keep the two clamps off the per-bit path. */
+    bool outside = split - 2u > SCALE - 4u;
+#if defined(__GNUC__) || defined(__clang__)
+    if (__builtin_expect(outside, 0))
+#else
+    if (outside)
+#endif
+        return split < 2 ? 2 : SCALE - 2;
+    return split;
 }
 
 /* Specialize the loop for the contexts available at each call site
