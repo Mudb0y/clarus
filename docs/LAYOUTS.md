@@ -781,6 +781,31 @@ Seven paired rounds pinned to one CPU with 16 repeats gave
 warm. All expanded sections, diagnostic dumps, 576 voice cases,
 150 stage traces and five kernel speech hashes matched.
 
+#### Using earlier comparisons
+
+If a condition already fixes the next sound, another test of that
+sound is unlikely. If the duration must be below 50, a later test
+against 60 adds no information. The compiler now tries
+[discounting these tests](FORMATS.md#59-compiled-clm-layout)
+when storing instruction codes. It compares equality, signed thresholds
+and the first 127 sets of sounds. It keeps exceptions encodable. Two
+discounted comparisons actually occurred in the 45 sections.
+
+Caching the relationships once per section required at most 1,441
+entries. The cache fits in the same decoder workspace as before.
+Deferring each update until another comparison follows skips both
+the update and its reversal for a direct answer. Applying the same
+discount as for repeated tests saved 27,251 bytes in replay.
+Giving an empty group less weight brought that to 29,162 bytes.
+
+All 43 eligible sections chose the extension. Against `bf2b24d`,
+stored instructions fell from 2,943,911 to 2,914,749 bytes,
+family data from 7,103,296 to 7,074,832 and the native library
+from 8,062,040 to 8,034,680. Seven paired rounds on one CPU under
+load gave 2,465 to 2,566 ms summed first-use CPU and 73.86 to
+73.51 ms warm. All 302 expanded sections, 15 diagnostic dumps,
+576 voice cases, 150 stage traces and five kernel hashes matched.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

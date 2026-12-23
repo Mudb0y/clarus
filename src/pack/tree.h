@@ -25,6 +25,7 @@ typedef struct clarus_tree_streams {
     bool dense;             /* eight ordinary tags per operator */
     bool slim;              /* six bytes per direct mask instead of eight */
     bool guard_index;       /* guard-indexed rules permit the depth predictor */
+    const uint8_t *guards;  /* dense feature map and short tests at the end of INT */
 } clarus_tree_streams;
 
 enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };
@@ -40,8 +41,8 @@ typedef struct clarus_tag_keys {
 
 #ifdef CLARUS_HOST_TOOL
 typedef struct clarus_tree_rules {
-    size_t original, before_branch, history_saving, shape_saving, argument_saving, calibration_saving;
-    bool branch, pooled, feature_tail, by_depth, discount, scoped, longer, shape_context, relative, calibrated;
+    size_t original, before_branch, history_saving, shape_saving, argument_saving, calibration_saving, constraint_saving;
+    bool branch, pooled, feature_tail, by_depth, discount, scoped, longer, shape_context, relative, calibrated, constrained;
     uint16_t step[TREE_STEPS];
     uint32_t hits[TREE_STEPS];
     unsigned count;

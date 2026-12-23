@@ -1162,6 +1162,54 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         }
     }
 
+    /* Restore INT before decoding the instruction columns. The guard
+       predictor can use its dense feature map and short comparisons. */
+    for (int t = 0; t < ntab; t++) {
+        if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL ||
+            t == CLM_T_YES)
+            continue;
+        if (tbytes[t] == 0)
+            continue;
+        if (t == CLM_T_BITS && pooled)
+            continue;
+        if (t == CLM_T_SHAPE && clm_time16(format)) {
+            uint32_t end = 0;
+            if (tn[t] > enc_len - pos || tn[CLM_T_TFORM] > UINT16_MAX)
+                return CLARUS_E_DATA;
+            for (uint32_t i = 0; i < tn[t]; i++) {
+                unsigned length = src[pos++];
+                end += length;
+                if (length > CLARUS_CLM_SHAPE_MAX || end > tn[CLM_T_TFORM])
+                    return CLARUS_E_DATA;
+                fl_wr16(dst + toff[t] + 2u * i, (uint16_t)end);
+            }
+            if (end != tn[CLM_T_TFORM])
+                return CLARUS_E_DATA;
+            continue;
+        }
+        if (t == CLM_T_BITS && (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS) {
+            if (!decode_sets(src, enc_len, &pos, dst + toff[CLM_T_SET], tn[CLM_T_SET],
+                             dst + toff[t], (size_t)tbytes[t]))
+                return CLARUS_E_DATA;
+            continue;
+        }
+#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
+        if (t == CLM_T_INT && columns) {
+            if (!decode_contours(src, enc_len, &pos, dst + toff[CLM_T_OUT], tn[CLM_T_OUT],
+                                 dst + toff[t], tn[t], bands))
+                return CLARUS_E_DATA;
+            continue;
+        }
+#endif
+        if (tbytes[t] > enc_len - pos)
+            return CLARUS_E_DATA;
+        memcpy(dst + toff[t], src + pos, (size_t)tbytes[t]);
+        pos += (size_t)tbytes[t];
+    }
+
+    if (pos != enc_len)
+        return CLARUS_E_DATA;
+
     if (tree) {
         if (!bytes)
             return CLARUS_E_DATA;
@@ -1173,6 +1221,9 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || rows,
             .dense = clm_dense_format(format),
+            .guards = clm_dense_format(format) && tn[CLM_T_INT] >= clm_dictionary_words(format)
+                ? dst + toff[CLM_T_INT] + (size_t)tbytes[CLM_T_INT] - 4u * clm_dictionary_words(format)
+                : NULL,
             .slim = clm_slim_format(format),
             .mask_bits = mask_bits,
             .guard_index = clm_guard_index(format),
@@ -1236,53 +1287,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
 #endif
     }
     free(expanded);
-    if (rc != CLARUS_E_OK)
-        return rc;
-
-    for (int t = 0; t < ntab; t++) {
-        if (t == CLM_T_NODE || t == CLM_T_SET || t == CLM_T_RECOFF || t == CLM_T_RECVAL ||
-            t == CLM_T_YES)
-            continue;
-        if (tbytes[t] == 0)
-            continue;
-        if (t == CLM_T_BITS && pooled)
-            continue;
-        if (t == CLM_T_SHAPE && clm_time16(format)) {
-            uint32_t end = 0;
-            if (tn[t] > enc_len - pos || tn[CLM_T_TFORM] > UINT16_MAX)
-                return CLARUS_E_DATA;
-            for (uint32_t i = 0; i < tn[t]; i++) {
-                unsigned length = src[pos++];
-                end += length;
-                if (length > CLARUS_CLM_SHAPE_MAX || end > tn[CLM_T_TFORM])
-                    return CLARUS_E_DATA;
-                fl_wr16(dst + toff[t] + 2u * i, (uint16_t)end);
-            }
-            if (end != tn[CLM_T_TFORM])
-                return CLARUS_E_DATA;
-            continue;
-        }
-        if (t == CLM_T_BITS && (codec & ~CLARUS_PK_TARGET_PAIRS) == CLARUS_PK_CODEC_TREE_SETS) {
-            if (!decode_sets(src, enc_len, &pos, dst + toff[CLM_T_SET], tn[CLM_T_SET],
-                             dst + toff[t], (size_t)tbytes[t]))
-                return CLARUS_E_DATA;
-            continue;
-        }
-#if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-        if (t == CLM_T_INT && columns) {
-            if (!decode_contours(src, enc_len, &pos, dst + toff[CLM_T_OUT], tn[CLM_T_OUT],
-                                 dst + toff[t], tn[t], bands))
-                return CLARUS_E_DATA;
-            continue;
-        }
-#endif
-        if (tbytes[t] > enc_len - pos)
-            return CLARUS_E_DATA;
-        memcpy(dst + toff[t], src + pos, (size_t)tbytes[t]);
-        pos += (size_t)tbytes[t];
-    }
-
-    return pos == enc_len ? CLARUS_E_OK : CLARUS_E_DATA;
+    return rc;
 }
 
 /* ---- TABLE_V2 decoder ------------------------------------------------------------------------ */

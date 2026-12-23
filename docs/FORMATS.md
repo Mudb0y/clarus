@@ -1054,8 +1054,8 @@ compression only.
 **Column extensions.** In compact depth groups with at least one
 step, an optional little-endian word appears just before the step
 list. Its high byte is `0x50`, beyond the largest valid step. The low
-byte combines 1 for ending counts, 2 for relative arguments and
-4 for guard calibration. Zero and unknown flags are invalid.
+byte combines 1 for ending counts, 2 for relative arguments,
+4 for guard calibration and 8 for implied comparisons. Zero and unknown flags are invalid.
 The marker does not count as a step and leaves the first step's
 older-list flag available.
 
@@ -1116,6 +1116,27 @@ For each input add the difference times that input divided by 32768
 to its weight. Round the change to nearest, breaking ties toward
 positive values. Limit each resulting weight to −8192 through 8192.
 Both sides start fresh for each section.
+
+**Implied comparisons.** Bit 3 requires bit 0, open-guard discounts
+and the dense dictionary. Before reading the first opcode, restore
+the feature map and short tests from INT. For each side of an open
+guard reduce the available mass of other tests of the same feature.
+
+- True equality discounts every other known tag for the feature.
+- True `x < a` discounts short `x < b` and `x == b` when `b >= a`.
+  The false side discounts thresholds at or below `a` and equalities
+  strictly below `a`. Compare signed arguments.
+- With scoped masks, compare short set tests in the first 127 masks.
+  Membership discounts disjoint sets and supersets. Non-membership
+  discounts subsets.
+
+Visit sides in byte order (false 0–127 then true 128–255), then other
+tags in increasing order. Skip the tag itself and entries with a literal
+feature extension. Cache the first 1,500 implied tags. Count overlapping
+discounts and restore the current mass when the last discount expires.
+Use `M = 9 L(total) + 14 (L(available) - L(total))` in this mode,
+with −768 as the difference for an empty side. Even a discounted
+comparison has a positive probability.
 
 The compiler tries each extension on the best complete encoding so
 far. All enabled extensions share the same two bytes.

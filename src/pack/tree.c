@@ -22,7 +22,7 @@ enum {
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
     FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
     EXTENSION = 0x5000,  /* extended header in place of an invalid step */
-    SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4,
+    SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8,
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
@@ -35,7 +35,7 @@ typedef uint16_t counts;
 /* A complete short guard rarely occurs twice in the same condition.
    Discount its recent frequency while that guard is open. Retain a
    small probability for repeats, including redundant and nested guards.
-   Ordinary tags can take many arguments and always keep their weight. */
+   An optional extension also discounts tests implied by open guards. */
 enum { SHORT_TAG = 24, PERIOD = 32, OP_LIMIT = 14, UNIT = 32, BOUND = 11 * UNIT };
 /* Largest count state is (OP_LIMIT << 6) | OP_LIMIT. The first
    127 mask IDs are literal in the filtered IN column (CLM_HOT_SETS). */
@@ -67,7 +67,13 @@ typedef struct answer_history {
     uint8_t old[OLDER][5];
 } answer_history;
 
+typedef struct guard_limits {
+    uint16_t start[257];
+    uint8_t skip[1500];
+} guard_limits;
+
 typedef struct shape_history {
+    guard_limits limits;
     counts nearest[3][256], levels[DEPTH + 1], overall;
     counts group[8][256];
 } shape_history;
@@ -125,7 +131,7 @@ typedef struct coder {
     const prediction *model;
     bool failed;
     bool use_rules, branch, pooled, feature_tail, compact, by_depth;
-    bool discount, scoped, longer, shape_context, relative, calibrated;
+    bool discount, scoped, longer, shape_context, relative, calibrated, constrained;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -216,7 +222,7 @@ static void open_guard(guard_history *g, unsigned op)
         g->clock = 0;
     }
     g->clock++;
-    int change = 2;
+    int change = g->open[id] ? 0 : 2;
     if (id >= SHORT_TAG)
         change = g->open[id]++ ? 0 : -(int)g->all[op];
     for (unsigned j = op; j; j >>= 1) {
@@ -396,12 +402,14 @@ static unsigned from_odds(const uint16_t *split, int score)
 
 /* Combine the usual depth and side estimate with the recent opcode
    distribution. Compare the available fraction on the two sides of
-   this bit. A wholly discounted side keeps 1/64 of its usual weight. */
-static int mass_score(const guard_history *g, unsigned i)
+   this bit. With implied tests, a wholly discounted side is very
+   unlikely. Keep the usual positive lower bound on its frequency. */
+static int mass_score(const guard_history *g, unsigned i, bool constrained)
 {
     int total = g->log2[g->all[i]];
-    int available = g->available[i] ? g->log2[g->available[i]] : total - 6 * UNIT;
-    return 10 * total + 16 * (available - total);
+    int difference = g->available[i] ? g->log2[g->available[i]] - total :
+                     constrained ? -24 * UNIT : -6 * UNIT;
+    return constrained ? 9 * total + 14 * difference : 10 * total + 16 * difference;
 }
 
 /* The odds for different bit prefixes can lean in different
@@ -422,7 +430,8 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
     unsigned prefix = 1;
     for (unsigned i = 7; i-- > 0;) {
         counts a = p->op[prefix], b = group[prefix], d = side[prefix];
-        int score = mass_score(g, 2 * prefix) - mass_score(g, 2 * prefix + 1);
+        int score = mass_score(g, 2 * prefix, c->constrained) -
+                    mass_score(g, 2 * prefix + 1, c->constrained);
         int16_t *w = g->correction[prefix];
         int balance = 0;
         /* Each prefix gets its own blend of the shared, depth and
@@ -763,6 +772,80 @@ static uint64_t read_mask(const uint8_t *src, unsigned width, unsigned id)
     return mask & (UINT64_MAX >> (64 - width));
 }
 
+/* A comparison can make others on the same feature redundant. Discount
+   their codes on this side of the condition, without ruling them out.
+   The seven ordinary tags have known features but variable arguments.
+   Only short tests have a known threshold or set. */
+static unsigned guard_feature(const uint8_t *dict, unsigned id)
+{
+    if (id < SHORT_TAG)
+        return (id & 7u) == 7u ? 256u : dict[id];
+    return dict[SHORT_TAG + 4 * (id - SHORT_TAG)];
+}
+
+static unsigned guard_arg(const uint8_t *test)
+{
+    return test[2] | ((unsigned)test[3] << 8);
+}
+
+static bool implied(const uint8_t *dict, const uint8_t *masks, unsigned width,
+                    unsigned op, unsigned other)
+{
+    unsigned id = op & 127u;
+    bool yes = (op & 128u) != 0;
+    if (id == other || guard_feature(dict, id) != guard_feature(dict, other))
+        return false;
+    if (id < SHORT_TAG)
+        return yes && id >= 16u && (id & 7u) != 7u;
+    const uint8_t *a = dict + SHORT_TAG + 4 * (id - SHORT_TAG);
+    if (a[1] == 3) /* equality fixes the entire feature */
+        return yes;
+    if (other < SHORT_TAG)
+        return false;
+    const uint8_t *b = dict + SHORT_TAG + 4 * (other - SHORT_TAG);
+    if (a[1] == 2 && (b[1] == 2 || b[1] == 3)) {
+        /* Bias signed thresholds into unsigned order. x >= t can
+           still satisfy x == t, unlike x < t. */
+        unsigned x = guard_arg(a) ^ 32768u, y = guard_arg(b) ^ 32768u;
+        return yes ? x <= y : (b[1] == 2 ? x >= y : x > y);
+    }
+    if (a[1] == 1 && b[1] == 1 && masks && guard_arg(a) < HOT_MASKS && guard_arg(b) < HOT_MASKS) {
+        uint64_t x = read_mask(masks, width, guard_arg(a));
+        uint64_t y = read_mask(masks, width, guard_arg(b));
+        return yes ? !(x & y) || !(x & ~y) : !(y & ~x);
+    }
+    return false;
+}
+
+/* Cache both sides once per section. The fixed budget fits the spare
+   space alongside the ending counts. A full cache just stops adding
+   discounts. The stream still represents every comparison. */
+static void prepare_limits(guard_limits *limits, const uint8_t *dict, const uint8_t *masks, unsigned width)
+{
+    unsigned n = 0;
+    for (unsigned op = 0; op < 256; op++) {
+        limits->start[op] = (uint16_t)n;
+        for (unsigned j = 0; j < 128 && n < sizeof limits->skip; j++)
+            if (implied(dict, masks, width, op, j))
+                limits->skip[n++] = (uint8_t)j;
+    }
+    limits->start[256] = (uint16_t)n;
+}
+
+static void apply_limits(prediction *p, unsigned op, bool enter)
+{
+    const guard_limits *limits = &p->endings.path.limits;
+    guard_history *g = &p->extra.short_op.history;
+    for (unsigned j = limits->start[op]; j < limits->start[op + 1]; j++) {
+        unsigned id = limits->skip[j];
+        if (enter ? g->open[id]++ : --g->open[id])
+            continue;
+        int mass = g->all[128 + id];
+        for (unsigned k = 128 + id; k; k >>= 1)
+            g->available[k] = (uint8_t)(g->available[k] + (enter ? -mass : mass));
+    }
+}
+
 static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s, uint64_t allowed)
 {
     operand_history *m = &p->extra.short_op.operands;
@@ -955,6 +1038,10 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
         if (c->failed)
             return false;
     }
+    if (c->constrained) {
+        const uint8_t *masks = c->scoped ? (c->src ? s->mask_dst : s->mask_src) : NULL;
+        prepare_limits(&p->endings.path.limits, s->guards, masks, p->extra.short_op.operands.width);
+    }
     for (uint32_t i = 0; i < s->nodes; i++) {
         uint8_t *byte = s->data[TREE_SHAPE] + i / 8u;
         unsigned shift = 7u - i % 8u;
@@ -985,16 +1072,28 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             unsigned span = c->longer && depth ? (i - p->answers.longer.start[depth - 1]) / 2u : 0;
             if (!leaf(c, p, s, &last, (unsigned)history >> 1, parent, run++, span))
                 return false;
-            while (depth && !(p->parent[depth - 1] & 128u)) {
+            /* Apply limits only on entry to another test. A side that
+               led directly to this answer never needed them. Every
+               enclosing side beyond the first did contain a test. */
+            bool nested = false;
+            while (depth) {
+                unsigned op = p->parent[depth - 1];
+                if (nested && c->constrained)
+                    apply_limits(p, op, false);
+                if (op & 128u) {
+                    p->parent[depth - 1] &= 127u;
+                    break;
+                }
                 depth--;
                 if (c->discount)
-                    close_guard(&p->extra.short_op.history, p->parent[depth]);
+                    close_guard(&p->extra.short_op.history, op);
+                nested = true;
             }
-            if (depth)
-                p->parent[depth - 1] &= 127u;
         } else {
             uint8_t op, feat, arg;
 
+            if (depth && c->constrained)
+                apply_limits(p, parent, true);
             if (depth == DEPTH || !opcode(c, p, s, parent, depth, &op))
                 return false;
             run = 0;
@@ -1125,12 +1224,13 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.use_rules = true;
         c.branch = rules->branch;
         c.by_depth = rules->by_depth;
-        c.discount = rules->discount || rules->calibrated;
+        c.discount = rules->discount || rules->calibrated || rules->constrained;
         c.scoped = rules->scoped;
         c.longer = rules->longer;
         c.shape_context = rules->shape_context;
         c.relative = rules->relative;
         c.calibrated = rules->calibrated;
+        c.constrained = rules->constrained;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -1152,7 +1252,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     /* The leading state is below 2^31. Its unused high bit distinguishes
        a rule header from the original stream, including in old fixtures. */
     unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
-                     (c.calibrated ? CALIBRATED : 0u);
+                     (c.calibrated ? CALIBRATED : 0u) | (c.constrained ? CONSTRAINED : 0u);
     size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
@@ -1272,7 +1372,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
        including the marker that they share. Keep the earlier guard
        choice for the size report even if calibration adds discounts. */
     if (candidate && rules->count && rules->by_depth && streams.compact) {
-        for (unsigned pass = 0; pass < 3; pass++) {
+        for (unsigned pass = 0; pass < 4; pass++) {
             clarus_tree_rules trial = *rules;
             size_t *saving;
             if (pass == 0) {
@@ -1283,11 +1383,16 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
                     continue;
                 trial.relative = true;
                 saving = &trial.argument_saving;
-            } else {
+            } else if (pass == 2) {
                 if (!streams.dense || !streams.indexed)
                     continue;
                 trial.calibrated = true;
                 saving = &trial.calibration_saving;
+            } else {
+                if (!streams.guards || !streams.dense || !streams.indexed || !trial.shape_context)
+                    continue;
+                trial.constrained = true;
+                saving = &trial.constraint_saving;
             }
             size_t n = encode(streams, candidate, size, NULL, &trial);
             if (n && n < size) {
@@ -1336,12 +1441,15 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
         if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
-            if (!src[1] || (src[1] & ~(unsigned)(SHAPE_CONTEXT | RELATIVE | CALIBRATED)) ||
-                ((src[1] & CALIBRATED) && !c.discount) || length < 7u + c.nstep * 2u)
+            if (!src[1] || (src[1] & ~(unsigned)(SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED)) ||
+                ((src[1] & (CALIBRATED | CONSTRAINED)) && !c.discount) || length < 7u + c.nstep * 2u)
                 return CLARUS_E_DATA;
             c.shape_context = (src[1] & SHAPE_CONTEXT) != 0;
             c.relative = (src[1] & RELATIVE) != 0;
             c.calibrated = (src[1] & CALIBRATED) != 0;
+            c.constrained = (src[1] & CONSTRAINED) != 0;
+            if (c.constrained && (!streams.guards || !streams.dense || !c.shape_context))
+                return CLARUS_E_DATA;
             c.pos += 2;
         }
         for (unsigned i = 0; i < c.nstep; i++, c.pos += 2) {

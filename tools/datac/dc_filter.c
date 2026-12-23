@@ -785,6 +785,9 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             .nodes = n_nodes,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format),
             .dense = clm_dense_format(format),
+            .guards = clm_dense_format(format) && tn[CLM_T_INT] >= clm_dictionary_words(format)
+                ? sec + toff[CLM_T_INT] + (size_t)tbytes[CLM_T_INT] - 4u * clm_dictionary_words(format)
+                : NULL,
             .slim = clm_slim_format(format),
             .mask_bits = mask_bits,
             .guard_index = clm_guard_index(format),
@@ -4246,7 +4249,9 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
             fprintf(fp, "  instruction stream includes %u direct masks\n", (unsigned)stats->direct);
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
         size_t guard_size = tree_len + r->history_saving + r->shape_saving +
-                            r->argument_saving + r->calibration_saving;
+                            r->argument_saving + r->calibration_saving + r->constraint_saving;
+        if (r->constrained)
+            fprintf(fp, "  discounting implied tests saved %zu bytes\n", r->constraint_saving);
         if (r->calibrated)
             fprintf(fp, "  correcting guard odds by prefix saved %zu bytes\n", r->calibration_saving);
         if (r->relative)

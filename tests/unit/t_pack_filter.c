@@ -1038,6 +1038,40 @@ static void test_guard_discount(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+/* A known equality fixes feature 4. A nested signed threshold and
+   even a repeated explicit equality on that feature must still decode.
+   Later guards exercise the other side and restoration of the counts. */
+static void test_guard_limits(void)
+{
+    uint8_t encoded[] = {
+        0xA1, 0x0D, 0x50, 0x01, 0x80, 0x29, 0xA0, 0xC6, 0x45, 0xA4, 0x8C, 0xF3,
+        0x0F, 0x98, 0x1D, 0x40, 0xD4, 0x62, 0x57, 0x31, 0x8C, 0x75, 0x62, 0xB0,
+        0x51
+    };
+    static const uint8_t guards[440] = {
+        [16] = 4, [24] = 4, 3, 1, 0, 4, 2, 255, 255, 4, 2, 1, 0
+    };
+    const uint8_t tests[] = { 152, 153, 154, 144, 152, 144, 153, 154 };
+    uint8_t shape[3], op[8], eq[2], leaf[9];
+    clarus_tree_streams streams = {
+        .nodes = 17, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, op, NULL, NULL, eq, leaf },
+        .size = { sizeof shape, sizeof op, 0, 0, sizeof eq, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.guards = guards;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK(memcmp(op, tests, sizeof tests) == 0);
+    CHECK(shape[0] == 15 && shape[1] == 51 && shape[2] == 128);
+    CHECK(eq[0] == 2 && eq[1] == 2);
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], 0);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    encoded[1] &= 0xfe;  /* the cache shares space with the ending counts */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 static void test_shape_context(void)
 {
     /* The longest supported chain, then 257 answers cycling 1..8.
@@ -2914,6 +2948,7 @@ int main(void)
     test_short_guards();
     test_guard_discount();
     test_shape_context();
+    test_guard_limits();
     test_relative_thresholds();
     test_masks_in_scope();
     test_older_answers();
