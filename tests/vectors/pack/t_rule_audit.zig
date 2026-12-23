@@ -36,6 +36,21 @@ pub fn main(init: std.process.Init) !void {
     const none = try t.run(&.{ dc, "--audit-rules", pack }, .{});
     if (none.status != 1 or std.mem.find(u8, none.stderr, "no model rule outputs") == null)
         t.report("accepted inventory alone {s} {s}", .{ none.stdout, none.stderr });
+
+    // Two sibling stubs still refer to one stored inventory. The report
+    // must count it once and leave the emitted bundle untouched.
+    const bundle = t.tmpPath("bundle.c");
+    const first = t.fmt("kokr={s}", .{pack});
+    const second = t.fmt("ko2={s}", .{pack});
+    const plain = try t.run(&.{ dc, "--bundle", "-o", bundle, first, second }, .{});
+    if (plain.status != 0) t.fatal("could not bundle inventory {s}", .{plain.stderr});
+    const original = try t.read(bundle);
+    const report = try t.run(&.{ dc, "--bundle", "--rules", "-o", bundle, first, second }, .{});
+    if (report.status != 0 or std.mem.count(u8, report.stdout, "family ko  raw=") != 1 or
+        std.mem.find(u8, report.stdout, "  instructions=0  spelling=0\n") == null or
+        !std.mem.eql(u8, original, try t.read(bundle)))
+        t.report("bad inventory size report {s} {s}", .{ report.stdout, report.stderr });
+
     try t.write(pack, "incomplete");
     const bad = try t.run(&.{ dc, "--audit-rules", pack }, .{});
     if (bad.status != 1) t.report("accepted broken pack", .{});

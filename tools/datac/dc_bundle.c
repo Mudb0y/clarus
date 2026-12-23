@@ -396,6 +396,15 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
         tot_weights += fams[f].weight_size;
     }
     if (report) {
+        /* Sibling packs share a stream. Count its bytes once, at the same
+           boundary as the library, excluding alignment and pack stubs. */
+        for (uint32_t f = 0; f < nfam; f++) {
+            const fam_chunk *ch = &fams[f];
+            size_t stored = ch->comp_size ? ch->comp_size : ch->raw_size;
+
+            fprintf(report, "family %s  raw=%zu  stored=%zu  instructions=%zu  spelling=%zu\n",
+                    ch->fam, ch->raw_size, stored, ch->tree_size - ch->weight_size, ch->weight_size);
+        }
         if (tot_weights)
             fprintf(report, "%zu bytes in separate spelling weight streams\n", tot_weights);
         fprintf(report, "%zu stored family bytes, including %zu bytes in separate instruction streams\n",

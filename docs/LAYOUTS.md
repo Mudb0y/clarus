@@ -375,11 +375,17 @@ not measure CPU time.
 
 To compare pack sizes, instructions and speech, run the following
 commands from the checkout. The compiler audit
-names the largest fused output of each stage in each pack. The last
-line of each `rules.txt` reports the stored family and separate instruction stream sizes.
+names the largest fused output of each stage in each pack. The end
+of `rules.txt` reports the size of each language family in bytes.
+Locales sharing a dictionary or a program count that data once.
+`raw` measures the expanded family, and `stored` counts its bytes in
+the library before alignment. The `instructions` and `spelling` columns
+are included in `stored`. Subtract both to see how much remains in
+the shared stream. The totals exclude directory stubs and code.
 
 ```sh
 zig build install check-rules rules -Doptimize=ReleaseSmall --prefix zig-out/fused >fused.log 2>&1
+grep '^family ' zig-out/fused/rules.txt
 python3 -B tools/dev/audit_branches.py fused.log
 zig build install check-rules rules -Doptimize=ReleaseSmall -Dfuse-rules=false --prefix zig-out/separate
 python3 -B tools/dev/compare_stages.py zig-out/fused zig-out/separate
