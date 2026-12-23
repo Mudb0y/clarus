@@ -258,6 +258,37 @@ In the default voice, the first `a` stays at 625 Hz at 75 ms and
 ends at 740 Hz at 136 ms. The edit changes only one F1 point in
 this sentence. Restore 700 Hz and rebuild to reproduce the reference.
 
+### Full and half glides for one vowel
+
+The [Finnish F2](../lang/fifi/data/formant-2.rules) glide on `o`
+has endpoints of 840 and 900 Hz. The shorter movement runs between
+840 and 870 Hz. Both occur in both directions. The three settings
+for this movement are
+
+```text
+frequency o-low 840Hz
+frequency o-high 900Hz
+frequency o-mid mean(o-low,o-high)
+```
+
+```sh
+python3 tools/dev/rule_view.py fifi F2 --scope o-high
+python3 tools/dev/rule_view.py fifi F2 --try o-high=940Hz
+```
+
+Changing the upper endpoint to 940 Hz moves the start of entry 9510
+from 900 to 940 Hz and the start of entry 9509 from 870 to 890 Hz.
+Both still end at 840 Hz. The scope covers 773 answers and 1,920
+entries, all on `o`. The preview changes all 1,920 samples.
+
+We used the same evidence for 24 sets of endpoints covering 8,217
+answers across Finnish, Japanese, Brazilian Portuguese, Canadian
+French and both Spanish inventories. Each set has repeated full
+and half movements in both directions. We checked that every winning
+region of each answer stays on one sound. The link is an editing
+choice. Steady levels, other pairs and answers shared by several
+sounds keep their own settings.
+
 ### One point at the segment end
 
 In [German](../lang/dede/data/formant-1.rules) a `p` after `m`
@@ -593,7 +624,7 @@ Of 330,975 diagnostic entries, 172 are unreachable, all in US English.
 The rules preserve the entry numbers.
 
 We linked endpoints where full and half glides recurred for the same
-sounds. The 30 named pairs are editing choices. Holds at similar
+sounds. The original 30 named pairs are editing choices. Holds at similar
 frequencies can have their own rules. We found 8,322 places where a
 short glide collapses to its mean. Another 2,954 rules use a signed
 alternate, including 358 that change just one endpoint. These
