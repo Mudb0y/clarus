@@ -2129,8 +2129,8 @@ static void test_shared_words(void)
     static const uint8_t coded[] = { 86, 121, 194, 229, 153, 127, 247, 119, 81, 17, 241 };
     uint8_t out[sizeof words];
     for (size_t i = 0; i < sizeof coded; i++)
-        CHECK_EQ(clarus_words_decode(out, sizeof out, coded, i), CLARUS_E_DATA);
-    CHECK_EQ(clarus_words_decode(out, sizeof out, coded, sizeof coded), CLARUS_E_OK);
+        CHECK_EQ(clarus_words_decode(out, sizeof out, coded, i, NULL, 0), CLARUS_E_DATA);
+    CHECK_EQ(clarus_words_decode(out, sizeof out, coded, sizeof coded, NULL, 0), CLARUS_E_OK);
     CHECK(memcmp(out, words, sizeof out) == 0);
 
     /* Insert one more word at the end of the second list. */
@@ -2150,6 +2150,27 @@ static void test_shared_words(void)
     memcpy(tmp, cf, size);
     CHECK_EQ(clarus_pk_restore_words(tmp, &size), CLARUS_E_OK);
     CHECK_EQ(size, END);
+    /* A large destination can lend space before the first write.
+       An unaligned, short or out-of-range entry must be left alone. */
+    enum { ROOM = 512 * 1024 };
+    uint8_t *pool = malloc(ROOM + 16);
+    CHECK(pool != NULL);
+    clarus_pk_dirent entry = { .offset = 8, .size = ROOM };
+    clarus_pack wanted = { .dir = &entry, .nsection = 1 };
+    for (unsigned i = 0; i < 4; i++) {
+        memset(pool, 0xCC, ROOM + 16);
+        memcpy(tmp, cf, sizeof tmp);
+        size = sizeof tmp;
+        entry.offset = i == 1 ? 7 : i == 2 ? 24 : 8;
+        entry.size = i == 3 ? 16 : ROOM;
+        CHECK_EQ(clarus_pk_restore_words_in(tmp, &size, pool, ROOM + 16, &wanted), CLARUS_E_OK);
+        CHECK(memcmp(tmp + A, words, sizeof words) == 0);
+        CHECK(memcmp(tmp + B, other, sizeof other) == 0);
+        CHECK_EQ(pool[7], 0xCC);
+        CHECK_EQ(pool[ROOM + 8], 0xCC);
+        CHECK_EQ(pool[8] == 0xCC, i != 0);
+    }
+    free(pool);
     CHECK(memcmp(tmp, CLARUS_PK_FILT_MAGIC, 4) == 0);
     CHECK(memcmp(tmp + A, words, sizeof words) == 0);
     CHECK(memcmp(tmp + B, other, sizeof other) == 0);

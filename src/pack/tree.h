@@ -54,6 +54,8 @@ size_t clarus_words_encode(const uint8_t *words, size_t bytes, uint8_t *dst, siz
 #endif
 int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t length);
 int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint8_t *src, size_t length);
-int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t length);
+/* Optional work area in an unpublished, eight-byte-aligned allocation. */
+int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t length,
+                        void *work, size_t capacity);
 
 #endif

@@ -1826,7 +1826,8 @@ size_t clarus_words_encode(const uint8_t *words, size_t bytes, uint8_t *dst, siz
 }
 #endif
 
-int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t length)
+int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t length,
+                        void *work, size_t capacity)
 {
     if (length < 4)
         return CLARUS_E_DATA;
@@ -1835,10 +1836,12 @@ int clarus_words_decode(uint8_t *words, size_t bytes, const uint8_t *src, size_t
         c.state = (c.state << 8) | src[c.pos++];
     if (c.state < BASE || c.state >= BASE * 256u)
         return CLARUS_E_DATA;
-    word_history *p = calloc(1, sizeof *p);
+    _Static_assert(_Alignof(word_history) <= 8, "word history must fit the pool alignment");
+    word_history *p = work && capacity >= sizeof *p ? memset(work, 0, sizeof *p) : calloc(1, sizeof *p);
     if (!p)
         return CLARUS_E_NOMEM;
     bool ok = spelling_rows(&c, p, NULL, words, bytes);
-    free(p);
+    if (p != work)
+        free(p);
     return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
 }

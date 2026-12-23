@@ -3536,7 +3536,8 @@ done:
    can be deferred. Decode the first into its reserved space. The second
    now has no more users of the compressed data and can be rebuilt in
    place from runs of common bytes, deletions and literal insertions. */
-int clarus_pk_restore_words(uint8_t *src, size_t *length)
+int clarus_pk_restore_words_in(uint8_t *src, size_t *length, uint8_t *pool, size_t bytes,
+                              const clarus_pack *wanted)
 {
     if (*length < 4 || memcmp(src, CLARUS_PK_WORD_MAGIC, 4))
         return CLARUS_E_OK;
@@ -3548,7 +3549,22 @@ int clarus_pk_restore_words(uint8_t *src, size_t *length)
     size_t b = fl_rd32(t + 12), m = fl_rd32(t + 16), coded = fl_rd32(t + 20);
     if (size > end || a < 8 || a > b || n > b - a || b > size || m > size - b || coded > m)
         return CLARUS_E_DATA;
-    int rc = clarus_words_decode(src + a, n, src + b, coded);
+    /* No section has been written or published yet. Borrow the largest
+       requested one. Touching a deferred sibling would commit its pages
+       even when the caller uses only the other locale. */
+    void *work = NULL;
+    size_t capacity = 0;
+    if (pool && wanted) {
+        for (uint32_t i = 0; i < wanted->nsection; i++) {
+            const clarus_pk_dirent *d = wanted->dir + i;
+            if (d->size > capacity && !(d->offset & 7u) && d->offset <= bytes &&
+                d->size <= bytes - d->offset) {
+                work = pool + d->offset;
+                capacity = d->size;
+            }
+        }
+    }
+    int rc = clarus_words_decode(src + a, n, src + b, coded, work, capacity);
     if (rc != CLARUS_E_OK)
         return rc;
     for (size_t pos = size; pos < end;) {

@@ -20,7 +20,12 @@ enum { WORD_TRAILER = 24 };
 
 /* Restore shared spelling columns in the temporary LZMA output.
    The remaining CF01 pool is then safe to read or defer as usual. */
-int clarus_pk_restore_words(uint8_t *src, size_t *length);
+int clarus_pk_restore_words_in(uint8_t *src, size_t *length, uint8_t *pool, size_t bytes,
+                              const clarus_pack *wanted);
+static inline int clarus_pk_restore_words(uint8_t *src, size_t *length)
+{
+    return clarus_pk_restore_words_in(src, length, NULL, 0, NULL);
+}
 
 /* INT columns for pitch and band programs. META also carries the
    literal bytes between consecutive programs. */

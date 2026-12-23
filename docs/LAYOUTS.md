@@ -2016,6 +2016,16 @@ English and 201.9 and 201.8 ms in reverse. The combined memory totals
 were unchanged. All 268,588 readings, including variants and tags,
 matched in both orders.
 
+The loader can reuse the largest requested section in the unpublished
+pool for the spelling counts. It only borrows a section whose pages
+will be written immediately. If none is large enough, the usual
+temporary allocation still works. In 11 paired rounds against
+`043545f`, anonymous memory after opening fell by 148 KiB for
+either English locale, to 3,160 and 3,072 KiB. First use went from
+300.3 to 313.6 ms and 309.7 to 309.9 ms. Warm medians changed by
+at most 0.07 ms. The library grew by 288 bytes in the native build
+and 272 in the pinned size check. The stored data are identical.
+
 ### British dictionary defaults
 
 The [non-rhotic defaults](FORMATS.md#31-embedded-language-families)
