@@ -847,6 +847,24 @@ fell from 2,914,749 to 2,907,041 bytes, stored families from
 All 302 expanded sections, 15 diagnostic dumps, 576 voice cases,
 150 stage traces and five kernel hashes matched.
 
+#### Recent answers
+
+Of 1,630,497 answers, 424,399 repeat the last distinct answer,
+560,049 use the second most recent and 288,142 fall outside the
+recent list. Giving these three cases two bits each and using
+decaying counts to predict which one comes next saved 14,937
+bytes across 40 streams. Tracking the time since each answer
+last appeared gave little extra benefit in replay.
+
+Against `ccb400e`, stored instruction streams fell from 2,907,041
+to 2,892,104 bytes, family data from 7,066,620 to 7,051,886
+and the native library from 8,017,000 to 8,003,656. The pinned
+Linux build reached 7,999,560. Seven paired rounds on one CPU
+with 16 repeats gave 2,599 to 2,712 ms summed first-use CPU and
+74.68 to 73.77 ms warm. All 45 streams round-tripped under
+sanitizers. All 302 expanded sections, 15 diagnostic dumps, 576
+voice cases, 150 stage traces and five kernel hashes matched.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

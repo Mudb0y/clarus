@@ -22,7 +22,7 @@ enum {
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
     FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
     EXTENSION = 0x5000,  /* extended header in place of an invalid step */
-    SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8, SET_CONTEXT = 16,
+    SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8, SET_CONTEXT = 16, POPULAR = 32,
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
@@ -65,6 +65,8 @@ typedef struct answer_history {
     unsigned prior, last;
     counts reuse[40][16], miss, extra[16], position[OLDER], bin[16][OLDER];
     uint8_t old[OLDER][5];
+    uint8_t hits[RECENT + 1], clock;
+    int16_t correction[4][RECENT][5];
 } answer_history;
 
 typedef struct guard_limits {
@@ -131,7 +133,7 @@ typedef struct coder {
     const prediction *model;
     bool failed;
     bool use_rules, branch, pooled, feature_tail, compact, by_depth;
-    bool discount, scoped, longer, shape_context, relative, calibrated, constrained, set_context;
+    bool discount, scoped, longer, shape_context, relative, calibrated, constrained, set_context, popular;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -414,7 +416,7 @@ static int mass_score(const guard_history *g, unsigned i, bool constrained)
 
 /* The odds for different bit prefixes can lean in different
    directions. Adjust each estimate by its error after observing
-   the actual bit. The term is at most 4 * 256, the error below
+   the actual bit. The term is at most 4 * BOUND, the error below
    4096. Translate by a multiple of the divisor so the shift has
    a positive operand. Round to nearest, ties toward positive values. */
 static inline void adjust(int16_t *weight, int term, int error)
@@ -570,6 +572,67 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
     return true;
 }
 
+/* Positions zero, one and a miss account for most answers. Code
+   each of them in two decisions. Split the remaining positions
+   into runs of two, four and eight, then halve each run. Each
+   possible boundary separates the positions in exactly one step. */
+static unsigned popular_rank(coder *c, prediction *p, counts *base, counts *local,
+                             unsigned history, unsigned rank)
+{
+    answer_history *a = &p->answers.longer;
+    const guard_history *g = &p->extra.short_op.history;
+    unsigned lo = 0, hi = RECENT + 1;
+    a->hits[RECENT] = 4;
+    while (hi > lo + 1) {
+        unsigned mid = hi == RECENT + 1 ? (lo ? RECENT : 2) :
+                       lo && lo * 2 < hi ? lo * 2 : (lo + hi) / 2;
+        unsigned k = mid - 1;
+        counts shared = p->list[k], side = base[k], span = local[k];
+        unsigned mix1 = mix(p, p->split[shared], side, 8);
+        unsigned blend = mix(p, mix1, span, 48);
+
+        /* Weigh the same recent positions by usage as well as by
+           distance. Counts travel with their answers to the front. */
+        unsigned left = 1, right = 1;
+        for (unsigned j = lo; j < mid; j++)
+            left += a->hits[j];
+        for (unsigned j = mid; j < hi; j++)
+            right += a->hits[j];
+        int balance = 4 * (g->log2[left] - g->log2[right]);
+        int16_t *w = a->correction[history & 3u][k];
+        int common = 4 * g->odds[p->split[shared]];
+        int recent = 4 * g->odds[p->split[side]];
+        int nearby = 4 * g->odds[p->split[span]];
+        int score = 16 * g->odds[blend] + (w[0] * common + w[1] * recent + w[2] * nearby +
+                    w[3] * balance + w[4] * 128) / 512;
+        unsigned split = from_odds(g->split, score);
+        unsigned v = code_bit(c, split, rank >= mid);
+        int error = (int)((1u - v) * SCALE) - (int)split;
+        adjust(w, common, error);
+        adjust(w + 1, recent, error);
+        adjust(w + 2, nearby, error);
+        adjust(w + 3, balance, error);
+        adjust(w + 4, 128, error);
+        p->list[k] = p->next[v][shared];
+        base[k] = p->next[v][side];
+        local[k] = p->next[v][span];
+        if (v)
+            lo = mid;
+        else
+            hi = mid;
+    }
+
+    /* Even the sum of all 16 positions, plus a miss and the prior,
+       fits the 256-entry logarithm table. */
+    unsigned hits = lo < RECENT ? a->hits[lo] : 0;
+    memmove(a->hits + 1, a->hits, lo < RECENT ? lo : RECENT - 1);
+    a->hits[0] = (uint8_t)(hits < 15 ? hits + 1 : 15);
+    if ((a->clock++ & 15u) == 0)
+        for (unsigned i = 0; i < RECENT; i++)
+            a->hits[i] >>= 1;
+    return lo;
+}
+
 /* A repeated pair often alternates ranks zero and one. Remember the
    last two ranks and whether the preceding condition was short. One
    bit selects the older list. A hit in the first list takes four more
@@ -585,6 +648,8 @@ static unsigned recent_rank(coder *c, prediction *p, unsigned last, unsigned his
     counts *base = p->rank[(history & 3u) + 4 * (group >> 1)][last] + 16 * (group & 1u);
 
     a->prior = last;
+    if (c->popular)
+        return popular_rank(c, p, base, local, history, rank);
     if (bit(c, base, local, p->list, 8, 48, rank == RECENT))
         return RECENT;
     unsigned prefix = 1;
@@ -1235,7 +1300,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
 {
     /* At most eight decisions per input byte plus ten per answer
        (five-bit rank and step, or two misses and a step, or two list
-       flags and six position bits). A mask can add an exception bit. */
+       flags and six position bits). The popularity code uses up to
+       seven bits for a hit or two for a miss. A mask can add one bit. */
     uint64_t decisions = (rules ? 10u : 5u) * (uint64_t)streams.nodes;
     /* One bit for each IN and up to four additional bytes per LT. */
     if (rules && rules->relative)
@@ -1260,6 +1326,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.calibrated = rules->calibrated;
         c.constrained = rules->constrained;
         c.set_context = rules->set_context;
+        c.popular = rules->popular;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -1282,7 +1349,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
        a rule header from the original stream, including in old fixtures. */
     unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
                      (c.calibrated ? CALIBRATED : 0u) | (c.constrained ? CONSTRAINED : 0u) |
-                     (c.set_context ? SET_CONTEXT : 0u);
+                     (c.set_context ? SET_CONTEXT : 0u) | (c.popular ? POPULAR : 0u);
     size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
@@ -1402,7 +1469,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
        including the marker that they share. Keep the earlier guard
        choice for the size report even if calibration adds discounts. */
     if (candidate && rules->count && rules->by_depth && streams.compact) {
-        for (unsigned pass = 0; pass < 5; pass++) {
+        for (unsigned pass = 0; pass < 6; pass++) {
             clarus_tree_rules trial = *rules;
             size_t *saving;
             if (pass == 0) {
@@ -1423,11 +1490,16 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
                     continue;
                 trial.constrained = true;
                 saving = &trial.constraint_saving;
-            } else {
+            } else if (pass == 4) {
                 if (!trial.constrained || !trial.scoped)
                     continue;
                 trial.set_context = true;
                 saving = &trial.set_saving;
+            } else {
+                if (!trial.longer || !(trial.discount || trial.calibrated || trial.constrained))
+                    continue;
+                trial.popular = true;
+                saving = &trial.rank_saving;
             }
             size_t n = encode(streams, candidate, size, NULL, &trial);
             if (n && n < size) {
@@ -1476,7 +1548,7 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
         if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
-            unsigned known = SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED | SET_CONTEXT;
+            unsigned known = SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED | SET_CONTEXT | POPULAR;
             if (!src[1] || (src[1] & ~known) ||
                 ((src[1] & (CALIBRATED | CONSTRAINED)) && !c.discount) || length < 7u + c.nstep * 2u)
                 return CLARUS_E_DATA;
@@ -1485,6 +1557,7 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
             c.calibrated = (src[1] & CALIBRATED) != 0;
             c.constrained = (src[1] & CONSTRAINED) != 0;
             c.set_context = (src[1] & SET_CONTEXT) != 0;
+            c.popular = (src[1] & POPULAR) != 0;
             if (c.constrained && (!streams.guards || !streams.dense || !c.shape_context))
                 return CLARUS_E_DATA;
             c.pos += 2;
@@ -1510,6 +1583,8 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.scoped = true;
         c.state &= 0x7fffffffu;
     }
+    if (c.popular && (!c.discount || !c.longer))
+        return CLARUS_E_DATA;
     if (c.set_context && (!c.constrained || !c.scoped))
         return CLARUS_E_DATA;
     if (c.state < BASE || c.state >= (BASE * 256u))

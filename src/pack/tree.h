@@ -41,8 +41,10 @@ typedef struct clarus_tag_keys {
 
 #ifdef CLARUS_HOST_TOOL
 typedef struct clarus_tree_rules {
-    size_t original, before_branch, history_saving, shape_saving, argument_saving, calibration_saving, constraint_saving, set_saving;
-    bool branch, pooled, feature_tail, by_depth, discount, scoped, longer, shape_context, relative, calibrated, constrained, set_context;
+    size_t original, before_branch, history_saving, shape_saving, argument_saving;
+    size_t calibration_saving, constraint_saving, set_saving, rank_saving;
+    bool branch, pooled, feature_tail, by_depth, discount, scoped, longer;
+    bool shape_context, relative, calibrated, constrained, set_context, popular;
     uint16_t step[TREE_STEPS];
     uint32_t hits[TREE_STEPS];
     unsigned count;

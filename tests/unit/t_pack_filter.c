@@ -1253,6 +1253,36 @@ static void test_masks_in_scope(void)
     CHECK_EQ(clarus_tree_decode(streams, narrowed, sizeof narrowed), CLARUS_E_DATA);
 }
 
+static void test_popular_answers(void)
+{
+    /* Populate both histories. Alternate two answers, then revisit the
+       entire first list. The repeated positions cross several periods. */
+    uint8_t encoded[] = {
+        0xA1, 0x20, 0x50, 0x01, 0x80, 0x38, 0xA0, 0x79, 0xEB, 0x83, 0x8C, 0x76,
+        0xFF, 0x45, 0xB7, 0xD7, 0x7B, 0x61, 0x8D, 0x0D, 0x7A, 0x3D, 0x41, 0x39
+    };
+    uint8_t shape[12], leaf[96];
+    clarus_tree_streams streams = {
+        .nodes = 96, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, NULL, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, 0, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], 255);
+    for (unsigned i = 0; i < sizeof leaf; i++) {
+        unsigned answer = i < 24 ? i : i < 64 ? (i - 24) % 2 : (i - 64) % 16;
+        CHECK_EQ(leaf[i], answer + 1);
+    }
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    encoded[4] = 0;  /* no second list */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[4] = 0x80;
+    encoded[0] = 0xC1;  /* no odds tables */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 static void test_older_answers(void)
 {
     /* Four passes over 24 distinct answers, eight with two bytes.
@@ -2981,6 +3011,7 @@ int main(void)
     test_relative_thresholds();
     test_masks_in_scope();
     test_older_answers();
+    test_popular_answers();
     test_packed_categories();
     test_feature_tail();
     test_table_v2();

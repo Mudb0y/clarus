@@ -1066,8 +1066,8 @@ compression only.
 step, an optional little-endian word appears just before the step
 list. Its high byte is `0x50`, beyond the largest valid step. The low
 byte combines 1 for ending counts, 2 for relative arguments,
-4 for guard calibration, 8 for implied comparisons and 16 for
-short set contexts. Zero and unknown flags are invalid.
+4 for guard calibration, 8 for implied comparisons, 16 for
+short set contexts and 32 for recent answer counts. Zero and unknown flags are invalid.
 The marker does not count as a step and leaves the first step's
 older-list flag available.
 
@@ -1149,6 +1149,35 @@ discounts and restore the current mass when the last discount expires.
 Use `M = 9 L(total) + 14 (L(available) - L(total))` in this mode,
 with −768 as the difference for an empty side. Even a discounted
 comparison has a positive probability.
+
+**Counting uses of recent answers.** Bit 5 requires both the second
+answer list and open-guard discounts. Replace the first list's code
+with the following prefixes. Append a binary position within each
+range, most significant bit first.
+
+| Prefix | Position | Additional bits |
+|---|---|---:|
+| `0` | 0–1 | 1 |
+| `11` | Miss | 0 |
+| `100` | 2–3 | 1 |
+| `1010` | 4–7 | 2 |
+| `1011` | 8–15 | 3 |
+
+Keep a count for each position, initially zero. A miss has a fixed
+count of four. After each answer move its count to the front, using
+zero for a newly inserted answer. Increment that count up to 15.
+Halve all 16 counts, rounding down, after the first answer and every
+16 answers thereafter.
+
+For each bit begin with the ordinary first-list blend at its split
+between positions. Convert that frequency into log odds. Add a
+correction with five weights per split and two-bit shape history,
+initially zero. The first three inputs are four times the log odds
+of the individual shared, rank and span estimates. The fourth is
+four times the difference between L of one plus the summed counts
+on the zero side and L of one plus the summed counts on the one
+side. The last is 128. Use the same scaling, rounding and updates
+as for guard calibration.
 
 The compiler tries each extension on the best complete encoding so
 far. All enabled extensions share the same two bytes.
