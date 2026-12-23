@@ -1282,6 +1282,63 @@ static void test_lex_v2(void)
 
 }
 
+/* The prefix of the second reading is two phones but four bytes.
+   The last spelling deletes a letter. Its reading uses a long header. */
+static void test_lex_short(void)
+{
+    const uint8_t entries[] = {
+        3, 'c','a','t', 0x84, '.','1','k','a','t', 6, '.','1','k','a','.','0','t',
+        0x21, 'r', 6, '.','1','k','a','.','2','r'
+    };
+    const uint8_t words[] = { 0xa0, 'c','a','t', 0x81, 'r' };
+    const uint8_t phones[] = {
+        3, 128 + 'k' - 64, 'a' - 64, 't' - 64,
+        0x21, 64 + 't' - 64, 255, 2, 1, 192 + 'r' - 64
+    };
+    const uint8_t script[] = { 1, 1, 1, 'k', 'K', LEX_RULE, LEX_COPY, LEX_COPY };
+    enum { RAW = 64, HEAD = 44 + sizeof words, BASE = HEAD + sizeof phones, NEXT = HEAD + sizeof script };
+    uint8_t raw[2 * RAW] = { 0 }, pair[26 + BASE + NEXT] = { 0 }, out[sizeof raw];
+    memcpy(raw, "CLLX", 4);
+    put32(raw + 4, 2);
+    put32(raw + 8, RAW);
+    put32(raw + 12, 2);
+    put32(raw + 16, 3);
+    put32(raw + 20, 4);
+    put32(raw + 24, 1);
+    put32(raw + 32, 36);
+    memcpy(raw + 36, entries, sizeof entries);
+    memcpy(raw + RAW, raw, RAW);
+    raw[RAW + 43] = 'K';
+
+    memcpy(pair, CLARUS_PK_FILT_MAGIC, 4);
+    put32(pair + 4, 2);
+    pair[8] = CLARUS_PK_CODEC_LEX_SHORT;
+    put32(pair + 9, RAW);
+    put32(pair + 13, BASE);
+    pair[17] = CLARUS_PK_CODEC_LEX_SHORT_RULES;
+    put32(pair + 18, RAW);
+    put32(pair + 22, NEXT);
+    uint8_t *base = pair + 26, *next = base + BASE;
+    memcpy(base, raw, 32);
+    put32(base + 32, sizeof words);
+    put32(base + 40, sizeof phones);
+    memcpy(base + 44, words, sizeof words);
+    memcpy(base + HEAD, phones, sizeof phones);
+    memcpy(next, base, HEAD);
+    put32(next + 40, sizeof script);
+    memcpy(next + HEAD, script, sizeof script);
+    fuzz_cf01(pair, sizeof pair, raw, sizeof raw, 800);
+
+    next[44] = 0xa1;  /* cannot delete from the empty word */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    next[44] = 0xa0;
+    base[HEAD + 7] = 4;  /* only three previous phones */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    base[HEAD + 7] = 2;
+    base[HEAD + 8] = 2;  /* truncated suffix */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+}
+
 #ifdef CLARUS_PROCEDURAL
 /* Record 48 is the midpoint of 49, including the negative odd sum.
    Record 50 has the same value at a different pair of anchors. */
@@ -1397,6 +1454,7 @@ int main(void)
     test_ranked();
     test_matrix();
     test_lex_v2();
+    test_lex_short();
     test_weights();
     return clarus_test_end();
 }

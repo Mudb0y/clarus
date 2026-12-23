@@ -417,7 +417,26 @@ search string must have at least one byte. Up to 64 rules used at least eight ti
 are chosen by frequency. Instructions copy a base pronunciation (0), skip one (1), insert
 a target literal (2), consume a base entry and emit a literal (3), or consume a base entry
 and apply rule `opcode - 4`. Literals use the previous target as the prefix reference.
-Only the immediately preceding, validated `LEX_V2` section can supply the base.
+Only the immediately preceding `LEX_V2` or `LEX_SHORT` pronunciation stream can
+supply the base.
+
+**Short lexicons.** Section codecs `LEX_SHORT` (9) and `LEX_SHORT_RULES` (10)
+keep the 32-byte `CLLX` header and three little-endian 32-bit lengths for
+spellings, tags and pronunciations. Tags have length zero. Each spelling
+starts with a byte whose high bit is set. Bits 6–5 give the number of
+readings minus one. Bits 4–0 give the number of bytes to drop from the
+previous spelling. Append ASCII bytes up to the next high bit or the end
+of the spelling column. The first spelling drops zero bytes.
+
+In `LEX_SHORT`, the high nibble of a pronunciation header counts symbols
+to retain and the low nibble counts new symbols. A header of 255 introduces
+two full count bytes in that order. Each new symbol gives a phone byte
+in the range 64–127 as its low six bits plus 64. High bits 0, 1, 2 and 3
+respectively indicate no marker, `.0`, `.1` or `.2` before the phone.
+For example, the first symbol of `.1kat` includes the k and its stress.
+`LEX_SHORT_RULES` uses the ordinary rewrite stream above. Rewrites see
+the restored bytes. Dictionaries with tags, other alphabets or larger
+fields can still use the original codecs.
 
 **Leaf steps.** The compiler counts differences between consecutive compact leaf values
 in pre-order when the new value is absent from the recent list. The most common absolute

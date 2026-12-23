@@ -2097,6 +2097,91 @@ static bool encode_lex_rules(const uint8_t *base, const fbuf *lex, fbuf *out, ru
     return true;
 }
 
+/* Fold an optional syllable marker and its following phone together.
+   The dictionary remains byte data. An unfamiliar spelling of stress,
+   an out-of-range phone or a long pronunciation keeps the V2 stream. */
+static bool short_pronunciations(clarus_lex_pron *p, fbuf *out)
+{
+    uint8_t prev[255], cur[255];
+    unsigned last = 0;
+    while (p->pos < p->size) {
+        if (!clarus_lex_read(p))
+            return false;
+        unsigned n = 0, prefix = 0;
+        for (unsigned j = 0; j < p->len; j++) {
+            unsigned stress = 0;
+            if (p->value[j] == '.') {
+                if (j + 2 >= p->len || p->value[j + 1] < '0' || p->value[j + 1] > '2')
+                    return false;
+                stress = 1u + p->value[j + 1] - '0';
+                j += 2;
+            }
+            if (p->value[j] < 64 || p->value[j] >= 128 || n == sizeof cur)
+                return false;
+            cur[n++] = (uint8_t)((stress << 6) | (p->value[j] - 64u));
+        }
+        while (prefix < n && prefix < last && cur[prefix] == prev[prefix])
+            prefix++;
+        unsigned suffix = n - prefix;
+        if (prefix < 16 && suffix < 16 && (prefix != 15 || suffix != 15)) {
+            fb_put(out, (uint8_t)((prefix << 4) | suffix));
+        } else {
+            fb_put(out, 255);
+            fb_put(out, (uint8_t)prefix);
+            fb_put(out, (uint8_t)suffix);
+        }
+        fb_put_bytes(out, cur + prefix, suffix);
+        memcpy(prev, cur, n);
+        last = n;
+    }
+    return true;
+}
+
+/* The already verified V2 word stream has one prefix and suffix
+   length per spelling. For ASCII suffixes a high bit marks the next
+   word, leaving room for the previous suffix length and variant count.
+   Sibling edit scripts continue to operate on unpacked phones. */
+static bool short_lexicon(const fbuf *lex, bool rules, fbuf *out)
+{
+    lex_cursor c;
+    lex_begin(&c, lex->data);
+    if (c.remaining < 256)
+        return false;
+    for (const uint8_t *p = c.counts + c.remaining; p < c.pron.src; p++)
+        if (*p)
+            return false;
+    fb_put_bytes(out, lex->data, 32);
+    fb_put32(out, 0);
+    fb_put32(out, 0);
+    fb_put32(out, 0);
+    unsigned last = 0;
+    for (unsigned i = 0; i < c.remaining; i++) {
+        unsigned prefix = c.words[0], suffix = c.words[1], count = c.counts[i];
+        if (last - prefix >= 32 || count > 4)
+            return false;
+        fb_put(out, (uint8_t)(128u | ((count - 1) << 5) | (last - prefix)));
+        for (unsigned j = 0; j < suffix; j++) {
+            if (c.words[2 + j] >= 128)
+                return false;
+            fb_put(out, c.words[2 + j]);
+        }
+        c.words += 2 + suffix;
+        last = prefix + suffix;
+    }
+    size_t words = out->len - 44;
+    if (rules)
+        fb_put_bytes(out, c.pron.src, c.pron.size);
+    else if (!short_pronunciations(&c.pron, out))
+        return false;
+    if (out->len >= lex->len)
+        return false;
+    for (unsigned i = 0; i < 4; i++) {
+        out->data[32 + i] = (uint8_t)(words >> (8u * i));
+        out->data[40 + i] = (uint8_t)((out->len - 44 - words) >> (8u * i));
+    }
+    return true;
+}
+
 /* The first ten matrices of some version 3 spelling sections have
    signed six-bit weights. The transition matrix has a wider range.
    Leave it, the scales, the biases and the vocabulary in LZMA. */
@@ -2265,7 +2350,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
     uint8_t *res = NULL, *check = NULL;
     size_t tot;
     bool any_filtered = false;
-    size_t base_len = 0;
+    fbuf base = { 0 };
 
     *out = NULL;
     *out_len = 0;
@@ -2303,13 +2388,12 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
             cand = CLARUS_PK_CODEC_TABLE_V2;
         }
 
-        if (base_len && cand == CLARUS_PK_CODEC_LEX_V2) {
-            const uint8_t *base = pay.data + pay.len - base_len;
+        if (base.len && cand == CLARUS_PK_CODEC_LEX_V2) {
             fbuf rules = { 0 };
 
-            if (encode_lex_rules(base, &tmp, &rules, &stats) &&
+            if (encode_lex_rules(base.data, &tmp, &rules, &stats) &&
                 verify_section_codec(CLARUS_PK_CODEC_LEX_RULES, sec, slen, rules.data, rules.len,
-                                     NULL, 0, base, base_len)) {
+                                     NULL, 0, base.data, base.len)) {
                 free(tmp.data);
                 tmp = rules;
                 codec = CLARUS_PK_CODEC_LEX_RULES;
@@ -2332,18 +2416,36 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
                 print_rules(report, &sections[i], codec, &stats, trees.len - start, sec);
         }
 
-        base_len = codec == CLARUS_PK_CODEC_LEX_V2 ? tmp.len : 0;
+        /* Align neighbouring lexicons in their original representation,
+           independently of which compressed forms pass the round trip. */
+        bool primary = codec == CLARUS_PK_CODEC_LEX_V2;
+        bool sibling = codec == CLARUS_PK_CODEC_LEX_RULES;
+        fbuf compact = { 0 };
+        const fbuf *payload = &tmp;
+        if ((primary || sibling) && short_lexicon(&tmp, sibling, &compact)) {
+            uint8_t short_id = sibling ? CLARUS_PK_CODEC_LEX_SHORT_RULES : CLARUS_PK_CODEC_LEX_SHORT;
+            if (verify_section_codec(short_id, sec, slen, compact.data, compact.len, NULL, 0,
+                                     sibling ? base.data : NULL, sibling ? base.len : 0)) {
+                codec = short_id;
+                payload = &compact;
+            }
+        }
         fb_put(&dir, codec);
         fb_put32(&dir, slen);
         if (codec != CLARUS_PK_CODEC_RAW) {
-            fb_put32(&dir, (uint32_t)tmp.len);
-            fb_put_bytes(&pay, tmp.data, tmp.len);
+            fb_put32(&dir, (uint32_t)payload->len);
+            fb_put_bytes(&pay, payload->data, payload->len);
         } else {
             fb_put32(&dir, slen);
             fb_put_bytes(&pay, sec, slen);
         }
-        free(tmp.data);
+        free(compact.data);
+        free(base.data);
+        base = primary ? tmp : (fbuf){ 0 };
+        if (!primary)
+            free(tmp.data);
     }
+    free(base.data);
 
     if (!any_filtered) {
         free(dir.data);

@@ -1999,14 +1999,51 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
 
 /* ---- LEX_V2 decoder -------------------------------------------------------------------------- */
 
-/* Read a prefix-coded pronunciation. Only change the buffer after all
-   lengths have been validated, including the length of the common prefix. */
+/* One short symbol holds a six-bit phone and optionally the two
+   preceding syllable bytes (.0, .1 or .2). Prefixes count symbols.
+   The sibling edit script still sees the original byte sequence. */
+static bool lex_short_pron(clarus_lex_pron *p)
+{
+    uint8_t h = p->src[p->pos++];
+    unsigned keep = h >> 4, add = h & 15u;
+    if (h == 255) {
+        if (p->size - p->pos < 2)
+            return false;
+        keep = p->src[p->pos++];
+        add = p->src[p->pos++];
+    }
+    if (add > p->size - p->pos || !(keep + add))
+        return false;
+    unsigned n = 0;
+    for (unsigned i = 0; i < keep; i++) {
+        if (n == p->len)
+            return false;
+        n += p->value[n] == '.' ? 3u : 1u;
+    }
+    for (unsigned i = 0; i < add; i++) {
+        unsigned b = p->src[p->pos++];
+        unsigned stress = b >> 6;
+        if (n + (stress ? 3u : 1u) > LEX_PRON_LIMIT)
+            return false;
+        if (stress) {
+            p->value[n++] = '.';
+            p->value[n++] = (uint8_t)('0' + stress - 1);
+        }
+        p->value[n++] = (uint8_t)(64 + (b & 63u));
+    }
+    p->len = n;
+    return true;
+}
+
+/* Read a prefix-coded pronunciation. */
 bool clarus_lex_read(clarus_lex_pron *p)
 {
     uint32_t prefix, suffix;
 
     if (p->pos >= p->size)
         return false;
+    if (p->compact)
+        return lex_short_pron(p);
     prefix = p->src[p->pos++];
     if (prefix > p->len || !fl_rd_uleb(p->src, p->size, &p->pos, &suffix) ||
         suffix > p->size - p->pos || suffix > LEX_PRON_LIMIT - prefix || !(prefix + suffix))
@@ -2090,7 +2127,8 @@ static bool lex_rewrite(struct lex_tmp *t)
     return false;
 }
 
-static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len, struct lex_tmp *t)
+static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len,
+                       struct lex_tmp *t, bool compact)
 {
     uint32_t ver, total, nword, nentry, nblock;
     uint32_t len_wfc, len_tags, len_pfc;
@@ -2117,25 +2155,19 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
     len_wfc  = fl_rd32(src + 32u);
     len_tags = fl_rd32(src + 36u);
     len_pfc  = fl_rd32(src + 40u);
-    if ((uint64_t)len_wfc + nword + len_tags + len_pfc != enc_len - 44u)
+    uint32_t counts = compact ? 0 : nword;
+    if ((compact && len_tags) || (uint64_t)len_wfc + counts + len_tags + len_pfc != enc_len - 44u)
         return CLARUS_E_DATA;
 
     wfc_p  = src + 44u;
     nvar_p = wfc_p + len_wfc;
-    tags_p = nvar_p + nword;
+    tags_p = nvar_p + counts;
     pfc_p  = tags_p + len_tags;
     t->target.src = pfc_p;
     t->target.size = len_pfc;
+    t->target.compact = compact && !t->base.src;
     t->target.pos = t->target.len = 0;
     if (t->base.src && !lex_rules(t))
-        return CLARUS_E_DATA;
-
-    for (uint32_t w = 0; w < nword; w++) {
-        if (nvar_p[w] == 0)
-            return CLARUS_E_DATA;
-        sum_var += nvar_p[w];
-    }
-    if (sum_var != nentry)
         return CLARUS_E_DATA;
 
     memset(dst, 0, raw_len);
@@ -2146,10 +2178,29 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
         uint8_t lcp, sfx;
         uint32_t wn, nv;
 
-        if (len_wfc - wpos < 2u)
-            return CLARUS_E_DATA;
-        lcp = wfc_p[wpos++];
-        sfx = wfc_p[wpos++];
+        if (compact) {
+            /* A high bit starts a word. The next two bits count
+               alternate readings, the low five delete a suffix. */
+            if (wpos == len_wfc)
+                return CLARUS_E_DATA;
+            unsigned h = wfc_p[wpos++];
+            if (h < 128 || (h & 31u) > prev_wn)
+                return CLARUS_E_DATA;
+            nv = 1u + ((h >> 5) & 3u);
+            lcp = (uint8_t)(prev_wn - (h & 31u));
+            size_t end = wpos;
+            while (end < len_wfc && wfc_p[end] < 128)
+                end++;
+            if (end - wpos > 255)
+                return CLARUS_E_DATA;
+            sfx = (uint8_t)(end - wpos);
+        } else {
+            if (len_wfc - wpos < 2u || !nvar_p[w])
+                return CLARUS_E_DATA;
+            lcp = wfc_p[wpos++];
+            sfx = wfc_p[wpos++];
+            nv = nvar_p[w];
+        }
         wn = (uint32_t)lcp + (uint32_t)sfx;
         if (lcp > prev_wn || wn == 0 || wn > 255u || sfx > len_wfc - wpos)
             return CLARUS_E_DATA;
@@ -2192,13 +2243,13 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
         memcpy(prev_w, cur_w, wn);
         prev_wn = wn;
 
-        nv = nvar_p[w];
+        sum_var += nv;
         for (uint32_t k = 0; k < nv; k++) {
             uint32_t tag = 0, pn;
             uint8_t eb;
             size_t need;
 
-            if (!fl_rd_uleb(tags_p, len_tags, &tpos, &tag) || tag > 65535u)
+            if (!compact && (!fl_rd_uleb(tags_p, len_tags, &tpos, &tag) || tag > 65535u))
                 return CLARUS_E_DATA;
             if (!(t->base.src ? lex_rewrite(t) : clarus_lex_read(&t->target)))
                 return CLARUS_E_DATA;
@@ -2224,24 +2275,31 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
         }
     }
 
-    return (wpos == len_wfc && tpos == len_tags && t->target.pos == len_pfc &&
+    return (sum_var == nentry && wpos == len_wfc && tpos == len_tags && t->target.pos == len_pfc &&
             t->base.pos == t->base.size && out_pos == raw_len)
                ? CLARUS_E_OK
                : CLARUS_E_DATA;
 }
 
+struct lex_base {
+    const uint8_t *src;
+    size_t size;
+    bool compact;
+};
+
 CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len,
-                                            const uint8_t *base, size_t base_len)
+                                            const struct lex_base *base, bool compact)
 {
     size_t mark = clarus_scratch_mark();
     struct lex_tmp *t = CLARUS_SCRATCH_NEW(struct lex_tmp, 1);
     int rc = CLARUS_E_NOMEM;
 
     if (t) {
-        t->base.src = base;
-        t->base.size = base_len;
+        t->base.src = base->src;
+        t->base.size = base->size;
+        t->base.compact = base->compact;
         t->base.pos = t->base.len = 0;
-        rc = lex_v2_with(src, enc_len, dst, raw_len, t);
+        rc = lex_v2_with(src, enc_len, dst, raw_len, t, compact);
     }
 
     clarus_scratch_release(mark);
@@ -2372,8 +2430,7 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
 {
     uint32_t nsec;
     size_t dir_pos, pay_pos, out_pos = 0;
-    const uint8_t *base = NULL;
-    size_t base_len = 0;
+    struct lex_base base = { 0 };
 
     if ((src == NULL && src_len != 0) || (dst == NULL && dst_len != 0) ||
         (trees == NULL && tree_len != 0))
@@ -2436,10 +2493,13 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
             tree_len -= size;
         } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {
             rc = unfilter_table_v2(src + pay_pos, enc_len, dst + out_pos, raw_len);
-        } else if (codec == CLARUS_PK_CODEC_LEX_V2) {
-            rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, NULL, 0);
-        } else if (codec == CLARUS_PK_CODEC_LEX_RULES && base) {
-            rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, base, base_len);
+        } else if (codec == CLARUS_PK_CODEC_LEX_V2 || codec == CLARUS_PK_CODEC_LEX_SHORT) {
+            base = (struct lex_base){ 0 };
+            rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, &base,
+                                 codec == CLARUS_PK_CODEC_LEX_SHORT);
+        } else if ((codec == CLARUS_PK_CODEC_LEX_RULES || codec == CLARUS_PK_CODEC_LEX_SHORT_RULES) && base.src) {
+            rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, &base,
+                                 codec == CLARUS_PK_CODEC_LEX_SHORT_RULES);
         } else {
             return CLARUS_E_DATA;
         }
@@ -2448,10 +2508,11 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
         if (padded > raw_len)
             memset(dst + out_pos + raw_len, 0, padded - raw_len);
         /* Only the adjacent, fully validated lexicon can be a base. */
-        base = NULL;
-        if (codec == CLARUS_PK_CODEC_LEX_V2) {
-            base_len = fl_rd32(src + pay_pos + 40);
-            base = src + pay_pos + enc_len - base_len;
+        base.src = NULL;
+        if (codec == CLARUS_PK_CODEC_LEX_V2 || codec == CLARUS_PK_CODEC_LEX_SHORT) {
+            base.size = fl_rd32(src + pay_pos + 40);
+            base.src = src + pay_pos + enc_len - base.size;
+            base.compact = codec == CLARUS_PK_CODEC_LEX_SHORT;
         }
         pay_pos += enc_len;
         out_pos += padded;

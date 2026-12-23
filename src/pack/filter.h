@@ -46,6 +46,8 @@ enum {
     CLARUS_PK_CODEC_TREE_SETS = 6,
     CLARUS_PK_CODEC_CONTOURS = 7,
     CLARUS_PK_CODEC_WEIGHTS = 8,
+    CLARUS_PK_CODEC_LEX_SHORT = 9,
+    CLARUS_PK_CODEC_LEX_SHORT_RULES = 10,
     CLARUS_PK_BANDS = 64,         /* INT columns on TREE, TREE_SETS or CONTOURS */
     CLARUS_PK_TARGET_PAIRS = 128  /* optional flag on TREE and TREE_SETS */
 };
@@ -66,7 +68,7 @@ int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t
 
 enum { SET_LITERAL = 255 };
 
-/* A second lexicon can reuse the preceding LEX_V2 pronunciation stream.
+/* A second lexicon can reuse the preceding pronunciation stream.
    Pairing is by spelling and variant number at build time. */
 enum {
     LEX_COPY, LEX_SKIP, LEX_INSERT, LEX_LITERAL, LEX_RULE,
@@ -77,6 +79,7 @@ typedef struct clarus_lex_pron {
     const uint8_t *src;
     size_t size, pos;
     uint32_t len;
+    bool compact;
     uint8_t value[LEX_PRON_LIMIT];
 } clarus_lex_pron;
 

@@ -823,6 +823,24 @@ all 15 languages under QEMU. In a separate build, adding one
 reading of *bass clarinet* in both dialects. The fish sentence and
 *bass player* retained their original audio.
 
+### English dictionary storage
+
+The two English lexicons contain 125,605 common spellings. Explicit
+insertions, deletions and variant-count edits saved less than 1 KiB
+over the existing LZMA stream. Instead the compiler [packs a spelling
+change and its reading count together](FORMATS.md#31-embedded-language-families)
+and stores a stress marker with the phone that follows it. A separate
+column of pronunciation lengths saved about 2 KiB more in trials.
+Interleaving the lengths lets the reader process a single stream.
+
+With the same language data as `0c7e6b1`, the two filtered sections
+fell from 2,881,246 to 1,706,473 bytes. The release library fell from
+9,283,368 to 9,215,608 bytes. The compiler checks the complete decoded
+sections against the original 2,149,258 and 2,138,195 bytes. British
+English still uses 77,561 copies, 45,905 substitutions and 10,540
+literals. These counts describe the dictionary, independent of how
+often a word occurs in speech.
+
 ### Sorted Chinese and Japanese dictionaries
 
 The [ranked differences](FORMATS.md#31-embedded-language-families)
