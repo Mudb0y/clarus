@@ -58,7 +58,7 @@ typedef enum clarus_feat_domain {
 } clarus_feat_domain;
 
 typedef struct clarus_featdef {
-    const char *name;       /* stable; appears in model files and in clarus-feat's header row       */
+    char        name[16];   /* stable; appears in model files and in clarus-feat's header row       */
     uint8_t     kind;       /* CLARUS_FK_CAT: a bounded category; CLARUS_FK_INT: an integer            */
     uint8_t     domain;     /* for a category: which vocabulary its values belong to (clarus_feat_domain) */
     uint8_t     tier;       /* 1..4 (model/feat.h)                                               */

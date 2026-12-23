@@ -32,7 +32,7 @@ static void lists(void)
         for (int i = 0; i < n && f != NULL; i++) {
             clarus_clm_feat out;
 
-            CHECK(f[i].name != NULL && f[i].name[0] != 0);
+            CHECK(f[i].name[0] != 0 && memchr(f[i].name, 0, sizeof f[i].name) != NULL);
             CHECK(f[i].kind == CLARUS_FK_CAT || f[i].kind == CLARUS_FK_INT);
             CHECK(f[i].tier >= 1 && f[i].tier <= 4);
             CHECK((f[i].kind == CLARUS_FK_CAT) == (f[i].domain != CLARUS_FD_NONE));

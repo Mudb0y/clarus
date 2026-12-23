@@ -79,7 +79,7 @@ clarus_status api_status(int rc)
 /* What a compact tag of the registry is called. A language missing here (one added to the build
    later) gets a tag made from its compact one ("xxyy" -> "xx-YY") and that tag for its names. */
 static const struct meta {
-    const char *compact, *tag, *name, *native;
+    char compact[5], tag[6], name[32], native[32];
 } META[] = {
     { "enus", "en-US", "English (United States)",  "English (United States)" },
     { "engb", "en-GB", "English (United Kingdom)", "English (United Kingdom)" },
@@ -99,7 +99,7 @@ static const struct meta {
 };
 
 /* The built-in voices: the same eight in every language, each with the language's own values. */
-static const struct { const char *id, *name; } VOICES[API_VOICES] = {
+static const struct { char id[18], name[18]; } VOICES[API_VOICES] = {
     { "adult-male-1",     "Adult Male 1" },
     { "adult-female-1",   "Adult Female 1" },
     { "child-1",          "Child 1" },
@@ -317,7 +317,7 @@ static const api_lang *first(void)
 }
 
 /* Regional variants and scripts that have a nearest relative in the build. */
-static const struct { const char *from, *to; } RELATIVES[] = {
+static const struct { char from[8], to[6]; } RELATIVES[] = {
     { "en-AU", "en-GB" }, { "en-NZ", "en-GB" }, { "en-IE", "en-GB" }, { "en-IN", "en-GB" },
     { "en-ZA", "en-GB" }, { "en-UK", "en-GB" }, { "en-SG", "en-GB" }, { "en-HK", "en-GB" },
     { "en-CA", "en-US" },

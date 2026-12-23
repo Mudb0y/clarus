@@ -10,6 +10,17 @@
 #include "model/feat_list.h"
 #include "model/feat_schema.h"
 
+/* Store the names inline so the linker can put all five lists in read-only
+   data. C allows an exact-width initializer to discard the terminating NUL. */
+#define CLARUS_FS_FITS(id, spelling, ...) \
+    _Static_assert(sizeof(spelling) <= sizeof(((clarus_featdef *)0)->name), "feature name too long: " spelling);
+CLARUS_FL_REALISE(CLARUS_FS_FITS, CLARUS_FS_FITS)
+CLARUS_FL_LOCAL(CLARUS_FS_FITS, CLARUS_FS_FITS)
+CLARUS_FL_DUR(CLARUS_FS_FITS, CLARUS_FS_FITS)
+CLARUS_FL_PAUSE(CLARUS_FS_FITS, CLARUS_FS_FITS)
+CLARUS_FL_PITCH(CLARUS_FS_FITS, CLARUS_FS_FITS)
+#undef CLARUS_FS_FITS
+
 #define CLARUS_FS_C(id, name, dom, tier) { name, CLARUS_FK_CAT, CLARUS_FD_##dom, tier },
 #define CLARUS_FS_I(id, name, tier)      { name, CLARUS_FK_INT, CLARUS_FD_NONE, tier },
 
@@ -26,12 +37,12 @@ _Static_assert(CLARUS_COUNT_OF(list_dur)     <= CLARUS_FEAT_MAX, "a feature list
 _Static_assert(CLARUS_COUNT_OF(list_pause)   <= CLARUS_FEAT_MAX, "a feature list is longer than CLARUS_FEAT_MAX");
 _Static_assert(CLARUS_COUNT_OF(list_pitch)   <= CLARUS_FEAT_MAX, "a feature list is longer than CLARUS_FEAT_MAX");
 
-static const char *const domain_name[CLARUS_FD_N] = {
-    NULL, "sound", "phoneme", "class", "place", "bool", "stress", "pos", "onset", "juncture",
+static const char domain_name[CLARUS_FD_N][10] = {
+    "", "sound", "phoneme", "class", "place", "bool", "stress", "pos", "onset", "juncture",
     "code", "pause", "carry"
 };
 
-static const char *const set_name[CLARUS_FS_N] = { "realise", "local", "dur", "pause", "pitch" };
+static const char set_name[CLARUS_FS_N][8] = { "realise", "local", "dur", "pause", "pitch" };
 
 const char *clarus_featset_name(int set)
 {
