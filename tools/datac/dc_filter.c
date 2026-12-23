@@ -12,6 +12,7 @@
 #include "datac_int.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
+#include "pack/lex_prefix.h"
 #include "pack/schema.h"
 #include "pack/tree.h"
 
@@ -57,15 +58,19 @@ static void fb_put16(fbuf *b, uint16_t v)
     fb_put_bytes(b, t, 2u);
 }
 
-static void fb_put32(fbuf *b, uint32_t v)
+static void dcf_wr32(uint8_t *t, uint32_t v)
 {
-    uint8_t t[4];
-
     t[0] = (uint8_t)v;
     t[1] = (uint8_t)(v >> 8);
     t[2] = (uint8_t)(v >> 16);
     t[3] = (uint8_t)(v >> 24);
-    fb_put_bytes(b, t, 4u);
+}
+
+static void fb_put32(fbuf *b, uint32_t v)
+{
+    fb_reserve(b, 4u);
+    dcf_wr32(b->data + b->len, v);
+    b->len += 4u;
 }
 
 static void fb_put_uleb(fbuf *b, uint32_t v)
@@ -2361,13 +2366,14 @@ done:
 
 /* ---- LEX_V2 encoder -------------------------------------------------------------------------- */
 
-static bool encode_lex_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
+static bool encode_lex_v2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *packed)
 {
     uint32_t ver, total, nword, nentry, nblock;
     size_t pos;
     fbuf wfc = { 0 }, nvar = { 0 }, tags = { 0 }, pfc = { 0 };
     uint8_t prev_w[256], cur_w[256], prev_p[1024];
     uint32_t prev_wn = 0, prev_pn = 0, seen_ent = 0;
+    clarus_lx_prefix last = { 0 };
     bool ok = false;
 
     if (raw_len < 32u || memcmp(sec, "CLLX", 4) != 0)
@@ -2382,9 +2388,12 @@ static bool encode_lex_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
     if (nblock != 1u + (nword - 1u) / 16u || (uint64_t)nblock * 4u > raw_len - 32u)
         return false;
     pos = 32u + (size_t)nblock * 4u;
+    if (packed)
+        fb_put_bytes(packed, sec, pos);
 
     for (uint32_t w = 0; w < nword; w++) {
         uint32_t wn = 0, clcp = 0, nv = 0;
+        size_t start = pos;
 
         if ((w & 15u) == 0) {
             if (dcf_rd32(sec + 32u + (size_t)(w >> 4) * 4u) != pos || pos >= raw_len)
@@ -2429,6 +2438,15 @@ static bool encode_lex_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
             fb_put(&wfc, (uint8_t)(wn - clcp));
             fb_put_bytes(&wfc, cur_w + clcp, wn - clcp);
         }
+        if (packed) {
+            if (!(w & 15u)) {
+                if (packed->len > UINT32_MAX)
+                    goto done;
+                dcf_wr32(packed->data + 32u + 4u * (w >> 4), (uint32_t)packed->len);
+                last.n = 0;
+            }
+            fb_put_bytes(packed, sec + start, pos - start);
+        }
         memcpy(prev_w, cur_w, wn);
         prev_wn = wn;
 
@@ -2458,6 +2476,13 @@ static bool encode_lex_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
             }
             if (pn == 0 || pn > 1023u || pn > raw_len - pos)
                 goto done;
+            if (packed) {
+                uint8_t entry[3 + CLARUS_LX_PHONES];
+                unsigned bytes = clarus_prefix_entry(&last, sec + pos, pn, more, entry, sizeof entry);
+                if (tag || !bytes)
+                    goto done;
+                fb_put_bytes(packed, entry, bytes);
+            }
             fb_put_uleb(&tags, tag);
             plim = prev_pn < pn ? prev_pn : pn;
             if (plim > 255u)
@@ -2707,19 +2732,9 @@ static bool short_pronunciations(clarus_lex_pron *p, fbuf *out)
     while (p->pos < p->size) {
         if (!clarus_lex_read(p))
             return false;
-        unsigned n = 0, prefix = 0;
-        for (unsigned j = 0; j < p->len; j++) {
-            unsigned stress = 0;
-            if (p->value[j] == '.') {
-                if (j + 2 >= p->len || p->value[j + 1] < '0' || p->value[j + 1] > '2')
-                    return false;
-                stress = 1u + p->value[j + 1] - '0';
-                j += 2;
-            }
-            if (p->value[j] < 64 || p->value[j] >= 128 || n == sizeof cur)
-                return false;
-            cur[n++] = (uint8_t)((stress << 6) | (p->value[j] - 64u));
-        }
+        unsigned n = clarus_pack_phones(p->value, p->len, cur, sizeof cur), prefix = 0;
+        if (!n)
+            return false;
         while (prefix < n && prefix < last && cur[prefix] == prev[prefix])
             prefix++;
         unsigned suffix = n - prefix;
@@ -2775,10 +2790,8 @@ static bool short_lexicon(const fbuf *lex, bool rules, fbuf *out)
         return false;
     if (out->len >= lex->len)
         return false;
-    for (unsigned i = 0; i < 4; i++) {
-        out->data[32 + i] = (uint8_t)(words >> (8u * i));
-        out->data[40 + i] = (uint8_t)((out->len - 44 - words) >> (8u * i));
-    }
+    dcf_wr32(out->data + 32, (uint32_t)words);
+    dcf_wr32(out->data + 40, (uint32_t)(out->len - 44 - words));
     return true;
 }
 
@@ -2873,6 +2886,36 @@ static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t sle
     free(check);
     free(one.data);
     return ok;
+}
+
+/* Keep short, untagged pronunciations compressed after loading.
+   Check the original section first. Only the version and size change
+   in the filtered input, so either locale can still use the same
+   operations to copy and rewrite its sibling's pronunciations. */
+uint8_t *dc_compact_lexicon(const uint8_t *data, uint32_t *bytes,
+                             uint8_t **encoded, size_t *encoded_size)
+{
+    fbuf filtered = { 0 }, packed = { 0 };
+    if (!encode_lex_v2(data, *bytes, &filtered, &packed) || packed.len >= *bytes ||
+        !verify_section_codec(CLARUS_PK_CODEC_LEX_V2, data, *bytes, filtered.data,
+                              filtered.len, NULL, 0, NULL, 0))
+        goto fail;
+    uint32_t size = (uint32_t)packed.len;
+    packed.data[4] = CLARUS_LX_PREFIX_VERSION;
+    dcf_wr32(packed.data + 8, size);
+    memcpy(filtered.data, packed.data, 32);
+    if (!verify_section_codec(CLARUS_PK_CODEC_LEX_V2, packed.data, size, filtered.data,
+                              filtered.len, NULL, 0, NULL, 0))
+        goto fail;
+    *encoded = filtered.data;
+    *encoded_size = filtered.len;
+    *bytes = size;
+    return packed.data;
+
+fail:
+    free(filtered.data);
+    free(packed.data);
+    return NULL;
 }
 
 /* Value columns stay byte-identical when a key column shrinks.
@@ -3484,12 +3527,13 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
         } else if (slen >= 64u && memcmp(sec, "CLLT", 4) == 0 &&
                    encode_weights(sec, slen, &tmp, &trees)) {
             cand = CLARUS_PK_CODEC_WEIGHTS;
-        } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
-                   encode_lex_v2(sec, slen, &tmp)) {
-            cand = CLARUS_PK_CODEC_LEX_V2;
         } else if (sections[i].encoded) {
             fb_put_bytes(&tmp, sections[i].encoded, sections[i].encoded_size);
-            cand = CLARUS_PK_CODEC_TABLE_V2;
+            cand = slen >= 32u && !memcmp(sec, "CLLX", 4)
+                 ? CLARUS_PK_CODEC_LEX_V2 : CLARUS_PK_CODEC_TABLE_V2;
+        } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
+                   encode_lex_v2(sec, slen, &tmp, NULL)) {
+            cand = CLARUS_PK_CODEC_LEX_V2;
         } else if (slen >= sizeof(clarus_pk_table) &&
                    dcf_rd32(sec + 8u) == CLARUS_PK_TABLE_V2 &&
                    encode_table_v2(sec, slen, &tmp, NULL)) {

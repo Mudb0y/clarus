@@ -28,6 +28,9 @@
  * `which` of clarus_lex_lookup counts in. A pronunciation is the inside of a pronunciation annotation
  * (text/pron.h); neither the compiler nor the run-time reads into it.
  *
+ * The embedded version 3 uses the same 16-word spelling blocks as version 2, with
+ * prefix-coded phone symbols and zero tags. See pack/lex_prefix.h and docs/FORMATS.md.
+ *
  * ---- "lts", version 1 ---------------------------------------------------------------------------
  *
  *   header, 32 bytes

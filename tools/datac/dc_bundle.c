@@ -167,7 +167,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
            and diagnostic tools continue to see the author's text. */
         bool readings = !strcmp(fc->fam, "ja") && !strcmp(src->name, "table/dict");
         size_t encoded_size = 0;
-        if (readings || (!strcmp(fc->fam, "zh") && !strcmp(src->name, "table/lex")))
+        if (!strcmp(fc->fam, "en") && !strcmp(src->name, "lexicon"))
+            compact = dc_compact_lexicon(sdata, &dst.size, &encoded, &encoded_size);
+        else if (readings || (!strcmp(fc->fam, "zh") && !strcmp(src->name, "table/lex")))
             compact = dc_compact_dictionary(sdata, &dst.size, readings, &encoded, &encoded_size);
         else if (!strcmp(fc->fam, "zh") && (!strcmp(src->name, "table/hanzi") ||
                  !strcmp(src->name, "table/big5") || !strcmp(src->name, "table/gb2312")))

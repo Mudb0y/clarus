@@ -49,8 +49,47 @@ static bool no_dollar(void *ctx, const uint8_t *pron, size_t n)
     return memchr(pron, '$', n) == NULL;
 }
 
+static void test_packed_readings(void)
+{
+    /* car has two variants. cat retains a prefix of the second, and
+       cats has a longer pronunciation with that same prefix. */
+    uint8_t packed[] = {
+        'C','L','L','X', 3,0,0,0, 0,0,0,0, 3,0,0,0, 4,0,0,0, 4,0,0,0, 1,0,0,0, 0,0,0,0,
+        36,0,0,0,
+        3,'c','a','r', 0x83, 128+'k'-64, 'a'-64, 'r'-64,
+        0x11, 64+'A'-64,
+        0x21,'t', 0x21, 192+'t'-64,
+        0x31,'s', 0x7f,3,1, 's'-64
+    };
+    packed[8] = sizeof packed;
+    clarus_lx_view view;
+    clarus_lx_hit hit;
+    uint32_t tag = 1;
+    CHECK_EQ(clarus_lx_open(&view, packed, sizeof packed), 0);
+    CHECK_EQ(clarus_lx_validate(&view), 0);
+    CHECK_STR(said(&view, "car", 0, &tag), ".1kar");
+    CHECK_EQ(tag, 0u);
+    CHECK_STR(said(&view, "car", 1, NULL), ".1k.0A");
+    CHECK_STR(said(&view, "cat", 0, NULL), ".1k.0A.2t");
+    CHECK_STR(said(&view, "cats", 0, NULL), ".1k.0A.2ts");
+    CHECK_EQ(clarus_lx_find(&view, (const uint8_t *)"car", 3, 2, &hit), CLARUS_E_ARG);
+    CHECK_EQ(clarus_lx_find(&view, (const uint8_t *)"cars", 4, 0, NULL), 0);
+    for (size_t n = 36; n < sizeof packed; n++) {
+        view.size = (uint32_t)n;
+        CHECK_EQ(clarus_lx_validate(&view), CLARUS_E_DATA);
+    }
+    view.size = sizeof packed;
+    packed[sizeof packed - 2] = CLARUS_LX_PHONES;
+    CHECK_EQ(clarus_lx_validate(&view), CLARUS_E_DATA);
+    packed[sizeof packed - 2] = 1;
+    packed[40] = 0x93; /* no prefix at a block start */
+    CHECK_EQ(clarus_lx_find(&view, (const uint8_t *)"car", 3, 0, &hit), CLARUS_E_DATA);
+    CHECK_EQ(clarus_lx_validate(&view), CLARUS_E_DATA);
+}
+
 int main(void)
 {
+    test_packed_readings();
     static const uint8_t by_hand[] = {
         'C', 'L', 'L', 'X',  1, 0, 0, 0,  67, 0, 0, 0,      /* magic, version, size              */
         2, 0, 0, 0,  3, 0, 0, 0,  2, 0, 0, 0,               /* two words, three entries, longest */

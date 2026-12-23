@@ -213,8 +213,11 @@ only the sections referenced by its own directory. For an
 independent section used solely by another locale, the loader can
 keep a copy of the small filtered prefix and a pointer into the
 embedded instruction stream. It can also keep a short lexicon in its
-filtered form. A deferred rewrite script needs a private copy of the
-base pronunciation stream because the LZMA1 buffer is temporary.
+filtered form. When the primary version 3 dictionary is open, a
+deferred rewrite script reads its pronunciations directly from the
+immutable pool. The reader skips spelling records and resets the
+phone prefix at each block head. Otherwise the script keeps a private
+copy of the base pronunciation stream from the temporary LZMA1 buffer.
 If the saved data and bookkeeping would take as much space as the
 section or allocation fails, the loader expands the section at once.
 
@@ -638,6 +641,25 @@ For example, the first symbol of `.1kat` includes the k and its stress.
 `LEX_SHORT_RULES` uses the ordinary rewrite stream above. Rewrites see
 the restored bytes. Dictionaries with tags, other alphabets or larger
 fields can still use the original codecs.
+
+**Lookup in packed pronunciation blocks.** The embedded English
+lexicons can use `CLLX` version 3. Standalone packs keep version 2.
+Both have the same header layout, block offsets and spelling records.
+Version 3 holds up to 31 packed phone symbols per pronunciation, using
+the stress bits described above. All tags are zero. Within each
+16-word block the first pronunciation starts from an empty prefix.
+Subsequent entries can retain a prefix of the preceding pronunciation,
+including across word boundaries. Bit 7 of the entry header signals
+another variant of this spelling. The next three bits count retained
+symbols and the low four count new symbols. If the low seven bits are
+127, use two following bytes for the counts instead. The new symbols
+follow the header.
+
+The primary compressed input can share prefixes across block
+boundaries. On loading, the decoder restores complete pronunciations
+at block starts. Lookup expands only the requested pronunciation into
+the result's own buffer. The original, tagged and long-entry formats
+remain available for dictionaries that cannot use this representation.
 
 **Leaf steps.** The compiler counts differences between consecutive compact leaf values
 in pre-order when the new value is absent from the recent list. The most common absolute

@@ -1433,6 +1433,43 @@ locales are used the second open pays for that work. In eight rounds
 with `--after en-US --language en-GB` the second open went from 81.4
 to 104.4 ms. In the reverse order it went from 93.3 to 111.3 ms.
 
+### English pronunciation lookup
+
+The [blocked dictionary](FORMATS.md#31-embedded-language-families)
+keeps stress on the first phone of a syllable and reuses the start
+of the previous reading. A complete reading every 16 spellings
+bounds the scan. The result owns the expanded pronunciation.
+Decoding all the US entries before repacking them would add about
+7 ms on the test machine. Instead, the decoder copies packed symbols
+and restores only the prefixes at block starts.
+
+A smaller decoded British dictionary originally made the loader
+expand it eagerly. The rewrite script and its private copy of the
+US pronunciation column together exceeded the new size. When the
+US dictionary is already open we can read those pronunciations
+directly from its immutable records. In the reverse order, the
+British decoder still uses the original US input stream.
+
+| Locale | Spellings | Readings | Decoded bytes at `00d54bd` | With packed readings |
+|---|---:|---:|---:|---:|
+| en-US | 125,651 | 134,582 | 2,149,258 | 1,151,775 |
+| en-GB | 125,953 | 134,006 | 2,138,195 | 1,145,781 |
+
+Every pronunciation, tag and variant order matched the standalone
+version 2 dictionaries in both opening orders. The native release
+library grew by 2,176 bytes to 8,828,264. Stored family data decreased
+by 54 bytes. In 13 paired rounds pinned to one CPU, with 22 warm
+utterances per round, the changes were as follows.
+
+| Locale | First open ms | Warm speech ms | Anonymous KiB after open |
+|---|---:|---:|---:|
+| en-US | 238.1 → 222.4 | 6.48 → 5.98 | 4,800 → 3,224 |
+| en-GB | 250.0 → 259.3 | 4.92 → 4.84 | 4,492 → 3,532 |
+
+In nine rounds opening the other locale first, the second open
+went from 137.8 to 132.0 ms for US English and 133.2 to 142.6 ms
+for British English. Times vary with machine load.
+
 ### Sorted Chinese and Japanese dictionaries
 
 The [ranked differences](FORMATS.md#31-embedded-language-families)

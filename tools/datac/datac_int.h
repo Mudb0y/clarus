@@ -265,13 +265,15 @@ typedef struct dc_pool_ent {
     uint32_t hash;
     char     sha[65];
     const char *tag, *name;
-    /* Optional verified table payload, owned by the bundle builder. */
+    /* Optional verified section payload, owned by the bundle builder. */
     uint8_t *encoded;
     size_t encoded_size;
 } dc_pool_ent;
 
 /* Smaller in-memory representation for an embedded table. Returns an
    owned buffer and sets *bytes, or NULL to keep the standalone layout. */
+uint8_t *dc_compact_lexicon(const uint8_t *data, uint32_t *bytes,
+                             uint8_t **encoded, size_t *encoded_size);
 uint8_t *dc_compact_hex(const uint8_t *data, uint32_t *bytes);
 uint8_t *dc_compact_table(const uint8_t *data, uint32_t *bytes);
 uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readings,

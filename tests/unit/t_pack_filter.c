@@ -1949,10 +1949,105 @@ static void test_lex_short(void)
     base[HEAD + 7] = 2;
     base[HEAD + 8] = 2;  /* truncated suffix */
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+
+    /* Keep the same filtered payload, including the sibling edit.
+       The prefix now spans variants in the loaded dictionary. */
+    static const uint8_t packed[] = {
+        3, 'c','a','t', 0x83, 128 + 'k' - 64, 'a' - 64, 't' - 64,
+        0x21, 64 + 't' - 64, 0x21, 'r', 0x21, 192 + 'r' - 64
+    };
+    enum { SIZE = 36 + sizeof packed, PAD = 56 };
+    uint8_t short_pair[2 * PAD] = { 0 };
+    base[HEAD + 8] = 1;
+    put32(pair + 9, SIZE);
+    put32(pair + 18, SIZE + 2);
+    base[4] = next[4] = 3;
+    put32(base + 8, SIZE);
+    put32(next + 8, SIZE + 2);
+    memcpy(short_pair, base, 32);
+    put32(short_pair + 32, 36);
+    memcpy(short_pair + 36, packed, sizeof packed);
+    memcpy(short_pair + PAD, short_pair, 44);
+    put32(short_pair + PAD + 8, SIZE + 2);
+    short_pair[PAD + 41] = 128 + 'K' - 64;
+    short_pair[PAD + 44] = 3;
+    short_pair[PAD + 45] = 128 + 'k' - 64;
+    short_pair[PAD + 46] = 'a' - 64;
+    memcpy(short_pair + PAD + 47, packed + 9, sizeof packed - 9);
+    fuzz_cf01(pair, sizeof pair, short_pair, sizeof short_pair, 800);
+    put32(next + 8, SIZE);
+    put32(pair + 18, SIZE);
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof short_pair), CLARUS_E_DATA);
 }
 
 /* Both dictionaries need the first pronunciation column. Reopen
    them in either order after the temporary family buffer is gone. */
+/* A resident base survives release of the temporary family input.
+   The first word has two variants, and word 17 resets the prefix.
+   Copying the original input column would make deferral too large. */
+static void test_resident_lex(void)
+{
+    enum {
+        WORDS = 17, ENTRIES = WORDS + 1, SYMBOLS = 12,
+        RAW = 40 + 2 * WORDS + (1 + SYMBOLS) * ENTRIES, PAD = (RAW + 7) & ~7,
+        HEAD = 44 + 2 * WORDS, BASE = HEAD + (1 + SYMBOLS) * ENTRIES, NEXT = HEAD + 1 + ENTRIES
+    };
+    uint8_t raw[PAD] = { 0 }, pair[26 + BASE + NEXT] = { 0 };
+    memcpy(raw, "CLLX", 4);
+    put32(raw + 4, 3);
+    put32(raw + 8, RAW);
+    put32(raw + 12, WORDS);
+    put32(raw + 16, ENTRIES);
+    put32(raw + 20, 1);
+    put32(raw + 24, 2);
+    put32(raw + 32, 40);
+    put32(raw + 36, RAW - 3 - SYMBOLS);
+
+    memcpy(pair, CLARUS_PK_FILT_MAGIC, 4);
+    put32(pair + 4, 2);
+    pair[8] = CLARUS_PK_CODEC_LEX_SHORT;
+    put32(pair + 9, RAW);
+    put32(pair + 13, BASE);
+    pair[17] = CLARUS_PK_CODEC_LEX_SHORT_RULES;
+    put32(pair + 18, RAW);
+    put32(pair + 22, NEXT);
+    uint8_t *base = pair + 26, *next = base + BASE;
+    memcpy(base, raw, 32);
+    put32(base + 32, 2 * WORDS);
+    put32(base + 40, BASE - HEAD);
+    unsigned pos = 40, phone = HEAD;
+    for (unsigned w = 0; w < WORDS; w++) {
+        base[44 + 2 * w] = w ? 129 : 160;
+        raw[pos++] = 1;
+        raw[pos++] = base[45 + 2 * w] = (uint8_t)('a' + w);
+        for (unsigned v = 0; v < (w ? 1u : 2u); v++) {
+            raw[pos++] = (uint8_t)(SYMBOLS | (!w && !v ? 128 : 0));
+            base[phone++] = SYMBOLS;
+            memset(raw + pos, 128 + 2 * w + v + 1, SYMBOLS);
+            memset(base + phone, 128 + 2 * w + v + 1, SYMBOLS);
+            pos += SYMBOLS;
+            phone += SYMBOLS;
+        }
+    }
+    memcpy(next, base, HEAD);
+    put32(next + 40, 1 + ENTRIES);
+    memset(next + HEAD + 1, LEX_COPY, ENTRIES);
+    uint8_t out[2 * PAD];
+    clarus_pk_pending *pending = NULL;
+    clarus_pk_dirent entry = { .size = RAW };
+    clarus_pack wanted = { .dir = &entry, .nsection = 1 };
+    memset(out, 0x7e, sizeof out);
+    CHECK_EQ(clarus_pk_unfilter_family(pair, sizeof pair, NULL, 0, out, sizeof out, &wanted, &pending), CLARUS_E_OK);
+    CHECK(pending != NULL);
+    CHECK(memcmp(out, raw, PAD) == 0);
+    memset(pair, 0, sizeof pair);
+    entry.offset = PAD;
+    CHECK_EQ(out[PAD], 0x7e);
+    CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_OK);
+    CHECK(pending == NULL);
+    CHECK(memcmp(out, raw, PAD) == 0 && memcmp(out + PAD, raw, PAD) == 0);
+}
+
 static void test_deferred_lex(void)
 {
     enum { RAW = 341, PAD = 344, HEAD = 46, BASE = HEAD + 103, NEXT = HEAD + 2 };
@@ -2152,6 +2247,7 @@ int main(void)
     test_lex_v2();
     test_lex_short();
     test_deferred_lex();
+    test_resident_lex();
     test_weights();
     return clarus_test_end();
 }

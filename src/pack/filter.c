@@ -12,6 +12,7 @@
 #include "base/utf8.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
+#include "pack/lex_prefix.h"
 #include "pack/schema.h"
 #include "pack/tree.h"
 
@@ -2573,18 +2574,41 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
 /* One short symbol holds a six-bit phone and optionally the two
    preceding syllable bytes (.0, .1 or .2). Prefixes count symbols.
    The sibling edit script still sees the original byte sequence. */
-static bool lex_short_pron(clarus_lex_pron *p)
+static bool lex_short_span(clarus_lex_pron *p, unsigned *keep, unsigned *add)
 {
+    if (p->pos >= p->size)
+        return false;
     uint8_t h = p->src[p->pos++];
-    unsigned keep = h >> 4, add = h & 15u;
+    *keep = h >> 4;
+    *add = h & 15u;
     if (h == 255) {
         if (p->size - p->pos < 2)
             return false;
-        keep = p->src[p->pos++];
-        add = p->src[p->pos++];
+        *keep = p->src[p->pos++];
+        *add = p->src[p->pos++];
     }
-    if (add > p->size - p->pos || !(keep + add))
-        return false;
+    return *add <= p->size - p->pos && *keep + *add;
+}
+
+/* The primary stream already contains the packed symbols. Its prefix
+   can cross a block boundary. Restore the full reading only at these
+   restart points so subsequent lookups never need a previous block. */
+static unsigned lex_keep_packed(clarus_lex_pron *p, clarus_lx_prefix *prev, bool restart,
+                                bool more, uint8_t *out, size_t room)
+{
+    unsigned keep, add;
+    if (!lex_short_span(p, &keep, &add) || keep > prev->n || keep + add > CLARUS_LX_PHONES)
+        return 0;
+    memcpy(prev->phone + keep, p->src + p->pos, add);
+    p->pos += add;
+    prev->n = (uint8_t)(keep + add);
+    if (restart)
+        keep = 0;
+    return clarus_prefix_suffix(prev->phone + keep, keep, prev->n - keep, more, out, room);
+}
+
+static bool lex_expand_phones(clarus_lex_pron *p, unsigned keep, unsigned add)
+{
     unsigned n = 0;
     for (unsigned i = 0; i < keep; i++) {
         if (n == p->len)
@@ -2613,8 +2637,10 @@ bool clarus_lex_read(clarus_lex_pron *p)
 
     if (p->pos >= p->size)
         return false;
-    if (p->compact)
-        return lex_short_pron(p);
+    if (p->compact) {
+        unsigned keep, add;
+        return lex_short_span(p, &keep, &add) && lex_expand_phones(p, keep, add);
+    }
     prefix = p->src[p->pos++];
     if (prefix > p->len || !fl_rd_uleb(p->src, p->size, &p->pos, &suffix) ||
         suffix > p->size - p->pos || suffix > LEX_PRON_LIMIT - prefix || !(prefix + suffix))
@@ -2630,6 +2656,8 @@ bool clarus_lex_read(clarus_lex_pron *p)
 struct lex_tmp {
     uint8_t prev_w[256], cur_w[256];
     clarus_lex_pron base, target;
+    uint32_t base_word;
+    bool resident, more;
     const uint8_t *rule[LEX_RULE_LIMIT];
     unsigned nrule;
 };
@@ -2657,6 +2685,38 @@ static bool lex_rules(struct lex_tmp *t)
     return true;
 }
 
+/* When the primary dictionary is already open, its immutable packed
+   records can supply the base of a deferred sibling. Skip each word
+   header once, including when a word has several pronunciations. */
+static bool lex_resident_pron(struct lex_tmp *t)
+{
+    clarus_lex_pron *a = &t->base;
+    if (!t->more) {
+        if (a->pos == a->size)
+            return false;
+        unsigned n = a->src[a->pos++];
+        if (!(t->base_word++ & 15u)) {
+            a->len = 0;
+        } else if (n == 255) {
+            if (a->size - a->pos < 2)
+                return false;
+            n = a->src[a->pos + 1];
+            a->pos += 2;
+        } else {
+            n &= 15u;
+        }
+        if (n > a->size - a->pos)
+            return false;
+        a->pos += n;
+    }
+    unsigned keep, add;
+    unsigned h = clarus_prefix_span(a->src + a->pos, a->size - a->pos, &keep, &add, &t->more);
+    if (!h)
+        return false;
+    a->pos += h;
+    return lex_expand_phones(a, keep, add);
+}
+
 static bool lex_rewrite(struct lex_tmp *t)
 {
     clarus_lex_pron *a = &t->base, *b = &t->target;
@@ -2668,7 +2728,7 @@ static bool lex_rewrite(struct lex_tmp *t)
         op = b->src[b->pos++];
         if (op == LEX_INSERT)
             return clarus_lex_read(b);
-        if (!clarus_lex_read(a))
+        if (!(t->resident ? lex_resident_pron(t) : clarus_lex_read(a)))
             return false;
     } while (op == LEX_SKIP);
 
@@ -2718,7 +2778,9 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
     nword  = fl_rd32(src + 12u);
     nentry = fl_rd32(src + 16u);
     nblock = fl_rd32(src + 24u);
-    if (ver != 2u || total != raw_len || nword == 0)
+    bool packed = ver == CLARUS_LX_PREFIX_VERSION;
+    clarus_lx_prefix prev = { 0 };
+    if ((!packed && ver != 2u) || total != raw_len || nword == 0)
         return CLARUS_E_DATA;
     if (nblock != 1u + (nword - 1u) / 16u || (uint64_t)nblock * 4u > raw_len - 32u)
         return CLARUS_E_DATA;
@@ -2785,6 +2847,8 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
         if ((w & 15u) == 0) {
             if (1u + wn > raw_len - out_pos)
                 return CLARUS_E_DATA;
+            if (!t->target.compact)
+                prev.n = 0;
             fl_wr32(dst + 32u + (size_t)(w >> 4) * 4u, (uint32_t)out_pos);
             dst[out_pos++] = (uint8_t)wn;
             memcpy(dst + out_pos, cur_w, wn);
@@ -2822,9 +2886,25 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
 
             if (!compact && (!fl_rd_uleb(tags_p, len_tags, &tpos, &tag) || tag > 65535u))
                 return CLARUS_E_DATA;
+            if (packed && t->target.compact) {
+                unsigned n = lex_keep_packed(&t->target, &prev, !(w & 15u) && !k, k + 1u < nv,
+                                              dst + out_pos, raw_len - out_pos);
+                if (!n)
+                    return CLARUS_E_DATA;
+                out_pos += n;
+                continue;
+            }
             if (!(t->base.src ? lex_rewrite(t) : clarus_lex_read(&t->target)))
                 return CLARUS_E_DATA;
             pn = t->target.len;
+            if (packed) {
+                unsigned n = clarus_prefix_entry(&prev, t->target.value, pn, k + 1u < nv,
+                                                  dst + out_pos, raw_len - out_pos);
+                if (tag || !n)
+                    return CLARUS_E_DATA;
+                out_pos += n;
+                continue;
+            }
 
             eb = (uint8_t)((k + 1u < nv ? 0x80u : 0u) |
                            (tag != 0 ? 0x40u : 0u) |
@@ -2855,7 +2935,7 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
 struct lex_base {
     const uint8_t *src;
     size_t size;
-    bool compact;
+    bool compact, resident;
 };
 
 CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t raw_len,
@@ -2869,6 +2949,9 @@ CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, u
         t->base.src = base->src;
         t->base.size = base->size;
         t->base.compact = base->compact;
+        t->resident = base->resident;
+        t->base_word = 0;
+        t->more = false;
         t->base.pos = t->base.len = 0;
         rc = lex_v2_with(src, enc_len, dst, raw_len, t, compact);
     }
@@ -2928,13 +3011,17 @@ done:
     return rc;
 }
 
+/* Internal pending state only. Never accepted as a wire codec. */
+enum { LEX_RESIDENT_RULES = 255 };
+
 static int unfilter_stream(const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,
                            const uint8_t *stream, uint32_t size, uint8_t codec)
 {
     if (codec == CLARUS_PK_CODEC_WEIGHTS)
         return unfilter_weights(prefix, len, dst, raw, stream, size);
-    if (codec == CLARUS_PK_CODEC_LEX_SHORT || codec == CLARUS_PK_CODEC_LEX_SHORT_RULES) {
-        struct lex_base base = { stream, size, true };
+    if (codec == CLARUS_PK_CODEC_LEX_SHORT || codec == CLARUS_PK_CODEC_LEX_SHORT_RULES ||
+        codec == LEX_RESIDENT_RULES) {
+        struct lex_base base = { stream, size, true, codec == LEX_RESIDENT_RULES };
         return unfilter_lex_v2(prefix, len, dst, raw, &base, true);
     }
     return unfilter_clm2(prefix, len, dst, raw, stream, size, codec);
@@ -2973,9 +3060,9 @@ static bool requested(const clarus_pack *wanted, size_t off, uint32_t len)
     return false;
 }
 
-/* Entropy streams live in the binary. Spelling rules instead refer to
-   the preceding lexicon's pronunciation column in the temporary buffer.
-   Keep that column with the rules if both fit below the expanded size. */
+/* Entropy streams and resident pronunciations stay valid for the
+   family's lifetime. Copy the pronunciation column only when a
+   deferred lexicon depends on the temporary input buffer. */
 static int load_or_defer(clarus_pk_pending **pending, const clarus_pack *wanted,
                          size_t off, const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,
                          const uint8_t *stream, uint32_t size, uint8_t codec)
@@ -3090,7 +3177,8 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
                                raw_len, NULL, 0, codec);
         } else if (codec == CLARUS_PK_CODEC_LEX_SHORT_RULES && base.src && base.compact && base.size) {
             rc = load_or_defer(pending, wanted, out_pos, src + pay_pos, enc_len, dst + out_pos,
-                               raw_len, base.src, (uint32_t)base.size, codec);
+                               raw_len, base.src, (uint32_t)base.size,
+                               base.resident ? LEX_RESIDENT_RULES : codec);
         } else if (codec == CLARUS_PK_CODEC_LEX_V2) {
             base = (struct lex_base){ 0 };
             rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, &base, false);
@@ -3110,6 +3198,15 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
             base.size = fl_rd32(src + pay_pos + 40);
             base.src = src + pay_pos + enc_len - base.size;
             base.compact = codec == CLARUS_PK_CODEC_LEX_SHORT;
+            /* A requested primary is fully decoded and its bytes can
+               no longer change. Borrow it until the family is freed. */
+            base.resident = base.compact && pending && wanted && requested(wanted, out_pos, raw_len) &&
+                            fl_rd32(dst + out_pos + 4) == CLARUS_LX_PREFIX_VERSION;
+            if (base.resident) {
+                size_t records = 32u + 4u * (size_t)fl_rd32(dst + out_pos + 24);
+                base.src = dst + out_pos + records;
+                base.size = raw_len - records;
+            }
         }
         pay_pos += enc_len;
         out_pos += padded;

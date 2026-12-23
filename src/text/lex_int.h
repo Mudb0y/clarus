@@ -10,6 +10,7 @@
 #define CLARUS_LEX_INT_H
 
 #include "base/base.h"
+#include "pack/lex_prefix.h"
 #include "text/lex.h"
 #include "text/lexdata.h"
 
@@ -22,11 +23,13 @@ typedef struct clarus_lx_view {
     uint32_t       nword, nentry, max_word;
 } clarus_lx_view;
 
-/* One pronunciation of a word, pointing into the section. */
+/* Points into the section for literal records, or into the hit's
+   own storage for a block of prefix-coded pronunciations. */
 typedef struct clarus_lx_hit {
     const uint8_t *pron;
     uint32_t       plen;
     uint32_t       tag;
+    uint8_t        expanded[3 * CLARUS_LX_PHONES];
 } clarus_lx_hit;
 
 /* Reads the header of sec[0..n): constant time. 0, CLARUS_E_ARG (NULL) or CLARUS_E_DATA. */
