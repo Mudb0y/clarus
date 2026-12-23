@@ -1094,6 +1094,28 @@ static void test_grouped_tail(void)
     packed[START + 2] = 1;
     memcpy(packed + REST, payload + 16, sizeof payload - 16);
     fuzz_cf01(packed, sizeof packed, raw, sizeof raw, 500);
+
+    /* A class-2 baseline near INT16_MAX exercises wraparound. Residuals
+       32765, 32764, -32766 give the original costs -5, 3000 and 0. */
+    enum { BASE = REST + 4, COST = BASE + 2 * SEMIPIPE_CLASSES };
+    uint8_t delta[COST + 5 + sizeof payload - 22] = { 0 };
+    memcpy(delta, packed, REST);
+    put32(delta + 13, sizeof delta - 17);
+    delta[56] = FMODE_COST_DELTA;
+    put32(delta + REST, 2 * SEMIPIPE_CLASSES + 5);
+    put16(delta + BASE, (uint16_t)-29764);
+    put16(delta + BASE + 4, 32766);
+    memcpy(delta + COST, "\xfa\xff\x03\x01\x0c", 5);
+    memcpy(delta + COST + 5, payload + 22, sizeof payload - 22);
+    fuzz_cf01(delta, sizeof delta, raw, sizeof raw, 500);
+    delta[COST + 2] = 4;  /* exceeds 16 bits */
+    CHECK_EQ(clarus_pk_unfilter(delta, sizeof delta, out, sizeof out), CLARUS_E_DATA);
+    delta[COST + 2] = 3;
+    delta[COST + 4] |= 128;  /* incomplete delta */
+    CHECK_EQ(clarus_pk_unfilter(delta, sizeof delta, out, sizeof out), CLARUS_E_DATA);
+    put32(delta + REST, 2 * SEMIPIPE_CLASSES - 1);
+    CHECK_EQ(clarus_pk_unfilter(delta, sizeof delta, out, sizeof out), CLARUS_E_DATA);
+
     packed[START + 2] = 0;  /* three rows instead of two */
     CHECK_EQ(clarus_pk_unfilter(packed, sizeof packed, out, sizeof out), CLARUS_E_DATA);
     packed[START + 2] = 1;

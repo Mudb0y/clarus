@@ -337,6 +337,18 @@ Otherwise its low nibble followed by the next byte gives a literal
 12-bit code. The loader checks the number of rows, the end of the
 last row and the 255-analysis limit while counting classes.
 
+`FMODE_COST_DELTA` (7) is available with packed class numbers. The
+32-bit payload length includes 2,048 little-endian 16-bit class
+baselines followed by one unsigned LEB128 value per analysis in
+spelling order. The compiler uses the most frequent cost for each
+class, breaking ties by first occurrence. Unused baselines are zero.
+Subtract the class baseline from each cost. For the first analysis
+of a spelling, predict this residual from the first analysis of the
+previous spelling, initially zero. For each additional analysis use
+the preceding residual. Zigzag the signed 16-bit difference between
+the residual and its prediction. All additions and subtractions
+wrap at 16 bits. The decoder rejects values above 65,535.
+
 The ending field has a 32-bit payload length followed by a 16-bit count
 of distinct endings, that count plus one 16-bit byte offsets, the
 concatenated strings and a 16-bit index per entry. The offsets start

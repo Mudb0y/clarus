@@ -1023,6 +1023,17 @@ bytes to 9,411,160.
 
 ### Sharing Japanese accent fields
 
+For each dictionary cost, subtract the most common cost of its class.
+Then store differences between nearby residuals in spelling order.
+The first analysis of each spelling predicts the first of the next
+spelling. In an isolated LZMA trial on 425,189 costs, the residual
+stream took 461,051 bytes, excluding the baseline table. Taking
+differences without class baselines took 471,535 bytes. Using
+class medians instead took 466,776. With the new field headers,
+baselines and decoder, the library fell from 9,036,312 to 9,017,464
+bytes. First use of Japanese went from 360.9 to 359.6 ms over nine
+paired rounds. The lookup table in memory is unchanged.
+
 The [reading column](FORMATS.md#31-embedded-language-families) uses
 79 katakana characters and has 158,525 empty readings. Keeping the last
 nonempty prefix and encoding suffixes one character per byte reduced

@@ -879,8 +879,8 @@ static int suffix_frequency(const void *pa, const void *pb)
 
 /* Japanese dictionary entries repeat the same combinations of accent
    fields. Give frequent combinations small indices and keep related
-   entries together in the cost and index streams. The two permutations
-   are implicit in the first field and the dictionary. */
+   entries together in the index stream. Class order is also useful
+   when choosing a typical cost for each class. */
 static bool group_suffix(fbuf *tail, const uint8_t *keys, uint32_t n, uint32_t *order)
 {
     enum { LIMIT = 4096 };
@@ -939,6 +939,51 @@ done:
     free(groups);
     free(rows);
     return ok;
+}
+
+/* Predict each cost by its class's most frequent value. Nearby
+   spellings tend to have similar residuals. Compare the first entry
+   with the previous spelling's first, then consecutive alternatives.
+   Unsigned 16-bit arithmetic makes wraparound reversible. */
+static bool pack_costs(fbuf *out, const int16_t *cost, const uint8_t *keys,
+                       const uint32_t *order, const uint8_t *counts, uint32_t rows, uint32_t n)
+{
+    uint32_t *freq = dc_grow(NULL, 65536u * sizeof *freq);
+    uint16_t *base = dc_grow(NULL, SEMIPIPE_CLASSES * sizeof *base);
+
+    memset(freq, 0, 65536u * sizeof *freq);
+    memset(base, 0, SEMIPIPE_CLASSES * sizeof *base);
+    for (uint32_t i = 0; i < n;) {
+        unsigned key = clarus_field_class(keys, order[i]);
+        uint32_t stop = i, best = 0;
+        while (stop < n && clarus_field_class(keys, order[stop]) == key)
+            freq[(uint16_t)cost[order[stop++]]]++;
+        /* Stable order breaks ties by the first occurrence. */
+        while (i < stop) {
+            uint16_t value = (uint16_t)cost[order[i++]];
+            if (freq[value] > best) {
+                best = freq[value];
+                base[key] = value;
+            }
+            freq[value] = 0;
+        }
+    }
+    free(freq);
+    for (unsigned i = 0; i < SEMIPIPE_CLASSES; i++)
+        fb_put16(out, base[i]);
+    uint32_t i = 0;
+    uint16_t first = 0, last = 0;
+    for (uint32_t row = 0; row < rows; row++)
+        for (unsigned j = 0; j < counts[row]; j++, i++) {
+            uint16_t value = (uint16_t)(cost[i] - base[clarus_field_class(keys, i)]);
+            int16_t delta = (int16_t)(value - (j ? last : first));
+            fb_put_uleb(out, clm_zz_encode(delta));
+            if (!j)
+                first = value;
+            last = value;
+        }
+    free(base);
+    return out->len + 4 < 2u * n;
 }
 
 /* The class already says a lot about which analyses occur in pairs.
@@ -1238,8 +1283,13 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
             order = NULL;
         }
     }
-    if (order)
+    if (order) {
+        for (uint32_t f = 1; f < K; f++)
+            if (fmode[f] == FMODE_S16_SPLIT &&
+                pack_costs(&fbufs[f], s16_vals[f], fbufs[0].data, order, row_cnt, nrow, nent))
+                fmode[f] = FMODE_COST_DELTA;
         pack_classes(&fbufs[0], row_cnt, nrow);
+    }
     fb_put(out, (uint8_t)(K | (order ? SEMIPIPE_PACKED : 0)));
     fb_put32(out, nent);
     if (!order)
@@ -1247,7 +1297,7 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
         if ((!f && order) || fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
-            fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE) {
+            fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE || fmode[f] == FMODE_COST_DELTA) {
             fb_put32(out, (uint32_t)fbufs[f].len);
             fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
         } else if (fmode[f] == FMODE_S16_LE) {

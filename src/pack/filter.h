@@ -151,7 +151,8 @@ enum {
     FMODE_STR_FC    = 3,
     FMODE_S16_SPLIT = 4,
     FMODE_GROUPED_TAIL = 5,
-    FMODE_UTF8_PAGE = 6
+    FMODE_UTF8_PAGE = 6,
+    FMODE_COST_DELTA = 7
 };
 
 /* A high bit starts a field and 255 is reserved for an empty field. */
@@ -159,7 +160,8 @@ enum { FIELD_PAGE_LIMIT = 126 };
 
 /* A grouped dictionary stores the final fields as one string. The first
    field supplies a small nonnegative class number. All split integers
-   and suffix indices are stably grouped by this class. */
+   and suffix indices are stably grouped by this class. Delta-coded
+   integers use the original order and a baseline per class. */
 enum {
     SEMIPIPE_CLASSES = 2048,
     SEMIPIPE_PACKED = 128,        /* flag on the field count */
