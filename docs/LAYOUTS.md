@@ -210,6 +210,35 @@ of compressing different section headers. The independent
 `tools/dev/compare_packs.py --expand-offsets` check restores all
 302 sections byte for byte.
 
+#### Code size in the language front ends
+
+Full and thin link-time optimization increased the native x86-64 ELF
+library by 84,272 and 89,856 bytes against `79a79c4`. Turning off
+function inlining across the whole engine saved 32,320 bytes but
+summed warm CPU rose from 79.35 to 176.93 ms in four paired rounds
+with 15 repeats. The biggest costs were in synthesis. Most of the
+space saving came from the language front ends.
+
+For ELF ReleaseSmall without sanitizers the [build](../build.zig)
+now limits inlining in those front ends to explicit hints and
+disables automatic loop vectorization there. It also permits
+omitting frame pointers in these size-optimized ELF builds, which
+already omit unwind tables. Use a build with frame pointers for
+stack sampling. The installed archive groups functions from each
+language source file in one text section to reduce section metadata.
+Linking that archive can keep unused helpers from the same file.
+The shared build still discards them individually.
+
+The shared library went from 8,358,360 to 8,319,576 bytes and the
+static archive from 9,469,124 to 9,238,988. All family data stayed
+identical. Seven paired rounds on one CPU with 16 repeats gave
+2,219 to 2,153 ms summed first-use CPU and 77.25 to 74.30 ms warm.
+All 576 voice cases, 150 stage traces and five kernel speech hashes
+matched. All seven public API tests also passed when linked directly
+against the installed archive. A Finnish-only archive and the two
+all-language archives produced the same 39,468 samples for a Finnish
+sentence containing a number.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline

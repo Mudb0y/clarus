@@ -177,7 +177,7 @@ pub fn build(b: *Build) void {
 
     // Linking two archives does not combine their members. Compile the public
     // API and engine in one module so a consumer only needs the installed file.
-    const static_module = coreModule(b, config, langs, generated.sources, false, .engine);
+    const static_module = coreModule(b, config, langs, generated.sources, false, .archive);
     addApiSources(b, static_module, config, .static);
     const static = b.addLibrary(.{ .linkage = .static, .name = "clarus-static", .root_module = static_module });
     static.installHeader(b.path("include/clarus.h"), "clarus.h");
@@ -303,14 +303,16 @@ fn coreFlags(
         "-ffp-contract=off",
         "-fvisibility=hidden",
     }) catch @panic("OOM");
-    // Let the linker discard unused C functions and data. Omit unwind metadata
-    // only in size-optimised ELF builds where sanitizers don't need stack traces.
+    // Let the linker discard unused C functions and data. Omit unwind
+    // metadata and frame pointers only in size-optimized ELF builds
+    // where sanitizers do not need stack traces.
     if (optimize == .small and sanitize == .none and target.ofmt == .elf) {
         flags.appendSlice(arena, &.{
             "-ffunction-sections",
             "-fdata-sections",
             "-fno-asynchronous-unwind-tables",
             "-fno-unwind-tables",
+            "-fomit-frame-pointer",
         }) catch @panic("OOM");
     }
     flags.appendSlice(arena, warnings) catch @panic("OOM");
@@ -412,7 +414,7 @@ fn coreModule(
     langs: []const []const u8,
     generated: []const LazyPath,
     eci: bool,
-    mode: enum { engine, trace, compat },
+    mode: enum { engine, archive, trace, compat },
 ) *Build.Module {
     const arena = b.graph.arena;
     const module = createModule(b, config);
@@ -465,14 +467,28 @@ fn coreModule(
     // they are compiled with those directories on the include path; a shared directory's sources
     // find theirs beside them, and are compiled once however many languages share them.
     var shared_done: std.StringArrayHashMapUnmanaged(void) = .empty;
+    // The front ends apply many small tests to short strings. Inlining
+    // them at every use and vectorizing short loops both increase code
+    // size. Leave the DSP and pack readers on the ordinary settings.
+    var language_flags = config.flags;
+    if (config.optimize == .small and config.sanitize == .none and config.target.result.ofmt == .elf) {
+        const small = [_][]const u8{ "-finline-hint-functions", "-fno-vectorize" };
+        // One text section per front-end source file keeps the extra
+        // helpers from inflating the installed archive's section tables.
+        // The shared link still discards individual unused functions.
+        const archive = [_][]const u8{"-fno-function-sections"};
+        language_flags = std.mem.concat(arena, []const u8, &.{
+            config.flags, &small, if (mode == .archive) &archive else &.{},
+        }) catch @panic("OOM");
+    }
     for (langs) |lang| {
         if (std.mem.eql(u8, lang, "plpl")) {
             module.addCMacro("CLARUS_POLISH", "1");
-            module.addCSourceFiles(.{ .files = cFiles(b, "lang/plpl/model"), .flags = config.flags });
+            module.addCSourceFiles(.{ .files = cFiles(b, "lang/plpl/model"), .flags = language_flags });
         }
         const shared = sharedDirs(b, lang);
         var lang_flags: std.ArrayList([]const u8) = .empty;
-        lang_flags.appendSlice(arena, config.flags) catch @panic("OOM");
+        lang_flags.appendSlice(arena, language_flags) catch @panic("OOM");
         for (shared) |dir| {
             const include = b.root.joinString(arena, treePath(b, &.{ "lang", dir, "src" })) catch
                 @panic("OOM");
@@ -486,7 +502,7 @@ fn coreModule(
             if ((shared_done.getOrPut(arena, dir) catch @panic("OOM")).found_existing) continue;
             module.addCSourceFiles(.{
                 .files = cFiles(b, treePath(b, &.{ "lang", dir, "src" })),
-                .flags = config.flags,
+                .flags = language_flags,
             });
         }
     }
