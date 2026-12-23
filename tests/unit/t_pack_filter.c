@@ -871,6 +871,39 @@ static void test_bit_rows(bool values)
         }
         put32(cf + LENGTHS + 4 * j, sizes[j]);
     }
+    if (values) {
+        /* Two one-bit symbols fill the decode table. Only the first
+           one is used. Its shortened code is the single bit zero. */
+        uint8_t expected[sizeof raw + 512] = { 0 }, decoded[sizeof expected];
+        uint8_t compact[sizeof cf + CLM_CODE_BYTES] = { 0 };
+        memcpy(expected, raw, NODE + 20);
+        for (unsigned j = 0; j < 256; j++)
+            put16(expected + NODE + 20 + 2 * j, (uint16_t)(j & 1u));
+        memcpy(expected + NODE + 532, raw + NODE + 20, sizeof raw - NODE - 20);
+        expected[NODE + 533] = 0;
+        put32(expected + NODE + 4, 1);
+        put32(expected + 4, CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX |
+                            CLARUS_CLM_BIT_ROWS | CLARUS_CLM_VALUES | CLARUS_CLM_PREFIX);
+        put32(expected + 8, sizeof expected);
+        put32(expected + 20 + 8 * CLM_T_NODE, 539);
+        put32(expected + 16 + 8 * CLM_T_YES, YES + 512);
+        memcpy(compact, cf, LENGTHS + sizeof sizes);
+        put32(compact + 9, sizeof expected);
+        put32(compact + 13, sizeof compact - 17);
+        memcpy(compact + 17, expected, H);
+        put32(compact + LENGTHS + 28, 1);
+        memcpy(compact + sizeof compact - 4, payload, 4);
+        compact[LENGTHS + 36] = 0x11;
+        fuzz_cf01(compact, sizeof compact, expected, sizeof expected, 1500);
+        const uint8_t bad[] = { 0, 1, 0x12, 0x19, 0xff };
+        for (unsigned j = 0; j < sizeof bad; j++) {
+            compact[LENGTHS + 36] = bad[j];
+            CHECK_EQ(clarus_pk_unfilter(compact, sizeof compact, decoded, sizeof decoded), CLARUS_E_DATA);
+        }
+        compact[LENGTHS + 36] = 0x11;
+        compact[sizeof compact - 3] = 154;
+        CHECK_EQ(clarus_pk_unfilter(compact, sizeof compact, decoded, sizeof decoded), CLARUS_E_DATA);
+    }
     cf[sizeof cf - 1] = 7;
     CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
 }

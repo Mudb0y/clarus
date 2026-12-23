@@ -550,7 +550,7 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
 
 /* Recover the canonical tag and argument bytes before splitting into
    columns. The entropy codec is independent of the runtime bit layout. */
-static bool dense_rows(fbuf *dense, const uint8_t *code, uint32_t size,
+static bool dense_rows(fbuf *dense, uint32_t format, const uint8_t *code, uint32_t size,
                        const uint8_t *values, uint32_t words)
 {
     if (size < sizeof(clm_bit_header))
@@ -560,7 +560,7 @@ static bool dense_rows(fbuf *dense, const uint8_t *code, uint32_t size,
         uint8_t tag;
         uint16_t feat;
         int32_t arg;
-        if (!clarus_clm_bit_token(code, size, i, rank, &pos, &tag, &feat, &arg))
+        if (!clarus_clm_bit_token(format, code, size, i, rank, &pos, &tag, &feat, &arg))
             return false;
         if (!tag && values) {
             uint8_t literal[5];
@@ -680,7 +680,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
 
         if (clm_bit_rows(format)) {
             const uint8_t *values = clm_values_format(format) ? sec + toff[CLM_T_BITS] : NULL;
-            if (!dense_rows(&dense, np, tn[CLM_T_NODE], values, tn[CLM_T_BITS]))
+            if (!dense_rows(&dense, format, np, tn[CLM_T_NODE], values, tn[CLM_T_BITS]))
                 goto done;
             np = dense.data;
             nlen = dense.len;
@@ -830,6 +830,14 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     if (clm_bit_rows(format)) {
         fb_put32(out, dcf_rd32(sec + toff[CLM_T_NODE] + 4));
         fb_put32(out, dcf_rd32(sec + toff[CLM_T_NODE] + 8));
+        if (clm_prefix_format(format)) {
+            uint8_t lengths[CLM_CODE_BYTES];
+            size_t book = sizeof(clm_bit_header) + clm_answer_groups(n_nodes) * sizeof(clm_bit_group);
+            if (book + clm_prefix_bytes(format) > tn[CLM_T_NODE] ||
+                !clarus_clm_lengths(sec + toff[CLM_T_NODE] + book, lengths))
+                goto done;
+            fb_put_bytes(out, lengths, sizeof lengths);
+        }
     }
     if (!packed) {
         fb_put_bytes(out, bits.data, bits.len);

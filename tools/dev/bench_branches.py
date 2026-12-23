@@ -53,10 +53,15 @@ GUARD_INDEX = 0x100
 TIME16 = 0x200
 BIT_ROWS = 0x400
 VALUES = 0x800
+PREFIX = 0x1000
 
 
 def layout(model):
     version, = struct.unpack_from('<I', model, 4)
+    if version & PREFIX:
+        if not version & BIT_ROWS:
+            raise ValueError('unsupported prefix layout')
+        version ^= PREFIX
     if version & VALUES:
         if not version & BIT_ROWS:
             raise ValueError('unsupported value layout')
@@ -151,6 +156,144 @@ def page_index(blocks, guards, split=False):
     return result + struct.pack(f'<{len(bases)}I', *bases)
 
 
+def prefix_table(model, start):
+    """Check all replicated decode cells and the canonical prefix order."""
+    payload = (4, 6, 6, 6, 10, 15, 4, 7, 10, 17, 5, 4, 7)
+    table = []
+    order = {}
+    for i, cell in enumerate(struct.unpack_from('<256H', model, start)):
+        symbol, length, width = cell & 255, ((cell >> 8) & 7) + 1, (cell >> 11) + 1
+        if symbol >= 208:
+            raise ValueError('unknown packed symbol')
+        if symbol < 104:
+            size = feature = 0
+        else:
+            size = payload[(symbol - 104)//8]
+            feature = 7 if symbol % 8 == 7 else 0
+        if width != size + feature + length:
+            raise ValueError('incorrect prefix width')
+        rev = int(f'{i:08b}'[::-1], 2)
+        key = (length, symbol)
+        first = order.setdefault(key, rev)
+        if rev >> (8-length) != first >> (8-length):
+            raise ValueError('duplicate packed symbol')
+        table.append((symbol, length, size, feature))
+    code = 0
+    for (length, symbol), rev in sorted(order.items()):
+        if code != rev:
+            raise ValueError('invalid prefix order')
+        code += 256 >> length
+    if code != 256 or len({symbol for length, symbol in order}) != len(order):
+        raise ValueError('invalid prefix lengths')
+    return table
+
+
+def expand_prefixes(model, positions=None):
+    """Reconstruct uniform guard tags and both levels of the bit index."""
+    version, = struct.unpack_from('<I', model, 4)
+    if not version & PREFIX:
+        return model
+    layout(model)
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    (outs, nout), (nodes, size), (sets, _) = spans[1:4]
+    index, words = spans[14]
+    count, guard_bits, answer_bits = struct.unpack_from('<III', model, nodes)
+    book = nodes + 12 + 8*((count+1023)//1024)
+    shape = book + 512
+    guards = shape + (count+7)//8
+    answers = guards + (guard_bits+7)//8
+    if (not count or sets != nodes + ((size+3) & ~3) or index + 4*words != len(model)
+            or answers + (answer_bits+7)//8 + 4 != nodes + size or
+            (guard_bits % 8 and model[answers-1] >> (guard_bits % 8))):
+        raise ValueError('invalid prefix extent')
+    table = prefix_table(model, book)
+    result = bytearray(model[:book])
+    result.extend(model[shape:guards])
+    gp = uniform = pending = depth = 0
+    blocks, previous = [], []
+    payload = struct.Struct('<I').unpack_from
+    outputs = {}
+    for i in range(nout):
+        o = outs + 20*i
+        if model[o+4] in (16, 17):
+            start, ordinal = struct.unpack_from('<II', model, o + 8)
+            outputs[ordinal] = (i, start, o+8)
+    for i in range(count):
+        if i in outputs:
+            row, start, offset = outputs[i]
+            if start & 0xffffff != gp:
+                raise ValueError('incorrect prefix offset')
+            if positions is not None:
+                positions[row] = gp
+            struct.pack_into('<I', result, offset, uniform | (start & 0xff000000))
+        if i % 1024 == 0:
+            base, = struct.unpack_from('<H', model, nodes + 16 + 8*(i//1024))
+        if (i + depth)//32 == len(blocks):
+            blocks.append([gp, depth, 255, []])
+            previous.append([uniform, depth, 255, []])
+        if not model[shape + i//8] & (1 << (i%8)):
+            depth = max(0, depth-1)
+            blocks[-1][2] = previous[-1][2] = min(blocks[-1][2], depth)
+            continue
+        depth += 1
+        if gp >= guard_bits:
+            raise ValueError('truncated prefix')
+        lead = (payload(model, guards + gp//8)[0] >> (gp%8)) & 255
+        sym, length, bits, feature = table[lead]
+        gp += length
+        if gp + bits + feature > guard_bits:
+            raise ValueError('truncated prefix value')
+        if sym < 104:
+            code, width = 24 + sym, 7
+        else:
+            kind, slot = divmod(sym-104, 8)
+            value = payload(model, guards + gp//8)[0] >> (gp%8)
+            gp += bits + feature
+            feat = (value >> bits) & 127
+            x = value & ((1 << bits) - 1)
+            if kind < 6:
+                if kind in (2, 3):
+                    x += base + 64*(kind-2)
+                if x < 64:
+                    arg, span = x*2, 7
+                elif 0 <= x-base < 128:
+                    arg, span = (x-base)*4+1, 9
+                else:
+                    arg, span = x*4+3, 17
+                tag = slot
+            elif kind < 10:
+                z = x if kind == 9 else 2*x
+                arg, span = z*2 + (z >= 512), 18 if z >= 512 else 10
+                tag = 8+slot
+            else:
+                arg, span = x if kind == 12 else 2*(x + 32*(kind == 11)), 7
+                tag = 16+slot
+            code, width = tag | (arg << 7), 7 + span
+            if feature:
+                code |= feat << width
+                width += feature
+        pending |= code << (uniform % 8)
+        for _ in range((uniform%8 + width)//8):
+            result.append(pending & 255)
+            pending >>= 8
+        uniform += width
+    if gp != guard_bits or depth or page_index(blocks, True, True) != model[index:]:
+        raise ValueError('invalid prefix index or guard length')
+    if uniform % 8:
+        result.append(pending)
+    result.extend(model[answers:nodes+size])
+    struct.pack_into('<I', result, nodes + 4, uniform)
+    struct.pack_into('<I', result, 20 + 8*2, len(result)-nodes)
+    result.extend(bytes(-len(result) % 4))
+    added = len(result) - sets
+    result.extend(model[sets:index])
+    result.extend(page_index(previous, True, True))
+    for i in range(3, 15):
+        struct.pack_into('<I', result, 16 + 8*i, spans[i][0]+added)
+    struct.pack_into('<II', result, 4, version ^ PREFIX, len(result))
+    return bytes(result)
+
+
 def expand_values(model, positions=None):
     """Recover the original local IDs from base deltas and sparse exceptions."""
     version, = struct.unpack_from('<I', model, 4)
@@ -163,7 +306,7 @@ def expand_values(model, positions=None):
         raise ValueError('invalid value pool extent')
     count, guard_bits, answer_bits = struct.unpack_from('<III', model, nodes)
     groups = (count + 1023) // 1024
-    shape = nodes + 12 + groups*8
+    shape = nodes + 12 + groups*8 + (512 if version & PREFIX else 0)
     answers = shape + (count + 7)//8 + (guard_bits + 7)//8
     end = answers + (answer_bits + 7)//8
     if not count or end + 4 != nodes + size or any(model[end:sets]) or groups + 1 >= words:
@@ -279,8 +422,11 @@ def expand_values(model, positions=None):
 def expand_bit_rows(model, charges=None):
     """Check all three streams and reconstruct the dense bytecode and skip masks."""
     version, = struct.unpack_from('<I', model, 4)
-    positions = {}
+    positions, guards_at = {}, {}
     original_size, = struct.unpack_from('<I', model, 36)
+    if version & PREFIX:
+        model = expand_prefixes(model, guards_at)
+        version ^= PREFIX
     if version & VALUES:
         model = expand_values(model, positions)
         version ^= VALUES
@@ -322,7 +468,8 @@ def expand_bit_rows(model, charges=None):
         if positions:
             first, before, stride = positions[ordinal//1024]
             low = first + (rank - before)*stride
-        start = 12 + 8*(ordinal//1024 + 1) + (ordinal + 7)//8 + (gp + 7)//8 + (low + 7)//8
+        head = 12 + 8*(ordinal//1024 + 1) + (512 if guards_at else 0)
+        start = head + (ordinal + 7)//8 + (guards_at.get(i, gp) + 7)//8 + (low + 7)//8
         starts.append((i, start if ordinal else 0))
         struct.pack_into('<I', result, o + 8, len(result) - nodes)
         rows += 1

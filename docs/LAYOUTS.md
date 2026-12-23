@@ -550,6 +550,40 @@ the earlier IDs in first-use order independently of the C code.
 `--expand-bit-rows` also recovers the dense bytecode and skip masks.
 Both comparisons matched all 302 sections.
 
+#### Shorter codes for frequent comparisons
+
+The compiler counts whole comparisons and the remaining feature
+slots separately for each [operand range](FORMATS.md#59-compiled-clm-layout).
+A small threshold can share a short code with its feature. Larger
+limits and negative values have their own encodings. Each section
+gets an eight-bit lookup table only if the resulting streams and
+the table together take less space than uniform seven-bit tags.
+All 43 packed sections benefit. The two literal sections stay unchanged.
+
+| Linux ReleaseSmall build | Instructions | Expanded ordered sections | Stored families | Library |
+|---|---:|---:|---:|---:|
+| `75b8246` | 3,227,479 | 6,086,232 | 7,968,962 | 8,956,488 |
+| Per-section prefixes | 2,988,683 | 5,847,420 | 7,971,509 | 8,961,752 |
+
+The new instruction count includes 22,016 bytes of lookup tables.
+Only the lengths travel in the bundle, with the original 3,074,293
+bytes of compressed instruction columns. A nine-bit table would save
+about 24 KB in operands and cost another 22 KB in tables, nearly
+cancelling the saving. Six evaluator variants matched all 155,039
+recorded lookups. A direct path for complete comparisons took
+441 ns per lookup against 466 ns for uniform tags in that replay.
+
+Four interleaved rounds per locale with ten warm repeats took
+1,901 ms summed first use and 71.35 ms warm, compared with 1,831 ms
+and 72.34 ms. Warm anonymous memory summed across independent processes
+went from 65,436 to 65,252 KiB. As with the preceding changes, smaller
+expanded data costs additional code and a setup pass.
+
+`tools/dev/compare_packs.py --expand-prefixes OLD.log NEW.log`
+independently expands the tags, reconstructs all output and block
+offsets and checks the index. All 302 sections matched the previous
+layout.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership

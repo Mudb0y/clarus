@@ -10,7 +10,7 @@ from compare_packs import check_vectors, ordered_rows, other_output
 from bench_branches import (expand_answers, expand_bit_rows, expand_checks, expand_dense,
                             expand_guard_index, expand_guards,
                             expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, expand_times,
-                            expand_values, varint)
+                            expand_prefixes, expand_values, varint)
 
 
 def section(short):
@@ -149,6 +149,32 @@ class ShortGuards(unittest.TestCase):
                     compact([], [128]), compact([], version=0x208)):
             with self.assertRaises(ValueError):
                 expand_times(bad)
+
+    def test_guard_prefixes(self):
+        def model(version, code):
+            rows = struct.pack('<IB3xIII', 0, 16, 0, 0, 2)
+            index = struct.pack('<II', 1 << 22, 0)
+            return assemble({1: (rows, 1), 2: (code, len(code)),
+                             4: (struct.pack('<IIhh', 4, 6, 7, 9), 3),
+                             14: (index, 2)}, version)
+
+        packed = struct.pack('<IIIIHBB', 3, 7, 2, 0, 127, 1, 0) + bytes([1, 24, 2]) + bytes(4)
+        plain = model(0x50d, packed)
+        head = struct.pack('<IIIIHBB', 3, 1, 2, 0, 127, 1, 0)
+        book = struct.pack('<HH', 0, 1)*128
+        tail = bytes([1, 0, 2]) + bytes(4)
+        data = model(0x150d, head + book + tail)
+        self.assertEqual(expand_prefixes(data), plain)
+        charges = {}
+        self.assertEqual(expand_bit_rows(data, charges), expand_bit_rows(plain))
+        self.assertEqual(charges, {0: len(head + book + tail)})
+        for i in (0, 1, 2, 3, 255, 510, 511):
+            damaged = bytearray(book)
+            damaged[i] ^= 128
+            with self.assertRaises(ValueError):
+                expand_prefixes(model(0x150d, head + damaged + tail))
+        with self.assertRaisesRegex(ValueError, 'unsupported'):
+            expand_prefixes(model(0x110d, packed))
 
     def test_sparse_values(self):
         # With one common value, a single literal exception suffices

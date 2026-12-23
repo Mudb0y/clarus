@@ -417,6 +417,8 @@ checkpoints as for `CLM2`. For [formats 5–15](#59-compiled-clm-layout) the six
 columns describe guards and answers. For bit-packed rows, two more
 little-endian 32-bit counts immediately follow the seven counts. They
 give the lengths in bits of the guard and answer streams in `NODE`.
+With bit 12 set, 104 bytes of code lengths follow the counts, two
+four-bit lengths per byte, even symbol first. Zero means unused.
 The decoder writes the final streams directly, buffering at most 1,024
 local answer IDs. Byte-oriented rows interleave the columns. Both forms
 rebuild the block index and share the entropy coder. It can use
@@ -1076,7 +1078,8 @@ word. Bit 8 (`0x100`) indexes guards using instruction number plus
 prefix length. Bit 9 (`0x200`) selects compact time forms and shape ends
 independently. Bit 10 (`0x400`) packs ordered rows into bit streams.
 It requires bit 8 and format 13 or 15. Bit 11 (`0x800`) selects
-adaptive answer tables. It requires bit 10. No other flags are defined.
+adaptive answer tables. Bit 12 (`0x1000`) selects variable-length
+guard prefixes. Both require bit 10. No other flags are defined.
 
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
@@ -1259,8 +1262,9 @@ bits first and zero high padding. Four final zero bytes allow a word
 load at the last bit. All four bytes count towards the length of `NODE`.
 
 1. One bit per instruction, set for a guard and clear for an answer.
-2. One seven-bit tag per guard (the original byte less 128), followed by
-   its operand where needed. A literal feature follows the operand in
+2. Without bit 12, one seven-bit tag per guard (the original byte
+   less 128), followed by its operand where needed. With bit 12 use
+   the prefix table below. A literal feature follows the operand in
    seven bits if this is an ordinary guard with feature slot 7.
 3. One code per answer using the group's width. Without bit 11 this
    is a local ID and `BITS` keeps the same lists as for bytecode.
@@ -1279,6 +1283,45 @@ answer, so the global answer rank is `(i - d + (a >> 24)) / 2`.
 Read the ID at `bias + rank * width` modulo 2³². A lookup needs only
 the winning answer's ID. The compiler retains bytecode if any field
 or index overflows or if packing fails to reduce the combined size.
+
+**Guard prefixes (bit 12).** A 512-byte table between the group
+descriptors and the three streams decodes the next eight guard bits.
+Each of the 256 little-endian 16-bit cells contains a symbol in the
+low eight bits, prefix length minus one in the next three bits and
+total guard width minus one in the high five bits. Only the prefix
+length counts towards the symbol. All entries with the same low
+prefix bits are equal. The total width lets a failed comparison skip
+guards without decoding their arguments.
+
+Symbols 0–103 select a whole comparison from the existing dictionary.
+The rest use `104 + 8 * range + slot`. Slot 7 still adds a seven-bit
+feature after the operand. The other slots select the original feature
+for that operator. Read operand bits low first.
+
+| Range | Operator | Operand bits | Decoded value |
+|---:|---|---:|---|
+| 0 | Membership | 4 | Set ID |
+| 1 | Membership | 6 | Set ID |
+| 2 | Membership | 6 | `first_set` plus operand |
+| 3 | Membership | 6 | `first_set` plus 64 plus operand |
+| 4 | Membership | 10 | Set ID |
+| 5 | Membership | 15 | Set ID |
+| 6 | Strict upper bound | 4 | Threshold |
+| 7 | Strict upper bound | 7 | Threshold |
+| 8 | Strict upper bound | 10 | Threshold |
+| 9 | Strict upper bound | 17 | Zigzag-decoded threshold |
+| 10 | Equality | 5 | Operand |
+| 11 | Equality | 4 | 32 plus operand |
+| 12 | Equality | 7 | Zigzag-decoded operand |
+
+The compiler chooses the first applicable range, counts symbols
+and uses package-merge to limit prefix lengths to eight bits. Assign
+canonical codes in increasing order of length and then symbol. For
+each code, reverse the bits of its unsigned byte position starting
+at zero, then advance the position by `256 >> length`. The final
+position must be 256. The reader verifies the order, widths and
+replicated entries before evaluating any output. The compiler counts
+the full table when comparing against uniform tags.
 
 **Adaptive answer tables (bit 11).** The compiler and family decoder
 choose a layout for each group of 1,024 instructions. The family
@@ -1652,7 +1695,7 @@ distance. Page bases follow in units of bits, one per eight blocks.
 The shape stream supplies the positions of answers. A failed
 comparison skips consecutive answers by counting clear bits and
 advances past guards using the width determined by their first nine
-bits. The same minimum prefix length and skip distance allow the
+bits, or eight with bit 12 set. The same minimum prefix length and skip distance allow the
 reader to jump over blocks.
 
 **`YES` (format 4).** Branch programs fill `NODE` in output order with

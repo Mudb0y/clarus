@@ -2755,10 +2755,95 @@ static bool pack_answers(model *m, blob *b, uint32_t count, uint32_t *offsets)
     return true;
 }
 
+/* Limit the code to eight bits using package-merge. The leaves at
+   each length are in increasing frequency order. Pair adjacent items
+   from the previous length, then merge those pairs with the leaves. */
+typedef struct code_weight {
+    uint64_t weight;
+    int symbol;  /* -1 for a pair */
+} code_weight;
+
+static int by_weight(const void *pa, const void *pb)
+{
+    const code_weight *a = pa, *b = pb;
+    if (a->weight != b->weight)
+        return a->weight < b->weight ? -1 : 1;
+    return a->symbol - b->symbol;
+}
+
+static bool limit_codes(model *m, const uint32_t *freq, clm_codes *book)
+{
+    enum { LEVELS = 8, LIMIT = 2 * CLM_SYMBOLS };
+    code_weight *list = clarus_datac_alloc(m->dc, LEVELS * LIMIT * sizeof *list);
+    unsigned n = 0;
+    for (unsigned i = 0; i < CLM_SYMBOLS; i++)
+        if (freq[i])
+            list[n++] = (code_weight){ freq[i], (int)i };
+    if (n < 2)
+        return false;
+    qsort(list, n, sizeof *list, by_weight);
+    unsigned count = n;
+    for (unsigned level = 1; level < LEVELS; level++) {
+        code_weight *out = list + level * LIMIT;
+        const code_weight *prior = out - LIMIT;
+        unsigned i = 0, j = 0, used = 0;
+        while (i < n || j + 1u < count) {
+            uint64_t pair = j + 1u < count ? prior[j].weight + prior[j + 1u].weight : UINT64_MAX;
+            if (i < n && list[i].weight <= pair) {
+                out[used++] = list[i++];
+            } else {
+                out[used++] = (code_weight){ pair, -1 };
+                j += 2;
+            }
+        }
+        count = used;
+    }
+    /* Every selected pair selects two items at the preceding length.
+       The number of selected leaves for a symbol is its code length. */
+    unsigned take = 2 * (n - 1u);
+    uint8_t lengths[CLM_CODE_BYTES] = { 0 };
+    for (unsigned level = LEVELS; level-- > 0;) {
+        unsigned pairs = 0;
+        for (unsigned i = 0; i < take; i++) {
+            int sym = list[level * LIMIT + i].symbol;
+            if (sym < 0)
+                pairs++;
+            else
+                lengths[sym / 2] += (uint8_t)(1u << (4 * (sym & 1)));
+        }
+        take = 2 * pairs;
+    }
+    return clarus_clm_codes(book, lengths);
+}
+
+static bool measure_prefixes(model *m, blob *b, uint32_t format, clm_codes *book)
+{
+    uint32_t freq[CLM_SYMBOLS] = { 0 };
+    uint32_t first = CLM_HOT_SETS, next = first, i = 0;
+    const uint8_t *code = b->tab[CLM_T_NODE];
+    uint32_t size = b->n[CLM_T_NODE];
+    for (uint32_t pos = 0; pos < size; i++) {
+        if (i % CLM_ANSWER_GROUP == 0)
+            first = next;
+        uint8_t tag = code[pos], op;
+        uint16_t feat;
+        int32_t arg;
+        if (!clm_row_token(format, code, size, &pos, &op, &feat, &arg))
+            return false;
+        if (op == CLM_N_LEAF)
+            continue;
+        uint32_t value = op == CLM_N_IN ? (uint32_t)arg : clm_zz_encode(arg);
+        if (op == CLM_N_IN && value == next)
+            next++;
+        freq[clarus_clm_symbol(tag, first, &value)]++;
+    }
+    return limit_codes(m, freq, book);
+}
+
 /* Try the split bit streams on dense guard-indexed programs. Keep
    the byte layout if any field would overflow, a page cannot be
    indexed, or the complete representation would grow. */
-static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
+static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count, const clm_codes *book)
 {
     uint32_t size = b->n[CLM_T_NODE], words = clm_row_words(format, count);
     if (!size || words > b->n[CLM_T_YES])
@@ -2775,7 +2860,7 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
     uint32_t len = 0, pool_words = b->n[CLM_T_BITS];
     const uint8_t *code = b->tab[CLM_T_NODE];
     for (unsigned pass = 0; pass < 2; pass++) {
-        if (!clarus_clm_bit_begin(w, pass ? packed : NULL, len, layout) ||
+        if (!clarus_clm_bit_begin(w, pass ? packed : NULL, len, layout, book) ||
             (v && !clarus_clm_values_begin(w, v, pool, pool_words)))
             return false;
         uint32_t pos = 0, rows = 0;
@@ -2810,7 +2895,13 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
         if (!pass) {
             layout.guard_bits = w->gp;
             layout.answer_bits = w->ap;
-            len = clarus_clm_bit_size(&layout);
+            len = clarus_clm_bit_size(&layout) + clm_prefix_bytes(format);
+            if (book) {
+                clm_bit_header uniform = layout;
+                uniform.guard_bits = w->plain_guards;
+                if (len >= clarus_clm_bit_size(&uniform))
+                    return false;
+            }
             if (len > size)
                 return false;
             if (v) {
@@ -2819,7 +2910,7 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
                 clm_bit_header plain = layout;
                 plain.answer_bits = v->plain;
                 pool_words = (v->used + 3u) / 4u + 1u;
-                if (len + 4ull * pool_words >= clarus_clm_bit_size(&plain) + 4ull * b->n[CLM_T_BITS])
+                if (len + 4ull * pool_words >= clarus_clm_bit_size(&plain) + clm_prefix_bytes(format) + 4ull * b->n[CLM_T_BITS])
                     return false;
                 pool = clarus_datac_alloc(m->dc, 4u * pool_words);
             }
@@ -2834,7 +2925,7 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
     for (int i = m->nout; i-- > 0;) {
         if (!clm_rows(outs[i].type))
             continue;
-        uint32_t start = clm_bit_start(header, outs + i);
+        uint32_t start = clm_bit_start(format, header, outs + i);
         dc_select *s = m->out[i].select;
         if (s)
             s->program_bytes = s->program_bytes - (old_end - original[i].a) + (end - start);
@@ -2851,6 +2942,22 @@ static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
     b->n[CLM_T_NODE] = len;
     b->n[CLM_T_YES] = words;
     return true;
+}
+
+static uint32_t choose_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
+{
+    uint32_t bits = format | CLARUS_CLM_BIT_ROWS;
+    clm_codes *book = clarus_datac_alloc(m->dc, sizeof *book);
+    if (measure_prefixes(m, b, format, book)) {
+        uint32_t prefix = bits | CLARUS_CLM_PREFIX;
+        if (pack_bit_rows(m, b, prefix | CLARUS_CLM_VALUES, count, book))
+            return prefix | CLARUS_CLM_VALUES;
+        if (pack_bit_rows(m, b, prefix, count, book))
+            return prefix;
+    }
+    if (pack_bit_rows(m, b, bits | CLARUS_CLM_VALUES, count, NULL))
+        return bits | CLARUS_CLM_VALUES;
+    return pack_bit_rows(m, b, bits, count, NULL) ? bits : format;
 }
 
 /* Share the position list with the preceding check. Remember the first
@@ -3339,13 +3446,8 @@ static uint8_t *write_model(model *m, size_t *size)
                     memcpy(b.tab[CLM_T_YES], index, words * sizeof(uint32_t));
                     b.n[CLM_T_YES] = words;
                     format = candidate;
-                    if (clm_dense_format(format)) {
-                        uint32_t bits = format | CLARUS_CLM_BIT_ROWS;
-                        if (pack_bit_rows(m, &b, bits | CLARUS_CLM_VALUES, tokens))
-                            format = bits | CLARUS_CLM_VALUES;
-                        else if (pack_bit_rows(m, &b, bits, tokens))
-                            format = bits;
-                    }
+                    if (clm_dense_format(format))
+                        format = choose_bit_rows(m, &b, format, tokens);
                 }
             }
         }

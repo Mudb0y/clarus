@@ -1040,14 +1040,22 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
        literal of up to three bytes in the compressed column. */
     uint64_t max_payload = tn[CLM_T_NODE] + (pooled ? 2ull * (n_nodes - n_int) : 0);
     clm_bit_header layout = { .count = n_nodes };
+    const uint8_t *lengths = NULL;
     if (split) {
         if (enc_len - pos < 8 || !n_nodes || !pooled)
             return CLARUS_E_DATA;
         layout.guard_bits = fl_rd32(src + pos);
         layout.answer_bits = fl_rd32(src + pos + 4);
         pos += 8;
-        if (clarus_clm_bit_size(&layout) != tn[CLM_T_NODE] || layout.guard_bits > CLM_BIT_OFFSET)
+        if (clarus_clm_bit_size(&layout) + clm_prefix_bytes(format) != tn[CLM_T_NODE] ||
+            layout.guard_bits > CLM_BIT_OFFSET)
             return CLARUS_E_DATA;
+        if (clm_prefix_format(format)) {
+            if (enc_len - pos < CLM_CODE_BYTES)
+                return CLARUS_E_DATA;
+            lengths = src + pos;
+            pos += CLM_CODE_BYTES;
+        }
         /* A guard has a tag, at most one feature and up to three
            ULEB bytes. Pooled literals fit in three bytes. */
         max_payload = 3ull * n_nodes + 2ull * n_int;
@@ -1198,15 +1206,18 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         clm_values *v = values ? malloc(sizeof *v) : NULL;
         uint8_t *code = dst + toff[CLM_T_NODE];
         clm_bit_writer *writer = split ? malloc(sizeof *writer) : NULL;
-        if ((pooled && !a && !v) || (split && !writer))
+        clm_codes *book = lengths ? malloc(sizeof *book) : NULL;
+        if ((pooled && !a && !v) || (split && !writer) || (lengths && !book))
             rc = CLARUS_E_NOMEM;
         else if ((a && !clarus_clm_answers_begin(a, n_nodes, dst + toff[CLM_T_BITS], tn[CLM_T_BITS])) ||
-                 (writer && !clarus_clm_bit_begin(writer, code, tn[CLM_T_NODE], layout)) ||
+                 (book && !clarus_clm_codes(book, lengths)) ||
+                 (writer && !clarus_clm_bit_begin(writer, code, tn[CLM_T_NODE], layout, book)) ||
                  (v && (!writer || !clarus_clm_values_begin(writer, v, dst + toff[CLM_T_BITS], tn[CLM_T_BITS]))))
             rc = CLARUS_E_DATA;
         else
             rc = unfilter_rows(format, data, n_nodes, n_int, op_p, len_op, args, sizes, eq_p + len_eq, len_lf,
                                code, tn[CLM_T_NODE], dst + toff[CLM_T_YES], tn[CLM_T_YES], a, writer);
+        free(book);
         free(writer);
         free(v);
         free(a);

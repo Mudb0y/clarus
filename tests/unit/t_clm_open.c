@@ -2362,8 +2362,8 @@ static void test_bit_groups(void)
         h.guard_bits = codes[k].width + 16u;
         uint32_t size = clarus_clm_bit_size(&h);
         CHECK(size < sizeof buffer);
-        CHECK(!clarus_clm_bit_begin(&w, code, size - 1, h));
-        CHECK(clarus_clm_bit_begin(&w, code, size, h));
+        CHECK(!clarus_clm_bit_begin(&w, code, size - 1, h, NULL));
+        CHECK(clarus_clm_bit_begin(&w, code, size, h, NULL));
         for (uint32_t i = 0; i < 1023; i++)
             CHECK(clarus_clm_bit_put(&w, 0, 0, i));
         CHECK(clarus_clm_bit_put(&w, codes[k].tag, codes[k].feat, codes[k].value));
@@ -2378,21 +2378,21 @@ static void test_bit_groups(void)
         uint8_t tag;
         uint16_t feat;
         int32_t arg;
-        CHECK(clarus_clm_bit_token(code, size, 1022, 1022, &pos, &tag, &feat, &arg));
+        CHECK(clarus_clm_bit_token(0, code, size, 1022, 1022, &pos, &tag, &feat, &arg));
         CHECK_EQ(arg, 1022);
-        CHECK(clarus_clm_bit_token(code, size, 1023, 1023, &pos, &tag, &feat, &arg));
+        CHECK(clarus_clm_bit_token(0, code, size, 1023, 1023, &pos, &tag, &feat, &arg));
         CHECK_EQ(tag, codes[k].tag);
         CHECK_EQ(feat, codes[k].feat);
         CHECK_EQ(arg, tag < 136 ? (int32_t)codes[k].value : clm_zz_decode(codes[k].value));
         CHECK_EQ(pos, codes[k].width);
-        CHECK(clarus_clm_bit_token(code, size, 1025, 1024, &pos, &tag, &feat, &arg));
+        CHECK(clarus_clm_bit_token(0, code, size, 1025, 1024, &pos, &tag, &feat, &arg));
         CHECK_EQ(arg, 128);
         CHECK_EQ(pos, h.guard_bits);
-        CHECK(clarus_clm_bit_token(code, size, 1026, 1024, &pos, &tag, &feat, &arg));
+        CHECK(clarus_clm_bit_token(0, code, size, 1026, 1024, &pos, &tag, &feat, &arg));
         CHECK_EQ(arg, 0);
-        CHECK(!clarus_clm_bit_token(code, size, 1027, 1025, &pos, &tag, &feat, &arg));
+        CHECK(!clarus_clm_bit_token(0, code, size, 1027, 1025, &pos, &tag, &feat, &arg));
     }
-    CHECK(clarus_clm_bit_begin(&w, NULL, 0, h));
+    CHECK(clarus_clm_bit_begin(&w, NULL, 0, h, NULL));
     CHECK(!clarus_clm_bit_put(&w, 0, 0, 1024));
     CHECK(!clarus_clm_bit_put(&w, 128, 0, 32768));
     CHECK(!clarus_clm_bit_put(&w, 136, 0, 131072));
@@ -2500,6 +2500,76 @@ static void test_sparse_answers(bool literal)
     TB_HDR(b)->format = format;
     CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
     free(b);
+}
+
+static void test_guard_prefixes(void)
+{
+    /* 48 seven-bit codes and 160 eight-bit codes fill one byte.
+       Reversing the canonical codes makes the first two 0 and 64. */
+    clm_codes book;
+    uint8_t lengths[CLM_CODE_BYTES] = { 0 }, recovered[CLM_CODE_BYTES];
+    CHECK(!clarus_clm_codes(&book, lengths));
+    lengths[0] = 0x11;
+    lengths[1] = 1;
+    CHECK(!clarus_clm_codes(&book, lengths));
+    memset(lengths, 0x88, sizeof lengths);
+    memset(lengths, 0x77, 24);
+    CHECK(clarus_clm_codes(&book, lengths));
+    CHECK_EQ(book.prefix[0], 0);
+    CHECK_EQ(book.prefix[1], 64);
+    CHECK_EQ(book.prefix[48], 6);  /* reverse the bits of 48 * 2 */
+    CHECK_EQ(book.prefix[207], 255);
+    CHECK(clarus_clm_lengths((const uint8_t *)book.decode, recovered));
+    CHECK(memcmp(recovered, lengths, sizeof lengths) == 0);
+    const uint16_t bad[] = { 255, 0, 0x3800, 0xffff };
+    for (unsigned j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+        uint16_t old = book.decode[128];
+        book.decode[128] = bad[j];
+        CHECK(!clarus_clm_lengths((const uint8_t *)book.decode, NULL));
+        book.decode[128] = old;
+    }
+
+    /* Every operand class, both literal and dictionary features,
+       and a 32-bit instruction beginning in the middle of a byte. */
+    static const struct {
+        uint8_t tag, feat;
+        uint32_t value, width;
+    } codes[] = {
+        { 152, 0, 0, 7 }, { 255, 0, 0, 8 },
+        { 128, 0, 15, 12 }, { 135, 117, 63, 21 },
+        { 128, 0, 127, 14 }, { 128, 0, 254, 14 },
+        { 128, 0, 1023, 18 }, { 135, 96, 32767, 30 },
+        { 136, 0, 30, 12 }, { 136, 0, 254, 15 },
+        { 136, 0, 2046, 18 }, { 143, 125, 131071, 32 },
+        { 144, 0, 62, 13 }, { 144, 0, 94, 12 }, { 151, 127, 3, 22 }
+    };
+    clm_bit_header h = { .count = 1 + sizeof codes / sizeof codes[0] };
+    for (unsigned j = 0; j < h.count - 1; j++)
+        h.guard_bits += codes[j].width;
+    const uint32_t format = CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX |
+                            CLARUS_CLM_BIT_ROWS | CLARUS_CLM_PREFIX;
+    uint32_t size = clarus_clm_bit_size(&h) + clm_prefix_bytes(format);
+    uint8_t buffer[650], *code = buffer + 1;
+    clm_bit_writer w;
+    CHECK(size < sizeof buffer);
+    CHECK(!clarus_clm_bit_begin(&w, code, size-1, h, &book));
+    CHECK(clarus_clm_bit_begin(&w, code, size, h, &book));
+    for (unsigned j = 0; j < h.count - 1; j++)
+        CHECK(clarus_clm_bit_put(&w, codes[j].tag, codes[j].feat, codes[j].value));
+    CHECK(clarus_clm_bit_put(&w, 0, 0, 0));
+    uint32_t pos = 0;
+    for (unsigned j = 0; j < h.count - 1; j++) {
+        uint32_t before = pos;
+        uint8_t tag;
+        uint16_t feat;
+        int32_t arg;
+        CHECK(clarus_clm_bit_token(format, code, size, j, 0, &pos, &tag, &feat, &arg));
+        CHECK_EQ(tag, codes[j].tag);
+        CHECK_EQ(feat, codes[j].feat);
+        CHECK_EQ(arg, tag < 136 ? (int32_t)codes[j].value : clm_zz_decode(codes[j].value));
+        CHECK_EQ(pos - before, codes[j].width);
+    }
+    CHECK_EQ(pos, h.guard_bits);
 }
 
 static void test_ranks(void)
@@ -2816,6 +2886,7 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_dense(CLARUS_CLM_FORMAT_SOUNDS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
     test_bit_groups();
+    test_guard_prefixes();
     test_sparse_answers(false);
     test_sparse_answers(true);
     test_ranks();
