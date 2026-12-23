@@ -894,7 +894,8 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
             const path = config.style orelse continue;
             run.addFileArg(path);
         }
-        if (std.mem.eql(u8, generator.name, "gen_cues")) {
+        const affixes = std.mem.eql(u8, generator.name, "gen_affixes");
+        if (affixes or std.mem.eql(u8, generator.name, "gen_cues")) {
             // Only readers using the shared English front end need these lists.
             const english = outer: for (langs) |lang| {
                 for (sharedDirs(b, lang)) |dir| {
@@ -902,7 +903,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
                 }
             } else false;
             if (!english) continue;
-            run.addFileArg(b.path("lang/en/data/cues.rules"));
+            run.addFileArg(b.path(if (affixes) "lang/en/data/affixes.rules" else "lang/en/data/cues.rules"));
         }
         const name = b.fmt("{s}.c", .{generator.name});
         files.append(arena, run.captureStdOut(.{ .basename = name })) catch @panic("OOM");
@@ -1295,8 +1296,8 @@ fn addTestRun(
     }
     put(b, run, b.fmt("host/clarus-datac{s}", .{host_exe}), host.datac.getEmittedBin());
     for (host.generators) |generator| {
-        if (std.mem.eql(u8, generator.name, "gen_cues") or std.mem.eql(u8, generator.name, "gen_style") or
-            std.mem.eql(u8, generator.name, "gen_delivery"))
+        if (std.mem.eql(u8, generator.name, "gen_affixes") or std.mem.eql(u8, generator.name, "gen_cues") or
+            std.mem.eql(u8, generator.name, "gen_style") or std.mem.eql(u8, generator.name, "gen_delivery"))
             put(b, run, b.fmt("host/{s}{s}", .{ generator.name, host_exe }), generator.getEmittedBin());
     }
     for (checkers) |checker| {

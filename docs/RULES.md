@@ -291,6 +291,40 @@ extra spelling to restore the previous behaviour. The word groups
 are compiled separately from the five program sections that `check-rules`
 compares, so test these edits with speech.
 
+## English prefixes and suffixes
+
+Edit [affixes.rules](../lang/en/data/affixes.rules) for both dialects.
+Try the smallest change that fits a family of words. A direct dictionary
+entry wins over an affix rule. Rules run in file order, so put a longer
+spelling first if the shorter one would find the wrong stem.
+
+```text
+# spelling   minimum   stress   boundary   US       GB
+tion         3         pre      join       0SXn     0Sxn
+```
+
+For `tion`, at least three letters must remain. `pre` requests stress
+on the last syllable of the stem. `heavy` restricts the shift to heavy
+syllables, `keep` leaves stem stress alone and `demote` makes room
+for primary stress on the suffix. Use `join` to continue the stem or
+`split` to start another syllabic part. In a pronunciation, digits
+`0`, `1` and `2` mark unstressed, primary and secondary stress.
+A dot starts a new part. A final `=` reuses the US pronunciation.
+
+The first group, `[clitics]`, also applies before a stem goes to the
+spelling fallback. The remaining `[suffixes]` need a recognized stem.
+Use `+plural`, `+possessive`, `+trailing` (apostrophe after s),
+`+past`, `+would`, `+have`, `+am` or `+will` in the US column to
+choose an inflection by sound. These operations need `keep join` and
+`=`. Spelling changes and linking sounds still live in
+[word.c](../lang/en/src/word.c).
+
+The last group, `[prefixes]`, omits the boundary column. Use `plain`
+for ordinary prefixes. `combine` promotes the prefix before a
+one-syllable head. `counter` promotes it before a head stressed on
+the first syllable. For example, compare `microbot` and `microbiology`.
+Build and listen in both dialects as for the word groups above.
+
 ## Duration settings
 
 Start with [US English](../lang/enus/data/timing.rules) and

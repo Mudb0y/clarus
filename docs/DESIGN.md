@@ -466,6 +466,15 @@ bucket length distinguishes final apostrophes from padding. The reader
 packs a query into at most 40 stack bytes and binary-searches the
 sorted fixed-width keys. It reads the generated data in place.
 
+The shared [affix rules](RULES.md#english-prefixes-and-suffixes)
+use a separate ordered table. `gen_affixes` emits eight bytes per
+rule. A 16-bit offset points into a shared pool. The six remaining
+bytes give the spelling length, relative offset of a British override
+(zero for none), minimum stem length, stress mode, inflection and
+part boundary. The spelling has an explicit length. One or two
+NUL-terminated sounds follow it. The initial clitic count tells the
+spelling fallback which suffixes to try.
+
 ### 8.3 Model container (`src/pack/clm.h`)
 
 By default `clarus-datac` compiles `realise.rules` to `rules/seg`. The ordered guards in `src/pack/rule_vm.c` use small categorical masks. The timing, pitch and acoustic programs share the model evaluator in `src/pack/clm.c`. The compiler checks their declarations and assembles their program sections from the rules and layouts. This separates speech edits from stable diagnostic numbering. See [Editing speech rules](RULES.md) for a worked edit and comparison commands.

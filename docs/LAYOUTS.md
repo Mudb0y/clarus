@@ -861,6 +861,16 @@ to 3,362. At `d61432a` plus this change the library went from 9,086,440
 to 9,072,680 bytes. US and British pronunciations matched for all 1,502
 single-word cases and 3,200 additional synthetic spellings.
 
+The [affix tables](RULES.md#english-prefixes-and-suffixes) replaced
+86 ending and 67 prefix records in the English reader. Expanding
+the generated data matched every spelling, US and British sound,
+minimum stem length, stress operation, inflection and boundary in
+the original order. They now occupy 1,224 bytes of records, 1,922
+bytes of spellings and sounds and six bytes of counts. This removed
+341 more relocations and reduced the library to 9,061,320 bytes.
+Pronunciations also matched for all 153 affixes combined with 34
+stems in both dialects.
+
 The [six-round benchmark](#measurements-for-the-first-fused-build)
 rotated all six builds on one CPU. Initialisation and warm speech are
 sums of the 15 per-language medians. Memory columns report the median
