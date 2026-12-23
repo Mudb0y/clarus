@@ -512,6 +512,11 @@ int main(int argc, char **argv)
     } else {
         /* A language with no data file has the empty pack, and that is what is written. */
         dc.check = check;
+        /* Source batches need the value and diagnostic entry. Let the
+           verifier combine them when possible. --explain still needs
+           the original source clauses, including their line numbers. */
+        if (eval != NULL)
+            dc.fuse_rules = true;
         if (dc_compile(&dc, file, nfile) != 0 || dc_check_segments(&dc, check) != 0 ||
             (pack = dc_pack_build(&dc, &size)) == NULL) {
             fprintf(stderr, "clarus-datac: %d error%s; nothing written\n", dc.nerror, dc.nerror == 1 ? "" : "s");

@@ -44,6 +44,9 @@ pub fn main(init: std.process.Init) !void {
         const eval = try t.run(&.{ dc, "--eval", "timing", "--pack", pack }, .{ .stdin = queries });
         if (eval.status != 0 or !std.mem.eql(u8, eval.stdout, expected))
             t.report("lost answer or entry for case {d} {s} {s}", .{ i, eval.stdout, eval.stderr });
+        const preview = try t.run(&([_][]const u8{ dc, "--eval", "timing", "--preview", dir ++ "timing.layout" } ++ inputs), .{ .stdin = queries });
+        if (preview.status != 0 or !std.mem.eql(u8, preview.stdout, expected))
+            t.report("wrong preview for case {d} {s} {s}", .{ i, preview.stdout, preview.stderr });
         if (i < 2) {
             const explain = try t.run(&.{ dc, "--explain", "timing/lead.target", "v_head=65", "snd_prev=38", "p_type=8", "snd_next=0", "--pack", pack }, .{});
             if (explain.status != 0 or std.mem.find(u8, explain.stdout, if (i == 0) "row 8 = 1" else "row 8 = 0") == null)

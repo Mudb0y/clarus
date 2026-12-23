@@ -683,6 +683,20 @@ time taskset -c 10 zig-out/host/clarus-datac --fuse-rules -o /tmp/fifi.pack lang
   "$d"/{phones.tsv,phones-features.tsv,mouth.tsv,codes-core.tsv,codes.tsv,*.layout,*.rules}
 ```
 
+For edit previews, `rule_view.py` sends the original and revised sources
+directly to `--eval`. Both versions can use the answers proved for each
+diagnostic entry. A change that gives one entry multiple answers still
+goes through the source decisions. The following times include both
+compiles and all sample queries. Each cell gives the median wall time
+of three runs pinned to the same core on x86-64 Linux. The reports
+matched byte for byte.
+
+| Arguments to `python3 tools/dev/rule_view.py` | At `54f2a8a` | Direct evaluation |
+|---|---:|---:|
+| `ptbr transition --try trim-fricative=-4ms` | 16.87 s | 2.36 s |
+| `fifi F3 --try entry:4.1=2550Hz` | 23.23 s | 6.74 s |
+| `eses nucleus --try entry:11577=95ms` | 2.70 s | 1.38 s |
+
 ## Compile and verify a single stage
 
 Run these commands in Bash from the checkout. The first build, query

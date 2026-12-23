@@ -93,8 +93,12 @@ def evaluator(prefix: Path, pack: Path, sources: list[Path], stage: str):
     return [tool, "--eval", stage, "--pack", pack]
 
 
-def evaluate(prefix: Path, pack: Path, sources: list[Path], stage: str, queries: bytes) -> list[bytes]:
-    command = evaluator(prefix, pack, sources, stage)
+def evaluate_sources(prefix: Path, sources: list[Path], stage: str, queries: bytes, *, preview=False) -> list[bytes]:
+    """Evaluate one batch in memory. The compiler proves which answers can use the layout directly."""
+    command = [prefix / "host/clarus-datac", "--eval", stage]
+    if preview:
+        command.append("--preview")
+    command.extend(sources)
     result = subprocess.run(command, input=queries, stdout=subprocess.PIPE, check=True)
     return result.stdout.splitlines()
 

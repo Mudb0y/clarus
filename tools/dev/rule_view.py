@@ -49,7 +49,7 @@ import re
 import subprocess
 import tempfile
 
-from compare_targets import entry_queries, evaluate, stage_rules
+from compare_targets import entry_queries, evaluate_sources, stage_rules
 
 
 DURATIONS = {"transition": "lead", "consonant": "span", "nucleus": "nucleus"}
@@ -791,13 +791,9 @@ def preview(prefix, inputs, track, lines, change, limit, group=False):
         base = Path(tmp)
         edited = base / source.name
         edited.write_text("\n".join(lines) + "\n", encoding="utf-8")
-        before = evaluate(prefix, base / "before.pack", inputs, stage, batch)
+        before = evaluate_sources(prefix, inputs, stage, batch)
         revised = [edited if path == source else path for path in inputs]
-        if group:
-            command = [prefix / "host/clarus-datac", "--eval", stage, "--preview", *revised]
-            after = subprocess.run(command, input=batch, stdout=subprocess.PIPE, check=True).stdout.splitlines()
-        else:
-            after = evaluate(prefix, base / "after.pack", revised, stage, batch)
+        after = evaluate_sources(prefix, revised, stage, batch, preview=group)
     print(f"{source} {note}")
     changes = Counter()
     examples = {}

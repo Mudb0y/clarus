@@ -1502,6 +1502,12 @@ cd lang/frfr/data
 ../../../zig-out/host/clarus-datac --root ../../.. --list-groups phones.tsv mouth.tsv phones-features.tsv groups.rules
 ```
 
+When evaluating source files, `--eval` uses the verifier's answer for
+each diagnostic entry if the answer is constant throughout that entry.
+If an edit splits an entry, the compiler keeps the source decisions
+needed to return the right value for each input. Use `--explain` on
+the sources to see the winning clauses and their line numbers.
+
 `--preview` works only with `--eval` on source files. It reports
 unreachable selector clauses as warnings so that [group edits](GROUPS.md)
 can be inspected before resolving them. Syntax, binding and diagnostic
