@@ -1573,7 +1573,7 @@ static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t
         hist[hist[i].code].count = i;
     for (size_t i = 0; i < tail.len; i += 2)
         fb_put_uleb(&ranks, hist[dcf_rd16(tail.data + i)].count);
-    size_t fixed = 10u + spans.len + 2u * distinct + ranks.len;
+    size_t fixed = SORTED_HEADER + spans.len + 2u * distinct + ranks.len;
     if (fixed + gaps.len >= limit)
         goto done;
     bool use_rank = rank_gaps(&pairs, &initial, limit - fixed, &ranked);
@@ -1732,7 +1732,25 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out)
                         }
                         fb_put_bytes(&pay, sec + cd.pool_off, pool_len);
                     }
-                    if (bits == 16) {
+                    /* Scores and parts of speech have different distributions
+                       for one-, two- and longer words. Keep the table in
+                       spelling order and group only the packed index planes. */
+                    if (c && nrow >= 16384 && cmodes[c] == TCOL_DICT_COMPACT && (bits == 8 || bits == 16) &&
+                        (cmodes[0] == TCOL_BLOCKED_SORTED || cmodes[0] == TCOL_BLOCKED_RANKED)) {
+                        cmodes[c] = TCOL_DICT_LENGTH;
+                        fb_reserve(&pay, (size_t)idx_bytes);
+                        const uint8_t *span = pay.data + SORTED_HEADER;
+                        const uint8_t *ip = sec + cd.index_off;
+                        uint32_t next[LENGTH_GROUPS];
+                        clarus_pk_length_starts(span, nrow, next);
+                        for (uint32_t r = 0; r < nrow; r++) {
+                            uint32_t i = next[clarus_pk_length_group(&span)]++;
+                            pay.data[pay.len + i] = *ip++;
+                            if (bits == 16)
+                                pay.data[pay.len + nrow + i] = *ip++;
+                        }
+                        pay.len += (size_t)idx_bytes;
+                    } else if (bits == 16) {
                         const uint8_t *ip = sec + cd.index_off;
 
                         fb_reserve(&pay, (size_t)nrow * 2u);

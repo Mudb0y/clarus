@@ -265,8 +265,7 @@ and the low nibble is the word length, both in scalars. A byte of 255 introduces
 separate length bytes in that order. Next come ULEB128 differences, the 16-bit
 little-endian alphabet and ULEB128 ranks starting at zero. Each word has at most
 42 basic multilingual plane scalars so its UTF-8 byte length fits a single ULEB128
-byte. The compiled table retains its original bytes and block offsets. Other columns
-continue to use the ordinary byte-oriented filters.
+byte. The compiled table retains its original bytes and block offsets.
 
 **Ranked character differences.** In large sorted columns the next
 character after a shared prefix can skip thousands of rarely used
@@ -293,6 +292,16 @@ word has no change code.
 The loader creates a temporary 32 KiB index including the three
 bands. Each band has a starting position per block of 16 scalar
 values. This bounds the search for the first eligible letter.
+
+**Dictionary indices by spelling length.** When the first column
+uses mode 7 or 8, subsequent dictionary columns can use
+`TCOL_DICT_LENGTH` (9). It stores lengths and strings as in
+`TCOL_DICT_COMPACT` (4). Group the eight- or sixteen-bit indices
+by spelling length in scalars, preserving row order within each
+group. Emit the groups for lengths 1, 2, 3, 4 and 5 or more, in
+that order. For sixteen-bit indices write the complete low byte
+plane first, followed by the high byte plane. The spelling spans
+supply the group sizes. No extra directory is needed.
 
 **Grouped dictionary entries.** In a table cell that lists analyses
 separated by `;`, each analysis can have several fields separated by

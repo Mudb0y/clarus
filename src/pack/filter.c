@@ -1722,12 +1722,12 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
     unsigned last = 0;
     size_t p = *pos, used = 0;
 
-    if (size - p < 10)
+    if (size - p < SORTED_HEADER)
         return false;
     uint32_t spans = fl_rd32(src + p), gaps = fl_rd32(src + p + 4);
     uint32_t distinct = fl_rd16(src + p + 8);
 
-    p += 10;
+    p += SORTED_HEADER;
     if (spans < rows || spans > size - p || gaps > size - p - spans)
         return false;
     size_t g = p + spans, end = g + gaps, stop = g;
@@ -1807,7 +1807,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
 {
     uint32_t nrow, ncol, cells, pool;
     size_t hdr_sz, pos;
-    const uint8_t *cmodes;
+    const uint8_t *cmodes, *spans = NULL;
 
     if (raw_len < sizeof(clarus_pk_table) || enc_len < sizeof(clarus_pk_table))
         return CLARUS_E_DATA;
@@ -1953,10 +1953,13 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                     if (!letters)
                         return CLARUS_E_NOMEM;
                 }
+                size_t start = pos;
                 bool valid = decode_sorted(src, enc_len, &pos, dst, &cd, nrow, letters);
                 free(letters);
                 if (!valid)
                     return CLARUS_E_DATA;
+                if (c == 0)
+                    spans = src + start + SORTED_HEADER;
                 continue;
             }
             fc_len = fl_rd32(src + pos);
@@ -2032,7 +2035,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                     op += 3;
                 }
             }
-        } else if (cm == TCOL_DICT_COMPACT || cm == TCOL_DICT_MATRIX) {
+        } else if (cm == TCOL_DICT_COMPACT || cm == TCOL_DICT_MATRIX || cm == TCOL_DICT_LENGTH) {
             uint32_t bits = cd.param, nuniq = cd.nuniq;
             uint64_t idx_bytes, off_bytes, poff = 0;
 
@@ -2075,7 +2078,20 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                     memcpy(dst + cd.pool_off, src + pos, (size_t)poff);
                 pos += (size_t)poff;
             }
-            if (bits == 16) {
+            if (cm == TCOL_DICT_LENGTH) {
+                if (!spans || (bits != 8 && bits != 16))
+                    return CLARUS_E_DATA;
+                uint32_t next[LENGTH_GROUPS];
+                clarus_pk_length_starts(spans, nrow, next);
+                const uint8_t *span = spans;
+                uint8_t *out = dst + cd.index_off;
+                for (uint32_t r = 0; r < nrow; r++) {
+                    uint32_t i = next[clarus_pk_length_group(&span)]++;
+                    *out++ = src[pos + i];
+                    if (bits == 16)
+                        *out++ = src[pos + nrow + i];
+                }
+            } else if (bits == 16) {
                 const uint8_t *lo = src + pos;
                 const uint8_t *hi = lo + nrow;
 

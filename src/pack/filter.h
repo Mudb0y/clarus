@@ -95,8 +95,36 @@ enum {
     TCOL_BLOCKED_SEMIPIPE = 5,
     TCOL_DICT_MATRIX      = 6,
     TCOL_BLOCKED_SORTED   = 7,
-    TCOL_BLOCKED_RANKED   = 8
+    TCOL_BLOCKED_RANKED   = 8,
+    TCOL_DICT_LENGTH      = 9
 };
+
+/* Group later dictionary indices by the length of the first column's
+   spelling. Both callers use the spans from a checked sorted column.
+   Spans with an escape store prefix and total length in two bytes. */
+enum { SORTED_HEADER = 10, LENGTH_GROUPS = 5 };
+
+static inline unsigned clarus_pk_length_group(const uint8_t **spans)
+{
+    unsigned v = *(*spans)++;
+    if (v == 255) {
+        v = (*spans)[1];
+        *spans += 2;
+    } else {
+        v &= 15u;
+    }
+    return v < LENGTH_GROUPS ? v - 1u : LENGTH_GROUPS - 1u;
+}
+
+static inline void clarus_pk_length_starts(const uint8_t *spans, uint32_t rows, uint32_t starts[LENGTH_GROUPS])
+{
+    uint32_t counts[LENGTH_GROUPS] = { 0 };
+    for (uint32_t i = 0; i < rows; i++)
+        counts[clarus_pk_length_group(&spans)]++;
+    starts[0] = 0;
+    for (unsigned i = 1; i < LENGTH_GROUPS; i++)
+        starts[i] = starts[i - 1] + counts[i - 1];
+}
 
 /* A row of BMP scalars always fits a single-byte ULEB length. */
 enum { SORTED_MAX = 127 / 3 };

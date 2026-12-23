@@ -1106,6 +1106,61 @@ static void test_grouped_tail(void)
     CHECK_EQ(clarus_pk_unfilter(packed, sizeof packed, out, sizeof out), CLARUS_E_DATA);
 }
 
+/* a, aa, aaa, b. The dictionary indices are packed in a, b, aa, aaa
+   order. Include equal lengths, an extended span and both index widths. */
+static void test_length_columns(void)
+{
+    static const uint8_t words[] = { 1, 'a', 2, 'a', 'a', 3, 'a', 'a', 'a', 1, 'b' };
+    static const uint8_t payload[] = {
+        6, 0, 0, 0, 1, 0, 0, 0, 1, 0,
+        1, 0x12, 255, 2, 3, 1,
+        1, 'a', 0, 0, 0, 0,
+        1, 1, 'A', 'B', 1, 0, 0, 1,
+        1, 1, 'C', 'D', 0, 1, 1, 0, 0, 0, 0, 0
+    };
+    uint8_t raw[128] = { 0 }, out[128], cf[84 + sizeof payload] = { 0 };
+    put32(raw, 4);
+    put32(raw + 4, 3);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_BLOCKED;
+    raw[17] = 1;
+    put32(raw + 20, 64);
+    put32(raw + 24, 72);
+    put32(raw + 28, sizeof words);
+    put32(raw + 68, 5);
+    memcpy(raw + 72, words, sizeof words);
+    for (unsigned j = 0; j < 2; j++) {
+        unsigned index = j ? 104 : 84, data = j ? 112 : 88;
+        uint8_t *col = raw + 32 + 16 * j;
+        col[0] = CLARUS_PK_COL_DICT;
+        col[1] = j ? 16 : 8;
+        put16(col + 2, 2);
+        put32(col + 4, index);
+        put32(col + 8, data);
+        put32(col + 12, data + 12);
+        put32(raw + data + 4, 1);
+        put32(raw + data + 8, 2);
+        memcpy(raw + data + 12, j ? "CD" : "AB", 2);
+    }
+    raw[84] = raw[86] = raw[106] = raw[110] = 1;
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, sizeof raw);
+    put32(cf + 13, sizeof cf - 17);
+    memcpy(cf + 17, raw, 64);
+    cf[81] = TCOL_BLOCKED_SORTED;
+    cf[82] = cf[83] = TCOL_DICT_LENGTH;
+    memcpy(cf + 84, payload, sizeof payload);
+    fuzz_cf01(cf, sizeof cf, raw, sizeof raw, 750);
+    cf[17 + 33] = 4;
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+    cf[17 + 33] = 8;
+    cf[84 + 10] = 0;
+    CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
+}
+
 /* Four sorted words. Exercise a shared prefix, an extension, a new block,
    a two-byte character and a three-byte delta in scalar space. */
 static void test_sorted(void)
@@ -1588,6 +1643,7 @@ int main(void)
     test_grouped_tail();
     test_utf8_page();
     test_sorted();
+    test_length_columns();
     test_ranked();
     test_matrix();
     test_lex_v2();

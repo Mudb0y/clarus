@@ -933,6 +933,16 @@ Japanese went from 397.7 to 392.5 ms. The two Chinese locales went
 from 178.2 to 171.0 and 176.1 to 170.2 ms. Anonymous memory after
 loading stayed the same.
 
+The Chinese dictionary has 348,974 spellings. Grouping the score
+and part-of-speech indices by spelling length reduced an isolated
+compressed stream from 296,327 to 274,397 bytes. Sorting by the
+last letter instead increased the size of both columns. Combining
+each score and tag into a single index also cost more. The library
+fell from 9,107,832 to 9,086,440 bytes. Across seven paired rounds
+the extra pass over existing spelling spans raised first-use CPU
+from 163.1 to 168.0 ms for zh-CN and 160.9 to 166.3 ms for zh-TW.
+The loaded tables and executable lookup path are unchanged.
+
 ### Japanese connection costs
 
 The [connection cost matrix](FORMATS.md#31-embedded-language-families)
