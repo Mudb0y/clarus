@@ -13,46 +13,18 @@
 
 /* ---- languages --------------------------------------------------------------------------------- */
 
-/* What eci_lang_info answers is a pure function of a pack compiled into the library, and opening a
-   pack checks every model in it (pack/clm.h), which costs milliseconds once the stage models are
-   in: so the answer is remembered per language, the first time it is a success. This holds no
-   state that could differ between instances or calls, only the same record made once. An entry is
-   claimed (1), written, then published (2) with release ordering; a reader that finds it not yet
-   published makes its own record, as before. */
-enum { LANGINFO_MEMO = 32 };
-static struct { atomic_int state; eci_langinfo info; } langinfo_memo[LANGINFO_MEMO];
-
-static int memo_slot(const clarus_lang *lang)
-{
-    for (int i = 0; i < LANGINFO_MEMO; i++)
-        if (clarus_lang_at(i) == lang)
-            return i;
-    return -1;
-}
-
+/* Use the engine's checked view. The following usability probe can reuse the same
+   models, even when the code-set byte differs from the registry entry. */
 int eci_lang_info(uint32_t word, eci_langinfo *out)
 {
     const clarus_lang *lang = clarus_lang_find(word);
-    int rc, slot, free_ = 0;
+    int rc = clarus_core_embedded(lang, &out->d);
 
-    if (lang == NULL || lang->pack == NULL || lang->pack_size == NULL)
-        return CLARUS_E_ARG;
-    slot = memo_slot(lang);
-    if (slot >= 0 && atomic_load_explicit(&langinfo_memo[slot].state, memory_order_acquire) == 2) {
-        *out = langinfo_memo[slot].info;
-        return 0;
-    }
-    rc = clarus_langdata_open(&out->d, lang->pack, *lang->pack_size, NULL, NULL);
     if (rc != 0)
         return rc;
     if (out->d.inv.facts == NULL || out->d.presets == NULL)
         return CLARUS_E_DATA;      /* a language without facts or presets cannot be instantiated */
     out->lang = lang;
-    if (slot >= 0 && atomic_compare_exchange_strong_explicit(&langinfo_memo[slot].state, &free_, 1,
-                                                             memory_order_acq_rel, memory_order_relaxed)) {
-        langinfo_memo[slot].info = *out;
-        atomic_store_explicit(&langinfo_memo[slot].state, 2, memory_order_release);
-    }
     return 0;
 }
 

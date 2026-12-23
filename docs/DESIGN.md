@@ -408,6 +408,8 @@ Adding `lang/<tag>/module.zon` (naming any shared directory in `.shared = .{"<fa
 
 The [engine probe](../src/engine/engine.c) checks the embedded pack against the feature schema, asks each active stage whether it can run and opens and closes the language reader. The public API keeps the checked view with `clarus_core_probe_data`. Callers that need only a status, including ECI's `eciGetAvailableLanguages` and `eciNewEx`, use `clarus_core_probe`. A successful open of a built-in pack can be reused. A caller-supplied pack override is checked every time.
 
+ECI needs the language facts before it can accept a code set. It asks for the embedded view with `clarus_core_embedded` and checks the facts and presets. Its subsequent readiness probe and instance creation reuse the same validated models. This keeps the cache in the engine, where `clarus_core_release` can invalidate it before releasing the unpacked data.
+
 ---
 
 ## 8. Data files and binary packs (`src/pack`, `tools/datac`)

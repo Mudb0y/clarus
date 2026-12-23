@@ -23,20 +23,29 @@ static bool registered(uint32_t id)
 int main(void)
 {
     CHECK(clarus_lang_count() > 0);
+    clarus_langdata metadata = {0};
+    const clarus_lang missing = {0};
+    CHECK_EQ(clarus_core_embedded(NULL, &metadata), CLARUS_E_ARG);
+    CHECK_EQ(clarus_core_embedded(&missing, &metadata), CLARUS_E_ARG);
     for (int i = 0; i < clarus_lang_count(); i++) {
         const clarus_lang *lang = clarus_lang_at(i);
         uint32_t id = lang->id;
+        /* ECI reads the metadata before asking the stages. */
+        int opened = clarus_core_embedded(lang, &metadata);
         /* The API keeps the view checked by the probe. Check the directory too:
            two dialects may borrow the same pool but have different sections. */
         clarus_langdata data;
         int rc = clarus_core_probe_data(id | 0x0100u, &data);
         CHECK_EQ(rc, clarus_core_probe(id));
         if (rc == 0 && lang->pack != NULL) {
-            clarus_pack pack;
+            clarus_pack pack = {0};
+            CHECK_EQ(opened, 0);
             CHECK_EQ(clarus_pack_open(&pack, lang->pack, *lang->pack_size), 0);
-            CHECK(data.pack.base == pack.base);
-            CHECK(data.pack.dir == pack.dir);
+            CHECK(data.pack.base == pack.base && metadata.pack.base == pack.base);
+            CHECK(data.pack.dir == pack.dir && metadata.pack.dir == pack.dir);
             CHECK_EQ(data.pack.nsection, pack.nsection);
+            CHECK(data.inv.facts == metadata.inv.facts);
+            CHECK(data.presets == metadata.presets);
         }
         /* the language's own word and the same with a code-set byte are one language */
         CHECK_EQ(clarus_core_probe(id | 0x0100u), clarus_core_probe(id));

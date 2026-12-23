@@ -27,8 +27,9 @@ static const clarus_lang *find_lang(uint32_t language)
 
 /* Embedded language packs are immutable .rodata bound against the compile-time feature schema, so
    their opened clarus_langdata view is memoised per registered language on first successful open
-   (same release/acquire protocol as src/eci/param.c:langinfo_memo). External pack_override buffers
-   bypass this cache and are always validated fresh. */
+   (0 empty, 1 being written, 2 published). A concurrent opener can use its own view while the
+   first is being published. External pack_override buffers bypass this cache and are always
+   validated fresh. */
 enum { LANGDATA_MEMO = 32 };
 static struct { atomic_int state; clarus_langdata data; } langdata_memo[LANGDATA_MEMO];
 
@@ -81,6 +82,13 @@ static int open_data(const clarus_lang *lang, const clarus_core_cfg *cfg, clarus
         }
     }
     return rc;
+}
+
+int clarus_core_embedded(const clarus_lang *lang, clarus_langdata *data)
+{
+    if (lang == NULL || lang->pack == NULL || lang->pack_size == NULL || data == NULL)
+        return CLARUS_E_ARG;
+    return open_data(lang, NULL, data);
 }
 
 /* Every module on the path that a force does not replace, asked in the order of the path. */

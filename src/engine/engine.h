@@ -162,6 +162,7 @@
 
 typedef struct clarus_core clarus_core;
 struct clarus_dictset;     /* text/dict.h */
+struct clarus_lang;        /* lang/lang.h */
 struct clarus_langdata;    /* lang/langdata.h */
 
 /* ---- output: events to a sink ---------------------------------------------------------------- */
@@ -226,6 +227,10 @@ int  clarus_core_probe(uint32_t language);
 /* The same probe, optionally retaining its checked view of the embedded pack in data.
    The view is usable only on success and borrows its pointers until clarus_core_release. */
 int  clarus_core_probe_data(uint32_t language, struct clarus_langdata *data);
+
+/* Open only the embedded pack of a registered language. Metadata readers can inspect
+   the checked view before deciding whether to probe the stages and the text reader. */
+int  clarus_core_embedded(const struct clarus_lang *lang, struct clarus_langdata *data);
 
 /* Lets go of the language data every engine has opened, which lasts as long as the process
    otherwise (the languages' unpacked packs, clarus_pack_release): for a library unloaded while its
