@@ -498,6 +498,7 @@ fn dryRuns(t: *harness.Test, zig: []const u8) !void {
         "voicing.rules", "voice.rules",
     };
     const trees = [_][]const u8{ "realise.clm", "timing.clm", "pitch.clm", "targets.clm", "voice.clm" };
+    try t.write(t.fmt("{s}/lang/enus/data/phones.tsv", .{dry}), "");
     try t.write(t.fmt("{s}/lang/voice.rules", .{dry}), "");
     try t.write(t.fmt("{s}/lang/en/verbs.rules", .{dry}), "");
     for (scripts ++ trees) |name|

@@ -74,7 +74,7 @@ At 8 kHz the later limits for F3 and F4 are 3600 and 3900 Hz.
 ```sh
 "$dc" -o voice.pack "$shared" "$d/voice.rules"
 printf 'remap1 $0=350\nremap1 $0=351\n' | "$dc" --eval voice --pack voice.pack
-"$dc" --check --against voice.pack "$d/voice.clm"
+"$dc" --check --against voice.pack tests/expected/enus/voice.clm
 ```
 
 Try changing the first 107% in a **copy** of the local rules to 109%.

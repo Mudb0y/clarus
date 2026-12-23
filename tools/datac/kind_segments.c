@@ -772,10 +772,14 @@ static bool enumerate(segment_check *q, int k, int32_t *v)
     int len = clarus_run_segments(q->seg, v, result, &clause);
     if (len != q->width || memcmp(result, q->record, (size_t)len * sizeof *result)) {
         const segment_debug *debug = q->dc->segment_lines;
+        int prev = v[SEG_R_PH_PREV], next = v[SEG_R_PH_NEXT], cls = v[SEG_R_CLS_NEXT];
         clarus_datac_error(q->dc, debug->file, location(debug, action_offset(q->seg, clause)).line,
-            "%s: clause %u differs at phone %.6s, previous %d, next %d, boundary %d, stress %d, next-class %d",
-            q->dc->tag, clause + 1, q->dc->phoneme[v[SEG_R_PH]].sym, (int)v[SEG_R_PH_PREV], (int)v[SEG_R_PH_NEXT],
-            (int)v[SEG_R_JU_BEFORE], (int)v[SEG_R_STRESS], (int)v[SEG_R_CLS_NEXT]);
+            "%s: clause %u differs at phone %.6s, previous %.6s, next %.6s, boundary %s, stress %s, next-class %s",
+            q->dc->tag, clause + 1, q->dc->phoneme[v[SEG_R_PH]].sym,
+            prev == CLARUS_FEAT_EDGE ? "edge" : q->dc->phoneme[prev].sym,
+            next == CLARUS_FEAT_EDGE ? "edge" : q->dc->phoneme[next].sym,
+            boundaries[v[SEG_R_JU_BEFORE]], stresses[v[SEG_R_STRESS]],
+            cls == CLARUS_FEAT_EDGE ? "edge" : dc_class_name[cls]);
         return false;
     }
     q->regions++;

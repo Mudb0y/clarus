@@ -306,7 +306,7 @@ static void real(void)
         return;
     m = &R.model[CLARUS_MODEL_VOICE];
     CHECK_EQ(clarus_voice_ready(&R), 0);
-    /* The female remap of the model's own forms (lang/enus/data/voice.clm), worked out by hand for
+    /* The female remap of the model's own forms (tests/expected/enus/voice.clm), worked out by hand for
        inputs of our own at head size 50, where the head-size factor (125 - 50 / 2) / 100 is 1.
        remap1 (F1): the percentage is 125, but 118 when F < 651, 110 when F < 501 and 107 when
        F < 351, and the output is trunc(F p / 100):

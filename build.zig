@@ -971,7 +971,7 @@ fn generate(b: *Build, host: Host, langs: []const []const u8, config: Config) Ge
         compare.addFileInput(b.path(groups));
         // Voice settings compile to the same arithmetic and tables as
         // the reference. The comparison builds the original independently.
-        const voice = b.fmt("lang/{s}/data/voice.clm", .{lang});
+        const voice = b.fmt("tests/expected/{s}/voice.clm", .{lang});
         scripts.append(arena, "lang/voice.rules") catch @panic("OOM");
         scripts.append(arena, b.fmt("lang/{s}/data/voice.rules", .{lang})) catch @panic("OOM");
         compare.addArg(voice);

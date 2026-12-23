@@ -10,7 +10,7 @@ pub fn main(init: std.process.Init) !void {
     const edit = t.fmt("{s}/edit.rules", .{t.tmp});
     const common = "lang/voice.rules";
     const source = "lang/enus/data/voice.rules";
-    const reference = "lang/enus/data/voice.clm";
+    const reference = "tests/expected/enus/voice.clm";
     const local = try t.read(source);
     const queries =
         \\remap1 $0=350

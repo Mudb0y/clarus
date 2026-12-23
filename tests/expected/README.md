@@ -5,6 +5,8 @@ language's `.rules` to change speech. The library, CLI and add-ons build
 without this directory. Run `zig build check-rules` to compare the
 result with the recorded behavior across all languages.
 
+* `voice.clm` contains only arithmetic, lookup tables and their checks.
+  These independently verify both the shared and local voice settings.
 * `realise.expected` lists disjoint sets of phone contexts. Each row gives
   the phone ID and optional hexadecimal masks for the named inputs, followed
   by the full segment record. Omitted inputs take every valid value. Bit 63
