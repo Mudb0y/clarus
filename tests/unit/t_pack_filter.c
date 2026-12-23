@@ -1546,25 +1546,34 @@ static void test_midpoint(void)
     for (unsigned i = 1; i <= 3; i++)
         put32(offsets + (48 + i) * 4, i * 3);
     memcpy(ids, raw, sizeof ids);
-    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, values, 9, &hits), CLARUS_E_OK);
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, false, values, 9, &hits), CLARUS_E_OK);
     CHECK_EQ(hits, 1);
     CHECK_EQ(ids[0], TREE_MIDPOINT);
     CHECK_EQ(ids[4], 48);
-    CHECK_EQ(clarus_target_pairs(ids, 1, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
-    CHECK_EQ(clarus_target_pairs(ids, 2, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
-    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 5, NULL), CLARUS_E_DATA);
-    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, values, 9, NULL), CLARUS_E_OK);
+    CHECK_EQ(clarus_target_pairs(ids, 1, offsets, 52, false, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 2, offsets, 52, false, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, false, values, 5, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, false, values, 9, NULL), CLARUS_E_OK);
     CHECK(memcmp(ids, raw, sizeof ids) == 0);
 
     ids[0] = TREE_MIDPOINT;
     ids[1] = 1;
-    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, false, values, 9, NULL), CLARUS_E_DATA);
     ids[1] = 0;
     ids[3] = 10;
-    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, false, values, 9, NULL), CLARUS_E_DATA);
     ids[3] = 1;
     put32(offsets + 49 * 4, UINT32_MAX);
-    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, values, 9, NULL), CLARUS_E_DATA);
+    CHECK_EQ(clarus_target_pairs(ids, 4, offsets, 52, false, values, 9, NULL), CLARUS_E_DATA);
+
+    for (unsigned i = 1; i <= 3; i++)
+        put16(offsets + (48 + i) * 2, (uint16_t)(i * 3));
+    memcpy(ids, raw, sizeof ids);
+    hits = 0;
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, true, values, 9, &hits), CLARUS_E_OK);
+    CHECK_EQ(hits, 1);
+    CHECK_EQ(clarus_target_pairs(ids, sizeof ids, offsets, 52, true, values, 9, NULL), CLARUS_E_OK);
+    CHECK(memcmp(ids, raw, sizeof ids) == 0);
 }
 #endif
 

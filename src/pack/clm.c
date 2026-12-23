@@ -138,17 +138,20 @@ static bool check_header(const clm_hdr *h, size_t len)
 
 static bool check_records(const clm_hdr *h)
 {
-    const uint32_t *off = TAB(h, CLM_T_RECOFF, uint32_t);
     uint32_t n = COUNT(h, CLM_T_RECOFF);
 
     if (n == 0)
         return COUNT(h, CLM_T_RECVAL) == 0;
-    if (off[0] != 0 || off[n - 1] != COUNT(h, CLM_T_RECVAL))
+    uint32_t prev = clm_record_offset(h, 0);
+    if (prev != 0)
         return false;
-    for (uint32_t i = 1; i < n; i++)
-        if (off[i] < off[i - 1])
+    for (uint32_t i = 1; i < n; i++) {
+        uint32_t cur = clm_record_offset(h, i);
+        if (cur < prev)
             return false;
-    return true;
+        prev = cur;
+    }
+    return prev == COUNT(h, CLM_T_RECVAL);
 }
 
 static bool check_uses(checker *k, clarus_clm_schema schema, void *ctx)
@@ -272,7 +275,7 @@ static bool check_answers(const clm_hdr *h, uint32_t instructions)
 
 static bool check_sets(const clm_hdr *h)
 {
-    if (h->format == CLARUS_CLM_FORMAT_SLIM) {
+    if (clm_slim_format(h->format)) {
         if (COUNT(h, CLM_T_INT) < clm_dictionary_words(h->format) + CLM_HIGH_BYTES / 4u)
             return false;
         const uint8_t *map = clm_high_map(h);
@@ -581,7 +584,7 @@ static bool check_tree(const checker *k, const clm_out *o, uint32_t yes_base)
    length excludes the zero pad byte of an odd-sized record. */
 static const uint8_t *match_bytes(const clm_hdr *h, const clm_out *o)
 {
-    uint32_t first = TAB(h, CLM_T_RECOFF, uint32_t)[o->a];
+    uint32_t first = clm_record_offset(h, o->a);
     return (const uint8_t *)(TAB(h, CLM_T_RECVAL, int16_t) + first);
 }
 
@@ -604,8 +607,7 @@ static bool check_match(const clm_hdr *h, const clm_out *o)
         o->unit != CLM_U_INT || o->c != 1 || o->a >= record_count(h) ||
         o->b < 5 || o->b > UINT16_MAX)
         return false;
-    const uint32_t *off = TAB(h, CLM_T_RECOFF, uint32_t) + o->a;
-    if (off[1] - off[0] != (o->b + 1u) / 2u)
+    if (clm_record_offset(h, o->a + 1) - clm_record_offset(h, o->a) != (o->b + 1u) / 2u)
         return false;
     const uint8_t *code = match_bytes(h, o);
     if (!code[0] || code[0] > CLARUS_MATCH_FIELDS || code[1] > 1 ||
@@ -1809,7 +1811,6 @@ const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *fe
     const clm_hdr *h = header(m);
     const clm_out *o = output(h, out);
     int32_t rec_idx = 0;
-    const uint32_t *off;
 
     if (o == NULL || feat == NULL)
         return NULL;
@@ -1826,10 +1827,10 @@ const int16_t *clarus_clm_record(const clarus_clm *m, int out, const int32_t *fe
 #endif
     else
         return NULL;
-    off = TAB(h, CLM_T_RECOFF, uint32_t) + rec_idx;
+    uint32_t first = clm_record_offset(h, (uint32_t)rec_idx);
     if (width != NULL)
-        *width = (int)(off[1] - off[0]);
-    return TAB(h, CLM_T_RECVAL, int16_t) + off[0];
+        *width = (int)(clm_record_offset(h, (uint32_t)rec_idx + 1u) - first);
+    return TAB(h, CLM_T_RECVAL, int16_t) + first;
 }
 
 /* ---- tables ---------------------------------------------------------------------------------- */

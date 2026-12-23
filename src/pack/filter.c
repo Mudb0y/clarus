@@ -499,13 +499,13 @@ CLARUS_NOINLINE static bool decode_sets(const uint8_t *src, size_t len, size_t *
    just costs an opportunity, since we also check the entire record. */
 enum { MID_LIMIT = 48 + (TREE_MIDPOINT - 48) * 256, MID_SLOTS = 16384 };
 
-static const uint8_t *target_row(const uint8_t *off, uint32_t count, const uint8_t *val,
+static const uint8_t *target_row(const uint8_t *off, uint32_t count, bool narrow, const uint8_t *val,
                                  uint32_t length, uint32_t i)
 {
     if (i >= count)
         return NULL;
-    uint32_t begin = fl_rd32(off + 4u * i);
-    uint32_t end = fl_rd32(off + 4u * (i + 1u));
+    uint32_t begin = narrow ? fl_rd16(off + 2u * i) : fl_rd32(off + 4u * i);
+    uint32_t end = narrow ? fl_rd16(off + 2u * (i + 1u)) : fl_rd32(off + 4u * (i + 1u));
 
     if (end > length || end < begin || end - begin != 3)
         return NULL;
@@ -522,7 +522,7 @@ static unsigned target_id(const uint8_t *leaf)
     return 48u + (leaf[0] - 48u) * 256u + leaf[1];
 }
 
-int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t offsets,
+int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t offsets, bool narrow,
                         const uint8_t *val, uint32_t length, uint32_t *encoded)
 {
     uint8_t *previous = NULL;
@@ -536,7 +536,7 @@ int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t
     if (!index)
         return CLARUS_E_NOMEM;
     for (uint32_t i = 48; i < count; i++) {
-        const uint8_t *r = target_row(off, count, val, length, i);
+        const uint8_t *r = target_row(off, count, narrow, val, length, i);
 
         if (r && fl_rd16(r + 2) == fl_rd16(r + 4))
             index[steady_slot(fl_rd16(r), fl_rd16(r + 2))] = (uint16_t)i;
@@ -552,13 +552,13 @@ int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t
         bool matched = false;
         if (previous && (encoded || previous[0] == TREE_MIDPOINT)) {
             unsigned base = n == 1 ? tag : n == 2 ? target_id(leaf) : count;
-            const uint8_t *r = target_row(off, count, val, length, base);
+            const uint8_t *r = target_row(off, count, narrow, val, length, base);
 
             if (r && fl_rd16(r + 2) != fl_rd16(r + 4)) {
                 int sum = (int16_t)fl_rd16(r + 2) + (int16_t)fl_rd16(r + 4);
                 uint16_t mean = (uint16_t)((sum - (sum < 0)) / 2);
                 unsigned id = index[steady_slot(fl_rd16(r), mean)];
-                const uint8_t *steady = target_row(off, count, val, length, id);
+                const uint8_t *steady = target_row(off, count, narrow, val, length, id);
 
                 if (id && steady && fl_rd16(steady) == fl_rd16(r) && fl_rd16(steady + 2) == mean) {
                     if (encoded) {
@@ -1073,9 +1073,15 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             if (!fl_rd_uleb(src, enc_len, &pos, &d))
                 return CLARUS_E_DATA;
             acc += d;
-            if (acc > UINT32_MAX)
-                return CLARUS_E_DATA;
-            fl_wr32(rp + (size_t)i * 4u, (uint32_t)acc);
+            if (format == CLARUS_CLM_FORMAT_OFF16) {
+                if (acc > UINT16_MAX)
+                    return CLARUS_E_DATA;
+                fl_wr16(rp + (size_t)i * 2u, (uint16_t)acc);
+            } else {
+                if (acc > UINT32_MAX)
+                    return CLARUS_E_DATA;
+                fl_wr32(rp + (size_t)i * 4u, (uint32_t)acc);
+            }
         }
     }
 
@@ -1106,7 +1112,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || rows,
             .dense = clm_dense_format(format),
-            .slim = format == CLARUS_CLM_FORMAT_SLIM,
+            .slim = clm_slim_format(format),
             .compact = compact,
             .mask_dst = dst + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
@@ -1119,7 +1125,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
         if (rc == CLARUS_E_OK && (codec & CLARUS_PK_TARGET_PAIRS))
             rc = clarus_target_pairs(streams.data[TREE_LEAF], len_lf,
-                                      dst + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF],
+                                      dst + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF], format == CLARUS_CLM_FORMAT_OFF16,
                                       dst + toff[CLM_T_RECVAL], tn[CLM_T_RECVAL], NULL);
 #endif
         if (rc != CLARUS_E_OK) {

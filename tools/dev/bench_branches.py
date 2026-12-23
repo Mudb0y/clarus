@@ -56,7 +56,7 @@ class Guards(list):
 def guard_table(model):
     """Expand the INT dictionary into ordinary format 5 comparisons."""
     version, = struct.unpack_from('<I', model, 4)
-    if version not in (6, 7, 8, 9, 10, 11):
+    if version not in (6, 7, 8, 9, 10, 11, 12):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
     size = 104 if version >= 10 else 32
@@ -79,7 +79,7 @@ def guard_table(model):
 
 def answer_groups(model):
     """Read signed answer lists, one per 1024 instructions."""
-    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11):
+    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11, 12):
         return ()
     start, words = struct.unpack_from('<II', model, 16 + 8 * 4)
     header, = struct.unpack_from('<I', model, start)
@@ -99,8 +99,31 @@ def answer_groups(model):
     return groups
 
 
+def expand_offsets(model):
+    """Restore the 32-bit record offsets and aligned table positions of format 11."""
+    if struct.unpack_from('<I', model, 4)[0] != 12:
+        return model
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    start, count = spans[5]
+    stop, length = spans[6]
+    if stop != start + ((2 * count + 3) & ~3) or stop + 2 * length > len(model):
+        raise ValueError('invalid record table position')
+    offsets = struct.unpack_from(f'<{count}H', model, start)
+    if not offsets or offsets[0] or offsets[-1] != length or any(x > y for x, y in zip(offsets, offsets[1:])):
+        raise ValueError('invalid record offsets')
+    result = bytearray(model[:start])
+    result.extend(struct.pack(f'<{count}I', *offsets))
+    added = len(result) - stop
+    result.extend(model[stop:])
+    struct.pack_into('<II', result, 4, 11, len(result))
+    for i in range(6, len(spans)):
+        struct.pack_into('<I', result, 16 + 8*i, spans[i][0] + added)
+    return bytes(result)
+
+
 def expand_slim(model):
     """Restore format 10 masks by inverting the high category map."""
+    model = expand_offsets(model)
     if struct.unpack_from('<I', model, 4)[0] != 11:
         return model
     spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]

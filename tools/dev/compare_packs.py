@@ -10,7 +10,7 @@ from pathlib import Path
 import re
 import struct
 
-from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_pages, expand_slim
+from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_offsets, expand_pages, expand_slim
 from compare_speech import SAMPLES
 from compare_stages import language_code
 
@@ -168,6 +168,8 @@ def main():
                        help="expand direct masks and short guards to format 5 before byte comparison")
     group.add_argument("--expand-masks", dest="expand", action="store_const", const=expand_masks,
                        help="expand direct masks to format 6 before byte comparison")
+    group.add_argument("--expand-offsets", dest="expand", action="store_const", const=expand_offsets,
+                       help="reconstruct format 11 from half-width record offsets")
     group.add_argument("--expand-slim", dest="expand", action="store_const", const=expand_slim,
                        help="reconstruct format 10 from six-byte masks")
     group.add_argument("--expand-dense", dest="expand", action="store_const", const=expand_dense,

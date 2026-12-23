@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import ordered_rows
-from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_pages, expand_slim
+from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_offsets, expand_pages, expand_slim
 
 
 def section(short):
@@ -59,6 +59,18 @@ class ShortGuards(unittest.TestCase):
         self.assertNotEqual(direct, rows(1 << 63, bytes([224]), bytes([1, 0]), (80, -45)))
         self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([0, 1]), (80, -45)))
         self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([1, 0]), (80, 45)))
+
+    def test_narrow_offsets(self):
+        def model(version, offsets):
+            width = 'H' if version == 12 else 'I'
+            return assemble({5: (struct.pack(f'<{len(offsets)}{width}', *offsets), len(offsets)),
+                             6: (bytes(2 * 65535), 65535), 13: (b'result\0', 7)}, version)
+
+        for offsets in ([0, 0, 65535], [0, 1, 32768, 65535]):
+            self.assertEqual(expand_offsets(model(12, offsets)), model(11, offsets))
+        for bad in ([1, 65535], [0, 2, 1, 65535], [0, 65534]):
+            with self.assertRaisesRegex(ValueError, 'record offsets'):
+                expand_offsets(model(12, bad))
 
     def test_slim_masks(self):
         # Odd count requires two alignment bytes before the next table.

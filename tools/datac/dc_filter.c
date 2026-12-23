@@ -616,7 +616,8 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         uint32_t prev = 0;
 
         for (uint32_t i = 0; i < tn[CLM_T_RECOFF]; i++) {
-            uint32_t cur = dcf_rd32(rp + (size_t)i * 4u);
+            uint32_t cur = format == CLARUS_CLM_FORMAT_OFF16 ?
+                           dcf_rd16(rp + (size_t)i * 2u) : dcf_rd32(rp + (size_t)i * 4u);
 
             if (cur < prev)
                 goto done;
@@ -720,7 +721,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             .nodes = n_nodes,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format),
             .dense = clm_dense_format(format),
-            .slim = format == CLARUS_CLM_FORMAT_SLIM,
+            .slim = clm_slim_format(format),
             .compact = clm_short_format(format),
             .mask_src = sec + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
@@ -740,6 +741,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             /* Only the packed branch consumes these bytes now. Keep the
                first encoding if the calculated leaf IDs cost more. */
             if (clarus_target_pairs(lf.data, lf.len, sec + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF],
+                                    format == CLARUS_CLM_FORMAT_OFF16,
                                     sec + toff[CLM_T_RECVAL], tn[CLM_T_RECVAL], &stats->midpoints) == CLARUS_E_OK &&
                 stats->midpoints) {
                 streams.target_pairs = true;
@@ -799,7 +801,8 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         uint32_t prev = 0;
 
         for (uint32_t i = 0; i < tn[CLM_T_RECOFF]; i++) {
-            uint32_t cur = dcf_rd32(rp + (size_t)i * 4u);
+            uint32_t cur = format == CLARUS_CLM_FORMAT_OFF16 ?
+                           dcf_rd16(rp + (size_t)i * 2u) : dcf_rd32(rp + (size_t)i * 4u);
 
             fb_put_uleb(out, cur - prev);
             prev = cur;

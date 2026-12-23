@@ -37,6 +37,24 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+#### Record directories
+
+The largest of the 45 ordered sections has 64,356 signed 16-bit
+values in its record pool. Format 12 uses 16-bit offsets in the
+28 sections that have both six-byte masks and pooled records.
+This covers 54,139 of 55,093 records. The remaining 954 are in
+the two format 8 sections. Direct indexing still takes two loads
+to find the start and length of a record. Larger custom pools
+keep the earlier directory.
+
+Compared with `d99fbf8`, the ordered sections fell from 8,175,252 to
+8,066,956 expanded bytes including padding. The library went from
+9,037,768 to 9,037,544 bytes. The stored deltas are the same in
+both formats. The small change in file size includes the effects
+of compressing different section headers. The independent
+`tools/dev/compare_packs.py --expand-offsets` check restores all
+302 sections byte for byte.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline

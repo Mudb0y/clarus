@@ -62,7 +62,7 @@ enum {
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
 /* With a stats pointer, propose in-place replacements on a private copy.
    With NULL, restore the original leaf IDs from the target pool. */
-int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t offsets,
+int clarus_target_pairs(uint8_t *leaf, size_t size, const uint8_t *off, uint32_t offsets, bool narrow,
                         const uint8_t *val, uint32_t length, uint32_t *encoded);
 #endif
 

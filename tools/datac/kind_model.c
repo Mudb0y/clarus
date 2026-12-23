@@ -2957,8 +2957,11 @@ static uint8_t *write_model(model *m, size_t *size)
 
     if (compact) {
         unsigned count = 256u - clm_short_base(format);
-        if (format == CLARUS_CLM_FORMAT_DENSE && narrow_masks(&b))
+        if (format == CLARUS_CLM_FORMAT_DENSE && narrow_masks(&b)) {
             format = CLARUS_CLM_FORMAT_SLIM;
+            if (b.n[CLM_T_RECOFF] > 1 && b.n[CLM_T_RECVAL] <= UINT16_MAX)
+                format = CLARUS_CLM_FORMAT_OFF16;
+        }
         if (clm_dense_format(format))
             memcpy(blob_add(&b, CLM_T_INT, CLM_MAP_BYTES / 4u), feature_map, sizeof feature_map);
         memcpy(blob_add(&b, CLM_T_INT, count), dictionary, count * sizeof *dictionary);
@@ -3006,8 +3009,15 @@ static uint8_t *write_model(model *m, size_t *size)
 
         h->tab[t].off = (uint32_t)at;
         h->tab[t].n = b.n[t];
-        if (bytes > 0)
+        if (t == CLM_T_RECOFF && format == CLARUS_CLM_FORMAT_OFF16) {
+            const uint32_t *offsets = (const uint32_t *)(const void *)b.tab[t];
+            uint16_t *small = (uint16_t *)(void *)(out + at);
+
+            for (uint32_t i = 0; i < b.n[t]; i++)
+                small[i] = (uint16_t)offsets[i];
+        } else if (bytes > 0) {
             memcpy(out + at, b.tab[t], bytes);
+        }
         at += (bytes + 3) & ~(size_t)3;
         free(b.tab[t]);
     }
@@ -3795,10 +3805,10 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
     }
     if (h->tab[CLM_T_RECOFF].n > 0)
         for (uint32_t i = 0; i + 1 < h->tab[CLM_T_RECOFF].n; i++) {
-            const uint32_t *off = TABP(h, CLM_T_RECOFF, uint32_t) + i;
+            uint32_t end = clm_record_offset(h, i + 1);
 
             printf("rec %u", (unsigned)i);
-            for (uint32_t k = off[0]; k < off[1]; k++)
+            for (uint32_t k = clm_record_offset(h, i); k < end; k++)
                 printf(" %d", TABP(h, CLM_T_RECVAL, int16_t)[k]);
             printf("\n");
         }

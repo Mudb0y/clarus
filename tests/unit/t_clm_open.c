@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_SLIM + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_OFF16 + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -2001,9 +2001,9 @@ static void test_answers(void)
 
 /* Each pair tests the next input. Exercise mapped features, all
    three escapes, a multi-byte bound and both dictionary endpoints. */
-static void test_dense(bool slim)
+static void test_dense(uint32_t format)
 {
-    uint32_t format = slim ? CLARUS_CLM_FORMAT_SLIM : CLARUS_CLM_FORMAT_DENSE;
+    bool slim = clm_slim_format(format);
     uint8_t *tab[CLM_T_N] = { NULL };
     uint32_t n[CLM_T_N] = { 0 }, cap[CLM_T_N] = { 0 };
     clm_use use[2] = { { .set = SET, .kind = 1 }, { .set = SET, .kind = 1, .pos = 1, .name = 2 } };
@@ -2022,6 +2022,20 @@ static void test_dense(bool slim)
     uint32_t dir[] = { 4, 13 };
     int16_t values[] = { -11, -12, -13, -14, -15, -16, -17, -18, -19, 0 };
     clm_guard dict[104];
+    if (format == CLARUS_CLM_FORMAT_OFF16) {
+        /* Nine records, including an empty one and a final offset
+           that uses all sixteen bits. */
+        const uint16_t offsets[] = { 0, 0, 1, 2, 3, 4, 5, 6, 65534, 65535 };
+        v2_push(&tab[CLM_T_RECOFF], &n[CLM_T_RECOFF], &cap[CLM_T_RECOFF], offsets, sizeof offsets);
+        n[CLM_T_RECVAL] = 2 * UINT16_MAX;
+        tab[CLM_T_RECVAL] = calloc(1, n[CLM_T_RECVAL]);
+        if (!tab[CLM_T_RECVAL])
+            abort();
+        ((int16_t *)(void *)tab[CLM_T_RECVAL])[65534] = -301;
+        out.type = CLM_O_ROWS_REC;
+        for (int i = 0; i < 9; i++)
+            values[i] = (int16_t)i;
+    }
     for (unsigned i = 0; i < 104; i++)
         dict[i] = (clm_guard){ 1, CLM_N_EQ, i ? 7 : 6 };
     v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], use, sizeof use);
@@ -2053,9 +2067,28 @@ static void test_dense(bool slim)
     for (int i = 0; i < 9; i++) {
         int32_t feat[CLARUS_CLM_POS_MAX] = { i + 60, i }, result = 0;
         uint32_t entry = 20;
-        CHECK_EQ(clarus_clm_int(&m, 0, feat, &result, &entry), CLARUS_E_OK);
-        CHECK_EQ(result, values[i]);
+        if (format == CLARUS_CLM_FORMAT_OFF16) {
+            int width = -1;
+            const int16_t *rec = clarus_clm_record(&m, 0, feat, &width, &entry);
+            CHECK(rec != NULL);
+            CHECK_EQ(width, i == 0 ? 0 : i == 7 ? 65528 : 1);
+            if (i == 8 && rec)
+                CHECK_EQ(rec[0], -301);
+        } else {
+            CHECK_EQ(clarus_clm_int(&m, 0, feat, &result, &entry), CLARUS_E_OK);
+            CHECK_EQ(result, values[i]);
+        }
         CHECK_EQ(entry, (uint32_t)i);
+    }
+    if (format == CLARUS_CLM_FORMAT_OFF16) {
+        uint16_t *offsets = TB_TAB(b, CLM_T_RECOFF, uint16_t);
+        offsets[8] = 5;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        offsets[8] = 65534;
+        offsets[9] = 65534;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        free(b);
+        return;
     }
     uint8_t *ints = TB_TAB(b, CLM_T_INT, uint8_t);
     if (slim) {
@@ -2387,8 +2420,9 @@ int main(void)
     test_v2(CLARUS_CLM_FORMAT);
     test_pages();
     test_answers();
-    test_dense(false);
-    test_dense(true);
+    test_dense(CLARUS_CLM_FORMAT_DENSE);
+    test_dense(CLARUS_CLM_FORMAT_SLIM);
+    test_dense(CLARUS_CLM_FORMAT_OFF16);
     test_ranks();
     return clarus_test_end();
 }
