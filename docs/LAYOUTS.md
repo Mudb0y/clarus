@@ -275,6 +275,32 @@ gave 1,870 to 1,819 ms summed first-use CPU and 74.12 to 74.55 ms
 summed warm CPU. Warm anonymous memory across independent locale
 processes fell from 69,368 to 68,860 KiB.
 
+#### Sharing diagnostic inputs
+
+The 45 rule sections include 7,983 checks with 191,545 input values.
+In 7,429 cases the list of positions matches the preceding check.
+[Formats 13 and 14](FORMATS.md#59-compiled-clm-layout) reuse that list
+and can also refer to earlier values. Each check keeps its own output,
+answer and entry. The evaluator reads the shared inputs only during
+validation and self-checks. Synthesizing a sentence requires no
+expansion of the vectors.
+
+Against `3fb164d`, unpadded check bytes fell from 459,162 to 168,607.
+The sections went from 8,066,956 to 7,776,396 bytes. The eleven stored
+families shrank by 10,018 bytes and the native shared library by
+8,400 bytes to 8,979,944. Applying the change only to sections with
+local answer lists yielded a 592-byte smaller library but cost 30,328
+more expanded bytes. We kept the savings in memory for the two
+smaller pitch sections as well. A trial omitting zero inputs with a
+bitmap took more space than sharing repeated vectors. Encoding the
+changes from the preceding input increased the compressed size.
+
+Run `tools/dev/compare_packs.py --expand-checks OLD.log NEW.log` to
+restore the literal inputs before comparing sections. All 302 data
+sections and all 15 `--dump PACK --as model` listings matched. The
+576 voice cases and 150 stage traces also matched the build at
+`79d38a6` byte for byte.
+
 #### Sharing repeated answers
 
 [Format 9](FORMATS.md#59-compiled-clm-layout) gives repeated results
@@ -550,7 +576,7 @@ taskset -c 10 python3 -B tools/dev/bench_speech.py zig-out/prior zig-out/fused -
 
 ### Reducing the data
 
-The [branch audit](../tools/dev/audit_branches.py) reads formats 3–12.
+The [branch audit](../tools/dev/audit_branches.py) reads formats 3–14.
 It reconstructs the diagnostic splits from the row prefixes. The
 `short` column counts the guards that occupy one byte. Its
 `uniform` column counts a split if **every** answer on both sides

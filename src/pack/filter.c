@@ -1073,7 +1073,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             if (!fl_rd_uleb(src, enc_len, &pos, &d))
                 return CLARUS_E_DATA;
             acc += d;
-            if (format == CLARUS_CLM_FORMAT_OFF16) {
+            if (clm_offset16(format)) {
                 if (acc > UINT16_MAX)
                     return CLARUS_E_DATA;
                 fl_wr16(rp + (size_t)i * 2u, (uint16_t)acc);
@@ -1125,7 +1125,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
         if (rc == CLARUS_E_OK && (codec & CLARUS_PK_TARGET_PAIRS))
             rc = clarus_target_pairs(streams.data[TREE_LEAF], len_lf,
-                                      dst + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF], format == CLARUS_CLM_FORMAT_OFF16,
+                                      dst + toff[CLM_T_RECOFF], tn[CLM_T_RECOFF], clm_offset16(format),
                                       dst + toff[CLM_T_RECVAL], tn[CLM_T_RECVAL], NULL);
 #endif
         if (rc != CLARUS_E_OK) {

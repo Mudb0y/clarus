@@ -7,7 +7,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import check_vectors, ordered_rows, other_output
-from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_offsets, expand_pages, expand_slim
+from bench_branches import (expand_answers, expand_checks, expand_dense, expand_guards,
+                            expand_masks, expand_offsets, expand_pages, expand_slim, varint)
 
 
 def section(short):
@@ -42,6 +43,25 @@ def assemble(tables, version):
 
 
 class ShortGuards(unittest.TestCase):
+    def test_shared_checks(self):
+        outputs = bytearray(40)
+        outputs[4], outputs[24] = 16, 4
+
+        def model(version, checks):
+            return assemble({1: (outputs, 2), 5: (bytes(4), 1), 12: (checks, len(checks)),
+                             13: (b'x\0', 2), 14: (bytes(12), 3)}, version)
+
+        missing, negative = varint(131070), varint(127)
+        literal = (bytes([3, 0, 2, 7]) + missing + bytes([3, 2, 6, 1, 0, 2, 7]) +
+                   negative + bytes([3, 0, 4, 2, 1, 2]) + missing + bytes([2, 6, 0]))
+        packed = (bytes([3, 0, 2, 7, 3]) + negative + bytes([2, 6, 1, 1]) +
+                  missing + bytes([0, 4, 2, 6, 2, 0, 1, 11, 6, 0]))
+        for version, original in ((13, 11), (14, 8)):
+            self.assertEqual(expand_checks(model(version, packed)), model(original, literal))
+        for bad in (bytes([1, 1]), bytes([1, 0, 2, 7]), packed[:-3] + bytes([90, 6, 0])):
+            with self.assertRaises(ValueError):
+                expand_checks(model(13, bad))
+
     def test_release_checks(self):
         # A form with a positional input, then a record check on feature 7.
         data = bytes([2, 0, 1, 3, 5, 0, 1, 1, 7, 4, 2, 3])

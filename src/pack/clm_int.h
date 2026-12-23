@@ -27,6 +27,8 @@
  *  10  same as 9, with seven local features per comparison and 104 short guards.
  *  11  same as 10, with six-byte sets and a high-category map.
  *  12  same as 11, with 16-bit record offsets.
+ *  13  same as 12, with shared check inputs.
+ *  14  same as 8, with shared check inputs.
  *
  * Layer 1.
  */
@@ -44,7 +46,7 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_SET,              /* clm_set        the sets a node may test                            */
     CLM_T_BITS,             /* uint32_t       general set payloads or local answer lists       */
     CLM_T_RECOFF,           /* record starts and one end in CLM_T_RECVAL, or none.
-                               uint16_t in format 12, uint32_t otherwise                           */
+                               uint16_t in formats 12 and 13, uint32_t otherwise                   */
     CLM_T_RECVAL,           /* int16_t        the values of the pooled records                    */
     CLM_T_SHAPE,            /* clm_shape      shapes: runs of time forms                          */
     CLM_T_TFORM,            /* clarus_clm_tform  time forms                                          */
@@ -56,7 +58,7 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_STR,              /* char           names, each zero-terminated                         */
     CLM_T_YES,              /* uint32_t       format 3: leaves in each "yes" subtree
                                               format 4: bytecode checkpoints
-                                              formats 5-12: ordered row index                    */
+                                              formats 5-14: ordered row index                    */
     CLM_T_N
 };
 
@@ -85,7 +87,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 12) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 14) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -121,15 +123,25 @@ enum {
     CLM_DENSE_BASE = 128 + CLM_MAP_BYTES, CLM_DENSE_COUNT = 256 - CLM_DENSE_BASE
 };
 
+static inline bool clm_shared_checks(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_CHECKS || format == CLARUS_CLM_FORMAT_PAGE_CHECKS;
+}
+
+static inline bool clm_offset16(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_OFF16 || format == CLARUS_CLM_FORMAT_CHECKS;
+}
+
 static inline bool clm_slim_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_SLIM || format == CLARUS_CLM_FORMAT_OFF16;
+    return format == CLARUS_CLM_FORMAT_SLIM || clm_offset16(format);
 }
 
 static inline uint32_t clm_record_offset(const clm_hdr *h, uint32_t i)
 {
     const void *p = (const uint8_t *)h + h->tab[CLM_T_RECOFF].off;
-    return h->format == CLARUS_CLM_FORMAT_OFF16 ? ((const uint16_t *)p)[i] : ((const uint32_t *)p)[i];
+    return clm_offset16(h->format) ? ((const uint16_t *)p)[i] : ((const uint32_t *)p)[i];
 }
 
 static inline bool clm_dense_format(uint32_t format)
@@ -159,7 +171,7 @@ static inline bool clm_answer_format(uint32_t format)
 
 static inline bool clm_paged_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_PAGES || clm_answer_format(format);
+    return format == CLARUS_CLM_FORMAT_PAGES || format == CLARUS_CLM_FORMAT_PAGE_CHECKS || clm_answer_format(format);
 }
 
 static inline bool clm_mask_format(uint32_t format)
@@ -626,7 +638,7 @@ typedef struct clm_step {
    and every feature not named is 0; for a form they are its n inputs. */
 typedef struct clm_check {
     uint32_t out;
-    uint32_t first;         /* in CLM_T_INT                                                       */
+    uint32_t first;         /* INT index for format 1, CHECK byte offset when reading bytecode     */
     uint32_t n;
     int32_t  want;          /* the integer, or the record                                         */
     uint32_t entry;         /* the entry the answer must come from, or CLM_NO_ENTRY               */
@@ -683,7 +695,7 @@ static inline uint8_t clm_elem_size(uint32_t format, int t)
             return 1;
         if (t == CLM_T_SET)
             return clm_slim_format(format) ? CLM_SLIM_BYTES : (uint8_t)sizeof(clm_set_v2);
-        if (t == CLM_T_RECOFF && format == CLARUS_CLM_FORMAT_OFF16)
+        if (t == CLM_T_RECOFF && clm_offset16(format))
             return 2;
     }
     return clm_elem[t];
@@ -722,6 +734,43 @@ static inline bool clm_read_uleb(const uint8_t *buf, uint32_t end, uint32_t *pos
         }
     }
     return false;
+}
+
+/* The engine validates and replays the same check stream that the host
+   dumps. The feature list, when present, stays in the read-only blob. */
+typedef struct clm_vectors {
+    const uint8_t *data, *keys;
+    uint32_t len, at, count, n;
+} clm_vectors;
+
+enum { CLM_SAME_KEYS = 1, CLM_PRIOR_VALUES = 2 };
+
+/* Give the common missing-feature sentinel a one-byte code. Swapping
+   with the zigzag code for -64 keeps all signed values representable. */
+static inline uint32_t clm_check_code(uint32_t v)
+{
+    return v == 131070 ? 127 : v == 127 ? 131070 : v;
+}
+
+bool clarus_clm_vectors_begin(const clm_hdr *h, clm_vectors *r);
+bool clarus_clm_vector(const clm_hdr *h, clm_vectors *r, clm_check *c, int32_t *feat);
+
+static inline bool clm_check_arg(const clm_vectors *r, bool form, uint32_t j, uint32_t *at,
+                                 uint32_t limit, uint32_t *pos, int32_t *value)
+{
+    uint32_t u;
+    if (r->keys)
+        *pos = r->keys[j];
+    else if (form)
+        *pos = j;
+    else if (*at < limit)
+        *pos = r->data[(*at)++];
+    else
+        return false;
+    if (!clm_read_uleb(r->data, limit, at, &u))
+        return false;
+    *value = clm_zz_decode(r->keys ? clm_check_code(u) : u);
+    return true;
 }
 
 /* A tagged trace appends a positive predicate, then emits zero

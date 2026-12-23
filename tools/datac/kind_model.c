@@ -2583,6 +2583,73 @@ static bool pack_answers(model *m, blob *b, uint32_t count, uint32_t *offsets)
     return true;
 }
 
+/* Share the position list with the preceding check. Remember the first
+   literal occurrence of each value vector, independent of the output
+   and of the feature positions to which these values apply. */
+static bool write_checks(model *m, blob *b, bool compact)
+{
+    nmap prior = { 0 };
+    uint8_t keys[CLARUS_CLM_POS_MAX];
+    int width = -1;
+    blob_uleb(b, CLM_T_CHECK, (uint32_t)m->ncheck);
+    for (int i = 0; i < m->ncheck; i++) {
+        const checkdef *c = &m->check[i];
+        const outdef *o = &m->out[c->out];
+        bool form = o->what == OUT_FORM;
+        int32_t want = o->what == OUT_TREE && o->type == CLM_O_TREE_REC ? o->pool->rec[c->want].index : c->want;
+        uint32_t tag = (uint32_t)c->out, back = 0;
+        bool same = false;
+        int32_t *values = NULL;
+        int old = -1;
+        size_t bytes = (size_t)c->n * sizeof *values;
+        if (compact) {
+            if (c->n > CLARUS_CLM_POS_MAX || tag > UINT32_MAX >> 2)
+                return false;
+            same = width == c->n;
+            width = c->n;
+            if (bytes)
+                values = clarus_datac_alloc(m->dc, bytes);
+            for (int k = 0; k < c->n; k++) {
+                uint8_t pos = (uint8_t)(form ? k : c->in[2 * k]);
+                same = same && keys[k] == pos;
+                keys[k] = pos;
+                values[k] = form ? c->in[k] : c->in[2 * k + 1];
+            }
+            if (bytes)
+                old = map_get(&prior, values, bytes);
+            if (old >= 0) {
+                uint32_t distance = b->n[CLM_T_CHECK] - (uint32_t)old;
+                if (uleb_len(distance) < (uint32_t)c->n)
+                    back = distance;
+            }
+            tag = (tag << 2) | (same ? CLM_SAME_KEYS : 0u) | (back ? CLM_PRIOR_VALUES : 0u);
+        }
+        blob_uleb(b, CLM_T_CHECK, tag);
+        if (!same) {
+            blob_uleb(b, CLM_T_CHECK, (uint32_t)c->n);
+            if (compact && c->n)
+                memcpy(blob_add(b, CLM_T_CHECK, (uint32_t)c->n), keys, (size_t)c->n);
+        }
+        if (back) {
+            blob_uleb(b, CLM_T_CHECK, back);
+        } else if (compact) {
+            if (bytes && old < 0 && b->n[CLM_T_CHECK] <= INT32_MAX)
+                map_put(m->dc, &prior, values, bytes, (int)b->n[CLM_T_CHECK]);
+            for (int k = 0; k < c->n; k++)
+                blob_uleb(b, CLM_T_CHECK, clm_check_code(clm_zz_encode(values[k])));
+        } else {
+            for (int k = 0; k < c->n; k++) {
+                if (!form)
+                    *(uint8_t *)blob_add(b, CLM_T_CHECK, 1) = (uint8_t)c->in[2 * k];
+                blob_uleb(b, CLM_T_CHECK, clm_zz_encode(form ? c->in[k] : c->in[2 * k + 1]));
+            }
+        }
+        blob_uleb(b, CLM_T_CHECK, clm_zz_encode(want));
+        blob_uleb(b, CLM_T_CHECK, c->entry + 1u);
+    }
+    return true;
+}
+
 static uint8_t *write_model(model *m, size_t *size)
 {
     clarus_datac *dc = m->dc;
@@ -2980,25 +3047,17 @@ static uint8_t *write_model(model *m, size_t *size)
     }
 
     if (m->ncheck > 0) {
-        blob_uleb(&b, CLM_T_CHECK, (uint32_t)m->ncheck);
-        for (int i = 0; i < m->ncheck; i++) {
-            const checkdef *c = &m->check[i];
-            const outdef *o = &m->out[c->out];
-            int32_t want = o->what == OUT_TREE && o->type == CLM_O_TREE_REC ? o->pool->rec[c->want].index : c->want;
-
-            blob_uleb(&b, CLM_T_CHECK, (uint32_t)c->out);
-            blob_uleb(&b, CLM_T_CHECK, (uint32_t)c->n);
-            if (o->what == OUT_FORM) {
-                for (int k = 0; k < c->n; k++)
-                    blob_uleb(&b, CLM_T_CHECK, clm_zz_encode(c->in[k]));
+        write_checks(m, &b, false);
+        if (format == CLARUS_CLM_FORMAT_PAGES || (clm_slim_format(format) && b.n[CLM_T_RECVAL] <= UINT16_MAX)) {
+            blob cases = { 0 };
+            if (write_checks(m, &cases, true) && cases.n[CLM_T_CHECK] < b.n[CLM_T_CHECK]) {
+                format = format == CLARUS_CLM_FORMAT_PAGES ? CLARUS_CLM_FORMAT_PAGE_CHECKS : CLARUS_CLM_FORMAT_CHECKS;
+                free(b.tab[CLM_T_CHECK]);
+                b.tab[CLM_T_CHECK] = cases.tab[CLM_T_CHECK];
+                b.n[CLM_T_CHECK] = cases.n[CLM_T_CHECK];
             } else {
-                for (int k = 0; k < c->n; k++) {
-                    *(uint8_t *)blob_add(&b, CLM_T_CHECK, 1) = (uint8_t)c->in[2 * k];
-                    blob_uleb(&b, CLM_T_CHECK, clm_zz_encode(c->in[2 * k + 1]));
-                }
+                free(cases.tab[CLM_T_CHECK]);
             }
-            blob_uleb(&b, CLM_T_CHECK, clm_zz_encode(want));
-            blob_uleb(&b, CLM_T_CHECK, c->entry == CLM_NO_ENTRY ? 0u : c->entry + 1u);
         }
     }
 
@@ -3021,7 +3080,7 @@ static uint8_t *write_model(model *m, size_t *size)
 
         h->tab[t].off = (uint32_t)at;
         h->tab[t].n = b.n[t];
-        if (t == CLM_T_RECOFF && format == CLARUS_CLM_FORMAT_OFF16) {
+        if (t == CLM_T_RECOFF && clm_offset16(format)) {
             const uint32_t *offsets = (const uint32_t *)(const void *)b.tab[t];
             uint16_t *small = (uint16_t *)(void *)(out + at);
 
@@ -3966,39 +4025,27 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
         }
     }
     if (clm_is_code(h->format)) {
-        const uint8_t *cbuf = TABP(h, CLM_T_CHECK, uint8_t);
-        uint32_t clen = h->tab[CLM_T_CHECK].n, cp = 0, ncheck = 0;
-
-        if (clen > 0) {
-            (void)clm_read_uleb(cbuf, clen, &cp, &ncheck);
-            for (uint32_t i = 0; i < ncheck; i++) {
-                uint32_t oid = 0, cn = 0, u = 0, entry_enc = 0;
-                const clm_out *o;
-
-                (void)clm_read_uleb(cbuf, clen, &cp, &oid);
-                (void)clm_read_uleb(cbuf, clen, &cp, &cn);
-                o = &out[oid];
-                printf("check %s", str + o->name);
-                if (o->type == CLM_O_FORM) {
-                    for (uint32_t k = 0; k < cn; k++) {
-                        (void)clm_read_uleb(cbuf, clen, &cp, &u);
-                        printf(" $%u=%d", (unsigned)k, (int)clm_zz_decode(u));
-                    }
-                } else {
-                    for (uint32_t k = 0; k < cn; k++) {
-                        uint8_t fpos = cbuf[cp++];
-
-                        (void)clm_read_uleb(cbuf, clen, &cp, &u);
-                        printf(" %u=%d", (unsigned)fpos, (int)clm_zz_decode(u));
-                    }
-                }
-                (void)clm_read_uleb(cbuf, clen, &cp, &u);
-                (void)clm_read_uleb(cbuf, clen, &cp, &entry_enc);
-                printf(" -> %d", (int)clm_zz_decode(u));
-                if (entry_enc != 0)
-                    printf(" @%u", (unsigned)(entry_enc - 1u));
-                printf("\n");
+        clm_vectors r;
+        if (!clarus_clm_vectors_begin(h, &r))
+            return;
+        for (uint32_t i = 0; i < r.count; i++) {
+            clm_check c;
+            if (!clarus_clm_vector(h, &r, &c, NULL))
+                return;
+            const clm_out *o = &out[c.out];
+            bool form = o->type == CLM_O_FORM;
+            printf("check %s", str + o->name);
+            for (uint32_t k = 0; k < c.n; k++) {
+                uint32_t pos;
+                int32_t value;
+                if (!clm_check_arg(&r, form, k, &c.first, r.len, &pos, &value))
+                    return;
+                printf(" %s%u=%d", form ? "$" : "", (unsigned)pos, (int)value);
             }
+            printf(" -> %d", (int)c.want);
+            if (c.entry != CLM_NO_ENTRY)
+                printf(" @%u", (unsigned)c.entry);
+            printf("\n");
         }
     } else {
         for (uint32_t i = 0; i < h->tab[CLM_T_CHECK].n; i++) {

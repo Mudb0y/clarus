@@ -44,6 +44,8 @@
 #define CLARUS_CLM_FORMAT_DENSE  10u /* common features and a larger comparison dictionary         */
 #define CLARUS_CLM_FORMAT_SLIM   11u /* six-byte sets with local codes for high categories          */
 #define CLARUS_CLM_FORMAT_OFF16  12u /* slim sets and 16-bit offsets within the record pool        */
+#define CLARUS_CLM_FORMAT_CHECKS 13u /* shared feature lists and inputs in embedded checks          */
+#define CLARUS_CLM_FORMAT_PAGE_CHECKS 14u /* shared checks with literal answers                    */
 
 /* Limits of the container. clarus-datac refuses a model beyond them and clarus_clm_open a blob. */
 enum {

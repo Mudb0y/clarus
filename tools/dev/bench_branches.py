@@ -56,7 +56,9 @@ class Guards(list):
 def guard_table(model):
     """Expand the INT dictionary into ordinary format 5 comparisons."""
     version, = struct.unpack_from('<I', model, 4)
-    if version not in (6, 7, 8, 9, 10, 11, 12):
+    if version == 14:
+        version = 8
+    if version not in (6, 7, 8, 9, 10, 11, 12, 13):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
     size = 104 if version >= 10 else 32
@@ -79,7 +81,7 @@ def guard_table(model):
 
 def answer_groups(model):
     """Read signed answer lists, one per 1024 instructions."""
-    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11, 12):
+    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11, 12, 13):
         return ()
     start, words = struct.unpack_from('<II', model, 16 + 8 * 4)
     header, = struct.unpack_from('<I', model, start)
@@ -99,8 +101,69 @@ def answer_groups(model):
     return groups
 
 
+def expand_checks(model):
+    """Expand shared keys and literal value references, preserving the original check order."""
+    version, = struct.unpack_from('<I', model, 4)
+    if version not in (13, 14):
+        return model
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    outputs, nout = spans[1]
+    start, size = spans[12]
+    end = spans[13][0]
+    if end != start + ((size + 3) & ~3) or end > len(model):
+        raise ValueError('invalid check table')
+    r = Reader(memoryview(model)[start:start + size])
+    count = r.uint() if size else 0
+    data = bytearray(varint(count)) if count else bytearray()
+    keys = None
+    for _ in range(count):
+        before = r.pos
+        tag = r.uint()
+        index = tag >> 2
+        if index >= nout:
+            raise ValueError('unknown check output')
+        form = model[outputs + index * 20 + 4] == 4
+        if not tag & 1:
+            n = r.uint()
+            if n > 256 or r.pos + n > size:
+                raise ValueError('invalid check keys')
+            keys = r.data[r.pos:r.pos + n]
+            r.pos += n
+        if keys is None:
+            raise ValueError('missing check keys')
+        data.extend(varint(index) + varint(len(keys)))
+        values = r
+        if tag & 2:
+            distance = r.uint()
+            if not 0 < distance <= before:
+                raise ValueError('invalid check reference')
+            values = Reader(r.data[before - distance:before])
+        for j, k in enumerate(keys):
+            if form and k != j:
+                raise ValueError('invalid form position')
+            if not form:
+                data.append(k)
+            v = values.uint()
+            data.extend(varint(131070 if v == 127 else 127 if v == 131070 else v))
+        data.extend(varint(r.uint()) + varint(r.uint()))
+    if r.pos != size or (size and not count):
+        raise ValueError('invalid check length')
+    result = bytearray(model[:start]) + data
+    result.extend(bytes(-len(result) % 4))
+    added = len(result) - end
+    result.extend(model[end:])
+    # The sole zero offset has the same padded bytes as a 32-bit zero.
+    version = 8 if version == 14 else 12 if spans[5][1] > 1 else 11
+    struct.pack_into('<II', result, 4, version, len(result))
+    struct.pack_into('<I', result, 20 + 8 * 12, len(data))
+    for i in (13, 14):
+        struct.pack_into('<I', result, 16 + 8*i, spans[i][0] + added)
+    return bytes(result)
+
+
 def expand_offsets(model):
     """Restore the 32-bit record offsets and aligned table positions of format 11."""
+    model = expand_checks(model)
     if struct.unpack_from('<I', model, 4)[0] != 12:
         return model
     spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]

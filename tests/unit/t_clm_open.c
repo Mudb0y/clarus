@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_OFF16 + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_PAGE_CHECKS + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -1846,7 +1846,7 @@ static void test_masks(rtree *tr)
 
 /* One failed outer condition spans more than 1023 complete blocks.
    The answer after the final inner comparison sits on a new page. */
-static void test_pages(void)
+static void test_pages(uint32_t format)
 {
     enum { PAIRS = 16 * 1024, SIZE = 2 * PAIRS + 3, BLOCKS = 1025, WORDS = 2 * BLOCKS + 65 };
     uint8_t *tab[CLM_T_N] = { NULL };
@@ -1875,10 +1875,18 @@ static void test_pages(void)
     n[CLM_T_NODE] = SIZE;
     n[CLM_T_YES] = WORDS * 4;
     tab[CLM_T_YES] = calloc(WORDS, 4);
-    CHECK_EQ(clm_row_words(CLARUS_CLM_FORMAT_PAGES, SIZE), WORDS);
-    CHECK(clarus_clm_row_index(CLARUS_CLM_FORMAT_PAGES, code, SIZE, tab[CLM_T_YES], WORDS));
-    uint8_t *b = v2_finish(tab, n, CLARUS_CLM_FORMAT_PAGES, &size);
+    if (format == CLARUS_CLM_FORMAT_PAGE_CHECKS) {
+        /* First an empty input, then the same list of zero keys. */
+        const uint8_t checks[] = { 2, 0, 0, 6, 1, 1, 6, 1 };
+        v2_push(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], checks, sizeof checks);
+    }
+    CHECK_EQ(clm_row_words(format, SIZE), WORDS);
+    CHECK(clarus_clm_row_index(format, code, SIZE, tab[CLM_T_YES], WORDS));
+    uint8_t *b = v2_finish(tab, n, format, &size);
     CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    uint32_t total = 0;
+    CHECK_EQ(clarus_clm_selfcheck(&m, &total), 0);
+    CHECK_EQ(total, format == CLARUS_CLM_FORMAT_PAGE_CHECKS ? 2u : 0u);
     uint32_t *index = TB_TAB(b, CLM_T_YES, uint32_t);
     CHECK_EQ(index[1] >> 22, 1023u);
     CHECK_EQ(index[WORDS - 1], 32768u);
@@ -2022,7 +2030,17 @@ static void test_dense(uint32_t format)
     uint32_t dir[] = { 4, 13 };
     int16_t values[] = { -11, -12, -13, -14, -15, -16, -17, -18, -19, 0 };
     clm_guard dict[104];
-    if (format == CLARUS_CLM_FORMAT_OFF16) {
+    if (format == CLARUS_CLM_FORMAT_CHECKS) {
+        const uint8_t checks[] = {
+            4,
+            0, 2, 0, 1, 128, 1, 127, 0, 1, /* x=64, y=65535 */
+            3, 5, 0, 1,                     /* same keys, literal values at byte 5 */
+            1, 128, 1, 254, 255, 7, 4, 3,   /* same keys, x=64, y=-64 */
+            2, 2, 1, 0, 17, 16, 9           /* reverse the keys, reuse the first values */
+        };
+        v2_push(&tab[CLM_T_CHECK], &n[CLM_T_CHECK], &cap[CLM_T_CHECK], checks, sizeof checks);
+    }
+    if (clm_offset16(format)) {
         /* Nine records, including an empty one and a final offset
            that uses all sixteen bits. */
         const uint16_t offsets[] = { 0, 0, 1, 2, 3, 4, 5, 6, 65534, 65535 };
@@ -2067,7 +2085,7 @@ static void test_dense(uint32_t format)
     for (int i = 0; i < 9; i++) {
         int32_t feat[CLARUS_CLM_POS_MAX] = { i + 60, i }, result = 0;
         uint32_t entry = 20;
-        if (format == CLARUS_CLM_FORMAT_OFF16) {
+        if (clm_offset16(format)) {
             int width = -1;
             const int16_t *rec = clarus_clm_record(&m, 0, feat, &width, &entry);
             CHECK(rec != NULL);
@@ -2080,7 +2098,30 @@ static void test_dense(uint32_t format)
         }
         CHECK_EQ(entry, (uint32_t)i);
     }
-    if (format == CLARUS_CLM_FORMAT_OFF16) {
+    if (format == CLARUS_CLM_FORMAT_CHECKS) {
+        uint8_t *checks = TB_TAB(b, CLM_T_CHECK, uint8_t);
+        uint32_t total = 0;
+        CHECK_EQ(clarus_clm_selfcheck(&m, &total), 0);
+        CHECK_EQ(total, 4u);
+        checks[12] = 2;
+        CHECK_EQ(clarus_clm_selfcheck(&m, &total), 1);
+        checks[12] = 0;
+        const uint8_t bad[][2] = {
+            { 1, 1 },   /* no keys yet */
+            { 2, 80 },  /* truncated key list */
+            { 11, 0 },  /* current vector */
+            { 11, 1 },  /* past the end of the earlier bytes */
+            { 11, 11 }, /* before the start */
+            { 12, 18 }  /* record out of range */
+        };
+        for (size_t j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            uint8_t *p = checks + bad[j][0], saved = *p;
+            *p = bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+            *p = saved;
+        }
+    }
+    if (clm_offset16(format)) {
         uint16_t *offsets = TB_TAB(b, CLM_T_RECOFF, uint16_t);
         offsets[8] = 5;
         CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
@@ -2418,11 +2459,13 @@ int main(void)
     free(base);
     test_v2(CLARUS_CLM_FORMAT_V2);
     test_v2(CLARUS_CLM_FORMAT);
-    test_pages();
+    test_pages(CLARUS_CLM_FORMAT_PAGES);
+    test_pages(CLARUS_CLM_FORMAT_PAGE_CHECKS);
     test_answers();
     test_dense(CLARUS_CLM_FORMAT_DENSE);
     test_dense(CLARUS_CLM_FORMAT_SLIM);
     test_dense(CLARUS_CLM_FORMAT_OFF16);
+    test_dense(CLARUS_CLM_FORMAT_CHECKS);
     test_ranks();
     return clarus_test_end();
 }

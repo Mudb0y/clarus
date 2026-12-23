@@ -1161,55 +1161,90 @@ static bool check_outputs(const checker *k)
     return h->format != CLARUS_CLM_FORMAT || yes_base == COUNT(h, CLM_T_YES);
 }
 
+bool clarus_clm_vectors_begin(const clm_hdr *h, clm_vectors *r)
+{
+    *r = (clm_vectors){ .data = TAB(h, CLM_T_CHECK, uint8_t), .len = COUNT(h, CLM_T_CHECK) };
+    return !r->len || (clm_read_uleb(r->data, r->len, &r->at, &r->count) && r->count);
+}
+
+/* Read one check in source order. A reference is a byte distance to
+   literal values, never another instruction. Limit it to the prefix
+   before this check, even when validating untrusted data. */
+bool clarus_clm_vector(const clm_hdr *h, clm_vectors *r, clm_check *c, int32_t *feat)
+{
+    uint32_t start = r->at, tag, flags = 0, u, entry;
+    if (!clm_read_uleb(r->data, r->len, &r->at, &tag))
+        return false;
+    if (clm_shared_checks(h->format)) {
+        flags = tag & 3u;
+        tag >>= 2;
+    }
+    if (tag >= COUNT(h, CLM_T_OUT))
+        return false;
+    c->out = tag;
+    const clm_out *o = TAB(h, CLM_T_OUT, clm_out) + tag;
+    bool form = o->type == CLM_O_FORM;
+    if (flags & CLM_SAME_KEYS) {
+        if (!r->keys)
+            return false;
+    } else {
+        if (!clm_read_uleb(r->data, r->len, &r->at, &r->n))
+            return false;
+        if (clm_shared_checks(h->format)) {
+            if (r->n > CLARUS_CLM_POS_MAX || r->n > r->len - r->at)
+                return false;
+            r->keys = r->data + r->at;
+            r->at += r->n;
+        }
+    }
+    c->n = r->n;
+    if (form ? c->n != o->c : o->set == CLM_NO_SET)
+        return false;
+    uint32_t limit = r->len;
+    if (flags & CLM_PRIOR_VALUES) {
+        if (!clm_read_uleb(r->data, r->len, &r->at, &u) || !u || u > start)
+            return false;
+        c->first = start - u;
+        limit = start;
+    } else {
+        c->first = r->at;
+    }
+    uint32_t at = c->first;
+    for (uint32_t j = 0; j < c->n; j++) {
+        uint32_t pos;
+        int32_t value;
+        if (!clm_check_arg(r, form, j, &at, limit, &pos, &value) || (form && pos != j))
+            return false;
+        if (feat)
+            feat[pos] = value;
+    }
+    if (!(flags & CLM_PRIOR_VALUES))
+        r->at = at;
+    if (!clm_read_uleb(r->data, r->len, &r->at, &u) || !clm_read_uleb(r->data, r->len, &r->at, &entry))
+        return false;
+    c->want = clm_zz_decode(u);
+    c->entry = entry - 1u;
+    return true;
+}
+
 static bool check_checks_v2(const clm_hdr *h)
 {
-    const uint8_t *buf = TAB(h, CLM_T_CHECK, uint8_t);
-    uint32_t len = COUNT(h, CLM_T_CHECK), p = 0, ncheck = 0;
-    const clm_out *out = TAB(h, CLM_T_OUT, clm_out);
-
-    if (len == 0)
-        return true;
-    if (!clm_read_uleb(buf, len, &p, &ncheck) || ncheck == 0)
+    clm_vectors r;
+    if (!clarus_clm_vectors_begin(h, &r))
         return false;
-    for (uint32_t i = 0; i < ncheck; i++) {
-        uint32_t oid = 0, n = 0, u = 0, entry_enc = 0;
-        int32_t want;
-        const clm_out *o;
-
-        if (!clm_read_uleb(buf, len, &p, &oid) || oid >= COUNT(h, CLM_T_OUT))
+    for (uint32_t i = 0; i < r.count; i++) {
+        clm_check c;
+        if (!clarus_clm_vector(h, &r, &c, NULL))
             return false;
-        if (!clm_read_uleb(buf, len, &p, &n))
-            return false;
-        o = &out[oid];
-        if (o->type == CLM_O_FORM) {
-            if (n != o->c)
-                return false;
-            for (uint32_t j = 0; j < n; j++)
-                if (!clm_read_uleb(buf, len, &p, &u))
-                    return false;
-        } else {
-            if (o->set == CLM_NO_SET)
-                return false;
-            for (uint32_t j = 0; j < n; j++) {
-                if (p >= len)
-                    return false;
-                p++; /* feature position byte: 0..255 < CLARUS_CLM_POS_MAX */
-                if (!clm_read_uleb(buf, len, &p, &u))
-                    return false;
-            }
-        }
-        if (!clm_read_uleb(buf, len, &p, &u) || !clm_read_uleb(buf, len, &p, &entry_enc))
-            return false;
-        want = clm_zz_decode(u);
+        const clm_out *o = TAB(h, CLM_T_OUT, clm_out) + c.out;
+        bool record = o->type == CLM_O_TREE_REC || o->type == CLM_O_ROWS_REC;
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
-        if ((o->type == CLM_O_MATCH || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND) &&
-            (want < 0 || (uint32_t)want >= record_count(h)))
-            return false;
+        record |= o->type == CLM_O_MATCH || o->type == CLM_O_SELECT || o->type == CLM_O_PLACE || o->type == CLM_O_BAND;
 #endif
-        if ((o->type == CLM_O_TREE_REC || o->type == CLM_O_ROWS_REC) && (want < 0 || (uint32_t)want >= record_count(h)))
+        if (record && (uint32_t)c.want >= record_count(h))
             return false;
     }
-    return p == len;
+    return r.at == r.len;
 }
 
 static bool check_checks(const clm_hdr *h)
@@ -2143,56 +2178,24 @@ static int selfcheck_with(const clarus_clm *m, uint32_t *total, struct selfcheck
     if (h == NULL)
         return CLARUS_E_ARG;
     if (clm_is_code(h->format)) {
-        const uint8_t *buf = TAB(h, CLM_T_CHECK, uint8_t);
-        const clm_out *out = TAB(h, CLM_T_OUT, clm_out);
-        uint32_t len = COUNT(h, CLM_T_CHECK), p = 0, ncheck = 0;
-        int32_t *feat = t->feat;
-
-        if (len == 0) {
-            if (total != NULL)
-                *total = 0;
-            return 0;
-        }
-        (void)clm_read_uleb(buf, len, &p, &ncheck);
-        for (uint32_t i = 0; i < ncheck; i++) {
-            uint32_t oid = 0, n = 0, u = 0, entry_enc = 0;
-            int32_t want;
-            uint32_t want_entry;
-            const clm_out *o;
-
-            (void)clm_read_uleb(buf, len, &p, &oid);
-            (void)clm_read_uleb(buf, len, &p, &n);
-            o = &out[oid];
-            if (o->type == CLM_O_FORM) {
-                int32_t args[CLARUS_CLM_ARGS_MAX], got = 0;
-
-                for (uint32_t j = 0; j < n; j++) {
-                    (void)clm_read_uleb(buf, len, &p, &u);
-                    args[j] = clm_zz_decode(u);
-                }
-                (void)clm_read_uleb(buf, len, &p, &u);
-                want = clm_zz_decode(u);
-                (void)clm_read_uleb(buf, len, &p, &entry_enc);
-                if (clarus_clm_form(m, (int)oid, args, (int)n, &got) != CLARUS_E_OK || got != want)
+        clm_vectors r;
+        if (!clarus_clm_vectors_begin(h, &r))
+            return CLARUS_E_DATA;
+        for (uint32_t i = 0; i < r.count; i++) {
+            clm_check c;
+            memset(t->feat, 0, sizeof t->feat);
+            if (!clarus_clm_vector(h, &r, &c, t->feat))
+                return CLARUS_E_DATA;
+            if (TAB(h, CLM_T_OUT, clm_out)[c.out].type == CLM_O_FORM) {
+                int32_t got;
+                if (clarus_clm_form(m, (int)c.out, t->feat, (int)c.n, &got) != CLARUS_E_OK || got != c.want)
                     bad++;
-            } else {
-                memset(feat, 0, sizeof t->feat);
-                for (uint32_t j = 0; j < n; j++) {
-                    uint8_t fpos = buf[p++];
-
-                    (void)clm_read_uleb(buf, len, &p, &u);
-                    feat[fpos] = clm_zz_decode(u);
-                }
-                (void)clm_read_uleb(buf, len, &p, &u);
-                want = clm_zz_decode(u);
-                (void)clm_read_uleb(buf, len, &p, &entry_enc);
-                want_entry = entry_enc == 0 ? CLM_NO_ENTRY : entry_enc - 1u;
-                if (!check_eval(m, h, oid, feat, want, want_entry))
-                    bad++;
+            } else if (!check_eval(m, h, c.out, t->feat, c.want, c.entry)) {
+                bad++;
             }
         }
-        if (total != NULL)
-            *total = ncheck;
+        if (total)
+            *total = r.count;
         return bad;
     }
     {
