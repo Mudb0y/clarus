@@ -7,7 +7,7 @@
 #include "ko.h"
 
 /* Standard Korean names of the 26 English letters (UTF-8 Hangul). */
-static const char *const LETTER_NAMES[26] = {
+static const char LETTER_NAMES[26][10] = {
     "에이",     /* A */
     "비",       /* B */
     "씨",       /* C */
@@ -37,7 +37,7 @@ static const char *const LETTER_NAMES[26] = {
 };
 
 /* Compatibility Jamo U+3131..U+3163 (51 entries) per 한글 맞춤법 §4 (nikl-orthography). */
-static const char *const JAMO_NAMES[51] = {
+static const char JAMO_NAMES[51][13] = {
     /* Consonants U+3131..U+314E (30) */
     "기역",         /* ㄱ */
     "쌍기역",       /* ㄲ */
@@ -315,7 +315,7 @@ int ko_symbol_read(const ko_tables *tb, uint32_t cp, ko_syl_vec *out)
 {
     static const struct {
         uint32_t    cp;
-        const char *ko;
+        char        ko[10];
     } SYM_MAP[] = {
         { '&',     "앤" },
         { '@',     "앳싸인" },

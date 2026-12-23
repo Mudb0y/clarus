@@ -355,7 +355,7 @@ static int read_word(const uint8_t *letters, size_t n, uint64_t bounds, word *w)
    as the words of a number read from digits are (num.c). Returns the mask of the letters at which one begins. */
 static uint64_t numeral_bounds(const uint8_t *letters, size_t n)
 {
-    static const char *const stems[] = {
+    static const char stems[][9] = {
         "kahdeksa", "seitsemA", "yhdeksA", "kymmen", "toista", "tuhante", "tuhat", "tuhan", "kahde", "kaksi", "kolme",
         "neljA", "viide", "viite", "viisi", "kuude", "kuute", "kuusi", "yhde", "yhte", "yksi", "sata", "sada", "sato"
     };
@@ -487,23 +487,25 @@ static uint64_t compound_bounds_with(const uint8_t *letters, size_t n, struct bo
     /* Vowel harmony alone cannot find a boundary when both parts
        share the same vowels. Match stems so case endings and consonant
        gradation on the second part do not change its secondary stress. */
-    static const struct { const char *stem; uint8_t cut; } compounds[] = {
-        { "salasan", 4 }, { "hakutulo", 4 }, { "tyOpOyt", 3 },
-        { "nAppAimistOasetu", 11 }, { "verkkosiv", 6 },
-        { "sAhkOpost", 5 }, { "vierityspalk", 8 }, { "valintaruu", 7 },
-        { "tiedostonim", 8 }, { "vAlileh", 4 }, { "osoiteriv", 6 },
-        { "ilmoitusalue", 8 }, { "aloitusvalik", 7 }, { "pAAsiv", 3 }, { "kotisiv", 4 },
-        { "kuukau", 3 }, { "elokuv", 3 }, { "esimerk", 3 }, { "viikonlop", 6 },
-        { "vaihtoeh", 6 }, { "yhteisty", 6 }, { "lopputulo", 5 }, { "jalkapall", 5 },
-        { "puheenjoht", 6 }, { "pAAminist", 3 }, { "toimitusjoht", 8 },
-        { "kansanedust", 6 }, { "asiantunt", 5 }, { "mielenkiint", 6 },
-        { "ulkopuol", 4 }, { "ulkomai", 4 }, { "kilometr", 4 }, { "mielipid", 5 },
-        { "tammikuu", 5 }, { "helmikuu", 5 }, { "maaliskuu", 6 }, { "huhtikuu", 5 },
-        { "toukokuu", 5 }, { "kesAkuu", 4 }, { "heinAkuu", 5 }, { "elokuu", 3 },
-        { "syyskuu", 4 }, { "lokakuu", 4 }, { "marraskuu", 6 }, { "joulukuu", 5 }
+#define PARTS(left, right) { left right, sizeof(left right) - 1, sizeof(left) - 1 }
+    static const struct { char stem[17]; uint8_t len, cut; } compounds[] = {
+        PARTS("sala", "san"), PARTS("haku", "tulo"), PARTS("tyO", "pOyt"),
+        PARTS("nAppAimistO", "asetu"), PARTS("verkko", "siv"),
+        PARTS("sAhkO", "post"), PARTS("vieritys", "palk"), PARTS("valinta", "ruu"),
+        PARTS("tiedosto", "nim"), PARTS("vAli", "leh"), PARTS("osoite", "riv"),
+        PARTS("ilmoitus", "alue"), PARTS("aloitus", "valik"), PARTS("pAA", "siv"), PARTS("koti", "siv"),
+        PARTS("kuu", "kau"), PARTS("elo", "kuv"), PARTS("esi", "merk"), PARTS("viikon", "lop"),
+        PARTS("vaihto", "eh"), PARTS("yhteis", "ty"), PARTS("loppu", "tulo"), PARTS("jalka", "pall"),
+        PARTS("puheen", "joht"), PARTS("pAA", "minist"), PARTS("toimitus", "joht"),
+        PARTS("kansan", "edust"), PARTS("asian", "tunt"), PARTS("mielen", "kiint"),
+        PARTS("ulko", "puol"), PARTS("ulko", "mai"), PARTS("kilo", "metr"), PARTS("mieli", "pid"),
+        PARTS("tammi", "kuu"), PARTS("helmi", "kuu"), PARTS("maalis", "kuu"), PARTS("huhti", "kuu"),
+        PARTS("touko", "kuu"), PARTS("kesA", "kuu"), PARTS("heinA", "kuu"), PARTS("elo", "kuu"),
+        PARTS("syys", "kuu"), PARTS("loka", "kuu"), PARTS("marras", "kuu"), PARTS("joulu", "kuu")
     };
+#undef PARTS
     for (size_t j = 0; j < sizeof compounds / sizeof compounds[0]; j++) {
-        size_t len = strlen(compounds[j].stem);
+        size_t len = compounds[j].len;
         if (len <= n && memcmp(l, compounds[j].stem, len) == 0)
             return (uint64_t)1 << compounds[j].cut;
     }

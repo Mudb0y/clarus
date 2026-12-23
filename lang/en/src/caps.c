@@ -500,17 +500,6 @@ static bool lexicon_spells(clarus_front *fe, const clarus_tok *tok, const uint8_
    unambiguous preposition, operator, or single uppercase letter (not indefinite article "a"). */
 static bool spell_initial_a(const clarus_langdata *d, const clarus_tok *nt)
 {
-    static const char *const W[] = {
-        "is", "was", "are", "were", "has", "had", "have", "does", "did",
-        "could", "should", "would", "shall", "might",
-        "isn't", "wasn't", "aren't", "weren't", "hasn't", "hadn't", "doesn't", "didn't",
-        "and", "or", "but", "nor", "vs", "versus",
-        "of", "in", "to", "for", "with", "by", "from", "at", "on", "into", "onto", "upon",
-        "via", "among", "between", "against", "without", "within", "above", "below",
-        "under", "before", "after", "during", "toward", "towards",
-        "equals", "implies", "denotes", "represents", "exceeds", "satisfies",
-        "precedes", "contains", "means"
-    };
     uint8_t low[24];
     size_t bn;
 
@@ -522,10 +511,7 @@ static bool spell_initial_a(const clarus_langdata *d, const clarus_tok *nt)
     if (bn == 0 || bn > sizeof low)
         return false;
     fold(d, nt->s, bn, low, sizeof low);
-    for (size_t i = 0; i < sizeof W / sizeof W[0]; i++)
-        if (strlen(W[i]) == bn && memcmp(low, W[i], bn) == 0)
-            return true;
-    return false;
+    return clarus_cue_has(low, bn, en_cue_after_letter_a);
 }
 
 /* A short option names its letter (including -a). For bundles like -la,

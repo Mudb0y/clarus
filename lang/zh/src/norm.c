@@ -36,7 +36,7 @@ static int emit_synth_han(const zh_state *st, const uint32_t *cps, size_t n,
     return rc;
 }
 
-static const char *const DIG_PY[10] = {
+static const char DIG_PY[10][6] = {
     "ling2", "yi1", "er4", "san1", "si4", "wu3", "liu4", "qi1", "ba1", "jiu3"
 };
 
@@ -279,14 +279,14 @@ static bool valid_month_day(const char *ms, size_t mn, const char *ds_str, size_
 }
 
 /* Latin letter pronunciations matching Mandarin letter inventory */
-static const char *const LETTER_PY[26][3] = {
-    {"e1", NULL, NULL}, {"bi4", NULL, NULL}, {"xi1", NULL, NULL}, {"di4", NULL, NULL},
-    {"yi1", NULL, NULL}, {"ef4", NULL, NULL}, {"ji4", NULL, NULL}, {"eC4", NULL, NULL},
-    {"B4", NULL, NULL}, {"je4", NULL, NULL}, {"ke4", NULL, NULL}, {"el4", NULL, NULL},
-    {"em4", NULL, NULL}, {"en4", NULL, NULL}, {"O4", NULL, NULL}, {"pi1", NULL, NULL},
-    {"kyO4", NULL, NULL}, {"ar4", NULL, NULL}, {"es4", NULL, NULL}, {"ti1", NULL, NULL},
-    {"yO4", NULL, NULL}, {"vi4", NULL, NULL}, {"da1", "b@0", "lyO4"}, {"eks4", NULL, NULL},
-    {"wB4", NULL, NULL}, {"Dyi4", NULL, NULL}
+static const char LETTER_PY[26][3][5] = {
+    {"e1"}, {"bi4"}, {"xi1"}, {"di4"},
+    {"yi1"}, {"ef4"}, {"ji4"}, {"eC4"},
+    {"B4"}, {"je4"}, {"ke4"}, {"el4"},
+    {"em4"}, {"en4"}, {"O4"}, {"pi1"},
+    {"kyO4"}, {"ar4"}, {"es4"}, {"ti1"},
+    {"yO4"}, {"vi4"}, {"da1", "b@0", "lyO4"}, {"eks4"},
+    {"wB4"}, {"Dyi4"}
 };
 
 static int emit_letter(zh_word_list *wl, uint32_t cp, uint32_t chars_end, bool *pend_p40)
@@ -310,7 +310,7 @@ static int emit_letter(zh_word_list *wl, uint32_t cp, uint32_t chars_end, bool *
         return zh_word_add_syl(wl, w, &sy) ? 0 : CLARUS_E_NOMEM;
     }
 
-    for (int k = 0; k < 3 && LETTER_PY[idx][k] != NULL; k++) {
+    for (int k = 0; k < 3 && LETTER_PY[idx][k][0]; k++) {
         const char *spec = LETTER_PY[idx][k];
         size_t slen = strlen(spec);
         zh_syl sy;
@@ -319,7 +319,7 @@ static int emit_letter(zh_word_list *wl, uint32_t cp, uint32_t chars_end, bool *
             sy.ph[sy.nph++] = spec[j];
         sy.tone = (uint8_t)(spec[slen - 1] - '0');
         sy.lex_tone = sy.tone;
-        sy.stress = sy.tone == 0 ? 0u : (k == 0 && LETTER_PY[idx][1] != NULL ? 2u : 1u);
+        sy.stress = sy.tone == 0 ? 0u : (k == 0 && LETTER_PY[idx][1][0] ? 2u : 1u);
         if (!zh_word_add_syl(wl, w, &sy))
             return CLARUS_E_NOMEM;
     }

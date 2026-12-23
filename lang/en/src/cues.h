@@ -20,6 +20,8 @@ extern const uint8_t en_cue_accent_past_verbs[];
 extern const uint8_t en_cue_accent_singular_quantifiers[];
 extern const uint8_t en_cue_accent_non_nouns[];
 extern const uint8_t en_cue_accent_report_modifiers[];
+extern const uint8_t en_cue_after_letter_a[];
+extern const uint8_t en_cue_unsplit_ward[];
 
 /* Part of speech */
 extern const uint8_t en_cue_indef_sg[];

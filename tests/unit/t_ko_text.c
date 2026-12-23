@@ -18,6 +18,7 @@
 #include "text/dict.h"
 #include "text/input.h"
 #include "text/pron.h"
+#include "../../lang/ko/src/ko.h"
 
 static bool never_cancel(void *ctx)
 {
@@ -454,6 +455,27 @@ static void check_latin_stress_prosody_dicts_forced(const clarus_lang *lg, const
     CHECK(run_bytes(lg, L, 0, long_in, lpos, 0, NULL, NULL, NULL, NULL, NULL, NULL) >= 2);
 }
 
+static void check_phrase_cues(void)
+{
+    static const struct { uint32_t word[3]; unsigned len, pause, comma; } cases[] = {
+        { { 0xb113, 0xc740 }, 2, 0, 0 },         /* 넓은 */
+        { { 0xcc45, 0xc740 }, 2, 1, 0 },         /* 책은 */
+        { { 0xc5f4, 0xc2ec, 0xd788 }, 3, 1, 0 }, /* 열심히 */
+        { { 0xadf8, 0xb140 }, 2, 0, 1 },         /* 그녀 */
+        { { 0x1adf8, 0xb140 }, 2, 0, 0 },        /* high bits differ */
+        { { 0xba39, 0xc744 }, 2, 0, 0 },         /* 먹을 */
+        { { 0xcc45, 0xc744 }, 2, 0, 1 },         /* 책을 */
+        { { 0xb098, 0xc5d0, 0xac8c }, 3, 1, 0 }, /* 나에게 */
+        { { 0xcc98, 0xc74c, 0xc5d0 }, 3, 1, 0 }  /* 처음에 */
+    };
+    for (size_t i = 0; i < CLARUS_COUNT(cases); i++) {
+        ko_word_buf w = { 0 };
+        ko_phrase_classify_word(cases[i].word, cases[i].len, &w);
+        CHECK_EQ(w.adv_pause, cases[i].pause);
+        CHECK_EQ(w.obj_comma, cases[i].comma);
+    }
+}
+
 int main(void)
 {
     const clarus_lang *lg = clarus_lang_find(0x000A0000u);
@@ -467,6 +489,7 @@ int main(void)
     check_cp949_and_utf16(lg, &L);
     check_phonology_classes(lg, &L);
     check_hanja_and_numbers(lg, &L);
+    check_phrase_cues();
     check_latin_stress_prosody_dicts_forced(lg, &L);
 
     return clarus_test_end();

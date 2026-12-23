@@ -27,7 +27,7 @@ enum {
     V_I, V_Y, V_U, V_A, P_COUNT
 };
 
-static const char *const pname[P_COUNT] = {
+static const char pname[P_COUNT][4] = {
     "p", "b", "t", "d", "k", "g", "f", "v", "s", "z", "S", "Z", "m", "n", "nj", "ng", "l", "r",
     "j", "w", "H", "T", "D",
     "i", "e", "E", "a", "c", "o", "u", "y", "eu", "oe", "x", "a~", "E~", "o~", "oe~",

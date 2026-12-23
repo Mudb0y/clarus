@@ -8,6 +8,7 @@
  */
 #include <string.h>
 
+#include "cues.h"
 #include "word.h"
 
 bool en_is_nucleus(uint8_t c)
@@ -62,22 +63,14 @@ int en_wp_parse(en_wp *w, const uint8_t *s, size_t n)
 
 /* The legal onsets of English, in our symbols (two and three consonants; any single consonant but
    G begins a syllable). */
-static const char *const onset2[] = {
+static const char onset2[][3] = {
     "pr", "br", "tr", "dr", "kr", "gr", "fr", "Tr", "Sr",
     "pl", "bl", "kl", "gl", "fl", "sl",
     "tw", "dw", "kw", "gw", "sw", "Tw", "hw",
     "py", "by", "ky", "gy", "fy", "vy", "my", "hy",
-    "sp", "st", "sk", "sm", "sn", "sf", NULL
+    "sp", "st", "sk", "sm", "sn", "sf"
 };
-static const char *const onset3[] = { "spr", "str", "skr", "spl", "skw", "spy", "sky", NULL };
-
-static bool in_list(const char *const *l, const uint8_t *s, int k)
-{
-    for (int i = 0; l[i] != NULL; i++)
-        if ((int)strlen(l[i]) == k && memcmp(l[i], s, (size_t)k) == 0)
-            return true;
-    return false;
-}
+static const char onset3[][4] = { "spr", "str", "skr", "spl", "skw", "spy", "sky" };
 
 static bool onset_ok(const uint8_t *s, int k, unsigned off)
 {
@@ -86,10 +79,14 @@ static bool onset_ok(const uint8_t *s, int k, unsigned off)
     if (k == 2) {
         if (!(off & EN_CV_ONSET_NY) && s[0] == 'n' && s[1] == 'y') return true;
         if (!(off & EN_CV_NO_SM) && s[0] == 's' && s[1] == 'm') return false;
-        return in_list(onset2, s, 2);
+        for (size_t i = 0; i < CLARUS_COUNT(onset2); i++)
+            if (!memcmp(onset2[i], s, 2))
+                return true;
+    } else if (k == 3) {
+        for (size_t i = 0; i < CLARUS_COUNT(onset3); i++)
+            if (!memcmp(onset3[i], s, 3))
+                return true;
     }
-    if (k == 3)
-        return in_list(onset3, s, 3);
     return false;
 }
 
@@ -275,15 +272,8 @@ static void mark_morpheme_parts(en_wp *w, const uint8_t *letters, size_t n)
                w->ph[m - 2] == 'D' && w->ph[m - 1] == 'i') {
         set_part(w, m - 4);
     } else if ((ends(letters, n, "wards") && n >= 7) || (ends(letters, n, "ward") && n >= 6)) {
-        static const char *const skip[] = {
-            "awkward", "steward", "toward", "forward", "reward",
-            "edward", "howard", "coward", "leeward", "windward", NULL
-        };
         size_t base = ends(letters, n, "wards") ? n - 1 : n;
-        bool ok = true;
-        for (int i = 0; skip[i] != NULL; i++)
-            if (strlen(skip[i]) == base && memcmp(letters, skip[i], base) == 0) { ok = false; break; }
-        if (ok) {
+        if (!clarus_cue_has(letters, base, en_cue_unsplit_ward)) {
             int off = ends(letters, n, "wards") ? 4 : 3;
             if (m > off && w->ph[m - off] == 'w' &&
                 (w->ph[m - off + 1] == 'R' || w->ph[m - off + 1] == 'x') &&
@@ -415,9 +405,9 @@ static bool run_is(const uint8_t *letters, const align *al, int k, const char *s
    the word begins with one and a consonant letter follows it. */
 static bool latinate_prefix(const uint8_t *letters, size_t n)
 {
-    static const char *const pre[] = { "in", "im", "en", "em", "ex", "de", "re", "pre", "ad", "ac", "ab", NULL };
+    static const char pre[][4] = { "in", "im", "en", "em", "ex", "de", "re", "pre", "ad", "ac", "ab" };
 
-    for (int p = 0; pre[p] != NULL; p++) {
+    for (size_t p = 0; p < CLARUS_COUNT(pre); p++) {
         size_t m = strlen(pre[p]);
 
         if (n > m + 1 && memcmp(letters, pre[p], m) == 0 && !vowel_letter(letters[m]) && letters[m] != '\'')

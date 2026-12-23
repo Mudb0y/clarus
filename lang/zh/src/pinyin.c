@@ -22,8 +22,8 @@ static bool set_ph(zh_syl *sy, const char *s, int tone)
 }
 
 typedef struct fin_entry {
-    const char *key;
-    const char *val;
+    char key[5];
+    char val[5];
 } fin_entry;
 
 static const char *lookup_fin(const fin_entry *tbl, size_t n, const char *k)

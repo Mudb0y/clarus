@@ -77,6 +77,14 @@ checking the result each time. With 2,500 passes over all 590 keys
 per round on one CPU, the median of seven rounds fell from 257.7
 to 87.5 ns per lookup. This measures the lookup alone.
 
+Short spellings in the German, English, Finnish, French, Korean
+and Mandarin readers now sit in their rows. Finnish compound stems
+show the split between the two parts. Korean phrase cues compare
+Hangul syllables directly with the reader's code points. Two more
+English groups moved into `cues.rules`. Together these edits removed
+829 relative relocations and cut the library from 9,017,464 bytes
+at `db288cf` to 8,993,208. Family storage stayed at 8,014,700 bytes.
+
 #### Six-byte sound sets
 
 Each ordered section uses at most 16 of the 32 upper category bits.

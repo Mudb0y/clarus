@@ -137,20 +137,22 @@ static bool has_vowel(const uint8_t *s, size_t n)
 /* Whether an uppercase token with a vowel must be spelled because its boundary consonant clusters
    are not legal German syllable onsets/codas (Wiese 1996, ch. 3; Eisenberg 2020) or it has four
    consecutive medial consonants. A single consonant is never an illegal cluster. */
-static bool cluster_in(const char *const *set, size_t k, const uint8_t *s, size_t n)
+static bool cluster_in(const char set[][5], size_t k, const uint8_t *s, size_t n)
 {
+    if (n >= sizeof *set)
+        return false;
     for (size_t i = 0; i < k; i++)
-        if (strlen(set[i]) == n && memcmp(set[i], s, n) == 0)
+        if (!set[i][n] && memcmp(set[i], s, n) == 0)
             return true;
     return false;
 }
 
 static bool caps_unsayable(const uint8_t *s, size_t n)
 {
-    static const char *const onset[] = { "BL", "BR", "CH", "CR", "FL", "FR", "GL", "GR", "KL", "KN", "KR", "PL", "PR", "SP",
+    static const char onset[][5] = { "BL", "BR", "CH", "CR", "FL", "FR", "GL", "GR", "KL", "KN", "KR", "PL", "PR", "SP",
                                          "ST", "TR", "PF", "PH", "TH", "SCH", "SCHL", "SCHM", "SCHN", "SCHR", "SCHW", "SPL",
                                          "SPR", "STR", "SK", "SL", "SM", "SN", "SW", "ZW", "DR", "PS" };
-    static const char *const coda[] = { "ST", "ND", "NT", "RT", "RD", "NK", "LT", "LD", "LK", "LM", "LP", "LF", "RG", "RK",
+    static const char coda[][5] = { "ST", "ND", "NT", "RT", "RD", "NK", "LT", "LD", "LK", "LM", "LP", "LF", "RG", "RK",
                                         "RM", "RN", "RL", "RZ", "RP", "RF", "RCH", "CH", "SCH", "CK", "TZ", "TS", "FT", "MP",
                                         "NS", "NZ", "LS", "MS", "SS", "FF", "LL", "NN", "MM", "RR", "PT", "KT", "CHT", "NGS",
                                         "NST", "RST", "LST", "TH", "PH", "SK", "NCH", "LCH", "PS", "KS", "DS", "GS", "BS",

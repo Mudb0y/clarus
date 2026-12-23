@@ -272,6 +272,9 @@ list leaves the spelling of VLAN alone. Use `[codas]` for final clusters.
 The `[non_name_next]` group helps distinguish street names from titles.
 In `[accent_singular_endings]` each entry matches the last two letters
 of a word ending in `s`. The other `accent_` groups match whole words.
+`[after_letter_a]` lists words that make initial `A` sound like a
+letter, as in "A equals B". List exceptions to the `-ward` boundary
+in `[unsplit_ward]`. A single entry for `steward` covers `stewards` too.
 
 Try `The bass clarinet.` before and after putting `clarinet` on a
 new line immediately below `[bass_music]`. Run these commands for

@@ -8,65 +8,46 @@
 
 #include "ko.h"
 
-static bool ends_with_utf8(const uint32_t *cps, size_t n, const char *utf8)
+/* These cues are all Hangul syllables, one 16-bit unit apiece.
+   Match the reader's code points directly without decoding UTF-8. */
+static bool word_is(const uint32_t *cps, size_t n, const uint16_t *word)
 {
-    const uint8_t *p = (const uint8_t *)utf8;
-    size_t ulen = strlen(utf8), pos = 0;
-    uint32_t suf[8];
-    size_t slen = 0;
-
-    while (pos < ulen && slen < 8)
-        suf[slen++] = ko_utf8_next(p, ulen, &pos);
-    if (slen == 0 || n < slen)
-        return false;
-    for (size_t i = 0; i < slen; i++) {
-        if (cps[n - slen + i] != suf[i])
+    size_t i = 0;
+    while (word[i]) {
+        if (i == n || word[i] != cps[i])
             return false;
+        i++;
     }
-    return true;
-}
-
-static bool equals_utf8(const uint32_t *cps, size_t n, const char *utf8)
-{
-    const uint8_t *p = (const uint8_t *)utf8;
-    size_t ulen = strlen(utf8), pos = 0, idx = 0;
-
-    while (pos < ulen) {
-        uint32_t c = ko_utf8_next(p, ulen, &pos);
-        if (idx >= n || cps[idx] != c)
-            return false;
-        idx++;
-    }
-    return idx == n;
+    return i == n;
 }
 
 void ko_phrase_classify_word(const uint32_t *word_cps, size_t wn, ko_word_buf *w)
 {
-    static const char *const ADV_WORDS[] = {
-        "참", "매우", "아주", "어제", "열심히", "빨리", "못", "너무", "정말", "진짜",
-        "항상", "자주", "이미", "아직", "벌써", "다시", "함께", "같이", "혼자", "방금",
-        "내일", "모레", "꼭", "많이", "조금", "더"
+    static const uint16_t ADV_WORDS[][4] = {
+        u"참", u"매우", u"아주", u"어제", u"열심히", u"빨리", u"못", u"너무", u"정말", u"진짜",
+        u"항상", u"자주", u"이미", u"아직", u"벌써", u"다시", u"함께", u"같이", u"혼자", u"방금",
+        u"내일", u"모레", u"꼭", u"많이", u"조금", u"더"
     };
-    static const char *const ADV_ENDINGS[] = {
-        "에서", "에게", "한테", "보다", "처럼", "까지", "부터", "으로", "하고",
-        "위해", "대해", "관해", "통해",
-        "에", "께", "로", "과", "와",
-        "이고", "아서", "어서", "여서", "와서", "으면", "지만", "는데", "니까", "려고", "다가",
-        "고", "지", "게", "서", "면"
+    static const uint16_t ADV_ENDINGS[][3] = {
+        u"에서", u"에게", u"한테", u"보다", u"처럼", u"까지", u"부터", u"으로", u"하고",
+        u"위해", u"대해", u"관해", u"통해",
+        u"에", u"께", u"로", u"과", u"와",
+        u"이고", u"아서", u"어서", u"여서", u"와서", u"으면", u"지만", u"는데", u"니까", u"려고", u"다가",
+        u"고", u"지", u"게", u"서", u"면"
     };
-    static const char *const NON_TOPIC_EUN[] = {
-        "작은", "좋은", "많은", "같은", "높은", "넓은", "붉은", "맑은", "젊은", "검은",
-        "오랜", "모든", "어떤", "무슨", "어느", "짧은", "깊은", "넓은", "낮은"
+    static const uint16_t NON_TOPIC_EUN[][3] = {
+        u"작은", u"좋은", u"많은", u"같은", u"높은", u"넓은", u"붉은", u"맑은", u"젊은", u"검은",
+        u"오랜", u"모든", u"어떤", u"무슨", u"어느", u"짧은", u"깊은", u"낮은"
     };
-    static const char *const COMMA_PRONOUNS[] = {
-        "그녀", "자기", "뭐"
+    static const uint16_t COMMA_PRONOUNS[][3] = {
+        u"그녀", u"자기", u"뭐"
     };
 
     if (wn == 0)
         return;
 
     for (size_t i = 0; i < sizeof COMMA_PRONOUNS / sizeof COMMA_PRONOUNS[0]; i++) {
-        if (equals_utf8(word_cps, wn, COMMA_PRONOUNS[i])) {
+        if (word_is(word_cps, wn, COMMA_PRONOUNS[i])) {
             w->obj_comma = 1;
             return;
         }
@@ -81,7 +62,7 @@ void ko_phrase_classify_word(const uint32_t *word_cps, size_t wn, ko_word_buf *w
         uint32_t prev = word_cps[wn - 2];
         bool is_adn = (prev == 0xB4E4u /* 들 */ || prev == 0xC5C8u /* 었 */ ||
                        prev == 0xC558u /* 았 */ || prev == 0xACA0u /* 겠 */ ||
-                       equals_utf8(word_cps, wn, "찾을") || equals_utf8(word_cps, wn, "먹을"));
+                       word_is(word_cps, wn, u"찾을") || word_is(word_cps, wn, u"먹을"));
         if (!is_adn) {
             w->obj_comma = 1;
             return;
@@ -92,7 +73,7 @@ void ko_phrase_classify_word(const uint32_t *word_cps, size_t wn, ko_word_buf *w
     if (wn >= 2 && word_cps[wn - 1] == 0xC740u /* 은 */) {
         bool excl = false;
         for (size_t i = 0; i < sizeof NON_TOPIC_EUN / sizeof NON_TOPIC_EUN[0]; i++) {
-            if (equals_utf8(word_cps, wn, NON_TOPIC_EUN[i])) {
+            if (word_is(word_cps, wn, NON_TOPIC_EUN[i])) {
                 excl = true;
                 break;
             }
@@ -110,7 +91,7 @@ void ko_phrase_classify_word(const uint32_t *word_cps, size_t wn, ko_word_buf *w
     }
 
     for (size_t i = 0; i < sizeof ADV_WORDS / sizeof ADV_WORDS[0]; i++) {
-        if (equals_utf8(word_cps, wn, ADV_WORDS[i])) {
+        if (word_is(word_cps, wn, ADV_WORDS[i])) {
             w->adv_pause = 1;
             return;
         }
@@ -118,7 +99,8 @@ void ko_phrase_classify_word(const uint32_t *word_cps, size_t wn, ko_word_buf *w
 
     if (wn >= 2) {
         for (size_t i = 0; i < sizeof ADV_ENDINGS / sizeof ADV_ENDINGS[0]; i++) {
-            if (ends_with_utf8(word_cps, wn, ADV_ENDINGS[i])) {
+            size_t length = ADV_ENDINGS[i][1] ? 2 : 1;
+            if (word_is(word_cps + wn - length, length, ADV_ENDINGS[i])) {
                 w->adv_pause = 1;
                 return;
             }

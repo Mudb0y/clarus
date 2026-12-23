@@ -144,7 +144,7 @@ static bool is_adj_suffix(const uint8_t *s, size_t n)
 /* Fallback closed-class classifier when `d == NULL` (table/func unavailable). */
 static bool fallback_func_lookup(const uint8_t *s, size_t n, uint8_t *cls, uint16_t *attr)
 {
-    static const struct { const char *w; uint8_t c; uint16_t a; } F[] = {
+    static const struct { char w[10]; uint8_t c; uint16_t a; } F[] = {
         { "a", EN_C_ART, 0 }, { "an", EN_C_ART, 0 }, { "the", EN_C_ART, 0 },
         { "am", EN_C_BE_SG, 0 }, { "is", EN_C_BE_SG, 0 }, { "was", EN_C_BE_SG, 0 },
         { "are", EN_C_BE, 0 }, { "were", EN_C_BE, 0 }, { "be", EN_C_BE, 0 },

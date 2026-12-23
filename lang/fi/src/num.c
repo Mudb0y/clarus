@@ -378,7 +378,7 @@ static const char *case_of(const clarus_langdata *d, const uint8_t *s, size_t n,
    an ordinal by itself. */
 static const char *ending_case_o(const clarus_langdata *d, const uint8_t *s, size_t n, bool *ordinal)
 {
-    static const struct { const char *end, *cs; } list[] = {
+    static const struct { char end[4], cs[12]; } list[] = {
         { "ssa", "inessive" }, { "ss" "\344", "inessive" }, { "sta", "elative" }, { "st" "\344", "elative" },
         { "lla", "adessive" }, { "ll" "\344", "adessive" }, { "lta", "ablative" }, { "lt" "\344", "ablative" },
         { "lle", "allative" }, { "ksi", "translative" }, { "na", "essive" }, { "n" "\344", "essive" },
