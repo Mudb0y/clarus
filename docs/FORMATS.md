@@ -212,7 +212,10 @@ and expands the shared LZMA1 stream. A locale such as `en-US` needs
 only the sections referenced by its own directory. For an
 independent section used solely by another locale, the loader can
 keep a copy of the small filtered prefix and a pointer into the
-embedded instruction stream. If the copy would cost more than the
+embedded instruction stream. It can also keep a short lexicon in its
+filtered form. A deferred rewrite script needs a private copy of the
+base pronunciation stream because the LZMA1 buffer is temporary.
+If the saved data and bookkeeping would take as much space as the
 section or allocation fails, the loader expands the section at once.
 
 Opening another locale in the same family finishes any sections its

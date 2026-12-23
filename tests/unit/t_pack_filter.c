@@ -1339,6 +1339,72 @@ static void test_lex_short(void)
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
 }
 
+/* Both dictionaries need the first pronunciation column. Reopen
+   them in either order after the temporary family buffer is gone. */
+static void test_deferred_lex(void)
+{
+    enum { RAW = 341, PAD = 344, HEAD = 46, BASE = HEAD + 103, NEXT = HEAD + 2 };
+    uint8_t raw[PAD] = { 0 }, pair[26 + BASE + NEXT] = { 0 };
+    memcpy(raw, "CLLX", 4);
+    put32(raw + 4, 2);
+    put32(raw + 8, RAW);
+    put32(raw + 12, 1);
+    put32(raw + 16, 1);
+    put32(raw + 20, 4);
+    put32(raw + 24, 1);
+    put32(raw + 32, 36);
+    raw[36] = 1;
+    raw[37] = 'a';
+    raw[38] = 63;
+    put16(raw + 39, 300);
+    for (unsigned i = 0; i < 100; i++)
+        memcpy(raw + 41 + 3 * i, ".1k", 3);
+
+    memcpy(pair, CLARUS_PK_FILT_MAGIC, 4);
+    put32(pair + 4, 2);
+    pair[8] = CLARUS_PK_CODEC_LEX_SHORT;
+    put32(pair + 9, RAW);
+    put32(pair + 13, BASE);
+    pair[17] = CLARUS_PK_CODEC_LEX_SHORT_RULES;
+    put32(pair + 18, RAW);
+    put32(pair + 22, NEXT);
+    uint8_t *base = pair + 26, *next = base + BASE;
+    memcpy(base, raw, 32);
+    put32(base + 32, 2);
+    put32(base + 40, 103);
+    base[44] = 128;
+    base[45] = 'a';
+    base[HEAD] = 255;
+    base[HEAD + 2] = 100;
+    memset(base + HEAD + 3, 128 + 'k' - 64, 100);
+    memcpy(next, base, HEAD);
+    put32(next + 40, 2);
+    next[HEAD + 1] = LEX_COPY;
+
+    uint8_t tmp[sizeof pair], out[2 * PAD];
+    clarus_pk_pending *pending = NULL;
+    clarus_pk_dirent entry = { .size = RAW };
+    clarus_pack wanted = { .dir = &entry, .nsection = 1 };
+    for (unsigned first = 0; first < 2; first++) {
+        entry.offset = first * PAD;
+        memcpy(tmp, pair, sizeof tmp);
+        memset(out, 0x7e, sizeof out);
+        CHECK_EQ(clarus_pk_unfilter_family(tmp, sizeof tmp, NULL, 0, out, sizeof out, &wanted, &pending), CLARUS_E_OK);
+        CHECK(pending != NULL);
+        CHECK(memcmp(out + entry.offset, raw, PAD) == 0);
+        memset(tmp, 0, sizeof tmp);
+        entry.offset = PAD - entry.offset;
+        CHECK_EQ(out[entry.offset], 0x7e);
+        CHECK_EQ(clarus_pk_load_pending(&pending, &wanted), CLARUS_E_OK);
+        CHECK(pending == NULL);
+        CHECK(memcmp(out, raw, PAD) == 0 && memcmp(out + PAD, raw, PAD) == 0);
+    }
+    entry.offset = PAD;
+    put32(base + 40, 106);  /* source column would cross the header */
+    CHECK_EQ(clarus_pk_unfilter_family(pair, sizeof pair, NULL, 0, out, sizeof out, &wanted, &pending), CLARUS_E_DATA);
+    CHECK(pending == NULL);
+}
+
 #ifdef CLARUS_PROCEDURAL
 /* Record 48 is the midpoint of 49, including the negative odd sum.
    Record 50 has the same value at a different pair of anchors. */
@@ -1455,6 +1521,7 @@ int main(void)
     test_matrix();
     test_lex_v2();
     test_lex_short();
+    test_deferred_lex();
     test_weights();
     return clarus_test_end();
 }

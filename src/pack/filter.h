@@ -184,7 +184,7 @@ static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
     return true;
 }
 
-/* A family shares the LZMA prefix. Defer independent streams
+/* A family shares the LZMA prefix. Defer streams and compact dictionaries
    outside the requested directory. Only the embedded suffix and dst need
    to live until the list is consumed. The caller holds the cache lock.
    Start with a null list and discard it on errors and at shutdown. */

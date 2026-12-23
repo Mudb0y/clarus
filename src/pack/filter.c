@@ -2362,6 +2362,10 @@ static int unfilter_stream(const uint8_t *prefix, uint32_t len, uint8_t *dst, ui
 {
     if (codec == CLARUS_PK_CODEC_WEIGHTS)
         return unfilter_weights(prefix, len, dst, raw, stream, size);
+    if (codec == CLARUS_PK_CODEC_LEX_SHORT || codec == CLARUS_PK_CODEC_LEX_SHORT_RULES) {
+        struct lex_base base = { stream, size, true };
+        return unfilter_lex_v2(prefix, len, dst, raw, &base, true);
+    }
     return unfilter_clm2(prefix, len, dst, raw, stream, size, codec);
 }
 
@@ -2378,7 +2382,7 @@ static bool tree_codec(uint8_t codec)
 
 struct clarus_pk_pending {
     clarus_pk_pending *next;
-    const uint8_t *tree;
+    const uint8_t *stream;
     uint8_t *dst;
     size_t off;
     uint32_t size, encoded, raw;
@@ -2398,6 +2402,31 @@ static bool requested(const clarus_pack *wanted, size_t off, uint32_t len)
     return false;
 }
 
+/* Entropy streams live in the binary. Spelling rules instead refer to
+   the preceding lexicon's pronunciation column in the temporary buffer.
+   Keep that column with the rules if both fit below the expanded size. */
+static int load_or_defer(clarus_pk_pending **pending, const clarus_pack *wanted,
+                         size_t off, const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,
+                         const uint8_t *stream, uint32_t size, uint8_t codec)
+{
+    uint32_t extra = codec == CLARUS_PK_CODEC_LEX_SHORT_RULES ? size : 0;
+    uint64_t bytes = sizeof(clarus_pk_pending) + (uint64_t)len + extra;
+    if (pending && wanted && bytes < raw && !requested(wanted, off, raw)) {
+        clarus_pk_pending *p = malloc((size_t)bytes);
+        if (p) {
+            *p = (clarus_pk_pending){ *pending, stream, dst, off, size, len, raw, codec };
+            memcpy(p->prefix, prefix, len);
+            if (extra) {
+                memcpy(p->prefix + len, stream, extra);
+                p->stream = p->prefix + len;
+            }
+            *pending = p;
+            return CLARUS_E_OK;
+        }
+    }
+    return unfilter_stream(prefix, len, dst, raw, stream, size, codec);
+}
+
 void clarus_pk_discard_pending(clarus_pk_pending **pending)
 {
     while (*pending) {
@@ -2415,7 +2444,7 @@ int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wante
             pending = &p->next;
             continue;
         }
-        int rc = unfilter_stream(p->prefix, p->encoded, p->dst, p->raw, p->tree, p->size, p->codec);
+        int rc = unfilter_stream(p->prefix, p->encoded, p->dst, p->raw, p->stream, p->size, p->codec);
         if (rc != CLARUS_E_OK)
             return rc;
         *pending = p->next;
@@ -2475,28 +2504,25 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
 
             if (size < 4u || size > tree_len)
                 return CLARUS_E_DATA;
-            uint32_t len = enc_len - 4u;
-            const uint8_t *prefix = src + pay_pos + 4u;
-            clarus_pk_pending *p = NULL;
-            if (pending && wanted && !requested(wanted, out_pos, raw_len) &&
-                (uint64_t)len + sizeof *p < raw_len)
-                p = malloc(sizeof *p + len);
-            if (p) {
-                *p = (clarus_pk_pending){ *pending, trees, dst + out_pos, out_pos, size, len, raw_len, codec };
-                memcpy(p->prefix, prefix, len);
-                *pending = p;
-                rc = CLARUS_E_OK;
-            } else {
-                rc = unfilter_stream(prefix, len, dst + out_pos, raw_len, trees, size, codec);
-            }
+            rc = load_or_defer(pending, wanted, out_pos, src + pay_pos + 4u, enc_len - 4u,
+                               dst + out_pos, raw_len, trees, size, codec);
             trees += size;
             tree_len -= size;
         } else if (codec == CLARUS_PK_CODEC_TABLE_V2) {
             rc = unfilter_table_v2(src + pay_pos, enc_len, dst + out_pos, raw_len);
-        } else if (codec == CLARUS_PK_CODEC_LEX_V2 || codec == CLARUS_PK_CODEC_LEX_SHORT) {
+        } else if (codec == CLARUS_PK_CODEC_LEX_SHORT) {
+            /* The sibling may need the pronunciation column before
+               the base dictionary itself is opened. Bound it here. */
+            if (enc_len < 44 || fl_rd32(src + pay_pos + 40) > enc_len - 44)
+                return CLARUS_E_DATA;
+            rc = load_or_defer(pending, wanted, out_pos, src + pay_pos, enc_len, dst + out_pos,
+                               raw_len, NULL, 0, codec);
+        } else if (codec == CLARUS_PK_CODEC_LEX_SHORT_RULES && base.src && base.compact && base.size) {
+            rc = load_or_defer(pending, wanted, out_pos, src + pay_pos, enc_len, dst + out_pos,
+                               raw_len, base.src, (uint32_t)base.size, codec);
+        } else if (codec == CLARUS_PK_CODEC_LEX_V2) {
             base = (struct lex_base){ 0 };
-            rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, &base,
-                                 codec == CLARUS_PK_CODEC_LEX_SHORT);
+            rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, &base, false);
         } else if ((codec == CLARUS_PK_CODEC_LEX_RULES || codec == CLARUS_PK_CODEC_LEX_SHORT_RULES) && base.src) {
             rc = unfilter_lex_v2(src + pay_pos, enc_len, dst + out_pos, raw_len, &base,
                                  codec == CLARUS_PK_CODEC_LEX_SHORT_RULES);
@@ -2507,7 +2533,7 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
             return rc;
         if (padded > raw_len)
             memset(dst + out_pos + raw_len, 0, padded - raw_len);
-        /* Only the adjacent, fully validated lexicon can be a base. */
+        /* Only the immediately preceding lexicon can be a base. */
         base.src = NULL;
         if (codec == CLARUS_PK_CODEC_LEX_V2 || codec == CLARUS_PK_CODEC_LEX_SHORT) {
             base.size = fl_rd32(src + pay_pos + 40);

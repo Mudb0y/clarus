@@ -841,6 +841,14 @@ English still uses 77,561 copies, 45,905 substitutions and 10,540
 literals. These counts describe the dictionary, independent of how
 often a word occurs in speech.
 
+Deferring the unused dictionary added 160 bytes to the library. With
+ten interleaved rounds, first use of US English fell from 198.5 to
+177.1 ms and British English from 185.8 to 170.2 ms. Anonymous memory
+after opening fell by 828 and 1,072 KiB respectively. When both
+locales are used the second open pays for that work. In eight rounds
+with `--after en-US --language en-GB` the second open went from 81.4
+to 104.4 ms. In the reverse order it went from 93.3 to 111.3 ms.
+
 ### Sorted Chinese and Japanese dictionaries
 
 The [ranked differences](FORMATS.md#31-embedded-language-families)
