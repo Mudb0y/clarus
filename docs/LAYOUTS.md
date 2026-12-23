@@ -352,7 +352,7 @@ operator lengths and spoken names.
 
 #### Sharing date fields
 
-The letters after `date` in the [reader names](../src/utt/utt.c)
+The letters after `date` in the [reader names](../src/base/sayas.c)
 give the positions of day, month and year. The annotation lexer,
 SSML translator and English, German and French number readers now
 use the same 11 spellings. SSML takes only the eight multi-field

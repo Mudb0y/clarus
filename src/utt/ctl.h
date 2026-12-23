@@ -23,6 +23,7 @@
 #define CLARUS_CTL_H
 
 #include "base/base.h"
+#include "base/sayas.h"
 
 typedef enum clarus_ctl_kind {
     CLARUS_C_NOP = 0,          /* recognised and consumed silently (e.g. legacy no-op escapes,
@@ -138,23 +139,6 @@ enum {
     CLARUS_DEF_WANT_PHONEMES = 0,  /* parameter 7                                                     */
     CLARUS_DEF_RATE_HZ       = 11025   /* parameter 5 is 1                                            */
 };
-
-/* Bracketed say-as annotation kinds. */
-typedef enum clarus_sayas_kind {
-    CLARUS_SA_ORD, CLARUS_SA_CARD, CLARUS_SA_TEL, CLARUS_SA_TELPUNC, CLARUS_SA_CUR, CLARUS_SA_BOOL,
-    CLARUS_SA_DATE_MDY, CLARUS_SA_DATE_DMY, CLARUS_SA_DATE_YMD, CLARUS_SA_DATE_YDM, CLARUS_SA_DATE_MY,
-    CLARUS_SA_DATE_YM, CLARUS_SA_DATE_MD, CLARUS_SA_DATE_DM, CLARUS_SA_DATE_D, CLARUS_SA_DATE_M, CLARUS_SA_DATE_Y,
-    CLARUS_SA_TIME
-} clarus_sayas_kind;
-
-/* The letters after "date" are the order of the fields in the input. Each language
-   decides which values it accepts and how to speak them. Missing fields have index -1. */
-extern const char clarus_sayas_name[CLARUS_SA_TIME + 1][8];
-typedef struct clarus_date_fields {
-    int day, month, year, count;
-} clarus_date_fields;
-
-clarus_date_fields clarus_date_order(int kind);    /* count is zero for a non-date reader */
 
 typedef struct clarus_ctl {
     uint16_t    kind;       /* clarus_ctl_kind                                                          */

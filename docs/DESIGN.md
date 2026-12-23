@@ -231,7 +231,7 @@ Consequently, `src/synth` and `src/seam` have zero knowledge of phonemes, langua
 
 | Module | Responsibility | Primary public headers |
 |---|---|---|
-| `base` | Error codes, overflow-safe arithmetic, arenas, byte buffers, threads/locks, `< 4 GiB` slots | `base.h`, `arena.h`, `thread.h`, `low32.h` |
+| `base` | Error codes, overflow-safe arithmetic, arenas, byte buffers, threads/locks, `< 4 GiB` slots, shared reader names and date field order | `base.h`, `arena.h`, `thread.h`, `low32.h`, `sayas.h` |
 | `seam` | 62-column frames, 28 track stores, frame generator with flush/rider hold, mark timing | `frame.h`, `track.h`, `framegen.h`, `marks.h` |
 | `synth` | Fixed-point cascade/parallel formant synthesiser | `synth.h` |
 | `resample` | Kaiser-sinc rate converter (> 11,025 Hz) and 22,050 Hz wideband companion + mixer | `resample.h`, `wide.h` |
