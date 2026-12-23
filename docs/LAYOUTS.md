@@ -65,6 +65,46 @@ After verifying a smaller release, use
 and review the diff. For an intentional increase, include the reason
 with the change. The comparison never updates the limits itself.
 
+### Comparing speech on the language cases
+
+Run [compare_cases.py](../tools/dev/compare_cases.py) from the
+checkout that supplies the test inputs. Give it two Linux installation
+prefixes or two native shared libraries. It checks the language tag
+after opening each engine so a missing locale cannot silently fall
+back to a related one.
+
+```sh
+python3 -B tools/dev/compare_cases.py work/baseline zig-out
+python3 -B tools/dev/compare_cases.py work/baseline zig-out --mode varied
+python3 -B tools/dev/compare_cases.py work/baseline zig-out --mode marked --language ja-JP
+```
+
+Each row supplies text from the first field of a language's
+`cases/*.tsv`. The reader decodes the language's bytes, applies the
+file's `!set` directives and keeps the original filename and line
+number for reporting differences. The unit tests check the expected
+readings in the remaining fields.
+
+The normal run uses the default voice. The longer `varied` run
+cycles through eight voices and five sample rates, changes the
+speaking rate and switches wideband synthesis on and off. The
+`marked` run uses the same settings and streams each input in two
+parts with a numbered mark between them. The split moves back to a
+character boundary when it falls inside a UTF-8 character.
+
+The two engines must produce the same events in the same order,
+including sample block boundaries, every signed 16-bit sample, event
+offsets, mark IDs, names, phonemes and the eight mouth parameters.
+Each inserted mark must arrive exactly once. These are the totals
+for all 15 languages between `79d38a6` and `242cf87`. Omit
+`--language` from the last command to run every marked case.
+
+| Mode | Matched inputs | Sample bytes | Events including audio blocks |
+|---|---:|---:|---:|
+| Normal | 4,836 | 126,729,284 | 1,871,327 |
+| Varied | 4,836 | 176,488,506 | 1,107,454 |
+| Marked | 4,836 | 192,956,758 | 1,182,253 |
+
 ### Release measurements
 
 The all-language shared library fell by **509,232 bytes (5.36%)**
