@@ -12,7 +12,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
 from layout import Layout, compare_maps
-from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
+from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, entry_context, entry_line,
+                       explain, formant_edit, length_names,
                        level_edit, level_names, percent_edit, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
                        time_edit)
 from phone_view import edit, local_action, query, read_phones, show_source
@@ -37,6 +38,45 @@ class DiagnosticLayout(unittest.TestCase):
             (0, None), (1, {"stress": 1, "x": -2147483648}),
             (2, {"stress": 1}), (3, None), (4, {}),
         ])
+
+    def test_entry_inputs(self):
+        layout = self.layout("  0 stress=strong x<0 x=1\n  1..3\n")
+        with patch("layout.Layout", return_value=layout):
+            self.assertEqual(entry_context(None, "score", 2), ["stress=1"])
+            for entry in (0, 4):
+                with self.assertRaisesRegex(ValueError, "no reachable entry"):
+                    entry_context(None, "score", entry)
+
+    def test_entry_follows_source(self):
+        inputs = [Path("targets.layout"), Path("test.rules")]
+        with patch("rule_view.entry_context", return_value=["snd=6"]) as witness, \
+                patch("rule_view.subprocess.run") as run, redirect_stdout(StringIO()):
+            def select(track, selector, report, lines=()):
+                run.return_value.stdout = f"model/targets {track}: 13  (entry 4 of 5)\n{report}\n"
+                return entry_line(ROOT, inputs, track, lines, selector)
+
+            for number in (10, 11):
+                report = f"  level 1200Hz,1400Hz (test.rules:{number})\n  span end (test.rules:3)"
+                self.assertEqual(select("F3", "entry:4.2", report), f"{number}.2")
+                witness.assert_called_with(inputs[0], "F3", 4)
+                self.assertIn("snd=6", run.call_args.args[0])
+            self.assertEqual(select("AH", "entry:4", "  otherwise 2 (test.rules:8), record 3"), "8")
+            self.assertEqual(select("nucleus", "entry:4", "  rule 1 (test.rules:9), duration 13ms"), "9")
+            report = "  rule 2 (test.rules:5), contour (test.rules:3), decline (test.rules:1)"
+            self.assertEqual(select("h-o0", "entry:4", report), "3")
+            self.assertEqual(select("h-o0", "entry:4", "  rule 1 (test.rules:6), height 13%",
+                                    ["#: kind heights percent"]), "6")
+            with self.assertRaisesRegex(ValueError, "cannot identify"):
+                select("F3", "entry:4", "  span end (test.rules:3)")
+            with self.assertRaisesRegex(ValueError, "expected entry 3"):
+                select("AH", "entry:3", "")
+            for bad in ("entry:-1", "entry:4.1", "entry:4x"):
+                with self.assertRaisesRegex(ValueError, "entry:NUMBER"):
+                    select("AH", bad, "")
+            run.reset_mock()
+            for existing in ("13", "short-a", "7.1"):
+                self.assertEqual(select("F2", existing, ""), existing)
+            run.assert_not_called()
 
     def test_singleton_equivalence(self):
         old = self.layout("  0 stress@accented x<0 x=1\n  1..3\n")

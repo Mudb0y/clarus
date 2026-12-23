@@ -174,7 +174,7 @@ preview is a sample. Use `check-rules` to compare whole regions.
 ## Adjusting a vowel in a short word
 
 The [Spanish nucleus program](../lang/eses/data/nucleus.rules) has
-this answer on line 3298.
+this shared answer for entries 11577 and 11578.
 
 ```text
 otherwise -> 99ms +6ms if word-size=under-6
@@ -186,11 +186,11 @@ A word with six or more syllables gets 99 ms. Try both inputs and
 preview a change to each part of the answer.
 
 ```sh
-python3 tools/dev/rule_view.py eses nucleus --scope 3298
+python3 tools/dev/rule_view.py eses nucleus --scope entry:11577
 python3 tools/dev/rule_view.py eses nucleus --entry 11577
 python3 tools/dev/rule_view.py eses nucleus --entry 11578
-python3 tools/dev/rule_view.py eses nucleus --try 3298=95ms
-python3 tools/dev/rule_view.py eses nucleus --try 3298=+4ms
+python3 tools/dev/rule_view.py eses nucleus --try entry:11577=95ms
+python3 tools/dev/rule_view.py eses nucleus --try entry:11577=+4ms
 ```
 
 | Edit | Five syllables, entry 11577 | Six syllables, entry 11578 |
@@ -202,10 +202,13 @@ python3 tools/dev/rule_view.py eses nucleus --try 3298=+4ms
 Use an unsigned value to preview a literal base. Give a sign to
 change the conditional adjustment. For a base that refers to a named
 length, use `--try NAME=NUMBERms` to change the declaration.
-`--scope` accepts a name or an answer line. It reports the possible
+`--scope` accepts a name, an answer line or `entry:NUMBER`. It reports the possible
 sounds and stresses and counts partial entries as explained in the
-[coverage guide](ADJUSTMENTS.md). Line numbers refer to the unedited
-files. Use `--entry` to find them again after moving rules.
+[coverage guide](ADJUSTMENTS.md). To follow a rule as the file changes,
+use `entry:NUMBER` in place of a line number. The viewer finds the
+line selected by the same input as `--entry NUMBER`. Other inputs for
+the same entry may select a different line. The preview changes the
+whole selected line, including the other entries that use it.
 
 To hear another example, synthesize “Es informático de profesión.”
 with the default Spanish voice. The stressed vowel in `informático`
@@ -214,7 +217,7 @@ is segment 8.
 ```sh
 zig build -Dlangs=eses -Doptimize=ReleaseSmall
 python3 tools/dev/rule_view.py eses nucleus --text 'Es informático de profesión.' --segment 8
-python3 tools/dev/rule_view.py eses nucleus --try 3627=+45ms
+python3 tools/dev/rule_view.py eses nucleus --try entry:11092=+45ms
 ```
 
 The winning line for entry 11092 is

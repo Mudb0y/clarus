@@ -4,11 +4,11 @@
     python3 tools/dev/rule_view.py fifi F1 snd=a onset=1 onset_next=1 interior=16
     python3 tools/dev/rule_view.py fifi F1 --entry 5433
     python3 tools/dev/rule_view.py fifi F1 --try a-high=740Hz
-    python3 tools/dev/rule_view.py ptbr F5 --try 20=3651Hz
+    python3 tools/dev/rule_view.py ptbr F5 --try entry:162=3651Hz
     python3 tools/dev/rule_view.py enus AV --scope primary-vowel-drop
     python3 tools/dev/rule_view.py eses AH --entry 122 --try-time 2=A+12
-    python3 tools/dev/rule_view.py eses nucleus --try 3340=+4ms
-    python3 tools/dev/rule_view.py fifi F3 --try 2385.1=2550Hz
+    python3 tools/dev/rule_view.py eses nucleus --try entry:11577=+4ms
+    python3 tools/dev/rule_view.py fifi F3 --try entry:4.1=2550Hz
 
     python3 tools/dev/rule_view.py jajp targets
     python3 tools/dev/rule_view.py jajp A2F --try open-velar=35dB
@@ -31,7 +31,7 @@
     python3 tools/dev/rule_view.py frfr groups --members --uses unvoiced-except-glottal
     python3 tools/dev/rule_view.py jajp nucleus --try-group "unvoiced-or-pause=!voiced except pause"
     python3 tools/dev/rule_view.py zhcn nuclear.3 --entry 27
-    python3 tools/dev/rule_view.py zhcn nuclear.3 --try 43=72
+    python3 tools/dev/rule_view.py zhcn nuclear.3 --try entry:27=72
     python3 tools/dev/rule_view.py zhcn nuclear.3 --try rise=1487,900
     python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --wav hello.wav
     python3 tools/dev/rule_view.py zhcn pitch --text '你好。' --point 103
@@ -451,18 +451,60 @@ def preview_time(command, lines, selected, track, before, change):
         print("  All point times are unchanged for this input")
 
 
-def explain(prefix, inputs, track, context, lines, entry, recorded=None, try_time=None):
-    rules = inputs[-1]
+def entry_context(layout, track, entry):
+    """Use the same representative input for inspection, previews and scope queries."""
+    from layout import Layout
+    witness = next((v for i, v in Layout(layout).witnesses(track) if i == entry), None)
+    if witness is None:
+        raise ValueError(f"no reachable entry {entry} on {track}")
+    return [f"{k}={v}" for k, v in witness.items()]
+
+
+def explanation(prefix, inputs, track, context, entry):
     stage = inputs[-2].stem
     command = [prefix / "host/clarus-datac", "--explain", f"{stage}/{track}", *context, *inputs]
     reply = subprocess.run(command, check=True, text=True, stdout=subprocess.PIPE).stdout
+    if not reply.strip():
+        raise ValueError("the compiler did not explain this input")
+    if entry is not None and f"(entry {entry} of " not in reply.splitlines()[0]:
+        raise ValueError(f"expected entry {entry}, got {reply.splitlines()[0]}")
+    return command, reply
+
+
+def entry_line(prefix, inputs, track, lines, selector):
+    """Resolve a diagnostic entry to the current answer line, preserving any endpoint."""
+    if not selector.startswith("entry:"):
+        return selector
+    match = re.fullmatch(r"entry:([0-9]+)(\.[12])?", selector)
+    if not match or (match[2] and track not in FORMANTS):
+        raise ValueError("use entry:NUMBER with an optional .1 or .2 for a formant endpoint")
+    entry = int(match[1])
+    context = entry_context(inputs[-2], track, entry)
+    _, reply = explanation(prefix, inputs, track, context, entry)
+    # A formant can report both level and span. Tonal heights can
+    # report a contour as well as an adjustment and a decline.
+    if track in FORMANTS:
+        label = r"^  level \S+"
+    elif track in HEIGHTS.values() and "#: kind heights percent" not in lines:
+        label = r", contour"
+    else:
+        label = r"^  (?:rule|otherwise) [0-9]+"
+    pattern = label + r" \(" + re.escape(str(inputs[-1])) + r":([0-9]+)\)"
+    matches = re.findall(pattern, reply, re.MULTILINE)
+    if len(matches) != 1:
+        raise ValueError(f"cannot identify one answer line for {track} entry {entry}, inspect --entry {entry}")
+    print(f"{track} entry {entry} sample selects {inputs[-1]} line {matches[0]}")
+    return matches[0] + (match[2] or "")
+
+
+def explain(prefix, inputs, track, context, lines, entry, recorded=None, try_time=None):
+    rules = inputs[-1]
+    command, reply = explanation(prefix, inputs, track, context, entry)
     summary = reply.splitlines()[0]
     if recorded is not None:
         unit = "%" if track.startswith("law-") else ""
         if not summary.startswith(f"model/pitch {track}: {recorded}{unit} "):
             raise ValueError(f"recorded height {recorded}{unit} disagrees with {summary}, rebuild clarus-stage")
-    if entry is not None and f"(entry {entry} of " not in summary:
-        raise ValueError(f"expected entry {entry}, got {summary}")
     print(summary)
     selected = set()
     for line in reply.splitlines():
@@ -911,11 +953,12 @@ def main():
     mode.add_argument("--try", dest="change", metavar="NAME=VALUE",
                       help="preview a level, length, frequency by name or LINE[.1|.2]=NUMBERHz, "
                            "duration LINE=[+|-]NUMBERms, pitch LINE=NUMBER%% or LINE=+SHIFTpp, "
-                           "contour LINE=H or decline NAME=START,END")
+                           "contour LINE=H or decline NAME=START,END. Use entry:NUMBER in place of LINE "
+                           "to select the answer for one matching input")
     mode.add_argument("--try-group", metavar="NAME=FEATURES", help="preview a shared group on this track")
     mode.add_argument("--uses", metavar="NAME", help="show references to a named level, length or shared group")
     mode.add_argument("--scope", metavar="NAME_OR_LINE",
-                      help="show possible sounds and stresses for a level, duration or answer line")
+                      help="show possible sounds and stresses for a level, duration, answer line or entry:NUMBER")
     parser.add_argument("--limit", type=int, default=8, help="number of changes or references to show")
     parser.add_argument("--members", action="store_true", help="show the sounds in each shared group")
     parser.add_argument("--prefix", type=Path, default=Path("zig-out"), help="installation with host/clarus-datac")
@@ -1008,7 +1051,8 @@ def main():
     try:
         lines = inputs[-1].read_text(encoding="utf-8").splitlines()
         if args.scope is not None:
-            level_scope(args.prefix, inputs, lines, args.track, args.scope)
+            selector = entry_line(args.prefix, inputs, args.track, lines, args.scope)
+            level_scope(args.prefix, inputs, lines, args.track, selector)
             return
         if args.uses is not None:
             if args.track in LEVELS:
@@ -1020,15 +1064,14 @@ def main():
             preview(args.prefix, inputs, args.track, lines, args.try_group, args.limit, group=True)
             return
         if args.change is not None:
-            preview(args.prefix, inputs, args.track, lines, args.change, args.limit)
+            change = args.change
+            if args.track not in LEVELS:
+                target, sep, value = change.partition("=")
+                change = entry_line(args.prefix, inputs, args.track, lines, target) + sep + value
+            preview(args.prefix, inputs, args.track, lines, change, args.limit)
             return
         if args.entry is not None and args.recorded is None:
-            from layout import Layout
-            trace = Layout(inputs[-2])
-            witness = next((v for i, v in trace.witnesses(args.track) if i == args.entry), None)
-            if witness is None:
-                raise ValueError(f"no reachable entry {args.entry} on {args.track}")
-            args.context = [f"{k}={v}" for k, v in witness.items()]
+            args.context = entry_context(inputs[-2], args.track, args.entry)
             print("One matching input  " + (" ".join(args.context) or "default feature values"))
         explain(args.prefix, inputs, args.track, args.context, lines, args.entry, args.recorded, args.try_time)
     except subprocess.CalledProcessError:

@@ -364,14 +364,14 @@ than four formants at either rate, then fewer than five when
 `v_rate8k=0`. All other inputs use the ordinary frequency.
 
 Try changing `3600Hz` to `3651Hz` without writing to the source file.
-First find the rule with `--entry`. Use the line number marked `>`
-for the level, currently 20. The preview evaluates one input per
+Use `entry:162` to select the level line for the same input as
+`--entry 162`. The preview evaluates one input per
 reachable diagnostic entry and reports which samples changed.
 This edit changes four of the 189 samples.
 
 ```sh
 python3 tools/dev/formant.py ptbr F5 --entry 162
-python3 tools/dev/formant.py ptbr F5 --try 20=3651Hz
+python3 tools/dev/formant.py ptbr F5 --try entry:162=3651Hz
 ```
 
 To keep the change, edit the line in the file. Inspect the same sound
@@ -441,18 +441,18 @@ done
 ```
 
 To preview just one end of the glide, add `.1` for its start or `.2`
-for its end after the level line number. Changing the first endpoint
+for its end after the entry or level line number. Changing the first endpoint
 to 2550 Hz changes five of the 47,214 reference samples. The short
 hold moves to 2475 Hz and the signed start to `raw(-1353)`. The end
 stays at 2400 Hz or its alternate.
 
 ```sh
 python3 tools/dev/formant.py fifi F3 --entry 4
-python3 tools/dev/formant.py fifi F3 --try 2379.1=2550Hz
+python3 tools/dev/formant.py fifi F3 --try entry:4.1=2550Hz
 ```
 
-Line numbers can move with edits. Use the current number printed by
-the inspector. For `alt(2400Hz)`, give the ordinary frequency in Hz.
+The entry selects the level even if the span has a different line.
+For `alt(2400Hz)`, give the ordinary frequency in Hz.
 For a named endpoint, use `--try NAME=NUMBERHz` to preserve its links.
 The preview leaves `raw` and `omit` results alone.
 

@@ -87,15 +87,17 @@ it follows point 2 by one millisecond. See
 
 For the first two rows, `--scope` shows which sounds and stress values
 can select an answer. Give a level name to include answers that use it
-through other declarations, or a line number to isolate one answer.
+through other declarations. A line number isolates one answer.
+Use `entry:NUMBER` to find the answer line for a representative input
+even after edits have moved the line.
 
 ```sh
 python3 tools/dev/rule_view.py enus AV --scope primary-vowel-drop
 python3 tools/dev/rule_view.py zhcn AV --scope diphthong-drop
-python3 tools/dev/rule_view.py itit AV --scope 440
+python3 tools/dev/rule_view.py itit AV --scope entry:261
 ```
 
-In the Mandarin example 254 written answers cover 381 diagnostic
+In the Mandarin example 252 written answers cover 381 diagnostic
 entries. Of those, 24 also reach at least one answer outside this set.
 These entries are marked partial. A single test phrase or reference
 sample can miss them. For the Italian [attack](EXCITATION.md#choosing-the-first-time),

@@ -128,7 +128,7 @@ Point 2 moves from `A+19` to `A+12` and point 3 from `A+20` to
 291–292 ms. Point 4 has its own anchor, `R-21`, and stays put.
 To keep the change, edit just `A+19` on the winning line and rebuild.
 Use `--scope` with that line number to check which other contexts
-share the edit. In these sources, `eses AH --scope 2273` reaches
+share the edit. In these sources, `eses AH --scope entry:2867` reaches
 only `R` and one diagnostic entry. Other occurrences of `R` can
 still take the same branch.
 
