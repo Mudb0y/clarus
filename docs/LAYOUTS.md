@@ -610,6 +610,26 @@ literal bytes to 3,626,997 bytes for exact sharing or 3,824,035 with
 offsets. Those figures isolate the instructions from the rest of the
 bundle and use a different compressor from the release.
 
+### How often synthesis needs the distinctions
+
+At `8a70afb`, playing one [sentence per language](../tools/dev/compare_speech.py)
+in every installed voice made 155,802 ordered lookups. We captured
+the output and feature values at the two CLM calls above and replayed
+each lookup with the entry number enabled. Counting the comparisons
+on the selected path gave 896,377 guards. Only 1,676 (0.19%) were
+uniform, including 1,434 in timing, 178 in voice adjustments and 64
+in pitch. The main acoustic targets had none on these inputs. Even a
+free shortcut for every uniform region would save few comparisons
+on this sample. We kept the shared program and its entry numbers.
+
+The [timing code](../src/model/dur.c) can skip entire lookups instead.
+When charging a vowel transition against its nucleus, it only needs
+to ask about a pitch target if the transition is longer than its
+unadjusted duration. The same sentences then needed 851 instead of
+1,614 `lead.target` lookups. This eliminated 2,808 comparisons without
+assuming that the feature values are unchanged since the initial
+transition calculation. CPU savings depend on the input and platform.
+
 ### Text analysis
 
 The pack audit covers the stages after pronunciation. The text readers

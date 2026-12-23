@@ -5,20 +5,20 @@
  * The timing model (`model/timing` CLM section in lang/<tag>/data) supplies base lengths at speed
  * 50 and minimum floors; this file applies the fixed-point timing rules:
  *
- *   lead           tree over `local`: the transition piece at speed 50
- *   split          tree over `local`: 1 if the transition is divided in two
- *   lead.target    tree over `local` (optional): 1 if a pitch target stands at 97 % of a vowel's
+ *   lead           rules on `local`: the transition piece at speed 50
+ *   split          rules on `local`: 1 if the transition is divided in two
+ *   lead.target    rules on `local` (optional): 1 if a pitch target stands at 97 % of a vowel's
  *                  undivided transition, raising the remainder after it to floor 3 ms
- *   span, tail     trees over `dur`: a consonant's own span and the release piece within it
- *   nucleus        tree over `dur`, evaluated at the nucleus head: total target duration N
+ *   span, tail     rules on `dur`: a consonant's own span and the release piece within it
+ *   nucleus        rules on `dur`, evaluated at the nucleus head: total target duration N
  *   nucleus.scale1 ... nucleus.scale4
- *                  trees over `dur` (optional): sequential percentage scaling factors applied to
+ *                  rules on `dur` (optional): sequential percentage scaling factors applied to
  *                  N with truncation
- *   pause.lead     tree over `local`: closing transition piece, or 0 where determined by the mark
+ *   pause.lead     rules on `local`: closing transition piece, or 0 where determined by the mark
  *                  (vowel followed by punctuation mark)
- *   pause.mark     tree over `pause`: closing transition length after a vowel
- *   pause.nominal  tree over `pause`: nominal duration of a boundary pause (pause_ms)
- *   pause.voice    tree over `pause`: silence duration inserted on a head-size change (unscaled)
+ *   pause.mark     rules on `pause`: closing transition length after a vowel
+ *   pause.nominal  rules on `pause`: nominal duration of a boundary pause (pause_ms)
+ *   pause.voice    rules on `pause`: silence duration inserted on a head-size change (unscaled)
  *   floor.lead, floor.piece, floor.part2
  *                  minimum transition piece, minimum interior piece (and squeeze allowance for the
  *                  vowel), and minimum second piece of a divided transition
@@ -33,7 +33,7 @@
  * squeezing fixed pieces if crowded. Voice-change pauses are unscaled.
  *
  * Known omission: emphasis scaling on a pause's silence is not applied separately (other pieces
- * inherit emphasis via tree features). The 3 ms floor after a pitch target in a vowel's lead is
+ * inherit emphasis via local features). The 3 ms floor after a pitch target in a vowel's lead is
  * applied when `lead.target` is set, without subtracting that raise from the vowel interior. A
  * vowel's transition lies outside its nucleus after a voiceless stop opening the syllable unless
  * `lead.stop` puts it inside; squeezed nucleus pieces are re-floored; transitions scaled to 1 ms
@@ -222,7 +222,7 @@ static int ask(const clarus_langdata *L, const char *name, const int32_t *vec, i
     return 0;
 }
 
-/* The factors a model's nucleus total may have after its tree, in the order they are applied. */
+/* The factors a model's nucleus total may have after its rules, in the order they are applied. */
 static const char *const scales[] = {
     "nucleus.scale1", "nucleus.scale2", "nucleus.scale3", "nucleus.scale4"
 };
@@ -293,7 +293,7 @@ typedef struct ctx {
     const clarus_feat_watch *watch;
     floors                fl;
     int                   speed;    /* the model's form `speed`, or -1 (see scale)                */
-    int32_t               unit;     /* what the trees' lengths are held in: 1 ms over this        */
+    int32_t               unit;     /* timing rules express lengths in 1 ms / unit                */
 } ctx;
 
 /* Scales base duration d by speed percentage P: floor(d * P / 100) for standard languages, or
@@ -330,15 +330,14 @@ static int take(ctx *c, uint32_t i, int want)
 
 /* Additional lead time added when a pitch target falls in the undivided transition of vowel i
    (at floor(0.97 * d)), raising the remainder after it to floor.part2. Whether a target occurs
-   there is indicated by the timing model's optional `lead.target` tree. */
-static int32_t target_raise(ctx *c, uint32_t i, const int32_t *loc, int32_t d)
+   there is indicated by the timing model's optional `lead.target` rules. */
+static int32_t target_raise(const ctx *c, const int32_t *loc, int32_t d)
 {
     const clarus_clm *m = &c->L->model[CLARUS_MODEL_TIMING];
     int o = clarus_clm_find(m, "lead.target");
     int32_t on = 0;
 
-    if (o < 0 || !is_vowel(klass(c->L, &c->s->seg[i])) || clarus_clm_int(m, o, loc, &on, NULL) < 0 ||
-        !on)
+    if (o < 0 || clarus_clm_int(m, o, loc, &on, NULL) < 0 || !on)
         return 0;
     int32_t a = (int32_t)clarus_sdiv64((int64_t)d * 97, 100);
     return a + no_less_than(d - a, c->fl.part2) - d;
@@ -434,7 +433,8 @@ static int lead_of_with(ctx *c, uint32_t i, bool final, struct lead_tmp *t)
             } else {
                 g->fold = 0;
                 g->lead = no_less_than(d, c->fl.lead);
-                g->lead += target_raise(c, i, vec, g->lead);
+                if (is_vowel(klass(c->L, g)))
+                    g->lead += target_raise(c, vec, g->lead);
             }
         }
     }
@@ -616,9 +616,9 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
                     d = style_lead(c, &s->seg[pc[k].seg], d);
 #endif
                     d = no_less_than(scale(c, d, speed_of(s, &s->seg[pc[k].seg])), c->fl.lead);
-                    int32_t r = target_raise(c, pc[k].seg, lv, d);
-                    if (r > 0 && len[k] == d + r)
-                        traw -= r;
+                    /* Only a longer piece can include a positive target raise. */
+                    if (len[k] > d && len[k] == d + target_raise(c, lv, d))
+                        traw -= len[k] - d;
                 }
             }
         bool enus = c->L != NULL && c->L->inv.facts != NULL && c->L->inv.facts->id == 0x00010000u;
@@ -843,7 +843,7 @@ int clarus_dur_pause(const clarus_langdata *L, clarus_stretch *s, uint32_t seg, 
             if ((rc = ask(L, "pause.voice", vec, &sil)) != 0)
                 return rc;
         } else {
-            /* the nominal length is whole milliseconds: in the trees' unit first */
+            /* the nominal length is whole milliseconds: in the timing unit first */
             sil = no_less_than(scale(&c, b != NULL ? b->ms * c.unit : 0, speed_of(s, g)), c.fl.piece);
         }
         g->tail = 0;
