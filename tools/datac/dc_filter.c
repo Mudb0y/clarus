@@ -4249,7 +4249,10 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
             fprintf(fp, "  instruction stream includes %u direct masks\n", (unsigned)stats->direct);
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
         size_t guard_size = tree_len + r->history_saving + r->shape_saving +
-                            r->argument_saving + r->calibration_saving + r->constraint_saving;
+                            r->argument_saving + r->calibration_saving + r->constraint_saving + r->set_saving;
+        if (r->set_context)
+            fprintf(fp, "  narrowing groups with short tests and remaining sounds saved %zu bytes\n",
+                    r->set_saving);
         if (r->constrained)
             fprintf(fp, "  discounting implied tests saved %zu bytes\n", r->constraint_saving);
         if (r->calibrated)

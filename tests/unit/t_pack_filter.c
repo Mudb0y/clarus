@@ -1222,6 +1222,35 @@ static void test_masks_in_scope(void)
     streams.mask_bits = 9;
     streams.mask_dst = NULL;
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+
+    /* Replace the outer test with a short comparison. The same
+       mask and feature still apply on both sides, including the
+       exceptional member. The dictionary contains the literal ID
+       for slot zero as well as the short IN test on that feature. */
+    static const uint8_t guards[440] = { [0] = 8, [24] = 8, 1, 0, 0 };
+    uint8_t narrowed[] = {
+        0xB1, 0x1D, 0x50, 0x01, 0x00, 0x81, 0x60, 0x9A, 0x00, 0x58, 0xA6, 0xD6,
+        0x01, 0x4B, 0x58, 0x3F, 0xFD, 0xBB, 0xB0, 0xE2, 0x16, 0x07, 0x72, 0x4B,
+        0x46, 0x53
+    };
+    streams.mask_dst = masks;
+    streams.guards = guards;
+    streams.size[TREE_IN]--;
+    memset(masks, 0xFF, sizeof masks);
+    CHECK_EQ(clarus_tree_decode(streams, narrowed, sizeof narrowed), CLARUS_E_OK);
+    CHECK(memcmp(masks, expected, sizeof expected) == 0);
+    CHECK_EQ(masks[147], 255);
+    CHECK(memcmp(in, args + 1, sizeof args - 1) == 0);
+    CHECK_EQ(op[0], 152);
+    for (unsigned i = 1; i < sizeof op; i++)
+        CHECK_EQ(op[i], 128);
+    for (size_t cut = 0; cut < sizeof narrowed; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, narrowed, cut), CLARUS_E_DATA);
+    narrowed[1] &= 0xf7;  /* needs the dense guard context */
+    CHECK_EQ(clarus_tree_decode(streams, narrowed, sizeof narrowed), CLARUS_E_DATA);
+    narrowed[1] |= 8;
+    narrowed[5] &= 127;  /* needs masks in scope */
+    CHECK_EQ(clarus_tree_decode(streams, narrowed, sizeof narrowed), CLARUS_E_DATA);
 }
 
 static void test_older_answers(void)

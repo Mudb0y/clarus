@@ -22,7 +22,7 @@ enum {
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
     FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
     EXTENSION = 0x5000,  /* extended header in place of an invalid step */
-    SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8,
+    SHAPE_CONTEXT = 1, RELATIVE = 2, CALIBRATED = 4, CONSTRAINED = 8, SET_CONTEXT = 16,
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
@@ -131,7 +131,7 @@ typedef struct coder {
     const prediction *model;
     bool failed;
     bool use_rules, branch, pooled, feature_tail, compact, by_depth;
-    bool discount, scoped, longer, shape_context, relative, calibrated, constrained;
+    bool discount, scoped, longer, shape_context, relative, calibrated, constrained, set_context;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -758,8 +758,7 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
 /* A mask is introduced by an IN guard with argument 127. Earlier
    guards on this feature often rule out entire groups of sounds.
    A single exception bit retains any members outside that group.
-   Use only explicit IN operands. Short tests keep their dictionary
-   in a later column and need no special treatment. */
+   The extended set context also uses the short IN tests in INT. */
 static uint64_t read_mask(const uint8_t *src, unsigned width, unsigned id)
 {
     uint64_t mask = 0;
@@ -856,6 +855,11 @@ static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s,
     m->index++;
     if (allowed != UINT64_MAX && bit(c, &m->exception, NULL, NULL, 0, 0, (mask & ~allowed) != 0))
         allowed = UINT64_MAX;
+    unsigned active = 0;
+    if (c->set_context) {
+        uint64_t bits = allowed & (UINT64_MAX >> (64 - m->width));
+        active = clarus_count_ones((uint32_t)bits) + clarus_count_ones((uint32_t)(bits >> 32));
+    }
     for (unsigned j = 0; j < m->width; j++) {
         if (!((allowed >> j) & 1u))
             continue;
@@ -863,8 +867,18 @@ static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s,
         /* floor(12 * (ones + 1) / (n + 2)) with one prior observation
            of each bit. Rounding up the reciprocal adds less than 1/65. */
         unsigned density = (3u * (ones + 1u) * (p->reciprocal[n + 2] + 1u)) >> 17;
+        /* A group with few members and few positions left is more
+           likely to include this sound. Share those counts across
+           positions in the 64 slots otherwise used as column priors. */
+        counts *prior = base;
+        if (c->set_context) {
+            unsigned left = active - n - 1;
+            unsigned key = (history & 1u) * 32u + (ones < 3 ? ones : 3) * 8u + (left < 7 ? left : 7);
+            prior = m->column[key];
+        }
         unsigned v = bit(c, base + 1 + (density < 7 ? density : 7),
-                         base + 9 + (history & 15u), base, 4, 16, (unsigned)(mask >> j) & 1u);
+                         base + 9 + (history & 15u), prior, c->set_context ? 8 : 4,
+                         c->set_context ? 24 : 16, (unsigned)(mask >> j) & 1u);
         if (c->src && v) {
             unsigned pos = start + j;
             mask |= (uint64_t)1 << j;
@@ -889,8 +903,22 @@ static bool remember_mask(coder *c, prediction *p, const clarus_tree_streams *s,
         uint64_t allowed = UINT64_MAX;
         for (unsigned i = 0; i < pos; i++) {
             unsigned parent = p->parent[i];
-            if ((parent & 127u) < 8 && m->feature[i] == feature)
-                allowed &= (parent & 128u) ? m->bits[i] : ~m->bits[i];
+            unsigned tag = parent & 127u;
+            uint64_t mask;
+            if (tag < 8 && m->feature[i] == feature) {
+                mask = m->bits[i];
+            } else if (c->set_context && tag >= SHORT_TAG) {
+                /* Match the short test's feature against the mapped
+                   slot or the original extended feature number. */
+                unsigned id = feature < 7 ? s->guards[feature] : feature - 7;
+                const uint8_t *test = s->guards + SHORT_TAG + 4 * (tag - SHORT_TAG);
+                if (test[0] != id || test[1] != 1 || guard_arg(test) >= HOT_MASKS)
+                    continue;
+                mask = read_mask(c->src ? s->mask_dst : s->mask_src, m->width, guard_arg(test));
+            } else {
+                continue;
+            }
+            allowed &= (parent & 128u) ? mask : ~mask;
         }
         m->bits[pos] = next_mask(c, p, s, allowed);
     } else {
@@ -1231,6 +1259,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.relative = rules->relative;
         c.calibrated = rules->calibrated;
         c.constrained = rules->constrained;
+        c.set_context = rules->set_context;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -1252,7 +1281,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     /* The leading state is below 2^31. Its unused high bit distinguishes
        a rule header from the original stream, including in old fixtures. */
     unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u) |
-                     (c.calibrated ? CALIBRATED : 0u) | (c.constrained ? CONSTRAINED : 0u);
+                     (c.calibrated ? CALIBRATED : 0u) | (c.constrained ? CONSTRAINED : 0u) |
+                     (c.set_context ? SET_CONTEXT : 0u);
     size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
@@ -1372,7 +1402,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
        including the marker that they share. Keep the earlier guard
        choice for the size report even if calibration adds discounts. */
     if (candidate && rules->count && rules->by_depth && streams.compact) {
-        for (unsigned pass = 0; pass < 4; pass++) {
+        for (unsigned pass = 0; pass < 5; pass++) {
             clarus_tree_rules trial = *rules;
             size_t *saving;
             if (pass == 0) {
@@ -1388,11 +1418,16 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
                     continue;
                 trial.calibrated = true;
                 saving = &trial.calibration_saving;
-            } else {
+            } else if (pass == 3) {
                 if (!streams.guards || !streams.dense || !streams.indexed || !trial.shape_context)
                     continue;
                 trial.constrained = true;
                 saving = &trial.constraint_saving;
+            } else {
+                if (!trial.constrained || !trial.scoped)
+                    continue;
+                trial.set_context = true;
+                saving = &trial.set_saving;
             }
             size_t n = encode(streams, candidate, size, NULL, &trial);
             if (n && n < size) {
@@ -1441,13 +1476,15 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
         if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
-            if (!src[1] || (src[1] & ~(unsigned)(SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED)) ||
+            unsigned known = SHAPE_CONTEXT | RELATIVE | CALIBRATED | CONSTRAINED | SET_CONTEXT;
+            if (!src[1] || (src[1] & ~known) ||
                 ((src[1] & (CALIBRATED | CONSTRAINED)) && !c.discount) || length < 7u + c.nstep * 2u)
                 return CLARUS_E_DATA;
             c.shape_context = (src[1] & SHAPE_CONTEXT) != 0;
             c.relative = (src[1] & RELATIVE) != 0;
             c.calibrated = (src[1] & CALIBRATED) != 0;
             c.constrained = (src[1] & CONSTRAINED) != 0;
+            c.set_context = (src[1] & SET_CONTEXT) != 0;
             if (c.constrained && (!streams.guards || !streams.dense || !c.shape_context))
                 return CLARUS_E_DATA;
             c.pos += 2;
@@ -1473,6 +1510,8 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.scoped = true;
         c.state &= 0x7fffffffu;
     }
+    if (c.set_context && (!c.constrained || !c.scoped))
+        return CLARUS_E_DATA;
     if (c.state < BASE || c.state >= (BASE * 256u))
         return CLARUS_E_DATA;
     prediction *p = new_model(&c);

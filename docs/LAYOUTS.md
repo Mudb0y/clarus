@@ -806,6 +806,26 @@ load gave 2,465 to 2,566 ms summed first-use CPU and 73.86 to
 73.51 ms warm. All 302 expanded sections, 15 diagnostic dumps,
 576 voice cases, 150 stage traces and five kernel hashes matched.
 
+#### Narrowing sound groups
+
+Including short membership tests from the dictionary narrowed 11,312
+new masks by 82,783 bits. Just 11 needed the existing exception path.
+That saved 3,991 compressed bytes in replay. Extending the same idea
+to short equalities increased the number of exceptions to 2,413.
+Using short signed thresholds for relative operands added 352 bytes.
+Neither change was retained.
+
+A small group with few eligible sounds left is more likely to include
+one of them. Sharing [counts for the remaining positions](FORMATS.md#59-compiled-clm-layout)
+reuses 64 existing slots. All 30 sections with scoped masks chose
+the new context. Against `9a33c0f`, compressed instruction streams
+fell from 2,914,749 to 2,907,041 bytes, stored families from
+7,074,832 to 7,066,620 and the native library from 8,034,680 to
+8,026,984. Six paired rounds pinned to one CPU with 16 repeats gave
+2,579 to 2,628 ms summed first-use CPU and 75.74 to 75.34 ms warm.
+All 302 expanded sections, 15 diagnostic dumps, 576 voice cases,
+150 stage traces and five kernel hashes matched.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

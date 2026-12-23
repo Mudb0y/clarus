@@ -1055,7 +1055,8 @@ compression only.
 step, an optional little-endian word appears just before the step
 list. Its high byte is `0x50`, beyond the largest valid step. The low
 byte combines 1 for ending counts, 2 for relative arguments,
-4 for guard calibration and 8 for implied comparisons. Zero and unknown flags are invalid.
+4 for guard calibration, 8 for implied comparisons and 16 for
+short set contexts. Zero and unknown flags are invalid.
 The marker does not count as a step and leaves the first step's
 older-list flag available.
 
@@ -1185,8 +1186,11 @@ and must refer to an earlier mask. The decoder requires at least
 Begin with every category allowed. Intersect the masks of all open
 explicit IN guards on the same feature. Take the complement for an
 open guard on its second side. Match the seven local feature tags
-directly and keep extended feature numbers separate. Short guards
-play no part in this step. If the intersection of 64-bit words is
+directly and keep extended feature numbers separate. With bit 4 of
+the extension, include short IN guards whose set ID is below 127.
+Match the original feature ID via the IN slot map or the extended
+operand. This option requires bit 3 and the state flag.
+If the intersection of 64-bit words is
 not all ones, read one exception bit with its own count pair. A one
 restores the full width for this mask.
 
@@ -1197,6 +1201,11 @@ group. Mix the column prior with the density group at weight 4,
 then with the last four allowed bits at weight 16. The decoder
 keeps counts across all masks in the section. The temporary counts
 and active masks fit in the original branch workspace.
+
+With bit 4, replace the column prior with a shared count selected
+by the previous allowed bit, `min(k, 3)` and the number of allowed
+positions after this one, capped at seven. The previous bit is zero
+at the start. Use weights 8 and 24 for the two mixes.
 
 **Earlier set representations.** In formats 2–6, `TREE_SETS` derives the masks used in categorical tests.
 The declared bit count implies the highest member. For masks of 1 to 64 bits, remove
