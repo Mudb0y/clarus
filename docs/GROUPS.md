@@ -176,7 +176,7 @@ lasts 100 ms. Its transition accounts for 50 ms. The [consonant
 program](../lang/enus/data/consonant.rules) supplies another 50 ms.
 The following example changes how that program treats `T` as a neighbor.
 
-First record the original and preview an edit in a temporary pack.
+First record the original and preview the group edit in memory.
 
 ```sh
 zig build install -Dlangs=enus -Doptimize=ReleaseSmall

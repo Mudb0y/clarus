@@ -546,16 +546,38 @@ static bool condition(clarus_datac *dc, dc_group *groups, char *token, dc_predic
     return false;
 }
 
-static bool add_test(dc_select *s, dc_clause *row, dc_predicate t, bool yes)
+static bool append_test(dc_select *s, dc_clause *row, dc_predicate t, bool yes, unsigned inherited)
 {
     unsigned i = dc_select_test(s, &t, false);
-    if (i == CLM_EXT_SIGN || row->n == CLM_STREAM)
+    if (i == CLM_EXT_SIGN)
         return false;
+    uint16_t op = (uint16_t)(i | (yes ? 0 : DC_NEGATE));
     for (unsigned j = 0; j < row->n; j++)
         if ((row->ops[j] & DC_TEST_ID) == i)
-            return false;
-    row->ops[row->n++] = (uint16_t)(i | (yes ? 0 : DC_NEGATE));
+            return j < inherited && row->ops[j] == op;
+    if (row->n == CLM_STREAM)
+        return false;
+    row->ops[row->n++] = op;
     return true;
+}
+
+static bool add_test(dc_select *s, dc_clause *row, dc_predicate t, bool yes)
+{
+    return append_test(s, row, t, yes, 0);
+}
+
+/* A precise interval can share an edge with its enclosing scope. For
+   example, word-size=4 inside word-size=under-5 adds only the lower
+   bound. Require at least one new edge and reject local duplicates. */
+static bool add_condition(dc_select *s, dc_clause *row, dc_predicate t, bool yes, int upper, unsigned inherited)
+{
+    if (upper == INT32_MIN)
+        return add_test(s, row, t, yes);
+    unsigned n = row->n;
+    if (!append_test(s, row, t, yes, inherited))
+        return false;
+    t.arg = upper;
+    return append_test(s, row, t, true, inherited) && row->n != n;
 }
 
 /* A fixed third uses the offset calibrated at the written idle value.
@@ -1417,13 +1439,8 @@ static bool duration_action(dc_select *s, length_name *names, unsigned r, int li
             !duration_value(s, names, large, &row[1].result))
             return false;
     }
-    if (!add_test(s, row, cut, yes))
+    if (!add_condition(s, row, cut, yes, upper, row->n))
         return false;
-    if (upper != INT32_MIN) {
-        cut.arg = upper;
-        if (!add_test(s, row, cut, true))
-            return false;
-    }
     s->lines[r + 1] = line;
     s->header.rules++;
     return true;
@@ -1969,14 +1986,10 @@ static int parse_programs(clarus_datac *dc, const clarus_datac_file *f, int firs
                 goto bad;
             if (section == DC_PAUSES && strcmp(tracks[0]->name, "pause.lead"))
                 t.name = pause_feature(t.name);
-            for (int j = 0; j < count; j++)
-                if (!add_test(tracks[j], row[j], t, yes))
+            for (int j = 0; j < count; j++) {
+                unsigned inherited = current ? current->prefix[j].n : 0;
+                if (!add_condition(tracks[j], row[j], t, yes, upper, inherited))
                     goto bad;
-            if (upper != INT32_MIN) {
-                t.arg = upper;
-                for (int j = 0; j < count; j++)
-                    if (!add_test(tracks[j], row[j], t, true))
-                        goto bad;
             }
         }
         if (within) {

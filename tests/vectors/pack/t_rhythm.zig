@@ -58,8 +58,27 @@ pub fn main(init: std.process.Init) !void {
         \\otherwise -> 1.1ms *3/2 if stress!=none
         \\
     ;
+    const nested =
+        \\nucleus
+        \\within word-size=under-5
+        \\  when word-size=4 -> 40ms
+        \\  otherwise -> 20ms +10ms if word-size=3..4
+        \\end
+        \\within word-size=at-least-5
+        \\  when word-size=5 -> 50ms
+        \\end
+        \\otherwise -> 60ms
+        \\
+    ;
     const Case = struct { program: []const u8, probes: []const [3][]const u8 };
     for ([_]Case{
+        .{ .program = nested, .probes = &.{
+            .{ "stress=1", "w_nsyl=2", "20.0ms" },
+            .{ "stress=1", "w_nsyl=3", "30.0ms" },
+            .{ "stress=1", "w_nsyl=4", "40.0ms" },
+            .{ "stress=1", "w_nsyl=5", "50.0ms" },
+            .{ "stress=1", "w_nsyl=6", "60.0ms" },
+        } },
         .{ .program = choices, .probes = &.{
             .{ "stress=1", "w_nsyl=2", "31.1ms" },
             .{ "stress=1", "w_nsyl=3", "32.5ms" },
@@ -97,6 +116,9 @@ pub fn main(init: std.process.Init) !void {
     }
 
     const bad = [_][]const u8{
+        "nucleus\nwithin word-size=4\nwhen word-size=4 -> 20ms\nend\notherwise -> 30ms",
+        "nucleus\nwithin word-size=under-4\nwhen word-size=4 -> 20ms\nend\notherwise -> 30ms",
+        "nucleus\nwhen word-size=under-5 word-size=4 -> 20ms\notherwise -> 30ms",
         start ++ "31ms with missing",
         start ++ "31ms *0/2 if stress=none",
         start ++ "31ms *2/0 if stress=none",

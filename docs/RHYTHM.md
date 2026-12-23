@@ -163,8 +163,8 @@ python3 tools/dev/rule_view.py kokr transition --entry 192
 python3 tools/dev/rule_view.py kokr transition --try sound-_a=42ms
 ```
 
-The first command finds 20 source lines. The last one compiles two
-temporary packs, leaving the checkout alone. It evaluates one input
+The first command finds 20 source lines. The last one compiles both
+versions in memory, leaving the checkout alone. It evaluates one input
 per reachable reference entry and checks that the diagnostic numbers
 stay the same. In the example, 28 of 620 inputs change. Seven move
 from 36 to 38 ms. A reference entry can cover several contexts, so the
@@ -321,6 +321,11 @@ otherwise -> 80ms
   `tone=2..3` covers 2 and 3. `previous-tone=under-65535` excludes
   the missing syllable sentinel. The [feature builder](../src/model/feat.c)
   supplies these values.
+- Write the exact count when only one value is possible. Inside
+  `within word-size=under-5`, the test `word-size=4` reuses the
+  upper bound and adds just the lower bound. This also works for
+  intervals on an adjustment. A repeated condition with no new
+  bound is an error.
 - A literal is an unsigned number of milliseconds with an optional
   single decimal digit. The compiler requires an exact number of
   ticks. Finnish, Brazilian Portuguese, Korean and both Chinese
