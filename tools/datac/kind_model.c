@@ -147,6 +147,7 @@ typedef struct model {
     int            *node_depth;
     clm_step       *step;     int nstep, capstep;
     int             nsetused;
+    int            *set_order;                      /* original declaration by diagnostic set ID */
     char          **word;                           /* room for the words of the longest line */
 } model;
 
@@ -3017,6 +3018,19 @@ static void remember(model *m, const char *section)
 
 static dc_reference *read_reference(model *m, const outdef *o)
 {
+    /* The layout assigns IDs in first-use order. Build the reverse
+       index once before binding any rule sets. Store indices because
+       appending new conditions can move the declaration array. */
+    if (!m->set_order && m->nsetused) {
+        m->set_order = clarus_datac_alloc(m->dc, (size_t)m->nsetused * sizeof *m->set_order);
+        for (int k = 0; k < m->nset; k++)
+            if (m->set[k].index >= 0)
+                m->set_order[m->set[k].index] = k;
+    }
+    const char *names[CLARUS_CLM_POS_MAX] = { NULL };
+    for (int k = 0; k < m->nfeat; k++)
+        if (m->feat[k].set == o->set)
+            names[m->feat[k].pos] = m->feat[k].name;
     dc_reference *ref = clarus_datac_alloc(m->dc, (size_t)o->nnode * sizeof *ref);
     for (int j = 0; j < o->nnode; j++) {
         const clm_node *src = m->node + o->first + j;
@@ -3028,16 +3042,11 @@ static dc_reference *read_reference(model *m, const outdef *o)
             continue;
         }
         n->test.pos = src->feat;
-        for (int k = 0; k < m->nfeat; k++)
-            if (m->feat[k].set == o->set && m->feat[k].pos == src->feat)
-                n->test.name = m->feat[k].name;
+        n->test.name = names[src->feat];
         if (src->op == CLM_N_IN) {
-            for (int k = 0; k < m->nset; k++)
-                if (m->set[k].index == src->arg) {
-                    n->test.members = m->set[k].val;
-                    n->test.n = m->set[k].n;
-                    break;
-                }
+            const setdef *set = m->set + m->set_order[src->arg];
+            n->test.members = set->val;
+            n->test.n = set->n;
         }
     }
     return ref;
