@@ -13,7 +13,7 @@
 
 struct group { uint16_t name, members; };
 struct exception { uint16_t key, us, gb; };
-struct grapheme { uint16_t key, left, right, us, weak_us, gb, weak_gb; };
+struct grapheme { uint16_t key, left, right, us, weak_us, gb, weak_gb, accent; };
 
 #include "spelling_data.h"
 
@@ -94,6 +94,7 @@ static bool restore_e(const char *s, size_t m, const en_affix *a)
 {
     if (m < 3) return false;
     char c = s[m - 1], prev = s[m - 2];
+    if (c == 'r' && a->kind == EN_END_PAST && prev == 'a') return true;
     if (vowel(c) || strchr("wxyr", c))
         return false;
     if (a->kind != EN_END_PAST && strncmp(s + m, "ing", 3) &&
@@ -119,12 +120,17 @@ static const en_affix *ending(char *s)
             continue;
 
         char last = s[m - 1];
+        /* Leave a terminal vowel next to -tion visible to the
+           long vowel patterns in short stems (station, motion). */
+        if ((last == 'a' || last == 'o') && !strcmp(end, "tion"))
+            continue;
         if (last == 'e' && !has_vowel(s, m - 1))
             continue;
         if (a->kind == EN_END_PLURAL && a->length == 1 &&
             (strchr("sui", last) || n < 4))
             continue;
-        if (*end == 'e' && strchr("aeou", last))
+        if (*end == 'e' && strchr("aeou", last) &&
+            (a->kind != EN_END_PAST || last != 'e'))
             continue;
 
         /* Restore y after a consonant, and keep the silent e of a
@@ -133,6 +139,8 @@ static const en_affix *ending(char *s)
         if (last == 'i' && m > 2 && !vowel(s[m - 2]) &&
             (inflect || !strcmp(end, "ly") || !strcmp(end, "ness"))) {
             s[m - 1] = 'y';
+        } else if (a->kind == EN_END_PAST && last == 'e') {
+            m++;
         } else if (a->kind == EN_END_PLURAL && a->length == 2) {
             if (!strchr("sxz", last) && !(last == 'h' && m >= 2 && strchr("sc", s[m - 2])))
                 m++;
@@ -197,7 +205,7 @@ static bool has_nucleus(const char *sound)
 static bool stem(const char *s, bool gb, unsigned mode, reading *out)
 {
     uint16_t code[EN_W_MAX];
-    unsigned count = 0, first = EN_W_MAX, last = 0, vowels = 0;
+    unsigned count = 0, first = EN_W_MAX, next = EN_W_MAX, last = 0, vowels = 0;
     const char *known = irregular(s, gb);
     if (known) return append(out, known);
 
@@ -205,19 +213,28 @@ static bool stem(const char *s, bool gb, unsigned mode, reading *out)
         const struct grapheme *r = match(s, i);
         if (!r) return false;
         if (has_nucleus(pool + r->us)) {
-            if (!vowels++) first = count;
+            if (vowels == 0) first = count;
+            if (vowels == 1) next = count;
+            vowels++;
             last = count;
         }
         code[count++] = (uint16_t)(r - steps);
         i += strlen(pool + r->key);
     }
     if (!vowels) return false;
-    bool final = mode == EN_END_PRE || (mode == EN_END_HEAVY && count - last > 2);
-    unsigned primary = final ? last : first;
+    unsigned initial = steps[code[first]].accent;
+    unsigned ending = steps[code[last]].accent;
+    bool prefix = vowels > 1 && (initial == ACCENT_WEAK || initial == ACCENT_SECONDARY);
+    bool final = mode == EN_END_PRE || (mode == EN_END_HEAVY && count - last > 2) ||
+                 ending == ACCENT_TONIC;
+    unsigned primary = final ? last : prefix ? next : first;
     for (unsigned i = 0; i < count; i++) {
         const struct grapheme *r = steps + code[i];
         bool main = i == primary && mode != EN_END_DEMOTE;
-        bool secondary = i == first && (mode == EN_END_DEMOTE || (final && vowels > 2));
+        bool secondary = i == first && (prefix ? initial == ACCENT_SECONDARY :
+                         mode == EN_END_DEMOTE || (final && vowels > 2));
+        if (i == last && i != primary && ending == ACCENT_COMPOUND)
+            secondary = true;
         if (main && !append(out, "1")) return false;
         if (secondary && !append(out, "2")) return false;
         unsigned full = gb ? r->gb : r->us;

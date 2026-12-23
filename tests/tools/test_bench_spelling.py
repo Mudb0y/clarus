@@ -79,7 +79,8 @@ class SpellingCompiler(unittest.TestCase):
     def test_invalid_programs(self):
         for rule in ("Q[a] V", "[aa] $$", "[aa] a/k", "[xx] k i", "[xx] @", "[ee] x//x",
                      "a^b[c] d", "X abb\nX ee", "!one p0t", "!one 1z", "!a a1a\n!a a1a",
-                     "^[kn] n\n^[kn] k", "[a] i\n[aa] i"):
+                     "^[kn] n\n^[kn] k", "[a] i\n[aa] i", "^[tr] tr weak",
+                     "weak", "[an] A weak", "[eer] Ir tonic", "!cat k1At secondary"):
             with self.subTest(rule=rule), self.assertRaises(ValueError):
                 compile_rules(rule + "\n" + self.defaults)
         with self.assertRaisesRegex(ValueError, "no default"):
@@ -131,6 +132,15 @@ class SpellingProbe(unittest.TestCase):
         (calls, spoken), = read(self.probe, "en-US", ["smeshing"])
         self.assertEqual(calls, 1)
         self.assertIn(b".1smE.0SIG", spoken)
+
+    def test_primary_secondary_and_reduced_prefixes(self):
+        common = {"unhappy": ".0xn.1hA.0pi", "invent": ".2In.1vEnt", "rent": ".1rEnt",
+                  "station": ".1ste.0Sxn", "nation": ".1ne.0Sxn", "motion": ".1mo.0Sxn",
+                  "playhouse": ".1ple.2hWs", "about": ".0x.1bWt", "agreed": ".0x.1grid"}
+        self.verify("en-US", dict(common, support=".0sx.1pcrt", mailbox=".1mel.2baks", tune=".1tun",
+                                  information=".2In.0fR.1me.0Sxn"))
+        self.verify("en-GB", dict(common, support=".0sx.1pct", mailbox=".1mel.2b@ks", tune=".1tyun",
+                                  information=".2In.0fx.1me.0Sxn"))
 
 
 if __name__ == "__main__":

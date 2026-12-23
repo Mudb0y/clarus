@@ -1041,6 +1041,18 @@ have their own rules and data.
   plausible ending is enough to try a split. The installed engine
   still requires a recognized stem for its dictionary derivations.
 
+  Adding stress cues brought the list to 248 patterns and 30 exceptions.
+  At the start of a stem, `weak` moves primary stress to the next vowel.
+  `secondary` also preserves the first vowel at secondary stress. At the
+  end, `tonic` attracts primary stress and `compound` gives the second
+  element secondary stress. A single vowel keeps its primary stress,
+  even when the word starts like a prefix, as in *rent*. The resulting
+  development scores were 34.78% US and 36.24% British exact. The same
+  normal case comparison found 41 and 34 differences. GCC 16.2 with
+  `-Os` on x86-64 produced 3,392 bytes of code and 6,101 bytes of
+  read-only data in the trial object alone. It uses existing affix data
+  and word routines. This is a prototype size, before linking.
+
 * English [part-of-speech scoring](../lang/en/src/pos.c),
   [German compound splitting](../lang/de/src/morph.c) and
   [Japanese segmentation](../lang/ja/src/lattice.c) also use scores
