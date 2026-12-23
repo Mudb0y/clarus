@@ -297,6 +297,23 @@ The loader creates a temporary 32 KiB index including the three
 bands. Each band has a starting position per block of 16 scalar
 values. This bounds the search for the first eligible letter.
 
+**Grouping by common prefix.** Mode `TCOL_BLOCKED_GROUPED` (13)
+keeps the bands of mode 8 and changes the order of the codes for
+noninitial characters. After the three alphabets come 16 little-endian
+32-bit byte lengths followed by 16 runs of ULEB128 codes. The body
+length includes the 16 lengths and all runs. The separate sequence
+of initial changes and the spelling suffixes stay in row order.
+
+Let d be the shared prefix length, starting at one for a change in
+the second character. At the first change after this prefix, two
+continuations are already known. Add one for each following row that
+keeps exactly d letters, stopping before a row that keeps fewer. Use
+group 0 for 2–3 continuations, 2 for 4–7, 4 for 8–15 and so on up to
+14 for 256 or more. Add one when d is one. Codes in a group stay
+in spelling order. The reader remembers where the prefix ends and
+its group, so it only scans each span once per depth. All groups
+must end exactly on their respective limits.
+
 **Looking up compressed spellings.** The Japanese and Mandarin
 dictionaries can keep sorted keys in `CLARUS_PK_COL_FRONT` (5). The
 standalone packs still expose UTF-8 cells. The compiler tests that

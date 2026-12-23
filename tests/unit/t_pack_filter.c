@@ -1836,7 +1836,8 @@ static void test_ranked(void)
     static const uint8_t spans[] = { 2, 0x12, 0x12, 0x12, 0x12, 1 };
     static const uint8_t codes[] = { 0, 0x80, 4, 0x80, 16, 0x80, 32, 0 };
     enum { BODY = 4098 + 7, GAPS = 4 + BODY + 1, LEN = 50 + 10 + 6 + GAPS + 6 };
-    uint8_t raw[72] = { 0 }, out[72], *cf = calloc(LEN, 1);
+    enum { SIZES = 4 * GAP_GROUPS };
+    uint8_t raw[72] = { 0 }, out[72], *cf = calloc(LEN + SIZES, 1);
     CHECK(cf != NULL);
     put32(raw, 6);
     put32(raw + 4, 1);
@@ -1882,6 +1883,27 @@ static void test_ranked(void)
         CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
         cf[offsets[i]] = saved;
     }
+
+    /* Five continuations of a, so the four gaps go in group 3.
+       Keep the change to b outside the groups. */
+    uint8_t *sizes = letters + 4098;
+    memmove(sizes + SIZES, sizes, sizeof codes + 6);
+    memset(sizes, 0, SIZES);
+    cf[49] = TCOL_BLOCKED_GROUPED;
+    put32(cf + 13, LEN + SIZES - 17);
+    put32(cf + 54, GAPS + SIZES);
+    put32(cf + 66, BODY + SIZES);
+    put32(sizes + 12, 7);
+    fuzz_cf01(cf, LEN + SIZES, raw, sizeof raw, 500);
+    /* An undersized group, an overrun and a correct total with a
+       gap assigned to the wrong group must each be rejected. */
+    put32(sizes + 12, 6);
+    CHECK_EQ(clarus_pk_unfilter(cf, LEN + SIZES, out, sizeof out), CLARUS_E_DATA);
+    put32(sizes + 12, 8);
+    CHECK_EQ(clarus_pk_unfilter(cf, LEN + SIZES, out, sizeof out), CLARUS_E_DATA);
+    put32(sizes + 12, 6);
+    put32(sizes + 16, 1);
+    CHECK_EQ(clarus_pk_unfilter(cf, LEN + SIZES, out, sizeof out), CLARUS_E_DATA);
     free(cf);
 }
 

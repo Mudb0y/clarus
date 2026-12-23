@@ -100,8 +100,14 @@ enum {
     TCOL_DICT_LENGTH      = 9,
     TCOL_HEX_KEYS         = 10,
     TCOL_ALTERNATES       = 11,
-    TCOL_PAIRED           = 12
+    TCOL_PAIRED           = 12,
+    TCOL_BLOCKED_GROUPED  = 13
 };
+
+static inline bool clarus_sorted_column(unsigned mode)
+{
+    return mode == TCOL_BLOCKED_SORTED || mode == TCOL_BLOCKED_RANKED || mode == TCOL_BLOCKED_GROUPED;
+}
 
 /* Only canonical uppercase text can be represented as a number
    without losing bytewise key and prefix matching. */
@@ -221,6 +227,45 @@ static inline unsigned gap_start(unsigned id)
 static inline unsigned gap_end(unsigned id)
 {
     return id < GAP_COMMON ? GAP_COMMON : id < GAP_MIDDLE ? GAP_MIDDLE : GAP_LETTERS;
+}
+
+/* A prefix with many continuations tends to have small gaps between
+   successive letters. Separate the second letter from later ones.
+   Each half has bins for 2-3, 4-7, ... and 256 or more choices. */
+enum { GAP_GROUPS = 16 };
+
+typedef struct gap_scan {
+    uint32_t until[SORTED_MAX];
+    uint8_t group[SORTED_MAX];
+} gap_scan;
+
+/* Called just after a change at depth d, with at least two choices
+   already known. Count further changes at d until the prefix changes.
+   Each span is visited at most once per depth. */
+static inline unsigned clarus_gap_group(gap_scan *scan, const uint8_t *spans, size_t size,
+                                        size_t pos, unsigned d)
+{
+    if (pos > scan->until[d]) {
+        unsigned count = 2;
+        while (pos < size) {
+            unsigned byte = spans[pos], depth = byte >> 4;
+            if (byte == 255) {
+                if (size - pos < 3) return GAP_GROUPS;
+                depth = spans[pos + 1];
+            }
+            if (depth < d) break;
+            if (depth == d && count < 256) count++;
+            pos += byte == 255 ? 3u : 1u;
+        }
+        unsigned group = d == 1;
+        while (count >= 4) {
+            group += 2;
+            count >>= 1;
+        }
+        scan->group[d] = (uint8_t)group;
+        scan->until[d] = (uint32_t)pos;
+    }
+    return scan->group[d];
 }
 
 /* Per-field modes inside TCOL_BLOCKED_SEMIPIPE. */

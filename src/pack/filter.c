@@ -2180,9 +2180,11 @@ static bool next_letter(const gap_index *index, uint32_t code, uint16_t *prev)
    At most 42 BMP scalars fit in a one-byte length-prefixed output row. */
 CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_t *pos,
                                           uint8_t *dst, const clarus_pk_col *cd, uint32_t rows,
-                                          gap_index *letters)
+                                          gap_index *letters, bool grouped)
 {
     uint16_t word[SORTED_MAX];
+    gap_scan scan = { 0 };
+    size_t cursor[GAP_GROUPS], limit[GAP_GROUPS];
     unsigned last = 0;
     size_t p = *pos, used = 0;
 
@@ -2204,6 +2206,22 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
         g += 4u;
         if (!gap_alphabet(src, mid, &g, letters))
             return false;
+        if (grouped) {
+            if (mid - g < 4u * GAP_GROUPS)
+                return false;
+            size_t sizes = g;
+            g += 4u * GAP_GROUPS;
+            for (unsigned k = 0; k < GAP_GROUPS; k++) {
+                uint32_t len = fl_rd32(src + sizes + 4u * k);
+                if (len > mid - g)
+                    return false;
+                cursor[k] = g;
+                g += len;
+                limit[k] = g;
+            }
+            if (g != mid)
+                return false;
+        }
     }
 
     if (2u * distinct > size - end)
@@ -2234,6 +2252,12 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
                 if (!fl_rd_uleb(src, end, &initial, &gap) || gap >= 65535u - word[i])
                     return false;
                 word[0] = (uint16_t)(word[0] + gap + 1u);
+            } else if (grouped) {
+                size_t start = stop - spans;
+                unsigned k = clarus_gap_group(&scan, src + start, spans, p - start, i);
+                if (k >= GAP_GROUPS || !fl_rd_uleb(src, limit[k], &cursor[k], &gap) ||
+                    !next_letter(letters, gap, &word[i]))
+                    return false;
             } else if (!fl_rd_uleb(src, mid, &g, &gap) || !next_letter(letters, gap, &word[i])) {
                 return false;
             }
@@ -2286,6 +2310,11 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
             used += clarus_utf8_put(cp, data + used);
         }
         data[start] = (uint8_t)(used - start - 1u);
+    }
+    if (grouped) {
+        for (unsigned k = 0; k < GAP_GROUPS; k++)
+            if (cursor[k] != limit[k])
+                return false;
     }
     return p == stop && g == mid && initial == end && used == cd->pool_off;
 }
@@ -2514,7 +2543,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             }
             if (spos != cd.pool_off)
                 return CLARUS_E_DATA;
-        } else if (cm == TCOL_BLOCKED_FC || cm == TCOL_BLOCKED_SORTED || cm == TCOL_BLOCKED_RANKED) {
+        } else if (cm == TCOL_BLOCKED_FC || clarus_sorted_column(cm)) {
             uint32_t shift = cd.param, bsize, fc_len;
             uint64_t nblocks;
             size_t fc_end, out_pos = 0;
@@ -2530,15 +2559,16 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
             if (cd.index_off > raw_len || nblocks * 4u > raw_len - cd.index_off ||
                 cd.data_off > raw_len || cd.pool_off > raw_len - cd.data_off)
                 return CLARUS_E_DATA;
-            if (cm == TCOL_BLOCKED_SORTED || cm == TCOL_BLOCKED_RANKED) {
+            if (clarus_sorted_column(cm)) {
                 gap_index *letters = NULL;
-                if (cm == TCOL_BLOCKED_RANKED) {
+                if (cm != TCOL_BLOCKED_SORTED) {
                     letters = malloc(sizeof *letters);
                     if (!letters)
                         return CLARUS_E_NOMEM;
                 }
                 size_t start = pos;
-                bool valid = decode_sorted(src, enc_len, &pos, dst, &cd, nrow, letters);
+                bool valid = decode_sorted(src, enc_len, &pos, dst, &cd, nrow, letters,
+                                           cm == TCOL_BLOCKED_GROUPED);
                 free(letters);
                 if (!valid)
                     return CLARUS_E_DATA;

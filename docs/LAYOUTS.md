@@ -1803,6 +1803,31 @@ nine paired rounds on one core, first use fell from 164.5 to
 159.5 ms for zh-CN and from 163.0 to 159.2 ms for zh-TW.
 Warm speech rose from 7.51 to 7.58 ms and 7.47 to 7.61 ms.
 
+#### Grouping character changes
+
+The more continuations a prefix has, the closer together their initial
+characters tend to be in the sorted dictionary. The compiler compares
+the [grouped order](FORMATS.md#31-embedded-language-families) with
+the spelling order after compressing each, including the 64 extra
+bytes of lengths. It restores the table and checks the original keys
+and values. Lookup still reads the same blocks of 16 words.
+
+On the Mandarin change codes alone, keeping spelling order took
+290,639 compressed bytes. Separating the second character from later
+ones took 276,737. Grouping by the number of continuations took
+267,555, or 267,251 with a separate group for the second character at
+each frequency. The same combined method took Japanese from 142,725
+to 136,305 bytes. These figures exclude the alphabet and lengths.
+
+Against `3a14eaf`, the full Japanese family saved 6,765 bytes and
+Mandarin saved 23,227. The native library fell from 8,425,608 to
+8,396,568 bytes. In 13 paired rounds pinned to one CPU with 16 repeats,
+first use went from 332.1 to 339.1 ms for Japanese, 170.1 to 175.5 ms
+for zh-CN and 167.6 to 173.0 ms for zh-TW. Warm medians were 5.28
+to 5.52, 8.00 to 8.01 and 7.51 to 7.65 ms. Anonymous memory was
+unchanged. All dictionary keys, prefix matches, readings, values and
+1,297,321 connection costs matched.
+
 ### Mandarin character lookup
 
 The [hexadecimal key index](FORMATS.md#31-embedded-language-families)

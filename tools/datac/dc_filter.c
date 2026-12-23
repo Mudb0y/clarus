@@ -1870,7 +1870,54 @@ static int by_code(const void *a, const void *b)
     return (int)x->code - (int)y->code;
 }
 
-static bool rank_gaps(const fbuf *pairs, const fbuf *initial, size_t limit, fbuf *out)
+/* Compare the complete streams, including the length table. The
+   original order wins ties. The table codec also verifies the result
+   against every byte of the original column before adding it. */
+static bool group_gaps(const fbuf *spans, fbuf *body, size_t start)
+{
+    fbuf parts[GAP_GROUPS] = { 0 }, trial = { 0 };
+    gap_scan scan = { 0 };
+    bool use = false;
+    size_t read = start;
+    unsigned last = 0;
+    for (size_t pos = 0; pos < spans->len;) {
+        unsigned byte = spans->data[pos++], i = byte >> 4, n = byte & 15u;
+        if (byte == 255) {
+            i = spans->data[pos++];
+            n = spans->data[pos++];
+        }
+        if (i && i < last) {
+            unsigned k = clarus_gap_group(&scan, spans->data, spans->len, pos, i);
+            uint32_t v;
+            if (k >= GAP_GROUPS || !dcf_rd_uleb(body->data, body->len, &read, &v))
+                goto done;
+            fb_put_uleb(&parts[k], v);
+        }
+        last = n;
+    }
+    if (read != body->len)
+        goto done;
+    fb_put_bytes(&trial, body->data, start);
+    for (unsigned k = 0; k < GAP_GROUPS; k++)
+        fb_put32(&trial, (uint32_t)parts[k].len);
+    for (unsigned k = 0; k < GAP_GROUPS; k++)
+        fb_put_bytes(&trial, parts[k].data, parts[k].len);
+    if (stored_size(trial.data, trial.len) < stored_size(body->data, body->len)) {
+        free(body->data);
+        *body = trial;
+        trial.data = NULL;
+        use = true;
+    }
+
+done:
+    for (unsigned k = 0; k < GAP_GROUPS; k++)
+        free(parts[k].data);
+    free(trial.data);
+    return use;
+}
+
+static bool rank_gaps(const fbuf *pairs, const fbuf *initial, const fbuf *spans,
+                      size_t limit, fbuf *out, uint8_t *mode)
 {
     if (pairs->len / 4u < 16u * GAP_LETTERS)
         return false;
@@ -1907,6 +1954,7 @@ static bool rank_gaps(const fbuf *pairs, const fbuf *initial, size_t limit, fbuf
         }
         first = end;
     }
+    size_t codes = body.len;
     for (size_t j = 0; j < pairs->len; j += 4) {
         unsigned x = dcf_rd16(pairs->data + j), y = dcf_rd16(pairs->data + j + 2);
         unsigned id = rank[y];
@@ -1924,8 +1972,11 @@ static bool rank_gaps(const fbuf *pairs, const fbuf *initial, size_t limit, fbuf
             fb_put_uleb(&body, first + id - lo);
         }
     }
-    bool fits = 4u + body.len + initial->len < limit;
+    size_t total = 4u + body.len + initial->len;
+    bool fits = total < limit;
     if (fits) {
+        *mode = limit - total > 4u * GAP_GROUPS && group_gaps(spans, &body, codes) ?
+                TCOL_BLOCKED_GROUPED : TCOL_BLOCKED_RANKED;
         fb_put32(out, (uint32_t)body.len);
         fb_put_bytes(out, body.data, body.len);
         fb_put_bytes(out, initial->data, initial->len);
@@ -2019,9 +2070,9 @@ static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t
     size_t fixed = SORTED_HEADER + spans.len + 2u * distinct + ranks.len;
     if (fixed + gaps.len >= limit)
         goto done;
-    bool use_rank = rank_gaps(&pairs, &initial, limit - fixed, &ranked);
+    *mode = TCOL_BLOCKED_SORTED;
+    bool use_rank = rank_gaps(&pairs, &initial, &spans, limit - fixed, &ranked, mode);
     const fbuf *codes = use_rank ? &ranked : &gaps;
-    *mode = use_rank ? TCOL_BLOCKED_RANKED : TCOL_BLOCKED_SORTED;
     fb_put32(out, (uint32_t)spans.len);
     fb_put32(out, (uint32_t)codes->len);
     fb_put16(out, (uint16_t)distinct);
@@ -2221,7 +2272,7 @@ static bool encode_table_v2(const uint8_t *sec, size_t raw_len, fbuf *out, dicti
                        for one-, two- and longer words. Keep the table in
                        spelling order and group only the packed index planes. */
                     if (c && nrow >= 16384 && cmodes[c] == TCOL_DICT_COMPACT && (bits == 8 || bits == 16) &&
-                        (cmodes[0] == TCOL_BLOCKED_SORTED || cmodes[0] == TCOL_BLOCKED_RANKED)) {
+                        clarus_sorted_column(cmodes[0])) {
                         cmodes[c] = TCOL_DICT_LENGTH;
                         fb_reserve(&pay, (size_t)idx_bytes);
                         const uint8_t *span = pay.data + SORTED_HEADER;
@@ -3832,7 +3883,7 @@ uint8_t *dc_compact_dictionary(const uint8_t *data, uint32_t *bytes, bool readin
     const uint8_t *modes = filtered.data + header;
     if (readings && modes[1] == TCOL_BLOCKED_SEMIPIPE)
         small = compact_readings(data, &size);
-    if (modes[0] == TCOL_BLOCKED_RANKED || modes[0] == TCOL_BLOCKED_SORTED) {
+    if (clarus_sorted_column(modes[0])) {
         uint8_t *front = compact_keys(small ? small : data, &size);
         if (front) {
             free(small);
