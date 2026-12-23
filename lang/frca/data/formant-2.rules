@@ -22,15 +22,12 @@ within sound=pause,R,r,w,x,N,@E,?
         within join!=syllable,word after!=pause,E,E~,Y,e,eu,j,oe,oe~
           when before=E after!=edge next-join=none -> at-release
           within before!=E previous-class!=vowel,glide
-            when before=i after!=?,edge next-join=none -> at-release
             when before=c after!=?,edge -> at-release
             within before=e
               when next-join!=none after!=fricatives -> release
               when after!=?,edge -> at-release
             end
-            within before=a
-              when next-join=none after!=edge or after=fricatives -> at-release
-            end
+            when before=a next-join=none after!=edge -> at-release
             within before=eu,o,u
               when after!=?,edge next-join=none -> at-release
               when before!=eu after!=edge next-join=none -> at-release
@@ -393,8 +390,7 @@ within sound!=E
         when sound!=liquids after=s -> at-end
         within sound!=n,s,z
           when sound!=liquids -> end
-          when before!=unlisted,A,H,I,Y,a,a~,eu,i,j,nj,oe,oe~,x,y,N,edge after=l -> at-release
-          when before=open-vowels after=l or before=I,eu,i,j,nj,oe,oe~ after=l -> at-release
+          when before=open-vowels after=l -> at-release
         end
         when before=x two-ahead=pause -> release
         when sound!=n,s,z after=l -> at-release
@@ -410,7 +406,6 @@ within sound!=E
           within syllable=only,first
             within stress!=primary
               when syllable-index=at-least-2 -> at-release
-              when before!=unlisted,pause,b,f,g,k,m,ng,p,v,w,N,@E,edge two-back!=edge join=syllable -> at-release
               when before=b,f,m,p,v interior=under-16ms two-ahead=i,y after=eu -> at-release
             end
             when interior=under-16ms two-ahead=i,y after=A before=v stress=none -> at-release
@@ -425,15 +420,11 @@ within sound!=E
             within stress=primary
               when before=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y after=f,v,? word-accent=weak -> at-release
               within after=R,d,f,g,k,l,n,ng,s,t,v,w,z,?
-                when interior=under-16ms word-accent=weak before=E,E~,Y,a,c,e,eu,i,oe~,u after!=liquids -> at-release
                 within before=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y interior=under-16ms word-accent=weak
                   when after!=liquids -> at-release
                 end
                 when after!=R,f,l,v,? interior=16..24ms word-accent=weak before=Y,a,a~,c,eu,f,i,o,u -> at-release
-                within word-accent=weak
-                  when before=E after!=liquids -> at-release
-                  when interior=at-least-25ms before=E,E~,Y,a,a~,e,i,y after!=liquids -> at-release
-                end
+                when word-accent=weak before=E after!=liquids -> at-release
                 within before=A,E,E~,I,U,Y,a,a~,c,e,eu,i,o,oe,oe~,o~,u,x,y word-accent=weak interior=at-least-25ms
                   when after!=liquids -> at-release
                 end
@@ -478,7 +469,6 @@ within sound!=E
           otherwise -> end
         end
         within syllable!=only sound=fricatives
-          when after=I,Y,e,i,y before=b,f,m,p,v -> point
           when after=eu,oe before=unlisted,b,f,m,p,v,N,@E,edge -> point
           within after=pause,H,R,S,U,Z,c,d,eu,j,l,n,nj,o,oe,s,t,z,@E
             when after=pause,U,c,o,@E before=unlisted,b,f,m,p,v,x,N,@E,edge join=none -> point
@@ -2673,7 +2663,6 @@ within sound=pause,R,r,w,x,N,@E,?
             otherwise -> 1025Hz
           end
           when after=Y -> 900Hz,550Hz
-          otherwise -> 725Hz
         end
         when after=x -> 700Hz,1050Hz
         when after!=A -> 725Hz
@@ -2852,10 +2841,7 @@ within sound=pause,R,r,w,x,N,@E,?
         when two-back=fricatives -> 925Hz
       end
       within before!=A,E~,a~,oe
-        within two-ahead=pause,E,b,e,n,oe,o~
-          when two-back=H,U,Z,c,m,u,N -> 700Hz
-          when before!=E -> 800Hz,600Hz
-        end
+        when two-ahead=pause,E,b,e,n,oe,o~ two-back=H,U,Z,c,m,u,N -> 700Hz
         when before!=E -> 800Hz,600Hz
       end
       otherwise -> 800Hz,1050Hz
@@ -3303,10 +3289,7 @@ within sound=pause,R,r,w,x,N,@E,?
           end
           within before=glides
             when after=obstruents,m,n,ng,nj -> 1800Hz
-            within interior=under-46ms
-              when interior=under-38ms -> 1300Hz
-              when after!=? -> 1700Hz,1800Hz
-            end
+            when interior=under-46ms interior=under-38ms -> 1300Hz
             when after!=? -> 1700Hz,1800Hz
           end
           within before!=glides
@@ -4425,7 +4408,6 @@ within sound=a
               when syllable-size=under-4 after!=nasals -> a-low,a-high
               when next-join=none -> 1350Hz,1450Hz
             end
-            otherwise -> a-low,a-high
           end
         end
       end
@@ -13540,7 +13522,6 @@ within sound=a~,e,eu,oe
               when two-ahead=i,y -> 1850Hz
               otherwise -> 1750Hz
             end
-            when two-ahead!=i,y -> 1900Hz,1800Hz
           end
           when two-ahead!=i,y -> 1900Hz,1800Hz
         end
@@ -25590,7 +25571,6 @@ within sound=u
             otherwise -> 950Hz,850Hz
           end
           when before=y -> 950Hz,850Hz
-          when after=vowels -> 900Hz
         end
         when after=vowels -> 900Hz
       end
@@ -26417,7 +26397,6 @@ within sound!=A,c,f,g,k,m,ng,v
             when two-back=E~ -> 900Hz,1050Hz
             otherwise -> 950Hz,1050Hz
           end
-          when two-back!=E~ -> 950Hz,900Hz
         end
         when two-back!=E~ -> 950Hz,900Hz
       end
@@ -26671,7 +26650,6 @@ within sound!=A,c,f,g,k,m,ng,v
             when two-back=oe~ -> 950Hz,1050Hz
             otherwise -> 700Hz,1050Hz
           end
-          when two-back!=oe~ -> 700Hz,900Hz
         end
         when two-back!=oe~ -> 700Hz,900Hz
         otherwise -> 950Hz,900Hz

@@ -227,9 +227,7 @@ within sound=e
   within stress!=none before=unlisted,N,W,Y,c,g,i,k,ly,o,o~,u,u~,w,y,M,edge
     when before=palatals -> point
     within interior=under-16ms before!=W,u,u~,w
-      within word-accent=weak
-        when two-ahead=c,o,o~,u before!=oral-stops or before=i -> point
-      end
+      when word-accent=weak two-ahead=c,o,o~,u before!=oral-stops -> point
       when before=i -> point
     end
     within interior=at-least-16ms before=g,i,k
@@ -260,13 +258,7 @@ within sound=y
       when after=r -> at-release
     end
     within interior=at-least-16ms
-      within before=W,a,a~,b,c,f,m,o,o~,p,r,u,u~,v,w
-        within before=a,a~,r
-          when before=liquids -> point
-          when after=r -> at-release
-        end
-        when after=r -> at-release
-      end
+      when before=W,a,a~,b,c,f,m,o,o~,p,r,u,u~,v,w before=a,a~,r before=liquids -> point
       when after=r -> at-release
     end
   end
@@ -382,10 +374,7 @@ within sound=alveolars
       within next-transition=at-least-4ms
         within sound=liquids
           within after=a,g,k,l,edge
-            within before=liquids
-              when before=l -> point
-              when after=liquids -> at-release
-            end
+            when before=liquids before=l -> point
             when after=liquids -> at-release
           end
           when before=l -> point
@@ -457,10 +446,7 @@ within sound=alveolars
               end
               otherwise -> release
             end
-            within before=R,b,c,f,m,p,v
-              when before=liquids -> point
-              when after=R,d,n,s,t,z -> at-end
-            end
+            when before=R,b,c,f,m,p,v before=liquids -> point
             when after=R,d,n,s,t,z -> at-end
           end
           within before!=N,R,Y,b,c,f,i,ly,m,p,v,y
@@ -2438,7 +2424,6 @@ within tail=at-least-3ms
             within after=palatals,S,Z,i,M
               when after=fricatives before=oral-stops -> point
               within after!=fricatives
-                when two-back!=unlisted,pause,a~,e~,o~,u~ before=oral-stops -> point
                 within two-back=o~
                   when after=M before=oral-stops -> point
                   when formants=under-5 three-ahead=S,W,i,o,o~,p,w,z after=nasals before=oral-stops -> point
@@ -2607,7 +2592,6 @@ within sound!=vowels
       within before!=velars
         within before=glides
           within transition=under-71ms
-            when sound=glides after=vowels -> release
             within two-back!=Z
               when syllable-size=under-3 sound=glides -> release
               when syllable-size=at-least-3 three-ahead=o~ -> release
@@ -2758,7 +2742,6 @@ within sound!=vowels
                 when after=edge sound=oral-stops -> point
                 when sound=labials after=glides -> at-release
                 when after!=edge sound!=fricatives,labials -> point
-                when after=glides -> at-release
               end
             end
             when after=glides -> at-release
@@ -3730,7 +3713,6 @@ within sound=pause,R,Y,r,M
         within before=i
           within formants=under-5
             within three-ahead=S,W,Y,e~,f,i~,k,l,n,o,p,s,w
-              when after=i -> 2200Hz,2400Hz
               when two-back!=R,S,e~,f,g,ly,m,o~,p,r,s,u,w,y after=a -> alt(2000Hz),alt(2400Hz)
             end
             within three-ahead!=S,W,Y,e~,f,i~,k,l,n,o,p,s,w
@@ -4863,9 +4845,6 @@ within sound=a
                 when two-ahead=pause,W,Y,Z,a,e,i,i~,ly,m,o,p,s,u two-back=v three-ahead=c -> 1275Hz
                 within next-stress!=primary syllable-index=at-least-2 three-ahead!=pause
                   when two-ahead=pause,W,Y,Z,a,e,i,i~,ly,m,o,o~,p,s,u two-back=R,W,a,d,e,f,i,i~,l,m,p,r,s,u,u~,v,w -> 1375Hz
-                end
-                within syllable-index=at-least-2 stress!=none two-ahead=pause,W,Y,Z,a,e,i,i~,ly,m,o,o~,p,s,u
-                  when after=nasals -> 1475Hz
                 end
                 within next-stress!=primary two-ahead!=pause,W,Y,Z,a,e,i,i~,ly,m,o,o~,p,s,u,y syllable-index=at-least-2
                   when stress!=none three-ahead=Z,a~,e~,u -> 1375Hz
@@ -9495,7 +9474,7 @@ within sound=a
         within syllable!=first
           within three-ahead=d,i,o,p,r,w
             within before=g,m,s,t,z after!=oral-stops
-              when before=voiced or after=fricatives -> 1350Hz
+              when before=voiced -> 1350Hz
               when before!=fricatives stress=none -> 1350Hz
             end
             when after=fricatives -> 1350Hz
@@ -23887,10 +23866,7 @@ within sound!=vowels
               within syllable-size=at-least-3
                 when three-ahead=o~ -> 925Hz
                 when three-ahead=W sound=glides after!=nasals -> 925Hz
-                within after=vowels sound=glides
-                  when two-back=Y,n -> 925Hz
-                  otherwise -> 1050Hz,800Hz
-                end
+                when after=vowels sound=glides two-back=Y,n -> 925Hz
               end
             end
           end
@@ -24548,7 +24524,6 @@ within sound!=vowels
           when after=nasals -> 1250Hz
           otherwise -> 925Hz
         end
-        when after!=nasals -> 750Hz,1100Hz
       end
       when after!=nasals -> 750Hz,1100Hz
       otherwise -> 1300Hz,1200Hz
@@ -25933,10 +25908,7 @@ within sound=a~
             when before=w next-join!=none -> 1515Hz
             otherwise -> 1500Hz
           end
-          within before=w
-            when next-join!=none -> 1355Hz
-            when after!=a~ -> 1180Hz
-          end
+          when before=w next-join!=none -> 1355Hz
           when after!=a~ -> 1180Hz
           otherwise -> 1380Hz
         end
@@ -29456,7 +29428,6 @@ within stress!=none
           when after=liquids -> 950Hz,1320Hz
           otherwise -> 850Hz,1320Hz
         end
-        when after!=liquids -> 800Hz,1150Hz
       end
       when after!=liquids -> 800Hz,1150Hz
       otherwise -> 900Hz,1150Hz
