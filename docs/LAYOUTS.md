@@ -135,6 +135,132 @@ opened with `--after`.
 
 ### Release measurements
 
+The 15-language Linux package at `242cf87` contains a **7,993,352-byte
+shared library**. The [size check](#tracking-release-size) uses that
+x86-64 GNU 2.28 target. The native x86-64 Linux comparison uses the
+same Zig 0.17.1 and `-Doptimize=ReleaseSmall -Dwerror`, with no C
+compiler on the search path. Both comparisons start at `79d38a6`.
+
+| Bytes | Before | After | Saved |
+|---|---:|---:|---:|
+| Packaged shared library | 8,977,736 | 7,993,352 | 984,384 |
+| Native shared library | 8,988,296 | 7,997,528 | 990,768 |
+| Native static archive | 10,085,232 | 8,904,712 | 1,180,520 |
+| Stored family data | 8,014,700 | 7,051,886 | 962,814 |
+| Compressed instruction streams within family data | 3,099,014 | 2,892,104 | 206,910 |
+| Expanded family data including dictionaries | 45,200,536 | 25,785,632 | 19,414,904 |
+| Expanded timing, pitch and targets | 8,066,956 | 5,847,420 | 2,219,536 |
+| Instructions within the 45 expanded sections | 4,269,107 | 2,988,683 | 1,280,424 |
+| Lookup indexes within those sections | 840,680 | 459,572 | 381,108 |
+| Embedded checks within those sections | 459,162 | 168,607 | 290,555 |
+| Editable `.rules` and `.layout` files | 120,642,674 | 120,564,890 | 77,784 |
+
+Stored and expanded sizes describe different representations of
+the same data. The family saving includes 369,697 bytes in English,
+308,675 in Japanese and 137,340 in Mandarin. It excludes the
+2,453-byte [shared directory](#sharing-embedded-section-directories).
+The native library also has 316 relative relocations, down from 1,192.
+
+The compiler chooses [tables, deltas, sparse exceptions or arithmetic](#choosing-between-answer-tables-and-arithmetic)
+for groups of answers and [short codes](#shorter-codes-for-frequent-comparisons)
+for frequent comparisons. Timing now uses 1,018,609 instruction
+bytes, pitch 448,125 and acoustic targets 1,521,949. The 1,212 programs
+retain all 1,629,285 measured guards. A smaller encoding alone does
+not make those conditions easier to edit.
+
+In the editable source, 183 duration answers use [shared adjustments](RHYTHM.md#sharing-a-timing-adjustment)
+and 8,217 glides use [shared endpoints and midpoints](BANDS.md#full-and-half-glides-for-one-vowel).
+For example, one edit can now change 30 Japanese vowel lengths under
+the same stress condition, six Brazilian Portuguese fricative
+transitions or both Finnish `o` glides. The changes preserve
+the numbered contexts used for diagnosis. On the [measured paths](#how-often-synthesis-needs-the-distinctions)
+only 0.19% of comparisons lay in regions returning a single value.
+Skipping whole unnecessary lookups saved more comparisons there.
+
+The [English spelling experiment](#text-analysis) stays in the developer
+tools. On 58,842 reserved spellings the explicit rules matched a listed
+reading in full for 34.14% of US and 35.42% of British words. The
+network reached 72.60% and 80.37%. Both English locales retain the
+network for words that need it.
+
+#### Startup and resident memory
+
+These are medians of 12 rounds on one CPU per comparison, with 20
+warm repeats per round. Each build ran in a fresh process. With
+[all 15 engines open](#measuring-several-engines-in-one-process),
+anonymous memory after speech fell by **20,004 KiB (38.4%)**.
+Opening the engines required **706.49 ms more CPU time (46.3%)**.
+
+| One process | Before | After |
+|---|---:|---:|
+| Open all 15 engines | 1,526.64 ms | 2,233.13 ms |
+| Warm pass through 15 sentences | 74.21 ms | 72.77 ms |
+| After opening | 52,068 KiB | 32,064 KiB |
+| After speaking | 52,076 KiB | 32,072 KiB |
+
+Without `--together`, each row below comes from processes opening
+just one locale. The library shares data in a process, so adding
+these rows would double-count some allocations. Small time and
+resident page differences vary with machine load and allocator state.
+
+| Locale | First open, ms | Warm sentence, ms | After speech, KiB |
+|---|---:|---:|---:|
+| ja-JP | 359.60 → 385.98 | 5.83 → 5.13 | 22,768 → 10,244 |
+| fi-FI | 208.63 → 339.88 | 7.64 → 7.04 | 2,316 → 2,136 |
+| pt-BR | 124.66 → 198.95 | 5.98 → 5.91 | 1,172 → 932 |
+| en-US | 165.76 → 312.43 | 4.25 → 4.43 | 5,048 → 3,204 |
+| en-GB | 158.51 → 322.24 | 3.02 → 3.07 | 4,724 → 3,128 |
+| zh-CN | 166.28 → 214.25 | 7.43 → 7.25 | 6,268 → 3,668 |
+| zh-TW | 166.74 → 214.21 | 7.52 → 7.25 | 6,256 → 3,656 |
+
+First use pays for decoding. With the same locale already loaded,
+opening a second engine took 0.027 to 0.049 ms at `242cf87` across
+Japanese, Finnish, Brazilian Portuguese, US English and mainland
+Mandarin (ten rounds each). In a separate ten-round test alternating
+the two packaged Speech Dispatcher modules on one CPU, the median
+time to the first line of `LIST VOICES` rose from 1.402 to 1.986
+seconds. Asking again took 0.042 ms in both builds. Every reply
+listed the same 120 voices.
+
+#### Checks for this release
+
+* The [release comparison](#provenance-and-reproducibility) matched
+  all 45 ordered sections after resolving their encodings. The other
+  257 sections matched byte for byte, excluding manifests. All 15
+  diagnostic dumps matched. The layouts retain 1,630,417 reachable
+  entries and 378 reserved numbers. The host audited 195 archived
+  packs from formats 5 through 15.
+* The native build and unpacked Linux distribution each matched
+  576 voice cases against the corresponding baseline, including
+  47,459,046 WAV bytes and 853,527 event bytes. The native build
+  also matched [14,508 language case comparisons](#comparing-speech-on-the-language-cases).
+  The undefined-behavior checks covered the normal 4,836 cases,
+  the voice sweep and 150 stage traces.
+* The default, `-Dprocedural` (7,998,680 bytes) and
+  `-Dfuse-rules=false` (10,647,400 bytes) builds each matched all
+  150 stage traces, 15 recordings and 576 voice cases. Four smaller
+  installations matched another 192 voice cases and 60 traces.
+* The x86-64 Linux distribution passed all 208 tests with ECI and
+  Speech Dispatcher. All 91 Python tests passed with a native install.
+  A clean source build without `.clm` files or `tests/expected`
+  reproduced the native library and `rules.txt` byte for byte.
+  The static archive embeds Zig cache paths for the object names.
+  Across three installation prefixes the archives matched after
+  normalizing those paths in the archive name table.
+  The public headers and all 39 exports are unchanged. Recompile
+  tools using the [private name arrays](#names-and-phrase-codes).
+* Under QEMU, Linux x86 (8,024,212 bytes) and AArch64 (7,987,920)
+  matched all 150 stage traces and 15 recordings. The Linux 7.3.9
+  kernel self-test matched all five speech hashes. A separate
+  [Speakup run](../port/linux-kernel/tests/scenarios/features.script)
+  through the last synthesizer switch returned index 5, closed the
+  audio device on handover and resumed playback after takeback.
+  The run ended before the panic test.
+* The Windows DLL (8,172,544 bytes) and UEFI archive (8,923,176)
+  were cross-compiled only. The NVDA driver test ran on the host.
+
+### Earlier release measurements
+
 The all-language shared library fell by **509,232 bytes (5.36%)**
 from `7b99f18` to `1cb3ff5`. These are x86-64 Linux builds with Zig
 0.17.1, `-Doptimize=ReleaseSmall -Dwerror` and no system C compiler
