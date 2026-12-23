@@ -1470,6 +1470,43 @@ In nine rounds opening the other locale first, the second open
 went from 137.8 to 132.0 ms for US English and 133.2 to 142.6 ms
 for British English. Times vary with machine load.
 
+### English spelling and sound alignment
+
+Of the 125,651 US spellings, 33,177 extend the previous spelling.
+Only 16,517 also extend the previous pronunciation. In a trial with
+regular endings (including plurals, possessives and past tense), the
+predicted edit was exact 14,424 times. A separate match flag for each
+candidate and literal exceptions reduced the isolated compressed
+pronunciation stream from 366,661 to 352,626 bytes.
+
+[Aligning the entire spelling](FORMATS.md#31-embedded-language-families)
+works better. The host chooses how to assign each phone to a letter
+with a minimum-cost alignment. It favours common sounds, digraphs,
+silent letters and occasional pairs of sounds for one letter. It
+keeps all stress and syllable marks. A poor alignment can cost
+extra bytes, but every selected fragment still comes from the
+original reading. Only 41 readings, including abbreviations like
+*BMW*, need a full literal because they have more than two phones per
+letter. There are 8,736 choices across 2,092 occupied contexts.
+
+| Isolated US pronunciation column | Compressed bytes |
+|---|---:|
+| Prefix lengths and packed phones | 366,661 |
+| Regular endings and exceptions | 352,626 |
+| Choices by current letter | 243,455 |
+| Current and next letters | 205,913 |
+| Also distinguish start, double, after vowel and other | 185,600 |
+| Four-bit choices and three-byte fragments in the release build | 176,704 |
+
+The native library went from 8,828,264 bytes at `c46f057` to 8,641,400.
+The English family LZMA1 stream went from 778,956 to 589,219 bytes.
+In 13 paired rounds pinned to a single CPU, first open went from
+172.6 to 170.6 ms for US English and 179.7 to 177.2 ms for British
+English. Warm speech went from 4.64 to 4.52 and 3.22 to 3.15 ms,
+respectively. Anonymous memory after opening British English fell
+from 3,532 to 3,304 KiB as the deferred US dictionary is smaller.
+The two decoded dictionaries and every lookup stayed identical.
+
 ### Sorted Chinese and Japanese dictionaries
 
 The [ranked differences](FORMATS.md#31-embedded-language-families)

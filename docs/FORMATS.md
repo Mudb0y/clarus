@@ -218,6 +218,7 @@ deferred rewrite script reads its pronunciations directly from the
 immutable pool. The reader skips spelling records and resets the
 phone prefix at each block head. Otherwise the script keeps a private
 copy of the base pronunciation stream from the temporary LZMA1 buffer.
+For a base encoded by spelling, that copy includes the spelling column.
 If the saved data and bookkeeping would take as much space as the
 section or allocation fails, the loader expands the section at once.
 
@@ -621,8 +622,8 @@ search string must have at least one byte. Up to 64 rules used at least eight ti
 are chosen by frequency. Instructions copy a base pronunciation (0), skip one (1), insert
 a target literal (2), consume a base entry and emit a literal (3), or consume a base entry
 and apply rule `opcode - 4`. Literals use the previous target as the prefix reference.
-Only the immediately preceding `LEX_V2` or `LEX_SHORT` pronunciation stream can
-supply the base.
+The base must be the immediately preceding `LEX_V2`, `LEX_SHORT` or
+`LEX_LETTERS` section.
 
 **Short lexicons.** Section codecs `LEX_SHORT` (9) and `LEX_SHORT_RULES` (10)
 keep the 32-byte `CLLX` header and three little-endian 32-bit lengths for
@@ -641,6 +642,39 @@ For example, the first symbol of `.1kat` includes the k and its stress.
 `LEX_SHORT_RULES` uses the ordinary rewrite stream above. Rewrites see
 the restored bytes. Dictionaries with tags, other alphabets or larger
 fields can still use the original codecs.
+
+**English spelling alignment.** Codec `LEX_LETTERS` (11) keeps the short
+header and spelling column. The [compiler](../tools/datac/dc_align.h)
+aligns each dictionary reading to its spelling. Each letter contributes
+zero, one or two symbols in the short phone alphabet. For example, the
+two sounds of x can travel together, and the final e of *hope* can be
+silent. Each context gets a list of the fragments that actually occur,
+most frequent first. The stream specifies the exact choice for every
+letter that needs one. These choices do not affect unknown words.
+
+A context combines the preceding position (start, repeated letter,
+after a vowel including y, or other), the current letter, and the next
+letter or end. The alphabet is apostrophe followed by a–z. End sorts
+last. The context index is `(position * 27 + current) * 28 + next`.
+The pronunciation column holds, in order,
+
+1. A little-endian 32-bit count of letter choices to read.
+2. One byte per context giving the length of its list, 3,024 bytes in all.
+3. All lists in context order. Each fragment has a one-byte length and
+   two symbol bytes, padded with zeroes.
+4. One four-bit code per reading giving how many letters to drop from
+   the shared spelling prefix. For another variant the shared part is
+   the whole word. Retain the previous alignment up to that point.
+5. The indicated number of four-bit list indices, one per remaining
+   letter. Each four-bit column starts in the low nibble of a new byte.
+6. Escape bytes in decoding order. A nibble of 15 takes its full value
+   from here. A drop of 255 gives a literal reading, a byte count and
+   that many packed phones. It consumes no list indices and leaves no
+   reusable alignment.
+
+The decoder reconstructs the original packed readings before applying
+the 16-word block boundaries. A British-first load can walk this same
+stream directly to obtain the inputs to its pronunciation rewrites.
 
 **Lookup in packed pronunciation blocks.** The embedded English
 lexicons can use `CLLX` version 3. Standalone packs keep version 2.

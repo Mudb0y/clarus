@@ -11,6 +11,7 @@
 
 #include "pack/clm_int.h"
 #include "pack/filter.h"
+#include "pack/lex_letters.h"
 #include "pack/schema.h"
 #include "pack/tree.h"
 #include "test.h"
@@ -1980,8 +1981,87 @@ static void test_lex_short(void)
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof short_pair), CLARUS_E_DATA);
 }
 
-/* Both dictionaries need the first pronunciation column. Reopen
-   them in either order after the temporary family buffer is gone. */
+/* A letter can supply two sounds or be silent. The second reading
+   of x is literal, so xy must restart the alignment. Both xy and xyz
+   then lend their entire readings to the following spelling. */
+static void test_lex_letters(void)
+{
+    enum { K = 128 + 'k' - 64, S = 's' - 64, Z = 'z' - 64, I = 'i' - 64 };
+    static const uint8_t entries[] = {
+        1, 'x', 0x82, K, S, 1, 128 + Z,
+        0x11, 'y', 3, K, S, I,
+        0x21, 'z', 0x31, Z,
+        0x31, 'z', 0x40
+    };
+    static const uint8_t words[] = { 160, 'x', 128, 'y', 128, 'z', 128, 'z' };
+    static const uint8_t choices[] = {
+        2, K, S,                 /* xy at word start */
+        1, Z, 0, 2, K, S,        /* final x at word start */
+        0, 0, 0,                 /* final z after z */
+        1, Z, 0,                 /* final z after y */
+        1, I, 0,                 /* final y after x */
+        0xf0, 1, 0, 1, 0, 0,     /* five prefix drops and five ranks */
+        LX_LITERAL, 1, 128 + Z
+    };
+    enum {
+        RAW = 36 + sizeof entries, PAD = (RAW + 7) & ~7, HEAD = 44 + sizeof words,
+        PREFIX = HEAD + 4 + LX_CONTEXTS, BASE = PREFIX + sizeof choices, NEXT = HEAD + 6
+    };
+    uint8_t raw[2 * PAD] = { 0 }, pair[26 + BASE + NEXT] = { 0 }, out[sizeof raw];
+    memcpy(raw, "CLLX", 4);
+    put32(raw + 4, 3);
+    put32(raw + 8, RAW);
+    put32(raw + 12, 4);
+    put32(raw + 16, 5);
+    put32(raw + 20, 4);
+    put32(raw + 24, 1);
+    put32(raw + 32, 36);
+    memcpy(raw + 36, entries, sizeof entries);
+    memcpy(raw + PAD, raw, PAD);
+
+    memcpy(pair, CLARUS_PK_FILT_MAGIC, 4);
+    put32(pair + 4, 2);
+    pair[8] = CLARUS_PK_CODEC_LEX_LETTERS;
+    put32(pair + 9, RAW);
+    put32(pair + 13, BASE);
+    pair[17] = CLARUS_PK_CODEC_LEX_SHORT_RULES;
+    put32(pair + 18, RAW);
+    put32(pair + 22, NEXT);
+    uint8_t *base = pair + 26, *next = base + BASE;
+    memcpy(base, raw, 32);
+    put32(base + 32, sizeof words);
+    put32(base + 40, BASE - HEAD);
+    memcpy(base + 44, words, sizeof words);
+    put32(base + HEAD, 5);
+    uint8_t *counts = base + HEAD + 4;
+    counts[24 * 28 + 25] = 1;
+    counts[24 * 28 + 27] = 2;
+    counts[(27 + 26) * 28 + 27] = 1;
+    counts[(54 + 26) * 28 + 27] = 1;
+    counts[(81 + 25) * 28 + 27] = 1;
+    memcpy(base + PREFIX, choices, sizeof choices);
+    memcpy(next, base, HEAD);
+    put32(next + 40, 6);
+    memset(next + HEAD + 1, LEX_COPY, 5);
+    fuzz_cf01(pair, sizeof pair, raw, sizeof raw, 3500);
+
+    uint8_t *codes = base + PREFIX + 18;
+    codes[3] = 2;  /* rank exceeds the choices for x */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    codes[3] = 1;
+    codes[1] = 0;  /* a literal has no letter prefix to share */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    codes[1] = 1;
+    codes[7] = 2;  /* truncated literal */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    codes[7] = 1;
+    base[PREFIX + 6] = 3;  /* too many phones for one letter */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    base[PREFIX + 6] = 2;
+    put32(base + HEAD, UINT32_MAX);
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+}
+
 /* A resident base survives release of the temporary family input.
    The first word has two variants, and word 17 resets the prefix.
    Copying the original input column would make deferral too large. */
@@ -2048,6 +2128,8 @@ static void test_resident_lex(void)
     CHECK(memcmp(out, raw, PAD) == 0 && memcmp(out + PAD, raw, PAD) == 0);
 }
 
+/* Both dictionaries need the first pronunciation column. Reopen
+   them in either order after the temporary family buffer is gone. */
 static void test_deferred_lex(void)
 {
     enum { RAW = 341, PAD = 344, HEAD = 46, BASE = HEAD + 103, NEXT = HEAD + 2 };
@@ -2246,6 +2328,7 @@ int main(void)
     test_matrix();
     test_lex_v2();
     test_lex_short();
+    test_lex_letters();
     test_deferred_lex();
     test_resident_lex();
     test_weights();

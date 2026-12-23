@@ -10,6 +10,7 @@
 
 #include "base/utf8.h"
 #include "datac_int.h"
+#include "dc_align.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/lex_prefix.h"
@@ -2795,6 +2796,159 @@ static bool short_lexicon(const fbuf *lex, bool rules, fbuf *out)
     return true;
 }
 
+/* ---- English spelling and sound alignment ----------------------------------------------------- */
+
+typedef struct letter_choice {
+    letter_part part;
+    uint32_t count;
+} letter_choice;
+
+typedef struct letter_row {
+    letter_choice *choices;
+    unsigned n;
+} letter_row;
+
+typedef struct letter_output {
+    fbuf keep, ranks, extra;
+    uint32_t readings, symbols, literals;
+} letter_output;
+
+static int letter_choice_order(const void *pa, const void *pb)
+{
+    const letter_choice *a = pa, *b = pb;
+    if (a->count != b->count)
+        return a->count > b->count ? -1 : 1;
+    return memcmp(&a->part, &b->part, sizeof a->part);
+}
+
+static void letter_code(fbuf *codes, uint32_t pos, unsigned code, fbuf *extra)
+{
+    if (code >= LX_ESCAPE) {
+        fb_put(extra, (uint8_t)code);
+        code = LX_ESCAPE;
+    }
+    if (pos & 1u)
+        codes->data[codes->len - 1] |= (uint8_t)(code << 4);
+    else
+        fb_put(codes, (uint8_t)code);
+}
+
+/* Count exact readings by context, then emit the position of each
+   reading in its list. Only a shared spelling with an identical
+   alignment can reuse a previous sound, including its stress. */
+static bool letter_pass(const uint8_t *lex, letter_row *rows, letter_output *out)
+{
+    letter_part prev[LX_GRAPHEMES], parts[LX_GRAPHEMES];
+    lex_cursor c;
+    bool aligned = false;
+    lex_begin(&c, lex);
+    for (uint32_t j = 0; j < dcf_rd32(lex + 16); j++) {
+        unsigned shared = c.variants ? c.len : c.words[0];
+        if (!lex_advance(&c) || c.len > LX_GRAPHEMES)
+            return false;
+        for (unsigned i = 0; i < c.len; i++)
+            if (clarus_letter(c.word[i]) >= LX_LETTERS)
+                return false;
+        uint8_t phone[CLARUS_LX_PHONES];
+        unsigned n = clarus_pack_phones(c.pron.value, c.pron.len, phone, sizeof phone);
+        if (!n)
+            return false;
+        if (!align_phones(c.word, c.len, phone, n, parts)) {
+            if (out) {
+                letter_code(&out->keep, out->readings++, LX_LITERAL, &out->extra);
+                fb_put(&out->extra, (uint8_t)n);
+                fb_put_bytes(&out->extra, phone, n);
+                out->literals++;
+            }
+            aligned = false;
+            continue;
+        }
+
+        unsigned keep = 0;
+        while (aligned && keep < shared && !memcmp(parts + keep, prev + keep, sizeof *parts))
+            keep++;
+        if (out)
+            letter_code(&out->keep, out->readings++, shared - keep, &out->extra);
+        for (unsigned i = keep; i < c.len; i++) {
+            unsigned group = clarus_letter_group(c.word, c.len, i);
+            if (group >= LX_CONTEXTS)
+                return false;
+            letter_row *row = &rows[group];
+            unsigned rank = 0;
+            while (rank < row->n && memcmp(&row->choices[rank].part, &parts[i], sizeof *parts))
+                rank++;
+            if (out) {
+                if (rank == row->n || out->symbols == UINT32_MAX)
+                    return false;
+                letter_code(&out->ranks, out->symbols++, rank, &out->extra);
+            } else {
+                if (rank == row->n) {
+                    if (rank >= 255)
+                        return false;
+                    row->n++;
+                    row->choices = dc_grow(row->choices, row->n * sizeof *row->choices);
+                    row->choices[rank] = (letter_choice){ parts[i], 0 };
+                }
+                row->choices[rank].count++;
+            }
+        }
+        memcpy(prev, parts, sizeof *prev * c.len);
+        aligned = true;
+    }
+    return true;
+}
+
+static bool encode_letters(const fbuf *lex, const fbuf *compact, fbuf *out, uint32_t *literals)
+{
+    if (dcf_rd32(lex->data + 4) != CLARUS_LX_PREFIX_VERSION)
+        return false;
+    letter_row *rows = calloc(LX_CONTEXTS, sizeof *rows);
+    if (!rows)
+        return false;
+    letter_output codes = { 0 };
+    bool ok = false;
+    if (!letter_pass(lex->data, rows, NULL))
+        goto done;
+    unsigned total = 0;
+    for (unsigned i = 0; i < LX_CONTEXTS; i++) {
+        total += rows[i].n;
+        if (rows[i].n > 1)
+            qsort(rows[i].choices, rows[i].n, sizeof(letter_choice), letter_choice_order);
+    }
+    if (total > UINT16_MAX || !letter_pass(lex->data, rows, &codes))
+        goto done;
+
+    size_t start = 44u + (size_t)dcf_rd32(compact->data + 32);
+    fb_put_bytes(out, compact->data, start);
+    fb_put32(out, codes.symbols);
+    for (unsigned i = 0; i < LX_CONTEXTS; i++)
+        fb_put(out, (uint8_t)rows[i].n);
+    for (unsigned i = 0; i < LX_CONTEXTS; i++) {
+        for (unsigned j = 0; j < rows[i].n; j++) {
+            const letter_part *p = &rows[i].choices[j].part;
+            fb_put(out, p->n);
+            fb_put_bytes(out, p->phone, 2);
+        }
+    }
+    fb_put_bytes(out, codes.keep.data, codes.keep.len);
+    fb_put_bytes(out, codes.ranks.data, codes.ranks.len);
+    fb_put_bytes(out, codes.extra.data, codes.extra.len);
+    if (out->len >= compact->len)
+        goto done;
+    dcf_wr32(out->data + 40, (uint32_t)(out->len - start));
+    *literals = codes.literals;
+    ok = true;
+
+done:
+    for (unsigned i = 0; i < LX_CONTEXTS; i++)
+        free(rows[i].choices);
+    free(rows);
+    free(codes.keep.data);
+    free(codes.ranks.data);
+    free(codes.extra.data);
+    return ok;
+}
+
 /* The first ten matrices of some version 3 spelling sections have
    signed six-bit weights. The transition matrix has a wider range.
    Leave it, the scales, the biases and the vocabulary in LZMA. */
@@ -3572,7 +3726,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
            independently of which compressed forms pass the round trip. */
         bool primary = codec == CLARUS_PK_CODEC_LEX_V2;
         bool sibling = codec == CLARUS_PK_CODEC_LEX_RULES;
-        fbuf compact = { 0 };
+        fbuf compact = { 0 }, letters = { 0 };
         const fbuf *payload = &tmp;
         if ((primary || sibling) && short_lexicon(&tmp, sibling, &compact)) {
             uint8_t short_id = sibling ? CLARUS_PK_CODEC_LEX_SHORT_RULES : CLARUS_PK_CODEC_LEX_SHORT;
@@ -3581,6 +3735,16 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
                 codec = short_id;
                 payload = &compact;
             }
+        }
+        uint32_t literals = 0;
+        if (codec == CLARUS_PK_CODEC_LEX_SHORT && encode_letters(&tmp, &compact, &letters, &literals) &&
+            verify_section_codec(CLARUS_PK_CODEC_LEX_LETTERS, sec, slen, letters.data, letters.len,
+                                 NULL, 0, NULL, 0)) {
+            codec = CLARUS_PK_CODEC_LEX_LETTERS;
+            payload = &letters;
+            if (report)
+                fprintf(report, "%s dictionary spelling alignment, %u literal readings, %zu -> %zu bytes\n",
+                        sections[i].name, (unsigned)literals, compact.len, letters.len);
         }
         fb_put(&dir, codec);
         fb_put32(&dir, slen);
@@ -3591,6 +3755,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
             fb_put32(&dir, slen);
             fb_put_bytes(&pay, sec, slen);
         }
+        free(letters.data);
         free(compact.data);
         free(base.data);
         base = primary ? tmp : (fbuf){ 0 };

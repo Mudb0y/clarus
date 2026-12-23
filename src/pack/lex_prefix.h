@@ -73,13 +73,9 @@ static inline unsigned clarus_prefix_suffix(const uint8_t *suffix, unsigned keep
     return bytes + add;
 }
 
-static inline unsigned clarus_prefix_entry(clarus_lx_prefix *prev, const uint8_t *p,
-                                           unsigned len, bool more, uint8_t *out, size_t room)
+static inline unsigned clarus_prefix_packed(clarus_lx_prefix *prev, const uint8_t *phone,
+                                            unsigned n, bool more, uint8_t *out, size_t room)
 {
-    uint8_t phone[CLARUS_LX_PHONES];
-    unsigned n = clarus_pack_phones(p, len, phone, sizeof phone);
-    if (!n)
-        return 0;
     unsigned keep = 0;
     while (keep < n && keep < prev->n && phone[keep] == prev->phone[keep])
         keep++;
@@ -90,6 +86,16 @@ static inline unsigned clarus_prefix_entry(clarus_lx_prefix *prev, const uint8_t
     memcpy(prev->phone + keep, phone + keep, add);
     prev->n = (uint8_t)n;
     return bytes;
+}
+
+static inline unsigned clarus_prefix_entry(clarus_lx_prefix *prev, const uint8_t *p,
+                                           unsigned len, bool more, uint8_t *out, size_t room)
+{
+    uint8_t phone[CLARUS_LX_PHONES];
+    unsigned n = clarus_pack_phones(p, len, phone, sizeof phone);
+    if (!n)
+        return 0;
+    return clarus_prefix_packed(prev, phone, n, more, out, room);
 }
 
 #endif
