@@ -17,7 +17,7 @@ static int letter_name(const ja_ids *ids, const ja_dict *d, uint32_t c, ja_mora 
     for (size_t i = 0; i < 2; i++) {
         ja_morph m;
         if (ja_dict_best(d, &keys[i], 1, &m) && m.pron != NULL && m.npron > 0)
-            return ja_kana_morae_utf8(ids, m.pron, m.npron, out, cap);
+            return ja_reading_morae(ids, &m, out, cap);
     }
     return 0;
 }

@@ -212,7 +212,7 @@ int ja_morae_close(const ja_ids *ids, ja_mora *mo, int n)
     return o;
 }
 
-int ja_kana_morae_utf8(const ja_ids *ids, const uint8_t *s, size_t n, ja_mora *out, size_t cap)
+int ja_kana_bytes(const ja_ids *ids, const uint8_t *s, size_t n, bool compact, ja_mora *out, size_t cap)
 {
     /* The decoded code points, on the scratch stack (base/scratch.h). */
     size_t mark = clarus_scratch_mark();
@@ -225,7 +225,9 @@ int ja_kana_morae_utf8(const ja_ids *ids, const uint8_t *s, size_t n, ja_mora *o
     for (size_t i = 0; i < n && k < 256;) {
         uint32_t c = s[i];
         size_t len = 1;
-        if (c >= 0xE0 && i + 2 < n) {
+        if (compact) {
+            c += CLARUS_PK_KANA;
+        } else if (c >= 0xE0 && i + 2 < n) {
             c = ((c & 0x0F) << 12) | ((uint32_t)(s[i + 1] & 0x3F) << 6) | (s[i + 2] & 0x3F);
             len = 3;
         } else if (c >= 0xC0 && i + 1 < n) {

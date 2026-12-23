@@ -966,7 +966,7 @@ static int suffix_frequency(const void *pa, const void *pb)
    fields. Give frequent combinations small indices and keep related
    entries together in the index stream. Class order is also useful
    when choosing a typical cost for each class. */
-static bool group_suffix(fbuf *tail, const uint8_t *keys, uint32_t n, uint32_t *order)
+static bool group_suffix(fbuf *tail, const uint8_t *keys, uint32_t n, uint32_t *order, uint16_t *ids)
 {
     enum { LIMIT = 4096 };
     suffix_row *rows = dc_grow(NULL, (size_t)n * sizeof *rows);
@@ -1014,6 +1014,8 @@ static bool group_suffix(fbuf *tail, const uint8_t *keys, uint32_t n, uint32_t *
     for (unsigned shift = 0; shift <= 8; shift += 8)
         for (uint32_t i = 0; i < n; i++)
             fb_put(&encoded, (uint8_t)(ranks[order[i]] >> shift));
+    if (ids)
+        memcpy(ids, ranks, (size_t)n * sizeof *ids);
     free(tail->data);
     *tail = encoded;
     ok = true;
@@ -1132,6 +1134,131 @@ static uint32_t field_page(uint32_t page, const uint8_t *s, size_t n)
         page = cp >> 7;
     }
     return page;
+}
+
+/* Compile the original text directly, independently of the filter
+   decoder. Keep class identities, costs, readings and accent fields in
+   source order. The filter round trip compares every byte against this
+   layout. A dictionary outside this subset keeps its ordinary text. */
+uint8_t *dc_compact_readings(const uint8_t *data, uint32_t *bytes)
+{
+    const clarus_pk_table *t = (const clarus_pk_table *)data;
+    size_t header = sizeof *t + 2 * sizeof(clarus_pk_col);
+    if (*bytes < header || t->cells != CLARUS_PK_TABLE_V2 || t->pool != sizeof *t ||
+        t->ncol != 2 || t->nrow < 1024 || t->nrow > (1u << 22))
+        return NULL;
+    const clarus_pk_col *col = (const clarus_pk_col *)(data + t->pool);
+    const clarus_pk_col *c = &col[1];
+    if (col[0].mode != CLARUS_PK_COL_BLOCKED || col[0].param > 6 ||
+        c->mode != CLARUS_PK_COL_BLOCKED || c->param > 6 ||
+        col[0].index_off != header ||
+        col[0].data_off != header + 4u * (((t->nrow - 1) >> col[0].param) + 1) ||
+        c->index_off < col[0].data_off || c->index_off - col[0].data_off != col[0].pool_off ||
+        c->data_off != (size_t)c->index_off + 4u * (((t->nrow - 1) >> c->param) + 1) ||
+        c->data_off > *bytes || c->pool_off != *bytes - c->data_off)
+        return NULL;
+
+    fbuf keys = { 0 }, tail = { 0 }, row = { 0 }, out = { 0 };
+    uint16_t *ids = NULL;
+    uint32_t *order = NULL;
+    uint8_t *result = NULL;
+    const uint8_t *stream = data + c->data_off;
+    size_t pos = 0;
+    uint32_t entries = 0;
+    fb_put_bytes(&out, data, c->data_off);
+    for (uint32_t r = 0; r < t->nrow; r++) {
+        uint32_t len;
+        if (!(r & ((1u << c->param) - 1))) {
+            uint32_t off = (uint32_t)(out.len - c->data_off);
+            uint32_t index = c->index_off + 4u * (r >> c->param);
+            if (dcf_rd32(data + index) != pos)
+                goto done;
+            memcpy(out.data + index, &off, sizeof off);
+        }
+        if (!dcf_rd_uleb(stream, c->pool_off, &pos, &len) || !len || len > c->pool_off - pos ||
+            memchr(stream + pos, 0, len))
+            goto done;
+        const uint8_t *s = stream + pos, *end = s + len;
+        pos += len;
+        row.len = 0;
+        unsigned count = 0;
+        for (;;) {
+            const uint8_t *semi = memchr(s, ';', (size_t)(end - s));
+            const uint8_t *stop = semi ? semi : end;
+            const uint8_t *field[7];
+            int16_t left, right, cost;
+            if (++count > 255 || ++entries > (1u << 22))
+                goto done;
+            field[0] = s;
+            for (unsigned j = 1; j < 7; j++) {
+                const uint8_t *bar = memchr(field[j - 1], '|', (size_t)(stop - field[j - 1]));
+                if (!bar)
+                    goto done;
+                field[j] = bar + 1;
+            }
+            if (memchr(field[6], '|', (size_t)(stop - field[6])) ||
+                !parse_canon_i16(field[0], (size_t)(field[1] - field[0] - 1), &left) ||
+                !parse_canon_i16(field[1], (size_t)(field[2] - field[1] - 1), &right) ||
+                !parse_canon_i16(field[2], (size_t)(field[3] - field[2] - 1), &cost) ||
+                left != right || left < 0 || left >= SEMIPIPE_CLASSES)
+                goto done;
+            size_t n = (size_t)(field[4] - field[3] - 1);
+            if (n > 31 * 3 || (n && field_page(0, field[3], n) != (CLARUS_PK_KANA >> 7)))
+                goto done;
+            fb_put16(&keys, (uint16_t)left);
+            fb_put16(&row, (uint16_t)(left | ((n / 3) << CLARUS_PK_CLASS_BITS)));
+            fb_put16(&row, (uint16_t)cost);
+            fb_put16(&row, 0);
+            for (size_t j = 0; j < n; j += 3)
+                fb_put(&row, (uint8_t)(((field[3][j + 1] & 1u) << 6) | (field[3][j + 2] & 63u)));
+            fb_put_bytes(&tail, field[4], (size_t)(stop - field[4]));
+            fb_put(&tail, 0);
+            if (!semi)
+                break;
+            s = semi + 1;
+        }
+        fb_put_uleb(&out, (uint32_t)row.len);
+        fb_put_bytes(&out, row.data, row.len);
+        if (out.len >= *bytes)
+            goto done;
+    }
+    if (pos != c->pool_off || entries < 16384)
+        goto done;
+    order = dc_grow(NULL, (size_t)entries * sizeof *order);
+    ids = dc_grow(NULL, (size_t)entries * sizeof *ids);
+    if (!group_suffix(&tail, keys.data, entries, order, ids))
+        goto done;
+
+    /* Assign the shared accent references after counting their uses. */
+    pos = c->data_off;
+    for (uint32_t r = 0, i = 0; r < t->nrow; r++) {
+        uint32_t len;
+        if (!dcf_rd_uleb(out.data, out.len, &pos, &len))
+            goto done;
+        for (size_t end = pos + len; pos < end; i++) {
+            memcpy(out.data + pos + 4, &ids[i], 2);
+            pos += CLARUS_PK_ANALYSIS + (dcf_rd16(out.data + pos) >> CLARUS_PK_CLASS_BITS);
+        }
+    }
+    clarus_pk_col *value = (clarus_pk_col *)(out.data + t->pool) + 1;
+    value->mode = CLARUS_PK_COL_ANALYSES;
+    value->nuniq = (uint16_t)dcf_rd16(tail.data);
+    value->pool_off = (uint32_t)(out.len - c->data_off);
+    fb_put_bytes(&out, tail.data + 2, tail.len - 2u - entries * 2u);
+    if (out.len < *bytes) {
+        result = out.data;
+        out.data = NULL;
+        *bytes = (uint32_t)out.len;
+    }
+
+done:
+    free(ids);
+    free(order);
+    free(out.data);
+    free(row.data);
+    free(keys.data);
+    free(tail.data);
+    return result;
 }
 
 static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t nrow, fbuf *out)
@@ -1361,7 +1488,7 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
 
     if (group) {
         order = dc_grow(NULL, (size_t)nent * sizeof *order);
-        if (group_suffix(&fbufs[K - 1], fbufs[0].data, nent, order)) {
+        if (group_suffix(&fbufs[K - 1], fbufs[0].data, nent, order, NULL)) {
             fmode[K - 1] = FMODE_GROUPED_TAIL;
         } else {
             free(order);
@@ -2696,6 +2823,16 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
         } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
                    encode_lex_v2(sec, slen, &tmp)) {
             cand = CLARUS_PK_CODEC_LEX_V2;
+        } else if (sections[i].source) {
+            /* The key, class, cost, reading and accent streams remain
+               identical. Only the output layout in the header changes. */
+            size_t header = sizeof(clarus_pk_table) + 2 * sizeof(clarus_pk_col);
+            if (encode_table_v2(sections[i].source, sections[i].source_size, &tmp) &&
+                verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, sections[i].source,
+                                     sections[i].source_size, tmp.data, tmp.len, NULL, 0, NULL, 0)) {
+                memcpy(tmp.data, sec, header);
+                cand = CLARUS_PK_CODEC_TABLE_V2;
+            }
         } else if (slen >= sizeof(clarus_pk_table) &&
                    dcf_rd32(sec + 8u) == CLARUS_PK_TABLE_V2 &&
                    encode_table_v2(sec, slen, &tmp)) {

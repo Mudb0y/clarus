@@ -1320,7 +1320,7 @@ struct semipipe_tmp {
 };
 
 /* Keep the last nonempty field. A missing reading leaves it intact. */
-static int read_page_field(struct semipipe_tmp *t, unsigned f, const uint8_t **text, size_t *len)
+static int read_page_field(struct semipipe_tmp *t, unsigned f, bool compact, const uint8_t **text, size_t *len)
 {
     const uint8_t *p = t->fp[f], *end = t->fend[f];
     if (p == end || *p < 128)
@@ -1330,15 +1330,18 @@ static int read_page_field(struct semipipe_tmp *t, unsigned f, const uint8_t **t
         t->fp[f] = p;
         return CLARUS_E_OK;
     }
-    size_t n = 3u * (keep - 128u);
+    size_t n = (compact ? 1u : 3u) * (keep - 128u);
     if (n > t->fprev_len[f])
         return CLARUS_E_DATA;
     if (!t->fprev[f] && !grow_buf(&t->fprev[f], &t->fprev_cap[f], 3 * FIELD_PAGE_LIMIT))
         return CLARUS_E_NOMEM;
     while (p < end && *p < 128) {
-        if (n == 3 * FIELD_PAGE_LIMIT)
+        if (n == (compact ? 31u : 3u * FIELD_PAGE_LIMIT))
             return CLARUS_E_DATA;
-        n += clarus_utf8_put(t->page[f] + *p++, t->fprev[f] + n);
+        if (compact)
+            t->fprev[f][n++] = *p++;
+        else
+            n += clarus_utf8_put(t->page[f] + *p++, t->fprev[f] + n);
     }
     if (!n)
         return CLARUS_E_DATA;
@@ -1346,6 +1349,22 @@ static int read_page_field(struct semipipe_tmp *t, unsigned f, const uint8_t **t
     t->fprev_len[f] = *len = n;
     *text = t->fprev[f];
     return CLARUS_E_OK;
+}
+
+static bool read_cost_delta(struct semipipe_tmp *t, unsigned f, unsigned key, unsigned entry, uint16_t *cost)
+{
+    size_t used = 0;
+    uint32_t delta;
+
+    if (!fl_rd_uleb(t->fp[f], (size_t)(t->fend[f] - t->fp[f]), &used, &delta) || delta > UINT16_MAX)
+        return false;
+    t->fp[f] += used;
+    uint16_t value = (uint16_t)((entry ? t->last[f] : t->first[f]) + clm_zz_decode(delta));
+    if (!entry)
+        t->first[f] = value;
+    t->last[f] = value;
+    *cost = (uint16_t)(fl_rd16(t->cost_base[f] + 2u * key) + value);
+    return true;
 }
 
 /* Validate the class stream and every row boundary in the same pass
@@ -1493,6 +1512,11 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         }
     }
 
+    bool compact = cd->mode == CLARUS_PK_COL_ANALYSES;
+    if (compact && (!packed || K != 5 || fmode[1] != FMODE_COPY_PREV ||
+                    fmode[2] != FMODE_COST_DELTA || fmode[3] != FMODE_UTF8_PAGE ||
+                    t->page[3] != CLARUS_PK_KANA))
+        return CLARUS_E_DATA;
     if (fmode[K - 1] == FMODE_GROUPED_TAIL) {
         const uint8_t *p = fp[K - 1];
         size_t len = (size_t)(fend[K - 1] - p);
@@ -1510,6 +1534,12 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         uint32_t bytes = fl_rd16(offsets + 2u * distinct);
         if (header + bytes + (uint64_t)nent * 2u != len)
             return CLARUS_E_DATA;
+        if (compact) {
+            size_t at = (size_t)cd->data_off + cd->pool_off;
+            if (distinct != cd->nuniq || header - 2u + bytes != raw_len - at)
+                return CLARUS_E_DATA;
+            memcpy(dst + at, offsets, raw_len - at);
+        }
         text = p + header;
         fp[K - 1] = text + bytes;
         next = malloc(SEMIPIPE_CLASSES * sizeof *next);
@@ -1548,6 +1578,32 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                 }
                 uint32_t grouped = next ? next[key]++ : eidx;
 
+                if (compact) {
+                    const uint8_t *reading = NULL;
+                    size_t n = 0;
+                    uint16_t cost;
+                    unsigned accent = fp[4][grouped] | ((unsigned)fp[4][(size_t)nent + grouped] << 8);
+                    if (accent >= distinct || !read_cost_delta(t, 2, key, e, &cost)) {
+                        rc = CLARUS_E_DATA;
+                        goto done;
+                    }
+                    rc = read_page_field(t, 3, true, &reading, &n);
+                    if (rc != CLARUS_E_OK)
+                        goto done;
+                    if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + CLARUS_PK_ANALYSIS + n)) {
+                        rc = CLARUS_E_NOMEM;
+                        goto done;
+                    }
+                    fl_wr16(rowbuf + rlen, (uint16_t)(key | (n << CLARUS_PK_CLASS_BITS)));
+                    fl_wr16(rowbuf + rlen + 2, cost);
+                    fl_wr16(rowbuf + rlen + 4, (uint16_t)accent);
+                    rlen += CLARUS_PK_ANALYSIS;
+                    if (n)
+                        memcpy(rowbuf + rlen, reading, n);
+                    rlen += n;
+                    continue;
+                }
+
                 if (e > 0) {
                     if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + 1u)) {
                         rc = CLARUS_E_NOMEM;
@@ -1577,7 +1633,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                         sn = (size_t)(z - fp[f]);
                         fp[f] = z + 1;
                     } else if (fmode[f] == FMODE_UTF8_PAGE) {
-                        rc = read_page_field(t, f, &sp, &sn);
+                        rc = read_page_field(t, f, false, &sp, &sn);
                         if (rc != CLARUS_E_OK)
                             goto done;
                     } else if (fmode[f] == FMODE_STR_FC) {
@@ -1616,20 +1672,12 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                         sn = fl_fmt_i16(v, numbuf[f]);
                         sp = numbuf[f];
                     } else if (fmode[f] == FMODE_COST_DELTA) {
-                        size_t used = 0;
-                        uint32_t delta;
-
-                        if (!fl_rd_uleb(fp[f], (size_t)(fend[f] - fp[f]), &used, &delta) || delta > UINT16_MAX) {
+                        uint16_t cost;
+                        if (!read_cost_delta(t, f, key, e, &cost)) {
                             rc = CLARUS_E_DATA;
                             goto done;
                         }
-                        fp[f] += used;
-                        uint16_t value = (uint16_t)((e ? t->last[f] : t->first[f]) + clm_zz_decode(delta));
-                        if (!e)
-                            t->first[f] = value;
-                        t->last[f] = value;
-                        uint16_t base = fl_rd16(t->cost_base[f] + 2u * key);
-                        sn = fl_fmt_i16((int16_t)(base + value), numbuf[f]);
+                        sn = fl_fmt_i16((int16_t)cost, numbuf[f]);
                         sp = numbuf[f];
                     } else if (fmode[f] == FMODE_S16_SPLIT || fmode[f] == FMODE_GROUPED_TAIL) {
                         uint16_t v = (uint16_t)(fp[f][grouped] | ((unsigned)fp[f][(size_t)nent + grouped] << 8));
@@ -2226,7 +2274,7 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
         } else if (cm == TCOL_BLOCKED_SEMIPIPE) {
             int rc;
 
-            if (cd.mode != CLARUS_PK_COL_BLOCKED)
+            if (cd.mode != CLARUS_PK_COL_BLOCKED && cd.mode != CLARUS_PK_COL_ANALYSES)
                 return CLARUS_E_DATA;
             rc = unfilter_table_semipipe(src, enc_len, &pos, nrow, &cd, dst, raw_len);
             if (rc != CLARUS_E_OK)

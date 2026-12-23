@@ -164,8 +164,9 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
         clarus_pk_dirent dst = *src;
         /* Only the runtime bundle uses typed columns. Standalone packs
            and diagnostic tools continue to see the author's text. */
-        if (!strcmp(fc->fam, "ja") && !strcmp(src->name, "table/conn")) {
-            compact = dc_compact_table(sdata, &dst.size);
+        bool readings = !strcmp(fc->fam, "ja") && !strcmp(src->name, "table/dict");
+        if (readings || (!strcmp(fc->fam, "ja") && !strcmp(src->name, "table/conn"))) {
+            compact = readings ? dc_compact_readings(sdata, &dst.size) : dc_compact_table(sdata, &dst.size);
             if (compact) {
                 if (report)
                     fprintf(report, "%s %s decoded size %u -> %u bytes\n",
@@ -222,6 +223,8 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             ents[nent].hash = fnv;
             ents[nent].tag = lp->tag;
             ents[nent].name = src->name;
+            ents[nent].source = readings && compact ? clarus_pack_data(&lp->p, src) : NULL;
+            ents[nent].source_size = src->size;
             memcpy(ents[nent].sha, sha, sizeof sha);
             nent++;
 

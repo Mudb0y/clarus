@@ -44,6 +44,9 @@ typedef struct ja_dict {
     size_t dict_n, cls_n, conn_n, unk_n, chars_n;
     uint32_t nleft;         /* number of left classes in a row of connection costs              */
     bool binary_costs;      /* dense right classes and two-byte costs in the bundled table     */
+    const uint8_t *accents; /* compact dictionary only: offsets then shared accent strings       */
+    size_t accent_bytes;
+    uint16_t naccents;
     unsigned off;           /* optional rule-disable mask (JA_CV_*; 0 in normal builds)         */
 } ja_dict;
 
@@ -76,10 +79,11 @@ typedef struct ja_morph {
     uint16_t lc, rc;        /* its classes                                                      */
     int32_t  cost;
     uint8_t  flags;         /* JA_*                                                             */
+    bool     compact;       /* one byte per kana in pron, relative to CLARUS_PK_KANA          */
     char     tag[4];        /* part-of-speech tag                                               */
     const uint8_t *feat;    /* its left class's features: part of speech, conjugation, form     */
     size_t   nfeat;
-    const uint8_t *pron;    /* katakana, UTF-8; NULL: the written form's own kana               */
+    const uint8_t *pron;    /* katakana bytes; NULL: the written form's own kana                */
     size_t   npron;
     int      atype;         /* UniDic's accent type (the first where it gives several), -1 none */
     const uint8_t *acon;    /* the accent combination type, as the table writes it              */
@@ -120,8 +124,12 @@ int ja_kana_morae(const ja_ids *ids, const uint32_t *k, size_t n, ja_mora *out, 
 /* Settles the small tsu of a phrase's morae: the consonant each doubles, and those with none to
    double dropped. Returns the new count. */
 int ja_morae_close(const ja_ids *ids, ja_mora *mo, int n);
-/* The same for UTF-8 bytes. */
-int ja_kana_morae_utf8(const ja_ids *ids, const uint8_t *s, size_t n, ja_mora *out, size_t cap);
+/* Readings have either one byte per kana or UTF-8. */
+int ja_kana_bytes(const ja_ids *ids, const uint8_t *s, size_t n, bool compact, ja_mora *out, size_t cap);
+static inline int ja_reading_morae(const ja_ids *ids, const ja_morph *m, ja_mora *out, size_t cap)
+{
+    return ja_kana_bytes(ids, m->pron, m->npron, m->compact, out, cap);
+}
 bool ja_is_kana(uint32_t c);
 bool ja_is_kanji(uint32_t c);
 

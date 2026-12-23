@@ -291,8 +291,16 @@ enum {
     CLARUS_PK_COL_FIXED   = 2,
     /* Embedded cost matrix. Dense zero-based decimal keys and DICT
        rows of little-endian 16-bit cells, biased by 32768. */
-    CLARUS_PK_COL_COSTS   = 3
+    CLARUS_PK_COL_COSTS   = 3,
+    /* Embedded BLOCKED analyses. The stream is followed by nuniq + 1
+       little-endian 16-bit offsets and the shared accent strings. */
+    CLARUS_PK_COL_ANALYSES = 4
 };
+
+/* An analysis has three little-endian words: the class with the
+   reading length in its upper five bits, cost, and accent index.
+   Each following reading byte is a character relative to U+3080. */
+enum { CLARUS_PK_KANA = 0x3080, CLARUS_PK_CLASS_BITS = 11, CLARUS_PK_ANALYSIS = 6 };
 
 typedef struct clarus_pk_col {
     uint8_t  mode;              /* CLARUS_PK_COL_*                                                   */

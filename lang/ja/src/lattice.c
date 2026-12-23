@@ -40,9 +40,26 @@ int ja_dict_open(const clarus_langdata *L, ja_dict *d)
         d->binary_costs = cols[sizeof(clarus_pk_col)] == CLARUS_PK_COL_COSTS;
     }
     unsigned width = d->binary_costs ? 2 : 3;
-    if (n % width)
+    if ((uint32_t)n % width)
         return CLARUS_E_DATA;
-    d->nleft = (uint32_t)(n / width);
+    d->nleft = (uint32_t)n / width;
+    if (!clarus_pk_table_cell(d->dict, d->dict_n, 0, 1, &n))
+        return CLARUS_E_DATA;
+    if (d->dict->cells == CLARUS_PK_TABLE_V2) {
+        const uint8_t *base = (const uint8_t *)d->dict;
+        clarus_pk_col c;
+        memcpy(&c, base + d->dict->pool + sizeof c, sizeof c);
+        if (c.mode == CLARUS_PK_COL_ANALYSES) {
+            /* The cell lookup checked the block index and data bounds. */
+            size_t end = (size_t)c.data_off + c.pool_off;
+            size_t offsets = 2u * (c.nuniq + 1u);
+            if (!c.nuniq || offsets > d->dict_n - end)
+                return CLARUS_E_DATA;
+            d->accents = base + end;
+            d->naccents = c.nuniq;
+            d->accent_bytes = d->dict_n - end - offsets;
+        }
+    }
     return 0;
 }
 
@@ -143,12 +160,50 @@ static void char_class(const ja_dict *d, uint32_t cp, chclass *c)
 
 /* ---- entries ---------------------------------------------------------------------------------- */
 
-/* One entry of a row: LEFT|RIGHT|COST|PRON|ATYPE|ACON|AMOD. */
-static void parse_entry(const ja_dict *d, const uint8_t *s, size_t n, ja_morph *m)
+static unsigned word(const uint8_t *s)
 {
+    return s[0] | ((unsigned)s[1] << 8);
+}
+
+/* Read one analysis and advance to the next, preserving cost order.
+   Unknown words and standalone dictionaries use all seven text fields.
+   Compact entries share their final three fields in the accent pool. */
+static bool next_entry(const ja_dict *d, const uint8_t **cursor, const uint8_t *end,
+                       bool unknown, ja_morph *m)
+{
+    const uint8_t *s = *cursor;
+    size_t n = (size_t)(end - s);
     const uint8_t *f[7];
     size_t fn[7];
     int k = 0;
+
+    m->compact = !unknown && d->accents;
+    if (m->compact) {
+        if (n < CLARUS_PK_ANALYSIS)
+            return false;
+        unsigned cls = word(s), accent = word(s + 4);
+        size_t len = cls >> CLARUS_PK_CLASS_BITS;
+        if (len > n - CLARUS_PK_ANALYSIS || accent >= d->naccents)
+            return false;
+        m->lc = m->rc = (uint16_t)(cls & ((1u << CLARUS_PK_CLASS_BITS) - 1u));
+        m->cost = (int16_t)word(s + 2);
+        m->pron = len ? s + CLARUS_PK_ANALYSIS : NULL;
+        m->npron = len;
+        s += CLARUS_PK_ANALYSIS + len;
+        *cursor = s == end ? NULL : s;
+        const uint8_t *pair = d->accents + 2u * accent;
+        unsigned lo = word(pair), hi = word(pair + 2);
+        if (lo > hi || hi > d->accent_bytes)
+            return false;
+        s = d->accents + 2u * (d->naccents + 1u) + lo;
+        n = hi - lo;
+        k = 4;
+    } else {
+        const uint8_t *semi = memchr(s, ';', n);
+        *cursor = semi ? semi + 1 : NULL;
+        if (semi)
+            n = (size_t)(semi - s);
+    }
     size_t start = 0;
     for (size_t i = 0; i <= n && k < 7; i++) {
         if (i == n || s[i] == '|') {
@@ -162,11 +217,13 @@ static void parse_entry(const ja_dict *d, const uint8_t *s, size_t n, ja_morph *
         f[k] = s + n;
         fn[k] = 0;
     }
-    m->lc = (uint16_t)num(f[0], fn[0], 10);
-    m->rc = (uint16_t)num(f[1], fn[1], 10);
-    m->cost = num(f[2], fn[2], 10);
-    m->pron = fn[3] ? f[3] : NULL;
-    m->npron = fn[3];
+    if (!m->compact) {
+        m->lc = (uint16_t)num(f[0], fn[0], 10);
+        m->rc = (uint16_t)num(f[1], fn[1], 10);
+        m->cost = num(f[2], fn[2], 10);
+        m->pron = fn[3] ? f[3] : NULL;
+        m->npron = fn[3];
+    }
     m->atype = fn[4] ? num(f[4], fn[4], 10) : -1;
     m->acon = f[5];
     m->nacon = fn[5];
@@ -188,6 +245,7 @@ static void parse_entry(const ja_dict *d, const uint8_t *s, size_t n, ja_morph *
             memcpy(m->tag, t, tn < 3 ? tn : 3);
         m->feat = cell(d->cls, d->cls_n, (uint32_t)row, 2, &m->nfeat);
     }
+    return true;
 }
 
 bool ja_feat_field(const uint8_t *feat, size_t n, int k, const uint8_t **f, size_t *fn)
@@ -259,23 +317,17 @@ bool ja_dict_best(const ja_dict *d, const uint32_t *cp, size_t n, ja_morph *out)
     if (v == NULL)
         return false;
     /* the entries are in order of cost; the first with a pronunciation of its own, else the first */
-    const uint8_t *best = NULL;
-    size_t bestn = 0;
-    size_t start = 0;
-    for (size_t i = 0; i <= vn; i++) {
-        if (i == vn || v[i] == ';') {
-            ja_morph m;
-            parse_entry(d, v + start, i - start, &m);
-            if (best == NULL || (m.pron != NULL && m.tag[0] != 'Y')) {
-                best = v + start;
-                bestn = i - start;
-                if (m.pron != NULL && m.tag[0] != 'Y')
-                    break;
-            }
-            start = i + 1;
-        }
-    }
-    parse_entry(d, best, bestn, out);
+    const uint8_t *cur = v;
+    do {
+        ja_morph m = { 0 };
+        bool first = cur == v;
+        if (!next_entry(d, &cur, v + vn, false, &m))
+            return false;
+        if (first || (m.pron && m.tag[0] != 'Y'))
+            *out = m;
+        if (m.pron && m.tag[0] != 'Y')
+            break;
+    } while (cur);
     out->flags = 0;
     return true;
 }
@@ -368,20 +420,18 @@ static int add_node(search *s, const ja_morph *m, size_t b)
 
 static int add_row(search *s, const uint8_t *v, size_t vn, size_t b, size_t e, uint8_t flags)
 {
-    size_t start = 0;
-    for (size_t i = 0; i <= vn; i++) {
-        if (i == vn || v[i] == ';') {
-            ja_morph m;
-            parse_entry(s->d, v + start, i - start, &m);
-            m.b = (uint32_t)b;
-            m.e = (uint32_t)e;
-            m.flags = flags;
-            int rc = add_node(s, &m, b);
-            if (rc != 0)
-                return rc;
-            start = i + 1;
-        }
-    }
+    const uint8_t *cur = v;
+    do {
+        ja_morph m;
+        if (!next_entry(s->d, &cur, v + vn, (flags & JA_UNKNOWN) != 0, &m))
+            return CLARUS_E_DATA;
+        m.b = (uint32_t)b;
+        m.e = (uint32_t)e;
+        m.flags = flags;
+        int rc = add_node(s, &m, b);
+        if (rc != 0)
+            return rc;
+    } while (cur);
     return 0;
 }
 

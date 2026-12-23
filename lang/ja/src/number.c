@@ -39,8 +39,15 @@ static void kput(kbuf *b, const char *utf8)
     }
 }
 
-static void kput_bytes(kbuf *b, const uint8_t *s, size_t n)
+static void kput_reading(kbuf *b, const ja_morph *m)
 {
+    const uint8_t *s = m->pron;
+    size_t n = m->npron;
+    if (m->compact) {
+        for (size_t i = 0; i < n && b->n < KMAX; i++)
+            b->c[b->n++] = (uint16_t)(CLARUS_PK_KANA + s[i]);
+        return;
+    }
     for (size_t i = 0; i < n && b->n < KMAX;) {
         uint32_t c = s[i];
         if (c >= 0xE0 && i + 2 < n) {
@@ -60,7 +67,7 @@ static int numeral_c(const ja_dict *d, uint32_t kanji, kbuf *b, int *con)
     if (con != NULL)
         *con = 0;
     if (ja_dict_best(d, &kanji, 1, &m) && m.pron != NULL) {
-        kput_bytes(b, m.pron, m.npron);
+        kput_reading(b, &m);
         if (con != NULL && m.nacon >= 2 && m.acon[0] == 'C')
             *con = m.acon[1] - '0';
         return m.atype > 0 ? m.atype : 0;
@@ -269,7 +276,7 @@ static int number_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, co
             if (ja_dict_best(d, key, kn, &whole) && whole.pron != NULL &&
                 (strcmp(whole.tag, "N") == 0 || strcmp(whole.tag, "Nn") == 0)) {
                 kbuf k = {{0}, 0};
-                kput_bytes(&k, whole.pron, whole.npron);
+                kput_reading(&k, &whole);
                 (*used)++;
                 return emit(ids, &k, whole.atype > 0 ? whole.atype : 0, out, cap, np, counter1->e);
             }
@@ -302,12 +309,10 @@ static int number_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, co
         int last = tmp->digits[nd - 1];
         bool tens = nd >= 2 && tmp->digits[nd - 1] == 0 && tmp->digits[nd - 2] != 0;
         bool hund = nd >= 3 && tmp->digits[nd - 1] == 0 && tmp->digits[nd - 2] == 0;
-        const uint8_t *cp = counter->pron;
-        size_t cn = counter->npron;
         uint32_t c0 = 0;
         kbuf ck = {{0}, 0};
-        if (cp != NULL)
-            kput_bytes(&ck, cp, cn);
+        if (counter->pron != NULL)
+            kput_reading(&ck, counter);
         else
             for (uint32_t i = counter->b; i < counter->e && ck.n < KMAX; i++)
                 ck.c[ck.n++] = (uint16_t)(t->cp[i] >= 0x3041 && t->cp[i] <= 0x3096 ? t->cp[i] + 0x60 : t->cp[i]);

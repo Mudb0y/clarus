@@ -160,6 +160,39 @@ static int cases(const char *path)
     return n;
 }
 
+/* Check reading order, an accent change and a spelling which supplies
+   its own kana. Both the standalone and embedded layouts are valid. */
+static void readings(void)
+{
+    ja_dict d;
+    ja_morph m;
+    const uint32_t today[] = { 0x4eca, 0x65e5 };          /* 今日 */
+    const uint32_t eat[] = { 0x98df, 0x3079 };            /* 食べ */
+    const uint32_t ice[] = { 0x30a2, 0x30a4, 0x30b9 };    /* アイス */
+    const uint8_t reading[] = { 0x2d, 0x67, 0x7c };       /* キョー, relative to U+3080 */
+    int rc = ja_dict_open(&L, &d);
+    CHECK_EQ(rc, 0);
+    if (rc)
+        return;
+    bool ok = ja_dict_best(&d, today, 2, &m);
+    CHECK(ok);
+    if (ok) {
+        CHECK(m.pron && (m.compact ?
+              m.npron == sizeof reading && !memcmp(m.pron, reading, sizeof reading) :
+              m.npron == sizeof "キョー" - 1 && !memcmp(m.pron, "キョー", m.npron)));
+        CHECK_EQ(m.atype, 1);
+        CHECK(m.nacon == 2 && !memcmp(m.acon, "C3", 2));
+    }
+    ok = ja_dict_best(&d, eat, 2, &m);
+    CHECK(ok);
+    if (ok) {
+        CHECK_EQ(m.atype, 2);
+        CHECK(m.namod == 4 && !memcmp(m.amod, "M4@1", 4));
+    }
+    ok = ja_dict_best(&d, ice, 3, &m);
+    CHECK(ok && !m.pron && !m.npron && m.atype == 1);
+}
+
 int main(void)
 {
     lang = clarus_lang_find(0x00080000);
@@ -185,6 +218,7 @@ int main(void)
     /* ISO-2022-JP: JIS X 0208 after its escape, ASCII after its own */
     DEC(2, "\x1B$B$\"\x1B(Bx", "U+3042 U+0078");
 
+    readings();
     int n = cases("lang/jajp/cases/report.tsv");
     CHECK(n > 0);
     printf("t_ja_text: %d cases\n", n);

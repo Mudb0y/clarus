@@ -47,7 +47,7 @@ static int morae_of(const ja_ids *ids, const ja_dict *d, const ja_text *t, const
 {
     /* katakana words are read directly by written kana rather than dictionary long-vowel forms */
     if (m->pron != NULL && !katakana_word(t, m))
-        return ja_kana_morae_utf8(ids, m->pron, m->npron, out, cap);
+        return ja_reading_morae(ids, m, out, cap);
     bool kana = true;
     for (uint32_t i = m->b; i < m->e; i++)
         if (!ja_is_kana(t->cp[i]))
@@ -64,7 +64,7 @@ static int morae_of(const ja_ids *ids, const ja_dict *d, const ja_text *t, const
             ja_morph one;
             if (!ja_dict_best(d, t->cp + i, 1, &one) || one.pron == NULL)
                 continue;                   /* no reading: the character is passed over */
-            k = ja_kana_morae_utf8(ids, one.pron, one.npron, out + n, cap - n);
+            k = ja_reading_morae(ids, &one, out + n, cap - n);
         }
         if (k < 0)
             return k;
@@ -365,7 +365,7 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
             static const uint8_t percent[] = "パーセント";
             ja_phrase *number = &out[*np - 1];
             int len = number->nmora;
-            int extra = ja_kana_morae_utf8(ids, percent, sizeof percent - 1, number->mora + len, JA_MAX_MORA - len);
+            int extra = ja_kana_bytes(ids, percent, sizeof percent - 1, false, number->mora + len, JA_MAX_MORA - len);
             if (extra < 0)
                 return extra;
             number->nmora += extra;
@@ -400,7 +400,7 @@ static int phrases_with(const ja_ids *ids, const ja_dict *d, const ja_text *t, c
             ((prev && is_char(t, prev, 0x4ECA)) || (w->e < t->n && t->cp[w->e] == 0x3067))) {
             /* 何時 in a clock question is nanji, as opposed to itsu (when). */
             static const uint8_t nanji[] = "ナンジ";
-            k = ja_kana_morae_utf8(ids, nanji, sizeof nanji - 1, tmp->mo, JA_MAX_MORA);
+            k = ja_kana_bytes(ids, nanji, sizeof nanji - 1, false, tmp->mo, JA_MAX_MORA);
         } else {
             k = morae_of(ids, d, t, w, tmp->mo, JA_MAX_MORA);
         }

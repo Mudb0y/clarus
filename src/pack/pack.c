@@ -401,7 +401,7 @@ static const uint8_t *pk_col_cell(const uint8_t *base, size_t size, uint32_t nro
             *len = s1 - s0;
         return base + c->pool_off + s0;
     }
-    if (c->mode == CLARUS_PK_COL_BLOCKED) {
+    if (c->mode == CLARUS_PK_COL_BLOCKED || c->mode == CLARUS_PK_COL_ANALYSES) {
         uint32_t shift = c->param, bsize, blk, in_blk, pos, slen = 0;
         uint64_t nblocks;
         const uint8_t *stream;

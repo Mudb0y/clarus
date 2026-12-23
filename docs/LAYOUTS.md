@@ -1516,6 +1516,21 @@ also predicts its cost and accent. Grouping by class preserves the
 sequence of similar spellings within each group. The encoder checks
 the entire 16,935,032-byte table after reconstruction.
 
+The [embedded dictionary](FORMATS.md#31-embedded-language-families)
+can keep numbers, kana and shared accent endings in that form. This
+avoids expanding them as text and parsing them again during speech.
+The decoded section went from 16,935,032 to 8,488,777 bytes. An
+exhaustive comparison with the standalone pack checked the 325,144
+keys, 425,189 analyses in order, and 1,144,569 kana. Costs, classes,
+tags, features and accent fields matched, including missing readings.
+
+Compared with `c62dff5`, the shared library grew by 1,040 bytes and
+the compressed family shrank by 56 bytes. In 13 paired rounds of 24
+warm utterances, median Japanese first use fell from 405.5 to 357.8 ms.
+Warm speech went from 5.56 to 5.35 ms. Anonymous memory fell from
+19,796 to 11,544 KiB after opening and from 21,308 to 13,056 KiB
+after speech.
+
 For comparison, compressing just the three original accent streams
 together took 205,394 bytes. Grouping each stream by class took
 171,046. Joining the fields into a dictionary and grouping its indices

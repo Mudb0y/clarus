@@ -358,6 +358,29 @@ most frequent ending. Ties use bytewise lexical order. The reader
 checks the field position, class range, lengths, offsets and indices.
 The compiler verifies that decoding reproduces the original table.
 
+**Japanese analyses.** A standalone `table/dict` still holds the seven
+text fields. The bundle can request `CLARUS_PK_COL_ANALYSES` (4) for
+the final column of a two-column table. Its filter streams use packed
+classes, a repeated right class, cost differences, kana on the U+3080
+page and grouped accent endings. The bundler independently compiles
+the text into the compact layout. It verifies both the standalone and
+the compact result with the runtime decoder.
+
+Use the BLOCKED row index and byte lengths. Each analysis starts with
+three little-endian 16-bit words. Bits 0–10 of the first give both
+context classes and bits 11–15 give the character count. The second
+is the signed cost and the third indexes the accent ending. Follow
+with that many bytes relative to U+3080, or none if the spelling
+supplies the reading. The next analysis starts immediately. Row order
+and analysis order are unchanged.
+
+`pool_off` gives the byte length of the row stream as for BLOCKED.
+Immediately after it come `nuniq + 1` little-endian 16-bit offsets,
+then the shared accent strings. Each string still holds
+`ATYPE|ACON|AMOD`, including any alternate types and empty fields.
+A reading outside the page or longer than 31 characters, differing
+context classes or an unrepresentable cost keeps the source layout.
+
 **Spelling weights.** Codec `WEIGHTS` (8) applies to version 3 `lts`
 sections when the first ten matrices all use weights in −32…31. The
 transition matrix, scales, biases, vocabulary and section header remain

@@ -1283,6 +1283,44 @@ static void test_grouped_tail(void)
     memcpy(delta + COST, "\xfa\xff\x03\x01\x0c", 5);
     memcpy(delta + COST + 5, payload + 22, sizeof payload - 22);
     fuzz_cf01(delta, sizeof delta, raw, sizeof raw, 500);
+    /* A one-character reading, an empty reading, then the same
+       character via the retained prefix. The two accent strings are
+       shared even when the row has more than one analysis. */
+    enum { PAGE = COST + 5 + 2, TAIL = PAGE + 10 };
+    uint8_t compact[TAIL + sizeof payload - 22] = { 0 }, decoded[72] = { 0 }, buf[72];
+    static const uint8_t analyses[] = {
+        7, 2, 8, 251, 255, 0, 0, 34,
+        13, 0, 0, 184, 11, 1, 0, 2, 8, 0, 0, 0, 0, 34
+    };
+    memcpy(decoded, raw, 36);
+    decoded[16] = CLARUS_PK_COL_ANALYSES;
+    put16(decoded + 18, 2);
+    put32(decoded + 28, sizeof analyses);
+    memcpy(decoded + 36, analyses, sizeof analyses);
+    memcpy(decoded + 36 + sizeof analyses, payload + 28, 11);
+    memcpy(compact, delta, 55);
+    put32(compact + 9, 36 + sizeof analyses + 11);
+    put32(compact + 13, sizeof compact - 17);
+    memcpy(compact + 17, decoded, 32);
+    compact[50] = 5 | SEMIPIPE_PACKED;
+    compact[55] = FMODE_S16_LE;
+    compact[56] = FMODE_COPY_PREV;
+    compact[57] = FMODE_COST_DELTA;
+    compact[58] = FMODE_UTF8_PAGE;
+    compact[59] = FMODE_GROUPED_TAIL;
+    memcpy(compact + 60, delta + 58, PAGE - 60);
+    static const uint8_t kana[] = { 6, 0, 0, 0, 97, 0, 128, 34, 255, 129 };
+    memcpy(compact + PAGE, kana, sizeof kana);
+    memcpy(compact + TAIL, payload + 22, sizeof payload - 22);
+    fuzz_cf01(compact, sizeof compact, decoded, sizeof decoded, 500);
+    static const unsigned bad[] = { 9, 17 + 18, 17 + 28, 56, PAGE + 4, PAGE + 6, TAIL + 17 };
+    for (unsigned i = 0; i < CLARUS_COUNT(bad); i++) {
+        unsigned at = bad[i];
+        compact[at] ^= 4;
+        CHECK_EQ(clarus_pk_unfilter(compact, sizeof compact, buf, sizeof buf), CLARUS_E_DATA);
+        compact[at] ^= 4;
+    }
+
     delta[COST + 2] = 4;  /* exceeds 16 bits */
     CHECK_EQ(clarus_pk_unfilter(delta, sizeof delta, out, sizeof out), CLARUS_E_DATA);
     delta[COST + 2] = 3;
