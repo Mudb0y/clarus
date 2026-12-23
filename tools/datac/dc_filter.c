@@ -2006,6 +2006,66 @@ static bool encode_lex_rules(const uint8_t *base, const fbuf *lex, fbuf *out, ru
     return true;
 }
 
+/* The first ten matrices of some version 3 spelling sections have
+   signed six-bit weights. The transition matrix has a wider range.
+   Leave it, the scales, the biases and the vocabulary in LZMA. */
+static bool encode_weights(const uint8_t *sec, uint32_t len, fbuf *prefix, fbuf *streams)
+{
+    uint32_t begin = dcf_rd32(sec + 36), trans = sec[13] * (sec[13] + 1u);
+    if (dcf_rd32(sec + 4) != 3 || begin < 64 || begin > len ||
+        dcf_rd32(sec + 48) != len - begin || trans > len - begin)
+        return false;
+    uint32_t n = len - begin - trans;
+    if (n < 32768u)
+        return false;
+    uint32_t count[WEIGHT_SYMBOLS] = { 0 }, used = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t symbol = (uint8_t)(sec[begin + i] + 32u);
+        if (symbol >= WEIGHT_SYMBOLS)
+            return false;
+        if (count[symbol]++ == 0)
+            used++;
+    }
+
+    /* Give each observed value one slot and divide the remaining
+       slots proportionally. Rounding cumulative counts preserves the
+       total without a second adjustment pass. */
+    uint16_t start[WEIGHT_SYMBOLS + 1] = { 0 };
+    uint32_t observed = 0, sum = 0;
+    for (unsigned i = 0; i < WEIGHT_SYMBOLS; i++) {
+        observed += count[i] != 0;
+        sum += count[i];
+        start[i + 1] = (uint16_t)(observed +
+            ((uint64_t)sum * (WEIGHT_SCALE - used) + n / 2u) / n);
+    }
+    fb_reserve(streams, n);
+    uint8_t *bytes = streams->data + streams->len;
+    uint32_t pos = n, state = WEIGHT_BASE;
+    for (uint32_t i = n; i-- > 0;) {
+        uint8_t symbol = (uint8_t)(sec[begin + i] + 32u);
+        uint32_t lo = start[symbol], freq = start[symbol + 1] - lo;
+        while (state >= freq * (WEIGHT_BASE / WEIGHT_SCALE * 256u)) {
+            if (pos <= 4u)
+                return false;
+            bytes[--pos] = (uint8_t)state;
+            state >>= 8;
+        }
+        state = (state / freq) * WEIGHT_SCALE + state % freq + lo;
+    }
+    if (pos <= 8u + WEIGHT_LIMIT_BYTES)
+        return false;
+    fb_put32(prefix, n - pos + 4u);
+    fb_put32(prefix, begin);
+    for (unsigned i = 1; i < WEIGHT_SYMBOLS; i++)
+        fb_put16(prefix, start[i]);
+    fb_put_bytes(prefix, sec, begin);
+    fb_put_bytes(prefix, sec + begin + n, trans);
+    fb_put32(streams, state);
+    memmove(bytes + 4, bytes + pos, n - pos);
+    streams->len += n - pos;
+    return true;
+}
+
 /* ---- CF01 chunk encoder ---------------------------------------------------------------------- */
 
 static bool verify_section_codec(uint8_t codec, const uint8_t *sec, uint32_t slen,
@@ -2059,7 +2119,10 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
                         const rule_summary *stats, size_t tree_len, const uint8_t *raw)
 {
     codec &= (uint8_t)~(CLARUS_PK_TARGET_PAIRS | CLARUS_PK_BANDS);
-    if (codec == CLARUS_PK_CODEC_LEX_RULES) {
+    if (codec == CLARUS_PK_CODEC_WEIGHTS) {
+        fprintf(fp, "%s %s\n  %u signed matrix entries -> %zu bytes in a separate stream\n",
+                section->tag, section->name, (unsigned)(dcf_rd32(raw + 48) - raw[13] * (raw[13] + 1u)), tree_len);
+    } else if (codec == CLARUS_PK_CODEC_LEX_RULES) {
         size_t edits = 0;
 
         for (size_t i = 0; i < stats->nrule; i++)
@@ -2105,7 +2168,7 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
 
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
                     uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
-                    FILE *report, bool procedural)
+                    size_t *weight_len, FILE *report, bool procedural)
 {
     fbuf dir = { 0 }, pay = { 0 }, trees = { 0 };
     uint8_t *res = NULL, *check = NULL;
@@ -2117,6 +2180,7 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
     *out_len = 0;
     *tree_out = NULL;
     *tree_len = 0;
+    *weight_len = 0;
     if (pool_len == 0 || nsec == 0)
         return 0;
 
@@ -2136,6 +2200,9 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
             if (!encode_clm2(sec, slen, &tmp, &trees, &cand, &stats,
                              procedural && strcmp(sections[i].name, "model/targets") == 0))
                 cand = CLARUS_PK_CODEC_RAW;
+        } else if (slen >= 64u && memcmp(sec, "CLLT", 4) == 0 &&
+                   encode_weights(sec, slen, &tmp, &trees)) {
+            cand = CLARUS_PK_CODEC_WEIGHTS;
         } else if (slen >= 32u && memcmp(sec, "CLLX", 4) == 0 &&
                    encode_lex_v2(sec, slen, &tmp)) {
             cand = CLARUS_PK_CODEC_LEX_V2;
@@ -2168,6 +2235,8 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
             trees.len = start;
         } else {
             any_filtered = true;
+            if (codec == CLARUS_PK_CODEC_WEIGHTS)
+                *weight_len += trees.len - start;
             if (report)
                 print_rules(report, &sections[i], codec, &stats, trees.len - start, sec);
         }

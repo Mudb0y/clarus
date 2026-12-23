@@ -2,7 +2,7 @@
  * pack/filter.c -- invertible section decoders for bundled embedded language packs.
  *
  * Contract: pack/filter.h. Reconstructs the exact uncompressed section pool byte-for-byte from a
- * CF01 stream and optional TREE suffix. Every read, write, allocation, and loop
+ * CF01 stream and optional entropy-coded suffix. Every read, write, allocation, and loop
  * bound is checked; Layer 1 only (depends solely on base and pack headers).
  */
 #include <stdlib.h>
@@ -2171,6 +2171,63 @@ CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, u
 
 /* ---- CF01 container decoder ------------------------------------------------------------------ */
 
+/* One static rANS distribution for a run of signed six-bit values.
+   No dependence on matrix shape, row scale or vocabulary. */
+static int unfilter_weights(const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,
+                            const uint8_t *src, uint32_t size)
+{
+    if (len < 4u + WEIGHT_LIMIT_BYTES || size < 4u)
+        return CLARUS_E_DATA;
+    uint32_t begin = fl_rd32(prefix), literals = len - 4u - WEIGHT_LIMIT_BYTES;
+    uint32_t state = fl_rd32(src);
+    if (begin > literals || literals >= raw || state < WEIGHT_BASE || state >= WEIGHT_BASE * 256u)
+        return CLARUS_E_DATA;
+
+    /* For each slot keep the decoded byte, frequency minus one and
+       offset within its symbol's interval. All three fit one word. */
+    uint32_t *lookup = malloc(WEIGHT_SCALE * sizeof *lookup);
+    if (!lookup)
+        return CLARUS_E_NOMEM;
+    int rc = CLARUS_E_DATA;
+    uint32_t lo = 0;
+    for (unsigned i = 0; i < WEIGHT_SYMBOLS; i++) {
+        uint32_t hi = i + 1 == WEIGHT_SYMBOLS ? WEIGHT_SCALE : fl_rd16(prefix + 4 + 2 * i);
+        if (hi < lo || hi > WEIGHT_SCALE)
+            goto done;
+        for (uint32_t j = lo; j < hi; j++)
+            lookup[j] = ((uint32_t)(uint8_t)(i - 32u) << 24) | ((hi - lo - 1u) << 12) | (j - lo);
+        lo = hi;
+    }
+    prefix += 4u + WEIGHT_LIMIT_BYTES;
+    memcpy(dst, prefix, begin);
+    uint32_t pos = 4, end = begin + (raw - literals);
+    for (uint32_t i = begin; i < end; i++) {
+        uint32_t entry = lookup[state % WEIGHT_SCALE];
+        dst[i] = (uint8_t)(entry >> 24);
+        state = (state / WEIGHT_SCALE) * (1u + ((entry >> 12) & 4095u)) + (entry & 4095u);
+        while (state < WEIGHT_BASE) {
+            if (pos == size)
+                goto done;
+            state = (state << 8) | src[pos++];
+        }
+    }
+    if (state != WEIGHT_BASE || pos != size)
+        goto done;
+    memcpy(dst + end, prefix + begin, literals - begin);
+    rc = CLARUS_E_OK;
+done:
+    free(lookup);
+    return rc;
+}
+
+static int unfilter_stream(const uint8_t *prefix, uint32_t len, uint8_t *dst, uint32_t raw,
+                           const uint8_t *stream, uint32_t size, uint8_t codec)
+{
+    if (codec == CLARUS_PK_CODEC_WEIGHTS)
+        return unfilter_weights(prefix, len, dst, raw, stream, size);
+    return unfilter_clm2(prefix, len, dst, raw, stream, size, codec);
+}
+
 static bool tree_codec(uint8_t codec)
 {
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
@@ -2221,7 +2278,7 @@ int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wante
             pending = &p->next;
             continue;
         }
-        int rc = unfilter_clm2(p->prefix, p->encoded, p->dst, p->raw, p->tree, p->size, p->codec);
+        int rc = unfilter_stream(p->prefix, p->encoded, p->dst, p->raw, p->tree, p->size, p->codec);
         if (rc != CLARUS_E_OK)
             return rc;
         *pending = p->next;
@@ -2275,7 +2332,7 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
 #endif
                   ) {
             rc = unfilter_clm2(src + pay_pos, enc_len, dst + out_pos, raw_len, NULL, 0, codec);
-        } else if (tree_codec(codec)) {
+        } else if (tree_codec(codec) || codec == CLARUS_PK_CODEC_WEIGHTS) {
             if (enc_len < 4u)
                 return CLARUS_E_DATA;
             uint32_t size = fl_rd32(src + pay_pos);
@@ -2294,7 +2351,7 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
                 *pending = p;
                 rc = CLARUS_E_OK;
             } else {
-                rc = unfilter_clm2(prefix, len, dst + out_pos, raw_len, trees, size, codec);
+                rc = unfilter_stream(prefix, len, dst + out_pos, raw_len, trees, size, codec);
             }
             trees += size;
             tree_len -= size;

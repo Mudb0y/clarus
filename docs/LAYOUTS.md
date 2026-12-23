@@ -344,8 +344,25 @@ have their own rules and data.
 * Both English readers use [a fixed-point BiGRU and CRF](../src/text/g2p.c)
   as a [spelling fallback](../lang/en/src/word.c) for pronunciation and
   stress. The two version 3 `lts` sections occupy 291,814 bytes (US)
-  and 299,378 bytes (British) before family compression. Fusion does
-  not affect them. We counted calls to `clarus_g2p_exec` while
+  and 299,378 bytes (British) before family compression. A
+  [lossless filter](FORMATS.md#31-embedded-language-families) stores 550,784 signed
+  weights in 378,324 bytes. It keeps the wider transition matrices
+  and all other data in the shared stream. The compiler checks the
+  reconstructed section byte for byte. Compared with `fdebf4a`, the
+  family shrank by 8,351 bytes and the library by 7,584 to 9,418,472.
+  Transposing the matrices saved only 473 bytes in a separate trial.
+  Remapping values by sign and magnitude saved 540.
+
+  In eight interleaved rounds, first use of US English fell from 226.7
+  to 197.1 ms, and British English from 216.8 to 186.7 ms. The two
+  processes used 288 and 280 KiB less anonymous memory respectively.
+  The second locale now decodes its own weights. In ten rounds,
+  `--after en-US --language en-GB` went from 79.3 to 81.4 ms and
+  used an extra 288 KiB. Pronunciations and fallback invocation counts
+  matched on the 1,502 cases below plus 1,600 generated spellings per
+  locale.
+
+  We counted calls to `clarus_g2p_exec` while
   phonemizing distinct lowercase single spellings from the `pron:`
   tests, allowing one internal apostrophe. The fallback ran for
   73 of 803 US and 64 of 699 British spellings. These tests include

@@ -259,12 +259,12 @@ typedef struct dc_pool_ent {
     const char *tag, *name;
 } dc_pool_ent;
 
-/* Encodes a family pool as CF01 and optional tree streams. Verifies both with the runtime
+/* Encodes a family pool as CF01 and optional rANS streams. Verifies both with the runtime
    decoder. Returns 1 if filtered (free *out and *tree_out), 0 if nothing was filtered,
    or -1 on internal error. */
 int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sections, uint32_t nsec,
                     uint8_t **out, size_t *out_len, uint8_t **tree_out, size_t *tree_len,
-                    FILE *report, bool procedural);
+                    size_t *weight_len, FILE *report, bool procedural);
 
 /* ---- dc_bundle.c ----------------------------------------------------------------------------- */
 

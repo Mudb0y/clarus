@@ -203,13 +203,13 @@ shared pool. This keeps changes to rule file hashes out of the compression
 history for the programs. The manifest still records every source in order.
 
 Each compressed family contains an LZMA1 stream followed by `tree_size` bytes of coded
-instructions and masks. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
+instructions, masks and optional spelling weights. Both count towards `comp_size`. The LZMA1 stream expands to `filt_size` bytes of `CF01`.
 A zero `filt_size` means that LZMA1 directly yields the original pool. A zero `comp_size`
 means that the pool is stored verbatim.
 
 On first use the runtime reserves the whole eight-byte-aligned pool
 and expands the shared LZMA1 stream. A locale such as `en-US` needs
-only the instructions referenced by its own directory. For an
+only the sections referenced by its own directory. For an
 independent section used solely by another locale, the loader can
 keep a copy of the small filtered prefix and a pointer into the
 embedded instruction stream. If the copy would cost more than the
@@ -246,7 +246,7 @@ path selection. The range coder still uses the actual probabilities.
 **CF01.** The magic is followed by a little-endian 32-bit section count, one nine-byte entry
 per section (one codec byte and two little-endian 32-bit lengths, original and encoded),
 then the encoded sections in directory order. The lengths exclude alignment padding and the
-separate instruction streams. The compiler tests each section with the runtime decoder and can fall
+separate rANS streams. The compiler tests each section with the runtime decoder and can fall
 back to raw bytes. It also decodes the completed family and compares the entire pool including
 padding before emitting the bundle.
 
@@ -288,6 +288,32 @@ use a low byte plane followed by a high byte plane. Zero selects the
 most frequent ending. Ties use bytewise lexical order. The reader
 checks the field position, class range, lengths, offsets and indices.
 The compiler verifies that decoding reproduces the original table.
+
+**Spelling weights.** Codec `WEIGHTS` (8) applies to version 3 `lts`
+sections when the first ten matrices all use weights in −32…31. The
+transition matrix, scales, biases, vocabulary and section header remain
+literal in the LZMA1 input. A section outside the supported range can
+always use the raw codec.
+
+The encoded prefix begins with the separate stream length and the
+offset of the first weight, both little-endian 32-bit numbers. Next
+come 63 little-endian 16-bit cumulative counts. Implicit endpoints
+0 and 4,096 enclose 64 intervals in signed order. The counts never
+decrease. Each observed value receives one slot, plus a share of
+the remaining slots in proportion to its occurrence count. Round
+the cumulative shares to the nearest integer, with ties rounded up.
+The rest of the prefix is the original section with just those
+matrices removed. Subtract this literal byte count from the original
+section length to recover the number of weights.
+
+The separate stream starts with a little-endian 32-bit rANS state
+between `2^23` inclusive and `2^31` exclusive. For each weight, the
+low 12 bits select a slot. Emit its interval number minus 32 as a
+signed byte. Multiply the upper bits by the interval width, then add
+the slot offset within the interval. While the new state is below
+`2^23`, shift left eight bits and append the next byte. After the last
+weight the decoder must have consumed the entire stream and returned
+to state `2^23`. The loader can defer an unused locale's stream.
 
 **Cost matrices.** The table filter recognises dictionaries of equal-width rows of three-character
 CODE64 values, including the Japanese connection costs. It samples 96 adjacent differences
@@ -341,8 +367,8 @@ Run `zig build rules` to write `zig-out/rules.txt` for the languages selected by
 For example, `zig build rules -Dlangs="enus engb"` shows which pronunciation edits the two
 English lexicons share and which instruction encodings the compiler chose. The report comes from the
 same verified pass that produces the bundle. The last line gives total stored family bytes
-and the portion used by separate instruction streams. Small inline streams stay in the main
-payload. Rebuild after editing the inputs. The engine never reads the report.
+and the portion used by separate instruction streams. The preceding line gives the
+separate spelling weight total when present. Small inline streams stay in the main payload. Rebuild after editing the inputs. The engine never reads the report.
 
 **Pronunciation rewrites.** When two sibling lexicons are adjacent, the compiler aligns their
 spellings and pairs variants in order. It finds a short substitution between the common prefix

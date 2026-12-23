@@ -1261,6 +1261,57 @@ static void test_midpoint(void)
 }
 #endif
 
+static void test_weights(void)
+{
+    /* Three nonempty symbol intervals with widths 1024, 2560 and
+       512. Header and trailer bytes are outside the coded region. */
+    uint8_t cf[17 + 8 + 126 + 3] = { 'C', 'F', '0', '1', 1 };
+    uint8_t *limits = cf + 25;
+    uint8_t stream[] = { 0xAA, 0x22, 0xF9, 0x14, 180, 0, 0 };
+    const uint8_t ref[] = { 11, 12, 224, 0, 31, 0, 0, 224, 31, 224, 0, 31, 0, 31, 13, 0 };
+    uint8_t dst[16];
+    cf[8] = CLARUS_PK_CODEC_WEIGHTS;
+    put32(cf + 9, 15);
+    put32(cf + 13, sizeof cf - 17);
+    put32(cf + 17, 6);
+    put32(cf + 21, 2);
+    for (unsigned i = 0; i < 63; i++)
+        put16(limits + i * 2, i < 32 ? 1024 : 3584);
+    memcpy(limits + 126, ref, 2);
+    limits[128] = 13;
+    for (size_t i = 0; i < sizeof cf; i++)
+        CHECK_EQ(clarus_pk_unfilter_split(cf, i, stream, 6, dst, sizeof dst), CLARUS_E_DATA);
+    for (size_t i = 0; i < 6; i++) {
+        put32(cf + 17, (uint32_t)i);
+        CHECK_EQ(clarus_pk_unfilter_split(cf, sizeof cf, stream, i, dst, sizeof dst), CLARUS_E_DATA);
+    }
+    put32(cf + 17, 7);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, sizeof cf, stream, 7, dst, sizeof dst), CLARUS_E_DATA);
+    put32(cf + 17, 6);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, sizeof cf, stream, 6, dst, sizeof dst), CLARUS_E_OK);
+    CHECK(memcmp(dst, ref, sizeof ref) == 0);
+    put32(cf + 21, 4);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, sizeof cf, stream, 6, dst, sizeof dst), CLARUS_E_DATA);
+    put32(cf + 21, 2);
+    put16(limits + 64, 1023);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, sizeof cf, stream, 6, dst, sizeof dst), CLARUS_E_DATA);
+    put16(limits + 64, 4097);
+    CHECK_EQ(clarus_pk_unfilter_split(cf, sizeof cf, stream, 6, dst, sizeof dst), CLARUS_E_DATA);
+
+    /* A constant matrix fills all 4096 slots with one signed value.
+       Its entire compressed stream is the initial state. */
+    uint8_t repeated[256];
+    memset(repeated, 255, sizeof repeated);
+    for (unsigned i = 0; i < 63; i++)
+        put16(limits + i * 2, i < 31 ? 0 : 4096);
+    put32(cf + 9, sizeof repeated);
+    put32(cf + 13, sizeof cf - 17 - 3);
+    put32(cf + 17, 4);
+    put32(cf + 21, 0);
+    put32(stream, 1u << 23);
+    check_deferred(cf, sizeof cf - 3, stream, 4, repeated, sizeof repeated);
+}
+
 int main(void)
 {
 #ifdef CLARUS_PROCEDURAL
@@ -1286,5 +1337,6 @@ int main(void)
     test_sorted();
     test_matrix();
     test_lex_v2();
+    test_weights();
     return clarus_test_end();
 }

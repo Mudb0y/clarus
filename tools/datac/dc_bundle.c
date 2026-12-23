@@ -41,6 +41,7 @@ typedef struct fam_chunk {
     uint8_t *comp;
     size_t   comp_size; /* 0 if stored uncompressed */
     size_t   tree_size; /* rANS suffix, outside LZMA1 */
+    size_t   weight_size; /* part of tree_size used by spelling weights */
     uint8_t  lzma_prop; /* packed (pb << 4) | lc */
 } fam_chunk;
 
@@ -244,13 +245,13 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
 
     if (fc->raw_size > 0) {
         uint8_t *filt = NULL, *comp = NULL, *check = NULL;
-        size_t filt_len = 0, comp_len = 0, tree_len = 0;
+        size_t filt_len = 0, comp_len = 0, tree_len = 0, weight_len = 0;
         const uint8_t *in_buf = fc->raw;
         size_t in_len = fc->raw_size;
 
         if (nent > 0) {
             int frc = dc_filter_chunk(fc->raw, fc->raw_size, ents, nent, &filt, &filt_len,
-                                      &trees, &tree_len, report, procedural);
+                                      &trees, &tree_len, &weight_len, report, procedural);
             if (frc < 0) {
                 fprintf(stderr, "clarus-datac: pre-filter failed for family '%s'\n", fc->fam);
                 rc = -1;
@@ -302,7 +303,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             free(check);
         }
         if (comp_len > 0 && comp_len < fc->raw_size && tree_len < fc->raw_size - comp_len) {
-            /* The tree streams already have their own entropy coding. Passing
+            /* The suffix streams already have their own entropy coding. Passing
                them through LZMA again costs bytes and two extra memory passes. */
             if (tree_len) {
                 comp = dc_grow(comp, comp_len + tree_len);
@@ -311,6 +312,7 @@ static int build_family_chunk(fam_chunk *fc, uint32_t fam_id, loaded_pack *packs
             fc->comp = comp;
             fc->comp_size = comp_len + tree_len;
             fc->tree_size = tree_len;
+            fc->weight_size = weight_len;
             fc->filt_size = filt_len;
             fc->lzma_prop = (uint8_t)((pb << 4) | lc);
         } else {
@@ -334,7 +336,7 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
     uint32_t nfam = 0;
     int rc = 0;
     FILE *fp = NULL;
-    size_t tot_raw = 0, tot_stored = 0, tot_tree = 0;
+    size_t tot_raw = 0, tot_stored = 0, tot_tree = 0, tot_weights = 0;
 
     if (nspec > 0) {
         packs = dc_grow(NULL, (size_t)nspec * sizeof *packs);
@@ -390,11 +392,15 @@ int dc_bundle(const char *out_path, char *const *spec, int nspec, FILE *report, 
         }
         tot_raw += fams[f].raw_size;
         tot_stored += fams[f].comp_size > 0 ? fams[f].comp_size : fams[f].raw_size;
-        tot_tree += fams[f].tree_size;
+        tot_tree += fams[f].tree_size - fams[f].weight_size;
+        tot_weights += fams[f].weight_size;
     }
-    if (report)
+    if (report) {
+        if (tot_weights)
+            fprintf(report, "%zu bytes in separate spelling weight streams\n", tot_weights);
         fprintf(report, "%zu stored family bytes, including %zu bytes in separate instruction streams\n",
                 tot_stored, tot_tree);
+    }
 
     for (int i = 0; i < nspec; i++) {
         clarus_pk_header h;

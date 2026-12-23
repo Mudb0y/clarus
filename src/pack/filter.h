@@ -45,8 +45,16 @@ enum {
     CLARUS_PK_CODEC_LEX_RULES = 5,
     CLARUS_PK_CODEC_TREE_SETS = 6,
     CLARUS_PK_CODEC_CONTOURS = 7,
+    CLARUS_PK_CODEC_WEIGHTS = 8,
     CLARUS_PK_BANDS = 64,         /* INT columns on TREE, TREE_SETS or CONTOURS */
     CLARUS_PK_TARGET_PAIRS = 128  /* optional flag on TREE and TREE_SETS */
+};
+
+/* Static rANS for signed six-bit matrix entries. Store the 63 interior
+   cumulative counts. The two endpoints are always 0 and 4096. */
+enum {
+    WEIGHT_SYMBOLS = 64, WEIGHT_LIMIT_BYTES = 2 * (WEIGHT_SYMBOLS - 1),
+    WEIGHT_SCALE = 4096, WEIGHT_BASE = 1u << 23
 };
 
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
@@ -158,7 +166,7 @@ static inline bool clarus_matrix_starts(uint32_t next[MATRIX_GROUPS],
     return true;
 }
 
-/* A family shares the LZMA prefix. Defer independent instruction streams
+/* A family shares the LZMA prefix. Defer independent streams
    outside the requested directory. Only the embedded suffix and dst need
    to live until the list is consumed. The caller holds the cache lock.
    Start with a null list and discard it on errors and at shutdown. */
@@ -169,7 +177,7 @@ int clarus_pk_unfilter_family(const uint8_t *src, size_t src_len, const uint8_t 
 int clarus_pk_load_pending(clarus_pk_pending **pending, const clarus_pack *wanted);
 void clarus_pk_discard_pending(clarus_pk_pending **pending);
 
-/* Reconstruct the entire CF01 pool, including every instruction stream. */
+/* Reconstruct the entire CF01 pool, including every separate stream. */
 static inline int clarus_pk_unfilter_split(const uint8_t *src, size_t src_len, const uint8_t *trees,
                                            size_t tree_len, uint8_t *dst, size_t dst_len)
 {
