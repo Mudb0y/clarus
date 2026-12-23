@@ -7,7 +7,9 @@
 
 #include "polish_int.h"
 
+#include "model/dur.h"
 #include "model/pitch.h"
+#include "model/voice.h"
 #include "model/targets.h"
 #include "seam/framegen.h"
 
@@ -50,8 +52,12 @@ static int english(clarus_langdata *us)
         return 0;
     }
     int rc = clarus_langdata_open(us, clarus_pack_enus, clarus_pack_enus_size, clarus_feat_schema_at, NULL);
-    if (rc == 0)
+    if (rc == 0) {
         us->acoustic_donor = true;
+        clarus_dur_bind(us);
+        clarus_targets_bind(us);
+        clarus_voice_bind(us);
+    }
     int expected = 0;
     if (rc == 0 && atomic_compare_exchange_strong_explicit(&english_state, &expected, 1, memory_order_acq_rel,
                                                            memory_order_acquire)) {
@@ -253,11 +259,11 @@ static int render(const clarus_langdata *lang, clarus_stretch *s, const clarus_l
    always win. Match whole words in the Polish reader's sound alphabet. */
 static bool light(const pl_sound *p, uint32_t n)
 {
-    static const char *const forms[] = {
+    static const char forms[][7] = {
         "gc", "mu", "mi", "mNE", "SE", "tE", "tEn", "ta", "tc", "tem", "ya", "cn",
         "muy", "yEst", "yEstEm", "i", "a", "RE", "alE", "yESli", "kyEde", "skcrc", "telkc"
     };
-    if (n > 6)
+    if (n >= sizeof forms[0])
         return false;
     for (size_t i = 0; i < CLARUS_COUNT(forms); i++) {
         uint32_t j = 0;

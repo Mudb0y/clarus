@@ -125,6 +125,23 @@ int main(int argc, char **argv)
         return clarus_test_end();
     CHECK_EQ(clarus_langdata_open(&L, bytes, size, clarus_feat_schema_at, NULL), 0);
     L.inv = fx_inventory();
+    CHECK(L.bound_timing == NULL);
+    CHECK_EQ(clarus_dur_ready(&L), 0);
+    clarus_dur_bind(&L);
+    CHECK(L.bound_timing == L.model[CLARUS_MODEL_TIMING].blob);
+    CHECK_EQ(clarus_dur_ready(&L), 0);
+    /* A replacement model must ignore even a completely empty set of
+       indices from a previously bound program. */
+    L.bound_timing = bytes;
+    CHECK(L.bound_timing != L.model[CLARUS_MODEL_TIMING].blob);
+    memset(L.timing_output, 0, sizeof L.timing_output);
+    CHECK_EQ(clarus_dur_ready(&L), 0);
+    L.has_model[CLARUS_MODEL_TIMING] = false;
+    clarus_dur_bind(&L);
+    CHECK(L.bound_timing == NULL);
+    CHECK_EQ(clarus_dur_ready(&L), CLARUS_E_DATA);
+    L.has_model[CLARUS_MODEL_TIMING] = true;
+    clarus_dur_bind(&L);
     CHECK_EQ(clarus_dur_ready(&L), 0);
     CHECK_EQ(clarus_arena_create(&a, 1u << 16, 1u << 22), 0);
 
@@ -298,6 +315,7 @@ int main(int argc, char **argv)
     if (bytes == NULL)
         return clarus_test_end();
     CHECK_EQ(clarus_langdata_open(&L, bytes, size, clarus_feat_schema_at, NULL), 0);
+    clarus_dur_bind(&L);
     L.inv = fx_inventory();
     clarus_arena_reset(a);
     s = fresh(a);
@@ -323,6 +341,7 @@ int main(int argc, char **argv)
     if (bytes == NULL)
         return clarus_test_end();
     CHECK_EQ(clarus_langdata_open(&L, bytes, size, clarus_feat_schema_at, NULL), 0);
+    clarus_dur_bind(&L);
     L.inv = fx_inventory();
     CHECK_EQ(clarus_dur_ready(&L), 0);
     static const struct { int32_t P, lead, dur, plead, pdur; } dec[] = {

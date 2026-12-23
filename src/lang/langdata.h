@@ -48,6 +48,9 @@ typedef struct clarus_langdata {
        model. A sparse mask identifies tracks with voice adjustments. */
     uint32_t                 voice_tracks;
     const uint8_t           *ordered_targets;
+    /* Timing output indices plus one. Zero means absent in this model. */
+    const uint8_t           *bound_timing;
+    uint8_t                  timing_output[21];
     /* Optional binding of the voice model's idle grid and remap forms. */
     const uint8_t           *bound_voice;
     const int32_t           *voice_idle;

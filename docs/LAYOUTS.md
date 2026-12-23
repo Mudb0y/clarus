@@ -329,6 +329,31 @@ relocations. All 15,106 English spelling comparisons matched,
 as did 76,437 heteronym key probes and 16,908,288 checks of
 operator lengths and spoken names.
 
+#### Resolving timing names once
+
+The [duration stage](../src/model/dur.c) looks up 21 names when
+the engine opens a language. Twelve outputs are required. The rest
+can be absent. Each byte stores the output number plus one, with zero
+for an absent output. A new model, an unbound caller or an output
+number above 254 uses the original search. Entry numbers and rule
+evaluation are unchanged. The English model used by the first
+Polish voice now gets the same bindings as a directly opened voice.
+
+On x86-64 each language view grew by 32 bytes including alignment.
+The first prototype added 352 bytes to the library. Keeping one
+copy of the output lookup and speed accessor, reusing the constant
+reader for the speed unit and storing the Polish weak words inline
+brought the library from 8,299,288 down to 8,298,280 bytes.
+
+Counting calls to `clarus_clm_find` for the active timing program
+while speaking the 15 benchmark sentences gave 3,738 before and
+zero after, across 211 calls to time a syllable or pause. In a
+separate run without the search counter, process CPU time inside
+those two functions fell from 2.321 to 2.160 ms. Total warm CPU
+went from 64.38 to 63.47 ms. These are medians of 13 alternating
+pairs with 16 repeats per sentence on the same core, using the
+installed static archive and null audio handler.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline

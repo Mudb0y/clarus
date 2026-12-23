@@ -67,6 +67,7 @@ static int open_data(const clarus_lang *lang, const clarus_core_cfg *cfg, clarus
     }
     int rc = clarus_langdata_open(L, bytes, n, clarus_feat_schema_at, NULL);
     if (rc == 0) {
+        clarus_dur_bind(L);
         clarus_targets_bind(L);
         clarus_voice_bind(L);
     }

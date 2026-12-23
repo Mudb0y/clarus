@@ -114,25 +114,71 @@ int32_t clarus_dur_head(const clarus_langdata *L, const clarus_stretch *s, uint3
     return -1;
 }
 
-/* Does the model say that a vowel's transition after a voiceless stop opening its syllable is
-   inside the nucleus? Its constant `lead.stop` is 0 for that; 1, or no such output, keeps it
-   outside, as US English's aspiration does. In Polish and Italian, whose stops are not aspirated,
-   the nucleus total scales as one quantity at other speeds only with that transition counted in. */
-static int32_t model_const(const clarus_langdata *L, const char *name, int32_t dflt)
+/* Each timing program supplies the first twelve outputs. The rest are
+   optional. Nucleus percentages apply in order, stopping at the first
+   absent factor. These slots are private to the stage and independent
+   of both the pack's output order and diagnostic entry numbers. */
+enum timing_output {
+    D_LEAD, D_SPLIT, D_SPAN, D_TAIL, D_NUCLEUS,
+    D_PAUSE_LEAD, D_PAUSE_MARK, D_PAUSE_NOMINAL, D_PAUSE_VOICE,
+    D_FLOOR_LEAD, D_FLOOR_PIECE, D_FLOOR_PART2,
+    D_LEAD_TARGET, D_LEAD_STOP, D_NUCLEUS_MEMBERS, D_SPEED, D_SPEED_UNIT,
+    D_SCALE1, D_SCALE2, D_SCALE3, D_SCALE4
+};
+
+static const char timing_name[][16] = {
+    [D_LEAD] = "lead", [D_SPLIT] = "split", [D_SPAN] = "span", [D_TAIL] = "tail", [D_NUCLEUS] = "nucleus",
+    [D_PAUSE_LEAD] = "pause.lead", [D_PAUSE_MARK] = "pause.mark", [D_PAUSE_NOMINAL] = "pause.nominal",
+    [D_PAUSE_VOICE] = "pause.voice", [D_FLOOR_LEAD] = "floor.lead", [D_FLOOR_PIECE] = "floor.piece",
+    [D_FLOOR_PART2] = "floor.part2", [D_LEAD_TARGET] = "lead.target", [D_LEAD_STOP] = "lead.stop",
+    [D_NUCLEUS_MEMBERS] = "nucleus.members", [D_SPEED] = "speed", [D_SPEED_UNIT] = "speed.unit",
+    [D_SCALE1] = "nucleus.scale1", [D_SCALE2] = "nucleus.scale2",
+    [D_SCALE3] = "nucleus.scale3", [D_SCALE4] = "nucleus.scale4"
+};
+
+void clarus_dur_bind(clarus_langdata *L)
+{
+    const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
+    _Static_assert(CLARUS_COUNT(timing_name) == CLARUS_COUNT(L->timing_output), "one slot per timing output");
+    L->bound_timing = NULL;
+    if (!L->has_model[CLARUS_MODEL_TIMING])
+        return;
+    for (size_t i = 0; i < CLARUS_COUNT(timing_name); i++) {
+        int id = clarus_clm_find(m, timing_name[i]);
+        if (id >= UINT8_MAX)
+            return;                         /* a larger pack can still use name lookup */
+        L->timing_output[i] = id < 0 ? 0 : (uint8_t)(id + 1);
+    }
+    L->bound_timing = m->blob;
+}
+
+CLARUS_NOINLINE static int timing_id(const clarus_langdata *L, enum timing_output slot)
+{
+    const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
+    if (L->bound_timing && L->bound_timing == m->blob)
+        return (int)L->timing_output[slot] - 1;
+    return clarus_clm_find(m, timing_name[slot]);
+}
+
+static int32_t model_const(const clarus_langdata *L, enum timing_output slot, int32_t dflt)
 {
     const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
     int32_t v = dflt;
     int o;
 
-    if (!L->has_model[CLARUS_MODEL_TIMING] || (o = clarus_clm_find(m, name)) < 0 ||
+    if (!L->has_model[CLARUS_MODEL_TIMING] || (o = timing_id(L, slot)) < 0 ||
         clarus_clm_int(m, o, clarus_feat_zero, &v, NULL) != 0)
         return dflt;
     return v;
 }
 
+/* Does the model say that a vowel's transition after a voiceless stop opening its syllable is
+   inside the nucleus? Its constant `lead.stop` is 0 for that; 1, or no such output, keeps it
+   outside, as US English's aspiration does. In Polish and Italian, whose stops are not aspirated,
+   the nucleus total scales as one quantity at other speeds only with that transition counted in. */
 static bool stop_lead_inside(const clarus_langdata *L)
 {
-    return model_const(L, "lead.stop", 1) == 0;
+    return model_const(L, D_LEAD_STOP, 1) == 0;
 }
 
 /* Whether a post-vocalic glide or liquid in the same syllable belongs to the vowel's nucleus
@@ -141,7 +187,7 @@ static bool stop_lead_inside(const clarus_langdata *L)
    span (and syllable-final `l` before a pause scales normally). Absent or 1 means included. */
 static bool members_out(const clarus_langdata *L)
 {
-    return model_const(L, "nucleus.members", 1) == 0;
+    return model_const(L, D_NUCLEUS_MEMBERS, 1) == 0;
 }
 
 /* Whether the head vowel's transition lies outside its nucleus. */
@@ -212,33 +258,22 @@ int32_t clarus_dur_piece_len(const clarus_stretch *s, const clarus_dur_piece *p)
 
 /* ---- the model -------------------------------------------------------------------------------- */
 
-static int ask(const clarus_langdata *L, const char *name, const int32_t *vec, int32_t *v)
+static int ask(const clarus_langdata *L, enum timing_output slot, const int32_t *vec, int32_t *v)
 {
     const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
-    int o = clarus_clm_find(m, name);
+    int o = timing_id(L, slot);
 
     if (o < 0 || clarus_clm_int(m, o, vec, v, NULL) < 0)
         return CLARUS_E_DATA;
     return 0;
 }
 
-/* The factors a model's nucleus total may have after its rules, in the order they are applied. */
-static const char *const scales[] = {
-    "nucleus.scale1", "nucleus.scale2", "nucleus.scale3", "nucleus.scale4"
-};
-
-static const char *const needed[] = {
-    "lead", "split", "span", "tail", "nucleus", "pause.lead", "pause.mark", "pause.nominal",
-    "pause.voice",
-    "floor.lead", "floor.piece", "floor.part2"
-};
-
 int clarus_dur_ready(const clarus_langdata *L)
 {
     if (L == NULL || !L->has_model[CLARUS_MODEL_TIMING])
         return CLARUS_E_DATA;
-    for (size_t i = 0; i < sizeof needed / sizeof needed[0]; i++)
-        if (clarus_clm_find(&L->model[CLARUS_MODEL_TIMING], needed[i]) < 0)
+    for (int i = D_LEAD; i <= D_FLOOR_PART2; i++)
+        if (timing_id(L, i) < 0)
             return CLARUS_E_DATA;
     return 0;
 }
@@ -255,14 +290,14 @@ static int get_floors(const clarus_langdata *L, floors *f)
 {
     int rc;
 
-    if ((rc = ask(L, "floor.lead", clarus_feat_zero, &f->lead)) != 0 ||
-        (rc = ask(L, "floor.piece", clarus_feat_zero, &f->piece)) != 0 ||
-        (rc = ask(L, "floor.part2", clarus_feat_zero, &f->part2)) != 0)
+    if ((rc = ask(L, D_FLOOR_LEAD, clarus_feat_zero, &f->lead)) != 0 ||
+        (rc = ask(L, D_FLOOR_PIECE, clarus_feat_zero, &f->piece)) != 0 ||
+        (rc = ask(L, D_FLOOR_PART2, clarus_feat_zero, &f->part2)) != 0)
         return rc;
     return 0;
 }
 
-static int32_t speed_of(const clarus_stretch *s, const clarus_seg *g)
+CLARUS_NOINLINE static int32_t speed_of(const clarus_stretch *s, const clarus_seg *g)
 {
     if (g->voice < s->nvoice)
         return s->voice[g->voice].work[CLARUS_VW_SPEED];
@@ -334,7 +369,7 @@ static int take(ctx *c, uint32_t i, int want)
 static int32_t target_raise(const ctx *c, const int32_t *loc, int32_t d)
 {
     const clarus_clm *m = &c->L->model[CLARUS_MODEL_TIMING];
-    int o = clarus_clm_find(m, "lead.target");
+    int o = timing_id(c->L, D_LEAD_TARGET);
     int32_t on = 0;
 
     if (o < 0 || clarus_clm_int(m, o, loc, &on, NULL) < 0 || !on)
@@ -358,7 +393,7 @@ static int32_t style_lead(const ctx *c, const clarus_seg *g, int32_t d)
    Explicit and supplied pauses bypass the model. */
 static int nominal_pause(const ctx *c, uint32_t i, const clarus_break *b, const int32_t *vec, int32_t *ms)
 {
-    int rc = ask(c->L, "pause.nominal", vec, ms);
+    int rc = ask(c->L, D_PAUSE_NOMINAL, vec, ms);
     if (!rc && *ms > 50 && !b->in_phrase && b->text[0] == ',' && i > 0) {
         uint32_t next = (uint32_t)c->s->seg[i - 1].phrase + 1;
         if (next < c->s->nphrase && clarus_us_tag(c->L, c->s->phrase[next].nuclear))
@@ -403,9 +438,9 @@ static int lead_of_with(ctx *c, uint32_t i, bool final, struct lead_tmp *t)
                 return rc;
         } else {
             int32_t d;
-            if ((rc = ask(c->L, "pause.lead", loc, &d)) != 0)
+            if ((rc = ask(c->L, D_PAUSE_LEAD, loc, &d)) != 0)
                 return rc;
-            if (d == 0 && (rc = ask(c->L, "pause.mark", vec, &d)) != 0)
+            if (d == 0 && (rc = ask(c->L, D_PAUSE_MARK, vec, &d)) != 0)
                 return rc;
             if (b == NULL || b->pause != CLARUS_PAUSE_VOICE)
                 d = scale(c, d, speed_of(c->s, g));
@@ -420,7 +455,7 @@ static int lead_of_with(ctx *c, uint32_t i, bool final, struct lead_tmp *t)
                 return rc;
         } else {
             int32_t d, two;
-            if ((rc = ask(c->L, "lead", vec, &d)) != 0 || (rc = ask(c->L, "split", vec, &two)) != 0)
+            if ((rc = ask(c->L, D_LEAD, vec, &d)) != 0 || (rc = ask(c->L, D_SPLIT, vec, &two)) != 0)
                 return rc;
 #ifdef CLARUS_STYLE
             d = style_lead(c, g, d);
@@ -494,7 +529,7 @@ static int span_of(ctx *c, uint32_t i)
             return rc;
     } else {
         int32_t sp, tl, P = speed_of(c->s, g);
-        if ((rc = ask(c->L, "span", vec, &sp)) != 0 || (rc = ask(c->L, "tail", vec, &tl)) != 0)
+        if ((rc = ask(c->L, D_SPAN, vec, &sp)) != 0 || (rc = ask(c->L, D_TAIL, vec, &tl)) != 0)
             return rc;
         if (tl > 0 && tl < sp) {
             int32_t closure = no_less_than(scale(c, sp - tl, P), c->fl.piece);
@@ -566,16 +601,17 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
     } else {
         int32_t N, len[CLARUS_DUR_PIECES_MAX], span[CLARUS_DUR_PIECES_MAX];
         clarus_dur_piece pc[CLARUS_DUR_PIECES_MAX];
-        if ((rc = ask(c->L, "nucleus", vec, &N)) != 0)
+        if ((rc = ask(c->L, D_NUCLEUS, vec, &N)) != 0)
             return rc;
         /* Apply optional sequential percentage factors (`nucleus.scale1` .. `nucleus.scale4`) in
            whole milliseconds with truncation between steps. */
-        for (size_t k = 0; k < sizeof scales / sizeof scales[0]; k++) {
+        for (int k = D_SCALE1; k <= D_SCALE4; k++) {
             int32_t pct;
-            if (clarus_clm_find(&c->L->model[CLARUS_MODEL_TIMING], scales[k]) < 0)
+            int id = timing_id(c->L, k);
+            if (id < 0)
                 break;
-            if ((rc = ask(c->L, scales[k], vec, &pct)) != 0)
-                return rc;
+            if (clarus_clm_int(&c->L->model[CLARUS_MODEL_TIMING], id, vec, &pct, NULL) < 0)
+                return CLARUS_E_DATA;
             /* Evaluate percentage factors at whole-millisecond granularity before unit scaling. */
             N = c->unit * clarus_dur_scale(N / c->unit, pct);
         }
@@ -598,7 +634,7 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
             if (pc[k].kind == CLARUS_DUR_PC_SECOND && len[k] == c->fl.part2) {
                 int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
-                if (ask(c->L, "lead", lv, &d) == 0) {
+                if (ask(c->L, D_LEAD, lv, &d) == 0) {
 #ifdef CLARUS_STYLE
                     d = style_lead(c, &s->seg[pc[k].seg], d);
 #endif
@@ -611,7 +647,7 @@ static int nucleus_of_with(ctx *c, uint32_t a, uint32_t b, uint32_t h, struct nu
                 /* Exclude the target raise added to a vowel lead from the vowel interior budget. */
                 int32_t *lv = tmp->lv, d;
                 clarus_feat_local(c->L, s, pc[k].seg, lv);
-                if (ask(c->L, "lead", lv, &d) == 0) {
+                if (ask(c->L, D_LEAD, lv, &d) == 0) {
 #ifdef CLARUS_STYLE
                     d = style_lead(c, &s->seg[pc[k].seg], d);
 #endif
@@ -741,18 +777,11 @@ static int open_ctx(ctx *c, const clarus_langdata *L, clarus_stretch *s, clarus_
     c->unit = 1;
     if (given != NULL)
         return 0;
-    {
-        const clarus_clm *m = &L->model[CLARUS_MODEL_TIMING];
-        int32_t u = 0;
-        int o = clarus_clm_find(m, "speed.unit");
-
-        c->speed = clarus_clm_find(m, "speed");
-        if (c->speed >= 0 && (o < 0 || clarus_clm_int(m, o, clarus_feat_zero, &u, NULL) != 0 || u < 1))
+    c->speed = timing_id(L, D_SPEED);
+    if (c->speed >= 0) {
+        c->unit = model_const(L, D_SPEED_UNIT, 0);
+        if (c->unit < 1)
             return CLARUS_E_DATA;          /* a form of the speed needs the unit of the lengths */
-        if (c->speed >= 0)
-            c->unit = u;
-        else
-            c->speed = -1;
     }
     return get_floors(L, &c->fl);
 }
@@ -840,7 +869,7 @@ int clarus_dur_pause(const clarus_langdata *L, clarus_stretch *s, uint32_t seg, 
     } else {
         int32_t sil;
         if (b != NULL && b->pause == CLARUS_PAUSE_VOICE) {
-            if ((rc = ask(L, "pause.voice", vec, &sil)) != 0)
+            if ((rc = ask(L, D_PAUSE_VOICE, vec, &sil)) != 0)
                 return rc;
         } else {
             /* the nominal length is whole milliseconds: in the timing unit first */

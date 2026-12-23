@@ -61,6 +61,10 @@ typedef struct clarus_dur_state {
 /* A stretch opens: clock 0. */
 void clarus_dur_begin(clarus_dur_state *st);
 
+/* Bind the output names once for the engine. Unbound callers and
+   replacements of the timing model still work by name. */
+void clarus_dur_bind(clarus_langdata *L);
+
 /* Can this stage run for the language? 0; CLARUS_E_NOSYS while the module is a stub; CLARUS_E_DATA if
    the language's pack has no timing model. Asked once, when an engine is made. */
 int clarus_dur_ready(const clarus_langdata *L);
