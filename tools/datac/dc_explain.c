@@ -314,14 +314,16 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
    the active conditions can affect a particular answer. */
 static int explain_rows(const asked *a, int out, const clm_out *o, const int32_t *feat, uint32_t entry)
 {
-    uint32_t pos = o->a;
+    bool packed = clm_bit_rows(a->h->format);
+    uint32_t pos = packed ? o->a & CLM_BIT_OFFSET : o->a;
+    uint32_t first = packed ? (o->b + (o->a >> 24)) / 2u : 0;
     unsigned depth = 0, matched = 0;
     bool imported = o->source == CLM_SOURCE_IMPORTED;
     for (uint32_t row = 0, token = 0; row < o->c; token++) {
         uint8_t op;
         uint16_t f;
         int32_t arg;
-        if (!clm_read_row(a->h, o->b + token, &pos, &op, &f, &arg))
+        if (!clm_read_row(a->h, o->b + token, first + row, &pos, &op, &f, &arg))
             return -1;
         /* Preserve the original line numbers for a text import. */
         if (imported && matched == depth) {

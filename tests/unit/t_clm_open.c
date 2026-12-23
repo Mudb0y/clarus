@@ -2183,10 +2183,28 @@ static void test_dense(uint32_t format)
     v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
     v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], dir, sizeof dir);
     v2_push(&tab[CLM_T_BITS], &n[CLM_T_BITS], &cap[CLM_T_BITS], values, sizeof values);
-    v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, sizeof code);
-    n[CLM_T_YES] = 12;
-    tab[CLM_T_YES] = calloc(3, 4);
-    CHECK(clarus_clm_row_index(format, code, sizeof code, tab[CLM_T_YES], 3));
+    if (clm_bit_rows(format)) {
+        /* Same comparisons as code above. Deliberately hand-encoded,
+           including literal features that cross word boundaries. */
+        const uint8_t packed[] = {
+            17,0,0,0, 125,0,0,0, 36,0,0,0,
+            0,0,0,0, 127,0,4,0,
+            0x55,0x55,0,
+            0,0xc0,0x41,0x10,0x70,0x30,0xf0,0,0x08,0,0x41,0x5c,0x14,0x01,0xcc,0x1f,
+            0x10,0x32,0x54,0x76,0x08, 0,0,0,0
+        };
+        const uint32_t index[] = { 1u << CLM_SKIP_SHIFT, 0 };
+        uint8_t unaligned[sizeof index + 1];
+        CHECK(clarus_clm_row_index(format, packed, sizeof packed, unaligned + 1, 2));
+        CHECK(memcmp(unaligned + 1, index, sizeof index) == 0);
+        v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], packed, sizeof packed);
+        v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], index, sizeof index);
+    } else {
+        v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], code, sizeof code);
+        n[CLM_T_YES] = 12;
+        tab[CLM_T_YES] = calloc(3, 4);
+        CHECK(clarus_clm_row_index(format, code, sizeof code, tab[CLM_T_YES], 3));
+    }
     size_t size;
     clarus_clm m;
     uint8_t *b = v2_finish(tab, n, format, &size);
@@ -2258,9 +2276,32 @@ static void test_dense(uint32_t format)
         }
         h->tab[CLM_T_SET].n = saved;
         uint8_t *ids = TB_TAB(b, CLM_T_NODE, uint8_t);
-        ids[5] = 2;  /* width bits must never extend the range of set IDs */
+        /* Width bits must never extend the range of set IDs. */
+        unsigned at = clm_bit_rows(format) ? 25u : 5u;
+        uint8_t saved_id = ids[at];
+        ids[at] = clm_bit_rows(format) ? 0x81 : 2;
         CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
-        ids[5] = 1;
+        ids[at] = saved_id;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
+    }
+    if (clm_bit_rows(format)) {
+        uint8_t *packed = TB_TAB(b, CLM_T_NODE, uint8_t);
+        const uint8_t bad[][2] = {
+            { 0, 1 }, { 4, 1 }, { 8, 1 },   /* stream lengths */
+            { 12, 1 }, { 18, 8 }, { 19, 1 }, /* group bias, width, reserved */
+            { 20, 1 }, { 22, 128 }, { 38, 128 }, /* shape and guard padding */
+            { 39, 15 }, { 43, 16 }, { 44, 1 }, { 47, 1 } /* ID and zero tail */
+        };
+        for (size_t j = 0; j < sizeof bad / sizeof bad[0]; j++) {
+            packed[bad[j][0]] ^= bad[j][1];
+            CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+            packed[bad[j][0]] ^= bad[j][1];
+        }
+        TB_HDR(b)->format = format ^ CLARUS_CLM_GUARD_INDEX;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        TB_HDR(b)->format = CLARUS_CLM_FORMAT_PAGE_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        TB_HDR(b)->format = format;
         CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
     }
     if (clm_offset16(format)) {
@@ -2298,6 +2339,65 @@ static void test_dense(uint32_t format)
     TB_HDR(b)->tab[CLM_T_INT].n--;
     CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
     free(b);
+}
+
+/* Exercise the shared encoder independently of the family filter. The
+   first group ends with a guard and includes ten-bit answer IDs. The
+   last group needs no bits for any of its answers. */
+static void test_bit_groups(void)
+{
+    static const struct {
+        uint8_t tag, feat;
+        uint32_t value, width;
+    } codes[] = {
+        { 128, 0, 63, 14 }, { 135, 127, 127, 23 }, { 128, 0, 254, 16 },
+        { 128, 0, 255, 24 }, { 135, 77, 32767, 31 }, { 136, 0, 511, 17 },
+        { 136, 0, 512, 25 }, { 143, 125, 131071, 32 }, { 151, 92, 127, 21 },
+        { 255, 0, 0, 7 }
+    };
+    clm_bit_writer w;
+    clm_bit_header h = { .count = 1027, .answer_bits = 1023 * 10 };
+    uint8_t buffer[1600], *code = buffer + 1;
+    for (size_t k = 0; k < sizeof codes / sizeof codes[0]; k++) {
+        h.guard_bits = codes[k].width + 16u;
+        uint32_t size = clarus_clm_bit_size(&h);
+        CHECK(size < sizeof buffer);
+        CHECK(!clarus_clm_bit_begin(&w, code, size - 1, h));
+        CHECK(clarus_clm_bit_begin(&w, code, size, h));
+        for (uint32_t i = 0; i < 1023; i++)
+            CHECK(clarus_clm_bit_put(&w, 0, 0, i));
+        CHECK(clarus_clm_bit_put(&w, codes[k].tag, codes[k].feat, codes[k].value));
+        CHECK(clarus_clm_bit_put(&w, 0, 0, 0));
+        CHECK(clarus_clm_bit_put(&w, 128, 0, 128));
+        CHECK(clarus_clm_bit_put(&w, 0, 0, 0));
+        CHECK(!clarus_clm_bit_put(&w, 0, 0, 0));
+        CHECK_EQ(code[18], 10);
+        CHECK_EQ(code[26], 0);
+        CHECK_EQ(code[24], codes[k].value == 127 && codes[k].tag == 135 ? 128 : 127);
+        uint32_t pos = 0;
+        uint8_t tag;
+        uint16_t feat;
+        int32_t arg;
+        CHECK(clarus_clm_bit_token(code, size, 1022, 1022, &pos, &tag, &feat, &arg));
+        CHECK_EQ(arg, 1022);
+        CHECK(clarus_clm_bit_token(code, size, 1023, 1023, &pos, &tag, &feat, &arg));
+        CHECK_EQ(tag, codes[k].tag);
+        CHECK_EQ(feat, codes[k].feat);
+        CHECK_EQ(arg, tag < 136 ? (int32_t)codes[k].value : clm_zz_decode(codes[k].value));
+        CHECK_EQ(pos, codes[k].width);
+        CHECK(clarus_clm_bit_token(code, size, 1025, 1024, &pos, &tag, &feat, &arg));
+        CHECK_EQ(arg, 128);
+        CHECK_EQ(pos, h.guard_bits);
+        CHECK(clarus_clm_bit_token(code, size, 1026, 1024, &pos, &tag, &feat, &arg));
+        CHECK_EQ(arg, 0);
+        CHECK(!clarus_clm_bit_token(code, size, 1027, 1025, &pos, &tag, &feat, &arg));
+    }
+    CHECK(clarus_clm_bit_begin(&w, NULL, 0, h));
+    CHECK(!clarus_clm_bit_put(&w, 0, 0, 1024));
+    CHECK(!clarus_clm_bit_put(&w, 128, 0, 32768));
+    CHECK(!clarus_clm_bit_put(&w, 136, 0, 131072));
+    CHECK(!clarus_clm_bit_put(&w, 144, 0, 128));
+    CHECK(!clarus_clm_bit_put(&w, 151, 128, 1));
 }
 
 static void test_ranks(void)
@@ -2611,6 +2711,9 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_OFF16);
     test_dense(CLARUS_CLM_FORMAT_CHECKS);
     test_dense(CLARUS_CLM_FORMAT_SOUNDS);
+    test_dense(CLARUS_CLM_FORMAT_CHECKS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
+    test_dense(CLARUS_CLM_FORMAT_SOUNDS | CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_BIT_ROWS);
+    test_bit_groups();
     test_ranks();
     return clarus_test_end();
 }

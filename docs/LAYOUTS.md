@@ -472,6 +472,40 @@ from 68,848 to 67,156 KiB. Summed first-use CPU went from 1,978 to
 every shape start, point count and full-width form. All 302 sections,
 15 diagnostic dumps, 576 voice cases and 150 traces matched.
 
+#### Packed instructions and local answer IDs
+
+The [bit layout](FORMATS.md#59-compiled-clm-layout) keeps the source
+order, comparison dictionary and local answer lists. Separating the
+instruction kinds from the operands lets the evaluator skip a run of
+answers with a single word load. It computes the position of the one
+winning ID from its diagnostic entry and the output start. The block
+index no longer needs to record which guards are active at each end.
+
+| Linux ReleaseSmall build | Instructions | Index | Expanded ordered sections | Stored families | Library |
+|---|---:|---:|---:|---:|---:|
+| `b0e424d` | 4,269,107 | 636,936 | 7,044,408 | 7,965,873 | 8,944,680 |
+| Bit streams | 3,783,868 | 459,572 | 6,381,808 | 7,968,475 | 8,953,928 |
+
+43 of 45 sections use this layout. The other two retain literal
+answers. The 662,600-byte reduction is in expanded memory. The family
+filter already compresses the same logical fields. Its separate
+instruction streams stay at 3,074,293 bytes. The new lengths and
+offsets and the additional reader cost 9,248 bytes in the library.
+
+A prototype that reconstructed the previous bytecode in temporary
+storage before packing it added 191 ms to summed first use. Emitting
+directly from the columns reduced the difference to 57 ms (2,192 to
+2,249 ms). The latter comparison used four interleaved rounds per
+locale with ten repeats. Summed warm CPU went from 88.37 to 87.14 ms
+and warm anonymous memory from 66,496 to 65,852 KiB across independent
+processes. Interleaving answer IDs with guards required additional
+work when skipping comparisons and lost on a replay of 155,039 lookups.
+
+`tools/dev/compare_packs.py --expand-bit-rows OLD.log NEW.log`
+independently recovers the dense bytecode, original output offsets
+and six-byte index. All 302 sections, 15 diagnostic dumps, 576 voice
+cases, 150 stage traces and five kernel self-test hashes matched.
+
 #### Direct masks
 
 [Format 7](FORMATS.md#59-compiled-clm-layout) stores the actual membership

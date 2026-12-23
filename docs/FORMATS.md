@@ -414,8 +414,12 @@ moving the six node streams (shape, opcode, membership, threshold, equality and 
 family suffix in section order. Models with fewer than 256 tests keep their inline streams.
 For formats 2–4 the decoder reconstructs jumps and any `YES` counts or
 checkpoints as for `CLM2`. For [formats 5–15](#59-compiled-clm-layout) the six
-columns describe guards and answers. The decoder interleaves them directly
-and builds the block index. Both forms share the entropy coder. It can use
+columns describe guards and answers. For bit-packed rows, two more
+little-endian 32-bit counts immediately follow the seven counts. They
+give the lengths in bits of the guard and answer streams in `NODE`.
+The decoder writes the final streams directly, buffering at most 1,024
+local answer IDs. Byte-oriented rows interleave the columns. Both forms
+rebuild the block index and share the entropy coder. It can use
 the nested prefixes as prediction contexts during compression and expansion.
 
 Formats 5–15 reserve the first 127 set IDs for frequently used masks. The
@@ -1043,7 +1047,7 @@ answers, format 7 for a wider index, format 6
 for general sets, format 5 for rows without a dictionary and format 3
 for the rest. If sharing check inputs saves space, it upgrades format 8
 to 14 and format 12 to 13. A format 11 section without records also
-qualifies for 13. Host tools can read all fourteen formats. Synthesis omits
+qualifies for 13. Host tools can read all fifteen formats. Synthesis omits
 the legacy branch decoder. Byte 7 of an ordered output descriptor is zero
 for normal rows, 2 for test answers and 3 for historical text imports.
 Only the host can use the latter two. The release audit rejects both
@@ -1068,9 +1072,10 @@ and rejects all binary trees, including previously fused programs.
 | 15 | 136 bytes | 15 (0–14) | Format 13 with a section-specific number of bits per set |
 
 Only formats 13, 14 and 15 admit additional flags in the format
-word. Bit 8 (`0x100`) selects the six-byte `YES` blocks described
-below. Bit 9 (`0x200`) selects compact time forms and shape ends.
-The flags are independent. No other flags are defined.
+word. Bit 8 (`0x100`) indexes guards using instruction number plus
+prefix length. Bit 9 (`0x200`) selects compact time forms and shape ends
+independently. Bit 10 (`0x400`) packs ordered rows into bit streams.
+It requires bit 8 and format 13 or 15. No other flags are defined.
 
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
@@ -1081,8 +1086,9 @@ nor the evaluator. The diagnostic map supplies the tests and ordinal
 positions. The rules supply the results.
 
 **Ordered rows (formats 5–15).** Output types 16 and 17 return an integer and
-a pooled record respectively. For either type `a` gives the byte offset,
-`b` the starting instruction number and `c` the number of rows. These
+a pooled record respectively. For either type `a` gives the byte offset
+unless bit 10 is set, `b` the starting instruction number and `c` the
+number of rows. These
 outputs occupy `NODE` consecutively in output order. Each starts with an
 empty list of conditions. Read zero or more guards and an answer. The first
 answer whose conditions all hold wins. Each non-final answer removes the
@@ -1232,6 +1238,46 @@ from the start of `BITS`. The first is `2 * (g + 1)`. The last points
 just past the last value, before any alignment padding. Each list has
 1 to 1,024 values. Opening checks the directory, every ID and the
 resolved value for the output type.
+
+**Bit-packed rows (bit 10).** Each section can use the byte layout
+above or pack the same comparisons and local answer IDs into three
+streams. `NODE` starts with three little-endian 32-bit counts giving
+the instruction count, guard bit count and answer bit count. The next
+eight bytes per group of 1,024 instructions describe the answer IDs
+and membership operands in the group.
+
+| Field | Bytes | Meaning |
+|---|---:|---|
+| bias | 4 | First answer bit position minus the group's starting global answer rank times the width, modulo 2³² |
+| first_set | 2 | Next new mask ID at the group's start, initially 127 |
+| width | 1 | Bit length of the highest local ID, zero for a single answer value |
+| reserved | 1 | Zero |
+
+The streams follow in order. Each starts on a byte boundary, with low
+bits first and zero high padding. Four final zero bytes allow a word
+load at the last bit. All four bytes count towards the length of `NODE`.
+
+1. One bit per instruction, set for a guard and clear for an answer.
+2. One seven-bit tag per guard (the original byte less 128), followed by
+   its operand where needed. A literal feature follows the operand in
+   seven bits if this is an ordinary guard with feature slot 7.
+3. One local ID per answer using the group's width. The list in `BITS`
+   stays the same as for bytecode.
+
+| Original tag | Operand, first bit to last |
+|---|---|
+| 128–135 | `0` and a six-bit ID, `10` and a seven-bit offset from `first_set`, or `11` and a fifteen-bit ID |
+| 136–143 | `0` and a nine-bit zigzag threshold or `1` and a seventeen-bit zigzag threshold |
+| 144–151 | Seven-bit zigzag equality value |
+| 152–255 | None, the dictionary contains the whole comparison |
+
+The low 24 bits of output field `a` locate its first guard bit. Its high
+eight bits count previous ordered outputs. At instruction `i` with
+`d` active conditions each finished output accounts for one extra
+answer, so the global answer rank is `(i - d + (a >> 24)) / 2`.
+Read the ID at `bias + rank * width` modulo 2³². A lookup needs only
+the winning answer's ID. The compiler retains bytecode if any field
+or index overflows or if packing fails to reduce the combined size.
 
 The rule build extends formats 3 through 15 with output type 5
 (`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
@@ -1556,6 +1602,16 @@ in block `i` with starting depth `d`, restore the instruction ordinal
 as `32 * i + (b & 1) - d`. Instruction and answer IDs retain their
 original numbering. The loader reconstructs the full index even for
 blocks that share several short outputs.
+
+**Bit-packed row index (bit 10).** The instruction numbers and
+prefix lengths are unchanged. Each block needs just the four bytes
+holding its relative guard bit position, prefix lengths and skip
+distance. Page bases follow in units of bits, one per eight blocks.
+The shape stream supplies the positions of answers. A failed
+comparison skips consecutive answers by counting clear bits and
+advances past guards using the width determined by their first nine
+bits. The same minimum prefix length and skip distance allow the
+reader to jump over blocks.
 
 **`YES` (format 4).** Branch programs fill `NODE` in output order with
 no gaps. For every byte position `b = 0, 64, 128, ...` less than the

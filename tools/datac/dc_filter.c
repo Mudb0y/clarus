@@ -548,7 +548,40 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
     return true;
 }
 
-/* Model formats 2 through 9 (src/pack/clm_int.h). The decoder rebuilds
+/* Recover the canonical tag and argument bytes before splitting into
+   columns. The entropy codec is independent of the runtime bit layout. */
+static bool dense_rows(fbuf *dense, const uint8_t *code, uint32_t size)
+{
+    if (size < sizeof(clm_bit_header))
+        return false;
+    uint32_t n = dcf_rd32(code), pos = 0, rank = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t tag;
+        uint16_t feat;
+        int32_t arg;
+        if (!clarus_clm_bit_token(code, size, i, rank, &pos, &tag, &feat, &arg))
+            return false;
+        if (!tag) {
+            uint32_t id = (uint32_t)arg;
+            if (id >= CLM_DIRECT_ANSWERS) {
+                id -= CLM_DIRECT_ANSWERS;
+                fb_put(dense, (uint8_t)(CLM_DIRECT_ANSWERS + (id >> 8)));
+            }
+            fb_put(dense, (uint8_t)id);
+            rank++;
+        } else {
+            fb_put(dense, tag);
+            if (tag < CLM_DENSE_BASE) {
+                if ((tag & 7u) == 7u)
+                    fb_put(dense, (uint8_t)feat);
+                fb_put_uleb(dense, tag < 136u ? (uint32_t)arg : clm_zz_encode(arg));
+            }
+        }
+    }
+    return dense->len <= UINT32_MAX && pos == dcf_rd32(code + 4);
+}
+
+/* Model formats 2 through 15 (src/pack/clm_int.h). The decoder rebuilds
    CLM_T_YES from the instruction columns. verify_section_codec
    checks that the reconstructed table is identical. */
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees,
@@ -558,6 +591,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     uint64_t tbytes[CLM_T_N];
     uint32_t format, hsize;
     int ntab;
+    fbuf dense = { 0 };
     fbuf bits = { 0 }, op = { 0 }, ain = { 0 }, alt = { 0 }, aeq = { 0 }, lf = { 0 };
     uint32_t n_nodes = 0, n_int = 0;
     uint8_t bit_acc = 0;
@@ -637,6 +671,12 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         size_t nlen = tn[CLM_T_NODE], p = 0;
         uint32_t next_set = CLM_HOT_SETS;
 
+        if (clm_bit_rows(format)) {
+            if (!dense_rows(&dense, np, tn[CLM_T_NODE]))
+                goto done;
+            np = dense.data;
+            nlen = dense.len;
+        }
         while (p < nlen) {
             uint8_t b0 = np[p++];
 
@@ -779,6 +819,10 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     fb_put32(out, (uint32_t)alt.len);
     fb_put32(out, (uint32_t)aeq.len);
     fb_put32(out, (uint32_t)lf.len);
+    if (clm_bit_rows(format)) {
+        fb_put32(out, dcf_rd32(sec + toff[CLM_T_NODE] + 4));
+        fb_put32(out, dcf_rd32(sec + toff[CLM_T_NODE] + 8));
+    }
     if (!packed) {
         fb_put_bytes(out, bits.data, bits.len);
         fb_put_bytes(out, op.data, op.len);
@@ -866,6 +910,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     ok = true;
 
 done:
+    free(dense.data);
     free(bits.data);
     free(op.data);
     free(ain.data);

@@ -117,7 +117,7 @@ static size_t fl_fmt_i16(int16_t v, uint8_t out[8])
 static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, uint32_t guards,
                          const uint8_t *ops, uint32_t nops, const uint8_t *args[3], const uint32_t sizes[3],
                          const uint8_t *values, uint32_t nvalues, uint8_t *code, uint32_t len,
-                         uint8_t *index, uint32_t words, clm_answers *answers)
+                         uint8_t *index, uint32_t words, clm_answers *answers, clm_bit_writer *writer)
 {
     unsigned shift = clm_feature_shift(format);
     unsigned mask = (1u << shift) - 1u;
@@ -135,10 +135,13 @@ static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, u
                 int32_t arg;
                 if (!clm_literal(values, nvalues, &v, tag, &arg))
                     return CLARUS_E_DATA;
-                unsigned width = clarus_clm_intern(answers, i, arg, code + pos, len - pos);
-                if (!width)
+                uint8_t id[2];
+                unsigned width = clarus_clm_intern(answers, i, arg, writer ? id : code + pos,
+                                                   writer ? sizeof id : len - pos);
+                if (!width || (writer && !clarus_clm_bit_put(writer, 0, 0, clm_answer_id(id))))
                     return CLARUS_E_DATA;
-                pos += width;
+                if (!writer)
+                    pos += width;
             } else {
                 unsigned n = values[v] < 48 ? 1u : values[v] < 125 ? 2u : values[v] < 127 ? 3u : 5u;
                 if (n > nvalues - v || n > len - pos)
@@ -148,27 +151,40 @@ static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, u
                 v += n;
             }
         } else {
-            if (!guards || pos == len || op == nops || ops[op] < 128)
+            if (!guards || op == nops || ops[op] < 128)
                 return CLARUS_E_DATA;
             guards--;
-            uint8_t tag = ops[op++];
-            code[pos++] = tag;
-            if (tag >= clm_short_base(format)) {
-                if (!compact)
+            uint8_t tag = ops[op++], feat = 0;
+            uint32_t arg = 0;
+            if (tag < clm_short_base(format)) {
+                if ((tag & mask) == mask) {
+                    if (op == nops)
+                        return CLARUS_E_DATA;
+                    feat = ops[op++];
+                }
+                unsigned k = (tag - 128u) >> shift;
+                if (!fl_rd_uleb(args[k], sizes[k], &at[k], &arg))
+                    return CLARUS_E_DATA;
+                if (k == 0 && arg >= CLM_HOT_SETS)
+                    arg = arg == CLM_HOT_SETS ? next_set++ : arg - 1;
+            } else if (!compact) {
+                return CLARUS_E_DATA;
+            }
+            if (writer) {
+                if (!clarus_clm_bit_put(writer, tag, feat, arg))
                     return CLARUS_E_DATA;
                 continue;
             }
-            if ((tag & mask) == mask) {
-                if (pos == len || op == nops)
-                    return CLARUS_E_DATA;
-                code[pos++] = ops[op++];
-            }
-            unsigned k = (tag - 128u) >> shift;
-            uint32_t arg;
-            if (!fl_rd_uleb(args[k], sizes[k], &at[k], &arg))
+            if (pos == len)
                 return CLARUS_E_DATA;
-            if (k == 0 && arg >= CLM_HOT_SETS)
-                arg = arg == CLM_HOT_SETS ? next_set++ : arg - 1;
+            code[pos++] = tag;
+            if (tag >= clm_short_base(format))
+                continue;
+            if ((tag & mask) == mask) {
+                if (pos == len)
+                    return CLARUS_E_DATA;
+                code[pos++] = feat;
+            }
             if (fl_uleb_len(arg) > len - pos)
                 return CLARUS_E_DATA;
             pos += (uint32_t)fl_wr_uleb(code + pos, arg);
@@ -178,7 +194,8 @@ static int unfilter_rows(uint32_t format, const uint8_t *bits, uint32_t count, u
         return CLARUS_E_DATA;
     if (answers && (answers->groups != clm_answer_groups(count) || answers->limit - answers->used >= 2u))
         return CLARUS_E_DATA;
-    return pos == len && clarus_clm_row_index(format, code, len, index, words) ? CLARUS_E_OK : CLARUS_E_DATA;
+    return (writer || pos == len) && clarus_clm_row_index(format, code, len, index, words)
+         ? CLARUS_E_OK : CLARUS_E_DATA;
 }
 
 #ifdef CLARUS_LEGACY_TREES
@@ -1010,11 +1027,27 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     if (!rows && tn[CLM_T_NODE])
         return CLARUS_E_DATA;
 #endif
-    if (n_nodes > tn[CLM_T_NODE] || n_int > n_nodes)
+    bool split = clm_bit_rows(format);
+    if (n_int > n_nodes)
         return CLARUS_E_DATA;
-    /* A pooled answer holds a one- or two-byte ID in NODE and a
+    /* A pooled answer holds a one- or two-byte ID in bytecode and a
        literal of up to three bytes in the compressed column. */
     uint64_t max_payload = tn[CLM_T_NODE] + (pooled ? 2ull * (n_nodes - n_int) : 0);
+    clm_bit_header layout = { .count = n_nodes };
+    if (split) {
+        if (enc_len - pos < 8 || !n_nodes || !pooled)
+            return CLARUS_E_DATA;
+        layout.guard_bits = fl_rd32(src + pos);
+        layout.answer_bits = fl_rd32(src + pos + 4);
+        pos += 8;
+        if (clarus_clm_bit_size(&layout) != tn[CLM_T_NODE] || layout.guard_bits > CLM_BIT_OFFSET)
+            return CLARUS_E_DATA;
+        /* A guard has a tag, at most one feature and up to three
+           ULEB bytes. Pooled literals fit in three bytes. */
+        max_payload = 3ull * n_nodes + 2ull * n_int;
+    } else if (n_nodes > tn[CLM_T_NODE]) {
+        return CLARUS_E_DATA;
+    }
     if ((rows ? payload > max_payload || tn[CLM_T_YES] != clm_row_words(format, n_nodes)
               : payload + n_int > tn[CLM_T_NODE]) || payload + len_bits > SIZE_MAX)
         return CLARUS_E_DATA;
@@ -1155,13 +1188,17 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         const uint8_t *args[3] = { in_p, lt_p, eq_p };
         const uint32_t sizes[3] = { len_in, len_lt, len_eq };
         clm_answers *a = pooled ? malloc(sizeof *a) : NULL;
-        if (pooled && !a)
+        uint8_t *code = dst + toff[CLM_T_NODE];
+        clm_bit_writer *writer = split ? malloc(sizeof *writer) : NULL;
+        if ((pooled && !a) || (split && !writer))
             rc = CLARUS_E_NOMEM;
-        else if (a && !clarus_clm_answers_begin(a, n_nodes, dst + toff[CLM_T_BITS], tn[CLM_T_BITS]))
+        else if ((a && !clarus_clm_answers_begin(a, n_nodes, dst + toff[CLM_T_BITS], tn[CLM_T_BITS])) ||
+                 (writer && !clarus_clm_bit_begin(writer, code, tn[CLM_T_NODE], layout)))
             rc = CLARUS_E_DATA;
         else
             rc = unfilter_rows(format, data, n_nodes, n_int, op_p, len_op, args, sizes, eq_p + len_eq, len_lf,
-                               dst + toff[CLM_T_NODE], tn[CLM_T_NODE], dst + toff[CLM_T_YES], tn[CLM_T_YES], a);
+                               code, tn[CLM_T_NODE], dst + toff[CLM_T_YES], tn[CLM_T_YES], a, writer);
+        free(writer);
         free(a);
 #ifdef CLARUS_LEGACY_TREES
     } else {

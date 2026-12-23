@@ -7,7 +7,8 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import check_vectors, ordered_rows, other_output
-from bench_branches import (expand_answers, expand_checks, expand_dense, expand_guard_index, expand_guards,
+from bench_branches import (expand_answers, expand_bit_rows, expand_checks, expand_dense,
+                            expand_guard_index, expand_guards,
                             expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, expand_times,
                             varint)
 
@@ -148,6 +149,35 @@ class ShortGuards(unittest.TestCase):
                     compact([], [128]), compact([], version=0x208)):
             with self.assertRaises(ValueError):
                 expand_times(bad)
+
+    def test_bit_rows(self):
+        def model(version, code, index, offset):
+            first = struct.pack('<IB3xIII', 0, 16, 0, 0, 2)
+            second = struct.pack('<IB3xIII', 0, 16, offset, 3, 1)
+            return assemble({1: (first + second, 2), 2: (code, len(code)),
+                             4: (struct.pack('<IIhh', 4, 6, 7, 9), 3),
+                             14: (index, len(index) // 4)}, version)
+
+        # A guard and two answers, then an output with only a default.
+        packed = struct.pack('<IIIIHBB', 4, 7, 3, 0, 127, 1, 0) + bytes([1, 24, 2]) + bytes(4)
+        index = struct.pack('<II', 1 << 22, 0)
+        old_index = struct.pack('<HHII', 0, 0, 64, 0)
+        data = model(0x50d, packed, index, (1 << 24) | 7)
+        charges = {}
+        self.assertEqual(expand_bit_rows(data, charges),
+                         model(0x10d, bytes([152, 0, 1, 0]), old_index, 3))
+        self.assertEqual(charges, {0: 23, 1: 4})
+        for i in (0, 4, 8, 12, 16, 18, 19, 20, 21, 22, 23, 26):
+            damaged = bytearray(packed)
+            damaged[i] ^= 128
+            with self.assertRaises(ValueError):
+                expand_bit_rows(model(0x50d, damaged, index, (1 << 24) | 7))
+        with self.assertRaisesRegex(ValueError, 'output start'):
+            expand_bit_rows(model(0x50d, packed, index, 7))
+        with self.assertRaisesRegex(ValueError, 'index'):
+            expand_bit_rows(model(0x50d, packed, bytes(8), (1 << 24) | 7))
+        with self.assertRaisesRegex(ValueError, 'unsupported'):
+            expand_bit_rows(model(0x40d, packed, index, (1 << 24) | 7))
 
     def test_guard_index(self):
         # The second output begins at token one. The index jumps to

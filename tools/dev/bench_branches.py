@@ -51,10 +51,15 @@ def leaf(x):
 
 GUARD_INDEX = 0x100
 TIME16 = 0x200
+BIT_ROWS = 0x400
 
 
 def layout(model):
     version, = struct.unpack_from('<I', model, 4)
+    if version & BIT_ROWS:
+        if not version & GUARD_INDEX or version & ~(GUARD_INDEX | TIME16 | BIT_ROWS) not in (13, 15):
+            raise ValueError('unsupported bitcode layout')
+        version ^= BIT_ROWS
     if version & (GUARD_INDEX | TIME16):
         version &= ~(GUARD_INDEX | TIME16)
         if version not in (13, 14, 15):
@@ -116,10 +121,11 @@ def answer_groups(model):
     return groups
 
 
-def page_index(blocks, guards):
+def page_index(blocks, guards, split=False):
     """Derive carry bits and the next strictly smaller depth for each block."""
-    size = 6 if guards else 8
-    bases = [block[0] for block in blocks[::16]]
+    size = 4 if split else 6 if guards else 8
+    page = 8 if split else 16
+    bases = [block[0] for block in blocks[::page]]
     result = bytearray((size * len(blocks) + 3) & ~3)
     later = []
     for i in reversed(range(len(blocks))):
@@ -128,17 +134,140 @@ def page_index(blocks, guards):
             later.pop()
         skip = (later[-1] if later else len(blocks)) - i
         later.append(i)
-        relative = start - bases[i // 16]
+        relative = start - bases[i // page]
         if depth > 31 or minimum > 31 or relative > 4095:
             raise ValueError('block exceeds page limits')
         info = relative | (depth << 12) | (minimum << 17) | (min(1023, skip) << 22)
         carry = sum(1 << bit for bit in pending)
-        struct.pack_into('<HI' if guards else '<II', result, size * i, carry, info)
+        if split:
+            struct.pack_into('<I', result, size * i, info)
+        else:
+            struct.pack_into('<HI' if guards else '<II', result, size * i, carry, info)
     return result + struct.pack(f'<{len(bases)}I', *bases)
+
+
+def expand_bit_rows(model, charges=None):
+    """Check all three streams and reconstruct the dense bytecode and skip masks."""
+    version, = struct.unpack_from('<I', model, 4)
+    if not version & BIT_ROWS:
+        return model
+    layout(model)
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    (outs, nout), (nodes, size), (sets, _) = spans[1:4]
+    index, words = spans[14]
+    if sets != nodes + ((size + 3) & ~3) or index + 4*words != len(model):
+        raise ValueError('invalid bitcode extent')
+    count, guard_bits, answer_bits = struct.unpack_from('<III', model, nodes)
+    groups = answer_groups(model)
+    if not count or len(groups) != (count + 1023) // 1024:
+        raise ValueError('invalid bitcode group count')
+    shape = nodes + 12 + 8*len(groups)
+    guards = shape + (count + 7)//8
+    answers = guards + (guard_bits + 7)//8
+    end = answers + (answer_bits + 7)//8
+    if end + 4 != nodes + size or any(model[end:sets]):
+        raise ValueError('invalid bitcode padding')
+    for start, n in [(shape, count), (guards, guard_bits), (answers, answer_bits)]:
+        if n % 8 and model[start + n//8] >> (n % 8):
+            raise ValueError('nonzero unused bits')
+    result = bytearray(model[:nodes])
+    blocks, plain = [], []
+    ordinal = rank = depth = gp = ap = rows = 0
+    next_set = 127
+    payload = struct.Struct('<I').unpack_from
+    starts = []
+    for i in range(nout):
+        o = outs + 20*i
+        if model[o+4] not in (16, 17):
+            continue
+        a, b, entries = struct.unpack_from('<III', model, o + 8)
+        if (a, b) != (gp | (rows << 24), ordinal) or not entries or ordinal + 2*entries - 1 > count:
+            raise ValueError('incorrect packed output start')
+        start = 12 + 8*(ordinal//1024 + 1) + (ordinal + 7)//8 + (gp + 7)//8 + (ap + 7)//8
+        starts.append((i, start if ordinal else 0))
+        struct.pack_into('<I', result, o + 8, len(result) - nodes)
+        rows += 1
+        for token in range(2*entries - 1):
+            if ordinal % 1024 == 0:
+                g = ordinal//1024
+                bias, base, width, zero = struct.unpack_from('<IHBB', model, nodes + 12 + 8*g)
+                if (width != (len(groups[g]) - 1).bit_length() or zero or base != next_set
+                        or bias != (ap - rank*width) & 0xffffffff):
+                    raise ValueError('invalid packed group')
+            at = (ordinal + depth)//2
+            if at//16 == len(blocks):
+                blocks.append([gp, depth, 255, []])
+                plain.append([len(result) - nodes, depth, 255, []])
+            if model[shape + ordinal//8] & (1 << (ordinal % 8)):
+                if gp + 7 > guard_bits:
+                    raise ValueError('missing packed guard')
+                tag = 128 | ((payload(model, guards + gp//8)[0] >> (gp % 8)) & 127)
+                result.append(tag)
+                gp += 7
+                if tag < 152:
+                    bits = payload(model, guards + gp//8)[0] >> (gp % 8)
+                    if tag < 136:
+                        if not bits & 1:
+                            value, length = (bits >> 1) & 63, 7
+                        elif not bits & 2:
+                            value, length = base + ((bits >> 2) & 127), 9
+                        else:
+                            value, length = (bits >> 2) & 32767, 17
+                        next_set += value == next_set
+                    elif tag < 144:
+                        length = 18 if bits & 1 else 10
+                        value = (bits & ((1 << length) - 1)) >> 1
+                    else:
+                        value, length = bits & 127, 7
+                    if tag & 7 == 7:
+                        result.append((bits >> length) & 127)
+                        length += 7
+                    gp += length
+                    result.extend(varint(value))
+                plain[-1][3].append(15 - at % 16)
+                depth += 1
+            else:
+                if (not depth) != (token == 2*entries - 2):
+                    raise ValueError('invalid answer position')
+                if ap + width > answer_bits:
+                    raise ValueError('missing packed answer')
+                value = (payload(model, answers + ap//8)[0] >> (ap % 8)) & ((1 << width) - 1)
+                if value >= len(groups[g]):
+                    raise ValueError('invalid packed answer')
+                if value >= 124:
+                    value -= 124
+                    result.append(124 + (value >> 8))
+                result.append(value & 255)
+                ap += width
+                rank += 1
+                depth = max(0, depth - 1)
+                if plain[-1][3]:
+                    plain[-1][3].pop()
+                blocks[-1][2] = plain[-1][2] = min(plain[-1][2], depth)
+            ordinal += 1
+        if depth:
+            raise ValueError('open guard at end of output')
+    if (ordinal, gp, ap) != (count, guard_bits, answer_bits) or model[index:] != page_index(blocks, True, True):
+        raise ValueError('incorrect bitcode index or length')
+    if charges is not None:
+        starts.append((nout, size))
+        charges.update({i: after - start for (i, start), (_, after) in zip(starts, starts[1:])})
+    struct.pack_into('<I', result, 20 + 8*2, len(result) - nodes)
+    result.extend(bytes(-len(result) % 4))
+    added = len(result) - sets
+    result.extend(model[sets:index])
+    old_index = page_index(plain, True)
+    for i in range(3, 15):
+        struct.pack_into('<I', result, 16 + 8*i, spans[i][0] + added)
+    struct.pack_into('<I', result, 20 + 8*14, len(old_index)//4)
+    result.extend(old_index)
+    struct.pack_into('<II', result, 4, version ^ BIT_ROWS, len(result))
+    return bytes(result)
 
 
 def expand_times(model):
     """Recover every original shape and exact numerator, denominator and time offset."""
+    model = expand_bit_rows(model)
     version, = struct.unpack_from('<I', model, 4)
     if not version & TIME16:
         return model

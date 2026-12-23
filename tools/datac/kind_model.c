@@ -2755,6 +2755,82 @@ static bool pack_answers(model *m, blob *b, uint32_t count, uint32_t *offsets)
     return true;
 }
 
+/* Try the split bit streams on dense guard-indexed programs. Keep
+   the byte layout if any field would overflow, a page cannot be
+   indexed, or the complete representation would grow. */
+static bool pack_bit_rows(model *m, blob *b, uint32_t format, uint32_t count)
+{
+    uint32_t size = b->n[CLM_T_NODE], words = clm_row_words(format, count);
+    if (!size || words > b->n[CLM_T_YES])
+        return false;
+    uint8_t *packed = clarus_datac_alloc(m->dc, size);
+    uint8_t *index = clarus_datac_alloc(m->dc, words * sizeof(uint32_t));
+    clm_out *original = (clm_out *)(void *)b->tab[CLM_T_OUT];
+    clm_out *outs = clarus_datac_alloc(m->dc, m->nout * sizeof *outs);
+    memcpy(outs, original, m->nout * sizeof *outs);
+    clm_bit_writer *w = clarus_datac_alloc(m->dc, sizeof *w);
+    clm_bit_header layout = { .count = count };
+    uint32_t len = 0;
+    const uint8_t *code = b->tab[CLM_T_NODE];
+    for (unsigned pass = 0; pass < 2; pass++) {
+        if (!clarus_clm_bit_begin(w, pass ? packed : NULL, len, layout))
+            return false;
+        uint32_t pos = 0, rows = 0;
+        int output = 0;
+        for (uint32_t i = 0; i < count; i++) {
+            if (pass) {
+                while (output < m->nout && !clm_rows(outs[output].type))
+                    output++;
+                if (output < m->nout && outs[output].b == i) {
+                    if (rows >= 256u)
+                        return false;
+                    outs[output++].a = w->gp | (rows++ << 24);
+                }
+            }
+            uint32_t start = pos;
+            uint8_t op;
+            uint16_t feat;
+            int32_t arg;
+            if (!clm_row_token(format, code, size, &pos, &op, &feat, &arg))
+                return false;
+            uint32_t value = op == CLM_N_LEAF || op == CLM_N_IN ? (uint32_t)arg : clm_zz_encode(arg);
+            if (!clarus_clm_bit_put(w, op == CLM_N_LEAF ? 0 : code[start], feat, value))
+                return false;
+        }
+        if (pos != size)
+            return false;
+        if (!pass) {
+            layout.guard_bits = w->gp;
+            layout.answer_bits = w->ap;
+            len = clarus_clm_bit_size(&layout);
+            if (len > size)
+                return false;
+        }
+    }
+    if (!len || (len == size && words == b->n[CLM_T_YES]) ||
+        !clarus_clm_row_index(format, packed, len, index, words))
+        return false;
+
+    const clm_bit_header *header = (const clm_bit_header *)(const void *)packed;
+    uint32_t old_end = size, end = len;
+    for (int i = m->nout; i-- > 0;) {
+        if (!clm_rows(outs[i].type))
+            continue;
+        uint32_t start = clm_bit_start(header, outs + i);
+        dc_select *s = m->out[i].select;
+        if (s)
+            s->program_bytes = s->program_bytes - (old_end - original[i].a) + (end - start);
+        old_end = original[i].a;
+        end = start;
+        original[i].a = outs[i].a;
+    }
+    memcpy(b->tab[CLM_T_NODE], packed, len);
+    memcpy(b->tab[CLM_T_YES], index, words * sizeof(uint32_t));
+    b->n[CLM_T_NODE] = len;
+    b->n[CLM_T_YES] = words;
+    return true;
+}
+
 /* Share the position list with the preceding check. Remember the first
    literal occurrence of each value vector, independent of the output
    and of the feature positions to which these values apply. */
@@ -3241,6 +3317,8 @@ static uint8_t *write_model(model *m, size_t *size)
                     memcpy(b.tab[CLM_T_YES], index, words * sizeof(uint32_t));
                     b.n[CLM_T_YES] = words;
                     format = candidate;
+                    if (clm_dense_format(format) && pack_bit_rows(m, &b, format | CLARUS_CLM_BIT_ROWS, tokens))
+                        format |= CLARUS_CLM_BIT_ROWS;
                 }
             }
         }
@@ -4123,7 +4201,9 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                 printf(" %u", clm_guard_entries(prog)[j]);
             printf("\n");
         } else if (clm_rows(o->type)) {
-            uint32_t pos = o->a;
+            bool packed = clm_bit_rows(h->format);
+            uint32_t pos = packed ? o->a & CLM_BIT_OFFSET : o->a;
+            uint32_t first = packed ? (o->b + (o->a >> 24)) / 2u : 0;
             uint32_t ordinal = o->b;
             printf("rows %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
                    o->type == CLM_O_ROWS_REC ? "record" : unit, (unsigned)o->c);
@@ -4133,7 +4213,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                     uint8_t op;
                     uint16_t f;
                     int32_t arg;
-                    if (!clm_read_row(h, ordinal++, &pos, &op, &f, &arg))
+                    if (!clm_read_row(h, ordinal++, first + row, &pos, &op, &f, &arg))
                         return;
                     if (op == CLM_N_LEAF) {
                         printf(" -> %d\n", (int)arg);

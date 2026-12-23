@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import struct
 
-from bench_branches import Reader, answer_groups, guard_table, layout
+from bench_branches import Reader, answer_groups, expand_bit_rows, guard_table, layout
 from compare_packs import packs, sections
 
 
@@ -41,6 +41,8 @@ def outputs(model):
     # clm_hdr and clm_out in src/pack/clm_int.h. Only current local packs.
     if model[:4] != b"CLMB" or layout(model) not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
         raise ValueError("expected a format 3 through 15 model")
+    charges = {}
+    model = expand_bit_rows(model, charges)
     guards = guard_table(model)
     groups = answer_groups(model)
     table, count, nodes, size = struct.unpack_from("<IIII", model, 24)
@@ -58,7 +60,7 @@ def outputs(model):
         reader = Reader(memoryview(model)[nodes + start:nodes + size], guards, groups, ordinal)
         counts = Counter({"ordered" if ordered else "trees": 1})
         visit(reader, counts, ordered)
-        counts["bytes"] = reader.pos
+        counts["bytes"] = charges.get(i, reader.pos)
         counts["short"] = reader.short
         if counts["entries"] != entries or (not ordered and span != reader.pos):
             raise ValueError(f"{label} disagrees with its output header")

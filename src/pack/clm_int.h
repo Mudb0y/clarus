@@ -126,9 +126,18 @@ enum {
 
 /* Only the three shared-check layouts admit independent flags.
    Leave all other format checks exact, including unknown flag bits. */
+static inline bool clm_bit_rows(uint32_t format)
+{
+    return (format & CLARUS_CLM_BIT_ROWS) != 0;
+}
+
 static inline uint32_t clm_layout(uint32_t format)
 {
-    return format & ~(CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_TIME16);
+    uint32_t layout = format & ~(CLARUS_CLM_GUARD_INDEX | CLARUS_CLM_TIME16 | CLARUS_CLM_BIT_ROWS);
+    if (clm_bit_rows(format) && (!(format & CLARUS_CLM_GUARD_INDEX) ||
+        (layout != CLARUS_CLM_FORMAT_CHECKS && layout != CLARUS_CLM_FORMAT_SOUNDS)))
+        return 0;
+    return layout;
 }
 
 static inline bool clm_time16(uint32_t format)
@@ -310,7 +319,7 @@ _Static_assert(sizeof(clm_page_block) == 8, "paged row index");
 
 /* A guard-indexed block has sixteen carry bits and the same info
    word. Only the end of the array is rounded up to a word boundary. */
-enum { CLM_GUARD_BYTES = 6 };
+enum { CLM_GUARD_BYTES = 6, CLM_BIT_BLOCKS = 8 };
 
 static inline uint32_t clm_page_count(uint32_t words, bool guards)
 {
@@ -320,6 +329,8 @@ static inline uint32_t clm_page_count(uint32_t words, bool guards)
 
 static inline uint32_t clm_index_words(uint32_t format, uint32_t blocks)
 {
+    if (clm_bit_rows(format))
+        return blocks + (blocks + CLM_BIT_BLOCKS - 1u) / CLM_BIT_BLOCKS;
     if (!clm_paged_format(format))
         return 3u * blocks;
     uint32_t words = clm_guard_index(format) ? (3u * blocks + 1u) / 2u : 2u * blocks;
@@ -1037,15 +1048,72 @@ static inline bool clm_row_token(uint32_t format, const uint8_t *code, uint32_t 
     return true;
 }
 
+/* In a bit-packed section, NODE starts with the sizes below and one
+   descriptor per group of 1024 instructions. Three streams follow:
+   one bit per instruction, guard codes and local answer IDs. */
+typedef struct clm_bit_header {
+    uint32_t count, guard_bits, answer_bits;
+} clm_bit_header;
+
+typedef struct clm_bit_group {
+    uint32_t bias;         /* answer bit position minus width times its global rank */
+    uint16_t first_set;    /* first new mask expected in this group */
+    uint8_t width, zero;
+} clm_bit_group;
+_Static_assert(sizeof(clm_bit_header) == 12 && sizeof(clm_bit_group) == 8, "bit-packed rows");
+
+enum { CLM_BIT_OFFSET = 0xffffffu };
+/* Only the current group's answer IDs need buffering. The exact widths
+   are known once all its values have been interned. */
+typedef struct clm_bit_writer {
+    clm_bit_header header;
+    uint8_t *groups, *shape, *guards, *answers;
+    uint32_t ordinal, gp, ap, rank, first_set, next_set, used, distinct;
+    uint16_t ids[CLM_ANSWER_GROUP];
+} clm_bit_writer;
+uint32_t clarus_clm_bit_size(const clm_bit_header *header);
+bool clarus_clm_bit_begin(clm_bit_writer *w, uint8_t *dst, uint32_t size, clm_bit_header header);
+bool clarus_clm_bit_put(clm_bit_writer *w, uint8_t tag, uint16_t feat, uint32_t value);
+bool clarus_clm_bit_token(const uint8_t *code, uint32_t size, uint32_t ordinal, uint32_t rank,
+                          uint32_t *pos, uint8_t *tag, uint16_t *feat, int32_t *arg);
+
+/* Attribute the rounded stream prefixes and directory to consecutive
+   outputs so the reported byte counts add up to the exact NODE size. */
+static inline uint32_t clm_bit_start(const clm_bit_header *p, const clm_out *o)
+{
+    if (!o->b)
+        return 0;
+    uint32_t g = o->b / CLM_ANSWER_GROUP;
+    const clm_bit_group *groups = (const clm_bit_group *)(const void *)(p + 1);
+    uint32_t rank = (o->b + (o->a >> 24)) / 2u;
+    uint32_t ap = groups[g].bias + rank * groups[g].width;
+    return sizeof *p + (g + 1u) * sizeof *groups + (o->b + 7u) / 8u +
+           ((o->a & CLM_BIT_OFFSET) + 7u) / 8u + ap / 8u + (ap % 8u != 0);
+}
+
 /* Indexing only needs the token kind. Execution, validation and source
    inspection also need its operands. Short guards are never recursive. */
-static inline bool clm_read_row(const clm_hdr *h, uint32_t ordinal, uint32_t *pos,
+static inline bool clm_read_row(const clm_hdr *h, uint32_t ordinal, uint32_t rank, uint32_t *pos,
                                 uint8_t *op, uint16_t *feat, int32_t *arg)
 {
     const uint8_t *base = (const uint8_t *)h;
+    const uint8_t *code = base + h->tab[CLM_T_NODE].off;
     uint32_t start = *pos;
-    if (!clm_row_token(h->format, base + h->tab[CLM_T_NODE].off, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
-        return false;
+    uint8_t tag;
+    if (clm_bit_rows(h->format)) {
+        if (!clarus_clm_bit_token(code, h->tab[CLM_T_NODE].n, ordinal, rank, pos, &tag, feat, arg))
+            return false;
+        if (tag >= CLM_DENSE_BASE) {
+            *op = CLM_N_SHORT;
+            *feat = tag - CLM_DENSE_BASE;
+        } else {
+            *op = tag ? 1u + ((tag - 128u) >> 3) : CLM_N_LEAF;
+        }
+    } else {
+        if (!clm_row_token(h->format, code, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
+            return false;
+        tag = code[start];
+    }
     if (clm_answer_format(h->format) && *op == CLM_N_LEAF)
         return clarus_clm_answer(base + h->tab[CLM_T_BITS].off, h->tab[CLM_T_BITS].n, ordinal, arg);
     const clm_span *ints = &h->tab[CLM_T_INT];
@@ -1060,7 +1128,7 @@ static inline bool clm_read_row(const clm_hdr *h, uint32_t ordinal, uint32_t *po
         *op = g->op;
         *arg = g->op == CLM_N_IN ? g->arg : (int16_t)g->arg;
     } else if (clm_dense_format(h->format) && *op != CLM_N_LEAF) {
-        unsigned slot = base[h->tab[CLM_T_NODE].off + start] - 128u;
+        unsigned slot = tag - 128u;
         if (ints->n < clm_dictionary_words(h->format))
             return false;
         if (slot % CLM_FEATURE_TAGS != CLM_FEATURE_TAGS - 1)

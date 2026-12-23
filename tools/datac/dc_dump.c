@@ -79,7 +79,16 @@ int dc_audit_rules(const char *path)
                 int next = j + 1;
                 while (next < clarus_clm_outputs(&e) && !clm_rows(out[next].type))
                     next++;
-                unsigned length = (next < clarus_clm_outputs(&e) ? out[next].a : h->tab[CLM_T_NODE].n) - out[j].a;
+                uint32_t start = out[j].a, end = h->tab[CLM_T_NODE].n;
+                if (clm_bit_rows(h->format)) {
+                    const clm_bit_header *bits = (const clm_bit_header *)(const void *)(e.blob + h->tab[CLM_T_NODE].off);
+                    start = clm_bit_start(bits, out + j);
+                    if (next < clarus_clm_outputs(&e))
+                        end = clm_bit_start(bits, out + next);
+                } else if (next < clarus_clm_outputs(&e)) {
+                    end = out[next].a;
+                }
+                unsigned length = end - start;
                 maps++;
                 tests += out[j].c - 1;
                 bytes += length;
