@@ -15,216 +15,185 @@
 
 #include "ko.h"
 
-/* Hangul syllables encoded cleanly via UTF-8 literals. */
-static const char *const SINO_DIG[10] = {
-    "공", "일", "이", "삼", "사", "오", "육", "칠", "팔", "구"
-};
-static const char *const NAT_UNIT_ATTR[10] = {
-    "", "한", "두", "세", "네", "다섯", "여섯", "일곱", "여덟", "아홉"
-};
-static const char *const NAT_UNIT_NOUN[10] = {
-    "", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉"
-};
-static const char *const NAT_TEN[10] = {
-    "", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"
-};
+static const uint16_t SINO_DIG[] = { u'공', u'일', u'이', u'삼', u'사', u'오', u'육', u'칠', u'팔', u'구' };
 
 static int app(ko_syl_vec *out, const char *utf8, uint8_t flags)
 {
     return ko_append_utf8_hangul(out, (const uint8_t *)utf8, strlen(utf8), flags);
 }
 
-static int app_sino(ko_syl_vec *out, const char *utf8, uint8_t flags)
+static int sino(ko_syl_vec *out, uint16_t syllable, bool split)
 {
-    return ko_append_utf8_hangul(out, (const uint8_t *)utf8, strlen(utf8),
-                                 (uint8_t)(flags | KO_SYL_HANJA));
+    return ko_syl_push_cp(out, syllable, KO_SYL_HANJA | (split ? KO_SYL_WORD_SPLIT : 0));
 }
 
-static int sino_chunk_9999(uint32_t v, ko_syl_vec *out, bool split_first)
+/* One four-digit group. Omit one before a place name (천, 백, 십).
+   Only the first syllable of a new group receives the word break. */
+static int sino_chunk_9999(uint32_t v, ko_syl_vec *out, bool split)
 {
-    uint32_t th = v / 1000u;
-    uint32_t hu = (v / 100u) % 10u;
-    uint32_t te = (v / 10u) % 10u;
-    uint32_t on = v % 10u;
-    bool first = split_first;
-    int rc = 0;
+    static const uint16_t place[] = { u'천', u'백', u'십' };
+    const uint32_t digit[] = { v / 1000, v / 100 % 10, v / 10 % 10 };
+    for (size_t i = 0; i < CLARUS_COUNT(place); i++) {
+        if (digit[i] == 0)
+            continue;
+        if (digit[i] > 1) {
+            int rc = sino(out, SINO_DIG[digit[i]], split);
+            if (rc)
+                return rc;
+            split = false;
+        }
+        int rc = sino(out, place[i], split);
+        if (rc)
+            return rc;
+        split = false;
+    }
 
-    if (th != 0) {
-        if (th > 1) {
-            rc = app_sino(out, SINO_DIG[th], first ? KO_SYL_WORD_SPLIT : 0);
-            first = false;
-        }
-        if (rc == 0) {
-            rc = app_sino(out, "천", first ? KO_SYL_WORD_SPLIT : 0);
-            first = false;
-        }
-    }
-    if (rc == 0 && hu != 0) {
-        if (hu > 1) {
-            rc = app_sino(out, SINO_DIG[hu], first ? KO_SYL_WORD_SPLIT : 0);
-            first = false;
-        }
-        if (rc == 0) {
-            rc = app_sino(out, "백", first ? KO_SYL_WORD_SPLIT : 0);
-            first = false;
-        }
-    }
-    if (rc == 0 && te != 0) {
-        if (te > 1) {
-            rc = app_sino(out, SINO_DIG[te], first ? KO_SYL_WORD_SPLIT : 0);
-            first = false;
-        }
-        if (rc == 0) {
-            rc = app_sino(out, "십", first ? KO_SYL_WORD_SPLIT : 0);
-            first = false;
-        }
-    }
-    if (rc == 0 && on != 0) {
-        /* Sino compound ㄴ-insertion before 육(6) when preceded by 십/백/천/만/억/조 (16->심뉵, 26->이심뉵). */
-        if (on == 6 && (th != 0 || hu != 0 || te != 0 || !first) && out->n > 0 && out->v[out->n - 1].T != 0)
-            rc = app_sino(out, "뉵", first ? KO_SYL_WORD_SPLIT : 0);
-        else
-            rc = app_sino(out, SINO_DIG[on], first ? KO_SYL_WORD_SPLIT : 0);
-    }
-    return rc;
+    /* Insert ㄴ in 육 after a final consonant inside the same word. */
+    unsigned units = v % 10;
+    if (!units)
+        return 0;
+    bool insert = units == 6 && !split && out->n && out->v[out->n - 1].T;
+    return sino(out, insert ? u'뉵' : SINO_DIG[units], split);
 }
 
 int ko_num_sino_word(uint64_t val, ko_syl_vec *out)
 {
-    uint64_t rem = val;
-    uint32_t jo, eok, man, low;
-    bool need_split = false;
-    int rc = 0;
-
+    static const uint16_t scale[] = { 0, u'만', u'억', u'조' };
+    uint32_t group[CLARUS_COUNT(scale)];
     if (val == 0)
-        return app(out, "공", 0);
+        return ko_syl_push_cp(out, SINO_DIG[0], 0);
+    for (size_t i = 0; i < CLARUS_COUNT(group); i++) {
+        group[i] = (uint32_t)clarus_umod64(val, 10000);
+        val = clarus_udiv64(val, 10000);
+    }
 
-    jo  = (uint32_t)clarus_umod64(clarus_udiv64(rem, 1000000000000ULL), 10000ULL);
-    eok = (uint32_t)clarus_umod64(clarus_udiv64(rem, 100000000ULL), 10000ULL);
-    man = (uint32_t)clarus_umod64(clarus_udiv64(rem, 10000ULL), 10000ULL);
-    low = (uint32_t)clarus_umod64(rem, 10000ULL);
+    bool split = false;
+    for (size_t i = CLARUS_COUNT(group); i-- > 0;) {
+        if (!group[i])
+            continue;
+        /* Leading 만 stands alone. A later 일만 keeps the digit. */
+        if (scale[i] != u'만' || group[i] != 1 || split) {
+            int rc = sino_chunk_9999(group[i], out, split);
+            if (rc)
+                return rc;
+        }
+        if (scale[i]) {
+            int rc = sino(out, scale[i], false);
+            if (rc)
+                return rc;
+        }
+        split = true;
+    }
+    return 0;
+}
 
-    if (jo != 0) {
-        rc = sino_chunk_9999(jo, out, need_split);
-        if (rc == 0)
-            rc = app_sino(out, "조", 0);
-        need_split = true;
-    }
-    if (rc == 0 && eok != 0) {
-        if (eok == 1)
-            rc = app_sino(out, "일", need_split ? KO_SYL_WORD_SPLIT : 0);
-        else
-            rc = sino_chunk_9999(eok, out, need_split);
-        if (rc == 0)
-            rc = app_sino(out, "억", 0);
-        need_split = true;
-    }
-    if (rc == 0 && man != 0) {
-        if (man > 1)
-            rc = sino_chunk_9999(man, out, need_split);
-        else if (need_split)
-            rc = app_sino(out, "일", KO_SYL_WORD_SPLIT);
-        if (rc == 0)
-            rc = app_sino(out, "만", 0);
-        need_split = true;
-    }
-    if (rc == 0 && low != 0)
-        rc = sino_chunk_9999(low, out, need_split);
+/* Before a counter, one to four take short forms. Five to nine
+   keep the noun form, including in the mixed hour readings. */
+static const char *native_unit(unsigned u, bool attributive)
+{
+    static const char noun[][7] = {
+        "", "하나", "둘", "셋", "넷", "다섯", "여섯", "일곱", "여덟", "아홉"
+    };
+    static const char short_form[][4] = { "", "한", "두", "세", "네" };
+    return attributive && u < CLARUS_COUNT(short_form) ? short_form[u] : noun[u];
+}
+
+static int native_number(uint32_t val, ko_syl_vec *out, bool attributive)
+{
+    static const char tens[][7] = {
+        "", "열", "스물", "서른", "마흔", "쉰", "예순", "일흔", "여든", "아흔"
+    };
+    if (val == 0)
+        return app(out, "공", KO_SYL_NATIVE_NUM);
+    if (val >= 100)
+        return ko_num_sino_word(val, out);
+    if (attributive && val == 20)
+        return app(out, "스무", KO_SYL_NATIVE_NUM);
+
+    unsigned t = val / 10, u = val % 10;
+    int rc = t ? app(out, tens[t], KO_SYL_NATIVE_NUM) : 0;
+    if (!rc && u)
+        rc = app(out, native_unit(u, attributive), KO_SYL_NATIVE_NUM);
     return rc;
 }
 
 int ko_num_native_attr(uint32_t val, ko_syl_vec *out)
 {
-    uint32_t t, u;
-    int rc = 0;
-
-    if (val == 0)
-        return app(out, "공", KO_SYL_NATIVE_NUM);
-    if (val >= 100)
-        return ko_num_sino_word(val, out);
-    if (val == 20)
-        return app(out, "스무", KO_SYL_NATIVE_NUM);
-    t = val / 10u;
-    u = val % 10u;
-    if (t != 0)
-        rc = app(out, NAT_TEN[t], KO_SYL_NATIVE_NUM);
-    if (rc == 0 && u != 0)
-        rc = app(out, NAT_UNIT_ATTR[u], KO_SYL_NATIVE_NUM);
-    return rc;
+    return native_number(val, out, true);
 }
 
 int ko_num_native_noun(uint32_t val, ko_syl_vec *out)
 {
-    uint32_t t, u;
-    int rc = 0;
-
-    if (val == 0)
-        return app(out, "공", KO_SYL_NATIVE_NUM);
-    if (val >= 100)
-        return ko_num_sino_word(val, out);
-    t = val / 10u;
-    u = val % 10u;
-    if (t != 0)
-        rc = app(out, NAT_TEN[t], KO_SYL_NATIVE_NUM);
-    if (rc == 0 && u != 0)
-        rc = app(out, NAT_UNIT_NOUN[u], KO_SYL_NATIVE_NUM);
-    return rc;
+    return native_number(val, out, false);
 }
 
-static bool is_particle_start(const uint32_t *cps, size_t n)
+/* Lists of one to three Hangul syllables, zero-padded. Match directly
+   against decoded text, without converting each candidate from UTF-8. */
+enum { ENDING_MAX = 3 };
+typedef uint16_t ending[ENDING_MAX + 1];
+
+static size_t prefix(const uint32_t *cps, size_t n, const ending word)
 {
-    static const char *const PFX[] = {
-        "입니다", "이에요", "이야", "이다", "에서", "부터", "까지", "으로",
-        "에", "은", "는", "이", "가", "을", "를", "로", "도", "만", "야", "째", "과", "와", "의"
-    };
-    if (n == 0)
-        return true;
-    if (!ko_is_hangul(cps[0]))
-        return true;
-    for (size_t i = 0; i < sizeof PFX / sizeof PFX[0]; i++) {
-        const uint8_t *p = (const uint8_t *)PFX[i];
-        size_t ulen = strlen(PFX[i]), pos = 0, idx = 0;
-        bool ok = true;
-        while (pos < ulen) {
-            uint32_t c = ko_utf8_next(p, ulen, &pos);
-            if (idx >= n || cps[idx] != c) {
-                ok = false;
-                break;
-            }
-            idx++;
-        }
-        if (ok && (idx == n || !ko_is_hangul(cps[idx])))
-            return true;
+    size_t i = 0;
+    while (i < ENDING_MAX && word[i]) {
+        if (i == n || cps[i] != word[i])
+            return 0;
+        i++;
     }
+    return i;
+}
+
+static bool particle(const uint32_t *cps, size_t n)
+{
+    static const ending particles[] = {
+        u"입니다", u"이에요", u"이야", u"이다", u"에서", u"부터", u"까지", u"으로",
+        u"에", u"은", u"는", u"이", u"가", u"을", u"를", u"로", u"도", u"만", u"야", u"째", u"과", u"와", u"의"
+    };
+    if (!n || n > ENDING_MAX)
+        return false;
+    for (size_t i = 0; i < CLARUS_COUNT(particles); i++)
+        if (prefix(cps, n, particles[i]) == n)
+            return true;
     return false;
 }
 
-static bool match_utf8_prefix(const uint32_t *cps, size_t n, const char *utf8)
+/* After a counter the particle is optional, and ends at the next
+   non-Hangul character. Splitting a unit requires an exact particle. */
+static bool is_particle_start(const uint32_t *cps, size_t n)
 {
-    const uint8_t *p = (const uint8_t *)utf8;
-    size_t ulen = strlen(utf8), pos = 0, idx = 0;
+    size_t len = 0;
+    while (len < n && len <= ENDING_MAX && ko_is_hangul(cps[len]))
+        len++;
+    return !len || particle(cps, len);
+}
 
-    while (pos < ulen) {
-        uint32_t c = ko_utf8_next(p, ulen, &pos);
-        if (idx >= n || cps[idx] != c)
-            return false;
-        idx++;
+size_t ko_split_unit_particle(const uint32_t *cps, size_t n)
+{
+    static const ending units[] = {
+        u"피트", u"미터", u"킬로", u"센티", u"달러", u"유로",
+        u"년", u"월", u"일", u"시", u"분", u"초", u"개", u"살", u"달", u"권", u"장", u"대", u"번", u"층", u"도", u"원"
+    };
+    for (size_t i = 0; i < CLARUS_COUNT(units); i++) {
+        size_t used = prefix(cps, n, units[i]);
+        if (used && particle(cps + used, n - used))
+            return used;
     }
-    return is_particle_start(cps + idx, n - idx);
+    return 0;
 }
 
 bool ko_is_native_counter(const uint32_t *cps, size_t n)
 {
-    /* Closed class of native Korean numeral classifiers (sohn-1999, martin-1992). */
-    static const char *const NATIVE_COUNTERS[] = {
-        "시간", "마리", "번째", "가지", "켤레", "자루", "군데", "포기", "그루", "마디", "송이",
-        "덩어리", "모금",
-        "개", "살", "명", "시", "병", "잔", "달", "곳", "채", "벌", "척", "쪽", "통", "겹", "짝"
+    /* Closed class of native Korean numeral classifiers (Sohn 1999, Martin 1992). */
+    static const ending counters[] = {
+        u"시간", u"마리", u"번째", u"가지", u"켤레", u"자루", u"군데", u"포기", u"그루", u"마디", u"송이",
+        u"덩어리", u"모금",
+        u"개", u"살", u"명", u"시", u"병", u"잔", u"달", u"곳", u"채", u"벌", u"척", u"쪽", u"통", u"겹", u"짝"
     };
-    if (n == 0 || !ko_is_hangul(cps[0]))
+    if (!n || !ko_is_hangul(cps[0]))
         return false;
-    for (size_t i = 0; i < sizeof NATIVE_COUNTERS / sizeof NATIVE_COUNTERS[0]; i++) {
-        if (match_utf8_prefix(cps, n, NATIVE_COUNTERS[i]))
+    for (size_t i = 0; i < CLARUS_COUNT(counters); i++) {
+        size_t used = prefix(cps, n, counters[i]);
+        if (used && is_particle_start(cps + used, n - used))
             return true;
     }
     return false;
@@ -232,17 +201,17 @@ bool ko_is_native_counter(const uint32_t *cps, size_t n)
 
 static bool is_hour_counter_only(const uint32_t *cps, size_t n)
 {
-    return n >= 1 && cps[0] == 0xC2DCu /* 시 */ && is_particle_start(cps + 1, n - 1);
+    return n >= 1 && cps[0] == u'시' && is_particle_start(cps + 1, n - 1);
 }
 
 static bool is_month_counter(const uint32_t *cps, size_t n)
 {
-    return n >= 1 && cps[0] == 0xC6D4u /* 월 */ && is_particle_start(cps + 1, n - 1);
+    return n >= 1 && cps[0] == u'월' && is_particle_start(cps + 1, n - 1);
 }
 
 static bool is_won_counter(const uint32_t *cps, size_t n)
 {
-    return n >= 1 && cps[0] == 0xC6D0u /* 원 */ && is_particle_start(cps + 1, n - 1);
+    return n >= 1 && cps[0] == u'원' && is_particle_start(cps + 1, n - 1);
 }
 
 static size_t parse_raw_digits(const uint32_t *cps, size_t n, uint64_t *val, bool *overflow)
@@ -301,7 +270,7 @@ static int emit_digits_individually(const uint32_t *cps, size_t n, ko_syl_vec *o
 {
     for (size_t i = 0; i < n; i++) {
         uint8_t fl = (split_each && i > 0) ? KO_SYL_WORD_SPLIT : 0;
-        int rc = app(out, SINO_DIG[cps[i] - '0'], fl);
+        int rc = ko_syl_push_cp(out, SINO_DIG[cps[i] - '0'], fl);
         if (rc != 0)
             return rc;
     }
@@ -433,12 +402,12 @@ static size_t try_phone(const uint32_t *cps, size_t n, ko_syl_vec *out)
             uint8_t fl = (pos > 0) ? KO_SYL_WORD_SPLIT : 0;
             /* Phone formatting links last digit of middle group cleanly or separates digits */
             if (k == 1 && d == len[k] - 1) {
-                if (app(out, SINO_DIG[cps[start[k] + d] - '0'], fl) != 0)
+                if (ko_syl_push_cp(out, SINO_DIG[cps[start[k] + d] - '0'], fl) != 0)
                     return 0;
                 if (app(out, "에", 0) != 0)
                     return 0;
             } else {
-                if (app(out, SINO_DIG[cps[start[k] + d] - '0'], fl) != 0)
+                if (ko_syl_push_cp(out, SINO_DIG[cps[start[k] + d] - '0'], fl) != 0)
                     return 0;
             }
             pos++;
@@ -640,7 +609,7 @@ size_t ko_try_number_span(const ko_tables *tb, const uint32_t *cps, size_t n,
                 return 0;
         } else if (int_val >= 13 && int_val <= 19) {
             uint32_t u = (uint32_t)(int_val - 10);
-            const char *unit = (u <= 4) ? NAT_UNIT_ATTR[u] : NAT_UNIT_NOUN[u];
+            const char *unit = native_unit(u, true);
             if (app(out, "십", 0) != 0 || app(out, unit, KO_SYL_NATIVE_NUM) != 0)
                 return 0;
         } else if (int_val >= 20 && int_val <= 24) {

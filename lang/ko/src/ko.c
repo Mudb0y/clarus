@@ -362,49 +362,6 @@ static int append_30ms_break(ko_build_ctx *ctx)
     return 0;
 }
 
-static size_t split_unit_particle(const uint32_t *cps, size_t n)
-{
-    static const char *const UNITS[] = {
-        "피트", "미터", "킬로", "센티", "달러", "유로",
-        "년", "월", "일", "시", "분", "초", "개", "살", "달", "권", "장", "대", "번", "층", "도", "원"
-    };
-    static const char *const SUFS[] = {
-        "입니다", "이에요", "이야", "이다", "에서", "부터", "까지", "으로",
-        "에", "은", "는", "이", "가", "을", "를", "로", "도", "만", "야", "째", "과", "와", "의"
-    };
-    for (size_t i = 0; i < sizeof UNITS / sizeof UNITS[0]; i++) {
-        const uint8_t *p = (const uint8_t *)UNITS[i];
-        size_t ulen = strlen(UNITS[i]), pos = 0, ucnt = 0;
-        bool ok = true;
-        while (pos < ulen) {
-            uint32_t c = ko_utf8_next(p, ulen, &pos);
-            if (ucnt >= n || cps[ucnt] != c) {
-                ok = false;
-                break;
-            }
-            ucnt++;
-        }
-        if (!ok || ucnt >= n)
-            continue;
-        for (size_t j = 0; j < sizeof SUFS / sizeof SUFS[0]; j++) {
-            const uint8_t *sp = (const uint8_t *)SUFS[j];
-            size_t slen = strlen(SUFS[j]), spos = 0, scnt = 0;
-            bool sok = true;
-            while (spos < slen) {
-                uint32_t c = ko_utf8_next(sp, slen, &spos);
-                if (ucnt + scnt >= n || cps[ucnt + scnt] != c) {
-                    sok = false;
-                    break;
-                }
-                scnt++;
-            }
-            if (sok && ucnt + scnt == n)
-                return ucnt;
-        }
-    }
-    return 0;
-}
-
 /* A short stretch of ordinary Hangul shares one stress pattern. Run
    sandhi on its syllables together, including at a space. Keep explicit
    readings, numbers, symbols and punctuation outside the group. */
@@ -632,7 +589,7 @@ static int process_decoded_text(ko_build_ctx *ctx, clarus_lang_state *st, const 
                     size_t h0 = j;
                     while (j < t1 && ko_is_hangul(cps[j]))
                         j++;
-                    size_t split_at = force_split_next ? split_unit_particle(cps + h0, j - h0) : 0;
+                    size_t split_at = force_split_next ? ko_split_unit_particle(cps + h0, j - h0) : 0;
                     for (size_t k = h0; k < j; k++) {
                         bool is_counter_word = force_split_next && (split_at == 0 || k - h0 < split_at);
                         uint8_t fl = ((k == h0 && force_split_next) || (split_at > 0 && k - h0 == split_at))

@@ -476,6 +476,43 @@ static void check_phrase_cues(void)
     }
 }
 
+static void check_counting(void)
+{
+    ko_syl buf[12];
+    ko_syl_vec v = { .v = buf, .cap = CLARUS_COUNT(buf) };
+    CHECK_EQ(ko_num_sino_word(10000, &v), 0);
+    CHECK(v.n == 1 && buf[0].raw_cp == u'만');
+
+    /* A later group keeps 일 before 만. Six starts a new word here. */
+    v.n = 0;
+    CHECK_EQ(ko_num_sino_word(100010006, &v), 0);
+    CHECK(v.n == 5 && buf[0].raw_cp == u'일' && buf[1].raw_cp == u'억' &&
+          buf[2].raw_cp == u'일' && buf[3].raw_cp == u'만' && buf[4].raw_cp == u'육');
+    CHECK(v.n == 5 && (buf[2].flags & KO_SYL_WORD_SPLIT) && (buf[4].flags & KO_SYL_WORD_SPLIT));
+    v.n = 0;
+    CHECK_EQ(ko_num_sino_word(16, &v), 0);
+    CHECK(v.n == 2 && buf[0].raw_cp == u'십' && buf[1].raw_cp == u'뉵');
+
+    v.n = 0;
+    CHECK_EQ(ko_num_native_attr(20, &v), 0);
+    CHECK(v.n == 2 && buf[1].raw_cp == u'무');
+    v.n = 0;
+    CHECK_EQ(ko_num_native_noun(20, &v), 0);
+    CHECK(v.n == 2 && buf[1].raw_cp == u'물');
+
+    /* A counter permits a particle and then punctuation. The splitter
+       takes just the unit and its particle, with no trailing text. */
+    const uint32_t item[] = { u'개', u'입', u'니', u'다', '!' };
+    CHECK(ko_is_native_counter(item, 1));
+    CHECK(ko_is_native_counter(item, 5));
+    CHECK(!ko_is_native_counter(item, 3));
+    CHECK_EQ(ko_split_unit_particle(item, 1), 0);
+    CHECK_EQ(ko_split_unit_particle(item, 4), 1);
+    CHECK_EQ(ko_split_unit_particle(item, 5), 0);
+    const uint32_t length[] = { u'미', u'터', u'로' };
+    CHECK_EQ(ko_split_unit_particle(length, 3), 2);
+}
+
 int main(void)
 {
     const clarus_lang *lg = clarus_lang_find(0x000A0000u);
@@ -489,6 +526,7 @@ int main(void)
     check_cp949_and_utf16(lg, &L);
     check_phonology_classes(lg, &L);
     check_hanja_and_numbers(lg, &L);
+    check_counting();
     check_phrase_cues();
     check_latin_stress_prosody_dicts_forced(lg, &L);
 

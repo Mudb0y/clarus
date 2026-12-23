@@ -148,6 +148,7 @@ int  ko_hanja_convert(const ko_tables *tb, const uint32_t *cps, size_t n, ko_syl
 int  ko_num_sino_word(uint64_t val, ko_syl_vec *out);
 int  ko_num_native_attr(uint32_t val, ko_syl_vec *out);
 int  ko_num_native_noun(uint32_t val, ko_syl_vec *out);
+size_t ko_split_unit_particle(const uint32_t *cps, size_t n);
 bool ko_is_native_counter(const uint32_t *cps, size_t n);
 size_t ko_try_number_span(const ko_tables *tb, const uint32_t *cps, size_t n,
                           ko_syl_vec *out, bool *need_split_word);

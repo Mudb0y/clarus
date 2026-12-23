@@ -256,6 +256,22 @@ using both UTF-8 and compact readings. The [Japanese tests](../tests/unit/t_ja_t
 cover glides, doubled affricates, long marks, independent and fused
 small vowels, and a two-mora reading with just one slot left.
 
+#### Korean numerals and counters
+
+The [number reader](../lang/ko/src/num.c) uses one position rule
+inside each group of four digits. A leading 만 omits 일, while
+일만 after a higher group keeps it. The native numbers share the
+noun forms, with short forms for one through four and twenty before
+a counter. The reader and the unit splitter now share a single
+particle list. A counter permits a particle followed by punctuation.
+The splitter requires the particle to end the text it receives.
+
+The shared library fell from 8,317,624 to 8,313,768 bytes with
+108 fewer relative relocations. The old and new readers agreed on
+460,000 number readings, 50,472 boundary probes and 172,480 spans,
+including syllable flags and consumed lengths. The [Korean tests](../tests/unit/t_ko_text.c)
+check the group boundaries, short forms and both particle contexts.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline
