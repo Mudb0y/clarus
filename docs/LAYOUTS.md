@@ -1507,6 +1507,35 @@ respectively. Anonymous memory after opening British English fell
 from 3,532 to 3,304 KiB as the deferred US dictionary is smaller.
 The two decoded dictionaries and every lookup stayed identical.
 
+### British dictionary defaults
+
+The [non-rhotic defaults](FORMATS.md#31-embedded-language-families)
+account for 106,556 of the 134,006 British readings without any
+additional change. A further 23,582 take one edit, 1,682 take two
+and 166 take three. The remaining 2,020 use literal exceptions,
+including 557 insertions. The compiler tests each complete reading
+against the authored dictionary. It keeps both the source and
+target prefix state independent from the edits.
+
+| Trial on the isolated British rewrite stream | Compressed bytes |
+|---|---:|
+| One replacement from the left | 82,096 |
+| Up to three from the left, with a separate literal column | 62,165 |
+| Up to three from either end | 54,270 |
+| Non-rhotic defaults and up to three from either end | 34,159 |
+
+A fourth change saved only 81 bytes in the trial without defaults.
+Broader vowel and final l substitutions saved about 1 KiB in an
+early prototype and increased the number of rules. The release
+keeps only the r changes. With the same inputs as `3ca7a79`, the
+English family stream went from 589,219 to 541,190 bytes and the
+native library went from 8,641,400 to 8,594,296 bytes.
+
+In 11 paired rounds with 18 warm utterances per process, British
+English opened in 181.1 ms in both builds. US English went from
+170.6 to 165.3 ms and its anonymous memory from 3,220 to 3,144 KiB.
+Every reading in both locales matched in either loading order.
+
 ### Sorted Chinese and Japanese dictionaries
 
 The [ranked differences](FORMATS.md#31-embedded-language-families)

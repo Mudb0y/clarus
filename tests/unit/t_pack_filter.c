@@ -12,6 +12,7 @@
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/lex_letters.h"
+#include "pack/lex_rewrite.h"
 #include "pack/schema.h"
 #include "pack/tree.h"
 #include "test.h"
@@ -1893,6 +1894,52 @@ static void test_lex_v2(void)
     pair[8] = CLARUS_PK_CODEC_LEX_RULES; /* no preceding lexicon */
     CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
 
+    /* Three changes on one reading, including the last of two spaces,
+       then a literal retaining all six edited bytes. The third reading
+       must still see the unedited base. */
+    const uint8_t extended[] = {
+        LEX_NONRHOTIC | 3, 1, 1, 'k', 'K', 1, 1, ' ', '-', 1, 1, 't', 'T',
+        5, 0, 0, 0, LEX_RULE | LEX_MORE, (LEX_RULE + 1 + LEX_LAST) | LEX_MORE,
+        LEX_RULE + 2, LEX_LITERAL, LEX_COPY, 6, 1, '2'
+    };
+    pair[8] = CLARUS_PK_CODEC_LEX_V2;
+    len = ops + sizeof extended;
+    put32(pair + 22, (uint32_t)(len - second));
+    put32(pair + second + 40, sizeof extended);
+    memcpy(pair + ops, extended, sizeof extended);
+    memcpy(both + padded + 41, "K ae-T", 6);
+    memcpy(both + padded + 50, "K ae-T2", 7);
+    fuzz_cf01(pair, len, both, 2 * padded, 600);
+    pair[ops + 19] |= LEX_MORE; /* fourth edit */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[ops + 19] = LEX_COPY;  /* only edits may follow a continuation */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    pair[ops + 19] = LEX_RULE + 2;
+    pair[ops + 13] = 2;  /* truncated operation column */
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+    put32(pair + ops + 13, UINT32_MAX);
+    CHECK_EQ(clarus_pk_unfilter(pair, len, decoded, 2 * padded), CLARUS_E_DATA);
+}
+
+static void test_nonrhotic(void)
+{
+    static const struct { const char *from, *to; } cases[] = {
+        { ".1kart", ".1kat" }, { ".1hIr", ".1hIx" }, { ".1wRk", ".1wRk" },
+        { ".1rEd", ".1rEd" }, { ".1rE.0kRd", ".1rE.0kxd" },
+        { ".0dR.1e", ".0dx.1re" }, { ".0dR.1re", ".0dx.1re" },
+        { ".0dR.0R.1e", ".0dx.0rx.1re" }
+    };
+    uint8_t out[LEX_PRON_LIMIT];
+    for (unsigned i = 0; i < sizeof cases / sizeof *cases; i++) {
+        const uint8_t *p = (const uint8_t *)cases[i].from;
+        unsigned n = clarus_nonrhotic(p, (unsigned)strlen(cases[i].from), out);
+        CHECK_EQ(n, strlen(cases[i].to));
+        CHECK(!memcmp(out, cases[i].to, n));
+    }
+    uint8_t full[LEX_PRON_LIMIT];
+    memset(full, 't', sizeof full);
+    memcpy(full, ".0R.1e", 6);
+    CHECK_EQ(clarus_nonrhotic(full, sizeof full, out), 0);
 }
 
 /* The prefix of the second reading is two phones but four bytes.
@@ -2327,6 +2374,7 @@ int main(void)
     test_ranked();
     test_matrix();
     test_lex_v2();
+    test_nonrhotic();
     test_lex_short();
     test_lex_letters();
     test_deferred_lex();

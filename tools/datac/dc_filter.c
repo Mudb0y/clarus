@@ -14,6 +14,7 @@
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/lex_prefix.h"
+#include "pack/lex_rewrite.h"
 #include "pack/schema.h"
 #include "pack/tree.h"
 
@@ -470,7 +471,7 @@ done:
 
 typedef struct lex_rule {
     uint8_t cut, add, text[2 * LEX_EDIT_LIMIT];
-    uint32_t uses;
+    uint32_t uses, last;
 } lex_rule;
 
 typedef struct rule_summary {
@@ -479,7 +480,8 @@ typedef struct rule_summary {
     size_t pair_saving;
     uint32_t predicted, sets, direct;
     lex_rule edit[LEX_RULE_LIMIT];
-    size_t nrule, hits;
+    size_t nrule, hits, rewrites;
+    bool nonrhotic;
 } rule_summary;
 
 /* Each valid mask ends in a known one bit. Compare the remaining bits
@@ -2574,9 +2576,8 @@ static int lex_compare(const lex_cursor *a, const lex_cursor *b)
     return cmp ? cmp : (int)a->len - (int)b->len;
 }
 
-/* A rule replaces the first occurrence of a short string. For insertions,
-   include a neighbouring character to anchor the match. Other changes, or
-   a match in the wrong position, keep the target's literal pronunciation. */
+/* Short edits replace one occurrence of a string. For insertions,
+   include a neighbouring character to anchor the match. */
 static int rule_text(const void *pa, const void *pb)
 {
     const lex_rule *a = pa, *b = pb;
@@ -2597,7 +2598,7 @@ static int rule_frequency(const void *pa, const void *pb)
     return rule_text(a, b);
 }
 
-static unsigned lex_difference(const clarus_lex_pron *a, const clarus_lex_pron *b, lex_rule *r)
+static unsigned lex_difference(const clarus_lex_pron *a, const clarus_lex_pron *b, lex_rule *r, bool dialect)
 {
     unsigned first = 0, cut = a->len, add = b->len;
 
@@ -2621,19 +2622,87 @@ static unsigned lex_difference(const clarus_lex_pron *a, const clarus_lex_pron *
     add -= first;
     if (cut > LEX_EDIT_LIMIT || add > LEX_EDIT_LIMIT)
         return LEX_LITERAL;
-    for (unsigned i = 0; i < first; i++)
-        if (!memcmp(a->value + i, a->value + first, cut))
+    unsigned op = LEX_RULE;
+    for (unsigned i = 0; i < first; i++) {
+        if (memcmp(a->value + i, a->value + first, cut))
+            continue;
+        if (!dialect)
             return LEX_LITERAL;
+        for (unsigned j = first + 1; j + cut <= a->len; j++)
+            if (!memcmp(a->value + j, a->value + first, cut))
+                return LEX_LITERAL;
+        op += LEX_LAST;
+        break;
+    }
     r->cut = (uint8_t)cut;
     r->add = (uint8_t)add;
     memcpy(r->text, a->value + first, cut);
     memcpy(r->text + cut, b->value + first, add);
-    return LEX_RULE;
+    return op;
+}
+
+static unsigned lex_shared(const clarus_lex_pron *a, const clarus_lex_pron *b)
+{
+    unsigned n = 0;
+    while (n < a->len && n < b->len && a->value[n] == b->value[n])
+        n++;
+    return n;
+}
+
+/* Try the single exact change first. Longer sequences must increase
+   the matching prefix at every step. This search is host-only and
+   bounded to three edits. The loader just applies the recorded ones. */
+static unsigned lex_corrections(const clarus_lex_pron *a, const clarus_lex_pron *b,
+                                const lex_rule *rules, unsigned count, uint8_t *ops,
+                                unsigned limit, bool dialect)
+{
+    lex_rule edit = { 0 };
+    unsigned op = lex_difference(a, b, &edit, dialect);
+    if (op == LEX_COPY) {
+        ops[0] = LEX_COPY;
+        return 1;
+    }
+    if (op >= LEX_RULE) {
+        for (unsigned i = 0; i < count; i++) {
+            if (op + i < LEX_MORE && rule_text(rules + i, &edit) == 0) {
+                ops[0] = (uint8_t)(op + i);
+                return 1;
+            }
+        }
+    }
+    if (limit == 1)
+        return 0;
+
+    unsigned shared = lex_shared(a, b);
+    for (unsigned i = 0; i < count; i++) {
+        const lex_rule *r = rules + i;
+        for (unsigned end = 0; end < 2; end++) {
+            unsigned code = LEX_RULE + i + end * LEX_LAST;
+            if (code >= LEX_MORE)
+                break;
+            clarus_lex_pron trial;
+            memcpy(trial.value, a->value, a->len);
+            trial.len = clarus_lex_replace(trial.value, a->len, r->text, r->cut, r->add, end != 0);
+            unsigned matched = lex_shared(&trial, b);
+            if (matched <= shared)
+                continue;
+            if (matched == trial.len && matched == b->len) {
+                ops[0] = (uint8_t)code;
+                return 1;
+            }
+            unsigned n = lex_corrections(&trial, b, rules, count, ops + 1, limit - 1, dialect);
+            if (n) {
+                ops[0] = (uint8_t)(code | LEX_MORE);
+                return n + 1;
+            }
+        }
+    }
+    return 0;
 }
 
 /* First collect edits, then emit the selected rules and literal exceptions. */
-static size_t lex_align(const uint8_t *base, const uint8_t *src,
-                        lex_rule *rules, size_t count, fbuf *out)
+static size_t lex_align(const uint8_t *base, const uint8_t *src, lex_rule *rules, size_t count,
+                        bool dialect, fbuf *out, fbuf *literals, rule_summary *stats)
 {
     lex_cursor a, b;
     size_t used = 0;
@@ -2643,42 +2712,57 @@ static size_t lex_align(const uint8_t *base, const uint8_t *src,
     bool have = lex_advance(&a);
 
     while (lex_advance(&b)) {
-        lex_rule edit = { 0 };
-        unsigned op = LEX_INSERT;
-
+        uint8_t ops[LEX_CHAIN_MAX] = { LEX_INSERT };
+        unsigned n = 1;
         while (have && lex_compare(&a, &b) < 0) {
             if (out)
                 fb_put(out, LEX_SKIP);
             have = lex_advance(&a);
         }
         if (have && lex_compare(&a, &b) == 0) {
-            op = lex_difference(&a.pron, &b.pron, &edit);
-            have = lex_advance(&a);
-        }
-        if (!out) {
-            if (op == LEX_RULE)
-                rules[used++] = edit;
-            continue;
-        }
-        if (op == LEX_RULE) {
-            op = LEX_LITERAL;
-            for (size_t i = 0; i < count; i++) {
-                if (rule_text(rules + i, &edit) == 0) {
-                    op = LEX_RULE + (unsigned)i;
-                    break;
+            clarus_lex_pron predicted;
+            const clarus_lex_pron *from = &a.pron;
+            if (dialect) {
+                predicted.len = clarus_nonrhotic(a.pron.value, a.pron.len, predicted.value);
+                from = &predicted;
+            }
+            if (!out) {
+                lex_rule edit = { 0 };
+                if (from->len && lex_difference(from, &b.pron, &edit, dialect) >= LEX_RULE)
+                    rules[used++] = edit;
+            } else {
+                n = from->len ? lex_corrections(from, &b.pron, rules, (unsigned)count, ops,
+                                                dialect ? LEX_CHAIN_MAX : 1, dialect) : 0;
+                if (!n) {
+                    ops[0] = LEX_LITERAL;
+                    n = 1;
                 }
             }
+            have = lex_advance(&a);
         }
-        fb_put(out, (uint8_t)op);
-        if (op == LEX_INSERT || op == LEX_LITERAL)
-            fb_put_bytes(out, b.pron.src + b.start, b.pron.pos - b.start);
-        else
-            used++;
+        if (!out)
+            continue;
+        fb_put_bytes(out, ops, n);
+        if (ops[0] == LEX_INSERT || ops[0] == LEX_LITERAL) {
+            fb_put_bytes(literals, b.pron.src + b.start, b.pron.pos - b.start);
+            continue;
+        }
+        used++;
+        if (ops[0] != LEX_COPY) {
+            stats->rewrites++;
+            for (unsigned i = 0; i < n; i++) {
+                unsigned index = (ops[i] & ~LEX_MORE) - LEX_RULE;
+                if (index >= LEX_LAST)
+                    rules[index - LEX_LAST].last++;
+                else
+                    rules[index].uses++;
+            }
+        }
     }
     return used;
 }
 
-static bool encode_lex_rules(const uint8_t *base, const fbuf *lex, fbuf *out, rule_summary *stats)
+static bool encode_lex_rules(const uint8_t *base, const fbuf *lex, fbuf *out, rule_summary *stats, bool dialect)
 {
     const uint8_t *src = lex->data;
     uint32_t n = dcf_rd32(src + 16), size = dcf_rd32(src + 40);
@@ -2687,7 +2771,7 @@ static bool encode_lex_rules(const uint8_t *base, const fbuf *lex, fbuf *out, ru
     if (n < 256 || (uint64_t)n * sizeof(lex_rule) > SIZE_MAX)
         return false;
     lex_rule *rules = dc_grow(NULL, (size_t)n * sizeof *rules);
-    size_t edits = lex_align(base, src, rules, 0, NULL);
+    size_t edits = lex_align(base, src, rules, 0, dialect, NULL, NULL, NULL);
 
     qsort(rules, edits, sizeof *rules, rule_text);
     for (size_t i = 0; i < edits; i++) {
@@ -2704,13 +2788,24 @@ static bool encode_lex_rules(const uint8_t *base, const fbuf *lex, fbuf *out, ru
     /* Spelling, variant counts and tags are independent of these rules. */
     size_t header = lex->len - size;
     fb_put_bytes(out, src, header);
-    fb_put(out, (uint8_t)nr);
+    fb_put(out, (uint8_t)(nr | (dialect ? LEX_NONRHOTIC : 0)));
     for (size_t i = 0; i < nr; i++) {
+        rules[i].uses = 0;
         fb_put(out, rules[i].cut);
         fb_put(out, rules[i].add);
         fb_put_bytes(out, rules[i].text, rules[i].cut + rules[i].add);
     }
-    size_t hits = lex_align(base, src, rules, nr, out);
+    fbuf literals = { 0 };
+    size_t start = out->len;
+    if (dialect)
+        fb_put32(out, 0);
+    size_t hits = lex_align(base, src, rules, nr, dialect, out, dialect ? &literals : out, stats);
+    if (dialect) {
+        dcf_wr32(out->data + start, (uint32_t)(out->len - start - 4));
+        fb_put_bytes(out, literals.data, literals.len);
+        free(literals.data);
+    }
+    stats->nonrhotic = dialect;
     stats->hits = hits;
     stats->nrule = nr;
     memcpy(stats->edit, rules, nr * sizeof *rules);
@@ -3598,20 +3693,23 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         fprintf(fp, "%s %s\n  %u signed matrix entries -> %zu bytes in a separate stream\n",
                 section->tag, section->name, (unsigned)(dcf_rd32(raw + 48) - raw[13] * (raw[13] + 1u)), tree_len);
     } else if (codec == CLARUS_PK_CODEC_LEX_RULES) {
-        size_t edits = 0;
-
-        for (size_t i = 0; i < stats->nrule; i++)
-            edits += stats->edit[i].uses;
         fprintf(fp, "%s %s from %s\n", section->tag, section->name, section[-1].tag);
-        fprintf(fp, "  %zu copies, %zu rewrites, %zu literals\n",
-                stats->hits - edits, edits, dcf_rd32(raw + 16) - stats->hits);
+        if (stats->nonrhotic)
+            fputs("  use unstressed schwa, linking r and non-rhotic codas as the base\n", fp);
+        fprintf(fp, "  %zu copies, %zu rewrites, %zu literals\n", stats->hits - stats->rewrites,
+                stats->rewrites, dcf_rd32(raw + 16) - stats->hits);
         for (size_t i = 0; i < stats->nrule; i++) {
             const lex_rule *r = stats->edit + i;
-            fputs("  replace first ", fp);
-            print_symbols(fp, r->text, r->cut);
-            fputs(" with ", fp);
-            print_symbols(fp, r->text + r->cut, r->add);
-            fprintf(fp, " (%u entries)\n", (unsigned)r->uses);
+            for (unsigned end = 0; end < 2; end++) {
+                unsigned n = end ? r->last : r->uses;
+                if (!n)
+                    continue;
+                fputs(end ? "  replace last " : "  replace first ", fp);
+                print_symbols(fp, r->text, r->cut);
+                fputs(" with ", fp);
+                print_symbols(fp, r->text + r->cut, r->add);
+                fprintf(fp, " (%u %s)\n", n, stats->nonrhotic ? "uses" : "entries");
+            }
         }
     } else if (codec == CLARUS_PK_CODEC_TREE || codec == CLARUS_PK_CODEC_TREE_SETS) {
         const clarus_tree_rules *r = &stats->leaf;
@@ -3697,7 +3795,8 @@ int dc_filter_chunk(const uint8_t *pool, size_t pool_len, const dc_pool_ent *sec
         if (base.len && cand == CLARUS_PK_CODEC_LEX_V2) {
             fbuf rules = { 0 };
 
-            if (encode_lex_rules(base.data, &tmp, &rules, &stats) &&
+            bool british = !strcmp(sections[i - 1].tag, "enus") && !strcmp(sections[i].tag, "engb");
+            if (encode_lex_rules(base.data, &tmp, &rules, &stats, british) &&
                 verify_section_codec(CLARUS_PK_CODEC_LEX_RULES, sec, slen, rules.data, rules.len,
                                      NULL, 0, base.data, base.len)) {
                 free(tmp.data);

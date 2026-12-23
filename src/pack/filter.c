@@ -13,6 +13,7 @@
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/lex_letters.h"
+#include "pack/lex_rewrite.h"
 #include "pack/schema.h"
 #include "pack/tree.h"
 
@@ -2800,6 +2801,8 @@ struct lex_tmp {
     uint8_t source;
     bool more;
     const uint8_t *rule[LEX_RULE_LIMIT];
+    const uint8_t *ops;
+    uint32_t ops_left;
     unsigned nrule;
 };
 
@@ -2809,7 +2812,8 @@ static bool lex_rules(struct lex_tmp *t)
 
     if (!p->size)
         return false;
-    t->nrule = p->src[p->pos++];
+    unsigned header = p->src[p->pos++];
+    t->nrule = header & ~LEX_NONRHOTIC;
     if (t->nrule > LEX_RULE_LIMIT)
         return false;
     for (unsigned i = 0; i < t->nrule; i++) {
@@ -2822,6 +2826,16 @@ static bool lex_rules(struct lex_tmp *t)
             return false;
         t->rule[i] = r;
         p->pos += n;
+    }
+    if (header & LEX_NONRHOTIC) {
+        if (p->size - p->pos < 4)
+            return false;
+        t->ops_left = fl_rd32(p->src + p->pos);
+        p->pos += 4;
+        if (t->ops_left > p->size - p->pos)
+            return false;
+        t->ops = p->src + p->pos;
+        p->pos += t->ops_left;
     }
     return true;
 }
@@ -2891,11 +2905,19 @@ static bool lex_rewrite(struct lex_tmp *t)
 {
     clarus_lex_pron *a = &t->base, *b = &t->target;
     unsigned op;
-
     do {
-        if (b->pos == b->size)
-            return false;
-        op = b->src[b->pos++];
+        if (t->ops) {
+            if (!t->ops_left)
+                return false;
+            op = *t->ops++;
+            t->ops_left--;
+        } else {
+            if (b->pos == b->size)
+                return false;
+            op = b->src[b->pos++];
+            if (op >= LEX_RULE + LEX_RULE_LIMIT)
+                return false;
+        }
         if (op == LEX_INSERT)
             return clarus_lex_read(b);
         if (!lex_base_read(t))
@@ -2904,26 +2926,33 @@ static bool lex_rewrite(struct lex_tmp *t)
 
     if (op == LEX_LITERAL)
         return clarus_lex_read(b);
-    if (op == LEX_COPY) {
+    if (t->ops) {
+        b->len = clarus_nonrhotic(a->value, a->len, b->value);
+        if (!b->len)
+            return false;
+    } else {
         memcpy(b->value, a->value, a->len);
         b->len = a->len;
-        return true;
     }
-    if (op - LEX_RULE >= t->nrule)
-        return false;
-    const uint8_t *r = t->rule[op - LEX_RULE];
-    uint32_t cut = r[0], add = r[1];
-
-    if (cut > a->len || a->len - cut + add > LEX_PRON_LIMIT || a->len - cut + add == 0)
-        return false;
-    for (uint32_t i = 0; i <= a->len - cut; i++) {
-        if (memcmp(a->value + i, r + 2, cut) == 0) {
-            memcpy(b->value, a->value, i);
-            memcpy(b->value + i, r + 2 + cut, add);
-            memcpy(b->value + i + add, a->value + i + cut, a->len - i - cut);
-            b->len = a->len - cut + add;
+    if (op == LEX_COPY)
+        return true;
+    for (unsigned j = 0; j < LEX_CHAIN_MAX; j++) {
+        unsigned index = (op & ~LEX_MORE) - LEX_RULE;
+        bool last = index >= LEX_LAST;
+        if (last)
+            index -= LEX_LAST;
+        if (index >= t->nrule)
+            return false;
+        const uint8_t *r = t->rule[index];
+        b->len = clarus_lex_replace(b->value, b->len, r + 2, r[0], r[1], last);
+        if (!b->len)
+            return false;
+        if (!(op & LEX_MORE))
             return true;
-        }
+        if (!t->ops_left)
+            return false;
+        op = *t->ops++;
+        t->ops_left--;
     }
     return false;
 }
@@ -2971,6 +3000,8 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
     bool aligned = t->letters && !t->base.src;
     t->target.compact = compact && !t->base.src && !aligned;
     t->target.pos = t->target.len = 0;
+    t->ops = NULL;
+    t->ops_left = 0;
     if (t->base.src && !lex_rules(t))
         return CLARUS_E_DATA;
 
@@ -3096,7 +3127,7 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
     }
 
     bool complete = aligned ? lex_letters_done(t->letters) : t->target.pos == len_pfc;
-    return (sum_var == nentry && wpos == len_wfc && tpos == len_tags && complete &&
+    return (sum_var == nentry && wpos == len_wfc && tpos == len_tags && complete && !t->ops_left &&
             t->base.pos == t->base.size && out_pos == raw_len)
                ? CLARUS_E_OK
                : CLARUS_E_DATA;

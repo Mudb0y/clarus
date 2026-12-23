@@ -609,11 +609,20 @@ separate spelling weight total when present. Small inline streams stay in the ma
 **Pronunciation rewrites.** When two sibling lexicons are adjacent, the compiler aligns their
 spellings and pairs variants in order. It finds a short substitution between the common prefix
 and suffix of each pair. A pure insertion includes a neighbouring character to anchor it.
-A rule replaces the first occurrence of its search string. For example, the rule
-`replace first "R" with "x"` can derive `.1a.0kx` from `.1a.0kR`. The compiler applies this
-only where the complete target pronunciation matches. Ambiguous changes can remain literal.
-The report counts pronunciation entries, so a word with multiple readings can contribute
-more than once.
+An ordinary rule replaces the first occurrence of its search string.
+For example, the rule `replace first "R" with "x"` can derive
+`.1a.0kx` from `.1a.0kR`. The compiler compares the complete target
+pronunciation before choosing a rule. The report counts readings, so a
+word with multiple pronunciations can contribute more than once.
+
+For US to British English, the [non-rhotic defaults](../src/pack/lex_rewrite.h)
+first change unstressed R to schwa, link r into a following vowel-initial
+syllable, drop r after a or c and use a schwa glide after E, I, U, Y or i.
+For example, `.1kart` yields `.1kat` and `.0dR.1e` yields `.0dx.1re`.
+The compiler can then replace the first or last occurrence of a short
+sequence. Each correction must lengthen the prefix matching the original
+British reading. If three changes do not suffice it keeps a literal.
+These rules affect storage only and never apply to unknown spellings.
 
 Section codec `LEX_RULES` (5) keeps the target's `LEX_V2` spelling, variant-count and tag streams.
 The pronunciation section starts with a byte counting the rules. Each rule has two byte
@@ -624,6 +633,16 @@ a target literal (2), consume a base entry and emit a literal (3), or consume a 
 and apply rule `opcode - 4`. Literals use the previous target as the prefix reference.
 The base must be the immediately preceding `LEX_V2`, `LEX_SHORT` or
 `LEX_LETTERS` section.
+
+Bit 7 of the rule count enables the non-rhotic defaults and a
+separate operation column. After the rules, a 32-bit little-endian
+length gives the number of bytes of operations. The literal column
+follows. In this layout opcode 0 takes the default reading. Codes
+4–67 apply a rule from the left, and 68–127 apply one of the first
+60 rules from the right. Bit 7 on a rule code continues editing the
+same reading. The report counts each changed reading once and lists
+each individual substitution separately. Neither the defaults nor
+the edits can change the next source prefix.
 
 **Short lexicons.** Section codecs `LEX_SHORT` (9) and `LEX_SHORT_RULES` (10)
 keep the 32-byte `CLLX` header and three little-endian 32-bit lengths for
