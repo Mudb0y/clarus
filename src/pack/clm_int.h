@@ -10,7 +10,7 @@
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
  *
- * Nine formats are defined (pack/clm.h):
+ * Compiled formats (pack/clm.h):
  *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
  *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
  *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves

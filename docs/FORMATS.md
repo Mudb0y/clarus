@@ -496,7 +496,7 @@ a longer leaf, misses are literal. A byte with bit 7 set before the rANS state g
 the step count in bits 0–3, followed by little-endian 16-bit steps. Bit 4 enables
 branch prediction. Bit 6 enables shared predictions and requires bit 4.
 Bit 5 enables feature-specific argument continuations and requires both
-bits 4 and 6 and a format 4–8 model. An ordinary rANS state always has bit 7
+bits 4 and 6 and a format 4–12 model. An ordinary rANS state always has bit 7
 of its first byte clear. The compiler compares all applicable encodings including the
 headers and keeps the smallest. Each stream decodes to the original six byte
 sequences, retaining the exact order of tests and the identity of every leaf.
