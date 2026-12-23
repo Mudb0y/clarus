@@ -105,6 +105,34 @@ for all 15 languages between `79d38a6` and `242cf87`. Omit
 | Varied | 4,836 | 176,488,506 | 1,107,454 |
 | Marked | 4,836 | 192,956,758 | 1,182,253 |
 
+### Measuring several engines in one process
+
+The [Linux benchmark](../tools/dev/bench_speech.py) normally starts
+a fresh process for each language. Use `--together` to keep all the
+selected engines open while measuring speech and memory. This counts
+resident pages shared between related locales once. Use an available
+CPU on the test machine.
+
+```sh
+taskset -c 10 python3 -B tools/dev/bench_speech.py work/baseline zig-out --together --rounds 12 --repeats 20
+python3 -B tools/dev/bench_speech.py work/baseline zig-out --together --language en-US --language en-GB
+python3 -B tools/dev/bench_speech.py work/baseline zig-out --after ja-JP --language ja-JP
+```
+
+In the first two commands, `init_ms` covers opening every engine in
+order. After one warm-up pass, `pass_ms` measures speaking one
+sentence per engine, averaged over the requested repeats. The last
+command opens a Japanese engine, frees it and measures a second one
+while the language data is still loaded. Each round rotates the build
+order. The report gives medians across fresh processes.
+
+Both timings use CPU time and exclude loading the shared library.
+The anonymous memory columns measure growth from just before opening
+the requested engines to just after opening and after speaking.
+File-backed pages and temporary peaks are outside these measurements.
+Every engine must report the requested locale, including the engine
+opened with `--after`.
+
 ### Release measurements
 
 The all-language shared library fell by **509,232 bytes (5.36%)**
