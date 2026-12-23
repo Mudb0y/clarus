@@ -50,9 +50,7 @@ typedef struct lz_model {
 } lz_model;
 
 typedef struct lz_rc {
-    const uint8_t *src;
-    size_t         len;
-    size_t         pos;
+    const uint8_t *next, *end;
     uint32_t       range;
     uint32_t       code;
     bool           overrun;
@@ -62,8 +60,8 @@ static inline void rc_norm(lz_rc *rc)
 {
     if (rc->range < LZ_TOP_VALUE) {
         rc->range <<= 8;
-        if (rc->pos < rc->len) {
-            rc->code = (rc->code << 8) | rc->src[rc->pos++];
+        if (rc->next != rc->end) {
+            rc->code = (rc->code << 8) | *rc->next++;
         } else {
             rc->code <<= 8;
             rc->overrun = true;
@@ -155,6 +153,7 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
         return CLARUS_E_DATA;
 
     pos_mask = (1u << pb) - 1u;
+    /* With no context bits, shifting the promoted byte by eight selects table zero. */
     lc_shift = 8u - lc;
 
     m = malloc(sizeof *m);
@@ -168,9 +167,8 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
             p[i] = LZ_PROB_INIT;
     }
 
-    rc.src = src;
-    rc.len = src_len;
-    rc.pos = 5;
+    rc.next = src + 5;
+    rc.end = src + src_len;
     rc.range = 0xFFFFFFFFu;
     rc.code = ((uint32_t)src[1] << 24) | ((uint32_t)src[2] << 16) |
               ((uint32_t)src[3] << 8) | (uint32_t)src[4];
@@ -181,7 +179,7 @@ int clarus_lzma_decode_ex(const uint8_t *src, size_t src_len, uint8_t *dst, size
 
         if (rc_bit(&rc, &m->is_match[state][pos_state]) == 0) {
             uint8_t prev = out > 0 ? dst[out - 1] : 0;
-            uint16_t *lprobs = m->lit[lc > 0 ? ((unsigned)prev >> lc_shift) : 0u];
+            uint16_t *lprobs = m->lit[(unsigned)prev >> lc_shift];
             uint32_t sym = 1;
 
             if (state >= 7) {

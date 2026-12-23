@@ -89,6 +89,24 @@ int main(void)
     CHECK_EQ(clarus_lzma_decode_ex(lz_hello, sizeof lz_hello, got_hello, sizeof got_hello, 3u, 3u),
              CLARUS_E_ARG);
 
+    /* Python/liblzma FORMAT_RAW, lc=0, lp=0, pb=1. High bits in the previous byte
+       must never select another literal table when lc is zero. */
+    {
+        static const uint8_t plain[] = {
+            0xff, 0x81, 0x01, 0x00, 0x8e, 0x70, 0x98, 0xec, 0xff, 0x9a, 0x8e, 0x70,
+            0x98, 0xed,
+        };
+        static const uint8_t encoded[] = {
+            0x00, 0x7f, 0x9f, 0x3c, 0x0e, 0xf5, 0xdd, 0x51, 0x0e, 0xe5, 0x81, 0x9a,
+            0x47, 0x6e, 0x38, 0x69, 0x09, 0x6c, 0xff, 0xff, 0x6a, 0xe4, 0x00, 0x00,
+        };
+        uint8_t got[sizeof plain];
+
+        CHECK_EQ(clarus_lzma_decode_ex(encoded, sizeof encoded, got, sizeof got, 0, 1), CLARUS_E_OK);
+        CHECK(memcmp(got, plain, sizeof plain) == 0);
+        CHECK_EQ(clarus_lzma_decode_ex(encoded, 5, got, sizeof got, 0, 1), CLARUS_E_DATA);
+    }
+
     memset(got_rle, 0, sizeof got_rle);
     CHECK_EQ(clarus_lzma_decode(lz_rle, sizeof lz_rle, got_rle, sizeof got_rle), CLARUS_E_OK);
     CHECK(memcmp(got_rle, want_rle, sizeof want_rle) == 0);
