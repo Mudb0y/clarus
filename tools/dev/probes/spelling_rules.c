@@ -7,6 +7,7 @@
 #include <string.h>
 
 #include "clarus.h"
+#include "text/affix.h"
 #include "text/lex_int.h"
 #include "../../../lang/en/src/word.h"
 
@@ -66,29 +67,188 @@ static const struct grapheme *match(const char *s, size_t i)
     return NULL;
 }
 
-static bool stem(const char *s, bool gb, reading *out)
+static const char *irregular(const char *s, bool gb)
 {
     for (const struct exception *p = exceptions; p->key; p++)
         if (!strcmp(pool + p->key, s))
-            return append(out, pool + (gb ? p->gb : p->us));
+            return pool + (gb ? p->gb : p->us);
+    return NULL;
+}
 
-    bool stressed = false;
+static bool vowel(char c)
+{
+    return c && strchr("aeiouy", c);
+}
+
+static bool has_vowel(const char *s, size_t n)
+{
+    for (size_t i = 0; i < n; i++)
+        if (vowel(s[i])) return true;
+    return false;
+}
+
+/* A single consonant after a short written vowel usually doubles
+   before an ending. A single spelling suggests a dropped e instead
+   (hoping vs hopping). Also restore the e of charge and dance. */
+static bool restore_e(const char *s, size_t m, const en_affix *a)
+{
+    if (m < 3) return false;
+    char c = s[m - 1], prev = s[m - 2];
+    if (vowel(c) || strchr("wxyr", c))
+        return false;
+    if (a->kind != EN_END_PAST && strncmp(s + m, "ing", 3) &&
+        (strncmp(s + m, "er", 2) || !strchr("aiou", prev)))
+        return false;
+    if (c == 'c' && prev != c) return true;
+    if (c == 'g' && strchr("rd", prev)) return true;
+    return vowel(prev) && !vowel(s[m - 3]);
+}
+
+/* Try the engine's endings in author order. Protect digraphs such as
+   ee in seed and short words without a pronounceable stem. */
+static const en_affix *ending(char *s)
+{
+    size_t n = strlen(s);
+    for (unsigned j = en_clitic_count; j < en_ending_count; j++) {
+        const en_affix *a = en_endings + j;
+        if (n < a->length + a->min_stem) continue;
+        size_t m = n - a->length;
+        const char *end = s + m;
+        if (memcmp(end, en_affix_data + a->offset, a->length) ||
+            !has_vowel(s, m))
+            continue;
+
+        char last = s[m - 1];
+        if (last == 'e' && !has_vowel(s, m - 1))
+            continue;
+        if (a->kind == EN_END_PLURAL && a->length == 1 &&
+            (strchr("sui", last) || n < 4))
+            continue;
+        if (*end == 'e' && strchr("aeou", last))
+            continue;
+
+        /* Restore y after a consonant, and keep the silent e of a
+           plural unless it belongs to a sibilant ending. */
+        bool inflect = a->kind == EN_END_PLURAL || a->kind == EN_END_PAST;
+        if (last == 'i' && m > 2 && !vowel(s[m - 2]) &&
+            (inflect || !strcmp(end, "ly") || !strcmp(end, "ness"))) {
+            s[m - 1] = 'y';
+        } else if (a->kind == EN_END_PLURAL && a->length == 2) {
+            if (!strchr("sxz", last) && !(last == 'h' && m >= 2 && strchr("sc", s[m - 2])))
+                m++;
+        } else if (restore_e(s, m, a)) {
+            s[m++] = 'e';
+        }
+        s[m] = 0;
+        return a;
+    }
+    return NULL;
+}
+
+/* Inflect the last sound, irrespective of how many letters produced it. */
+static bool inflect(reading *out, const en_affix *a, bool gb, char final)
+{
+    char c = out->text[out->len - 1];
+    if (a->kind == EN_END_PLURAL) {
+        if (strchr("szSZCJ", c)) return append(out, "0Xz");
+        return append(out, strchr("ptkfT", c) ? "s" : "z");
+    }
+    if (a->kind == EN_END_PAST) {
+        if (c == 't' || c == 'd') return append(out, "0Xd");
+        return append(out, strchr("pkfTsSC", c) ? "t" : "d");
+    }
+    const char *base = en_affix_data + a->offset;
+    const char *us = base + a->length;
+    const char *sound = gb && a->gb ? base + a->gb : us;
+    /* Restore front-vowel context across the stem boundary. */
+    if (final == 'g' && c == 'g' && *base == 'i' && a->mode == EN_END_PRE)
+        out->text[out->len - 1] = 'J';
+    if (final == 'c' && c == 'k' && *base == 'i' && a->mode == EN_END_PRE) {
+        if (!strncmp(base, "ian", 3) || !strncmp(base, "ial", 3)) {
+            out->text[out->len - 1] = 'S';
+            sound = base[2] == 'n' ? "0xn" : "0xl";
+        } else if (!strncmp(base, "ity", 3)) {
+            out->text[out->len - 1] = 's';
+        }
+    }
+    /* Restore citation forms before the normal word rules raise
+       unstressed vowels in -ing and closed coronal syllables. */
+    size_t from = out->len;
+    if (!append(out, sound)) return false;
+    for (size_t j = from; j < out->len; j++) {
+        char *p = out->text + j;
+        if (*p == 'I' && p[1] == 'G') *p = 'X';
+        else if (*p == 'X' && (p[1] == 'n' || (p[1] == 's' && !p[2]))) *p = 'x';
+        else if (gb && *p == 'R' && j > from && p[-1] == '0') *p = 'x';
+    }
+    return true;
+}
+
+static bool has_nucleus(const char *sound)
+{
+    while (*sound)
+        if (en_is_nucleus((uint8_t)*sound++)) return true;
+    return false;
+}
+
+/* Locate vowels before choosing strong and reduced readings. Move
+   primary stress to the last stem vowel for a pre-stressed suffix,
+   leaving a secondary at the start if a weak vowel separates them. */
+static bool stem(const char *s, bool gb, unsigned mode, reading *out)
+{
+    uint16_t code[EN_W_MAX];
+    unsigned count = 0, first = EN_W_MAX, last = 0, vowels = 0;
+    const char *known = irregular(s, gb);
+    if (known) return append(out, known);
+
     for (size_t i = 0; s[i]; ) {
         const struct grapheme *r = match(s, i);
         if (!r) return false;
-        const char *full = pool + (gb ? r->gb : r->us);
-        const char *weak = pool + (gb ? r->weak_gb : r->weak_us);
-        bool vowel = false;
-        for (const char *c = full; *c; c++)
-            vowel |= en_is_nucleus((uint8_t)*c);
-        if (vowel && !append(out, stressed ? "0" : "1"))
-            return false;
-        if (!append(out, stressed ? weak : full))
-            return false;
-        stressed |= vowel;
+        if (has_nucleus(pool + r->us)) {
+            if (!vowels++) first = count;
+            last = count;
+        }
+        code[count++] = (uint16_t)(r - steps);
         i += strlen(pool + r->key);
     }
-    return stressed;
+    if (!vowels) return false;
+    bool final = mode == EN_END_PRE || (mode == EN_END_HEAVY && count - last > 2);
+    unsigned primary = final ? last : first;
+    for (unsigned i = 0; i < count; i++) {
+        const struct grapheme *r = steps + code[i];
+        bool main = i == primary && mode != EN_END_DEMOTE;
+        bool secondary = i == first && (mode == EN_END_DEMOTE || (final && vowels > 2));
+        if (main && !append(out, "1")) return false;
+        if (secondary && !append(out, "2")) return false;
+        unsigned full = gb ? r->gb : r->us;
+        unsigned weak = gb ? r->weak_gb : r->weak_us;
+        if (!append(out, pool + (main || secondary ? full : weak)))
+            return false;
+    }
+    return true;
+}
+
+static bool pronounce(char *word, bool gb, reading *out)
+{
+    const en_affix *ends[2];
+    unsigned mode = EN_END_KEEP, count = 0;
+    while (count < 2 && !irregular(word, gb)) {
+        const en_affix *a = ending(word);
+        if (!a) break;
+        ends[count++] = a;
+        if (a->mode != EN_END_KEEP) {
+            mode = a->mode;
+            break;
+        }
+    }
+    if (!stem(word, gb, mode, out)) return false;
+    char final = word[strlen(word) - 1];
+    while (count) {
+        const en_affix *a = ends[--count];
+        if (!inflect(out, a, gb, final)) return false;
+        final = en_affix_data[a->offset + a->length - 1];
+    }
+    return true;
 }
 
 int trial_spell(const uint8_t *letters, size_t n, en_dialect dialect, const clarus_lt_sink *sink)
@@ -104,7 +264,7 @@ int trial_spell(const uint8_t *letters, size_t n, en_dialect dialect, const clar
         word[m++] = (char)letters[i];
     }
     word[m] = 0;
-    if (!stem(word, dialect == EN_GB, &out))
+    if (!pronounce(word, dialect == EN_GB, &out))
         return CLARUS_E_LIMIT;
     if (sink->rule)
         sink->rule(sink->ctx, 0, (uint32_t)n, 0);

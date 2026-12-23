@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from bench_spelling import Reading, distance, isolated, sample_words, score, usage
-from compare_spellings import build
+from compare_spellings import build, read
 from compile_spelling import LETTERS, RULES, compile_rules
 
 
@@ -116,6 +116,21 @@ class SpellingProbe(unittest.TestCase):
     def test_letter_fallback(self):
         rows, _ = isolated(self.probe, "en-US", ["sss"])
         self.assertTrue(rows[0][1])
+
+    def test_endings(self):
+        common = {"cats": ".1kAts", "pigs": ".1pIgz", "voices": ".1vO.0sXz",
+                  "walked": ".1wckt", "played": ".1pled", "needed": ".1ni.0dXd",
+                  "happiness": ".1hA.0pi.0nxs", "tried": ".1trYd", "hoping": ".1ho.0pXG",
+                  "ringing": ".1rIG.0XG", "wagging": ".1wA.0gXG", "magic": ".1mA.0JXk",
+                  "gravitation": ".2grA.0vX.1te.0Sxn"}
+        self.verify("en-US", dict(common, faster=".1fA.0stR", magical=".1mA.0JX.0kxl"))
+        self.verify("en-GB", dict(common, faster=".1fa.0stx", magical=".1mA.0JX.0kL"))
+
+    def test_citation_and_spoken_vowels(self):
+        self.verify("en-US", {"smeshing": ".1smE.0SXG"})
+        (calls, spoken), = read(self.probe, "en-US", ["smeshing"])
+        self.assertEqual(calls, 1)
+        self.assertIn(b".1smE.0SIG", spoken)
 
 
 if __name__ == "__main__":

@@ -1031,6 +1031,16 @@ have their own rules and data.
   the fallback changed. All 15,106 inputs retained their original call
   counts and all readings that bypassed the fallback matched.
 
+  A second pass tries up to two [endings](../lang/en/data/affixes.rules)
+  before reading an unknown stem. It restores dropped e and y, chooses
+  the plural and past tense from the final sound, and locates vowels
+  before applying the ending's stress instruction. Citation forms keep
+  X in *-ing* so the normal word rules can raise it to I. The US exact
+  match rate reached 28.53%, the British rate 30.58%. The normal case
+  differences fell to 43 and 35 respectively. In this experiment a
+  plausible ending is enough to try a split. The installed engine
+  still requires a recognized stem for its dictionary derivations.
+
 * English [part-of-speech scoring](../lang/en/src/pos.c),
   [German compound splitting](../lang/de/src/morph.c) and
   [Japanese segmentation](../lang/ja/src/lattice.c) also use scores
