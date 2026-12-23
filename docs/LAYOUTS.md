@@ -37,6 +37,22 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+#### Six-byte sound sets
+
+Each ordered section uses at most 16 of the 32 upper category bits.
+[Format 11](FORMATS.md#59-compiled-clm-layout) gives these positions
+local numbers and keeps the lower 32 bits direct. In the 43 sections
+with a large guard dictionary, this reduces storage for sound sets
+across the build from 1,140,800 to 857,046 bytes including the maps.
+Expanded sections fell from 8,458,960 to 8,175,252 bytes. The shipping
+library fell by 224 bytes to 9,107,832. Use
+`tools/dev/compare_packs.py --expand-slim` with the build logs from
+`4477b40` and the new build to reconstruct the former mask tables.
+
+Five paired rounds with 15 warm repeats gave 1,774 to 1,761 ms summed
+first-use CPU and 75.88 to 75.75 ms warm CPU. Warm anonymous memory
+across independent locales fell from 68,860 to 68,580 KiB.
+
 #### Decoding the instruction streams
 
 The rANS decoder limits both bit frequencies to at least two. A

@@ -392,17 +392,17 @@ The decoder then expands the original CODE64 text in place from the end.
 moving the six node streams (shape, opcode, membership, threshold, equality and leaf) to the
 family suffix in section order. Models with fewer than 256 tests keep their inline streams.
 For formats 2–4 the decoder reconstructs jumps and any `YES` counts or
-checkpoints as for `CLM2`. For [formats 5–10](#59-compiled-clm-layout) the six
+checkpoints as for `CLM2`. For [formats 5–11](#59-compiled-clm-layout) the six
 columns describe guards and answers. The decoder interleaves them directly
 and builds the block index. Both forms share the entropy coder. It can use
 the nested prefixes as prediction contexts during compression and expansion.
 
-Formats 5–10 reserve the first 127 set IDs for frequently used masks. The
+Formats 5–11 reserve the first 127 set IDs for frequently used masks. The
 compiler orders the remaining masks by first use. In the filtered membership
 column, 0 through 126 are literal, 127 introduces the next mask (starting
 at ID 127) and higher values denote the ID plus one. Only the marker
 advances the counter. This encoding also applies to the inline columns.
-The expanded program always contains ordinary set IDs. In formats 6–10 a short
+The expanded program always contains ordinary set IDs. In formats 6–11 a short
 guard occupies one byte in the opcode column, with no extension byte or
 argument. The dictionary stays in the section's `INT` table.
 
@@ -527,15 +527,15 @@ retain a threshold of 63. The rule for the first exception to a run
 still applies before halving. The header records the choice for each
 model and the decoder uses the same amount of predictor storage.
 
-**Local answers (formats 9 and 10).** The filtered columns always contain the
+**Local answers (formats 9–11).** The filtered columns always contain the
 original format 2 literal bytes. Omit the expanded `BITS` table. During
 loading, rebuild each group of local answers in first-use order and
 write their IDs to `NODE`. This preserves the history available to the
 entropy coder, including repetitions across group boundaries.
 
-**Short guards (formats 6–10).** The section version selects these changes to
-the predictions above. Short codes (224–255 through format 9 and 152–255 in format 10)
-participate in the opcode history like other guards. In format 10, use
+**Short guards (formats 6–11).** The section version selects these changes to
+the predictions above. Short codes (224–255 through format 9 and 152–255 in formats 10 and 11)
+participate in the opcode history like other guards. In formats 10 and 11, use
 the three-bit feature slot for the argument context, or the full feature
 byte for an escape. The rank context uses two preceding shape bits and
 the full previous rank, including 16 for a miss. Literal continuation
@@ -550,15 +550,17 @@ as shared predictions, with the current split as the prior. Its weights
 are 32 for the opcode, 16 for shape and step, and 64 for rank (16
 without shared predictions). These counts are discarded after unpacking.
 
-**Direct masks.** For formats 7–10, `CLM2` and `TREE` store eight byte columns
-in the usual position of the set descriptors. Byte zero of every mask
+**Direct masks.** For formats 7–11, `CLM2` and `TREE` store masks as byte
+columns in the usual position of the set descriptors. Format 11 uses
+six columns. Formats 7–10 use eight. Byte zero of every mask
 comes first, then byte one of every mask and so on. There is no separate
 `BITS` payload.
 
-On formats 7–10, `TREE_SETS` (6) moves the masks into the rANS stream
+On formats 7–11, `TREE_SETS` (6) moves the masks into the rANS stream
 after the instructions. The compiler uses this for sections with
-at least 256 masks and a separate instruction stream. A 64-bit union
-indicates the active columns, in order from bit 0 to bit 63. Each union
+at least 256 masks and a separate instruction stream. A union of all
+masks (48 bits in format 11 and 64 otherwise) indicates the active
+columns in order from the low bit to the high bit. Each union
 bit starts with equal probabilities. Other columns are always zero.
 
 Visit each mask in set ID order, then each active column in bit order.
@@ -990,12 +992,13 @@ check OUTPUT $0=NUMBER ... -> ANSWER
 The header in `src/pack/clm_int.h` contains `magic` (`"CLMB"`), `format`,
 `size`, the `bound` feature hash and one `(offset, count)` pair per
 table. The tables follow on four-byte boundaries. `clarus-datac`
-writes format 10 when the larger guard dictionary pays for itself,
+writes format 11 if a larger guard dictionary and six-byte masks
+both save space. It uses format 10 for full-width masks,
 format 9 when the smaller dictionary, direct masks, page index and
 local answer lists fit and save space. It uses format 8 for literal
 answers, format 7 for a wider index, format 6
 for general sets, format 5 for rows without a dictionary and format 3
-for the rest. Host tools can read all ten formats. Synthesis omits
+for the rest. Host tools can read all eleven formats. Synthesis omits
 the legacy branch decoder. Byte 7 of an ordered output descriptor is zero
 for normal rows, 2 for test answers and 3 for historical text imports.
 Only the host can use the latter two. The release audit rejects both
@@ -1013,6 +1016,7 @@ and rejects all binary trees, including previously fused programs.
 | 8 | 136 bytes | 15 (0–14) | Format 7 with page-relative block positions and two words per block in `YES` |
 | 9 | 136 bytes | 15 (0–14) | Format 8 with local answer IDs and signed values in `BITS` |
 | 10 | 136 bytes | 15 (0–14) | Format 9 with local feature slots and 104 one-byte guards |
+| 11 | 136 bytes | 15 (0–14) | Format 10 with six-byte sets and high category slots in `INT` |
 
 For format 3 and 4 branch programs (integer type 1 and record type 2),
 byte 7 of the 20-byte output descriptor records whether the compiler
@@ -1022,7 +1026,7 @@ marker is for auditing. It changes neither the instruction format
 nor the evaluator. The diagnostic map supplies the tests and ordinal
 positions. The rules supply the results.
 
-**Ordered rows (formats 5–10).** Output types 16 and 17 return an integer and
+**Ordered rows (formats 5–11).** Output types 16 and 17 return an integer and
 a pooled record respectively. For either type `a` gives the byte offset,
 `b` the starting instruction number and `c` the number of rows. These
 outputs occupy `NODE` consecutively in output order. Each starts with an
@@ -1043,7 +1047,7 @@ For example, the stream `A B 90 C 80 70 60` means these four rows.
 In formats 5–9 an ordinary guard starts with `1kkfffff`. Values 0, 1 and 2 of `kk` test membership,
 strict upper bound and equality. Feature 31 introduces a full feature byte.
 The unsigned LEB128 operand is a set ID or a zigzag-encoded signed integer.
-Answers use format 2 literals in formats 5–8 and local IDs in formats 9 and 10.
+Answers use format 2 literals in formats 5–8 and local IDs in formats 9–11.
 There are no jump operands.
 Before reading a winning answer, subtract the active condition count from
 the number of instructions already consumed in this output and divide by
@@ -1066,7 +1070,7 @@ format 5 if there are fewer than 32 candidates or the total saving is
 at most the dictionary's 128 bytes. Only byte offsets change. The
 instruction numbers, block membership and diagnostic entries stay fixed.
 
-**Local features (format 10).** The final 110 words of `INT` hold
+**Local features (formats 10 and 11).** The final 110 words of `INT` hold
 three eight-byte feature maps followed by 104 guard words in the same
 layout as format 6. Tags `0x98` through `0xff` select those guards in order.
 Tags `0x80` through `0x97` form groups of eight for membership, strict
@@ -1090,7 +1094,16 @@ diagnostic positions stay unchanged. The compiler retains the general
 set representation for the entire section if any set needs another
 value. The `BITS` table must be empty in formats 7 and 8.
 
-**Local answers (formats 9 and 10).** Divide the instruction stream into groups
+**Six-byte masks (format 11).** Keep bits 0–31 of every set unchanged.
+From the upper 32 positions in the full mask, take those that occur in
+any set, in increasing order. Give them positions from 32 to 47 in a
+little-endian six-byte mask. A 32-byte map just before the feature slots
+in `INT` stores the new position or 255 for an unused category. The
+compiler retains format 10 if more than 16 upper bits are needed or
+there are at most 16 sets. Only the complete table has alignment
+padding. The mask at index `i` starts at byte `6*i` in `SET`.
+
+**Local answers (formats 9–11).** Divide the instruction stream into groups
 of 1,024 guards and answers, without resetting at output boundaries. A
 tag below 124 is a local answer ID. Tags 124–127 take a second byte. The
 ID is then `124 + (tag - 124) * 256 + second`. Equal values in a group
@@ -1104,7 +1117,7 @@ just past the last value, before any alignment padding. Each list has
 1 to 1,024 values. Opening checks the directory, every ID and the
 resolved value for the output type.
 
-The rule build extends formats 3 through 10 with output type 5
+The rule build extends formats 3 through 11 with output type 5
 (`CLM_O_FIXED`). Its `a` field holds a signed 32-bit value,
 `b` is zero and `c` is one. The output retains its feature set and unit. Durations must be nonnegative.
 It returns entry zero without reading a feature and occupies no space
@@ -1357,19 +1370,19 @@ end in its only zero mask.
 |---|---|---|
 | 0 | `USE` | Bound features (`set`, `kind`, `domain`, `pos`, `name`) |
 | 1 | `OUT` | Outputs (`name`, `type`, `set`, `unit`, index spans `a/b/c`) |
-| 2 | `NODE` | Ordered guards and answers in formats 5–10, pre-order tree nodes in earlier formats |
-| 3 | `SET` | Direct masks in formats 7–10, bitset + loose-list descriptors in earlier formats |
-| 4 | `BITS` | Local answer lists in formats 9 and 10, empty in 7 and 8, general set payloads in earlier formats |
+| 2 | `NODE` | Ordered guards and answers in formats 5–11, pre-order tree nodes in earlier formats |
+| 3 | `SET` | Direct masks in formats 7–11, bitset + loose-list descriptors in earlier formats |
+| 4 | `BITS` | Local answer lists in formats 9–11, empty in 7 and 8, general set payloads in earlier formats |
 | 5 | `RECOFF` | Record offsets into `RECVAL` |
 | 6 | `RECVAL` | `int16_t` deduplicated record payloads |
 | 7 | `SHAPE` | `(first, count)` slices into `TFORM` |
 | 8 | `TFORM` | `(a, b, num, den, offset)` time-form entries |
 | 9 | `STEP` | Form instructions and operands |
 | 10 | `TABLE` | Lookup table descriptors and key/cell spans |
-| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results, ordered record, length, flag, pitch count, height or placement programs and the guard dictionary in formats 6–10 |
+| 11 | `INT` | Loose set members, table keys/cells, check inputs, guarded results, ordered record, length, flag, pitch count, height or placement programs and the guard dictionary in formats 6–11 |
 | 12 | `CHECK` | Embedded self-check vectors |
 | 13 | `STR` | NUL-terminated string table |
-| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4, three words per 32 instructions in formats 5–7, two words per block plus page bases in formats 8–10 |
+| 14 | `YES` | One `uint32_t` per test in format 3 or per 64 bytes of `NODE` in format 4, three words per 32 instructions in formats 5–7, two words per block plus page bases in formats 8–11 |
 
 **`YES` (formats 5–7).** Blocks span 32 instructions and can cross output
 boundaries. Each holds a 32-bit start byte, a 32-bit mask of guards that
@@ -1383,7 +1396,7 @@ matched prefix length, then scan within the destination block. A guard
 that expires locally requires only a local scan. The loader checks the
 entire index against the instructions. The filtered payload omits it.
 
-**`YES` (formats 8–10).** A page covers 16 consecutive blocks of 32
+**`YES` (formats 8–11).** A page covers 16 consecutive blocks of 32
 instructions. Store all blocks first, each as two little-endian words,
 then one 32-bit absolute byte offset into `NODE` per page. The first
 word of a block is the same active-guard mask as in format 7. The
@@ -1519,6 +1532,6 @@ Text headers use `#: clarus-data 1`. Pack headers use `CLARUS_PACK_FORMAT`
 (1) and core section structs in `src/pack/schema.h` use `CLARUS_PK_LAYOUT`
 (1). Compiled models use `CLARUS_CLM_FORMAT` (3), `CLARUS_CLM_FORMAT_ROWS`
 (5), `CLARUS_CLM_FORMAT_SHORT` (6), `CLARUS_CLM_FORMAT_MASKS` (7),
-`CLARUS_CLM_FORMAT_PAGES` (8), `CLARUS_CLM_FORMAT_ANSWERS` (9) or
-`CLARUS_CLM_FORMAT_DENSE` (10).
+`CLARUS_CLM_FORMAT_PAGES` (8), `CLARUS_CLM_FORMAT_ANSWERS` (9),
+`CLARUS_CLM_FORMAT_DENSE` (10) or `CLARUS_CLM_FORMAT_SLIM` (11).
 Host tools also read formats 1, 2 and 4. Packs are compiled from source text at build time.

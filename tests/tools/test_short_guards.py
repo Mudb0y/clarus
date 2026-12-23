@@ -7,7 +7,7 @@ import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import ordered_rows
-from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_pages
+from bench_branches import expand_answers, expand_dense, expand_guards, expand_masks, expand_pages, expand_slim
 
 
 def section(short):
@@ -59,6 +59,24 @@ class ShortGuards(unittest.TestCase):
         self.assertNotEqual(direct, rows(1 << 63, bytes([224]), bytes([1, 0]), (80, -45)))
         self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([0, 1]), (80, -45)))
         self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([1, 0]), (80, 45)))
+
+    def test_slim_masks(self):
+        # Odd count requires two alignment bytes before the next table.
+        mapping = bytes([32, 33] + [255] * 29 + [34])
+        prefix, suffix = bytes(range(12)), bytes(110 * 4)
+        slim = struct.pack('<IHIHIH', 3, 5, 0, 2, 0, 4)
+        old = struct.pack('<3Q', 3 + (1 << 32) + (1 << 63), 1 << 33, 1 << 63)
+
+        def model(version, masks, slots):
+            ints = prefix + slots + suffix
+            return assemble({3: (masks, 3), 4: (bytes(8), 2), 11: (ints, len(ints) // 4),
+                             13: (b'x\0', 2)}, version)
+
+        self.assertEqual(expand_slim(model(11, slim, mapping)), model(10, old, b''))
+        with self.assertRaisesRegex(ValueError, 'high category'):
+            expand_slim(model(11, slim, mapping[:-1] + bytes([35])))
+        with self.assertRaisesRegex(ValueError, 'high category'):
+            expand_slim(model(11, slim, mapping[:-1] + bytes([255])))
 
     def test_feature_slots(self):
         def model(dense):

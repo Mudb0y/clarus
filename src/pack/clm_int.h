@@ -25,6 +25,7 @@
  *   8  same as 7, with two words per block and a byte offset per page in YES.
  *   9  same as 8, with local return IDs in NODE and shared answers in BITS.
  *  10  same as 9, with seven local features per comparison and 104 short guards.
+ *  11  same as 10, with six-byte sets and a high-category map.
  *
  * Layer 1.
  */
@@ -83,7 +84,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 10) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 11) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -119,24 +120,29 @@ enum {
     CLM_DENSE_BASE = 128 + CLM_MAP_BYTES, CLM_DENSE_COUNT = 256 - CLM_DENSE_BASE
 };
 
+static inline bool clm_dense_format(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_DENSE || format == CLARUS_CLM_FORMAT_SLIM;
+}
+
 static inline unsigned clm_feature_shift(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_DENSE ? 3u : 5u;
+    return clm_dense_format(format) ? 3u : 5u;
 }
 
 static inline unsigned clm_short_base(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_DENSE ? CLM_DENSE_BASE : CLM_SHORT_BASE;
+    return clm_dense_format(format) ? CLM_DENSE_BASE : CLM_SHORT_BASE;
 }
 
 static inline unsigned clm_dictionary_words(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_DENSE ? CLM_MAP_BYTES / 4u + CLM_DENSE_COUNT : CLM_SHORT_COUNT;
+    return clm_dense_format(format) ? CLM_MAP_BYTES / 4u + CLM_DENSE_COUNT : CLM_SHORT_COUNT;
 }
 
 static inline bool clm_answer_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_ANSWERS || format == CLARUS_CLM_FORMAT_DENSE;
+    return format == CLARUS_CLM_FORMAT_ANSWERS || clm_dense_format(format);
 }
 
 static inline bool clm_paged_format(uint32_t format)
@@ -180,6 +186,34 @@ static inline bool clm_mask_has(const uint32_t *masks, uint32_t set, int32_t val
 {
     unsigned bit = clm_mask_bit(value);
     return bit < CLM_MASK_BITS && ((masks[2u * set + bit / 32u] >> (bit % 32u)) & 1u);
+}
+
+/* Format 11 stores 32 direct low bits and up to 16 of the 32 high
+   bits. The map just before the feature slots translates the upper
+   half of the category space to 32..47, or 255 for an unused value. */
+enum { CLM_SLIM_BYTES = 6, CLM_HIGH_BYTES = 32 };
+
+static inline const uint8_t *clm_high_map(const clm_hdr *h)
+{
+    const clm_span *ints = &h->tab[CLM_T_INT];
+    uint32_t first = ints->n - clm_dictionary_words(h->format) - CLM_HIGH_BYTES / 4u;
+    return (const uint8_t *)h + ints->off + first * 4u;
+}
+
+static inline bool clm_set_member(const clm_hdr *h, uint32_t set, int32_t value)
+{
+    const uint8_t *p = (const uint8_t *)h + h->tab[CLM_T_SET].off;
+    if (h->format != CLARUS_CLM_FORMAT_SLIM)
+        return clm_mask_has((const uint32_t *)(const void *)p, set, value);
+    unsigned bit = clm_mask_bit(value);
+    if (bit >= 32) {
+        if (bit >= CLM_MASK_BITS)
+            return false;
+        bit = clm_high_map(h)[bit - 32u];
+        if (bit >= 8u * CLM_SLIM_BYTES)
+            return false;
+    }
+    return (p[set * CLM_SLIM_BYTES + bit / 8u] >> (bit & 7u)) & 1u;
 }
 
 typedef struct clm_row_block {
@@ -636,7 +670,7 @@ static inline uint8_t clm_elem_size(uint32_t format, int t)
         if (t == CLM_T_NODE || t == CLM_T_CHECK)
             return 1;
         if (t == CLM_T_SET)
-            return (uint8_t)sizeof(clm_set_v2);
+            return format == CLARUS_CLM_FORMAT_SLIM ? CLM_SLIM_BYTES : (uint8_t)sizeof(clm_set_v2);
     }
     return clm_elem[t];
 }
@@ -858,7 +892,7 @@ static inline bool clm_read_row(const clm_hdr *h, uint32_t ordinal, uint32_t *po
         *feat = g->feat;
         *op = g->op;
         *arg = g->op == CLM_N_IN ? g->arg : (int16_t)g->arg;
-    } else if (h->format == CLARUS_CLM_FORMAT_DENSE && *op != CLM_N_LEAF) {
+    } else if (clm_dense_format(h->format) && *op != CLM_N_LEAF) {
         unsigned slot = base[h->tab[CLM_T_NODE].off + start] - 128u;
         if (ints->n < clm_dictionary_words(h->format))
             return false;

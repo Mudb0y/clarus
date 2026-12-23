@@ -385,16 +385,16 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
 static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
 {
     uint8_t active[8] = { 0 }, columns[64];
-    unsigned n = 0;
+    unsigned n = 0, width = s->slim ? 6u : 8u;
     if (!c->compact || (c->src ? !s->mask_dst : !s->mask_src))
         return false;
     if (!c->src) {
         for (uint32_t i = 0; i < s->mask_count; i++)
-            for (unsigned j = 0; j < 8; j++)
-                active[j] |= s->mask_src[(size_t)i * 8 + j];
+            for (unsigned j = 0; j < width; j++)
+                active[j] |= s->mask_src[(size_t)i * width + j];
     }
     memset(p->byte, 0, 64 * sizeof p->byte[0]);
-    for (unsigned j = 0; j < 64; j++) {
+    for (unsigned j = 0; j < 8u * width; j++) {
         unsigned value = (active[j / 8] >> (j % 8)) & 1u;
         if (bit(c, &p->byte[j][255], NULL, NULL, 0, 0, value))
             columns[n++] = (uint8_t)j;
@@ -403,9 +403,9 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
         return false;
     for (uint32_t i = 0; i < s->mask_count; i++) {
         unsigned ones = 0, history = 0;
-        size_t off = (size_t)i * 8;
+        size_t off = (size_t)i * width;
         if (c->src)
-            memset(s->mask_dst + off, 0, 8);
+            memset(s->mask_dst + off, 0, width);
         for (unsigned j = 0; j < n; j++) {
             unsigned col = columns[j], shift = col % 8;
             size_t pos = off + col / 8;

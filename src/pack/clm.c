@@ -272,6 +272,15 @@ static bool check_answers(const clm_hdr *h, uint32_t instructions)
 
 static bool check_sets(const clm_hdr *h)
 {
+    if (h->format == CLARUS_CLM_FORMAT_SLIM) {
+        if (COUNT(h, CLM_T_INT) < clm_dictionary_words(h->format) + CLM_HIGH_BYTES / 4u)
+            return false;
+        const uint8_t *map = clm_high_map(h);
+        unsigned next = 32;
+        for (unsigned j = 0; j < CLM_HIGH_BYTES; j++)
+            if (map[j] != 255 && (map[j] != next++ || map[j] >= CLM_SLIM_BYTES * 8))
+                return false;
+    }
     if (clm_answer_format(h->format))
         return true;  /* BITS belongs to the instruction stream. */
     if (clm_mask_format(h->format))
@@ -1363,7 +1372,7 @@ uint32_t clarus_clm_entries(const clarus_clm *m, int out)
 static bool set_has(const clm_hdr *h, uint32_t set, int32_t v)
 {
     if (clm_mask_format(h->format))
-        return clm_mask_has(TAB(h, CLM_T_SET, uint32_t), set, v);
+        return clm_set_member(h, set, v);
     if (clm_is_code(h->format)) {
         const clm_set_v2 *s = TAB(h, CLM_T_SET, clm_set_v2) + set;
         const uint32_t *words = TAB(h, CLM_T_BITS, uint32_t) + s->bits;
@@ -1438,7 +1447,7 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
     const clm_page_block *small = TAB(h, CLM_T_YES, clm_page_block);
     bool paged = clm_paged_format(h->format);
     bool pooled = clm_answer_format(h->format);
-    bool dense = h->format == CLARUS_CLM_FORMAT_DENSE;
+    bool dense = clm_dense_format(h->format);
     const uint8_t *widths = dense ? dense_width : pooled ? pooled_width : row_width;
     const clm_guard *end = TAB(h, CLM_T_INT, clm_guard) + COUNT(h, CLM_T_INT);
     unsigned base = clm_short_base(h->format);
@@ -1495,7 +1504,7 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
         int32_t v = feat[f];
         bool hit;
         if (op == CLM_N_IN) {
-            hit = paged ? clm_mask_has(TAB(h, CLM_T_SET, uint32_t), (uint32_t)arg, v)
+            hit = paged ? clm_set_member(h, (uint32_t)arg, v)
                         : set_has(h, (uint32_t)arg, v);
         } else {
             hit = op == CLM_N_LT ? v < arg : v == arg;

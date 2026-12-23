@@ -2475,6 +2475,41 @@ static bool pack_masks(clarus_datac *dc, blob *b)
     return true;
 }
 
+/* Preserve both the set order and the low 32 categories. For the upper
+   word, keep only the bit positions used anywhere in this section. */
+static bool narrow_masks(blob *b)
+{
+    uint32_t n = b->n[CLM_T_SET], active = 0;
+    uint8_t *data = b->tab[CLM_T_SET];
+    if (n <= CLM_HIGH_BYTES / 2)
+        return false;
+    for (uint32_t i = 0; i < n; i++) {
+        uint32_t high;
+        memcpy(&high, data + (size_t)i * 8u + 4u, 4);
+        active |= high;
+    }
+    uint8_t map[CLM_HIGH_BYTES];
+    unsigned next = 32;
+    for (unsigned j = 0; j < CLM_HIGH_BYTES; j++)
+        map[j] = (uint8_t)((active >> j) & 1u ? next++ : 255u);
+    if (next > CLM_SLIM_BYTES * 8)
+        return false;
+    memcpy(blob_add(b, CLM_T_INT, sizeof map / 4u), map, sizeof map);
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t *dst = data + (size_t)i * CLM_SLIM_BYTES;
+        const uint8_t *src = data + (size_t)i * 8u;
+        uint32_t high;
+        uint16_t bits = 0;
+        memcpy(&high, src + 4, 4);
+        for (unsigned j = 0; j < CLM_HIGH_BYTES; j++)
+            if ((high >> j) & 1u)
+                bits |= (uint16_t)(1u << (map[j] - 32u));
+        memmove(dst, src, 4);
+        memcpy(dst + 4, &bits, 2);
+    }
+    return true;
+}
+
 /* Share repeated results within groups of adjacent blocks. The map is
    reconstructed from the original values when unpacking the family.
    Keep literal answers if the table would cost more than it saves. */
@@ -2922,7 +2957,9 @@ static uint8_t *write_model(model *m, size_t *size)
 
     if (compact) {
         unsigned count = 256u - clm_short_base(format);
-        if (format == CLARUS_CLM_FORMAT_DENSE)
+        if (format == CLARUS_CLM_FORMAT_DENSE && narrow_masks(&b))
+            format = CLARUS_CLM_FORMAT_SLIM;
+        if (clm_dense_format(format))
             memcpy(blob_add(&b, CLM_T_INT, CLM_MAP_BYTES / 4u), feature_map, sizeof feature_map);
         memcpy(blob_add(&b, CLM_T_INT, count), dictionary, count * sizeof *dictionary);
     }
@@ -2951,7 +2988,7 @@ static uint8_t *write_model(model *m, size_t *size)
     }
 
     for (int t = 0; t < CLM_T_N; t++)
-        at += ((size_t)b.n[t] * clm_elem_size(CLARUS_CLM_FORMAT, t) + 3) & ~(size_t)3;
+        at += ((size_t)b.n[t] * clm_elem_size(format, t) + 3) & ~(size_t)3;
     if (at > 0x7FFFFFFFu) {
         ERR(m, 0, "the model is too large for a pack");
         at = sizeof *h;
@@ -2965,7 +3002,7 @@ static uint8_t *write_model(model *m, size_t *size)
     h->bound = bound;
     at = sizeof *h;
     for (int t = 0; t < CLM_T_N; t++) {
-        size_t bytes = (size_t)b.n[t] * clm_elem_size(CLARUS_CLM_FORMAT, t);
+        size_t bytes = (size_t)b.n[t] * clm_elem_size(format, t);
 
         h->tab[t].off = (uint32_t)at;
         h->tab[t].n = b.n[t];
@@ -3712,13 +3749,12 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
     for (uint32_t i = 0; i < h->tab[CLM_T_SET].n; i++) {
         printf("set %u", (unsigned)i);
         if (clm_mask_format(h->format)) {
-            const uint32_t *masks = TABP(h, CLM_T_SET, uint32_t);
             static const int32_t extra[] = { -2, -1, 65533, 65534, 65535 };
             for (int32_t v = 0; v < CLM_MASK_LIMIT; v++)
-                if (clm_mask_has(masks, i, v))
+                if (clm_set_member(h, i, v))
                     printf(" %d", (int)v);
             for (unsigned k = 0; k < CLARUS_COUNT(extra); k++)
-                if (clm_mask_has(masks, i, extra[k]))
+                if (clm_set_member(h, i, extra[k]))
                     printf(" %d", (int)extra[k]);
         } else if (clm_is_code(h->format)) {
             const clm_set_v2 *s = TABP(h, CLM_T_SET, clm_set_v2) + i;

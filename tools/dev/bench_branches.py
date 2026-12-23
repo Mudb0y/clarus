@@ -56,15 +56,15 @@ class Guards(list):
 def guard_table(model):
     """Expand the INT dictionary into ordinary format 5 comparisons."""
     version, = struct.unpack_from('<I', model, 4)
-    if version not in (6, 7, 8, 9, 10):
+    if version not in (6, 7, 8, 9, 10, 11):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
-    size = 104 if version == 10 else 32
-    if count < (110 if version == 10 else 32):
+    size = 104 if version >= 10 else 32
+    if count < (110 if version >= 10 else 32):
         raise ValueError('missing guard dictionary')
     sets, = struct.unpack_from('<I', model, 20 + 3 * 8)
     table = Guards()
-    if version == 10:
+    if version >= 10:
         start = offset + (count - 110) * 4
         table.features = model[start:start + 24]
     for i in range(count - size, count):
@@ -79,7 +79,7 @@ def guard_table(model):
 
 def answer_groups(model):
     """Read signed answer lists, one per 1024 instructions."""
-    if struct.unpack_from('<I', model, 4)[0] not in (9, 10):
+    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11):
         return ()
     start, words = struct.unpack_from('<II', model, 16 + 8 * 4)
     header, = struct.unpack_from('<I', model, start)
@@ -99,8 +99,44 @@ def answer_groups(model):
     return groups
 
 
+def expand_slim(model):
+    """Restore format 10 masks by inverting the high category map."""
+    if struct.unpack_from('<I', model, 4)[0] != 11:
+        return model
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    sets, count = spans[3]
+    ints, words = spans[11]
+    if words < 118 or spans[4][0] != sets + ((6 * count + 3) & ~3):
+        raise ValueError('invalid slim tables')
+    start = ints + (words - 118) * 4
+    slots = []
+    for i, value in enumerate(model[start:start + 32]):
+        if value == 255:
+            continue
+        if value != 32 + len(slots) or value >= 48:
+            raise ValueError('invalid high category map')
+        slots.append(i)
+    result = bytearray(model[:sets])
+    for i in range(count):
+        low, high = struct.unpack_from('<IH', model, sets + 6*i)
+        if high >> len(slots):
+            raise ValueError('unknown high category')
+        word = sum(1 << v for j, v in enumerate(slots) if (high >> j) & 1)
+        result.extend(struct.pack('<II', low, word))
+    added = len(result) - spans[4][0]
+    result.extend(model[spans[4][0]:start])
+    result.extend(model[start + 32:])
+    struct.pack_into('<II', result, 4, 10, len(result))
+    for i, (offset, n) in enumerate(spans):
+        if i >= 4:
+            struct.pack_into('<II', result, 16 + i * 8, offset + added - 32 * (i > 11),
+                             n - 8 * (i == 11))
+    return bytes(result)
+
+
 def expand_dense(model):
     """Restore format 9, selecting its 32 guards independently by bytes saved."""
+    model = expand_slim(model)
     if struct.unpack_from('<I', model, 4)[0] != 10:
         return model
     table, groups = guard_table(model), answer_groups(model)

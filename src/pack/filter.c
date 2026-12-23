@@ -1032,9 +1032,10 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
         if (tbytes[CLM_T_SET] > enc_len - pos)
             return CLARUS_E_DATA;
         uint8_t *sp = dst + toff[CLM_T_SET];
-        for (unsigned j = 0; j < 8; j++)
+        unsigned width = clm_elem_size(format, CLM_T_SET);
+        for (unsigned j = 0; j < width; j++)
             for (uint32_t i = 0; i < tn[CLM_T_SET]; i++)
-                sp[(size_t)i * 8u + j] = src[pos++];
+                sp[(size_t)i * width + j] = src[pos++];
     } else if (tn[CLM_T_SET] > 0) {
         uint8_t *sp = dst + toff[CLM_T_SET];
         uint64_t wacc = 0;
@@ -1104,7 +1105,8 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             .nodes = n_nodes,
             .target_pairs = (codec & CLARUS_PK_TARGET_PAIRS) != 0,
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || rows,
-            .dense = format == CLARUS_CLM_FORMAT_DENSE,
+            .dense = clm_dense_format(format),
+            .slim = format == CLARUS_CLM_FORMAT_SLIM,
             .compact = compact,
             .mask_dst = dst + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
