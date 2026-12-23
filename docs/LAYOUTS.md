@@ -985,6 +985,19 @@ starts with one number or an inclusive range followed by zero or more
 tests. Write `feature@set` for membership, `feature=value` for equality
 and `feature<limit` for a strict upper bound. End the map with `end`.
 
+Spell a single category directly. For example, US English timing
+previously used `snd@s4` along with `set s4 sound 29`. The same
+condition is now `snd=s`. This removes 15,804 one-element declarations
+and makes 280,835 comparisons explicit, including 160,467 with named
+values. Other sets keep their identifiers so existing references are
+stable. The 45 source maps together are 865,517 bytes shorter.
+
+Compared with `cd3d1e8`, 181 fewer compiled masks and shorter guards
+save 1,704 expanded bytes. The separate instruction streams shrank
+by 369 bytes. The main compressed streams grew by 1,529 bytes, mostly
+from a different parse of the Finnish family. The shared library
+grew by 1,168 bytes to 9,283,912. This change primarily helps readers.
+
 To read a map by hand, start with an empty list of conditions. Append
 the tests on the next row. For each number on that row, check whether
 all the current conditions hold. The first match wins. If the conditions
@@ -1042,6 +1055,19 @@ record the answers at `2043e47`. A digest in each sheet locks the
 corresponding layout. An intentional change to the input partition needs
 a review of both the sheet and the numbering. Ordinary speech edits
 change the rules alone.
+
+To audit a change in notation against a checkout at `cd3d1e8`, run
+`python3 tools/dev/layout.py --compare /path/to/old/checkout`. It
+checks feature bindings, probes, each numbered row and the complete
+answer sheets. Only the exact layout digests may change in the sheets.
+Each digest must match its own layout. The compiler still checks the
+current digest on every verification build. The singleton rewrite
+changed 31 digests and no answers. Use
+`tools/dev/compare_packs.py --compare-rows OLD.log NEW.log` to compare
+all compiled ordered programs after resolving guard dictionaries,
+single-member sets, record IDs and local answers. This mode checks
+the ordered programs only. The default compares all sections byte
+for byte except manifests.
 
 Run `python3 tools/dev/layout.py --check-entries` with Python 3.10 or later.
 It checks all 45 layout digests, output names and answer counts, then

@@ -55,12 +55,12 @@ pub fn main(init: std.process.Init) !void {
 
     const bad = [_][2][]const u8{
         .{ "map lead local ms", "tree lead local ms" },
-        .{ "  0 snd@s0 pos_syl@s1 snd@s2", "  1 snd@s0 pos_syl@s1 snd@s2" },
-        .{ "  0 snd@s0 pos_syl@s1 snd@s2", "  0..129 snd@s0 pos_syl@s1 snd@s2" },
-        .{ "  0 snd@s0 pos_syl@s1 snd@s2", "  0..1" },
-        .{ "  0 snd@s0 pos_syl@s1 snd@s2", "  0 snd@missing" },
-        .{ "  0 snd@s0 pos_syl@s1 snd@s2", "  0 snd@" },
-        .{ "  0 snd@s0 pos_syl@s1 snd@s2", "  0 = 360" },
+        .{ "  0 snd@s0 pos_syl=2 snd@s2", "  1 snd@s0 pos_syl=2 snd@s2" },
+        .{ "  0 snd@s0 pos_syl=2 snd@s2", "  0..129 snd@s0 pos_syl=2 snd@s2" },
+        .{ "  0 snd@s0 pos_syl=2 snd@s2", "  0..1" },
+        .{ "  0 snd@s0 pos_syl=2 snd@s2", "  0 snd@missing" },
+        .{ "  0 snd@s0 pos_syl=2 snd@s2", "  0 snd@" },
+        .{ "  0 snd@s0 pos_syl=2 snd@s2", "  0 = 360" },
         .{ "map speed.unit pause int\n  0", "map speed.unit pause int\n  0 snd@s0" },
         .{ "map speed.unit pause int\n  0", "map speed.unit pause int\n  0\n  1" },
         .{ "probe lead ", "probe lead @620\nprobe lead " },

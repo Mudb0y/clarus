@@ -67,6 +67,93 @@ def compare(reference, candidate, expand=None):
     print(f"{total} matching sections in {len(reference)} languages, {manifests} changed manifests")
 
 
+def ordered_rows(model):
+    """Expand every ordered guard and answer, including unreachable entries."""
+    from bench_branches import Reader, answer_groups, guard_table
+
+    version, = struct.unpack_from("<I", model, 4)
+    if model[:4] != b"CLMB" or version not in (5, 6, 7, 8, 9):
+        raise ValueError("expected an ordered section")
+    tables = [struct.unpack_from("<II", model, 16 + 8*i) for i in range(15)]
+    (outputs, count), (code, size), (sets, masks) = tables[1:4]
+    symbols = tables[13][0]
+    values = tuple(range(59)) + (-2, -1, 65533, 65534, 65535)
+    members = []
+    for i in range(masks):
+        offset = sets + 8*i
+        if version >= 7:
+            mask, = struct.unpack_from("<Q", model, offset)
+            members.append(tuple(v for j, v in enumerate(values) if mask & (1 << j)))
+        else:
+            width, extra, start = struct.unpack_from("<HHI", model, offset)
+            begin = tables[4][0] + 4*start
+            end = begin + 4*((width + 31) // 32)
+            mask = int.from_bytes(model[begin:end], "little")
+            regular = tuple(j for j in range(width) if mask & (1 << j))
+            members.append(regular + struct.unpack_from(f"<{extra}i", model, end))
+    offsets, n = tables[5]
+    records, length = tables[6]
+    limits = struct.unpack_from(f"<{n}I", model, offsets)
+    if n and (limits[0] or limits[-1] != length):
+        raise ValueError("invalid record offsets")
+    reader = Reader(model[code:code + size], guard_table(model), answer_groups(model))
+    ordinal = 0
+    for i in range(count):
+        name, kind, feat, unit, source, start, first, entries = struct.unpack_from(
+            "<IBBBBIII", model, outputs + 20*i)
+        if kind not in (16, 17):
+            continue
+        label = model[symbols + name:model.index(b"\0", symbols + name)]
+        if (reader.pos, ordinal) != (start, first) or not entries:
+            raise ValueError(f"{label} invalid start or length")
+        yield "program", label, kind, feat, unit, source, entries
+        for _ in range(2*entries - 1):
+            operand = reader.operand()
+            ordinal += 1
+            if isinstance(operand, int):
+                if kind == 17:
+                    if operand < 0 or operand + 1 >= n:
+                        raise ValueError("unknown record")
+                    lo, hi = limits[operand:operand + 2]
+                    operand = model[records + 2*lo:records + 2*hi]
+                yield "answer", operand
+                continue
+            arg = Reader(operand)
+            pos = operand[0] & 31
+            arg.pos = 1 + (pos == 31)
+            if pos == 31:
+                pos = operand[1]
+            value = arg.uint()
+            op = operand[0] >> 5
+            if op == 4:
+                yield "membership", pos, members[value]
+            else:
+                signed = (value >> 1) ^ -(value & 1)
+                if op == 5:
+                    yield "bound", pos, signed
+                elif op == 6:
+                    yield "membership", pos, (signed,)
+                else:
+                    raise ValueError("unknown guard")
+    if reader.pos != size:
+        raise ValueError("unaccounted instruction bytes")
+
+
+def compare_rows(reference, candidate):
+    """Check resolved operands in order, independently of IDs and encoding."""
+    counts = dict.fromkeys(("program", "membership", "bound", "answer"), 0)
+    for tag in sorted(reference):
+        a, b = sections(reference[tag]), sections(candidate[tag])
+        for stage in ("timing", "targets", "pitch"):
+            name = "model/" + stage
+            x, y = ordered_rows(a[name][2]), ordered_rows(b[name][2])
+            for i, (old, new) in enumerate(zip(x, y, strict=True)):
+                if old != new:
+                    raise ValueError(f"{tag} {stage} item {i} differs: {old} vs {new}")
+                counts[old[0]] += 1
+    print("Matching ordered programs", *(f"{k}={v}" for k, v in counts.items()))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference", type=Path)
@@ -74,6 +161,8 @@ def main():
     parser.add_argument("--reference-root", type=Path, default=Path.cwd())
     parser.add_argument("--candidate-root", type=Path, default=Path.cwd())
     group = parser.add_mutually_exclusive_group()
+    group.add_argument("--compare-rows", action="store_true",
+                       help="compare only ordered programs, resolving masks, singleton equalities and records")
     group.add_argument("--expand-guards", dest="expand", action="store_const", const=expand_guards,
                        help="expand direct masks and short guards to format 5 before byte comparison")
     group.add_argument("--expand-masks", dest="expand", action="store_const", const=expand_masks,
@@ -84,7 +173,12 @@ def main():
                        help="expand page-relative indexes to format 7 before byte comparison")
     args = parser.parse_args()
     try:
-        compare(packs(args.reference, args.reference_root), packs(args.candidate, args.candidate_root), args.expand)
+        reference = packs(args.reference, args.reference_root)
+        candidate = packs(args.candidate, args.candidate_root)
+        if args.compare_rows:
+            compare_rows(reference, candidate)
+        else:
+            compare(reference, candidate, args.expand)
     except (ValueError, OSError, struct.error, IndexError) as exc:
         parser.error(str(exc))
 

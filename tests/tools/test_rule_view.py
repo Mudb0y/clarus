@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools/dev"))
-from layout import Layout
+from layout import Layout, compare_maps
 from rule_view import (ACOUSTICS, acoustic_sources, coverage, duration_edit, explain, formant_edit, length_names,
                        level_edit, level_names, percent_edit, pitch_source, pitch_view, scope_lines, source_view, spoken_rows,
                        time_edit)
@@ -37,6 +37,13 @@ class DiagnosticLayout(unittest.TestCase):
             (0, None), (1, {"stress": 1, "x": -2147483648}),
             (2, {"stress": 1}), (3, None), (4, {}),
         ])
+
+    def test_singleton_equivalence(self):
+        old = self.layout("  0 stress@accented x<0 x=1\n  1..3\n")
+        compare_maps(old, self.layout("  0 stress=strong x<0 x=1\n  1\n  2..3\n"))
+        for change in ("stress=weak x<0 x=1", "stress=strong x<0 x=2", "stress=1 x=1 x<0"):
+            with self.subTest(change=change), self.assertRaisesRegex(ValueError, "changed score entry 0"):
+                compare_maps(old, self.layout(f"  0 {change}\n  1..3\n"))
 
     def test_signed_limits_and_numbering(self):
         layout = self.layout("  0 x<-2147483648\n  1 x=2147483647\n  2\n")

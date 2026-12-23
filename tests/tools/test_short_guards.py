@@ -6,6 +6,7 @@ import sys
 import unittest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
+from compare_packs import ordered_rows
 from bench_branches import expand_answers, expand_guards, expand_masks, expand_pages
 
 
@@ -41,6 +42,24 @@ def assemble(tables, version):
 
 
 class ShortGuards(unittest.TestCase):
+    def test_compare_guards_and_record_contents(self):
+        def rows(mask, guard, answers, records):
+            code = guard + answers
+            model = assemble({1: (struct.pack('<IB3xIII', 0, 17, 0, 0, 2), 1),
+                              2: (code, len(code)), 3: (struct.pack('<Q', mask), 1),
+                              5: (struct.pack('<III', 0, 1, 2), 3),
+                              6: (struct.pack('<hh', *records), 2),
+                              11: (bytes([4, 1, 0, 0]) * 32, 32),
+                              13: (b'sound\0', 6)}, 7)
+            return list(ordered_rows(model))
+
+        direct = rows(0, bytes([196, 1]), bytes([0, 1]), (-45, 80))
+        old = rows(1 << 60, bytes([224]), bytes([1, 0]), (80, -45))
+        self.assertEqual(direct, old)
+        self.assertNotEqual(direct, rows(1 << 63, bytes([224]), bytes([1, 0]), (80, -45)))
+        self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([0, 1]), (80, -45)))
+        self.assertNotEqual(direct, rows(1 << 60, bytes([224]), bytes([1, 0]), (80, 45)))
+
     def test_local_answers(self):
         def model(pooled):
             pair = bytes([224, 0]) if pooled else bytes([224, 125, 0, 128])

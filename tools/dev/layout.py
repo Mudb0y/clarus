@@ -122,6 +122,54 @@ class Layout:
                 narrow(field, ~mask)
 
 
+def compare_maps(before, after):
+    """Allow a set to become an equality only if they name the same value."""
+    def interface(layout):
+        # Exclude just the set declarations and ordinal rows. Compare
+        # vocabulary bindings, probes and accent signatures verbatim.
+        ordinary = False
+        for line in layout.lines:
+            words = line.split()
+            if not words or words[0].startswith("#") or words[0] == "set":
+                continue
+            if words[0] == "map":
+                ordinary = words[3:] != ["record", "law"]
+            elif words[0] == "end":
+                ordinary = False
+            elif ordinary:
+                continue
+            yield words
+
+    def normalized(guards):
+        return [(field, "=" if op == "@" and len(values) == 1 else op, values)
+                for field, op, values in guards]
+
+    if list(interface(before)) != list(interface(after)) or list(before.maps) != list(after.maps):
+        raise ValueError(f"{after.path} changed layout interface")
+    for name in before.maps:
+        old, new = before.entries(name), after.entries(name)
+        for (i, a), (j, b) in zip(old, new, strict=True):
+            if i != j or normalized(a) != normalized(b):
+                raise ValueError(f"{after.path} changed {name} entry {i}")
+
+
+def compare_reference(path, root):
+    """The only permitted change to the expected sheet is its layout digest."""
+    sheet = Path("tests/expected") / path.parents[1].name / (path.stem + ".expected")
+
+    def payload(directory):
+        digest = hashlib.sha256((directory / path).read_bytes()).hexdigest().encode()
+        key = b"layout " + digest
+        content = (directory / sheet).read_bytes()
+        if content.count(key) != 1:
+            raise ValueError(f"{directory / sheet} does not match its layout")
+        return content.replace(key, b"layout")
+
+    if payload(root) != payload(Path.cwd()):
+        raise ValueError(f"{sheet} changed expected answers")
+    compare_maps(Layout(root / path), Layout(path))
+
+
 def check(path, witnesses):
     sheet = Path("tests/expected") / path.parents[1].name / (path.stem + ".expected")
     lines = (s.split() for s in sheet.read_text().splitlines() if s and not s.startswith("#"))
@@ -162,6 +210,8 @@ def check(path, witnesses):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--compare", type=Path, metavar="ROOT",
+                        help="compare all numbered guards and answer sheets with a second checkout")
     parser.add_argument("--check-entries", action="store_true", help="also check input reachability")
     parser.add_argument("--language", help="check a single four-letter language directory")
     parser.add_argument("--stage", choices=STAGES)
@@ -173,7 +223,10 @@ def main():
         if not (directory.parent / "module.zon").exists():
             continue
         for stage in (args.stage,) if args.stage else STAGES:
-            count, missing = check(directory / (stage + ".layout"), args.check_entries)
+            path = directory / (stage + ".layout")
+            if args.compare:
+                compare_reference(path, args.compare)
+            count, missing = check(path, args.check_entries)
             total += count
             skipped += missing
             found += 1
