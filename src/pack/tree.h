@@ -31,8 +31,8 @@ enum { TREE_STEPS = 15, TREE_MIDPOINT = 124 };
 
 #ifdef CLARUS_HOST_TOOL
 typedef struct clarus_tree_rules {
-    size_t original, before_branch, history_saving;
-    bool branch, pooled, feature_tail, by_depth, discount, scoped, longer;
+    size_t original, before_branch, history_saving, shape_saving;
+    bool branch, pooled, feature_tail, by_depth, discount, scoped, longer, shape_context;
     uint16_t step[TREE_STEPS];
     uint32_t hits[TREE_STEPS];
     unsigned count;

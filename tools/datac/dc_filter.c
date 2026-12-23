@@ -3971,7 +3971,9 @@ static void print_rules(FILE *fp, const dc_pool_ent *section, uint8_t codec,
         if (stats->direct)
             fprintf(fp, "  instruction stream includes %u direct masks\n", (unsigned)stats->direct);
         fprintf(fp, "  instruction stream %zu -> %zu bytes\n", r->original, tree_len);
-        size_t guard_size = tree_len + r->history_saving;
+        size_t guard_size = tree_len + r->history_saving + r->shape_saving;
+        if (r->shape_context)
+            fprintf(fp, "  predicting endings from enclosing tests saved %zu bytes\n", r->shape_saving);
         if (r->longer)
             fprintf(fp, "  retaining older answers saved %zu bytes\n", r->history_saving);
         if (r->scoped)

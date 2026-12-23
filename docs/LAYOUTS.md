@@ -540,6 +540,26 @@ repeats gave 2,012 to 2,003 ms summed first-use CPU and 74.80 to
 All 302 sections, 15 diagnostic dumps, 576 voice cases, 150 stage
 traces and five kernel speech hashes matched.
 
+#### Where conditions end
+
+A short condition can end after the same test that leads to more
+guards deeper inside another rule. The packer now tries counting
+[endings by context](FORMATS.md#59-compiled-clm-layout). It uses
+the nearest three guards, their sides, depth and the last eight
+endings. This fits in the existing buffer for branch counts. A
+16,384-entry table for pairs of enclosing guards saved another
+2.2 KB in replay but would cost 32 KiB of temporary storage.
+
+All 45 sections chose the new encoding. Against `df58206`, compressed
+instruction streams went from 2,984,293 to 2,971,308 bytes, family
+data from 7,385,453 to 7,373,252 and the Linux library from
+8,396,568 to 8,385,432. Six paired rounds pinned to one CPU with 16
+repeats under load gave 2,511 to 2,434 ms summed first-use CPU and
+92.76 to 88.18 ms warm. The warm path is unchanged. The differences
+are within the variation seen across runs. All 302 expanded sections,
+15 diagnostic dumps, 576 voice cases, 150 stage traces and five kernel
+speech hashes matched.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

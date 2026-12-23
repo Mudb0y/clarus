@@ -1038,6 +1038,42 @@ static void test_guard_discount(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+static void test_shape_context(void)
+{
+    /* The longest supported chain, then 257 answers cycling 1..8.
+       The marker precedes a real step with the older-list flag. */
+    uint8_t encoded[] = {
+        0xC1, 0x01, 0x50, 0x01, 0x80, 0x00, 0xC9, 0x93, 0xF8, 0xAD, 0x65, 0xB2,
+        0xD3, 0x6F, 0x85, 0xA1, 0xD0, 0xB2, 0x11, 0xF0
+    };
+    uint8_t shape[65], op[256], leaf[257];
+    clarus_tree_streams streams = {
+        .nodes = 513, .compact = true, .indexed = true, .dense = true, .guard_index = true,
+        .data = { shape, op, NULL, NULL, NULL, leaf },
+        .size = { sizeof shape, sizeof op, 0, 0, 0, sizeof leaf }
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    for (unsigned i = 0; i < sizeof shape; i++)
+        CHECK_EQ(shape[i], i < 32 ? 0 : i < 64 ? 255 : 128);
+    for (unsigned i = 0; i < sizeof op; i++)
+        CHECK_EQ(op[i], 255);
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], i % 8 + 1);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    encoded[3] = 0;  /* zero step */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[3] = 1;
+    encoded[1] = 0xff;  /* unknown extension */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[1] = 1;
+    encoded[0] = 0xD1;  /* no depth groups */
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    encoded[0] = 0xC1;
+    streams.compact = false;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 static void test_masks_in_scope(void)
 {
     /* Nine-bit sound groups. The first is 0x103. In the matching
@@ -2544,6 +2580,7 @@ int main(void)
     test_bit_rows(true);
     test_short_guards();
     test_guard_discount();
+    test_shape_context();
     test_masks_in_scope();
     test_older_answers();
     test_packed_categories();

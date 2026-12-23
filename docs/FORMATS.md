@@ -932,6 +932,27 @@ otherwise. The exact rounding of both tables is in `start_history`.
 An empty side still has a positive frequency. These estimates affect
 compression only.
 
+**Endings in context.** In compact depth groups with at least one
+step, the optional little-endian word `0x5001` appears just before
+the step list. This exceeds the largest valid step. The marker does
+not count as a step and leaves the first step’s older-list flag
+available. Only the shape bits change. Both sides track seven counts
+using the ordinary compact transitions.
+
+* Use the last eight shape bits for the recent count.
+* Use the three nearest enclosing guards for three separate counts.
+  Include the side bit and substitute zero for a missing guard.
+* Count by depth, by the nearest guard in each band of four levels
+  (all levels from 28 share the final band), and across all shapes.
+
+Use the tabulated log odds of each ordinary compact split. Weight the
+recent count by seven, the nearest two guards by six each, and the
+third, depth and band counts by four each. Subtract twelve times the
+overall log odds to account for the trend shared by the counts. Use
+the same rounding and tail table as for open-guard discounts. After
+choosing the other columns the writer compares the full streams with
+and without the marker, including its two bytes.
+
 **Direct masks.** Without the state flag, for formats 7–14, `CLM2` and `TREE` store masks as byte
 columns in the usual position of the set descriptors. Formats 11–13 use
 six columns. Formats 7–10 and 14 use eight. Byte zero of every mask

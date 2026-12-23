@@ -19,6 +19,7 @@ enum {
        predictor with low ones. The actual feature byte is always retained. */
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
     FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
+    SHAPE_CONTEXT = 0x5001,  /* extended header in place of an invalid step */
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
@@ -59,6 +60,11 @@ typedef struct answer_history {
     uint8_t old[OLDER][5];
 } answer_history;
 
+typedef struct shape_history {
+    counts nearest[3][256], levels[DEPTH + 1], overall;
+    counts group[8][256];
+} shape_history;
+
 typedef struct prediction {
     uint16_t split[64 * 64];
     counts next[2][64 * 64];
@@ -72,7 +78,7 @@ typedef struct prediction {
     /* The parent byte retains bit 7 on the yes path. The child's
        opcode, chance of ending here and typical leaf step can differ
        substantially on either side of the same acoustic test. */
-    /* In discount mode both sides fit in the two halves of byte[id].
+    /* With depth groups both sides fit in the two halves of byte[id].
        Reuse the old right-side storage for the depth groups and counts. */
     union {
         counts right[128][128];
@@ -82,7 +88,10 @@ typedef struct prediction {
             mask_history masks;
         } short_op;
     } extra;
-    counts end[256][16];
+    union {
+        counts end[256][16];
+        shape_history path;
+    } endings;
     union {
         counts reuse[128][32];
         answer_history longer;
@@ -96,6 +105,9 @@ typedef struct prediction {
 _Static_assert(sizeof(((prediction *)0)->extra.short_op) <= sizeof(((prediction *)0)->extra.right),
                "short guard counts must fit in the existing decoder workspace");
 
+_Static_assert(sizeof(shape_history) <= sizeof(((prediction *)0)->endings.end),
+               "shape counts must fit in the existing decoder workspace");
+
 _Static_assert(sizeof(answer_history) <= sizeof(((prediction *)0)->answers.reuse),
                "both answer lists must fit in the existing decoder workspace");
 
@@ -105,7 +117,7 @@ typedef struct coder {
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount, scoped, longer;
+    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount, scoped, longer, shape_context;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -232,7 +244,7 @@ static prediction *new_model(coder *c)
         }
         for (unsigned i = 1; i < 128; i++)
             p->reciprocal[i] = (1u << 19) / i;
-        if (c->discount)
+        if (c->discount || c->shape_context)
             start_history(&p->extra.short_op.history);
         c->model = p;
     }
@@ -358,6 +370,13 @@ static bool field(coder *c, counts *p, counts *prior, clarus_tree_streams *s, un
     return !c->failed;
 }
 
+static unsigned from_odds(const guard_history *g, int score)
+{
+    unsigned magnitude = ((unsigned)(score < 0 ? -score : score) + 8) >> 4;
+    unsigned tail = g->split[magnitude < BOUND ? magnitude : BOUND];
+    return score < 0 ? tail : SCALE - tail;
+}
+
 /* Combine the usual depth and side estimate with the recent opcode
    distribution. Compare the available fraction on the two sides of
    this bit. A wholly discounted side keeps 1/64 of its usual weight. */
@@ -377,9 +396,7 @@ static uint8_t guard_bits(coder *c, prediction *p, counts *group, counts *side, 
         unsigned base = mix(p, mix(p, p->split[a], b, 24), d, 16);
         int score = 8 * g->odds[base] + g->bias[a] + g->local[b] + g->local[d] +
                     mass_score(g, 2 * prefix) - mass_score(g, 2 * prefix + 1);
-        unsigned magnitude = ((unsigned)(score < 0 ? -score : score) + 8) >> 4;
-        unsigned tail = g->split[magnitude < BOUND ? magnitude : BOUND];
-        unsigned split = score < 0 ? tail : SCALE - tail;
+        unsigned split = from_odds(g, score);
         unsigned v = code_bit(c, split, (value >> i) & 1u);
         p->op[prefix] = g->next[v][a];
         group[prefix] = g->next[v][b];
@@ -403,12 +420,12 @@ static bool opcode(coder *c, prediction *p, clarus_tree_streams *s,
     if (!s->size[TREE_OP])
         return false;
     uint8_t *v = s->data[TREE_OP]++;
-    counts *side = parent & 128u ? base + 128 : c->discount ? base : p->extra.right[id];
+    counts *side = parent & 128u ? base + 128 : c->by_depth ? base : p->extra.right[id];
 
     /* Keep side specific to this condition. Pool the base counts for
        guards at similar depths, which often test the same features. */
     if (c->by_depth)
-        base = c->discount ? p->extra.short_op.group[depth >> 3] : p->byte[OP + (depth >> 3)];
+        base = p->extra.short_op.group[depth >> 3];
     s->size[TREE_OP]--;
     if (!c->src && (*v < 128 || (!s->compact && *v >= 224)))
         return false;
@@ -754,6 +771,37 @@ static bool remember_mask(coder *c, prediction *p, const clarus_tree_streams *s,
     return !c->failed;
 }
 
+/* A test on the edge of a condition often ends the rule there,
+   especially on one side of particular enclosing tests. Blend the
+   three nearest such counts with the recent shape and depth. Remove
+   part of the common trend, which enters through every count. */
+static unsigned shape_bit(coder *c, prediction *p, unsigned depth, unsigned history,
+                          unsigned parent, unsigned value)
+{
+    shape_history *h = &p->endings.path;
+    const guard_history *g = &p->extra.short_op.history;
+    counts *recent = &p->shape[history], *level = &h->levels[depth];
+    counts *first = &h->nearest[0][parent];
+    counts *second = &h->nearest[1][depth > 1 ? p->parent[depth - 2] : 0];
+    counts *third = &h->nearest[2][depth > 2 ? p->parent[depth - 3] : 0];
+    counts *group = &h->group[depth < 28 ? depth >> 2 : 7][parent];
+    int score = 7 * g->odds[p->split[*recent]] +
+                6 * (g->odds[p->split[*first]] + g->odds[p->split[*second]]) +
+                4 * (g->odds[p->split[*third]] + g->odds[p->split[*level]] +
+                     g->odds[p->split[*group]] - 3 * g->odds[p->split[h->overall]]);
+    unsigned end = code_bit(c, from_odds(g, score), value);
+    const counts *next = p->next[end];
+
+    *recent = next[*recent];
+    *first = next[*first];
+    *second = next[*second];
+    *third = next[*third];
+    *level = next[*level];
+    *group = next[*group];
+    h->overall = next[h->overall];
+    return end;
+}
+
 /* Bit 7 of a saved opcode marks a pending second child. After a leaf,
    pop finished tests and move to the next pending child (or next root). */
 static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
@@ -783,14 +831,20 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
         uint8_t *byte = s->data[TREE_SHAPE] + i / 8u;
         unsigned shift = 7u - i % 8u;
         unsigned parent = depth ? p->parent[depth - 1] : 0;
-        counts *local = c->branch ? &p->end[parent][history & 15u] : NULL;
-        counts *prior = c->pooled ? &p->ending[history & 15u] : NULL;
-        /* Combine the nearest guard with the surrounding condition.
-           The saved high bit distinguishes the two sides of each. */
-        if (c->by_depth)
-            prior = &p->ending[depth > 1 ? p->parent[depth - 2] : 0];
-        unsigned weight = c->by_depth ? 24u : c->compact ? 8u : 4u;
-        unsigned end = bit(c, &p->shape[history], local, prior, weight, 16u, (*byte >> shift) & 1u);
+        unsigned value = (*byte >> shift) & 1u, end;
+
+        if (c->shape_context) {
+            end = shape_bit(c, p, depth, history, parent, value);
+        } else {
+            counts *local = c->branch ? &p->endings.end[parent][history & 15u] : NULL;
+            counts *prior = c->pooled ? &p->ending[history & 15u] : NULL;
+            /* Combine the nearest guard with the surrounding condition.
+               The saved high bit distinguishes the two sides of each. */
+            if (c->by_depth)
+                prior = &p->ending[depth > 1 ? p->parent[depth - 2] : 0];
+            unsigned weight = c->by_depth ? 24u : c->compact ? 8u : 4u;
+            end = bit(c, &p->shape[history], local, prior, weight, 16u, value);
+        }
 
         if (c->failed)
             return false;
@@ -898,6 +952,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.discount = rules->discount;
         c.scoped = rules->scoped;
         c.longer = rules->longer;
+        c.shape_context = rules->shape_context;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -938,7 +993,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     }
     /* The leading state is below 2^31. Its unused high bit distinguishes
        a rule header from the original stream, including in old fixtures. */
-    size_t header = rules ? 1u + 2u * c.nstep : 0;
+    size_t first = c.shape_context ? 3u : 1u;
+    size_t header = rules ? first + 2u * c.nstep : 0;
 
     if (pos < header)
         return 0;
@@ -951,12 +1007,16 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         dst[0] = (uint8_t)(128u | mode | c.nstep);
         if (c.scoped)
             dst[header] |= 128u;
+        if (c.shape_context) {
+            dst[1] = (uint8_t)(SHAPE_CONTEXT & 255u);
+            dst[2] = SHAPE_CONTEXT >> 8;
+        }
         for (unsigned i = 0; i < c.nstep; i++) {
-            dst[1 + i * 2] = (uint8_t)c.step[i];
-            dst[2 + i * 2] = (uint8_t)(c.step[i] >> 8);
+            dst[first + i * 2] = (uint8_t)c.step[i];
+            dst[first + 1 + i * 2] = (uint8_t)(c.step[i] >> 8);
         }
         if (c.longer)
-            dst[2] |= 128u;
+            dst[first + 1] |= 128u;
     }
     return capacity - pos + header;
 }
@@ -1048,6 +1108,19 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
             trial.step[0] = (uint16_t)best;
         }
     }
+    /* End bits are independent of the other columns. Pay for the
+       extra header only if the complete stream gets smaller. */
+    if (candidate && rules->count && rules->by_depth && streams.compact) {
+        clarus_tree_rules trial = *rules;
+        trial.shape_context = true;
+        size_t n = encode(streams, candidate, size, NULL, &trial);
+        if (n && n < size) {
+            trial.shape_saving = size - n;
+            memcpy(dst, candidate, n);
+            size = n;
+            *rules = trial;
+        }
+    }
     free(freq);
     free(candidate);
     return size;
@@ -1083,6 +1156,15 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         if (c.nstep > TREE_STEPS || length < 5u + c.nstep * 2u)
             return CLARUS_E_DATA;
         c.pos = 1;
+        /* The marker cannot be a step, even with the long-list flag.
+           Require a step so a headerless state is never misread. */
+        if (c.nstep && c.by_depth && streams.compact &&
+            (src[1] | ((unsigned)src[2] << 8)) == SHAPE_CONTEXT) {
+            if (length < 7u + c.nstep * 2u)
+                return CLARUS_E_DATA;
+            c.shape_context = true;
+            c.pos += 2;
+        }
         for (unsigned i = 0; i < c.nstep; i++, c.pos += 2) {
             c.step[i] = (uint16_t)(src[c.pos] | ((unsigned)src[c.pos + 1] << 8));
             /* A step fits in 15 bits. Only the first can select a
