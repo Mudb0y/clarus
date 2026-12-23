@@ -1349,7 +1349,7 @@ static void test_grouped_tail(void)
     /* A class-2 baseline near INT16_MAX exercises wraparound. Residuals
        32765, 32764, -32766 give the original costs -5, 3000 and 0. */
     enum { BASE = REST + 4, COST = BASE + 2 * SEMIPIPE_CLASSES };
-    uint8_t delta[COST + 5 + sizeof payload - 22] = { 0 };
+    static uint8_t delta[COST + 5 + sizeof payload - 22];
     memcpy(delta, packed, REST);
     put32(delta + 13, sizeof delta - 17);
     delta[56] = FMODE_COST_DELTA;
@@ -1363,7 +1363,9 @@ static void test_grouped_tail(void)
        character via the retained prefix. The two accent strings are
        shared even when the row has more than one analysis. */
     enum { PAGE = COST + 5 + 2, TAIL = PAGE + 10 };
-    uint8_t compact[TAIL + sizeof payload - 22] = { 0 }, decoded[72] = { 0 }, buf[72];
+    /* Keep the two 4 KiB class baselines off the test stack. */
+    static uint8_t compact[TAIL + sizeof payload - 22];
+    uint8_t decoded[72] = { 0 }, buf[72];
     static const uint8_t analyses[] = {
         7, 2, 8, 251, 255, 0, 0, 34,
         13, 0, 0, 184, 11, 1, 0, 2, 8, 0, 0, 0, 0, 34
