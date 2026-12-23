@@ -50,7 +50,7 @@ bool ssml_number(const uint8_t *s, size_t n, int *sign, int32_t *value, size_t *
 
 int32_t ssml_break_ms(const uint8_t *s, size_t n)
 {
-    static const struct { const char *word; int32_t ms; } words[] = {
+    static const struct { char word[9]; int32_t ms; } words[] = {
         { "none", 0 }, { "x-weak", 1 }, { "x-small", 1 }, { "weak", 250 }, { "small", 250 },
         { "medium", 500 }, { "strong", 1000 }, { "large", 1000 }, { "x-strong", 1500 },
         { "x-large", 1500 }
@@ -99,11 +99,11 @@ int ssml_wpm_to_speed(int32_t wpm)
 
 size_t ssml_prosody_ann(int which, const uint8_t *s, size_t n, char *ann)
 {
-    static const struct { const char *word; const char *pitch; const char *rate; } words[] = {
-        { "x-high", "st+12", NULL }, { "high", "st+6", NULL }, { "low", "st-6", NULL },
-        { "x-low", "st-12", NULL }, { "medium", "med", "med" }, { "default", "med", "med" },
-        { "x-slow", NULL, "%-50" }, { "slow", NULL, "%-25" }, { "fast", NULL, "%+25" },
-        { "x-fast", NULL, "%+50" }
+    static const struct { char word[8], pitch[6], rate[5]; } words[] = {
+        { "x-high", "st+12", "" }, { "high", "st+6", "" }, { "low", "st-6", "" },
+        { "x-low", "st-12", "" }, { "medium", "med", "med" }, { "default", "med", "med" },
+        { "x-slow", "", "%-50" }, { "slow", "", "%-25" }, { "fast", "", "%+25" },
+        { "x-fast", "", "%+50" }
     };
     const bool     rate = which == 's';
     const uint8_t *unit;
@@ -114,7 +114,7 @@ size_t ssml_prosody_ann(int which, const uint8_t *s, size_t n, char *ann)
 
     for (i = 0; i < CLARUS_COUNT(words); i++) {
         const char *tail = rate ? words[i].rate : words[i].pitch;
-        if (tail != NULL && ssml_ieq(s, n, words[i].word)) {
+        if (tail[0] && ssml_ieq(s, n, words[i].word)) {
             len = snprintf(ann, SSML_ANN_MAX, "`v%c%s", which, tail);
             return (size_t)len;
         }
@@ -152,7 +152,7 @@ size_t ssml_prosody_ann(int which, const uint8_t *s, size_t n, char *ann)
 
 int ssml_volume(const uint8_t *s, size_t n, int in_force)
 {
-    static const struct { const char *word; int volume; } words[] = {
+    static const struct { char word[8]; int volume; } words[] = {
         { "silent", 0 }, { "x-soft", 30 }, { "soft", 50 }, { "medium", 80 }, { "loud", 90 },
         { "x-loud", 100 }, { "default", 92 }
     };
@@ -219,7 +219,7 @@ static bool is_sep(int c)
 uint32_t ssml_lang_of(const uint8_t *s, size_t n)
 {
     /* The published language words: the family in the upper half, the dialect in the low byte. */
-    static const struct { const char *code; uint32_t word; const char *other; uint32_t other_word; } langs[] = {
+    static const struct { char code[3]; uint32_t word; const char *other; uint32_t other_word; } langs[] = {
         { "EN", 0x00010000u, "GB UK AU CA IE IN IO VG ZA", 0x00010001u },
         { "ES", 0x00020000u, "MX", 0x00020001u },
         { "FR", 0x00030000u, "CA", 0x00030001u },

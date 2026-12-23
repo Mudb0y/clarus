@@ -172,7 +172,7 @@ static uint32_t scalar_of(const uint8_t *s, size_t n)
  */
 static size_t reference(const uint8_t *s, size_t n, uint8_t *buf, size_t *len)
 {
-    static const struct { const char *text; uint8_t ch; } named[] = {
+    static const struct { char text[7]; uint8_t ch; } named[] = {
         { "&amp;", '&' }, { "&lt;", '<' }, { "&gt;", '>' }, { "&apos;", '\'' }, { "&quot;", '"' }
     };
     size_t i, k;

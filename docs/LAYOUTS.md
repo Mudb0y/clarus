@@ -367,6 +367,14 @@ comparisons matched all 26,921,334 WAV bytes and 750,104 event
 bytes, including invalid fields and short years on both sides
 of the 29/30 cutoff.
 
+Storing the SSML element, entity, language and prosody names
+inline removed another 53 relative relocations. Empty pitch and
+rate fields indicate that a keyword does not apply to that setting.
+Against `f81deb8`, the native library fell to 7,997,608 bytes and
+the pinned Linux build to 7,993,528. The attribute parsers matched
+under sanitizers, including 913,952 language tags formed from two
+pairs of ASCII letters and either supported separator.
+
 #### Mandarin reading cues
 
 The [Mandarin reader](../lang/zh/src/lex.c) now groups actual characters

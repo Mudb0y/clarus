@@ -391,7 +391,7 @@ static bool name_is(const reader *r, const ssml_tok *t, const char *w)
 
 static bool is_known(const reader *r, const ssml_tok *t)
 {
-    static const char *const known[] = {
+    static const char known[][10] = {
         "speak", "p", "s", "paragraph", "sentence", "prompt", "break", "mark", "audio", "desc",
         "metadata", "sub", "phoneme", "say-as", "prosody", "emphasis", "voice"
     };
@@ -507,7 +507,7 @@ static void open_say_as(reader *r, frame *f, const ssml_tok *t)
 
 static void open_prosody_el(reader *r, frame *f, const ssml_tok *t)
 {
-    static const char *const nm[3] = { "pitch", "range", "rate" };
+    static const char nm[3][6] = { "pitch", "range", "rate" };
     static const int  which[3] = { 'b', 'f', 's' };
     uint8_t ft = feat(r);
     bool    any = false;
@@ -792,7 +792,7 @@ static void close_elem(reader *r)
         break;
     case FK_PROSODY:
         for (k = 0; k < 3; k++) {
-            static const char *const neutral[3] = { "`vbmed", "`vfmed", "`vsmed" };
+            static const char neutral[3][7] = { "`vbmed", "`vfmed", "`vsmed" };
             if (me.has[k]) {
                 put_ann(r, neutral[k]);
                 emit_open(r, k);
