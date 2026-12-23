@@ -484,6 +484,17 @@ have their own rules and data.
   in both packs. A replacement needs pronunciation and stress for
   unseen spellings as well as the tested words. An exception list
   covering the tests alone cannot establish that equivalence.
+
+  To repeat the audit with two native Linux installs, run
+  `python3 -B tools/dev/compare_spellings.py before after`. It links
+  a [probe](../tools/dev/probe_spellings.c) against each static library
+  using GNU ld's `--wrap`. It compares all call counts and phoneme
+  strings and disables the network for a separate pass over the cases.
+  The tool also joins each of the 153 affixes to 34 stems. Of 5,202
+  combinations per locale, 640 reached the network in each. Among
+  1,600 generated strings per locale, 963 US and 912 British inputs
+  reached it. Together these groups give 15,106 comparisons.
+
 * English [part-of-speech scoring](../lang/en/src/pos.c),
   [German compound splitting](../lang/de/src/morph.c) and
   [Japanese segmentation](../lang/ja/src/lattice.c) also use scores
