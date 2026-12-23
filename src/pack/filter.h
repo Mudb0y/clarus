@@ -132,11 +132,25 @@ enum { FIELD_PAGE_LIMIT = 126 };
 /* A grouped dictionary stores the final fields as one string. The first
    field supplies a small nonnegative class number. All split integers
    and suffix indices are stably grouped by this class. */
-enum { SEMIPIPE_CLASSES = 2048 };
+enum {
+    SEMIPIPE_CLASSES = 2048,
+    SEMIPIPE_PACKED = 128,        /* flag on the field count */
+    SEMIPIPE_CODES = 240         /* remaining 16 lead bytes carry 12-bit literals */
+};
 
 static inline unsigned clarus_field_class(const uint8_t *keys, uint32_t i)
 {
     return keys[2u * i] | ((unsigned)keys[2u * i + 1u] << 8);
+}
+
+static inline void clarus_field_offsets(uint32_t *next)
+{
+    uint32_t pos = 0;
+    for (unsigned j = 0; j < SEMIPIPE_CLASSES; j++) {
+        uint32_t count = next[j];
+        next[j] = pos;
+        pos += count;
+    }
 }
 
 static inline bool clarus_field_starts(uint32_t *next, const uint8_t *keys, uint32_t n)
@@ -149,12 +163,7 @@ static inline bool clarus_field_starts(uint32_t *next, const uint8_t *keys, uint
             return false;
         next[key]++;
     }
-    uint32_t pos = 0;
-    for (unsigned j = 0; j < SEMIPIPE_CLASSES; j++) {
-        uint32_t count = next[j];
-        next[j] = pos;
-        pos += count;
-    }
+    clarus_field_offsets(next);
     return true;
 }
 

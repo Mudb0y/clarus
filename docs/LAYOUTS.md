@@ -910,6 +910,15 @@ frequency order took 132,292 bytes against 135,422 for encounter
 order and 176,142 for lexical order. Using byte offsets directly
 took at least 163,703 bytes across those orders.
 
+The spelling counts and class numbers took 149,621 compressed bytes
+in separate trials. Encoding the 128 most common class sequences
+and spelling out the rest took 123,244 bytes. Using one continuation
+bit per class and short references for the 240 most frequent codes
+took 120,286 bytes. The loader can check the row lengths as it
+visits the class numbers without an extra array. This reduced the
+release library from 9,146,856 to 9,117,960 bytes. Over nine rounds
+first use of Japanese went from 377.9 to 371.5 ms.
+
 The original cost stream compressed to 502,234 bytes on its own.
 Grouping by class took 483,056. Keeping adjacent bytes of each
 cost together took 487,854. Further grouping by ending took 485,097.

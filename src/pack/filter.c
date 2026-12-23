@@ -1248,6 +1248,42 @@ static int read_page_field(struct semipipe_tmp *t, unsigned f, const uint8_t **t
     return CLARUS_E_OK;
 }
 
+/* Validate the class stream and every row boundary in the same pass
+   that computes the starting positions of the grouped columns. */
+static unsigned class_code(const uint8_t *map, const uint8_t **cursor, const uint8_t *end)
+{
+    if (*cursor == end)
+        return 2u * SEMIPIPE_CLASSES;
+    unsigned c = *(*cursor)++;
+    if (c < SEMIPIPE_CODES)
+        return fl_rd16(map + 2 * c);
+    if (*cursor == end)
+        return 2u * SEMIPIPE_CLASSES;
+    return ((c - SEMIPIPE_CODES) << 8) | *(*cursor)++;
+}
+
+static bool packed_starts(uint32_t *next, const uint8_t *map, const uint8_t *end,
+                          uint32_t entries, uint32_t rows)
+{
+    if ((size_t)(end - map) < 2 * SEMIPIPE_CODES)
+        return false;
+    const uint8_t *cursor = map + 2 * SEMIPIPE_CODES;
+    memset(next, 0, SEMIPIPE_CLASSES * sizeof *next);
+    unsigned run = 0;
+    for (uint32_t j = 0; j < entries; j++) {
+        unsigned value = class_code(map, &cursor, end);
+        if (value >= 2 * SEMIPIPE_CLASSES || !rows || ++run > 255)
+            return false;
+        next[value >> 1]++;
+        if (!(value & 1)) {
+            run = 0;
+            rows--;
+        }
+    }
+    clarus_field_offsets(next);
+    return !rows && cursor == end;
+}
+
 static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                          uint32_t nrow, const clarus_pk_col *cd,
                          uint8_t *dst, size_t raw_len, struct semipipe_tmp *t)
@@ -1280,29 +1316,37 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
     if (enc_len - *pos < 5u)
         return CLARUS_E_DATA;
     K = src[(*pos)++];
+    bool packed = (K & SEMIPIPE_PACKED) != 0;
+    K &= (uint8_t)~SEMIPIPE_PACKED;
     nent = fl_rd32(src + *pos);
     *pos += 4u;
-    if (K < 2u || K > 16u || enc_len - *pos < (uint64_t)nrow + K)
+    if (K < 2u || K > 16u || enc_len - *pos < (packed ? 0 : (uint64_t)nrow) + K)
         return CLARUS_E_DATA;
     row_cnt = src + *pos;
-    *pos += nrow;
+    if (!packed)
+        *pos += nrow;
     memcpy(fmode, src + *pos, K);
     *pos += K;
 
-    for (uint32_t r = 0; r < nrow; r++) {
-        if (row_cnt[r] == 0)
+    if (packed) {
+        if (fmode[0] != FMODE_S16_LE || fmode[K - 1] != FMODE_GROUPED_TAIL)
             return CLARUS_E_DATA;
-        sum_ent += row_cnt[r];
+    } else {
+        for (uint32_t r = 0; r < nrow; r++) {
+            if (row_cnt[r] == 0)
+                return CLARUS_E_DATA;
+            sum_ent += row_cnt[r];
+        }
+        if (sum_ent != nent)
+            return CLARUS_E_DATA;
     }
-    if (sum_ent != nent)
-        return CLARUS_E_DATA;
 
     memset(t->fprev, 0, sizeof t->fprev);
     memset(t->fprev_cap, 0, sizeof t->fprev_cap);
     memset(t->fprev_len, 0, sizeof t->fprev_len);
 
     for (uint8_t f = 0; f < K; f++) {
-        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
+        if ((!f && packed) || fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
             fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE) {
             if (fmode[f] == FMODE_GROUPED_TAIL && (f + 1u != K || fmode[0] != FMODE_S16_LE))
                 return CLARUS_E_DATA;
@@ -1365,7 +1409,9 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         next = malloc(SEMIPIPE_CLASSES * sizeof *next);
         if (!next)
             return CLARUS_E_NOMEM;
-        if (!clarus_field_starts(next, fp[0], nent)) {
+        bool valid = packed ? packed_starts(next, fp[0], fend[0], nent, nrow) :
+                              clarus_field_starts(next, fp[0], nent);
+        if (!valid) {
             rc = CLARUS_E_DATA;
             goto done;
         }
@@ -1376,6 +1422,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
         size_t *cur_n = t->cur_n;
         uint8_t (*numbuf)[8] = t->numbuf;
         uint32_t eidx = 0;
+        const uint8_t *keys = packed ? fp[0] + 2 * SEMIPIPE_CODES : NULL;
 
         for (uint32_t r = 0; r < nrow; r++) {
             size_t rlen = 0;
@@ -1383,8 +1430,17 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
 
             if ((r & (bsize - 1u)) == 0)
                 fl_wr32(dst + cd->index_off + (size_t)(r >> shift) * 4u, out_pos);
-            for (uint32_t e = 0; e < row_cnt[r]; e++, eidx++) {
-                uint32_t grouped = next ? next[clarus_field_class(fp[0], eidx)]++ : eidx;
+            unsigned count = packed ? 1u : row_cnt[r];
+            for (uint32_t e = 0; e < count; e++, eidx++) {
+                unsigned key = 0;
+                if (packed) {
+                    unsigned value = class_code(fp[0], &keys, fend[0]);
+                    count += value & 1u;
+                    key = value >> 1;
+                } else if (next) {
+                    key = clarus_field_class(fp[0], eidx);
+                }
+                uint32_t grouped = next ? next[key]++ : eidx;
 
                 if (e > 0) {
                     if (!grow_buf(&rowbuf, &rowbuf_cap, rlen + 1u)) {
@@ -1449,7 +1505,7 @@ static int semipipe_with(const uint8_t *src, size_t enc_len, size_t *pos,
                         sp = fprev[f];
                         sn = fprev_len[f];
                     } else if (fmode[f] == FMODE_S16_LE) {
-                        int16_t v = (int16_t)fl_rd16(fp[f] + (size_t)eidx * 2u);
+                        int16_t v = packed && !f ? (int16_t)key : (int16_t)fl_rd16(fp[f] + (size_t)eidx * 2u);
 
                         sn = fl_fmt_i16(v, numbuf[f]);
                         sp = numbuf[f];

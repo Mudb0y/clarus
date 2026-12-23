@@ -1078,6 +1078,32 @@ static void test_grouped_tail(void)
         CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
         cf[50 + offset] = payload[offset];
     }
+
+    /* Drop both row counts and the six class bytes. A table code
+       gives class 2 at row end, a literal gives class 0 with another
+       analysis to follow. Cost and ending order stay unchanged. */
+    enum { MAP = 62, START = MAP + 2 * SEMIPIPE_CODES, REST = START + 4 };
+    uint8_t packed[REST + sizeof payload - 16] = { 0 };
+    memcpy(packed, cf, 55);
+    put32(packed + 13, sizeof packed - 17);
+    packed[50] |= SEMIPIPE_PACKED;
+    memcpy(packed + 55, payload + 7, 3);
+    put32(packed + 58, 2 * SEMIPIPE_CODES + 4);
+    put16(packed + MAP, 4);
+    packed[START + 1] = SEMIPIPE_CODES;
+    packed[START + 2] = 1;
+    memcpy(packed + REST, payload + 16, sizeof payload - 16);
+    fuzz_cf01(packed, sizeof packed, raw, sizeof raw, 500);
+    packed[START + 2] = 0;  /* three rows instead of two */
+    CHECK_EQ(clarus_pk_unfilter(packed, sizeof packed, out, sizeof out), CLARUS_E_DATA);
+    packed[START + 2] = 1;
+    packed[START + 3] = 255;  /* short literal */
+    CHECK_EQ(clarus_pk_unfilter(packed, sizeof packed, out, sizeof out), CLARUS_E_DATA);
+    packed[START + 3] = 0;
+    put16(packed + MAP, 4096);
+    CHECK_EQ(clarus_pk_unfilter(packed, sizeof packed, out, sizeof out), CLARUS_E_DATA);
+    put16(packed + MAP, 5);  /* no end of row */
+    CHECK_EQ(clarus_pk_unfilter(packed, sizeof packed, out, sizeof out), CLARUS_E_DATA);
 }
 
 /* Four sorted words. Exercise a shared prefix, an extension, a new block,

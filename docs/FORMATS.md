@@ -318,6 +318,16 @@ reader counts classes and keeps one running position per class in
 8 KiB of temporary storage. The row counts, class numbers and
 front-coded pronunciations stay in their original order.
 
+Bit 7 of the field count marks a grouped dictionary with packed
+class numbers. The analysis counts are omitted. In their place, the
+low bit of each class code is 1 if another analysis follows for the
+same word. The upper eleven bits give the original class. The first
+field has a 32-bit byte length, then 240 little-endian 16-bit codes
+and one reference per analysis. A byte below 240 indexes that list.
+Otherwise its low nibble followed by the next byte gives a literal
+12-bit code. The loader checks the number of rows, the end of the
+last row and the 255-analysis limit while counting classes.
+
 The ending field has a 32-bit payload length followed by a 16-bit count
 of distinct endings, that count plus one 16-bit byte offsets, the
 concatenated strings and a 16-bit index per entry. The offsets start

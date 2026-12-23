@@ -933,6 +933,51 @@ done:
     return ok;
 }
 
+/* The class already says a lot about which analyses occur in pairs.
+   Store the continuation bit with the class instead of a separate
+   count per word. Keys have been checked by clarus_field_starts. */
+static void pack_classes(fbuf *keys, const uint8_t *counts, uint32_t rows)
+{
+    enum { VALUES = 2 * SEMIPIPE_CLASSES };
+    uint32_t *freq = dc_grow(NULL, VALUES * sizeof *freq);
+    uint8_t *code = dc_grow(NULL, VALUES);
+    memset(freq, 0, VALUES * sizeof *freq);
+    fbuf data = { 0 };
+    size_t i = 0;
+    memset(code, 255, VALUES);
+    for (uint32_t r = 0; r < rows; r++) {
+        for (unsigned j = 0; j < counts[r]; j++, i += 2) {
+            unsigned x = 2u * dcf_rd16(keys->data + i) + (j + 1 < counts[r]);
+            freq[x]++;
+            keys->data[i] = (uint8_t)x;
+            keys->data[i + 1] = (uint8_t)(x >> 8);
+        }
+    }
+    for (unsigned j = 0; j < SEMIPIPE_CODES; j++) {
+        unsigned best = 0;
+        for (unsigned k = 1; k < VALUES; k++)
+            if (freq[k] > freq[best])
+                best = k;
+        fb_put16(&data, (uint16_t)best);
+        if (freq[best])
+            code[best] = (uint8_t)j;
+        freq[best] = 0;
+    }
+    for (i = 0; i < keys->len; i += 2) {
+        unsigned x = dcf_rd16(keys->data + i);
+        if (code[x] < SEMIPIPE_CODES) {
+            fb_put(&data, code[x]);
+        } else {
+            fb_put(&data, (uint8_t)(SEMIPIPE_CODES + (x >> 8)));
+            fb_put(&data, (uint8_t)x);
+        }
+    }
+    free(code);
+    free(freq);
+    free(keys->data);
+    *keys = data;
+}
+
 /* A UTF-8 field such as the Japanese reading can fit entirely within
    one aligned block of 128 three-byte characters. Zero means no text
    seen yet, UINT32_MAX means use the ordinary string representation. */
@@ -1185,12 +1230,15 @@ static bool try_encode_semipipe(const uint8_t *stream, uint32_t slen, uint32_t n
             order = NULL;
         }
     }
-    fb_put(out, (uint8_t)K);
+    if (order)
+        pack_classes(&fbufs[0], row_cnt, nrow);
+    fb_put(out, (uint8_t)(K | (order ? SEMIPIPE_PACKED : 0)));
     fb_put32(out, nent);
-    fb_put_bytes(out, row_cnt, nrow);
+    if (!order)
+        fb_put_bytes(out, row_cnt, nrow);
     fb_put_bytes(out, fmode, K);
     for (uint32_t f = 0; f < K; f++) {
-        if (fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
+        if ((!f && order) || fmode[f] == FMODE_STR_NUL || fmode[f] == FMODE_STR_FC ||
             fmode[f] == FMODE_GROUPED_TAIL || fmode[f] == FMODE_UTF8_PAGE) {
             fb_put32(out, (uint32_t)fbufs[f].len);
             fb_put_bytes(out, fbufs[f].data, fbufs[f].len);
