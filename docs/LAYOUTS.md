@@ -37,6 +37,131 @@ programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
 
 ### Release measurements
 
+The all-language shared library fell by **509,232 bytes (5.36%)**
+from `7b99f18` to `1cb3ff5`. These are x86-64 Linux builds with Zig
+0.17.1, `-Doptimize=ReleaseSmall -Dwerror` and no system C compiler
+on the search path. Both have zero CLM trees.
+The [commands below](#how-much-is-still-measured) reproduce the
+builds, pack audit and speech comparisons.
+
+| Bytes | `7b99f18` | `1cb3ff5` | Saved |
+|---|---:|---:|---:|
+| `libclarus.so.1.0.0` | 9,497,528 | 8,988,296 | 509,232 |
+| Family data in that file | 8,456,765 | 8,014,700 | 442,065 |
+| Code, tables, ELF metadata and padding | 1,040,763 | 973,596 | 67,167 |
+| 45 expanded timing, pitch and target sections | 11,203,284 | 8,066,956 | 3,136,328 |
+| Instructions in those sections | 6,119,021 | 4,269,107 | 1,849,914 |
+| Lookup indexes | 1,222,692 | 840,680 | 382,012 |
+| Categorical sets and their maps | 2,063,056 | 857,046 | 1,206,010 |
+| Editable `.rules` and `.layout` files under `lang/` | 122,935,851 | 120,642,674 | 2,293,177 |
+
+Expanded bytes describe what an engine can read after decompression.
+Do not add them to the stored sizes. For example, 961,303
+comparisons now fit in one byte. Reusing local answers saves space
+in the instructions but adds 396,432 bytes of answer lists. The
+separate compressed instruction streams grew from 2,661,303 to
+3,099,014 bytes because they now also carry 142,293 masks. A further
+378,324 bytes store the English spelling weights. The remaining
+4,537,362 family bytes are in the shared LZMA streams.
+
+Japanese (2,233,488 bytes), English (1,642,526) and Mandarin
+(1,463,940) together account for two thirds of stored family data.
+Finnish has the largest instruction stream, 654,332 of its 723,590
+bytes. These totals include both locales where applicable. Trying
+all 12 supported LZMA literal and position settings independently
+on each family saved at most 5,318 more bytes in total. The compiler
+keeps one setting for filtered data to avoid repeated compression.
+
+The static archive fell from 10,612,380 to 10,085,232 bytes. The
+shared library has 1,192 relative relocations, down from 3,781.
+Use `stat -c %s` on the installed files and `readelf -rW` on the
+shared library. To reproduce the source totals, sum the byte sizes
+in `git ls-tree -rl REV -- lang` for the two suffixes.
+
+#### Time and memory
+
+The [Linux benchmark](../tools/dev/bench_speech.py) alternated builds
+on one core, with six fresh processes per build and language. Each
+opened one engine, warmed it up and spoke the same sentence 12 times.
+The table sums the 15 per-language medians. Opening measures CPU
+time after loading the library. Memory is the increase in anonymous
+resident pages. The sums compare independent runs, so they cannot
+predict the footprint of a process keeping 15 engines open.
+
+| Measurement | `7b99f18` | `1cb3ff5` | Reduction |
+|---|---:|---:|---:|
+| Open one engine per language | 2,443.28 ms | 1,760.51 ms | 27.94% |
+| Speak one warm utterance per language | 77.94 ms | 73.39 ms | 5.84% |
+| After opening | 71,988 KiB | 62,024 KiB | 13.84% |
+| After speaking | 80,604 KiB | 68,512 KiB | 15.00% |
+
+Italian was the exception for memory after speech, rising from
+612 to 1,100 KiB. Japanese still had the largest footprint at
+22,768 KiB and the longest first use at 351 ms.
+
+With related locales, some work now waits until a second locale
+is requested. For example, the first US engine fell from 295.30
+to 165.74 ms, while British English opened after US English rose
+from 13.55 to 95.19 ms. Use `--after en-US --language en-GB` to
+measure the second opening separately. In both orders for each of
+English, Spanish, French and Mandarin, the sum of the two opening
+medians fell. In a separate five-process test of the Linux Speech
+Dispatcher package, the first `LIST VOICES` reply took a median
+1.49 seconds. The command opens all locales. A second request in
+the same process took 0.05 ms to start returning the same 120 voices.
+
+Replaying all 45 instruction streams on a single core also helped
+separate small timing differences from repeatable gains. Storing
+the two count transitions together took 650 ms, keeping the decoder
+state local to a symbol took 640 ms and skipping the move of an
+already first answer took 642 ms. The existing decoder took 633 ms.
+These are medians of seven interleaved rounds, three runs per round.
+All four decoders reproduced the original columns.
+
+#### Verification across builds
+
+A clean build without `tests/expected` or any `.clm` files produced
+the same library and `rules.txt` byte for byte. The public headers
+and all 39 dynamic exports match `7b99f18`. The host compiler audited
+120 archived packs covering formats 5 through 12. It can still
+explain a decision in older packs with trees, which fail the release
+audit as intended.
+
+Keep the two build caches and the logs from `check-rules`. With
+`7b99f18` built in a separate directory called `../prior`, run
+these checks from the newer checkout.
+
+```sh
+python3 -B tools/dev/compare_packs.py --compare-release --reference-root ../prior ../prior/fused.log fused.log
+python3 -B tools/dev/compare_stages.py ../prior/zig-out/fused zig-out/fused
+python3 -B tools/dev/compare_speech.py ../prior/zig-out/fused zig-out/fused --voice-sweep
+```
+
+The [pack comparison](../tools/dev/compare_packs.py) matched all
+1,629,285 guards and 1,630,497 ordered answers, 270 tables, 278
+companion outputs and 7,983 embedded checks. The other 257 sections
+outside the manifests matched byte for byte. A separate [layout
+check](RULES.md#comparing-every-reachable-entry) preserved all
+1,630,417 reachable diagnostic entries and the 378 reserved numbers
+for unreachable cases.
+
+The default, `-Dfuse-rules=false` and `-Dprocedural` builds each
+matched 576 voice cases against the baseline, including 47,459,046
+bytes of audio files and 853,527 bytes of events. All 150 stage
+traces and the 15 corresponding recordings matched too. The shared
+library took 11,413,416 bytes with fusion disabled and 8,986,264
+bytes with `-Dprocedural`.
+
+The x86-64 Linux distribution passed all 208 tests with ECI and
+Speech Dispatcher enabled. All 43 Python tooling tests passed.
+Linux x86 and AArch64 repeated the stage checks under QEMU.
+The Linux 7.3.9 x86-64 kernel build matched all five [self-test
+hashes](../port/linux-kernel/tests/expected-selftest.txt) under QEMU.
+Windows and UEFI were cross-compiled only. The NVDA driver test ran
+on the host. The NVDA CMake data generators reproduced all 302
+program and data sections from the Zig build on Linux. Different
+input file ordering changed the manifests.
+
 #### Record directories
 
 The largest of the 45 ordered sections has 64,356 signed 16-bit
@@ -84,6 +209,15 @@ Hangul syllables directly with the reader's code points. Two more
 English groups moved into `cues.rules`. Together these edits removed
 829 relative relocations and cut the library from 9,017,464 bytes
 at `db288cf` to 8,993,208. Family storage stayed at 8,014,700 bytes.
+
+Six readers now share the three decimal places and thousands rule
+for [Roman numerals](../src/text/roman.c). French retains its
+different treatment of spellings such as `IVI`. Moving 57 English
+labels into `cues.rules` and sharing the grammar cut another 4,912
+bytes. The [grammar test](../tests/unit/t_roman.c) checks all 3,999
+standard spellings against a separate writer. A comparison of 11,053
+inputs in ten locales covered the labels, lowercase, malformed
+numerals, possessives and the words around a numeral.
 
 #### Six-byte sound sets
 
@@ -356,10 +490,14 @@ matched the five expected hashes under QEMU on Linux 7.3.9 x86-64.
 
 ### How much is still measured
 
-Of 419 `.rules` files under the 15 locale directories, 414 declare
+Of 419 `.rules` files under the 15 locale `data/` directories, 414 declare
 a measured origin. The five authored segment programs describe
-decisions inferred from earlier models. All 45 layouts preserve
-measured input partitions. Revision `2043e47` folded 9,283 single-result blocks
+decisions inferred from earlier models. This count excludes the shared
+English [word groups](RULES.md#english-word-groups) and
+[affixes](RULES.md#english-prefixes-and-suffixes).
+
+All 45 layouts preserve measured input partitions. Revision
+`2043e47` folded 9,283 single-result blocks
 into direct conditions across 15 languages. For example, the Spanish
 rule for entry 11092 now puts the following sound and the word-size
 adjustment on [one line](RHYTHM.md#adjusting-a-vowel-in-a-short-word).
@@ -384,7 +522,7 @@ are included in `stored`. Subtract both to see how much remains in
 the shared stream. The totals exclude directory stubs and code.
 
 ```sh
-zig build install check-rules rules -Doptimize=ReleaseSmall --prefix zig-out/fused >fused.log 2>&1
+zig build install check-rules rules -Doptimize=ReleaseSmall -Dwerror --prefix zig-out/fused >fused.log 2>&1
 grep '^family ' zig-out/fused/rules.txt
 python3 -B tools/dev/audit_branches.py fused.log
 zig build install check-rules rules -Doptimize=ReleaseSmall -Dfuse-rules=false --prefix zig-out/separate
@@ -426,22 +564,22 @@ an entry number.
 
 | Output | Entries | Uniform splits | Short guards | Instruction bytes before compression |
 |---|---:|---:|---:|---:|
-| [Nucleus duration](RHYTHM.md) | 326,612 | 28,658 | 128,330 | 1,217,347 |
-| [Transition duration](RHYTHM.md) | 140,498 | 5,613 | 43,717 | 517,606 |
-| [Consonant duration](RHYTHM.md) | 99,556 | 6,669 | 32,218 | 348,012 |
-| [F2](BANDS.md) | 190,017 | 447 | 68,984 | 731,448 |
-| [F3](BANDS.md) | 140,958 | 162 | 53,884 | 536,850 |
-| [Voicing](EXCITATION.md) | 139,574 | 853 | 42,543 | 507,466 |
+| [Nucleus duration](RHYTHM.md) | 326,612 | 28,658 | 226,931 | 795,637 |
+| [Transition duration](RHYTHM.md) | 140,498 | 5,613 | 86,229 | 352,683 |
+| [Consonant duration](RHYTHM.md) | 99,556 | 6,669 | 64,039 | 245,250 |
+| [F2](BANDS.md) | 190,017 | 447 | 106,499 | 503,818 |
+| [F3](BANDS.md) | 140,958 | 162 | 80,844 | 368,178 |
+| [Voicing](EXCITATION.md) | 139,574 | 853 | 74,890 | 375,408 |
 
 Only one entire program has a uniform answer across all its entries.
-It occupies eight instruction bytes. A fast path for parts of programs
-could retain one answer for a uniform region and
-read the remaining conditions only when an entry is requested. That
+The `esus` pitch output `t-f2` occupies five instruction bytes.
+A fast path could retain one answer for a uniform region and read
+the remaining conditions only when an entry is requested. That
 requires an offset or a second program for those regions. Deleting
 the distinctions would change the trace. F2 and F3 have relatively
 few uniform splits, so shared frequency and span data matter more
 there. The [repeated decision experiment](#sharing-repeated-decisions)
-on the current programs grew the family LZMA payload from 3,525,824
+on the earlier programs grew the family LZMA payload from 3,525,824
 literal bytes to 3,626,997 bytes for exact sharing or 3,824,035 with
 offsets. Those figures isolate the instructions from the rest of the
 bundle and use a different compressor from the release.
@@ -1108,6 +1246,9 @@ reference and editable builds.
 
 ### Choosing the release build
 
+These trials predate the [ordered row formats](#release-measurements).
+The historical sizes below document the choice of a fusion cutoff.
+
 We varied the minimum number of entries eligible for fusion in
 `fuse_rules` in [the model compiler](../tools/datac/kind_model.c).
 Each trial used an otherwise identical source copy without any of
@@ -1157,9 +1298,9 @@ columns measure anonymous resident pages after speaking.
 | Ordinary at `1ef04e1` | 12,017,464 | 1,729.7 | 66.38 | 5,340 | 23,260 |
 | Reference at `1da6ec7` | 9,750,312 | 2,089.5 | 64.33 | 6,528 | 24,160 |
 | Fused at `b6ff9ba` | 9,685,592 | 2,080.0 | 65.77 | 5,648 | 23,480 |
-| Current `-Dfuse-rules=false` | 11,782,968 | 1,717.9 | 67.13 | 5,336 | 23,256 |
+| Fusion trial with `-Dfuse-rules=false` | 11,782,968 | 1,717.9 | 67.13 | 5,336 | 23,256 |
 | Historical `-Drule-vm=false` | 9,515,560 | 2,077.8 | 67.15 | 6,528 | 24,156 |
-| Current release | 9,589,880 | 2,056.8 | 64.37 | 5,644 | 23,484 |
+| Selected fusion cutoff | 9,589,880 | 2,056.8 | 64.37 | 5,644 | 23,484 |
 
 Use the median of paired differences to compare like languages.
 Against the same compiler with fusion off, the release saves
@@ -1182,12 +1323,13 @@ that part fixed, reaching 7,000,000 bytes would require saving another
 2,589,880 bytes of language data. Reaching 5,000,000 would require
 saving 4,589,880. Even removing all branch streams would leave
 6,671,886 bytes and lose the corresponding speech decisions.
-These figures describe the current design and give no lower bound
+These figures describe that earlier design and give no lower bound
 on other lossless representations.
 
 ### Release checks
 
-The Linux distribution passed all 200 tests with ECI and Speech
+At the time of the fusion trial, the Linux distribution passed
+all 200 tests with ECI and Speech
 Dispatcher enabled. The source viewer passed its 26 tests. A
 reference-free edit changed the musical reading in both English
 dialects while preserving the two controls. The 576 voice cases
