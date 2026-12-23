@@ -235,6 +235,40 @@ Five paired rounds with 15 warm repeats gave 1,774 to 1,761 ms summed
 first-use CPU and 75.88 to 75.75 ms warm CPU. Warm anonymous memory
 across independent locales fell from 68,860 to 68,580 KiB.
 
+#### Packing active categories
+
+[Format 15](FORMATS.md#59-compiled-clm-layout) chooses the mask width
+once for each section with at least 256 sets. The compiler counts the
+active categories and compares the packed bytes plus a 64-byte map
+with six bytes per set plus a 32-byte map. In 28 sections, 125,959
+sets took 25 to 47 bits each. Japanese timing and acoustic targets
+both need only 25. Set IDs, instructions and diagnostics stay the same.
+
+The [compiler](../tools/datac/kind_model.c) counts pairs of categories
+in up to 65,535 sets. It tries each active category first, then adds
+the category with the strongest association to its four most recent
+neighbours. Squared correlation rewards both frequent agreement and
+mutual exclusion. This helps the existing compressor predict a bit
+from nearby bits. Synthesis needs only the finished map.
+
+Compared with `75271a4`, the masks and maps fell from 857,046 to
+716,837 bytes. With alignment, expanded sections fell by 140,200
+bytes to 7,636,196. Keeping categories in numeric order raised stored
+family size from 8,004,691 to 8,006,119 bytes. Reordering them brought
+it down to 7,996,940 bytes. The release library fell from 8,979,944
+to 8,972,824 bytes.
+
+Four interleaved rounds with ten warm repeats gave 2,062 to 2,077 ms
+summed first-use CPU and 85.97 to 83.80 ms warm CPU. Warm anonymous
+memory across separate locale processes fell from 69,276 to 69,054 KiB.
+In a separate pinned replay of 155,039 lookups from the sample sentences
+in all voices, median CPU time went from 378 to 372 ns per call.
+The small timing differences are within the variation between runs.
+
+Use `tools/dev/compare_packs.py --expand-sounds OLD.log NEW.log` to
+rebuild the previous masks and compare all 302 sections. All 15 model
+dumps, 576 voice cases and 150 stage traces matched.
+
 #### Decoding the instruction streams
 
 The rANS decoder limits both bit frequencies to at least two. A
@@ -576,7 +610,7 @@ taskset -c 10 python3 -B tools/dev/bench_speech.py zig-out/prior zig-out/fused -
 
 ### Reducing the data
 
-The [branch audit](../tools/dev/audit_branches.py) reads formats 3–14.
+The [branch audit](../tools/dev/audit_branches.py) reads formats 3–15.
 It reconstructs the diagnostic splits from the row prefixes. The
 `short` column counts the guards that occupy one byte. Its
 `uniform` column counts a split if **every** answer on both sides

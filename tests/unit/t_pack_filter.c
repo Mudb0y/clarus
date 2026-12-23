@@ -790,6 +790,30 @@ static void check_mask_columns(const uint8_t *plain, size_t plain_size)
     CHECK_EQ(clarus_pk_unfilter_split(cf, PAY, packed, sizeof packed, out, RAW), CLARUS_E_DATA);
 }
 
+/* Nine five-bit masks. The final three bits are padding. */
+static void test_packed_categories(void)
+{
+    static const uint8_t encoded[] = { 0x05, 0x2C, 0x29, 0x0A, 0x76, 0x09, 0x47, 0xCC, 0xE6, 0x7C };
+    static const uint8_t masks[] = { 0x55, 0x84, 0x30, 0xAE, 0x1B, 0x1F };
+    uint8_t out[sizeof masks + 1];
+    clarus_tree_streams streams = {
+        .compact = true, .mask_count = 9, .mask_bits = 5, .mask_dst = out
+    };
+    memset(out, 255, sizeof out);
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK(memcmp(out, masks, sizeof masks) == 0);
+    CHECK_EQ(out[sizeof masks], 255);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    streams.mask_count = 8;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.mask_count = UINT32_MAX;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+    streams.mask_count = 9;
+    streams.mask_bits = 64;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 static void test_short_guards(void)
 {
     /* Eight groups of four answers. Only the middle guard has an
@@ -1669,6 +1693,7 @@ int main(void)
     test_leaf_steps();
     test_branch_predictions();
     test_short_guards();
+    test_packed_categories();
     test_feature_tail();
     test_table_v2();
     test_grouped_tail();

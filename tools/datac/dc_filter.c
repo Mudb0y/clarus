@@ -580,13 +580,20 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     for (int t = 0; t < ntab; t++) {
         toff[t] = dcf_rd32(sec + 16u + (size_t)t * 8u);
         tn[t] = dcf_rd32(sec + 20u + (size_t)t * 8u);
-        tbytes[t] = (uint64_t)tn[t] * clm_elem_size(format, t);
+        tbytes[t] = clm_table_bytes(format, t, tn[t]);
         if ((toff[t] & 3u) != 0 || toff[t] > raw_len || tbytes[t] > raw_len - toff[t])
             return false;
         if (tn[t] > 0 && toff[t] < hsize)
             return false;
     }
 
+    unsigned mask_bits = 0;
+    if (clm_sound_format(format)) {
+        mask_bits = tn[CLM_T_SET] >> CLM_SET_SHIFT;
+        tn[CLM_T_SET] &= CLM_SET_LIMIT - 1u;
+        if (!mask_bits || !tn[CLM_T_SET])
+            return false;
+    }
     bool masks = clm_mask_format(format);
     unsigned shift = clm_feature_shift(format);
     unsigned mask = (1u << shift) - 1u;
@@ -722,6 +729,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format),
             .dense = clm_dense_format(format),
             .slim = clm_slim_format(format),
+            .mask_bits = mask_bits,
             .compact = clm_short_format(format),
             .mask_src = sec + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,
@@ -782,6 +790,8 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     if (packed && predict_masks) {
         *codec = CLARUS_PK_CODEC_TREE_SETS;
         stats->direct = tn[CLM_T_SET];
+    } else if (mask_bits) {
+        fb_put_bytes(out, sec + toff[CLM_T_SET], (size_t)tbytes[CLM_T_SET]);
     } else if (masks) {
         const uint8_t *sp = sec + toff[CLM_T_SET];
         unsigned width = clm_elem_size(format, CLM_T_SET);

@@ -128,7 +128,7 @@ static bool check_header(const clm_hdr *h, size_t len)
 
         if ((s->off & 3u) != 0 || s->off < hsize || s->off > h->size)
             return false;
-        if (s->n > (h->size - s->off) / clm_elem_size(h->format, t))
+        if (clm_table_bytes(h->format, t, s->n) > h->size - s->off)
             return false;
     }
     if (COUNT(h, CLM_T_STR) > 0 && TAB(h, CLM_T_STR, char)[COUNT(h, CLM_T_STR) - 1] != '\0')
@@ -275,10 +275,28 @@ static bool check_answers(const clm_hdr *h, uint32_t instructions)
 
 static bool check_sets(const clm_hdr *h)
 {
-    if (clm_slim_format(h->format)) {
+    if (clm_sound_format(h->format)) {
+        uint32_t n = clm_set_count(h), width = COUNT(h, CLM_T_SET) >> CLM_SET_SHIFT;
+        if (!width || !n || COUNT(h, CLM_T_INT) < clm_dictionary_words(h->format) + CLM_MASK_BITS / 4u)
+            return false;
+        const uint8_t *map = clm_category_map(h, CLM_MASK_BITS);
+        bool seen[CLM_MASK_BITS] = { false };
+        unsigned used = 0;
+        for (unsigned j = 0; j < CLM_MASK_BITS; j++) {
+            if (map[j] == 255)
+                continue;
+            if (map[j] >= width || seen[map[j]])
+                return false;
+            seen[map[j]] = true;
+            used++;
+        }
+        uint32_t bits = n * width;
+        if (used != width || ((bits & 7u) && (TAB(h, CLM_T_SET, uint8_t)[bits / 8u] >> (bits & 7u))))
+            return false;
+    } else if (clm_slim_format(h->format)) {
         if (COUNT(h, CLM_T_INT) < clm_dictionary_words(h->format) + CLM_HIGH_BYTES / 4u)
             return false;
-        const uint8_t *map = clm_high_map(h);
+        const uint8_t *map = clm_category_map(h, CLM_HIGH_BYTES);
         unsigned next = 32;
         for (unsigned j = 0; j < CLM_HIGH_BYTES; j++)
             if (map[j] != 255 && (map[j] != next++ || map[j] >= CLM_SLIM_BYTES * 8))
@@ -424,7 +442,7 @@ static bool check_tree_v2(const checker *k, const clm_out *o, uint32_t base)
 {
     const clm_hdr *h = k->h;
     const uint8_t *code = TAB(h, CLM_T_NODE, uint8_t);
-    uint32_t nset = COUNT(h, CLM_T_SET);
+    uint32_t nset = clm_set_count(h);
     uint32_t nrec = record_count(h);
     bool is_rec = o->type == CLM_O_TREE_REC;
     bool counted = h->format == CLARUS_CLM_FORMAT;
@@ -562,7 +580,7 @@ static bool check_tree(const checker *k, const clm_out *o, uint32_t yes_base)
                 return false;
             continue;
         case CLM_N_IN:
-            if (n->arg < 0 || (uint32_t)n->arg >= COUNT(h, CLM_T_SET))
+            if (n->arg < 0 || (uint32_t)n->arg >= clm_set_count(h))
                 return false;
             break;
         case CLM_N_LT:
@@ -694,7 +712,7 @@ static bool valid_guard(const checker *k, const clm_out *o, const clm_guard *g)
     if (g->op == CLM_G_HIGH_LT)
         return clm_blocks(o->type) && g->arg > INT16_MAX && feature_used(k, o->set, g->feat);
     return feature_used(k, o->set, g->feat) && g->op >= CLM_N_IN && g->op <= CLM_G_NE &&
-           (g->op != CLM_N_IN || g->arg < COUNT(k->h, CLM_T_SET));
+           (g->op != CLM_N_IN || g->arg < clm_set_count(k->h));
 }
 
 /* Block instructions either return a value or test a predicate and
@@ -1032,7 +1050,7 @@ static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32
                 return false;
             depth--;
         } else if (++depth > CLM_STREAM || !feature_used(k, o->set, feat) ||
-                   (op == CLM_N_IN && (uint32_t)arg >= COUNT(h, CLM_T_SET))) {
+                   (op == CLM_N_IN && (uint32_t)arg >= clm_set_count(h))) {
             return false;
         }
     } while (*pos < len);
@@ -1058,7 +1076,7 @@ static bool check_outputs(const checker *k)
         for (unsigned i = 0; i < count; i++) {
             const clm_guard *g = table + i;
             if (g->op == CLM_N_IN) {
-                if (g->arg >= CLM_HOT_SETS || g->arg >= COUNT(h, CLM_T_SET))
+                if (g->arg >= CLM_HOT_SETS || g->arg >= clm_set_count(h))
                     return false;
             } else if ((g->op != CLM_N_LT && g->op != CLM_N_EQ) || clm_zz_encode((int16_t)g->arg) >= CLM_HOT_SETS) {
                 return false;

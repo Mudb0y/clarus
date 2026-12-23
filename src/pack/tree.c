@@ -388,26 +388,38 @@ static bool direct_masks(coder *c, prediction *p, const clarus_tree_streams *s)
     unsigned n = 0, width = s->slim ? 6u : 8u;
     if (!c->compact || (c->src ? !s->mask_dst : !s->mask_src))
         return false;
-    if (!c->src) {
-        for (uint32_t i = 0; i < s->mask_count; i++)
-            for (unsigned j = 0; j < width; j++)
-                active[j] |= s->mask_src[(size_t)i * width + j];
-    }
     memset(p->byte, 0, 64 * sizeof p->byte[0]);
-    for (unsigned j = 0; j < 8u * width; j++) {
-        unsigned value = (active[j / 8] >> (j % 8)) & 1u;
-        if (bit(c, &p->byte[j][255], NULL, NULL, 0, 0, value))
-            columns[n++] = (uint8_t)j;
-    }
-    if (c->failed)
-        return false;
-    for (uint32_t i = 0; i < s->mask_count; i++) {
-        unsigned ones = 0, history = 0;
-        size_t off = (size_t)i * width;
+    if (s->mask_bits) {
+        /* The header supplies the active width. The category map is
+           stored once with the other feature maps. */
+        n = s->mask_bits;
+        if (n > 63 || s->mask_count > (UINT32_MAX - 7u) / n)
+            return false;
+        for (unsigned j = 0; j < n; j++)
+            columns[j] = (uint8_t)j;
         if (c->src)
+            memset(s->mask_dst, 0, (s->mask_count * n + 7u) / 8u);
+    } else {
+        if (!c->src) {
+            for (uint32_t i = 0; i < s->mask_count; i++)
+                for (unsigned j = 0; j < width; j++)
+                    active[j] |= s->mask_src[(size_t)i * width + j];
+        }
+        for (unsigned j = 0; j < 8u * width; j++) {
+            unsigned value = (active[j / 8] >> (j % 8)) & 1u;
+            if (bit(c, &p->byte[j][255], NULL, NULL, 0, 0, value))
+                columns[n++] = (uint8_t)j;
+        }
+        if (c->failed)
+            return false;
+    }
+    for (uint32_t i = 0; i < s->mask_count; i++) {
+        unsigned ones = 0, history = 0, start = i * s->mask_bits;
+        size_t off = s->mask_bits ? start / 8u : (size_t)i * width;
+        if (c->src && !s->mask_bits)
             memset(s->mask_dst + off, 0, width);
         for (unsigned j = 0; j < n; j++) {
-            unsigned col = columns[j], shift = col % 8;
+            unsigned col = (start & 7u) + columns[j], shift = col % 8;
             size_t pos = off + col / 8;
             unsigned value = c->src ? 0u : (s->mask_src[pos] >> shift) & 1u;
             /* Exact floor(16 * ones / (j + 2)). Rounding the reciprocal
@@ -436,7 +448,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
 
     if (s->size[TREE_SHAPE] != s->nodes / 8u + (s->nodes % 8u != 0))
         return false;
-    if (c->src)
+    if (c->src && s->nodes)
         memset(s->data[TREE_SHAPE], 0, s->size[TREE_SHAPE]);
     for (uint32_t i = 0; i < s->nodes; i++) {
         uint8_t *byte = s->data[TREE_SHAPE] + i / 8u;

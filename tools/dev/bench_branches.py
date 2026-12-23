@@ -58,13 +58,15 @@ def guard_table(model):
     version, = struct.unpack_from('<I', model, 4)
     if version == 14:
         version = 8
-    if version not in (6, 7, 8, 9, 10, 11, 12, 13):
+    if version not in (6, 7, 8, 9, 10, 11, 12, 13, 15):
         return ()
     offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
     size = 104 if version >= 10 else 32
     if count < (110 if version >= 10 else 32):
         raise ValueError('missing guard dictionary')
     sets, = struct.unpack_from('<I', model, 20 + 3 * 8)
+    if version == 15:
+        sets &= (1 << 26) - 1
     table = Guards()
     if version >= 10:
         start = offset + (count - 110) * 4
@@ -81,7 +83,7 @@ def guard_table(model):
 
 def answer_groups(model):
     """Read signed answer lists, one per 1024 instructions."""
-    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11, 12, 13):
+    if struct.unpack_from('<I', model, 4)[0] not in (9, 10, 11, 12, 13, 15):
         return ()
     start, words = struct.unpack_from('<II', model, 16 + 8 * 4)
     header, = struct.unpack_from('<I', model, start)
@@ -101,8 +103,64 @@ def answer_groups(model):
     return groups
 
 
+def expand_sounds(model):
+    """Restore the six-byte masks and high category slots of format 13."""
+    if struct.unpack_from('<I', model, 4)[0] != 15:
+        return model
+    spans = [struct.unpack_from('<II', model, 16 + 8*i) for i in range(15)]
+    sets, shape = spans[3]
+    width, count = divmod(shape, 1 << 26)
+    ints, words = spans[11]
+    end = spans[4][0]
+    if not width or not count or words < 126 or end != sets + ((width * count + 31) // 32) * 4:
+        raise ValueError('invalid packed sound tables')
+    start = ints + (words - 126) * 4
+    slots = model[start:start + 64]
+    if sorted(x for x in slots if x != 255) != list(range(width)):
+        raise ValueError('invalid sound category map')
+    high = bytearray([255] * 32)
+    pairs = []
+    next_bit = 32
+    for bit, slot in enumerate(slots):
+        if slot == 255:
+            continue
+        if bit >= 32:
+            if next_bit == 48:
+                raise ValueError('too many high categories for format 13')
+            high[bit - 32] = next_bit
+            bit = next_bit
+            next_bit += 1
+        pairs.append((slot, bit))
+    result = bytearray(model[:sets])
+    source = iter(model[sets:end])
+    bits = avail = 0
+    for _ in range(count):
+        while avail < width:
+            bits |= next(source) << avail
+            avail += 8
+        mask = sum(((bits >> slot) & 1) << bit for slot, bit in pairs)
+        result.extend(mask.to_bytes(6, 'little'))
+        avail -= width
+        bits >>= width
+    if bits or any(source):
+        raise ValueError('nonzero padding after sound masks')
+    result.extend(bytes(-len(result) % 4))
+    added = len(result) - end
+    result.extend(model[end:start])
+    result.extend(high)
+    result.extend(model[start + 64:])
+    struct.pack_into('<II', result, 4, 13, len(result))
+    struct.pack_into('<I', result, 20 + 8*3, count)
+    for i, (offset, n) in enumerate(spans):
+        if i >= 4:
+            struct.pack_into('<II', result, 16 + i * 8, offset + added - 32 * (i > 11),
+                             n - 8 * (i == 11))
+    return bytes(result)
+
+
 def expand_checks(model):
     """Expand shared keys and literal value references, preserving the original check order."""
+    model = expand_sounds(model)
     version, = struct.unpack_from('<I', model, 4)
     if version not in (13, 14):
         return model

@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_PAGE_CHECKS + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_SOUNDS + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -2030,7 +2030,7 @@ static void test_dense(uint32_t format)
     uint32_t dir[] = { 4, 13 };
     int16_t values[] = { -11, -12, -13, -14, -15, -16, -17, -18, -19, 0 };
     clm_guard dict[104];
-    if (format == CLARUS_CLM_FORMAT_CHECKS) {
+    if (clm_shared_checks(format)) {
         const uint8_t checks[] = {
             4,
             0, 2, 0, 1, 128, 1, 127, 0, 1, /* x=64, y=65535 */
@@ -2059,7 +2059,17 @@ static void test_dense(uint32_t format)
     v2_push(&tab[CLM_T_USE], &n[CLM_T_USE], &cap[CLM_T_USE], use, sizeof use);
     v2_push(&tab[CLM_T_STR], &n[CLM_T_STR], &cap[CLM_T_STR], "x\0y", 4);
     v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &out, sizeof out);
-    if (slim) {
+    if (clm_sound_format(format)) {
+        uint8_t slots[64], sets[] = { 0x55, 1 };  /* 10101, 01010, six padding bits */
+        memset(slots, 255, sizeof slots);
+        slots[0] = 4;
+        slots[1] = 1;
+        slots[32] = 0;
+        slots[63] = 2;
+        slots[59] = 3;
+        v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], slots, sizeof slots);
+        v2_push(&tab[CLM_T_SET], &n[CLM_T_SET], &cap[CLM_T_SET], sets, sizeof sets);
+    } else if (slim) {
         uint8_t high[32], sets[12] = { 1, 0, 0, 0, 1, 128, 2 };
         memset(high, 255, sizeof high);
         for (unsigned j = 0; j < 15; j++)
@@ -2081,6 +2091,8 @@ static void test_dense(uint32_t format)
     size_t size;
     clarus_clm m;
     uint8_t *b = v2_finish(tab, n, format, &size);
+    if (clm_sound_format(format))
+        TB_HDR(b)->tab[CLM_T_SET].n = (5u << CLM_SET_SHIFT) | 2u;
     CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
     for (int i = 0; i < 9; i++) {
         int32_t feat[CLARUS_CLM_POS_MAX] = { i + 60, i }, result = 0;
@@ -2098,7 +2110,7 @@ static void test_dense(uint32_t format)
         }
         CHECK_EQ(entry, (uint32_t)i);
     }
-    if (format == CLARUS_CLM_FORMAT_CHECKS) {
+    if (clm_shared_checks(format)) {
         uint8_t *checks = TB_TAB(b, CLM_T_CHECK, uint8_t);
         uint32_t total = 0;
         CHECK_EQ(clarus_clm_selfcheck(&m, &total), 0);
@@ -2120,6 +2132,37 @@ static void test_dense(uint32_t format)
             CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
             *p = saved;
         }
+    }
+    if (clm_sound_format(format)) {
+        clm_hdr *h = TB_HDR(b);
+        uint8_t *slots = TB_TAB(b, CLM_T_INT, uint8_t);
+        uint8_t *sets = TB_TAB(b, CLM_T_SET, uint8_t);
+        const int32_t extra[] = { 32, 65535, -2, -1, 59, 63, 65534, 65536, INT32_MIN, INT32_MAX };
+        for (unsigned i = 0; i < sizeof extra / sizeof extra[0]; i++) {
+            CHECK_EQ(clm_set_member(h, 0, extra[i]), i < 2);
+            CHECK_EQ(clm_set_member(h, 1, extra[i]), i == 2);
+        }
+        const uint8_t bad[] = { 0, 5, 255 }; /* alias, past last slot, missing */
+        for (unsigned j = 0; j < sizeof bad; j++) {
+            slots[63] = bad[j];
+            CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        }
+        slots[63] = 2;
+        sets[1] |= 4;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        sets[1] &= 3;
+        uint32_t saved = h->tab[CLM_T_SET].n;
+        const uint32_t shape[] = { 2, 5u << CLM_SET_SHIFT, (5u << CLM_SET_SHIFT) | 1u, UINT32_MAX };
+        for (unsigned j = 0; j < sizeof shape / sizeof shape[0]; j++) {
+            h->tab[CLM_T_SET].n = shape[j];
+            CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        }
+        h->tab[CLM_T_SET].n = saved;
+        uint8_t *ids = TB_TAB(b, CLM_T_NODE, uint8_t);
+        ids[5] = 2;  /* width bits must never extend the range of set IDs */
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_DATA);
+        ids[5] = 1;
+        CHECK_EQ(clarus_clm_open(&m, b, size, NULL, NULL), CLARUS_E_OK);
     }
     if (clm_offset16(format)) {
         uint16_t *offsets = TB_TAB(b, CLM_T_RECOFF, uint16_t);
@@ -2466,6 +2509,7 @@ int main(void)
     test_dense(CLARUS_CLM_FORMAT_SLIM);
     test_dense(CLARUS_CLM_FORMAT_OFF16);
     test_dense(CLARUS_CLM_FORMAT_CHECKS);
+    test_dense(CLARUS_CLM_FORMAT_SOUNDS);
     test_ranks();
     return clarus_test_end();
 }

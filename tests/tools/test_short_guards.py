@@ -8,7 +8,7 @@ import unittest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools/dev"))
 from compare_packs import check_vectors, ordered_rows, other_output
 from bench_branches import (expand_answers, expand_checks, expand_dense, expand_guards,
-                            expand_masks, expand_offsets, expand_pages, expand_slim, varint)
+                            expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, varint)
 
 
 def section(short):
@@ -125,6 +125,26 @@ class ShortGuards(unittest.TestCase):
         for bad in ([1, 65535], [0, 2, 1, 65535], [0, 65534]):
             with self.assertRaisesRegex(ValueError, 'record offsets'):
                 expand_offsets(model(12, bad))
+
+    def test_sound_masks(self):
+        def model(version, shape, masks, slots):
+            ints = bytes(12) + slots + bytes(110 * 4)
+            return assemble({3: (masks, shape), 4: (bytes(8), 2), 11: (ints, len(ints) // 4),
+                             13: (b'x\0', 2)}, version)
+
+        high = bytes([32] + [255] * 26 + [33] + [255] * 3 + [34])
+        slim = struct.pack('<IHIH', 1, 5, 2, 2)
+        slots = bytearray([255] * 64)
+        slots[0], slots[1], slots[32], slots[59], slots[63] = 4, 1, 0, 3, 2
+        shape = (5 << 26) + 2
+        packed = bytes([0x55, 1])
+        self.assertEqual(expand_sounds(model(15, shape, packed, slots)), model(13, 2, slim, high))
+        with self.assertRaisesRegex(ValueError, 'padding'):
+            expand_sounds(model(15, shape, bytes([0x55, 5]), slots))
+        for bad in (0, 5, 255):
+            slots[63] = bad
+            with self.assertRaisesRegex(ValueError, 'category map'):
+                expand_sounds(model(15, shape, packed, slots))
 
     def test_slim_masks(self):
         # Odd count requires two alignment bytes before the next table.

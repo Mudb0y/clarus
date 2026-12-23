@@ -29,6 +29,7 @@
  *  12  same as 11, with 16-bit record offsets.
  *  13  same as 12, with shared check inputs.
  *  14  same as 8, with shared check inputs.
+ *  15  same as 13, with one bit per active category in each mask.
  *
  * Layer 1.
  */
@@ -46,7 +47,7 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_SET,              /* clm_set        the sets a node may test                            */
     CLM_T_BITS,             /* uint32_t       general set payloads or local answer lists       */
     CLM_T_RECOFF,           /* record starts and one end in CLM_T_RECVAL, or none.
-                               uint16_t in formats 12 and 13, uint32_t otherwise                   */
+                               uint16_t in formats 12, 13, 15, uint32_t otherwise                   */
     CLM_T_RECVAL,           /* int16_t        the values of the pooled records                    */
     CLM_T_SHAPE,            /* clm_shape      shapes: runs of time forms                          */
     CLM_T_TFORM,            /* clarus_clm_tform  time forms                                          */
@@ -58,7 +59,7 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_STR,              /* char           names, each zero-terminated                         */
     CLM_T_YES,              /* uint32_t       format 3: leaves in each "yes" subtree
                                               format 4: bytecode checkpoints
-                                              formats 5-14: ordered row index                    */
+                                              formats 5-15: ordered row index                    */
     CLM_T_N
 };
 
@@ -87,7 +88,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 14) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 15) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -123,19 +124,24 @@ enum {
     CLM_DENSE_BASE = 128 + CLM_MAP_BYTES, CLM_DENSE_COUNT = 256 - CLM_DENSE_BASE
 };
 
+static inline bool clm_sound_format(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_SOUNDS;
+}
+
 static inline bool clm_shared_checks(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_CHECKS || format == CLARUS_CLM_FORMAT_PAGE_CHECKS;
+    return clm_sound_format(format) || format == CLARUS_CLM_FORMAT_CHECKS || format == CLARUS_CLM_FORMAT_PAGE_CHECKS;
 }
 
 static inline bool clm_offset16(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_OFF16 || format == CLARUS_CLM_FORMAT_CHECKS;
+    return clm_sound_format(format) || format == CLARUS_CLM_FORMAT_OFF16 || format == CLARUS_CLM_FORMAT_CHECKS;
 }
 
 static inline bool clm_slim_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_SLIM || clm_offset16(format);
+    return format == CLARUS_CLM_FORMAT_SLIM || format == CLARUS_CLM_FORMAT_OFF16 || format == CLARUS_CLM_FORMAT_CHECKS;
 }
 
 static inline uint32_t clm_record_offset(const clm_hdr *h, uint32_t i)
@@ -146,7 +152,7 @@ static inline uint32_t clm_record_offset(const clm_hdr *h, uint32_t i)
 
 static inline bool clm_dense_format(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT_DENSE || clm_slim_format(format);
+    return format == CLARUS_CLM_FORMAT_DENSE || clm_slim_format(format) || clm_sound_format(format);
 }
 
 static inline unsigned clm_feature_shift(uint32_t format)
@@ -217,23 +223,44 @@ static inline bool clm_mask_has(const uint32_t *masks, uint32_t set, int32_t val
    half of the category space to 32..47, or 255 for an unused value. */
 enum { CLM_SLIM_BYTES = 6, CLM_HIGH_BYTES = 32 };
 
-static inline const uint8_t *clm_high_map(const clm_hdr *h)
+static inline const uint8_t *clm_category_map(const clm_hdr *h, unsigned bytes)
 {
     const clm_span *ints = &h->tab[CLM_T_INT];
-    uint32_t first = ints->n - clm_dictionary_words(h->format) - CLM_HIGH_BYTES / 4u;
+    uint32_t first = ints->n - clm_dictionary_words(h->format) - bytes / 4u;
     return (const uint8_t *)h + ints->off + first * 4u;
+}
+
+/* Format 15 uses the upper six bits of SET.n for the number of bits
+   per set. Even the largest bit index then fits in uint32_t. The
+   64-byte map immediately before the feature slots translates a
+   category to its bit position, or 255 for an unused category. */
+enum { CLM_SET_SHIFT = 26, CLM_SET_LIMIT = 1u << CLM_SET_SHIFT };
+
+static inline uint32_t clm_set_count(const clm_hdr *h)
+{
+    uint32_t n = h->tab[CLM_T_SET].n;
+    return clm_sound_format(h->format) ? n & (CLM_SET_LIMIT - 1u) : n;
 }
 
 static inline bool clm_set_member(const clm_hdr *h, uint32_t set, int32_t value)
 {
     const uint8_t *p = (const uint8_t *)h + h->tab[CLM_T_SET].off;
+    unsigned bit = clm_mask_bit(value);
+    if (clm_sound_format(h->format)) {
+        if (bit >= CLM_MASK_BITS)
+            return false;
+        bit = clm_category_map(h, CLM_MASK_BITS)[bit];
+        if (bit == 255)
+            return false;
+        bit += set * (h->tab[CLM_T_SET].n >> CLM_SET_SHIFT);
+        return (p[bit / 8u] >> (bit & 7u)) & 1u;
+    }
     if (!clm_slim_format(h->format))
         return clm_mask_has((const uint32_t *)(const void *)p, set, value);
-    unsigned bit = clm_mask_bit(value);
     if (bit >= 32) {
         if (bit >= CLM_MASK_BITS)
             return false;
-        bit = clm_high_map(h)[bit - 32u];
+        bit = clm_category_map(h, CLM_HIGH_BYTES)[bit - 32u];
         if (bit >= 8u * CLM_SLIM_BYTES)
             return false;
     }
@@ -687,11 +714,11 @@ static inline int clm_tables(uint32_t format)
     return clm_has_ranks(format) ? CLM_T_N : CLM_T_N_V2;
 }
 
-/* Element size of table t. */
+/* Fixed element sizes. Use clm_table_bytes for a complete table. */
 static inline uint8_t clm_elem_size(uint32_t format, int t)
 {
     if (clm_is_code(format)) {
-        if (t == CLM_T_NODE || t == CLM_T_CHECK)
+        if (t == CLM_T_NODE || t == CLM_T_CHECK || (t == CLM_T_SET && clm_sound_format(format)))
             return 1;
         if (t == CLM_T_SET)
             return clm_slim_format(format) ? CLM_SLIM_BYTES : (uint8_t)sizeof(clm_set_v2);
@@ -699,6 +726,15 @@ static inline uint8_t clm_elem_size(uint32_t format, int t)
             return 2;
     }
     return clm_elem[t];
+}
+
+static inline uint64_t clm_table_bytes(uint32_t format, int t, uint32_t n)
+{
+    if (t == CLM_T_SET && clm_sound_format(format)) {
+        uint32_t bits = (n & (CLM_SET_LIMIT - 1u)) * (n >> CLM_SET_SHIFT);
+        return (bits + 7u) / 8u;
+    }
+    return (uint64_t)n * clm_elem_size(format, t);
 }
 
 /* ---- format 2 bytecode helpers --------------------------------------------------------------- */

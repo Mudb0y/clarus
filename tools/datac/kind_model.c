@@ -2487,6 +2487,112 @@ static bool pack_masks(clarus_datac *dc, blob *b)
     return true;
 }
 
+/* The pack compressor learns from the preceding membership bits.
+   Group categories that often agree or often exclude each other.
+   Squared correlation treats both relationships equally. Count at
+   most 65535 observations so the two products below fit in 64 bits. */
+static void order_sounds(const uint8_t *data, uint32_t n, unsigned width, uint8_t map[CLM_MASK_BITS])
+{
+    uint32_t pair[CLM_MASK_BITS][CLM_MASK_BITS] = { { 0 } };
+    uint8_t bits[CLM_MASK_BITS], path[CLM_MASK_BITS];
+    if (n > UINT16_MAX)
+        n = UINT16_MAX;
+    for (unsigned j = 0; j < CLM_MASK_BITS; j++)
+        if (map[j] != 255)
+            bits[map[j]] = (uint8_t)j;
+    for (uint32_t i = 0; i < n; i++) {
+        const uint8_t *mask = data + 8u * i;
+        for (unsigned a = 0; a < width; a++) {
+            if (!(mask[bits[a] / 8u] & (1u << (bits[a] & 7u))))
+                continue;
+            for (unsigned b = 0; b <= a; b++)
+                pair[a][b] += (mask[bits[b] / 8u] >> (bits[b] & 7u)) & 1u;
+        }
+    }
+    for (unsigned a = 0; a < width; a++) {
+        for (unsigned b = 0; b < a; b++) {
+            uint64_t x = pair[a][a], y = pair[b][b];
+            uint64_t seen = pair[a][b] * n, expected = x * y;
+            uint64_t d = seen > expected ? seen - expected : expected - seen;
+            uint64_t var = x * (n - x) * y * (n - y);
+            pair[a][b] = pair[b][a] = (uint32_t)(d * d / (1 + (var >> 16)));
+        }
+    }
+    /* Try each starting category. Favour the most recent neighbours. */
+    unsigned best = 0;
+    for (unsigned start = 0; start < width; start++) {
+        bool used[CLM_MASK_BITS] = { false };
+        unsigned score = 0;
+        path[0] = (uint8_t)start;
+        used[start] = true;
+        for (unsigned i = 1; i < width; i++) {
+            unsigned next = width, gain = 0;
+            for (unsigned j = 0; j < width; j++) {
+                if (used[j])
+                    continue;
+                unsigned value = 0;
+                for (unsigned k = 1; k <= i && k <= 4; k++)
+                    value += pair[path[i - k]][j] * (12u / k);
+                if (next == width || value > gain) {
+                    next = j;
+                    gain = value;
+                }
+            }
+            path[i] = (uint8_t)next;
+            used[next] = true;
+            score += gain;
+        }
+        if (score > best) {
+            best = score;
+            for (unsigned j = 0; j < width; j++)
+                map[bits[path[j]]] = (uint8_t)j;
+        }
+    }
+}
+
+/* Keep one bit per category used anywhere in this section. The map
+   retains the full category numbering, including negative values and
+   the three sentinels. Compare the packed cost with six-byte masks
+   including both formats' maps before committing to the conversion. */
+static bool sound_masks(blob *b)
+{
+    uint32_t n = b->n[CLM_T_SET];
+    uint8_t *data = b->tab[CLM_T_SET];
+    if (n < 256u || n >= CLM_SET_LIMIT)
+        return false;
+    uint8_t active[8] = { 0 }, map[CLM_MASK_BITS];
+    for (uint32_t i = 0; i < n; i++)
+        for (unsigned j = 0; j < 8; j++)
+            active[j] |= data[i * 8u + j];
+    unsigned width = 0;
+    for (unsigned j = 0; j < CLM_MASK_BITS; j++)
+        map[j] = (uint8_t)(((active[j / 8u] >> (j & 7u)) & 1u) ? width++ : 255u);
+    if (!width || width >= CLM_MASK_BITS ||
+        (n * width + 7u) / 8u + sizeof map >= n * CLM_SLIM_BYTES + CLM_HIGH_BYTES)
+        return false;
+
+    order_sounds(data, n, width, map);
+    memcpy(blob_add(b, CLM_T_INT, sizeof map / 4u), map, sizeof map);
+    uint32_t pos = 0;
+    for (uint32_t i = 0; i < n; i++) {
+        uint8_t mask[8];
+        memcpy(mask, data + i * 8u, sizeof mask);
+        /* Clear the new bytes only. The first can overlap the last
+           byte of the preceding mask. */
+        size_t first = (pos + 7u) / 8u;
+        memset(data + first, 0, (pos + width + 7u) / 8u - first);
+        for (unsigned j = 0; j < CLM_MASK_BITS; j++) {
+            if (map[j] == 255)
+                continue;
+            uint32_t bit = pos + map[j];
+            data[bit / 8u] |= (uint8_t)(((mask[j / 8u] >> (j & 7u)) & 1u) << (bit & 7u));
+        }
+        pos += width;
+    }
+    b->n[CLM_T_SET] = n | (width << CLM_SET_SHIFT);
+    return true;
+}
+
 /* Preserve both the set order and the low 32 categories. For the upper
    word, keep only the bit positions used anywhere in this section. */
 static bool narrow_masks(blob *b)
@@ -3034,6 +3140,29 @@ static uint8_t *write_model(model *m, size_t *size)
         }
     }
 
+    if (m->ncheck > 0) {
+        write_checks(m, &b, false);
+        if (format == CLARUS_CLM_FORMAT_PAGES ||
+            (format == CLARUS_CLM_FORMAT_DENSE && b.n[CLM_T_RECVAL] <= UINT16_MAX)) {
+            blob cases = { 0 };
+            if (write_checks(m, &cases, true) && cases.n[CLM_T_CHECK] < b.n[CLM_T_CHECK]) {
+                if (format == CLARUS_CLM_FORMAT_PAGES)
+                    format = CLARUS_CLM_FORMAT_PAGE_CHECKS;
+                else if (sound_masks(&b))
+                    format = CLARUS_CLM_FORMAT_SOUNDS;
+                else if (narrow_masks(&b))
+                    format = CLARUS_CLM_FORMAT_CHECKS;
+                if (clm_shared_checks(format)) {
+                    free(b.tab[CLM_T_CHECK]);
+                    b.tab[CLM_T_CHECK] = cases.tab[CLM_T_CHECK];
+                    b.n[CLM_T_CHECK] = cases.n[CLM_T_CHECK];
+                    cases.tab[CLM_T_CHECK] = NULL;
+                }
+            }
+            free(cases.tab[CLM_T_CHECK]);
+        }
+    }
+
     if (compact) {
         unsigned count = 256u - clm_short_base(format);
         if (format == CLARUS_CLM_FORMAT_DENSE && narrow_masks(&b)) {
@@ -3046,23 +3175,8 @@ static uint8_t *write_model(model *m, size_t *size)
         memcpy(blob_add(&b, CLM_T_INT, count), dictionary, count * sizeof *dictionary);
     }
 
-    if (m->ncheck > 0) {
-        write_checks(m, &b, false);
-        if (format == CLARUS_CLM_FORMAT_PAGES || (clm_slim_format(format) && b.n[CLM_T_RECVAL] <= UINT16_MAX)) {
-            blob cases = { 0 };
-            if (write_checks(m, &cases, true) && cases.n[CLM_T_CHECK] < b.n[CLM_T_CHECK]) {
-                format = format == CLARUS_CLM_FORMAT_PAGES ? CLARUS_CLM_FORMAT_PAGE_CHECKS : CLARUS_CLM_FORMAT_CHECKS;
-                free(b.tab[CLM_T_CHECK]);
-                b.tab[CLM_T_CHECK] = cases.tab[CLM_T_CHECK];
-                b.n[CLM_T_CHECK] = cases.n[CLM_T_CHECK];
-            } else {
-                free(cases.tab[CLM_T_CHECK]);
-            }
-        }
-    }
-
     for (int t = 0; t < CLM_T_N; t++)
-        at += ((size_t)b.n[t] * clm_elem_size(format, t) + 3) & ~(size_t)3;
+        at += ((size_t)clm_table_bytes(format, t, b.n[t]) + 3) & ~(size_t)3;
     if (at > 0x7FFFFFFFu) {
         ERR(m, 0, "the model is too large for a pack");
         at = sizeof *h;
@@ -3076,7 +3190,7 @@ static uint8_t *write_model(model *m, size_t *size)
     h->bound = bound;
     at = sizeof *h;
     for (int t = 0; t < CLM_T_N; t++) {
-        size_t bytes = (size_t)b.n[t] * clm_elem_size(format, t);
+        size_t bytes = (size_t)clm_table_bytes(format, t, b.n[t]);
 
         h->tab[t].off = (uint32_t)at;
         h->tab[t].n = b.n[t];
@@ -3827,7 +3941,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
             printf(" %s", dc_domain_name(u->domain) != NULL ? dc_domain_name(u->domain) : "?");
         printf("\n");
     }
-    for (uint32_t i = 0; i < h->tab[CLM_T_SET].n; i++) {
+    for (uint32_t i = 0; i < clm_set_count(h); i++) {
         printf("set %u", (unsigned)i);
         if (clm_mask_format(h->format)) {
             static const int32_t extra[] = { -2, -1, 65533, 65534, 65535 };

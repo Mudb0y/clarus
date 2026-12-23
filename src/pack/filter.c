@@ -960,13 +960,20 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     for (int t = 0; t < ntab; t++) {
         toff[t] = fl_rd32(src + 16u + (size_t)t * 8u);
         tn[t] = fl_rd32(src + 20u + (size_t)t * 8u);
-        tbytes[t] = (uint64_t)tn[t] * clm_elem_size(format, t);
+        tbytes[t] = clm_table_bytes(format, t, tn[t]);
         if ((toff[t] & 3u) != 0 || toff[t] > raw_len || tbytes[t] > raw_len - toff[t])
             return CLARUS_E_DATA;
         if (tn[t] > 0 && toff[t] < hsize)
             return CLARUS_E_DATA;
     }
 
+    unsigned mask_bits = 0;
+    if (clm_sound_format(format)) {
+        mask_bits = tn[CLM_T_SET] >> CLM_SET_SHIFT;
+        tn[CLM_T_SET] &= CLM_SET_LIMIT - 1u;
+        if (!mask_bits || !tn[CLM_T_SET])
+            return CLARUS_E_DATA;
+    }
 #if defined(CLARUS_RULE_VM) || defined(CLARUS_HOST_TOOL)
     bool bands = (codec & CLARUS_PK_BANDS) != 0;
     codec &= (uint8_t)~CLARUS_PK_BANDS;
@@ -1028,6 +1035,11 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
     if (predict_masks) {
         if (!tree || !tn[CLM_T_SET])
             return CLARUS_E_DATA;
+    } else if (mask_bits) {
+        if (tbytes[CLM_T_SET] > enc_len - pos)
+            return CLARUS_E_DATA;
+        memcpy(dst + toff[CLM_T_SET], src + pos, (size_t)tbytes[CLM_T_SET]);
+        pos += (size_t)tbytes[CLM_T_SET];
     } else if (clm_mask_format(format)) {
         if (tbytes[CLM_T_SET] > enc_len - pos)
             return CLARUS_E_DATA;
@@ -1113,6 +1125,7 @@ CLARUS_NOINLINE static int unfilter_clm2(const uint8_t *src, size_t enc_len, uin
             .indexed = format == CLARUS_CLM_FORMAT_INDEXED || rows,
             .dense = clm_dense_format(format),
             .slim = clm_slim_format(format),
+            .mask_bits = mask_bits,
             .compact = compact,
             .mask_dst = dst + toff[CLM_T_SET],
             .mask_count = predict_masks ? tn[CLM_T_SET] : 0,

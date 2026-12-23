@@ -16,6 +16,7 @@ typedef struct clarus_tree_streams {
     uint8_t *data[TREE_STREAMS];
     size_t   size[TREE_STREAMS];
     uint32_t mask_count;
+    unsigned mask_bits;     /* contiguous active bits per mask, or zero for fixed-width masks */
     const uint8_t *mask_src;
     uint8_t *mask_dst;
     bool target_pairs;

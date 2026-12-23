@@ -12,7 +12,7 @@ import re
 import struct
 
 from bench_branches import (Reader, answer_groups, expand_answers, expand_checks, expand_dense, expand_guards,
-                            expand_masks, expand_offsets, expand_pages, expand_slim, guard_table)
+                            expand_masks, expand_offsets, expand_pages, expand_slim, expand_sounds, guard_table)
 from compare_speech import SAMPLES
 from compare_stages import language_code
 
@@ -247,6 +247,8 @@ def main():
                        help="expand direct masks and short guards to format 5 before byte comparison")
     group.add_argument("--expand-masks", dest="expand", action="store_const", const=expand_masks,
                        help="expand direct masks to format 6 before byte comparison")
+    group.add_argument("--expand-sounds", dest="expand", action="store_const", const=expand_sounds,
+                       help="reconstruct six-byte sound sets before byte comparison")
     group.add_argument("--expand-checks", dest="expand", action="store_const", const=expand_checks,
                        help="reconstruct literal check inputs before byte comparison")
     group.add_argument("--expand-offsets", dest="expand", action="store_const", const=expand_offsets,

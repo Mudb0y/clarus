@@ -39,8 +39,8 @@ def visit(reader, counts, ordered):
 
 def outputs(model):
     # clm_hdr and clm_out in src/pack/clm_int.h. Only current local packs.
-    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14):
-        raise ValueError("expected a format 3 through 14 model")
+    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15):
+        raise ValueError("expected a format 3 through 15 model")
     guards = guard_table(model)
     groups = answer_groups(model)
     table, count, nodes, size = struct.unpack_from("<IIII", model, 24)
@@ -82,12 +82,20 @@ def main():
                 stage = name.removeprefix("model/")
                 if stage in ("timing", "targets", "pitch"):
                     n = [struct.unpack_from("<I", model, 20 + i * 8)[0] for i in range(15)]
-                    answers = 4*n[4] if model[4] in (9, 10, 11, 12, 13) else 0
+                    answers = 4*n[4] if model[4] in (9, 10, 11, 12, 13, 15) else 0
+                    sets = n[3]
+                    if model[4] == 15:
+                        width, sets = divmod(sets, 1 << 26)
+                        masks = (sets * width + 7) // 8 + 64
+                    elif model[4] in (11, 12, 13):
+                        masks = 6 * sets + 32
+                    else:
+                        masks = 8 * sets + 4 * n[4] - answers
                     storage.update(sections=1, expanded=len(model), instructions=n[2], index=n[14]*4,
-                                   sets=n[3], mask_bytes=6*n[3] + 32 if model[4] in (11, 12, 13) else 8*n[3] + 4*n[4] - answers,
+                                   sets=sets, mask_bytes=masks,
                                    answer_bytes=answers, check_bytes=n[12],
                                    records=max(n[5]-1, 0),
-                                   record_bytes=(2 if model[4] in (12, 13) else 4)*n[5] + 2*n[6])
+                                   record_bytes=(2 if model[4] in (12, 13, 15) else 4)*n[5] + 2*n[6])
                 for label, counts in outputs(model):
                     rows[f"{stage}/{label}"].update(counts)
                     stages[stage].update(counts)
