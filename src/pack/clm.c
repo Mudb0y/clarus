@@ -15,7 +15,7 @@
 
 /* ---- anchors --------------------------------------------------------------------------------- */
 
-static const char *const anchor_name[] = {
+static const char anchor_name[][4] = {
     "S", "A", "F", "R", "B", "M", "PA", "NA", "NF", "NB", "N2A", "N2B", "N3A", "YNA",
     "YS", "YB", "NUS", "NUA", "NUB", "WS", "WB", "HS"
 };

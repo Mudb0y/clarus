@@ -412,6 +412,14 @@ reuse categories that the reader already resolved. The library fell
 to 9,037,768 bytes and the relative relocation count from 2,552 to
 2,092. These changes leave the packs intact.
 
+The 62 frame columns, 22 anchors and 26 English word classes also
+fit in fixed-width slots. Tests check termination and lookup of every
+name. Against `34929c4`, relative relocations fell from 492 to 405,
+the native library from 8,003,656 to 8,001,112 bytes and the pinned
+Linux build from 7,999,560 to 7,997,016. The host and the engine
+still report the same names. Rebuild tools that use the private
+frame and word-class headers alongside the library.
+
 The compiler sorts category rows by column and then name. The loader
 checks that the keys strictly increase before using binary search.
 Unordered or repeated keys still use the first matching row. To time

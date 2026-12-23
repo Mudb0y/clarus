@@ -478,8 +478,10 @@ int main(void)
     CHECK_STR(clarus_clm_anchor_name(CLARUS_AN_HS), "HS");
     CHECK(clarus_clm_anchor_name(CLARUS_AN_HS + 1) == NULL);
     CHECK(clarus_clm_anchor_name(-1) == NULL);
-    for (int a = 0; a <= CLARUS_AN_HS; a++)
+    for (int a = 0; a <= CLARUS_AN_HS; a++) {
+        CHECK(memchr(clarus_clm_anchor_name(a), 0, 4) != NULL);
         CHECK_EQ(clarus_clm_anchor_find(clarus_clm_anchor_name(a)), a);
+    }
     CHECK_EQ(clarus_clm_anchor_find("s"), -1);
     CHECK_EQ(clarus_clm_anchor_find(""), -1);
     CHECK_EQ(clarus_clm_anchor_find(NULL), -1);

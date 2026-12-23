@@ -124,7 +124,7 @@ typedef struct en_pp {                  /* one phrase: words w0 .. w0+n-1 */
 typedef bool (*en_func_lookup)(const void *ctx, const uint8_t *s, size_t n, uint8_t *cls, uint16_t *attr,
                                uint8_t *vowel);
 
-extern const char *const en_class_name[EN_C_TABLE_N];
+extern const char en_class_name[EN_C_TABLE_N][10];
 
 /* The class named name[0..n) of a table row, or -1. */
 int en_class_of_name(const uint8_t *name, size_t n);

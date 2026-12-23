@@ -9,6 +9,10 @@ int main(void)
 {
     CHECK_EQ(CLARUS_FRAME_N, 62);
     CHECK_EQ(CLARUS_TRACK_N, 28);
+    for (int p = 0; p < CLARUS_FRAME_N; p++) {
+        CHECK(memchr(clarus_frame_name[p], 0, sizeof clarus_frame_name[p]) != NULL);
+        CHECK_EQ(clarus_frame_find(clarus_frame_name[p]), p);
+    }
 
     /* The ends and a few landmarks of the column order. */
     CHECK_STR(clarus_frame_name[0], "UI");

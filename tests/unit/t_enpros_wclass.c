@@ -39,6 +39,11 @@ int main(int argc, char **argv)
 
     (void)argc;
     (void)argv;
+    for (int c = 0; c < EN_C_TABLE_N; c++) {
+        const char *name = en_class_name[c];
+        CHECK(memchr(name, 0, sizeof en_class_name[c]) != NULL);
+        CHECK_EQ(en_class_of_name((const uint8_t *)name, strlen(name)), c);
+    }
     for (int i = 0; i < clarus_lang_count(); i++)
         if (strcmp(clarus_lang_at(i)->tag, "enus") == 0)
             lg = clarus_lang_at(i);

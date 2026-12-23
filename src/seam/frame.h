@@ -75,7 +75,7 @@ typedef enum clarus_track_id {
 _Static_assert(CLARUS_T_AB == CLARUS_TRACK_N - 1, "28 tracks are driven");
 
 /* clarus_frame_name[pos]: "UI", "F0", ... "ATV". */
-extern const char *const clarus_frame_name[CLARUS_FRAME_N];
+extern const char clarus_frame_name[CLARUS_FRAME_N][4];
 
 /* clarus_track_pos[track]: the frame position a track drives. */
 extern const uint8_t clarus_track_pos[CLARUS_TRACK_N];

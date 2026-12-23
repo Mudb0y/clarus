@@ -4,7 +4,7 @@
 
 #include <string.h>
 
-const char *const en_class_name[EN_C_TABLE_N] = {
+const char en_class_name[EN_C_TABLE_N][10] = {
     "content", "art", "be-sg", "be", "have", "do", "modal", "prep", "prep-long", "particle",
     "coord", "sub", "that", "pro-subj", "pro-it", "pro-obj", "her", "poss", "poss-pro", "refl",
     "dem", "wh", "quant", "there", "not", "light"

@@ -4,7 +4,7 @@
 
 #include "seam/frame.h"
 
-const char *const clarus_frame_name[CLARUS_FRAME_N] = {
+const char clarus_frame_name[CLARUS_FRAME_N][4] = {
     "UI",
     "F0", "AV", "OQ", "TL", "FL", "DI", "AH", "AF",
     "F1", "B1", "DF1", "DB1",
