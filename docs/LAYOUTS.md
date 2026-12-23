@@ -560,6 +560,32 @@ are within the variation seen across runs. All 302 expanded sections,
 15 diagnostic dumps, 576 voice cases, 150 stage traces and five kernel
 speech hashes matched.
 
+#### Relative comparisons
+
+Of 162,230 explicit thresholds, 68,746 have an earlier threshold on
+the same feature still in scope. Every one of those tests narrows
+the available interval. For example, below 100 the threshold 90
+needs a gap of ten. Coding that gap as a signed value shares counts
+with literal thresholds and also covers redundant or reversed tests.
+The encoder and decoder [reuse the space for open sound groups](FORMATS.md#59-compiled-clm-layout)
+because the two operands cannot overlap at a single depth. Using
+the earlier operand for equality tests made them larger in replay.
+
+Of 289,621 explicit membership tests, 138,483 introduce a new sound
+group. A single bit for this case and ordinary set IDs otherwise
+beat the previous byte coding by about 2 KB. Predicting a repeated
+ID from its distance to the latest introduction saved under 50 more
+bytes in replay and was left out.
+
+All 45 sections used the extension. Against `9f2cbcc`, compressed
+instruction streams went from 2,971,308 to 2,961,287 bytes, family
+data from 7,373,252 to 7,362,612 and the Linux library from
+8,385,432 to 8,375,832. Six paired rounds on one CPU under load
+with 16 repeats gave 2,339 to 2,321 ms summed first-use CPU and
+88.37 to 85.86 ms warm. All 302 expanded sections, 15 diagnostic
+dumps, 576 voice cases, 150 stage traces and five kernel speech
+hashes matched.
+
 #### Time forms
 
 The 15 pitch maps each place one point per shape. Across them

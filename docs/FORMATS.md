@@ -932,11 +932,15 @@ otherwise. The exact rounding of both tables is in `start_history`.
 An empty side still has a positive frequency. These estimates affect
 compression only.
 
-**Endings in context.** In compact depth groups with at least one
-step, the optional little-endian word `0x5001` appears just before
-the step list. This exceeds the largest valid step. The marker does
-not count as a step and leaves the first step’s older-list flag
-available. Only the shape bits change. Both sides track seven counts
+**Column extensions.** In compact depth groups with at least one
+step, an optional little-endian word appears just before the step
+list. Its high byte is `0x50`, beyond the largest valid step. The low
+byte is 1 for ending counts, 2 for relative arguments or 3 for both.
+The marker does not count as a step and leaves the first step’s
+older-list flag available.
+
+**Endings in context.** Bit 0 changes only the shape bits.
+Both sides track seven counts
 using the ordinary compact transitions.
 
 * Use the last eight shape bits for the recent count.
@@ -949,9 +953,32 @@ Use the tabulated log odds of each ordinary compact split. Weight the
 recent count by seven, the nearest two guards by six each, and the
 third, depth and band counts by four each. Subtract twelve times the
 overall log odds to account for the trend shared by the counts. Use
-the same rounding and tail table as for open-guard discounts. After
-choosing the other columns the writer compares the full streams with
-and without the marker, including its two bytes.
+the same rounding and tail table as for open-guard discounts. The
+other columns retain their own count histories.
+
+**Relative arguments.** Bit 1 distinguishes extended features
+from the ordinary tags before selecting argument counts. For an
+escape, add the escape tag (7 or 31) to its extension byte.
+
+* For IN, code one bit for a new mask (first byte 127). Mix counts
+  for the initial byte context with shared counts of weight eight.
+  If set, restore byte 127. Otherwise read the ordinary argument,
+  whose first byte must differ from 127.
+* For LT, find the nearest open explicit LT on the same feature.
+  On its yes side, subtract the current threshold from the earlier
+  one. On its no side, subtract the earlier from the current.
+  With no such guard, use the threshold itself. Calculate modulo
+  2³², then use the signed zigzag code and canonical unsigned LEB128.
+  This permits both repeated and reversed bounds. Reverse the
+  subtraction before writing the original argument bytes.
+* Of the 128 threshold contexts use the first 64 for literals and
+  the rest for differences. In each half the first byte uses the
+  feature number modulo 56. Later bytes use 56 plus the feature
+  number modulo eight. First bytes share the usual threshold prior.
+  EQ retains its ordinary byte coding.
+
+The compiler tries each extension on the best complete encoding so
+far. The two extensions share the same two bytes when both help.
 
 **Direct masks.** Without the state flag, for formats 7–14, `CLM2` and `TREE` store masks as byte
 columns in the usual position of the set descriptors. Formats 11–13 use

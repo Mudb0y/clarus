@@ -19,7 +19,8 @@ enum {
        predictor with low ones. The actual feature byte is always retained. */
     OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
     FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
-    SHAPE_CONTEXT = 0x5001,  /* extended header in place of an invalid step */
+    EXTENSION = 0x5000,  /* extended header in place of an invalid step */
+    SHAPE_CONTEXT = 1, RELATIVE = 2,
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
 
@@ -46,12 +47,12 @@ typedef struct guard_history {
     counts next[2][OP_STATES];
 } guard_history;
 
-typedef struct mask_history {
-    uint64_t bits[DEPTH];
+typedef struct operand_history {
+    uint64_t bits[DEPTH];    /* mask for IN or threshold for LT */
     uint16_t feature[DEPTH];
     counts column[64][25], exception;
     unsigned width, index;
-} mask_history;
+} operand_history;
 
 typedef struct answer_history {
     uint32_t start[DEPTH];
@@ -85,7 +86,7 @@ typedef struct prediction {
         struct {
             counts group[DEPTH / 8][128];
             guard_history history;
-            mask_history masks;
+            operand_history operands;
         } short_op;
     } extra;
     union {
@@ -117,7 +118,8 @@ typedef struct coder {
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled, feature_tail, compact, by_depth, discount, scoped, longer, shape_context;
+    bool use_rules, branch, pooled, feature_tail, compact, by_depth;
+    bool discount, scoped, longer, shape_context, relative;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -717,7 +719,7 @@ static uint64_t read_mask(const uint8_t *src, unsigned width, unsigned id)
 
 static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s, uint64_t allowed)
 {
-    mask_history *m = &p->extra.short_op.masks;
+    operand_history *m = &p->extra.short_op.operands;
     unsigned start = m->index * m->width;
     uint64_t mask = c->src ? 0 : read_mask(s->mask_src, m->width, m->index);
     unsigned ones = 0, history = 0, n = 0;
@@ -749,7 +751,7 @@ static uint64_t next_mask(coder *c, prediction *p, const clarus_tree_streams *s,
 static bool remember_mask(coder *c, prediction *p, const clarus_tree_streams *s,
                           unsigned depth, unsigned feature, uint32_t arg)
 {
-    mask_history *m = &p->extra.short_op.masks;
+    operand_history *m = &p->extra.short_op.operands;
     unsigned pos = depth - 1;
     m->feature[pos] = (uint16_t)feature;
     if (arg == HOT_MASKS) {
@@ -769,6 +771,86 @@ static bool remember_mask(coder *c, prediction *p, const clarus_tree_streams *s,
         m->bits[pos] = read_mask(c->src ? s->mask_dst : s->mask_src, m->width, id);
     }
     return !c->failed;
+}
+
+/* A repeated x < t is usually stricter than its enclosing bound.
+   Store the gap toward the available side. Arithmetic is modulo 2^32
+   so a redundant test, a reversed bound or even INT32_MIN after
+   INT32_MAX still reconstructs exactly. An LT and an IN can never
+   occupy the same depth, so share their saved values. */
+static bool threshold(coder *c, prediction *p, clarus_tree_streams *s,
+                      unsigned depth, unsigned feature)
+{
+    operand_history *m = &p->extra.short_op.operands;
+    unsigned pos = depth - 1, group = ARG + 128;
+    uint32_t bound = 0, coded = 0;
+    bool upper = false;
+
+    for (unsigned i = pos; i-- > 0;) {
+        unsigned op = p->parent[i];
+        if (((op & 127u) >> (s->dense ? 3 : 5)) == 1 && m->feature[i] == feature) {
+            group += 64;
+            bound = (uint32_t)m->bits[i];
+            upper = (op & 128u) != 0;
+            break;
+        }
+    }
+
+    uint8_t *dst = s->data[TREE_LT];
+    size_t left = s->size[TREE_LT];
+#ifdef CLARUS_HOST_TOOL
+    if (!c->src) {
+        uint32_t arg = 0;
+        for (unsigned j = 0; ; j += 7) {
+            if (j / 7 >= left)
+                return false;
+            uint8_t b = dst[j / 7];
+            if (j == 28 && b > 15)
+                return false;
+            arg |= (uint32_t)(b & 127u) << j;
+            if (b < 128)
+                break;
+        }
+        uint32_t value = (arg >> 1) ^ (0u - (arg & 1u));
+        uint32_t delta = upper ? bound - value : value - bound;
+        coded = (delta << 1) ^ (0u - (delta >> 31));
+    }
+#endif
+    /* Both the literal and the gap have 56 initial contexts and
+       eight for later bytes. They share the first-byte prior. */
+    uint32_t gap = 0;
+    unsigned context = group + feature % 56u;
+    for (unsigned shift = 0; ; shift += 7) {
+        uint8_t b = (uint8_t)((coded & 127u) | (coded >= 128 ? 128u : 0u));
+        b = symbol(c, p->byte[context], NULL, shift ? NULL : p->argument[1], 8, b);
+        if (c->failed || (shift == 28 && b > 15) || (shift && !b))
+            return false;
+        gap |= (uint32_t)(b & 127u) << shift;
+        if (b < 128)
+            break;
+        coded >>= 7;
+        context = group + 56 + (feature & 7u);
+    }
+    uint32_t delta = (gap >> 1) ^ (0u - (gap & 1u));
+    uint32_t value = upper ? bound - delta : bound + delta;
+    m->bits[pos] = value;
+    m->feature[pos] = (uint16_t)feature;
+    uint32_t arg = (value << 1) ^ (0u - (value >> 31));
+    do {
+        if (!left)
+            return false;
+        uint8_t b = (uint8_t)((arg & 127u) | (arg >= 128 ? 128u : 0u));
+        if (c->src)
+            *dst = b;
+        else if (*dst != b)
+            return false;
+        dst++;
+        left--;
+        arg >>= 7;
+    } while (arg);
+    s->data[TREE_LT] = dst;
+    s->size[TREE_LT] = left;
+    return true;
 }
 
 /* A test on the edge of a condition often ends the rule there,
@@ -814,7 +896,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
     if (c->src && s->nodes)
         memset(s->data[TREE_SHAPE], 0, s->size[TREE_SHAPE]);
     if (c->scoped) {
-        mask_history *m = &p->extra.short_op.masks;
+        operand_history *m = &p->extra.short_op.operands;
         m->width = s->mask_bits ? s->mask_bits : s->slim ? 48u : 64u;
         if (!c->discount || s->mask_count <= HOT_MASKS || s->mask_bits > 63 ||
             s->mask_count > (UINT32_MAX - 7u) / m->width ||
@@ -885,23 +967,47 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             feat = (uint8_t)(op & mask);
             if (feat == mask && !field(c, p->byte[EXT + type], NULL, s, TREE_OP, &feat))
                 return false;
-            unsigned context = ARG + type * 128u + (feat & 127u);
+            unsigned field_id = feat + ((op & mask) == mask ? mask : 0u);
+            if (c->relative && type == 1) {
+                if (!threshold(c, p, s, depth, field_id))
+                    return false;
+                continue;
+            }
+            unsigned key = c->relative ? field_id : feat;
+            unsigned context = ARG + type * 128u + (key & 127u);
             unsigned tail = MORE + type;
 
             /* Split the same 128 contexts between the initial and later
                bytes of a test argument. The continuation of a set index
                depends on the feature, even after the first seven bits. */
             if (c->feature_tail) {
-                context = ARG + type * 128u + feat % 96u;
-                tail = ARG + type * 128u + 96u + (feat & 31u);
+                context = ARG + type * 128u + key % 96u;
+                tail = ARG + type * 128u + 96u + (key & 31u);
             }
 
+            /* A new mask is common enough for a dedicated bit. Byte
+               prefixes start at one, leaving count zero available. */
+            if (c->relative && !type) {
+                if (!s->size[TREE_IN])
+                    return false;
+                uint8_t *v = s->data[TREE_IN];
+                if (bit(c, p->byte[context], NULL, p->argument[0], 8, 0,
+                        !c->src && *v == HOT_MASKS)) {
+                    if (c->src)
+                        *v = HOT_MASKS;
+                    s->data[TREE_IN]++;
+                    s->size[TREE_IN]--;
+                    if (c->failed || (c->scoped && !remember_mask(c, p, s, depth, field_id, HOT_MASKS)))
+                        return false;
+                    continue;
+                }
+            }
             uint32_t set = 0;
             for (unsigned j = 0; ; j++) {
                 counts *shared = c->pooled && !j ? p->argument[type] : NULL;
 
                 if (!field(c, p->byte[context], shared, s, TREE_IN + type, &arg) ||
-                    (j == 4 && arg > 15))
+                    (j == 4 && arg > 15) || (c->relative && !type && !j && arg == HOT_MASKS))
                     return false;
                 if (c->scoped && !type)
                     set |= (uint32_t)(arg & 127u) << (7 * j);
@@ -909,12 +1015,8 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
                     break;
                 context = tail;
             }
-            if (c->scoped && !type) {
-                /* Keep extended features disjoint from local tags 0..6. */
-                unsigned field_id = feat + ((op & mask) == mask ? mask : 0u);
-                if (!remember_mask(c, p, s, depth, field_id, set))
-                    return false;
-            }
+            if (c->scoped && !type && !remember_mask(c, p, s, depth, field_id, set))
+                return false;
         }
     }
     for (unsigned k = TREE_OP; k < TREE_STREAMS; k++)
@@ -923,7 +1025,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
     if (depth != 0)
         return false;
     if (c->scoped)
-        return p->extra.short_op.masks.index == s->mask_count;
+        return p->extra.short_op.operands.index == s->mask_count;
     return !s->mask_count || direct_masks(c, p, s);
 }
 
@@ -937,6 +1039,9 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
        (five-bit rank and step, or two misses and a step, or two list
        flags and six position bits). A mask can add an exception bit. */
     uint64_t decisions = (rules ? 10u : 5u) * (uint64_t)streams.nodes;
+    /* One bit for each IN and up to four additional bytes per LT. */
+    if (rules && rules->relative)
+        decisions += streams.size[TREE_IN] + 32u * (uint64_t)streams.size[TREE_LT];
     if (streams.mask_count)
         decisions += 65u * ((uint64_t)streams.mask_count + 1u);
     for (unsigned i = 0; i < TREE_STREAMS; i++)
@@ -953,6 +1058,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         c.scoped = rules->scoped;
         c.longer = rules->longer;
         c.shape_context = rules->shape_context;
+        c.relative = rules->relative;
         c.pooled = rules->pooled;
         c.feature_tail = rules->feature_tail;
         c.nstep = rules->count;
@@ -993,7 +1099,8 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
     }
     /* The leading state is below 2^31. Its unused high bit distinguishes
        a rule header from the original stream, including in old fixtures. */
-    size_t first = c.shape_context ? 3u : 1u;
+    unsigned flags = (c.shape_context ? SHAPE_CONTEXT : 0u) | (c.relative ? RELATIVE : 0u);
+    size_t first = flags ? 3u : 1u;
     size_t header = rules ? first + 2u * c.nstep : 0;
 
     if (pos < header)
@@ -1007,9 +1114,9 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         dst[0] = (uint8_t)(128u | mode | c.nstep);
         if (c.scoped)
             dst[header] |= 128u;
-        if (c.shape_context) {
-            dst[1] = (uint8_t)(SHAPE_CONTEXT & 255u);
-            dst[2] = SHAPE_CONTEXT >> 8;
+        if (flags) {
+            dst[1] = (uint8_t)flags;
+            dst[2] = EXTENSION >> 8;
         }
         for (unsigned i = 0; i < c.nstep; i++) {
             dst[first + i * 2] = (uint8_t)c.step[i];
@@ -1108,17 +1215,27 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
             trial.step[0] = (uint16_t)best;
         }
     }
-    /* End bits are independent of the other columns. Pay for the
-       extra header only if the complete stream gets smaller. */
+    /* The shape and argument columns are independent. Compare
+       each extension on the best complete stream so far, including
+       the marker that they share. */
     if (candidate && rules->count && rules->by_depth && streams.compact) {
-        clarus_tree_rules trial = *rules;
-        trial.shape_context = true;
-        size_t n = encode(streams, candidate, size, NULL, &trial);
-        if (n && n < size) {
-            trial.shape_saving = size - n;
-            memcpy(dst, candidate, n);
-            size = n;
-            *rules = trial;
+        unsigned passes = streams.size[TREE_IN] || streams.size[TREE_LT] ? 2u : 1u;
+        for (unsigned pass = 0; pass < passes; pass++) {
+            clarus_tree_rules trial = *rules;
+            if (pass == 0)
+                trial.shape_context = true;
+            else
+                trial.relative = true;
+            size_t n = encode(streams, candidate, size, NULL, &trial);
+            if (n && n < size) {
+                if (pass == 0)
+                    trial.shape_saving = size - n;
+                else
+                    trial.argument_saving = size - n;
+                memcpy(dst, candidate, n);
+                size = n;
+                *rules = trial;
+            }
         }
     }
     free(freq);
@@ -1158,11 +1275,12 @@ int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t l
         c.pos = 1;
         /* The marker cannot be a step, even with the long-list flag.
            Require a step so a headerless state is never misread. */
-        if (c.nstep && c.by_depth && streams.compact &&
-            (src[1] | ((unsigned)src[2] << 8)) == SHAPE_CONTEXT) {
-            if (length < 7u + c.nstep * 2u)
+        if (c.nstep && c.by_depth && streams.compact && src[2] == (EXTENSION >> 8)) {
+            if (!src[1] || (src[1] & ~(unsigned)(SHAPE_CONTEXT | RELATIVE)) ||
+                length < 7u + c.nstep * 2u)
                 return CLARUS_E_DATA;
-            c.shape_context = true;
+            c.shape_context = (src[1] & SHAPE_CONTEXT) != 0;
+            c.relative = (src[1] & RELATIVE) != 0;
             c.pos += 2;
         }
         for (unsigned i = 0; i < c.nstep; i++, c.pos += 2) {

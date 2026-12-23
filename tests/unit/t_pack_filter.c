@@ -1074,6 +1074,57 @@ static void test_shape_context(void)
     CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
 }
 
+static void test_relative_thresholds(void)
+{
+    /* Nested thresholds 100, 90, 95 (a reversed bound) and another
+       90. Then INT32_MAX and INT32_MIN. IN at the same feature must
+       leave the nearest LT visible. The second root starts fresh. */
+    static const uint8_t separate[] = {
+        0xC1, 0x02, 0x50, 0x01, 0x00, 0x73, 0xC0, 0x20, 0x9C, 0x00, 0x98, 0x15,
+        0xF8, 0x9C, 0x96, 0x81, 0x7E, 0xA1, 0x65, 0x18, 0xFD, 0x34, 0x8D, 0x20,
+        0xB2, 0x35, 0x6C, 0x02, 0xF6, 0x75, 0xC0, 0x5E, 0x5A, 0x2B, 0x8B
+    };
+    static const uint8_t combined[] = {
+        0xA1, 0x03, 0x50, 0x01, 0x80, 0x02, 0x6D, 0xC3, 0x10, 0x12, 0x85, 0xBE,
+        0xB6, 0x41, 0x8D, 0x37, 0xE2, 0x19, 0x23, 0xB7, 0xBE, 0x86, 0x17, 0xF8,
+        0x50, 0x6D, 0x00, 0xE9, 0xDF, 0xE0, 0x8A, 0x7B, 0xFD, 0x46
+    };
+    static const uint8_t bits[] = { 0x0E, 0xCD, 0x9C };
+    static const uint8_t sets[] = { 127, 128, 1, 126 };
+    static const uint8_t limits[] = {
+        200, 1, 180, 1, 190, 1, 180, 1, 254, 255, 255, 255, 15, 255, 255, 255, 255, 15, 130, 1
+    };
+    uint8_t shape[3], op[11], in[4], lt[20], leaf[12];
+
+    for (unsigned dense = 0; dense < 2; dense++) {
+        const uint8_t *src = dense ? combined : separate;
+        size_t size = dense ? sizeof combined : sizeof separate;
+        uint8_t tag = dense ? 136 : 160;
+        const uint8_t ops[] = { tag, tag, 128, tag, tag, tag, tag, 128, (uint8_t)(tag - 1), 0, tag };
+        clarus_tree_streams streams = {
+            .nodes = 22, .compact = true, .indexed = true, .dense = dense != 0, .guard_index = true,
+            .data = { shape, op, in, lt, NULL, leaf },
+            .size = { sizeof shape, sizeof op, sizeof in, sizeof lt, 0, sizeof leaf }
+        };
+        CHECK_EQ(clarus_tree_decode(streams, src, size), CLARUS_E_OK);
+        CHECK(memcmp(shape, bits, sizeof shape) == 0);
+        CHECK(memcmp(op, ops, sizeof op) == 0);
+        CHECK(memcmp(in, sets, sizeof in) == 0);
+        CHECK(memcmp(lt, limits, sizeof lt) == 0);
+        for (unsigned i = 0; i < sizeof leaf; i++)
+            CHECK_EQ(leaf[i], i + 1);
+        for (size_t cut = 0; cut < size; cut++)
+            CHECK_EQ(clarus_tree_decode(streams, src, cut), CLARUS_E_DATA);
+        for (unsigned i = 0; i < sizeof lt; i++) {
+            streams.size[TREE_LT] = i;
+            CHECK_EQ(clarus_tree_decode(streams, src, size), CLARUS_E_DATA);
+        }
+        streams.size[TREE_LT] = sizeof lt;
+        streams.size[TREE_IN] = 0;
+        CHECK_EQ(clarus_tree_decode(streams, src, size), CLARUS_E_DATA);
+    }
+}
+
 static void test_masks_in_scope(void)
 {
     /* Nine-bit sound groups. The first is 0x103. In the matching
@@ -2581,6 +2632,7 @@ int main(void)
     test_short_guards();
     test_guard_discount();
     test_shape_context();
+    test_relative_thresholds();
     test_masks_in_scope();
     test_older_answers();
     test_packed_categories();
