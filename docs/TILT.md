@@ -14,7 +14,7 @@ to 5 dB. The following commands use Bash from the repository root.
 ```sh
 zig build -Doptimize=ReleaseSmall -Dlangs=frca
 dc=zig-out/host/clarus-datac
-fr=(lang/frca/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,tilt.rules})
+fr=(lang/frca/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,tilt.rules} tests/expected/frca/targets.expected)
 "$dc" --check "${fr[@]}"
 "$dc" --explain targets/TL snd=b snd_prev=R 'snd_next=E~' ju_before=2 "${fr[@]}"
 "$dc" --explain targets/TL snd=r snd_prev=S snd_next=A "${fr[@]}"

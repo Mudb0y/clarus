@@ -90,7 +90,7 @@ also supports complements and the context sentinels.
   includes the comma. The `head-size` threshold reads the voice setting.
 
 The compiler binds only features present in the corresponding model
-and feature set. Inspect `uses pause` in the matching `timing.clm` for
+and feature set. Inspect `uses pause` in the matching `timing.layout` for
 boundary, punctuation and voice changes. Use `uses local` for closing.
 The underlying names for the neighbors are `prev_snd` and `next_snd`
 on pauses, and `snd_prev` and `snd_next` on local sounds.
@@ -102,17 +102,17 @@ zig build host
 zig-out/host/clarus-datac --explain timing/pause.mark \
   lang/zhcn/data/phones.tsv lang/zhcn/data/mouth.tsv \
   lang/zhcn/data/codes-core.tsv lang/zhcn/data/codes.tsv \
-  lang/zhcn/data/timing.rules lang/zhcn/data/timing.clm \
+  lang/zhcn/data/timing.rules lang/zhcn/data/timing.layout tests/expected/zhcn/timing.expected \
   prev_snd=0 next_snd=65535 p_nword=1
 zig build check-rules
-python3 tools/dev/compare_targets.py work/baseline zig-out --timing --samples 4096
+python3 tools/dev/compare_targets.py zig-out zig-out --timing --samples 4096
 ```
 
 The inspector shows the chosen source line, 270 ticks and entry 10
 of 16. Change `p_nword` to 2 for 250 ticks and entry 11. The Python
-comparison needs an original host build at `work/baseline`. It checks
-integer results and entry IDs across all timing trees, including
-unmigrated ones. Use the [speech comparison](RULES.md#build-and-listen)
+comparison uses the host compiler to build the answer sheets and the
+rules separately. It checks integer results and entry IDs across all
+timing programs. Use the [speech comparison](RULES.md#build-and-listen)
 to check audio and event bytes after an edit.
 
 ## Origin and limits

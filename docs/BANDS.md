@@ -4,7 +4,7 @@ Each language has six files in `data/` for these acoustic tracks.
 Files use [shared sound groups](GROUPS.md) and can add local lists.
 Both decisions for one track
 belong in the same file. You can compile and inspect each file alone
-with its reference model, or check them together.
+with its target layout and answer sheet, or check them together.
 
 | File | Tracks |
 |---|---|
@@ -108,7 +108,7 @@ Try these queries from the top of the checkout in Bash.
 ```sh
 zig build -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
-jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,bands.rules})
+jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,bands.rules} tests/expected/jajp/targets.expected)
 "$dc" --explain targets/B2 snd=m "${jp[@]}"
 "$dc" --explain targets/B2 snd=b snd_next=a "${jp[@]}"
 "$dc" --explain targets/B2 snd=b snd_next=g "${jp[@]}"
@@ -211,7 +211,7 @@ set individual inputs directly. Unspecified inputs default to zero.
 ```sh
 zig build -Doptimize=ReleaseSmall -Dlangs=fifi
 dc=zig-out/host/clarus-datac
-fi_data=(lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
+fi_data=(lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,formant-1.rules} tests/expected/fifi/targets.expected)
 "$dc" --check "${fi_data[@]}"
 for ms in 15 16 89; do
     "$dc" --explain targets/F1 snd=a onset=1 onset_next=1 interior="$ms" "${fi_data[@]}"
@@ -248,7 +248,7 @@ At 3 ms that point moves to the segment end. Change the preceding
 sound to `n` and the 3 ms case gets two points, at A and B.
 
 ```sh
-de=(lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-1.rules})
+de=(lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,formant-1.rules} tests/expected/dede/targets.expected)
 for ms in 2 3; do
     "$dc" --explain targets/F1 snd=p snd_prev=m tail="$ms" "${de[@]}"
 done
@@ -278,7 +278,7 @@ Try these examples with `dc` set as above. The first two select
 different levels on the same line.
 
 ```sh
-ca=(lang/frca/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-4.rules})
+ca=(lang/frca/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,formant-4.rules} tests/expected/frca/targets.expected)
 "$dc" --explain targets/F4 snd=i snd_next=r v_nf=4 interior=15 "${ca[@]}"
 "$dc" --explain targets/F4 snd=i snd_next=r v_nf=4 interior=16 "${ca[@]}"
 "$dc" --explain targets/F4 snd=x snd_next=o v_nf=4 ju_after=2 "${ca[@]}"
@@ -309,7 +309,7 @@ The tail takes the second point to the end of the segment. This
 part of the rule also applies to `S`, `T`, `Y` and `Z`.
 
 ```sh
-es=(lang/eses/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
+es=(lang/eses/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,formant-5.rules} tests/expected/eses/targets.expected)
 "$dc" --explain targets/F5 snd=D snd_next=r tail=3 interior=19 "${es[@]}"
 "$dc" --explain targets/F5 snd=D snd_next=r tail=3 interior=20 "${es[@]}"
 "$dc" --explain targets/F5 snd=D snd_next=r tail=2 interior=16 "${es[@]}"
@@ -332,7 +332,7 @@ The active formant count also matters. In Mandarin, compare these
 two settings with all other inputs at zero.
 
 ```sh
-cn=(lang/zhcn/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
+cn=(lang/zhcn/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,formant-5.rules} tests/expected/zhcn/targets.expected)
 "$dc" --explain targets/F5 v_nf=3 "${cn[@]}"
 "$dc" --explain targets/F5 v_nf=5 "${cn[@]}"
 ```
@@ -379,7 +379,7 @@ with different settings using the source inputs. The inspector then
 knows the sound names and can show the rule's line number.
 
 ```sh
-br=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-5.rules})
+br=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,formant-5.rules} tests/expected/ptbr/targets.expected)
 "$dc" --explain targets/F5 snd=b v_nf=3 v_rate8k=0 "${br[@]}"
 "$dc" --explain targets/F5 snd=b v_nf=4 v_rate8k=0 "${br[@]}"
 "$dc" --explain targets/F5 snd=b v_nf=4 v_rate8k=1 "${br[@]}"
@@ -434,7 +434,7 @@ Read it in this order.
 | 5 | 11025 Hz | `2450Hz` | `2500Hz,2400Hz` |
 
 ```sh
-fi=(lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,formant-3.rules})
+fi=(lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,formant-3.rules} tests/expected/fifi/targets.expected)
 for ms in 16 17; do
   "$dc" --explain targets/F3 snd=S snd_prev=e snd_next=a v_nf=4 v_rate8k=0 interior="$ms" "${fi[@]}"
 done
@@ -650,4 +650,4 @@ point count, anchors and values, against the reference over the
 combined input regions.
 The 135 outputs retain 92,582 diagnostic entries. Contradictory tests
 make 55 of those entries unreachable. The [target layouts](LAYOUTS.md)
-supply diagnostic numbering. Reference comparisons use `targets.clm`.
+supply diagnostic numbering. Reference comparisons use `tests/expected/<tag>/targets.expected`.

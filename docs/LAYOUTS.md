@@ -17,28 +17,40 @@ in a map could break traces for other users of that length.
 
 ## Where trees still run
 
-The default release packs have **zero binary tree outputs**. They also
-still have **1,629,285 measured conditions** in 1,212 programs. The
-[ordered bytecode](FORMATS.md#59-compiled-clm-layout) runs first-match
+All 15 languages build and verify with **zero CLM decision trees**.
+Synthesis rejects binary tree outputs. The host tool can inspect old
+packs and import old text as ordered rows for compatibility. The release
+audit rejects both imported rows and outputs supplied by test answers.
+
+In ReleaseSmall, 1,212 programs still use **1,629,285 measured guards**.
+The [ordered bytecode](FORMATS.md#59-compiled-clm-layout) runs first-match
 rows with shared prefixes. It preserves the input partitions of the
 diagnostic maps. You can reconstruct their original binary splits from
-the order of guards and answers. The change removes jump operands and
-the walk through branch nodes. It does not infer a new phonetic law
-for every measured distinction.
+the order of guards and answers. Neither the compiler nor the evaluator
+needs branch links. The family compressor uses nesting to predict the
+next instruction during packing and unpacking.
 
 The remaining 273 model outputs use fixed values, tables or separate rule
 programs. The [phone VM](SEGMENTS.md#packed-program) supplies another
-16 decisions. That covers all 1,501 original speech decisions. The
-reference build and verifier can still read the old trees. The family
-compressor also uses nesting to predict the next instruction while
-packing and unpacking data.
+16 decisions. That covers all 1,501 original speech decisions. See
+[text analysis](#text-analysis) for the learned components outside CLM.
 
 ### Release measurements
 
-These are all-language x86-64 Linux builds using Zig 0.17.1 and
-`-Doptimize=ReleaseSmall -Dwerror`. The baseline is the format 4 build
-after replacing the two Italian spelling trees. The current build
-uses [fusion](#fusing-rule-answers-with-diagnostic-maps) with ordered rows.
+These all-language x86-64 Linux builds used Zig 0.17.1 and
+`-Doptimize=ReleaseSmall -Dwerror`. After removing the binary tree
+decoder from synthesis, the shared library fell from 9,525,560 bytes
+at `2043e47` to **9,519,896 bytes**. The build with separate programs
+(`-Dfuse-rules=false`) took 11,794,760 bytes. All 302 data and program
+sections and all manifests matched `2043e47`. The library kept all 39
+exported names and types. Each of the 576 voice comparisons produced
+identical WAV and event bytes, and all ten traces matched on a sentence
+in each language. An independent build with `tests/expected` empty
+produced a byte-identical shared library.
+
+The tables below show the earlier migration from format 4, after the
+two Italian spelling trees were replaced, to the first format 5 build
+at `2043e47`. The stream sizes and guard counts still apply.
 
 | Stage | Outputs | Trees before | Trees now | Row programs now | Guards | Instruction bytes before → now | Compressed stream before → now |
 |---|---:|---:|---:|---:|---:|---:|---:|
@@ -66,7 +78,7 @@ the instruction stream but makes the mask table harder to compress.
 The old compressor already omitted jumps. Measure the whole library
 when assessing savings. With the same sources the explicit reference
 build was 9,532,168 bytes. Splitting all answers from their diagnostics
-with `-Dfuse-rules=false` took 11,800,424 bytes in the current build.
+with `-Dfuse-rules=false` took 11,800,424 bytes at that point.
 
 The [Linux benchmark](../tools/dev/bench_speech.py) used one CPU,
 six rounds and twelve repeats per language. The figures sum per-language
@@ -92,10 +104,10 @@ matched the five expected hashes under QEMU on Linux 7.3.9 x86-64.
 
 ### How much is still measured
 
-Of 419 `.rules` files in the language data directories, 414 declare
+Of 419 `.rules` files under the 15 locale directories, 414 declare
 a measured origin. The five authored segment programs describe
 decisions inferred from earlier models. All 45 layouts preserve
-measured paths. The current revision folded 9,283 single-result blocks
+measured input partitions. Revision `2043e47` folded 9,283 single-result blocks
 into direct conditions across 15 languages. For example, the Spanish
 rule for entry 11092 now puts the following sound and the word-size
 adjustment on [one line](RHYTHM.md#adjusting-a-vowel-in-a-short-word).
@@ -203,17 +215,18 @@ dc=zig-out/host/clarus-datac
 "$dc" -o timing.pack "${inputs[@]}" "$d/timing.layout"
 "$dc" --explain timing/lead snd=8 onset=1 --pack timing.pack
 "$dc" --audit-rules timing.pack
-"$dc" --check --against timing.pack "${inputs[@]}" "$d/timing.clm"
+"$dc" --check --against timing.pack "${inputs[@]}" "$d/timing.layout" tests/expected/kokr/timing.expected
 ```
 
 The query prints 360 ticks at entry 192. The audit checks the pack for
-reference trees. The last command checks the rules against the reference
+legacy inputs and test answers. The last command checks the rules against the answer sheet
 and compares the resulting timing section byte for byte with the one in
 `timing.pack`. An intentional change can still build, and the comparison
-will identify the disagreement. Passing a layout to `--check` is an error.
+will identify the disagreement. Pass the matching answer sheet alongside
+the layout for this comparison.
 
 For all languages, run `zig build check-rules`. This verifies
-the reference comparisons, pack audits and section comparisons together.
+the expected answers, pack audits and section comparisons together.
 It includes diagnostic entries and self-tests. Source manifests differ
 because each compiler invocation reads different files.
 
@@ -228,7 +241,7 @@ one decision supply both. Editable `ReleaseSmall` builds enable fusion
 by default. Other optimisation modes keep separate programs by default.
 The installed library still needs
 only the rules, layouts and usual supporting data to build. The
-separate check uses the references.
+separate check uses the [regression data](../tests/expected/README.md).
 
 ```sh
 zig build -Doptimize=ReleaseSmall -Dfuse-rules=false --prefix zig-out/ordinary -j1
@@ -811,19 +824,17 @@ Those formulas were already independent of tree predictions.
 
 ## Provenance and reproducibility
 
-[The exporter](../tools/dev/layout.py) reads the Clarus references at
-`3e41be0` in this repository. It preserves vocabulary, shape identifiers,
-input tests, entry order, accent field signatures and check inputs.
-It discards the tree answers and record values. Numbering includes
-unreachable entries so later IDs stay stable. These measured boundaries
-still encode much of the original decision structure. They do not
-establish an independent linguistic explanation for every exception.
+The layouts retain the vocabulary, shape identifiers, measured guards,
+entry order, accent field signatures and check inputs from the Clarus
+models at `3e41be0`. The [flat answer sheets](../tests/expected/README.md)
+record the answers at `2043e47`. A digest in each sheet locks the
+corresponding layout. An intentional change to the input partition needs
+a review of both the sheet and the numbering. Ordinary speech edits
+change the rules alone.
 
-Run `python3 tools/dev/layout.py` with Python 3.10 or later to compare all
-45 files with a fresh export. Add `--check-entries` to verify that the
-viewer can reproduce a reference input for every reachable diagnostic
-entry and agrees on which entries are impossible. Narrow the comparison
-with `--language kokr --stage timing`. Use `--write` only to regenerate a
-layout from its reference. If that reference changes, review the
-provenance header and rerun the comparisons before committing the change.
-Normal speech edits do not require regeneration.
+Run `python3 tools/dev/layout.py --check-entries` with Python 3.10 or later.
+It checks all 45 layout digests, output names and answer counts, then
+finds one concrete input per reachable diagnostic entry. Narrow the
+check with `--language kokr --stage timing`. The entry numbers include
+378 unreachable cases so later IDs stay stable. The [entry comparison](RULES.md#comparing-every-reachable-entry)
+checks the 1,630,417 reachable entries against the compiled rules.

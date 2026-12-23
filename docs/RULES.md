@@ -82,8 +82,9 @@ locate their uses and preview a change to a class.
 Editable rules supply the answers for all 1,501 original tree outputs.
 These cover 16 segment choices, 231 timing decisions, 606 pitch outputs
 and 648 acoustic outputs. The compiler takes declarations, shapes and
-diagnostic entry numbers from [layouts](LAYOUTS.md). A normal VM build
-can run without the 60 reference tree files and the 15 voice models.
+diagnostic entry numbers from [layouts](LAYOUTS.md). All 15 language directories
+are free of `.clm` files. The [test data](../tests/expected/README.md)
+is only needed for comparisons.
 [Voice rules](VOICE.md) set resting frequencies, bandwidths and formant
 shifts. Many measured exceptions remain in the rules. Recovering a
 shorter general rule requires checking every context it changes.
@@ -126,7 +127,7 @@ By default `check-rules` also compares the compiled sections in the
 standalone packs with those built during verification. Each layout
 requires a rule for every mapped output. For example, omitting
 `nucleus.rules` stops compilation of `timing/nucleus`. The pack audit
-also looks for remaining reference trees. Across all languages it counts
+also rejects older trees, imported models and test answers. Across all languages it counts
 1,485 model rule outputs, including the [1,212 compiled as ordered rows
 in ReleaseSmall](LAYOUTS.md#where-trees-still-run). The independent segment
 comparisons cover the other 16 outputs. Use `clarus-datac --audit-rules FILE.pack`
@@ -160,7 +161,8 @@ to run a 32-bit Linux candidate from an x86-64 host.
 
 ### Comparing every reachable entry
 
-Use Python 3.10 or later and two builds with `host/clarus-datac`.
+Use Python 3.10 or later and two builds with `host/clarus-datac` that
+understand answer sheets. You can use the same build for both arguments.
 From the checkout under test, run each comparison separately.
 
 ```sh
@@ -169,8 +171,8 @@ python3 tools/dev/compare_targets.py work/baseline zig-out --all-entries --timin
 python3 tools/dev/compare_targets.py work/baseline zig-out --all-entries --pitch
 ```
 
-The baseline compiler reads reference models from the checkout. The
-candidate reads [layouts](LAYOUTS.md) and rules from the same directory.
+The baseline compiler reads [layouts](LAYOUTS.md) and flat answer
+sheets. The candidate reads those layouts and the speech rules.
 The checker writes each language's queries to a temporary file. It
 compares answers as they arrive, so large expanded pitch records stay
 in memory for just one query at a time. The first command checks acoustic
@@ -188,11 +190,11 @@ the height differs.
 The checker finds one input for each reachable reference entry.
 For each signed feature it considers the intervals separated by
 thresholds, set members and the values immediately after those members.
-It follows both outcomes of each condition while retaining the possible
-values. It checks the resulting entry list against a separate analysis
-of contradictory paths. Even if two entries return the same answer,
-the original evaluator must reach the requested entry number and the
-candidate must match both the answer and the number.
+It intersects the allowed values of each feature as guards enter the
+prefix. After each entry it excludes the consumed guard from subsequent
+matches at that level. Even if two entries return the same answer, the
+baseline must reach the requested entry number and the candidate must
+match both the answer and the number.
 
 Features vary independently, so some inputs cannot arise in ordinary
 speech. One input per entry can miss a new condition that changes only
@@ -270,7 +272,7 @@ zig build host
 zig-out/host/clarus-datac --explain timing/pause.mark \
   lang/ptbr/data/phones.tsv lang/ptbr/data/mouth.tsv \
   lang/ptbr/data/codes-core.tsv lang/ptbr/data/codes.tsv \
-  lang/ptbr/data/timing.rules lang/ptbr/data/timing.clm
+  lang/ptbr/data/timing.rules lang/ptbr/data/timing.layout tests/expected/ptbr/timing.expected
 ```
 
 The inspector prints 500 and the line in the settings file. Try changing
@@ -278,13 +280,11 @@ the punctuation transition to 41 ms on a scratch branch. The inspector
 will print 410. Running `zig build check-rules` will flag the difference
 from the original 500. Restore 50 ms for identical speech.
 
-The compiler checks that the original output is an unconditional
-integer with the expected unit. It verifies the old check vectors
-against the original value before constructing new vectors for a
-deliberate edit. The comparison build also requires exact agreement
-with the old value. The compiled pack stores a direct result at the
-original output number and entry zero. The corresponding one-leaf tree
-is absent from the pack.
+The compiler checks that the layout specifies one integer result
+with the expected unit. It computes the self-test vectors from the
+rules. The comparison build requires exact agreement with the recorded
+value. The pack stores a direct result at the original output number
+and entry zero.
 
 The 93 fixed outputs were transcribed from the existing Clarus timing
 models at `3e41be0`. The measured values retain their `measured` origin
@@ -340,7 +340,7 @@ Inspect the first context with the original feature names.
 zig-out/host/clarus-datac --explain timing/lead.target \
   lang/frca/data/phones.tsv lang/frca/data/mouth.tsv \
   lang/frca/data/codes-core.tsv lang/frca/data/codes.tsv \
-  lang/frca/data/timing.rules lang/frca/data/timing.clm \
+  lang/frca/data/timing.rules lang/frca/data/timing.layout tests/expected/frca/timing.expected \
   v_head=65 snd_prev=w p_type=8 snd_next=0
 ```
 
@@ -358,8 +358,8 @@ Four languages already had constant targets. The grouping, ordered
 exceptions and shared defaults describe those measurements. The earlier
 training history remains unverified. The timing arithmetic above comes
 from the local [duration engine](../src/model/dur.c). The compiler
-checks the scalar values and diagnostic entries against each reference
-tree. In English, `notyet` can affect both decisions. Preserve the
+checks the scalar values and diagnostic entries against the timing
+answer sheet. In English, `notyet` can affect both decisions. Preserve the
 distinction between an unresolved neighbor and a known edge.
 
 ## Consonant releases
@@ -412,7 +412,7 @@ Inspect the exception for a Brazilian Portuguese t before S.
 zig-out/host/clarus-datac --explain timing/tail \
   lang/ptbr/data/phones.tsv lang/ptbr/data/mouth.tsv \
   lang/ptbr/data/codes-core.tsv lang/ptbr/data/codes.tsv \
-  lang/ptbr/data/timing.rules lang/ptbr/data/timing.clm \
+  lang/ptbr/data/timing.rules lang/ptbr/data/timing.layout tests/expected/ptbr/timing.expected \
   snd=t snd_next=S
 ```
 
@@ -470,7 +470,7 @@ choice of sounds, see [Taiwan Mandarin](../lang/zhtw/data/timing.rules).
 zig-out/host/clarus-datac --explain timing/nucleus.scale2 \
   lang/enus/data/phones.tsv lang/enus/data/mouth.tsv \
   lang/enus/data/codes-core.tsv lang/enus/data/codes.tsv \
-  lang/enus/data/timing.rules lang/enus/data/timing.clm \
+  lang/enus/data/timing.rules lang/enus/data/timing.layout tests/expected/enus/timing.expected \
   snd_prev=p same_syl_prev=1 seg_in_syl=1
 ```
 
@@ -518,7 +518,7 @@ Ask the inspector to decode a target list.
 zig-out/host/clarus-datac --explain pitch/law.kinds \
   lang/engb/data/phones.tsv lang/engb/data/mouth.tsv \
   lang/engb/data/codes-core.tsv lang/engb/data/codes.tsv \
-  lang/engb/data/pitch.rules lang/engb/data/pitch.clm
+  lang/engb/data/pitch.rules lang/engb/data/pitch.layout tests/expected/engb/pitch.expected
 ```
 
 The inspector prints 21601, entry zero, the source line and the names of
@@ -613,7 +613,7 @@ Try the following commands after `zig build host`.
 dir=lang/dede/data
 for length in 107 108; do
   zig-out/host/clarus-datac --explain pitch/d-n \
-    "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/pitch.clm" "$dir/pitch.rules" \
+    "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/pitch.layout" tests/expected/dede/pitch.expected "$dir/pitch.rules" \
     prev_cls=1 syl_dur="$length"
 done
 ```

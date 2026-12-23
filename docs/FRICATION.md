@@ -31,7 +31,7 @@ stop. Run these commands in Bash at the top of the checkout.
 ```sh
 zig build -Doptimize=ReleaseSmall -Dlangs=jajp
 dc=zig-out/host/clarus-datac
-jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,frication.rules})
+jp=(lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,frication.rules} tests/expected/jajp/targets.expected)
 "$dc" --check "${jp[@]}"
 for next in a o k; do
     "$dc" --explain targets/A2F snd=k snd_next="$next" "${jp[@]}"
@@ -124,4 +124,4 @@ Some choices remain empirical. In particular, the
 uses many contextual exceptions to choose between 50 and 60 dB for
 the release of b and p. The files preserve these decisions. The
 original training procedure is unknown. The [target layouts](LAYOUTS.md)
-supply diagnostic entries. Use `targets.clm` for comparison.
+supply diagnostic entries. Use `tests/expected/<tag>/targets.expected` for comparison.

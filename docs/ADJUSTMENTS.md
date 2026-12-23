@@ -151,7 +151,7 @@ command at the root of the checkout in Bash.
 ```sh
 zig build host
 zig-out/host/clarus-datac --explain targets/FNZ.voice \
-    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
+    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.layout,targets.rules} tests/expected/dede/targets.expected \
     snd=m v_class=1
 ```
 
@@ -206,7 +206,7 @@ reductions of 30 and 20 Hz and diagnostic entries 6 and 7.
 ```sh
 for class in 1 2; do
     zig-out/host/clarus-datac --explain targets/B1.voice \
-        lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
+        lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.layout,targets.rules} tests/expected/engb/targets.expected \
         snd=G v_class="$class"
 done
 ```
@@ -239,7 +239,7 @@ sound. Try the exception with o following s.
 
 ```sh
 zig-out/host/clarus-datac --explain targets/F5.voice \
-    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
+    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.layout,targets.rules} tests/expected/dede/targets.expected \
     snd=s snd_next=o v_class=1 v_rate8k=1 v_nf=4
 ```
 
@@ -291,7 +291,7 @@ uses the 85-point calibration. With five it uses the 100-point one.
 ```sh
 for count in 4 5; do
     zig-out/host/clarus-datac --explain targets/OQ.voice \
-        lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
+        lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.layout,targets.rules} tests/expected/engb/targets.expected \
         snd=a snd_prev=pause v_class=1 v_nf="$count" onset=2 stress=1 interior=35
 done
 ```
@@ -322,7 +322,7 @@ and their entry numbers with these commands.
 ```sh
 for left in kk pause; do
     zig-out/host/clarus-datac --explain targets/OQ.voice \
-        lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
+        lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.layout,targets.rules} tests/expected/kokr/targets.expected \
         snd=_a onset=2 snd_prev="$left" v_class=0 interior=51
 done
 ```
@@ -397,7 +397,7 @@ and clamp at zero. Try this case with four and then five formants.
 
     zig-out/host/clarus-datac --explain targets/A3F.voice \
       lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
-      lang/dede/data/targets.clm lang/dede/data/targets.rules \
+      lang/dede/data/targets.layout tests/expected/dede/targets.expected lang/dede/data/targets.rules \
       snd=k snd_next=l snd_prev=I of=J tail=3 next_dur=33 v_class=1 v_nf=4
 
 The coefficient changes from −4 to −3. A stop can have a fifth
@@ -462,7 +462,7 @@ query at 70 and 71 ms.
 
     zig-out/host/clarus-datac --explain targets/AV.voice \
       lang/fifi/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
-      lang/fifi/data/targets.clm lang/fifi/data/targets.rules \
+      lang/fifi/data/targets.layout tests/expected/fifi/targets.expected lang/fifi/data/targets.rules \
       snd=R v_class=1 ju_before=1 stress=0 pos_phrase=2 tail=2 interior=71
 
 At 70 ms the program keeps six points at entry 258. At 71 ms it
@@ -483,7 +483,7 @@ points can respond differently to the same voice. Try
 
     zig-out/host/clarus-datac --explain targets/AV.voice \
       lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
-      lang/ptbr/data/targets.clm lang/ptbr/data/targets.rules \
+      lang/ptbr/data/targets.layout tests/expected/ptbr/targets.expected lang/ptbr/data/targets.rules \
       snd=u~ v_class=3
 
 Entry 2942 selects `tilt(-2)-4dB,-1dB`. The first point adds
@@ -526,7 +526,7 @@ Try a voiced sibilant in [Japanese](../lang/jajp/data/targets.rules).
 
     zig-out/host/clarus-datac --explain targets/TL.voice \
       lang/jajp/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
-      lang/jajp/data/targets.clm lang/jajp/data/targets.rules \
+      lang/jajp/data/targets.layout tests/expected/jajp/targets.expected lang/jajp/data/targets.rules \
       snd=Z v_class=1 v_rate8k=1 v_nf=3
 
 | Sampling rate flag | Formants | Entry | Result at both points |
@@ -586,7 +586,7 @@ For example, try a k followed by a pause.
 
     zig-out/host/clarus-datac --explain targets/AH.voice \
       lang/plpl/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv} \
-      lang/plpl/data/targets.clm lang/plpl/data/targets.rules \
+      lang/plpl/data/targets.layout tests/expected/plpl/targets.expected lang/plpl/data/targets.rules \
       snd=k snd_next=pause v_rate8k=1 v_class=2 v_nf=3
 
 | Voice class | Formants | Entry | Final two points |
@@ -757,7 +757,7 @@ exception raises both frequencies to 500 Hz. Inspect it using
 
 ```sh
 zig-out/host/clarus-datac --explain targets/FTP \
-    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.clm,targets.rules} \
+    lang/dede/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,targets.layout,targets.rules} tests/expected/dede/targets.expected \
     snd=0 ju_before=2 ju_after=2
 ```
 
@@ -915,8 +915,8 @@ verified. No external implementation material was consulted for this work.
 
 The [target layouts](LAYOUTS.md) supply feature bindings, time shapes
 and diagnostic entry numbers. The compiler builds the record pools from
-the rules. It reads the original tree outputs for comparison when running
-`--check`.
+the rules. `--check` compares the outputs with the flat records in
+`tests/expected/<tag>/targets.expected`.
 The current files replace 288 outputs across 15 languages. These include
 all 28 nasal voice outputs, all 30 open quotient and irregularity adjustments,
 all 75 bandwidth voice outputs, all 30 upper formant voice outputs,
@@ -1017,13 +1017,12 @@ compiler reopens the serialized model and compares every element,
 record width, time anchor and entry number, with and without tracing.
 A mismatch reports the source line and a concrete input.
 
-For an independent check build the original host compiler in a
-separate prefix, then build the current host compiler. For example,
-if the original prefix is `work/baseline`, run
+For a second comparison, use one host build to compile the recorded
+answers and the speech rules separately.
 
 ```sh
 zig build host
-python3 tools/dev/compare_targets.py work/baseline zig-out
+python3 tools/dev/compare_targets.py zig-out zig-out
 ```
 
 This compiles two separate packs in a temporary directory for each
@@ -1034,9 +1033,8 @@ neighbors and signed extremes. Use `--language engb` to isolate one
 inventory or `--samples 2048` for more coverage. This sampled check
 supplements the compiler's exhaustive region check.
 
-Several original entries can give the same adjustment. An independent
-list of diagnostic clauses preserves their numbering in original leaf
-order. A clause needs only the positive tests on the path. At a negative
-branch, all entries on the positive side have already had their chance
-to win. The compiler verifies this property for every region. Ordinary
-synthesis skips the diagnostic list.
+Several diagnostic entries can give the same adjustment. In a separate
+program the diagnostic clauses preserve the original numbering. Once a
+guard has been tried, later rows sharing the same prefix can assume it
+failed. The compiler checks the answer and entry for every region.
+[Ordered rows](LAYOUTS.md) can return both with a single scan.

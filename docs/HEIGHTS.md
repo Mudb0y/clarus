@@ -95,7 +95,7 @@ zig build host -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
 dir=lang/plpl/data
 set -- "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/codes-core.tsv" \
-       "$dir/codes.tsv" "$dir/pitch.clm" "$dir"/heights*.rules
+       "$dir/codes.tsv" "$dir/pitch.layout" tests/expected/plpl/pitch.expected "$dir"/heights*.rules
 "$dc" --explain pitch/h-l0 "$@" p_type=0
 "$dc" --explain pitch/h-l1 "$@" p_type=0
 "$dc" --check "$@"
@@ -519,4 +519,4 @@ program preserves the original diagnostic entries separately from its
 editable answers. The [binary format](FORMATS.md) uses forward skips
 and signed returns. The VM build uses [pitch layouts](LAYOUTS.md) for
 declarations, probes and diagnostic partitions. Reference comparisons
-use `pitch.clm`.
+use `tests/expected/<tag>/pitch.expected`.

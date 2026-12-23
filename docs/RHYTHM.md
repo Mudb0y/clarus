@@ -95,7 +95,7 @@ dc=zig-out/host/clarus-datac
 ko=(lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,timing.rules,transition.rules,consonant.rules,nucleus.rules})
 "$dc" --explain timing/lead snd=8 onset=1 "${ko[@]}" lang/kokr/data/timing.layout
 # This optional comparison needs the reference.
-"$dc" --check "${ko[@]}" lang/kokr/data/timing.clm
+"$dc" --check "${ko[@]}" lang/kokr/data/timing.layout tests/expected/kokr/timing.expected
 ```
 
 The unedited result is 360 ticks, or 36.0 ms, at entry 192 of 620.

@@ -46,9 +46,9 @@ example and render a sentence.
 
 ```sh
 zig build -Doptimize=ReleaseSmall
-zig-out/host/clarus-datac --explain pitch/law-l \\
-  lang/esus/data/phones.tsv lang/esus/data/mouth.tsv \\
-  lang/esus/data/pitch.clm lang/esus/data/accents.rules \\
+zig-out/host/clarus-datac --explain pitch/law-l \
+  lang/esus/data/phones.tsv lang/esus/data/mouth.tsv \
+  lang/esus/data/pitch.layout tests/expected/esus/pitch.expected lang/esus/data/accents.rules \
   first-accent=no words-left=1 clash=yes
 zig-out/bin/clarus -L es-US -o sample.wav 'Mi casa tiene dos ventanas.'
 ```
@@ -56,7 +56,7 @@ zig-out/bin/clarus -L es-US -o sample.wav 'Mi casa tiene dos ventanas.'
 Expect 60%, rule 1 and the file and line that supplied it. Change
 `clash=yes` to `clash=no` on the command line to see 10% from rule 5.
 The inspector assumes zero for omitted fields. You can also use
-`--pack FILE` in place of the four source files. A pack retains the
+`--pack FILE` in place of the source files. A pack retains the
 conditions and rule order. Line numbers require source files.
 
 Try changing the first 60% to 65%. Repeat the commands above. The
@@ -70,8 +70,8 @@ a permanent change.
 
 A heading starts a target definition and ends the previous one. There
 is one file of kind `accents` per participating language, alongside
-[`pitch.rules`](RULES.md#pitch-settings) and the original `pitch.clm`.
-The compiler checks the names and layouts against that model.
+[`pitch.rules`](RULES.md#pitch-settings) and `pitch.layout`.
+The compiler checks the names and fields against that layout.
 
 * Read from top to bottom. **The first matching answer wins.** All
   conditions on a line must hold. Omit a field to accept any value.

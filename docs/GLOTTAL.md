@@ -27,7 +27,7 @@ Run the following from the top of the checkout in Bash.
 ```sh
 zig build -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
-gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,glottal.rules})
+gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,glottal.rules} tests/expected/engb/targets.expected)
 "$dc" --check "${gb[@]}"
 for track in OQ DI; do
     "$dc" --explain "targets/$track" snd=a snd_prev=pause onset=2 interior=51 "${gb[@]}"
@@ -131,7 +131,7 @@ OQ stays at 18 until its next point at R. Inspect the same onset
 on a vowel and on `r`.
 
 ```sh
-ko=(lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,glottal.rules})
+ko=(lang/kokr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,glottal.rules} tests/expected/kokr/targets.expected)
 for sound in _A r; do
     for track in OQ DI; do
         "$dc" --explain "targets/$track" snd="$sound" onset=2 lead=4 "${ko[@]}"

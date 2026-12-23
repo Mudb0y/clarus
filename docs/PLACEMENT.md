@@ -43,7 +43,7 @@ zig build host -Doptimize=ReleaseSmall
 dc=zig-out/host/clarus-datac
 dir=lang/zhcn/data
 set -- "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/codes-core.tsv" \
-       "$dir/codes.tsv" "$dir/pitch.clm" "$dir"/placement*.rules
+       "$dir/codes.tsv" "$dir/pitch.layout" tests/expected/zhcn/pitch.expected "$dir"/placement*.rules
 "$dc" --explain pitch/t-o2 "$@" coda_cls=0 next_cls=1
 "$dc" --check "$@"
 ```
@@ -197,6 +197,6 @@ history and licensing of earlier measurements remain unverified.
 The editable build replaces 188 pitch time outputs across 15 languages.
 At migration the checker covered 96,110 input regions, preserving
 96,110 diagnostic entries. The [pitch layouts](LAYOUTS.md) supply
-diagnostic partitions and model declarations. The reference models
-serve as comparison inputs. For the execution and diagnostic encodings
+diagnostic partitions and model declarations. The pitch answer sheets
+provide the expected results. For the execution and diagnostic encodings
 see [the format reference](FORMATS.md).

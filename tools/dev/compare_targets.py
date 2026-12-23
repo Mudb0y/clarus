@@ -7,8 +7,9 @@
     python3 tools/dev/compare_targets.py work/baseline zig-out --timing --all-entries
     python3 tools/dev/compare_targets.py work/baseline zig-out --pitch --all-entries
 
-Use an unmodified Clarus build as the first prefix. Both installations
-must contain host/clarus-datac. Run from the checkout being tested.
+The first host/clarus-datac reads layouts and recorded answers. The
+second reads layouts and rules. Both must support answer sheets. The
+two prefixes may be identical. Run from the checkout being tested.
 """
 import argparse
 import random

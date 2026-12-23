@@ -25,7 +25,7 @@ In Bash, run these commands from the top of the checkout.
 ```sh
 zig build -Doptimize=ReleaseSmall -Dlangs=engb
 dc=zig-out/host/clarus-datac
-gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,noise.rules})
+gb=(lang/engb/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,noise.rules} tests/expected/engb/targets.expected)
 "$dc" --check "${gb[@]}"
 "$dc" --explain targets/AF snd=s snd_next=a interior=7 "${gb[@]}"
 "$dc" --explain targets/AF snd=s snd_next=pause interior=6 "${gb[@]}"
@@ -103,7 +103,7 @@ In [Brazilian Portuguese](../lang/ptbr/data/noise.rules), compare
 the following two contexts. Unspecified inputs default to zero.
 
 ```sh
-pt=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.clm,noise.rules})
+pt=(lang/ptbr/data/{phones.tsv,phones-features.tsv,groups.rules,mouth.tsv,codes-core.tsv,codes.tsv,targets.layout,noise.rules} tests/expected/ptbr/targets.expected)
 for ms in 15 16; do
     "$dc" --explain targets/AF snd=k tail="$ms" "${pt[@]}"
 done
@@ -130,4 +130,4 @@ Portuguese stop strength, Finnish tap times and Korean Z still
 contain many empirical exceptions. The AF and AB tracks make
 independent decisions even when they share timing. The compiler
 uses [target layouts](LAYOUTS.md) for diagnostic entries and the
-original model for comparison.
+target answer sheets for comparison.

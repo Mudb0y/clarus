@@ -1,6 +1,6 @@
 # Formats
 
-This document specifies Clarus's per-language text data files, their provenance headers, the binary `.pack` container, the `.clm` model format, and the `clarus-datac` host compiler (`src/pack/`, `tools/datac/`). See [docs/DESIGN.md](DESIGN.md) section 8 for the architectural overview.
+This document specifies Clarus's per-language text data files, their provenance headers, the binary `.pack` container, the model container, and the `clarus-datac` host compiler (`src/pack/`, `tools/datac/`). See [docs/DESIGN.md](DESIGN.md) section 8 for the architectural overview.
 
 ## 1. Data files and pack sections
 
@@ -31,12 +31,12 @@ Language source data lives in text files under `lang/<tag>/data/`. At build time
 | [`groups.rules`](GROUPS.md) | `groups` | Sound sets in timing and acoustic programs |
 | [`*.layout`](LAYOUTS.md) | `layout` | Declarations and entry numbering in `model/timing`, `model/pitch` and `model/targets` |
 | [`lang/voice.rules` and local `voice.rules`](VOICE.md) | `voice` | `model/voice` |
-| `voice.clm` | `model` | Reference `model/voice` |
-| `realise.clm`, `timing.clm`, `pitch.clm`, `targets.clm` | `model` | `model/<name>` in the reference build |
 | `*.dict` | `dict` | `dict/main`, `dict/root`, `dict/abbv`, `dict/ext` |
 | `lexicon*.tsv` | `lexicon` | `lexicon` |
 | `lts*.tsv` | `lts` | `lts` |
 | (all inputs) | — | `manifest` |
+
+The [regression files](../tests/expected/README.md) live separately in `tests/expected/<tag>/`. The four `.expected` files have kind `expected` with the stage name. The `voice.clm` file has kind `model` and contains arithmetic and tables. None of these files is an input to an installed pack.
 
 A file's kind is determined by its `#: kind` header rather than its filename; the filenames above are the standard conventions in `lang/<tag>/data/`. Two names carry special meaning: `codes-core.tsv` holds reserved shared code rows (section 4.8), and `table` or `model` files derive their section `<name>` from the filename unless `#: kind <kind> <name>` overrides it (sections 4.9, 5).
 
@@ -173,7 +173,7 @@ const size_t SYMBOL_size = N;
 | `codes` | `count` `clarus_pk_code` structs (32 bytes each), sorted by `(column, name)` |
 | `table/<name>` | `clarus_pk_table` header, `nrow * ncol` `(offset, length)` cells, and NUL-terminated string pool; rows sorted bytewise by key (`count == nrow`) |
 | `rules/seg` | [Shared onset rules](RULES.md#bytecode-and-limits) or [per-phone contexts](SEGMENTS.md#packed-program) |
-| `model/<name>` | Compiled `.clm` blob (section 5.9) |
+| `model/<name>` | Compiled rule and model data (section 5.9) |
 | `manifest` | Text manifest (below) |
 
 **Manifest section** format:
@@ -711,13 +711,13 @@ and CRF](../src/text/g2p.c) for pronunciation and stress when earlier lookups fa
 
 *Tested by* `tests/vectors/pack/t_kinds.zig`, `t_roundtrip.zig`, and `t_backend.zig`.
 
-## 5. Models (`*.clm`)
+## 5. Model data
 
-Compiled into `model/<name>` and evaluated by `src/pack/clm.c` (`src/pack/clm.h`).
+The compiler binds rules to [diagnostic layouts](LAYOUTS.md) and writes `model/<name>` sections for `src/pack/clm.c`. The statements below describe the shared declarations, arithmetic, tables and test fixtures. They also document the host tool’s historical text import syntax.
 
 ### 5.1 Statements
 
-Line-oriented text with space/tab-separated tokens, blank lines and `#` comments ignored, and `end` closing `pool`, `tree`, `table`, and `form` blocks:
+Line-oriented text with space/tab-separated tokens, blank lines and `#` comments ignored, and `end` closing `pool`, `rows`, `tree`, `table`, and `form` blocks:
 
 ```text
 vocab NAME DOMAIN[:COLUMN] SYMBOL=NUMBER ...
@@ -728,6 +728,9 @@ set NAME VOCAB MEMBER ...
 shape NAME TIMEFORM ...
 pool NAME shaped            |   pool NAME plain [VOCAB]
     rec NAME SHAPE VALUE ...    |       rec NAME VALUE ...
+end
+rows NAME SET int|ms [track]    |   rows NAME SET record POOL [track]
+    ORDINAL [GUARD ...] -> VALUE
 end
 tree NAME SET int|ms [track]    |   tree NAME SET record POOL [track]
     (nodes)
@@ -760,7 +763,21 @@ A>B@NUM/DEN+N
 
 `DEN` is `1..100` and `NUM` is `0..DEN`. Supported anchors (`clarus_feat_anchors`): `S A F R B M PA NA NF NB N2A N2B N3A YNA YS YB NUS NUA NUB WS WB HS`. A `shape` holds at most `8` (`CLARUS_CLM_SHAPE_MAX`) time forms. `shaped` pools pair a shape name with integer values; `plain` pools hold integer/vocabulary tuples. All row values fit in `int16_t`, and identical rows are deduplicated across pools.
 
-### 5.3 Trees
+### 5.3 Ordered rows and historical imports
+
+Fixture packs can combine a diagnostic map with literal answers. For example, with integer feature `duration` in set `local` the first matching row gives the result and diagnostic entry.
+
+```text
+rows lead local ms
+    0 duration<40 -> 20
+    1 duration<60 -> 30
+    2 -> 40
+end
+```
+
+A guard can be `feature@set`, `feature=value` or `feature<limit`. Each row adds guards to the active prefix. After a result, drop the last guard before reading the next row. An empty prefix with no added guards supplies the final fallback. Language layouts use `map` for numbering and keep answers in separate rule files. Run `python3 tools/dev/layout.py --check-entries` to validate diagnostic numbering, or `python3 tools/dev/rule_view.py eses AH --entry 122` to inspect one answer.
+
+The host compiler can still read a historical `tree` block. It checks the input order and writes only ordered rows. Both the release audit and synthesis reject imported outputs.
 
 Pre-order binary decision trees over one feature set:
 
@@ -772,43 +789,6 @@ Pre-order binary decision trees over one feature set:
 ```
 
 Three equivalent depth notations are accepted (all nodes after the root must agree on one style): `|` bar tokens per level, `|N` integer depth prefix (most compact for deep trees), or omitted depth. Leaf entries are numbered `0, 1, ...` in pre-order. `ms` trees forbid negative leaves; `track` trees must be named after one of the 28 driven frame parameters.
-
-#### Reading a tree in plain English
-
-The optional tree reader uses Python 3.10+ and its standard library. Run it from the checkout to print one leaf's conditions or export every tree.
-
-```sh
-python3 tools/dev/tree_text.py --leaf enus realise flap 2
-python3 tools/dev/tree_text.py --out work/tree-text
-```
-
-The first command explains when the US English flap tree returns the phoneme `d` at leaf 2. A path groups repeated tests of each feature. The second command writes `work/tree-text/INDEX.md` and one text file per tree. Follow the numbered steps for the original decision order. Each file names the source lines, expands categorical sets and includes the referenced records. Quoted symbols use the locale's Clarus alphabet.
-
-The reader checks the trees against their source `check` lines. It lists paths with mutually exclusive tests in `CONFLICTS.txt`. A path with consistent tests can still describe a combination that never occurs in speech. To make a change, edit the original `.clm` file and regenerate the text. The export is independent of the build.
-
-#### Factoring shared rules
-
-The optional `tree_rules.py` experiment writes an editable version of each model and a report of repeated decisions. It reads only the local language data. Run the following commands from the checkout.
-
-```sh
-python3 tools/dev/tree_rules.py --out work/shared-rules
-python3 tools/dev/tree_rules.py --expand work/shared-rules/enus/targets.clm.rules > work/targets.clm
-cmp lang/enus/data/targets.clm work/targets.clm
-```
-
-Each `.clm.rules` file contains its own record pools. A line starting with `!` after any depth bars replaces a small subtree. All ancestor tests still apply. The exporter expands every candidate before accepting it and compares each complete expansion with its original bytes. A missing record or an unmatched pattern leaves the original subtree in place. The build continues to consume ordinary CLM.
-
-| Shorthand | Expansion |
-|---|---|
-| `!short LIMIT R` | Test `interior < LIMIT`. On yes, use a record with the same shape as R and both values set to the floor of their mean. On no, use R. |
-| `!shift TEST R D` | Use R on yes. On no, add D to both formant targets, keeping the shape. |
-| `!offset TEST R` | Use R on yes. On no, add 3903 to each negative stored endpoint, keeping the other values. |
-| `!fold-h TEST R`, `!link TEST R` | Use R on yes. On no, set the h onset or link bit in the single segment. |
-| `!tonal TEST V D` | Return V on yes and V + 128 × D on no. The low seven bits are unchanged. |
-| `!same TEST V` | Return V on both branches, preserving the two leaf numbers. |
-| `!reduce TEST1 TEST2` | Test in the given order. Return 90 if both succeed and 100 at each other leaf. |
-
-`TEST` stands for the original three tokens following `?`. For example, `!short 16 r2595` in US English F2 keeps the 1600 and 1300 targets at 16 ms and above. Below 16 ms the two values become 1450. The threshold belongs to this particular branch. Other contexts can use different thresholds or entirely different targets. The report counts stored occurrences, including branches that may never occur in speech.
 
 ### 5.4 Tables
 
@@ -848,8 +828,12 @@ check OUTPUT $0=NUMBER ... -> ANSWER
 The header in `src/pack/clm_int.h` contains `magic` (`"CLMB"`), `format`,
 `size`, the `bound` feature hash and one `(offset, count)` pair per
 table. The tables follow on four-byte boundaries. `clarus-datac`
-writes format 5 for stages containing fused rule outputs and format 3 for
-other stages. `clarus_clm_open` reads all five formats.
+writes format 5 for sections with ordered rows and format 3 for other
+sections. Host tools can read all five formats. Synthesis omits the
+legacy branch decoder. Byte 7 of an ordered output descriptor is zero
+for normal rows, 2 for test answers and 3 for historical text imports.
+Only the host can use the latter two. The release audit rejects both
+and rejects all binary trees, including previously fused programs.
 
 | Format | Header | Tables | Instructions |
 |---|---|---|---|
@@ -1055,7 +1039,7 @@ itself. Read each instruction as an unsigned LEB128 number.
 
 The compiler emits one block per shared prefix of consecutive rules.
 The loader checks the rule count, instruction boundaries and nesting
-to a depth of 128. It reuses the tree validator's scratch storage.
+to a depth of 128. It uses a bounded scratch buffer.
 Execution only moves forward and uses no block stack. Diagnostic
 clauses begin immediately after the program with an empty prefix.
 
@@ -1075,7 +1059,7 @@ comparison and argument, using final set numbers for membership tests.
 Renumbering runs after rule validation and set interning. It leaves
 the diagnostic-only suffix in place and rewrites both sets of
 references. The reference check compares the emitted program, including
-diagnostic entries, with the original model.
+diagnostic entries, with the recorded results.
 Readers need only the stored indices and do not assume any ranking.
 
 Types 12 through 15 encode diagnostic clauses as `c - 1` operations followed by
@@ -1229,31 +1213,34 @@ unreachable selector clauses as warnings so that [group edits](GROUPS.md)
 can be inspected before resolving them. Syntax, binding and diagnostic
 checks still apply. The option cannot write a pack or verify a migration.
 
-`--check` tests programs against the supplied reference models. A
-[layout](LAYOUTS.md) cannot serve as a reference. Add `--against PACK`
-to compare the verified program sections with a separate build. This
-compares schema, count, size and payload for each supplied `rules/seg`,
-`model/timing`, `model/pitch`, `model/targets` and `model/voice` section. The pack may
-contain additional sections. Its source manifest may differ.
+`--check` verifies rules against the [regression data](../tests/expected/README.md).
+For timing, pitch or targets, supply both the layout and its matching
+answer sheet. A layout alone has no expected results. A focused check
+can supply just the rules being edited alongside these two files.
+Any unbound outputs get test answers and a marker in their descriptors.
+The segment comparison uses context masks and complete records. The
+voice comparison uses the original formulas.
+
+Add `--against PACK` to compare the verified program sections with a
+separate build. This compares schema, count, size and payload for each
+supplied `rules/seg`, `model/timing`, `model/pitch`, `model/targets` and
+`model/voice` section. The pack may contain additional sections.
+Its source manifest may differ.
 
 `--fuse-rules` applies to `-o` and `--check`. Use the same switch on
-both sides of a comparison with `--against`. The output path uses
-layouts. The check path verifies rule answers against the reference
-before comparing compiled sections. A plain reference model passed
-to `-o` cannot acquire the fused marker by enabling this option.
+both sides of a comparison with `--against`. The check path verifies
+the answers before comparing the compiled sections.
 
 `--audit-rules` verifies the pack and opens each `model/` section.
 The rule total includes fixed settings, programmable outputs and fused
 maps. For each stage with [fused maps](LAYOUTS.md#where-trees-still-run)
-it reports their count, row guards or legacy binary tests, uncompressed
-instruction bytes and largest output. These bytes exclude indexes, sets
-and pooled records.
-The reference tree count covers unmarked integer and record trees.
-It names each one and fails on an unmarked tree, an invalid
-model or a pack without any model rule outputs. It excludes tables,
-formulas and the separate segment VM from the count. The audit
-examines only the sections present. Use `--check` with the sources
-to compare their behavior with the reference.
+it reports their count, row guards, uncompressed instruction bytes and
+largest output. These bytes exclude indexes, sets and pooled records.
+The audit rejects all binary trees, historical text imports, test answers,
+invalid models and packs without model rule outputs. It excludes tables,
+formulas and the separate segment VM from the count. It examines only
+the sections present. Use `--check` to compare their behavior with the
+recorded answers.
 
 When querying a compiled pack with `--symbols`, `--eval` and `--explain` accept inventory
 sound and phoneme names on features of those domains. Numeric IDs take

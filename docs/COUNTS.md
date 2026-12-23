@@ -28,7 +28,7 @@ zig build host -Doptimize=ReleaseSmall
 dir=lang/zhcn/data
 dc=zig-out/host/clarus-datac
 set -- "$dir/phones.tsv" "$dir/mouth.tsv" "$dir/codes-core.tsv" \
-       "$dir/codes.tsv" "$dir/pitch.clm" "$dir/counts.rules"
+       "$dir/codes.tsv" "$dir/pitch.layout" tests/expected/zhcn/pitch.expected "$dir/counts.rules"
 "$dc" --explain pitch/count-o "$@" tone=3 tone_next=3 syl_from_end=0 \
     coda_cls=5 nuc_dur=50 tone_prev=65534
 "$dc" --check "$@"
@@ -197,4 +197,4 @@ reachable region against the reference output and preserves the original
 diagnostic number even where neighboring regions give the same count.
 The 68 programs at migration covered 12,728 regions and 12,727 diagnostic
 entries. The [pitch layouts](LAYOUTS.md) preserve these numbers.
-Use `pitch.clm` for comparisons with the original measurements.
+Use `tests/expected/<tag>/pitch.expected` for comparisons with the original measurements.
