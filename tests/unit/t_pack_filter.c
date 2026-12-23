@@ -692,6 +692,37 @@ static void test_branch_predictions(void)
     check_branch_predictions(pooled, sizeof pooled);
 }
 
+static void test_short_guards(void)
+{
+    /* Eight groups of four answers. Only the middle guard has an
+       operand, even though the last short code ends in five one bits. */
+    static const uint8_t encoded[] = {
+        0xD1, 0x01, 0x00, 0x00, 0xB3, 0x64, 0x1A, 0x00, 0x27, 0x5A, 0xA5, 0x5E,
+        0x0C, 0xD4, 0x30, 0xDB, 0x28, 0x74, 0x0A, 0x84, 0xEC, 0xCD, 0x44
+    };
+    const uint8_t shape[] = { 0x36, 0x6C, 0xD9, 0xB3, 0x66, 0xCD, 0x9B };
+    const uint8_t ops[] = { 224, 160, 255 };
+    uint8_t bits[7], op[24], lt[8], leaf[32];
+    clarus_tree_streams streams = {
+        .nodes = 56,
+        .data = { bits, op, NULL, lt, NULL, leaf },
+        .size = { sizeof bits, sizeof op, 0, sizeof lt, 0, sizeof leaf },
+        .indexed = true, .compact = true
+    };
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_OK);
+    CHECK(memcmp(bits, shape, sizeof bits) == 0);
+    for (unsigned i = 0; i < 8; i++) {
+        CHECK(memcmp(op + 3 * i, ops, sizeof ops) == 0);
+        CHECK_EQ(lt[i], 16);
+    }
+    for (unsigned i = 0; i < sizeof leaf; i++)
+        CHECK_EQ(leaf[i], i + 1);
+    for (size_t cut = 0; cut < sizeof encoded; cut++)
+        CHECK_EQ(clarus_tree_decode(streams, encoded, cut), CLARUS_E_DATA);
+    streams.compact = false;
+    CHECK_EQ(clarus_tree_decode(streams, encoded, sizeof encoded), CLARUS_E_DATA);
+}
+
 /* 48 trees. The argument streams have 2, 3 and 5 bytes per test.
    Feature 251 uses an extended opcode and the counts cross the
    adaptation threshold several times. */
@@ -1149,6 +1180,7 @@ int main(void)
 #endif
     test_leaf_steps();
     test_branch_predictions();
+    test_short_guards();
     test_feature_tail();
     test_table_v2();
     test_grouped_tail();

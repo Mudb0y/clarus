@@ -131,7 +131,7 @@ typedef void damage_fn(uint8_t *b);
 
 /* the header */
 DAMAGE(d_magic)         { HDR->magic[0] ^= 1; }
-DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_ROWS + 1; }
+DAMAGE(d_format)        { HDR->format = CLARUS_CLM_FORMAT_SHORT + 1; }
 DAMAGE(d_size)          { HDR->size += 4; }
 DAMAGE(d_unaligned)     { HDR->tab[CLM_T_NODE].off |= 1; }
 DAMAGE(d_in_header)     { HDR->tab[CLM_T_NODE].off = 64; }
@@ -1675,8 +1675,8 @@ static void r_path(const rtree *t, int k, int32_t *feat)
     }
 }
 
-/* R_TREES random trees, with a form between the first two so that not every output is a tree,
-   in format 2 or 3. */
+/* Generate the same decisions in all bytecode versions. Interleave
+   a form to exercise section-relative output offsets. */
 static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
 {
     uint8_t *tab[CLM_T_N];
@@ -1714,6 +1714,10 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
         st.o[0] = tb_const(5);
         v2_push(&tab[CLM_T_STEP], &n[CLM_T_STEP], &cap[CLM_T_STEP], &st, (uint32_t)sizeof st);
     }
+    clm_guard dict[CLM_SHORT_COUNT];
+    unsigned used = 0;
+    for (unsigned j = 0; j < CLM_SHORT_COUNT; j++)
+        dict[j] = (clm_guard){ 0, CLM_N_EQ, 0 };
     uint32_t ordinal = 0;
     for (int i = 0; i < R_TREES; i++) {
         const rtree *t = &tr[i];
@@ -1722,7 +1726,7 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
         memset(&o, 0, sizeof o);
         o.name = name_tree; o.type = CLM_O_TREE_INT; o.set = SET; o.unit = CLM_U_INT;
         o.a = n[CLM_T_NODE]; o.b = t->len[0]; o.c = (uint32_t)t->leaves;
-        if (format == CLARUS_CLM_FORMAT_ROWS) {
+        if (clm_row_format(format)) {
             o.type = CLM_O_ROWS_INT;
             o.b = ordinal;
             ordinal += (uint32_t)t->n;
@@ -1732,9 +1736,17 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
             uint32_t start = n[CLM_T_NODE];
             if (t->op[k] == CLM_N_LEAF) {
                 v2_leaf(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], t->arg[k]);
+            } else if (format == CLARUS_CLM_FORMAT_SHORT && used < CLM_SHORT_COUNT &&
+                       t->arg[k] >= -63 && t->arg[k] <= 63) {
+                /* Assign in reverse order, independently of the compiler.
+                   Include 255 at the first opportunity. */
+                unsigned id = CLM_SHORT_COUNT - 1 - used++;
+                uint8_t token = (uint8_t)(CLM_SHORT_BASE + id);
+                dict[id] = (clm_guard){ t->depth[k], t->op[k], (uint16_t)t->arg[k] };
+                v2_push(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], &token, 1);
             } else {
                 v2_internal(&tab[CLM_T_NODE], &n[CLM_T_NODE], &cap[CLM_T_NODE], t->op[k],
-                            t->depth[k], t->arg[k], format == CLARUS_CLM_FORMAT_ROWS ? 0 : t->yes_bytes[k]);
+                            t->depth[k], t->arg[k], clm_row_format(format) ? 0 : t->yes_bytes[k]);
                 if (format == CLARUS_CLM_FORMAT)
                     v2_push(&tab[CLM_T_YES], &n[CLM_T_YES], &cap[CLM_T_YES], &t->yes_leaves[k], 4);
             }
@@ -1753,7 +1765,9 @@ static uint8_t *r_build(const rtree *tr, uint32_t format, size_t *size)
             v2_push(&tab[CLM_T_OUT], &n[CLM_T_OUT], &cap[CLM_T_OUT], &o, (uint32_t)sizeof o);
         }
     }
-    if (format == CLARUS_CLM_FORMAT_ROWS) {
+    if (format == CLARUS_CLM_FORMAT_SHORT)
+        v2_push(&tab[CLM_T_INT], &n[CLM_T_INT], &cap[CLM_T_INT], dict, sizeof dict);
+    if (clm_row_format(format)) {
         uint32_t words = clm_row_words(ordinal);
         n[CLM_T_YES] = words * 4u;
         tab[CLM_T_YES] = calloc(words, 4);
@@ -1787,9 +1801,9 @@ static void test_ranks(void)
     int bad_rank = 0, bad_damage = 0, leaves_seen = 0;
 
     for (int round = 0; round < 60; round++) {
-        size_t s2 = 0, s3 = 0, s4 = 0, s5 = 0;
-        uint8_t *b2, *b3, *b4, *b5;
-        clarus_clm m2, m3, m4, m5;
+        size_t s2 = 0, s3 = 0, s4 = 0, s5 = 0, s6 = 0;
+        uint8_t *b2, *b3, *b4, *b5, *b6;
+        clarus_clm m2, m3, m4, m5, m6;
         uint32_t ntest = 0;
 
         for (int i = 0; i < R_TREES; i++)
@@ -1798,15 +1812,18 @@ static void test_ranks(void)
         b3 = r_build(tr, CLARUS_CLM_FORMAT, &s3);
         b4 = r_build(tr, CLARUS_CLM_FORMAT_INDEXED, &s4);
         b5 = r_build(tr, CLARUS_CLM_FORMAT_ROWS, &s5);
+        b6 = r_build(tr, CLARUS_CLM_FORMAT_SHORT, &s6);
+        CHECK_EQ(clarus_clm_open(&m6, b6, s6, NULL, NULL), CLARUS_E_OK);
         CHECK_EQ(clarus_clm_open(&m5, b5, s5, NULL, NULL), CLARUS_E_OK);
         CHECK_EQ(clarus_clm_open(&m2, b2, s2, NULL, NULL), CLARUS_E_OK);
         CHECK_EQ(clarus_clm_open(&m3, b3, s3, NULL, NULL), CLARUS_E_OK);
         CHECK_EQ(clarus_clm_open(&m4, b4, s4, NULL, NULL), CLARUS_E_OK);
-        if (m2.blob == NULL || m3.blob == NULL || m4.blob == NULL || m5.blob == NULL) {
+        if (m2.blob == NULL || m3.blob == NULL || m4.blob == NULL || m5.blob == NULL || m6.blob == NULL) {
             free(b2);
             free(b3);
             free(b4);
             free(b5);
+            free(b6);
             continue;
         }
         /* Verify counting, subtree sizes and checkpoints against each generated leaf. */
@@ -1815,8 +1832,8 @@ static void test_ranks(void)
 
             ntest += (uint32_t)(t->leaves - 1);
             for (int k = 0; k < t->n; k++) {
-                int32_t v2 = 0, v3 = 0, v4 = 0, v5 = 0, v0 = 0;
-                uint32_t e2 = 0, e3 = 0, e4 = 0, e5 = 0;
+                int32_t v2 = 0, v3 = 0, v4 = 0, v5 = 0, v6 = 0, v0 = 0;
+                uint32_t e2 = 0, e3 = 0, e4 = 0, e5 = 0, e6 = 0;
 
                 if (t->op[k] != CLM_N_LEAF)
                     continue;
@@ -1827,6 +1844,8 @@ static void test_ranks(void)
                     clarus_clm_int(&m3, r_out(i), feat, &v0, NULL) != CLARUS_E_OK ||
                     clarus_clm_int(&m4, r_out(i), feat, &v4, &e4) != CLARUS_E_OK ||
                     clarus_clm_int(&m5, r_out(i), feat, &v5, &e5) != CLARUS_E_OK ||
+                    clarus_clm_int(&m6, r_out(i), feat, &v6, &e6) != CLARUS_E_OK ||
+                    v6 != t->arg[k] || e6 != t->rank[k] ||
                     v5 != t->arg[k] || e5 != t->rank[k] ||
                     v2 != t->arg[k] || v3 != t->arg[k] || v4 != t->arg[k] || v0 != t->arg[k] ||
                     clarus_clm_int(&m4, r_out(i), feat, &v0, NULL) != CLARUS_E_OK || v0 != t->arg[k] ||
@@ -1838,8 +1857,8 @@ static void test_ranks(void)
         /* Arbitrary feature vectors also agree. */
         for (int q = 0; q < 200; q++) {
             int i = (int)(rng() % R_TREES);
-            int32_t v2 = 0, v3 = 0, v4 = 0, v5 = 0;
-            uint32_t e2 = 0, e3 = 1, e4 = 1, e5 = 1;
+            int32_t v2 = 0, v3 = 0, v4 = 0, v5 = 0, v6 = 0;
+            uint32_t e2 = 0, e3 = 1, e4 = 1, e5 = 1, e6 = 1;
 
             for (int d = 0; d < R_DEPTH; d++)
                 feat[d] = rng() % 4 == 0 ? (int32_t)(rng() % 64) - 8 : (int32_t)(rng() % 2001) - 1000;
@@ -1847,8 +1866,22 @@ static void test_ranks(void)
                 clarus_clm_int(&m3, r_out(i), feat, &v3, &e3) != CLARUS_E_OK ||
                 clarus_clm_int(&m4, r_out(i), feat, &v4, &e4) != CLARUS_E_OK ||
                 clarus_clm_int(&m5, r_out(i), feat, &v5, &e5) != CLARUS_E_OK ||
-                v2 != v5 || e2 != e5 || v2 != v3 || e2 != e3 || v2 != v4 || e2 != e4)
+                clarus_clm_int(&m6, r_out(i), feat, &v6, &e6) != CLARUS_E_OK ||
+                v2 != v6 || e2 != e6 || v2 != v5 || e2 != e5 || v2 != v3 || e2 != e3 || v2 != v4 || e2 != e4)
                 bad_rank++;
+        }
+        /* A short guard must resolve to a single valid comparison. */
+        {
+            clm_guard *dict = TB_TAB(b6, CLM_T_INT, clm_guard);
+            TB_HDR(b6)->tab[CLM_T_INT].n--;
+            CHECK_EQ(clarus_clm_open(&m6, b6, s6, NULL, NULL), CLARUS_E_DATA);
+            TB_HDR(b6)->tab[CLM_T_INT].n++;
+            dict[31].op = CLM_N_SHORT;
+            CHECK_EQ(clarus_clm_open(&m6, b6, s6, NULL, NULL), CLARUS_E_DATA);
+            dict[31] = (clm_guard){ 0, CLM_N_IN, 1 };  /* Only set zero exists. */
+            CHECK_EQ(clarus_clm_open(&m6, b6, s6, NULL, NULL), CLARUS_E_DATA);
+            dict[31] = (clm_guard){ 0, CLM_N_LT, 64 };
+            CHECK_EQ(clarus_clm_open(&m6, b6, s6, NULL, NULL), CLARUS_E_DATA);
         }
         /* Neither the index nor output boundaries are trusted by the reader. */
         {
@@ -1922,6 +1955,7 @@ static void test_ranks(void)
         free(b3);
         free(b4);
         free(b5);
+        free(b6);
     }
     CHECK_EQ(bad_rank, 0);
     CHECK_EQ(bad_damage, 0);

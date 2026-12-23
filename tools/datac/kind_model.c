@@ -2246,6 +2246,108 @@ static uint32_t *program_sets(const model *m, uint32_t *first)
     return uses;
 }
 
+/* The 32 unused opcode bytes can each stand for a whole comparison.
+   Score candidates by bytes removed. Only short arguments participate:
+   the bundle codec reserves set 127 for the next new mask, so a hidden
+   reference must never change the order in which those masks appear. */
+enum { SHORT_KEYS = 3 * 256 * 128 };
+
+static unsigned short_key(unsigned op, unsigned feat, int32_t arg)
+{
+    uint32_t v = op == CLM_N_IN ? (uint32_t)arg : clm_zz_encode(arg);
+    if (op < CLM_N_IN || op > CLM_N_EQ || v >= CLM_HOT_SETS)
+        return SHORT_KEYS;
+    return ((op - CLM_N_IN) * 256u + feat) * 128u + v;
+}
+
+static bool shorten_rows(model *m, blob *b, uint32_t *offsets, clm_guard *table)
+{
+    uint8_t *code = b->tab[CLM_T_NODE];
+    uint32_t size = b->n[CLM_T_NODE];
+    if (size <= CLM_SHORT_COUNT * sizeof *table)
+        return false;
+
+    uint32_t *score = clarus_datac_alloc(m->dc, SHORT_KEYS * sizeof *score);
+    uint8_t op;
+    uint16_t feat;
+    int32_t arg;
+    for (uint32_t pos = 0; pos < size;) {
+        uint32_t start = pos;
+        if (!clm_row_token(code, size, &pos, &op, &feat, &arg))
+            return false;
+        if (op != CLM_N_LEAF) {
+            unsigned key = short_key(op, feat, arg);
+            if (key < SHORT_KEYS)
+                score[key] += pos - start - 1;
+        }
+    }
+
+    /* Break ties by opcode, feature and encoded argument. Number the
+       winners in that order so related tests have nearby codes. */
+    int32_t winners[CLM_SHORT_COUNT];
+    unsigned count = 0, saved = 0;
+    for (unsigned key = 0; key < SHORT_KEYS; key++) {
+        if (!score[key])
+            continue;
+        unsigned j = count;
+        if (j == CLM_SHORT_COUNT) {
+            if (score[key] <= score[winners[j - 1]])
+                continue;
+            saved -= score[winners[--j]];
+        } else {
+            count++;
+        }
+        saved += score[key];
+        while (j && score[key] > score[winners[j - 1]]) {
+            winners[j] = winners[j - 1];
+            j--;
+        }
+        winners[j] = (int32_t)key;
+    }
+    if (count < CLM_SHORT_COUNT || saved <= CLM_SHORT_COUNT * sizeof *table)
+        return false;
+    qsort(winners, count, sizeof *winners, by_value);
+    memset(score, 0, SHORT_KEYS * sizeof *score);
+    for (unsigned i = 0; i < CLM_SHORT_COUNT; i++) {
+        unsigned key = winners[i], v = key % 128u;
+        score[key] = CLM_SHORT_BASE + i;
+        table[i].feat = (uint8_t)(key / 128u);
+        table[i].op = (uint8_t)(CLM_N_IN + key / (256u * 128u));
+        table[i].arg = table[i].op == CLM_N_IN ? (uint16_t)v : (uint16_t)clm_zz_decode(v);
+    }
+
+    /* Rewrite forward in place. Instruction ordinals and diagnostic
+       entries stay fixed. Only output offsets and stored lengths move. */
+    uint32_t at = 0, pos = 0;
+    for (int i = 0; i < m->nout; i++) {
+        const outdef *o = m->out + i;
+        if (!unbound(o) && !(o->select && o->select->fused))
+            continue;
+        offsets[i] = at;
+        uint32_t before = pos;
+        for (uint32_t j = 0; j < 2u * (uint32_t)o->nleaf - 1u; j++) {
+            uint32_t start = pos;
+            if (!clm_row_token(code, size, &pos, &op, &feat, &arg)) {
+                ERR(m, o->line, "invalid ordered row during compaction");
+                return false;
+            }
+            unsigned key = op == CLM_N_LEAF ? SHORT_KEYS : short_key(op, feat, arg);
+            if (key < SHORT_KEYS && score[key]) {
+                code[at++] = (uint8_t)score[key];
+            } else {
+                memmove(code + at, code + start, pos - start);
+                at += pos - start;
+            }
+        }
+        if (o->select)
+            o->select->program_bytes -= (pos - before) - (at - offsets[i]);
+    }
+    if (pos != size || size - at != saved)
+        ERR(m, 0, "ordered instruction count changed during compaction");
+    b->n[CLM_T_NODE] = at;
+    return true;
+}
+
 static uint8_t *write_model(model *m, size_t *size)
 {
     clarus_datac *dc = m->dc;
@@ -2254,7 +2356,8 @@ static uint8_t *write_model(model *m, size_t *size)
     uint8_t *out;
     size_t at = sizeof *h;
     uint32_t bound = CLARUS_FNV_SEED;
-    bool rows = false;
+    bool rows = false, compact = false;
+    clm_guard dictionary[CLM_SHORT_COUNT];
 
     for (int i = 0; i < m->nout; i++)
         if ((m->out[i].select && m->out[i].select->fused) || unbound(m->out + i))
@@ -2508,6 +2611,7 @@ static uint8_t *write_model(model *m, size_t *size)
                 o->select->program_bytes = b.n[CLM_T_NODE] - row_off[i] + 4u * (clm_row_words(ordinal) - before);
         }
         if (rows) {
+            compact = shorten_rows(m, &b, row_off, dictionary);
             uint32_t words = clm_row_words(ordinal);
             uint8_t *index = blob_add(&b, CLM_T_YES, words);
             if (!clarus_clm_row_index(b.tab[CLM_T_NODE], b.n[CLM_T_NODE], index, words))
@@ -2605,6 +2709,9 @@ static uint8_t *write_model(model *m, size_t *size)
         }
     }
 
+    if (compact)
+        memcpy(blob_add(&b, CLM_T_INT, CLM_SHORT_COUNT), dictionary, sizeof dictionary);
+
     if (m->ncheck > 0) {
         blob_uleb(&b, CLM_T_CHECK, (uint32_t)m->ncheck);
         for (int i = 0; i < m->ncheck; i++) {
@@ -2638,7 +2745,7 @@ static uint8_t *write_model(model *m, size_t *size)
     out = clarus_datac_alloc(dc, at);
     h = (clm_hdr *)(void *)out;
     memcpy(h->magic, CLM_MAGIC, 4);
-    h->format = rows ? CLARUS_CLM_FORMAT_ROWS : CLARUS_CLM_FORMAT;
+    h->format = compact ? CLARUS_CLM_FORMAT_SHORT : rows ? CLARUS_CLM_FORMAT_ROWS : CLARUS_CLM_FORMAT;
     h->size = (uint32_t)at;
     h->bound = bound;
     at = sizeof *h;
@@ -3447,7 +3554,6 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                 printf(" %u", clm_guard_entries(prog)[j]);
             printf("\n");
         } else if (clm_rows(o->type)) {
-            const uint8_t *code = TABP(h, CLM_T_NODE, uint8_t);
             uint32_t pos = o->a;
             printf("rows %s %s %s entries %u\n", str + o->name, set != NULL ? set : "?",
                    o->type == CLM_O_ROWS_REC ? "record" : unit, (unsigned)o->c);
@@ -3457,7 +3563,7 @@ static void dump_one(const clarus_pack *p, const clarus_pk_dirent *d)
                     uint8_t op;
                     uint16_t f;
                     int32_t arg;
-                    if (!clm_read_row(code, h->tab[CLM_T_NODE].n, &pos, &op, &f, &arg))
+                    if (!clm_read_row(h, &pos, &op, &f, &arg))
                         return;
                     if (op == CLM_N_LEAF) {
                         printf(" -> %d\n", (int)arg);

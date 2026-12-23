@@ -2,7 +2,7 @@
 """Rank fused speech outputs by instruction size across all languages.
 
 Use the log of a local zig build check-rules and keep its pack files.
-Compare legacy branches with format 5 ordered rows. 'uniform' counts
+Compare legacy branches with ordered rows. 'uniform' counts
 original diagnostic splits that always return one value on both sides.
 """
 
@@ -11,7 +11,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 import struct
 
-from bench_branches import Reader
+from bench_branches import Reader, guard_table
 from compare_packs import packs, sections
 
 
@@ -39,8 +39,9 @@ def visit(reader, counts, ordered):
 
 def outputs(model):
     # clm_hdr and clm_out in src/pack/clm_int.h. Only current local packs.
-    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5):
-        raise ValueError("expected a format 3, 4 or 5 model")
+    if model[:4] != b"CLMB" or struct.unpack_from("<I", model, 4)[0] not in (3, 4, 5, 6):
+        raise ValueError("expected a format 3 through 6 model")
+    guards = guard_table(model)
     table, count, nodes, size = struct.unpack_from("<IIII", model, 24)
     strings, = struct.unpack_from("<I", model, 16 + 13 * 8)
     row = struct.Struct("<IB2xBIII")
@@ -53,10 +54,11 @@ def outputs(model):
         if (not ordered and source != 1) or start >= size or (ordered and (start != end or span != ordinal)):
             raise ValueError("expected fused rule instructions")
         label = model[strings + name:model.index(b"\0", strings + name)].decode()
-        reader = Reader(memoryview(model)[nodes + start:nodes + size])
+        reader = Reader(memoryview(model)[nodes + start:nodes + size], guards)
         counts = Counter({"ordered" if ordered else "trees": 1})
         visit(reader, counts, ordered)
         counts["bytes"] = reader.pos
+        counts["short"] = reader.short
         if counts["entries"] != entries or (not ordered and span != reader.pos):
             raise ValueError(f"{label} disagrees with its output header")
         ordinal += 2 * entries - 1
@@ -87,7 +89,7 @@ def main():
                     stages[stage].update(counts)
     except (OSError, ValueError, struct.error, IndexError) as exc:
         parser.error(str(exc))
-    fields = ("trees", "ordered", "entries", "tests", "guards", "uniform", "bytes")
+    fields = ("trees", "ordered", "entries", "tests", "guards", "short", "uniform", "bytes")
     print(" ".join(f"{key}={value}" for key, value in storage.items()))
     print("".join(f"{key:>10}" for key in fields), " stage/output")
     for name in sorted(rows, key=lambda n: (-rows[n]["bytes"], n)):

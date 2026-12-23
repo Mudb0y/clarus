@@ -312,15 +312,14 @@ static bool show_test(const asked *a, const clm_out *o, const int32_t *feat, con
    the active conditions can affect a particular answer. */
 static int explain_rows(const asked *a, int out, const clm_out *o, const int32_t *feat, uint32_t entry)
 {
-    const uint8_t *code = TABP(a->h, CLM_T_NODE, uint8_t);
-    uint32_t pos = o->a, end = a->h->tab[CLM_T_NODE].n;
+    uint32_t pos = o->a;
     unsigned depth = 0, matched = 0;
     bool imported = o->source == CLM_SOURCE_IMPORTED;
     for (uint32_t row = 0, token = 0; row < o->c; token++) {
         uint8_t op;
         uint16_t f;
         int32_t arg;
-        if (!clm_read_row(code, end, &pos, &op, &f, &arg))
+        if (!clm_read_row(a->h, &pos, &op, &f, &arg))
             return -1;
         /* Preserve the original line numbers for a text import. */
         if (imported && matched == depth) {

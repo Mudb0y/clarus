@@ -10,7 +10,7 @@
  * offsets from the start of the blob and never by pointers. Indices between tables are element
  * numbers. A change here changes CLARUS_CLM_FORMAT.
  *
- * Five formats are read (pack/clm.h):
+ * Six formats are defined (pack/clm.h):
  *   1  a 128-byte header and the fourteen tables CLM_T_USE..CLM_T_STR; nodes are clm_node.
  *   2  the same header and tables; nodes are the bytecode of clm_v2_decode_node, the sets
  *      clm_set_v2, the checks a byte stream. A leaf's number is found by counting the leaves
@@ -20,6 +20,7 @@
  *      a leaf's number costs the depth of the tree.
  *   4  the same tables, with a checkpoint per 64 NODE bytes in place of per-test counts.
  *   5  NODE holds ordered rows with no jump operands. YES indexes groups of instructions.
+ *   6  same as 5, with a dictionary of frequent conditions at the end of INT.
  *
  * Layer 1.
  */
@@ -33,7 +34,7 @@
 enum {                      /* the tables, in the order of clm_hdr.tab                            */
     CLM_T_USE = 0,          /* clm_use        the features read, in the order the text lists them */
     CLM_T_OUT,              /* clm_out        the outputs, in the order the text defines them     */
-    CLM_T_NODE,             /* ordered guards and answers in format 5, earlier trees in pre-order */
+    CLM_T_NODE,             /* ordered guards and answers since format 5, earlier trees in pre-order */
     CLM_T_SET,              /* clm_set        the sets a node may test                            */
     CLM_T_BITS,             /* uint32_t       the bit masks of the sets                           */
     CLM_T_RECOFF,           /* uint32_t       where each record starts in CLM_T_RECVAL, and the
@@ -44,12 +45,12 @@ enum {                      /* the tables, in the order of clm_hdr.tab          
     CLM_T_STEP,             /* clm_step       the steps of the forms                              */
     CLM_T_TABLE,            /* clm_table      tables                                              */
     CLM_T_INT,              /* int32_t        the sets' loose values; table keys and cells; the
-                                              inputs of the check vectors                         */
+                                              checks and the format 6 guard dictionary            */
     CLM_T_CHECK,            /* clm_check      check vectors                                       */
     CLM_T_STR,              /* char           names, each zero-terminated                         */
     CLM_T_YES,              /* uint32_t       format 3: leaves in each "yes" subtree
                                               format 4: bytecode checkpoints
-                                              format 5: ordered row block index                  */
+                                              formats 5, 6: ordered row index                   */
     CLM_T_N
 };
 
@@ -78,7 +79,7 @@ typedef struct clm_hdr {
     uint32_t bound;         /* clarus_clm_feat_hash chained over CLM_T_USE from CLARUS_FNV_SEED         */
     clm_span tab[CLM_T_N];  /* formats 1 and 2 end after tab[CLM_T_N_V2 - 1]: their header is
                                128 bytes, and tab[CLM_T_YES] is not theirs (clm_hdr_size)          */
-} clm_hdr;                  /* 136 bytes (formats 3 through 5) */
+} clm_hdr;                  /* 136 bytes (formats 3 through 6) */
 
 typedef struct clm_use {
     uint8_t  set;           /* feature set (model/feat_schema.h clarus_featset)                      */
@@ -104,7 +105,12 @@ static inline bool clm_rows(unsigned type)
    count. Each non-final answer drops one guard, so there are 2c-1
    instructions. Each guard or answer uses its format 2 operand with
    no following jump. See docs/FORMATS.md. */
-enum { CLM_ROW_STRIDE = 32, CLM_HOT_SETS = 127 };
+enum { CLM_ROW_STRIDE = 32, CLM_HOT_SETS = 127, CLM_SHORT_BASE = 224, CLM_SHORT_COUNT = 256 - CLM_SHORT_BASE };
+
+static inline bool clm_row_format(uint32_t format)
+{
+    return format == CLARUS_CLM_FORMAT_ROWS || format == CLARUS_CLM_FORMAT_SHORT;
+}
 
 typedef struct clm_row_block {
     uint32_t start;             /* byte offset of the first instruction */
@@ -215,7 +221,7 @@ typedef struct clm_out {
     uint32_t c;             /* tree: leaf count.   table: 0.           form: input count          */
 } clm_out;                  /* 20 bytes */
 
-enum { CLM_N_LEAF = 0, CLM_N_IN, CLM_N_LT, CLM_N_EQ };
+enum { CLM_N_LEAF = 0, CLM_N_IN, CLM_N_LT, CLM_N_EQ, CLM_N_SHORT = 255 };
 
 /* A guarded result in format 3. a and b locate a run of INT words,
    c counts diagnostic entries. Only the first 'terms' tests affect
@@ -226,6 +232,7 @@ typedef struct clm_guard {
     uint8_t feat, op;
     uint16_t arg;        /* unsigned for sets and HIGH_LT, otherwise a signed literal */
 } clm_guard;
+_Static_assert(sizeof(clm_guard) == 4, "one INT word per dictionary guard");
 
 /* The input stays signed even for a cut point above INT16_MAX. */
 static inline bool clm_compare(const clm_guard *g, int32_t value)
@@ -477,7 +484,7 @@ static const uint8_t clm_elem[CLM_T_N] = {
 
 static inline bool clm_has_ranks(uint32_t format)
 {
-    return format == CLARUS_CLM_FORMAT || format == CLARUS_CLM_FORMAT_INDEXED || format == CLARUS_CLM_FORMAT_ROWS;
+    return format == CLARUS_CLM_FORMAT || format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format);
 }
 
 /* Formats 2 onwards use bytecode, clm_set_v2 and a byte stream of checks. */
@@ -648,7 +655,7 @@ static inline bool clm_v2_decode_node(const uint8_t *code, uint32_t end, uint32_
 
 /* Read one ordered condition or answer. Literals share the format 2
    decoder. A condition ends immediately after its argument. */
-static inline bool clm_read_row(const uint8_t *code, uint32_t end, uint32_t *pos,
+static inline bool clm_row_token(const uint8_t *code, uint32_t end, uint32_t *pos,
                                 uint8_t *op, uint16_t *feat, int32_t *arg)
 {
     if (*pos >= end)
@@ -658,9 +665,13 @@ static inline bool clm_read_row(const uint8_t *code, uint32_t end, uint32_t *pos
         uint32_t unused;
         return clm_v2_decode_node(code, end, *pos, op, feat, arg, pos, &unused);
     }
-    if (tag >= 224)
-        return false;
     (*pos)++;
+    if (tag >= CLM_SHORT_BASE) {
+        *op = CLM_N_SHORT;
+        *feat = tag - CLM_SHORT_BASE;
+        *arg = 0;
+        return true;
+    }
     *op = (uint8_t)(1u + ((tag >> 5) & 3u));
     *feat = tag & 31;
     if (*feat == 31) {
@@ -672,6 +683,28 @@ static inline bool clm_read_row(const uint8_t *code, uint32_t end, uint32_t *pos
     if (!clm_read_uleb(code, end, pos, &value))
         return false;
     *arg = *op == CLM_N_IN ? (int32_t)value : clm_zz_decode(value);
+    return true;
+}
+
+/* Indexing only needs the token kind. Execution, validation and source
+   inspection also need its operands. Short guards are never recursive. */
+static inline bool clm_read_row(const clm_hdr *h, uint32_t *pos, uint8_t *op, uint16_t *feat, int32_t *arg)
+{
+    const uint8_t *base = (const uint8_t *)h;
+    if (!clm_row_token(base + h->tab[CLM_T_NODE].off, h->tab[CLM_T_NODE].n, pos, op, feat, arg))
+        return false;
+    if (*op == CLM_N_SHORT) {
+        const clm_span *ints = &h->tab[CLM_T_INT];
+        if (h->format != CLARUS_CLM_FORMAT_SHORT || ints->n < CLM_SHORT_COUNT)
+            return false;
+        const clm_guard *table = (const clm_guard *)(const void *)(base + ints->off);
+        const clm_guard *g = table + (ints->n - CLM_SHORT_COUNT) + *feat;
+        if (g->op < CLM_N_IN || g->op > CLM_N_EQ)
+            return false;
+        *feat = g->feat;
+        *op = g->op;
+        *arg = g->op == CLM_N_IN ? g->arg : (int16_t)g->arg;
+    }
     return true;
 }
 

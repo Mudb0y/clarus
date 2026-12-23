@@ -10,6 +10,7 @@ from pathlib import Path
 import re
 import struct
 
+from bench_branches import expand_guards
 from compare_speech import SAMPLES
 from compare_stages import language_code
 
@@ -30,7 +31,7 @@ def packs(log, root):
     return found
 
 
-def sections(path):
+def sections(path, expand=False):
     data = path.read_bytes()
     if len(data) < 32 or struct.unpack_from("<4sII", data) != (b"CLPK", 1, len(data)):
         raise ValueError(f"{path}: invalid pack header")
@@ -45,16 +46,19 @@ def sections(path):
         if not name or name in result or start < end or start + size > len(data):
             raise ValueError(f"{path}: invalid section {name!r}")
         end = start + size
-        result[name] = (items, schema, data[start:end])
+        payload = data[start:end]
+        if expand and name.startswith("model/"):
+            payload = expand_guards(payload)
+        result[name] = (items, schema, payload)
     if "manifest" not in result or len(result) < 2:
         raise ValueError(f"{path}: missing manifest or contents")
     return result
 
 
-def compare(reference, candidate):
+def compare(reference, candidate, expand=False):
     total = manifests = 0
     for tag in sorted(reference):
-        a, b = sections(reference[tag]), sections(candidate[tag])
+        a, b = sections(reference[tag], expand), sections(candidate[tag], expand)
         manifests += a.pop("manifest") != b.pop("manifest")
         changed = sorted(k for k in a.keys() | b.keys() if a.get(k) != b.get(k))
         if changed:
@@ -69,9 +73,11 @@ def main():
     parser.add_argument("candidate", type=Path)
     parser.add_argument("--reference-root", type=Path, default=Path.cwd())
     parser.add_argument("--candidate-root", type=Path, default=Path.cwd())
+    parser.add_argument("--expand-guards", action="store_true",
+                        help="expand format 6 guards and offsets to format 5 before byte comparison")
     args = parser.parse_args()
     try:
-        compare(packs(args.reference, args.reference_root), packs(args.candidate, args.candidate_root))
+        compare(packs(args.reference, args.reference_root), packs(args.candidate, args.candidate_root), args.expand_guards)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
 

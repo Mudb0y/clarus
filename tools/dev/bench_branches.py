@@ -23,7 +23,9 @@ def sections(path):
         name = name.rstrip(b'\0').decode()
         if name not in ('model/timing', 'model/pitch', 'model/targets'):
             continue
-        model = memoryview(pack)[start:start + length]
+        # Tags 224 and 225 belong to the sharing experiment here. Expand
+        # the section's own short guards before using those tags.
+        model = expand_guards(memoryview(pack)[start:start + length])
         version, = struct.unpack_from('<I', model, 4)
         assert model[:4] == b'CLMB' and version in (3, 4, 5)
         offset, size = struct.unpack_from('<II', model, 32)
@@ -47,9 +49,73 @@ def leaf(x):
     return b'\x7f' + struct.pack('<i', x)
 
 
+def guard_table(model):
+    """Expand the last 32 INT words into ordinary format 5 comparisons."""
+    if struct.unpack_from('<I', model, 4)[0] != 6:
+        return ()
+    offset, count = struct.unpack_from('<II', model, 16 + 11 * 8)
+    if count < 32:
+        raise ValueError('missing guard dictionary')
+    table = []
+    for i in range(count - 32, count):
+        feature, op, arg = struct.unpack_from('<BBh', model, offset + i * 4)
+        value = arg if op == 1 else (arg << 1) ^ (arg >> 15)
+        if op not in (1, 2, 3) or not 0 <= value < 127:
+            raise ValueError('invalid short guard')
+        tag = 128 + (op - 1) * 32 + min(feature, 31)
+        table.append(bytes([tag, value]) if feature < 31 else bytes([tag, feature, value]))
+    return table
+
+
+def expand_guards(model):
+    """Recreate format 5, including output and block offsets, from a trusted local pack."""
+    table = guard_table(model)
+    if not table:
+        return model
+    spans = [struct.unpack_from('<II', model, 16 + 8 * i) for i in range(15)]
+    parts = [bytearray(model[start:spans[i+1][0] if i < 14 else len(model)])
+             for i, (start, _) in enumerate(spans)]
+    outputs, code, ints, index = 1, 2, 11, 14
+    r = Reader(parts[code][:spans[code][1]], table)
+    expanded = bytearray()
+    ordinal = 0
+    for i in range(spans[outputs][1]):
+        start = i * 20
+        if parts[outputs][start + 4] not in (16, 17):
+            continue
+        pos, first, rows = struct.unpack_from('<III', parts[outputs], start + 8)
+        if (pos, first) != (r.pos, ordinal):
+            raise ValueError('inconsistent program offset')
+        struct.pack_into('<I', parts[outputs], start + 8, len(expanded))
+        for _ in range(2 * rows - 1):
+            if ordinal % 32 == 0:
+                block = ordinal // 32 * 12
+                if struct.unpack_from('<I', parts[index], block)[0] != r.pos:
+                    raise ValueError('inconsistent block offset')
+                struct.pack_into('<I', parts[index], block, len(expanded))
+            op = r.operand()
+            expanded.extend(leaf(op) if isinstance(op, int) else op)
+            ordinal += 1
+    if r.pos != len(r.data) or spans[index][1] != 3 * ((ordinal + 31) // 32):
+        raise ValueError('inconsistent instruction or index length')
+    parts[code] = expanded
+    spans[code] = 0, len(expanded)
+    del parts[ints][-4 * len(table):]
+    spans[ints] = 0, spans[ints][1] - len(table)
+    result = bytearray(model[:136])
+    for i, part in enumerate(parts):
+        struct.pack_into('<II', result, 16 + 8 * i, len(result), spans[i][1])
+        result.extend(part)
+        result.extend(bytes(-len(result) % 4))
+    struct.pack_into('<II', result, 4, 5, len(result))
+    return bytes(result)
+
+
 class Reader:
-    def __init__(self, data):
+    def __init__(self, data, guards=()):
         self.data = data
+        self.guards = guards
+        self.short = 0
         self.pos = 0
 
     def uint(self):
@@ -74,6 +140,9 @@ class Reader:
         if op < 128:
             self.pos += 4 if op == 127 else 2
             return int.from_bytes(self.data[start + 1:self.pos], 'little', signed=op != 126)
+        if op >= 224 and self.guards:
+            self.short += 1
+            return self.guards[op - 224]
         assert op < EXACT
         self.pos += (op & 31) == 31
         self.uint()

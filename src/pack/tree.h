@@ -16,6 +16,7 @@ typedef struct clarus_tree_streams {
     uint8_t *data[TREE_STREAMS];
     size_t   size[TREE_STREAMS];
     bool target_pairs;
+    bool compact;           /* format 6 can omit both operands of a frequent guard */
     bool indexed;           /* format 4 permits feature-specific continuation bytes */
 } clarus_tree_streams;
 

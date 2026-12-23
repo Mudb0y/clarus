@@ -1,7 +1,7 @@
 /*
- * pack/tree.c -- context coding for pre-order decision trees.
+ * pack/tree.c -- lossless context coding for guard and answer columns.
  *
- * A test tends to predict which feature its children will test. The feature
+ * A guard tends to predict the next feature in its prefix. The feature
  * in turn predicts the distribution of thresholds, categories or set IDs.
  * Nearby leaves often select the same few records, even with large record
  * IDs. Keep those in a move-to-front list, separately from test arguments.
@@ -15,9 +15,9 @@
 
 enum {
     DEPTH = 256, RECENT = 16, BRANCH = 0x10, FEATURE_TAIL = 0x20, POOLED = 0x40,
-    /* One binary decision tree per byte context. High features share a
+    /* One bit predictor per byte prefix. High features share a
        predictor with low ones. The actual feature byte is always retained. */
-    OP = 0, EXT = OP + 96, ARG = EXT + 3, MORE = ARG + 3 * 128,
+    OP = 0, EXT = OP + 128, ARG = EXT + 3, MORE = ARG + 3 * 128,
     FIRST = MORE + 3, TAIL = FIRST + 1, CONTEXTS = TAIL + 128,
     SMALL_LIMIT = 48 + (125 - 48) * 256
 };
@@ -34,17 +34,17 @@ typedef struct prediction {
     uint32_t reciprocal[128];
     /* A sparse context can borrow evidence from the same field elsewhere
        in this model. These arrays are shared across features and branches. */
-    counts op[128], argument[3][256], list[32], ending[16];
+    counts op[128], argument[3][256], list[32], ending[16], literal[256];
     counts shape[256];              /* last eight leaf/test decisions */
     counts byte[CONTEXTS][256];     /* indexed by the prefix including a leading 1 */
-    counts rank[8][6][32];          /* preceding shape and recent leaf rank */
+    counts rank[8][RECENT + 1][32];          /* preceding shape and recent leaf rank */
     /* The parent byte retains bit 7 on the yes path. The child's
        opcode, chance of ending here and typical leaf step can differ
        substantially on either side of the same acoustic test. */
-    counts right[96][128];
-    counts end[224][16];
-    counts reuse[96][32];
-    counts delta[224][32];
+    counts right[128][128];
+    counts end[256][16];
+    counts reuse[128][32];
+    counts delta[256][32];
     counts change[32];              /* literal or signed step number */
     uint8_t parent[DEPTH];
     uint8_t recent[RECENT][5];      /* longest CLM leaf is five bytes */
@@ -56,7 +56,7 @@ typedef struct coder {
     size_t pos, size;
     const prediction *model;
     bool failed;
-    bool use_rules, branch, pooled, feature_tail;
+    bool use_rules, branch, pooled, feature_tail, compact;
     unsigned nstep;
     uint16_t step[TREE_STEPS];
 #ifdef CLARUS_HOST_TOOL
@@ -65,14 +65,14 @@ typedef struct coder {
 #endif
 } coder;
 
-static counts updated(unsigned v, unsigned value, bool pooled, unsigned limit)
+static counts updated(unsigned v, unsigned value, bool pooled, unsigned limit, unsigned run)
 {
     /* On the first exception to a run, let the new outcome matter. */
     if (pooled) {
-        if (value && v < 64u && v > 8u)
-            v = 8u;
-        if (!value && !(v & 63u) && v > 8u * 64u)
-            v = 8u * 64u;
+        if (value && v < 64u && v > run)
+            v = run;
+        if (!value && !(v & 63u) && v > run * 64u)
+            v = run * 64u;
     }
     /* A shorter history follows local changes in the feature mix. */
     if ((v & 63u) + (v >> 6) >= limit)
@@ -87,15 +87,19 @@ static prediction *new_model(coder *c)
     if (p) {
         for (unsigned i = 0; i < 64 * 64; i++) {
             unsigned z = i & 63u, o = i >> 6;
-            /* Give a longer unanimous run more confidence. Once both
-               outcomes occur, add one observation of each instead. */
+            /* Common guards split the opcode history into more, shorter
+               runs. Adapt sooner and retain more confidence in a run
+               of identical bits. Keep the earlier formats bit-exact. */
             unsigned weight = c->pooled ? (z && o ? 1u : 3u + ((z + o) >> 3)) : 3u;
+            if (c->compact)
+                weight = z && o ? 2u : 2u + ((z + o) >> 2);
             uint32_t a = z * weight + 1u, b = o * weight + 1u;
 
             p->split[i] = (uint16_t)(a * SCALE / (a + b));
-            unsigned limit = c->feature_tail ? 36u : 63u;
-            p->next[0][i] = updated(i, 0, c->pooled, limit);
-            p->next[1][i] = updated(i, 1, c->pooled, limit);
+            unsigned limit = c->compact ? 30u : c->feature_tail ? 36u : 63u;
+            unsigned run = c->compact ? 6u : 8u;
+            p->next[0][i] = updated(i, 0, c->pooled, limit, run);
+            p->next[1][i] = updated(i, 1, c->pooled, limit, run);
         }
         for (unsigned i = 1; i < 128; i++)
             p->reciprocal[i] = (1u << 19) / i;
@@ -104,34 +108,34 @@ static prediction *new_model(coder *c)
     return p;
 }
 
-/* A branch starts with its pooled prediction. Each local observation
-   replaces 1/128 of that prior with its actual bit. At most 63 observations
-   are live, so both rANS frequencies stay positive even for unanimous data. */
+/* Blend local evidence with a broader estimate. The prior has the
+   weight of 1..64 observations. At most 63 real observations are live,
+   so the reciprocal index is in 1..127 and the product fits uint32_t. */
+static inline uint32_t mix(const prediction *m, uint32_t split, counts v, unsigned weight)
+{
+    unsigned zeros = v & 63u, total = weight + zeros + (v >> 6);
+    uint32_t sum = weight * split + SCALE * zeros;
+    split = (sum * m->reciprocal[total] + (1u << 18)) >> 19;
+    if (split < 2)
+        return 2;
+    return split > SCALE - 2 ? SCALE - 2 : split;
+}
+
 static inline unsigned bit(coder *c, counts *p, counts *local, counts *prior,
-                           unsigned weight, unsigned value)
+                           unsigned weight, unsigned local_weight, unsigned value)
 {
     const prediction *m = c->model;
-    uint32_t split = m->split[*p];
-
-    if (prior) {
-        unsigned zeros = *p & 63u, total = weight + zeros + (*p >> 6);
-
-        /* The shared prediction supplies the first "weight" observations.
-           Leave a positive frequency on each side after branch mixing. */
-        uint32_t sum = weight * m->split[*prior] + SCALE * zeros;
-
-        /* total <= 64 + 63. The product is bounded by 4096 * 2^19. */
-        split = (sum * m->reciprocal[total] + (1u << 18)) >> 19;
-        if (split < 2)
-            split = 2;
-        if (split > SCALE - 2)
-            split = SCALE - 2;
-    }
+    uint32_t split = prior ? mix(m, m->split[*prior], *p, weight) : m->split[*p];
 
     if (local) {
-        unsigned zeros = *local & 63u, ones = *local >> 6;
-
-        split = (split * (128u - zeros - ones) + SCALE * zeros + 64u) >> 7;
+        if (c->compact) {
+            /* The parent context has fewer observations. Shrink its
+               estimate toward the shared one until it has evidence. */
+            split = mix(m, split, *local, local_weight);
+        } else {
+            unsigned zeros = *local & 63u, ones = *local >> 6;
+            split = (split * (128u - zeros - ones) + SCALE * zeros + 64u) >> 7;
+        }
     }
 
 #ifdef CLARUS_HOST_TOOL
@@ -175,11 +179,16 @@ static uint8_t symbol(coder *c, counts *p, counts *local, counts *prior,
     /* Opcode (7 bits), rank (5) or first argument byte (8). */
     unsigned weight = width == 7 ? 64u : width == 5 ? 8u : 4u;
 
-    if (c->feature_tail && width != 5)
+    /* Opcode, recent-answer rank and literal step have different
+       amounts of evidence per parent. */
+    unsigned local_weight = width == 7 ? 32u : prior ? 64u : 16u;
+    if (c->compact)
+        weight = width == 7 ? 48u : width == 5 ? 8u : prior == c->model->literal ? 4u : 2u;
+    else if (c->feature_tail && width != 5)
         weight >>= 1;
     for (unsigned i = width; i-- > 0;)
         prefix = prefix * 2u + bit(c, &p[prefix], local ? &local[prefix] : NULL,
-                                   prior ? &prior[prefix] : NULL, weight, (value >> i) & 1u);
+                                   prior ? &prior[prefix] : NULL, weight, local_weight, (value >> i) & 1u);
     return (uint8_t)(prefix - (1u << width));
 }
 
@@ -205,20 +214,20 @@ static bool opcode(coder *c, prediction *p, clarus_tree_streams *s, unsigned par
     counts *base = p->byte[OP + id];
 
     if (!c->branch)
-        return field(c, base, NULL, s, TREE_OP, op) && *op >= 128 && *op < 224;
+        return field(c, base, NULL, s, TREE_OP, op) && *op >= 128 && (s->compact || *op < 224);
     if (!s->size[TREE_OP])
         return false;
     uint8_t *v = s->data[TREE_OP]++;
     counts *side = parent & 128u ? base + 128 : p->right[id];
 
     s->size[TREE_OP]--;
-    if (!c->src && (*v < 128 || *v >= 224))
+    if (!c->src && (*v < 128 || (!s->compact && *v >= 224)))
         return false;
     *op = (uint8_t)(128u | symbol(c, base, side, c->pooled ? p->op : NULL,
                                   7, c->src ? 0 : *v));
     if (c->src)
         *v = *op;
-    return !c->failed && *op < 224;
+    return !c->failed && (s->compact || *op < 224);
 }
 
 static unsigned leaf_size(uint8_t tag)
@@ -290,7 +299,7 @@ static bool new_leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned p
     if (!field(c, p->byte[FIRST], NULL, s, TREE_LEAF, &tag) || tag >= 128)
         return false;
     for (unsigned j = 1; j < leaf_size(tag); j++)
-        if (!field(c, p->byte[TAIL + tag], NULL, s, TREE_LEAF, &unused))
+        if (!field(c, p->byte[TAIL + tag], c->compact ? p->literal : NULL, s, TREE_LEAF, &unused))
             return false;
     return true;
 }
@@ -316,7 +325,7 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
             rank++;
     }
 #endif
-    rank = symbol(c, p->rank[c->use_rules ? history & 7u : 0][*last],
+    rank = symbol(c, p->rank[c->compact ? history & 3u : c->use_rules ? history & 7u : 0][*last],
                   c->branch ? p->reuse[parent & 127u] : NULL,
                   c->pooled ? p->list : NULL, 5, rank);
 #if defined(CLARUS_PROCEDURAL) || defined(CLARUS_HOST_TOOL)
@@ -332,7 +341,7 @@ static bool leaf(coder *c, prediction *p, clarus_tree_streams *s, unsigned *last
 #endif
     if (rank > RECENT || c->failed)
         return false;
-    *last = rank < 5 ? rank : 5;
+    *last = c->compact || rank < 5 ? rank : 5;
     if (rank == RECENT) {
         if (!new_leaf(c, p, s, parent))
             return false;
@@ -369,7 +378,7 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
         unsigned parent = depth ? p->parent[depth - 1] : 0;
         counts *local = c->branch ? &p->end[parent][history & 15u] : NULL;
         counts *prior = c->pooled ? &p->ending[history & 15u] : NULL;
-        unsigned end = bit(c, &p->shape[history], local, prior, 4, (*byte >> shift) & 1u);
+        unsigned end = bit(c, &p->shape[history], local, prior, c->compact ? 8u : 4u, 16u, (*byte >> shift) & 1u);
 
         if (c->failed)
             return false;
@@ -391,6 +400,9 @@ static bool walk(coder *c, prediction *p, clarus_tree_streams *s)
             p->parent[depth++] = op;
             unsigned type = (op >> 5) & 3u;
 
+            /* A common guard has no feature extension or argument. */
+            if (type == 3u)
+                continue;
             feat = op & 31u;
             if (feat == 31 && !field(c, p->byte[EXT + type], NULL, s, TREE_OP, &feat))
                 return false;
@@ -436,7 +448,7 @@ static size_t encode(clarus_tree_streams streams, uint8_t *dst, size_t capacity,
         decisions += 8u * (uint64_t)streams.size[i];
     if (capacity < 4 || decisions > SIZE_MAX / sizeof(uint16_t))
         return 0;
-    coder c = { .size = (size_t)decisions, .frequency = frequency };
+    coder c = { .size = (size_t)decisions, .frequency = frequency, .compact = streams.compact };
 
     if (rules) {
         c.use_rules = true;
@@ -552,7 +564,7 @@ size_t clarus_tree_encode(clarus_tree_streams streams, uint8_t *dst, size_t capa
 
 int clarus_tree_decode(clarus_tree_streams streams, const uint8_t *src, size_t length)
 {
-    coder c = { .src = src, .size = length };
+    coder c = { .src = src, .size = length, .compact = streams.compact };
 
     if (!src || length < 4)
         return CLARUS_E_DATA;

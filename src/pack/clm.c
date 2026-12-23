@@ -800,7 +800,7 @@ static bool row_index(const uint8_t *code, uint32_t len, const uint8_t *index, u
             uint8_t op;
             uint16_t feat;
             int32_t arg;
-            if (!clm_read_row(code, len, &pos, &op, &feat, &arg))
+            if (!clm_row_token(code, len, &pos, &op, &feat, &arg))
                 return false;
             if (op != CLM_N_LEAF) {
                 b.open |= UINT32_C(1) << (31u - j);
@@ -856,7 +856,7 @@ static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32
 {
     const clm_hdr *h = k->h;
     uint32_t len = COUNT(h, CLM_T_NODE);
-    if (h->format != CLARUS_CLM_FORMAT_ROWS || o->set >= CLARUS_CLM_SETS ||
+    if (!clm_row_format(h->format) || o->set >= CLARUS_CLM_SETS ||
         o->unit > CLM_U_MS || o->a != *pos || o->b != *ordinal || !o->c || o->c > len - *pos)
         return false;
     uint32_t depth = 0, rows = 0;
@@ -864,7 +864,7 @@ static bool check_rows(const checker *k, const clm_out *o, uint32_t *pos, uint32
         uint8_t op;
         uint16_t feat;
         int32_t arg;
-        if (!clm_read_row(TAB(h, CLM_T_NODE, uint8_t), len, pos, &op, &feat, &arg))
+        if (!clm_read_row(h, pos, &op, &feat, &arg))
             return false;
         (*ordinal)++;
         if (op == CLM_N_LEAF) {
@@ -893,6 +893,21 @@ static bool check_outputs(const checker *k)
     bool indexed = h->format == CLARUS_CLM_FORMAT_INDEXED;
     uint32_t code_end = 0, ordinal = 0;
 
+    if (h->format == CLARUS_CLM_FORMAT_SHORT) {
+        uint32_t n = COUNT(h, CLM_T_INT);
+        if (n < CLM_SHORT_COUNT)
+            return false;
+        const clm_guard *table = TAB(h, CLM_T_INT, clm_guard) + (n - CLM_SHORT_COUNT);
+        for (unsigned i = 0; i < CLM_SHORT_COUNT; i++) {
+            const clm_guard *g = table + i;
+            if (g->op == CLM_N_IN) {
+                if (g->arg >= CLM_HOT_SETS || g->arg >= COUNT(h, CLM_T_SET))
+                    return false;
+            } else if ((g->op != CLM_N_LT && g->op != CLM_N_EQ) || clm_zz_encode((int16_t)g->arg) >= CLM_HOT_SETS) {
+                return false;
+            }
+        }
+    }
     if (indexed && COUNT(h, CLM_T_YES) != clm_rank_words(COUNT(h, CLM_T_NODE)))
         return false;
     for (uint32_t i = 0; i < COUNT(h, CLM_T_OUT); i++) {
@@ -941,7 +956,7 @@ static bool check_outputs(const checker *k)
 #ifdef CLARUS_LEGACY_TREES
         case CLM_O_TREE_INT:
         case CLM_O_TREE_REC:
-            if (h->format == CLARUS_CLM_FORMAT_ROWS || (indexed && o->a != code_end) || !check_tree(k, o, yes_base))
+            if (clm_row_format(h->format) || (indexed && o->a != code_end) || !check_tree(k, o, yes_base))
                 return false;
             if (indexed)
                 code_end += o->b;
@@ -980,7 +995,7 @@ static bool check_outputs(const checker *k)
     /* Each indexed instruction and checkpoint must have been checked once. */
     if (indexed)
         return code_end == COUNT(h, CLM_T_NODE);
-    if (h->format == CLARUS_CLM_FORMAT_ROWS)
+    if (clm_row_format(h->format))
         return ordinal && code_end == COUNT(h, CLM_T_NODE) &&
                row_index(TAB(h, CLM_T_NODE, uint8_t), code_end, TAB(h, CLM_T_YES, uint8_t), NULL, COUNT(h, CLM_T_YES));
     /* Format 3: the runs of the trees fill CLM_T_YES exactly. */
@@ -1240,7 +1255,7 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
         uint8_t op = 0;
         uint16_t f = 0;
         int32_t arg = 0;
-        (void)clm_read_row(code, COUNT(h, CLM_T_NODE), &pos, &op, &f, &arg);
+        (void)clm_read_row(h, &pos, &op, &f, &arg);
         if (op == CLM_N_LEAF) {
             /* Consumed instructions = guards + answers, and the active
                prefix length = guards - answers. */
@@ -1272,9 +1287,11 @@ static int32_t run_rows(const clm_hdr *h, const clm_out *o, const int32_t *feat,
                 pos += tag < 48 ? 0u : tag < 125 ? 1u : tag < 127 ? 2u : 4u;
                 depth--;
             } else {
-                pos += (tag & 31u) == 31u;
-                while (code[pos++] & 128u)
-                    ;
+                if (tag < CLM_SHORT_BASE) {
+                    pos += (tag & 31u) == 31u;
+                    while (code[pos++] & 128u)
+                        ;
+                }
                 depth++;
             }
             ordinal++;

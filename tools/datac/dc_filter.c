@@ -548,7 +548,7 @@ static bool encode_sets(const uint8_t *sets, uint32_t nset, const uint8_t *bits,
     return true;
 }
 
-/* Model formats 2 through 5 (src/pack/clm_int.h). The decoder rebuilds
+/* Model formats 2 through 6 (src/pack/clm_int.h). The decoder rebuilds
    CLM_T_YES from the instruction columns. verify_section_codec
    checks that the reconstructed table is identical. */
 static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *trees,
@@ -634,13 +634,17 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
                 bit_acc = (uint8_t)((bit_acc << 1) | 1u);
                 fb_put_bytes(&lf, np + (p - 1u), ll);
                 p = (p - 1u) + ll;
+            } else if (b0 >= CLM_SHORT_BASE) {
+                if (format != CLARUS_CLM_FORMAT_SHORT)
+                    goto done;
+                n_int++;
+                bit_acc = (uint8_t)(bit_acc << 1);
+                fb_put(&op, b0);
             } else {
                 unsigned opc = (b0 >> 5) & 3u;
                 size_t a0;
                 uint32_t dummy = 0;
 
-                if (opc == 3u)
-                    goto done;
                 n_int++;
                 bit_acc = (uint8_t)(bit_acc << 1);
                 fb_put(&op, b0);
@@ -652,7 +656,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
                 a0 = p;
                 if (!dcf_rd_uleb(np, nlen, &p, &dummy))
                     goto done;
-                if (opc == 0u && format == CLARUS_CLM_FORMAT_ROWS && dummy >= CLM_HOT_SETS) {
+                if (opc == 0u && clm_row_format(format) && dummy >= CLM_HOT_SETS) {
                     if (dummy >= tn[CLM_T_SET])
                         goto done;
                     if (dummy == next_set) {
@@ -667,7 +671,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
                     fb_put_bytes(&alt, np + a0, p - a0);
                 else
                     fb_put_bytes(&aeq, np + a0, p - a0);
-                if (format != CLARUS_CLM_FORMAT_ROWS && !dcf_rd_uleb(np, nlen, &p, &dummy))
+                if (!clm_row_format(format) && !dcf_rd_uleb(np, nlen, &p, &dummy))
                     goto done;
             }
             if (++bit_cnt == 8u) {
@@ -684,7 +688,7 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
         goto done;
     if (format == CLARUS_CLM_FORMAT_INDEXED && tn[CLM_T_YES] != clm_rank_words(tn[CLM_T_NODE]))
         goto done;
-    if (format == CLARUS_CLM_FORMAT_ROWS && tn[CLM_T_YES] != clm_row_words(n_nodes))
+    if (clm_row_format(format) && tn[CLM_T_YES] != clm_row_words(n_nodes))
         goto done;
     /* Keep short trees in the common LZMA dictionary. The predictor
        needs some training before its per-field distributions pay off. */
@@ -692,7 +696,8 @@ static bool encode_clm2(const uint8_t *sec, size_t raw_len, fbuf *out, fbuf *tre
     if (n_int >= 256u) {
         clarus_tree_streams streams = {
             .nodes = n_nodes,
-            .indexed = format == CLARUS_CLM_FORMAT_INDEXED || format == CLARUS_CLM_FORMAT_ROWS,
+            .indexed = format == CLARUS_CLM_FORMAT_INDEXED || clm_row_format(format),
+            .compact = format == CLARUS_CLM_FORMAT_SHORT,
             .data = { bits.data, op.data, ain.data, alt.data, aeq.data, lf.data },
             .size = { bits.len, op.len, ain.len, alt.len, aeq.len, lf.len }
         };
