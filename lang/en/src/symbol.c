@@ -68,26 +68,27 @@ int en_char_name(clarus_front *fe, uint8_t ch, int mode, clarus_buf *out)
    symbol lookup (`!=`, `->`, `::`, etc.). */
 static int match_code_op(const uint8_t *s, size_t n, size_t i, size_t *oplen, const char **say)
 {
-    static const struct { const char *op, *say; size_t len; } ops[] = {
-        { "!==", "strict not equal", 3 },
-        { "===", "triple equals", 3 },
-        { "!=",  "not equal", 2 },
-        { "<=",  "less than or equal to", 2 },
-        { ">=",  "greater than or equal to", 2 },
-        { "==",  "double equals", 2 },
-        { "->",  "arrow", 2 },
-        { "=>",  "fat arrow", 2 },
-        { "::",  "double colon", 2 },
-        { "&&",  "logical and", 2 },
-        { "||",  "logical or", 2 },
-        { "-=",  "minus equals", 2 },
+    static const struct { char op[4], say[25]; } ops[] = {
+        { "!==", "strict not equal" },
+        { "===", "triple equals" },
+        { "!=",  "not equal" },
+        { "<=",  "less than or equal to" },
+        { ">=",  "greater than or equal to" },
+        { "==",  "double equals" },
+        { "->",  "arrow" },
+        { "=>",  "fat arrow" },
+        { "::",  "double colon" },
+        { "&&",  "logical and" },
+        { "||",  "logical or" },
+        { "-=",  "minus equals" },
     };
 
     for (size_t k = 0; k < sizeof ops / sizeof ops[0]; k++) {
-        if (i + ops[k].len <= n && memcmp(s + i, ops[k].op, ops[k].len) == 0) {
+        size_t len = strlen(ops[k].op);
+        if (i + len <= n && memcmp(s + i, ops[k].op, len) == 0) {
             if (ops[k].op[0] == '-' && ops[k].op[1] == '>' && i > 0 && s[i - 1] == '-')
                 continue;
-            *oplen = ops[k].len;
+            *oplen = len;
             *say = ops[k].say;
             return 1;
         }

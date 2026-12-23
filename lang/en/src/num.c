@@ -323,7 +323,7 @@ static int say_lt100(nr *r, unsigned v)
 static int say_cardinal(nr *r, uint64_t v, unsigned fl)
 {
     static const uint64_t p10[] = { 1u, 1000u, 1000000u, 1000000000u, 1000000000000u, 1000000000000000u };
-    static const char *const scale[] = { "", "s3", "s6", "s9", "s12", "s15" };
+    static const char scale[][4] = { "", "s3", "s6", "s9", "s12", "s15" };
 
     if (v == 0) return say_lt20(r, 0);
     for (int g = 5; g >= 0; g--) {
@@ -1831,7 +1831,7 @@ static int w_number(nr *r, const clarus_tok *t)
 /* "$1 million": an amount of money and a scale word after it. */
 static int w_money(nr *r, const clarus_tok *t)
 {
-    static const char *const scales[] = { "thousand", "million", "billion", "trillion" };
+    static const char scales[][9] = { "thousand", "million", "billion", "trillion" };
     const clarus_tok *a;
     const char *sc = NULL;
     bool neg = false;

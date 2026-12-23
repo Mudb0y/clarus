@@ -8,20 +8,22 @@
 
 /* ---- the codes, by our names (lang/enus/data/codes.tsv) ------------------------------------ */
 
-static const char *const acc_name[EN_ACC_N] = {
+typedef char code_name[sizeof(((clarus_pk_code *)0)->name)];
+
+static const code_name acc_name[EN_ACC_N] = {
     "reduced", "weak", "unaccented", "minor", "accented", "nuclear", "heavy", "very-heavy" };
-static const char *const wtype_name[EN_WT_N] = { "plain", "low", "step-low", "rise", "fall" };
-static const char *const step_name[2] = { "none", "stepped" };
-static const char *const wemph_name[EN_WE_N] = { "none", "emphasis", "shape", "very-heavy" };
-static const char *const ptype_name[EN_PT_N] = {
+static const code_name wtype_name[EN_WT_N] = { "plain", "low", "step-low", "rise", "fall" };
+static const code_name step_name[2] = { "none", "stepped" };
+static const code_name wemph_name[EN_WE_N] = { "none", "emphasis", "shape", "very-heavy" };
+static const code_name ptype_name[EN_PT_N] = {
     "statement", "comma", "semicolon", "yes-no", "double-question", "exclamation",
     "double-exclam", "or-question", "wh-question" };
-static const char *const pnuc_name[EN_PN_N] = { "high", "low", "address", "tag" };
-static const char *const tone_name[2] = { "low", "high" };
-static const char *const bnd_name[2] = { "low", "rising" };
-static const char *const pbrk_name[EN_PB_N] = { "phrase", "sentence", "slash" };
+static const code_name pnuc_name[EN_PN_N] = { "high", "low", "address", "tag" };
+static const code_name tone_name[2] = { "low", "high" };
+static const code_name bnd_name[2] = { "low", "rising" };
+static const code_name pbrk_name[EN_PB_N] = { "phrase", "sentence", "slash" };
 
-static int look_all(const clarus_langdata *d, const char *col, const char *const *names, unsigned n, int32_t *out)
+static int look_all(const clarus_langdata *d, const char *col, const code_name *names, unsigned n, int32_t *out)
 {
     for (unsigned i = 0; i < n; i++) {
         int rc = clarus_langdata_code(d, col, names[i], &out[i]);
@@ -33,7 +35,7 @@ static int look_all(const clarus_langdata *d, const char *col, const char *const
 
 int en_pros_codes(const clarus_langdata *d, en_codes *c)
 {
-    static const char *const wbrk_name[EN_WB_N] = { "none", "clause", "subject" };
+    static const code_name wbrk_name[EN_WB_N] = { "none", "clause", "subject" };
 
     if (look_all(d, "w_accent", acc_name, EN_ACC_N, c->acc) != 0 ||
         look_all(d, "w_type", wtype_name, EN_WT_N, c->wtype) != 0 ||
@@ -68,7 +70,7 @@ static const clarus_pk_table *func_table(const clarus_langdata *d, size_t *size)
 bool en_func_lookup_pack(const void *ctx, const uint8_t *s, size_t n, uint8_t *cls, uint16_t *attr,
                          uint8_t *vowel)
 {
-    static const struct { const char *name; uint16_t bit; } A[] = {
+    static const struct { char name[9]; uint16_t bit; } A[] = {
         { "sub", EN_A_OPENER }, { "particle", EN_A_PARTICLE }, { "deictic", EN_A_STEP },
         { "weak", EN_A_WEAK }, { "nonpers", EN_A_NONPERS }, { "semi", EN_A_SEMI },
         { "obj", EN_A_OBJ }, { "full", EN_A_FULL } };

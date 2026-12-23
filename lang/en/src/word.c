@@ -440,7 +440,7 @@ static int try_stems(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
    against an existing -iz* entry in the lexicon (e.g. dramatise -> dramatize, modernise -> modernize). */
 static int by_ise_to_ize(const clarus_langdata *L, const uint8_t *k, size_t n, unsigned off, en_wp *w)
 {
-    static const char *const tails[] = {
+    static const char tails[][9] = {
         "isations", "isation", "ising", "isers", "ised", "ises", "iser", "ise"
     };
     uint8_t iz[KEY_MAX + 1];
@@ -591,7 +591,7 @@ static int by_ending(const clarus_langdata *L, en_dialect dia, const uint8_t *k,
         }
         /* -sion: stem + d/de/s/se/ss/t/te -> ZXn/Zxn after vowel/r, SXn/Sxn after consonant. */
         if (ns == 4 && memcmp(spelt, "sion", 4) == 0 && m + 2 <= KEY_MAX) {
-            static const char *const tails[] = { "de", "se", "d", "s", "ss", "te", "t" };
+            static const char tails[][3] = { "de", "se", "d", "s", "ss", "te", "t" };
             uint8_t ss[KEY_MAX + 3];
             rc = 0;
             for (size_t ti = 0; ti < sizeof tails / sizeof tails[0] && rc == 0; ti++) {
@@ -778,7 +778,7 @@ static bool compound_half_ok(const clarus_langdata *L, const uint8_t *k, size_t 
 static bool compound_rhs_inflected(const clarus_langdata *L, en_dialect dia, const uint8_t *k, size_t n,
                                    unsigned off, en_wp *w)
 {
-    static const char *const infs[] = { "ing", "ers", "ed", "er", "es", "s" };
+    static const char infs[][4] = { "ing", "ers", "ed", "er", "es", "s" };
     bool has_inf = false;
 
     if (n < 5) return false;
@@ -1164,7 +1164,7 @@ static size_t extract_word_key(const clarus_langdata *L, const uint8_t *letters,
 static int word_pron_with(const clarus_langdata *L, en_dialect dia, const uint8_t *letters, size_t n,
                           unsigned off, unsigned mode, clarus_buf *out, int *source, en_wp *w)
 {
-    static const char *const digit_words[10] = {
+    static const char digit_words[10][6] = {
         "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"
     };
     uint8_t k[KEY_MAX];

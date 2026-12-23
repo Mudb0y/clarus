@@ -38,28 +38,7 @@ static int cmp_key(const uint8_t *k, size_t m, const char *w)
     return c != 0 ? c : (m > n) - (m < n);
 }
 
-static int find_sorted(const uint8_t *k, size_t m, const char *const *tbl, size_t n)
-{
-    size_t lo = 0, hi = n;
-
-    while (lo < hi) {
-        size_t mid = lo + (hi - lo) / 2;
-        int c = cmp_key(k, m, tbl[mid]);
-
-        if (c == 0) return (int)mid;
-        if (c < 0) hi = mid;
-        else lo = mid + 1;
-    }
-    return -1;
-}
-
 /* ---- heteronym word inventories (strictly ASCII-sorted) ------------------------------------- */
-
-static const char *const seg_names[] = {
-    "agape", "axes", "bass", "bow", "dove", "drawer", "gallant", "lead", "live",
-    "moped", "number", "pasty", "primer", "putting", "read", "recreate", "resign",
-    "row", "sewer", "slough", "sow", "supply", "tear", "wind", "wound"
-};
 
 enum {
     SEG_AGAPE = 0, SEG_AXES, SEG_BASS, SEG_BOW, SEG_DOVE, SEG_DRAWER, SEG_GALLANT,
@@ -67,6 +46,30 @@ enum {
     SEG_READ, SEG_RECREATE, SEG_RESIGN, SEG_ROW, SEG_SEWER, SEG_SLOUGH, SEG_SOW,
     SEG_SUPPLY, SEG_TEAR, SEG_WIND, SEG_WOUND
 };
+
+static int segment_id(const uint8_t *k, size_t m)
+{
+    static const char name[][9] = {
+        [SEG_AGAPE] = "agape", [SEG_AXES] = "axes", [SEG_BASS] = "bass", [SEG_BOW] = "bow",
+        [SEG_DOVE] = "dove", [SEG_DRAWER] = "drawer", [SEG_GALLANT] = "gallant", [SEG_LEAD] = "lead",
+        [SEG_LIVE] = "live", [SEG_MOPED] = "moped", [SEG_NUMBER] = "number", [SEG_PASTY] = "pasty",
+        [SEG_PRIMER] = "primer", [SEG_PUTTING] = "putting", [SEG_READ] = "read", [SEG_RECREATE] = "recreate",
+        [SEG_RESIGN] = "resign", [SEG_ROW] = "row", [SEG_SEWER] = "sewer", [SEG_SLOUGH] = "slough",
+        [SEG_SOW] = "sow", [SEG_SUPPLY] = "supply", [SEG_TEAR] = "tear", [SEG_WIND] = "wind",
+        [SEG_WOUND] = "wound",
+    };
+    size_t lo = 0, hi = CLARUS_COUNT(name);
+
+    while (lo < hi) {
+        size_t mid = lo + (hi - lo) / 2;
+        int c = cmp_key(k, m, name[mid]);
+
+        if (c == 0) return (int)mid;
+        if (c < 0) hi = mid;
+        else lo = mid + 1;
+    }
+    return -1;
+}
 
 /* ---- phonological reading matchers ---------------------------------------------------------- */
 
@@ -605,7 +608,7 @@ static bool is_voice_shift(const uint8_t *k, size_t m)
 static bool is_known_homograph_base(const uint8_t *k, size_t m)
 {
     return clarus_cue_has(k, m, en_cue_stress_shift_words) || clarus_cue_has(k, m, en_cue_adj_shift_words) ||
-           clarus_cue_has(k, m, en_cue_ate_words) || find_sorted(k, m, seg_names, CLARUS_COUNT(seg_names)) >= 0 ||
+           clarus_cue_has(k, m, en_cue_ate_words) || segment_id(k, m) >= 0 ||
            clarus_cue_has(k, m, en_cue_ed_adj_words) || clarus_cue_has(k, m, en_cue_voice_shift_words);
 }
 
@@ -687,9 +690,9 @@ static int resolve_words_with(const clarus_langdata *d, const en_pos_word *words
         seg_id = SEG_BOW;
         is_bowed = true;
     } else {
-        seg_id = find_sorted(k, sm, seg_names, sizeof seg_names / sizeof seg_names[0]);
+        seg_id = segment_id(k, sm);
         if (seg_id < 0 && !from_base && m > 3 && k[m - 1] == 's' && k[m - 2] != 's') {
-            seg_id = find_sorted(k, m - 1, seg_names, sizeof seg_names / sizeof seg_names[0]);
+            seg_id = segment_id(k, m - 1);
             if (seg_id >= 0) {
                 sm = m - 1;
                 is_pl = true;
@@ -698,7 +701,7 @@ static int resolve_words_with(const clarus_langdata *d, const en_pos_word *words
         if (seg_id < 0 && !from_base && m > 4 && k[m - 1] == 's' && k[m - 2] == 'e') {
             size_t bm = 0;
             if (strip_s_base(k, m, true, &bm)) {
-                seg_id = find_sorted(k, bm, seg_names, sizeof seg_names / sizeof seg_names[0]);
+                seg_id = segment_id(k, bm);
                 if (seg_id >= 0) {
                     sm = bm;
                     is_pl = true;
@@ -706,12 +709,12 @@ static int resolve_words_with(const clarus_langdata *d, const en_pos_word *words
             }
         }
         if (seg_id < 0 && !from_base && m >= 5 && memcmp(k, "re", 2) == 0) {
-            int sub = find_sorted(k + 2, m - 2, seg_names, sizeof seg_names / sizeof seg_names[0]);
+            int sub = segment_id(k + 2, m - 2);
             if (sub == SEG_READ || sub == SEG_WIND || sub == SEG_WOUND)
                 seg_id = sub;
         }
         if (seg_id < 0 && !from_base && m >= 6 && memcmp(k, "mis", 3) == 0) {
-            int sub = find_sorted(k + 3, m - 3, seg_names, sizeof seg_names / sizeof seg_names[0]);
+            int sub = segment_id(k + 3, m - 3);
             if (sub == SEG_READ || sub == SEG_LEAD)
                 seg_id = sub;
         }

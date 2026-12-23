@@ -875,7 +875,7 @@ static bool optional_plural(const clarus_langdata *d, const rd_tok *r)
    place. Other spaced sentence stops remain silent. */
 static bool introduces_dot(const clarus_front *fe, const clarus_langdata *d, const clarus_tok *tok)
 {
-    static const char *const verbs[] = {
+    static const char verbs[][10] = {
         "start", "starts", "starting", "begin", "begins", "beginning", "end", "ends", "ending"
     };
     clarus_tok prev;

@@ -321,6 +321,14 @@ The Spanish comparison covered 524,288 tokens and 1,310,720
 operator positions across both locales, including spaces around
 an operator and mismatched case in time markers.
 
+English heteronym spellings now name the reading they select.
+The [binary search](../lang/en/src/homograph.c) uses these rows
+directly. Phrase categories, endings and operator names also sit
+inline. The library fell to 8,299,288 bytes with 118 fewer relative
+relocations. All 15,106 English spelling comparisons matched,
+as did 76,437 heteronym key probes and 16,908,288 checks of
+operator lengths and spoken names.
+
 #### Names and phrase codes
 
 Storing feature names, locale metadata and voice labels inline
