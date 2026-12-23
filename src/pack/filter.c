@@ -2275,11 +2275,11 @@ static bool next_letter(const gap_index *index, uint32_t code, uint16_t *prev)
    At most 42 BMP scalars fit in a one-byte length-prefixed output row. */
 CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_t *pos,
                                           uint8_t *dst, const clarus_pk_col *cd, uint32_t rows,
-                                          gap_index *letters, bool grouped)
+                                          gap_index *letters, bool grouped, clarus_suffix_ranks *history)
 {
     uint16_t word[SORTED_MAX];
     gap_scan scan = { 0 };
-    size_t cursor[GAP_GROUPS], limit[GAP_GROUPS];
+    size_t cursor[GAP_GROUPS + SUFFIX_GROUPS], limit[GAP_GROUPS + SUFFIX_GROUPS];
     unsigned last = 0;
     size_t p = *pos, used = 0;
 
@@ -2322,6 +2322,20 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
     if (2u * distinct > size - end)
         return false;
     *pos = end + 2u * distinct;
+    if (history) {
+        size_t sizes = *pos;
+        if (size - sizes < 4u * SUFFIX_GROUPS)
+            return false;
+        *pos += 4u * SUFFIX_GROUPS;
+        for (unsigned k = 0; k < SUFFIX_GROUPS; k++) {
+            uint32_t len = fl_rd32(src + sizes + 4u * k);
+            if (len > size - *pos)
+                return false;
+            cursor[GAP_GROUPS + k] = *pos;
+            *pos += len;
+            limit[GAP_GROUPS + k] = *pos;
+        }
+    }
     for (uint32_t r = 0; r < rows; r++) {
         if (p == stop)
             return false;
@@ -2361,8 +2375,20 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
         for (; i < n; i++) {
             uint32_t rank;
 
-            if (!fl_rd_uleb(src, size, pos, &rank) || rank >= distinct)
+            if (history) {
+                unsigned k = GAP_GROUPS + clarus_suffix_group(i, n);
+                unsigned bucket = clarus_suffix_bucket(i ? word[i - 1] : 0, i + 1u == n);
+                uint16_t *recent = history[bucket];
+                uint32_t code;
+                if (!fl_rd_uleb(src, limit[k], &cursor[k], &code))
+                    return false;
+                rank = code < SUFFIX_RECENT ? recent[code] - 1u : code - SUFFIX_RECENT;
+                if (rank >= distinct)
+                    return false;
+                clarus_remember_suffix(recent, code, rank);
+            } else if (!fl_rd_uleb(src, size, pos, &rank) || rank >= distinct) {
                 return false;
+            }
             word[i] = fl_rd16(alphabet + 2u * rank);
         }
         last = n;
@@ -2407,7 +2433,8 @@ CLARUS_NOINLINE static bool decode_sorted(const uint8_t *src, size_t size, size_
         data[start] = (uint8_t)(used - start - 1u);
     }
     if (grouped) {
-        for (unsigned k = 0; k < GAP_GROUPS; k++)
+        unsigned groups = GAP_GROUPS + (history ? SUFFIX_GROUPS : 0u);
+        for (unsigned k = 0; k < groups; k++)
             if (cursor[k] != limit[k])
                 return false;
     }
@@ -2669,9 +2696,18 @@ CLARUS_NOINLINE static int unfilter_table_v2(const uint8_t *src, size_t enc_len,
                     if (!letters)
                         return CLARUS_E_NOMEM;
                 }
+                clarus_suffix_ranks *history = NULL;
+                if (cm == TCOL_BLOCKED_SUFFIX) {
+                    history = calloc(SUFFIX_BUCKETS, sizeof *history);
+                    if (!history) {
+                        free(letters);
+                        return CLARUS_E_NOMEM;
+                    }
+                }
                 size_t start = pos;
                 bool valid = decode_sorted(src, enc_len, &pos, dst, &cd, nrow, letters,
-                                           cm == TCOL_BLOCKED_GROUPED);
+                                           cm == TCOL_BLOCKED_GROUPED || history, history);
+                free(history);
                 free(letters);
                 if (!valid)
                     return CLARUS_E_DATA;

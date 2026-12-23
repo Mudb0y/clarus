@@ -2103,6 +2103,34 @@ to 5.52, 8.00 to 8.01 and 7.51 to 7.65 ms. Anonymous memory was
 unchanged. All dictionary keys, prefix matches, readings, values and
 1,297,321 connection costs matched.
 
+#### Reusing familiar spelling suffixes
+
+The last two characters of a longer entry often form a word in their
+own right. Of the 75,733 final characters stored as suffix ranks in
+four-character Mandarin entries, 52,632 end a shorter listed word.
+The [suffix filter](FORMATS.md#31-embedded-language-families)
+remembers the last 16 continuations of a character, distinguishing
+final letters from internal ones. The decoder uses 128 KiB during
+loading. It needs no second copy of the word list.
+
+| Suffix ranks after compression | Japanese | Mandarin |
+|---|---:|---:|
+| Ordinary frequency order | 139,920 | 255,514 |
+| Recent ranks in spelling order | 131,551 | 235,896 |
+| Recent ranks in four position groups including lengths | 129,738 | 232,412 |
+
+With half as much history the two columns cost about 4 KB more.
+Doubling it saved about 2.7 KB. Grouping by preceding character
+alone took 123,426 and 241,576 bytes before paying for the offsets
+of 4,808 and 6,426 groups.
+
+Against `1e30ce9` the Japanese family saved 10,084 bytes and
+Mandarin saved 22,964. The native library fell to 8,092,952 bytes.
+In 15 paired rounds on one CPU, first use went from 370.6 to 379.6
+ms for Japanese, 208.0 to 210.3 for zh-CN and 205.7 to 208.4 for
+zh-TW. Warm medians changed by at most 0.10 ms and anonymous memory
+after opening fell by one 4 KiB page per process.
+
 #### Coding Mandarin word tags
 
 The [paired tag stream](FORMATS.md#31-embedded-language-families)

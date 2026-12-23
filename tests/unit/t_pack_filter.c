@@ -2120,6 +2120,68 @@ static void test_ranked(void)
     free(cf);
 }
 
+static void test_suffix(void)
+{
+    /* Each word changes its initial letter. The a in the last word
+       has recently ended in a and before that in b. Pick the older b.
+       The internal a's keep a separate history. */
+    static const char words[] = "\005abaab" "\005baaaa" "\003cab";
+    static const uint8_t codes[] = { 1, 16, 17, 16, 0, 0, 16, 17, 16, 16, 0 };
+    enum { BODY = 4098 + 4 * GAP_GROUPS, GAPS = 4 + BODY + 2,
+           LEN = 50 + 10 + 3 + GAPS + 4 + 16 + sizeof codes };
+    uint8_t raw[56] = { 0 }, out[sizeof raw], *cf = calloc(LEN, 1);
+    CHECK(cf != NULL);
+    put32(raw, 3);
+    put32(raw + 4, 1);
+    put32(raw + 8, CLARUS_PK_TABLE_V2);
+    put32(raw + 12, 16);
+    raw[16] = CLARUS_PK_COL_BLOCKED;
+    raw[17] = 2;
+    put32(raw + 20, 32);
+    put32(raw + 24, 36);
+    put32(raw + 28, sizeof words - 1);
+    memcpy(raw + 36, words, sizeof words - 1);
+
+    memcpy(cf, CLARUS_PK_FILT_MAGIC, 4);
+    put32(cf + 4, 1);
+    cf[8] = CLARUS_PK_CODEC_TABLE_V2;
+    put32(cf + 9, 36 + sizeof words - 1);
+    put32(cf + 13, LEN - 17);
+    memcpy(cf + 17, raw, 32);
+    cf[49] = TCOL_BLOCKED_SUFFIX;
+    put32(cf + 50, 3);
+    put32(cf + 54, GAPS);
+    put16(cf + 58, 2);
+    cf[60] = cf[61] = 5;
+    cf[62] = 3;
+    put32(cf + 63, BODY);
+    uint8_t *letters = cf + 67;
+    memset(letters, 1, 4098);
+    letters[512] = 0x81;
+    letters[513] = 4;
+    letters[2049] = 0x81;
+    letters[2050] = 16;
+    uint8_t *sizes = cf + 63 + GAPS + 4;
+    memcpy(sizes - 4, "a\0b\0", 4);
+    put32(sizes, 1);
+    put32(sizes + 4, 6);
+    put32(sizes + 8, 2);
+    put32(sizes + 12, 2);
+    memcpy(sizes + 16, codes, sizeof codes);
+    fuzz_cf01(cf, LEN, raw, sizeof raw, 300);
+    /* Empty history slot, out-of-alphabet literal and bad group lengths. */
+    sizes[16] = 2;
+    CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
+    sizes[16] = 18;
+    CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
+    sizes[16] = 1;
+    put32(sizes + 12, 3);
+    CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
+    put32(sizes + 12, 1);
+    CHECK_EQ(clarus_pk_unfilter(cf, LEN, out, sizeof out), CLARUS_E_DATA);
+    free(cf);
+}
+
 /* Three rows of CODE64 costs. The last row refers to row zero, the last
    column to column one. Include negative residuals and wrap in both directions. */
 static void test_matrix(void)
@@ -2789,6 +2851,7 @@ int main(void)
     test_hex_keys();
     test_length_columns();
     test_ranked();
+    test_suffix();
     test_matrix();
     test_lex_v2();
     test_nonrhotic();

@@ -2005,6 +2005,41 @@ static bool rank_gaps(const fbuf *pairs, const fbuf *initial, const fbuf *spans,
     return fits;
 }
 
+/* Spelling suffixes arrive as triples of character, history bucket
+   and group. Compare ordinary frequency ranks with recent neighbours
+   after including the four stream lengths. */
+static void rank_suffixes(const fbuf *tail, const letter_frequency *hist, fbuf *ranks, uint8_t *mode)
+{
+    fbuf parts[SUFFIX_GROUPS] = { 0 }, trial = { 0 };
+    clarus_suffix_ranks *history = calloc(SUFFIX_BUCKETS, sizeof *history);
+    if (!history)
+        return;
+    for (size_t j = 0; j < tail->len; j += 5) {
+        const uint8_t *p = tail->data + j;
+        unsigned rank = hist[dcf_rd16(p)].count;
+        uint16_t *recent = history[dcf_rd16(p + 2)];
+        unsigned at = 0;
+        while (at < SUFFIX_RECENT && recent[at] != rank + 1u)
+            at++;
+        fb_put_uleb(&parts[p[4]], at < SUFFIX_RECENT ? at : SUFFIX_RECENT + rank);
+        clarus_remember_suffix(recent, at, rank);
+    }
+    free(history);
+    for (unsigned k = 0; k < SUFFIX_GROUPS; k++)
+        fb_put32(&trial, (uint32_t)parts[k].len);
+    for (unsigned k = 0; k < SUFFIX_GROUPS; k++) {
+        fb_put_bytes(&trial, parts[k].data, parts[k].len);
+        free(parts[k].data);
+    }
+    if (trial.len < ranks->len && stored_size(trial.data, trial.len) < stored_size(ranks->data, ranks->len)) {
+        free(ranks->data);
+        *ranks = trial;
+        *mode = TCOL_BLOCKED_SUFFIX;
+    } else {
+        free(trial.data);
+    }
+}
+
 /* Neighbours in a sorted UTF-8 column often share only *part* of a
    multibyte character. At the first differing scalar we can predict the
    direction of the change, then code the remaining letters by frequency.
@@ -2066,6 +2101,8 @@ static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t
         for (; i < n; i++) {
             hist[word[i]].count++;
             fb_put16(&tail, word[i]);
+            fb_put16(&tail, (uint16_t)clarus_suffix_bucket(i ? word[i - 1] : 0, i + 1u == n));
+            fb_put(&tail, (uint8_t)clarus_suffix_group(i, n));
         }
         memcpy(prev, word, n * sizeof *word);
         last = n;
@@ -2083,13 +2120,15 @@ static bool encode_sorted(const uint8_t *src, size_t size, uint32_t rows, size_t
     /* Reuse the count field for the inverse map. The sorted codes stay intact. */
     for (unsigned i = 0; i < distinct; i++)
         hist[hist[i].code].count = i;
-    for (size_t i = 0; i < tail.len; i += 2)
+    for (size_t i = 0; i < tail.len; i += 5)
         fb_put_uleb(&ranks, hist[dcf_rd16(tail.data + i)].count);
     size_t fixed = SORTED_HEADER + spans.len + 2u * distinct + ranks.len;
     if (fixed + gaps.len >= limit)
         goto done;
     *mode = TCOL_BLOCKED_SORTED;
     bool use_rank = rank_gaps(&pairs, &initial, &spans, limit - fixed, &ranked, mode);
+    if (*mode == TCOL_BLOCKED_GROUPED)
+        rank_suffixes(&tail, hist, &ranks, mode);
     const fbuf *codes = use_rank ? &ranked : &gaps;
     fb_put32(out, (uint32_t)spans.len);
     fb_put32(out, (uint32_t)codes->len);

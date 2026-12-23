@@ -102,12 +102,14 @@ enum {
     TCOL_ALTERNATES       = 11,
     TCOL_PAIRED           = 12,
     TCOL_BLOCKED_GROUPED  = 13,
-    TCOL_TAGS             = 14
+    TCOL_TAGS             = 14,
+    TCOL_BLOCKED_SUFFIX   = 15
 };
 
 static inline bool clarus_sorted_column(unsigned mode)
 {
-    return mode == TCOL_BLOCKED_SORTED || mode == TCOL_BLOCKED_RANKED || mode == TCOL_BLOCKED_GROUPED;
+    return mode == TCOL_BLOCKED_SORTED || mode == TCOL_BLOCKED_RANKED ||
+           mode == TCOL_BLOCKED_GROUPED || mode == TCOL_BLOCKED_SUFFIX;
 }
 
 /* Only canonical uppercase text can be represented as a number
@@ -186,6 +188,32 @@ static inline void clarus_tag_starts(const uint8_t *high, uint32_t rows,
 
 /* A row of BMP scalars always fits a single-byte ULEB length. */
 enum { SORTED_MAX = 127 / 3 };
+
+/* A character often has the same neighbours in different compounds.
+   Keep the last 16 distinct ranks after it, separating final letters
+   from internal ones. A collision only changes which ranks are recent. */
+enum { SUFFIX_BUCKETS = 4096, SUFFIX_RECENT = 16, SUFFIX_GROUPS = 4 };
+typedef uint16_t clarus_suffix_ranks[SUFFIX_RECENT];
+
+static inline unsigned clarus_suffix_bucket(unsigned prev, bool final)
+{
+    return (prev * 97u + !final) % SUFFIX_BUCKETS;
+}
+
+static inline unsigned clarus_suffix_group(unsigned i, unsigned n)
+{
+    return 2u * (i > 2) + (i + 1u < n);
+}
+
+/* Zero means unused. Ranks start at zero and the alphabet size is u16. */
+static inline void clarus_remember_suffix(clarus_suffix_ranks recent, unsigned at, unsigned rank)
+{
+    if (at >= SUFFIX_RECENT)
+        at = SUFFIX_RECENT - 1;
+    for (; at; at--)
+        recent[at] = recent[at - 1];
+    recent[0] = (uint16_t)(rank + 1u);
+}
 
 /* In a FRONT column each block starts with a full spelling. On
    success advance to the following entry and return this suffix. */

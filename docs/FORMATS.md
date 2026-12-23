@@ -314,6 +314,23 @@ in spelling order. The reader remembers where the prefix ends and
 its group, so it only scans each span once per depth. All groups
 must end exactly on their respective limits.
 
+**Remembering spelling suffixes.** Mode `TCOL_BLOCKED_SUFFIX` (15)
+keeps the groups of mode 13. After the suffix alphabet, four u32le
+byte lengths precede four runs of ULEB128 suffix codes. At zero-based
+letter position i, use run 0 for final letters and 1 for internal
+letters. Add 2 if i exceeds 2. Consume all four runs exactly.
+
+Decode the suffix letters in spelling order. The preceding character
+is the previous BMP code point in this word, or zero at position zero.
+Its value times 97 plus one for an internal letter, modulo 4,096,
+selects a list of the 16 most recent ranks, initially empty. A code
+below 16 selects a populated slot, most recent first. Otherwise
+subtract 16 to obtain the original alphabet rank. Move a selected
+rank to the front, or insert a literal at the front and discard any
+seventeenth rank. Neither copied prefixes nor change codes touch
+these lists. The loader releases the 128 KiB of history after this
+column.
+
 **Looking up compressed spellings.** The Japanese and Mandarin
 dictionaries can keep sorted keys in `CLARUS_PK_COL_FRONT` (5). The
 standalone packs still expose UTF-8 cells. The compiler tests that
