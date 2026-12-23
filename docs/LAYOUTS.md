@@ -350,6 +350,23 @@ relocations. All 15,106 English spelling comparisons matched,
 as did 76,437 heteronym key probes and 16,908,288 checks of
 operator lengths and spoken names.
 
+#### Sharing date fields
+
+The letters after `date` in the [reader names](../src/utt/utt.c)
+give the positions of day, month and year. The annotation lexer,
+SSML translator and English, German and French number readers now
+use the same 11 spellings. SSML takes only the eight multi-field
+forms. Each language keeps its own validation and reading order.
+For example, French expands a two-digit year in a complete date
+but reads it literally when only a month and year are present.
+
+Against `bb53cf4`, the native library fell from 8,001,112 to
+7,999,144 bytes and the pinned Linux build from 7,997,016 to
+7,995,064. Across five locales, 85 additional annotation and SSML
+comparisons matched all 26,921,334 WAV bytes and 750,104 event
+bytes, including invalid fields and short years on both sides
+of the 29/30 cutoff.
+
 #### Mandarin reading cues
 
 The [Mandarin reader](../lang/zh/src/lex.c) now groups actual characters

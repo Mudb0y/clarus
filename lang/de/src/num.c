@@ -1270,52 +1270,38 @@ static int num_of(const uint8_t *s, size_t n)
 
 static int say_date_field(nb *b, int kind, const uint8_t *s, const size_t from[], const size_t len[], int nf)
 {
-    /* kind: positions of day, month, year in the given order; -1 for none */
-    int pos_d = -1, pos_m = -1, pos_y = -1, rc;
+    clarus_date_fields f = clarus_date_order(kind);
+    int rc;
     int day = 0, month = 0;
     const uint8_t *y = NULL;
     size_t yn = 0;
 
-    switch (kind) {
-    case CLARUS_SA_DATE_MDY: pos_m = 0; pos_d = 1; pos_y = 2; break;
-    case CLARUS_SA_DATE_DMY: pos_d = 0; pos_m = 1; pos_y = 2; break;
-    case CLARUS_SA_DATE_YMD: pos_y = 0; pos_m = 1; pos_d = 2; break;
-    case CLARUS_SA_DATE_YDM: pos_y = 0; pos_d = 1; pos_m = 2; break;
-    case CLARUS_SA_DATE_MY: pos_m = 0; pos_y = 1; break;
-    case CLARUS_SA_DATE_YM: pos_y = 0; pos_m = 1; break;
-    case CLARUS_SA_DATE_MD: pos_m = 0; pos_d = 1; break;
-    case CLARUS_SA_DATE_DM: pos_d = 0; pos_m = 1; break;
-    case CLARUS_SA_DATE_D: pos_d = 0; break;
-    case CLARUS_SA_DATE_M: pos_m = 0; break;
-    case CLARUS_SA_DATE_Y: pos_y = 0; break;
-    default: return 0;
-    }
-    if ((pos_d >= nf) || (pos_m >= nf) || (pos_y >= nf))
+    if (!f.count || nf < f.count)
         return 0;
-    if (pos_d >= 0) {
-        day = num_of(s + from[pos_d], len[pos_d]);
+    if (f.day >= 0) {
+        day = num_of(s + from[f.day], len[f.day]);
         if (day < 1 || day > 31)
             return 0;
     }
-    if (pos_m >= 0) {
-        month = num_of(s + from[pos_m], len[pos_m]);
+    if (f.month >= 0) {
+        month = num_of(s + from[f.month], len[f.month]);
         if (month < 1 || month > 12)
             return 0;
     }
-    if (pos_y >= 0) {
-        y = s + from[pos_y];
-        yn = len[pos_y];
+    if (f.year >= 0) {
+        y = s + from[f.year];
+        yn = len[f.year];
     }
-    if (pos_d >= 0) {
+    if (f.day >= 0) {
         char dd[4];
 
         snprintf(dd, sizeof dd, "%d", day);
         if ((rc = ordinal(b, (const uint8_t *)dd, strlen(dd), "er")) != 0)
             return rc;
     }
-    if (pos_m >= 0 && (rc = month_name(b, month)) != 0)
+    if (f.month >= 0 && (rc = month_name(b, month)) != 0)
         return rc;
-    if (pos_y >= 0)
+    if (f.year >= 0)
         return say_number(b, y, yn, false, b->fe != NULL && clarus_front_state(b->fe)->number_mode == 1);
     return 0;
 }

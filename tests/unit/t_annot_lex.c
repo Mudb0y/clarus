@@ -211,16 +211,30 @@ int main(void)
             { "`datemd[3/4]", CLARUS_SA_DATE_MD }, { "`datedm[3/4]", CLARUS_SA_DATE_DM }, { "`dated[3]", CLARUS_SA_DATE_D },
             { "`datem[3]", CLARUS_SA_DATE_M }, { "`datey[1999]", CLARUS_SA_DATE_Y }, { "`time[3:45]", CLARUS_SA_TIME },
             { "`timehms24[15:45:10]", CLARUS_SA_TIME } };
+        for (int kind = 0; kind <= CLARUS_SA_TIME; kind++)
+            CHECK(memchr(clarus_sayas_name[kind], 0, sizeof clarus_sayas_name[kind]) != NULL);
         for (size_t i = 0; i < CLARUS_COUNT(R); i++) {
             int n = lex(R[i].s, &c);
             const char *open = strchr(R[i].s, '[');
+            clarus_date_fields f = clarus_date_order(R[i].kind);
 
             CHECK_EQ(n, (int)strlen(R[i].s));
             CHECK_EQ(c.kind, CLARUS_C_SAYAS);
             CHECK_EQ(c.value, R[i].kind);
             CHECK_EQ(c.len, strlen(open) - 2);
             CHECK(memcmp(c.ptr, open + 1, c.len) == 0);
+            if (strncmp(R[i].s, "`date", 5) == 0) {
+                const char *order = R[i].s + 5;
+
+                CHECK_EQ(f.count, open - order);
+                for (int j = 0; j < f.count; j++)
+                    CHECK_EQ(order[j] == 'd' ? f.day : order[j] == 'm' ? f.month : f.year, j);
+            } else {
+                CHECK_EQ(f.count, 0);
+            }
         }
+        CHECK_EQ(clarus_date_order(-1).count, 0);
+        CHECK_EQ(clarus_date_order(CLARUS_SA_TIME + 1).count, 0);
         CHECK_EQ(lex("`ord[5], x", &c), 7);
         refused("`ord[]");  refused("`ord[5");  refused("`ord");  refused("`ordx[5]");
         prefix("`ord [5]", 4, CLARUS_C_NOP, 0, 0);     /* the keyword is swallowed without a sound */

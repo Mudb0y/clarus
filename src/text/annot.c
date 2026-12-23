@@ -185,19 +185,11 @@ static int lex_voice_param(const clarus_annot_env *env, const uint8_t *p, const 
 
 static int reader_kind(const uint8_t *kw, size_t n)
 {
-    static const struct { const char *name; int kind; } R[] = {
-        { "ord", CLARUS_SA_ORD }, { "card", CLARUS_SA_CARD }, { "tel", CLARUS_SA_TEL }, { "telpunc", CLARUS_SA_TELPUNC },
-        { "cur", CLARUS_SA_CUR }, { "bool", CLARUS_SA_BOOL }, { "datemdy", CLARUS_SA_DATE_MDY },
-        { "datedmy", CLARUS_SA_DATE_DMY }, { "dateymd", CLARUS_SA_DATE_YMD }, { "dateydm", CLARUS_SA_DATE_YDM },
-        { "datemy", CLARUS_SA_DATE_MY }, { "dateym", CLARUS_SA_DATE_YM }, { "datemd", CLARUS_SA_DATE_MD },
-        { "datedm", CLARUS_SA_DATE_DM }, { "dated", CLARUS_SA_DATE_D }, { "datem", CLARUS_SA_DATE_M },
-        { "datey", CLARUS_SA_DATE_Y } };
-
-    if (n >= 4 && memcmp(kw, "time", 4) == 0)
+    if (n >= 4 && memcmp(kw, clarus_sayas_name[CLARUS_SA_TIME], 4) == 0)
         return CLARUS_SA_TIME;
-    for (size_t i = 0; i < CLARUS_COUNT(R); i++)
-        if (strlen(R[i].name) == n && memcmp(R[i].name, kw, n) == 0)
-            return R[i].kind;
+    for (int i = 0; i < CLARUS_SA_TIME; i++)
+        if (strlen(clarus_sayas_name[i]) == n && memcmp(clarus_sayas_name[i], kw, n) == 0)
+            return i;
     return -1;
 }
 

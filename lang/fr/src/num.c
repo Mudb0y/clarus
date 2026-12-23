@@ -920,67 +920,6 @@ int fl_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
         if (n >= 4 && (txt[0] == 't' || txt[0] == 'T'))
             return say_now(fe, &o, "oui");
         return say_now(fe, &o, "non");
-    case CLARUS_SA_DATE_DMY: case CLARUS_SA_DATE_MDY: case CLARUS_SA_DATE_YMD: case CLARUS_SA_DATE_YDM:
-        if (nn >= 3) {
-            unsigned day, mon, year;
-            size_t ylen;
-
-            switch (kind) {
-            case CLARUS_SA_DATE_DMY: day = num[0], mon = num[1], year = num[2], ylen = len[2]; break;
-            case CLARUS_SA_DATE_MDY: mon = num[0], day = num[1], year = num[2], ylen = len[2]; break;
-            case CLARUS_SA_DATE_YMD: year = num[0], mon = num[1], day = num[2], ylen = len[0]; break;
-            default:              year = num[0], day = num[1], mon = num[2], ylen = len[0]; break;
-            }
-            if (ylen <= 2)
-                year += year < 30 ? 2000u : 1900u;
-            if (mon >= 1 && mon <= 12) {
-                emit_day(d, &o, day);
-                month_name(d, mon, &o);
-                emit_unsigned(d, &o, year);
-                return flush(fe, &o);
-            }
-        }
-        break;
-    case CLARUS_SA_DATE_MY: case CLARUS_SA_DATE_YM:
-        if (nn >= 2) {
-            unsigned mon = kind == CLARUS_SA_DATE_MY ? num[0] : num[1], year = kind == CLARUS_SA_DATE_MY ? num[1] : num[0];
-
-            if (mon >= 1 && mon <= 12) {
-                month_name(d, mon, &o);
-                emit_unsigned(d, &o, year);
-                return flush(fe, &o);
-            }
-        }
-        break;
-    case CLARUS_SA_DATE_MD: case CLARUS_SA_DATE_DM:
-        if (nn >= 2) {
-            unsigned mon = kind == CLARUS_SA_DATE_MD ? num[0] : num[1], day = kind == CLARUS_SA_DATE_MD ? num[1] : num[0];
-
-            if (mon >= 1 && mon <= 12) {
-                emit_day(d, &o, day);
-                month_name(d, mon, &o);
-                return flush(fe, &o);
-            }
-        }
-        break;
-    case CLARUS_SA_DATE_D:
-        if (nn >= 1) {
-            emit_day(d, &o, num[0]);
-            return flush(fe, &o);
-        }
-        break;
-    case CLARUS_SA_DATE_M:
-        if (nn >= 1 && num[0] >= 1 && num[0] <= 12) {
-            month_name(d, num[0], &o);
-            return flush(fe, &o);
-        }
-        break;
-    case CLARUS_SA_DATE_Y:
-        if (nn >= 1) {
-            emit_unsigned(d, &o, num[0]);
-            return flush(fe, &o);
-        }
-        break;
     case CLARUS_SA_TIME:
         if (nn >= 1) {
             char hs[16];
@@ -993,8 +932,27 @@ int fl_say_as(clarus_front *fe, int kind, const uint8_t *txt, size_t n)
             return flush(fe, &o);
         }
         break;
-    default:
-        break;
+    default: {
+        clarus_date_fields f = clarus_date_order(kind);
+
+        if (!f.count || nn < f.count)
+            break;
+        if (f.month >= 0 && (num[f.month] < 1 || num[f.month] > 12))
+            break;
+        if (f.day >= 0)
+            emit_day(d, &o, num[f.day]);
+        if (f.month >= 0)
+            month_name(d, num[f.month], &o);
+        if (f.year >= 0) {
+            unsigned year = num[f.year];
+
+            /* Only a complete date expands a short year. */
+            if (f.count == 3 && len[f.year] <= 2)
+                year += year < 30 ? 2000u : 1900u;
+            emit_unsigned(d, &o, year);
+        }
+        return flush(fe, &o);
+    }
     }
     /* telephone numbers and what the other readers do not know: the text, as text */
     return clarus_front_emit_text(fe, txt, n, 0) < 0 ? CLARUS_E_NOMEM : 0;

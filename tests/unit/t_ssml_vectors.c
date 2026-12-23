@@ -176,6 +176,17 @@ int main(void)
         " `card[12] `card[1x]");
     run(EN, S("<say-as interpret-as=\"number\">123</say-as>"), " `ord[123]");
     run(EN, S("<say-as interpret-as=\"date\" format=\"MDY\"> 3/9/26 </say-as>"), " `datemdy[3/9/26]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"dmy\"> 9/3/26 </say-as>"), " `datedmy[9/3/26]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"ymd\"> 26/3/9 </say-as>"), " `dateymd[26/3/9]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"ydm\"> 26/9/3 </say-as>"), " `dateydm[26/9/3]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"my\"> 3/26 </say-as>"), " `datemy[3/26]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"ym\"> 26/3 </say-as>"), " `dateym[26/3]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"md\"> 3/9 </say-as>"), " `datemd[3/9]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"dm\"> 9/3 </say-as>"), " `datedm[9/3]");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"d\"> 9 </say-as>"), " 9 ");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"m\"> 3 </say-as>"), " 3 ");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"y\"> 26 </say-as>"), " 26 ");
+    run(EN, S("<say-as interpret-as=\"date\" format=\"dym\"> 9/26/3 </say-as>"), " 9/26/3 ");
     run(EN, S("<say-as interpret-as=\"date\">3/9/26</say-as>"), "3/9/26");
     run(EN, S("<say-as interpret-as=\"vxml:boolean\"> TRUE </say-as>"), " `bool[true]");
     run(EN, S("<say-as interpret-as=\"vxml:currency\"> $5 </say-as>"), " `cur[$5]");

@@ -15,6 +15,7 @@
  * Layer 4.
  */
 #include "ssml/ssml_int.h"
+#include "utt/ctl.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -469,14 +470,14 @@ static void open_say_as(reader *r, frame *f, const ssml_tok *t)
     } else if (KIND("vxml:time")) {
         open = " `time[";
     } else if (KIND("date")) {
-        static const char *const fm[] = { "mdy", "ymd", "dmy", "ydm", "my", "md", "dm", "ym" };
-        size_t i;
+        /* SSML accepts only the multi-field date formats. */
         f->sa = SA_NONE;
-        for (i = 0; fmt.present && i < CLARUS_COUNT(fm); i++)
-            if (ssml_ieq(fmt.t.p, fmt.t.len, fm[i])) {
-                snprintf(dbuf, sizeof dbuf, " `date%s[", fm[i]);
+        for (int i = CLARUS_SA_DATE_MDY; fmt.present && i <= CLARUS_SA_DATE_DM; i++)
+            if (ssml_ieq(fmt.t.p, fmt.t.len, clarus_sayas_name[i] + 4)) {
+                snprintf(dbuf, sizeof dbuf, " `%s[", clarus_sayas_name[i]);
                 open = dbuf;
                 f->sa = SA_TRIM;
+                break;
             }
     } else if (KIND("vxml:boolean")) {
         f->sa = SA_BOOL;

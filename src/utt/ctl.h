@@ -147,6 +147,15 @@ typedef enum clarus_sayas_kind {
     CLARUS_SA_TIME
 } clarus_sayas_kind;
 
+/* The letters after "date" are the order of the fields in the input. Each language
+   decides which values it accepts and how to speak them. Missing fields have index -1. */
+extern const char clarus_sayas_name[CLARUS_SA_TIME + 1][8];
+typedef struct clarus_date_fields {
+    int day, month, year, count;
+} clarus_date_fields;
+
+clarus_date_fields clarus_date_order(int kind);    /* count is zero for a non-date reader */
+
 typedef struct clarus_ctl {
     uint16_t    kind;       /* clarus_ctl_kind                                                          */
     uint16_t    form;       /* clarus_ctl_form; CLARUS_F_ABS for every kind that is not a voice setting    */

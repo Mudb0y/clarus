@@ -2111,33 +2111,21 @@ int en_try_number(clarus_front *fe, const clarus_tok *tok)
 
 static int say_dates(nr *r, int kind, const uint8_t *s, size_t n)
 {
-    static const struct { int kind; const char *order; } D[] = {
-        { CLARUS_SA_DATE_MDY, "mdy" }, { CLARUS_SA_DATE_DMY, "dmy" }, { CLARUS_SA_DATE_YMD, "ymd" }, { CLARUS_SA_DATE_YDM, "ydm" },
-        { CLARUS_SA_DATE_MY, "my" },   { CLARUS_SA_DATE_YM, "ym" },   { CLARUS_SA_DATE_MD, "md" },   { CLARUS_SA_DATE_DM, "dm" },
-        { CLARUS_SA_DATE_D, "d" },     { CLARUS_SA_DATE_M, "m" },     { CLARUS_SA_DATE_Y, "y" }
-    };
-    const char *ord = NULL;
-    const uint8_t *mo = NULL, *da = NULL, *ye = NULL;
-    size_t mn = 0, dn = 0, yn = 0;
+    clarus_date_fields f = clarus_date_order(kind);
     runs R;
 
-    for (size_t q = 0; q < sizeof D / sizeof D[0]; q++)
-        if (D[q].kind == kind) ord = D[q].order;
-    if (ord == NULL) return CLARUS_E_NOSYS;
-    if (strlen(ord) == 1) {
+    if (!f.count) return CLARUS_E_NOSYS;
+    if (f.count == 1) {
         if (!all_digits(s, n)) return CLARUS_E_ARG;
         R.k = 1;
         R.p[0] = s;
         R.n[0] = n;
-    } else if (!split_runs(s, n, "/-", &R) || (size_t)R.k != strlen(ord)) {
+    } else if (!split_runs(s, n, "/-", &R) || R.k != f.count) {
         return CLARUS_E_ARG;
     }
-    for (int q = 0; q < R.k; q++) {
-        if (ord[q] == 'm') mo = R.p[q], mn = R.n[q];
-        else if (ord[q] == 'd') da = R.p[q], dn = R.n[q];
-        else ye = R.p[q], yn = R.n[q];
-    }
-    if (mo != NULL) {
+    if (f.month >= 0) {
+        const uint8_t *mo = R.p[f.month];
+        size_t mn = R.n[f.month];
         unsigned m = mn <= 2 ? (unsigned)value_of(mo, mn) : 0;
         char key[5] = { 'n', ':', 0, 0, 0 };
         size_t len;
@@ -2150,12 +2138,17 @@ static int say_dates(nr *r, int kind, const uint8_t *s, size_t n)
         if (name == NULL) return CLARUS_E_DATA;
         TRY(put_n(r, name, len));
     }
-    if (da != NULL) {
+    if (f.day >= 0) {
+        const uint8_t *da = R.p[f.day];
+        size_t dn = R.n[f.day];
+
         if (dn > 2) return CLARUS_E_ARG;
-        if (mo == NULL && ye == NULL) TRY(say_value(r, da, dn));
+        if (f.count == 1) TRY(say_value(r, da, dn));
         else TRY(say_ord_value(r, da, dn));
     }
-    if (ye != NULL) {
+    if (f.year >= 0) {
+        const uint8_t *ye = R.p[f.year];
+        size_t yn = R.n[f.year];
         uint8_t y4[4];
 
         if (yn != 2 && yn != 4) return CLARUS_E_ARG;
