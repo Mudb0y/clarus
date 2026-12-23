@@ -792,6 +792,18 @@ all 15 languages under QEMU. In a separate build, adding one
 reading of *bass clarinet* in both dialects. The fish sentence and
 *bass player* retained their original audio.
 
+### Japanese connection costs
+
+The [connection cost matrix](FORMATS.md#31-embedded-language-families)
+contains 1,128 distinct rows of 1,139 costs each. Scoring differences
+against the chosen column pairs and then the chosen row pairs saved
+6,315 bytes in an isolated table trial. Using only adjacent differences
+at full width saved 4,896 bytes. Comparing absolute values instead of
+differences added more than 250 KB. The refined search runs only in the
+compiler and keeps the existing decoder. It saved 7,313 bytes across
+the stored family compared with `70087c2`. The library shrank by 7,312
+bytes to 9,411,160.
+
 ### Sharing Japanese accent fields
 
 The compiled Japanese dictionary has 325,144 spellings and 425,189

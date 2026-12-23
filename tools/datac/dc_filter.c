@@ -1175,39 +1175,40 @@ done:
     return ok;
 }
 
-/* A dictionary of equal-length CODE64 vectors can be a cost matrix (Japanese
-   connection costs). Learn which earlier row has the most similar changes
-   across columns, and independently the same for columns. Sampling a fixed
-   number of slopes bounds the search and ignores constant row/column biases.
-   The score approximates the bit length of the signed residual. */
+/* Seed column parents with adjacent differences. Then score the
+   actual residuals, first across rows and finally across columns.
+   Bound each search by the cost of 96 samples at the maximum axis
+   length. On the Japanese table the refinement visits every slope. */
 static void matrix_parents(const uint16_t *v, uint32_t n, uint32_t width,
-                           uint32_t stride, uint32_t step, uint16_t *parents)
+                           uint32_t stride, uint32_t step, uint16_t *parents,
+                           const uint16_t *other)
 {
-    enum { SAMPLES = 96 };
-    int32_t *slopes = dc_grow(NULL, (size_t)n * SAMPLES * sizeof *slopes);
-    /* Each slope lies in [-65535,65535]. */
-    uint8_t *cost = dc_grow(NULL, 2u * 65536u);
+    uint32_t samples = other ? (96u * 4096u * 4096u) / (n * n) : 96u;
+    if (samples >= width)
+        samples = width - 1u;
+    int16_t *slopes = dc_grow(NULL, (size_t)n * samples * sizeof *slopes);
+    uint8_t *cost = dc_grow(NULL, 32769);
 
     cost[0] = 0;
-    for (uint32_t i = 1; i < 2u * 65536u; i++)
+    for (uint32_t i = 1; i <= 32768; i++)
         cost[i] = (uint8_t)(1 + cost[i >> 1]);
     for (uint32_t i = 0; i < n; i++) {
         const uint16_t *row = v + i * stride;
-        int32_t *cur = slopes + i * SAMPLES;
+        int16_t *cur = slopes + i * samples;
         uint32_t best = UINT32_MAX;
 
-        for (uint32_t k = 0; k < SAMPLES; k++) {
-            uint32_t j = (k * (width - 1u) / SAMPLES) * step;
-
-            cur[k] = row[j + step] - row[j];
+        for (uint32_t k = 0; k < samples; k++) {
+            uint32_t j = 1u + k * (width - 1u) / samples;
+            uint32_t q = other ? other[j] : j - 1u;
+            cur[k] = clarus_wrap16(row[j * step] - row[q * step]);
         }
         parents[i] = 0;
         for (uint32_t p = 0; p < i; p++) {
-            const int32_t *ref = slopes + p * SAMPLES;
+            const int16_t *ref = slopes + p * samples;
             uint32_t score = 0;
 
-            for (uint32_t k = 0; k < SAMPLES; k++)
-                score += cost[abs(cur[k] - ref[k])];
+            for (uint32_t k = 0; k < samples && score < best; k++)
+                score += cost[abs(clarus_wrap16(cur[k] - ref[k]))];
             if (score < best) {
                 best = score;
                 parents[i] = (uint16_t)p;
@@ -1246,8 +1247,9 @@ static bool encode_matrix(const uint8_t *offsets, const uint8_t *pool,
         }
         v[k] = (uint16_t)((a << 12) | (b << 6) | c);
     }
-    matrix_parents(v, rows, cols, cols, 1, rp);
-    matrix_parents(v, cols, rows, 1, cols, cp);
+    matrix_parents(v, cols, rows, 1, cols, cp, NULL);
+    matrix_parents(v, rows, cols, cols, 1, rp, cp);
+    matrix_parents(v, cols, rows, 1, cols, cp, rp);
     fb_put16(out, (uint16_t)cols);
     for (uint32_t i = 1; i < rows; i++)
         fb_put16(out, rp[i]);

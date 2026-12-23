@@ -316,9 +316,14 @@ weight the decoder must have consumed the entire stream and returned
 to state `2^23`. The loader can defer an unused locale's stream.
 
 **Cost matrices.** The table filter recognises dictionaries of equal-width rows of three-character
-CODE64 values, including the Japanese connection costs. It samples 96 adjacent differences
-along each axis and chooses an earlier row and column with similar differences. For row
-`i` and column `j` with parents `p` and `q`, the prediction is
+CODE64 values, including the Japanese connection costs. The compiler samples up to
+96 adjacent differences to choose an earlier column with similar differences.
+It then chooses earlier rows using those column pairs and refines the column
+choices using the selected row pairs. The score sums the bit lengths of
+absolute residuals after wrapping to signed 16 bits. Each pass samples at
+most `floor(96 * 4096² / n²)` differences per candidate on an axis of length
+`n`. This covers every pair on the other axis in the shipped table.
+For row `i` and column `j` with parents `p` and `q`, the prediction is
 
 ```text
 M[p,j] + M[i,q] - M[p,q]
