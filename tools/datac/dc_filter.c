@@ -11,6 +11,7 @@
 #include "base/utf8.h"
 #include "datac_int.h"
 #include "dc_align.h"
+#include "dc_kana.h"
 #include "pack/clm_int.h"
 #include "pack/filter.h"
 #include "pack/lex_prefix.h"
@@ -3343,6 +3344,48 @@ fail:
 
 /* Work from the author's UTF-8 spellings and the independently
    compiled readings. The runtime decoder gets only compressed keys. */
+typedef struct kana_input {
+    const uint8_t *next;
+    size_t left;
+    uint16_t word[SORTED_MAX];
+    unsigned count;
+} kana_input;
+
+static bool kana_begin(kana_input *in, const clarus_pk_table *source, size_t source_size,
+                       const clarus_pk_table *table, size_t size, uint32_t r)
+{
+    size_t bytes;
+    const uint8_t *key = clarus_pk_table_cell(source, source_size, r, 0, &bytes);
+    in->next = clarus_pk_table_cell(table, size, r, 1, &in->left);
+    if (!key || !in->next)
+        return false;
+    in->count = 0;
+    for (size_t p = 0; p < bytes;) {
+        uint32_t cp;
+        p += clarus_utf8_next(key + p, bytes - p, &cp);
+        if (in->count == SORTED_MAX || !cp || cp > UINT16_MAX)
+            return false;
+        in->word[in->count++] = (uint16_t)cp;
+    }
+    return in->count != 0;
+}
+
+static const uint8_t *kana_next(kana_input *in, unsigned *n)
+{
+    if (in->left < CLARUS_PK_ANALYSIS)
+        return NULL;
+    *n = dcf_rd16(in->next) >> CLARUS_PK_CLASS_BITS;
+    if (*n > 31 || *n > in->left - CLARUS_PK_ANALYSIS)
+        return NULL;
+    const uint8_t *s = in->next + CLARUS_PK_ANALYSIS;
+    for (unsigned j = 0; j < *n; j++)
+        if (s[j] < 32 || s[j] >= 128)
+            return NULL;
+    in->next = s + *n;
+    in->left -= *n + CLARUS_PK_ANALYSIS;
+    return s;
+}
+
 static bool encode_kana(const clarus_pk_table *source, size_t source_size,
                         const clarus_pk_table *table, size_t size, fbuf *out)
 {
@@ -3354,39 +3397,22 @@ static bool encode_kana(const clarus_pk_table *source, size_t source_size,
     if (!recent)
         return false;
     for (uint32_t r = 0; r < table->nrow; r++) {
-        size_t bytes, len;
-        const uint8_t *key = clarus_pk_table_cell(source, source_size, r, 0, &bytes);
-        const uint8_t *row = clarus_pk_table_cell(table, size, r, 1, &len);
-        uint16_t word[SORTED_MAX];
-        unsigned count = 0;
-        if (!key || !row)
+        kana_input in;
+        if (!kana_begin(&in, source, source_size, table, size, r))
             goto done;
-        for (size_t p = 0; p < bytes;) {
-            uint32_t cp;
-            p += clarus_utf8_next(key + p, bytes - p, &cp);
-            if (count == SORTED_MAX || cp > UINT16_MAX)
-                goto done;
-            word[count++] = (uint16_t)cp;
-        }
-        unsigned suffix = 0;
+        const uint16_t *word = in.word;
+        unsigned count = in.count, suffix = 0;
         while (suffix < count && clarus_field_kana(word[count - suffix - 1]))
             suffix++;
-        for (size_t at = 0; at < len;) {
-            if (len - at < CLARUS_PK_ANALYSIS)
+        while (in.left) {
+            unsigned n;
+            const uint8_t *s = kana_next(&in, &n);
+            if (!s)
                 goto done;
-            unsigned n = dcf_rd16(row + at) >> CLARUS_PK_CLASS_BITS;
-            at += CLARUS_PK_ANALYSIS;
-            const uint8_t *s = row + at;
-            if (n > len - at)
-                goto done;
-            at += n;
             if (!n) {
                 fb_put(out, 255);
                 continue;
             }
-            for (unsigned i = 0; i < n; i++)
-                if (s[i] < 32)
-                    goto done;
 
             /* Code 1 copies the complete kana ending. Otherwise give
                the exact number of matching final characters plus one. */
@@ -3430,26 +3456,195 @@ done:
     return ok;
 }
 
+typedef struct kana_output {
+    clarus_kana_prior prior;
+    fbuf heads, extra;
+} kana_output;
+
+/* One byte names a single changed position. Multiple changes share
+   the same list of per-character indices as the general case. */
+static void kana_emit(kana_output *out, const kana_book *book, const uint16_t *word, unsigned len,
+                      const uint8_t *reading, unsigned n, const uint8_t *ends)
+{
+    uint8_t ranks[SORTED_MAX];
+    if (!n) {
+        fb_put(&out->heads, KANA_EMPTY);
+        return;
+    }
+    if (!ends)
+        goto literal;
+    for (unsigned i = 0; i < len; i++) {
+        const kana_row *r = book->rows + word[i];
+        unsigned v = kana_find(r, reading + ends[i], ends[i + 1] - ends[i]);
+        if (v == r->n || v >= KANA_OPTIONS)
+            goto literal;
+        ranks[i] = (uint8_t)v;
+    }
+    unsigned head = KANA_DEFAULT;
+    for (unsigned i = 0; i < len; i++) {
+        unsigned last = clarus_kana_previous(&out->prior, i, word[i]);
+        unsigned rank = ranks[i];
+        out->prior.rank[i] = (uint8_t)rank;
+        unsigned choice = rank == last ? 0 : rank < last ? rank + 1 : rank;
+        if (choice) {
+            unsigned code = KANA_DEFAULT + i * 16 + choice;
+            head = head == KANA_DEFAULT && code <= 255 ? code : KANA_LIST;
+        }
+        ranks[i] = (uint8_t)choice;
+    }
+    out->prior.length = len;
+    fb_put(&out->heads, (uint8_t)head);
+    if (head == KANA_LIST)
+        fb_put_bytes(&out->extra, ranks, len);
+    return;
+
+literal:
+    fb_put(&out->heads, KANA_LITERAL);
+    fb_put(&out->extra, (uint8_t)n);
+    fb_put_bytes(&out->extra, reading, n);
+}
+
+/* Both the raw spelling and all symbols in the reading come from
+   the independently verified table. During collection only pointers
+   into that immutable table need to be kept. */
+static bool kana_pass(const clarus_pk_table *source, size_t source_size,
+                      const clarus_pk_table *table, size_t size, const kana_book *basis,
+                      kana_book *collect, kana_output *out)
+{
+    for (uint32_t r = 0; r < table->nrow; r++) {
+        kana_input in;
+        if (!kana_begin(&in, source, source_size, table, size, r))
+            return false;
+        uint16_t *word = in.word;
+        unsigned count = in.count;
+        for (unsigned i = 0; i < count; i++)
+            word[i] = clarus_kana_key(word[i]);
+        while (in.left) {
+            unsigned n;
+            const uint8_t *s = kana_next(&in, &n);
+            if (!s)
+                return false;
+            if (!basis) {
+                kana_seed(collect, word, count, s, n);
+                continue;
+            }
+            uint8_t ends[SORTED_MAX + 1];
+            bool partition = n && kana_partition(basis, word, count, s, n, ends);
+            if (out) {
+                kana_emit(out, collect, word, count, s, n, partition ? ends : NULL);
+            } else if (partition) {
+                for (unsigned j = 0; j < count; j++)
+                    kana_record(collect->rows + word[j], s + ends[j], ends[j + 1] - ends[j]);
+            }
+        }
+    }
+    return true;
+}
+
+static bool encode_kana_parts(const clarus_pk_table *source, size_t source_size,
+                              const clarus_pk_table *table, size_t size, fbuf *out)
+{
+    kana_book *basis = NULL, *book = NULL;
+    kana_output codes = { 0 };
+    bool ok = false;
+
+    /* Seed the single-kanji readings, then refine the assignments
+       once with the readings seen in compounds. */
+    for (unsigned pass = 0; pass < 3; pass++) {
+        kana_free(basis);
+        basis = book;
+        book = calloc(1, sizeof *book);
+        if (!book || !kana_pass(source, source_size, table, size, basis, book, NULL))
+            goto done;
+        kana_order_book(book);
+    }
+    if (!kana_pass(source, source_size, table, size, basis, book, &codes))
+        goto done;
+
+    unsigned prev = 0, keys = 0;
+    fb_put32(out, 0);
+    for (unsigned i = 1; i < 65536; i++) {
+        if (!book->rows[i].n)
+            continue;
+        if (++keys > KANA_KEYS)
+            goto done;
+        unsigned delta = i - prev;
+        if (delta < 128) {
+            fb_put(out, (uint8_t)delta);
+        } else {
+            fb_put(out, 128);
+            fb_put16(out, (uint16_t)delta);
+        }
+        prev = i;
+    }
+    for (unsigned i = 1; i < 65536; i++) {
+        kana_row *r = book->rows + i;
+        if (r->n)
+            fb_put(out, (uint8_t)(r->n < KANA_OPTIONS ? r->n : KANA_OPTIONS));
+    }
+    size_t start = out->len;
+    for (unsigned i = 1; i < 65536; i++) {
+        kana_row *r = book->rows + i;
+        for (unsigned j = 0; j < r->n && j < KANA_OPTIONS; j++) {
+            const kana_option *opt = &r->option[j];
+            if (!opt->len) {
+                fb_put(out, 128);
+            } else {
+                fb_put(out, (uint8_t)(128 + opt->text[0]));
+                fb_put_bytes(out, opt->text + 1, opt->len - 1);
+            }
+        }
+    }
+    size_t bytes = out->len - start;
+    if (!keys || bytes > UINT16_MAX)
+        goto done;
+    dcf_wr32(out->data, keys | ((uint32_t)bytes << 16));
+    fb_put_bytes(out, codes.heads.data, codes.heads.len);
+    fb_put_bytes(out, codes.extra.data, codes.extra.len);
+    ok = true;
+
+done:
+    kana_free(basis);
+    kana_free(book);
+    free(codes.heads.data);
+    free(codes.extra.data);
+    return ok;
+}
+
 static void choose_kana(const uint8_t *source, size_t source_size, const uint8_t *small,
                         size_t size, fbuf *filtered, const dictionary_fields *field)
 {
     const clarus_pk_table *table = (const clarus_pk_table *)small;
     const clarus_pk_col *col = (const clarus_pk_col *)(small + table->pool);
-    fbuf kana = { 0 }, trial = { 0 };
+    fbuf kana = { 0 }, parts = { 0 }, trial = { 0 };
+    const fbuf *best = NULL;
+    unsigned mode = 0;
 
     if (!field->length || col[0].mode != CLARUS_PK_COL_FRONT ||
         col[1].mode != CLARUS_PK_COL_ANALYSES)
         return;
-    if (!encode_kana((const clarus_pk_table *)source, source_size, table, size, &kana))
-        goto done;
     size_t start = field->length + 4u;
     size_t n = dcf_rd32(filtered->data + field->length);
-    if (kana.len >= n || stored_size(kana.data, kana.len) >= stored_size(filtered->data + start, n))
+    size_t cost = stored_size(filtered->data + start, n);
+    if (encode_kana((const clarus_pk_table *)source, source_size, table, size, &kana) && kana.len < n) {
+        size_t stored = stored_size(kana.data, kana.len);
+        if (stored < cost) {
+            cost = stored;
+            mode = FMODE_KANA_ENDING;
+            best = &kana;
+        }
+    }
+    if (encode_kana_parts((const clarus_pk_table *)source, source_size, table, size, &parts) &&
+        parts.len < n && stored_size(parts.data, parts.len) < cost) {
+        mode = FMODE_KANA_PARTS;
+        best = &parts;
+    }
+    if (!best)
         goto done;
     fb_put_bytes(&trial, filtered->data, field->length);
-    trial.data[field->mode] = FMODE_KANA_ENDING;
-    fb_put32(&trial, (uint32_t)kana.len);
-    fb_put_bytes(&trial, kana.data, kana.len);
+    trial.data[field->mode] = (uint8_t)mode;
+    fb_put32(&trial, (uint32_t)best->len);
+    fb_put_bytes(&trial, best->data, best->len);
     fb_put_bytes(&trial, filtered->data + start + n, filtered->len - start - n);
     if (verify_section_codec(CLARUS_PK_CODEC_TABLE_V2, small, (uint32_t)size,
                              trial.data, trial.len, NULL, 0, NULL, 0)) {
@@ -3461,6 +3656,7 @@ static void choose_kana(const uint8_t *source, size_t source_size, const uint8_t
 done:
     free(trial.data);
     free(kana.data);
+    free(parts.data);
 }
 
 /* Rank each dictionary separately. Assigning small numbers to the

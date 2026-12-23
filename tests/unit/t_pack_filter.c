@@ -1280,6 +1280,38 @@ static void test_kana_endings(void)
         CHECK_EQ(clarus_pk_unfilter(cf, sizeof cf, out, sizeof out), CLARUS_E_DATA);
         cf[at] = kana[bad[i][0]];
     }
+
+    /* The same readings, this time using lists for ネ, ハ, モ, 日.
+       Choose the second option ニチ for 日 and reuse that choice in
+       the same position. A literal leaves the previous choices intact. */
+    static const uint8_t parts[] = {
+        4, 0, 6, 0, 128, 0xcd, 0x30, 2, 19, 128, 3, 0x35,
+        1, 1, 1, 2,
+        128 + 77, 128 + 79, 128 + 98, 128 + 75, 128 + 75, 65,
+        KANA_DEFAULT + 1, KANA_DEFAULT, KANA_LITERAL, KANA_LIST,
+        3, 75, 65, 98, 0, 0, 0
+    };
+    uint8_t mapped[sizeof cf - sizeof kana + sizeof parts];
+    memcpy(mapped, cf, PAGE);
+    put32(mapped + 13, sizeof mapped - 17);
+    mapped[FIELDS + 8] = FMODE_KANA_PARTS;
+    put32(mapped + PAGE, sizeof parts);
+    memcpy(mapped + PAGE + 4, parts, sizeof parts);
+    memcpy(mapped + PAGE + 4 + sizeof parts, cf + TAIL, sizeof cf - TAIL);
+    fuzz_cf01(mapped, sizeof mapped, raw, sizeof raw, 1600);
+
+    /* Missing key, overflowing key gap, bad count, missing fragment
+       start, position outside the spelling, unknown rank and bad tail. */
+    static const uint8_t invalid[][2] = {
+        { 7, 0 }, { 11, 255 }, { 12, 16 }, { 16, 77 }, { 22, KANA_DEFAULT + 16 + 1 },
+        { 22, KANA_DEFAULT + 2 }, { 26, 7 }, { 27, 128 }, { 32, 1 }
+    };
+    for (unsigned i = 0; i < CLARUS_COUNT(invalid); i++) {
+        unsigned at = PAGE + 4 + invalid[i][0];
+        mapped[at] = invalid[i][1];
+        CHECK_EQ(clarus_pk_unfilter(mapped, sizeof mapped, out, sizeof out), CLARUS_E_DATA);
+        mapped[at] = parts[invalid[i][0]];
+    }
 }
 
 static void test_grouped_tail(void)

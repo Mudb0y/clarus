@@ -1787,6 +1787,42 @@ library measured 9,594,968 bytes. The decoder and alignment cost
 538 bytes, leaving a net saving of 90,624. This benefits both the
 reference and editable builds.
 
+### Sharing Japanese readings across spellings
+
+The [character reading lists](FORMATS.md#31-embedded-language-families)
+keep 22,150 choices for 5,817 normalized characters. For example, the
+same character 食 can supply タ in 食べる or ショク in a compound. A
+short reading with a matching written ending helps establish the
+initial choices. The compiler counts fragments across compounds,
+then refines their assignment once. The loader never infers which
+reading is correct. The compact table still contains the original
+1,144,569 kana in the same order.
+
+| Encoding of a Japanese analysis | Count |
+|---|---:|
+| Absent reading | 158,525 |
+| Default choices, including the previous selection at the same position | 188,065 |
+| One changed choice | 59,906 |
+| Explicit list of choices | 14,031 |
+| Literal reading | 4,662 |
+
+The decoder uses the same temporary allocation as the earlier ending
+codec. A mask for each group of 32 code points and a running count
+locate the list for a character. A previous selection for that
+character at the same position goes to the front of the list. This
+helps adjacent forms with different endings. The original, ending
+and fragment columns took 262,563, 223,240 and 137,491 bytes respectively
+when compressed in isolation.
+
+Against `470a0cd`, the Japanese family saved 85,534 bytes and
+the native library fell from 8,594,296 to 8,510,040. In 20 paired
+rounds pinned to one CPU with 24 warm repeats, first use went
+from 313.0 to 316.1 ms and warm speech from 5.29 to 5.40 ms.
+Anonymous memory stayed at 8,728 KiB after opening and 10,240 KiB
+after speech. A 13-round comparison during other builds showed
+a 31 ms startup increase. The larger delay did not persist when
+we reversed the starting order after those builds finished.
+
 ### Choosing the release build
 
 These trials predate the [ordered row formats](#release-measurements).

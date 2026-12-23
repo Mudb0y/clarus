@@ -234,7 +234,8 @@ enum {
     FMODE_UTF8_PAGE = 6,
     FMODE_COST_DELTA = 7,
     FMODE_KANA_ENDING = 8,
-    FMODE_COST_PAIRS = 9
+    FMODE_COST_PAIRS = 9,
+    FMODE_KANA_PARTS = 10
 };
 
 /* A high bit starts a field and 255 is reserved for an empty field. */
@@ -247,6 +248,33 @@ static inline uint8_t clarus_field_kana(unsigned cp)
     if (cp >= 0x3041 && cp <= 0x3096)
         cp += 0x60;
     return cp >= 0x30a0 && cp <= 0x30ff ? (uint8_t)(cp - 0x3080) : 0;
+}
+
+/* Character readings use the same normalized key for the two kana
+   scripts. A choice is the position in this character's frequency list.
+   Move the previous choice for the same position to the front. */
+enum {
+    KANA_KEYS = 8192, KANA_OPTIONS = 15, KANA_MASKS = 65536 / 32,
+    KANA_EMPTY = 0, KANA_LITERAL = 1, KANA_LIST = 2, KANA_DEFAULT = 3
+};
+
+static inline uint16_t clarus_kana_key(unsigned cp)
+{
+    uint8_t c = clarus_field_kana(cp);
+    return c ? (uint16_t)(0x3080 + c) : (uint16_t)cp;
+}
+
+typedef struct clarus_kana_prior {
+    unsigned length;
+    uint16_t key[SORTED_MAX];
+    uint8_t rank[SORTED_MAX];
+} clarus_kana_prior;
+
+static inline unsigned clarus_kana_previous(clarus_kana_prior *prev, unsigned i, uint16_t key)
+{
+    unsigned v = i < prev->length && prev->key[i] == key ? prev->rank[i] : 0;
+    prev->key[i] = key;
+    return v;
 }
 
 /* The last character of a stem often has the same two-kana reading

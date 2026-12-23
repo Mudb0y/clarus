@@ -489,9 +489,40 @@ first. After every nonempty reading with a written stem and at least
 two pronounced stem characters, move the last two pronounced stem
 characters to the front, dropping the oldest if necessary. Finally
 append the copied ending. Reject missing pairs, invalid lengths and
-readings outside 1…31 characters. The compiler tests both reading
-streams with the family LZMA settings and checks the chosen result
-against the complete compact table.
+readings outside 1…31 characters.
+
+**Reading fragments.** The same spelling and reading columns also
+allow `FMODE_KANA_PARTS` (10). The [compiler](../tools/datac/dc_kana.h)
+normalizes hiragana as above and collects readings for words containing
+one kanji and matching kana. It then finds a minimum-cost partition of
+each reading across the written characters. Another pass takes the
+frequencies from compounds into account. Each character keeps at most
+15 choices. The decoder only needs these choices and the selected
+indices. Partitions are for compression and do not claim to mark
+linguistic boundaries.
+
+The first two little-endian 16-bit integers give the number of characters
+(up to 8,192) and the fragment pool size in bytes. Character keys are
+in ascending order, given as positive differences from the previous
+key, starting at zero. Values 1…127 fit one byte. A byte of 128
+introduces a little-endian 16-bit difference. One byte per key then
+gives its number of choices. The pool follows in key order. Mark the
+first byte of each fragment with bit 7 and use 128 alone for the empty
+fragment. All other symbols are katakana bytes 32…127.
+
+Read a column of one header per analysis, then a column of extra data.
+Header 0 gives an absent reading. Header 1 takes a byte length and
+literal reading from the extra data. Header 2 takes a choice byte per
+written character. For higher headers subtract 3 and use the high
+nibble as a character position and the low nibble as its choice.
+Other positions use choice zero. Choices index the frequency list
+with the preceding selection moved to the front when the same
+character occurs at the same position in the previous aligned entry.
+Absent and literal readings leave those selections intact.
+
+The compiler compares the original, ending and fragment encodings
+with the family LZMA settings and checks the chosen result against
+the complete compact table.
 
 **Spelling weights.** Codec `WEIGHTS` (8) applies to version 3 `lts`
 sections when the first ten matrices all use weights in −32…31. The
