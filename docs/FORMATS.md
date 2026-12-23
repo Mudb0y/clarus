@@ -779,6 +779,28 @@ The pronunciation column holds, in order,
    that many packed phones. It consumes no list indices and leaves no
    reusable alignment.
 
+An optional rANS stream replaces columns 4 and 5 together. Its size
+occupies the unused tag length at offset 36. If nonzero, its bytes
+follow the spelling column, before column 1. The pronunciation length
+at offset 40 excludes this stream. List counts, choices and escapes
+are unchanged. The compiler compares the two compressed sizes and
+verifies the selected representation against the original dictionary.
+
+The stream interleaves each drop with the ranks that follow it. Zero
+bits count up to the desired value. Stop on a one or at 15, whichever
+comes first. A list index also stops at the last available choice, so
+a single-choice letter needs no bits. For shared prefixes of 1–14
+letters, drop zero stays zero, dropping the whole prefix uses code one
+and other positive drops use their value plus one. Literal readings
+still use an escape.
+
+The [integer coder](../src/pack/tree.c) counts drops by shared length
+and by the letters around the spelling change. For ranks it uses the
+spelling context, remaining length, previous phone, earlier rank in
+the overlap and whether a primary stress mark has already occurred.
+Counts start afresh at each dictionary. The decoder rejects a truncated
+stream, unused bytes or an incorrect terminal state.
+
 The decoder reconstructs the original packed readings before applying
 the 16-word block boundaries. A British-first load can walk this same
 stream directly to obtain the inputs to its pronunciation rewrites.

@@ -2976,6 +2976,7 @@ typedef struct letter_row {
 } letter_row;
 
 typedef struct letter_output {
+    clarus_letter_stream *stream;
     fbuf keep, ranks, extra;
     uint32_t readings, symbols, literals;
 } letter_output;
@@ -3022,6 +3023,8 @@ static bool letter_pass(const uint8_t *lex, letter_row *rows, letter_output *out
             return false;
         if (!align_phones(c.word, c.len, phone, n, parts)) {
             if (out) {
+                if (out->stream)
+                    clarus_letter_drop(out->stream, c.word, c.len, shared, LX_LITERAL);
                 letter_code(&out->keep, out->readings++, LX_LITERAL, &out->extra);
                 fb_put(&out->extra, (uint8_t)n);
                 fb_put_bytes(&out->extra, phone, n);
@@ -3034,8 +3037,15 @@ static bool letter_pass(const uint8_t *lex, letter_row *rows, letter_output *out
         unsigned keep = 0;
         while (aligned && keep < shared && !memcmp(parts + keep, prev + keep, sizeof *parts))
             keep++;
-        if (out)
+        unsigned used = 0;
+        if (out) {
             letter_code(&out->keep, out->readings++, shared - keep, &out->extra);
+            if (out->stream) {
+                clarus_letter_drop(out->stream, c.word, c.len, shared, shared - keep);
+                for (unsigned i = 0; i < keep; i++)
+                    used += parts[i].n;
+            }
+        }
         for (unsigned i = keep; i < c.len; i++) {
             unsigned group = clarus_letter_group(c.word, c.len, i);
             if (group >= LX_CONTEXTS)
@@ -3047,6 +3057,10 @@ static bool letter_pass(const uint8_t *lex, letter_row *rows, letter_output *out
             if (out) {
                 if (rank == row->n || out->symbols == UINT32_MAX)
                     return false;
+                if (out->stream) {
+                    clarus_letter_rank(out->stream, c.word, c.len, i, group, phone, used, row->n, rank);
+                    used += parts[i].n;
+                }
                 letter_code(&out->ranks, out->symbols++, rank, &out->extra);
             } else {
                 if (rank == row->n) {
@@ -3082,6 +3096,9 @@ static bool encode_letters(const fbuf *lex, const fbuf *compact, fbuf *out, uint
         if (rows[i].n > 1)
             qsort(rows[i].choices, rows[i].n, sizeof(letter_choice), letter_choice_order);
     }
+    /* A bounded trial can fail without losing the nibble representation. */
+    if (lex->len <= SIZE_MAX / 2)
+        clarus_letter_open(&codes.stream, NULL, 2 * lex->len);
     if (total > UINT16_MAX || !letter_pass(lex->data, rows, &codes))
         goto done;
 
@@ -3097,8 +3114,22 @@ static bool encode_letters(const fbuf *lex, const fbuf *compact, fbuf *out, uint
             fb_put_bytes(out, p->phone, 2);
         }
     }
+    size_t tail = out->len;
     fb_put_bytes(out, codes.keep.data, codes.keep.len);
     fb_put_bytes(out, codes.ranks.data, codes.ranks.len);
+    if (codes.stream) {
+        size_t bytes = out->len - tail;
+        uint8_t *trial = malloc(bytes);
+        size_t n = trial ? clarus_letter_flush(codes.stream, trial, bytes) : 0;
+        if (n && n < bytes && stored_size(trial, n) < stored_size(out->data + tail, bytes)) {
+            memmove(out->data + start + n, out->data + start, tail - start);
+            memcpy(out->data + start, trial, n);
+            dcf_wr32(out->data + 36, (uint32_t)n);
+            out->len = tail + n;
+            start += n;
+        }
+        free(trial);
+    }
     fb_put_bytes(out, codes.extra.data, codes.extra.len);
     if (out->len >= compact->len)
         goto done;
@@ -3110,6 +3141,7 @@ done:
     for (unsigned i = 0; i < LX_CONTEXTS; i++)
         free(rows[i].choices);
     free(rows);
+    clarus_letter_close(codes.stream);
     free(codes.keep.data);
     free(codes.ranks.data);
     free(codes.extra.data);

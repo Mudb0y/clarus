@@ -1920,6 +1920,40 @@ respectively. Anonymous memory after opening British English fell
 from 3,532 to 3,304 KiB as the deferred US dictionary is smaller.
 The two decoded dictionaries and every lookup stayed identical.
 
+#### Compressing letter choices with the spelling
+
+At 25,545 boundaries between readings the first phone agrees but its
+stress mark changes. A shared spelling can still have a long sequence
+of new choices. Forcing the longest possible prefix added 16,498 bytes
+in an isolated alignment trial. Adjusting alignment costs according
+to how often choices occurred saved only 479 bytes.
+
+The [optional choice stream](FORMATS.md#31-embedded-language-families)
+uses the current spelling, earlier phone, overlap with the preceding
+word and position relative to primary stress. It encodes the exact
+choice among recorded fragments. A letter with just one choice needs
+no rank. The compiler compares compressed sizes with the original
+four-bit columns. The isolated US pronunciation column fell from
+176,704 to 116,214 compressed bytes, including 104,922 bytes for the
+interleaved codes. The English family LZMA1 stream went from 541,190
+to 480,712 bytes. Against `259d9c9` the all-language native library
+went from 8,202,600 to 8,143,592 bytes.
+
+The extra 134,936 bytes of temporary counters and state on x86-64
+last for one dictionary load. Computing the four hash bases once per
+index increased the library by 304 bytes and improved loading time.
+In 19 paired rounds on one core, first use went from 189.4 to 247.8 ms
+for en-US and 198.1 to 259.8 ms for en-GB. Warm medians were 4.55
+to 4.58 and 3.15 to 3.20 ms. Anonymous memory after opening stayed
+at 3,164 KiB for en-US and fell from 3,328 to 3,072 KiB for en-GB.
+
+In a further 13 paired rounds, opening en-GB after en-US took
+141.8 and 141.2 ms. Opening en-US after en-GB reads the US choices
+again, taking 142.0 and 203.4 ms. This tradeoff keeps the ability
+to defer the full US dictionary. The combined resident totals for
+the two orders stayed unchanged. All 268,588 readings, their tags
+and their variants matched the originals in both orders.
+
 ### British dictionary defaults
 
 The [non-rhotic defaults](FORMATS.md#31-embedded-language-families)

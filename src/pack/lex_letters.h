@@ -16,6 +16,22 @@ enum {
     LX_ESCAPE = 15
 };
 
+/* The optional probability stream only codes the existing choice
+   numbers. The compiler and reader use the same spelling and phones
+   up to the current letter, including any copied prefix. */
+typedef struct clarus_letter_stream clarus_letter_stream;
+int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t len);
+void clarus_letter_close(clarus_letter_stream *s);
+bool clarus_letter_done(const clarus_letter_stream *s);
+unsigned clarus_letter_drop(clarus_letter_stream *s, const uint8_t *word, unsigned len,
+                            unsigned shared, unsigned drop);
+unsigned clarus_letter_rank(clarus_letter_stream *s, const uint8_t *word, unsigned len,
+                            unsigned i, unsigned group, const uint8_t *phone, unsigned n,
+                            unsigned choices, unsigned rank);
+#ifdef CLARUS_HOST_TOOL
+size_t clarus_letter_flush(clarus_letter_stream *s, uint8_t *dst, size_t capacity);
+#endif
+
 static inline unsigned clarus_letter(uint8_t c)
 {
     if (c == '\'')

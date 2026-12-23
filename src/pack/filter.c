@@ -2927,6 +2927,7 @@ bool clarus_lex_read(clarus_lex_pron *p)
    fragments. The common choices fit in four bits. Counted columns
    keep both the spelling and rank streams sequential. */
 struct lex_letters {
+    clarus_letter_stream *stream;
     uint16_t offset[LX_CONTEXTS + 1];
     const uint8_t *parts, *keep, *ranks, *extra, *end;
     uint32_t entry, entries, used, symbols;
@@ -2941,44 +2942,52 @@ struct lex_letters {
     uint8_t word[LX_GRAPHEMES];
 };
 
-static bool lex_letters_open(struct lex_letters *a, const uint8_t *src, size_t size)
+static int lex_letters_open(struct lex_letters *a, const uint8_t *src, size_t size)
 {
+    a->stream = NULL;
     if (size < 44 || fl_rd32(src + 4) != CLARUS_LX_PREFIX_VERSION)
-        return false;
+        return CLARUS_E_DATA;
     uint32_t words = fl_rd32(src + 32), bytes = fl_rd32(src + 40);
-    if ((uint64_t)words + bytes != size - 44 || bytes < 4 + LX_CONTEXTS)
-        return false;
+    uint32_t coded = fl_rd32(src + 36);
+    if ((uint64_t)words + coded + bytes != size - 44 || bytes < 4 + LX_CONTEXTS)
+        return CLARUS_E_DATA;
     a->words = src + 44;
     a->size = words;
     a->pos = a->variants = a->len = 0;
     a->aligned = a->lengths[0] = 0;
     a->entry = a->used = 0;
     a->entries = fl_rd32(src + 16);
-    const uint8_t *p = a->words + words;
+    const uint8_t *p = a->words + words + coded;
     a->symbols = fl_rd32(p);
     unsigned total = 0;
     a->offset[0] = 0;
     for (unsigned i = 0; i < LX_CONTEXTS; i++) {
         total += p[4 + i];
         if (total > UINT16_MAX)
-            return false;
+            return CLARUS_E_DATA;
         a->offset[i + 1] = (uint16_t)total;
     }
     size_t keep = a->entries / 2 + (a->entries & 1u);
     size_t ranks = a->symbols / 2 + (a->symbols & 1u);
+    if (coded)
+        keep = ranks = 0;
     if (4u + LX_CONTEXTS + 3u * total + (uint64_t)keep + ranks > bytes)
-        return false;
+        return CLARUS_E_DATA;
     a->parts = p + 4 + LX_CONTEXTS;
     a->keep = a->parts + 3u * total;
     a->ranks = a->keep + keep;
     a->extra = a->ranks + ranks;
     a->end = p + bytes;
-    return true;
+    return coded ? clarus_letter_open(&a->stream, a->words + words, coded) : CLARUS_E_OK;
 }
 
-static unsigned lex_nibble(struct lex_letters *a, const uint8_t *column, uint32_t index)
+static unsigned lex_nibble(const uint8_t *column, uint32_t index)
 {
-    unsigned v = (column[index >> 1] >> ((index & 1u) * 4)) & 15u;
+    return (column[index >> 1] >> ((index & 1u) * 4)) & 15u;
+}
+
+static unsigned lex_choice(struct lex_letters *a, unsigned v)
+{
     if (v != LX_ESCAPE)
         return v;
     return a->extra < a->end ? *a->extra++ : 256u;
@@ -2986,9 +2995,12 @@ static unsigned lex_nibble(struct lex_letters *a, const uint8_t *column, uint32_
 
 static bool lex_letters_read(struct lex_letters *a, const uint8_t *word, unsigned len, unsigned shared)
 {
-    if (a->entry == a->entries || len > LX_GRAPHEMES)
+    if (a->entry == a->entries || len > LX_GRAPHEMES || shared > len)
         return false;
-    unsigned drop = lex_nibble(a, a->keep, a->entry++);
+    unsigned drop = a->stream ? clarus_letter_drop(a->stream, word, len, shared, 0)
+                              : lex_nibble(a->keep, a->entry);
+    a->entry++;
+    drop = lex_choice(a, drop);
     uint8_t *phone = a->reading.phone;
     if (drop == LX_LITERAL) {
         if (a->extra == a->end)
@@ -3002,15 +3014,20 @@ static bool lex_letters_read(struct lex_letters *a, const uint8_t *word, unsigne
         a->extra += n;
         return true;
     }
-    if (drop > shared || shared > len || shared - drop > a->aligned)
+    if (drop > shared || shared - drop > a->aligned)
         return false;
     unsigned keep = shared - drop, n = a->lengths[keep];
     for (unsigned i = keep; i < len; i++) {
         unsigned group = clarus_letter_group(word, len, i);
         if (group >= LX_CONTEXTS || a->used == a->symbols)
             return false;
-        unsigned rank = lex_nibble(a, a->ranks, a->used++);
-        unsigned at = a->offset[group] + rank;
+        unsigned choices = a->offset[group + 1] - a->offset[group];
+        if (!choices)
+            return false;
+        unsigned rank = a->stream ? clarus_letter_rank(a->stream, word, len, i, group, phone, n, choices, 0)
+                                  : lex_nibble(a->ranks, a->used);
+        a->used++;
+        unsigned at = a->offset[group] + lex_choice(a, rank);
         if (at >= a->offset[group + 1])
             return false;
         const uint8_t *p = a->parts + 3u * at;
@@ -3029,7 +3046,8 @@ static bool lex_letters_read(struct lex_letters *a, const uint8_t *word, unsigne
 
 static bool lex_letters_done(const struct lex_letters *a)
 {
-    return a->entry == a->entries && a->used == a->symbols && a->extra == a->end;
+    return a->entry == a->entries && a->used == a->symbols && a->extra == a->end &&
+           (!a->stream || clarus_letter_done(a->stream));
 }
 
 /* A high bit starts a word. The next two bits count alternate
@@ -3251,8 +3269,9 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
     len_wfc  = fl_rd32(src + 32u);
     len_tags = fl_rd32(src + 36u);
     len_pfc  = fl_rd32(src + 40u);
+    bool aligned = t->letters && !t->base.src;
     uint32_t counts = compact ? 0 : nword;
-    if ((compact && len_tags) || (uint64_t)len_wfc + counts + len_tags + len_pfc != enc_len - 44u)
+    if ((compact && !aligned && len_tags) || (uint64_t)len_wfc + counts + len_tags + len_pfc != enc_len - 44u)
         return CLARUS_E_DATA;
 
     wfc_p  = src + 44u;
@@ -3261,7 +3280,8 @@ static int lex_v2_with(const uint8_t *src, size_t enc_len, uint8_t *dst, size_t 
     pfc_p  = tags_p + len_tags;
     t->target.src = pfc_p;
     t->target.size = len_pfc;
-    bool aligned = t->letters && !t->base.src;
+    if (aligned)
+        tpos = len_tags;  /* optional choice stream consumed by lex_letters_read */
     t->target.compact = compact && !t->base.src && !aligned;
     t->target.pos = t->target.len = 0;
     t->ops = NULL;
@@ -3421,16 +3441,17 @@ CLARUS_NOINLINE static int unfilter_lex_v2(const uint8_t *src, size_t enc_len, u
             t->letters = CLARUS_SCRATCH_NEW(struct lex_letters, 1);
             if (!t->letters)
                 goto done;
-            if (!lex_letters_open(t->letters, aligned ? src : base->src, aligned ? enc_len : base->size)) {
-                rc = CLARUS_E_DATA;
+            rc = lex_letters_open(t->letters, aligned ? src : base->src, aligned ? enc_len : base->size);
+            if (rc != CLARUS_E_OK)
                 goto done;
-            }
         }
         t->base_word = 0;
         t->more = false;
         t->base.pos = t->base.len = 0;
         bool compact = codec != CLARUS_PK_CODEC_LEX_V2 && codec != CLARUS_PK_CODEC_LEX_RULES;
         rc = lex_v2_with(src, enc_len, dst, raw_len, t, compact);
+        if (t->letters)
+            clarus_letter_close(t->letters->stream);
     }
 
 done:

@@ -2480,6 +2480,23 @@ static void test_lex_letters(void)
     base[PREFIX + 6] = 2;
     put32(base + HEAD, UINT32_MAX);
     CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    put32(base + HEAD, 5);
+
+    /* The interleaved stream happens to use the same six bytes as
+       the nibbles here. The literal stays after the last choice. */
+    static const uint8_t stream[] = { 0x10, 0x00, 0x08, 0x03, 0x80, 0x00 };
+    memmove(base + HEAD + sizeof stream, base + HEAD, (size_t)(codes - (base + HEAD)));
+    memcpy(base + HEAD, stream, sizeof stream);
+    put32(base + 36, sizeof stream);
+    put32(base + 40, BASE - HEAD - sizeof stream);
+    fuzz_cf01(pair, sizeof pair, raw, sizeof raw, 1500);
+    base[HEAD + sizeof stream - 1] ^= 1;  /* wrong final state */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    base[HEAD + sizeof stream - 1] ^= 1;
+    base[HEAD] = 128;  /* initial state out of range */
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
+    put32(base + 36, UINT32_MAX);
+    CHECK_EQ(clarus_pk_unfilter(pair, sizeof pair, out, sizeof out), CLARUS_E_DATA);
 }
 
 /* A resident base survives release of the temporary family input.

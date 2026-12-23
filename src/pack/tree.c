@@ -12,6 +12,7 @@
 #include <string.h>
 
 #include "pack/filter.h"
+#include "pack/lex_letters.h"
 #include "pack/tree.h"
 
 enum {
@@ -1403,9 +1404,14 @@ static void start_tags(tag_history *p)
     }
 }
 
+static inline unsigned tag_hash(unsigned key)
+{
+    return key * 2654435761u;
+}
+
 static inline unsigned tag_bucket(unsigned key)
 {
-    return (key * 2654435761u) >> (32u - TAG_BITS);
+    return tag_hash(key) >> (32u - TAG_BITS);
 }
 
 static bool tag_rows(coder *c, tag_history *p, const clarus_tag_keys *keys,
@@ -1509,4 +1515,154 @@ int clarus_tags_decode(const clarus_tag_keys *keys, uint8_t *indices, const uint
     bool ok = tag_rows(&c, p, keys, NULL, indices);
     free(p);
     return ok && c.pos == length && c.state == BASE ? CLARUS_E_OK : CLARUS_E_DATA;
+}
+
+/* An aligned dictionary has two streams of small integers. For each
+   reading, how much of the shared spelling needs a new pronunciation?
+   For each letter there, which of its recorded sounds do we use?
+   Interleave the two, sharing the same count and odds tables as tags. */
+struct clarus_letter_stream {
+    coder c;
+    tag_history counts;
+    int16_t weights[5][LX_ESCAPE][5];
+    uint8_t prior[LX_GRAPHEMES];
+    unsigned shared;
+    bool first;
+};
+
+int clarus_letter_open(clarus_letter_stream **out, const uint8_t *src, size_t len)
+{
+    if (len < 4)
+        return CLARUS_E_DATA;
+    clarus_letter_stream *s = calloc(1, sizeof *s);
+    if (!s)
+        return CLARUS_E_NOMEM;
+    s->c.src = src;
+    s->c.size = len;
+#ifdef CLARUS_HOST_TOOL
+    if (!src) {
+        if (len > SIZE_MAX / sizeof *s->c.steps || !(s->c.steps = malloc(len * sizeof *s->c.steps))) {
+            free(s);
+            return CLARUS_E_NOMEM;
+        }
+    } else
+#endif
+    {
+        for (unsigned i = 0; i < 4; i++)
+            s->c.state = (s->c.state << 8) | src[s->c.pos++];
+        if (s->c.state < BASE || s->c.state >= BASE * 256u) {
+            free(s);
+            return CLARUS_E_DATA;
+        }
+    }
+    start_tags(&s->counts);
+    *out = s;
+    return CLARUS_E_OK;
+}
+
+void clarus_letter_close(clarus_letter_stream *s)
+{
+#ifdef CLARUS_HOST_TOOL
+    if (s)
+        free(s->c.steps);
+#endif
+    free(s);
+}
+
+bool clarus_letter_done(const clarus_letter_stream *s)
+{
+    return !s->c.failed && s->c.pos == s->c.size && s->c.state == BASE;
+}
+
+#ifdef CLARUS_HOST_TOOL
+size_t clarus_letter_flush(clarus_letter_stream *s, uint8_t *dst, size_t capacity)
+{
+    if (s->c.failed || capacity < 4)
+        return 0;
+    size_t size = flush_bits(&s->c, dst, capacity);
+    memmove(dst, dst + capacity - size, size);
+    return size;
+}
+#endif
+
+/* A run of zeros selects the index. The final choice needs no stop
+   bit. An index of 15, as in the nibble format, uses a literal byte. */
+static unsigned letter_index(clarus_letter_stream *s, unsigned group, unsigned keys[4],
+                             unsigned limit, unsigned value)
+{
+    tag_history *p = &s->counts;
+    unsigned base = group == 4 ? 4 : 0;
+    /* Precompute the four hash bases once per index. The eight
+       positions separate the four rank keys from the four drop keys. */
+    for (unsigned j = 0; j < 4; j++)
+        keys[j] = tag_hash((keys[j] * 8 + base + j) * 17);
+    unsigned i = 0;
+    for (; i < limit && i < LX_ESCAPE; i++) {
+        int16_t *w = s->weights[group][i];
+        unsigned offset = tag_hash(i);
+        uint8_t *a = &p->global[base * LX_ESCAPE + i];
+        uint8_t *b = &p->local[(keys[0] + offset) >> (32u - TAG_BITS)];
+        uint8_t *c = &p->local[(keys[1] + offset) >> (32u - TAG_BITS)];
+        uint8_t *d = &p->local[(keys[2] + offset) >> (32u - TAG_BITS)];
+        uint8_t *e = &p->local[(keys[3] + offset) >> (32u - TAG_BITS)];
+        int score = w[0] * p->term[*a] + w[1] * p->term[*b] + w[2] * p->term[*c] +
+                    w[3] * p->term[*d] + w[4] * p->term[*e];
+        unsigned split = from_odds(p->split, score / 512);
+        unsigned stop = code_bit(&s->c, split, value == i);
+        int error = (int)((1u - stop) * SCALE) - (int)split;
+        adjust(w, p->term[*a], error);
+        *a = p->next[stop][*a];
+        adjust(w + 1, p->term[*b], error);
+        *b = p->next[stop][*b];
+        adjust(w + 2, p->term[*c], error);
+        *c = p->next[stop][*c];
+        adjust(w + 3, p->term[*d], error);
+        *d = p->next[stop][*d];
+        adjust(w + 4, p->term[*e], error);
+        *e = p->next[stop][*e];
+        if (stop)
+            break;
+    }
+    return i;
+}
+
+unsigned clarus_letter_drop(clarus_letter_stream *s, const uint8_t *word, unsigned len,
+                            unsigned shared, unsigned drop)
+{
+    unsigned next = shared < len ? word[shared] : 0;
+    unsigned last = shared ? word[shared - 1] : 0;
+    unsigned prev = shared > 1 ? word[shared - 2] : 0;
+    /* Look at the letters on either side of the spelling change. */
+    unsigned keys[4] = { next * 32 + shared, prev * 256 + last, shared, last * 256 + next };
+    /* Keep all and keep none are the two common cases. Leave the
+       escape range alone so the literal column works in both forms. */
+    if (shared < LX_ESCAPE && drop && drop <= shared)
+        drop = drop == shared ? 1 : drop + 1;
+    drop = letter_index(s, 4, keys, LX_ESCAPE, drop);
+    if (shared < LX_ESCAPE && drop && drop <= shared)
+        drop = drop == 1 ? shared : drop - 1;
+    s->shared = shared;
+    s->first = true;
+    return drop;
+}
+
+unsigned clarus_letter_rank(clarus_letter_stream *s, const uint8_t *word, unsigned len,
+                            unsigned i, unsigned group, const uint8_t *phone, unsigned n,
+                            unsigned choices, unsigned rank)
+{
+    /* The first change, the remaining overlap, the new spelling
+       boundary and the suffix have different rank distributions.
+       Reuse a previous rank only while the next letter also agrees. */
+    unsigned part = i < s->shared ? (s->first ? 0 : 1) : (i == s->shared ? 2 : 3);
+    unsigned old = i + 1 < s->shared ? s->prior[i] : LX_LITERAL;
+    unsigned left = len - i < 7 ? len - i : 7;
+    unsigned stressed = 0;
+    for (unsigned j = 0; j < n; j++)
+        stressed |= (phone[j] >> 6) == 2;
+    unsigned keys[4] = { left * LX_CONTEXTS + group, (n ? phone[n - 1] * 256u : 0) + word[i],
+                         old * 4 + part, stressed * LX_CONTEXTS + group };
+    rank = letter_index(s, part, keys, choices - 1, rank);
+    s->first = false;
+    s->prior[i] = (uint8_t)rank;
+    return rank;
 }
