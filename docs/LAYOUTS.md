@@ -533,6 +533,25 @@ the languages fell from 1,833 to 1,762 ms. Warm CPU went from
 74.91 to 74.63 ms. The library grew by 64 bytes. All packed bytes
 were unchanged.
 
+After adding the guard and answer predictors, profiling all 45
+sections showed that updating the rANS state and converting scores
+to frequencies each took about a tenth of decode time. Each complete
+block of 4,096 states contributes the same number of zero bits.
+Computing that product before selecting the bit lets the decoder
+use it for either rank. Scores outside the odds table still saturate.
+
+In 12 interleaved rounds pinned to one CPU, replay and comparison of
+the six columns and masks took 1,095.69 ms at `4c60577`, 1,071.15
+with the common product and 1,054.29 with a branch hint on the
+rare score clamp. The median paired saving was 38.71 ms. A two-sided
+table reached 1,047.14 ms but needed another 704 bytes in the small
+dictionary decoders. Keeping the original table brought the native
+library from 7,997,608 to 7,997,528 bytes and the pinned Linux build
+from 7,993,528 to 7,993,352. The 45 streams reproduced every byte
+under sanitizers. The new calculation agreed with the original for
+every slot and nonzero split at five block numbers, including both
+ends of the decoder range.
+
 #### Common comparisons and feature slots
 
 The 104 common comparisons are numbered by feature, then operator,

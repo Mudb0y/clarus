@@ -30,6 +30,12 @@ enum {
    total in six bits each. These are the two inputs to the per-bit
    blend. Precompute every split and transition once per section. */
 enum { SCALE = 4096, BASE = 1u << 23 };
+
+#if defined(__GNUC__) || defined(__clang__)
+#define CLARUS_UNLIKELY(test) __builtin_expect(!!(test), 0)
+#else
+#define CLARUS_UNLIKELY(test) (test)
+#endif
 typedef uint16_t counts;
 
 /* A complete short guard rarely occurs twice in the same condition.
@@ -286,12 +292,7 @@ static inline uint32_t mix(const prediction *m, uint32_t split, counts v, unsign
     split = (sum * m->reciprocal[total] + (1u << 18)) >> 19;
     /* Both tails need a minimum frequency of two. Almost every blend
        is already in range. Keep the two clamps off the per-bit path. */
-    bool outside = split - 2u > SCALE - 4u;
-#if defined(__GNUC__) || defined(__clang__)
-    if (__builtin_expect(outside, 0))
-#else
-    if (outside)
-#endif
+    if (CLARUS_UNLIKELY(split - 2u > SCALE - 4u))
         return split < 2 ? 2 : SCALE - 2;
     return split;
 }
@@ -310,9 +311,12 @@ static inline unsigned code_bit(coder *c, uint32_t split, unsigned value)
     {
         uint32_t x = c->state, slot = x % SCALE;
 
+        /* Each complete block contributes split zeroes. Subtract
+           those and the current block's zeroes to get the one rank.
+           Both ranks use the same product, independent of the bit. */
+        uint32_t base = split * (x / SCALE);
         value = slot >= split;
-        uint32_t freq = value ? SCALE - split : split;
-        x = freq * (x / SCALE) + slot - (value ? split : 0);
+        x = value ? x - base - split : base + slot;
         while (x < BASE) {
             if (c->pos == c->size) {
                 c->failed = true;
@@ -398,7 +402,9 @@ static bool field(coder *c, counts *p, counts *prior, clarus_tree_streams *s, un
 static unsigned from_odds(const uint16_t *split, int score)
 {
     unsigned magnitude = ((unsigned)(score < 0 ? -score : score) + 8) >> 4;
-    unsigned tail = split[magnitude < BOUND ? magnitude : BOUND];
+    if (CLARUS_UNLIKELY(magnitude > BOUND))
+        magnitude = BOUND;
+    unsigned tail = split[magnitude];
     return score < 0 ? tail : SCALE - tail;
 }
 
